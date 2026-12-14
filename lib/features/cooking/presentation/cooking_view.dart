@@ -48,7 +48,7 @@ void _stick(MeshArrays m, vm.Vector3 a, vm.Vector3 b, double r,
 /// La brocheta: horquillas, palo y la pieza en [Skewer.sides] gajos
 /// (cada uno con su material: su color es su punto).
 class SkewerView {
-  SkewerView({required this.fish}) {
+  SkewerView({required this.fish, this.rawColor}) {
     final wood = _mat(0.52, 0.36, 0.22);
     final frame = MeshArrays();
     // Dos horquillas a los lados del fuego y el palo que cruza.
@@ -91,6 +91,9 @@ class SkewerView {
   }
 
   final bool fish;
+
+  /// Color crudo de un cultivo (papa, calabaza, masa); null: carne o pez.
+  final int? rawColor;
   final Node root = Node(name: 'brocheta');
   final Node spit = Node(name: 'giro');
   final List<PhysicallyBasedMaterial> _sideMats = [];
@@ -135,7 +138,8 @@ class SkewerView {
   void update(Skewer s) {
     spit.rotation = vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), s.angle);
     for (var i = 0; i < Skewer.sides; i++) {
-      final (r, g, b) = Skewer.colorOf(s.cook[i], fish: fish);
+      final (r, g, b) =
+          Skewer.colorOf(s.cook[i], fish: fish, rawColor: rawColor);
       _sideMats[i].baseColorFactor = vm.Vector4(r, g, b, 1);
     }
     if (fish) {

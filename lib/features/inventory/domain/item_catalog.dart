@@ -118,6 +118,8 @@ abstract final class Items {
     ...MapItems.all,
     // Menas, lingotes, tela y herramientas de hierro (`estaciones.md` §2).
     ...MetalItems.all,
+    // La harina, para el pan y el pastel (`fauna_por_planeta.md` §4).
+    const ItemDef(Dishes.harina, 'Harina', ItemKind.material, stack: 30),
     for (final d in Dishes.all) ...[
       ItemDef(d.id, d.name, ItemKind.food, stack: 10),
       ItemDef(d.fineId, '${d.name} (fino)', ItemKind.food, stack: 10),

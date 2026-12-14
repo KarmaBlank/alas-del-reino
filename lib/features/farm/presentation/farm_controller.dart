@@ -322,6 +322,7 @@ class FarmController {
     _updateDarts(dt);
     _hookBuild();
     _pens?.update(dt, _state, build(), _pos, camp.nightFactor);
+    _stepButcher(dt);
     _updateSolids();
     _syncBorderSolids();
     _penT -= dt;
@@ -329,6 +330,10 @@ class FarmController {
       _penT = 0.25;
       _lureIntoPens();
       _updateCarrier();
+      for (final id in _wild?.snapped ?? const <int>[]) {
+        camp.say('Se soltó el lazo');
+        _asked.remove(id);
+      }
       if (_authorityHere) {
         final c = _authority.cleanup(_age);
         if (c != null) _broadcast([c]);
@@ -403,6 +408,8 @@ class FarmController {
   int? _aimSapling;
 
   void _aim() {
+    // Faenando, el aviso es el avance (no lo pisa la mira).
+    if (_butcher != null) return;
     _aimed = null;
     _aimWater = false;
     _aimSapling = null;
@@ -690,10 +697,13 @@ class FarmController {
 
   void _lureIntoPens() {
     final w = _wild;
-    final food = camp.inHand?.id;
-    if (w == null || food == null) return;
+    final hand = camp.inHand?.id;
+    if (w == null) return;
     final b = build();
     for (final l in w.followers.toList()) {
+      // Atado, entra con el lazo; si no, con la comida en la mano.
+      final food = l.tied ? FarmItems.lazo : hand;
+      if (food == null) continue;
       final id = l.agent.id;
       if (_asked.contains(id)) continue;
       final at = l.agent.position;
@@ -805,7 +815,9 @@ class FarmController {
           point: b.at + b.at.normalized() * (sp.def.length * 0.3),
           radius: sp.def.length * 0.4,
           reach: 0.8,
-          label: 'E  Cargar ${sp.name.toLowerCase()}',
+          label: b.animal.adult(_age)
+              ? 'E  Cargar ${sp.name.toLowerCase()}  ·  Mantén F  Faenar'
+              : 'E  Cargar ${sp.name.toLowerCase()}',
           name: sp.name,
           act: () {
             _request({'k': 'sacar', 'pen': pen, 'a': id});
@@ -814,6 +826,63 @@ class FarmController {
         );
       }
     }
+  }
+
+  // ── Faenar en el corral (`fauna_por_planeta.md` §3) ────────────────
+
+  ({int pen, int a})? _butcher;
+  double _butcherT = 0;
+
+  /// F apretada: empieza a faenar al adulto del corral más cercano (a
+  /// ≤ [PenRules.butcherReach] más su tamaño). false si no hay ninguno
+  /// (F sigue con lo de siempre).
+  bool butcherDown() {
+    final pens = _pens;
+    if (pens == null || !game.localState.mounted && !camp.groundedOnFoot) {
+      return false;
+    }
+    PenBody? best;
+    int? bestPen;
+    var bd = double.infinity;
+    for (final m in pens.bodies.entries) {
+      for (final b in m.value.values) {
+        if (b.leaving || !b.animal.adult(_age)) continue;
+        final d = b.at.distanceTo(_pos) - b.animal.species.def.length * 0.5;
+        if (d < PenRules.butcherReach && d < bd) {
+          bd = d;
+          best = b;
+          bestPen = m.key;
+        }
+      }
+    }
+    if (best == null) return false;
+    _butcher = (pen: bestPen!, a: best.animal.id);
+    _butcherT = 0;
+    return true;
+  }
+
+  /// F suelta: se corta.
+  void butcherUp() {
+    if (_butcher != null) _setHint(null);
+    _butcher = null;
+  }
+
+  void _stepButcher(double dt) {
+    final b = _butcher;
+    if (b == null) return;
+    final body = _pens?.bodies[b.pen]?[b.a];
+    if (body == null || body.at.distanceTo(_pos) > PenRules.butcherReach + 1) {
+      butcherUp();
+      return;
+    }
+    _butcherT += dt;
+    final k = (_butcherT / PenRules.butcherSec).clamp(0.0, 1.0);
+    _setHint('Faenando ${body.animal.species.name.toLowerCase()}  '
+        '${(k * 100).round()} %');
+    if (k < 1) return;
+    _request({'k': 'faenar', 'pen': b.pen, 'a': b.a});
+    _butcher = null;
+    _setHint(null);
   }
 
   bool _aimWater = false;
@@ -1302,6 +1371,32 @@ class FarmController {
 
   Iterable<InteractOffer> _animalOffers() sync* {
     final w = _wild;
+    // El lazo (`fauna_por_planeta.md` §3): atar al más cercano, o soltar
+    // al que llevas.
+    if (w != null && camp.inHand?.id == FarmItems.lazo) {
+      final l = w.nearest(_pos, Lasso.reach);
+      if (l != null) {
+        final a = l.agent, sp = l.species;
+        yield InteractOffer(
+          key: 'granja-lazo:${a.id}',
+          point: a.position + a.position.normalized() * (a.def.length * 0.3),
+          radius: a.def.length * 0.4,
+          reach: Lasso.reach,
+          label: l.tied
+              ? 'E  Soltar el lazo'
+              : 'E  Atar ${sp.name.toLowerCase()} con el lazo',
+          name: sp.name,
+          act: () {
+            l.tied = !l.tied;
+            l.lure.left = 0;
+            camp.say(l.tied
+                ? '${sp.name} atado: llévalo a un corral'
+                : 'Soltaste a ${sp.name.toLowerCase()}');
+            return true;
+          },
+        );
+      }
+    }
     if (w != null) {
       for (final l in w.live.values) {
         final a = l.agent;
@@ -2502,6 +2597,18 @@ class FarmController {
       if (c['j'] == _me) camp.say('¡Al corral!');
     }
     if (fx.spent.isNotEmpty) camp.spend(fx.spent);
+    // Faenado: se desvanece y el botín cae donde estaba.
+    if (c['k'] == 'faenado' && fx.gained.isNotEmpty) {
+      final body = _pens?.bodies[(c['pen'] as num).toInt()]
+          ?[(c['a'] as num).toInt()];
+      final at = body?.at ?? _pos;
+      camp.dropLoot(fx.gained, at, seed: (c['a'] as num).toInt());
+      camp.say([
+        for (final e in fx.gained.entries)
+          '${Items.of(e.key).name} ×${e.value}',
+      ].join(', '));
+      return;
+    }
     final chest = toChest;
     if (c['k'] == 'ayudado' && fx.gained.isNotEmpty && chest != null) {
       chest((c['b'] as num).toInt(), fx.gained);

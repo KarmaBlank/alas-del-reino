@@ -229,7 +229,9 @@ void main() {
     test('lo echado arma la receta; lo que falta se avisa', () {
       final p = StewPot(isFish: isFish)..add('carne');
       expect(p.recipe, isNull);
-      expect(p.missing, {'carne': 1, 'baya': 3});
+      // Lo más cercano a una carne sola es el estofado
+      // (`fauna_por_planeta.md` §4).
+      expect(p.missing, {'papa_piedra': 1, 'nabo_claro': 1});
       p
         ..add('carne')
         ..add('baya')

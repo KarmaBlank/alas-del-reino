@@ -19,6 +19,13 @@ abstract interface class AnimalGround {
   bool isWater(Vector3 d);
 }
 
+/// Un suelo que sabe el de cada animal por la altura de sus pies
+/// (`fauna_por_planeta.md` §8.1): lo picado de su propia sección, no la
+/// del viajero. NaN: ahí no hay malla todavía (da la vuelta).
+abstract interface class AnimalGroundAt {
+  double floorRadiusAt(Vector3 d, double feet);
+}
+
 /// Un animal vivo: casa, posición sobre el suelo y su cerebro de fórmulas
 /// (§3.3). Sin física: camina sobre la esfera y se apoya en el suelo, que
 /// consulta a 5 Hz (escalonado entre animales).
@@ -107,6 +114,16 @@ class AnimalAgent {
   double fade = 0;
 
   final Vector3 _goal = Vector3.zero();
+
+  /// Dónde estaba antes de avanzar este paso.
+  final Vector3 _from = Vector3.zero();
+
+  /// Se vuelve a preguntar el suelo al moverse más que esto (u).
+  static const groundReuse = 0.01;
+
+  /// La última consulta del suelo y dónde se hizo.
+  double _floorAt = double.nan;
+  final Vector3 _floorFrom = Vector3.zero();
   double _groundT;
   double _radius = 0, _radiusTarget = 0;
   double _zig = 0;
@@ -339,6 +356,7 @@ class AnimalAgent {
     crouch = _ease(crouch, wantCrouch, 6, dt);
 
     // Avanzar sobre la esfera; no entrar al agua.
+    _from.setFrom(position);
     if (speed > 1e-4) {
       final step = speed * dt;
       position.addScaled(heading, step);
@@ -346,8 +364,7 @@ class AnimalAgent {
     }
     _groundT -= dt;
     if (_groundT <= 0) {
-      // 5 Hz cerca o huyendo; lejos y tranquilo, 2,5 Hz (cada consulta
-      // es ruido completo, §13.6).
+      // El agua, a 5 Hz cerca o huyendo; lejos y tranquilo, 2,5 Hz.
       _groundT = dist > 12 && state != AnimalState.flee ? 0.4 : 0.2;
       _ahead
         ..setFrom(position)
@@ -358,22 +375,40 @@ class AnimalAgent {
         heading.negate();
         if (state == AnimalState.walk) _pickGoal();
       }
+    }
+    // El suelo, en cada paso (`fauna_por_planeta.md` §8.1): antes se
+    // tomaba cada 0,2–0,4 s y se suavizaba, y huyendo por una loma el
+    // animal se enterraba y desaparecía. Caché: quieto (menos de
+    // [groundReuse] desde la última consulta) no pregunta.
+    var floor = _floorAt;
+    if (_floorFrom.distanceToSquared(position) > groundReuse * groundReuse ||
+        !_floorAt.isFinite) {
       _tmp
         ..setFrom(position)
         ..normalize();
-      _radiusTarget = g.floorRadius(_tmp);
-      if (_radius == 0) _radius = _radiusTarget;
+      floor = g is AnimalGroundAt && _radius > 0
+          ? (g as AnimalGroundAt).floorRadiusAt(_tmp, _radius)
+          : g.floorRadius(_tmp);
+      _floorAt = floor;
+      _floorFrom.setFrom(position);
     }
-    // Hasta la primera consulta del suelo (_groundT empieza desfasado)
-    // _radius vale 0: escalar con eso llevaba al animal al centro del
-    // planeta y de ahí a NaN, que congelaba el juego entero.
-    if (_radius == 0) {
-      _radiusTarget = g.floorRadius(_tmp
-        ..setFrom(position)
-        ..normalize());
-      _radius = _radiusTarget;
+    if (!floor.isFinite) {
+      // Ahí no hay suelo mallado (lo picado aún sin malla): no entra, da
+      // la vuelta.
+      position.setFrom(_from);
+      heading.negate();
+      if (state == AnimalState.walk || state == AnimalState.back) _pickGoal();
+      floor = _radius > 0 ? _radius : position.length;
     }
-    _radius = _ease(_radius, _radiusTarget, 10, dt);
+    _radiusTarget = floor;
+    // Hasta la primera consulta _radius vale 0: escalar con eso llevaba al
+    // animal al centro del planeta y de ahí a NaN.
+    if (_radius == 0) _radius = _radiusTarget;
+    // Sube al instante (nunca bajo el suelo); al bajar, se suaviza apenas
+    // (queda un pelo por encima, nunca por debajo).
+    _radius = _radiusTarget >= _radius
+        ? _radiusTarget
+        : _ease(_radius, _radiusTarget, 30, dt);
     final len = position.length;
     if (len > 0 && _radius > 0) position.scale(_radius / len);
     // Que la cabeza siga tangente al nuevo arriba.
@@ -396,6 +431,11 @@ class AnimalAgent {
     _enter(AnimalState.flee, t);
   }
 
+  /// Tope de lo rápido que sigue a [lead], en partes de su huida: 0,7
+  /// con comida; atado con el lazo, 1 (sigue a la montura,
+  /// `fauna_por_planeta.md` §3).
+  double leadPace = 0.7;
+
   /// Sigue a [lead] (`granja.md` §5.4): camina detrás, a 0,5 u más su
   /// largo. false si no hay a quién seguir (o duerme).
   bool _followLead(double dt) {
@@ -409,7 +449,7 @@ class AnimalAgent {
     final keep = 0.5 + def.length * size;
     if (gap > keep) {
       if (state != AnimalState.walk) _enter(AnimalState.walk, 1);
-      final want = math.min(def.fleeSpeed * 0.7,
+      final want = math.min(def.fleeSpeed * leadPace,
           def.walkSpeed * size * (1 + 2 * (gap - keep)));
       speed = _ease(speed, want, 5, dt);
       _turnToward(_want, 5, dt);

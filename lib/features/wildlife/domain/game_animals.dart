@@ -95,7 +95,9 @@ abstract final class Animals {
   static const deer = AnimalDef(
     kind: AnimalKind.deer,
     name: 'Ciervo',
-    length: 0.35,
+    // ~1,2 m a la cruz junto al viajero dibujado (0,486 u = 1,75 m,
+    // `fauna_por_planeta.md` §8.2); antes 0,35 (1,0 m).
+    length: 0.42,
     habitats: {AnimalHabitat.edge, AnimalHabitat.forest},
     groupMin: 2,
     groupMax: 4,
@@ -160,8 +162,8 @@ abstract final class Animals {
   static const aurochs = AnimalDef(
     kind: AnimalKind.aurochs,
     name: 'Uro',
-    // Escala del viajero ×1,8 (`primera_persona.md` §2).
-    length: 0.75,
+    // ~1,6 m a la cruz (`fauna_por_planeta.md` §8.2); antes 0,75 (2,2 m).
+    length: 0.55,
     habitats: {AnimalHabitat.meadow},
     groupMin: 4,
     groupMax: 7,
@@ -215,7 +217,8 @@ abstract final class Animals {
   static const sheep = AnimalDef(
     kind: AnimalKind.sheep,
     name: 'Oveja de pradera',
-    length: 0.34,
+    // ~0,8 m a la cruz (`fauna_por_planeta.md` §8.2); antes 0,34 (1 m).
+    length: 0.28,
     habitats: {AnimalHabitat.meadow},
     groupMin: 2,
     groupMax: 4,
@@ -245,7 +248,8 @@ abstract final class Animals {
   static const pig = AnimalDef(
     kind: AnimalKind.pig,
     name: 'Cerdo trufero',
-    length: 0.32,
+    // ~0,85 m a la cruz (`fauna_por_planeta.md` §8.2); antes 0,32 (0,66 m).
+    length: 0.41,
     habitats: {AnimalHabitat.forest, AnimalHabitat.edge},
     groupMin: 1,
     groupMax: 3,

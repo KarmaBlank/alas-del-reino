@@ -291,6 +291,11 @@ class FarmState {
         final a = pen?.animals.remove(_int(c['a']));
         if (pen != null && pen.animals.isEmpty) pens.remove(_int(c['pen']));
         if (a != null) add(fx.gained, {a.species.item: 1});
+      case 'faenado':
+        final pen = pens[_int(c['pen'])];
+        pen?.animals.remove(_int(c['a']));
+        if (pen != null && pen.animals.isEmpty) pens.remove(_int(c['pen']));
+        add(fx.gained, c['o']);
       case 'ida':
         gone[_int(c['i'])] = _d(c['h']);
         add(fx.gained, c['o']);

@@ -3,6 +3,7 @@ import '../../building/domain/pieces.dart';
 import '../../building/domain/plants.dart';
 import '../../wildlife/domain/game_animals.dart';
 import 'farm_animals.dart';
+import 'farm_items.dart';
 import 'farm_hands.dart';
 import 'farm_state.dart';
 import 'helper_jobs.dart';
@@ -166,9 +167,11 @@ class FarmAuthority {
           };
         }
         // Encerrar al que te seguía con su comida: se gasta 1 (§5.4 a).
+        // Con el lazo (`fauna_por_planeta.md` §3) no se gasta nada.
         final wild = _int(r['i']);
         final food = r['f'] as String? ?? '';
-        if (!state.alive(wild, now) || !sp.eats(food)) return null;
+        final lasso = food == FarmItems.lazo;
+        if (!state.alive(wild, now) || !(lasso || sp.eats(food))) return null;
         return {
           ...out('entra', {
             'pen': penId,
@@ -177,7 +180,7 @@ class FarmAuthority {
             'sd': seed,
             'g': wild,
             'h': now + FarmSpawner.respawnSec,
-            'o': {food: 1},
+            'o': lasso ? const <String, int>{} : {food: 1},
           }),
           'b': piece.base,
         };
@@ -218,10 +221,12 @@ class FarmAuthority {
         final ids = <int>[];
         final loot = <String, int>{};
         for (final a in state.penAnimals(penId).values) {
-          final n = ProductRules.ready(a, now);
-          if (n <= 0) continue;
+          final got = ProductRules.lootOf(a, now);
+          if (got.isEmpty) continue;
           ids.add(a.id);
-          loot[a.species.product] = (loot[a.species.product] ?? 0) + n;
+          for (final e in got.entries) {
+            loot[e.key] = (loot[e.key] ?? 0) + e.value;
+          }
         }
         if (ids.isEmpty) return null;
         return out('recogido', {'pen': penId, 'as': ids, 'o': loot});
@@ -303,6 +308,17 @@ class FarmAuthority {
         final a = _int(r['a']);
         if (!state.penAnimals(penId).containsKey(a)) return null;
         return out('sale', {'pen': penId, 'a': a});
+      case 'faenar':
+        // Faenar en el corral (`fauna_por_planeta.md` §3): se desvanece y
+        // suelta su botín; la cría no se faena.
+        final penId = _int(r['pen']);
+        final a = state.penAnimals(penId)[_int(r['a'])];
+        if (a == null || !a.adult(now)) return null;
+        return out('faenado', {
+          'pen': penId,
+          'a': a.id,
+          'o': FarmAnimals.loot(a.species),
+        });
     }
     return null;
   }
@@ -383,10 +399,10 @@ class FarmAuthority {
         if (onlyPen != null && e.key != onlyPen) continue;
         final ids = <int>[];
         for (final a in e.value.animals.values) {
-          final n = ProductRules.ready(a, now);
-          if (n <= 0) continue;
+          final got = ProductRules.lootOf(a, now);
+          if (got.isEmpty) continue;
           ids.add(a.id);
-          add({a.species.product: n});
+          add(got);
         }
         if (ids.isNotEmpty) pens['${e.key}'] = ids;
       }

@@ -45,11 +45,14 @@ import 'wild_ambient.dart';
 import 'wild_view.dart';
 
 /// El suelo de los animales, preguntado al planeta.
-class _Ground implements WaterGround {
+class _Ground implements WaterGround, AnimalGroundAt {
   _Ground(this.world);
   final PlanetFlightWorld world;
   @override
   double floorRadius(vm.Vector3 d) => world.floorRadius(d);
+  @override
+  double floorRadiusAt(vm.Vector3 d, double feet) =>
+      world.floorRadiusFor(d, feet);
   @override
   bool isWater(vm.Vector3 d) => world.isWater(d);
   @override
@@ -77,6 +80,9 @@ class _Live {
   /// Si algo tapa la vista al jugador (§13.3.1) y cuándo se vuelve a ver.
   bool playerHidden = false;
   double sightIn = 0;
+
+  /// Quieto en su lugar (para las fotos, `--foto-fauna`): no da pasos.
+  bool frozen = false;
 }
 
 /// Lo que se muestra en el HUD de la fase 8 (barra de pesca, aliento y
@@ -440,7 +446,8 @@ class WildController {
       camp.spend({hand.id: 1});
       buffs.eat(def, grade: grade);
       // Lo cocinado llena más (`progresion_y_automatizacion.md` §3.1).
-      game.hunger.eatDish(Dishes.factor(grade));
+      // Con cultivos llena más (`fauna_por_planeta.md` §4).
+      game.hunger.eatDish(Dishes.fill(def, grade));
       camp.say('Ñam: ${Items.of(hand.id).name}');
       for (final e in def.player) {
         camp.say(_effectName(e.kind));
@@ -652,6 +659,7 @@ class WildController {
       }
       final stepDt = l.pending;
       l.pending = 0;
+      if (l.frozen) continue;
       _updateSight(l, stepDt);
       a.step(stepDt, _pos, _speed, g,
           bird: bird.position,
@@ -977,6 +985,35 @@ class WildController {
   }
 
   /// Para `--foto-tension`: lanza con [power] como si soltaras el clic.
+  /// Pone un [def] quieto, de pie, en [at] mirando a [heading] (para las
+  /// fotos de tamaño, `fauna_por_planeta.md` §8.2). Devuelve su id.
+  int debugPlace(AnimalDef def, vm.Vector3 at, vm.Vector3 heading,
+      {int id = 990001}) {
+    debugRemove(id);
+    final grid = _grid!;
+    final w = game.flightWorld;
+    final d = at.normalized();
+    final a = AnimalAgent(id: id, def: def, home: d * w.floorRadius(d),
+        size: 1, seed: id);
+    a.position.setFrom(d * w.floorRadius(d));
+    a.heading.setFrom(heading - d * heading.dot(d));
+    a.heading.normalize();
+    a.fade = 1;
+    final l = _Live(a, AnimalSpawn(id: id, def: def, cell: grid.cellOf(d),
+        fu: 0.5, fv: 0.5, size: 1, shade: 1, seed: id))
+      ..frozen = true;
+    for (var i = 0; i < AnimalRig.count(def.kind); i++) {
+      l.poses.add(PartPose());
+    }
+    _live[id] = l;
+    return id;
+  }
+
+  /// Quita uno puesto con [debugPlace].
+  void debugRemove(int id) {
+    _live.remove(id);
+  }
+
   void debugCast(double power) {
     fishing.press();
     fishing.power = power;

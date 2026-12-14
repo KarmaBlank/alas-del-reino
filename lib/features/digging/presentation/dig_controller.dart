@@ -465,6 +465,9 @@ class DigController {
     if (identical(game.flightWorld.voxelGround, _groundFn)) {
       game.flightWorld.voxelGround = null;
     }
+    if (identical(game.flightWorld.voxelGroundFor, _groundForFn)) {
+      game.flightWorld.voxelGroundFor = null;
+    }
     if (identical(game.flightWorld.voxelPush, _pushFn)) {
       game.flightWorld.voxelPush = null;
     }
@@ -475,6 +478,7 @@ class DigController {
 
   Object? _worldOf, _terrainOf, _grassOf;
   late final double? Function(vm.Vector3) _groundFn = _ground;
+  late final double? Function(vm.Vector3, double) _groundForFn = _groundFor;
   late final vm.Vector3? Function(vm.Vector3, double) _pushFn = _push;
 
   void _hookWorld() {
@@ -482,6 +486,7 @@ class DigController {
     if (!identical(w, _worldOf)) {
       _worldOf = w;
       w.voxelGround = _groundFn;
+      w.voxelGroundFor = _groundForFn;
       w.cameraSolids[_rainKey] = _camSolidFn;
       w.voxelPush = _pushFn;
     }
@@ -3038,6 +3043,66 @@ class DigController {
     final out = buriedHere
         ? DigOps.tunnelGround(dens, feet, floor, inRock: _densityAt(me) > 0)
         : DigOps.surfaceBelow(dens, from, floor);
+    _groundCache[key] = out;
+    return out;
+  }
+
+  // ── Suelo de cada animal (`fauna_por_planeta.md` §8.1) ─────────────
+
+  /// Celdas de 0,5 u: si hay algo picado cerca (se rehace al cambiar las
+  /// operaciones). Con muchos animales, lo común (nada picado) no recorre
+  /// las operaciones en cada paso.
+  final Map<(int, int, int), bool> _digNearCell = {};
+  int _digNearVersion = -1;
+
+  /// El suelo de un animal con los pies a [feet]: el de su propia sección,
+  /// no el de la del viajero ([_ground] mira a `_me`). null: el natural;
+  /// NaN: su sección no tiene malla aún (el animal da la vuelta).
+  double? _groundFor(vm.Vector3 d, double feet) {
+    final o = _ops;
+    if (o == null || o.isEmpty || _chunks.isEmpty) return null;
+    final f = VoxelGrid.faceUv(d);
+    final chunk = VoxelGrid.chunkAtUv(f.face, f.u, f.v);
+    final list = _opsOf(chunk);
+    if (list.isEmpty) return null;
+    if (ops.version != _digNearVersion) {
+      _digNearVersion = ops.version;
+      _digNearCell.clear();
+    }
+    final r0 = _radius;
+    final cell = (
+      (d.x * r0 / 0.5).floor(),
+      (d.y * r0 / 0.5).floor(),
+      (d.z * r0 / 0.5).floor(),
+    );
+    final near = _digNearCell[cell] ??= list.any((op) {
+      final (:along, :lat2) = DigOps.offAxis(op.x, op.y, op.z, d);
+      // Con margen: la celda mide hasta 0,87 u de punta a punta.
+      final reach = op.radius + 0.05 + 0.9;
+      return along > 0 && lat2 < reach * reach;
+    });
+    if (!near) return null;
+    final base = _b.radiusAt(f.face, f.u, f.v);
+    final sec = VoxelGrid.sectionKey(
+        chunk,
+        VoxelGrid.sectionOfLayer(
+            ((math.min(feet, base) - _radius) / VoxelGrid.layer).floor()));
+    if (!(_secs[sec]?.built ?? false)) return double.nan;
+    // Lo mismo que [_ground] al lado del viajero sin enterrar: la misma
+    // clave de caché vale para los dos.
+    final from = feet + 0.35;
+    final key = (
+      (d.x * r0 / 0.01).round(),
+      (d.y * r0 / 0.01).round(),
+      (d.z * r0 / 0.01).round(),
+      (from / 0.05).round(),
+    );
+    if (_groundCache.containsKey(key)) return _groundCache[key];
+    if (_groundCache.length > 4096) _groundCache.clear();
+    double dens(double r) => DigOps.densityWith(
+        base, d.x * r, d.y * r, d.z * r, list,
+        caves: _field);
+    final out = DigOps.surfaceBelow(dens, from, base - maxDepth - 0.6);
     _groundCache[key] = out;
     return out;
   }

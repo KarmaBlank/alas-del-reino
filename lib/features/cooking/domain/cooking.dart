@@ -4,6 +4,8 @@
 
 import 'dart:math' as math;
 
+import '../../building/domain/plants.dart';
+
 /// Qué hace un plato.
 enum MealEffectKind {
   /// Vida 2× más rápido (jugador).
@@ -154,7 +156,94 @@ abstract final class Dishes {
           MealEffect(MealEffectKind.speed, seconds: 300, amount: 0.15),
         ],
         color: 0xFFF2CF5A),
+    // Con cultivos de la huerta (`fauna_por_planeta.md` §4): llenan más
+    // la saciedad ([cropFill]).
+    DishDef('pan', 'Pan de palo', {'harina': 1},
+        method: CookMethod.skewer,
+        player: [MealEffect(MealEffectKind.regen, seconds: 150)],
+        creature: [
+          MealEffect(MealEffectKind.stamina, seconds: 150, amount: 0.15),
+        ],
+        color: 0xFFD9A55E),
+    DishDef('papa_asada', 'Papa asada', {'papa_piedra': 1},
+        method: CookMethod.skewer,
+        player: [MealEffect(MealEffectKind.regen, seconds: 150)],
+        creature: [
+          MealEffect(MealEffectKind.endurance, seconds: 150, amount: 0.1),
+        ],
+        color: 0xFFB0763C),
+    DishDef('calabaza_asada', 'Calabaza asada', {'calabaza_sendero': 1},
+        method: CookMethod.skewer,
+        player: [MealEffect(MealEffectKind.nightSight, seconds: 200)],
+        creature: [
+          MealEffect(MealEffectKind.stamina, seconds: 150, amount: 0.2),
+        ],
+        color: 0xFFD97A2A),
+    DishDef('guiso_verduras', 'Guiso de verduras',
+        {'papa_piedra': 1, 'nabo_claro': 1, 'cebolla_cobre': 1},
+        method: CookMethod.pot,
+        player: [MealEffect(MealEffectKind.regen, seconds: 360)],
+        creature: [
+          MealEffect(MealEffectKind.stamina, seconds: 360, amount: 0.25),
+        ],
+        color: 0xFFA9B86A),
+    DishDef('estofado', 'Estofado',
+        {'carne': 1, 'papa_piedra': 1, 'nabo_claro': 1},
+        method: CookMethod.pot,
+        player: [MealEffect(MealEffectKind.regen, seconds: 420)],
+        creature: [
+          MealEffect(MealEffectKind.strength, seconds: 360, amount: 0.2),
+          MealEffect(MealEffectKind.endurance, seconds: 360, amount: 0.15),
+        ],
+        color: 0xFF8A4B2E),
+    DishDef('sopa_calabaza', 'Sopa de calabaza', {'calabaza_sendero': 2},
+        method: CookMethod.pot,
+        player: [MealEffect(MealEffectKind.breath, seconds: 360)],
+        creature: [
+          MealEffect(MealEffectKind.speed, seconds: 300, amount: 0.15),
+        ],
+        color: 0xFFE89A3A),
+    DishDef('pastel_frutilla', 'Pastel de frutilla',
+        {'harina': 1, 'huevo': 1, 'leche': 1, 'frutilla_rocio': 2},
+        method: CookMethod.pot,
+        player: [
+          MealEffect(MealEffectKind.regen, seconds: 480),
+          MealEffect(MealEffectKind.nightSight, seconds: 480),
+        ],
+        creature: [
+          MealEffect(MealEffectKind.speed, seconds: 480, amount: 0.2),
+          MealEffect(MealEffectKind.stamina, seconds: 480, amount: 0.3),
+        ],
+        color: 0xFFE8838E),
   ];
+
+  /// La harina (`fauna_por_planeta.md` §4): trigo molido en la mesa.
+  /// Cuenta como cultivo.
+  static const harina = 'harina';
+
+  /// Cuánto más llena un plato con cultivos (`fauna_por_planeta.md` §4).
+  static const cropFill = 1.5;
+
+  /// Si [d] lleva algún cultivo de la huerta.
+  static bool hasCrop(DishDef d) =>
+      d.ingredients.keys.any((k) => k == harina || Plants.of(k) != null);
+
+  /// Cuánto llena [d] hecho así, en platos (× `PlayerHunger.dish`).
+  static double fill(DishDef d, DishGrade g) =>
+      factor(g) * (hasCrop(d) ? cropFill : 1);
+
+  /// Lo que se puede echar a la olla: lo que pide alguna receta de olla
+  /// (los peces los mira quien llama, con el catálogo).
+  static bool potIngredient(String id) => all.any((d) =>
+      d.method == CookMethod.pot && d.ingredients.containsKey(id));
+
+  /// Color crudo en el palo de un cultivo (null si no es uno).
+  static int? rawColorOf(String food) => switch (food) {
+        'papa_piedra' => 0xC9B48A,
+        'calabaza_sendero' => 0xF0A040,
+        harina => 0xEFE3C8,
+        _ => null,
+      };
 
   static DishDef? byId(String id) {
     for (final d in all) {
@@ -174,8 +263,17 @@ abstract final class Dishes {
   }
 
   /// El plato del palo para [food] (un pez o carne), o null.
-  static DishDef? forSkewer(String food, {required bool isFish}) =>
-      isFish ? byId('pescado_asado') : (food == 'carne' ? byId('brocheta') : null);
+  static DishDef? forSkewer(String food, {required bool isFish}) {
+    if (isFish) return byId('pescado_asado');
+    for (final d in all) {
+      if (d.method == CookMethod.skewer &&
+          d.ingredients.length == 1 &&
+          d.ingredients.keys.single == food) {
+        return d;
+      }
+    }
+    return null;
+  }
 }
 
 /// Un efecto activo: cuánto le queda y su fuerza.

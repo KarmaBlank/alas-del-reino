@@ -99,6 +99,49 @@ reglas `BreedRules` se mantienen.
 **Faenar.** En el corral, «mantén F: faenar» suelta su botín. Es una
 acción tranquila: no hay sangre, el animal se desvanece como al cazarlo.
 
+### 3.1 F1: lo que quedó hecho (2026-12-14)
+
+**Especies de granja:**
+- `FarmAnimals.all` suma el **uro** (`uro`) y el **ciervo** (`ciervo`),
+  al final de la lista para no romper los guardados.
+- También salen en el campo como manada capturable, por el
+  `FarmSpawner`, que reparte su cuota entre más especies. Los de caza
+  (`WildController`) siguen aparte.
+
+**Producción viva:**
+- El uro da leche cada 420 s.
+- El ciervo no da nada vivo: su producto es «vacío».
+- La gallina suma **plumas** cada 450 s como segundo producto
+  (`FarmSpecies.extra`); se recogen junto con los huevos
+  (`ProductRules.lootOf`).
+
+**Comida.** «Hierba» es la fibra del pasto:
+- Uro: trigo y fibra.
+- Oveja: trigo, helecho dulce y fibra.
+- Cerdo: papa, nabo (la zanahoria del mundo), calabaza y baya.
+- Ciervo: hoja y baya.
+
+**Lazo** (`lazo_ganado`; el id `lazo` ya era el «Lazo de vínculo» del
+combate):
+- Se hace **a mano** con 1 cuerda y 2 de fibra.
+- Con el lazo en la mano, **E** junto a un animal (≤ 1,4 u) lo ata o lo
+  suelta.
+- Atado, te sigue sin comida y sin límite de tiempo, también si vas
+  montado, hasta su velocidad de huida.
+- Se suelta solo si queda a más de 14 u.
+- Al entrar a un corral, entra como con cebo (`encerrar`, `f` = lazo),
+  sin gastar nada y aunque no coma lo que llevas.
+
+**Faenar:**
+- Junto a un adulto del corral (≤ 1,2 u), **mantener F 1,2 s** pide
+  `faenar`.
+- La autoridad emite `faenado` con el botín de caza de la especie.
+- El animal sale del corral y se desvanece; el botín cae donde estaba y
+  solo lo recibe quien faenó.
+- La cría no se faena.
+- Si no hay animal cerca, F hace lo de siempre.
+- La etiqueta de E lo anuncia: «E  Cargar X  ·  Mantén F  Faenar».
+
 **Nombres por planeta.** Cada planeta llama a sus animales con un nombre
 propio, pero siempre con la pista del rol: «Ombra (vaca)». El rol manda
 sobre el icono, la comida y la producción.
@@ -132,6 +175,33 @@ Los 12 cultivos de `plants.dart` se ordenan así:
 **Hambre.** Con el hambre suave (`progresion_y_automatizacion.md` §3),
 los platos con cultivos llenan más que la carne sola. La comida de
 granja da los mejores efectos.
+
+### 4.1 F1: lo que quedó hecho (2026-12-14)
+
+**Harina:** 2 de trigo en la mesa (`workbench`).
+
+**Al palo**, se gira como la carne; crudo, cada uno tiene su color:
+- **Pan de palo**: harina. El agua se omite: no hay un «agua» que se
+  pueda echar sin balde, y el pan de palo es masa al fuego.
+- **Papa asada**: papa.
+- **Calabaza asada**: calabaza.
+
+**En la olla:**
+
+| Plato | Ingredientes |
+|---|---|
+| Guiso de verduras | papa + nabo + cebolla |
+| Estofado | carne + papa + nabo |
+| Sopa de calabaza | 2 calabazas |
+| Pastel de frutilla | harina + huevo + leche + 2 frutillas |
+
+- A la olla se puede echar todo lo que pida alguna receta de olla.
+- El aviso de «lo que falta» busca la receta más cercana; con una carne
+  sola, ahora es el estofado.
+
+**Saciedad.** Un plato con algún cultivo (o harina) llena **×1,5**
+(`Dishes.fill`), además del factor de cómo salió.
+
 
 ## 5. Equipo para cualquier criatura
 
@@ -242,6 +312,51 @@ física** donde se dibuja, con una cache por celda de 0,5 u. Además:
 - el uro, la oveja y el cerdo a su proporción real.
 
 Va con foto de lado junto al viajero.
+
+### 8.1 F1: lo que quedó hecho (2026-12-14)
+
+**Suelo** (`animal_agent.dart`):
+- El animal pregunta el suelo **en cada paso** en que se mueve. La caché
+  es por animal: si se movió menos de 0,01 u desde la última consulta, no
+  pregunta. Así, quieto o durmiendo, no cuesta nada.
+- Se probó la caché por celda de 0,5 u, interpolando las esquinas. En
+  lomas empinadas dejaba al animal 0,017 u bajo el suelo, así que se
+  descartó.
+- Al subir, la altura sigue al suelo al instante; al bajar, se suaviza
+  apenas. Puede quedar un pelo por encima del suelo, nunca por debajo.
+- Si el suelo devuelve NaN (sección sin mallar), el animal no avanza:
+  vuelve a donde estaba y da la vuelta.
+- El agua se sigue mirando a 5 Hz (2,5 Hz si está lejos y tranquilo).
+- **Lo picado, por animal.** `dig_controller._groundFor(d, feet)` va
+  enganchado como `PlanetFlightWorld.voxelGroundFor`. Mira la sección de
+  los pies del animal, no la del viajero (`_ground` sigue igual).
+  - Si esa sección no tiene malla, devuelve NaN y el animal da la vuelta.
+  - Caché de celdas de 0,5 u con «hay algo picado cerca», que se rehace
+    al cambiar las operaciones: lo común no recorre las operaciones.
+  - El resultado fino se comparte con la caché de `_ground` (misma clave
+    y mismo cálculo).
+  - Los animales lo usan por `AnimalGroundAt`, con sus pies a su altura
+    actual.
+- Prueba (`fauna_suelo_test.dart`): conejo, ciervo y uro huyendo 20 s
+  por lomas de 3 u, a 30, 60 y 144 Hz. Nunca quedan más de 0,01 u bajo
+  el suelo.
+
+**Tamaños.** Se miden contra el viajero **dibujado**:
+- El viajero mide 0,27 u del modelo × 1,8 = 0,486 u = 1,75 m, así que
+  1 m son 0,278 u.
+- La cifra de 0,14 u de §8 suponía el viajero sin agrandar.
+- La cruz es lo alto del lomo del rig por el largo.
+
+| Animal | Antes | Ahora | Largo |
+|---|---|---|---|
+| Ciervo | 1,0 m | **1,2 m** | 0,35 → 0,42 |
+| Uro | 2,2 m | **1,6 m** | 0,75 → 0,55 |
+| Oveja | 0,97 m | **0,8 m** | 0,34 → 0,28 |
+| Cerdo | 0,66 m | **0,85 m** | 0,32 → 0,41 |
+
+- La cabra (0,77 m), la gallina, el jabalí y el zorro quedan como
+  estaban.
+- Lo prueba `fauna_tamanos_test.dart`.
 
 ## 9. Fases
 

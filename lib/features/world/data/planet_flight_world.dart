@@ -46,6 +46,11 @@ class PlanetFlightWorld implements FlightWorld {
   /// natural. Lo pone el controlador del picado.
   double? Function(Vector3 unitDirection)? voxelGround;
 
+  /// Como [voxelGround] pero para quien tiene los pies a `feet` (los
+  /// animales, `fauna_por_planeta.md` §8.1): mira su propia sección, no
+  /// la del viajero. NaN: ahí no hay malla todavía.
+  double? Function(Vector3 unitDirection, double feet)? voxelGroundFor;
+
   /// Las paredes de lo picado (`picar.md` §6): cuánto mover una esfera
   /// para sacarla de la roca de un túnel, o null. Lo pone el controlador
   /// del picado. Sin esto un túnel no tenía paredes: el viajero subía
@@ -144,6 +149,13 @@ class PlanetFlightWorld implements FlightWorld {
   @override
   double floorRadius(Vector3 d) =>
       voxelGround?.call(d) ??
+      sampler.config.radius +
+          sampler.elevation(d.x, d.y, d.z) * sampler.config.maxElevation;
+
+  /// El suelo para quien tiene los pies a [feet] ([voxelGroundFor]);
+  /// NaN si su sección aún no tiene malla.
+  double floorRadiusFor(Vector3 d, double feet) =>
+      voxelGroundFor?.call(d, feet) ??
       sampler.config.radius +
           sampler.elevation(d.x, d.y, d.z) * sampler.config.maxElevation;
 
