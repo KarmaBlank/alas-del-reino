@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:material_ui/material_ui.dart';
 
+import '../../player/domain/hunger.dart';
 import '../../../core/ui/ui_components.dart';
 import '../../../core/ui/ui_tokens.dart';
 import '../../inventory/presentation/icon_atlas.dart';
@@ -921,10 +922,15 @@ class PlayerBars {
     this.exhausted = false,
     this.inFight = false,
     this.highlight = false,
+    this.satiety = 1,
   });
 
   /// Vida, estamina y maná (0–1; maná −1 si no se muestra).
   final double hp, stamina, mana;
+
+  /// La saciedad (0–1, `progresion_y_automatizacion.md` §3.1): la barra
+  /// chica de abajo.
+  final double satiety;
   final bool exhausted, inFight;
 
   /// Resaltadas con un borde dorado que late (el circuito de combate,
@@ -939,11 +945,12 @@ class PlayerBars {
       other.mana == mana &&
       other.exhausted == exhausted &&
       other.inFight == inFight &&
-      other.highlight == highlight;
+      other.highlight == highlight &&
+      other.satiety == satiety;
 
   @override
   int get hashCode =>
-      Object.hash(hp, stamina, mana, exhausted, inFight, highlight);
+      Object.hash(hp, stamina, mana, exhausted, inFight, highlight, satiety);
 }
 
 /// Una barra animada: lo lleno sigue rápido, lo gastado queda blanco
@@ -989,7 +996,7 @@ class PlayerBarsView extends StatefulWidget {
 
 class _PlayerBarsViewState extends State<PlayerBarsView>
     with SingleTickerProviderStateMixin {
-  final _hp = BarAnim(), _st = BarAnim(), _mp = BarAnim();
+  final _hp = BarAnim(), _st = BarAnim(), _mp = BarAnim(), _food = BarAnim();
   late final Ticker _ticker = createTicker(_tick);
   Duration _prev = Duration.zero;
   double _time = 0;
@@ -1018,11 +1025,20 @@ class _PlayerBarsViewState extends State<PlayerBarsView>
     _hp.step(dt, b.hp, inFight: b.inFight);
     _st.step(dt, b.stamina, inFight: b.inFight);
     _mp.step(dt, math.max(0, b.mana), inFight: b.inFight, shown: b.mana >= 0);
+    _food.step(dt, b.satiety, inFight: b.inFight);
     setState(() {});
     // Quieta e invisible o entera: se duerme hasta el próximo cambio.
-    final blink =
-        b.exhausted || b.highlight || (b.hp < 0.25 && _hp.alpha > 0.01);
-    if (!blink && _hp.settled && _st.settled && _mp.settled) _ticker.stop();
+    final blink = b.exhausted ||
+        b.highlight ||
+        (b.hp < 0.25 && _hp.alpha > 0.01) ||
+        (b.satiety < PlayerHunger.warnAt && _food.alpha > 0.01);
+    if (!blink &&
+        _hp.settled &&
+        _st.settled &&
+        _mp.settled &&
+        _food.settled) {
+      _ticker.stop();
+    }
   }
 
   @override
@@ -1039,7 +1055,7 @@ class _PlayerBarsViewState extends State<PlayerBarsView>
     return IgnorePointer(
       child: RepaintBoundary(
         child: CustomPaint(
-          size: Size(220 * k, (8 * 3 + 5 * 2) * k),
+          size: Size(220 * k, (8 * 3 + 5 * 2 + _BarsPainter.foodH + 5) * k),
           painter: _BarsPainter(
             k: k,
             time: _time,
@@ -1050,6 +1066,7 @@ class _PlayerBarsViewState extends State<PlayerBarsView>
             ],
             exhausted: b.exhausted,
             highlight: b.highlight,
+            food: (_food, b.satiety < PlayerHunger.warnAt),
           ),
         ),
       ),
@@ -1064,17 +1081,54 @@ class _BarsPainter extends CustomPainter {
     required this.rows,
     required this.exhausted,
     this.highlight = false,
+    this.food,
   });
+
+  /// Alto de la barra de saciedad (la mitad de las otras).
+  static const foodH = 4.0;
+
+  /// Color de la saciedad: ocre de pan.
+  static const foodColor = Color(0xFFD9A441);
 
   final double k, time;
   final List<(BarAnim, Color, bool)> rows;
   final bool exhausted, highlight;
 
+  /// La saciedad y si late (poca).
+  final (BarAnim, bool)? food;
+
   @override
   void paint(Canvas canvas, Size size) {
     final h = 8 * k, gap = 5 * k, w = size.width;
-    // De abajo arriba: maná (si está), estamina y vida.
     var y = size.height - h;
+    // Abajo de todo, la saciedad chica (§3.1 de progresión); si no se
+    // ve, las otras bajan.
+    if (food case (final bar, final low) when bar.alpha >= 0.01) {
+      final fh = foodH * k;
+      var a = bar.alpha;
+      if (low) a *= 0.7 + 0.3 * math.sin(time * 2 * math.pi * 1.2);
+      final r = RRect.fromRectAndRadius(
+        Rect.fromLTWH(0, size.height - fh, w * 0.6, fh),
+        Radius.circular(fh / 2),
+      );
+      canvas.drawRRect(r, Paint()..color = Color.fromRGBO(10, 8, 6, 0.45 * a));
+      canvas.save();
+      canvas.clipRRect(r);
+      canvas.drawRect(
+        Rect.fromLTWH(0, size.height - fh, w * 0.6 * bar.fill, fh),
+        Paint()..color = foodColor.withValues(alpha: a),
+      );
+      canvas.restore();
+      canvas.drawRRect(
+        r,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1 * k
+          ..color = Color.fromRGBO(26, 20, 16, 0.85 * a),
+      );
+      y -= fh + gap;
+    }
+    // De abajo arriba: maná (si está), estamina y vida.
     for (final (i, row) in rows.reversed.indexed) {
       final (bar, color, low) = row;
       if (bar.alpha < 0.01) {

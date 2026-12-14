@@ -23,6 +23,7 @@ import '../../mount/domain/ride.dart';
 import '../../mount/domain/mount_stamina.dart';
 import '../../mount/presentation/bird_model.dart';
 import '../../player/domain/health.dart';
+import '../../player/domain/hunger.dart';
 import '../../player/domain/crouch.dart';
 import '../../player/domain/traveler_body.dart';
 import '../../flight/domain/ride_camera_mode.dart';
@@ -734,7 +735,9 @@ class WorldGame {
   /// Un paso de la estamina de la montura. Devuelve el boost que vale.
   bool _stepMountStamina(double dt, FlightInput input, vm.Vector3? walk) {
     final riding = _sim.mounted || _onCreature;
-    if (!riding) return input.boost;
+    // A pie, con hambre no hay impulso (`progresion_y_automatizacion.md`
+    // §3.1).
+    if (!riding) return input.boost && !hunger.starving;
     final body = _sim.active;
     final moving = walk != null
         ? walk.length2 > 0.04
@@ -767,6 +770,15 @@ class WorldGame {
 
   /// La vida del jugador (`loop_criaturas.md` §14.1).
   final Health health = Health();
+
+  /// El hambre suave (`progresion_y_automatizacion.md` §3).
+  final PlayerHunger hunger = PlayerHunger();
+
+  /// Hay una pelea mía (lo pone el combate): el hambre baja más.
+  bool fighting = false;
+
+  /// Corre a pie con Shift (lo último que pidió el paso de la física).
+  bool _runningOnFoot = false;
 
   /// Vida (0..1) para el arco junto a la mira; solo cambia si cambia.
   final ValueNotifier<double> healthFraction = ValueNotifier(1);
@@ -1552,6 +1564,17 @@ class WorldGame {
       }
     }
     rider.impact = 0;
+    hunger.step(
+      dt,
+      fighting
+          ? HungerPace.fight
+          : rider.inWater || rider.isDiving
+          ? HungerPace.swim
+          : _runningOnFoot
+          ? HungerPace.run
+          : HungerPace.rest,
+    );
+    health.noRegen = hunger.starving;
     health.step(dt);
     final f = (health.fraction * 100).round() / 100;
     if (f != healthFraction.value) healthFraction.value = f;
@@ -2000,6 +2023,11 @@ class WorldGame {
         // El boost montado gasta estamina; sin ella, no hay boost y la
         // montura va a su velocidad normal (§4.2).
         final boost = _stepMountStamina(_clock.step, input, walk);
+        _runningOnFoot = boost &&
+            !_sim.mounted &&
+            !_onCreature &&
+            walk != null &&
+            walk.length2 > 0.04;
         _ride.step(
           _sim,
           input.copyWith(

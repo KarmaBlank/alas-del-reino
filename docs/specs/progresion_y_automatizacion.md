@@ -66,6 +66,73 @@ Notas:
 
 Las herramientas de aldeanos usan la misma tabla (§4.3).
 
+### 2.2 Fase A: lo que quedó hecho (decisiones finas, 2026-12-14)
+
+Fuente: `stations/domain/tool_tiers.dart`, `fuel.dart`, `metal_items.dart`.
+
+**Herramientas por tier** (tiers 0–3; el 4 y el 5 llegan con el ámbar y la
+hebra):
+
+| Tier | Hacha | Pico | Azada | Regadera |
+|---|---|---|---|---|
+| 0 pedernal | `hacha_piedra` («Hacha de pedernal», la de siempre) | — | — | — |
+| 1 piedra | `hacha_roca` (a mano: 2 palos, 3 piedras, 1 cuerda) | `pico_piedra` (el de siempre) | `azada` (la de siempre) | `regadera` (la de siempre) |
+| 2 cobre | `hacha_cobre` (yunque) | `pico_cobre` (yunque) | `azada_cobre` (yunque) | `regadera_cobre` (yunque) |
+| 3 hierro | `hacha_hierro` (la de siempre) | `pico_hierro` (el de siempre) | `azada_hierro` (yunque) | `regadera_hierro` (yunque) |
+
+- Las recetas de cobre se aprenden al tener un lingote de cobre; las de
+  hierro, al tener uno de hierro (como el hacha y el pico de hierro).
+- **Hacha**: el poder es 3 ÷ golpes de la tabla de §2.1 (×1, ×1,2, ×1,5,
+  ×2) y divide los golpes de `ChopTuning.hitsToFell` (4–8). Un árbol de 8
+  golpes con pedernal cae en 4 con hierro.
+- **Pico**: piedra ×1, cobre ×1,3, hierro ×1,6 (divide los golpes de cada
+  celda de `DigRules.hits`). Qué rompe cada uno:
+  - roca, cobre y carbón: desde el pico de piedra;
+  - hierro: desde el de cobre;
+  - cristal (la mena del futuro ámbar): solo el de hierro.
+  - Con uno menor sale «Muy duro: necesitas un pico de …» y no se pica.
+  - Tierra, arena y lo blando, con cualquier cosa.
+- **Azada**: el clic solo ara 1 (piedra), 1×3 (cobre, a lo largo de las
+  filas del huerto) o 3×3 (hierro). Arrastrar sigue arando un rectángulo,
+  de lado máximo 3, 4 o 6 según el tier (antes 6 con cualquiera).
+- **Regadera**: piedra 3×3 y 10 cargas; cobre 3×3 y 20 cargas; hierro 5×5
+  y 20 cargas.
+- **Cubeta**: queda de un solo tier en la fase A. Está atada a la
+  simulación del agua (`water.md`) y se revisa con ella.
+
+**Combustible agnóstico.**
+
+- Toda receta del horno pide **1 de calor por unidad**, salvo el carbón
+  vegetal, que pide 0 porque la madera se quema a sí misma.
+- Calor de cada objeto, en maderas: carbón de piedra 4, carbón vegetal 2,
+  madera 1, resina 0,5, palo 0,25.
+- Se paga con el **mismo orden de siempre**: lo adelantado, y después los
+  cofres de la base. Dentro de cada fuente, primero lo que solo sirve para
+  quemar.
+- Lo que sobra de un objeto **queda como calor en el horno**
+  (`StationQueue.heat`, se guarda) para la unidad siguiente. Nada se
+  pierde: un carbón vegetal funde dos lingotes.
+- Al encargar, se adelanta de la mochila el combustible justo, además de
+  los ingredientes.
+- Cambios de recetas:
+  - El lingote de hierro ya no lleva madera de ingrediente: ahora es
+    combustible.
+  - **Carbón vegetal** (`carbon`): 3 maderas → 2 en el horno, 10 s. Se
+    aprende al tener mena de cobre, de hierro o carbón de piedra.
+- **Carbón de piedra** (`carbon_mineral`):
+  - Sale de la veta de carbón (`DigMaterial.coal`, negra, 3 golpes como
+    la roca).
+  - Las vetas son anchas y están por zonas, como el cobre, desde la
+    hondura mínima de las menas.
+  - Se calcula después del cobre, así las vetas que ya había no se
+    mueven.
+  - No se pone como bloque.
+
+**Códice**: los hitos que quedaron sin premio **no** dan recetas de tier.
+Las herramientas de cobre y hierro ya se aprenden al tener el lingote, y
+atarlas al Códice las escondería detrás de domar criaturas, que es otro
+camino.
+
 ## 3. Hambre suave (reemplaza «sin hambre» de `loop_criaturas.md` §1)
 
 - El jugador tiene una barra de **saciedad**, pequeña, junto a la vida.
@@ -79,6 +146,37 @@ Las herramientas de aldeanos usan la misma tabla (§4.3).
 - La comida cocinada llena más y da efectos (lo que ya existe en
   `cooking/`). La comida cruda llena poco.
 - En coop, cada quien tiene su barra.
+
+### 3.1 Fase A: números (2026-12-14)
+
+Fuente: `player/domain/hunger.dart`.
+
+**La barra**
+- Va de 0 a 100 y empieza llena.
+- Baja 100 cada 2 días de juego (2 × 1 440 s) si caminas o estás quieto.
+- Baja ×2 si corres o nadas, y ×2,5 si peleas.
+- Baja con el tiempo real del juego, no con el reloj del mundo. Dormir
+  salta la hora y **no** la baja (§8, decisión 2).
+
+**En 0**
+- La estamina no se usa:
+  - no hay impulso a pie (Shift) ni esquiva;
+  - la del combate (golpes y bloqueo) sigue, para que una pelea con
+    hambre no sea injusta.
+- Ninguna vida se regenera: ni la natural, ni la de la fogata, ni la de
+  los platos.
+- Nunca mata: el hambre no quita vida.
+
+**Lo que llena**
+- Lo crudo que se come con la mano: 8 (bayas, frutas, hongos, carne
+  cruda…).
+- Un plato cocinado: 35 × el factor de su calidad (`Dishes.factor`).
+- Se guarda en `jugador.json` («saciedad»).
+
+**HUD**
+- Una barra chica, ocre, debajo de la vida y la estamina, en el mismo
+  pintor (sin widgets nuevos por cuadro).
+- Late suave por debajo del 15 %.
 
 ## 4. Automatización: trabajadores y logística agnóstica
 

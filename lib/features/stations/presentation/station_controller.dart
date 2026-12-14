@@ -13,6 +13,7 @@ import '../../inventory/domain/recipes.dart';
 import '../../world/presentation/world_game.dart';
 import '../../digging/domain/dig_materials.dart';
 import '../data/station_store.dart';
+import '../domain/fuel.dart';
 import '../domain/metal_items.dart';
 import '../domain/station_authority.dart';
 import '../domain/station_state.dart';
@@ -80,6 +81,13 @@ class StationController {
     for (final e in r.ingredients.entries) {
       final give = inventory.count(e.key).clamp(0, e.value * n);
       if (give > 0) inv[e.key] = give;
+    }
+    // El combustible que lleves (`Fuel`): el anfitrión toma lo justo.
+    final fuel = Fuel.advance(r, n, {
+      for (final f in Fuel.values.keys) f: inventory.count(f),
+    });
+    for (final e in fuel.entries) {
+      inv[e.key] = (inv[e.key] ?? 0) + e.value;
     }
     _request({'k': 'est_pedir', 'i': id, 'r': r.id, 'n': n, 'inv': inv});
   }
@@ -158,11 +166,14 @@ class StationController {
     _clock += dt;
     _watchSession();
     _view ??= StationView(game.scene);
-    // El pico de hierro se blande como el de piedra (`estaciones.md`
-    // §2.1): la misma herramienta, que registra el picar.
+    // Los picos de cobre y hierro se blanden como el de piedra
+    // (`estaciones.md` §2.1, `progresion_y_automatizacion.md` §2.1): la
+    // misma herramienta, que registra el picar.
     final pick = camp.swingTools[DigItems.pico];
-    if (pick != null && camp.swingTools[MetalItems.picoHierro] == null) {
-      camp.swingTools[MetalItems.picoHierro] = pick;
+    if (pick != null) {
+      for (final id in const [MetalItems.picoHierro, MetalItems.picoCobre]) {
+        camp.swingTools[id] ??= pick;
+      }
     }
 
     final rev = _state.revision;
@@ -577,7 +588,9 @@ class StationController {
     _disposed = true;
     if (_dirty) _save();
     building.onStation = null;
-    camp.swingTools.remove(MetalItems.picoHierro);
+    camp.swingTools
+      ..remove(MetalItems.picoHierro)
+      ..remove(MetalItems.picoCobre);
     building.afterFrame.remove(_frame);
     building.panel.removeListener(_panelChanged);
     _view?.dispose();

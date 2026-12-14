@@ -88,7 +88,9 @@ construir tu casita, pescar, domar, ir a una aldea, retar a la liga o
 buscar un legendario. Todo el planeta tiene algo de interés.
 
 **Survival sin lo pesado**: recoges, talas, cazas, construyes, pescas y
-cocinas, pero **el jugador no tiene hambre, sed ni enfermedades**. Sí
+cocinas, pero **el jugador no tiene sed ni enfermedades**, y su hambre
+es suave: con la barra en 0 no hay impulso, esquiva ni regeneración, y
+nunca mata (desde el 2026-12-14, `progresion_y_automatizacion.md` §3). Sí
 tiene **vida**: la pierde con una caída alta o si lo atacan de noche, se
 recupera sola y, si llega a 0, reaparece en su fogata o cama sin perder
 nada (§14.1). Las monturas se cansan y tienen hambre (§4.2–4.3), y eso
@@ -593,7 +595,8 @@ viento).
   lectura) la idea de recetas con ingredientes, calidad del plato y
   efectos, con ingredientes nuevos: plantas de Ecos, peces, **carne de
   caza** (§7.6), bayas, setas, huevos de gallina silvestre.
-- Para qué sirve, si nadie tiene hambre:
+- Para qué sirve (el viajero también llena su saciedad, más con lo
+  cocinado: `progresion_y_automatizacion.md` §3.1):
   - **Monturas**: llenan la saciedad y algunos platos dan estamina
     máxima extra por un rato.
   - **Compañeras**: un plato da un efecto para los próximos combates

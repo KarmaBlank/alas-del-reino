@@ -54,6 +54,13 @@ abstract final class DigOres {
       final v = _noise(seed + 53, x * 0.35, y * 0.35, z * 0.35) - 0.5;
       if (v.abs() < 0.022 + 0.035 * rich) return DigMaterial.copper;
     }
+    // Carbón (`progresion_y_automatizacion.md` §2): vetas anchas en otras
+    // zonas que el cobre; después del cobre para no mover las de antes.
+    final coalGate = _noise(seed + 61, x * 0.045, y * 0.045, z * 0.045);
+    if (coalGate > 0.55) {
+      final v = _noise(seed + 63, x * 0.32, y * 0.32, z * 0.32) - 0.5;
+      if (v.abs() < 0.026 + 0.030 * rich) return DigMaterial.coal;
+    }
     return null;
   }
 

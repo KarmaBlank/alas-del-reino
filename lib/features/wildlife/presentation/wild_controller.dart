@@ -383,6 +383,7 @@ class WildController {
     // Vida 2× más rápido: se suma lo que falta a la recuperación normal.
     final h = game.health;
     if (buffs.regenMultiplier > 1 &&
+        !h.noRegen &&
         !h.isDead &&
         !h.isFull &&
         h.sinceHurt >= h.tuning.regenDelay) {
@@ -438,6 +439,8 @@ class WildController {
       }
       camp.spend({hand.id: 1});
       buffs.eat(def, grade: grade);
+      // Lo cocinado llena más (`progresion_y_automatizacion.md` §3.1).
+      game.hunger.eatDish(Dishes.factor(grade));
       camp.say('Ñam: ${Items.of(hand.id).name}');
       for (final e in def.player) {
         camp.say(_effectName(e.kind));

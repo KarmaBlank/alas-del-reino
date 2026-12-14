@@ -87,7 +87,7 @@ void main() {
       expect(Recipes.byId(MetalItems.lingoteCobre)!.ingredients,
           {MetalItems.menaCobre: 2});
       expect(Recipes.byId(MetalItems.lingoteHierro)!.ingredients,
-          {MetalItems.menaHierro: 2, Items.madera: 1});
+          {MetalItems.menaHierro: 2});
       expect(Recipes.byId(MetalItems.tela)!.station, Station.loom);
       expect(Recipes.byId(MetalItems.hachaHierro)!.station, Station.anvil);
       expect(Recipes.byId(MetalItems.picoHierro)!.station, Station.anvil);
@@ -142,11 +142,13 @@ void main() {
   });
 
   group('el hierro rinde más (§2.1)', () {
-    test('el hacha de hierro tumba en 5 lo que la de piedra en 8', () {
+    // Desde la fase A el hacha de hierro vale ×2 (golpes 3 → 1,5,
+    // `progresion_y_automatizacion.md` §2.1).
+    test('el hacha de hierro tumba en 4 lo que la de pedernal en 8', () {
       expect(ChopTuning.hitsToFell(0.3), 8);
       expect(ToolPower.hitsWith(Items.hacha, 8), 8);
-      expect(ToolPower.hitsWith(MetalItems.hachaHierro, 8), 5);
-      expect(ToolPower.hitsWith(MetalItems.hachaHierro, 4), 3);
+      expect(ToolPower.hitsWith(MetalItems.hachaHierro, 8), 4);
+      expect(ToolPower.hitsWith(MetalItems.hachaHierro, 4), 2);
     });
 
     test('el pico de hierro parte en menos golpes', () {
@@ -199,7 +201,8 @@ void main() {
         'r': MetalItems.lingoteCobre,
         'n': 1,
         'j': '1',
-        'inv': {MetalItems.menaCobre: 2},
+        // Y la madera que quema (`progresion_y_automatizacion.md` §2).
+        'inv': {MetalItems.menaCobre: 2, Items.madera: 1},
       });
       r.run(30);
       expect(r.state.queues[10]!.unit, isNull);
@@ -385,7 +388,7 @@ void main() {
         'r': MetalItems.lingoteCobre,
         'n': 3,
         'j': '1',
-        'inv': {MetalItems.menaCobre: 6},
+        'inv': {MetalItems.menaCobre: 6, Items.madera: 3},
       });
       r.ask({'k': 'est_atender', 'i': 10, 'j': '1', 'on': true});
       r.run(4);
@@ -393,7 +396,8 @@ void main() {
       final back = StationState()..loadJson(saved);
       final q = back.queues[10]!;
       expect(q.orders.single.left, 3);
-      expect(q.orders.single.paid, {MetalItems.menaCobre: 4});
+      expect(q.orders.single.paid,
+          {MetalItems.menaCobre: 4, Items.madera: 2});
       expect(q.unit!.progress, closeTo(0.4, 0.02));
       expect(q.workers, isEmpty);
       expect(back.toJson(), saved);
