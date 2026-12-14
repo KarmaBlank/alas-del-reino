@@ -13,6 +13,7 @@ import 'core/session/test_mode.dart';
 import 'core/session/test_sandbox.dart';
 import 'features/inventory/presentation/recipe_photo.dart';
 import 'features/stations/presentation/tiers_photo.dart';
+import 'features/wildlife/presentation/fauna_photo.dart';
 import 'features/creatures/presentation/codice_photo.dart';
 import 'features/creatures/presentation/doma_photo.dart';
 import 'features/creatures/presentation/doma_clara_photo.dart';
@@ -349,6 +350,14 @@ Future<void> main(List<String> args) async {
   }
   // `--foto-tiers <carpeta>`: las herramientas de tier, sus recetas y la
   // barra de saciedad (`progresion_y_automatizacion.md` §2.2, §3.1).
+  // `--foto-fauna <carpeta>`: cada animal de lado junto al viajero
+  // (`fauna_por_planeta.md` §8.2).
+  final faunaShot = args.indexOf('--foto-fauna');
+  if (faunaShot >= 0 && faunaShot + 1 < args.length) {
+    FaunaPhoto.on = args[faunaShot + 1];
+    TestMode.on = true;
+    FaunaPhoto.start();
+  }
   final tiersShot = args.indexOf('--foto-tiers');
   if (tiersShot >= 0 && tiersShot + 1 < args.length) {
     TiersPhoto.dir = args[tiersShot + 1];

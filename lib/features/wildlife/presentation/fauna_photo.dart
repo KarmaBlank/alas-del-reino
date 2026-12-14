@@ -1,0 +1,194 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:vector_math/vector_math.dart' as vm;
+
+import '../../flight/domain/flight_state.dart';
+import '../../flight/domain/flight_world.dart';
+import '../../world/presentation/world_game.dart';
+import '../domain/game_animals.dart';
+import 'wild_controller.dart';
+
+/// `--foto-fauna <carpeta>` (`fauna_por_planeta.md` §8.2): en un llano, el
+/// viajero de pie y, a su lado, cada animal quieto, de a uno. La cámara
+/// los mira de lado a la misma distancia, para comparar los tamaños.
+/// Cada vista va a `estado.txt` (la captura de afuera la toma).
+class FaunaPhoto {
+  FaunaPhoto(this.dir);
+
+  final String dir;
+
+  /// Carpeta (null: apagado). La pone `main.dart`.
+  static String? on;
+
+  /// Arranca el recorrido con su propio reloj.
+  static void start() {
+    final d = on;
+    if (d == null) return;
+    final run = FaunaPhoto(d);
+    var last = DateTime.now();
+    Timer.periodic(const Duration(milliseconds: 16), (t) {
+      final now = DateTime.now();
+      final dt = (now.difference(last).inMicroseconds / 1e6).clamp(0.0, 0.1);
+      last = now;
+      if (!run.tick(dt)) t.cancel();
+    });
+  }
+
+  static const animals = [
+    Animals.deer,
+    Animals.aurochs,
+    Animals.sheep,
+    Animals.pig,
+    Animals.goat,
+    Animals.boar,
+    Animals.hen,
+    Animals.rabbit,
+  ];
+
+  double _clock = 0, _at = 0;
+  int _phase = 0, _i = 0;
+  vm.Vector3? _eye, _look, _spot, _dir;
+  void Function(double dt)? _hook;
+
+  /// Un paso; false al terminar.
+  bool tick(double dt) {
+    if (_phase == 9) return false;
+    final wild = WildController.live;
+    if (wild == null) return true;
+    final game = wild.game;
+    if (!game.loadTimes.containsKey('shaders')) return true;
+    _clock += dt;
+    _hookCamera(game);
+    final w = game.flightWorld;
+    final r = game.localState.rider;
+    switch (_phase) {
+      case 0:
+        if (_clock < 12) return true;
+        if (game.localState.mounted) return true;
+        if (game.firstPersonAmount > 0.01) {
+          game.zoom(40);
+          return true;
+        }
+        final flat = _flatSpot(w, r.position);
+        if (flat == null) {
+          _write('estado.txt', 'fin');
+          _phase = 9;
+          return false;
+        }
+        _spot = flat.$1;
+        _dir = flat.$2;
+        _phase = 1;
+        _at = _clock;
+      case 1:
+        // El viajero mirando a +dir; el animal a su lado, a la misma
+        // distancia de la cámara, mirando igual (de perfil).
+        _stand(w, r, _spot!, _dir!);
+        final def = animals[_i];
+        final up = _spot!.normalized();
+        final side = up.cross(_dir!)..normalize();
+        final gap = 0.25 + def.length * 0.6;
+        wild.debugPlace(def, _spot! + _dir! * gap, _dir!);
+        final mid = _spot! + _dir! * (gap * 0.5) + up * 0.25;
+        final d = 1.4 + def.length * 1.2;
+        _eye = mid + side * d + up * 0.05;
+        _look = mid;
+        _phase = 2;
+        _at = _clock;
+      case 2:
+        _stand(w, r, _spot!, _dir!);
+        if (_clock - _at > 2.5) {
+          _write('estado.txt', '${_i + 1}_${_slug(animals[_i].name)}');
+        }
+        if (_clock - _at < 3.5) return true;
+        wild.debugRemove(990001);
+        _i++;
+        _phase = _i < animals.length ? 1 : 3;
+        _at = _clock;
+      case 3:
+        _write('estado.txt', 'fin');
+        _phase = 9;
+    }
+    return true;
+  }
+
+  void _hookCamera(WorldGame game) {
+    if (_hook != null && identical(game.onBuildFrame, _hook)) return;
+    final previous = game.onBuildFrame;
+    _hook = (dt) {
+      previous?.call(dt);
+      if (_eye != null) {
+        game.followOverride(_eye, (_look! - _eye!)..normalize(), 1);
+      }
+    };
+    game.onBuildFrame = _hook;
+  }
+
+  void _stand(FlightWorld w, FlightState r, vm.Vector3 at, vm.Vector3 dir) {
+    final up = at.normalized();
+    final f = dir - up * dir.dot(up);
+    r
+      ..position = up * (w.surfaceRadius(up) + 0.3)
+      ..forward = f.normalized()
+      ..speed = 0
+      ..mode = MotionMode.grounded
+      ..inWater = false;
+  }
+
+  /// Un llano cerca de [from]: 6 u sin agua y con la tierra a ±0,08 u.
+  (vm.Vector3, vm.Vector3)? _flatSpot(FlightWorld w, vm.Vector3 from) {
+    final up0 = from.normalized();
+    final t0 = _tangent(up0), b0 = up0.cross(t0)..normalize();
+    for (var rad = 0.0; rad < 600; rad += 4) {
+      final n = math.max(1, (2 * math.pi * rad / 4).ceil());
+      for (var k = 0; k < n; k++) {
+        final a = 2 * math.pi * k / n;
+        final p = from + t0 * (rad * math.cos(a)) + b0 * (rad * math.sin(a));
+        final up = p.normalized();
+        if (w.isWater(up)) continue;
+        final h0 = w.surfaceRadius(up);
+        final t = _tangent(up), b = up.cross(t)..normalize();
+        for (var j = 0; j < 8; j++) {
+          final c = 2 * math.pi * j / 8;
+          final dir = t * math.cos(c) + b * math.sin(c);
+          final side = up.cross(dir)..normalize();
+          var worst = 0.0;
+          for (var x = -2.0; x <= 3 && worst <= 0.08; x += 0.5) {
+            for (final y in [-0.5, 0.0, 3.0]) {
+              final q = (up * h0 + dir * x + side * y).normalized();
+              worst = w.isWater(q)
+                  ? 99
+                  : math.max(worst, (w.surfaceRadius(q) - h0).abs());
+            }
+          }
+          if (worst <= 0.08) return (up * h0, dir);
+        }
+      }
+    }
+    return null;
+  }
+
+  static vm.Vector3 _tangent(vm.Vector3 up) =>
+      up.cross(up.y.abs() < 0.9 ? vm.Vector3(0, 1, 0) : vm.Vector3(1, 0, 0))
+        ..normalize();
+
+  static String _slug(String name) => name
+      .toLowerCase()
+      .replaceAll(RegExp('[áà]'), 'a')
+      .replaceAll(RegExp('[éè]'), 'e')
+      .replaceAll(RegExp('[íì]'), 'i')
+      .replaceAll(RegExp('[óò]'), 'o')
+      .replaceAll(RegExp('[úù]'), 'u')
+      .replaceAll('ñ', 'n')
+      .replaceAll(RegExp('[^a-z0-9]+'), '_');
+
+  void _write(String file, String text) {
+    try {
+      Directory(dir).createSync(recursive: true);
+      File('$dir${Platform.pathSeparator}$file').writeAsStringSync(text);
+    } on FileSystemException {
+      // Sin carpeta.
+    }
+  }
+}

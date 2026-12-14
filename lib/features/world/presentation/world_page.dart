@@ -104,6 +104,7 @@ import '../../building/presentation/building_ui.dart';
 import '../../stations/presentation/station_controller.dart';
 import '../../stations/domain/tool_tiers.dart';
 import '../../stations/presentation/tiers_photo.dart';
+import '../../wildlife/presentation/fauna_photo.dart';
 import '../../stations/presentation/station_panel.dart';
 import '../../digging/domain/dig_materials.dart';
 import '../../farm/domain/farm_items.dart';
@@ -554,6 +555,7 @@ class _WorldPageState extends State<WorldPage> {
       StationController.photoDir != null ||
       RecipePhoto.dir != null ||
       TiersPhoto.dir != null ||
+      FaunaPhoto.on != null ||
       CodicePhoto.dir != null ||
       RecruitProbe.dir != null ||
       CasasPhoto.dir != null ||
