@@ -3,6 +3,8 @@ import '../../building/domain/building_items.dart';
 import '../../combat/domain/combat_items.dart';
 import '../../cooking/domain/cooking.dart';
 import '../../digging/domain/dig_materials.dart';
+import '../../creatures/domain/planet_codex.dart';
+import '../../farm/domain/farm_animals.dart';
 import '../../farm/domain/farm_items.dart';
 import '../../fishing/domain/fish_catalog.dart';
 import '../../liquid/domain/liquid_items.dart';
@@ -134,8 +136,19 @@ abstract final class Items {
 
   /// El objeto [id]. Uno desconocido (de una versión más nueva) se trata
   /// como material de a 50, con su id como nombre: no se pierde.
-  static ItemDef of(String id) =>
-      _byId[id] ?? ItemDef(id, id, ItemKind.material);
+  static ItemDef of(String id) {
+    final d = _byId[id] ?? ItemDef(id, id, ItemKind.material);
+    // El ganado cargado lleva el nombre del planeta (`fauna_por_planeta.md`
+    // §6.2): «Tavua (gallina) dormida».
+    final codex = PlanetCodex.active;
+    if (codex.isClassic || FarmItems.speciesOf(id) == null) return d;
+    final s = FarmAnimals.ofItem(id);
+    if (s == null) return d;
+    return _planetItems[(codex.seed, id)] ??=
+        ItemDef(id, s.sleepingName, d.kind, stack: d.stack);
+  }
+
+  static final Map<(int, String), ItemDef> _planetItems = {};
 
   static bool isKnown(String id) => _byId.containsKey(id);
 }

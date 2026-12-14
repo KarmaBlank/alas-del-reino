@@ -137,10 +137,28 @@ class CreatureModel {
   void flash(double k, double r, double g, double b) {
     if (silhouette || k == _flashShown && k == 0) return;
     _flashShown = k;
+    _setEmissive(r * k, g * k, b * k);
+  }
+
+  /// Relleno ambiental en el agua (`fauna_por_planeta.md` §6.2): el agua
+  /// devuelve luz fría desde abajo, así el lado en sombra de una manta no
+  /// queda negro. [w] 0–1 (fuera del agua, 0). Un uniforme, sin costo.
+  void wetFill(double w) {
+    if (silhouette) return;
+    final q = (w * 20).roundToDouble() / 20;
+    if (q == _wet) return;
+    _wet = q;
+    // Con un destello encendido, lo pone el destello al apagarse.
+    if (_flashShown == 0) _setEmissive(0, 0, 0);
+  }
+
+  double _wet = 0;
+
+  void _setEmissive(double r, double g, double b) {
     _body.emissiveFactor = vm.Vector4(
-      0.03 + r * k,
-      0.028 + g * k,
-      0.025 + b * k,
+      0.03 + 0.07 * _wet + r,
+      0.028 + 0.1 * _wet + g,
+      0.025 + 0.12 * _wet + b,
       1,
     );
   }
