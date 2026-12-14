@@ -270,6 +270,39 @@ Con las partes de cada cuadro volcadas a un TSV (build de diagnóstico,
   de la hierba saca los picos de 40–65 ms cuando se dan, pero no mueve
   las medianas.
 
+### 4.7 Cuadros salteados: el ritmo de la GPU en Windows (ronda 4, 2026-12-14)
+
+- **Qué medía mal `--medir`.** Con `Scene.maxGpuFramesInFlight` = 1 (lo
+  que flutter_scene pone fuera de iOS, macOS y web), si el cuadro
+  anterior sigue «en vuelo» no se dibuja: se vuelve a presentar la
+  imagen de antes. El tick sigue a 16,7 ms, así que la métrica
+  «cuadro» no lo veía (§4.6.1).
+- **Ahora `--medir` lo cuenta**: `#salteado` por cuadro
+  (`Scene.pacedFrameCount`) y, en el JSON, `presentado` con
+  `salteados_pct` y `presentados_por_s` (total y por escenario). **Es
+  parte de la meta: ≤ 1 % de cuadros salteados.**
+- **La causa no era la GPU** (RTX 5070 a 1080p). En GLES el aviso de que
+  un cuadro terminó llega como una tarea del hilo principal: si un
+  cuadro pesado se pasa del vsync, el siguiente empieza antes de que
+  llegue el aviso y se saltea, con la GPU libre. No hay lecturas a la
+  CPU por cuadro (`toImage`, readback) ni subidas síncronas grandes (las
+  texturas que se suben llevan versión).
+- **Arreglo**: en Windows, 2 cuadros en vuelo (`WorldGame._newScene`;
+  `WL_VUELO` lo cambia para medir). No cambia nada de lo que se dibuja,
+  solo cuándo.
+- Medido: 3 corridas alternadas por variante, mediana:
+
+  | en vuelo | p95 | p99 | máx. | low1 | salteados | presentados/s |
+  |---|---|---|---|---|---|---|
+  | 1 (antes) | 17,7 | 21,3 | 30,5 | 43,3 | 7,6 % (5–14) | 55,8 |
+  | **2** | 17,7 | 21,3 | 29,4 | 44,0 | **0 %** | **60,9** |
+  | 0 (sin límite) | 18,8 | 22,3 | 30,4 | 41,3 | 0 % | 60,5 |
+
+  Con 2 la cola nunca crece (0 % salteados en las 3 corridas): un
+  cuadro de más en vuelo no suma latencia mientras la GPU llegue. La
+  ablación de pases que se pensaba hacer no hizo falta: la GPU no era
+  la que se atrasaba.
+
 ## 5. Modelo de la GPU (`gpu_model.dart`)
 
 Flutter GPU no da consultas de tiempo de la GPU; se estima:
