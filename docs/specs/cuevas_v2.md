@@ -918,3 +918,30 @@ Medido con el mismo release, alternando (`ALAS_LOTE_CHICO=1`), dos veces:
 Peor: se quedan los lotes chicos. Lo que pesa en la caverna no son los
 lotes de cueva sino los ~200 draws de afuera (terreno, escenario, pasto)
 que siguen tras la cáscara.
+
+### 13.9 La superficie tras la cáscara (cuevas-cull)
+
+Hondo en la cueva (cáscara puesta), lo de la superficie que queda entero
+fuera de la cáscara (26 u) no se ve: los parches del terreno
+(`TerrainRenderer.cullOutside`, llamado por `DigController._stepShell`
+cada cuadro con la cáscara puesta) no se mandan a dibujar. Cerca de una
+boca no hay cáscara (`deepCave` pide roca encima), así que nada de lo que
+se ve por la abertura se corta. `ALAS_SIN_CULL=1` deja todo como antes,
+para comparar.
+
+Lo que se dibuja hondo, por raíz de la escena (`_drawsLine` en la foto):
+el terreno eran 66 draws (64 enteros fuera); casas de la aldea (31) y el
+escenario (~28) son conjuntos instanciados cuyo volumen incluye la cámara
+(no se cortan enteros); aldeas, santuarios y plumas, ~30 más, fuera.
+
+Medido con el mismo release, alternando, dos veces (caverna caminando):
+
+| | draws | render | p95 / p99 |
+|---|---|---|---|
+| sin cortar | 255 · 253 | 8,3 · 11,7 ms | 19,5 / 22,1 · 25,7 / 28,8 (corrida mala) |
+| cortando | 206 · 204 | 7,9 · 7,9 ms | 19,6 / 21,2 · 19,4 / 21,8 |
+
+−50 draws y −0,4 ms de render, pero el p95 no se mueve: tick + render
+(~11 ms) ya caben en el cuadro de 16,7 ms; los cuadros de 17–20 ms son el
+vaivén del intervalo entre cuadros, no cuadros perdidos (sobre 25 ms: 1–3
+de 600).
