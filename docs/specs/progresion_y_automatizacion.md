@@ -1,7 +1,6 @@
 # Spec: Progresión por tiers, hambre suave y automatización
 
-**Estado:** Borrador (2026-12-14). Lo pidió el dueño; las decisiones marcadas
-«(mía)» son mis recomendaciones y el dueño puede cambiarlas.
+**Estado:** Aprobado por el dueño (2026-12-14), con las 4 recomendaciones de §8.
 
 ## 1. La idea
 
@@ -233,7 +232,7 @@ Cada fase deja:
 - fotos;
 - estado serializable para la sala.
 
-## 8. Preguntas al dueño (con mi recomendación)
+## 8. Decisiones (aprobadas el 2026-12-14)
 
 1. **Nombres de los tiers 4 y 5.** Recomiendo «ámbar de albor» y
    «hebra estelar», que salen del lore del telar.
