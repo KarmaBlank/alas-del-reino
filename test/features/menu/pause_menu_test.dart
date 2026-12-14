@@ -16,6 +16,7 @@ void main() {
       ]);
       expect(OptionsTab.values.map((t) => t.label), [
         'Gráficos',
+        'Pantalla',
         'Sonido',
         'Controles',
         'Accesibilidad',

@@ -68,4 +68,9 @@ class CameraSettingsStore {
       (_read()[key] as num?)?.toDouble();
 
   static void saveNumber(String key, double value) => _write(key, value);
+
+  /// Pantalla: `ventana`, `completa` o `maximizada` (`ui.md` §13.3).
+  static String? loadDisplay() => _read()['pantalla'] as String?;
+
+  static void saveDisplay(String key) => _write('pantalla', key);
 }

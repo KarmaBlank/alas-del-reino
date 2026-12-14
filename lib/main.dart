@@ -5,6 +5,9 @@ import 'package:flutter/widgets.dart';
 
 import 'app/app.dart';
 import 'app/native_loading.dart';
+import 'core/display/display_controller.dart';
+import 'features/world/presentation/display_probe.dart';
+import 'features/flight/data/camera_settings_store.dart';
 import 'core/session/paused_features.dart';
 import 'core/session/test_mode.dart';
 import 'core/session/test_sandbox.dart';
@@ -528,6 +531,19 @@ Future<void> main(List<String> args) async {
     NativeLoading.timesPath = args[times + 1];
   }
   final voxelLab = args.contains('--parcela');
+  // Pantalla completa, ventana o maximizada (`ui.md` §13.3): la primera
+  // vez, pantalla completa; `--prueba` y las fotos, en ventana.
+  WidgetsFlutterBinding.ensureInitialized();
+  DisplayController.live = DisplayController(
+    load: CameraSettingsStore.loadDisplay,
+    save: CameraSettingsStore.saveDisplay,
+  )..start(test: TestMode.on);
+  // `--prueba-pantalla <carpeta>`: pasa por cada modo y mide los FPS.
+  final probe = args.indexOf('--prueba-pantalla');
+  if (probe >= 0 && probe + 1 < args.length) {
+    DisplayProbe.on = args[probe + 1];
+    DisplayProbe.start();
+  }
   runApp(AlasDelReinoApp(voxelLab: voxelLab));
   // `--parcela` no carga el planeta: muestra su ventana enseguida (la de
   // carga del runner espera el aviso, `rendimiento.md` §7.0.1).

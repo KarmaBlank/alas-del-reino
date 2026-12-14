@@ -321,6 +321,26 @@ Pestañas (`UiChip`, ← y → las cambian). Todo se guarda al soltar en
 
 - **Gráficos**: calidad (`QualityPicker`, `render_quality.md`) y
   campo de visión en primera persona.
+- **Pantalla** (2026-12-13, pedido del dueño): «Ventana», «Pantalla
+  completa» y «Ventana maximizada» (`UiChip`, la elegida resaltada).
+  - **Pantalla completa** es sin bordes: la ventana pasa a `WS_POPUP` y
+    cubre el monitor entero donde está (`MonitorFromWindow`,
+    `rcMonitor`), barra de tareas incluida. Si cambia la resolución o el
+    DPI, se vuelve a ajustar. Al volver a «Ventana», recupera el tamaño
+    y la posición de antes (`GetWindowPlacement`).
+  - **Alt+Enter**, en cualquier momento, entra a pantalla completa o
+    vuelve a la ventana (normal o maximizada) de antes. F11 no: es de
+    `--prueba`.
+  - Se guarda en `ajustes.json` (clave `pantalla`: `ventana`, `completa`
+    o `maximizada`). **La primera vez arranca en pantalla completa.**
+    `--prueba` y los modos de foto siempre arrancan en ventana (van al
+    monitor 2) y no guardan el cambio.
+  - Código: `core/display/display_mode.dart` (Dart puro: arranque y
+    Alt+Enter), `core/display/display_controller.dart` (ajuste, atajo y
+    canal `worldloom/pantalla`) y `windows/runner/flutter_window.cpp`
+    (`ApplyMode`: estilo, `SetWindowPos`; mientras está la ventana de
+    carga, el modo se aplica al mostrarse el juego). Pruebas:
+    `test/core/display_test.dart`.
 - **Sonido**: música y ambiente (`audio.md` §8.4, §9.2).
 - **Controles**: sensibilidad de la cámara, manejar el ave con teclas o
   con la cámara, invertir cámara, invertir vuelo, «Ver todas las teclas

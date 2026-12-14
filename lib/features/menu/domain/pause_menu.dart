@@ -21,6 +21,7 @@ enum PauseEntry {
 /// Las pestañas de Opciones, en orden.
 enum OptionsTab {
   graphics('Gráficos'),
+  display('Pantalla'),
   sound('Sonido'),
   controls('Controles'),
   accessibility('Accesibilidad'),
