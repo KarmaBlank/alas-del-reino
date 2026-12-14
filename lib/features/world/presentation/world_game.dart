@@ -13,6 +13,7 @@ import '../../../core/session/test_mode.dart';
 import '../../../core/session/test_sandbox.dart';
 import '../../creatures/data/creature_store.dart';
 import '../../creatures/domain/planet_codex.dart';
+import '../../colossi/domain/titan_forms.dart';
 import '../../flight/domain/flight_input.dart';
 import '../../flight/domain/fixed_step.dart';
 import '../../flight/domain/flight_physics.dart';
@@ -862,6 +863,13 @@ class WorldGame {
             : CreatureStore().modeOf(config.seed));
     nextCodexMode = null;
     PlanetCodex.use(config.seed, codexMode);
+    // Los titanes del planeta, con el mismo modo (`fauna_por_planeta.md`
+    // §7): en modo clásico, los de siempre.
+    final titanSeed = titanSeedOverride;
+    TitanForms.use(
+      titanSeed ?? config.seed,
+      classic: titanSeed == null && codexMode == CodexMode.classic,
+    );
     loadTimes.clear();
     _loadWatch
       ..reset()
@@ -1347,6 +1355,10 @@ class WorldGame {
   /// `--codice clasico|planeta`: fuerza el modo del Códice (las fotos
   /// corren en la caja de prueba, que por defecto usa el clásico).
   static CodexMode? codexOverride;
+
+  /// `--titanes-semilla N`: los titanes de la semilla N en este mundo
+  /// (para comparar planetas en las fotos, `fauna_por_planeta.md` §7).
+  static int? titanSeedOverride;
 
   /// El modo del Códice de la próxima carga (lo pone el coop: el del
   /// anfitrión).

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:vector_math/vector_math.dart';
 
 import '../../planet/domain/planet_config.dart';
+import 'titan_forms.dart';
 import 'colossus_kinds.dart';
 import 'colossus_pathfinder.dart';
 import 'colossus_walker.dart';
@@ -85,6 +86,18 @@ abstract final class ColossusPlan {
     ColossusKind.duna,
   ];
 
+  /// Las de tierra de los otros continentes en el planeta cargado: las
+  /// de siempre en modo clásico; en uno generado, las suyas sin la del
+  /// inicio (`fauna_por_planeta.md` §7).
+  static List<ColossusKind> get landKindsNow {
+    if (TitanForms.active == null) return landKinds;
+    final mine = [
+      for (final k in TitanForms.kindsOf(TitanRealm.tierra))
+        if (k != ColossusKind.tortuga) k,
+    ];
+    return mine.isEmpty ? const [ColossusKind.tortuga] : mine;
+  }
+
   /// Cuántos de mar y de cielo (§12.1).
   static const seaCount = 3, skyCount = 3;
 
@@ -106,7 +119,8 @@ abstract final class ColossusPlan {
     final out = <TitanPlan>[];
     for (final c in all) {
       if (c.continent == startContinent) continue;
-      final kind = landKinds[out.length % landKinds.length];
+      final kinds = landKindsNow;
+      final kind = kinds[out.length % kinds.length];
       final g = ColossusGait.land(kind.height);
       var route = finder.findPath(map.direction(c.a), map.direction(c.b), g);
       if (route == null || route.length <= 500) {

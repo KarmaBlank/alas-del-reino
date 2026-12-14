@@ -137,6 +137,7 @@ Future<void> main(List<String> args) async {
   final titans = args.indexOf('--foto-titanes');
   if (titans >= 0 && titans + 1 < args.length) {
     ColossusController.photoDir = args[titans + 1];
+    ColossusController.planetPhotos = args.contains('--foto-titanes-planeta');
     TestMode.on = true;
   }
   // `--foto-rocas <carpeta>`: vistas fijas de las piedras cerca del
@@ -585,6 +586,10 @@ Future<void> main(List<String> args) async {
   WorldGame.autopilot = args.contains('--prueba-vuelo');
   WorldGame.perfLog = args.contains('--registro');
   WorldGame.loadOnly = args.contains('--solo-carga');
+  final titanSeed = args.indexOf('--titanes-semilla');
+  if (titanSeed >= 0 && titanSeed + 1 < args.length) {
+    WorldGame.titanSeedOverride = int.tryParse(args[titanSeed + 1]);
+  }
   final codice = args.indexOf('--codice');
   if (codice >= 0 && codice + 1 < args.length) {
     WorldGame.codexOverride = args[codice + 1] == 'planeta'

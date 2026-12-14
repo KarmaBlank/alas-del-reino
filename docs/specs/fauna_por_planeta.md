@@ -649,6 +649,41 @@ antes solo llegaba al ave.
   forma.
 - Al menos uno lleva pueblo, y no tiene que ser la tortuga.
 
+### 7.1 F4: cómo quedó (2026-12-14, en curso)
+
+- **Ranuras fijas, formas por planeta.** El enum `ColossusKind` sigue
+  siendo la ranura (guardado, red, ids `escarcha@3`), para no romper
+  partidas ni el coop. Cada ranura del planeta lleva una `TitanForm`
+  (`colossi/domain/titan_forms.dart`): esqueleto, nombre, medidas del
+  caparazón, medidas del cuerpo (`ColossusDims`: cadera, patas, cuello,
+  cabeza, cola), tono y saturación de la paleta y velocidad.
+- **Modo clásico**: `TitanForms.active = null` y todo lee los valores de
+  siempre (`base*` del enum, `ColossusDims.classic`). Las partidas viejas
+  no cambian.
+- **De 4 a 6 por planeta, con los 4 roles**:
+  - *caminante* (ranura del inicio, la del pueblo): caparazón, cuadrúpedo
+    alto que carga un bosque o serpiente de montaña, a la suerte; puede
+    haber un segundo caminante en otro continente;
+  - *excavador*: bajo y ancho, cabeza grande, cuello corto;
+  - *nadador*: cangrejo isla o caracola (a veces los dos);
+  - *volador lento*: raya del cielo o ballena de nubes.
+- El pueblo va en el titán del inicio, sea cual sea su esqueleto.
+- **Silueta**: el andar (`ColossusWalker`) y el choque toman las medidas
+  de la forma; el paso crece con el largo de la pata (`legScale`) y la
+  velocidad baja (`speedScale` 0,5–1): los de patas largas dan zancadas
+  largas y lentas. La decoración del lomo y la paleta base salen del
+  esqueleto (`look`), con el tono del planeta girado ±0,12.
+- **Nombre**: con la fonotáctica del planeta (§6), filtro de
+  pronunciación incluido.
+- **Rendimiento**: una malla por forma, armada en un isolate como antes
+  (las formas viajan al isolate con el trabajo); los LOD y el fundido no
+  cambian.
+- **Pendiente** (tras la revisión de fotos): que la caracola asome más
+  del agua, y un bioma que influya en qué esqueletos hay.
+- Fotos: `--foto-titanes <dir> --foto-titanes-planeta [--titanes-semilla
+  N]`: cada titán del planeta de lejos, de cerca y de frente, a las 11
+  donde está.
+
 ## 8. Bugs de la fauna (primero, son rápidos)
 
 **1. Suelo.** El animal toma la altura del suelo **en cada paso de

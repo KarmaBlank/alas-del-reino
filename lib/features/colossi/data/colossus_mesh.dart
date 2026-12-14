@@ -15,7 +15,7 @@ import '../domain/colossus_walker.dart';
 /// garras). Sin motor: corre en un isolate y se prueba.
 class ColossusMesh {
   ColossusMesh({this.reduced = false, this.kind = ColossusKind.tortuga})
-    : rest = ColossusWalker.restFrames() {
+    : rest = ColossusWalker.restFrames(kind.dims) {
     _paint();
     _part('caparazón', _shell);
     if (kind.plaza > 0) _part('plaza', _plaza);
@@ -60,6 +60,10 @@ class ColossusMesh {
 
   /// La especie (`colosales.md` §9.4): caparazón, colores y lo de encima.
   final ColossusKind kind;
+
+  /// Qué crece encima y la paleta base (`fauna_por_planeta.md` §7): la de
+  /// la forma del planeta; en modo clásico, la misma especie.
+  ColossusKind get _look => kind.form.look;
   final Float64List rest;
   final SkinnedArrays arrays = SkinnedArrays();
   final math.Random _rng = math.Random(151);
@@ -75,7 +79,7 @@ class ColossusMesh {
   void _paint() {
     _bone = Vector3(0.78, 0.72, 0.6);
     _eye = Vector3(0.07, 0.06, 0.05);
-    switch (kind) {
+    switch (_look) {
       case ColossusKind.tortuga:
         _plate = Vector3(0.44, 0.37, 0.24);
         _groove = Vector3(0.27, 0.22, 0.15);
@@ -160,6 +164,51 @@ class ColossusMesh {
         _rock = Vector3(0.8, 0.82, 0.86);
         _grass = Vector3(0.6, 0.7, 0.62);
     }
+    // El tono del planeta (§7): toda la paleta gira junta y se satura un
+    // poco más o menos; los ojos y el hueso no.
+    final f = kind.form;
+    if (f.hueShift != 0 || f.saturation != 1) {
+      Vector3 g(Vector3 c) => _shiftHue(c, f.hueShift, f.saturation);
+      _plate = g(_plate);
+      _groove = g(_groove);
+      _moss = g(_moss);
+      _skin = g(_skin);
+      _belly = g(_belly);
+      _rock = g(_rock);
+      _grass = g(_grass);
+    }
+  }
+
+  /// [c] con el tono girado [dh] vueltas y la saturación por [k].
+  static Vector3 _shiftHue(Vector3 c, double dh, double k) {
+    final mx = math.max(c.x, math.max(c.y, c.z));
+    final mn = math.min(c.x, math.min(c.y, c.z));
+    final d = mx - mn;
+    var h = 0.0;
+    if (d > 1e-6) {
+      if (mx == c.x) {
+        h = ((c.y - c.z) / d) % 6;
+      } else if (mx == c.y) {
+        h = (c.z - c.x) / d + 2;
+      } else {
+        h = (c.x - c.y) / d + 4;
+      }
+      h /= 6;
+    }
+    final sat = mx <= 0 ? 0.0 : (d / mx * k).clamp(0.0, 0.85);
+    h = (h + dh) % 1.0;
+    final v = mx;
+    final i = (h * 6).floor() % 6;
+    final ff = h * 6 - (h * 6).floor();
+    final p = v * (1 - sat), q = v * (1 - ff * sat), t = v * (1 - (1 - ff) * sat);
+    return switch (i) {
+      0 => Vector3(v, t, p),
+      1 => Vector3(q, v, p),
+      2 => Vector3(p, v, t),
+      3 => Vector3(p, q, v),
+      4 => Vector3(t, p, v),
+      _ => Vector3(v, p, q),
+    };
   }
 
   double _jit(double a) => (_rng.nextDouble() * 2 - 1) * a;
@@ -229,7 +278,7 @@ class ColossusMesh {
     final inside = Vector3(0, y - 10, 0);
     // Losas claras; en la Guardaescarcha, azuladas (claro de nieve); en
     // la Arboleda, de tierra (claro del bosque) (§11.3).
-    final stone = switch (kind) {
+    final stone = switch (_look) {
       ColossusKind.escarcha => Vector3(0.78, 0.82, 0.88),
       ColossusKind.arboleda => Vector3(0.56, 0.47, 0.34),
       ColossusKind.duna => Vector3(0.84, 0.74, 0.56),
@@ -346,7 +395,7 @@ class ColossusMesh {
     _part('borde', _deckEdge);
     if (kind.realm == TitanRealm.cielo) _part('cresta', _dorsal);
     // Cresta de piedra: una fila de lajas a lo largo del lomo (§12.2).
-    if (kind == ColossusKind.cresta) {
+    if (_look == ColossusKind.cresta) {
       for (var i = 0; i < 16; i++) {
         final u = kind.plaza + 0.08 + (i ~/ 2) / 8 * (0.85 - kind.plaza);
         final th = math.asin(u.clamp(0.0, 1.0));
@@ -363,7 +412,7 @@ class ColossusMesh {
     // duna, pocas rocas.
     final rocks = switch (kind.realm) {
       TitanRealm.cielo => 22,
-      _ => kind == ColossusKind.duna ? 10 : 34,
+      _ => _look == ColossusKind.duna ? 10 : 34,
     };
     for (var i = 0; i < rocks; i++) {
       final th = math.sqrt(_rng.nextDouble()) * 0.75;
@@ -372,13 +421,13 @@ class ColossusMesh {
       final base = _shellAt(th, ph, -1);
       final up = (_shellAt(th, ph, 10, false) - _shellAt(th, ph, -1, false))
         ..normalize();
-      if (kind == ColossusKind.escarcha) {
+      if (_look == ColossusKind.escarcha) {
         _part('aguja', () => _spire(base, up));
         continue;
       }
       // La isla, uno de cada tres es un árbol (asoma como una isla).
-      if (kind == ColossusKind.arboleda ||
-          (kind == ColossusKind.isla && i % 3 == 0)) {
+      if (_look == ColossusKind.arboleda ||
+          (_look == ColossusKind.isla && i % 3 == 0)) {
         _part('pino', () => _pine(base, up));
         continue;
       }
@@ -407,7 +456,7 @@ class ColossusMesh {
       final r = size * 0.95;
       _prop(base + up * (tall * 0.3), up, r, tall * 0.3 - r * 0.5);
     }
-    final tufts = switch (kind) {
+    final tufts = switch (_look) {
       ColossusKind.isla => 160,
       _ => kind.realm == TitanRealm.cielo ? 30 : 90,
     };
@@ -419,7 +468,7 @@ class ColossusMesh {
       final th = math.sqrt(_rng.nextDouble()) * 0.95;
       final ph = _rng.nextDouble() * 2 * math.pi;
       // En la isla también hay pasto en la plaza (va sobre sus losas).
-      final plazaGrass = kind == ColossusKind.isla && _onPlaza(th);
+      final plazaGrass = _look == ColossusKind.isla && _onPlaza(th);
       if (_onPlaza(th) && !plazaGrass) continue;
       // Hundida 1,5 u: nada queda en el aire sobre una cara del lomo.
       final base = plazaGrass
@@ -696,14 +745,14 @@ class ColossusMesh {
     joints.add(ColossusShape.body);
     for (var q = 0; q <= steps; q++) {
       final t = q / steps;
-      pts.add(_on(nj, 0, 0, t * ColossusShape.neck));
+      pts.add(_on(nj, 0, 0, t * kind.dims.neck));
       radii.add(31 - 8 * t);
       joints.add(q == steps ? hj : nj);
     }
     _tube(pts, radii, joints, _skin);
     // Cabeza: un bloque facetado, más ancho atrás, con pico y ojos.
     final segs = reduced ? 6 : 10;
-    const len = ColossusShape.head;
+    final len = kind.dims.head;
     final sections = reduced ? [0.0, 0.6, 1.0] : [0.0, 0.25, 0.55, 0.8, 1.0];
     final widths = reduced ? [21.0, 18.0, 8.0] : [21.0, 22.0, 18.0, 13.0, 6.0];
     final heights = reduced ? [19.0, 15.0, 6.0] : [19.0, 19.0, 15.0, 11.0, 5.0];
@@ -773,7 +822,7 @@ class ColossusMesh {
       [
         _on(tj, 0, 0, -20),
         for (var q = 0; q <= steps; q++)
-          _on(tj, 0, 0, q / steps * ColossusShape.tail),
+          _on(tj, 0, 0, q / steps * kind.dims.tail),
       ],
       [20, for (var q = 0; q <= steps; q++) 19 * (1 - q / steps) + 0.5],
       [ColossusShape.body, for (var q = 0; q <= steps; q++) tj],
@@ -789,7 +838,7 @@ class ColossusMesh {
     final th = ColossusShape.thigh(leg), sh = th + 1;
     final hip = _on(th, 0, 0, 0);
     final knee = _on(sh, 0, 0, 0);
-    final foot = _on(sh, 0, ColossusShape.lower, 0);
+    final foot = _on(sh, 0, kind.dims.lower, 0);
     _tube(
       [hip + (hip - knee).normalized() * 14, hip, knee],
       [20, 19, 16],
@@ -799,11 +848,11 @@ class ColossusMesh {
     final along = (foot - knee)..normalize();
     // Ancho hacia adelante (en reposo la pata baja y la paleta mira al
     // costado); la manta, enorme.
-    final wide = kind == ColossusKind.manta ? 1.9 : 1.0;
+    final wide = _look == ColossusKind.manta ? 1.9 : 1.0;
     final fwd = Vector3(0, 0, 1);
     final side = along.cross(fwd)..normalize();
     final len =
-        ColossusShape.lower * (kind == ColossusKind.manta ? 2.4 : 1.7);
+        kind.dims.lower * (_look == ColossusKind.manta ? 2.4 : 1.7);
     final stations = [
       (0.0, 22.0),
       (0.35, 55.0 * wide),
@@ -866,7 +915,7 @@ class ColossusMesh {
     final th = ColossusShape.thigh(leg), sh = th + 1;
     final hip = _on(th, 0, 0, 0);
     final knee = _on(sh, 0, 0, 0);
-    final foot = _on(sh, 0, ColossusShape.lower, 0);
+    final foot = _on(sh, 0, kind.dims.lower, 0);
     final steps = reduced ? 1 : 3;
     final pts = <Vector3>[], radii = <double>[], joints = <int>[];
     // Desde dentro del cuerpo: la unión no se ve al mover la pata.
