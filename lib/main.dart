@@ -12,6 +12,7 @@ import 'core/session/paused_features.dart';
 import 'core/session/test_mode.dart';
 import 'core/session/test_sandbox.dart';
 import 'features/inventory/presentation/recipe_photo.dart';
+import 'features/stations/presentation/tiers_photo.dart';
 import 'features/creatures/presentation/codice_photo.dart';
 import 'features/creatures/presentation/doma_photo.dart';
 import 'features/creatures/presentation/doma_clara_photo.dart';
@@ -345,6 +346,14 @@ Future<void> main(List<String> args) async {
     RecipePhoto.dir = args[recipesShot + 1];
     TestMode.on = true;
     RecipePhoto.start();
+  }
+  // `--foto-tiers <carpeta>`: las herramientas de tier, sus recetas y la
+  // barra de saciedad (`progresion_y_automatizacion.md` §2.2, §3.1).
+  final tiersShot = args.indexOf('--foto-tiers');
+  if (tiersShot >= 0 && tiersShot + 1 < args.length) {
+    TiersPhoto.dir = args[tiersShot + 1];
+    TestMode.on = true;
+    TiersPhoto.start();
   }
   // `--foto-estaciones <carpeta>`: arma un taller con las cinco estaciones
   // trabajando y pasa por sus vistas (`estaciones.md` §6).
