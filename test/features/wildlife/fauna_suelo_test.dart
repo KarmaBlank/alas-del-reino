@@ -35,7 +35,40 @@ double _floor(_Hills h, Vector3 p) {
   return f;
 }
 
+/// Lomas que además saben el suelo de cada animal (sus pies).
+class _HillsAt extends _Hills implements AnimalGroundAt {
+  final List<double> feet = [];
+  @override
+  double floorRadiusAt(Vector3 d, double f) {
+    feet.add(f);
+    return floorRadius(d);
+  }
+}
+
 void main() {
+  test('con suelo por animal, pregunta con la altura de sus pies', () {
+    final g = _HillsAt();
+    final a = AnimalAgent(
+      id: 6,
+      def: Animals.deer,
+      home: Vector3(0, _Hills.r, 0),
+      size: 1,
+      seed: 3,
+    );
+    final player = Vector3.zero();
+    for (var i = 0; i < 120; i++) {
+      player
+        ..setFrom(a.position)
+        ..addScaled(a.heading, -1.2);
+      a.step(1 / 60, player, 5, g);
+    }
+    expect(g.feet, isNotEmpty);
+    // Sus pies, cerca de la superficie (no los del viajero ni 0).
+    for (final f in g.feet) {
+      expect(f, closeTo(_Hills.r + 1.5, 3.1));
+    }
+  });
+
   group('suelo de la fauna (fauna_por_planeta.md §8.1)', () {
     test('huyendo por las lomas nunca queda 0,01 u bajo el suelo', () {
       for (final def in [Animals.rabbit, Animals.deer, Animals.aurochs]) {

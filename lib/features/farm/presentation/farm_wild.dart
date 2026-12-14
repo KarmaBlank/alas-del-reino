@@ -8,14 +8,22 @@ import '../../wildlife/domain/animal_rig.dart';
 import '../../wildlife/domain/game_animals.dart';
 import '../../wildlife/domain/surface_cells.dart';
 import '../../wildlife/domain/wild_spawner.dart';
+import '../../world/data/planet_flight_world.dart';
 import '../domain/farm_animals.dart';
 import 'farm_bodies.dart';
 
-class _Ground implements AnimalGround {
+class _Ground implements AnimalGround, AnimalGroundAt {
   _Ground(this.world);
   final FlightWorld world;
   @override
   double floorRadius(vm.Vector3 d) => world.floorRadius(d);
+  @override
+  double floorRadiusAt(vm.Vector3 d, double feet) {
+    final w = world;
+    return w is PlanetFlightWorld
+        ? w.floorRadiusFor(d, feet)
+        : w.floorRadius(d);
+  }
   @override
   bool isWater(vm.Vector3 d) => world.isWater(d);
 }

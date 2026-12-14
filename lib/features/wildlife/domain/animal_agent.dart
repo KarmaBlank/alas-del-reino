@@ -19,6 +19,13 @@ abstract interface class AnimalGround {
   bool isWater(Vector3 d);
 }
 
+/// Un suelo que sabe el de cada animal por la altura de sus pies
+/// (`fauna_por_planeta.md` §8.1): lo picado de su propia sección, no la
+/// del viajero. NaN: ahí no hay malla todavía (da la vuelta).
+abstract interface class AnimalGroundAt {
+  double floorRadiusAt(Vector3 d, double feet);
+}
+
 /// Un animal vivo: casa, posición sobre el suelo y su cerebro de fórmulas
 /// (§3.3). Sin física: camina sobre la esfera y se apoya en el suelo, que
 /// consulta a 5 Hz (escalonado entre animales).
@@ -376,9 +383,12 @@ class AnimalAgent {
     var floor = _floorAt;
     if (_floorFrom.distanceToSquared(position) > groundReuse * groundReuse ||
         !_floorAt.isFinite) {
-      floor = g.floorRadius(_tmp
+      _tmp
         ..setFrom(position)
-        ..normalize());
+        ..normalize();
+      floor = g is AnimalGroundAt && _radius > 0
+          ? (g as AnimalGroundAt).floorRadiusAt(_tmp, _radius)
+          : g.floorRadius(_tmp);
       _floorAt = floor;
       _floorFrom.setFrom(position);
     }

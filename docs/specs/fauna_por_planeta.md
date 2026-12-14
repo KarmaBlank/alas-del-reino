@@ -327,6 +327,16 @@ Va con foto de lado junto al viajero.
 - Si el suelo devuelve NaN (sección sin mallar), el animal no avanza:
   vuelve a donde estaba y da la vuelta.
 - El agua se sigue mirando a 5 Hz (2,5 Hz si está lejos y tranquilo).
+- **Lo picado, por animal.** `dig_controller._groundFor(d, feet)` va
+  enganchado como `PlanetFlightWorld.voxelGroundFor`. Mira la sección de
+  los pies del animal, no la del viajero (`_ground` sigue igual).
+  - Si esa sección no tiene malla, devuelve NaN y el animal da la vuelta.
+  - Caché de celdas de 0,5 u con «hay algo picado cerca», que se rehace
+    al cambiar las operaciones: lo común no recorre las operaciones.
+  - El resultado fino se comparte con la caché de `_ground` (misma clave
+    y mismo cálculo).
+  - Los animales lo usan por `AnimalGroundAt`, con sus pies a su altura
+    actual.
 - Prueba (`fauna_suelo_test.dart`): conejo, ciervo y uro huyendo 20 s
   por lomas de 3 u, a 30, 60 y 144 Hz. Nunca quedan más de 0,01 u bajo
   el suelo.
