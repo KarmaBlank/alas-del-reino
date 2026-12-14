@@ -1,0 +1,261 @@
+# Spec: Fauna por planeta, ganado y equipo para cualquier criatura
+
+**Estado:** Aprobado en lo grande por el dueño (2026-12-14). Las cifras finas
+que se marcan como «(mía)» son mías y el dueño puede ajustarlas.
+
+## 1. Lo que pidió el dueño (2026-12-14)
+
+1. **Nada asume que tienes ave.** Puede que nunca tengas una y vueles con
+   otra criatura. El equipo se fabrica para **cualquier** criatura; puede
+   haber piezas de una especie concreta, pero la base es agnóstica.
+2. **Cada planeta tiene sus especies.** El cuerpo, el aspecto y el **nombre**
+   salen de la semilla y del planeta, como en No Man's Sky. Nada de
+   «caballo» en algo que se ve como otra cosa.
+3. **Los titanes también salen del planeta.** No todos son tortugas.
+4. **Las criaturas que no son aves tienen que verse y moverse al nivel de
+   las aves.** Hoy se ven poco naturales.
+5. **Peces y ganado no se doman ni se montan.**
+   - Los peces se pescan.
+   - Las criaturas acuáticas del Códice sí se doman.
+   - El ganado se caza o se captura, y se cría.
+6. **Ganado con producción, vivo o muerto.** Puede tener un nombre propio
+   del planeta, pero cumple su rol (§3).
+7. **Bugs del dueño:**
+   - los venados se ven muy chicos;
+   - los animales chicos atraviesan el suelo y desaparecen.
+8. **Cultivos para cocinar** (trigo, zanahoria, etc.).
+
+## 2. Cómo está hoy (origin/main bec767b)
+
+**Especies y nombres.** Las 151 especies y sus nombres son **fijos**
+(`creature_family.dart:1-2`, `codex_phase10.dart`).
+- La silueta sale de 17 arquetipos fijos.
+- La semilla solo cambia ±8 % el tamaño y el color.
+- La semilla de cada individuo sí depende del planeta (`spawn_table.dart:143`).
+
+**Tres canales de cuerpo distintos:**
+
+| Para qué | Cómo se arma | Dónde |
+|---|---|---|
+| Aves | Partes rígidas y alas con resortes | `bird_genome`, `bird_mesh`, `bird_model` |
+| Criaturas | Columna, IK de patas y verlet | `creature_body`, `creature_mesh` |
+| Fauna | Rig de partes | `wildlife/data/part_mesh`, `animal_rig` |
+
+**Titanes.** Son 9 especies fijas, todas con esqueleto de tortuga de 4 patas
+y caparazón. Se reparten en rotación `kinds[i % n]` (`colossus_plan.dart`).
+
+**Peces.** Los 9 de pesca no se doman. Pero unas 10 especies del Códice
+tienen forma `_fish` o manta y sí se doman. «Carpa dorada» está repetida:
+es pez y es especie.
+
+**Ganado.** Gallina, oveja, cabra y cerdo:
+- Se capturan con cebo, dardo o jaula, y se crían en corrales de 8
+  animales (4 corrales por base).
+- Vivos dan huevo, lana, leche (la cabra) y trufa.
+
+Lo que falta:
+- El **uro** (la vaca) solo se caza.
+- No hay lazo.
+- No se puede faenar en el corral.
+- La gallina viva no da plumas.
+
+**Suelo de la fauna.** Hoy funciona así (`animal_agent.dart:347-378`):
+- Consulta la altura cada 0,2–0,4 s y entre medio se mueve recto. Con la
+  huida (4–6 u/s) se entierra.
+- `voxelGround` depende de la posición del **viajero**
+  (`dig_controller.dart:2968`), así que cerca de las cuevas el animal toma
+  la altura equivocada.
+
+**Cultivos.** Hay 12 plantas y **ninguna** receta de cocina las usa.
+
+**Equipo.** Hay dos sistemas:
+- `MountGear`, solo para el ave: G «Equipo del ave», las alforjas y 3
+  amuletos;
+- `CreatureGear`, aparte.
+
+Las plumas (`FlightProgress`) solo suben el vuelo del ave.
+
+## 3. Ganado: roles y producción (mía, salvo lo que pidió el dueño)
+
+| Rol | Hoy | Vivo da | Faenado da | Come |
+|---|---|---|---|---|
+| Vaca | Uro (0,75) | **Leche** | Carne 4, cuero 3, hueso | Trigo, hierba |
+| Oveja | Oveja | **Lana** | Carne, cuero | Trigo, hierba |
+| Gallina | Gallina | **Huevos y plumas** | Carne, plumas | Semillas |
+| Cerdo | Cerdo | Trufa (si busca; opcional) | Carne, cuero | Papas, zanahorias |
+| Cabra | Cabra | Leche | Carne, cuero | Hojas |
+| Venado | Ciervo | — (se cría por carne y cuero) | Carne, cuero, hueso, cuerna | Hojas, bayas |
+
+**Cómo se llevan al corral**, por cualquiera de estas vías:
+- **Cebo**: con su comida en la mano te siguen (ya existe para 4 especies;
+  se extiende al uro y al ciervo).
+- **Lazo** (nuevo): cuerda + fibra. Atas a un animal y lo llevas
+  caminando; también lo puede llevar tu montura.
+- Dardo de sueño y jaula, como hoy.
+
+**Cría.** Dos adultos con su comida en el mismo corral dan una cría. Las
+reglas `BreedRules` se mantienen.
+
+**Faenar.** En el corral, «mantén F: faenar» suelta su botín. Es una
+acción tranquila: no hay sangre, el animal se desvanece como al cazarlo.
+
+**Nombres por planeta.** Cada planeta llama a sus animales con un nombre
+propio, pero siempre con la pista del rol: «Ombra (vaca)». El rol manda
+sobre el icono, la comida y la producción.
+
+## 4. Cultivos que cocinan (mía)
+
+Los 12 cultivos de `plants.dart` se ordenan así:
+
+**Básicos** (de huerta, comunes):
+
+| Cultivo | Base |
+|---|---|
+| Trigo dorado | Trigo |
+| Nabo claro | La zanahoria del mundo |
+| Papa piedra | Papa |
+| Calabaza sendero | Calabaza |
+| Cebolla cobre | Cebolla |
+
+**Frutas:** frutilla rocío y arándano sombra.
+
+**Raras:** las flores y setas de reloj, que van a pociones y amuletos.
+
+**Recetas nuevas, por estación:**
+
+| Estación | Recetas |
+|---|---|
+| Fogata | Pan (trigo + agua), papa asada, calabaza asada |
+| Olla | Guiso de verduras (papa + nabo + cebolla), estofado (carne + papa + nabo), sopa de calabaza, pastel de frutilla (trigo + huevo + leche + frutilla) |
+| Molino o mesa | Harina (trigo) |
+
+**Hambre.** Con el hambre suave (`progresion_y_automatizacion.md` §3),
+los platos con cultivos llenan más que la carne sola. La comida de
+granja da los mejores efectos.
+
+## 5. Equipo para cualquier criatura
+
+- Un solo sistema `Gear` por criatura, sea montura o compañera, con 4
+  ranuras:
+  - silla;
+  - alforjas;
+  - 2 amuletos.
+  `MountGear` y `CreatureGear` se funden en él.
+- Hay piezas **genéricas**, por **tipo de cuerpo** y por **especie**:
+  - genéricas: silla de cuero y alforjas;
+  - por tipo de cuerpo: arnés de vuelo para cualquier voladora, aletas
+    para las acuáticas;
+  - por especie: equipos raros del Códice.
+- La tecla G abre «Equipo de tu criatura» con la que tengas más cerca o
+  la que montas.
+- **Plumas → «brisa».** Las plumas doradas suben el **vuelo de cualquier
+  montura voladora**, no solo del ave: nivel 1–5, impulso y velocidad.
+  - Si no tienes voladora, se guardan.
+  - Los premios del Códice dicen «para tus voladoras».
+
+## 6. Especies por planeta (el cambio grande)
+
+**Generador de especie.** Una especie del planeta sale de:
+- la semilla;
+- su nicho, que es el bioma, el reino (tierra, agua o aire) y su rol
+  (montura, compañera o fauna);
+- la cultura de la región, que da los nombres y los adornos.
+
+**El cuerpo** sale de un **espacio continuo de planes**, no de 17 moldes
+fijos. Esos planes son:
+- cuadrúpedo;
+- bípedo;
+- hexápodo;
+- serpentiforme;
+- volador con alas;
+- planeador con membranas;
+- nadador de aletas.
+
+Los parámetros (largo, cuello, patas, cola, cabeza, apéndices,
+cobertura) dependen del bioma:
+- en el frío, pelaje y cuerpo grueso;
+- en el desierto, patas largas y orejas grandes;
+- en el agua, aletas.
+
+Así un planeta frío tiene otra fauna que uno selvático.
+
+**Las aves se suman al mismo generador.** Su calidad (alas con resorte,
+partes que se mueven) es la vara: todas las criaturas reciben el mismo
+cuidado de animación.
+- **Andar procedural** con fases por plan de cuerpo: trote, galope,
+  serpenteo, salto.
+- **Movimiento secundario**: cola, orejas y respiración.
+- **Peso**: el cuerpo baja al apoyar.
+- La física va a paso fijo y la animación es procedural (ver memoria).
+
+**Nombres.**
+- Cada región tiene una **fonotáctica**: el set de sílabas de su
+  cultura.
+- El nombre de la especie sale de la semilla («Velkari», «Tomboa»).
+- Debajo va un descriptor por rol y forma: «montura de pradera, pelaje
+  denso».
+- Nunca se usa el nombre de un animal real para una especie inventada.
+
+**El Códice por planeta.**
+- Las **151 ranuras** son de cada planeta: el número 042 en otra semilla
+  es otra criatura.
+- Las tareas y los hitos del Códice v2 se generan igual, con los datos
+  de la especie.
+- Los legendarios: 8 por planeta, generados con reglas más estrictas
+  (tamaño, aura, condición).
+
+**Peces.** Ninguna especie del Códice es un «pez» de pesca. Las
+acuáticas domables son de planes nadadores grandes: manta, serpiente de
+mar, nadador de aletas con patas. Se quita el duplicado «Carpa dorada».
+
+**Partidas guardadas.**
+- Una partida vieja sigue con su Códice fijo, en «modo clásico».
+- Los planetas nuevos usan el generador.
+- Las compañeras ya vinculadas conservan su especie.
+
+## 7. Titanes por planeta
+
+- Se generan con el mismo generador de §6, en escala titán, con 4 a 6
+  esqueletos posibles:
+  - tortuga o caparazón;
+  - cuadrúpedo alto que carga un bosque;
+  - serpiente de montaña;
+  - ballena de nubes;
+  - raya del cielo;
+  - cangrejo isla.
+- La semilla y el bioma deciden cuáles hay en cada planeta y con qué
+  forma.
+- Al menos uno lleva pueblo, y no tiene que ser la tortuga.
+
+## 8. Bugs de la fauna (primero, son rápidos)
+
+**1. Suelo.** El animal toma la altura del suelo **en cada paso de
+física** donde se dibuja, con una cache por celda de 0,5 u. Además:
+- `voxelGround` deja de depender del viajero y consulta la sección del
+  propio animal;
+- si la sección no está mallada, el animal no entra ahí y da la vuelta;
+- se agrega una prueba: un animal huyendo por una loma nunca queda por
+  debajo del suelo más de 0,01 u.
+
+**2. Tamaños.** Medir contra el viajero (0,2 u = 1,75 m) y ajustar:
+- el ciervo a ~1,2 m a la cruz (0,14 u de alto);
+- el uro, la oveja y el cerdo a su proporción real.
+
+Va con foto de lado junto al viajero.
+
+## 9. Fases
+
+| Fase | Contenido | Tamaño |
+|---|---|---|
+| **F1** | Bugs del suelo y tamaños (§8); ganado completo (§3); cultivos en la cocina (§4) | Medio |
+| **F2** | Equipo para cualquier criatura y plumas → brisa para cualquier voladora (§5) | Medio |
+| **F3** | Generador de especies por planeta, nombres y animación al nivel de las aves (§6) | **Grande**; se divide en F3a cuerpos y animación, F3b nombres y Códice por planeta, F3c legendarios |
+| **F4** | Titanes por planeta (§7) | Medio, depende de F3a |
+
+Cada fase deja:
+- pruebas de dominio;
+- `analyze` limpio;
+- 60 FPS medidos en release;
+- fotos junto al viajero.
+
+Las partidas viejas tienen que seguir cargando.
