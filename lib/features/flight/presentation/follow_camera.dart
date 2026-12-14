@@ -124,6 +124,12 @@ class FollowCamera {
   double shoulderAim = 0;
   double _shoulder = 0;
 
+  /// Tensando el arco (0–1; a pie, montado o en el aire): la vista de 3.ª
+  /// persona sube a la de los ojos, así la mira no toca el suelo a ~2 u
+  /// por el encuadre (`combate.md` §5.0).
+  double aimLift = 0;
+  double _aimLift = 0;
+
   /// Pescando con la línea afuera en 3.ª persona (`pesca_y_cocina.md`
   /// §4.2.12), 0–1: el mismo hombro, más suave; manda el mayor de los
   /// dos (el combate pone [shoulderAim] cada cuadro).
@@ -423,6 +429,21 @@ class FollowCamera {
       _clearK = 1;
     }
 
+    // Tensando el arco: la vista sube a la de los ojos
+    // (horizontal con el mouse quieto). La de 3.ª mira 6–12° abajo para
+    // encuadrar al viajero, y así la mira tocaba el suelo a ~2 u y la
+    // flecha iba ahí (`combate.md` §5.0, dueño v0.5.2).
+    _aimLift += ((facing ? 0.0 : aimLift.clamp(0.0, 1.0)) - _aimLift) *
+        (1 - math.exp(-10 * dt));
+    if (_aimLift > 1e-4) {
+      final side = up.cross(along);
+      if (side.length2 > 1e-8) {
+        final aimLook =
+            _rotate(along, side.normalized(), _lookPitch.clamp(-1.45, 1.45));
+        final k = _aimLift;
+        view = (view * (1 - k) + aimLook * k).normalized();
+      }
+    }
     // Primera persona: los ojos del viajero, mirando con el mouse.
     final fp = firstPersonAmount;
     if (fp > 0 && head != null) {

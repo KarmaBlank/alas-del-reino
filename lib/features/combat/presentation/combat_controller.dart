@@ -2302,6 +2302,9 @@ class CombatController implements DuelHost {
         : aiming
             ? math.min(1.0, zoom * 1.5)
             : (w.isCaster && spellHand.charging ? 1.0 : 0.0);
+    // La mira no toca el suelo por el encuadre: la vista sube al tensar,
+    // también montado o en el aire (§5.0).
+    game.aimLift = aiming ? math.min(1.0, zoom * 1.5) : 0;
     final a = aiming ? zoom : -1.0;
     if ((a - aim.value).abs() > 0.01 || (a == -1) != (aim.value == -1)) {
       aim.value = a;
@@ -2925,18 +2928,10 @@ class CombatController implements DuelHost {
     }
     // Sale de la flecha que se ve en el arco (no del centro de la
     // cámara, donde tapaba la pantalla un cuadro) y va a lo que marca la
-    // mira: el primer blanco o suelo del rayo de la vista (§18.17).
-    // Si la mira solo toca el piso cerca (encuadre), sale hacia adelante
-    // y la tensión decide el alcance (§5.0).
-    final hit = _aimHit(eye, look);
-    final aimAt = ArrowFlight.aimPoint(
-      eye: eye,
-      look: look,
-      player: _myPos,
-      reach: hit.reach,
-      target: hit.target,
-      maxReach: aimReachMax,
-    );
+    // mira: el primer blanco o suelo del rayo de la vista (§18.17, §5.0).
+    // A tope cae en la mira; floja, antes y por el mismo rumbo.
+    final aimAt =
+        ArrowFlight.aimPoint(eye: eye, look: look, reach: _aimReach(eye, look));
     var from = camp.visibleArrowTip;
     if (from == null) {
       from = eye + look * 0.3;
@@ -3187,11 +3182,24 @@ class CombatController implements DuelHost {
       }
     }
     final ground = game.flightWorld.surfaceRadius;
-    for (var k = 1.0; k < best; k += 0.5) {
+    bool under(double k) {
       final p = eye + look * k;
-      if (p.length <= ground(p.normalized())) {
-        return (reach: k, target: false);
+      return p.length <= ground(p.normalized());
+    }
+
+    for (var k = 1.0; k < best; k += 0.5) {
+      if (!under(k)) continue;
+      // Afinado: el paso de 0,5 u dejaba la mira hasta 0,5 u pasada.
+      var lo = k - 0.5, hi = k;
+      for (var i = 0; i < 8; i++) {
+        final mid = (lo + hi) / 2;
+        if (under(mid)) {
+          hi = mid;
+        } else {
+          lo = mid;
+        }
       }
+      return (reach: math.max(hi, 0.5), target: false);
     }
     return (reach: math.max(best, 1.0), target: target);
   }

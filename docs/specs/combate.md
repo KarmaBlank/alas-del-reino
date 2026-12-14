@@ -502,7 +502,8 @@ tensión del arco». La tensión sí llegaba al tiro (clic → `BowDraw.step`
 - la mira (`_aimReach`) tocaba el piso a **~2 u delante del viajero** y
   la flecha iba ahí. 0,2 / 0,6 / 1 caían a **1,1 / 1,6 / 1,7 u**.
 
-**Arreglo** (`ArrowFlight.aimPoint`, `aimGroundMin` = 12 u): si la mira
+**Primer arreglo, reemplazado** (ver «La flecha va a la mira» más
+abajo). (`ArrowFlight.aimPoint`, `aimGroundMin` = 12 u): si la mira
 solo toca suelo a menos de 12 u del viajero (sin una criatura ni un
 muñeco en el rayo), la flecha sale por el rumbo de la vista, **en
 horizontal** (o hacia arriba si miras arriba), apuntando a 60 u. Así la
@@ -525,6 +526,36 @@ Fotos en `combate_v19\alcance_arreglo`:
 - `tenso_tope_1p`: lo mismo a tope.
 
 `notas.txt` anota por tiro la mira, las alturas y dónde cae.
+
+**La flecha va a la mira (dueño, v0.5.2, 2026-12-13).** Queja: «la
+flecha sigue saliendo recta, no respeta a dónde estoy apuntando». El
+primer arreglo aplanaba el tiro: si miras abajo, la flecha salía recta
+igual. Ahora:
+
+- **Siempre va a lo que cruza la mira desde el ojo** (`aimPoint` =
+  ojo + vista × alcance): un blanco, el suelo o, si nada, 60 u. Sale de
+  la mano hacia ese punto, así se corrige el paralaje entre la mano y el
+  ojo. Nunca se aplana: se quitó `aimGroundMin`.
+- **Lo del encuadre lo arregla la cámara.** Al tensar, la vista de 3.ª
+  persona sube a la de los ojos: `FollowCamera.aimLift` (0–1, sigue a la
+  tensión; a pie, montado y en el aire). Con el mouse quieto, la mira
+  queda horizontal y deja de tocar el suelo a 2 u.
+- **La mira afinada**: donde el rayo toca el suelo se busca con
+  bisección. Antes, con pasos de 0,5 u, la mira quedaba hasta 0,5 u más
+  allá.
+- **La flecha se queda donde cruza el suelo**, no al final del paso. A
+  50 u/s un paso es 0,8 u, y quedaba pasada de la mira.
+- Montado y cayendo se dispara por el mismo camino (`_shoot`). Cayendo,
+  la flecha además hereda tu caída (§17.10.2).
+- **Tests** (`arrow_physics_test`, grupo «la flecha va a la mira»; ojo
+  a 0,44 u, la mano abajo a la derecha):
+
+| Mira | A tope | A media tensión |
+|---|---|---|
+| Suelo a 3 u (8,4° abajo) | cae a 0,04 u de la mira | cae a 2,6 u (la mira a 3,0), rumbo −0,1° |
+| Suelo a 6,6 u / 14 u | a 0,15 / 0,46 u | cae a 4,2 / 6,0 u, rumbo −0,9° / −0,8° |
+| Blanco a 20 u / 60 u | pasa a 0,34 / 0,48 u de la mira | — |
+| 30° hacia arriba | pasa a 0,33 u de la mira | mismo rumbo (−0,01°) |
 
 **Además** (`ArrowFlight.aimFor`, `speedFor`):
 

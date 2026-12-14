@@ -312,35 +312,20 @@ class ArrowFlight {
     return 8 + 42 * d * d;
   }
 
-  /// La mira que toca suelo a menos de esto (u, por el suelo desde el
-  /// viajero) no es un blanco: la flecha sale hacia adelante (§5.0).
-  static const aimGroundMin = 12.0;
-
-  /// A qué apunta la flecha (§5.0). [reach]: a cuánto del ojo toca la mira
-  /// (un blanco si [target], si no el suelo; [maxReach] si nada). Si solo
-  /// toca suelo cerca de [player], la cámara mira al piso por encuadre
-  /// (3.ª persona mira 6–12° abajo; en 1.ª una loma): antes la flecha iba
-  /// ahí, a 1–2 u, fuera cual fuera la tensión. Ahora sale por el rumbo de
-  /// la vista, horizontal (o hacia arriba si miras arriba), a [maxReach],
-  /// y la tensión decide hasta dónde llega.
+  /// A qué apunta la flecha (§5.0): lo que cruza la mira desde el ojo, a
+  /// [reach] de [eye] por [look] (un blanco, el suelo o, si nada, el
+  /// alcance máximo). La flecha sale de la mano y va a ese punto: así se
+  /// corrige el paralaje entre la mano y el ojo. Nunca se aplana: el
+  /// parche de 7b201f2 la sacaba horizontal cuando la mira tocaba suelo
+  /// cerca, y mirando abajo la flecha salía recta (dueño, v0.5.2). Que la
+  /// mira de 3.ª persona no toque el suelo a 2 u lo arregla la cámara al
+  /// tensar (`FollowCamera.aimLift`), no el tiro.
   static Vector3 aimPoint({
     required Vector3 eye,
     required Vector3 look,
-    required Vector3 player,
     required double reach,
-    required bool target,
-    required double maxReach,
-  }) {
-    final at = eye + look * reach;
-    if (target || reach >= maxReach) return at;
-    final up = eye.normalized();
-    final to = at - player;
-    if ((to - up * to.dot(up)).length >= aimGroundMin) return at;
-    if (look.dot(up) >= 0) return eye + look * maxReach;
-    final flat = look - up * look.dot(up);
-    if (flat.length2 < 1e-8) return at;
-    return eye + flat.normalized() * maxReach;
-  }
+  }) =>
+      eye + look * reach;
 
   /// Hacia dónde sale una flecha de [from] que apunta a [target] (§5.0):
   /// a tope se levanta lo justo para que la caída la deje en la mira
@@ -521,9 +506,18 @@ class ArrowFlight {
         continue;
       }
       // El suelo: según de qué es.
-      final dir = a.position.normalized();
-      final g = ground(dir);
+      var dir = a.position.normalized();
+      var g = ground(dir);
       if (a.position.length <= g) {
+        // Donde cruzó el suelo dentro del paso, no al final: a 50 u/s un
+        // paso es 0,8 u y la flecha quedaba pasada de la mira (§5.0).
+        final before = _prev.length - ground(_prev.normalized());
+        final after = a.position.length - g;
+        if (before > 0 && before - after > 1e-9) {
+          final cross = _prev + _seg * (before / (before - after));
+          dir = cross.normalized();
+          g = ground(dir);
+        }
         a.position.setFrom(dir * g);
         var kind = groundKind?.call(dir) ?? ArrowSurface.soil;
         // El suelo no es madera: si dicen madera, cae como en tierra.
