@@ -88,11 +88,16 @@ void main() {
     }
   });
 
-  test('el canal del vértice guarda cielo, bloque y AO', () {
-    final v = 7 + 16.0 * 12 + 0.42;
-    final (s, b, ao) = CaveLight.decode(v);
-    expect(s, 7);
-    expect(b, 12);
-    expect(ao, closeTo(0.42, 1e-6));
+  test('el canal del vértice: cielo y bloque de 0 a 1, por el AO', () {
+    final l = bake(-5, 65);
+    // En la boca, al aire: cielo entero, sin bloque.
+    final (s, b) = l.vertex(0, 0, z0 + 0.5, 0, 0, 1);
+    expect(s, closeTo(1, 1e-9));
+    expect(b, 0);
+    // Contra la pared del túnel (la normal hacia la roca): el AO baja.
+    final open = l.ao(1, 0, z0 - 12, 0, 0, 1);
+    final wall = l.ao(1, 0, z0 - 13.4, 0, 0, -1);
+    expect(wall, lessThan(open));
+    expect(wall, greaterThanOrEqualTo(CaveLight.aoFloor));
   });
 }

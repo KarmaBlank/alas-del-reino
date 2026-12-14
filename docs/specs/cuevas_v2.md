@@ -745,10 +745,13 @@ arreglo del alfa (§13.5).
   costuras coinciden.
 - Cada sección la hornea en su isolate al mallar, en una caja = la caja
   de la sección más un margen de **6 celdas** (12 u) de cada lado.
-- La densidad natural de cada celda (suelo y cuevas de ruido, ~8 µs) se
-  guarda por trabajo de mallado (`withLightCells`): las secciones de un
-  trabajo están juntas y sus cajas se pisan casi enteras. Lo picado se
-  suma aparte en cada sección.
+- La densidad natural de cada celda: el suelo y las cuevas de ruido con
+  el vértice de la rejilla del campo más cercano (`CaveField.airCoarse`,
+  sin el suavizado de 27 vértices ni su caché: con `air` cada celda de
+  2 u calculaba 27 vértices nuevos y vaciaba el caché del mallado, y el
+  juego mallaba 3 veces menos secciones). Se guarda por trabajo de
+  mallado (`withLightCells`): las secciones de un trabajo están juntas.
+  Lo picado se suma aparte en cada sección.
 - Una celda es **aire** si la densidad en su centro (suelo, cuevas de
   ruido y operaciones) es ≤ 0; si no, roca.
 - **Luz de cielo** (0–15): 15 en las celdas de aire sobre el suelo
@@ -771,16 +774,19 @@ arreglo del alfa (§13.5).
 - Una operación del jugador en otro trozo no está en la lista de esta
   sección: un pozo picado a menos de 10 u ilumina esta sección recién
   cuando se re-malla.
-- **Costo** (prueba, sin AOT, 36 secciones de cueva seguidas): mallar
-  21,8 → 34,8 ms por sección con la luz (en el isolate, no en el
-  cuadro).
+- **Costo** (prueba, sin AOT, 36 secciones de cueva en trabajos de 6
+  con un campo nuevo, como el juego): mallar 22,7 → 28,2 ms por sección
+  con la luz (en el isolate, no en el cuadro).
 
 ### 13.2 El canal del vértice
 
-- `uv.x` = cielo (0–15) + 16 × bloque (0–15) + AO (0–0,99): enteros
-  hasta 255 exactos en float32 y el AO en la parte fraccional.
-- `uv.y` = 0 en lo horneado (la alfombra de copas no se pinta: pide
-  `uv.y` > 9,5).
+- En la roca (alfa < 0,8) de las mallas picadas: `uv.x` = cielo × AO y
+  `uv.y` = 2 + bloque × AO, de 0 a 1 (cielo y bloque / 15). Así se
+  interpolan bien en el triángulo (empacados en un número, no).
+- `uv.y` de 2 a 3 es la marca de roca horneada: la alfombra de copas va
+  con 10 o más y las hojas de la escenografía de 0 a 1.
+- AO: el aire de la rejilla 0,75 u afuera por la normal, de 0,45 en un
+  rincón cerrado a 1 al aire.
 - Picar re-hornea solo las secciones que se re-mallan (las que toca la
   operación y sus vecinas, ya marcadas); como la luz sale de la densidad,
   re-hornear da lo mismo que hornear de cero.
@@ -793,20 +799,34 @@ arreglo del alfa (§13.5).
   por un hash de la celda: 0,69 de piso y 0,56 de techo por celda de
   4 u² (la misma cantidad por área que antes, 0,25 y 0,2 por 1,44 u²).
 - Su lugar exacto: la superficie a lo largo de la vertical en esa celda
-  (bisección de la densidad).
+  (bisección de la densidad con el campo suavizado; si el centro no es
+  hueco de verdad, no hay punto).
 - Es de la sección que tiene el centro de la celda (sin repetir); las
   vecinas lo ven igual para su luz de bloque.
+- Alumbra (luz de bloque) solo el 30 % (`spotGlowOdds`, otro hash de la
+  celda): con todos, la cueva entera salía naranja pareja; así la luz
+  queda en charcos alrededor de los hongos.
 
 ### 13.4 El shader de cueva
 
-- Roca de cueva (alfa 0,55): `albedo × curva(luz) × AO`, tinte cálido.
-  Sin sol, sin luz del cielo, sin cel, sin sombras, sin SSAO, sin
-  triplanar ni vetas: un global `baked` apaga el sol en `Light()`; la
-  antorcha (luz local) sigue alumbrando.
-- `albedo`: gris tibio de Raygeas con ±8 % por un hash de la celda de
-  0,9 u del mundo; las caras que miran arriba algo más claras, las de
-  abajo más oscuras (como las caras de Minecraft), con la normal suave.
-- Un piso de luz mínimo (0,12) para que nunca sea negro del todo.
+- Roca horneada (marca de §13.2): cuánto es cueva sale de la luz de
+  cielo, `cave_amount` = 1 − smoothstep(0,55, 0,95, cielo). Afuera (cielo
+  entero) todo sigue igual; adentro se funde a lo horneado.
+- El color (en toda la roca horneada, también afuera: las vetas y
+  grietas de `Stone()` se leían como remolinos): el del vértice ±8 % por
+  un hash de la celda de 0,9 u del mundo, por la cara según mira, como
+  Minecraft: 0,8 + 0,22 × arriba + 0,08 × un costado fijo; con la normal
+  de la faceta, sin relieve.
+- Luz: piso cálido (0,16, 0,145, 0,125) + cielo × blanco tibio × día +
+  bloque × ámbar (1, 0,8, 0,56) × 0,95, cada uno con la curva de
+  Minecraft x / (2 − x) (lo bajo, más oscuro). «Día»: el brillo del
+  relleno del cielo (`fill_color`) contra el de mediodía, de 0,12 a 1,2.
+- Va en `emissive` (en lugar del relleno azul del cielo y la «linterna»
+  de cara). En `Light()` el sol se apaga por `cave_amount`; la antorcha y
+  la fogata (luces locales) siguen alumbrando. Sin tinte de sombra del
+  cel ni acuarela adentro.
+- Roca de cueva más tibia: `caveRockShade` (0,7, 0,66, 0,6), antes fría
+  (0,62, 0,64, 0,70).
 
 ### 13.5 El alfa (de `boca-look`)
 
@@ -817,9 +837,11 @@ vetas onduladas (los «remolinos azules»).
 
 ### 13.6 Fuera de los pases caros
 
-Las mallas de cueva no proyectan sombra ni entran al reflejo del agua;
-la roca al aire de bocas y barrancos recibe el sol con la luz de cielo
-horneada como ambiente.
+Ninguna malla picada proyecta sombra (cuevas, bocas, barrancos y los
+hoyos del jugador): adentro el sol ya no entra (§13.4) y afuera la luz
+de cielo horneada oscurece lo hondo. Ya no se dibujan con margen fuera
+del cono para su sombra. Siguen fuera del reflejo del agua (capa
+`clouds`).
 
 ### 13.7 Bocas sin caño
 

@@ -953,10 +953,13 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
       for (var k = 0; k < vc; k++) {
         if (col[k * 4 + 3] >= 0.8) continue;
         final w = world[k];
+        final (sl, bl) = light.vertex(
+            w.x, w.y, w.z, nor[k * 3], nor[k * 3 + 1], nor[k * 3 + 2]);
+        // uv.y entre 2 y 3: la marca de roca horneada (`terrain.fmat`; la
+        // alfombra de copas va con 10 o más; las hojas, de 0 a 1).
         uv
-          ..[k * 2] = light.vertex(w.x, w.y, w.z, nor[k * 3], nor[k * 3 + 1],
-              nor[k * 3 + 2])
-          ..[k * 2 + 1] = 0;
+          ..[k * 2] = sl
+          ..[k * 2 + 1] = bakedMark + bl;
       }
     }
     spots = own;
@@ -990,6 +993,12 @@ const spotFloorOdds = 0.69, spotCeilingOdds = 0.56;
 
 /// Hueco mínimo sobre un piso (y bajo un techo) para que cuente (capas).
 const spotRoom = 8;
+
+/// Qué parte de los puntos de cueva alumbra (luz de bloque, §13.3).
+const spotGlowOdds = 0.3;
+
+/// La marca de la roca horneada en uv.y (más la luz de bloque, de 0 a 1).
+const bakedMark = 2.0;
 
 /// Si se hornea la luz (para medir cuánto cuesta; siempre true en el
 /// juego).
@@ -1026,7 +1035,9 @@ bool digBakeLight = true;
   final d = Vector3.zero();
   var lastBr = 0.0;
   // El suelo natural y la densidad sin lo picado (las cuevas de ruido).
-  (double, double) natural(double x, double y, double z) {
+  // [fine]: con el campo suavizado (la pared de verdad, para poner los
+  // hongos); si no, el aproximado de la rejilla de luz.
+  (double, double) natural(double x, double y, double z, {bool fine = false}) {
     d.setValues(x, y, z);
     final r = d.length;
     d.scale(1 / r);
@@ -1034,7 +1045,8 @@ bool digBakeLight = true;
     final br = base.radiusAt(f.face, f.u, f.v);
     var v = br - r;
     if (field != null && v > CaveField.top) {
-      v = math.min(v, -field.air(x, y, z, br));
+      v = math.min(v,
+          -(fine ? field.air(x, y, z, br) : field.airCoarse(x, y, z, br)));
     }
     return (br, v);
   }
@@ -1089,7 +1101,12 @@ bool digBakeLight = true;
           final floor = maybeFloor && rockBelow && !rockAbove;
           final ceiling = !floor && maybeCeiling && rockAbove && !rockBelow;
           if (!floor && !ceiling) continue;
-          out.add((gi, gj, gk));
+          // No todos alumbran: [spotGlowOdds] (los hongos que brillan); la
+          // luz queda en charcos y lo demás a oscuras (§13.3).
+          if ((_spotHash(seed, gi, gj, gk * 4 + 3) & 0xFFFF) <
+              spotGlowOdds * 0x10000) {
+            out.add((gi, gj, gk));
+          }
           // Su lugar (solo si puede ser de esta sección: a menos de una
           // celda de su caja): la pared a lo largo de la vertical
           // (bisección).
@@ -1105,16 +1122,18 @@ bool digBakeLight = true;
           final up = Vector3(cx, cy, cz)..scale(1 / len);
           final sign = floor ? -1.0 : 1.0;
           var a = 0.0, b = CaveLight.cell * 1.2;
+          // La celda es hueco en la aproximada; en la de verdad, también.
+          if (natural(cx, cy, cz, fine: true).$2 > 0) continue;
           if (natural(cx + up.x * sign * b, cy + up.y * sign * b,
-                      cz + up.z * sign * b)
+                      cz + up.z * sign * b, fine: true)
                   .$2 <=
               0) {
             continue;
           }
           for (var it = 0; it < 10; it++) {
             final m = (a + b) / 2;
-            final (_, v) = natural(
-                cx + up.x * sign * m, cy + up.y * sign * m, cz + up.z * sign * m);
+            final (_, v) = natural(cx + up.x * sign * m, cy + up.y * sign * m,
+                cz + up.z * sign * m, fine: true);
             if (v > 0) {
               b = m;
             } else {
@@ -1237,13 +1256,16 @@ const originGrid = 64.0;
 /// natural, que pasa al del material entre 0,05 y 0,15 u de hondura, o en
 /// cuanto lo cava una operación ([dug], su peso: el borde del hoyo se
 /// funde); o el del material sumado.
-/// Cuánto se oscurece (y enfría) la piedra de la pared de una cueva
-/// (`cuevas_v2.md` §7).
-const caveRockShade = (0.62, 0.64, 0.70);
+/// Cuánto se oscurece la piedra de la pared de una cueva: gris tibio
+/// (`cuevas_v2.md` §7, §13.4; antes fría, 0,62 / 0,64 / 0,70, y con la
+/// luz del cielo salía azul).
+const caveRockShade = (0.7, 0.66, 0.6);
 
 /// El alfa de la roca a cielo abierto de una boca o un barranco
 /// (`terrain.fmat`: piedra con estratos, normal suave con relieve, al sol).
-const openRockAlpha = 0.66;
+/// 0,57: se funde con la de cueva (0,55) sin pasar por la piedra de la
+/// escenografía (0,6; con 0,66 salían vetas azules, `cuevas_v2.md` §13.5).
+const openRockAlpha = 0.57;
 
 /// El tono cálido de esa roca (gris tibio, no el azul de la cueva).
 const openRockWarm = (1.06, 1.0, 0.9);

@@ -257,6 +257,22 @@ class CaveField {
     return dammed(airFrom(t, 0, depth, ground), x, y, z, len);
   }
 
+  /// El hueco aproximado en (x, y, z), con el vértice de la rejilla más
+  /// cercano (sin el suavizado de 27 ni el caché): para la rejilla de luz
+  /// de 2 u (`cuevas_v2.md` §13.1), donde [air] recalculaba 27 vértices
+  /// por celda y vaciaba el caché del mallado. Determinista por punto.
+  double airCoarse(double x, double y, double z, double ground) {
+    final len = math.sqrt(x * x + y * y + z * z);
+    final depth = ground - len;
+    if (_mask(depth, ground) <= 0) return -maxAir * 2;
+    final t = _coarse;
+    sample((x / step).round() * step, (y / step).round() * step,
+        (z / step).round() * step, t, 0);
+    return dammed(airFrom(t, 0, depth, ground), x, y, z, len);
+  }
+
+  final Float64List _coarse = Float64List(raw);
+
   // ── Acuíferos (§8) ─────────────────────────────────────────────────
 
   /// El lado de una celda de acuífero en el plano (u): cada una tiene su

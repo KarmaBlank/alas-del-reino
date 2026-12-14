@@ -344,6 +344,10 @@ fragment {
   // Cuánto charco hay en este píxel (0..1); lo usa `Composite` para el
   // brillo del sol.
   float puddle_amount = 0.0;
+  // Cuánto es cueva horneada (§13.4): 0 afuera, 1 adentro (sin sol ni
+  // cel ni acuarela), y su luz.
+  float cave_amount = 0.0;
+  vec3 cave_light = vec3(0.0);
 
   // Ondas de gotas en un charco: anillos que nacen y se abren, uno por
   // celda de 0,35 u (posición del centro y fase al azar). Devuelve la
@@ -517,17 +521,49 @@ fragment {
         puddle_amount = smoothstep(th, th + 0.06, mask + edge - 0.06) *
             (1.0 - smoothstep(60.0, 120.0, length(v)));
       }
+    } else if (vc.a > 0.45 && canopy.y > 1.5 && canopy.y < 3.5) {
+      // Roca horneada (`cuevas_v2.md` §13.4, como Minecraft), antes de la
+      // piedra de siempre (sin pagar sus vetas y relieve): adentro, nada
+      // de sol, cielo, cel ni relieve: el color de la faceta por la luz
+      // que trae el vértice. Se funde con lo de afuera por la luz de cielo.
+      float sky_l = clamp(canopy.x, 0.0, 1.0);
+      float block_l = clamp(canopy.y - 2.0, 0.0, 1.0);
+      cave_amount = 1.0 - smoothstep(0.55, 0.95, sky_l);
+      // El color, igual adentro y afuera (sin vetas ni grietas que se
+      // leían como remolinos): ±8 % por celda y la cara según mira,
+      // como las caras de Minecraft (arriba clara, abajo oscura, y los
+      // costados según el lado).
+      highp vec3 cell = floor(GetWorldPosition() * (1.0 / 0.9));
+      float tone = 0.92 + 0.16 * CarpetHash(cell, 4096.0);
+      vec3 side = normalize(cross(up_here, vec3(0.0, 0.0, 1.0)) + vec3(1e-4));
+      float face = 0.8 + 0.22 * dot(flat_n, up_here) +
+          0.08 * dot(flat_n, side);
+      albedo = vc.rgb * tone * face;
+      n = flat_n;
+      cave_wall = 0.0;
+      // La curva de Minecraft (más oscuro en lo bajo): x / (2 − x).
+      float sky_c = sky_l / (2.0 - sky_l);
+      float block_c = block_l / (2.0 - block_l);
+      const vec3 kLumaC = vec3(0.299, 0.587, 0.114);
+      float day = clamp(dot(material_params.fill_color, kLumaC) / 0.45, 0.12, 1.2);
+      cave_light = vec3(0.16, 0.145, 0.125) +
+          vec3(0.95, 0.9, 0.8) * (sky_c * day) +
+          vec3(1.0, 0.8, 0.56) * (block_c * 0.95);
     } else if (vc.a > 0.45) {
       vec3 q = pattern_position;
       float near = 1.0 - smoothstep(25.0, 70.0, length(v));
       // Piedra tallada: caras planas (como las losas de la referencia), no
       // un huevo liso; encima, el relieve de vetas y grietas.
-      cave_wall = 1.0 - smoothstep(0.56, 0.59, vc.a);
-      // Roca a cielo abierto de una boca o un barranco (alfa 0,66,
+      // Roca a cielo abierto de una boca o un barranco (alfa 0,57,
       // `cuevas_v2.md` §15): la normal suave de la malla con relieve. Las
       // caras chicas de las capas de 0,15 u se leían como anillos y un
-      // remolino; así se lee la roca grande.
-      float open_rock = smoothstep(0.63, 0.65, vc.a);
+      // remolino; así se lee la roca grande. Las dos se funden de una a
+      // la otra (0,55 → 0,57): con 0,66 el alfa de un triángulo entre
+      // las dos pasaba por la piedra de la escenografía (0,6) y salían
+      // líneas azules onduladas (§13.5).
+      float dig_rock = 1.0 - step(0.585, vc.a);
+      float open_rock = smoothstep(0.55, 0.57, vc.a) * dig_rock;
+      cave_wall = (1.0 - smoothstep(0.55, 0.57, vc.a)) * dig_rock;
       vec3 soft_n = GetWorldNormal();
       if (dot(soft_n, v) > 0.0) soft_n = -soft_n;
       n = normalize(mix(n, flat_n, 0.75 + 0.25 * cave_wall));
@@ -638,6 +674,8 @@ fragment {
     float rim = pow(1.0 - clamp(dot(n, to_eye), 0.0, 1.0), 4.0);
     float sun_side = 0.4 + 0.6 * max(dot(-to_eye, sun) * 0.5 + 0.5, 0.0);
     material.emissive = fill + material_params.rim_color * rim * sun_side * 0.18;
+    // Adentro, la luz horneada en lugar del relleno del cielo.
+    material.emissive = mix(material.emissive, albedo * cave_light, cave_amount);
     material.roughness = 0.95;
     // Pasto y roca casi no brillan. Con el brillo normal, mirando el suelo
     // de canto reflejaba el cielo y se veía un velo blanquecino.
@@ -762,6 +800,9 @@ fragment {
       under *= 1.0 + 1.6 * caustic;
     }
     k = mix(under, k, dry);
+    // En la cueva horneada no entra el sol (las cuevas no proyectan
+    // sombra, §13.6).
+    k *= 1.0 - cave_amount;
     LightTerms terms;
     terms.diffuse = material.base_color.rgb * (1.0 / 3.14159265) *
         light.color * k;
@@ -778,7 +819,7 @@ fragment {
     float lit = clamp(dot(r.direct_diffuse, vec3(1.0)) /
                       max(dot(full, vec3(1.0)), 1e-4), 0.0, 1.0);
     vec3 tint = mix(vec3(1.0), material_params.cel_shadow,
-                    material_params.cel * (1.0 - lit));
+                    material_params.cel * (1.0 - lit) * (1.0 - cave_amount));
     highp vec3 color = r.direct_diffuse + r.direct_specular +
         (r.indirect_diffuse + r.emissive) * tint + r.indirect_specular;
     // Brillo de contorno en las siluetas que reciben sol; más fuerte
@@ -790,7 +831,10 @@ fragment {
     float toward_sun = clamp(dot(-to_eye, normalize(material_params.sun_dir)) * 0.5 + 0.5, 0.0, 1.0);
     color += material.base_color.rgb * frag_info.directional_light_color.rgb *
         (rim * mix(0.25, 1.0, toward_sun) * lit * material_params.cel_rim * 0.7);
-    color = Watercolor(color, material.base_color.rgb, lit);
+    if (cave_amount < 0.999) {
+      color = mix(Watercolor(color, material.base_color.rgb, lit), color,
+                  cave_amount);
+    }
     // Destello del sol en los charcos.
     if (puddle_amount > 0.0) {
       vec3 rd = reflect(-to_eye, material.normal);

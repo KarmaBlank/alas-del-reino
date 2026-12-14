@@ -1,4 +1,3 @@
-import 'package:alas_del_reino/features/digging/data/cave_light.dart';
 import 'package:alas_del_reino/features/digging/data/dig_base.dart';
 import 'package:alas_del_reino/features/digging/data/dig_chunk_mesher.dart';
 import 'package:alas_del_reino/features/digging/domain/cave_field.dart';
@@ -38,18 +37,17 @@ void main() {
     }
   });
 
-  test('la roca de cueva lleva luz en uv.x (cielo, bloque, AO)', () {
+  test('la roca de cueva lleva la luz en uv (cielo, bloque, por el AO)', () {
     var rock = 0, lit = 0;
     for (final k in keys) {
       final m = buildDigSection(base, field, k, const [], 15);
       for (var v = 0; v < m.colors.length ~/ 4; v++) {
         if (m.colors[v * 4 + 3] >= 0.8) continue;
         rock++;
-        expect(m.uvs[v * 2 + 1], 0, reason: 'sin alfombra de copas');
-        final (s, b, ao) = CaveLight.decode(m.uvs[v * 2]);
-        expect(s, inInclusiveRange(0, CaveLight.full));
-        expect(b, inInclusiveRange(0, CaveLight.full));
-        expect(ao, inInclusiveRange(0.0, 1.0));
+        final s = m.uvs[v * 2], b = m.uvs[v * 2 + 1] - bakedMark;
+        // uv.y de 2 a 3: la marca (sin alfombra de copas, que va con 10).
+        expect(s, inInclusiveRange(0.0, 1.0));
+        expect(b, inInclusiveRange(0.0, 1.0));
         if (s > 0 || b > 0) lit++;
       }
     }

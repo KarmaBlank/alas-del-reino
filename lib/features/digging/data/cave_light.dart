@@ -184,22 +184,26 @@ class CaveLight {
     return c0 + (c1 - c0) * tz;
   }
 
-  /// El valor del canal del vértice (§13.2) en (x, y, z) con normal
-  /// (nx, ny, nz): cielo + 16 × bloque (enteros) + AO (fracción).
-  double vertex(double x, double y, double z, double ux, double uy, double uz) {
-    final s = sample(x, y, z, sky).round().clamp(0, full);
-    final b = sample(x, y, z, block).round().clamp(0, full);
-    const off = 0.75;
-    final ao = sample(x + ux * off, y + uy * off, z + uz * off)
-        .clamp(0.0, 0.99);
-    return s + 16.0 * b + ao;
+  /// El canal del vértice (§13.2) en (x, y, z) con normal (ux, uy, uz):
+  /// (cielo × AO, bloque × AO), de 0 a 1 (se interpolan bien en el
+  /// triángulo; empacados en un número no).
+  (double, double) vertex(
+      double x, double y, double z, double ux, double uy, double uz) {
+    final s = sample(x, y, z, sky).clamp(0.0, full.toDouble()) / full;
+    final b = sample(x, y, z, block).clamp(0.0, full.toDouble()) / full;
+    final ao = this.ao(x, y, z, ux, uy, uz);
+    return (s * ao, b * ao);
   }
 
-  /// Decodifica [vertex]: (cielo, bloque, AO).
-  static (int, int, double) decode(double v) {
-    final whole = v.floor();
-    return (whole % 16, whole ~/ 16, v - whole);
+  /// El AO del vértice: el aire de la rejilla [aoOffset] u afuera por la
+  /// normal (de [aoFloor] en un rincón cerrado a 1 al aire).
+  double ao(double x, double y, double z, double ux, double uy, double uz) {
+    final a = sample(x + ux * aoOffset, y + uy * aoOffset, z + uz * aoOffset)
+        .clamp(0.0, 1.0);
+    return aoFloor + (1 - aoFloor) * a;
   }
+
+  static const aoOffset = 0.75, aoFloor = 0.45;
 
   /// La celda del mundo de (x, y, z).
   static (int, int, int) cellOf(double x, double y, double z) =>
