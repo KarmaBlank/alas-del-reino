@@ -30,7 +30,9 @@ import '../../resources/domain/resource_nodes.dart';
 import '../../resources/domain/night_glow.dart';
 import '../../resources/presentation/particles.dart';
 import '../../scenery/domain/scenery_presence.dart';
-import '../../scenery/presentation/scenery_renderer.dart';
+import '../../scenery/presentation/scenery_renderer.dart';
+import '../../stations/domain/metal_items.dart' show ToolPower;
+import '../../stations/domain/tool_tiers.dart';
 import '../../weather/presentation/shelter_uniforms.dart';
 import '../../world/presentation/world_game.dart';
 import '../data/cavern_meshes.dart';
@@ -272,7 +274,7 @@ class DigController {
     _askWorld();
     // Mantener el clic con el pico sigue picando (`picar.md` §1).
     if (_holding) {
-      if (camp.inHand?.id == DigItems.pico && camp.groundedOnFoot) {
+      if (ToolPower.isPick(camp.inHand?.id) && camp.groundedOnFoot) {
         camp.use();
       } else {
         _holding = false;
@@ -742,11 +744,21 @@ class DigController {
       if (toInventory) camp.say(why);
       return null;
     }
+    // El pico de la mano: qué rompe y cuánto rinde
+    // (`progresion_y_automatizacion.md` §2.2).
+    final tool = toInventory && ToolPower.isPick(camp.inHand?.id)
+        ? camp.inHand!.id
+        : null;
+    if (tool != null && !ToolTiers.canBreak(tool, m)) {
+      camp.say(ToolTiers.tooHard(m));
+      _thud(m, false);
+      return null;
+    }
     final rgb = DigRules.color(m, g.color);
     final tint = vm.Vector3(rgb.$1, rgb.$2, rgb.$3);
     final out = (game.cameraPosition - from)..normalize();
     particles.chips(from, out, up, color: tint, count: 6, speed: 0.7);
-    final need = DigRules.hits(m);
+    final need = ToolPower.hitsWith(tool, DigRules.hits(m));
     final key = (
       (center.x / 0.2).floor(),
       (center.y / 0.2).floor(),
@@ -968,7 +980,7 @@ class DigController {
   double _levelAtClock = 0;
 
   void _stepLevel() {
-    final pick = camp.inHand?.id == DigItems.pico && camp.freeOnFoot;
+    final pick = ToolPower.isPick(camp.inHand?.id) && camp.freeOnFoot;
     final hoe = _levelInHand;
     if (_flatHeld) {
       if (!hoe || !(rightHeld?.call() ?? false)) {
@@ -1024,7 +1036,7 @@ class DigController {
 
   bool _use(ItemStack? hand) {
     if (hand == null) return false;
-    if (hand.id == DigItems.pico) {
+    if (ToolPower.isPick(hand.id)) {
       _holding = true;
       return false; // el tajo lo arma el campamento
     }
