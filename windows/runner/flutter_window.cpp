@@ -205,6 +205,30 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;
+    case WM_WINDOWPOSCHANGING:
+      // Maximizada: siempre sobre el área de trabajo de su monitor, con el
+      // borde afuera. En un monitor secundario Windows a veces la deja con
+      // el tamaño de maximizada pero en el lugar de antes (asomando al
+      // otro monitor).
+      if (mode_ == Mode::kMaximized && ::IsZoomed(hwnd)) {
+        auto* pos = reinterpret_cast<WINDOWPOS*>(lparam);
+        MONITORINFO info = {sizeof(info)};
+        RECT now;
+        if (::GetMonitorInfoW(
+                ::MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &info) &&
+            ::GetWindowRect(hwnd, &now)) {
+          const RECT& work = info.rcWork;
+          const int w = (pos->flags & SWP_NOSIZE) ? now.right - now.left
+                                                  : pos->cx;
+          const int border = (w - (work.right - work.left)) / 2;
+          if (border >= 0 && border < 64) {
+            pos->x = work.left - border;
+            pos->y = work.top - border;
+            pos->flags &= ~SWP_NOMOVE;
+          }
+        }
+      }
+      break;
     case WM_DISPLAYCHANGE:
       // Cambió la resolución: la pantalla completa vuelve a cubrirlo.
       if (applied_ == Mode::kFullscreen) FitMonitor();
