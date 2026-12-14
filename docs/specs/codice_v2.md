@@ -166,6 +166,18 @@ sigue la guía.
 - Se mide con `--medir` y el lock: sin cambio de p95 ni de cuadros
   salteados.
 
+Medido (2026-12-14, release, `--medir` con la guía terminada para que
+las pistas estén encendidas; 3 corridas alternadas, mediana):
+
+| | p95 | p99 | máx. | low1 | salteados | presentados/s |
+|---|---|---|---|---|---|---|
+| main (fec9749) | 21,8 | 27,0 | 65,7 | 28,6 | 0 % | 59,1 |
+| codice-v2 | 19,0 | 23,0 | 35,9 | 39,3 | 0 % | 60,1 |
+
+Las corridas de main salieron ruidosas (dos de tres con la PC más
+cargada); lo que importa es que con las pistas y el muestreo del Diario
+no empeora nada.
+
 ## 7. Pruebas
 
 - Tareas: 3–5 por especie, en el orden de §1, sin legendarios; las
