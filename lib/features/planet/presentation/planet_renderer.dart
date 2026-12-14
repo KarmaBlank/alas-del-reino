@@ -286,6 +286,21 @@ class TerrainRenderer {
     return false;
   }
 
+  /// Hondo en la cueva (`cuevas_v2.md` §13.9): con la cáscara oscura de
+  /// radio [radius] alrededor de [center], los parches enteros fuera de
+  /// ella no se ven y no se mandan a dibujar. Con null, todos.
+  void cullOutside(vm.Vector3? center, double radius) {
+    for (final n in root.children) {
+      var show = true;
+      final b = center == null ? null : n.combinedWorldBounds;
+      if (b != null) {
+        final q = vm.Vector3.copy(center!)..clamp(b.min, b.max);
+        show = q.distanceToSquared(center) <= radius * radius;
+      }
+      if (n.visible != show) n.visible = show;
+    }
+  }
+
   void _show(Set<PatchKey> wanted) {
     _evict(wanted);
     if (setEquals(wanted, _shown)) return;
