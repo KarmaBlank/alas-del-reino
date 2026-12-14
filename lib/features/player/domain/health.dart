@@ -43,6 +43,10 @@ class Health {
   /// Segundos desde el último daño.
   double sinceHurt = double.infinity;
 
+  /// Con hambre no se regenera, por ningún lado
+  /// (`progresion_y_automatizacion.md` §3.1). Nunca quita vida.
+  bool noRegen = false;
+
   bool get isDead => value <= 0;
   bool get isFull => value >= tuning.max;
 
@@ -74,6 +78,7 @@ class Health {
   void step(double dt) {
     if (isDead) return;
     sinceHurt += dt;
+    if (noRegen) return;
     if (sinceHurt >= tuning.regenDelay && !isFull) {
       value = math.min(tuning.max, value + tuning.regenRate * dt);
     }

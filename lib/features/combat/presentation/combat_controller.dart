@@ -16,6 +16,7 @@ import '../../cooking/domain/cooking.dart';
 import '../../coop/presentation/coop_controller.dart';
 import '../../creatures/domain/body/creature_body.dart';
 import '../../creatures/domain/codex_research.dart';
+import '../../stations/domain/tool_tiers.dart';
 import '../../creatures/domain/companion.dart';
 import '../../creatures/domain/creature_family.dart';
 import '../../creatures/domain/creature_flight.dart';
@@ -534,7 +535,12 @@ class CombatController implements DuelHost {
     // Con hacha o pico mirando madera, fuera de una pelea: es talar
     // (`recursos.md` §5.11), sin tajo ni estela.
     if (w.choppingTool && _mine == null && camp.aimsAtWood) return false;
-    if (_mine == null && _workTools.contains(held)) return false;
+    if (_mine == null &&
+        (_workTools.contains(held) ||
+            ToolTiers.isKind(held, ToolKind.hoe) ||
+            ToolTiers.isKind(held, ToolKind.can))) {
+      return false;
+    }
     if (w.isBow) {
       if (camp.inventory.count(CombatItems.flecha) <= 0) {
         creatures.say('No tienes flechas', detail: 'Palo y pedernal, a mano (×8)');
@@ -631,7 +637,13 @@ class CombatController implements DuelHost {
 
   /// Puede esquivar (§4.7): montado siempre (la de la montura); a pie,
   /// con estamina y sin la guardia rota.
-  bool get canDodge => _riding || (!stunned && melee.canDodge);
+  /// Con hambre no se esquiva a pie (`progresion_y_automatizacion.md`
+  /// §3.1).
+  bool get canDodge =>
+      _riding || (!stunned && melee.canDodge && !game.hunger.starving);
+
+  /// Para avisar una vez al quedarse con hambre.
+  bool _wasStarving = false;
 
   // ── Voladoras que te persiguen (§17.10, §18.19) ────────────────────
 
@@ -5084,8 +5096,16 @@ class CombatController implements DuelHost {
       // El muñeco de práctica cuenta como pelea para las barras (§4.1.1).
       inFight: f != null || _nearProp(10) || glow,
       highlight: glow,
+      satiety: _q(game.hunger.fraction, 100),
     );
     if (bars.value != nextBars) bars.value = nextBars;
+    // El hambre baja más peleando; al llegar a 0, un aviso (§3.1).
+    game.fighting = f != null;
+    final starving = game.hunger.starving;
+    if (starving && !_wasStarving) {
+      camp.say('Tienes hambre: sin impulso, esquiva ni recuperar vida');
+    }
+    _wasStarving = starving;
     if (f == null) {
       final idle = game.health.fraction >= 1 &&
           draw == 0 &&

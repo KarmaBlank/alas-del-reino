@@ -632,6 +632,7 @@ class CampController implements InventoryUiModel {
       _crafting.known.add('$r');
     }
     _torchTipShown = d['avisoAntorcha'] == true;
+    game.hunger.load(d['saciedad']);
     selected.value = ((d['barra'] as num?)?.toInt() ?? 0)
         .clamp(0, Inventory.hotbarSize - 1);
     revision.value++;
@@ -693,6 +694,7 @@ class CampController implements InventoryUiModel {
       'recetas': _crafting.known.toList(),
       'barra': selected.value,
       'avisoAntorcha': _torchTipShown,
+      'saciedad': game.hunger.toJson(),
     });
   }
 
@@ -1489,6 +1491,8 @@ class CampController implements InventoryUiModel {
     }
     if (hand != null && hand.def.kind == ItemKind.food) {
       if (inventory.remove(hand.id, 1)) {
+        // Lo crudo llena poco (`progresion_y_automatizacion.md` §3.1).
+        game.hunger.eatRaw();
         _invChanged();
         _toast('Ñam: ${hand.def.name}');
       }
