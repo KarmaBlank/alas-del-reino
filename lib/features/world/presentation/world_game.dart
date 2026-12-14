@@ -434,6 +434,10 @@ class WorldGame {
   /// §17.9).
   set shoulderAim(double v) => _followCamera.shoulderAim = v;
 
+  /// Tensando el arco: la vista de 3.ª persona sube a la de los ojos
+  /// (`combate.md` §5.0).
+  set aimLift(double v) => _followCamera.aimLift = v;
+
   /// Pescando en 3.ª persona: la cámara sobre el hombro, más suave
   /// (`pesca_y_cocina.md` §4.2.12).
   set fishingShoulder(double v) => _followCamera.fishingShoulder = v;

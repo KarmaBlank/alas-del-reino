@@ -133,6 +133,17 @@ class Crafting {
     return fresh;
   }
 
+  /// Lo que ya hay en [inv] enseña sus recetas (al cargar una partida o
+  /// el kit de prueba): así no hace falta recogerlo de nuevo. Devuelve las
+  /// recetas nuevas.
+  List<Recipe> learnFromInventory(Inventory inv) => [
+        for (final id in {
+          for (final s in inv.slots)
+            if (s != null) s.id,
+        })
+          ...learnFrom(id),
+      ];
+
   List<Recipe> get knownRecipes =>
       [for (final r in Recipes.all) if (known.contains(r.id)) r];
 

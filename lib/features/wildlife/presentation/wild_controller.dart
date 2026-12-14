@@ -9,6 +9,7 @@ import '../../audio/presentation/game_sounds.dart';
 import '../../audio/domain/world_sounds.dart' as sounds;
 import '../../camp/data/camp_store.dart';
 import '../../camp/presentation/camp_controller.dart';
+import '../../combat/domain/bow.dart' show ArrowTarget;
 import '../../cooking/domain/cooking.dart';
 import '../../cooking/presentation/cooking_controller.dart';
 import '../../coop/presentation/coop_controller.dart';
@@ -33,6 +34,7 @@ import '../../resources/domain/world_changes.dart';
 import '../../world/data/planet_flight_world.dart';
 import '../../world/presentation/world_game.dart';
 import '../domain/animal_agent.dart';
+import '../domain/animal_hitbox.dart';
 import '../domain/animal_rig.dart';
 import '../domain/game_animals.dart';
 import '../domain/pond_life.dart' show WaterGround;
@@ -691,6 +693,40 @@ class WildController {
       }
     }
     if (best == null) return false;
+    _strike(best, damage);
+    return true;
+  }
+
+  /// Blancos para las flechas del arco (`combate.md` §5.0): los animales
+  /// de caza a ≤ 70 u de [near], con su volumen real (`AnimalHitbox`).
+  /// Antes no eran blanco y las flechas los atravesaban.
+  List<ArrowTarget> arrowTargets(vm.Vector3 near) => [
+        for (final l in _live.values)
+          if (!l.agent.dead &&
+              !l.leaving &&
+              !l.agent.hidden &&
+              l.agent.position.distanceTo(near) < 70)
+            for (final (c, r) in AnimalHitbox.spheres(l.agent.def,
+                l.agent.def.length * l.agent.size, l.agent.position,
+                l.agent.heading))
+              (key: 'caza:${l.agent.id}', center: c, radius: r),
+      ];
+
+  /// Una flecha tocó el blanco [key] (de [arrowTargets]): cuenta como un
+  /// golpe del hacha (`AnimalDef.hits`). true si era de la caza.
+  bool arrowHit(String key, vm.Vector3 at) {
+    if (!key.startsWith('caza:')) return false;
+    final id = int.tryParse(key.substring(5));
+    for (final l in _live.values) {
+      if (l.agent.id == id && !l.agent.dead) {
+        _strike(l, 1);
+        break;
+      }
+    }
+    return true;
+  }
+
+  void _strike(_Live best, int damage) {
     final a = best.agent;
     final died = a.hit(damage);
     camp.campView?.particles.chips(a.position, a.heading, a.position.normalized(),
@@ -701,11 +737,12 @@ class WildController {
       _dirty = true;
       final loot = Animals.lootOf(a.def, _rand.nextDouble());
       camp.say('${a.def.name}: ${_lootText(loot)}');
-      camp.receive(loot);
+      // Cae donde murió, no a la mochila ni a los pies del jugador.
+      camp.dropLoot(loot, a.position, seed: a.id);
       coop.session?.sendGame({'k': 'f8caza', 'i': a.id, 'h': until});
     }
-    return true;
   }
+
 
   static String _lootText(Map<String, int> loot) => [
         for (final e in loot.entries) '${Items.of(e.key).name} ×${e.value}',

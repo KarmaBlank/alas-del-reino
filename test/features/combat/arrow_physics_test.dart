@@ -93,79 +93,102 @@ void main() {
     expect(dir.angleTo(line), lessThan(0.07));
   });
 
-  // Medido en el juego (2026-12-12, `--foto-flecha` con ALAS_ALCANCE=1):
-  // el viajero mide ~0,5 u, la flecha sale a ~0,3 u del suelo y la cámara
-  // de 3.ª persona mira 6–12° abajo; la mira toca el piso a ~2 u delante
-  // del viajero. La flecha iba ahí: 0,2 / 0,6 / 1 caían a 1,1 / 1,6 /
-  // 1,7 u. Esa era la causa de «siempre la misma fuerza».
-  group('la mira toca el piso cerca (§5.0)', () {
-    final player = Vector3(0, r + 0.12, 0);
-    final eye = Vector3(0, r + 1.1, -3);
-    const pitch = -0.14; // ~8° abajo
-    final look = Vector3(0, math.sin(pitch), math.cos(pitch));
-    final reach = 1.1 / math.sin(-pitch); // donde el rayo toca el piso
-    final from = Vector3(0.1, r + 0.3, 0.3);
-    double land(double draw, {bool old = false}) {
-      final at = old
-          ? eye + look * reach
-          : ArrowFlight.aimPoint(
-              eye: eye,
-              look: look,
-              player: player,
-              reach: reach,
-              target: false,
-              maxReach: 60,
-            );
-      final f = ArrowFlight()
-        ..shoot(from, ArrowFlight.aimFor(from, at, draw), draw);
-      return fly(f)!.at.z;
+  // Dueño, v0.5.2: «la flecha sigue saliendo recta, no respeta a dónde
+  // estoy apuntando». El parche de 7b201f2 la aplanaba cuando la mira
+  // tocaba suelo cerca. Ahora siempre va a lo que cruza la mira desde el
+  // ojo y sale de la mano (paralaje). A tope cae en la mira; floja, antes
+  // y por el mismo rumbo (§5.0).
+  group('la flecha va a la mira (§5.0)', () {
+    // El viajero de pie en (0, r, 0) mirando +z; ojo de 1.ª persona a
+    // 0,44 u y la flecha sale de la mano, abajo y a la derecha.
+    final eye = Vector3(0, r + 0.44, 0);
+    final hand = Vector3(-0.12, r + 0.3, 0.25);
+
+    Vector3 lookAt(double pitchDeg, {double yawDeg = 0}) {
+      final p = pitchDeg * math.pi / 180, y = yawDeg * math.pi / 180;
+      return Vector3(
+          math.sin(y) * math.cos(p), math.sin(p), math.cos(y) * math.cos(p));
     }
 
-    test('antes: las tres tensiones caían juntas', () {
-      final before = [
-        for (final d in [0.2, 0.6, 1.0]) land(d, old: true),
+    /// Donde el rayo de la vista cruza el suelo liso (o null si no).
+    double? groundReach(Vector3 look) {
+      for (var k = 0.5; k < 200; k += 0.01) {
+        if ((eye + look * k).length <= r) return k;
+      }
+      return null;
+    }
+
+    /// Vuela; devuelve el punto de impacto (suelo o blanco) y lo más
+    /// cerca que pasó de [aim].
+    (Vector3, double) shot(Vector3 aim, double draw,
+        {List<ArrowTarget> targets = const []}) {
+      final f = ArrowFlight()
+        ..shoot(hand, ArrowFlight.aimFor(hand, aim, draw), draw);
+      var closest = double.infinity;
+      final h = fly(f,
+          targets: targets,
+          watch: (a) =>
+              closest = math.min(closest, a.position.distanceTo(aim)))!;
+      return (h.at, math.min(closest, h.at.distanceTo(aim)));
+    }
+
+    /// El rumbo horizontal (en grados) de [p] visto desde el viajero.
+    double heading(Vector3 p) => math.atan2(p.x, p.z) * 180 / math.pi;
+
+    test('mirando al suelo cerca (~3 u) no sale recta: cae en la mira', () {
+      final look = lookAt(-8.4);
+      final reach = groundReach(look)!;
+      expect(reach, inInclusiveRange(2.5, 3.5));
+      final aim = ArrowFlight.aimPoint(eye: eye, look: look, reach: reach);
+      final (at, miss) = shot(aim, 1);
+      expect(at.distanceTo(aim), lessThanOrEqualTo(0.5));
+      expect(miss, lessThanOrEqualTo(0.5));
+      // Antes salía horizontal y se iba lejos.
+      expect(at.z, lessThan(4));
+    });
+
+    test('a un blanco a 20 u y a uno a 60 u: a tope en la mira', () {
+      for (final dist in [20.0, 60.0]) {
+        final c = Vector3(3, r + 0.4, dist);
+        final look = (c - eye).normalized();
+        final t = (key: 'b', center: c, radius: 0.5);
+        final reach = (c - eye).dot(look) - 0.5;
+        final aim = ArrowFlight.aimPoint(eye: eye, look: look, reach: reach);
+        final (at, miss) = shot(aim, 1, targets: [t]);
+        expect(miss, lessThanOrEqualTo(0.5), reason: 'a $dist u');
+        expect(at.distanceTo(c), lessThanOrEqualTo(0.5 + 0.5),
+            reason: 'pega al blanco a $dist u');
+      }
+    });
+
+    test('hacia arriba (30°) pasa por la mira, no sale recta', () {
+      final look = lookAt(30, yawDeg: 10);
+      final aim = ArrowFlight.aimPoint(eye: eye, look: look, reach: 60);
+      final (_, miss) = shot(aim, 1);
+      expect(miss, lessThanOrEqualTo(0.5));
+    });
+
+    test('a media tensión cae corto, pero por el mismo rumbo (±3°)', () {
+      final cases = [
+        (lookAt(-8.4, yawDeg: -20), null),
+        (lookAt(-4, yawDeg: 15), null),
+        (lookAt(-2.2, yawDeg: 5), null),
+        (lookAt(30, yawDeg: 10), 60.0),
       ];
-      expect(before.reduce(math.max), lessThan(6));
-    });
-
-    test('ahora la tensión decide: floja corta, a tope lejos', () {
-      final weak = land(0.2), mid = land(0.6), full = land(1);
-      expect(weak, lessThan(5));
-      expect(mid, greaterThan(weak * 3));
-      expect(full, greaterThan(mid * 1.5));
-      expect(full, greaterThan(40));
-    });
-
-    test('un blanco o el suelo lejano siguen siendo la mira', () {
-      final t = ArrowFlight.aimPoint(
-        eye: eye,
-        look: look,
-        player: player,
-        reach: 4,
-        target: true,
-        maxReach: 60,
-      );
-      expect(t.distanceTo(eye + look * 4), lessThan(1e-4));
-      final far = ArrowFlight.aimPoint(
-        eye: eye,
-        look: look,
-        player: player,
-        reach: 30,
-        target: false,
-        maxReach: 60,
-      );
-      expect(far.distanceTo(eye + look * 30), lessThan(1e-4));
-      // Cerca y sin blanco: hacia adelante, horizontal, a 60 u.
-      final flat = ArrowFlight.aimPoint(
-        eye: eye,
-        look: look,
-        player: player,
-        reach: reach,
-        target: false,
-        maxReach: 60,
-      );
-      expect((flat - eye).normalized().dot(eye.normalized()), closeTo(0, 1e-5));
-      expect(flat.distanceTo(eye), closeTo(60, 1e-4));
+      for (final (look, fixed) in cases) {
+        final reach = fixed ?? groundReach(look)!;
+        final aim = ArrowFlight.aimPoint(eye: eye, look: look, reach: reach);
+        final (full, _) = shot(aim, 1);
+        final (half, _) = shot(aim, 0.5);
+        final flatAim = Vector3(aim.x, 0, aim.z).length;
+        final flatHalf = Vector3(half.x, 0, half.z).length;
+        if (fixed == null) {
+          expect(flatHalf, lessThan(flatAim + 0.1), reason: 'corta');
+          expect(full.distanceTo(aim), lessThanOrEqualTo(0.5));
+        }
+        expect((heading(half) - heading(aim)).abs(), lessThanOrEqualTo(3),
+            reason: 'rumbo a ${heading(aim).toStringAsFixed(0)}°');
+      }
     });
   });
 

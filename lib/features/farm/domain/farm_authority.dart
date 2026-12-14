@@ -116,6 +116,8 @@ class FarmAuthority {
           'm': r['k'],
           'h': now + FarmSpawner.respawnSec,
           'o': r['k'] == 'cazar' ? FarmAnimals.loot(sp) : {sp.item: 1},
+          // Dónde murió: ahí cae el botín (`HuntLoot`).
+          if (r['p'] is List) 'p': r['p'],
         });
       case 'armar':
         final p = r['p'];
