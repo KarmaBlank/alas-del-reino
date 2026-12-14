@@ -21,7 +21,7 @@ class DigCave {
       this.shafts = const [],
       this.links = const [],
       this.descents = const [],
-      this.bigMouths = const [],
+      this.openings = const [],
       this.ravines = const [],
       this.byChunk});
 
@@ -36,7 +36,7 @@ class DigCave {
       shafts: shafts,
       links: links,
       descents: descents,
-      bigMouths: bigMouths,
+      openings: openings,
       ravines: ravines,
       byChunk: byChunk);
 
@@ -74,10 +74,10 @@ class DigCave {
   /// Dónde terminan las bajadas a las cuevas de ruido (`cuevas_v2.md` §4).
   final List<Vector3> descents;
 
-  /// Las bocas grandes (`cuevas_v2.md` §4, v2.1): dónde abren en la
-  /// ladera, la sala grande a la que llegan y el largo del túnel (u, por
-  /// los centros de sus esferas, de la boca a la puerta de la sala).
-  final List<BigMouth> bigMouths;
+  /// Las entradas de las cuevas de ruido de la región (`cuevas_v2.md`
+  /// §13.7): el centro de cada una sobre el suelo natural. Reemplazan a
+  /// las bocas grandes de v2.1 (un tubo barrido hasta una sala).
+  final List<Vector3> openings;
 
   /// Los barrancos (`cuevas_v2.md` §4, v2.1).
   final List<Ravine> ravines;
@@ -86,19 +86,6 @@ class DigCave {
   /// calculó fuera del hilo del juego ([DigOps.indexByChunk]).
   final Map<int, List<int>>? byChunk;
 }
-
-/// Una boca grande (`cuevas_v2.md` §4): el piso bajo el arco (donde
-/// empieza la roca encima), la sala a la que llega, el camino desde el arco
-/// hasta su puerta (u), la pendiente de la ladera, el radio del arco y
-/// hacia dónde entra (horizontal).
-typedef BigMouth = ({
-  Vector3 mouth,
-  DigOp hall,
-  double path,
-  double slope,
-  double arch,
-  Vector3 inward,
-});
 
 /// Un barranco (`cuevas_v2.md` §4): sus dos puntas sobre el suelo, el
 /// ancho de arriba y la hondura del medio (u).
@@ -204,8 +191,8 @@ abstract final class DigCaves {
     final net = networkOf(seed, region, ground, sea, field: field);
     final big = bigOf(seed, region, ground, sea, field: field);
     if (big.ops.isEmpty) return net;
-    final first = big.mouths.isNotEmpty
-        ? big.mouths.first.mouth
+    final first = big.openings.isNotEmpty
+        ? big.openings.first
         : big.ravines.first.from;
     return DigCave(
       region,
@@ -213,14 +200,19 @@ abstract final class DigCaves {
       net?.mouth ?? first,
       net?.chamber ??
           (big.halls.isNotEmpty ? big.halls.first.center : first),
-      open: {...?net?.open, ..._openOf(big.ops, ground)},
+      open: {
+        ...?net?.open,
+        ..._openOf(big.ops, ground),
+        for (final o in big.ops)
+          if (o.kind == DigOpKind.window) o,
+      },
       entrances: net?.entrances ?? const [],
       halls: [...?net?.halls, ...big.halls],
       junctions: net?.junctions ?? const [],
       shafts: net?.shafts ?? const [],
       links: net?.links ?? const [],
       descents: [...?net?.descents, ...big.descents],
-      bigMouths: big.mouths,
+      openings: big.openings,
       ravines: big.ravines,
     );
   }
@@ -448,48 +440,6 @@ abstract final class DigCaves {
 
   // ── Bocas grandes y barrancos (`cuevas_v2.md` §4, v2.1) ───────────
 
-  /// Celdas por lado de la región para las bocas grandes: una boca por
-  /// celda (de ~200 u) con [bigMouthChance]. Así ningún lugar queda a más
-  /// de ~300 u de una.
-  static const bigCells = 2, bigMouthChance = 0.9;
-
-  /// Radio de las esferas del túnel de una boca grande (u): de 4,8 a 7 u
-  /// de ancho.
-  static const bigMinRadius = 2.4, bigMaxRadius = 3.5;
-
-  /// La sala de la boca: ancho (radio, u) y medio alto; su techo, a
-  /// [bigRoof] u bajo el suelo; a [bigReach] u de la boca en el plano.
-  static const bigHallMin = 11.0, bigHallMax = 14.0, bigHallRise = 6.5;
-  static const bigRoof = 4.0, bigReach = 12.0;
-
-  /// La boca (`cuevas_v2.md` §4): solo en laderas de más de ~25°
-  /// (pendiente [bigSlope]). Un piso parejo entra a la loma derecho, en
-  /// corte abierto hasta que hay [bigArchRoof] u de roca sobre el arco; ahí
-  /// el arco ([bigArchMin]..[bigArchMax] de radio: 6–8 u de alto) se
-  /// angosta en [bigArchFan] u hasta el túnel.
-  static const bigSlope = 0.47;
-  static const bigArchMin = 3.0, bigArchMax = 4.0;
-  static const bigArchRoof = 2.5, bigArchFan = 8.0;
-
-  /// Los escalones del piso de la boca hacia adentro (u cada uno, y el
-  /// total).
-  static const bigStep = 0.45, bigStepMax = 1.35, bigStepFrom = 4.5;
-
-  /// El corte abierto antes del arco, a lo sumo (u), y cuánto puede
-  /// hundirse su piso bajo el pie de la cara.
-  /// Lo que se mira despejado delante del umbral (u).
-  static const bigFront = 15.0;
-  static const bigCutMax = 30.0, bigSink = 3.0;
-
-  /// El túnel de la boca a la sala: nunca más largo que esto (u).
-  static const bigPath = 38.0;
-
-  /// La sala nunca más angosta que esto (radio, u): 21 u de ancho.
-  static const bigHallLeast = 10.5;
-
-  /// Radio del túnel que baja de la sala grande al ruido.
-  static const bigDescentRadius = 2.2;
-
   /// Barrancos: probabilidad por región, ancho de arriba, hondura y largo
   /// (u).
   static const ravineChance = 0.6;
@@ -502,12 +452,12 @@ abstract final class DigCaves {
   /// cascada). La de las salas y los túneles de siempre es 0.
   static const passage = 1.0;
 
-  /// Las bocas grandes y los barrancos de la región: de otra serie de
-  /// números al azar que la red de §16 (que así no cambia).
+  /// Las entradas y los barrancos de la región: de otra serie de números
+  /// al azar que la red de §16 (que así no cambia).
   static ({
     List<DigOp> ops,
     List<DigOp> halls,
-    List<BigMouth> mouths,
+    List<Vector3> openings,
     List<Ravine> ravines,
     List<Vector3> descents,
   }) bigOf(int seed, (int, int, int) region,
@@ -516,305 +466,50 @@ abstract final class DigCaves {
     final (face, a, b) = region;
     final rnd = _Rand(seed ^ 0x2C1B3C6D, face, a, b);
     final net = _Net(rnd, ground, sea)..mark = passage;
-    final mouths = <BigMouth>[];
+    final openings = <Vector3>[];
+    final windows = <DigOp>[];
     final ravines = <Ravine>[];
     final descents = <Vector3>[];
-    const w = 2 / regions;
-    // El barranco primero: una boca no pone su umbral encima de él.
+    // El barranco primero (la misma serie de números que antes).
     if (rnd.next() < ravineChance) {
       final rv = _ravine(net, face, a, b, rnd, ground, sea);
       if (rv != null) ravines.add(rv);
     }
-    for (var ci = 0; ci < bigCells; ci++) {
-      for (var cj = 0; cj < bigCells; cj++) {
-        if (rnd.next() > bigMouthChance) continue;
-        // La ladera más empinada de 64 puntos de la celda (las de más de
-        // 25° son pocas y angostas).
-        final cands = <(double, Vector3, Vector3)>[];
-        for (var k = 0; k < 64; k++) {
-          final u = -1 + (a + (ci + 0.1 + 0.8 * rnd.next()) / bigCells) * w;
-          final v = -1 + (b + (cj + 0.1 + 0.8 * rnd.next()) / bigCells) * w;
-          final d = VoxelGrid.direction(face, u, v);
-          final g = ground(d);
-          if (g < sea + 12) continue;
-          final (de, dn) = _axes(d);
-          const s = 2.0;
-          final gx =
-              (ground(_move(d, g, de, s)) - ground(_move(d, g, de, -s))) /
-                  (2 * s);
-          final gz =
-              (ground(_move(d, g, dn, s)) - ground(_move(d, g, dn, -s))) /
-                  (2 * s);
-          final slope = math.sqrt(gx * gx + gz * gz);
-          if (slope < bigSlope) continue;
-          cands.add((slope, d, (de * gx + dn * gz)..normalize()));
+    // Las entradas (`cuevas_v2.md` §13.7): las de [CaveField] cuyo centro
+    // cae en la región; cada una, una operación que marca sus trozos.
+    if (field != null) {
+      const w = 2 / regions;
+      const n = 8;
+      final seen = <Vector3>{};
+      for (var i = 0; i <= n; i++) {
+        for (var j = 0; j <= n; j++) {
+          final d = VoxelGrid.direction(
+              face, -1 + (a + i / n) * w, -1 + (b + j / n) * w);
+          final p = d * sea;
+          seen.addAll(field.entrancesNear(
+              p.x, p.y, p.z, CaveField.entranceCell * 0.75));
         }
-        // De la más empinada a la menos: las 12 primeras, hasta que una
-        // tenga techo, umbral y sala.
-        cands.sort((x, y) => y.$1.compareTo(x.$1));
-        for (final (best, mouthDir, uphill) in cands.take(12)) {
-          if (_bigMouth(net, rnd, ground, sea, field, best, mouthDir,
-              uphill, mouths, descents)) {
-            break;
-          }
-        }
+      }
+      final sorted = seen.toList()
+        ..sort((x, y) => x.x != y.x ? x.x.compareTo(y.x) : x.y.compareTo(y.y));
+      for (final s in sorted) {
+        final d = s.normalized();
+        if (regionOf(d) != region) continue;
+        final g = ground(d);
+        // Sin cuevas en la costa (`CaveField`): nada que abrir.
+        if (g < sea + 6) continue;
+        final c = d * g;
+        openings.add(c);
+        windows.add(DigOp.window(c, CaveField.entranceRadius + 1));
       }
     }
     return (
-      ops: net.ops,
+      ops: [...net.ops, ...windows],
       halls: net.halls,
-      mouths: mouths,
+      openings: openings,
       ravines: ravines,
       descents: descents,
     );
-  }
-
-  /// Una boca grande en [mouthDir] (`cuevas_v2.md` §4): el corte, el arco,
-  /// el túnel y la sala, y la bajada al ruido. false (sin dejar nada) si
-  /// no hay techo, umbral o sala a tiro.
-  static bool _bigMouth(
-      _Net net,
-      _Rand rnd,
-      double Function(Vector3 dir) ground,
-      double sea,
-      CaveField? field,
-      double best,
-      Vector3 mouthDir,
-      Vector3 uphill,
-      List<BigMouth> mouths,
-      List<Vector3> descents) {
-    final r = bigMinRadius + (bigMaxRadius - bigMinRadius) * rnd.next();
-    final arch = bigArchMin + (bigArchMax - bigArchMin) * rnd.next();
-    final g = ground(mouthDir);
-    // El piso de la boca: parejo (un radio fijo), al pie de la cara o
-    // hasta [bigSink] u más abajo (un corte hundido) si así hay techo.
-    var floorR = g - 0.3;
-    Vector3 floorAt(double s) =>
-        (mouthDir * floorR + uphill * s).normalized() * floorR;
-    // Hasta dónde va abierto: desde donde la roca tapa el arco en todo
-    // su largo (una loma que cae del otro lado no sirve).
-    bool roofed(double s0) {
-      for (var s = s0; s <= s0 + bigArchFan + 2; s += 1) {
-        final t = ((s - s0) / bigArchFan).clamp(0.0, 1.0);
-        final top = 2 * (arch + (r - arch) * t) + bigArchRoof;
-        final f = floorAt(s);
-        final gs = ground(f.normalized());
-        if (gs - floorR < top) return false;
-        // Sin un hueco del ruido bajo el umbral (un pozo en el piso).
-        if (field != null) {
-          final u = f.normalized();
-          final side = u.cross(uphill)..normalize();
-          // Ni otro túnel de la región (el barranco, otra boca) que pase
-          // por debajo del umbral o por el techo del arco.
-          final under = f - u * 1.5;
-          final over = f + u * (top - bigArchRoof + 1.0);
-          // Ni un hueco del ruido en el techo del arco.
-          for (var h = top - bigArchRoof + 0.5; h <= 2 * arch + 2; h += 1) {
-            final q = f + u * h;
-            if (field.air(q.x, q.y, q.z, gs) > 0) return false;
-          }
-          for (final o in net.ops) {
-            if (o.center.distanceTo(under) < o.radius + 1.5 ||
-                o.center.distanceTo(over) < o.radius + 1.0) {
-              return false;
-            }
-          }
-          for (final x in [-1.5, 0.0, 1.5]) {
-            for (final z in [0.6, 1.5, 2.5]) {
-              final q = f + side * x - u * z;
-              if (field.air(q.x, q.y, q.z, gs) > 0) return false;
-            }
-          }
-        }
-      }
-      return true;
-    }
-
-    double? s0;
-    for (var sink = 0.0; sink <= bigSink && s0 == null; sink += 1.5) {
-      floorR = g - 0.3 - sink;
-      for (var s = 0.0; s <= bigCutMax; s += 1) {
-        if (roofed(s)) {
-          s0 = s;
-          break;
-        }
-      }
-    }
-    if (s0 == null) return false;
-    // Una ladera de verdad, no un escalón al fondo de un pozo: delante
-    // del umbral el suelo baja o queda parejo, así la boca se ve de frente.
-    for (var s = -bigFront; s <= -3; s += 3) {
-      if (ground(floorAt(s).normalized()) > floorR + 3) return false;
-    }
-    final from = net.ops.length;
-    // El corte y el arco: una bóveda (esfera con el fondo en el piso) y
-    // un elipsoide ancho y bajo que deja el piso parejo. Nada de caño
-    // (revisión v2.1): el ancho ondula, la bóveda se carga a un lado, el
-    // piso baja en escalones hacia adentro y la boca tiene lóbulos, un
-    // labio roto y piedras caídas.
-    final sOpen = s0;
-    // Su propia tirada (por dónde está la boca): la forma no cambia
-    // qué bocas y salas salen.
-    final rnd2 = _Rand((mouthDir.x * 1e6).round(), (mouthDir.y * 1e6).round(),
-        (mouthDir.z * 1e6).round(), 0x5ca1);
-    final p1 = rnd2.next() * 6.283, p2 = rnd2.next() * 6.283;
-    final p3 = rnd2.next() * 6.283;
-    final lean =
-        (rnd2.next() < 0.5 ? -1.0 : 1.0) * (0.12 + 0.1 * rnd2.next());
-    // El primer escalón a [bigStepFrom] u del umbral: la entrada, pareja.
-    double drop(double s) => s < sOpen + bigStepFrom
-        ? 0
-        : math.min(bigStepMax,
-            bigStep * (1 + ((s - sOpen - bigStepFrom) / 2.2).floor()));
-    ({Vector3 f, Vector3 up, Vector3 side, double rr}) shape(double s) {
-      final t = ((s - sOpen) / bigArchFan).clamp(0.0, 1.0);
-      // De 0 a +10 %: el arco nunca más bajo, el techo con su roca.
-      final wobble = 1 + 0.03 * (1 + math.sin(s * 0.5 + p1)) +
-          0.02 * (1 + math.sin(s * 1.3 + p2));
-      final rr = (arch + (r - arch) * t) * wobble;
-      final f0 = floorAt(s);
-      final up = f0.normalized();
-      final side = up.cross(uphill)..normalize();
-      final f = f0 + side * (0.5 * math.sin(s * 0.35 + p3));
-      return (f: f, up: up, side: side, rr: rr);
-    }
-
-    for (var s = -2.0; s <= sOpen + bigArchFan; s += 0.8) {
-      final (:f, :up, :side, :rr) = shape(s);
-      net.ops.add(net.sphere(f + up * (rr * 0.98) + side * (lean * rr), rr));
-      final wide = rr * 1.1;
-      // El piso baja en escalones (la bóveda queda donde estaba).
-      final w = f + up * (0.8 - drop(s)) - side * (lean * rr * 0.5);
-      net.ops.add(DigOp(DigOpKind.carve, w.x, w.y, w.z, wide, net.mark,
-          material: DigMaterial.air, plane: 1.0 / wide));
-    }
-    // Lóbulos a los costados (la roca se desprendió a pedazos).
-    final lobes = 3 + (rnd2.next() * 3).floor();
-    for (var i = 0; i < lobes; i++) {
-      final s = -1.5 + (sOpen + bigArchFan * 0.7 + 1.5) * rnd2.next();
-      final (:f, :up, :side, :rr) = shape(s);
-      final sign = rnd2.next() < 0.5 ? -1.0 : 1.0;
-      // Sin hundir el piso: el fondo del lóbulo, 0,4 u sobre él.
-      final rad = rr * (0.3 + 0.15 * rnd2.next());
-      final c = f +
-          up * (rad + 0.4 + rr * 0.4 * rnd2.next()) +
-          side * (sign * rr * (0.6 + 0.2 * rnd2.next()));
-      net.ops.add(net.sphere(c, rad));
-    }
-    // El labio roto: mordidas en el borde de arriba, por fuera del umbral.
-    for (var i = 0; i < 2; i++) {
-      final s = -1.5 + (sOpen + 1.5) * rnd2.next();
-      final (:f, :up, :side, :rr) = shape(s);
-      final c = f +
-          up * (rr * (1.75 + 0.2 * rnd2.next())) +
-          side * ((rnd2.next() - 0.5) * rr * 1.1);
-      net.ops.add(net.sphere(c, rr * (0.3 + 0.12 * rnd2.next())));
-    }
-    // Piedras caídas contra las paredes: delante de la boca (cayeron del
-    // labio) y al fondo del arco; el paso del medio queda libre.
-    final rocks = 2 + (rnd2.next() * 3).floor();
-    for (var i = 0; i < rocks; i++) {
-      final s = i.isEven
-          ? -2 + (sOpen + 1.5) * rnd2.next()
-          : sOpen + 5.5 + (bigArchFan - 5.5) * rnd2.next();
-      final (:f, :up, :side, :rr) = shape(s);
-      final sign = rnd2.next() < 0.5 ? -1.0 : 1.0;
-      final c = f + side * (sign * rr * (0.8 + 0.2 * rnd2.next())) + up * 0.2;
-      final size = 0.5 + 0.6 * rnd2.next();
-      net.ops.add(DigOp(DigOpKind.add, c.x, c.y, c.z, size, size * 1.1,
-          material: DigMaterial.stone));
-    }
-    final portal = floorAt(s0);
-    // El túnel sigue desde el último escalón del piso.
-    final inside = shape(s0 + bigArchFan).f -
-        mouthDir * drop(s0 + bigArchFan);
-    final start = inside + inside.normalized() * r;
-    final hall = _bigHall(
-        (start + uphill * bigReach).normalized(), uphill, rnd, ground, sea);
-    if (hall == null) {
-      net.ops.removeRange(from, net.ops.length);
-      return false;
-    }
-    final tunnel = net.ops.length;
-    final end = net.guide(start, uphill, r, net.door(hall, r),
-        deep: CaveField.bottomFull);
-    if (end == null) {
-      net.ops.removeRange(from, net.ops.length);
-      return false;
-    }
-    var path = bigArchFan;
-    for (var k = tunnel + 1; k < net.ops.length; k++) {
-      path += net.ops[k].center.distanceTo(net.ops[k - 1].center);
-    }
-    // Lejos de la sala (el gusano dio vueltas): sin boca. Desde la boca,
-    // una caverna de más de 20 u a menos de 40 u de camino.
-    if (path > bigPath) {
-      net.ops.removeRange(from, net.ops.length);
-      return false;
-    }
-    net.addHall(hall, end.$2);
-    mouths.add((
-      mouth: portal,
-      hall: hall,
-      path: path,
-      slope: best,
-      arch: arch,
-      inward: uphill.clone(),
-    ));
-    // Y de la sala, al hueco del ruido más cercano.
-    if (field == null) return false;
-    final (e, n) = _axes(hall.center.normalized());
-    final goal = descentGoal(field, hall, ground, sea, e, n);
-    if (goal == null) return false;
-    final heading = net.flat(goal - hall.center, goal.normalized())
-      ..normalize();
-    final at = net.ops.length;
-    final down = net.guide(
-        net.inside(hall, heading, bigDescentRadius),
-        heading,
-        bigDescentRadius,
-        goal,
-        exact: true,
-        deep: CaveField.bottomFull);
-    if (down == null) {
-      net.ops.removeRange(at, net.ops.length);
-    } else {
-      descents.add(goal);
-    }
-    return true;
-  }
-
-
-  /// La sala grande de una boca alrededor de [d] (el techo a [bigRoof] u
-  /// bajo el suelo en todo su ancho, el piso sobre el mar y la roca
-  /// dura), o null si no cabe ni achicada.
-  static DigOp? _bigHall(Vector3 d, Vector3 heading, _Rand rnd,
-      double Function(Vector3) ground, double sea) {
-    var big = bigHallMin + (bigHallMax - bigHallMin) * rnd.next();
-    var tall = bigHallRise * (0.9 + 0.2 * rnd.next());
-    final side = d.cross(heading)..normalize();
-    final g0 = ground(d);
-    for (var tries = 0; tries < 3; tries++) {
-      var hi = g0 - bigRoof - tall;
-      for (final f in const [0.5, 0.8, 1.0]) {
-        final k = math.sqrt(1 - f * f) * tall;
-        for (var j = 0; j < 8; j++) {
-          final t = j * math.pi / 4;
-          final o = heading * math.cos(t) + side * math.sin(t);
-          final p = d * g0 + o * (f * big);
-          hi = math.min(hi, ground(p.normalized()) - bigRoof - k);
-        }
-      }
-      final lo = math.max(
-          sea + seaGap + tall + 1, g0 - CaveField.bottomFull + tall);
-      if (hi >= lo) {
-        return DigOp.carve(d * hi, radius: big, rise: tall);
-      }
-      // Más baja, casi igual de ancha.
-      big = math.max(bigHallLeast, big * 0.92);
-      tall *= 0.8;
-    }
-    return null;
   }
 
   /// Un barranco en la región: una grieta de [ravineMinWidth]–

@@ -348,6 +348,7 @@ fragment {
   // cel ni acuarela), y su luz.
   float cave_amount = 0.0;
   vec3 cave_light = vec3(0.0);
+  float ore_glow = 0.0;
 
   // Ondas de gotas en un charco: anillos que nacen y se abren, uno por
   // celda de 0,35 u (posición del centro y fase al azar). Devuelve la
@@ -533,12 +534,49 @@ fragment {
       // leían como remolinos): ±8 % por celda y la cara según mira,
       // como las caras de Minecraft (arriba clara, abajo oscura, y los
       // costados según el lado).
-      highp vec3 cell = floor(GetWorldPosition() * (1.0 / 0.9));
-      float tone = 0.92 + 0.16 * CarpetHash(cell, 4096.0);
+      // Facetas grandes (roca low-poly): la celda de Voronoi de ~1,3 u
+      // (8 vecinos) le da a todo su pedazo un tono y una normal inclinada
+      // fijos; sus bordes son polígonos irregulares, no anillos.
+      highp vec3 fq = GetWorldPosition() * (1.0 / 1.3);
+      highp vec3 fb = floor(fq - 0.5);
+      highp vec3 fid = fb;
+      float fbest = 10.0;
+      for (float fx = 0.0; fx < 2.0; fx += 1.0) {
+        for (float fy = 0.0; fy < 2.0; fy += 1.0) {
+          for (float fz = 0.0; fz < 2.0; fz += 1.0) {
+            highp vec3 fc = fb + vec3(fx, fy, fz);
+            vec3 fj = vec3(CarpetHash(fc, 4096.0),
+                           CarpetHash(fc + vec3(17.0), 4096.0),
+                           CarpetHash(fc + vec3(41.0), 4096.0));
+            highp vec3 fd = fc + 0.15 + 0.7 * fj - fq;
+            float dd = dot(fd, fd);
+            if (dd < fbest) {
+              fbest = dd;
+              fid = fc;
+            }
+          }
+        }
+      }
+      vec3 tilt = vec3(CarpetHash(fid + vec3(5.0), 4096.0),
+                       CarpetHash(fid + vec3(23.0), 4096.0),
+                       CarpetHash(fid + vec3(59.0), 4096.0)) - 0.5;
+      vec3 facet_n = normalize(flat_n + 0.55 * tilt);
+      float tone = 0.9 + 0.2 * CarpetHash(fid + vec3(83.0), 4096.0);
       vec3 side = normalize(cross(up_here, vec3(0.0, 0.0, 1.0)) + vec3(1e-4));
-      float face = 0.8 + 0.22 * dot(flat_n, up_here) +
-          0.08 * dot(flat_n, side);
+      float face = 0.78 + 0.24 * dot(facet_n, up_here) +
+          0.1 * dot(facet_n, side);
       albedo = vc.rgb * tone * face;
+      // La mena (alfa 0,52, `oreAlpha`): borde neto, su color vivo, un
+      // brillo de faceta hacia el ojo y algo de luz propia (las vetas que
+      // brillan, `progresion_y_automatizacion.md` fase C).
+      float ore = 1.0 - smoothstep(0.528, 0.538, vc.a);
+      if (ore > 0.0) {
+        vec3 vivid = vc.rgb / max(max(vc.r, max(vc.g, vc.b)), 0.05);
+        vec3 to_eye_o = normalize(-v);
+        float glint = pow(max(dot(reflect(-to_eye_o, facet_n), to_eye_o), 0.0), 12.0);
+        albedo = mix(albedo, vivid * 0.75 * tone, ore);
+        ore_glow = ore * (0.12 + 0.9 * glint);
+      }
       n = flat_n;
       cave_wall = 0.0;
       // La curva de Minecraft (más oscuro en lo bajo): x / (2 − x).
@@ -675,7 +713,8 @@ fragment {
     float sun_side = 0.4 + 0.6 * max(dot(-to_eye, sun) * 0.5 + 0.5, 0.0);
     material.emissive = fill + material_params.rim_color * rim * sun_side * 0.18;
     // Adentro, la luz horneada en lugar del relleno del cielo.
-    material.emissive = mix(material.emissive, albedo * cave_light, cave_amount);
+    material.emissive = mix(material.emissive, albedo * cave_light, cave_amount) +
+        albedo * ore_glow;
     material.roughness = 0.95;
     // Pasto y roca casi no brillan. Con el brillo normal, mirando el suelo
     // de canto reflejaba el cielo y se veía un velo blanquecino.

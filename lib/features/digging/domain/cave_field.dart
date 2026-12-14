@@ -41,6 +41,7 @@ class CaveField {
     _warpX = n(13, warpWave);
     _warpY = n(14, warpWave);
     _warpZ = n(15, warpWave);
+    _entrance = n(16, entranceWave);
   }
 
   /// El de esta semilla y este mar (uno por isolate).
@@ -116,7 +117,7 @@ class CaveField {
   late final FastNoiseLite _cheese, _region, _spA, _spB, _spW;
   late final FastNoiseLite _noA, _noB, _noGate, _rough;
   late final FastNoiseLite _layer, _pillar, _pillarGate;
-  late final FastNoiseLite _warpX, _warpY, _warpZ;
+  late final FastNoiseLite _warpX, _warpY, _warpZ, _entrance;
 
   /// Valores crudos por vértice de la rejilla.
   static const raw = 12;
@@ -155,8 +156,9 @@ class CaveField {
   /// El hueco (u, > 0 hueco) con los valores crudos [v] (desde [o]) ya
   /// interpolados, a [depth] u bajo el suelo natural que está a [ground]
   /// (un radio).
-  double airFrom(Float64List v, int o, double depth, double ground) {
-    final mask = _mask(depth, ground);
+  double airFrom(Float64List v, int o, double depth, double ground,
+      [double t = top]) {
+    final mask = _mask(depth, ground, t);
     if (mask <= 0) return -maxAir * 2;
     // Queso, partido en capas y con pilares.
     final cut = cheeseCut - regionShift * v[o + 1];
@@ -197,13 +199,14 @@ class CaveField {
   /// §11): 0 roca, 1 queso, 2 espagueti, 3 fideos.
   int lastTerm = 0;
 
-  /// 1 donde puede haber cuevas, 0 donde no (la hondura y la costa).
-  double _mask(double depth, double ground) {
-    if (depth <= top || depth >= bottom) return 0;
+  /// 1 donde puede haber cuevas, 0 donde no (la hondura y la costa). [t]:
+  /// el techo de las cuevas ahí ([topAt]: más arriba en una entrada).
+  double _mask(double depth, double ground, [double t = top]) {
+    if (depth <= t || depth >= bottom) return 0;
     final coast = _smooth(sea + 2, sea + 6, ground);
     if (coast <= 0) return 0;
     return coast *
-        _smooth(top, topFull, depth) *
+        _smooth(t, t + (topFull - top), depth) *
         (1 - _smooth(bottomFull, bottom, depth));
   }
 
@@ -212,8 +215,107 @@ class CaveField {
     return t * t * (3 - 2 * t);
   }
 
-  /// Si a [depth] u bajo el suelo (que está a [ground]) puede haber cueva.
-  bool possible(double depth, double ground) => _mask(depth, ground) > 0;
+  /// Si a [depth] u bajo el suelo (que está a [ground]) puede haber cueva
+  /// (con el techo [t], `topAt`).
+  bool possible(double depth, double ground, [double t = top]) =>
+      _mask(depth, ground, t) > 0;
+
+  // ── Entradas (`cuevas_v2.md` §13.7, como Minecraft 1.18) ────────────
+
+  /// Celdas de [entranceCell] u (en la esfera del mar), a lo sumo una
+  /// entrada cada una: un punto al azar de la celda donde el ruido de
+  /// entradas pasa [entranceCut]. Ahí el techo de las cuevas sube de
+  /// [top] a [entranceTop] (sobre el suelo) en un disco de
+  /// [entranceRadius] u: el queso o el espagueti que pasa por debajo
+  /// rompe la superficie con su propia forma. Sin tubo ni sala.
+  static const entranceCell = 90.0, entranceRadius = 11.0;
+  static const entranceTop = -6.0, entranceWave = 420.0, entranceCut = 0.2;
+
+  /// Hasta dónde llega el techo bajo de una entrada (de 1 en el medio a 0
+  /// en [entranceRadius]): pleno hasta esta parte del radio.
+  static const entranceCore = 0.45;
+
+  final Map<int, Vector3?> _sites = {};
+
+  /// La entrada de la celda (ci, cj, ck), o null: su punto sobre la esfera
+  /// del mar.
+  Vector3? entranceSite(int ci, int cj, int ck) {
+    final key = ((ci + 512) << 20) | ((cj + 512) << 10) | (ck + 512);
+    if (_sites.containsKey(key)) return _sites[key];
+    Vector3? site;
+    var h = (seed * 0x27D4EB2D) ^
+        (ci * 0x165667B1) ^
+        (cj * 0x61C88647) ^
+        (ck * 0x1E3779B1);
+    double next() {
+      h = ((h ^ (h >> 15)) * 0x2C1B3C6D) & 0x7FFFFFFF;
+      h = ((h ^ (h >> 12)) * 0x297A2D39) & 0x7FFFFFFF;
+      return (h & 0xFFFFF) / 0x100000;
+    }
+
+    final p = Vector3((ci + 0.15 + 0.7 * next()) * entranceCell,
+        (cj + 0.15 + 0.7 * next()) * entranceCell,
+        (ck + 0.15 + 0.7 * next()) * entranceCell);
+    final len = p.length;
+    if (len > 1e-6) {
+      final q = p * (sea / len);
+      // Que el punto sobre la esfera siga en la celda (si no, otra lo
+      // tendría también).
+      if ((q.x / entranceCell).floor() == ci &&
+          (q.y / entranceCell).floor() == cj &&
+          (q.z / entranceCell).floor() == ck &&
+          _entrance.getNoise3(q.x, q.y, q.z) > entranceCut) {
+        site = q;
+      }
+    }
+    if (_sites.length > 4096) _sites.clear();
+    return _sites[key] = site;
+  }
+
+  /// Las entradas a menos de [range] u (en la esfera del mar) de la
+  /// dirección de (x, y, z).
+  List<Vector3> entrancesNear(double x, double y, double z,
+      [double range = entranceRadius]) {
+    final out = <Vector3>[];
+    final len = math.sqrt(x * x + y * y + z * z);
+    final k = sea / len;
+    final px = x * k, py = y * k, pz = z * k;
+    final fx = px / entranceCell, fy = py / entranceCell,
+        fz = pz / entranceCell;
+    final ci = fx.floor(), cj = fy.floor(), ck = fz.floor();
+    final m = range / entranceCell;
+    final ax = fx - ci, ay = fy - cj, az = fz - ck;
+    final i1 = ax > 1 - m ? 1 : 0, j1 = ay > 1 - m ? 1 : 0;
+    final k1 = az > 1 - m ? 1 : 0;
+    for (var di = ax < m ? -1 : 0; di <= i1; di++) {
+      for (var dj = ay < m ? -1 : 0; dj <= j1; dj++) {
+        for (var dk = az < m ? -1 : 0; dk <= k1; dk++) {
+          final s = entranceSite(ci + di, cj + dj, ck + dk);
+          if (s == null) continue;
+          final dx = s.x - px, dy = s.y - py, dz = s.z - pz;
+          if (dx * dx + dy * dy + dz * dz < range * range) out.add(s);
+        }
+      }
+    }
+    return out;
+  }
+
+  /// El techo de las cuevas (u bajo el suelo) en la dirección de (x, y, z):
+  /// [top], o más arriba cerca de una entrada.
+  double topAt(double x, double y, double z) {
+    var t = top;
+    final len = math.sqrt(x * x + y * y + z * z);
+    final k = sea / len;
+    final px = x * k, py = y * k, pz = z * k;
+    for (final s in entrancesNear(x, y, z)) {
+      final dx = s.x - px, dy = s.y - py, dz = s.z - pz;
+      final d = math.sqrt(dx * dx + dy * dy + dz * dz);
+      final w =
+          1 - _smooth(entranceRadius * entranceCore, entranceRadius, d);
+      t = math.min(t, top + (entranceTop - top) * w);
+    }
+    return t;
+  }
 
   // ── Un punto (física) ──────────────────────────────────────────────
 
@@ -240,7 +342,8 @@ class CaveField {
   double air(double x, double y, double z, double ground) {
     final len = math.sqrt(x * x + y * y + z * z);
     final depth = ground - len;
-    if (_mask(depth, ground) <= 0) return -maxAir * 2;
+    final tp = depth < topFull ? topAt(x, y, z) : top;
+    if (_mask(depth, ground, tp) <= 0) return -maxAir * 2;
     final (i, wx) = spline(x / step);
     final (j, wy) = spline(y / step);
     final (k, wz) = spline(z / step);
@@ -254,7 +357,7 @@ class CaveField {
         t[r] += v[r] * w;
       }
     }
-    return dammed(airFrom(t, 0, depth, ground), x, y, z, len);
+    return dammed(airFrom(t, 0, depth, ground, tp), x, y, z, len);
   }
 
   /// El hueco aproximado en (x, y, z), con el vértice de la rejilla más
@@ -264,11 +367,12 @@ class CaveField {
   double airCoarse(double x, double y, double z, double ground) {
     final len = math.sqrt(x * x + y * y + z * z);
     final depth = ground - len;
-    if (_mask(depth, ground) <= 0) return -maxAir * 2;
+    final tp = depth < topFull ? topAt(x, y, z) : top;
+    if (_mask(depth, ground, tp) <= 0) return -maxAir * 2;
     final t = _coarse;
     sample((x / step).round() * step, (y / step).round() * step,
         (z / step).round() * step, t, 0);
-    return dammed(airFrom(t, 0, depth, ground), x, y, z, len);
+    return dammed(airFrom(t, 0, depth, ground, tp), x, y, z, len);
   }
 
   final Float64List _coarse = Float64List(raw);
@@ -423,7 +527,7 @@ class CaveField {
   double density(double x, double y, double z, double ground) {
     final len = math.sqrt(x * x + y * y + z * z);
     final f = ground - len;
-    if (f < top) return f;
+    if (f < entranceTop || (f < top && f <= topAt(x, y, z))) return f;
     return math.min(f, -air(x, y, z, ground));
   }
 }
@@ -462,7 +566,9 @@ class CaveLattice {
   double air(double x, double y, double z, double ground) {
     final len = math.sqrt(x * x + y * y + z * z);
     final depth = ground - len;
-    if (!field.possible(depth, ground)) return -CaveField.maxAir * 2;
+    final tp =
+        depth < CaveField.topFull ? field.topAt(x, y, z) : CaveField.top;
+    if (!field.possible(depth, ground, tp)) return -CaveField.maxAir * 2;
     final (i, wx) = CaveField.spline(x / CaveField.step);
     final (j, wy) = CaveField.spline(y / CaveField.step);
     final (k, wz) = CaveField.spline(z / CaveField.step);
@@ -480,6 +586,7 @@ class CaveLattice {
         t[r] += v[o + r] * w;
       }
     }
-    return field.dammed(field.airFrom(t, 0, depth, ground), x, y, z, len);
+    return field.dammed(
+        field.airFrom(t, 0, depth, ground, tp), x, y, z, len);
   }
 }

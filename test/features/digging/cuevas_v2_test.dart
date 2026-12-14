@@ -190,8 +190,10 @@ void main() {
     expect(biggest / hollow, greaterThan(0.4));
   });
 
-  test('la superficie no se agujerea: arriba de 14 u, macizo', () {
+  test('la superficie no se agujerea: arriba de 14 u, macizo (fuera de '
+      'las entradas, §13.7)', () {
     final r = math.Random(5);
+    var checked = 0;
     for (var k = 0; k < 3000; k++) {
       final dir =
           (up * sea +
@@ -201,8 +203,11 @@ void main() {
       final g = ground(dir);
       final depth = r.nextDouble() * CaveField.top;
       final p = dir * (g - depth);
+      if (field.entrancesNear(p.x, p.y, p.z).isNotEmpty) continue;
+      checked++;
       expect(field.density(p.x, p.y, p.z, g), closeTo(depth, 1e-3));
     }
+    expect(checked, greaterThan(2500));
     // Y bajo la roca dura tampoco hay nada.
     for (var k = 0; k < 500; k++) {
       final dir =

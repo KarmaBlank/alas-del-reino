@@ -327,6 +327,11 @@ List<DigChunkMesh> _buildAll(DigChunkJob job, DigBase base, CaveField? field) {
       case DigOpKind.flatCut:
         lo = math.min(lo, o.plane - 0.3);
         hi = math.max(hi, o.plane + 0.3);
+      // Una entrada (§13.7): [windowReach] u bajo el suelo (desde afuera,
+      // lo que se ve hacia adentro; las secciones de cueva de siempre
+      // cargan solo alrededor del viajero ya bajo tierra).
+      case DigOpKind.window:
+        lo = math.min(lo, len - windowReach);
     }
   }
   lo = math.max(lo, minB - DigOps.maxDepth - 0.6);
@@ -468,13 +473,20 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
   // Lo que puede cambiar la densidad aquí: la superficie, las cuevas de
   // ruido o una operación.
   final surface = hi >= minB - 0.6 && lo <= maxB + 0.6;
+  // Una entrada de las cuevas (§13.7): el techo de las cuevas sube hasta
+  // el suelo en sus columnas.
+  final windowed =
+      field != null && ops.any((o) => o.kind == DigOpKind.window);
   final caves = field != null &&
-      lo < maxB - CaveField.top &&
+      (lo < maxB - CaveField.top || windowed) &&
       hi > minB - CaveField.bottom;
   var touchedByOps = false;
   for (final o in ops) {
     final len = o.center.length;
-    final top = len + o.radius + 0.3, bottom = len - o.radius - 0.3;
+    final top = len + o.radius + 0.3,
+        bottom = o.kind == DigOpKind.window
+            ? len - windowReach
+            : len - o.radius - 0.3;
     final r = o.kind == DigOpKind.flat || o.kind == DigOpKind.flatCut
         ? (o.plane - 0.3 <= hi && o.plane + 0.3 >= lo)
         : (bottom <= hi && top >= lo);
@@ -494,6 +506,14 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
     final p = k % np, q = k ~/ np;
     return VoxelGrid.direction(face, uP(p), vP(q));
   });
+  // El techo de las cuevas en cada columna (más arriba en una entrada).
+  final colTop = Float64List(np * np)..fillRange(0, np * np, CaveField.top);
+  if (windowed) {
+    for (var k = 0; k < np * np; k++) {
+      final d = dirs[k];
+      colTop[k] = field.topAt(d.x, d.y, d.z);
+    }
+  }
   CaveLattice? lattice;
   if (caves) {
     var x0 = double.infinity, y0 = double.infinity, z0 = double.infinity;
@@ -522,7 +542,7 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
         final r = lo + l * layer;
         final x = d.x * r, y = d.y * r, z = d.z * r;
         var v = br - r;
-        if (lattice != null && v > CaveField.top) {
+        if (lattice != null && v > colTop[q * np + p]) {
           // La pared de ruido se muestrea en un punto corrido al azar hasta
           // [caveJitter] × la celda: un tubo cortado por la rejilla repetía
           // las mismas caras columna tras columna y se leía con anillos
@@ -629,6 +649,8 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
   // de la piedra en cada vértice.
   final belowV = Float64List(vc), rockV = Float32List(vc * 3);
   final openV = Uint8List(vc);
+  // La mena que asoma en la pared (§13.4): ni el tono de roca la tapa.
+  final oreV = Uint8List(vc);
   // Roca a cielo abierto (revisión v2.1): en una boca o un barranco de
   // las cuevas, hasta dónde baja el aire desde el cielo en cada columna
   // (el radio de la primera roca bajo el suelo natural). Lo que queda a
@@ -757,8 +779,15 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
     // Lo que ve el cielo (una boca, un barranco) no es pared de cueva
     // aunque esté hondo.
     final open = openSky(u, v, r);
-    final noiseWall = !added && !open && -above > CaveField.top - 1;
-    final dug = noiseWall ? math.max(dug0, 1.0) : dug0;
+    // En una entrada (§13.7), todo lo que está bajo el suelo natural es
+    // pared de la cueva (roca; al cielo, roca al aire).
+    final entrance = windowed &&
+        !added &&
+        -above > 0.4 &&
+        field.topAt(w.x, w.y, w.z) < CaveField.top - 0.5;
+    final noiseWall =
+        !added && !open && (-above > CaveField.top - 1 || entrance);
+    final dug = noiseWall || entrance ? math.max(dug0, 1.0) : dug0;
     final inCave = (cave || noiseWall) && !open;
     // Las vetas de la piedra (§14), en el punto de la superficie.
     final m = DigOres.refine(seed, m0, added, w.x, w.y, w.z, -above,
@@ -766,9 +795,12 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
     var (cr, cg, cb) = _color(m, g.color, above, added, dug);
     // En la pared de una cueva la mena asoma en puntos aislados (§15.3):
     // fuera de ellos, piedra.
-    if (inCave && dug > 0 && m != m0 && !DigOres.wallSpeck(w.x, w.y, w.z)) {
+    final speck = DigOres.wallSpeck(w.x, w.y, w.z);
+    if (inCave && dug > 0 && m != m0 && !speck) {
       (cr, cg, cb) = _color(m0, g.color, above, added, dug);
     }
+    final ore = inCave && dug > 0 && m != m0 && speck;
+    if (ore) oreV[k] = 1;
     // Y la piedra de la pared varía de tono: se lee como roca (§15.3).
     if (inCave && dug > 0 && m0 == DigMaterial.stone) {
       final (kr, kg, kb) = DigOres.wallShade(w.x, w.y, w.z);
@@ -812,7 +844,7 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
       // planas que se marcan aun sin sol, vetas y grietas; con el alfa 1
       // del suelo se veía lisa (§15.3).
       ..[k * 4 + 3] = inCave && (dug >= 0.25 || added)
-          ? 0.55
+          ? (ore ? oreAlpha : 0.55)
           : open && (dug >= 0.25 || added)
               ? openRockAlpha
               : 1;
@@ -929,7 +961,7 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
       final slope = (v.x * w.x + v.y * w.y + v.z * w.z) / len;
       final t = (1 - ((slope - 0.6) / 0.2).clamp(0.0, 1.0)) *
           ((below - 2) / 1.0).clamp(0.0, 1.0);
-      if (t > 0) {
+      if (t > 0 && oreV[k] == 0) {
         for (var c = 0; c < 3; c++) {
           col[k * 4 + c] += (rockV[k * 3 + c] - col[k * 4 + c]) * t;
         }
@@ -997,6 +1029,14 @@ const spotRoom = 8;
 /// Qué parte de los puntos de cueva alumbra (luz de bloque, §13.3).
 const spotGlowOdds = 0.3;
 
+/// Hasta qué hondura se mallan los trozos de una entrada (u bajo el
+/// suelo, `cuevas_v2.md` §13.7).
+const windowReach = CaveField.topFull + 16;
+
+/// El alfa de la mena en la pared de una cueva (`terrain.fmat`, §13.4):
+/// facetas con brillo, no la mancha del color del vértice.
+const oreAlpha = 0.52;
+
 /// La marca de la roca horneada en uv.y (más la luz de bloque, de 0 a 1).
 const bakedMark = 2.0;
 
@@ -1044,7 +1084,9 @@ bool digBakeLight = true;
     final f = VoxelGrid.faceUv(d);
     final br = base.radiusAt(f.face, f.u, f.v);
     var v = br - r;
-    if (field != null && v > CaveField.top) {
+    if (field != null &&
+        v > CaveField.entranceTop &&
+        (v > CaveField.top || v > field.topAt(x, y, z))) {
       v = math.min(v,
           -(fine ? field.air(x, y, z, br) : field.airCoarse(x, y, z, br)));
     }

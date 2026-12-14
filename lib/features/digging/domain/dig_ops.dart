@@ -13,7 +13,11 @@ import 'voxel_grid.dart';
 /// esfera entera (`min`), así cada golpe ahonda lo mismo a cualquier
 /// hondura; [dig] (resta suave) queda para los mundos guardados antes y
 /// para el agua de celdas.
-enum DigOpKind { dig, add, flat, flatCut, carve }
+///
+/// [window]: una entrada de las cuevas de ruido (`cuevas_v2.md` §13.7).
+/// No cambia la densidad (el hueco lo abre `CaveField.topAt`): marca los
+/// trozos que se mallan desde el suelo, con el terreno hundido.
+enum DigOpKind { dig, add, flat, flatCut, carve, window }
 
 /// Una operación sobre la densidad del suelo (`picar.md` §2): cavar o
 /// sumar una esfera, o aplanar al plano [plane] (un radio). Dart puro; es
@@ -52,6 +56,12 @@ class DigOp {
           {double radius = DigOps.pickRadius,
           double amount = DigOps.pickAmount}) =>
       DigOp(DigOpKind.add, c.x, c.y, c.z, radius, amount, material: m);
+
+  /// Una entrada de las cuevas de ruido en [c] (sobre el suelo), de
+  /// [radius] u en el plano.
+  factory DigOp.window(Vector3 c, double radius) =>
+      DigOp(DigOpKind.window, c.x, c.y, c.z, radius, 0,
+          material: DigMaterial.air);
 
   /// Aplanar alrededor de [c] hasta el radio [plane] (el nivel). Con
   /// [fill] false solo corta (§1.1).
@@ -103,6 +113,7 @@ class DigOp {
   /// Peso de la esfera en (px, py, pz): `(1 − (d/R)²)²`, 0 afuera.
   /// Aplanar usa una meseta (1 en la mitad de adentro, `picar.md` §2).
   double weight(double px, double py, double pz) {
+    if (kind == DigOpKind.window) return 0;
     final dx = px - x, dy = py - y, dz = pz - z;
     final q = (dx * dx + dy * dy + dz * dz) / (radius * radius);
     if (q >= 1) return 0;
@@ -140,6 +151,7 @@ class DigOp {
       case DigOpKind.flatCut:
         return f + w * math.min(0.0, (plane - len) - f);
       case DigOpKind.carve:
+      case DigOpKind.window:
         return f;
     }
   }
@@ -159,8 +171,10 @@ class DigOp {
     if (k < 0 || k >= DigOpKind.values.length) return null;
     if (m < 0 || m >= DigMaterial.values.length) return null;
     // Las cavernas (`picar.md` §15.3) pasan por acá hacia el isolate y
-    // miden hasta ~5,4 u; lo del jugador, mucho menos.
-    if (!(v[4] > 0 && v[4] < 8)) return null;
+    // miden hasta ~5,4 u; lo del jugador, mucho menos; una entrada
+    // (`cuevas_v2.md` §13.7), 12 u.
+    final most = k == DigOpKind.window.index ? 16 : 8;
+    if (!(v[4] > 0 && v[4] < most)) return null;
     return DigOp(DigOpKind.values[k], v[1], v[2], v[3], v[4], v[5],
         material: DigMaterial.values[m], plane: v[7]);
   }
@@ -647,7 +661,10 @@ class DigOps {
       {CaveField? caves}) {
     final len = math.sqrt(px * px + py * py + pz * pz);
     var f = base - len;
-    if (caves != null && f > CaveField.top) {
+    // Bajo el techo de las cuevas (más arriba en una entrada, §13.7).
+    if (caves != null &&
+        f > CaveField.entranceTop &&
+        (f > CaveField.top || f > caves.topAt(px, py, pz))) {
       f = math.min(f, -caves.air(px, py, pz, base));
     }
     for (final o in ops) {
@@ -833,6 +850,8 @@ class DigOps {
             cover = flatTop;
             added = false;
           }
+        case DigOpKind.window:
+          break;
       }
     }
     if (cover != null) return (m: cover, added: added, dug: dug);

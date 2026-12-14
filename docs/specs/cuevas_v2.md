@@ -813,10 +813,21 @@ arreglo del alfa (§13.5).
   cielo, `cave_amount` = 1 − smoothstep(0,55, 0,95, cielo). Afuera (cielo
   entero) todo sigue igual; adentro se funde a lo horneado.
 - El color (en toda la roca horneada, también afuera: las vetas y
-  grietas de `Stone()` se leían como remolinos): el del vértice ±8 % por
-  un hash de la celda de 0,9 u del mundo, por la cara según mira, como
-  Minecraft: 0,8 + 0,22 × arriba + 0,08 × un costado fijo; con la normal
-  de la faceta, sin relieve.
+  grietas de `Stone()` se leían como remolinos): facetas grandes de roca
+  low-poly. La celda de Voronoi de ~1,3 u del mundo (los 8 puntos
+  vecinos) da a todo su pedazo un tono (±10 %) y una normal inclinada
+  (0,55 × un hash); la cara según mira esa normal, como Minecraft:
+  0,78 + 0,24 × arriba + 0,1 × un costado fijo. Los bordes son polígonos
+  irregulares (la malla de 0,15 u sola se leía lisa, «de plastilina»).
+- **Menas** (alfa 0,52, `oreAlpha`; la vuelta de la roca no las tapa):
+  borde neto, su color vivo, un brillo de faceta hacia el ojo y algo de
+  luz propia (`ore_glow`; antes el color del vértice se corría en rayas).
+  Lo mismo servirá para las vetas que brillan de
+  `progresion_y_automatizacion.md` (fase C).
+- **El fondo** (la cáscara a 26 u y la neblina de la cueva,
+  `WorldGame.caveFogColor`): roca oscura tibia (0,05, 0,042, 0,034); azul
+  marino, más allá de las secciones cargadas (24 u) una caverna ancha
+  mostraba un fondo plano que se leía como cielo.
 - Luz: piso cálido (0,16, 0,145, 0,125) + cielo × blanco tibio × día +
   bloque × ámbar (1, 0,8, 0,56) × 0,95, cada uno con la curva de
   Minecraft x / (2 − x) (lo bajo, más oscuro). «Día»: el brillo del
@@ -845,6 +856,39 @@ del cono para su sombra. Siguen fuera del reflejo del agua (capa
 
 ### 13.7 Bocas sin caño
 
-Sin el generador de tubo barrido: una boca es donde las cuevas de ruido
-(queso o espagueti) cruzan la superficie, donde un ruido de «entradas»
-lo permite (como Minecraft 1.18). (Detalle al hacerlo.)
+Sin el generador de tubo barrido (`_bigMouth`, su sala y su bajada: se
+borraron, y `DigCave.bigMouths` pasó a `openings`): una boca es donde
+las cuevas de ruido (queso o espagueti) cruzan la superficie, donde un
+ruido de «entradas» lo permite (como Minecraft 1.18).
+
+- **Sitios** (`CaveField.entranceSite`): celdas de 90 u del espacio, a
+  lo sumo uno por celda: un punto al azar de la celda llevado a la esfera
+  del mar (si cae fuera de su celda, no hay), y solo donde el ruido de
+  entradas (onda 420 u) pasa 0,2. Deterministas y sin el suelo: la misma
+  respuesta para el mallado, la física y la luz.
+- **Techo bajo** (`CaveField.topAt`): en un disco de 11 u alrededor del
+  sitio, el techo de las cuevas (14 u bajo el suelo) sube hasta −6 u
+  (pleno hasta el 45 % del radio, después vuelve suave). El queso o el
+  espagueti que pasa por debajo rompe el suelo con su propia forma: el
+  borde es el del ruido, no un círculo. Si no pasa nada por debajo, no
+  hay boca (el 75 % de los sitios en tierra abre el suelo).
+- **La operación `window`** (`DigOpKind.window`, del centro sobre el suelo
+  natural y 12 u de radio): no cambia la densidad; marca los trozos de la
+  entrada, que se mallan desde el suelo con el terreno hundido (como las
+  bocas de antes) y quitan la hierba. `DigCaves.bigOf` pone una por
+  sitio de la región sobre tierra (no en la costa).
+- **Mallado**: los trozos de una entrada se mallan hasta 36 u bajo el
+  suelo (`windowReach`): desde afuera se ve hacia adentro (las secciones
+  de cueva de siempre cargan solo alrededor del viajero ya bajo tierra;
+  hasta 21 u, por el hueco se veía el fondo celeste). La operación pasa
+  al isolate con radio hasta 16 u (`DigOp.fromList` cortaba en 8 y la
+  entrada no llegaba). En una sección con una `window`, el campo entra
+  hasta el techo de su columna; lo que queda bajo el suelo natural (> 0,4 u) es
+  pared de roca (al cielo, roca al aire).
+- **Física**: `DigOps.densityWith` mira el campo bajo el techo de
+  `topAt` (cerca del suelo, solo si hay una entrada cerca).
+- **Pruebas** (`cuevas_v21_test`): más de 10 entradas en 6 × 6 regiones;
+  más del 60 % abre el suelo y de esas más del 60 % baja a las cuevas; el
+  borde es irregular (el alcance en 16 rumbos varía más del 40 %); lejos
+  de una entrada no hay hueco sobre 14 u; la física ve el hueco igual que
+  el campo; la entrada se malla desde el suelo con roca.
