@@ -8,6 +8,7 @@ import 'app/native_loading.dart';
 import 'core/session/paused_features.dart';
 import 'core/session/test_mode.dart';
 import 'core/session/test_sandbox.dart';
+import 'features/inventory/presentation/recipe_photo.dart';
 import 'features/creatures/presentation/doma_photo.dart';
 import 'features/creatures/presentation/doma_clara_photo.dart';
 import 'features/creatures/presentation/monturas_photo.dart';
@@ -316,6 +317,14 @@ Future<void> main(List<String> args) async {
     TensionPhoto.dir = args[tension + 1];
     TestMode.on = true;
     TensionPhoto.start();
+  }
+  // `--foto-recetas <carpeta>`: la mochila con la lista de recetas, sin
+  // buscar y buscando (`inventario.md` §2.1).
+  final recipesShot = args.indexOf('--foto-recetas');
+  if (recipesShot >= 0 && recipesShot + 1 < args.length) {
+    RecipePhoto.dir = args[recipesShot + 1];
+    TestMode.on = true;
+    RecipePhoto.start();
   }
   // `--foto-estaciones <carpeta>`: arma un taller con las cinco estaciones
   // trabajando y pasa por sus vistas (`estaciones.md` §6).

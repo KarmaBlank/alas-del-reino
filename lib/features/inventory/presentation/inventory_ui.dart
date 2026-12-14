@@ -11,8 +11,11 @@ import '../../storage/domain/storage_category.dart';
 import '../../storage/presentation/storage_grid.dart';
 import '../domain/inventory.dart';
 import '../domain/item_catalog.dart';
+import '../domain/recipe_search.dart';
 import '../domain/recipes.dart';
 import 'icon_atlas.dart';
+import 'recipe_list.dart';
+import 'recipe_photo.dart';
 
 /// Lo que la UI del inventario necesita del juego (`recursos.md` §8). La
 /// UI no conoce el mundo: solo lee estos valores y llama estas acciones.
@@ -303,6 +306,10 @@ class _InventoryPanelState extends State<InventoryPanel> {
   /// Lo que está bajo el mouse, para la ficha.
   final ValueNotifier<int?> _tip = ValueNotifier(null);
 
+  /// El buscador de recetas (`inventario.md` §2.1): busca en todas las
+  /// pestañas.
+  final TextEditingController _recipeQuery = TextEditingController();
+
   static const _cols = 8;
 
   @override
@@ -310,6 +317,14 @@ class _InventoryPanelState extends State<InventoryPanel> {
     super.initState();
     _sub = widget.commands.listen(_command);
     _filter.addListener(_onFilter);
+    _recipeQuery.addListener(_onFilter);
+    RecipePhoto.typed.addListener(_photoTyped);
+  }
+
+  /// `--foto-recetas`: escribe en el buscador como si fuera el jugador.
+  void _photoTyped() {
+    final t = RecipePhoto.typed.value;
+    if (t != null) _recipeQuery.text = t;
   }
 
   /// Al escribir o elegir categoría la grilla se rearma (§1).
@@ -322,6 +337,8 @@ class _InventoryPanelState extends State<InventoryPanel> {
     _repeat?.cancel();
     _sub?.cancel();
     _filter.dispose();
+    RecipePhoto.typed.removeListener(_photoTyped);
+    _recipeQuery.dispose();
     _tip.dispose();
     super.dispose();
   }
@@ -330,6 +347,10 @@ class _InventoryPanelState extends State<InventoryPanel> {
 
   List<Recipe> get _recipes {
     final known = m.knownRecipes;
+    // Con algo escrito se busca en todas las pestañas (`inventario.md` §2.1).
+    if (_recipeQuery.text.trim().isNotEmpty) {
+      return RecipeSearch.filter(known, _recipeQuery.text);
+    }
     final tab = _tab;
     return tab == null ? known : known.where((r) => r.group == tab).toList();
   }
@@ -589,6 +610,7 @@ class _InventoryPanelState extends State<InventoryPanel> {
     final groups = {for (final r in known) r.group}.toList()
       ..sort((a, b) => a.index.compareTo(b.index));
     final chosen = _recipe != null && recipes.contains(_recipe) ? _recipe : null;
+    final searching = _recipeQuery.text.trim().isNotEmpty;
     String groupName(RecipeGroup g) => switch (g) {
           RecipeGroup.tools => 'Herramientas',
           RecipeGroup.fire => 'Luz y fuego',
@@ -607,19 +629,34 @@ class _InventoryPanelState extends State<InventoryPanel> {
           Text('Crafteo', style: UiText.title(k)),
           SizedBox(height: UiSpace.sm * k),
           Wrap(spacing: UiSpace.sm * k, runSpacing: UiSpace.xs * k, children: [
-            _tabChip('Todo', _tab == null, () => setState(() => _tab = null), k),
+            // Con una búsqueda, ninguna pestaña manda; elegir una la borra.
+            _tabChip('Todo', _tab == null && !searching, () => setState(() {
+                  _tab = null;
+                  _recipeQuery.clear();
+                }), k),
             for (final g in groups)
-              _tabChip(groupName(g), _tab == g, () => setState(() => _tab = g), k),
+              _tabChip(groupName(g), _tab == g && !searching, () => setState(() {
+                    _tab = g;
+                    _recipeQuery.clear();
+                  }), k),
           ]),
           SizedBox(height: UiSpace.sm * k),
           if (known.isEmpty)
             Text('Recoge cosas del mundo para aprender recetas: '
                 'ramas, guijarros y pasto alto.',
                 style: UiText.detail(k)),
+          if (known.isNotEmpty) ...[
+            RecipeSearchField(controller: _recipeQuery),
+            SizedBox(height: UiSpace.sm * k),
+          ],
           SizedBox(
             height: 210 * k,
-            child: ListView.builder(
+            child: HintedScrollList(
               itemCount: recipes.length,
+              empty: known.isEmpty
+                  ? const SizedBox.shrink()
+                  : Text('Ninguna receta coincide con «${_recipeQuery.text.trim()}».',
+                      style: UiText.detail(k)),
               itemBuilder: (context, i) {
                 final r = recipes[i];
                 final ok = Crafting.inTab(r) &&

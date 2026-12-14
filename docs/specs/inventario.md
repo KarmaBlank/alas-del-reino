@@ -51,6 +51,38 @@ Cada objeto cae en **una** categoría (`StorageCategory.of`):
 - Buscador: escribe y filtra por nombre (y por el nombre de la
   categoría). **/** enfoca el buscador; **Esc** lo vacía y, vacío, cierra.
 
+### 2.1 Buscador y lista de recetas (2026-12-13)
+
+Pedido del dueño: que la lista de recetas se note que sigue y que se
+pueda buscar. Vale para el crafteo de la mochila (Tab) y para el panel
+de cada estación.
+
+- **Buscador arriba de la lista**: filtra mientras escribes, sin
+  distinguir mayúsculas ni tildes («pedernal» encuentra «Pedernal»), por
+  el nombre de lo que se fabrica **y por sus ingredientes** («palo»
+  muestra todo lo que usa palos). Con varias palabras, tienen que estar
+  todas. En la mochila busca en **todas las pestañas**: mientras hay
+  algo escrito ninguna pestaña se marca, y elegir una borra la búsqueda.
+- **Limpiar**: la **X** del campo o **Esc** lo vacían; otro **Esc** con
+  el campo vacío lo suelta. Sin resultados dice «Ninguna receta coincide
+  con «…»».
+- **Escribiendo, nada llega al juego**: mientras el campo tiene el foco,
+  las teclas no mueven al viajero ni disparan atajos (E, Q, Espacio…).
+  **Tab** no saca el foco del campo. Una sola regla para todo campo de
+  texto: `TypingGuard` (la usa `world_page`).
+- **Se nota que sigue**: barra de desplazamiento **siempre a la vista**
+  (pista y pulgar), un **fundido** de papel arriba o abajo cuando hay más
+  receta de ese lado, y se mueve con la **rueda**, **arrastrando** la
+  lista con el mouse o arrastrando la barra.
+- Código: `inventory/domain/recipe_search.dart` (`RecipeSearch`, Dart
+  puro, usa `StorageQuery.fold`), `inventory/presentation/recipe_list.dart`
+  (`RecipeSearchField`, `HintedScrollList`), `core/ui/typing_guard.dart`;
+  los usan `inventory_ui.dart` y `stations/presentation/station_panel.dart`.
+- Pruebas: `test/features/inventory/recipe_search_test.dart` (filtro sin
+  tildes, por ingrediente y por nombre, todas las palabras; las teclas
+  no llegan al juego al escribir, Tab incluido; Esc limpia y suelta; la
+  X; barra visible; rueda y arrastre).
+
 ## 3. Orden
 
 `StorageSort` (píldoras **Ordenar**, o **R** repite la última):

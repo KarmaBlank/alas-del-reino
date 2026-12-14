@@ -4,8 +4,10 @@ import 'package:flutter/widgets.dart';
 import '../../../core/ui/ui_components.dart';
 import '../../../core/ui/ui_tokens.dart';
 import '../../inventory/domain/item_catalog.dart';
+import '../../inventory/domain/recipe_search.dart';
 import '../../inventory/domain/recipes.dart';
 import '../../inventory/presentation/icon_atlas.dart';
+import '../../inventory/presentation/recipe_list.dart';
 import '../domain/station_state.dart';
 import 'station_controller.dart';
 
@@ -22,6 +24,25 @@ class StationPanel extends StatefulWidget {
 
 class _StationPanelState extends State<StationPanel> {
   Recipe? _chosen;
+
+  /// El buscador de recetas (`inventario.md` §2.1).
+  final TextEditingController _query = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _query.addListener(_onQuery);
+  }
+
+  void _onQuery() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _query.dispose();
+    super.dispose();
+  }
 
   /// La última estación abierta: al cerrar, el panel se sigue viendo
   /// mientras se funde (`ui.md` R7).
@@ -48,7 +69,8 @@ class _StationPanelState extends State<StationPanel> {
       return const SizedBox.shrink();
     }
     final k = UiScale.of(context);
-    final recipes = c.knownOf(kind);
+    final known = c.knownOf(kind);
+    final recipes = RecipeSearch.filter(known, _query.text);
     final chosen = recipes.contains(_chosen)
         ? _chosen
         : (recipes.isEmpty ? null : recipes.first);
@@ -70,7 +92,10 @@ class _StationPanelState extends State<StationPanel> {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  SizedBox(width: 300 * k, child: _recipes(recipes, chosen, k)),
+                  SizedBox(
+                    width: 300 * k,
+                    child: _recipes(known, recipes, chosen, k),
+                  ),
                   SizedBox(width: UiSpace.lg * k),
                   Expanded(
                     child: Column(
@@ -100,8 +125,13 @@ class _StationPanelState extends State<StationPanel> {
     );
   }
 
-  Widget _recipes(List<Recipe> recipes, Recipe? chosen, double k) {
-    if (recipes.isEmpty) {
+  Widget _recipes(
+    List<Recipe> known,
+    List<Recipe> recipes,
+    Recipe? chosen,
+    double k,
+  ) {
+    if (known.isEmpty) {
       return Text(
         'Aún no conoces recetas de aquí: recoge materiales nuevos para '
         'aprenderlas.',
@@ -114,10 +144,16 @@ class _StationPanelState extends State<StationPanel> {
       children: [
         UiSectionTitle('Recetas'),
         SizedBox(height: UiSpace.xs * k),
+        RecipeSearchField(controller: _query),
+        SizedBox(height: UiSpace.sm * k),
         SizedBox(
-          height: 380 * k,
-          child: ListView.builder(
+          height: 340 * k,
+          child: HintedScrollList(
             itemCount: recipes.length,
+            empty: Text(
+              'Ninguna receta coincide con «${_query.text.trim()}».',
+              style: UiText.detail(k),
+            ),
             itemBuilder: (context, i) {
               final r = recipes[i];
               final ok = _enough(r);
