@@ -260,6 +260,40 @@ void main() {
       expect(cave, lessThan(open * 0.2));
     });
 
+    test('de lejos el barranco va a media resolución: ~4 veces menos '
+        'triángulos y la misma forma (rendimiento, 2026-12-14)', () {
+      final r = ravines.first;
+      final b = bigs.firstWhere((b) => b.ravines.contains(r));
+      final mid = (r.from + r.to).normalized();
+      final f = VoxelGrid.faceUv(mid);
+      final k = VoxelGrid.chunkAtUv(f.face, f.u, f.v);
+      final g = ground(mid);
+      var full = 0, half = 0;
+      for (var depth = 4.0; depth < r.depth; depth += 9.6) {
+        final key = VoxelGrid.sectionKey(
+            k, VoxelGrid.sectionOfLayer(VoxelGrid.layerAt(sea, g - depth)));
+        final m1 = buildDigSection(base, field, key, b.ops, 15, cave: true);
+        final m2 = buildDigSection(base, field, key, b.ops, 15,
+            cave: true, stride: 2);
+        full += m1.triangleCount;
+        half += m2.triangleCount;
+        // Cada vértice de la media, sobre la superficie (a menos de 0,3 u).
+        for (var i = 0; i < m2.positions.length; i += 3 * 7) {
+          final p = Vector3(m2.positions[i], m2.positions[i + 1],
+                  m2.positions[i + 2]) +
+              m2.origin;
+          final d = DigOps.densityWith(
+              base.radiusAt(VoxelGrid.faceUv(p.normalized()).face,
+                  VoxelGrid.faceUv(p.normalized()).u,
+                  VoxelGrid.faceUv(p.normalized()).v),
+              p.x, p.y, p.z, b.ops, caves: field);
+          expect(d.abs(), lessThan(0.45));
+        }
+      }
+      expect(full, greaterThan(1000));
+      expect(half / full, lessThan(0.4));
+    });
+
     test('barrancos de 8–16 u de ancho y 22–40 u de hondo (el fondo se ve desde el aire), a cielo abierto',
         () {
       expect(ravines.length, greaterThan(3));

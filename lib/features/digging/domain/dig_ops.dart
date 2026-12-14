@@ -281,7 +281,9 @@ class DigOps {
   /// que abren el suelo ([open]). [parts], si viene, es el índice por
   /// trozo de cada tramo de [ops] (una red de cuevas cada uno, armado fuera
   /// del hilo del juego, [indexByChunk]); si no, se arma aquí.
-  void setNatural(Iterable<DigOp> ops,
+  ///
+  /// Devuelve las bocas que entraron o salieron (para el pasto).
+  List<DigOp> setNatural(Iterable<DigOp> ops,
       {Set<DigOp> open = const {},
       List<({int start, Map<int, List<int>> chunks})>? parts}) {
     _natural
@@ -290,9 +292,28 @@ class DigOps {
     _naturalSet
       ..clear()
       ..addAll(_natural);
+    final was = _open.toSet();
     _open
       ..clear()
       ..addAll(open.where(_naturalSet.contains));
+    // El índice de [bareAt], solo con las bocas que entran y salen
+    // (rendimiento, 2026-12-14: rehacerlo entero eran tirones de 40–77 ms
+    // al llegar cuevas volando).
+    final changed = [
+      for (final o in was)
+        if (!_open.contains(o)) o,
+      for (final o in _open)
+        if (!was.contains(o)) o,
+    ];
+    if (_bareLive) {
+      for (final o in changed) {
+        if (_open.contains(o)) {
+          _bareAdd(o);
+        } else {
+          _bareRemove(o);
+        }
+      }
+    }
     _naturalParts.clear();
     if (parts != null) {
       _naturalParts.addAll(parts);
@@ -300,6 +321,7 @@ class DigOps {
       _naturalParts.add((start: 0, chunks: indexByChunk(_natural)));
     }
     version++;
+    return changed;
   }
 
   /// Todas en el orden en que se aplican: las cuevas, las numeradas y
@@ -407,6 +429,7 @@ class DigOps {
   void _append(DigOp op) {
     final i = _done.length;
     _done.add(op);
+    if (_bareLive) _bareAdd(op);
     for (final k in touched(op)) {
       (_byChunk[k] ??= []).add(i);
     }
@@ -423,6 +446,7 @@ class DigOps {
   /// Invitado: la aplica ya, pendiente de que el anfitrión le dé número.
   void pushPending(String id, DigOp op) {
     _pending.add((id, op));
+    if (_bareLive) _bareAdd(op);
     version++;
   }
 
@@ -439,7 +463,13 @@ class DigOps {
       final k = _done.length;
       final o = _early.remove(k)!;
       final pid = _earlyIds.remove(k);
-      if (pid != null) _pending.removeWhere((p) => p.$1 == pid);
+      if (pid != null) {
+        _pending.removeWhere((p) {
+          if (p.$1 != pid) return false;
+          if (_bareLive) _bareRemove(p.$2);
+          return true;
+        });
+      }
       _append(o);
       added.add(o);
     }
@@ -448,6 +478,7 @@ class DigOps {
   }
 
   void clear() {
+    _bareLive = false;
     _done.clear();
     _pending.clear();
     _early.clear();
@@ -471,7 +502,36 @@ class DigOps {
   static const _bareCell = 1.0;
 
   final Map<(int, int, int), List<DigOp>> _bare = {};
-  int _bareVersion = -1;
+
+  /// Si [_bare] está armado: entonces cada operación que entra o sale lo
+  /// toca solo en sus celdas ([_bareAdd], [_bareRemove]); se arma entero
+  /// una sola vez, al primer [bareAt] después de cargar o vaciar.
+  bool _bareLive = false;
+
+  void _bareCells(DigOp op, void Function((int, int, int) k) f) {
+    final m = op.radius + bareMargin;
+    final (x0, y0, z0) = _bareKey(op.x - m, op.y - m, op.z - m);
+    final (x1, y1, z1) = _bareKey(op.x + m, op.y + m, op.z + m);
+    for (var x = x0; x <= x1; x++) {
+      for (var y = y0; y <= y1; y++) {
+        for (var z = z0; z <= z1; z++) {
+          f((x, y, z));
+        }
+      }
+    }
+  }
+
+  void _bareAdd(DigOp op) => _bareCells(op, (k) => (_bare[k] ??= []).add(op));
+
+  void _bareRemove(DigOp op) => _bareCells(op, (k) {
+        final l = _bare[k];
+        if (l == null) return;
+        l.remove(op);
+        if (l.isEmpty) _bare.remove(k);
+      });
+
+  /// Para las pruebas: [bareAt] con el índice armado de cero.
+  void rebuildBare() => _bareLive = false;
 
   static (int, int, int) _bareKey(double x, double y, double z) => (
         (x / _bareCell).floor(),
@@ -486,22 +546,18 @@ class DigOps {
   bool bareAt(Vector3 p, {Set<DigOp>? except, double margin = bareMargin}) {
     assert(margin <= bareMargin);
     if (_done.isEmpty && _pending.isEmpty && _open.isEmpty) return false;
-    if (_bareVersion != version) {
-      _bareVersion = version;
+    if (!_bareLive) {
+      _bareLive = true;
       _bare.clear();
       // De las cuevas, solo las bocas: las enterradas no llegan.
-      for (final op in all) {
-        if (_naturalSet.contains(op) && !_open.contains(op)) continue;
-        final m = op.radius + bareMargin;
-        final (x0, y0, z0) = _bareKey(op.x - m, op.y - m, op.z - m);
-        final (x1, y1, z1) = _bareKey(op.x + m, op.y + m, op.z + m);
-        for (var x = x0; x <= x1; x++) {
-          for (var y = y0; y <= y1; y++) {
-            for (var z = z0; z <= z1; z++) {
-              (_bare[(x, y, z)] ??= []).add(op);
-            }
-          }
-        }
+      for (final op in _open) {
+        _bareAdd(op);
+      }
+      for (final op in _done) {
+        _bareAdd(op);
+      }
+      for (final p in _pending) {
+        _bareAdd(p.$2);
       }
     }
     final list = _bare[_bareKey(p.x, p.y, p.z)];
@@ -816,6 +872,7 @@ class DigOps {
 
   /// Carga lo guardado (reemplaza las numeradas; las pendientes siguen).
   void loadJson(Map<String, Object?> j) {
+    _bareLive = false;
     _done.clear();
     _byChunk.clear();
     _early.clear();

@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
@@ -40,6 +41,11 @@ class PartBatch {
   late final Node node;
   int _count = 0, _used = 0;
   final List<int> _colorKey = [];
+
+  /// La última matriz de cada pieza (16 por pieza): si no cambió no se
+  /// toca, y si no cambia ninguna el motor no re-empaca la tanda ni
+  /// recalcula su caja (rendimiento, 2026-12-14: ~9 % del hilo volando).
+  Float32List _last = Float32List(0);
   final vm.Matrix4 _m = vm.Matrix4.identity();
   final vm.Vector4 _c = vm.Vector4.zero();
 
@@ -51,14 +57,32 @@ class PartBatch {
   void _put(vm.Matrix4 matrix, int rgb, double shade) {
     final i = _used++;
     final key = rgb ^ ((shade * 255).round() << 24);
+    final src = matrix.storage;
     if (i >= _count) {
       _rgb(rgb, shade);
       mesh.addInstance(matrix, color: _c);
       _count++;
       _colorKey.add(key);
+      if (_last.length < _count * 16) {
+        final grown = Float32List(math.max(64, _count * 32))
+          ..setRange(0, _last.length, _last);
+        _last = grown;
+      }
+      _last.setRange(i * 16, i * 16 + 16, src);
       return;
     }
-    mesh.setInstanceTransform(i, matrix);
+    final o = i * 16;
+    var same = true;
+    for (var j = 0; j < 16; j++) {
+      if (_last[o + j] != src[j]) {
+        same = false;
+        break;
+      }
+    }
+    if (!same) {
+      _last.setRange(o, o + 16, src);
+      mesh.setInstanceTransform(i, matrix);
+    }
     if (_colorKey[i] != key) {
       _colorKey[i] = key;
       _rgb(rgb, shade);

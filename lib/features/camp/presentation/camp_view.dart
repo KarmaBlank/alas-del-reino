@@ -524,10 +524,22 @@ class CampView {
       return;
     }
     var any = false;
+    // En una caverna son cientos: los de más de [haloNear] u se rehacen
+    // uno de cada 3 cuadros (giran y laten despacio a esa distancia).
+    _haloFrame = (_haloFrame + 1) % 3;
     for (var i = 0; i < _glowHalos.ids.length; i++) {
       final n = _haloNodes[_glowHalos.ids[i]];
       if (n == null) continue;
       final s = GlowSpecies.of(n.species);
+      _glowAt
+        ..setFrom(n.up)
+        ..scale(0.16 * n.scale)
+        ..add(n.base);
+      final d2 = _glowAt.distanceToSquared(_cam);
+      if (d2 > haloNear * haloNear && i % 3 != _haloFrame) {
+        any = true;
+        continue;
+      }
       final kk = (s.alwaysOn ? 1.0 : k) * GlowPlants.pulse(s, _now);
       if (kk < 0.01) {
         _flyM.setZero();
@@ -535,11 +547,7 @@ class CampView {
         continue;
       }
       any = true;
-      _glowAt
-        ..setFrom(n.up)
-        ..scale(0.16 * n.scale)
-        ..add(n.base);
-      final d = _glowAt.distanceTo(_cam);
+      final d = math.sqrt(d2);
       _billboard(_glowAt, (0.5 + 0.035 * d) * n.scale * s.halo);
       final g = s.glow;
       // Lejos, algo más opaco (el disco es más chico en pantalla); el
@@ -556,6 +564,10 @@ class CampView {
   }
 
   double _flyNight = 0;
+
+  /// Hasta dónde se rehace el halo en cada cuadro (u).
+  static const haloNear = 10.0;
+  int _haloFrame = 0;
 
   void _updateFlies(double dt, vm.Vector3 traveler, double k, int maxSwarms) {
     if (k < 0.02 || maxSwarms == 0) {
