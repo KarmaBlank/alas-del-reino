@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
 import 'creature_family.dart';
-import 'creature_gear.dart';
+import 'gear.dart';
 import 'creature_genome.dart';
 import 'creature_upgrades.dart';
 import 'eggs.dart';
@@ -19,9 +19,9 @@ class Companion {
     this.hatched = false,
     this.bond = BondRules.start,
     CreatureUpgrades? upgrades,
-    CreatureLoadout? gear,
+    Gear? gear,
   }) : upgrades = upgrades ?? CreatureUpgrades(),
-       gear = gear ?? CreatureLoadout();
+       gear = gear ?? Gear();
 
   /// Una cría recién salida de [egg] (§16.5): confianza plena, nivel 1,
   /// tamaño de cría y la variante rara 1 de cada 64.
@@ -151,8 +151,9 @@ class Companion {
   /// Rangos que se le subieron.
   final CreatureUpgrades upgrades;
 
-  /// Lo que lleva puesto (silla, protección y amuleto).
-  final CreatureLoadout gear;
+  /// Lo que lleva puesto (`fauna_por_planeta.md` §5): silla, alforjas y
+  /// dos amuletos.
+  final Gear gear;
 
   /// Puntos de mejora libres.
   int get upgradePoints => upgrades.points(level);
@@ -161,10 +162,13 @@ class Companion {
   bool raise(CreatureStat stat) => upgrades.raise(stat, level, bond);
 
   /// Se pone [id]. Devuelve (se pudo, lo que se quitó → al inventario).
-  (bool, String?) equip(String id) => gear.put(id, species);
+  (bool, String?) equip(String id, {int? amulet}) {
+    final r = gear.equip(id, GearBody.of(species), amulet: amulet);
+    return (r.ok, r.previous);
+  }
 
   /// Quita lo de [slot] (vuelve al inventario).
-  String? unequip(CreatureSlot slot) => gear.remove(slot);
+  String? unequip(GearSlot slot, [int index = 0]) => gear.unequip(slot, index);
 
   SpeciesDef get species => genome.species;
 
@@ -211,9 +215,7 @@ class Companion {
       upgrades: CreatureUpgrades.fromJson(
         (j['up'] as Map?)?.cast<String, Object?>(),
       ),
-      gear: CreatureLoadout.fromJson(
-        (j['gear'] as Map?)?.cast<String, Object?>(),
-      ),
+      gear: Gear.fromJson(j['gear']),
     );
   }
 }

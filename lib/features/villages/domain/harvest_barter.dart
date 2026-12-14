@@ -1,6 +1,6 @@
 // Trueque de cosecha y pesca con los aldeanos (`pesca_y_cocina.md` §6.6).
 
-import '../../building/domain/mount_gear.dart';
+import '../../creatures/domain/gear.dart';
 import '../../building/domain/plants.dart';
 import '../../fishing/domain/fish_catalog.dart';
 import 'village.dart';

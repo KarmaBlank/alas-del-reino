@@ -5,7 +5,7 @@ import 'package:alas_del_reino/features/creatures/domain/companion_boosts.dart';
 import 'package:alas_del_reino/features/creatures/domain/companion_sheet.dart';
 import 'package:alas_del_reino/features/creatures/domain/creature_brain.dart';
 import 'package:alas_del_reino/features/creatures/domain/creature_family.dart';
-import 'package:alas_del_reino/features/creatures/domain/creature_gear.dart';
+import 'package:alas_del_reino/features/creatures/domain/gear.dart';
 import 'package:alas_del_reino/features/creatures/domain/creature_genome.dart';
 import 'package:alas_del_reino/features/creatures/domain/creature_upgrades.dart';
 import 'package:alas_del_reino/features/creatures/domain/trust.dart';
@@ -147,25 +147,25 @@ void main() {
     });
   });
 
-  group('Equipo (§17.7)', () {
+  group('Equipo (§17.7, `fauna_por_planeta.md` §5)', () {
     test('la silla solo en montables; devuelve lo que se quitó', () {
       final c = pal(rideable);
-      final (ok, old) = c.equip(CreatureGear.sillaCuero);
+      final (ok, old) = c.equip(GearItems.sillaCuero);
       expect(ok, isTrue);
       expect(old, isNull);
-      final (ok2, old2) = c.equip(CreatureGear.sillaViaje);
+      final (ok2, old2) = c.equip(GearItems.sillaViaje);
       expect(ok2, isTrue);
-      expect(old2, CreatureGear.sillaCuero);
+      expect(old2, GearItems.sillaCuero);
       final s = pal(small);
-      expect(s.equip(CreatureGear.sillaCuero).$1, isFalse);
-      expect(s.equip(CreatureGear.cascabel).$1, isTrue);
+      expect(s.equip(GearItems.sillaCuero).$1, isFalse);
+      expect(s.equip(GearItems.cascabel).$1, isTrue);
       expect(CompanionBoosts.of(s).abilityCharge, closeTo(1.2, 1e-9));
-      expect(s.unequip(CreatureSlot.charm), CreatureGear.cascabel);
-      expect(s.unequip(CreatureSlot.charm), isNull);
+      expect(s.unequip(GearSlot.amulet), GearItems.cascabel);
+      expect(s.unequip(GearSlot.amulet), isNull);
     });
 
     test('peto de escamas: menos daño, algo más lenta', () {
-      final c = pal(rideable)..equip(CreatureGear.petoEscamas);
+      final c = pal(rideable)..equip(GearItems.petoEscamas);
       final b = CompanionBoosts.of(c);
       expect(b.damageTaken, closeTo(0.8, 1e-9));
       expect(b.speed, closeTo(0.95, 1e-9));
@@ -179,7 +179,8 @@ void main() {
       expect(s.levelProgress, closeTo(30 / 120, 1e-9));
       expect(s.hearts, 3);
       expect(s.heartsLabel, '♥♥♥♡♡');
-      expect(s.slots, hasLength(3));
+      // Silla, alforjas y dos amuletos (`fauna_por_planeta.md` §5).
+      expect(s.slots, hasLength(4));
       expect(s.slots.first.usable, isTrue);
       expect(s.slots.first.options, isNotEmpty);
       expect(s.points, 5);
@@ -209,14 +210,14 @@ void main() {
   group('Guardado (§17.10)', () {
     test('ida y vuelta por JSON', () {
       final c = pal(rideable, level: 5, bond: 55)
-        ..equip(CreatureGear.sillaJuncos)
-        ..equip(CreatureGear.cintaRoja)
+        ..equip(GearItems.sillaJuncos)
+        ..equip(GearItems.cintaRoja)
         ..raise(CreatureStat.vigor);
       final back = Companion.fromJson(roundTrip(c.toJson()));
       expect(back.bond, 55);
       expect(back.upgrades.rank(CreatureStat.vigor), 1);
-      expect(back.gear[CreatureSlot.saddle], CreatureGear.sillaJuncos);
-      expect(back.gear[CreatureSlot.charm], CreatureGear.cintaRoja);
+      expect(back.gear.saddle, GearItems.sillaJuncos);
+      expect(back.gear.amulets.first, GearItems.cintaRoja);
     });
 
     test('partida vieja: 3 corazones, sin mejoras ni equipo', () {
@@ -227,7 +228,7 @@ void main() {
       final back = Companion.fromJson(roundTrip(j));
       expect(back.hearts, 3);
       expect(back.upgrades.spent, 0);
-      expect(back.gear[CreatureSlot.armor], isNull);
+      expect(back.gear.isEmpty, isTrue);
     });
   });
 }

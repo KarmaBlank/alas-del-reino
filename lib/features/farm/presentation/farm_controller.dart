@@ -10,7 +10,7 @@ import '../../../core/session/paused_features.dart';
 import '../../building/data/piece_records.dart';
 import '../../building/domain/base_grid.dart';
 import '../../building/domain/build_state.dart';
-import '../../building/domain/mount_gear.dart';
+import '../../creatures/domain/gear.dart';
 import '../../building/domain/pieces.dart';
 import '../../building/domain/plants.dart';
 import '../../building/domain/stable_help.dart';
@@ -1663,7 +1663,7 @@ class FarmController {
 
   /// El equipo del ave (la construcción): la compañera de carga afuera
   /// suma casillas a las alforjas (§9.2).
-  MountGear? gear;
+  Gear? gear;
 
   void _updateCarrier() {
     final g = gear;

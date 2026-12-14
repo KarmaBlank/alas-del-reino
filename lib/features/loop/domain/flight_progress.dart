@@ -1,6 +1,6 @@
-/// Lo que dan las plumas (`coop_loop.md` §5, decisión del dueño del
-/// 2026-12-05): el ave sigue volando libre, y cada nivel da **más
-/// impulso** (Shift) y una **estela** de color.
+/// La brisa de las plumas (`coop_loop.md` §5; `fauna_por_planeta.md` §5):
+/// cada nivel da **más impulso** (Shift) y una **estela** de color a
+/// cualquier montura voladora, no solo al ave. Sin voladora, se guarda.
 class FlightProgress {
   const FlightProgress(this.feathers);
 

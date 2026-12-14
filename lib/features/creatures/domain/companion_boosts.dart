@@ -1,5 +1,4 @@
 import 'companion.dart';
-import 'creature_gear.dart';
 import 'creature_upgrades.dart';
 
 /// Lo que suman las mejoras y el equipo de una compañera
@@ -13,6 +12,9 @@ class CompanionBoosts {
     this.speed = 1,
     this.stamina = 1,
     this.staminaRegen = 1,
+    this.sprintCost = 1,
+    this.glideSink = 1,
+    this.swimSpeed = 1,
     this.abilityCharge = 1,
     this.recovery = 1,
   });
@@ -35,6 +37,15 @@ class CompanionBoosts {
   /// × de la recarga de la estamina montada (silla de juncos: 1,25).
   final double staminaRegen;
 
+  /// × de la estamina del impulso (silla de montura: 0,85).
+  final double sprintCost;
+
+  /// × de lo que cae planeando (amuleto de planeo, arnés).
+  final double glideSink;
+
+  /// × de la rapidez nadando (aletas).
+  final double swimSpeed;
+
   /// Carga de la habilidad que sueltas (Q).
   final double abilityCharge;
 
@@ -48,24 +59,20 @@ class CompanionBoosts {
     final rs = u.rank(CreatureStat.strength);
     final rg = u.rank(CreatureStat.guard);
     final rq = u.rank(CreatureStat.speed);
-    final saddle = c.gear[CreatureSlot.saddle];
-    final armor = c.gear[CreatureSlot.armor];
-    final charm = c.gear[CreatureSlot.charm];
-    var taken = 1 - k * rg;
-    if (armor == CreatureGear.testeraCorteza) taken *= 0.9;
-    if (armor == CreatureGear.petoEscamas) taken *= 0.8;
-    var speed = 1 + k * rq;
-    if (saddle == CreatureGear.sillaViaje) speed *= 1.08;
-    if (armor == CreatureGear.petoEscamas) speed *= 0.95;
+    // El equipo (`fauna_por_planeta.md` §5): todo lo puesto, multiplicado.
+    final fx = c.gear.effects;
     return CompanionBoosts(
       vigor: 1 + k * rv,
-      damage: (1 + k * rs) * (charm == CreatureGear.cintaRoja ? 1.1 : 1),
-      damageTaken: taken,
-      speed: speed,
-      stamina: (1 + k * rv) * (saddle == CreatureGear.sillaCuero ? 1.15 : 1),
-      staminaRegen: saddle == CreatureGear.sillaJuncos ? 1.25 : 1,
-      abilityCharge: (1 + k * rq) * (charm == CreatureGear.cascabel ? 1.2 : 1),
-      recovery: charm == CreatureGear.semillaViva ? 2 : 1,
+      damage: (1 + k * rs) * fx.damage,
+      damageTaken: (1 - k * rg) * fx.damageTaken,
+      speed: (1 + k * rq) * fx.speed,
+      stamina: (1 + k * rv) * fx.maxStamina,
+      staminaRegen: fx.staminaRegen,
+      sprintCost: fx.sprintCost,
+      glideSink: fx.glideSink,
+      swimSpeed: fx.swimSpeed,
+      abilityCharge: (1 + k * rq) * fx.abilityCharge,
+      recovery: fx.recovery,
     );
   }
 }

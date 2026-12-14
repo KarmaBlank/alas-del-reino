@@ -10,6 +10,7 @@ import '../../planet/domain/water_ripples.dart';
 import '../../mount/domain/ride.dart';
 import '../../mount/domain/mount_stamina.dart';
 import '../domain/companion_boosts.dart';
+import '../domain/gear.dart';
 import '../../planet/domain/world_atlas.dart';
 import '../../world/presentation/world_game.dart';
 import '../domain/mount_camera.dart';
@@ -284,6 +285,20 @@ class CreatureController {
     return (c.body.center.clone(), c.genome.size);
   }
 
+  /// La compañera de afuera (montada o no): su centro y su tamaño, para
+  /// abrirle el equipo con G (`fauna_por_planeta.md` §5). null sin ella.
+  (vm.Vector3, double)? get companionAt {
+    final c = _companion;
+    if (c == null || c.leaving) return null;
+    return (c.body.center.clone(), c.genome.size);
+  }
+
+  /// Si el jugador tiene ave propia (puede no tenerla nunca).
+  bool get hasBird => !_birdWild;
+
+  /// Guarda ya (el equipo de una compañera cambió).
+  void saveSoon() => _saveNow();
+
   double _bondTime = 0;
 
   /// Cuándo comió la compañera por última vez (§17.4).
@@ -507,9 +522,12 @@ class CreatureController {
     if (c == null || c.leaving || i == null || i >= party.party.length) {
       return WheelSlot(
         kind: WheelSlotKind.bird,
-        name: _birdWild ? 'Sin criatura' : 'Tu ave',
+        // Agnóstico (`fauna_por_planeta.md` §5): el nombre de tu ave,
+        // como el de cualquier criatura; sin ella, «Sin criatura».
+        name: _birdWild ? 'Sin criatura' : game.birdTitle,
         color: _birdColor(),
         out: true,
+        available: !_birdWild,
         rideable: game.birdBusy,
       );
     }
@@ -1201,7 +1219,12 @@ class CreatureController {
     if (ridden != null) {
       final b = CompanionBoosts.of(ridden);
       game.creatureStaminaGear =
-          StaminaGear(max: b.stamina, regen: b.staminaRegen);
+          StaminaGear(max: b.stamina, cost: b.sprintCost, regen: b.staminaRegen);
+      // El resto del equipo de la montada (`fauna_por_planeta.md` §5).
+      game
+        ..creatureGlideScale = b.glideSink
+        ..creatureSwimScale = b.swimSpeed
+        ..creatureFlies = GearBody.of(ridden.species).flies;
     }
     if (hud.value != null && _clock > _hudUntil) hud.value = null;
     if (tameIntro.value && _clock > _introUntil) tameIntro.value = false;

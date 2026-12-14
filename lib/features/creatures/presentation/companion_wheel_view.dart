@@ -135,8 +135,10 @@ class CompanionOutView extends StatelessWidget {
     builder: (context, s, _) {
       if (s == null) return const SizedBox.shrink();
       final color = Color(0xff000000 | s.color);
-      final what = s.kind == WheelSlotKind.bird
-          ? (s.rideable ? 'En tu ave' : 'Tu ave')
+      // Igual para el ave que para cualquier criatura
+      // (`fauna_por_planeta.md` §5).
+      final what = !s.available
+          ? s.name
           : (s.rideable ? 'Montas a ${s.name}' : 'Afuera: ${s.name}');
       final k = UiScale.of(context);
       // Píldora de papel con la tecla de la rueda (`ui.md`).

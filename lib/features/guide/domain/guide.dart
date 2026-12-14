@@ -159,8 +159,8 @@ final List<GuideStep> guideSteps = [
   GuideStep(
     'plumas',
     'Junta plumas doradas',
-    'Vuela a través de las plumas que brillan. Cada pluma mejora tu vuelo.',
-    'Pasa volando por encima · el contador sale arriba al centro',
+    'Pasa por las plumas que brillan. Cada pluma sube la brisa de tus voladoras.',
+    'Pasa por encima · el contador sale arriba al centro',
     (s) => s.feathers >= 3,
   ),
   GuideStep(

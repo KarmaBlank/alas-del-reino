@@ -294,9 +294,14 @@ class FlightPhysics {
   /// Cambia con la progresión; se puede reemplazar en cualquier momento.
   FlightAbilities abilities;
 
-  /// Plumas de luz (`coop_loop.md` §5): cuánto rinde el impulso y cuánto
-  /// sube la rapidez máxima con impulso (1 = sin plumas).
+  /// La brisa de las plumas (`fauna_por_planeta.md` §5): cuánto rinde el
+  /// impulso y cuánto sube la rapidez máxima con impulso (1 = sin plumas).
+  /// Planeando, [topSpeedScale] también sube la rapidez hacia adelante.
   double boostScale = 1, topSpeedScale = 1;
+
+  /// El equipo de la montura (§5): × de lo que cae planeando (amuleto de
+  /// planeo, arnés) y × del nado (aletas). 1 sin efecto.
+  double glideScale = 1, swimScale = 1;
 
   /// La comida de la montura (`pesca_y_cocina.md` §6.5): × la carrera y
   /// el nado con boost (1 sin efecto).
@@ -703,7 +708,10 @@ class FlightPhysics {
     s.charges += (a.airRecharge - airDrain) * dt;
 
     var vertical =
-        s.speed * math.sin(s.pitchAngle) - a.glideSink + s.lift + s.updraft;
+        s.speed * math.sin(s.pitchAngle) -
+        a.glideSink * glideScale +
+        s.lift +
+        s.updraft;
     if (altitudeOf(s) > a.ceiling) vertical -= t.aboveCeilingSink;
     s.climb += (vertical - s.climb) * _ease(t.verticalResponse, dt);
     final horizontal = s.speed * math.cos(s.pitchAngle);
@@ -793,7 +801,7 @@ class FlightPhysics {
     final brake = !glide && falling && input.pitch < -0.3;
     s.updraft = 0;
     final terminal = glide
-        ? t.glideSink * (input.pitch > 0.3 ? 2.5 : 1)
+        ? t.glideSink * glideScale * (input.pitch > 0.3 ? 2.5 : 1)
         : dive
         ? t.diveTerminal
         : (brake ? t.brakeTerminal : t.skydiveTerminal);
@@ -809,7 +817,7 @@ class FlightPhysics {
     final hop = t.footMomentum && s.hop;
     if (glide) {
       // Planeando, las alas llevan hacia adelante.
-      s.speed += (t.glideSpeed - s.speed) * _ease(1.5, dt);
+      s.speed += (t.glideSpeed * topSpeedScale - s.speed) * _ease(1.5, dt);
     } else {
       s.speed += -s.speed *
           (dive ? 0.15 : (hop ? FootMomentum.hopDrag : t.fallDrag)) *
@@ -970,7 +978,9 @@ class FlightPhysics {
     final moving = w != null && w.length2 > 0.0025;
     if (moving) {
       want.addScaled(
-          w, input.boost ? t.swimBoostSpeed * runScale : t.swimSpeed);
+          w,
+          swimScale *
+              (input.boost ? t.swimBoostSpeed * runScale : t.swimSpeed));
     }
     var vertical = 0.0;
     if (input.descend) vertical -= t.swimVertical;

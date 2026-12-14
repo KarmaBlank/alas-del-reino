@@ -7,7 +7,7 @@ import '../../inventory/presentation/icon_atlas.dart';
 import '../../inventory/presentation/inventory_ui.dart';
 import '../domain/travel.dart';
 import '../../storage/presentation/chest_panel.dart';
-import '../domain/mount_gear.dart';
+import '../../creatures/domain/gear.dart';
 import '../domain/pieces.dart';
 import 'building_controller.dart';
 import 'building_icons.dart';
@@ -515,7 +515,9 @@ class _TravelPanel extends StatelessWidget {
   }
 }
 
-/// Equipo del ave (§8): tres huecos y lo equipable de la mochila.
+/// Equipo de tu criatura (`fauna_por_planeta.md` §5): silla, alforjas y
+/// dos amuletos de la que tienes a mano (ave, montura o compañera), y lo
+/// de la mochila que le va.
 class _GearPanel extends StatelessWidget {
   const _GearPanel(this.c);
   final BuildingController c;
@@ -524,47 +526,55 @@ class _GearPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final k = uiScale(context);
     final inv = c.inventory;
+    final g = c.shownGear;
+    final body = c.shownBody;
     final wearable = [
       for (var i = 0; i < inv.size; i++)
-        if (inv.slots[i] case final s? when GearItems.slotOf(s.id) != null) i,
+        if (inv.slots[i] case final s?
+            when GearItems.byId(s.id)?.fits(body) ?? false)
+          i,
     ];
-    String label(GearSlot s) => switch (s) {
-          GearSlot.saddle => 'Silla',
-          GearSlot.bags => 'Alforjas',
-          GearSlot.amulet => 'Amuleto',
-        };
+    final cells = [
+      (GearSlot.saddle, 0),
+      (GearSlot.bags, 0),
+      for (var i = 0; i < Gear.amuletSlots; i++) (GearSlot.amulet, i),
+    ];
     return _Sheet(
-      title: 'Equipo del ave',
+      title: 'Equipo de tu criatura · ${c.shownName}',
       c: c,
       child: SizedBox(
-        width: 440 * k,
+        width: 480 * k,
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-            for (final s in GearSlot.values)
+            for (final (s, i) in cells)
               GestureDetector(
-                onTap: () => c.unequip(s),
+                onTap: () => c.unequip(s, i),
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   _Cell(
-                      c.gear.worn[s] == null
-                          ? null
-                          : ItemStack(c.gear.worn[s]!, 1),
+                      g.worn(s, i) == null ? null : ItemStack(g.worn(s, i)!, 1),
                       size: 60 * k),
                   SizedBox(height: 4 * k),
-                  Text(label(s), style: UiText.detail(k, color: UiColors.ink)),
+                  Text(
+                      s == GearSlot.saddle && !body.rideable
+                          ? 'No se monta'
+                          : s == GearSlot.amulet
+                              ? '${GearItems.label(s)} ${i + 1}'
+                              : GearItems.label(s),
+                      style: UiText.detail(k, color: UiColors.ink)),
                 ]),
               ),
           ]),
           SizedBox(height: 8 * k),
-          Text(c.gear.describe(),
+          Text(g.describe(),
               textAlign: TextAlign.center,
               style: UiText.detail(k)),
           SizedBox(height: 10 * k),
-          if (c.gear.hasBags)
+          if (g.hasBags)
             UiButton(label: 'Abrir alforjas', onTap: c.openBags),
           SizedBox(height: 10 * k),
           Text(
               wearable.isEmpty
-                  ? 'Fabrica equipo en la mesa de trabajo.'
+                  ? 'Nada de tu mochila le va. Fabrica equipo en la mesa de trabajo.'
                   : 'Clic para ponerlo (clic en un hueco lo quita):',
               style: UiText.detail(k, color: UiColors.ink)),
           SizedBox(height: UiSpace.sm * k),

@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../domain/building_items.dart';
-import '../domain/mount_gear.dart';
+import '../../creatures/domain/gear.dart';
 import '../domain/pieces.dart';
 import '../domain/plants.dart';
 import '../domain/travel.dart';
@@ -62,10 +62,40 @@ abstract final class BuildingIcons {
         _crystal(c, const Color(0xFFB79CF0));
         _dot(c, const Offset(32, 32), 4, const Color(0xFFFFF6D8));
       case GearItems.silla:
-        _rect(c, 10, 30, 54, 42, const Color(0xFFC6503F));
-        _poly(c, const [Offset(16, 30), Offset(20, 18), Offset(44, 18),
-            Offset(48, 30)], _leather);
-        _rect(c, 28, 10, 36, 18, _gold);
+        _saddle(c, const Color(0xFFC6503F), _leather);
+      // El resto de las sillas (`fauna_por_planeta.md` §5): la misma
+      // silla, en su color.
+      case GearItems.sillaCuero:
+        _saddle(c, const Color(0xFF8A5A3A), _leather);
+      case GearItems.sillaViaje:
+        _saddle(c, const Color(0xFF4F7FB8), _leather);
+      case GearItems.sillaJuncos:
+        _saddle(c, const Color(0xFFC9B26A), const Color(0xFF9C8A4E));
+      case GearItems.arnesVuelo:
+        _saddle(c, const Color(0xFFEDE4D0), _leather);
+        _poly(c, const [Offset(46, 30), Offset(60, 12), Offset(54, 32)],
+            const Color(0xFFFFFFFF));
+      case GearItems.yugoBronce:
+        _saddle(c, const Color(0xFFCD8B3E), const Color(0xFF8C5A26));
+      case GearItems.bridasNube:
+        _saddle(c, const Color(0xFFE6F2FA), const Color(0xFF9CC3DE));
+      case GearItems.aletas:
+        _poly(c, const [Offset(8, 46), Offset(30, 14), Offset(30, 50)],
+            const Color(0xFF4FB3BF));
+        _poly(c, const [Offset(56, 46), Offset(34, 14), Offset(34, 50)],
+            const Color(0xFF4FB3BF));
+      case GearItems.veloMarea:
+        _amulet(c, const Color(0xFF2E8FA8));
+      case GearItems.testeraCorteza:
+        _amulet(c, const Color(0xFF8C6A45));
+      case GearItems.petoEscamas:
+        _amulet(c, const Color(0xFF6F9A8A));
+      case GearItems.cascabel:
+        _amulet(c, _gold);
+      case GearItems.cintaRoja:
+        _amulet(c, const Color(0xFFD23C3C));
+      case GearItems.semillaViva:
+        _amulet(c, const Color(0xFF5FBF5A));
       case GearItems.alforjas:
         _rect(c, 8, 22, 28, 50, _leather);
         _rect(c, 36, 22, 56, 50, _leather);
@@ -85,6 +115,13 @@ abstract final class BuildingIcons {
   static void _crystal(Canvas c, Color col) => _poly(c, const [
         Offset(32, 6), Offset(48, 26), Offset(32, 58), Offset(16, 26),
       ], col);
+
+  static void _saddle(Canvas c, Color seat, Color flap) {
+    _rect(c, 10, 30, 54, 42, seat);
+    _poly(c, const [Offset(16, 30), Offset(20, 18), Offset(44, 18),
+        Offset(48, 30)], flap);
+    _rect(c, 28, 10, 36, 18, _gold);
+  }
 
   static void _amulet(Canvas c, Color col) {
     c.drawLine(const Offset(20, 8), const Offset(32, 30), _line);

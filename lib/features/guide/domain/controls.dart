@@ -141,7 +141,7 @@ const List<(String, List<(String, String)>)> controlSections = [
       ('Cofre: T · R · U', 'tomar lo filtrado · ordenar · mejorar'),
       ('Cofre: / · Esc o E', 'buscar · cerrar'),
       ('Y', 'viaje rápido (en una fogata o santuario)'),
-      ('G', 'equipo del ave (junto a ella)'),
+      ('G', 'equipo de tu criatura (la montada o la más cercana)'),
     ],
   ),
   (

@@ -1,4 +1,4 @@
-import 'package:alas_del_reino/features/building/domain/mount_gear.dart';
+import 'package:alas_del_reino/features/creatures/domain/gear.dart';
 import 'package:alas_del_reino/features/cooking/domain/cooking.dart';
 import 'package:alas_del_reino/features/flight/domain/flight_input.dart';
 import 'package:alas_del_reino/features/flight/domain/flight_physics.dart';
@@ -169,7 +169,7 @@ void main() {
     });
 
     test('el equipo: máxima, gasto y recarga', () {
-      final g = MountGear()..worn[GearSlot.amulet] = GearItems.amuletoSaciedad;
+      final g = Gear()..equip(GearItems.amuletoSaciedad, GearBody.bird);
       final fx = g.effects;
       expect(fx.staminaRegen, 1.25);
       final st = drained();

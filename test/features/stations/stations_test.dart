@@ -1,5 +1,5 @@
 import 'package:alas_del_reino/features/building/domain/build_state.dart';
-import 'package:alas_del_reino/features/building/domain/mount_gear.dart';
+import 'package:alas_del_reino/features/creatures/domain/gear.dart';
 import 'package:alas_del_reino/features/building/domain/travel.dart';
 import 'package:alas_del_reino/features/combat/domain/combat_items.dart';
 import 'package:alas_del_reino/features/inventory/domain/item_catalog.dart';

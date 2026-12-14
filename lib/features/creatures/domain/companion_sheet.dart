@@ -4,7 +4,7 @@ import '../../combat/domain/techniques.dart';
 import 'companion.dart';
 import 'companion_boosts.dart';
 import 'creature_family.dart';
-import 'creature_gear.dart';
+import 'gear.dart';
 import 'creature_upgrades.dart';
 import 'trust.dart';
 
@@ -86,18 +86,22 @@ class SlotView {
     required this.usable,
     required this.worn,
     required this.options,
+    this.index = 0,
   });
-  final CreatureSlot slot;
+  final GearSlot slot;
+
+  /// Cuál de los dos amuletos.
+  final int index;
   final String label;
 
   /// La silla no sirve en una que no se monta.
   final bool usable;
 
   /// Lo puesto (null: nada).
-  final GearItem? worn;
+  final GearPiece? worn;
 
   /// Lo que se le puede poner en esta casilla.
-  final List<GearItem> options;
+  final List<GearPiece> options;
 }
 
 /// Una mejora, para el menú.
@@ -181,16 +185,24 @@ class CompanionSheet {
 
   // ── Equipo (§17.7) ──
 
-  List<SlotView> get slots => [
-    for (final s in CreatureSlot.values)
-      SlotView(
-        slot: s,
-        label: CreatureGear.label(s),
-        usable: CreatureGear.slotFits(s, species),
-        worn: CreatureGear.byId(companion.gear[s]),
-        options: CreatureGear.options(s, species),
-      ),
-  ];
+  List<SlotView> get slots {
+    final body = GearBody.of(species);
+    SlotView view(GearSlot s, [int i = 0]) => SlotView(
+      slot: s,
+      index: i,
+      label: s == GearSlot.amulet
+          ? '${GearItems.label(s)} ${i + 1}'
+          : GearItems.label(s),
+      usable: s != GearSlot.saddle || species.rideable,
+      worn: GearItems.byId(companion.gear.worn(s, i)),
+      options: GearItems.options(s, body),
+    );
+    return [
+      view(GearSlot.saddle),
+      view(GearSlot.bags),
+      for (var i = 0; i < Gear.amuletSlots; i++) view(GearSlot.amulet, i),
+    ];
+  }
 
   // ── Mejoras (§17.6) ──
 
