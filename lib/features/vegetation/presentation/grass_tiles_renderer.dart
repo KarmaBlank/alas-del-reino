@@ -156,7 +156,7 @@ class GrassTilesRenderer {
       final at = _placed[id];
       final d = _data[id];
       if (at != null && d != null) {
-        _rings[at.ring].mesh.setInstanceTransform(at.slot, _transformOf(d));
+        _rings[at.ring].setTransform(at.slot, _transformOf(d));
       }
       if ((_hidAt & 7) == 0 && sw.elapsedMicroseconds > hiddenBudgetUs) return;
     }
@@ -202,7 +202,8 @@ class GrassTilesRenderer {
   /// Arma la hierba alrededor de [player] antes de mostrar el mundo (ya
   /// crecida).
   Future<void> load(vm.Vector3 player) async {
-    _apply(await _manager.check(player, on: true), born: _grow - 10);
+    _pending.add(_Batch(await _manager.check(player, on: true), born: _grow - 10));
+    _applyPending(budgetUs: null);
   }
 
   void applyCel() => CelStyle.applyTo(_material);
@@ -243,6 +244,7 @@ class GrassTilesRenderer {
   }) {
     _grow += dt;
     _stepHidden();
+    _applyPending(budgetUs: applyBudgetUs);
     // Volando alto se desvanece (shader) y solo después, con margen, se
     // quitan las teselas; al bajar se ponen antes de verse.
     if (above > 42) _on = false;
@@ -282,52 +284,84 @@ class GrassTilesRenderer {
     // La cuenta la lleva el hilo de la hierba; aquí solo se le avisa dónde
     // está el viajero (una revisión a la vez).
     _sinceCheck += dt;
-    if (_manager.busy) return;
+    if (_manager.busy || _pending.isNotEmpty) return;
     final moved = _lastCheck == null || _lastCheck!.distanceTo(player) > 0.3;
     if (!moved && _sinceCheck < 0.5) return;
     if (_sinceCheck < 0.05) return;
     _sinceCheck = 0;
     _lastCheck = player.clone();
-    _manager.check(player, on: _on).then((c) => _apply(c, born: _grow));
+    _manager.check(player, on: _on).then((c) => _pending.add(_Batch(c)));
   }
 
-  /// Aplica lo que cambió: unas decenas de operaciones de O(1).
-  void _apply(GrassTileChanges c, {required double born}) {
+  /// Lo que se aplica por cuadro de lo que llega del hilo de la hierba
+  /// (µs). Volando rápido (picada, subida) llegan miles de cambios de una
+  /// vez y aplicarlos juntos, fuera del cuadro, eran pausas de 40–60 ms
+  /// (`rendimiento.md` §4.5); repartidos, la hierba cercana va primero.
+  static int applyBudgetUs = 1500;
+
+  /// Lo que llegó y falta aplicar, en orden.
+  final List<_Batch> _pending = [];
+
+  /// Aplica lo pendiente, a lo sumo [budgetUs] (null: todo). Primero las
+  /// teselas nuevas, del anillo más cercano al más lejano; después se
+  /// quitan las que se fueron (así no quedan huecos a medias).
+  void _applyPending({required int? budgetUs}) {
+    if (_pending.isEmpty) return;
     final sw = Stopwatch()..start();
-    for (final id in c.removed) {
-      _remove(id);
-    }
-    var next = 0;
-    for (var k = 0; k < c.added.length; k++) {
-      final id = c.added[k];
-      final Float32List data;
-      if (c.fresh[k] == 1) {
-        data = Float32List.sublistView(
-          c.data,
-          next * grassTileFloats,
-          (next + 1) * grassTileFloats,
-        );
-        next++;
-        // Crece desde que aparece (0,6 s, en el shader).
-        data[27] = born;
-        _data[id] = data;
-      } else {
-        data = _data[id]!;
+    var ops = 0;
+    bool spent() =>
+        budgetUs != null && (++ops & 7) == 0 && sw.elapsedMicroseconds > budgetUs;
+    while (_pending.isNotEmpty) {
+      final b = _pending.first;
+      final c = b.changes;
+      final born = b.born ?? _grow;
+      while (b.add < b.order.length) {
+        final k = b.order[b.add++];
+        final id = c.added[k];
+        // Cambia de anillo: se saca del viejo antes de ponerlo.
+        if (_placed.containsKey(id)) {
+          _remove(id);
+          b.moved.add(id);
+        }
+        final Float32List data;
+        final off = b.offsets[k];
+        if (off >= 0) {
+          data = Float32List.sublistView(c.data, off, off + grassTileFloats);
+          // Crece desde que aparece (0,6 s, en el shader).
+          data[27] = born;
+          _data[id] = data;
+        } else {
+          data = _data[id]!;
+        }
+        final slot = _rings[c.rings[k]].add(id, data, _transformOf(data));
+        _placed[id] = (ring: c.rings[k], slot: slot);
+        if (spent()) return _noteApply(sw);
       }
-      final slot = _rings[c.rings[k]].add(id, data, _transformOf(data));
-      _placed[id] = (ring: c.rings[k], slot: slot);
+      while (b.remove < c.removed.length) {
+        final id = c.removed[b.remove++];
+        if (!b.moved.contains(id)) _remove(id);
+        if (spent()) return _noteApply(sw);
+      }
+      for (final id in c.removed) {
+        if (!_placed.containsKey(id)) _data.remove(id);
+      }
+      _pending.removeAt(0);
     }
-    for (final id in c.removed) {
-      if (!_placed.containsKey(id)) _data.remove(id);
-    }
+    _noteApply(sw);
+  }
+
+  void _noteApply(Stopwatch sw) {
     final ms = sw.elapsedMicroseconds / 1000;
     if (ms > _worstApply) _worstApply = ms;
   }
 
+  /// Teselas por aplicar (para las pruebas).
+  int get pendingChanges => _pending.length;
+
   void _remove(int id) {
     final at = _placed.remove(id);
     if (at == null) return;
-    final moved = _rings[at.ring].removeAt(at.slot, _data, _transformOf);
+    final moved = _rings[at.ring].removeAt(at.slot, _data);
     if (moved != null) _placed[moved] = (ring: at.ring, slot: at.slot);
   }
 
@@ -349,7 +383,17 @@ class _Ring {
   final InstancedMesh mesh;
   final List<int> ids = [];
 
+  /// La transformación de cada casilla (la que tiene la malla): al quitar
+  /// una se mueve la última sin volver a calcularla.
+  final List<vm.Matrix4> _xf = [];
+
+  void setTransform(int slot, vm.Matrix4 transform) {
+    _xf[slot].setFrom(transform);
+    mesh.setInstanceTransform(slot, transform);
+  }
+
   int add(int id, Float32List data, vm.Matrix4 transform) {
+    _xf.add(transform.clone());
     mesh.addInstance(
       transform,
       color: vm.Vector4(data[28], data[29], data[30], 1),
@@ -362,21 +406,46 @@ class _Ring {
 
   /// Quita la casilla [slot] pasando la última a su lugar (O(1)). Devuelve
   /// la tesela que se movió a [slot], si hubo.
-  int? removeAt(int slot, Map<int, Float32List> data,
-      vm.Matrix4 Function(Float32List d) transformOf) {
+  int? removeAt(int slot, Map<int, Float32List> data) {
     final last = ids.length - 1;
     int? moved;
     if (slot != last) {
       moved = ids[last];
       final d = data[moved]!;
+      _xf[slot].setFrom(_xf[last]);
       mesh
-        ..setInstanceTransform(slot, transformOf(d))
+        ..setInstanceTransform(slot, _xf[last])
         ..setInstanceColor(slot, vm.Vector4(d[28], d[29], d[30], 1))
         ..setInstanceAttributes(slot, Float32List.sublistView(d, 16, 28));
       ids[slot] = moved;
     }
     mesh.removeInstanceAt(last);
     ids.removeLast();
+    _xf.removeLast();
     return moved;
   }
+}
+
+/// Lo que llegó del hilo de la hierba y cuánto va aplicado.
+class _Batch {
+  _Batch(this.changes, {this.born}) {
+    // Dónde empiezan los datos de cada tesela nueva (−1: ya los tenía).
+    var next = 0;
+    offsets = [
+      for (var k = 0; k < changes.added.length; k++)
+        changes.fresh[k] == 1 ? (next++) * grassTileFloats : -1,
+    ];
+    order = List.generate(changes.added.length, (k) => k)
+      ..sort((a, b) => changes.rings[a] - changes.rings[b]);
+  }
+
+  final GrassTileChanges changes;
+
+  /// Cuándo nacen (null: cuando se aplican).
+  final double? born;
+  late final List<int> offsets, order;
+  int add = 0, remove = 0;
+
+  /// Las que cambiaron de anillo (se quitaron al ponerlas).
+  final Set<int> moved = {};
 }

@@ -187,6 +187,89 @@ antes, que las fórmulas siguen moviendo) y la GPU solo deforma.
   | con skinning, corrida 2 | 17,7 | 22,3 | 31,4 | 40,7 | 467 |
 - Fotos del ave en vuelo (día y noche) de la corrida 2: se ven bien.
 
+### 4.6 Ronda 3: picos fuera del cuadro y perfil de CPU (2026-12-14)
+
+Perfil del hilo principal con el muestreador de la VM (build profile,
+puerto fijo, una sola lectura al final para no pausar el isolate):
+
+- **Paseo de la foto de cuevas** (superficie, boca, barranco): los
+  cuadros lentos son de render (~15 ms contra ~4,8 de los livianos);
+  aplicar las mallas del picado cuesta ~1 ms igual en todos. Cada
+  `compute` (un `Isolate.spawn` en el hilo principal) son ~0,2–0,3 ms.
+  Los laps de `foto_v2.txt` van corridos un cuadro (se clasifican con
+  el dt del cuadro anterior).
+- **El máx. de `--medir` (65,9 ms en m28; 73 en la ronda 2)**: «noche
+  picada», con tick 3,7 y render 9,1 pero «fuera» 53 ms. Ese «fuera»
+  era la hierba: cuando el hilo de la hierba devolvía los cambios, se
+  aplicaban todos de una en un microtask, fuera del tick (miles de
+  teselas al volar rápido; `InstancedMesh.removeInstanceAt`, los
+  escondites de aldeas y cuevas por tesela). Reproducido con el
+  muestreador: 37 ms de `GrassTilesRenderer._apply` en un cuadro.
+- **Arreglo**: lo que llega se encola y se aplica en el tick, a lo sumo
+  1,5 ms por cuadro, del anillo más cercano al más lejano (no se pide
+  otro cálculo hasta vaciar la cola; al cargar se aplica todo). Al
+  quitar una tesela, la que ocupa su casilla reusa su transformación
+  guardada en vez de volver a calcularla.
+
+  | `--medir` 1080p, una tras otra | p95 | p99 | máx. | low1 |
+  |---|---|---|---|---|
+  | main (59a0dce) | 19,3 | 23,3 | 40,5 | 39,6 |
+  | hierba repartida | 18,2 | 22,3 | 32,5 | 41,4 |
+
+- Probado y **no adoptado** (dentro del ruido entre corridas, ±0,6 ms
+  de p95 con la misma build): `Scene.maxGpuFramesInFlight` 2 en Windows
+  (p95 18,1 contra 18,2–18,8 base; suma un cuadro de latencia) y
+  `shadowMaxDistance` 160 en vez de 220 (17,7 y 18,2). Para bajar el
+  último medio ms hace falta otra medida, más corridas por variante o
+  cortar dibujos de verdad (casas y escenario lejanos fuera de las
+  cascadas lejanas, reflejo sin lo chico).
+
+#### 4.6.1 Los cuadros pesados «alternados» (mismo día)
+
+Con las partes de cada cuadro volcadas a un TSV (build de diagnóstico,
+`--medir`) y un censo de mallas cada 0,25 s:
+
+- **No hay nada periódico** (ninguna cascada ni reflejo que se
+  actualice cada 2 cuadros). El patrón «pesado, liviano» es la GPU que
+  no llega: con `maxGpuFramesInFlight` = 1, cuando el cuadro anterior
+  sigue en la GPU, flutter_scene no dibuja y vuelve a presentar la
+  imagen anterior. Esos cuadros «livianos» tienen 0 dibujos; el que sí
+  dibuja cuesta 11–15 ms de CPU (la cola del driver se llena).
+- Cuadros sin dibujar por escenario: día vuelo bajo 14–15 %, día
+  picada 24 %, noche vuelo bajo 20 %, noche picada 2–30 % (cambia entre
+  corridas), subidas y giros 0–3 %. **La métrica «cuadro» de `--medir`
+  no lo ve** (el tick sigue a ~16,7 ms): en esos tramos lo presentado
+  va a ~30 FPS. Pendiente: contarlo en `--medir` (dibujos = 0).
+- **Qué los dispara: el picado.** Cuando el autopiloto pasa sobre lo
+  picado, `picar` suma ~50 mallas con sombra (dinámicas: cada una en
+  cada cascada, cada cuadro), 29–43 a la vista y 35–70 en el reflejo. El
+  ShadowPass pasa de ~30 a 170–240 dibujos y el total de ~250 a ~520.
+  Casas y escenario no cambian (31 y ~30 a la vista; las casas no dan
+  sombra lejos ni entran en el reflejo; piedras, matas y criaturas
+  tampoco).
+- Hecho aquí: las plumas (y su destello) fuera del reflejo. Lo del
+  picado (`shadowStatic` en los trozos, corte de sombra por distancia,
+  fuera del reflejo bajo tierra) es de Recursos (`cuevas_v2.md`).
+- Con lo de Recursos (`rend-picar3` b8da1d0: lotes de bocas y barrancos
+  con `shadowStatic`, sin sombra a más de 50 u), mismo censo: dibujos de
+  sombra p95 270 → 126 (día vuelo bajo) y 261 → 158 (día picada), total
+  p95 −150. **Pero los cuadros sin dibujar casi no bajan** (15 → 13 %,
+  24 → 21 %), y de noche, sin sombras, siguen en 16–21 % en vuelo bajo.
+  Cerca del suelo la GPU no se queda corta solo por los dibujos: falta
+  medir el costo por píxel (terreno, SSAO, nubes, agua) con un perfil
+  de GPU.
+- Medición pedida (3 corridas por variante, alternadas en la misma
+  sesión, mediana):
+
+  | `--medir` 1080p | p95 | p99 | máx. | low1 |
+  |---|---|---|---|---|
+  | main (59a0dce) | 18,8 | 22,8 | 34,0 | 40,4 |
+  | rend-vuelo3 (hierba + plumas) | 18,7 | 22,8 | 33,0 | 40,2 |
+
+  Las corridas de una misma build van de 18,2 a 20,3 de p95: el arreglo
+  de la hierba saca los picos de 40–65 ms cuando se dan, pero no mueve
+  las medianas.
+
 ## 5. Modelo de la GPU (`gpu_model.dart`)
 
 Flutter GPU no da consultas de tiempo de la GPU; se estima:

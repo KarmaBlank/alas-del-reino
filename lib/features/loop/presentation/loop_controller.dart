@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../../app/render_layers.dart';
 import '../../coop/presentation/coop_controller.dart';
 import '../../planet/domain/world_atlas.dart';
 import '../../race/presentation/race_controller.dart';
@@ -274,6 +275,9 @@ class LoopController {
             _featherMat),
       )
         ..shadowCastingMode = ShadowCastingMode.off
+        // Fuera del reflejo del agua: una esfera chica por pluma era un
+        // dibujo más por pluma en la captura (`rendimiento.md` §4.6).
+        ..layers = RenderLayers.clouds
         ..position = e.value.position;
       game.scene.add(node);
       _fadeIn(node);
@@ -328,6 +332,7 @@ class LoopController {
       mesh: Mesh(SphereGeometry(radius: 1.6, segments: 8, rings: 5), _flashMat),
     )
       ..shadowCastingMode = ShadowCastingMode.off
+      ..layers = RenderLayers.clouds
       ..position = at;
     game.scene.add(node);
     _fadeIn(node);
