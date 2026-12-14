@@ -187,6 +187,12 @@ MeshArrays buildTerrainPatch(TerrainSampler sampler, PatchKey key, int res,
     }
   }
 
+  // Sin los triángulos que tocan un vértice hundido: caen dentro de los
+  // trozos de voxels (todo el alrededor del hundido lo está), que dibujan
+  // su suelo. Con el alfa a medias asomaban como láminas verdes dentro de
+  // las bocas grandes de las laderas (el suelo de arriba, hundido 12 u,
+  // quedaba en el aire del arco; `cuevas_v2.md` §4).
+  bool s(int i, int j) => sunk[(j + 1) * side + i + 1] == 1;
   final indices = <int>[];
   for (var j = 0; j < res; j++) {
     for (var i = 0; i < res; i++) {
@@ -194,7 +200,12 @@ MeshArrays buildTerrainPatch(TerrainSampler sampler, PatchKey key, int res,
       final v10 = v00 + 1;
       final v01 = v00 + res + 1;
       final v11 = v01 + 1;
-      indices.addAll([v00, v10, v01, v10, v11, v01]);
+      if (!s(i, j) && !s(i + 1, j) && !s(i, j + 1)) {
+        indices.addAll([v00, v10, v01]);
+      }
+      if (!s(i + 1, j) && !s(i + 1, j + 1) && !s(i, j + 1)) {
+        indices.addAll([v10, v11, v01]);
+      }
     }
   }
 

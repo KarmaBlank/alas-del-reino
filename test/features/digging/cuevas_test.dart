@@ -25,14 +25,16 @@ void main() {
   List<DigCave> sample(int seed) => [
         for (var a = 20; a < 28; a++)
           for (var b = 20; b < 28; b++)
-            ?DigCaves.caveOf(seed, (0, a, b), ground, sea),
+            ?DigCaves.networkOf(seed, (0, a, b), ground, sea),
       ];
 
   final caves = sample(7);
 
-  test('casi toda región con lomas tiene su red, y la misma semilla arma '
-      'las mismas', () {
-    expect(caves.length, inInclusiveRange(45, 64));
+  // Desde cuevas v2.1 la red es lo menor (`DigCaves.networkChance` 0,5):
+  // la entrada de siempre son las bocas grandes y los barrancos.
+  test('la mitad de las regiones con lomas tiene su red, y la misma '
+      'semilla arma las mismas', () {
+    expect(caves.length, inInclusiveRange(25, 45));
     final again = sample(7);
     expect(again.length, caves.length);
     for (var k = 0; k < caves.length; k++) {
@@ -116,7 +118,7 @@ void main() {
     var n = 0;
     for (var a = 10; a < 40; a += 3) {
       for (var b = 10; b < 40; b += 3) {
-        final c = DigCaves.caveOf(42, (0, a, b), real, sea);
+        final c = DigCaves.networkOf(42, (0, a, b), real, sea);
         if (c == null) continue;
         n++;
         final holes = [
@@ -134,7 +136,7 @@ void main() {
         }
       }
     }
-    expect(n, greaterThan(25));
+    expect(n, greaterThan(15));
   });
 
   test('cada red tiene bocas en la superficie, en las laderas', () {
