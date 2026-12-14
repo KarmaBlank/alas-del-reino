@@ -31,6 +31,7 @@ class TerrainRenderer {
         maxLevel: config.maxLevel - mergeLevels,
         splitFactor: 2.2 / (1 << mergeLevels),
         maxElevation: config.maxElevation,
+        merge: mergeLevels,
       );
 
   /// Cada parche dibujado junta 4^[mergeLevels] del árbol original
@@ -84,6 +85,20 @@ class TerrainRenderer {
     }
   }
 
+  /// Lo que se armó en un isolate con los trozos [used] y entra ahora: si
+  /// los trozos cambiaron mientras tanto, [setSinks] no lo vio (no estaba
+  /// en la caché) y quedaría con el suelo sin hundir hasta el próximo
+  /// cambio, tapando un trozo de barranco o de boca (`rendimiento.md`
+  /// §4.8).
+  void _checkSinks(Iterable<PatchKey> keys, Set<int> used) {
+    if (identical(used, _sinks)) return;
+    final changed = used.difference(_sinks).union(_sinks.difference(used));
+    if (changed.isEmpty) return;
+    for (final k in keys) {
+      if (_touches(k, changed)) _dirty.add(k);
+    }
+  }
+
   static bool _touches(PatchKey k, Set<int> chunks) {
     for (final c in chunks) {
       if (VoxelGrid.faceOfChunk(c) != k.face) continue;
@@ -105,9 +120,10 @@ class TerrainRenderer {
     ].take(2).toList();
     _dirty.removeAll(keys);
     _building = true;
+    final used = _sinks;
     try {
       final built = await compute(
-          _buildPatches, (config: config, keys: keys, sinks: _sinks));
+          _buildPatches, (config: config, keys: keys, sinks: used));
       final sw = Stopwatch()..start();
       for (var i = 0; i < keys.length; i++) {
         final old = _cache[keys[i]];
@@ -118,6 +134,7 @@ class TerrainRenderer {
           root.add(node);
         }
       }
+      _checkSinks(keys, used);
       rebuiltPatches += keys.length;
       rebuildApplyMs += sw.elapsedMicroseconds / 1000;
     } finally {
@@ -165,14 +182,16 @@ class TerrainRenderer {
       for (var w = 0; w < workers; w++)
         [for (var i = w; i < missing.length; i += workers) missing[i]],
     ].where((c) => c.isNotEmpty).toList();
+    final used = _sinks;
     final built = await Future.wait([
       for (final keys in chunks)
-        compute(_buildPatches, (config: config, keys: keys, sinks: _sinks)),
+        compute(_buildPatches, (config: config, keys: keys, sinks: used)),
     ]);
     for (var c = 0; c < chunks.length; c++) {
       for (var i = 0; i < chunks[c].length; i++) {
         _cache[chunks[c][i]] = _patchNode(built[c][i]);
       }
+      _checkSinks(chunks[c], used);
     }
     while (!await _refresh(camera)) {}
   }
@@ -260,6 +279,7 @@ class TerrainRenderer {
       for (var i = 0; i < job.keys.length; i++) {
         _cache[job.keys[i]] = _patchNode(built[i]);
       }
+      _checkSinks(job.keys, job.sinks);
     } finally {
       _building = false;
     }

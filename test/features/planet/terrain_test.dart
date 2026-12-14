@@ -144,6 +144,42 @@ void main() {
       }
     });
 
+    test('juntando 4² y 4³, bajo la cámara sigue el detalle más fino (§4.8)',
+        () {
+      // Con el corte medido al centro del parche grande, con 4³ la
+      // cámara quedaba «lejos» aunque estuviera encima: parches de nivel
+      // 1–2 con vértices cada ~38 u.
+      for (final m in [2, 3]) {
+        final merged = TerrainLod(
+          radius: config.radius,
+          maxLevel: config.maxLevel - m,
+          splitFactor: 2.2 / (1 << m),
+          maxElevation: config.maxElevation,
+          merge: m,
+        );
+        for (final dir in [
+          Vector3(0.3, 0.8, 0.5),
+          Vector3(-0.7, 0.2, 0.68),
+          Vector3(0.01, -0.99, 0.12),
+        ]) {
+          for (final alt in [2.0, 40.0]) {
+            final camera = dir.normalized() * (config.radius + alt);
+            final leaves = merged.leaves(camera);
+            expect(coverage(leaves), closeTo(6 * 4, 1e-9));
+            // El parche bajo la cámara: el de centro más cercano.
+            final up = camera.normalized();
+            final under = leaves.reduce((a, b) =>
+                a.centerDirection.distanceTo(up) <
+                        b.centerDirection.distanceTo(up)
+                    ? a
+                    : b);
+            expect(under.level, config.maxLevel - m,
+                reason: 'merge $m, $dir a $alt u: nivel ${under.level}');
+          }
+        }
+      }
+    });
+
     test('lo que queda tras el horizonte no se subdivide', () {
       final camera = Vector3(0, config.radius + 2, 0);
       final leaves = lod.leaves(camera);
