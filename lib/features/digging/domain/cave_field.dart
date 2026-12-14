@@ -300,10 +300,17 @@ class CaveField {
     return out;
   }
 
-  /// El techo de las cuevas (u bajo el suelo) en la dirección de (x, y, z):
-  /// [top], o más arriba cerca de una entrada.
-  double topAt(double x, double y, double z) {
+  /// Las entradas solo abren donde el suelo natural está a esto o más
+  /// sobre el mar (u): más abajo, el mar no se descarta bajo tierra
+  /// (`water.md` §16) y se veía en el fondo del pozo.
+  static const entranceGround = 14.0;
+
+  /// El techo de las cuevas (u bajo el suelo) en la dirección de (x, y, z)
+  /// con el suelo natural a [ground]: [top], o más arriba cerca de una
+  /// entrada (si el suelo está a [entranceGround] o más sobre el mar).
+  double topAt(double x, double y, double z, double ground) {
     var t = top;
+    if (ground < sea + entranceGround) return t;
     final len = math.sqrt(x * x + y * y + z * z);
     final k = sea / len;
     final px = x * k, py = y * k, pz = z * k;
@@ -342,7 +349,7 @@ class CaveField {
   double air(double x, double y, double z, double ground) {
     final len = math.sqrt(x * x + y * y + z * z);
     final depth = ground - len;
-    final tp = depth < topFull ? topAt(x, y, z) : top;
+    final tp = depth < topFull ? topAt(x, y, z, ground) : top;
     if (_mask(depth, ground, tp) <= 0) return -maxAir * 2;
     final (i, wx) = spline(x / step);
     final (j, wy) = spline(y / step);
@@ -367,7 +374,7 @@ class CaveField {
   double airCoarse(double x, double y, double z, double ground) {
     final len = math.sqrt(x * x + y * y + z * z);
     final depth = ground - len;
-    final tp = depth < topFull ? topAt(x, y, z) : top;
+    final tp = depth < topFull ? topAt(x, y, z, ground) : top;
     if (_mask(depth, ground, tp) <= 0) return -maxAir * 2;
     final t = _coarse;
     sample((x / step).round() * step, (y / step).round() * step,
@@ -527,7 +534,9 @@ class CaveField {
   double density(double x, double y, double z, double ground) {
     final len = math.sqrt(x * x + y * y + z * z);
     final f = ground - len;
-    if (f < entranceTop || (f < top && f <= topAt(x, y, z))) return f;
+    if (f < entranceTop || (f < top && f <= topAt(x, y, z, ground))) {
+      return f;
+    }
     return math.min(f, -air(x, y, z, ground));
   }
 }
@@ -567,7 +576,7 @@ class CaveLattice {
     final len = math.sqrt(x * x + y * y + z * z);
     final depth = ground - len;
     final tp =
-        depth < CaveField.topFull ? field.topAt(x, y, z) : CaveField.top;
+        depth < CaveField.topFull ? field.topAt(x, y, z, ground) : CaveField.top;
     if (!field.possible(depth, ground, tp)) return -CaveField.maxAir * 2;
     final (i, wx) = CaveField.spline(x / CaveField.step);
     final (j, wy) = CaveField.spline(y / CaveField.step);

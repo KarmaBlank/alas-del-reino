@@ -664,7 +664,7 @@ class DigOps {
     // Bajo el techo de las cuevas (más arriba en una entrada, §13.7).
     if (caves != null &&
         f > CaveField.entranceTop &&
-        (f > CaveField.top || f > caves.topAt(px, py, pz))) {
+        (f > CaveField.top || f > caves.topAt(px, py, pz, base))) {
       f = math.min(f, -caves.air(px, py, pz, base));
     }
     for (final o in ops) {

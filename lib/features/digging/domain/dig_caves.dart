@@ -496,8 +496,8 @@ abstract final class DigCaves {
         final d = s.normalized();
         if (regionOf(d) != region) continue;
         final g = ground(d);
-        // Sin cuevas en la costa (`CaveField`): nada que abrir.
-        if (g < sea + 6) continue;
+        // Ni en la costa ni en lo bajo (`CaveField.entranceGround`).
+        if (g < sea + CaveField.entranceGround) continue;
         final c = d * g;
         openings.add(c);
         windows.add(DigOp.window(c, CaveField.entranceRadius + 1));

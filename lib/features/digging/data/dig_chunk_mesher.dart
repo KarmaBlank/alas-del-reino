@@ -511,7 +511,8 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
   if (windowed) {
     for (var k = 0; k < np * np; k++) {
       final d = dirs[k];
-      colTop[k] = field.topAt(d.x, d.y, d.z);
+      colTop[k] = field.topAt(
+          d.x, d.y, d.z, base.radiusAt(face, uP(k % np), vP(k ~/ np)));
     }
   }
   CaveLattice? lattice;
@@ -784,7 +785,7 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
     final entrance = windowed &&
         !added &&
         -above > 0.4 &&
-        field.topAt(w.x, w.y, w.z) < CaveField.top - 0.5;
+        field.topAt(w.x, w.y, w.z, g.radius) < CaveField.top - 0.5;
     final noiseWall =
         !added && !open && (-above > CaveField.top - 1 || entrance);
     final dug = noiseWall || entrance ? math.max(dug0, 1.0) : dug0;
@@ -1086,7 +1087,7 @@ bool digBakeLight = true;
     var v = br - r;
     if (field != null &&
         v > CaveField.entranceTop &&
-        (v > CaveField.top || v > field.topAt(x, y, z))) {
+        (v > CaveField.top || v > field.topAt(x, y, z, br))) {
       v = math.min(v,
           -(fine ? field.air(x, y, z, br) : field.airCoarse(x, y, z, br)));
     }

@@ -892,3 +892,29 @@ ruido de «entradas» lo permite (como Minecraft 1.18).
   borde es irregular (el alcance en 16 rumbos varía más del 40 %); lejos
   de una entrada no hay hueco sobre 14 u; la física ve el hueco igual que
   el campo; la entrada se malla desde el suelo con roca.
+- **Lo de abajo del pozo** (2026-12-14): por la boca y el barranco se
+  veía el mar (su casquete pasa bajo la tierra) y, sin él, el cielo del
+  otro lado del planeta hueco. Ahora el mar no se dibuja bajo tierra
+  (`water.md` §16) y un núcleo oscuro a 90 u bajo el mar
+  (`DigController._placeCore`, 1 draw) tapa el resto. Como el mar solo se
+  descarta donde la tierra está a más de 10 u sobre él, las entradas abren
+  solo con el suelo a `CaveField.entranceGround` (14 u) o más sobre el
+  mar: `topAt` recibe el suelo natural (física, mallado y luz, iguales).
+  Cobertura a 300 u de una entrada o un barranco: > 0,97 → > 0,95.
+
+### 13.8 Lotes grandes (paso 5, descartado)
+
+Probado: lotes de cueva de 8 × 8 trozos y 4 secciones (antes 4 × 4 y 2),
+juntados en otro hilo (`compute`). Lotes a la vista en la caverna 37–42 →
+8–15, pero los draws del cuadro solo bajan 254 → 240 (lo demás no es
+cueva) y cada lote rehecho es grande (copiar al hilo y subir la malla).
+Medido con el mismo release, alternando (`ALAS_LOTE_CHICO=1`), dos veces:
+
+| | caverna p95 / p99 | render | superficie p95 / p99 |
+|---|---|---|---|
+| lotes chicos | 20,2 / 23,0 · 19,2 / 21,2 | 9,0 · 8,2 ms | 22,0 / 26,5 · 21,6 / 26,6 |
+| lotes grandes | 21,7 / 25,2 · 21,2 / 23,9 | 9,2 · 8,3 ms | 37,5 (corrida mala) · 23,1 / 28,4 |
+
+Peor: se quedan los lotes chicos. Lo que pesa en la caverna no son los
+lotes de cueva sino los ~200 draws de afuera (terreno, escenario, pasto)
+que siguen tras la cáscara.

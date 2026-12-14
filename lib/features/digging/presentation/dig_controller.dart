@@ -392,6 +392,7 @@ class DigController {
     _secs.clear();
     _occ.clear();
     _field = CaveField.of(seed, _radius);
+    _placeCore();
     _loadWater();
     _chunks.clear();
     _wanted.clear();
@@ -1404,6 +1405,35 @@ class DigController {
     // Solo con roca encima: en el fondo de un barranco (v2.1) se ve el
     // cielo.
     game.deepCave = t * t * (3 - 2 * t) * game.underground;
+  }
+
+  /// Cuánto bajo el mar va el núcleo oscuro (u): más hondo que toda
+  /// cueva (a lo sumo [CaveField.bottom] bajo un suelo de mar + 6) y que
+  /// el fondo del mar (25 u).
+  static const coreDepth = 90.0;
+
+  Node? _core;
+
+  /// El núcleo del planeta (`water.md` §16): una esfera oscura bajo todas
+  /// las cuevas. El planeta es hueco por dentro: por una boca o un
+  /// barranco, más allá de lo mallado se veía el cielo del otro lado.
+  /// Ahora, oscuridad. Un draw, sin sombra ni reflejo.
+  void _placeCore() {
+    var core = _core;
+    if (core == null) {
+      final c = WorldGame.caveFogColor;
+      final mat = UnlitMaterial()
+        ..baseColorFactor = vm.Vector4(c.x * 0.6, c.y * 0.6, c.z * 0.6, 1);
+      core = _core = Node(
+        name: 'nucleo-planeta',
+        mesh: Mesh(SphereGeometry(radius: 1, segments: 96, rings: 48), mat),
+      )
+        ..shadowCastingMode = ShadowCastingMode.off
+        ..layers = RenderLayers.clouds;
+      root.add(core);
+    }
+    // La cuerda de 96 lados queda hasta ~7 u adentro: más hondo, igual.
+    core.scale = vm.Vector3.all(_radius - coreDepth);
   }
 
   /// Radio de la cáscara oscura alrededor de la cámara hondo en la cueva:

@@ -249,13 +249,14 @@ void main() {
         final v = -1 + (21 + 4 * rnd.nextDouble()) * 2 / 48;
         final d = VoxelGrid.direction(0, u, v);
         final g = ground(d);
-        if (g < sea + 6) continue;
+        if (g < sea + CaveField.entranceGround) continue;
         land++;
         final p = d * g;
         if (spots.any((s) => s.distanceTo(p) < 300)) near++;
       }
       expect(land, greaterThan(100));
-      expect(near / land, greaterThan(0.97));
+      // Sin entradas bajo el mar + 14 u (`water.md` §16): 0,97 → 0,95.
+      expect(near / land, greaterThan(0.95));
     });
 
     test('las paredes del barranco son roca a cielo abierto: gris tibia '
