@@ -732,9 +732,13 @@ class _WorldPageState extends State<WorldPage> {
     // Granja (`granja.md`), después de la fauna y la construcción.
     _farm.rainAt = (p) =>
         _game.weather?.field.sample(p, _game.worldTime).rain ?? 0;
+    // Las flechas pegan a la granja y a la caza (`combate.md` §5.0): antes
+    // los animales de caza no eran blanco.
     _combat
-      ..extraArrowTargets = _farm.arrowTargets
-      ..onExtraArrowHit = _farm.arrowHit;
+      ..extraArrowTargets =
+          ((p) => [..._farm.arrowTargets(p), ..._wild.arrowTargets(p)])
+      ..onExtraArrowHit =
+          ((k, at) => _farm.arrowHit(k, at) || _wild.arrowHit(k, at));
     // El fuego (`fuego.md`): la lluvia lo frena, no entra en las bases
     // (§4) y prende las flechas que pasan (§5).
     _fire

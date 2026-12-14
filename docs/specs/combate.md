@@ -585,6 +585,56 @@ igual. Ahora:
 - Como mucho **24 flechas en vuelo** (todas las PCs): una sola malla
   instanciada.
 
+### 5.0.1 Cazar con arco (dueño, 2026-12-13)
+
+Tres quejas de main, jugando.
+
+**«La receta de la flecha nunca apareció».** La receta existe (palo +
+pedernal ×8, se aprende con el arco), pero solo se aprendía al recoger
+con `CampController.receive` o al fabricar. El kit de `--prueba`, las
+partidas guardadas con el arco ya en la mochila y cualquier
+`inventory.add` directo no la enseñaban. Ahora:
+
+- **todo lo que entra a la mochila enseña sus recetas** (en
+  `Inventory.onGained`), venga de donde venga;
+- **al cargar** (partida o kit de prueba), lo que ya está en la mochila
+  enseña lo suyo (`Crafting.learnFromInventory`), con el aviso «Receta
+  nueva».
+
+**«Las flechas no les pegan a ciertos animales».** Recorrido por todas
+las especies:
+
+| Especies | Antes | Ahora |
+|---|---|---|
+| Caza: conejo, ciervo, jabalí, faisán, cangrejo, uro, zorro | **no eran blanco**: la flecha las atravesaba siempre (solo se cazaban con el hacha) | blanco con su volumen real |
+| Granja salvaje: gallina de monte, oveja, cabra, cerdo | una esfera de medio largo a 0,3 largos del suelo, sin el tamaño del animal: no tocaba la cabeza (oveja, cabra, cerdo) y sobraba delante y detrás de los chicos | el volumen real, a su tamaño |
+
+- **El volumen** (`AnimalHitbox`, `wildlife/domain/animal_hitbox.dart`)
+  sale de las piezas del rig: el torso y la cabeza. Lo largo va en
+  esferas del grueso de lo corto, separadas ≤ 0,6 de ese grueso (entre
+  dos, el borde baja < 5 %). Orejas, cuernos y patas finas (< 0,05
+  largos) no cuentan. El cangrejo, de costado como se dibuja.
+- **Una flecha a un animal de caza** cuenta como un golpe del hacha
+  (`AnimalDef.hits`: un conejo, una; un uro, cuatro). A la granja la
+  mata, como antes.
+- **Tests** (`test/features/wildlife/animal_hitbox_test.dart`), las 11
+  especies: una flecha a tope desde 10 u al centro del cuerpo pega; una
+  justo dentro del borde del lomo pega; una por encima pasa. El ciervo y
+  el uro, también en la grupa y el pecho.
+
+**«El loot del animal no queda donde murió».** Iba directo a la mochila,
+y lo que no cabía caía a los pies del jugador. Ahora (`HuntLoot`,
+`CampController.dropLoot`) cae **donde estaba el cuerpo al morir**,
+repartido a ≤ 0,15 u y apoyado en el suelo de ahí. Se recoge con el imán
+como todo lo suelto.
+
+- Muerto en el aire: cae al suelo de abajo.
+- En el agua: queda en su superficie y flota.
+- La granja manda la posición del cuerpo con el pedido `cazar`, y la
+  autoridad la devuelve en `ida`.
+- Test: muere a 25 u de donde nació y el botín queda a ≤ 0,3 u del
+  cuerpo, a la altura del suelo.
+
 ### 5.1 Flechas fáciles
 
 - **Flechas ×8** con **palo 1 + pedernal 1**, **a mano** (sin mesa ni

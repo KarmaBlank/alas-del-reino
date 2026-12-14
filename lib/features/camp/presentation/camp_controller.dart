@@ -25,6 +25,7 @@ import '../../inventory/domain/inventory.dart';
 import '../../inventory/domain/item_catalog.dart';
 import '../../inventory/domain/loot_feed.dart';
 import '../../inventory/domain/recipes.dart';
+import '../../wildlife/domain/hunt_loot.dart';
 import '../../inventory/presentation/icon_atlas.dart';
 import '../../inventory/presentation/inventory_ui.dart';
 import '../../player/domain/traveler_body.dart';
@@ -205,9 +206,22 @@ class CampController implements InventoryUiModel {
     };
     _loadPlayer();
     if (TestMode.on) _loadTestKit();
-    // Todo lo que entra a la mochila avisa abajo a la izquierda (§8.2).
+    // Lo que ya está en la mochila (partida guardada, kit de prueba)
+    // enseña sus recetas: una partida con arco y sin la receta de la
+    // flecha la aprende al cargar (dueño, 2026-12-13).
+    for (final r in _crafting.learnFromInventory(inventory)) {
+      _toast('Receta nueva: ${Items.of(r.result).name}');
+      _playerDirty = true;
+    }
+    // Todo lo que entra a la mochila avisa abajo a la izquierda (§8.2) y
+    // enseña sus recetas, venga de donde venga (recoger, fabricar,
+    // comprar, pescar, el kit...): antes solo [receive] y [craft].
     inventory.onGained = (id, n) {
       lootFeed.add(id, n, inventory.count(id), _clock);
+      for (final r in _crafting.learnFrom(id)) {
+        _toast('Receta nueva: ${Items.of(r.result).name}');
+        _playerDirty = true;
+      }
       if (id == Items.antorcha && !_torchTipShown) {
         _torchTipShown = true;
         _playerDirty = true;
@@ -3270,6 +3284,21 @@ class CampController implements InventoryUiModel {
       'c': count,
       'p': vecJson(d * (game.flightWorld.surfaceRadius(d) + 0.02)),
     });
+  }
+
+  /// Deja [loot] suelto donde está el cuerpo [body] de un animal cazado
+  /// (`HuntLoot`): apoyado en el suelo de ahí, no en la mochila.
+  void dropLoot(Map<String, int> loot, vm.Vector3 body, {int seed = 0}) {
+    final items = [
+      for (final e in loot.entries)
+        if (e.value > 0) e,
+    ];
+    final spots = HuntLoot.spots(
+        body, items.length, game.flightWorld.surfaceRadius,
+        seed: seed);
+    for (var i = 0; i < items.length; i++) {
+      dropAt(items[i].key, items[i].value, spots[i]);
+    }
   }
 
   void _dropAtFeet(String item, int count) {

@@ -29,6 +29,8 @@ import '../../inventory/domain/item_catalog.dart';
 import '../../mount/data/mesh_arrays.dart';
 import '../../player/domain/traveler_body.dart';
 import '../../world/presentation/world_game.dart';
+import '../../resources/domain/world_changes.dart' show vecJson;
+import '../../wildlife/domain/animal_hitbox.dart';
 import '../../wildlife/domain/animal_rig.dart';
 import '../../wildlife/domain/game_animals.dart';
 import '../data/farm_meshes.dart';
@@ -1377,7 +1379,13 @@ class FarmController {
     camp.campView?.particles.chips(l.agent.position, l.agent.heading,
         l.agent.position.normalized(),
         color: vm.Vector3(0.9, 0.86, 0.8));
-    _request({'k': 'cazar', 'i': l.agent.id, 'sp': l.species.id});
+    // Con dónde murió: el botín cae ahí (`HuntLoot`).
+    _request({
+      'k': 'cazar',
+      'i': l.agent.id,
+      'sp': l.species.id,
+      'p': vecJson(l.agent.position),
+    });
   }
 
   /// Blancos para las flechas del arco (`combate.md`): los animales de
@@ -1387,12 +1395,12 @@ class FarmController {
           if (!l.agent.dead &&
               !l.leaving &&
               l.agent.position.distanceTo(near) < 70)
-            (
-              key: 'granja:${l.agent.id}',
-              center: l.agent.position +
-                  l.agent.position.normalized() * (l.agent.def.length * 0.3),
-              radius: l.agent.def.length * 0.5,
-            ),
+            // El volumen real (`AnimalHitbox`), a su tamaño: antes una
+            // esfera de medio largo, baja y sin el tamaño del animal.
+            for (final (c, r) in AnimalHitbox.spheres(l.agent.def,
+                l.agent.def.length * l.agent.size, l.agent.position,
+                l.agent.heading))
+              (key: 'granja:${l.agent.id}', center: c, radius: r),
       ];
 
   /// Una flecha tocó el blanco [key] (de [arrowTargets]): muere al
@@ -2472,6 +2480,23 @@ class FarmController {
     final chest = toChest;
     if (c['k'] == 'ayudado' && fx.gained.isNotEmpty && chest != null) {
       chest((c['b'] as num).toInt(), fx.gained);
+      return;
+    }
+    // Cazado: el botín cae donde murió (dueño, 2026-12-13), no a la
+    // mochila.
+    if (c['k'] == 'ida' &&
+        c['m'] == 'cazar' &&
+        fx.gained.isNotEmpty &&
+        c['p'] is List &&
+        (c['p'] as List).length == 3) {
+      final p = c['p'] as List;
+      final body = vm.Vector3((p[0] as num).toDouble(),
+          (p[1] as num).toDouble(), (p[2] as num).toDouble());
+      camp.dropLoot(fx.gained, body, seed: (c['i'] as num).toInt());
+      camp.say([
+        for (final e in fx.gained.entries)
+          '${Items.of(e.key).name} ×${e.value}',
+      ].join(', '));
       return;
     }
     if (fx.gained.isNotEmpty) {
