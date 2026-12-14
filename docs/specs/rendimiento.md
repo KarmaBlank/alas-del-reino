@@ -187,6 +187,43 @@ antes, que las fórmulas siguen moviendo) y la GPU solo deforma.
   | con skinning, corrida 2 | 17,7 | 22,3 | 31,4 | 40,7 | 467 |
 - Fotos del ave en vuelo (día y noche) de la corrida 2: se ven bien.
 
+### 4.6 Ronda 3: picos fuera del cuadro y perfil de CPU (2026-12-14)
+
+Perfil del hilo principal con el muestreador de la VM (build profile,
+puerto fijo, una sola lectura al final para no pausar el isolate):
+
+- **Paseo de la foto de cuevas** (superficie, boca, barranco): los
+  cuadros lentos son de render (~15 ms contra ~4,8 de los livianos);
+  aplicar las mallas del picado cuesta ~1 ms igual en todos. Cada
+  `compute` (un `Isolate.spawn` en el hilo principal) son ~0,2–0,3 ms.
+  Los laps de `foto_v2.txt` van corridos un cuadro (se clasifican con
+  el dt del cuadro anterior).
+- **El máx. de `--medir` (65,9 ms en m28; 73 en la ronda 2)**: «noche
+  picada», con tick 3,7 y render 9,1 pero «fuera» 53 ms. Ese «fuera»
+  era la hierba: cuando el hilo de la hierba devolvía los cambios, se
+  aplicaban todos de una en un microtask, fuera del tick (miles de
+  teselas al volar rápido; `InstancedMesh.removeInstanceAt`, los
+  escondites de aldeas y cuevas por tesela). Reproducido con el
+  muestreador: 37 ms de `GrassTilesRenderer._apply` en un cuadro.
+- **Arreglo**: lo que llega se encola y se aplica en el tick, a lo sumo
+  1,5 ms por cuadro, del anillo más cercano al más lejano (no se pide
+  otro cálculo hasta vaciar la cola; al cargar se aplica todo). Al
+  quitar una tesela, la que ocupa su casilla reusa su transformación
+  guardada en vez de volver a calcularla.
+
+  | `--medir` 1080p, una tras otra | p95 | p99 | máx. | low1 |
+  |---|---|---|---|---|
+  | main (59a0dce) | 19,3 | 23,3 | 40,5 | 39,6 |
+  | hierba repartida | 18,2 | 22,3 | 32,5 | 41,4 |
+
+- Probado y **no adoptado** (dentro del ruido entre corridas, ±0,6 ms
+  de p95 con la misma build): `Scene.maxGpuFramesInFlight` 2 en Windows
+  (p95 18,1 contra 18,2–18,8 base; suma un cuadro de latencia) y
+  `shadowMaxDistance` 160 en vez de 220 (17,7 y 18,2). Para bajar el
+  último medio ms hace falta otra medida, más corridas por variante o
+  cortar dibujos de verdad (casas y escenario lejanos fuera de las
+  cascadas lejanas, reflejo sin lo chico).
+
 ## 5. Modelo de la GPU (`gpu_model.dart`)
 
 Flutter GPU no da consultas de tiempo de la GPU; se estima:
