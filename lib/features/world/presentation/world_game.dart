@@ -194,6 +194,9 @@ class WorldGame {
     );
   }
 
+  /// Hondo en la cueva, la resolución queda entera (ver [_applyScale]).
+  bool _caveScaleHeld = false;
+
   void _applyScale(double scale) {
     renderScale.value = scale;
     _leaves?.low = scale <= 0.6;
@@ -284,7 +287,7 @@ class WorldGame {
   double _deep = 0;
 
   /// El color de esa neblina (y de la cáscara que tapa el cielo).
-  static final caveFogColor = vm.Vector3(0.004, 0.005, 0.008);
+  static final caveFogColor = vm.Vector3(0.045, 0.058, 0.085);
 
   /// Cuánto del relleno del cielo se quita hondo en la cueva.
   static const caveSkyCut = 0.93;
@@ -292,7 +295,7 @@ class WorldGame {
   /// Dónde empieza y cuánto espesa la neblina de la cueva: corta y casi
   /// negra; a 20 u tapa la mitad, así el techo y los pilares se leen
   /// donde los toca una luz (`cuevas_v2.md` §7).
-  static const caveFogStart = 9.0, caveFogDensity = 0.09;
+  static const caveFogStart = 16.0, caveFogDensity = 0.03;
 
   /// [underground] con su fundido (0..1): cuánto techo de roca hay sobre
   /// la cámara ahora. Las luces locales lo usan como «está oscuro aquí»
@@ -2390,10 +2393,12 @@ class WorldGame {
   vm.Vector3 _inCave(vm.Vector3 sky, vm.Vector3 cave) =>
       _deep <= 0 ? sky : sky * (1 - _deep) + cave * _deep;
 
-  /// El relleno de la roca hondo en la cueva: apenas se lee la forma; la
-  /// marcan los hongos y la antorcha.
-  static final caveFill = vm.Vector3(0.26, 0.28, 0.34),
-      caveBounce = vm.Vector3(0.27, 0.26, 0.25);
+  /// El relleno de la roca hondo en la cueva (v2.1, `cuevas_v2.md` §7):
+  /// frío y suave, que deja leer paredes, techo y pilares a 30–40 u (oscura
+  /// pero legible, como la noche); antes (0,26; 0,28; 0,34) la caverna
+  /// grande se veía casi negra.
+  static final caveFill = vm.Vector3(0.62, 0.68, 0.85),
+      caveBounce = vm.Vector3(0.3, 0.29, 0.28);
 
   // Verde azulados (`lighting.md`, «Noche como BotW»; antes azul marino).
   static final _nightFill = NightLook.fill;
@@ -2498,10 +2503,20 @@ class WorldGame {
         );
       }
       fps.value = _frames / _frameTime;
-      if (qualityMode.value == QualityMode.auto &&
-          _autoQuality.sample(fps.value, _frameTime,
-              loading: _loadingPlanet || _config == null)) {
-        _applyScale(_autoQuality.scale);
+      if (qualityMode.value == QualityMode.auto) {
+        // Hondo en la cueva el cuadro es de la CPU (`cuevas_v2.md` §10):
+        // bajar la resolución no lo acelera y desenfoca la pared cercana.
+        // Ahí, resolución entera; al salir, vuelve el escalón automático.
+        if (deepCave > 0.5) {
+          _caveScaleHeld = true;
+          if (renderScale.value != 1) _applyScale(1);
+        } else if (_caveScaleHeld) {
+          _caveScaleHeld = false;
+          _applyScale(_autoQuality.scale);
+        } else if (_autoQuality.sample(fps.value, _frameTime,
+            loading: _loadingPlanet || _config == null)) {
+          _applyScale(_autoQuality.scale);
+        }
       }
       if (_config != null) hour.value = _cycle.localHour(_flight.up, _time);
       worstFrameMs.value = _worst * 1000;

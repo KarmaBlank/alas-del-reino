@@ -111,7 +111,8 @@ class DigChunkMesh {
       {this.touches = 0,
       this.buildUs = 0,
       Float32List? spots,
-      this.links = DigLinks.all})
+      this.links = DigLinks.all,
+      this.water})
       : spots = spots ?? Float32List(0);
   final int chunk;
   final Vector3 origin;
@@ -131,8 +132,105 @@ class DigChunkMesh {
   /// [spotCeiling]. Salen solo del campo (sin lo picado): iguales en todas
   /// las PCs y no se mueven al picar.
   final Float32List spots;
+  /// La superficie de los lagos de la sección (`cuevas_v2.md` §8), o
+  /// null.
+  final DigWater? water;
+
   int get triangleCount => indices.length ~/ 3;
   bool get isEmpty => indices.isEmpty;
+}
+
+/// La superficie del agua de los acuíferos en una sección (`cuevas_v2.md`
+/// §8), para `cave_pool.fmat`: posiciones relativas a [origin]; uv = el
+/// punto en el plano (u, cada 512 u vuelve a 0); color: r = 125 (sin
+/// orilla: el disco de la poza mide 1000 u), g y b = 100 (sin cascada), a
+/// = 0,3 hondo, 1 donde hay roca a menos de 0,6 u debajo (más claro).
+class DigWater {
+  DigWater(this.origin, this.positions, this.normals, this.colors, this.uvs,
+      this.indices);
+  final Vector3 origin;
+  final Float32List positions, normals, colors, uvs;
+  final Uint32List indices;
+}
+
+/// La superficie del agua en la rejilla [f] de una sección: un cuadro por
+/// celda entre columnas vecinas cuyas 4 esquinas están en la misma celda
+/// de acuífero, con el nivel dentro de las capas propias ([lo0]..[hi0]),
+/// a más de [CaveField.aquiferDry] u bajo el suelo ([b]) y con hueco al
+/// nivel en alguna esquina (las demás quedan dentro de la roca, que las
+/// tapa). [p0]..[p1]: las columnas propias (cada sección pone los cuadros
+/// de sus columnas hacia la siguiente).
+DigWater? _waterOf(CaveField field, Float64List f, Float64List b,
+    List<Vector3> dirs, int np, int p0, int p1, double lo, double layer,
+    double lo0, double hi0, double Function(int) uP, double Function(int) vP) {
+  final n = p1 - p0 + 2;
+  final level = Float64List(n * n), rho = Float64List(n * n);
+  final wet = Uint8List(n * n);
+  var any = false;
+  for (var q = 0; q < n; q++) {
+    for (var p = 0; p < n; p++) {
+      final k = (q + p0) * np + p + p0;
+      final d = dirs[k];
+      final l = field.waterLevel(d.x * lo, d.y * lo, d.z * lo);
+      level[q * n + p] = l;
+      if (l < lo0 || l >= hi0 || l > b[k] - CaveField.aquiferDry) {
+        level[q * n + p] = double.nan;
+        continue;
+      }
+      double at(double r) {
+        final x = (r - lo) / layer;
+        final i = x.floor().clamp(0, f.length ~/ (np * np) - 2);
+        final t = x - i;
+        return f[(i * np + q + p0) * np + p + p0] * (1 - t) +
+            f[((i + 1) * np + q + p0) * np + p + p0] * t;
+      }
+
+      if (at(l) <= 0) {
+        wet[q * n + p] = 1;
+        any = true;
+      }
+      rho[q * n + p] = at(l - 0.6) > 0 ? 1 : 0.3;
+    }
+  }
+  if (!any) return null;
+  final pos = <double>[], nor = <double>[], col = <double>[], uv = <double>[];
+  final idx = <int>[];
+  final vix = Int32List(n * n)..fillRange(0, n * n, -1);
+  Vector3? origin;
+  int vertex(int p, int q) {
+    final k = q * n + p;
+    if (vix[k] >= 0) return vix[k];
+    final d = dirs[(q + p0) * np + p + p0];
+    final w = d * level[k];
+    origin ??= Vector3((w.x / originGrid).roundToDouble() * originGrid,
+        (w.y / originGrid).roundToDouble() * originGrid,
+        (w.z / originGrid).roundToDouble() * originGrid);
+    final o = origin!;
+    pos.addAll([w.x - o.x, w.y - o.y, w.z - o.z]);
+    nor.addAll([d.x, d.y, d.z]);
+    col.addAll([125, 100, 100, rho[k]]);
+    final arc = field.sea * math.pi / 4;
+    uv.addAll([((uP(p + p0) + 1) * arc) % 512, ((vP(q + p0) + 1) * arc) % 512]);
+    return vix[k] = pos.length ~/ 3 - 1;
+  }
+
+  for (var q = 0; q < n - 1; q++) {
+    for (var p = 0; p < n - 1; p++) {
+      final a = q * n + p, b1 = a + 1, c = a + n, e = a + n + 1;
+      final l = level[a];
+      if (l.isNaN || level[b1] != l || level[c] != l || level[e] != l) {
+        continue;
+      }
+      if (wet[a] + wet[b1] + wet[c] + wet[e] == 0) continue;
+      final va = vertex(p, q), vb = vertex(p + 1, q);
+      final vc = vertex(p, q + 1), ve = vertex(p + 1, q + 1);
+      idx.addAll([va, vb, ve, va, ve, vc]);
+    }
+  }
+  if (idx.isEmpty) return null;
+  return DigWater(origin!, Float32List.fromList(pos), Float32List.fromList(nor),
+      Float32List.fromList(col), Float32List.fromList(uv),
+      Uint32List.fromList(idx));
 }
 
 /// Lo que se manda al isolate: el planeta, las secciones, sus vecinos y
@@ -327,10 +425,11 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
   final lo = radius + l0 * VoxelGrid.layer;
   final hi = lo + (nl - 1) * layer;
 
+  DigWater? water;
   DigChunkMesh empty([int links = DigLinks.none]) => DigChunkMesh(
       key, Vector3.zero(), Float32List(0), Float32List(0), Float32List(0),
       Float32List(0), Uint32List(0),
-      buildUs: watch.elapsedMicroseconds, links: links);
+      buildUs: watch.elapsedMicroseconds, links: links, water: water);
 
   // Suelo natural en cada punto de costado.
   final b = Float64List(np * np);
@@ -424,6 +523,12 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
       }
     }
   }
+  // El agua de los acuíferos (§8): solo con el campo de cuevas.
+  final ownLo = lo + (1 + pad) * layer, ownHi = ownLo + sl * layer;
+  water = field == null || !caves
+      ? null
+      : _waterOf(field, f, b, dirs, np, 1 + pad, pad + n, lo, layer, ownLo,
+          ownHi, uP, vP);
   if (pos0 == 0) return empty(DigLinks.all);
   if (neg0 == 0) return empty();
   // Los puntos propios de la sección: sin el borde (ni el faldón).
@@ -497,6 +602,9 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
   final pos = Float32List(vc * 3), nor = Float32List(vc * 3);
   final col = Float32List(vc * 4), uv = Float32List(vc * 2);
   final world = List<Vector3>.filled(vc, Vector3.zero());
+  // Para la roca por pendiente: cuánto bajo el suelo natural y el color
+  // de la piedra en cada vértice.
+  final belowV = Float64List(vc), rockV = Float32List(vc * 3);
   final uEdge0 = VoxelGrid.edge(i0), uEdge1 = VoxelGrid.edge(i0 + full);
   final vEdge0 = VoxelGrid.edge(j0), vEdge1 = VoxelGrid.edge(j0 + full);
   var touches = 0;
@@ -585,6 +693,15 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
       cr *= kr * caveRockShade.$1;
       cg *= kg * caveRockShade.$2;
       cb *= kb * caveRockShade.$3;
+    }
+    belowV[k] = inCave ? -1 : -above;
+    {
+      final (sr, sg, sb) = DigRules.color(DigMaterial.stone, g.color);
+      final (kr, kg, kb) = DigOres.wallShade(w.x, w.y, w.z);
+      rockV
+        ..[k * 3] = sr * kr
+        ..[k * 3 + 1] = sg * kg
+        ..[k * 3 + 2] = sb * kb;
     }
     col
       ..[k * 4] = cr
@@ -697,6 +814,24 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
       ..[k * 3] = v.x
       ..[k * 3 + 1] = v.y
       ..[k * 3 + 2] = v.z;
+    // Roca por pendiente (`cuevas_v2.md` §4): una pared de más de ~50°
+    // a más de 2 u bajo el suelo (barranco, boca, hoyo hondo) es piedra
+    // tallada, no pasto ni tierra; el pasto queda en el borde de arriba.
+    final below = belowV[k];
+    // Desde 2 u bajo el suelo (un hoyo del jugador sigue de su material).
+    if (below > 2) {
+      final w = world[k];
+      final len = w.length;
+      final slope = (v.x * w.x + v.y * w.y + v.z * w.z) / len;
+      final t = (1 - ((slope - 0.6) / 0.2).clamp(0.0, 1.0)) *
+          ((below - 2) / 1.0).clamp(0.0, 1.0);
+      if (t > 0) {
+        for (var c = 0; c < 3; c++) {
+          col[k * 4 + c] += (rockV[k * 3 + c] - col[k * 4 + c]) * t;
+        }
+        if (t > 0.5) col[k * 4 + 3] = 0.55;
+      }
+    }
   }
   final spots = lattice == null
       ? null
@@ -706,7 +841,8 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
       touches: touches,
       buildUs: watch.elapsedMicroseconds,
       spots: spots,
-      links: links);
+      links: links,
+      water: water);
 }
 
 /// Cuánto se corre al azar la pared de una cueva de ruido en cada punto

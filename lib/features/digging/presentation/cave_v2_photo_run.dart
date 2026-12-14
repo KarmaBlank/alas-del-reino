@@ -37,6 +37,11 @@ class _CaveV2PhotoRun {
   final _walkLow = _Frames('caminando a 0,7 de resolución (5 s)');
   final _walkNoHalo = _Frames('caminando sin la oclusión (5 s)');
 
+  /// La espera de la foto de ahora: mallas vistas y desde cuándo quieto.
+  int _shotBuilds = -1;
+  bool _discarded = false;
+  double _shotQuiet = 0, _shotWait = 0;
+
   /// Caminando: la suma de tick, render y draws de todos los cuadros y de
   /// los de más de 20 ms (¿qué los hace lentos?).
   final _lapSum = <String, double>{}, _lapSlow = <String, double>{};
@@ -156,6 +161,8 @@ class _CaveV2PhotoRun {
           return;
         }
         c.game.setHour(11);
+        // En 3.ª persona desde ya: la primera foto salía en 1.ª.
+        c.game.firstPersonView = false;
         _next();
       case 1:
         if (t < 3) return;
@@ -180,14 +187,19 @@ class _CaveV2PhotoRun {
           return;
         }
         final s = _plan[_shot];
-        // El viajero se queda ahí (la física no lo saca mientras se arma).
-        if (t < 3) _carry(s.stand);
+        // El viajero se queda ahí toda la foto: hasta que llegan las
+        // secciones de cueva el suelo de la superficie lo subiría.
+        _carry(s.stand);
         // El ave, a su lado (cada cuadro: su física la sacaría).
         final bird = _birdAt[_shot];
         if (bird != null) {
-          // Descansando (hay una compañera afuera) no se ve: se la llama.
-          if (t < 0.05) c.game.callBird();
+          // Guardada o descansando no se ve: se la invoca ahí (como con V;
+          // llamarla la traía volando desde lejos y no llegaba a la foto).
           final st = c.game.localState;
+          if (st.status != BirdStatus.tame && !st.mounted) {
+            final fwd = (s.look - bird)..normalize();
+            c.game.summonBird(bird, fwd);
+          }
           if (!st.mounted) {
             final delta = bird - st.bird.body.position;
             c.game.carryBird(delta);
@@ -204,7 +216,24 @@ class _CaveV2PhotoRun {
         // las cuevas de allá.
         final far = _shot > 0 &&
             _plan[_shot - 1].stand.distanceTo(s.stand) > 60;
-        final wait = _shot == 0 || far ? 16.0 : 8.0;
+        // Y hasta que se dejen de mallar secciones 2 s (a lo sumo 40 s).
+        if (c.sectionBuilds != _shotBuilds) {
+          _shotBuilds = c.sectionBuilds;
+          _shotQuiet = t;
+        }
+        final minWait = _shot == 0 || far ? 16.0 : 8.0;
+        if (t < 40 && (t < minWait || t - _shotQuiet < 2)) {
+          _shotWait = t + 1e-3;
+        }
+        final wait = _shotWait;
+        if (t > wait && t - dt <= wait && _shot == 0 && !_discarded) {
+          // La primera captura de la ventana sale vieja: una de descarte
+          // y la de verdad 8 s después (la ventana tarda en refrescarse).
+          _discarded = true;
+          _write('estado.txt', 'descarte');
+          _shotWait = t + 8;
+          return;
+        }
         if (t > wait && t - dt <= wait) {
           _lines.add('       ${s.name}: ${_sectionsLine()}');
           _write('estado.txt', s.name);
@@ -212,6 +241,8 @@ class _CaveV2PhotoRun {
         if (t > wait + 1.5) {
           _shot++;
           _at = _clock;
+          _shotWait = 0;
+          _shotQuiet = 0;
         }
       case 3:
         // Caminar 10 s por el piso de la caverna, ida y vuelta, con la
@@ -315,7 +346,10 @@ class _CaveV2PhotoRun {
         '(${(tris / 1000).toStringAsFixed(0)} mil triángulos); a la vista '
         '$shown sueltas (${(shownTris / 1000).toStringAsFixed(0)} mil); '
         'lotes ${c.batchesShown} de ${c.batchCount}; alcanzadas '
-        '${c.lastReached}';
+        '${c.lastReached}; con lago ${c.waterCount}; viajero a '
+        '${(_ground(c._me) - c._me.length).toStringAsFixed(1)} u bajo el '
+        'suelo, ${c.game.localState.rider.mode.name}, ocupación '
+        '${c._occ.length}${c._occBusy ? ' (pidiendo)' : ''}';
   }
 
   // ── Dónde ──────────────────────────────────────────────────────────
@@ -619,8 +653,10 @@ class _CaveV2PhotoRun {
         standM + side * 1.0;
     _plan.add((
       name: 'caverna_montura_3a',
-      eye: standM - across * 4.5 - side * 1.5 + up * 2.2,
-      look: standM + across * 6 + up * 1.2,
+      // Mirando al viajero (el ave a su lado), de atrás y un poco arriba:
+      // un bulto del piso no lo tapa.
+      eye: standM - across * 5 - side * 1.5 + up * 3.2,
+      look: standM + side * 0.5 + up * 0.9,
       lamp: standM + up * 1.3,
       stand: standM,
     ));
@@ -661,16 +697,20 @@ class _CaveV2PhotoRun {
     if (mouth != null) {
       final e = mouth.mouth;
       final u = e.normalized();
-      final inward = (mouth.hall.center - e)..sub(u * (mouth.hall.center - e).dot(u));
-      inward.normalize();
-      final sideDir = u.cross(inward)..normalize();
-      // Ladera abajo y de costado: se ve la boca en la cara de la loma.
-      final spot = (e - inward * 9 + sideDir * 4).normalized();
-      final eye = spot * (c.surfaceAt(spot) + 2.2);
+      // De frente, a 24 u ladera abajo y a la altura de los ojos: el arco
+      // tiene que leerse «cueva» sin pensarlo (`cuevas_v2.md` §4).
+      // Si a 24 u sube el otro lado del valle, más cerca (hasta 10 u).
+      var spot = (e - mouth.inward * 24).normalized();
+      for (var back = 24.0; back >= 10; back -= 2) {
+        spot = (e - mouth.inward * back).normalized();
+        if (c.surfaceAt(spot) <= e.length + 2) break;
+      }
+      final eye = spot *
+          math.max(c.surfaceAt(spot) + 1.7, e.length + mouth.arch * 0.8);
       _plan.add((
         name: 'boca_grande',
         eye: eye,
-        look: e - u * 0.5,
+        look: e + u * (mouth.arch * 0.9),
         lamp: null,
         stand: spot * c.surfaceAt(spot),
       ));
@@ -684,17 +724,19 @@ class _CaveV2PhotoRun {
     }
     if (ravine != null) {
       final mid = ((ravine.from + ravine.to) * 0.5).normalized();
-      final g = c.surfaceAt(mid);
+      // El suelo de arriba (surfaceAt en el medio da el fondo).
+      final g = c._baseAtDir(mid);
       final along = (ravine.to - ravine.from)..normalize();
       final across2 = mid.cross(along)..normalize();
       // El viajero en el borde (así se arma lo de alrededor); la cámara
       // alta, de costado, mirando hacia el medio y abajo.
       final lip = (mid * g + across2 * (ravine.width * 0.5 + 3)).normalized();
-      final eye = mid * (g + 38) + across2 * 30 - along * 20;
+      // Casi encima, un poco de costado: el fondo tiene que verse.
+      final eye = mid * (g + 42) + across2 * 14 - along * 18;
       _plan.add((
         name: 'barranco_aire',
         eye: eye,
-        look: mid * (g - 6),
+        look: mid * (g - ravine.depth * 0.8),
         lamp: null,
         stand: lip * c.surfaceAt(lip),
       ));
@@ -705,6 +747,62 @@ class _CaveV2PhotoRun {
     } else {
       _lines.add('ojo    Ningún barranco cerca');
     }
+    _planLake(center);
+  }
+
+  /// La foto del lago (parte 2, `cuevas_v2.md` §8): el punto de agua con
+  /// más hueco encima a menos de 80 u de la caverna, mirado desde 2,5 u
+  /// sobre el agua y 6 u atrás.
+  void _planLake(vm.Vector3 center) {
+    final up = center.normalized();
+    final (e1, e2) = CavernDecor.axes(up);
+    vm.Vector3? best;
+    var bestRoom = 0.0;
+    for (var a = -40; a <= 40; a++) {
+      for (var b = -40; b <= 40; b++) {
+        final d = (center + e1 * (a * 2.0) + e2 * (b * 2.0)).normalized();
+        final g = _ground(d);
+        final l = _f.waterLevel(d.x * g, d.y * g, d.z * g);
+        if (!l.isFinite || l > g - CaveField.aquiferDry) continue;
+        final p = d * l;
+        if (_solid(p)) continue;
+        var room = 0.0;
+        for (var s = 0.5; s < 12; s += 0.5) {
+          if (_solid(p + d * s)) break;
+          room = s;
+        }
+        if (room > bestRoom) {
+          bestRoom = room;
+          best = p;
+        }
+      }
+    }
+    if (best == null || bestRoom < 3) {
+      _lines.add('ojo    Ningún lago cerca de la caverna');
+      return;
+    }
+    final u = best.normalized();
+    final (f1, _) = CavernDecor.axes(u);
+    // Atrás, donde haya hueco a 2,5 u sobre el agua.
+    var eye = best + u * 2.5;
+    for (var k = 0; k < 8; k++) {
+      final dir = f1 * math.cos(k * math.pi / 4) +
+          u.cross(f1) * math.sin(k * math.pi / 4);
+      final e = best + u * 2.5 - dir * 6;
+      if (!_solid(e)) {
+        eye = e;
+        break;
+      }
+    }
+    _plan.add((
+      name: 'lago',
+      eye: eye,
+      look: best,
+      lamp: eye,
+      stand: _floorAt(eye) ?? best,
+    ));
+    _lines.add('bien   Lago a ${best.distanceTo(c._me).toStringAsFixed(0)} u '
+        'de la caverna, ${bestRoom.toStringAsFixed(1)} u de hueco encima');
   }
 
   // ── Herramientas ───────────────────────────────────────────────────

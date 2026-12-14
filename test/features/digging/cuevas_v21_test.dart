@@ -107,20 +107,41 @@ void main() {
       }
     });
 
-    test('la boca abre la ladera, abocinada (túnel de 4,8 a 7 u)', () {
+    test('la boca: en ladera de más de 25°, un arco de 6–8 u de alto con '
+        'roca encima y piso parejo', () {
       for (final b in bigs) {
         for (final m in b.mouths) {
-          final g = ground(m.mouth.normalized());
-          // La primera esfera, medio afuera del suelo.
-          expect(g - m.mouth.length, lessThan(2));
-        }
-        for (final m in b.mouths) {
-          final first = b.ops.firstWhere((o) => o.center == m.mouth);
-          // Abocinada: × [DigCaves.bigFlare] en la boca.
-          expect(first.radius * 2,
-              inInclusiveRange(
-                  0.85 * 2 * DigCaves.bigMinRadius * DigCaves.bigFlare,
-                  2 * DigCaves.bigMaxRadius * DigCaves.bigFlare));
+          expect(m.slope, greaterThanOrEqualTo(DigCaves.bigSlope));
+          expect(2 * m.arch, inInclusiveRange(6, 8));
+          final up = m.mouth.normalized();
+          double dens(Vector3 p) => DigOps.densityWith(
+              ground(p.normalized()), p.x, p.y, p.z, b.ops,
+              caves: field);
+          // Bajo el arco: hueco hasta casi su alto; encima, roca.
+          for (final s in [2.0, 4.0]) {
+            final p = m.mouth + m.inward * s;
+            final pu = p.normalized();
+            expect(dens(p + pu * 0.6), lessThan(0), reason: 'piso libre');
+            expect(dens(p + pu * (1.6 * m.arch)), lessThan(0),
+                reason: 'alto del arco');
+            expect(dens(p + pu * (2 * m.arch + 1.2)), greaterThan(0),
+                reason: 'techo de roca');
+          }
+          // El piso, parejo: a 1 u de cada lado del medio, casi a la misma
+          // altura (±0,5 u).
+          final side = up.cross(m.inward)..normalize();
+          double floorAt(Vector3 p) {
+            final u = p.normalized();
+            for (var z = 2.0; z > -3; z -= 0.05) {
+              if (dens(p + u * z) > 0) return z;
+            }
+            return -3;
+          }
+
+          final mid = m.mouth + m.inward * 3;
+          final f0 = floorAt(mid);
+          expect(floorAt(mid + side * 1.2), closeTo(f0, 0.5));
+          expect(floorAt(mid - side * 1.2), closeTo(f0, 0.5));
         }
       }
     });
@@ -160,12 +181,12 @@ void main() {
       expect(near / land, greaterThan(0.97));
     });
 
-    test('barrancos de 4–10 u de ancho y 30–60 u de hondo, a cielo abierto',
+    test('barrancos de 8–16 u de ancho y 22–40 u de hondo (el fondo se ve desde el aire), a cielo abierto',
         () {
       expect(ravines.length, greaterThan(3));
       var deep = 0;
       for (final r in ravines) {
-        expect(r.width, inInclusiveRange(4, 10));
+        expect(r.width, inInclusiveRange(DigCaves.ravineMinWidth, DigCaves.ravineMaxWidth));
         expect(r.depth, lessThanOrEqualTo(DigCaves.ravineMaxDepth));
         if (r.depth >= DigCaves.ravineMinDepth) deep++;
       }

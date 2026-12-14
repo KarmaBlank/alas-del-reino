@@ -37,8 +37,12 @@ class GlowCluster {
   /// Para promediar mientras se arma.
   final Vector3 _sum = Vector3.zero(), _up = Vector3.zero();
 
-  /// Alcance (u): más plantas, más lejos llega (3,5..6).
-  double get range => math.min(6.0, 3.5 + 0.8 * (count - 1));
+  /// Alcance (u): más plantas, más lejos llega (3,5..6; las de cueva
+  /// 6..10, así alumbran la roca de alrededor y no solo el piso,
+  /// `cuevas_v2.md` §7).
+  double get range => alwaysOn
+      ? math.min(10.0, 6 + 1.0 * (count - 1))
+      : math.min(6.0, 3.5 + 0.8 * (count - 1));
 
   /// Intensidad a pleno (el brillo de la planta ya aparte): crece con la
   /// raíz de cuántas son (un racimo no es tres veces una).

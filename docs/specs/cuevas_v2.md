@@ -105,33 +105,63 @@ hunde, el pasto se corta, la lluvia, la física y el guardado andan igual.
 números al azar que la red de §16, que así no cambia; van en el mismo
 `DigCave` de la región):
 
-- **Bocas grandes.** La región (~400 u) se parte en 2 × 2 celdas; cada
-  una tiene una boca con 0,9: la ladera más empinada de 12 puntos (en lo
-  llano, una rampa para cualquier lado), a más de 12 u sobre el mar. De
-  ahí un túnel de esferas de **2,4–3,5 u de radio** (4,8–7 u de ancho)
-  entra a la loma y baja (el gusano de §16) hasta una **sala grande** a
-  18 u en el plano: un elipsoide de 11–14 u de radio (22–28 u de ancho)
-  y ~6,5 u de medio alto, con el techo a 4 u bajo el suelo en todo su
-  ancho, con su forma (lóbulos, cúpulas y 1–2 columnas) y su adorno (poza,
-  cascada, hongos). Si no cabe, más baja (nunca de menos de 21 u de
-  ancho); si el túnel da más de 32 u de camino, no hay boca. Desde la
-  sala, una bajada de 2,2 u de radio al hueco del ruido más cercano
-  (`descentGoal`). Con la semilla 42: ~1,9 bocas por región, camino
-  mediano 21 u.
-- **Barrancos.** Con 0,6 por región, en el punto más alto de 6 del medio
-  (a más de 25 u sobre el mar): una grieta de **4–10 u** de ancho arriba,
-  **30–60 u** de hondo al medio (menos en las puntas y nunca a menos de
-  2 u del mar) y 45–90 u de largo (serpentea un poco). Por estación (cada
-  0,6 del ancho) se apilan esferas desde el suelo (medio afuera) hasta el
-  fondo, más angostas abajo (60 % menos) y corridas a los costados en
-  cada capa: la pared queda áspera. Corta las cuevas de ruido: desde el
-  aire se ve el queso en las paredes. Con la semilla 42, en 1 de cada 4
-  regiones (los demás caen en tierra baja).
+- **Bocas grandes** (revisión v2.1 del dueño: «que se lea cueva de un
+  vistazo», como la foto de referencia 06). La región (~400 u) se parte
+  en 2 × 2 celdas; en cada una se buscan los puntos de **más de 25°**
+  (`bigSlope` 0,47) entre 64 al azar (a más de 12 u sobre el mar) y se
+  prueban los 12 más empinados en orden hasta que uno sirve:
+  - **un umbral parejo**: el piso de la boca es un radio fijo (al pie de
+    la cara, o hundido 1,5 o 3 u, `bigSink`, si así hay techo); entra
+    **casi horizontal**;
+  - **un arco de 6–8 u de alto** (`bigArchMin`–`bigArchMax` de medio
+    alto) que en los últimos 8 u (`bigArchFan`) se cierra en abanico al
+    túnel de 4,8–7 u de ancho; esferas de bóveda más un elipsoide chato
+    que deja el piso plano;
+  - **techo de roca**: en todo el abanico hay al menos 2,5 u de roca
+    sobre el arco (`bigArchRoof`), sin hueco del ruido en el techo ni bajo
+    el umbral, y sin otro túnel de la región (el barranco se arma antes)
+    que pase por arriba o por debajo;
+  - **de frente, despejada**: 3–15 u delante del umbral (`bigFront`) el
+    suelo no sube más de 3 u sobre el piso: una ladera de verdad, no un
+    escalón al fondo de un pozo.
+  Si ninguno sirve, la celda no tiene boca. Del abanico, el túnel (el
+  gusano de §16) baja a una **sala grande** a 12 u en el plano
+  (`bigReach`): un elipsoide de 11–14 u de radio y ~6,5 u de medio alto,
+  con el techo a 4 u bajo el suelo, su forma (lóbulos, cúpulas y 1–2
+  columnas) y su adorno (poza, cascada, hongos); si el camino pasa de
+  38 u (`bigPath`), no hay boca. Desde la sala, una bajada de 2,2 u de
+  radio al hueco del ruido más cercano (`descentGoal`).
+- **Sin láminas de pasto en el arco.** El terreno de alturas se hunde
+  12 u bajo los trozos picados; en un acantilado el suelo de arriba,
+  hundido, quedaba en el aire del arco, y los triángulos con alfa a
+  medias asomaban como láminas verdes. Ahora el parche **no dibuja los
+  triángulos que tocan un vértice hundido** (caen todos dentro de los
+  trozos de voxels, que dibujan su suelo). Y el pasto se esconde también
+  donde las operaciones de las cuevas (no solo las del pico) abren el
+  suelo (`DigController._caveCutsGrass`, el centro de la tesela y 4
+  puntos a 2,5 u).
+- **Barrancos** (revisión v2.1: paredes de roca y una sola forma). Con
+  0,6 por región, en el punto más alto de 6 del medio (a más de 25 u
+  sobre el mar): una grieta de **8–16 u** de ancho arriba y **22–40 u** de
+  hondo al medio (menos en las puntas y nunca a menos de 2 u del mar),
+  45–90 u de largo; así **el fondo se ve desde el aire**. Es una sola
+  forma, sin escalones: el ancho varía suave a lo largo (senos), cada
+  estación (paso de 1,2–2,5 u) apila esferas más angostas abajo (65 %
+  menos, `q^1,2`), con un vaivén suave a los costados (paredes con
+  **voladizos**) y una **cornisa** de un lado al 35–55 % de la hondura.
+  Se arma antes que las bocas de la región. Corta las cuevas de ruido:
+  desde el aire se ve el queso en las paredes.
+- **Roca por pendiente** (`dig_chunk_mesher`): en lo picado a más de 2 u
+  bajo el suelo natural, la pared de más de ~50° (normal contra el
+  «arriba» del lugar: 0,6–0,8) pasa al color de la piedra × su sombra de
+  pared; el pasto queda solo en el borde de arriba. Por encima de 2 u no
+  (un hoyo de arena de pico seguía siendo de arena).
 - Las esferas de las bocas grandes y los barrancos son **de paso**
   (fuerza `DigCaves.passage` = 1): pasan de `CavernDecor.hallFrom` pero no
   son salas (sin poza ni cascada propias).
 - **Ningún lugar a más de ~300 u de una boca grande**: en un bloque de
-  6 × 6 regiones de la semilla 42, el 99,7 % de la tierra (p95: ~200 u).
+  6 × 6 regiones de la semilla 42, más del 97 % de la tierra (la prueba;
+  con las bocas de antes, sin techo ni umbral exigidos, era el 99,7 %).
 - La red de §16 pasa a ser lo menor: `networkChance` 0,9 → 0,5.
 - En el fondo de un barranco la neblina oscura y la cáscara no se
   prenden (`deepCave` × el techo de roca de `coverAt`): se ve el cielo.
@@ -304,6 +334,20 @@ cámara está más de 2 u debajo de él (`DigController.rainRoofFor`).
     `bounce_color`, que van como emisivo y no pasan por
     `environmentIntensity`): hondo en la cueva se cambian por un gris
     oscuro (`WorldGame.caveFill` 0,12; 0,13; 0,16 y `caveBounce` 0,07; 0,065; 0,06: el techo y los pilares se leen apenas).
+- **Luz de cueva, segunda vuelta** (v2.1: «oscura pero legible, como
+  BotW»; con lo de arriba la caverna se veía casi negra a 20 u). Hondo en
+  la cueva el relleno es frío y suave (`caveFill` 0,62; 0,68; 0,85 y
+  `caveBounce` 0,3; 0,29; 0,28): paredes, techo y pilares se leen a
+  30–40 u. La neblina queda pero no tapa: gris azulada (0,045; 0,058;
+  0,085), desde 16 u con densidad 0,03 (a 40 u tapa la mitad). La
+  cáscara pasa a 26 u y las secciones de cueva a 24 u en el plano (18
+  abajo, 20 arriba). Los hongos alumbran la roca de alrededor: el
+  alcance de un grupo de cueva es 6 + 1 por hongo (hasta 10 u; los de
+  afuera, 3,5 + 0,8, hasta 6).
+- **Sin borroso bajo tierra.** Lo borroso era la calidad automática: los
+  cuadros pesados por CPU le bajaban la escala del render. Hondo en la
+  cueva (`deepCave` > 0,5) la escala queda en 1; al salir vuelve la que
+  tenía (`WorldGame._caveScaleHeld`).
 - **Hongos y flores con luz real** (4/8/12 luces, como los de las redes):
   en los **puntos de piso** de cada sección. El isolate los busca en la
   densidad **sin lo picado** (no se mueven al picar): una columna al azar
@@ -321,10 +365,25 @@ cámara está más de 2 u debajo de él (`DigController.rainRoofFor`).
 
 ## 8. Acuíferos (parte 2)
 
-Cada celda del subsuelo de 64 × 64 u (en el plano) y 24 u de alto tiene su
-propio nivel de agua (de la semilla). Un hueco de ruido bajo ese nivel se
-llena: lagos dentro de las cavernas con el agua de las pozas de §15.3.
-Bajo el mar, el nivel es el del mar. Una celda puede no tener agua.
+Lo pedido: celdas de 64 × 64 × 24 u con su nivel. **Lo hecho (desvío a
+propósito):** una celda de **64 u en el plano** (`CaveField.aquiferCell`,
+la cara del cubo partida en `round(π/2 · mar / 64)`), con **un nivel** de
+la semilla: con 0,55 (`aquiferOdds`) tiene agua, a −40..+25 u del mar
+(`aquiferLow`/`aquiferHigh`). Sin el alto de 24 u: un nivel por columna
+alcanza para lagos y evita agua colgando entre dos capas.
+
+- **Diques.** Donde dos celdas vecinas tienen niveles distintos, a menos
+  de 1,5 u del borde (`damWidth`) hay roca hasta el más alto de los dos
+  más 0,5 u (`CaveField.dammed`, en el campo y en la rejilla): el agua no
+  se pasa de una celda a otra. Con niveles iguales no hace falta.
+- **La superficie** (`DigWater`, `_waterOf` en el isolate): un cuadro por
+  celda de la sección cuyas 4 esquinas comparten nivel, con el nivel en
+  las capas de la sección, más de 16 u (`aquiferDry`) bajo el suelo y
+  aire en alguna esquina. Se dibuja con `cave_pool.fmat` (el agua de las
+  pozas de §15.3: `glow` 0,55; 0,5; 1) en un nodo `lago-cueva` por
+  sección, que se esconde con la sección (cono, alcance, oclusión).
+- **Nadable** (siguiente paso): `DigController.caveWaterLevelAt(p)` a
+  `inWater` y a la vista bajo el agua.
 
 ## 9. Menas (parte 2)
 

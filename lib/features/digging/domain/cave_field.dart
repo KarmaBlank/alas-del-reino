@@ -2,6 +2,9 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter_scene/noise.dart';
+import 'package:vector_math/vector_math.dart';
+
+import 'voxel_grid.dart';
 
 /// Las cuevas v2 (`cuevas_v2.md` §3): queso, espagueti y fideos como un
 /// campo 3D que sale solo de la semilla. Dart puro: lo mismo en el hilo
@@ -250,7 +253,102 @@ class CaveField {
         t[r] += v[r] * w;
       }
     }
-    return airFrom(t, 0, depth, ground);
+    return dammed(airFrom(t, 0, depth, ground), x, y, z, len);
+  }
+
+  // ── Acuíferos (§8) ─────────────────────────────────────────────────
+
+  /// El lado de una celda de acuífero en el plano (u): cada una tiene su
+  /// nivel de agua, o ninguno.
+  static const aquiferCell = 64.0;
+
+  /// Qué parte de las celdas tiene agua.
+  static const aquiferOdds = 0.55;
+
+  /// El nivel, entre [aquiferLow] y [aquiferHigh] u del mar.
+  static const aquiferLow = -40.0, aquiferHigh = 25.0;
+
+  /// Sin agua a menos de [aquiferDry] u bajo el suelo (ni en las bocas).
+  static const aquiferDry = 16.0;
+
+  /// El dique entre dos celdas de nivel distinto: roca hasta el nivel más
+  /// alto en [damWidth] u de cada lado del borde (si no, el agua de la
+  /// alta quedaría colgando sobre el hueco de la baja).
+  static const damWidth = 1.5;
+
+  late final int _aquifers = (math.pi / 2 * sea / aquiferCell).round();
+
+  /// El nivel de la celda (i, j) de la cara [face] (un radio), o −∞.
+  double _levelOf(int face, int i, int j) {
+    if (i < 0 || j < 0 || i >= _aquifers || j >= _aquifers) {
+      return double.negativeInfinity;
+    }
+    var h = (seed * 0x2545F491 ^ face * 0x6C8E9CF5 ^ i * 0x45D9F3B ^
+            j * 0x119DE1F3) &
+        0x7FFFFFFF;
+    h = ((h >> 16) ^ h) * 0x45D9F3B & 0x7FFFFFFF;
+    h = ((h >> 16) ^ h) * 0x45D9F3B & 0x7FFFFFFF;
+    h = (h >> 16) ^ h;
+    final a = (h & 0x7FFF) / 0x7FFF, b = ((h >> 15) & 0x7FFF) / 0x7FFF;
+    if (a >= aquiferOdds) return double.negativeInfinity;
+    return sea + aquiferLow + (aquiferHigh - aquiferLow) * b;
+  }
+
+  double _qx = double.nan, _qy = 0, _qz = 0;
+  double _qLevel = 0, _qDam = 0;
+
+  /// El nivel y el dique de la dirección de (x, y, z) (el último se
+  /// recuerda: al mallar se pregunta capa por capa en la misma columna).
+  void _aquifer(double x, double y, double z, double len) {
+    final dx = x / len, dy = y / len, dz = z / len;
+    // Con tolerancia: x / |p| cambia en el último bit de capa a capa (dos
+    // columnas vecinas difieren en ~1e-5).
+    if ((dx - _qx).abs() < 1e-9 &&
+        (dy - _qy).abs() < 1e-9 &&
+        (dz - _qz).abs() < 1e-9) {
+      return;
+    }
+    _qx = dx;
+    _qy = dy;
+    _qz = dz;
+    final f = VoxelGrid.faceUv(Vector3(dx, dy, dz));
+    final cu = (f.u + 1) / 2 * _aquifers, cv = (f.v + 1) / 2 * _aquifers;
+    final i = cu.floor(), j = cv.floor();
+    final level = _levelOf(f.face, i, j);
+    var dam = double.negativeInfinity;
+    // El borde de la celda, en u (aproximado: la celda mide ~aquiferCell).
+    final du = (cu - i) * aquiferCell, dv = (cv - j) * aquiferCell;
+    void side(bool near, int ni, int nj) {
+      if (!near) return;
+      final other = _levelOf(f.face, ni, nj);
+      if (other != level) dam = math.max(dam, math.max(other, level));
+    }
+
+    side(du < damWidth, i - 1, j);
+    side(aquiferCell - du < damWidth, i + 1, j);
+    side(dv < damWidth, i, j - 1);
+    side(aquiferCell - dv < damWidth, i, j + 1);
+    _qLevel = level;
+    _qDam = dam;
+  }
+
+  /// El nivel del agua en la dirección de (x, y, z) (un radio; −∞ sin
+  /// agua). Hay agua donde hay hueco bajo ese nivel y a más de
+  /// [aquiferDry] u bajo el suelo.
+  double waterLevel(double x, double y, double z) {
+    final len = math.sqrt(x * x + y * y + z * z);
+    _aquifer(x, y, z, len);
+    return _qLevel;
+  }
+
+  /// [air] con el dique del acuífero: roca bajo su tope (con 0,5 u de
+  /// margen) cerca del borde entre dos celdas de nivel distinto.
+  double dammed(double air, double x, double y, double z, double len) {
+    if (air <= 0) return air;
+    _aquifer(x, y, z, len);
+    final top = _qDam + 0.5;
+    if (len >= top) return air;
+    return math.min(air, len - top);
   }
 
   /// El vértice del medio y los 3 pesos del B-spline cuadrático en [f] (en
@@ -324,6 +422,6 @@ class CaveLattice {
         t[r] += v[o + r] * w;
       }
     }
-    return field.airFrom(t, 0, depth, ground);
+    return field.dammed(field.airFrom(t, 0, depth, ground), x, y, z, len);
   }
 }

@@ -19,6 +19,7 @@ import '../../flight/domain/flight_state.dart';
 import '../../inventory/domain/inventory.dart';
 import '../../inventory/domain/item_catalog.dart';
 import '../../mount/data/mesh_arrays.dart';
+import '../../mount/domain/ride.dart' show BirdStatus;
 import '../../planet/domain/biome.dart';
 import '../../player/domain/traveler_body.dart';
 import '../../resources/data/cave_glow.dart';
@@ -300,6 +301,7 @@ class DigController {
     lap('trozos');
     _stepFades(dt);
     _stepBatches();
+    _stepWater();
     lap('fundidos');
     _updateHoles();
     lap('hoyos');
@@ -330,6 +332,7 @@ class DigController {
     _ops = DigOps(_radius);
     for (final c in _secs.values) {
       if (c.node != null) root.remove(c.node!);
+      if (c.water != null) root.remove(c.water!);
     }
     for (final n in [..._fadingIn.keys, ..._fadingOut.keys]) {
       root.remove(n);
@@ -350,6 +353,7 @@ class DigController {
     _secs.clear();
     _occ.clear();
     _field = CaveField.of(seed, _radius);
+    _loadWater();
     _chunks.clear();
     _wanted.clear();
     _damage.clear();
@@ -1244,6 +1248,8 @@ class DigController {
 
   void _setCavesNow(Set<(int, int, int)> regions) {
     _caveRegions = regions;
+    // Las bocas y barrancos nuevos cortan el pasto (v2.1).
+    _grassDirty = true;
     // En orden de región: igual en todas las máquinas.
     final sorted = regions.toList()
       ..sort((a, b) => a.$1 != b.$1
@@ -1307,7 +1313,7 @@ class DigController {
   /// tapa el cielo y la superficie (que desde abajo no se dibujan) más
   /// allá de las secciones cargadas ([caveSecRange]); la neblina de la
   /// cueva (`WorldGame.caveFogColor`) la funde con la roca.
-  static const shellRadius = 18.0;
+  static const shellRadius = 26.0;
 
   Node? _shell;
 
@@ -1396,6 +1402,14 @@ class DigController {
       final show = visible(c, reach, on || !sec.byOps) &&
           (reached == null || reached.contains(e.key));
       if (node.visible != show) node.visible = show;
+    }
+    for (final e in _secs.entries) {
+      final w = e.value.water;
+      if (w == null) continue;
+      final c = e.value.center ??= _sectionCenter(e.key);
+      final show = visible(c, reach, true) &&
+          (reached == null || reached.contains(e.key));
+      if (w.visible != show) w.visible = show;
     }
     for (final b in _batches.values) {
       final node = b.node;
@@ -1564,6 +1578,10 @@ class DigController {
     if (sec.byOps || sec.byCave) return;
     _secs.remove(key);
     if (sec.spots.isNotEmpty) _glowDirty = true;
+    if (sec.water != null) {
+      root.remove(sec.water!);
+      sec.water = null;
+    }
     // En su lote: sale de él (está al borde del alcance, tras la cáscara o
     // la neblina).
     if (sec.inBatch) {
@@ -1759,7 +1777,7 @@ class DigController {
 
   /// Alcance de las secciones de cueva: en el plano y hacia abajo y arriba
   /// del viajero (u). Se sueltan [caveSecKeep] u más lejos.
-  static const caveSecRange = 20.0, caveSecDown = 16.0, caveSecUp = 18.0;
+  static const caveSecRange = 24.0, caveSecDown = 18.0, caveSecUp = 20.0;
   static const caveSecKeep = 12.0;
 
   /// Hondura (u bajo el suelo natural) desde la que se cargan.
@@ -2072,6 +2090,7 @@ class DigController {
     c.built = true;
     c.tris = m.triangleCount;
     c.links = m.links;
+    _setWater(c, m.water);
     if (c.spots.isNotEmpty || m.spots.isNotEmpty) _glowDirty = true;
     c.spots = m.spots;
     if (c.byCave && m.touches != 0) _flood(key, m.touches);
@@ -2123,6 +2142,64 @@ class DigController {
       game.terrain?.setSinks(_meshedChunks());
     }
     _groundCache.clear();
+  }
+
+  // ── Lagos de los acuíferos (`cuevas_v2.md` §8) ──────────────────────
+
+  PreprocessedMaterial? _waterMat;
+  bool _waterLoading = false;
+
+  /// Cuántas secciones tienen lago (para medir).
+  int get waterCount => _secs.values.where((s) => s.water != null).length;
+
+  void _setWater(_Section c, DigWater? w) {
+    final old = c.water;
+    c.water = null;
+    if (old != null) root.remove(old);
+    if (w == null) return;
+    final mat = _waterMat;
+    if (mat == null) {
+      _loadWater();
+      // Vuelve a mallarse cuando esté el material.
+      c.stale = true;
+      return;
+    }
+    final node = Node(
+      name: 'lago-cueva',
+      mesh: Mesh(
+          MeshGeometry.fromArrays(
+            positions: w.positions,
+            normals: w.normals,
+            colors: w.colors,
+            texCoords: w.uvs,
+            indices: w.indices,
+            retainCpuData: false,
+          ),
+          mat),
+    )
+      ..position = w.origin
+      ..shadowCastingMode = ShadowCastingMode.off;
+    root.add(node);
+    c.water = node;
+    _culledCount = -1;
+  }
+
+  Future<void> _loadWater() async {
+    if (_waterLoading) return;
+    _waterLoading = true;
+    final m = await loadFmatMaterial('assets/materials/cave_pool.fmat');
+    m.parameters
+      ..setVec3('glow', vm.Vector3(0.55, 0.5, 1))
+      ..setFloat('fade', 1);
+    _waterMat = m;
+  }
+
+  void _stepWater() {
+    final m = _waterMat;
+    if (m == null) return;
+    m.parameters
+      ..setFloat('time', _clock % 1000)
+      ..setVec3('camera', game.cameraPosition);
   }
 
   // ── Lotes de secciones de cueva (`cuevas_v2.md` §5) ─────────────────
@@ -2356,7 +2433,34 @@ class DigController {
 
   /// Sin hierba en lo picado, aplanado o sumado (`picar.md` §1).
   bool _grassHidden(vm.Vector3 center) =>
-      _ops?.bareAt(center, except: _inShader) ?? false;
+      (_ops?.bareAt(center, except: _inShader) ?? false) ||
+      _caveCutsGrass(center);
+
+  /// Una boca grande o un barranco (las operaciones de las cuevas, no las
+  /// del pico que recorta el shader) abre el suelo en la tesela: sin
+  /// pasto parado en el aire dentro del arco (v2.1). Mira el centro y
+  /// cuatro puntos a 2,5 u.
+  bool _caveCutsGrass(vm.Vector3 center) {
+    final len = center.length;
+    if (len < 1) return false;
+    final up = center / len;
+    final f = VoxelGrid.faceUv(up);
+    final list = _opsOf(VoxelGrid.chunkAtUv(f.face, f.u, f.v));
+    if (list.isEmpty) return false;
+    final cut = [
+      for (final o in list)
+        if (!_inShader.contains(o)) o
+    ];
+    if (cut.isEmpty) return false;
+    final (e1, e2) = CavernDecor.axes(up);
+    for (final (a, b) in const [(0.0, 0.0), (2.5, 0.0), (-2.5, 0.0), (0.0, 2.5), (0.0, -2.5)]) {
+      final d = (up * len + e1 * a + e2 * b).normalized();
+      final g = _baseAtDir(d);
+      final p = d * (g - 0.4);
+      if (DigOps.densityWith(g, p.x, p.y, p.z, cut) < 0) return true;
+    }
+    return false;
+  }
 
   /// Las operaciones que recorta el shader de la hierba brizna a brizna:
   /// las [DigOps.shaderSlots] más cercanas (las demás esconden la tesela).
@@ -2608,6 +2712,9 @@ class _Section {
 
   /// Qué lados se unen por aire ([DigLinks]; todos hasta que se malla).
   int links = DigLinks.all;
+
+  /// La superficie de sus lagos (`cuevas_v2.md` §8), o null.
+  Node? water;
 
   void mark() {
     stale = true;
