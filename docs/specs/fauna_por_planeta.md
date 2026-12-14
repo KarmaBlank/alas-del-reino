@@ -243,6 +243,41 @@ física** donde se dibuja, con una cache por celda de 0,5 u. Además:
 
 Va con foto de lado junto al viajero.
 
+### 8.1 F1: lo que quedó hecho (2026-12-14)
+
+**Suelo** (`animal_agent.dart`):
+- El animal pregunta el suelo **en cada paso** en que se mueve. La caché
+  es por animal: si se movió menos de 0,01 u desde la última consulta, no
+  pregunta. Así, quieto o durmiendo, no cuesta nada.
+- Se probó la caché por celda de 0,5 u, interpolando las esquinas. En
+  lomas empinadas dejaba al animal 0,017 u bajo el suelo, así que se
+  descartó.
+- Al subir, la altura sigue al suelo al instante; al bajar, se suaviza
+  apenas. Puede quedar un pelo por encima del suelo, nunca por debajo.
+- Si el suelo devuelve NaN (sección sin mallar), el animal no avanza:
+  vuelve a donde estaba y da la vuelta.
+- El agua se sigue mirando a 5 Hz (2,5 Hz si está lejos y tranquilo).
+- Prueba (`fauna_suelo_test.dart`): conejo, ciervo y uro huyendo 20 s
+  por lomas de 3 u, a 30, 60 y 144 Hz. Nunca quedan más de 0,01 u bajo
+  el suelo.
+
+**Tamaños.** Se miden contra el viajero **dibujado**:
+- El viajero mide 0,27 u del modelo × 1,8 = 0,486 u = 1,75 m, así que
+  1 m son 0,278 u.
+- La cifra de 0,14 u de §8 suponía el viajero sin agrandar.
+- La cruz es lo alto del lomo del rig por el largo.
+
+| Animal | Antes | Ahora | Largo |
+|---|---|---|---|
+| Ciervo | 1,0 m | **1,2 m** | 0,35 → 0,42 |
+| Uro | 2,2 m | **1,6 m** | 0,75 → 0,55 |
+| Oveja | 0,97 m | **0,8 m** | 0,34 → 0,28 |
+| Cerdo | 0,66 m | **0,85 m** | 0,32 → 0,41 |
+
+- La cabra (0,77 m), la gallina, el jabalí y el zorro quedan como
+  estaban.
+- Lo prueba `fauna_tamanos_test.dart`.
+
 ## 9. Fases
 
 | Fase | Contenido | Tamaño |

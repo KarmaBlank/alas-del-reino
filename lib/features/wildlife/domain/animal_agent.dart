@@ -107,6 +107,16 @@ class AnimalAgent {
   double fade = 0;
 
   final Vector3 _goal = Vector3.zero();
+
+  /// Dónde estaba antes de avanzar este paso.
+  final Vector3 _from = Vector3.zero();
+
+  /// Se vuelve a preguntar el suelo al moverse más que esto (u).
+  static const groundReuse = 0.01;
+
+  /// La última consulta del suelo y dónde se hizo.
+  double _floorAt = double.nan;
+  final Vector3 _floorFrom = Vector3.zero();
   double _groundT;
   double _radius = 0, _radiusTarget = 0;
   double _zig = 0;
@@ -339,6 +349,7 @@ class AnimalAgent {
     crouch = _ease(crouch, wantCrouch, 6, dt);
 
     // Avanzar sobre la esfera; no entrar al agua.
+    _from.setFrom(position);
     if (speed > 1e-4) {
       final step = speed * dt;
       position.addScaled(heading, step);
@@ -346,8 +357,7 @@ class AnimalAgent {
     }
     _groundT -= dt;
     if (_groundT <= 0) {
-      // 5 Hz cerca o huyendo; lejos y tranquilo, 2,5 Hz (cada consulta
-      // es ruido completo, §13.6).
+      // El agua, a 5 Hz cerca o huyendo; lejos y tranquilo, 2,5 Hz.
       _groundT = dist > 12 && state != AnimalState.flee ? 0.4 : 0.2;
       _ahead
         ..setFrom(position)
@@ -358,22 +368,37 @@ class AnimalAgent {
         heading.negate();
         if (state == AnimalState.walk) _pickGoal();
       }
-      _tmp
-        ..setFrom(position)
-        ..normalize();
-      _radiusTarget = g.floorRadius(_tmp);
-      if (_radius == 0) _radius = _radiusTarget;
     }
-    // Hasta la primera consulta del suelo (_groundT empieza desfasado)
-    // _radius vale 0: escalar con eso llevaba al animal al centro del
-    // planeta y de ahí a NaN, que congelaba el juego entero.
-    if (_radius == 0) {
-      _radiusTarget = g.floorRadius(_tmp
+    // El suelo, en cada paso (`fauna_por_planeta.md` §8.1): antes se
+    // tomaba cada 0,2–0,4 s y se suavizaba, y huyendo por una loma el
+    // animal se enterraba y desaparecía. Caché: quieto (menos de
+    // [groundReuse] desde la última consulta) no pregunta.
+    var floor = _floorAt;
+    if (_floorFrom.distanceToSquared(position) > groundReuse * groundReuse ||
+        !_floorAt.isFinite) {
+      floor = g.floorRadius(_tmp
         ..setFrom(position)
         ..normalize());
-      _radius = _radiusTarget;
+      _floorAt = floor;
+      _floorFrom.setFrom(position);
     }
-    _radius = _ease(_radius, _radiusTarget, 10, dt);
+    if (!floor.isFinite) {
+      // Ahí no hay suelo mallado (lo picado aún sin malla): no entra, da
+      // la vuelta.
+      position.setFrom(_from);
+      heading.negate();
+      if (state == AnimalState.walk || state == AnimalState.back) _pickGoal();
+      floor = _radius > 0 ? _radius : position.length;
+    }
+    _radiusTarget = floor;
+    // Hasta la primera consulta _radius vale 0: escalar con eso llevaba al
+    // animal al centro del planeta y de ahí a NaN.
+    if (_radius == 0) _radius = _radiusTarget;
+    // Sube al instante (nunca bajo el suelo); al bajar, se suaviza apenas
+    // (queda un pelo por encima, nunca por debajo).
+    _radius = _radiusTarget >= _radius
+        ? _radiusTarget
+        : _ease(_radius, _radiusTarget, 30, dt);
     final len = position.length;
     if (len > 0 && _radius > 0) position.scale(_radius / len);
     // Que la cabeza siga tangente al nuevo arriba.
