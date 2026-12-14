@@ -1,6 +1,6 @@
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:ui' show FrameTiming;
+import 'dart:ui' show FramePhase, FrameTiming;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
@@ -34,6 +34,7 @@ import '../../scenery/presentation/scenery_renderer.dart';
 import '../../stations/domain/metal_items.dart' show ToolPower;
 import '../../stations/domain/tool_tiers.dart';
 import '../../weather/presentation/shelter_uniforms.dart';
+import '../../world/domain/frame_cadence.dart';
 import '../../world/presentation/world_game.dart';
 import '../data/cavern_meshes.dart';
 import '../data/dig_base.dart';

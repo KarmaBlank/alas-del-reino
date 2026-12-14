@@ -79,6 +79,22 @@ class _CaveV2PhotoRun {
         '${c.sectionEmpty - _empty0} vacías)';
   }
 
+  /// La cadencia de los cuadros desde [from] en [_timings]
+  /// (`rendimiento.md` §4.9).
+  List<String> _cadence(int from) => FrameCadence([
+        for (final t in _timings.sublist(math.min(from, _timings.length)))
+          cadenceOf(t),
+      ]).lines();
+
+  /// Los tiempos del motor de un cuadro, para [FrameCadence].
+  static CadenceFrame cadenceOf(FrameTiming t) => (
+        vsync: t.timestampInMicroseconds(FramePhase.vsyncStart),
+        buildStart: t.timestampInMicroseconds(FramePhase.buildStart),
+        buildEnd: t.timestampInMicroseconds(FramePhase.buildFinish),
+        rasterStart: t.timestampInMicroseconds(FramePhase.rasterStart),
+        rasterEnd: t.timestampInMicroseconds(FramePhase.rasterFinish),
+      );
+
   /// El cuadro anterior, que espera el render que le toca (ver
   /// [_walkLaps]).
   (double, Map<String, double>)? _walkPend;
@@ -349,6 +365,7 @@ class _CaveV2PhotoRun {
           _lines.add(_walkLapsLine());
           _lines.add(_walkThreads(_timings.sublist(
               math.min(_walkT0, _timings.length))));
+          _lines.addAll(_cadence(_walkT0));
           c.game.renderScale.value = 0.7;
         }
         if (_walkStart != null && w > 12 && w <= 17) _walkLow.add(dt);
@@ -398,6 +415,7 @@ class _CaveV2PhotoRun {
           _lines.add(_walkThreads(_timings.sublist(
                   math.min(_surfT0, _timings.length)))
               .replaceFirst('caminando', 'por la superficie'));
+          _lines.addAll(_cadence(_surfT0));
           _end();
           return;
         }
