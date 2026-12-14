@@ -639,7 +639,10 @@ Manchas de 3–12 vértices, ~4 % del volumen. El cristal brilla un poco.
     terreno rehechos por los hundidos.
   - **Render de bocas y barrancos**: afuera sus lotes se dibujaban todos,
     también detrás de la cámara (por su sombra): ahora por el cono con
-    12 u de margen; sin sombra a más de 70 u; fuera del reflejo del agua.
+    12 u de margen; sin sombra a más de 50 u; fuera del reflejo del agua;
+    su sombra es estática (`shadowStatic`: va al caché del motor; cada
+    lote rehecho es un nodo nuevo). Las sueltas siguen dinámicas (su
+    fundido cambia el material) y son pocas: lo quieto entra a su lote.
     Sus lotes son de 8 × 8 columnas (4 veces menos draws); la clave del
     lote se guarda al entrar.
   - **Hundidos del terreno**: cada sección de cueva nueva cambiaba el

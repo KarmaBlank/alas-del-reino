@@ -1541,7 +1541,7 @@ class DigController {
 
   /// Afuera, cuánto más allá del cono se dibuja un lote de bocas y
   /// barrancos (su sombra cae en lo que se ve) y desde dónde no da sombra.
-  static const batchShadowMargin = 12.0, batchShadowFar = 70.0;
+  static const batchShadowMargin = 12.0, batchShadowFar = 50.0;
 
   /// Lo alcanzado por la última búsqueda (null: sin oclusión).
   Set<int>? _reached;
@@ -2725,7 +2725,13 @@ class DigController {
       )
         ..position = m.origin
         // Fuera del reflejo del agua (un pase menos por lote).
-        ..layers = RenderLayers.clouds;
+        ..layers = RenderLayers.clouds
+        // El lote no se mueve ni cambia: su sombra va al caché del motor
+        // (rehacerlo crea otro nodo). Dinámica, cada lote se dibujaba en
+        // cada cascada cada cuadro: volando sobre lo picado el pase de
+        // sombra iba de ~30 a 170–240 draws y la GPU saltaba 1 de cada 2
+        // cuadros (Criaturas, 2026-12-14).
+        ..shadowStatic = true;
       // Bajo tierra no la ve el sol; las bocas y barrancos sí dan sombra.
       if (!withOps || b.buried) {
         node.shadowCastingMode = ShadowCastingMode.off;
