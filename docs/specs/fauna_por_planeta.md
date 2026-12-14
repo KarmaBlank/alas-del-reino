@@ -333,6 +333,28 @@ criaturas en negro; la foto de lado va a la altura del lomo):
   - vientre y garganta, claros;
   - patas que oscurecen hacia la pezuña.
 
+**(a3) Postura y masa:**
+- De pie, el lomo va a 0,97 del largo de pata y sin bajar hacia la grupa:
+  patas casi rectas, en columna bajo el cuerpo, y lomo horizontal.
+- La cabeza es una cuña:
+  - el hocico nace del ancho del cráneo y se afina;
+  - la frente sigue en línea;
+  - va un poco gacha (`hoofNod` 0,25), así la unión con el cuello queda
+    en ángulo.
+- Torso con curva: dos anillos intermedios por eslabón, con la silueta
+  evaluada en su lugar. El vientre sube a la ingle y el pecho baja entre
+  las manos.
+- Pesadez (`BodyFit.heaviness`, de 0 a 1, sale del cuello corto). Es
+  continua, para que sirva también a las especies por semilla:
+  - pata ≥ (4 − 2,2 × pesadez) radios del torso, y la pata se alarga
+    poco;
+  - giba en la cruz, papada y pecho ancho;
+  - patas hasta 1,6 veces más gruesas;
+  - los cuernos curvos salen de lado y se curvan hacia arriba y adelante
+    (toro).
+- La crin de pezuña es una cresta continua de la nuca a la cruz. La cola
+  es lisa: solo lleva la borla si la tiene.
+
 ## 7. Titanes por planeta
 
 - Se generan con el mismo generador de §6, en escala titán, con 4 a 6

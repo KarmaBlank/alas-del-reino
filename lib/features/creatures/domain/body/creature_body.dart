@@ -86,7 +86,11 @@ class CreatureBody {
       straighten: (_isSwimmer ? 0.05 : 0.12) * stiff,
       buoyancy: _isSwimmer ? 1.0 : 2.0,
     );
-    _standHeight = _legged ? genome.legLength * 0.85 : radii[n ~/ 2];
+    // Los de pezuña, de pie con las patas casi rectas, en columna
+    // (`fauna_por_planeta.md` §6).
+    _standHeight = _legged
+        ? genome.legLength * (hoofed ? hoofStand : 0.85)
+        : radii[n ~/ 2];
     final head = pos0 + up * (_standHeight + radii[0] * 0.5);
     spine.layOut(head, -fwd);
 
@@ -245,6 +249,13 @@ class CreatureBody {
 
   /// Si las patas son de pezuña (tres huesos, `fauna_por_planeta.md` §6).
   bool get hoofed => genome.species.foot == FootStyle.hoof;
+
+  /// Altura del lomo de pie de los de pezuña, en largos de pata: la cadera
+  /// al corvejón queda al 95 % de muslo + pierna.
+  static const hoofStand = 0.97;
+
+  /// Cuánto baja la nariz de los de pezuña (≈ 14°).
+  static const hoofNod = 0.25;
 
   /// Partes del largo de la pata: muslo, pierna y caña. La de almohadilla
   /// no tiene caña.
@@ -1818,7 +1829,7 @@ class CreatureBody {
           : base +
                 _standHeight *
                     (1 - lower(t) - tiredness * 0.12) *
-                    (1 - 0.1 * t) +
+                    (1 - (hoofed ? 0.0 : 0.1) * t) +
                 surge;
       final o = i * 3;
       final h = spine.heightAt(ground, i);
@@ -1958,6 +1969,13 @@ class CreatureBody {
       ..addScaled(up, -dip / math.max(1e-6, _standHeight) * 0.5);
     lookFwd.normalize();
     _limitHead(lookFwd, up);
+    // Los de pezuña llevan la cabeza un poco gacha: la unión con el
+    // cuello queda en ángulo, no en línea (`fauna_por_planeta.md` §6).
+    if (hoofed && gesture != BodyGesture.eat) {
+      lookFwd
+        ..addScaled(up, -hoofNod)
+        ..normalize();
+    }
     final headUp = _banked(up, right0, _bank * 0.5);
     _frame(out, j++, p, lookFwd, headUp, fallbackRight: right0);
     _headP.setFrom(p);

@@ -100,9 +100,16 @@ void main() {
           again.step(dt);
         }
         // Ni flotando ni hundida: a la altura de pie de una posada ahí.
+        // Sobre las lomas el lomo sigue al promedio de los pies, y los pies
+        // de la que aterriza no caen donde los de la recién puesta: el
+        // margen crece con el largo del cuerpo (los de pezuña son más
+        // largos, `fauna_por_planeta.md` §6).
         expect(
           _back(b),
-          closeTo(_back(again), 0.05 * math.max(1, s.maxSize)),
+          closeTo(
+            _back(again),
+            0.05 * math.max(1, s.maxSize) + 0.04 * b.genome.spineLength,
+          ),
           reason: '${s.name}: altura de pie al aterrizar',
         );
       }
