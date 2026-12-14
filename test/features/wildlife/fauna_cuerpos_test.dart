@@ -6,6 +6,7 @@ import 'package:alas_del_reino/features/creatures/domain/body_fit.dart';
 import 'package:alas_del_reino/features/creatures/domain/creature_family.dart';
 import 'package:alas_del_reino/features/creatures/domain/creature_genome.dart';
 import 'package:alas_del_reino/features/wildlife/domain/fauna_bridge.dart';
+import 'package:alas_del_reino/features/wildlife/domain/fauna_hitbox.dart';
 import 'package:alas_del_reino/features/wildlife/domain/fauna_species.dart';
 import 'package:alas_del_reino/features/wildlife/domain/game_animals.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -66,6 +67,55 @@ void main() {
         BodyFit.heaviness(FaunaSpecies.of(AnimalKind.pig)!),
         greaterThan(BodyFit.heaviness(FaunaSpecies.of(AnimalKind.deer)!)),
       );
+    });
+  });
+
+  group('Oveja esquilada', () {
+    test('mismo tamaño y esqueleto, sin lana; los demás no cambian', () {
+      final wool = FaunaSpecies.of(AnimalKind.sheep)!;
+      final shorn = FaunaSpecies.shornOf(AnimalKind.sheep)!;
+      expect(wool.coat, CoatStyle.wool);
+      expect(shorn.coat, CoatStyle.short);
+      expect(shorn.minSize, wool.minSize);
+      final a = CreatureBody(CreatureGenome(wool, 1), position: Vector3.zero());
+      final b = CreatureBody(
+        CreatureGenome(shorn, 1),
+        position: Vector3.zero(),
+      );
+      expect(b.joints.length, a.joints.length);
+      expect(b.frames.length, a.frames.length);
+      expect(
+        identical(FaunaSpecies.shornOf(AnimalKind.deer), FaunaSpecies.of(AnimalKind.deer)),
+        isTrue,
+      );
+    });
+  });
+
+  group('Caja de golpe', () {
+    test('cubre cabeza, cruz, grupa y pezuñas; no el aire sobre el lomo', () {
+      for (final k in [..._kinds, ..._birds]) {
+        final b = _body(k);
+        for (var i = 0; i < 120; i++) {
+          b.step(1 / 60);
+        }
+        final s = FaunaHitbox.of(b);
+        final f = b.frames;
+        final head = Vector3(f[0], f[1], f[2]);
+        final n = b.spine.count;
+        final rump = b.spine.point(n - 1);
+        final withers = b.spine.point(b.legAnchors.first.round());
+        expect(FaunaHitbox.distance(s, head), lessThan(0), reason: k.name);
+        expect(FaunaHitbox.distance(s, rump), lessThan(0), reason: k.name);
+        expect(FaunaHitbox.distance(s, withers), lessThan(0), reason: k.name);
+        for (final foot in b.feet) {
+          // Un poco sobre el suelo: la caña o el dedo.
+          final p = foot.planted + Vector3(0, b.genome.legLength * 0.15, 0);
+          expect(FaunaHitbox.distance(s, p), lessThan(0), reason: k.name);
+        }
+        final above =
+            withers + Vector3(0, b.spine.radii.reduce(math.max) * 2.5, 0);
+        expect(FaunaHitbox.distance(s, above), greaterThan(0), reason: k.name);
+      }
     });
   });
 
@@ -184,7 +234,7 @@ void main() {
       expect(worst, lessThan(0.15));
     });
 
-    test('come, duerme y muere echado', () {
+    test('come, duerme y al morir cae de lado', () {
       expect(
         FaunaBridge.gestureOf(dead: false, sleep: 0, speed: 0, headDown: 1),
         BodyGesture.eat,
@@ -195,12 +245,39 @@ void main() {
       );
       expect(
         FaunaBridge.gestureOf(dead: true, sleep: 0, speed: 0, headDown: 0),
-        BodyGesture.sleep,
+        BodyGesture.die,
       );
       expect(
         FaunaBridge.gestureOf(dead: false, sleep: 0, speed: 1, headDown: 1),
         BodyGesture.stand,
       );
+      // Muerto: el lomo queda de costado (el «arriba» del pecho casi
+      // horizontal) y el cuerpo, junto al suelo.
+      for (final k in [..._kinds, ..._birds]) {
+        final b = _body(k);
+        for (var i = 0; i < 60; i++) {
+          b.step(1 / 60);
+        }
+        b.gesture = BodyGesture.die;
+        for (var i = 0; i < 120; i++) {
+          b.step(1 / 60);
+        }
+        final f = b.frames;
+        final m = b.legAnchors.first.round();
+        final chestUp = Vector3(f[m * 12 + 6], f[m * 12 + 7], f[m * 12 + 8])
+          ..normalize();
+        expect(chestUp.y.abs(), lessThan(0.35), reason: k.name);
+        final y = f[m * 12 + 1];
+        var r = 0.0;
+        for (final x in b.spine.radii) {
+          r = math.max(r, x);
+        }
+        expect(y, lessThan(r * 2.2), reason: k.name);
+        // Los pies no quedan bajo el suelo.
+        for (var j = 0; j < b.joints.length; j++) {
+          expect(f[j * 12 + 1], greaterThan(-r * 0.5), reason: k.name);
+        }
+      }
     });
   });
 }

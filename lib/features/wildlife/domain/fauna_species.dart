@@ -29,6 +29,16 @@ abstract final class FaunaSpecies {
 
   static final Map<AnimalKind, SpeciesDef?> _cache = {};
 
+  /// La oveja esquilada: el mismo cuerpo (tamaño y esqueleto) sin el
+  /// volumen de lana. Para los demás, la de siempre.
+  static SpeciesDef? shornOf(AnimalKind kind) {
+    final s = of(kind);
+    if (s == null || s.coat != CoatStyle.wool) return s;
+    return _shorn[kind] ??= _shape(kind, size: s.minSize, shorn: true);
+  }
+
+  static final Map<AnimalKind, SpeciesDef?> _shorn = {};
+
   /// Altura a la cruz (u) de cada animal: el viajero mide 0,486 u (1,75 m).
   static double withers(AnimalKind kind) => switch (kind) {
     AnimalKind.deer => 0.33,
@@ -72,7 +82,11 @@ abstract final class FaunaSpecies {
     return _shape(kind, size: size * withers(kind) / top);
   }
 
-  static SpeciesDef? _shape(AnimalKind kind, {double size = 1}) {
+  static SpeciesDef? _shape(
+    AnimalKind kind, {
+    double size = 1,
+    bool shorn = false,
+  }) {
     final i = kind.index;
     SpeciesDef hoof(
       String name, {
@@ -162,7 +176,7 @@ abstract final class FaunaSpecies {
         snout: 0.3,
         tail: 0.15,
         ears: EarStyle.droopy,
-        coat: CoatStyle.wool,
+        coat: shorn ? CoatStyle.short : CoatStyle.wool,
         hump: 0,
         colors: (0xefe8d6, 0xf6f1e4, 0x3b3330),
       ),

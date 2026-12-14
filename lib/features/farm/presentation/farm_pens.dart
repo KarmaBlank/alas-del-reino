@@ -149,7 +149,11 @@ class FarmPens {
                 speed: w.speed,
                 headDown: w.move == PenMove.graze ? 1 : 0.2,
               )
-              ..fade = b.fade,
+              ..fade = b.fade
+              // La oveja se ve esquilada hasta que vuelve a tener lana (§8).
+              ..shorn = b.animal.species.id == 'oveja' &&
+                  b.animal.adult(now) &&
+                  ProductRules.ready(b.animal, now) == 0,
           );
         }
         final k0 = b.fade * (1 - (shownOf?.call(b.input.id) ?? 0));

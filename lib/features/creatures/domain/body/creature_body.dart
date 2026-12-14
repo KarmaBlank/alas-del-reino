@@ -26,7 +26,9 @@ class JointDef {
 }
 
 /// Gestos (`criaturas.md` §4.5): metas para el mismo cuerpo, no clips.
-enum BodyGesture { stand, eat, sit, sleep, shake }
+/// [die]: se echa y cae de lado (la fauna cazada, `fauna_por_planeta.md`
+/// §6); no se levanta.
+enum BodyGesture { stand, eat, sit, sleep, shake, die }
 
 /// Devuelve el punto del terreno bajo [p] (para elegir un apoyo, §4.7).
 typedef FootGroundQuery = Vector3 Function(Vector3 p);
@@ -295,6 +297,7 @@ class CreatureBody {
   double get _neckLiftNow => switch (gesture) {
     BodyGesture.eat => 0.0,
     BodyGesture.sleep || BodyGesture.sit => neckLift * 0.5,
+    BodyGesture.die => 0.0,
     _ => neckLift,
   };
 
@@ -1101,7 +1104,7 @@ class CreatureBody {
       final ground0 = _feetHeight();
       final lower = switch (gesture) {
         BodyGesture.sit => 0.25,
-        BodyGesture.sleep => 0.6,
+        BodyGesture.sleep || BodyGesture.die => 0.6,
         _ => 0.0,
       };
       final targetH =
@@ -1292,7 +1295,8 @@ class CreatureBody {
           if (hi < airFootClear) p.addScaled(up, airFootClear - hi);
         }
       }
-      final stepping = gesture != BodyGesture.sleep;
+      final stepping =
+          gesture != BodyGesture.sleep && gesture != BodyGesture.die;
       if (stepping) {
         pl.update(
           dt,
@@ -1382,6 +1386,8 @@ class CreatureBody {
     // El cabeceo al pisar, suavizado (si no, la cabeza salta al levantar
     // una pata).
     _dipS += (_stepDip() - _dipS) * math.min(1.0, 10 * dt);
+    final fallTo = gesture == BodyGesture.die ? 1.0 : 0.0;
+    _fallen += (fallTo - _fallen).clamp(-dt / 0.8, dt / 0.8);
     if (gesture == BodyGesture.shake) {
       _shake += dt;
       if (_shake > 0.6) {
@@ -1461,7 +1467,9 @@ class CreatureBody {
       if (d <= tol) continue;
       // Muy lejos (el terreno recién cargó) o dormida (sus patas no dan
       // pasos): se apoya de una.
-      if (d > _standHeight * 2 || gesture == BodyGesture.sleep) {
+      if (d > _standHeight * 2 ||
+          gesture == BodyGesture.sleep ||
+          gesture == BodyGesture.die) {
         f.snap(real);
       } else {
         f.lift(real, 0.25, math.min(d, _standHeight * 0.3));
@@ -1820,7 +1828,7 @@ class CreatureBody {
     final frontH = avg(0, 2), hindH = feet.length > 2 ? avg(2, 4) : frontH;
     final lower = switch (gesture) {
       BodyGesture.sit => (double t) => 0.5 * t,
-      BodyGesture.sleep => (double t) => 0.75,
+      BodyGesture.sleep || BodyGesture.die => (double t) => 0.75,
       _ => (double t) => 0.0,
     };
     final k = math.min(1.0, 20 * dt);
@@ -2083,6 +2091,53 @@ class CreatureBody {
       j += 2;
     }
     if (j + 2 <= joints.length) _writeEyes(out, j);
+    if (_fallen > 0) _rollOver(out, up, right0);
+  }
+
+  /// Cuánto cayó de lado (0–1): sube con [BodyGesture.die].
+  double _fallen = 0;
+
+  /// Ángulo de la caída de lado (rad): casi acostado del todo.
+  static const fallAngle = 1.4;
+
+  /// Muerta: el cuerpo entero (patas incluidas) gira sobre su costado
+  /// alrededor de una línea en el suelo, al lado del lomo. Solo el dibujo;
+  /// la física queda echada (como dormida).
+  void _rollOver(Float64List out, Vector3 up, Vector3 right) {
+    final e = _fallen * _fallen * (3 - 2 * _fallen);
+    final ang = fallAngle * e;
+    final c = spine.point(spine.count ~/ 2);
+    final h = ground.heightOf(c.x, c.y, c.z);
+    var r = 0.0;
+    for (final x in spine.radii) {
+      r = math.max(r, x);
+    }
+    // El eje: en el suelo, bajo el costado hacia el que cae (el giro
+    // lleva el lomo hacia −right).
+    final pivot = c.clone()
+      ..addScaled(up, -h)
+      ..addScaled(right, -r);
+    final axis = _forward.clone()..normalize();
+    final q = Quaternion.axisAngle(axis, -ang);
+    final v = Vector3.zero();
+    for (var j = 0; j < joints.length; j++) {
+      final o = j * 12;
+      v
+        ..setValues(out[o], out[o + 1], out[o + 2])
+        ..sub(pivot);
+      q.rotate(v);
+      v.add(pivot);
+      out[o] = v.x;
+      out[o + 1] = v.y;
+      out[o + 2] = v.z;
+      for (var k = 3; k < 12; k += 3) {
+        v.setValues(out[o + k], out[o + k + 1], out[o + k + 2]);
+        q.rotate(v);
+        out[o + k] = v.x;
+        out[o + k + 1] = v.y;
+        out[o + k + 2] = v.z;
+      }
+    }
   }
 
   /// Cuánto abre las alas de plumas (0 plegadas, 1 abiertas) y su fase de
@@ -2311,7 +2366,7 @@ class CreatureBody {
     }
     // Dormida, cerrados; comiendo, entornados; cansada, caídos.
     final rest = switch (gesture) {
-      BodyGesture.sleep => 0.05,
+      BodyGesture.sleep || BodyGesture.die => 0.05,
       BodyGesture.eat => 0.55,
       _ => 1.0 - 0.4 * tiredness,
     };

@@ -35,6 +35,7 @@ import '../../world/data/planet_flight_world.dart';
 import '../../world/presentation/world_game.dart';
 import '../domain/animal_agent.dart';
 import '../domain/animal_hitbox.dart';
+import '../domain/fauna_hitbox.dart';
 import '../domain/animal_rig.dart';
 import '../domain/fauna_bridge.dart';
 import '../domain/game_animals.dart';
@@ -733,7 +734,11 @@ class WildController {
       _tmp
         ..setFrom(a.position)
         ..addScaled(a.position.normalized(), a.def.length * a.size * 0.3);
-      final d = _tmp.distanceTo(at);
+      // Con cuerpo de esqueleto, la distancia a su torso y sus patas.
+      final spheres = _bodies?.hitSpheres(a.id);
+      final d = spheres == null
+          ? _tmp.distanceTo(at)
+          : FaunaHitbox.distance(spheres, at) + a.def.length * a.size * 0.6;
       if (d <= reach && d < bd) {
         bd = d;
         best = l;
@@ -753,9 +758,12 @@ class WildController {
               !l.leaving &&
               !l.agent.hidden &&
               l.agent.position.distanceTo(near) < 70)
-            for (final (c, r) in AnimalHitbox.spheres(l.agent.def,
-                l.agent.def.length * l.agent.size, l.agent.position,
-                l.agent.heading))
+            // Con cuerpo de esqueleto, el torso y las patas reales
+            // (`fauna_por_planeta.md` §6); si no, el dibujo simple.
+            for (final (c, r) in _bodies?.hitSpheres(l.agent.id) ??
+                AnimalHitbox.spheres(l.agent.def,
+                    l.agent.def.length * l.agent.size, l.agent.position,
+                    l.agent.heading))
               (key: 'caza:${l.agent.id}', center: c, radius: r),
       ];
 

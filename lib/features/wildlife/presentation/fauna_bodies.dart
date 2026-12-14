@@ -11,6 +11,7 @@ import '../../creatures/domain/creature_lod.dart';
 import '../../creatures/presentation/creature_model.dart';
 import '../../flight/domain/flight_world.dart';
 import '../domain/fauna_bridge.dart';
+import '../domain/fauna_hitbox.dart';
 import '../domain/fauna_species.dart';
 import '../domain/game_animals.dart';
 
@@ -44,12 +45,21 @@ class FaunaBodies {
   static const fadeTime = 0.5;
 
   /// Malla por especie (una por animal; F3b la varía por semilla).
-  final Map<AnimalKind, Future<CreatureMeshData>> _meshes = {};
+  final Map<(AnimalKind, bool), Future<CreatureMeshData>> _meshes = {};
   final Map<int, _Body> _bodies = {};
 
   /// El fundido del cuerpo de [id] (0 si no tiene): el dibujo simple se
   /// dibuja con lo que falta.
   double shownOf(int id) => _bodies[id]?.shown ?? 0;
+
+  /// La caja de golpe del cuerpo de [id] tal como se dibuja
+  /// (`FaunaHitbox`), o null si no tiene cuerpo a la vista (entonces vale
+  /// la del dibujo simple, `AnimalHitbox`).
+  List<(vm.Vector3, double)>? hitSpheres(int id) {
+    final b = _bodies[id];
+    if (b == null || b.shown < 0.5 || !b.posed) return null;
+    return FaunaHitbox.of(b.body, b.shown_);
+  }
 
   /// Lo que se ve, para las pruebas y el contador.
   int get count => _bodies.length;
@@ -81,6 +91,8 @@ class FaunaBodies {
       }
       b ??= _bodies[a.id] = _spawn(a);
       b.leaving = false;
+      // Esquilada o con lana otra vez: el mismo esqueleto, otra malla.
+      if (b.shorn != a.shorn) _dress(b, a.shorn);
       final shadow = d < shadowReach && shadows < maxShadows;
       if (shadow) shadows++;
       _step(b, a, dt, d, shadow);
@@ -132,10 +144,22 @@ class FaunaBodies {
           ..footQuery = _world.groundPoint
           ..groundSource = (p, r) => _world.localGround(p, reach: r);
     final b = _Body(body, up, a.kind);
+    _dress(b, a.shorn);
+    return b;
+  }
+
+  /// Pone la malla de [b] (con o sin lana); la anterior sale al llegar
+  /// la nueva.
+  void _dress(_Body b, bool shorn) {
+    b.shorn = shorn;
+    final s = shorn
+        ? FaunaSpecies.shornOf(b.kind)!
+        : FaunaSpecies.of(b.kind)!;
+    final g = CreatureGenome(s, FaunaSpecies.meshSeed);
     _meshes
-        .putIfAbsent(a.kind, () => CreatureMeshData.ofAsync(g, false))
+        .putIfAbsent((b.kind, shorn), () => CreatureMeshData.ofAsync(g, false))
         .then((data) {
-          if (b.leaving && b.fade <= 0) return;
+          if ((b.leaving && b.fade <= 0) || b.shorn != shorn) return;
           final c = g.palette.marks;
           final model = CreatureModel(
             data,
@@ -145,10 +169,14 @@ class FaunaBodies {
               (c & 255) / 255,
             ),
           );
+          final old = b.model;
+          if (old != null) {
+            scene.remove(old.root);
+            b.posed = false;
+          }
           b.model = model;
           scene.add(model.root);
         });
-    return b;
   }
 
   void _step(_Body b, FaunaInput a, double dt, double dist, bool shadow) {
@@ -189,7 +217,7 @@ class _Body {
   final Float64List shown_;
   CreatureModel? model;
   double fade = 0;
-  bool leaving = false, posed = false;
+  bool leaving = false, posed = false, shorn = false;
 
   /// Cuánto se ve el cuerpo (0–1).
   double get shown => fade;

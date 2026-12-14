@@ -438,6 +438,30 @@ criaturas en negro; la foto de lado va a la altura del lomo):
   - los pies apoyados no patinan;
   - al caminar nunca están los dos pies en el aire.
 
+**Antes de mezclar F3a** (revisión del orquestador):
+- **Caja de golpe** (`FaunaHitbox`): sale del cuerpo tal como se dibuja,
+  no del dibujo simple.
+  - Una esfera por eslabón del lomo y otra entre cada par: cuello
+    levantado y cabeza incluidos, con su radio.
+  - Dos esferas por hueso de cada pata, con un mínimo del 12 % del largo
+    de pata (también se le pega a la caña).
+  - Todo con un 15 % de margen.
+  - Valen para la flecha (caza y granja) y para el hacha. Sin cuerpo a la
+    vista, vale la del dibujo simple (`AnimalHitbox`).
+  - Prueba: cubren cabeza, cruz, grupa y pezuñas, y no el aire sobre el
+    lomo.
+- **Jaula:** lo atrapado que cabe (largo ≤ 0,2: la gallina) va echado
+  con su cuerpo. Lo grande sigue achicado con el dibujo simple.
+- **Muerte** (`BodyGesture.die`): se echa como al dormir, y el dibujo
+  entero, patas incluidas, gira 1,4 rad en 0,8 s sobre una línea en el
+  suelo al costado.
+  - Queda de lado, junto al suelo y sin nada bajo tierra.
+  - No se levanta. La física queda echada.
+- **Oveja esquilada:** el mismo esqueleto y la malla sin lana
+  (`FaunaSpecies.shornOf`, `FaunaInput.shorn`).
+  - Al esquilarla o al crecerle la lana cambia solo la malla, sin
+    fundido.
+
 ## 7. Titanes por planeta
 
 - Se generan con el mismo generador de §6, en escala titán, con 4 a 6

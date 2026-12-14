@@ -20,6 +20,9 @@ class FaunaInput {
   double speed = 0;
   BodyGesture gesture = BodyGesture.stand;
 
+  /// La oveja esquilada (sin el volumen de lana).
+  bool shorn = false;
+
   /// Aparecer o irse (0–1) y escondido (no se dibuja).
   double fade = 1;
   bool hidden = false;
@@ -68,7 +71,7 @@ abstract final class FaunaBridge {
   static void drive(FaunaInput a, CreatureBody body) {
     body.gesture = a.gesture;
     final v = body.desiredVelocity;
-    if (a.gesture == BodyGesture.sleep) {
+    if (a.gesture == BodyGesture.sleep || a.gesture == BodyGesture.die) {
       v.setZero();
       return;
     }
@@ -97,7 +100,8 @@ abstract final class FaunaBridge {
     required double speed,
     required double headDown,
   }) {
-    if (dead || sleep > 0.5) return BodyGesture.sleep;
+    if (dead) return BodyGesture.die;
+    if (sleep > 0.5) return BodyGesture.sleep;
     if (speed < 0.15 && headDown > eatFrom) return BodyGesture.eat;
     return BodyGesture.stand;
   }
