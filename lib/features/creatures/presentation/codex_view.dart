@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/ui/ui_components.dart';
 import '../../../core/ui/ui_tokens.dart';
 import '../domain/codex.dart';
+import '../domain/codex_research.dart';
 import '../domain/creature_family.dart';
 import '../domain/tame_diet.dart';
 import 'creature_controller.dart';
@@ -62,6 +63,7 @@ class CodexView extends StatelessWidget {
       controller.menuIndex,
       controller.menuRow,
       controller.menuTick,
+      controller.research,
     ]),
     // Panel modal del sistema (`ui.md` R10): entra y sale con fundido.
     // Cerrado no se arma (no cuesta nada, §21.5 del paraguas).
@@ -146,6 +148,8 @@ class CodexView extends StatelessWidget {
           '${codex.countAtLeast(CodexLevel.seen)} vistas de ${Codex.total}',
           style: UiText.detail(k),
         ),
+        // Investigación (`codice_v2.md` §1–§2): puntos y el próximo hito.
+        Text(_researchLine(codex), style: UiText.detail(k, color: UiColors.moss)),
         SizedBox(height: UiSpace.md * k),
         Flexible(
           child: ListView(
@@ -212,7 +216,12 @@ class CodexView extends StatelessWidget {
       // Pista de montura y dónde vive, aun sin verla (§8.2.1).
       ...Codex.hints(s),
       if (e.rareSeen) '✦ viste la rara',
+      // Sus tareas (`codice_v2.md` §1): ✓ hecha, ○ por hacer.
+      if (!unknown)
+        for (final t in CodexResearch.tasksOf(s))
+          '${e.done(t) ? '✓' : '○'} ${CodexResearch.label(s, t)}',
     ];
+    final studied = codex.studied(s.number);
     return Container(
       width: 210 * k,
       constraints: BoxConstraints(minHeight: 64 * k),
@@ -265,11 +274,21 @@ class CodexView extends StatelessWidget {
             ],
           ),
           for (final d in details) Text(d, style: UiText.detail(k)),
-          if (bonded)
-            Text('Vinculada', style: UiText.detail(k, color: UiColors.moss)),
+          if (bonded || studied)
+            Text(
+              [if (studied) '★ Estudiada', if (bonded) 'Vinculada'].join(' · '),
+              style: UiText.detail(k, color: UiColors.moss),
+            ),
         ],
       ),
     );
+  }
+
+  /// «12 puntos de investigación · 2 estudiadas · próximo: 20 → …».
+  static String _researchLine(Codex c) {
+    final next = CodexResearch.next(c.claimed);
+    return '${c.points} puntos de investigación · ${c.studiedCount} estudiadas'
+        '${next == null ? ' · todos los hitos cobrados' : ' · a los ${next.points}: ${CodexResearch.rewardLabel(next.reward)}'}';
   }
 
   static String _element(CreatureElement e) => switch (e) {

@@ -15,6 +15,7 @@ import '../../camp/presentation/camp_controller.dart';
 import '../../cooking/domain/cooking.dart';
 import '../../coop/presentation/coop_controller.dart';
 import '../../creatures/domain/body/creature_body.dart';
+import '../../creatures/domain/codex_research.dart';
 import '../../creatures/domain/companion.dart';
 import '../../creatures/domain/creature_family.dart';
 import '../../creatures/domain/creature_flight.dart';
@@ -2011,6 +2012,8 @@ class CombatController implements DuelHost {
           );
         }
         creatures.saveParty();
+        // Ganar con ella a tu lado (`codice_v2.md` §1, tarea 6).
+        creatures.researchTask(comp.species.number, CodexTask.fight);
       }
       // A veces un material (1 de cada 3).
       if ((b.seed + b.time.round()) % 3 == 0) {

@@ -94,6 +94,7 @@ import '../../wildlife/presentation/wild_hud.dart';
 import '../../audio/presentation/game_sounds.dart';
 import '../../audio/presentation/music_controller.dart';
 import '../../building/domain/build_state.dart';
+import '../../building/domain/mount_gear.dart' show GearItems;
 import '../../building/presentation/building_controller.dart';
 import '../../building/presentation/build_catalog.dart';
 import '../../building/presentation/building_ui.dart';
@@ -107,6 +108,7 @@ import '../../fire/presentation/fire_controller.dart';
 import '../../scenery/presentation/obstacle_debug_view.dart';
 import '../../farm/presentation/farm_ui.dart';
 import '../../creatures/domain/codex.dart';
+import '../../creatures/domain/codex_research.dart';
 import '../../guide/domain/guide.dart';
 import '../../guide/presentation/guide_controller.dart';
 import '../../guide/presentation/guide_views.dart';
@@ -185,7 +187,32 @@ class _WorldPageState extends State<WorldPage> {
   late final CreatureController _creatures = CreatureController(_game)
     ..onMagic = _creatureMagic
     // Acariciar: la mano se estira (`criaturas.md` §17.10.5).
-    ..onPet = _camp.handTouch;
+    ..onPet = _camp.handTouch
+    ..onResearch = _researchDone
+    ..onMilestone = _researchMilestone;
+
+  /// Una tarea del Códice cumplida (`codice_v2.md` §1.2): aviso arriba.
+  void _researchDone(TaskDone d) {
+    final s = d.species;
+    _camp.say('Códice · ${s.name}: ${CodexResearch.doneLine(s, d.task)} (+1)');
+    if (d.studied) _camp.say('${s.name} estudiada ★');
+  }
+
+  /// El premio de un hito de investigación (`codice_v2.md` §2).
+  void _researchMilestone(ResearchMilestone m) {
+    final why = 'Códice: ${m.points} puntos';
+    switch (m.reward) {
+      case ResearchReward.feathers5:
+        _loop.grantFeathers(5, why);
+      case ResearchReward.feathers10:
+        _loop.grantFeathers(10, why);
+      case ResearchReward.amuletRecipes:
+        _camp.say(why);
+        _camp.learnRecipes(GearItems.amulets);
+      case ResearchReward.rareCoat || ResearchReward.legendHint:
+        _camp.say('$why · ${CodexResearch.rewardLabel(m.reward)}');
+    }
+  }
 
   /// La magia de guardar, domar o invocar (`criaturas.md` §7.1.1), con
   /// las partículas de la fase 3.
@@ -1067,6 +1094,10 @@ class _WorldPageState extends State<WorldPage> {
       if (key == LogicalKeyboardKey.enter ||
           key == LogicalKeyboardKey.numpadEnter) {
         _creatures.raiseSelected();
+        return KeyEventResult.handled;
+      }
+      // T: pelaje raro de la elegida (`codice_v2.md` §2).
+      if (key == LogicalKeyboardKey.keyT && _creatures.toggleCoat()) {
         return KeyEventResult.handled;
       }
     }

@@ -641,6 +641,18 @@ class LoopController {
         levelUp: true);
   }
 
+  /// Plumas de regalo para el ave (premio del Códice, `codice_v2.md`
+  /// §2): suben su nivel de vuelo como las de un santuario.
+  void grantFeathers(int n, String why) {
+    _progress.bonus += n;
+    _save();
+    final before = flight.level;
+    _applyLevel();
+    _say('$why: +$n plumas',
+        detail: flight.level > before ? 'Nivel de vuelo ${flight.level}' : null,
+        levelUp: flight.level > before);
+  }
+
   /// La salida del santuario despierto más cercano (a menos de
   /// [raceReach]): 14 u sobre el pedestal, mirando hacia un rumbo que
   /// sale de su semilla. Todos los jugadores arman el mismo circuito.
