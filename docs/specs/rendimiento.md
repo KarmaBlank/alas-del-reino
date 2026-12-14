@@ -183,7 +183,9 @@ antes, que las fórmulas siguen moviendo) y la GPU solo deforma.
   | | p95 | p99 | máx. | low1 | dibujos (día, vuelo bajo) |
   |---|---|---|---|---|---|
   | sin skinning | 19,3 | 25,4 | 44,7 | 35,8 | 570 |
-  | con skinning | 17,7 | 20,8 | 38,0 | 41,6 | 399 |
+  | con skinning, corrida 1 | 17,7 | 20,8 | 38,0 | 41,6 | 399 |
+  | con skinning, corrida 2 | 17,7 | 22,3 | 31,4 | 40,7 | 467 |
+- Fotos del ave en vuelo (día y noche) de la corrida 2: se ven bien.
 
 ## 5. Modelo de la GPU (`gpu_model.dart`)
 
