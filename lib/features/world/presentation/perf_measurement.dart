@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/scheduler.dart';
 
+import '../domain/frame_cadence.dart';
 import '../domain/perf_stats.dart';
 import '../domain/render_quality.dart';
 
@@ -39,8 +40,21 @@ class PerfMeasurement {
     for (final t in timings) {
       recorder.buildMs.add(t.buildDuration.inMicroseconds / 1000);
       recorder.rasterMs.add(t.rasterDuration.inMicroseconds / 1000);
+      if (_counting) {
+        _cadence.add((
+          vsync: t.timestampInMicroseconds(ui.FramePhase.vsyncStart),
+          buildStart: t.timestampInMicroseconds(ui.FramePhase.buildStart),
+          buildEnd: t.timestampInMicroseconds(ui.FramePhase.buildFinish),
+          rasterStart: t.timestampInMicroseconds(ui.FramePhase.rasterStart),
+          rasterEnd: t.timestampInMicroseconds(ui.FramePhase.rasterFinish),
+        ));
+      }
     }
   }
+
+  /// Los tiempos del motor de los cuadros medidos (`rendimiento.md` §4.9).
+  final List<CadenceFrame> _cadence = [];
+  bool _counting = false;
 
   /// Etiqueta del tramo del ciclo de 70 s del autopiloto.
   static String phase(double t) {
@@ -70,7 +84,11 @@ class PerfMeasurement {
       return true;
     }
     // Los 2 s después de cambiar la hora no cuentan (la luz se asienta).
-    if (clock >= nightAt && clock < nightAt + 2) return false;
+    if (clock >= nightAt && clock < nightAt + 2) {
+      _counting = false;
+      return false;
+    }
+    _counting = true;
     recorder.add(PerfFrame(
       wallMs: DateTime.now().millisecondsSinceEpoch,
       frameMs: frameMs,
@@ -131,6 +149,10 @@ class PerfMeasurement {
       // dibujos pone cada sistema (`rendimiento.md` §4.4).
       'mallas': census,
       'mallas_media': censusMean,
+      // De dónde sale el vaivén entre cuadros (`rendimiento.md` §4.9).
+      'cadencia': FrameCadence(_cadence,
+              tickMs: [for (final f in recorder.frames) f.frameMs])
+          .toJson(),
     });
     File('perf_medicion.json')
         .writeAsStringSync(const JsonEncoder.withIndent(' ').convert(json));
