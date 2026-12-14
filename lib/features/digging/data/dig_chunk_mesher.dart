@@ -605,6 +605,64 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
   // Para la roca por pendiente: cuánto bajo el suelo natural y el color
   // de la piedra en cada vértice.
   final belowV = Float64List(vc), rockV = Float32List(vc * 3);
+  final openV = Uint8List(vc);
+  // Roca a cielo abierto (revisión v2.1): en una boca o un barranco de
+  // las cuevas, hasta dónde baja el aire desde el cielo en cada columna
+  // (el radio de la primera roca bajo el suelo natural). Lo que queda a
+  // la vista del cielo es piedra cálida con estratos y relieve; lo de
+  // adentro, la roca de cueva.
+  // Una ventana de 9 × 9 columnas a 1 u (más ancha que la sección: bajo
+  // una saliente de la pared el cielo se ve de costado).
+  Float64List? skyTo;
+  const skyN = 9, skyHalf = 4;
+  final skyStep = cs / VoxelGrid.layer; // ~1 u en u, v
+  final uMid = VoxelGrid.edge(i0 + full ~/ 2), vMid = VoxelGrid.edge(j0 + full ~/ 2);
+  if (cave) {
+    final axis = VoxelGrid.direction(face, uMid, vMid);
+    final near = [
+      for (final o in ops)
+        if (o.kind == DigOpKind.carve &&
+            (o.center - axis * o.center.dot(axis)).length < o.radius + 6.5)
+          o,
+    ];
+    skyTo = Float64List(skyN * skyN);
+    for (var j = 0; j < skyN; j++) {
+      for (var i = 0; i < skyN; i++) {
+        final u = uMid + (i - skyHalf) * skyStep, v = vMid + (j - skyHalf) * skyStep;
+        final d = VoxelGrid.direction(face, u, v);
+        final br = base.radiusAt(face, u, v);
+        var r = br + 0.2;
+        if (near.isNotEmpty) {
+          while (r > lo - 1) {
+            if (DigOps.applyAll(br - r, d.x * r, d.y * r, d.z * r, r, near) >
+                0) {
+              break;
+            }
+            r -= 0.5;
+          }
+        }
+        skyTo[j * skyN + i] = r;
+      }
+    }
+  }
+  // Si el punto (u, v, r) ve el cielo: alguna columna a menos de 3 u baja
+  // abierta hasta su altura.
+  bool openSky(double u, double v, double r) {
+    final sky = skyTo;
+    if (sky == null) return false;
+    final fi = (u - uMid) / skyStep + skyHalf, fj = (v - vMid) / skyStep + skyHalf;
+    final i0 = math.max(0, (fi - 3).ceil()), i1 = math.min(skyN - 1, (fi + 3).floor());
+    final j0 = math.max(0, (fj - 3).ceil()), j1 = math.min(skyN - 1, (fj + 3).floor());
+    for (var j = j0; j <= j1; j++) {
+      for (var i = i0; i <= i1; i++) {
+        final di = i - fi, dj = j - fj;
+        if (di * di + dj * dj > 9) continue;
+        if (r >= sky[j * skyN + i] - 1.0) return true;
+      }
+    }
+    return false;
+  }
+
   final uEdge0 = VoxelGrid.edge(i0), uEdge1 = VoxelGrid.edge(i0 + full);
   final vEdge0 = VoxelGrid.edge(j0), vEdge1 = VoxelGrid.edge(j0 + full);
   var touches = 0;
@@ -673,9 +731,12 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
         (depth) => DigRules.layer(g.biome, g.color, depth),
         DigRules.flatTop(g.biome, g.color));
     // La pared de una cueva de ruido es roca de cueva (`cuevas_v2.md` §7).
-    final noiseWall = !added && -above > CaveField.top - 1;
+    // Lo que ve el cielo (una boca, un barranco) no es pared de cueva
+    // aunque esté hondo.
+    final open = openSky(u, v, r);
+    final noiseWall = !added && !open && -above > CaveField.top - 1;
     final dug = noiseWall ? math.max(dug0, 1.0) : dug0;
-    final inCave = cave || noiseWall;
+    final inCave = (cave || noiseWall) && !open;
     // Las vetas de la piedra (§14), en el punto de la superficie.
     final m = DigOres.refine(seed, m0, added, w.x, w.y, w.z, -above,
         cave: inCave ? 1 : 0);
@@ -694,14 +755,30 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
       cg *= kg * caveRockShade.$2;
       cb *= kb * caveRockShade.$3;
     }
+    // A cielo abierto: gris tibio con estratos (bandas por la altura, que
+    // ondulan con el tono de la pared).
+    if (open && dug > 0 && m0 == DigMaterial.stone) {
+      final (kr, kg, kb) = DigOres.wallShade(w.x, w.y, w.z);
+      final strata =
+          0.88 + 0.12 * math.sin(r * (2 * math.pi / 1.7) + kr * 9.0);
+      cr *= kr * openRockWarm.$1 * strata;
+      cg *= kg * openRockWarm.$2 * strata;
+      cb *= kb * openRockWarm.$3 * strata;
+    }
     belowV[k] = inCave ? -1 : -above;
+    if (open) openV[k] = 1;
     {
       final (sr, sg, sb) = DigRules.color(DigMaterial.stone, g.color);
       final (kr, kg, kb) = DigOres.wallShade(w.x, w.y, w.z);
+      // A cielo abierto, gris tibio con estratos.
+      final (wr, wg, wb) = open ? openRockWarm : (1.0, 1.0, 1.0);
+      final strata = open
+          ? 0.88 + 0.12 * math.sin(r * (2 * math.pi / 1.7) + kr * 9.0)
+          : 1.0;
       rockV
-        ..[k * 3] = sr * kr
-        ..[k * 3 + 1] = sg * kg
-        ..[k * 3 + 2] = sb * kb;
+        ..[k * 3] = sr * kr * wr * strata
+        ..[k * 3 + 1] = sg * kg * wg * strata
+        ..[k * 3 + 2] = sb * kb * wb * strata;
     }
     col
       ..[k * 4] = cr
@@ -711,7 +788,11 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
       // (alfa 0,55; las rocas de la escenografía van con 0,6): caras
       // planas que se marcan aun sin sol, vetas y grietas; con el alfa 1
       // del suelo se veía lisa (§15.3).
-      ..[k * 4 + 3] = inCave && (dug >= 0.25 || added) ? 0.55 : 1;
+      ..[k * 4 + 3] = inCave && (dug >= 0.25 || added)
+          ? 0.55
+          : open && (dug >= 0.25 || added)
+              ? openRockAlpha
+              : 1;
     uv
       ..[k * 2] = 0
       ..[k * 2 + 1] = 10; // terreno sin copas (`scenery_v2.md` §19)
@@ -829,7 +910,8 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
         for (var c = 0; c < 3; c++) {
           col[k * 4 + c] += (rockV[k * 3 + c] - col[k * 4 + c]) * t;
         }
-        if (t > 0.5) col[k * 4 + 3] = 0.55;
+        // La de una boca o un barranco, roca al sol (`terrain.fmat`).
+        if (t > 0.5) col[k * 4 + 3] = openV[k] == 1 ? openRockAlpha : 0.55;
       }
     }
   }
@@ -1038,6 +1120,13 @@ const originGrid = 64.0;
 /// Cuánto se oscurece (y enfría) la piedra de la pared de una cueva
 /// (`cuevas_v2.md` §7).
 const caveRockShade = (0.62, 0.64, 0.70);
+
+/// El alfa de la roca a cielo abierto de una boca o un barranco
+/// (`terrain.fmat`: piedra con estratos, normal suave con relieve, al sol).
+const openRockAlpha = 0.66;
+
+/// El tono cálido de esa roca (gris tibio, no el azul de la cueva).
+const openRockWarm = (1.06, 1.0, 0.9);
 
 (double, double, double) _color(
     DigMaterial m, LinearColor top, double above, bool added, double dug) {

@@ -156,6 +156,32 @@ números al azar que la red de §16, que así no cambia; van en el mismo
   «arriba» del lugar: 0,6–0,8) pasa al color de la piedra × su sombra de
   pared; el pasto queda solo en el borde de arriba. Por encima de 2 u no
   (un hoyo de arena de pico seguía siendo de arena).
+- **Revisión v2.1 del orquestador (2026-12-13): no un caño.** La boca
+  era un cilindro perfecto con anillos y un remolino, y el barranco desde
+  el aire un tajo azul oscuro parejo. Ahora:
+  - **Forma** (`_bigMouth`, con su propia tirada por dónde está la boca:
+    no cambia qué bocas ni salas salen): el ancho ondula a lo largo (de
+    0 a +10 %, así el techo sigue con su roca), el eje se mece ±0,5 u de
+    costado, la bóveda se carga a un lado (12–22 % del radio) y el piso
+    ancho al otro; 3–5 lóbulos a los costados (el fondo a 0,4 u sobre el
+    piso), dos mordidas en el labio de arriba por fuera del umbral y 2–4
+    piedras caídas (sumas de piedra de 0,5–1,1 u) contra las paredes,
+    delante de la boca y al fondo del arco, con el paso del medio libre.
+    El piso baja hacia adentro: escalones de 0,45 u cada 2,2 u desde
+    4,5 u del umbral, hasta 1,35 u (los suaviza el elipsoide del piso:
+    se lee como una bajada); el túnel sigue desde el último.
+  - **Roca a cielo abierto** (`dig_chunk_mesher`): en un trozo de las
+    cuevas generadas, una ventana de 9 × 9 columnas a 1 u dice hasta
+    dónde baja el aire desde el cielo; el vértice que tiene una a menos
+    de 3 u abierta hasta su altura (−1 u) ve el cielo. Esa pared no es
+    roca de cueva (ni la de ruido aunque esté honda): gris tibia
+    (`openRockWarm`) con estratos (bandas de 1,7 u de alto que ondulan
+    con el tono de la pared) y alfa `openRockAlpha` 0,66.
+  - **`terrain.fmat`**: con alfa 0,66, la normal suave de la malla con
+    relieve de piedra (más fuerte) y la luz del sol, sin la «linterna» de
+    la cueva. Las caras chicas de las capas de 0,15 u, con la normal de
+    cada faceta, se leían como anillos y un remolino.
+  - Falta: pasto que cuelgue del borde.
 - Las esferas de las bocas grandes y los barrancos son **de paso**
   (fuerza `DigCaves.passage` = 1): pasan de `CavernDecor.hallFrom` pero no
   son salas (sin poza ni cascada propias).
@@ -474,6 +500,21 @@ Manchas de 3–12 vértices, ~4 % del volumen. El cristal brilla un poco.
   de mallas (la mayoría llega en cuadros lentos), no del dibujo. **No
   se llegó a p98 ≤ 22 ms**: a 0,7 de resolución da p98 27 ms y peor
   29 ms.
+- **Revisión v2.1 del orquestador (2026-12-13)**: mirando una boca grande
+  o un barranco desde la superficie, 15–21 FPS con 963 secciones sueltas
+  (1,33 millones de triángulos) a la vista y 0 lotes. Lo que rompe la
+  superficie iba por el camino del picado: sin lotes, sin cono, y la red
+  entera (hasta los túneles hondos de la boca) dibujada a 90 u. Ahora:
+  - Las secciones de picado de un trozo que solo tiene operaciones de
+    las cuevas generadas (bocas, barrancos, redes) van **en lote** como
+    las de cueva (`_Section.natural`); las que tocó el pico del jugador
+    siguen sueltas (se rehacen golpe a golpe).
+  - Las de picado **enterradas** (su techo a más de 3 u bajo el suelo
+    natural) van en lotes aparte y, desde afuera, solo se dibujan a menos
+    de 30 u (se ven por la boca); sin sombra. Las de la superficie dan
+    sombra y no se recortan por el cono (su sombra cae en lo que se ve).
+  - Meta: 60 FPS mirando una boca o un barranco desde la superficie y
+    desde el aire (medida en §12).
 
 ## 11. Pruebas
 

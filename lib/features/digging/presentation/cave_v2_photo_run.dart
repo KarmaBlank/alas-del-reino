@@ -359,7 +359,10 @@ class _CaveV2PhotoRun {
         'lotes ${c.batchesShown} de ${c.batchCount}; alcanzadas '
         '${c.lastReached}; con lago ${c.waterCount}; viajero a '
         '${(_ground(c._me) - c._me.length).toStringAsFixed(1)} u bajo el '
-        'suelo, ${c.game.localState.rider.mode.name}, ocupación '
+        'suelo, cámara a '
+        '${(_ground(c.game.cameraPosition) - c.game.cameraPosition.length).toStringAsFixed(1)} u '
+        '(${c.game.cameraPosition.distanceTo(c._me).toStringAsFixed(1)} u del viajero), '
+        '${c.game.localState.rider.mode.name}, ocupación '
         '${c._occ.length}${c._occBusy ? ' (pidiendo)' : ''}';
   }
 

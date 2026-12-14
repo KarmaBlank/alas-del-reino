@@ -471,6 +471,10 @@ abstract final class DigCaves {
   static const bigArchMin = 3.0, bigArchMax = 4.0;
   static const bigArchRoof = 2.5, bigArchFan = 8.0;
 
+  /// Los escalones del piso de la boca hacia adentro (u cada uno, y el
+  /// total).
+  static const bigStep = 0.45, bigStepMax = 1.35, bigStepFrom = 4.5;
+
   /// El corte abierto antes del arco, a lo sumo (u), y cuánto puede
   /// hundirse su piso bajo el pie de la cara.
   /// Lo que se mira despejado delante del umbral (u).
@@ -644,20 +648,86 @@ abstract final class DigCaves {
     }
     final from = net.ops.length;
     // El corte y el arco: una bóveda (esfera con el fondo en el piso) y
-    // un elipsoide ancho y bajo que deja el piso parejo.
-    for (var s = -2.0; s <= s0 + bigArchFan; s += 0.8) {
-      final t = ((s - s0) / bigArchFan).clamp(0.0, 1.0);
-      final rr = arch + (r - arch) * t;
-      final f = floorAt(s);
-      final up = f.normalized();
-      net.ops.add(net.sphere(f + up * (rr * 0.98), rr));
+    // un elipsoide ancho y bajo que deja el piso parejo. Nada de caño
+    // (revisión v2.1): el ancho ondula, la bóveda se carga a un lado, el
+    // piso baja en escalones hacia adentro y la boca tiene lóbulos, un
+    // labio roto y piedras caídas.
+    final sOpen = s0;
+    // Su propia tirada (por dónde está la boca): la forma no cambia
+    // qué bocas y salas salen.
+    final rnd2 = _Rand((mouthDir.x * 1e6).round(), (mouthDir.y * 1e6).round(),
+        (mouthDir.z * 1e6).round(), 0x5ca1);
+    final p1 = rnd2.next() * 6.283, p2 = rnd2.next() * 6.283;
+    final p3 = rnd2.next() * 6.283;
+    final lean =
+        (rnd2.next() < 0.5 ? -1.0 : 1.0) * (0.12 + 0.1 * rnd2.next());
+    // El primer escalón a [bigStepFrom] u del umbral: la entrada, pareja.
+    double drop(double s) => s < sOpen + bigStepFrom
+        ? 0
+        : math.min(bigStepMax,
+            bigStep * (1 + ((s - sOpen - bigStepFrom) / 2.2).floor()));
+    ({Vector3 f, Vector3 up, Vector3 side, double rr}) shape(double s) {
+      final t = ((s - sOpen) / bigArchFan).clamp(0.0, 1.0);
+      // De 0 a +10 %: el arco nunca más bajo, el techo con su roca.
+      final wobble = 1 + 0.03 * (1 + math.sin(s * 0.5 + p1)) +
+          0.02 * (1 + math.sin(s * 1.3 + p2));
+      final rr = (arch + (r - arch) * t) * wobble;
+      final f0 = floorAt(s);
+      final up = f0.normalized();
+      final side = up.cross(uphill)..normalize();
+      final f = f0 + side * (0.5 * math.sin(s * 0.35 + p3));
+      return (f: f, up: up, side: side, rr: rr);
+    }
+
+    for (var s = -2.0; s <= sOpen + bigArchFan; s += 0.8) {
+      final (:f, :up, :side, :rr) = shape(s);
+      net.ops.add(net.sphere(f + up * (rr * 0.98) + side * (lean * rr), rr));
       final wide = rr * 1.1;
-      net.ops.add(DigOp(DigOpKind.carve, f.x + up.x * 0.8,
-          f.y + up.y * 0.8, f.z + up.z * 0.8, wide, net.mark,
+      // El piso baja en escalones (la bóveda queda donde estaba).
+      final w = f + up * (0.8 - drop(s)) - side * (lean * rr * 0.5);
+      net.ops.add(DigOp(DigOpKind.carve, w.x, w.y, w.z, wide, net.mark,
           material: DigMaterial.air, plane: 1.0 / wide));
     }
+    // Lóbulos a los costados (la roca se desprendió a pedazos).
+    final lobes = 3 + (rnd2.next() * 3).floor();
+    for (var i = 0; i < lobes; i++) {
+      final s = -1.5 + (sOpen + bigArchFan * 0.7 + 1.5) * rnd2.next();
+      final (:f, :up, :side, :rr) = shape(s);
+      final sign = rnd2.next() < 0.5 ? -1.0 : 1.0;
+      // Sin hundir el piso: el fondo del lóbulo, 0,4 u sobre él.
+      final rad = rr * (0.3 + 0.15 * rnd2.next());
+      final c = f +
+          up * (rad + 0.4 + rr * 0.4 * rnd2.next()) +
+          side * (sign * rr * (0.6 + 0.2 * rnd2.next()));
+      net.ops.add(net.sphere(c, rad));
+    }
+    // El labio roto: mordidas en el borde de arriba, por fuera del umbral.
+    for (var i = 0; i < 2; i++) {
+      final s = -1.5 + (sOpen + 1.5) * rnd2.next();
+      final (:f, :up, :side, :rr) = shape(s);
+      final c = f +
+          up * (rr * (1.75 + 0.2 * rnd2.next())) +
+          side * ((rnd2.next() - 0.5) * rr * 1.1);
+      net.ops.add(net.sphere(c, rr * (0.3 + 0.12 * rnd2.next())));
+    }
+    // Piedras caídas contra las paredes: delante de la boca (cayeron del
+    // labio) y al fondo del arco; el paso del medio queda libre.
+    final rocks = 2 + (rnd2.next() * 3).floor();
+    for (var i = 0; i < rocks; i++) {
+      final s = i.isEven
+          ? -2 + (sOpen + 1.5) * rnd2.next()
+          : sOpen + 5.5 + (bigArchFan - 5.5) * rnd2.next();
+      final (:f, :up, :side, :rr) = shape(s);
+      final sign = rnd2.next() < 0.5 ? -1.0 : 1.0;
+      final c = f + side * (sign * rr * (0.8 + 0.2 * rnd2.next())) + up * 0.2;
+      final size = 0.5 + 0.6 * rnd2.next();
+      net.ops.add(DigOp(DigOpKind.add, c.x, c.y, c.z, size, size * 1.1,
+          material: DigMaterial.stone));
+    }
     final portal = floorAt(s0);
-    final inside = floorAt(s0 + bigArchFan);
+    // El túnel sigue desde el último escalón del piso.
+    final inside = shape(s0 + bigArchFan).f -
+        mouthDir * drop(s0 + bigArchFan);
     final start = inside + inside.normalized() * r;
     final hall = _bigHall(
         (start + uphill * bigReach).normalized(), uphill, rnd, ground, sea);

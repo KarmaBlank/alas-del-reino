@@ -1430,7 +1430,10 @@ class DigController {
       final c = sec.center ??= _sectionCenter(e.key);
       // Afuera solo las de cueva (las picadas dan sombra a lo de adelante).
       final show = visible(c, reach, on || !sec.byOps) &&
-          (reached == null || reached.contains(e.key));
+          (reached == null || reached.contains(e.key)) &&
+          (on ||
+              !_buriedOps(e.key, sec) ||
+              c.distanceTo(cam) < buriedSeen + reach);
       if (node.visible != show) node.visible = show;
     }
     for (final e in _secs.entries) {
@@ -1444,8 +1447,11 @@ class DigController {
     for (final b in _batches.values) {
       final node = b.node;
       if (node == null) continue;
-      final show = visible(b.center, b.reach, true) &&
-          (reached == null || b.members.any(reached.contains));
+      final show = visible(b.center, b.reach, on || !b.opsShadow) &&
+          (reached == null || b.members.any(reached.contains)) &&
+          (on ||
+              !b.buried ||
+              b.center.distanceTo(cam) < buriedSeen + b.reach);
       if (node.visible != show) node.visible = show;
     }
   }
@@ -2126,7 +2132,9 @@ class DigController {
     if (c.byCave && m.touches != 0) _flood(key, m.touches);
     // Se rehízo: sale de su lote (vuelve con la malla nueva).
     if (c.inBatch) _leaveBatch(key, c);
-    c.mesh = !c.byOps && !m.isEmpty ? m : null;
+    c.natural = c.byOps &&
+        _opsOf(VoxelGrid.chunkOfSection(key)).every(ops.isNatural);
+    c.mesh = (!c.byOps || c.natural) && !m.isEmpty ? m : null;
     if (m.isEmpty) {
       if (c.node != null) _fadeOut(c.node!);
       c.node = null;
@@ -2246,19 +2254,42 @@ class DigController {
   int get batchesShown =>
       _batches.values.where((b) => b.node?.visible ?? false).length;
 
-  static (int, int, int, int) _batchOf(int key) {
+  /// El lote de la sección [key]: 4×4 trozos y 2 secciones de alto; las
+  /// de picado enterradas van aparte (afuera no se dibujan de lejos).
+  (int, int, int, int) _batchOf(int key, _Section c) {
     final k = VoxelGrid.chunkOfSection(key);
     return (
       VoxelGrid.faceOfChunk(k),
       VoxelGrid.ciOf(k) >> 2,
       VoxelGrid.cjOf(k) >> 2,
-      VoxelGrid.sectionIndex(key) >> 1,
+      (VoxelGrid.sectionIndex(key) >> 1) * 2 + (_buriedOps(key, c) ? 1 : 0),
     );
   }
 
+  /// Bajo cuánta roca (u, desde su techo) una sección de picado deja de
+  /// verse desde afuera más allá de [buriedSeen].
+  static const buriedDepth = 3.0;
+
+  /// Hasta dónde se ve desde afuera lo enterrado (por la boca).
+  static const buriedSeen = 30.0;
+
+  /// Si la sección de picado [key] está entera bajo el suelo natural (por
+  /// más de [buriedDepth]): de afuera solo se ve por una boca, de cerca.
+  bool _buriedOps(int key, _Section c) {
+    if (!c.byOps) return false;
+    return c.buried ??= () {
+      final ctr = c.center ??= _sectionCenter(key);
+      final top = ctr.length + VoxelGrid.sectionLayers * VoxelGrid.layer / 2;
+      return top < _baseAtDir(ctr.normalized()) - buriedDepth;
+    }();
+  }
+
   void _joinBatch(int key, _Section c) {
-    if (c.inBatch || c.byOps || c.mesh == null || c.node == null) return;
-    final bk = _batchOf(key);
+    if (c.inBatch || (c.byOps && !c.natural) || c.mesh == null ||
+        c.node == null) {
+      return;
+    }
+    final bk = _batchOf(key, c);
     (_batches[bk] ??= _Batch()).members.add(key);
     c.inBatch = true;
     _dirtyBatches.add(bk);
@@ -2266,7 +2297,7 @@ class DigController {
 
   void _leaveBatch(int key, _Section c) {
     c.inBatch = false;
-    final bk = _batchOf(key);
+    final bk = _batchOf(key, c);
     final b = _batches[bk];
     if (b == null) return;
     b.members.remove(key);
@@ -2310,6 +2341,10 @@ class DigController {
         continue;
       }
       final m = mergeDigMeshes(0, parts);
+      final withOps = keep.any((k) => _secs[k]!.byOps);
+      b
+        ..opsShadow = withOps
+        ..buried = bk.$4.isOdd;
       final node = Node(
         name: 'lote-cueva',
         mesh: Mesh(
@@ -2322,9 +2357,11 @@ class DigController {
               retainCpuData: false,
             ),
             material),
-      )
-        ..position = m.origin
-        ..shadowCastingMode = ShadowCastingMode.off;
+      )..position = m.origin;
+      // Bajo tierra no la ve el sol; las bocas y barrancos sí dan sombra.
+      if (!withOps || b.buried) {
+        node.shadowCastingMode = ShadowCastingMode.off;
+      }
       root.add(node);
       if (old != null) root.remove(old);
       b.node = node;
@@ -2711,6 +2748,13 @@ class _Batch {
   Node? node;
   bool dirty = false;
 
+  /// Lleva secciones de picado (bocas, barrancos): da sombra y, afuera,
+  /// no se recorta por el cono (su sombra cae en lo que se ve).
+  bool opsShadow = false;
+
+  /// Solo secciones de picado enterradas (afuera, solo de cerca).
+  bool buried = false;
+
   /// Centro y alcance (u) de sus secciones, para el cono de la vista.
   vm.Vector3 center = vm.Vector3.zero();
   double reach = 0;
@@ -2720,6 +2764,14 @@ class _Section {
   Node? node;
   bool stale = true, building = false, built = false;
   bool byOps = false, byCave = false;
+
+  /// De picado, pero solo de las cuevas generadas (bocas, barrancos,
+  /// redes): no cambia golpe a golpe y va en lote como las de cueva. Las
+  /// que tocó el pico del jugador quedan sueltas (se rehacen seguido).
+  bool natural = false;
+
+  /// De picado y entera bajo tierra (se calcula una vez, `_buriedOps`).
+  bool? buried;
   int rev = 0;
 
   /// Triángulos de su malla.

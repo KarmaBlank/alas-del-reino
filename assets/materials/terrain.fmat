@@ -523,10 +523,19 @@ fragment {
       // Piedra tallada: caras planas (como las losas de la referencia), no
       // un huevo liso; encima, el relieve de vetas y grietas.
       cave_wall = 1.0 - smoothstep(0.56, 0.59, vc.a);
+      // Roca a cielo abierto de una boca o un barranco (alfa 0,66,
+      // `cuevas_v2.md` §15): la normal suave de la malla con relieve. Las
+      // caras chicas de las capas de 0,15 u se leían como anillos y un
+      // remolino; así se lee la roca grande.
+      float open_rock = smoothstep(0.63, 0.65, vc.a);
+      vec3 soft_n = GetWorldNormal();
+      if (dot(soft_n, v) > 0.0) soft_n = -soft_n;
       n = normalize(mix(n, flat_n, 0.75 + 0.25 * cave_wall));
+      n = normalize(mix(n, soft_n, open_rock));
       // En la cueva, sin relieve ni grietas pintadas: con la luz de frente
       // se veían como gusanos oscuros; las caras planas ya la tallan.
-      n = Bump(n, v, StoneHeight(q, up_here), 0.25 * near * (1.0 - cave_wall));
+      n = Bump(n, v, StoneHeight(q, up_here),
+               (0.25 + 0.35 * open_rock) * near * (1.0 - cave_wall));
       if (dot(n, v) > 0.0) n = -n;
       albedo = Stone(vc.rgb, q, up_here, n, length(v) + 90.0 * cave_wall,
                      1.0 - cave_wall);

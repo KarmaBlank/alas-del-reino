@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:alas_del_reino/features/digging/data/dig_base.dart';
+import 'package:alas_del_reino/features/digging/data/dig_chunk_mesher.dart';
 import 'package:alas_del_reino/features/digging/domain/cave_field.dart';
 import 'package:alas_del_reino/features/digging/domain/cavern_decor.dart';
 import 'package:alas_del_reino/features/digging/domain/dig_caves.dart';
@@ -181,6 +182,84 @@ void main() {
       expect(near / land, greaterThan(0.97));
     });
 
+    test('la boca no es un caño: el ancho cambia a lo largo y no es igual '
+        'de los dos lados (revisión v2.1)', () {
+      var asym = 0, varied = 0, n = 0;
+      for (final b in bigs) {
+        for (final m in b.mouths) {
+          n++;
+          final up = m.mouth.normalized();
+          final side = up.cross(m.inward)..normalize();
+          double dens(Vector3 p) => DigOps.densityWith(
+              ground(p.normalized()), p.x, p.y, p.z, b.ops,
+              caves: field);
+          double reach(Vector3 from, Vector3 dir) {
+            var t = 0.0;
+            while (t < 12 && dens(from + dir * t) < 0) {
+              t += 0.1;
+            }
+            return t;
+          }
+
+          final widths = <double>[];
+          var worst = 0.0;
+          for (var s = 0.0; s <= 6; s += 1.5) {
+            final c = m.mouth + m.inward * s + up * (m.arch * 0.9);
+            final l = reach(c, -side), r = reach(c, side);
+            widths.add(l + r);
+            worst = math.max(worst, (l - r).abs());
+          }
+          if (worst > 0.4) asym++;
+          final lo = widths.reduce(math.min), hi = widths.reduce(math.max);
+          if (hi - lo > 0.4) varied++;
+        }
+      }
+      expect(asym / n, greaterThan(0.7), reason: 'simetría de caño');
+      expect(varied / n, greaterThan(0.7), reason: 'ancho constante');
+    });
+
+    test('las paredes del barranco son roca a cielo abierto: gris tibia '
+        'con estratos, no la roca azul de cueva', () {
+      final r = ravines.first;
+      final b = bigs.firstWhere((b) => b.ravines.contains(r));
+      final mid = (r.from + r.to).normalized();
+      final f = VoxelGrid.faceUv(mid);
+      final k = VoxelGrid.chunkAtUv(f.face, f.u, f.v);
+      final g = ground(mid);
+      var open = 0, warm = 0, cave = 0;
+      for (var depth = 4.0; depth < r.depth; depth += 9) {
+        final s = VoxelGrid.sectionOfLayer(VoxelGrid.layerAt(sea, g - depth));
+        final m = buildDigSection(base, field, VoxelGrid.sectionKey(k, s),
+            b.ops, 15,
+            cave: true);
+        for (var i = 0; i < m.colors.length; i += 4) {
+          // Solo lo del barranco (no las cuevas de ruido de al lado).
+          final v = i ~/ 4;
+          final p = Vector3(m.positions[v * 3], m.positions[v * 3 + 1],
+                  m.positions[v * 3 + 2]) +
+              m.origin;
+          if (_toSegment(p.normalized() * sea, r.from.normalized() * sea,
+                  r.to.normalized() * sea) >
+              r.width / 2 + 2) {
+            continue;
+          }
+          // Y sobre su fondo (debajo hay cuevas de ruido).
+          if (p.length < g - r.depth - 1) continue;
+          final a = m.colors[i + 3];
+          if ((a - openRockAlpha).abs() < 1e-4) {
+            open++;
+            if (m.colors[i] > m.colors[i + 2]) warm++;
+          } else if ((a - 0.55).abs() < 1e-4) {
+            cave++;
+          }
+        }
+      }
+      expect(open, greaterThan(100));
+      expect(warm / open, greaterThan(0.9));
+      // A cielo abierto casi todo (lo de cueva, solo bajo una saliente).
+      expect(cave, lessThan(open * 0.2));
+    });
+
     test('barrancos de 8–16 u de ancho y 22–40 u de hondo (el fondo se ve desde el aire), a cielo abierto',
         () {
       expect(ravines.length, greaterThan(3));
@@ -225,6 +304,12 @@ double _widest(Vector3 p, double Function(Vector3) dens) {
     best = math.max(best, chord);
   }
   return best;
+}
+
+double _toSegment(Vector3 p, Vector3 a, Vector3 b) {
+  final ab = b - a;
+  final t = ((p - a).dot(ab) / ab.length2).clamp(0.0, 1.0);
+  return (a + ab * t).distanceTo(p);
 }
 
 double _median(List<double> l) {
