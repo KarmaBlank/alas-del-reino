@@ -33,6 +33,12 @@ class CreatureMeshData {
       growth: growth,
       rareOdds: rareOdds,
     );
+    return of(g, reduced);
+  }
+
+  /// La malla de un genoma ya armado (la fauna, `fauna_por_planeta.md`
+  /// §6: especies fuera del Códice).
+  static CreatureMeshData of(CreatureGenome g, bool reduced) {
     final m = CreatureMesh(g, reduced: reduced);
     return CreatureMeshData(
       m.main.interleaved(),
@@ -52,6 +58,10 @@ class CreatureMeshData {
     double growth = 1,
     double rareOdds = rareChance,
   ]) => Isolate.run(() => build(species, seed, reduced, growth, rareOdds));
+
+  /// [of] en un isolate.
+  static Future<CreatureMeshData> ofAsync(CreatureGenome g, bool reduced) =>
+      Isolate.run(() => of(g, reduced));
 }
 
 /// Una criatura dibujada (`criaturas.md` §4.6): una malla con skinning

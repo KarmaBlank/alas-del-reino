@@ -32,7 +32,9 @@ import '../../world/presentation/world_game.dart';
 import '../../resources/domain/world_changes.dart' show vecJson;
 import '../../wildlife/domain/animal_hitbox.dart';
 import '../../wildlife/domain/animal_rig.dart';
+import '../../wildlife/domain/fauna_bridge.dart';
 import '../../wildlife/domain/game_animals.dart';
+import '../../wildlife/presentation/fauna_bodies.dart';
 import '../data/farm_meshes.dart';
 import '../data/tool_meshes.dart';
 import '../../stations/domain/tool_tiers.dart';
@@ -170,6 +172,9 @@ class FarmController {
     ..beds = _bedsIn;
   FarmView? _view;
   FarmBodies? _bodies;
+
+  /// Cuerpos con esqueleto del ganado cercano (`fauna_por_planeta.md` §6).
+  FaunaBodies? _skin;
   FarmWild? _wild;
   FarmPens? _pens;
   final List<SleepDart> _darts = [];
@@ -268,6 +273,7 @@ class FarmController {
     camp.offerSources.remove(_offers);
     _view?.dispose();
     _bodies?.dispose();
+    _skin?.dispose();
     _handsView?.dispose();
     _crafting?.dispose();
     for (final t in ToolTiers.all) {
@@ -353,7 +359,7 @@ class FarmController {
     _view?.update(dt);
     _sync(dt);
     _hookGrass();
-    _drawBodies();
+    _drawBodies(dt);
 
     if (_dirty && _authorityHere && _clock - _saveAt > 20) {
       _saveAt = _clock;
@@ -1535,13 +1541,17 @@ class FarmController {
 
   // ── Cuerpos (§11) ──────────────────────────────────────────────────
 
-  void _drawBodies() {
+  void _drawBodies(double dt) {
     final b = _bodies;
     if (b == null) return;
     b.begin();
     final cam = game.cameraPosition;
-    _wild?.draw(b, cam);
-    _pens?.draw(b, build(), cam, _age);
+    // Los cercanos, con cuerpo de esqueleto (`fauna_por_planeta.md` §6).
+    final skin = _skin ??= FaunaBodies(game.scene, game.flightWorld);
+    final inputs = <FaunaInput>[];
+    _wild?.draw(b, cam, shownOf: skin.shownOf, inputs: inputs);
+    _pens?.draw(b, build(), cam, _age, shownOf: skin.shownOf, inputs: inputs);
+    skin.update(dt, inputs, cam);
     for (final d in _darts) {
       b.stick(d.position - d.direction * 0.09, d.position, 0.004, 0x8a6a44);
       b.ball(d.position - d.direction * 0.09, 0.008, 0xe9e2d0);

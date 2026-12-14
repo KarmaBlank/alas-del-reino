@@ -5,6 +5,7 @@ import 'package:vector_math/vector_math.dart' as vm;
 import '../../flight/domain/flight_world.dart';
 import '../../wildlife/domain/animal_agent.dart';
 import '../../wildlife/domain/animal_rig.dart';
+import '../../wildlife/domain/fauna_bridge.dart';
 import '../../wildlife/domain/game_animals.dart';
 import '../../wildlife/domain/surface_cells.dart';
 import '../../wildlife/domain/wild_spawner.dart';
@@ -45,6 +46,9 @@ class FarmWildLive {
 
   /// Posición del paso fijo anterior (para dibujar entre pasos).
   final vm.Vector3 prev;
+
+  /// Lo que lee su cuerpo de esqueleto (`fauna_por_planeta.md` §6).
+  late final FaunaInput input = FaunaInput(agent.id, agent.def.kind);
 
   /// Se va (lejos, cazado o cargado): se encoge y se quita.
   bool leaving = false;
@@ -232,12 +236,22 @@ class FarmWild {
     }
   }
 
-  /// Dibuja a los que están a la vista.
-  void draw(FarmBodies b, vm.Vector3 camera) {
+  /// Dibuja a los que están a la vista. Los que tienen cuerpo de
+  /// esqueleto ([shownOf] > 0) se funden hacia afuera; [inputs] recibe lo
+  /// que lee ese cuerpo (F3a).
+  void draw(
+    FarmBodies b,
+    vm.Vector3 camera, {
+    double Function(int id)? shownOf,
+    List<FaunaInput>? inputs,
+  }) {
     final alpha = _acc / step;
     for (final l in live.values) {
       final a = l.agent;
-      var k = a.fade.clamp(0.0, 1.0);
+      if (inputs != null && !l.leaving) {
+        inputs.add(FaunaBridge.fromAgent(a, l.input));
+      }
+      var k = a.fade.clamp(0.0, 1.0) * (1 - (shownOf?.call(a.id) ?? 0));
       if (a.dead) k *= (1 - (a.dyingT - 0.4) / 0.6).clamp(0.0, 1.0);
       k = k * k * (3 - 2 * k);
       if (k <= 0.001) continue;

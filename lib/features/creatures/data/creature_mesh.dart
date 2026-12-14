@@ -120,7 +120,8 @@ class SkinnedArrays {
 class CreatureMesh {
   CreatureMesh(this.genome, {this.reduced = false})
     : body = CreatureBody(genome, reduced: reduced) {
-    _sides = reduced ? 6 : 14;
+    // Los de pezuña, un lado más (y par): la grupa redonda (§6).
+    _sides = reduced ? 6 : (body.hoofed ? 16 : 14);
     _build();
   }
 
@@ -680,19 +681,20 @@ class CreatureMesh {
     final flank = bump(0.72, 0.12);
     final rump = bump(0.9, 0.1);
     // El cuello es fino: el ancho y el alto se achican.
-    final thin = 1 - 0.4 * neck;
+    // El pesado tiene cuello grueso: la papada es volumen, no lámina.
+    final thin = 1 - 0.4 * neck * (1 - 0.8 * heavy);
     // El pesado, pecho ancho; el liviano, angosto.
     final width = (1 - (0.25 - 0.4 * heavy) * chest + 0.05 * rump) * thin;
     final dy = r *
         (top *
-                ((0.12 + 0.35 * heavy) * bump(0.38, 0.1) +
+                ((0.12 + 0.22 * heavy) * bump(0.36, 0.16) +
                     0.07 * rump -
                     0.4 * neck) +
             // Papada del pesado: cuelga bajo el cuello y el pecho.
             low *
                 (0.4 * neck * (1 - heavy) -
                     0.35 * chest -
-                    0.45 * heavy * bump(0.26, 0.1) +
+                    0.22 * heavy * bump(0.28, 0.16) +
                     0.4 * flank));
     return (width, dy);
   }
@@ -1376,7 +1378,20 @@ class CreatureMesh {
         continue;
       }
       _cap(end.pts, last, tip, back: true, color: end.cols.first);
-      if (sp.tailTip == TailTip.tuft && !reduced) {
+      if (sp.tailTip == TailTip.tuft && body.hoofed) {
+        // Borla de pezuña: un mechón macizo y facetado que cae (§6).
+        final back = (_local(last, 0, 0, -1) - tip)..normalize();
+        final hang = (_local(last, 0, -1, 0) - tip)..normalize();
+        final dir = (back + hang * 0.6)..normalize();
+        _frustum(
+          tip,
+          tip + dir * (end.radius * 3.2),
+          end.radius * 1.3,
+          end.radius * 0.35,
+          _mixC(_marks, _dark, 0.3),
+          last,
+        );
+      } else if (sp.tailTip == TailTip.tuft && !reduced) {
         // Borla: mechones claros que se abren hacia atrás.
         final back = _local(last, 0, 0, -1) - tip;
         final light = _mixC(_marks, _white, 0.3);

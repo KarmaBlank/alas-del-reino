@@ -252,14 +252,15 @@ Future<void> main(List<String> args) async {
     TestMode.on = true;
     MonturasPhoto.start();
   }
+  // `--silueta`: las criaturas y la fauna en negro plano (juzgar el
+  // contorno, `fauna_por_planeta.md` §6).
+  if (args.contains('--silueta')) CreatureModel.silhouette = true;
   // `--foto-cuerpos <carpeta>`: 12 criaturas de lado y de tres cuartos,
   // para la hoja de proporciones (`criaturas.md` §19.5).
   final cuerpos = args.indexOf('--foto-cuerpos');
   if (cuerpos >= 0 && cuerpos + 1 < args.length) {
     DomaPhoto.dir = args[cuerpos + 1];
     CuerposPhoto.on = true;
-    // `--silueta`: las criaturas en negro plano (juzgar el contorno).
-    if (args.contains('--silueta')) CreatureModel.silhouette = true;
     // `--foto-cuerpos-especies 79,72,38`: otras especies que las de la hoja.
     final pick = args.indexOf('--foto-cuerpos-especies');
     if (pick >= 0 && pick + 1 < args.length) {

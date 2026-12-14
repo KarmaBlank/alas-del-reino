@@ -1,0 +1,169 @@
+import 'dart:math' as math;
+
+import '../../creatures/domain/creature_family.dart';
+import '../../creatures/domain/creature_genome.dart';
+import '../../creatures/domain/body/creature_body.dart';
+import 'game_animals.dart';
+
+/// El perfil de fauna (`fauna_por_planeta.md` §6, F3a): cada animal de
+/// caza o de granja se arma con el mismo generador de cuerpos que las
+/// criaturas del Códice (`CreatureBody` + `CreatureMesh`), con sus propios
+/// parámetros de plan, largo, cuello, patas, cola, cabeza y cobertura. Su
+/// tamaño sale de la altura a la cruz real, junto al viajero.
+///
+/// No entran al Códice: su número va desde [firstNumber]. Por ahora son
+/// fijos; F3b los genera por semilla con estos mismos parámetros.
+abstract final class FaunaSpecies {
+  /// Números fuera del Códice (1–151).
+  static const firstNumber = 900;
+
+  /// La semilla del cuerpo y de la malla: una malla por especie (el
+  /// cuerpo tiene que ser el mismo genoma que la malla).
+  static const meshSeed = 1;
+
+  /// La especie del cuerpo de [kind], o null si ese animal sigue con el
+  /// dibujo simple (cangrejo, conejo; las aves van en el paso (d)).
+  static SpeciesDef? of(AnimalKind kind) => _cache[kind] ??= _make(kind);
+
+  static final Map<AnimalKind, SpeciesDef?> _cache = {};
+
+  /// Altura a la cruz (u) de cada animal: el viajero mide 0,486 u (1,75 m).
+  static double withers(AnimalKind kind) => switch (kind) {
+    AnimalKind.deer => 0.33,
+    AnimalKind.aurochs => 0.44,
+    AnimalKind.sheep => 0.21,
+    AnimalKind.goat => 0.2,
+    AnimalKind.pig => 0.22,
+    AnimalKind.boar => 0.25,
+    _ => 0,
+  };
+
+  static SpeciesDef? _make(AnimalKind kind) {
+    final base = _shape(kind);
+    if (base == null) return null;
+    // La cruz crece lineal con el tamaño: se mide a tamaño 1 y se escala.
+    final probe = CreatureGenome(base, 1);
+    var chest = 0.0;
+    for (final r in probe.spineRadii()) {
+      chest = math.max(chest, r);
+    }
+    final stand = base.foot == FootStyle.hoof ? CreatureBody.hoofStand : 0.85;
+    final at1 = probe.legLength * stand + chest;
+    final size = withers(kind) / at1;
+    return _shape(kind, size: size);
+  }
+
+  static SpeciesDef? _shape(AnimalKind kind, {double size = 1}) {
+    final i = kind.index;
+    SpeciesDef hoof(
+      String name, {
+      required List<double> profile,
+      required double legs,
+      required double neck,
+      required double snout,
+      required (int, int, int) colors,
+      double thickness = 0.1,
+      double tail = 0.3,
+      TailTip tip = TailTip.plain,
+      EarStyle ears = EarStyle.pointed,
+      HornStyle horns = HornStyle.none,
+      double bodyLength = 1.0,
+    }) => SpeciesDef(
+      number: firstNumber + i,
+      name: name,
+      family: CreatureFamilyId.moss,
+      plan: BodyPlan.quadruped,
+      elements: const [CreatureElement.earth],
+      minSize: size,
+      maxSize: size,
+      spineProfile: profile,
+      bodyLength: bodyLength,
+      legLength: legs,
+      legThickness: thickness,
+      tailSegments: 4,
+      tailLength: tail,
+      tailStiffness: 0.6,
+      tailTip: tip,
+      neckLength: neck,
+      snout: snout,
+      ears: ears,
+      horns: horns,
+      foot: FootStyle.hoof,
+      palette: CreaturePalette(
+        base: colors.$1,
+        belly: colors.$2,
+        marks: colors.$3,
+        eye: 0x1a1410,
+      ),
+    );
+
+    return switch (kind) {
+      AnimalKind.deer => hoof(
+        'Ciervo',
+        profile: const [0.4, 0.72, 0.68, 0.3],
+        legs: 0.95,
+        neck: 0.45,
+        snout: 0.4,
+        horns: HornStyle.antlers,
+        tail: 0.2,
+        colors: (0xa8703e, 0xe9d3b0, 0x4a3524),
+      ),
+      AnimalKind.aurochs => hoof(
+        'Uro',
+        profile: const [0.7, 1.0, 0.9, 0.45],
+        legs: 0.6,
+        neck: 0.2,
+        snout: 0.35,
+        thickness: 0.13,
+        tail: 0.6,
+        tip: TailTip.tuft,
+        ears: EarStyle.droopy,
+        horns: HornStyle.curved,
+        colors: (0x6b4a33, 0xcdb59a, 0x3a2a1e),
+      ),
+      AnimalKind.sheep => hoof(
+        'Oveja',
+        // Lana: cuerpo hondo y redondo sobre patas cortas (pesadez 0,7).
+        profile: const [0.45, 1.0, 1.0, 0.5],
+        legs: 0.55,
+        neck: 0.18,
+        snout: 0.3,
+        tail: 0.15,
+        ears: EarStyle.droopy,
+        colors: (0xefe8d6, 0xf6f1e4, 0x3b3330),
+      ),
+      AnimalKind.goat => hoof(
+        'Cabra',
+        profile: const [0.4, 0.75, 0.7, 0.35],
+        legs: 0.75,
+        neck: 0.32,
+        snout: 0.35,
+        tail: 0.15,
+        horns: HornStyle.straight,
+        colors: (0xd8cbb2, 0xeee4d0, 0x4a3f36),
+      ),
+      AnimalKind.pig => hoof(
+        'Cerdo',
+        profile: const [0.6, 0.95, 1.0, 0.5],
+        legs: 0.42,
+        neck: 0.05,
+        snout: 0.3,
+        thickness: 0.12,
+        tail: 0.2,
+        ears: EarStyle.droopy,
+        colors: (0xc98a76, 0xe8a898, 0x6e4a3a),
+      ),
+      AnimalKind.boar => hoof(
+        'Jabalí',
+        profile: const [0.65, 1.0, 0.9, 0.45],
+        legs: 0.45,
+        neck: 0.1,
+        snout: 0.4,
+        thickness: 0.12,
+        tail: 0.2,
+        colors: (0x5b4636, 0x7a6352, 0x2e241c),
+      ),
+      _ => null,
+    };
+  }
+}

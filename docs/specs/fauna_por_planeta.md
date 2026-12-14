@@ -354,6 +354,41 @@ criaturas en negro; la foto de lado va a la altura del lomo):
     (toro).
 - La crin de pezuña es una cresta continua de la nuca a la cruz. La cola
   es lisa: solo lleva la borla si la tiene.
+- La borla de pezuña es un mechón macizo y facetado que cae. La giba y la
+  papada del pesado son volumen del anillo: el cuello del pesado no se
+  afina, así que no quedan láminas. Los anillos de pezuña tienen 16
+  lados.
+
+**(b) La fauna sobre este cuerpo:**
+- `FaunaSpecies` (`wildlife/domain`) da un `SpeciesDef` fuera del Códice
+  (número ≥ 900) para cada animal de pezuña:
+  - ciervo, uro, oveja, cabra, cerdo y jabalí;
+  - lleva plan, perfil del lomo, largo, cuello, patas, cola, cabeza,
+    cuernos y paleta;
+  - el tamaño sale de la altura a la cruz real junto al viajero (0,486 u
+    = 1,75 m): ciervo 0,33, uro 0,44, oveja 0,21, cabra 0,20, cerdo 0,22
+    y jabalí 0,25 u.
+- El cangrejo y el conejo siguen con el dibujo simple. Las aves de corral
+  van en el paso (d).
+- El cerebro no cambia: `AnimalAgent` en la caza y la fauna de granja, y
+  el caminante en los corrales.
+- `FaunaInput` es lo que el cuerpo lee cada cuadro: posición, rumbo,
+  rapidez, gesto, fundido y muerte.
+- `FaunaBridge.drive` pasa eso al `CreatureBody`:
+  - velocidad = rumbo × rapidez, más 3/s × lo que se atrasa;
+  - si se atrasa más de 1,5 u, se corre de golpe;
+  - gestos: comer (quieto con la cabeza gacha), echado (duerme o murió) y
+    de pie.
+- `FaunaBodies` (presentación):
+  - da cuerpo a los 20 más cercanos dentro de 30 u (los suelta a 34 u);
+  - una malla por especie, armada en un isolate (F3b la varía por
+    semilla);
+  - paso fijo de 60 Hz a menos de 12 u, 30 Hz a menos de 22 u y 15 Hz
+    más lejos;
+  - sombra solo a menos de 12 u, a lo más 6;
+  - el dibujo simple y el cuerpo se cruzan con un fundido de 0,5 s.
+- Hay una instancia para la fauna salvaje y otra para el ganado (la
+  fauna de granja y los corrales).
 
 ## 7. Titanes por planeta
 

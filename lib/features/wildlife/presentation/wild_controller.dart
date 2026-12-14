@@ -36,11 +36,13 @@ import '../../world/presentation/world_game.dart';
 import '../domain/animal_agent.dart';
 import '../domain/animal_hitbox.dart';
 import '../domain/animal_rig.dart';
+import '../domain/fauna_bridge.dart';
 import '../domain/game_animals.dart';
 import '../domain/pond_life.dart' show WaterGround;
 import '../domain/surface_cells.dart';
 import '../domain/wild_spawner.dart';
 import '../../mount/domain/mount_stamina.dart';
+import 'fauna_bodies.dart';
 import 'wild_ambient.dart';
 import 'wild_view.dart';
 
@@ -73,6 +75,9 @@ class _Live {
   /// dio un paso este cuadro (solo entonces se rehace la pose).
   double pending = 0;
   bool stepped = true;
+
+  /// Lo que su cuerpo de esqueleto lee cada cuadro (F3a).
+  late final FaunaInput input = FaunaInput(agent.id, agent.def.kind);
 
   /// Si está en la tanda de los lejanos ([WildView.landFar]).
   bool inFar = false;
@@ -190,6 +195,13 @@ class WildController {
 
   final math.Random _rand = math.Random();
   WildView? _view;
+
+  /// Cuerpos con esqueleto de la fauna cercana (`fauna_por_planeta.md`
+  /// §6, F3a); el resto, con el dibujo simple.
+  FaunaBodies? _bodies;
+
+  /// Solo pruebas y fotos: los cuerpos de la fauna.
+  FaunaBodies? get faunaBodies => _bodies;
   SurfaceGrid? _grid;
   _Ground? _ground;
   int? _seed;
@@ -255,6 +267,7 @@ class WildController {
     cooking.dispose();
     _detachRod();
     _view?.dispose();
+    _bodies?.dispose();
     hudTick.dispose();
     lowPrompt.dispose();
   }
@@ -296,6 +309,14 @@ class WildController {
     _updateSchools(dt);
     _updateUnderwater(dt);
     _findHandFish();
+    _bodies?.update(
+      dt,
+      [
+        for (final l in _live.values)
+          if (!l.leaving) FaunaBridge.fromAgent(l.agent, l.input),
+      ],
+      game.cameraPosition,
+    );
     _draw();
     _updateHud(dt);
     cooking.frame(dt);
@@ -310,8 +331,10 @@ class WildController {
     if (_seed != null) _save();
     _seed = seed;
     _view?.dispose();
+    _bodies?.dispose();
     _detachRod();
     _view = WildView(game.scene);
+    _bodies = FaunaBodies(game.scene, game.flightWorld);
     _attachRod();
     final w = game.flightWorld;
     _grid = SurfaceGrid(w.seaRadius);
@@ -1863,7 +1886,8 @@ class WildController {
     if (farFrame) farBatch.begin();
     for (final l in _live.values) {
       final a = l.agent;
-      final k = _fadeK(a);
+      // Con cuerpo de esqueleto, el dibujo simple se funde hacia afuera.
+      final k = _fadeK(a) * (1 - (_bodies?.shownOf(a.id) ?? 0));
       if (k <= 0.001) {
         if (farFrame) l.inFar = false;
         continue;
