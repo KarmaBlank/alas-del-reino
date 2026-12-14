@@ -625,6 +625,39 @@ Manchas de 3–12 vértices, ~4 % del volumen. El cristal brilla un poco.
   `--medir`). Hace falta un perfil de CPU de ese paseo para saber si es
   GC, crear isolates (`compute` crea uno por tarea) o el motor.
 
+- **Rendimiento, ronda 3 (2026-12-14, rama `rend-picar3`)**:
+  - **Medido**: aplicar las mallas que llegan (crear el nodo y subir los
+    buffers) cuesta 0,1–0,9 ms por cuadro lento dentro del cuadro y
+    ~0,3 ms fuera; rehacer parches del terreno por los hundidos, ~0,4 ms.
+    No es eso: el perfil de CPU de Criaturas y la foto corregida dicen
+    que los cuadros lentos por la superficie son el **render** (17 ms con
+    ~460 draws contra 8,6 ms con 275 de media).
+  - La foto anotaba cada hueco con el render del cuadro anterior: ahora
+    cada hueco lleva su tick y el render que llega en la llamada
+    siguiente. Suma una línea con lo de aplicar mallas (dentro y fuera
+    del cuadro, MB, vacías, cambios de resolución) y los parches del
+    terreno rehechos por los hundidos.
+  - **Render de bocas y barrancos**: afuera sus lotes se dibujaban todos,
+    también detrás de la cámara (por su sombra): ahora por el cono con
+    12 u de margen; sin sombra a más de 50 u; fuera del reflejo del agua;
+    su sombra es estática (`shadowStatic`: va al caché del motor; cada
+    lote rehecho es un nodo nuevo). Las sueltas siguen dinámicas (su
+    fundido cambia el material) y son pocas: lo quieto entra a su lote.
+    Censo de Criaturas en --medir: draws de sombra p95 270 → 126 (vuelo
+    bajo) y 261 → 158 (picada); cuadros sin dibujar casi igual (15 → 13 %,
+    24 → 21 %): cerca del suelo la GPU se queda corta por píxel, no por
+    draws (`rendimiento.md` §4.6.1).
+    Sus lotes son de 8 × 8 columnas (4 veces menos draws); la clave del
+    lote se guarda al entrar.
+  - **Hundidos del terreno**: cada sección de cueva nueva cambiaba el
+    conjunto y rehacía parches (714 cambios en 24 s): ahora lo de las
+    cuevas se junta a lo sumo cada 0,5 s (57); lo del jugador, enseguida.
+  - **Re-malladas**: al aparecer una sección de picado se re-mallaban sus
+    6 vecinas siempre; ahora solo las que cambian de resolución. Un
+    cambio de resolución por distancia tiene que pedirse 2 s seguidos.
+  - Aplicar mallas de la cola: además, a lo sumo 1,5 ms por cuadro. Las
+    vacías no limpian la caché del suelo si no había malla.
+
 ## 11. Pruebas
 
 - Determinista: la misma semilla da el mismo campo y las mismas mallas.

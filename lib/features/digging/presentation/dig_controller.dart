@@ -22,6 +22,7 @@ import '../../inventory/domain/item_catalog.dart';
 import '../../mount/data/mesh_arrays.dart';
 import '../../mount/domain/ride.dart' show BirdStatus;
 import '../../planet/domain/biome.dart';
+import '../../planet/presentation/planet_renderer.dart';
 import '../../player/domain/traveler_body.dart';
 import '../../resources/data/cave_glow.dart';
 import '../../resources/data/small_node_field.dart';
@@ -254,6 +255,15 @@ class DigController {
   // ── Cuadro ─────────────────────────────────────────────────────────
 
   void _frame(double dt) {
+    _inFrame = true;
+    try {
+      _frameIn(dt);
+    } finally {
+      _inFrame = false;
+    }
+  }
+
+  void _frameIn(double dt) {
     _clock += dt;
     final seed = game.planetSeed;
     if (seed == null) return;
@@ -305,6 +315,7 @@ class DigController {
     lap('trozos');
     _stepFades(dt);
     _stepBatches();
+    _stepSinks();
     _stepWater();
     lap('fundidos');
     _updateHoles();
@@ -351,6 +362,7 @@ class DigController {
   void _loadPlanet(int seed) {
     _ghosts.clear();
     _dugAt.clear();
+    _sinksDirty = false;
     _waitBatch.clear();
     _urgentBatches.clear();
     if (_seed != null && _dirty) _save();
@@ -1484,7 +1496,8 @@ class DigController {
       if (node == null || sec.inBatch) continue;
       final c = sec.center ??= _sectionCenter(e.key);
       // Afuera solo las de cueva (las picadas dan sombra a lo de adelante).
-      final show = visible(c, reach, on || !sec.byOps) &&
+      final show = visible(
+              c, reach + (!on && sec.byOps ? batchShadowMargin : 0), true) &&
           (reached == null || reached.contains(e.key)) &&
           (on ||
               !_buriedOps(e.key, sec) ||
@@ -1502,7 +1515,22 @@ class DigController {
     for (final b in _batches.values) {
       final node = b.node;
       if (node == null) continue;
-      final show = visible(b.center, b.reach, on || !b.opsShadow) &&
+      // Afuera, las bocas y barrancos también por el cono, con margen para
+      // su sombra (antes se dibujaban todos, también detrás de la cámara,
+      // en cada pase); a más de [batchShadowFar] sin sombra (rendimiento,
+      // 2026-12-14: perfil de Criaturas, el render de la boca y el barranco
+      // era lo que hacía los cuadros lentos).
+      final opsOut = !on && b.opsShadow;
+      if (b.opsShadow && !b.buried) {
+        final d = b.center.distanceTo(cam) - b.reach;
+        final shadow = d < (node.shadowCastingMode == ShadowCastingMode.off
+            ? batchShadowFar - 10
+            : batchShadowFar);
+        final mode = shadow ? ShadowCastingMode.on : ShadowCastingMode.off;
+        if (node.shadowCastingMode != mode) node.shadowCastingMode = mode;
+      }
+      final show = visible(
+              b.center, b.reach + (opsOut ? batchShadowMargin : 0), true) &&
           (reached == null || b.members.any(reached.contains)) &&
           (on ||
               !b.buried ||
@@ -1510,6 +1538,10 @@ class DigController {
       if (node.visible != show) node.visible = show;
     }
   }
+
+  /// Afuera, cuánto más allá del cono se dibuja un lote de bocas y
+  /// barrancos (su sombra cae en lo que se ve) y desde dónde no da sombra.
+  static const batchShadowMargin = 12.0, batchShadowFar = 50.0;
 
   /// Lo alcanzado por la última búsqueda (null: sin oclusión).
   Set<int>? _reached;
@@ -1662,6 +1694,7 @@ class DigController {
   /// a ~0,85 millones de triángulos, pero volvían 530–630 re-malladas en
   /// 24 s y el p95 por la superficie no mejoró (2026-12-14): 24–40 u.
   static const lodFar = 40.0, lodNear = 24.0;
+  static const lodHold = 2.0;
 
   /// Cambia la resolución de las secciones de picado de las cuevas
   /// generadas según la distancia (2 veces por segundo); las que cambian se
@@ -1682,8 +1715,19 @@ class DigController {
       final sec = e.value;
       if (!sec.byOps) continue;
       final want = _lodFor(e.key, sec, me);
-      if (want == sec.lod) continue;
+      if (want == sec.lod) {
+        sec.lodSince = null;
+        continue;
+      }
+      // Que lo pida [lodHold] s seguidos (yendo y viniendo delante de una
+      // boca cambiaban ~210 por paseo).
+      if (sec.built) {
+        final since = sec.lodSince ??= _clock;
+        if (_clock - since < lodHold) continue;
+      }
+      sec.lodSince = null;
       sec.lod = want;
+      if (sec.built) applyLaps['#lod'] = (applyLaps['#lod'] ?? 0) + 1;
       if (!sec.built && !sec.building) continue;
       sec.mark();
       // Solo al volver a entera las vecinas de media necesitan faldón (al
@@ -1756,12 +1800,19 @@ class DigController {
       if (!(same && was)) sec.mark();
       // Las vecinas de media resolución pasan a entera, y las de media
       // que quedan al lado se re-mallan con faldón (`cuevas_v2.md` §5).
+      // Solo las que de verdad cambian de resolución: antes se re-mallaban
+      // las 6 vecinas siempre, también las enteras (rendimiento,
+      // 2026-12-14: ~280 re-malladas por la superficie sin picar).
       if (!was) {
         for (final nk in _neighborKeys(key)) {
-          _secs[nk]?.mark();
+          final n = _secs[nk];
+          if (n == null) continue;
+          if (n.built && n.stride == _strideOf(nk, n)) continue;
+          n.mark();
+          if (!n.built) continue;
           for (final nk2 in _neighborKeys(nk)) {
             final ns = _secs[nk2];
-            if (ns != null && ns.stride == 2) ns.mark();
+            if (ns != null && ns.built && ns.stride == 2) ns.mark();
           }
         }
       }
@@ -2303,6 +2354,9 @@ class DigController {
   static const showPerFrame = 3;
   static const showTrisPerFrame = 30000;
 
+  /// Y a lo sumo esto de tiempo (µs) por cuadro, después de la primera.
+  static const showBudgetUs = 1500;
+
   final List<(int, DigChunkMesh)> _toShow = [];
 
   void _showQueued() {
@@ -2316,9 +2370,12 @@ class DigController {
       _toShow.sort((a, b) => d2(a.$1).compareTo(d2(b.$1)));
     }
     var n = 0, tris = 0;
+    final sw = Stopwatch()..start();
     while (_toShow.isNotEmpty &&
         n < showPerFrame &&
-        (n == 0 || tris + _toShow.first.$2.triangleCount <= showTrisPerFrame)) {
+        (n == 0 ||
+            (tris + _toShow.first.$2.triangleCount <= showTrisPerFrame &&
+                sw.elapsedMicroseconds < showBudgetUs))) {
       final (key, m) = _toShow.removeAt(0);
       final c = _secs[key];
       if (c == null || c.stale || c.building) continue;
@@ -2331,9 +2388,28 @@ class DigController {
   void _show(int key, _Section c, DigChunkMesh m) {
     final sw = Stopwatch()..start();
     _showNow(key, c, m);
-    showUs += sw.elapsedMicroseconds;
+    final us = sw.elapsedMicroseconds;
+    showUs += us;
     showCount++;
+    // Para medir: lo de dentro del cuadro y lo de fuera (al llegar del
+    // isolate), con sus bytes (`cuevas_v2.md` §12).
+    final where = _inFrame ? 'aplicar' : 'aplicar fuera';
+    applyLaps[where] = (applyLaps[where] ?? 0) + us / 1000;
+    applyLaps['#mallas'] = (applyLaps['#mallas'] ?? 0) + 1;
+    if (m.isEmpty) applyLaps['#vacias'] = (applyLaps['#vacias'] ?? 0) + 1;
+    applyLaps['#KB'] = (applyLaps['#KB'] ?? 0) +
+        (m.positions.lengthInBytes +
+                m.normals.lengthInBytes +
+                m.colors.lengthInBytes +
+                m.uvs.lengthInBytes +
+                m.indices.lengthInBytes) /
+            1024;
   }
+
+  /// Lo que costó aplicar mallas desde la última lectura (ms; las claves
+  /// con «#» son cuentas). La vacía quien la lee.
+  final Map<String, double> applyLaps = {};
+  bool _inFrame = false;
 
   void _showNow(int key, _Section c, DigChunkMesh m) {
     final material = game.terrain?.material;
@@ -2342,6 +2418,7 @@ class DigController {
       return;
     }
     final wasReady = c.built;
+    final hadNode = c.node != null;
     c.built = true;
     c.tris = m.triangleCount;
     c.links = m.links;
@@ -2351,8 +2428,7 @@ class DigController {
     if (c.byCave && m.touches != 0) _flood(key, m.touches);
     // Se rehízo: sale de su lote (vuelve con la malla nueva).
     if (c.inBatch) _leaveBatch(key, c);
-    c.natural = c.byOps &&
-        _opsOf(VoxelGrid.chunkOfSection(key)).every(ops.isNatural);
+    c.natural = c.byOps && _allNatural(VoxelGrid.chunkOfSection(key));
     // Todas guardan su malla para su lote: lo picado entra cuando su trozo
     // lleva [quietToBatch] s sin picarse (rendimiento, 2026-12-14: 104
     // mallas sueltas volando bajo, ~25–30 µs por draw y pase en GLES).
@@ -2373,7 +2449,9 @@ class DigController {
               retainCpuData: false,
             ),
             material),
-      )..position = m.origin;
+      )
+        ..position = m.origin
+        ..layers = RenderLayers.clouds;
       // Bajo 14 u de roca, la sombra del sol no la ve nadie: sin sombra se
       // ahorra dibujarla en cada cascada.
       if (!c.byOps) node.shadowCastingMode = ShadowCastingMode.off;
@@ -2399,9 +2477,28 @@ class DigController {
       }
     }
     if (!wasReady && c.byOps) {
-      game.terrain?.setSinks(_meshedChunks());
+      // Lo del jugador, enseguida (el terreno no puede tapar el hoyo); lo
+      // de las cuevas, juntado a lo sumo 2 veces por segundo: cada cambio
+      // rehace parches del terreno (y su sombra guardada) fuera del tick
+      // (rendimiento, 2026-12-14).
+      if (c.natural) {
+        _sinksDirty = true;
+      } else {
+        _sinksDirty = false;
+        game.terrain?.setSinks(_meshedChunks());
+      }
     }
-    _groundCache.clear();
+    if (!m.isEmpty || hadNode) _groundCache.clear();
+  }
+
+  bool _sinksDirty = false;
+  double _sinksAt = -10;
+
+  void _stepSinks() {
+    if (!_sinksDirty || _clock - _sinksAt < 0.5) return;
+    _sinksDirty = false;
+    _sinksAt = _clock;
+    game.terrain?.setSinks(_meshedChunks());
   }
 
   // ── Lagos de los acuíferos (`cuevas_v2.md` §8) ──────────────────────
@@ -2480,11 +2577,19 @@ class DigController {
   /// de picado enterradas van aparte (afuera no se dibujan de lejos).
   (int, int, int, int) _batchOf(int key, _Section c) {
     final k = VoxelGrid.chunkOfSection(key);
+    // Las de picado al aire (bocas, barrancos), en lotes de 8 × 8 columnas
+    // (4 veces menos draws; el render de la boca y el barranco era lo que
+    // hacía los cuadros lentos, 2026-12-14); el resto, de 4 × 4. El último
+    // número separa los tamaños: par/impar es enterrado o no, +2 grande.
+    final big = c.byOps && !_buriedOps(key, c);
+    final shift = big ? 3 : 2;
     return (
       VoxelGrid.faceOfChunk(k),
-      VoxelGrid.ciOf(k) >> 2,
-      VoxelGrid.cjOf(k) >> 2,
-      (VoxelGrid.sectionIndex(key) >> 1) * 2 + (_buriedOps(key, c) ? 1 : 0),
+      VoxelGrid.ciOf(k) >> shift,
+      VoxelGrid.cjOf(k) >> shift,
+      (VoxelGrid.sectionIndex(key) >> 1) * 4 +
+          (_buriedOps(key, c) ? 1 : 0) +
+          (big ? 2 : 0),
     );
   }
 
@@ -2526,7 +2631,7 @@ class DigController {
       }
     }
     _waitBatch.remove(key);
-    final bk = _batchOf(key, c);
+    final bk = c.batchKey = _batchOf(key, c);
     (_batches[bk] ??= _Batch()).members.add(key);
     c.inBatch = true;
     _dirtyBatches.add(bk);
@@ -2534,7 +2639,9 @@ class DigController {
 
   void _leaveBatch(int key, _Section c) {
     c.inBatch = false;
-    final bk = _batchOf(key, c);
+    // La de cuando entró (byOps puede haber cambiado desde entonces).
+    final bk = c.batchKey ?? _batchOf(key, c);
+    c.batchKey = null;
     final b = _batches[bk];
     if (b == null) return;
     b.members.remove(key);
@@ -2615,7 +2722,16 @@ class DigController {
               retainCpuData: false,
             ),
             material),
-      )..position = m.origin;
+      )
+        ..position = m.origin
+        // Fuera del reflejo del agua (un pase menos por lote).
+        ..layers = RenderLayers.clouds
+        // El lote no se mueve ni cambia: su sombra va al caché del motor
+        // (rehacerlo crea otro nodo). Dinámica, cada lote se dibujaba en
+        // cada cascada cada cuadro: volando sobre lo picado el pase de
+        // sombra iba de ~30 a 170–240 draws y la GPU saltaba 1 de cada 2
+        // cuadros (Criaturas, 2026-12-14).
+        ..shadowStatic = true;
       // Bajo tierra no la ve el sol; las bocas y barrancos sí dan sombra.
       if (!withOps || b.buried) {
         node.shadowCastingMode = ShadowCastingMode.off;
@@ -3070,6 +3186,10 @@ class _Section {
   /// Resolución que le toca (1 entera, 2 media): solo las de picado de
   /// las cuevas generadas pasan a media lejos (`_updateLod`).
   int lod = 1;
+  double? lodSince;
+
+  /// El lote en que está (`_batchOf` al entrar).
+  (int, int, int, int)? batchKey;
 
   /// De picado y entera bajo tierra (se calcula una vez, `_buriedOps`).
   bool? buried;
