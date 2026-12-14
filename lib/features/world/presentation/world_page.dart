@@ -55,6 +55,7 @@ import '../../cooking/presentation/cocina_photo.dart';
 import '../../fishing/presentation/tension_photo.dart';
 import '../../flight/presentation/correr_photo.dart';
 import '../../camp/presentation/tala_photo.dart';
+import '../../inventory/presentation/recipe_photo.dart';
 import '../../inventory/presentation/inventory_ui.dart';
 import '../../creatures/presentation/doma_photo.dart';
 import '../../creatures/presentation/companion_wheel_view.dart';
@@ -422,6 +423,7 @@ class _WorldPageState extends State<WorldPage> {
       MapPhoto.dir != null ||
       LakePhoto.dir != null ||
       StationController.photoDir != null ||
+      RecipePhoto.dir != null ||
       RecruitProbe.dir != null ||
       CasasPhoto.dir != null ||
       PuebloPhoto.dir != null ||
