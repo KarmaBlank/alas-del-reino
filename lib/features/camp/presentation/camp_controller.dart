@@ -1055,26 +1055,31 @@ class CampController implements InventoryUiModel {
         _small[n.id] = n;
       }
     }
-    for (final n in [..._caveGlow, ...noiseGlow]) {
-      if (n.base.distanceToSquared(_pos) <= _showRadius * _showRadius &&
+    // Las plantas de luz de las cuevas (cientos bajo tierra): una pasada
+    // por lista, sin copiarlas (rendimiento, 2026-12-14). El halo se ve
+    // más lejos (`scenery_v2.md` §21.1).
+    const glowR2 = CampView.haloRange * CampView.haloRange;
+    const showR2 = _showRadius * _showRadius;
+    final far = <ResourceNode>[];
+    for (final n in field.near(_pos, CampView.haloRange)) {
+      if (n.kind == NodeKind.glowPlant &&
+          n.base.distanceToSquared(_pos) <= glowR2 &&
           _world.presenceOf(n.id, _age).show == NodeShow.present) {
-        _small[n.id] = n;
+        far.add(n);
       }
     }
-    view.syncSmall(_small);
-    // El halo de las plantas de luz se ve más lejos (`scenery_v2.md` §21.1).
-    const glowR2 = CampView.haloRange * CampView.haloRange;
-    view.syncGlowFar([
-      for (final n in [
-        ...field.near(_pos, CampView.haloRange),
-        ..._caveGlow,
-        ...noiseGlow,
-      ])
-        if (n.kind == NodeKind.glowPlant &&
-            n.base.distanceToSquared(_pos) <= glowR2 &&
-            _world.presenceOf(n.id, _age).show == NodeShow.present)
-          n,
-    ]);
+    for (final list in [_caveGlow, noiseGlow]) {
+      for (final n in list) {
+        final d2 = n.base.distanceToSquared(_pos);
+        if (d2 > glowR2 && d2 > showR2) continue;
+        if (_world.presenceOf(n.id, _age).show != NodeShow.present) continue;
+        if (d2 <= showR2) _small[n.id] = n;
+        if (n.kind == NodeKind.glowPlant && d2 <= glowR2) far.add(n);
+      }
+    }
+    view
+      ..syncSmall(_small)
+      ..syncGlowFar(far);
     _smallGrid.clear();
     for (final n in _small.values) {
       _smallGrid.add(n, n.base);

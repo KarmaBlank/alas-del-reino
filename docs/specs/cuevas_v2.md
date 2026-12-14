@@ -516,6 +516,45 @@ Manchas de 3–12 vértices, ~4 % del volumen. El cristal brilla un poco.
   - Meta: 60 FPS mirando una boca o un barranco desde la superficie y
     desde el aire (medida en §12).
 
+- **Rendimiento 2026-12-14** (meta del dueño: todo a 60 FPS, ~17 ms;
+  ningún cuadro de más de 33 ms después de la carga). Release, 1080p a
+  pantalla completa, esta PC, con `v2.ps1`:
+  - **Pasto** (`GrassTilesRenderer.refreshHidden`): volvía a mirar miles
+    de teselas de una vez (20–80 ms). Ahora se reparte en cuadros, a lo
+    sumo `hiddenBudgetUs` 1,2 ms por cuadro, del anillo cercano al
+    lejano; y la lista de las operaciones de cada trozo que esconden pasto
+    se arma una vez (`_grassCuts`).
+  - **Trozos** (`_refreshDirtyChunks`): al llegar las cuevas de una
+    región se rehacían cientos de trozos de una vez (82 ms). Ahora, los
+    más cercanos primero (por la dirección, sin muestrear el suelo) hasta
+    `chunkBudgetUs` 1,5 ms por cuadro.
+  - **Cáscara** (oclusión al entrar): las secciones sin cargar miraban el
+    suelo cada vez (20–26 ms); su centro y sus uniones quedan en caché
+    (`_ghosts`).
+  - **Recursos**: los halos de las plantas de luz a más de 10 u se rehacen
+    1 de cada 3 cuadros; el barrido del campamento recorre las plantas de
+    las cuevas una vez, sin copiarlas.
+  - **LOD de bocas y barrancos**: las secciones de las cuevas generadas a
+    más de 40 u van a media resolución (vuelven a entera a menos de 24 u;
+    re-malladas en el lugar, las vecinas de media con faldón solo al
+    volver a entera). Un barranco tenía 1,3 millones de triángulos.
+  - La foto suma p95 y p99 y un paseo por la superficie delante de la boca
+    grande y por el borde del barranco (fase 5, 12 s cada uno).
+
+  | Medida | Antes (main 2d7a3b1) | Después |
+  |---|---|---|
+  | Caminando en la caverna | p95 23,1, p99 26,0, peor 78,8 ms | p95 20,1–20,8, p99 23,8–25,1, peor 37–46 ms |
+  | Peor cuadro picando (carga de región) | 189 ms (rangos 82 + pasto 78) | ≤ 26 ms de picar |
+  | Saltar de la superficie a la cueva | p99 19,4, peor 23,4 ms | p99 18,5–18,7, peor 20–22 ms |
+  | Superficie, boca y barranco | (no se medía) | p95 29, p99 34 ms |
+
+  Lo que falta para la meta no es de picar: caminando en la caverna el
+  hilo de la UI es tick 4,2 + render 7,0 ms (240 draws); por la superficie
+  junto a la boca, tick 4,3 + render 9,0 ms (440 draws) con la mediana del
+  hilo en 12,8 ms, y los picos que quedan son «escenario» (30–47 ms),
+  «criaturas» (hasta 29 ms) y «pasto» (la colocación, 44 ms) en cuadros
+  sueltos.
+
 ## 11. Pruebas
 
 - Determinista: la misma semilla da el mismo campo y las mismas mallas.

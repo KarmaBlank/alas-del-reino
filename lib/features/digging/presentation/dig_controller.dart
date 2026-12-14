@@ -307,6 +307,8 @@ class DigController {
     lap('hoyos');
     if (_grassDirty) {
       _grassDirty = false;
+      _grassCuts.clear();
+      // Se reparte en cuadros (`GrassTilesRenderer.hiddenBudgetUs`).
       game.grassTiles?.refreshHidden();
     }
     lap('pasto');
@@ -326,6 +328,7 @@ class DigController {
   final Map<String, int> lastLaps = {};
 
   void _loadPlanet(int seed) {
+    _ghosts.clear();
     if (_seed != null && _dirty) _save();
     _seed = seed;
     _base = DigBase(game.flightWorld.sampler);
@@ -362,6 +365,7 @@ class DigController {
     _level = null;
     _groundCache.clear();
     _opsCache.clear();
+    _grassCuts.clear();
     _shownCache.clear();
     _caves.clear();
     _caveRegions = const {};
@@ -470,6 +474,7 @@ class DigController {
     if (o.version != _opsCacheVersion) {
       _opsCacheVersion = o.version;
       _opsCache.clear();
+      _grassCuts.clear();
     }
     return _opsCache[chunk] ??= o.opsFor(chunk);
   }
@@ -1324,7 +1329,9 @@ class DigController {
   /// encima (no en un pozo abierto). De 0 a 1 en los primeros 2,5 u.
   /// 4 veces por segundo; `WorldGame` lo suaviza.
   void _updateCover() {
+    final sw = cavePhotoDir == null ? null : (Stopwatch()..start());
     _stepShell();
+    if (sw != null) lastLaps['cascara'] = sw.elapsedMicroseconds;
     if (_clock - _coverAt < 0.25) return;
     _coverAt = _clock;
     final cam = game.cameraPosition;
@@ -1487,7 +1494,15 @@ class DigController {
         VoxelGrid.sectionOfLayer(VoxelGrid.layerAt(_radius, len)));
     final reached = <int>{start};
     final keys = <int>[start], entered = <int>[-1], dirs = <int>[0];
+    // A lo sumo [reachBudgetUs]: la primera vez en un lugar las secciones
+    // sin cargar miran el suelo (cuadros de 30 ms). Si no alcanza, ese
+    // cuadro va solo con el cono, y lo mirado queda en `_ghosts`.
+    final sw = Stopwatch()..start();
     for (var i = 0; i < keys.length; i++) {
+      if ((i & 31) == 31 && sw.elapsedMicroseconds > reachBudgetUs) {
+        _culledAt = null;
+        return null;
+      }
       final key = keys[i], from = entered[i], went = dirs[i];
       final links = _linksOf(key);
       for (var side = 0; side < 6; side++) {
@@ -1497,7 +1512,7 @@ class DigController {
         if (near.isEmpty) return null;
         final next = near.first;
         if (reached.contains(next)) continue;
-        final c = _secs[next]?.center ?? _sectionCenter(next);
+        final c = _secs[next]?.center ?? _ghostOf(next).center;
         if (!inView(c)) continue;
         reached.add(next);
         keys.add(next);
@@ -1513,10 +1528,26 @@ class DigController {
   int _linksOf(int key) {
     final sec = _secs[key];
     if (sec != null) return sec.built ? sec.links : DigLinks.all;
+    return _ghostOf(key).links;
+  }
+
+  static const reachBudgetUs = 3000;
+
+  /// Centro y uniones de las secciones sin cargar (no cambian: salen del
+  /// suelo natural). Al entrar a una cueva la búsqueda pasaba por cientos
+  /// y cada una miraba el suelo: cuadros de 20–26 ms (2026-12-14).
+  final Map<int, ({vm.Vector3 center, int links})> _ghosts = {};
+
+  ({vm.Vector3 center, int links}) _ghostOf(int key) {
+    final g = _ghosts[key];
+    if (g != null) return g;
+    if (_ghosts.length > 60000) _ghosts.clear();
     final c = _sectionCenter(key);
     final len = c.length;
     const half = VoxelGrid.sectionLayers * VoxelGrid.layer / 2;
-    return len + half + 1 > _baseAtDir(c / len) ? DigLinks.all : DigLinks.none;
+    final links =
+        len + half + 1 > _baseAtDir(c / len) ? DigLinks.all : DigLinks.none;
+    return _ghosts[key] = (center: c, links: links);
   }
 
   /// Margen del cono de la vista (rad): girar la cámara rápido no deja ver
@@ -1575,6 +1606,75 @@ class DigController {
     return c != null && _chunkReady(c);
   }
 
+  /// Desde dónde las secciones de las cuevas generadas van a media
+  /// resolución, y hasta dónde vuelven a entera (u, con margen para que no
+  /// salten de una a otra).
+  /// Con 26–34 u, ir y venir delante de una boca re-mallaba ~870
+  /// secciones en 24 s.
+  static const lodFar = 40.0, lodNear = 24.0;
+
+  /// Cambia la resolución de las secciones de picado de las cuevas
+  /// generadas según la distancia (2 veces por segundo); las que cambian se
+  /// re-mallan en el lugar, y sus vecinas de media, con faldón.
+  int _lodFor(int key, _Section sec, vm.Vector3 me) {
+    if (!_opsOf(VoxelGrid.chunkOfSection(key)).every(ops.isNatural)) return 1;
+    final d = (sec.center ??= _sectionCenter(key)).distanceTo(me);
+    return d > lodFar
+        ? 2
+        : d < lodNear
+            ? 1
+            : sec.lod;
+  }
+
+  void _updateLod() {
+    final me = _me;
+    for (final e in _secs.entries) {
+      final sec = e.value;
+      if (!sec.byOps) continue;
+      final want = _lodFor(e.key, sec, me);
+      if (want == sec.lod) continue;
+      sec.lod = want;
+      if (!sec.built && !sec.building) continue;
+      sec.mark();
+      // Solo al volver a entera las vecinas de media necesitan faldón (al
+      // pasar a media, el que tenían queda adentro y no se ve).
+      if (want == 1) {
+        for (final nk in _neighborKeys(e.key)) {
+          final ns = _secs[nk];
+          if (ns != null && ns.built && ns.stride == 2) ns.mark();
+        }
+      }
+    }
+  }
+
+  /// Lo que se gasta por cuadro en rehacer trozos cambiados (µs): al
+  /// llegar las cuevas de una región se marcaban cientos y de una vez eran
+  /// cuadros de 80 ms (rendimiento, 2026-12-14). El primero siempre.
+  static const chunkBudgetUs = 1500;
+
+  void _refreshDirtyChunks() {
+    List<MapEntry<int, _Chunk>>? dirty;
+    for (final e in _chunks.entries) {
+      if (e.value.dirty) (dirty ??= []).add(e);
+    }
+    if (dirty == null) return;
+    // Los más cercanos primero.
+    // (Por la dirección: el centro con el suelo cuesta una muestra de
+    // ruido por trozo, y llegan a ser cientos.)
+    if (dirty.length > 1) {
+      final me = _me.normalized();
+      final key = <int, double>{
+        for (final e in dirty) e.key: -_chunkDir(e.key).dot(me),
+      };
+      dirty.sort((a, b) => key[a.key]!.compareTo(key[b.key]!));
+    }
+    final sw = Stopwatch()..start();
+    for (final e in dirty) {
+      _refreshChunk(e.key, e.value);
+      if (sw.elapsedMicroseconds > chunkBudgetUs) break;
+    }
+  }
+
   /// Rehace la lista de secciones del trozo picado [k] (su rango cambió).
   void _refreshChunk(int k, _Chunk c) {
     final r = digRangeOf(_b, k, _opsOf(k));
@@ -1593,6 +1693,9 @@ class DigController {
       final sec = _secs[key] ??= _Section();
       final was = sec.byOps;
       sec.byOps = true;
+      // La resolución desde el principio (si no, se mallaba entera y a
+      // los 0,5 s otra vez a media).
+      if (!was && !sec.built) sec.lod = _lodFor(key, sec, _me);
       sec.mark();
       // Las vecinas de media resolución pasan a entera, y las de media
       // que quedan al lado se re-mallan con faldón (`cuevas_v2.md` §5).
@@ -1628,18 +1731,28 @@ class DigController {
   }
 
   void _syncChunks() {
+    // Con la foto de la cueva, cada parte por separado (¿qué tarda?).
+    final sw = cavePhotoDir == null ? null : (Stopwatch()..start());
+    void sub(String name) {
+      if (sw == null) return;
+      lastLaps[name] = sw.elapsedMicroseconds;
+      sw.reset();
+    }
+
     if (_clock - _desiredAt > 0.5) {
       _desiredAt = _clock;
       _updateDesired();
+      _updateLod();
     }
-    for (final e in _chunks.entries) {
-      if (e.value.dirty) _refreshChunk(e.key, e.value);
-    }
+    sub('deseados');
+    _refreshDirtyChunks();
+    sub('rangos');
     _showQueued();
+    sub('mostrar');
     _updateGlow();
-    final swSecs = cavePhotoDir == null ? null : (Stopwatch()..start());
+    sub('brillos');
     _updateCaveSecs();
-    if (swSecs != null) lastLaps['secciones'] = swSecs.elapsedMicroseconds;
+    sub('secciones');
     // Hasta 2 trabajos a la vez; cada uno con las secciones pendientes más
     // cercanas (sin ordenar todas: pueden ser cientos).
     final terrain = game.terrain, config = game.config;
@@ -1991,7 +2104,10 @@ class DigController {
   /// para las secciones solo de cueva; entera (1) con lo picado o junto a
   /// lo picado (así no se abre rendija entre resoluciones donde se pica).
   int _strideOf(int key, _Section sec) {
-    if (sec.byOps) return 1;
+    // Las de las cuevas generadas (bocas, barrancos), de lejos a media
+    // resolución (rendimiento, 2026-12-14: un barranco eran 1,3 millones
+    // de triángulos a la vista); lo picado por el jugador, siempre entera.
+    if (sec.byOps) return sec.lod;
     for (final nk in _neighborKeys(key)) {
       if (_secs[nk]?.byOps ?? false) return 1;
     }
@@ -2488,6 +2604,14 @@ class DigController {
     }
   }
 
+  /// La dirección del centro del trozo [k] (unitaria, sin el suelo).
+  vm.Vector3 _chunkDir(int k) {
+    final face = VoxelGrid.faceOfChunk(k);
+    const w = 2 / VoxelGrid.chunks;
+    return VoxelGrid.direction(face, -1 + (VoxelGrid.ciOf(k) + 0.5) * w,
+        -1 + (VoxelGrid.cjOf(k) + 0.5) * w);
+  }
+
   vm.Vector3 _chunkCenter(int k) {
     final face = VoxelGrid.faceOfChunk(k);
     const w = 2 / VoxelGrid.chunks;
@@ -2507,15 +2631,18 @@ class DigController {
   /// del pico que recorta el shader) abre el suelo en la tesela: sin
   /// pasto parado en el aire dentro del arco (v2.1). Mira el centro y
   /// cuatro puntos a 2,5 u.
+  final Map<int, List<DigOp>> _grassCuts = {};
+
   bool _caveCutsGrass(vm.Vector3 center) {
     final len = center.length;
     if (len < 1) return false;
     final up = center / len;
     final f = VoxelGrid.faceUv(up);
-    final list = _opsOf(VoxelGrid.chunkAtUv(f.face, f.u, f.v));
-    if (list.isEmpty) return false;
-    final cut = [
-      for (final o in list)
+    final k = VoxelGrid.chunkAtUv(f.face, f.u, f.v);
+    // Las de cada trozo, una vez (se vacía al cambiar lo picado o las del
+    // shader): armarla por tesela era la mitad del costo.
+    final cut = _grassCuts[k] ??= [
+      for (final o in _opsOf(k))
         if (!_inShader.contains(o)) o
     ];
     if (cut.isEmpty) return false;
@@ -2550,6 +2677,7 @@ class DigController {
     final set = near.toSet();
     if (set.length != _inShader.length || !set.containsAll(_inShader)) {
       _inShader = set;
+      _grassCuts.clear();
       _grassDirty = true;
     }
   }
@@ -2769,6 +2897,10 @@ class _Section {
   /// redes): no cambia golpe a golpe y va en lote como las de cueva. Las
   /// que tocó el pico del jugador quedan sueltas (se rehacen seguido).
   bool natural = false;
+
+  /// Resolución que le toca (1 entera, 2 media): solo las de picado de
+  /// las cuevas generadas pasan a media lejos (`_updateLod`).
+  int lod = 1;
 
   /// De picado y entera bajo tierra (se calcula una vez, `_buriedOps`).
   bool? buried;

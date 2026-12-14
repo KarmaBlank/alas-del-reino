@@ -121,6 +121,12 @@ class _CaveV2PhotoRun {
         '${avg(_lapSlow, _lapSlowN, '#draws')} draws ($parts)';
   }
   final _jumpFrames = _Frames('al saltar de la superficie a la cueva');
+
+  /// Caminando por la superficie delante de la boca grande y por el borde
+  /// del barranco (rendimiento, 2026-12-14): la cámara del juego.
+  final _surfFrames = _Frames('por la superficie, boca y barranco');
+  final _surfWalks = <(vm.Vector3, vm.Vector3)>[];
+  int _surfT0 = 0;
   final List<FrameTiming> _timings = [];
   vm.Vector3? _center, _floor, _across;
   double _width = 0;
@@ -333,7 +339,38 @@ class _CaveV2PhotoRun {
           _lines.add(_threads());
           _lines.add('       Secciones: ${c.sectionBuilds} malladas (la última '
               '${(c.lastSectionUs / 1000).toStringAsFixed(1)} ms en el isolate)');
+          _next();
+        }
+      case 5:
+        // Por la superficie: ida y vuelta delante de la boca y por el
+        // borde del barranco; se miden los últimos 12 s de cada uno.
+        // (18 s cada uno; los primeros 6, cargando el lugar, no cuentan.)
+        final k = t ~/ 18;
+        if (k >= _surfWalks.length) {
+          _lines.add(_surfFrames.report());
+          _lines.add(_walkLapsLine().replaceFirst('Caminando', 'Por la superficie'));
+          _lines.add(_walkThreads(_timings.sublist(
+                  math.min(_surfT0, _timings.length)))
+              .replaceFirst('caminando', 'por la superficie'));
           _end();
+          return;
+        }
+        if (t < 0.05) {
+          // Lo de la superficie, aparte de lo de la caverna.
+          _lapSum.clear();
+          _lapSlow.clear();
+          _lapN = 0;
+          _lapSlowN = 0;
+        }
+        final (from, along) = _surfWalks[k];
+        final w = t - k * 18;
+        if (k == 0 && w > 6 && w - dt <= 6) _surfT0 = _timings.length;
+        final at = (from + along * (math.sin(w * 0.35) * 14)).normalized();
+        _put(at);
+        // (Un cuadro de más de 1 s es la carga del salto de lugar.)
+        if (w > 6 && dt < 1) {
+          _surfFrames.add(dt);
+          _walkLaps(dt);
         }
     }
   }
@@ -732,6 +769,8 @@ class _CaveV2PhotoRun {
       }
       final eye = spot *
           math.max(c.surfaceAt(spot) + 1.7, e.length + mouth.arch * 0.8);
+      // Para caminar delante (fase 5): de costado, a lo ancho de la ladera.
+      _surfWalks.add((spot * c.surfaceAt(spot), u.cross(mouth.inward)..normalize()));
       _plan.add((
         name: 'boca_grande',
         eye: eye,
@@ -756,6 +795,7 @@ class _CaveV2PhotoRun {
       // El viajero en el borde (así se arma lo de alrededor); la cámara
       // alta, de costado, mirando hacia el medio y abajo.
       final lip = (mid * g + across2 * (ravine.width * 0.5 + 3)).normalized();
+      _surfWalks.add((lip * g, along.clone()));
       // Casi encima, un poco de costado: el fondo tiene que verse.
       final eye = mid * (g + 42) + across2 * 14 - along * 18;
       _plan.add((

@@ -939,6 +939,6 @@ class _Frames {
         '${_dts.length}, ${fps.toStringAsFixed(1)} FPS de media, peor '
         '${worst.toStringAsFixed(1)} ms, $slow sobre 17,2 ms '
         '($over20 sobre 20, $over25 sobre 25; mediana ${pct(0.5)}, '
-        'p90 ${pct(0.9)}, p98 ${pct(0.98)} ms)';
+        'p90 ${pct(0.9)}, p95 ${pct(0.95)}, p98 ${pct(0.98)}, p99 ${pct(0.99)} ms)';
   }
 }

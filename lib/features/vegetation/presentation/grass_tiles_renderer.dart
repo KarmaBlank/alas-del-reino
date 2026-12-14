@@ -93,14 +93,44 @@ class GrassTilesRenderer {
   vm.Vector4 bareBound = vm.Vector4.zero();
 
   /// Vuelve a mirar [hiddenAt] en todas las teselas (al cambiar los
-  /// trozos de voxels; unas miles de cuentas, no por cuadro).
+  /// trozos de voxels). Son miles y cada una mira lo picado: de una vez
+  /// eran cuadros de 20–80 ms (rendimiento, 2026-12-14). Se reparte en
+  /// cuadros, a lo sumo [hiddenBudgetUs] por cuadro, de la más cercana a
+  /// la más lejana; si cambia otra vez a medias, vuelve a empezar.
   void refreshHidden() {
+    // Por anillo (el 0 es el más cercano): ordenar miles por distancia
+    // costaba 20 ms.
+    final byRing = List.generate(_rings.length, (_) => <int>[]);
     for (final e in _placed.entries) {
-      final d = _data[e.key];
-      if (d == null) continue;
-      _rings[e.value.ring].mesh.setInstanceTransform(e.value.slot,
-          _transformOf(d));
+      byRing[e.value.ring].add(e.key);
     }
+    _hidQueue = [for (final r in byRing) ...r];
+    _hidAt = 0;
+  }
+
+  /// Lo que se mira por cuadro al rehacer lo escondido (µs).
+  static int hiddenBudgetUs = 1200;
+
+  List<int>? _hidQueue;
+  int _hidAt = 0;
+
+  /// Si quedan teselas por volver a mirar.
+  bool get refreshingHidden => _hidQueue != null;
+
+  void _stepHidden() {
+    final q = _hidQueue;
+    if (q == null) return;
+    final sw = Stopwatch()..start();
+    while (_hidAt < q.length) {
+      final id = q[_hidAt++];
+      final at = _placed[id];
+      final d = _data[id];
+      if (at != null && d != null) {
+        _rings[at.ring].mesh.setInstanceTransform(at.slot, _transformOf(d));
+      }
+      if ((_hidAt & 7) == 0 && sw.elapsedMicroseconds > hiddenBudgetUs) return;
+    }
+    _hidQueue = null;
   }
 
   static final vm.Vector3 _center = vm.Vector3.zero();
@@ -182,6 +212,7 @@ class GrassTilesRenderer {
     required double dt,
   }) {
     _grow += dt;
+    _stepHidden();
     // Volando alto se desvanece (shader) y solo después, con margen, se
     // quitan las teselas; al bajar se ponen antes de verse.
     if (above > 42) _on = false;
