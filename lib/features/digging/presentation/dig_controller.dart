@@ -394,6 +394,7 @@ class DigController {
     _secs.clear();
     _occ.clear();
     _field = CaveField.of(seed, _radius);
+    _placeCore();
     _loadWater();
     _chunks.clear();
     _wanted.clear();
@@ -1423,6 +1424,35 @@ class DigController {
     game.deepCave = t * t * (3 - 2 * t) * game.underground;
   }
 
+  /// Cuánto bajo el mar va el núcleo oscuro (u): más hondo que toda
+  /// cueva (a lo sumo [CaveField.bottom] bajo un suelo de mar + 6) y que
+  /// el fondo del mar (25 u).
+  static const coreDepth = 90.0;
+
+  Node? _core;
+
+  /// El núcleo del planeta (`water.md` §16): una esfera oscura bajo todas
+  /// las cuevas. El planeta es hueco por dentro: por una boca o un
+  /// barranco, más allá de lo mallado se veía el cielo del otro lado.
+  /// Ahora, oscuridad. Un draw, sin sombra ni reflejo.
+  void _placeCore() {
+    var core = _core;
+    if (core == null) {
+      final c = WorldGame.caveFogColor;
+      final mat = UnlitMaterial()
+        ..baseColorFactor = vm.Vector4(c.x * 0.6, c.y * 0.6, c.z * 0.6, 1);
+      core = _core = Node(
+        name: 'nucleo-planeta',
+        mesh: Mesh(SphereGeometry(radius: 1, segments: 96, rings: 48), mat),
+      )
+        ..shadowCastingMode = ShadowCastingMode.off
+        ..layers = RenderLayers.clouds;
+      root.add(core);
+    }
+    // La cuerda de 96 lados queda hasta ~7 u adentro: más hondo, igual.
+    core.scale = vm.Vector3.all(_radius - coreDepth);
+  }
+
   /// Radio de la cáscara oscura alrededor de la cámara hondo en la cueva:
   /// tapa el cielo y la superficie (que desde abajo no se dibujan) más
   /// allá de las secciones cargadas ([caveSecRange]); la neblina de la
@@ -1512,9 +1542,8 @@ class DigController {
       final node = sec.node;
       if (node == null || sec.inBatch) continue;
       final c = sec.center ??= _sectionCenter(e.key);
-      // Afuera solo las de cueva (las picadas dan sombra a lo de adelante).
-      final show = visible(
-              c, reach + (!on && sec.byOps ? batchShadowMargin : 0), true) &&
+      // Por el cono, todas (sin sombra, `cuevas_v2.md` §13.6).
+      final show = visible(c, reach, true) &&
           (reached == null || reached.contains(e.key)) &&
           (on ||
               !_buriedOps(e.key, sec) ||
@@ -1532,22 +1561,8 @@ class DigController {
     for (final b in _batches.values) {
       final node = b.node;
       if (node == null) continue;
-      // Afuera, las bocas y barrancos también por el cono, con margen para
-      // su sombra (antes se dibujaban todos, también detrás de la cámara,
-      // en cada pase); a más de [batchShadowFar] sin sombra (rendimiento,
-      // 2026-12-14: perfil de Criaturas, el render de la boca y el barranco
-      // era lo que hacía los cuadros lentos).
-      final opsOut = !on && b.opsShadow;
-      if (b.opsShadow && !b.buried) {
-        final d = b.center.distanceTo(cam) - b.reach;
-        final shadow = d < (node.shadowCastingMode == ShadowCastingMode.off
-            ? batchShadowFar - 10
-            : batchShadowFar);
-        final mode = shadow ? ShadowCastingMode.on : ShadowCastingMode.off;
-        if (node.shadowCastingMode != mode) node.shadowCastingMode = mode;
-      }
-      final show = visible(
-              b.center, b.reach + (opsOut ? batchShadowMargin : 0), true) &&
+      // Por el cono, sin margen: ya no dan sombra (`cuevas_v2.md` §13.6).
+      final show = visible(b.center, b.reach, true) &&
           (reached == null || b.members.any(reached.contains)) &&
           (on ||
               !b.buried ||
@@ -1555,10 +1570,6 @@ class DigController {
       if (node.visible != show) node.visible = show;
     }
   }
-
-  /// Afuera, cuánto más allá del cono se dibuja un lote de bocas y
-  /// barrancos (su sombra cae en lo que se ve) y desde dónde no da sombra.
-  static const batchShadowMargin = 12.0, batchShadowFar = 50.0;
 
   /// Lo alcanzado por la última búsqueda (null: sin oclusión).
   Set<int>? _reached;
@@ -2469,9 +2480,8 @@ class DigController {
       )
         ..position = m.origin
         ..layers = RenderLayers.clouds;
-      // Bajo 14 u de roca, la sombra del sol no la ve nadie: sin sombra se
-      // ahorra dibujarla en cada cascada.
-      if (!c.byOps) node.shadowCastingMode = ShadowCastingMode.off;
+      // Sin sombra (`cuevas_v2.md` §13.6): la luz de la roca va horneada.
+      node.shadowCastingMode = ShadowCastingMode.off;
       // Lo que se rehace (se picó) cambia en el lugar; lo nuevo entra con
       // fundido (`cuevas_v2.md` §5).
       final old = c.node;
@@ -2749,10 +2759,10 @@ class DigController {
         // sombra iba de ~30 a 170–240 draws y la GPU saltaba 1 de cada 2
         // cuadros (Criaturas, 2026-12-14).
         ..shadowStatic = true;
-      // Bajo tierra no la ve el sol; las bocas y barrancos sí dan sombra.
-      if (!withOps || b.buried) {
-        node.shadowCastingMode = ShadowCastingMode.off;
-      }
+      // Sin sombra (`cuevas_v2.md` §13.6): adentro la luz va horneada y
+      // el sol no entra; afuera, la boca y el barranco llevan la luz de
+      // cielo horneada (lo hondo, más oscuro).
+      node.shadowCastingMode = ShadowCastingMode.off;
       root.add(node);
       if (old != null) _detach(old);
       b.node = node;
@@ -3238,8 +3248,7 @@ class _Batch {
   Node? node;
   bool dirty = false;
 
-  /// Lleva secciones de picado (bocas, barrancos): da sombra y, afuera,
-  /// no se recorta por el cono (su sombra cae en lo que se ve).
+  /// Lleva secciones de picado (bocas, barrancos).
   bool opsShadow = false;
 
   /// Solo secciones de picado enterradas (afuera, solo de cerca).

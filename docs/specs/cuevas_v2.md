@@ -729,3 +729,192 @@ cargue. Cada foto anota las secciones cargadas y las que se ven.
 Fotos y números de v2.1: `cuevas_v2/v21d` a `v21g` en las notas de la
 sesión. `ALAS_SIN_LUZ_HONGOS=1` apaga las luces
 de las plantas (para ver qué ilumina qué).
+
+## 13. v3: luz horneada (como Minecraft)
+
+Pedido del dueño (2026-12-14): «repiensa cómo hacer de manera trivial el
+arreglo sin que cueste nada… lo hizo Minecraft en Java… usemos
+matemáticas, la mayor optimización posible». Plan del orquestador en las
+notas (`cuevas_v3/PLAN.md`). Reemplaza lo de la rama `boca-look` salvo el
+arreglo del alfa (§13.5).
+
+### 13.1 La rejilla de luz
+
+- Una rejilla de celdas cúbicas de **2 u** alineada al mundo (x, y, z
+  del planeta): la misma celda para todas las secciones, así las
+  costuras coinciden.
+- Cada sección la hornea en su isolate al mallar, en una caja = la caja
+  de la sección más un margen de **6 celdas** (12 u) de cada lado.
+- La densidad natural de cada celda: el suelo y las cuevas de ruido con
+  el vértice de la rejilla del campo más cercano (`CaveField.airCoarse`,
+  sin el suavizado de 27 vértices ni su caché: con `air` cada celda de
+  2 u calculaba 27 vértices nuevos y vaciaba el caché del mallado, y el
+  juego mallaba 3 veces menos secciones). Se guarda por trabajo de
+  mallado (`withLightCells`): las secciones de un trabajo están juntas.
+  Lo picado se suma aparte en cada sección.
+- Una celda es **aire** si la densidad en su centro (suelo, cuevas de
+  ruido y operaciones) es ≤ 0; si no, roca.
+- **Luz de cielo** (0–15): 15 en las celdas de aire sobre el suelo
+  natural (a cielo abierto). La luz entera baja derecho sin perder (un
+  pozo o un barranco abierto, iluminado hasta el fondo); a los costados
+  se propaga por las 6 vecinas de aire bajando **3 por celda** (llega a
+  ~10 u): un llenado por anchura (BFS), como el autómata de Minecraft.
+  «Abajo» es el eje de la rejilla que más apunta al centro del planeta.
+- **Luz de bloque** (0–15): los puntos de cueva (hongos, §13.3) emiten
+  **12** y se propaga igual (4 celdas, ~8 u). La toma el máximo con la de cielo en el
+  shader (es cálida).
+- Las celdas de roca toman la mayor de sus vecinas de aire (para que la
+  interpolación junto a la pared no oscurezca).
+- **En cada vértice**: la luz interpolada (trilineal) en su posición; y
+  el **AO**: la fracción de aire de la rejilla, interpolada en la
+  posición corrida 0,75 u por la normal (rincones y grietas, oscuros).
+- Fuera de la caja no se ve: una luz que llega desde más allá de 12 u
+  por un camino que sale de la caja no cuenta (la diferencia en la
+  costura es chica: la luz muere a ~10 u).
+- Una operación del jugador en otro trozo no está en la lista de esta
+  sección: un pozo picado a menos de 10 u ilumina esta sección recién
+  cuando se re-malla.
+- **Costo** (prueba, sin AOT, 36 secciones de cueva en trabajos de 6
+  con un campo nuevo, como el juego): mallar 22,7 → 28,2 ms por sección
+  con la luz (en el isolate, no en el cuadro).
+
+### 13.2 El canal del vértice
+
+- En la roca (alfa < 0,8) de las mallas picadas: `uv.x` = cielo × AO y
+  `uv.y` = 2 + bloque × AO, de 0 a 1 (cielo y bloque / 15). Así se
+  interpolan bien en el triángulo (empacados en un número, no).
+- `uv.y` de 2 a 3 es la marca de roca horneada: la alfombra de copas va
+  con 10 o más y las hojas de la escenografía de 0 a 1.
+- AO: el aire de la rejilla 0,75 u afuera por la normal, de 0,45 en un
+  rincón cerrado a 1 al aire.
+- Picar re-hornea solo las secciones que se re-mallan (las que toca la
+  operación y sus vecinas, ya marcadas); como la luz sale de la densidad,
+  re-hornear da lo mismo que hornear de cero.
+
+### 13.3 Puntos de cueva (hongos) en la rejilla de luz
+
+- Un punto es una celda de aire de la rejilla con roca debajo (piso) o
+  encima (techo) y aire del otro lado, a más de `CaveField.top` + 1 u
+  bajo el suelo natural, con la densidad natural (picar no los mueve),
+  por un hash de la celda: 0,69 de piso y 0,56 de techo por celda de
+  4 u² (la misma cantidad por área que antes, 0,25 y 0,2 por 1,44 u²).
+- Su lugar exacto: la superficie a lo largo de la vertical en esa celda
+  (bisección de la densidad con el campo suavizado; si el centro no es
+  hueco de verdad, no hay punto).
+- Es de la sección que tiene el centro de la celda (sin repetir); las
+  vecinas lo ven igual para su luz de bloque.
+- Alumbra (luz de bloque) solo el 30 % (`spotGlowOdds`, otro hash de la
+  celda): con todos, la cueva entera salía naranja pareja; así la luz
+  queda en charcos alrededor de los hongos.
+
+### 13.4 El shader de cueva
+
+- Roca horneada (marca de §13.2): cuánto es cueva sale de la luz de
+  cielo, `cave_amount` = 1 − smoothstep(0,55, 0,95, cielo). Afuera (cielo
+  entero) todo sigue igual; adentro se funde a lo horneado.
+- El color (en toda la roca horneada, también afuera: las vetas y
+  grietas de `Stone()` se leían como remolinos): facetas grandes de roca
+  low-poly. La celda de Voronoi de ~1,3 u del mundo (los 8 puntos
+  vecinos) da a todo su pedazo un tono (±10 %) y una normal inclinada
+  (0,55 × un hash); la cara según mira esa normal, como Minecraft:
+  0,78 + 0,24 × arriba + 0,1 × un costado fijo. Los bordes son polígonos
+  irregulares (la malla de 0,15 u sola se leía lisa, «de plastilina»).
+- **Menas** (alfa 0,52, `oreAlpha`; la vuelta de la roca no las tapa):
+  borde neto, su color vivo, un brillo de faceta hacia el ojo y algo de
+  luz propia (`ore_glow`; antes el color del vértice se corría en rayas).
+  Lo mismo servirá para las vetas que brillan de
+  `progresion_y_automatizacion.md` (fase C).
+- **El fondo** (la cáscara a 26 u y la neblina de la cueva,
+  `WorldGame.caveFogColor`): roca oscura tibia (0,05, 0,042, 0,034); azul
+  marino, más allá de las secciones cargadas (24 u) una caverna ancha
+  mostraba un fondo plano que se leía como cielo.
+- Luz: piso cálido (0,16, 0,145, 0,125) + cielo × blanco tibio × día +
+  bloque × ámbar (1, 0,8, 0,56) × 0,95, cada uno con la curva de
+  Minecraft x / (2 − x) (lo bajo, más oscuro). «Día»: el brillo del
+  relleno del cielo (`fill_color`) contra el de mediodía, de 0,12 a 1,2.
+- Va en `emissive` (en lugar del relleno azul del cielo y la «linterna»
+  de cara). En `Light()` el sol se apaga por `cave_amount`; la antorcha y
+  la fogata (luces locales) siguen alumbrando. Sin tinte de sombra del
+  cel ni acuarela adentro.
+- Roca de cueva más tibia: `caveRockShade` (0,7, 0,66, 0,6), antes fría
+  (0,62, 0,64, 0,70).
+
+### 13.5 El alfa (de `boca-look`)
+
+La roca al aire de bocas y barrancos va con alfa **0,57** (antes 0,66) y
+se funde con la de cueva (0,55): con 0,66, un triángulo entre las dos
+pasaba por el alfa de la piedra de la escenografía (0,6), con grietas y
+vetas onduladas (los «remolinos azules»).
+
+### 13.6 Fuera de los pases caros
+
+Ninguna malla picada proyecta sombra (cuevas, bocas, barrancos y los
+hoyos del jugador): adentro el sol ya no entra (§13.4) y afuera la luz
+de cielo horneada oscurece lo hondo. Ya no se dibujan con margen fuera
+del cono para su sombra. Siguen fuera del reflejo del agua (capa
+`clouds`).
+
+### 13.7 Bocas sin caño
+
+Sin el generador de tubo barrido (`_bigMouth`, su sala y su bajada: se
+borraron, y `DigCave.bigMouths` pasó a `openings`): una boca es donde
+las cuevas de ruido (queso o espagueti) cruzan la superficie, donde un
+ruido de «entradas» lo permite (como Minecraft 1.18).
+
+- **Sitios** (`CaveField.entranceSite`): celdas de 90 u del espacio, a
+  lo sumo uno por celda: un punto al azar de la celda llevado a la esfera
+  del mar (si cae fuera de su celda, no hay), y solo donde el ruido de
+  entradas (onda 420 u) pasa 0,2. Deterministas y sin el suelo: la misma
+  respuesta para el mallado, la física y la luz.
+- **Techo bajo** (`CaveField.topAt`): en un disco de 11 u alrededor del
+  sitio, el techo de las cuevas (14 u bajo el suelo) sube hasta −6 u
+  (pleno hasta el 45 % del radio, después vuelve suave). El queso o el
+  espagueti que pasa por debajo rompe el suelo con su propia forma: el
+  borde es el del ruido, no un círculo. Si no pasa nada por debajo, no
+  hay boca (el 75 % de los sitios en tierra abre el suelo).
+- **La operación `window`** (`DigOpKind.window`, del centro sobre el suelo
+  natural y 12 u de radio): no cambia la densidad; marca los trozos de la
+  entrada, que se mallan desde el suelo con el terreno hundido (como las
+  bocas de antes) y quitan la hierba. `DigCaves.bigOf` pone una por
+  sitio de la región sobre tierra (no en la costa).
+- **Mallado**: los trozos de una entrada se mallan hasta 36 u bajo el
+  suelo (`windowReach`): desde afuera se ve hacia adentro (las secciones
+  de cueva de siempre cargan solo alrededor del viajero ya bajo tierra;
+  hasta 21 u, por el hueco se veía el fondo celeste). La operación pasa
+  al isolate con radio hasta 16 u (`DigOp.fromList` cortaba en 8 y la
+  entrada no llegaba). En una sección con una `window`, el campo entra
+  hasta el techo de su columna; lo que queda bajo el suelo natural (> 0,4 u) es
+  pared de roca (al cielo, roca al aire).
+- **Física**: `DigOps.densityWith` mira el campo bajo el techo de
+  `topAt` (cerca del suelo, solo si hay una entrada cerca).
+- **Pruebas** (`cuevas_v21_test`): más de 10 entradas en 6 × 6 regiones;
+  más del 60 % abre el suelo y de esas más del 60 % baja a las cuevas; el
+  borde es irregular (el alcance en 16 rumbos varía más del 40 %); lejos
+  de una entrada no hay hueco sobre 14 u; la física ve el hueco igual que
+  el campo; la entrada se malla desde el suelo con roca.
+- **Lo de abajo del pozo** (2026-12-14): por la boca y el barranco se
+  veía el mar (su casquete pasa bajo la tierra) y, sin él, el cielo del
+  otro lado del planeta hueco. Ahora el mar no se dibuja bajo tierra
+  (`water.md` §16) y un núcleo oscuro a 90 u bajo el mar
+  (`DigController._placeCore`, 1 draw) tapa el resto. Como el mar solo se
+  descarta donde la tierra está a más de 10 u sobre él, las entradas abren
+  solo con el suelo a `CaveField.entranceGround` (14 u) o más sobre el
+  mar: `topAt` recibe el suelo natural (física, mallado y luz, iguales).
+  Cobertura a 300 u de una entrada o un barranco: > 0,97 → > 0,95.
+
+### 13.8 Lotes grandes (paso 5, descartado)
+
+Probado: lotes de cueva de 8 × 8 trozos y 4 secciones (antes 4 × 4 y 2),
+juntados en otro hilo (`compute`). Lotes a la vista en la caverna 37–42 →
+8–15, pero los draws del cuadro solo bajan 254 → 240 (lo demás no es
+cueva) y cada lote rehecho es grande (copiar al hilo y subir la malla).
+Medido con el mismo release, alternando (`ALAS_LOTE_CHICO=1`), dos veces:
+
+| | caverna p95 / p99 | render | superficie p95 / p99 |
+|---|---|---|---|
+| lotes chicos | 20,2 / 23,0 · 19,2 / 21,2 | 9,0 · 8,2 ms | 22,0 / 26,5 · 21,6 / 26,6 |
+| lotes grandes | 21,7 / 25,2 · 21,2 / 23,9 | 9,2 · 8,3 ms | 37,5 (corrida mala) · 23,1 / 28,4 |
+
+Peor: se quedan los lotes chicos. Lo que pesa en la caverna no son los
+lotes de cueva sino los ~200 draws de afuera (terreno, escenario, pasto)
+que siguen tras la cáscara.

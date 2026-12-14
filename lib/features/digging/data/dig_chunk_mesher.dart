@@ -10,6 +10,7 @@ import '../domain/dig_materials.dart';
 import '../domain/dig_ops.dart';
 import '../domain/dig_ores.dart';
 import '../domain/voxel_grid.dart';
+import 'cave_light.dart';
 import 'dig_base.dart';
 
 /// Vecinos re-mallados de un trozo (bits): −i, +i, −j, +j. Del lado sin
@@ -256,6 +257,28 @@ List<DigChunkMesh> buildDigChunks(DigChunkJob job) {
   final base = DigBase.of(job.config);
   final field =
       job.caves ? CaveField.of(job.config.seed, job.config.radius) : null;
+  // Las secciones de un trabajo están juntas: sus cajas de luz se pisan
+  // casi enteras. La densidad natural de cada celda, una vez por trabajo.
+  return withLightCells(() => _buildAll(job, base, field));
+}
+
+/// Corre [f] con la densidad de las celdas de luz guardada entre
+/// secciones (un trabajo de mallado).
+T withLightCells<T>(T Function() f) {
+  final old = _lightCells;
+  _lightCells = old ?? {};
+  try {
+    return f();
+  } finally {
+    _lightCells = old;
+  }
+}
+
+/// La densidad natural (suelo, densidad) de las celdas de la rejilla de
+/// luz ya muestreadas en este trabajo (§13.1).
+Map<int, (double, double)>? _lightCells;
+
+List<DigChunkMesh> _buildAll(DigChunkJob job, DigBase base, CaveField? field) {
   return [
     for (final c in job.chunks)
       buildDigSection(
@@ -304,6 +327,11 @@ List<DigChunkMesh> buildDigChunks(DigChunkJob job) {
       case DigOpKind.flatCut:
         lo = math.min(lo, o.plane - 0.3);
         hi = math.max(hi, o.plane + 0.3);
+      // Una entrada (§13.7): [windowReach] u bajo el suelo (desde afuera,
+      // lo que se ve hacia adentro; las secciones de cueva de siempre
+      // cargan solo alrededor del viajero ya bajo tierra).
+      case DigOpKind.window:
+        lo = math.min(lo, len - windowReach);
     }
   }
   lo = math.max(lo, minB - DigOps.maxDepth - 0.6);
@@ -445,13 +473,20 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
   // Lo que puede cambiar la densidad aquí: la superficie, las cuevas de
   // ruido o una operación.
   final surface = hi >= minB - 0.6 && lo <= maxB + 0.6;
+  // Una entrada de las cuevas (§13.7): el techo de las cuevas sube hasta
+  // el suelo en sus columnas.
+  final windowed =
+      field != null && ops.any((o) => o.kind == DigOpKind.window);
   final caves = field != null &&
-      lo < maxB - CaveField.top &&
+      (lo < maxB - CaveField.top || windowed) &&
       hi > minB - CaveField.bottom;
   var touchedByOps = false;
   for (final o in ops) {
     final len = o.center.length;
-    final top = len + o.radius + 0.3, bottom = len - o.radius - 0.3;
+    final top = len + o.radius + 0.3,
+        bottom = o.kind == DigOpKind.window
+            ? len - windowReach
+            : len - o.radius - 0.3;
     final r = o.kind == DigOpKind.flat || o.kind == DigOpKind.flatCut
         ? (o.plane - 0.3 <= hi && o.plane + 0.3 >= lo)
         : (bottom <= hi && top >= lo);
@@ -471,6 +506,15 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
     final p = k % np, q = k ~/ np;
     return VoxelGrid.direction(face, uP(p), vP(q));
   });
+  // El techo de las cuevas en cada columna (más arriba en una entrada).
+  final colTop = Float64List(np * np)..fillRange(0, np * np, CaveField.top);
+  if (windowed) {
+    for (var k = 0; k < np * np; k++) {
+      final d = dirs[k];
+      colTop[k] = field.topAt(
+          d.x, d.y, d.z, base.radiusAt(face, uP(k % np), vP(k ~/ np)));
+    }
+  }
   CaveLattice? lattice;
   if (caves) {
     var x0 = double.infinity, y0 = double.infinity, z0 = double.infinity;
@@ -499,7 +543,7 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
         final r = lo + l * layer;
         final x = d.x * r, y = d.y * r, z = d.z * r;
         var v = br - r;
-        if (lattice != null && v > CaveField.top) {
+        if (lattice != null && v > colTop[q * np + p]) {
           // La pared de ruido se muestrea en un punto corrido al azar hasta
           // [caveJitter] × la celda: un tubo cortado por la rejilla repetía
           // las mismas caras columna tras columna y se leía con anillos
@@ -606,6 +650,8 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
   // de la piedra en cada vértice.
   final belowV = Float64List(vc), rockV = Float32List(vc * 3);
   final openV = Uint8List(vc);
+  // La mena que asoma en la pared (§13.4): ni el tono de roca la tapa.
+  final oreV = Uint8List(vc);
   // Roca a cielo abierto (revisión v2.1): en una boca o un barranco de
   // las cuevas, hasta dónde baja el aire desde el cielo en cada columna
   // (el radio de la primera roca bajo el suelo natural). Lo que queda a
@@ -734,8 +780,15 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
     // Lo que ve el cielo (una boca, un barranco) no es pared de cueva
     // aunque esté hondo.
     final open = openSky(u, v, r);
-    final noiseWall = !added && !open && -above > CaveField.top - 1;
-    final dug = noiseWall ? math.max(dug0, 1.0) : dug0;
+    // En una entrada (§13.7), todo lo que está bajo el suelo natural es
+    // pared de la cueva (roca; al cielo, roca al aire).
+    final entrance = windowed &&
+        !added &&
+        -above > 0.4 &&
+        field.topAt(w.x, w.y, w.z, g.radius) < CaveField.top - 0.5;
+    final noiseWall =
+        !added && !open && (-above > CaveField.top - 1 || entrance);
+    final dug = noiseWall || entrance ? math.max(dug0, 1.0) : dug0;
     final inCave = (cave || noiseWall) && !open;
     // Las vetas de la piedra (§14), en el punto de la superficie.
     final m = DigOres.refine(seed, m0, added, w.x, w.y, w.z, -above,
@@ -743,9 +796,12 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
     var (cr, cg, cb) = _color(m, g.color, above, added, dug);
     // En la pared de una cueva la mena asoma en puntos aislados (§15.3):
     // fuera de ellos, piedra.
-    if (inCave && dug > 0 && m != m0 && !DigOres.wallSpeck(w.x, w.y, w.z)) {
+    final speck = DigOres.wallSpeck(w.x, w.y, w.z);
+    if (inCave && dug > 0 && m != m0 && !speck) {
       (cr, cg, cb) = _color(m0, g.color, above, added, dug);
     }
+    final ore = inCave && dug > 0 && m != m0 && speck;
+    if (ore) oreV[k] = 1;
     // Y la piedra de la pared varía de tono: se lee como roca (§15.3).
     if (inCave && dug > 0 && m0 == DigMaterial.stone) {
       final (kr, kg, kb) = DigOres.wallShade(w.x, w.y, w.z);
@@ -789,7 +845,7 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
       // planas que se marcan aun sin sol, vetas y grietas; con el alfa 1
       // del suelo se veía lisa (§15.3).
       ..[k * 4 + 3] = inCave && (dug >= 0.25 || added)
-          ? 0.55
+          ? (ore ? oreAlpha : 0.55)
           : open && (dug >= 0.25 || added)
               ? openRockAlpha
               : 1;
@@ -906,7 +962,7 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
       final slope = (v.x * w.x + v.y * w.y + v.z * w.z) / len;
       final t = (1 - ((slope - 0.6) / 0.2).clamp(0.0, 1.0)) *
           ((below - 2) / 1.0).clamp(0.0, 1.0);
-      if (t > 0) {
+      if (t > 0 && oreV[k] == 0) {
         for (var c = 0; c < 3; c++) {
           col[k * 4 + c] += (rockV[k * 3 + c] - col[k * 4 + c]) * t;
         }
@@ -915,9 +971,32 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
       }
     }
   }
-  final spots = lattice == null
-      ? null
-      : _caveSpots(seed, base, face, i0, j0, lattice, section);
+  // La luz horneada (§13): si hay roca (de cueva o al aire), en el canal
+  // `uv` de sus vértices; y los puntos de cueva (hongos) de la rejilla de
+  // luz.
+  Float32List? spots;
+  var rock = false;
+  for (var k = 0; k < vc && !rock; k++) {
+    if (col[k * 4 + 3] < 0.8) rock = true;
+  }
+  if ((rock || lattice != null) && digBakeLight) {
+    final (light, own) = _bakeLight(base, field, ops, dirs, np, ownLo, ownHi,
+        seed, chunk, section);
+    if (rock) {
+      for (var k = 0; k < vc; k++) {
+        if (col[k * 4 + 3] >= 0.8) continue;
+        final w = world[k];
+        final (sl, bl) = light.vertex(
+            w.x, w.y, w.z, nor[k * 3], nor[k * 3 + 1], nor[k * 3 + 2]);
+        // uv.y entre 2 y 3: la marca de roca horneada (`terrain.fmat`; la
+        // alfombra de copas va con 10 o más; las hojas, de 0 a 1).
+        uv
+          ..[k * 2] = sl
+          ..[k * 2 + 1] = bakedMark + bl;
+      }
+    }
+    spots = own;
+  }
   return DigChunkMesh(
       key, origin, pos, nor, col, uv, Uint32List.fromList(idx),
       touches: touches,
@@ -941,90 +1020,193 @@ const spotCell = 8;
 /// Probabilidad de un punto en cada piso (y techo) que cruza esa columna.
 // v2.1: con más hueco hay mucho más piso; antes 0,4 y 0,35 (los hongos
 // costaban ~9 ms del cuadro caminando).
-const spotFloorOdds = 0.25, spotCeilingOdds = 0.2;
+// v3 (§13.3): por celda de la rejilla de luz (2 u, 4 u² de piso contra
+// 1,44 de antes): la misma cantidad por área (antes 0,25 y 0,2).
+const spotFloorOdds = 0.69, spotCeilingOdds = 0.56;
 
 /// Hueco mínimo sobre un piso (y bajo un techo) para que cuente (capas).
 const spotRoom = 8;
 
-/// Los pisos y techos de las cuevas de ruido en las columnas propias de la
-/// sección ([nat]: la densidad sin lo picado). Una columna al azar por
-/// celda de [spotCell] × [spotCell]; en ella, cada cruce roca→hueco hacia
-/// arriba (piso) o hueco→roca (techo) con [spotRoom] capas de hueco y dos
-/// de roca detrás, más hondo que [CaveField.top] + 1 u, con su
-/// probabilidad.
-Float32List? _caveSpots(
-  int seed,
-  DigBase base,
-  int face,
-  int i0,
-  int j0,
-  CaveLattice lattice,
-  int section,
-) {
-  const n = VoxelGrid.chunk, layer = VoxelGrid.layer;
-  const nl = VoxelGrid.sectionLayers + 2;
-  const cs = VoxelGrid.cellSize;
-  final lo =
-      base.planetRadius + (section * VoxelGrid.sectionLayers - 1) * layer;
-  final out = <double>[];
-  final nat = Float64List(nl);
-  for (var ci = 0; ci < n; ci += spotCell) {
-    for (var cj = 0; cj < n; cj += spotCell) {
-      final gi = i0 + ci, gj = j0 + cj;
-      var h = _spotHash(seed, face, gi, gj);
-      // Una columna fina de la celda: igual a cualquier resolución de la
-      // malla (los hongos no saltan al pasar de media a entera).
-      final u = VoxelGrid.edge(gi + (h & 7)) + cs / 2;
-      final v = VoxelGrid.edge(gj + ((h >> 3) & 7)) + cs / 2;
-      final d = VoxelGrid.direction(face, u, v);
-      final br = base.radiusAt(face, u, v);
-      for (var l = 0; l < nl; l++) {
-        final r = lo + l * layer;
-        var f = br - r;
-        if (f > CaveField.top) {
-          f = math.min(f, -lattice.air(d.x * r, d.y * r, d.z * r, br));
-        }
-        nat[l] = f;
-      }
-      for (var l = 1; l < nl - 1; l++) {
-        final below = nat[l - 1], here = nat[l];
-        final floor = below > 0 && here <= 0;
-        final ceiling = below <= 0 && here > 0;
-        if (!floor && !ceiling) continue;
-        // Roca de al menos dos capas detrás (no una laja de papel).
-        if (floor ? l < 2 || nat[l - 2] <= 0 : l + 1 >= nl || nat[l + 1] <= 0) {
-          continue;
-        }
-        final r = lo + (l - 1 + below / (below - here)) * layer;
-        if (br - r < CaveField.top + 1) continue;
-        // Hueco suficiente del lado de la cueva.
-        var room = 0;
-        if (floor) {
-          for (var k = l; k < nl && nat[k] <= 0; k++) {
-            room++;
-          }
-        } else {
-          for (var k = l - 1; k >= 0 && nat[k] <= 0; k--) {
-            room++;
-          }
-        }
-        // En el borde de la sección no se sabe: cuenta si llegó al borde.
-        final open = floor ? l + room >= nl : l - 1 - room < 0;
-        if (room < spotRoom && !open) continue;
-        // La probabilidad, de la celda y la capa absoluta (igual en todas
-        // las PCs, la vea quien la vea).
-        h = _spotHash(h, face, (r / layer).floor(), floor ? 1 : 2);
-        final odds = floor ? spotFloorOdds : spotCeilingOdds;
-        if ((h & 0xFFFF) / 0x10000 >= odds) continue;
-        out
-          ..add(d.x * r)
-          ..add(d.y * r)
-          ..add(d.z * r)
-          ..add(floor ? spotFloor : spotCeiling);
-      }
+/// Qué parte de los puntos de cueva alumbra (luz de bloque, §13.3).
+const spotGlowOdds = 0.3;
+
+/// Hasta qué hondura se mallan los trozos de una entrada (u bajo el
+/// suelo, `cuevas_v2.md` §13.7).
+const windowReach = CaveField.topFull + 16;
+
+/// El alfa de la mena en la pared de una cueva (`terrain.fmat`, §13.4):
+/// facetas con brillo, no la mancha del color del vértice.
+const oreAlpha = 0.52;
+
+/// La marca de la roca horneada en uv.y (más la luz de bloque, de 0 a 1).
+const bakedMark = 2.0;
+
+/// Si se hornea la luz (para medir cuánto cuesta; siempre true en el
+/// juego).
+bool digBakeLight = true;
+
+/// Hornea la luz de la sección (§13.1) en la caja de sus puntos propios
+/// ([ownLo]..[ownHi] de radio en las columnas [dirs]) más el margen, y
+/// devuelve también sus puntos de cueva (§13.3): los de la rejilla de
+/// luz cuyo lugar cae en esta sección (x, y, z, piso 0 / techo 1).
+(CaveLight, Float32List?) _bakeLight(
+    DigBase base,
+    CaveField? field,
+    List<DigOp> ops,
+    List<Vector3> dirs,
+    int np,
+    double ownLo,
+    double ownHi,
+    int seed,
+    int chunk,
+    int section) {
+  var x0 = double.infinity, y0 = double.infinity, z0 = double.infinity;
+  var x1 = -double.infinity, y1 = -double.infinity, z1 = -double.infinity;
+  for (final k in [0, np - 1, np * (np - 1), np * np - 1]) {
+    for (final r in [ownLo, ownHi]) {
+      final w = dirs[k] * r;
+      x0 = math.min(x0, w.x);
+      y0 = math.min(y0, w.y);
+      z0 = math.min(z0, w.z);
+      x1 = math.max(x1, w.x);
+      y1 = math.max(y1, w.y);
+      z1 = math.max(z1, w.z);
     }
   }
-  return out.isEmpty ? null : Float32List.fromList(out);
+  final d = Vector3.zero();
+  var lastBr = 0.0;
+  // El suelo natural y la densidad sin lo picado (las cuevas de ruido).
+  // [fine]: con el campo suavizado (la pared de verdad, para poner los
+  // hongos); si no, el aproximado de la rejilla de luz.
+  (double, double) natural(double x, double y, double z, {bool fine = false}) {
+    d.setValues(x, y, z);
+    final r = d.length;
+    d.scale(1 / r);
+    final f = VoxelGrid.faceUv(d);
+    final br = base.radiusAt(f.face, f.u, f.v);
+    var v = br - r;
+    if (field != null &&
+        v > CaveField.entranceTop &&
+        (v > CaveField.top || v > field.topAt(x, y, z, br))) {
+      v = math.min(v,
+          -(fine ? field.air(x, y, z, br) : field.airCoarse(x, y, z, br)));
+    }
+    return (br, v);
+  }
+
+  // En el centro de una celda, con la de este trabajo si ya se muestreó.
+  (double, double) cellNatural(int gi, int gj, int gk) {
+    final cache = _lightCells;
+    final key = ((gi + 32768) << 32) | ((gj + 32768) << 16) | (gk + 32768);
+    final hit = cache?[key];
+    if (hit != null) return hit;
+    final v = natural((gi + 0.5) * CaveLight.cell, (gj + 0.5) * CaveLight.cell,
+        (gk + 0.5) * CaveLight.cell);
+    cache?[key] = v;
+    return v;
+  }
+
+  double density(double x, double y, double z) {
+    final (gi, gj, gk) = CaveLight.cellOf(x, y, z);
+    final (br, v0) = cellNatural(gi, gj, gk);
+    lastBr = br;
+    if (ops.isEmpty) return v0;
+    final r = math.sqrt(x * x + y * y + z * z);
+    return DigOps.applyAll(v0, x, y, z, r, ops);
+  }
+
+  final own = <double>[];
+  List<(int, int, int)> emitters(CaveLight l) {
+    if (field == null) return const [];
+    final out = <(int, int, int)>[];
+    for (var k = 0; k < l.nz; k++) {
+      for (var j = 0; j < l.ny; j++) {
+        for (var i = 0; i < l.nx; i++) {
+          if (l.air[l.index(i, j, k)] == 0) continue;
+          final gi = l.gx0 + i, gj = l.gy0 + j, gk = l.gz0 + k;
+          // Primero la suerte (barata): la de piso o la de techo.
+          final hf = _spotHash(seed, gi, gj, gk * 4 + 1);
+          final hc = _spotHash(seed, gi, gj, gk * 4 + 2);
+          final maybeFloor = (hf & 0xFFFF) / 0x10000 < spotFloorOdds;
+          final maybeCeiling = (hc & 0xFFFF) / 0x10000 < spotCeilingOdds;
+          if (!maybeFloor && !maybeCeiling) continue;
+          // De las cuevas de ruido, sin lo picado (picar no los mueve).
+          final cx = l.cx(i), cy = l.cy(j), cz = l.cz(k);
+          final (br, nat) = cellNatural(gi, gj, gk);
+          if (nat > 0) continue;
+          final len = math.sqrt(cx * cx + cy * cy + cz * cz);
+          if (br - len < CaveField.top + 1) continue;
+          bool rockAt((int, int, int) c) => cellNatural(c.$1, c.$2, c.$3).$2 > 0;
+          final below = CaveLight.below(gi, gj, gk);
+          final above = CaveLight.above(gi, gj, gk);
+          final rockBelow = rockAt(below), rockAbove = rockAt(above);
+          // Piso: roca abajo y hueco arriba; techo: al revés.
+          final floor = maybeFloor && rockBelow && !rockAbove;
+          final ceiling = !floor && maybeCeiling && rockAbove && !rockBelow;
+          if (!floor && !ceiling) continue;
+          // No todos alumbran: [spotGlowOdds] (los hongos que brillan); la
+          // luz queda en charcos y lo demás a oscuras (§13.3).
+          if ((_spotHash(seed, gi, gj, gk * 4 + 3) & 0xFFFF) <
+              spotGlowOdds * 0x10000) {
+            out.add((gi, gj, gk));
+          }
+          // Su lugar (solo si puede ser de esta sección: a menos de una
+          // celda de su caja): la pared a lo largo de la vertical
+          // (bisección).
+          const pad = CaveLight.cell;
+          if (cx < x0 - pad ||
+              cx > x1 + pad ||
+              cy < y0 - pad ||
+              cy > y1 + pad ||
+              cz < z0 - pad ||
+              cz > z1 + pad) {
+            continue;
+          }
+          final up = Vector3(cx, cy, cz)..scale(1 / len);
+          final sign = floor ? -1.0 : 1.0;
+          var a = 0.0, b = CaveLight.cell * 1.2;
+          // La celda es hueco en la aproximada; en la de verdad, también.
+          if (natural(cx, cy, cz, fine: true).$2 > 0) continue;
+          if (natural(cx + up.x * sign * b, cy + up.y * sign * b,
+                      cz + up.z * sign * b, fine: true)
+                  .$2 <=
+              0) {
+            continue;
+          }
+          for (var it = 0; it < 10; it++) {
+            final m = (a + b) / 2;
+            final (_, v) = natural(cx + up.x * sign * m, cy + up.y * sign * m,
+                cz + up.z * sign * m, fine: true);
+            if (v > 0) {
+              b = m;
+            } else {
+              a = m;
+            }
+          }
+          final px = cx + up.x * sign * a,
+              py = cy + up.y * sign * a,
+              pz = cz + up.z * sign * a;
+          final pd = Vector3(px, py, pz);
+          final pr = pd.length;
+          final f = VoxelGrid.faceUv(pd..scale(1 / pr));
+          if (VoxelGrid.chunkAtUv(f.face, f.u, f.v) != chunk) continue;
+          if (VoxelGrid.sectionOfLayer(
+                  VoxelGrid.layerAt(base.planetRadius, pr)) !=
+              section) {
+            continue;
+          }
+          own.addAll([px, py, pz, floor ? spotFloor : spotCeiling]);
+        }
+      }
+    }
+    return out;
+  }
+
+  final light = CaveLight.bake(x0, y0, z0, x1, y1, z1,
+      density: density,
+      open: (x, y, z) => math.sqrt(x * x + y * y + z * z) > lastBr,
+      emitters: emitters);
+  return (light, own.isEmpty ? null : Float32List.fromList(own));
 }
 
 int _spotHash(int a, int b, int c, int d) {
@@ -1117,13 +1299,16 @@ const originGrid = 64.0;
 /// natural, que pasa al del material entre 0,05 y 0,15 u de hondura, o en
 /// cuanto lo cava una operación ([dug], su peso: el borde del hoyo se
 /// funde); o el del material sumado.
-/// Cuánto se oscurece (y enfría) la piedra de la pared de una cueva
-/// (`cuevas_v2.md` §7).
-const caveRockShade = (0.62, 0.64, 0.70);
+/// Cuánto se oscurece la piedra de la pared de una cueva: gris tibio
+/// (`cuevas_v2.md` §7, §13.4; antes fría, 0,62 / 0,64 / 0,70, y con la
+/// luz del cielo salía azul).
+const caveRockShade = (0.7, 0.66, 0.6);
 
 /// El alfa de la roca a cielo abierto de una boca o un barranco
 /// (`terrain.fmat`: piedra con estratos, normal suave con relieve, al sol).
-const openRockAlpha = 0.66;
+/// 0,57: se funde con la de cueva (0,55) sin pasar por la piedra de la
+/// escenografía (0,6; con 0,66 salían vetas azules, `cuevas_v2.md` §13.5).
+const openRockAlpha = 0.57;
 
 /// El tono cálido de esa roca (gris tibio, no el azul de la cueva).
 const openRockWarm = (1.06, 1.0, 0.9);

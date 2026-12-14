@@ -12,7 +12,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vector_math/vector_math.dart';
 
 /// Cuevas v2.1 (`cuevas_v2.md` §4 y §11): más queso y en pisos, espagueti
-/// ancho, bocas grandes y barrancos.
+/// ancho y barrancos; las entradas de v3 (§13.7) en lugar de las bocas
+/// grandes.
 void main() {
   group('El campo (suelo parejo a 40 u sobre el mar)', () {
     const sea = 12500.0;
@@ -58,7 +59,7 @@ void main() {
     });
   });
 
-  group('Bocas grandes y barrancos (semilla 42)', () {
+  group('Entradas y barrancos (semilla 42)', () {
     const config = PlanetConfig(seed: 42);
     final base = DigBase.of(config);
     final sea = config.radius;
@@ -75,76 +76,151 @@ void main() {
         for (var b = 20; b < 26; b++)
           DigCaves.bigOf(42, (0, a, b), ground, sea, field: field),
     ];
-    final mouths = [for (final b in bigs) ...b.mouths];
+    final openings = [for (final b in bigs) ...b.openings];
     final ravines = [for (final b in bigs) ...b.ravines];
+
+    test('la entrada pasa por la lista que va al isolate', () {
+      final w = [for (final b in bigs) ...b.ops]
+          .firstWhere((o) => o.kind == DigOpKind.window);
+      expect(DigOp.fromList(w.toList()), w);
+    });
 
     test('es determinista', () {
       final again = DigCaves.bigOf(42, (0, 22, 23), ground, sea, field: field);
       final first = bigs[2 * 6 + 3];
       expect(again.ops, first.ops);
-      expect(again.mouths.length, first.mouths.length);
+      expect(again.openings, first.openings);
     });
 
-    test('desde cada boca, una caverna de más de 20 u a menos de 40 u', () {
-      expect(mouths.length, greaterThan(20));
-      for (final m in mouths) {
-        expect(m.path, lessThan(40));
-        // El ancho del hueco a media altura de la sala (con todo: las
-        // esferas y el ruido).
-        final all = [for (final b in bigs) ...b.ops];
-        final hall = m.hall;
-        final up = hall.center.normalized();
-        final at = hall.center;
-        final g = ground(up);
-        double dens(Vector3 p) => DigOps.densityWith(
-            ground(p.normalized()), p.x, p.y, p.z, all,
-            caves: field);
-        expect(dens(at), lessThan(0));
-        expect(_widest(at, dens), greaterThan(20),
-            reason: 'sala en ${hall.center}');
-        // Con techo: la sala no abre un cráter.
-        expect(g - (hall.center.length + hall.rise),
-            greaterThanOrEqualTo(DigCaves.bigRoof - 0.01));
-      }
-    });
-
-    test('la boca: en ladera de más de 25°, un arco de 6–8 u de alto con '
-        'roca encima y piso parejo', () {
-      for (final b in bigs) {
-        for (final m in b.mouths) {
-          expect(m.slope, greaterThanOrEqualTo(DigCaves.bigSlope));
-          expect(2 * m.arch, inInclusiveRange(6, 8));
-          final up = m.mouth.normalized();
-          double dens(Vector3 p) => DigOps.densityWith(
-              ground(p.normalized()), p.x, p.y, p.z, b.ops,
-              caves: field);
-          // Bajo el arco: hueco hasta casi su alto; encima, roca.
-          for (final s in [2.0, 4.0]) {
-            final p = m.mouth + m.inward * s;
-            final pu = p.normalized();
-            expect(dens(p + pu * 0.6), lessThan(0), reason: 'piso libre');
-            expect(dens(p + pu * (1.6 * m.arch)), lessThan(0),
-                reason: 'alto del arco');
-            expect(dens(p + pu * (2 * m.arch + 1.2)), greaterThan(0),
-                reason: 'techo de roca');
-          }
-          // El piso, parejo: a 1 u de cada lado del medio, casi a la misma
-          // altura (±0,5 u).
-          final side = up.cross(m.inward)..normalize();
-          double floorAt(Vector3 p) {
-            final u = p.normalized();
-            for (var z = 2.0; z > -3; z -= 0.05) {
-              if (dens(p + u * z) > 0) return z;
-            }
-            return -3;
-          }
-
-          final mid = m.mouth + m.inward * 3;
-          final f0 = floorAt(mid);
-          expect(floorAt(mid + side * 1.2), closeTo(f0, 0.5));
-          expect(floorAt(mid - side * 1.2), closeTo(f0, 0.5));
+    // El hueco a [depth] u bajo el suelo en una rejilla de 1,5 u del disco
+    // de la entrada [m]: cuántos puntos.
+    int openIn(Vector3 m, double depth) {
+      final u = m.normalized();
+      final (e1, e2) = CavernDecor.axes(u);
+      var n = 0;
+      for (var x = -9.0; x <= 9; x += 1.5) {
+        for (var y = -9.0; y <= 9; y += 1.5) {
+          final q = (m + e1 * x + e2 * y).normalized();
+          final gq = ground(q);
+          final p = q * (gq - depth);
+          if (field.air(p.x, p.y, p.z, gq) > 0) n++;
         }
       }
+      return n;
+    }
+
+    test('la mayoría de las entradas abre el suelo y baja a las cuevas', () {
+      expect(openings.length, greaterThan(10));
+      var open = 0, down = 0;
+      for (final m in openings) {
+        if (openIn(m, 1) > 0) {
+          open++;
+          if (openIn(m, CaveField.topFull + 2) > 0) down++;
+        }
+      }
+      expect(open / openings.length, greaterThan(0.6));
+      expect(down / open, greaterThan(0.6));
+    });
+
+    test('la entrada no es un caño: el borde es irregular', () {
+      var irregular = 0, n = 0;
+      for (final m in openings) {
+        final u = m.normalized();
+        final (e1, e2) = CavernDecor.axes(u);
+        // Hasta dónde llega el hueco a 1 u bajo el suelo en 16 rumbos,
+        // desde el punto más abierto cerca del medio.
+        final reach = <double>[];
+        for (var k = 0; k < 16; k++) {
+          final a = k * math.pi / 8;
+          final dir = e1 * math.cos(a) + e2 * math.sin(a);
+          var t = 0.0;
+          while (t < CaveField.entranceRadius) {
+            final q = (m + dir * t).normalized();
+            final gq = ground(q);
+            final p = q * (gq - 1);
+            if (field.air(p.x, p.y, p.z, gq) <= 0) break;
+            t += 0.25;
+          }
+          reach.add(t);
+        }
+        final hi = reach.reduce(math.max);
+        if (hi < 1) continue;
+        n++;
+        if (hi - reach.reduce(math.min) > 0.4 * hi) irregular++;
+      }
+      expect(n, greaterThan(3));
+      expect(irregular / n, greaterThan(0.7));
+    });
+
+    test('lejos de una entrada, nada de cueva sobre el techo de siempre', () {
+      final rnd = math.Random(5);
+      var checked = 0;
+      for (var i = 0; i < 400; i++) {
+        final u = -1 + (20 + 6 * rnd.nextDouble()) * 2 / 48;
+        final v = -1 + (20 + 6 * rnd.nextDouble()) * 2 / 48;
+        final d = VoxelGrid.direction(0, u, v);
+        final g = ground(d);
+        if (openings.any((o) => o.distanceTo(d * g) < 14)) continue;
+        checked++;
+        for (final depth in [1.0, 6.0, CaveField.top - 0.5]) {
+          final p = d * (g - depth);
+          expect(field.air(p.x, p.y, p.z, g), lessThanOrEqualTo(0));
+        }
+      }
+      expect(checked, greaterThan(300));
+    });
+
+    test('la física ve el hueco de la entrada (con la operación que la '
+        'marca)', () {
+      var seen = 0;
+      for (final b in bigs) {
+        // Solo las entradas (el barranco cava aparte).
+        final windows = [
+          for (final o in b.ops)
+            if (o.kind == DigOpKind.window) o,
+        ];
+        for (final m in b.openings) {
+          final u = m.normalized();
+          final (e1, e2) = CavernDecor.axes(u);
+          for (var x = -6.0; x <= 6; x += 1.5) {
+            for (var y = -6.0; y <= 6; y += 1.5) {
+              final q = (m + e1 * x + e2 * y).normalized();
+              final gq = ground(q);
+              final p = q * (gq - 1);
+              final want = field.density(p.x, p.y, p.z, gq);
+              final got = DigOps.densityWith(gq, p.x, p.y, p.z, windows,
+                  caves: field);
+              expect(got, closeTo(want, 1e-9));
+              if (got < 0) seen++;
+            }
+          }
+        }
+      }
+      expect(seen, greaterThan(0));
+    });
+
+    test('una entrada abierta se malla desde el suelo con pared de roca', () {
+      final m = openings.firstWhere((m) => openIn(m, 1) > 6);
+      final b = bigs.firstWhere((b) => b.openings.contains(m));
+      final u = m.normalized();
+      final f = VoxelGrid.faceUv(u);
+      final k = VoxelGrid.chunkAtUv(f.face, f.u, f.v);
+      final g = ground(u);
+      var rock = 0;
+      for (final depth in [0.5, 4.0, 9.0]) {
+        final s = VoxelGrid.sectionOfLayer(VoxelGrid.layerAt(sea, g - depth));
+        final ops = [
+          for (final o in b.ops)
+            if (o.kind == DigOpKind.window && o.center.distanceTo(m) < 1) o,
+        ];
+        final mesh = buildDigSection(
+            base, field, VoxelGrid.sectionKey(k, s), ops, 15,
+            cave: true);
+        for (var i = 3; i < mesh.colors.length; i += 4) {
+          if (mesh.colors[i] > 0.45 && mesh.colors[i] < 0.8) rock++;
+        }
+      }
+      expect(rock, greaterThan(0));
     });
 
     test('las esferas de paso no son salas (sin poza ni cascada)', () {
@@ -160,10 +236,10 @@ void main() {
       }
     });
 
-    test('ningún lugar de tierra queda a más de ~300 u de una boca grande',
-        () {
+    test('ningún lugar de tierra queda a más de ~300 u de una entrada o un '
+        'barranco', () {
       final spots = [
-        for (final m in mouths) m.mouth,
+        ...openings,
         for (final r in ravines) ...[r.from, r.to, (r.from + r.to) * 0.5],
       ];
       final rnd = math.Random(3);
@@ -173,49 +249,14 @@ void main() {
         final v = -1 + (21 + 4 * rnd.nextDouble()) * 2 / 48;
         final d = VoxelGrid.direction(0, u, v);
         final g = ground(d);
-        if (g < sea + 6) continue;
+        if (g < sea + CaveField.entranceGround) continue;
         land++;
         final p = d * g;
         if (spots.any((s) => s.distanceTo(p) < 300)) near++;
       }
       expect(land, greaterThan(100));
-      expect(near / land, greaterThan(0.97));
-    });
-
-    test('la boca no es un caño: el ancho cambia a lo largo y no es igual '
-        'de los dos lados (revisión v2.1)', () {
-      var asym = 0, varied = 0, n = 0;
-      for (final b in bigs) {
-        for (final m in b.mouths) {
-          n++;
-          final up = m.mouth.normalized();
-          final side = up.cross(m.inward)..normalize();
-          double dens(Vector3 p) => DigOps.densityWith(
-              ground(p.normalized()), p.x, p.y, p.z, b.ops,
-              caves: field);
-          double reach(Vector3 from, Vector3 dir) {
-            var t = 0.0;
-            while (t < 12 && dens(from + dir * t) < 0) {
-              t += 0.1;
-            }
-            return t;
-          }
-
-          final widths = <double>[];
-          var worst = 0.0;
-          for (var s = 0.0; s <= 6; s += 1.5) {
-            final c = m.mouth + m.inward * s + up * (m.arch * 0.9);
-            final l = reach(c, -side), r = reach(c, side);
-            widths.add(l + r);
-            worst = math.max(worst, (l - r).abs());
-          }
-          if (worst > 0.4) asym++;
-          final lo = widths.reduce(math.min), hi = widths.reduce(math.max);
-          if (hi - lo > 0.4) varied++;
-        }
-      }
-      expect(asym / n, greaterThan(0.7), reason: 'simetría de caño');
-      expect(varied / n, greaterThan(0.7), reason: 'ancho constante');
+      // Sin entradas bajo el mar + 14 u (`water.md` §16): 0,97 → 0,95.
+      expect(near / land, greaterThan(0.95));
     });
 
     test('las paredes del barranco son roca a cielo abierto: gris tibia '
@@ -315,29 +356,6 @@ void main() {
       }
     });
   });
-}
-
-/// El ancho mayor del hueco en [p] (u): la cuerda horizontal más larga de
-/// 8 rumbos.
-double _widest(Vector3 p, double Function(Vector3) dens) {
-  final up = p.normalized();
-  final e = up.cross(Vector3(0, 0, 1))..normalize();
-  final n = up.cross(e)..normalize();
-  var best = 0.0;
-  for (var k = 0; k < 8; k++) {
-    final a = k * math.pi / 8;
-    final dir = e * math.cos(a) + n * math.sin(a);
-    var chord = 0.0;
-    for (final s in const [1.0, -1.0]) {
-      var t = 0.0;
-      while (t < 40 && dens(p + dir * (s * t)) < 0) {
-        t += 0.5;
-      }
-      chord += t;
-    }
-    best = math.max(best, chord);
-  }
-  return best;
 }
 
 double _toSegment(Vector3 p, Vector3 a, Vector3 b) {

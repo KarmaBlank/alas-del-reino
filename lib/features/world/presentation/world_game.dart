@@ -308,7 +308,9 @@ class WorldGame {
   double _deep = 0;
 
   /// El color de esa neblina (y de la cáscara que tapa el cielo).
-  static final caveFogColor = vm.Vector3(0.045, 0.058, 0.085);
+  // Roca oscura y tibia (`cuevas_v2.md` §13.4): azul, la cáscara del fondo
+  // de una caverna se leía como cielo.
+  static final caveFogColor = vm.Vector3(0.05, 0.042, 0.034);
 
   /// Cuánto del relleno del cielo se quita hondo en la cueva.
   static const caveSkyCut = 0.93;

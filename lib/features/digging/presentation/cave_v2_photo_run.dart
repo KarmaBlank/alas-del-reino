@@ -789,16 +789,31 @@ class _CaveV2PhotoRun {
       lamp: high,
       stand: _floorAt(center) ?? floor,
     ));
-    // La boca grande y el barranco más cercanos.
+    // La entrada (`cuevas_v2.md` §13.7) más abierta y el barranco más
+    // cercano.
     final me = c._me;
-    BigMouth? mouth;
+    vm.Vector3? mouth;
+    var mouthOpen = 0;
     Ravine? ravine;
     for (final cave in around) {
       if (cave == null) continue;
-      // La de la ladera más empinada a menos de 500 u.
-      for (final m in cave.bigMouths) {
-        if (m.mouth.distanceTo(me) > 500) continue;
-        if (mouth == null || m.slope > mouth.slope) mouth = m;
+      // La más abierta a menos de 500 u: cuántos puntos de una rejilla de
+      // 1,5 u en su disco tienen hueco a 1 u bajo el suelo.
+      for (final m in cave.openings) {
+        if (m.distanceTo(me) > 500) continue;
+        final u = m.normalized();
+        final (e1, e2) = CavernDecor.axes(u);
+        var open = 0;
+        for (var x = -9.0; x <= 9; x += 1.5) {
+          for (var y = -9.0; y <= 9; y += 1.5) {
+            final q = (m + e1 * x + e2 * y).normalized();
+            if (_air(q * (c._baseAtDir(q) - 1)) > 0) open++;
+          }
+        }
+        if (open > mouthOpen) {
+          mouth = m;
+          mouthOpen = open;
+        }
       }
       for (final r in cave.ravines) {
         if (ravine == null ||
@@ -808,34 +823,26 @@ class _CaveV2PhotoRun {
       }
     }
     if (mouth != null) {
-      final e = mouth.mouth;
+      final e = mouth;
       final u = e.normalized();
-      // De frente, a 24 u ladera abajo y a la altura de los ojos: el arco
-      // tiene que leerse «cueva» sin pensarlo (`cuevas_v2.md` §4).
-      // Si a 24 u sube el otro lado del valle, más cerca (hasta 10 u).
-      var spot = (e - mouth.inward * 24).normalized();
-      for (var back = 24.0; back >= 10; back -= 2) {
-        spot = (e - mouth.inward * back).normalized();
-        if (c.surfaceAt(spot) <= e.length + 2) break;
-      }
-      final eye = spot *
-          math.max(c.surfaceAt(spot) + 1.7, e.length + mouth.arch * 0.8);
-      // Para caminar delante (fase 5): de costado, a lo ancho de la ladera.
-      _surfWalks.add((spot * c.surfaceAt(spot), u.cross(mouth.inward)..normalize()));
+      final (e1, _) = CavernDecor.axes(u);
+      // Casi encima, un poco de costado y alto (las copas no lo tapan),
+      // mirando el hueco y hacia abajo.
+      final spot = (e + e1 * 12).normalized();
+      final eye = e + u * 24 + e1 * 9;
+      _surfWalks.add((spot * c.surfaceAt(spot), u.cross(e1)..normalize()));
       _plan.add((
         name: 'boca_grande',
         eye: eye,
-        look: e + u * (mouth.arch * 0.9),
+        look: e - u * 5,
         lamp: null,
         stand: spot * c.surfaceAt(spot),
       ));
-      _lines.add('bien   Boca grande a ${e.distanceTo(me).toStringAsFixed(0)} u: '
-          'túnel de ${mouth.path.toStringAsFixed(0)} u hasta una sala de '
-          '${(2 * mouth.hall.radius).toStringAsFixed(0)} × '
-          '${(2 * mouth.hall.rise).toStringAsFixed(0)} u, ladera '
-          '${mouth.slope.toStringAsFixed(2)}');
+      _lines.add('bien   Entrada a ${e.distanceTo(me).toStringAsFixed(0)} u: '
+          '$mouthOpen de 169 puntos abiertos (≈ '
+          '${(mouthOpen * 2.25).toStringAsFixed(0)} u²)');
     } else {
-      _lines.add('ojo    Ninguna boca grande cerca');
+      _lines.add('ojo    Ninguna entrada abierta cerca');
     }
     if (ravine != null) {
       final mid = ((ravine.from + ravine.to) * 0.5).normalized();

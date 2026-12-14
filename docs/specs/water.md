@@ -1048,3 +1048,29 @@ todo esto se suma solo en el mar y cerca de la cámara.
 - **Fotos**: `--foto-nado` 18_oleaje_1–6 (hoja de cuadros cada 0,5 s,
   desde 2,5 u sobre el mar hondo) y 19_oleaje_contra_el_sol.
 
+
+## 16. Sin mar bajo tierra (2026-12-14, cuevas v3)
+
+- **Problema**: el casquete del mar pasa también bajo la tierra firme (lo
+  tapa el terreno). Por una boca de cueva o un barranco que bajan del
+  nivel del mar se veía su superficie, celeste y con destellos, en el
+  fondo del pozo (`cuevas_v2.md` §13.7).
+- **Arreglo**: `oceanFloorDepth` ya no recorta a 0: en tierra da la altura
+  negativa (hasta −60 u). `water.fmat` la pasa en `land_depth` y descarta
+  el agua donde baja de −10 u (tierra bien arriba del mar). Para el color,
+  la ola que rompe y la espuma sigue `seabed_depth` recortado a 0 como
+  antes: así en la costa el fondo interpolado va de 0 a lo del agua y la
+  orilla queda igual. Bajo las cuevas, un núcleo oscuro a 90 u bajo el
+  mar (`DigController._placeCore`, 1 draw) tapa el planeta hueco.
+- **Medido** (release, `--espejo-mar`, mismas tomas antes/después; raster
+  medio, ms): de día calma 0,40 → 0,43, agua de antes 0,43 → 0,46,
+  viento 0,45 → 0,45; de noche 0,41 → 0,41, 0,44 → 0,41, 0,49 → 0,43
+  (ruido). Nadando (`--foto-nado`, 3 corridas antes y 4 después, el lugar
+  cambia por corrida): flotando 1,24–1,27 → 1,30–1,39 ms (una corrida
+  2,19), orilla desde abajo 1,50–1,59 → 1,40–1,64, oleaje 1,36–2,07 →
+  1,35–1,53. El descarte no cambia el costo: el agua es transparente y no
+  escribe profundidad.
+- **Fotos**: `cuevas_v3/mar/` (antes_* y despues_*: mar de día y de
+  noche, costa, nado, tráiler con `--fotos`). Arriba del agua no cambia
+  nada; las manchas blancas de la costa son la espuma de las crestas, que
+  se mueve (están también antes).
