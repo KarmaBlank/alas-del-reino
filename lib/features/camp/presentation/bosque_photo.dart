@@ -267,21 +267,46 @@ class BosquePhoto {
       double angle, double dist,
       {vm.Vector3? look, double lift = 0, double skip = 1.5}) {
     final a = _tangent(up), b = up.cross(a).normalized();
-    for (var k = 0; k < 12; k++) {
-      final turn = angle + (k.isEven ? 1 : -1) * ((k + 1) ~/ 2) * math.pi / 6;
-      final p = at - (a * math.cos(turn) + b * math.sin(turn)) * dist;
-      if (!_clear(game, p)) continue;
-      final g = _ground(game, p);
-      if (look == null || _seen(g + up * lift, look, at, skip: skip)) return g;
+    // Más lejos si de cerca no hay lugar (un bosque cerrado); si nada
+    // sirve, el lugar con más aire alrededor.
+    vm.Vector3? roomy;
+    var room = -1.0;
+    for (final far in const [1.0, 1.35, 1.8]) {
+      for (var k = 0; k < 12; k++) {
+        final turn = angle + (k.isEven ? 1 : -1) * ((k + 1) ~/ 2) * math.pi / 6;
+        final p = at - (a * math.cos(turn) + b * math.sin(turn)) * (dist * far);
+        final free = _room(p);
+        if (free > room && !game.flightWorld.isWater(p.normalized())) {
+          room = free;
+          roomy = p;
+        }
+        if (!_clear(game, p)) continue;
+        final g = _ground(game, p);
+        if (look == null || _seen(g + up * lift, look, at, skip: skip)) return g;
+      }
     }
-    return _ground(game, at - (a * math.cos(angle) + b * math.sin(angle)) * dist);
+    return _ground(game, roomy ??
+        at - (a * math.cos(angle) + b * math.sin(angle)) * dist);
+  }
+
+  /// Distancia al tronco o arbusto más cercano (hasta 8 u).
+  double _room(vm.Vector3 p) {
+    var best = 8.0;
+    for (final n in _trees?.near(p, 8) ?? const <ResourceNode>[]) {
+      if (n.kind != NodeKind.tree && n.kind != NodeKind.bush) continue;
+      best = math.min(best, n.base.distanceTo(p));
+    }
+    return best;
   }
 
   bool _clear(WorldGame game, vm.Vector3 p) {
     if (game.flightWorld.isWater(p.normalized())) return false;
     for (final n in _trees?.near(p, 6) ?? const <ResourceNode>[]) {
       // Ni pegado a un tronco ni bajo una copa (~3 u de radio).
-      if (n.kind == NodeKind.tree && n.base.distanceTo(p) < 3.2) {
+      if (n.kind == NodeKind.tree && n.base.distanceTo(p) < 4.5) {
+        return false;
+      }
+      if (n.kind == NodeKind.bush && n.base.distanceTo(p) < 2.5) {
         return false;
       }
       if (n.kind == NodeKind.rock && n.base.distanceTo(p) < n.scale + 0.8) {
@@ -309,6 +334,10 @@ class BosquePhoto {
       if (n.base.distanceTo(target) < skip) continue;
       if (n.kind == NodeKind.rock &&
           gap(n.base + n.up * (n.height * 0.4)) < n.scale * 0.9 + 0.2) {
+        return false;
+      }
+      if (n.kind == NodeKind.bush &&
+          gap(n.base + n.up * (n.height * 0.5)) < n.height * 0.7 + 0.2) {
         return false;
       }
       if (n.kind == NodeKind.tree &&

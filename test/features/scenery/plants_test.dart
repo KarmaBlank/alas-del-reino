@@ -80,6 +80,10 @@ void main() {
     test('la copa son racimos de doble cara, recortados con borde de hoja', () {
       for (final MapEntry(key: k, value: p) in plants.entries) {
         if (k == PlantKind.dryBush) continue;
+        // §25: los mechones del pino llevan su cara de abajo con vértices
+        // propios (otra normal y otro color) y los chicos van de una sola
+        // cara contra el alma oscura: no son tarjetas gemelas.
+        if (k == PlantKind.pine) continue;
         final m = p.lod0;
         final faces = <String>{};
         var leafTris = 0;
@@ -158,8 +162,8 @@ void main() {
     test('pinos: 9–12 pisos (§24.2); la variante 1 más baja y torcida (§16.2)', () {
       final straight = buildPlant(PlantKind.pine, config.seed, 0);
       final crooked = buildPlant(PlantKind.pine, config.seed, 1);
-      expect(straight.tiers, inInclusiveRange(9, 12));
-      expect(crooked.tiers, inInclusiveRange(9, 12));
+      expect(straight.tiers, inInclusiveRange(13, 16));
+      expect(crooked.tiers, inInclusiveRange(13, 16));
       expect(crooked.height, lessThan(straight.height));
       // Cuánto se corre del eje la punta del tronco.
       double offTop(PlantVariant p) {
@@ -461,18 +465,18 @@ void main() {
       }
     });
 
-    test('los pinos llevan pisos en abanico', () {
+    test('los pinos llevan mechones de agujas (§25)', () {
       final m = buildPlant(PlantKind.pine, config.seed, 0).lod0;
       var fans = 0;
       for (var i = 0; i < m.vertexCount; i++) {
         final shape = ((m.uvs[i * 2 + 1] + 2) / 4).floor();
         if ((m.colors[i * 4 + 3] - SurfaceMark.leaves).abs() < 0.01 &&
-            shape == LeafShape.fan) {
+            shape == LeafShape.needles) {
           fans++;
         }
       }
-      // §24.2: plumas en una rama de cada dos.
-      expect(fans, greaterThan(40));
+      // §25: un mechón grande y dos chicos por rama, ~100 ramas.
+      expect(fans, greaterThan(1000));
     });
   });
 

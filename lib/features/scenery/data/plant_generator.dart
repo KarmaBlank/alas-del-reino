@@ -233,7 +233,8 @@ _Spec _specFor(PlantKind kind, math.Random rng, int variant) {
       final crooked = variant.isOdd;
       final h = crooked ? between(6, 9) : between(8, 12);
       // §24.2: altos y angostos, como la referencia (antes 2,1–2,9).
-      final r = between(1.4, 1.9) * (crooked ? 1.1 : 1);
+      // §25: más esbeltos todavía (≈ 1 : 4 de ancho y alto).
+      final r = between(1.15, 1.5) * (crooked ? 1.1 : 1);
       return _Spec(
         height: h, trunkRadius: between(0.15, 0.2), trunkTop: 0.9 * h,
         crownCenter: Vector3(0, 0.52 * h, 0),
@@ -426,7 +427,7 @@ class _Grower {
     // Racimos (topes de triángulos de §3: cada tarjeta son 4, doble cara).
     switch (kind) {
       case PlantKind.pine:
-        fine.append(_pineCards(coarse: false));
+        fine.append(_pineSprigs());
         coarse.append(_pineCards(coarse: true));
       case PlantKind.fern:
         fine.append(_fernCards(coarse: false));
@@ -685,13 +686,13 @@ class _Grower {
     final h = s.height, r = s.crownRadii.x;
     final trunk = _count;
     _pineTrunkTop = trunk - 1;
-    // §24.2: 9–12 pisos (antes 6–9), del 14 al 86 % del alto.
-    final tiers = 9 + rng.nextInt(4);
+    // §25: 13–16 pisos cortos de mechones (antes 9–12 faldas).
+    final tiers = 13 + rng.nextInt(4);
     // El piso de abajo cae (falda y labio) ~0,95 de su radio: empieza lo
     // bastante alto para que su borde quede sobre el pasto (0,35 u) y no
     // cruce el fuste donde se tala.
     final y0 = math.max(0.14 * h, 0.35 + 0.95 * (r * 1.12 + 0.2)),
-        y1 = 0.86 * h;
+        y1 = 0.9 * h;
     final gap = (y1 - y0) / (tiers - 1);
     var turn = rng.nextDouble() * math.pi;
     for (var t = 0; t < tiers; t++) {
@@ -707,13 +708,13 @@ class _Grower {
       }
       _pineTierLevels.add((y, rt, at));
       final base = _at(at);
-      final n = f > 0.75 ? 4 + rng.nextInt(2) : 5 + rng.nextInt(3);
+      final n = f > 0.75 ? 5 : 6 + rng.nextInt(2);
       turn += math.pi / n;
       for (var k = 0; k < n; k++) {
         if (n > 4 && rng.nextDouble() < 0.1) continue;
         final a = turn + (k + 0.35 * (rng.nextDouble() - 0.5)) * 2 * math.pi / n;
         final len = rt * (0.75 + 0.4 * rng.nextDouble());
-        final droop = 0.45 * rt * (0.8 + 0.4 * rng.nextDouble());
+        final droop = 0.6 * rt * (0.8 + 0.4 * rng.nextDouble());
         final dx = math.cos(a), dz = math.sin(a);
         final tip = base + Vector3(dx * len, -droop, dz * len);
         final mid = base + Vector3(dx * len * 0.5, -droop * 0.2, dz * len * 0.5);
@@ -1126,9 +1127,11 @@ class _Grower {
     // al piso de abajo. Con tarjetas sueltas el piso se veía de canto como
     // astillas y el pino era una masa oscura sin capas.
     for (var t = 0; t < _pineTierLevels.length; t++) {
+      // §25: de lejos, un piso de cada dos (son el doble que antes).
+      if (coarse && t.isOdd && t != _pineTierLevels.length - 1) continue;
       final (y, rt, at) = _pineTierLevels[t];
-      _pineSkirt(b, _at(at), y, rt, coarse ? 5 : 9 + rng.nextInt(2),
-          coarse: coarse);
+      _pineSkirt(b, _at(at), y, rt * (coarse ? 1.1 : 1),
+          coarse ? 6 : 9 + rng.nextInt(2), coarse: coarse);
     }
     if (!coarse) {
       // Encima de cada rama, una pluma dentada acostada sobre la falda: la
@@ -1162,6 +1165,161 @@ class _Grower {
         final f = k / n;
         _pineSkirt(b, top, y0 + (y1 - y0) * f, r0 * (1 - f * 0.78) * 0.8,
             coarse ? 4 : 6, sharp: 1.6 + f, coarse: coarse);
+      }
+    }
+    return b.build();
+  }
+
+  /// Pino de cerca (§25): un **mechón** por rama, como la referencia: un
+  /// lomo que sale del tronco, se arquea y cae en la punta, con dos alas
+  /// que cuelgan a los lados (una carpa angosta, «^» de frente). Muchos
+  /// mechones chicos por piso hacen la silueta dentada y orgánica.
+  /// Luz: la normal es casi la de la copa entera (envuelve, sin cortes
+  /// duros entre facetas); color más oscuro hacia el tronco (oclusión).
+  MeshArrays _pineSprigs() {
+    final b = MeshBuilder();
+    final upY = Vector3(0, 1, 0);
+    final seed = rng.nextInt(leafSeeds);
+    final (u, v) = leafUv(0, 0, LeafShape.cluster, seed);
+    // Cada mechón lleva el recorte de rama de pino (aserrado y en punta):
+    // el lomo va por el eje de la tarjeta y las alas a sus bordes, así el
+    // borde se ve de agujas chicas y no de lámina.
+    var cu = 0.0, cv = 0.0, sprigSeed = 0;
+    int vtx(Vector3 p, Vector3 trunk, Vector3 out, double l, {bool under = false}) {
+      final (u, v) = leafUv(cu, cv, LeafShape.needles, sprigSeed);
+      final radial = Vector3(p.x - trunk.x, 0, p.z - trunk.z);
+      final rl = radial.length;
+      final cone = (rl > 1e-4 ? radial / rl : out) + upY * 0.45;
+      final nt = (cone.normalized() * 0.45 + _sphereNormal(p) * 0.55)
+        ..normalize();
+      // Oclusión: más oscuro cerca del tronco y en lo hondo del mechón.
+      final ao = 0.5 + 0.5 * l;
+      if (!under) {
+        return b.vertex(p, nt, _leafColor(p, local: l) * ao,
+            SurfaceMark.leaves, u: u, v: v);
+      }
+      final nb = (-upY * 0.6 + nt * 0.4)..normalize();
+      return b.vertex(p, nb, _leafColor(p, local: 0.0) * (0.6 * ao),
+          SurfaceMark.leaves, u: u, v: v);
+    }
+
+    /// Un mechón de [from] hacia [out] (horizontal), largo [len], que cae
+    /// [drop] en la punta. [full]: lomo de 3 puntos, alas de 3 y cara de
+    /// abajo; si no, rombo de una sola cara (4 triángulos).
+    void sprig(Vector3 from, Vector3 trunk, Vector3 out, double len,
+        double drop, double l0, {required bool full}) {
+      final side = upY.cross(out)..normalize();
+      final r0 = from + upY * (0.04 * len);
+      final r1 = from + out * (0.5 * len) + upY * (0.1 * len - 0.25 * drop);
+      final r2 = from + out * (1.05 * len) - upY * drop;
+      final ridge = [r0, r1, r2];
+      final half = full ? [0.22, 0.42, 0.12] : [0.0, 0.5, 0.0];
+      final hang = [0.3, 0.6, 0.3];
+      final shade = [l0, l0 + (1 - l0) * 0.6, 1.0];
+      final faces = full ? const [false, true] : const [false];
+      sprigSeed = rng.nextInt(leafSeeds);
+      const along = [-1.0, 0.0, 1.0];
+      for (final under in faces) {
+        final rI = <int>[];
+        for (var i = 0; i < 3; i++) {
+          cu = along[i];
+          cv = 0;
+          rI.add(vtx(ridge[i], trunk, out, shade[i], under: under));
+        }
+        for (final sgn in const [-1.0, 1.0]) {
+          final eI = <int>[];
+          for (var i = 0; i < 3; i++) {
+            final w = half[i] * len * (0.85 + 0.3 * rng.nextDouble());
+            final p = ridge[i] + side * (sgn * w) - upY * (hang[i] * w * 1.6);
+            cu = along[i];
+            cv = sgn;
+            eI.add(vtx(p, trunk, out, shade[i] * 0.7, under: under));
+          }
+          // La cara de arriba mira al cielo; la de abajo, al revés.
+          final flip = (sgn > 0) == under;
+          void tri(int i, int j, int k) =>
+              flip ? b.triangle(i, k, j) : b.triangle(i, j, k);
+          if (full) {
+            tri(rI[0], rI[1], eI[1]);
+            tri(rI[0], eI[1], eI[0]);
+            tri(rI[1], rI[2], eI[1]);
+            tri(rI[1], eI[2], eI[1]);
+          } else {
+            tri(rI[0], rI[1], eI[1]);
+            tri(rI[1], rI[2], eI[1]);
+          }
+        }
+      }
+    }
+
+    for (final (base, _, tip, _, _) in _pineBranches) {
+      final d = tip - base;
+      final out = Vector3(d.x, 0, d.z);
+      final len = out.length;
+      if (len < 1e-4) continue;
+      out.scale(1 / len);
+      final drop = base.y - tip.y;
+      final trunk = base;
+      // El mechón principal, a lo largo de la rama.
+      sprig(base + out * (0.1 * len), trunk, out, len * 0.95, drop, 0.35,
+          full: true);
+      // Dos mechones chicos a los lados, desde un tercio de la rama.
+      final at = base + out * (0.38 * len) - upY * (0.15 * drop);
+      for (final sgn in const [-1.0, 1.0]) {
+        final a = sgn * (0.6 + 0.25 * rng.nextDouble());
+        final o = Vector3(out.x * math.cos(a) - out.z * math.sin(a), 0,
+            out.x * math.sin(a) + out.z * math.cos(a));
+        sprig(at, trunk, o, len * (0.45 + 0.1 * rng.nextDouble()), drop * 0.45,
+            0.45, full: false);
+      }
+    }
+    // El alma: un cono oscuro alrededor del tronco, de piso a piso, para
+    // que entre los mechones no se vea el cielo ni el tronco pelado.
+    if (_pineTierLevels.length > 1) {
+      const sides = 6;
+      final rings = <List<int>>[];
+      for (final (y, rt, at) in _pineTierLevels) {
+        final c = _at(at);
+        final ring = <int>[];
+        for (var k = 0; k < sides; k++) {
+          final a = (k + 0.5 * rings.length) * 2 * math.pi / sides;
+          final out = Vector3(math.cos(a), 0, math.sin(a));
+          final p = Vector3(c.x, y - 0.35 * rt, c.z) + out * (0.42 * rt);
+          final n = (out + upY * 0.3)..normalize();
+          ring.add(b.vertex(p, n, _leafColor(p, local: 0.0) * 0.55,
+              SurfaceMark.leaves, u: u, v: v));
+        }
+        rings.add(ring);
+      }
+      for (var r = 0; r + 1 < rings.length; r++) {
+        for (var k = 0; k < sides; k++) {
+          final k1 = (k + 1) % sides;
+          b
+            ..triangle(rings[r][k], rings[r + 1][k], rings[r][k1])
+            ..triangle(rings[r][k1], rings[r + 1][k], rings[r + 1][k1]);
+        }
+      }
+    }
+    // La punta: un pico angosto del último piso a la cima del tronco.
+    final h = s.height;
+    final top = _pineTrunkTop >= 0 ? _at(_pineTrunkTop) : Vector3(0, 0.9 * h, 0);
+    if (_pineTierLevels.isNotEmpty) {
+      final (y0, r0, _) = _pineTierLevels.last;
+      final apex = Vector3(top.x, top.y + 0.06 * h, top.z);
+      final ring = <int>[];
+      const sides = 5;
+      final rr = r0 * 0.45;
+      for (var k = 0; k < sides; k++) {
+        final a = k * 2 * math.pi / sides;
+        final p = Vector3(top.x + math.cos(a) * rr, y0 - 0.05 * r0,
+            top.z + math.sin(a) * rr);
+        ring.add(b.vertex(p, _sphereNormal(p), _leafColor(p, local: 0.7),
+            SurfaceMark.leaves, u: u, v: v));
+      }
+      final ai = b.vertex(apex, Vector3(0, 1, 0), _leafColor(apex, local: 1),
+          SurfaceMark.leaves, u: u, v: v);
+      for (var k = 0; k < sides; k++) {
+        b.triangle(ai, ring[(k + 1) % sides], ring[k]);
       }
     }
     return b.build();
