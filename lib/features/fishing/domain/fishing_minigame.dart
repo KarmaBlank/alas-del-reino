@@ -146,6 +146,11 @@ class FishingMinigame {
   /// `granja.md` §9.2): 1 normal.
   double Function()? windowScale;
 
+  /// La picada la deciden los peces a la vista (`BaitWatch`, §4.2.15):
+  /// al caer el corcho no hay tiempo de picada ni señuelos; la vista
+  /// llama [nibbleNow] y [biteNow]. Falso: el tiempo al azar de antes.
+  bool driven = false;
+
   /// Por qué se perdió (para el aviso).
   String? lostReason;
 
@@ -169,7 +174,9 @@ class FishingMinigame {
 
   /// Cuánto se acercó el pez a la boya en la espera (0 lejos, 1 encima).
   double get approach =>
-      phase == FishPhase.waiting ? (phaseTime / biteAt).clamp(0.0, 1.0) : 1;
+      phase != FishPhase.waiting
+          ? 1
+          : (biteAt.isFinite ? phaseTime / biteAt : 0.0).clamp(0.0, 1.0);
 
   /// Pez en juego: lo pone la vista al caer la boya (se ve el que pica).
   FishCatch? fish;
@@ -199,6 +206,34 @@ class FishingMinigame {
 
   /// Corrimiento de lado del pez (u, + derecha).
   double lateral = 0;
+
+  /// La vista dice si el pez cabe en (distancia, corrimiento): agua de
+  /// verdad, más honda que su cuerpo (§4.2.15). null: todo es agua.
+  bool Function(double distance, double lateral)? canSwim;
+
+  /// Sin salida a ningún lado (poza chica o rincón): tira hacia el fondo
+  /// y hacia el jugador, nunca a través del suelo.
+  bool cornered = false;
+
+  /// Lo que mira de lado antes de elegir rumbo (u), de a [roomStep], y lo
+  /// menos que tiene que haber para ir hacia ese lado.
+  static const roomLook = 2.0, roomStep = 0.25, roomMin = 0.6;
+
+  /// Lo que se agrega al tirón largo hacia el agua abierta al alejarse
+  /// de la orilla (s).
+  static const fleeSec = 3.0;
+
+  bool _ok(double d, double l) => canSwim == null || canSwim!(d, l);
+
+  /// Cuánta agua hay hacia [side] desde donde está (u, hasta [roomLook]).
+  double room(int side) {
+    for (var k = 1; k * roomStep <= roomLook + 1e-9; k++) {
+      if (!_ok(distance, lateral + side * roomStep * k)) {
+        return roomStep * (k - 1);
+      }
+    }
+    return roomLook;
+  }
 
   /// Recogiendo (clic mantenido).
   bool get reeling => _holding && phase == FishPhase.fight;
@@ -282,6 +317,7 @@ class FishingMinigame {
     breakHold = 0;
     distance = math.max(1.5, at ?? castDistance);
     lineMax = math.min(distance + FishingTuning.lineExtra, FishingTuning.lineMax);
+    cornered = false;
     lateral = 0;
     jumpT = -1;
     _grace = FishingTuning.hookGraceSec;
@@ -294,6 +330,16 @@ class FishingMinigame {
   void reelIn() {
     _holding = false;
     _go(FishPhase.idle);
+  }
+
+  /// Un pez toca el corcho ahora (señuelo, solo esperando).
+  void nibbleNow() {
+    if (phase == FishPhase.waiting) nibbles.add(phaseTime);
+  }
+
+  /// El pez pica ahora (solo esperando).
+  void biteNow() {
+    if (phase == FishPhase.waiting) _go(FishPhase.bite);
   }
 
   /// Se pierde el lance por [why] (p. ej. la boya cayó en tierra).
@@ -335,6 +381,11 @@ class FishingMinigame {
 
   void _land() {
     _go(FishPhase.waiting);
+    nibbles.clear();
+    if (driven) {
+      biteAt = double.infinity;
+      return;
+    }
     biteAt = FishingTuning.biteMinSec +
         (FishingTuning.biteMaxSec - FishingTuning.biteMinSec) * _rand();
     nibbles.clear();
@@ -347,6 +398,7 @@ class FishingMinigame {
 
   void _fight(double dt) {
     final d = _d;
+    final d0 = distance, l0 = lateral;
     final p = pull * fishSide;
     pullKind = p <= -FishingTuning.pullDeadzone
         ? PullKind.counter
@@ -370,15 +422,39 @@ class FishingMinigame {
       }
       target = FishingTuning.runTension(k, d) +
           (_holding ? FishingTuning.reelTensionAdd : 0);
+      // Solo por agua de verdad (§4.2.15): si su lado se acaba, tira largo
+      // hacia el otro, al agua abierta; si no hay a dónde, hacia el fondo
+      // y hacia el jugador.
+      cornered = false;
+      if (canSwim != null && room(fishSide) < roomMin) {
+        if (room(-fishSide) >= roomMin) {
+          fishSide = -fishSide;
+          _grace = FishingTuning.graceSec;
+          _newSwitch();
+          _switchIn += fleeSec;
+        } else {
+          cornered = true;
+        }
+      }
+      if (cornered) {
+        distance = math.max(
+            FishingTuning.landDist + 0.5, math.min(distance, d0) - 0.2 * dt);
+      } else if (!_ok(distance, lateral)) {
+        // Más lejos hay tierra: no sigue por ahí.
+        distance = math.min(distance, d0);
+      }
       // De lado, sin pasarse del ancho que permite el sedal.
       final lim = 0.5 + 0.35 * distance;
-      lateral = (lateral + fishSide * FishingTuning.sideSpeed(d) * dt)
+      final l = (lateral + fishSide * FishingTuning.sideSpeed(d) * dt)
           .clamp(-lim, lim);
-      // Cambio de lado.
+      if (!cornered && _ok(distance, l)) lateral = l;
+      // Cambio de lado (si del otro lado hay agua).
       _switchIn -= dt;
       if (_switchIn <= 0) {
-        fishSide = -fishSide;
-        _grace = FishingTuning.graceSec;
+        if (canSwim == null || room(-fishSide) >= roomMin) {
+          fishSide = -fishSide;
+          _grace = FishingTuning.graceSec;
+        }
         _newSwitch();
       }
       // Saltos (solo para verlo).
@@ -403,8 +479,10 @@ class FishingMinigame {
       target = _holding
           ? FishingTuning.tiredReelTension
           : FishingTuning.tiredTension;
-      // Se alinea con el sedal.
-      lateral -= lateral * math.min(1, 1.5 * dt);
+      // Se alinea con el sedal (si hay agua por ahí).
+      cornered = false;
+      final l = lateral - lateral * math.min(1, 1.5 * dt);
+      if (_ok(distance, l)) lateral = l;
       _tiredLeft -= dt;
       if (_tiredLeft <= 0) {
         rests++;
@@ -417,6 +495,13 @@ class FishingMinigame {
         _newSwitch();
         _newJump();
       }
+    }
+
+    // Nunca a través del suelo: si quedó en tierra (y venía del agua),
+    // vuelve; acercarse al jugador sí se puede (así se lo saca).
+    if (!_ok(distance, lateral) && _ok(d0, l0)) {
+      lateral = l0;
+      if (!_ok(distance, lateral) && distance > d0) distance = d0;
     }
 
     // Tensión: va hacia su objetivo sin saltar.
