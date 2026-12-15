@@ -47,8 +47,12 @@ despacio, y te deja **elegir tu primer estilo**.
 |---|---|---|
 | **Armero** | al centro, de cara al inicio | un puesto con **toldo a rayas rojas y crema** (1,56 × 0,62 u, a 1 u) y un **estante a la altura del pecho** (0,33 u, paño azul) con los **4 estilos de pie**: espada y escudo, mandoble, arco (con 20 flechas) y bastón con orbe |
 | **Muñeco 1 y 2** | a 2,5 u a cada lado del armero (§2.1) | el muñeco de práctica (`TrainingDummy`, §18.5): muestra el daño, se mece |
-| **Muñeco de brazo** | a 3,5 u al frente (§2.1) | un muñeco con un brazo que barre lento, con ritmo fijo (§3) |
-| **Diana** | a 5,5 u al fondo (§2.1) | un blanco redondo para el arco y los hechizos; marca dónde pegó |
+| **Muñeco de brazo** | a 3,5 u al frente (§2.1) | un muñeco con un brazo que barre lento, con ritmo fijo, y **la diana de frente en el centro del pecho** (§3) |
+
+Desde 2026-12-15 la diana ya no es una pieza aparte (estaba a 5,5 u al
+fondo, del otro lado del muñeco, y no se entendía dónde pegar): está en
+el pecho del muñeco de brazo. El punto del fondo queda solo para la
+línea de tiro que se despeja (desde ahí el arco tira a ≥ 8 u).
 
 - **Presupuesto**: todo junto ≤ 12 draws y < 0,3 ms por cuadro. Se
   dibuja solo a menos de 60 u. Las piezas no se rompen ni se recogen.
@@ -105,8 +109,12 @@ subpasos 2–6, uno se perdía; el muñeco de brazo no se encontraba):
   | Defenderte | «⟡ Muñeco de brazo · clic derecho bloquea» | arco: diana «desde 8 u» y brazo «Ctrl esquiva»; bastón: diana «2 hechizos cargados» y brazo «clic derecho Barrera» |
   | Barras | sin marca | sin marca |
 
-- **El muñeco de brazo se distingue** (§3): brazo y banda rojos, y en
-  reposo mece el brazo despacio.
+- **El muñeco de brazo se distingue** (§3): brazo rojo y, desde
+  2026-12-15, la diana en el pecho. Las marcas de la diana van sobre él:
+  «Muñeco de paja · …» para pegar en cuerpo a cuerpo; «Diana · 3
+  aciertos», «Diana · carga a tope», «Diana · pega y esquiva cuando
+  brille», «Diana · desde 8 u», «Diana · hechizos cargados · clic
+  derecho Barrera» y «Brazo · clic derecho bloquea».
 - **Elegir deja el arma en la barra y en la mano** (§5).
 - El claro sigue saliendo del terreno natural (no se allana): en un
   inicio de lomas, el más plano a la vista puede tener algo de
@@ -138,23 +146,38 @@ no se distinguía ni desde arriba):
 
 ## 3. El muñeco de brazo
 
-El que te enseña a defenderte. Es un `TrainingDummy` con un brazo.
+El que te enseña a esquivar y a defenderte. Es un `TrainingDummy` con un
+brazo y la diana en el pecho.
 
-- **Ritmo fijo**, como la salvaje de ritmo F8 (§18.10): un barrido
-  frontal cada **3 s**.
-  - La preparación dura **1 s**: el brazo se alza y brilla en ámbar, como
-    la mordida.
-  - El brazo pega en un arco de 90° al frente, con 1,6 u de alcance.
-- **No hace daño de vida**. Te pega como una salvaje de nivel 1, con su
-  estamina, su empuje y su sacudida, pero la vida no baja. El
-  bloqueo, el parry, la Barrera y la esquiva funcionan igual que en una
-  pelea.
+**Dueño, 2026-12-15** (0.5.4): «la diana está en otro lado del muñeco»
+y el brazo «se mueve medio raro»; terminaba corriendo hacia el brazo
+para esquivar. Pidió: «pego a la diana en el centro y esquivo. Y ya
+está». Desde entonces:
+
+- **La diana, en el centro del pecho y de frente**: discos crema, rojo,
+  crema y centro rojo, de 0,18 u de radio (más ancha que el saco), a la
+  altura del saco (0,36 u). Todo golpe al muñeco de brazo (de espada,
+  flecha o hechizo) cuenta como golpe a la diana.
+- **Un golpe lento y legible**, con ritmo fijo (un golpe cada **3 s**):
+  1. **Quieto**: el brazo **cuelga** al costado, sin moverse (antes se
+     mecía de lado y se leía raro).
+  2. **Aviso, 0,6 s**: el brazo se **alza** por el costado en 0,15 s,
+     se queda arriba **temblando** y **brilla** en ámbar a lo largo.
+  3. **Barrido, 0,35 s**: de su derecha, por el frente, a su izquierda,
+     a la altura del hombro. **Pega a la mitad**, en un arco de 90° al
+     frente con 1,6 u de alcance.
+- **Se esquiva con la esquiva normal, hacia cualquier lado**: cualquier
+  esquiva que empieza **durante el aviso** o en la primera mitad del
+  barrido lo esquiva (`ArmDummy.noteDodge`), aunque te hayas salido del
+  alcance. Sale «¡Esquivado!».
+- **Si te pega no pasa nada grave**: la vida no baja; cuesta 8 de
+  estamina (antes 18) y un empujón suave. Solo hay que repetir; no se
+  pierde lo que ya contaste.
+- El bloqueo, el parry y la Barrera funcionan igual que en una pelea.
 - Solo ataca si estás a menos de 3 u y de frente. Si te alejas, se
   queda quieto.
-- **Se ve distinto** de los otros muñecos (§2.1, tercera prueba): el
-  brazo es un listón **rojo** de 0,55 u y lleva una **banda roja** en el
-  saco. Quieto, **mece el brazo** de lado (±0,5 rad, despacio), para que
-  se lea de lejos como el que barre.
+- **Se ve distinto** de los otros muñecos: el brazo es un listón
+  **rojo** de 0,55 u y la diana en el pecho.
 
 ## 4. Pasos
 
@@ -166,16 +189,34 @@ La tarjeta es la de la guía (`guia.md` §1): un paso a la vez, «Combate
 | 1 | `t_elegir` | Elige tu estilo en el armero (E) | tienes uno de los 4 juegos de armas en la barra |
 | 2 | `t_atacar` | Pégale al muñeco (clic, clic, clic: el combo) | 3 golpes al muñeco; con arco o bastón, 3 aciertos a la diana |
 | 3 | `t_fuerte` | Golpe fuerte (mantén clic y suelta) | 1 fuerte con carga ≥ 50 % que toca; arco: 1 flecha a tope; bastón: 1 hechizo cargado |
-| 4 | `t_esquivar` | Esquiva (Ctrl) | 2 esquivas, o 1 que evita el brazo |
+| 4 | `t_esquivar` | Pega 3 veces a la diana · esquiva el brazo cuando brille | 3 golpes a la diana del pecho (cualquier estilo) y 1 esquiva que evita el brazo |
 | 5 | `t_defender` | Defiéndete del muñeco de brazo (según tu estilo, abajo) | lo de tu estilo |
+
+**El contador siempre a la vista** (2026-12-15): debajo del título de
+la tarjeta, en azul y aunque la tarjeta esté plegada
+(`CombatCourse.progress`): «Golpes 1/3», «Diana 2/3 · Esquiva 0/1»,
+«Bloqueos 1/2 · Parry 0/1», «Aciertos desde 8 u 1/3», «Hechizos 1/2 ·
+Barrera 0/1». Cada cosa que cuenta refresca la tarjeta, aunque el paso
+no avance.
+
+**Los textos, para entenderse sin leer la spec** (2026-12-15):
+
+| Paso | Título | Texto |
+|---|---|---|
+| 1 | Elige tu estilo | Sigue la marca ⟡ de la brújula hasta el claro de práctica (su estandarte se ve de lejos). En el armero hay cuatro estilos: toma uno, los otros se fabrican después. |
+| 2 | Pégale al muñeco · Acierta a la diana | Tres golpes a un muñeco de paja: clic, clic, clic es el combo. · La diana está en el pecho del muñeco del brazo rojo. Acierta tres veces. |
+| 3 | Golpe fuerte · Tiro a tope · Hechizo cargado | Mantén el clic para cargar, suéltalo y dale a un muñeco de paja. · Tensa del todo antes de soltar y acierta a la diana. |
+| 4 | Pega 3 veces a la diana · esquiva el brazo cuando brille | La diana está en el pecho del muñeco del brazo rojo. Cuando el brazo se alza y brilla, esquiva hacia cualquier lado. Si te pega, no pasa nada: vuelve a intentarlo. |
+| 5 | Bloquea el brazo · Dispara de lejos · Defiéndete con la Barrera | Frente al muñeco del brazo rojo: cuando brille, mantén clic derecho para bloquear (2 veces). Un parry: clic derecho justo cuando el brazo baja. · El arco no bloquea: aléjate al menos 8 u y acierta tres veces a su diana. · Dos hechizos cargados a la diana; cuando el brazo brille, la Barrera. |
+| 6 | Mira tus barras | Abajo: tu vida, tu estamina y tu maná. Se recuperan solas. |
 | 6 | `t_barras` | Mira tus barras: vida, estamina (y maná) | 4 s con las barras resaltadas, después de los otros |
 
 **Defenderte, según tu estilo** (paso 5):
 
 - **Espada y escudo, o mandoble**: 2 bloqueos (clic derecho) y 1 parry
   (clic derecho justo antes del golpe) contra el brazo.
-- **Arco**: 3 aciertos a la diana desde ≥ 8 u, y esquivar el brazo una
-  vez. El arco no bloquea (§18.3).
+- **Arco**: 3 aciertos a la diana desde ≥ 8 u. El arco no bloquea
+  (§18.3); la esquiva del brazo ya la hizo en el paso 4.
 - **Bastón**: 2 hechizos cargados a la diana y levantar la Barrera (clic
   derecho) contra el brazo una vez.
 

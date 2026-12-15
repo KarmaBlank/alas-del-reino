@@ -39,6 +39,7 @@ import 'features/cooking/presentation/cocina_photo.dart';
 import 'features/flight/presentation/correr_photo.dart';
 import 'features/mount/presentation/bird_photo.dart';
 import 'features/camp/presentation/tala_photo.dart';
+import 'features/guide/presentation/muneco_photo.dart';
 import 'features/colossi/presentation/colossus_controller.dart';
 import 'features/colossi/presentation/colossus_view.dart';
 import 'features/combat/presentation/arrow_photo.dart';
@@ -160,6 +161,15 @@ Future<void> main(List<String> args) async {
   if (slab >= 0 && slab + 1 < args.length) {
     RockPhoto.dir = SlabPhoto.dir = args[slab + 1];
     TestMode.on = true;
+  }
+  // `--foto-muneco <carpeta>`: el muñeco de brazo del tutorial de
+  // combate: la diana de frente, el aviso del brazo y la esquiva
+  // (`tutorial_combate.md` §3).
+  final muneco = args.indexOf('--foto-muneco');
+  if (muneco >= 0 && muneco + 1 < args.length) {
+    MunecoPhoto.dir = args[muneco + 1];
+    TestMode.on = true;
+    MunecoPhoto.start();
   }
   // `--foto-tala <carpeta>`: tala el árbol más grueso del inicio y saca
   // la muesca, la caída y el botín (`recursos.md` §5.11).

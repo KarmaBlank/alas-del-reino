@@ -29,8 +29,8 @@ abstract final class PropLook {
   /// Se dibujan a menos de esto de la cámara (§2).
   static const drawRange = 60.0;
 
-  /// El brazo del muñeco de brazo: largo (u) y vaivén en reposo (rad).
-  static const armLength = 0.55, armIdle = 0.5;
+  /// El brazo del muñeco de brazo: largo (u).
+  static const armLength = 0.55;
 
   /// El estandarte junto al armero (§2.1): alto del poste, tamaño del
   /// banderín y hasta dónde se ve (u).
@@ -761,13 +761,14 @@ class FightZoneView {
         );
       case PropKind.arm:
         // El brazo: un listón rojo que gira en el hombro (derecho del
-        // muñeco), con una banda roja en el saco: se distingue de los
-        // otros muñecos de lejos (§3). Cuerpo y brazo: 2 draws.
+        // muñeco), y la diana de frente en el pecho: se distingue de los
+        // otros muñecos de lejos y se sabe dónde pegar (§3). Cuerpo y
+        // brazo: 2 draws.
         n = Node(
           name: key,
           mesh: Mesh(
             _armBodyGeo ??= _meshGeo(PracticePropMeshes.sack(
-                sackAt: TrainingDummyLook.sackY, cross: false, band: true)),
+                sackAt: TrainingDummyLook.sackY, cross: false, diana: true)),
             _propMat,
           ),
         );
@@ -884,26 +885,39 @@ class FightZoneView {
     p.sway = 1;
   }
 
-  /// El brazo del muñeco [key]: [raise] 0–1 (alzado, brilla en ámbar) y
-  /// [swing] 0–1 (el barrido de lado a lado al frente).
-  void armPose(String key, double raise, double swing) {
+  /// El brazo del muñeco [key] (§3, dueño 2026-12-15: legible):
+  /// - quieto, **cuelga** al costado sin moverse;
+  /// - en el aviso ([warning] > 0) se **alza** por el costado ([raise]),
+  ///   **tiembla** y **brilla** en ámbar;
+  /// - [swing] 0–1: un barrido horizontal de su derecha, por el frente, a
+  ///   su izquierda.
+  void armPose(String key, double raise, double swing, {double warning = 0}) {
     final arm = _propNodes[key]?.arm;
     if (arm == null) return;
-    // Alzado: hacia atrás y arriba; barriendo: de su derecha al frente
-    // y a su izquierda.
-    // Quieto (lejos o de lado), mece el brazo despacio para que se lea
-    // como el muñeco que barre (§3).
-    final idle = raise <= 0 && swing <= 0
-        ? PropLook.armIdle * math.sin(_time * 2.4)
-        : 0.0;
-    final yaw = swing > 0 ? -math.pi / 2 + math.pi * swing : -math.pi / 2 + idle;
-    final pitch = swing > 0 ? 0.0 : -1.1 * raise;
+    final double yaw, pitch;
+    if (swing > 0) {
+      // Suave al salir y al llegar: se lee el recorrido entero.
+      final e = swing * swing * (3 - 2 * swing);
+      yaw = -math.pi / 2 + math.pi * e;
+      pitch = 0;
+    } else {
+      // Colgando (pitch +0,95: abajo y afuera, la punta sin tocar el
+      // suelo) → alzado (−1,2: arriba), siempre por su costado.
+      final shake = warning > 0 ? 0.09 * math.sin(_time * 45) : 0.0;
+      yaw = -math.pi / 2 + shake;
+      pitch = 0.95 - 2.15 * raise + shake;
+    }
     arm.rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), yaw) *
         vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), pitch);
-    // El destello ámbar del aviso (como la mordida, §3).
-    if (raise > 0.6 && _rng.nextDouble() < 0.25) {
+    // El brillo ámbar del aviso, en todo el listón (como la mordida).
+    if (warning > 0 || (swing > 0 && swing < 0.5)) {
       final g = arm.globalTransform;
-      trail(vm.Vector3(g[12], g[13], g[14]), vm.Vector3(2.4, 1.6, 0.4), size: 0.03);
+      final o = vm.Vector3(g[12], g[13], g[14]);
+      final dir = vm.Vector3(g[8], g[9], g[10])..normalize();
+      for (var i = 0; i < 2; i++) {
+        final along = PropLook.armLength * (0.3 + 0.7 * _rng.nextDouble());
+        trail(o + dir * along, vm.Vector3(3.0, 1.9, 0.4), size: 0.045);
+      }
     }
   }
 
