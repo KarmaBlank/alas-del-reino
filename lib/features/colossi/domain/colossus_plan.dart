@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:vector_math/vector_math.dart';
 
 import '../../planet/domain/planet_config.dart';
+import '../../planet/domain/terrain_sampler.dart';
 import 'titan_forms.dart';
 import 'colossus_kinds.dart';
 import 'colossus_pathfinder.dart';
@@ -98,6 +99,65 @@ abstract final class ColossusPlan {
     return mine.isEmpty ? const [ColossusKind.tortuga] : mine;
   }
 
+  /// El bioma pesa (`fauna_por_planeta.md` §7.1): en un planeta generado,
+  /// la serpiente de montaña va al continente cuyo corredor va más alto y
+  /// el excavador al más seco y caliente. Continente → especie.
+  static Map<int, ColossusKind> _byBiome(
+    TerrainCostMap map,
+    List<Corridor> all,
+    int start,
+    Climate Function(Vector3 dir)? climate,
+  ) {
+    final out = <int, ColossusKind>{};
+    if (TitanForms.active == null) return out;
+    final kinds = landKindsNow;
+    ColossusKind? slot(TitanArchetype a) {
+      for (final k in kinds) {
+        if (k.form.archetype == a) return k;
+      }
+      return null;
+    }
+
+    final open = [
+      for (final c in all)
+        if (c.continent != start) c,
+    ];
+    double high(Corridor c) {
+      var sum = 0.0;
+      for (final cell in c.cells) {
+        sum += map.heights[cell];
+      }
+      return c.cells.isEmpty ? 0 : sum / c.cells.length;
+    }
+
+    double dry(Corridor c) {
+      if (climate == null || c.cells.isEmpty) return 0;
+      var sum = 0.0;
+      const n = 5;
+      for (var i = 0; i < n; i++) {
+        final cell = c.cells[(i * (c.cells.length - 1)) ~/ (n - 1)];
+        final w = climate(map.direction(cell));
+        sum += w.temperature - w.humidity;
+      }
+      return sum / n;
+    }
+
+    void place(TitanArchetype a, double Function(Corridor) score) {
+      final k = slot(a);
+      if (k == null || open.isEmpty) return;
+      var best = open.first;
+      for (final c in open) {
+        if (score(c) > score(best)) best = c;
+      }
+      out[best.continent] = k;
+      open.remove(best);
+    }
+
+    place(TitanArchetype.mountainSerpent, high);
+    place(TitanArchetype.digger, dry);
+    return out;
+  }
+
   /// Cuántos de mar y de cielo (§12.1).
   static const seaCount = 3, skyCount = 3;
 
@@ -108,8 +168,9 @@ abstract final class ColossusPlan {
   static List<TitanPlan> lands(
     TerrainCostMap map,
     int seed,
-    int startContinent,
-  ) {
+    int startContinent, {
+    Climate Function(Vector3 dir)? climate,
+  }) {
     final all = map.corridors.values.toList()
       ..sort((a, b) {
         final d = b.length.compareTo(a.length);
@@ -117,10 +178,11 @@ abstract final class ColossusPlan {
       });
     final finder = ColossusPathfinder(map, seed: seed);
     final out = <TitanPlan>[];
+    final picked = _byBiome(map, all, startContinent, climate);
     for (final c in all) {
       if (c.continent == startContinent) continue;
       final kinds = landKindsNow;
-      final kind = kinds[out.length % kinds.length];
+      final kind = picked[c.continent] ?? kinds[out.length % kinds.length];
       final g = ColossusGait.land(kind.height);
       var route = finder.findPath(map.direction(c.a), map.direction(c.b), g);
       if (route == null || route.length <= 500) {
@@ -389,11 +451,19 @@ abstract final class ColossusPlan {
   ) {
     final (map, first) = ColossusPlan.first(config, zones, viewer);
     final start = map.continents[map.cellOf(viewer.x, viewer.y, viewer.z)];
+    final sampler = TitanForms.active == null ? null : TerrainSampler(config);
     return (
       map,
       first,
       [
-        ...lands(map, config.seed, start),
+        ...lands(
+          map,
+          config.seed,
+          start,
+          climate: sampler == null
+              ? null
+              : (d) => sampler.climate(d.x, d.y, d.z),
+        ),
         ...seas(map, config.seed, viewer),
         ...skies(config.seed, map.planetRadius, viewer),
       ],

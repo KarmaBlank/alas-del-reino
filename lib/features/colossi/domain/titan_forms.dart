@@ -26,6 +26,12 @@ class ColossusDims {
     this.tail = 46,
     this.neckPitch = 0.34,
     this.kneeOut = 1,
+    this.spineL = 0,
+    this.wave = 0,
+    this.waveStill = 0,
+    this.finFlap = 0.6,
+    this.finReach = 0.92,
+    this.finSweep = 0.15,
   });
 
   static const classic = ColossusDims();
@@ -55,6 +61,52 @@ class ColossusDims {
   /// adelante (patas de columna).
   final double kneeOut;
 
+  /// Sin patas (la serpiente, §7.1): medio largo del lomo (escala 1) por
+  /// el que van las 8 vértebras que usan las articulaciones de las patas;
+  /// 0: con patas.
+  final double spineL;
+
+  /// Ondulación al andar (fracción de [spineL] de amplitud en las
+  /// puntas) y la parte del medio que no ondula (fracción de [spineL]:
+  /// la meseta del pueblo).
+  final double wave, waveStill;
+
+  /// Aletas de mar y cielo: cuánto baten (arriba/abajo) y cuánto se
+  /// estiran (1: rectas).
+  final double finFlap, finReach;
+
+  /// Cuánto van barridas hacia atrás las aletas del cielo (se leen de
+  /// perfil en vez de apuntar a la cámara).
+  final double finSweep;
+
+  bool get legless => spineL > 0;
+
+  /// Largo de onda de la ondulación (escala 1).
+  double get waveLength => spineL * 1.3;
+
+  /// La z (escala 1) de la vértebra [i] (0 adelante … 7 atrás).
+  double spineZ(int i) => spineL * (1 - (2 * i + 1) / 8);
+
+  /// La articulación que lleva un punto del cuerpo en [z] (escala 1): el
+  /// cuerpo en la meseta; si no, la vértebra más cercana.
+  int spineJoint(double z) {
+    if (!legless || z.abs() <= waveStill * spineL) return 0;
+    final i = ((1 - z / spineL) * 4 - 0.5).round().clamp(0, 7);
+    return 4 + i;
+  }
+
+  /// Corrimiento de costado (escala 1) y giro (rad) de la ondulación en
+  /// [z] tras andar [travel] (escala 1): una S que corre hacia atrás.
+  (double, double) waveAt(double z, double travel) {
+    if (wave == 0) return (0, 0);
+    final a = (z.abs() / spineL - waveStill) / (1 - waveStill);
+    final ramp = a <= 0 ? 0.0 : (a >= 1 ? 1.0 : a * a * (3 - 2 * a));
+    final amp = wave * spineL * ramp;
+    final k = 2 * math.pi / waveLength;
+    final ph = k * (z + travel);
+    return (amp * math.sin(ph), math.atan(amp * k * math.cos(ph)));
+  }
+
   Vector3 get neckBase => Vector3(0, neckBaseY, neckBaseZ);
   Vector3 get tailBase => Vector3(0, tailBaseY, tailBaseZ);
 
@@ -78,7 +130,13 @@ class ColossusDims {
       other.tailBaseZ == tailBaseZ &&
       other.tail == tail &&
       other.neckPitch == neckPitch &&
-      other.kneeOut == kneeOut;
+      other.kneeOut == kneeOut &&
+      other.spineL == spineL &&
+      other.wave == wave &&
+      other.waveStill == waveStill &&
+      other.finFlap == finFlap &&
+      other.finReach == finReach &&
+      other.finSweep == finSweep;
 
   @override
   int get hashCode => Object.hash(
@@ -97,6 +155,7 @@ class ColossusDims {
     tail,
     neckPitch,
     kneeOut,
+    Object.hash(spineL, wave, waveStill, finFlap, finReach, finSweep),
   );
 }
 
@@ -201,13 +260,30 @@ class TitanForm {
   /// Alto de vuelo sobre el mar (null: el de siempre).
   final double? flyHeight;
 
+  /// Hasta dónde se camina y dónde avisa el borde (fracción radial del
+  /// lomo): la serpiente solo en su meseta (lo demás ondula).
+  double get walkable => dims.legless ? plaza + 0.1 : 0.92;
+  double get edge => dims.legless ? plaza + 0.05 : 0.85;
+
   /// Factor del ancho del lomo en [z] (escala 1): con segmentos, se
   /// angosta en cada unión.
   double widthAt(double z) {
-    if (segments == 0) return 1;
     final t = z / shellL; // -1..1
-    return 1 - segmentAmp * (0.5 - 0.5 * math.cos(t * segments * math.pi));
+    var w = 1.0;
+    if (dims.legless) {
+      // La serpiente: ancha solo en la meseta del pueblo; hacia las puntas
+      // se angosta a un tubo.
+      final s = dims.waveStill * dims.spineL / shellL;
+      final a = ((t.abs() - s) / (1 - s)).clamp(0.0, 1.0);
+      w = 1 - (1 - taperEnd) * a * a * (3 - 2 * a);
+    }
+    if (segments == 0) return w;
+    return w *
+        (1 - segmentAmp * (0.5 - 0.5 * math.cos(t * segments * math.pi)));
   }
+
+  /// Ancho en las puntas de la serpiente (fracción del de la meseta).
+  static const taperEnd = 0.4;
 
   /// El rol en palabras, debajo del nombre.
   String get descriptor => 'titán ${archetype.label}';
@@ -354,7 +430,8 @@ abstract final class TitanForms {
     var cone = base.cone, plaza = base.plaza;
     var leg = 1.0, hip = 1.0, spread = 1.0, neck = 1.0, head = 1.0;
     var tail = 1.0, speed = 1.0, power = 2.0, amp = 0.0;
-    var pitch = 0.34, knee = 1.0, under = false;
+    var pitch = 0.34, knee = 1.0, under = false, legless = false;
+    var flap = 0.6, reach = 0.92, sweep = 0.15;
     var segments = 0;
     double? fly;
     switch (a) {
@@ -376,20 +453,23 @@ abstract final class TitanForms {
         knee = 0.2;
         speed = 0.85;
       case TitanArchetype.mountainSerpent:
-        // Largo, angosto y bajo: patas cortas y cola de montaña.
-        w *= 0.6;
-        l *= 1.6;
-        leg = 0.55;
-        hip = 0.55;
+        // Sin patas, angosto y ondulante (una S al andar), con la meseta
+        // del pueblo en el medio del lomo.
+        w *= 0.85;
+        l *= 1.55;
+        leg = 0.45;
+        hip = 0.45;
+        legless = true;
+        plaza = 0.5;
         spread = 1.25;
         neck = 1.6;
         head = 1.1;
         tail = 3.2 * j(0.1);
-        top = rim + (top - rim) * 0.7;
-        power = 2.8;
-        segments = 9;
-        amp = 0.22;
-        pitch = 0.5;
+        top = rim + (top - rim) * 0.42;
+        segments = 11;
+        amp = 0.16;
+        pitch = 0.4;
+        power = 3.2;
       case TitanArchetype.digger:
         // Bajo y largo (pangolín, topo), sin cuello, cabeza de pala y
         // placas en hilera.
@@ -417,7 +497,11 @@ abstract final class TitanForms {
         cone = math.max(cone, 0.7) * j(0.1);
         plaza = 0.55;
       case TitanArchetype.cloudWhale:
-        // Fusiforme: largo, sin cuello, cabeza roma y cola con aleta.
+        // Fusiforme: largo, sin cuello, cabeza roma y cola con aleta. Las
+        // pectorales casi rectas y baten poco: nunca bajan de −30°.
+        flap = 0.28;
+        reach = 0.995;
+        sweep = 0.6;
         l *= 1.2 * j(0.06);
         w *= 0.85;
         neck = 0.25;
@@ -456,6 +540,12 @@ abstract final class TitanForms {
       tail: c.tail * tail,
       neckPitch: pitch,
       kneeOut: knee,
+      spineL: legless ? l : 0,
+      wave: legless ? 0.16 : 0,
+      waveStill: legless ? plaza + 0.12 : 0,
+      finFlap: flap,
+      finReach: reach,
+      finSweep: sweep,
     );
     final region = switch (slot.realm) {
       TitanRealm.tierra => 1,
