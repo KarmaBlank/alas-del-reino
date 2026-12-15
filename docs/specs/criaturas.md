@@ -2862,7 +2862,7 @@ volaba. Ahora vuelan las aladas que te acompañan y no se montan
   - su puesto cae sobre agua;
   - entre ella y su puesto hay más de 2,5 u de desnivel;
   - están a más de 14 u de su puesto: te alcanzan volando, a 3 u del
-    suelo.
+    suelo, y no bajan hasta quedar a 4 u.
 - **Vuelos cortos.** Cada 25–60 s, si está cerca y tú quieto, da un
   círculo de 4 s a 2,5 u.
 - **Rapidez.** La suya (`CreatureFlight.speed`), o 1,15 × la tuya si te

@@ -52,6 +52,9 @@ class FaunaBodies {
   /// dibuja con lo que falta.
   double shownOf(int id) => _bodies[id]?.shown ?? 0;
 
+  /// Solo fotos: el centro del cuerpo de [id] (null sin cuerpo).
+  vm.Vector3? centerOf(int id) => _bodies[id]?.body.center.clone();
+
   /// La caja de golpe del cuerpo de [id] tal como se dibuja
   /// (`FaunaHitbox`), o null si no tiene cuerpo a la vista (entonces vale
   /// la del dibujo simple, `AnimalHitbox`).

@@ -37,6 +37,19 @@ void main() {
     expect(why(stretching: true), CompanionLift.stretch);
   });
 
+  test('ya en el aire, te alcanza del todo antes de aterrizar', () {
+    CompanionLift flying(double dist) => CompanionFlight.why(
+      dist: dist,
+      playerAlt: 0,
+      goalOverWater: false,
+      heightGap: 0,
+      stretching: false,
+      flying: true,
+    );
+    expect(flying(10), CompanionLift.catchUp);
+    expect(flying(3), CompanionLift.none);
+  });
+
   test('contigo en el aire vuela a tu altura; sin motivo, aterriza', () {
     expect(CompanionFlight.goalHeight(CompanionLift.withYou, 20), 19.5);
     expect(CompanionFlight.goalHeight(CompanionLift.none, 20), 0);

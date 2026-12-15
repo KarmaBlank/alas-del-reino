@@ -327,8 +327,9 @@ sueltas). El menú lo lee de `CompanionSheet`.
     controles, las aldeas).
   - El Códice agrupa primero por **Se monta / No se monta / Fauna** y
     después por bioma («Se monta · Pradera»).
-  - El cartel de la rueda dice «Afuera: X · se monta» o «Afuera: X · te
-    acompaña».
+  - El cartel de la rueda dice «Afuera: X» y, debajo y más chico, «se
+    monta» o «te acompaña» (en una línea no cabía junto a la barra a
+    720p).
   - La ficha dice qué hace: «Se monta: te lleva y pelea contigo montada»
     o «Te acompaña: te sigue, pelea a tu lado y ayuda con su habilidad».
     Sus habilidades dicen «Se monta: tierra / agua / aire / agua y

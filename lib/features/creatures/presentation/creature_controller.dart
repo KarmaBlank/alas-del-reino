@@ -1769,7 +1769,9 @@ class CreatureController {
         ..desiredVelocity.setFrom(l.body.forward * l.walk);
     } else if (l.drive != null) {
       _applyDrive(l);
-    } else if (l.body.airborne) {
+    } else if (l.body.airborne && !isCompanion) {
+      // La tuya que vuela sigue con su cerebro (§17.13.1): si no, bajaba
+      // planeando apenas despegaba.
       _glideDown(l);
     } else if (l.net != null) {
       _applyNet(l);
@@ -2709,6 +2711,7 @@ class CreatureController {
       heightGap: w.surfaceRadius(post.normalized()) -
           w.surfaceRadius(b.center.normalized()),
       stretching: _clock < l.stretchUntil,
+      flying: b.airborne,
     );
     // La meta en el aire: su puesto a la altura que toca; contigo volando,
     // a tu costado y un poco atrás.

@@ -65,8 +65,10 @@ abstract final class CompanionFlight {
   /// grandes que se montan, después).
   static bool flies(SpeciesDef s) => CreatureFlight.canFly(s) && !s.rideable;
 
-  /// Más lejos que esto de su puesto (u), alcanza volando.
-  static const catchUp = 14.0;
+  /// Más lejos que esto de su puesto (u), alcanza volando; ya en el
+  /// aire, sigue hasta [catchDone] (si no, daba un saltito y aterrizaba
+  /// lejos).
+  static const catchUp = 14.0, catchDone = 4.0;
 
   /// Desnivel entre ella y su puesto (u) que salva volando.
   static const drop = 2.5;
@@ -93,11 +95,12 @@ abstract final class CompanionFlight {
     required bool goalOverWater,
     required double heightGap,
     required bool stretching,
+    bool flying = false,
   }) {
     if (playerAlt > youFlying) return CompanionLift.withYou;
     if (goalOverWater) return CompanionLift.water;
     if (heightGap.abs() > drop) return CompanionLift.drop;
-    if (dist > catchUp) return CompanionLift.catchUp;
+    if (dist > (flying ? catchDone : catchUp)) return CompanionLift.catchUp;
     if (stretching) return CompanionLift.stretch;
     return CompanionLift.none;
   }

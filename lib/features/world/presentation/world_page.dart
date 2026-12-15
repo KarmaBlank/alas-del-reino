@@ -108,6 +108,7 @@ import '../../stations/domain/tool_tiers.dart';
 import '../../stations/presentation/tiers_photo.dart';
 import '../../building/presentation/gear_photo.dart';
 import '../../wildlife/presentation/fauna_photo.dart';
+import '../../creatures/presentation/pulido_photo.dart';
 import '../../stations/presentation/station_panel.dart';
 import '../../digging/domain/dig_materials.dart';
 import '../../farm/domain/farm_items.dart';
@@ -585,6 +586,7 @@ class _WorldPageState extends State<WorldPage> {
       RecipePhoto.dir != null ||
       TiersPhoto.dir != null ||
       FaunaPhoto.on != null ||
+      PulidoPhoto.on != null ||
       GearPhoto.dir != null ||
       CodicePhoto.dir != null ||
       RecruitProbe.dir != null ||

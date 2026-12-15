@@ -1330,6 +1330,10 @@ class WildController {
   /// a mano).
   AnimalAgent? debugAgent(int id) => _live[id]?.agent;
 
+  /// Solo fotos: el centro del cuerpo de [id], o su cerebro si no tiene.
+  vm.Vector3? debugBodyCenter(int id) =>
+      _bodies?.centerOf(id) ?? _live[id]?.agent.position.clone();
+
   /// Quita uno puesto con [debugPlace].
   void debugRemove(int id) {
     _live.remove(id);
