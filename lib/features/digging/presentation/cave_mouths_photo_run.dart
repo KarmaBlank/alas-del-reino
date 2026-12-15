@@ -30,8 +30,15 @@ class _MouthsPhotoRun {
 
   String get _dir => DigController.cavePhotoDir ?? Directory.current.path;
 
+  /// Para aislar qué se ve por el hueco de una boca: `ALAS_FOTO_SIN=trozos`
+  /// esconde las mallas de picado; `ALAS_FOTO_SIN=hundir`, el suelo sin
+  /// hundir bajo ellas.
+  static final _without = Platform.environment['ALAS_FOTO_SIN'] ?? '';
+
   void tick(double dt) {
     _clock += dt;
+    if (_without == 'trozos') c.root.visible = false;
+    if (_without == 'hundir') c.game.terrain?.setSinks(const {});
     if (!_hooked) {
       _hooked = true;
       final previous = c.game.onBuildFrame;
