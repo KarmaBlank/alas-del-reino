@@ -523,7 +523,7 @@ abstract final class DigCaves {
     const w = 2 / regions;
     // El punto más alto de 6 del medio de la región.
     Vector3? mid;
-    var best = sea + 25.0;
+    var best = sea + 16.0;
     for (var k = 0; k < 6; k++) {
       final u = -1 + (a + 0.25 + 0.5 * rnd.next()) * w;
       final v = -1 + (b + 0.25 + 0.5 * rnd.next()) * w;

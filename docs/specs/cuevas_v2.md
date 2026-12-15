@@ -945,3 +945,93 @@ Medido con el mismo release, alternando, dos veces (caverna caminando):
 (~11 ms) ya caben en el cuadro de 16,7 ms; los cuadros de 17–20 ms son el
 vaivén del intervalo entre cuadros, no cuadros perdidos (sobre 25 ms: 1–3
 de 600).
+
+### 13.10 Bocas y barrancos a la vista (cuevas-visibles, 2026-12-15)
+
+El dueño jugó la 0.5.4 en su mundo (semilla 42) y recorrió bastante sin
+ver ni una boca ni un barranco. Lo medido, en el juego real con la
+semilla 42 (`--foto-cueva` con `ALAS_FOTO_BOCAS=1`) y con una prueba
+(`cuevas_inicio_test`):
+
+- **Bocas hay de sobra, pero se veían solo de cerca.** A 2 km del inicio
+  hay 50 sitios de entrada; 41 abren el suelo (13 a menos de 1 km, la más
+  cercana a 245 u). Casi todas son hoyos chicos en lo llano: mediana
+  ~25 u² abiertos a 1 u bajo el suelo; 8 de las de menos de 1 km pasan de
+  90 u². Las bocas (`window`) se mallaban solo a 40 u y lo que llega al
+  suelo de las cuevas (barrancos) a 90 u: de 120 u para allá no había
+  nada, ni desde el ave.
+- **Barrancos, casi ninguno cerca del inicio.** Piden el suelo a 25 u
+  sobre el mar y el inicio está en lo bajo (18 u): 2 en 2 km (el más
+  cercano a 1,4 km). Con las semillas 7 y 1234, 4.
+- La partida guardada no pisa nada: las cuevas generadas no se guardan,
+  salen de la semilla y del suelo natural; el guardado solo tiene lo
+  picado por el jugador (`DigOps.toJson`).
+
+Cambios:
+
+- **Se mallan de lejos** (`DigController.openDrawRange`): las bocas y
+  lo de las cuevas que llega al suelo, a menos de **220 u** (se sueltan a
+  250 u); las cuevas de las regiones se arman a 280 u (antes 200). Lo
+  enterrado sigue a 40 u y lo picado por el jugador a 90/120 u. De lejos
+  van a media resolución (§10). `ALAS_BOCAS_CERCA=1` vuelve a 90/120 u,
+  para comparar.
+- **Barrancos también en lo bajo**: el punto más alto del medio de la
+  región sirve desde **16 u** sobre el mar (antes 25); la hondura sigue
+  sin bajar a menos de 2 u del mar y ninguno queda de menos de 10 u. A
+  2 km del inicio: 6 barrancos con las semillas 42, 7 y 1234 (el más
+  cercano a 76, 163 y 508 u).
+- **El labio de roca**: en una boca o un barranco de las cuevas, la
+  pared empinada es roca desde 0,3 u bajo el suelo natural
+  (`rimFrom`; antes 2 u, que sigue para los hoyos del jugador): el borde
+  se lee como roca, no como pasto que se hunde.
+
+Fotos (semilla 42; carpeta de notas `bocas/`):
+
+| | antes | después |
+|---|---|---|
+| barranco a 200 u | pasto liso | el tajo con su sombra |
+| barranco a 120 u | pasto liso (0 trozos con malla) | el tajo entero (387 trozos) |
+| boca a 120 u | nada (0 trozos) | la boca (485 trozos) |
+
+- **Cuarta resolución de lejos**: las secciones de las cuevas generadas
+  (bocas, barrancos) van a cuarta resolución (puntos cada 0,6 u, ~1/4 de
+  los triángulos de la media) desde 90 u, y vuelven a media a 80 u
+  (`DigController.lodFar4`/`lodNear4`); los faldones van donde la vecina
+  es más fina. `ALAS_LOD4=0` lo apaga. Prueba: `cuevas_lod4_test`.
+- Costo en vuelo (`--medir`, 2 tandas alternadas, de cerca =
+  `ALAS_BOCAS_CERCA=1`; mediana 16,7 ms en todas):
+
+  | | p95 (ms) | p99 (ms) |
+  |---|---|---|
+  | de cerca (como antes) | 20,3 / 20,8 | 24,9 / 25,9 |
+  | 220 u con media resolución | 21,8 / 24,8 | 26,9 / 32,0 |
+  | 220 u con cuarta desde 90 u | 21,3 / 21,8 | 25,8 / 26,4 |
+
+  Lo que subía era la CPU del cuadro (`picar:trozos` y los lotes, p95 de
+  0,8 a 2,2 ms en el giro de día): mallas más chicas, menos que subir.
+- **La boca se oscurece hacia adentro**: en una entrada, la pared de cueva
+  pierde color desde 2 u bajo el suelo natural hasta el 20 % a 12 u
+  (`mouthDarkFrom`/`mouthDarkSpan`/`mouthDarkest`). Luz media de la pared
+  bajo 1,5 u (prueba `cuevas_boca_oscura_test`): 0,124 → 0,026 (semilla
+  42) y 0,126 → 0,028 (semilla 7).
+- **En la nieve, roca**: en una entrada, lo que es nieve (material o
+  pasto nevado) pasa a la roca de la boca desde 0,3 u bajo el suelo, aunque
+  sea poco empinado; y la roca picada (alfa 0,55–0,585 en `terrain.fmat`)
+  no junta nieve fresca del clima: la boca de la semilla 7 se leía como un
+  cuenco blanco.
+- **El óvalo claro al pie del acantilado (semilla 42, a 628 u)** no es un
+  hueco de la malla ni del suelo hundido: con las mallas de picado
+  escondidas (`ALAS_FOTO_SIN=trozos`) el terreno de alturas está hundido
+  en todo el acantilado, y sin hundir (`ALAS_FOTO_SIN=hundir`) la boca
+  queda tapada; la malla cubre toda la superficie natural de los 105
+  trozos de la boca. Es geometría de verdad: `CaveField.topAt` sube el
+  techo hasta el suelo **de cada columna** en el disco de 11 u, y en un
+  acantilado (el suelo sube de 22 a 50 u en ese disco) eso abre una
+  chimenea por la pared hasta arriba: por la boca se ve el cielo. Arreglo
+  propuesto (dominio y física, sin hacer): que el techo suba hasta el
+  suelo del sitio de la entrada, no el de cada columna (o descartar los
+  sitios con más de ~6 u de desnivel en el disco). Se probó cerrar la
+  cueva de la boca vista de lejos (un tapón en el mallado) y no sirvió.
+- Prueba: `cuevas_inicio_test` (semillas 42, 7 y 1234: 2 o más bocas de
+  40 u² o más y un barranco a menos de 1 km del inicio). Con el umbral de
+  25 u la semilla 42 falla (su barranco más cercano, a 1,4 km).

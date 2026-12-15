@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../../app/native_loading.dart';
+import '../../../core/session/test_mode.dart';
 import '../../../core/ui/typing_guard.dart';
 import '../../../core/ui/ui_components.dart';
 import '../../../core/ui/ui_tokens.dart';
@@ -144,6 +145,7 @@ import '../../menu/domain/character_sheet.dart';
 import '../../menu/presentation/character_view.dart';
 import '../../menu/presentation/pause_menu_controller.dart';
 import '../../menu/presentation/pause_menu_view.dart';
+import '../../menu/presentation/window_focus.dart';
 import '../../planet/presentation/lake_photo.dart';
 import '../../worlds/presentation/worlds.dart';
 import '../../devtools/domain/dev_tools.dart';
@@ -166,6 +168,34 @@ class _WorldPageState extends State<WorldPage> {
   final WorldGame _game = WorldGame();
   final math.Random _random = math.Random();
   final MouseCapture _mouse = MouseCapture();
+
+  /// La ventana sin foco (`ui.md` §13.8): se suelta lo que se mantenía, el
+  /// mundo se detiene en solo y el render baja a 10 cuadros por segundo.
+  late final WindowFocus _window = WindowFocus(onLost: _releaseHeld);
+
+  /// Las pruebas y la medición corren sin foco (monitor 2): no se pausan,
+  /// salvo con `ALAS_FOCO=1` (para probar esto mismo).
+  static final bool _awayPauses =
+      (!TestMode.on && !WorldGame.autopilot) ||
+          Platform.environment['ALAS_FOCO'] == '1';
+
+  /// Si la ventana está afuera y eso cuenta.
+  bool get _away => _awayPauses && !_window.focused.value;
+
+  void _releaseHeld() {
+    _creatures.setBondHeld(false);
+    if (_creatures.wheel.held) {
+      _creatures.wheel.cancel();
+      _creatures.wheelView.value = null;
+    }
+    _game.crouchHeld = false;
+    _camp.interactUp();
+    _farm.butcherUp();
+  }
+
+  void _onWindowFocus() {
+    if (mounted && _awayPauses) setState(() {});
+  }
   late final CoopController _coop = CoopController(_game);
 
   /// El buscador de versiones (lo comparten la esquina del inicio y el
@@ -857,6 +887,8 @@ class _WorldPageState extends State<WorldPage> {
     _tracks.dispose();
     _race.dispose();
     _pad.connected.removeListener(_onPadConnected);
+    _window.focused.removeListener(_onWindowFocus);
+    _window.dispose();
     _pad.dispose();
     unawaited(_coop.dispose());
     _focus.dispose();
@@ -896,6 +928,9 @@ class _WorldPageState extends State<WorldPage> {
         CameraSettingsStore.loadFlag('ave_con_camara');
     _coop.view.addListener(_onCoopChange);
     _pad.connected.addListener(_onPadConnected);
+    _window
+      ..start()
+      ..focused.addListener(_onWindowFocus);
     _race.hud; // crea el controlador de carreras (se engancha al juego)
     _tracks.crystals; // pistas de tierra y agua, después de las carreras
     // Estaciones (`estaciones.md`): su panel y la luz del horno encendido.
@@ -1875,6 +1910,9 @@ class _WorldPageState extends State<WorldPage> {
                       // paso fijo; espera a que se guarden los cuadros.
                       pixelRatio: TrailerCapture.pixelRatio(context) ??
                           View.of(context).devicePixelRatio * scale,
+                      // Sin foco, 10 cuadros por segundo (§13.8).
+                      maxFrameRate:
+                          _away ? WindowFocus.awayFrameRate : null,
                       onTick: (_, dt) {
                         if (TrailerCapture.holding) return;
                         dt = TrailerCapture.step(dt);
@@ -1886,10 +1924,19 @@ class _WorldPageState extends State<WorldPage> {
                             open: _menu.open, inRoom: _coop.inRoom)) {
                           return;
                         }
-                        _pollRight(mode);
-                        final (px, py) =
-                            _pad.look(dt, FollowCamera.sensitivity);
-                        if (_building.active.value) {
+                        // Sin foco (Alt+Tab, `ui.md` §13.8): en solo el
+                        // mundo se detiene; en una sala sigue, sin entrada.
+                        // Al volver, el primer paso es de un cuadro.
+                        final away = _away;
+                        if (away && !_coop.inRoom) return;
+                        dt = _window.step(dt);
+                        if (!away) _pollRight(mode);
+                        final (px, py) = away
+                            ? (0.0, 0.0)
+                            : _pad.look(dt, FollowCamera.sensitivity);
+                        if (away) {
+                          // Sin mirar ni apuntar (el mando sigue leyendo).
+                        } else if (_building.active.value) {
                           _building.look(dx + px, dy + py);
                         } else if (!_creatures.wheelAim(dx, dy) &&
                             !_wild.steer(dx, dy)) {
@@ -1904,13 +1951,13 @@ class _WorldPageState extends State<WorldPage> {
                         // teclas no mueven al viajero.
                         _game.tick(
                           dt,
-                          _showStart
+                          _showStart || away
                               ? FlightInput.none
                               : _wild.filterInput(_building.filterInput(
                                   _camp.filterInput(
                                       _pad.merge(FlightKeyboard.read())))),
                         );
-                        _padCamp();
+                        if (!away) _padCamp();
                         // Si se soltó solo (otra ventana al frente).
                         if (!_mouse.captured && _wasCaptured) {
                           _wasCaptured = false;

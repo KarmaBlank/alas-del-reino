@@ -49,6 +49,7 @@ import '../domain/dig_ores.dart';
 import '../domain/voxel_grid.dart';
 import 'cavern_view.dart';
 
+part 'cave_mouths_photo_run.dart';
 part 'cave_network_photo_run.dart';
 part 'cave_v2_photo_run.dart';
 part 'cavern_photo_run.dart';
@@ -158,6 +159,7 @@ class DigController {
   _CavernPhotoRun? _cavePhoto;
   _NetworkPhotoRun? _netPhoto;
   _CaveV2PhotoRun? _v2Photo;
+  _MouthsPhotoRun? _mouthsPhoto;
   _DigProbeRun? _probeRun;
 
   /// Para la prueba: fundar una base en un punto (su id) y arar la huerta
@@ -283,7 +285,10 @@ class DigController {
     if (probe) (_probeRun ??= _DigProbeRun(this)).tick(dt);
     if (cavePhotoDir != null) {
       // Con ALAS_FOTO_RED=1, las fotos de la red de cuevas (§16).
-      if (_CaveV2PhotoRun.wanted) {
+      if (_MouthsPhotoRun.wanted) {
+        // Con ALAS_FOTO_BOCAS=1, bocas y barrancos de lejos (§13.10).
+        (_mouthsPhoto ??= _MouthsPhotoRun(this)).tick(dt);
+      } else if (_CaveV2PhotoRun.wanted) {
         // Con ALAS_FOTO_V2=1, las cuevas de ruido (`cuevas_v2.md` §12).
         (_v2Photo ??= _CaveV2PhotoRun(this)).tick(dt);
       } else if (_NetworkPhotoRun.wanted) {
@@ -1340,12 +1345,22 @@ class DigController {
 
   // ── Cuevas (§13) ──────────────────────────────────────────────────
 
-  /// Se arman las cuevas de las regiones a menos de esto (u).
-  static const caveRange = 200.0;
+  /// Se arman las cuevas de las regiones a menos de esto (u): más que
+  /// [openDrawRange], así las bocas y barrancos ya están al acercarse.
+  static const caveRange = 280.0;
 
   /// Las esferas enterradas de una cueva se mallan a menos de esto (u);
-  /// las de la boca, a [_drawRange] (se ven desde afuera).
+  /// las de la boca, a [openDrawRange] (se ven desde afuera).
   static const caveDrawRange = 40.0;
+
+  /// Las bocas (`window`) y lo de las cuevas que llega al suelo (barrancos)
+  /// se mallan a menos de esto y se sueltan a [openDropRange] (u): a 90 u
+  /// no se veían ni desde el ave, y el dueño no encontraba ninguna
+  /// (`cuevas_v2.md` §13.10). `ALAS_BOCAS_CERCA=1`: como antes (90 y
+  /// 120 u), para comparar.
+  static final openDrawRange = _bocasCerca ? 90.0 : 220.0;
+  static final openDropRange = _bocasCerca ? 120.0 : 250.0;
+  static final _bocasCerca = Platform.environment['ALAS_BOCAS_CERCA'] == '1';
 
   /// Región → su cueva (null: no tiene). Se arman en un isolate.
   final Map<(int, int, int), DigCave?> _caves = {};
@@ -1751,8 +1766,11 @@ class DigController {
   }
 
   /// Hasta dónde se malla [op]: las cuevas enterradas, de cerca.
-  double _rangeOf(DigOp op) =>
-      ops.isNatural(op) && !ops.isOpen(op) ? caveDrawRange : _drawRange;
+  double _rangeOf(DigOp op) => !ops.isNatural(op)
+      ? _drawRange
+      : ops.isOpen(op) || op.kind == DigOpKind.window
+          ? openDrawRange
+          : caveDrawRange;
 
   // ── Trozos re-mallados (§5) ────────────────────────────────────────
 
@@ -1795,17 +1813,28 @@ class DigController {
   static const lodFar = 40.0, lodNear = 24.0;
   static const lodHold = 2.0;
 
+  /// Desde dónde van a cuarta resolución (puntos cada 0,6 u, 16 veces
+  /// menos triángulos que la entera) y hasta dónde vuelven a media: las
+  /// bocas y barrancos se mallan hasta [openDrawRange] y de lejos el
+  /// detalle fino no se ve (`cuevas_v2.md` §13.10). `ALAS_LOD4=0` lo apaga
+  /// (para comparar).
+  static final lodFar4 =
+      Platform.environment['ALAS_LOD4'] == '0' ? double.infinity : 90.0;
+  static const lodNear4 = 80.0;
+
   /// Cambia la resolución de las secciones de picado de las cuevas
   /// generadas según la distancia (2 veces por segundo); las que cambian se
   /// re-mallan en el lugar, y sus vecinas de media, con faldón.
   int _lodFor(int key, _Section sec, vm.Vector3 me) {
     if (!_allNatural(VoxelGrid.chunkOfSection(key))) return 1;
     final d = (sec.center ??= _sectionCenter(key)).distanceTo(me);
-    return d > lodFar
-        ? 2
-        : d < lodNear
-            ? 1
-            : sec.lod;
+    if (d < lodNear) return 1;
+    if (d > lodFar4) return 4;
+    if (d > lodFar && d < lodNear4) return 2;
+    // En las franjas de margen sigue como estaba (entera o media de
+    // 24 a 40 u, media o cuarta de 80 a 90 u).
+    if (d <= lodFar) return sec.lod == 4 ? 2 : sec.lod;
+    return sec.lod == 1 ? 2 : sec.lod;
   }
 
   void _updateLod() {
@@ -1825,16 +1854,17 @@ class DigController {
         if (_clock - since < lodHold) continue;
       }
       sec.lodSince = null;
+      final finer = want < sec.lod;
       sec.lod = want;
       if (sec.built) applyLaps['#lod'] = (applyLaps['#lod'] ?? 0) + 1;
       if (!sec.built && !sec.building) continue;
       sec.mark();
       // Solo al volver a entera las vecinas de media necesitan faldón (al
       // pasar a media, el que tenían queda adentro y no se ve).
-      if (want == 1) {
+      if (finer) {
         for (final nk in _neighborKeys(e.key)) {
           final ns = _secs[nk];
-          if (ns != null && ns.built && ns.stride == 2) ns.mark();
+          if (ns != null && ns.built && ns.stride > want) ns.mark();
         }
       }
     }
@@ -1911,7 +1941,7 @@ class DigController {
           if (!n.built) continue;
           for (final nk2 in _neighborKeys(nk)) {
             final ns = _secs[nk2];
-            if (ns != null && ns.built && ns.stride == 2) ns.mark();
+            if (ns != null && ns.built && ns.stride > 1) ns.mark();
           }
         }
       }
@@ -2007,7 +2037,7 @@ class DigController {
       if (!e.value.built && _strideOf(e.key, e.value) == 1) {
         for (final nk in _neighborKeys(e.key)) {
           final ns = _secs[nk];
-          if (ns != null && ns.built && ns.stride == 2 && !ns.building) {
+          if (ns != null && ns.built && ns.stride > 1 && !ns.building) {
             ns.mark();
           }
         }
@@ -2030,7 +2060,7 @@ class DigController {
             ],
             cave: _hasCave(VoxelGrid.chunkOfSection(e.key)),
             stride: e.value.stride = _strideOf(e.key, e.value),
-            skirt: e.value.stride == 2 ? _skirtOf(e.key) : 0,
+            skirt: e.value.stride > 1 ? _skirtOf(e.key, e.value.stride) : 0,
           ),
       ],
     );
@@ -2090,8 +2120,8 @@ class DigController {
       final c = _caves[r];
       if (c == null) continue;
       for (final op in c.ops) {
-        if (!within(op, _drawRange)) continue;
-        if (!within(op, caveDrawRange) && !c.open.contains(op)) continue;
+        final open = op.kind == DigOpKind.window || c.open.contains(op);
+        if (!within(op, open ? openDrawRange : caveDrawRange)) continue;
         // Las cuevas no cambian: sin margen de vecinos (§13).
         want.addAll(_shownCache[op] ??= ops.touched(op));
       }
@@ -2119,9 +2149,11 @@ class DigController {
     for (final k in _chunks.keys.toList()) {
       if (want.contains(k)) continue;
       final dist = (_chunks[k]!.center ??= _chunkCenter(k)).distanceTo(me);
-      if (dist < _dropRange &&
-          withOps.contains(k) &&
-          (dist < caveDrawRange + 15 || !_onlyBuried(k))) {
+      if (withOps.contains(k) &&
+          (dist < caveDrawRange + 15 ||
+              (!_onlyBuried(k) &&
+                  (dist < _dropRange ||
+                      (dist < openDropRange && _allNatural(k)))))) {
         continue;
       }
       final c = _chunks.remove(k)!;
@@ -2306,9 +2338,9 @@ class DigController {
     ];
   }
 
-  /// Los lados de [key] (de media resolución) donde la vecina es de
-  /// resolución entera: ahí va el faldón (`cuevas_v2.md` §5).
-  int _skirtOf(int key) {
+  /// Los lados de [key] (de media o cuarta resolución, [stride]) donde la
+  /// vecina es de resolución más fina: ahí va el faldón (`cuevas_v2.md` §5).
+  int _skirtOf(int key, int stride) {
     const sides = [
       DigSides.lowI,
       DigSides.highI,
@@ -2322,7 +2354,7 @@ class DigController {
       final near = _neighborKeys(key, touches: side);
       if (near.isEmpty) continue;
       final ns = _secs[near.first];
-      if (ns != null && _strideOf(near.first, ns) == 1) skirt |= side;
+      if (ns != null && _strideOf(near.first, ns) < stride) skirt |= side;
     }
     return skirt;
   }

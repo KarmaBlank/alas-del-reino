@@ -662,7 +662,11 @@ fragment {
       float alt = length(GetWorldPosition()) - sn.z;
       float cold = smoothstep(sn.y - 8.0, sn.y + 8.0, alt);
       float flatness = smoothstep(0.5, 0.82, dot(flat_n, up_here));
-      float lay = sn.x * cold * flatness;
+      // La roca picada de una boca o un barranco (alfa 0,55–0,585) no
+      // junta nieve fresca: la boca se leía como un cuenco blanco
+      // (`cuevas_v2.md` §13.10).
+      float carved_rock = step(0.5, vc.a) * (1.0 - step(0.585, vc.a));
+      float lay = sn.x * cold * flatness * (1.0 - carved_rock);
       if (lay > 0.001) {
         float grain = CloudNoise(pattern_position * 0.7) - 0.5;
         snow = smoothstep(0.18, 0.5, lay + grain * 0.35 * (1.0 - lay));

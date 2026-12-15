@@ -53,6 +53,7 @@ import '../../audio/presentation/game_sounds.dart';
 import 'air_bubble_view.dart';
 import 'creature_model.dart';
 import 'egg_nest_view.dart';
+import '../../../core/input/held_keys.dart';
 
 part 'creature_link.dart';
 
@@ -479,7 +480,7 @@ class CreatureController {
   void _wheelFrame(double dt) {
     // Sin el «soltar» (otra ventana al frente): se cierra sin elegir.
     if (wheel.held &&
-        !HardwareKeyboard.instance.isLogicalKeyPressed(
+        !HeldKeys.isPressed(
           LogicalKeyboardKey.keyV,
         )) {
       wheel.cancel();

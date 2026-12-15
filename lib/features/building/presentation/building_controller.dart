@@ -55,6 +55,7 @@ import 'base_border_view.dart';
 import 'building_view.dart';
 import 'stable_helpers.dart';
 import '../../../core/session/paused_features.dart';
+import '../../../core/input/held_keys.dart';
 
 part 'build_hammer.dart';
 part 'obra_probe_run.dart';
@@ -548,7 +549,7 @@ class BuildingController implements ChestHost {
       return;
     }
     if (active.value) {
-      final keys = HardwareKeyboard.instance.logicalKeysPressed;
+      final keys = HeldKeys.pressed;
       bool down(LogicalKeyboardKey k) => keys.contains(k);
       final f = _frameHere();
       final view = _freeView;
