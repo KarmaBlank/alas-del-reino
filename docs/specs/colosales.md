@@ -497,6 +497,33 @@ ante el jugador; en el código siguen siendo `Colossus*`.
      el paso**, con las cuatro patas en el suelo. Seguir retoma la orden.
   3. **Pasear a su aire**: vuelve a sus rutas por su continente (§7.1).
   Esc o E cierran; el panel se cierra solo a > 6 u de la piedra.
+- **Domados, por todo el planeta** (dueño, 2026-12-14: «los titanes
+  pudieran atravesar todo el planeta, pero cuando ya están domesticados;
+  si no, mantenerse adentro de un continente»):
+  - **Tierra**: con «ir» usa `ColossusGait.tamed`, que además pisa el
+    agua de mar honda, cara (×6 por u; bajíos ×1,5, sin mirar la
+    pendiente del fondo): prefiere tierra y puentes de bajío y cruza el
+    mar solo cuando hace falta. Al cruzar **nada medio hundido**, como un
+    elefante: con más de 3 u de agua se va hundiendo (del todo a 18 u, nada desde
+    10 u; las patas pasan por el lecho, bajo el agua) hasta el fondo virtual de
+    `ColossusWalker.swimFloor`, con el
+    agua al 85 % del alto del borde del lomo (las patas, bajo el agua; la
+    cubierta y la aldea, por encima; quien va arriba no se moja), sin pisadas (ni polvo ni
+    temblor) y **a la mitad del paso** (`swimPace` 0,5, entra y sale del
+    agua en ~4 s). Pasear sigue siendo por su continente.
+  - **Mar**: salvajes o domados van por cualquier mar; «ir» busca con
+    una holgura de 4 × 600 u (entre la costa y el agua honda puede haber
+    un bajío ancho): llega a cualquier costa del océano.
+  - **Cielo**: va en línea recta a cualquier punto del planeta, a su
+    altura (§12.3).
+  - **Salvajes**: sin cambios, cada uno en su continente (sus rutas van
+    entre celdas de su corredor, sin agua honda) o en su mar.
+  - «Ir» corre un A* que termina en la primera celda pisable a la
+    holgura del punto (`findPathNear`): un bolsón de agua encerrado
+    junto al destino no lo engaña.
+  - Foto: `--foto-titanes <dir> --foto-titan-cruza`: la tortuga, domada,
+    a mitad del tramo de agua honda más largo de un «ir» a otro
+    continente; en el lomo, de lejos, entera, de perfil y desde el borde.
 - **Nunca rápido**: domado va a 3 u/s y gira ≤ 0,04 rad/s como siempre.
   **No rompe el terreno**: no pica voxels ni deja surcos; esquiva lo que
   hay que cuidar (§9.2).
@@ -504,6 +531,12 @@ ante el jugador; en el código siguen siendo `Colossus*`.
   de ciclo (fin de un paso, `stride·escala/4`) a ≥ 10 u y frena para
   llegar justo ahí; al llegar queda quieto (velocidad 0) y ningún pie
   queda en el aire.
+
+- **Evolutivo futuro, no ahora** (idea del dueño, 2026-12-14): un
+  titán **buceador**. Antes de sumergirse se forma de a poco sobre el
+  lomo una burbuja de oxígeno, no sólida, que guarda a la aldea y a
+  quien esté adentro; al salir a la superficie la burbuja se desvanece.
+  Requiere océanos muy profundos.
 
 ### 11.5 Guardado y coop
 
@@ -645,7 +678,8 @@ encima y se guían.
 
 ### 12.3 Cómo se mueven
 
-- **Mar**: nadan a 3 u/s por su ruta. El agua les llega justo bajo la
+- **Mar**: nadan a 3,9 u/s (1,3 × el paso de tierra: nítidamente más
+  rápidos que uno de tierra nadando, que va a 1,5) por su ruta. El agua les llega justo bajo la
   plaza (5 u debajo): asoma el lomo como una isla, y quien llega nadando
   sube por la pendiente del lomo (el lomo es piso hasta 4 u bajo él,
   §9.1). Aletas que reman despacio (ciclo de 10 s) y un vaivén suave.
