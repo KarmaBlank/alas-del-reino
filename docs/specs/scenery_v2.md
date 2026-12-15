@@ -1200,9 +1200,9 @@ sueltas solo para lo que cae (talar, viento fuerte, otoño).
   el meridiano. Optimización:
   1. Visibilidad: desde 2 puntos de cada hoja, rayos (Möller–Trumbore)
      hacia 48 direcciones de Fibonacci; la que no ve afuera se descarta.
-  2. Casco elipsoidal bajo, claro arriba y oscuro abajo, que tapa el
-     centro; crece en cada LOD (0,5 → 0,7 → 0,9 de la envolvente) porque
-     con menos hojas él lleva la masa.
+  2. **Sin casco** (el dueño, 2026-12-15: «esa bola verde que está en
+     medio… no»): todo el tope va en hojas que nacen cerca del centro y
+     se tapan entre sí; el volumen lo da la luz.
   3. Se quedan las hojas más expuestas y repartidas (sin dos casi en la
      misma dirección) hasta el tope.
 - **Luz de racimo:** normal = 65 % envolvente + 35 % hoja; color ×
@@ -1211,9 +1211,12 @@ sueltas solo para lo que cae (talar, viento fuerte, otoño).
 
 | LOD | Qué lleva | Tope | Real |
 |---|---|---|---|
-| 0 | casco 24 + ~15 hojas de 8 triángulos (3 puntos por lado: con menos, la hoja sale rombo) | 150 | 144 |
-| 1 | casco 24 + 6 hojas de 6 triángulos, 20 % más grandes | 60 | 60 |
-| 2 | solo el casco, 2 anillos de 4 (con 1 anillo es una bipirámide: rombo; con hojas se pasa de 20) | 20 | 16 |
+| 0 | 18 hojas de 8 triángulos (3 puntos por lado: con menos, la hoja sale rombo) | 150 | 144 |
+| 1 | 10 hojas de 6 triángulos, 20 % más grandes | 60 | 60 |
+| 2 | 3 hojas de 6, 60 % más grandes y a ~110° entre sí | 20 | 18 |
+
+Pendiente: con 3 hojas el LOD2 no da la masa del racimo; o se sube su
+tope (~48, 8 hojas) o el árbol pasa del LOD1 directo al impostor.
 
 En el racimo la hoja va sin lóbulos y más ancha (roble ×1,25, en punta
 ×1,6): con 150 triángulos entran ~9 hojas lobuladas y no tapan nada; los

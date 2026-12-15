@@ -158,8 +158,8 @@ const clusterBudget = [150, 60, 20];
 ///
 /// 1. Se descartan las hojas que no se ven desde afuera (rayos desde cada
 ///    hoja hacia 48 direcciones de Fibonacci; si todos chocan, no se ve).
-/// 2. Un casco elipsoidal chico y bajo tapa el hueco del centro.
-/// 3. Se quedan las hojas más expuestas hasta el tope de triángulos.
+/// 2. Se quedan las hojas más expuestas y repartidas hasta el tope de
+///    triángulos (sin casco: todo el tope va en hojas).
 ///
 /// Luz de racimo: la normal de cada vértice es 65 % la de la envolvente y
 /// 35 % la de la hoja; la oclusión (color) sale de la profundidad en la
@@ -180,10 +180,10 @@ ClusterLods buildCluster(LeafKind kind, int seed, {int candidates = 26, Vector3?
     // el meridiano; cada hoja tapa la base de la de abajo.
     final down = Vector3(0, -1, 0) - dir * (-dir.y);
     final tdown = down.length2 > 1e-6 ? down.normalized() : Vector3(1, 0, 0);
-    final axis = (dir * 0.62 + tdown * 0.78)..normalize();
+    final axis = (dir * 0.8 + tdown * 0.6)..normalize();
     final up = (dir - axis * axis.dot(dir))..normalize();
-    final size = 0.72 * (0.85 + 0.3 * rng.nextDouble());
-    all.add(LeafPlacement(dir * 0.5, axis, up, size));
+    final size = 0.85 * (0.85 + 0.3 * rng.nextDouble());
+    all.add(LeafPlacement(dir * 0.15, axis, up, size));
   }
   final center = Vector3(0, 0.1, 0);
   final radii = Vector3(0.95, 0.85, 0.95);
@@ -246,20 +246,17 @@ ClusterLods buildCluster(LeafKind kind, int seed, {int candidates = 26, Vector3?
     ..sort((a, b) => exposure[b].compareTo(exposure[a]));
   final visible = [for (final i in order) if (exposure[i] > 0.02) i];
 
-  MeshArrays lod(int budget, MeshArrays leafMesh, int shellSegs, int shellRings,
-      {double grow = 1, int? maxLeaves, double shell = 0.5}) {
+  // Sin casco (el dueño: «esa bola verde que está en medio… no»): todo
+  // el tope va en hojas que se tapan entre sí; el volumen lo da la luz.
+  MeshArrays lod(int budget, MeshArrays leafMesh, {double grow = 1, double spread = 0.55}) {
     final b = MeshBuilder();
-    // El casco crece en cada LOD: con menos hojas, él lleva la masa (la
-    // silueta de lejos tiene que ser la misma que la del LOD0).
-    appendShell(b, center, radii * shell, shellSegs, shellRings, base * 0.8);
     // Las hojas elegidas, repartidas: del orden de exposición, saltando
     // las que caen muy cerca de una ya puesta (silueta pareja).
     final picked = <int>[];
     var used = b.triangleCount;
-    for (final pass in [0.55, 0.0]) {
+    for (final pass in [spread, 0.0]) {
       for (final i in visible) {
         if (picked.contains(i)) continue;
-        if (maxLeaves != null && picked.length >= maxLeaves) break;
         if (used + leafMesh.triangleCount > budget) break;
         if (picked.any((k) => all[k].axis.dot(all[i].axis) > math.cos(pass))) continue;
         picked.add(i);
@@ -279,53 +276,23 @@ ClusterLods buildCluster(LeafKind kind, int seed, {int candidates = 26, Vector3?
   final wide = kind == LeafKind.oak ? 1.25 : 1.6;
   // En un racimo nadie mira una hoja sola: mejor muchas hojas simples
   // que pocas con lóbulos. Con 3 puntos por lado la hoja sigue redonda
-  // (con menos sale un rombo). LOD0: ~15 hojas de 8 triángulos.
+  // (con menos sale un rombo).
   final l0 = buildLeaf(leaf.detail(plain: true, samples: 3, widthScale: wide),
       petiole: 0, color: base, rib: const [0, 0.5, 1]);
   // LOD1: menos y más grandes, de 6 triángulos (de lejos).
   final l1 = buildLeaf(leaf.detail(plain: true, samples: 2, widthScale: wide),
       petiole: 0, color: base, rib: const [0, 0.5, 1]);
   return ClusterLods(
-    lod(clusterBudget[0], l0, 6, 2),
-    lod(clusterBudget[1], l1, 6, 2, grow: 1.2, shell: 0.7),
-    // LOD2: solo el casco, redondo (2 anillos de 4: 16 triángulos). Con
-    // un anillo es una bipirámide (rombo) y con hojas se pasa de 20.
-    lod(clusterBudget[2], l1, 4, 2, maxLeaves: 0, shell: 0.9),
+    // LOD0: ~18 hojas de 8 triángulos.
+    lod(clusterBudget[0], l0),
+    // LOD1: 10 hojas de 6, algo más grandes.
+    lod(clusterBudget[1], l1, grow: 1.2),
+    // LOD2: 3 hojas grandes de 6 (la masa de lejos).
+    // Repartidas a ~110° entre sí, para que cubran la forma.
+    lod(clusterBudget[2], l1, grow: 1.6, spread: 1.9),
     center,
     radii,
   );
-}
-
-/// Casco: elipsoide bajo de [segs] lados y [rings] anillos (con tapas):
-/// `2·segs·rings` triángulos. Normales de elipsoide.
-void appendShell(MeshBuilder b, Vector3 c, Vector3 r, int segs, int rings, Vector3 color) {
-  Vector3 normalOf(Vector3 q) =>
-      Vector3(q.x / (r.x * r.x), q.y / (r.y * r.y), q.z / (r.z * r.z))..normalize();
-  // Claro arriba y oscuro abajo, como el follaje que tapa.
-  int put(Vector3 q) => b.vertex(c + q, normalOf(q),
-      color * (0.6 + 0.45 * (q.y / r.y * 0.5 + 0.5)), SurfaceMark.leaves);
-  final top = put(Vector3(0, r.y, 0));
-  final bottom = put(Vector3(0, -r.y, 0));
-  final ringIds = <List<int>>[];
-  for (var j = 0; j < rings; j++) {
-    final lat = math.pi / 2 - math.pi * (j + 1) / (rings + 1);
-    ringIds.add([
-      for (var k = 0; k < segs; k++)
-        put(Vector3(r.x * math.cos(lat) * math.cos(k * 2 * math.pi / segs + j * 0.5),
-            r.y * math.sin(lat),
-            r.z * math.cos(lat) * math.sin(k * 2 * math.pi / segs + j * 0.5))),
-    ]);
-  }
-  for (var k = 0; k < segs; k++) {
-    final k1 = (k + 1) % segs;
-    b.triangle(top, ringIds[0][k1], ringIds[0][k]);
-    b.triangle(bottom, ringIds[rings - 1][k], ringIds[rings - 1][k1]);
-    for (var j = 0; j + 1 < rings; j++) {
-      b
-        ..triangle(ringIds[j][k], ringIds[j][k1], ringIds[j + 1][k])
-        ..triangle(ringIds[j][k1], ringIds[j + 1][k1], ringIds[j + 1][k]);
-    }
-  }
 }
 
 /// [n] direcciones repartidas parejo en la esfera (espiral de Fibonacci).
