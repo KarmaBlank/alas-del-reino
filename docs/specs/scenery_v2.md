@@ -1213,10 +1213,11 @@ sueltas solo para lo que cae (talar, viento fuerte, otoño).
 |---|---|---|---|
 | 0 | 18 hojas de 8 triángulos (3 puntos por lado: con menos, la hoja sale rombo) | 150 | 144 |
 | 1 | 10 hojas de 6 triángulos, 20 % más grandes | 60 | 60 |
-| 2 | 3 hojas de 6, 60 % más grandes y a ~110° entre sí | 20 | 18 |
 
-Pendiente: con 3 hojas el LOD2 no da la masa del racimo; o se sube su
-tope (~48, 8 hojas) o el árbol pasa del LOD1 directo al impostor.
+Sin LOD2 (decidido 2026-12-15: con 3 hojas no daba la forma): más lejos
+que el LOD1, el árbol pasa directo al impostor con fundido. El tope del
+LOD0 queda abierto hasta la etapa 4: si con el racimo puesto el árbol se
+ve ralo, sube a ~250–300 y van menos racimos por árbol.
 
 En el racimo la hoja va sin lóbulos y más ancha (roble ×1,25, en punta
 ×1,6): con 150 triángulos entran ~9 hojas lobuladas y no tapan nada; los
@@ -1224,4 +1225,34 @@ lóbulos quedan para la hoja suelta y la ramita. Cuesta ~130 ms por racimo
 (la visibilidad), una vez por variante en un isolate.
 
 Fotos: `raygeas_arboles/etapas/etapa2_*.png` (render aislado fuera del
+juego).
+
+### 26.3 El esqueleto de ramas (`branch_skeleton.dart`)
+
+Colonización del espacio (Runions et al., 2007), con semilla:
+
+1. 450 atractores al azar dentro del elipsoide de la copa (roble: centro
+   a 4,7, radios 3,1 × 2,3 × 3,1; copa desde 2,3).
+2. El tronco sube derecho (leve desvío por semilla) hasta que un
+   atractor queda a menos de la influencia (2,4).
+3. Cada vuelta, cada atractor tira del nodo más cercano dentro de su
+   influencia; el nodo crece un paso (0,32) hacia el promedio de esas
+   direcciones más un tropismo hacia arriba (0,12); los atractores a
+   menos de 0,7 de un nodo se borran.
+4. Suavizado de Laplace (3 pasadas) de los tramos: sin él, zigzag.
+   Después se sacan los nodos de tramos casi rectos (giro < 12°, hasta 4
+   seguidos): menos anillos.
+5. Grosor por la regla de Leonardo da Vinci desde las puntas (0,034):
+   r_padre^2,5 = Σ r_hijo^2,5. El pie se ensancha hasta ×1,9 en el último
+   0,9 de alto (contrafuertes).
+6. Raíces (5): Σ r^2,5 = r_tronco^2,5, cada una arranca más gruesa y alta
+   dentro del tronco (se funde con el ensanche), baja pegada al suelo y
+   se hunde.
+
+Malla: un tubo por tramo, 7 lados si r > 0,12, 5 si r > 0,05, 3 si no;
+la rama que sigue al padre comparte su anillo, las laterales nacen con
+anillo propio; puntas cerradas en pico. Roble: ~120–145 nodos, ~50
+puntas (ahí van los racimos, §26.4), 1 200–1 330 triángulos, ~15–40 ms.
+
+Fotos: `raygeas_arboles/etapas/etapa3_*.png` (render aislado fuera del
 juego).

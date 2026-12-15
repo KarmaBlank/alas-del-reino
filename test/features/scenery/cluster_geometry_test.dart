@@ -41,12 +41,11 @@ void main() {
       test('${k.name}: cada LOD en su tope y con menos que el anterior', () {
         for (var seed = 1; seed <= 4; seed++) {
           final c = buildCluster(k, seed);
-          final n = [c.lod0.triangleCount, c.lod1.triangleCount, c.lod2.triangleCount];
-          for (var l = 0; l < 3; l++) {
+          final n = [c.lod0.triangleCount, c.lod1.triangleCount];
+          for (var l = 0; l < 2; l++) {
             expect(n[l], lessThanOrEqualTo(clusterBudget[l]), reason: 'lod$l');
           }
           expect(n[0], greaterThan(n[1]));
-          expect(n[1], greaterThan(n[2]));
           // LOD0 aprovecha casi todo el tope (hojas, no casco solo).
           expect(n[0], greaterThan(clusterBudget[0] * 0.8));
         }

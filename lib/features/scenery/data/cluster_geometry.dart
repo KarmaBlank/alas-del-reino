@@ -139,17 +139,19 @@ void appendStem(MeshBuilder b, Vector3 a, Vector3 z, double r, Vector3 color) {
   }
 }
 
-/// Un racimo fusionado en 3 detalles (§26.2).
+/// Un racimo fusionado en 2 detalles (§26.2). Más lejos, el árbol pasa
+/// directo al impostor (con fundido).
 class ClusterLods {
-  ClusterLods(this.lod0, this.lod1, this.lod2, this.center, this.radii);
-  final MeshArrays lod0, lod1, lod2;
+  ClusterLods(this.lod0, this.lod1, this.center, this.radii);
+  final MeshArrays lod0, lod1;
 
   /// La envolvente (elipsoide) del racimo, para la luz y el casco.
   final Vector3 center, radii;
 }
 
-/// Topes de triángulos por detalle (§26.2).
-const clusterBudget = [150, 60, 20];
+/// Topes de triángulos por detalle (§26.2). El del LOD0 se revisa en la
+/// etapa 4, con el racimo puesto en el árbol.
+const clusterBudget = [150, 60];
 
 /// Un racimo de hoja ancha (§26.2): una bola de hojas que salen del
 /// centro como una alcachofa abierta, en direcciones de filotaxis sobre
@@ -248,13 +250,13 @@ ClusterLods buildCluster(LeafKind kind, int seed, {int candidates = 26, Vector3?
 
   // Sin casco (el dueño: «esa bola verde que está en medio… no»): todo
   // el tope va en hojas que se tapan entre sí; el volumen lo da la luz.
-  MeshArrays lod(int budget, MeshArrays leafMesh, {double grow = 1, double spread = 0.55}) {
+  MeshArrays lod(int budget, MeshArrays leafMesh, {double grow = 1}) {
     final b = MeshBuilder();
     // Las hojas elegidas, repartidas: del orden de exposición, saltando
     // las que caen muy cerca de una ya puesta (silueta pareja).
     final picked = <int>[];
     var used = b.triangleCount;
-    for (final pass in [spread, 0.0]) {
+    for (final pass in [0.55, 0.0]) {
       for (final i in visible) {
         if (picked.contains(i)) continue;
         if (used + leafMesh.triangleCount > budget) break;
@@ -287,9 +289,6 @@ ClusterLods buildCluster(LeafKind kind, int seed, {int candidates = 26, Vector3?
     lod(clusterBudget[0], l0),
     // LOD1: 10 hojas de 6, algo más grandes.
     lod(clusterBudget[1], l1, grow: 1.2),
-    // LOD2: 3 hojas grandes de 6 (la masa de lejos).
-    // Repartidas a ~110° entre sí, para que cubran la forma.
-    lod(clusterBudget[2], l1, grow: 1.6, spread: 1.9),
     center,
     radii,
   );

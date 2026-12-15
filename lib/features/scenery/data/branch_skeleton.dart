@@ -1,0 +1,335 @@
+import 'dart:math' as math;
+
+import 'package:vector_math/vector_math.dart';
+
+import 'mesh_arrays.dart';
+
+/// Parámetros del esqueleto de un árbol (`scenery_v2.md` §26.3).
+class SkeletonParams {
+  const SkeletonParams({
+    required this.height,
+    required this.crownBottom,
+    required this.crownCenter,
+    required this.crownRadii,
+    this.attractors = 450,
+    this.step = 0.32,
+    this.influence = 2.4,
+    this.kill = 0.7,
+    this.tipRadius = 0.034,
+    this.roots = 5,
+    this.upward = 0.12,
+  });
+
+  /// Alto total aproximado y dónde empieza la copa.
+  final double height, crownBottom;
+
+  /// La envolvente de la copa (elipsoide): adentro van los atractores.
+  final Vector3 crownCenter, crownRadii;
+
+  /// Colonización del espacio (Runions et al., 2007): cuántos puntos
+  /// atractores, el largo de cada paso, el radio de influencia (un
+  /// atractor tira del nodo más cercano dentro de él) y el de muerte (el
+  /// atractor alcanzado se borra).
+  final int attractors;
+  final double step, influence, kill;
+
+  /// Grosor de las puntas; el resto sale de la regla de Leonardo.
+  final double tipRadius;
+
+  /// Raíces que se abren al pie.
+  final int roots;
+
+  /// Tropismo: cuánto tira hacia arriba cada paso.
+  final double upward;
+
+  /// Roble de la referencia: copa ancha y baja.
+  static final oak = SkeletonParams(
+    height: 7,
+    crownBottom: 2.3,
+    crownCenter: Vector3(0, 4.7, 0),
+    crownRadii: Vector3(3.1, 2.3, 3.1),
+  );
+}
+
+/// Un nodo del esqueleto: posición, padre (−1 la raíz) y radio.
+class BranchNode {
+  BranchNode(this.p, this.parent);
+  final Vector3 p;
+  int parent;
+  double radius = 0;
+  final children = <int>[];
+}
+
+/// El esqueleto: nodos en árbol más las raíces aparte.
+class Skeleton {
+  Skeleton(this.nodes, this.roots);
+  final List<BranchNode> nodes;
+
+  /// Cada raíz: puntos del pie hacia afuera, con su radio.
+  final List<List<(Vector3, double)>> roots;
+
+  /// Las puntas (nodos sin hijos): donde van los racimos (§26.4).
+  Iterable<int> get tips sync* {
+    for (var i = 0; i < nodes.length; i++) {
+      if (nodes[i].children.isEmpty) yield i;
+    }
+  }
+}
+
+/// Crece el esqueleto por colonización del espacio (§26.3):
+///
+/// 1. Atractores al azar (con [seed]) dentro del elipsoide de la copa.
+/// 2. El tronco sube derecho desde el pie hasta que algún atractor queda
+///    a menos de `influence` de la punta.
+/// 3. Cada vuelta: cada atractor elige el nodo más cercano dentro de su
+///    influencia; cada nodo elegido crece un paso hacia el promedio de
+///    las direcciones a sus atractores (más un poco de tropismo hacia
+///    arriba); los atractores a menos de `kill` de un nodo se borran.
+/// 4. Se simplifican los tramos casi rectos (menos anillos, menos
+///    triángulos) y el grosor sale de la regla de Leonardo da Vinci:
+///    r_padre^2,5 = Σ r_hijo^2,5, desde las puntas.
+/// 5. Raíces que se abren al pie, con la misma regla (su suma da el
+///    tronco).
+Skeleton growSkeleton(SkeletonParams s, int seed) {
+  final rng = math.Random(seed);
+  // 1) Atractores.
+  final pts = <Vector3>[];
+  while (pts.length < s.attractors) {
+    final q = Vector3(rng.nextDouble() * 2 - 1, rng.nextDouble() * 2 - 1,
+        rng.nextDouble() * 2 - 1);
+    if (q.length2 > 1) continue;
+    final p = s.crownCenter + Vector3(q.x * s.crownRadii.x, q.y * s.crownRadii.y,
+        q.z * s.crownRadii.z);
+    if (p.y < s.crownBottom) continue;
+    pts.add(p);
+  }
+  // 2) El tronco, derecho (con un leve desvío por semilla).
+  final nodes = <BranchNode>[BranchNode(Vector3.zero(), -1)];
+  final lean = Vector3((rng.nextDouble() - 0.5) * 0.08, 1, (rng.nextDouble() - 0.5) * 0.08)
+    ..normalize();
+  bool near(Vector3 p) => pts.any((a) => a.distanceTo(p) < s.influence);
+  while (!near(nodes.last.p) && nodes.last.p.y < s.height) {
+    final n = BranchNode(nodes.last.p + lean * s.step, nodes.length - 1);
+    nodes[n.parent].children.add(nodes.length);
+    nodes.add(n);
+  }
+  // 3) Colonización.
+  final up = Vector3(0, 1, 0);
+  for (var iter = 0; iter < 200 && pts.isNotEmpty; iter++) {
+    final pull = <int, Vector3>{};
+    for (final a in pts) {
+      var best = -1;
+      var bd = s.influence;
+      for (var i = 0; i < nodes.length; i++) {
+        final d = nodes[i].p.distanceTo(a);
+        if (d < bd) {
+          bd = d;
+          best = i;
+        }
+      }
+      if (best < 0) continue;
+      final dir = (a - nodes[best].p)..normalize();
+      pull.update(best, (v) => v + dir, ifAbsent: () => dir);
+    }
+    if (pull.isEmpty) break;
+    var grew = false;
+    for (final MapEntry(key: i, value: v) in pull.entries) {
+      final d = (v.normalized() + up * s.upward)..normalize();
+      final p = nodes[i].p + d * s.step;
+      // Dos atractores opuestos pueden dejar el nodo quieto: no repite.
+      if (nodes.any((n) => n.p.distanceTo(p) < s.step * 0.3)) continue;
+      nodes[i].children.add(nodes.length);
+      nodes.add(BranchNode(p, i));
+      grew = true;
+    }
+    pts.removeWhere((a) => nodes.any((n) => n.p.distanceTo(a) < s.kill));
+    if (!grew) break;
+  }
+  // 4) Grosor por Leonardo (de las puntas al pie).
+  for (var i = nodes.length - 1; i >= 0; i--) {
+    final n = nodes[i];
+    if (n.children.isEmpty) {
+      n.radius = s.tipRadius;
+    } else {
+      var sum = 0.0;
+      for (final c in n.children) {
+        sum += math.pow(nodes[c].radius, 2.5);
+      }
+      n.radius = math.pow(sum, 1 / 2.5).toDouble();
+    }
+  }
+  // Suavizado (Laplace) de los tramos: la colonización deja zigzag. Cada
+  // nodo de un tramo se acerca al promedio de su padre y su hijo.
+  for (var pass = 0; pass < 3; pass++) {
+    final moved = [for (final n in nodes) n.p.clone()];
+    for (var i = 1; i < nodes.length; i++) {
+      final n = nodes[i];
+      if (n.children.length != 1 || n.p.y < s.crownBottom * 0.8) continue;
+      final avg = (nodes[n.parent].p + nodes[n.children.first].p) * 0.5;
+      moved[i] = n.p * 0.4 + avg * 0.6;
+    }
+    for (var i = 0; i < nodes.length; i++) {
+      nodes[i].p.setFrom(moved[i]);
+    }
+  }
+  final simple = _simplify(nodes);
+  // El pie se ensancha hacia las raíces (contrafuertes).
+  for (final n in simple) {
+    if (n.p.y < 0.9) {
+      final k = 1 - n.p.y / 0.9;
+      n.radius *= 1 + 0.9 * k * k;
+    }
+  }
+  // 5) Raíces: Σ r^2,5 = r_tronco^2,5.
+  final trunkR = nodes[0].radius;
+  final rr = trunkR * math.pow(s.roots, -1 / 2.5);
+  final roots = <List<(Vector3, double)>>[];
+  final turn = rng.nextDouble() * 2 * math.pi;
+  for (var k = 0; k < s.roots; k++) {
+    final a = turn + (k + 0.3 * (rng.nextDouble() - 0.5)) * 2 * math.pi / s.roots;
+    final out = Vector3(math.cos(a), 0, math.sin(a));
+    final reach = trunkR * (3.2 + 1.2 * rng.nextDouble());
+    // Nace gruesa y alta, dentro del tronco; baja pegada al suelo y se
+    // hunde (un contrafuerte, no un palo clavado).
+    roots.add([
+      // (Arranca más gruesa que su parte de Leonardo: se funde con el
+      // ensanche del pie.)
+      (out * (trunkR * 0.3) + Vector3(0, trunkR * 2.6, 0), rr * 2.2),
+      (out * (trunkR * 1.15) + Vector3(0, trunkR * 0.9, 0), rr * 1.5),
+      (out * (trunkR * 2.0) + Vector3(0, trunkR * 0.25, 0), rr * 0.9),
+      (out * reach + Vector3(0, -trunkR * 0.35, 0), rr * 0.3),
+    ]);
+  }
+  return Skeleton(simple, roots);
+}
+
+/// Saca los nodos de tramos casi rectos (un hijo, giro < 12°), hasta 4
+/// pasos seguidos: el árbol se ve igual con muchos menos anillos.
+List<BranchNode> _simplify(List<BranchNode> nodes) {
+  final keep = List<bool>.filled(nodes.length, true);
+  final run = List<int>.filled(nodes.length, 0);
+  for (var i = 1; i < nodes.length; i++) {
+    final n = nodes[i];
+    if (n.children.length != 1) continue;
+    final par = nodes[n.parent], child = nodes[n.children.first];
+    final a = (n.p - par.p).normalized(), b = (child.p - n.p).normalized();
+    final pr = keep[n.parent] ? 0 : run[n.parent];
+    if (a.dot(b) > math.cos(12 * math.pi / 180) && pr < 4) {
+      keep[i] = false;
+      run[i] = pr + 1;
+    }
+  }
+  // Rearmado: cada nodo guardado cuelga del primer antepasado guardado.
+  final index = <int, int>{};
+  final out = <BranchNode>[];
+  for (var i = 0; i < nodes.length; i++) {
+    if (!keep[i]) continue;
+    var par = nodes[i].parent;
+    while (par >= 0 && !keep[par]) {
+      par = nodes[par].parent;
+    }
+    final n = BranchNode(nodes[i].p, par < 0 ? -1 : index[par]!)
+      ..radius = nodes[i].radius;
+    index[i] = out.length;
+    if (n.parent >= 0) out[n.parent].children.add(out.length);
+    out.add(n);
+  }
+  return out;
+}
+
+/// Lados del tubo según el grosor (lo fino, con menos).
+int _sides(double r) => r > 0.12 ? 7 : (r > 0.05 ? 5 : 3);
+
+/// La malla de corteza del esqueleto (§26.3): un tubo por tramo. La rama
+/// que sigue al padre (la más gruesa) comparte su anillo; las demás
+/// nacen con un anillo propio dentro del padre. Color de corteza, más
+/// oscuro al pie.
+MeshArrays buildSkeletonMesh(Skeleton sk, {Vector3? bark}) {
+  final color = bark ?? Vector3(0.36, 0.22, 0.13);
+  final b = MeshBuilder();
+  final nodes = sk.nodes;
+  Vector3 tint(Vector3 p) => color * (0.75 + 0.25 * (p.y / 2).clamp(0.0, 1.0));
+  Vector3 dirOf(int i) {
+    final n = nodes[i];
+    final d = Vector3.zero();
+    if (n.parent >= 0) d.add((n.p - nodes[n.parent].p).normalized());
+    if (n.children.isNotEmpty) {
+      var main = n.children.first;
+      for (final c in n.children) {
+        if (nodes[c].radius > nodes[main].radius) main = c;
+      }
+      d.add((nodes[main].p - n.p).normalized());
+    }
+    return d.length2 > 1e-8 ? d.normalized() : Vector3(0, 1, 0);
+  }
+
+  List<int> ring(Vector3 c, Vector3 d, double r, int sides) {
+    final t0 = d.x.abs() < 0.9 ? Vector3(1, 0, 0) : Vector3(0, 0, 1);
+    final e1 = (t0 - d * d.dot(t0))..normalize();
+    final e2 = d.cross(e1)..normalize();
+    return [
+      for (var k = 0; k < sides; k++)
+        () {
+          final a = k * 2 * math.pi / sides;
+          final o = e1 * math.cos(a) + e2 * math.sin(a);
+          return b.vertex(c + o * r, o, tint(c), SurfaceMark.bark);
+        }(),
+    ];
+  }
+
+  void tube(List<int> lo, List<int> hi) {
+    // Mismo número de lados (el del tramo).
+    final s = lo.length;
+    for (var k = 0; k < s; k++) {
+      final k1 = (k + 1) % s;
+      // Antihorario visto desde afuera: (lo[k1] − lo[k]) × (hi[k] − lo[k])
+      // apunta hacia afuera.
+      b
+        ..triangle(lo[k], lo[k1], hi[k])
+        ..triangle(lo[k1], hi[k1], hi[k]);
+    }
+  }
+
+  // Anillo de cada nodo, con los lados de su grosor.
+  final rings = <int, List<int>>{};
+  for (var i = 0; i < nodes.length; i++) {
+    rings[i] = ring(nodes[i].p, dirOf(i), nodes[i].radius, _sides(nodes[i].radius));
+  }
+  for (var i = 1; i < nodes.length; i++) {
+    final n = nodes[i], par = nodes[n.parent];
+    var main = par.children.first;
+    for (final c in par.children) {
+      if (nodes[c].radius > nodes[main].radius) main = c;
+    }
+    final sides = _sides(n.radius);
+    // La que sigue al padre usa su anillo si tiene los mismos lados; si
+    // no (o es una rama lateral), un anillo propio en el padre.
+    final lo = i == main && rings[n.parent]!.length == sides
+        ? rings[n.parent]!
+        : ring(par.p, (n.p - par.p).normalized(), n.radius, sides);
+    tube(lo, rings[i]!);
+    // La punta, cerrada en un pico corto.
+    if (n.children.isEmpty) {
+      final tip = b.vertex(n.p + (n.p - par.p).normalized() * n.radius * 2,
+          (n.p - par.p).normalized(), tint(n.p), SurfaceMark.bark);
+      final r = rings[i]!;
+      for (var k = 0; k < r.length; k++) {
+        b.triangle(r[k], r[(k + 1) % r.length], tip);
+      }
+    }
+  }
+  // Raíces: tubos de 5 lados que se afinan y se hunden.
+  for (final root in sk.roots) {
+    List<int>? prev;
+    for (var j = 0; j < root.length; j++) {
+      final (p, r) = root[j];
+      final d = j + 1 < root.length
+          ? (root[j + 1].$1 - p).normalized()
+          : (p - root[j - 1].$1).normalized();
+      final cur = ring(p, d, r, 5);
+      if (prev != null) tube(prev, cur);
+      prev = cur;
+    }
+  }
+  return b.build();
+}
