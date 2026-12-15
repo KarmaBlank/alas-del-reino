@@ -722,7 +722,7 @@ class ColossusController {
             ground,
             flies: kind.realm == TitanRealm.cielo,
             seaRadius: _radius,
-            waterY: kind.plazaY * kind.scale - 5,
+            waterY: kind.waterY,
             speed: ColossusPlan.speed * kind.form.speedScale,
             start: start,
             scale: kind.scale,
@@ -1468,6 +1468,9 @@ class ColossusController {
         final long = (k.shellL * 2 + d.neck + d.head + d.tail) * k.scale;
         final span = f.archetype == TitanArchetype.skyRay && f.generated
             ? k.shellW * 2.15 * 2 * k.scale
+            : f.archetype == TitanArchetype.islandCrab && f.generated
+            // Las patas abiertas alrededor del caparazón.
+            ? (k.shellW * k.plaza * 1.8 + 110) * 2 * k.scale
             : k.shellW * 2 * k.scale;
         final extent = math.max(long, span);
         // Los de mar: lo que asoma es bajo; más cerca.

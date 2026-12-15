@@ -89,7 +89,7 @@ class ColossusCollider {
 
   double? deckHeight(double x, double z) {
     final s = _s;
-    if (kind.radial(x / s, z / s) > walkable) return null;
+    if (kind.radial(x / s, z / s) > kind.form.walkable) return null;
     final top = kind.shellTop(x / s, z / s);
     return top == null ? null : top * s + skin;
   }
@@ -108,6 +108,7 @@ class ColossusCollider {
     final l = pose.toLocal(p);
     final s = _s;
     final u = kind.radial(l.x / s, l.z / s);
+    final edge = kind.form.edge;
     var f = u <= edge ? 1.0 : edge / u;
     if (f == 1 && !inHead(p)) return null;
     for (var k = 0; k < 60; k++) {
@@ -278,7 +279,9 @@ class ColossusCollider {
     }
 
     // Patas: muslo y pierna (el hueso va por su Y).
-    for (var k = 0; k < 4; k++) {
+    // (Los sin patas usan esas articulaciones de vértebras: el cuerpo ya
+    // es sólido por el lomo.)
+    for (var k = 0; k < (kind.dims.legless ? 0 : 4); k++) {
       final th = ColossusShape.thigh(k), sh = th + 1;
       bone(at(th), at(sh), 26 * s);
       bone(at(sh), at(sh) + axis(sh, 1) * (kind.dims.lower * s), 28 * s);

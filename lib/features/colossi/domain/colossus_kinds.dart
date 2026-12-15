@@ -209,6 +209,12 @@ enum ColossusKind {
   /// Altura de la plaza (marco del cuerpo, escala 1).
   double get plazaY => rimY + (topY - rimY) * profile(plaza);
 
+  /// Los de mar: el agua en el marco del cuerpo ya escalado (la plaza
+  /// asoma 5 u; el cangrejo lleva la isla alta, sobre su caparazón).
+  double get waterY =>
+      plazaY * scale -
+      (form.archetype == TitanArchetype.islandCrab && form.generated ? 48 : 5);
+
   /// Las especies de [realm], en orden.
   /// (En un planeta generado, solo las que tiene: `TitanForms.kindsOf`.)
   static List<ColossusKind> of(TitanRealm realm) => TitanForms.kindsOf(realm);
