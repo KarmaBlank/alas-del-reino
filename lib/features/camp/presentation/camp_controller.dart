@@ -869,7 +869,9 @@ class CampController implements InventoryUiModel {
     _up = rider.up;
     _fwd.setFrom(rider.forward);
     _onFoot = !ride.mounted && !ride.mounting;
-    _grounded = _onFoot && rider.isGrounded && !rider.inWater;
+    // Vadeando (agua de la rodilla al pecho) sigue de pie, con el arma en
+    // la mano; solo nadando se guarda (`pesca_y_cocina.md` §5.4.2).
+    _grounded = _onFoot && rider.isGrounded && !rider.afloat;
     // Deslizando: polvo o pasto que salta de los pies (`flight.md`).
     if (_onFoot && rider.sliding && rider.isGrounded) {
       _slideDust -= dt;
@@ -884,7 +886,7 @@ class CampController implements InventoryUiModel {
     final gate = InteractPicker.gate(
       onFoot: _onFoot,
       grounded: rider.isGrounded,
-      inWater: rider.inWater,
+      inWater: rider.afloat,
     );
     _pickOwn = gate.own;
     barDimmed.value = !_grounded;
@@ -1465,6 +1467,7 @@ class CampController implements InventoryUiModel {
   SwingTool? get _swingTool => swingTools[_inHand?.id];
   bool get _placing =>
       _grounded &&
+      !game.localState.rider.inWater &&
       !open.value &&
       _inHand != null &&
       (_inHand!.def.kind == ItemKind.placeable || _seedInHand);

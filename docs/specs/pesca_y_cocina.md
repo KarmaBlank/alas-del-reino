@@ -863,8 +863,8 @@ arriba (la pose de nado lo echaba 63° adelante).
   la altura del pecho; la cabeza y los hombros, fuera, con los ojos
   ~0,14 u sobre el agua.
 - **Vadear**: si el agua tiene menos de 0,30 u de hondo, caminas por el
-  fondo (más lento, como siempre en el agua). Al hacerse honda, empiezas
-  a flotar.
+  fondo. Al hacerse honda, empiezas a flotar. Desde el 2026-12-15, con
+  tres estados e histéresis (§5.4.2).
 - **Sin saltos**: entre caminar por el fondo y flotar, la altura sigue
   un resorte de 8/s. Al caer al agua, baja suave desde la superficie.
 - `FlightState.afloat`: flota (los pies no tocan el fondo). Viaja por
@@ -873,6 +873,58 @@ arriba (la pose de nado lo echaba 63° adelante).
 - Solo el viajero a pie: las monturas (sus `FlightTuning` de
   `mount_tuning.dart`) y el ave siguen igual. Lo enciende
   `FlightTuning.traveler` (`swimDepth` 0,30 y `freeSwim`).
+
+### 5.4.2 Caminar, vadear y nadar (2026-12-15, pedido del dueño)
+
+Prueba del dueño: «en agua poco honda da saltitos y guarda el arma, pero
+no nada». Había dos causas:
+
+- Cualquier agua, aun a los tobillos, contaba como «en el agua». Con eso
+  se apagaban la barra y las herramientas.
+- Flotar o no lo decidía una sola muestra de hondura por cuadro. En una
+  orilla despareja `afloat` cambiaba sin parar: el viajero subía y bajaba
+  (los saltitos) y guardaba y sacaba el arma.
+
+**Tres estados según la hondura bajo los pies** (`WaterStance`,
+`wade_stance.dart`). El cuerpo mide ~0,49 u: la rodilla está a 0,10 u
+del suelo y el pecho a 0,30 u.
+
+| Estado | Hondura | Cómo va |
+|---|---|---|
+| Caminar | bajo la rodilla | como en seco (× 0,9) |
+| Vadear | de la rodilla al pecho | por el fondo, × 0,7; arma en la mano, puede pelear |
+| Nadar | sobre el pecho | flota (§5.4), × 0,55; recién ahí guarda el arma |
+
+- **Histéresis**: se entra a vadear con más de 0,11 u y se sale con menos
+  de 0,08 u; a nadar con más de 0,32 u y se sale con menos de 0,26 u.
+- **Tiempo mínimo**: 0,5 s en cada estado antes de cambiar.
+- **Hondura de verdad**: el promedio de cinco muestras del fondo (bajo
+  los pies y a 0,08 u adelante, atrás y a los lados), suavizado a 3 /s.
+- **Agua honda de golpe** (> 0,6 u, al caer o meterse): nada en el acto,
+  sin esperar al suavizado. Si no, bajaba al fondo y volvía a subir.
+- `afloat` es «nadar». Antes era «el agua pasa la altura de flotar» en
+  cada cuadro. Al salir de un buceo a la superficie, nada.
+- **De pie vadeando**: la barra, las herramientas, la espada y las
+  interacciones siguen como en seco. Lo que se pone en el suelo (fogata,
+  semillas, piezas) sigue pidiendo tierra seca.
+- Brazadas (`audio.md` §10.11) solo nadando. El HUD de depuración dice
+  «Vadeando».
+- Solo el viajero a pie (`FlightTuning.freeSwim`). Las monturas
+  siguen igual.
+- **Pruebas** (`wade_stance_test.dart`):
+  - los tres estados y la histéresis;
+  - el tiempo mínimo;
+  - vadeando, por el fondo y × 0,7;
+  - al caer en agua honda, nada sin tocar el fondo;
+  - en un fondo en serrucho (± 6–8 cm cada 0,4 u) justo en el borde
+    rodilla/vadeo y en el borde vadeo/nado, caminando 8 s no cambia de
+    estado ni de flotar;
+  - entrando por una rampa con serrucho, cambia una sola vez por borde.
+- **Fotos** (`--foto-vadeo <carpeta>`): busca una costa de mar que baje de
+  a poco y pone al viajero con la espada en la playa a ras del mar, con el
+  agua al tobillo, a la rodilla, a la cintura y nadando. Las fotos son de
+  costado, a la altura de las piernas. Después camina del seco al hondo y
+  vuelve, anotando cada cambio de estado.
 
 ### 5.5 Bucear a pie (2026-12-09, pedido del dueño)
 

@@ -1074,3 +1074,33 @@ todo esto se suma solo en el mar y cerca de la cámara.
   noche, costa, nado, tráiler con `--fotos`). Arriba del agua no cambia
   nada; las manchas blancas de la costa son la espuma de las crestas, que
   se mueve (están también antes).
+
+## 17. Las olas no tapan las playas (2026-12-15, pedido del dueño)
+
+Pasaba en las costas que dan al mar abierto (oleaje 1). La marejada sube
+hasta ±1,17 u, o ±2,4 u con tormenta, y tapaba toda playa más baja que
+eso: la arena a 0,15 u quedaba bajo el agua dibujada. La física, en
+cambio, ponía al viajero sobre la arena, así que se lo veía parado sobre
+el agua.
+
+- **Se apaga con la hondura del lugar.** Es la misma cuenta en
+  `water.fmat`, con `seabed`, y en la física (`PlanetFlightWorld._natural`):
+  - el oleaje se multiplica por `SeaWaves.shore(hondura)`, una curva
+    suave de 0 a 3 u: ~0,03 a 0,3 u de hondura, 0,5 a 1,5 u y entera
+    desde 3 u;
+  - además, la marejada nunca pasa de la mitad de la hondura
+    (`shoreCap`). En calma la curva ya lo cumple; con tormenta, el tope
+    recorta la cresta en lo bajo.
+- La ola que rompe (§15) tampoco pasa de media hondura.
+- El fragmento usa el oleaje ya apagado (`swell_amount`): sobre lo bajo,
+  el agua también se ve más calma.
+- En tierra, con hondura ≤ 0, el mar queda a nivel. Ya nunca sube sobre
+  una playa a ras del mar.
+- **Prueba** (`terrain_test.dart`): en 30 puntos de mar abierto con menos
+  de 1,5 u de hondura, en calma y con tormenta, el agua de la física
+  nunca sube más que media hondura.
+- **Fotos** (`--foto-vadeo`, vista `1b_playa_con_oleaje`):
+  - una playa con oleaje 1 y la arena a 0,15 u: el agua queda bajo la
+    arena;
+  - la marejada llega a ±0,02 u a 1 u de la orilla, a ±0,12 u a 2 u y
+    a ±0,5 u a 4 u. Antes llegaba a ±1,17 u en todas partes.

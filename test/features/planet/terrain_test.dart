@@ -5,6 +5,7 @@ import 'package:alas_del_reino/features/planet/data/ocean_builder.dart';
 import 'package:alas_del_reino/features/planet/data/terrain_patch_builder.dart';
 import 'package:alas_del_reino/features/planet/domain/biome.dart';
 import 'package:alas_del_reino/features/planet/domain/planet_config.dart';
+import 'package:alas_del_reino/features/planet/domain/sea_waves.dart';
 import 'package:alas_del_reino/features/planet/domain/terrain_lod.dart';
 import 'package:alas_del_reino/features/planet/domain/terrain_sampler.dart';
 import 'package:alas_del_reino/features/world/data/planet_flight_world.dart';
@@ -286,6 +287,46 @@ void main() {
         expect(range(d), 0);
       }
       expect(sea.map(range).reduce(math.max), greaterThan(0.1));
+    });
+
+    test('sobre lo bajo las olas no tapan la playa (water.md §17)', () {
+      expect(SeaWaves.shore(0), 0);
+      expect(SeaWaves.shore(-1), 0);
+      expect(SeaWaves.shore(3), 1);
+      expect(SeaWaves.shore(1.5), closeTo(0.5, 1e-9));
+      // En calma la ola apagada no pasa la mitad de la hondura (con
+      // tormenta la recorta [SeaWaves.shoreCap]).
+      final calm = SeaWaves.calm();
+      for (var d = 0.0; d <= 3; d += 0.05) {
+        expect(calm.maxHeight * SeaWaves.shore(d), lessThan(0.5 * d + 1e-9),
+            reason: 'hondura $d');
+      }
+      // La física igual: agua de menos de 1,5 u en el mar abierto, en
+      // calma y con tormenta, nunca sube más de media hondura.
+      final world = PlanetFlightWorld(sampler);
+      final r = config.radius;
+      final rng = math.Random(9);
+      var found = 0;
+      for (var i = 0; i < 400000 && found < 30; i++) {
+        final d = Vector3(rng.nextDouble() * 2 - 1, rng.nextDouble() * 2 - 1,
+            rng.nextDouble() * 2 - 1);
+        if (d.length2 < 0.01 || d.length2 > 1) continue;
+        d.normalize();
+        final depth = -sampler.elevation(d.x, d.y, d.z) * config.maxElevation;
+        if (depth <= 0 || depth > 1.5) continue;
+        if (sampler.swell(d.x, d.y, d.z) < 0.2) continue;
+        found++;
+        for (final s in [0.0, 1.0]) {
+          world.waves.storm = s;
+          for (var t = 0.0; t < 20; t += 0.5) {
+            world.time = t;
+            expect(world.surfaceRadius(d) - r, lessThan(0.5 * depth + 1e-6),
+                reason: 'hondura $depth, tormenta $s');
+          }
+        }
+      }
+      world.waves.storm = 0;
+      expect(found, greaterThan(0), reason: 'agua baja con oleaje');
     });
 
     test('el casquete del mar calcula su oleaje rápido', () {

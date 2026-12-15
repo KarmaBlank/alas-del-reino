@@ -63,6 +63,19 @@ class SeaWaves {
     (Vector3(-0.55, 0.25, 0.8), 6.8, 0.05, 3.8),
   ];
 
+  /// Cuánto queda de la marejada sobre [depth] u de agua (`water.md` §17):
+  /// 0 en la orilla, ~0,03 a 0,3 u, 0,5 a 1,5 u, 1 desde 3 u. Igual que
+  /// `water.fmat` (`shore`): así lo que se ve y lo que flota coinciden y
+  /// el agua nunca sube sobre una playa a ras del mar.
+  static double shore(double depth) {
+    final t = (depth / 3).clamp(0.0, 1.0);
+    return t * t * (3 - 2 * t);
+  }
+
+  /// Lo más que sube el mar sobre [depth] u de agua: la mitad. En calma
+  /// [shore] ya lo cumple; con tormenta recorta la cresta en lo bajo.
+  static double shoreCap(double depth) => 0.5 * math.max(depth, 0.0);
+
   final List<SeaWave> waves;
 
   /// Las ondas de lo que toca el agua (estelas, chapuzones; `water.md`

@@ -159,20 +159,27 @@ vertex {
     AddWave(p, up, material_params.wave_dir7, material_params.wave_par7, h, grad, slide);
     // En lagos y cerca de la costa la marejada se apaga; también lejos de
     // la cámara (ahí la malla es tosca y las olas se veían dentadas).
-    float calm = swell *
+    // Sobre lo bajo las olas se apagan con la hondura (`water.md` §17,
+    // `SeaWaves.shore`): a 0,3 u casi nada, a 3 u enteras. Con tormenta,
+    // además, la cresta no pasa la mitad de la hondura (`shoreCap`). Si
+    // no, el agua subía sobre las playas a ras del mar y se veía gente
+    // parada en ella.
+    float bed = max(seabed, 0.0);
+    float shore = smoothstep(0.0, 3.0, bed);
+    float calm = swell * shore *
         (1.0 - smoothstep(70.0, 260.0, distance(p, material_params.camera_pos)));
-    h *= calm;
+    h = min(h * calm, 0.5 * bed);
     grad *= calm;
     slide *= calm;
     // Solo en el mar (en lagos y ríos el oleaje es 0) y cerca de la cámara;
     // con tormenta, mucho más alta.
     // Recortado a 0 como antes: en la costa el fondo va de 0 (no de −10)
     // a lo del agua, y la ola que rompe y el color quedan donde estaban.
-    float bed = max(seabed, 0.0);
-    h += Breaker(bed, material_params.time) * smoothstep(0.0, 0.02, swell) *
+    // La ola que rompe, nunca más alta que media hondura.
+    h += min(Breaker(bed, material_params.time) * smoothstep(0.0, 0.02, swell) *
         (1.0 - smoothstep(60.0, 180.0, distance(p, material_params.camera_pos))) *
-        (0.08 + 0.5 * material_params.sea_weather.x);
-    swell_amount = swell;
+        (0.08 + 0.5 * material_params.sea_weather.x), 0.5 * bed);
+    swell_amount = swell * shore;
     seabed_depth = bed;
     land_depth = seabed;
     vertex.world_position = p + up * h + slide;
