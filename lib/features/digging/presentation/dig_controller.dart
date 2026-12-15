@@ -1813,17 +1813,28 @@ class DigController {
   static const lodFar = 40.0, lodNear = 24.0;
   static const lodHold = 2.0;
 
+  /// Desde dónde van a cuarta resolución (puntos cada 0,6 u, 16 veces
+  /// menos triángulos que la entera) y hasta dónde vuelven a media: las
+  /// bocas y barrancos se mallan hasta [openDrawRange] y de lejos el
+  /// detalle fino no se ve (`cuevas_v2.md` §13.10). `ALAS_LOD4=0` lo apaga
+  /// (para comparar).
+  static final lodFar4 =
+      Platform.environment['ALAS_LOD4'] == '0' ? double.infinity : 90.0;
+  static const lodNear4 = 80.0;
+
   /// Cambia la resolución de las secciones de picado de las cuevas
   /// generadas según la distancia (2 veces por segundo); las que cambian se
   /// re-mallan en el lugar, y sus vecinas de media, con faldón.
   int _lodFor(int key, _Section sec, vm.Vector3 me) {
     if (!_allNatural(VoxelGrid.chunkOfSection(key))) return 1;
     final d = (sec.center ??= _sectionCenter(key)).distanceTo(me);
-    return d > lodFar
-        ? 2
-        : d < lodNear
-            ? 1
-            : sec.lod;
+    if (d < lodNear) return 1;
+    if (d > lodFar4) return 4;
+    if (d > lodFar && d < lodNear4) return 2;
+    // En las franjas de margen sigue como estaba (entera o media de
+    // 24 a 40 u, media o cuarta de 80 a 90 u).
+    if (d <= lodFar) return sec.lod == 4 ? 2 : sec.lod;
+    return sec.lod == 1 ? 2 : sec.lod;
   }
 
   void _updateLod() {
@@ -1843,16 +1854,17 @@ class DigController {
         if (_clock - since < lodHold) continue;
       }
       sec.lodSince = null;
+      final finer = want < sec.lod;
       sec.lod = want;
       if (sec.built) applyLaps['#lod'] = (applyLaps['#lod'] ?? 0) + 1;
       if (!sec.built && !sec.building) continue;
       sec.mark();
       // Solo al volver a entera las vecinas de media necesitan faldón (al
       // pasar a media, el que tenían queda adentro y no se ve).
-      if (want == 1) {
+      if (finer) {
         for (final nk in _neighborKeys(e.key)) {
           final ns = _secs[nk];
-          if (ns != null && ns.built && ns.stride == 2) ns.mark();
+          if (ns != null && ns.built && ns.stride > want) ns.mark();
         }
       }
     }
@@ -1929,7 +1941,7 @@ class DigController {
           if (!n.built) continue;
           for (final nk2 in _neighborKeys(nk)) {
             final ns = _secs[nk2];
-            if (ns != null && ns.built && ns.stride == 2) ns.mark();
+            if (ns != null && ns.built && ns.stride > 1) ns.mark();
           }
         }
       }
@@ -2025,7 +2037,7 @@ class DigController {
       if (!e.value.built && _strideOf(e.key, e.value) == 1) {
         for (final nk in _neighborKeys(e.key)) {
           final ns = _secs[nk];
-          if (ns != null && ns.built && ns.stride == 2 && !ns.building) {
+          if (ns != null && ns.built && ns.stride > 1 && !ns.building) {
             ns.mark();
           }
         }
@@ -2048,7 +2060,7 @@ class DigController {
             ],
             cave: _hasCave(VoxelGrid.chunkOfSection(e.key)),
             stride: e.value.stride = _strideOf(e.key, e.value),
-            skirt: e.value.stride == 2 ? _skirtOf(e.key) : 0,
+            skirt: e.value.stride > 1 ? _skirtOf(e.key, e.value.stride) : 0,
           ),
       ],
     );
@@ -2326,9 +2338,9 @@ class DigController {
     ];
   }
 
-  /// Los lados de [key] (de media resolución) donde la vecina es de
-  /// resolución entera: ahí va el faldón (`cuevas_v2.md` §5).
-  int _skirtOf(int key) {
+  /// Los lados de [key] (de media o cuarta resolución, [stride]) donde la
+  /// vecina es de resolución más fina: ahí va el faldón (`cuevas_v2.md` §5).
+  int _skirtOf(int key, int stride) {
     const sides = [
       DigSides.lowI,
       DigSides.highI,
@@ -2342,7 +2354,7 @@ class DigController {
       final near = _neighborKeys(key, touches: side);
       if (near.isEmpty) continue;
       final ns = _secs[near.first];
-      if (ns != null && _strideOf(near.first, ns) == 1) skirt |= side;
+      if (ns != null && _strideOf(near.first, ns) < stride) skirt |= side;
     }
     return skirt;
   }
