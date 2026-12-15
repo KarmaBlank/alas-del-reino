@@ -133,6 +133,31 @@ Las herramientas de cobre y hierro ya se aprenden al tener el lingote, y
 atarlas al Códice las escondería detrás de domar criaturas, que es otro
 camino.
 
+### 2.3 Cada tier en las cuatro áreas (pedido del dueño, 2026-12-15)
+
+Hoy los materiales casi solo dan herramientas. Cada tier tiene que dar
+algo en **las cuatro áreas**: herramientas, combate, casa y criatura.
+
+| Tier | Herramientas (§2.2) | Combate | Casa | Tu criatura |
+|---|---|---|---|---|
+| 0 madera y pedernal | hacha de pedernal | arco rústico, lanza de palo, peto de corteza | piezas de madera y paja | silla de viaje |
+| 1 piedra | hacha, pico, azada, regadera | maza de piedra, flechas de punta de piedra | muros y pisos de sillar | protección de corteza y piedra |
+| 2 cobre | las cuatro de cobre | arco reforzado, espada de cobre, cota de cobre | tejas, rejas y farol de cobre | silla y protección de cobre |
+| 3 hierro | las cuatro de hierro | arco compuesto, espada de hierro, armadura de hierro | vigas, puertas y bisagras de hierro | silla y barda de hierro |
+| 4 ámbar de albor | (fase C) | filos y puntas de ámbar que alumbran | lámparas y vitrales de ámbar | amuleto de ámbar |
+| 5 hebra estelar | (fase C) | lo mejor; no se fabrica en serie | — | arnés de hebra |
+
+- **Arco** (pedido aparte en `combate.md`): la velocidad de salida es
+  tensión × tier y la gravedad siempre actúa. Rústico con poca tensión
+  cae casi al frente; uno bueno con poca tensión ya llega lejos.
+- **Armas y armadura**: el daño, la defensa y la estamina por golpe
+  suben con el tier, en la misma escala que `ToolTiers.power`.
+- **Casa**: las piezas de tier alto aguantan más y se ven distintas;
+  así la base muestra lo que avanzaste.
+- **Criatura**: el equipo de sus 3 casillas (silla, protección y
+  amuleto) sale de estos materiales, no solo de escamas y lana.
+- Recetas en el banco o el yunque según el tier, como las herramientas.
+
 ## 3. Hambre suave (reemplaza «sin hambre» de `loop_criaturas.md` §1)
 
 - El jugador tiene una barra de **saciedad**, pequeña, junto a la vida.
