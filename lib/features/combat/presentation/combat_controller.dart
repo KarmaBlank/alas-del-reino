@@ -4162,7 +4162,7 @@ class CombatController implements DuelHost {
       // Sin «acércate» (`ui.md` §12): la distancia ya lo dice.
       _say('Fuera de alcance',
           detail: who == null
-              ? 'Tu montura pega a '
+              ? 'Tu criatura pega a '
                   '${(_basicReach - _mountHalf).toStringAsFixed(1)} u'
               : '$who está a ${gap.toStringAsFixed(1)} u');
     }
@@ -4630,7 +4630,7 @@ class CombatController implements DuelHost {
       case FightEventKind.dismount:
         if (e.actor == _me) {
           if (creatures.riding) creatures.tryMount(); // baja
-          _say('Tu montura está cansada', detail: 'Sigues a pie');
+          _say('Tu criatura está cansada', detail: 'Sigues a pie');
         }
       case FightEventKind.staggered:
       case FightEventKind.joined:
@@ -5240,7 +5240,7 @@ class CombatController implements DuelHost {
       final frac = mine.c.hp / mine.c.maxHp;
       if (MountGuard.warn(frac, warned: _mountWarned)) {
         _mountWarned = true;
-        _say('Tu montura se cansa', detail: 'Bájate con E o aléjate un rato');
+        _say('Tu criatura se cansa', detail: 'Bájate con E o aléjate un rato');
       } else if (frac > MountGuard.rearmAt) {
         _mountWarned = false;
       }

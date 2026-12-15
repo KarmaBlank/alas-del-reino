@@ -139,7 +139,8 @@ void main() {
 
     test('debajo, el descriptor por rol y bioma', () {
       final s = PlanetCodex.generate(42).species.first;
-      expect(s.mythIdea, startsWith('montura de pradera'));
+      expect(s.mythIdea, startsWith('de pradera'));
+      expect(s.mythIdea, endsWith('· se monta'));
     });
   });
 
@@ -245,8 +246,8 @@ void main() {
         final shown = [for (final s in secs) ...s.species];
         expect(shown, hasLength(143));
         expect(shown.toSet(), hasLength(143));
-        expect(secs.first.title, 'Pradera · monturas');
-        expect(secs.map((s) => s.title), contains('Bahía y mar · monturas'));
+        expect(secs.first.title, 'Se monta · Pradera');
+        expect(secs.map((s) => s.title), contains('Se monta · Bahía y mar'));
         for (final s in secs) {
           expect(s.title, isNot(contains('Japón')));
         }

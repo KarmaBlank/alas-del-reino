@@ -618,6 +618,17 @@ paso fijo y sin basura por cuadro (`CreatureBody`):
   - Ahora el globo se hunde 0,35 radios (asoma 0,65) y la cuenca 0,7
     (asoma ~0,5).
   - La cuenca sigue tapando el borde, así que del iris se ve casi todo.
+- **Dentro de la cuenca (2026-12-15, dueño, 0.5.4).** El dueño dijo:
+  «los ojos están muy fuera de la cuenca, son disturbantes».
+  - Más chicos: 0,22 × el radio del cráneo en las bípedas (antes 0,3) y
+    0,15 en las demás (antes 0,2).
+  - Más hundidos: el globo asoma 0,3 radios (antes 0,65). La cuenca es
+    un aro apenas más ancho que el ojo y asoma 0,25.
+  - La pupila es chata, sobre el iris, y el brillo es más chico.
+  - **Párpado de arriba**: una faceta de piel que tapa el tercio de
+    arriba del globo. La ceja va sobre él.
+  - Vale para todas las especies, las clásicas y las generadas de cada
+    planeta (`CreatureBody.eyeSpot`).
 - **No virolos (2026-12-07).** Antes la pupila y el brillo apuntaban por
   la normal del cráneo, hacia afuera, y cada ojo miraba a un lado.
   - Ahora apuntan a una mirada de reposo casi al frente (35 % normal y
@@ -1081,6 +1092,54 @@ su territorio, que deje de seguirte.
     `CreatureController.inTerritory(key, p)`.
 - **Pruebas**: `test/features/creatures/aggro_test.dart`.
 - **Fauna de caza**: `pesca_y_cocina.md` §13.3.1 (también se esconde).
+
+#### 5.2.3 La marca de las que te pueden atacar (2026-12-15, dueño, 0.5.4)
+
+El dueño pidió una marca chica y sutil sobre los animales que te pueden
+atacar, que salga solo cerca o cuando te detectan y que no ensucie la
+pantalla (`HostileMark`, `HostileMarkView`).
+
+- **Quién la tiene.** Las salvajes territoriales, y las nocturnas solo
+  de noche. No la tienen la tuya, las que se van, las que mueve una pelea
+  ni las que calmaste.
+- **Cuándo se ve.**
+  - A menos de 12 u, siempre.
+  - Hasta 28 u, si te notó (advierte o te caza).
+  - Aparece en ~0,3 s y se va en ~0,7 s.
+  - Hasta 6 a la vez, las más cercanas.
+- **Cómo es.**
+  - Un rombo facetado de ocho caras, de 0,07 + 0,03 × tamaño de lado,
+    alargado en vertical.
+  - Va sobre la coronilla, gira despacio y sube y baja un poco.
+  - Es ocre rojizo apagado, con opacidad 0,7, sin sombra ni brillo.
+- **Costo:** un draw instanciado.
+
+#### 5.2.4 Huir corriendo de frente (2026-12-15, dueño, 0.5.4)
+
+El dueño vio animales que al alejarse caminaban de lado y se iban
+«teletransportando paso a paso»; otros huían bien. Eran los animales de
+caza con cuerpo (`wildlife`: ciervo, uro, oveja, cabra, cerdo, jabalí,
+gallina, faisán). El conejo, el zorro y el cangrejo usan el dibujo
+simple y huían bien. Hubo dos causas:
+
+- **El cuerpo saltaba al cerebro y quedaba quieto.**
+  - Al huir, el cerebro sale a 3,5–6 u/s. El cuerpo, de frente al
+    jugador, primero gira (§4.5.6) y se atrasa.
+  - Pasadas 1,5 u de atraso, `FaunaBridge` lo corría adonde estaba el
+    cerebro y le ponía la velocidad en 0. Volvía a atrasarse en ~0,35 s,
+    y así toda la huida: unos 10 saltos, sin llegar a correr.
+  - Ahora el salto empieza a 1,5 + 0,6 × rapidez u y el cuerpo sigue con
+    la velocidad pedida.
+  - Huyendo (> 2,5 u/s), el cuerpo acelera ×1,5.
+- **De 12 a 34 u no se interpolaba.**
+  - A 30 Hz y a 15 Hz el cuerpo se posaba solo en el cuadro de su paso:
+    a 6 u/s y 15 Hz eran saltos de 0,4 u.
+  - Ahora, en movimiento (> 0,8 u/s), se posa en cada cuadro,
+    interpolado.
+  - En las criaturas del Códice, las que van a más de 2 u/s también.
+- Prueba: cada animal con cuerpo arranca mirando al jugador y huye a
+  5 u/s. Debe dar a lo sumo 1 salto, pasar de 3,5 u/s y mirar hacia
+  donde corre. Antes daba 10 saltos.
 
 ## 6. Doma por vínculo
 
@@ -1806,6 +1865,32 @@ sentarse). Montado o en el aire, nada.
   nadan 1–3 s antes de quedarse quietas: la columna dobla menos de 30°
   en total y el cuerpo va a menos de 0,3 u/s (sin el arreglo, 264° y
   dando vueltas).
+
+##### La serpiente montada no tiembla (2026-12-15, dueño, 0.5.4)
+
+El dueño vio que la serpiente montada y quieta levantaba la cola de golpe
+y temblaba. Las serpientes de agua de los planetas tienen cola de 4
+eslabones (las clásicas no). Pasaba en dos lugares:
+
+- **En tierra.**
+  - Seguía en modo nado: la cabeza flotaba en el aire y el resorte de la
+    silla la empujaba al suelo sin moverla. El lomo y la cola quedaban
+    1–2 u arriba y se sacudían.
+  - Ahora, montada y fuera del agua (más de 0,4 s, para no saltar de un
+    modo al otro en la orilla), va como una de tierra:
+    - el resorte de la silla, en planta;
+    - mira hacia donde mira el jinete;
+    - la cabeza baja despacio a ras del suelo (1,3 radios).
+- **En la orilla misma.**
+  - La cabeza quedaba en la cuña entre el fondo que sube y el tope de la
+    superficie, y el resorte la seguía empujando: el lomo se doblaba
+    hacia arriba.
+  - Ahora, al topar con el fondo, se acaba lo que iba hacia él y lo que
+    subía contra la superficie.
+- Prueba: 6 serpientes de planeta, montadas y quietas 1 min, en lo hondo,
+  junto a la playa, en la orilla y en tierra.
+  - La punta de la cola se mueve a menos de 0,6 u/s respecto del cuerpo.
+  - En tierra y en lo hondo, el cuerpo no empuja (< 0,3 u/s).
 
 #### 7.3.9 La compañera que no puede seguirte vuelve a descansar (2026-12-09, pedido del dueño)
 
@@ -2763,6 +2848,28 @@ sacan.
   - cada una que planea baja ≤ 2,6 u/s desde 30 u y llega 3 veces más
     lejos que una sin alas;
   - un salto en el llano no planea.
+
+#### 17.13.1 Las alas se usan (2026-12-15, dueño, 0.5.4)
+
+El dueño vio que el Cachorro alado tenía alas proporcionadas y nunca
+volaba. Ahora vuelan las aladas que te acompañan y no se montan
+(`CompanionFlight`). Montar a las grandes que vuelan queda para después.
+
+- **Despegan si:**
+  - estás a más de 3 u del suelo (planeando, saltando de un risco o
+    volando montado): vuelan a tu costado, un poco atrás y abajo, y
+    aterrizan contigo;
+  - su puesto cae sobre agua;
+  - entre ella y su puesto hay más de 2,5 u de desnivel;
+  - están a más de 14 u de su puesto: te alcanzan volando, a 3 u del
+    suelo.
+- **Vuelos cortos.** Cada 25–60 s, si está cerca y tú quieto, da un
+  círculo de 4 s a 2,5 u.
+- **Rapidez.** La suya (`CreatureFlight.speed`), o 1,15 × la tuya si te
+  está alcanzando (hasta 30 u/s).
+- **Despegar y aterrizar** usan los márgenes de las salvajes
+  (`CreatureFlight.airborne`): baja volando y recién al llegar pisa.
+- Parada sobre algo (una casa, un árbol) no cuenta como volar.
 
 ### 17.10.5 Acariciar
 

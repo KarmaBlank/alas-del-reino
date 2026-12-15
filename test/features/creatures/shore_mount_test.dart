@@ -108,13 +108,13 @@ void main() {
     final juncal = speciesByNumber(63)!;
     expect(Codex.displayName(juncal, CodexLevel.unknown), '???');
     final h = Codex.hints(juncal);
-    expect(h.first, startsWith('Montura anfibia'));
+    expect(h.first, startsWith('Se monta: agua y tierra'));
     expect(h.first, contains('pantanos y orillas'));
     expect(h.first, contains('bahías'));
     expect(h, contains('Se doma con peces (pesca con caña)'));
 
     final manta = speciesByNumber(25)!;
-    expect(Codex.hints(manta).first, contains('Montura de agua'));
+    expect(Codex.hints(manta).first, contains('Se monta: agua'));
     expect(Codex.hints(manta).first, contains('mar poco hondo'));
 
     // Las de algas: se pueden domar con lo que hay, más lento.
@@ -123,7 +123,7 @@ void main() {
     // Una de tierra: solo dónde vive. Las no montables, nada.
     final land = made.firstWhere((s) => s.mount == MountKind.land);
     expect(Codex.hints(land), hasLength(1));
-    expect(Codex.hints(land).first, startsWith('Montura de tierra'));
+    expect(Codex.hints(land).first, startsWith('Se monta: tierra'));
     expect(Codex.hints(made.firstWhere((s) => !s.rideable)), isEmpty);
     for (final s in made.where(waterish)) {
       expect(Codex.hints(s), hasLength(2), reason: s.name);

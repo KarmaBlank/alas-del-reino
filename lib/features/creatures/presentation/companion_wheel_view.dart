@@ -139,7 +139,7 @@ class CompanionOutView extends StatelessWidget {
       // (`fauna_por_planeta.md` §5).
       final what = !s.available
           ? s.name
-          : (s.rideable ? 'Montas a ${s.name}' : 'Afuera: ${s.name}');
+          : 'Afuera: ${s.name} · ${s.rideable ? 'se monta' : 'te acompaña'}';
       final k = UiScale.of(context);
       // Píldora de papel con la tecla de la rueda (`ui.md`).
       return AnimatedSwitcher(
