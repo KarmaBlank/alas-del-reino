@@ -122,7 +122,7 @@ class BosquePhoto {
             n.kind == NodeKind.tree &&
             (n.species == _speciesOf(PlantKind.oak) ||
                 n.species == _speciesOf(PlantKind.tallForest)));
-        if ((best == null || most < 4 || bush == null || rock == null ||
+        if ((best == null || most < 6 || bush == null || rock == null ||
                 windy == null) &&
             _clock < 45) {
           return true;
@@ -160,12 +160,13 @@ class BosquePhoto {
         final h = p.height;
         if (t < 4) {
           final look = g + p.up * (h * 0.45);
-          _frame(game, 'bosque', _spotAt(game, g, p.up, 0, h * 2.6 + 8) +
-              p.up * (h * 0.2), look);
+          _frame(game, 'bosque', _spotAt(game, g, p.up, 0, h * 2.6 + 8,
+              look: look, lift: h * 0.2) + p.up * (h * 0.2), look);
           if (t > 3.5) _shot('bosque_pinos');
         } else if (t < 8) {
-          _frame(game, 'pino', _spotAt(game, p.base, p.up, 1.2, h * 1.25) +
-              p.up * (h * 0.15), p.base + p.up * (h * 0.5));
+          final look = p.base + p.up * (h * 0.5);
+          _frame(game, 'pino', _spotAt(game, p.base, p.up, 1.2, h * 1.25,
+              look: look, lift: h * 0.15) + p.up * (h * 0.15), look);
           if (t > 7.5) _shot('pino_cerca');
         } else {
           _next(2);
@@ -179,8 +180,9 @@ class BosquePhoto {
             return true;
           }
           final hb = math.max(b.height, 0.5);
-          _frame(game, 'arbusto', _spotAt(game, b.base, b.up, 0.6, hb * 3 + 1.2) +
-              b.up * (hb * 0.9), b.base + b.up * (hb * 0.4));
+          final look = b.base + b.up * (hb * 0.4);
+          _frame(game, 'arbusto', _spotAt(game, b.base, b.up, 0.6, hb * 3 + 1.2,
+              look: look, lift: hb * 0.9) + b.up * (hb * 0.9), look);
           if (t > 3.5) _shot('arbustos_cerca');
         } else if (t < 8) {
           if (r == null) {
@@ -188,8 +190,9 @@ class BosquePhoto {
             return true;
           }
           final w = r.scale;
-          _frame(game, 'roca', _spotAt(game, r.base, r.up, 0.3, w * 2.2 + 2) +
-              r.up * (w * 0.6 + 0.4), r.base + r.up * (r.height * 0.3));
+          final look = r.base + r.up * (r.height * 0.3);
+          _frame(game, 'roca', _spotAt(game, r.base, r.up, 0.3, w * 2.2 + 2,
+              look: look, lift: w * 0.6 + 0.4) + r.up * (w * 0.6 + 0.4), look);
           if (t > 7.5) _shot('rocas');
         } else {
           _next(3);
@@ -203,9 +206,11 @@ class BosquePhoto {
         }
         game.weather?.windBaseOverride = 1.0;
         final h = w.height;
-        final eye = _spotAt(game, w.base, w.up, -0.8, h * 1.5) +
+        final look = w.base + w.up * (h * 0.5);
+        final eye = _spotAt(game, w.base, w.up, -0.8, h * 1.5,
+                look: look, lift: h * 0.3) +
             w.up * (h * 0.3);
-        _frame(game, 'viento', eye, w.base + w.up * (h * 0.5));
+        _frame(game, 'viento', eye, look);
         if (t > 6 && t < 6.5) _shot('viento_a');
         if (t > 6.6) _shot('viento_b');
         if (t > 7.5) _next(4);
@@ -248,13 +253,17 @@ class BosquePhoto {
 
   /// Un lugar en el suelo a [dist] u de [at], girado [angle], libre de
   /// agua y de troncos (prueba vueltas de 30° si no).
+  /// [look] y [lift]: además, que nada tape la vista desde [lift] u
+  /// sobre el lugar hasta [look].
   vm.Vector3 _spotAt(WorldGame game, vm.Vector3 at, vm.Vector3 up,
-      double angle, double dist) {
+      double angle, double dist, {vm.Vector3? look, double lift = 0}) {
     final a = _tangent(up), b = up.cross(a).normalized();
     for (var k = 0; k < 12; k++) {
       final turn = angle + (k.isEven ? 1 : -1) * ((k + 1) ~/ 2) * math.pi / 6;
       final p = at - (a * math.cos(turn) + b * math.sin(turn)) * dist;
-      if (_clear(game, p)) return _ground(game, p);
+      if (!_clear(game, p)) continue;
+      final g = _ground(game, p);
+      if (look == null || _seen(g + up * lift, look, at)) return g;
     }
     return _ground(game, at - (a * math.cos(angle) + b * math.sin(angle)) * dist);
   }
@@ -267,6 +276,34 @@ class BosquePhoto {
         return false;
       }
       if (n.kind == NodeKind.rock && n.base.distanceTo(p) < n.scale + 0.8) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// Que ninguna roca ni tronco quede entre [eye] y [look] (salvo lo que
+  /// está a menos de 1,5 u de [target]: lo fotografiado).
+  bool _seen(vm.Vector3 eye, vm.Vector3 look, vm.Vector3 target) {
+    final seg = look - eye;
+    final len = seg.length;
+    if (len < 1e-3) return true;
+    final dir = seg / len;
+    double gap(vm.Vector3 q) {
+      final s = (q - eye).dot(dir).clamp(0.0, len);
+      return (eye + dir * s).distanceTo(q);
+    }
+
+    final mid = (eye + look) * 0.5;
+    for (final n in _trees?.near(mid, len * 0.5 + 6) ?? const <ResourceNode>[]) {
+      if (n.base.distanceTo(target) < 1.5) continue;
+      if (n.kind == NodeKind.rock &&
+          gap(n.base + n.up * (n.height * 0.4)) < n.scale * 0.9 + 0.2) {
+        return false;
+      }
+      if (n.kind == NodeKind.tree &&
+          gap(n.base + n.up * math.min(n.height * 0.25, 2.0)) <
+              n.trunkRadius + 0.5) {
         return false;
       }
     }
