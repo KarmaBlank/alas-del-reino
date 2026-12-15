@@ -1038,7 +1038,10 @@ corría junto (se mecía entero), y el tocón talado también se movía.
 
 - **Más angostos**: radio de copa 1,4–1,9 (antes 2,1–2,9) para 8–12 u
   de alto; el torcido 1,1×.
-- **Más pisos**: 9–12 (antes 6–9), de 0,14 a 0,86 del alto, con radio
+- **Más pisos**: 9–12 (antes 6–9), de 0,14 a 0,86 del alto (el
+  primero, nunca por debajo de 0,35 + 0,95·(radio del piso · 1,12 +
+  0,2): la falda caída no tapa el pie del tronco, que es donde se tala),
+  con radio
   que baja casi en línea recta hacia la punta (silueta de cono) ± 12 %.
 - **Cada piso grueso y caído**: la falda cae más (0,55 del radio, antes
   0,42) y lleva un **labio**: un anillo más abajo y algo adentro del
@@ -1088,4 +1091,18 @@ corría junto (se mecía entero), y el tocón talado también se movía.
   de hoja con viento fuerte (fondo 1,0) en dos cuadros a 0,6 s: el pie
   del tronco no se mueve entre uno y otro. Busca lugares sin agua, sin
   troncos ni rocas a la vista entre la cámara y lo fotografiado.
+  Cierra el aviso de doma, deja la cámara a más de 3,2 u de cualquier
+  tronco (y fuera de las copas) y elige un arbusto sin rocas a 6 u.
+
+**Resultado (2026-12-15, rama `flora-raygeas`)**: `medir.ps1` igual
+antes y después (p95 de todo 19,3 → 18,3 ms, render y draws dentro del
+ruido, el estimado de la GTX 1060 sin cambio). Pinos v0 2 048 / 300 tri
+LOD0/LOD1 (v1 1 824 / 300), rocas ~132 tri. Viento fuerte, dos cuadros a
+0,6 s: píxeles que cambian en el pie del tronco 1,2 % → 0 %, en la parte
+alta del tronco 19 % → 2 %; la copa sigue meciéndose (11 %).
+El sombreado de la roca mezcla 0,6 de la normal suave sobre la de la
+cara (`scenery.fmat`), así las facetas se ven pero las aristas no cortan.
+Nota aparte: ya en `main`, ~8 % de los pinos y ~20 % de los robles no se
+dejan morder al pie con `TreeCutter.bite` (el tronco real no coincide
+con `trunkAt`); `tree_cut_test` toma la primera semilla talable.
 
