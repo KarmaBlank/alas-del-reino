@@ -17,6 +17,7 @@ import '../../creatures/domain/creature_family.dart' show Food;
 import '../../creatures/domain/creature_genome.dart' show mixSeed;
 import '../../creatures/domain/food_click.dart';
 import '../../creatures/domain/sight_line.dart';
+import '../../fishing/domain/bait_watch.dart';
 import '../../fishing/domain/dive_hint.dart';
 import '../../fishing/domain/fishing_line.dart';
 import '../../fishing/domain/breath.dart';
@@ -25,6 +26,7 @@ import '../../flight/domain/flight_input.dart';
 import '../../fishing/domain/fish_catalog.dart';
 import '../../fishing/domain/fish_landing.dart';
 import '../../fishing/domain/fish_school.dart';
+import '../../fishing/domain/fish_stock.dart';
 import '../../fishing/presentation/underwater_fx.dart';
 import '../../fishing/domain/fishing_minigame.dart';
 import '../../fishing/domain/rod_aim.dart';
@@ -39,7 +41,8 @@ import '../domain/fauna_hitbox.dart';
 import '../domain/animal_rig.dart';
 import '../domain/fauna_bridge.dart';
 import '../domain/game_animals.dart';
-import '../domain/pond_life.dart' show WaterGround;
+import '../domain/pond_life.dart'
+    show FishShadows, ShadowFish, ShadowSpec, WaterGround;
 import '../domain/surface_cells.dart';
 import '../domain/wild_spawner.dart';
 import '../../mount/domain/mount_stamina.dart';
@@ -188,7 +191,9 @@ class WildController {
   /// Cocinar con las manos en la fogata (§6.3, §6.4).
   late final CookingController cooking = CookingController(game, camp);
   final Breath breath = Breath();
-  late final FishingMinigame fishing = FishingMinigame(_rand.nextDouble);
+  /// La picada la deciden los peces a la vista (§4.2.15).
+  late final FishingMinigame fishing = FishingMinigame(_rand.nextDouble)
+    ..driven = true;
   final WildHud hud = WildHud();
 
   /// Sube cada cuadro que el HUD cambia (repinta).
@@ -718,6 +723,10 @@ class WildController {
       ..mounted = ride.mounted
       ..night = camp.nightFactor;
     fr.player.setFrom(_pos);
+    // Los peces de la población y el corcho (§4.2.15).
+    _refreshStock();
+    _ambient?.fishSpecs = _specs;
+    _ambient?.fishFocus = _bait.active ? _castTo : null;
     _ambient?.update(dt, fr);
   }
 
@@ -854,7 +863,6 @@ class WildController {
   double _ringT = -1, _noticeT = 0;
   String? _notice;
   bool _noticeRed = false;
-  FishWater _castWater = FishWater.sea;
   FishPhase _lastPhase = FishPhase.idle;
 
   // El pez a la vista (§4.2.1, §4.2.3): dónde está, hacia dónde mira y
@@ -986,34 +994,312 @@ class WildController {
   String? _aimHint;
 
   void _startCast() {
-    final w = game.flightWorld;
     _castFrom.setFrom(_tip);
     _castInWater = _castTarget(fishing.power, _castTo);
     _castHint = _aimHint;
-    _tmp2
-      ..setFrom(_castTo)
-      ..normalize();
-    final surf = _castTo.length;
-    if (_castInWater) {
-      final depth = surf - w.floorRadius(_tmp2);
-      _castWater = FishCatalog.waterOf(
-          surfaceAboveSea: surf - w.seaRadius, depth: depth);
+  }
+
+  /// Cayó el corcho en el agua: los peces a la vista lo miran (§4.2.15).
+  /// No se inventa ningún pez: pica uno de los que se ven, o nada.
+  void _rollFish() {
+    fishing.fish = null;
+    _hookedId = null;
+    _quietShown = false;
+    _bait.start(_castTo);
+    _fishShow = 0;
+  }
+
+  // ── Población y picada (§4.2.15) ──────────────────────────────────
+
+  final BaitWatch _bait = BaitWatch(math.Random(0xba17).nextDouble);
+  final Map<SurfaceCell, List<(StockFish, ShadowSpec)>> _stock = {};
+  final Map<int, StockFish> _stockById = {};
+  final List<ShadowSpec> _specs = [];
+  final List<BaitCandidate> _baitFish = [];
+  vm.Vector3? _stockAt;
+  int? _hookedId;
+  bool _quietShown = false;
+
+  /// Solo para pruebas y fotos: el pez de la población que pica o pelea.
+  int? get debugHookedId => _hookedId;
+
+  /// Solo para pruebas y fotos: la picada.
+  BaitWatch get debugBait => _bait;
+
+  /// Los peces de la población cerca (por celda, se guarda la celda).
+  void _refreshStock() {
+    final grid = _grid, seed = _seed, g = _ground;
+    if (grid == null || seed == null || g == null) return;
+    if (_stockAt == null || _stockAt!.distanceTo(_pos) > 4) {
+      _stockAt = _pos.clone();
+      final want = grid.cellsNear(_pos, 30).toSet();
+      _stock.removeWhere((c, l) {
+        if (want.contains(c)) return false;
+        for (final (s, _) in l) {
+          _stockById.remove(s.id);
+        }
+        return true;
+      });
+      final w = game.flightWorld;
+      for (final c in want) {
+        if (_stock.containsKey(c)) continue;
+        final list = [
+          for (final s in FishStock.cellFish(seed, grid, c, g, w.seaRadius))
+            (
+              s,
+              ShadowSpec(
+                  s.id,
+                  s.home,
+                  (FishSchool.lengthOf(s.fish.sizeCm) * 2.5).clamp(0.12, 0.5),
+                  FishShadows.tint(s.fish.def.color)),
+            ),
+        ];
+        _stock[c] = list;
+        for (final (s, _) in list) {
+          _stockById[s.id] = s;
+        }
+      }
+    }
+    // Los que se ven: vivos, y los de noche solo de noche.
+    final age = camp.worldAge;
+    final night = camp.nightFactor > 0.5;
+    _specs.clear();
+    for (final l in _stock.values) {
+      for (final (s, spec) in l) {
+        if (!state.alive(s.id, age)) continue;
+        if (s.fish.def.nightOnly && !night && s.id != _hookedId) continue;
+        _specs.add(spec);
+      }
     }
   }
 
-  /// El pez que se verá y picará: se tira al caer la boya (§4.2.1).
-  void _rollFish() {
-    final night = camp.nightFactor > 0.5;
-    fishing.fish = FishCatalog.roll(_castWater,
-        night: night,
-        power: fishing.power,
-        r1: _rand.nextDouble(),
-        r2: _rand.nextDouble(),
-        r3: _rand.nextDouble());
-    _fishShow = 0;
-    _fishRad = 1.2;
-    _fishAng = _rand.nextDouble() * 2 * math.pi;
+  /// Los peces a la vista y el corcho: se acercan, tocan y pican; los
+  /// perdidos huyen (§4.2.15).
+  void _watchBait(double dt, FishPhase from, FishPhase to) {
+    final amb = _ambient;
+    if (amb == null) return;
+    final sh = amb.shadows;
+    if (from != to) {
+      final id = _hookedId;
+      if (to == FishPhase.won && id != null) {
+        // Sacado: sale de la población hasta que vuelva.
+        final until = camp.worldAge + FishStockRule.respawnFor(id);
+        state.kill(id, until);
+        _dirty = true;
+        coop.session?.sendGame({'k': 'f8caza', 'i': id, 'h': until});
+        _hookedId = null;
+        _bait.stop();
+      } else if (to == FishPhase.lost || to == FishPhase.idle) {
+        // Se perdió o se soltó: el pez vuelve al agua y huye; el que iba
+        // al corcho, también.
+        final f = id == null ? null : sh.byId(id);
+        if (f != null) {
+          f
+            ..held = false
+            ..fade = 1;
+          if (_fishDrawn) {
+            final surf = f.position.length + f.depth;
+            f.position
+              ..setFrom(_fishAt)
+              ..normalize()
+              ..scale(surf - f.depth);
+          }
+          _bait.spook(id!, f.position);
+        } else if (_bait.biter case final b?) {
+          final g = sh.byId(b);
+          if (g != null) _bait.spook(b, g.position);
+        }
+        _hookedId = null;
+        _bait.stop();
+      }
+    }
+    // Los candidatos: los que se ven bien, sin el del sedal.
+    _baitFish.clear();
+    for (final f in sh.fish) {
+      if (!f.active || f.eaten || f.held || f.fade < 0.5) continue;
+      _baitFish.add((id: f.id, position: f.position));
+    }
+    final waiting = fishing.phase == FishPhase.waiting;
+    if (_bait.active && !waiting && fishing.phase != FishPhase.bite) {
+      _bait.stop();
+    }
+    final ev = _bait.step(dt, _baitFish);
+    for (final f in sh.fish) {
+      final g = _bait.goalOf(f.id);
+      if (g == null) {
+        f.goal = null;
+      } else {
+        f
+          ..goal = g.at
+          ..goalSpeed = g.speed
+          ..goalRise = g.rise;
+      }
+    }
+    if (!waiting) return;
+    switch (ev) {
+      case BaitEvent.nibble:
+        fishing.nibbleNow();
+      case BaitEvent.bite:
+        final id = _bait.biter;
+        final s = id == null ? null : _stockById[id];
+        final f = id == null ? null : sh.byId(id);
+        if (s == null || f == null || debugNoBite) {
+          // Se fue, o en las fotos no tiene que picar: se vuelve a mirar.
+          _bait.stop();
+          _bait.start(_castTo);
+          return;
+        }
+        _biteWith(s, f);
+      case BaitEvent.none:
+        break;
+    }
+    if (_bait.quiet && !_quietShown) {
+      _quietShown = true;
+      _showNotice(noFishNotice);
+    }
   }
+
+  /// Pica [s] (su sombra [f]): pasa a ser el pez de la vista.
+  void _biteWith(StockFish s, ShadowFish f) {
+    fishing.fish = s.fish;
+    fishing.biteNow();
+    _hookedId = s.id;
+    f.held = true;
+    // El pez de la vista sale de donde estaba la sombra.
+    _upAt(_castTo, _u);
+    _u.crossInto(_xAxis, _r);
+    if (_r.length2 < 1e-6) _u.crossInto(_zAxis, _r);
+    _r.normalize();
+    _r.crossInto(_u, _f);
+    _tmp
+      ..setFrom(f.position)
+      ..sub(_castTo);
+    _tmp.addScaled(_u, -_tmp.dot(_u));
+    _fishRad = math.max(0.06, _tmp.length);
+    _fishAng = math.atan2(_tmp.dot(_r), _tmp.dot(_f));
+    _fishShow = 1;
+  }
+
+  /// Para `--foto-tension`: los peces se acercan pero no pican.
+  bool debugNoBite = false;
+
+  /// Para `--foto-tension`: la sombra más cerca del corcho (la acerca a
+  /// [dist] u si está más lejos). Su id, o null si no hay ninguna.
+  int? debugBringFish(double dist) {
+    final sh = _ambient?.shadows;
+    if (sh == null || !fishing.active) return null;
+    ShadowFish? best;
+    var bd = double.infinity;
+    for (final f in sh.fish) {
+      if (!f.active || f.eaten || f.held) continue;
+      final d = f.position.distanceTo(_castTo);
+      if (d < bd) {
+        bd = d;
+        best = f;
+      }
+    }
+    if (best == null) return null;
+    if (bd > dist) {
+      _upAt(_castTo, _u);
+      _tmp
+        ..setFrom(best.position)
+        ..sub(_castTo);
+      _tmp.addScaled(_u, -_tmp.dot(_u));
+      if (_tmp.length2 < 1e-8) _tmp.setFrom(_fightRight);
+      _tmp.normalize();
+      final r = _castTo.length - best.depth;
+      best.position
+        ..setFrom(_castTo)
+        ..addScaled(_tmp, dist)
+        ..normalize()
+        ..scale(r);
+      best.fade = 1;
+      // Y su casa: si no, vuelve nadando y se aleja del corcho.
+      best.home
+        ..setFrom(best.position)
+        ..normalize()
+        ..scale(_castTo.length);
+    }
+    return best.id;
+  }
+
+  /// Para `--foto-tension`: pica ya el pez de la población más cerca del
+  /// corcho (lo acerca si hace falta). true si picó.
+  bool debugForceBite() {
+    if (fishing.phase != FishPhase.waiting) return false;
+    final id = debugBringFish(0.3);
+    final s = id == null ? null : _stockById[id];
+    final f = id == null ? null : _ambient?.shadows.byId(id);
+    if (s == null || f == null) return false;
+    _bait.stop();
+    _biteWith(s, f);
+    return true;
+  }
+
+  /// Para `--foto-tension`: el pez que va al corcho y a cuántas u está.
+  (int, double)? get debugApproaching {
+    final sh = _ambient?.shadows;
+    if (sh == null) return null;
+    for (final f in sh.fish) {
+      final g = _bait.goalOf(f.id);
+      if (g == null || !g.rise) continue;
+      return (f.id, f.position.distanceTo(_castTo));
+    }
+    return null;
+  }
+
+  /// Para `--foto-tension`: el medio del sedal menos el medio de la recta
+  /// de la punta al corcho.
+  vm.Vector3? get debugLineOffset {
+    final p = _rope.points;
+    if (p.length < 3) return null;
+    return p[p.length ~/ 2] - (p.first + p.last) * 0.5;
+  }
+
+  /// Para `--foto-tension`: el medio del sedal de lado (u), lo que hay
+  /// de la punta al corcho, el hilo que sobra y si el pez pisa tierra.
+  double? get debugLineSide {
+    final m = debugLineOffset;
+    return m?.dot(_side);
+  }
+
+  double get debugLineLength => _rope.points.length < 2
+      ? 0
+      : _rope.points.first.distanceTo(_rope.points.last);
+  double get debugLineSlack => _rope.slack;
+  bool get debugFishOnLand =>
+      fishing.fighting && !_fishCanSwim(fishing.distance, fishing.lateral);
+
+  /// Para `--foto-tension`: cómo va la picada (para el registro).
+  String get debugBaitState {
+    final sh = _ambient?.shadows;
+    var near = double.infinity;
+    var seen = 0;
+    for (final f in sh?.fish ?? const <ShadowFish>[]) {
+      if (!f.active || f.held) continue;
+      seen++;
+      near = math.min(near, f.position.distanceTo(_castTo));
+    }
+    final ap = debugApproaching;
+    return 'fase ${fishing.phase.name}, mirando ${_bait.active}, peces a la '
+        'vista $seen (población cerca ${_specs.length}), el más cerca del '
+        'corcho a ${near.toStringAsFixed(1)} u, interesados ${_bait.watching}, '
+        'va uno: ${ap == null ? 'no' : '${ap.$1} a ${ap.$2.toStringAsFixed(2)} u'}';
+  }
+
+  /// Para `--foto-tension`: el punto del medio del sedal.
+  vm.Vector3? get debugLineMid =>
+      _rope.points.isEmpty ? null : _rope.points[_rope.points.length ~/ 2];
+
+  /// Para `--foto-tension`: peces a la vista a ≤ [r] u del corcho.
+  int debugFishNear(double r) =>
+      _ambient?.shadows.fish
+          .where((f) => f.active && !f.held && f.position.distanceTo(_castTo) <= r)
+          .length ??
+      0;
+
+  /// El aviso sin peces cerca del corcho (§4.2.15).
+  static const noFishNotice = 'No hay peces cerca del corcho';
 
   /// Para `--foto-tension`: lanza con [power] como si soltaras el clic.
   /// Pone un [def] quieto, de pie, en [at] mirando a [heading] (para las
@@ -1092,6 +1378,22 @@ class WildController {
         '${(2 * math.acos(q.w.clamp(-1.0, 1.0))).toStringAsFixed(2)} rad, '
         'peso ${_rodAimWeight3.toStringAsFixed(2)}';
   }
+  /// ¿Cabe el pez a [distance] u adelante y [lateral] de lado, en el
+  /// marco de la pelea? Agua, y honda al menos su alto.
+  bool _fishCanSwim(double distance, double lateral) {
+    final g = _ground;
+    if (g == null) return true;
+    _swimP
+      ..setFrom(_fightFrom)
+      ..addScaled(_fightFwd, distance)
+      ..addScaled(_fightRight, lateral)
+      ..normalize();
+    if (!g.isWater(_swimP)) return false;
+    final body = math.max(0.12, 0.3 * _fishLen);
+    return g.surfaceRadius(_swimP) - g.floorRadius(_swimP) >= body;
+  }
+
+  final vm.Vector3 _swimP = vm.Vector3.zero();
   bool _holding = false;
 
   void _hookFish() {
@@ -1111,6 +1413,9 @@ class WildController {
       ..setFrom(_castTo)
       ..sub(_pos);
     final dist = (_tmp - _u * _tmp.dot(_u)).length;
+    // El pez solo va por agua de verdad, más honda que su cuerpo
+    // (§4.2.15): si no, cerca de la orilla nadaba a través del suelo.
+    fishing.canSwim = _fishCanSwim;
     fishing.hook(null, dist);
     _splash(_castTo, 1.0);
   }
@@ -1197,6 +1502,7 @@ class WildController {
       if (why != null) _showNotice(CastGuide.lostNotice(why));
       if (_fishDrawn) _splash(_fishAt, 0.7);
     }
+    _watchBait(dt, _lastPhase, fishing.phase);
     _lastPhase = fishing.phase;
     _updateLanding(dt);
     // Dónde caería mientras cargas; anillos de agua; el cartel se acaba.
@@ -2037,8 +2343,15 @@ class WildController {
       if (fishing.phase == FishPhase.flying) {
         _rope.reset(_lineFrom, _bobber);
       } else {
+        // El viento mece lo que sobra; la vibración sigue a la tensión
+        // (§4.2.15).
+        final wind = game.weather?.wind;
         _rope.update(dt, _lineFrom, _bobber, _up,
-            game.flightWorld.surfaceRadius, _rodAim.taut, _clock);
+            game.flightWorld.surfaceRadius, _rodAim.taut, _clock,
+            wind: wind == null || wind.strength <= 0
+                ? null
+                : (_windVec..setFrom(wind.direction)..scale(wind.strength)),
+            strain: _rodAim.strain);
       }
       _side
         ..setFrom(_lineDir)
@@ -2099,6 +2412,7 @@ class WildController {
   }
 
   final FishingLine _rope = FishingLine();
+  final vm.Vector3 _windVec = vm.Vector3.zero();
   final DiveHint _diveHint = DiveHint();
   double _lineClock = 0;
   final vm.Vector3 _side = vm.Vector3.zero();

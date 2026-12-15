@@ -300,69 +300,178 @@ class Duck {
       v + (to - v) * (1 - math.exp(-rate * dt));
 }
 
-/// Un pez que se ve desde arriba (§13.2.1): una sombra que nada despacio
-/// bajo la superficie, cerca de su casa.
+/// Un pez de la población que se puede ver (`pesca_y_cocina.md` §4.2.15):
+/// lo arma `WildController` con `FishStock`. [home] es un punto de la
+/// superficie del agua.
+class ShadowSpec {
+  const ShadowSpec(this.id, this.home, this.length, this.color);
+  final int id;
+  final Vector3 home;
+  final double length;
+  final int color;
+}
+
+/// Un pez que se ve desde arriba (§13.2.1, §4.2.15): uno de la población
+/// que nada despacio bajo la superficie, cerca de su casa, o va al corcho.
 class ShadowFish {
+  ShadowFish(this.id);
+
+  /// El id del pez en la población (`StockFish.id`).
+  final int id;
   final Vector3 position = Vector3.zero(),
       heading = Vector3(1, 0, 0),
       home = Vector3.zero();
   double fade = 0, phase = 0, length = 0.1, depth = 0.35, riseIn = 4;
+  int color = FishShadows.shade;
   bool active = false, eaten = false;
-  double _surface = 0, _probeT = 0, _wander = 0;
+
+  /// Escondido tras un pato: s que quedan para volver (§4.2.15).
+  double hideFor = 0;
+
+  /// Lo tiene el sedal: es el pez de la pelea, no se mueve ni se dibuja.
+  bool held = false;
+
+  /// Hacia dónde va (el corcho o su ronda) y a qué velocidad; null: a lo
+  /// suyo. [goalRise]: sube cerca de la superficie.
+  Vector3? goal;
+  double goalSpeed = 0;
+  bool goalRise = false;
+
+  double _surface = 0, _probeT = 0, _wander = 0, _baseDepth = 0.3;
 }
 
-/// Los peces a la vista antes de lanzar (`pesca_y_cocina.md` §13.2.1):
-/// hasta [count] sombras a 4–18 u del jugador, a 0,2–0,35 u bajo el
-/// agua; cada 5–13 s una sube a picar y deja un anillo ([onRise]). Se
-/// van con fundido lejos del jugador o si un pato se los come.
+/// Los peces a la vista (`pesca_y_cocina.md` §13.2.1 y §4.2.15): los de la
+/// población a ≤ [range] u del jugador (o cerca del corcho), los [count]
+/// más cerca, a 0,2–0,35 u bajo el agua; cada 5–13 s uno sube a picar y
+/// deja un anillo ([onRise]). Entran y salen con fundido; si un pato «se
+/// come» uno, se esconde [hideSec] s (la población no cambia).
 class FishShadows {
   FishShadows(int seed) : _rand = math.Random(seed);
 
-  static const count = 6, minRange = 4.0, maxRange = 18.0, leave = 26.0;
+  static const count = 10, range = 20.0, leave = 26.0;
 
-  /// Qué tan lejos de su casa nada (u).
-  static const roam = 2.5;
+  /// Cerca del corcho se ven aunque estén más lejos del jugador (u).
+  static const focusRange = 6.0;
+
+  /// Qué tan lejos de su casa nada (u), y a qué velocidad (u/s).
+  static const roam = 2.5, cruise = 0.25;
+
+  /// Lo que dura escondido tras un pato (s).
+  static const hideSec = 60.0;
+
+  /// El color de la sombra (el agua la tiñe y la tuerce como al fondo).
+  static const shade = 0x22303a;
+
+  /// La sombra con un 25 % del color de la especie.
+  static int tint(int species) {
+    int mix(int s) {
+      final a = (shade >> s) & 0xff, b = (species >> s) & 0xff;
+      return ((a * 0.75 + b * 0.25).round() & 0xff) << s;
+    }
+
+    return mix(16) | mix(8) | mix(0);
+  }
 
   final math.Random _rand;
-  final List<ShadowFish> fish = List.generate(count, (_) => ShadowFish());
-  double _spawnIn = 0.5;
+
+  /// Los que se ven (o se van, o esperan tras un pato).
+  final List<ShadowFish> fish = [];
+  final Map<int, ShadowFish> _byId = {};
+  final List<(double, ShadowSpec)> _ranked = [];
+  final Set<int> _wanted = {};
+  final List<ShadowFish> _gone = [];
   final Vector3 _tmp = Vector3.zero(), _up = Vector3.zero();
 
-  /// [pick]: un punto de la superficie a 4–18 u del jugador (agua donde
-  /// hay peces) o null; [onRise]: dónde sube uno a picar (la superficie).
-  void step(double dt, Vector3 player, Vector3? Function(math.Random r) pick,
+  /// El pez [id] si se ve ahora.
+  ShadowFish? byId(int id) => _byId[id];
+
+  /// [specs]: los peces vivos de la población cerca; [focus]: el corcho
+  /// (null sin lance); [onRise]: dónde sube uno a picar (la superficie).
+  void step(double dt, Vector3 player, Vector3? focus, List<ShadowSpec> specs,
       WaterGround g, void Function(Vector3 at)? onRise) {
-    _spawnIn -= dt;
+    // Cuáles se ven: los más cerca del jugador o del corcho.
+    _ranked.clear();
+    for (final s in specs) {
+      final dp = s.home.distanceTo(player);
+      final df = focus == null ? double.infinity : s.home.distanceTo(focus);
+      if (dp > range && df > focusRange) continue;
+      _ranked.add((math.min(dp, df), s));
+    }
+    _ranked.sort((a, b) => a.$1.compareTo(b.$1));
+    _wanted.clear();
+    for (var i = 0; i < _ranked.length && i < count; i++) {
+      final s = _ranked[i].$2;
+      _wanted.add(s.id);
+      if (_byId.containsKey(s.id)) continue;
+      final f = ShadowFish(s.id)
+        ..active = true
+        ..phase = _rand.nextDouble() * 6
+        ..length = s.length
+        ..color = s.color
+        ..riseIn = 2 + 8 * _rand.nextDouble()
+        .._baseDepth = 0.2 + 0.15 * _rand.nextDouble()
+        .._wander = _rand.nextDouble() * 6;
+      f.depth = f._baseDepth;
+      f._surface = s.home.length;
+      f.home.setFrom(s.home);
+      // Nace en un punto cerca de su casa (no todos en el mismo lugar).
+      _up
+        ..setFrom(s.home)
+        ..normalize();
+      _anyTangent(_up, f.heading);
+      final a = _rand.nextDouble() * 2 * math.pi;
+      _up.crossInto(f.heading, _tmp);
+      f.position
+        ..setFrom(s.home)
+        ..addScaled(f.heading, math.cos(a) * roam * 0.5 * _rand.nextDouble())
+        ..addScaled(_tmp, math.sin(a) * roam * 0.5 * _rand.nextDouble());
+      _up
+        ..setFrom(f.position)
+        ..normalize();
+      if (!g.isWater(_up)) f.position.setFrom(s.home);
+      f.position.scale((f._surface - f.depth) / f.position.length);
+      _byId[s.id] = f;
+      fish.add(f);
+    }
+
+    _gone.clear();
     for (final f in fish) {
-      if (!f.active) {
-        if (_spawnIn > 0) continue;
-        _spawnIn = 0.6 + _rand.nextDouble();
-        final p = pick(_rand);
-        if (p == null) continue;
-        f
-          ..active = true
-          ..eaten = false
-          ..fade = 0
-          ..phase = _rand.nextDouble() * 6
-          // Más grandes que de verdad, como el pez de la pelea: se leen
-          // desde la orilla (con 0,07–0,14 eran puntitos).
-          ..length = 0.14 + 0.1 * _rand.nextDouble()
-          ..depth = 0.2 + 0.15 * _rand.nextDouble()
-          ..riseIn = 2 + 8 * _rand.nextDouble()
-          .._surface = p.length
-          .._wander = _rand.nextDouble() * 6;
-        f.home.setFrom(p);
-        f.position.setFrom(p);
-        _up
-          ..setFrom(p)
-          ..normalize();
-        f.position.scale((f._surface - f.depth) / f._surface);
-        _anyTangent(_up, f.heading);
+      if (!_wanted.contains(f.id)) {
+        // Sacado (o lejos): el del sedal se va ya; los demás con fundido.
+        f.fade -= dt;
+        if (f.held || f.fade <= 0) _gone.add(f);
         continue;
       }
-      if (f.eaten || f.position.distanceTo(player) > leave) {
-        f.fade -= dt / (f.eaten ? 0.4 : 1.0);
-        if (f.fade <= 0) f.active = false;
+      if (f.held) continue;
+      if (f.hideFor > 0) {
+        f.hideFor -= dt;
+        if (f.hideFor <= 0) {
+          // Vuelve a su casa, con fundido.
+          f
+            ..active = true
+            ..eaten = false
+            ..fade = 0
+            ..goal = null;
+          _up
+            ..setFrom(f.home)
+            ..normalize();
+          f.position.setFrom(_up * (f._surface - f.depth));
+        }
+        continue;
+      }
+      if (f.eaten) {
+        f.fade -= dt / 0.4;
+        if (f.fade <= 0) {
+          f
+            ..fade = 0
+            ..active = false
+            ..hideFor = hideSec;
+        }
+        continue;
+      }
+      if (focus == null && f.position.distanceTo(player) > leave) {
+        f.fade -= dt;
+        if (f.fade <= 0) _gone.add(f);
         continue;
       }
       f.fade = math.min(1, f.fade + dt / 1.2);
@@ -370,12 +479,18 @@ class FishShadows {
       f.riseIn -= dt;
       if (f.riseIn <= 0) {
         f.riseIn = 5 + 8 * _rand.nextDouble();
-        _tmp
-          ..setFrom(f.position)
-          ..normalize()
-          ..scale(f._surface);
-        onRise?.call(_tmp);
+        if (f.goal == null) {
+          _tmp
+            ..setFrom(f.position)
+            ..normalize()
+            ..scale(f._surface);
+          onRise?.call(_tmp);
+        }
       }
+    }
+    for (final f in _gone) {
+      fish.remove(f);
+      _byId.remove(f.id);
     }
   }
 
@@ -384,7 +499,7 @@ class FishShadows {
     ShadowFish? best;
     var bd = within;
     for (final f in fish) {
-      if (!f.active || f.eaten || f.fade < 0.5) continue;
+      if (!f.active || f.eaten || f.held || f.fade < 0.5) continue;
       final d = f.position.distanceTo(p);
       if (d < bd) {
         bd = d;
@@ -399,17 +514,39 @@ class FishShadows {
       ..setFrom(f.position)
       ..normalize();
     f.phase += dt * 5;
-    f._wander += dt * 0.7;
-    // Deambula: gira suave a un lado y al otro; lejos de casa, vuelve.
-    _up.crossInto(f.heading, _tmp);
-    f.heading.addScaled(_tmp, math.sin(f._wander) * 0.6 * dt);
-    _tmp
-      ..setFrom(f.home)
-      ..sub(f.position);
-    _tmp.addScaled(_up, -_tmp.dot(_up));
-    if (_tmp.length > roam) {
-      _tmp.normalize();
-      f.heading.addScaled(_tmp, 1.5 * dt);
+    final goal = f.goal;
+    var speed = cruise;
+    var stop = false;
+    if (goal != null) {
+      // Va a su meta (el corcho o su ronda), girando rápido.
+      _tmp
+        ..setFrom(goal)
+        ..sub(f.position);
+      _tmp.addScaled(_up, -_tmp.dot(_up));
+      final d = _tmp.length;
+      if (d > 0.05) {
+        _tmp.scale(1 / d);
+        f.heading.addScaled(_tmp, math.min(1, 4 * dt));
+      }
+      speed = math.min(f.goalSpeed, d / math.max(dt, 1e-3));
+      stop = d <= 0.05;
+      f.phase += dt * 4 * f.goalSpeed;
+      final want = f.goalRise ? 0.1 : f._baseDepth;
+      f.depth += (want - f.depth) * math.min(1, 2 * dt);
+    } else {
+      f._wander += dt * 0.7;
+      // Deambula: gira suave a un lado y al otro; lejos de casa, vuelve.
+      _up.crossInto(f.heading, _tmp);
+      f.heading.addScaled(_tmp, math.sin(f._wander) * 0.6 * dt);
+      _tmp
+        ..setFrom(f.home)
+        ..sub(f.position);
+      _tmp.addScaled(_up, -_tmp.dot(_up));
+      if (_tmp.length > roam) {
+        _tmp.normalize();
+        f.heading.addScaled(_tmp, 1.5 * dt);
+      }
+      f.depth += (f._baseDepth - f.depth) * math.min(1, dt);
     }
     f.heading.addScaled(_up, -f.heading.dot(_up));
     if (f.heading.length2 < 1e-12) _anyTangent(_up, f.heading);
@@ -422,14 +559,21 @@ class FishShadows {
         ..setFrom(f.position)
         ..addScaled(f.heading, 0.4)
         ..normalize();
-      if (!g.isWater(_tmp)) f.heading.negate();
+      if (!g.isWater(_tmp)) {
+        // Con meta se queda (no da media vuelta contra la orilla).
+        if (goal == null) {
+          f.heading.negate();
+        } else {
+          stop = true;
+        }
+      }
       _tmp
         ..setFrom(f.position)
         ..normalize();
       final r = g.surfaceRadius(_tmp);
       if (r.isFinite && r > 0) f._surface = r;
     }
-    f.position.addScaled(f.heading, 0.25 * dt);
+    if (!stop) f.position.addScaled(f.heading, speed * dt);
     final len = f.position.length;
     if (len > 0) f.position.scale((f._surface - f.depth) / len);
   }

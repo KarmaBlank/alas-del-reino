@@ -33,6 +33,7 @@ import 'features/camp/presentation/flora_photo.dart';
 import 'features/camp/presentation/piedra_photo.dart';
 import 'features/villages/presentation/casas_photo.dart';
 import 'features/villages/presentation/pueblo_photo.dart';
+import 'features/fishing/domain/fishing_line.dart';
 import 'features/fishing/presentation/nado_photo.dart';
 import 'features/fishing/presentation/tension_photo.dart';
 import 'features/cooking/presentation/cocina_photo.dart';
@@ -362,6 +363,8 @@ Future<void> main(List<String> args) async {
   final tension = args.indexOf('--foto-tension');
   if (tension >= 0 && tension + 1 < args.length) {
     TensionPhoto.dir = args[tension + 1];
+    // `--sedal-viejo`: el sedal de antes de la pesca v3, para comparar.
+    FishingLine.legacy = args.contains('--sedal-viejo');
     TestMode.on = true;
     TensionPhoto.start();
   }

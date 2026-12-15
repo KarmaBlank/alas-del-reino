@@ -102,6 +102,11 @@ class WildAmbient {
   /// Los peces a la vista bajo el agua (§13.2.1).
   final FishShadows shadows;
 
+  /// Los peces vivos de la población cerca (§4.2.15) y el corcho en el
+  /// agua (null sin lance). Los pone `WildController`.
+  List<ShadowSpec> fishSpecs = const [];
+  vm.Vector3? fishFocus;
+
   /// Un pez sube a picar en este punto de la superficie (lo pone
   /// `WildController`: un anillo de verdad en el agua).
   void Function(vm.Vector3 at)? onRise;
@@ -214,7 +219,7 @@ class WildAmbient {
     // Más saltos al amanecer y al atardecer.
     final dusk = (1 - (fr.night - 0.5).abs() * 2).clamp(0.0, 1.0);
     _jumpAround.setFrom(fr.player);
-    shadows.step(dt, fr.player, _shadowAt, ground, _rise);
+    shadows.step(dt, fr.player, fishFocus, fishSpecs, ground, _rise);
     _hunt(dt);
     jumps.step(dt, _jumpAt, dusk);
     insects.step(dt, fr.player, fr.night, ground, _insectAt);
@@ -390,9 +395,6 @@ class WildAmbient {
     return _jumpPoint(_jumpAround, r);
   }
 
-  late final vm.Vector3? Function(math.Random) _shadowAt = _shadowNearPlayer;
-  vm.Vector3? _shadowNearPlayer(math.Random r) => _jumpPoint(_jumpAround, r,
-      min: FishShadows.minRange, max: FishShadows.maxRange);
   late final vm.Vector3? Function(vm.Vector3, double, double, bool)
       _insectAt = _insectPoint;
 
@@ -515,7 +517,7 @@ class WildAmbient {
     // Las sombras: el mismo pez del cardumen, oscuro, bajo el agua; el
     // agua las tiñe y las tuerce como al fondo.
     for (final sh in shadows.fish) {
-      if (!sh.active || sh.fade <= 0.001) continue;
+      if (!sh.active || sh.held || sh.fade <= 0.001) continue;
       _u
         ..setFrom(sh.position)
         ..normalize();
@@ -525,7 +527,7 @@ class WildAmbient {
       AnimalRig.fishPose(sh.length, sh.phase, 0.5, _poses);
       final k = _smooth(sh.fade);
       for (var i = 0; i < 3; i++) {
-        water.part(_poses[i], sh.position, _r, _u, _f, k, 0x22303a, 1);
+        water.part(_poses[i], sh.position, _r, _u, _f, k, sh.color, 1);
       }
     }
 

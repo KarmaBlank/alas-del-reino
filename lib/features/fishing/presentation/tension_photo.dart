@@ -57,11 +57,74 @@ class TensionPhoto {
     ('6_derecha_alta', 1.0, 0.92, false),
     // El cruce: viene de la derecha; la foto sale al pasar de largo.
     ('7_cruce_a_la_izquierda', -1.0, 0.92, false),
+    // Pesca v3 (§4.2.15): el pez tira de lado con poca tensión y el
+    // sedal va recto; flojo con viento (el pez descansa).
+    ('p3_tenso_de_lado', 1.0, 0.4, false),
+    ('p3_flojo_con_viento', 0.0, 0.1, false),
+    // El pez pelea solo cerca de la orilla: nunca pisa tierra.
+    ('p3_pez_cerca_orilla', 0.0, 0.5, false),
     ('8_1a_izquierda_alta', -1.0, 0.92, true),
     ('9_1a_derecha_alta', 1.0, 0.92, true),
   ];
 
   static const _hold = 1.6;
+
+  /// Lo que espera tras la foto antes de cambiar de vista: la captura
+  /// llega unos cuadros tarde y si no salía la vista siguiente.
+  static const _settle = 0.6;
+
+  /// Las vistas del sedal flojo duran más: se mide cuánto se mece el
+  /// medio del sedal desde [_swayFrom] s (§4.2.15).
+  static const _swayHold = 3.4, _swayFrom = 0.4;
+  static bool _loose(String name) =>
+      name.startsWith('0_') || name.contains('flojo');
+  vm.Vector3? _swayRef;
+  double _swayMax = 0;
+  bool _brought = false;
+  double _lastP3Log = 0;
+  bool _swayLogged = false;
+  bool _calmLogged = false;
+  bool _placed = false;
+  double _shotT = 0;
+
+  /// Cuánta agua le queda al pez hasta la orilla: de lado o hacia el
+  /// jugador (u, hasta 2).
+  double _nearShore(FishingMinigame g) {
+    final can = g.canSwim;
+    if (can == null) return 2;
+    var back = 2.0;
+    for (var k = 1; k <= 8; k++) {
+      if (!can(g.distance - 0.25 * k, g.lateral)) {
+        back = 0.25 * (k - 1);
+        break;
+      }
+    }
+    return math.min(back, math.min(g.room(-1), g.room(1)));
+  }
+  double _swayLo = 1e9, _swayHi = -1e9;
+  int _onLand = 0, _fightTicks = 0;
+
+  /// Cuánto cuelga y cuánto hilo sobra esperando (para el registro).
+  void _logLoose(String name, WildController wild, WorldGame game) {
+    _log('$name: a ${wild.debugLineLength.toStringAsFixed(1)} u, cuelga '
+        '${wild.debugLineSag.toStringAsFixed(3)} u, sobra '
+        '${wild.debugLineSlack.toStringAsFixed(3)} u de hilo (viento '
+        '${game.weather?.wind.strength.toStringAsFixed(2)}).');
+  }
+
+  /// El medio del sedal respecto de la recta de la punta al corcho: lo
+  /// que se mece el sedal, sin lo que se mueve el corcho con el pez.
+  void _sway(WildController wild, double t) {
+    final m = wild.debugLineOffset;
+    if (m == null) return;
+    if (t < _swayFrom) {
+      _swayRef = null;
+      _swayMax = 0;
+      return;
+    }
+    final r = _swayRef ??= m.clone();
+    _swayMax = math.max(_swayMax, m.distanceTo(r));
+  }
 
   double _clock = 0, _at = 0;
   int _phase = 0, _view = 0;
@@ -91,11 +154,30 @@ class TensionPhoto {
           return true;
         }
         if (camp.hudVisible.value) camp.hudVisible.value = false;
-        final shore = _shore(w, rider.position);
+        // Pies en seco (§4.2.15): antes salía una lengua de arena a ras
+        // del mar, con agua detrás; las olas la tapaban y se veía parado
+        // sobre el agua. De más exigente a menos.
+        (vm.Vector3, vm.Vector3)? shore;
+        for (final (dry, deep, from) in const [
+          (0.25, 1.2, 1.5),
+          (0.2, 0.6, 2.0),
+          (0.15, 0.5, 2.5),
+        ]) {
+          shore = _shore(w, rider.position,
+              dry: dry, deep: deep, deepFrom: from);
+          if (shore != null) {
+            _log('Orilla: pies $dry u sobre el agua, honda $deep u desde '
+                '$from u.');
+            break;
+          }
+        }
         if (shore == null) return _fail('Sin orilla con agua honda a < 1500 u.');
         final (at, toWater) = shore;
         final d = at.normalized();
         rider.position.setFrom(d * (w.surfaceRadius(d) + 0.12));
+        _log('Orilla: los pies a '
+            '${(w.surfaceRadius(d) - w.surfaceRadius((at + toWater * 2.5).normalized())).toStringAsFixed(2)} '
+            'u sobre el agua a 2,5 u; en el agua: ${w.isWater(d)}.');
         rider.forward = toWater;
         rider
           ..speed = 0
@@ -115,11 +197,10 @@ class TensionPhoto {
         wild.debugCast(0.45);
         _next(2);
       case 2:
-        // Espera la picada (la adelanta) y clava.
-        if (fishing.phase == FishPhase.waiting &&
-            fishing.biteAt > fishing.phaseTime + 0.3) {
-          fishing.biteAt = fishing.phaseTime + 0.3;
-          fishing.nibbles.clear();
+        // Espera la picada (la adelanta con un pez de la población, §4.2.15)
+        // y clava.
+        if (fishing.phase == FishPhase.waiting && fishing.phaseTime > 0.3) {
+          wild.debugForceBite();
         }
         if (fishing.phase == FishPhase.lost || fishing.phase == FishPhase.idle) {
           return _fail('Se perdió el lance: ${fishing.lostReason}.');
@@ -140,11 +221,68 @@ class TensionPhoto {
         wild
           ..debugPull = pull
           ..debugTension = tension
-          ..debugMood = name.startsWith('0_') ? FishMood.tired : null;
+          ..debugMood = _loose(name)
+              ? FishMood.tired
+              : (name == 'p3_tenso_de_lado' ? FishMood.run : null);
         final t = _clock - _at;
+        game.weather?.windBaseOverride = name.contains('viento') ? 0.7 : null;
+        _sway(wild, t);
         if (first && game.firstPersonAmount < 0.5) {
           game.zoom(-40);
           _at = _clock;
+          return true;
+        }
+        // Toda la pelea: ¿el pez pisó tierra alguna vez? (§4.2.15)
+        _fightTicks++;
+        if (wild.debugFishOnLand) _onLand++;
+        if (name == 'p3_pez_cerca_orilla') {
+          // Sin jalar: el pez elige su rumbo. La foto, con él cerca de la
+          // orilla (le queda poca agua hacia un lado).
+          wild.debugPull = 0;
+          if (!_placed) {
+            // Que empiece cerca de la orilla: la primera distancia con
+            // agua donde le queda poca hacia un lado.
+            _placed = true;
+            final can = fishing.canSwim;
+            final keep = (fishing.distance, fishing.lateral);
+            var found = false;
+            for (var d = 2.0; d <= 8 && !found; d += 0.25) {
+              final lim = 0.5 + 0.35 * d;
+              for (var k = 0; k <= 2 * lim / 0.25 && !found; k++) {
+                // De a 0,25 u hacia los dos lados: 0, +0,25, −0,25, …
+                final l = (k.isOdd ? 1 : -1) * 0.25 * ((k + 1) ~/ 2);
+                if (l.abs() > lim) continue;
+                fishing
+                  ..distance = d
+                  ..lateral = l;
+                if (can != null &&
+                    can(d, l) &&
+                    _nearShore(fishing) < 0.75) {
+                  found = true;
+                }
+              }
+            }
+            if (!found) {
+              fishing
+                ..distance = keep.$1
+                ..lateral = keep.$2;
+            }
+            _log('$name: empieza a ${fishing.distance.toStringAsFixed(2)} u, '
+                'de lado ${fishing.lateral.toStringAsFixed(2)} u '
+                '(cerca de la orilla: $found).');
+          }
+          final room = _nearShore(fishing);
+          if (_lastShot == name) {
+            if (t > _shotT + _settle) _advance();
+          } else if ((t > 0.6 && room < 1.2) || t > 8) {
+            _shotT = t;
+            _shot(name);
+            _measure(name, wild);
+            _log('$name: le queda ${room.toStringAsFixed(2)} u de agua hasta '
+                'la orilla (de lado o hacia atrás; sin salida: ${fishing.cornered}), a '
+                '${fishing.distance.toStringAsFixed(1)} u, de lado '
+                '${fishing.lateral.toStringAsFixed(2)} u.');
+          }
           return true;
         }
         final aim = wild.debugRodAim;
@@ -164,18 +302,133 @@ class TensionPhoto {
           }
           return true;
         }
-        if (t > _hold) {
+        final done = _loose(name) ? _swayHold : _hold;
+        if (t > done + _settle) {
+          _advance();
+        } else if (t > done && _lastShot != name) {
           _shot(name);
           _measure(name, wild);
-          _advance();
+          if (_loose(name)) {
+            _log('$name: el medio del sedal (respecto de la recta) se mece '
+                '${(_swayMax * 100).toStringAsFixed(1)} cm en '
+                '${(_swayHold - _swayFrom).toStringAsFixed(1)} s (viento '
+                '${game.weather?.wind.strength.toStringAsFixed(2)}).');
+          }
         }
       case 4:
         if (_clock - _at > 1) {
+          if (_fightTicks > 0) {
+            _log('Pelea: el pez pisó tierra en $_onLand de $_fightTicks '
+                'cuadros.');
+            _fightTicks = 0;
+          }
           wild
             ..debugPull = null
             ..debugTension = null;
           fishing.reelIn();
           if (game.firstPersonAmount > 0.01) game.zoom(1);
+          game.weather?.windBaseOverride = null;
+          _next(5);
+        }
+      case 5:
+        // Pesca v3 (§4.2.15): el sedal flojo esperando, con un lance corto
+        // y uno largo; el largo, en calma y con viento fuerte. Sin picada.
+        if (_clock - _at > 1) {
+          wild.debugNoBite = true;
+          game.weather?.windBaseOverride = 0.0;
+          wild.debugCast(0.1);
+          _next(6);
+        }
+      case 6:
+        final t = _clock - _at;
+        if (fishing.phase != FishPhase.waiting) {
+          if (t > 3) return _fail('p3: el corcho no quedó esperando (corto).');
+          return true;
+        }
+        if (t > 5) _shot('p3_flojo_corto');
+        if (t > 6.5) {
+          _logLoose('p3_flojo_corto', wild, game);
+          fishing.reelIn();
+          _next(8);
+        }
+      case 8:
+        if (_clock - _at > 1.5) {
+          wild.debugCast(1.0);
+          _swayLo = 1e9;
+          _swayHi = -1e9;
+          _brought = false;
+          _lastP3Log = 0;
+          _next(9);
+        }
+      case 9:
+        final t = _clock - _at;
+        if (fishing.phase != FishPhase.waiting) {
+          if (t > 3) return _fail('p3: el corcho no quedó esperando (largo).');
+          return true;
+        }
+        // Calma hasta los 6 s; viento fuerte (1,0) de 6 a 13 s.
+        game.weather?.windBaseOverride = t < 6 ? 0.0 : (t < 13 ? 1.0 : null);
+        if (t > 5.5 && t < 6) {
+          _shot('p3_flojo_largo_calma');
+          if (!_calmLogged) {
+            _calmLogged = true;
+            _logLoose('p3_flojo_largo_calma', wild, game);
+          }
+        }
+        final side = wild.debugLineSide;
+        if (side != null && t > 9 && t < 13) {
+          _swayLo = math.min(_swayLo, side);
+          _swayHi = math.max(_swayHi, side);
+        }
+        if (t > 12.5 && t < 13) {
+          _shot('p3_flojo_largo_viento');
+          if (!_swayLogged) {
+            _swayLogged = true;
+            _logLoose('p3_flojo_largo_viento', wild, game);
+            _log('p3_flojo_largo_viento: el medio del sedal, de lado, entre '
+                '${(_swayLo * 100).toStringAsFixed(1)} y '
+                '${(_swayHi * 100).toStringAsFixed(1)} cm en 4 s.');
+          }
+        }
+        if (t < 13.5) return true;
+        final ap = wild.debugApproaching;
+        if (t - _lastP3Log >= 3) {
+          _lastP3Log = t;
+          _log('p3 ${t.toStringAsFixed(0)} s: ${wild.debugBaitState}.');
+        }
+        if (ap == null && t > 20 && !_brought) {
+          _brought = true;
+          _log('p3: ningún pez fue solo en 20 s (a ≤ 4 u: '
+              '${wild.debugFishNear(4)}); acerco uno a 2,5 u.');
+          final id = wild.debugBringFish(2.5);
+          _log('p3: acercado $id; a ≤ 4 u ahora: ${wild.debugFishNear(4)}.');
+        }
+        if (ap != null && ap.$2 < 1.6 && ap.$2 > 0.5) {
+          _shot('p3_pez_al_cebo');
+          _log('p3_pez_al_cebo: el pez ${ap.$1} va al corcho a '
+              '${ap.$2.toStringAsFixed(2)} u, a los ${t.toStringAsFixed(1)} s; '
+              'peces a ≤ 4 u: ${wild.debugFishNear(4)}, a ≤ 20 u: '
+              '${wild.debugFishNear(20)}.');
+          wild.debugNoBite = false;
+          _next(7);
+        } else if (t > 50) {
+          _log('p3: ningún pez llegó cerca del corcho.');
+          wild.debugNoBite = false;
+          _next(7);
+        }
+      case 7:
+        // Que pique solo (sin forzar): cuánto tarda y quién.
+        final t = _clock - _at;
+        if (fishing.phase == FishPhase.bite) {
+          _log('p3: picó solo a los ${t.toStringAsFixed(1)} s más, el pez '
+              '${wild.debugHookedId} (${fishing.fish?.def.name}, '
+              '${fishing.fish?.sizeCm} cm).');
+          fishing.reelIn();
+          _next(10);
+        } else if (fishing.phase != FishPhase.waiting || t > 30) {
+          _log('p3: no picó en ${t.toStringAsFixed(1)} s (fase '
+              '${fishing.phase.name}).');
+          fishing.reelIn();
           _next(10);
         }
       default:
@@ -233,10 +486,8 @@ class TensionPhoto {
         wild.debugCast(0.45);
         _next(13);
       case 13:
-        if (fishing.phase == FishPhase.waiting &&
-            fishing.biteAt > fishing.phaseTime + 0.3) {
-          fishing.biteAt = fishing.phaseTime + 0.3;
-          fishing.nibbles.clear();
+        if (fishing.phase == FishPhase.waiting && fishing.phaseTime > 0.3) {
+          wild.debugForceBite();
         }
         if (fishing.phase == FishPhase.lost ||
             fishing.phase == FishPhase.idle) {
@@ -268,9 +519,7 @@ class TensionPhoto {
         if (t < 1) return true;
         if (!fishing.active) wild.debugCast(0.45);
         // Que no pique mientras se mide.
-        if (fishing.phase == FishPhase.waiting) {
-          fishing.biteAt = fishing.phaseTime + 30;
-        }
+        wild.debugNoBite = true;
         if (t > 3) {
           // Respecto del agua de aquí (no del radio: el agua no es plana).
           final d = rider.position.normalized();
@@ -280,6 +529,7 @@ class TensionPhoto {
         }
         if (t > 7) {
           _shot('11_montado_esperando');
+          wild.debugNoBite = false;
           _log('11_montado_esperando: línea afuera ${fishing.active}, '
               'caña visible ${wild.debugRodVisible}, vaivén '
               '${(_bobMax - _bobMin).toStringAsFixed(3)} u, rapidez '
@@ -392,7 +642,8 @@ class TensionPhoto {
 
   /// Un punto de tierra con agua de ≥ 1,2 u de hondo de 1,5 a 7 u hacia
   /// un lado (para lanzar ahí), y ese rumbo.
-  (vm.Vector3, vm.Vector3)? _shore(FlightWorld w, vm.Vector3 from) {
+  (vm.Vector3, vm.Vector3)? _shore(FlightWorld w, vm.Vector3 from,
+      {double dry = -1e9, double deep = 1.2, double deepFrom = 1.5}) {
     final up = from.normalized();
     final t = _tangent(up), b = up.cross(t)..normalize();
     for (var r = 0.0; r < 1500; r += 6) {
@@ -408,9 +659,9 @@ class TensionPhoto {
           final ang = j * math.pi / 4;
           final o = t * math.cos(ang) + b * math.sin(ang);
           var ok = true;
-          for (var s = 1.5; s <= 7 && ok; s += 0.5) {
+          for (var s = deepFrom; s <= 7 && ok; s += 0.5) {
             final q = (pt + o * s).normalized();
-            if (!w.isWater(q) || w.surfaceRadius(q) - w.floorRadius(q) < 1.2) {
+            if (!w.isWater(q) || w.surfaceRadius(q) - w.floorRadius(q) < deep) {
               ok = false;
             }
           }
@@ -420,6 +671,17 @@ class TensionPhoto {
           // tapaba la izquierda (fotos de 7b04e9e).
           final side = up.cross(o)..normalize();
           final base = pt.length;
+          // En seco: sobre el agua de adelante y con tierra detrás y a
+          // los lados (no una lengua de arena con agua del otro lado).
+          if (ok && dry > -1e8) {
+            if (base - w.surfaceRadius((pt + o * deepFrom).normalized()) <
+                dry) {
+              ok = false;
+            }
+            for (final off in [-o * 1.0, -o * 2.5, side * 1.5, -side * 1.5]) {
+              if (ok && w.isWater((pt + off).normalized())) ok = false;
+            }
+          }
           for (final off in [
             -o * 1.0, -o * 2.0, -o * 3.0, side * 1.5, -side * 1.5,
             (side - o) * 1.5, (-side - o) * 1.5,

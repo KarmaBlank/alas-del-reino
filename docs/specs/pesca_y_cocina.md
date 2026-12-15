@@ -163,7 +163,7 @@ guía chica junto a la mira.
 
 | Número | Valor |
 |---|---|
-| Picada real | 2,5–7 s tras caer la boya (igual que antes) |
+| Picada real | 2,5–7 s tras caer la boya (igual que antes). **Desde la pesca v3 (§4.2.15) la deciden los peces que se ven** |
 | Señuelos antes de la picada | 0–3 (el pez toca la boya y la boya tiembla) |
 | Ventana para clavar | 1,1 s |
 | El pez aparece | 0,6 s tras caer la boya, con fundido de 0,8 s |
@@ -625,6 +625,152 @@ de 0,04 × largo: casi no se veía. Ahora es una cuerda de verdad
   cansado, tensión 0,1) y anota cuánto cuelga en cada vista: 0,1–0,3 u
   con poca tensión y 3–5 mm a tope (sedal_v3, 2026-12-13).
 
+#### 4.2.15 Pesca v3: hilo tenso, pican los que se ven y población por lugar (2026-12-15)
+
+Prueba del dueño con la 0.5.4. Primero: «cuando el pez jala a izquierda
+o derecha, el hilo no se ve tenso». Segundo: «me gusta que si hay viento
+y sobra hilo se mueva con el viento», pero «un poco exagerado». Tercero:
+«aparece una sombra de la nada que siempre pica. Siempre». Y si sacas
+todos los peces de un laguito, que se acaben y vuelvan con el tiempo,
+con los peces de ese lugar.
+
+**Propuesta (números tomados).** El sedal va recto mientras el pez tira:
+el pez corriendo pide tenso 0,92 + 0,08 × tensión (antes
+0,45 + 0,55 × tensión, que con poca tensión colgaba ~0,4 u). Flojo, el
+sedal es fino y pesado: una sola curva por gravedad con la flecha topada
+(8 % de la distancia, a lo sumo 0,6 u). El carrete recoge lo que sobra
+(nunca más del 10 %) y el viento apenas lo mece (a lo sumo 8 cm, lento).
+El pez de la pelea solo nada por agua de verdad. Los peces son una
+**población por celda de 16 u** (la grilla de la fauna): el tope es 4 en
+agua dulce, 5 en bahía, 6 en mar y 3 en mar hondo, × la parte de la
+celda que es agua (16 muestras), con mínimo 1 si hay agua. Cada pez es
+fijo: especie, tamaño y casa salen de la semilla, la celda y su ranura,
+con las especies del agua de ahí (§4.3). Un pez sacado vuelve a los
+**480 s** de edad del mundo, ± 25 % por pez: un laguito de 4 se llena de
+a uno en ~8–10 min. Picar: los peces que se ven a ≤ 4 u del corcho lo
+notan, se acercan y uno pica. Sin peces cerca no pica nada.
+
+- **Hilo tenso** (`RodAim.tautTarget`): con el pez corriendo (tire,
+  contrarrestes o no hagas nada), tenso 0,92 + 0,08·tensión. Así entra
+  siempre en el tramo que endereza (> 0,9, §4.2.14) y va recto de la punta
+  al corcho. Cansado sin recoger, sigue flojo (0,5·tensión). Recoger, igual
+  que antes. La vibración de lado sigue a la **tensión del minijuego**
+  (desde 0,75), no a lo tenso. Si no, temblaría siempre que el pez tira.
+- **Curva del sedal flojo** (`FishingLine`, segunda vuelta del 15/12 tras
+  «está muy exagerado… parece papel volando»): ya no es una cadena de
+  partículas que flamea. Es una parábola entre la punta y el corcho, hacia
+  abajo de través a la recta, cuya flecha sale del hilo que sobra:
+  *f* = √(3·*d*·sobra / 8) (largo de una parábola ≈ *d* + 8*f*²/3*d*).
+  - Tope de la flecha: 8 % de la distancia y nunca más de 0,6 u. En reposo,
+    el carrete deja el 60 % del tope (a 5 u, 0,24 u; lejos, 0,36 u).
+  - Lo que sobra nunca pasa del 10 % de la distancia. Si el corcho se
+    acerca, sobra hilo; si se aleja, se gasta lo que sobraba. El carrete
+    recoge el sobrante con freno (1,2 /s): en ~2 s vuelve al reposo.
+  - Viento: de lado a la recta, a lo sumo 0,08 u × fuerza × (1 − tenso)²
+    en el medio (`windMax`). Sigue al viento despacio (0,8 /s) y va y viene
+    un 30 % cada 2,4 s: una sola curva, sin ondas a lo largo. Con viento 1
+    o en calma se ve casi igual (≤ 0,1 u de diferencia, prueba).
+  - Lo que queda bajo el agua o el suelo se apoya encima. Tenso, la
+    flecha es 0 y va recto. La vibración sigue a la tensión del minijuego
+    (desde 0,75), no a lo tenso.
+  - `--sedal-viejo` dibuja la cadena de antes (Verlet, 4 % de frenado,
+    10 % de sobra), solo para comparar en fotos.
+- **Olas** (`waveFollow`): lo que flota sigue a las olas con retraso
+  (2 /s): en la bahía se mece la mitad que el agua y no copia cada ola
+  mientras el corcho sigue quieto. Puede quedar unos cm bajo una cresta.
+- **El pez de la pelea solo por agua** (`FishingMinigame.canSwim`): la
+  vista dice si el pez cabe en (distancia, corrimiento), con agua y al
+  menos su alto de hondo (máx(0,12; 0,3 × largo) u). Antes, cerca de la
+  orilla, cuando el tirón apuntaba a tierra, nadaba a través del suelo.
+  - Antes de ir de lado mira cuánta agua tiene hacia ese lado, de a
+    0,25 u hasta 2 u. Si le quedan menos de 0,6 u, cambia al otro lado
+    y tira largo hacia el agua abierta (+3 s); recién después vuelve a
+    alternar. El cambio de lado programado solo ocurre si del otro lado
+    hay agua: el ritmo se ajusta a la forma del agua.
+  - Sin salida a ningún lado (poza chica o rincón: `cornered`), no va de
+    lado ni se aleja: tira hacia el jugador (0,2 u/s).
+  - Al final de cada paso, si quedó en tierra y venía del agua, vuelve.
+    Acercarse al jugador siempre se puede: así se lo saca a la orilla.
+  - Prueba: pegado a una orilla, 200 tirones con jalones al azar, nunca
+    pisa tierra.
+- **Población** (`FishStock`, `fish_stock.dart`):
+  - Celda de 16 u (`SurfaceGrid`). 16 muestras (4 × 4, cada ~4 u: un
+    laguito de unas pocas u cae en alguna); cuentan las que son agua con
+    ≥ 0,5 u de hondo.
+  - Tope: agua dulce 4 · bahía 5 · mar 6 · mar hondo 3, × muestras de
+    agua / 16, redondeado arriba (mínimo 1 si hay agua). El agua de la
+    celda la da la muestra más honda.
+  - Cada ranura es un pez fijo: id estable (bit 40 + celda + ranura, sin
+    chocar con los animales), casa en una muestra de agua, especie y
+    tamaño con `FishCatalog.roll` y la semilla. «Cada bioma tiene sus
+    peces»: los del agua de ahí (río y lago, bahía, mar, mar hondo).
+  - Los de noche (pez luna, pez farol) solo se ven y pican de noche; de
+    día están en el fondo.
+  - Sacado: `WildState.kill(id, edad + 480 × (0,75 + 0,5·azar del id))`,
+    como la caza. Los otros peces de la celda siguen ahí.
+  - El lance cargado ya no cambia la rareza (§4.3): pica uno de los que
+    ves.
+- **Peces a la vista** (`FishShadows`, reemplaza §13.2.1 en lo que
+  choca): son los de la población a ≤ 20 u del jugador, los 10 más
+  cerca. Entran con fundido y se van lejos de 26 u. Su largo es el del
+  pez, como al esperar (`lengthOf(cm)` × 2,5, entre 0,12 y 0,5 u). Su
+  color es la sombra oscura con un 25 % del color de la especie.
+  Deambulan a ≤ 2,5 u de su casa como antes, ahora en toda agua (también
+  mar). Si un pato «se come» uno, solo se esconde 60 s. El pato es de
+  cada máquina, y la población es la misma para todos.
+- **Picada** (`BaitWatch`, `bait_watch.dart`):
+  - Al caer el corcho, cada pez a la vista a ≤ **4 u** lo nota tras
+    0,4 + 0,5·*d* + 0–1,5 s (*d* = distancia). Con 25 % no le interesa y
+    lo vuelve a pensar a los 4 s.
+  - El que lo nota va al corcho a 0,45 u/s. Al llegar a 0,35 u da vueltas
+    y hace 0–3 señuelos (el corcho tiembla, cada 0,6–1,6 s) y pica. Uno a
+    la vez: el primero que llega es el que pica. Los demás rondan a
+    0,6–1,2 u, y si ese se va, se acerca el siguiente.
+  - Sin peces a ≤ 4 u, no pica nada. Si en 12 s ninguno lo nota, sale el
+    aviso «No hay peces cerca del corcho» (una vez por lance).
+  - Si se pierde (antes de tiempo, tarde o en la pelea), el pez huye 2 u
+    rápido y no vuelve a picar por 30 s. El que pica pasa a ser el de la
+    pelea (`fishing.fish`). Si se saca, sale de la población.
+  - El ritmo cambia solo: depende de dónde están, de cuántos hay, del
+    25 % y de los señuelos. Nunca hay un tiempo fijo.
+- **Coop**: la población sale de la semilla (igual en todas las
+  máquinas). Lo sacado va a `fauna.json` (`muertos`) y por `f8caza`, como
+  la caza. Al entrar, el anfitrión manda `f8mundo` y solo él guarda: el
+  anfitrión decide. Quién se acerca y pica es de cada jugador (el
+  minijuego es local, §2.3).
+- **Fotos** (`--foto-tension`). El viajero, en una orilla con los pies en
+  seco: al menos 0,15 u sobre el agua y con tierra detrás y a los lados.
+  Antes salía una lengua de arena a ras del mar, con agua detrás; las
+  olas la tapaban y parecía parado sobre el agua. Cada foto espera 0,6 s
+  antes de la vista siguiente (la captura llega tarde). Las fotos:
+  - `p3_tenso_de_lado`: el pez tira a la derecha con tensión 0,4; el
+    sedal va recto.
+  - `p3_flojo_con_viento`: el pez está cansado y hay viento 0,7.
+  - `p3_pez_cerca_orilla`: el pez empieza a ≤ 0,75 u de la orilla (de
+    lado o hacia atrás) y pelea solo. Se anota si en toda la pelea pisó
+    tierra alguna vez.
+  - `p3_flojo_corto` y `p3_flojo_largo_calma` / `_viento`: esperando,
+    con un lance corto y uno largo; el largo, en calma y con viento 1.
+  - `p3_pez_al_cebo`: un pez de la población va al corcho. Si a los 20 s
+    no fue ninguno, acerca uno a 2,5 u y lo anota. Después lo deja picar
+    solo.
+  - `--sedal-viejo` dibuja el sedal de antes, para comparar.
+- **Medido** (release, `--foto-tension`; carpeta `pesca_v3/`):
+  - La orilla: los pies a 0,2 u sobre el agua, en tierra (antes, en una
+    lengua de arena a ras del mar).
+  - Peleando con poca tensión (0,25), el sedal colgaba 0,31 u (izquierda) y
+    0,11 u (centro). Ahora cuelga ≤ 1 mm, también con el pez tirando de
+    lado con tensión 0,4.
+  - Esperando, la flecha es 0,08–0,12 u con un lance corto (2,3 u) y
+    0,32 u con uno largo (6,9 u). Sobran 1–4 cm de hilo. Con viento 1,0 el
+    medio del sedal se corre 1–2,6 cm de lado en 4 s; en calma no se
+    mueve. Antes el sobrante esperando se mecía 20–30 cm.
+  - Pelea: en 2304 cuadros, el pez nunca pisó tierra. Empezando a 2 u, al
+    lado de la orilla del jugador, se fue nadando hacia el agua abierta.
+  - Picada: con un pez a la vista cerca del corcho, lo notó, fue (a ~1 u a
+    los 14–17 s) y picó solo 5–7 s después: una sardina de 13 cm de la
+    población. Cuando no había peces a ≤ 4 u, no picó nada.
+
 ### 4.3 Peces (`fish_catalog.dart`)
 
 | Pez | Agua | Rareza | cm | Nota |
@@ -645,7 +791,8 @@ de 0,04 × largo: casi no se veía. Ahora es una cuerda de verdad
 - Rareza: pesos 70 / 22 / 7 / 1 entre los peces de esa agua (y de esa
   hora); el lance cargado al máximo suma 30 % a los no comunes (como el
   `distanceBonus` de Ecos). Si el agua no tiene de esa rareza, baja a la
-  siguiente que haya.
+  siguiente que haya. Desde la pesca v3 (§4.2.15) esto arma la población
+  de cada lugar y el lance ya no suma rareza: pica uno de los que se ven.
 - Cada pez es un objeto propio (`pez_<id>`), apila 20. Crudo se puede
   comer (no hace nada) o dar a una criatura (§2.8).
 
@@ -1021,6 +1168,7 @@ hueso o huevo). Los platos ya no son recetas: se cocinan en la fogata
   pusieron o se vaciaron). Lo escribe quien juega solo o es anfitrión.
 - Mensajes de juego (`CoopSession.sendGame`):
   - `f8caza` {id, hasta}: cazaste o agarraste algo; todos lo quitan.
+    También un pez de la población sacado con la caña (§4.2.15).
   - `f8trampa` {id, desde}: vaciaste una trampa; todos la rearman.
   - `f8hola`: al entrar, el anfitrión manda `f8mundo` con todo
     `fauna.json`.
@@ -1207,6 +1355,10 @@ sincroniza: cada máquina ve la suya.
   rango, el amanecer y el anochecer.
 
 #### 13.2.1 Peces a la vista antes de lanzar (2026-12-13, TABLERO 14)
+
+> Desde la pesca v3 (§4.2.15) las sombras son los peces de la población
+> del lugar (no salen de la nada) y la comida de un pato solo esconde al
+> pez 60 s.
 
 El dueño quiere ver peces antes de lanzar: sombras bajo el agua, ondas
 en la superficie, alguno que salta, y que alguna criatura los cace. La

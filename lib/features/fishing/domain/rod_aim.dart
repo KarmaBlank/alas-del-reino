@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'fishing_line.dart';
 import 'fishing_minigame.dart';
 
 /// Hacia dónde apunta la caña en la mano de la vista mientras pescas
@@ -108,7 +109,12 @@ class RodAim {
   static double tautTarget(FishingMinigame g) {
     if (!g.fighting) return 0;
     final pulling = g.mood == FishMood.run;
-    var t = pulling ? 0.45 + 0.55 * g.tension : 0.5 * g.tension;
+    // El pez corriendo tira: recto de la punta al corcho, siempre en el
+    // tramo que endereza (> 0,9; §4.2.15). Antes 0,45 + 0,55·tensión: con
+    // poca tensión colgaba ~0,4 u y no se veía tenso.
+    var t = pulling
+        ? (FishingLine.legacy ? 0.45 + 0.55 * g.tension : 0.92 + 0.08 * g.tension)
+        : 0.5 * g.tension;
     // Recoger: tenso; recoger al pez cansado lo trae recto del todo
     // (§4.2.14).
     if (g.reeling) t = math.max(t, g.mood == FishMood.tired ? 1.0 : 0.6);
