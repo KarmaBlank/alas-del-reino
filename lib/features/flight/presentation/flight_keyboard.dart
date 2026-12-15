@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 
 import '../domain/flight_input.dart';
+import '../../../core/input/held_keys.dart';
 
 /// Traduce el teclado a [FlightInput].
 ///
@@ -8,7 +9,7 @@ import '../domain/flight_input.dart';
 /// Espacio saltar/aletear · Shift correr/impulso.
 abstract final class FlightKeyboard {
   static FlightInput read() {
-    final keys = HardwareKeyboard.instance.logicalKeysPressed;
+    final keys = HeldKeys.pressed;
     bool any(List<LogicalKeyboardKey> k) => k.any(keys.contains);
 
     double axis(List<LogicalKeyboardKey> neg, List<LogicalKeyboardKey> pos) =>
