@@ -55,7 +55,6 @@ class PracticeController {
     vm.Vector3 dummyA,
     vm.Vector3 dummyB,
     vm.Vector3 arm,
-    vm.Vector3 target,
   })? _pieces;
 
   /// Dónde está el armero (null mientras se busca el claro).
@@ -96,8 +95,9 @@ class PracticeController {
   static const radarId = -2;
 
   /// Las metas ◇ en pantalla sobre la pieza del subpaso (§2.1): el
-  /// armero hasta que eliges estilo, el muñeco para pegar, el de brazo
-  /// para esquivar y defenderte, la diana con arco o bastón. Siempre a la
+  /// armero hasta que eliges estilo, el muñeco de paja para pegar y el de
+  /// brazo (con la diana en el pecho) para la diana, esquivar y
+  /// defenderte. Siempre a la
   /// vista ([PracticeMarks]), a cualquier distancia, con los metros que
   /// faltan; adentro del claro la brújula ya no guía, esta marca sí.
   List<PracticeGoal> goals() {
@@ -110,22 +110,18 @@ class PracticeController {
     final List<(vm.Vector3, String, double)> marks = switch (c.step) {
       CourseStep.pick => [(p.rack, 'Armero · E elegir estilo', rackTop)],
       CourseStep.attack => melee
-          ? [(_nearer(me, p.dummyA, p.dummyB), 'Muñeco · clic, clic, clic', dummyTop)]
-          : [(p.target, 'Diana · 3 aciertos', targetTop)],
+          ? [(_nearer(me, p.dummyA, p.dummyB), 'Muñeco de paja · clic, clic, clic', dummyTop)]
+          : [(p.arm, 'Diana · 3 aciertos', dummyTop)],
       CourseStep.heavy => melee
-          ? [(_nearer(me, p.dummyA, p.dummyB), 'Muñeco · mantén clic y suelta', dummyTop)]
-          : [(p.target, 'Diana · carga a tope', targetTop)],
-      CourseStep.dodge => [(p.arm, 'Muñeco de brazo · Ctrl esquiva', dummyTop)],
+          ? [(_nearer(me, p.dummyA, p.dummyB), 'Muñeco de paja · mantén clic y suelta', dummyTop)]
+          : [(p.arm, 'Diana · carga a tope', dummyTop)],
+      CourseStep.dodge => [(p.arm, 'Diana · pega y esquiva cuando brille', dummyTop)],
       CourseStep.defend => switch (c.style) {
-          CourseStyle.bow => [
-              (p.target, 'Diana · desde 8 u', targetTop),
-              (p.arm, 'Muñeco de brazo · Ctrl esquiva', dummyTop),
-            ],
+          CourseStyle.bow => [(p.arm, 'Diana · desde 8 u', dummyTop)],
           CourseStyle.staff => [
-              (p.target, 'Diana · 2 hechizos cargados', targetTop),
-              (p.arm, 'Muñeco de brazo · clic derecho Barrera', dummyTop),
+              (p.arm, 'Diana · hechizos cargados · clic derecho Barrera', dummyTop),
             ],
-          _ => [(p.arm, 'Muñeco de brazo · clic derecho bloquea', dummyTop)],
+          _ => [(p.arm, 'Brazo · clic derecho bloquea', dummyTop)],
         },
       CourseStep.bars => const [],
     };
@@ -140,8 +136,8 @@ class PracticeController {
   }
 
   /// Cuánto sobre los pies de cada pieza flota su marca (u): sobre el
-  /// toldo del armero, la cabeza del muñeco y el disco de la diana.
-  static const rackTop = 1.35, dummyTop = 0.95, targetTop = 1.0;
+  /// toldo del armero y la cabeza del muñeco.
+  static const rackTop = 1.35, dummyTop = 0.95;
 
   /// Hacia dónde mira el viajero nuevo al aparecer (§2.1): al armero,
   /// mientras el circuito no termine (null: como siempre).
@@ -246,14 +242,12 @@ class PracticeController {
       dummyA: ground(l.dummyA),
       dummyB: ground(l.dummyB),
       arm: ground(l.armDummy),
-      target: ground(l.target),
     );
     _pieces = p;
     combat.clearing((
       dummyA: p.dummyA,
       dummyB: p.dummyB,
       arm: p.arm,
-      target: p.target,
       facing: l.forward,
     ));
     combat.view.rack(p.rack, facing: l.forward);

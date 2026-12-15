@@ -124,6 +124,7 @@ import '../../creatures/domain/planet_diary.dart';
 import '../../map/domain/map_grid.dart' show MapGrid;
 import '../../guide/domain/guide.dart';
 import '../../guide/presentation/guide_controller.dart';
+import '../../guide/presentation/muneco_photo.dart';
 import '../../guide/presentation/guide_views.dart';
 import '../../guide/presentation/practice_controller.dart';
 import '../../guide/presentation/practice_marks.dart';
@@ -548,6 +549,7 @@ class _WorldPageState extends State<WorldPage> {
       DigController.probe ||
       RockPhoto.dir != null ||
       TalaPhoto.dir != null ||
+      MunecoPhoto.dir != null ||
       DomaPhoto.dir != null ||
       ComidaClicPhoto.on != null ||
       ManoPhoto.on != null ||

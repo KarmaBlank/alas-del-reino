@@ -127,6 +127,7 @@ void main() {
       keys: 'E montar',
       done: false,
       header: null,
+      progress: null,
     );
     await t.pumpWidget(
       const MaterialApp(

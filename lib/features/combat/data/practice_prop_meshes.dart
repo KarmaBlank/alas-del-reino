@@ -22,13 +22,15 @@ abstract final class PracticePropMeshes {
 
   /// El muñeco de saco: tablas en cruz, poste, saco, cuerda y cabeza;
   /// [crossbar], el travesaño de los hombros (el muñeco de §18.5);
-  /// [band], la banda roja del muñeco de brazo.
+  /// [band], una banda roja; [diana], la diana de frente (+Z) en el
+  /// centro del pecho (el muñeco de brazo, `tutorial_combate.md` §3).
   static MeshArrays sack({
     required double sackAt,
     bool crossbar = false,
     bool band = false,
     bool rope = false,
     bool cross = true,
+    bool diana = false,
   }) {
     final m = MeshArrays();
     if (cross) {
@@ -49,12 +51,30 @@ abstract final class PracticePropMeshes {
       cylinder(m, Vector3(0, sackAt + 0.04, 0), Vector3(0, 1, 0), 0.05, 0.15,
           0.15, 8, paint);
     }
+    if (diana) {
+      // Discos de frente, del más grande al centro, cada uno un poco más
+      // afuera: crema, anillo rojo, crema y el centro rojo. Más ancha que
+      // el saco: se ve de lejos y de frente.
+      final z = Vector3(0, 0, 1);
+      const face = 0.135;
+      cylinder(m, Vector3(0, sackAt, face), z, 0.02, dianaRadius,
+          dianaRadius, 16, bull);
+      cylinder(m, Vector3(0, sackAt, face + 0.012), z, 0.02, 0.13, 0.13, 16,
+          ring);
+      cylinder(m, Vector3(0, sackAt, face + 0.024), z, 0.02, 0.08, 0.08, 14,
+          bull);
+      cylinder(m, Vector3(0, sackAt, face + 0.036), z, 0.02, 0.04, 0.04, 12,
+          ring);
+    }
     if (crossbar) {
       box(m, Vector3(0, 0.44, 0), Vector3(0.42, 0.035, 0.035), wood);
     }
     ball(m, Vector3(0, 0.55, 0), 0.08, straw);
     return m;
   }
+
+  /// Radio de la diana del pecho (u).
+  static const dianaRadius = 0.18;
 
   /// El brazo del muñeco de brazo: un listón rojo desde el hombro (el
   /// origen) hacia +Z, [length] u.

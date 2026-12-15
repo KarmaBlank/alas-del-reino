@@ -17,6 +17,9 @@ typedef GuideView = ({
   bool done,
   // Encabezado propio (el circuito de combate); null: «Primeros pasos».
   String? header,
+  // El contador del paso (el circuito: «Diana 1/3 · Esquiva 0/1»); se ve
+  // aunque la tarjeta esté plegada.
+  String? progress,
 });
 
 /// Revisa la guía 4 veces por segundo (`guia.md` §3) y guarda el avance.
@@ -31,6 +34,7 @@ class GuideController {
     // Partida nueva: primero el mensaje de inicio (`loop_criaturas.md`
     // §3), 12 s o hasta que camines.
     if (_guide.index == 0 && !_guide.hidden) _welcomeFor = welcomeTime;
+    live = this;
     _publish();
     _timer = Timer.periodic(const Duration(milliseconds: 250), (_) => _tick());
   }
@@ -98,6 +102,27 @@ class GuideController {
     }
     _guide.hidden = !_guide.hidden;
     GuideStore.save(_guide);
+    _publish();
+  }
+
+  /// El de la partida (para las fotos con `--prueba`).
+  static GuideController? live;
+
+  /// Para las fotos (`--prueba`): la guía en el circuito, en el paso
+  /// [step] con [style].
+  void photoCourse(CourseStep step, CourseStyle style) {
+    final i = _guide.steps.indexWhere((s) => s.id == Guide.combat);
+    if (i < 0) return;
+    _guide
+      ..index = i
+      ..hidden = false;
+    _welcomeFor = 0;
+    _guide.course
+      ..done = false
+      ..skipped = false
+      ..legacy = false
+      ..style = style
+      ..step = step;
     _publish();
   }
 
@@ -188,6 +213,7 @@ class GuideController {
         keys: note.keys,
         done: true,
         header: 'Combate',
+        progress: null,
       );
     } else if (_guide.hidden) {
       view.value = null;
@@ -201,6 +227,7 @@ class GuideController {
         keys: 'WASD caminar · ratón mirar · F1 controles',
         done: true,
         header: 'Worldloom',
+        progress: null,
       );
     } else if (_doneFor > 0) {
       view.value = (
@@ -213,6 +240,7 @@ class GuideController {
         keys: '',
         done: true,
         header: null,
+        progress: null,
       );
     } else {
       final s = _guide.current;
@@ -227,6 +255,7 @@ class GuideController {
           done: false,
           header: 'Combate · ${course.step.index + 1} de '
               '${CourseStep.values.length}',
+          progress: course.progress(),
         );
         return;
       }
@@ -240,6 +269,7 @@ class GuideController {
               keys: s.keys,
               done: false,
               header: null,
+              progress: null,
             );
     }
   }

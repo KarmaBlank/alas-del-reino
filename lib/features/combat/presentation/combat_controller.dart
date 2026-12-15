@@ -206,9 +206,13 @@ class CombatController implements DuelHost {
 
   vm.Vector3? _propCenter(String key) => _props[key]?.center;
 
+  /// Le pasa algo al circuito y avisa si avanzó o si subió un contador
+  /// (la tarjeta lo muestra).
   void _courseDid(bool Function(CombatCourse c) act) {
     final c = course?.call();
-    if (c != null && act(c)) onCourse?.call();
+    if (c == null) return;
+    final rev = c.revision;
+    if (act(c) || c.revision != rev) onCourse?.call();
   }
 
   /// El último acierto fue a tope (el hit-marker sale dorado).
@@ -1259,14 +1263,14 @@ class CombatController implements DuelHost {
   }
 
   /// Pone las piezas del claro de práctica (null las quita): los dos
-  /// muñecos, el de brazo y la diana, con los pies en el suelo y de cara
-  /// a [facing]. El armero lo pone el mundo (no se golpea).
+  /// muñecos de paja y el de brazo (con la diana en el pecho), con los
+  /// pies en el suelo y de cara a [facing]. El armero lo pone el mundo
+  /// (no se golpea).
   void clearing(
     ({
       vm.Vector3 dummyA,
       vm.Vector3 dummyB,
       vm.Vector3 arm,
-      vm.Vector3 target,
       vm.Vector3 facing,
     })?
     c,
@@ -1282,9 +1286,10 @@ class CombatController implements DuelHost {
 
     put(_clearingKeys[0], PropKind.sack, c.dummyA, c.facing);
     put(_clearingKeys[1], PropKind.sack, c.dummyB, c.facing);
-    // El de brazo mira al armero; la diana, también (de frente al tiro).
+    // El de brazo mira al armero, con la diana de frente en el pecho
+    // (dueño, 2026-12-15: antes la diana era otra pieza, al otro lado del
+    // claro, y no se entendía dónde pegar).
     put(_clearingKeys[2], PropKind.arm, c.arm, -c.facing);
-    put(_clearingKeys[3], PropKind.target, c.target, c.facing);
   }
 
   static const _clearingKeys = [
@@ -1307,7 +1312,8 @@ class CombatController implements DuelHost {
     }
     final dist = _myPos.distanceTo(p.center);
     _courseDid((c) => c.hit(CourseHit(
-          target: p.kind == PropKind.target,
+          // La diana: la del pecho del muñeco de brazo (§3).
+          target: p.kind == PropKind.target || p.kind == PropKind.arm,
           heavy: hit.heavy,
           charge: hit.charge,
           arrow: hit.arrow,
@@ -1326,6 +1332,15 @@ class CombatController implements DuelHost {
     return false;
   }
 
+  /// Cuánto va del aviso del muñeco de brazo (0–1; para las fotos).
+  double get practiceArmWarning {
+    var w = 0.0;
+    for (final p in _props.values) {
+      w = math.max(w, p.arm?.warning ?? 0);
+    }
+    return w;
+  }
+
   /// El muñeco de brazo (`tutorial_combate.md` §3): barre con su ritmo
   /// si estás cerca y de frente; te pega como una salvaje de nivel 1,
   /// pero solo quita estamina.
@@ -1342,12 +1357,24 @@ class CombatController implements DuelHost {
           d < ArmDummy.wakeRange &&
           d > 1e-6 &&
           flat.dot(p.facing) / d > math.cos(math.pi / 3);
-      if (a.step(dt, awake: awake)) _armSweep(p, flat, d);
-      view.armPose(e.key, a.raise, a.swing);
+      if (game.dodging && !_riding) a.noteDodge();
+      if (a.step(dt, awake: awake)) {
+        _armSweep(p, flat, d, dodged: a.dodgeSeen || game.dodging);
+        a.dodgeSeen = false;
+      }
+      view.armPose(e.key, a.raise, a.swing, warning: a.warning);
     }
   }
 
-  void _armSweep(_Prop p, vm.Vector3 flat, double d) {
+  /// El barrido llegó al frente. [dodged]: esquivaste durante el aviso
+  /// o ahora (hacia cualquier lado, aunque te hayas salido del alcance).
+  void _armSweep(_Prop p, vm.Vector3 flat, double d, {required bool dodged}) {
+    if (dodged) {
+      _logLine('Esquivado');
+      _say('¡Esquivado!');
+      _courseDid((c) => c.arm(ArmOutcome.dodged));
+      return;
+    }
     if (d > ArmDummy.reach + _myRadius()) return;
     final c = flat.dot(p.facing) / d;
     if (c < math.cos(ArmDummy.arcDeg / 2 * math.pi / 180)) return;
@@ -1357,10 +1384,7 @@ class CombatController implements DuelHost {
     final look = _lookDir();
     final front = _frontal(look, toW);
     final ArmOutcome out;
-    if (game.dodging) {
-      out = ArmOutcome.dodged;
-      _logLine('Esquivado');
-    } else if (spellHand.barrier && front) {
+    if (spellHand.barrier && front) {
       out = ArmOutcome.barrier;
       _blockKick = 1;
       view.burst(me + look * 0.7 + me.normalized() * 0.3,
@@ -1376,9 +1400,10 @@ class CombatController implements DuelHost {
       // Nunca baja la vida: un golpe limpio cuesta estamina (§3).
       if (r == GuardResult.hit) melee.stamina.spend(ArmDummy.hitStamina);
       if (r != GuardResult.parried) {
+        // Un empujón suave: si te pega no pasa nada grave (§3).
         final k = r == GuardResult.hit || r == GuardResult.guardBroken
-            ? 0.22
-            : 0.1;
+            ? 0.12
+            : 0.08;
         _shoveMe(me - from, k * ArmDummy.weight);
       }
       _guardEffects(r, me + look * 0.6 + me.normalized() * 0.3);
@@ -1451,7 +1476,6 @@ class CombatController implements DuelHost {
     final dodging = !_riding && game.dodging;
     if (dodging && !_wasDodging) {
       melee.dodged();
-      _courseDid((c) => c.dodge());
       if (bow.drawing) _cancelBow = true; // la esquiva suelta la cuerda
       spellHand.interrupt(); // la esquiva corta la carga (§17.8)
       GameSounds.combat(SfxKind.cloth);

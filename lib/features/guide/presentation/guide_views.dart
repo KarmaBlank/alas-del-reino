@@ -107,6 +107,17 @@ class _GuideStepCardState extends State<GuideStepCard> {
             v.title,
             style: UiText.body(k).copyWith(fontWeight: FontWeight.w700),
           ),
+          // El contador del paso, siempre a la vista (tutorial_combate §4).
+          if (v.progress != null) ...[
+            SizedBox(height: UiSpace.xs * k),
+            Text(
+              v.progress!,
+              style: UiText.body(k).copyWith(
+                fontWeight: FontWeight.w700,
+                color: UiColors.sky,
+              ),
+            ),
+          ],
           AnimatedSize(
             duration: UiMotion.change,
             curve: UiMotion.curveIn,

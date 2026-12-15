@@ -26,8 +26,12 @@ double _run(CombatCourse c, CourseStyle s) {
         ));
         t += 3;
       case CourseStep.dodge:
-        c.dodge();
-        t += 1.5;
+        // A la diana del pecho; cada 3 s el brazo avisa y se esquiva.
+        c.hit(CourseHit(target: true, arrow: s == CourseStyle.bow,
+            spell: s == CourseStyle.staff));
+        t += 1;
+        c.arm(ArmOutcome.dodged);
+        t += 1;
       case CourseStep.defend:
         switch (s) {
           case CourseStyle.shield:
@@ -39,10 +43,6 @@ double _run(CombatCourse c, CourseStyle s) {
           case CourseStyle.bow:
             c.hit(const CourseHit(target: true, arrow: true, distance: 9));
             t += 2;
-            if (!c.over && c.step == CourseStep.defend) {
-              c.arm(ArmOutcome.dodged);
-              t += 3;
-            }
           case CourseStyle.staff:
             c.hit(const CourseHit(target: true, spell: true, charge: 1));
             t += 2.5;
@@ -97,10 +97,49 @@ void main() {
           isTrue);
     });
 
-    test('esquivar el brazo cumple el paso de una vez', () {
+    test('paso 4: 3 golpes a la diana y esquivar el brazo, con contador',
+        () {
+      final c = CombatCourse(step: CourseStep.dodge, style: CourseStyle.shield);
+      expect(c.progress(), 'Diana 0/3  ·  Esquiva 0/1');
+      final card = c.card();
+      expect(card.title,
+          'Pega 3 veces a la diana · esquiva el brazo cuando brille');
+      // Esquivar solo no alcanza; si el brazo te pega, no se pierde nada.
+      expect(c.arm(ArmOutcome.dodged), isFalse);
+      c.arm(ArmOutcome.hit);
+      expect(c.progress(), 'Diana 0/3  ·  Esquiva 1/1');
+      final rev = c.revision;
+      c.hit(const CourseHit(target: false)); // un muñeco de paja: no
+      expect(c.revision, rev);
+      c.hit(const CourseHit(target: true));
+      expect(c.revision, rev + 1);
+      c.hit(const CourseHit(target: true));
+      expect(c.progress(), 'Diana 2/3  ·  Esquiva 1/1');
+      expect(c.hit(const CourseHit(target: true)), isTrue);
+      expect(c.step, CourseStep.defend);
+    });
+
+    test('paso 4 con arco: las flechas a la diana también cuentan', () {
       final c = CombatCourse(step: CourseStep.dodge, style: CourseStyle.bow);
+      for (var i = 0; i < 3; i++) {
+        c.hit(const CourseHit(target: true, arrow: true, distance: 5));
+      }
+      expect(c.step, CourseStep.dodge);
       expect(c.arm(ArmOutcome.dodged), isTrue);
       expect(c.step, CourseStep.defend);
+    });
+
+    test('cada paso tiene título, texto y teclas', () {
+      for (final s in CourseStyle.values) {
+        for (final st in CourseStep.values) {
+          final card = CombatCourse(step: st, style: s).card();
+          expect(card.title, isNotEmpty);
+          expect(card.body, isNotEmpty);
+          expect(card.keys, isNotEmpty);
+          // Nada de la diana «del fondo»: está en el pecho del muñeco.
+          expect(card.body, isNot(contains('fondo')));
+        }
+      }
     });
 
     test('el arco se defiende desde lejos: de cerca no cuenta', () {
