@@ -1,0 +1,234 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:vector_math/vector_math.dart';
+
+import 'cluster_geometry.dart';
+import 'leaf_geometry.dart';
+import 'mesh_arrays.dart';
+
+/// Atlas de matas de hojitas (`scenery_v2.md` §26.5): cada casilla es una
+/// mata de 15–20 hojas paramétricas (§26.1) en filotaxis (§26.2),
+/// rasterizada en código. Nada se dibuja a mano: sale todo de la fórmula.
+class ClumpAtlas {
+  ClumpAtlas(this.size, this.tiles, this.rgba, this.outlines);
+
+  /// Lado del atlas en píxeles y casillas por lado.
+  final int size, tiles;
+
+  /// Píxeles RGBA (alfa 0 o 255: alpha-test, sin mezcla).
+  final Uint8List rgba;
+
+  /// El contorno de cada mata, en UV de su casilla (0..1): un polígono
+  /// convexo de [outlineSides] vértices que abraza las hojas (el plano se
+  /// recorta a él para pintar menos hueco).
+  final List<List<Vector2>> outlines;
+
+  int get variants => outlines.length;
+
+  /// UV del atlas de un punto (u, v) de la casilla [variant].
+  Vector2 atlasUv(int variant, Vector2 uv) {
+    final tx = variant % tiles, ty = variant ~/ tiles;
+    return Vector2((tx + uv.x) / tiles, (ty + uv.y) / tiles);
+  }
+}
+
+/// Lados del contorno de cada mata.
+const outlineSides = 8;
+
+/// Una mata en 3D, con la mata mirando a +y (hacia quien la ve):
+/// filotaxis de Vogel (radio ∝ √i, ángulo áureo). Las del centro, más
+/// arriba y paradas; las del borde, más bajas, acostadas y más grandes:
+/// un montoncito como las matas de la referencia.
+List<LeafPlacement> clumpLeaves(int count, math.Random rng) {
+  final out = <LeafPlacement>[];
+  final phase = rng.nextDouble() * 2 * math.pi;
+  for (var i = count - 1; i >= 0; i--) {
+    final f = math.sqrt((i + 0.5) / count); // 0 centro, 1 borde
+    final a = phase + i * goldenAngle + (rng.nextDouble() - 0.5) * 0.25;
+    final radial = Vector3(math.cos(a), 0, math.sin(a));
+    final elev = 0.6 - 0.5 * f + (rng.nextDouble() - 0.5) * 0.15;
+    final axis = (radial * math.cos(elev) + Vector3(0, 1, 0) * math.sin(elev))
+      ..normalize();
+    final size = 0.42 + 0.2 * f + 0.05 * rng.nextDouble();
+    // Las del centro nacen del otro lado y lo cruzan: sin hueco.
+    final base = radial * (0.34 * f - 0.16 * (1 - f)) +
+        Vector3(0, 0.22 * (1 - f * f), 0);
+    out.add(LeafPlacement(base, axis, skyward(axis, Vector3(0, 1, 0)), size));
+  }
+  return out;
+}
+
+/// Arma el atlas de [kind]: [tiles]² matas, cada una de 15–20 hojas.
+///
+/// Rasterizado con z-buffer (sobremuestreo 2× para el borde), vista
+/// ortográfica desde arriba de la mata con un leve giro por variante. El
+/// color de cada hoja es su tono por Lambert con la normal real de la
+/// hoja: el pliegue del nervio deja una mitad clara y otra oscura, y así
+/// cada hojita se lee aunque esté en un plano. Abajo, más oscuro (AO por
+/// altura dentro de la mata).
+ClumpAtlas buildClumpAtlas(LeafKind kind,
+    {int seed = 1, int size = 512, int tiles = 2, Vector3? color}) {
+  final base = color ?? Vector3(0.3, 0.56, 0.22);
+  final leafMesh = buildLeaf(LeafParams.of(kind), color: base, petiole: 0.08);
+  final cell = size ~/ tiles;
+  const ss = 2;
+  final big = cell * ss;
+  final rgba = Uint8List(size * size * 4);
+  final outlines = <List<Vector2>>[];
+  final light = Vector3(-0.45, 0.8, 0.4)..normalize();
+  for (var v = 0; v < tiles * tiles; v++) {
+    final rng = math.Random(seed * 1013 + v * 7 + kind.index * 101);
+    final count = 15 + rng.nextInt(6);
+    // Leve giro: la mata vista un poco de costado.
+    final tilt = Matrix3.rotationX(0.25 + 0.15 * rng.nextDouble()) *
+        Matrix3.rotationY(rng.nextDouble() * 2 * math.pi);
+    final b = MeshBuilder();
+    final hue = <double>[];
+    for (final p in clumpLeaves(count, rng)) {
+      appendLeaf(b, leafMesh, p);
+      final h = (rng.nextDouble() - 0.5) * 0.16;
+      for (var k = 0; k < leafMesh.vertexCount; k++) {
+        hue.add(h);
+      }
+    }
+    final m = b.build();
+    // Proyección: x, z → pantalla; y (hacia quien mira) → profundidad.
+    final n = m.vertexCount;
+    final sx = Float64List(n), sy = Float64List(n), sz = Float64List(n);
+    final col = List<Vector3>.filled(n, Vector3.zero());
+    var lo = double.infinity, hi = -double.infinity;
+    for (var i = 0; i < n; i++) {
+      final p = tilt * m.position(i);
+      sx[i] = p.x;
+      sy[i] = p.z;
+      sz[i] = p.y;
+      lo = math.min(lo, p.y);
+      hi = math.max(hi, p.y);
+    }
+    for (var i = 0; i < n; i++) {
+      final nn = tilt * m.normal(i);
+      if (nn.y < 0) nn.negate(); // dos caras: se ve la de arriba
+      final lambert = math.max(0.0, nn.dot(light));
+      final ao = 0.62 + 0.38 * ((sz[i] - lo) / (hi - lo + 1e-9));
+      // Contraste fuerte: el pliegue parte cada hoja en clara y oscura.
+      final k = (0.3 + 0.95 * lambert * lambert + 0.1 * lambert) * ao;
+      col[i] = Vector3(base.x * (1 + hue[i] * 0.6), base.y * (1 + hue[i]),
+              base.z * (1 - hue[i] * 0.5)) *
+          k;
+    }
+    // Encuadre: la mata ocupa la casilla con un margen.
+    var minX = double.infinity, maxX = -double.infinity;
+    var minY = double.infinity, maxY = -double.infinity;
+    for (var i = 0; i < n; i++) {
+      minX = math.min(minX, sx[i]);
+      maxX = math.max(maxX, sx[i]);
+      minY = math.min(minY, sy[i]);
+      maxY = math.max(maxY, sy[i]);
+    }
+    final span = math.max(maxX - minX, maxY - minY) * 1.06;
+    final cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+    double px(double x) => ((x - cx) / span + 0.5) * big;
+    double py(double y) => ((y - cy) / span + 0.5) * big;
+    final zbuf = Float64List(big * big)..fillRange(0, big * big, -double.infinity);
+    final cbuf = List<Vector3?>.filled(big * big, null);
+    final idx = m.indices;
+    for (var t = 0; t < idx.length; t += 3) {
+      final a = idx[t], bb = idx[t + 1], c = idx[t + 2];
+      final x0 = px(sx[a]), y0 = py(sy[a]), x1 = px(sx[bb]), y1 = py(sy[bb]);
+      final x2 = px(sx[c]), y2 = py(sy[c]);
+      final area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
+      if (area.abs() < 1e-9) continue;
+      final ix0 = math.max(0, math.min(x0, math.min(x1, x2)).floor());
+      final ix1 = math.min(big - 1, math.max(x0, math.max(x1, x2)).ceil());
+      final iy0 = math.max(0, math.min(y0, math.min(y1, y2)).floor());
+      final iy1 = math.min(big - 1, math.max(y0, math.max(y1, y2)).ceil());
+      for (var y = iy0; y <= iy1; y++) {
+        for (var x = ix0; x <= ix1; x++) {
+          final qx = x + 0.5, qy = y + 0.5;
+          final w0 = ((x1 - qx) * (y2 - qy) - (x2 - qx) * (y1 - qy)) / area;
+          final w1 = ((x2 - qx) * (y0 - qy) - (x0 - qx) * (y2 - qy)) / area;
+          final w2 = 1 - w0 - w1;
+          if (w0 < 0 || w1 < 0 || w2 < 0) continue;
+          final z = w0 * sz[a] + w1 * sz[bb] + w2 * sz[c];
+          final o = y * big + x;
+          if (z <= zbuf[o]) continue;
+          zbuf[o] = z;
+          cbuf[o] = col[a] * w0 + col[bb] * w1 + col[c] * w2;
+        }
+      }
+    }
+    // Sombra de contacto: si lo que hay hacia la luz (en pantalla) está
+    // bastante más arriba, este punto queda a la sombra de esa hoja.
+    final lx = (-light.x * big * 0.035).round(), ly = (-light.z * big * 0.035).round();
+    final shaded = List<bool>.filled(big * big, false);
+    for (var y = 0; y < big; y++) {
+      for (var x = 0; x < big; x++) {
+        final o = y * big + x;
+        if (cbuf[o] == null) continue;
+        final xx = x - lx, yy = y - ly;
+        if (xx < 0 || yy < 0 || xx >= big || yy >= big) continue;
+        if (zbuf[yy * big + xx] > zbuf[o] + 0.04) shaded[o] = true;
+      }
+    }
+    for (var o = 0; o < big * big; o++) {
+      if (shaded[o]) cbuf[o] = cbuf[o]! * 0.68;
+    }
+    // Bajar a la casilla: color promedio de lo cubierto, alfa por mayoría.
+    final tx = v % tiles, ty = v ~/ tiles;
+    final pts = <Vector2>[];
+    for (var y = 0; y < cell; y++) {
+      for (var x = 0; x < cell; x++) {
+        var r = 0.0, g = 0.0, bl = 0.0;
+        var hits = 0;
+        for (var dy = 0; dy < ss; dy++) {
+          for (var dx = 0; dx < ss; dx++) {
+            final c = cbuf[(y * ss + dy) * big + x * ss + dx];
+            if (c == null) continue;
+            r += c.x;
+            g += c.y;
+            bl += c.z;
+            hits++;
+          }
+        }
+        final o = ((ty * cell + y) * size + tx * cell + x) * 4;
+        if (hits == 0) continue;
+        rgba[o] = (r / hits * 255).round().clamp(0, 255);
+        rgba[o + 1] = (g / hits * 255).round().clamp(0, 255);
+        rgba[o + 2] = (bl / hits * 255).round().clamp(0, 255);
+        if (hits * 2 >= ss * ss) {
+          rgba[o + 3] = 255;
+          pts.add(Vector2((x + 0.5) / cell, (y + 0.5) / cell));
+        }
+      }
+    }
+    outlines.add(enclosingPolygon(pts, outlineSides, pad: 1.5 / cell));
+  }
+  return ClumpAtlas(size, tiles, rgba, outlines);
+}
+
+/// Polígono convexo de [sides] lados que encierra todos los [pts]: la
+/// intersección de los semiplanos de apoyo en [sides] direcciones
+/// parejas (siempre abraza, nunca corta una hoja).
+List<Vector2> enclosingPolygon(List<Vector2> pts, int sides, {double pad = 0}) {
+  final h = [
+    for (var k = 0; k < sides; k++)
+      () {
+        final a = k * 2 * math.pi / sides;
+        final u = Vector2(math.cos(a), math.sin(a));
+        return pts.map((p) => p.dot(u)).reduce(math.max) + pad;
+      }(),
+  ];
+  return [
+    for (var k = 0; k < sides; k++)
+      () {
+        // Cruce de las rectas k y k+1: u_k·p = h_k.
+        final a0 = k * 2 * math.pi / sides, a1 = (k + 1) * 2 * math.pi / sides;
+        final c0 = math.cos(a0), s0 = math.sin(a0);
+        final c1 = math.cos(a1), s1 = math.sin(a1);
+        final det = c0 * s1 - s0 * c1;
+        final h0 = h[k], h1 = h[(k + 1) % sides];
+        return Vector2((h0 * s1 - h1 * s0) / det, (c0 * h1 - c1 * h0) / det);
+      }(),
+  ];
+}

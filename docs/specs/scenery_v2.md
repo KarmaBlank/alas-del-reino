@@ -1296,3 +1296,23 @@ Resultado con 600: la copa se llena, pero se lee como hojas gigantes, no
 como las matas de muchas hojas chicas de la referencia; con 1 200 y
 2 000 tampoco (fotos `etapa4_*.png`). El tope queda en discusión con el
 dueño.
+
+### 26.5 Matas de hojitas en planos (`leaf_atlas.dart`) — en prueba
+
+Elegido por el dueño (2026-12-15) para ver si se logra la copa de la
+referencia: «Dale, muéstrame cómo quedaría. A ver si es cierto».
+
+**Atlas** (2×2 matas por especie, 512², generado en ~250 ms):
+
+- Cada mata: 15–20 hojas paramétricas (§26.1, con lóbulos y pliegue) en
+  filotaxis de Vogel (radio ∝ √i, ángulo áureo). Las del centro, más
+  altas y cruzando el centro (sin hueco); las del borde, más bajas y
+  acostadas: un montoncito.
+- Rasterizado con z-buffer en Dart (sobremuestreo 2×), vista desde
+  arriba con un leve giro por variante. Color por Lambert con la normal
+  real de la hoja (el pliegue parte cada hoja en clara y oscura), AO por
+  altura, sombra de contacto (lo que hay más arriba hacia la luz oscurece
+  ×0,68) y tono por hoja.
+- Alfa 0 o 255 (alpha-test, sin mezcla).
+- **Contorno:** octógono convexo que encierra todas las hojas (semiplanos
+  de apoyo en 8 direcciones parejas): el plano se recorta a él.
