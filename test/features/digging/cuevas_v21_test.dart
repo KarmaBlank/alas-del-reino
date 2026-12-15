@@ -343,9 +343,12 @@ void main() {
         expect(r.width, inInclusiveRange(DigCaves.ravineMinWidth, DigCaves.ravineMaxWidth));
         expect(r.depth, lessThanOrEqualTo(DigCaves.ravineMaxDepth));
         if (r.depth >= DigCaves.ravineMinDepth) deep++;
+        // Ninguno es una zanja: al menos 10 u de hondo.
+        expect(r.depth, greaterThanOrEqualTo(10));
       }
-      // Casi todos llegan a su hondura (en tierra baja, menos).
-      expect(deep / ravines.length, greaterThan(0.6));
+      // La mayoría llega a su hondura; desde §13.10 también salen en lo
+      // bajo (16 u sobre el mar), menos hondos.
+      expect(deep / ravines.length, greaterThan(0.5));
       for (final b in bigs) {
         if (b.ravines.isEmpty) continue;
         // Arriba, abiertos: esferas de paso que cortan el suelo.
