@@ -110,6 +110,7 @@ import '../../stations/presentation/station_panel.dart';
 import '../../digging/domain/dig_materials.dart';
 import '../../farm/domain/farm_items.dart';
 import '../../farm/presentation/recruit_probe.dart';
+import '../../stations/domain/post_sim.dart';
 import '../../stations/presentation/posts_probe.dart';
 import '../../farm/presentation/farm_controller.dart';
 import '../../fire/presentation/fire_controller.dart';
@@ -851,6 +852,9 @@ class _WorldPageState extends State<WorldPage> {
                 ),
           ])
       ..stationRequest = stations.requestFromHelper
+      ..stationCrew =
+          ((base) => PostSim.crewOf(stations.state, stations.build, base))
+      ..stationCatchUp = stations.catchUp
       ..stationAxe = ((id) {
         final q = stations.state.queues[id];
         return q != null && q.hasAxe ? q.axe : null;
@@ -2958,5 +2962,6 @@ CraftStation? _craftKind(Station s) => switch (s) {
       Station.loom => CraftStation.loom,
       Station.anvil => CraftStation.anvil,
       Station.woodpile => CraftStation.woodpile,
+      Station.haul => CraftStation.haul,
       _ => null,
     };

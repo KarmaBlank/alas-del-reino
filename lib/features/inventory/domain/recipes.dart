@@ -15,7 +15,7 @@ import 'item_catalog.dart';
 /// Dónde se hace una receta (`recursos.md` §7.1; la mesa de trabajo es de
 /// la fase 9; el horno y la mesa de cantero, de `construccion.md` §5.1;
 /// el telar y el yunque, de `estaciones.md` §1).
-enum Station { hand, campfire, workbench, kiln, mason, loom, anvil, woodpile }
+enum Station { hand, campfire, workbench, kiln, mason, loom, anvil, woodpile, haul }
 
 /// Grupos del crafteo (pestañas, §8.2).
 enum RecipeGroup { tools, fire, materials, rest, mounts, travel, cooking }
@@ -195,7 +195,8 @@ class Crafting {
         Station.mason ||
         Station.loom ||
         Station.anvil ||
-        Station.woodpile =>
+        Station.woodpile ||
+        Station.haul =>
           nearStation?.call(r.station) ?? false,
       };
 

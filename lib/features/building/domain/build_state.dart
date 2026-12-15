@@ -650,6 +650,16 @@ class BuildState {
           metaOf(_int(c['c'])).tag =
               StorageCategory.byName(c['tipo'] as String?);
         }
+      // Filtro y acarreo (`progresion_y_automatizacion.md` §4.2).
+      case 'cofre_filtro':
+        if (chests.containsKey(_int(c['c']))) {
+          metaOf(_int(c['c'])).filter =
+              ChestFilter.byName(c['f'] as String?);
+        }
+      case 'cofre_acarreo':
+        if (chests.containsKey(_int(c['c']))) {
+          metaOf(_int(c['c'])).haul = (c['a'] as num?)?.toInt();
+        }
       case 'cofre_orden':
         final chest = chests[_int(c['c'])];
         if (chest != null) {

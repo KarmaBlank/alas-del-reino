@@ -102,6 +102,25 @@ class BuildAuthority {
         if (!state.chests.containsKey(id)) return out;
         final tag = StorageCategory.byName(req['tipo'] as String?);
         emit({'k': 'cofre_tipo', 'c': id, 'tipo': tag?.name, 'j': who});
+      // Filtro y acarreo (`progresion_y_automatizacion.md` §4.2).
+      case 'cofre_filtro':
+        final id = _int(req['c']);
+        if (!state.chests.containsKey(id)) return out;
+        final f = ChestFilter.byName(req['f'] as String?);
+        emit({'k': 'cofre_filtro', 'c': id, 'f': f.name, 'j': who});
+      case 'cofre_acarreo':
+        final id = _int(req['c']);
+        final to = (req['a'] as num?)?.toInt();
+        final from = state.pieces[id];
+        if (from == null || !state.chests.containsKey(id)) return out;
+        // A otro cofre de la misma base (o null: deja de acarrear).
+        if (to != null &&
+            (to == id ||
+                !state.chests.containsKey(to) ||
+                state.pieces[to]?.base != from.base)) {
+          return out;
+        }
+        emit({'k': 'cofre_acarreo', 'c': id, 'a': to, 'j': who});
       case 'cofre_orden':
         final id = _int(req['c']);
         if (!state.chests.containsKey(id)) return out;

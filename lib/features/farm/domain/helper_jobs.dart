@@ -46,11 +46,15 @@ enum FarmJob {
   /// campo y las carpinteras, con hacha; `progresion_y_automatizacion.md`
   /// §4.1).
   chop,
+
+  /// Cofre de acarreo: lleva lo de un cofre a otro (Viento, las que cargan
+  /// y la gente de campo; `progresion_y_automatizacion.md` §4.2).
+  haul,
 }
 
 /// Las estaciones donde fabrican las ayudantes (§9.7). El nombre es el
 /// que usa la cola de pedidos de Recursos.
-enum CraftStation { bench, kiln, loom, anvil, woodpile }
+enum CraftStation { bench, kiln, loom, anvil, woodpile, haul }
 
 /// El oficio de la gente contratada (§9.7). Se guarda con su nombre.
 enum HandTrade {
@@ -120,7 +124,7 @@ abstract final class HelperJobs {
             FarmJob.smelt,
             if (size >= carrySize) FarmJob.forge,
           ],
-        CreatureElement.wind => const [FarmJob.weave],
+        CreatureElement.wind => const [FarmJob.weave, FarmJob.haul],
         _ => const <FarmJob>[],
       },
     if (mount == MountKind.land ||
@@ -128,6 +132,10 @@ abstract final class HelperJobs {
         size >= carrySize)
       FarmJob.carry,
     if (size >= carrySize) FarmJob.chop,
+    if (mount == MountKind.land ||
+        mount == MountKind.amphibious ||
+        size >= carrySize)
+      FarmJob.haul,
     if (aquatic || mount == MountKind.water) FarmJob.fish,
   };
 
@@ -143,7 +151,7 @@ abstract final class HelperJobs {
 
   /// Lo que sabe la gente con el oficio [t] (§9.7).
   static Set<FarmJob> trade(HandTrade t) => switch (t) {
-        HandTrade.campo => const {...people, FarmJob.chop},
+        HandTrade.campo => const {...people, FarmJob.chop, FarmJob.haul},
         HandTrade.herreria => const {FarmJob.smelt, FarmJob.forge},
         HandTrade.tejido => const {FarmJob.weave},
         HandTrade.carpinteria => const {FarmJob.bench, FarmJob.chop},
@@ -156,6 +164,7 @@ abstract final class HelperJobs {
         FarmJob.forge => CraftStation.anvil,
         FarmJob.weave => CraftStation.loom,
         FarmJob.chop => CraftStation.woodpile,
+        FarmJob.haul => CraftStation.haul,
         _ => null,
       };
 
@@ -168,6 +177,26 @@ abstract final class HelperJobs {
 
   /// Gente por base (§9.1).
   static const peoplePerBase = 3;
+
+  /// Tope de trabajadores animados a la vez
+  /// (`progresion_y_automatizacion.md` §4.4): criaturas que pasean más
+  /// gente.
+  static const maxAnimated = 8;
+
+  /// Los de [all] que se dibujan caminando: los más cercanos a la cámara
+  /// ([distance]) hasta completar [maxAnimated] con las [walking] que ya
+  /// pasean. Los demás trabajan «a saltos», sin dibujarse.
+  static List<T> animated<T>(
+    List<T> all,
+    double Function(T x) distance,
+    int walking,
+  ) {
+    final room = (maxAnimated - walking).clamp(0, maxAnimated);
+    if (all.length <= room) return all;
+    final sorted = [...all]
+      ..sort((a, b) => distance(a).compareTo(distance(b)));
+    return sorted.take(room).toList();
+  }
 
   /// Estacas que ara cada ayudante por vuelta de 120 s (§9.3).
   static const tillPerTrip = 4;
@@ -233,6 +262,7 @@ abstract final class HelperJobs {
         FarmJob.forge => 'Forjar',
         FarmJob.weave => 'Tejer',
         FarmJob.chop => 'Leñar',
+        FarmJob.haul => 'Acarrear',
       };
 
   /// Cuánto rinde a [level]: ×(1 + 0,02 · (nivel − 1)).
@@ -356,6 +386,11 @@ abstract final class HelperJobs {
               FarmJob.chop => (
                   job: 'Leñar',
                   base: 'Hace leña en la leñera (la gente, con hacha)',
+                  out: '—',
+                ),
+              FarmJob.haul => (
+                  job: 'Acarrear',
+                  base: 'Lleva lo de un cofre de acarreo a su destino',
                   out: '—',
                 ),
             },

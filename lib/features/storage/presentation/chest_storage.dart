@@ -205,6 +205,57 @@ class ChestStorage {
     _bump();
   }
 
+  /// El filtro siguiente para los trabajadores (Todo → Solo combustible →
+  /// Solo menas → Todo; `progresion_y_automatizacion.md` §4.2).
+  void cycleFilter() {
+    final id = chestId;
+    if (id == null) return;
+    const all = ChestFilter.values;
+    final next = all[(meta.filter.index + 1) % all.length];
+    host.sendRequest({'k': 'cofre_filtro', 'c': id, 'f': next.name});
+    _bump();
+  }
+
+  /// Los otros cofres de la base del abierto, del más cercano al más
+  /// lejano, con su distancia (u): adónde puede acarrear.
+  List<(int, double)> get haulTargets {
+    final id = chestId;
+    final st = host.state;
+    final p = id == null ? null : st.pieces[id];
+    final b = p == null ? null : st.bases[p.base];
+    if (p == null || b == null) return const [];
+    final at = b.frame.toWorld(p.x, p.z, p.h);
+    final out = <(int, double)>[
+      for (final (cid, _) in st.chestsOf(p.base))
+        if (cid != id)
+          if (st.pieces[cid] case final q?)
+            (cid, b.frame.toWorld(q.x, q.z, q.h).distanceTo(at)),
+    ]..sort((a, c) => a.$2.compareTo(c.$2));
+    return out;
+  }
+
+  /// El destino siguiente del acarreo (no → el más cercano → … → no).
+  void cycleHaul() {
+    final id = chestId;
+    if (id == null) return;
+    final targets = haulTargets;
+    final now = meta.haul;
+    final i = targets.indexWhere((t) => t.$1 == now);
+    final next = i + 1 < targets.length ? targets[i + 1].$1 : null;
+    host.sendRequest({'k': 'cofre_acarreo', 'c': id, 'a': next});
+    _bump();
+  }
+
+  /// «Acarreo: no» o «Acarreo → cofre a 6 u».
+  String get haulLabel {
+    final to = meta.haul;
+    if (to == null) return 'Acarreo: no';
+    for (final (cid, d) in haulTargets) {
+      if (cid == to) return 'Acarreo → cofre a ${d.round()} u';
+    }
+    return 'Acarreo: no';
+  }
+
   /// El tipo siguiente (Auto → Materiales → … → Auto).
   void cycleTag() {
     const all = StorageCategory.values;

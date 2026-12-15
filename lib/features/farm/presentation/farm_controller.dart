@@ -39,6 +39,7 @@ import '../../wildlife/presentation/fauna_bodies.dart';
 import '../data/farm_meshes.dart';
 import '../data/tool_meshes.dart';
 import '../../stations/domain/tool_tiers.dart';
+import '../../stations/domain/post_sim.dart';
 import '../domain/farm_animals.dart';
 import '../domain/farm_authority.dart';
 import '../domain/farm_hands.dart';
@@ -1814,6 +1815,7 @@ class FarmController {
             FarmJob.smelt ||
             FarmJob.forge ||
             FarmJob.chop ||
+            FarmJob.haul ||
             FarmJob.weave:
         return;
     }
@@ -1891,6 +1893,12 @@ class FarmController {
     final helpers = <({String who, int seed, int base, Set<FarmJob> jobs})>[];
     final p = party?.call();
     final base = stableBase?.call();
+    // Antes de soltar a las de una base que se durmió: quién atendía.
+    _sleepWake({
+      ?base?.id,
+      for (final h in _state.hands.values)
+        if (h.who == _me) h.base,
+    });
     if (p != null &&
         base != null &&
         base.center.distanceTo(_pos) <= StableHelp.awakeReach) {
@@ -1911,6 +1919,33 @@ class FarmController {
       helpers.add((who: who, seed: h.id * 31 + 7, base: h.base, jobs: h.jobs));
     }
     c.crew.syncRemote(helpers);
+  }
+
+  // ── La base dormida (`progresion_y_automatizacion.md` §4.4) ─────────
+
+  /// Las bases mías que se durmieron: desde cuándo (tiempo del mundo) y
+  /// quién atendía cada puesto.
+  final Map<int, ({double at, Map<int, PostCrew> crew})> _asleep = {};
+
+  /// Quién atiende los puestos de una base y la cuenta al despertar. Los
+  /// engancha la página con Recursos.
+  Map<int, PostCrew> Function(int base)? stationCrew;
+  void Function(int base, double seconds, Map<int, PostCrew> crew)?
+      stationCatchUp;
+
+  void _sleepWake(Set<int> bases) {
+    for (final id in bases) {
+      final b = build().bases[id];
+      if (b == null) continue;
+      final awake = b.center.distanceTo(_pos) <= StableHelp.awakeReach;
+      final z = _asleep[id];
+      if (!awake && z == null) {
+        _asleep[id] = (at: _age, crew: stationCrew?.call(id) ?? const {});
+      } else if (awake && z != null) {
+        _asleep.remove(id);
+        stationCatchUp?.call(id, _age - z.at, z.crew);
+      }
+    }
   }
 
   /// Los cartelitos de quién fabrica qué (§9.7).
@@ -1948,10 +1983,14 @@ class FarmController {
     v.tool = _handTool;
     v.update(
       dt,
-      [
-        for (final h in _state.hands.values)
-          if (b.bases.containsKey(h.base)) h,
-      ],
+      HelperJobs.animated(
+        [
+          for (final h in _state.hands.values)
+            if (b.bases.containsKey(h.base)) h,
+        ],
+        (h) => _handHome(h).distanceTo(game.cameraPosition),
+        helpersShown?.call().length ?? 0,
+      ),
       game.cameraPosition,
       home: _handHome,
       work: (h) {

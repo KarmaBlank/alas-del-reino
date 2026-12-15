@@ -66,7 +66,8 @@ class CraftTrip {
 
   /// Lleva un bulto: de camino a la estación y con el producto. En la
   /// leñera no hay materiales: solo con la madera, de camino al cofre.
-  bool get carrying => kind == CraftStation.woodpile
+  bool get carrying =>
+      kind == CraftStation.woodpile || kind == CraftStation.haul
       ? leg == CraftLeg.deliver
       : leg != CraftLeg.fetch || chest == null;
 

@@ -16,10 +16,16 @@ void main() {
       expect(st([CreatureElement.fire], 0.3), {CraftStation.kiln});
       // Grande: además leña (`progresion_y_automatizacion.md` §4.5).
       expect(st([CreatureElement.fire], 0.9),
-          {CraftStation.kiln, CraftStation.anvil, CraftStation.woodpile});
+          {
+            CraftStation.kiln,
+            CraftStation.anvil,
+            CraftStation.woodpile,
+            CraftStation.haul,
+          });
       expect(st([CreatureElement.plant], 0.3),
           {CraftStation.bench, CraftStation.loom});
-      expect(st([CreatureElement.wind], 0.3), {CraftStation.loom});
+      expect(st([CreatureElement.wind], 0.3),
+          {CraftStation.loom, CraftStation.haul});
       expect(st([CreatureElement.stone], 0.3),
           {CraftStation.anvil, CraftStation.woodpile});
       expect(st([CreatureElement.water], 0.3), isEmpty);
@@ -29,7 +35,7 @@ void main() {
       expect(HelperJobs.stations(HelperJobs.trade(HandTrade.herreria)),
           {CraftStation.kiln, CraftStation.anvil});
       expect(HelperJobs.stations(HelperJobs.trade(HandTrade.campo)),
-          {CraftStation.woodpile});
+          {CraftStation.woodpile, CraftStation.haul});
       final h = FarmHand(
           id: 1, name: 'Ilse', tint: 0, base: 2, from: 'v', who: 'a',
           trade: HandTrade.tejido);

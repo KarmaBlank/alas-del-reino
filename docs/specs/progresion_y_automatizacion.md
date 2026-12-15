@@ -321,14 +321,73 @@ combustible: está al lado.
 - Saca tres vistas: `criatura_horno`, `aldeano_hacha` y `cadena`.
 - Anota en `puestos.txt` el cofre y quién atiende cada 10 s.
 
-**Queda para B2:**
+Lo que quedaba (filtros, acarreo, tasas y el tope de animados) es la
+fase B2 (§4.6).
 
-- filtros propios del cofre («solo combustible», «solo menas»);
-- el cofre de acarreo;
-- la simulación por tasas lejos de la base, que reemplaza `StableHelp`;
+### 4.6 Fase B2: filtros, acarreo y la base dormida (2026-12-14)
+
+**Filtros del cofre** (regla 3; `ChestMeta.filter`):
+
+- Hay tres: «Todo», «Solo combustible» (lo que quema, `Fuel`) y «Solo
+  menas» (`mena_…`).
+- Valen para lo que dejan los trabajadores (el producto de un puesto y
+  el acarreo). El jugador mete lo que quiera.
+- Se suman al tipo del cofre: hace falta pasar los dos.
+- Se cambian en el panel del cofre con el chip «Filtro: …», que manda el
+  pedido `cofre_filtro`. Se guardan con el cofre (`f`).
+
+**Cofre de acarreo** (`ChestMeta.haul`):
+
+- En el panel del cofre A, el chip «Acarreo → cofre a N u» elige el
+  cofre B: pasa de no acarrear al más cercano de la base, al siguiente,
+  y así hasta volver a no acarrear. Manda el pedido `cofre_acarreo`. B
+  tiene que ser de la misma base, a cualquier distancia: es el puente
+  entre islas de trabajo. Se guarda con el cofre (`a`).
+- El cofre A es un puesto (`Station.haul`). Quien lo atiende hace una
+  vuelta cada **12 s a ×1** (`PostRules.haulSeconds`) y lleva hasta
+  **8** cosas (`haulLoad`): las que B acepta por su tipo y su filtro y le
+  caben, en el orden de las casillas de A. El cambio es `est_acarreo`;
+  si B se llenó entre tanto, lo que no cabe vuelve a A.
+- Sale en los trabajos de la base (`openJobs`) solo si tiene algo que
+  llevar.
+- Tarea nueva **Acarrear** (`FarmJob.haul`). La saben las criaturas de
+  Viento («llevar cosas lejos», §4.1), las que cargan (montura de tierra
+  o anfibia, o grandes) y la gente de campo.
+- Se ve como la leñera: la ayudante va directo al cofre A, lo atiende y,
+  con cada vuelta, lleva el bulto al cofre B.
+
+**La base dormida** (`PostSim`, §4.4):
+
+- Lejos de su dueño (más de `awakeReach`), la base se duerme. La granja
+  guarda quién atendía cada puesto (`PostSim.crewOf`, con las llamas) y
+  desde cuándo, en tiempo del mundo.
+- Al despertar, el anfitrión (`StationController.catchUp`) hace atender
+  a esas mismas ayudantes y cuenta el tiempo que pasó, **hasta 2 h**.
+  Después las suelta, y cada una vuelve a elegir como siempre.
+- La cuenta salta de un hecho al siguiente en vez de ir segundo a
+  segundo: una unidad que termina, una vuelta de acarreo, la llama que
+  junta el calor de una unidad. Dos horas de una cadena entera son
+  menos de 400 cambios y menos de medio segundo. Da lo mismo que
+  segundo a segundo, ±1 unidad.
+- El aviso dice lo que salió, por ejemplo «Mientras no estabas: Madera
+  ×30, Lingote de hierro ×12, acarreo ×40».
+- Hoy no se guarda: cerrar el juego con la base dormida no cuenta ese
+  tiempo.
+- `StableHelp` sigue con lo suyo (bayas, agua, luz, piedras, plumas):
+  no son puestos. Pasarlo a puestos espera a las vetas vivas (fase C).
+
+**Tope de 8 animados** (`HelperJobs.animated`):
+
+- Se dibujan caminando hasta 8 trabajadores a la vez: las criaturas que
+  pasean (hasta 4) más la gente más cercana a la cámara.
+- Las demás trabajan «a saltos»: atienden desde el establo, sin
+  dibujarse, como las que no pasean.
+
+**Queda:**
+
 - el nivel por trabajo en el Códice;
-- el cansancio;
-- el tope de 8 animados.
+- el cansancio (§4.3);
+- guardar la base dormida al cerrar el juego.
 
 La mina espera a las vetas vivas (fase C).
 
@@ -392,7 +451,7 @@ pieza**, con un flood fill por componentes conexos (como la luz de
 | Fase | Contenido | Depende de |
 |---|---|---|
 | **A** | Tiers 0–3: picos, hachas, azadas y regaderas por tier; qué pica cada pico; combustible agnóstico y carbón vegetal; hambre suave con su barra | — |
-| **B** | Trabajadores con puesto, logística agnóstica con filtros, cofre de acarreo y simulación por tasas. Reemplaza `StableHelp`. **B1 hecha** (§4.5): puestos con cofres a ≤ 8 u, leñera, hacha de la gente y llama de fuego | A |
+| **B** | Trabajadores con puesto, logística agnóstica con filtros, cofre de acarreo y simulación por tasas. Reemplaza `StableHelp`. **B1 hecha** (§4.5): puestos con cofres a ≤ 8 u, leñera, hacha de la gente y llama de fuego. **B2 hecha** (§4.6): filtros, cofre de acarreo, base dormida por tasas y tope de 8 animados | A |
 | **C** | Vetas vivas, ámbar de albor (tier 4) y hebra estelar (tier 5) en cavernas hondas | A, `cuevas-v3` |
 | **D** | Urdimbre: fuentes, tubos, fuelle, aspersor, puerta, farol, palanca y placa | B |
 | **E** | Cinta de urdimbre, ascensor, imán y sensores | D |

@@ -15,6 +15,8 @@ import '../../digging/domain/dig_materials.dart';
 import '../data/station_store.dart';
 import '../domain/fuel.dart';
 import '../domain/metal_items.dart';
+import '../../inventory/domain/item_catalog.dart';
+import '../domain/post_sim.dart';
 import '../domain/station_authority.dart';
 import '../domain/station_state.dart';
 import 'station_view.dart';
@@ -336,6 +338,47 @@ class StationController {
     }
   }
 
+  /// Cuenta lo que hizo la base dormida [base] en [seconds] con [crew]
+  /// (`progresion_y_automatizacion.md` §4.4). Solo el anfitrión; avisa
+  /// lo que salió. Las ayudantes vuelven a elegir después, como siempre.
+  void catchUp(int base, double seconds, Map<int, PostCrew> crew) {
+    final a = _authority;
+    if (!_authorityHere || a == null || seconds < 1 || crew.isEmpty) return;
+    final all = <Map<String, Object?>>[];
+    void run(List<Map<String, Object?>> cs) {
+      _applyAll(cs);
+      all.addAll(cs);
+    }
+
+    void attend(bool on) {
+      for (final e in crew.entries) {
+        for (final w in e.value.workers) {
+          run(a.handle({
+            'k': 'est_atender',
+            'i': e.key,
+            'w': w,
+            'on': on,
+            if (on && e.value.flames.contains(w)) 'fuego': true,
+            'j': me,
+          }));
+        }
+      }
+    }
+
+    attend(true);
+    PostSim.catchUp(a, base, seconds, apply: (c) => run([c]));
+    attend(false);
+    final s = coop.session;
+    if (s != null && all.isNotEmpty) s.sendGame({'k': 'estcambios', 'c': all});
+    final sum = PostSim.summary(all);
+    if (sum.made.isEmpty && sum.hauled == 0) return;
+    final parts = [
+      for (final e in sum.made.entries) '${Items.of(e.key).name} ×${e.value}',
+      if (sum.hauled > 0) 'acarreo ×${sum.hauled}',
+    ];
+    camp.say('Mientras no estabas: ${parts.join(', ')}');
+  }
+
   void _applyAll(List<Map<String, Object?>> changes) {
     for (final c in changes) {
       final fx = _state.apply(c, build, me: me);
@@ -343,9 +386,18 @@ class StationController {
       if (fx.spent.isNotEmpty) camp.spend(fx.spent);
       if (fx.gained.isNotEmpty) camp.receive(fx.gained);
       // Los cofres cambiaron: la obra se rearma y se guarda.
-      if (c['cofres'] != null || c['c'] != null) building.chestsChanged();
+      if (c['cofres'] != null ||
+          c['c'] != null ||
+          c['k'] == 'est_acarreo' ||
+          c['k'] == 'est_hacha') {
+        building.chestsChanged();
+      }
       if (c['k'] == 'est_hecho') {
         onDone?.call((c['i'] as num).toInt(), (c['c'] as num?)?.toInt());
+      }
+      // El acarreo: quien lo atendía lleva el bulto al cofre de destino.
+      if (c['k'] == 'est_acarreo') {
+        onDone?.call((c['i'] as num).toInt(), (c['a'] as num?)?.toInt());
       }
     }
     if (changes.isNotEmpty) revision.value++;

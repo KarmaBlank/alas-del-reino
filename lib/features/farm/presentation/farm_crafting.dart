@@ -104,6 +104,7 @@ class FarmCrafting {
         CraftStation.loom => vm.Vector3(0.80, 0.76, 0.66),
         CraftStation.bench => vm.Vector3(0.45, 0.28, 0.14),
         CraftStation.woodpile => vm.Vector3(0.52, 0.34, 0.18),
+        CraftStation.haul => vm.Vector3(0.62, 0.5, 0.32),
       };
 
   void _draw(Iterable<({String who, vm.Vector3 at})> shown) {

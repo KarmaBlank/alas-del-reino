@@ -38,8 +38,11 @@ class StationAuthority {
     void emit(Map<String, Object?> c) => out.add(_stamp(c));
     final who = req['j'] as String? ?? '';
     final id = _int(req['i']);
-    final kind = StationState.stationOf(build, id);
+    final kind = StationState.stationOf(build, id) ??
+        (PostRules.haulTarget(build, id) != null ? Station.haul : null);
     if (kind == null) return out;
+    // Un cofre de acarreo solo se atiende (no tiene pedidos).
+    if (kind == Station.haul && req['k'] != 'est_atender') return out;
     final q = state.queues[id];
 
     switch (req['k']) {
@@ -106,11 +109,25 @@ class StationAuthority {
   /// cambios de lo que empieza, termina o se quedó sin estación. Avanzar
   /// toca el estado directo (cada invitado lo imita); lo demás, solo con
   /// los cambios.
-  List<Map<String, Object?>> tick(double dt) {
+  /// [base]: solo las colas de esa base (la cuenta de una base dormida,
+  /// `PostSim`).
+  List<Map<String, Object?>> tick(double dt, {int? base}) {
     final out = <Map<String, Object?>>[];
     rememberBases();
-    state.advance(dt);
+    final only = base == null ? null : queuesOf(base);
+    state.advance(dt, only: only);
     for (final q in state.queues.values.toList()) {
+      if (only != null && !only.contains(q.id)) continue;
+      // El cofre de acarreo: cada vuelta lleva lo suyo al otro (§4.2).
+      if (PostRules.haulTarget(build, q.id) case final to?) {
+        _haul(q, to, dt, out);
+        continue;
+      }
+      _hauled.remove(q.id);
+      if (build.chests.containsKey(q.id) && q.idle && q.tray.isEmpty) {
+        // Un cofre que dejó de acarrear: nada que devolver.
+        continue;
+      }
       if (StationState.stationOf(build, q.id) == null) {
         if (!q.idle || q.tray.isNotEmpty) out.add(_stamp(_gone(q)));
         continue;
@@ -153,6 +170,34 @@ class StationAuthority {
       }
     }
     return out;
+  }
+
+  /// Las colas de las piezas de [base].
+  Set<int> queuesOf(int base) => {
+        for (final q in state.queues.values)
+          if (build.pieces[q.id]?.base == base) q.id,
+      };
+
+  /// Cuánto lleva cada cofre de acarreo hacia la vuelta siguiente (s a
+  /// ×1).
+  final Map<int, double> _hauled = {};
+
+  /// Segundos (a ×1) que le faltan al cofre de acarreo [id] para su
+  /// vuelta.
+  double haulLeft(int id) =>
+      PostRules.haulSeconds - (_hauled[id] ?? 0);
+
+  void _haul(StationQueue q, int to, double dt, List<Map<String, Object?>> out) {
+    if (q.workers.isEmpty) return;
+    final t = (_hauled[q.id] ?? 0) + dt * q.speed;
+    if (t < PostRules.haulSeconds) {
+      _hauled[q.id] = t;
+      return;
+    }
+    _hauled[q.id] = 0;
+    final load = PostRules.haulTrip(build, q.id, to);
+    if (load.isEmpty) return;
+    out.add(_stamp({'k': 'est_acarreo', 'i': q.id, 'a': to, 'o': load}));
   }
 
   /// Las leñeras que ya pidieron hacha (hasta que el cambio llegue).

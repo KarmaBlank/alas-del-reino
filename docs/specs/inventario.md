@@ -127,6 +127,7 @@ Teclado y ratón:
 | Tomar todo lo filtrado | botón «Tomar» | **T** |
 | Ordenar | píldoras «Ordenar» | **R** |
 | Tipo del cofre (§6.2) | píldora «Tipo: …» (clic: el siguiente) | — |
+| Filtro y acarreo (§6.3) | píldoras «Filtro: …» y «Acarreo → …» (clic: el siguiente) | — |
 | Subir de nivel (§6.1) | botón «Mejorar» | **U** |
 | Cerrar | ✕ | Esc o E |
 
@@ -181,6 +182,13 @@ Cada cofre tiene un **tipo**: **Auto** (por defecto) o una categoría de
 §2. El tipo se ve en su título y en un **cartelito** de color sobre el
 cofre en el mundo (arte de construcción), con su nombre en texto (R5).
 Sirve para el depósito rápido (§5): «este cofre es de comida».
+
+### 6.3 Filtro y acarreo (para los trabajadores)
+
+El **filtro** («Todo», «Solo combustible», «Solo menas») y el
+**acarreo** (a qué otro cofre de la base lleva lo suyo quien lo atiende)
+son de la automatización: `progresion_y_automatizacion.md` §4.6. No
+cambian lo que el jugador puede meter a mano.
 
 ## 7. Apilar cofres
 

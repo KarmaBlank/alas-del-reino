@@ -66,8 +66,10 @@ class CraftCrew {
       if (open == null) return null;
       final job = CraftTrips.pick(open, knows, who, seed);
       if (job == null) return null;
-      // La leñera no pide materiales: va directo.
-      final cs = job.kind == CraftStation.woodpile
+      // La leñera no pide materiales y el acarreo empieza en su cofre: van
+      // directo.
+      final cs = job.kind == CraftStation.woodpile ||
+              job.kind == CraftStation.haul
           ? const <int>[]
           : chests(base);
       t = CraftTrip(

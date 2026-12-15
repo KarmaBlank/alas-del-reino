@@ -5,6 +5,7 @@ import 'package:vector_math/vector_math.dart';
 import '../../building/domain/build_state.dart';
 import '../../inventory/domain/inventory.dart';
 import '../../inventory/domain/recipes.dart';
+import '../../storage/domain/chest_rules.dart';
 import '../../storage/domain/storage_category.dart';
 import 'fuel.dart';
 import 'tool_tiers.dart';
@@ -48,7 +49,7 @@ abstract final class StationRules {
         Station.anvil => 10,
         Station.mason => 4,
         Station.woodpile => 15,
-        Station.hand || Station.campfire => 0,
+        Station.hand || Station.campfire || Station.haul => 0,
       };
 
   static double secondsOf(Recipe r) =>
@@ -65,6 +66,7 @@ abstract final class StationRules {
         Station.loom => 'Telar',
         Station.anvil => 'Yunque',
         Station.woodpile => 'Leñera',
+        Station.haul => 'Acarreo',
         Station.campfire => 'Fogata',
         Station.hand => 'A mano',
       };
@@ -120,11 +122,64 @@ abstract final class PostRules {
     return [for (final (cid, c, _) in near) (cid, c)];
   }
 
-  /// Si el cofre [id] acepta [item] (su tipo, `inventario.md` §7; sin
-  /// tipo, todo).
+  /// Si el cofre [id] acepta [item] de un trabajador: su tipo
+  /// (`inventario.md` §7) y su filtro (§4.2, regla 3); sin nada, todo.
   static bool accepts(BuildState build, int id, String item) {
-    final tag = build.chestMeta[id]?.tag;
-    return tag == null || StorageCategory.of(item) == tag;
+    final m = build.chestMeta[id];
+    if (m == null) return true;
+    final tag = m.tag;
+    if (tag != null && StorageCategory.of(item) != tag) return false;
+    return passes(m.filter, item);
+  }
+
+  /// Si [item] pasa el filtro [f].
+  static bool passes(ChestFilter f, String item) => switch (f) {
+        ChestFilter.all => true,
+        ChestFilter.fuel => Fuel.isFuel(item),
+        ChestFilter.ores => isOre(item),
+      };
+
+  /// Las menas (lo que se funde): `mena_…`.
+  static bool isOre(String item) => item.startsWith('mena_');
+
+  // ── El cofre de acarreo (§4.2) ─────────────────────────────────────
+
+  /// Segundos de cada vuelta a ×1 y cuánto lleva por vuelta.
+  static const haulSeconds = 12.0, haulLoad = 8;
+
+  /// El cofre al que acarrea [id] (null: no acarrea o ya no existe).
+  static int? haulTarget(BuildState build, int id) {
+    final to = build.chestMeta[id]?.haul;
+    if (to == null || to == id) return null;
+    final a = build.pieces[id], b = build.pieces[to];
+    if (a == null || b == null || a.base != b.base) return null;
+    if (!build.chests.containsKey(id) || !build.chests.containsKey(to)) {
+      return null;
+    }
+    return to;
+  }
+
+  /// Una vuelta de acarreo de [from] a [to]: hasta [haulLoad] de lo que
+  /// [to] acepta y le cabe, en el orden de las casillas de [from].
+  static Map<String, int> haulTrip(BuildState build, int from, int to) {
+    final a = build.chests[from], b = build.chests[to];
+    if (a == null || b == null) return const {};
+    final out = <String, int>{};
+    var left = haulLoad;
+    final room = <String, int>{};
+    for (final s in a.slots) {
+      if (left <= 0) break;
+      if (s == null) continue;
+      final id = s.id;
+      if (!accepts(build, to, id)) continue;
+      final have = a.count(id) - (out[id] ?? 0);
+      final fits = (room[id] ??= b.roomFor(id)) - (out[id] ?? 0);
+      final n = [have, fits, left].reduce(math.min);
+      if (n <= 0) continue;
+      out[id] = (out[id] ?? 0) + n;
+      left -= n;
+    }
+    return out;
   }
 
   /// El mejor hacha de los cofres de al lado de [id]: (cofre, hacha).
@@ -318,8 +373,10 @@ class StationState {
 
   /// Avanza las unidades [dt] s con quien las atiende. El anfitrión lo
   /// hace en [StationAuthority.tick]; un invitado, solo para la barra.
-  void advance(double dt) {
+  /// [only]: solo esas colas (la cuenta de una base dormida, `PostSim`).
+  void advance(double dt, {Set<int>? only}) {
     for (final q in queues.values) {
+      if (only != null && !only.contains(q.id)) continue;
       // La llama de las criaturas de fuego: combustible lento, hasta el
       // calor de una unidad.
       if (q.flames.isNotEmpty && q.heat < 1) {
@@ -338,6 +395,24 @@ class StationState {
   /// Los permanentes ya cumplidos no cuentan.
   List<OpenStation> openJobs(BuildState build, int base) {
     final out = <OpenStation>[];
+    // Los cofres de acarreo con algo que llevar (§4.2).
+    for (final (id, _) in build.chestsOf(base)) {
+      final to = PostRules.haulTarget(build, id);
+      if (to == null) continue;
+      final trip = PostRules.haulTrip(build, id, to);
+      final at = positionOf(build, id);
+      if (trip.isEmpty || at == null) continue;
+      out.add((
+        station: id,
+        kind: Station.haul,
+        recipe: trip.keys.first,
+        at: at,
+        workers: {...?queues[id]?.workers},
+        missing: false,
+        keep: null,
+        have: null,
+      ));
+    }
     for (final q in queues.values) {
       final p = build.pieces[q.id];
       if (p == null || p.base != base) continue;
@@ -577,6 +652,20 @@ class StationState {
           build.revision++;
         }
         if (n > 0) q.tray[item] = (q.tray[item] ?? 0) + n;
+      case 'est_acarreo':
+        // Una vuelta del cofre de acarreo [id] al cofre `a` (§4.2).
+        final from = build.chests[id];
+        final to = build.chests[_int(c['a'])];
+        if (from != null && to != null) {
+          for (final e in _items(c['o']).entries) {
+            final took = math.min(e.value, from.count(e.key));
+            from.remove(e.key, took);
+            final left = to.add(e.key, took);
+            // Lo que no cupo (otro jugador llenó el cofre) vuelve.
+            if (left > 0) from.add(e.key, left);
+          }
+          build.revision++;
+        }
       case 'est_hacha':
         // La leñera toma un hacha del cofre de al lado (la gente leña con
         // hacha, §4.1).
