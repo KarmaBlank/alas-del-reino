@@ -70,7 +70,25 @@ List<LeafPlacement> clumpLeaves(int count, math.Random rng) {
 ClumpAtlas buildClumpAtlas(LeafKind kind,
     {int seed = 1, int size = 512, int tiles = 2, Vector3? color}) {
   final base = color ?? Vector3(0.3, 0.56, 0.22);
-  final leafMesh = buildLeaf(LeafParams.of(kind), color: base, petiole: 0.08);
+  // Lóbulos más marcados que la hoja suelta: se leen de lejos.
+  final lp = LeafParams.of(kind);
+  final params = lp.lobes > 0
+      ? LeafParams(width: lp.width, a: lp.a, b: lp.b, lobes: lp.lobes,
+          lobeDepth: math.min(0.6, lp.lobeDepth * 1.6), fold: lp.fold,
+          curl: lp.curl, samples: lp.samples, lobePoints: lp.lobePoints)
+      : lp;
+  final leafMesh = buildLeaf(params, color: base, petiole: 0.08);
+  // Borde: q = distancia al nervio (0) o al borde (1), de la forma local.
+  final edge = [
+    for (var k = 0; k < leafMesh.vertexCount; k++)
+      () {
+        final p = leafMesh.position(k);
+        final w = params.halfWidth(p.x.clamp(0.0, 1.0)) * math.cos(params.fold);
+        return w < 1e-6 ? 0.0 : (p.z.abs() / w).clamp(0.0, 1.0);
+      }(),
+  ];
+  // Del verde azulado al lima amarillento (la referencia).
+  final blueGreen = Vector3(0.17, 0.46, 0.33), lime = Vector3(0.58, 0.72, 0.2);
   final cell = size ~/ tiles;
   const ss = 2;
   final big = cell * ss;
@@ -84,12 +102,16 @@ ClumpAtlas buildClumpAtlas(LeafKind kind,
     final tilt = Matrix3.rotationX(0.25 + 0.15 * rng.nextDouble()) *
         Matrix3.rotationY(rng.nextDouble() * 2 * math.pi);
     final b = MeshBuilder();
-    final hue = <double>[];
+    final tints = <Vector3>[];
     for (final p in clumpLeaves(count, rng)) {
       appendLeaf(b, leafMesh, p);
-      final h = (rng.nextDouble() - 0.5) * 0.16;
+      // Tinte por hoja: al azar en todo el rango, y las de arriba de la
+      // mata (más altas) hacia el lima.
+      final s = (0.15 + 0.6 * rng.nextDouble() + 1.4 * p.base.y).clamp(0.0, 1.0);
+      final tint = blueGreen + (lime - blueGreen) * s;
       for (var k = 0; k < leafMesh.vertexCount; k++) {
-        hue.add(h);
+        // El borde de la hoja, más claro que el centro.
+        tints.add(tint * (0.92 + 0.3 * edge[k] * edge[k]));
       }
     }
     final m = b.build();
@@ -113,9 +135,7 @@ ClumpAtlas buildClumpAtlas(LeafKind kind,
       final ao = 0.62 + 0.38 * ((sz[i] - lo) / (hi - lo + 1e-9));
       // Contraste fuerte: el pliegue parte cada hoja en clara y oscura.
       final k = (0.3 + 0.95 * lambert * lambert + 0.1 * lambert) * ao;
-      col[i] = Vector3(base.x * (1 + hue[i] * 0.6), base.y * (1 + hue[i]),
-              base.z * (1 - hue[i] * 0.5)) *
-          k;
+      col[i] = tints[i] * k;
     }
     // Encuadre: la mata ocupa la casilla con un margen.
     var minX = double.infinity, maxX = -double.infinity;

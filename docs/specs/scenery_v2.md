@@ -1312,7 +1312,11 @@ referencia: «Dale, muéstrame cómo quedaría. A ver si es cierto».
   arriba con un leve giro por variante. Color por Lambert con la normal
   real de la hoja (el pliegue parte cada hoja en clara y oscura), AO por
   altura, sombra de contacto (lo que hay más arriba hacia la luz oscurece
-  ×0,68) y tono por hoja.
+  ×0,68) y tinte por hoja entre verde azulado (0,17; 0,46; 0,33) y lima
+  amarillento (0,58; 0,72; 0,2), al azar y hacia el lima las de arriba
+  de la mata (como la referencia). El borde de cada hoja, hasta 22 % más
+  claro que el nervio, y lóbulos 1,6× más hondos que la hoja suelta (se
+  leen de lejos).
 - Alfa 0 o 255 (alpha-test, sin mezcla).
 - **Contorno:** octógono convexo que encierra todas las hojas (semiplanos
   de apoyo en 8 direcciones parejas): el plano se recorta a él.
