@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_scene/scene.dart';
@@ -22,7 +21,7 @@ import '../../../core/session/paused_features.dart';
 /// Lo que muestra el HUD de plumas (arriba al centro, 3 s).
 typedef LoopHud = ({String line, String? detail, bool levelUp});
 
-/// Plumas de luz, nivel de vuelo, estela y santuarios dormidos
+/// Plumas de luz, nivel de vuelo y santuarios dormidos
 /// (`coop_loop.md` §2, §4, §5). Se engancha al juego como las carreras.
 class LoopController {
   LoopController(this.game, this.coop, {this.race, ProgressStore? store})
@@ -44,10 +43,6 @@ class LoopController {
     coop.onGame = (from, data) {
       if (!_onGame(from, data)) previous?.call(from, data);
     };
-    loadFmatMaterial('assets/materials/trail.fmat').then((m) {
-      _trailMat = m;
-      _buildTrail(m);
-    });
     loadFmatMaterial('assets/materials/beam.fmat').then((m) => _beamDormant = m);
     loadFmatMaterial('assets/materials/beam.fmat').then((m) {
       m.parameters.setVec4('tint', vm.Vector4(1.0, 0.82, 0.35, 0.45));
@@ -130,8 +125,6 @@ class LoopController {
     ..emissiveFactor = vm.Vector4(1.0, 0.7, 0.25, 1)
     ..roughnessFactor = 0.5;
 
-  // ── Estela ─────────────────────────────────────────────────────────
-
   // Arcos de vuelo de las pistas (`coop_loop.md` §3.2).
 
   /// Los aros dorados de las pistas cercanas, por id de sitio.
@@ -143,12 +136,6 @@ class LoopController {
   /// La salida que pidió el arco recién cruzado (la lee [_raceStart]).
   ({vm.Vector3 at, vm.Vector3 forward})? _gateStart;
   double _trackScanAt = -1;
-
-  PreprocessedMaterial? _trailMat;
-  Node? _trail;
-  final List<vm.Vector3> _trailPts = [];
-  double _trailAt = 0;
-  static const _trailPoints = 16;
 
   void dispose() {
     coop.extraBlips = null;
@@ -193,7 +180,6 @@ class LoopController {
     _pickFeathers(pos);
     _animateFeathers(now);
     _stepShrines(pos, now);
-    _stepTrail(now);
     _stepFades(now);
     if (hud.value != null && now > _hudUntil) hud.value = null;
     _last = pos;
@@ -242,13 +228,6 @@ class LoopController {
     game
       ..boostScale = f.boostScale
       ..topSpeedScale = f.topSpeedScale;
-    _trailMat?.parameters.setFloat('rainbow', f.trail >= 4 ? 1 : 0);
-    final tint = switch (f.trail) {
-      1 => vm.Vector4(0.55, 0.9, 1.0, 1),
-      2 => vm.Vector4(0.55, 1.0, 0.6, 1),
-      _ => vm.Vector4(1.0, 0.82, 0.35, 1),
-    };
-    _trailMat?.parameters.setVec4('tint', tint);
   }
 
   void _say(String line, {String? detail, bool levelUp = false}) {
@@ -330,8 +309,8 @@ class LoopController {
             detail: !hasFlyer()
                 ? 'Se guarda para cuando tengas una voladora'
                 : after == 2
-                ? 'Tus voladoras dejan estela y el impulso (Shift) rinde más'
-                : 'Más impulso y una estela nueva para tus voladoras',
+                ? 'El impulso (Shift) de tus voladoras rinde más'
+                : 'Más impulso para tus voladoras',
             levelUp: true);
       } else {
         _say(_countLine);
@@ -911,82 +890,6 @@ class LoopController {
     final y = ((id >> 8) & 0xff) - 128;
     final z = (id & 0xff) - 128;
     return _shrines?.at(x, y, z);
-  }
-
-  // ── Estela ─────────────────────────────────────────────────────────
-
-  void _buildTrail(PreprocessedMaterial m) {
-    const n = _trailPoints;
-    final positions = Float32List(n * 2 * 3);
-    final normals = Float32List(n * 2 * 3);
-    final colors = Float32List(n * 2 * 4);
-    final indices = <int>[];
-    for (var i = 0; i < n; i++) {
-      for (var k = 0; k < 2; k++) {
-        final v = i * 2 + k;
-        normals[v * 3 + 1] = 1;
-        colors
-          ..[v * 4] = i / (n - 1)
-          ..[v * 4 + 2] = k == 0 ? -1 : 1
-          ..[v * 4 + 3] = 1;
-      }
-      if (i + 1 < n) {
-        final a = i * 2;
-        indices.addAll([a, a + 1, a + 2, a + 1, a + 3, a + 2]);
-      }
-    }
-    final data = MeshData.build(
-      positions: positions,
-      normals: normals,
-      colors: colors,
-      indices: Uint32List.fromList(indices),
-    );
-    final node = Node(name: 'estela', mesh: Mesh(MeshGeometry.fromMeshData(data), m))
-      ..shadowCastingMode = ShadowCastingMode.off
-      // La cinta se mueve en el shader: que el motor no la recorte.
-      ..visible = false;
-    _trail = node;
-    game.scene.add(node);
-    // Para precompilar va un nodo aparte: uno con padre no se puede
-    // meter en la escena de calentamiento.
-    game.warmUpExtras.add(Node(name: 'estela-warm', mesh: node.mesh));
-    _applyLevel();
-  }
-
-  void _stepTrail(double now) {
-    final node = _trail, m = _trailMat;
-    if (node == null || m == null) return;
-    final state = game.localState;
-    final bird = state.bird.body;
-    final show = flight.trail > 0 && state.mounted && !bird.isGrounded;
-    if (!show) {
-      if (node.visible) {
-        node.visible = false;
-        _trailPts.clear();
-      }
-      return;
-    }
-    final size = state.bird.genome.size;
-    final tail = bird.position - bird.forward * (0.9 * size);
-    if (now - _trailAt >= 0.05 || _trailPts.isEmpty) {
-      _trailAt = now;
-      _trailPts.insert(0, tail);
-      if (_trailPts.length > _trailPoints) _trailPts.removeLast();
-    } else {
-      _trailPts[0] = tail;
-    }
-    // El nodo va en la cola (el motor recorta por su posición).
-    node
-      ..position = tail
-      ..visible = _trailPts.length > 2;
-    final p = m.parameters
-      ..setVec3('camera', game.cameraPosition)
-      ..setFloat('width', 0.22 * size);
-    for (var i = 0; i < _trailPoints; i++) {
-      final v = _trailPts[math.min(i, _trailPts.length - 1)];
-      // Posición relativa al nodo no: el shader escribe la posición del mundo.
-      p.setVec4('pt$i', vm.Vector4(v.x, v.y, v.z, 0));
-    }
   }
 
   // ── Fundidos ───────────────────────────────────────────────────────

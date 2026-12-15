@@ -1,6 +1,7 @@
 /// La brisa de las plumas (`coop_loop.md` §5; `fauna_por_planeta.md` §5):
-/// cada nivel da **más impulso** (Shift) y una **estela** de color a
-/// cualquier montura voladora, no solo al ave. Sin voladora, se guarda.
+/// cada nivel da **más impulso** (Shift) a cualquier montura voladora, no
+/// solo al ave. Sin voladora, se guarda. (La estela del ave se quitó el
+/// 2026-12-15: `coop_loop.md` §5.)
 class FlightProgress {
   const FlightProgress(this.feathers);
 
@@ -28,8 +29,4 @@ class FlightProgress {
 
   /// Rapidez máxima con impulso: +4 % por nivel.
   double get topSpeedScale => 1 + 0.04 * (level - 1);
-
-  /// La estela del ave (desde el nivel 2): 0 sin estela; 1 celeste,
-  /// 2 verde, 3 dorada, 4 arcoíris.
-  int get trail => level - 1;
 }
