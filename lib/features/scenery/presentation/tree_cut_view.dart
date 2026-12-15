@@ -122,7 +122,8 @@ class TreeCutView {
     c
       ..whole = null
       ..felled = true
-      ..stump = SceneryPiece(material, parts.stump, c.record, root, 'tocon')
+      // El tocón no se mueve nada con el viento (§24.1).
+      ..stump = SceneryPiece(material, parts.stump, c.still, root, 'tocon')
       // Lo de arriba no se mece con el viento (va cayendo).
       ..wood = SceneryPiece(material, parts.wood, c.still, root, 'copa-madera')
       ..leaves = parts.leaves.isEmpty

@@ -155,11 +155,11 @@ void main() {
       }
     });
 
-    test('pinos: ≥ 6 pisos; la variante 1 más baja y torcida (§16.2)', () {
+    test('pinos: 9–12 pisos (§24.2); la variante 1 más baja y torcida (§16.2)', () {
       final straight = buildPlant(PlantKind.pine, config.seed, 0);
       final crooked = buildPlant(PlantKind.pine, config.seed, 1);
-      expect(straight.tiers, inInclusiveRange(6, 9));
-      expect(crooked.tiers, inInclusiveRange(6, 9));
+      expect(straight.tiers, inInclusiveRange(9, 12));
+      expect(crooked.tiers, inInclusiveRange(9, 12));
       expect(crooked.height, lessThan(straight.height));
       // Cuánto se corre del eje la punta del tronco.
       double offTop(PlantVariant p) {
@@ -471,7 +471,8 @@ void main() {
           fans++;
         }
       }
-      expect(fans, greaterThan(100));
+      // §24.2: plumas en una rama de cada dos.
+      expect(fans, greaterThan(40));
     });
   });
 

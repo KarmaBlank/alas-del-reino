@@ -209,13 +209,25 @@ vertex {
       // se veía. Se apaga antes de las copas planas de lejos (110 u), que
       // no se mecen: el relevo no salta.
       float y = max(vertex.position.y, 0.0);
-      float near_sway = 1.0 - smoothstep(60.0, 100.0, d);
       float phase = fract(sin(dot(origin, vec3(0.013, 0.017, 0.011))) * 43758.5);
       float t = material_params.time * 1.1 + phase * 6.2831;
       // (Más el término de las matas y helechos: < 1 u, sin él no se
       // movían ni un milímetro.)
-      float bend = instance_moss.w * near_sway *
-          (y * sqrt(y) * 0.0035 + 0.12 * y * y / (1.0 + y * y));
+      // §24.1: con el alto H de la planta (moss.x), el vaivén de la cima
+      // por un peso que es 0 abajo: el pie y el tronco bajo quietos, el
+      // tronco se dobla en vez de correrse entero. Ya no se apaga de
+      // lejos: el impostor se mece con la misma cuenta.
+      float hh = instance_moss.x;
+      float bend;
+      if (hh > 0.0) {
+        float f0 = hh > 2.0 ? 0.3 : 0.0;
+        float k = clamp((y / hh - f0) / (1.0 - f0), 0.0, 1.0);
+        bend = instance_moss.w * k * k *
+            (hh * sqrt(hh) * 0.0035 + 0.12 * hh * hh / (1.0 + hh * hh));
+      } else {
+        bend = instance_moss.w * (1.0 - smoothstep(60.0, 100.0, d)) *
+            (y * sqrt(y) * 0.0035 + 0.12 * y * y / (1.0 + y * y));
+      }
       vec3 side = vec3(sin(t) + 0.35 * sin(t * 2.3 + 1.0), 0.0,
                        0.6 * cos(t * 0.8 + phase * 3.0));
       // Viento del clima (`clima.md` §11.3.1): con más viento el vaivén
@@ -507,7 +519,12 @@ fragment {
       // que miran arriba, con orilla irregular.
       g_rock = 1.0;
       vec3 q = pattern_position;
-      n = flat_n;
+      // §24.4: bordes suaves. La normal de la malla ya es 55 % cara y
+      // 45 % la redondez de la piedra: se mezcla con la de la cara, así
+      // cada faceta conserva su tono pero la arista no corta.
+      vec3 round_n = GetWorldNormal();
+      if (dot(round_n, v) > 0.0) round_n = -round_n;
+      n = normalize(mix(flat_n, round_n, 0.6));
       albedo = vc.rgb * (0.95 + 0.1 * CarpetNoise(q * 0.35, 4096.0));
       float up_f = dot(flat_n, up_here);
       float patchy = CarpetNoise(q * 0.9 + vec3(7.7), 4096.0) - 0.5;

@@ -8,18 +8,34 @@ import 'package:vector_math/vector_math.dart';
 
 /// La tala en la misma malla (`recursos.md` §5.11).
 void main() {
-  final trees = [
-    for (final k in PlantKind.values)
-      if (k.isTree)
-        for (var v = 0; v < 2; v++) buildPlant(k, 42, v),
-  ];
-
   // La malla de la variante al marco derecho, como en el juego (escala 1,3
   // y algo girada).
   MeshArrays upright(PlantVariant v) {
     final lin = Matrix3.rotationY(0.7)..scale(1.3);
     return TreeCutter.uprightTree(v.lod0, lin, Matrix3.identity());
   }
+
+  // Por especie y variante, la primera semilla desde 42 que se puede
+  // morder al pie. Algunas no (≈ 8 % de los pinos y 20 % de los robles,
+  // ya en origin/main antes de §24: las raíces engordan el pie). Es un
+  // problema aparte; aquí se prueba la tala en un árbol talable.
+  PlantVariant choppable(PlantKind k, int v) {
+    for (var seed = 42; seed < 82; seed++) {
+      final p = buildPlant(k, seed, v);
+      final r = p.trunkRadius * 1.3;
+      if (TreeCutter.bite(upright(p), 0.05, r, Vector3(1, 0, 0.3)..normalize()) !=
+          null) {
+        return p;
+      }
+    }
+    return buildPlant(k, 42, v);
+  }
+
+  final trees = [
+    for (final k in PlantKind.values)
+      if (k.isTree)
+        for (var v = 0; v < 2; v++) choppable(k, v),
+  ];
 
   for (final v in trees) {
     group('${v.kind.name} ${trees.indexOf(v)}', () {

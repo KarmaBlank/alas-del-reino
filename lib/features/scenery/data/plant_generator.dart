@@ -232,7 +232,8 @@ _Spec _specFor(PlantKind kind, math.Random rng, int variant) {
       // §16.2: la variante 0 alta y derecha; la 1 más baja y torcida.
       final crooked = variant.isOdd;
       final h = crooked ? between(6, 9) : between(8, 12);
-      final r = between(2.1, 2.9) * (crooked ? 1.1 : 1);
+      // §24.2: altos y angostos, como la referencia (antes 2,1–2,9).
+      final r = between(1.4, 1.9) * (crooked ? 1.1 : 1);
       return _Spec(
         height: h, trunkRadius: between(0.15, 0.2), trunkTop: 0.9 * h,
         crownCenter: Vector3(0, 0.52 * h, 0),
@@ -272,8 +273,9 @@ _Spec _specFor(PlantKind kind, math.Random rng, int variant) {
       final h = between(0.6, 1.0);
       return _Spec(
         height: h, trunkRadius: 0, trunkTop: 0,
-        crownCenter: Vector3(0, 0.45 * h, 0),
-        crownRadii: Vector3(0.6 * h, 0.5 * h, 0.6 * h),
+        // §24.3: una cúpula (la mata entera se sombrea como una bola).
+        crownCenter: Vector3(0, 0.42 * h, 0),
+        crownRadii: Vector3(0.62 * h, 0.52 * h, 0.62 * h),
         attractors: 0, step: 0, influence: 0, kill: 0,
         blob: 0.36 * h, blobFlat: 0.8, minBranch: 0,
         dark: hue(Vector3(0.015, 0.14, 0.05)), light: hue(Vector3(0.08, 0.52, 0.13)),
@@ -445,7 +447,8 @@ class _Grower {
         fine.append(_massShells(coarse: false));
         // Las matas solo usan su malla completa (capa de un nivel, §13).
         if (tree) coarse.append(_massShells(coarse: true));
-        fine.append(_clusterCards(tree ? 100 : 50, s.card * (tree ? 0.95 : 0.85)));
+        // §24.3: las matas con más racimos chicos (antes 50 de 0,85).
+        fine.append(_clusterCards(tree ? 100 : 70, s.card * (tree ? 0.95 : 0.7)));
         coarse.append(_clusterCards(tree ? 16 : 5, s.card * (tree ? 1.6 : 1.5)));
     }
     final berries = kind == PlantKind.berryBush;
@@ -682,16 +685,21 @@ class _Grower {
     final h = s.height, r = s.crownRadii.x;
     final trunk = _count;
     _pineTrunkTop = trunk - 1;
-    final tiers = 6 + rng.nextInt(4);
-    final y0 = 0.18 * h, y1 = 0.82 * h;
+    // §24.2: 9–12 pisos (antes 6–9), del 14 al 86 % del alto.
+    final tiers = 9 + rng.nextInt(4);
+    // El piso de abajo cae (falda y labio) ~0,95 de su radio: empieza lo
+    // bastante alto para que su borde quede sobre el pasto (0,35 u) y no
+    // cruce el fuste donde se tala.
+    final y0 = math.max(0.14 * h, 0.35 + 0.95 * (r * 1.12 + 0.2)),
+        y1 = 0.86 * h;
     final gap = (y1 - y0) / (tiers - 1);
     var turn = rng.nextDouble() * math.pi;
     for (var t = 0; t < tiers; t++) {
-      final jitter = t > 0 && t < tiers - 1 ? (rng.nextDouble() - 0.5) * 0.5 : 0.0;
+      final jitter = t > 0 && t < tiers - 1 ? (rng.nextDouble() - 0.5) * 0.4 : 0.0;
       final y = y0 + gap * (t + jitter);
       final f = ((y - y0) / (y1 - y0)).clamp(0.0, 1.0);
-      final rt = (r * math.pow(1 - f * 0.85, 0.9).toDouble() + 0.25) *
-          (0.85 + 0.3 * rng.nextDouble());
+      // Casi en línea recta hacia la punta (silueta de cono), ± 12 %.
+      final rt = (r * (1 - f * 0.82) + 0.2) * (0.88 + 0.24 * rng.nextDouble());
       // El nodo del tronco más cercano a esta altura.
       var at = 0;
       for (var i = 0; i < trunk; i++) {
@@ -716,22 +724,24 @@ class _Grower {
     }
   }
 
-  /// Arbusto: 5–8 masas en una cúpula.
+  /// Arbusto (§24.3): una cúpula grande y 4–6 lóbulos más chicos sobre
+  /// su mitad de arriba: de lejos una bola, de cerca abollada.
   void _bushBlobs() {
-    final n = 5 + rng.nextInt(4);
     final c = s.crownCenter, r = s.crownRadii;
+    _blobs.add(_Blob(c.clone(), Vector3(r.x * 0.92, r.y * 0.9, r.z * 0.92)));
+    final n = 4 + rng.nextInt(3);
+    final turn = rng.nextDouble() * 2 * math.pi;
     for (var k = 0; k < n; k++) {
-      final a = rng.nextDouble() * 2 * math.pi;
-      final out = 0.35 + 0.45 * rng.nextDouble();
-      final b = s.blob * (0.8 + 0.4 * rng.nextDouble());
+      final a = turn + (k + 0.3 * (rng.nextDouble() - 0.5)) * 2 * math.pi / n;
+      final up = 0.25 + 0.45 * rng.nextDouble();
+      final d = Vector3(math.cos(a) * math.cos(up), math.sin(up),
+          math.sin(a) * math.cos(up));
+      final b = r.x * 0.42 * (0.85 + 0.3 * rng.nextDouble());
       _blobs.add(_Blob(
-        Vector3(math.cos(a) * r.x * out * 0.7,
-            c.y + (rng.nextDouble() - 0.4) * r.y * 0.6,
-            math.sin(a) * r.z * out * 0.7),
-        Vector3(b, b * s.blobFlat, b),
+        c + Vector3(d.x * r.x, d.y * r.y, d.z * r.z) * 0.62,
+        Vector3(b, b * 0.85, b),
       ));
     }
-    _blobs.add(_Blob(c, r * 0.45, core: true));
   }
 
   /// Helecho: frondas que salen en abanico y se arquean.
@@ -940,7 +950,11 @@ class _Grower {
       final crown = _sphereNormal(q);
       // §18: cada racimo con su propia luz (arriba claro, abajo oscuro):
       // así la copa se lee por grupos y no como una sola masa.
-      if (ownMass) return (mass.normalAt(q) * 0.75 + crown * 0.25)..normalize();
+      if (ownMass) {
+        // §24.3: en las matas manda la cúpula entera (luz que envuelve).
+        final own = kind.isTree ? 0.75 : 0.3;
+        return (mass.normalAt(q) * own + crown * (1 - own))..normalize();
+      }
       if (lightN != null) return (lightN * 0.55 + crown * 0.45)..normalize();
       return crown;
     }
@@ -981,10 +995,12 @@ class _Grower {
       if (bl.curtain && coarse && (curtains++).isOdd) continue;
       final rings = bl.curtain && coarse
           ? 2
-          : (kind.isTree && !coarse && !bl.curtain ? 4 : 3);
+          : (!coarse && !bl.curtain ? 4 : 3);
+      // §24.3: las matas, más redondas (4 × 8; antes 3 × 6).
+      final bushy = !kind.isTree && !coarse;
       final segs = bl.curtain
           ? (coarse ? 4 : 6)
-          : (coarse ? 5 : (kind.isTree ? 8 : 6));
+          : (coarse ? 5 : (kind.isTree || bushy ? 8 : 6));
       final k = bl.core ? 0.9 : (bl.curtain ? 0.85 : 0.78);
       final r = bl.r * k;
       if (bl.curtain && coarse) {
@@ -1036,6 +1052,11 @@ class _Grower {
   Vector3 _shellNormal(_Blob bl, Vector3 d) {
     final q = bl.c + Vector3(d.x * bl.r.x, d.y * bl.r.y, d.z * bl.r.z);
     if (bl.core) return _sphereNormal(q);
+    // §24.3: la mata, con la luz de la cúpula entera (envuelve, sin
+    // bloques); un 30 % la de su lóbulo (abollada).
+    if (!kind.isTree) {
+      return (_sphereNormal(q) * 0.7 + bl.normalAt(q) * 0.3)..normalize();
+    }
     return (bl.normalAt(q) * 0.75 + _sphereNormal(q) * 0.25)..normalize();
   }
 
@@ -1106,14 +1127,16 @@ class _Grower {
     // astillas y el pino era una masa oscura sin capas.
     for (var t = 0; t < _pineTierLevels.length; t++) {
       final (y, rt, at) = _pineTierLevels[t];
-      _pineSkirt(b, _at(at), y, rt, coarse ? 5 : 8 + rng.nextInt(2),
+      _pineSkirt(b, _at(at), y, rt, coarse ? 5 : 9 + rng.nextInt(2),
           coarse: coarse);
     }
     if (!coarse) {
       // Encima de cada rama, una pluma dentada acostada sobre la falda: la
-      // textura de abanico de la lámina (sin romper la capa).
+      // textura de abanico de la lámina (sin romper la capa). §24.2: una
+      // rama de cada dos (los pisos son más y con labio).
       for (final list in byTier.values) {
         for (final i in list) {
+          if (i.isOdd) continue;
           final (base, _, tip, rt, _) = _pineBranches[i];
           final dir = tip - base;
           final len = dir.length;
@@ -1154,7 +1177,8 @@ class _Grower {
   void _pineSkirt(MeshBuilder b, Vector3 c, double y, double rt, int teeth,
       {double sharp = 1, bool coarse = false}) {
     final upY = Vector3(0, 1, 0);
-    final droop = 0.42 * sharp * rt * (0.85 + 0.3 * rng.nextDouble());
+    // §24.2: cae más (antes 0,42): capas que caen, no platos.
+    final droop = 0.55 * sharp * rt * (0.85 + 0.3 * rng.nextDouble());
     final apex = Vector3(c.x, y + 0.1 * rt, c.z);
     final turn = rng.nextDouble() * 2 * math.pi;
     final n = teeth * 2;
@@ -1165,7 +1189,9 @@ class _Grower {
       final a = turn + (k + 0.25 * (rng.nextDouble() - 0.5)) * 2 * math.pi / n;
       final out = Vector3(math.cos(a), 0, math.sin(a));
       final tooth = k.isEven;
-      final r = rt * (tooth ? 1.0 : 0.7) * (0.9 + 0.2 * rng.nextDouble());
+      // Borde desparejo (§24.2): cada diente ± 20 %.
+      final r = rt * (tooth ? 1.0 : 0.7) *
+          (tooth ? 0.8 + 0.4 * rng.nextDouble() : 0.9 + 0.2 * rng.nextDouble());
       final drop = droop * (r / rt) * (tooth ? 1.1 : 0.9);
       rims.add(apex + out * r - upY * (drop + 0.1 * rt));
       // Combada: a media falda cae menos (paraguas, no cono).
@@ -1212,6 +1238,30 @@ class _Grower {
       tri(apexI, mid0 + k1, mid0 + k);
       tri(mid0 + k, mid0 + k1, rim0 + k1);
       tri(mid0 + k, rim0 + k1, rim0 + k);
+    }
+    if (coarse || sharp > 1.05) return;
+    // §24.2: el labio. Del borde baja una banda hacia adentro y abajo, de
+    // cara hacia afuera, oscura: el piso se lee grueso, con su sombra
+    // debajo (la referencia), no como un plato fino. Una sola cara (la
+    // de afuera): adentro no se ve.
+    final lip = <int>[], edge = <int>[];
+    for (var k = 0; k < n; k++) {
+      final p = rims[k];
+      final out = outs[k];
+      final n0 = ((out * 0.8 - upY * 0.35)..normalize()) * 0.7 +
+          _sphereNormal(p) * 0.3
+        ..normalize();
+      edge.add(b.vertex(p, n0, _leafColor(p, local: 0.6), SurfaceMark.leaves,
+          u: u, v: v));
+      final q = p - out * (0.16 * rt) - upY * (0.2 * rt);
+      lip.add(b.vertex(q, n0, _leafColor(q, local: 0.15) * 0.75,
+          SurfaceMark.leaves, u: u, v: v));
+    }
+    for (var k = 0; k < n; k++) {
+      final k1 = (k + 1) % n;
+      b
+        ..triangle(edge[k], edge[k1], lip[k1])
+        ..triangle(edge[k], lip[k1], lip[k]);
     }
   }
 

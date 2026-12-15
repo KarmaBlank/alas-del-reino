@@ -30,9 +30,9 @@ void main() {
       expect(other[0].lod0.positions, isNot(variants[0].lod0.positions));
     });
 
-    test('low-poly tallada (§20): pocas caras grandes, ≤ 80 triángulos', () {
+    test('redonda con facetas (§24.4): ≤ 220 triángulos', () {
       for (final v in variants) {
-        expect(v.lod0.triangleCount, inInclusiveRange(16, 80));
+        expect(v.lod0.triangleCount, inInclusiveRange(40, 220));
         // Los dos niveles son la misma malla (el fundido no cambia nada).
         expect(identical(v.lod1, v.lod0), isTrue);
       }
@@ -84,9 +84,13 @@ void main() {
           final fn = (at(b) - at(a)).cross(at(cc) - at(a));
           expect(fn.dot(normal(a)), greaterThan(0));
           expect(normal(a).dot(at(a) - c), greaterThan(0));
-          // Los tres vértices de un triángulo, con la misma normal.
-          expect((normal(a) - normal(b)).length, lessThan(1e-6));
-          expect((normal(a) - normal(cc)).length, lessThan(1e-6));
+          // §24.4: bordes suaves. La normal de cada vértice se abre hacia
+          // la redondez, pero sigue cerca de la de su cara (la faceta se
+          // ve): menos de ~50°.
+          final face = fn.normalized();
+          for (final i in [a, b, cc]) {
+            expect(normal(i).dot(face), greaterThan(0.64));
+          }
         }
       }
     });

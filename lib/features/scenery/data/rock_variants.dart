@@ -101,7 +101,12 @@ _RockShape _shapeFor(int seed, int index) =>
 /// Un poliedro convexo: caras planas (polígonos antihorarios vistos desde
 /// afuera).
 class _RockShape {
-  _RockShape(this.faces, this.height);
+  _RockShape(this.faces, this.height, {Vector3? center, Vector3? axes})
+      : center = center ?? Vector3.zero(),
+        axes = axes ?? Vector3(1, 1, 1);
+
+  /// El elipsoide del que se talló (§24.4): la normal suave de los bordes.
+  final Vector3 center, axes;
 
   /// Talla la variante [index]: un bloque de 2 × alto × 2·fondo, hundido,
   /// al que se le cortan esquinas y aristas con planos al azar.
@@ -109,52 +114,41 @@ class _RockShape {
     final rng = math.Random(seed * 7919 + index * 104729 + 17);
     final slab = slabVariants.contains(index);
     final boulder = boulderVariants.contains(index);
-    final height = slab
-        ? 0.32 + rng.nextDouble() * 0.12
-        : (boulder ? 0.75 : 0.55) + rng.nextDouble() * 0.2;
-    final depth = slab ? 0.8 + rng.nextDouble() * 0.15 : 0.7 + rng.nextDouble() * 0.25;
-    // La base, hundida un 40 % del alto: en lomas suaves y con la
-    // inclinación de la instancia, ningún borde queda en el aire.
-    final bottom = -height * 0.4;
-    final top = height * 0.75;
-    final center = Vector3(0, (top + bottom) / 2, 0);
-    final half = Vector3(1, (top - bottom) / 2, depth);
-    var faces = _box(center, half);
-    // 1) Costados: planos casi verticales alrededor (planta de 7–9 lados
-    //    irregulares, no un ladrillo), algo inclinados hacia adentro.
-    final sides = 7 + rng.nextInt(3);
+    // §24.4: redondas y medio enterradas (la referencia). Un elipsoide de
+    // semiejes (1, hy, depth) con el centro casi a ras del suelo, tallado
+    // con planos tangentes: sale redonda con facetas, sin aristas de
+    // bloque. Sigue siendo un poliedro convexo (choque y pico exactos).
+    final hy = slab
+        ? 0.3 + rng.nextDouble() * 0.08
+        : (boulder ? 0.72 : 0.55) + rng.nextDouble() * 0.15;
+    final depth = slab ? 0.8 + rng.nextDouble() * 0.15 : 0.75 + rng.nextDouble() * 0.2;
+    // Asoma ~55 % del alto del elipsoide.
+    final center = Vector3(0, hy * 0.1, 0);
+    final axes = Vector3(1, hy, depth);
+    final height = hy * 1.1;
+    var faces = _box(center, axes);
+    // Direcciones repartidas (espiral de Fibonacci), más densas arriba:
+    // abajo casi no se ve (está enterrado).
+    final count = slab ? 26 : (boulder ? 34 : 30);
     final turn = rng.nextDouble() * 2 * math.pi;
-    for (var k = 0; k < sides; k++) {
-      final yaw = turn + (k + (rng.nextDouble() - 0.5) * 0.5) / sides * 2 * math.pi;
-      final n = Vector3(math.cos(yaw), 0.12 + rng.nextDouble() * 0.33, math.sin(yaw) / depth)
+    for (var k = 0; k < count; k++) {
+      // y de 1 a −0,45: la mitad de arriba lleva casi todos los cortes.
+      final y = 1 - 1.45 * (k + 0.5) / count;
+      final ring = math.sqrt(math.max(0, 1 - y * y));
+      final a = turn + k * 2.39996 + (rng.nextDouble() - 0.5) * 0.35;
+      final d = Vector3(ring * math.cos(a), y, ring * math.sin(a));
+      // La normal del elipsoide en la dirección d: el plano tangente ahí.
+      final q = Vector3(d.x * axes.x, d.y * axes.y, d.z * axes.z);
+      final n = Vector3(q.x / (axes.x * axes.x), q.y / (axes.y * axes.y),
+          q.z / (axes.z * axes.z))
         ..normalize();
-      faces = _clip(faces, n, n.dot(center) + _support(n, half) * (0.66 + rng.nextDouble() * 0.16));
+      final reach = math.sqrt(math.pow(n.x * axes.x, 2) +
+          math.pow(n.y * axes.y, 2) +
+          math.pow(n.z * axes.z, 2));
+      faces = _clip(faces, n,
+          n.dot(center) + reach * (0.97 + 0.03 * rng.nextDouble()));
     }
-    // 2) Biseles de arriba: se llevan las aristas de la cara de arriba
-    //    (caras grandes inclinadas que reciben el sol en otro tono).
-    final bevels = slab ? 4 + rng.nextInt(2) : (boulder ? 7 : 5 + rng.nextInt(2));
-    for (var k = 0; k < bevels; k++) {
-      final yaw = turn + (k + 0.5 + (rng.nextDouble() - 0.5) * 0.6) / bevels * 2 * math.pi;
-      final rise = slab ? 1.6 + rng.nextDouble() * 1.2 : 0.7 + rng.nextDouble() * 0.9;
-      final n = Vector3(math.cos(yaw), rise, math.sin(yaw) / depth)..normalize();
-      faces = _clip(faces, n, n.dot(center) + _support(n, half) * (slab ? 0.86 : 0.74 + rng.nextDouble() * 0.1));
-    }
-    // 3) Peñones: un segundo piso de biseles más arriba (cima más chica).
-    if (boulder) {
-      for (var k = 0; k < 4; k++) {
-        final yaw = turn + (k + rng.nextDouble()) / 4 * 2 * math.pi;
-        final n = Vector3(math.cos(yaw), 2.2, math.sin(yaw) / depth)..normalize();
-        faces = _clip(faces, n, n.dot(center) + _support(n, half) * 0.8);
-      }
-    }
-    // Cara de arriba algo inclinada (no una mesa).
-    final tilt = Vector3(
-      (rng.nextDouble() - 0.5) * (slab ? 0.25 : 0.5),
-      1,
-      (rng.nextDouble() - 0.5) * (slab ? 0.25 : 0.5),
-    )..normalize();
-    faces = _clip(faces, tilt, top * (slab ? 0.97 : 0.92));
-    return _RockShape(faces, height);
+    return _RockShape(faces, height, center: center, axes: axes);
   }
 
   final List<List<Vector3>> faces;
@@ -184,7 +178,15 @@ class _RockShape {
       final base = pos.length ~/ 3;
       for (final p in f) {
         pos.addAll([p.x, p.y, p.z]);
-        nor.addAll([n.x, n.y, n.z]);
+        // §24.4: bordes suaves: 55 % la cara, 45 % el elipsoide. Las
+        // facetas se ven; las aristas no cortan.
+        final e = Vector3((p.x - center.x) / (axes.x * axes.x),
+            (p.y - center.y) / (axes.y * axes.y),
+            (p.z - center.z) / (axes.z * axes.z));
+        final soft = e.length2 > 1e-12
+            ? (n * 0.55 + e.normalized() * 0.45).normalized()
+            : n;
+        nor.addAll([soft.x, soft.y, soft.z]);
         // Más oscura abajo (donde toca el suelo), sin llegar al negro.
         final ao = 0.72 + 0.28 * _smooth(-0.1 * height, 0.45 * height, p.y);
         final c = shade * ao;
@@ -204,10 +206,6 @@ class _RockShape {
     );
   }
 }
-
-/// Hasta dónde llega la caja de semiejes [h] (centrada) en la dirección [n].
-double _support(Vector3 n, Vector3 h) =>
-    n.x.abs() * h.x + n.y.abs() * h.y + n.z.abs() * h.z;
 
 /// Las seis caras de una caja (antihorarias vistas desde afuera).
 List<List<Vector3>> _box(Vector3 c, Vector3 h) {

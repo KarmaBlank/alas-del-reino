@@ -303,7 +303,9 @@ void _addPlant(
   out
     ..addAll([0, outStart, outEnd, 0])
     ..addAll([tint.x, tint.y, tint.z, 0])
-    ..addAll([0, 0, 0, sway])
+    // x: el alto de la planta en su modelo (el peso del viento por altura,
+    // §24.1: el pie quieto); w: cuánto se mece.
+    ..addAll([m.height, 0, 0, sway])
     ..addAll([
       proto.toDouble(),
       m.height * sy,

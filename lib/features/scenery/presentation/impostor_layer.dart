@@ -250,11 +250,13 @@ extension on ImpostorLayer {
       ..[4] = r[off + 20]
       ..[5] = r[off + 21]
       ..[6] = r[off + 22]
-      ..[7] = 0
+      // §24.1: cuánto se mece y su alto en el modelo (el viento del
+      // impostor, igual que el de la malla).
+      ..[7] = r[off + 27]
       ..[8] = t[3]
       ..[9] = t[4]
       ..[10] = t[5]
-      ..[11] = 0;
+      ..[11] = r[off + 24];
     b.mesh.setInstanceAttributes(slot, _attrs);
   }
 }
