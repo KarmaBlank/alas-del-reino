@@ -2,7 +2,7 @@ part of 'dig_controller.dart';
 
 /// `--foto-cueva <carpeta>` con `ALAS_FOTO_BOCAS=1` (`cuevas_v2.md` §13.10):
 /// ¿se ven las bocas y los barrancos desde la superficie? Desde el
-/// inicio, busca la boca más grande a menos de 1,2 km (por el área abierta
+/// inicio, busca la boca de 90 u² o más más cercana a menos de 1,2 km (por el área abierta
 /// a 1 u bajo el suelo) y el barranco más cercano, y saca cada uno desde
 /// 200, 120, 60 y 30 u (la cámara alta, mirando abajo; el viajero en el
 /// suelo bajo la cámara, así se cargan las cuevas como al jugar). Escribe
@@ -98,7 +98,8 @@ class _MouthsPhotoRun {
         if (t > wait && t - dt <= wait) {
           final shown = c._chunks.values.where(c._chunkReady).length;
           _lines.add('       ${s.name}: ${t.toStringAsFixed(1)} s, '
-              '$shown trozos con malla');
+              '$shown trozos con malla, '
+              'cueva honda ${c.game.deepCave.toStringAsFixed(2)}');
           _write('estado.txt', s.name);
         }
         if (t > wait + 1.5) {
@@ -123,8 +124,9 @@ class _MouthsPhotoRun {
     for (var r = 0.0; r <= 3000; r += 150) {
       regions.addAll(DigCaves.regionsNear(start, r));
     }
-    vm.Vector3? mouth;
-    var bestArea = 0;
+    // La boca: la más cercana de 90 u² o más (si no hay, la más grande).
+    vm.Vector3? mouth, biggest;
+    var bestArea = 0, mouthArea = 0;
     var mouths = 0;
     ({vm.Vector3 from, vm.Vector3 to, double depth})? ravine;
     var ravines = 0;
@@ -136,7 +138,12 @@ class _MouthsPhotoRun {
         if (a > 0) mouths++;
         if (a > bestArea) {
           bestArea = a;
+          biggest = m;
+        }
+        if (a >= 90 &&
+            (mouth == null || m.distanceTo(start) < mouth.distanceTo(start))) {
           mouth = m;
+          mouthArea = a;
         }
       }
       for (final rv in b.ravines) {
@@ -149,10 +156,25 @@ class _MouthsPhotoRun {
     }
     _lines.add('       Semilla $seed, ${regions.length} regiones a 3 km: '
         '$mouths bocas abiertas a 1,2 km, $ravines barrancos');
+    if (mouth == null && biggest != null) {
+      mouth = biggest;
+      mouthArea = bestArea;
+    }
     if (mouth != null) {
       _lines.add('       Boca: a ${mouth.distanceTo(start).toStringAsFixed(0)} u '
-          'del inicio, $bestArea u² abiertos');
-      _shots('boca', mouth, mouth - mouth.normalized() * 3, start);
+          'del inicio, $mouthArea u² abiertos');
+      // Más baja que la del barranco: como se la ve caminando o volando
+      // bajo (y bajo las nubes de lluvia).
+      _shots('boca', mouth, mouth - mouth.normalized() * 3, start, lift: 0.22);
+      // Y desde arriba (40 u), para ver la forma del hueco.
+      final up = mouth.normalized();
+      final side = CavernDecor.axes(up).$1;
+      _plan.add((
+        name: 'boca_arriba',
+        eye: mouth + up * 40 + side * 12,
+        look: mouth - up * 4,
+        stand: _plan.last.stand,
+      ));
     }
     final rv = ravine;
     if (rv != null) {
@@ -174,9 +196,10 @@ class _MouthsPhotoRun {
   }
 
   /// Las fotos de [name] desde [distances], mirando a [look]. [from]: de
-  /// qué lado (en el plano); si no, del lado del inicio.
+  /// qué lado (en el plano); si no, del lado del inicio. [lift]: la altura
+  /// de la cámara sobre el suelo, por la distancia.
   void _shots(String name, vm.Vector3 at, vm.Vector3 look, vm.Vector3 start,
-      {vm.Vector3? from}) {
+      {vm.Vector3? from, double lift = 0.45}) {
     final up = at.normalized();
     var dir = from ?? (start - at);
     dir = (dir - up * dir.dot(up));
@@ -187,7 +210,7 @@ class _MouthsPhotoRun {
       final g = c._baseAtDir(q);
       final standG = math.max(g, c.game.config!.radius);
       final stand = q * standG;
-      final eye = q * (math.max(standG, at.length) + math.max(10, 0.45 * dist));
+      final eye = q * (math.max(standG, at.length) + math.max(6, lift * dist));
       _plan.add((
         name: '${name}_${dist.toStringAsFixed(0)}u',
         eye: eye,
@@ -218,10 +241,13 @@ class _MouthsPhotoRun {
     _at = _clock;
   }
 
-  /// Lleva al viajero al suelo en [to].
+  /// Lleva al viajero al suelo natural en [to] (con `surfaceAt` podía
+  /// quedar dentro de una cueva: se prendía la cáscara y se cortaba la
+  /// superficie, §13.9).
   void _put(vm.Vector3 to) {
     final d = to.normalized();
-    final want = d * (c.surfaceAt(d) + TravelerBody.feetBelowCenter + 0.02);
+    final g = math.max(c._baseAtDir(d), c.game.config!.radius);
+    final want = d * (g + TravelerBody.feetBelowCenter + 0.05);
     c.game.carry(want - c.game.localState.rider.position);
   }
 

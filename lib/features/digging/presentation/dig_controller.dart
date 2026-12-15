@@ -1345,12 +1345,22 @@ class DigController {
 
   // ── Cuevas (§13) ──────────────────────────────────────────────────
 
-  /// Se arman las cuevas de las regiones a menos de esto (u).
-  static const caveRange = 200.0;
+  /// Se arman las cuevas de las regiones a menos de esto (u): más que
+  /// [openDrawRange], así las bocas y barrancos ya están al acercarse.
+  static const caveRange = 280.0;
 
   /// Las esferas enterradas de una cueva se mallan a menos de esto (u);
-  /// las de la boca, a [_drawRange] (se ven desde afuera).
+  /// las de la boca, a [openDrawRange] (se ven desde afuera).
   static const caveDrawRange = 40.0;
+
+  /// Las bocas (`window`) y lo de las cuevas que llega al suelo (barrancos)
+  /// se mallan a menos de esto y se sueltan a [openDropRange] (u): a 90 u
+  /// no se veían ni desde el ave, y el dueño no encontraba ninguna
+  /// (`cuevas_v2.md` §13.10). `ALAS_BOCAS_CERCA=1`: como antes (90 y
+  /// 120 u), para comparar.
+  static final openDrawRange = _bocasCerca ? 90.0 : 220.0;
+  static final openDropRange = _bocasCerca ? 120.0 : 250.0;
+  static final _bocasCerca = Platform.environment['ALAS_BOCAS_CERCA'] == '1';
 
   /// Región → su cueva (null: no tiene). Se arman en un isolate.
   final Map<(int, int, int), DigCave?> _caves = {};
@@ -1756,8 +1766,11 @@ class DigController {
   }
 
   /// Hasta dónde se malla [op]: las cuevas enterradas, de cerca.
-  double _rangeOf(DigOp op) =>
-      ops.isNatural(op) && !ops.isOpen(op) ? caveDrawRange : _drawRange;
+  double _rangeOf(DigOp op) => !ops.isNatural(op)
+      ? _drawRange
+      : ops.isOpen(op) || op.kind == DigOpKind.window
+          ? openDrawRange
+          : caveDrawRange;
 
   // ── Trozos re-mallados (§5) ────────────────────────────────────────
 
@@ -2095,8 +2108,8 @@ class DigController {
       final c = _caves[r];
       if (c == null) continue;
       for (final op in c.ops) {
-        if (!within(op, _drawRange)) continue;
-        if (!within(op, caveDrawRange) && !c.open.contains(op)) continue;
+        final open = op.kind == DigOpKind.window || c.open.contains(op);
+        if (!within(op, open ? openDrawRange : caveDrawRange)) continue;
         // Las cuevas no cambian: sin margen de vecinos (§13).
         want.addAll(_shownCache[op] ??= ops.touched(op));
       }
@@ -2124,9 +2137,11 @@ class DigController {
     for (final k in _chunks.keys.toList()) {
       if (want.contains(k)) continue;
       final dist = (_chunks[k]!.center ??= _chunkCenter(k)).distanceTo(me);
-      if (dist < _dropRange &&
-          withOps.contains(k) &&
-          (dist < caveDrawRange + 15 || !_onlyBuried(k))) {
+      if (withOps.contains(k) &&
+          (dist < caveDrawRange + 15 ||
+              (!_onlyBuried(k) &&
+                  (dist < _dropRange ||
+                      (dist < openDropRange && _allNatural(k)))))) {
         continue;
       }
       final c = _chunks.remove(k)!;
