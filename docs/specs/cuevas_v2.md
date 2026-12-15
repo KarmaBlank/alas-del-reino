@@ -993,22 +993,45 @@ Fotos (semilla 42; carpeta de notas `bocas/`):
 | barranco a 120 u | pasto liso (0 trozos con malla) | el tajo entero (387 trozos) |
 | boca a 120 u | nada (0 trozos) | la boca (485 trozos) |
 
-- Lo que falta (sigue): una boca al pie de un acantilado (semilla 42, a
-  628 u del inicio) se ve como un óvalo de roca más clara que la ladera
-  (los trozos de la boca, con la luz del sol, contra el terreno de alturas
-  con la tormenta), y por el hueco se ve claro (la vista sigue bajo el
-  terreno, que no se dibuja de abajo, hasta la neblina). Pasa igual con
-  90 u (`ALAS_BOCAS_CERCA=1`): no viene de este cambio. Se probó un
-  cuenco oscuro bajo cada boca y se descartó: en una ladera su borde
-  asoma delante.
-- En la nieve (semilla 7, boca en la montaña) la roca de la boca toma el
-  tinte de la nieve y se lee como un cuenco blanco.
-- Costo en vuelo (`--medir`, 2 tandas alternadas, de cerca = `ALAS_BOCAS_CERCA=1`):
-  mediana 16,7 ms en las cuatro; p95 20,8/21,8 ms de cerca contra 21,8/24,8 ms
-  de lejos, p99 25,9/26,9 contra 26,9/32,0 ms (presentados 60,5/59,5 contra
-  59,7/57,3 por segundo). Lo que más sube: el giro y la picada de día (p95 +2
-  a +4 ms). Si molesta, bajar `openDrawRange` a ~160 u o pasar a cuarta
-  resolución de 100 u para allá.
+- **Cuarta resolución de lejos**: las secciones de las cuevas generadas
+  (bocas, barrancos) van a cuarta resolución (puntos cada 0,6 u, ~1/4 de
+  los triángulos de la media) desde 90 u, y vuelven a media a 80 u
+  (`DigController.lodFar4`/`lodNear4`); los faldones van donde la vecina
+  es más fina. `ALAS_LOD4=0` lo apaga. Prueba: `cuevas_lod4_test`.
+- Costo en vuelo (`--medir`, 2 tandas alternadas, de cerca =
+  `ALAS_BOCAS_CERCA=1`; mediana 16,7 ms en todas):
+
+  | | p95 (ms) | p99 (ms) |
+  |---|---|---|
+  | de cerca (como antes) | 20,3 / 20,8 | 24,9 / 25,9 |
+  | 220 u con media resolución | 21,8 / 24,8 | 26,9 / 32,0 |
+  | 220 u con cuarta desde 90 u | 21,3 / 21,8 | 25,8 / 26,4 |
+
+  Lo que subía era la CPU del cuadro (`picar:trozos` y los lotes, p95 de
+  0,8 a 2,2 ms en el giro de día): mallas más chicas, menos que subir.
+- **La boca se oscurece hacia adentro**: en una entrada, la pared de cueva
+  pierde color desde 2 u bajo el suelo natural hasta el 20 % a 12 u
+  (`mouthDarkFrom`/`mouthDarkSpan`/`mouthDarkest`). Luz media de la pared
+  bajo 1,5 u (prueba `cuevas_boca_oscura_test`): 0,124 → 0,026 (semilla
+  42) y 0,126 → 0,028 (semilla 7).
+- **En la nieve, roca**: en una entrada, lo que es nieve (material o
+  pasto nevado) pasa a la roca de la boca desde 0,3 u bajo el suelo, aunque
+  sea poco empinado; y la roca picada (alfa 0,55–0,585 en `terrain.fmat`)
+  no junta nieve fresca del clima: la boca de la semilla 7 se leía como un
+  cuenco blanco.
+- **El óvalo claro al pie del acantilado (semilla 42, a 628 u)** no es un
+  hueco de la malla ni del suelo hundido: con las mallas de picado
+  escondidas (`ALAS_FOTO_SIN=trozos`) el terreno de alturas está hundido
+  en todo el acantilado, y sin hundir (`ALAS_FOTO_SIN=hundir`) la boca
+  queda tapada; la malla cubre toda la superficie natural de los 105
+  trozos de la boca. Es geometría de verdad: `CaveField.topAt` sube el
+  techo hasta el suelo **de cada columna** en el disco de 11 u, y en un
+  acantilado (el suelo sube de 22 a 50 u en ese disco) eso abre una
+  chimenea por la pared hasta arriba: por la boca se ve el cielo. Arreglo
+  propuesto (dominio y física, sin hacer): que el techo suba hasta el
+  suelo del sitio de la entrada, no el de cada columna (o descartar los
+  sitios con más de ~6 u de desnivel en el disco). Se probó cerrar la
+  cueva de la boca vista de lejos (un tapón en el mallado) y no sirvió.
 - Prueba: `cuevas_inicio_test` (semillas 42, 7 y 1234: 2 o más bocas de
   40 u² o más y un barranco a menos de 1 km del inicio). Con el umbral de
   25 u la semilla 42 falla (su barranco más cercano, a 1,4 km).
