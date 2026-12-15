@@ -25,6 +25,11 @@ class BosquePhoto {
   /// Carpeta de las fotos (null: apagado). La pone `main.dart`.
   static String? dir;
 
+  /// `--roble` (§26.5): en vez de pinos, arbustos y rocas, un roble a
+  /// 20/30/60/90/120 u (los fundidos de nivel), uno de cerca y un claro
+  /// con robles de día.
+  static bool oaks = false;
+
   static BosquePhoto? _run;
 
   static void start() {
@@ -88,7 +93,9 @@ class BosquePhoto {
         final all = _trees!.near(here, reach).toList();
         final pines = [
           for (final n in all)
-            if (n.kind == NodeKind.tree && n.species == 0) n,
+            if (n.kind == NodeKind.tree &&
+                n.species == (oaks ? _speciesOf(PlantKind.oak) : 0))
+              n,
         ];
         // El pino con más pinos a menos de 14 u: el centro del bosque.
         ResourceNode? best;
@@ -133,6 +140,27 @@ class BosquePhoto {
             n.kind == NodeKind.tree &&
             (n.species == _speciesOf(PlantKind.oak) ||
                 n.species == _speciesOf(PlantKind.tallForest)));
+        if (oaks) {
+          // El roble con más robles cerca (el claro) que tenga lugar para
+          // alejarse; con 3 alcanza.
+          if ((best == null || most < 3) && _clock < 45) return true;
+          _pine = best;
+          if (best != null) {
+            final c = vm.Vector3.zero();
+            var k = 0;
+            for (final q in pines) {
+              if (q.base.distanceToSquared(best.base) < 14 * 14) {
+                c.add(q.base);
+                k++;
+              }
+            }
+            _grove = c / k.toDouble();
+          }
+          _log('Robles: $most juntos; roble '
+              '${best == null ? 'ninguno' : '${best.id}, alto ${best.height.toStringAsFixed(1)}'}.');
+          _next(10);
+          return true;
+        }
         if ((best == null || most < 6 || bush == null || rock == null ||
                 windy == null) &&
             _clock < 45) {
@@ -243,6 +271,36 @@ class BosquePhoto {
         if (t > 6 && t < 6.5) _shot('viento_a');
         if (t > 6.6) _shot('viento_b');
         if (t > 7.5) _next(4);
+      // ── Roble (§26.5): distancias, de cerca y el claro ─────────────────
+      case 10:
+        final o = _pine, g = _grove;
+        if (o == null || g == null) {
+          _next(4);
+          return true;
+        }
+        final h = o.height;
+        // A la altura de los ojos de un caminante, mirando a media copa.
+        const steps = [20.0, 30.0, 60.0, 90.0, 120.0];
+        final k = (t / 4).floor();
+        if (k < steps.length) {
+          final dist = steps[k];
+          final look = o.base + o.up * (h * 0.5);
+          _frame(game, 'roble_$k', _spotAt(game, o.base, o.up, 0.4, dist,
+                  look: look, lift: 1.7, skip: 3) + o.up * 1.7, look);
+          if (t - k * 4 > 3.5) _shot('roble_${dist.round()}u');
+        } else if (t < 24) {
+          final look = o.base + o.up * (h * 0.55);
+          _frame(game, 'roble_cerca', _spotAt(game, o.base, o.up, 0.4, h * 1.3,
+                  look: look, lift: 1.7, skip: 3) + o.up * 1.7, look);
+          if (t > 23.5) _shot('roble_cerca');
+        } else if (t < 28) {
+          final look = g + o.up * (h * 0.4);
+          _frame(game, 'claro', _spotAt(game, g, o.up, 1.6, 34,
+                  look: look, lift: 1.7, skip: 10) + o.up * 1.7, look);
+          if (t > 27.5) _shot('claro_robles');
+        } else {
+          _next(4);
+        }
       case 4:
         game.weather?.windBaseOverride = null;
         _eye = _look = null;

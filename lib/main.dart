@@ -234,6 +234,8 @@ Future<void> main(List<String> args) async {
   final bosque = args.indexOf('--foto-bosque');
   if (bosque >= 0 && bosque + 1 < args.length) {
     BosquePhoto.dir = args[bosque + 1];
+    // `--roble`: la secuencia del roble nuevo (§26.5) en vez de pinos.
+    BosquePhoto.oaks = args.contains('--roble');
     TestMode.on = true;
     BosquePhoto.start();
   }

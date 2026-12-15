@@ -528,8 +528,16 @@ fragment {
       highp vec3 gn = cross(dFdx(rv), dFdy(rv));
       highp float gl = length(gn) * length(rv);
       float facing = gl > 1e-12 ? abs(dot(gn, rv)) / gl : 1.0;
-      float erode = 0.5 + 0.5 * (1.0 - smoothstep(0.08, 0.45, facing));
-      vec4 tex = texture(clump_atlas, leaf_uv);
+      // De lejos el mipmap promedia hoja y hueco: el alfa baja y la copa
+      // se vaciaba. Se usa como mucho el nivel 1,5 (la forma de cada
+      // hoja sigue ahí) y el borde baja de 0,5 a 0,3 con los texeles por
+      // píxel: de lejos las hojas engordan y llenan, como el recorte
+      // viejo (`grow`).
+      highp vec2 tsz = fwidth(leaf_uv) * 512.0;
+      float fp = max(max(tsz.x, tsz.y), 1.0);
+      vec4 tex = textureLod(clump_atlas, leaf_uv, min(log2(fp), 1.5));
+      float edge = mix(0.5, 0.3, smoothstep(1.5, 10.0, fp));
+      float erode = edge + (1.0 - edge) * (1.0 - smoothstep(0.08, 0.45, facing));
       if (tex.a < erode) {
         material.base_color = vec4(0.0);
         discard;

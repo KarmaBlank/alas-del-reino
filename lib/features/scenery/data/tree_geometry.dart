@@ -659,7 +659,9 @@ TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
       // Color: alto → lima; abajo y adentro → verde azulado oscuro.
       final h = ((at.y - (center.y - radii.y)) / (2 * radii.y)).clamp(0.0, 1.0);
       final warm = (0.65 * h + 0.35 * outward).clamp(0.0, 1.0);
-      final low = Vector3(0.66, 0.8, 0.95) * 0.82, high = Vector3(1.14, 1.1, 0.78);
+      // Sin subir el azul abajo: en el juego LeafTone ya enfría la sombra
+      // y se iba a turquesa (2026-12-15).
+      final low = Vector3(0.74, 0.88, 0.7) * 0.82, high = Vector3(1.12, 1.1, 0.78);
       final c = (low + (high - low) * warm)
         ..multiply(tint)
         ..scale(0.8 + 0.2 * outward);
