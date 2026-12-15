@@ -22,6 +22,7 @@ import '../domain/terrain_course.dart';
 import 'altar_panel.dart';
 import 'race_controller.dart';
 import '../../../core/session/paused_features.dart';
+import '../../../core/save/save_paths.dart';
 
 /// Las pistas del mundo, sus postes y muelles, la E para largar y los
 /// cristales de habilidad (`carreras_tierra_agua.md` §3–§5). Se engancha
@@ -632,10 +633,7 @@ class TrackController {
 /// no del mundo. Si falla, sigue sin quejarse.
 abstract final class _Store {
   static File? get _file {
-    final base = Platform.environment['APPDATA'];
-    if (base == null) return null;
-    final sep = Platform.pathSeparator;
-    return File('$base${sep}alas_del_reino${sep}jugador_carreras.json');
+    return SavePaths.worldFile('jugador_carreras.json');
   }
 
   static RaceCrystals load() {

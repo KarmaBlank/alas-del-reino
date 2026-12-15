@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import '../../../core/save/save_paths.dart';
 
 /// Guardado de la fase 9 (`construccion.md` §12), en
 /// `%APPDATA%\alas_del_reino\`:
@@ -17,9 +18,9 @@ class BuildingStore {
 
   Directory? get _root {
     if (_override != null) return _override;
-    final base = Platform.environment['APPDATA'];
+    final base = SavePaths.world;
     if (base == null) return null;
-    return Directory('$base${Platform.pathSeparator}alas_del_reino');
+    return Directory(base);
   }
 
   File? _file(List<String> parts) {

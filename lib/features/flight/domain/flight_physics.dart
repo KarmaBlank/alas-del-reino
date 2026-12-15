@@ -338,6 +338,10 @@ class FlightPhysics {
         ..dodge = 0
         ..dodgeCooldown = tuning.dodgeCooldown;
     }
+    if (devFly && !canFly) {
+      _devFly(s, input, dt);
+      return;
+    }
     switch (s.mode) {
       case MotionMode.grounded:
         _ground(s, input, pressed, dt);
@@ -349,6 +353,33 @@ class FlightPhysics {
         _dive(s, input, pressed, dt);
     }
     s.charges = s.charges.clamp(0.0, abilities.flapCharges.toDouble());
+  }
+
+  /// Herramientas de desarrollo (`herramientas_dev.md` §4): el viajero
+  /// vuela libre (sin gravedad ni choques). Espacio sube, [devFlyDown]
+  /// baja, Mayús va rápido. No se guarda.
+  static bool devFly = false;
+
+  /// Lo pone la vista con C mantenida (a pie, C no llega a [FlightInput]).
+  static bool devFlyDown = false;
+
+  void _devFly(FlightState s, FlightInput input, double dt) {
+    final up = s.position.normalized();
+    final move = input.walk?.clone() ?? (s.forward * input.pitch);
+    move.sub(up * move.dot(up));
+    final rise = (input.action ? 1.0 : 0.0) - (devFlyDown ? 1.0 : 0.0);
+    final speed = input.boost ? 16.0 : 6.0;
+    s.position.addScaled(move, speed * dt);
+    s.position.addScaled(up, rise * speed * dt);
+    // Nunca bajo el suelo.
+    final floor = world.surfaceRadius(s.position.normalized()) + 0.05;
+    if (s.position.length < floor) {
+      s.position.setFrom(s.position.normalized() * floor);
+    }
+    if (move.length2 > 1e-6) s.forward = move.normalized();
+    s
+      ..mode = MotionMode.airborne
+      ..speed = 0;
   }
 
   /// Altura sobre lo que hay debajo (suelo o agua). El techo de las alas

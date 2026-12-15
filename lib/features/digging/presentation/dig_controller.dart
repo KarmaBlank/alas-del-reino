@@ -531,6 +531,63 @@ class DigController {
   /// Las cuevas de ruido de esta semilla (`cuevas_v2.md` §3).
   CaveField? _field;
 
+  /// Herramientas de desarrollo (`herramientas_dev.md` §5): la boca de
+  /// cueva abierta más cercana (hasta [cells] celdas de 90 u a cada lado),
+  /// o null. Solo cuenta donde el suelo deja abrirla
+  /// ([CaveField.entranceGround]).
+  vm.Vector3? nearestCaveMouth({int cells = 8}) {
+    final f = _field;
+    if (f == null) return null;
+    final w = game.flightWorld;
+    final me = _me;
+    final p = me.normalized() * f.sea;
+    const c = CaveField.entranceCell;
+    final ci = (p.x / c).floor(), cj = (p.y / c).floor(), ck = (p.z / c).floor();
+    vm.Vector3? best;
+    var bd = double.infinity;
+    for (var i = -cells; i <= cells; i++) {
+      for (var j = -cells; j <= cells; j++) {
+        for (var k = -cells; k <= cells; k++) {
+          final s = f.entranceSite(ci + i, cj + j, ck + k);
+          if (s == null) continue;
+          final dir = s.normalized();
+          if (w.surfaceRadius(dir) < f.sea + CaveField.entranceGround) {
+            continue;
+          }
+          final d = s.distanceToSquared(p);
+          if (d < bd) {
+            bd = d;
+            best = s;
+          }
+        }
+      }
+    }
+    return best;
+  }
+
+  /// Lleva al jugador al borde de la boca más cercana, mirándola. false si
+  /// no hay ninguna cerca.
+  bool devGoCave() {
+    final s = nearestCaveMouth();
+    if (s == null) return false;
+    final w = game.flightWorld;
+    final up = s.normalized();
+    var away = _me - s;
+    away -= up * away.dot(up);
+    if (away.length2 < 1e-6) {
+      away = up.cross(vm.Vector3(0, 1, 0));
+      if (away.length2 < 1e-6) away = up.cross(vm.Vector3(1, 0, 0));
+    }
+    away.normalize();
+    final rim = (s + away * (CaveField.entranceRadius * 1.15)).normalized();
+    final at = rim * (w.surfaceRadius(rim) + 0.3);
+    game.carry(at - _me);
+    final rider = game.localState.rider;
+    rider.forward = -away;
+    rider.speed = 0;
+    return true;
+  }
+
   /// La densidad en [p] (> 0 sólido), con las cuevas de ruido.
   double _density(vm.Vector3 p) {
     final len = p.length;

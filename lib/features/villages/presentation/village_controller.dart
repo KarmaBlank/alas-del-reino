@@ -875,9 +875,11 @@ class VillageController {
   /// del asentamiento más cercano del tipo que toca (caserío, pueblo,
   /// ciudad, ruina; cada llamada pasa al siguiente), mirando a su centro.
   /// True si lo hizo (§14.9).
-  bool testJump() {
+  bool testJump({bool dev = false}) {
     final world = _world, config = game.config;
-    if (!TestMode.on || world == null || config == null) return false;
+    if ((!TestMode.on && !dev) || world == null || config == null) {
+      return false;
+    }
     final r = config.radius;
     final me = _me.normalized();
     for (var tries = 0; tries < _testKinds.length; tries++) {

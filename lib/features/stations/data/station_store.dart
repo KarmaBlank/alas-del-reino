@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import '../../../core/save/save_paths.dart';
 
 /// Guardado de las colas (`estaciones.md` §5), en
 /// `%APPDATA%\alas_del_reino\mundos\<semilla>\estaciones.json`, junto a
@@ -12,10 +13,7 @@ class StationStore {
 
   File? _file(int seed) {
     final base = _override?.path ??
-        switch (Platform.environment['APPDATA']) {
-          final a? => '$a${Platform.pathSeparator}alas_del_reino',
-          null => null,
-        };
+        SavePaths.world;
     if (base == null) return null;
     return File(
         [base, 'mundos', '$seed', 'estaciones.json'].join(Platform.pathSeparator));

@@ -16,6 +16,7 @@ import '../../world/presentation/world_game.dart';
 import '../domain/pause_menu.dart';
 import 'character_view.dart';
 import 'pause_menu_controller.dart';
+import '../../devtools/domain/dev_tools.dart';
 
 /// Lo que Opciones › Gráficos lee y cambia del juego.
 class GraphicsHooks {
@@ -550,6 +551,12 @@ class _OptionsState extends State<_Options> {
       ) {
         WorldGame.invertFlight = v;
         CameraSettingsStore.saveFlag('invertir_vuelo', v);
+      }),
+      // `herramientas_dev.md` §1: apagado por defecto; F10 abre el panel.
+      _switch(k, 'Herramientas de desarrollo (F10)', DevTools.enabled, (v) {
+        DevTools.enabled = v;
+        if (!v) DevTools.reset();
+        CameraSettingsStore.saveFlag('herramientas_dev', v);
       }),
       SizedBox(height: UiSpace.sm * k),
       Wrap(

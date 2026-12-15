@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import '../../../core/save/save_paths.dart';
 
 /// Lo que juntó cada jugador, por planeta (`coop_loop.md` §2), en
 /// `%APPDATA%\alas_del_reino\progreso.json`:
@@ -12,10 +13,7 @@ class ProgressStore {
 
   File? get _file {
     if (_override != null) return _override;
-    final base = Platform.environment['APPDATA'];
-    if (base == null) return null;
-    return File('$base${Platform.pathSeparator}alas_del_reino'
-        '${Platform.pathSeparator}progreso.json');
+    return SavePaths.worldFile('progreso.json');
   }
 
   Map<String, Object?> _readAll() {
