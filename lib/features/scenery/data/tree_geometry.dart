@@ -505,7 +505,10 @@ TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
     // Se guardan unas matas para tapar los huecos vistos de costado.
     final fillers = room >= 30 ? 6 : 3;
     // Cada plano: dónde, hacia dónde mira, ancho, tinte y cuánto da afuera.
-    final anchors = <(Vector3, Vector3, double, Vector3, double)>[];
+    // Cada plano: dónde, hacia dónde mira, ancho, tinte, cuánto da afuera,
+    // y el centro y radio de la masa a la que pertenece (su envolvente:
+    // de ahí sale la normal de cada vértice).
+    final anchors = <(Vector3, Vector3, double, Vector3, double, Vector3, double)>[];
     final faces = <(int, int, int)>[];
     Vector3 tintOf() => Vector3(1 + (rng.nextDouble() - 0.5) * 0.16,
         1 + (rng.nextDouble() - 0.5) * 0.12, 1 + (rng.nextDouble() - 0.5) * 0.16);
@@ -535,7 +538,7 @@ TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
       for (final d0 in dirs.take(counts[mi])) {
         final d = (turn * d0)..normalize();
         anchors.add((m.center + d * (m.radius * 0.7), d, size, tint,
-            (d.dot(m.out) * 0.5 + 0.5).clamp(0.0, 1.0)));
+            (d.dot(m.out) * 0.5 + 0.5).clamp(0.0, 1.0), m.center, m.radius));
       }
     }
 
@@ -574,7 +577,7 @@ TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
               Vector3(rng.nextDouble() - 0.5, rng.nextDouble() - 0.5, rng.nextDouble() - 0.5) * 0.25)
         ..normalize();
       // Un poco afuera de la rama: la mata la tapa sin esconderla del todo.
-      anchors.add((p + d * 0.2, d, small, smallTint, 0.8));
+      anchors.add((p + d * 0.2, d, small, smallTint, 0.8, p - d * (small * 0.5), small * 0.7));
       for (var k = 0; k < pool.length; k++) {
         dist[k] = math.min(dist[k], pool[k].distanceTo(p));
       }
@@ -595,7 +598,7 @@ TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
         const g = 24;
         final rx = radii.x * 1.1, ry = radii.y * 1.1;
         final cover = List<bool>.filled(g * g, false);
-        for (final (at, _, w, _, _) in anchors) {
+        for (final (at, _, w, _, _, _, _) in anchors) {
           final u = (at - center).dot(right), v = at.y - center.y;
           final r = w * 0.42;
           for (var j = 0; j < g; j++) {
@@ -627,10 +630,11 @@ TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
         }
       }
       if (bestAt == null || math.sqrt(bestGap) < size * 0.15) break;
-      anchors.add((bestAt, bestView!, size, tintOf(), 0.6));
+      anchors.add((bestAt, bestView!, size, tintOf(), 0.6,
+          bestAt - bestView * (size * 0.6), size * 0.8));
     }
 
-    for (final (at, d, size0, tint, outward) in anchors) {
+    for (final (at, d, size0, tint, outward, hub, hubR) in anchors) {
       // Filtro de entrada (§26.5): un caminante mira horizontal ±15°;
       // un plano que mira casi al cielo o al suelo se le ve de canto desde
       // todos lados. La normal queda a ≤ 48° de la horizontal.
@@ -651,11 +655,6 @@ TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
       final e2 = n.cross(e1);
       final w = size0 * (0.85 + 0.3 * rng.nextDouble());
       final variant = rng.nextInt(atlas.variants);
-      // Luz: normal propia mezclada con la de la copa.
-      final crownN = Vector3((at.x - center.x) / (radii.x * radii.x),
-          (at.y - center.y) / (radii.y * radii.y), (at.z - center.z) / (radii.z * radii.z));
-      final light = (d * 0.6 + (crownN.length2 > 1e-9 ? crownN.normalized() : d) * 0.4)
-        ..normalize();
       // Color: alto → lima; abajo y adentro → verde azulado oscuro.
       final h = ((at.y - (center.y - radii.y)) / (2 * radii.y)).clamp(0.0, 1.0);
       final warm = (0.65 * h + 0.35 * outward).clamp(0.0, 1.0);
@@ -670,7 +669,26 @@ TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
           () {
             final p = at + e1 * ((uv.x - 0.5) * w) + e2 * ((0.5 - uv.y) * w);
             final a = atlas.atlasUv(variant, uv);
-            return b.vertex(p, light, c, SurfaceMark.cardLeaves, u: a.x, v: a.y);
+            // Normal de la envolvente en ESTE vértice (§26.5, el dueño:
+            // «se ven súper planos»): la de la masa (esfera alrededor de
+            // su centro) mezclada con la de la copa. Varía dentro de cada
+            // plano, así la luz recorre la masa en degradé y no pinta
+            // cada mata como un cartón de un solo tono.
+            final pm = (p - hub)..scale(1 / hubR);
+            final pc = Vector3((p.x - center.x) / (radii.x * radii.x),
+                (p.y - center.y) / (radii.y * radii.y), (p.z - center.z) / (radii.z * radii.z));
+            final env = (pm.normalized() * 0.65 +
+                    (pc.length2 > 1e-9 ? pc.normalized() : pm.normalized()) * 0.35)
+              ..normalize();
+            // Oclusión por hondura: adentro de la copa y abajo de cada
+            // masa, más oscuro.
+            final e = math.sqrt(((p.x - center.x) / radii.x) * ((p.x - center.x) / radii.x) +
+                ((p.y - center.y) / radii.y) * ((p.y - center.y) / radii.y) +
+                ((p.z - center.z) / radii.z) * ((p.z - center.z) / radii.z));
+            final s = ((e - 0.35) / 0.65).clamp(0.0, 1.0);
+            final ao = (0.55 + 0.45 * s * s * (3 - 2 * s)) *
+                (0.78 + 0.22 * (env.y * 0.5 + 0.5));
+            return b.vertex(p, env, c * ao, SurfaceMark.cardLeaves, u: a.x, v: a.y);
           }(),
       ];
       for (var j = 1; j + 1 < ids.length; j++) {

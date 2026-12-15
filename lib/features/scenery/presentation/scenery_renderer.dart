@@ -155,6 +155,9 @@ class SceneryRenderer {
     return null;
   }
 
+  /// `--normales-copa`: las hojas de plano pintan su normal (§26.5).
+  static bool debugNormals = false;
+
   /// El suelo picado (matas y piedras chicas sobre un hoyo no se dibujan).
   static SceneryGroundCut? groundCut;
   int _cutRevision = -1;
@@ -181,7 +184,8 @@ class SceneryRenderer {
         ..setFloat('facet', 0.3)
         ..setVec2('lod_band', vm.Vector2(lodStart, lodEnd))
         ..setTexture('clump_atlas', clumps.gpuTexture,
-            sampler: clumps.sampledSampler);
+            sampler: clumps.sampledSampler)
+        ..setFloat('debug_normals', debugNormals ? 1 : 0);
       return m;
     }
 

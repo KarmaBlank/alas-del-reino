@@ -97,6 +97,8 @@ material {
     // Atlas de matas del roble (§26.5): rgb el color de la mata, a la
     // distancia al borde de cada hoja (SDF, 0,5 en el borde).
     { type: sampler2D, name: clump_atlas, hint: default_white },
+    // 1: las hojas de plano pintan su normal como color (`--normales-copa`).
+    { type: float, name: debug_normals, default: 0.0 },
   ],
   instance_attributes: [
     { type: vec4, name: fade },
@@ -465,6 +467,10 @@ fragment {
   // el ruido de la acuarela (§14).
   float g_leaf = 0.0;
 
+  // 1 mientras se pinta una hoja de plano del roble (§26.5): luz envuelta
+  // en degradé sobre la normal de la envolvente (no las dos bandas).
+  float g_card = 0.0;
+
   // 1 mientras se pinta una piedra (§20): caras planas en bandas cel, sin
   // brillo de contorno ni especular (se veían de plástico).
   float g_rock = 0.0;
@@ -542,7 +548,11 @@ fragment {
         material.base_color = vec4(0.0);
         discard;
       }
-      vc.rgb *= tex.rgb;
+      // El atlas está pintado en sRGB (se cargó como datos): a lineal,
+      // como los colores de vértice. Sin esto la copa salía ~2× más clara
+      // (de día pálida y de noche brillando).
+      vc.rgb *= tex.rgb * tex.rgb;
+      g_card = 1.0;
     } else if (leaf && !LeafKeeps(leaf_uv, grow, detail)) {
       material.base_color = vec4(0.0);
       discard;
@@ -609,6 +619,11 @@ fragment {
     float shade = Shade();
     material.base_color = vec4(albedo * (1.0 - 0.5 * shade), 1.0);
     material.normal = n;
+    if (material_params.debug_normals > 0.5 && g_card > 0.5) {
+      material.base_color = vec4(0.0, 0.0, 0.0, 1.0);
+      material.emissive = n * 0.5 + 0.5;
+      return;
+    }
     // Sombras de color: donde no da el sol, un relleno azul del cielo.
     vec3 sun = normalize(material_params.sun_dir);
     float lit = max(dot(n, sun), 0.0) * (1.0 - shade);
@@ -628,6 +643,9 @@ fragment {
     fill += albedo * vec3(0.3, 0.28, 0.27) * (1.0 - lit) * g_rock;
     // Hojas (§25): la sombra conserva su verde (no se lava de azul).
     fill += albedo * vec3(0.1, 0.16, 0.04) * (1.0 - lit) * g_leaf;
+    // Hojas de plano: menos relleno, que el lado oscuro de cada masa se
+    // lea (con el relleno entero la copa quedaba de un solo tono).
+    fill *= 1.0 - 0.3 * g_card;
     // Borde de luz en los contornos (colinas y crestas recortadas contra
     // el cielo), más fuerte del lado del sol.
     vec3 to_eye = normalize(-v);
@@ -698,6 +716,22 @@ fragment {
       local.specular = vec3(0.0);
       return local;
     }
+    // Hojas de plano (§26.5): luz envuelta en degradé sobre la normal de
+    // la envolvente (cambia dentro de cada plano), claro al sol y oscuro
+    // marcado del otro lado, como el render aislado. Las dos bandas del
+    // cel dejaban la copa entera en una y se veía plana.
+    if (g_card > 0.5) {
+      LightTerms card;
+      float cndl = dot(light.normal, light.light_vector);
+      float wrap = clamp((cndl + 0.45) / 1.45, 0.0, 1.0);
+      float cshadow = smoothstep(0.35, 0.65, light.shadow) * light.cone_attenuation;
+      float ck = (0.3 + 0.95 * wrap * wrap) * mix(0.55, 1.0, cshadow) *
+          material_params.cel_gain;
+      ck *= 1.0 - Shade() * (1.1 - 0.5 * material_params.cel_mid);
+      card.diffuse = material.base_color.rgb * (1.0 / 3.14159265) * light.color * ck;
+      card.specular = vec3(0.0);
+      return card;
+    }
     // Terreno: con la normal de cada faceta, las bandas salían como
     // parches de triángulos; se mezcla con el "arriba" del suelo.
     vec3 cel_n = normalize(mix(light.normal, normalize(GetWorldPosition()),
@@ -755,7 +789,10 @@ fragment {
                       max(dot(full, vec3(1.0)), 1e-4), 0.0, 1.0);
     // Piedra (§20.5): la mitad del tinte frío (en sombra de nube quedaba
     // lavanda).
-    vec3 tint = mix(vec3(1.0), material_params.cel_shadow,
+    // Hojas de plano: la sombra verde, no azul (con el tinte frío la copa
+    // entera se iba a turquesa).
+    vec3 shadow_tint = mix(material_params.cel_shadow, vec3(0.86, 0.97, 0.8), g_card);
+    vec3 tint = mix(vec3(1.0), shadow_tint,
                     material_params.cel * (1.0 - lit) * (1.0 - 0.5 * g_rock));
     highp vec3 color = r.direct_diffuse + r.direct_specular +
         (r.indirect_diffuse + r.emissive) * tint + r.indirect_specular;

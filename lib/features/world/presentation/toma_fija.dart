@@ -5,6 +5,7 @@ import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../camp/presentation/camp_controller.dart';
 import '../../flight/domain/flight_state.dart';
+import '../../flight/presentation/follow_camera.dart';
 import '../../planet/domain/planet_config.dart';
 import '../../planet/domain/terrain_lod.dart';
 import '../../scenery/data/scenery_objects.dart';
@@ -23,6 +24,7 @@ class TomaFija {
 
   static void start() {
     if (!on || _run != null) return;
+    WorldGame.autopilotStill = true;
     final run = _run = TomaFija._();
     Timer.periodic(const Duration(milliseconds: 16), (_) => run._tick());
   }
@@ -51,6 +53,23 @@ class TomaFija {
     rider.position.setFrom(up * (game.flightWorld.sampler.surfaceRadius(up.x, up.y, up.z) + 0.12));
     rider.speed = 0;
     rider.mode = MotionMode.grounded;
+    _aimAt(game, look);
+  }
+
+  /// Gira la vista de 1.ª persona hacia [target] (sin esto la cámara
+  /// quedaba rodada).
+  void _aimAt(WorldGame game, vm.Vector3 target) {
+    final eye = game.cameraPosition;
+    final up = eye.normalized();
+    final to = target - eye;
+    final flat = to - up * to.dot(up);
+    final h = game.cameraHeading;
+    if (flat.length2 < 1e-8 || h.length2 < 1e-8) return;
+    final want = flat.normalized();
+    final yaw = math.atan2(h.cross(want).dot(up), h.dot(want));
+    final pitch = -math.atan2(to.dot(up), flat.length);
+    game.look(yaw / FollowCamera.sensitivity,
+        (pitch - game.lookPitch) / FollowCamera.sensitivity);
   }
 
   void _choose(WorldGame game, PlanetConfig config) {
@@ -84,21 +103,34 @@ class TomaFija {
       }
     }
     final center = best.centerDirection * config.radius;
-    final near = <SceneryObject>[
-      for (var dy = -1; dy <= 1; dy++)
-        for (var dx = -1; dx <= 1; dx++)
+    final nearTrees = <SceneryObject>[
+      for (var dy = -2; dy <= 2; dy++)
+        for (var dx = -2; dx <= 2; dx++)
           ...sceneryObjects(sampler, PatchKey(0, level, best.x + dx, best.y + dy))
               .where((o) => o.kind == SceneryObjectKind.tree),
-    ]..sort((a, b) => a.base.distanceTo(center).compareTo(b.base.distanceTo(center)));
-    final t = near.first;
-    final up = t.up;
-    final side = up.cross(vm.Vector3(0, 0, 1))..normalize();
-    final foot = t.base + side * 3;
-    final fd = foot.normalized();
-    final eye = fd * (sampler.surfaceRadius(fd.x, fd.y, fd.z) + 1.7);
-    final fwd = up.cross(vm.Vector3(1, 0, 0))..normalize();
+    ];
+    vm.Vector3 ground(vm.Vector3 p, double lift) {
+      final d = p.normalized();
+      return d * (sampler.surfaceRadius(d.x, d.y, d.z) + lift);
+    }
+
+    // A 25 u del centro del bosque, mirándolo: el primer lugar (de 16
+    // vueltas) a más de 5 u de todo tronco y fuera del agua.
+    final up = center.normalized();
+    final a = up.cross(vm.Vector3(1, 0, 0))..normalize();
+    final b = up.cross(a)..normalize();
+    var eye = ground(center + a * 25, 1.7);
+    for (var k = 0; k < 16; k++) {
+      final ang = k * math.pi / 8;
+      final p = ground(center + (a * math.cos(ang) + b * math.sin(ang)) * 25, 1.7);
+      if (game.flightWorld.isWater(p.normalized())) continue;
+      if (nearTrees.every((o) => o.base.distanceTo(p) > 5)) {
+        eye = p;
+        break;
+      }
+    }
     _eye = eye;
-    // Mirando por la tangente, apenas arriba del horizonte.
-    _look = eye + (fwd + up * math.tan(4 * math.pi / 180)) * 50;
+    // Al centro del bosque, a 3 u del suelo (la mitad de las copas).
+    _look = ground(center, 3);
   }
 }

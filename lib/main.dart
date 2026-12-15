@@ -1,3 +1,4 @@
+import 'features/scenery/presentation/scenery_renderer.dart';
 import 'features/world/presentation/toma_fija.dart';
 import 'dart:async' show unawaited;
 import 'dart:io' show exit;
@@ -237,6 +238,8 @@ Future<void> main(List<String> args) async {
     BosquePhoto.dir = args[bosque + 1];
     // `--roble`: la secuencia del roble nuevo (§26.5) en vez de pinos.
     BosquePhoto.oaks = args.contains('--roble');
+    // `--normales-copa`: las hojas de plano pintan su normal como color.
+    SceneryRenderer.debugNormals = args.contains('--normales-copa');
     TestMode.on = true;
     BosquePhoto.start();
   }

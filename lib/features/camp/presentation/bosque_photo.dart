@@ -298,6 +298,18 @@ class BosquePhoto {
           _frame(game, 'claro', _spotAt(game, g, o.up, 1.6, 34,
                   look: look, lift: 1.7, skip: 10) + o.up * 1.7, look);
           if (t > 27.5) _shot('claro_robles');
+        } else if (t < 32) {
+          // A ~12 u con el sol de costado (§26.5: el volumen de la copa).
+          final up = o.up;
+          final sun = game.sunDirection;
+          final s = (sun - up * sun.dot(up))..normalize();
+          final off = up.cross(s)..normalize();
+          final a = _tangent(up), b = up.cross(a).normalized();
+          final ang = math.atan2(-off.dot(b), -off.dot(a));
+          final look = o.base + up * (h * 0.55);
+          _frame(game, 'roble_12', _spotAt(game, o.base, up, ang, 12,
+                  look: look, lift: 1.7, skip: 3) + up * 1.7, look);
+          if (t > 31.5) _shot('roble_12u_sol_costado');
         } else {
           _next(4);
         }

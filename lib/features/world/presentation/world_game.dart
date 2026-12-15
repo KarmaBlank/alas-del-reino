@@ -1354,6 +1354,9 @@ class WorldGame {
   /// medir la carga del pasto y los FPS sin nadie al teclado.
   static bool autopilot = false;
 
+  /// `--toma-bosque`: el autopiloto no vuela (la cámara la pone la toma).
+  static bool autopilotStill = false;
+
   /// `--medir` (`rendimiento.md` §3): vuelo fijo del autopiloto con esta
   /// calidad; graba cada cuadro, escribe `perf_medicion.json` y se cierra.
   static QualityMode? measureQuality;
@@ -1418,6 +1421,9 @@ class WorldGame {
   FlightInput _autopilot() {
     _autoFrame++;
     _autoClock += 1 / 60;
+    // `--toma-bosque`: el reloj de la medición corre, pero a pie y quieto
+    // (montado, la cámara tomaba el ladeo del ave).
+    if (autopilotStill) return FlightInput();
     if (_autoFrame == 1) {
       _ride.mountNow(_sim);
       _simPrev.setFrom(_sim);

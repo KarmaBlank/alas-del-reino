@@ -207,7 +207,7 @@ void _bakeFrame(PlantVariant plant, Vector3 dir, int frame, Uint8List color,
             col[ch] += (m.colors[a * 4 + ch] * w0 +
                     m.colors[b * 4 + ch] * w1 +
                     m.colors[e * 4 + ch] * w2) *
-                (card ? _atlasAt(tu, tv, ch) / 255 : 1);
+                (card ? _linear(_atlasAt(tu, tv, ch)) : 1);
             nor[ch] += m.normals[a * 3 + ch] * w0 +
                 m.normals[b * 3 + ch] * w1 +
                 m.normals[e * 3 + ch] * w2;
@@ -360,3 +360,7 @@ int _atlasAt(double u, double v, int ch) {
   final y = (v * a.size).floor().clamp(0, a.size - 1);
   return a.rgba[(y * a.size + x) * 4 + ch];
 }
+
+/// Un canal del atlas (sRGB, 0–255) a lineal, como en `scenery.fmat`
+/// (cuadrado: barato y cerca de la curva).
+double _linear(int c) => (c / 255) * (c / 255);
