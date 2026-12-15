@@ -4,6 +4,7 @@ import 'package:vector_math/vector_math.dart';
 
 import 'branch_skeleton.dart';
 import 'cluster_geometry.dart';
+import 'leaf_atlas.dart';
 import 'leaf_geometry.dart';
 import 'mesh_arrays.dart';
 
@@ -387,4 +388,116 @@ List<bool> _straighten(List<Vector3> p) {
     }
   }
   return keep;
+}
+
+/// El árbol de hoja con la copa en **planos de matas** (§26.5): cada
+/// plano es el octógono que abraza una mata del [atlas] (6 triángulos),
+/// puesto en una punta de afuera de la copa, mirando afuera (normal de la
+/// envolvente, algo hacia el cielo) con un giro al azar. Luz de copa en
+/// la normal y oclusión por profundidad en el color. Alpha-test, sin
+/// mezcla; dos caras en el shader.
+TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
+    {SkeletonParams? params, int planes0 = 36, int planes1 = 14,
+    double size0 = 2.05, double size1 = 3.3}) {
+  final s = params ?? SkeletonParams.oakCards;
+  final sk = growSkeleton(s, seed);
+  final center = s.crownCenter, radii = s.crownRadii;
+  Vector3 q(Vector3 p) => Vector3((p.x - center.x) / radii.x,
+      (p.y - center.y) / radii.y, (p.z - center.z) / radii.z);
+  // Puntas de afuera y no pegadas al pie de la copa.
+  final outer = [
+    for (final i in sk.tips)
+      if (q(sk.nodes[i].p).length > 0.5 && sk.nodes[i].p.y > s.crownBottom + 0.5)
+        sk.nodes[i].p,
+  ];
+  if (outer.length < 4) outer..clear()..addAll([for (final i in sk.tips) sk.nodes[i].p]);
+  List<Vector3> spread(int n) {
+    final out = [outer.reduce((a, b) => a.y > b.y ? a : b)];
+    while (out.length < n && out.length < outer.length) {
+      Vector3? best;
+      var bd = -1.0;
+      for (final p in outer) {
+        final d = out.map((o) => o.distanceTo(p)).reduce(math.min);
+        if (d > bd) {
+          bd = d;
+          best = p;
+        }
+      }
+      out.add(best!);
+    }
+    return out;
+  }
+
+  Vector3 envNormal(Vector3 p) {
+    final v = q(p);
+    final n = Vector3(v.x / radii.x, v.y / radii.y, v.z / radii.z);
+    return n.length2 < 1e-9 ? Vector3(0, 1, 0) : n.normalized();
+  }
+
+  TreeLod lod(int planes, double size, int woodBudget,
+      {required bool roots, required int trunkSides, required int salt}) {
+    final rng = math.Random(seed * 7919 + salt);
+    final b = MeshBuilder();
+    final parts = <TreePart>[];
+    _wood(b, sk, parts, woodBudget, roots: roots, trunkSides: trunkSides);
+    final start = b.triangleCount * 3;
+    // Bultos suaves (como la referencia): el radio de la copa sube y baja
+    // con la dirección (suma de 3 cosenos de semilla), sin huecos.
+    final lumps = [
+      for (var k = 0; k < 3; k++)
+        (Vector3(rng.nextDouble() - 0.5, rng.nextDouble() - 0.5, rng.nextDouble() - 0.5)
+              ..normalize(),
+            rng.nextDouble() * 2 * math.pi),
+    ];
+    double lump(Vector3 d) =>
+        lumps.fold(0.0, (a, l) => a + math.cos(3 * d.dot(l.$1) + l.$2)) / 3;
+    for (final tip in spread(planes)) {
+      final dir = (tip - center).normalized();
+      final at = center + (tip - center) * (0.8 + 0.12 * lump(dir));
+      final n = (envNormal(at) + Vector3(0, 0.25, 0))..normalize();
+      // Que no mire demasiado al cielo: de costado se vería de canto.
+      if (n.y > 0.75) {
+        final hz = Vector3(n.x, 0, n.z);
+        if (hz.length2 < 1e-6) hz.setValues(math.cos(rng.nextDouble() * 6.3), 0, 1);
+        hz.normalize();
+        n.setFrom(hz * 0.66 + Vector3(0, 0.75, 0));
+        n.normalize();
+      }
+      final roll = rng.nextDouble() * 2 * math.pi;
+      final t0 = n.cross(n.y.abs() < 0.9 ? Vector3(0, 1, 0) : Vector3(1, 0, 0))
+        ..normalize();
+      final t1 = n.cross(t0);
+      final e1 = t0 * math.cos(roll) + t1 * math.sin(roll);
+      final e2 = n.cross(e1);
+      final w = size * (0.85 + 0.3 * rng.nextDouble());
+      final variant = rng.nextInt(atlas.variants);
+      // Luz de copa: normal de la envolvente; AO por profundidad.
+      final depth = q(at).length.clamp(0.0, 1.0);
+      final h = ((at.y - (center.y - radii.y)) / (2 * radii.y)).clamp(0.0, 1.0);
+      final ao = (0.62 + 0.38 * depth) * (0.8 + 0.2 * h);
+      final light = envNormal(at);
+      final ids = [
+        for (final uv in atlas.outlines[variant])
+          () {
+            final p = at + e1 * ((uv.x - 0.5) * w) + e2 * ((0.5 - uv.y) * w);
+            final a = atlas.atlasUv(variant, uv);
+            return b.vertex(p, light, Vector3.all(ao), SurfaceMark.leaves,
+                u: a.x, v: a.y);
+          }(),
+      ];
+      for (var k = 1; k + 1 < ids.length; k++) {
+        b.triangle(ids[0], ids[k], ids[k + 1]);
+      }
+    }
+    parts.add(TreePart('copa', start, b.triangleCount * 3));
+    return TreeLod(b.build(), parts);
+  }
+
+  return TreeMesh(
+    lod(planes0, size0, 200, roots: true, trunkSides: 6, salt: 1),
+    lod(planes1, size1, 30, roots: false, trunkSides: 4, salt: 2),
+    sk,
+    center,
+    radii,
+  );
 }

@@ -1316,3 +1316,20 @@ referencia: «Dale, muéstrame cómo quedaría. A ver si es cierto».
 - Alfa 0 o 255 (alpha-test, sin mezcla).
 - **Contorno:** octógono convexo que encierra todas las hojas (semiplanos
   de apoyo en 8 direcciones parejas): el plano se recorta a él.
+
+**Copa de planos** (`buildCardTree`, roble con `SkeletonParams.oakCards`,
+copa más baja y ancha):
+
+- Planos de 6 triángulos (el octógono de la mata) en las puntas de
+  afuera de la copa (no las pegadas a su pie), por muestreo del punto más
+  lejano, metidos a 0,8 del radio con bultos suaves (suma de 3 cosenos de
+  semilla). Miran afuera (envolvente + algo de cielo, con un tope para
+  que los de arriba no se vean de canto) y giran al azar. Luz: normal de
+  la envolvente; AO por profundidad y altura en el color.
+- LOD0: 36 planos de ~2 u (216 triángulos) + madera ~170 = **380–392**.
+  LOD1: 14 planos de ~3,3 u (84) + madera 24 = **108**.
+- Sobredibujo: área de los planos / silueta de la copa (π·3,3·2,6) =
+  3,9 (LOD0) y 4,1 (LOD1), contando los dos lados de la copa. En la foto
+  de frente, fragmentos de planos / píxeles de copa = 3,5 (LOD0) y 3,2
+  (LOD1). Con alpha-test, ese costo es de pixel (prepase de
+  profundidad incluido): se mide con medir.ps1 en el juego.

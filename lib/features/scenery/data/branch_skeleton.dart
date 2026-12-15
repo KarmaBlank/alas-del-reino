@@ -42,6 +42,15 @@ class SkeletonParams {
   /// Tropismo: cuánto tira hacia arriba cada paso.
   final double upward;
 
+  /// Roble con copa de planos (§26.5): copa más baja y ancha, que baja
+  /// hasta la mitad del tronco como la referencia.
+  static final oakCards = SkeletonParams(
+    height: 7,
+    crownBottom: 1.9,
+    crownCenter: Vector3(0, 4.4, 0),
+    crownRadii: Vector3(3.3, 2.6, 3.3),
+  );
+
   /// Roble de la referencia: copa ancha y baja.
   static final oak = SkeletonParams(
     height: 7,
