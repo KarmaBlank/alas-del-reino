@@ -52,6 +52,9 @@ class FaunaBodies {
   /// dibuja con lo que falta.
   double shownOf(int id) => _bodies[id]?.shown ?? 0;
 
+  /// Solo fotos: el centro del cuerpo de [id] (null sin cuerpo).
+  vm.Vector3? centerOf(int id) => _bodies[id]?.body.center.clone();
+
   /// La caja de golpe del cuerpo de [id] tal como se dibuja
   /// (`FaunaHitbox`), o null si no tiene cuerpo a la vista (entonces vale
   /// la del dibujo simple, `AnimalHitbox`).
@@ -179,6 +182,9 @@ class FaunaBodies {
         });
   }
 
+  /// Desde esta rapidez (u/s) se posa en cada cuadro, interpolado.
+  static const movingSpeed = 0.8;
+
   void _step(_Body b, FaunaInput a, double dt, double dist, bool shadow) {
     final body = b.body;
     FaunaBridge.drive(a, body);
@@ -196,10 +202,17 @@ class FaunaBodies {
     );
     if (model == null) return;
     model.root.visible = b.fade > 0;
-    if (b.fade <= 0 || (hz < 60 && steps == 0 && b.posed)) return;
+    // Quietos, a 30 o 15 Hz se posan solo en el cuadro de su paso; en
+    // movimiento, en cada cuadro e interpolados: si no, huyendo saltaban
+    // ~0,4 u por pose (`criaturas.md` §5.2.4).
+    final moving = a.speed > movingSpeed;
+    if (b.fade <= 0 || (hz < 60 && !moving && steps == 0 && b.posed)) return;
     b.posed = true;
     model.castShadow = shadow;
-    body.interpolatedFrames(hz < 60 ? 1 : b.clock.alpha, b.shown_);
+    body.interpolatedFrames(
+      hz < 60 && !moving ? 1 : b.clock.alpha,
+      b.shown_,
+    );
     // Al morir se desvanece como el dibujo simple.
     final k = b.fade * a.fade * (a.dead ? (1 - a.dyingT / 3).clamp(0.0, 1.0) : 1);
     model.pose(b.shown_, k * k * (3 - 2 * k), body.center);

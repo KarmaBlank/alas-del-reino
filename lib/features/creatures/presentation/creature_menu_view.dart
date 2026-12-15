@@ -194,10 +194,12 @@ class _Sheet extends StatelessWidget {
             s.elementLabels.join(' / '),
             _cap(s.stage),
             if (out) 'Afuera',
-            if (s.stars.isNotEmpty) 'Montura ${_stars(s.stars)}',
+            if (s.stars.isNotEmpty) 'Potencial ${_stars(s.stars)}',
           ].join(' · '),
           style: UiText.detail(k),
         ),
+        // Qué hace (`loop_criaturas.md` §5.1).
+        Text(s.role, style: UiText.detail(k, color: UiColors.moss)),
         SizedBox(height: UiSpace.md * k),
         const UiSectionTitle('Progreso'),
         _bar(

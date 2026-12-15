@@ -1235,10 +1235,11 @@ class CreatureMesh {
       );
       if (ej < 0) ej = j;
       if (reduced) {
-        _diamond(place(onSkull), er, _eye, ej);
+        _diamond(place(spot.center + nL * (er * 0.5)), er * 0.7, _eye, ej);
         continue;
       }
-      // Cuenca hundida en el cráneo (§4.5.3): asoma ~0,5 radios.
+      // Cuenca hundida en el cráneo (§4.5.3): un aro oscuro que asoma
+      // 0,25 radios, apenas más ancho que el ojo.
       _ellipsoid(
         onSkull - nL * (er * CreatureBody.socketSink),
         Vector3.all(er * CreatureBody.socketScale),
@@ -1262,23 +1263,37 @@ class CreatureMesh {
       // Pupila y brillo hacia [gaze] (casi al frente): las dos miran
       // al mismo lado, no cada una para afuera.
       final gz = spot.gaze;
+      // Pupila chata sobre el iris (no una bola que sale).
       _ellipsoid(
-        iris + gz * (er * 0.62),
-        Vector3.all(er * 0.48),
+        iris + gz * (er * 0.78),
+        Vector3(er * 0.42, er * 0.42, er * 0.24),
         (_) => _dark,
         ej,
         place: place,
         segs: 6,
         rows: 4,
       );
-      final shine = iris + gz * (er * 0.86) + Vector3(0, er * 0.3, er * 0.15);
+      final shine = iris + gz * (er * 0.86) + Vector3(0, er * 0.3, 0);
       _ellipsoid(
         shine,
-        Vector3.all(er * 0.18),
+        Vector3.all(er * 0.14),
         (_) => _white,
         ej,
         place: place,
         segs: 5,
+        rows: 3,
+      );
+      // Párpado de arriba: una faceta de piel que tapa el tercio de
+      // arriba del globo (el ojo queda dentro de la cuenca, §4.5.3).
+      _ellipsoid(
+        onSkull -
+            nL * (er * CreatureBody.lidSink) +
+            Vector3(0, er * CreatureBody.lidRise, 0),
+        Vector3(er * 1.15, er * CreatureBody.lidHeight, er * 1.0),
+        (_) => _skinV(0.02, 0.8, 0) * 0.9,
+        j,
+        place: place,
+        segs: 6,
         rows: 3,
       );
       // Ceja: una cuña oscura que da mirada.

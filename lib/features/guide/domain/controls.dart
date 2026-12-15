@@ -16,7 +16,7 @@ const List<(String, List<(String, String)>)> controlSections = [
       ),
       ('Cayendo: W / S', 'picada / abrirse y frenar'),
       ('E', 'montar el ave (de frente, junto a ella)'),
-      ('X', 'silbar: viene tu compañera (sin ella afuera, el ave)'),
+      ('X', 'silbar: viene tu criatura (sin ella afuera, el ave)'),
     ],
   ),
   (
@@ -86,11 +86,11 @@ const List<(String, List<(String, String)>)> controlSections = [
       ('Mantener H', 'extender la mano (domar · absorber)'),
       (
         'V',
-        'guardar la de afuera (ave o compañera) · sin ninguna, invocar '
+        'guardar la de afuera (ave o criatura) · sin ninguna, invocar '
             'la última delante',
       ),
-      ('Mantener V', 'rueda: elegir ave o compañera (ratón o 1–5)'),
-      ('X', 'silbar: viene la compañera'),
+      ('Mantener V', 'rueda: elegir ave o criatura (ratón o 1–5)'),
+      ('X', 'silbar: viene tu criatura'),
       ('E', 'montarla (mirándola y a su lado) · tomar o incubar un huevo'),
       ('J', 'libro: Tus criaturas y el Códice'),
       (
@@ -111,9 +111,9 @@ const List<(String, List<(String, String)>)> controlSections = [
       ('Mantener clic derecho', 'bloquear (justo a tiempo: parry)'),
       ('Ctrl', 'esquivar'),
       ('Q', 'soltar la habilidad de tu criatura (cargada)'),
-      ('V', 'guardar o invocar · montado: cambiar de montura'),
+      ('V', 'guardar o invocar · montado: cambiar de criatura'),
       ('Montado: clic / clic derecho', 'técnica básica / segunda'),
-      ('Montado: Q · Ctrl', 'técnica cargada · la montura esquiva'),
+      ('Montado: Q · Ctrl', 'técnica cargada · tu criatura esquiva'),
     ],
   ),
   (

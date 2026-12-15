@@ -317,8 +317,8 @@ class TrackController {
     if (!_canRide(t.kind)) {
       say(
         t.kind == RaceKind.land
-            ? 'Monta una compañera de tierra para correr aquí'
-            : 'Monta una compañera de agua para correr aquí',
+            ? 'Monta una criatura de tierra para correr aquí'
+            : 'Monta una criatura de agua para correr aquí',
       );
       return;
     }
@@ -446,7 +446,7 @@ class TrackController {
               label: 'Carrera de tierra',
               detail: _canRide(RaceKind.land) && mount != null
                   ? 'Sale de aquí: larga ya'
-                  : 'Pone la salida junto al altar · monta una compañera '
+                  : 'Pone la salida junto al altar · monta una criatura '
                         'de tierra',
               ready: true,
             );
@@ -546,7 +546,7 @@ class TrackController {
         if (_canRide(RaceKind.land) && mountKind() != null) {
           race.startCourse(at: at, forward: l.forward, kind: RaceKind.land);
         } else {
-          say('Salida puesta junto al altar: monta una compañera de tierra '
+          say('Salida puesta junto al altar: monta una criatura de tierra '
               'y pulsa E en el poste');
         }
       case 2:
@@ -566,7 +566,7 @@ class TrackController {
         closeAltar();
         say('Boyas de salida a ${w.at.distanceTo(_me).round()} u, '
             '${AltarRaces.bearing(_me, w.at, game.cameraHeading)}: ve en '
-            'una compañera de agua y pulsa E en el muelle');
+            'una criatura de agua y pulsa E en el muelle');
     }
     return true;
   }

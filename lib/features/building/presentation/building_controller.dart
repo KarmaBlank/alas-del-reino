@@ -1017,8 +1017,8 @@ class BuildingController implements ChestHost {
             : 'E  Regar  ·  ${def.name}  $pct %';
       case PieceUse.stable:
         return _stableBase[_seed] == p.base
-            ? 'Establo: tus compañeras viven aquí'
-            : 'E  Llevar a tus compañeras aquí';
+            ? 'Establo: tus criaturas viven aquí'
+            : 'E  Llevar a tus criaturas aquí';
       // Las estaciones abren su panel (`estaciones.md` §4).
       case PieceUse.workbench:
       case PieceUse.kiln:
@@ -1114,7 +1114,7 @@ class BuildingController implements ChestHost {
         if (seed != null) {
           _stableBase[seed] = p.base;
           _playerDirty = true;
-          camp.say('Tus compañeras del establo vivirán aquí');
+          camp.say('Tus criaturas del establo vivirán aquí');
         }
         return true;
       case PieceUse.nest:

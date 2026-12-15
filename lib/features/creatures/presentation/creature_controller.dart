@@ -46,6 +46,8 @@ import '../domain/mount_tuning.dart';
 import '../domain/summon_spot.dart';
 import '../../player/domain/traveler_body.dart';
 import '../domain/sight_line.dart';
+import '../domain/hostile_mark.dart';
+import 'hostile_mark_view.dart';
 import '../domain/tame_diet.dart';
 import '../domain/trust.dart';
 import '../../audio/domain/sfx_rules.dart' show SfxEvent, SfxKind;
@@ -136,6 +138,13 @@ class _Live {
   /// Ventana de calma tras pelear (`criaturas.md` §6): hasta este reloj.
   /// Mientras dura está rendida y se puede absorber (§17.3).
   double calmUntil = 0;
+
+  /// Cuánto se ve su marca de «te puede atacar» (0..1, §5.2.3).
+  double hostile = 0;
+
+  /// La alada que te acompaña (§17.13.1): cuándo toca el próximo vuelo
+  /// corto y hasta cuándo dura el actual (reloj del controlador).
+  double stretchAt = -1, stretchUntil = -1;
 }
 
 /// Criaturas en el mundo (`criaturas.md` §4.8, §5–§8): aparición alrededor
@@ -255,6 +264,9 @@ class CreatureController {
   /// Los huevos del jugador (los que lleva, los que se incuban).
   EggState eggs = EggState();
   final EggNestView _nestView = EggNestView();
+
+  /// Las marcas de las que te pueden atacar (§5.2.3).
+  final HostileMarkView _hostileView = HostileMarkView();
   List<EggNest> _nests = const [];
   final Map<int, (vm.Vector3, vm.Vector3)> _nestGround = {};
   double _growAcc = 0;
@@ -343,6 +355,7 @@ class CreatureController {
     _live.clear();
     _companion?.model?.dispose();
     _nestView.dispose();
+    _hostileView.root.parent?.remove(_hostileView.root);
     game
       ..onCreatureFrame = null
       ..onDecksMoved = null
@@ -940,7 +953,7 @@ class CreatureController {
     c.brain.state = BrainState.follow;
     _say(
       'Vas en ${c.genome.species.name}',
-      detail: 'E baja · V cambia de montura',
+      detail: 'E baja · V cambia de criatura',
     );
     researchTask(c.genome.species.number, CodexTask.ride);
   }
@@ -994,7 +1007,7 @@ class CreatureController {
       _mountInstead(i);
       return;
     }
-    _say('No hay otra montura que pueda ir aquí');
+    _say('No hay otra criatura que se monte aquí');
   }
 
   /// Montado: guarda la actual y monta la [i] del grupo, debajo del
@@ -1315,7 +1328,54 @@ class CreatureController {
     _tickBond(dt, me);
     _eggFrame(dt, me);
     _bubbleFrame(dt);
+    _hostileFrame(dt, me, night);
     SubLaps.mark('criaturas:resto');
+  }
+
+  // ── Marca de las que te pueden atacar (§5.2.3) ─────────────────────
+
+  void _hostileFrame(double dt, vm.Vector3 me, double night) {
+    if (_hostileView.root.parent == null) game.scene.add(_hostileView.root);
+    final marks =
+        <({vm.Vector3 head, vm.Vector3 up, double size, double alpha})>[];
+    final order = <double>[];
+    for (final l in _live.values) {
+      final g = l.genome;
+      final d = l.body.center.distanceTo(me);
+      final can = !l.leaving &&
+          l.drive == null &&
+          l.fade >= 1 &&
+          _clock >= l.calmUntil &&
+          HostileMark.canAttack(
+            territorial: g.temperament == Temperament.territorial,
+            nocturnal: g.species.active == ActiveTime.night,
+            night: night,
+          );
+      l.hostile = HostileMark.step(
+        l.hostile,
+        HostileMark.target(
+          canAttack: can,
+          distance: d,
+          noticed: l.brain.state == BrainState.warn,
+        ),
+        dt,
+      );
+      if (l.hostile < 0.01 || l.model == null) continue;
+      final head = l.body.headPosition;
+      // Las más cercanas primero.
+      var i = 0;
+      while (i < order.length && order[i] < d) {
+        i++;
+      }
+      order.insert(i, d);
+      marks.insert(i, (
+        head: head + head.normalized() * l.body.headRadius,
+        up: head.normalized(),
+        size: g.size,
+        alpha: l.hostile,
+      ));
+    }
+    _hostileView.update(dt, marks);
   }
 
   // ── Burbuja de aire al bucear montado (§18.6) ──────────────────────
@@ -1710,7 +1770,9 @@ class CreatureController {
         ..desiredVelocity.setFrom(l.body.forward * l.walk);
     } else if (l.drive != null) {
       _applyDrive(l);
-    } else if (l.body.airborne) {
+    } else if (l.body.airborne && !isCompanion) {
+      // La tuya que vuela sigue con su cerebro (§17.13.1): si no, bajaba
+      // planeando apenas despegaba.
       _glideDown(l);
     } else if (l.net != null) {
       _applyNet(l);
@@ -1816,8 +1878,13 @@ class CreatureController {
       // dan su paso, sin interpolar: la mitad o la cuarta parte del costo
       // de mover sus articulaciones (§10). Las que aparecen o se van, la
       // compañera y la que da saltitos, en cada cuadro.
-      final everyFrame =
-          hz > 30 || l.fade < 1 || l.hop > 0 || isCompanion || !l.posed;
+      // Las que corren también (si no, huyendo saltaban, §5.2.4).
+      final everyFrame = hz > 30 ||
+          l.fade < 1 ||
+          l.hop > 0 ||
+          isCompanion ||
+          !l.posed ||
+          l.body.velocity.length2 > 4;
       if (visible && (everyFrame || steps > 0)) {
         if (!everyFrame) alpha = 1;
         l.posed = true;
@@ -2034,7 +2101,7 @@ class CreatureController {
     );
     _pendingOut = party.party.length - 1;
     _saveNow();
-    _say('${s.name} es tu compañera');
+    _say('${s.name} es tu criatura');
   }
 
   /// Solo fotos: el cuerpo de la salvaje [key] (null si ya no está).
@@ -2170,7 +2237,7 @@ class CreatureController {
     best.leaving = true;
     _saveNow();
     _say(
-      absorbed ? 'Absorbiste a ${s.name}' : '${s.name} es tu compañera',
+      absorbed ? 'Absorbiste a ${s.name}' : '${s.name} es tu criatura',
       detail: milestone != null
           ? '¡$milestone especies vinculadas en el Códice!'
           : 'V la saca o la guarda · X la llama · ${_rideNote(best)}',
@@ -2571,6 +2638,10 @@ class CreatureController {
           ) ??
           b.center.clone();
     }
+    // La alada vuela cuando hace falta o de vez en cuando (§17.13.1).
+    if (!pickup && CompanionFlight.flies(l.genome.species)) {
+      if (_flyCompanion(l, me, goal, a.velocity.length)) return;
+    }
     // La nadadora te sigue también en altura, un poco más abajo que tú
     // (§18.1); las demás, por el suelo.
     final swims = l.genome.species.aquatic;
@@ -2607,6 +2678,80 @@ class CreatureController {
     }
     b.lookTarget = d < 3 ? me : null;
     b.gesture = BodyGesture.stand;
+  }
+
+  /// La alada que te acompaña en el aire (§17.13.1). Devuelve si se
+  /// encargó del paso (vuela, despega o baja a aterrizar).
+  bool _flyCompanion(
+    _Live l,
+    vm.Vector3 me,
+    vm.Vector3 post,
+    double playerSpeed,
+  ) {
+    final b = l.body;
+    final w = game.flightWorld;
+    double alt(vm.Vector3 p) => p.length - w.surfaceRadius(p.normalized());
+    // Parado sobre algo (una casa, un árbol) no cuenta como volar.
+    final playerAlt = game.localState.active.isGrounded ? 0.0 : alt(me);
+    final toPost = post.distanceTo(b.center);
+    // Los vuelos cortos: cerca y tranquila, de vez en cuando.
+    if (l.stretchAt < 0) {
+      l.stretchAt = _clock +
+          CompanionFlight.nextStretch(
+            math.Random(l.genome.seed ^ _clock.floor()).nextDouble(),
+          );
+    }
+    if (_clock >= l.stretchAt && toPost < 6 && playerSpeed < 1) {
+      l.stretchUntil = _clock + CompanionFlight.stretchTime;
+      l.stretchAt = -1;
+    }
+    final why = CompanionFlight.why(
+      dist: toPost,
+      playerAlt: playerAlt,
+      goalOverWater: w.isWater(post.normalized()),
+      heightGap: w.surfaceRadius(post.normalized()) -
+          w.surfaceRadius(b.center.normalized()),
+      stretching: _clock < l.stretchUntil,
+      flying: b.airborne,
+    );
+    // La meta en el aire: su puesto a la altura que toca; contigo volando,
+    // a tu costado y un poco atrás.
+    final upP = post.normalized();
+    final goal = upP *
+        (w.surfaceRadius(upP) + CompanionFlight.goalHeight(why, playerAlt));
+    if (why == CompanionLift.withYou) {
+      final up = me.normalized();
+      final fwd = game.localState.active.forward;
+      final side = up.cross(fwd)..normalize();
+      goal
+        ..setFrom(me)
+        ..addScaled(side, 1.6 + l.genome.size)
+        ..addScaled(fwd, -1.2)
+        ..addScaled(up, -0.5);
+    } else if (why == CompanionLift.stretch) {
+      // Un círculo corto sobre su puesto.
+      final t = (l.stretchUntil - _clock) / CompanionFlight.stretchTime;
+      final up = upP;
+      final e = up.cross(vm.Vector3(0, 0, 1))..normalize();
+      final f = up.cross(e)..normalize();
+      final a = t * 2 * math.pi;
+      goal.addScaled(e, math.cos(a) * 2.5);
+      goal.addScaled(f, math.sin(a) * 2.5);
+    }
+    b.airborne = CreatureFlight.airborne(
+      goalAlt: alt(goal),
+      bodyAlt: alt(b.center),
+      was: b.airborne,
+    );
+    if (!b.airborne) return false;
+    l.unstuck.reset();
+    final to = goal - b.center;
+    final d = to.length;
+    final speed = CompanionFlight.speed(l.genome.size, playerSpeed, d);
+    b.desiredVelocity.setFrom(d > 1e-6 ? to / d * speed : vm.Vector3.zero());
+    b.lookTarget = d < 3 ? me : null;
+    b.gesture = BodyGesture.stand;
+    return true;
   }
 
   /// Distancia hasta la que dejan estela en el agua (§18.4).
@@ -2657,7 +2802,12 @@ class CreatureController {
     // Lo que va bajo el jinete es la silla, no el centro (§7.3.6): en la
     // serpiente, el cuello; así no queda muy atrás de la cabeza.
     final want = b.saddleSpine;
-    final aquatic = l.genome.species.aquatic;
+    // Nadando: la de agua va por la cabeza y con el cabeceo del jinete.
+    // En tierra, como una de tierra: antes la serpiente de agua montada
+    // en la orilla quedaba de nariz al suelo (el resorte la empujaba
+    // abajo sin parar) y levantaba el lomo y la cola, que temblaban
+    // (`criaturas.md` §7.3.8, dueño 0.5.4).
+    final aquatic = l.genome.species.aquatic && b.rideInWater;
     // Las nadadoras, por la cabeza (§7.3.8, `CreatureBody.rideError`).
     final err = b.rideError(
       target,
@@ -2679,7 +2829,7 @@ class CreatureController {
     final hit = _strike?.pose(l.genome.size);
     if (hit != null) err.addScaled(fwd, hit.surge);
     final v = a.velocity.clone();
-    if (!l.genome.species.aquatic) v.sub(up * v.dot(up));
+    if (!aquatic) v.sub(up * v.dot(up));
     b.desiredVelocity.setFrom(v + err * 6);
     // Mira hacia donde mira el jinete, no hacia donde la lleva el resorte
     // (§7.3.8): si se pasa al frenar, corrige de lado o hacia atrás sin
@@ -2689,8 +2839,7 @@ class CreatureController {
     // con la silla en el cuello, daba vueltas en el lugar.
     b
       ..ridden = true
-      ..faceTarget =
-          b.center + (l.genome.species.aquatic ? a.forward : fwd) * 10;
+      ..faceTarget = b.center + (aquatic ? a.forward : fwd) * 10;
     b.lookTarget = b.headPosition + fwd * 5;
     if (hit != null) b.lookTarget!.addScaled(up, -hit.dip * 5);
     b.gesture = BodyGesture.stand;

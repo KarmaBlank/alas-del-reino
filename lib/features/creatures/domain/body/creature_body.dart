@@ -918,10 +918,30 @@ class CreatureBody {
   }
 
   bool get _legged => genome.species.legCount > 0;
-  bool get _isSwimmer => switch (genome.species.plan) {
+  bool get _swimmerPlan => switch (genome.species.plan) {
     BodyPlan.fish || BodyPlan.manta || BodyPlan.serpent => true,
     _ => false,
   };
+
+  /// Nada como pez o serpiente de agua. Montada y fuera del agua no: va
+  /// como una de tierra, con la cabeza y el lomo sobre el suelo. Antes la
+  /// serpiente montada en la orilla quedaba con la cabeza en el aire y el
+  /// lomo y la cola levantados y temblando (`criaturas.md` §7.3.8, dueño
+  /// 0.5.4).
+  bool get _isSwimmer =>
+      _swimmerPlan && !(ridden && !_rideInWater);
+
+  /// Montada: va nadando (la cabeza o el parche con agua). Pasa a tierra
+  /// solo tras [rideDryDelay] s fuera del agua: en la orilla misma no
+  /// salta de un modo al otro.
+  bool get rideInWater => _rideInWater;
+  bool _rideInWater = true;
+  double _rideDry = 0;
+  static const rideDryDelay = 0.4;
+
+  /// Montada en tierra, la serpiente de agua apoya la cabeza a esta altura
+  /// (× su radio) y baja hacia ella a este ritmo (1/s).
+  static const rideHeadRest = 1.3, rideHeadSettle = 4.0;
 
   /// Posición de la cabeza (eslabón 0).
   Vector3 get headPosition => spine.point(0);
@@ -963,6 +983,10 @@ class CreatureBody {
   void step(double dt) {
     _prevFrames.setAll(0, frames);
     _refreshGround(dt);
+    final wet =
+        !ridden || ground.waterHeight > 0 || spine.underWater(ground, 0);
+    _rideDry = wet ? 0 : _rideDry + dt;
+    _rideInWater = wet || _rideDry < rideDryDelay;
     // Aterrizó (§4.7.1): las patas recogidas bajan al suelo real con un
     // paso corto cada una (si no, quieta, ninguna da un paso y el lomo
     // queda sobre pies apoyados en el aire).
@@ -1144,6 +1168,15 @@ class CreatureBody {
       // Sin patas (serpiente…): la cabeza nunca dentro del suelo (§4.7.1).
       final h = ground.heightOf(head.x, head.y, head.z) - spine.groundFix[0];
       if (h < spine.radii[0]) head.addScaled(up, spine.radii[0] - h);
+      // La serpiente de agua montada en tierra (§7.3.8): la cabeza baja
+      // despacio a ras del suelo; nada más la sostiene en el aire.
+      if (ridden && _swimmerPlan && h > rideHeadRest * spine.radii[0]) {
+        final drop = (h - rideHeadRest * spine.radii[0]) *
+            math.min(1.0, rideHeadSettle * dt);
+        head.addScaled(up, -drop);
+        final fall = velocity.dot(up);
+        if (fall > 0) velocity.addScaled(up, -fall);
+      }
     } else {
       // Debajo de la superficie y sobre el fondo (en nado de superficie,
       // la cabeza puede asomar, §18.1). Con el suelo real si está lejos
@@ -1164,7 +1197,22 @@ class CreatureBody {
         if (rise > 0) velocity.addScaled(ground.waterUp, -rise);
       }
       final h = ground.heightOf(head.x, head.y, head.z) - spine.groundFix[0];
-      if (h < r) head.addScaled(up, r - h);
+      if (h < r) {
+        head.addScaled(up, r - h);
+        // Topó con el fondo (en la orilla, la playa): lo que iba hacia
+        // él se acaba, y otra vez lo que subía contra la superficie. Si
+        // no, montada en la orilla el resorte de la silla la empujaba
+        // contra la cuña de fondo y superficie sin moverla, y el lomo y la
+        // cola se doblaban hacia arriba y temblaban (§7.3.8, 0.5.4).
+        if (ridden) {
+          final into = velocity.dot(up);
+          if (into < 0) velocity.addScaled(up, -into);
+          if (ground.waterHeight > 0 && _level(head) >= top - 1e-6) {
+            final rise = velocity.dot(ground.waterUp);
+            if (rise > 0) velocity.addScaled(ground.waterUp, -rise);
+          }
+        }
+      }
     }
     // Retroceso de un golpe (§4.6.1): resorte crítico en la cabeza; la
     // columna la sigue.
@@ -2291,9 +2339,17 @@ class CreatureBody {
   double get headRadius => spine.radii[0] * 1.15 * genome.headScale;
 
   /// Cuánto se hunde el globo del ojo en el cráneo y su cuenca (× radio
-  /// del ojo; §4.5.3). Antes el globo salía 1,1 radios y la cuenca 0,93:
-  /// se veían saltones.
-  static const eyeSink = 0.35, socketSink = 0.7, socketScale = 1.18;
+  /// del ojo; §4.5.3). El 2026-12-07 el globo asomaba 0,65 radios y aún
+  /// se veían «fuera de la cuenca, disturbantes» (dueño, 0.5.4): ahora
+  /// asoma 0,3 y la cuenca, un aro apenas más ancho que el ojo, 0,25.
+  static const eyeSink = 0.7, socketSink = 0.95, socketScale = 1.2;
+
+  /// El párpado de arriba (× radio del ojo): una faceta de piel que tapa
+  /// el tercio de arriba del globo y le da mirada (§4.5.3).
+  static const lidRise = 0.75, lidHeight = 0.55, lidSink = 0.5;
+
+  /// Tamaño del ojo (× radio del cráneo): bípedas y las demás.
+  static const eyeBiped = 0.22, eyeOther = 0.15;
 
   /// Dónde va el ojo de [side] en el marco de la cabeza (§4.5.3), con
   /// cráneo de radio [r]: el centro del iris, la normal del cráneo ahí, el
@@ -2309,7 +2365,9 @@ class CreatureBody {
   })
   eyeSpot(CreatureGenome g, double r, double side) {
     final er =
-        r * (g.species.plan == BodyPlan.biped ? 0.3 : 0.2) * g.eyeScale;
+        r *
+        (g.species.plan == BodyPlan.biped ? eyeBiped : eyeOther) *
+        g.eyeScale;
     final skullC = Vector3(0, r * 0.08, 0);
     final skullR = Vector3(r * 0.92, r * 0.86, r * 1.0);
     final d = Vector3(side * 0.62, 0.34, 0.7)..normalize();

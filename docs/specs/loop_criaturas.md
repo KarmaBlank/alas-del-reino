@@ -319,7 +319,24 @@ jugador), **mejoras** (vida, fuerza, defensa y rapidez, con tope por
 corazones) y su **ficha** de habilidades (a pie, montado y la que tú
 sueltas). El menú lo lee de `CompanionSheet`.
 
-### 5.1 Compañeras
+### 5.1 Tus criaturas
+
+- **Un solo nombre (2026-12-15, dueño, 0.5.4).** «Compañera» y
+  «montura» confundían: para el jugador son **tus criaturas**.
+  - Todo texto dice «tu criatura» (el establo, los avisos, los
+    controles, las aldeas).
+  - El Códice agrupa primero por **Se monta / No se monta / Fauna** y
+    después por bioma («Se monta · Pradera»).
+  - El cartel de la rueda dice «Afuera: X» y, debajo y más chico, «se
+    monta» o «te acompaña» (en una línea no cabía junto a la barra a
+    720p).
+  - La ficha dice qué hace: «Se monta: te lleva y pelea contigo montada»
+    o «Te acompaña: te sigue, pelea a tu lado y ayuda con su habilidad».
+    Sus habilidades dicen «Se monta: tierra / agua / aire / agua y
+    tierra».
+  - Las estrellas de la ficha se llaman «Potencial» (no «Montura»).
+  - Debajo del nombre: «de pradera, pelaje denso · se monta».
+  - En el código siguen `companion` y `mount`.
 
 - **Grupo**: llevas hasta **4** compañeras además de tu ave; el resto
   descansa en el **establo** de tu base (§9). Una sola **fuera** a la

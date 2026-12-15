@@ -62,6 +62,7 @@ import 'features/camp/presentation/semillas_photo.dart';
 import 'features/player/presentation/caida_photo.dart';
 import 'features/player/presentation/mano_photo.dart';
 import 'features/creatures/presentation/cuerpos_photo.dart';
+import 'features/creatures/presentation/pulido_photo.dart';
 import 'features/creatures/presentation/creature_model.dart';
 import 'features/sky/presentation/cloud_renderer.dart';
 import 'features/weather/presentation/wind_photo.dart';
@@ -439,8 +440,17 @@ Future<void> main(List<String> args) async {
   if (faunaShot >= 0 && faunaShot + 1 < args.length) {
     FaunaPhoto.on = args[faunaShot + 1];
     FaunaPhoto.trot = args.contains('--trote');
+    FaunaPhoto.flee = args.contains('--huida');
     TestMode.on = true;
     FaunaPhoto.start();
+  }
+  // `--foto-pulido <carpeta>`: la marca de las que te pueden atacar y la
+  // alada que te alcanza volando (`criaturas.md` §5.2.3, §17.13.1).
+  final pulidoShot = args.indexOf('--foto-pulido');
+  if (pulidoShot >= 0 && pulidoShot + 1 < args.length) {
+    PulidoPhoto.on = args[pulidoShot + 1];
+    TestMode.on = true;
+    PulidoPhoto.start();
   }
   // `--foto-equipo <carpeta>`: «Equipo de tu criatura» con el ave y con
   // la compañera (`fauna_por_planeta.md` §5).

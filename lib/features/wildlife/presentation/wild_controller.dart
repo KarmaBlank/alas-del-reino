@@ -457,8 +457,8 @@ class WildController {
         camp.spend({hand.id: 1});
         final got = who.eat(def, grade: grade, creature: true);
         final name = riding
-            ? (game.onCreature ? (game.companionName ?? 'Tu montura') : 'Tu ave')
-            : (game.companionName ?? 'Tu compañera');
+            ? (game.onCreature ? (game.companionName ?? 'Tu criatura') : 'Tu ave')
+            : (game.companionName ?? 'Tu criatura');
         camp.say('$name come ${Items.of(hand.id).name.toLowerCase()}');
         for (final e in got) {
           camp.say(_effectLine(e.kind, e.amount * Dishes.factor(grade)));
@@ -469,7 +469,7 @@ class WildController {
         return true;
       }
       if (def.player.isEmpty) {
-        camp.say('Es para tus criaturas: dáselo a tu compañera o montado');
+        camp.say('Es para tus criaturas: dáselo a tu criatura o montado');
         return true;
       }
       camp.spend({hand.id: 1});
@@ -496,7 +496,7 @@ class WildController {
       camp.spend({hand.id: 1});
       game.mountStamina.eat();
       final name = game.onCreature
-          ? (game.companionName ?? 'Tu montura')
+          ? (game.companionName ?? 'Tu criatura')
           : 'Tu ave';
       camp.say('$name come ${Items.of(hand.id).name.toLowerCase()}  ·  '
           'estamina +${MountStamina.bite.round()}');
@@ -1329,6 +1329,10 @@ class WildController {
   /// Solo fotos: el cerebro de uno puesto con [debugPlace] (para moverlo
   /// a mano).
   AnimalAgent? debugAgent(int id) => _live[id]?.agent;
+
+  /// Solo fotos: el centro del cuerpo de [id], o su cerebro si no tiene.
+  vm.Vector3? debugBodyCenter(int id) =>
+      _bodies?.centerOf(id) ?? _live[id]?.agent.position.clone();
 
   /// Quita uno puesto con [debugPlace].
   void debugRemove(int id) {

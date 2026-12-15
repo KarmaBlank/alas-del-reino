@@ -60,6 +60,14 @@ class FaunaPhoto {
   /// cuadros separados 0,35 s.
   static bool trot = false;
 
+  /// `--huida` (`criaturas.md` §5.2.4): cada animal arranca mirando al
+  /// viajero y huye a 5 u/s; la cámara de lado lo sigue y saca 3 cuadros
+  /// (0,4, 0,9 y 1,4 s).
+  static bool flee = false;
+  static const fleeSpeed = 5.0;
+  static const fleeShots = [0.4, 0.9, 1.4];
+  static const fleeAnimals = [Animals.deer, Animals.aurochs, Animals.goat];
+
   static const trotAnimals = [
     Animals.deer,
     Animals.aurochs,
@@ -68,7 +76,8 @@ class FaunaPhoto {
     Animals.hen,
   ];
 
-  List<AnimalDef> get _list => trot ? trotAnimals : animals;
+  List<AnimalDef> get _list =>
+      flee ? fleeAnimals : (trot ? trotAnimals : animals);
 
   /// Un paso; false al terminar.
   bool tick(double dt) {
@@ -79,7 +88,7 @@ class FaunaPhoto {
     if (!game.loadTimes.containsKey('shaders')) return true;
     _clock += dt;
     _hookCamera(game);
-    if (trot && _phase >= 1 && _phase <= 2) return _trot(wild, dt);
+    if ((trot || flee) && _phase >= 1 && _phase <= 2) return _trot(wild, dt);
     final w = game.flightWorld;
     final r = game.localState.rider;
     switch (_phase) {
@@ -144,7 +153,8 @@ class FaunaPhoto {
     _stand(w, r, _spot! - _dir! * 6, _dir!);
     if (_phase == 1) {
       _pos = _spot!.clone();
-      wild.debugPlace(def, _pos!, _dir!);
+      // Huyendo, arranca mirando al viajero (de espaldas a donde huye).
+      wild.debugPlace(def, _pos!, flee ? -_dir! : _dir!);
       _phase = 2;
       _at = _clock;
     }
@@ -152,10 +162,11 @@ class FaunaPhoto {
     if (a == null) return true;
     final s = FaunaSpecies.of(def.kind);
     final leg = s == null ? def.length * 0.4 : CreatureGenome(s, 1).legLength;
-    final v = leg * 1.3;
-    // Arranca de a poco (un segundo) y sigue derecho por el llano.
+    final v = flee ? fleeSpeed : leg * 1.3;
+    // Arranca de a poco (un segundo) y sigue derecho por el llano; huyendo,
+    // el cerebro sale de golpe.
     final t = _clock - _at;
-    final speed = v * (t / 1.0).clamp(0.0, 1.0);
+    final speed = flee ? v : v * (t / 1.0).clamp(0.0, 1.0);
     final p = (_pos! + _dir! * (speed * dt)).normalized();
     _pos = p * w.floorRadius(p);
     a.position.setFrom(_pos!);
@@ -165,11 +176,34 @@ class FaunaPhoto {
     final d = 0.35 + def.length * 3.2;
     _look = _pos! + up0 * (def.length * 0.45);
     _eye = _look! + side * d + up0 * 0.03;
-    final k = ((t - 2.5) / 0.35).floor();
-    if (t >= 2.5 && k < 4) {
-      _write('estado.txt', '${_i + 1}_${_slug(def.name)}_trote_${k + 1}');
+    if (flee) {
+      // La cámara sigue al cuerpo (no al cerebro) y más lejos.
+      final body = wild.debugBodyCenter(990001);
+      if (body != null) {
+        _look = body + up0 * (def.length * 0.3);
+        _eye = _look! + side * (d * 1.6) + up0 * 0.3;
+      }
+      // Quieta 1 s antes de huir, para que el cuerpo se asiente mirando.
+      final ft = t - 1.0;
+      if (ft < 0) {
+        a.position.setFrom(_spot!);
+        _pos!.setFrom(_spot!);
+        a.heading.setFrom(-_dir!);
+        a.speed = 0;
+      }
+      for (var k = 0; k < fleeShots.length; k++) {
+        if (ft >= fleeShots[k] && (k + 1 == fleeShots.length || ft < fleeShots[k + 1])) {
+          _write('estado.txt', '${_i + 1}_${_slug(def.name)}_huida_${k + 1}');
+        }
+      }
+      if (ft < fleeShots.last + 0.5) return true;
+    } else {
+      final k = ((t - 2.5) / 0.35).floor();
+      if (t >= 2.5 && k < 4) {
+        _write('estado.txt', '${_i + 1}_${_slug(def.name)}_trote_${k + 1}');
+      }
+      if (t < 2.5 + 4 * 0.35 + 0.3) return true;
     }
-    if (t < 2.5 + 4 * 0.35 + 0.3) return true;
     wild.debugRemove(990001);
     _i++;
     _phase = _i < _list.length ? 1 : 3;

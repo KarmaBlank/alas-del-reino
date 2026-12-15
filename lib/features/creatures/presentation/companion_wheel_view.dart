@@ -137,15 +137,18 @@ class CompanionOutView extends StatelessWidget {
       final color = Color(0xff000000 | s.color);
       // Igual para el ave que para cualquier criatura
       // (`fauna_por_planeta.md` §5).
-      final what = !s.available
-          ? s.name
-          : (s.rideable ? 'Montas a ${s.name}' : 'Afuera: ${s.name}');
+      final what = s.available ? 'Afuera: ${s.name}' : s.name;
+      // Qué hace, debajo y más chico (`loop_criaturas.md` §5.1): en una
+      // línea no cabía junto a la barra a 720p.
+      final role = !s.available
+          ? null
+          : (s.rideable ? 'se monta' : 'te acompaña');
       final k = UiScale.of(context);
       // Píldora de papel con la tecla de la rueda (`ui.md`).
       return AnimatedSwitcher(
         duration: UiMotion.enter,
         child: UiCard(
-          key: ValueKey(what),
+          key: ValueKey('$what$role'),
           radius: UiRadius.lg,
           padding: EdgeInsets.fromLTRB(
             UiSpace.sm * k,
@@ -166,7 +169,15 @@ class CompanionOutView extends StatelessWidget {
                 ),
               ),
               SizedBox(width: UiSpace.sm * k),
-              Text(what, style: UiText.body(k)),
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(what, style: UiText.body(k)),
+                  if (role != null)
+                    Text(role, style: UiText.detail(k, color: UiColors.moss)),
+                ],
+              ),
               SizedBox(width: UiSpace.md * k),
               const UiKey('V'),
               SizedBox(width: UiSpace.xs * k),
