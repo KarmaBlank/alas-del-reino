@@ -10,7 +10,7 @@ void main() {
   group('atlas de matas (§26.5)', () {
     final a = buildClumpAtlas(LeafKind.oak, size: 256);
 
-    test('4 matas, alfa de recorte (0 o 255) y cada casilla bien llena', () {
+    test('4 matas, alfa SDF (borde en 0,5) y cada casilla bien llena', () {
       expect(a.variants, 4);
       final cell = a.size ~/ a.tiles;
       for (var v = 0; v < 4; v++) {
@@ -18,9 +18,7 @@ void main() {
         for (var y = 0; y < cell; y++) {
           for (var x = 0; x < cell; x++) {
             final o = (((v ~/ 2) * cell + y) * a.size + (v % 2) * cell + x) * 4;
-            final alpha = a.rgba[o + 3];
-            expect(alpha == 0 || alpha == 255, isTrue);
-            if (alpha == 255) on++;
+            if (a.rgba[o + 3] >= 128) on++;
           }
         }
         expect(on / (cell * cell), inInclusiveRange(0.4, 0.9), reason: 'mata $v');
@@ -35,7 +33,7 @@ void main() {
         for (var y = 0; y < cell; y++) {
           for (var x = 0; x < cell; x++) {
             final o = (((v ~/ 2) * cell + y) * a.size + (v % 2) * cell + x) * 4;
-            if (a.rgba[o + 3] == 0) continue;
+            if (a.rgba[o + 3] < 128) continue;
             final p = Vector2((x + 0.5) / cell, (y + 0.5) / cell);
             for (var k = 0; k < poly.length; k++) {
               final e = poly[(k + 1) % poly.length] - poly[k];
@@ -53,6 +51,17 @@ void main() {
       // Las del borde, más bajas que las del centro (un montoncito).
       final outer = leaves.first, inner = leaves.last;
       expect(outer.base.y, lessThan(inner.base.y));
+    });
+
+    test('el alfa sube hacia el centro de cada hoja y el umbral sube de canto', () {
+      var deep = 0;
+      for (var i = 3; i < a.rgba.length; i += 4) {
+        if (a.rgba[i] > 240) deep++;
+      }
+      expect(deep, greaterThan(100));
+      expect(erosionThreshold(1), closeTo(0.5, 1e-9));
+      expect(erosionThreshold(0), closeTo(1, 1e-9));
+      expect(erosionThreshold(0.3), inExclusiveRange(0.5, 1));
     });
   });
 }

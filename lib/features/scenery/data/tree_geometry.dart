@@ -574,13 +574,16 @@ TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
     }
 
     for (final (at, d, size0, tint, outward) in anchors) {
+      // Filtro de entrada (§26.5): un caminante mira horizontal ±15°;
+      // un plano que mira casi al cielo o al suelo se le ve de canto desde
+      // todos lados. La normal queda a ≤ 48° de la horizontal.
       final n = (d + Vector3(0, 0.2, 0))..normalize();
-      if (n.y > 0.75) {
+      if (n.y.abs() > 0.75) {
         final hz = Vector3(n.x, 0, n.z);
         if (hz.length2 < 1e-6) hz.setValues(1, 0, 0);
         hz.normalize();
         n
-          ..setFrom(hz * 0.66 + Vector3(0, 0.75, 0))
+          ..setFrom(hz * 0.66 + Vector3(0, 0.75 * n.y.sign, 0))
           ..normalize();
       }
       final roll = rng.nextDouble() * 2 * math.pi;

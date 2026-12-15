@@ -1317,7 +1317,11 @@ referencia: «Dale, muéstrame cómo quedaría. A ver si es cierto».
   de la mata (como la referencia). El borde de cada hoja, hasta 22 % más
   claro que el nervio, y lóbulos 1,6× más hondos que la hoja suelta (se
   leen de lejos).
-- Alfa 0 o 255 (alpha-test, sin mezcla).
+- **Alfa = distancia al borde de cada hoja** (SDF chico, chamfer 3-4):
+  0,5 en el borde, sube a 1 a 7 px hacia adentro y baja a 0 a 3 px
+  afuera. El borde con otra hoja también cuenta como borde. Alpha-test
+  sin mezcla; el borde queda limpio con filtrado bilineal y no titila
+  de lejos.
 - **Contorno:** octógono convexo que encierra todas las hojas (semiplanos
   de apoyo en 8 direcciones parejas): el plano se recorta a él.
 
@@ -1351,9 +1355,14 @@ gruesos por Leonardo):
   (×1,14; 1,1; 0,78); abajo y adentro → verde azulado oscuro (×0,54;
   0,66; 0,78); tinte propio por masa (±8 %). Luz: normal de la masa
   60 % + de la copa 40 %.
-- **Planos de canto:** el shader los disuelve por ángulo con un patrón
-  fijo de pantalla (se ven si |n·v| > 0,35, nada bajo 0,12, con la
-  normal de cara). Gratis: es el mismo alpha-test.
+- **Planos de canto: erosión, no trama** (el dueño vio rayas y puntitos
+  con la trama de pantalla, 2026-12-15). El umbral del alpha-test sube
+  con el ángulo: 0,5 + 0,5·(1 − smoothstep(0,08; 0,45; |n·v|)), con la
+  normal de cara. De canto, cada hoja se achica desde su contorno hasta
+  desaparecer (`erosionThreshold`). Gratis: es el mismo alpha-test.
+- **Filtro de entrada:** un caminante mira horizontal ±15°, así que la
+  normal de cada plano queda a ≤ 48° de la horizontal (ni al cielo ni al
+  suelo: esos se ven de canto desde todos lados).
 - LOD0 **596–600** triángulos (63–68 planos = 378–408 + madera
   ~190–220); LOD1 **120** (16 planos + tronco).
 - Sobredibujo en la foto de frente (fragmentos de planos / píxeles de

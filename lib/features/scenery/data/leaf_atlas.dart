@@ -33,6 +33,54 @@ class ClumpAtlas {
   }
 }
 
+/// Píxeles (de la casilla) hasta donde sube y baja el SDF del alfa.
+const sdfInside = 7.0, sdfOutside = 3.0;
+
+/// Distancia (chamfer 3-4, en píxeles) de cada píxel al semillero más
+/// cercano ([seed] true): dos pasadas, ida y vuelta.
+Float64List _chamfer(int n, bool Function(int) seed) {
+  final d = Float64List(n * n);
+  for (var i = 0; i < n * n; i++) {
+    d[i] = seed(i) ? 0 : 1e9;
+  }
+  void relax(int i, int x, int y, int dx, int dy, double w) {
+    final xx = x + dx, yy = y + dy;
+    if (xx < 0 || yy < 0 || xx >= n || yy >= n) return;
+    final c = d[yy * n + xx] + w;
+    if (c < d[i]) d[i] = c;
+  }
+
+  for (var y = 0; y < n; y++) {
+    for (var x = 0; x < n; x++) {
+      final i = y * n + x;
+      relax(i, x, y, -1, 0, 1);
+      relax(i, x, y, 0, -1, 1);
+      relax(i, x, y, -1, -1, 1.4142);
+      relax(i, x, y, 1, -1, 1.4142);
+    }
+  }
+  for (var y = n - 1; y >= 0; y--) {
+    for (var x = n - 1; x >= 0; x--) {
+      final i = y * n + x;
+      relax(i, x, y, 1, 0, 1);
+      relax(i, x, y, 0, 1, 1);
+      relax(i, x, y, 1, 1, 1.4142);
+      relax(i, x, y, -1, 1, 1.4142);
+    }
+  }
+  return d;
+}
+
+/// Umbral del alpha-test según el ángulo entre el plano y la vista
+/// (§26.5): de frente, 0,5 (el borde de la hoja); de canto, 1 (no queda
+/// nada). El shader hace la misma cuenta.
+double erosionThreshold(double cosView) {
+  final c = cosView.abs();
+  final s = ((c - 0.08) / (0.45 - 0.08)).clamp(0.0, 1.0);
+  final k = s * s * (3 - 2 * s);
+  return 0.5 + 0.5 * (1 - k);
+}
+
 /// Lados del contorno de cada mata.
 const outlineSides = 8;
 
@@ -60,6 +108,10 @@ List<LeafPlacement> clumpLeaves(int count, math.Random rng) {
 }
 
 /// Arma el atlas de [kind]: [tiles]² matas, cada una de 15–20 hojas.
+///
+/// El alfa no es 0/255 sino la distancia al borde de cada hoja (SDF:
+/// 0,5 en el borde, ver [sdfInside]); el alpha-test corta en 0,5 de
+/// frente y sube con el ángulo ([erosionThreshold]).
 ///
 /// Rasterizado con z-buffer (sobremuestreo 2× para el borde), vista
 /// ortográfica desde arriba de la mata con un leve giro por variante. El
@@ -152,6 +204,9 @@ ClumpAtlas buildClumpAtlas(LeafKind kind,
     double py(double y) => ((y - cy) / span + 0.5) * big;
     final zbuf = Float64List(big * big)..fillRange(0, big * big, -double.infinity);
     final cbuf = List<Vector3?>.filled(big * big, null);
+    // Qué hoja cubre cada punto (para la distancia al borde de cada una).
+    final lbuf = Int32List(big * big)..fillRange(0, big * big, -1);
+    final perLeaf = leafMesh.triangleCount * 3;
     final idx = m.indices;
     for (var t = 0; t < idx.length; t += 3) {
       final a = idx[t], bb = idx[t + 1], c = idx[t + 2];
@@ -175,6 +230,7 @@ ClumpAtlas buildClumpAtlas(LeafKind kind,
           if (z <= zbuf[o]) continue;
           zbuf[o] = z;
           cbuf[o] = col[a] * w0 + col[bb] * w1 + col[c] * w2;
+          lbuf[o] = t ~/ perLeaf;
         }
       }
     }
@@ -194,9 +250,11 @@ ClumpAtlas buildClumpAtlas(LeafKind kind,
     for (var o = 0; o < big * big; o++) {
       if (shaded[o]) cbuf[o] = cbuf[o]! * 0.68;
     }
-    // Bajar a la casilla: color promedio de lo cubierto, alfa por mayoría.
+    // Bajar a la casilla: color promedio de lo cubierto; qué hoja (la de
+    // la mayoría de las muestras); cubierta si la mayoría tiene hoja.
     final tx = v % tiles, ty = v ~/ tiles;
     final pts = <Vector2>[];
+    final leafOf = Int32List(cell * cell)..fillRange(0, cell * cell, -1);
     for (var y = 0; y < cell; y++) {
       for (var x = 0; x < cell; x++) {
         var r = 0.0, g = 0.0, bl = 0.0;
@@ -205,6 +263,7 @@ ClumpAtlas buildClumpAtlas(LeafKind kind,
           for (var dx = 0; dx < ss; dx++) {
             final c = cbuf[(y * ss + dy) * big + x * ss + dx];
             if (c == null) continue;
+            leafOf[y * cell + x] = lbuf[(y * ss + dy) * big + x * ss + dx];
             r += c.x;
             g += c.y;
             bl += c.z;
@@ -217,10 +276,36 @@ ClumpAtlas buildClumpAtlas(LeafKind kind,
         rgba[o + 1] = (g / hits * 255).round().clamp(0, 255);
         rgba[o + 2] = (bl / hits * 255).round().clamp(0, 255);
         if (hits * 2 >= ss * ss) {
-          rgba[o + 3] = 255;
           pts.add(Vector2((x + 0.5) / cell, (y + 0.5) / cell));
+        } else {
+          leafOf[y * cell + x] = -1;
         }
       }
+    }
+    // Alfa = distancia al borde de CADA hoja (SDF chico, §26.5): 0,5 en
+    // el borde, sube hacia el centro de la hoja (1 a [sdfInside] píxeles)
+    // y baja afuera (0 a [sdfOutside]). Un borde con otra hoja también es
+    // borde: al subir el umbral (plano de canto) cada hoja se achica desde
+    // su contorno hasta desaparecer, sin tramas.
+    final din = _chamfer(cell, (i) {
+      final id = leafOf[i];
+      if (id < 0) return true;
+      final x = i % cell, y = i ~/ cell;
+      for (final (dx, dy) in const [(1, 0), (-1, 0), (0, 1), (0, -1)]) {
+        final xx = x + dx, yy = y + dy;
+        if (xx < 0 || yy < 0 || xx >= cell || yy >= cell) return true;
+        if (leafOf[yy * cell + xx] != id) return true;
+      }
+      return false;
+    });
+    final dout = _chamfer(cell, (i) => leafOf[i] >= 0);
+    for (var i = 0; i < cell * cell; i++) {
+      final x = i % cell, y = i ~/ cell;
+      final o = ((ty * cell + y) * size + tx * cell + x) * 4;
+      final a = leafOf[i] >= 0
+          ? 0.5 + 0.5 * math.min(1.0, (din[i] + 0.5) / sdfInside)
+          : 0.5 - 0.5 * math.min(1.0, dout[i] / sdfOutside);
+      rgba[o + 3] = (a * 255).round().clamp(0, 255);
     }
     outlines.add(enclosingPolygon(pts, outlineSides, pad: 1.5 / cell));
   }
