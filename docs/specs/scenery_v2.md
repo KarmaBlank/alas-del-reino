@@ -1106,3 +1106,76 @@ Nota aparte: ya en `main`, ~8 % de los pinos y ~20 % de los robles no se
 dejan morder al pie con `TreeCutter.bite` (el tronco real no coincide
 con `trunkAt`); `tree_cut_test` toma la primera semilla talable.
 
+
+## 26. Vegetación matemática, por etapas (Borrador, pedido del dueño, 2026-12-15)
+
+El dueño rechazó el follaje de tarjetas recortadas («hojas en rombo, nada
+que ver, ni arbustos ni árboles»; §24–§25 quedan como borrador en la rama
+`flora-raygeas`, sin mezclar) y pidió: «Utilicemos la magia de la
+matemática para generarlo. Rompamos por partes cómo se crea un árbol,
+cómo se crea un arbusto. Y vamos a verlo haciéndolo».
+
+Regla: nada de tarjetas con textura inventada ni recorte alfa; cada pieza
+es geometría generada por fórmulas y algoritmos de crecimiento de plantas
+reales, con semilla. Cada etapa se muestra aislada sobre fondo liso (como
+la referencia lila) y el dueño la aprueba antes de la siguiente:
+
+1. **La hoja** (§26.1).
+2. **La ramita:** hojas por filotaxis (ángulo áureo 137,5°, alternas,
+   opuestas o en verticilo para rosetas); tamaño que crece y achica.
+3. **Las ramas:** colonización del espacio (Runions) o Weber–Penn; grosor
+   por la regla de Leonardo (r^2,5 se conserva); base con raíces.
+4. **El árbol de hoja:** ramitas en las puntas del esqueleto, en racimos
+   separados (`arbol_hoja_ancha_referencia_dueño.webp`).
+5. **El pino:** tronco monopodial, verticilos girados por el ángulo
+   áureo, largo por la envolvente del cono, caída según el largo,
+   ramillas con agujas por filotaxis; sin alma
+   (`pino_referencia_dueño.png`).
+6. **El arbusto:** varios tallos desde el suelo, colonización en un domo
+   o esfera de Fibonacci, ramitas con rosetas.
+7. **La luz:** normales mezcladas con las de la envolvente (esfera o
+   cono) y oclusión por vértice según la profundidad en la copa.
+8. **La roca:** superelipsoide con ruido de baja frecuencia.
+
+Rendimiento: la geometría se genera una vez por especie y variante (4–8
+por especie) con semilla, en un isolate, y se instancia; LOD de cerca a
+medio (menos hojas, más grandes), impostor lejano y fundido entre LODs.
+Cada etapa que entre al mundo se mide con `tool/medir.ps1`.
+
+### 26.1 La hoja (`leaf_geometry.dart`)
+
+Una hoja de largo 1 sobre +x, cara de arriba hacia +y. El medio ancho del
+contorno a la fracción t del largo:
+
+    w(t) = ancho · sen(π·t^a)^b · lóbulo(t)
+    lóbulo(t) = (1 − d) + d · |cos(π·k·t)|^0,6
+
+`a` corre lo más ancho hacia la base (a < 1) o la punta (a > 1); `b`
+afila (b > 1) o redondea (b < 1) la punta; `k` lóbulos por lado con
+hondura `d` (senos angostos, lóbulos redondos).
+
+La superficie de cada mitad es P(t, q) = (t, q·w(t)·sen f − c·t²,
+±q·w(t)·cos f), q de 0 (nervio) a 1 (borde): `f` es el pliegue del
+nervio (las mitades suben en V) y `c` la caída hacia la punta. Normales
+analíticas (∂P/∂t × ∂P/∂q): luz suave a lo largo y quiebre neto en el
+nervio (cada mitad con sus vértices), así la luz dibuja la V sola.
+
+Malla: el nervio con 4 puntos (se curva) y el borde cosidos como un
+cierre; en las de lóbulos, 4 puntos por lóbulo con crestas y senos justo
+en un punto. Pecíolo de 2 triángulos.
+
+| Especie | ancho | a | b | k, d | f | c | Triángulos |
+|---|---|---|---|---|---|---|---|
+| Roble | 0,34 | 1,2 | 0,7 | 3, 0,3 | 0,2 | 0,12 | 28 |
+| En punta | 0,22 | 0,75 | 1,7 | — | 0,42 | 0,18 | 20 |
+| Aguja | 0,045 | 0,5 | 0,35 | — | 0,9 | 0,06 | 8 |
+
+Una sola cara por ahora (el material descarta la de atrás): al entrar al
+mundo hay que decidir entre duplicarla (×2 triángulos) o hojas de dos
+caras en `scenery.fmat`. Costo: un árbol con ~300 hojas de roble son
+~8 400 triángulos solo en hojas, más que el tope de §25 (2 500); de cerca
+a medio el LOD baja a menos hojas y más grandes y a la hoja simple
+(sin lóbulos).
+
+Foto: `raygeas_arboles/etapas/etapa1_*.png` (render aislado fuera del
+juego, con la malla de Dart).
