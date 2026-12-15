@@ -593,6 +593,7 @@ un viajero ×1, una ayudante ×0,75, hasta ×2. Dos clases de pedido:
 | **Fundir** | horno | Fuego | herrera |
 | **Forjar** | yunque | Piedra, o Fuego y grande (≥ 0,7) | herrera |
 | **Tejer** | telar | Planta o Viento (fibras y plumas) | tejedora |
+| **Leñar** | leñera (`progresion_y_automatizacion.md` §4.5) | Tierra, Piedra o grande (≥ 0,7) | campo o carpintera, **con hacha** |
 
 - La gente contratada tiene un **oficio** (`FarmHand.trade`): `campo`
   (la huerta y los animales, lo de §9.1), `herreria` (Fundir y Forjar),

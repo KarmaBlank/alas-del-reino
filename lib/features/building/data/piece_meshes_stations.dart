@@ -324,6 +324,44 @@ void _stAnvil(MeshBuilder b) {
   }
 }
 
+/// Leñera (`progresion_y_automatizacion.md` §4): un tajo con el hacha
+/// clavada, leña partida al pie y una pila de troncos atrás.
+void _stWoodpile(MeshBuilder b) {
+  // El tajo.
+  PieceMeshes._cylinder(b, 0.04, 0.036, -0.04, 0.05, 8,
+      PieceMeshes._woodDark, SurfaceMark.bark);
+  PieceMeshes._cylinder(b, 0.036, 0.036, 0.05, 0.052, 8,
+      PieceMeshes._woodLight, SurfaceMark.bark);
+  // El hacha clavada: mango inclinado y cabeza de piedra.
+  _stBar(b, Vector3(0.004, 0.05, 0), Vector3(0.03, 0.12, 0.012), 0.004,
+      PieceMeshes._wood, SurfaceMark.bark);
+  PieceMeshes.box(b, Vector3(-0.012, 0.046, -0.004),
+      Vector3(0.012, 0.064, 0.004), _steel * 0.75, SurfaceMark.plain);
+  // La pila de troncos acostados, en dos camadas.
+  for (var row = 0; row < 2; row++) {
+    for (var k = 0; k < 4 - row; k++) {
+      final log = MeshBuilder();
+      final r = 0.018 + PieceMeshes._hash(k + row * 7, 71) * 0.004;
+      PieceMeshes._cylinder(log, r, r, -0.06, 0.06, 7,
+          k.isEven ? PieceMeshes._wood : PieceMeshes._woodDark,
+          SurfaceMark.bark);
+      PieceMeshes._appendTransformed(
+          b,
+          log.build(),
+          Matrix4.translationValues(
+              -0.055 + (k + row * 0.5) * 0.038, 0.018 + row * 0.032, -0.075)
+            ..multiply(Matrix4.rotationZ(math.pi / 2)));
+    }
+  }
+  // Leña partida al pie del tajo.
+  for (var k = 0; k < 4; k++) {
+    final x = 0.045 + PieceMeshes._hash(k, 73) * 0.04;
+    final z = 0.02 + PieceMeshes._hash(k, 74) * 0.05;
+    PieceMeshes.box(b, Vector3(x, -0.002, z), Vector3(x + 0.03, 0.012, z + 0.012),
+        PieceMeshes._woodLight, SurfaceMark.bark);
+  }
+}
+
 /// Lo que se suma al horno: carbón y leña junto a la boca.
 void _stKilnExtras(MeshBuilder b) {
   for (var k = 0; k < 5; k++) {

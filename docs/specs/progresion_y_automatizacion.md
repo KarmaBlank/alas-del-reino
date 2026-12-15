@@ -257,6 +257,81 @@ Nadie sabe de dónde viene el carbón; solo saben que está al lado.
 **Coop:** el anfitrión simula y los demás reciben el estado de los
 cofres y los trabajadores.
 
+### 4.5 Fase B1: lo que quedó hecho (corte mínimo jugable, 2026-12-14)
+
+Se apoya en lo que ya existía: las colas de las estaciones, con pedidos
+sueltos y permanentes (`estaciones.md` §4), y las ayudantes que van y
+vienen con su bulto (`granja.md` §9.7). Cada estación pasa a ser un
+**puesto**.
+
+**Logística local** (`PostRules`, `station_state.dart`):
+
+- La estación toma ingredientes y combustible solo de los cofres a
+  **≤ 8 u** (`PostRules.reach`), del más cercano al más lejano.
+- Deja el producto en el cofre de al lado más cercano que lo acepte y
+  tenga lugar. «Acepta» lo dice el **tipo del cofre**
+  (`inventario.md` §7), que ya existía y hace de filtro (regla 3); sin
+  tipo acepta todo. Si ningún cofre lo acepta por su tipo, va al primero
+  con lugar; lo que no cabe, a la bandeja.
+- Un pedido permanente cuenta lo que hay en los cofres de al lado.
+- Una estación **sin ningún cofre a ≤ 8 u** usa los de toda la base,
+  como antes, para que las bases viejas sigan andando.
+
+**La leñera** (pieza `lenera`, estación `Station.woodpile`):
+
+- Es un tajo con el hacha clavada y troncos apilados. Cuesta 4 maderas,
+  4 palos y 2 piedras.
+- Su receta `lena` no pide nada y da 1 madera cada 15 s a ×1.
+- Tarea nueva de las ayudantes: **Leñar** (`FarmJob.chop`).
+  - La saben las criaturas de Tierra o Piedra y las grandes (≥ 0,7).
+  - De la gente, el oficio campo y el de carpintería.
+- Las ayudantes van directo al tajo, sin pasar por el cofre, y llevan
+  la madera al cofre al terminar cada unidad.
+- **La gente leña con hacha** (decisión 3 de §8):
+  - La leñera toma el **mejor hacha** de los cofres de al lado (cambio
+    `est_hacha`).
+  - Sin hacha, la gente no avanza. Las criaturas no la necesitan.
+  - El tier multiplica la velocidad de la gente con `ToolTiers.power`:
+    ×1, ×1,2, ×1,5 y ×2.
+  - El hacha dura **40 unidades** (`PostRules.axeUses`) y se gasta: al
+    llegar a 0 desaparece y la leñera busca otra.
+  - Se guarda con la cola (`ha`, `hu`). Si se desarma la leñera, vuelve
+    a un cofre.
+  - La gente se dibuja con el hacha en la mano derecha, con la cabeza
+    del color de su tier. La lleva quieta de camino y la sube y baja
+    sobre el tajo mientras leña.
+
+**La llama de las criaturas de fuego** (§4.1):
+
+- La criatura que funde atiende el horno con `est_atender` + `fuego`.
+- Su llama da **1 madera de calor cada 30 s** (`PostRules.flameHeat`),
+  hasta el calor de una unidad. Con ella sale un lingote sin combustible
+  en los cofres, más despacio.
+- Las llamas no se guardan; se mandan al atender, como `workers`.
+
+**La cadena:** leñera → cofre → horno con «mantener N carbón vegetal» →
+cofre → horno con lingotes, que quema ese carbón. Nadie lleva el
+combustible: está al lado.
+
+**Prueba en el juego:** `--prueba --prueba-puestos <carpeta>`.
+
+- Arma un taller con leñera, dos hornos, un cofre y un establo.
+- Pone en el establo una criatura de fuego con la tarea Fundir.
+- Contrata a una leñadora (campo, Leñar) y a un herrero (Fundir).
+- Saca tres vistas: `criatura_horno`, `aldeano_hacha` y `cadena`.
+- Anota en `puestos.txt` el cofre y quién atiende cada 10 s.
+
+**Queda para B2:**
+
+- filtros propios del cofre («solo combustible», «solo menas»);
+- el cofre de acarreo;
+- la simulación por tasas lejos de la base, que reemplaza `StableHelp`;
+- el nivel por trabajo en el Códice;
+- el cansancio;
+- el tope de 8 animados.
+
+La mina espera a las vetas vivas (fase C).
+
 ## 5. Vetas vivas y canteras
 
 - Son nodos que no se agotan: cobre, hierro, carbón, piedra, arcilla y
@@ -317,7 +392,7 @@ pieza**, con un flood fill por componentes conexos (como la luz de
 | Fase | Contenido | Depende de |
 |---|---|---|
 | **A** | Tiers 0–3: picos, hachas, azadas y regaderas por tier; qué pica cada pico; combustible agnóstico y carbón vegetal; hambre suave con su barra | — |
-| **B** | Trabajadores con puesto, logística agnóstica con filtros, cofre de acarreo y simulación por tasas. Reemplaza `StableHelp` | A |
+| **B** | Trabajadores con puesto, logística agnóstica con filtros, cofre de acarreo y simulación por tasas. Reemplaza `StableHelp`. **B1 hecha** (§4.5): puestos con cofres a ≤ 8 u, leñera, hacha de la gente y llama de fuego | A |
 | **C** | Vetas vivas, ámbar de albor (tier 4) y hebra estelar (tier 5) en cavernas hondas | A, `cuevas-v3` |
 | **D** | Urdimbre: fuentes, tubos, fuelle, aspersor, puerta, farol, palanca y placa | B |
 | **E** | Cinta de urdimbre, ascensor, imán y sensores | D |

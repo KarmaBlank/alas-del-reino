@@ -782,6 +782,7 @@ class _InventoryPanelState extends State<InventoryPanel> {
               (Station.mason, _) => 'Se encarga en la mesa de cantero',
               (Station.loom, _) => 'Se encarga en el telar',
               (Station.anvil, _) => 'Se encarga en el yunque',
+              (Station.woodpile, _) => 'Sale de la leñera',
             },
             style: UiText.detail(k,
                 color: atStation ? UiColors.inkMuted : UiColors.ember),

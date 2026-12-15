@@ -3,8 +3,11 @@ import 'dart:math' as math;
 import 'package:vector_math/vector_math.dart';
 
 import '../../building/domain/build_state.dart';
+import '../../inventory/domain/inventory.dart';
 import '../../inventory/domain/recipes.dart';
+import '../../storage/domain/storage_category.dart';
 import 'fuel.dart';
+import 'tool_tiers.dart';
 
 /// Números y tablas de las estaciones (`estaciones.md`).
 abstract final class StationRules {
@@ -27,6 +30,7 @@ abstract final class StationRules {
     Station.mason: 'mesa_cantero',
     Station.loom: 'telar',
     Station.anvil: 'yunque',
+    Station.woodpile: 'lenera',
   };
 
   static final Map<String, Station> _byPiece = {
@@ -43,6 +47,7 @@ abstract final class StationRules {
         Station.loom => 6,
         Station.anvil => 10,
         Station.mason => 4,
+        Station.woodpile => 15,
         Station.hand || Station.campfire => 0,
       };
 
@@ -59,6 +64,7 @@ abstract final class StationRules {
         Station.mason => 'Mesa de cantero',
         Station.loom => 'Telar',
         Station.anvil => 'Yunque',
+        Station.woodpile => 'Leñera',
         Station.campfire => 'Fogata',
         Station.hand => 'A mano',
       };
@@ -73,6 +79,69 @@ abstract final class StationRules {
 
   static double speedOf(String worker) =>
       isHelper(worker) ? helperSpeed : playerSpeed;
+
+  /// Gente contratada (`h:<id>`, `granja.md` §9.4).
+  static bool isPerson(String worker) => worker.startsWith('h:');
+}
+
+/// El puesto y su logística agnóstica (`progresion_y_automatizacion.md`
+/// §4.2): quien trabaja una estación solo conoce lo que tiene al lado.
+abstract final class PostRules {
+  /// Los cofres a ≤ esto de la estación son «los de al lado» (u).
+  static const reach = 8.0;
+
+  /// Unidades que leña la gente con un hacha antes de gastarla (§4.1: se
+  /// gasta despacio).
+  static const axeUses = 40;
+
+  /// Calor por segundo que da la llama de una criatura de fuego que
+  /// atiende un horno (§4.1: combustible lento, una madera cada 30 s).
+  static const flameHeat = 1 / 30;
+
+  /// Los cofres de la estación [id]: los de al lado (≤ [reach]), del más
+  /// cercano al más lejano; si no tiene ninguno al lado, los de la base
+  /// del más viejo al más nuevo (lo de antes).
+  static List<(int, Inventory)> chestsFor(BuildState build, int id) {
+    final p = build.pieces[id];
+    if (p == null) return const [];
+    final all = build.chestsOf(p.base);
+    final at = StationState.positionOf(build, id);
+    if (at == null) return all;
+    final near = <(int, Inventory, double)>[];
+    for (final (cid, c) in all) {
+      final d = StationState.positionOf(build, cid)?.distanceTo(at);
+      if (d != null && d <= reach) near.add((cid, c, d));
+    }
+    if (near.isEmpty) return all;
+    near.sort((a, b) {
+      final c = a.$3.compareTo(b.$3);
+      return c != 0 ? c : a.$1.compareTo(b.$1);
+    });
+    return [for (final (cid, c, _) in near) (cid, c)];
+  }
+
+  /// Si el cofre [id] acepta [item] (su tipo, `inventario.md` §7; sin
+  /// tipo, todo).
+  static bool accepts(BuildState build, int id, String item) {
+    final tag = build.chestMeta[id]?.tag;
+    return tag == null || StorageCategory.of(item) == tag;
+  }
+
+  /// El mejor hacha de los cofres de al lado de [id]: (cofre, hacha).
+  static (int, String)? bestAxe(BuildState build, int id) {
+    (int, String)? best;
+    var tier = -1;
+    for (final (cid, c) in chestsFor(build, id)) {
+      for (final t in ToolTiers.all) {
+        if (t.kind != ToolKind.axe || t.tier <= tier) continue;
+        if (c.count(t.id) > 0) {
+          tier = t.tier;
+          best = (cid, t.id);
+        }
+      }
+    }
+    return best;
+  }
 }
 
 /// Un pedido de la cola: [left] unidades de [recipe] que encargó [who],
@@ -150,12 +219,32 @@ class StationQueue {
   /// siguiente.
   double heat = 0;
 
+  /// La leñera: el hacha que tomó de un cofre de al lado y las unidades
+  /// que le quedan (la gente solo leña con hacha, §4.1). Se guarda.
+  String? axe;
+  int axeLeft = 0;
+
+  /// Si es una leñera (lo anota quien arma la cola).
+  bool woodpile = false;
+
+  /// Las criaturas de fuego que atienden un horno: su llama calienta
+  /// (§4.1). No se guarda: lo manda quien atiende, como [workers].
+  final Set<String> flames = {};
+
+  /// Con un hacha que todavía sirve.
+  bool get hasAxe => axe != null && axeLeft > 0;
+
   bool get idle => orders.isEmpty && unit == null;
 
   /// Qué tan rápido avanza (0: nadie atiende).
   double get speed {
     var s = 0.0;
     for (final w in workers) {
+      // En la leñera la gente necesita hacha y rinde según su tier.
+      if (woodpile && StationRules.isPerson(w)) {
+        if (hasAxe) s += StationRules.speedOf(w) * ToolTiers.power(axe);
+        continue;
+      }
       s += StationRules.speedOf(w);
     }
     return math.min(s, StationRules.maxSpeed);
@@ -174,6 +263,8 @@ class StationQueue {
         if (unit != null) 'u': unit!.toJson(),
         if (tray.isNotEmpty) 'b': tray,
         if (heat > 0) 'h': heat,
+        if (axe != null) 'ha': axe,
+        if (axe != null) 'hu': axeLeft,
         if (live && workers.isNotEmpty) 'w': workers.toList(),
       };
 }
@@ -229,6 +320,12 @@ class StationState {
   /// hace en [StationAuthority.tick]; un invitado, solo para la barra.
   void advance(double dt) {
     for (final q in queues.values) {
+      // La llama de las criaturas de fuego: combustible lento, hasta el
+      // calor de una unidad.
+      if (q.flames.isNotEmpty && q.heat < 1) {
+        q.heat = math.min(
+            1.0, q.heat + dt * PostRules.flameHeat * q.flames.length);
+      }
       final u = q.unit;
       if (u == null) continue;
       u.left = math.max(0, u.left - dt * q.speed);
@@ -289,7 +386,7 @@ class StationState {
     final item = o.def?.result;
     if (p == null || item == null) return 0;
     var n = 0;
-    for (final (_, c) in build.chestsOf(p.base)) {
+    for (final (_, c) in PostRules.chestsFor(build, q.id)) {
       n += c.count(item);
     }
     return n;
@@ -314,7 +411,7 @@ class StationState {
     if (r == null || p == null || satisfied(build, q, o)) return null;
     final paid = <String, int>{};
     final fromChests = <int, Map<String, int>>{};
-    final chests = build.chestsOf(p.base);
+    final chests = PostRules.chestsFor(build, q.id);
     for (final e in r.ingredients.entries) {
       var need = e.value;
       final mine = math.min(need, o.paid[e.key] ?? 0);
@@ -424,6 +521,10 @@ class StationState {
         final q = queueOf(id);
         final w = c['w'] as String? ?? '';
         c['on'] == true ? q.workers.add(w) : q.workers.remove(w);
+        c['on'] == true && c['fuego'] == true
+            ? q.flames.add(w)
+            : q.flames.remove(w);
+        q.woodpile = stationOf(build, id) == Station.woodpile;
         // El anfitrión dice cuánto le falta a la unidad: así se empareja.
         if (c['l'] case final num l) q.unit?.left = l.toDouble();
       case 'est_empieza':
@@ -457,6 +558,11 @@ class StationState {
         if (q == null) break;
         final o = q.orderById(_int(c['o']));
         q.unit = null;
+        // La gente de la leñera gasta el hacha (§4.1).
+        if (c['hu'] case final num hu) {
+          q.axeLeft = hu.toInt();
+          if (q.axeLeft <= 0) q.axe = null;
+        }
         // Un permanente no se acaba (§4).
         if (o != null && o.keep == null && --o.left <= 0) q.orders.remove(o);
         final item = c['item'] as String? ?? '';
@@ -471,6 +577,16 @@ class StationState {
           build.revision++;
         }
         if (n > 0) q.tray[item] = (q.tray[item] ?? 0) + n;
+      case 'est_hacha':
+        // La leñera toma un hacha del cofre de al lado (la gente leña con
+        // hacha, §4.1).
+        final q = queueOf(id);
+        final axe = c['ha'] as String? ?? '';
+        build.chests[_int(c['c'])]?.remove(axe, 1);
+        build.revision++;
+        q
+          ..axe = axe
+          ..axeLeft = PostRules.axeUses;
       case 'est_recogida':
         final q = queues[id];
         if (q == null) break;
@@ -535,6 +651,8 @@ class StationState {
       q.unit = StationUnit.fromJson(e['u']);
       q.tray.addAll(_items(e['b']));
       q.heat = _d(e['h']);
+      q.axe = e['ha'] as String?;
+      q.axeLeft = _int(e['hu']);
       for (final w in (e['w'] as List?) ?? const []) {
         if (w is String) q.workers.add(w);
       }

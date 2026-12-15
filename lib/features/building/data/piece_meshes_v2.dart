@@ -128,6 +128,8 @@ bool _buildV2(MeshBuilder b, String id) {
       _stLoom(b);
     case Pieces.yunque:
       _stAnvil(b);
+    case Pieces.lenera:
+      _stWoodpile(b);
     case Pieces.banco:
       _v2Bench(b);
     case Pieces.mesaComer:

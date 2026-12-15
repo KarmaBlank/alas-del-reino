@@ -33,6 +33,7 @@ hay estaciones.
 | Telar | `telar` | madera 6, palo 4, cuerda 3 | Lana y tela: tela, cuerda de lana, alforjas, manto de plumas |
 | Yunque y forja | `yunque` | piedra 6, lingote de hierro 2, madera 2 | Herramientas de hierro (hacha y pico) |
 | Mesa de cantero | `mesa_cantero` | piedra 6, madera 2 | Sillar |
+| Leñera | `lenera` | madera 4, palo 4, piedra 2 | Leña sin ingredientes: un puesto de trabajo (`progresion_y_automatizacion.md` §4.5) |
 | Fogata (cocina) | la fogata de la fase 3 | — | Los platos (`pesca_y_cocina.md`): sin cambios |
 
 - El yunque pide hierro: primero se funde en el horno.

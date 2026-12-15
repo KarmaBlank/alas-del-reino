@@ -110,6 +110,7 @@ import '../../stations/presentation/station_panel.dart';
 import '../../digging/domain/dig_materials.dart';
 import '../../farm/domain/farm_items.dart';
 import '../../farm/presentation/recruit_probe.dart';
+import '../../stations/presentation/posts_probe.dart';
 import '../../farm/presentation/farm_controller.dart';
 import '../../fire/presentation/fire_controller.dart';
 import '../../scenery/presentation/obstacle_debug_view.dart';
@@ -572,6 +573,7 @@ class _WorldPageState extends State<WorldPage> {
       GearPhoto.dir != null ||
       CodicePhoto.dir != null ||
       RecruitProbe.dir != null ||
+      PostsProbe.dir != null ||
       CasasPhoto.dir != null ||
       PuebloPhoto.dir != null ||
       DigController.cavePhotoDir != null ||
@@ -848,7 +850,11 @@ class _WorldPageState extends State<WorldPage> {
                   have: j.have,
                 ),
           ])
-      ..stationRequest = stations.requestFromHelper;
+      ..stationRequest = stations.requestFromHelper
+      ..stationAxe = ((id) {
+        final q = stations.state.queues[id];
+        return q != null && q.hasAxe ? q.axe : null;
+      });
     stations.onDone = _farm.stationDone;
     // Las criaturas que brillan alumbran (`lighting.md`, «Luz de verdad»).
     _camp.lightHooks.add((lights) {
@@ -1003,6 +1009,24 @@ class _WorldPageState extends State<WorldPage> {
         _game.onBuildFrame = (dt) {
           previous?.call(dt);
           photo.frame(dt);
+        };
+      });
+    }
+    if (PostsProbe.dir != null) {
+      final probe = PostsProbe(
+        game: _game,
+        farm: _farm,
+        building: _building,
+        stations: _stations,
+      );
+      var hooked = false;
+      _camp.frameHooks.add((_) {
+        if (hooked) return;
+        hooked = true;
+        final previous = _game.onBuildFrame;
+        _game.onBuildFrame = (dt) {
+          previous?.call(dt);
+          probe.frame(dt);
         };
       });
     }
@@ -2933,5 +2957,6 @@ CraftStation? _craftKind(Station s) => switch (s) {
       Station.kiln => CraftStation.kiln,
       Station.loom => CraftStation.loom,
       Station.anvil => CraftStation.anvil,
+      Station.woodpile => CraftStation.woodpile,
       _ => null,
     };

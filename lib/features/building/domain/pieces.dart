@@ -78,6 +78,10 @@ enum PieceUse {
   /// Yunque y forja: herramientas de hierro (`estaciones.md` §1).
   anvil,
 
+  /// Leñera: un puesto de trabajo que da madera
+  /// (`progresion_y_automatizacion.md` §4, fase B).
+  woodpile,
+
   /// Puerta con hoja: E la abre y la cierra; cerrada no deja pasar
   /// (`construccion.md` §7.3).
   door,
@@ -250,6 +254,9 @@ abstract final class Pieces {
   /// Estaciones nuevas (`estaciones.md` §1).
   static const telar = 'telar';
   static const yunque = 'yunque';
+
+  /// El puesto de la leñera (`progresion_y_automatizacion.md` §4).
+  static const lenera = 'lenera';
 
   /// Las piezas de cobre (`estaciones.md` §2.2, `construccion.md` §5.4).
   static const farolCobre = 'farol_cobre';
@@ -729,6 +736,17 @@ abstract final class Pieces {
       radius: 0.1,
       height: 0.12,
       use: PieceUse.anvil,
+      categoryOverride: PieceCategory.furniture,
+    ),
+    // Tajo con hacha y leña apilada: ahí trabajan las que leñan.
+    PieceDef(
+      lenera,
+      'Leñera',
+      Snap.free,
+      {'madera': 4, 'palo': 4, 'piedra': 2},
+      radius: 0.12,
+      height: 0.1,
+      use: PieceUse.woodpile,
       categoryOverride: PieceCategory.furniture,
     ),
     // De cobre (`construccion.md` §5.4): el farol alumbra como el de

@@ -28,6 +28,7 @@ import 'features/building/presentation/building_controller.dart';
 import 'features/stations/presentation/station_controller.dart';
 import 'features/digging/presentation/dig_controller.dart';
 import 'features/farm/presentation/recruit_probe.dart';
+import 'features/stations/presentation/posts_probe.dart';
 import 'features/camp/presentation/flora_photo.dart';
 import 'features/camp/presentation/piedra_photo.dart';
 import 'features/villages/presentation/casas_photo.dart';
@@ -450,6 +451,13 @@ Future<void> main(List<String> args) async {
   final recruit = args.indexOf('--prueba-recluta');
   if (recruit >= 0 && recruit + 1 < args.length) {
     RecruitProbe.dir = args[recruit + 1];
+    TestMode.on = true;
+  }
+  // `--prueba-puestos <carpeta>`: la leñera, los hornos y la cadena de la
+  // fase B (`progresion_y_automatizacion.md` §4).
+  final posts = args.indexOf('--prueba-puestos');
+  if (posts >= 0 && posts + 1 < args.length) {
+    PostsProbe.dir = args[posts + 1];
     TestMode.on = true;
   }
   // `--prueba-aplanar [carpeta]`: nivela una ladera de pasto con el pico,
