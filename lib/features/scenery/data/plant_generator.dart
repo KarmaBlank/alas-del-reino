@@ -243,7 +243,7 @@ _Spec _specFor(PlantKind kind, math.Random rng, int variant) {
         blob: 0, blobFlat: 0.3, minBranch: 0.05,
         // §17: verde vivo algo más hondo y frío que la hoja ancha.
         // §25: verde hondo, menos frío.
-        dark: hue(Vector3(0.016, 0.12, 0.035)), light: hue(Vector3(0.13, 0.56, 0.14)),
+        dark: hue(Vector3(0.03, 0.2, 0.06)), light: hue(Vector3(0.18, 0.66, 0.2)),
         bark: Vector3(0.3, 0.11, 0.06),
         // §25: rectos (≤ 3°); el torcido apenas.
         lean: crooked ? 0.03 : 0.01, twist: crooked ? 0.05 : 0.02,
@@ -282,7 +282,7 @@ _Spec _specFor(PlantKind kind, math.Random rng, int variant) {
         attractors: 0, step: 0, influence: 0, kill: 0,
         blob: 0.36 * h, blobFlat: 0.8, minBranch: 0,
         // §25: densos y oscuros, como la referencia.
-        dark: hue(Vector3(0.012, 0.09, 0.03)), light: hue(Vector3(0.1, 0.46, 0.1)),
+        dark: hue(Vector3(0.03, 0.18, 0.06)), light: hue(Vector3(0.18, 0.6, 0.18)),
         bark: Vector3(0.2, 0.15, 0.1),
       );
     case PlantKind.fern:
@@ -454,8 +454,15 @@ class _Grower {
         // §24.3: las matas con más racimos chicos (antes 50 de 0,85).
         // §25: menos racimos de tarjeta y más chicos (la textura de
         // hojitas en el borde); el volumen lo dan las bolitas.
-        // Matas: muchas hojitas chicas sobre la cáscara (textura fina).
-        fine.append(_clusterCards(tree ? 60 : 105, s.card * (tree ? 0.7 : 0.45)));
+        // §25 (técnica del dueño): las matas, una esfera de rosetas de
+        // hojas recortadas (se ve cada hoja) sobre un domo oscuro; el boj
+        // (redonda) denso de rosetas chicas, la de bayas con menos y más
+        // grandes.
+        fine.append(tree
+            ? _clusterCards(60, s.card * 0.7)
+            : _clusterCards(kind == PlantKind.roundBush ? 90 : 55,
+                s.crownRadii.x * (kind == PlantKind.roundBush ? 0.36 : 0.48),
+                shape: LeafShape.rosette));
         coarse.append(_clusterCards(tree ? 16 : 5, s.card * (tree ? 1.6 : 1.5)));
     }
     final berries = kind == PlantKind.berryBush;
@@ -1036,7 +1043,7 @@ class _Grower {
           : (coarse ? 5 : (puffs ? 6 : (bushy ? 10 : (kind.isTree ? 8 : 6))));
       final k = bl.core
           ? 0.9
-          : (bl.curtain ? 0.85 : (puffs ? 0.66 : (bushy ? 0.8 : 0.78)));
+          : (bl.curtain ? 0.85 : (puffs ? 0.66 : (bushy ? 0.72 : 0.78)));
       final r = bl.r * k;
       if (bl.curtain && coarse) {
         r.x *= 1.35;
@@ -1156,7 +1163,8 @@ class _Grower {
 
   /// Copa de hoja ancha (o mata): [count] racimos de medio lado [size]
   /// sobre la superficie de las masas (el núcleo, pocos).
-  MeshArrays _clusterCards(int count, double size) {
+  MeshArrays _clusterCards(int count, double size,
+      {int shape = LeafShape.cluster}) {
     final b = MeshBuilder();
     if (_blobs.isEmpty) return b.build();
     final weights = [
@@ -1197,7 +1205,7 @@ class _Grower {
         final face = (bl.core ? _sphereNormal(p) : bl.normalAt(p)) +
             _randomDir() * 0.35;
         final k = 0.8 + 0.4 * rng.nextDouble();
-        _card(b, p, face, size * k, size * k, LeafShape.cluster, mass: bl);
+        _card(b, p, face, size * k, size * k, shape, mass: bl);
       }
       placed++;
     }
@@ -1286,12 +1294,12 @@ class _Grower {
       // El lomo: baja ~30° hacia la punta (desde el costado se ve la cara
       // de arriba, clara; de plano solo se veía la de abajo).
       final ridge = [
-        base + out * (0.04 * len) + upY * (0.05 * len),
-        base + out * (0.52 * len) - upY * (0.2 * len),
-        base + out * (0.98 * len) - upY * (0.52 * len),
+        base + out * (0.0 * len) + upY * (0.06 * len),
+        base + out * (0.58 * len) - upY * (0.2 * len),
+        base + out * (1.12 * len) - upY * (0.55 * len),
       ];
-      // Angosta junto al tronco, ancha afuera (el abanico).
-      const half = [0.1, 0.33, 0.3];
+      // La rama de agujas: angosta junto al tronco, ancha al medio.
+      const half = [0.22, 0.42, 0.3];
       const along = [-1.0, 0.0, 1.0];
       // Oclusión: hondo junto al tronco, claro en la punta.
       const shade = [0.25, 0.7, 1.0];
@@ -1309,9 +1317,14 @@ class _Grower {
         if (fn.y < 0) fn = -fn;
         for (final under in const [false, true]) {
           int put(Vector3 p, int i, double cv, double drop) {
-            final (uu, vv) = leafUv(along[i], cv, LeafShape.fan, fs);
+            final (uu, vv) = leafUv(along[i], cv, LeafShape.sprig, fs);
+            // §25 (técnica del dueño): normal transferida del cono de la
+            // copa (luz suave y continua) con algo del pliegue.
+            final radial = Vector3(p.x - base.x, 0, p.z - base.z);
+            final cone = (radial.length2 > 1e-8 ? radial.normalized() : out) +
+                upY * 0.55;
             if (!under) {
-              final n = (fn * 0.6 + upY * 0.2 + _sphereNormal(p) * 0.2)
+              final n = (cone.normalized() * 0.5 + fn * 0.3 + upY * 0.2)
                 ..normalize();
               // La cara de arriba, clara y cálida (le da el sol); junto al
               // tronco, tapada por el piso de encima, más honda.

@@ -208,8 +208,9 @@ class BosquePhoto {
           }
           final hb = math.max(b.height, 0.5);
           final look = b.base + b.up * (hb * 0.4);
-          _frame(game, 'arbusto', _spotAt(game, b.base, b.up, 0.6, hb * 3 + 1.2,
-              look: look, lift: hb * 0.9) + b.up * (hb * 0.9), look);
+          _frame(game, 'arbusto', _spotAt(game, b.base, b.up, 0.6, hb * 2 + 0.9,
+              look: look, lift: hb * 0.8, bushGap: hb * 1.5) +
+              b.up * (hb * 0.8), look);
           if (t > 3.5) _shot('arbustos_cerca');
         } else if (t < 8) {
           if (r == null) {
@@ -284,7 +285,7 @@ class BosquePhoto {
   /// sobre el lugar hasta [look].
   vm.Vector3 _spotAt(WorldGame game, vm.Vector3 at, vm.Vector3 up,
       double angle, double dist,
-      {vm.Vector3? look, double lift = 0, double skip = 1.5}) {
+      {vm.Vector3? look, double lift = 0, double skip = 1.5, double bushGap = 2.5}) {
     final a = _tangent(up), b = up.cross(a).normalized();
     // Más lejos si de cerca no hay lugar (un bosque cerrado); si nada
     // sirve, el lugar con más aire alrededor.
@@ -299,7 +300,7 @@ class BosquePhoto {
           room = free;
           roomy = p;
         }
-        if (!_clear(game, p)) continue;
+        if (!_clear(game, p, bushGap: bushGap)) continue;
         final g = _ground(game, p);
         if (look == null || _seen(g + up * lift, look, at, skip: skip)) return g;
       }
@@ -337,14 +338,14 @@ class BosquePhoto {
     return best;
   }
 
-  bool _clear(WorldGame game, vm.Vector3 p) {
+  bool _clear(WorldGame game, vm.Vector3 p, {double bushGap = 2.5}) {
     if (game.flightWorld.isWater(p.normalized())) return false;
     for (final n in _trees?.near(p, 6) ?? const <ResourceNode>[]) {
       // Ni pegado a un tronco ni bajo una copa (~3 u de radio).
       if (n.kind == NodeKind.tree && n.base.distanceTo(p) < 4.5) {
         return false;
       }
-      if (n.kind == NodeKind.bush && n.base.distanceTo(p) < 2.5) {
+      if (n.kind == NodeKind.bush && n.base.distanceTo(p) < bushGap) {
         return false;
       }
       if (n.kind == NodeKind.rock && n.base.distanceTo(p) < n.scale + 0.8) {

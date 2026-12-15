@@ -420,6 +420,37 @@ fragment {
     }
     float t = x * 0.5 + 0.5;
     float w;
+    if (shape > 4.5) {
+      // §25 Roseta: 6–10 hojas en punta que salen del centro, con huecos
+      // entre ellas (se ve cada hoja).
+      float r = length(vec2(x, y));
+      if (r < 0.14) return true;
+      float k = 6.0 + floor(s * 5.0);
+      float seg = 6.283185 / k;
+      float a = mod(atan(y, x) + s * 6.283185, 6.283185);
+      float id = floor(a / seg + 0.5);
+      float d = a - id * seg;
+      id = mod(id, k);
+      float L = 0.78 + 0.22 * fract(sin(id * 12.9898 + s * 78.233) * 43758.5453);
+      float q = r / L;
+      if (q > 1.0 || cos(d) < 0.0) return false;
+      float hw = 0.34 * L * pow(sin(3.141593 * q), 0.75);
+      return abs(r * sin(d)) < hw * 1.0;
+    }
+    if (shape > 3.5) {
+      // §25 Rama de pino: nervio central y muchas agujas sueltas que
+      // apuntan hacia afuera y a la punta, con huecos entre ellas.
+      float ay = abs(y);
+      float env = 0.95 * pow(sin(3.141593 * clamp(t * 0.92 + 0.04, 0.0, 1.0)), 0.55) *
+          (1.0 - 0.35 * t * t);
+      if (ay > env) return false;
+      if (ay < 0.07) return true;
+      float u2 = t * 5.5 - ay * 4.4 + s * 3.0;
+      float id = floor(u2);
+      float len = 0.55 + 0.45 * fract(sin(id * 12.9898 + s * 78.233) * 43758.5453);
+      if (ay > env * len) return false;
+      return fract(u2) < 0.62 + 0.2 * (1.0 - ay);
+    }
     if (shape < 1.5) {
       w = 0.75 * (1.0 - pow(t, 2.2)) * (0.7 + 0.3 * abs(sin(x * 14.0 + s * 6.283)));
     } else if (shape < 2.5) {

@@ -472,13 +472,13 @@ void main() {
       }
     });
 
-    test('los pinos llevan frondas en abanico (§25)', () {
+    test('los pinos llevan ramas de agujas recortadas (§25)', () {
       final m = buildPlant(PlantKind.pine, config.seed, 0).lod0;
       var fans = 0;
       for (var i = 0; i < m.vertexCount; i++) {
         final shape = ((m.uvs[i * 2 + 1] + 2) / 4).floor();
         if ((m.colors[i * 4 + 3] - SurfaceMark.leaves).abs() < 0.01 &&
-            shape == LeafShape.fan) {
+            shape == LeafShape.sprig) {
           fans++;
         }
       }

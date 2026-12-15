@@ -45,6 +45,13 @@ abstract final class LeafShape {
   /// Piso de pino en abanico o pluma (§17): angosto en la base, ancho
   /// afuera, con dientes de sierra que apuntan a la punta.
   static const fan = 3;
+
+  /// Rama de pino (§25): nervio central y muchas agujas sueltas con
+  /// huecos entre ellas.
+  static const sprig = 4;
+
+  /// Roseta (§25): 6–10 hojas en punta desde el centro, con huecos.
+  static const rosette = 5;
 }
 
 /// Variantes de recorte por forma (se guardan en el uv).
@@ -75,6 +82,39 @@ bool leafKeeps(double u, double v) {
   }
   // A lo largo de x: de la base (−1) a la punta (1).
   final t = x * 0.5 + 0.5;
+  double hash(double id) {
+    final h = math.sin(id * 12.9898 + s * 78.233) * 43758.5453;
+    return h - h.floorToDouble();
+  }
+
+  if (shape > 4.5) {
+    final r = math.sqrt(x * x + y * y);
+    if (r < 0.14) return true;
+    final k = 6 + (s * 5).floorToDouble();
+    final seg = 2 * math.pi / k;
+    final a = (math.atan2(y, x) + s * 2 * math.pi) % (2 * math.pi);
+    var id = (a / seg + 0.5).floorToDouble();
+    final d = a - id * seg;
+    id = id % k;
+    final l = 0.78 + 0.22 * hash(id);
+    final q = r / l;
+    if (q > 1 || math.cos(d) < 0) return false;
+    final hw = 0.34 * l * math.pow(math.sin(math.pi * q), 0.75);
+    return (r * math.sin(d)).abs() < hw;
+  }
+  if (shape > 3.5) {
+    final ay = y.abs();
+    final env = 0.95 *
+        math.pow(math.sin(math.pi * (t * 0.92 + 0.04).clamp(0.0, 1.0)), 0.55) *
+        (1 - 0.35 * t * t);
+    if (ay > env) return false;
+    if (ay < 0.07) return true;
+    final u2 = t * 5.5 - ay * 4.4 + s * 3;
+    final id = u2.floorToDouble();
+    final len = 0.55 + 0.45 * hash(id);
+    if (ay > env * len) return false;
+    return u2 - id < 0.62 + 0.2 * (1 - ay);
+  }
   if (shape < 1.5) {
     final w = 0.75 * (1 - math.pow(t, 2.2)) *
         (0.7 + 0.3 * math.sin(x * 14 + s * 6.283).abs());
