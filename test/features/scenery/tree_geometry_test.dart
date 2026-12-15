@@ -41,7 +41,7 @@ void main() {
         expect(t.lod1.mesh.triangleCount, lessThanOrEqualTo(treeBudget.lod1));
         final copa0 = t.lod0.part('copa'), copa1 = t.lod1.part('copa');
         expect(copa0.triangles % 6, 0);
-        expect(copa0.triangles ~/ 6, inInclusiveRange(25, 40));
+        expect(copa0.triangles ~/ 6, inInclusiveRange(25, 80));
         expect(copa1.triangles ~/ 6, lessThan(copa0.triangles ~/ 6));
         final uv = t.lod0.mesh.uvs;
         for (var i = copa0.start; i < copa0.end; i++) {

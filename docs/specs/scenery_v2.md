@@ -1336,7 +1336,17 @@ gruesos por Leonardo):
 - **Planos:** 6 triángulos (el octógono de la mata), repartidos por la
   mitad de afuera de cada masa (Fibonacci) a 0,7 de su radio, mirando
   afuera de la masa con tope de cielo; cantidad por masa según radio²
-  (al menos 3) y recortada al tope del nivel.
+  (al menos 3).
+- **Hojas en cada rama** (el dueño: «cada rama tiene algo de hojas»):
+  puntos cada 0,5 u por todas las ramas de la copa desde 0,8 × su pie
+  (no los pegados al tronco). Con el tope que queda se ponen matas un 22 %
+  más chicas en el punto más lejano de todo plano ya puesto, una tras
+  otra (los huecos más grandes primero), hasta el tope o hasta que el
+  hueco mayor sea < 0,45 de una mata. Así ninguna rama queda pelada, las
+  masas se pisan y salen masas chicas en el borde y abajo.
+- **Madera más liviana** para dejarle tope a las hojas: ramas de 3 lados
+  (4 solo si r > 0,16), anillos solo donde dobla > 22°, cada rama madre
+  dibujada hasta el borde de su masa.
 - **Color:** alto en la copa y afuera de la masa → lima amarillento
   (×1,14; 1,1; 0,78); abajo y adentro → verde azulado oscuro (×0,54;
   0,66; 0,78); tinte propio por masa (±8 %). Luz: normal de la masa
@@ -1344,8 +1354,8 @@ gruesos por Leonardo):
 - **Planos de canto:** el shader los disuelve por ángulo con un patrón
   fijo de pantalla (se ven si |n·v| > 0,35, nada bajo 0,12, con la
   normal de cara). Gratis: es el mismo alpha-test.
-- LOD0 **497–516** triángulos (36 planos + madera ~280); LOD1 **120**
-  (14 planos + tronco).
+- LOD0 **596–600** triángulos (63–68 planos = 378–408 + madera
+  ~190–220); LOD1 **120** (16 planos + tronco).
 - Sobredibujo en la foto de frente (fragmentos de planos / píxeles de
-  copa): 2,8× (LOD0) y 2,9× (LOD1). Con alpha-test es costo de píxel
+  copa): 3,2× (LOD0) y 2,5× (LOD1). Tope acordado: avisar si pasa de 4×. Con alpha-test es costo de píxel
   (prepase de profundidad incluido): se mide con medir.ps1 en el juego.
