@@ -109,11 +109,11 @@ bool leafKeeps(double u, double v) {
         (1 - 0.35 * t * t);
     if (ay > env) return false;
     if (ay < 0.07) return true;
-    final u2 = t * 5.5 - ay * 4.4 + s * 3;
+    final u2 = t * 3.6 - ay * 3.0 + s * 3;
     final id = u2.floorToDouble();
-    final len = 0.55 + 0.45 * hash(id);
+    final len = 0.7 + 0.3 * hash(id);
     if (ay > env * len) return false;
-    return u2 - id < 0.62 + 0.2 * (1 - ay);
+    return u2 - id < 0.78 + 0.12 * (1 - ay);
   }
   if (shape < 1.5) {
     final w = 0.75 * (1 - math.pow(t, 2.2)) *

@@ -243,8 +243,10 @@ _Spec _specFor(PlantKind kind, math.Random rng, int variant) {
         blob: 0, blobFlat: 0.3, minBranch: 0.05,
         // §17: verde vivo algo más hondo y frío que la hoja ancha.
         // §25: verde hondo, menos frío.
-        dark: hue(Vector3(0.03, 0.2, 0.06)), light: hue(Vector3(0.18, 0.66, 0.2)),
-        bark: Vector3(0.3, 0.11, 0.06),
+        // §25 (la foto del dueño): verde grisáceo apagado y suave.
+        dark: hue(Vector3(0.08, 0.19, 0.1)), light: hue(Vector3(0.34, 0.55, 0.3)),
+        // Tronco gris pardo oscuro (no rojizo).
+        bark: Vector3(0.34, 0.27, 0.21),
         // §25: rectos (≤ 3°); el torcido apenas.
         lean: crooked ? 0.03 : 0.01, twist: crooked ? 0.05 : 0.02,
       );
@@ -282,7 +284,7 @@ _Spec _specFor(PlantKind kind, math.Random rng, int variant) {
         attractors: 0, step: 0, influence: 0, kill: 0,
         blob: 0.36 * h, blobFlat: 0.8, minBranch: 0,
         // §25: densos y oscuros, como la referencia.
-        dark: hue(Vector3(0.03, 0.18, 0.06)), light: hue(Vector3(0.18, 0.6, 0.18)),
+        dark: hue(Vector3(0.03, 0.16, 0.06)), light: hue(Vector3(0.36, 0.74, 0.2)),
         bark: Vector3(0.2, 0.15, 0.1),
       );
     case PlantKind.fern:
@@ -423,7 +425,8 @@ class _Grower {
           minRadius: kind == PlantKind.dryBush ? s.minBranch * 3 : s.trunkRadius * 0.45,
           max: 8));
     }
-    if (kind.isTree) {
+    // §25: el pino sin raíces a la vista (solo el fuste oscuro).
+    if (kind.isTree && kind != PlantKind.pine) {
       fine.append(_roots(coarse: false));
       coarse.append(_roots(coarse: true));
     }
@@ -460,8 +463,8 @@ class _Grower {
         // grandes.
         fine.append(tree
             ? _clusterCards(60, s.card * 0.7)
-            : _clusterCards(kind == PlantKind.roundBush ? 90 : 55,
-                s.crownRadii.x * (kind == PlantKind.roundBush ? 0.36 : 0.48),
+            : _clusterCards(kind == PlantKind.roundBush ? 80 : 60,
+                s.crownRadii.x * (kind == PlantKind.roundBush ? 0.4 : 0.46),
                 shape: LeafShape.rosette));
         coarse.append(_clusterCards(tree ? 16 : 5, s.card * (tree ? 1.6 : 1.5)));
     }
@@ -716,7 +719,7 @@ class _Grower {
         final f = (ys.last - y0) / (y1 - y0);
         ys.add(ys.last + g * radiusAt(f));
       }
-      if (ys.length <= 18) break;
+      if (ys.length <= 16) break;
     }
     final stretch = (y1 - y0) / (ys[ys.length - 1] - y0);
     final tiers = ys.length;
@@ -732,7 +735,8 @@ class _Grower {
       }
       _pineTierLevels.add((y, rt, at));
       final base = _at(at);
-      final n = f > 0.6 ? 6 : 8;
+      // §25: muchas frondas angostas por piso (el ritmo de V).
+      final n = f > 0.65 ? 8 : 11;
       turn += math.pi / n;
       for (var k = 0; k < n; k++) {
         final a = turn + (k + 0.1 * (rng.nextDouble() - 0.5)) * 2 * math.pi / n;
@@ -1205,7 +1209,17 @@ class _Grower {
         final face = (bl.core ? _sphereNormal(p) : bl.normalAt(p)) +
             _randomDir() * 0.35;
         final k = 0.8 + 0.4 * rng.nextDouble();
-        _card(b, p, face, size * k, size * k, shape, mass: bl);
+        if (shape == LeafShape.rosette) {
+          // §25: claroscuro por hoja: cada roseta con su luz (la de arriba
+          // clara, la de abajo honda) y un degradé fuerte de arriba abajo.
+          final c = s.crownCenter, r = s.crownRadii;
+          final hy = ((p.y - (c.y - r.y)) / (2 * r.y)).clamp(0.0, 1.0);
+          _card(b, p, face, size * k, size * k, shape,
+              lightN: face.normalized(),
+              local: (hy * 1.2 - 0.15 + 0.2 * rng.nextDouble()).clamp(0.0, 1.0));
+        } else {
+          _card(b, p, face, size * k, size * k, shape, mass: bl);
+        }
       }
       placed++;
     }
@@ -1294,12 +1308,15 @@ class _Grower {
       // El lomo: baja ~30° hacia la punta (desde el costado se ve la cara
       // de arriba, clara; de plano solo se veía la de abajo).
       final ridge = [
-        base + out * (0.0 * len) + upY * (0.06 * len),
+        // Arranca apenas afuera del eje: si la caja de la fronda abarca el
+        // tronco, la tala toma sus tramos por ramitas sueltas de la copa.
+        base + out * (0.05 * len + 0.25) + upY * (0.06 * len),
         base + out * (0.58 * len) - upY * (0.2 * len),
         base + out * (1.12 * len) - upY * (0.55 * len),
       ];
-      // La rama de agujas: angosta junto al tronco, ancha al medio.
-      const half = [0.22, 0.42, 0.3];
+      // §25: fronda angosta en pluma o flecha: fina junto al tronco,
+      // algo más ancha al medio y en punta.
+      const half = [0.1, 0.24, 0.07];
       const along = [-1.0, 0.0, 1.0];
       // Oclusión: hondo junto al tronco, claro en la punta.
       const shade = [0.25, 0.7, 1.0];
@@ -1334,7 +1351,11 @@ class _Grower {
             }
             final n = (-fn * 0.6 - upY * 0.2 + _sphereNormal(p) * 0.2)
               ..normalize();
-            return b.vertex(p, n, _leafColor(p, local: 0.0) * (0.5 + 0.2 * shade[i]),
+            // La cara de abajo, más clara arriba (los pisos altos se ven
+            // desde abajo y no deben ser una columna oscura).
+            final hy = (p.y / s.height).clamp(0.0, 1.0);
+            return b.vertex(p, n,
+                _leafColor(p, local: 0.3 + 0.4 * hy) * (0.6 + 0.15 * shade[i] + 0.2 * hy),
                 SurfaceMark.leaves, u: uu, v: vv);
           }
 
@@ -1350,33 +1371,8 @@ class _Grower {
         }
       }
     }
-    // El alma: un cono oscuro alrededor del tronco, de piso a piso, para
-    // que entre los mechones no se vea el cielo ni el tronco pelado.
-    if (_pineTierLevels.length > 1) {
-      const sides = 6;
-      final rings = <List<int>>[];
-      for (final (y, rt, at) in _pineTierLevels) {
-        final c = _at(at);
-        final ring = <int>[];
-        for (var k = 0; k < sides; k++) {
-          final a = (k + 0.5 * rings.length) * 2 * math.pi / sides;
-          final out = Vector3(math.cos(a), 0, math.sin(a));
-          final p = Vector3(c.x, y - 0.3 * rt, c.z) + out * (0.28 * rt);
-          final n = (out + upY * 0.3)..normalize();
-          ring.add(b.vertex(p, n, _leafColor(p, local: 0.0) * 0.4,
-              SurfaceMark.leaves, u: u, v: v));
-        }
-        rings.add(ring);
-      }
-      for (var r = 0; r + 1 < rings.length; r++) {
-        for (var k = 0; k < sides; k++) {
-          final k1 = (k + 1) % sides;
-          b
-            ..triangle(rings[r][k], rings[r + 1][k], rings[r][k1])
-            ..triangle(rings[r][k1], rings[r + 1][k], rings[r + 1][k1]);
-        }
-      }
-    }
+    // §25: sin alma: entre las frondas se ve el tronco (el cono oscuro
+    // de antes se leía como una columna).
     // La punta: un pico angosto del último piso a la cima del tronco.
     final h = s.height;
     final top = _pineTrunkTop >= 0 ? _at(_pineTrunkTop) : Vector3(0, 0.9 * h, 0);
@@ -1567,7 +1563,8 @@ class _Grower {
       for (var step = 0; step < 60 && _field(p.x, p.y, p.z) < 0; step++) {
         p += dir * 0.02;
       }
-      const r = 0.045;
+      // Chiquitas (de lejos, puntitos; no cuadrados).
+      const r = 0.028;
       final first = b.vertexCount;
       final axes = [
         Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 1, 0),

@@ -424,11 +424,11 @@ fragment {
           (1.0 - 0.35 * t * t);
       if (ay > env + grow) return false;
       if (ay < 0.07 + grow) return true;
-      float u2 = t * 5.5 - ay * 4.4 + s * 3.0;
+      float u2 = t * 3.6 - ay * 3.0 + s * 3.0;
       float id = floor(u2);
-      float len = 0.55 + 0.45 * fract(sin(id * 12.9898 + s * 78.233) * 43758.5453);
+      float len = 0.7 + 0.3 * fract(sin(id * 12.9898 + s * 78.233) * 43758.5453);
       if (ay > env * len + grow) return false;
-      return fract(u2) < mix(1.0, 0.62 + 0.2 * (1.0 - ay), detail) + grow;
+      return fract(u2) < mix(1.0, 0.78 + 0.12 * (1.0 - ay), detail) + grow;
     }
     if (shape < 1.5) {
       w = 0.75 * (1.0 - pow(t, 2.2)) * mix(0.89, (0.7 + 0.3 * abs(sin(x * 14.0 + s * 6.283))), detail);

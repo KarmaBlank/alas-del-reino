@@ -466,9 +466,13 @@ void main() {
             barks++;
           }
         }
-        // El verde manda sobre el rojo (nada de oliva amarillento).
-        expect(g / leaves, greaterThan(2.5 * r / leaves), reason: k.name);
-        expect(br / barks, greaterThan(2.0 * bg / barks), reason: k.name);
+        // El verde manda sobre el rojo (nada de oliva amarillento). El
+        // pino (§25, la foto del dueño): verde grisáceo apagado y tronco
+        // gris pardo, no rojizo.
+        final pine = k == PlantKind.pine;
+        expect(g / leaves, greaterThan((pine ? 1.4 : 2.5) * r / leaves), reason: k.name);
+        expect(br / barks, greaterThan((pine ? 1.1 : 2.0) * bg / barks), reason: k.name);
+        if (pine) expect(br / barks, lessThan(1.6 * bg / barks), reason: k.name);
       }
     });
 

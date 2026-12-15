@@ -192,8 +192,9 @@ class BosquePhoto {
           // Como la foto del dueño (§25): un pino entero, de costado, con
           // la cámara a media altura.
           final look = p.base + p.up * (h * 0.45);
-          _frame(game, 'pino_ref', _spotAt(game, p.base, p.up, 2.4, h * 1.9,
-                  look: look, lift: h * 0.4) + p.up * (h * 0.4), look);
+          // Como la referencia: a media altura del pino y de lejos.
+          _frame(game, 'pino_ref', _spotAt(game, p.base, p.up, 2.4, h * 2.6,
+                  look: look, lift: h * 0.5) + p.up * (h * 0.5), look);
           if (t > 15.5) _shot('pino_referencia');
         } else {
           _next(2);
@@ -208,7 +209,7 @@ class BosquePhoto {
           }
           final hb = math.max(b.height, 0.5);
           final look = b.base + b.up * (hb * 0.4);
-          _frame(game, 'arbusto', _spotAt(game, b.base, b.up, 0.6, hb * 2 + 0.9,
+          _frame(game, 'arbusto', _spotAt(game, b.base, b.up, 0.6, hb * 1.6 + 0.6,
               look: look, lift: hb * 0.8, bushGap: hb * 1.5) +
               b.up * (hb * 0.8), look);
           if (t > 3.5) _shot('arbustos_cerca');
