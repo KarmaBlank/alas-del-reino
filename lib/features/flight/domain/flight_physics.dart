@@ -461,7 +461,16 @@ class FlightPhysics {
           (s.position + s.forward * FootMomentum.slopeProbe).normalized());
       target *= FootMomentum.slopeScale((ahead - here) / FootMomentum.slopeProbe);
     }
-    if (s.inWater) target *= t.swimFactor;
+    if (s.inWater) {
+      // A pie (`pesca_y_cocina.md` §5.4.2): bajo la rodilla casi igual,
+      // vadeando más lento y nadando como siempre.
+      // Solo el viajero vadea (§5.4.2); las monturas, como siempre.
+      target *= !t.freeSwim || s.stance == WaterStance.swim
+          ? t.swimFactor
+          : (s.stance == WaterStance.wade
+              ? WadeRule.wadeSpeed
+              : WadeRule.shallowSpeed);
+    }
     target *= groundSpeedScale;
     if (mom) {
       // El derrape: al girar, la velocidad vieja que ya no va hacia
@@ -558,14 +567,18 @@ class FlightPhysics {
     } else {
       s.inWater = world.isWater(dir);
       s.afloat = false;
+      if (t.freeSwim && t.swimDepth > 0) _wade(s, moved, dt);
       if (s.inWater && t.swimDepth > 0) {
-        // Hundido hasta el pecho en agua honda; en agua baja, por el
+        // Hundido hasta el pecho nadando; caminando o vadeando, por el
         // fondo. Entre una y otra, un resorte (`pesca_y_cocina.md` §5.4).
+        // Nadar o no lo decide el vadeo, con histéresis (§5.4.2): una
+        // sola muestra hacía saltitos en una orilla despareja.
         final floor = world.floorRadius(dir) + t.groundOffset;
         final float = surface + t.groundOffset - t.swimDepth;
-        s.afloat = float > floor;
+        // Las monturas siguen flotando con el agua sobre su altura de nado.
+        s.afloat = t.freeSwim ? s.stance == WaterStance.swim : float > floor;
         final cur = moved.length;
-        final want = math.max(floor, float);
+        final want = s.afloat ? math.max(floor, float) : floor;
         s.position = dir * math.max(floor, cur + (want - cur) * _ease(8, dt));
       } else {
         s.position = dir * (surface + t.groundOffset);
@@ -970,6 +983,22 @@ class FlightPhysics {
   /// resorte a la pedida, en 3D: [FlightInput.walk] (con la mirada) por
   /// la rapidez, C baja y Espacio sube; sin nada, sube despacio. Al
   /// llegar a la superficie vuelve a flotar, sin salir disparado.
+  /// Caminar, vadear o nadar (`pesca_y_cocina.md` §5.4.2): la hondura
+  /// bajo los pies con cinco muestras, suavizada, y el estado con
+  /// histéresis y tiempo mínimo.
+  void _wade(FlightState s, Vector3 at, double dt) {
+    final raw = WadeRule.sample(at, s.forward, (d) {
+      if (!world.isWater(d)) return 0;
+      return world.surfaceRadius(d) - world.floorRadius(d);
+    });
+    final (depth, stance, held) =
+        WadeRule.step(s.wadeDepth, raw, s.stance, s.stanceHeld, dt);
+    s
+      ..wadeDepth = depth
+      ..stance = stance
+      ..stanceHeld = held;
+  }
+
   void _swimFree(FlightState s, FlightInput input, double dt) {
     final t = tuning;
     final up = s.up;
@@ -1037,6 +1066,13 @@ class FlightPhysics {
             (water ? math.max(float, floorHere) : surface + t.groundOffset)
         ..speed = s.speed.clamp(-t.walkSpeed, t.walkSpeed)
         ..climb = 0;
+      if (s.afloat) {
+        // Sale a la superficie nadando (§5.4.2).
+        s
+          ..stance = WaterStance.swim
+          ..stanceHeld = 0
+          ..wadeDepth = surface - world.floorRadius(dir);
+      }
     }
     _reproject(s);
     s.bank += (0 - s.bank) * _ease(4, dt);

@@ -2745,7 +2745,9 @@ class WorldGame {
     } else if (s.tumble > 0) {
       state = '¡Voltereta!';
     } else {
-      state = s.inWater ? 'Nadando' : 'A pie';
+      state = !s.inWater
+          ? 'A pie'
+          : (s.wading ? 'Vadeando' : (s.afloat || mounted ? 'Nadando' : 'A pie'));
     }
     final speed = mounted && !s.isGrounded
         ? s.speed.abs()

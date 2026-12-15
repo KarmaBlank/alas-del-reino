@@ -173,7 +173,9 @@ class MusicController {
       // viajero, del ave o de la montura (más grave si es grande, no más
       // fuerte). Buceando, nada: abajo todo va apagado.
       final stroke = _swim.step(dt,
-          swimming: body.inWater && !body.isDiving,
+          // A pie, solo nadando: vadeando no hay brazadas (§5.4.2 de
+          // `pesca_y_cocina.md`).
+          swimming: !body.isDiving && (s.mounted ? body.inWater : body.afloat),
           speed: speed,
           size: game.onCreature
               ? game.creatureSize

@@ -34,6 +34,7 @@ import 'features/camp/presentation/piedra_photo.dart';
 import 'features/villages/presentation/casas_photo.dart';
 import 'features/villages/presentation/pueblo_photo.dart';
 import 'features/fishing/presentation/nado_photo.dart';
+import 'features/flight/presentation/vadeo_photo.dart';
 import 'features/fishing/presentation/tension_photo.dart';
 import 'features/cooking/presentation/cocina_photo.dart';
 import 'features/flight/presentation/correr_photo.dart';
@@ -345,6 +346,14 @@ Future<void> main(List<String> args) async {
     ComidaClicPhoto.on = args[comida + 1];
     TestMode.on = true;
     ComidaClicPhoto.start();
+  }
+  // `--foto-vadeo <carpeta>`: caminar, vadear y nadar con la espada en la
+  // mano, y la playa a ras del mar (`pesca_y_cocina.md` §5.4.2).
+  final vadeo = args.indexOf('--foto-vadeo');
+  if (vadeo >= 0 && vadeo + 1 < args.length) {
+    VadeoPhoto.dir = args[vadeo + 1];
+    TestMode.on = true;
+    VadeoPhoto.start();
   }
   // `--foto-nado <carpeta>`: flotar, bucear a pie, el oxígeno y el pez a
   // mano (`pesca_y_cocina.md` §5.2–§5.5, §11).
