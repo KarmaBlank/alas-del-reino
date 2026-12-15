@@ -1,0 +1,390 @@
+import 'dart:math' as math;
+
+import 'package:vector_math/vector_math.dart';
+
+import 'branch_skeleton.dart';
+import 'cluster_geometry.dart';
+import 'leaf_geometry.dart';
+import 'mesh_arrays.dart';
+
+/// Topes de triángulos del árbol entero (`scenery_v2.md` §26.4): la meta
+/// del 5× (≤ 37 000 triángulos de árboles por cuadro en el bosque denso).
+const treeBudget = (lod0: 600, lod1: 120);
+
+/// Las partes de la malla, en orden, como rangos de índices (de a 3 por
+/// triángulo): la tala separa tocón, tronco caído y trozos sin regenerar
+/// nada (§26.4).
+class TreePart {
+  const TreePart(this.name, this.start, this.end);
+  final String name;
+
+  /// Rango [start, end) en `indices`.
+  final int start, end;
+  int get triangles => (end - start) ~/ 3;
+}
+
+/// Un nivel de detalle del árbol: la malla y sus partes.
+class TreeLod {
+  TreeLod(this.mesh, this.parts);
+  final MeshArrays mesh;
+  final List<TreePart> parts;
+  TreePart part(String name) => parts.firstWhere((p) => p.name == name);
+}
+
+/// El árbol de hoja matemático (§26.4).
+class TreeMesh {
+  TreeMesh(this.lod0, this.lod1, this.skeleton, this.crownCenter, this.crownRadii);
+  final TreeLod lod0, lod1;
+  final Skeleton skeleton;
+  final Vector3 crownCenter, crownRadii;
+}
+
+/// Arma el árbol de hoja de la [seed] (§26.4):
+///
+/// 1. El esqueleto de §26.3.
+/// 2. **La copa es una sola malla.** En cada punta del esqueleto crece un
+///    racimo de hojas candidatas (la forma de crecer, §26.2), y la prueba
+///    de visibilidad se hace con el árbol entero: una hoja tapada por las
+///    de otros racimos no se dibuja. Se quedan las más expuestas y
+///    repartidas hasta el tope.
+/// 3. **La madera se poda por grosor:** lo que tapa la copa no se dibuja;
+///    el radio de corte sube hasta entrar en el tope. Lados según el
+///    grosor (6 / 4 / 3).
+/// 4. Luz de copa: normal mezclada con la de la envolvente y oscuro por
+///    dentro y abajo (AO por profundidad).
+/// 5. Orden de la malla: tocón, tronco, ramas, raíces, copa.
+TreeMesh buildTree(int seed,
+    {SkeletonParams? params, Vector3? leafColor, int? lod0Budget}) {
+  final s = params ?? SkeletonParams.oak;
+  final sk = growSkeleton(s, seed);
+  final rng = math.Random(seed * 7919 + 13);
+  final green = leafColor ?? Vector3(0.27, 0.55, 0.2);
+  final center = s.crownCenter, radii = s.crownRadii;
+
+  // --- Racimos: las puntas más afuera y más repartidas ----------------
+  // La copa de la referencia son ~10 matas de hojas. Cada punta del
+  // esqueleto es un racimo posible; se eligen por muestreo del punto más
+  // lejano (cobertura pareja) entre las de afuera de la copa: las de
+  // adentro las tapan las demás (la prueba de visibilidad a nivel árbol).
+  Vector3 q(Vector3 p) => Vector3((p.x - center.x) / radii.x,
+      (p.y - center.y) / radii.y, (p.z - center.z) / radii.z);
+  final outer = [
+    for (final i in sk.tips)
+      if (q(sk.nodes[i].p).length > 0.55) sk.nodes[i].p,
+  ];
+  if (outer.isEmpty) outer.addAll([for (final i in sk.tips) sk.nodes[i].p]);
+  List<Vector3> spread(int n) {
+    // Primero la más alta (la copa siempre tiene tope).
+    final out = [outer.reduce((a, b) => a.y > b.y ? a : b)];
+    while (out.length < n && out.length < outer.length) {
+      Vector3? best;
+      var bd = -1.0;
+      for (final p in outer) {
+        final d = out.map((o) => o.distanceTo(p)).reduce(math.min);
+        if (d > bd) {
+          bd = d;
+          best = p;
+        }
+      }
+      out.add(best!);
+    }
+    return out;
+  }
+
+  // Normal de la envolvente en p (afuera de la copa).
+  Vector3 envNormal(Vector3 p) {
+    final v = q(p);
+    final n = Vector3(v.x / radii.x, v.y / radii.y, v.z / radii.z);
+    return n.length2 < 1e-9 ? Vector3(0, 1, 0) : n.normalized();
+  }
+
+  // Una mata: [count] hojas en roseta que miran afuera, se pisan en el
+  // centro (sin hueco) y caen un poco por el borde.
+  List<LeafPlacement> clump(Vector3 tip, int count, double size) {
+    final n = envNormal(tip);
+    final t0 = n.cross(n.y.abs() < 0.9 ? Vector3(0, 1, 0) : Vector3(1, 0, 0))
+      ..normalize();
+    final t1 = n.cross(t0);
+    final turn = rng.nextDouble() * 2 * math.pi;
+    // Un poco hacia el centro: las matas vecinas se pisan.
+    final base = center + (tip - center) * 0.85;
+    return [
+      for (var k = 0; k < count; k++)
+        () {
+          final a = turn + k * 2 * math.pi / count + (rng.nextDouble() - 0.5) * 0.5;
+          final radial = t0 * math.cos(a) + t1 * math.sin(a);
+          // Inclinada hacia afuera de la copa y un poco hacia abajo.
+          // Domo: bien inclinada hacia afuera (se ve también de costado).
+          final axis = (radial + n * 0.75 + Vector3(0, -0.1, 0))..normalize();
+          final up = (n - axis * n.dot(axis))..normalize();
+          final s = size * (0.85 + 0.3 * rng.nextDouble());
+          return LeafPlacement(base - axis * s * 0.35, axis, up, s);
+        }(),
+    ];
+  }
+
+  // Luz de copa (§26.4.4).
+  (Vector3, Vector3) shade(Vector3 p, Vector3 leafN, Vector3 _) {
+    final q = Vector3((p.x - center.x) / radii.x, (p.y - center.y) / radii.y,
+        (p.z - center.z) / radii.z);
+    final depth = q.length.clamp(0.0, 1.0);
+    final env = Vector3(q.x / radii.x, q.y / radii.y, q.z / radii.z)..normalize();
+    final n = (env * 0.65 + leafN * 0.35)..normalize();
+    final h = ((p.y - (center.y - radii.y)) / (2 * radii.y)).clamp(0.0, 1.0);
+    return (n, green * ((0.55 + 0.45 * depth) * (0.78 + 0.22 * h)));
+  }
+
+  final leaf = LeafParams.of(LeafKind.oak);
+  final leaf8 = buildLeaf(leaf.detail(plain: true, samples: 3, widthScale: 1.5),
+      petiole: 0, color: green, rib: const [0, 0.5, 1]);
+  final leaf6 = buildLeaf(leaf.detail(plain: true, samples: 2, widthScale: 1.5),
+      petiole: 0, color: green, rib: const [0, 0.5, 1]);
+
+  TreeLod lod({
+    required int budget,
+    required int woodBudget,
+    required MeshArrays leafMesh,
+    required int perClump,
+    required double size,
+    required bool roots,
+    required int trunkSides,
+  }) {
+    final b = MeshBuilder();
+    final parts = <TreePart>[];
+    _wood(b, sk, parts, woodBudget, roots: roots, trunkSides: trunkSides);
+    final start = b.triangleCount * 3;
+    final leaves = (budget - b.triangleCount) ~/ leafMesh.triangleCount;
+    for (final tip in spread(leaves ~/ perClump)) {
+      for (final p in clump(tip, perClump, size)) {
+        appendLeaf(b, leafMesh, p, shade: shade);
+      }
+    }
+    parts.add(TreePart('copa', start, b.triangleCount * 3));
+    return TreeLod(b.build(), parts);
+  }
+
+  return TreeMesh(
+    // ~10 matas de 5 hojas de 8 triángulos.
+    // (Con más tope, más matas y hojas más chicas: más frondoso.)
+    () {
+      final budget = lod0Budget ?? treeBudget.lod0;
+      final k = math.sqrt(budget / treeBudget.lod0);
+      return lod(budget: budget, woodBudget: (200 * math.min(k, 1.6)).round(),
+          leafMesh: leaf8, perClump: (5 * k).round(), size: 1.8 / math.sqrt(k),
+          roots: true, trunkSides: 6);
+    }(),
+    // ~5 matas de 3 hojas de 6, más grandes (la misma silueta).
+    lod(budget: treeBudget.lod1, woodBudget: 30, leafMesh: leaf6,
+        perClump: 3, size: 2.8, roots: false, trunkSides: 4),
+    sk,
+    center,
+    radii,
+  );
+}
+
+/// Alto del corte de la tala (el tocón queda debajo).
+const stumpHeight = 0.6;
+
+/// La madera podada por grosor, en partes (tocón, tronco, ramas,
+/// raíces). El radio de corte sube hasta que entra en [budget].
+void _wood(MeshBuilder b, Skeleton sk, List<TreePart> parts, int budget,
+    {required bool roots, required int trunkSides}) {
+  final nodes = sk.nodes;
+  // La cadena del tronco: del pie, siempre por el hijo más grueso.
+  final trunk = <int>[0];
+  while (nodes[trunk.last].children.isNotEmpty) {
+    final n = nodes[trunk.last];
+    var main = n.children.first;
+    for (final c in n.children) {
+      if (nodes[c].radius > nodes[main].radius) main = c;
+    }
+    // El tronco termina en la primera horqueta de verdad (el hijo
+    // principal ya no lleva casi todo el grosor): de ahí arriba son ramas.
+    if (n.children.length > 1 && nodes[main].radius < n.radius * 0.85) break;
+    trunk.add(main);
+  }
+  final inTrunk = trunk.toSet();
+  var cut = 0.05;
+  for (var guard = 0; guard < 40; guard++) {
+    final probe = MeshBuilder();
+    _emitWood(probe, sk, trunk, inTrunk, cut, null, roots: roots, trunkSides: trunkSides);
+    if (probe.triangleCount <= budget) break;
+    cut *= 1.12;
+  }
+  _emitWood(b, sk, trunk, inTrunk, cut, parts, roots: roots, trunkSides: trunkSides);
+}
+
+void _emitWood(MeshBuilder b, Skeleton sk, List<int> trunk, Set<int> inTrunk,
+    double cut, List<TreePart>? parts,
+    {required bool roots, required int trunkSides}) {
+  final nodes = sk.nodes;
+  final bark = Vector3(0.36, 0.22, 0.13);
+  Vector3 tint(Vector3 p) => bark * (0.75 + 0.25 * (p.y / 2).clamp(0.0, 1.0));
+  int sidesOf(int i) => inTrunk.contains(i)
+      ? trunkSides
+      : (nodes[i].radius > 0.07 && trunkSides > 4 ? 4 : 3);
+
+  List<int> ring(Vector3 c, Vector3 d, double r, int sides, {double h = 0}) {
+    // h > 0: sección elíptica parada (aleta de raíz) de ancho r y alto h.
+    final Vector3 e1, e2;
+    if (h > 0) {
+      e1 = Vector3(d.z, 0, -d.x)..normalize();
+      e2 = d.cross(e1)..normalize();
+    } else {
+      final t0 = d.x.abs() < 0.9 ? Vector3(1, 0, 0) : Vector3(0, 0, 1);
+      e1 = (t0 - d * d.dot(t0))..normalize();
+      e2 = d.cross(e1)..normalize();
+    }
+    final rh = h > 0 ? h : r;
+    return [
+      for (var k = 0; k < sides; k++)
+        () {
+          final a = k * 2 * math.pi / sides;
+          final o = e1 * (r * math.cos(a)) + e2 * (rh * math.sin(a));
+          final n = (e1 * (math.cos(a) / r) + e2 * (math.sin(a) / rh))..normalize();
+          return b.vertex(c + o, n, tint(c), SurfaceMark.bark);
+        }(),
+    ];
+  }
+
+  void tube(List<int> lo, List<int> hi) {
+    final s = lo.length;
+    for (var k = 0; k < s; k++) {
+      final k1 = (k + 1) % s;
+      b
+        ..triangle(lo[k], lo[k1], hi[k])
+        ..triangle(lo[k1], hi[k1], hi[k]);
+    }
+  }
+
+  void cap(List<int> r, Vector3 at, Vector3 d) {
+    final tip = b.vertex(at, d, tint(at), SurfaceMark.bark);
+    for (var k = 0; k < r.length; k++) {
+      b.triangle(r[k], r[(k + 1) % r.length], tip);
+    }
+  }
+
+  Vector3 dirAt(List<Vector3> chain, int j) {
+    final a = j > 0 ? chain[j] - chain[j - 1] : chain[1] - chain[0];
+    final c = j + 1 < chain.length ? chain[j + 1] - chain[j] : a;
+    return (a.normalized() + c.normalized())..normalize();
+  }
+
+  // Una cadena de nodos como tubo (anillos en cada nodo).
+  void chainTube(List<int> chain, Vector3? from, double? fromR) {
+    final pts = [?from, for (final i in chain) nodes[i].p];
+    final rs = [?fromR, for (final i in chain) nodes[i].radius];
+    final sides = sidesOf(chain.first);
+    List<int>? prev;
+    for (var j = 0; j < pts.length; j++) {
+      final r = ring(pts[j], dirAt(pts, j), rs[j], sides);
+      if (prev != null) tube(prev, r);
+      prev = r;
+    }
+    final last = pts.last, d = dirAt(pts, pts.length - 1);
+    cap(prev!, last + d * rs.last * 1.5, d);
+  }
+
+  void mark(String name, int start) => parts?.add(TreePart(name, start, b.triangleCount * 3));
+
+  // Tocón (del pie al corte) y tronco (del corte arriba): partidos en el
+  // nodo más cercano al corte.
+  var split = 1;
+  while (split < trunk.length - 1 && nodes[trunk[split]].p.y < stumpHeight) {
+    split++;
+  }
+  var start = b.triangleCount * 3;
+  final base = ring(nodes[0].p, Vector3(0, 1, 0), nodes[0].radius, trunkSides);
+  // Tapa de abajo.
+  final bc = b.vertex(nodes[0].p, Vector3(0, -1, 0), tint(nodes[0].p), SurfaceMark.bark);
+  for (var k = 0; k < base.length; k++) {
+    b.triangle(bc, base[(k + 1) % base.length], base[k]);
+  }
+  final pts = [for (final i in trunk) nodes[i].p];
+  // Anillos solo donde dobla (y en el corte); el LOD1, pie-corte-punta.
+  final bends = _straighten(pts);
+  bool keepRing(int j) =>
+      j == split || j == pts.length - 1 || (trunkSides > 4 && bends[j]);
+  var prev = base;
+  for (var j = 1; j <= split; j++) {
+    if (!keepRing(j)) continue;
+    final r = ring(pts[j], dirAt(pts, j), nodes[trunk[j]].radius, trunkSides);
+    tube(prev, r);
+    prev = r;
+  }
+  mark('tocon', start);
+  start = b.triangleCount * 3;
+  for (var j = split + 1; j < trunk.length; j++) {
+    if (!keepRing(j)) continue;
+    final r = ring(pts[j], dirAt(pts, j), nodes[trunk[j]].radius, trunkSides);
+    tube(prev, r);
+    prev = r;
+  }
+  cap(prev, pts.last + dirAt(pts, pts.length - 1) * nodes[trunk.last].radius,
+      dirAt(pts, pts.length - 1));
+  mark('tronco', start);
+
+  // Ramas: cada nodo guardado (radio ≥ cut) que nace de otro arma una
+  // cadena por su hijo más grueso.
+  start = b.triangleCount * 3;
+  final done = <int>{...inTrunk};
+  for (var i = 0; i < nodes.length; i++) {
+    for (final c in nodes[i].children) {
+      if (done.contains(c) || nodes[c].radius < cut) continue;
+      final chain = <int>[c];
+      done.add(c);
+      while (true) {
+        final n = nodes[chain.last];
+        int? next;
+        for (final k in n.children) {
+          if (done.contains(k) || nodes[k].radius < cut) continue;
+          if (next == null || nodes[k].radius > nodes[next].radius) next = k;
+        }
+        if (next == null) break;
+        // Tramos casi rectos: se salta el anillo (menos triángulos).
+        chain.add(next);
+        done.add(next);
+      }
+      final simple = _straighten([for (final k in chain) nodes[k].p]);
+      chainTube([for (var j = 0; j < chain.length; j++) if (simple[j]) chain[j]],
+          nodes[i].p, nodes[c].radius);
+    }
+  }
+  mark('ramas', start);
+
+  start = b.triangleCount * 3;
+  if (roots) {
+    // 3 aletas de 4 lados, 3 anillos cada una.
+    final rs = sk.roots;
+    for (var k = 0; k < rs.length && k < 3; k++) {
+      final root = rs[k * rs.length ~/ 3];
+      final sel = [root[0], root[root.length ~/ 2], root.last];
+      List<int>? p;
+      for (var j = 0; j < sel.length; j++) {
+        final (pt, w) = sel[j];
+        final d = j + 1 < sel.length ? (sel[j + 1].$1 - pt).normalized() : (pt - sel[j - 1].$1).normalized();
+        final r = ring(pt, d, w, 4, h: w * (2.6 - 2.0 * j / (sel.length - 1)));
+        if (p != null) tube(p, r);
+        p = r;
+      }
+      final (end, w) = sel.last;
+      cap(p!, end + (end - sel[1].$1).normalized() * w, (end - sel[1].$1).normalized());
+    }
+  }
+  mark('raices', start);
+}
+
+/// Qué puntos de una cadena se quedan: los extremos y donde dobla > 15°.
+List<bool> _straighten(List<Vector3> p) {
+  final keep = List<bool>.filled(p.length, true);
+  var last = 0;
+  for (var j = 1; j < p.length - 1; j++) {
+    final a = (p[j] - p[last]).normalized(), c = (p[j + 1] - p[j]).normalized();
+    if (a.dot(c) > math.cos(15 * math.pi / 180)) {
+      keep[j] = false;
+    } else {
+      last = j;
+    }
+  }
+  return keep;
+}

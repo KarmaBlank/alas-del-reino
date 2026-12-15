@@ -1266,3 +1266,33 @@ curvar solo las ramas gruesas.
 
 Fotos: `raygeas_arboles/etapas/etapa3_*.png` (render aislado fuera del
 juego).
+
+### 26.4 El árbol de hoja (`tree_geometry.dart`) — en discusión
+
+Meta del 5× (fijada 2026-12-15): ≤ 37 000 triángulos de árboles por
+cuadro en el bosque denso de referencia (semilla 42, parche L8 192,226,
+cámara a 1,7 u, FOV horizontal 92°). El viejo (main) da 185 144 con roble
+de 1 496 / 372 triángulos, LOD0 hasta 37–45 u y LOD1 hasta 140–160 u.
+Topes del nuevo: LOD0 ≤ 600 hasta 25–30 u, LOD1 ≤ 120 hasta 80–90 u,
+impostor desde ~90 u.
+
+Armado:
+
+1. El esqueleto de §26.3.
+2. **Copa de una sola malla:** matas de hojas (la forma de la
+   referencia) en las puntas de afuera de la copa, elegidas por muestreo
+   del punto más lejano (cobertura pareja; las de adentro no se dibujan).
+   Cada mata es un domo de hojas de 8 triángulos (LOD1: de 6) que miran
+   afuera y se pisan en el centro; luz de copa (normal de la envolvente
+   65 % y AO por profundidad).
+3. **Madera podada por grosor:** el radio de corte sube hasta el tope
+   (LOD0 ~200, LOD1 ~30); 6 lados el tronco, 4 o 3 las ramas, 3 aletas de
+   raíz de 4 lados; anillos solo donde dobla.
+4. **Partes en orden** (rangos de índices): tocón (hasta 0,6 u), tronco
+   (hasta la primera horqueta), ramas, raíces, copa. La tala las separa
+   sin regenerar.
+
+Resultado con 600: la copa se llena, pero se lee como hojas gigantes, no
+como las matas de muchas hojas chicas de la referencia; con 1 200 y
+2 000 tampoco (fotos `etapa4_*.png`). El tope queda en discusión con el
+dueño.
