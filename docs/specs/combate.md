@@ -635,6 +635,60 @@ como todo lo suelto.
 - Test: muere a 25 u de donde nació y el botín queda a ≤ 0,3 u del
   cuerpo, a la altura del suelo.
 
+### 5.0.2 Tiers de arco (dueño, 2026-12-15)
+
+«Hoy no hay tiers: se hace con madera y cuerda y siempre rinde como uno
+bueno». Los arcos siguen los tiers de `progresion_y_automatizacion.md`
+§2 (`BowTiers`, `combat/domain/bow_tiers.dart`):
+
+| Tier | Arco | Id | Salida (u/s): floja → a tope | Curva | Daño | Se ve |
+|---|---|---|---|---|---|---|
+| 0 madera | **Rústico** | `arco` (el de siempre y el del armero) | 3 → 30 | tensión² | ×0,8 | madera sola |
+| 2 cobre | **Reforzado** | `arco_cobre` | 6 → 40 | tensión^1,7 | ×1 | anillos y puntas de cobre |
+| 3 hierro | **Compuesto** | `arco_hierro` | 12 → 52 | tensión^1,4 | ×1,25 | madera oscura, anillos y puntas de hierro |
+| 4 ámbar | (más adelante, material raro) | — | — | — | — | — |
+
+- **Salida = tensión × tier** y **la gravedad (7 u/s²) actúa siempre**:
+  - el rústico flojo (15 %) cae casi al frente (< 1,6 u desde los
+    ojos); a tope y a 30° llega lejos (> 60 u), pero menos de la mitad
+    que el compuesto;
+  - el compuesto flojo ya sale disparado (> 3,5 u, el triple que el
+    rústico) y a tope a 30° pasa las 300 u. Es como el arco de antes (8 →
+    50 u/s).
+- La mira compensa igual (`aimFor` con el tier): a tope cae en la mira
+  con cualquier arco.
+- **Daño**: el de la tensión (§5) × el del tier (`Arrow.power`, viaja en
+  el JSON como `k`).
+- **Recetas de mejora en el banco** (mesa de trabajo), se aprenden con el
+  lingote:
+  - reforzado = arco rústico + 2 lingotes de cobre + 1 cuerda;
+  - compuesto = arco reforzado + 2 lingotes de hierro + 1 cuerda + 1
+    resina.
+- La receta de la flecha la enseña cualquier arco.
+- **Se ve el tier**: en la mano y en el cuerpo (`ResourceMeshes.bowLimbs`
+  con el tier) y en el ícono (bandas del metal).
+- Tests: `bow_tiers_test.dart`.
+- Fotos: `--foto-flecha <carpeta> --foto-flecha-tiers` muestra las clavadas
+  desde 3 ángulos y dos salvas (rústico y compuesto, tensión 0,2 / 0,4 /
+  0,6) vistas de costado.
+
+### 5.0.3 La flecha clavada no se voltea (dueño, 2026-12-15)
+
+«A veces queda bien orientada en la diana y otras queda clavada pero
+girada en vertical». Eran dos fallas del dibujo, no de la física:
+
+- Los lugares de la lista de flechas se corren cuando se va una, y la
+  clavada no actualizaba su dirección: se quedaba con la de la flecha
+  que antes ocupaba su lugar. Ahora **siempre** se dibuja con su
+  velocidad; la clavada guarda la del impacto y no se recalcula.
+- `Quaternion.fromTwoVectors` dejaba un giro sobre el eje que cambiaba
+  según la dirección: las plumas quedaban a veces de costado o abajo.
+  Ahora `ArrowPose.rotation`: la punta hacia la velocidad y las plumas
+  (+Y de la malla) hacia el arriba del planeta. Sin giro al azar.
+- Test: 20 tiros desde varios ángulos a una diana. La clavada apunta
+  como la velocidad del impacto, las plumas quedan del lado de arriba y
+  otro paso no la cambia (`arrow_pose_test.dart`).
+
 ### 5.1 Flechas fáciles
 
 - **Flechas ×8** con **palo 1 + pedernal 1**, **a mano** (sin mesa ni

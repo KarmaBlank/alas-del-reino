@@ -39,6 +39,17 @@ enum PhotoAct {
   draw02,
   draw06,
   draw10,
+
+  /// `--foto-flecha-tiers` (`combate.md` §5.0.2–5.0.3): tres flechas al
+  /// tronco desde tres ángulos (izquierda, arriba, derecha).
+  shootTree3,
+
+  /// Rodea el árbol 80° (para ver las clavadas de costado).
+  circleTree,
+
+  /// Una salva por tier (rústico a la izquierda, compuesto a la
+  /// derecha), horizontal, con tensión 0,2 / 0,4 / 0,6.
+  tierVolley,
 }
 
 /// Un paso (`combate.md` §18.32): nombre de la captura, en 3.ª persona o
@@ -86,7 +97,24 @@ abstract final class ArrowPhoto {
   /// tres tiros horizontales por el camino real del clic, y `notas.txt`
   /// anota la tensión de cada uno y a cuánto cayó.
   static final bool range = Platform.environment['ALAS_ALCANCE'] == '1';
-  static final List<ArrowPhotoStep> steps = range ? _range : _all;
+  static final List<ArrowPhotoStep> steps =
+      tiers ? _tiers : (range ? _range : _all);
+
+  /// `--foto-flecha-tiers`: las flechas clavadas desde 3 ángulos y la
+  /// trayectoria de 2 tiers de arco (dueño, 2026-12-15).
+  static bool tiers = false;
+
+  static final List<ArrowPhotoStep> _tiers = [
+    _step('arbol', 0, PhotoAct.goTree, 2, 2.5),
+    _step('clavadas_3_angulos', 0, PhotoAct.shootTree3, 1.6, 2.4),
+    _step('clavadas_de_costado', 0, PhotoAct.circleTree, 2.2, 2.6),
+    _step('pasto_bajo', 0.4, PhotoAct.goLowGrass, 2.5, 3),
+    // En vuelo (la pausa de la foto lo congela) y ya en el suelo.
+    // De costado (fija): la 2.ª salva vuela con la 1.ª ya en el suelo.
+    _step('tiers_vuelo', 0.3, PhotoAct.tierVolley, 0.1, 1.5, third: true),
+    _step('tiers_vuelo_2', 0.3, PhotoAct.tierVolley, 0.22, 1.5, third: true),
+    _step('tiers_suelo', 0.3, PhotoAct.none, 1.0, 1.5, third: true),
+  ];
 
   static final List<ArrowPhotoStep> _range = [
     _step('pasto_bajo', 0.4, PhotoAct.goLowGrass, 2.5, 3),

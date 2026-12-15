@@ -16,6 +16,10 @@ abstract final class CombatItems {
   static const lanza = 'lanza';
   static const maza = 'maza';
   static const arco = 'arco';
+
+  /// Los arcos de tier (§5.0.2, `BowTiers`): el rústico es [arco].
+  static const arcoCobre = 'arco_cobre';
+  static const arcoHierro = 'arco_hierro';
   static const flecha = 'flecha';
 
   /// Bastón y varita: la mano de hechizos (§17.4).
@@ -65,7 +69,9 @@ abstract final class CombatItems {
     ItemDef(mandoble, 'Mandoble', ItemKind.tool),
     ItemDef(lanza, 'Lanza de hueso', ItemKind.tool),
     ItemDef(maza, 'Maza de piedra', ItemKind.tool),
-    ItemDef(arco, 'Arco', ItemKind.tool),
+    ItemDef(arco, 'Arco rústico', ItemKind.tool),
+    ItemDef(arcoCobre, 'Arco reforzado (cobre)', ItemKind.tool),
+    ItemDef(arcoHierro, 'Arco compuesto (hierro)', ItemKind.tool),
     ItemDef(flecha, 'Flecha', ItemKind.material),
     ItemDef(baston, 'Bastón', ItemKind.tool),
     ItemDef(varita, 'Varita', ItemKind.tool),
@@ -139,6 +145,27 @@ abstract final class CombatItems {
       group: RecipeGroup.tools,
       station: Station.workbench,
     ),
+    // Mejoras en el banco (§5.0.2): el arco de antes más el metal. Se
+    // aprenden con el lingote, como las herramientas de su tier.
+    Recipe(
+      result: arcoCobre,
+      ingredients: {arco: 1, 'lingote_cobre': 2, Items.cuerda: 1},
+      learnedBy: {'lingote_cobre'},
+      group: RecipeGroup.tools,
+      station: Station.workbench,
+    ),
+    Recipe(
+      result: arcoHierro,
+      ingredients: {
+        arcoCobre: 1,
+        'lingote_hierro': 2,
+        Items.cuerda: 1,
+        Items.resina: 1,
+      },
+      learnedBy: {'lingote_hierro'},
+      group: RecipeGroup.tools,
+      station: Station.workbench,
+    ),
     // Bastón y varita (§17.4) y pergaminos de los hechizos activos
     // (§17.8; los demás esperan en el catálogo).
     Recipe(
@@ -202,7 +229,7 @@ abstract final class CombatItems {
       result: flecha,
       count: 8,
       ingredients: {Items.palo: 1, Items.pedernal: 1},
-      learnedBy: {arco},
+      learnedBy: {arco, arcoCobre, arcoHierro},
       group: RecipeGroup.tools,
     ),
     // Armaduras (§6.1).

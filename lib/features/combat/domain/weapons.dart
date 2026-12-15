@@ -250,6 +250,28 @@ abstract final class Weapons {
       isBow: true,
       kind: WeaponKind.bow,
     ),
+    WeaponProfile(
+      id: CombatItems.arcoCobre,
+      damage: 0,
+      speed: 1.0,
+      reach: 0,
+      arcDeg: 0,
+      poise: 0,
+      blockPass: 1,
+      isBow: true,
+      kind: WeaponKind.bow,
+    ),
+    WeaponProfile(
+      id: CombatItems.arcoHierro,
+      damage: 0,
+      speed: 1.0,
+      reach: 0,
+      arcDeg: 0,
+      poise: 0,
+      blockPass: 1,
+      isBow: true,
+      kind: WeaponKind.bow,
+    ),
   ];
 
   static final Map<String, WeaponProfile> _byId = {

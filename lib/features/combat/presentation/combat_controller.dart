@@ -759,12 +759,13 @@ class CombatController implements DuelHost {
     }
 
     void shootAt(vm.Vector3 target, double draw,
-        {bool fire = false, double side = 0}) {
+        {bool fire = false, double side = 0, double rise = 0}) {
       var eye = game.cameraPosition;
       if (side != 0) {
         final up = eye.normalized();
         eye += _lookDir().cross(up).normalized() * side;
       }
+      if (rise != 0) eye += eye.normalized() * rise;
       final dir = (target - eye)..normalize();
       final a = arrows.shoot(eye + dir * shotStart, dir, draw);
       a.burning = fire;
@@ -814,6 +815,25 @@ class CombatController implements DuelHost {
           ..trinket = CombatItems.trinkets.first;
       },
       look: (step, start) {
+        // Los tiers (§5.0.2): de costado, fija, a 6 u del medio de las
+        // salvas (sale a la izquierda de la foto y vuela a la derecha).
+        if (ArrowPhoto.tiers && step.name.startsWith('tiers_')) {
+          // En 3.ª persona (en 1.ª la cámara fija no se aplicaba).
+          if (start) game.zoom(40);
+          if (_tierF == null) {
+            final up = _myPos.normalized();
+            final f = _lookDir();
+            _tierF = f;
+            final right = f.cross(up)..normalize();
+            final mid = _myPos + f * 4.5 + up * 0.15;
+            _tierEye = mid - right * 6.5 + up * 1.2;
+            _tierAt = mid;
+            game
+              ..photoCam = (_tierEye!, _tierAt!)
+              ..followOverride(null, null, 0);
+          }
+          return;
+        }
         if (start) {
           game
             ..zoom(-40)
@@ -898,11 +918,57 @@ class CombatController implements DuelHost {
             _rangeHold = d * BowDraw.fullTime + 0.01;
             ArrowPhoto.note('aprieta para $d (${_rangeHold.toStringAsFixed(2)} s)');
             use();
+          case PhotoAct.shootTree3:
+            // Desde la izquierda, desde arriba y desde la derecha, a tres
+            // alturas del tronco: cada una clavada como venía (§5.0.3).
+            if (_photoTree case final t?) {
+              final up = t.normalized();
+              shootAt(t + up * 0.12, 0.9, side: -1.1);
+              shootAt(t + up * 0.32, 0.9, rise: 0.9);
+              shootAt(t - up * 0.1, 0.9, side: 1.1, rise: -0.15);
+            }
+          case PhotoAct.circleTree:
+            if (_photoTree case final t?) {
+              final up = t.normalized();
+              final base = t - up * 0.45;
+              var away = _myPos - base;
+              away -= up * away.dot(up);
+              final dist = away.length;
+              away.normalize();
+              final side = up.cross(away)..normalize();
+              final dir = away * math.cos(1.4) + side * math.sin(1.4);
+              final spotDir = (base + dir * dist)..normalize();
+              final w = game.flightWorld;
+              game.carry(spotDir * (w.surfaceRadius(spotDir) + 0.05) - _myPos);
+            }
+          case PhotoAct.tierVolley:
+            // Las dos salvas salen de los ojos del viajero, a 0,5 u a cada
+            // lado, horizontales (§5.0.2): rústico a la izquierda.
+            final up = _myPos.normalized();
+            final f = _tierF ?? _lookDir();
+            final right = f.cross(up)..normalize();
+            final eye = _myPos + up * TravelerBody.eyeAboveCenter();
+            for (final (bow, side) in [
+              (BowTiers.rustic, -0.5),
+              (BowTiers.composite, 0.5),
+            ]) {
+              for (final d in const [0.2, 0.4, 0.6]) {
+                arrows.shoot(eye + right * side + f * 0.3, f, d, bow: bow);
+                // Horizontal, desde ~0,6 u: cae a los √(2h/g) s.
+                final h = TravelerBody.eyeAboveCenter() +
+                    TravelerBody.feetBelowCenter;
+                final reach = BowTiers.speed(bow, d) *
+                    math.sqrt(2 * h / ArrowFlight.gravity);
+                ArrowPhoto.note('${bow.name} a $d: sale a '
+                    '${BowTiers.speed(bow, d).toStringAsFixed(1)} u/s, cae a '
+                    '~${reach.toStringAsFixed(1)} u');
+              }
+            }
           case PhotoAct.goLowGrass:
             _photoTree = null;
             final spot = _lowGrassSpot();
             if (spot != null) game.carry(spot - _myPos);
-            if (ArrowPhoto.range && spot != null) {
+            if ((ArrowPhoto.range || ArrowPhoto.tiers) && spot != null) {
               _photoHeading = _flattestHeading(spot);
             }
           case PhotoAct.none:
@@ -1040,6 +1106,10 @@ class CombatController implements DuelHost {
     final d = best;
     return d == null ? null : d * (w.surfaceRadius(d) + 0.05);
   }
+
+  /// Los tiers de `--foto-flecha-tiers`: el rumbo de las salvas y la
+  /// cámara de costado.
+  vm.Vector3? _tierF, _tierEye, _tierAt;
 
   vm.Vector3? _photoGoTree() {
     final me = _myPos;
@@ -2960,11 +3030,15 @@ class CombatController implements DuelHost {
     }
     // A tope compensa la caída y llega a la mira; floja cae antes (§5).
     final gravityScale = equipment.hawkEye ? 0.5 : 1.0;
+    // El tier del arco en la mano (§5.0.2): cuánto sale y cuánto pega.
+    final bow = BowTiers.of(_held) ?? BowTiers.rustic;
     final a = arrows.shoot(
       from,
-      ArrowFlight.aimFor(from, aimAt, draw, gravityScale: gravityScale),
+      ArrowFlight.aimFor(from, aimAt, draw,
+          gravityScale: gravityScale, bow: bow),
       draw,
       gravityScale: gravityScale,
+      bow: bow,
     );
     // Cayendo, la flecha hereda tu caída (§17.10.2) y su acierto es un
     // tiro en el aire.
@@ -3273,7 +3347,7 @@ class CombatController implements DuelHost {
     );
     if (part == BodyPart.head) _headPopUntil = _clock + 0.5;
     final hit = PlayerHit(
-      base: ArrowFlight.damageFor(h.arrow.draw),
+      base: ArrowFlight.damageFor(h.arrow.draw) * h.arrow.power,
       poise: 1.5,
       charge: h.arrow.draw,
       arrow: true,

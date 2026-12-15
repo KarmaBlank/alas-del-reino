@@ -582,7 +582,10 @@ class FightZoneView {
       final f = list[i];
       a.alive = true;
       a.from.setFrom(f.position);
-      if (!f.stuck && f.velocity.length2 > 1e-6) {
+      // Siempre la de su velocidad (la clavada guarda la del impacto): el
+      // lugar de la lista cambia cuando se va otra, y una clavada se
+      // quedaba con la dirección de la que estaba antes en ese lugar.
+      if (f.velocity.length2 > 1e-6) {
         a.to.setFrom(f.velocity.normalized());
       }
       a.t = 1 - f.shown;
@@ -1071,7 +1074,7 @@ class FightZoneView {
       // grande: a tamaño real la tapaba el pasto (§18.32).
       final rest = a.speed > 0 ? 1.0 : restScale;
       final k = (1 - a.t.clamp(0.0, 1.0)) * rest;
-      _q.setFrom(vm.Quaternion.fromTwoVectors(vm.Vector3(0, 0, 1), a.to));
+      _q.setFrom(ArrowPose.rotation(a.to, a.from));
       _m.setFromTranslationRotationScale(
         a.speed > 0 ? a.from : a.from + a.to * (buried * rest),
         _q,

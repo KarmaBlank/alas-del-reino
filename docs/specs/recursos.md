@@ -894,6 +894,34 @@ y vuelve a dar madera y semillas».
   el brote recién plantado, las etapas (el reloj del mundo adelantado)
   y el adulto talado.
 
+### 5.17 El filo de verdad (2026-12-15, pedido del dueño)
+
+«Todavía está por aproximación»: cerca del tronco, la animación hacía
+como que pegaba y el árbol se rompía, pero el filo no tocaba el tronco.
+La hoja de §5.14 era un segmento ideal alrededor del eje del cuerpo (de
+0,3 a 0,72 u); el brazo que se ve gira en el hombro, con el hacha en la
+mano, y llegaba menos.
+
+- **El contacto sale del filo que se ve** (`CampController._filoAt`):
+  en cada prueba del barrido se pone el brazo y el torso del modelo como
+  los pone la animación (`ChopSwing.pose`) y se lee el borde de la
+  cabeza del hacha en la mano (`ResourceMeshes.axe`, x = 0,035, de y =
+  −0,05 a −0,094). `ChopBlade.sweepPath` busca el primer contacto de ese
+  filo (medio grosor 0,02 u) con los troncos, como las flechas con el
+  cuerpo de las criaturas.
+- **Si no llega, pasa de largo**. Si lo que apuntas es un tronco en pie
+  apenas fuera de alcance (hasta **0,45 u** más), el viajero **da un
+  paso corto** hacia él durante la carga del tajo (`_planStepIn`) y el
+  filo llega de verdad.
+- **El árbol reacciona donde pega el filo**: la muesca, las astillas y
+  el lado salen del punto de contacto (§5.13–5.14).
+- Sin modelo (tests), la hoja ideal de §5.14.
+- Prueba: `--foto-filo <carpeta>`. Se para 0,3 u fuera de alcance, da el
+  paso y el tajo se congela en el cuadro del contacto para la foto
+  (`CampController.photoHoldOnHit`). Después tira desde 1,4 u de más y el
+  tajo pasa de largo. En `medidas.txt` queda el paso y a cuánto de la
+  corteza quedó el filo: en la prueba, 0,37 u y 0,012 u.
+
 ## 6. Objetos sueltos (en el suelo)
 
 - Lo que suelta un árbol, lo que no cabe en la mochila y lo que tiras

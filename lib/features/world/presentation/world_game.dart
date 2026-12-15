@@ -418,7 +418,17 @@ class WorldGame {
 
   /// Cámara libre de la fase 9: mezcla [amount] (0..1) hacia [eye] mirando
   /// hacia [view] (`construccion.md` §5).
+  /// Para los guiones de fotos: una cámara fija (ojo, a dónde mira) que
+  /// gana a cualquier [followOverride] (la cámara libre de construcción
+  /// la soltaba cada cuadro). Null: nada.
+  (vm.Vector3, vm.Vector3)? photoCam;
+
   void followOverride(vm.Vector3? eye, vm.Vector3? view, double amount) {
+    if (photoCam case (final e, final at)?) {
+      eye = e;
+      view = (at - e)..normalize();
+      amount = 1;
+    }
     _followCamera
       ..overrideEye = eye
       ..overrideView = view
