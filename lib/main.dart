@@ -138,7 +138,10 @@ Future<void> main(List<String> args) async {
   final titans = args.indexOf('--foto-titanes');
   if (titans >= 0 && titans + 1 < args.length) {
     ColossusController.photoDir = args[titans + 1];
-    ColossusController.planetPhotos = args.contains('--foto-titanes-planeta');
+    ColossusController.crossPhoto = args.contains('--foto-titan-cruza');
+    ColossusController.planetPhotos =
+        args.contains('--foto-titanes-planeta') ||
+        ColossusController.crossPhoto;
     // Cielo despejado: se juzgan siluetas (`fauna_por_planeta.md` §7.1).
     if (ColossusController.planetPhotos) WeatherRig.photoCoverage = 0.04;
     TestMode.on = true;

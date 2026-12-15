@@ -75,6 +75,29 @@ class ColossusPathfinder {
     return _route(cells, gait, blocked, smooth);
   }
 
+  /// A* de [from] hasta la primera celda que se puede pisar a ≤ [slack] u
+  /// de [to] (la más barata de alcanzar: un bolsón de agua encerrado
+  /// cerca del destino no la engaña). Null si no llega.
+  ColossusRoute? findPathNear(
+    Vector3 from,
+    Vector3 to,
+    ColossusGait gait,
+    double slack,
+  ) {
+    final t = to.normalized();
+    final a = map.cellOf(from.x, from.y, from.z);
+    final cells = _astar(
+      a,
+      map.cellOf(t.x, t.y, t.z),
+      gait,
+      const {},
+      goal: (c) => map.distanceTo(c, t.x, t.y, t.z) <= slack,
+      slack: slack,
+    );
+    if (cells == null) return null;
+    return _route(cells, gait, const {}, true);
+  }
+
   /// La ruta que pasa a la vista de [viewer] (dirección) en los primeros
   /// 10–20 min a [speed] u/s (§4). Null si no hay dónde.
   ColossusRoute? firstSighting(
@@ -189,22 +212,30 @@ class ColossusPathfinder {
     return h / 0xffffffff;
   }
 
-  List<int>? _astar(int a, int b, ColossusGait gait, Set<int> blocked) {
-    if (!map.standable(a, gait, blocked) || !map.standable(b, gait, blocked)) {
-      return null;
-    }
+  List<int>? _astar(
+    int a,
+    int b,
+    ColossusGait gait,
+    Set<int> blocked, {
+    bool Function(int c)? goal,
+    double slack = 0,
+  }) {
+    if (!map.standable(a, gait, blocked)) return null;
+    if (goal == null && !map.standable(b, gait, blocked)) return null;
+    final done = goal ?? (int c) => c == b;
     final bx = map.dirs[b * 3],
         by = map.dirs[b * 3 + 1],
         bz = map.dirs[b * 3 + 2];
     final g = <int, double>{a: 0};
     final parent = <int, int>{};
-    final heap = _Heap()..push(map.distanceTo(a, bx, by, bz), a);
+    double guess(int c) => math.max(0, map.distanceTo(c, bx, by, bz) - slack);
+    final heap = _Heap()..push(guess(a), a);
     final closed = <int>{};
     while (heap.isNotEmpty) {
       final c = heap.pop();
-      if (c == b) {
-        final path = [b];
-        var k = b;
+      if (done(c)) {
+        final path = [c];
+        var k = c;
         while (k != a) {
           k = parent[k]!;
           path.add(k);
@@ -222,7 +253,7 @@ class ColossusPathfinder {
         if (ng < (g[o] ?? double.infinity)) {
           g[o] = ng;
           parent[o] = c;
-          heap.push(ng + map.distanceTo(o, bx, by, bz), o);
+          heap.push(ng + guess(o), o);
         }
       }
     }
@@ -315,13 +346,7 @@ class ColossusPathfinder {
       final c = map.cellOf(p.x, p.y, p.z);
       if (c == prev) continue;
       if (!map.standable(c, gait, blocked)) return false;
-      if (!gait.sea) {
-        final d = map.distance(prev, c);
-        if (d > 0 &&
-            (map.heights[c] - map.heights[prev]).abs() / d > gait.maxSlope) {
-          return false;
-        }
-      }
+      if (!map.slopeOk(prev, c, gait)) return false;
       prev = c;
     }
     return true;

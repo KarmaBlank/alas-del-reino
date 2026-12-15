@@ -27,15 +27,29 @@ class ColossusGait {
     required this.sea,
     required this.maxSlope,
     this.wades = false,
+    this.swims = false,
   });
 
   /// Uno de tierra del [size] dado (alto en u): cuanto más grande, más
   /// tendido tiene que ser el suelo (chico 0,45, grande 0,3).
-  factory ColossusGait.land(double size, {bool wades = false}) => ColossusGait(
+  factory ColossusGait.land(
+    double size, {
+    bool wades = false,
+    bool swims = false,
+  }) => ColossusGait(
     sea: false,
     maxSlope: (0.55 - 0.005 * size).clamp(0.3, 0.45),
-    wades: wades,
+    wades: wades || swims,
+    swims: swims,
   );
+
+  /// Uno de tierra domado (`colosales.md` §11.4): además cruza el mar
+  /// nadando, caro ([swimCost]): prefiere tierra y bajíos.
+  factory ColossusGait.tamed(double size) =>
+      ColossusGait.land(size, swims: true);
+
+  /// Cuánto cuesta un tramo nadando (por u) frente a uno en llano.
+  static const swimCost = 6.0;
 
   /// Uno de mar: solo agua honda.
   static const ocean = ColossusGait(sea: true, maxSlope: double.infinity);
@@ -48,6 +62,9 @@ class ColossusGait {
 
   /// Si uno de tierra puede cruzar agua baja.
   final bool wades;
+
+  /// Si uno de tierra puede cruzar agua honda nadando (los domados).
+  final bool swims;
 }
 
 /// Un corredor ancho de llanura o valle (§2).
@@ -236,7 +253,21 @@ class TerrainCostMap {
     final k = kinds[c];
     if (gait.sea) return k == CellKind.deep.index;
     if (k == CellKind.land.index) return true;
+    if (gait.swims && k == CellKind.deep.index) return true;
     return gait.wades && k == CellKind.shallow.index;
+  }
+
+  /// Si [c] es agua de mar (baja u honda).
+  bool isSea(int c) =>
+      kinds[c] == CellKind.deep.index || kinds[c] == CellKind.shallow.index;
+
+  /// Si la pendiente de [a] a [b] le sirve a [gait]: el que nada no mira
+  /// el fondo (entra y sale del agua por la orilla).
+  bool slopeOk(int a, int b, ColossusGait gait) {
+    if (gait.sea) return true;
+    if (gait.swims && (isSea(a) || isSea(b))) return true;
+    final d = distance(a, b);
+    return d <= 0 || (heights[b] - heights[a]).abs() / d <= gait.maxSlope;
   }
 
   /// Costo de pasar de [a] a su vecina [b] (§1): infinito si no se puede.
@@ -257,6 +288,10 @@ class TerrainCostMap {
       }
     }
     if (gait.sea) return d;
+    if (gait.swims && kinds[b] == CellKind.deep.index) {
+      return d * ColossusGait.swimCost;
+    }
+    if (gait.swims && (isSea(a) || isSea(b))) return d * 1.5;
     final slope = (heights[b] - heights[a]).abs() / d;
     if (slope > gait.maxSlope) return double.infinity;
     return d * (1 + 6 * slope * slope);

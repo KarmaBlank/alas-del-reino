@@ -51,7 +51,10 @@ class _Live {
       steer = ColossusSteer(halfWidth: kind.halfWidth),
       gait = kind.realm == TitanRealm.mar
           ? ColossusGait.ocean
-          : ColossusGait.land(kind.height);
+          : ColossusGait.land(kind.height),
+      swimGait = kind.realm == TitanRealm.tierra
+          ? ColossusGait.tamed(kind.height)
+          : null;
 
   /// Su id (§12.1: `especie@n`; la tortuga de inicio, `tortuga`).
   final String id;
@@ -67,6 +70,9 @@ class _Live {
   final ColossusCollider collider;
   final ColossusSteer steer;
   final ColossusGait gait;
+
+  /// El de tierra domado: además cruza el mar nadando (§11.4).
+  final ColossusGait? swimGait;
   ColossusPose? before;
   int leg = 0;
   bool planning = false;
@@ -295,6 +301,14 @@ class ColossusController {
       final bond = _book[l.id];
       // Quieto mientras se calma o se fotografía (`--foto-titanes`).
       // (La vista de la sombra pasando lo deja andar.)
+      // El de tierra domado nada por el mar (§11.4): medio hundido, con el
+      // lomo y la aldea afuera.
+      if (l.swimGait != null) {
+        w.swimWater = _radius;
+        w.swimFloor = bond.tamed
+            ? _radius - l.kind.rimY * l.kind.scale * swimSink
+            : null;
+      }
       w.hold = bond.holds ||
           identical(_riteOf, l) ||
           (identical(_photoOf, l) && _photoWhat != 'paso');
@@ -586,7 +600,7 @@ class ColossusController {
       zones,
       walkable: map == null
           ? null
-          : (d) => map.standable(map.cellOf(d.x, d.y, d.z), l.gait),
+          : (d) => map.standable(map.cellOf(d.x, d.y, d.z), _gaitOf(l)),
     );
     if (out != null) _follow(l, out);
   }
@@ -723,7 +737,10 @@ class ColossusController {
             flies: kind.realm == TitanRealm.cielo,
             seaRadius: _radius,
             waterY: kind.waterY,
-            speed: ColossusPlan.speed * kind.form.speedScale,
+            speed:
+                ColossusPlan.speed *
+                kind.form.speedScale *
+                (kind.realm == TitanRealm.mar ? seaPace : 1),
             start: start,
             scale: kind.scale,
             dims: kind.dims,
@@ -1221,9 +1238,24 @@ class ColossusController {
   static List<(String, ColossusKind, String)> get _photos =>
       planetPhotos ? _planetPhotos() : _classicPhotos;
 
+  /// `--foto-titan-cruza` (§11.4): la tortuga de la aldea, domada, a mitad
+  /// de un cruce de mar hacia otro continente.
+  static bool crossPhoto = false;
+  bool _crossReady = false;
+
   static List<(String, ColossusKind, String)>? _planetList;
   static List<(String, ColossusKind, String)> _planetPhotos() =>
-      _planetList ??= [
+      _planetList ??= crossPhoto
+      ? [
+          // Primero en el lomo, mirando la aldea: lleva al viajero allá
+          // (lo lejano no se dibuja).
+          ('cruza_aldea', ColossusKind.tortuga, 'aldea'),
+          ('cruza_lejos', ColossusKind.tortuga, 'lejos2'),
+          ('cruza_entero', ColossusKind.tortuga, 'entero'),
+          ('cruza_perfil', ColossusKind.tortuga, 'perfil'),
+          ('cruza_borde', ColossusKind.tortuga, 'borde'),
+        ]
+      : [
         for (final r in TitanRealm.values)
           for (final k in ColossusKind.of(r)) ...[
             ('${k.name}_lejos', k, 'lejos2'),
@@ -1276,6 +1308,10 @@ class ColossusController {
     // Espera a que el mundo cargue alrededor.
     if (_photo < 0) {
       if (_clock < 25) return;
+      if (crossPhoto && !_crossReady) {
+        _crossReady = _crossSetup();
+        return;
+      }
       _photo = 0;
       _photoStart();
       return;
@@ -1302,7 +1338,8 @@ class ColossusController {
         final c = pl.walker.center;
         _photoNote('  ${pl.id}: a ${c.distanceTo(game.localState.active.position).toStringAsFixed(0)} u del viajero, '
             'centro ${(c.length - _radius).toStringAsFixed(0)} u sobre el mar, '
-            'coasting ${pl.coasting}, visible ${pl.view.root.visible}');
+            'coasting ${pl.coasting}, visible ${pl.view.root.visible}, '
+            'aldea ${pl.town == null ? 'no' : pl.town!.drawCost}');
       }
       _photoWrite(_photos[_photo].$1);
     } else if (t > 7) {
@@ -1351,6 +1388,70 @@ class ColossusController {
     } on FileSystemException {
       // Sin carpeta.
     }
+  }
+
+  /// Doma la tortuga, le busca un cruce de mar a otro continente y la
+  /// pone a mitad del tramo de agua honda más largo. False: aún no.
+  bool _crossSetup() {
+    final map = _map, seed = _seed;
+    _Live? l;
+    for (final x in _live) {
+      if (x.kind == ColossusKind.tortuga) l = x;
+    }
+    final g = l?.swimGait;
+    if (map == null || seed == null || l == null || g == null) return false;
+    final from = l.walker.direction;
+    final here = map.continents[map.cellOf(from.x, from.y, from.z)];
+    final targets = [
+      for (final c in map.corridors.values)
+        if (c.continent != here) map.direction(c.cells[c.cells.length ~/ 2]),
+    ]..sort((a, b) => b.dot(from).compareTo(a.dot(from)));
+    // La ruta con el tramo de agua honda más largo (de las 8 más cerca).
+    (ColossusRoute, double, double, vm.Vector3)? pick;
+    for (final t in targets.take(8)) {
+      final r = ColossusPlan.toward(map, from, t, seed, g);
+      if (r == null) continue;
+      // El tramo de agua honda más largo.
+      var best = (0.0, 0.0), run = -1.0;
+      for (var s = 0.0; s <= r.length; s += 40) {
+        final p = r.at(s);
+        final deep = map.kinds[map.cellOf(p.x, p.y, p.z)] ==
+            CellKind.deep.index;
+        if (deep && run < 0) run = s;
+        if ((!deep || s + 40 > r.length) && run >= 0) {
+          if (s - run > best.$2 - best.$1) best = (run, s);
+          run = -1;
+        }
+      }
+      if (pick == null || best.$2 - best.$1 > pick.$3 - pick.$2) {
+        pick = (r, best.$1, best.$2, t);
+      }
+    }
+    if (pick != null) {
+      final (r, a, b, t) = pick;
+      final best = (a, b);
+      final mid = (best.$1 + best.$2) / 2;
+      final rest = ColossusRoute([
+        r.at(mid),
+        for (var k = 0; k < r.points.length; k++)
+          if (r.lengths[k] > mid + 1) r.points[k],
+      ], r.planetRadius);
+      _book[l.id]
+        ..tamed = true
+        ..order = TitanOrder.ir
+        ..target = t.clone()
+        ..paused = false;
+      l.walker.place(rest);
+      l.routeId++;
+      _photoNote(
+        'cruce: ruta ${(r.length / 1000).toStringAsFixed(1)} km, agua honda '
+        '${((best.$2 - best.$1) / 1000).toStringAsFixed(1)} km; puesta a la '
+        'mitad',
+      );
+      return true;
+    }
+    _photoNote('cruce: sin ruta con mar hondo');
+    return true;
   }
 
   /// Las cámaras ya elegidas de la vista de ahora.
@@ -1424,6 +1525,7 @@ class ColossusController {
         what == 'borde' ||
         what == 'atras' ||
         what == 'lado' ||
+        what == 'aldea' ||
         what == 'lejos2') {
       final pose = l.collider.pose!;
       // Lomo: junto a la piedra mirando adelante; borde: al 85 % del
@@ -1506,6 +1608,15 @@ class ColossusController {
           return aim + side * (dist * 0.7) + up * (dist * 0.7 + lift);
         }();
         game.followOverride(eye, (aim - eye)..normalize(), 1);
+      case 'aldea':
+        // La aldea del lomo desde arriba y atrás, de tres cuartos (el
+        // agua alrededor en cuadro).
+        final pose = l.collider.pose;
+        if (pose == null) return;
+        final k = l.kind, y = k.plazaY * k.scale;
+        final at = pose.toWorld(vm.Vector3(0, y, 0));
+        final eye = pose.toWorld(vm.Vector3(110, y + 120, -230));
+        game.followOverride(eye, (at - eye)..normalize(), 1);
       case '300':
         final eye = c + w.right * 300 + w.forward * 120 + up * 40;
         game.followOverride(eye, (c - eye)..normalize(), 1);
@@ -1682,6 +1793,17 @@ class ColossusController {
     _follow(l, route);
   }
 
+  /// Cuánto del alto del borde del lomo va bajo el agua al nadar (§11.4).
+  static const swimSink = 0.85;
+
+  /// Los de mar, un poco más rápidos (§12.3): nítidamente más que uno de
+  /// tierra nadando.
+  static const seaPace = 1.3;
+
+  /// Cómo va [l] ahora: el de tierra domado también nada.
+  ColossusGait _gaitOf(_Live l) =>
+      l.swimGait != null && _book[l.id].tamed ? l.swimGait! : l.gait;
+
   /// «Ir hacia donde miras» (§11.4) hasta [target] (dirección).
   Future<void> _goToward(_Live l, vm.Vector3 target) async {
     final map = _map, seed = _seed;
@@ -1696,8 +1818,8 @@ class ColossusController {
       l.planning = true;
       final worker = _worker;
       route = worker != null
-          ? await worker.toward(from, target, seed, l.gait)
-          : await _solve(map, (1, from, target, seed, 0, l.gait));
+          ? await worker.toward(from, target, seed, _gaitOf(l))
+          : await _solve(map, (1, from, target, seed, 0, _gaitOf(l)));
       l.planning = false;
     }
     if (_seed != seed || !_live.contains(l)) return;

@@ -411,27 +411,11 @@ abstract final class ColossusPlan {
     int seed,
     ColossusGait gait,
   ) {
-    final t = target.normalized();
-    final near = map.cellOf(t.x, t.y, t.z);
-    // Desde la celda del punto, por vecinos, la primera que se puede pisar.
-    final seen = {near};
-    final queue = [near];
-    int? best;
-    for (var k = 0; k < queue.length && best == null; k++) {
-      final c = queue[k];
-      if (map.distanceTo(c, t.x, t.y, t.z) > TitanCourse.aimSlack) continue;
-      if (map.standable(c, gait)) {
-        best = c;
-        break;
-      }
-      for (var m = 0; m < 8; m++) {
-        final o = map.neighbors[c * 8 + m];
-        if (o >= 0 && seen.add(o)) queue.add(o);
-      }
-    }
-    if (best == null) return null;
+    // Los de mar buscan más lejos: entre la orilla y el agua honda puede
+    // haber un bajío ancho (llegan a cualquier costa).
+    final slack = TitanCourse.aimSlack * (gait.sea ? 4 : 1);
     final finder = ColossusPathfinder(map, seed: seed);
-    return finder.findPath(from, map.direction(best), gait);
+    return finder.findPathNear(from, target, gait, slack);
   }
 
   /// Que lo vea pronto (§11.1): de [from] a 1–3 km de [viewer].

@@ -113,6 +113,36 @@ class ColossusWalker {
   final ColossusDims dims;
   double get _stride => stride * scale * dims.legScale;
 
+  /// Nadar (`colosales.md` §11.4, un domado de tierra cruzando el mar):
+  /// radio del fondo virtual mientras nada (null: no nada) y del agua
+  /// ([swimWater]). Con más de 3 u de agua se va hundiendo hasta este
+  /// fondo (a 18 u de agua, del todo; las patas pasan por el lecho, bajo
+  /// el agua; nada, a [swimPace], desde 10 u): el cuerpo va medio hundido con el lomo afuera, y a
+  /// [swimPace] del paso.
+  double? get swimFloor => _swimFloor;
+  set swimFloor(double? v) {
+    if (v == _swimFloor) return;
+    _swimFloor = v;
+    // Los pies, de nuevo en su suelo (como al volver de avanzar barato).
+    _stale = true;
+  }
+
+  double? _swimFloor;
+  double swimWater = 0;
+  static const swimPace = 0.5;
+
+  /// Si ahora va nadando (el suelo de verdad, más abajo que [swimFloor]).
+  bool get swimming => _swim > 0.5;
+  double _swim = 0;
+
+  double _floor(Vector3 d) {
+    final g = ground(d);
+    final f = swimFloor;
+    if (f == null || g < f) return f ?? g;
+    final t = ((swimWater - g - 3) / 15).clamp(0.0, 1.0);
+    return g + (f - g) * t * t * (3 - 2 * t);
+  }
+
   /// Rapidez de crucero (u/s) y la de ahora (arranca y frena despacio).
   final double speed;
   double currentSpeed = 0;
@@ -193,6 +223,15 @@ class ColossusWalker {
     distance = 0;
   }
 
+  /// Lo pone de golpe al inicio de [next], mirando por la ruta (las
+  /// fotos: `--foto-titan-cruza`).
+  void place(ColossusRoute next) {
+    follow(next);
+    _dir.setFrom(next.at(0));
+    _tangentAt(0, _fwd);
+    _stale = true;
+  }
+
   /// Avanza [dt] (en pasos fijos de [step]).
   void update(double dt) {
     if (_stale) {
@@ -235,7 +274,7 @@ class ColossusWalker {
     _right.normalize();
     _origin
       ..setFrom(_dir)
-      ..scale(ground(_dir) + scale * dims.hipHeight);
+      ..scale(_floor(_dir) + scale * dims.hipHeight);
   }
 
   void _step(double dt) {
@@ -249,7 +288,11 @@ class ColossusWalker {
   void _advance(double dt) {
     // Arranca y frena en ~5 s; frena al final de la ruta.
     final left = route.length - distance;
-    final cruise = speed * pace;
+    // Nadando, a la mitad (entra y sale del agua en ~4 s).
+    final f = swimFloor;
+    final wet = f != null && ground(_dir) < swimWater - 10 ? 1.0 : 0.0;
+    _swim += (wet - _swim) * (1 - math.exp(-0.5 * dt));
+    final cruise = speed * pace * (1 - (1 - swimPace) * _swim);
     var want = left > 1 ? math.min(cruise, math.max(0.0, left * 0.2)) : 0.0;
     if (_hold) want = math.min(want, math.max(0.0, (_stopAt - travel) * 0.2));
     currentSpeed += (want - currentSpeed) * (1 - math.exp(-0.6 * dt));
@@ -323,7 +366,7 @@ class ColossusWalker {
     p.crossInto(_b, _d); // derecha = arriba × adelante
     _d.normalize();
     out
-      ..setFrom(p * ground(p))
+      ..setFrom(p * _floor(p))
       ..addScaled(_d, ColossusShape.side(leg) * (scale * dims.footX))
       ..addScaled(
         _b,
@@ -333,7 +376,7 @@ class ColossusWalker {
     _e
       ..setFrom(out)
       ..normalize();
-    out.setFrom(_e * ground(_e));
+    out.setFrom(_e * _floor(_e));
   }
 
   /// Fase (0–1) de la pata [leg] dentro de su ciclo: < [swing] en el aire.
@@ -370,8 +413,11 @@ class ColossusWalker {
         // Aterriza: queda clavado ahí.
         _feet[k].setFrom(_target[k]);
         _base[k].setFrom(_target[k]);
-        footfalls.add(_target[k].clone());
-        _bobV -= 4.5 * scale;
+        // Nadando no hay pisada (ni polvo ni temblor): rema.
+        if (!swimming) {
+          footfalls.add(_target[k].clone());
+          _bobV -= 4.5 * scale;
+        }
       }
       _swinging[k] = inAir;
       if (inAir) {
