@@ -149,8 +149,14 @@ class Crafting {
           ...learnFrom(id),
       ];
 
-  List<Recipe> get knownRecipes =>
-      [for (final r in Recipes.all) if (known.contains(r.id)) r];
+  List<Recipe> get knownRecipes => allUnlocked
+      ? Recipes.all
+      : [for (final r in Recipes.all) if (known.contains(r.id)) r];
+
+  /// Herramientas de desarrollo (`herramientas_dev.md` §4): todas las
+  /// recetas a la vista mientras esté prendido. No se aprenden: al
+  /// apagarlo vuelven las de siempre.
+  static bool allUnlocked = false;
 
   /// Le alcanzan los materiales.
   static bool hasIngredients(Recipe r, Inventory inv) =>

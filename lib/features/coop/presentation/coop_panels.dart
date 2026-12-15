@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/ui/ui_components.dart';
 import '../../../core/ui/ui_tokens.dart';
+import '../../worlds/presentation/worlds.dart';
+import '../../worlds/presentation/worlds_panel.dart';
 import 'coop_controller.dart';
 
 /// Pantalla de inicio sobre el mundo (`coop.md` §7): jugar solo, crear
@@ -15,6 +17,9 @@ class CoopStartPanel extends StatefulWidget {
   /// Se cierra (jugar solo, o ya entró a una sala).
   final VoidCallback onClose;
 
+  /// Para `--foto-dev`: abre directo en la lista de mundos.
+  static bool openWorlds = false;
+
   @override
   State<CoopStartPanel> createState() => _CoopStartPanelState();
 }
@@ -24,6 +29,9 @@ class _CoopStartPanelState extends State<CoopStartPanel> {
     text: widget.coop.name,
   );
   final TextEditingController _code = TextEditingController();
+
+  /// La lista de mundos en vez del inicio (`mundos.md` §5).
+  late bool _worlds = CoopStartPanel.openWorlds;
 
   @override
   void dispose() {
@@ -67,7 +75,11 @@ class _CoopStartPanelState extends State<CoopStartPanel> {
                     ),
                     child: Padding(
                       padding: EdgeInsets.all(UiSpace.xl * k),
-                      child: Column(
+                      child: _worlds
+                          ? WorldsPanel(
+                              onBack: () => setState(() => _worlds = false),
+                            )
+                          : Column(
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -95,7 +107,15 @@ class _CoopStartPanelState extends State<CoopStartPanel> {
                                     widget.coop.name = _name.text;
                                     widget.onClose();
                                   },
-                            child: const Text('Jugar solo'),
+                            child: Text(
+                                'Continuar · ${Worlds.current.name}'),
+                          ),
+                          const SizedBox(height: 8),
+                          OutlinedButton(
+                            onPressed: busy
+                                ? null
+                                : () => setState(() => _worlds = true),
+                            child: const Text('Mundos'),
                           ),
                           const SizedBox(height: 8),
                           FilledButton.tonal(

@@ -899,8 +899,8 @@ class ColossusController {
   /// la altura de su lomo y mirándolo; a pie, en su plaza junto a la
   /// piedra. Cada F11 pasa al siguiente sin repetir ([_nextJump]). false si no
   /// es `--prueba`.
-  bool testJump() {
-    if (!TestMode.on) return false;
+  bool testJump({bool dev = false}) {
+    if (!TestMode.on && !dev) return false;
     if (_live.isEmpty) {
       say?.call('Los titanes todavía no caminan');
       return true;

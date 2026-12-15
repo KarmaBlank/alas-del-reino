@@ -70,6 +70,8 @@ import 'features/trailer/presentation/trailer_director.dart';
 import 'features/weather/presentation/leaf_drift_renderer.dart';
 import 'features/world/domain/render_quality.dart';
 import 'features/world/presentation/world_game.dart';
+import 'features/worlds/presentation/worlds.dart';
+import 'features/world/presentation/world_page.dart';
 
 /// `--parcela`: abre directo la parcela de prueba de voxels
 /// (`docs/specs/micro_voxels.md` §7.1).
@@ -187,6 +189,13 @@ Future<void> main(List<String> args) async {
     }
     TestMode.on = true;
     TalaPhoto.start();
+  }
+  // `--foto-dev <carpeta>`: la pantalla de mundos y el panel de
+  // herramientas de desarrollo (`herramientas_dev.md` §7).
+  final devPhoto = args.indexOf('--foto-dev');
+  if (devPhoto >= 0 && devPhoto + 1 < args.length) {
+    WorldPage.devPhotoDir = args[devPhoto + 1];
+    TestMode.on = true;
   }
   // `--foto-piedra <carpeta>`: pica la piedra mediana más cercana al
   // inicio y saca antes, a medio picar, partiéndose y el botín
@@ -596,6 +605,10 @@ Future<void> main(List<String> args) async {
   // `--prueba` corre con su propio APPDATA: se relanza aislado y este
   // proceso se cierra antes de abrir la ventana.
   if (TestMode.on && await TestSandbox.relaunch(args)) exit(0);
+  // El mundo de esta partida (`mundos.md` §4): `--mundo <id>` o el último.
+  // Antes de todo lo que lee un guardado.
+  Worlds.args = args;
+  Worlds.choose(args);
   CoopController.forceLocal = args.contains('--sala-local');
   final player = args.indexOf('--jugador');
   if (player >= 0 && player + 1 < args.length) {

@@ -2014,6 +2014,28 @@ class CreatureController {
     return key;
   }
 
+  /// Herramientas de desarrollo (`herramientas_dev.md` §3): una salvaje
+  /// de [s] en [spot]. Cada una con su semilla (no pisa a la anterior).
+  String devSpawnWild(SpeciesDef s, vm.Vector3 spot, vm.Vector3 heading) =>
+      debugSpawnWild(s, spot, seed: 70000 + _devSpawns++, heading: heading);
+  int _devSpawns = 0;
+
+  /// Herramientas de desarrollo: [s] domada, al grupo y afuera junto a ti
+  /// (si no hay otra afuera). Queda guardada como cualquier domada.
+  void devTame(SpeciesDef s) {
+    codex.markBonded(s.number);
+    party.add(
+      Companion(
+        genome: CreatureGenome(s, 80000 + _devSpawns++),
+        name: s.name,
+        bond: BondRules.absorbed,
+      ),
+    );
+    _pendingOut = party.party.length - 1;
+    _saveNow();
+    _say('${s.name} es tu compañera');
+  }
+
   /// Solo fotos: el cuerpo de la salvaje [key] (null si ya no está).
   CreatureBody? debugBody(String key) => _live[key]?.body;
 

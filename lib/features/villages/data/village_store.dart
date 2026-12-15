@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../domain/village_progress.dart';
+import '../../../core/save/save_paths.dart';
 
 /// Progreso en aldeas y liga, por planeta (`aldeas_y_liga.md` §12), en
 /// `%APPDATA%\alas_del_reino\aldeas.json`: `{"<semilla>": {...}}`. Si no
@@ -13,10 +14,7 @@ class VillageStore {
 
   File? get _file {
     if (_override != null) return _override;
-    final base = Platform.environment['APPDATA'];
-    if (base == null) return null;
-    return File('$base${Platform.pathSeparator}alas_del_reino'
-        '${Platform.pathSeparator}aldeas.json');
+    return SavePaths.worldFile('aldeas.json');
   }
 
   Map<String, Object?> _readAll() {

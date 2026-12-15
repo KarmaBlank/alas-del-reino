@@ -4,6 +4,7 @@ import 'dart:io';
 import '../domain/codex.dart';
 import '../domain/companion.dart';
 import '../domain/planet_codex.dart';
+import '../../../core/save/save_paths.dart';
 
 /// Partida de criaturas del jugador (`criaturas.md` §9.3), por planeta,
 /// en `%APPDATA%\alas_del_reino\criaturas.json`:
@@ -19,10 +20,7 @@ class CreatureStore {
 
   File? get _file {
     if (_override != null) return _override;
-    final base = Platform.environment['APPDATA'];
-    if (base == null) return null;
-    return File('$base${Platform.pathSeparator}alas_del_reino'
-        '${Platform.pathSeparator}criaturas.json');
+    return SavePaths.worldFile('criaturas.json');
   }
 
   Map<String, Object?> _readAll() {
