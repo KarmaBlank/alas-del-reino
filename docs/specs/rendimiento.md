@@ -375,6 +375,56 @@ Reemplaza la meta de la caverna de `cuevas_v2.md` §13.
   esto, arrancar justo después del vsync, marcar el paso con el reloj
   del vsync o cambiar los cuadros en vuelo no pueden bajar el p95. Lo
   que queda es achicar y emparejar el build (§4.9.1).
+- **Ojo con la fila de vuelo de la tabla**: se midió con la CPU ocupada
+  por otra sesión. En una ventana tranquila (`--medir`, 8385 cuadros)
+  dio intervalo p50 16,7 / p95 18,8 / p99 23,3, 44 cuadros sobre 25 ms
+  y build p50 10,2 / p95 18,5 / p99 22,5. Es lo mismo que el 06-12
+  (`docs/perf/2026-12-06-alta.md`: p95 18,9 / p99 23,3, build p95
+  16,4). Lo peor es «día giro» (p95 21,8 / p99 29,5) y «día vuelo
+  bajo» (20,8 / 26,4). El lap `fuera` de `--medir` (`dt − tick −
+  render`) incluye la espera del vsync: un `fuera` alto con cuadros de
+  16,7 ms es hilo ocioso, no un costo.
+
+#### 4.9.1 Achicar el build: GC y basura por cuadro (en curso, 2026-12-15)
+
+Estado: a medias. Lo medido hasta ahora, con el build de perfil
+(`enable-dart-profiling` y el servicio de la VM), en vuelo estable:
+
+- **GC en el hilo de UI**: unos 83 ms por segundo, ≈1,4 ms por cuadro,
+  con picos de 2–4 ms. En 11 s hubo 194 `CollectNewGeneration` (p50
+  2,0 ms, p99 4,0) y 120 `CollectOldGeneration` (p50 1,4).
+  `IncrementalMark` suma unos 30 ms/s. Además, el marcado concurrente
+  ocupa unos 2 hilos de fondo todo el tiempo.
+- **Asignación**: 42 MB/s, de los que 28 MB/s son `Float32List` y
+  9,5 MB/s `Uint32List`. Los workers de mallas (`Isolate.run`) están
+  en el mismo grupo de isolates, así que sus recolecciones de la
+  generación joven también frenan el hilo de UI.
+- **Dónde se asigna en el isolate principal**:
+  - flutter_scene: Map literales en cada draw
+    (`EngineLightingUniforms.bindViewInfo`/`bindFog`/
+    `bindEngineTextures`, pases SunShaft, Cloud y GodRays);
+    `InstancedMesh._computeAggregateBounds`;
+    `RenderItem.cullVisibleInstances`.
+  - `LilyPadLayer.update`/`_place`: un Vector3 y Quaternions por cada
+    hoja visible, más un `removeWhere`.
+  - Obstáculos del coloso: `ColossusController._solid` →
+    `SceneryObstacles.put`, `ColossusCollider` y
+    `Obstacle.writeTo`, que arma listas por cada `Vector3.x`.
+  - `TerrainLod`: `visit`, `PatchKey.direction`/`children`,
+    `cubeToSphere`.
+  - `CreatureBody.center`, `Skin.getJointsTexture` y
+    `DigController._baseAtDir`.
+  - Los Map de laps de `--medir`; estos solo pesan al medir.
+- **Pendiente**:
+  1. A/B con una generación joven más grande
+     (`dart-flags=--new_gen_semi_max_size=64`, en el perfil) para
+     saber cuánto del vaivén es GC.
+  2. Cambiar las asignaciones por cuadro de los sitios del juego por
+     objetos temporales reusados, y medir A/B.
+  3. Medir A/B el cull de aldeas, santuarios y plumas fuera de la
+     cáscara (`DigController._cullAbove`, se apaga con
+     `ALAS_SIN_CULL=arriba`). Está commiteado sin medir ni probar en
+     el juego.
 
 ## 5. Modelo de la GPU (`gpu_model.dart`)
 
