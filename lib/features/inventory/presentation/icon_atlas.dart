@@ -380,11 +380,29 @@ class IconAtlas {
         _shape(c, _circle(const Offset(40, 22), 12, 8, 2), const Color(0xFF9C978C),
             shade: const Color(0xFF7A766C));
       case CombatItems.arco:
+      case CombatItems.arcoCobre:
+      case CombatItems.arcoHierro:
+        final tier = id == CombatItems.arcoHierro
+            ? 3
+            : id == CombatItems.arcoCobre
+                ? 2
+                : 0;
         _shape(c, [const Offset(16, 6), const Offset(40, 18), const Offset(44, 32),
             const Offset(40, 46), const Offset(16, 58), const Offset(34, 40),
-            const Offset(36, 32), const Offset(34, 24)], _woodCol);
+            const Offset(36, 32), const Offset(34, 24)],
+            tier >= 3 ? const Color(0xFF5A3A22) : _woodCol);
         c.drawLine(const Offset(16, 6), const Offset(16, 58),
             Paint()..color = const Color(0xFFEDE6D2)..strokeWidth = 1.6);
+        // El tier se ve (§5.0.2): bandas del metal en el agarre y los
+        // brazos.
+        if (tier > 0) {
+          final band = Paint()
+            ..color = tier >= 3 ? const Color(0xFFB4BAC4) : const Color(0xFFD27A3C)
+            ..strokeWidth = 4;
+          c.drawLine(const Offset(34, 30), const Offset(44, 34), band);
+          c.drawLine(const Offset(27, 13), const Offset(33, 19), band);
+          c.drawLine(const Offset(27, 51), const Offset(33, 45), band);
+        }
       case CombatItems.flecha:
         _stick(c, const Offset(12, 52), const Offset(48, 16), 1.8, _woodCol);
         _shape(c, [const Offset(46, 10), const Offset(56, 8), const Offset(54, 18)],

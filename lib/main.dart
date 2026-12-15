@@ -38,6 +38,7 @@ import 'features/fishing/presentation/tension_photo.dart';
 import 'features/cooking/presentation/cocina_photo.dart';
 import 'features/flight/presentation/correr_photo.dart';
 import 'features/mount/presentation/bird_photo.dart';
+import 'features/camp/presentation/filo_photo.dart';
 import 'features/camp/presentation/tala_photo.dart';
 import 'features/guide/presentation/muneco_photo.dart';
 import 'features/colossi/presentation/colossus_controller.dart';
@@ -120,6 +121,8 @@ Future<void> main(List<String> args) async {
   final arrow = args.indexOf('--foto-flecha');
   if (arrow >= 0 && arrow + 1 < args.length) {
     ArrowPhoto.dir = args[arrow + 1];
+    // `--foto-flecha-tiers`: clavadas desde 3 ángulos y 2 tiers de arco.
+    ArrowPhoto.tiers = args.contains('--foto-flecha-tiers');
     TestMode.on = true;
   }
   // `--foto-hechizos <carpeta>`: cada hechizo en carga, disparo e
@@ -187,6 +190,14 @@ Future<void> main(List<String> args) async {
     }
     TestMode.on = true;
     TalaPhoto.start();
+  }
+  // `--foto-filo <carpeta>`: el filo del hacha tocando el tronco de
+  // verdad (`recursos.md` §5.17).
+  final filo = args.indexOf('--foto-filo');
+  if (filo >= 0 && filo + 1 < args.length) {
+    FiloPhoto.dir = args[filo + 1];
+    TestMode.on = true;
+    FiloPhoto.start();
   }
   // `--foto-piedra <carpeta>`: pica la piedra mediana más cercana al
   // inicio y saca antes, a medio picar, partiéndose y el botín

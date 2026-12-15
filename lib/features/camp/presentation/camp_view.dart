@@ -7,6 +7,7 @@ import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../../app/render_layers.dart';
 import '../../combat/data/arrow_mesh.dart';
+import '../../combat/domain/bow_tiers.dart';
 import '../../combat/presentation/body_weapon.dart';
 import '../../inventory/domain/item_catalog.dart';
 import '../../mount/data/mesh_arrays.dart';
@@ -1358,12 +1359,18 @@ class CampView {
   /// El arco del cuerpo en 3.ª persona (`combate.md` §18.17): la madera
   /// con el agarre en el origen, la cuerda en dos tramos (cilindros de alto
   /// 1) y la flecha montada.
-  late final Node bodyBow = Node(
-    name: 'arco-cuerpo',
-    mesh: Mesh(_geo(ResourceMeshes.bowLimbs()), _lit),
-  )
-    ..shadowCastingMode = ShadowCastingMode.off
-    ..layers = noReflection;
+  /// Uno por tier: la madera con sus refuerzos (§5.0.2).
+  Node bodyBowFor(String id) => _bodyBows.putIfAbsent(
+        id,
+        () => Node(
+          name: 'arco-cuerpo-$id',
+          mesh: Mesh(
+              _geo(ResourceMeshes.bowLimbs(null, BowTiers.of(id))), _lit),
+        )
+          ..shadowCastingMode = ShadowCastingMode.off
+          ..layers = noReflection,
+      );
+  final Map<String, Node> _bodyBows = {};
   late final List<Node> bodyBowString = [
     for (var k = 0; k < 2; k++)
       Node(

@@ -20,7 +20,7 @@ class BodyWeapon {
     required this.itemFor,
     required this.shield,
     required this.orb,
-    required this.bow,
+    required this.bowFor,
     required this.bowString,
     required this.bowArrow,
   });
@@ -33,7 +33,10 @@ class BodyWeapon {
   /// (`ResourceMeshes.bowLimbs`), los dos tramos de cuerda (cilindros de
   /// alto 1 por Y) que van de las puntas a la mano que tira y la flecha
   /// montada (punta en el origen, por +Z). Cuelgan del tronco.
-  final Node bow, bowArrow;
+  /// El arco de [id] (cada tier con sus refuerzos, §5.0.2).
+  final Node Function(String id) bowFor;
+  final Node bowArrow;
+  Node? _bow;
   final List<Node> bowString;
 
   Node? _right, _left;
@@ -48,6 +51,8 @@ class BodyWeapon {
     CombatItems.lanza,
     CombatItems.maza,
     CombatItems.arco,
+    CombatItems.arcoCobre,
+    CombatItems.arcoHierro,
     CombatItems.baston,
     CombatItems.varita,
   };
@@ -84,7 +89,7 @@ class BodyWeapon {
     // El arco va en la izquierda; lo demás, en la derecha.
     final rightItem = kind == WeaponKind.bow ? null : itemFor(id);
     final leftItem = switch (kind) {
-      WeaponKind.bow => bow,
+      WeaponKind.bow => _bow = bowFor(id),
       WeaponKind.shield => shield,
       WeaponKind.caster => off > 0.02 ? orb : null,
       _ => null,
@@ -128,7 +133,7 @@ class BodyWeapon {
   /// quedan flechas ([loaded]); al soltar ([release] > 0) no hay.
   void _string(ArmSolve left, ArmSolve right, double draw, double release,
       {bool loaded = true}) {
-    final q = left.forearm * bow.rotation;
+    final q = left.forearm * (_bow?.rotation ?? vm.Quaternion.identity());
     vm.Vector3 onBow(vm.Vector3 p) => left.hand + q.rotated(p);
     final up = onBow(ResourceMeshes.bowTip(1)),
         down = onBow(ResourceMeshes.bowTip(-1));

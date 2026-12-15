@@ -1511,6 +1511,8 @@ class CampController implements InventoryUiModel {
       _bladeHeight = aim.heightAt(
           _target?.point ?? _pos + aim.forward * (ChopBlade.outer * 0.8));
       _swingTarget = _target;
+      _torsoBase = null;
+      _planStepIn();
       return;
     }
     // Mano vacía: recoge lo que mira, igual que E.
@@ -1526,7 +1528,20 @@ class CampController implements InventoryUiModel {
     }
   }
 
+  /// Para las fotos (`--foto-filo`): cuántos s se queda quieto el tajo
+  /// en el cuadro en que el filo toca (0: nada).
+  static double photoHoldOnHit = 0;
+  double _swingHold = 0;
+
+  /// Dónde tocó el filo en el último tajo que conectó (para las fotos).
+  static vm.Vector3? lastFiloHit;
+
   void _updateSwing(double dt) {
+    if (_swingHold > 0) {
+      _swingHold -= dt;
+      _swingStep.take(dt);
+      return;
+    }
     if (_swingT < 0) {
       _swingStep.take(dt); // sin acumular tiempo de antes del tajo
       return;
@@ -1540,6 +1555,13 @@ class CampController implements InventoryUiModel {
   void _stepSwing(double dt) {
     final t0 = _swingT;
     _swingT += dt * (_swingTool?.speed ?? 1);
+    // El paso corto hacia el tronco, durante la carga (§5.17).
+    final step = _stepIn;
+    if (step != null && t0 < ChopSwing.cutFrom) {
+      final k = (math.min(_swingT, ChopSwing.cutFrom) - t0) / ChopSwing.cutFrom;
+      game.localState.rider.position.addScaled(step, k);
+      _pos.addScaled(step, k);
+    }
     // El hacha: la hoja barre lo del mundo mientras corta (§5.14), del
     // ángulo del paso anterior al de este.
     if (_swingTool == null &&
@@ -1552,6 +1574,8 @@ class CampController implements InventoryUiModel {
         _swingLanded = true;
         _swingHit = true;
         _swingHitAt = at;
+        _swingHold = photoHoldOnHit;
+        lastFiloHit = target.point.clone();
         _hit(target);
         game.cameraKick(-0.035, 0.02);
       }
@@ -1636,10 +1660,22 @@ class CampController implements InventoryUiModel {
       height: _bladeHeight,
     );
     final s0 = ChopSwing.sweepAt(t0), s1 = ChopSwing.sweepAt(t1);
+    // El filo de verdad del hacha en la mano, pose por pose (§5.17); sin
+    // modelo (tests), la hoja ideal alrededor del eje.
+    final n = ChopBlade.stepsFor(s0, s1);
+    final path = [
+      for (var i = 0; i <= n; i++)
+        (
+          k: i / n,
+          sweep: s0 + (s1 - s0) * i / n,
+          seg: _filoAt(t0 + (t1 - t0) * i / n) ??
+              blade.segment(s0 + (s1 - s0) * i / n),
+        ),
+    ];
     BladeHit? best;
     _Target Function(BladeHit h)? make;
     void offer(BladeTarget v, _Target Function(BladeHit h) build) {
-      final h = blade.sweepTo(s0, s1, v);
+      final h = blade.sweepPath(path, v, edge: _filoEdge);
       if (h == null || (best != null && h.k >= best!.k)) return;
       best = h;
       make = build;
@@ -1723,6 +1759,81 @@ class CampController implements InventoryUiModel {
       _bladeHeight -
           (TravelerBody.chestAboveCenter + TravelerBody.feetBelowCenter),
       0.5);
+
+  /// El torso del modelo antes del giro del tajo (lo guarda la pose de
+  /// cada cuadro; al empezar el tajo, el de ahora).
+  vm.Quaternion? _torsoBase;
+  final ChopPose _filoPose = ChopPose();
+
+  /// El paso corto hacia el tronco de este tajo (u, todo; null: ninguno).
+  vm.Vector3? _stepIn;
+
+  /// El filo del hacha (`ResourceMeshes.axe`: el borde de la cabeza, en
+  /// la malla de la mano) y su medio grosor (u).
+  static final vm.Vector3 _filoTop = vm.Vector3(0.035, -0.05, 0),
+      _filoBottom = vm.Vector3(0.035, -0.094, 0);
+  static const _filoEdge = 0.02;
+
+  /// Lo más que se acerca el viajero solo para que el filo llegue (u).
+  static const stepInMax = 0.45;
+
+  /// Dónde está el filo del hacha a los [time] s del tajo (§5.17, dueño
+  /// 2026-12-15: «todavía está por aproximación… el filo no toca el
+  /// tronco»): pone el brazo y el torso del modelo como los pone la
+  /// animación, lee la malla del hacha en la mano y los deja como
+  /// estaban. Así pega solo lo que la hoja que se ve toca. Null sin
+  /// modelo o sin el hacha colgada de la mano.
+  (vm.Vector3, vm.Vector3)? _filoAt(double time) {
+    final axe = _view?.axeInHand;
+    if (axe == null || axe.parent == null) return null;
+    final t = game.traveler;
+    ChopSwing.pose(time, false, _filoPose);
+    final s0 = t.shoulders[0].rotation,
+        e0 = t.elbows[0].rotation,
+        r0 = t.torso.rotation;
+    final base = _torsoBase ??= r0;
+    t.shoulders[0].rotation =
+        vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), -_filoPose.sweep) *
+            vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0),
+                -(math.pi / 2 + _bladeTilt) * _filoPose.raise - 0.2);
+    t.elbows[0].rotation = vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), -0.25);
+    t.torso.rotation =
+        vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), -_filoPose.twist) * base;
+    final g = axe.globalTransform;
+    final a = g.transformed3(_filoTop.clone()),
+        b = g.transformed3(_filoBottom.clone());
+    t.shoulders[0].rotation = s0;
+    t.elbows[0].rotation = e0;
+    t.torso.rotation = r0;
+    return (a, b);
+  }
+
+  /// El filo ahora (para las fotos y los registros): null sin tajo.
+  /// Si ya tocó, el de ese instante.
+  (vm.Vector3, vm.Vector3)? get filoNow => _swingT < 0
+      ? null
+      : _filoAt(_swingLanded && _swingTool == null ? _swingHitAt : _swingT);
+
+  /// Si lo que apuntas es un tronco en pie apenas fuera del alcance del
+  /// filo, el viajero da un paso corto hacia él en la carga (≤
+  /// [stepInMax]); si está más lejos, el tajo pasa de largo (§5.17).
+  void _planStepIn() {
+    _stepIn = null;
+    final n = _swingTarget?.node;
+    if (n == null || n.kind != NodeKind.tree) return;
+    if (!_world.treeStanding(n.id, _age)) return;
+    final f = _filoAt(ChopSwing.impactAt);
+    if (f == null) return;
+    final up = _up;
+    vm.Vector3 flat(vm.Vector3 v) => v - up * v.dot(up);
+    final mid = (f.$1 + f.$2)..scale(0.5);
+    final reach = flat(mid - _pos).length;
+    final to = flat(n.base - _pos);
+    final gap = to.length - n.trunkRadius * n.scale;
+    final need = gap - reach + 0.04;
+    if (need <= 0 || need > stepInMax) return;
+    _stepIn = to.normalized() * need;
+  }
 
   /// El lado del golpe alrededor del tronco (§5.14): donde entró el filo
   /// si lo tocó la hoja; si no, desde donde está el viajero.
@@ -2567,19 +2678,29 @@ class CampController implements InventoryUiModel {
   /// cerca que [beyond]; con [broadleaf], no un pino), o null.
   /// Para el guion de `--foto-flecha` (`combate.md` §18.32).
   vm.Vector3? nearestTreeBase(vm.Vector3 p, double range,
-      {double beyond = 0, bool broadleaf = false}) {
+          {double beyond = 0, bool broadleaf = false}) =>
+      nearestTree(p, range, beyond: beyond, broadleaf: broadleaf)
+          ?.base
+          .clone();
+
+  /// El árbol de pie más cercano a [p] (como [nearestTreeBase]).
+  ResourceNode? nearestTree(vm.Vector3 p, double range,
+      {double beyond = 0,
+      bool broadleaf = false,
+      bool Function(ResourceNode n)? where}) {
     ResourceNode? best;
     var bestD = range * range;
     if (_treesV2 == null) return null;
     for (final n in _treeSource.near(p, range)) {
       if (n.kind != NodeKind.tree || (broadleaf && n.isPine)) continue;
+      if (where != null && !where(n)) continue;
       final d = n.base.distanceToSquared(p);
       if (d < beyond * beyond) continue;
       if (d > bestD || !_world.treeStanding(n.id, _age)) continue;
       bestD = d;
       best = n;
     }
-    return best?.base.clone();
+    return best;
   }
 
   /// T: prende o apaga la antorcha (si tienes una).
@@ -2646,9 +2767,10 @@ class CampController implements InventoryUiModel {
                     -(math.pi / 2 + _bladeTilt) * _chop.raise - 0.2);
         t.elbows[0].rotation =
             vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), -0.25);
+        _torsoBase = t.torso.rotation;
         t.torso.rotation = vm.Quaternion.axisAngle(
                 vm.Vector3(0, 1, 0), -_chop.twist) *
-            t.torso.rotation;
+            _torsoBase!;
       } else if (_crouchT >= 0) {
         final k = math.sin(_crouchT / 0.45 * math.pi);
         t.shoulders[0].rotation =
@@ -2691,7 +2813,7 @@ class CampController implements InventoryUiModel {
         itemFor: view.bodyItem,
         shield: view.bodyShield,
         orb: view.bodyOrb,
-        bow: view.bodyBow,
+        bowFor: view.bodyBowFor,
         bowString: view.bodyBowString,
         bowArrow: view.bodyBowArrow,
       )).apply(t, riderRanged ? heldKind : kind, held, weaponPose,

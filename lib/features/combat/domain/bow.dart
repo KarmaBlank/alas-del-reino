@@ -2,7 +2,10 @@ import 'dart:math' as math;
 
 import 'package:vector_math/vector_math.dart';
 
+import 'bow_tiers.dart';
 import 'posture.dart';
+
+export 'bow_tiers.dart';
 
 /// Tensar y soltar el arco (`combate.md` §5). Dart puro, a paso fijo.
 class BowDraw {
@@ -101,6 +104,9 @@ class Arrow {
   final double draw, gravity;
   double age = 0;
 
+  /// El daño de su arco (`BowTier.damage`; 1 sin tier).
+  double power = 1;
+
   /// Clavada en madera del mundo (se recoge, `combate.md` §18.30) o en
   /// una criatura ([stuckTo], 3 s, §17.3).
   bool stuck = false;
@@ -137,6 +143,7 @@ class Arrow {
     'd': draw,
     'g': gravity,
     'a': age,
+    if (power != 1) 'k': power,
     if (stuck) 's': stuckAge,
     if (burning) 'f': true,
   };
@@ -157,6 +164,7 @@ class Arrow {
       (j['g'] as num).toDouble(),
     )
       ..age = (j['a'] as num?)?.toDouble() ?? 0
+      ..power = (j['k'] as num?)?.toDouble() ?? 1
       ..burning = j['f'] == true;
     final s = j['s'] as num?;
     if (s != null) {
@@ -337,6 +345,7 @@ class ArrowFlight {
     Vector3 target,
     double draw, {
     double gravityScale = 1,
+    BowTier? bow,
   }) {
     final up = from.normalized();
     final to = target - from;
@@ -344,7 +353,8 @@ class ArrowFlight {
     final flat = to - up * y;
     final x = flat.length;
     if (x < 1e-3) return to.normalized();
-    final v = speedFor(draw), g = gravity * gravityScale;
+    final v = bow == null ? speedFor(draw) : BowTiers.speed(bow, draw);
+    final g = gravity * gravityScale;
     final direct = math.atan2(y, x);
     // El arco bajo que pasa por el blanco; si no alcanza, el de más
     // alcance (45°).
@@ -374,16 +384,19 @@ class ArrowFlight {
     double draw, {
     String owner = '',
     double gravityScale = 1,
+    BowTier? bow,
   }) {
     if (arrows.length >= maxArrows) arrows.removeAt(0);
     final a = Arrow(
       _next++,
       owner,
       from.clone(),
-      dir.normalized() * speedFor(draw),
+      // Con [bow], la salida de su tier (§5.0.2); si no, la de siempre.
+      dir.normalized() *
+          (bow == null ? speedFor(draw) : BowTiers.speed(bow, draw)),
       draw,
       gravity * gravityScale,
-    );
+    )..power = bow?.damage ?? 1;
     arrows.add(a);
     return a;
   }
@@ -534,5 +547,31 @@ class ArrowFlight {
     }
     arrows.removeWhere((a) => a.done);
     return hits;
+  }
+}
+
+/// Cómo se dibuja una flecha (`combate.md` §18.17; dueño, 2026-12-15:
+/// «a veces queda clavada pero girada»): la punta (+Z de la malla) hacia
+/// [dir] (la velocidad, o la del impacto si está clavada) y el +Y de la
+/// malla hacia el arriba del planeta en [at], siempre igual. Sin giro
+/// propio ni al azar: dos flechas que entran igual quedan iguales. Antes
+/// `Quaternion.fromTwoVectors` dejaba un giro que cambiaba según la
+/// dirección y las plumas se veían volteadas.
+abstract final class ArrowPose {
+  static Quaternion rotation(Vector3 dir, Vector3 at) {
+    final z = dir.normalized();
+    final up = at.normalized();
+    var y = up - z * up.dot(z);
+    if (y.length2 < 1e-6) {
+      // Vertical: cualquier lado fijo del planeta.
+      final side = up.cross(Vector3(0, 0, 1)).length2 > 1e-6
+          ? Vector3(0, 0, 1)
+          : Vector3(1, 0, 0);
+      y = side - z * side.dot(z);
+    }
+    y.normalize();
+    final x = y.cross(z)..normalize();
+    final m = Matrix3.columns(x, y, z);
+    return Quaternion.fromRotation(m);
   }
 }

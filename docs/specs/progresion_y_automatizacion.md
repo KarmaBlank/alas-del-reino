@@ -62,7 +62,7 @@ Notas:
 | Azada | Área de arado: 1, luego 1×3, luego 3×3 |
 | Regadera y cubeta | Área que moja: 3×3 en el tier 1, 5×5 en el 3 y 7×7 en el 4 |
 | Cubeta | Más cargas por llenado |
-| Armas y arco | Daño y estamina por golpe |
+| Armas y arco | Daño y estamina por golpe. **Arco** (2026-12-15, `combate.md` §5.0.2): rústico (madera) → reforzado (cobre) → compuesto (hierro) → uno de material raro más adelante. La salida es tensión × tier (3→30, 6→40 y 12→52 u/s) y el daño ×0,8, ×1 y ×1,25. Se mejora en el banco: el arco de antes más 2 lingotes |
 
 Las herramientas de aldeanos usan la misma tabla (§4.3).
 

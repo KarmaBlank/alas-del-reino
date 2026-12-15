@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:vector_math/vector_math.dart';
 
 import '../../combat/data/arrow_mesh.dart';
+import '../../combat/domain/bow_tiers.dart';
 import '../../combat/domain/combat_items.dart';
 import '../../farm/domain/farm_items.dart';
 import '../../fishing/domain/fish_catalog.dart';
@@ -402,9 +403,11 @@ abstract final class ResourceMeshes {
         _box(m, Vector3(-0.013, -0.095, -0.013), Vector3(0.013, -0.068, 0.013),
             _stone, dark: _stone * 0.7);
       case CombatItems.arco:
+      case CombatItems.arcoCobre:
+      case CombatItems.arcoHierro:
         // La madera del arco y la cuerda clara y con grosor: se tiene que
-        // ver (§17.3).
-        bowLimbs(m);
+        // ver (§17.3). Los de tier, con sus refuerzos (§5.0.2).
+        bowLimbs(m, BowTiers.of(id));
         _prism(m, bowTip(-1), bowTip(1), 0.0013, 3, Vector3(0.95, 0.92, 0.82),
             Vector3(0.8, 0.77, 0.68));
       case LiquidItems.balde:
@@ -715,8 +718,15 @@ abstract final class ResourceMeshes {
   /// en el origen** (antes era la cuerda: la mano del cuerpo tomaba la
   /// cuerda), la curva hacia +X y las puntas atrás, en [bowTip]. Sin
   /// cuerda: el cuerpo en 3.ª persona la arma hasta la mano que tira.
-  static MeshArrays bowLimbs([MeshArrays? into]) {
+  ///
+  /// Con [tier] de metal (§5.0.2), el tier se ve: anillos del metal en el
+  /// agarre y en cada brazo, y las puntas forradas; el compuesto, además,
+  /// de madera oscura.
+  static MeshArrays bowLimbs([MeshArrays? into, BowTier? tier]) {
     final m = into ?? MeshArrays();
+    final t = tier?.tint;
+    final wood = tier != null && tier.tier >= 3 ? _bark : _wood;
+    final bark = tier != null && tier.tier >= 3 ? _barkDark : _bark;
     const n = 6;
     Vector3 at(int k) {
       final t = (k / n) * 2 - 1;
@@ -725,7 +735,22 @@ abstract final class ResourceMeshes {
     for (var k = 0; k < n; k++) {
       // Más grueso en el agarre que en las puntas.
       final mid = 1 - ((k + 0.5) / n * 2 - 1).abs();
-      _prism(m, at(k), at(k + 1), 0.0024 + 0.0012 * mid, 5, _wood, _bark);
+      _prism(m, at(k), at(k + 1), 0.0024 + 0.0012 * mid, 5, wood, bark);
+    }
+    if (t != null) {
+      final metal = Vector3(t[0], t[1], t[2]);
+      final dark = metal * 0.7;
+      // Anillos: el agarre y un punto de cada brazo.
+      for (final k in [1, 3, 5]) {
+        final c = at(k), d = (at(k + 1) - at(k - 1)).normalized();
+        final w = k == 3 ? 0.012 : 0.005;
+        _prism(m, c - d * (w / 2), c + d * (w / 2), 0.0046, 6, metal, dark);
+      }
+      // Las puntas, forradas.
+      for (final k in [0, n]) {
+        final c = at(k), d = (at(k == 0 ? 1 : n - 1) - c).normalized();
+        _prism(m, c, c + d * 0.01, 0.0034, 5, metal, dark);
+      }
     }
     return m;
   }

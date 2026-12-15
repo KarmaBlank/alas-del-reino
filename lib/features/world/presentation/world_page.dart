@@ -55,6 +55,7 @@ import '../../cooking/presentation/cocina_photo.dart';
 import '../../fishing/presentation/tension_photo.dart';
 import '../../flight/presentation/correr_photo.dart';
 import '../../mount/presentation/bird_photo.dart';
+import '../../camp/presentation/filo_photo.dart';
 import '../../camp/presentation/tala_photo.dart';
 import '../../inventory/presentation/recipe_photo.dart';
 import '../../inventory/presentation/inventory_ui.dart';
@@ -550,6 +551,7 @@ class _WorldPageState extends State<WorldPage> {
       RockPhoto.dir != null ||
       TalaPhoto.dir != null ||
       MunecoPhoto.dir != null ||
+      FiloPhoto.dir != null ||
       DomaPhoto.dir != null ||
       ComidaClicPhoto.on != null ||
       ManoPhoto.on != null ||

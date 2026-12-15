@@ -99,15 +99,36 @@ class ChopBlade {
   /// final.
   BladeHit? sweepTo(double from, double to, BladeTarget target) {
     final n = math.max(1, ((to - from).abs() / maxStepAngle).ceil());
-    for (var i = 0; i <= n; i++) {
-      final k = i / n;
-      final s = from + (to - from) * k;
-      final (a, b) = segment(s);
+    return sweepPath([
+      for (var i = 0; i <= n; i++)
+        (
+          k: i / n,
+          sweep: from + (to - from) * i / n,
+          seg: segment(from + (to - from) * i / n),
+        ),
+    ], target);
+  }
+
+  /// Cuántas pruebas hacen falta para barrer de [from] a [to] (rad).
+  static int stepsFor(double from, double to) =>
+      math.max(1, ((to - from).abs() / maxStepAngle).ceil());
+
+  /// Como [sweepTo], con la hoja dada pose por pose (dueño, 2026-12-15:
+  /// «todavía está por aproximación»): [path] es el filo de verdad del
+  /// hacha en la mano en cada prueba (`CampController._filoAt`), no un
+  /// segmento ideal alrededor del eje. El primer contacto gana.
+  BladeHit? sweepPath(
+    List<({double k, double sweep, (Vector3, Vector3) seg})> path,
+    BladeTarget target, {
+    double edge = thickness,
+  }) {
+    for (final p in path) {
+      final (a, b) = p.seg;
       final (onBlade, onTarget, along) =
           closestSegments(a, b, target.a, target.b);
       final gap = onBlade - onTarget;
       final d = gap.length;
-      if (d > target.radius + thickness) continue;
+      if (d > target.radius + edge) continue;
       // El punto de la superficie que mira a la hoja.
       final Vector3 out;
       if (d > 1e-6) {
@@ -120,8 +141,8 @@ class ChopBlade {
         out.normalize();
       }
       return BladeHit(
-        k: k,
-        sweep: s,
+        k: p.k,
+        sweep: p.sweep,
         point: onTarget + out * target.radius,
         along: along,
       );
