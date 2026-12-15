@@ -46,6 +46,7 @@ import '../../villages/presentation/arena_controller.dart';
 import '../../loop/presentation/loop_controller.dart';
 import '../../loop/presentation/loop_hud.dart';
 import '../../camp/presentation/camp_controller.dart';
+import '../../camp/presentation/bosque_photo.dart';
 import '../../camp/presentation/flora_photo.dart';
 import '../../camp/presentation/piedra_photo.dart';
 import '../../villages/presentation/casas_photo.dart';
@@ -569,6 +570,7 @@ class _WorldPageState extends State<WorldPage> {
       SemillasPhoto.on != null ||
       PiedraPhoto.dir != null ||
       FloraPhoto.dir != null ||
+      BosquePhoto.dir != null ||
       NadoPhoto.dir != null ||
       CorrerPhoto.dir != null ||
       BirdPhoto.dir != null ||

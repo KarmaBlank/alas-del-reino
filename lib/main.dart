@@ -29,6 +29,7 @@ import 'features/stations/presentation/station_controller.dart';
 import 'features/digging/presentation/dig_controller.dart';
 import 'features/farm/presentation/recruit_probe.dart';
 import 'features/stations/presentation/posts_probe.dart';
+import 'features/camp/presentation/bosque_photo.dart';
 import 'features/camp/presentation/flora_photo.dart';
 import 'features/camp/presentation/piedra_photo.dart';
 import 'features/villages/presentation/casas_photo.dart';
@@ -227,6 +228,14 @@ Future<void> main(List<String> args) async {
     FloraPhoto.dir = args[flora + 1];
     TestMode.on = true;
     FloraPhoto.start();
+  }
+  // `--foto-bosque <carpeta>`: pinos, arbustos, rocas y un árbol con
+  // viento fuerte, para comparar antes y después (`scenery_v2.md` §24).
+  final bosque = args.indexOf('--foto-bosque');
+  if (bosque >= 0 && bosque + 1 < args.length) {
+    BosquePhoto.dir = args[bosque + 1];
+    TestMode.on = true;
+    BosquePhoto.start();
   }
   // `--foto-doma <carpeta>`: patos junto al viajero y una acuática domada
   // de punta a punta, nadando (`criaturas.md` §6.1.1).
