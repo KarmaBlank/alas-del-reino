@@ -446,6 +446,8 @@ TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
         roots: roots, trunkSides: trunkSides, keep: woodBudget > 50 ? reach : const {});
     final start = b.triangleCount * 3;
     final room = (budgetOf(planes) - b.triangleCount) ~/ 6;
+    // Se guardan unas matas para tapar los huecos vistos de costado.
+    final fillers = room >= 30 ? 6 : 3;
     // Cada plano: dónde, hacia dónde mira, ancho, tinte y cuánto da afuera.
     final anchors = <(Vector3, Vector3, double, Vector3, double)>[];
     Vector3 tintOf() => Vector3(1 + (rng.nextDouble() - 0.5) * 0.16,
@@ -457,7 +459,7 @@ TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
     final counts = [
       for (final w in weights) math.max(3, (planes * w / total).round()),
     ];
-    while (counts.fold(0, (a, c) => a + c) > room) {
+    while (counts.fold(0, (a, c) => a + c) > room - fillers) {
       var big = 0;
       for (var k = 1; k < counts.length; k++) {
         if (counts[k] > counts[big]) big = k;
@@ -503,7 +505,7 @@ TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
         placed.isEmpty ? 1e9 : placed.map((q) => q.distanceTo(p)).reduce(math.min),
     ];
     final smallTint = tintOf();
-    while (anchors.length < room && pool.isNotEmpty) {
+    while (anchors.length < room - fillers && pool.isNotEmpty) {
       var best = 0;
       for (var k = 1; k < pool.length; k++) {
         if (dist[k] > dist[best]) best = k;
@@ -519,6 +521,56 @@ TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
       for (var k = 0; k < pool.length; k++) {
         dist[k] = math.min(dist[k], pool[k].distanceTo(p));
       }
+    }
+
+    // 3) Huecos vistos de 4 lados (§26.5): en cada azimut se proyectan
+    // las matas (discos de 0,42 de su ancho) a una grilla de la silueta de
+    // la copa; el hueco interior más grande de los 4 se tapa con una mata
+    // que mira a ese lado. Así la copa se ve llena de frente y de costado,
+    // no solo «en 3D».
+    for (var f = 0; f < fillers && anchors.length < room; f++) {
+      var bestGap = 0.0;
+      Vector3? bestAt, bestView;
+      for (var az = 0; az < 4; az++) {
+        final a = az * math.pi / 2 + seed * 0.37;
+        final view = Vector3(math.cos(a), 0, math.sin(a)); // hacia la cámara
+        final right = Vector3(-view.z, 0, view.x);
+        const g = 24;
+        final rx = radii.x * 1.1, ry = radii.y * 1.1;
+        final cover = List<bool>.filled(g * g, false);
+        for (final (at, _, w, _, _) in anchors) {
+          final u = (at - center).dot(right), v = at.y - center.y;
+          final r = w * 0.42;
+          for (var j = 0; j < g; j++) {
+            for (var i = 0; i < g; i++) {
+              final cu = (i + 0.5) / g * 2 * rx - rx, cv = (j + 0.5) / g * 2 * ry - ry;
+              if ((cu - u) * (cu - u) + (cv - v) * (cv - v) < r * r) cover[j * g + i] = true;
+            }
+          }
+        }
+        for (var j = 0; j < g; j++) {
+          for (var i = 0; i < g; i++) {
+            final cu = (i + 0.5) / g * 2 * rx - rx, cv = (j + 0.5) / g * 2 * ry - ry;
+            // Solo adentro de la silueta de la copa (elipse al 80 %).
+            if ((cu / radii.x) * (cu / radii.x) + (cv / radii.y) * (cv / radii.y) > 0.64) continue;
+            if (cover[j * g + i]) continue;
+            var gap = double.infinity;
+            for (var k = 0; k < g * g; k++) {
+              if (!cover[k]) continue;
+              final du = ((k % g) + 0.5) / g * 2 * rx - rx - cu;
+              final dv = ((k ~/ g) + 0.5) / g * 2 * ry - ry - cv;
+              gap = math.min(gap, du * du + dv * dv);
+            }
+            if (gap > bestGap) {
+              bestGap = gap;
+              bestView = view;
+              bestAt = center + right * cu + Vector3(0, cv, 0) + view * (radii.x * 0.35);
+            }
+          }
+        }
+      }
+      if (bestAt == null || math.sqrt(bestGap) < size * 0.15) break;
+      anchors.add((bestAt, bestView!, size, tintOf(), 0.6));
     }
 
     for (final (at, d, size0, tint, outward) in anchors) {
