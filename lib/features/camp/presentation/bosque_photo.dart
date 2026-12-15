@@ -70,8 +70,11 @@ class BosquePhoto {
       };
       game.onBuildFrame = _hook;
     }
-    // El aviso de cómo se doma tapaba la foto.
-    CreatureController.live?.closeTameIntro();
+    // El aviso de cómo se doma tapaba la foto, y la compañera (que vuela
+    // pegada a la cámara) también: se guarda.
+    final cc = CreatureController.live;
+    cc?.closeTameIntro();
+    if (cc != null && cc.party.outIndex != null) cc.toggleCompanion();
     final rider = game.localState.rider;
     final t = _clock - _at;
     switch (_phase) {
@@ -172,10 +175,26 @@ class BosquePhoto {
               look: look, lift: h * 0.2, skip: 12) + p.up * (h * 0.2), look);
           if (t > 3.5) _shot('bosque_pinos');
         } else if (t < 8) {
+          // Como la referencia (§25): desde abajo de la loma, lejos y con
+          // la cámara baja: los pinos contra el cielo y el pasto delante.
+          _lomaAngle ??= _downhill(game, g, p.up, h * 3.2 + 14);
+          final look = g + p.up * (h * 0.55);
+          _frame(game, 'loma', _spotAt(game, g, p.up, _lomaAngle!,
+                  h * 3.2 + 14, look: look, lift: 1.2, skip: 12) +
+              p.up * 1.2, look);
+          if (t > 7.5) _shot('loma_referencia');
+        } else if (t < 12) {
           final look = p.base + p.up * (h * 0.5);
           _frame(game, 'pino', _spotAt(game, p.base, p.up, 1.2, h * 1.25,
               look: look, lift: h * 0.15) + p.up * (h * 0.15), look);
-          if (t > 7.5) _shot('pino_cerca');
+          if (t > 11.5) _shot('pino_cerca');
+        } else if (t < 16) {
+          // Como la foto del dueño (§25): un pino entero, de costado, con
+          // la cámara a media altura.
+          final look = p.base + p.up * (h * 0.45);
+          _frame(game, 'pino_ref', _spotAt(game, p.base, p.up, 2.4, h * 1.9,
+                  look: look, lift: h * 0.4) + p.up * (h * 0.4), look);
+          if (t > 15.5) _shot('pino_referencia');
         } else {
           _next(2);
         }
@@ -287,6 +306,25 @@ class BosquePhoto {
     }
     return _ground(game, roomy ??
         at - (a * math.cos(angle) + b * math.sin(angle)) * dist);
+  }
+
+  double? _lomaAngle;
+
+  /// El giro (de 12) en el que el suelo a [dist] de [at] queda más bajo.
+  double _downhill(WorldGame game, vm.Vector3 at, vm.Vector3 up, double dist) {
+    final a = _tangent(up), b = up.cross(a).normalized();
+    var best = 0.0, low = double.infinity;
+    for (var k = 0; k < 12; k++) {
+      final turn = k * math.pi / 6;
+      final p = at - (a * math.cos(turn) + b * math.sin(turn)) * dist;
+      if (game.flightWorld.isWater(p.normalized())) continue;
+      final hgt = _ground(game, p).length;
+      if (hgt < low) {
+        low = hgt;
+        best = turn;
+      }
+    }
+    return best;
   }
 
   /// Distancia al tronco o arbusto más cercano (hasta 8 u).

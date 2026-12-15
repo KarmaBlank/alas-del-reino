@@ -16,17 +16,29 @@ void main() {
   }
 
   // Por especie y variante, la primera semilla desde 42 que se puede
-  // morder al pie. Algunas no (≈ 8 % de los pinos y 20 % de los robles,
-  // ya en origin/main antes de §24: las raíces engordan el pie). Es un
-  // problema aparte; aquí se prueba la tala en un árbol talable.
+  // morder al pie con la V libre de raíces. Algunas no: medido en 60
+  // semillas (2026-12-15, §25), ~10 % de los robles no se dejan morder y
+  // ~7 % de los árboles tienen una raíz a menos de 15° del lado de la V
+  // (el pino se muerde siempre desde que sus ramas bajas no llevan tubo).
+  // Es un problema aparte; aquí se prueba la tala en un árbol talable.
   PlantVariant choppable(PlantKind k, int v) {
     for (var seed = 42; seed < 82; seed++) {
       final p = buildPlant(k, seed, v);
+      final m = upright(p);
       final r = p.trunkRadius * 1.3;
-      if (TreeCutter.bite(upright(p), 0.05, r, Vector3(1, 0, 0.3)..normalize()) !=
-          null) {
-        return p;
+      const y = 0.05;
+      final b = TreeCutter.bite(m, y, r, Vector3(1, 0, 0.3)..normalize());
+      if (b == null) continue;
+      var clean = true;
+      for (var i = 0; i < m.vertexCount && clean; i++) {
+        if (m.colors[i * 4 + 3] >= 0.45) continue;
+        final q = m.position(i);
+        if ((q.y - y).abs() > b.radius * 0.5) continue;
+        final d = Vector3(q.x - b.center.x, 0, q.z - b.center.z);
+        if (d.length < b.radius * 1.12) continue;
+        if (d.normalized().dot(b.side) >= math.cos(math.pi / 12)) clean = false;
       }
+      if (clean) return p;
     }
     return buildPlant(k, 42, v);
   }

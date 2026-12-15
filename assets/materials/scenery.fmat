@@ -419,7 +419,8 @@ fragment {
     vec3 sun = normalize(material_params.sun_dir);
     float t = smoothstep(-0.4, 0.8, dot(n, sun));
     // §17: verde vivo; la sombra propia, un verde algo más oscuro.
-    vec3 cool = base * vec3(0.7, 0.84, 0.95);
+    // §25: verde hondo, sin subir el azul (antes 0,7/0,84/0,95: turquesa).
+    vec3 cool = base * vec3(0.74, 0.86, 0.7);
     vec3 warm = base * vec3(1.1, 1.1, 0.82);
     return mix(cool, warm, t);
   }
@@ -566,6 +567,8 @@ fragment {
     // Piedra: el lado en sombra conserva su color (gris tibio, algo frío),
     // no azul marino.
     fill += albedo * vec3(0.3, 0.28, 0.27) * (1.0 - lit) * g_rock;
+    // Hojas (§25): la sombra conserva su verde (no se lava de azul).
+    fill += albedo * vec3(0.1, 0.16, 0.04) * (1.0 - lit) * g_leaf;
     // Borde de luz en los contornos (colinas y crestas recortadas contra
     // el cielo), más fuerte del lado del sol.
     vec3 to_eye = normalize(-v);
@@ -648,7 +651,9 @@ fragment {
         light.shadow * light.cone_attenuation;
     // Hojas (§18): borde luz/sombra más neto que antes (0,3), en dos
     // tonos como la lámina; con el ancho de antes la copa era un degradé.
-    float soft = mix(max(material_params.cel_soft * 1.0, 0.002), 0.14, g_leaf);
+    // §25: algo más ancho (0,26; antes 0,14): la luz envuelve la copa
+    // con poco contraste entre facetas, como la referencia.
+    float soft = mix(max(material_params.cel_soft * 1.0, 0.002), 0.26, g_leaf);
     float lit = smoothstep(0.03 - soft, 0.03 + soft, ndl) *
         // Sombra proyectada con borde algo suave: con corte duro se veían
         // los píxeles del mapa de sombras (manchas en escalera).

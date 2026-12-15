@@ -35,12 +35,16 @@ void main() {
     test('presupuesto de triángulos (§3)', () {
       for (final MapEntry(key: k, value: p) in plants.entries) {
         if (k.isTree) {
-          expect(p.lod0.triangleCount, lessThanOrEqualTo(2500), reason: k.name);
+          // §25: el pino de mechones, hasta 3 000 (denso abajo).
+          expect(p.lod0.triangleCount,
+              lessThanOrEqualTo(k == PlantKind.pine ? 3000 : 2500),
+              reason: k.name);
           // §18: faldas y domos suman triángulos (no píxeles).
           expect(p.lod1.triangleCount, lessThanOrEqualTo(420), reason: k.name);
         } else {
           // Las bayas suman unos 70; los domos de las masas, unos 150.
-          expect(p.lod0.triangleCount, lessThanOrEqualTo(620), reason: k.name);
+          // §25: racimos tipo nube (≤ 700, como §24.3).
+          expect(p.lod0.triangleCount, lessThanOrEqualTo(700), reason: k.name);
           expect(p.lod1.triangleCount, lessThanOrEqualTo(100), reason: k.name);
         }
         expect(p.lod0.triangleCount, greaterThan(p.lod1.triangleCount));
@@ -59,8 +63,9 @@ void main() {
           final away = m.position(i) - p.crownCenter;
           if (m.normal(i).dot(away) > 0) out++;
         }
-        // La mata seca es solo ramitas.
-        if (k == PlantKind.dryBush) continue;
+        // La mata seca es solo ramitas. Las frondas del pino (§25) llevan
+        // su cara de abajo con vértices propios (mira al suelo).
+        if (k == PlantKind.dryBush || k == PlantKind.pine) continue;
         expect(leaves, greaterThan(0), reason: k.name);
         expect(out / leaves, greaterThan(0.75), reason: k.name);
       }
@@ -159,11 +164,11 @@ void main() {
       }
     });
 
-    test('pinos: 9–12 pisos (§24.2); la variante 1 más baja y torcida (§16.2)', () {
+    test('pinos: 12–18 pisos (§25); la variante 1 más baja y apenas torcida', () {
       final straight = buildPlant(PlantKind.pine, config.seed, 0);
       final crooked = buildPlant(PlantKind.pine, config.seed, 1);
-      expect(straight.tiers, inInclusiveRange(13, 16));
-      expect(crooked.tiers, inInclusiveRange(13, 16));
+      expect(straight.tiers, inInclusiveRange(12, 18));
+      expect(crooked.tiers, inInclusiveRange(12, 18));
       expect(crooked.height, lessThan(straight.height));
       // Cuánto se corre del eje la punta del tronco.
       double offTop(PlantVariant p) {
@@ -180,7 +185,9 @@ void main() {
         return off;
       }
       expect(offTop(crooked), greaterThan(offTop(straight)));
-      expect(offTop(crooked), greaterThan(0.25));
+      // §25: rectos; el torcido, ≤ 3° (antes > 0,25 u de corrimiento).
+      expect(offTop(crooked) / crooked.height,
+          lessThan(math.tan(3 * math.pi / 180)));
     });
 
     test('tronco caído: corteza, musgo y acostado (§16.3)', () {
@@ -465,17 +472,17 @@ void main() {
       }
     });
 
-    test('los pinos llevan mechones de agujas (§25)', () {
+    test('los pinos llevan frondas en abanico (§25)', () {
       final m = buildPlant(PlantKind.pine, config.seed, 0).lod0;
       var fans = 0;
       for (var i = 0; i < m.vertexCount; i++) {
         final shape = ((m.uvs[i * 2 + 1] + 2) / 4).floor();
         if ((m.colors[i * 4 + 3] - SurfaceMark.leaves).abs() < 0.01 &&
-            shape == LeafShape.needles) {
+            shape == LeafShape.fan) {
           fans++;
         }
       }
-      // §25: un mechón grande y dos chicos por rama, ~100 ramas.
+      // §25: una fronda por rama (12 vértices), ~120 ramas.
       expect(fans, greaterThan(1000));
     });
   });
@@ -495,7 +502,7 @@ void main() {
       }
     });
 
-    test('hoja ancha y matas: un domo por masa, con racimos alrededor', () {
+    test('hoja ancha y matas: racimos tipo nube y tarjetas en el borde (§25)', () {
       for (final k in [PlantKind.oak, PlantKind.tallForest, PlantKind.roundBush]) {
         final m = buildPlant(k, config.seed, 0).lod0;
         var solid = 0, cards = 0;
@@ -503,8 +510,11 @@ void main() {
           if ((m.colors[i * 4 + 3] - SurfaceMark.leaves).abs() > 0.01) continue;
           _solidLeaf(m, i) ? solid++ : cards++;
         }
-        expect(solid, greaterThan(60), reason: k.name);
-        expect(cards, greaterThan(solid), reason: k.name);
+        // §25: el volumen lo dan las bolitas (geometría); las tarjetas,
+        // menos y más chicas, dan la textura de hojitas del borde.
+        // La mata: una sola cáscara redonda (boj podado) y muchas hojitas.
+        expect(solid, greaterThan(k.isTree ? 300 : 30), reason: k.name);
+        expect(cards, greaterThan(150), reason: k.name);
       }
     });
 
