@@ -31,6 +31,7 @@ class LeafParams {
     required this.fold,
     required this.curl,
     required this.samples,
+    this.lobePoints = 4,
   });
 
   /// Medio ancho máximo, en fracciones del largo.
@@ -49,6 +50,23 @@ class LeafParams {
 
   /// Puntos del borde por lado (sin contar base ni punta).
   final int samples;
+
+  /// Puntos del borde por lóbulo (4 redondos; 2 en los racimos, §26.2).
+  final int lobePoints;
+
+  /// La misma hoja con otro detalle: [lobePoints] por lóbulo o, sin
+  /// lóbulos ([plain]), [samples] puntos parejos (LOD de racimo, §26.2).
+  LeafParams detail(
+          {int? lobePoints, bool plain = false, int? samples, double widthScale = 1}) =>
+      LeafParams(
+        width: (plain && lobes > 0 ? width * (1 - lobeDepth * 0.4) : width) * widthScale,
+        a: a, b: b,
+        lobes: plain ? 0 : lobes,
+        lobeDepth: plain ? 0 : lobeDepth,
+        fold: fold, curl: curl,
+        samples: samples ?? this.samples,
+        lobePoints: lobePoints ?? this.lobePoints,
+      );
 
   static const oak = LeafParams(
       width: 0.34, a: 1.2, b: 0.7, lobes: 3, lobeDepth: 0.3,
@@ -80,7 +98,7 @@ class LeafParams {
   /// punto (los lóbulos salen redondos y no en estrella).
   List<double> edgeTs() {
     if (lobes > 0) {
-      final n = (4 * lobes).round();
+      final n = (lobePoints * lobes).round();
       return [for (var j = 1; j < n; j++) j / n];
     }
     return [for (var j = 1; j <= samples; j++) j / (samples + 1)];
@@ -102,7 +120,8 @@ class LeafParams {
 /// derivadas (∂P/∂t × ∂P/∂q): luz suave a lo largo, sin vetas de los
 /// triángulos, y un quiebre neto en el nervio (cada mitad con sus propios
 /// vértices): la V del pliegue la dibuja la luz sola.
-MeshArrays buildLeaf(LeafParams p, {Vector3? color, double petiole = 0.14}) {
+MeshArrays buildLeaf(LeafParams p,
+    {Vector3? color, double petiole = 0.14, List<double> rib = LeafParams.ribTs}) {
   final c = color ?? Vector3(0.24, 0.55, 0.2);
   final b = MeshBuilder();
   final (u, v) = leafUv(0, 0, LeafShape.cluster, 0);
@@ -124,18 +143,20 @@ MeshArrays buildLeaf(LeafParams p, {Vector3? color, double petiole = 0.14}) {
 
   for (final side in const [-1.0, 1.0]) {
     // Dos cadenas que comparten base y punta: el nervio y el borde.
-    final rib = [for (final t in LeafParams.ribTs) (t, 0.0)];
+    final ribPts = [for (final t in rib) (t, 0.0)];
     final edge = [(0.0, 1.0), for (final t in p.edgeTs()) (t, 1.0), (1.0, 1.0)];
     final ids = <(double, double), int>{};
     int id((double, double) k) => ids.putIfAbsent(
         k, () => b.vertex(at(k.$1, k.$2, side), normalAt(k.$1, k.$2, side), c,
             SurfaceMark.leaves, u: u, v: v));
     var i = 0, j = 0;
-    while (i < rib.length - 1 || j < edge.length - 1) {
+    while (i < ribPts.length - 1 || j < edge.length - 1) {
       // Avanza la cadena que va más atrás (cierre).
       final advanceRib = j >= edge.length - 1 ||
-          (i < rib.length - 1 && rib[i + 1].$1 <= edge[j + 1].$1);
-      final tri = advanceRib ? (rib[i], rib[i + 1], edge[j]) : (rib[i], edge[j + 1], edge[j]);
+          (i < ribPts.length - 1 && ribPts[i + 1].$1 <= edge[j + 1].$1);
+      final tri = advanceRib
+          ? (ribPts[i], ribPts[i + 1], edge[j])
+          : (ribPts[i], edge[j + 1], edge[j]);
       advanceRib ? i++ : j++;
       final x = at(tri.$1.$1, tri.$1.$2, side), y = at(tri.$2.$1, tri.$2.$2, side);
       final z = at(tri.$3.$1, tri.$3.$2, side);

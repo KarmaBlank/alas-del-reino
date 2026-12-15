@@ -1179,3 +1179,46 @@ a medio el LOD baja a menos hojas y más grandes y a la hoja simple
 
 Foto: `raygeas_arboles/etapas/etapa1_*.png` (render aislado fuera del
 juego, con la malla de Dart).
+
+### 26.2 Ramita, roseta y racimo (`cluster_geometry.dart`)
+
+Criterio del dueño: «nadie se le va a quedar viendo a una sola hoja…
+cuando se juntan hojas probablemente las podemos tratar como una sola
+entidad». La unidad es el **racimo**, una malla fusionada que se instancia
+con giro, escala y tinte por semilla (4–6 variantes por especie); hojas
+sueltas solo para lo que cae (talar, viento fuerte, otoño).
+
+- **Ramita:** tallo apenas curvo; hojas alternas que giran de a 137,5°
+  (ángulo áureo), salen a ~50° del tallo, se abren casi en el plano
+  (buscan la luz: la cara de arriba, lo más al cielo que deja su eje) y
+  crecen y achican a lo largo: tamaño ∝ 0,45 + 0,55·sen(π·s). Más la hoja
+  de la punta.
+- **Roseta:** verticilos de 8, 6 y 5 hojas, cada anillo 20 % más chico,
+  más parado (de 11° a 59°) y girado por el ángulo áureo.
+- **Racimo:** 26 candidatas en espiral de Fibonacci sobre la esfera (sin
+  la parte de abajo), como escamas: cara hacia afuera y punta cayendo por
+  el meridiano. Optimización:
+  1. Visibilidad: desde 2 puntos de cada hoja, rayos (Möller–Trumbore)
+     hacia 48 direcciones de Fibonacci; la que no ve afuera se descarta.
+  2. Casco elipsoidal bajo, claro arriba y oscuro abajo, que tapa el
+     centro; crece en cada LOD (0,5 → 0,7 → 0,9 de la envolvente) porque
+     con menos hojas él lleva la masa.
+  3. Se quedan las hojas más expuestas y repartidas (sin dos casi en la
+     misma dirección) hasta el tope.
+- **Luz de racimo:** normal = 65 % envolvente + 35 % hoja; color ×
+  oclusión (0,58 + 0,42·profundidad) × (0,8 + 0,2·altura).
+- **Dos caras** en el shader (no geometría duplicada), al entrar al mundo.
+
+| LOD | Qué lleva | Tope | Real |
+|---|---|---|---|
+| 0 | casco 24 + ~15 hojas de 8 triángulos (3 puntos por lado: con menos, la hoja sale rombo) | 150 | 144 |
+| 1 | casco 24 + 6 hojas de 6 triángulos, 20 % más grandes | 60 | 60 |
+| 2 | solo el casco, 2 anillos de 4 (con 1 anillo es una bipirámide: rombo; con hojas se pasa de 20) | 20 | 16 |
+
+En el racimo la hoja va sin lóbulos y más ancha (roble ×1,25, en punta
+×1,6): con 150 triángulos entran ~9 hojas lobuladas y no tapan nada; los
+lóbulos quedan para la hoja suelta y la ramita. Cuesta ~130 ms por racimo
+(la visibilidad), una vez por variante en un isolate.
+
+Fotos: `raygeas_arboles/etapas/etapa2_*.png` (render aislado fuera del
+juego).
