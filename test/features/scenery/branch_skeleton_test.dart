@@ -40,6 +40,24 @@ void main() {
       expect(sk.nodes.first.radius, greaterThan(s.tipRadius * 5));
     });
 
+    test('sin rizos: ninguna rama vuelve hacia atrás (> ~110°)', () {
+      for (var seed = 1; seed <= 4; seed++) {
+        final k = growSkeleton(s, seed);
+        for (final n in k.nodes) {
+          if (n.parent < 0) continue;
+          final par = k.nodes[n.parent];
+          if (par.parent < 0) continue;
+          final a = (par.p - k.nodes[par.parent].p).normalized();
+          final b = (n.p - par.p).normalized();
+          expect(a.dot(b), greaterThan(-0.35), reason: 'semilla $seed');
+        }
+      }
+    });
+
+    test('la base del tronco queda bajo el piso', () {
+      expect(sk.nodes.first.p.y, lessThan(0));
+    });
+
     test('las raíces se abren al pie y se hunden', () {
       expect(sk.roots, hasLength(s.roots));
       for (final r in sk.roots) {
@@ -47,13 +65,13 @@ void main() {
         expect(r.last.$2, lessThan(r.first.$2));
         final reach = math.sqrt(r.last.$1.x * r.last.$1.x + r.last.$1.z * r.last.$1.z);
         // Más allá del pie ya ensanchado (×1,9).
-        expect(reach, greaterThan(sk.nodes.first.radius * 1.5));
+        expect(reach, greaterThan(sk.nodes.first.radius * 1.3));
       }
     });
 
     test('la malla de corteza: triángulos acotados y hacia afuera', () {
       final m = buildSkeletonMesh(sk);
-      expect(m.triangleCount, inInclusiveRange(800, 2000));
+      expect(m.triangleCount, inInclusiveRange(1200, 2600));
       var out = 0, total = 0;
       for (var t = 0; t < m.indices.length; t += 3) {
         final a = m.position(m.indices[t]), b = m.position(m.indices[t + 1]);

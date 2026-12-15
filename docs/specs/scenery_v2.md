@@ -1238,21 +1238,31 @@ Colonización del espacio (Runions et al., 2007), con semilla:
 3. Cada vuelta, cada atractor tira del nodo más cercano dentro de su
    influencia; el nodo crece un paso (0,32) hacia el promedio de esas
    direcciones más un tropismo hacia arriba (0,12); los atractores a
-   menos de 0,7 de un nodo se borran.
+   menos de 0,7 de un nodo se borran. **Poda:** no crece una rama que
+   forme más de ~100° con su tramo ni con la dirección de 4 pasos atrás
+   (eso armaba rizos que vuelven hacia adentro).
 4. Suavizado de Laplace (3 pasadas) de los tramos: sin él, zigzag.
    Después se sacan los nodos de tramos casi rectos (giro < 12°, hasta 4
-   seguidos): menos anillos.
+   seguidos): menos anillos. Donde un tramo se dobla (> 18°) se agregan 1
+   nodo (o 2 si > 40°) sobre un Catmull-Rom entre abuelo, padre, nodo e
+   hijo principal: curvas suaves sin codos, y lo recto no gasta anillos.
 5. Grosor por la regla de Leonardo da Vinci desde las puntas (0,034):
    r_padre^2,5 = Σ r_hijo^2,5. El pie se ensancha hasta ×1,9 en el último
-   0,9 de alto (contrafuertes).
-6. Raíces (5): Σ r^2,5 = r_tronco^2,5, cada una arranca más gruesa y alta
-   dentro del tronco (se funde con el ensanche), baja pegada al suelo y
-   se hunde.
+   0,9 de alto, y la base se hunde a y = −0,25 con una tapa abajo.
+6. Raíces (5) como **contrafuertes**: 4 puntos de control (adentro del
+   tronco a 1,8 r de alto → afuera pegado al piso → hundido a 2,7–3,6 r),
+   pasados por Catmull-Rom (7 anillos). Sección elíptica siempre parada:
+   alta junto al tronco (alto = ancho × 2,6) y chata al final (× 0,6),
+   como una aleta que baja y se aplana. El ancho se afina en curva
+   (0,4 + 1,0·(1 − t)^1,6 de la parte de Leonardo) y la punta es corta y
+   redondeada.
 
 Malla: un tubo por tramo, 7 lados si r > 0,12, 5 si r > 0,05, 3 si no;
 la rama que sigue al padre comparte su anillo, las laterales nacen con
-anillo propio; puntas cerradas en pico. Roble: ~120–145 nodos, ~50
-puntas (ahí van los racimos, §26.4), 1 200–1 330 triángulos, ~15–40 ms.
+anillo propio; puntas cerradas en pico. Roble: ~200–230 nodos, ~50
+puntas (ahí van los racimos, §26.4), 2 000–2 200 triángulos (las curvas
+suman ~800), ~15–45 ms. Si el tope del árbol aprieta, lo primero es
+curvar solo las ramas gruesas.
 
 Fotos: `raygeas_arboles/etapas/etapa3_*.png` (render aislado fuera del
 juego).
