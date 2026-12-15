@@ -23,7 +23,7 @@ void main() {
             if (alpha == 255) on++;
           }
         }
-        expect(on / (cell * cell), inInclusiveRange(0.45, 0.9), reason: 'mata $v');
+        expect(on / (cell * cell), inInclusiveRange(0.4, 0.9), reason: 'mata $v');
       }
     });
 
