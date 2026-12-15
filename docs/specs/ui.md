@@ -457,3 +457,11 @@ tecla que se suelta en otra ventana, así que para Flutter seguía apretada.
 - Las pruebas y la medición (`--prueba`, `--medir`) corren sin foco en el
   monitor 2: no se pausan. Con `ALAS_FOCO=1` sí (para probar esto).
 - Prueba: `window_focus_test`.
+- En el juego de verdad (release, `--prueba --jugador 2`, `ALAS_FOCO=1`,
+  2026-12-15): W apretada con foco, el foco pasa a otra ventana y W se
+  suelta allá. Las capturas sin foco a los 3 y a los 7 s son idénticas (el
+  viajero quieto, el mundo detenido) y al volver no camina solo ni salta.
+  Carga del juego (4 s): con foco 225 % de un núcleo y 25,9 % de la GPU
+  3D; sin foco 57 % y 4,8 %. El contador de cuadros del HUD no se mueve
+  sin foco (se actualiza en el paso del mundo). Capturas en
+  `side-session-notes/…/foco2`.
