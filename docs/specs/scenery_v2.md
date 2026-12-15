@@ -998,3 +998,94 @@ cuadros seguidos (10–15 ms cada uno, fuera de los pases con nombre).
 - Costo: 7 dibujos más por pase en que salen (escena y reflejo, sin
   sombra). Un parche nuevo puede tardar hasta 8 cuadros (~0,13 s) en
   salir, con su fundido de siempre.
+
+## 24. Árboles, arbustos y rocas tipo Raygeas (pedido del dueño, 2026-12-13)
+
+El dueño mandó un video de Raygeas como referencia (cuadros en la
+carpeta de notas, `referencias_raygeas/`) y, tras probar la 0.5.4 y la
+0.5.5, dijo: «los árboles y arbustos los veo exactamente igual». En la
+referencia: pinos **altos y angostos** de 8–10 pisos que caen, cada uno
+grueso con su sombra debajo; arbustos que son **una sola cúpula
+esponjosa** con luz que envuelve; piedras grises **redondeadas y medio
+enterradas** en el pasto. Fotos de antes y después con `--foto-bosque`.
+
+### 24.1 Viento con peso por altura (`scenery.fmat`, `impostor.fmat`)
+
+Antes el vaivén era `y^1,5·0,0035 + 0,12·y²/(1 + y²)`: el segundo
+término ya vale 0,1 a 2 u de altura, así que **todo el tronco** se
+corría junto (se mecía entero), y el tocón talado también se movía.
+
+- Cada planta lleva su **alto en el modelo** (sin escala) en el registro
+  (`moss.x`, libre en las plantas: solo las piedras usan su color).
+- **Peso** por vértice: `w = clamp((y/H − f0) / (1 − f0), 0, 1)²`, con
+  `f0 = 0,3` en los árboles (H > 2 u: el 30 % de abajo del tronco no se
+  mueve nada) y `f0 = 0` en matas y helechos (el pie quieto, la cima
+  entera). El vaivén es el de antes **en la cima**
+  (`H^1,5·0,0035 + 0,12·H²/(1 + H²)`) por `w`: arriba se mueve igual
+  que antes, abajo nada, y el tronco se dobla en vez de correrse.
+  Ráfaga, brisa y viento de fondo siguen como en `clima.md` §11.
+- **Tocón**: usa el registro quieto (como lo de arriba al caer): no se
+  mueve nada.
+- **Impostor**: el mismo vaivén con la misma cuenta (fase por planta,
+  ráfaga y brisa: declara los mismos parámetros de viento), aplicado a
+  las esquinas del cuadro según su altura en la planta: el pie quieto y
+  la copa que se mece. Por eso la malla ya **no apaga** el vaivén entre
+  60 y 100 u: la malla y el impostor se mueven igual y el relevo no
+  salta.
+- Registros sin alto (0, p. ej. lo que se construye): la cuenta vieja.
+
+### 24.2 Pinos en pisos (`plant_generator.dart`)
+
+- **Más angostos**: radio de copa 1,4–1,9 (antes 2,1–2,9) para 8–12 u
+  de alto; el torcido 1,1×.
+- **Más pisos**: 9–12 (antes 6–9), de 0,14 a 0,86 del alto, con radio
+  que baja casi en línea recta hacia la punta (silueta de cono) ± 12 %.
+- **Cada piso grueso y caído**: la falda cae más (0,55 del radio, antes
+  0,42) y lleva un **labio**: un anillo más abajo y algo adentro del
+  borde, de cara hacia afuera y abajo, oscuro. El piso se lee como una
+  capa con su sombra debajo, no como un plato.
+- Borde **desparejo**: 9–10 dientes (antes 8–9) con largo ± 20 %: la
+  silueta deja de ser un polígono limpio.
+- Las plumas de abanico, una rama de cada dos (por presupuesto).
+- LOD1: todos los pisos (faldas simples de 5 dientes, sin labio), para
+  que de lejos siga leyéndose escalonado.
+- Topes de siempre: ≤ 2 500 tri de cerca, ≤ 420 el nivel simple.
+
+### 24.3 Arbustos esponjosos
+
+- **Una cúpula**: una masa central grande (0,62 × 0,5 × 0,62 del alto,
+  centro a 0,42) y 4–6 lóbulos más chicos **sobre** ella, en la mitad de
+  arriba: de lejos, una bola; de cerca, abollada.
+- **Luz que envuelve**: la normal de los domos y racimos es un 70 % la
+  de la cúpula entera (antes la de cada masa): toda la mata se sombrea
+  como una nube, clara arriba y suave hacia abajo, sin bloques.
+- Domos más redondos (4 anillos × 8 lados, antes 3 × 6) y más racimos
+  chicos (70 de 0,7, antes 50 de 0,85): borde de hojas, no de cartón.
+- Tope de matas: ≤ 700 tri (con bayas).
+
+### 24.4 Rocas redondeadas y medio enterradas (`rock_variants.dart`)
+
+- Siguen siendo un **poliedro convexo** (el choque y el pico usan sus
+  caras exactas, §20.6), pero tallado con **muchos planos tangentes a un
+  elipsoide** (26–34 direcciones repartidas, mitad de arriba más
+  densa, cada una a 0,97–1,0 de la tangente): sale una piedra
+  **redonda con facetas**, no un bloque con biseles.
+- **Medio enterrada**: el centro del elipsoide queda casi a ras del
+  suelo; asoma ~55 % del alto.
+- **Bordes suaves**: la normal de cada vértice es 55 % la de su cara y
+  45 % la del elipsoide: las facetas se ven, las aristas no cortan.
+- Las losas: el mismo tallado, bajas y anchas. El musgo y el pasto de
+  arriba (§20.3, §20.7) siguen por cara.
+- Tope: ≤ 220 triángulos por piedra (antes ≤ 80): siguen siendo 4
+  variantes instanciadas, el costo es de dibujos, no de triángulos
+  (§13).
+
+### 24.5 Rendimiento y fotos
+
+- Medido con `tool/medir.ps1 -SinCompilar` antes y después (PC quieta).
+- `--foto-bosque <carpeta>` (con `--prueba --jugador N`): bosque de
+  pinos de lejos, un pino de cerca, arbustos de cerca, rocas y un árbol
+  de hoja con viento fuerte (fondo 1,0) en dos cuadros a 0,6 s: el pie
+  del tronco no se mueve entre uno y otro. Busca lugares sin agua, sin
+  troncos ni rocas a la vista entre la cámara y lo fotografiado.
+
