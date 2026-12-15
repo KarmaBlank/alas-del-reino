@@ -1491,6 +1491,9 @@ class DigController {
       _surfaceCulled = on;
       game.terrain?.cullOutside(on ? game.cameraPosition : null, shellRadius);
     }
+    if (!keepAboveBehindShell && (on || _hiddenAbove.isNotEmpty)) {
+      _cullAbove(on);
+    }
   }
 
   bool _surfaceCulled = false;
@@ -1499,6 +1502,55 @@ class DigController {
   /// manda a dibujar como antes.
   static final keepSurfaceBehindShell =
       Platform.environment['ALAS_SIN_CULL'] == '1';
+
+  /// Para comparar (`ALAS_SIN_CULL=1` o `=arriba`): aldeas, santuarios y
+  /// plumas tras la cáscara se mandan a dibujar como antes.
+  static final keepAboveBehindShell = keepSurfaceBehindShell ||
+      Platform.environment['ALAS_SIN_CULL'] == 'arriba';
+
+  /// Lo de arriba que [_cullAbove] escondió (y solo eso vuelve a mostrar).
+  final Set<Node> _hiddenAbove = {};
+  final vm.Vector3 _nearest = vm.Vector3.zero();
+
+  /// Aldeas, santuarios y plumas enteros fuera de la cáscara no se mandan
+  /// a dibujar (`rendimiento.md` §4.9.1): en la caverna eran 25–45 draws
+  /// de lo que no se ve. Sus dueños no tocan la visibilidad de estos
+  /// nodos (solo la de sus hijos), así que no se pisan.
+  void _cullAbove(bool on) {
+    if (!on) {
+      for (final n in _hiddenAbove) {
+        n.visible = true;
+      }
+      _hiddenAbove.clear();
+      return;
+    }
+    final cam = game.cameraPosition;
+    final r2 = shellRadius * shellRadius;
+    void check(Node n) {
+      final b = n.combinedWorldBounds;
+      if (b == null) return;
+      _nearest
+        ..setFrom(cam)
+        ..clamp(b.min, b.max);
+      if (_nearest.distanceToSquared(cam) > r2) {
+        if (n.visible) {
+          n.visible = false;
+          _hiddenAbove.add(n);
+        }
+      } else if (_hiddenAbove.remove(n)) {
+        n.visible = true;
+      }
+    }
+
+    for (final n in game.scene.root.children) {
+      switch (n.name) {
+        case 'aldeas':
+          n.children.forEach(check);
+        case 'santuario' || 'pluma' || 'pluma-destello':
+          check(n);
+      }
+    }
+  }
 
   /// Con la cáscara puesta, lo que queda entero más allá de ella no se ve:
   /// esas secciones no se dibujan (eran la mitad de los draws caminando
