@@ -144,7 +144,7 @@ Una sesión típica (20–40 min, 2–4 jugadores):
   amigos de niveles distintos.
 - **Meta**: tiempo de cada uno, podio de la sala y **mejor tiempo
   personal** guardado. Ganar no da más plumas que terminar (chill): da un
-  adorno del santuario (p. ej. estela de color del ave).
+  adorno del santuario (p. ej. un color del ave).
 - **Fantasma**: en las contrarreloj solo, el recorrido de tu mejor
   vuelta se ve como un ave translúcida.
 - **Meterse con los demás** (pedido del dueño, 2026-12-05: «empujarse o
@@ -380,10 +380,14 @@ una montura acuática que bucea (fase5 hace el buceo).
   - **Impulso**: el impulso (Shift) acelera un +20 % más que el nivel
     anterior y deja pasar un +4 % de velocidad máxima mientras se usa
     (`FlightPhysics.boostScale` / `topSpeedScale`).
-  - **Estela**: una cinta que sale de la cola del ave (`trail.fmat`,
-    16 puntos cada 0,05 s, mirando a la cámara). Es celeste en el
-    nivel 2, verde en el 3, dorada en el 4 y arcoíris en el 5. Solo se ve
-    volando montado.
+- **Sin estela (dueño, 2026-12-15).** Hubo una estela: una cinta de luz
+  que salía de la cola del ave volando montada, de color según el nivel.
+  Con la cámara detrás se leía como una caja celeste de bordes duros que
+  tapaba el ave. El dueño dijo «la estela se ve como el culo» y, ante la
+  propuesta de rehacerla como hilos en las puntas de ala, «la quitaría
+  mejor». Se quitó entera (nodo, material `trail.fmat` y su
+  precompilado). Las plumas siguen dando solo el impulso, y los avisos
+  dicen «El impulso (Shift) de tus voladoras rinde más».
 - Umbrales propuestos: nivel 2 con 10 plumas, 3 con 30, 4 con 60, 5
   (libre) con 100. En una sesión de 30 min se juntan unas 15–25.
 - Nunca se pierde nada. Sin inventario ni hambre por ahora (la
@@ -416,7 +420,7 @@ una montura acuática que bucea (fase5 hace el buceo).
 2. **Plumas**: ¿cada jugador junta las suyas (propuesta) o son
    compartidas (si uno la toma, desaparece para todos)?
 3. **Recompensa**: ¿las plumas suben el vuelo (techo y cargas, propuesta)
-   o solo dan adornos (estelas, colores del ave)?
+   o solo dan adornos (colores del ave)?
 4. **Carreras**: ¿solo montado en el ave (propuesta), o también una
    categoría a pie planeando?
 5. **Rubber band**: ¿ayuda suave al que va último (propuesta) o carrera
