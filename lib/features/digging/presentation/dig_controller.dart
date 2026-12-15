@@ -49,6 +49,7 @@ import '../domain/dig_ores.dart';
 import '../domain/voxel_grid.dart';
 import 'cavern_view.dart';
 
+part 'cave_mouths_photo_run.dart';
 part 'cave_network_photo_run.dart';
 part 'cave_v2_photo_run.dart';
 part 'cavern_photo_run.dart';
@@ -158,6 +159,7 @@ class DigController {
   _CavernPhotoRun? _cavePhoto;
   _NetworkPhotoRun? _netPhoto;
   _CaveV2PhotoRun? _v2Photo;
+  _MouthsPhotoRun? _mouthsPhoto;
   _DigProbeRun? _probeRun;
 
   /// Para la prueba: fundar una base en un punto (su id) y arar la huerta
@@ -283,7 +285,10 @@ class DigController {
     if (probe) (_probeRun ??= _DigProbeRun(this)).tick(dt);
     if (cavePhotoDir != null) {
       // Con ALAS_FOTO_RED=1, las fotos de la red de cuevas (§16).
-      if (_CaveV2PhotoRun.wanted) {
+      if (_MouthsPhotoRun.wanted) {
+        // Con ALAS_FOTO_BOCAS=1, bocas y barrancos de lejos (§13.10).
+        (_mouthsPhoto ??= _MouthsPhotoRun(this)).tick(dt);
+      } else if (_CaveV2PhotoRun.wanted) {
         // Con ALAS_FOTO_V2=1, las cuevas de ruido (`cuevas_v2.md` §12).
         (_v2Photo ??= _CaveV2PhotoRun(this)).tick(dt);
       } else if (_NetworkPhotoRun.wanted) {
