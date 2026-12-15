@@ -49,6 +49,9 @@ class SkeletonParams {
     crownBottom: 1.9,
     crownCenter: Vector3(0, 4.4, 0),
     crownRadii: Vector3(3.3, 2.6, 3.3),
+    // Puntas más gruesas: por Leonardo, tronco y ramas madre ~1,5× (con
+    // presencia, como la referencia).
+    tipRadius: 0.05,
   );
 
   /// Roble de la referencia: copa ancha y baja.

@@ -1321,19 +1321,31 @@ referencia: «Dale, muéstrame cómo quedaría. A ver si es cierto».
 - **Contorno:** octógono convexo que encierra todas las hojas (semiplanos
   de apoyo en 8 direcciones parejas): el plano se recorta a él.
 
-**Copa de planos** (`buildCardTree`, roble con `SkeletonParams.oakCards`,
-copa más baja y ancha):
+**Copa de planos** (`buildCardTree`, roble con `SkeletonParams.oakCards`:
+copa más baja y ancha, puntas de 0,05 → tronco y ramas madre ~1,5× más
+gruesos por Leonardo):
 
-- Planos de 6 triángulos (el octógono de la mata) en las puntas de
-  afuera de la copa (no las pegadas a su pie), por muestreo del punto más
-  lejano, metidos a 0,8 del radio con bultos suaves (suma de 3 cosenos de
-  semilla). Miran afuera (envolvente + algo de cielo, con un tope para
-  que los de arriba no se vean de canto) y giran al azar. Luz: normal de
-  la envolvente; AO por profundidad y altura en el color.
-- LOD0: 36 planos de ~2 u (216 triángulos) + madera ~170 = **380–392**.
-  LOD1: 14 planos de ~3,3 u (84) + madera 24 = **108**.
-- Sobredibujo: área de los planos / silueta de la copa (π·3,3·2,6) =
-  3,9 (LOD0) y 4,1 (LOD1), contando los dos lados de la copa. En la foto
-  de frente, fragmentos de planos / píxeles de copa = 3,5 (LOD0) y 3,2
-  (LOD1). Con alpha-test, ese costo es de pixel (prepase de
-  profundidad incluido): se mide con medir.ps1 en el juego.
+- **Masas separadas** (`crownMasses`, 5–7 por árbol): el esqueleto se
+  parte desde el pie, siempre por el grupo con más puntas, hasta 7 ramas
+  madre (8 como mucho); los grupos de < 3 puntas se suman a la masa más
+  cercana. Cada masa: centro en sus puntas + 0,3 hacia afuera (afuera del
+  tronco y arriba), radio 0,75 del alcance de sus puntas (1,1–2,0).
+  Entre masas quedan huecos por donde se ven las ramas.
+- **Cada rama madre se dibuja hasta entrar en su masa**, aunque sea más
+  fina que el corte de la poda (solo LOD0).
+- **Planos:** 6 triángulos (el octógono de la mata), repartidos por la
+  mitad de afuera de cada masa (Fibonacci) a 0,7 de su radio, mirando
+  afuera de la masa con tope de cielo; cantidad por masa según radio²
+  (al menos 3) y recortada al tope del nivel.
+- **Color:** alto en la copa y afuera de la masa → lima amarillento
+  (×1,14; 1,1; 0,78); abajo y adentro → verde azulado oscuro (×0,54;
+  0,66; 0,78); tinte propio por masa (±8 %). Luz: normal de la masa
+  60 % + de la copa 40 %.
+- **Planos de canto:** el shader los disuelve por ángulo con un patrón
+  fijo de pantalla (se ven si |n·v| > 0,35, nada bajo 0,12, con la
+  normal de cara). Gratis: es el mismo alpha-test.
+- LOD0 **497–516** triángulos (36 planos + madera ~280); LOD1 **120**
+  (14 planos + tronco).
+- Sobredibujo en la foto de frente (fragmentos de planos / píxeles de
+  copa): 2,8× (LOD0) y 2,9× (LOD1). Con alpha-test es costo de píxel
+  (prepase de profundidad incluido): se mide con medir.ps1 en el juego.

@@ -189,7 +189,7 @@ const stumpHeight = 0.6;
 /// La madera podada por grosor, en partes (tocón, tronco, ramas,
 /// raíces). El radio de corte sube hasta que entra en [budget].
 void _wood(MeshBuilder b, Skeleton sk, List<TreePart> parts, int budget,
-    {required bool roots, required int trunkSides}) {
+    {required bool roots, required int trunkSides, Set<int> keep = const {}}) {
   final nodes = sk.nodes;
   // La cadena del tronco: del pie, siempre por el hijo más grueso.
   final trunk = <int>[0];
@@ -208,16 +208,18 @@ void _wood(MeshBuilder b, Skeleton sk, List<TreePart> parts, int budget,
   var cut = 0.05;
   for (var guard = 0; guard < 40; guard++) {
     final probe = MeshBuilder();
-    _emitWood(probe, sk, trunk, inTrunk, cut, null, roots: roots, trunkSides: trunkSides);
+    _emitWood(probe, sk, trunk, inTrunk, cut, null,
+        roots: roots, trunkSides: trunkSides, keep: keep);
     if (probe.triangleCount <= budget) break;
     cut *= 1.12;
   }
-  _emitWood(b, sk, trunk, inTrunk, cut, parts, roots: roots, trunkSides: trunkSides);
+  _emitWood(b, sk, trunk, inTrunk, cut, parts,
+      roots: roots, trunkSides: trunkSides, keep: keep);
 }
 
 void _emitWood(MeshBuilder b, Skeleton sk, List<int> trunk, Set<int> inTrunk,
     double cut, List<TreePart>? parts,
-    {required bool roots, required int trunkSides}) {
+    {required bool roots, required int trunkSides, Set<int> keep = const {}}) {
   final nodes = sk.nodes;
   final bark = Vector3(0.36, 0.22, 0.13);
   Vector3 tint(Vector3 p) => bark * (0.75 + 0.25 * (p.y / 2).clamp(0.0, 1.0));
@@ -331,14 +333,14 @@ void _emitWood(MeshBuilder b, Skeleton sk, List<int> trunk, Set<int> inTrunk,
   final done = <int>{...inTrunk};
   for (var i = 0; i < nodes.length; i++) {
     for (final c in nodes[i].children) {
-      if (done.contains(c) || nodes[c].radius < cut) continue;
+      if (done.contains(c) || (nodes[c].radius < cut && !keep.contains(c))) continue;
       final chain = <int>[c];
       done.add(c);
       while (true) {
         final n = nodes[chain.last];
         int? next;
         for (final k in n.children) {
-          if (done.contains(k) || nodes[k].radius < cut) continue;
+          if (done.contains(k) || (nodes[k].radius < cut && !keep.contains(k))) continue;
           if (next == null || nodes[k].radius > nodes[next].radius) next = k;
         }
         if (next == null) break;
@@ -391,113 +393,226 @@ List<bool> _straighten(List<Vector3> p) {
 }
 
 /// El árbol de hoja con la copa en **planos de matas** (§26.5): cada
-/// plano es el octógono que abraza una mata del [atlas] (6 triángulos),
-/// puesto en una punta de afuera de la copa, mirando afuera (normal de la
-/// envolvente, algo hacia el cielo) con un giro al azar. Luz de copa en
-/// la normal y oclusión por profundidad en el color. Alpha-test, sin
-/// mezcla; dos caras en el shader.
+/// plano es el octógono que abraza una mata del [atlas] (6 triángulos).
+///
+/// La copa va en **masas separadas** (5–8, como la referencia): cada rama
+/// madre del esqueleto lleva la suya, alrededor de sus puntas, y entre
+/// masa y masa quedan huecos por donde se ven las ramas. Los planos se
+/// reparten por la mitad de afuera de cada masa (Fibonacci), mirando
+/// afuera de ella con tope de cielo. Color por altura (arriba lima, abajo
+/// y adentro verde azulado oscuro) con un tinte propio por masa.
+/// Alpha-test, sin mezcla; dos caras y fundido por ángulo en el shader
+/// (§26.5: un plano de canto se desvanece).
 TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
     {SkeletonParams? params, int planes0 = 36, int planes1 = 14,
-    double size0 = 2.05, double size1 = 3.3}) {
+    double size0 = 1.85, double size1 = 3.0}) {
   final s = params ?? SkeletonParams.oakCards;
   final sk = growSkeleton(s, seed);
+  final nodes = sk.nodes;
   final center = s.crownCenter, radii = s.crownRadii;
-  Vector3 q(Vector3 p) => Vector3((p.x - center.x) / radii.x,
-      (p.y - center.y) / radii.y, (p.z - center.z) / radii.z);
-  // Puntas de afuera y no pegadas al pie de la copa.
-  final outer = [
-    for (final i in sk.tips)
-      if (q(sk.nodes[i].p).length > 0.5 && sk.nodes[i].p.y > s.crownBottom + 0.5)
-        sk.nodes[i].p,
-  ];
-  if (outer.length < 4) outer..clear()..addAll([for (final i in sk.tips) sk.nodes[i].p]);
-  List<Vector3> spread(int n) {
-    final out = [outer.reduce((a, b) => a.y > b.y ? a : b)];
-    while (out.length < n && out.length < outer.length) {
-      Vector3? best;
-      var bd = -1.0;
-      for (final p in outer) {
-        final d = out.map((o) => o.distanceTo(p)).reduce(math.min);
-        if (d > bd) {
-          bd = d;
-          best = p;
-        }
-      }
-      out.add(best!);
+  final masses = crownMasses(sk);
+  // Cada rama madre se dibuja hasta entrar en su masa (se la ve llegar),
+  // aunque sea más fina que el corte de la poda.
+  final reach = <int>{};
+  for (final m in masses) {
+    var i = m.branch;
+    final path = <int>[];
+    var j = i;
+    while (j >= 0) {
+      path.add(j);
+      j = nodes[j].parent;
     }
-    return out;
+    reach.addAll(path);
+    while (nodes[i].children.isNotEmpty && nodes[i].p.distanceTo(m.center) > m.radius * 0.6) {
+      var next = nodes[i].children.first;
+      for (final c in nodes[i].children) {
+        if (nodes[c].p.distanceTo(m.center) < nodes[next].p.distanceTo(m.center)) next = c;
+      }
+      i = next;
+      reach.add(i);
+    }
   }
 
-  Vector3 envNormal(Vector3 p) {
-    final v = q(p);
-    final n = Vector3(v.x / radii.x, v.y / radii.y, v.z / radii.z);
-    return n.length2 < 1e-9 ? Vector3(0, 1, 0) : n.normalized();
-  }
+  int budgetOf(int planes) => planes == planes0 ? treeBudget.lod0 : treeBudget.lod1;
 
   TreeLod lod(int planes, double size, int woodBudget,
       {required bool roots, required int trunkSides, required int salt}) {
     final rng = math.Random(seed * 7919 + salt);
     final b = MeshBuilder();
     final parts = <TreePart>[];
-    _wood(b, sk, parts, woodBudget, roots: roots, trunkSides: trunkSides);
+    _wood(b, sk, parts, woodBudget,
+        roots: roots, trunkSides: trunkSides, keep: woodBudget > 50 ? reach : const {});
     final start = b.triangleCount * 3;
-    // Bultos suaves (como la referencia): el radio de la copa sube y baja
-    // con la dirección (suma de 3 cosenos de semilla), sin huecos.
-    final lumps = [
-      for (var k = 0; k < 3; k++)
-        (Vector3(rng.nextDouble() - 0.5, rng.nextDouble() - 0.5, rng.nextDouble() - 0.5)
-              ..normalize(),
-            rng.nextDouble() * 2 * math.pi),
+    // Planos por masa según su radio² (su superficie), al menos 3, y el
+    // total recortado al tope del nivel.
+    final weights = [for (final m in masses) m.radius * m.radius];
+    final total = weights.reduce((a, b) => a + b);
+    final counts = [
+      for (final w in weights) math.max(3, (planes * w / total).round()),
     ];
-    double lump(Vector3 d) =>
-        lumps.fold(0.0, (a, l) => a + math.cos(3 * d.dot(l.$1) + l.$2)) / 3;
-    for (final tip in spread(planes)) {
-      final dir = (tip - center).normalized();
-      final at = center + (tip - center) * (0.8 + 0.12 * lump(dir));
-      final n = (envNormal(at) + Vector3(0, 0.25, 0))..normalize();
-      // Que no mire demasiado al cielo: de costado se vería de canto.
-      if (n.y > 0.75) {
-        final hz = Vector3(n.x, 0, n.z);
-        if (hz.length2 < 1e-6) hz.setValues(math.cos(rng.nextDouble() * 6.3), 0, 1);
-        hz.normalize();
-        n.setFrom(hz * 0.66 + Vector3(0, 0.75, 0));
-        n.normalize();
+    final room = (budgetOf(planes) - b.triangleCount) ~/ 6;
+    while (counts.fold(0, (a, c) => a + c) > room) {
+      var big = 0;
+      for (var k = 1; k < counts.length; k++) {
+        if (counts[k] > counts[big]) big = k;
       }
-      final roll = rng.nextDouble() * 2 * math.pi;
-      final t0 = n.cross(n.y.abs() < 0.9 ? Vector3(0, 1, 0) : Vector3(1, 0, 0))
-        ..normalize();
-      final t1 = n.cross(t0);
-      final e1 = t0 * math.cos(roll) + t1 * math.sin(roll);
-      final e2 = n.cross(e1);
-      final w = size * (0.85 + 0.3 * rng.nextDouble());
-      final variant = rng.nextInt(atlas.variants);
-      // Luz de copa: normal de la envolvente; AO por profundidad.
-      final depth = q(at).length.clamp(0.0, 1.0);
-      final h = ((at.y - (center.y - radii.y)) / (2 * radii.y)).clamp(0.0, 1.0);
-      final ao = (0.62 + 0.38 * depth) * (0.8 + 0.2 * h);
-      final light = envNormal(at);
-      final ids = [
-        for (final uv in atlas.outlines[variant])
-          () {
-            final p = at + e1 * ((uv.x - 0.5) * w) + e2 * ((0.5 - uv.y) * w);
-            final a = atlas.atlasUv(variant, uv);
-            return b.vertex(p, light, Vector3.all(ao), SurfaceMark.leaves,
-                u: a.x, v: a.y);
-          }(),
-      ];
-      for (var k = 1; k + 1 < ids.length; k++) {
-        b.triangle(ids[0], ids[k], ids[k + 1]);
+      if (counts[big] <= 2) break;
+      counts[big]--;
+    }
+    for (var mi = 0; mi < masses.length; mi++) {
+      final m = masses[mi];
+      final k = counts[mi];
+      final tint = Vector3(1 + (rng.nextDouble() - 0.5) * 0.16,
+          1 + (rng.nextDouble() - 0.5) * 0.12, 1 + (rng.nextDouble() - 0.5) * 0.16);
+      // La mitad de afuera de la masa (y algo de los costados).
+      final dirs = [
+        for (final d in fibonacciSphere(k * 3))
+          if (d.dot(m.out) > -0.2) d,
+      ]..sort((a, c) => c.dot(m.out).compareTo(a.dot(m.out)));
+      final turn = Matrix3.rotationY(rng.nextDouble() * 2 * math.pi);
+      for (final d0 in dirs.where((_) => true).take(k)) {
+        final d = (turn * d0)..normalize();
+        final at = m.center + d * (m.radius * 0.7);
+        final n = (d + Vector3(0, 0.2, 0))..normalize();
+        if (n.y > 0.75) {
+          final hz = Vector3(n.x, 0, n.z);
+          if (hz.length2 < 1e-6) hz.setFrom(m.out.x.abs() + m.out.z.abs() > 1e-3 ? Vector3(m.out.x, 0, m.out.z) : Vector3(1, 0, 0));
+          hz.normalize();
+          n
+            ..setFrom(hz * 0.66 + Vector3(0, 0.75, 0))
+            ..normalize();
+        }
+        final roll = rng.nextDouble() * 2 * math.pi;
+        final t0 = n.cross(n.y.abs() < 0.9 ? Vector3(0, 1, 0) : Vector3(1, 0, 0))
+          ..normalize();
+        final t1 = n.cross(t0);
+        final e1 = t0 * math.cos(roll) + t1 * math.sin(roll);
+        final e2 = n.cross(e1);
+        final w = size * (0.85 + 0.3 * rng.nextDouble());
+        final variant = rng.nextInt(atlas.variants);
+        // Luz: normal de la masa mezclada con la de la copa.
+        final crownN = Vector3((at.x - center.x) / (radii.x * radii.x),
+            (at.y - center.y) / (radii.y * radii.y), (at.z - center.z) / (radii.z * radii.z));
+        final light = (d * 0.6 + (crownN.length2 > 1e-9 ? crownN.normalized() : d) * 0.4)
+          ..normalize();
+        // Color: alto en la copa → lima; abajo y adentro de la masa →
+        // verde azulado oscuro. Tinte por masa.
+        final h = ((at.y - (center.y - radii.y)) / (2 * radii.y)).clamp(0.0, 1.0);
+        final outward = (d.dot(m.out) * 0.5 + 0.5).clamp(0.0, 1.0);
+        final warm = (0.65 * h + 0.35 * outward).clamp(0.0, 1.0);
+        final low = Vector3(0.66, 0.8, 0.95) * 0.82, high = Vector3(1.14, 1.1, 0.78);
+        final c = (low + (high - low) * warm)
+          ..multiply(tint)
+          ..scale(0.8 + 0.2 * outward);
+        final ids = [
+          for (final uv in atlas.outlines[variant])
+            () {
+              final p = at + e1 * ((uv.x - 0.5) * w) + e2 * ((0.5 - uv.y) * w);
+              final a = atlas.atlasUv(variant, uv);
+              return b.vertex(p, light, c, SurfaceMark.leaves, u: a.x, v: a.y);
+            }(),
+        ];
+        for (var j = 1; j + 1 < ids.length; j++) {
+          b.triangle(ids[0], ids[j], ids[j + 1]);
+        }
       }
     }
     parts.add(TreePart('copa', start, b.triangleCount * 3));
     return TreeLod(b.build(), parts);
   }
 
+  assert(nodes.isNotEmpty);
   return TreeMesh(
-    lod(planes0, size0, 200, roots: true, trunkSides: 6, salt: 1),
+    lod(planes0, size0, 220, roots: true, trunkSides: 6, salt: 1),
     lod(planes1, size1, 30, roots: false, trunkSides: 4, salt: 2),
     sk,
     center,
     radii,
   );
+}
+
+/// Una masa de la copa: la rama madre que la lleva, sus puntas, el
+/// centro, el radio y hacia dónde mira (afuera del tronco y algo arriba).
+class CrownMass {
+  CrownMass(this.branch, this.tips, this.center, this.radius, this.out);
+  final int branch;
+  final List<int> tips;
+  final Vector3 center;
+  final double radius;
+  final Vector3 out;
+}
+
+/// Las masas de la copa (§26.5): se parte el esqueleto desde el pie,
+/// siempre por el grupo con más puntas, hasta tener 5–8 ramas madre; los
+/// grupos de menos de 3 puntas se suman a la masa más cercana.
+List<CrownMass> crownMasses(Skeleton sk, {int target = 7, int most = 8}) {
+  final nodes = sk.nodes;
+  final tipsUnder = List<int>.filled(nodes.length, 0);
+  for (var i = nodes.length - 1; i >= 0; i--) {
+    tipsUnder[i] = nodes[i].children.isEmpty
+        ? 1
+        : nodes[i].children.fold(0, (a, c) => a + tipsUnder[c]);
+  }
+  // Baja por los tramos de un solo hijo.
+  int settle(int i) {
+    while (nodes[i].children.length == 1) {
+      i = nodes[i].children.first;
+    }
+    return i;
+  }
+
+  var groups = [settle(0)];
+  while (groups.length < target) {
+    groups.sort((a, b) => tipsUnder[b].compareTo(tipsUnder[a]));
+    final g = groups.first;
+    if (nodes[g].children.isEmpty) break;
+    final kids = [for (final c in nodes[g].children) settle(c)];
+    if (groups.length - 1 + kids.length > most) break;
+    groups = [...groups.skip(1), ...kids];
+  }
+  List<int> tipsOf(int g) {
+    final out = <int>[];
+    final stack = [g];
+    while (stack.isNotEmpty) {
+      final i = stack.removeLast();
+      if (nodes[i].children.isEmpty) {
+        out.add(i);
+      } else {
+        stack.addAll(nodes[i].children);
+      }
+    }
+    return out;
+  }
+
+  Vector3 centroid(List<int> ids) =>
+      ids.fold(Vector3.zero(), (a, i) => a + nodes[i].p) / ids.length.toDouble();
+  final big = [for (final g in groups) if (tipsUnder[g] >= 3) (g, tipsOf(g))];
+  if (big.isEmpty) big.add((groups.first, tipsOf(groups.first)));
+  for (final g in groups) {
+    if (tipsUnder[g] >= 3) continue;
+    final c = centroid(tipsOf(g));
+    var best = 0;
+    for (var k = 1; k < big.length; k++) {
+      if (centroid(big[k].$2).distanceTo(c) < centroid(big[best].$2).distanceTo(c)) best = k;
+    }
+    big[best].$2.addAll(tipsOf(g));
+  }
+  final axis = Vector3(0, 0, 0);
+  return [
+    for (final (g, tips) in big)
+      () {
+        final c = centroid(tips);
+        final flat = Vector3(c.x - axis.x, 0, c.z - axis.z);
+        final out = (flat.length2 > 1e-6 ? flat.normalized() : Vector3.zero()) + Vector3(0, 0.6, 0)
+          ..normalize();
+        var spread = 0.0;
+        for (final i in tips) {
+          spread = math.max(spread, nodes[i].p.distanceTo(c));
+        }
+        final r = (spread * 0.75).clamp(1.1, 2.0);
+        // Afuera del tronco: las masas se separan y dejan ver las ramas.
+        final away = out * 0.3;
+        return CrownMass(g, tips, c + away, r, out);
+      }(),
+  ];
 }
