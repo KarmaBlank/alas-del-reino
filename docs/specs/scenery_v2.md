@@ -1363,8 +1363,33 @@ gruesos por Leonardo):
 - **Filtro de entrada:** un caminante mira horizontal ±15°, así que la
   normal de cada plano queda a ≤ 48° de la horizontal (ni al cielo ni al
   suelo: esos se ven de canto desde todos lados).
-- LOD0 **596–600** triángulos (63–68 planos = 378–408 + madera
-  ~190–220); LOD1 **120** (16 planos + tronco).
+- **Huecos vistos de 4 lados:** se reservan 3–6 matas; en cada azimut
+  las matas se proyectan a una grilla de la silueta y el hueco interior
+  más grande se tapa con una mata que mira a ese lado.
+- LOD0 **560–570** caras (copa + madera); LOD1 **114–120**. La cara de
+  atrás de cada plano va por índices (mismos vértices, giro al revés: el
+  material recorta caras de atrás) y no cuenta en el tope.
 - Sobredibujo en la foto de frente (fragmentos de planos / píxeles de
-  copa): 3,2× (LOD0) y 2,5× (LOD1). Tope acordado: avisar si pasa de 4×. Con alpha-test es costo de píxel
-  (prepase de profundidad incluido): se mide con medir.ps1 en el juego.
+  copa): 3,1× (LOD0) y 2,1× (LOD1). Tope acordado: avisar si pasa de 4×.
+  Con alpha-test es costo de píxel (prepase de profundidad incluido).
+
+#### En el juego (2026-12-15)
+
+- `buildPlant(oak)` arma `buildCardTree` con el atlas de matas
+  (`oakClumpAtlas`, uno por proceso). Medidas del esqueleto: alto 7, la
+  copa de `SkeletonParams.oakCards` y el radio del tronco a ras del
+  suelo (`trunkRadiusAt`, el ensanche de la base se apaga en ~0,25 u).
+- Marca **0,85** (hojas de plano): `scenery.fmat` muestrea `clump_atlas`,
+  recorta con su alfa y la erosión por ángulo; color = vértice × atlas.
+  De lejos el mipmap promediaba hoja y hueco y la copa se vaciaba: se usa
+  como mucho el nivel 1,5 y el borde baja de 0,5 a 0,3 con los texeles
+  por píxel (las hojas engordan, como el `grow` del recorte viejo).
+- El tinte bajo del roble va sin azul: `LeafTone` ya enfría la sombra y
+  se iba a turquesa.
+- Impostor: hornea los planos con el atlas y su erosión (versión 3).
+- Tala: anillos a ras del suelo (0,12) y en el corte del tocón (0,6), que
+  es donde muerde el hacha. Por ahora, **plan B**: la copa cae con el
+  tronco, revienta en hojas y queda el tronco caído genérico de main.
+  **Siguiente paso (meta ideal):** el tronco caído es el mismo del árbol,
+  pelado (pierde ramas y hojas como partículas), partido en troncos por
+  tramos del esqueleto (rangos de índices de `TreePart`).

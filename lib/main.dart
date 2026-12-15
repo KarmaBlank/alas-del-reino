@@ -1,3 +1,4 @@
+import 'features/world/presentation/toma_fija.dart';
 import 'dart:async' show unawaited;
 import 'dart:io' show exit;
 
@@ -678,6 +679,12 @@ Future<void> main(List<String> args) async {
   if (args.contains('--medir')) {
     WorldGame.autopilot = true;
     WorldGame.measureQuality ??= QualityMode.high;
+  }
+  // `--toma-bosque` (con `--medir`): la cámara quieta en el bosque más
+  // tupido, para medir dos ramas en la misma toma (`scenery_v2.md` §26.5).
+  if (args.contains('--toma-bosque')) {
+    TomaFija.on = true;
+    TomaFija.start();
   }
   WorldGame.birdDemo = args.contains('--prueba-ave'); // TEMPORAL
   WorldGame.birdGallery = args.contains('--galeria-aves'); // TEMPORAL
