@@ -38,6 +38,8 @@ void main() {
             FarmJob.till,
             FarmJob.mine,
             FarmJob.forge,
+            // Piedra leña (`progresion_y_automatizacion.md` §4.5).
+            FarmJob.chop,
           });
       // Las grandes cargan aunque no se monten; el ave no.
       expect(
@@ -46,7 +48,7 @@ void main() {
               mount: MountKind.none,
               aquatic: false,
               size: 0.8),
-          {FarmJob.carry, FarmJob.smelt, FarmJob.forge});
+          {FarmJob.carry, FarmJob.smelt, FarmJob.forge, FarmJob.chop});
       expect(
           HelperJobs.of(
               elements: [CreatureElement.wind],

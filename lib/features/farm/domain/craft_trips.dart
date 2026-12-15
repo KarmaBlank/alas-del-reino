@@ -64,8 +64,11 @@ class CraftTrip {
   /// Segundos atendiendo la estación en este viaje.
   double worked = 0;
 
-  /// Lleva un bulto: de camino a la estación y con el producto.
-  bool get carrying => leg != CraftLeg.fetch || chest == null;
+  /// Lleva un bulto: de camino a la estación y con el producto. En la
+  /// leñera no hay materiales: solo con la madera, de camino al cofre.
+  bool get carrying => kind == CraftStation.woodpile
+      ? leg == CraftLeg.deliver
+      : leg != CraftLeg.fetch || chest == null;
 
   /// Atiende la estación (manda `est_atender on`).
   bool get attending => leg == CraftLeg.work;
@@ -172,8 +175,17 @@ abstract final class CraftTrips {
   }
 
   /// El pedido para atender o soltar la estación (`estaciones.md` §4.1).
-  static Map<String, Object?> attend(int station, String helper, bool on) =>
-      {'k': 'est_atender', 'i': station, 'w': helper, 'on': on};
+  /// [fire]: una criatura de fuego, cuya llama calienta el horno
+  /// (`progresion_y_automatizacion.md` §4.1).
+  static Map<String, Object?> attend(int station, String helper, bool on,
+          {bool fire = false}) =>
+      {
+        'k': 'est_atender',
+        'i': station,
+        'w': helper,
+        'on': on,
+        if (fire && on) 'fuego': true,
+      };
 
   /// El cartelito: «Lila · Lingote de hierro» y, si es permanente,
   /// «· 12/20».

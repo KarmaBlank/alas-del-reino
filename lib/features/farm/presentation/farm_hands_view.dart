@@ -17,6 +17,9 @@ class _Hand {
   FarmHand hand;
   final vm.Vector3 at;
   vm.Vector3? goal;
+
+  /// Adónde mira mientras trabaja parada (su puesto).
+  vm.Vector3? face;
   bool working = false;
   double rest = 0, phase = 0, fade = 0, goalT = 0, bend = 0;
   bool leaving = false;
@@ -32,7 +35,15 @@ class FarmHandsView {
     final (body, head) = PersonMesh.build();
     _bodies = _make(body);
     _heads = _make(head);
-    for (final (mesh, name) in [(_bodies, 'peones'), (_heads, 'peones-cabezas')]) {
+    final (handle, blade) = PersonMesh.axe();
+    _handles = _make(handle);
+    _blades = _make(blade);
+    for (final (mesh, name) in [
+      (_bodies, 'peones'),
+      (_heads, 'peones-cabezas'),
+      (_handles, 'peones-mangos'),
+      (_blades, 'peones-hachas'),
+    ]) {
       _root.add(Node(name: name)
         ..addComponent(InstancedMeshComponent(mesh))
         ..shadowCastingMode = ShadowCastingMode.off
@@ -47,7 +58,22 @@ class FarmHandsView {
   final vm.Vector3 Function(vm.Vector3 p) ground;
 
   final Node _root = Node(name: 'granja-gente');
-  late final InstancedMesh _bodies, _heads;
+  late final InstancedMesh _bodies, _heads, _handles, _blades;
+
+  /// El hacha que lleva cada una (null: ninguna) y si está leñando
+  /// (`progresion_y_automatizacion.md` §4.1). Lo engancha la granja.
+  ({String axe, bool chopping})? Function(FarmHand h)? tool;
+
+  /// El color de la cabeza del hacha por id (el tier).
+  static vm.Vector4 axeTint(String id) => switch (id) {
+        'hacha_cobre' => vm.Vector4(0.85, 0.48, 0.28, 1),
+        'hacha_hierro' => vm.Vector4(0.62, 0.64, 0.68, 1),
+        'hacha_roca' => vm.Vector4(0.5, 0.48, 0.45, 1),
+        _ => vm.Vector4(0.36, 0.36, 0.4, 1),
+      };
+
+  final List<String?> _axes = [];
+  final List<vm.Matrix4> _axeMats = [];
   final Map<int, _Hand> _live = {};
   final List<int> _order = [];
   final List<vm.Matrix4> _mats = [];
@@ -159,6 +185,9 @@ class FarmHandsView {
     w.goalT += dt;
     if (d < 0.15 || w.goalT > 30) {
       if (w.working && d < 0.6) onWork(w.hand, goal);
+      // Se para entre su puesto y el centro de la base (`FarmCrafting`):
+      // el puesto queda del lado contrario a casa.
+      w.face = w.working ? goal + (goal - home) : null;
       w.rest = night ? 3.0 : (w.working ? 4.0 : 2.0) + (w.hand.id + w.phase.floor()) % 5;
       w.goal = null;
       return;
@@ -173,6 +202,29 @@ class FarmHandsView {
 
   void _draw() {
     final ids = _live.keys.toList()..sort();
+    final axes = [
+      for (final id in ids) tool?.call(_live[id]!.hand),
+    ];
+    final axeIds = [for (final a in axes) a?.axe];
+    var sameAxes = axeIds.length == _axes.length;
+    for (var i = 0; sameAxes && i < axeIds.length; i++) {
+      sameAxes = axeIds[i] == _axes[i];
+    }
+    if (!sameAxes || !_sameOrder(ids)) {
+      _axes
+        ..clear()
+        ..addAll(axeIds);
+      _handles.clearInstances();
+      _blades.clearInstances();
+      _axeMats.clear();
+      final zero = vm.Matrix4.zero();
+      for (final a in axeIds) {
+        if (a == null) continue;
+        _handles.addInstance(zero);
+        _blades.addInstance(zero, color: axeTint(a));
+        _axeMats.add(vm.Matrix4.zero());
+      }
+    }
     if (!_sameOrder(ids)) {
       _order
         ..clear()
@@ -208,15 +260,19 @@ class FarmHandsView {
         ..setFrom(w.at)
         ..normalize();
       final g = w.goal;
-      _fwd.setFrom(g != null ? g - w.at : _tangent(_up, w.hand.id * 1.3));
+      // Trabajando parada mira su puesto; si no, hacia adonde va.
+      final look = g ?? (w.working ? w.face : null);
+      _fwd.setFrom(
+          look != null ? look - w.at : _tangent(_up, w.hand.id * 1.3));
       _fwd.addScaled(_up, -_fwd.dot(_up));
       if (_fwd.length2 < 1e-10) _fwd.setFrom(_tangent(_up, 0));
       _fwd.normalize();
       _side
         ..setFrom(_up)
         ..crossInto(_fwd, _side);
-      // Agachada trabajando: se inclina hacia adelante.
-      final a = 0.55 * w.bend;
+      // Agachada trabajando: se inclina hacia adelante (con el hacha, casi
+      // derecha: el que se mueve es el hacha).
+      final a = (axes[i] != null ? 0.12 : 0.55) * w.bend;
       final up = _up * math.cos(a) + _fwd * math.sin(a);
       final fwd = _fwd * math.cos(a) - _up * math.sin(a);
       final moving = g != null && w.rest <= 0;
@@ -245,6 +301,36 @@ class FarmHandsView {
       st[13] = w.at.y + _up.y * bob;
       st[14] = w.at.z + _up.z * bob;
       st[15] = 1;
+    }
+    // El hacha en la mano derecha: quieta un poco adelante o, leñando,
+    // sube y baja sobre el tajo.
+    var n = 0;
+    for (var i = 0; i < _order.length && n < _axeMats.length; i++) {
+      final a = axes[i];
+      if (a == null) continue;
+      final w = _live[_order[i]]!;
+      // Leña parada junto al tajo, no caminando hacia él.
+      final chop = a.chopping && w.rest > 0;
+      final swing = chop
+          ? 0.45 + 1.15 * math.sin(w.phase * 4.2 + w.hand.id)
+          : 0.35;
+      final lift = chop
+          ? 0.02 * math.max(0, -math.sin(w.phase * 4.2 + w.hand.id))
+          : 0.0;
+      _axeMats[n++]
+        ..setFrom(_mats[i])
+        ..translateByDouble(0.044, 0.09 + lift, 0.012, 1)
+        ..rotateX(swing);
+    }
+    void copyAxes(List<vm.Matrix4> out) {
+      for (var i = 0; i < out.length && i < _axeMats.length; i++) {
+        out[i].setFrom(_axeMats[i]);
+      }
+    }
+
+    if (_axeMats.isNotEmpty) {
+      _handles.updateInstanceTransforms(copyAxes, recomputeWinding: false);
+      _blades.updateInstanceTransforms(copyAxes, recomputeWinding: false);
     }
     void copy(List<vm.Matrix4> out) {
       for (var i = 0; i < out.length && i < _mats.length; i++) {

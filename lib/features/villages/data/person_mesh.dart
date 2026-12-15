@@ -40,6 +40,21 @@ class PersonMesh {
     }
     return (body.finish(), head.finish());
   }
+
+  /// El hacha en la mano (`progresion_y_automatizacion.md` §4.1): el mango
+  /// (sus colores) y la cabeza (blanca: se tiñe con el tier). Marco de la
+  /// mano: el puño en el origen, el mango hacia +Y y el filo hacia +Z.
+  static (VillageMesh handle, VillageMesh head) axe() {
+    final handle = _Faceted(), head = _Faceted();
+    handle.prism(Vector3(0, 0, 0), 0.004, 0.004, -0.012, 0.075, 5,
+        const [0.42, 0.27, 0.14]);
+    // La cabeza: una cuña chata hacia el frente.
+    head.prism(Vector3(0, 0, 0.01), 0.006, 0.018, 0.054, 0.082, 4,
+        const [1.0, 1.0, 1.0]);
+    head.frustum(Vector3(0, 0, 0.026), 0.007, 0.007, 0.05, 0.086, 4,
+        const [0.92, 0.92, 0.92]);
+    return (handle.finish(), head.finish());
+  }
 }
 
 class _Faceted {

@@ -14,19 +14,22 @@ void main() {
               aquatic: false,
               size: size));
       expect(st([CreatureElement.fire], 0.3), {CraftStation.kiln});
+      // Grande: además leña (`progresion_y_automatizacion.md` §4.5).
       expect(st([CreatureElement.fire], 0.9),
-          {CraftStation.kiln, CraftStation.anvil});
+          {CraftStation.kiln, CraftStation.anvil, CraftStation.woodpile});
       expect(st([CreatureElement.plant], 0.3),
           {CraftStation.bench, CraftStation.loom});
       expect(st([CreatureElement.wind], 0.3), {CraftStation.loom});
-      expect(st([CreatureElement.stone], 0.3), {CraftStation.anvil});
+      expect(st([CreatureElement.stone], 0.3),
+          {CraftStation.anvil, CraftStation.woodpile});
       expect(st([CreatureElement.water], 0.3), isEmpty);
     });
 
     test('gente por oficio; sin oficio es de campo', () {
       expect(HelperJobs.stations(HelperJobs.trade(HandTrade.herreria)),
           {CraftStation.kiln, CraftStation.anvil});
-      expect(HelperJobs.stations(HelperJobs.trade(HandTrade.campo)), isEmpty);
+      expect(HelperJobs.stations(HelperJobs.trade(HandTrade.campo)),
+          {CraftStation.woodpile});
       final h = FarmHand(
           id: 1, name: 'Ilse', tint: 0, base: 2, from: 'v', who: 'a',
           trade: HandTrade.tejido);

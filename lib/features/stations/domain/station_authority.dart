@@ -90,6 +90,9 @@ class StationAuthority {
           'i': id,
           'w': w,
           'on': on,
+          // La llama de una criatura de fuego calienta el horno (§4.1).
+          if (on && req['fuego'] == true && kind == Station.kiln)
+            'fuego': true,
           if (q?.unit != null) 'l': q!.unit!.left,
         });
       case 'est_recoger':
@@ -112,6 +115,19 @@ class StationAuthority {
         if (!q.idle || q.tray.isNotEmpty) out.add(_stamp(_gone(q)));
         continue;
       }
+      q.woodpile = StationState.stationOf(build, q.id) == Station.woodpile;
+      // La gente de la leñera necesita hacha: la toma del mejor cofre de
+      // al lado (`progresion_y_automatizacion.md` §4.1).
+      if (q.woodpile &&
+          !q.hasAxe &&
+          q.workers.any(StationRules.isPerson) &&
+          !_axeAsked.contains(q.id)) {
+        if (PostRules.bestAxe(build, q.id) case (final c, final axe)) {
+          _axeAsked.add(q.id);
+          out.add(_stamp({'k': 'est_hacha', 'i': q.id, 'c': c, 'ha': axe}));
+        }
+      }
+      if (q.hasAxe) _axeAsked.remove(q.id);
       final u = q.unit;
       if (u != null) {
         if (u.left <= 0) out.add(_stamp(_done(q, u)));
@@ -139,15 +155,23 @@ class StationAuthority {
     return out;
   }
 
+  /// Las leñeras que ya pidieron hacha (hasta que el cambio llegue).
+  final Set<int> _axeAsked = {};
+
   /// La unidad terminó: a la mochila de quien la encargó si la atiende,
-  /// si no al primer cofre con lugar; lo que no quepa, a la bandeja.
+  /// si no al cofre de al lado más cercano que la acepte y tenga lugar
+  /// (`progresion_y_automatizacion.md` §4.2); lo que no quepa, a la
+  /// bandeja.
   Map<String, Object?> _done(StationQueue q, StationUnit u) {
     final o = q.orderById(u.order);
     final r = o?.def;
     final item = r?.result ?? '';
     final n = r?.count ?? 0;
-    final base = build.pieces[q.id]?.base;
-    int? chest;
+    // La gente que leña gasta el hacha: una unidad menos.
+    final wear = q.woodpile &&
+        q.hasAxe &&
+        q.workers.any(StationRules.isPerson);
+    final hu = wear ? {'hu': q.axeLeft - 1} : const <String, Object?>{};
     if (o != null && q.workers.contains(o.who)) {
       return {
         'k': 'est_hecho',
@@ -156,21 +180,27 @@ class StationAuthority {
         'item': item,
         'n': n,
         'para': o.who,
+        ...hu,
       };
     }
-    if (base != null) {
-      for (final (id, c) in build.chestsOf(base)) {
-        if (c.roomFor(item) >= n) {
+    int? chest;
+    final near = PostRules.chestsFor(build, q.id);
+    for (final whole in [true, false]) {
+      for (final (id, c) in near) {
+        if (!PostRules.accepts(build, id, item)) continue;
+        if (whole ? c.roomFor(item) >= n : c.roomFor(item) > 0) {
           chest = id;
           break;
         }
       }
-      if (chest == null) {
-        for (final (id, c) in build.chestsOf(base)) {
-          if (c.roomFor(item) > 0) {
-            chest = id;
-            break;
-          }
+      if (chest != null) break;
+    }
+    // Ningún cofre lo acepta por su tipo: el primero con lugar.
+    if (chest == null) {
+      for (final (id, c) in near) {
+        if (c.roomFor(item) > 0) {
+          chest = id;
+          break;
         }
       }
     }
@@ -181,6 +211,7 @@ class StationAuthority {
       'item': item,
       'n': n,
       'c': ?chest,
+      ...hu,
     };
   }
 
@@ -198,6 +229,8 @@ class StationAuthority {
       add(o.paid);
     }
     if (q.unit case final u?) add(u.used);
+    // El hacha de la leñera vuelve.
+    if (q.hasAxe) add({q.axe!: 1});
     // La base ya no conoce la pieza: la de los cofres es la del pedido.
     final base = _baseOfGone(q);
     final toChests = <int, Map<String, int>>{};

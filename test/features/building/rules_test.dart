@@ -148,10 +148,13 @@ void main() {
   });
 
   group('Presupuesto (v2 §13)', () {
-    test('una InstancedMesh por tipo: el catálogo entero entra en 64', () {
+    test('una InstancedMesh por tipo: el catálogo entero entra en 72', () {
       // Cada tipo de pieza y las dos de las plantas; solo se dibujan los
-      // tipos en uso (una malla sin instancias sale de la escena).
-      expect(Pieces.all.length + 2, lessThanOrEqualTo(64));
+      // tipos en uso (una malla sin instancias sale de la escena). El
+      // presupuesto es por tipo en uso (§13); este tope solo vigila que el
+      // catálogo no crezca sin mirar (64 → 72 con la leñera, fase B de
+      // `progresion_y_automatizacion.md`).
+      expect(Pieces.all.length + 2, lessThanOrEqualTo(72));
       expect(PieceRecords.fruitPrototype, Pieces.all.length + 1);
     });
 

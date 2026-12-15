@@ -1024,6 +1024,7 @@ class BuildingController implements ChestHost {
       case PieceUse.mason:
       case PieceUse.loom:
       case PieceUse.anvil:
+      case PieceUse.woodpile:
         return onStation == null ? null : 'E  Usar ${p.def.name.toLowerCase()}';
       case PieceUse.nest:
         return creatures.incubatorPrompt('nido:${p.id}');
@@ -1135,6 +1136,7 @@ class BuildingController implements ChestHost {
       case PieceUse.mason:
       case PieceUse.loom:
       case PieceUse.anvil:
+      case PieceUse.woodpile:
         return onStation?.call(p.id) ?? false;
       default:
         return false;

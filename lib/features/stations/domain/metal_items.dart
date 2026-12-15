@@ -63,6 +63,17 @@ abstract final class MetalItems {
       station: Station.kiln,
       seconds: 12,
     ),
+    // La leñera (`progresion_y_automatizacion.md` §4, fase B): no pide
+    // nada; la atiende quien sabe leñar y sale madera.
+    Recipe(
+      key: 'lena',
+      result: 'madera',
+      ingredients: {},
+      learnedBy: {'madera'},
+      group: RecipeGroup.materials,
+      station: Station.woodpile,
+      seconds: 15,
+    ),
     // Carbón vegetal: madera en el horno, sin más combustible (se quema
     // a sí misma, `progresion_y_automatizacion.md` §2).
     Recipe(

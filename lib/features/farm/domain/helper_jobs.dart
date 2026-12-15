@@ -41,11 +41,16 @@ enum FarmJob {
 
   /// Telar (Planta o Viento: fibras y plumas; tejedoras).
   weave,
+
+  /// Leñera: madera para el horno (Tierra, Piedra o grande; la gente de
+  /// campo y las carpinteras, con hacha; `progresion_y_automatizacion.md`
+  /// §4.1).
+  chop,
 }
 
 /// Las estaciones donde fabrican las ayudantes (§9.7). El nombre es el
 /// que usa la cola de pedidos de Recursos.
-enum CraftStation { bench, kiln, loom, anvil }
+enum CraftStation { bench, kiln, loom, anvil, woodpile }
 
 /// El oficio de la gente contratada (§9.7). Se guarda con su nombre.
 enum HandTrade {
@@ -107,8 +112,10 @@ abstract final class HelperJobs {
         CreatureElement.water => const [FarmJob.water],
         CreatureElement.plant =>
           const [FarmJob.sow, FarmJob.cultivate, FarmJob.bench, FarmJob.weave],
-        CreatureElement.earth => const [FarmJob.till, FarmJob.mine, FarmJob.bench],
-        CreatureElement.stone => const [FarmJob.till, FarmJob.mine, FarmJob.forge],
+        CreatureElement.earth =>
+          const [FarmJob.till, FarmJob.mine, FarmJob.bench, FarmJob.chop],
+        CreatureElement.stone =>
+          const [FarmJob.till, FarmJob.mine, FarmJob.forge, FarmJob.chop],
         CreatureElement.fire => [
             FarmJob.smelt,
             if (size >= carrySize) FarmJob.forge,
@@ -120,6 +127,7 @@ abstract final class HelperJobs {
         mount == MountKind.amphibious ||
         size >= carrySize)
       FarmJob.carry,
+    if (size >= carrySize) FarmJob.chop,
     if (aquatic || mount == MountKind.water) FarmJob.fish,
   };
 
@@ -135,10 +143,10 @@ abstract final class HelperJobs {
 
   /// Lo que sabe la gente con el oficio [t] (§9.7).
   static Set<FarmJob> trade(HandTrade t) => switch (t) {
-        HandTrade.campo => people,
+        HandTrade.campo => const {...people, FarmJob.chop},
         HandTrade.herreria => const {FarmJob.smelt, FarmJob.forge},
         HandTrade.tejido => const {FarmJob.weave},
-        HandTrade.carpinteria => const {FarmJob.bench},
+        HandTrade.carpinteria => const {FarmJob.bench, FarmJob.chop},
       };
 
   /// La estación de una tarea de fabricar (null: no es de estación).
@@ -147,6 +155,7 @@ abstract final class HelperJobs {
         FarmJob.smelt => CraftStation.kiln,
         FarmJob.forge => CraftStation.anvil,
         FarmJob.weave => CraftStation.loom,
+        FarmJob.chop => CraftStation.woodpile,
         _ => null,
       };
 
@@ -223,6 +232,7 @@ abstract final class HelperJobs {
         FarmJob.smelt => 'Fundir',
         FarmJob.forge => 'Forjar',
         FarmJob.weave => 'Tejer',
+        FarmJob.chop => 'Leñar',
       };
 
   /// Cuánto rinde a [level]: ×(1 + 0,02 · (nivel − 1)).
@@ -341,6 +351,11 @@ abstract final class HelperJobs {
               FarmJob.weave => (
                   job: 'Tejer',
                   base: 'Hace los pedidos del telar',
+                  out: '—',
+                ),
+              FarmJob.chop => (
+                  job: 'Leñar',
+                  base: 'Hace leña en la leñera (la gente, con hacha)',
                   out: '—',
                 ),
             },

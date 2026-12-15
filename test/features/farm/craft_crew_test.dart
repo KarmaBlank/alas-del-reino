@@ -25,8 +25,10 @@ void main() {
       ..chests = ((b) => b == 1 ? [4, 5] : const []);
   });
 
+  // Las criaturas de esta prueba son de fuego: su llama va con el pedido
+  // (`progresion_y_automatizacion.md` §4.5).
   Map<String, Object?> att(String who, bool on) =>
-      CraftTrips.attend(9, who, on);
+      CraftTrips.attend(9, who, on, fire: who.startsWith('c:'));
 
   test('cofre → estación (atiende) → producto al cofre donde quedó', () {
     expect(crew.target('c:1', 'Lila', 1, 1, fire, mine: true), 4);

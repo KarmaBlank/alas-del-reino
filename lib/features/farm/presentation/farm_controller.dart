@@ -1813,6 +1813,7 @@ class FarmController {
             FarmJob.bench ||
             FarmJob.smelt ||
             FarmJob.forge ||
+            FarmJob.chop ||
             FarmJob.weave:
         return;
     }
@@ -1918,6 +1919,20 @@ class FarmController {
 
   // ── Gente contratada (§9.4) ────────────────────────────────────────
 
+  /// El hacha de la leñera donde trabaja [h] (si la tomó) y si está
+  /// leñando (`progresion_y_automatizacion.md` §4.1).
+  ({String axe, bool chopping})? _handTool(FarmHand h) {
+    final t = _crafting?.crew.tripOf('h:${h.id}');
+    if (t == null || t.kind != CraftStation.woodpile) return null;
+    final axe = stationAxe?.call(t.station);
+    if (axe == null) return null;
+    return (axe: axe, chopping: t.attending);
+  }
+
+  /// El hacha que tiene la leñera [station] (null: ninguna). La engancha
+  /// la página con Recursos.
+  String? Function(int station)? stationAxe;
+
   /// La casa de [h]: el centro de su base.
   vm.Vector3 _handHome(FarmHand h) =>
       build().bases[h.base]?.center ?? vm.Vector3.zero();
@@ -1930,6 +1945,7 @@ class FarmController {
       return d * game.flightWorld.floorRadius(d);
     });
     final b = build();
+    v.tool = _handTool;
     v.update(
       dt,
       [
@@ -2150,6 +2166,43 @@ class FarmController {
       'ald': r.villageName,
     });
     return 'Se muda a ${base.name}';
+  }
+
+  // ── Pruebas (`--prueba-puestos`, `progresion_y_automatizacion.md` §4) ─
+
+  /// Contrata a [name] con [trade] en [base] y le da la tarea [task].
+  FarmHand? probeHire(
+      int base, String name, HandTrade trade, int tint, String task) {
+    final from = 'prueba:$name';
+    if (!_state.hands.values.any((h) => h.from == from)) {
+      _request({
+        'k': 'contratar',
+        'b': base,
+        'n': name,
+        'co': tint,
+        'de': from,
+        'of': trade.name,
+      });
+    }
+    final h = _state.hands.values.where((h) => h.from == from).firstOrNull;
+    if (h != null && h.task != task) {
+      _request({'k': 'tarea', 'h': h.id, 'ta': task});
+    }
+    return h;
+  }
+
+  /// La tarea de la criatura de semilla [seed] (como con E).
+  void probeTask(int seed, String task) => _tasks[seed] = task;
+
+  /// Quién se ve trabajando y dónde (criaturas y gente).
+  Iterable<({String who, vm.Vector3 at})> get probeShown => _shownHelpers();
+
+  /// El viaje de estación de [who]: la estación y si la atiende.
+  ({int station, bool attending})? probeTrip(String who) {
+    final t = _crafting?.crew.tripOf(who);
+    if (t != null) return (station: t.station, attending: t.attending);
+    final r = _crafting?.crew.remote[who];
+    return r == null ? null : (station: r, attending: true);
   }
 
   /// La gente contratada que se ve ahora y dónde está (las pruebas).

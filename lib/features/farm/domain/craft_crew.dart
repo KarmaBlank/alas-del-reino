@@ -23,6 +23,12 @@ class CraftCrew {
   /// vuelve a mirar la cola.
   final Map<String, double> _seen = {}, _since = {}, _think = {};
 
+  /// Las criaturas de fuego (su llama calienta el horno).
+  final Set<String> _fire = {};
+
+  static bool _isFire(String who, Set<FarmJob> jobs) =>
+      who.startsWith('c:') && jobs.contains(FarmJob.smelt);
+
   /// Las que atienden sin pasear: quién → estación.
   final Map<String, int> _remote = {};
 
@@ -45,6 +51,7 @@ class CraftCrew {
   int? target(String who, String name, int seed, int base, Set<FarmJob> jobs,
       {required bool mine}) {
     _seen[who] = _t;
+    _isFire(who, jobs) ? _fire.add(who) : _fire.remove(who);
     final knows = HelperJobs.stations(jobs);
     var t = _trips[who];
     if (t != null && (t.base != base || !knows.contains(t.kind))) {
@@ -59,7 +66,10 @@ class CraftCrew {
       if (open == null) return null;
       final job = CraftTrips.pick(open, knows, who, seed);
       if (job == null) return null;
-      final cs = chests(base);
+      // La leñera no pide materiales: va directo.
+      final cs = job.kind == CraftStation.woodpile
+          ? const <int>[]
+          : chests(base);
       t = CraftTrip(
         helper: who,
         base: base,
@@ -131,7 +141,8 @@ class CraftCrew {
         _remote.remove(h.who);
       } else {
         _remote[h.who] = job.station;
-        request?.call(CraftTrips.attend(job.station, h.who, true));
+        request?.call(CraftTrips.attend(job.station, h.who, true,
+            fire: _isFire(h.who, h.jobs)));
       }
     }
     for (final w in _remote.keys.toList()) {
@@ -166,7 +177,8 @@ class CraftCrew {
 
   void _attend(CraftTrip t, bool on) {
     if (!_mine.contains(t.helper)) return;
-    request?.call(CraftTrips.attend(t.station, t.helper, on));
+    request?.call(CraftTrips.attend(t.station, t.helper, on,
+        fire: _fire.contains(t.helper)));
   }
 
   void _relabel(CraftTrip t, String name) {
