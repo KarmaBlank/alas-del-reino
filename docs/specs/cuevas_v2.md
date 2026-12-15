@@ -1003,6 +1003,12 @@ Fotos (semilla 42; carpeta de notas `bocas/`):
   asoma delante.
 - En la nieve (semilla 7, boca en la montaña) la roca de la boca toma el
   tinte de la nieve y se lee como un cuenco blanco.
+- Costo en vuelo (`--medir`, 2 tandas alternadas, de cerca = `ALAS_BOCAS_CERCA=1`):
+  mediana 16,7 ms en las cuatro; p95 20,8/21,8 ms de cerca contra 21,8/24,8 ms
+  de lejos, p99 25,9/26,9 contra 26,9/32,0 ms (presentados 60,5/59,5 contra
+  59,7/57,3 por segundo). Lo que más sube: el giro y la picada de día (p95 +2
+  a +4 ms). Si molesta, bajar `openDrawRange` a ~160 u o pasar a cuarta
+  resolución de 100 u para allá.
 - Prueba: `cuevas_inicio_test` (semillas 42, 7 y 1234: 2 o más bocas de
   40 u² o más y un barranco a menos de 1 km del inicio). Con el umbral de
   25 u la semilla 42 falla (su barranco más cercano, a 1,4 km).
