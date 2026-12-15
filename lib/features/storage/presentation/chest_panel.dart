@@ -140,14 +140,15 @@ class ChestPanel extends StatelessWidget {
           ),
           // Lo de los trabajadores (`progresion_y_automatizacion.md` §4.2).
           SizedBox(height: UiSpace.xs * k),
-          Row(
+          Wrap(
+            spacing: UiSpace.sm * k,
+            runSpacing: UiSpace.xs * k,
             children: [
               UiChip(
                 label: 'Filtro: ${meta.filter.label}',
                 selected: meta.filter != ChestFilter.all,
                 onTap: s.cycleFilter,
               ),
-              SizedBox(width: UiSpace.sm * k),
               UiChip(
                 label: s.haulLabel,
                 selected: meta.haul != null,
