@@ -3,15 +3,13 @@ import 'dart:io';
 
 import '../../../core/session/test_mode.dart';
 import '../domain/guide.dart';
+import '../../../core/save/save_paths.dart';
 
 /// Guarda el avance de la guía en `%APPDATA%\alas_del_reino\guia.json`
 /// (`guia.md` §3). Si falla, sigue sin quejarse.
 class GuideStore {
   static File? get _file {
-    final base = Platform.environment['APPDATA'];
-    if (base == null) return null;
-    final sep = Platform.pathSeparator;
-    return File('$base${sep}alas_del_reino${sep}guia.json');
+    return SavePaths.worldFile('guia.json');
   }
 
   static Guide load() {

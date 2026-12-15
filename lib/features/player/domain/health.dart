@@ -63,10 +63,14 @@ class Health {
     return t.max * math.min(1.0, k);
   }
 
+  /// Herramientas de desarrollo (`herramientas_dev.md` §4): «sin daño».
+  /// No se guarda; vale para todos los [Health] del proceso.
+  static bool invulnerable = false;
+
   /// Quita [amount] de vida (nunca baja de 0). Devuelve si lo dejó sin
   /// vida con este golpe.
   bool hurt(double amount) {
-    if (amount <= 0 || isDead) return false;
+    if (amount <= 0 || isDead || invulnerable) return false;
     value = math.max(0, value - amount);
     sinceHurt = 0;
     return isDead;

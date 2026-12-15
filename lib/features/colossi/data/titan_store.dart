@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import '../../../core/save/save_paths.dart';
 
 /// Guardado de los titanes (`colosales.md` §11.5):
 /// `%APPDATA%\alas_del_reino\mundos\<semilla>\titanes.json` (lo escribe
@@ -13,10 +14,7 @@ class TitanStore {
   File? _file(int seed) {
     final base =
         _override?.path ??
-        (Platform.environment['APPDATA'] == null
-            ? null
-            : '${Platform.environment['APPDATA']}${Platform.pathSeparator}'
-                  'alas_del_reino');
+        SavePaths.world;
     if (base == null) return null;
     final s = Platform.pathSeparator;
     return File('$base${s}mundos$s$seed${s}titanes.json');

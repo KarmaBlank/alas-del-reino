@@ -139,7 +139,9 @@ cualquier conexión.
 
 Al abrir el juego, una pantalla simple con el planeta de fondo:
 
-- **Jugar solo**: lo de hoy.
+- **Continuar · <mundo>** (antes «Jugar solo»): sigue en el mundo de
+  ahora. **Mundos** abre la lista de mundos y «Nuevo mundo»
+  (`mundos.md` §5, 2026-12-15).
 - **Crear sala**: muestra el código grande, con un botón para copiarlo,
   y entra al mundo. Los demás aparecen cuando se unen.
 - **Unirse**: un campo para el código (acepta minúsculas y espacios)

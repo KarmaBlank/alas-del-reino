@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../../../core/session/test_mode.dart';
+import '../../../core/save/save_paths.dart';
 
 /// Guardado de la fase 3 (`recursos.md` §10.3), en
 /// `%APPDATA%\alas_del_reino\`:
@@ -20,9 +21,9 @@ class CampStore {
 
   Directory? get _root {
     if (_override != null) return _override;
-    final base = Platform.environment['APPDATA'];
+    final base = SavePaths.world;
     if (base == null) return null;
-    return Directory('$base${Platform.pathSeparator}alas_del_reino');
+    return Directory(base);
   }
 
   File? _file(List<String> parts) {

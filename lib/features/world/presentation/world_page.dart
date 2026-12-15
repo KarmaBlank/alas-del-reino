@@ -144,9 +144,17 @@ import '../../menu/presentation/character_view.dart';
 import '../../menu/presentation/pause_menu_controller.dart';
 import '../../menu/presentation/pause_menu_view.dart';
 import '../../planet/presentation/lake_photo.dart';
+import '../../worlds/presentation/worlds.dart';
+import '../../devtools/domain/dev_tools.dart';
+import '../../devtools/presentation/dev_tools_panel.dart';
+import '../../flight/domain/flight_physics.dart';
+import '../../creatures/domain/planet_codex.dart';
 
 /// Pantalla principal: volar sobre el planeta, o verlo desde órbita (Tab).
 class WorldPage extends StatefulWidget {
+  /// `--foto-dev <carpeta>` (`herramientas_dev.md` §7).
+  static String? devPhotoDir;
+
   const WorldPage({super.key});
 
   @override
@@ -550,6 +558,7 @@ class _WorldPageState extends State<WorldPage> {
       DigController.probe ||
       RockPhoto.dir != null ||
       TalaPhoto.dir != null ||
+      WorldPage.devPhotoDir != null ||
       MunecoPhoto.dir != null ||
       FiloPhoto.dir != null ||
       DomaPhoto.dir != null ||
@@ -599,6 +608,52 @@ class _WorldPageState extends State<WorldPage> {
   /// F4: el panel de desarrollo (viajero, ave, hora, cel shading); nunca
   /// sale solo (`ui.md` §13.4).
   bool _devPanel = false;
+
+  /// El panel de herramientas de desarrollo (F10, `herramientas_dev.md`).
+  bool _devTools = false;
+
+  /// La pestaña con que abre el panel (para `--foto-dev`).
+  int _devTab = 0;
+
+  /// Invitado en una sala: sin herramientas de desarrollo (§1).
+  bool get _guest => _coop.session?.isHost == false;
+
+  void _toggleDevTools() {
+    setState(() => _devTools = !_devTools);
+    if (_devTools) _setCaptured(false);
+  }
+
+  /// Un punto del suelo [ahead] u delante del jugador, y su frente.
+  (vm.Vector3, vm.Vector3) _groundAhead(double ahead) {
+    final rider = _game.localState.rider;
+    final up = rider.position.normalized();
+    var f = rider.forward - up * rider.forward.dot(up);
+    if (f.length2 < 1e-8) f = up.cross(vm.Vector3(0, 1, 0));
+    f.normalize();
+    final d = (rider.position + f * ahead).normalized();
+    return (d * _game.flightWorld.surfaceRadius(d), f);
+  }
+
+  late final DevHost _devHost = DevHost(
+    give: (id, n) => _camp.receive({id: n}),
+    spawnWild: (sp) {
+      final (at, f) = _groundAhead(5);
+      _creatures.devSpawnWild(sp, at + at.normalized() * 0.3, -f);
+    },
+    tame: _creatures.devTame,
+    spawnAnimal: (a) {
+      final (at, f) = _groundAhead(4);
+      _wild.debugPlace(a, at, -f, id: 991000 + _devAnimals++, frozen: false);
+    },
+    hour: _game.hour,
+    setHour: _game.setHour,
+    setWeather: (i) => _game.weather?.force(i, _game.worldTime),
+    goCave: _dig.devGoCave,
+    goTitan: () => _colossus.testJump(dev: true),
+    goVillage: () => _villages.testJump(dev: true),
+    say: _camp.say,
+  );
+  int _devAnimals = 0;
 
   /// Abre el menú (Esc sin nada que cerrar): suelta el mouse.
   void _openMenu() {
@@ -697,6 +752,11 @@ class _WorldPageState extends State<WorldPage> {
   String? _lastNotice;
 
   void _onCoopChange() {
+    // Invitado: sin herramientas de desarrollo (`herramientas_dev.md` §1).
+    if (_guest && (_devTools || DevTools.anyCheat)) {
+      DevTools.reset();
+      if (_devTools) setState(() => _devTools = false);
+    }
     final notice = _coop.view.value.notice;
     if (notice == _lastNotice) return;
     _lastNotice = notice;
@@ -828,6 +888,7 @@ class _WorldPageState extends State<WorldPage> {
         QualityMode.parse(CameraSettingsStore.loadQuality()));
     WorldGame.preferredBird = CameraSettingsStore.loadBird();
     WorldGame.invertFlight = CameraSettingsStore.loadFlag('invertir_vuelo');
+    DevTools.enabled = CameraSettingsStore.loadFlag('herramientas_dev');
     FollowCamera.invertY = CameraSettingsStore.loadFlag('invertir_camara');
     FollowCamera.steerByCamera =
         CameraSettingsStore.loadFlag('ave_con_camara');
@@ -1099,7 +1160,8 @@ class _WorldPageState extends State<WorldPage> {
     _sendStage();
     try {
       await _game.init();
-      await _game.loadPlanet(const PlanetConfig(seed: 42));
+      // La semilla del mundo elegido (`mundos.md` §4).
+      await _game.loadPlanet(PlanetConfig(seed: Worlds.current.seed));
       if (WorldGame.loadOnly) {
         // `--solo-carga`: anota cuánto tardó cada etapa y se cierra.
         File('perf_carga.json').writeAsStringSync(jsonEncode(_game.loadTimes));
@@ -1110,6 +1172,9 @@ class _WorldPageState extends State<WorldPage> {
       // Cargó: la ventana del juego aparece y la de carga se funde
       // (`rendimiento.md` §7.0.1).
       await NativeLoading.ready(loadTimes: _game.loadTimes);
+      if (WorldPage.devPhotoDir != null) {
+        unawaited(_devPhoto(WorldPage.devPhotoDir!));
+      }
       if (CoopController.autoCreate) await _coop.createRoom();
       final join = CoopController.autoJoin;
       if (join != null) await _coop.joinRoom(join);
@@ -1121,6 +1186,61 @@ class _WorldPageState extends State<WorldPage> {
       if (mounted) setState(() => _error = '$e\n$st');
       await NativeLoading.ready();
     }
+  }
+
+  /// `--foto-dev`: la pantalla de mundos y las pestañas del panel. Cada
+  /// vista va a `estado.txt` (la captura la saca un script de afuera).
+  Future<void> _devPhoto(String dir) async {
+    final sep = Platform.pathSeparator;
+    void shot(String s) {
+      try {
+        File('$dir${sep}estado.txt').writeAsStringSync(s);
+      } catch (_) {}
+    }
+
+    Future<void> wait(double s) =>
+        Future<void>.delayed(Duration(milliseconds: (s * 1000).round()));
+    await wait(10);
+    // Dos mundos más en la lista (en el sandbox de la prueba).
+    if (Worlds.list.worlds.length < 3) {
+      Worlds.create('Pradera nueva', 918273);
+      Worlds.create('Islas del sur', 55501);
+    }
+    CoopStartPanel.openWorlds = true;
+    setState(() => _showStart = true);
+    _setCaptured(false);
+    await wait(2);
+    shot('mundos');
+    await wait(2.5);
+    CoopStartPanel.openWorlds = false;
+    setState(() => _showStart = false);
+    DevTools.enabled = true;
+    for (final (i, name) in const [
+      (0, 'dev_objetos'),
+      (1, 'dev_criaturas'),
+      (2, 'dev_mundo'),
+    ]) {
+      setState(() {
+        _devTab = i;
+        _devTools = true;
+      });
+      _setCaptured(false);
+      await wait(2);
+      shot(name);
+      await wait(2.5);
+    }
+    // Una salvaje delante, con el sello DEV y sin daño.
+    setState(() => _devTools = false);
+    DevTools.noDamage = true;
+    _camp.receive({'madera': 50});
+    final sp = PlanetCodex.active.species.first;
+    _devHost.spawnWild(sp);
+    await wait(2.5);
+    shot('dev_salvaje');
+    await wait(2.5);
+    shot('fin');
+    await wait(1);
+    exit(0);
   }
 
   Future<void> _newPlanet() async {
@@ -1152,6 +1272,13 @@ class _WorldPageState extends State<WorldPage> {
       if (event is KeyDownEvent) _mapKey(event.logicalKey);
       return KeyEventResult.handled;
     }
+    // Esc cierra las herramientas de desarrollo (`herramientas_dev.md`).
+    if (_devTools &&
+        event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.escape) {
+      setState(() => _devTools = false);
+      return KeyEventResult.handled;
+    }
     // H se mantiene para vincularse (`criaturas.md` §6.3).
     if (event.logicalKey == LogicalKeyboardKey.keyH && !_showStart) {
       if (event is KeyDownEvent) _creatures.setBondHeld(true);
@@ -1174,6 +1301,10 @@ class _WorldPageState extends State<WorldPage> {
     if (event is KeyUpEvent && event.logicalKey == LogicalKeyboardKey.keyE) {
       _camp.interactUp();
       return KeyEventResult.ignored;
+    }
+    // Volar libre (`herramientas_dev.md` §4): C mantenida baja.
+    if (event.logicalKey == LogicalKeyboardKey.keyC && DevTools.freeFly) {
+      FlightPhysics.devFlyDown = event is! KeyUpEvent;
     }
     // F se suelta: deja de faenar (`fauna_por_planeta.md` §3).
     if (event is KeyUpEvent && event.logicalKey == LogicalKeyboardKey.keyF) {
@@ -1339,8 +1470,14 @@ class _WorldPageState extends State<WorldPage> {
     if (key == LogicalKeyboardKey.f12 && _villages.testJump()) {
       return KeyEventResult.handled;
     }
+    // F10: herramientas de desarrollo si están prendidas (Mayús+F10, el
+    // HUD); si no, el HUD como siempre (`herramientas_dev.md` §1).
     if (key == LogicalKeyboardKey.f10) {
-      _camp.toggleHud();
+      if (DevTools.available(guest: _guest) && !shift) {
+        _toggleDevTools();
+      } else {
+        _camp.toggleHud();
+      }
       return KeyEventResult.handled;
     }
     // `--prueba`: junto al titán más cercano; otra vez, el siguiente
@@ -1902,7 +2039,23 @@ class _WorldPageState extends State<WorldPage> {
                 ),
               ),
             ),
-            Positioned(right: 16, top: 16, child: _FpsBadge(fps: _game.fps, worst: _game.worstFrameMs)),
+            // El sello «DEV» a la izquierda de los FPS mientras las
+            // herramientas están en uso (`herramientas_dev.md` §6).
+            Positioned(
+              right: 16,
+              top: 16,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (DevTools.available(guest: _guest) &&
+                      (_devTools || DevTools.anyCheat)) ...[
+                    const _DevBadge(),
+                    const SizedBox(width: 6),
+                  ],
+                  _FpsBadge(fps: _game.fps, worst: _game.worstFrameMs),
+                ],
+              ),
+            ),
             // Carrera en el centro: neblina, cuenta y podio.
             Positioned.fill(
               child: IgnorePointer(child: RaceHudView(hud: _race.hud)),
@@ -2188,6 +2341,15 @@ class _WorldPageState extends State<WorldPage> {
               Positioned.fill(
                 child: CoopStartPanel(coop: _coop, onClose: _closeStart),
               ),
+            if (_devTools && !_showStart && DevTools.available(guest: _guest))
+              Positioned.fill(
+                child: DevToolsPanel(
+                  key: ValueKey(_devTab),
+                  initialTab: _devTab,
+                  host: _devHost,
+                  onClose: () => setState(() => _devTools = false),
+                ),
+              ),
             // Zona F (`ui.md` §6): abajo a la derecha, en columna, quién
             // está afuera y el radar de los demás (`coop.md` §6.1).
             if (mode == ViewMode.flight && !_showStart)
@@ -2278,6 +2440,30 @@ class _WorldPageState extends State<WorldPage> {
 
 /// Contador de cuadros por segundo: verde si va a 55+, ámbar si baja, rojo
 /// si va mal. Sirve para vigilar que todo vaya a 60.
+/// «DEV»: las herramientas de desarrollo están en uso.
+class _DevBadge extends StatelessWidget {
+  const _DevBadge();
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: const Color(0xCCB0412E),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+          child: Text(
+            'DEV',
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.2,
+                ),
+          ),
+        ),
+      );
+}
+
 class _FpsBadge extends StatelessWidget {
   const _FpsBadge({required this.fps, required this.worst});
   final ValueListenable<double> fps;

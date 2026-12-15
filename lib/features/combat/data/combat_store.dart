@@ -4,6 +4,7 @@ import 'dart:io';
 import '../../../core/session/test_mode.dart';
 import '../../mount/domain/ride.dart';
 import '../domain/equipment.dart';
+import '../../../core/save/save_paths.dart';
 
 /// Lo que el combate guarda entre partidas (`combate.md` §12).
 class CombatSave {
@@ -89,20 +90,16 @@ class CombatSave {
 /// falla, sigue sin quejarse.
 class CombatStore {
   File? get _file {
-    final base = Platform.environment['APPDATA'];
-    if (base == null) return null;
-    final sep = Platform.pathSeparator;
-    return File('$base${sep}alas_del_reino${sep}combate.json');
+    return SavePaths.worldFile('combate.json');
   }
 
   /// Ya hay una partida de antes de v2 (`criaturas.json` o
   /// `jugador.json`).
   Future<bool> oldGame() async {
     try {
-      final base = Platform.environment['APPDATA'];
+      final base = SavePaths.world;
       if (base == null) return false;
-      final sep = Platform.pathSeparator;
-      final dir = '$base${sep}alas_del_reino$sep';
+      final dir = '$base${Platform.pathSeparator}';
       return await File('${dir}criaturas.json').exists() ||
           await File('${dir}jugador.json').exists();
     } catch (_) {
