@@ -430,3 +430,30 @@ Código: `menu/domain/character_sheet.dart` y
   ranura deja la otra; en la vista, clic pone, Quitar devuelve y
   arrastrar a la ranura equivocada no hace nada; la mano: cómo pega un
   arma y lo demás, y clic en una casilla de la barra la elige).
+
+### 13.8 Ventana sin foco (Alt+Tab, 2026-12-15)
+
+Pedido del dueño: con Alt+Tab el personaje seguía caminando solo y el
+juego le comía los cuadros a la PC. Windows no manda el «soltar» de una
+tecla que se suelta en otra ventana, así que para Flutter seguía apretada.
+
+- **Foco**: `WindowFocus` (`menu/presentation`) escucha el ciclo de vida
+  de la app. Con foco = `resumed`; al pasar a `inactive` (otra ventana al
+  frente) o `hidden` (minimizada) lo pierde.
+- **Al perderlo, se suelta todo**:
+  - las teclas apretadas dejan de contar (`HeldKeys`, `core/input`) hasta
+    su próximo evento: soltar, apretar o la repetición de una que de
+    verdad se mantiene. Las leen el movimiento (`FlightKeyboard`), la
+    cámara libre de construcción y la rueda de compañeras (V);
+  - lo que se mantiene por eventos: vincular (H), la rueda (se cancela sin
+    elegir), agacharse (C), interactuar (E) y faenar (F).
+- **En solo el mundo se detiene** (como con el menú, §13.1): ni física, ni
+  criaturas, ni hora. **En una sala del coop sigue**, sin entrada (ni
+  teclas, ni mouse, ni mando).
+- **Render a 10 cuadros por segundo** (`maxFrameRate` del `SceneView`):
+  la PC queda libre para lo otro.
+- **Al volver**: el primer paso es de un cuadro (1/60 s), sin el salto del
+  tiempo que estuvo afuera.
+- Las pruebas y la medición (`--prueba`, `--medir`) corren sin foco en el
+  monitor 2: no se pausan. Con `ALAS_FOCO=1` sí (para probar esto).
+- Prueba: `window_focus_test`.
