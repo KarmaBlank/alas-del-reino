@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:vector_math/vector_math.dart';
 
+import 'leaf_atlas.dart';
 import 'mesh_arrays.dart';
 import 'plant_generator.dart';
 
@@ -15,7 +16,9 @@ import 'plant_generator.dart';
 /// - **normal**: rgb = normal en el espacio de la planta (× 0,5 + 0,5),
 ///   a = marca de superficie (0,9 hojas, 0,3 corteza).
 ///
-/// Las tarjetas de hojas se recortan con [leafKeeps], como en el juego.
+/// Las tarjetas de hojas se recortan con [leafKeeps], como en el juego;
+/// los planos con atlas del roble (§26.5) con el alfa del atlas y su
+/// erosión por ángulo, y su color se multiplica por el del atlas.
 ///
 /// Vistas: 8 alrededor × 3 alturas (0°, 30°, 60°) + 1 desde arriba = 25,
 /// en un cuadro de 5 × 5 por variante. `impostor.fmat` elige la vista con
@@ -134,6 +137,15 @@ void _bakeFrame(PlantVariant plant, Vector3 dir, int frame, Uint8List color,
     final a = idx[t], b = idx[t + 1], e = idx[t + 2];
     // Tarjeta de hojas: se recorta como en el shader.
     final leaf = (m.colors[a * 4 + 3] - SurfaceMark.leaves).abs() < 0.01;
+    final card = (m.colors[a * 4 + 3] - SurfaceMark.cardLeaves).abs() < 0.01;
+    var cut = 0;
+    if (card) {
+      final pa = m.position(a);
+      final fn = (m.position(b) - pa).cross(m.position(e) - pa);
+      if (fn.length2 < 1e-18) continue;
+      cut = (erosionThreshold(fn.normalized().dot(d)) * 255).ceil();
+      if (cut > 255) continue;
+    }
     final area = (sx[b] - sx[a]) * (sy[e] - sy[a]) - (sx[e] - sx[a]) * (sy[b] - sy[a]);
     if (area.abs() < 1e-12) continue;
     final x0 = math.max(0, math.min(sx[a], math.min(sx[b], sx[e])).floor());
@@ -154,6 +166,12 @@ void _bakeFrame(PlantVariant plant, Vector3 dir, int frame, Uint8List color,
         if (leaf &&
             !leafKeeps(w0 * uv[a * 2] + w1 * uv[b * 2] + w2 * uv[e * 2],
                 w0 * uv[a * 2 + 1] + w1 * uv[b * 2 + 1] + w2 * uv[e * 2 + 1])) {
+          continue;
+        }
+        if (card &&
+            _atlasAt(w0 * uv[a * 2] + w1 * uv[b * 2] + w2 * uv[e * 2],
+                    w0 * uv[a * 2 + 1] + w1 * uv[b * 2 + 1] + w2 * uv[e * 2 + 1], 3) <
+                cut) {
           continue;
         }
         depth[k] = z;
@@ -182,15 +200,20 @@ void _bakeFrame(PlantVariant plant, Vector3 dir, int frame, Uint8List color,
           hits++;
           final a = idx[t], b = idx[t + 1], e = idx[t + 2];
           final w1 = bu[k], w2 = bv[k], w0 = 1 - w1 - w2;
+          final card = (m.colors[a * 4 + 3] - SurfaceMark.cardLeaves).abs() < 0.01;
+          final tu = w0 * uv[a * 2] + w1 * uv[b * 2] + w2 * uv[e * 2];
+          final tv = w0 * uv[a * 2 + 1] + w1 * uv[b * 2 + 1] + w2 * uv[e * 2 + 1];
           for (var ch = 0; ch < 3; ch++) {
-            col[ch] += m.colors[a * 4 + ch] * w0 +
-                m.colors[b * 4 + ch] * w1 +
-                m.colors[e * 4 + ch] * w2;
+            col[ch] += (m.colors[a * 4 + ch] * w0 +
+                    m.colors[b * 4 + ch] * w1 +
+                    m.colors[e * 4 + ch] * w2) *
+                (card ? _atlasAt(tu, tv, ch) / 255 : 1);
             nor[ch] += m.normals[a * 3 + ch] * w0 +
                 m.normals[b * 3 + ch] * w1 +
                 m.normals[e * 3 + ch] * w2;
           }
-          mark += m.colors[a * 4 + 3];
+          // Los planos con atlas cuentan como hojas para el impostor.
+          mark += card ? SurfaceMark.leaves : m.colors[a * 4 + 3];
         }
       }
       final o = (y * frame + x) * 8;
@@ -329,3 +352,11 @@ bool _softenPass(Float64List px, int frame, {required bool smooth}) {
   return filled;
 }
 
+/// Canal [ch] del atlas de matas del roble en (u, v) (el texel más
+/// cercano).
+int _atlasAt(double u, double v, int ch) {
+  final a = oakClumpAtlas;
+  final x = (u * a.size).floor().clamp(0, a.size - 1);
+  final y = (v * a.size).floor().clamp(0, a.size - 1);
+  return a.rgba[(y * a.size + x) * 4 + ch];
+}

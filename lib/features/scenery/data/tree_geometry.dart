@@ -26,9 +26,16 @@ class TreePart {
 
 /// Un nivel de detalle del árbol: la malla y sus partes.
 class TreeLod {
-  TreeLod(this.mesh, this.parts);
+  TreeLod(this.mesh, this.parts, {this.twins = 0});
   final MeshArrays mesh;
   final List<TreePart> parts;
+
+  /// Triángulos «cara de atrás» de los planos (mismos vértices, giro al
+  /// revés; van al final de la copa). No cuentan en el tope.
+  final int twins;
+
+  /// Caras de verdad: lo que cuenta en el tope del nivel.
+  int get faces => mesh.triangleCount - twins;
   TreePart part(String name) => parts.firstWhere((p) => p.name == name);
 }
 
@@ -186,6 +193,25 @@ TreeMesh buildTree(int seed,
 /// Alto del corte de la tala (el tocón queda debajo).
 const stumpHeight = 0.6;
 
+/// Alto del anillo a ras del suelo (donde muerde el hacha, §26.4).
+const groundRingHeight = 0.12;
+
+/// Radio del tronco a la altura [y] (sobre la base): el del primer nodo
+/// arriba del pie, más el ensanche de la base que se apaga en ~0,25 u
+/// (el pie está enterrado a −0,25 con todo el ensanche).
+double trunkRadiusAt(Skeleton sk, double y) {
+  final n = sk.nodes;
+  final base = n.first;
+  if (base.children.isEmpty) return base.radius;
+  var main = base.children.first;
+  for (final c in base.children) {
+    if (n[c].radius > n[main].radius) main = c;
+  }
+  final trunk = n[main].radius;
+  final flare = base.radius - trunk;
+  return trunk + flare * math.exp(-(y - base.p.y) / 0.25);
+}
+
 /// La madera podada por grosor, en partes (tocón, tronco, ramas,
 /// raíces). El radio de corte sube hasta que entra en [budget].
 void _wood(MeshBuilder b, Skeleton sk, List<TreePart> parts, int budget,
@@ -292,10 +318,41 @@ void _emitWood(MeshBuilder b, Skeleton sk, List<int> trunk, Set<int> inTrunk,
 
   void mark(String name, int start) => parts?.add(TreePart(name, start, b.triangleCount * 3));
 
+  // El tronco como lista de puntos y radios. En el detalle (§26.4, la
+  // tala) van además anillos a ras del suelo y en el corte del tocón:
+  // ahí muerde el hacha y ahí se parte (sin ellos el primer anillo podía
+  // quedar a 1,6 u y la V no encontraba el fuste).
+  final pts = [for (final i in trunk) nodes[i].p.clone()];
+  final rs = [for (final i in trunk) nodes[i].radius];
+  // Anillos que van sí o sí (además de las dobladas y las puntas).
+  final force = List<bool>.filled(pts.length, false, growable: true);
+  if (trunkSides > 4) {
+    for (final y in const [groundRingHeight, stumpHeight]) {
+      var j = 1;
+      while (j < pts.length && pts[j].y <= y) {
+        j++;
+      }
+      if (j >= pts.length) continue;
+      // Ya hay un nodo a menos de 0,05: va ese.
+      if ((pts[j - 1].y - y).abs() < 0.05 && j > 1) {
+        force[j - 1] = true;
+        continue;
+      }
+      if ((pts[j].y - y).abs() < 0.05) {
+        force[j] = true;
+        continue;
+      }
+      final a = pts[j - 1], c = pts[j];
+      final f = (y - a.y) / (c.y - a.y);
+      pts.insert(j, a + (c - a) * f);
+      rs.insert(j, trunkRadiusAt(sk, y));
+      force.insert(j, true);
+    }
+  }
   // Tocón (del pie al corte) y tronco (del corte arriba): partidos en el
-  // nodo más cercano al corte.
+  // anillo más cercano al corte.
   var split = 1;
-  while (split < trunk.length - 1 && nodes[trunk[split]].p.y < stumpHeight) {
+  while (split < pts.length - 1 && pts[split].y < stumpHeight - 1e-9) {
     split++;
   }
   var start = b.triangleCount * 3;
@@ -305,27 +362,26 @@ void _emitWood(MeshBuilder b, Skeleton sk, List<int> trunk, Set<int> inTrunk,
   for (var k = 0; k < base.length; k++) {
     b.triangle(bc, base[(k + 1) % base.length], base[k]);
   }
-  final pts = [for (final i in trunk) nodes[i].p];
   // Anillos solo donde dobla (y en el corte); el LOD1, pie-corte-punta.
   final bends = _straighten(pts);
   bool keepRing(int j) =>
-      j == split || j == pts.length - 1 || (trunkSides > 4 && bends[j]);
+      j == split || j == pts.length - 1 || force[j] || (trunkSides > 4 && bends[j]);
   var prev = base;
   for (var j = 1; j <= split; j++) {
     if (!keepRing(j)) continue;
-    final r = ring(pts[j], dirAt(pts, j), nodes[trunk[j]].radius, trunkSides);
+    final r = ring(pts[j], dirAt(pts, j), rs[j], trunkSides);
     tube(prev, r);
     prev = r;
   }
   mark('tocon', start);
   start = b.triangleCount * 3;
-  for (var j = split + 1; j < trunk.length; j++) {
+  for (var j = split + 1; j < pts.length; j++) {
     if (!keepRing(j)) continue;
-    final r = ring(pts[j], dirAt(pts, j), nodes[trunk[j]].radius, trunkSides);
+    final r = ring(pts[j], dirAt(pts, j), rs[j], trunkSides);
     tube(prev, r);
     prev = r;
   }
-  cap(prev, pts.last + dirAt(pts, pts.length - 1) * nodes[trunk.last].radius,
+  cap(prev, pts.last + dirAt(pts, pts.length - 1) * rs.last,
       dirAt(pts, pts.length - 1));
   mark('tronco', start);
 
@@ -450,6 +506,7 @@ TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
     final fillers = room >= 30 ? 6 : 3;
     // Cada plano: dónde, hacia dónde mira, ancho, tinte y cuánto da afuera.
     final anchors = <(Vector3, Vector3, double, Vector3, double)>[];
+    final faces = <(int, int, int)>[];
     Vector3 tintOf() => Vector3(1 + (rng.nextDouble() - 0.5) * 0.16,
         1 + (rng.nextDouble() - 0.5) * 0.12, 1 + (rng.nextDouble() - 0.5) * 0.16);
 
@@ -611,15 +668,23 @@ TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
           () {
             final p = at + e1 * ((uv.x - 0.5) * w) + e2 * ((0.5 - uv.y) * w);
             final a = atlas.atlasUv(variant, uv);
-            return b.vertex(p, light, c, SurfaceMark.leaves, u: a.x, v: a.y);
+            return b.vertex(p, light, c, SurfaceMark.cardLeaves, u: a.x, v: a.y);
           }(),
       ];
       for (var j = 1; j + 1 < ids.length; j++) {
         b.triangle(ids[0], ids[j], ids[j + 1]);
+        faces.add((ids[0], ids[j + 1], ids[j]));
       }
     }
+    // La cara de atrás: los mismos vértices con el giro al revés (el
+    // material recorta las caras de atrás). No cuenta en el tope: la GPU
+    // la descarta al armar el triángulo si mira para el otro lado y los
+    // vértices ya están transformados.
+    for (final (i0, i1, i2) in faces) {
+      b.triangle(i0, i1, i2);
+    }
     parts.add(TreePart('copa', start, b.triangleCount * 3));
-    return TreeLod(b.build(), parts);
+    return TreeLod(b.build(), parts, twins: faces.length);
   }
 
   assert(nodes.isNotEmpty);

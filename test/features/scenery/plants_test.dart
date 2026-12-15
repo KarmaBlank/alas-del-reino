@@ -56,7 +56,7 @@ void main() {
         final m = p.lod0;
         var leaves = 0, out = 0;
         for (var i = 0; i < m.vertexCount; i++) {
-          if ((m.colors[i * 4 + 3] - SurfaceMark.leaves).abs() > 0.01) continue;
+          if (!_anyLeaf(m.colors[i * 4 + 3])) continue;
           // Las faldas del pino y los domos (§18) tienen cara de abajo.
           if (_solidLeaf(m, i)) continue;
           leaves++;
@@ -94,7 +94,7 @@ void main() {
         var leafTris = 0;
         for (var t = 0; t < m.indices.length; t += 3) {
           final a = m.indices[t], b = m.indices[t + 1], c = m.indices[t + 2];
-          if ((m.colors[a * 4 + 3] - SurfaceMark.leaves).abs() > 0.01) continue;
+          if (!_anyLeaf(m.colors[a * 4 + 3])) continue;
           if (_solidLeaf(m, a)) continue;
           leafTris++;
           faces.add('$a,$b,$c');
@@ -103,7 +103,7 @@ void main() {
         // Cada triángulo de hoja tiene su gemelo al revés.
         for (var t = 0; t < m.indices.length; t += 3) {
           final a = m.indices[t], b = m.indices[t + 1], c = m.indices[t + 2];
-          if ((m.colors[a * 4 + 3] - SurfaceMark.leaves).abs() > 0.01) continue;
+          if (!_anyLeaf(m.colors[a * 4 + 3])) continue;
           if (_solidLeaf(m, a)) continue;
           expect(
             faces.contains('$a,$c,$b') ||
@@ -255,7 +255,12 @@ void main() {
         }
         final area = atlas.frame * atlas.frame;
         expect(covered, greaterThan(area * 0.15), reason: 'vista $f');
-        expect(facing / covered, greaterThan(0.3), reason: 'vista $f');
+        // El roble de planos (§26.5) lleva en cada plano la luz de su masa
+        // mezclada con la de la copa: de costado, del lado de las masas
+        // de atrás, las normales miran más arriba que a la vista (0,12–
+        // 0,2), igual que en la malla. Que miren hacia la vista, no atrás.
+        expect(facing / covered, greaterThan(d.y.abs() < 0.1 ? 0.1 : 0.3),
+            reason: 'vista $f: ${facing / covered}');
       }
     });
 
@@ -460,6 +465,12 @@ void main() {
             r += m.colors[i * 4];
             g += m.colors[i * 4 + 1];
             leaves++;
+          } else if ((mark - SurfaceMark.cardLeaves).abs() < 0.01) {
+            // Roble (§26.5): el color es el del vértice por el del atlas.
+            final (ar, ag) = _atlasMean();
+            r += m.colors[i * 4] * ar;
+            g += m.colors[i * 4 + 1] * ag;
+            leaves++;
           } else if ((mark - SurfaceMark.bark).abs() < 0.01) {
             br += m.colors[i * 4];
             bg += m.colors[i * 4 + 1];
@@ -470,8 +481,14 @@ void main() {
         // pino (§25, la foto del dueño): verde grisáceo apagado y tronco
         // gris pardo, no rojizo.
         final pine = k == PlantKind.pine;
-        expect(g / leaves, greaterThan((pine ? 1.4 : 2.5) * r / leaves), reason: k.name);
-        expect(br / barks, greaterThan((pine ? 1.1 : 2.0) * bg / barks), reason: k.name);
+        // El roble de §26.5 (aprobado por el dueño): lima arriba al sol,
+        // así que algo más de rojo (verde ≥ 1,4 × rojo), y tronco marrón
+        // cálido, no tan rojizo como el de §17.
+        final oak = k == PlantKind.oak;
+        expect(g / leaves, greaterThan((pine || oak ? 1.4 : 2.5) * r / leaves),
+            reason: k.name);
+        expect(br / barks, greaterThan((pine ? 1.1 : oak ? 1.4 : 2.0) * bg / barks),
+            reason: k.name);
         if (pine) expect(br / barks, lessThan(1.6 * bg / barks), reason: k.name);
       }
     });
@@ -507,7 +524,8 @@ void main() {
     });
 
     test('hoja ancha y matas: racimos tipo nube y tarjetas en el borde (§25)', () {
-      for (final k in [PlantKind.oak, PlantKind.tallForest, PlantKind.roundBush]) {
+      // El roble ya es de planos con atlas (§26.5).
+      for (final k in [PlantKind.tallForest, PlantKind.roundBush]) {
         final m = buildPlant(k, config.seed, 0).lod0;
         var solid = 0, cards = 0;
         for (var i = 0; i < m.vertexCount; i++) {
@@ -540,4 +558,22 @@ bool _solidLeaf(MeshArrays m, int i) {
   final u = m.uvs[i * 2], v = m.uvs[i * 2 + 1];
   return (u - 4 * ((u + 2) / 4).floor()).abs() < 1e-4 &&
       (v - 4 * ((v + 2) / 4).floor()).abs() < 1e-4;
+}
+
+/// Hoja de tarjeta (0,9) o de plano con atlas (0,85, el roble de §26.5).
+bool _anyLeaf(double mark) =>
+    (mark - SurfaceMark.leaves).abs() < 0.01 ||
+    (mark - SurfaceMark.cardLeaves).abs() < 0.01;
+
+/// Rojo y verde medios de lo cubierto del atlas de matas del roble.
+(double, double) _atlasMean() {
+  final px = oakClumpAtlas.rgba;
+  var r = 0.0, g = 0.0, n = 0;
+  for (var i = 0; i < px.length; i += 4) {
+    if (px[i + 3] < 128) continue;
+    r += px[i] / 255;
+    g += px[i + 1] / 255;
+    n++;
+  }
+  return (r / n, g / n);
 }

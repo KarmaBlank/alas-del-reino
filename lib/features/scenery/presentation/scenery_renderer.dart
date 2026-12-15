@@ -1,6 +1,7 @@
 import 'dart:collection';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_scene/gpu.dart' as gpu;
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
@@ -164,16 +165,26 @@ class SceneryRenderer {
     PlanetConfig config,
     SceneryObstacles obstacles,
   ) async {
+    final assets = await compute(_buildAssets, config.seed);
+    // El atlas de matas del roble (§26.5), con mipmaps: lineal, que el
+    // borde del SDF quede limpio y no titile de lejos.
+    final clumps = Texture2D.fromPixels(
+        assets.clumps.rgba, assets.clumps.size, assets.clumps.size,
+        content: TextureContent.data,
+        sampling: const TextureSampling(
+            maxMipmapLevels: 5, addressMode: gpu.SamplerAddressMode.clampToEdge));
+
     Future<PreprocessedMaterial> material(double lodStart, double lodEnd) async {
       final m = await loadFmatMaterial('assets/materials/scenery.fmat');
       // Redondeado pero tallado.
       m.parameters
         ..setFloat('facet', 0.3)
-        ..setVec2('lod_band', vm.Vector2(lodStart, lodEnd));
+        ..setVec2('lod_band', vm.Vector2(lodStart, lodEnd))
+        ..setTexture('clump_atlas', clumps.gpuTexture,
+            sampler: clumps.sampledSampler);
       return m;
     }
 
-    final assets = await compute(_buildAssets, config.seed);
     // El sólido exacto de cada variante de piedra (§20.6).
     obstacles
       ..rockHulls = buildRockHulls(config.seed)
@@ -700,6 +711,7 @@ typedef _Assets = ({
   List<({MeshData lod0, MeshData lod1})?> berries,
   ImpostorAtlas atlas,
   PlantMeasures measures,
+  ({Uint8List rgba, int size}) clumps,
 });
 
 MeshData _meshData(MeshArrays m) => MeshData.build(
@@ -737,6 +749,7 @@ _Assets _buildAssets(int seed) {
       for (final p in plants)
         if (p.kind.isTree) p,
     ]),
+    clumps: (rgba: oakClumpAtlas.rgba, size: oakClumpAtlas.size),
     measures: [
       for (final p in plants)
         (

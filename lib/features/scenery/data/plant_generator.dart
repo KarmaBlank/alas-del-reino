@@ -2,7 +2,11 @@ import 'dart:math' as math;
 
 import 'package:vector_math/vector_math.dart';
 
+import 'branch_skeleton.dart';
+import 'leaf_atlas.dart';
+import 'leaf_geometry.dart';
 import 'mesh_arrays.dart';
+import 'tree_geometry.dart';
 
 /// Árboles y arbustos de la escenografía v2 (`scenery_v2.md` §2–§3).
 ///
@@ -72,6 +76,10 @@ double plantStemShare(int seed, int proto) {
   final kind = plantKindOf(proto);
   if (kind == PlantKind.pine) return pineStemShare;
   final variant = proto - _firstPrototype[kind.index];
+  if (kind == PlantKind.oak) {
+    final m = measurePlant(kind, seed, variant);
+    return ((m.crownCenter.y - m.crownRadii.y) / m.height).clamp(0.1, 1.0);
+  }
   final rng = math.Random(seed * 31337 + kind.index * 7907 + variant * 613);
   final s = _specFor(kind, rng, variant);
   if (s.height <= 0) return 1;
@@ -142,6 +150,7 @@ List<PlantVariant> buildPlantVariants(int seed) => [
 
 /// Una variante de [kind] (determinista por [seed] y [variant]).
 PlantVariant buildPlant(PlantKind kind, int seed, int variant) {
+  if (kind == PlantKind.oak) return _cardOak(seed, variant);
   final rng = math.Random(seed * 31337 + kind.index * 7907 + variant * 613);
   final spec = _specFor(kind, rng, variant);
   return _Grower(kind, spec, rng, seed ^ (kind.index << 8) ^ variant).grow();
@@ -152,6 +161,15 @@ PlantVariant buildPlant(PlantKind kind, int seed, int variant) {
 /// [buildPlant], salvo que el alto es el de la especie y no el medido.
 ({double height, double trunkRadius, Vector3 crownCenter, Vector3 crownRadii})
     measurePlant(PlantKind kind, int seed, int variant) {
+  if (kind == PlantKind.oak) {
+    final s = SkeletonParams.oakCards;
+    return (
+      height: s.height,
+      trunkRadius: _oakTrunk(seed, variant),
+      crownCenter: s.crownCenter.clone(),
+      crownRadii: s.crownRadii.clone(),
+    );
+  }
   final rng = math.Random(seed * 31337 + kind.index * 7907 + variant * 613);
   final s = _specFor(kind, rng, variant);
   return (
@@ -159,6 +177,43 @@ PlantVariant buildPlant(PlantKind kind, int seed, int variant) {
     trunkRadius: s.trunkRadius,
     crownCenter: s.crownCenter,
     crownRadii: s.crownRadii,
+  );
+}
+
+// --- Roble de planos (§26.5) ----------------------------------------------
+
+/// El atlas de matas del roble: uno por proceso (es determinista).
+final ClumpAtlas oakClumpAtlas = buildClumpAtlas(LeafKind.oak);
+
+int _oakSeed(int seed, int variant) => seed * 31 + variant * 7 + 3;
+
+final _oakTrunks = <int, double>{};
+
+/// Radio del tronco del roble a ras del suelo (el del esqueleto, sin
+/// armar malla).
+double _oakTrunk(int seed, int variant) => _oakTrunks.putIfAbsent(
+    _oakSeed(seed, variant),
+    () => trunkRadiusAt(
+        growSkeleton(SkeletonParams.oakCards, _oakSeed(seed, variant)), groundRingHeight));
+
+/// El roble nuevo (§26.5): esqueleto, madera podada y copa de planos con
+/// el atlas de matas. Las medidas son las de [measurePlant].
+PlantVariant _cardOak(int seed, int variant) {
+  final t = buildCardTree(_oakSeed(seed, variant), oakClumpAtlas);
+  final m = measurePlant(PlantKind.oak, seed, variant);
+  final (center, radius) = _Grower._bounds(t.lod0.mesh);
+  return PlantVariant(
+    kind: PlantKind.oak,
+    lod0: t.lod0.mesh,
+    lod1: t.lod1.mesh,
+    height: m.height,
+    trunkRadius: m.trunkRadius,
+    crownCenter: m.crownCenter,
+    crownRadii: m.crownRadii,
+    boundsCenter: center,
+    boundsRadius: radius,
+    berries: false,
+    masses: crownMasses(t.skeleton).length,
   );
 }
 

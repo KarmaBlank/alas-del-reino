@@ -37,12 +37,14 @@ void main() {
     for (var seed = 1; seed <= 3; seed++) {
       test('semilla $seed: topes, planos de 6 triángulos y UV dentro del atlas', () {
         final t = buildCardTree(seed, atlas);
-        expect(t.lod0.mesh.triangleCount, lessThanOrEqualTo(treeBudget.lod0));
-        expect(t.lod1.mesh.triangleCount, lessThanOrEqualTo(treeBudget.lod1));
+        expect(t.lod0.faces, lessThanOrEqualTo(treeBudget.lod0));
+        expect(t.lod1.faces, lessThanOrEqualTo(treeBudget.lod1));
         final copa0 = t.lod0.part('copa'), copa1 = t.lod1.part('copa');
-        expect(copa0.triangles % 6, 0);
-        expect(copa0.triangles ~/ 6, inInclusiveRange(25, 80));
-        expect(copa1.triangles ~/ 6, lessThan(copa0.triangles ~/ 6));
+        // Cada plano: 6 caras y sus 6 de atrás.
+        expect(t.lod0.twins * 2, copa0.triangles);
+        expect(copa0.triangles % 12, 0);
+        expect(copa0.triangles ~/ 12, inInclusiveRange(25, 80));
+        expect(copa1.triangles ~/ 12, lessThan(copa0.triangles ~/ 12));
         final uv = t.lod0.mesh.uvs;
         for (var i = copa0.start; i < copa0.end; i++) {
           final v = t.lod0.mesh.indices[i];

@@ -7,7 +7,8 @@ import 'package:vector_math/vector_math.dart';
 /// índices), para armarse en un isolate y probarse sin motor gráfico.
 ///
 /// El alfa del color le dice a `scenery.fmat` qué es cada vértice:
-/// 1 color liso (bayas), 0,9 hojas (tarjetas de la copa), 0,6 piedra,
+/// 1 color liso (bayas), 0,9 hojas (tarjetas de la copa), 0,85 hojas de
+/// plano con atlas (§26.5), 0,6 piedra,
 /// 0,3 corteza. En las hojas, el uv dice qué recortar ([leafKeeps]).
 class MeshArrays {
   MeshArrays(this.positions, this.normals, this.colors, this.uvs, this.indices);
@@ -27,6 +28,10 @@ class MeshArrays {
 abstract final class SurfaceMark {
   static const plain = 1.0;
   static const leaves = 0.9;
+
+  /// Hojas de plano con atlas (roble, §26.5): el uv es del atlas de
+  /// matas y el recorte es su alfa (SDF), no [leafKeeps].
+  static const cardLeaves = 0.85;
   static const stone = 0.6;
   static const bark = 0.3;
 }
