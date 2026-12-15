@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../creatures/presentation/creature_controller.dart';
 import '../../flight/domain/flight_state.dart';
 import '../../flight/presentation/follow_camera.dart';
 import '../../resources/data/scenery_tree_source.dart';
@@ -69,6 +70,8 @@ class BosquePhoto {
       };
       game.onBuildFrame = _hook;
     }
+    // El aviso de cómo se doma tapaba la foto.
+    CreatureController.live?.closeTameIntro();
     final rider = game.localState.rider;
     final t = _clock - _at;
     switch (_phase) {
@@ -114,9 +117,14 @@ class BosquePhoto {
           return b;
         }
 
+        // Un arbusto a campo abierto: sin rocas a menos de 6 u.
+        final rocks = [for (final n in all) if (n.kind == NodeKind.rock) n];
+        bool open(ResourceNode n) => rocks.every((r) =>
+            r.base.distanceTo(n.base) > 6 + r.scale);
         final bush = nearest((n) =>
             n.kind == NodeKind.bush &&
-            n.species == _speciesOf(PlantKind.roundBush));
+            n.species == _speciesOf(PlantKind.roundBush) &&
+            open(n));
         final rock = nearest((n) => n.kind == NodeKind.rock && n.scale > 1.0);
         final windy = nearest((n) =>
             n.kind == NodeKind.tree &&
@@ -160,8 +168,8 @@ class BosquePhoto {
         final h = p.height;
         if (t < 4) {
           final look = g + p.up * (h * 0.45);
-          _frame(game, 'bosque', _spotAt(game, g, p.up, 0, h * 2.6 + 8,
-              look: look, lift: h * 0.2) + p.up * (h * 0.2), look);
+          _frame(game, 'bosque', _spotAt(game, g, p.up, 0, h * 2.6 + 12,
+              look: look, lift: h * 0.2, skip: 12) + p.up * (h * 0.2), look);
           if (t > 3.5) _shot('bosque_pinos');
         } else if (t < 8) {
           final look = p.base + p.up * (h * 0.5);
@@ -256,14 +264,15 @@ class BosquePhoto {
   /// [look] y [lift]: además, que nada tape la vista desde [lift] u
   /// sobre el lugar hasta [look].
   vm.Vector3 _spotAt(WorldGame game, vm.Vector3 at, vm.Vector3 up,
-      double angle, double dist, {vm.Vector3? look, double lift = 0}) {
+      double angle, double dist,
+      {vm.Vector3? look, double lift = 0, double skip = 1.5}) {
     final a = _tangent(up), b = up.cross(a).normalized();
     for (var k = 0; k < 12; k++) {
       final turn = angle + (k.isEven ? 1 : -1) * ((k + 1) ~/ 2) * math.pi / 6;
       final p = at - (a * math.cos(turn) + b * math.sin(turn)) * dist;
       if (!_clear(game, p)) continue;
       final g = _ground(game, p);
-      if (look == null || _seen(g + up * lift, look, at)) return g;
+      if (look == null || _seen(g + up * lift, look, at, skip: skip)) return g;
     }
     return _ground(game, at - (a * math.cos(angle) + b * math.sin(angle)) * dist);
   }
@@ -271,8 +280,8 @@ class BosquePhoto {
   bool _clear(WorldGame game, vm.Vector3 p) {
     if (game.flightWorld.isWater(p.normalized())) return false;
     for (final n in _trees?.near(p, 6) ?? const <ResourceNode>[]) {
-      if (n.kind == NodeKind.tree &&
-          n.base.distanceTo(p) < n.trunkRadius + 1.5) {
+      // Ni pegado a un tronco ni bajo una copa (~3 u de radio).
+      if (n.kind == NodeKind.tree && n.base.distanceTo(p) < 3.2) {
         return false;
       }
       if (n.kind == NodeKind.rock && n.base.distanceTo(p) < n.scale + 0.8) {
@@ -284,7 +293,8 @@ class BosquePhoto {
 
   /// Que ninguna roca ni tronco quede entre [eye] y [look] (salvo lo que
   /// está a menos de 1,5 u de [target]: lo fotografiado).
-  bool _seen(vm.Vector3 eye, vm.Vector3 look, vm.Vector3 target) {
+  bool _seen(vm.Vector3 eye, vm.Vector3 look, vm.Vector3 target,
+      {double skip = 1.5}) {
     final seg = look - eye;
     final len = seg.length;
     if (len < 1e-3) return true;
@@ -296,14 +306,16 @@ class BosquePhoto {
 
     final mid = (eye + look) * 0.5;
     for (final n in _trees?.near(mid, len * 0.5 + 6) ?? const <ResourceNode>[]) {
-      if (n.base.distanceTo(target) < 1.5) continue;
+      if (n.base.distanceTo(target) < skip) continue;
       if (n.kind == NodeKind.rock &&
           gap(n.base + n.up * (n.height * 0.4)) < n.scale * 0.9 + 0.2) {
         return false;
       }
       if (n.kind == NodeKind.tree &&
-          gap(n.base + n.up * math.min(n.height * 0.25, 2.0)) <
-              n.trunkRadius + 0.5) {
+          (gap(n.base + n.up * math.min(n.height * 0.25, 2.0)) <
+                  n.trunkRadius + 0.5 ||
+              // La copa (pinos ~2 u de radio, hoja ancha ~3).
+              gap(n.base + n.up * (n.height * 0.55)) < 2.4)) {
         return false;
       }
     }
