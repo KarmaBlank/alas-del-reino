@@ -509,9 +509,19 @@ class ColossusWalker {
     final yaw = (_yawRate * 6).clamp(-0.25, 0.25) + look;
     final nod =
         0.05 * math.sin(2 * math.pi * 2 * phase) - _bob * 0.01 + 0.03 * look;
+    // Sin patas (§7.1): el cuerpo ondula en S; el cuello y la cola van con
+    // la onda donde nacen.
+    final wt = travel / scale;
+    final wake = dims.legless ? math.min(1.0, travel / (40 * scale)) : 0.0;
+    final (nx, nyaw) = dims.waveAt(dims.neckBaseZ, wt);
+    final (tx, tyaw) = dims.waveAt(dims.tailBaseZ, wt);
     final s = dims.neckBase * scale;
-    _local(s.x, s.y, s.z, _a);
-    _dirInBody(yaw, dims.neckPitch + nod, _b); // ~20° arriba (el de siempre)
+    _local(s.x + nx * scale * wake, s.y, s.z, _a);
+    _dirInBody(
+      yaw + nyaw * wake,
+      dims.neckPitch + nod,
+      _b,
+    ); // ~20° arriba (el de siempre)
     _frameAlong(ColossusShape.neckJ, _a, _b);
     _c
       ..setFrom(_a)
@@ -520,13 +530,18 @@ class ColossusWalker {
     _frameAlong(ColossusShape.headJ, _c, _b);
     // Cola: atrás y abajo; sigue el giro con retraso y se mece.
     final t = dims.tailBase * scale;
-    _local(t.x, t.y, t.z, _a);
+    _local(t.x + tx * scale * wake, t.y, t.z, _a);
     final tailYaw =
-        math.pi +
+        math.pi -
+        tyaw * wake +
         (_yawRate * 10).clamp(-0.3, 0.3) +
         0.08 * math.sin(2 * math.pi * phase);
     _dirInBody(tailYaw, -0.35, _b);
     _frameAlong(ColossusShape.tailJ, _a, _b);
+    if (dims.legless) {
+      _writeSpine(wt, wake);
+      return;
+    }
     // Patas: IK de dos huesos; la rodilla hacia afuera y arriba.
     for (var k = 0; k < 4; k++) {
       final sd = ColossusShape.side(k);
@@ -560,6 +575,23 @@ class ColossusWalker {
         ..setFrom(_feet[k])
         ..sub(_knees[k]);
       _boneFrame(ColossusShape.thigh(k) + 1, _knees[k], _b);
+    }
+  }
+
+  /// Las 8 vértebras de los sin patas (en las articulaciones de las
+  /// patas): cada una corrida de costado y girada por la onda.
+  void _writeSpine(double wt, double wake) {
+    for (var i = 0; i < 8; i++) {
+      final z = dims.spineZ(i);
+      final (x, yaw) = dims.waveAt(z, wt);
+      _local(x * scale * wake, scale * dims.hipHeight, z * scale, _a);
+      final c = math.cos(yaw * wake), sn = math.sin(yaw * wake);
+      _d
+        ..setFrom(_f)
+        ..scale(c)
+        ..addScaled(_right, sn);
+      _up.crossInto(_d, _x); // derecha = arriba × adelante
+      _put(frames, 4 + i, _a, _x, _up, _d);
     }
   }
 
@@ -790,7 +822,7 @@ class ColossusFloater extends ColossusWalker {
     // Aletas: reman (mar, 10 s) o baten (cielo, 14 s); las de adelante
     // y las de atrás, en contra.
     final cycle = flies ? 14.0 : 10.0;
-    final reach = (dims.upper + dims.lower) * scale * 0.92;
+    final reach = (dims.upper + dims.lower) * scale * dims.finReach;
     for (var k = 0; k < 4; k++) {
       final sd = ColossusShape.side(k), fr = ColossusShape.front(k);
       final p = 2 * math.pi * _time / cycle + (fr > 0 ? 0 : math.pi * 0.6);
@@ -804,7 +836,11 @@ class ColossusFloater extends ColossusWalker {
       // Las del cielo baten alto: arriba asoman sobre el lomo (se ven
       // desde la plaza, §12.2).
       final (ox, oy, oz) = flies
-          ? (0.95, 0.6 * math.sin(p) + 0.05, -0.15 + 0.05 * math.cos(p))
+          ? (
+              0.95,
+              dims.finFlap * math.sin(p) + 0.05,
+              -dims.finSweep + 0.05 * math.cos(p),
+            )
           : (0.75, -0.45 + 0.2 * math.sin(p), 0.35 * math.cos(p) * fr);
       _b
         ..setFrom(_right)

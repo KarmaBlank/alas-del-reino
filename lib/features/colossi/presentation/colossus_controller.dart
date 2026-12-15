@@ -736,7 +736,7 @@ class ColossusController {
             ground,
             flies: kind.realm == TitanRealm.cielo,
             seaRadius: _radius,
-            waterY: kind.plazaY * kind.scale - 5,
+            waterY: kind.waterY,
             speed:
                 ColossusPlan.speed *
                 kind.form.speedScale *
@@ -1247,9 +1247,9 @@ class ColossusController {
   static List<(String, ColossusKind, String)> _planetPhotos() =>
       _planetList ??= crossPhoto
       ? [
-          // Primero en el lomo: lleva al viajero allá (lo lejano no se
-          // dibuja).
-          ('cruza_lomo', ColossusKind.tortuga, 'lomo'),
+          // Primero en el lomo, mirando la aldea: lleva al viajero allá
+          // (lo lejano no se dibuja).
+          ('cruza_aldea', ColossusKind.tortuga, 'aldea'),
           ('cruza_lejos', ColossusKind.tortuga, 'lejos2'),
           ('cruza_entero', ColossusKind.tortuga, 'entero'),
           ('cruza_perfil', ColossusKind.tortuga, 'perfil'),
@@ -1338,7 +1338,8 @@ class ColossusController {
         final c = pl.walker.center;
         _photoNote('  ${pl.id}: a ${c.distanceTo(game.localState.active.position).toStringAsFixed(0)} u del viajero, '
             'centro ${(c.length - _radius).toStringAsFixed(0)} u sobre el mar, '
-            'coasting ${pl.coasting}, visible ${pl.view.root.visible}');
+            'coasting ${pl.coasting}, visible ${pl.view.root.visible}, '
+            'aldea ${pl.town == null ? 'no' : pl.town!.drawCost}');
       }
       _photoWrite(_photos[_photo].$1);
     } else if (t > 7) {
@@ -1524,6 +1525,7 @@ class ColossusController {
         what == 'borde' ||
         what == 'atras' ||
         what == 'lado' ||
+        what == 'aldea' ||
         what == 'lejos2') {
       final pose = l.collider.pose!;
       // Lomo: junto a la piedra mirando adelante; borde: al 85 % del
@@ -1568,6 +1570,9 @@ class ColossusController {
         final long = (k.shellL * 2 + d.neck + d.head + d.tail) * k.scale;
         final span = f.archetype == TitanArchetype.skyRay && f.generated
             ? k.shellW * 2.15 * 2 * k.scale
+            : f.archetype == TitanArchetype.islandCrab && f.generated
+            // Las patas abiertas alrededor del caparazón.
+            ? (k.shellW * k.plaza * 1.8 + 110) * 2 * k.scale
             : k.shellW * 2 * k.scale;
         final extent = math.max(long, span);
         // Los de mar: lo que asoma es bajo; más cerca.
@@ -1603,6 +1608,15 @@ class ColossusController {
           return aim + side * (dist * 0.7) + up * (dist * 0.7 + lift);
         }();
         game.followOverride(eye, (aim - eye)..normalize(), 1);
+      case 'aldea':
+        // La aldea del lomo desde arriba y atrás, de tres cuartos (el
+        // agua alrededor en cuadro).
+        final pose = l.collider.pose;
+        if (pose == null) return;
+        final k = l.kind, y = k.plazaY * k.scale;
+        final at = pose.toWorld(vm.Vector3(0, y, 0));
+        final eye = pose.toWorld(vm.Vector3(110, y + 120, -230));
+        game.followOverride(eye, (at - eye)..normalize(), 1);
       case '300':
         final eye = c + w.right * 300 + w.forward * 120 + up * 40;
         game.followOverride(eye, (c - eye)..normalize(), 1);

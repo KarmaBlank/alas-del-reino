@@ -681,18 +681,31 @@ antes solo llegaba al ave.
     con terrazas de roca y pelaje abajo; patas de columna bajo la cadera
     (rodilla hacia adelante, `kneeOut`), cuello alto (`neckPitch` ~49°),
     hocico de piel y astas de rama;
-  - *serpiente de montaña*: largo y angosto (largo/ancho > 2,5), nueve
-    segmentos que angostan el lomo (`widthAt`), bandas y surcos en cada
-    unión, crestas en fila por el lomo, el cuello y la cola;
+  - *serpiente de montaña*: **sin patas**, larga y baja (largo/ancho >
+    2,5): ancha solo en la **meseta** del medio, donde va la aldea, y
+    angostada a un tubo (40 %) hacia las puntas (`widthAt`); once
+    segmentos con bandas y surcos, crestas por el lomo, el cuello y la
+    cola. Al andar **ondula en S**: las 8 articulaciones de las patas son
+    vértebras (`spineL`, `spineZ`, `spineJoint`), corridas de costado y
+    giradas por una onda que corre hacia atrás (`waveAt`: amplitud 0,16
+    del medio largo en las puntas); el cuello y la cola nacen con la onda.
+    La meseta (`waveStill`) no se mueve y solo ahí se camina
+    (`TitanForm.walkable`/`edge` ≈ plaza + 0,1): lo que ondula no es suelo.
+    El choque no lleva cápsulas de patas;
   - *excavador*: bajo y largo, placas en hilera que se montan (pangolín),
     cabeza baja con hocico de pala y cuerno, garras enormes adelante;
-  - *cangrejo isla*: tres patas por lado que suben por encima de la
-    plaza y bajan al agua, y dos pinzas al frente;
+  - *cangrejo isla*: la isla va alta (la plaza a 48 u del agua) sobre un
+    **caparazón ancho y chato** (1,8 × 1,5 la plaza, rojizo, borde dentado
+    y falda que entra al agua), que se lee de lejos y de perfil; tres patas
+    por lado salen del borde del caparazón en arco y bajan al agua, dos
+    pinzas al frente y ojos en tallo;
   - *caracola*: la plaza más ancha (0,55) y, atrás, una espiral en hélice
     de ~1,2 alturas del lomo fuera del agua; labio carnoso, cabeza con
     ojos en tallo y ocho tentáculos sobre el agua;
   - *ballena de nubes*: cuerpo hondo, fusiforme, cabeza roma, aletas
-    pectorales largas y aleta de cola horizontal; sin patas de atrás;
+    pectorales largas casi rectas, barridas hacia atrás (`finSweep` 0,6) y
+    que baten poco (`finFlap` 0,28): **nunca bajan de −30°** (hay prueba);
+    aleta de cola horizontal; sin patas de atrás;
   - *raya del cielo*: un ala en rombo de cada lado, rígida con el cuerpo
     (planea; el cuerpo se mece e inclina al girar), cola de látigo, sin
     patas.
@@ -706,8 +719,12 @@ antes solo llegaba al ave.
 - **Rendimiento**: una malla por forma, armada en un isolate como antes
   (las formas viajan al isolate con el trabajo); los LOD y el fundido no
   cambian.
-- **Pendiente**: que el bioma influya en qué esqueletos hay; que la
-  raya bata las alas (hoy planea).
+- **El bioma pesa** (`ColossusPlan.lands`): en un planeta generado la
+  serpiente de montaña va al continente cuyo corredor va más alto y el
+  excavador al más seco y caliente (temperatura − humedad del clima, 5
+  muestras por corredor); los demás rotan como antes. (La de la aldea es
+  la del inicio, donde sea.)
+- **Pendiente**: que la raya bata las alas (hoy planea).
 - Fotos: `--foto-titanes <dir> --foto-titanes-planeta [--titanes-semilla
   N]`: cada titán del planeta de lejos, entero (de tres cuartos, a ~1,6
   alturas) y de perfil a 560 u (la misma distancia para todos: la hoja

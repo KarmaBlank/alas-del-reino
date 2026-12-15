@@ -26,6 +26,7 @@ class ColossusMesh {
     for (var k = 0; k < 4; k++) {
       // La raya y la ballena del planeta: sin patas de atrás (§7.1).
       final front = ColossusShape.front(k) > 0;
+      if (kind.dims.legless) continue;
       if (!front &&
           (_st == TitanArchetype.skyRay || _st == TitanArchetype.cloudWhale)) {
         continue;
@@ -42,6 +43,7 @@ class ColossusMesh {
         _part('manto', _mantle);
         _part('tentáculos', _tentacles);
       case TitanArchetype.islandCrab:
+        _part('caparazón', _carapace);
         _part('patas', _crabLegs);
       case TitanArchetype.cloudWhale:
         _part('cola', _flukes);
@@ -86,6 +88,7 @@ class ColossusMesh {
   /// Una cápsula sólida (centro, eje, radio, medio largo) pegada a [joint].
   void _prop(Vector3 c, Vector3 axis, double r, double half, [int joint = 0]) {
     if (reduced) return;
+    joint = _jz(c, joint);
     final a = axis.normalized();
     props.addAll([
       joint.toDouble(),
@@ -279,13 +282,19 @@ class ColossusMesh {
     int jb,
     int jc,
   ) {
+    final (ka, kb, kc) = (_jz(a, ja), _jz(b, jb), _jz(c, jc));
     final n = (b - a).cross(c - a);
     if (n.dot((a + b + c) / 3 - inside) >= 0) {
-      arrays.tri(a, b, c, col, col, col, ja, jb, jc);
+      arrays.tri(a, b, c, col, col, col, ka, kb, kc);
     } else {
-      arrays.tri(a, c, b, col, col, col, ja, jc, jb);
+      arrays.tri(a, c, b, col, col, col, ka, kc, kb);
     }
   }
+
+  /// La articulación de un punto que va con el cuerpo ([j] 0): en los sin
+  /// patas, la vértebra de su z (§7.1); si no, la misma.
+  int _jz(Vector3 p, int j) =>
+      j == 0 && kind.dims.legless ? kind.dims.spineJoint(p.z) : j;
 
   /// Punto del marco de reposo de la articulación [j].
   Vector3 _on(int j, double x, double y, double z) {
@@ -382,7 +391,7 @@ class ColossusMesh {
         final ph = s / segs * 2 * math.pi;
         // Sin relieve donde se camina (§9.1: el dibujo coincide con el
         // suelo del lomo; con placas más altas se caminaba por dentro).
-        final walk = math.sin(th) <= ColossusCollider.walkable + 0.03;
+        final walk = math.sin(th) <= kind.form.walkable + 0.03;
         if (walk || reduced) return _shellAt(th, ph);
         return _shellAt(th, ph, _relief(r, th, ph));
       }),
@@ -594,9 +603,9 @@ class ColossusMesh {
           base + side,
           base + up * h + lean,
           _tint(_grass, 0.15),
-          0,
-          0,
-          0,
+          _jz(base, 0),
+          _jz(base, 0),
+          _jz(base, 0),
         );
       }
     }
@@ -607,7 +616,7 @@ class ColossusMesh {
   /// la caída.
   void _deckEdge() {
     const n = 72;
-    final th = math.asin(ColossusCollider.edge + 0.01);
+    final th = math.asin(kind.form.edge + 0.01);
     final col = _tint(_groove * 1.1, 0.05);
     for (var i = 0; i < n; i++) {
       final ph = (i + _jit(0.2)) / n * 2 * math.pi;
@@ -1150,6 +1159,9 @@ class ColossusMesh {
     int jb,
     int jc,
   ) {
+    ja = _jz(a, ja);
+    jb = _jz(b, jb);
+    jc = _jz(c, jc);
     final n = (b - a).cross(c - a);
     if (n.dot(up) >= 0) {
       arrays.tri(a, b, c, top, top, top, ja, jb, jc);
@@ -1457,21 +1469,112 @@ class ColossusMesh {
     }
   }
 
+  /// El cangrejo: el caparazón ancho y chato a ras del agua alrededor de
+  /// la isla (se lee de lejos), de borde dentado, y los ojos en tallo.
+  double get _crabWater => kind.waterY / kind.scale;
+  double get _crabRx => kind.shellW * kind.plaza * 1.8;
+  double get _crabRz => kind.shellL * kind.plaza * 1.5;
+
+  Vector3 get _crabShell {
+    final f = kind.form;
+    return _shiftHue(
+      Vector3(0.74, 0.4, 0.27),
+      f.hueShift,
+      f.saturation.clamp(0.8, 1.2),
+    );
+  }
+
+  void _carapace() {
+    final pl = kind.plaza;
+    final n = reduced ? 16 : 48;
+    final yw = _crabWater;
+    final shell = _crabShell;
+    // Anillos: borde de la isla, lomo chato, borde de afuera y la
+    // falda que entra al agua (de perfil se lee el caparazón).
+    final ox = _crabRx / (kind.shellW * pl), oz = _crabRz / (kind.shellL * pl);
+    final py = kind.plazaY - 0.6;
+    final rings = <(double, double, double)>[
+      (1.0, 1.0, py),
+      (1.0 + (ox - 1) * 0.5, 1.0 + (oz - 1) * 0.5, py - (py - yw) * 0.12),
+      (ox, oz, yw + 14),
+      (ox * 0.97, oz * 0.97, yw - 8),
+    ];
+    List<Vector3> ring(int r) {
+      final (fx, fz, y) = rings[r];
+      return [
+        for (var i = 0; i < n; i++)
+          Vector3(
+            kind.shellW * pl * fx * math.sin(i / n * 2 * math.pi),
+            y,
+            kind.shellL * pl * fz * math.cos(i / n * 2 * math.pi),
+          ),
+      ];
+    }
+
+    final rs = [for (var r = 0; r < rings.length; r++) ring(r)];
+    final inside = Vector3(0, yw - 20, 0);
+    for (var r = 0; r < rings.length - 1; r++) {
+      for (var i = 0; i < n; i++) {
+        final i1 = (i + 1) % n;
+        final spot = !reduced && (i * 7 + r * 3) % 9 == 0;
+        final col = _tint(
+          r == 0
+              ? shell * 0.88
+              : r == 2
+              ? shell * 0.62
+              : (spot ? shell * 1.25 : shell),
+          0.05,
+        );
+        _t(inside, rs[r][i], rs[r + 1][i], rs[r][i1], col, 0, 0, 0);
+        _t(inside, rs[r][i1], rs[r + 1][i], rs[r + 1][i1], col, 0, 0, 0);
+      }
+    }
+    // Borde dentado y la cara de abajo (se ve al agacharse en el agua).
+    final rim = rs[2];
+    final skirt = rs[3];
+    for (var i = 0; i < n; i++) {
+      final a = rim[i], b = rim[(i + 1) % n];
+      final mid = (a + b) * 0.5;
+      final out = Vector3(mid.x, 0, mid.z)..normalize();
+      if (!reduced && i.isEven) {
+        arrays.tri2(a, b, mid + out * 10 + Vector3(0, -0.6, 0),
+            shell * 0.8, 0, 0, 0);
+      }
+      final c = (skirt[i] + skirt[(i + 1) % n]) * 0.5;
+      _t(Vector3(0, yw + 20, 0), skirt[i], skirt[(i + 1) % n],
+          Vector3(c.x * 0.2, yw - 14, c.z * 0.2), shell * 0.55, 0, 0, 0);
+    }
+    // Ojos en tallo, al frente.
+    final front = _crabRz * 0.96;
+    for (final sd in [-1.0, 1.0]) {
+      final stalk = [
+        Vector3(sd * 18, yw + 8, front - 6),
+        Vector3(sd * 22, yw + 30, front),
+        Vector3(sd * 24, yw + 44, front + 2),
+      ];
+      _tube(stalk, [5, 4, 3.2], [0, 0, 0], shell * 0.9, sides: 6,
+          wrinkles: false);
+      final eye = stalk.last + Vector3(0, 4, 0);
+      _tube([eye - Vector3(0, 4, 0), eye + Vector3(0, 4, 0)], [6, 6], [0, 0],
+          _eye, sides: 6, wrinkles: false);
+    }
+  }
+
   /// El cangrejo isla: tres patas de cada lado que suben del borde por
   /// encima de la plaza y bajan al agua, y dos pinzas grandes al frente.
   void _crabLegs() {
     final pl = kind.plaza;
-    final y = kind.plazaY - 4;
-    final w = kind.shellW, l = kind.shellL;
-    final shell = _tint(_groove * 1.15, 0.04);
-    final tip = _bone * 0.85;
+    final y = _crabWater + 6;
+    final w = kind.shellW;
+    final shell = _tint(_crabShell, 0.04);
+    final tip = _crabShell * 0.7 + _bone * 0.3;
     for (final sd in [-1.0, 1.0]) {
-      for (final (k, zf) in [(0, 0.35), (1, -0.05), (2, -0.45)]) {
-        final z = l * pl * zf;
-        final rx = w * pl * 1.05 * math.sqrt(math.max(0.0, 1 - zf * zf));
+      for (final (k, zf) in [(0, 0.45), (1, 0.0), (2, -0.45)]) {
+        final z = _crabRz * zf * 0.95;
+        final rx = _crabRx * 0.92 * math.sqrt(math.max(0.0, 1 - zf * zf));
         final root = Vector3(sd * rx, y, z);
-        final knee = Vector3(sd * (rx + 60), y + 48 - k * 4, z + 10 * zf);
-        final foot = Vector3(sd * (rx + 120), y - 40, z + 30 * zf);
+        final knee = Vector3(sd * (rx + 60), y + 44 - k * 5, z + 14 * zf);
+        final foot = Vector3(sd * (rx + 120), y - 95, z + 36 * zf);
         _tube(
           [root - Vector3(sd * 8, 0, 0), root, knee],
           [12, 11, 9],
@@ -1489,9 +1592,9 @@ class ColossusMesh {
         _prop((root + knee) * 0.5, knee - root, 11, (knee - root).length / 2);
       }
       // Pinza: brazo que sube y una tenaza en dos hojas.
-      final root = Vector3(sd * w * pl * 0.55, y, l * pl * 0.95);
-      final elbow = Vector3(sd * w * pl * 0.85, y + 36, l * pl * 0.95 + 40);
-      final hand = Vector3(sd * w * pl * 0.6, y + 40, l * pl * 0.95 + 95);
+      final root = Vector3(sd * w * pl * 0.7, y, _crabRz * 0.9);
+      final elbow = Vector3(sd * w * pl * 1.1, y + 44, _crabRz + 40);
+      final hand = Vector3(sd * w * pl * 0.75, y + 48, _crabRz + 95);
       _tube(
         [root, elbow, hand],
         [14, 12, 16],

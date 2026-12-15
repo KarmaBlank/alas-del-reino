@@ -76,17 +76,20 @@ class DeckProbe {
         ? ColossusWalker(
             route,
             (_) => _r,
-            speed: ColossusPlan.speed,
+            speed: ColossusPlan.speed * kind.form.speedScale,
             scale: kind.scale,
+            dims: kind.dims,
           )
         : ColossusFloater(
             route,
             (_) => _r - 300,
             flies: kind.realm == TitanRealm.cielo,
             seaRadius: _r - 10,
-            waterY: kind.plazaY * kind.scale - 5,
-            speed: ColossusPlan.speed,
+            waterY: kind.waterY,
+            speed: ColossusPlan.speed * kind.form.speedScale,
             scale: kind.scale,
+            dims: kind.dims,
+            flyHeight: kind.form.flyHeight ?? ColossusFloater.skyHeight,
           );
   }
 
@@ -187,7 +190,7 @@ class DeckProbe {
           break;
         }
       }
-      if (u >= ColossusCollider.edge - 0.02) {
+      if (u >= kind.form.edge - 0.02) {
         run.reachedEdge = true;
         atEdgeFor += 1 / 60;
         if (atEdgeFor > 3) break;

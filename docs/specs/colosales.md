@@ -523,7 +523,8 @@ ante el jugador; en el código siguen siendo `Colossus*`.
     junto al destino no lo engaña.
   - Foto: `--foto-titanes <dir> --foto-titan-cruza`: la tortuga, domada,
     a mitad del tramo de agua honda más largo de un «ir» a otro
-    continente; en el lomo, de lejos, entera, de perfil y desde el borde.
+    continente; en el lomo mirando la aldea, de lejos, entera, de perfil y
+    desde el borde.
 - **Nunca rápido**: domado va a 3 u/s y gira ≤ 0,04 rad/s como siempre.
   **No rompe el terreno**: no pica voxels ni deja surcos; esquiva lo que
   hay que cuidar (§9.2).
