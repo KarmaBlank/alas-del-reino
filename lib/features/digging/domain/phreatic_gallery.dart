@@ -118,7 +118,7 @@ class PhreaticGallery {
   /// pared: en el piso y el techo el cambio iría a lo largo de la normal.
   static const bedSpacing = 1.4, bedJitter = 0.1;
   static const softRecessMin = 0.3, softRecessMax = 0.45, hardRecessMax = 0.06;
-  static const recessSlope = 0.4, firmShare = 0.45;
+  static const recessSlope = 0.36, firmShare = 0.45;
 
   /// El piso de sedimento: plano, a [floorDepth] del alto bajo el techo.
   static const floorDepth = 0.75;
@@ -276,17 +276,37 @@ class PhreaticGallery {
     return r + diff * k;
   }
 
+  /// Las coordenadas locales de (px, py, pz): a lo largo del rumbo (a), de
+  /// costado (b) y desde el techo en la normal del estrato (t).
+  ({double a, double b, double t}) local(double px, double py, double pz) {
+    final dx = px - origin.$1, dy = py - origin.$2, dz = pz - origin.$3;
+    final lx = dx * e1.$1 + dy * e1.$2 + dz * e1.$3;
+    final ly = dx * e2.$1 + dy * e2.$2 + dz * e2.$3;
+    return (
+      a: lx * dir.$1 + ly * dir.$2,
+      b: -lx * dir.$2 + ly * dir.$1,
+      t: geology.strataHeight(px, py, pz) - ceiling,
+    );
+  }
+
+  /// El piso de sedimento a [a] u del medio (desde el techo, negativo).
+  double floorAt(double a) =>
+      -floorDepth * ratio * widthAt(a.clamp(-length / 2, length / 2) + length / 2);
+
   /// La distancia con signo a la pared (negativa en el aire).
   double distance(double px, double py, double pz) =>
-      _eval(px, py, pz).distance;
+      evaluate(px, py, pz).distance;
 
   /// Qué superficie es la más cercana en (px, py, pz), para pintar:
   /// la pared, el techo, el piso de sedimento o un bloque caído.
   GallerySurface surfaceAt(double px, double py, double pz) =>
-      _eval(px, py, pz).surface;
+      evaluate(px, py, pz).surface;
 
-  ({double distance, GallerySurface surface}) _eval(
-      double px, double py, double pz) {
+  /// La distancia y la superficie. [only]: los bloques a usar (por defecto
+  /// todos; una cerradura saca los que caerían sobre el cañón).
+  ({double distance, GallerySurface surface}) evaluate(
+      double px, double py, double pz,
+      {List<FallenBlock>? only}) {
     final dx = px - origin.$1, dy = py - origin.$2, dz = pz - origin.$3;
     final lx = dx * e1.$1 + dy * e1.$2 + dz * e1.$3;
     final ly = dx * e2.$1 + dy * e2.$2 + dz * e2.$3;
@@ -337,7 +357,7 @@ class PhreaticGallery {
           : GallerySurface.wall;
     }
     // Bloques caídos.
-    for (final bl in blocks) {
+    for (final bl in only ?? blocks) {
       // Un bloque es roca dentro del aire: d = max(d, −caja). Está a
       // ≥ |Δa| − 1,2 (su semidiagonal): si −caja no puede ganarle a d, no se
       // mira.

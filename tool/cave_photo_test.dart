@@ -21,6 +21,7 @@ import 'dart:typed_data';
 
 import 'package:alas_del_reino/features/digging/domain/cave_geology.dart';
 import 'package:alas_del_reino/features/digging/domain/phreatic_gallery.dart';
+import 'package:alas_del_reino/features/digging/domain/vadose_canyon.dart';
 import 'package:flutter_scene/noise.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vector_math/vector_math.dart';
@@ -57,22 +58,54 @@ void _photos(Directory out, int seed) {
   _write('${out.path}/galeria_techo.png',
       scene.render(960, 540, up.eye, up.forward, up.up, 0.55));
   print('techo: ${sw.elapsedMilliseconds} ms');
+  // La cerradura (etapa 3).
+  sw.reset();
+  final canyon = VadoseCanyon(gal);
+  final key = KeyholeCave(gal, canyon);
+  final keyUs = sw.elapsedMicroseconds;
+  final ks = _Scene(geo, gal, o, keyhole: key);
+  sw.reset();
+  _write('${out.path}/cerradura_corte.png',
+      ks.section(900, 700, span: 14, top: 0.18, at: 6));
+  _write('${out.path}/cerradura_corte_b.png',
+      ks.section(900, 700, span: 14, top: 0.18, at: -10));
+  print('corte cerradura: ${sw.elapsedMilliseconds} ms');
+  sw.reset();
+  // Adentro del cañón, cerca del fondo, mirando a lo largo.
+  final low = ks.canyonEye(canyon, -22, 1.4);
+  _write('${out.path}/canon_adentro.png',
+      ks.render(960, 540, low.eye, low.forward, low.up, 0.15));
+  // Desde el tubo, mirando abajo al cañón.
+  final hi = ks.axisFrame(-18);
+  _write('${out.path}/cerradura_desde_arriba.png',
+      ks.render(960, 540, hi.eye, hi.forward, hi.up, -0.6));
+  print('cerradura adentro: ${sw.elapsedMilliseconds} ms; armar: $keyUs µs; '
+      'cañón ${(2 * canyon.halfWidth).toStringAsFixed(2)} u de ancho, '
+      '${canyon.depth.toStringAsFixed(2)} u bajo el tubo, serpenteo '
+      '${canyon.amplitude.toStringAsFixed(2)} u');
   print('armar la galería: $buildUs µs; techo en el estrato '
       '${gal.ceilingLayer}; ancho medio ${gal.baseWidth.toStringAsFixed(2)} u; '
       'alto/ancho ${gal.ratio.toStringAsFixed(2)}');
 }
 
 class _Scene {
-  _Scene(this.geo, this.gal, this.o)
+  _Scene(this.geo, this.gal, this.o, {this.keyhole})
       : e1 = Vector3(gal.e1.$1, gal.e1.$2, gal.e1.$3),
         e2 = Vector3(gal.e2.$1, gal.e2.$2, gal.e2.$3),
         n = Vector3(gal.normal.$1, gal.normal.$2, gal.normal.$3);
 
   final CaveGeology geo;
   final PhreaticGallery gal;
+
+  /// Si está, la foto es de la cerradura (tubo + cañón).
+  final KeyholeCave? keyhole;
+
+  GallerySurface surf(Vector3 p) =>
+      keyhole?.surfaceAt(p.x, p.y, p.z) ?? gal.surfaceAt(p.x, p.y, p.z);
   final Vector3 o, e1, e2, n;
 
-  double d(Vector3 p) => gal.distance(p.x, p.y, p.z);
+  double d(Vector3 p) =>
+      keyhole?.distance(p.x, p.y, p.z) ?? gal.distance(p.x, p.y, p.z);
 
   /// Un punto del eje a [v] u del medio, a media altura de la galería, con
   /// su dirección.
@@ -91,25 +124,57 @@ class _Scene {
     return (eye: p, forward: f, up: n.clone());
   }
 
-  /// El corte ⟂ al eje en el medio: 16 × 10 u.
-  Uint8List section(int w, int h) {
-    final f = axisFrame(0);
+  /// Un ojo en el cañón a [v] u del medio y [up] u sobre su fondo, en el
+  /// medio del aire de ese nivel, mirando a lo largo.
+  ({Vector3 eye, Vector3 forward, Vector3 up}) canyonEye(
+      VadoseCanyon c, double v, double up) {
+    final f = axisFrame(v);
+    final side = f.forward.cross(f.up)..normalize();
+    final a = v;
+    Vector3 level(double b) {
+      var p = o +
+          (e1 * gal.dir.$1 + e2 * gal.dir.$2) * a +
+          (e1 * -gal.dir.$2 + e2 * gal.dir.$1) * b;
+      for (var i = 0; i < 2; i++) {
+        p += n *
+            (gal.ceiling + c.floorAt(a) + up - geo.strataHeight(p.x, p.y, p.z));
+      }
+      return p;
+    }
+
+    var sum = 0.0, k = 0;
+    for (var b = -8.0; b < 8; b += 0.05) {
+      final p = level(b);
+      if (c.distance(p.x, p.y, p.z) < 0) {
+        sum += b;
+        k++;
+      }
+    }
+    final eye = level(k == 0 ? 0 : sum / k);
+    side.normalize();
+    return (eye: eye, forward: f.forward, up: f.up);
+  }
+
+  /// El corte ⟂ al eje en el medio: [span] × (span·h/w) u, con el ojo a
+  /// [top] de la altura desde arriba.
+  Uint8List section(int w, int h,
+      {double span = 16, double top = 0.45, double at = 0}) {
+    final f = axisFrame(at);
     final side = f.forward.cross(f.up)..normalize();
     final px = Uint8List(w * h * 3);
-    const span = 16.0;
     final scale = span / w;
     for (var j = 0; j < h; j++) {
       for (var i = 0; i < w; i++) {
         final p = f.eye +
             side * ((i - w / 2) * scale) +
-            f.up * ((h * 0.45 - j) * scale);
+            f.up * ((h * top - j) * scale);
         final dd = d(p);
         Vector3 c;
         if (dd < 0) {
           c = Vector3(0.035, 0.04, 0.05);
-        } else if (gal.surfaceAt(p.x, p.y, p.z) == GallerySurface.sediment) {
+        } else if (surf(p) == GallerySurface.sediment) {
           c = Vector3(0.24, 0.19, 0.14);
-        } else if (gal.surfaceAt(p.x, p.y, p.z) == GallerySurface.block) {
+        } else if (surf(p) == GallerySurface.block) {
           c = Vector3(0.42, 0.39, 0.33);
         } else {
           c = rock(p);
@@ -190,7 +255,7 @@ class _Scene {
   /// El color de lo que hay en [p]: el sedimento y los bloques tienen el
   /// suyo; la roca, el de su estrato.
   Vector3 surfaceColor(Vector3 p, Vector3 nrm) {
-    switch (gal.surfaceAt(p.x, p.y, p.z)) {
+    switch (surf(p)) {
       case GallerySurface.sediment:
         final v = 0.85 + 0.3 * _grain.getNoise3(p.x * 3, p.y * 3, p.z * 3);
         return Vector3(0.24, 0.19, 0.14) * v;
@@ -208,7 +273,7 @@ class _Scene {
   /// dos ruidos de 0,3 y 0,12 u que tuercen la normal. En el sedimento,
   /// un grano más fino y suave.
   Vector3 rough(Vector3 p, Vector3 n) {
-    final soft = gal.surfaceAt(p.x, p.y, p.z) == GallerySurface.sediment;
+    final soft = surf(p) == GallerySurface.sediment;
     Vector3 grad(FastNoiseLite f, double scale) {
       const e = 0.01;
       double v(Vector3 q) => f.getNoise3(q.x * scale, q.y * scale, q.z * scale);

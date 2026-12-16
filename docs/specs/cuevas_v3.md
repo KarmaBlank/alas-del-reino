@@ -64,7 +64,8 @@ solo se usa para la red (§4).
 - **Pruebas** (`cave_geology_test`): determinismo, espesores, dureza del
   35 al 65 %, inclinación ≤ 12°, fracturas verticales (< 1 u de corrimiento
   en 20 u de alto), cortadas (< 10 % de puntos sin ninguna cerca, 3–30 % a
-  menos de 1 u), la familia principal domina y costo < 2 µs.
+  menos de 1 u), la familia principal domina y costo < 3 µs (1,3 µs solo;
+  el margen es para la carga de correr todo en paralelo).
 - **Foto** (`ALAS_GEOLOGIA=1`): los parches del terreno se pintan con la
   geología:
   - estrato duro claro (caliza) y blando ocre;
@@ -133,7 +134,7 @@ gradiente cerca de 1.
   - Las de estratos duros se retraen ≤ 0,06 u. En los blandos, el 45 %
     son firmes (margas, ≤ 0,06 u) y el resto se retrae 0,3–0,45 u. Las
     duras quedan de repisa y bajo el techo queda una entrante.
-  - Entre láminas el retroceso cambia con pendiente 0,4.
+  - Entre láminas el retroceso cambia con pendiente 0,36.
   - W = semiancho + retroceso + irregularidad, todo evaluado a la altura
     **recortada entre piso y techo**. Adentro de ese rango solo corre la
     pared de costado (|∇| = √(1 + W′²)); afuera no cambia, así que las
@@ -181,6 +182,58 @@ gradiente cerca de 1.
   |∇h| = 1/cos(inclinación). La amplitud del pliegue bajó de 32 a 30 u:
   inclinación máxima 11,3° y media 4,3°, medidas con paso de 2 u. Con
   pasos chicos el ruido muestra saltos ínfimos que dan picos falsos.
+
+### 4.2 Cañón y cerradura (etapa 3, `VadoseCanyon`, `KeyholeCave`)
+
+- **Cañón:** el arroyo cortó hacia abajo el piso de la galería cuando
+  bajó el agua.
+  - Ancho 0,8–2 u (semiancho 0,4–1 u, ±25 % a lo largo).
+  - Fondo plano de cantos a 3–6 u bajo el piso de sedimento del tubo.
+    Sumando el alto del tubo, la cerradura mide 5–10 u.
+  - Arriba termina 0,5 u sobre el piso del tubo, donde ya es aire.
+- **Serpenteo:** dos senos sobre el eje de la galería.
+  - El principal tiene onda de 6–14 u y amplitud de 1–2,2 u; el segundo
+    es 1,6–2,4 veces más corto y del 15 al 30 % de alto.
+  - Arriba el cañón ya serpentea dentro del ancho del tubo; el resto de
+    la amplitud crece con la profundidad, con pendiente 0,2.
+  - **Migra** con la profundidad (0,06 u a lo largo por u de bajada):
+    cada nivel está corrido respecto del de arriba, como las curvas
+    encajadas.
+- **Distancia de costado exacta:** Newton sobre la curva de cada nivel, 6
+  pasos como máximo. Con esta curvatura (radio de hasta 1,2 u) la de
+  primer orden no alcanza.
+- **Paredes:**
+  - Las mismas láminas en escalón que la galería, al 60 %, recortadas
+    entre fondo y techo.
+  - Irregularidad del 8 % del semiancho, estirada ×12 en altura.
+  - La pendiente vertical total (migración, crecimiento, láminas e
+    irregularidad) queda en ≤ 0,45.
+- **Cerradura:** la unión exacta (min) del tubo y el cañón.
+  - Los bloques caídos que quedarían sobre el cañón se sacan; en la etapa
+    4 caen al fondo.
+  - Probé una unión suave para redondear el labio, y bajaba |∇| al 95 %.
+    El labio queda vivo en el SDF y lo bisela la malla de 0,5 u.
+- **Números:**
+  - |∇| entre 0,9 y 1,1 en el 99,3 %;
+  - 2–2,4 µs por punto (Newton del cañón y la galería);
+  - armar la cerradura, 3 ms.
+  - Para la etapa 6: con este costo, una región se tiene que evaluar solo
+    cerca de las galerías (caja de cada una), no en toda la rejilla.
+- **Pruebas:** `vadose_canyon_test`.
+  - Medidas del spec.
+  - El cañón abre el piso del tubo y baja hasta el fondo en todo el
+    largo.
+  - Ancho del aire a media altura de 0,6 a 2,6 u.
+  - Serpentea (el fondo va de lado a lado ≥ 2 u) y migra (corrimiento
+    medio entre arriba y abajo > 0,1 u).
+  - |∇| y costo.
+- **Fotos** (`tool/cave_photo_test.dart`):
+  - `cerradura_corte` y `cerradura_corte_b`: dos cortes, que muestran la
+    ranura corrida;
+  - `cerradura_desde_arriba`: desde el tubo mirando al cañón;
+  - `canon_adentro`: cerca del fondo.
+- La pendiente de las láminas de la galería bajó de 0,4 a 0,36, para dejar
+  margen a la unión.
 
 ## 5. Bocas
 
