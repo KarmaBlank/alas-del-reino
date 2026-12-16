@@ -1034,6 +1034,30 @@ corría junto (se mecía entero), y el tocón talado también se movía.
   salta.
 - Registros sin alto (0, p. ej. lo que se construye): la cuenta vieja.
 
+### 24.1.1 Tronco rígido, hojas que aletean (2026-12-16)
+
+El dueño, al ver la tanda: «se mueve demasiado el tronco con el viento,
+parecen de papel». El tronco y la copa se mecían con el mismo vaivén:
+con ráfaga, ~0,5 u en la cima de un árbol de 7 u, y la corteza tanto
+como las hojas.
+
+- **Árboles** (H > 2 u): el peso empieza en la mitad de arriba,
+  `w = clamp((y/H − 0,5) / 0,5, 0, 1)²`. Es decir, amplitud por
+  altura².
+- **Amplitud:** 0,35 de la de antes. La corteza (tronco y ramas, marca
+  < 0,5) se mece a 0,4 de eso, unas 7 veces menos que antes: el tronco
+  queda rígido y las ramas apenas siguen.
+- **Matas y helechos** (H ≤ 2 u): igual que antes.
+- **Hojas, matas de atlas y frondas** (marca 0,8–0,97) aletean por su
+  cuenta, a dos frecuencias fijas:
+  `sen(2,7·t + p·(1,7; 0,9; 1,3)) + 0,5·sen(4,3·t + p·(0,6; 1,9; 1,1))`.
+  - Amplitud: `0,05·(1 + 0,3·viento + 0,6·ráfaga)`.
+  - Dirección: 0,7 sobre su normal y 0,5 a favor del viento.
+  - Con más viento el aleteo es más amplio, nunca más rápido, como en
+    §11.3.1 de `clima.md`.
+- **Impostor:** la misma copa, desde la mitad de arriba y a 0,35, así
+  el relevo no salta.
+
 ### 24.2 Pinos en pisos (`plant_generator.dart`)
 
 - **Más angostos**: radio de copa 1,4–1,9 (antes 2,1–2,9) para 8–12 u

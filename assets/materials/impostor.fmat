@@ -260,9 +260,11 @@ vertex {
     if (hh > 0.0 && instance_look.w > 0.0) {
       highp vec3 origin = vertex.model_transform[3].xyz;
       float y = max(instance_center.y + rq.y * (f.y * shrink), 0.0);
-      float f0 = hh > 2.0 ? 0.3 : 0.0;
+      // §24.1.1: como la copa de la malla (la mitad de arriba, 0,35 en los
+      // árboles); el impostor es copa, sin la corteza rígida aparte.
+      float f0 = hh > 2.0 ? 0.5 : 0.0;
       float k = clamp((y / hh - f0) / (1.0 - f0), 0.0, 1.0);
-      float bend = instance_look.w * k * k *
+      float bend = instance_look.w * k * k * (hh > 2.0 ? 0.35 : 1.0) *
           (hh * sqrt(hh) * 0.0035 + 0.12 * hh * hh / (1.0 + hh * hh));
       float phase = fract(sin(dot(origin, vec3(0.013, 0.017, 0.011))) * 43758.5);
       float t = material_params.time * 1.1 + phase * 6.2831;

@@ -289,12 +289,19 @@ vertex {
       // por un peso que es 0 abajo: el pie y el tronco bajo quietos, el
       // tronco se dobla en vez de correrse entero. Ya no se apaga de
       // lejos: el impostor se mece con la misma cuenta.
+      // §24.1.1 (pedido del dueño, 2026-12-16: «el tronco se mueve
+      // demasiado, parecen de papel»): en los árboles solo se mece la
+      // mitad de arriba, a 0,35 de antes, y la corteza (tronco y ramas,
+      // marca < 0,5) a 0,4 de eso: el tronco queda rígido. Las matas
+      // siguen igual; lo que se mueve de verdad son hojas y matas.
       float hh = instance_moss.x;
       float bend;
       if (hh > 0.0) {
-        float f0 = hh > 2.0 ? 0.3 : 0.0;
+        bool tree = hh > 2.0;
+        float f0 = tree ? 0.5 : 0.0;
         float k = clamp((y / hh - f0) / (1.0 - f0), 0.0, 1.0);
-        bend = instance_moss.w * k * k *
+        float stiff = (tree ? 0.35 : 1.0) * (vertex.color.a < 0.5 ? 0.4 : 1.0);
+        bend = instance_moss.w * k * k * stiff *
             (hh * sqrt(hh) * 0.0035 + 0.12 * hh * hh / (1.0 + hh * hh));
       } else {
         bend = instance_moss.w * (1.0 - smoothstep(60.0, 100.0, d)) *
@@ -323,13 +330,17 @@ vertex {
       float push = 0.5 * base_w + 1.3 * wv +
           2.2 * g * (0.85 + 0.15 * sin(t * 0.7));
       vertex.world_position += ww * (bend * scale_m * push);
-      // Las hojas además tiemblan un poco, cada racimo a su ritmo fijo;
-      // con la ráfaga apenas un poco más.
+      // Hojas, matas y frondas (marca 0,8–0,97) aletean por su cuenta
+      // (§24.1.1): dos frecuencias fijas (2,7 y 4,3 rad/s) con fase por
+      // posición, a lo largo de su normal y un poco a favor del viento;
+      // con viento y ráfaga más amplias, nunca más rápidas.
       if (vertex.color.a > 0.8 && vertex.color.a < 0.97) {
-        float flutter = sin(material_params.time * 2.7 +
-            dot(vertex.position, vec3(1.7, 0.9, 1.3)));
-        vertex.world_position += vertex.world_normal * flutter * 0.035 *
-            instance_moss.w * (1.0 + 0.3 * g);
+        float tm = material_params.time;
+        float flutter = sin(tm * 2.7 + dot(vertex.position, vec3(1.7, 0.9, 1.3))) +
+            0.5 * sin(tm * 4.3 + dot(vertex.position, vec3(0.6, 1.9, 1.1)));
+        float amp = 0.05 * instance_moss.w * (1.0 + 0.3 * base_w + 0.6 * g);
+        vertex.world_position += (vertex.world_normal * 0.7 + ww * 0.5) *
+            (flutter * amp);
       }
     }
     relative_position = vertex.world_position - material_params.camera;
