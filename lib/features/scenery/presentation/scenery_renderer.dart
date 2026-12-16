@@ -436,9 +436,12 @@ class SceneryRenderer {
         bounceColor: bounceColor,
         time: time,
       );
-      m.parameters
-        ..setFloat('clock', _clock)
-        ..setVec2('leaf_band', leafBand);
+      m.parameters.setFloat('clock', _clock);
+      // Solo `scenery.fmat` tiene la banda (§3.9): pedirla a otro material
+      // tira una excepción por cuadro y el juego quedaba a 2 FPS.
+      if (m.parameters.hasParameter('leaf_band')) {
+        m.parameters.setVec2('leaf_band', leafBand);
+      }
     }
     SubLaps.mark('escenario:luz');
     final p = presence;

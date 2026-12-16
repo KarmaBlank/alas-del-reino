@@ -669,6 +669,10 @@ Future<void> main(List<String> args) async {
   if (slice >= 0 && slice + 1 < args.length) {
     WorldGame.warmUpSliceUs = int.tryParse(args[slice + 1]) ?? 1;
   }
+  final er = args.indexOf('--escala-render');
+  if (er >= 0 && er + 1 < args.length) {
+    WorldGame.renderScaleFactor = double.tryParse(args[er + 1]) ?? 1;
+  }
   final q = args.indexOf('--calidad');
   final fixed = q >= 0 && q + 1 < args.length
       ? QualityMode.parse(switch (args[q + 1]) {

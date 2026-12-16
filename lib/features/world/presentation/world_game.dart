@@ -220,7 +220,12 @@ class WorldGame {
   /// Hondo en la cueva, la resolución queda entera (ver [_applyScale]).
   bool _caveScaleHeld = false;
 
+  /// `--escala-render N`: multiplica la resolución interna (2 = 4× los
+  /// píxeles, el «proxy de 4K» de `vegetacion_matematica.md` §4).
+  static double renderScaleFactor = 1;
+
   void _applyScale(double scale) {
+    scale *= renderScaleFactor;
     renderScale.value = scale;
     _leaves?.low = scale <= 0.6;
     _clouds?.stepScale = QualityLevels.cloudStepFor(scale);
