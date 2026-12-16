@@ -140,7 +140,8 @@ class CaidaPhoto {
       case 4:
         if (t > 0.6) _shot('03_vida_tras_25m');
         if (t < 1.2) return true;
-        // Prueba de 40 m: mata; reaparece en la fogata.
+        // Prueba de 40 m, herido por la de 25 m: mata y reaparece en la
+        // fogata (sano no mataría, §14.1).
         _dropFrom(w, r, 14, 40);
         _log('Cae de 40 m.');
         _next(5);

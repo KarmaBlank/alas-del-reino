@@ -764,7 +764,11 @@ viento).
   - hasta **20 m** (2,35 u): nada;
   - de 20 a **30 m** (3,53 u): crece en línea recta de 0 a 100 (25 m
     quita la mitad);
-  - más de 30 m: quita la vida entera.
+  - más de 30 m: quita la vida entera… salvo que estuvieras **sano**
+    (vida llena): entonces te deja con **1** y el arco se ve bajar
+    (2026-12-16, pedido del dueño: «reaparece en el acto aunque no se
+    haya muerto»; el golpe letal de un cuadro no dejaba ver el daño).
+    Una caída solo mata si ya estabas herido (`Health.hurtFall`).
   - Antes se medía la rapidez al aterrizar (14–30 u/s), pero la caída
     libre a pie llega a 12 u/s como mucho: casi nunca dolía.
   - **No duele**: caer al agua (amortigua: cualquier agua, también la

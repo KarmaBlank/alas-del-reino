@@ -58,4 +58,32 @@ void main() {
       expect(h.isDead, isFalse);
     });
   });
+
+  group('caída que mataría (2026-12-16)', () {
+    test('sano, no mata: deja 1 de vida y no reaparece', () {
+      final h = Health();
+      expect(h.hurtFall(Health.fallDamage(200)), isFalse);
+      expect(h.value, Health.fallFloor);
+      expect(h.isDead, isFalse);
+    });
+
+    test('duele según la altura: una caída menor quita menos', () {
+      final h = Health();
+      expect(h.hurtFall(Health.fallDamage(25 / HealthTuning.metersPerUnit)),
+          isFalse);
+      expect(h.value, closeTo(50, 1e-9));
+    });
+
+    test('herido, una caída alta sí mata', () {
+      final h = Health()..hurt(10);
+      expect(h.hurtFall(Health.fallDamage(200)), isTrue);
+      expect(h.isDead, isTrue);
+    });
+
+    test('dos caídas seguidas: la segunda mata', () {
+      final h = Health();
+      h.hurtFall(100);
+      expect(h.hurtFall(100), isTrue);
+    });
+  });
 }

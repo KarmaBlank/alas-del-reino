@@ -1640,7 +1640,8 @@ class WorldGame {
     if (drop > 0) lastFallDrop = drop;
     if (drop > 0 && _deathT < 0) {
       final fall = Health.fallDamage(drop, health.tuning) * fallScale;
-      if (health.hurt(fall)) {
+      // Sano, una caída no mata: deja 1 y el arco se ve bajar.
+      if (health.hurtFall(fall)) {
         _deathT = 0;
       }
     }

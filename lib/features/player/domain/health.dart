@@ -76,6 +76,19 @@ class Health {
     return isDead;
   }
 
+  /// Lo que deja una caída que mataría estando sano (§14.1).
+  static const fallFloor = 1.0;
+
+  /// El golpe de una caída de [amount]: como [hurt], pero estando sano
+  /// (vida llena) nunca mata de un golpe: deja [fallFloor]. Solo mata si
+  /// ya estabas herido (2026-12-16, pedido del dueño: «reaparece en el
+  /// acto aunque no se haya muerto»: el golpe letal no dejaba ver el arco
+  /// de vida). Devuelve si lo dejó sin vida.
+  bool hurtFall(double amount) {
+    if (isFull && amount >= value) amount = value - fallFloor;
+    return hurt(amount);
+  }
+
   /// Avanza [dt] segundos: tras [HealthTuning.regenDelay] sin daño,
   /// recupera [HealthTuning.regenRate] por segundo. Sin vida no se
   /// recupera sola: espera a [restore] (al reaparecer).
