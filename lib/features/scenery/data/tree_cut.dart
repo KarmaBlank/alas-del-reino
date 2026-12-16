@@ -265,7 +265,13 @@ abstract final class TreeCutter {
         for (var k = 0; k < 3; k++) _vertex(m, m.indices[t + k]),
       ];
       final leaf = twig[t ~/ 3] || poly.every((v) => _isLeaf(v[9]));
-      final top = leaf ? leaves : wood;
+      // Las hojas se van enteras con la copa, aunque cuelguen debajo del
+      // corte: el primer piso del pino quedaba flotando sobre el tocón.
+      if (leaf) {
+        leaves.polygon(poly);
+        continue;
+      }
+      final top = wood;
       var lo = poly[0][1], hi = lo;
       for (final v in poly) {
         lo = math.min(lo, v[1]);

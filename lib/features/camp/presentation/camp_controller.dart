@@ -2017,12 +2017,18 @@ class CampController implements InventoryUiModel {
         view.particles.chips(t.point, out, _up);
         _chopSoundFor(
             l.hits, l.short ? ChopTuning.logHits : ChopTuning.splitHits);
-        _sims[l.id]?.wake();
+        final sim = _sims[l.id];
+        sim?.wake();
         _request({
           'k': 'golpeTronco',
           'l': l.id,
           'a': angleAround(t.point, t.point.normalized(), _pos),
           'd': _power,
+          // La pose que se ve (§5.14): si la física no se durmió nunca
+          // (en pendiente, o el golpe la despertó), el registro seguía con
+          // la del árbol de pie y los cortos salían parados en el tocón.
+          if (sim != null) 'c': vecJson(sim.center),
+          if (sim != null) 'x': vecJson(sim.axis),
         });
       case _TargetKind.drop:
       case _TargetKind.placed:

@@ -109,6 +109,37 @@ void main() {
       expect(w2.presenceOf(tree.id, 10 * day).show, NodeShow.gone);
     });
 
+    test('los cortos salen donde está el tronco caído, no en el tocón', () {
+      final w = WorldChanges();
+      final a = WorldAuthority(w);
+      final tree = _tree(radius: 0.05);
+      for (var i = 0; i < 5; i++) {
+        _play(a, _hit(tree, 0), 0);
+      }
+      final log = w.logs.values.single;
+      // El registro sigue con la pose de pie (no llegó «tronco»); quien
+      // lo parte lo ve acostado en otro lado.
+      final lying = log.center + Vector3(3, 0, 1);
+      final side = log.axis.cross(Vector3(1, 0, 0)).length2 > 0.01
+          ? log.axis.cross(Vector3(1, 0, 0)).normalized()
+          : Vector3(0, 0, 1);
+      for (var i = 0; i < ChopTuning.splitHits; i++) {
+        _play(a, {
+          'k': 'golpeTronco', 'l': log.id, 'a': 0, 'd': 1.0,
+          'c': vecJson(lying), 'x': vecJson(side),
+        }, 1);
+      }
+      final shorts = w.logs.values.toList();
+      expect(shorts.length, greaterThanOrEqualTo(2));
+      for (final s in shorts) {
+        // Acostados como el tronco caído y repartidos a lo largo de él.
+        expect(s.axis.normalized().dot(side).abs(), closeTo(1, 1e-6));
+        expect((s.center - lying).cross(side).length, lessThan(1e-6));
+        expect(s.center.distanceTo(lying), lessThanOrEqualTo(log.length / 2));
+      }
+      expect(shorts.first.center.distanceTo(shorts.last.center), greaterThan(0.1));
+    });
+
     test('el tronco se parte en cortos y los cortos en madera', () {
       final w = WorldChanges();
       final a = WorldAuthority(w);

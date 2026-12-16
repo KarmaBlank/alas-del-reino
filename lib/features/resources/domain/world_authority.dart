@@ -388,10 +388,14 @@ class WorldAuthority {
       });
       return;
     }
-    // Se parte en troncos cortos a lo largo del eje.
+    // Se parte en troncos cortos a lo largo del eje, en la pose que ve
+    // quien lo parte (`c`, `x`) si la manda: la del registro puede ser
+    // todavía la del árbol de pie (la física no la fijó al dormirse).
     final n = math.max(2, (log.length / ChopTuning.logLength).round());
     final piece = log.length / n;
-    final axis = log.axis.normalized();
+    final seen = req['c'] != null && req['x'] != null;
+    final center = seen ? vecFromJson(req['c']) : log.center;
+    final axis = (seen ? vecFromJson(req['x']) : log.axis).normalized();
     emit({
       'k': 'partir',
       'l': log.id,
@@ -399,7 +403,7 @@ class WorldAuthority {
         for (var i = 0; i < n; i++)
           {
             'l': _newId(),
-            'c': vecJson(log.center + axis * ((i + 0.5) * piece - log.length / 2)),
+            'c': vecJson(center + axis * ((i + 0.5) * piece - log.length / 2)),
             'x': vecJson(axis),
             'll': piece * 0.96,
             'r': log.radius,

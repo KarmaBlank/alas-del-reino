@@ -185,3 +185,23 @@ class MeshBuilder {
     Uint32List.fromList(_idx),
   );
 }
+
+/// La malla que da sombra por una pieza de la tala (`recursos.md` §5.11):
+/// la misma, con la corteza y la madera (marca < 0,45) metidas [by] hacia
+/// adentro por su normal. Si la sombra la da la misma superficie que se
+/// ve, el mapa de sombras la tapa a sí misma (rayas negras por el tronco
+/// y las raíces al hachar, 2026-12-17). Los árboles de pie ya la daban con
+/// el sustituto simple, que queda adentro del tronco.
+MeshArrays shadowInset(MeshArrays m, {double by = 0.025}) {
+  final pos = Float32List.fromList(m.positions);
+  for (var i = 0; i < m.vertexCount; i++) {
+    if (m.colors[i * 4 + 3] >= 0.45) continue;
+    final n = m.normal(i);
+    final l = n.length;
+    if (l < 1e-9) continue;
+    for (var k = 0; k < 3; k++) {
+      pos[i * 3 + k] -= m.normals[i * 3 + k] / l * by;
+    }
+  }
+  return MeshArrays(pos, m.normals, m.colors, m.uvs, m.indices);
+}

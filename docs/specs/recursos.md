@@ -579,6 +579,19 @@ el arco blanco del tajo tapaba la vista de cerca. Ahora:
 Presupuesto: la copia es una malla de detalle con 1 o 2 dibujos (2 o 3
 al caer); cortar cuesta < 2 ms en un golpe, nunca cada cuadro.
 
+Arreglos del 2026-12-17 (lo encontró el dueño jugando):
+- **La sombra de la copia la da un sustituto:** la misma malla, con la
+  madera metida 0,025 hacia adentro por su normal (`shadowInset`), y
+  solo en el mapa de sombras. Así es como la da el árbol de pie, con su
+  nivel simple que queda adentro del tronco. Con la misma superficie que
+  se ve, el tronco y las raíces se tapaban a sí mismos: rayas negras al
+  hachar.
+- **Al caer, las hojas se van enteras con la copa,** aunque cuelguen
+  debajo del corte. Antes se partían por la altura del corte, como la
+  madera, y el primer piso del pino quedaba flotando sobre el tocón.
+- **Pruebas:** `tree_cut_test.dart` («la sombra de una pieza…» y «pino
+  cortado arriba de su primer piso…»).
+
 ### 5.11.1 La copa estalla al tocar el suelo (2026-12-09, pedido del dueño)
 
 «Cuando un árbol se cae, las hojas se siguen moviendo… cuando toquen el
@@ -613,6 +626,14 @@ frondoso de 10 u con 3,4 u de tronco a la vista.
   se ve, lo que choca y lo que se troza miden lo mismo.
 - **Prueba:** `fallen_log_length_test.dart` arma cada especie y variante
   y compara el tronco caído con el fuste del árbol en pie (±10 %).
+- **Trozado donde está el tronco** (2026-12-17): el golpe que parte el
+  tronco lleva la pose que ve quien golpea (`'c'` y `'x'`), y los cortos
+  salen repartidos a lo largo de ella, acostados. Antes, si la física no
+  se dormía nunca (en pendiente, o despertada por el golpe), no se mandaba
+  la pose final, el registro seguía con la del árbol de pie y los cortos
+  salían parados y apilados en el tocón. Un pedido sin pose usa el
+  registro, como antes. Prueba: `resources_test.dart` («los cortos salen
+  donde está el tronco caído…»).
 
 ### 5.12 Picar las piedras del mundo (2026-12-09, pedido del dueño)
 

@@ -49,6 +49,67 @@ void main() {
         for (var v = 0; v < 2; v++) choppable(k, v),
   ];
 
+  test('la sombra de una pieza la da la madera metida hacia adentro', () {
+    // Rayas negras al hachar (2026-12-17): la pieza daba sombra con la
+    // misma superficie que se ve y el tronco se tapaba a sí mismo.
+    final m = upright(trees.first);
+    final s = shadowInset(m, by: 0.025);
+    var wood = 0, leaves = 0;
+    for (var i = 0; i < m.vertexCount; i++) {
+      final a = m.colors[i * 4 + 3];
+      final moved = m.position(i) - s.position(i);
+      final n = m.normal(i);
+      if (a < 0.45 && n.length > 1e-6) {
+        wood++;
+        // Hacia adentro: contra la normal, 0,025.
+        expect(moved.length, closeTo(0.025, 1e-5));
+        expect(moved.normalized().dot(n.normalized()), closeTo(1, 1e-4));
+      } else if (a > 0.8 && a < 0.97) {
+        leaves++;
+        expect(moved.length, lessThan(1e-9));
+      }
+    }
+    expect(wood, greaterThan(50));
+    expect(leaves, greaterThan(50));
+    expect(s.indices, m.indices);
+  });
+
+    test('pino cortado arriba de su primer piso: el piso se va con el tronco', () {
+    final v = trees.firstWhere((t) => t.kind == PlantKind.pine);
+    final m = upright(v);
+    // La hoja más baja y el corte apenas arriba de ella.
+    var low = double.infinity;
+    var leafTris = 0;
+    for (var t = 0; t < m.indices.length; t += 3) {
+      final a = m.colors[m.indices[t] * 4 + 3];
+      if (a <= 0.8 || a >= 0.97) continue;
+      leafTris++;
+      for (var k = 0; k < 3; k++) {
+        low = math.min(low, m.position(m.indices[t + k]).y);
+      }
+    }
+    final y = low + 0.15;
+    final r = v.trunkRadius * 1.3;
+    final trunk = TreeCutter.trunkAt(m, y, r)!;
+    final notch = TreeNotch(
+        center: trunk.center,
+        side: Vector3(1, 0, 0.3)..normalize(),
+        radius: trunk.radius,
+        depth: trunk.radius * 0.7);
+    final parts = TreeCutter.fell(TreeCutter.notch(m, notch), notch);
+    for (var i = 0; i < parts.stump.vertexCount; i++) {
+      final a = parts.stump.colors[i * 4 + 3];
+      expect(a > 0.8 && a < 0.97, isFalse, reason: 'hoja en el tocón');
+    }
+    // Y hay hojas debajo del corte, en la copa.
+    var below = 0;
+    for (var i = 0; i < parts.leaves.vertexCount; i++) {
+      if (parts.leaves.position(i).y < y - 1e-3) below++;
+    }
+    expect(leafTris, greaterThan(0));
+    expect(below, greaterThan(0));
+  });
+
   for (final v in trees) {
     group('${v.kind.name} ${trees.indexOf(v)}', () {
       final m = upright(v);
@@ -157,10 +218,13 @@ void main() {
         for (var i = 0; i < parts.stump.vertexCount; i++) {
           expect(parts.stump.position(i).y, lessThan(notch.apex.y + 1e-4));
         }
-        for (final top in [parts.wood, parts.leaves]) {
-          for (var i = 0; i < top.vertexCount; i++) {
-            expect(top.position(i).y, greaterThan(notch.apex.y - 1e-4));
-          }
+        for (var i = 0; i < parts.wood.vertexCount; i++) {
+          expect(parts.wood.position(i).y, greaterThan(notch.apex.y - 1e-4));
+        }
+        // Ninguna hoja en el tocón: se van todas con la copa.
+        for (var i = 0; i < parts.stump.vertexCount; i++) {
+          final a = parts.stump.colors[i * 4 + 3];
+          expect(a > 0.8 && a < 0.97, isFalse);
         }
         expect(parts.stump.triangleCount, greaterThan(4));
         expect(parts.wood.triangleCount, greaterThan(20));

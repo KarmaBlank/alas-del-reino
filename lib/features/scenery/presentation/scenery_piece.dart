@@ -12,12 +12,20 @@ class SceneryPiece {
       Float32List record, Node parent, String name,
       {Set<int> shadowLods = const {1}})
       : _record = Float32List.fromList(record),
+        // La sombra la da un sustituto con la madera metida hacia adentro
+        // (`shadowInset`), como el árbol de pie: con la misma malla el
+        // tronco se tapaba a sí mismo (rayas negras al hachar).
         _layer = InstanceLayer(
           material,
-          [(lod0: _data(mesh), lod1: _data(mesh))],
+          [
+            (
+              lod0: _data(mesh),
+              lod1: _data(shadowLods.isEmpty ? mesh : shadowInset(mesh)),
+            ),
+          ],
           name: 'pieza-$name',
           singleLod: true,
-          shadowLods: shadowLods,
+          shadowProxy: shadowLods.isNotEmpty,
         ) {
     parent.add(_layer.root);
     _put();
