@@ -1075,7 +1075,7 @@ class _PlayerBarsViewState extends State<PlayerBarsView>
             rows: [
               (_hp, UiColors.statHp, b.hp < 0.25, HudIcon.vida),
               (_st, UiColors.statStamina, false, HudIcon.estamina),
-              (_mp, UiColors.statMana, false, null),
+              (_mp, UiColors.statMana, false, HudIcon.mana),
             ],
             exhausted: b.exhausted,
             highlight: b.highlight,
@@ -1103,7 +1103,7 @@ class _BarsPainter extends CustomPainter {
 
   /// Lado del ícono de cada barra y la columna que ocupa, con su aire
   /// (`iconografia.md` §4); cada fila mide [slot] para que quepa.
-  static const icon = 16.0, iconW = 20.0, slot = 18.0;
+  static const icon = 18.0, iconW = 22.0, slot = 20.0;
 
   final double k, dpr, time;
 

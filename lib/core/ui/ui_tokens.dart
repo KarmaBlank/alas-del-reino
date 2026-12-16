@@ -85,7 +85,7 @@ abstract final class UiColors {
   /// Estamina: barra y rayo.
   static const statStamina = Color(0xFF7BC25A);
 
-  /// Maná: barra (todavía sin ícono).
+  /// Maná: barra y gota.
   static const statMana = Color(0xFF4A9BF0);
 
   /// Saciedad: barra chica y presa.

@@ -87,6 +87,7 @@ void main() {
     expect(UiColors.statArmor.toARGB32(), HudIconPalette.armadura);
     expect(UiColors.statTrinket.toARGB32(), HudIconPalette.complemento);
     expect(UiColors.statGem.toARGB32(), HudIconPalette.gema);
+    expect(UiColors.statMana.toARGB32(), HudIconPalette.mana);
     expect(UiColors.ink.toARGB32(), HudIconPalette.ink);
     expect(UiColors.paperSolid.toARGB32(), HudIconPalette.paper);
   });

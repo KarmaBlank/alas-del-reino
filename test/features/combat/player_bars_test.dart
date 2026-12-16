@@ -64,6 +64,6 @@ void main() {
       matching: find.byType(CustomPaint),
     )).painter! as dynamic;
     final icons = [for (final r in p.rows as List) r.$4];
-    expect(icons, [HudIcon.vida, HudIcon.estamina, null]);
+    expect(icons, [HudIcon.vida, HudIcon.estamina, HudIcon.mana]);
   });
 }

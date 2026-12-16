@@ -100,9 +100,10 @@ tienen ninguna marca. Cada estado lleva su ícono al lado.
     e = Vᵢ − Vⱼ. El signo sale del número de cruces de una semirrecta
     horizontal.
   - **Los 7 vértices** salen de 9 parámetros: arriba t = 9, ancho
-    a = 6,4, izquierda l = −0,8, pendiente de los flancos k = cot 63° ≈
+    a = 8, izquierda l = −2,2, pendiente de los flancos k = cot 63° ≈
     0,51, escalón derecho en y = 1,2, escalón izquierdo en y = −0,6,
-    salto j = 4,6, punta en (−3,3; −8,8). Son:
+    salto j = 5,2, punta en (−4; −8,8). Con ancho 6,4 y salto 4,6 se
+    veía flaco a 16 px y no se leía el corte de arriba. Son:
     - V₁ = (l, t) y V₂ = (l + a, t): el corte recto;
     - V₃ = (l + a − k·(t − 1,2), 1,2) y V₄ = V₃ + (j, 0): el escalón
       derecho;
@@ -126,6 +127,13 @@ tienen ninguna marca. Cada estado lleva su ícono al lado.
   - medallón = `circle((0; −2,8), 6,6) − circle((0; −2,8), 3,4)` (anillo);
   - gema = `circle((0; −2,8), 2,6)`.
 
+- **Maná** (gota, agregada el 2026-12-16 a pedido: el hueco sin ícono
+  se notaba): `redondeo(circle((0; −2,6), 6,4) ∪ polygon(cuña), 0,4)`.
+  La cuña va de la punta T = (0; 8,6) a los dos puntos de tangencia y
+  cierra en el centro. Con l = 8,6 + 2,6 = 11,2 y sen α = 6,4/l, los
+  puntos de tangencia están a l·cos α de la punta, girados ±α del eje:
+  (±l·cos α·sen α, 8,6 − l·cos²α). Color #4A9BF0.
+
 ## 4. Hoja para aprobar
 
 `docs/art/iconos/hud_iconos.png`: lado a lado, la versión anterior
@@ -147,13 +155,15 @@ El rayo de bordes rectos, al lado del anterior y del escudo:
   vez por (ícono, px físicos, variante) con `decodeImageFromPixels` y lo
   guarda. Nada se calcula por cuadro; al quedar lista una imagen, avisa
   para repintar.
-- **Barras** (`combate.md` §4.1.1): cada barra lleva su ícono de 16 px
-  (× escala) en una columna de 20 px a su izquierda:
+- **Barras** (`combate.md` §4.1.1): cada barra lleva su ícono de 18 px
+  (× escala) en una columna de 22 px a su izquierda. A 16 px el rayo
+  perdía el corte de arriba. Los íconos son:
   - corazón con la vida;
   - rayo con la estamina;
+  - gota con el maná;
   - presa con la saciedad.
   El ícono toma la misma opacidad que su barra: se desvanece y late con
-  ella. El maná todavía no tiene ícono; su lugar queda vacío.
+  ella.
 - **Casillas de equipo** (`combate.md` §6): vacías, la de armadura y la
   de complemento muestran su ícono en variante papel, de 22 px. La mano
   sigue con su inicial.
@@ -169,7 +179,6 @@ El rayo de bordes rectos, al lado del anterior y del escudo:
 | Barra rápida (hotbar) | herramientas por tipo (hacha, pico, arco, caña, balde, antorcha), mano vacía |
 | Criatura | lazo/vínculo, hambre de montura, cansancio, montar, seguir/quedarse |
 | Radar y mapa | fogata, aldea, compañero, criatura salvaje, peligro, punto marcado |
-| Barras | maná (gota o estrella) |
 | Tutoriales y avisos | mouse (clic izq./der., rueda), tecla, aviso, logro (estrella), día/noche |
 | Estados | frío, mojado, envenenado, descansado (reaparición en la fogata) |
 
@@ -185,4 +194,4 @@ El rayo de bordes rectos, al lado del anterior y del escudo:
 - el rayo tiene arriba un corte recto horizontal (V₁ y V₂ a la misma
   altura) y la punta abajo de todo;
 - los tokens `UiColors.stat*` coinciden con `HudIconPalette`;
-- las barras llevan su ícono (vida, estamina; el maná sin ícono).
+- las barras llevan su ícono (vida, estamina, maná).

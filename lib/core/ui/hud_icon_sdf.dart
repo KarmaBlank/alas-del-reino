@@ -9,7 +9,7 @@ import 'dart:typed_data';
 ///
 /// Coordenadas: grilla de 24 × 24 con el origen en el centro, x a la
 /// derecha e y **hacia arriba** (como en las fórmulas).
-enum HudIcon { vida, estamina, hambre, armadura, complemento }
+enum HudIcon { vida, estamina, hambre, armadura, complemento, mana }
 
 /// Distancia con signo: < 0 adentro.
 typedef Sdf = double Function(double x, double y);
@@ -27,6 +27,7 @@ abstract final class HudIconPalette {
   static const armadura = 0xFF8FA3B5;
   static const complemento = 0xFFE0A63A;
   static const gema = 0xFF3FA39A;
+  static const mana = 0xFF4A9BF0;
 }
 
 // --- Primitivas (Inigo Quilez, «2D distance functions») ---------------
@@ -202,7 +203,41 @@ List<HudIconLayer> hudIconLayers(HudIcon icon, {bool mono = false}) {
             mono ? HudIconPalette.ink : HudIconPalette.gema,
             glint: true),
       ];
+    case HudIcon.mana:
+      // Gota: círculo ∪ cuña tangente hasta la punta (§3.3).
+      final drop = hudDropShape();
+      return [
+        HudIconLayer(
+            (x, y) => opRound(
+                opUnion(sdCircle(x, y, 0, drop.cy, drop.r),
+                    sdPolygon(x, y, drop.wedge)),
+                hudDropRound),
+            fill(HudIconPalette.mana),
+            glint: true),
+      ];
   }
+}
+
+/// Redondeo de la punta de la gota.
+const hudDropRound = 0.4;
+
+/// La gota (§3.3): círculo de radio [r] con centro en (0, [cy]) y la cuña
+/// desde la punta (0, [tipY]) hasta los dos puntos de tangencia, que
+/// salen de sen α = r / (tipY − cy). La cuña cierra en el centro.
+({double cy, double r, List<(double, double)> wedge}) hudDropShape({
+  double cy = -2.6,
+  double r = 6.4,
+  double tipY = 8.6,
+}) {
+  final l = tipY - cy, sinA = r / l, cosA = math.sqrt(1 - sinA * sinA);
+  // Tangencia: a distancia l·cos α de la punta, girada α del eje.
+  final tl = l * cosA;
+  final px = tl * sinA, py = tipY - tl * cosA;
+  return (
+    cy: cy,
+    r: r,
+    wedge: [(0.0, tipY), (px, py), (0.0, cy), (-px, py)],
+  );
 }
 
 int _shade(int argb, double k) {
@@ -296,13 +331,13 @@ const hudBoltRound = 0.5;
 /// - la punta en ([tipX], [tipY]).
 List<(double, double)> hudBoltVertices({
   double top = 9.0,
-  double width = 6.4,
-  double left = -0.8,
+  double width = 8.0,
+  double left = -2.2,
   double k = 0.51,
   double stepRight = 1.2,
   double stepLeft = -0.6,
-  double jog = 4.6,
-  double tipX = -3.3,
+  double jog = 5.2,
+  double tipX = -4.0,
   double tipY = -8.8,
 }) {
   final p1 = (left, top);
