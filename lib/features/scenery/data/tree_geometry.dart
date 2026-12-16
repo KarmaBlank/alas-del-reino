@@ -9,8 +9,11 @@ import 'leaf_geometry.dart';
 import 'mesh_arrays.dart';
 
 /// Topes de triángulos del árbol entero (`scenery_v2.md` §26.4): la meta
-/// del 5× (≤ 37 000 triángulos de árboles por cuadro en el bosque denso).
-const treeBudget = (lod0: 600, lod1: 120);
+/// del 5× (≤ 37 000 triángulos de árboles por cuadro en el bosque denso;
+/// las hojas sueltas y las ramitas del LOD0 tienen tope aparte). El LOD1
+/// va a 220 (antes 120) por §3.13 de `vegetacion_matematica.md`: ~40
+/// matas más chicas y ramas, para que el paso desde el LOD0 no se note.
+const treeBudget = (lod0: 600, lod1: 220);
 
 /// Las partes de la malla, en orden, como rangos de índices (de a 3 por
 /// triángulo): la tala separa tocón, tronco caído y trozos sin regenerar
@@ -587,14 +590,18 @@ List<bool> _straighten(List<Vector3> p) {
 /// Alpha-test, sin mezcla; dos caras y fundido por ángulo en el shader
 /// (§26.5: un plano de canto se desvanece).
 TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
-    {SkeletonParams? params, int planes0 = 54, int planes1 = 20,
+    {SkeletonParams? params, int planes0 = 54, int planes1 = 38,
     // Matas que miran a la cámara (§3.10 de vegetacion_matematica.md):
     // siempre de frente pintan su área entera, así que van más chicas y
     // con tope (1,45 → 1,0, 2,6 → 1,8, hasta 70 en el LOD0): la misma
     // silueta que los planos fijos con ~18 % menos fragmentos.
-    double size0 = 1.0, double size1 = 1.8, int singleLeaves = maxSingleLeaves,
+    // LOD1 (§3.13 de vegetacion_matematica.md): 38 matas de 1,3 (antes 20
+    // de 1,8), ramas (madera 60, antes 30) y 14 % más claro, para que el
+    // paso desde el LOD0 no se note; los mismos fragmentos.
+    double size0 = 1.0, double size1 = 1.3, int singleLeaves = maxSingleLeaves,
     double backing = backingShare, double leavesPerClump = leavesPerClumpDefault,
-    double fillSpacing = 0.45, int maxClumps0 = 70}) {
+    double fillSpacing = 0.45, int maxClumps0 = 70, int wood1 = 60,
+    double tint1 = 1.14, int? budget1}) {
   final s = params ?? SkeletonParams.oakCards;
   final sk = growSkeleton(s, seed);
   final nodes = sk.nodes;
@@ -622,7 +629,8 @@ TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
     }
   }
 
-  int budgetOf(int planes) => planes == planes0 ? treeBudget.lod0 : treeBudget.lod1;
+  int budgetOf(int planes) =>
+      planes == planes0 ? treeBudget.lod0 : budget1 ?? treeBudget.lod1;
 
   TreeLod lod(int planes, double size, int woodBudget,
       {required bool roots, required int trunkSides, required int salt,
@@ -631,7 +639,7 @@ TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
     final b = MeshBuilder();
     final parts = <TreePart>[];
     final drawn = _wood(b, sk, parts, woodBudget,
-        roots: roots, trunkSides: trunkSides, keep: woodBudget > 50 ? reach : const {});
+        roots: roots, trunkSides: trunkSides, keep: planes == planes0 ? reach : const {});
     final start = b.triangleCount * 3;
     // Tope de matas: el de triángulos y, en el LOD0, el del sobredibujo
     // (§4 de vegetacion_matematica.md).
@@ -821,7 +829,8 @@ TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
             final a = packBillboardUv(atlas.atlasUv(variant, uv), w, roll);
             // El borde de abajo de la mata, algo más oscuro.
             final k = 0.9 + 0.2 * (0.5 - uv.y);
-            return b.vertex(at, env, c * (ao * k), mark, u: a.x, v: a.y);
+            return b.vertex(at, env, c * (ao * k * (planes == planes0 ? 1 : tint1)), mark,
+                u: a.x, v: a.y);
           }(),
       ];
       for (var j = 1; j + 1 < ids.length; j++) {
@@ -842,7 +851,7 @@ TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
     // Fuera del tope de matas.
     final twigs = <(Vector3, Vector3, double, double)>[];
     var twigFaces = 0;
-    if (woodBudget > 50) {
+    if (planes == planes0) {
       final ts = b.triangleCount * 3;
       _skeletonTwigs(b, sk, drawn, center, radii);
       for (final (at, _, w, _, _, _, _) in anchors) {
@@ -877,17 +886,17 @@ TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
   return TreeMesh(
     lod(planes0, size0, 170, roots: true, trunkSides: 6, salt: 1,
         leaves: atlas.leafVariants > 0 ? singleLeaves : 0),
-    lod(planes1, size1, 30, roots: false, trunkSides: 4, salt: 2),
+    lod(planes1, size1, wood1, roots: false, trunkSides: 4, salt: 2),
     sk,
     center,
     radii,
   );
 }
 
-/// Tope de hojas sueltas por árbol (§3.9): lo manda el sobredibujo de la
-/// copa a 12 u (≤ 2,5×), medido en el render aislado (con 30 % de matas
-/// de fondo da ~2,6×; con 800 hojas, ~2,9×).
-const maxSingleLeaves = 600;
+/// Tope de hojas sueltas por árbol (§3.9 y §3.13): desde que de cerca se
+/// suman encima de las matas, 400 (antes 600). Se ven igual y cuestan
+/// menos a 6 u.
+const maxSingleLeaves = 400;
 
 /// Tope de caras de las ramitas por árbol (§3.12): medido ~1 200.
 const maxTwigFaces = 1400;

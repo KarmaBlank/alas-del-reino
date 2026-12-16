@@ -78,9 +78,9 @@ material {
     { type: float, name: clock, default: 0 },
     // Fundido LOD0 → LOD1 (u desde la cámara).
     { type: vec2, name: lod_band, default: [24, 30] },
-    // Hojas sueltas → matas del roble (`vegetacion_matematica.md` §3.9 y
-    // §4: Media 7–9 u, Alta 13–16 u).
-    { type: vec2, name: leaf_band, default: [13, 16] },
+    // Hojas sueltas del roble, encima de las matas
+    // (`vegetacion_matematica.md` §3.13 y §4: Media 6–12 u, Alta 10–18 u).
+    { type: vec2, name: leaf_band, default: [10, 18] },
     // Viento (`clima.md` §11.3, `WindUniforms`): rumbo (w: 1/velocidad
     // del frente), costado (w: fondo 0..1), origen (w: período de las
     // franjas) y por frente la fase, 1/largo, cumbre, franja y medio ancho.
@@ -204,11 +204,11 @@ vertex {
     float mark = vertex.color.a;
     if (mark > 0.8 && mark < 0.875) {
       float wl = 1.0 - Ramp(d, material_params.leaf_band.x, material_params.leaf_band.y);
+      // De cerca las matas se quedan y las hojas sueltas se suman encima
+      // con un fundido largo (§3.13): cambiarlas por las hojas se notaba
+      // de golpe y dejaba la copa más rala (el dueño, 2026-12-17).
       if (mark < 0.84) {
         c = c >= 0.999 ? wl : 0.0;
-      } else if (mark < 0.855 && c >= 0.999 && wl > 0.0) {
-        // Las matas de fondo (0,86) se quedan siempre.
-        c = -(1.0 - wl);
       }
     }
     coverage = c;

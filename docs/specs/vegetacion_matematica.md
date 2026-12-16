@@ -11,7 +11,8 @@ Estado por parte (el dueño aprueba cada etapa con foto):
 | §3.9 Hojas sueltas en LOD0, fijas en el mundo | **Borrador** (2026-12-15) |
 | §3.10 Matas que miran a la cámara | **Borrador** (en implementación) |
 | §4 Presupuesto por calidad (Media / Alta) | **Borrador** |
-| §3.12 Ramitas: las hojas nacen de las ramas | **Borrador** (en implementación) |
+| §3.13 De cerca se suma, no se cambia (LOD) | **Borrador** (foto offline, falta el juego) |
+| §3.12 Ramitas: las hojas nacen de las ramas | **Borrador** (foto offline, falta el juego) |
 | §3.11 Pino, etapa 1: aguja y fronda | **Borrador** (foto pendiente de aprobación) |
 | Arbusto, rocas, flores (§8) | **Borrador** (sin empezar) |
 
@@ -280,7 +281,8 @@ luz. Lush».
      `0,35 · max(0, v·sol) · sombra`.
 5. **Marca `SurfaceMark.singleLeaf` (0,83).** Usa la rama `card` del
    shader: atlas, erosión con la normal empacada en la UV y luz envuelta.
-6. **Fundido hojas ↔ matas por distancia** (`leaf_band`, por calidad,
+6. **Fundido hojas ↔ matas por distancia** (reemplazado por §3.13: de cerca
+   las matas se quedan y las hojas se suman) (`leaf_band`, por calidad,
    §4). Las hojas y las matas van en la misma malla LOD0:
    - las hojas se quedan con cobertura w;
    - las matas, con la trama complementaria −(1 − w);
@@ -398,6 +400,54 @@ giro, §6). Si cada mata mira a quien la ve, nunca está de canto.
 7. Pendiente: el adelanto hacia la cámara según la profundidad (para que
    las matas no se corten en líneas duras entre sí) no entra en esta
    vuelta: el centro de la mata no es un vértice del hexágono.
+
+### 3.13 De cerca se suma, no se cambia — Borrador (2026-12-17)
+
+Lo que dijo el dueño: «está siendo un poco demasiado disruptivo el que te
+acerques y cambie el árbol de una… el LOD se ve bien, pero cambia a lo
+otro y el otro se ve más pelado». Con §3.9, a 7–9 u (Media) las matas se
+cambiaban por las hojas sueltas: el cambio se notaba y la copa de cerca
+quedaba más rala. Además, a 30–38 u el LOD1 (20 matas de 1,8, sin ramas)
+se veía más oscuro y con matas flotando.
+
+1. **De cerca las matas se quedan.** Las hojas sueltas se suman encima,
+   como detalle de borde y silueta. El shader ya no funde las matas
+   (marca 0,85) con la banda; solo las hojas sueltas (0,83) entran con
+   ella.
+2. **Fundido largo:** `leaf_band` Media 6–12 u (antes 7–9) y Alta
+   10–18 u (antes 13–16).
+3. **Menos hojas sueltas:** 400 por roble (antes 600). Con las matas
+   debajo se ven igual y cuestan menos a 6 u.
+4. **LOD1 parecido al LOD0:**
+   - 38 matas de 1,3 (antes 20 de 1,8); el tope de 220 caras deja ~40;
+   - ramas (madera 60, antes 30);
+   - 14 % más claro (`tint1`).
+
+   Medido a la misma resolución: el verde medio del LOD1 era 78,7 contra
+   95,4 del LOD0 (−17 %), y con 1,14 queda a ±3 %. Los fragmentos no
+   cambian (20 841 contra 20 359). Triángulos: 216 → 382.
+5. **Cómo se mide:** render aislado de la semilla 1 a la resolución real
+   de cada distancia (Media: 655/d px por u, 0,70 de 1080p con ~60° de
+   campo), mostrado al mismo alto. El fundido con trama se aproxima
+   mezclando las dos imágenes por su cobertura, así que el fantasma a 10
+   y a 34 u es de la aproximación.
+
+   | Distancia | Fragmentos antes | Fragmentos después |
+   |---|---|---|
+   | 6 u | 343 163 | 495 632 (1,44×) |
+   | 10 u | 118 379 | 138 303 (1,17×) |
+   | 14 u | 60 264 | 60 264 |
+   | 20 u | 29 476 | 29 476 |
+   | 34 u | 11 215 | 11 368 |
+   | 40 u | 8 720 | 8 941 |
+
+   - A 6 u el árbol es 1 o 2 en pantalla. Con 600 hojas era 1,66× y con
+     250, 1,25×; se bajaron hojas antes que matas.
+   - Triángulos del LOD0: 6 538 → 5 170.
+6. **Foto:** `etapa9_lod.png`, antes y después a 6, 10, 14, 20, 34 y
+   40 u.
+
+![](../art/vegetacion/etapa9_lod.png)
 
 ### 3.12 Ramitas: las hojas nacen de las ramas — Borrador (2026-12-17)
 
@@ -520,11 +570,11 @@ GPU que main** y no más CPU (p95 y p99 del cuadro).
 
 | Parámetro | Media | Alta |
 |---|---|---|
-| Hojas sueltas (§3.9): fundido hojas → matas (`leaf_band`) | 7–9 u | 13–16 u |
+| Hojas sueltas (§3.13): fundido de las hojas encima de las matas (`leaf_band`) | 6–12 u | 10–18 u |
 | LOD0 → LOD1 (`lod_band`, todos los árboles) | 30–38 u | 30–38 u |
 | LOD1 → impostor (`treeOutStart/End`) | 80–92 u | 80–92 u |
 | Sobredibujo de la copa a 12 u (LOD0; medido: cerca 2,6×, matas 3,0×) | ≤ 2,5× | ≤ 2,5× |
-| Hojas sueltas por roble / matas de fondo | 600 / 30 % | 600 / 30 % |
+| Hojas sueltas por roble (§3.13: encima de las matas) | 400 | 400 |
 | Matas que miran a la cámara (§3.10): tamaño LOD0 / LOD1, tope LOD0 | 1,0 / 1,8, 70 | 1,0 / 1,8, 70 |
 
 - **Pendiente:** el impostor a 70–82 u en Media pide distancias por
