@@ -828,38 +828,34 @@ class _CaveV2PhotoRun {
       return null;
     }
 
-    // 1. El arco: el puente más cercano con aire a un costado.
-    DigOp? bridge;
-    var bd = double.infinity;
-    for (final cave in around) {
-      for (final o in cave?.ops ?? const <DigOp>[]) {
-        if (o.kind != DigOpKind.add || o.amount != DigCaves.bridgeAmount) {
-          continue;
-        }
-        final d = o.center.distanceTo(me);
-        if (d < bd) {
-          bd = d;
-          bridge = o;
-        }
-      }
-    }
-    final b = bridge;
+    // 1. El arco: de los puentes más cercanos, el primero que se ve de
+    // costado desde 15–20 u por aire (dentro de la caverna que cruza).
+    final bridges = <DigOp>[
+      for (final cave in around)
+        for (final o in cave?.ops ?? const <DigOp>[])
+          if (o.kind == DigOpKind.add && o.amount == DigCaves.bridgeAmount) o
+    ]..sort((x, y) => x.center.distanceTo(me).compareTo(y.center.distanceTo(me)));
+    DigOp? b;
     vm.Vector3? eyeB;
-    if (b != null) {
-      final up = b.center.normalized();
+    var bd = 0.0;
+    search:
+    for (final cand in bridges.take(40)) {
+      final up = cand.center.normalized();
       final (e1, e2) = CavernDecor.axes(up);
-      final target = b.center + up * (b.radius * 0.3);
-      search:
-      for (var d = 14.0; d >= 6; d -= 2) {
+      final target = cand.center + up * (cand.radius * 0.3);
+      for (final d in const [18.0, 16.0, 20.0, 15.0]) {
         for (var k = 0; k < 16; k++) {
           final a = k * math.pi / 8;
-          for (final h in const [-3.0, -1.0, 1.0]) {
-            final p = b.center + (e1 * math.cos(a) + e2 * math.sin(a)) * d + up * h;
+          for (final h in const [-1.0, -3.0, 1.0]) {
+            final p =
+                cand.center + (e1 * math.cos(a) + e2 * math.sin(a)) * d + up * h;
             if (_solid(p) || _solid(p - up * 0.6) || _solid(p + up * 0.6)) {
               continue;
             }
-            if (clear(p, target, b.radius + 1)) {
+            if (clear(p, target, cand.radius + 1)) {
+              b = cand;
               eyeB = p;
+              bd = cand.center.distanceTo(me);
               break search;
             }
           }
@@ -963,14 +959,40 @@ class _CaveV2PhotoRun {
       final (e1, _) = CavernDecor.axes(hu);
       final top = hu * _ground(hu);
       final side = (up - hu * up.dot(hu))..normalize();
-      _plan.add((
-        name: 'salida_rampa_entrada_arriba',
-        eye: top + hu * 9 - (side.length2 > 0.5 ? side : e1) * 14,
-        look: top - hu * 2,
-        lamp: null,
-        stand: (top - (side.length2 > 0.5 ? side : e1) * 16).normalized() *
-            c.surfaceAt((top - (side.length2 > 0.5 ? side : e1) * 16)),
-      ));
+      final away = side.length2 > 0.5 ? side : e1;
+      // El viajero de pie en el suelo (no en el hoyo ni en la rampa): a
+      // 16 u y, para ver si la boca aparece de golpe, a 60, 85, 90, 95 y
+      // 100 u (los trozos de la entrada se arman a menos de 90 u; más
+      // lejos la pinta el terreno, §13.7.1).
+      vm.Vector3 onGround(double dist) {
+        var best = top - away * dist;
+        for (var k = 0; k < 8; k++) {
+          final a = k * math.pi / 4;
+          final (f1, f2) = CavernDecor.axes(hu);
+          final dir = f1 * math.cos(a) + f2 * math.sin(a);
+          final q = top + dir * dist;
+          final g = q.normalized() * _ground(q);
+          if (!_solid(g - g.normalized() * 0.6)) continue;
+          if (_solid(g + g.normalized() * 1.0)) continue;
+          return g;
+        }
+        return best.normalized() * _ground(best);
+      }
+
+      for (final dist in const [16.0, 60.0, 85.0, 90.0, 95.0, 100.0]) {
+        final st = onGround(dist);
+        final su = st.normalized();
+        final toward = (top - st)..normalize();
+        _plan.add((
+          name: dist == 16
+              ? 'salida_rampa_entrada_arriba'
+              : 'salida_boca_desde_${dist.round()}',
+          eye: st + su * (dist == 16 ? 6 : 18) - toward * 3,
+          look: top - hu * 3,
+          lamp: null,
+          stand: st,
+        ));
+      }
       final eyeR = airNear(rim.center, 2, 6);
       if (eyeR != null) {
         _plan.add((

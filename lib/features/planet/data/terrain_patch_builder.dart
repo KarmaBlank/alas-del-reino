@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:vector_math/vector_math.dart' show Vector3;
 
+import '../../digging/domain/cave_field.dart';
 import '../../digging/domain/voxel_grid.dart';
 import '../../weather/domain/puddles.dart';
 import '../domain/terrain_lod.dart';
@@ -54,10 +55,15 @@ class MeshArrays {
 /// su alrededor dentro de esos trozos se hunden [VoxelGrid.sink] para que
 /// el terreno de alturas quede bajo los cubitos (y no tape los hoyos).
 ///
+/// [mouths]: pinta oscuras las bocas de las entradas de las cuevas de
+/// ruido ([CaveField], `cuevas_v2.md` §13.7.1). Solo en los parches del
+/// planeta: los trozos de picado traen la boca de verdad a menos de 90 u.
+///
 /// [canopy]: la alfombra de copas (`scenery_v2.md` §19) en cada vértice,
 /// de la escenografía (este feature no la conoce: se la pasan).
 MeshArrays buildTerrainPatch(TerrainSampler sampler, PatchKey key, int res,
     {Set<int>? sinkChunks,
+    bool mouths = false,
     ({double cover, double pine}) Function(
             Vector3 p, TerrainSample s, double height)?
         canopy}) {
@@ -85,10 +91,16 @@ MeshArrays buildTerrainPatch(TerrainSampler sampler, PatchKey key, int res,
         final s = sampler.sample(d.x, d.y, d.z);
         e = s.elevation;
         final c = (j * (res + 1) + i) * 4;
+        // La boca de una entrada de ruido (`cuevas_v2.md` §13.7.1): oscura
+        // desde lejos, antes de que lleguen los trozos de picado.
+        final hole = mouths
+            ? _mouthAt(sampler.config.seed, radius, d.x, d.y, d.z,
+                radius + s.elevation * maxElevation)
+            : 0.0;
         colors
-          ..[c] = s.color.r
-          ..[c + 1] = s.color.g
-          ..[c + 2] = s.color.b
+          ..[c] = s.color.r + (mouthColor.$1 - s.color.r) * hole
+          ..[c + 1] = s.color.g + (mouthColor.$2 - s.color.g) * hole
+          ..[c + 2] = s.color.b + (mouthColor.$3 - s.color.b) * hole
           ..[c + 3] = 1;
         if (uvs != null) {
           final h = radius + e * maxElevation;
@@ -266,3 +278,31 @@ bool _sunk(Set<int> chunks, int face, double u, double v, double step) {
   }
   return true;
 }
+
+/// Color (lineal) de una boca vista de lejos: la roca en sombra del pozo
+/// (`cuevas_v2.md` §13.7.1).
+const mouthColor = (0.045, 0.038, 0.032);
+
+/// Un campo de cuevas por semilla (uno por isolate).
+final Map<int, CaveField> _fields = {};
+
+/// Cuánto de boca hay en el vértice de dirección (x, y, z) con el suelo
+/// a [ground]: 1 donde el ruido abre el suelo, 0 lejos de toda entrada.
+double _mouthAt(
+    int seed, double sea, double x, double y, double z, double ground) {
+  final field = _fields[seed] ??= CaveField(seed, sea);
+  if (ground < sea + CaveField.entranceGround) return 0;
+  if (field
+      .entrancesNear(x * ground, y * ground, z * ground)
+      .isEmpty) {
+    return 0;
+  }
+  // Un poco bajo el suelo (como el corte del pasto): aire es hueco.
+  final r = ground - 0.6;
+  final a = field.air(x * r, y * r, z * r, ground);
+  final t = ((a + mouthSoft) / (2 * mouthSoft)).clamp(0.0, 1.0);
+  return t * t * (3 - 2 * t);
+}
+
+/// Media franja (en unidades de aire de [CaveField.air]) del borde suave.
+const mouthSoft = 0.3;

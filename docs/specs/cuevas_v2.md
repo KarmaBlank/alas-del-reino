@@ -964,6 +964,31 @@ ruido de «entradas» lo permite (como Minecraft 1.18).
   mar: `topAt` recibe el suelo natural (física, mallado y luz, iguales).
   Cobertura a 300 u de una entrada o un barranco: > 0,97 → > 0,95.
 
+#### 13.7.1 La boca de lejos (Borrador, 2026-12-16)
+
+Los trozos de una entrada se arman a menos de 90 u (`_drawRange`); más
+lejos el terreno de alturas no sabía de las cuevas de ruido y la boca
+aparecía de golpe a ~90 u (fotos a 60, 85 y 100 u: rajas oscuras en la
+loma hasta 85, nada a 100). Regla de «nada aparece de golpe».
+
+- **LOD barato en los parches** (`buildTerrainPatch(mouths: true)`, solo
+  los parches del planeta): en cada vértice a menos de 11 u de un sitio de
+  entrada (`CaveField.entrancesNear`) y con el suelo a 14 u o más sobre el
+  mar, se mira el aire del campo 0,6 u bajo el suelo (como el corte del
+  pasto). Donde hay hueco, el color va a `mouthColor` (roca en sombra,
+  lineal 0,045 / 0,038 / 0,032) con un borde suave de ±0,3 de aire.
+- Así la boca existe a toda distancia como una mancha oscura con la forma
+  del hoyo; al entrar a 90 u el parche se hunde bajo los trozos de picado
+  y queda la malla de verdad en el mismo lugar y del mismo tono.
+- **Costo** (al armar parches, en el isolate; nada por cuadro): 24
+  parches de 64² junto a 6 entradas, de 621–896 a 655–761 ms (+5 %
+  dentro del ruido); 24 parches lejos de toda entrada, 459–469 → 471–472
+  ms (+1–2 %).
+- **Prueba de tono** (`--foto-cueva` con `ALAS_FOTO_SALIDAS=1`, la
+  cámara 18 u sobre el viajero parado a 60, 85, 90, 95 y 100 u de la
+  entrada): la boca se ve a todas esas distancias como la misma raja
+  oscura en la loma, sin salto entre 85 y 100 u (antes, nada a 100 u).
+
 ### 13.8 Lotes grandes (paso 5, descartado)
 
 Probado: lotes de cueva de 8 × 8 trozos y 4 secciones (antes 4 × 4 y 2),

@@ -339,7 +339,7 @@ List<MeshData> _buildPatches(_Job job) {
     for (final k in job.keys)
       _pack(buildTerrainPatch(
           sampler, k, job.config.patchResolution << TerrainRenderer.mergeLevels,
-          sinkChunks: job.sinks, canopy: _canopy)),
+          sinkChunks: job.sinks, mouths: true, canopy: _canopy)),
   ];
 }
 
