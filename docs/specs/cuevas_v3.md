@@ -140,8 +140,8 @@ gradiente cerca de 1.
     aristas quedan exactas.
   - Probé un peso según el ángulo de la normal en una sección redonda, y
     variaba rápido en un radio chico: |∇| hasta 2.
-- **Irregularidad:** 10 % del semiancho (era 15 %; el resto lo dan los
-  nichos de §4.3), onda 9 u a lo largo y estirada ×5 en altura.
+- **Irregularidad:** 10 % del semiancho (era 15 %; el resto lo da la
+  roca quebrada de §4.3), onda 9 u a lo largo y estirada ×5 en altura.
   - Va en coordenadas de la pared; un ruido 3D de la posición daba
     |∇| > 1,1 en el 5 % de los puntos.
   - Su pendiente vertical (~0,05) se suma a la de las láminas, y entre las
@@ -165,14 +165,13 @@ gradiente cerca de 1.
 - `surfaceAt` dice qué superficie es (pared, techo, sedimento, bloque),
   para pintar.
 - **Números** (con la capa de §4.3):
-  - |∇| entre 0,9 y 1,1 en el 99,8 % de los puntos a menos de 3 u de la
+  - |∇| entre 0,9 y 1,1 en el 99,7 % de los puntos a menos de 3 u de la
     pared (diferencias de paso 0,002 u: con 0,01 la diferencia cruza
     las aristas de las uniones y mide de menos);
-  - 1,4–2,2 µs por punto (era 0,6–0,7: el Newton del eje y los nichos);
+  - 1,75 µs por punto (era 0,6–0,7: el Newton del eje y las facetas);
   - armar la galería, 9 ms;
   - el piso queda plano a ±0,05 u en > 97 % del eje;
-  - el techo coincide con el plano del estrato a ≤ 0,05 u (salvo donde
-    pasa la media caña).
+  - el techo coincide con el plano del estrato a ≤ 0,05 u.
 - **Pruebas:** `phreatic_gallery_test`.
 - **Foto aislada:** `tool/cave_photo_test.dart`, un trazador de rayos
   sobre el SDF, sin el juego. Se corre con
@@ -220,9 +219,9 @@ gradiente cerca de 1.
     r 0,4 u de forma exacta (§4.3). Una unión suave (smin) bajaba |∇| al
     95 %.
 - **Números** (con la capa de §4.3):
-  - |∇| entre 0,9 y 1,1 en el 99,4 %;
-  - 2,9–3,1 µs por punto (Newton del cañón y de la galería, que se calcula
-    una vez y se comparte);
+  - |∇| entre 0,9 y 1,1 en el 99,6 %;
+  - 3,7 µs por punto (Newton del cañón y de la galería, que se calcula
+    una vez y se comparte, y las facetas);
   - armar la cerradura, 3 ms.
   - Para la etapa 6: con este costo, una región se tiene que evaluar solo
     cerca de las galerías (caja de cada una), no en toda la rejilla.
@@ -262,32 +261,57 @@ probó cada una contra |∇| ∈ [0,9; 1,1] en el 99 %.
 - **Ancho en dos escalas:**
   - Escala larga: ±20 % del ancho medio, onda 16 u (más rápido rompe el
     SDF: |∇| = √(1 + W′²)).
-  - Escala corta (3–5 u): **nichos** (aire) y **contrafuertes** (roca),
-    cajas de esquinas redondas exactas, uno cada 2,5–5 u, de un lado al
-    azar.
-    - Nicho (55 %): se mete 0,5–1,8 u en la pared en un tramo de
-      1,6–4,4 u, a media altura (r ≤ 0,25 u).
-    - Contrafuerte: una costilla que sale 0,3–0,8 u (≤ 30 % del
-      semiancho), de piso a techo, de 0,6–1,5 u de ancho (r 0,12 u). Los
-      primeros, anchos y con r 0,3, se leían como almohadones.
+  - Escala corta: las celdas de roca quebrada que se retraen o
+    sobresalen (abajo).
   - Medido a media altura en el tubo de la semilla 42: p5 4,65 u, mediana
-    6,15 u, p95 7,75 u (−24 % / +26 % entre p5 y p95; los extremos pasan
-    de ±35 %).
+    5,9 u, p95 7,7 u.
 - **Corrimiento por lámina:** cada lámina de la pared se corre además
   hasta ±0,12 u con un ruido propio a lo largo del eje (onda 7 u), así la
   pared no queda a plomo y cada repisa ondula distinto.
-- **Esquinas redondas:** la sección es un rectángulo redondeado exacto
-  (`roundRect`): r 0,4–0,6 u techo-pared y 0,5–0,8 u piso-pared; en el
-  fondo del cañón, 0,3 u.
-- **Labio redondeado exacto** (cerradura): la roca del labio es un cuarto
-  de plano; se le redondea la arista con r 0,4 u y el pedacito que se
-  saca (dentro del cuadrado r × r, fuera de la roca redondeada) se une al
-  aire. Exacto donde las superficies son ⟂, que es el caso del labio.
-- **Media caña del techo:** un caño de r 0,3–0,55 u a lo largo de la
-  curva, con el centro en el plano del techo, corrido de costado y en un
-  tramo (la diaclasa por donde corrió el agua).
+- **Esquinas:** la sección es un rectángulo redondeado exacto
+  (`roundRect`): r 0,3–0,4 u techo-pared y 0,35–0,5 u piso-pared; en el
+  fondo del cañón, 0,3 u. Las facetas rompen la curva.
+- **Labio de la cerradura:** redondeado exacto, r 0,4 u. La roca del
+  labio es un cuarto de plano; se le redondea la arista y el pedacito que
+  se saca (dentro del cuadrado r × r, fuera de la roca redondeada) se une
+  al aire. Es exacto donde las superficies son ⟂, que es el caso del
+  labio.
+- **Roca quebrada (`FacetRock`):** sin ella, componer primitivas
+  redondeadas daba formas de CSG (plástico, almohadones, botella); a la
+  roca le faltaba detalle quebrado en varias escalas.
+  - Hay dos escalas de celdas de Voronoi: 2,5 u y 0,8 u.
+  - Cada celda cuyo centro (corrido ±15 %) queda a menos de 0,3 celdas
+    de una pared (no del piso de sedimento, el techo ni un bloque) define
+    un plano de fractura. La normal es la de la pared (de diferencias del
+    SDF de base) girada hasta 25°, primero hacia el plano del estrato o
+    el polo de una familia de diaclasas y después un poco al azar.
+  - Esa celda da una losa convexa: el plano del frente y dos pares de
+    planos de costado, todo como max de planos (1-Lipschitz, |∇| = 1).
+    - Semilados de 0,5–0,65 celdas: las losas vecinas se pisan y sus
+      planos se cortan en aristas, como roca partida. Con 0,3–0,45 quedaban
+      como baldosas sueltas pegadas a la pared.
+    - Losa de roca: el frente sobresale 0,05–0,18 celdas y se compone con
+      max.
+    - Hueco: el fondo se mete 0,15–0,45 celdas y se compone con min. Se
+      retrae el 45 % de las celdas grandes y el 20 % de las chicas; de ahí
+      salen los nichos y entrantes.
+  - Cada punto mira las 2 × 2 × 2 celdas cuyos centros lo rodean, por
+    escala; más lejos de la pared que 1,2 celdas no mira esa escala. Las
+    celdas se arman una vez y se guardan.
+- **Sacados** (se leían blandos): la media caña del techo, que parecía
+  una sábana colgada; los contrafuertes y nichos de cajas redondeadas,
+  que parecían cojines de sillón.
 - **Bloques:** del color de la roca del techo y medio enterrados (§4.1).
-- **Fotos:** `etapa_irregular/` contra `etapa2b/` y `etapa3/`.
+- **Números con facetas:**
+  - |∇| entre 0,9 y 1,1: 99,7 % en el tubo y 99,6 % en la cerradura;
+  - 1,75 µs por punto el tubo y 3,7 µs la cerradura (la prueba de costo
+    falla si corre junto con un render: medir solo).
+- **La malla:** el trazador también tira rayos contra la malla de picado
+  como en el juego (surface nets sobre una rejilla de 0,5 u, caras
+  planas), además de contra el SDF exacto. El dueño ve la malla, así que
+  se juzga con la malla (`malla_*.png`).
+- **Fotos:** `etapa_irregular/` (primera versión, con cajas redondeadas) y
+  `etapa_facetas/` (roca quebrada, con las vistas de malla).
 
 ## 5. Bocas
 

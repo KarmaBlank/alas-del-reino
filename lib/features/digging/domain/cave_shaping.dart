@@ -74,31 +74,206 @@ double capEnds(double d, double over) {
   return math.min(math.max(d, over), 0.0) + math.sqrt(ox * ox + oy * oy);
 }
 
-/// Una caja de esquinas redondas en el mundo: un nicho (aire) o un
-/// contrafuerte (roca) en la pared. Exacta.
-class RoundedBox {
-  RoundedBox(this.c, this.axes, this.half, this.radius, this.along);
+/// Roca quebrada por planos de Voronoi (`cuevas_v3.md` §4.3): en celdas de
+/// [scales] u, cada celda cerca de una pared define un plano de fractura
+/// (la normal de la pared ± 25°, con sesgo hacia los planos de [bias]: el
+/// estrato y las diaclasas) y una losa convexa de roca que sobresale de la
+/// pared (o, en las que se retraen, un hueco que se mete en ella).
+///
+/// Cada losa es un max de distancias a planos (1-Lipschitz, |∇| = 1), y
+/// se compone con max (roca) y min (hueco): el SDF sigue sano y da caras
+/// planas y aristas vivas, como roca partida. Cada punto mira solo las
+/// 2 × 2 × 2 celdas cuyos centros lo rodean, por escala.
+class FacetRock {
+  FacetRock({
+    required this.seed,
+    required this.base,
+    required this.isWall,
+    required this.bias,
+    this.scales = const [2.5, 0.8],
+    this.recessShare = const [0.45, 0.2],
+  });
 
-  final (double, double, double) c;
-  final List<(double, double, double)> axes;
-  final (double, double, double) half;
-  final double radius;
+  final int seed;
 
-  /// Dónde cae a lo largo del pasillo (para descartar rápido) y su
-  /// semidiagonal.
-  final double along;
-  double get reach =>
-      math.sqrt(half.$1 * half.$1 + half.$2 * half.$2 + half.$3 * half.$3);
+  /// El SDF sin facetas (negativo en el aire).
+  final double Function(double x, double y, double z) base;
 
-  double distance(double px, double py, double pz) {
-    final qx = px - c.$1, qy = py - c.$2, qz = pz - c.$3;
-    final (u1, u2, u3) = (axes[0], axes[1], axes[2]);
-    final x = (qx * u1.$1 + qy * u1.$2 + qz * u1.$3).abs() - half.$1 + radius;
-    final y = (qx * u2.$1 + qy * u2.$2 + qz * u2.$3).abs() - half.$2 + radius;
-    final z = (qx * u3.$1 + qy * u3.$2 + qz * u3.$3).abs() - half.$3 + radius;
-    final ox = math.max(x, 0.0), oy = math.max(y, 0.0), oz = math.max(z, 0.0);
-    return math.sqrt(ox * ox + oy * oy + oz * oz) +
-        math.min(math.max(x, math.max(y, z)), 0.0) -
-        radius;
+  /// Si el punto (en la superficie) es pared: ni piso de sedimento, ni
+  /// techo, ni bloque.
+  final bool Function(double x, double y, double z) isWall;
+
+  /// Las normales preferidas de los planos de fractura (unitarias): el
+  /// estrato y los polos de las familias de diaclasas.
+  final List<(double, double, double)> bias;
+
+  final List<double> scales, recessShare;
+
+  /// Cuánto puede cambiar el SDF por las facetas: más lejos de la pared
+  /// que esto no se miran las celdas.
+  double get reach => scales.first * 1.2;
+
+  final _cells = <int, _Facet?>{};
+
+  /// Cuántas celdas se armaron (para medir).
+  int get cellCount => _cells.length;
+
+  /// El SDF facetado a partir del de base [d] en (x, y, z), y si ganó una
+  /// faceta (entonces es pared).
+  ({double distance, bool facet}) apply(double x, double y, double z, double d) {
+    if (d.abs() > reach) return (distance: d, facet: false);
+    var rock = d;
+    var carve = double.infinity;
+    for (var si = 0; si < scales.length; si++) {
+      final sc = scales[si];
+      // Una losa no llega más lejos que 1,2 veces su celda de la pared.
+      if (d.abs() > sc * 1.2) continue;
+      final u = x / sc - 0.5, v = y / sc - 0.5, w = z / sc - 0.5;
+      final i0 = u.floor(), j0 = v.floor(), k0 = w.floor();
+      for (var c = 0; c < 8; c++) {
+        final f = _cell(si, i0 + (c & 1), j0 + ((c >> 1) & 1), k0 + (c >> 2));
+        if (f == null) continue;
+        final e = f.distance(x, y, z);
+        if (f.recess) {
+          if (e < carve) carve = e;
+        } else if (-e > rock) {
+          rock = -e;
+        }
+      }
+    }
+    final out = math.min(rock, carve);
+    return (distance: out, facet: out != d);
   }
+
+  _Facet? _cell(int si, int i, int j, int k) {
+    final key = ((((si * 2097152) + (i & 0x1FFFFF)) * 2097152) +
+            (j & 0x1FFFFF)) *
+        2097152 +
+        (k & 0x1FFFFF);
+    final hit = _cells[key];
+    if (hit != null || _cells.containsKey(key)) return hit;
+    final f = _build(si, i, j, k);
+    _cells[key] = f;
+    return f;
+  }
+
+  _Facet? _build(int si, int i, int j, int k) {
+    final sc = scales[si];
+    var h = _mix(_mix(_mix(_mix(seed, si + 1), i), j), k);
+    double next() {
+      h = _mix(h, 0x9E37);
+      return (h & 0xFFFFF) / 0x100000;
+    }
+
+    // El centro, corrido dentro de la celda.
+    final cx = (i + 0.5 + (next() - 0.5) * 0.3) * sc;
+    final cy = (j + 0.5 + (next() - 0.5) * 0.3) * sc;
+    final cz = (k + 0.5 + (next() - 0.5) * 0.3) * sc;
+    final d0 = base(cx, cy, cz);
+    if (d0.abs() > 0.3 * sc) return null;
+    // La normal de la pared (hacia la roca) y el punto de la superficie.
+    const e = 0.05;
+    var gx = base(cx + e, cy, cz) - base(cx - e, cy, cz);
+    var gy = base(cx, cy + e, cz) - base(cx, cy - e, cz);
+    var gz = base(cx, cy, cz + e) - base(cx, cy, cz - e);
+    final gl = math.sqrt(gx * gx + gy * gy + gz * gz);
+    if (gl < 1e-6) return null;
+    gx /= gl;
+    gy /= gl;
+    gz /= gl;
+    final px = cx - gx * d0, py = cy - gy * d0, pz = cz - gz * d0;
+    if (!isWall(px, py, pz)) return null;
+    // La normal de la faceta (hacia el aire): la de la pared girada hasta
+    // 25°, primero hacia un plano preferido y después un poco al azar.
+    var m = (-gx, -gy, -gz);
+    var b = bias[(next() * bias.length).floor() % bias.length];
+    if (_dot(b, m) < 0) b = (-b.$1, -b.$2, -b.$3);
+    m = _towards(m, b, (0.25 + 0.75 * next()) * _maxTilt);
+    final r = _unit((next() - 0.5, next() - 0.5, next() - 0.5));
+    final tilt = _maxTilt - _angle(m, (-gx, -gy, -gz));
+    if (tilt > 0) m = _towards(m, r, next() * math.min(tilt, 0.2));
+    // Dos direcciones de costado, giradas al azar alrededor de m.
+    final ref = m.$3.abs() < 0.9 ? (0.0, 0.0, 1.0) : (1.0, 0.0, 0.0);
+    final t1 = _unit(_cross(m, ref));
+    final t2 = _cross(m, t1);
+    final recess = next() < recessShare[si];
+    // Semilados de 0,5–0,65 celdas: las losas vecinas se pisan y sus
+    // planos se cortan en aristas (como la roca partida), en vez de quedar
+    // como baldosas sueltas pegadas a la pared.
+    final half1 = sc * (0.5 + 0.15 * next());
+    final half2 = sc * (0.5 + 0.15 * next());
+    // Losa de roca: el frente sobresale 0,05–0,18 de la celda; hueco: el
+    // fondo se mete 0,15–0,45.
+    final front = recess
+        ? -sc * (0.15 + 0.3 * next())
+        : sc * (0.05 + 0.13 * next());
+    return _Facet((px, py, pz), m, t1, t2, half1, half2, front,
+        sc * 0.3, recess);
+  }
+
+  static const _maxTilt = 25 * math.pi / 180;
+}
+
+class _Facet {
+  _Facet(this.c, this.m, this.t1, this.t2, this.half1, this.half2, this.front,
+      this.depth, this.recess);
+
+  final (double, double, double) c, m, t1, t2;
+  final double half1, half2, front, depth;
+  final bool recess;
+
+  /// La distancia (positiva afuera) a la losa: roca detrás del plano del
+  /// frente; hueco delante del plano del fondo. Max de planos.
+  double distance(double x, double y, double z) {
+    final dx = x - c.$1, dy = y - c.$2, dz = z - c.$3;
+    final a = dx * m.$1 + dy * m.$2 + dz * m.$3;
+    final s1 = (dx * t1.$1 + dy * t1.$2 + dz * t1.$3).abs() - half1;
+    final s2 = (dx * t2.$1 + dy * t2.$2 + dz * t2.$3).abs() - half2;
+    final along = recess
+        // Hueco: del fondo (front < 0) hasta [depth] afuera de la pared.
+        ? math.max(front - a, a - depth)
+        // Roca: del frente hasta [depth] adentro de la pared.
+        : math.max(a - front, -a - depth);
+    return math.max(along, math.max(s1, s2));
+  }
+}
+
+int _mix(int a, int b) {
+  var h = (a * 0x2C1B3C6D + b * 0x297A2D39) & 0x7FFFFFFF;
+  h ^= h >> 15;
+  h = (h * 0x2C1B3C6D) & 0x7FFFFFFF;
+  h ^= h >> 13;
+  return h;
+}
+
+double _dot((double, double, double) a, (double, double, double) b) =>
+    a.$1 * b.$1 + a.$2 * b.$2 + a.$3 * b.$3;
+
+(double, double, double) _cross(
+        (double, double, double) a, (double, double, double) b) =>
+    (
+      a.$2 * b.$3 - a.$3 * b.$2,
+      a.$3 * b.$1 - a.$1 * b.$3,
+      a.$1 * b.$2 - a.$2 * b.$1,
+    );
+
+(double, double, double) _unit((double, double, double) a) {
+  final l = math.sqrt(_dot(a, a));
+  return l < 1e-9 ? (0.0, 0.0, 1.0) : (a.$1 / l, a.$2 / l, a.$3 / l);
+}
+
+double _angle((double, double, double) a, (double, double, double) b) =>
+    math.acos(_dot(a, b).clamp(-1.0, 1.0));
+
+/// Gira [a] hacia [b] hasta [max] radianes (sin pasarse de [b]).
+(double, double, double) _towards(
+    (double, double, double) a, (double, double, double) b, double max) {
+  final ang = _angle(a, b);
+  if (ang < 1e-6) return a;
+  final t = math.min(max, ang);
+  // Componente de b ⟂ a.
+  final k = _dot(a, b);
+  final p = _unit((b.$1 - a.$1 * k, b.$2 - a.$2 * k, b.$3 - a.$3 * k));
+  final c = math.cos(t), s = math.sin(t);
+  return _unit((a.$1 * c + p.$1 * s, a.$2 * c + p.$2 * s, a.$3 * c + p.$3 * s));
 }

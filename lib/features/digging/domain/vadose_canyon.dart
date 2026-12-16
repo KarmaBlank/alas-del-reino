@@ -168,10 +168,21 @@ class KeyholeCave {
             b.half.$1 + b.half.$2 + b.half.$3)
           b,
     ];
+    final g = gallery.geology;
+    facets = FacetRock(
+      seed: g.seed * 977 + 31,
+      base: (x, y, z) => evaluateBase(x, y, z).distance,
+      isWall: (x, y, z) =>
+          evaluateBase(x, y, z).surface == GallerySurface.wall,
+      bias: [gallery.normal, for (final f in g.families) f.pole],
+    );
   }
 
   final PhreaticGallery gallery;
   final VadoseCanyon canyon;
+
+  /// La roca quebrada de las paredes del tubo y del cañón (§4.3).
+  late final FacetRock facets;
   late final List<FallenBlock> _blocks;
 
   /// El radio del labio donde el cañón corta el piso del tubo (u).
@@ -187,8 +198,17 @@ class KeyholeCave {
 
   ({double distance, GallerySurface surface}) evaluate(
       double px, double py, double pz) {
+    final b = evaluateBase(px, py, pz);
+    if (b.surface == GallerySurface.block) return b;
+    final f = facets.apply(px, py, pz, b.distance);
+    return f.facet ? (distance: f.distance, surface: GallerySurface.wall) : b;
+  }
+
+  /// La cerradura sin facetas.
+  ({double distance, GallerySurface surface}) evaluateBase(
+      double px, double py, double pz) {
     final at = gallery.coords(px, py, pz);
-    final t = gallery.evaluate(px, py, pz, only: _blocks, at: at);
+    final t = gallery.evaluateBase(px, py, pz, only: _blocks, at: at);
     final c = canyon.evaluate(px, py, pz, at: at);
     // Un bloque del tubo es roca: si el punto está en un bloque, manda.
     if (t.surface == GallerySurface.block && t.distance > 0) return t;

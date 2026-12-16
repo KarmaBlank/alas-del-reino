@@ -102,8 +102,8 @@ class PhreaticGallery {
         phase: next() * 2 * math.pi,
       ),
     ]);
-    roofRadius = between(0.4, 0.6);
-    floorRadius = between(0.5, 0.8);
+    roofRadius = between(0.3, 0.4);
+    floorRadius = between(0.35, 0.5);
     dir = (math.cos(heading), math.sin(heading));
 
     // El eje para dibujar y probar: un punto cada [step] u.
@@ -119,15 +119,17 @@ class PhreaticGallery {
         }(),
     ];
     blocks = _fallenBlocks();
-    _wallFeatures(next);
-    // La media caña del techo: a lo largo de una diaclasa, en un tramo.
-    channel = (
-      lateral: between(-0.4, 0.4) * baseWidth / 2,
-      radius: between(0.3, 0.55),
-      from: between(-length / 2, 0),
-      to: between(5, length / 2),
+    facets = FacetRock(
+      seed: g.seed * 977 + id * 13 + 5,
+      base: (x, y, z) => evaluateBase(x, y, z).distance,
+      isWall: (x, y, z) =>
+          evaluateBase(x, y, z).surface == GallerySurface.wall,
+      bias: [normal, for (final f in g.families) f.pole],
     );
   }
+
+  /// La roca quebrada de las paredes (§4.3).
+  late final FacetRock facets;
 
   // Constantes del spec (§4).
   static const minWidth = 3.0, maxWidth = 6.0;
@@ -156,7 +158,8 @@ class PhreaticGallery {
   static const blockMin = 0.15, blockMax = 0.45;
 
   /// El ancho cambia ±[widthShare] despacio (onda [widthWave] u); los
-  /// cambios cortos (3–5 u) los dan los nichos y contrafuertes. Juntos, ±35 %.
+  /// cambios cortos los dan las celdas de roca quebrada que se retraen o
+  /// sobresalen ([FacetRock]).
   static const widthWave = 16.0, widthShare = 0.2;
   static const wallWave = 9.0, wallIrregularity = 0.1, wallStretch = 5.0;
 
@@ -164,9 +167,6 @@ class PhreaticGallery {
   /// [bedSwing] u (onda [bedWave] u): la pared no queda a plomo.
   static const bedSwing = 0.12, bedWave = 7.0;
 
-  /// Nichos (aire) y contrafuertes (roca) en las paredes, uno cada
-  /// [featureMin]–[featureMax] u, alternando lados al azar.
-  static const featureMin = 2.5, featureMax = 5.0, nicheShare = 0.55;
 
   final CaveGeology geology;
   final double length;
@@ -197,12 +197,6 @@ class PhreaticGallery {
   /// Radios de las esquinas techo-pared y piso-pared.
   late final double roofRadius, floorRadius;
 
-  /// Nichos y contrafuertes.
-  final List<RoundedBox> niches = [], buttresses = [];
-
-  /// La media caña del techo: dónde (de costado), su radio y el tramo.
-  late final ({double lateral, double radius, double from, double to})
-      channel;
 
   /// Los bloques caídos: centro, ejes (en el mundo), semilados y su
   /// posición a lo largo del rumbo (para descartar rápido).
@@ -240,39 +234,6 @@ class PhreaticGallery {
     }
 
     return (p: p, tangent: world(ta, tb), side: world(na, nb));
-  }
-
-  /// Los nichos y contrafuertes de las paredes (`cuevas_v3.md` §4.3).
-  void _wallFeatures(double Function() next) {
-    var x = -length / 2 + 2 + next() * featureMax;
-    while (x < length / 2 - 2) {
-      final sideSign = next() < 0.5 ? -1.0 : 1.0;
-      final w = 0.5 * widthAt(x + length / 2);
-      final hh = ratio * 2 * w;
-      final floorT = -floorDepth * hh;
-      if (next() < nicheShare) {
-        // Nicho: se mete 0,5–1,8 u en la roca, en un tramo de 1,6–4,4 u.
-        final hd = 0.5 + next() * 0.7;
-        final hl = 0.8 + next() * 1.4;
-        final hv = math.min((0.3 + next() * 0.15) * -floorT, -floorT / 2 - 0.15);
-        final tm = floorT / 2 + (next() - 0.5) * (-floorT / 2 - hv) * 2 * 0.8;
-        final at = onCurve(x, sideSign * (w + hd * 0.6), tm);
-        niches.add(RoundedBox(at.p, [at.tangent, at.side, normal],
-            (hl, hd, hv), math.min(0.25, 0.9 * math.min(hd, hv)), x));
-      } else {
-        // Contrafuerte: una costilla de roca que sale 0,3–0,8 u (≤ 30 % del
-        // semiancho) de la pared, de piso a techo, angosta y de aristas
-        // casi vivas (las anchas y redondas se leían como almohadones).
-        final out = math.min(0.3 + next() * 0.5, 0.3 * w);
-        const hd = 1.0;
-        final hl = 0.3 + next() * 0.45;
-        final hv = -floorT / 2 + 0.6;
-        final at = onCurve(x, sideSign * (w + hd - out), floorT / 2);
-        buttresses.add(RoundedBox(at.p, [at.tangent, at.side, normal],
-            (hl, hd, hv), 0.12, x));
-      }
-      x += featureMin + next() * (featureMax - featureMin);
-    }
   }
 
   /// Un punto del mundo a [a] a lo largo, [b] de costado y [t] desde el
@@ -428,7 +389,20 @@ class PhreaticGallery {
 
   /// La distancia y la superficie. [only]: los bloques a usar (por defecto
   /// todos; una cerradura saca los que caerían sobre el cañón).
+  /// La galería con la roca quebrada (§4.3): [evaluateBase] más las
+  /// facetas. Un bloque caído no se faceta (ya es partido).
   ({double distance, GallerySurface surface}) evaluate(
+      double px, double py, double pz) {
+    final b = evaluateBase(px, py, pz);
+    if (b.surface == GallerySurface.block) return b;
+    final f = facets.apply(px, py, pz, b.distance);
+    return f.facet
+        ? (distance: f.distance, surface: GallerySurface.wall)
+        : b;
+  }
+
+  /// La galería sin facetas: la sección, las láminas y los bloques.
+  ({double distance, GallerySurface surface}) evaluateBase(
       double px, double py, double pz,
       {List<FallenBlock>? only, GalleryCoords? at}) {
     final c0 = at ?? coords(px, py, pz);
@@ -466,36 +440,6 @@ class PhreaticGallery {
       kind = t > floorT - 0.3 * hh && s < wall
           ? GallerySurface.sediment
           : GallerySurface.wall;
-    }
-
-    // La media caña del techo: un caño a lo largo de la curva, corrido de
-    // costado, con el centro en el plano del techo.
-    final ch = channel;
-    final cx = lat - ch.lateral;
-    var dc = math.sqrt(cx * cx + t * t) - ch.radius;
-    dc = capEnds(dc, (x - 0.5 * (ch.from + ch.to)).abs() - 0.5 * (ch.to - ch.from));
-    if (dc < d) {
-      d = dc;
-      kind = GallerySurface.roof;
-    }
-
-    // Nichos (aire): unión.
-    for (final b in niches) {
-      if ((b.along - x).abs() - b.reach > d) continue;
-      final e = b.distance(px, py, pz);
-      if (e < d) {
-        d = e;
-        kind = GallerySurface.wall;
-      }
-    }
-    // Contrafuertes (roca).
-    for (final b in buttresses) {
-      if ((b.along - x).abs() - b.reach > -d) continue;
-      final e = -b.distance(px, py, pz);
-      if (e > d) {
-        d = e;
-        kind = GallerySurface.wall;
-      }
     }
 
     // Bloques caídos.

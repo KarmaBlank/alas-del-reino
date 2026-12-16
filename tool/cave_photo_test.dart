@@ -79,6 +79,21 @@ void _photos(Directory out, int seed) {
   final hi = ks.axisFrame(-18);
   _write('${out.path}/cerradura_desde_arriba.png',
       ks.render(960, 540, hi.eye, hi.forward, hi.up, -0.6));
+  // La malla de picado (0,5 u, caras planas): lo que ve el dueño.
+  sw.reset();
+  final gm = _NetsMesh(scene.d, along.eye + along.forward * 12, 22);
+  final meshMs = sw.elapsedMilliseconds;
+  _write('${out.path}/malla_galeria_adentro.png',
+      scene.render(960, 540, along.eye, along.forward, along.up, 0.0, mesh: gm));
+  _write('${out.path}/malla_galeria_techo.png',
+      scene.render(960, 540, up.eye, up.forward, up.up, 0.55, mesh: gm));
+  final km = _NetsMesh(ks.d, hi.eye + hi.forward * 6, 18);
+  _write('${out.path}/malla_cerradura_desde_arriba.png',
+      ks.render(960, 540, hi.eye, hi.forward, hi.up, -0.6, mesh: km));
+  _write('${out.path}/malla_canon_adentro.png',
+      ks.render(960, 540, low.eye, low.forward, low.up, 0.15, mesh: km));
+  print('malla: ${gm.triangles} triángulos, $meshMs ms; '
+      'fotos de malla ${sw.elapsedMilliseconds} ms');
   print('cerradura adentro: ${sw.elapsedMilliseconds} ms; armar: $keyUs µs; '
       'cañón ${(2 * canyon.halfWidth).toStringAsFixed(2)} u de ancho, '
       '${canyon.depth.toStringAsFixed(2)} u bajo el tubo, serpenteo '
@@ -187,7 +202,8 @@ class _Scene {
 
   /// Adentro, con una linterna en el ojo. [pitch]: cuánto mirar arriba.
   Uint8List render(
-      int w, int h, Vector3 eye, Vector3 fwd, Vector3 up, double pitch) {
+      int w, int h, Vector3 eye, Vector3 fwd, Vector3 up, double pitch,
+      {_NetsMesh? mesh}) {
     final f = (fwd + up * pitch)..normalize();
     final right = f.cross(up)..normalize();
     final u = right.cross(f)..normalize();
@@ -201,28 +217,42 @@ class _Scene {
         final dir = (f + right * sx + u * sy)..normalize();
         var t = 0.02;
         var hit = false;
-        var dist = 1.0;
-        for (var k = 0; k < 400 && t < 80; k++) {
-          dist = -d(eye + dir * t);
-          if (dist < 0.002 * t) {
+        Vector3? faceN;
+        if (mesh != null) {
+          // La malla de picado: el triángulo más cercano y su normal plana.
+          final m = mesh.cast(eye, dir, 80);
+          if (m != null) {
             hit = true;
-            break;
+            t = m.t;
+            faceN = m.n;
           }
-          t += dist * 0.9;
+        } else {
+          var dist = 1.0;
+          for (var k = 0; k < 400 && t < 80; k++) {
+            dist = -d(eye + dir * t);
+            if (dist < 0.002 * t) {
+              hit = true;
+              break;
+            }
+            t += dist * 0.9;
+          }
+          // Un rayo rasante (a lo largo del piso, junto al labio) se queda
+          // sin pasos pegado a la pared: es un choque, no el fondo negro.
+          if (!hit && t < 80 && dist < 0.05) hit = true;
         }
-        // Un rayo rasante (a lo largo del piso, junto al labio) se queda
-        // sin pasos pegado a la pared: es un choque, no el fondo negro.
-        if (!hit && t < 80 && dist < 0.05) hit = true;
         var c = Vector3(0.01, 0.012, 0.016);
         if (hit) {
-          // Refinar hasta la pared: si no, el sombreado depende de en qué
-          // paso se cortó el rayo y salen anillos.
-          for (var k = 0; k < 4; k++) {
-            t += -d(eye + dir * t);
+          if (faceN == null) {
+            // Refinar hasta la pared: si no, el sombreado depende de en qué
+            // paso se cortó el rayo y salen anillos.
+            for (var k = 0; k < 4; k++) {
+              t += -d(eye + dir * t);
+            }
           }
           final p = eye + dir * t;
-          final geomN = normal(p);
-          final nrm = rough(p, geomN);
+          final geomN = faceN ?? normal(p);
+          // En la malla, la cara plana tal cual (como en el juego).
+          final nrm = faceN ?? rough(p, geomN);
           final l = lamp - p;
           final ld = l.length;
           l.scale(1 / ld);
@@ -373,4 +403,195 @@ int _crc(List<int> data) {
     c = _crcTable[(c ^ b) & 0xFF] ^ (c >> 8);
   }
   return c ^ 0xFFFFFFFF;
+}
+
+/// La malla de picado como en el juego (`picar.md` §5): surface nets sobre
+/// una rejilla de [h] u del SDF, con caras planas. Los triángulos van en
+/// cubetas de 1 u para tirar rayos.
+class _NetsMesh {
+  _NetsMesh(double Function(Vector3) f, Vector3 center, double half) {
+    n = (2 * half / h).ceil() + 1;
+    origin = center - Vector3.all(half);
+    final v = Float64List(n * n * n);
+    for (var k = 0; k < n; k++) {
+      for (var j = 0; j < n; j++) {
+        for (var i = 0; i < n; i++) {
+          v[(k * n + j) * n + i] =
+              f(origin + Vector3(i * h, j * h, k * h));
+        }
+      }
+    }
+    // Un vértice por celda con cambio de signo: el promedio de los cortes
+    // en sus aristas.
+    final m = n - 1;
+    final vert = Int32List(m * m * m)..fillRange(0, m * m * m, -1);
+    const corners = [
+      [0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0],
+      [0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1],
+    ];
+    const edges = [
+      [0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3],
+      [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7],
+    ];
+    double at(int i, int j, int k) => v[(k * n + j) * n + i];
+    for (var k = 0; k < m; k++) {
+      for (var j = 0; j < m; j++) {
+        for (var i = 0; i < m; i++) {
+          final c = [
+            for (final q in corners) at(i + q[0], j + q[1], k + q[2]),
+          ];
+          var neg = 0;
+          for (final x in c) {
+            if (x < 0) neg++;
+          }
+          if (neg == 0 || neg == 8) continue;
+          final sum = Vector3.zero();
+          var cnt = 0;
+          for (final e in edges) {
+            final a = c[e[0]], b = c[e[1]];
+            if ((a < 0) == (b < 0)) continue;
+            final t = a / (a - b);
+            final pa = corners[e[0]], pb = corners[e[1]];
+            sum.add(Vector3(pa[0] + (pb[0] - pa[0]) * t,
+                pa[1] + (pb[1] - pa[1]) * t, pa[2] + (pb[2] - pa[2]) * t));
+            cnt++;
+          }
+          vert[(k * m + j) * m + i] = pos.length;
+          pos.add(origin +
+              (Vector3(i.toDouble(), j.toDouble(), k.toDouble()) +
+                      sum / cnt.toDouble()) *
+                  h);
+        }
+      }
+    }
+    int cell(int i, int j, int k) => vert[(k * m + j) * m + i];
+    void quad(int a, int b, int c, int d, bool flip) {
+      if (a < 0 || b < 0 || c < 0 || d < 0) return;
+      if (flip) {
+        tris.addAll([a, c, b, a, d, c]);
+      } else {
+        tris.addAll([a, b, c, a, c, d]);
+      }
+    }
+
+    // Una cara por arista de la rejilla con cambio de signo, entre las 4
+    // celdas que la comparten.
+    for (var k = 1; k < m; k++) {
+      for (var j = 1; j < m; j++) {
+        for (var i = 0; i < m; i++) {
+          final a = at(i, j, k), b = at(i + 1, j, k);
+          if ((a < 0) == (b < 0)) continue;
+          quad(cell(i, j - 1, k - 1), cell(i, j, k - 1), cell(i, j, k),
+              cell(i, j - 1, k), a < 0);
+        }
+      }
+    }
+    for (var k = 1; k < m; k++) {
+      for (var j = 0; j < m; j++) {
+        for (var i = 1; i < m; i++) {
+          final a = at(i, j, k), b = at(i, j + 1, k);
+          if ((a < 0) == (b < 0)) continue;
+          quad(cell(i - 1, j, k - 1), cell(i - 1, j, k), cell(i, j, k),
+              cell(i, j, k - 1), a < 0);
+        }
+      }
+    }
+    for (var k = 0; k < m; k++) {
+      for (var j = 1; j < m; j++) {
+        for (var i = 1; i < m; i++) {
+          final a = at(i, j, k), b = at(i, j, k + 1);
+          if ((a < 0) == (b < 0)) continue;
+          quad(cell(i - 1, j - 1, k), cell(i, j - 1, k), cell(i, j, k),
+              cell(i - 1, j, k), a < 0);
+        }
+      }
+    }
+    // Cubetas.
+    nb = (2 * half / bucket).ceil() + 1;
+    buckets = List.generate(nb * nb * nb, (_) => <int>[]);
+    for (var t = 0; t < tris.length; t += 3) {
+      final a = pos[tris[t]], b = pos[tris[t + 1]], c = pos[tris[t + 2]];
+      final lo = Vector3(math.min(a.x, math.min(b.x, c.x)),
+          math.min(a.y, math.min(b.y, c.y)), math.min(a.z, math.min(b.z, c.z)));
+      final hi = Vector3(math.max(a.x, math.max(b.x, c.x)),
+          math.max(a.y, math.max(b.y, c.y)), math.max(a.z, math.max(b.z, c.z)));
+      int bi(double x, double o) =>
+          ((x - o) / bucket).floor().clamp(0, nb - 1);
+      for (var k = bi(lo.z, origin.z); k <= bi(hi.z, origin.z); k++) {
+        for (var j = bi(lo.y, origin.y); j <= bi(hi.y, origin.y); j++) {
+          for (var i = bi(lo.x, origin.x); i <= bi(hi.x, origin.x); i++) {
+            buckets[(k * nb + j) * nb + i].add(t);
+          }
+        }
+      }
+    }
+  }
+
+  /// El paso de la rejilla de picado (u).
+  static const h = 0.5;
+  static const bucket = 1.0;
+  late final int n, nb;
+  late final Vector3 origin;
+  final pos = <Vector3>[];
+  final tris = <int>[];
+  late final List<List<int>> buckets;
+
+  int get triangles => tris.length ~/ 3;
+
+  /// El primer triángulo que corta el rayo, su distancia y su normal plana
+  /// (hacia el ojo).
+  ({double t, Vector3 n})? cast(Vector3 eye, Vector3 dir, double maxT) {
+    // DDA por las cubetas (Amanatides y Woo).
+    final rel = (eye - origin) / bucket;
+    var i = rel.x.floor(), j = rel.y.floor(), k = rel.z.floor();
+    if (i < 0 || j < 0 || k < 0 || i >= nb || j >= nb || k >= nb) return null;
+    final si = dir.x > 0 ? 1 : -1, sj = dir.y > 0 ? 1 : -1, sk = dir.z > 0 ? 1 : -1;
+    double next(double r, int c, double d) =>
+        d == 0 ? double.infinity : ((d > 0 ? c + 1 : c) - r) / d * bucket;
+    var tx = next(rel.x, i, dir.x), ty = next(rel.y, j, dir.y), tz = next(rel.z, k, dir.z);
+    final dx = dir.x == 0 ? double.infinity : bucket / dir.x.abs();
+    final dy = dir.y == 0 ? double.infinity : bucket / dir.y.abs();
+    final dz = dir.z == 0 ? double.infinity : bucket / dir.z.abs();
+    var best = double.infinity;
+    Vector3? bestN;
+    var tCell = 0.0;
+    while (tCell < maxT) {
+      for (final t in buckets[(k * nb + j) * nb + i]) {
+        final a = pos[tris[t]], b = pos[tris[t + 1]], c = pos[tris[t + 2]];
+        final e1 = b - a, e2 = c - a;
+        final pv = dir.cross(e2);
+        final det = e1.dot(pv);
+        if (det.abs() < 1e-12) continue;
+        final inv = 1 / det;
+        final tv = eye - a;
+        final u = tv.dot(pv) * inv;
+        if (u < 0 || u > 1) continue;
+        final qv = tv.cross(e1);
+        final v = dir.dot(qv) * inv;
+        if (v < 0 || u + v > 1) continue;
+        final tt = e2.dot(qv) * inv;
+        if (tt > 1e-4 && tt < best) {
+          best = tt;
+          bestN = e1.cross(e2)..normalize();
+        }
+      }
+      final exit = math.min(tx, math.min(ty, tz));
+      if (best <= exit) break;
+      tCell = exit;
+      if (tx <= ty && tx <= tz) {
+        i += si;
+        tx += dx;
+      } else if (ty <= tz) {
+        j += sj;
+        ty += dy;
+      } else {
+        k += sk;
+        tz += dz;
+      }
+      if (i < 0 || j < 0 || k < 0 || i >= nb || j >= nb || k >= nb) break;
+    }
+    if (bestN == null) return null;
+    if (bestN.dot(dir) > 0) bestN.negate();
+    return (t: best, n: bestN);
+  }
 }

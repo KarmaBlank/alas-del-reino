@@ -47,14 +47,7 @@ void main() {
     // Sobre el eje, subiendo desde el aire: la pared está donde la altura
     // estratigráfica llega al techo (± 0,05 u).
     var worst = 0.0;
-    var i = 0;
     for (final (ax, ay) in gal.axis.skip(2).take(gal.axis.length - 4)) {
-      // Donde pasa la media caña, el techo sube a propósito.
-      final x = -gal.length / 2 + (i++ + 2) * PhreaticGallery.step;
-      final ch = gal.channel;
-      if (x > ch.from - 1 && x < ch.to + 1 && ch.lateral.abs() < ch.radius + 0.6) {
-        continue;
-      }
       final top = toCeiling(ax, ay);
       var up = top - 0.3;
       var p = world(ax, ay, up);
