@@ -110,18 +110,11 @@ class _Scene {
   /// Un punto del eje a [v] u del medio, a media altura de la galería, con
   /// su dirección.
   ({Vector3 eye, Vector3 forward, Vector3 up}) axisFrame(double v) {
-    final a = gal.axis;
-    final mid = a.length ~/ 2;
-    final i = (mid + v / PhreaticGallery.step).round().clamp(0, a.length - 2);
-    final (x, y) = a[i];
-    final (x2, y2) = a[i + 1];
-    var p = o + e1 * x + e2 * y;
-    p += n * (gal.ceiling - geo.strataHeight(p.x, p.y, p.z));
-    // Bajar del techo a un tercio del alto.
-    final h = gal.ratio * gal.widthAt(0);
-    p -= n * (h * 0.4);
-    final f = (e1 * (x2 - x) + e2 * (y2 - y))..normalize();
-    return (eye: p, forward: f, up: n.clone());
+    // Sobre la curva del eje, a un 40 % del alto bajo el techo.
+    final h = gal.ratio * gal.widthAt(v + gal.length / 2);
+    final at = gal.onCurve(v, 0, -h * 0.4);
+    final f = Vector3(at.tangent.$1, at.tangent.$2, at.tangent.$3)..normalize();
+    return (eye: Vector3(at.p.$1, at.p.$2, at.p.$3), forward: f, up: n.clone());
   }
 
   /// Un ojo en el cañón a [v] u del medio y [up] u sobre su fondo, en el
@@ -129,17 +122,9 @@ class _Scene {
   ({Vector3 eye, Vector3 forward, Vector3 up}) canyonEye(
       VadoseCanyon c, double v, double up) {
     final f = axisFrame(v);
-    final side = f.forward.cross(f.up)..normalize();
-    final a = v;
     Vector3 level(double b) {
-      var p = o +
-          (e1 * gal.dir.$1 + e2 * gal.dir.$2) * a +
-          (e1 * -gal.dir.$2 + e2 * gal.dir.$1) * b;
-      for (var i = 0; i < 2; i++) {
-        p += n *
-            (gal.ceiling + c.floorAt(a) + up - geo.strataHeight(p.x, p.y, p.z));
-      }
-      return p;
+      final q = gal.onCurve(v, b, c.floorAt(v) + up).p;
+      return Vector3(q.$1, q.$2, q.$3);
     }
 
     var sum = 0.0, k = 0;
@@ -151,7 +136,6 @@ class _Scene {
       }
     }
     final eye = level(k == 0 ? 0 : sum / k);
-    side.normalize();
     return (eye: eye, forward: f.forward, up: f.up);
   }
 
@@ -175,7 +159,7 @@ class _Scene {
         } else if (surf(p) == GallerySurface.sediment) {
           c = Vector3(0.24, 0.19, 0.14);
         } else if (surf(p) == GallerySurface.block) {
-          c = Vector3(0.42, 0.39, 0.33);
+          c = blockColor(p);
         } else {
           c = rock(p);
           // La pared, una línea clara de 1 px.
@@ -217,14 +201,18 @@ class _Scene {
         final dir = (f + right * sx + u * sy)..normalize();
         var t = 0.02;
         var hit = false;
-        for (var k = 0; k < 160 && t < 80; k++) {
-          final dist = -d(eye + dir * t);
+        var dist = 1.0;
+        for (var k = 0; k < 400 && t < 80; k++) {
+          dist = -d(eye + dir * t);
           if (dist < 0.002 * t) {
             hit = true;
             break;
           }
           t += dist * 0.9;
         }
+        // Un rayo rasante (a lo largo del piso, junto al labio) se queda
+        // sin pasos pegado a la pared: es un choque, no el fondo negro.
+        if (!hit && t < 80 && dist < 0.05) hit = true;
         var c = Vector3(0.01, 0.012, 0.016);
         if (hit) {
           // Refinar hasta la pared: si no, el sombreado depende de en qué
@@ -260,13 +248,19 @@ class _Scene {
         final v = 0.85 + 0.3 * _grain.getNoise3(p.x * 3, p.y * 3, p.z * 3);
         return Vector3(0.24, 0.19, 0.14) * v;
       case GallerySurface.block:
-        // Del estrato duro del techo: caliza clara.
-        return Vector3(0.42, 0.39, 0.33);
+        return blockColor(p);
       default:
         // Un poco adentro de la roca: el techo es el borde del estrato y se
         // tiene que ver duro, no la línea del borde.
         return rock(p - nrm * 0.06);
     }
+  }
+
+  /// Los bloques: de la roca del techo de donde cayeron (el estrato
+  /// duro), con el mismo grano; un poco más oscuros por el polvo.
+  Vector3 blockColor(Vector3 p) {
+    final v = 0.88 + 0.16 * _grain.getNoise3(p.x * 2, p.y * 2, p.z * 2);
+    return Vector3(0.62, 0.57, 0.47) * (0.9 * v);
   }
 
   /// La rugosidad de la roca, solo en el sombreado (`cuevas_v3.md` §4.1):

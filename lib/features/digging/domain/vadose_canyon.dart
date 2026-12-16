@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter_scene/noise.dart';
 
+import 'cave_shaping.dart';
 import 'phreatic_gallery.dart';
 
 /// Un cañón vadoso (`cuevas_v3.md` §4, etapa 3): cuando el nivel del agua
@@ -51,7 +52,10 @@ class VadoseCanyon {
     growth = math.max(0.01, amplitude * (1 - startShare) / growthSlope);
     _width = FastNoiseLite(seed: g.seed * 523 + id * 11 + 1)
       ..noiseType = NoiseType.openSimplex2
-      ..frequency = 1 / 30;
+      ..frequency = 1 / 12;
+    _width2 = FastNoiseLite(seed: g.seed * 523 + id * 11 + 3)
+      ..noiseType = NoiseType.openSimplex2
+      ..frequency = 1 / 4;
     _wall = FastNoiseLite(seed: g.seed * 523 + id * 11 + 2)
       ..noiseType = NoiseType.openSimplex2
       ..frequency = 1 / 6;
@@ -73,13 +77,16 @@ class VadoseCanyon {
   /// Hasta dónde sube el cañón sobre el piso del tubo (u).
   static const topAbove = 0.5;
 
+  /// El radio de las esquinas del fondo (u).
+  static const floorRadius = 0.3;
+
   /// Un poco más corto que la galería en cada punta.
   static const endInset = 4.0;
 
   final PhreaticGallery gallery;
   late final List<({double k, double amp, double phase})> _waves;
   late final double amplitude, depth, halfWidth, growth, startShare;
-  late final FastNoiseLite _width, _wall;
+  late final FastNoiseLite _width, _width2, _wall;
 
   /// El corrimiento de costado del cañón a [a] u del medio y [z] u bajo el
   /// piso del tubo, y sus derivadas en a.
@@ -94,70 +101,58 @@ class VadoseCanyon {
       f1 += w.amp * w.k * cs;
       f2 -= w.amp * w.k * w.k * sn;
     }
-    final base = gallery.meanderAt(a);
-    final base1 = gallery.meanderAt(a + 0.5) - gallery.meanderAt(a - 0.5);
-    return (base + g * f, base1 + g * f1, g * f2);
+    final (b0, b1, b2) = gallery.meander.eval(a);
+    return (b0 + g * f, b1 + g * f1, b2 + g * f2);
   }
 
   /// El semiancho a [a] u del medio.
-  double widthAt(double a) => halfWidth * (1 + 0.25 * _width.getNoise2(a, 0));
+  /// Dos escalas: ±25 % en ~12 u y ±10 % en ~4 u.
+  double widthAt(double a) => halfWidth *
+      (1 + 0.25 * _width.getNoise2(a, 0) + 0.1 * _width2.getNoise2(a, 0));
 
   /// El piso del cañón, desde el techo del tubo (negativo).
   double floorAt(double a) => gallery.floorAt(a) - depth;
 
   /// La distancia de costado exacta en el nivel [z] al serpenteo (con
   /// signo), y dónde cae a lo largo.
-  ({double lateral, double along}) _nearest(double a, double b, double z) {
-    var x = a;
-    for (var i = 0; i < 6; i++) {
-      final (f, f1, f2) = _meander(x, z);
-      final g1 = (x - a) + (f - b) * f1;
-      final g2 = 1 + f1 * f1 + (f - b) * f2;
-      final step = g2 > 0.2 ? g1 / g2 : g1.sign * 0.5;
-      x -= step.clamp(-1.5, 1.5);
-      if (step.abs() < 1e-4) break;
-    }
-    final (f, f1, _) = _meander(x, z);
-    final dx = a - x, dy = b - f;
-    final d = math.sqrt(dx * dx + dy * dy);
-    // El signo: de qué lado de la curva (con la normal (−f′, 1)).
-    final sign = (dy - f1 * dx) < 0 ? -1.0 : 1.0;
-    return (lateral: sign * d, along: x);
-  }
+  ({double lateral, double along}) _nearest(double a, double b, double z) =>
+      Meander.nearest(a, b, (x) => _meander(x, z));
 
   double distance(double px, double py, double pz) =>
       evaluate(px, py, pz).distance;
 
-  /// La distancia y la superficie (pared o piso de cantos).
-  ({double distance, GallerySurface surface}) evaluate(
-      double px, double py, double pz) {
-    final l = gallery.local(px, py, pz);
-    final top = gallery.floorAt(l.a);
-    final bottom = floorAt(l.a);
+  /// La distancia y la superficie (pared o piso de cantos), y [slab]: la
+  /// distancia de costado a la pared (positiva en la roca), para el labio.
+  ({double distance, GallerySurface surface, double slab}) evaluate(
+      double px, double py, double pz,
+      {GalleryCoords? at}) {
+    final l = at ?? gallery.coords(px, py, pz);
+    final x0 = l.nearest.along;
+    final top = gallery.floorAt(x0);
+    final bottom = floorAt(x0);
     // El nivel: cuánto bajo el piso del tubo, recortado al cañón.
-    final tc = l.t.clamp(bottom, 0.0);
+    final tc = l.t.clamp(bottom, top + topAbove);
     final z = (top - tc).clamp(0.0, depth);
     final n = _nearest(l.a, l.b, z);
     final half = gallery.length / 2 - endInset;
-    final over = math.max(0.0, n.along.abs() - half);
-    final s = math.sqrt(n.lateral * n.lateral + over * over);
+    final s = n.lateral.abs();
     final side = n.lateral < 0 ? -1.0 : 1.0;
-    // Las láminas en escalón, como en la galería, apagadas donde el
-    // serpenteo todavía crece (ahí la pared ya se corre en vertical).
+    // Las láminas en escalón, como en la galería (corridas a lo largo),
+    // apagadas donde el serpenteo todavía crece.
     final fade = (z / growth).clamp(0.0, 1.0);
-    final w = widthAt(n.along) +
-        fade * recessShare * gallery.recessAt(tc + gallery.ceiling) +
-        0.08 * widthAt(n.along) * _wall.getNoise2(n.along, side * tc / 12);
-    var d = s - w;
-    var kind = GallerySurface.wall;
-    // Arriba termina apenas sobre el piso del tubo ([topAbove]): más arriba
-    // el tubo ya es aire.
-    d = math.max(d, l.t - (top + topAbove));
-    if (bottom - l.t > d) {
-      d = bottom - l.t;
-      kind = s < w ? GallerySurface.sediment : GallerySurface.wall;
-    }
-    return (distance: d, surface: kind);
+    final hw = widthAt(n.along);
+    final w = hw +
+        fade * recessShare * gallery.recessAt(tc + gallery.ceiling, n.along) +
+        0.08 * hw * _wall.getNoise2(n.along, side * tc / 12);
+    // Sección: rectángulo con las esquinas del fondo redondas; arriba
+    // termina [topAbove] sobre el piso del tubo (ahí ya es aire).
+    final sec = roundRect(s, l.t, w, bottom, top + topAbove, 0.05,
+        math.min(floorRadius, 0.8 * hw));
+    final d = capEnds(sec, n.along.abs() - half);
+    final kind = l.t < bottom + 0.3 && s < w
+        ? GallerySurface.sediment
+        : GallerySurface.wall;
+    return (distance: d, surface: kind, slab: s - w);
   }
 }
 
@@ -179,6 +174,9 @@ class KeyholeCave {
   final VadoseCanyon canyon;
   late final List<FallenBlock> _blocks;
 
+  /// El radio del labio donde el cañón corta el piso del tubo (u).
+  static const lipRadius = 0.4;
+
   List<FallenBlock> get blocks => _blocks;
 
   double distance(double px, double py, double pz) =>
@@ -189,14 +187,36 @@ class KeyholeCave {
 
   ({double distance, GallerySurface surface}) evaluate(
       double px, double py, double pz) {
-    final t = gallery.evaluate(px, py, pz, only: _blocks);
-    final c = canyon.evaluate(px, py, pz);
-    // Aire = aire del tubo ∪ aire del cañón. Pero un bloque del tubo es
-    // roca: si el punto está en un bloque, manda el bloque.
+    final at = gallery.coords(px, py, pz);
+    final t = gallery.evaluate(px, py, pz, only: _blocks, at: at);
+    final c = canyon.evaluate(px, py, pz, at: at);
+    // Un bloque del tubo es roca: si el punto está en un bloque, manda.
     if (t.surface == GallerySurface.block && t.distance > 0) return t;
-    // Unión exacta (min). Una unión suave para redondear el labio bajaba
-    // |∇| al 94–95 % (los pisos y techos de los dos son casi paralelos); la
-    // malla de 0,5 u de la etapa 6 ya bisela esa arista.
-    return c.distance < t.distance ? c : t;
+    var d = math.min(t.distance, c.distance);
+    var kind = c.distance < t.distance ? c.surface : t.surface;
+    // El labio redondeado, exacto: la roca del labio es un cuarto de plano
+    // (bajo el piso del tubo y fuera de la ranura); se le redondea la
+    // arista con radio [lipRadius] y el pedacito que se saca (dentro del
+    // cuadrado r × r) se une al aire. Una unión suave (smin) bajaba |∇| al
+    // 95 %.
+    final xs = c.slab; // fuera de la ranura (+ en la roca)
+    final yf = gallery.floorAt(at.nearest.along) - at.t; // bajo el piso
+    if (xs > -0.1 && yf > -0.1 && xs < lipRadius + 0.5 && yf < lipRadius + 0.5) {
+      final qx = lipRadius - xs, qy = lipRadius - yf;
+      final ox = math.max(qx, 0.0), oy = math.max(qy, 0.0);
+      // SDF de la roca redondeada (negativo adentro de la roca).
+      final rock = math.sqrt(ox * ox + oy * oy) +
+          math.min(math.max(qx, qy), 0.0) -
+          lipRadius;
+      // El aire del filete: dentro del cuadrado y fuera de la roca nueva.
+      final square = math.max(math.max(-xs, xs - lipRadius),
+          math.max(-yf, yf - lipRadius));
+      final fillet = math.max(square, -rock);
+      if (fillet < d) {
+        d = fillet;
+        kind = GallerySurface.wall;
+      }
+    }
+    return (distance: d, surface: kind);
   }
 }

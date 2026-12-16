@@ -107,7 +107,9 @@ void main() {
   test('es un SDF: |∇| entre 0,9 y 1,1 en el 99 % cerca de la pared', () {
     final r = math.Random(5);
     var ok = 0, cnt = 0;
-    const e = 0.01;
+    // Paso chico: con uno de 0,01 la diferencia cruza las aristas de
+    // las uniones (nichos, tubo y cañón) y mide de menos.
+    const e = 0.002;
     double d(Vector3 p) => key.distance(p.x, p.y, p.z);
     while (cnt < 12000) {
       final a = r.nextDouble() * 70 - 35;

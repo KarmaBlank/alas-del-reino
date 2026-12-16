@@ -118,17 +118,16 @@ gradiente cerca de 1.
   y dos direcciones en su plano. Lo lateral se mide en ese plano para que
   quede ⟂ a lo vertical: con lo lateral horizontal y 12° de inclinación,
   |∇| llegaba a 1,15.
-- **Eje:** el rumbo de la familia principal de fracturas, con un
-  serpenteo suave (hasta 1,5 u, onda 50 u). La distancia lateral es la de
-  primer orden, (b − f(a)) / √(1 + f′²), sin quiebres. Un eje en
+- **Eje:** el rumbo de la familia principal de fracturas, con el
+  serpenteo de la capa de irregularidad (§4.3): curvas de 15–40°. La
+  distancia lateral es la exacta a la curva (Newton). Un eje en
   polilínea dejaba anillos en la pared, uno por cada unión.
 - **Sección** (ajuste del 2026-12-16; el estadio redondo se leía como
   gota de plástico): un rectángulo con paredes verticales a ±W de costado,
   techo en el plano del estrato y piso de sedimento plano a −0,75 H.
   - H = (0,4–0,7) del ancho.
-  - Ancho medio de 3,6 a 5,4 u por galería, ±0,6 u a lo largo (onda
-    60 u). Si el ancho cambia rápido, |∇| pasa de 1,1.
-  - Puntas con tapa redonda.
+  - Ancho medio de 3 a 6 u por galería; a lo largo varía como dice §4.3.
+  - Esquinas redondas (§4.3) y puntas con tapa plana.
 - **Paredes en escalón (erosión diferencial):** la pared se arma en
   láminas de 1,4 ± 0,1 u.
   - Las de estratos duros se retraen ≤ 0,06 u. En los blandos, el 45 %
@@ -141,8 +140,8 @@ gradiente cerca de 1.
     aristas quedan exactas.
   - Probé un peso según el ángulo de la normal en una sección redonda, y
     variaba rápido en un radio chico: |∇| hasta 2.
-- **Irregularidad:** 15 % del semiancho, onda 9 u a lo largo y estirada
-  ×5 en altura.
+- **Irregularidad:** 10 % del semiancho (era 15 %; el resto lo dan los
+  nichos de §4.3), onda 9 u a lo largo y estirada ×5 en altura.
   - Va en coordenadas de la pared; un ruido 3D de la posición daba
     |∇| > 1,1 en el 5 % de los puntos.
   - Su pendiente vertical (~0,05) se suma a la de las láminas, y entre las
@@ -150,7 +149,9 @@ gradiente cerca de 1.
 - **Bloques caídos:** cada 4 u a lo largo, donde una fractura pasa a
   menos de 1,2 u del techo, caen 1–2 bloques.
   - Semilados de 0,15–0,45 u (el alto, la mitad), girados y tumbados por
-    semilla, apoyados y un poco hundidos en el sedimento.
+    semilla, medio enterrados en el sedimento (centro a 0,1 del semialto
+    sobre el piso).
+  - Del color de la roca del techo de la que cayeron, no blancos.
   - Cada uno con una esquina cortada por un plano, para que se vea
     partido.
   - SDF: d = max(d, −caja), exacto.
@@ -163,13 +164,15 @@ gradiente cerca de 1.
     al shader de la cueva.
 - `surfaceAt` dice qué superficie es (pared, techo, sedimento, bloque),
   para pintar.
-- **Números:**
-  - |∇| entre 0,9 y 1,1 en el 99,7 % de los puntos a menos de 3 u de la
-    pared;
-  - 0,6–0,7 µs por punto;
+- **Números** (con la capa de §4.3):
+  - |∇| entre 0,9 y 1,1 en el 99,8 % de los puntos a menos de 3 u de la
+    pared (diferencias de paso 0,002 u: con 0,01 la diferencia cruza
+    las aristas de las uniones y mide de menos);
+  - 1,4–2,2 µs por punto (era 0,6–0,7: el Newton del eje y los nichos);
   - armar la galería, 9 ms;
   - el piso queda plano a ±0,05 u en > 97 % del eje;
-  - el techo coincide con el plano del estrato a ≤ 0,05 u.
+  - el techo coincide con el plano del estrato a ≤ 0,05 u (salvo donde
+    pasa la media caña).
 - **Pruebas:** `phreatic_gallery_test`.
 - **Foto aislada:** `tool/cave_photo_test.dart`, un trazador de rayos
   sobre el SDF, sin el juego. Se corre con
@@ -187,8 +190,10 @@ gradiente cerca de 1.
 
 - **Cañón:** el arroyo cortó hacia abajo el piso de la galería cuando
   bajó el agua.
-  - Ancho 0,8–2 u (semiancho 0,4–1 u, ±25 % a lo largo).
-  - Fondo plano de cantos a 3–6 u bajo el piso de sedimento del tubo.
+  - Ancho 0,8–2 u (semiancho 0,4–1 u, ±25 % en ~12 u y ±10 % en ~4 u a
+    lo largo).
+  - Fondo plano de cantos a 3–6 u bajo el piso de sedimento del tubo, con
+    las esquinas redondas (r 0,3 u).
     Sumando el alto del tubo, la cerradura mide 5–10 u.
   - Arriba termina 0,5 u sobre el piso del tubo, donde ya es aire.
 - **Serpenteo:** dos senos sobre el eje de la galería.
@@ -211,11 +216,13 @@ gradiente cerca de 1.
 - **Cerradura:** la unión exacta (min) del tubo y el cañón.
   - Los bloques caídos que quedarían sobre el cañón se sacan; en la etapa
     4 caen al fondo.
-  - Probé una unión suave para redondear el labio, y bajaba |∇| al 95 %.
-    El labio queda vivo en el SDF y lo bisela la malla de 0,5 u.
-- **Números:**
-  - |∇| entre 0,9 y 1,1 en el 99,3 %;
-  - 2–2,4 µs por punto (Newton del cañón y la galería);
+  - El labio (donde el cañón corta el piso del tubo) se redondea con
+    r 0,4 u de forma exacta (§4.3). Una unión suave (smin) bajaba |∇| al
+    95 %.
+- **Números** (con la capa de §4.3):
+  - |∇| entre 0,9 y 1,1 en el 99,4 %;
+  - 2,9–3,1 µs por punto (Newton del cañón y de la galería, que se calcula
+    una vez y se comparte);
   - armar la cerradura, 3 ms.
   - Para la etapa 6: con este costo, una región se tiene que evaluar solo
     cerca de las galerías (caja de cada una), no en toda la rejilla.
@@ -234,6 +241,53 @@ gradiente cerca de 1.
   - `canon_adentro`: cerca del fondo.
 - La pendiente de las láminas de la galería bajó de 0,4 a 0,36, para dejar
   margen a la unión.
+
+### 4.3 La capa de irregularidad común (`cave_shaping.dart`)
+
+Ajuste del 2026-12-16: la galería se leía como pasillo de metro (recta,
+de ancho constante, paredes a plomo). Estas piezas las usan el tubo, el
+cañón y, desde la etapa 4, las salas. Todas son SDF exactos o casi; se
+probó cada una contra |∇| ∈ [0,9; 1,1] en el 99 %.
+
+- **Eje con curvas (`Meander`):** suma de senos de costado sobre el
+  rumbo.
+  - Una curva larga (onda 50–65 u, amplitud 2,2–3 u) y otra corta (onda
+    18–26 u, amplitud 0,6–1 u). Medido en la semilla 42: giros de 26, 38,
+    29 y 36° (y uno de 5°) entre extremos separados 8–16 u. La prueba pide
+    ≥ 60 % de giros de 15° o más y ninguno de más de 45°.
+  - Desde el eje no se ve más de 25 u: en ≥ 80 % de los puntos, el rayo
+    a lo largo de la tangente choca con la pared antes de 25 u.
+  - Distancia exacta a la curva por Newton (6 pasos, paso ≤ 1,5 u). La de
+    primer orden no alcanza con esta curvatura.
+- **Ancho en dos escalas:**
+  - Escala larga: ±20 % del ancho medio, onda 16 u (más rápido rompe el
+    SDF: |∇| = √(1 + W′²)).
+  - Escala corta (3–5 u): **nichos** (aire) y **contrafuertes** (roca),
+    cajas de esquinas redondas exactas, uno cada 2,5–5 u, de un lado al
+    azar.
+    - Nicho (55 %): se mete 0,5–1,8 u en la pared en un tramo de
+      1,6–4,4 u, a media altura (r ≤ 0,25 u).
+    - Contrafuerte: una costilla que sale 0,3–0,8 u (≤ 30 % del
+      semiancho), de piso a techo, de 0,6–1,5 u de ancho (r 0,12 u). Los
+      primeros, anchos y con r 0,3, se leían como almohadones.
+  - Medido a media altura en el tubo de la semilla 42: p5 4,65 u, mediana
+    6,15 u, p95 7,75 u (−24 % / +26 % entre p5 y p95; los extremos pasan
+    de ±35 %).
+- **Corrimiento por lámina:** cada lámina de la pared se corre además
+  hasta ±0,12 u con un ruido propio a lo largo del eje (onda 7 u), así la
+  pared no queda a plomo y cada repisa ondula distinto.
+- **Esquinas redondas:** la sección es un rectángulo redondeado exacto
+  (`roundRect`): r 0,4–0,6 u techo-pared y 0,5–0,8 u piso-pared; en el
+  fondo del cañón, 0,3 u.
+- **Labio redondeado exacto** (cerradura): la roca del labio es un cuarto
+  de plano; se le redondea la arista con r 0,4 u y el pedacito que se
+  saca (dentro del cuadrado r × r, fuera de la roca redondeada) se une al
+  aire. Exacto donde las superficies son ⟂, que es el caso del labio.
+- **Media caña del techo:** un caño de r 0,3–0,55 u a lo largo de la
+  curva, con el centro en el plano del techo, corrido de costado y en un
+  tramo (la diaclasa por donde corrió el agua).
+- **Bloques:** del color de la roca del techo y medio enterrados (§4.1).
+- **Fotos:** `etapa_irregular/` contra `etapa2b/` y `etapa3/`.
 
 ## 5. Bocas
 

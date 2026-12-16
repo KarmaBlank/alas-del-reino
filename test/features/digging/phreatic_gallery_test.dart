@@ -47,7 +47,14 @@ void main() {
     // Sobre el eje, subiendo desde el aire: la pared está donde la altura
     // estratigráfica llega al techo (± 0,05 u).
     var worst = 0.0;
+    var i = 0;
     for (final (ax, ay) in gal.axis.skip(2).take(gal.axis.length - 4)) {
+      // Donde pasa la media caña, el techo sube a propósito.
+      final x = -gal.length / 2 + (i++ + 2) * PhreaticGallery.step;
+      final ch = gal.channel;
+      if (x > ch.from - 1 && x < ch.to + 1 && ch.lateral.abs() < ch.radius + 0.6) {
+        continue;
+      }
       final top = toCeiling(ax, ay);
       var up = top - 0.3;
       var p = world(ax, ay, up);
@@ -67,14 +74,16 @@ void main() {
     expect(worst, lessThan(0.05));
   });
 
-  test('la sección es ancha y baja: 3–6 u de ancho, 0,4–0,7 de alto', () {
+  test('la sección es ancha y baja: 3–6 u de ancho medio, 0,4–0,7 de alto', () {
     expect(gal.ratio, inInclusiveRange(0.4, 0.7));
+    expect(gal.baseWidth, inInclusiveRange(3.0, 6.0));
     for (var v = 0.0; v < gal.length; v += 2) {
-      expect(gal.widthAt(v), inInclusiveRange(3.0, 6.0));
+      expect(gal.widthAt(v) / gal.baseWidth, inInclusiveRange(0.79, 1.21));
     }
-    // Hay aire de verdad a lo largo de todo el eje.
+    // Hay aire de verdad a lo largo de todo el eje (salvo en las tapas).
     var air = 0;
-    for (final (ax, ay) in gal.axis) {
+    final inner = gal.axis.sublist(1, gal.axis.length - 1);
+    for (final (ax, ay) in inner) {
       final top = toCeiling(ax, ay);
       for (var up = top - 6; up < top + 1; up += 0.1) {
         final p = world(ax, ay, up);
@@ -84,7 +93,7 @@ void main() {
         }
       }
     }
-    expect(air, gal.axis.length);
+    expect(air, inner.length);
   });
 
   test('el piso es sedimento plano y hay bloques caídos', () {
@@ -102,9 +111,8 @@ void main() {
       }
       if (gal.surfaceAt(p.x, p.y, p.z) != GallerySurface.sediment) continue;
       n++;
-      final v = gal.length / 2 +
-          (ax * gal.dir.$1 + ay * gal.dir.$2);
-      final want = -PhreaticGallery.floorDepth * gal.ratio * gal.widthAt(v);
+      final l = gal.local(p.x, p.y, p.z);
+      final want = gal.floorAt(gal.alongOf(l.a, l.b));
       final got = geo.strataHeight(p.x, p.y, p.z) - gal.ceiling;
       if ((got - want).abs() < 0.05) flat++;
     }
@@ -133,9 +141,80 @@ void main() {
     expect(steps, greaterThanOrEqualTo(3));
   });
 
+  test('irregular: el ancho varía ±35 % y no se ve el fondo a más de 25 u',
+      () {
+    // El ancho del aire a media altura, a lo largo de la curva.
+    final widths = <double>[];
+    for (var x = -40.0; x <= 40; x += 0.5) {
+      final mid = gal.floorAt(x) / 2;
+      var lo = double.nan, hi = double.nan;
+      for (var lat = -6.0; lat < 6; lat += 0.05) {
+        final p = gal.onCurve(x, lat, mid).p;
+        if (gal.distance(p.$1, p.$2, p.$3) < 0) {
+          if (lo.isNaN) lo = lat;
+          hi = lat;
+        }
+      }
+      if (!lo.isNaN) widths.add(hi - lo);
+    }
+    widths.sort();
+    final p05 = widths[(widths.length * 0.05).floor()];
+    final p95 = widths[(widths.length * 0.95).floor()];
+    final med = widths[widths.length ~/ 2];
+    // ignore: avoid_print
+    print('ancho: p5 ${p05.toStringAsFixed(2)}, mediana '
+        '${med.toStringAsFixed(2)}, p95 ${p95.toStringAsFixed(2)}');
+    expect(p95 / p05, greaterThan(1.5)); // ±35 % o más entre extremos
+    // La vista: desde el eje, a lo largo de la tangente, a media altura.
+    var blind = 0, n = 0;
+    for (var x = -35.0; x <= 10; x += 2.5) {
+      final at = gal.onCurve(x, 0, gal.floorAt(x) / 2);
+      var hit = false;
+      for (var r = 0.0; r < 25; r += 0.1) {
+        final q = (
+          at.p.$1 + at.tangent.$1 * r,
+          at.p.$2 + at.tangent.$2 * r,
+          at.p.$3 + at.tangent.$3 * r,
+        );
+        if (gal.distance(q.$1, q.$2, q.$3) > 0) {
+          hit = true;
+          break;
+        }
+      }
+      n++;
+      if (hit) blind++;
+    }
+    expect(blind / n, greaterThanOrEqualTo(0.8));
+    // Las curvas: el giro del rumbo entre un extremo y el siguiente.
+    final turns = <double>[], gaps = <double>[];
+    double heading(double x) => math.atan(gal.meander.eval(x).$2);
+    var last = -gal.length / 2, lastH = heading(last);
+    var prevD = 0.0;
+    for (var x = -gal.length / 2 + 0.25; x < gal.length / 2; x += 0.25) {
+      final dh = heading(x) - heading(x - 0.25);
+      if (prevD != 0 && dh.sign != prevD.sign) {
+        turns.add((heading(x) - lastH).abs() * 180 / math.pi);
+        gaps.add(x - last);
+        last = x;
+        lastH = heading(x);
+      }
+      prevD = dh;
+    }
+    // ignore: avoid_print
+    print('curvas: ${turns.map((t) => t.round()).toList()}° cada '
+        '${gaps.map((g) => g.round()).toList()} u');
+    // El primero va desde la punta, no desde otra curva.
+    turns.removeAt(0);
+    gaps.removeAt(0);
+    final big = turns.where((t) => t >= 15).length;
+    expect(big / turns.length, greaterThanOrEqualTo(0.6));
+    expect(turns.reduce(math.max), lessThanOrEqualTo(45));
+  });
+
   test('es un SDF: |∇| entre 0,9 y 1,1 en el 99 % cerca de la pared', () {
     var ok = 0, n = 0;
-    const e = 0.01;
+    // Paso chico: con 0,01 la diferencia cruza las aristas de las uniones.
+    const e = 0.002;
     for (final p in near(20000)) {
       final d = gal.distance(p.x, p.y, p.z);
       if (d.abs() > 3) continue;
