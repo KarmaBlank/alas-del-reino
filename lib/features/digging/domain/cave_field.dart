@@ -44,11 +44,17 @@ class CaveField {
     _entrance = n(16, entranceWave);
   }
 
-  /// El de esta semilla y este mar (uno por isolate).
-  static CaveField of(int seed, double sea) {
-    final c = _last;
-    if (c != null && c.seed == seed && c.sea == sea) return c;
-    return _last = CaveField(seed, sea);
+  /// El de esta semilla y este mar (uno por isolate). [ground]: el suelo
+  /// natural en una dirección (ver [siteGround]); todos los que mallan o
+  /// chocan con las cuevas pasan el mismo, así coinciden.
+  static CaveField of(int seed, double sea,
+      {double Function(Vector3 dir)? ground}) {
+    var c = _last;
+    if (c == null || c.seed != seed || c.sea != sea) {
+      c = _last = CaveField(seed, sea);
+    }
+    if (ground != null) c.siteGround ??= ground;
+    return c;
   }
 
   static CaveField? _last;
@@ -237,6 +243,21 @@ class CaveField {
 
   final Map<int, Vector3?> _sites = {};
 
+  /// El suelo natural (radio) en una dirección unitaria. Con él, el techo
+  /// de una entrada sube hasta el suelo **del sitio**, no el de cada
+  /// columna: en un acantilado, la cueva se abre al pie y la pared de
+  /// arriba sigue con su techo (antes se abría una chimenea por la pared
+  /// hasta el cielo, `cuevas_v2.md` §13.11). Sin él, como antes.
+  double Function(Vector3 dir)? siteGround;
+  final Map<Vector3, double> _siteGround = Map.identity();
+
+  double? _groundOfSite(Vector3 s) {
+    final f = siteGround;
+    if (f == null) return null;
+    if (_siteGround.length > 4096) _siteGround.clear();
+    return _siteGround[s] ??= f(s.normalized());
+  }
+
   /// La entrada de la celda (ci, cj, ck), o null: su punto sobre la esfera
   /// del mar.
   Vector3? entranceSite(int ci, int cj, int ck) {
@@ -319,7 +340,12 @@ class CaveField {
       final d = math.sqrt(dx * dx + dy * dy + dz * dz);
       final w =
           1 - _smooth(entranceRadius * entranceCore, entranceRadius, d);
-      t = math.min(t, top + (entranceTop - top) * w);
+      var rise = top + (entranceTop - top) * w;
+      // Lo que el suelo de la columna pasa al del sitio, más hondo: el
+      // techo no sube por encima del suelo de la boca más [entranceTop].
+      final sg = _groundOfSite(s);
+      if (sg != null && ground > sg) rise += ground - sg;
+      t = math.min(t, rise);
     }
     return t;
   }
