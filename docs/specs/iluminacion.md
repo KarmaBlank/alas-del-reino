@@ -33,6 +33,7 @@ vieja.
 | `LcThrough(al_píxel, sol)` | §4, cuánta luz atraviesa con el sol detrás |
 | `LcLime(color_sol)` | §4, la luz que atraviesa, lima |
 | `LcTerminator(n·sol)` | §1.2, el borde de pigmento sin derivadas |
+| `LcTemperature(…)` | §5b, contraste cálido / frío |
 
 ### 1.2 Derivadas (`dFdx`, `dFdy`, `fwidth`)
 
@@ -118,6 +119,26 @@ nubes»), y en esta pasada no se tocan:
 - corren con el viento (`cloud_wind · time`);
 - el borde es suave (`0,03 + cel_soft · 8,5` ≈ 0,37);
 - debajo, el sol baja y el color se rellena de azul.
+
+## 5b. Contraste cálido / frío (capa 1, 2026-12-15)
+
+Lo que más cambia la imagen. En el `Composite` de terreno, escenario,
+follaje y pasto, después de sumar la luz:
+
+`color += directa · (0,16; 0,08; −0,02) + albedo · cielo · 0,28 · (1 − sol)`
+
+(`LcTemperature`):
+
+- **Lo que da el sol**, un 8–16 % más fuerte y más cálido (rojo y verde
+  arriba, azul apenas abajo): dorado.
+- **La sombra** (proyectada y del lado oscuro): se levanta con el color
+  del cielo sobre el propio. Queda azul verdosa, nunca apagada, y no baja
+  de `0,28 · albedo · cielo`. Se ve la forma de la sombra, pero clara.
+- En la cueva no actúa (`open = 1 − cave_amount` en el terreno).
+- Costo: una suma y dos productos por píxel en cinco materiales;
+  GPU ≈ 0 (bajo el ruido de la medición).
+- Fotos: `luz/capa1/pradera/superficie_dia_antes.png` y
+  `luz/capa1/bosque/bosque_pinos.png` contra `luz/antes/…`.
 
 ## 6. Fotos y medición
 
