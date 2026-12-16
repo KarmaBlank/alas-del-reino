@@ -14,7 +14,9 @@ import '../domain/health.dart';
 /// §9.4): con `--prueba`, en un llano: pone una fogata, la mira (el aviso
 /// con «R  Fijar reaparición») y la fija como con R; cae de 25 m (la vida
 /// baja un cuarto); se aleja y cae de 80 m (fundido) y reaparece junto
-/// a la fogata. Cada vista va a `estado.txt` y lo medido a `medidas.txt`.
+/// a la fogata. Después, a 25 u, la P (`volver_a_la_fogata.md`) lo
+/// lleva a la fogata. Cada vista va a `estado.txt` y lo medido a
+/// `medidas.txt`.
 class CaidaPhoto {
   CaidaPhoto._(this.dir);
 
@@ -38,7 +40,7 @@ class CaidaPhoto {
 
   double _clock = 0, _at = 0, _wait = 0, _waitLog = 0;
   int _phase = 0;
-  vm.Vector3? _eye, _look, _spot, _dir, _fire;
+  vm.Vector3? _eye, _look, _spot, _dir, _fire, _away;
   void Function(double dt)? _hook;
   double _hp = 0;
 
@@ -168,6 +170,41 @@ class CaidaPhoto {
         _eye = r.position - along * 1.3 + up * 1.0;
         _look = mid + up * 0.1;
         if (t > 1.2) _shot('05_reaparece_en_la_fogata');
+        if (t < 1.8) return true;
+        // P (`volver_a_la_fogata.md`): a 25 u de la fogata, quieto.
+        _eye = null;
+        _away = (_spot! - _tangentTo(_spot!.normalized(), _dir!) * 25)
+            .normalized();
+        _stand(w, r, _away!);
+        _log('A ${r.position.distanceTo(_fire!).toStringAsFixed(1)} u de la '
+            'fogata, vida ${game.health.value.toStringAsFixed(0)}: P.');
+        camp.startRecall();
+        _next(7);
+      case 7:
+        // Quieto mientras canaliza (moverse la corta).
+        if (r.position.distanceTo(_fire!) > 5) {
+          r
+            ..speed = 0
+            ..mode = MotionMode.grounded;
+        }
+        if (t > 1.5) _shot('06_canalizando_P');
+        if (camp.recallHint.value != null && (t * 2).floor() != ((t - dt) * 2).floor()) {
+          _log('t ${t.toStringAsFixed(1)}: «${camp.recallHint.value}».');
+        }
+        final d = r.position.distanceTo(_fire!);
+        if (d < 5 && game.whiteout.value == 0 && t > 1) {
+          _log('Llegó con P: a ${d.toStringAsFixed(2)} u de la fogata '
+              '(${t.toStringAsFixed(1)} s).');
+          _next(8);
+        } else if (t > 20) {
+          return _fail('P no lo llevó (a ${d.toStringAsFixed(1)} u).');
+        }
+      case 8:
+        final up = r.position.normalized();
+        final along = _tangentTo(up, _fire! - r.position);
+        _eye = r.position - along * 1.3 + up * 1.0;
+        _look = (r.position + _fire!) * 0.5 + up * 0.1;
+        if (t > 1.2) _shot('07_llego_con_P');
         if (t < 1.8) return true;
         _eye = null;
         _log('Fin.');

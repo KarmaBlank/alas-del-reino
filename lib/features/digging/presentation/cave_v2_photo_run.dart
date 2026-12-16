@@ -237,6 +237,10 @@ class _CaveV2PhotoRun {
         _frames.add(dt);
         if (_shot >= _plan.length) {
           _lines.add(_frames.report());
+          if (_onlyExits) {
+            _end();
+            return;
+          }
           _next();
           return;
         }
@@ -779,6 +783,208 @@ class _CaveV2PhotoRun {
       _lines.add('ojo    Ninguna boca con bajada cargada');
     }
     _planV21(around);
+    _planExits(around);
+  }
+
+  /// Las salidas caminables (`cuevas_v2.md` §4.1): un puente de roca en
+  /// arco desde un costado, la rampa en hélice de un pozo desde abajo y
+  /// la rampa de una entrada de ruido desde arriba (sin pasto sobre el
+  /// hoyo).
+  /// `ALAS_FOTO_SALIDAS=1`: solo las vistas de las salidas, sin el resto
+  /// de la prueba.
+  static final _onlyExits = Platform.environment['ALAS_FOTO_SALIDAS'] == '1';
+
+  void _planExits(List<DigCave?> around) {
+    if (_onlyExits) {
+      _plan.clear();
+      _birdAt.clear();
+      _freeCam.clear();
+    }
+    final me = c._me;
+    // Si de [a] a [b] hay aire (salvo el último metro).
+    bool clear(vm.Vector3 a, vm.Vector3 b, [double skip = 1]) {
+      final d = b.distanceTo(a);
+      for (var s = 0.5; s < d - skip; s += 0.5) {
+        if (_solid(a + (b - a) * (s / d))) return false;
+      }
+      return true;
+    }
+    // Un punto en el aire cerca de [at] (a [from]–[to] u, a los lados y
+    // un poco abajo), para mirar algo desde la cueva.
+    vm.Vector3? airNear(vm.Vector3 at, double from, double to) {
+      final up = at.normalized();
+      final (e1, e2) = CavernDecor.axes(up);
+      for (var d = from; d <= to; d += 1) {
+        for (var k = 0; k < 12; k++) {
+          final a = k * math.pi / 6;
+          for (final h in const [-1.5, 0.0, -3.0, 1.5]) {
+            final p = at + (e1 * math.cos(a) + e2 * math.sin(a)) * d + up * h;
+            if (!_solid(p) && !_solid(p - up * 0.5) && !_solid(p + up * 0.5)) {
+              return p;
+            }
+          }
+        }
+      }
+      return null;
+    }
+
+    // 1. El arco: el puente más cercano con aire a un costado.
+    DigOp? bridge;
+    var bd = double.infinity;
+    for (final cave in around) {
+      for (final o in cave?.ops ?? const <DigOp>[]) {
+        if (o.kind != DigOpKind.add || o.amount != DigCaves.bridgeAmount) {
+          continue;
+        }
+        final d = o.center.distanceTo(me);
+        if (d < bd) {
+          bd = d;
+          bridge = o;
+        }
+      }
+    }
+    final b = bridge;
+    vm.Vector3? eyeB;
+    if (b != null) {
+      final up = b.center.normalized();
+      final (e1, e2) = CavernDecor.axes(up);
+      final target = b.center + up * (b.radius * 0.3);
+      search:
+      for (var d = 14.0; d >= 6; d -= 2) {
+        for (var k = 0; k < 16; k++) {
+          final a = k * math.pi / 8;
+          for (final h in const [-3.0, -1.0, 1.0]) {
+            final p = b.center + (e1 * math.cos(a) + e2 * math.sin(a)) * d + up * h;
+            if (_solid(p) || _solid(p - up * 0.6) || _solid(p + up * 0.6)) {
+              continue;
+            }
+            if (clear(p, target, b.radius + 1)) {
+              eyeB = p;
+              break search;
+            }
+          }
+        }
+      }
+    }
+    if (b != null && eyeB != null) {
+      final up = b.center.normalized();
+      _plan.add((
+        name: 'salida_arco_de_roca',
+        eye: eyeB,
+        look: b.center + up * (b.radius * 0.3),
+        lamp: b.center + up * (b.radius + 1.5),
+        stand: _floorAt(eyeB) ?? eyeB,
+      ));
+      _lines.add('bien   Puente de roca a ${bd.toStringAsFixed(0)} u');
+    } else {
+      _lines.add('ojo    Ningún puente de roca con aire al lado');
+    }
+
+    // 2. La rampa de un pozo (red sin boca), desde el piso del pozo.
+    DigCave? shaftCave;
+    var sd = double.infinity;
+    for (final cave in around) {
+      if (cave == null || cave.entrances.isNotEmpty || cave.shafts.isEmpty) {
+        continue;
+      }
+      final d = cave.shafts.first.foot.distanceTo(me);
+      if (d < sd) {
+        sd = d;
+        shaftCave = cave;
+      }
+    }
+    if (shaftCave != null) {
+      final s = shaftCave.shafts.first;
+      final up = s.top.normalized();
+      final foot = _floorAt(s.foot + up * 1.5) ?? s.foot;
+      // Una esfera de la rampa a media altura, vista desde el eje del pozo
+      // un poco más arriba: la cornisa que da vueltas.
+      final ramp = [
+        for (final o in shaftCave.ops)
+          if (o.kind == DigOpKind.carve && o.radius == DigCaves.rampRadius) o
+      ];
+      if (ramp.isNotEmpty) {
+        final m = ramp[ramp.length ~/ 2].center;
+        final axis = up * m.dot(up);
+        final toward = (m - axis)..normalize();
+        final eye = axis - toward * (s.radius * 0.5) + up * 2;
+        _plan.add((
+          name: 'salida_rampa_del_pozo',
+          eye: eye,
+          look: m - up * 0.6,
+          lamp: (eye + m) * 0.5,
+          stand: foot,
+        ));
+      }
+      _plan.add((
+        name: 'salida_rampa_del_pozo_arriba',
+        eye: foot + up * 1.2,
+        look: s.top - up * 2,
+        lamp: foot + up * 3,
+        stand: foot,
+      ));
+      _lines.add('bien   Pozo con rampa a ${sd.toStringAsFixed(0)} u');
+    } else {
+      _lines.add('ojo    Ninguna red sin boca cerca');
+    }
+
+    // 3. La rampa de una entrada de ruido, desde arriba del hoyo.
+    DigOp? rim;
+    var rd = double.infinity;
+    for (final cave in around) {
+      for (final o in cave?.ops ?? const <DigOp>[]) {
+        if (o.kind != DigOpKind.carve ||
+            o.radius != DigCaves.rampRadius ||
+            o.amount != DigCaves.passage) {
+          continue;
+        }
+        final d = o.center.distanceTo(me);
+        if (d < rd) {
+          rd = d;
+          rim = o;
+        }
+      }
+    }
+    if (rim != null) {
+      final up = rim.center.normalized();
+      // La boca de la entrada más cercana a la rampa.
+      var hole = rim.center;
+      var hd = double.infinity;
+      for (final cave in around) {
+        for (final o in cave?.openings ?? const <vm.Vector3>[]) {
+          final d = o.distanceTo(rim.center);
+          if (d < hd) {
+            hd = d;
+            hole = o;
+          }
+        }
+      }
+      final hu = hole.normalized();
+      final (e1, _) = CavernDecor.axes(hu);
+      final top = hu * _ground(hu);
+      final side = (up - hu * up.dot(hu))..normalize();
+      _plan.add((
+        name: 'salida_rampa_entrada_arriba',
+        eye: top + hu * 9 - (side.length2 > 0.5 ? side : e1) * 14,
+        look: top - hu * 2,
+        lamp: null,
+        stand: (top - (side.length2 > 0.5 ? side : e1) * 16).normalized() *
+            c.surfaceAt((top - (side.length2 > 0.5 ? side : e1) * 16)),
+      ));
+      final eyeR = airNear(rim.center, 2, 6);
+      if (eyeR != null) {
+        _plan.add((
+          name: 'salida_rampa_entrada_adentro',
+          eye: eyeR,
+          look: rim.center + up * 1,
+          lamp: eyeR,
+          stand: _floorAt(eyeR) ?? eyeR,
+        ));
+      }
+      _lines.add('bien   Rampa de entrada a ${rd.toStringAsFixed(0)} u');
+    } else {
+      _lines.add('ojo    Ninguna rampa de entrada cerca');
+    }
   }
 
   /// Las fotos de v2.1 (`cuevas_v2.md` §12): la caverna en primera y en
