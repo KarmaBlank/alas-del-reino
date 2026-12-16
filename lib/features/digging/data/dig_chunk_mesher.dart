@@ -247,7 +247,8 @@ typedef DigChunkJob = ({
             List<List<num>> ops,
             bool cave,
             int stride,
-            int skirt
+            int skirt,
+            bool plug
           })>
       chunks,
 });
@@ -256,7 +257,10 @@ typedef DigChunkJob = ({
 List<DigChunkMesh> buildDigChunks(DigChunkJob job) {
   final base = DigBase.of(job.config);
   final field =
-      job.caves ? CaveField.of(job.config.seed, job.config.radius) : null;
+      job.caves
+          ? CaveField.of(job.config.seed, job.config.radius,
+              ground: base.groundAtDir)
+          : null;
   // Las secciones de un trabajo están juntas: sus cajas de luz se pisan
   // casi enteras. La densidad natural de cada celda, una vez por trabajo.
   return withLightCells(() => _buildAll(job, base, field));
@@ -291,7 +295,8 @@ List<DigChunkMesh> _buildAll(DigChunkJob job, DigBase base, CaveField? field) {
           c.sides,
           cave: c.cave,
           stride: c.stride,
-          skirt: c.skirt),
+          skirt: c.skirt,
+          plug: c.plug),
   ];
 }
 
@@ -425,9 +430,13 @@ DigChunkMesh mergeDigMeshes(int chunk, List<DigChunkMesh> parts) {
 /// [skirt]: los lados ([DigSides]) donde la vecina es de resolución
 /// entera: ahí la malla de media se estira una celda dentro de la vecina
 /// (un faldón que tapa la rendija entre resoluciones).
+/// [plug]: con el viajero sobre el suelo, la cueva de una entrada se
+/// cierra (solo a la vista, §13.11) a [mouthPlugDepth] u bajo el suelo y
+/// más allá del radio de la boca: más allá no hay nada mallado y por la
+/// boca se veía el núcleo con la neblina, claro.
 DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
     List<DigOp> ops, int sides,
-    {bool cave = false, int stride = 1, int skirt = 0}) {
+    {bool cave = false, int stride = 1, int skirt = 0, bool plug = false}) {
   final watch = Stopwatch()..start();
   final chunk = VoxelGrid.chunkOfSection(key);
   final section = VoxelGrid.sectionIndex(key);
@@ -515,6 +524,23 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
           d.x, d.y, d.z, base.radiusAt(face, uP(k % np), vP(k ~/ np)));
     }
   }
+  Uint8List? plugged;
+  if (windowed && plug) {
+    final wins = [for (final o in ops) if (o.kind == DigOpKind.window) o];
+    plugged = Uint8List(np * np);
+    for (var k = 0; k < np * np; k++) {
+      final d = dirs[k];
+      var near = false;
+      for (final o in wins) {
+        final c = o.center;
+        if ((d * c.length - c).length < o.radius - mouthPlugIn) {
+          near = true;
+          break;
+        }
+      }
+      if (!near) plugged[k] = 1;
+    }
+  }
   CaveLattice? lattice;
   if (caves) {
     var x0 = double.infinity, y0 = double.infinity, z0 = double.infinity;
@@ -543,7 +569,10 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
         final r = lo + l * layer;
         final x = d.x * r, y = d.y * r, z = d.z * r;
         var v = br - r;
-        if (lattice != null && v > colTop[q * np + p]) {
+        if (lattice != null &&
+            v > colTop[q * np + p] &&
+            (plugged == null ||
+                (plugged[q * np + p] == 0 && v < mouthPlugDepth))) {
           // La pared de ruido se muestrea en un punto corrido al azar hasta
           // [caveJitter] × la celda: un tubo cortado por la rejilla repetía
           // las mismas caras columna tras columna y se leía con anillos
@@ -1346,6 +1375,11 @@ const openRockAlpha = 0.57;
 /// Desde cuánto bajo el suelo natural (u) la pared empinada de una boca o
 /// un barranco de las cuevas es roca (`cuevas_v2.md` §13.10).
 const rimFrom = 0.3;
+
+/// La cueva de una entrada vista desde afuera se cierra a esto bajo el
+/// suelo natural y a [mouthPlugIn] u adentro del radio de la boca (u;
+/// §13.11).
+const mouthPlugDepth = windowReach - 4, mouthPlugIn = 1.5;
 
 /// La pared de una entrada se oscurece desde [mouthDarkFrom] u bajo el
 /// suelo natural, a lo largo de [mouthDarkSpan] u, hasta quedar en
