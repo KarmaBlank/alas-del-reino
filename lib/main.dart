@@ -240,6 +240,7 @@ Future<void> main(List<String> args) async {
     BosquePhoto.oaks = args.contains('--roble');
     // `--normales-copa`: las hojas de plano pintan su normal como color.
     SceneryRenderer.debugNormals = args.contains('--normales-copa');
+    SceneryRenderer.debugFacing = args.contains('--facing-copa');
     TestMode.on = true;
     BosquePhoto.start();
   }

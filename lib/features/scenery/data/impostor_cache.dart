@@ -9,7 +9,7 @@ import 'plant_generator.dart';
 /// Versión del horneado (`impostor_baker.dart`). Súbela si cambia cómo se
 /// pinta una vista (rasterizador, recorte, relleno de huecos, formato):
 /// un cambio de las mallas ya cambia la huella sola.
-const impostorBakerVersion = 4;
+const impostorBakerVersion = 5;
 
 /// Caché en disco de los impostores (`scenery_v2.md` §5 y §19): hornear
 /// cuesta ~1 s en cada carga; leerlo, unos pocos ms. La clave es una

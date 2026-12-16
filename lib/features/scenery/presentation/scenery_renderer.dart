@@ -158,6 +158,9 @@ class SceneryRenderer {
   /// `--normales-copa`: las hojas de plano pintan su normal (§26.5).
   static bool debugNormals = false;
 
+  /// `--facing-copa`: en vez de la normal, cuánto mira de frente (gris).
+  static bool debugFacing = false;
+
   /// El suelo picado (matas y piedras chicas sobre un hoyo no se dibujan).
   static SceneryGroundCut? groundCut;
   int _cutRevision = -1;
@@ -185,7 +188,7 @@ class SceneryRenderer {
         ..setVec2('lod_band', vm.Vector2(lodStart, lodEnd))
         ..setTexture('clump_atlas', clumps.gpuTexture,
             sampler: clumps.sampledSampler)
-        ..setFloat('debug_normals', debugNormals ? 1 : 0);
+        ..setFloat('debug_normals', debugFacing ? 2 : (debugNormals ? 1 : 0));
       return m;
     }
 

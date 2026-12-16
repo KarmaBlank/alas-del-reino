@@ -281,7 +281,7 @@ void _bakeFrame(PlantVariant plant, Vector3 dir, int frame, Uint8List color,
 void _softenCanopy(Float64List px, int frame) {
   // Hasta que no quede hueco por cerrar (un hueco de varios píxeles se
   // cierra de afuera hacia adentro); el color se suaviza una sola vez.
-  for (var pass = 0; pass < 4; pass++) {
+  for (var pass = 0; pass < 8; pass++) {
     if (!_softenPass(px, frame, smooth: pass == 0) && pass > 0) break;
   }
 }
@@ -356,8 +356,8 @@ bool _softenPass(Float64List px, int frame, {required bool smooth}) {
 /// cercano).
 int _atlasAt(double u, double v, int ch) {
   final a = oakClumpAtlas;
-  final x = (u * a.size).floor().clamp(0, a.size - 1);
-  final y = (v * a.size).floor().clamp(0, a.size - 1);
+  final x = (cardAtlasCoord(u) * a.size).floor().clamp(0, a.size - 1);
+  final y = (cardAtlasCoord(v) * a.size).floor().clamp(0, a.size - 1);
   return a.rgba[(y * a.size + x) * 4 + ch];
 }
 

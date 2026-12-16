@@ -33,6 +33,47 @@ class ClumpAtlas {
   }
 }
 
+/// Normal del plano guardada en la parte entera de la UV (§26.5): el
+/// atributo `normal` lleva la de la envolvente (la luz) y el shader no
+/// puede sacar la del plano de las derivadas (en este motor `dFdx` da 0 en
+/// el material). Octaédrica, [cardNormalSteps] pasos por eje; la parte
+/// fraccionaria es la UV del atlas. Todos los vértices de un plano tienen
+/// la misma parte entera: interpolar (shader, horneado, tala) no la toca.
+const cardNormalSteps = 64;
+
+/// [atlas] (0–1) con la normal [n] del plano en la parte entera.
+Vector2 packCardUv(Vector2 atlas, Vector3 n) {
+  final m = n.normalized();
+  final s = m.x.abs() + m.y.abs() + m.z.abs();
+  var ox = m.x / s, oy = m.z / s;
+  if (m.y < 0) {
+    final tx = (1 - oy.abs()) * (ox >= 0 ? 1 : -1);
+    final ty = (1 - ox.abs()) * (oy >= 0 ? 1 : -1);
+    ox = tx;
+    oy = ty;
+  }
+  int q(double o) => ((o * 0.5 + 0.5) * (cardNormalSteps - 1)).round();
+  const top = 1 - 1 / 4096;
+  return Vector2(q(ox) + atlas.x.clamp(0.0, top), q(oy) + atlas.y.clamp(0.0, top));
+}
+
+/// La UV del atlas (parte fraccionaria).
+double cardAtlasCoord(double c) => c - c.floorToDouble();
+
+/// La normal del plano guardada por [packCardUv].
+Vector3 unpackCardNormal(double u, double v) {
+  var ox = u.floorToDouble() / (cardNormalSteps - 1) * 2 - 1;
+  var oy = v.floorToDouble() / (cardNormalSteps - 1) * 2 - 1;
+  final y = 1 - ox.abs() - oy.abs();
+  if (y < 0) {
+    final tx = (1 - oy.abs()) * (ox >= 0 ? 1 : -1);
+    final ty = (1 - ox.abs()) * (oy >= 0 ? 1 : -1);
+    ox = tx;
+    oy = ty;
+  }
+  return Vector3(ox, y, oy)..normalize();
+}
+
 /// Píxeles (de la casilla) hasta donde sube y baja el SDF del alfa.
 const sdfInside = 7.0, sdfOutside = 3.0;
 
@@ -78,11 +119,16 @@ double erosionThreshold(double cosView) {
   final c = cosView.abs();
   final s = ((c - 0.08) / (0.45 - 0.08)).clamp(0.0, 1.0);
   final k = s * s * (3 - 2 * s);
-  return 0.5 + 0.5 * (1 - k);
+  // Pasa de 1 (1,02) del todo de canto: el corazón de cada hoja tiene
+  // alpha 1 y con el tope justo en 1 sobrevivía como una tira estirada
+  // (la «tira diagonal» arriba de la copa, 2026-12-15).
+  return 0.5 + 0.52 * (1 - k);
 }
 
 /// Lados del contorno de cada mata.
-const outlineSides = 8;
+// 6 (antes 8): 4 triángulos por plano en vez de 6, para poner más planos
+// más chicos dentro del mismo tope (§26.5, 2026-12-15).
+const outlineSides = 6;
 
 /// Una mata en 3D, con la mata mirando a +y (hacia quien la ve):
 /// filotaxis de Vogel (radio ∝ √i, ángulo áureo). Las del centro, más
@@ -198,7 +244,10 @@ ClumpAtlas buildClumpAtlas(LeafKind kind,
       minY = math.min(minY, sy[i]);
       maxY = math.max(maxY, sy[i]);
     }
-    final span = math.max(maxX - minX, maxY - minY) * 1.06;
+    // Margen 1,18: el hexágono que abraza la mata sobresale hasta 1/cos 30°
+    // (15 %) del círculo; con 1,06 (bastaba para el octágono) asomaba de
+    // la casilla y leía la vecina.
+    final span = math.max(maxX - minX, maxY - minY) * 1.18;
     final cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
     double px(double x) => ((x - cx) / span + 0.5) * big;
     double py(double y) => ((y - cy) / span + 0.5) * big;

@@ -10,7 +10,7 @@ void main() {
   group('atlas de matas (§26.5)', () {
     final a = buildClumpAtlas(LeafKind.oak, size: 256);
 
-    test('4 matas, alfa SDF (borde en 0,5) y cada casilla bien llena', () {
+    test('4 matas, alfa SDF (borde en 0,5) y cada plano bien lleno', () {
       expect(a.variants, 4);
       final cell = a.size ~/ a.tiles;
       for (var v = 0; v < 4; v++) {
@@ -21,7 +21,16 @@ void main() {
             if (a.rgba[o + 3] >= 128) on++;
           }
         }
-        expect(on / (cell * cell), inInclusiveRange(0.4, 0.9), reason: 'mata $v');
+        // Contra el área del plano (el contorno), no de la casilla: lo que
+        // cuesta es el plano sin hojas.
+        final poly = a.outlines[v];
+        var area = 0.0;
+        for (var k = 0; k < poly.length; k++) {
+          area += poly[k].cross(poly[(k + 1) % poly.length]);
+        }
+        area = area.abs() / 2;
+        expect(on / (cell * cell) / area, inInclusiveRange(0.5, 0.95),
+            reason: 'mata $v');
       }
     });
 
@@ -60,7 +69,8 @@ void main() {
       }
       expect(deep, greaterThan(100));
       expect(erosionThreshold(1), closeTo(0.5, 1e-9));
-      expect(erosionThreshold(0), closeTo(1, 1e-9));
+      // De canto no queda nada (ni el corazón de alpha 1).
+      expect(erosionThreshold(0), greaterThan(1));
       expect(erosionThreshold(0.3), inExclusiveRange(0.5, 1));
     });
   });

@@ -114,6 +114,9 @@ material {
     { type: vec3, name: rock_moss },
     // Esquina y recorte de las tarjetas de hojas.
     { type: vec2, name: leaf_uv },
+    // Planos del roble: la normal del plano (mundo; 0 si no es plano), de
+    // la parte entera de la UV (`packCardUv`).
+    { type: vec3, name: card_n },
   ],
 }
 
@@ -193,6 +196,20 @@ vertex {
     rock_look = instance_look;
     rock_moss = instance_moss.rgb;
     leaf_uv = vertex.uv;
+    card_n = vec3(0.0);
+    if (vertex.color.a > 0.8 && vertex.color.a < 0.875) {
+      // Plano del roble: la parte entera de la UV es la normal del plano
+      // (octaédrica, 64 pasos); la fraccionaria, el atlas.
+      vec2 q = floor(vertex.uv);
+      leaf_uv = vertex.uv - q;
+      vec2 o = q / 63.0 * 2.0 - 1.0;
+      float oy = 1.0 - abs(o.x) - abs(o.y);
+      if (oy < 0.0) {
+        vec2 s = vec2(o.x >= 0.0 ? 1.0 : -1.0, o.y >= 0.0 ? 1.0 : -1.0);
+        o = (1.0 - abs(o.yx)) * s;
+      }
+      card_n = normalize((vertex.model_transform * vec4(o.x, oy, o.y, 0.0)).xyz);
+    }
     // Nada que dibujar: todos los vértices al mismo punto (el rasterizador
     // no pinta triángulos sin área, ni en las sombras).
     // Lo que se va sin sucesor (matas, helechos y troncos caídos: capa de
@@ -470,6 +487,8 @@ fragment {
   // 1 mientras se pinta una hoja de plano del roble (§26.5): luz envuelta
   // en degradé sobre la normal de la envolvente (no las dos bandas).
   float g_card = 0.0;
+  // Cuánto mira de frente el plano (depuración, `--facing-copa`).
+  float g_facing = 1.0;
 
   // 1 mientras se pinta una piedra (§20): caras planas en bandas cel, sin
   // brillo de contorno ni especular (se veían de plástico).
@@ -519,6 +538,10 @@ fragment {
     // cual); de lejos la hoja crece hasta 0,6 y la tarjeta se llena.
     highp vec2 leaf_px = fwidth(leaf_uv);
     float px = max(leaf_px.x, leaf_px.y);
+    // Las derivadas, afuera de todo `if`: dentro de una rama que no toman
+    // todos los píxeles vecinos no están definidas y este driver devuelve
+    // 0. Así el plano siempre «miraba de frente» y la erosión de canto no
+    // actuaba en el juego (las tiras arriba de la copa, 2026-12-15).
     // De lejos (§17.3): los dientes más chicos que un píxel se apagan
     // (`detail`) y la hoja crece hasta llenar casi la tarjeta. Sin eso el
     // recorte cambiaba píxel a píxel al mecerse: la copa centelleaba.
@@ -530,20 +553,28 @@ fragment {
     // la de `erosionThreshold` (leaf_atlas.dart).
     bool card = leaf && vc.a < 0.875;
     if (card) {
-      highp vec3 rv = relative_position;
-      highp vec3 gn = cross(dFdx(rv), dFdy(rv));
-      highp float gl = length(gn) * length(rv);
-      float facing = gl > 1e-12 ? abs(dot(gn, rv)) / gl : 1.0;
+      // Cuánto mira de frente: con la normal del plano que trae el vértice.
+      // No con derivadas: en este motor `dFdx`/`fwidth` dan 0 en el
+      // material (medido: 100 % de los píxeles), así el plano siempre
+      // «miraba de frente» y la erosión de canto no actuaba en el juego
+      // (las tiras arriba de la copa, 2026-12-15).
+      highp float card_d = max(length(relative_position), 1e-3);
+      float facing = abs(dot(normalize(card_n), relative_position / card_d));
+      g_facing = facing;
       // De lejos el mipmap promedia hoja y hueco: el alfa baja y la copa
       // se vaciaba. Se usa como mucho el nivel 1,5 (la forma de cada
       // hoja sigue ahí) y el borde baja de 0,5 a 0,3 con los texeles por
       // píxel: de lejos las hojas engordan y llenan, como el recorte
       // viejo (`grow`).
-      highp vec2 tsz = fwidth(leaf_uv) * 512.0;
-      float fp = max(max(tsz.x, tsz.y), 1.0);
+      // Texeles del atlas por píxel, por la distancia (sin `fwidth`, que da
+      // 0): ~180 texeles por unidad de plano y ~0,0013 u de mundo por
+      // píxel a 1 u (campo de visión y pantalla de juego típicos).
+      float fp = max(card_d * 0.23, 1.0);
       vec4 tex = textureLod(clump_atlas, leaf_uv, min(log2(fp), 1.5));
       float edge = mix(0.5, 0.3, smoothstep(1.5, 10.0, fp));
-      float erode = edge + (1.0 - edge) * (1.0 - smoothstep(0.08, 0.45, facing));
+      // Tope 1,02: de canto se va todo (el corazón de alpha 1 sobrevivía
+      // como una tira estirada).
+      float erode = edge + (1.02 - edge) * (1.0 - smoothstep(0.08, 0.45, facing));
       if (tex.a < erode) {
         material.base_color = vec4(0.0);
         discard;
@@ -621,7 +652,11 @@ fragment {
     material.normal = n;
     if (material_params.debug_normals > 0.5 && g_card > 0.5) {
       material.base_color = vec4(0.0, 0.0, 0.0, 1.0);
-      material.emissive = n * 0.5 + 0.5;
+      // Facing en bandas: rojo < 0,15, amarillo < 0,45, verde el resto.
+      vec3 band = g_facing < 0.15 ? vec3(1.0, 0.0, 0.0)
+                : (g_facing < 0.45 ? vec3(1.0, 1.0, 0.0) : vec3(0.0, 1.0, 0.0));
+      material.emissive = material_params.debug_normals > 1.5 ? band
+                                                           : n * 0.5 + 0.5;
       return;
     }
     // Sombras de color: donde no da el sol, un relleno azul del cielo.
@@ -725,10 +760,18 @@ fragment {
       float cndl = dot(light.normal, light.light_vector);
       float wrap = clamp((cndl + 0.45) / 1.45, 0.0, 1.0);
       float cshadow = smoothstep(0.35, 0.65, light.shadow) * light.cone_attenuation;
-      float ck = (0.3 + 0.95 * wrap * wrap) * mix(0.55, 1.0, cshadow) *
+      // Más contraste que el degradé del cel: oscuro marcado del otro
+      // lado y claro fuerte al sol.
+      float ck = (0.22 + 1.15 * wrap * wrap) * mix(0.55, 1.0, cshadow) *
           material_params.cel_gain;
-      ck *= 1.0 - Shade() * (1.1 - 0.5 * material_params.cel_mid);
-      card.diffuse = material.base_color.rgb * (1.0 / 3.14159265) * light.color * ck;
+      float cloud = Shade();
+      ck *= 1.0 - cloud * (1.1 - 0.5 * material_params.cel_mid);
+      // Lima en la cara al sol (no por altura): lo que da de lleno al sol
+      // y no está en sombra se va a amarillo verdoso, como la referencia.
+      float sunny = smoothstep(0.5, 1.0, wrap) * cshadow * (1.0 - cloud);
+      vec3 lime = mix(vec3(1.0), vec3(1.25, 1.17, 0.6), sunny);
+      card.diffuse = material.base_color.rgb * (1.0 / 3.14159265) * light.color *
+          ck * lime;
       card.specular = vec3(0.0);
       return card;
     }

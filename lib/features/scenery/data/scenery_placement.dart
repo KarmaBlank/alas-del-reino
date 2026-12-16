@@ -32,7 +32,10 @@ const maxPropSlope = 0.6;
 
 /// Distancias del fundido de salida (u desde la cámara): árboles hacia
 /// el impostor; arbustos, hasta desaparecer (`scenery_v2.md` §4).
-const treeOutStart = 110.0, treeOutEnd = 125.0;
+/// §26.4 (2026-12-15): el árbol simple hasta ~90 u (antes 110–125); de
+/// ahí el impostor. Medido en el bosque: la GPU de la rama del roble
+/// nuevo quedaba +10 % sobre main por los píxeles de los planos.
+const treeOutStart = 80.0, treeOutEnd = 92.0;
 const bushOutStart = 95.0, bushOutEnd = 110.0;
 
 /// Lo que hay en un parche.

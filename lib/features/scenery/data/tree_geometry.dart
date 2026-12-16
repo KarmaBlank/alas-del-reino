@@ -462,8 +462,8 @@ List<bool> _straighten(List<Vector3> p) {
 /// Alpha-test, sin mezcla; dos caras y fundido por ángulo en el shader
 /// (§26.5: un plano de canto se desvanece).
 TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
-    {SkeletonParams? params, int planes0 = 36, int planes1 = 14,
-    double size0 = 1.85, double size1 = 3.0}) {
+    {SkeletonParams? params, int planes0 = 54, int planes1 = 20,
+    double size0 = 1.45, double size1 = 2.6}) {
   final s = params ?? SkeletonParams.oakCards;
   final sk = growSkeleton(s, seed);
   final nodes = sk.nodes;
@@ -501,7 +501,7 @@ TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
     _wood(b, sk, parts, woodBudget,
         roots: roots, trunkSides: trunkSides, keep: woodBudget > 50 ? reach : const {});
     final start = b.triangleCount * 3;
-    final room = (budgetOf(planes) - b.triangleCount) ~/ 6;
+    final room = (budgetOf(planes) - b.triangleCount) ~/ (outlineSides - 2);
     // Se guardan unas matas para tapar los huecos vistos de costado.
     final fillers = room >= 30 ? 6 : 3;
     // Cada plano: dónde, hacia dónde mira, ancho, tinte y cuánto da afuera.
@@ -555,6 +555,11 @@ TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
       for (var k = 1; k <= steps; k++) {
         final p = a0 + (a1 - a0) * (k / steps);
         if (math.sqrt(p.x * p.x + p.z * p.z) < 0.7) continue; // pegado al tronco
+        // Nada afuera de la copa: una rama que asoma por arriba llevaba
+        // matas en fila (una tira diagonal arriba de la copa, 2026-12-15).
+        final ex = (p.x - center.x) / radii.x, ey = (p.y - center.y) / radii.y,
+            ez = (p.z - center.z) / radii.z;
+        if (ex * ex + ey * ey + ez * ez > 1.0) continue;
         pool.add(p);
       }
     }
@@ -657,7 +662,9 @@ TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
       final variant = rng.nextInt(atlas.variants);
       // Color: alto → lima; abajo y adentro → verde azulado oscuro.
       final h = ((at.y - (center.y - radii.y)) / (2 * radii.y)).clamp(0.0, 1.0);
-      final warm = (0.65 * h + 0.35 * outward).clamp(0.0, 1.0);
+      // El lima de la cara al sol lo pone el shader (§26.5); aquí solo
+      // algo por altura y lo de afuera de la masa.
+      final warm = (0.25 * h + 0.45 * outward).clamp(0.0, 1.0);
       // Sin subir el azul abajo: en el juego LeafTone ya enfría la sombra
       // y se iba a turquesa (2026-12-15).
       final low = Vector3(0.74, 0.88, 0.7) * 0.82, high = Vector3(1.12, 1.1, 0.78);
@@ -668,7 +675,7 @@ TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
         for (final uv in atlas.outlines[variant])
           () {
             final p = at + e1 * ((uv.x - 0.5) * w) + e2 * ((0.5 - uv.y) * w);
-            final a = atlas.atlasUv(variant, uv);
+            final a = packCardUv(atlas.atlasUv(variant, uv), n);
             // Normal de la envolvente en ESTE vértice (§26.5, el dueño:
             // «se ven súper planos»): la de la masa (esfera alrededor de
             // su centro) mezclada con la de la copa. Varía dentro de cada

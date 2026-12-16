@@ -340,7 +340,7 @@ Meta: ~3 ms en esa máquina sin perder el look de la referencia.
   grano), que se pagaba en cada tarjeta superpuesta. Piedra y corteza la
   conservan. (`foliage.fmat` no lo usa la escenografía v2.)
 - **Distancias más cortas**: nivel 0 → 1 a 30–38 u (antes 37–45); el
-  impostor entra a 110–125 u (antes 140–160; `treeOutStart/End`, y el
+  impostor entra a 80–92 u (antes 110–125 y 140–160; `treeOutStart/End`, y el
   `near_band` de `impostor.fmat` se pone desde Dart con lo mismo).
   Umbrales de parche: detalle 38 u, medio `treeOutEnd`.
 - **CPU**: quitar un parche de una capa ya no recorre todas las
@@ -1393,3 +1393,38 @@ gruesos por Leonardo):
   **Siguiente paso (meta ideal):** el tronco caído es el mismo del árbol,
   pelado (pierde ramas y hojas como partículas), partido en troncos por
   tramos del esqueleto (rangos de índices de `TreePart`).
+
+#### Volumen, luz y costo en el juego (2026-12-15, segunda vuelta)
+
+- **Normales:** cada vértice de un plano lleva la normal de la
+  envolvente de su masa (65 %) mezclada con la de la copa (35 %), y una
+  oclusión por hondura (0,55 adentro) y por debajo de la masa. Antes los
+  8 vértices de un plano tenían la misma y cada mata era un cartón.
+- **Luz de los planos:** degradé envuelto (no las dos bandas del cel):
+  `0,22 + 1,15·wrap²`, sombra proyectada al 55 %, relleno ambiente −30 %
+  y sombra verde (no el tinte frío). El lima va en la **cara al sol**
+  (`smoothstep(0,5, 1, wrap)` sin sombra ni nube), no por altura.
+- **Atlas lineal:** está en sRGB y se cargó como datos; el shader y el
+  impostor lo pasan a lineal (cuadrado). Antes la copa salía ~2× más
+  clara: de día pálida y de noche brillando.
+- **Planos más chicos:** hexágono (4 triángulos, antes octágono de 6),
+  ancho 1,45 (antes 1,85), hasta 54 planos en LOD0 y 20 en LOD1, con el
+  mismo tope de caras (~600). Margen de la casilla 1,18 (el hexágono
+  sobresale 15 % del círculo). Sobredibujo de la copa medido en el render
+  aislado: 6,85× (8,0× con el mismo tope y planos de 1,85).
+- **Erosión de canto en el juego:** en este motor `dFdx`/`fwidth` dan 0
+  dentro del material (medido: 100 % de los píxeles). La erosión usaba la
+  normal del plano sacada de derivadas: siempre «de frente», y los planos
+  de canto quedaban como tiras estiradas arriba de la copa. Ahora la
+  normal del plano va en la **parte entera de la UV** (octaédrica, 64
+  pasos; `packCardUv`) y el vértice calcula cuánto mira de frente; el
+  tope de la erosión pasa a 1,02 (de canto no queda ni el corazón de
+  alfa 1). El nivel de mipmap sale de la distancia (~0,23 texeles por
+  píxel por unidad), no de `fwidth`.
+- **Impostor más cerca:** el árbol simple sale a 80–92 u (antes
+  110–125, §4), que es lo que bajaba la GPU. Versión del impostor 5.
+- Depuración: `--normales-copa` pinta la normal; con `--facing-copa`,
+  cuánto mira de frente (rojo < 0,15, amarillo < 0,45, verde).
+- **Pendiente fuera del roble:** las otras hojas (`grow`, `detail`), el
+  borde del cel (`fwidth(lit)`) y la normal de faceta del terreno también
+  usan derivadas y en el juego reciben 0.

@@ -1,3 +1,4 @@
+import 'package:vector_math/vector_math.dart';
 import 'package:alas_del_reino/features/scenery/data/leaf_atlas.dart';
 import 'package:alas_del_reino/features/scenery/data/leaf_geometry.dart';
 import 'package:alas_del_reino/features/scenery/data/tree_geometry.dart';
@@ -35,21 +36,32 @@ void main() {
   group('árbol con copa de planos (§26.5)', () {
     final atlas = buildClumpAtlas(LeafKind.oak, size: 256);
     for (var seed = 1; seed <= 3; seed++) {
-      test('semilla $seed: topes, planos de 6 triángulos y UV dentro del atlas', () {
+      test('semilla $seed: topes, planos de outlineSides−2 triángulos y UV dentro del atlas', () {
         final t = buildCardTree(seed, atlas);
         expect(t.lod0.faces, lessThanOrEqualTo(treeBudget.lod0));
         expect(t.lod1.faces, lessThanOrEqualTo(treeBudget.lod1));
         final copa0 = t.lod0.part('copa'), copa1 = t.lod1.part('copa');
-        // Cada plano: 6 caras y sus 6 de atrás.
+        // Cada plano: sus caras y las de atrás.
+        const per = (outlineSides - 2) * 2;
         expect(t.lod0.twins * 2, copa0.triangles);
-        expect(copa0.triangles % 12, 0);
-        expect(copa0.triangles ~/ 12, inInclusiveRange(25, 80));
-        expect(copa1.triangles ~/ 12, lessThan(copa0.triangles ~/ 12));
-        final uv = t.lod0.mesh.uvs;
-        for (var i = copa0.start; i < copa0.end; i++) {
-          final v = t.lod0.mesh.indices[i];
-          expect(uv[v * 2], inInclusiveRange(0.0, 1.0));
-          expect(uv[v * 2 + 1], inInclusiveRange(0.0, 1.0));
+        expect(copa0.triangles % per, 0);
+        expect(copa0.triangles ~/ per, inInclusiveRange(40, 120));
+        expect(copa1.triangles ~/ per, lessThan(copa0.triangles ~/ per));
+        // La parte fraccionaria es el atlas; la entera, la normal del
+        // plano (la del triángulo, salvo el redondeo de 64 pasos).
+        final m = t.lod0.mesh, uv = m.uvs;
+        Vector3 at(int v) => Vector3(m.positions[v * 3], m.positions[v * 3 + 1],
+            m.positions[v * 3 + 2]);
+        for (var i = copa0.start; i < copa0.end; i += 3) {
+          final ix = [for (var k = 0; k < 3; k++) m.indices[i + k]];
+          final fn = (at(ix[1]) - at(ix[0])).cross(at(ix[2]) - at(ix[0]));
+          for (final v in ix) {
+            expect(cardAtlasCoord(uv[v * 2]), inInclusiveRange(0.0, 1.0));
+            expect(cardAtlasCoord(uv[v * 2 + 1]), inInclusiveRange(0.0, 1.0));
+            if (fn.length2 < 1e-12) continue;
+            expect(unpackCardNormal(uv[v * 2], uv[v * 2 + 1]).dot(fn.normalized()).abs(),
+                greaterThan(0.98));
+          }
         }
       });
     }

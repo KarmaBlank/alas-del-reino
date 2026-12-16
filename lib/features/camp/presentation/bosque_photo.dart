@@ -51,6 +51,11 @@ class BosquePhoto {
   SceneryTreeSource? _trees;
   ResourceNode? _pine, _bush, _rock, _windy;
   vm.Vector3? _grove;
+
+  /// El rumbo de la secuencia de distancias del roble: uno solo para las
+  /// cinco, como quien camina hacia él (antes cada distancia buscaba su
+  /// lugar y, tapado por una loma, se quedaba mirando el pasto).
+  double? _oakLine;
   String? _lastShot, _framed;
   WorldGame? _game;
 
@@ -285,9 +290,56 @@ class BosquePhoto {
         if (k < steps.length) {
           final dist = steps[k];
           final look = o.base + o.up * (h * 0.5);
-          _frame(game, 'roble_$k', _spotAt(game, o.base, o.up, 0.4, dist,
-                  look: look, lift: 1.7, skip: 3) + o.up * 1.7, look);
-          if (t - k * 4 > 3.5) _shot('roble_${dist.round()}u');
+          final a = _tangent(o.up), b = o.up.cross(a).normalized();
+          vm.Vector3 eyeAt(double turn, double d) =>
+              _ground(game, o.base - (a * math.cos(turn) + b * math.sin(turn)) * d) +
+              o.up * 1.7;
+          _oakLine ??= () {
+            var best = 0.0, score = -1;
+            for (var j = 0; j < 36; j++) {
+              final turn = j * math.pi / 18;
+              var s = 0;
+              for (final d in steps) {
+                final e = eyeAt(turn, d);
+                if (game.flightWorld.isWater(e.normalized())) continue;
+                // La cámara de primera persona va más baja que el ojo
+                // pedido (el jugador se para en el suelo): la loma se
+                // mira desde ahí.
+                final low = e - o.up * 1.2;
+                if (_seen(e, look, o.base, skip: 3) && _overGround(game, low, look)) {
+                  s += d < 50 ? 2 : 1; // de cerca pesa más
+                }
+              }
+              if (s > score) {
+                score = s;
+                best = turn;
+              }
+            }
+            _log('Roble: rumbo ${(best * 180 / math.pi).round()}°, '
+                'se ve en $score/8 puntos.');
+            return best;
+          }();
+          // Si la loma tapa desde el ojo de un caminante, el ojo sube lo
+          // justo para verlo (de lejos lo que importa es el cambio de
+          // detalle, no la altura).
+          var eye = eyeAt(_oakLine!, dist);
+          var lift = 0.0;
+          for (final extra in const [0.0, 2.0, 4.0, 7.0, 11.0, 16.0, 24.0]) {
+            lift = extra;
+            if (_overGround(game, eye + o.up * extra, look)) break;
+          }
+          eye += o.up * lift;
+          _frame(game, 'roble_$k', eye, look);
+          if (t - k * 4 > 3.5) {
+            final cam = game.cameraPosition;
+            if (t - k * 4 < 3.55) {
+              _log('roble_${dist.round()}u: cámara a '
+                  '${cam.distanceTo(o.base).toStringAsFixed(1)} u, '
+                  '${(cam.length - game.flightWorld.surfaceRadius(cam.normalized())).toStringAsFixed(2)} '
+                  'sobre el suelo (subido $lift).');
+            }
+            _shot('roble_${dist.round()}u');
+          }
         } else if (t < 24) {
           final look = o.base + o.up * (h * 0.55);
           _frame(game, 'roble_cerca', _spotAt(game, o.base, o.up, 0.4, h * 1.3,
@@ -457,6 +509,19 @@ class BosquePhoto {
               gap(n.base + n.up * (n.height * 0.55)) < 2.4)) {
         return false;
       }
+    }
+    return true;
+  }
+
+  /// Que el suelo no tape la línea de [eye] a [look] (una loma).
+  static bool _overGround(WorldGame game, vm.Vector3 eye, vm.Vector3 look) {
+    for (var i = 1; i < 24; i++) {
+      final q = eye + (look - eye) * (i / 24);
+      final d = q.normalized();
+      // 1,5 u de aire: de lejos el terreno se dibuja más grueso (sus
+      // facetas quedan más altas que el suelo exacto) y una línea al ras
+      // quedaba tapada.
+      if (q.length < game.flightWorld.surfaceRadius(d) + 1.5) return false;
     }
     return true;
   }
