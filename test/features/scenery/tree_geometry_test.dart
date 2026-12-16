@@ -41,6 +41,9 @@ void main() {
         final t = buildCardTree(seed, atlas);
         expect(t.lod0.faces, lessThanOrEqualTo(treeBudget.lod0));
         expect(t.lod1.faces, lessThanOrEqualTo(treeBudget.lod1));
+        // Ramitas (§3.12): solo en el LOD0, con su tope.
+        expect(t.lod0.twigFaces, inInclusiveRange(1, maxTwigFaces));
+        expect(t.lod1.twigFaces, 0);
         final copa0 = t.lod0.part('copa'), copa1 = t.lod1.part('copa');
         // Cada plano: sus caras y las de atrás.
         const per = (outlineSides - 2) * 2;

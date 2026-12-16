@@ -26,7 +26,8 @@ class TreePart {
 
 /// Un nivel de detalle del árbol: la malla y sus partes.
 class TreeLod {
-  TreeLod(this.mesh, this.parts, {this.twins = 0, this.leafFaces = 0});
+  TreeLod(this.mesh, this.parts,
+      {this.twins = 0, this.leafFaces = 0, this.twigFaces = 0});
   final MeshArrays mesh;
   final List<TreePart> parts;
 
@@ -39,8 +40,11 @@ class TreeLod {
   /// manda el sobredibujo, no el triángulo.
   final int leafFaces;
 
+  /// Caras de las ramitas (§3.12): tope propio ([maxTwigFaces]).
+  final int twigFaces;
+
   /// Caras de verdad: lo que cuenta en el tope del nivel.
-  int get faces => mesh.triangleCount - twins - leafFaces;
+  int get faces => mesh.triangleCount - twins - leafFaces - twigFaces;
   TreePart part(String name) => parts.firstWhere((p) => p.name == name);
 }
 
@@ -218,8 +222,9 @@ double trunkRadiusAt(Skeleton sk, double y) {
 }
 
 /// La madera podada por grosor, en partes (tocón, tronco, ramas,
-/// raíces). El radio de corte sube hasta que entra en [budget].
-void _wood(MeshBuilder b, Skeleton sk, List<TreePart> parts, int budget,
+/// raíces). El radio de corte sube hasta que entra en [budget]. Devuelve
+/// los nodos que dibujó (lo demás lo pueden dibujar las ramitas, §3.12).
+Set<int> _wood(MeshBuilder b, Skeleton sk, List<TreePart> parts, int budget,
     {required bool roots, required int trunkSides, Set<int> keep = const {}}) {
   final nodes = sk.nodes;
   // La cadena del tronco: del pie, siempre por el hijo más grueso.
@@ -244,16 +249,25 @@ void _wood(MeshBuilder b, Skeleton sk, List<TreePart> parts, int budget,
     if (probe.triangleCount <= budget) break;
     cut *= 1.12;
   }
-  _emitWood(b, sk, trunk, inTrunk, cut, parts,
+  return _emitWood(b, sk, trunk, inTrunk, cut, parts,
       roots: roots, trunkSides: trunkSides, keep: keep);
 }
 
-void _emitWood(MeshBuilder b, Skeleton sk, List<int> trunk, Set<int> inTrunk,
+/// Color de la corteza en [p] (§3.12): castaño oscuro, más claro arriba,
+/// con una variación de ±12 % por nodo (antes beige plano en el juego).
+Vector3 barkTint(Vector3 p) {
+  const bark = (0.27, 0.17, 0.11);
+  final h = math.sin(p.x * 12.9898 + p.y * 78.233 + p.z * 37.719) * 43758.5453;
+  final jitter = 1 + 0.24 * (h - h.floorToDouble() - 0.5);
+  final k = (0.78 + 0.22 * (p.y / 2).clamp(0.0, 1.0)) * jitter;
+  return Vector3(bark.$1 * k, bark.$2 * k, bark.$3 * k);
+}
+
+Set<int> _emitWood(MeshBuilder b, Skeleton sk, List<int> trunk, Set<int> inTrunk,
     double cut, List<TreePart>? parts,
     {required bool roots, required int trunkSides, Set<int> keep = const {}}) {
   final nodes = sk.nodes;
-  final bark = Vector3(0.36, 0.22, 0.13);
-  Vector3 tint(Vector3 p) => bark * (0.75 + 0.25 * (p.y / 2).clamp(0.0, 1.0));
+  Vector3 tint(Vector3 p) => barkTint(p);
   // Las ramas, de 3 lados (las tapan las hojas); solo las madre muy
   // gruesas, de 4.
   int sidesOf(int i) => inTrunk.contains(i)
@@ -438,6 +452,112 @@ void _emitWood(MeshBuilder b, Skeleton sk, List<int> trunk, Set<int> inTrunk,
     }
   }
   mark('raices', start);
+  return done;
+}
+
+/// Un prisma de 3 lados por los puntos [pts] con radios [rs], con la
+/// punta en cono (las ramitas, §3.12).
+void _prism(MeshBuilder b, List<Vector3> pts, List<double> rs) {
+  List<int>? prev;
+  Vector3 dirAt(int j) {
+    final a = j > 0 ? pts[j] - pts[j - 1] : pts[1] - pts[0];
+    final c = j + 1 < pts.length ? pts[j + 1] - pts[j] : a;
+    return (a.normalized() + c.normalized())..normalize();
+  }
+
+  for (var j = 0; j < pts.length; j++) {
+    final d = dirAt(j);
+    final t0 = d.x.abs() < 0.9 ? Vector3(1, 0, 0) : Vector3(0, 0, 1);
+    final e1 = (t0 - d * d.dot(t0))..normalize();
+    final e2 = d.cross(e1)..normalize();
+    final c = barkTint(pts[j]);
+    final ring = [
+      for (var k = 0; k < 3; k++)
+        () {
+          final a = k * 2 * math.pi / 3;
+          final o = e1 * math.cos(a) + e2 * math.sin(a);
+          return b.vertex(pts[j] + o * rs[j], o, c, SurfaceMark.bark);
+        }(),
+    ];
+    if (prev != null) {
+      for (var k = 0; k < 3; k++) {
+        final k1 = (k + 1) % 3;
+        b
+          ..triangle(prev[k], prev[k1], ring[k])
+          ..triangle(prev[k1], ring[k1], ring[k]);
+      }
+    }
+    prev = ring;
+  }
+  final d = dirAt(pts.length - 1);
+  final tip = b.vertex(pts.last + d * (rs.last * 2), d, barkTint(pts.last), SurfaceMark.bark);
+  for (var k = 0; k < 3; k++) {
+    b.triangle(prev![k], prev[(k + 1) % 3], tip);
+  }
+}
+
+/// Radio de una ramita: el del esqueleto un poco más fino (§3.12).
+const twigRadiusScale = 0.75;
+
+/// Las ramitas del esqueleto que la poda no dibujó (§3.12): cadenas por
+/// el hijo más grueso, anillos solo donde dobla. Se cortan en el borde de
+/// la copa ([center], [radii]): afuera no hay hojas y quedaban palos
+/// pelados asomando.
+void _skeletonTwigs(MeshBuilder b, Skeleton sk, Set<int> drawn, Vector3 center,
+    Vector3 radii) {
+  final nodes = sk.nodes;
+  bool inside(int i) {
+    final p = nodes[i].p;
+    final ex = (p.x - center.x) / radii.x, ey = (p.y - center.y) / radii.y,
+        ez = (p.z - center.z) / radii.z;
+    return ex * ex + ey * ey + ez * ez <= 0.85; // (0,92 del radio)
+  }
+
+  final done = {...drawn};
+  for (var i = 0; i < nodes.length; i++) {
+    if (!done.contains(i)) continue;
+    for (final c in nodes[i].children) {
+      if (done.contains(c) || !inside(c)) continue;
+      final chain = <int>[c];
+      done.add(c);
+      while (true) {
+        int? next;
+        for (final k in nodes[chain.last].children) {
+          if (done.contains(k) || !inside(k)) continue;
+          if (next == null || nodes[k].radius > nodes[next].radius) next = k;
+        }
+        if (next == null) break;
+        chain.add(next);
+        done.add(next);
+      }
+      final pts = [nodes[i].p, for (final k in chain) nodes[k].p];
+      final rs = [nodes[c].radius, for (final k in chain) nodes[k].radius];
+      final keep = _straighten(pts);
+      _prism(b, [for (var j = 0; j < pts.length; j++) if (keep[j]) pts[j]],
+          [for (var j = 0; j < pts.length; j++) if (keep[j]) rs[j] * twigRadiusScale]);
+    }
+  }
+}
+
+/// El punto del esqueleto (fuera de lo grueso) más cercano a [p].
+Vector3 _nearestTwigPoint(Skeleton sk, Vector3 p) {
+  final nodes = sk.nodes;
+  var best = nodes.last.p;
+  var bd = double.infinity;
+  for (var i = 1; i < nodes.length; i++) {
+    final par = nodes[i].parent;
+    if (par < 0 || nodes[i].radius > 0.13) continue;
+    final a = nodes[par].p, z = nodes[i].p;
+    final s = z - a;
+    final f = s.length2 < 1e-12 ? 0.0 : ((p - a).dot(s) / s.length2).clamp(0.0, 1.0);
+    final q = a + s * f;
+    final d = q.distanceTo(p);
+    if (d < bd) {
+      bd = d;
+      best = q;
+    }
+  }
+  return best;
 }
 
 /// Qué puntos de una cadena se quedan: los extremos y donde dobla > 15°.
@@ -510,7 +630,7 @@ TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
     final rng = math.Random(seed * 7919 + salt);
     final b = MeshBuilder();
     final parts = <TreePart>[];
-    _wood(b, sk, parts, woodBudget,
+    final drawn = _wood(b, sk, parts, woodBudget,
         roots: roots, trunkSides: trunkSides, keep: woodBudget > 50 ? reach : const {});
     final start = b.triangleCount * 3;
     // Tope de matas: el de triángulos y, en el LOD0, el del sobredibujo
@@ -717,20 +837,40 @@ TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
       b.triangle(i0, i1, i2);
     }
     parts.add(TreePart('copa', start, b.triangleCount * 3));
+    // Ramitas (§3.12, solo el LOD0): las del esqueleto que la poda no
+    // dibujó y una por mata, desde el esqueleto hasta pasar su centro.
+    // Fuera del tope de matas.
+    final twigs = <(Vector3, Vector3, double, double)>[];
+    var twigFaces = 0;
+    if (woodBudget > 50) {
+      final ts = b.triangleCount * 3;
+      _skeletonTwigs(b, sk, drawn, center, radii);
+      for (final (at, _, w, _, _, _, _) in anchors) {
+        final from = _nearestTwigPoint(sk, at);
+        final toAt = at - from;
+        final dir = toAt.length2 > 1e-6 ? toAt.normalized() : Vector3(0, 1, 0);
+        final tip = at + dir * (w * 0.2);
+        final total = tip.distanceTo(from);
+        // Un solo tramo (9 triángulos); si la mata ya está sobre una
+        // ramita del esqueleto, no hace falta.
+        if (at.distanceTo(from) > 0.3) _prism(b, [from, tip], [0.028, 0.014]);
+        // Las hojas de la mata van en el último tramo de su ramita.
+        final leafLen = math.min(w * 0.7, total);
+        twigs.add((tip - dir * leafLen, dir, w, leafLen));
+      }
+      parts.add(TreePart('ramitas', ts, b.triangleCount * 3));
+      twigFaces = b.triangleCount - ts ~/ 3;
+    }
     var leafFaces = 0;
     if (leaves > 0) {
       final ls = b.triangleCount * 3;
-      // Una ramita por mata (donde iba la mata) y las puntas del esqueleto.
-      final twigs = <(Vector3, Vector3, double)>[
-        for (final (at, d, w, _, _, hub, _) in anchors)
-          (at - d * (w * 0.3), ((at - hub)..normalize()), w),
-      ];
       _singleLeaves(b, sk, masses, atlas, rng, center, radii, leaves, twigs,
           leavesPerClump);
       parts.add(TreePart('hojas', ls, b.triangleCount * 3));
       leafFaces = b.triangleCount - ls ~/ 3;
     }
-    return TreeLod(b.build(), parts, twins: faces.length, leafFaces: leafFaces);
+    return TreeLod(b.build(), parts,
+        twins: faces.length, leafFaces: leafFaces, twigFaces: twigFaces);
   }
 
   assert(nodes.isNotEmpty);
@@ -749,6 +889,9 @@ TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
 /// de fondo da ~2,6×; con 800 hojas, ~2,9×).
 const maxSingleLeaves = 600;
 
+/// Tope de caras de las ramitas por árbol (§3.12): medido ~1 200.
+const maxTwigFaces = 1400;
+
 /// Parte de las matas que queda de fondo detrás de las hojas sueltas.
 const backingShare = 0.3;
 
@@ -764,7 +907,7 @@ const leavesPerClumpDefault = 8.0;
 /// envolvente de su masa.
 void _singleLeaves(MeshBuilder b, Skeleton sk, List<CrownMass> masses,
     ClumpAtlas atlas, math.Random rng, Vector3 center, Vector3 radii, int most,
-    List<(Vector3, Vector3, double)> twigs, double perClump) {
+    List<(Vector3, Vector3, double, double)> twigs, double perClump) {
   final nodes = sk.nodes;
   final up = Vector3(0, 1, 0);
   final faces = <(int, int, int)>[];
@@ -787,7 +930,8 @@ void _singleLeaves(MeshBuilder b, Skeleton sk, List<CrownMass> masses,
   for (final tip in sk.tips) {
     var i = tip;
     var walked = 0.0, next = 0.0, k = 0;
-    while (nodes[i].parent >= 0 && walked < 1.2) {
+    // En grupos hacia la punta (§3.12): el último 0,9 u, una cada 0,11.
+    while (nodes[i].parent >= 0 && walked < 0.9) {
       final a = nodes[nodes[i].parent].p, z = nodes[i].p;
       final seg = z - a;
       final len = seg.length;
@@ -796,35 +940,41 @@ void _singleLeaves(MeshBuilder b, Skeleton sk, List<CrownMass> masses,
       while (next <= walked + len && walked + len - next >= 0) {
         final p = z - dir * (next - walked);
         spots.add((p, dir, k++));
-        next += 0.14;
-        if (next > 1.2) break;
+        next += 0.11;
+        if (next > 0.9) break;
       }
       walked += len;
       i = nodes[i].parent;
     }
   }
-  // La ramita de cada mata (§3.9): sale hacia afuera de la masa desde
-  // detrás de donde iba el plano, largo 0,7 del ancho de la mata; sus
-  // hojas giran de a 137,5° y se abren en cono, más a la punta. Cuántas,
-  // por el área de la mata (16 en una de 1,45).
-  for (final (base, out, w) in twigs) {
-    final dir = (out + Vector3((rng.nextDouble() - 0.5) * 0.4,
-            (rng.nextDouble() - 0.5) * 0.3 + 0.15, (rng.nextDouble() - 0.5) * 0.4))
-      ..normalize();
-    // Por área, contra una mata de 1,0 (la del LOD0 desde §3.10).
+  // La ramita de cada mata (§3.12): la que sale del esqueleto y pasa por
+  // el centro de la mata; sus hojas van en su último tramo ([len]), giran
+  // de a 137,5° y quedan a ≤ 0,2 del eje. Cuántas, por el área de la mata
+  // (contra una de 1,0).
+  for (final (base, dir, w, len) in twigs) {
     final count = math.max(3, (perClump * w * w).round());
-    final len = w * 0.7;
     final p1 = dir.cross(dir.y.abs() < 0.9 ? up : Vector3(1, 0, 0))..normalize();
     final p2 = dir.cross(p1);
     for (var j = 0; j < count; j++) {
       final f = (j + 0.5) / count;
       final phi = j * goldenAngle;
-      final r = w * 0.32 * math.sqrt(f);
+      final r = math.min(0.2, w * 0.2) * math.sqrt(f);
       final p = base + dir * (len * f) + (p1 * math.cos(phi) + p2 * math.sin(phi)) * r;
-      spots.add((p, dir, j));
+      // Contadas desde la punta, como las del esqueleto.
+      spots.add((p, dir, count - 1 - j));
     }
   }
+  // Primero las puntas de todas las ramitas (§3.12): con el tope de hojas
+  // al azar quedaban ramitas peladas hasta la punta. Por número desde la
+  // punta y, en cada número, al azar.
   spots.shuffle(rng);
+  final byK = <int, List<(Vector3, Vector3, int)>>{};
+  for (final s in spots) {
+    byK.putIfAbsent(s.$3, () => []).add(s);
+  }
+  spots
+    ..clear()
+    ..addAll([for (final k in byK.keys.toList()..sort()) ...byK[k]!]);
   var made = 0;
   for (final (p, dir, k) in spots) {
     if (made >= most) break;

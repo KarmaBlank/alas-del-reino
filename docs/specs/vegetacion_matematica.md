@@ -11,6 +11,7 @@ Estado por parte (el dueño aprueba cada etapa con foto):
 | §3.9 Hojas sueltas en LOD0, fijas en el mundo | **Borrador** (2026-12-15) |
 | §3.10 Matas que miran a la cámara | **Borrador** (en implementación) |
 | §4 Presupuesto por calidad (Media / Alta) | **Borrador** |
+| §3.12 Ramitas: las hojas nacen de las ramas | **Borrador** (en implementación) |
 | §3.11 Pino, etapa 1: aguja y fronda | **Borrador** (foto pendiente de aprobación) |
 | Arbusto, rocas, flores (§8) | **Borrador** (sin empezar) |
 
@@ -397,6 +398,72 @@ giro, §6). Si cada mata mira a quien la ve, nunca está de canto.
 7. Pendiente: el adelanto hacia la cámara según la profundidad (para que
    las matas no se corten en líneas duras entre sí) no entra en esta
    vuelta: el centro de la mata no es un vértice del hexágono.
+
+### 3.12 Ramitas: las hojas nacen de las ramas — Borrador (2026-12-17)
+
+Lo que dijo el dueño (jugando 94e0dd0): «que las hojas estén más pegadas
+a las ramas, parece que están flotando, que no nacen de las ramas». En
+su foto, desde abajo, las ramas son palos gruesos y pelados que terminan
+de golpe, y las hojas forman una nube alrededor sin nada que las una.
+
+La causa: la madera se poda por grosor hasta entrar en 170 triángulos.
+Cada rama termina en el primer nodo más fino que el corte, con una tapa
+gruesa, y las ramitas del esqueleto nunca se dibujan. Las matas y sus
+ramitas de hojas se ponen sin madera.
+
+1. **Ramitas visibles (LOD0):** todo tramo del esqueleto que la poda no
+   dibujó (2.º y 3.er orden, radio por Leonardo, r^2,5) se dibuja como
+   prisma de 3 lados:
+   - cadenas por el hijo más grueso;
+   - anillos solo donde dobla > 22°;
+   - punta en cono;
+   - radio = el del esqueleto × 0,75;
+   - se cortan en el 0,92 de la copa: afuera no hay hojas y quedaban
+     palos pelados asomando.
+
+   Van aparte de la madera y del tope de matas (la parte `ramitas`). El
+   LOD1 no las lleva: a esa distancia no se leen.
+2. **Las ramas mayores no terminan en muñón:** la rama podada sigue en
+   sus ramitas, con su propio radio, que se afina hasta la punta.
+3. **Cada mata nace de una ramita:**
+   - se busca el punto más cercano del esqueleto (fuera del tronco) al
+     arranque de la mata;
+   - de ahí sale una ramita de un tramo (0,028 → 0,014) hasta pasar el
+     centro de la mata en 0,2 de su ancho; si la mata está a ≤ 0,3 del
+     esqueleto, no hace falta;
+   - las hojas sueltas de esa mata se ponen a lo largo de esa ramita, a
+     ≤ 0,2 de su eje (antes 0,32 de un eje en el aire).
+4. **Hojas en grupos en las puntas:** las hojas de las puntas del
+   esqueleto van en el último 0,9 u (antes 1,2), una cada 0,11. Con el
+   tope de 600 se reparten primero las puntas de todas las ramitas
+   (ordenadas por su número desde la punta y, dentro de cada número, al
+   azar). Antes iban todas al azar, y la mitad de las ramitas quedaba
+   pelada hasta la punta.
+5. **Corteza:** más oscura (0,27/0,17/0,11, antes 0,36/0,22/0,13) y con
+   una variación de ±12 % por nodo (con ruido), para que no sea un beige
+   plano.
+6. **Costo** (render aislado, de cerca, 270×310, a 6° de altura):
+
+   | Semilla | Triángulos LOD0 antes → después | Ramitas | Fragmentos de cerca |
+   |---|---|---|---|
+   | 1 | 5 132 → 6 538 (+27 %) | 1 206 | 26 214 → 26 228 |
+   | 2 | 5 590 → 6 784 (+21 %) | 1 194 | 29 139 → 29 305 |
+
+   - Las ramitas tienen tope propio: `maxTwigFaces` = 1 400, fuera del
+     de madera y matas.
+   - Los fragmentos casi no cambian: las ramitas son finas y tapan hojas
+     que ya estaban.
+   - El LOD1 y la sombra del LOD1 no cambian. El impostor sí las hornea
+     (v9).
+7. **Fotos de la etapa:** `etapa8_ramitas.png`. Arriba, desde abajo como
+   la foto del dueño, antes y después; abajo, el giro.
+   - Desde abajo se ve cómo cada grupo de hojas sale de una ramita y las
+     ramas mayores se abren en ramitas que se afinan.
+   - Quedan unas pocas ramas madre peladas en el borde: se dibujan hasta
+     entrar en su masa a propósito, porque la referencia deja ver las
+     ramas.
+
+![](../art/vegetacion/etapa8_ramitas.png)
 
 ### 3.11 Pino, etapa 1: aguja y fronda — Borrador (2026-12-16)
 
