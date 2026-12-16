@@ -234,6 +234,7 @@ class GrassTilesRenderer {
     required double time,
     required double wing,
     required double above,
+    double buried = 0,
     required vm.Vector3 fillColor,
     required vm.Vector3 sunDirection,
     vm.Vector3? sunColor,
@@ -249,7 +250,9 @@ class GrassTilesRenderer {
     // quitan las teselas; al bajar se ponen antes de verse.
     if (above > 42) _on = false;
     if (above < 38) _on = true;
-    final reach = 1 - _smooth(22, 36, above);
+    // Bajo tierra se encoge igual ([buried], `grass_v2.md`, «Bajo
+    // tierra»): desde una cueva se veía el prado de arriba por la roca.
+    final reach = (1 - _smooth(22, 36, above)) * (1 - buried);
 
     var touch = wing > 0 ? 1.9 : 0.5;
     for (final t in trail) {

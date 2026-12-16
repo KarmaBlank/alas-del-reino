@@ -926,6 +926,33 @@ granja, santuarios y colosos), como el ganado de la granja
   solo los parches cercanos).
 - Test: `creature_solids_test.dart`.
 
+#### 4.7.3 El suelo de cada una, a su altura (2026-12-16, pedido del dueño)
+
+Las criaturas que caían a una cueva rebotaban, temblaban o cruzaban
+paredes.
+
+- **Causa.** `FlightCreatureWorld.groundPoint` preguntaba
+  `FlightWorld.floorRadius`. En lo picado y en las cuevas eso es el suelo
+  que el pico calcula para los pies del viajero (`picar.md` §6): lejos de
+  él, la primera superficie desde 3,6 u sobre el suelo natural, o sea la
+  de afuera.
+  - Una criatura en la cueva recibía la superficie 14 u arriba.
+  - Junto a un pozo, el plano local mezclaba ese suelo con el piso de la
+    cueva y quedaba torcido.
+  - El cerebro de los animales ya usaba su propia altura; su cuerpo no.
+- **Ahora.** El suelo de un punto es el primero bajo su propia altura:
+  `PlanetFlightWorld.floorRadiusFor(d, |p|)`, lo mismo que los cerebros de
+  la fauna (`fauna_por_planeta.md` §8.1).
+  - Si su sección aún no tiene malla (NaN), se usa el de antes.
+  - Así cae por un pozo hasta el piso, aterriza y sigue.
+- **Capa de las cuevas de ruido.** `DigController._groundFor` devolvía el
+  suelo natural si el trozo no tenía operaciones. En las cuevas de ruido
+  eso no vale.
+  - Con los pies en su capa (`CaveField.inLayer`: más de `top − 2` u bajo
+    el suelo natural), busca en la densidad con las cuevas, como ya hacía
+    el viajero.
+- **Prueba.** `test/features/creatures/creature_ground_cave_test.dart`.
+
 ### 4.8 LOD del cuerpo (con fundido)
 
 | Nivel | Distancia (cerca de la cámara) | Cuántas | Cuerpo | Dibujo |

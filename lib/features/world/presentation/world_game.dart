@@ -58,6 +58,7 @@ import '../../sky/presentation/sky_photo.dart';
 import '../../weather/presentation/leaf_drift_renderer.dart';
 import '../../scenery/presentation/scenery_renderer.dart';
 import '../../sky/domain/cloud_wake.dart';
+import '../../vegetation/domain/grass_burial.dart';
 import '../../vegetation/domain/grass_trail.dart';
 import '../../vegetation/presentation/grass_tiles_renderer.dart';
 import '../../vegetation/presentation/grass_renderer.dart';
@@ -312,6 +313,11 @@ class WorldGame {
   /// 1 a más de 14 u bajo él. Lo pone el pico; con él la neblina se vuelve
   /// oscura y cierra la vista donde terminan las secciones cargadas.
   double deepCave = 0;
+
+  /// Cuánto está la cámara bajo el suelo natural (u; negativo, arriba).
+  /// Lo pone el pico 4 veces por segundo; con él se esconde la hierba bajo
+  /// tierra (`grass_v2.md`, «Bajo tierra»).
+  double caveDepth = 0;
 
   /// Si el viajero va bajo tierra (lo pone el pico): la cámara de 3.ª no
   /// se sube al suelo de afuera y la frena la densidad de la cueva
@@ -2660,6 +2666,7 @@ class WorldGame {
         time: _time,
         wing: wing,
         above: altitude,
+        buried: grassBuried(deep: _deep, cover: _cover, depth: caveDepth),
         fillColor: _fillColor,
         sunDirection: _sky.daylight > 0.02
             ? _sky.sunDirection

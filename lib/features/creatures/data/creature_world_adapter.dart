@@ -53,7 +53,7 @@ class FlightCreatureWorld implements CreatureWorld {
   @override
   Vector3 groundPoint(Vector3 p) {
     final d = p.normalized();
-    final floor = world.floorRadius(d);
+    final floor = floorAt(d, p.length);
     // El lomo de un titán o un pedestal (§7.1.1): cuenta como suelo para
     // la que ya está encima (hasta [raisedReach] u abajo de su punto); la
     // que va por el terreno debajo de un titán del cielo no sube a él.
@@ -65,6 +65,22 @@ class FlightCreatureWorld implements CreatureWorld {
       }
     }
     return d * floor;
+  }
+
+  /// El suelo en [d] para lo que está a [height] del centro: el primero
+  /// bajo esa altura ([PlanetFlightWorld.floorRadiusFor], como los
+  /// cerebros de los animales). Antes era [FlightWorld.floorRadius], que
+  /// en lo picado y en las cuevas mira los pies del viajero: lejos de él
+  /// daba la superficie de arriba, y la criatura que caía a una cueva se
+  /// iba 14 u para arriba, rebotaba y cruzaba paredes (2026-12-16). Si su
+  /// sección aún no tiene malla (NaN), el de antes.
+  double floorAt(Vector3 d, double height) {
+    final w = world;
+    if (w is PlanetFlightWorld) {
+      final f = w.floorRadiusFor(d, height);
+      if (!f.isNaN) return f;
+    }
+    return world.floorRadius(d);
   }
 
   /// Hasta cuánto por encima de su punto un piso alzado cuenta como suelo

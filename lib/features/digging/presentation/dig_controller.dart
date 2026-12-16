@@ -602,7 +602,7 @@ class DigController {
   /// [CaveField.top] − 2 u bajo el suelo natural).
   bool _inCaveLayer(vm.Vector3 p) {
     final len = p.length;
-    return _baseAtDir(p / len) - len > CaveField.top - 2;
+    return CaveField.inLayer(_baseAtDir(p / len) - len);
   }
 
   /// Qué hay en [p] (`picar.md` §3): lo cubierto o el perfil del lugar,
@@ -1475,6 +1475,7 @@ class DigController {
     // (`cuevas_v2.md` §5).
     final len = cam.length;
     final depth = len < 1 ? 0.0 : _baseAtDir(cam / len) - len;
+    game.caveDepth = depth;
     final t = ((depth - (CaveField.top - 4)) / 4).clamp(0.0, 1.0);
     // Solo con roca encima: en el fondo de un barranco (v2.1) se ve el
     // cielo.
@@ -3013,18 +3014,29 @@ class DigController {
     // shader): armarla por tesela era la mitad del costo.
     // De las cuevas, solo las que abren el suelo ([DigOps.isOpen]): las
     // enterradas no cortan pasto y eran cientos por trozo.
+    // Las entradas ([DigOpKind.window]) van siempre, también las que
+    // recorta el shader: no cambian la densidad, solo avisan que ahí el
+    // hueco lo abre el ruido de [CaveField] (`cuevas_v2.md` §13.7). Antes
+    // el pasto miraba solo las operaciones y quedaba tendido sobre el pozo
+    // de una entrada (pasto flotando, 2026-12-16).
     final o = ops;
     final cut = _grassCuts[k] ??= [
       for (final op in _opsOf(k))
-        if (!_inShader.contains(op) && (!o.isNatural(op) || o.isOpen(op))) op
+        if (op.kind == DigOpKind.window ||
+            (!_inShader.contains(op) && (!o.isNatural(op) || o.isOpen(op))))
+          op
     ];
     if (cut.isEmpty) return false;
+    final caves =
+        cut.any((op) => op.kind == DigOpKind.window) ? _field : null;
     final (e1, e2) = CavernDecor.axes(up);
     for (final (a, b) in const [(0.0, 0.0), (2.5, 0.0), (-2.5, 0.0), (0.0, 2.5), (0.0, -2.5)]) {
       final d = (up * len + e1 * a + e2 * b).normalized();
       final g = _baseAtDir(d);
       final p = d * (g - 0.4);
-      if (DigOps.densityWith(g, p.x, p.y, p.z, cut) < 0) return true;
+      if (DigOps.densityWith(g, p.x, p.y, p.z, cut, caves: caves) < 0) {
+        return true;
+      }
     }
     return false;
   }
@@ -3145,25 +3157,32 @@ class DigController {
     final f = VoxelGrid.faceUv(d);
     final chunk = VoxelGrid.chunkAtUv(f.face, f.u, f.v);
     final list = _opsOf(chunk);
-    if (list.isEmpty) return null;
-    if (ops.version != _digNearVersion) {
-      _digNearVersion = ops.version;
-      _digNearCell.clear();
-    }
-    final r0 = _radius;
-    final cell = (
-      (d.x * r0 / 0.5).floor(),
-      (d.y * r0 / 0.5).floor(),
-      (d.z * r0 / 0.5).floor(),
-    );
-    final near = _digNearCell[cell] ??= list.any((op) {
-      final (:along, :lat2) = DigOps.offAxis(op.x, op.y, op.z, d);
-      // Con margen: la celda mide hasta 0,87 u de punta a punta.
-      final reach = op.radius + 0.05 + 0.9;
-      return along > 0 && lat2 < reach * reach;
-    });
-    if (!near) return null;
     final base = _b.radiusAt(f.face, f.u, f.v);
+    // Con los pies en la capa de las cuevas de ruido, el suelo es el de la
+    // cueva aunque el trozo no tenga operaciones (como [_ground] con el
+    // viajero). Antes devolvía el natural: la criatura que caía a una
+    // cueva se iba a la superficie, 14 u arriba (2026-12-16).
+    final inCave = CaveField.inLayer(base - feet);
+    if (list.isEmpty && !inCave) return null;
+    final r0 = _radius;
+    if (!inCave) {
+      if (ops.version != _digNearVersion) {
+        _digNearVersion = ops.version;
+        _digNearCell.clear();
+      }
+      final cell = (
+        (d.x * r0 / 0.5).floor(),
+        (d.y * r0 / 0.5).floor(),
+        (d.z * r0 / 0.5).floor(),
+      );
+      final near = _digNearCell[cell] ??= list.any((op) {
+        final (:along, :lat2) = DigOps.offAxis(op.x, op.y, op.z, d);
+        // Con margen: la celda mide hasta 0,87 u de punta a punta.
+        final reach = op.radius + 0.05 + 0.9;
+        return along > 0 && lat2 < reach * reach;
+      });
+      if (!near) return null;
+    }
     final sec = VoxelGrid.sectionKey(
         chunk,
         VoxelGrid.sectionOfLayer(

@@ -123,3 +123,39 @@ con luna»). Además de la luz de luna y el relleno nocturno:
 - El contraluz de siempre (mirando hacia la luz) usa el color de la luna
   de noche: hacia la luna, el prado brilla.
 - Presupuesto: < 0,05 ms de GPU (unas pocas operaciones por píxel).
+
+### Bajo tierra (2026-12-16, pedido del dueño)
+
+Desde una cueva se veía pasto flotando: briznas en el aire, dentro de un
+pozo y pegadas a sus paredes. La hierba solo nace sobre suelo real.
+
+**1. Sin pasto sobre el hueco de una entrada.**
+- Causa: el hueco de una entrada de las cuevas de ruido lo abre
+  `CaveField` (`cuevas_v2.md` §13.7: el techo sube sobre el suelo). Su
+  operación `window` no cambia la densidad, y el pasto
+  (`DigController._caveCutsGrass`) miraba solo las operaciones.
+- Ahora, en los trozos con una entrada, mira la densidad con las cuevas
+  de ruido en sus 5 puntos, 0,4 u bajo el suelo. Si hay aire, la tesela se
+  esconde.
+- Las entradas cuentan siempre, también las que recorta el shader.
+- Costo: solo en los trozos con entrada, una consulta de `topAt` por
+  punto. El ruido de 27 vértices se lee solo donde el techo sube.
+- Prueba: `test/features/digging/pasto_entrada_test.dart`.
+
+**2. Sin prado a través de la roca.**
+- Causa: el terreno de arriba visto desde abajo no se dibuja (una cara),
+  la roca sin mallar tampoco, y las briznas son de dos caras. Desde la
+  cueva se veía el prado de arriba.
+- Ahora la hierba se encoge con el mismo fundido que al volar alto
+  (`reach`), multiplicado por `1 − grassBuried`:
+  - `deepCave` suavizado: lo mismo que pone la cáscara y deja de dibujar
+    la superficie;
+  - techo de roca (`cover`) entre 3 y 8 u bajo el suelo natural;
+  - sin techo, entre 14 y 18 u: el fondo de un pozo natural.
+- Un hoyo del pico a cielo abierto (hasta 12 u) y un túnel a menos de 3 u
+  conservan la hierba de afuera.
+- La hondura de la cámara la pone el pico en `WorldGame.caveDepth`.
+- Costo: ninguno en la GPU (un parámetro); en la CPU, unas operaciones
+  por cuadro.
+- Prueba: `test/features/vegetation/grass_burial_test.dart`.
+

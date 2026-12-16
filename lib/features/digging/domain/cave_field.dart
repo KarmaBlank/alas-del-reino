@@ -215,6 +215,12 @@ class CaveField {
     return t * t * (3 - 2 * t);
   }
 
+  /// Si a [depth] u bajo el suelo natural se está en la capa de las cuevas
+  /// de ruido (desde 2 u antes de [top]): ahí el suelo de quien esté (el
+  /// viajero o una criatura) se busca en la densidad con las cuevas, haya
+  /// o no operaciones en el trozo.
+  static bool inLayer(double depth) => depth > top - 2;
+
   /// Si a [depth] u bajo el suelo (que está a [ground]) puede haber cueva
   /// (con el techo [t], `topAt`).
   bool possible(double depth, double ground, [double t = top]) =>
