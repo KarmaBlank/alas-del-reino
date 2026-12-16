@@ -14,7 +14,8 @@ Estado por parte (el dueño aprueba cada etapa con foto):
 | §3.13 De cerca se suma, no se cambia (LOD) | **Borrador** (foto offline, falta el juego) |
 | §3.12 Ramitas: las hojas nacen de las ramas | **Aprobado** (2026-12-17, el dueño) |
 | §3.11 Pino, etapa 1: aguja y fronda | **Borrador** (foto pendiente de aprobación) |
-| Arbusto, rocas, flores (§8) | **Borrador** (sin empezar) |
+| §3.14 Arbusto de rosetas | **Borrador** (etapa 1: la roseta del atlas) |
+| Rocas, flores (§8) | **Borrador** (sin empezar) |
 
 Esta spec reemplaza a `scenery_v2.md` §26, que quedó como puntero.
 Regla de trabajo (dueño, 2026-12-15; memoria `alas-del-reino-metodo-vegetacion`):
@@ -688,6 +689,28 @@ corteza gris azulada como piedra):
 Los pinos inclinados de la tanda no son del esqueleto (≤ 3°): lo mide
 la foto en el juego.
 
+
+### 3.14 Arbusto de rosetas — etapa 1 Borrador (2026-12-16)
+
+Referencia: `referencia_arbusto_rosetas.png` (una bola de rosetas lima,
+más oscuras y verde azuladas abajo). Mismo camino que el roble: atlas
+de matas (§3.9) y matas que miran a la cámara (§3.10), instanciado y
+con LOD desde el principio.
+
+1. **Roseta del atlas** (`buildClumpAtlas(LeafKind.pointed, rosettes:
+   true)`): cada casilla de mata es una roseta de §3.2 (verticilos de
+   7–9, 6–7 y 4–5 hojas en punta, girados por el ángulo áureo) vista
+   desde arriba. El tinte va del verde hondo (0,1/0,42/0,2) al lima
+   (0,5/0,9/0,28) según lo parada que esté la hoja
+   (`0,1 + 0,25·azar + 0,9·eje.y`): el anillo de afuera, oscuro; el
+   centro, lima. Luz y oclusión como el atlas del roble.
+2. **Arbusto** (etapa 2, pendiente): una cúpula de matas-roseta que
+   miran a la cámara, más claras arriba y al sol.
+3. **Presupuesto** (regla del 2026-12-16): todo el bosque con arbustos,
+   flores y pasto ≤ main + 1,5 ms de GPU a ×1 en la toma del bosque; los
+   árboles ya usan ~1,1.
+
+![](../art/vegetacion/arbusto_etapa1_roseta.png)
 ## 4. Presupuesto y parámetros por calidad — Borrador
 
 **Piso del dueño:** GTX 1060, 8 GB, 1080p, calidad **Media**, 60 FPS. La

@@ -282,7 +282,7 @@ List<LeafPlacement> clumpLeaves(int count, math.Random rng) {
 /// ajustado a la hoja) para que el quad pinte poco hueco.
 ClumpAtlas buildClumpAtlas(LeafKind kind,
     {int seed = 1, int size = 1024, int tiles = 4, int clumps = 4,
-    int leaves = 8, int fronds = 4, Vector3? color}) {
+    int leaves = 8, int fronds = 4, Vector3? color, bool rosettes = false}) {
   assert(clumps + leaves + fronds <= tiles * tiles);
   final base = color ?? Vector3(0.3, 0.56, 0.22);
   // Lóbulos más marcados que la hoja suelta: se leen de lejos.
@@ -303,7 +303,9 @@ ClumpAtlas buildClumpAtlas(LeafKind kind,
       }(),
   ];
   // Del verde azulado al lima amarillento (la referencia).
-  final blueGreen = Vector3(0.17, 0.46, 0.33), lime = Vector3(0.58, 0.72, 0.2);
+  // La roseta (§3.14 de vegetacion_matematica.md), del verde hondo al lima vivo de su referencia.
+  final blueGreen = rosettes ? Vector3(0.1, 0.42, 0.2) : Vector3(0.17, 0.46, 0.33),
+      lime = rosettes ? Vector3(0.5, 0.9, 0.28) : Vector3(0.58, 0.72, 0.2);
   final cell = size ~/ tiles;
   const ss = 2;
   final big = cell * ss;
@@ -346,11 +348,25 @@ ClumpAtlas buildClumpAtlas(LeafKind kind,
         tints.add(tint * (0.92 + 0.3 * q * q) * (q < 0.08 ? 0.8 : 1.0));
       }
     }
-    for (final p in single ? const <LeafPlacement>[] : clumpLeaves(count, rng)) {
+    // Arbusto de rosetas (§3.14 de vegetacion_matematica.md): la casilla es una roseta (§3.2: verticilos
+    // de hojas en punta girados por el ángulo áureo) vista desde arriba,
+    // con el anillo de afuera más verde azulado y el centro lima.
+    final placements = single
+        ? const <LeafPlacement>[]
+        : rosettes
+            ? rosetteLeaves(center: Vector3.zero(),
+                rings: [7 + rng.nextInt(3), 6 + rng.nextInt(2), 4 + rng.nextInt(2)],
+                leafSize: 0.5)
+            : clumpLeaves(count, rng);
+    for (final p in placements) {
       appendLeaf(b, leafMesh, p);
       // Tinte por hoja: al azar en todo el rango, y las de arriba de la
-      // mata (más altas) hacia el lima.
-      final s = (0.15 + 0.6 * rng.nextDouble() + 1.4 * p.base.y).clamp(0.0, 1.0);
+      // mata (más altas) hacia el lima; en la roseta, los anillos de
+      // adentro (más parados).
+      final s = (rosettes
+              ? 0.1 + 0.25 * rng.nextDouble() + 0.9 * p.axis.y
+              : 0.15 + 0.6 * rng.nextDouble() + 1.4 * p.base.y)
+          .clamp(0.0, 1.0);
       final tint = blueGreen + (lime - blueGreen) * s;
       for (var k = 0; k < leafMesh.vertexCount; k++) {
         // El borde de la hoja, más claro que el centro.
