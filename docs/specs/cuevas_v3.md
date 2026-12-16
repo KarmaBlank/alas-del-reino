@@ -315,6 +315,18 @@ probó cada una contra |∇| ∈ [0,9; 1,1] en el 99 %.
   ≤ 0,12 u). Se calcula como min(−losa, d + tope), que sigue siendo
   1-Lipschitz. Sin el tope, una losa de un borde convexo tapaba la
   ranura del cañón entera.
+- **Nada de roca suelta en el aire** (en el juego serían piedras
+  flotantes). Se arregla en origen, no con un filtro de islas en la
+  malla:
+  - Primero los huecos y después las losas de roca, con el tope medido
+    sobre la pared de base: roca = max(ahuecada, min(−losa, base + tope)).
+    Al revés, un hueco cortaba una losa y le dejaba astillas sueltas.
+  - Un hueco va solo donde hay roca maciza (≥ 0,15 u adentro) detrás, a
+    media celda: en la escala grande, las 4 esquinas y el medio de su cara
+    de atrás; en la chica (huecos ≤ 0,36 u), el medio. Si no, atravesaba
+    una aleta delgada y le dejaba un pedazo suelto.
+  - Costo: un ~10 % más (medido contra la versión anterior en la misma
+    máquina).
 - **Sacados** (se leían blandos): la media caña del techo, que parecía
   una sábana colgada; los contrafuertes y nichos de cajas redondeadas,
   que parecían cojines de sillón.
@@ -352,29 +364,37 @@ probó cada una contra |∇| ∈ [0,9; 1,1] en el 99 %.
 - **Bloques de colapso:** poliedros angulosos de 1–5 u.
   - Losas del techo caído: más anchas que altas (alto 35–70 % del
     lado).
-  - Una caja con tres esquinas cortadas por planos al 55–80 % del
-    semidiagonal: max de planos.
+  - Una caja con tres esquinas de arriba cortadas por planos al 55–80 %
+    del semidiagonal: max de planos. Nunca una de abajo, que le sacaba la
+    parte hundida y lo dejaba flotando.
   - Girados y tumbados hasta ±17° por semilla, apoyados y hundidos un 40 %
     en el cono.
   - Uno por lugar (no se encajan), el 60 % bajo el escalón alto.
   - Uno cada ~9 u² de planta, entre 8 y 28.
-- **Composición:** tubo ∪ sala (min exacto); los bloques de colapso, max
-  con −bloque; después las facetas de §4.3. Las paredes de la sala llevan
+- **Composición:** tubo ∪ sala (min exacto); el cono como roca también
+  donde pasa el tubo (si no, el tubo lo dejaba hueco y los bloques
+  colgaban sobre el vacío); los bloques de colapso, max con −bloque; después las facetas de §4.3. Las paredes de la sala llevan
   facetas de pared, sus techos las suaves y el cono, ninguna. Los bloques
   caídos del tubo que quedarían dentro de la sala se sacan.
 - **Números** (semilla 42):
   - 2 escalones, 15 bloques;
   - |∇| entre 0,9 y 1,1 en el 99,4 % cerca de las paredes;
-  - 1,9 µs por punto en la caja de la sala;
-  - armar, 6 ms.
+  - 0 celdas de roca suelta (antes del arreglo, 150 de 0,25 u: 2,3 u³);
+  - 2,5–3,5 µs por punto en la caja de la sala (con la máquina cargada);
+  - armar, 8–9 ms.
 - **Pruebas** (`collapse_room_test`):
   - cruce de diaclasas a ≥ 25°;
   - techos en bordes de estrato y cada escalón más alto y más angosto;
   - el aire llega al techo del escalón alto (± 0,05 sin facetas);
   - sala de más de 6 u de alto;
   - bloques de 1–5 u, apoyados y medio hundidos, con al menos 2 de ≥ 2 u;
+  - ninguna roca aislada: en una rejilla de 0,25 u sobre la caja de la
+    sala, toda la roca llega al borde de la caja (relleno por inundación,
+    26 vecinos: una astilla unida por una arista más fina que la rejilla
+    sigue pegada);
   - |∇| y costo.
-- **Fotos** (`etapa4/`, juzgar en `malla_*`):
+- **Fotos** (`etapa4/`, y `etapa4b/` sin roca suelta; juzgar en
+  `malla_*`):
   - `sala_desde_tubo`, `sala_techo` y `sala_corte`;
   - la luz de relleno en el medio de la sala hace de las luces del juego.
 - **Sin hacer todavía:** apilar bloques unos sobre otros con reposo

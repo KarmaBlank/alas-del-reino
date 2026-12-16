@@ -128,8 +128,7 @@ class FacetRock {
   /// faceta (entonces es pared).
   ({double distance, bool facet}) apply(double x, double y, double z, double d) {
     if (d.abs() > reach) return (distance: d, facet: false);
-    var rock = d;
-    var carve = double.infinity;
+    final cells = <_Facet>[];
     for (var si = 0; si < scales.length; si++) {
       final sc = scales[si];
       // Una losa no llega más lejos que 1,2 veces su celda de la pared.
@@ -138,20 +137,27 @@ class FacetRock {
       final i0 = u.floor(), j0 = v.floor(), k0 = w.floor();
       for (var c = 0; c < 8; c++) {
         final f = _cell(si, i0 + (c & 1), j0 + ((c >> 1) & 1), k0 + (c >> 2));
-        if (f == null) continue;
-        final e = f.distance(x, y, z);
-        if (f.recess) {
-          if (e < carve) carve = e;
-        } else {
-          // La losa solo pone roca hasta [_Facet.lim] u sobre la pared de
-          // base: si no, una losa de un borde convexo (el labio) tapaba
-          // una ranura entera. min de dos 1-Lipschitz: sigue sano.
-          final term = math.min(-e, d + f.lim);
-          if (term > rock) rock = term;
-        }
+        if (f != null) cells.add(f);
       }
     }
-    final out = math.min(rock, carve);
+    // Primero los huecos; después las losas de roca, con el tope medido
+    // sobre la pared de base. Al revés, un hueco cortaba una losa y le
+    // dejaba astillas sueltas en el aire.
+    var rock = d;
+    for (final f in cells) {
+      if (!f.recess) continue;
+      final e = f.distance(x, y, z);
+      if (e < rock) rock = e;
+    }
+    for (final f in cells) {
+      if (f.recess) continue;
+      // La losa solo pone roca hasta [_Facet.lim] u sobre la pared de base:
+      // si no, una losa de un borde convexo (el labio) tapaba una ranura
+      // entera. min de dos 1-Lipschitz: sigue sano.
+      final term = math.min(-f.distance(x, y, z), d + f.lim);
+      if (term > rock) rock = term;
+    }
+    final out = rock;
     return (distance: out, facet: out != d);
   }
 
@@ -218,7 +224,7 @@ class FacetRock {
     final t1 = _unit(_cross(m, ref));
     final t2 = _cross(m, t1);
     // En el techo se desprende un bloque solo junto a una diaclasa.
-    final recess = roof
+    var recess = roof
         ? (nearJoint?.call(px, py, pz) ?? false) && next() < 0.6
         : next() < (canyon ? 0.6 : recessShare[si]);
     // Semilados de 0,5–0,65 celdas: las losas vecinas se pisan y sus
@@ -226,13 +232,30 @@ class FacetRock {
     // como baldosas sueltas pegadas a la pared.
     final half1 = sc * (0.5 + 0.15 * next());
     final half2 = sc * (0.5 + 0.15 * next());
+    final backDepth = sc * 0.5;
+    // Un hueco solo donde detrás hay roca maciza en toda su cara de atrás
+    // (las 4 esquinas y el medio): si no, atravesaba una aleta delgada (el
+    // encuentro de la sala con el tubo) y le dejaba un pedazo suelto.
+    if (recess) {
+      // En la escala chica (huecos ≤ 0,36 u) alcanza con el medio.
+      for (final (k1, k2) in si == 0 ? _backProbe : _backCenter) {
+        final bx = px - m.$1 * backDepth + (t1.$1 * k1 * half1 + t2.$1 * k2 * half2);
+        final by = py - m.$2 * backDepth + (t1.$2 * k1 * half1 + t2.$2 * k2 * half2);
+        final bz = pz - m.$3 * backDepth + (t1.$3 * k1 * half1 + t2.$3 * k2 * half2);
+        if (base(bx, by, bz) < 0.15) {
+          recess = false;
+          break;
+        }
+      }
+    }
     // Losa de roca: el frente sobresale 0,05–0,18 de la celda (en el
     // techo, 0–0,06); hueco: el fondo se mete 0,15–0,45 (en el techo, el
     // bloque que se cayó: 0,15–0,3).
     // En el cañón (angosto: 0,8–2 u) la losa queda un poco atrás de la
     // pared y con giro ≤ 12°: sobresale ≤ 0,1 u y no cierra la ranura.
     final front = recess
-        ? -sc * (roof ? 0.15 + 0.15 * next() : 0.15 + 0.3 * next())
+        ? -math.min(sc * (roof ? 0.15 + 0.15 * next() : 0.15 + 0.3 * next()),
+            backDepth - 0.1)
         : canyon
             ? -sc * 0.1
             : sc * (roof ? 0.06 * next() : 0.05 + 0.13 * next());
@@ -249,6 +272,9 @@ class FacetRock {
 }
 
 /// Qué faceta lleva una superficie ([FacetRock.kindOf]).
+const _backProbe = [(0, 0), (1, 1), (1, -1), (-1, 1), (-1, -1)];
+const _backCenter = [(0, 0)];
+
 enum FacetKind { none, wall, canyon, roof }
 
 class _Facet {

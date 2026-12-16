@@ -91,6 +91,71 @@ void main() {
     expect(big, greaterThanOrEqualTo(2));
   });
 
+  test('no hay roca suelta en el aire: toda la roca de la caja de la sala '
+      'toca el borde de la caja', () {
+    // Rejilla de 0,25 u en el marco local (a, b, t) sobre la caja de la
+    // sala; relleno por inundación de la roca desde el borde de la caja.
+    final s = room.steps.first;
+    final span = room.reach + 1;
+    const h = 0.25;
+    final na = (2 * span / h).ceil(), nb = na;
+    final t0 = room.floor - 1.5, t1 = room.steps.last.roof + 1.5;
+    final nt = ((t1 - t0) / h).ceil();
+    final rock = List<bool>.filled(na * nb * nt, false);
+    int idx(int i, int j, int k) => (k * nb + j) * na + i;
+    for (var k = 0; k < nt; k++) {
+      for (var j = 0; j < nb; j++) {
+        for (var i = 0; i < na; i++) {
+          final p = gal.pointAt(room.center.$1 - span + i * h,
+              room.center.$2 - span + j * h, t0 + k * h);
+          rock[idx(i, j, k)] = cave.distance(p.$1, p.$2, p.$3) > 0;
+        }
+      }
+    }
+    final seen = List<bool>.filled(rock.length, false);
+    final stack = <int>[];
+    for (var k = 0; k < nt; k++) {
+      for (var j = 0; j < nb; j++) {
+        for (var i = 0; i < na; i++) {
+          final edge = i == 0 || j == 0 || k == 0 ||
+              i == na - 1 || j == nb - 1 || k == nt - 1;
+          final q = idx(i, j, k);
+          if (edge && rock[q] && !seen[q]) {
+            seen[q] = true;
+            stack.add(q);
+          }
+        }
+      }
+    }
+    while (stack.isNotEmpty) {
+      final q = stack.removeLast();
+      final i = q % na, j = (q ~/ na) % nb, k = q ~/ (na * nb);
+      // 26 vecinos: una astilla unida por una arista (más fina que la
+      // rejilla) sigue pegada, y surface nets la une por un vértice.
+      for (var n = 0; n < 27; n++) {
+        final di = n % 3 - 1, dj = (n ~/ 3) % 3 - 1, dk = n ~/ 9 - 1;
+        if (n == 13) continue;
+        final ii = i + di, jj = j + dj, kk = k + dk;
+        if (ii < 0 || jj < 0 || kk < 0 || ii >= na || jj >= nb || kk >= nt) {
+          continue;
+        }
+        final r = idx(ii, jj, kk);
+        if (rock[r] && !seen[r]) {
+          seen[r] = true;
+          stack.add(r);
+        }
+      }
+    }
+    var loose = 0;
+    for (var q = 0; q < rock.length; q++) {
+      if (rock[q] && !seen[q]) loose++;
+    }
+    // ignore: avoid_print
+    print('roca suelta: $loose celdas de ${h * h * h} u³ (caja $na×$nb×$nt, '
+        'planta ${(s.hi1 - s.lo1).toStringAsFixed(1)} u)');
+    expect(loose, 0);
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
   test('es un SDF: |∇| entre 0,9 y 1,1 en el 99 % cerca de la pared', () {
     final r = math.Random(7);
     var ok = 0, cnt = 0;

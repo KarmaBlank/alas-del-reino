@@ -170,6 +170,20 @@ class CollapseRoom {
     return (distance: best, surface: kind);
   }
 
+  /// El cono de derrubios como roca (positivo adentro), solo dentro de la
+  /// planta: rellena también el tubo que pasa por debajo (con la unión
+  /// sola, el tubo dejaba el cono hueco y los bloques quedaban flotando).
+  double coneRock(double a, double b, double t) {
+    final s1 = a * n1.$1 + b * n1.$2, s2 = a * n2.$1 + b * n2.$2;
+    final st = steps.first;
+    final inside = math.max(
+        math.max(st.lo1 - s1, s1 - st.hi1), math.max(st.lo2 - s2, s2 - st.hi2));
+    final ca = a - coneCenter.$1, cb = b - coneCenter.$2;
+    final r = math.sqrt(ca * ca + cb * cb);
+    final cone = (floor + coneHeight * (1 - r / coneRadius) - t) / _coneNorm;
+    return math.min(cone, -inside);
+  }
+
   /// El punto del plano local en (s1, s2) sobre las dos normales.
   (double, double) _fromSlabs(double s1, double s2) {
     final det = n1.$1 * n2.$2 - n1.$2 * n2.$1;
@@ -181,7 +195,8 @@ class CollapseRoom {
 
   /// Los bloques de colapso: losas del techo caídas (más anchas que altas,
   /// como el estrato del que salieron), apoyadas y medio hundidas en el
-  /// cono, giradas y tumbadas, con tres esquinas cortadas.
+  /// cono, giradas y tumbadas, con tres esquinas cortadas
+  /// ([CollapseBlock.tumbled]).
   void _breakdown(double Function() next) {
     final top = steps.last, base = steps.first;
     final area = (base.hi1 - base.lo1) * (base.hi2 - base.lo2);
@@ -219,26 +234,7 @@ class CollapseRoom {
         }
       }
       if (clash) continue;
-      final yaw = next() * math.pi, tilt = (next() - 0.5) * 0.6;
-      final cy = math.cos(yaw), sy = math.sin(yaw);
-      final ax = _add(_scale(A, cy), _scale(B, sy));
-      final bx0 = _add(_scale(A, -sy), _scale(B, cy));
-      final ct = math.cos(tilt), st2 = math.sin(tilt);
-      final bx = _add(_scale(bx0, ct), _scale(N, st2));
-      final up = _add(_scale(bx0, -st2), _scale(N, ct));
-      // Tres cortes: planos por las esquinas, a 55–80 % del semidiagonal
-      // en esa dirección.
-      final cuts = <((double, double, double), double)>[];
-      for (var i = 0; i < 3; i++) {
-        final v = _unit((
-          (next() < 0.5 ? -1 : 1) * (0.3 + next()),
-          (i == 0 ? 1 : (next() < 0.5 ? -1 : 1)) * (0.3 + next()),
-          (next() < 0.5 ? -1 : 1) * (0.3 + next()),
-        ));
-        final reachOf = v.$1.abs() * hx + v.$2.abs() * hy + v.$3.abs() * hz;
-        cuts.add((v, reachOf * (0.55 + 0.25 * next())));
-      }
-      blocks.add(CollapseBlock(c, [ax, up, bx], (hx, hy, hz), cuts));
+      blocks.add(CollapseBlock.tumbled(c, (hx, hy, hz), next, A, B, N));
     }
   }
 
@@ -258,6 +254,40 @@ class CollapseBlock {
   CollapseBlock(this.c, this.axes, this.half, this.cuts)
       : reach = math.sqrt(
             half.$1 * half.$1 + half.$2 * half.$2 + half.$3 * half.$3);
+
+  /// Un bloque caído en [c] con semilados [half] (x, alto, z): girado al
+  /// azar alrededor de [up], tumbado hasta ±17° y con tres esquinas de
+  /// arriba cortadas por planos al 55–80 % del semidiagonal. Nunca una de
+  /// abajo: le sacaba la parte hundida y quedaba flotando. [a] y [b]: dos
+  /// direcciones ⟂ a [up] y entre sí.
+  factory CollapseBlock.tumbled(
+      (double, double, double) c,
+      (double, double, double) half,
+      double Function() next,
+      (double, double, double) a,
+      (double, double, double) b,
+      (double, double, double) up) {
+    final (hx, hy, hz) = half;
+    final yaw = next() * math.pi, tilt = (next() - 0.5) * 0.6;
+    final cy = math.cos(yaw), sy = math.sin(yaw);
+    final ax = _add(_scale(a, cy), _scale(b, sy));
+    final bx0 = _add(_scale(a, -sy), _scale(b, cy));
+    final ct = math.cos(tilt), st = math.sin(tilt);
+    final bx = _add(_scale(bx0, ct), _scale(up, st));
+    final u = _add(_scale(bx0, -st), _scale(up, ct));
+    final cuts = <((double, double, double), double)>[];
+    for (var i = 0; i < 3; i++) {
+      final v = _unit((
+        (next() < 0.5 ? -1 : 1) * (0.3 + next()),
+        // (el sorteo de signo se gasta igual: mismos bloques que antes)
+        (i == 0 ? 1 : (next() < 0.5 ? 1 : 1)) * (0.3 + next()),
+        (next() < 0.5 ? -1 : 1) * (0.3 + next()),
+      ));
+      final reachOf = v.$1.abs() * hx + v.$2.abs() * hy + v.$3.abs() * hz;
+      cuts.add((v, reachOf * (0.55 + 0.25 * next())));
+    }
+    return CollapseBlock(c, [ax, u, bx], half, cuts);
+  }
 
   final (double, double, double) c;
   final List<(double, double, double)> axes;
@@ -338,6 +368,15 @@ class CollapseCave {
       if (r.distance < d) {
         d = r.distance;
         kind = r.surface;
+      }
+      // El cono es roca también donde pasa el tubo.
+      final cone = room.coneRock(at.a, at.b, at.t);
+      if (cone > d) {
+        d = cone;
+        // Debajo del piso es roca común, no derrubio.
+        kind = at.t > room.floor - 0.5
+            ? GallerySurface.sediment
+            : GallerySurface.wall;
       }
       // Los bloques de colapso son roca dentro del aire.
       for (final bl in room.blocks) {
