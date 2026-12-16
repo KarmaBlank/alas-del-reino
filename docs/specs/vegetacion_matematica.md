@@ -15,7 +15,7 @@ Estado por parte (el dueño aprueba cada etapa con foto):
 | §3.12 Ramitas: las hojas nacen de las ramas | **Aprobado** (2026-12-17, el dueño) |
 | §3.11 Pino, etapa 1: aguja y fronda | **Borrador** (foto pendiente de aprobación) |
 | §3.14 Arbusto de rosetas | **Borrador** (etapas 1–3; en pausa tras un interruptor) |
-| §3.15 Prototipo Wind Waker | **Borrador** (etapas 1–5 tras `ALAS_ESTILO_WW`) |
+| §3.15 Estilo Wind Waker | **Borrador** (pino WW en el juego; roble simplificado en curso) |
 | Rocas, flores (§8) | **Borrador** (sin empezar) |
 
 Esta spec reemplaza a `scenery_v2.md` §26, que quedó como puntero.
@@ -745,18 +745,18 @@ con LOD desde el principio.
 ![](../art/vegetacion/arbusto_etapa1_roseta.png)
 ![](../art/vegetacion/arbusto_etapa2.png)
 ![](../art/vegetacion/arbusto_etapa3_juego.png)
-### 3.15 Prototipo estilo Wind Waker HD — Borrador (2026-12-16)
+### 3.15 Estilo Wind Waker HD — Borrador (2026-12-16)
 
 Pedido del dueño: «Wind Waker HD tal cual» (menos el agua). Se busca
 vegetación de pocos cientos de triángulos, sin hojas sueltas, con el
-detalle en la silueta y en un corte de luz duro. Va detrás de un
-interruptor y el dueño elige mirando las fotos. Código:
-`ww_flora.dart`.
+detalle en la silueta y en un corte de luz duro. Código: `ww_flora.dart`.
 
-- **Interruptor**: `ALAS_ESTILO_WW=1` en el entorno (`wwStyle`). Se lee en
-  cada isolate, así que el mismo ejecutable saca las fotos de los dos
-  estilos. Apagado, nada cambia.
-- **Etapa 1, atlas de cuchillas** (`buildWwAtlas`, SDF analítico, sin
+**Decisión del dueño (2026-12-16):** pinos estilo Wind Waker y el roble
+actual simplificado hacia ese lenguaje. Quedaron afuera el roble y el
+arbusto WW del prototipo y el interruptor `ALAS_ESTILO_WW` (siguen en
+la historia, c0a971c).
+
+- **Cuchillas** (`wwBladeSdf`, `paintWwBlades`; SDF analítico, sin
   pintar). Cada cuchilla tiene:
   - un nervio curvo (`bend·t²` a un costado);
   - un ancho que sube rápido desde la raíz (40 % → 100 % en el primer
@@ -764,30 +764,48 @@ interruptor y el dueño elige mirando las fotos. Código:
   Tres tonos de corte duro: claro (0,62/0,8/0,34) del lado del nervio
   que mira al sol, medio (0,33/0,56/0,26) del otro lado, y una sombra fría
   (0,11/0,25/0,28) que cada cuchilla tira, corrida, sobre las de atrás.
-  El alfa es el SDF (0,5 en el borde), como §3.9. Casillas 0–3: abanico
-  radial de tres anillos (matas, §3.10). Casillas 4–7: rama de dos capas
-  de pares de cuchillas a lo largo de un tallo (frondas).
-- **Etapa 2, pino WW** (`buildWwPine`):
-  - 8 pisos de 11 → 7 frondas-tarjeta (3 × 3 vértices, en carpa) entre
-    0,4 y 0,92·H; la caída crece hacia arriba (cono empinado: de canto
-    se recortarían);
-  - cada fronda va en sombra fría junto al tronco y clara en la punta,
-    así los pisos se leen aparte; la cara de abajo es fría y oscura;
-  - punta: un manojo de 5 frondas paradas;
-  - tronco: cono de 6 caras, castaño;
-  - triángulos: 1238 / 662 (el actual: 1216).
-- **Etapa 3, roble WW** (`buildWwOak`):
-  - tronco corto (0,38·H) que se abre en 3–4 ramas gruesas;
-  - 5 masas gordas de matas de cuchillas que miran a la cámara (la del
-    medio, más alta y grande), cada una con un núcleo sólido; el festón
-    de la silueta lo dan las cuchillas del borde;
-  - triángulos: 876 / 444 (el actual: 5300 / 399).
-- **Etapa 4, arbusto WW** (`buildWwBush`): una o dos masas de 22 matas.
-  128 triángulos.
-- **Etapa 5, luz toon** (`scenery.fmat`, parámetro `toon_bands`): en las
-  hojas de plano (`g_card`), tres bandas de corte duro (borde de 0,03)
-  en lugar del degradé. Además, la sombra de esas hojas va 60 % hacia el
-  tinte frío del cel en vez del verde.
+  El alfa es el SDF (0,5 en el borde), como §3.9.
+- **Frondas del atlas** (`bakeWwFrondTile`, en las casillas de fronda
+  12–15 del atlas del roble, en lugar de las de §3.11). Cada fronda tiene
+  dos capas de pares de cuchillas, todas barridas hacia la punta:
+  - abajo, 8 pares a 38° → 25°;
+  - encima, 6 pares a 20° → 13°, curvadas hacia el tallo;
+  - una cuchilla en la punta.
+  Nada sale para atrás ni de costado. El contorno de 8 lados recorta la
+  tarjeta.
+- **Pino del juego** (`buildWwPine`, desde `PlantKind.pine`):
+  - 8 pisos entre 0,4 y 0,9·H, de 9 → 6 frondas repartidas parejo (±3°
+    de azar); el LOD1 lleva la mitad, más anchas;
+  - cada fronda es un abanico desde el tallo sobre su contorno (no un
+    cuadrado), en carpa (los costados 18 % del ancho más abajo), y cae
+    hacia afuera y abajo; la caída crece hacia arriba (×1 → ×1,9: cono
+    empinado, sin frondas horizontales a la altura de la cámara);
+  - color de vértice: frío junto al tronco y claro en la punta, así cada
+    piso se lee aparte; la cara de abajo, fría y oscura;
+  - punta: 4 frondas cortas muy caídas (un cono cerrado, sin puntas
+    paradas);
+  - tronco y raíces: los del pino de §3.11 (`_Grower(trunkOnly)`,
+    castaño y afinado), así la tala sigue igual;
+  - triángulos: 1152 / 624. Tope del test: 1200.
+- **Luz** (`scenery.fmat`):
+  - las frondas (marca 0,842, `g_frond`) van siempre en tres bandas de
+    corte duro (borde de 0,03) en lugar del degradé de las hojas de
+    plano; su sombra va 60 % hacia el tinte frío del cel;
+  - `toon_bands` lo extiende a todas las hojas de plano (para el roble
+    simplificado; hoy en 0).
+- **Corteza** (raíz del tronco gris): el tronco vive a la sombra de su
+  copa, y el paso final del cel teñía toda la sombra de `cel_shadow`
+  (azul frío): castaño × azul = gris. Ahora la corteza (`g_bark`) lleva
+  un cuarto de ese tinte, igual que la piedra lleva la mitad.
+
+![](../art/vegetacion/ww_pino_juego.png)
+
+Medido en el juego (Media, toma del bosque, ×1, dos tandas): el pino WW
+6,49 ms contra 6,57 del pino de §3.11. Cuesta lo mismo. Las tandas
+salieron con ruido (main 5,87, cuando suele dar 4,3–4,7); vale la
+comparación entre los dos, no el número suelto.
+
+Historia del prototipo (etapas y primera medición):
 
 ![](../art/vegetacion/ww_etapa1_cuchillas.png)
 ![](../art/vegetacion/ww_etapa2_pino.png)

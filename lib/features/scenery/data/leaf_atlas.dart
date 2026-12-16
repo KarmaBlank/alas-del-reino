@@ -4,9 +4,9 @@ import 'dart:typed_data';
 import 'package:vector_math/vector_math.dart';
 
 import 'cluster_geometry.dart';
-import 'conifer_geometry.dart';
 import 'leaf_geometry.dart';
 import 'mesh_arrays.dart';
+import 'ww_flora.dart';
 
 /// Atlas de matas de hojitas (`scenery_v2.md` §26.5): cada casilla es una
 /// mata de 15–20 hojas paramétricas (§26.1) en filotaxis (§26.2),
@@ -533,197 +533,11 @@ ClumpAtlas buildClumpAtlas(LeafKind kind,
   }
   final frames = [
     for (var i = 0; i < fronds; i++)
-      _bakeFrondTile(rgba, size, tiles, clumps + leaves + i, seed * 389 + i * 17),
+      // Fronda de cuchillas del pino WW (§3.15 de vegetacion_matematica.md).
+      bakeWwFrondTile(rgba, size, tiles, clumps + leaves + i, seed * 389 + i * 17),
   ];
   return ClumpAtlas(size, tiles, rgba, outlines,
       clumpVariants: clumps, leafVariants: leaves, frondFrames: frames);
-}
-
-/// Una fronda de pino (§3.11) vista de arriba, plana (sin caída ni «V»:
-/// las pone la tarjeta), en la casilla [v]. Su color es el de sus agujas
-/// (la placa clara arriba) con un relieve suave: con la luz fuerte las
-/// ramillas se marcaban como costillas. El alfa es el SDF del contorno
-/// entero (el de la hoja suelta): de canto se achica desde los dientes.
-FrondFrame _bakeFrondTile(
-    Uint8List rgba, int size, int tiles, int v, int seed) {
-  final rng = math.Random(seed);
-  final m = buildFrond(
-      FrondParams(droop: 0, fold: 0, underColor: Vector3(0.2, 0.44, 0.28),
-          sideTwigs: 9 + rng.nextInt(3),
-          needleLength: 0.11 + 0.02 * rng.nextDouble(),
-          sideShare: 0.66 + 0.08 * rng.nextDouble()),
-      seed: seed);
-  final cell = size ~/ tiles;
-  const ss = 2;
-  final big = cell * ss;
-  final n = m.vertexCount;
-  var minX = double.infinity, maxX = -double.infinity;
-  var minZ = double.infinity, maxZ = -double.infinity;
-  for (var i = 0; i < n; i++) {
-    final p = m.position(i);
-    minX = math.min(minX, p.x);
-    maxX = math.max(maxX, p.x);
-    minZ = math.min(minZ, p.z);
-    maxZ = math.max(maxZ, p.z);
-  }
-  // Margen para el SDF de afuera.
-  final span = math.max(maxX - minX, maxZ - minZ) * 1.06;
-  final cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
-  final light = Vector3(-0.45, 0.8, 0.4)..normalize();
-  final sx = Float64List(n), sy = Float64List(n), sz = Float64List(n);
-  final col = List<Vector3>.filled(n, Vector3.zero());
-  for (var i = 0; i < n; i++) {
-    final p = m.position(i);
-    sx[i] = ((p.x - cx) / span + 0.5) * big;
-    sy[i] = ((p.z - cz) / span + 0.5) * big;
-    sz[i] = p.y;
-    final nn = m.normal(i);
-    if (nn.y < 0) nn.negate();
-    final c = m.colors;
-    // Algo más hondo y frío que la fronda suelta: en el árbol entero el
-    // lima la volvía amarilla (la referencia es verde hondo con las
-    // puntas claras).
-    col[i] = Vector3(c[i * 4] * 0.82, c[i * 4 + 1] * 0.9, c[i * 4 + 2]) *
-        (0.66 + 0.26 * math.max(0.0, nn.dot(light)));
-  }
-  final zbuf = Float64List(big * big)..fillRange(0, big * big, -double.infinity);
-  final cbuf = List<Vector3?>.filled(big * big, null);
-  final idx = m.indices;
-  for (var t = 0; t < idx.length; t += 3) {
-    final a = idx[t], bb = idx[t + 1], c = idx[t + 2];
-    final x0 = sx[a], y0 = sy[a], x1 = sx[bb], y1 = sy[bb], x2 = sx[c], y2 = sy[c];
-    final area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
-    if (area.abs() < 1e-9) continue;
-    final ix0 = math.max(0, math.min(x0, math.min(x1, x2)).floor());
-    final ix1 = math.min(big - 1, math.max(x0, math.max(x1, x2)).ceil());
-    final iy0 = math.max(0, math.min(y0, math.min(y1, y2)).floor());
-    final iy1 = math.min(big - 1, math.max(y0, math.max(y1, y2)).ceil());
-    for (var y = iy0; y <= iy1; y++) {
-      for (var x = ix0; x <= ix1; x++) {
-        final qx = x + 0.5, qy = y + 0.5;
-        final w0 = ((x1 - qx) * (y2 - qy) - (x2 - qx) * (y1 - qy)) / area;
-        final w1 = ((x2 - qx) * (y0 - qy) - (x0 - qx) * (y2 - qy)) / area;
-        final w2 = 1 - w0 - w1;
-        if (w0 < 0 || w1 < 0 || w2 < 0) continue;
-        final z = w0 * sz[a] + w1 * sz[bb] + w2 * sz[c];
-        final o = y * big + x;
-        if (z <= zbuf[o]) continue;
-        zbuf[o] = z;
-        cbuf[o] = col[a] * w0 + col[bb] * w1 + col[c] * w2;
-      }
-    }
-  }
-  final tx = v % tiles, ty = v ~/ tiles;
-  final cover = List<bool>.filled(cell * cell, false);
-  for (var y = 0; y < cell; y++) {
-    for (var x = 0; x < cell; x++) {
-      var r = 0.0, g = 0.0, bl = 0.0;
-      var hits = 0;
-      for (var dy = 0; dy < ss; dy++) {
-        for (var dx = 0; dx < ss; dx++) {
-          final c = cbuf[(y * ss + dy) * big + x * ss + dx];
-          if (c == null) continue;
-          r += c.x;
-          g += c.y;
-          bl += c.z;
-          hits++;
-        }
-      }
-      if (hits == 0) continue;
-      final o = ((ty * cell + y) * size + tx * cell + x) * 4;
-      rgba[o] = (r / hits * 255).round().clamp(0, 255);
-      rgba[o + 1] = (g / hits * 255).round().clamp(0, 255);
-      rgba[o + 2] = (bl / hits * 255).round().clamp(0, 255);
-      cover[y * cell + x] = hits * 2 >= ss * ss;
-    }
-  }
-  // El contorno de cada mitad: el polígono de [sides] rectas de apoyo
-  // en direcciones parejas de 0° (hacia la punta) a 180° (hacia la
-  // base), cerrado por el tallo; cada vértice es el cruce de dos rectas
-  // vecinas (abraza siempre, nunca corta la fronda). Más el SDF de afuera.
-  double lx(int x) => cx + ((x + 0.5) / cell - 0.5) * span;
-  double lz(int y) => cz + ((y + 0.5) / cell - 0.5) * span;
-  final pad = (sdfOutside + 1) / cell * span;
-  final pos = <Vector2>[], neg = <Vector2>[];
-  for (var i = 0; i < cell * cell; i++) {
-    if (!cover[i]) continue;
-    final x = lx(i % cell), z = lz(i ~/ cell);
-    (z >= 0 ? pos : neg).add(Vector2(x, z.abs()));
-    // El tallo es de las dos mitades.
-    if (z.abs() < span / cell) (z >= 0 ? neg : pos).add(Vector2(x, 0));
-  }
-  List<({double x, double z})> half(List<Vector2> pts, int sides) {
-    final h = [
-      for (var k = 0; k < sides; k++)
-        () {
-          final a = k * math.pi / (sides - 1);
-          final u = Vector2(math.cos(a), math.sin(a));
-          return pts.map((p) => p.dot(u)).reduce(math.max) + pad;
-        }(),
-    ];
-    final out = <({double x, double z})>[(x: h[0], z: 0)];
-    for (var k = 0; k + 1 < sides; k++) {
-      final a0 = k * math.pi / (sides - 1), a1 = (k + 1) * math.pi / (sides - 1);
-      final c0 = math.cos(a0), s0 = math.sin(a0);
-      final c1 = math.cos(a1), s1 = math.sin(a1);
-      final det = c0 * s1 - s0 * c1;
-      out.add((
-        x: (h[k] * s1 - h[k + 1] * s0) / det,
-        z: (c0 * h[k + 1] - c1 * h[k]) / det,
-      ));
-    }
-    // La última recta (180°) es x = −h: cierra en el tallo.
-    out.add((x: -h[sides - 1], z: 0));
-    return out;
-  }
-
-  final din = _chamfer(cell, (i) => !cover[i]);
-  final dout = _chamfer(cell, (i) => cover[i]);
-  // Color de la referencia (revisión del 2026-12-17): verde azulado
-  // hondo y frío, y menta solo en el borde de afuera de la placa (los
-  // dientes de la mitad de la punta). El relieve de cada aguja queda como
-  // un ×0,75–1,15 sobre el tono.
-  final teal = Vector3(0.14, 0.34, 0.26), mint = Vector3(0.4, 0.66, 0.46);
-  var meanG = 0.0, nG = 0;
-  for (var i = 0; i < cell * cell; i++) {
-    if (!cover[i]) continue;
-    final x = i % cell, y = i ~/ cell;
-    meanG += rgba[((ty * cell + y) * size + tx * cell + x) * 4 + 1];
-    nG++;
-  }
-  meanG /= math.max(1, nG);
-  for (var i = 0; i < cell * cell; i++) {
-    final x = i % cell, y = i ~/ cell;
-    final o = ((ty * cell + y) * size + tx * cell + x) * 4;
-    if (rgba[o + 1] == 0 && rgba[o] == 0) continue;
-    final relief = (rgba[o + 1] / meanG).clamp(0.75, 1.15);
-    // Borde ancho y suave (~18 px de la casilla): fino se leía como un
-    // trazo de neón.
-    final rim = 1 - ((din[i] - 1) / 18).clamp(0.0, 1.0);
-    final outward = ((lx(x) - 0.2) / 0.5).clamp(0.0, 1.0);
-    final m = rim * rim * outward * 0.7;
-    final c = (teal + (mint - teal) * m) * relief;
-    rgba[o] = (c.x * 255).round().clamp(0, 255);
-    rgba[o + 1] = (c.y * 255).round().clamp(0, 255);
-    rgba[o + 2] = (c.z * 255).round().clamp(0, 255);
-  }
-  for (var i = 0; i < cell * cell; i++) {
-    final x = i % cell, y = i ~/ cell;
-    final o = ((ty * cell + y) * size + tx * cell + x) * 4;
-    final a = cover[i]
-        ? 0.5 + 0.5 * math.min(1.0, (din[i] + 0.5) / sdfInside)
-        : 0.5 - 0.5 * math.min(1.0, dout[i] / sdfOutside);
-    rgba[o + 3] = (a * 255).round().clamp(0, 255);
-  }
-  return (
-    cx: cx,
-    cz: cz,
-    span: span,
-    halves: [half(pos, 4), half(neg, 4)],
-    coarseOutline: enclosingPolygon(
-        [...pos, for (final q in neg) Vector2(q.x, -q.y)], outlineSides,
-        pad: pad),
-  );
 }
 
 /// Polígono convexo de [sides] lados que encierra todos los [pts]: la

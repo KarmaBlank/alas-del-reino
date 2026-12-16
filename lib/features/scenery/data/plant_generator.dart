@@ -152,11 +152,8 @@ List<PlantVariant> buildPlantVariants(int seed) => [
 
 /// Una variante de [kind] (determinista por [seed] y [variant]).
 PlantVariant buildPlant(PlantKind kind, int seed, int variant) {
-  if (wwStyle) {
-    final ww = _wwPlant(kind, seed, variant);
-    if (ww != null) return ww;
-  }
   if (kind == PlantKind.oak) return _cardOak(seed, variant);
+  if (kind == PlantKind.pine) return _wwPine(seed, variant);
   final rng = math.Random(seed * 31337 + kind.index * 7907 + variant * 613);
   final spec = _specFor(kind, rng, variant);
   if (kind == PlantKind.roundBush && rosetteBushInGame) {
@@ -194,25 +191,41 @@ PlantVariant buildPlant(PlantKind kind, int seed, int variant) {
 /// El atlas de matas del roble: uno por proceso (es determinista).
 final ClumpAtlas oakClumpAtlas = buildClumpAtlas(LeafKind.oak);
 
-/// El atlas de las tarjetas y matas de la escenografía: el del roble, o
-/// el de cuchillas con el prototipo WW (§3.15).
-ClumpAtlas get sceneryAtlas => wwStyle ? wwAtlas : oakClumpAtlas;
+/// El atlas de las tarjetas y matas de la escenografía: el del roble, que
+/// también lleva las frondas de cuchillas del pino (§3.15).
+ClumpAtlas get sceneryAtlas => oakClumpAtlas;
 
-/// Roble, pino y mata redonda del prototipo WW (§3.15), con las medidas
-/// de su especie (colisión y reparto no cambian). Las demás, null.
-PlantVariant? _wwPlant(PlantKind kind, int seed, int variant) {
-  final m = measurePlant(kind, seed, variant);
-  final s = seed * 31 + variant;
-  final mesh = switch (kind) {
-    PlantKind.oak => buildWwOak(s, height: m.height),
-    PlantKind.pine => buildWwPine(s, height: m.height),
-    PlantKind.roundBush => buildWwBush(s, height: m.height),
-    _ => null,
-  };
-  if (mesh == null) return null;
+/// El pino del juego: el de estilo Wind Waker (§3.15 de
+/// vegetacion_matematica.md, elegido por el dueño el 2026-12-16), con las
+/// medidas de su especie (colisión y reparto no cambian).
+PlantVariant _wwPine(int seed, int variant) {
+  final m = measurePlant(PlantKind.pine, seed, variant);
+  // El tronco y las raíces del pino de §3.11 (la tala los corta).
+  final rng = math.Random(seed * 31337 + PlantKind.pine.index * 7907 + variant * 613);
+  final old = _Grower(PlantKind.pine, _specFor(PlantKind.pine, rng, variant),
+          rng, seed ^ (PlantKind.pine.index << 8) ^ variant, trunkOnly: true)
+      .grow();
+  MeshArrays bark(MeshArrays m) {
+    final b = MeshBuilder();
+    final map = <int, int>{};
+    int at(int i) => map.putIfAbsent(
+        i,
+        () => b.vertex(m.position(i), m.normal(i),
+            Vector3(m.colors[i * 4], m.colors[i * 4 + 1], m.colors[i * 4 + 2]),
+            m.colors[i * 4 + 3],
+            u: m.uvs[i * 2], v: m.uvs[i * 2 + 1]));
+    for (var k = 0; k < m.indices.length; k += 3) {
+      final i0 = m.indices[k];
+      if ((m.colors[i0 * 4 + 3] - SurfaceMark.bark).abs() > 0.01) continue;
+      b.triangle(at(i0), at(m.indices[k + 1]), at(m.indices[k + 2]));
+    }
+    return b.build();
+  }
+  final mesh = buildWwPine(seed * 31 + variant, oakClumpAtlas,
+      height: m.height, trunk: (lod0: bark(old.lod0), lod1: bark(old.lod1)));
   final (center, radius) = _Grower._bounds(mesh.lod0);
   return PlantVariant(
-    kind: kind,
+    kind: PlantKind.pine,
     lod0: mesh.lod0,
     lod1: mesh.lod1,
     height: m.height,
@@ -220,9 +233,9 @@ PlantVariant? _wwPlant(PlantKind kind, int seed, int variant) {
     crownCenter: m.crownCenter,
     crownRadii: m.crownRadii,
     boundsCenter: center,
-    // Media mata de más: las matas se abren en el shader.
-    boundsRadius: radius + 0.35 * m.height * (kind == PlantKind.pine ? 0.3 : 1),
+    boundsRadius: radius,
     berries: false,
+    tiers: 8,
   );
 }
 
@@ -478,9 +491,12 @@ Vector3 tangentTo(Vector3 n) =>
     n.cross(n.y.abs() < 0.9 ? Vector3(0, 1, 0) : Vector3(1, 0, 0))..normalize();
 
 class _Grower {
-  _Grower(this.kind, this.s, this.rng, this.noiseSeed);
+  _Grower(this.kind, this.s, this.rng, this.noiseSeed, {this.trunkOnly = false});
 
   final PlantKind kind;
+
+  /// Solo el tronco y las ramas (el pino WW pone sus frondas, §3.15).
+  final bool trunkOnly;
   final _Spec s;
   final math.Random rng;
   final int noiseSeed;
@@ -556,8 +572,10 @@ class _Grower {
     // Racimos (topes de triángulos de §3: cada tarjeta son 4, doble cara).
     switch (kind) {
       case PlantKind.pine:
-        fine.append(_pineFronds(coarse: false));
-        coarse.append(_pineFronds(coarse: true));
+        if (!trunkOnly) {
+          fine.append(_pineFronds(coarse: false));
+          coarse.append(_pineFronds(coarse: true));
+        }
       case PlantKind.fern:
         fine.append(_fernCards(coarse: false));
         coarse.append(_fernCards(coarse: true));

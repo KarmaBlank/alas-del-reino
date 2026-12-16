@@ -79,10 +79,6 @@ void main() {
         final f = atlas.frondFrames[i];
         final v = atlas.frondTile(i);
         final tx = v % atlas.tiles, ty = v ~/ atlas.tiles;
-        final halves = [
-          for (final (h, sign) in [(f.halves[0], 1.0), (f.halves[1], -1.0)])
-            [for (final q in h) (q.x, sign * q.z)],
-        ];
         final hex = [for (final q in f.coarseOutline) (q.x, q.y)];
         var opaque = 0;
         for (var y = 0; y < cell; y++) {
@@ -92,8 +88,6 @@ void main() {
             opaque++;
             final lx = f.cx + ((x + 0.5) / cell - 0.5) * f.span;
             final lz = f.cz + ((y + 0.5) / cell - 0.5) * f.span;
-            expect(inside(halves[lz >= 0 ? 0 : 1], lx, lz.abs() < 1e-9 ? 0 : lz),
-                isTrue, reason: 'fronda $i: ($lx, $lz) fuera de su mitad');
             expect(inside(hex, lx, lz), isTrue, reason: 'fronda $i: fuera del hexágono');
           }
         }

@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -7,26 +6,10 @@ import 'package:vector_math/vector_math.dart';
 import 'leaf_atlas.dart';
 import 'mesh_arrays.dart';
 
-/// Prototipo de vegetación estilo «Wind Waker HD» (`vegetacion_matematica.md`
-/// §3.15): hojas en forma de cuchilla, sin pintar, por SDF analítico, con
-/// tonos toon de corte duro. Todo sale de la fórmula.
-///
-/// Atlas de 4 × 4 casillas:
-/// - 0–3: matas (abanico radial de cuchillas visto de arriba; las usan el
-///   roble y el arbusto como matas que miran a la cámara, §3.10);
-/// - 4–7: frondas (rama de cuchillas a lo largo de un tallo; las usa el
-///   pino), con su [FrondFrame].
-
-/// Interruptor del prototipo WW (§3.15): `ALAS_ESTILO_WW=1` en el
-/// entorno. Se lee en cada isolate (los que arman la escenografía
-/// también), así el mismo ejecutable saca las fotos de los dos estilos.
-final bool wwStyle = () {
-  try {
-    return Platform.environment['ALAS_ESTILO_WW'] == '1';
-  } catch (_) {
-    return false;
-  }
-}();
+/// Vegetación estilo «Wind Waker HD» (`vegetacion_matematica.md` §3.15):
+/// hojas en forma de cuchilla, sin pintar, por SDF analítico, con tonos
+/// toon de corte duro. Todo sale de la fórmula. Las frondas del pino van
+/// en las casillas de fronda del atlas del roble ([bakeWwFrondTile]).
 
 /// Tonos de la cuchilla (sRGB: el shader los pasa a lineal al cuadrado).
 /// Claro del lado del sol del nervio, medio del otro, y una sombra fría
@@ -149,115 +132,106 @@ List<WwBlade> wwClumpBlades(int cell, math.Random rng) {
 /// en la punta. De la base a la punta: las de la punta quedan encima.
 List<WwBlade> wwFrondBlades(int cell, math.Random rng) {
   final out = <WwBlade>[];
-  // Dos capas: abajo las largas y abiertas; encima, más cortas y
-  // cerradas (llenan el medio y dan la sombra entre capas).
-  for (final layer in [(n: 8, len: 0.42, spread: 50.0, x0: 0.05),
-                       (n: 6, len: 0.3, spread: 28.0, x0: 0.12)]) {
+  // Dos capas, todas barridas hacia la punta (nada sale para atrás ni de
+  // costado): abajo las largas; encima, más cortas y cerradas (llenan el
+  // medio y dan la sombra entre capas).
+  for (final layer in [(n: 8, len: 0.44, spread: 38.0, x0: 0.04),
+                       (n: 6, len: 0.32, spread: 20.0, x0: 0.12)]) {
     for (var i = 0; i < layer.n; i++) {
       final f = i / layer.n;
-      final x = (layer.x0 + 0.72 * f) * cell;
-      final len = layer.len * (1 - 0.5 * f) * cell *
-          (0.9 + 0.2 * rng.nextDouble());
-      final spread = layer.spread * (1 - 0.4 * f) * math.pi / 180;
+      final x = (layer.x0 + 0.7 * f) * cell;
+      final len = layer.len * (1 - 0.45 * f) * cell *
+          (0.95 + 0.1 * rng.nextDouble());
+      final spread = layer.spread * (1 - 0.35 * f) * math.pi / 180;
       for (final side in [1.0, -1.0]) {
         out.add((
           b: Vector2(x, cell * 0.5),
-          angle: side * (spread + (rng.nextDouble() - 0.5) * 0.15),
+          angle: side * (spread + (rng.nextDouble() - 0.5) * 0.06),
           length: len,
           width: len * 0.2,
-          bend: side * 0.14,
+          // Curva hacia el tallo: la punta sigue la rama.
+          bend: -side * 0.1,
         ));
       }
     }
   }
   out.add((
-    b: Vector2(0.72 * cell, cell * 0.5),
+    b: Vector2(0.7 * cell, cell * 0.5),
     angle: 0,
-    length: 0.25 * cell,
-    width: 0.05 * cell,
+    length: 0.27 * cell,
+    width: 0.055 * cell,
     bend: 0,
   ));
   return out;
 }
 
-/// El atlas WW: 4 matas y 4 frondas. Las frondas van con su marco: x a lo
-/// largo del tallo (0..1 de la casilla), z de costado (−½..½).
-ClumpAtlas buildWwAtlas({int seed = 7, int size = 1024}) {
-  const tiles = 4;
+/// Pinta la fronda de cuchillas [variant] en la casilla [tile] del atlas
+/// [rgba] (lado [size], [tiles] por lado) y devuelve su marco: x a lo
+/// largo del tallo (0..1 de la casilla), z de costado (−½..½); el
+/// contorno (8 lados) recorta la tarjeta.
+FrondFrame bakeWwFrondTile(
+    Uint8List rgba, int size, int tiles, int tile, int seed) {
   final cell = size ~/ tiles;
-  final rgba = Uint8List(size * size * 4);
-  final rng = math.Random(seed);
-  final outlines = <List<Vector2>>[];
-  for (var v = 0; v < 4; v++) {
-    final pts = paintWwBlades(rgba, size, (v % tiles) * cell,
-        (v ~/ tiles) * cell, cell, wwClumpBlades(cell, rng));
-    outlines.add(enclosingPolygon(pts, outlineSides,
-        pad: (sdfOutside + 1) / cell));
-  }
-  final frames = <FrondFrame>[];
-  for (var v = 0; v < 4; v++) {
-    final t = 4 + v;
-    final pts = paintWwBlades(rgba, size, (t % tiles) * cell,
-        (t ~/ tiles) * cell, cell, wwFrondBlades(cell, rng),
-        // Visto de arriba, el sol viene de la punta y del costado.
-        light: Vector2(0.6, -0.8));
-    final hull = enclosingPolygon(
-        [for (final p in pts) Vector2(p.x, p.y - 0.5)], 8,
-        pad: (sdfOutside + 1) / cell);
-    frames.add((
-      cx: 0.5,
-      cz: 0.0,
-      span: 1.0,
-      halves: const [],
-      coarseOutline: hull,
-    ));
-  }
-  return ClumpAtlas(size, tiles, rgba, outlines,
-      clumpVariants: 4, frondFrames: frames);
+  final pts = paintWwBlades(rgba, size, (tile % tiles) * cell,
+      (tile ~/ tiles) * cell, cell, wwFrondBlades(cell, math.Random(seed)),
+      // Visto de arriba, el sol viene de la punta y del costado.
+      light: Vector2(0.6, -0.8));
+  final hull = enclosingPolygon(
+      [for (final p in pts) Vector2(p.x, p.y - 0.5)], 8,
+      pad: (sdfOutside + 1) / cell);
+  return (cx: 0.5, cz: 0.0, span: 1.0, halves: const [], coarseOutline: hull);
 }
 
-/// El atlas WW, armado una vez.
-final wwAtlas = buildWwAtlas();
-
 /// Pino WW (§3.15): [tiers] pisos de faldas caídas, cada una de frondas de
-/// cuchillas (casillas 4–7) que salen del tronco y caen hacia la punta;
-/// abajo de cada fronda, su cara de abajo en sombra fría. Tronco: cono de
-/// 6 caras, castaño oscuro. El LOD1 lleva una fronda de cada dos, más
-/// anchas.
-({MeshArrays lod0, MeshArrays lod1}) buildWwPine(int seed,
-    {required double height, int tiers = 8}) {
+/// cuchillas (las de fronda de [atlas]) que salen del tronco y caen hacia
+/// afuera y abajo; la cara de abajo, en sombra fría. Tronco: cono de 6
+/// caras, castaño. El LOD1 lleva la mitad de frondas, más anchas.
+({MeshArrays lod0, MeshArrays lod1}) buildWwPine(int seed, ClumpAtlas atlas,
+    {required double height,
+    ({MeshArrays lod0, MeshArrays lod1})? trunk,
+    int tiers = 8}) {
   MeshArrays build(bool coarse) {
     final rng = math.Random(seed * 977 + (coarse ? 1 : 0));
     final b = MeshBuilder();
     final up = Vector3(0, 1, 0);
-    _cone(b, Vector3.zero(), 0.06 * height, 0.93 * height, 6,
-        Vector3(0.5, 0.33, 0.2));
+    // El tronco con sus raíces (el del pino de §3.11: la tala lo corta);
+    // sin él, un cono de 6 caras.
+    final t = trunk == null ? null : (coarse ? trunk.lod1 : trunk.lod0);
+    if (t != null) {
+      _append(b, t);
+    } else {
+      _cone(b, Vector3.zero(), 0.06 * height, 0.95 * height, 6,
+          Vector3(0.5, 0.33, 0.2));
+    }
     var turn = rng.nextDouble() * 2 * math.pi;
     for (var i = 0; i < tiers; i++) {
       final f = i / (tiers - 1);
-      final y = height * (0.4 + 0.52 * math.pow(f, 1.2));
-      final r = height * (0.33 * math.pow(1 - f * 0.85, 0.9) + 0.08);
-      var k = (11 - 4 * f).round();
+      final y = height * (0.4 + 0.5 * math.pow(f, 1.2));
+      final r = height * (0.33 * math.pow(1 - f * 0.85, 0.9) + 0.07);
+      var k = (9 - 3 * f).round();
       if (coarse) k = (k / 2).ceil();
       for (var j = 0; j < k; j++) {
-        final a = turn + 2 * math.pi * j / k + (rng.nextDouble() - 0.5) * 0.3;
+        // Repartidas parejo (casi sin azar): la falda se lee ordenada.
+        final a = turn + 2 * math.pi * j / k + (rng.nextDouble() - 0.5) * 0.1;
         final dir = Vector3(math.cos(a), 0, math.sin(a));
-        final len = r * (0.92 + 0.16 * rng.nextDouble()) * (coarse ? 1.12 : 1);
+        final len = r * (0.96 + 0.08 * rng.nextDouble()) * (coarse ? 1.1 : 1);
         // Las de arriba caen más (cono empinado): de canto se recortan,
         // así que ninguna queda horizontal a la altura de la cámara.
-        final lift = -0.9 * math.pow(f, 1.5);
-        final tone = 0.8 + 0.2 * f + 0.08 * rng.nextDouble();
-        _frondCard(b, Vector3(0, y, 0) + dir * (0.02 * height), dir, up, len,
-            len * (coarse ? 1.6 : 1.25), lift, rng.nextInt(4), tone);
+        final droop = 1 + 0.9 * math.pow(f, 1.5);
+        final tone = 0.8 + 0.2 * f + 0.06 * rng.nextDouble();
+        _frondCard(b, atlas, Vector3(0, y, 0) + dir * (0.02 * height), dir,
+            up, len, len * (coarse ? 1.7 : 1.4), droop,
+            rng.nextInt(atlas.frondVariants), tone);
       }
       turn += 2.39996;
     }
-    // La punta: un manojo de frondas paradas.
-    for (var j = 0; j < (coarse ? 3 : 5); j++) {
-      final a = turn + 2 * math.pi * j / 5;
+    // La punta: un cono chico y cerrado de frondas caídas.
+    final tipN = coarse ? 3 : 4;
+    for (var j = 0; j < tipN; j++) {
+      final a = turn + 2 * math.pi * j / tipN;
       final dir = Vector3(math.cos(a), 0, math.sin(a));
-      _frondCard(b, Vector3(0, 0.9 * height, 0), dir, up, 0.13 * height,
-          0.16 * height, 0.95, rng.nextInt(4), 1.05);
+      _frondCard(b, atlas, Vector3(0, height, 0), dir, up, 0.1 * height,
+          0.13 * height, 2.4, rng.nextInt(atlas.frondVariants), 1.05);
     }
     return b.build();
   }
@@ -265,53 +239,72 @@ final wwAtlas = buildWwAtlas();
   return (lod0: build(false), lod1: build(true));
 }
 
-/// Una fronda WW: una tarjeta en carpa (el tallo arriba, los costados más
-/// abajo) que cae hacia la punta, 3 × 3 vértices; arriba con la fronda
-/// [variant] del atlas y abajo con la misma en sombra fría.
-void _frondCard(MeshBuilder b, Vector3 at, Vector3 dir, Vector3 up,
-    double len, double width, double lift, int variant, double tone) {
+/// Una fronda WW: una tarjeta recortada al contorno de sus cuchillas (un
+/// abanico desde el tallo), en carpa (el tallo arriba, los costados más
+/// abajo) y que cae hacia la punta ([droop] × la caída base). Arriba con
+/// la fronda [variant] del atlas, y abajo con la misma en sombra fría.
+void _frondCard(MeshBuilder b, ClumpAtlas atlas, Vector3 at, Vector3 dir,
+    Vector3 up, double len, double width, double droop, int variant,
+    double tone) {
   final side = up.cross(dir)..normalize();
   Vector3 p(double x, double z) {
-    final droop = len * ((0.15 + 0.38 * x) * x) * (1 - lift) - len * lift * x;
-    return at + dir * (x * len * (1 - 0.25 * lift)) + side * (z * width) -
-        up * (droop + 0.18 * z.abs() * width);
+    final fall = len * (0.15 + 0.38 * x) * x * droop;
+    final pull = 1 - 0.12 * (droop - 1);
+    return at + dir * (x * len * pull) + side * (z * width) -
+        up * (fall + 0.18 * z.abs() * width);
   }
   final env = (dir * 0.6 + up * 0.8)..normalize();
-  const xs = [0.0, 0.5, 1.0], zs = [-0.5, 0.0, 0.5];
   // Cerca del tronco, a la sombra del piso de arriba (fría); la punta, al
   // sol: así cada piso se lee aparte.
   Vector3 top(double x) =>
       Vector3(0.5, 0.6, 0.72) * tone * (1 - x) + Vector3(1, 1, 0.95) * tone * x;
   final under = Vector3(0.36, 0.46, 0.66) * tone;
+  final hull = atlas.frondFrames[variant].coarseOutline;
+  final pts = [Vector2(0.45, 0), ...hull];
   for (final face in [true, false]) {
     final ids = <int>[];
-    for (final x in xs) {
-      for (final z in zs) {
-        // Normal del plano por el triángulo vecino (para el recorte de canto).
-        final pn = (p(math.min(x + 0.5, 1) , z) - p(math.max(x - 0.5, 0), z))
-            .cross(p(x, math.min(z + 0.5, 0.5)) - p(x, math.max(z - 0.5, -0.5)))
-          ..normalize();
-        final uv = wwAtlas.frondUv(variant, x, z);
-        final packed = packCardUv(uv, face ? -pn : pn);
-        final pos = face ? p(x, z) : p(x, z) - up * (0.004 * len);
-        ids.add(b.vertex(pos, face ? env : -env, face ? top(x) : under,
-            SurfaceMark.frondCard,
-            u: packed.x, v: packed.y));
+    final ps = <Vector3>[];
+    for (final q in pts) {
+      final x = q.x.clamp(0.0, 1.0), z = q.y.clamp(-0.5, 0.5);
+      // Normal del plano por las diferencias vecinas (recorte de canto).
+      const e = 0.05;
+      final pn = (p(x + e, z) - p(x - e, z)).cross(p(x, z + e) - p(x, z - e))
+        ..normalize();
+      final packed = packCardUv(atlas.frondUv(variant, x, z), face ? -pn : pn);
+      final pos = face ? p(x, z) : p(x, z) - up * (0.004 * len);
+      ps.add(pos);
+      ids.add(b.vertex(pos, face ? env : -env, face ? top(x) : under,
+          SurfaceMark.frondCard,
+          u: packed.x, v: packed.y));
+    }
+    for (var k = 1; k < pts.length; k++) {
+      final k2 = k == pts.length - 1 ? 1 : k + 1;
+      final i1 = ids[k], i2 = ids[k2];
+      // Igual que antes: la cara de arriba con la normal geométrica
+      // (regla de la mano derecha) hacia abajo.
+      final n = (ps[k] - ps[0]).cross(ps[k2] - ps[0]);
+      final downward = n.dot(up) < 0;
+      if (downward == face) {
+        b.triangle(ids[0], i1, i2);
+      } else {
+        b.triangle(ids[0], i2, i1);
       }
     }
-    for (var xi = 0; xi < 2; xi++) {
-      for (var zi = 0; zi < 2; zi++) {
-        final a = ids[xi * 3 + zi], bb = ids[xi * 3 + zi + 1];
-        final c = ids[(xi + 1) * 3 + zi], d = ids[(xi + 1) * 3 + zi + 1];
-        if (face) {
-          b.triangle(a, bb, d);
-          b.triangle(a, d, c);
-        } else {
-          b.triangle(a, d, bb);
-          b.triangle(a, c, d);
-        }
-      }
-    }
+  }
+}
+
+/// Copia [m] entera en [b].
+void _append(MeshBuilder b, MeshArrays m) {
+  final base = b.vertexCount;
+  for (var i = 0; i < m.vertexCount; i++) {
+    b.vertex(m.position(i), m.normal(i),
+        Vector3(m.colors[i * 4], m.colors[i * 4 + 1], m.colors[i * 4 + 2]),
+        m.colors[i * 4 + 3],
+        u: m.uvs[i * 2], v: m.uvs[i * 2 + 1]);
+  }
+  for (var k = 0; k < m.indices.length; k += 3) {
+    b.triangle(base + m.indices[k], base + m.indices[k + 1],
+        base + m.indices[k + 2]);
   }
 }
 
@@ -334,162 +327,3 @@ void _cone(MeshBuilder b, Vector3 base, double r, double h, int sides,
   }
 }
 
-/// Una masa WW (§3.15): un núcleo sólido (octaedro achatado, verde hondo)
-/// y [count] matas de cuchillas que miran a la cámara (§3.10, casillas
-/// 0–3) sobre su cáscara; el festón de la silueta lo dan las cuchillas
-/// del borde. La normal es la de la cáscara (la luz toon la corta).
-void _wwMass(MeshBuilder b, Vector3 center, Vector3 radii, int count,
-    double width, math.Random rng, double tone) {
-  final sun = Vector3(-0.45, 0.8, 0.4)..normalize();
-  _octa(b, center, radii * 0.62, Vector3(0.3, 0.5, 0.16) * tone);
-  final turn = rng.nextDouble() * 2 * math.pi;
-  final dirs = [
-    for (final d in _fibonacci((count * 1.3).round()))
-      if (d.y > -0.45) d,
-  ];
-  final faces = <(int, int, int)>[];
-  for (final d0 in dirs.take(count)) {
-    final d = (Matrix3.rotationY(turn) * d0)..normalize();
-    final at = center +
-        Vector3(d.x * radii.x, d.y * radii.y, d.z * radii.z) *
-            (0.85 + 0.1 * rng.nextDouble());
-    final lit = (d.dot(sun) * 0.5 + 0.5).clamp(0.0, 1.0);
-    final c = Vector3(1, 1, 1) * (tone * (0.72 + 0.3 * lit + 0.08 * d.y));
-    final variant = rng.nextInt(4);
-    final roll = (rng.nextDouble() * 2 - 1) * billboardRollMax;
-    final ww = width * (0.85 + 0.3 * rng.nextDouble());
-    final ids = [
-      for (final uv in wwAtlas.outlines[variant])
-        () {
-          final p = packBillboardUv(wwAtlas.atlasUv(variant, uv), ww, roll);
-          return b.vertex(at, d, c, SurfaceMark.cardLeaves, u: p.x, v: p.y);
-        }(),
-    ];
-    for (var j = 1; j + 1 < ids.length; j++) {
-      b.triangle(ids[0], ids[j], ids[j + 1]);
-      faces.add((ids[0], ids[j + 1], ids[j]));
-    }
-  }
-  for (final (i0, i1, i2) in faces) {
-    b.triangle(i0, i1, i2);
-  }
-}
-
-/// Direcciones repartidas parejo sobre la esfera (espiral de Fibonacci).
-List<Vector3> _fibonacci(int n) => [
-      for (var i = 0; i < n; i++)
-        () {
-          final y = 1 - 2 * (i + 0.5) / n;
-          final r = math.sqrt(math.max(0, 1 - y * y));
-          final a = i * 2.39996;
-          return Vector3(math.cos(a) * r, y, math.sin(a) * r);
-        }(),
-    ];
-
-/// Octaedro achatado de radios [r] (núcleo de una masa).
-void _octa(MeshBuilder b, Vector3 c, Vector3 r, Vector3 color) {
-  final axes = [
-    Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 1, 0),
-    Vector3(0, -1, 0), Vector3(0, 0, 1), Vector3(0, 0, -1),
-  ];
-  final ids = [
-    for (final a in axes)
-      b.vertex(c + Vector3(a.x * r.x, a.y * r.y, a.z * r.z), a, color,
-          SurfaceMark.plain),
-  ];
-  const faces = [
-    [0, 2, 4], [4, 2, 1], [1, 2, 5], [5, 2, 0],
-    [4, 3, 0], [1, 3, 4], [5, 3, 1], [0, 3, 5],
-  ];
-  for (final f in faces) {
-    b.triangle(ids[f[0]], ids[f[1]], ids[f[2]]);
-  }
-}
-
-/// Cilindro de 6 caras de [a] (radio [ra]) a [z] (radio [rz]): tronco y
-/// ramas del roble WW.
-void _limb(MeshBuilder b, Vector3 a, Vector3 z, double ra, double rz,
-    Vector3 color) {
-  final axis = (z - a)..normalize();
-  final ref = axis.y.abs() > 0.9 ? Vector3(1, 0, 0) : Vector3(0, 1, 0);
-  final u = axis.cross(ref)..normalize();
-  final v = axis.cross(u)..normalize();
-  final lo = <int>[], hi = <int>[];
-  for (var i = 0; i < 6; i++) {
-    final t = 2 * math.pi * i / 6;
-    final n = u * math.cos(t) + v * math.sin(t);
-    lo.add(b.vertex(a + n * ra, n, color, SurfaceMark.bark));
-    hi.add(b.vertex(z + n * rz, n, color, SurfaceMark.bark));
-  }
-  for (var i = 0; i < 6; i++) {
-    final j = (i + 1) % 6;
-    b.triangle(lo[i], hi[i], hi[j]);
-    b.triangle(lo[i], hi[j], lo[j]);
-  }
-}
-
-/// Roble WW (§3.15): tronco corto que se abre en 2–3 ramas gruesas y
-/// [masses] masas gordas de cuchillas (la del medio, más alta y grande).
-/// LOD1: las mismas masas con la mitad de matas, más anchas.
-({MeshArrays lod0, MeshArrays lod1}) buildWwOak(int seed,
-    {required double height, int masses = 5}) {
-  MeshArrays build(bool coarse) {
-    final rng = math.Random(seed * 613 + 5);
-    final b = MeshBuilder();
-    final bark = Vector3(0.52, 0.36, 0.22);
-    final fork = Vector3(0, 0.38 * height, 0);
-    _limb(b, Vector3.zero(), fork, 0.075 * height, 0.06 * height, bark);
-    final crown = 0.66 * height;
-    final r = 0.2 * height;
-    final spots = <(Vector3, double)>[(Vector3(0, crown + 0.1 * height, 0), 1.15)];
-    final turn = rng.nextDouble() * 2 * math.pi;
-    for (var i = 0; i < masses - 1; i++) {
-      final a = turn + 2 * math.pi * i / (masses - 1) +
-          (rng.nextDouble() - 0.5) * 0.5;
-      final out = 0.26 * height * (0.85 + 0.3 * rng.nextDouble());
-      spots.add((
-        Vector3(math.cos(a) * out, crown - 0.04 * height +
-            0.08 * height * rng.nextDouble(), math.sin(a) * out),
-        0.85 + 0.2 * rng.nextDouble()
-      ));
-    }
-    // 2–3 ramas del tenedor a las masas de afuera.
-    for (var i = 1; i < math.min(spots.length, 4); i++) {
-      _limb(b, fork, spots[i].$1 * 0.7 + fork * 0.3, 0.045 * height,
-          0.025 * height, bark);
-    }
-    _limb(b, fork, spots[0].$1 * 0.8, 0.045 * height, 0.025 * height, bark);
-    for (final (c, s) in spots) {
-      final rr = Vector3(r, 0.8 * r, r) * s;
-      final count = ((coarse ? 9 : 20) * s).round();
-      final w = (coarse ? 1.45 : 1.05) * r * s;
-      _wwMass(b, c, rr, count, w, rng, 0.95 + 0.1 * (c.y / height));
-    }
-    return b.build();
-  }
-
-  return (lod0: build(false), lod1: build(true));
-}
-
-/// Arbusto WW (§3.15): una o dos masas bajas de cuchillas.
-({MeshArrays lod0, MeshArrays lod1}) buildWwBush(int seed,
-    {required double height}) {
-  MeshArrays build(bool coarse) {
-    final rng = math.Random(seed * 271 + 3);
-    final b = MeshBuilder();
-    final two = rng.nextBool();
-    final r = 0.72 * height;
-    final spots = two
-        ? [(Vector3(-0.3 * height, 0.62 * height, 0), 1.0),
-           (Vector3(0.4 * height, 0.5 * height, 0.12 * height), 0.8)]
-        : [(Vector3(0, 0.65 * height, 0), 1.0)];
-    for (final (c, s) in spots) {
-      _wwMass(b, c, Vector3(r, 0.8 * r, r) * s,
-          ((coarse ? 10 : 22) * s).round(),
-          (coarse ? 1.3 : 0.95) * r * s, rng, 1.0);
-    }
-    return b.build();
-  }
-
-  return (lod0: build(false), lod1: build(true));
-}

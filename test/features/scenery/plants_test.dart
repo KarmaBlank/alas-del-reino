@@ -90,7 +90,10 @@ void main() {
         for (var i = 0; i < p.lod0.vertexCount; i++) {
           if ((p.lod0.colors[i * 4 + 3] - SurfaceMark.bark).abs() < 0.01) bark++;
         }
-        if (k.isTree) expect(bark, greaterThan(50), reason: k.name);
+        // El pino WW: tronco cono de 6 caras (7 vértices).
+        if (k.isTree) {
+          expect(bark, greaterThan(k == PlantKind.pine ? 6 : 50), reason: k.name);
+        }
         expect(p.berries, k == PlantKind.berryBush, reason: k.name);
       }
     });
@@ -177,11 +180,11 @@ void main() {
       }
     });
 
-    test('pinos: 12–18 pisos (§25); la variante 1 más baja y apenas torcida', () {
+    test('pinos WW: 8 pisos (§3.15 de vegetacion_matematica.md); la variante 1 más baja', () {
       final straight = buildPlant(PlantKind.pine, config.seed, 0);
       final crooked = buildPlant(PlantKind.pine, config.seed, 1);
-      expect(straight.tiers, inInclusiveRange(12, 18));
-      expect(crooked.tiers, inInclusiveRange(12, 18));
+      expect(straight.tiers, 8);
+      expect(crooked.tiers, 8);
       expect(crooked.height, lessThan(straight.height));
       // Cuánto se corre del eje la punta del tronco.
       double offTop(PlantVariant p) {
@@ -197,8 +200,7 @@ void main() {
         }
         return off;
       }
-      expect(offTop(crooked), greaterThan(offTop(straight)));
-      // §25: rectos; el torcido, ≤ 3° (antes > 0,25 u de corrimiento).
+      // El pino WW es recto: ≤ 3°.
       expect(offTop(crooked) / crooked.height,
           lessThan(math.tan(3 * math.pi / 180)));
     });

@@ -549,6 +549,12 @@ fragment {
   // 1 mientras se pinta una hoja de plano del roble (§26.5): luz envuelta
   // en degradé sobre la normal de la envolvente (no las dos bandas).
   float g_card = 0.0;
+  // 1 en las frondas del pino WW (marca 0,842; §3.15): luz toon de corte
+  // duro siempre.
+  float g_frond = 0.0;
+  // 1 mientras se pinta corteza: la sombra no se tiñe del frío entero
+  // (el castaño se volvía gris bajo la copa).
+  float g_bark = 0.0;
   // Cuánto mira de frente el plano (depuración, `--facing-copa`).
   float g_facing = 1.0;
   // Hoja suelta vista de atrás (§3.9): más clara y translúcida a contraluz.
@@ -731,6 +737,7 @@ fragment {
       vc.rgb *= tex.rgb * tex.rgb;
       vc.rgb *= 1.0 + 0.15 * g_back;
       g_card = 1.0;
+      g_frond = vc.a > 0.84 && vc.a < 0.845 ? 1.0 : 0.0;
     } else if (leaf && !LeafKeeps(leaf_uv, grow, detail)) {
       material.base_color = vec4(0.0);
       discard;
@@ -790,6 +797,7 @@ fragment {
       albedo = mix(albedo, rock_moss * 0.8, m);
     } else {
       albedo = Bark(vc.rgb, pattern_position, up_here);
+      g_bark = 1.0;
       albedo = mix(albedo, vc.rgb * 0.85, material_params.cel_flat * 0.7);
     }
     // Bajo una nube no llega el sol directo: más oscuro y más azul.
@@ -914,7 +922,7 @@ fragment {
       // lado y claro fuerte al sol.
       float ck = (0.22 + 1.15 * wrap * wrap) * mix(0.55, 1.0, cshadow) *
           material_params.cel_gain;
-      if (material_params.toon_bands > 0.5) {
+      if (material_params.toon_bands > 0.5 || g_frond > 0.5) {
         // Prototipo WW (§3.15 de vegetacion_matematica.md): tres bandas
         // con corte duro (sol, medio y sombra), borde de 0,03 contra el
         // dentado.
@@ -997,9 +1005,12 @@ fragment {
     // Hojas de plano: la sombra verde, no azul (con el tinte frío la copa
     // entera se iba a turquesa).
     vec3 shadow_tint = mix(material_params.cel_shadow, vec3(0.86, 0.97, 0.8),
-                           g_card * (1.0 - 0.6 * material_params.toon_bands));
+                           g_card * (1.0 - 0.6 * max(material_params.toon_bands, g_frond)));
+    // Corteza: el tronco vive a la sombra de su copa; con el tinte frío
+    // entero el castaño salía gris (§3.15). Un cuarto del tinte.
     vec3 tint = mix(vec3(1.0), shadow_tint,
-                    material_params.cel * (1.0 - lit) * (1.0 - 0.5 * g_rock));
+                    material_params.cel * (1.0 - lit) * (1.0 - 0.5 * g_rock) *
+                        (1.0 - 0.75 * g_bark));
     highp vec3 color = r.direct_diffuse + r.direct_specular +
         (r.indirect_diffuse + r.emissive) * tint + r.indirect_specular;
     // Contraste cálido / frío (`iluminacion.md` §5).
