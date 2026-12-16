@@ -47,17 +47,24 @@ solo se usa para la red (§4).
   - Cada plano lleva un corrimiento propio de hasta ±0,4 s y una
     ondulación de 2,5 u (onda 220 u, medida en la esfera del mar para que
     siga vertical).
-  - **Cortadas:** cada plano existe solo donde un ruido propio de onda
-    45 u pasa −0,25, alrededor del 60 % de su largo. Con planos continuos,
-    la primera foto se leía como una cuadrícula de calles.
+  - **En tramos** (ajuste del 2026-12-16; con planos continuos o cortados
+    solo por ruido se leía una cuadrícula de calles):
+    - cada plano se parte en tramos de 17–35 u;
+    - cada tramo gira hasta ±13° y se corre de costado hasta ±0,12 s, en
+      escalón (en échelon), solapándose un 15 % con el vecino.
+  - **Una familia manda:**
+    - la principal va a 8–16 u y existe en el 80 % de los tramos;
+    - las otras van a 18–30 u y existen en el 35 %;
+    - la principal tiene más del doble de puntos cerca de una fractura que
+      cada una de las otras.
   - Donde no hay plano cerca, la distancia es 60 u (`noFracture`).
-- **Costo:** 1,3 µs por punto (estrato y fractura juntos). Solo se usa
+- **Costo:** 1,36 µs por punto (estrato y fractura juntos). Solo se usa
   detrás del interruptor y, en las etapas siguientes, al armar el campo
   de la región en el isolate; nada por cuadro.
 - **Pruebas** (`cave_geology_test`): determinismo, espesores, dureza del
   35 al 65 %, inclinación ≤ 12°, fracturas verticales (< 1 u de corrimiento
   en 20 u de alto), cortadas (< 10 % de puntos sin ninguna cerca, 3–30 % a
-  menos de 1 u) y costo < 2 µs.
+  menos de 1 u), la familia principal domina y costo < 2 µs.
 - **Foto** (`ALAS_GEOLOGIA=1`): los parches del terreno se pintan con la
   geología:
   - estrato duro claro (caliza) y blando ocre;

@@ -97,6 +97,19 @@ void main() {
     expect(near / 3000, inInclusiveRange(0.03, 0.3));
   });
 
+  test('una familia manda y las otras son ralas, en tramos', () {
+    final near = List.filled(geo.families.length, 0);
+    for (final p in points(6000)) {
+      final f = geo.fractureAt(p.x, p.y, p.z);
+      if (f.distance < 1) near[f.family]++;
+    }
+    for (var i = 1; i < near.length; i++) {
+      expect(near[0], greaterThan(near[i] * 2));
+    }
+    expect(geo.families.first.spacing,
+        lessThanOrEqualTo(CaveGeology.mainMaxSpacing));
+  });
+
   test('es barato: menos de 2 µs por consulta', () {
     final ps = points(20000);
     for (final p in ps.take(2000)) {
