@@ -714,6 +714,24 @@ GPU que main** y no más CPU (p95 y p99 del cuadro).
 | Matas que miran a la cámara (§3.10): tamaño LOD0 / LOD1, tope LOD0 | 1,0 / 1,8, 70 | 1,0 / 1,8, 70 |
 | Pino (§3.11): pisos, frondas por piso LOD0 / LOD1 | 13, 5 / 3 | 13, 5 / 3 |
 
+**Medición por piezas (2026-12-16, toma del bosque, Media, GPU media,
+3 corridas a ×1).** Main da 4,1–4,7 según la tanda (±0,4 ms de ruido
+entre tandas), así que cada pieza se mide contra su propia base:
+
+| Experimento (banderas de entorno, sin commitear) | Base 5,72 → | ¿Se nota? |
+|---|---|---|
+| Sin sombra de los árboles | 5,87 (nada: la sombra ya es el sustituto LOD1) | — |
+| Sin hojas sueltas | 5,18 (−0,54) | sí (§3.13) |
+| Tope de matas 55 (antes 70) | 5,39 (−0,33) | — |
+| 200 hojas sueltas + 55 matas | 5,50 (−0,22, dentro del ruido) | sí: copa rala a 6 u |
+| Lo fundido (c = 0) colapsado en el vértice | 5,93 (nada) | no |
+| Impostor a 62–72 u + `lod_band` 24–30 | 5,69 (−0,23) | el impostor sí |
+
+Sacar los árboles del DepthPrepass no se puede sin tocar `flutter_scene`
+(`depthPrepassParticipates` es interno) y les quitaría el GTAO. Queda
+la banda 24–30 u (no se nota). El resto del costo del roble (~1 ms a ×1
+sobre main) es el de su detalle de cerca: bajarlo cambia el look.
+
 - **Pendiente:** el impostor a 70–82 u en Media pide distancias por
   calidad en `scenery_placement.dart`, que hoy son constantes.
 - **Pasto:** sin cambios.
