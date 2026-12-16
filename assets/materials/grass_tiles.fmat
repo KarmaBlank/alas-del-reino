@@ -547,6 +547,47 @@ fragment {
     return max(CloudLayerShadow(p), TitanGroundShadow(p));
   }
 
+  // luz_comun:inicio — copia de `tool/luz_comun.glsl` (la
+  // escribe `dart run tool/luz_comun.dart`; no se edita aquí). La luz
+  // común de terreno, pasto y follaje (`docs/specs/iluminacion.md`).
+
+  // §2 Ambiente de dos hemisferios: lo que mira hacia arriba recibe el
+  // cielo; lo que mira de lado o hacia abajo, el rebote cálido del suelo
+  // soleado. [n]: la normal; [up]: el «arriba» del planeta.
+  vec3 LcHemi(vec3 n, vec3 up, vec3 sky, vec3 bounce) {
+    float k = clamp(dot(n, up) * 0.5 + 0.5, 0.0, 1.0);
+    return mix(bounce, sky, smoothstep(0.15, 1.0, k));
+  }
+
+  // §2 El velo de la sombra no es gris: el color del cielo con el brillo
+  // [lum] (antes `vec3(lum)`). Una sombra al sol de día queda azulada.
+  vec3 LcVeil(vec3 sky, float lum) {
+    return sky * (lum / max(dot(sky, vec3(0.299, 0.587, 0.114)), 1e-3));
+  }
+
+  // §4 Contraluz: cuánta luz atraviesa una hoja o brizna con el sol detrás
+  // (mirando desde [to_frag], de la cámara al píxel, hacia [sun]).
+  float LcThrough(vec3 to_frag, vec3 sun) {
+    float k = max(dot(to_frag, sun), 0.0);
+    return k * k * k;
+  }
+
+  // §4 La luz que atraviesa sale lima: el sol filtrado por la clorofila.
+  vec3 LcLime(vec3 sun_color) {
+    return sun_color * vec3(0.85, 1.0, 0.42);
+  }
+
+  // §1 El borde de pigmento de la acuarela, sin derivadas: donde la cara
+  // pasa de mirar al sol a darle la espalda ([ndl] = n · sol).
+  float LcTerminator(float ndl) {
+    return 1.0 - smoothstep(0.0, 0.18, abs(ndl));
+  }
+  // luz_comun:fin
+
+  // §1 n · sol del píxel (lo llena `Surface`), para el borde de la
+  // acuarela sin derivadas.
+  float g_ndl = 1.0;
+
   void Surface(inout MaterialInputs material) {
     // Las puntas que dobla la ola se aclaran: se ve la ráfaga correr.
     // (Más claras que antes, ×0,22: la ola se ve pasar de lejos, §11.7.)
@@ -567,7 +608,8 @@ fragment {
     // Cielo arriba y rebote cálido entre las briznas (como el terreno).
     vec3 ambient = mix(material_params.bounce_color,
                        material_params.fill_color, 0.6);
-    material.emissive = albedo * ambient * (0.34 + 0.15 * shade);
+    // Más luz en el manto a la sombra (0,34 → 0,50, `iluminacion.md` §2).
+    material.emissive = albedo * ambient * (0.5 + 0.15 * shade);
     // Contraluz: mirando hacia el sol, la luz atraviesa las puntas y el
     // prado se enciende en verde lima (lo que más se ve en la referencia).
     // Se mide en el plano del suelo: basta mirar hacia el lado del sol.
@@ -578,7 +620,9 @@ fragment {
     float toward = max(dot(normalize(flat_view + vec3(1e-5)),
                            normalize(flat_sun + vec3(1e-5))), 0.0);
     float glow = toward * toward * (0.3 + 0.7 * tip_v) * (1.0 - shade);
-    material.emissive += albedo * material_params.sun_color * glow * 0.9;
+    // Lima: el sol filtrado por la hoja (`iluminacion.md` §4).
+    material.emissive += albedo * LcLime(material_params.sun_color) * glow * 1.0;
+    g_ndl = dot(material.normal, sun);
     // De noche: las puntas se platean con la luna y las olas del viento
     // corren como un brillo por el prado (se ve la forma del manto; sin
     // esto era una pared negra). sun_color de noche es el de la luna.
@@ -610,7 +654,8 @@ fragment {
   highp vec3 Watercolor(highp vec3 color, vec3 albedo, float lit) {
     vec4 wc = material_params.cel_wc;
     // Pasto: cada hoja cambia de tono; a la mitad para no ensuciar el manto.
-    float edge = smoothstep(0.08, 0.5, fwidth(sun_face)) * material_params.cel * 0.5;
+    // Sin `fwidth` (da 0 en este motor, `iluminacion.md` §1).
+    float edge = LcTerminator(g_ndl) * material_params.cel * 0.5;
     color *= mix(vec3(1.0), vec3(0.6, 0.58, 0.72), edge * wc.y);
     highp vec2 fc = gl_FragCoord.xy;
     float paper = WcNoise2(fc / 2.5 + vec2(6.85)) * 0.6 +
