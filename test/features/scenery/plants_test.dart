@@ -49,9 +49,11 @@ void main() {
           // §18: faldas y domos suman triángulos (no píxeles). El pino
           // de frondas (vegetacion_matematica.md §3.11): las mismas
           // frondas que el LOD0 en hexágono, hasta 700 (aceptado: con la
-          // mitad se veía ralo).
+          // mitad se veía ralo). Desde el 2026-12-16, una de cada dos con
+          // el contorno ajustado y más ancha (§3.11, rendimiento en 4K):
+          // menos relleno, hasta 760 triángulos.
           expect(p.lod1.triangleCount,
-              lessThanOrEqualTo(k == PlantKind.pine ? 700 : 420), reason: k.name);
+              lessThanOrEqualTo(k == PlantKind.pine ? 760 : 420), reason: k.name);
         } else {
           // Las bayas suman unos 70; los domos de las masas, unos 150.
           // §25: racimos tipo nube (≤ 700, como §24.3).

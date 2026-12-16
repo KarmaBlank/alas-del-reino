@@ -300,8 +300,9 @@ _Spec _specFor(PlantKind kind, math.Random rng, int variant) {
         // §25: verde hondo, menos frío.
         // §25 (la foto del dueño): verde grisáceo apagado y suave.
         dark: hue(Vector3(0.08, 0.19, 0.1)), light: hue(Vector3(0.34, 0.55, 0.3)),
-        // Tronco gris pardo oscuro (no rojizo).
-        bark: Vector3(0.34, 0.27, 0.21),
+        // §3.11 (tanda del 2026-12-16: gris azulado y plano se leía como
+        // piedra): corteza castaña, con variación por tramo.
+        bark: Vector3(0.4, 0.26, 0.16),
         // §25: rectos (≤ 3°); el torcido apenas.
         lean: crooked ? 0.03 : 0.01, twist: crooked ? 0.05 : 0.02,
       );
@@ -455,6 +456,7 @@ class _Grower {
     if (s.attractors > 0) _colonize();
     if (kind == PlantKind.pine) _pineSkeleton();
     _radii();
+    if (kind == PlantKind.pine) _pineTaper();
     switch (kind) {
       case PlantKind.pine:
         break;
@@ -642,6 +644,18 @@ class _Grower {
     }
   }
 
+  /// §3.11: el tronco del pino se afina con la altura hasta la punta,
+  /// `r = max(R·(1 − y/0,95H)^1,1; rama mínima)` (con Leonardo quedaba
+  /// grueso hasta arriba y se veía como una línea oscura entre los pisos).
+  void _pineTaper() {
+    final h = s.height;
+    for (var i = 0; i <= _pineTrunkTop; i++) {
+      final f = math.max(0.0, 1 - _py[i] / (0.95 * h));
+      _radius[i] = math.max(s.trunkRadius * math.pow(f, 1.1).toDouble(),
+          s.minBranch);
+    }
+  }
+
   bool _isTip(int i, List<int> children) => children[i] == 0;
 
   List<int> _children() {
@@ -794,7 +808,8 @@ class _Grower {
       final base = _at(at);
       // §3.11 de vegetacion_matematica.md: pocas frondas anchas por piso
       // (placas que se enciman), menos arriba.
-      final n = f > 0.65 ? 4 : 6;
+      // §3.11 (rendimiento, 2026-12-16): 5 y 4, antes 6 y 4.
+      final n = f > 0.65 ? 4 : 5;
       turn += math.pi / n;
       for (var k = 0; k < n; k++) {
         final a = turn + (k + 0.1 * (rng.nextDouble() - 0.5)) * 2 * math.pi / n;
@@ -855,7 +870,13 @@ class _Grower {
         if (_parent[i] >= 0 && _radius[i] >= minRadius &&
             // §25: las ramas del pino quedan bajo los mechones; abajo
             // (donde se tala) no llevan tubo de corteza.
-            !(kind == PlantKind.pine && i > _pineTrunkTop && _py[i] < 1.8))
+            !(kind == PlantKind.pine && i > _pineTrunkTop && _py[i] < 1.8) &&
+            // §3.11: el tronco del pino termina a 0,8 del alto (lo que la
+            // tala llama fuste, [pineStemShare]), dentro de los pisos de
+            // arriba; más arriba asomaba como un palito sobre la punta.
+            !(kind == PlantKind.pine &&
+                i <= _pineTrunkTop &&
+                _py[i] > pineStemShare * s.height))
           i,
     ]..sort((a, c) => _radius[c].compareTo(_radius[a]));
     for (final i in order.take(max)) {
@@ -879,7 +900,10 @@ class _Grower {
     final t1 = (dir.cross(dir.y.abs() < 0.9 ? Vector3(0, 1, 0) : Vector3(1, 0, 0)))
       ..normalize();
     final t2 = dir.cross(t1);
-    final tone = 0.9 + 0.15 * rng.nextDouble();
+    // El pino varía más por tramo (corteza castaña con vetas, §3.11).
+    final tone = kind == PlantKind.pine
+        ? 0.8 + 0.3 * rng.nextDouble()
+        : 0.9 + 0.15 * rng.nextDouble();
     final col = color ?? s.bark;
     final low = <int>[], high = <int>[];
     for (var k = 0; k < sides; k++) {
@@ -1299,8 +1323,15 @@ class _Grower {
     final atlas = oakClumpAtlas;
     final upY = Vector3(0, 1, 0);
     final h = s.height;
-    for (final (base, _, tip, _, _) in _pineBranches) {
+    var lastTier = -1, inTier = 0;
+    for (final (base, _, tip, _, tier) in _pineBranches) {
       final variant = rng.nextInt(atlas.frondVariants);
+      inTier = tier == lastTier ? inTier + 1 : 0;
+      lastTier = tier;
+      // LOD1 (§3.11, rendimiento): una fronda de cada dos, más ancha y
+      // larga, para la misma masa con la mitad del relleno.
+      final thin = coarse && _pineLod1Half;
+      if (thin && inTier.isOdd) continue;
       final jitter = 0.92 + 0.16 * rng.nextDouble();
       final d = tip - base;
       final out = Vector3(d.x, 0, d.z);
@@ -1309,9 +1340,9 @@ class _Grower {
       out.scale(1 / len);
       // Caen la mitad que la rama del esqueleto (la de las plumas viejas):
       // placas que bajan ~25°, no cortinas.
-      _frondCard(b, atlas, variant, base, out, len * 1.1,
+      _frondCard(b, atlas, variant, base, out, len * (thin ? 1.15 : 1.1),
           (base.y - tip.y) * 0.75,
-          width: 0.85, tone: jitter * (0.9 + 0.2 * base.y / h),
+          width: thin ? 1.25 : 0.85, tone: jitter * (0.9 + 0.2 * base.y / h),
           coarse: coarse);
     }
     // La punta: dos pisos chicos más caídos hasta la cima y un pico de
@@ -1347,6 +1378,14 @@ class _Grower {
     return b.build();
   }
 
+  /// LOD1 del pino con hexágonos (antes de la tanda del 2026-12-16: 44 %
+  /// del hexágono quedaba vacío). Ahora el LOD1 usa el mismo contorno
+  /// ajustado de dos mitades que el LOD0.
+  static const _pineHexLod1 = false;
+
+  /// LOD1 con una fronda de cada dos (prueba de rendimiento).
+  static const _pineLod1Half = true;
+
   /// Una fronda del atlas ([variant]) desde [origin] hacia [axis], de
   /// largo [len] (la fronda mide 1 en el atlas), cayendo [drop] en la
   /// punta (parábola) y con [width] de su ancho. El plano se pliega en
@@ -1376,8 +1415,11 @@ class _Grower {
             : Vector3(sd.x, 0, sd.z).normalized()) +
         upY * 0.55;
     cone.normalize();
-    final under = Vector3(0.36, 0.5, 0.52);
-    if (coarse) {
+    // La cara de abajo deja pasar algo de luz (§3.11, tanda del
+    // 2026-12-16: era un techo oscuro): más clara y con la normal menos
+    // hacia el suelo.
+    final under = Vector3(0.44, 0.58, 0.52);
+    if (coarse && _pineHexLod1) {
       // Nivel simple: un hexágono por cara, con las orillas caídas. La luz
       // del pliegue la imita la normal: cada orilla se inclina a su lado.
       final outline = frame.coarseOutline;
@@ -1400,7 +1442,7 @@ class _Grower {
         final ct = packCardUv(uv, pn);
         top.add(b.vertex(p, nTop, Vector3.all(ao), SurfaceMark.frondCard,
             u: ct.x, v: ct.y));
-        final nBot = lightBack ? nTop : (-pn * 0.7 - upY * 0.3)
+        final nBot = lightBack ? nTop : (-pn * 0.6 + upY * 0.1)
           ..normalize();
         final cb = packCardUv(uv, -pn);
         bottom.add(b.vertex(p, nBot,
@@ -1441,7 +1483,7 @@ class _Grower {
           top.add(b.vertex(p, nTop, Vector3.all(ao), SurfaceMark.frondCard,
               u: ct.x, v: ct.y));
           // El pico (parado) tiene las dos caras al sol.
-          final nBot = lightBack ? nTop : (-pn * 0.7 - upY * 0.3)
+          final nBot = lightBack ? nTop : (-pn * 0.6 + upY * 0.1)
             ..normalize();
           final cb = packCardUv(uv, -pn);
           bottom.add(b.vertex(p, nBot,

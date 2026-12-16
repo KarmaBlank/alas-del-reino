@@ -658,6 +658,35 @@ fantasma en el cambio. El nuevo se ve como el LOD0.
 ![](../art/vegetacion/pino_etapa3_pino.png)
 ![](../art/vegetacion/pino_etapa3_costo.png)
 
+**Revisión de la tanda del 2026-12-16** (pedido del dueño: en 4K no
+puede salir a 30 FPS; el pino en el juego se veía con una línea oscura
+de tronco hasta arriba, un palito en la punta, techo oscuro por abajo y
+corteza gris azulada como piedra):
+
+1. **Tronco que se afina:** `r = max(R·(1 − y/0,95H)^1,1; rama mínima)`
+   en vez de Leonardo (que lo dejaba grueso hasta arriba).
+2. **Sin palito:** la corteza termina a 0,8 del alto (`pineStemShare`,
+   lo mismo que la tala llama fuste), dentro de los pisos de arriba.
+3. **Corteza castaña** (0,4/0,26/0,16, rojo/verde ≈ 1,54) con ±15 % de
+   tono por tramo (antes ±7 %): vetas como el roble.
+4. **Cara de abajo que deja pasar luz:** (0,44/0,58/0,52) y su normal
+   `−plano·0,6 + arriba·0,1` (antes `−plano·0,7 − arriba·0,3`, que la
+   apagaba del todo).
+5. **5 frondas por piso** abajo (antes 6; 4 arriba igual).
+6. **LOD1 ajustado:** el contorno de dos mitades del LOD0 (el hexágono
+   dejaba 44 % vacío y se pintaba igual), una fronda de cada dos por
+   piso, ×1,47 de ancha y ×1,05 de larga. Tope 760 triángulos.
+
+| | 617e7cf | Revisión |
+|---|---|---|
+| Triángulos LOD0 / LOD1 | 1 328 / 656 | 1 184 / 736 |
+| Fragmentos a 6–20 u, contra el viejo | 1,11× | 0,95× |
+| Fragmentos a 40 u | 1,82× | 1,81× |
+| Fragmentos a 60–80 u | 2,06× | 1,81× |
+
+Los pinos inclinados de la tanda no son del esqueleto (≤ 3°): lo mide
+la foto en el juego.
+
 ## 4. Presupuesto y parámetros por calidad — Borrador
 
 **Piso del dueño:** GTX 1060, 8 GB, 1080p, calidad **Media**, 60 FPS. La
@@ -682,7 +711,7 @@ GPU que main** y no más CPU (p95 y p99 del cuadro).
 | Sobredibujo de la copa a 12 u (LOD0; medido: cerca 2,6×, matas 3,0×) | ≤ 2,5× | ≤ 2,5× |
 | Hojas sueltas por roble (§3.13: encima de las matas) | 400 | 400 |
 | Matas que miran a la cámara (§3.10): tamaño LOD0 / LOD1, tope LOD0 | 1,0 / 1,8, 70 | 1,0 / 1,8, 70 |
-| Pino (§3.11): pisos, frondas por piso LOD0 / LOD1 | 13, 6 / 6 | 13, 6 / 6 |
+| Pino (§3.11): pisos, frondas por piso LOD0 / LOD1 | 13, 5 / 3 | 13, 5 / 3 |
 
 - **Pendiente:** el impostor a 70–82 u en Media pide distancias por
   calidad en `scenery_placement.dart`, que hoy son constantes.
