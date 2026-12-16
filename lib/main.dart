@@ -419,6 +419,8 @@ Future<void> main(List<String> args) async {
   final stations = args.indexOf('--foto-estaciones');
   if (stations >= 0 && stations + 1 < args.length) {
     StationController.photoDir = args[stations + 1];
+    // `--b2`: los cofres de acarreo y la base dormida (§4.6).
+    StationController.photoB2 = args.contains('--b2');
     TestMode.on = true;
   }
   // `--prueba-obra [carpeta]`: arma la obra de prueba delante, la recorre

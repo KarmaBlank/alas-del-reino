@@ -193,7 +193,7 @@ class StationController {
     _updateAttend();
     _updateWork(dt);
     _updateLooks(dt);
-    if (photoDir != null) _photo(dt);
+    if (photoDir != null) photoB2 ? _photoB2(dt) : _photo(dt);
 
     if (_dirty && _clock - _saveAt > 20) {
       _saveAt = _clock;
@@ -341,9 +341,12 @@ class StationController {
   /// Cuenta lo que hizo la base dormida [base] en [seconds] con [crew]
   /// (`progresion_y_automatizacion.md` §4.4). Solo el anfitrión; avisa
   /// lo que salió. Las ayudantes vuelven a elegir después, como siempre.
-  void catchUp(int base, double seconds, Map<int, PostCrew> crew) {
+  /// Devuelve el aviso (null si no hubo nada que avisar).
+  String? catchUp(int base, double seconds, Map<int, PostCrew> crew) {
     final a = _authority;
-    if (!_authorityHere || a == null || seconds < 1 || crew.isEmpty) return;
+    if (!_authorityHere || a == null || seconds < 1 || crew.isEmpty) {
+      return null;
+    }
     final all = <Map<String, Object?>>[];
     void run(List<Map<String, Object?>> cs) {
       _applyAll(cs);
@@ -371,12 +374,14 @@ class StationController {
     final s = coop.session;
     if (s != null && all.isNotEmpty) s.sendGame({'k': 'estcambios', 'c': all});
     final sum = PostSim.summary(all);
-    if (sum.made.isEmpty && sum.hauled == 0) return;
+    if (sum.made.isEmpty && sum.hauled == 0) return null;
     final parts = [
       for (final e in sum.made.entries) '${Items.of(e.key).name} ×${e.value}',
       if (sum.hauled > 0) 'acarreo ×${sum.hauled}',
     ];
-    camp.say('Mientras no estabas: ${parts.join(', ')}');
+    final notice = 'Mientras no estabas: ${parts.join(', ')}';
+    camp.say(notice);
+    return notice;
   }
 
   void _applyAll(List<Map<String, Object?>> changes) {
@@ -462,6 +467,19 @@ class StationController {
 
   /// Carpeta de las fotos; null: sin recorrido.
   static String? photoDir;
+
+  /// `--b2` (`progresion_y_automatizacion.md` §4.6): en vez del taller,
+  /// dos cofres a 5 u. El A, con menas y madera, acarrea al B («Solo
+  /// menas»). Vistas: los dos cofres, el panel de A con sus chips, el
+  /// panel de B tras la primera vuelta y el aviso de la base dormida
+  /// tras una hora (el `catchUp` de verdad).
+  static bool photoB2 = false;
+  static const _b2Views = [
+    'b2_cofres',
+    'b2_panel_acarreo',
+    'b2_panel_destino',
+    'b2_mientras_no_estabas',
+  ];
 
   static const _photoViews = [
     'taller',
@@ -585,6 +603,122 @@ class StationController {
           game.followOverride(eye, (look - eye)..normalize(), 1);
         }
       };
+    }
+  }
+
+  void _photoB2(double dt) {
+    _photoClock += dt;
+    final rider = game.localState.rider;
+    switch (_photoPhase) {
+      case 0:
+        if (_photoClock < 20 || game.localState.mounted || !rider.isGrounded) {
+          return;
+        }
+        // En 3.ª persona: en 1.ª la cámara de la foto no manda.
+        if (game.firstPersonAmount > 0.01) {
+          game.zoom(40);
+          return;
+        }
+        final base = _photoBase = building.placeForPhoto([
+          ('cofre', -2.5, 0.6, math.pi),
+          ('cofre', 2.5, 0.6, math.pi),
+        ]);
+        if (base == null) {
+          _photoWrite('estado.txt', 'fin');
+          _photoPhase = 9;
+          return;
+        }
+        final chests = [
+          for (final p in build.piecesOf(base))
+            if (p.type == 'cofre') p,
+        ]..sort((a, b) => a.id.compareTo(b.id));
+        if (chests.length < 2) {
+          _photoWrite('estado.txt', 'fin');
+          _photoPhase = 9;
+          return;
+        }
+        final a = chests[0].id, b = chests[1].id;
+        _photoIds['a'] = a;
+        _photoIds['b'] = b;
+        build.chests[a]
+          ?..add('mena_hierro', 60)
+          ..add('mena_cobre', 40)
+          ..add('madera', 20);
+        building.sendRequest({'k': 'cofre_filtro', 'c': b, 'f': 'ores'});
+        building.sendRequest({'k': 'cofre_acarreo', 'c': a, 'a': b});
+        _request({'k': 'est_atender', 'i': a, 'w': 'c:foto', 'on': true});
+        _photoPhase = 1;
+        _photoAt = _photoClock;
+      case 1:
+        if (_photoClock - _photoAt < 2) return;
+        _photoPhase = 2;
+        _photoNextB2();
+      case 2:
+        final t = _photoClock - _photoAt;
+        final name = _b2Views[_photoView];
+        // El destino: después de la primera vuelta (12 s).
+        final wait = switch (name) {
+          'b2_panel_destino' => 13.0,
+          'b2_mientras_no_estabas' => 0.8,
+          _ => 2.5,
+        };
+        if (!_photoShot && t > wait) {
+          _photoShot = true;
+          _photoWrite('estado.txt', name);
+        } else if (t > wait + 2) {
+          _photoNextB2();
+        }
+    }
+    if (!_photoHooked) {
+      _photoHooked = true;
+      final previous = game.onBuildFrame;
+      game.onBuildFrame = (dt) {
+        previous?.call(dt);
+        final eye = _eye, look = _look;
+        if (eye != null && look != null) {
+          game.followOverride(eye, (look - eye)..normalize(), 1);
+        }
+      };
+    }
+  }
+
+  void _photoNextB2() {
+    _photoView++;
+    _photoAt = _photoClock;
+    _photoShot = false;
+    final b = build.bases[_photoBase];
+    building.closePanel();
+    if (_photoView >= _b2Views.length || b == null) {
+      _eye = _look = null;
+      game.followOverride(null, null, 0);
+      _photoWrite('estado.txt', 'fin');
+      _photoPhase = 9;
+      return;
+    }
+    final f = b.frame;
+    _eye = f.toWorld(0, -3.6, 1.5);
+    _look = f.toWorld(0, 0.6, 0.2);
+    switch (_b2Views[_photoView]) {
+      case 'b2_panel_acarreo':
+        building.debugOpenChest(_photoIds['a']!);
+      case 'b2_panel_destino':
+        building.debugOpenChest(_photoIds['b']!);
+      case 'b2_mientras_no_estabas':
+        // Lo que dejó de atender al dormirse, una hora después.
+        _request({
+          'k': 'est_atender',
+          'i': _photoIds['a'],
+          'w': 'c:foto',
+          'on': false,
+        });
+        final notice = catchUp(_photoBase!, 3600, {
+          _photoIds['a']!: (workers: {'c:foto'}, flames: <String>{}),
+        });
+        final a = build.chests[_photoIds['a']], b = build.chests[_photoIds['b']];
+        _photoWrite(
+          'medidas.txt',
+          'aviso: $notice\nA: ${a?.toJson()}\nB: ${b?.toJson()}\n',
+        );
     }
   }
 

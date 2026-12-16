@@ -1248,6 +1248,14 @@ class BuildingController implements ChestHost {
     }
   }
 
+  /// Solo fotos: abre el panel del cofre [id] como E delante de él.
+  void debugOpenChest(int id) {
+    _chestOpen = id;
+    storage.opened();
+    panel.value = BuildPanel.chest;
+    revision.value++;
+  }
+
   void closePanel() {
     panel.value = null;
     _chestOpen = null;
