@@ -153,7 +153,7 @@ follaje y pasto, después de sumar la luz:
 - No hay disco en el terreno alrededor (costaría buscar las instancias
   cercanas por píxel); queda para la fase 2 si hace falta.
 - Costo: un varying y un `smoothstep` por píxel del escenario.
-- Fotos: pendientes (sin pantalla).
+- Fotos: `luz/capa34/` en las notas (pradera, bosque y roble).
 
 ## 5d. Gradación final suave (capa 4, 2026-12-15)
 
@@ -166,7 +166,7 @@ de la niebla y del tono del motor), `LcGrade`:
 - Levantamiento cálido de los medios tonos: `+ (0,012; 0,007; 0) · medio`.
 - El cielo, el agua y las nubes no pasan por aquí (no tienen esta luz).
 - Costo: ~12 operaciones por píxel.
-- Fotos: pendientes (sin pantalla).
+- Fotos: `luz/capa34/` en las notas (pradera, bosque y roble).
 
 ## 6. Fotos y medición
 
@@ -175,6 +175,20 @@ de la niebla y del tono del motor), `LcGrade`:
   - la pradera: `--foto-cueva`, vista `superficie_dia_antes`;
   - el bosque: `--foto-bosque`, y con `--roble`.
 - Las fotos van en las notas de la sesión, en la carpeta `luz/`.
+- Costo de las capas 1 a 4 juntas (2026-12-15, `--medir`, release,
+  base 4ed17a1 contra f6fc34d, alternado, cuadro total en ms):
+
+  | corrida | p50 | p95 | p99 |
+  |---|---|---|---|
+  | base 1 | 17,0 | 28,8 | 38,0 |
+  | luz 1 | 17,4 | 30,6 | 42,0 |
+  | base 2 | 16,9 | 27,8 | 36,3 |
+  | luz 2 | 20,2 | 42,2 | 63,9 |
+
+  La primera pareja da +0,4 ms en p50 (sobre la meta de ~0,3 ms). La
+  segunda está contaminada: el orquestador abrió otro juego durante la
+  corrida. Falta repetir en una ventana quieta; la medición se cortó al
+  cerrar el día.
 - Lo que sigue (fase 2): radiografía de GPU por pase con un proxy de
   1060, presets Baja/Media/Alta y más capas (AO, rayos, gradación por
   hora), cada una con su foto y su costo, aprobada por el dueño antes de
