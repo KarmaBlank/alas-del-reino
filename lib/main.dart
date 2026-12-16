@@ -241,6 +241,7 @@ Future<void> main(List<String> args) async {
     // `--normales-copa`: las hojas de plano pintan su normal como color.
     SceneryRenderer.debugNormals = args.contains('--normales-copa');
     SceneryRenderer.debugFacing = args.contains('--facing-copa');
+    SceneryRenderer.noSingleLeaves = args.contains('--sin-hojas-sueltas');
     TestMode.on = true;
     BosquePhoto.start();
   }

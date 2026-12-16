@@ -11,7 +11,15 @@ import 'mesh_arrays.dart';
 /// mata de 15–20 hojas paramétricas (§26.1) en filotaxis (§26.2),
 /// rasterizada en código. Nada se dibuja a mano: sale todo de la fórmula.
 class ClumpAtlas {
-  ClumpAtlas(this.size, this.tiles, this.rgba, this.outlines);
+  ClumpAtlas(this.size, this.tiles, this.rgba, this.outlines,
+      {this.clumpVariants = 4, this.leafVariants = 0});
+
+  /// Casillas de matas (las primeras) y de hojas sueltas (las que siguen,
+  /// `vegetacion_matematica.md` §3.9).
+  final int clumpVariants, leafVariants;
+
+  /// La casilla de la hoja suelta [i] (0..[leafVariants]).
+  int leafTile(int i) => clumpVariants + i;
 
   /// Lado del atlas en píxeles y casillas por lado.
   final int size, tiles;
@@ -24,7 +32,7 @@ class ClumpAtlas {
   /// recorta a él para pintar menos hueco).
   final List<List<Vector2>> outlines;
 
-  int get variants => outlines.length;
+  int get variants => clumpVariants;
 
   /// UV del atlas de un punto (u, v) de la casilla [variant].
   Vector2 atlasUv(int variant, Vector2 uv) {
@@ -165,8 +173,14 @@ List<LeafPlacement> clumpLeaves(int count, math.Random rng) {
 /// hoja: el pliegue del nervio deja una mitad clara y otra oscura, y así
 /// cada hojita se lee aunque esté en un plano. Abajo, más oscuro (AO por
 /// altura dentro de la mata).
+///
+/// Casillas 0–3: matas. Casillas 4–11: hojas sueltas (§3.9), una hoja por
+/// casilla, acostada y vista de arriba, con su contorno (un rectángulo
+/// ajustado a la hoja) para que el quad pinte poco hueco.
 ClumpAtlas buildClumpAtlas(LeafKind kind,
-    {int seed = 1, int size = 512, int tiles = 2, Vector3? color}) {
+    {int seed = 1, int size = 1024, int tiles = 4, int clumps = 4,
+    int leaves = 8, Vector3? color}) {
+  assert(clumps + leaves <= tiles * tiles);
   final base = color ?? Vector3(0.3, 0.56, 0.22);
   // Lóbulos más marcados que la hoja suelta: se leen de lejos.
   final lp = LeafParams.of(kind);
@@ -193,15 +207,43 @@ ClumpAtlas buildClumpAtlas(LeafKind kind,
   final rgba = Uint8List(size * size * 4);
   final outlines = <List<Vector2>>[];
   final light = Vector3(-0.45, 0.8, 0.4)..normalize();
-  for (var v = 0; v < tiles * tiles; v++) {
+  for (var v = 0; v < clumps + leaves; v++) {
     final rng = math.Random(seed * 1013 + v * 7 + kind.index * 101);
+    final single = v >= clumps;
     final count = 15 + rng.nextInt(6);
-    // Leve giro: la mata vista un poco de costado.
-    final tilt = Matrix3.rotationX(0.25 + 0.15 * rng.nextDouble()) *
-        Matrix3.rotationY(rng.nextDouble() * 2 * math.pi);
+    // Leve giro: la mata vista un poco de costado (la hoja suelta, casi de
+    // frente: se ve el pliegue del nervio).
+    final tilt = single
+        ? Matrix3.rotationX(0.12 + 0.1 * rng.nextDouble())
+        : Matrix3.rotationX(0.25 + 0.15 * rng.nextDouble()) *
+            Matrix3.rotationY(rng.nextDouble() * 2 * math.pi);
     final b = MeshBuilder();
     final tints = <Vector3>[];
-    for (final p in clumpLeaves(count, rng)) {
+    if (single) {
+      // Una hoja: el ancho y la hondura de los lóbulos varían por casilla;
+      // el tono va del verde azulado al lima a lo largo de las variantes.
+      final i = v - clumps;
+      final vp = LeafParams(width: params.width * (0.9 + 0.2 * rng.nextDouble()),
+          a: params.a, b: params.b, lobes: params.lobes,
+          lobeDepth: params.lobeDepth * (0.85 + 0.3 * rng.nextDouble()),
+          fold: params.fold, curl: params.curl, samples: params.samples,
+          lobePoints: params.lobePoints);
+      final one = buildLeaf(vp, color: base, petiole: 0.08);
+      appendLeaf(b, one, LeafPlacement(Vector3(-0.5, 0, 0), Vector3(1, 0, 0),
+          Vector3(0, 1, 0), 1));
+      final s = (0.15 + 0.75 * i / math.max(1, leaves - 1) +
+              (rng.nextDouble() - 0.5) * 0.1)
+          .clamp(0.0, 1.0);
+      final tint = blueGreen + (lime - blueGreen) * s;
+      for (var k = 0; k < one.vertexCount; k++) {
+        final p = one.position(k);
+        final w = vp.halfWidth(p.x.clamp(0.0, 1.0)) * math.cos(vp.fold);
+        final q = w < 1e-6 ? 0.0 : (p.z.abs() / w).clamp(0.0, 1.0);
+        // Borde más claro y el nervio más oscuro.
+        tints.add(tint * (0.92 + 0.3 * q * q) * (q < 0.08 ? 0.8 : 1.0));
+      }
+    }
+    for (final p in single ? const <LeafPlacement>[] : clumpLeaves(count, rng)) {
       appendLeaf(b, leafMesh, p);
       // Tinte por hoja: al azar en todo el rango, y las de arriba de la
       // mata (más altas) hacia el lima.
@@ -247,7 +289,7 @@ ClumpAtlas buildClumpAtlas(LeafKind kind,
     // Margen 1,18: el hexágono que abraza la mata sobresale hasta 1/cos 30°
     // (15 %) del círculo; con 1,06 (bastaba para el octágono) asomaba de
     // la casilla y leía la vecina.
-    final span = math.max(maxX - minX, maxY - minY) * 1.18;
+    final span = math.max(maxX - minX, maxY - minY) * (single ? 1.06 : 1.18);
     final cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
     double px(double x) => ((x - cx) / span + 0.5) * big;
     double py(double y) => ((y - cy) / span + 0.5) * big;
@@ -279,7 +321,7 @@ ClumpAtlas buildClumpAtlas(LeafKind kind,
           if (z <= zbuf[o]) continue;
           zbuf[o] = z;
           cbuf[o] = col[a] * w0 + col[bb] * w1 + col[c] * w2;
-          lbuf[o] = t ~/ perLeaf;
+          lbuf[o] = single ? 0 : t ~/ perLeaf;
         }
       }
     }
@@ -356,9 +398,28 @@ ClumpAtlas buildClumpAtlas(LeafKind kind,
           : 0.5 - 0.5 * math.min(1.0, dout[i] / sdfOutside);
       rgba[o + 3] = (a * 255).round().clamp(0, 255);
     }
-    outlines.add(enclosingPolygon(pts, outlineSides, pad: 1.5 / cell));
+    if (single) {
+      // Rectángulo ajustado a la hoja (el quad de §3.9), con el borde del
+      // SDF de afuera.
+      final pad = (sdfOutside + 1) / cell;
+      var x0 = 1.0, x1 = 0.0, y0 = 1.0, y1 = 0.0;
+      for (final p in pts) {
+        x0 = math.min(x0, p.x);
+        x1 = math.max(x1, p.x);
+        y0 = math.min(y0, p.y);
+        y1 = math.max(y1, p.y);
+      }
+      x0 = math.max(0, x0 - pad);
+      y0 = math.max(0, y0 - pad);
+      x1 = math.min(1, x1 + pad);
+      y1 = math.min(1, y1 + pad);
+      outlines.add([Vector2(x0, y0), Vector2(x1, y0), Vector2(x1, y1), Vector2(x0, y1)]);
+    } else {
+      outlines.add(enclosingPolygon(pts, outlineSides, pad: 1.5 / cell));
+    }
   }
-  return ClumpAtlas(size, tiles, rgba, outlines);
+  return ClumpAtlas(size, tiles, rgba, outlines,
+      clumpVariants: clumps, leafVariants: leaves);
 }
 
 /// Polígono convexo de [sides] lados que encierra todos los [pts]: la

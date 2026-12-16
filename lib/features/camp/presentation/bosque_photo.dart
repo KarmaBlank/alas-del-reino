@@ -362,6 +362,22 @@ class BosquePhoto {
           _frame(game, 'roble_12', _spotAt(game, o.base, up, ang, 12,
                   look: look, lift: 1.7, skip: 3) + up * 1.7, look);
           if (t > 31.5) _shot('roble_12u_sol_costado');
+        } else if (t < 52) {
+          // Giro a 12 u (`vegetacion_matematica.md` §3.9, el criterio del
+          // dueño: «giras el árbol y se ve como el culo»): 0, 45, 90, 135 y
+          // 180° desde el lado del sol de costado, 4 s cada uno.
+          final g = ((t - 32) / 4).floor().clamp(0, 4);
+          final up = o.up;
+          final sun = game.sunDirection;
+          final sv = (sun - up * sun.dot(up))..normalize();
+          final off = up.cross(sv)..normalize();
+          final a = _tangent(up), bb = up.cross(a).normalized();
+          final ang = math.atan2(-off.dot(bb), -off.dot(a)) + g * math.pi / 4;
+          final look = o.base + up * (h * 0.55);
+          final eye = _ground(game, o.base - (a * math.cos(ang) + bb * math.sin(ang)) * 12) +
+              up * 1.7;
+          _frame(game, 'giro_$g', eye, look);
+          if (t - 32 - g * 4 > 3.5) _shot('roble_giro_${g * 45}');
         } else {
           _next(4);
         }

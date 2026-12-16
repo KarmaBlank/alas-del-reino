@@ -1,0 +1,424 @@
+# Spec: Vegetación matemática (árboles, arbustos, rocas y flores por etapas)
+
+Estado por parte (el dueño aprueba cada etapa con foto):
+
+| Parte | Estado |
+|---|---|
+| §3.1 Hoja paramétrica | Aprobado (2026-12-15) |
+| §3.2 Ramita, roseta y racimo | Aprobado (2026-12-15) |
+| §3.3 Esqueleto (colonización, Leonardo, raíces) | Aprobado («el tronco está de puta madre») |
+| §3.4–§3.8 Roble con matas de atlas y su integración al juego | Aprobado (2026-12-15) |
+| §3.9 Hojas sueltas en LOD0, fijas en el mundo | **Borrador** (2026-12-15) |
+| §3.10 Matas que miran a la cámara (media distancia) | **Borrador** |
+| §4 Presupuesto por calidad (Media / Alta) | **Borrador** |
+| Pino, arbusto, rocas, flores (§8) | **Borrador** (sin empezar) |
+
+Esta spec reemplaza a `scenery_v2.md` §26, que quedó como puntero.
+Regla de trabajo (dueño, 2026-12-15; memoria `alas-del-reino-metodo-vegetacion`):
+todo lo nuevo se hace con matemática propia y por etapas. Cada etapa lleva:
+- su foto aislada;
+- la referencia del dueño al lado;
+- una meta de costo medida contra lo viejo (main);
+- los artefactos arreglados de raíz, no disimulados.
+
+Esta spec va **por delante** del código (SDD): cada cambio se escribe
+aquí primero y va en el mismo commit que el código.
+
+## 1. Fuente de verdad
+
+Todo vive en `lib/features/scenery/` y se prueba con `flutter test`. Cada
+pieza tiene **una sola** función o clase que la arma:
+
+| Pieza | Archivo | La ÚNICA que la arma |
+|---|---|---|
+| Hoja (contorno, pliegue, lóbulos) | `data/leaf_geometry.dart` | `buildLeaf(LeafParams)` (`LeafKind` → parámetros) |
+| Ramita, roseta, racimo | `data/cluster_geometry.dart` | `twigLeaves`, `rosetteLeaves` (+ `appendLeaf`), `buildCluster` |
+| Esqueleto de ramas y raíces | `data/branch_skeleton.dart` | `growSkeleton(SkeletonParams, seed)` (malla suelta: `buildSkeletonMesh`); masas: `crownMasses` (`tree_geometry.dart`) |
+| Atlas de matas y hojas (SDF) | `data/leaf_atlas.dart` | `buildClumpAtlas(LeafKind)` → `ClumpAtlas`; `erosionThreshold`; `packCardUv` / `unpackCardNormal` |
+| Árbol (madera + copa, LODs, partes) | `data/tree_geometry.dart` | `buildCardTree(seed, atlas)` → `TreeMesh` (`TreeLod`, `TreePart`); `trunkRadiusAt` |
+| Roble como planta del mundo | `data/plant_generator.dart` | `buildPlant(PlantKind.oak, …)` → `_cardOak`; `oakClumpAtlas` (uno por proceso) |
+| Marcas de superficie | `data/mesh_arrays.dart` | `SurfaceMark` (`leaves` 0,9; `cardLeaves` 0,85; `singleLeaf` 0,83) |
+| Impostor | `data/impostor_baker.dart`, `data/impostor_cache.dart` | `bakeImpostors`; `impostorBakerVersion` |
+| Distancias de fundido | `data/scenery_placement.dart` | `treeOutStart/End`; `presentation/scenery_renderer.dart`: `lod_band`, `leaf_band` |
+| Dibujo | `assets/materials/scenery.fmat` | rama `card` de `Surface` (atlas, erosión) y de `Light` (luz envuelta) |
+| Tala | `data/tree_cut.dart` | `TreeCutter` (por marcas y rangos de `TreePart`) |
+
+Tests que la cubren:
+- `test/features/scenery/leaf_geometry_test.dart`
+- `test/features/scenery/cluster_geometry_test.dart`
+- `test/features/scenery/branch_skeleton_test.dart`
+- `test/features/scenery/leaf_atlas_test.dart`: SDF, contorno, llenado, erosión.
+- `test/features/scenery/tree_geometry_test.dart`: topes, planos, UV y normal empacada, partes.
+- `test/features/scenery/plants_test.dart`: color del roble e impostor sin huecos.
+- `test/features/scenery/tree_cut_test.dart` (la tala).
+
+Herramientas de foto y medición:
+- `--roble` (`camp/presentation/bosque_photo.dart`): secuencia de distancias, de cerca, claro y 12 u con sol de costado.
+- `--normales-copa` y `--facing-copa`: vistas de depuración.
+- `--toma-bosque` con `--medir` (`world/presentation/toma_fija.dart`): cámara quieta en el bosque más tupido, la misma toma en main y en la rama.
+
+## 2. Referencias del dueño
+
+| Referencia | Para |
+|---|---|
+| ![](../art/vegetacion/referencia_arbol_hoja_ancha.png) | Árbol de hoja: matas de muchas hojas chicas, masas separadas, lima arriba y verde azulado abajo |
+| ![](../art/vegetacion/referencia_pino.png) | Pino (§8) |
+| ![](../art/vegetacion/referencia_arbusto_rosetas.png) | Arbusto de rosetas (§8) |
+| ![](../art/vegetacion/referencia_arbusto_roca_flores.png) | Arbusto, roca y flores (§8) |
+| ![](../art/vegetacion/referencia_claro_bosque_rocas.png) | El claro con rocas |
+
+## 3. El método, etapa por etapa
+
+### 3.1 La hoja (`leaf_geometry.dart`) — Aprobado
+
+Una hoja de largo 1 sobre +x, con la cara de arriba hacia +y. El medio
+ancho del contorno a la fracción t del largo es:
+
+    w(t) = ancho · sen(π·t^a)^b · lóbulo(t)
+    lóbulo(t) = (1 − d) + d · |cos(π·k·t)|^0,6
+
+- `a` corre lo más ancho hacia la base (a < 1) o hacia la punta (a > 1).
+- `b` afila la punta (b > 1) o la redondea (b < 1).
+- `k` es la cantidad de lóbulos por lado y `d`, su hondura.
+
+La superficie es P(t, q) = (t, q·w(t)·sen f − c·t², ±q·w(t)·cos f), con q
+de 0 (nervio) a 1 (borde). `f` es el pliegue del nervio y `c`, la caída
+hacia la punta. Las normales son analíticas (∂P/∂t × ∂P/∂q): la luz
+dibuja sola la V del nervio.
+
+| Especie | ancho | a | b | k, d | f | c | Triángulos |
+|---|---|---|---|---|---|---|---|
+| Roble | 0,34 | 1,2 | 0,7 | 3, 0,3 | 0,2 | 0,12 | 28 |
+| En punta | 0,22 | 0,75 | 1,7 | — | 0,42 | 0,18 | 20 |
+| Aguja | 0,045 | 0,5 | 0,35 | — | 0,9 | 0,06 | 8 |
+
+![](../art/vegetacion/etapa1_hoja_roble.png)
+![](../art/vegetacion/etapa1_tres_especies.png)
+
+### 3.2 Ramita, roseta y racimo (`cluster_geometry.dart`) — Aprobado
+
+- **Ramita:** hojas alternas giradas por el ángulo áureo (137,5°), que
+  salen a ~50° del tallo y se abren hacia la luz. Tamaño ∝ 0,45 + 0,55·sen(π·s).
+- **Roseta:** verticilos de 8, 6 y 5 hojas. Cada anillo es 20 % más
+  chico, más parado (de 11° a 59°) y va girado por el ángulo áureo.
+- **Racimo:** 26 candidatas en espiral de Fibonacci sobre la esfera.
+  Se quitan las que no ven afuera: rayos de Möller–Trumbore hacia 48
+  direcciones. Va **sin casco** y se quedan las más expuestas y repartidas.
+- **Luz:** normal = 65 % envolvente + 35 % hoja; oclusión
+  0,58 + 0,42·profundidad.
+
+![](../art/vegetacion/etapa2_ramita_roseta.png)
+![](../art/vegetacion/etapa2_racimo_lods.png)
+
+### 3.3 El esqueleto (`branch_skeleton.dart`) — Aprobado
+
+**Colonización del espacio** (Runions 2007):
+- 450 atractores en el elipsoide de la copa.
+- Influencia 2,4, paso 0,32, tropismo 0,12, muerte a 0,7.
+- Poda de giros > ~100° (si no, salen rizos).
+- Suavizado de Laplace en 3 pasadas.
+- Se sacan los nodos de tramos rectos (giro < 12°) y se agregan nodos
+  Catmull-Rom donde dobla (> 18°).
+
+**Grosor y pie:**
+- Grosor por la **regla de Leonardo**: r_padre^2,5 = Σ r_hijo^2,5, desde
+  las puntas (0,034; 0,05 en `oakCards`).
+- El pie se ensancha ×1,9 en el último 0,9 de alto.
+
+**Raíces:** 5 contrafuertes por Catmull-Rom, en sección elíptica alta
+junto al tronco (×2,6) y chata al final (×0,6).
+
+**Masas de la copa** (`crownMasses`, 5–7):
+- El árbol se parte por la rama madre con más puntas.
+- Centro de cada masa: sus puntas + 0,3 hacia afuera.
+- Radio: 0,75 del alcance de sus puntas.
+
+![](../art/vegetacion/etapa3_esqueleto.png)
+![](../art/vegetacion/etapa3_pie.png)
+
+### 3.4 Copa en masas y llenado por huecos (`buildCardTree`) — Aprobado
+
+- **Planos por masa:** se reparten en la mitad de afuera de cada masa
+  (Fibonacci) a 0,7 del radio. La cantidad va por radio², con mínimo 3.
+- **Hojas en cada rama** (el dueño: «cada rama tiene algo de hojas»):
+  1. Hay un punto cada 0,5 u por las ramas de la copa.
+  2. En el punto más lejano de todo plano ya puesto va una mata chica
+     (×0,78).
+  3. Se repite hasta el tope, o hasta que el hueco mayor sea menor que
+     0,45 de una mata.
+- **Huecos vistos de 4 lados:** se reservan 3–6 matas. En cada azimut se
+  tapa el hueco interior más grande de la silueta (grilla de 24).
+- **Filtro de entrada:** la normal de cada plano queda a ≤ 48° de la
+  horizontal (|n.y| ≤ 0,75). Un caminante mira horizontal.
+- **Madera liviana:**
+  - tronco de 6 lados;
+  - ramas de 3 lados (4 si r > 0,16);
+  - anillos solo donde la rama dobla > 22°;
+  - cada rama madre se dibuja hasta entrar en su masa.
+- **Partes en orden** (rangos de índices, `TreePart`): tocón (hasta 0,6
+  u), tronco, ramas, raíces y copa. El tocón y el suelo llevan anillo
+  forzado (0,6 y 0,12).
+- **Cara de atrás:** va por índices (los mismos vértices con el giro al
+  revés) y no cuenta en el tope.
+
+### 3.5 Atlas rasterizado, SDF y erosión (`leaf_atlas.dart`) — Aprobado
+
+**Atlas:** 2×2 matas, 512².
+- Cada mata lleva 15–20 hojas de §3.1 en **filotaxis de Vogel** (radio ∝
+  √i, ángulo áureo): las del centro más altas, las del borde acostadas.
+- Se rasteriza con z-buffer en Dart (sobremuestreo 2×).
+- Luz: Lambert con la normal de la hoja, AO por altura y sombra de
+  contacto (×0,68).
+- Tinte por hoja entre verde azulado (0,17; 0,46; 0,33) y lima
+  (0,58; 0,72; 0,2).
+- Borde de cada hoja hasta 22 % más claro. Lóbulos ×1,6 más hondos.
+
+**Alfa = distancia con signo al borde de cada hoja** (chamfer 3-4):
+- vale 0,5 en el borde, 1 a 7 px hacia adentro y 0 a 3 px hacia afuera;
+- el borde con otra hoja también cuenta como borde;
+- alpha-test sin mezcla.
+
+**Contorno:** el hexágono convexo que encierra la mata. El margen de la
+casilla es 1,18 (el hexágono sobresale hasta 1/cos 30° del círculo).
+
+**Erosión por ángulo** (reemplaza la trama: el dueño vio «rayas y
+puntitos»):
+
+    umbral = borde + (1,02 − borde) · (1 − smoothstep(0,08; 0,45; |n·v|))
+
+- De canto, cada hoja se achica desde su contorno hasta desaparecer.
+- El tope es 1,02 para que no quede ni el corazón de alfa 1.
+- `borde` va de 0,5 a 0,3 con los texeles por píxel.
+- Con matas que miran a la cámara (§3.10) la erosión queda como respaldo.
+
+![](../art/vegetacion/etapa5_atlas_oak.png)
+![](../art/vegetacion/etapa5_canto_antes_despues_1.png)
+
+### 3.6 Luz de copa — Aprobado
+
+- **Normal por vértice:** envolvente de su masa (65 %) + copa (35 %).
+  Varía dentro de cada plano, así la masa se lee en degradé.
+- **AO por hondura en la copa:**
+  `(0,55 + 0,45·s²(3−2s)) · (0,78 + 0,22·(n.y·0,5+0,5))`,
+  con s = (e − 0,35)/0,65 y e la distancia elipsoidal al centro de la
+  copa.
+- **En el shader** (`Light`, rama `g_card`):
+  - luz envuelta `0,22 + 1,15·wrap²` con wrap = (n·l + 0,45)/1,45;
+  - sombra proyectada al 55 %;
+  - lima (1,25; 1,17; 0,6) en la cara al sol (`smoothstep(0,5, 1, wrap)`,
+    sin sombra ni nube);
+  - relleno ambiente −30 %;
+  - sombra verde (0,86; 0,97; 0,8), no el tinte frío del cel.
+- **Atlas en sRGB → lineal** (cuadrado), en el shader y en el impostor.
+
+### 3.7 LOD e impostor — Aprobado (distancias: ver §4)
+
+| Nivel | Qué lleva | Caras (roble) | Hasta |
+|---|---|---|---|
+| LOD0 | madera 6/3 lados + hasta 54 matas hexagonales de 1,45 (+ hojas sueltas, §3.9) | ~600 + hojas | 30–38 u (`lod_band`) |
+| LOD1 | madera 4 lados + hasta 20 matas de 2,6 | ~120 | `treeOutStart/End` |
+| Impostor | atlas de vistas horneado desde los planos (con erosión y atlas lineal) | 2 | 820–900 u |
+
+- Todo cambio de nivel va con **fundido por trama** (nada aparece de
+  golpe).
+- Lo que se va por completo se colapsa en el vértice: no pinta ni un
+  píxel.
+- El impostor cierra los huecos de un píxel rodeados de hojas, en hasta
+  8 pasadas (versión 5).
+
+### 3.8 Tala (`tree_cut.dart`) — Aprobado (plan B)
+
+- El hacha muerde en el anillo del tocón (0,6).
+- La copa cae con el tronco, revienta en hojas y queda el tronco caído
+  genérico de main.
+- **Meta ideal (pendiente §9):** el tronco caído es el mismo del árbol,
+  pelado y partido por rangos de `TreePart`.
+
+### 3.9 Hojas sueltas en LOD0, fijas en el mundo — Borrador
+
+El dueño: «cada hoja no debe ser algo en 3D, las hojas son planas. Pero
+si se ponen en ángulos distintos desde su origen, que es la rama, genera
+luz. Lush».
+
+1. **Una hoja = un quad de 2 triángulos** con el recorte alfa de UNA hoja
+   de §3.1.
+   - Va en las casillas 4–11 del atlas (que pasa a 1024², 4×4: las
+     casillas 0–3 son las matas, a la misma resolución que antes).
+   - Son 8 variantes por especie. Llevan los lóbulos, el nervio más
+     oscuro y el borde claro (+22 %), y el mismo SDF.
+   - El quad sigue el eje de la hoja, ajustado a su contorno más el
+     borde del SDF, para pintar poco hueco (test: la hoja cubre ≥ 40 %
+     del quad y nada queda afuera).
+2. **Cada hoja nace en su ramita:**
+   - Va por las puntas del esqueleto (el último 1,2 u de cada rama
+     terminal), una cada 0,14 u, y gira de a 137,5° alrededor de la
+     ramita.
+   - Y por una **ramita por mata**: donde va cada mata de §3.4 sale una
+     ramita hacia afuera de su masa (largo 0,7 del ancho de la mata) con
+     ~16 hojas en filotaxis de Vogel. Sin esto, con solo las puntas del
+     esqueleto, la copa quedaba rala (foto de la etapa 6, primera
+     versión): las puntas son pocas.
+   - El pecíolo sale a ~50° y la lámina se abre hacia afuera de la masa
+     y hacia arriba (afuera 0,5, arriba 0,3).
+   - Caída y giro al azar por semilla (±20°, ±25°).
+   - Largo 0,40–0,52 u (con 0,30–0,40 se veía rala y con huecos). Fija
+     en el mundo: **no mira a la cámara**.
+3. **Sin hojas internas:** se descarta la hoja que queda a menos de
+   0,55 del radio de su masa, o adentro de otra masa (< 0,65 de su
+   radio).
+4. **Luz «lush»:**
+   - La normal es 45 % la de la hoja y 55 % la de la envolvente de su
+     masa. Cada hoja agarra el sol distinto y la copa no pierde volumen.
+   - AO como §3.6.
+   - Dos caras: el reverso (visto de atrás) es ×1,15 más claro y suma
+     translucidez a contraluz:
+     `0,35 · max(0, v·sol) · sombra`.
+5. **Marca `SurfaceMark.singleLeaf` (0,83).** Usa la rama `card` del
+   shader: atlas, erosión con la normal empacada en la UV y luz envuelta.
+6. **Fundido hojas ↔ matas por distancia** (`leaf_band`, por calidad,
+   §4). Las hojas y las matas van en la misma malla LOD0:
+   - las hojas se quedan con cobertura w;
+   - las matas, con la trama complementaria −(1 − w);
+   - lo que llega a 0 se colapsa en el vértice y no cuesta píxeles.
+
+   Los pinos, el LOD1 y el impostor no cambian: el horneado del
+   impostor salta las hojas sueltas (versión 6).
+   La foto del «antes» se saca con `--sin-hojas-sueltas` (banda bajo 0:
+   solo matas).
+7. **Cantidad:** la manda el sobredibujo, no el triángulo. Tope
+   `maxSingleLeaves` = 1 100 por roble (2 200 triángulos más la cara de
+   atrás por índices; no cuentan en el tope de caras del LOD0; el test
+   de plantas le da al roble 2 500 + 4·1 100). Cuidado: esos vértices
+   corren el shader en todo roble LOD0 (< 38 u) aunque estén colapsados
+   lejos de la banda. La meta
+   es **≤ 2,5×** de sobredibujo de la copa a 12 u, medido en el render
+   aislado.
+
+   **Medido (2026-12-15, render aislado, de frente):** hojas sueltas
+   6,9×, matas 6,0× (antes de §3.9 también ~6–7×). **No cumple la meta
+   de 2,5× ninguna de las dos.** Bajar a ~400 hojas la cumpliría, pero la
+   copa queda rala. Lo que decide es el ms de GPU de la toma del bosque
+   contra main (§4): las hojas solo se dibujan a < 9 u en Media, donde
+   hay pocos árboles.
+
+### 3.10 Matas que miran a la cámara (media distancia) — Borrador
+
+- Cada mata gira alrededor de su centro hacia la cámara, en el vértice.
+- El centro va en la posición de los vértices de la mata; la esquina y
+  el ancho, en la UV.
+- Lleva un giro propio en el plano de pantalla por semilla, y un leve
+  adelanto hacia la cámara según la profundidad, para que no se corten
+  feo entre sí.
+- La normal sigue siendo la de la envolvente.
+- La copa conserva el paralaje: cada mata está en su lugar 3D.
+- **Sombra:** en el pase de sombras, la mata mira a la luz.
+- Va después de §3.9.
+
+## 4. Presupuesto y parámetros por calidad — Borrador
+
+**Piso del dueño:** GTX 1060, 8 GB, 1080p, calidad **Media**, 60 FPS. La
+Media es la visión visual: nítida, sin borrones y sin popping. La Alta
+es mucho mejor, para PCs más potentes.
+
+La máquina de medición tiene una **RTX 5070** (~4–5× una 1060): lo que
+cuesta allá ~8 ms de GPU serían ~30 ms en una 1060. **No hay margen de
+GPU.**
+
+**Meta:** en la toma del bosque (`--toma-bosque`), la rama cuesta **menos
+GPU que main** y no más CPU (p95 y p99 del cuadro).
+- Se mide a 1080p y con el proxy de 4K de render interno (4× los
+  píxeles: el costo de píxel, como una 1060).
+- Las corridas van alternadas: main, rama, main, rama.
+
+| Parámetro | Media | Alta |
+|---|---|---|
+| Hojas sueltas (§3.9): fundido hojas → matas (`leaf_band`) | 7–9 u | 13–16 u |
+| LOD0 → LOD1 (`lod_band`, todos los árboles) | 30–38 u | 30–38 u |
+| LOD1 → impostor (`treeOutStart/End`) | 80–92 u | 80–92 u |
+| Sobredibujo de la copa a 12 u (LOD0) | ≤ 2,5× | ≤ 2,5× |
+
+- **Pendiente:** el impostor a 70–82 u en Media pide distancias por
+  calidad en `scenery_placement.dart`, que hoy son constantes.
+- **Pasto:** sin cambios.
+
+## 5. Números
+
+**Triángulos del roble** (`buildCardTree`, semillas 1–3):
+- LOD0: ~600 caras (madera ~200 + matas ~400); ~1 000 índices contando
+  la cara de atrás.
+- LOD1: ~110 caras.
+
+**Sobredibujo** en el render aislado (fragmentos de planos / píxeles de
+copa), con planos de 1,45:
+- LOD0: 6,85× (8,0× con planos de 1,85 y el mismo tope);
+- LOD1: 5,06×.
+
+**Medición main contra rama:** 2026-12-15, RTX 5070, 1080p, calidad Alta.
+Toma `--toma-bosque` (a pie, a 25 u del parche más tupido), corridas
+alternadas. Rama 292d389, antes del impostor a 80–92 u:
+
+| | main | rama |
+|---|---|---|
+| Cuadro p95 | 21,0–21,4 ms | 17,9–18,3 ms (−15 %) |
+| Cuadro p99 | 26,1–26,5 ms | 21,0–23,0 ms (−16 %) |
+| Lógica p95 | 7,5 ms | 5,5–6,0 ms |
+| GPU media (8 escenarios) | ~7,5 ms | ~8,3 ms (**+10 %**) |
+| Draws | 487 | 458 |
+
+Quedan pendientes las mediciones con el impostor a 80–92 u y con las
+hojas sueltas, en Media y con el proxy de 4K.
+
+## 6. En el juego, cómo se ve
+
+![](../art/vegetacion/juego_roble_12u_antes_despues.png)
+![](../art/vegetacion/juego_roble_secuencia.png)
+![](../art/vegetacion/juego_noche_antes_despues.png)
+![](../art/vegetacion/etapa5_roble_vs_referencia.png)
+
+## 7. Lo que se probó y se descartó, y por qué
+
+| Intento | Por qué no |
+|---|---|
+| Tarjetas recortadas de follaje (§24–§25 de `scenery_v2.md`) | «hojas en rombo, nada que ver, ni arbustos ni árboles» |
+| Frondas tipo lechuga (racimos grandes de hojas 3D) | Se leían como lechuga, no como matas de hojitas |
+| El «alma» verde dentro de la copa o del pino | Una masa sólida que se ve por los huecos |
+| Casco-bola en el racimo | «esa bola verde que está en medio… no» |
+| Hojas 3D con tope de 600 triángulos (etapa 4) | La copa se llena, pero con hojas gigantes; tampoco con 1 200 ni 2 000 (`etapa4_roble_vs_referencia.png`) |
+| Trama de pantalla por ángulo para los planos de canto | «rayas y puntitos» → erosión por SDF («reemplazalo, no lo suavices») |
+| Planos fijos que se ven de canto | «desde otro ángulo se ven muy planas… como una foto en 2D se ven bien, pero giras el árbol y se ve como el culo» → hojas sueltas de cerca (§3.9) y matas que miran a la cámara (§3.10) |
+| Derivadas en el material (`dFdx`, `fwidth`) | En este motor dan 0 (medido: 100 % de los píxeles); la erosión nunca actuaba en el juego. La normal del plano va empacada en la UV |
+
+![](../art/vegetacion/etapa4_roble_vs_referencia.png)
+
+## 8. Cómo agregar una especie nueva
+
+1. **Hoja:** parámetros en `LeafKind` (§3.1), con foto aislada al lado
+   de la referencia del dueño (`tool/` o un test en `test/_tmp` que
+   vuelque la malla, y un render aparte).
+2. **Unidad** (ramita, roseta o verticilo, §3.2), con foto.
+3. **Esqueleto:** `SkeletonParams` propios (envolvente, influencia,
+   tropismo; para el pino: tronco monopodial y verticilos por el ángulo
+   áureo), con foto.
+4. **Atlas:** `buildClumpAtlas(kind)` con su mata y sus hojas sueltas,
+   con foto del atlas.
+5. **Árbol:** una función tipo `buildCardTree` con topes por LOD y
+   `TreePart` en orden (tocón, tronco, ramas, raíces, copa).
+6. **Planta del mundo:** `buildPlant` y `measurePlant` en
+   `plant_generator.dart`, la marca de superficie que corresponda y la
+   versión del impostor + 1.
+7. **Medición:** costo contra main con `--toma-bosque` (§4) y secuencia
+   de distancias y de giro en el juego. Todo va a esta spec antes del
+   código.
+
+## 9. Pendientes
+
+- Tronco propio para la leña (§3.8).
+- §3.9 hojas sueltas y §3.10 matas que miran a la cámara (Borrador).
+- Distancias por calidad para el impostor (§4).
+- Fuera del roble, las derivadas que dan 0 en el material:
+  - `grow` y `detail` de las hojas viejas;
+  - el borde del cel (`fwidth(lit)`);
+  - la normal de faceta del terreno.
+- El pino arranca por su etapa 1 (aguja y ramilla) con foto. Después
+  vienen el arbusto (boj y rosetas), las rocas y las flores, con el
+  mismo método.

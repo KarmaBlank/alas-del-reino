@@ -78,6 +78,9 @@ material {
     { type: float, name: clock, default: 0 },
     // Fundido LOD0 → LOD1 (u desde la cámara).
     { type: vec2, name: lod_band, default: [24, 30] },
+    // Hojas sueltas → matas del roble (`vegetacion_matematica.md` §3.9 y
+    // §4: Media 7–9 u, Alta 13–16 u).
+    { type: vec2, name: leaf_band, default: [13, 16] },
     // Viento (`clima.md` §11.3, `WindUniforms`): rumbo (w: 1/velocidad
     // del frente), costado (w: fondo 0..1), origen (w: período de las
     // franjas) y por frente la fase, 1/largo, cumbre, franja y medio ancho.
@@ -192,6 +195,18 @@ vertex {
       c = 1.0 - Ramp(d, f.y, f.z);
     }
     c *= Ramp(material_params.clock - f.x, 0.0, 0.5);
+    // Roble (§3.9): de cerca las hojas sueltas (marca 0,83), más lejos las
+    // matas (0,85), con trama complementaria. Lo que llega a 0 se colapsa
+    // abajo (no pinta). Las hojas solo con el LOD0 entero.
+    float mark = vertex.color.a;
+    if (mark > 0.8 && mark < 0.875) {
+      float wl = 1.0 - Ramp(d, material_params.leaf_band.x, material_params.leaf_band.y);
+      if (mark < 0.84) {
+        c = c >= 0.999 ? wl : 0.0;
+      } else if (c >= 0.999 && wl > 0.0) {
+        c = -(1.0 - wl);
+      }
+    }
     coverage = c;
     rock_look = instance_look;
     rock_moss = instance_moss.rgb;
@@ -489,6 +504,8 @@ fragment {
   float g_card = 0.0;
   // Cuánto mira de frente el plano (depuración, `--facing-copa`).
   float g_facing = 1.0;
+  // Hoja suelta vista de atrás (§3.9): más clara y translúcida a contraluz.
+  float g_back = 0.0;
 
   // 1 mientras se pinta una piedra (§20): caras planas en bandas cel, sin
   // brillo de contorno ni especular (se veían de plástico).
@@ -559,8 +576,11 @@ fragment {
       // «miraba de frente» y la erosión de canto no actuaba en el juego
       // (las tiras arriba de la copa, 2026-12-15).
       highp float card_d = max(length(relative_position), 1e-3);
-      float facing = abs(dot(normalize(card_n), relative_position / card_d));
+      float signed_facing = dot(normalize(card_n), relative_position / card_d);
+      float facing = abs(signed_facing);
       g_facing = facing;
+      bool single = vc.a < 0.84;
+      g_back = single && signed_facing > 0.0 ? 1.0 : 0.0;
       // De lejos el mipmap promedia hoja y hueco: el alfa baja y la copa
       // se vaciaba. Se usa como mucho el nivel 1,5 (la forma de cada
       // hoja sigue ahí) y el borde baja de 0,5 a 0,3 con los texeles por
@@ -569,7 +589,8 @@ fragment {
       // Texeles del atlas por píxel, por la distancia (sin `fwidth`, que da
       // 0): ~180 texeles por unidad de plano y ~0,0013 u de mundo por
       // píxel a 1 u (campo de visión y pantalla de juego típicos).
-      float fp = max(card_d * 0.23, 1.0);
+      // La hoja suelta: ~570 texeles por unidad (casilla de 256 en ~0,4 u).
+      float fp = max(card_d * (single ? 0.7 : 0.23), 1.0);
       vec4 tex = textureLod(clump_atlas, leaf_uv, min(log2(fp), 1.5));
       float edge = mix(0.5, 0.3, smoothstep(1.5, 10.0, fp));
       // Tope 1,02: de canto se va todo (el corazón de alpha 1 sobrevivía
@@ -583,6 +604,7 @@ fragment {
       // como los colores de vértice. Sin esto la copa salía ~2× más clara
       // (de día pálida y de noche brillando).
       vc.rgb *= tex.rgb * tex.rgb;
+      vc.rgb *= 1.0 + 0.15 * g_back;
       g_card = 1.0;
     } else if (leaf && !LeafKeeps(leaf_uv, grow, detail)) {
       material.base_color = vec4(0.0);
@@ -770,6 +792,9 @@ fragment {
       // y no está en sombra se va a amarillo verdoso, como la referencia.
       float sunny = smoothstep(0.5, 1.0, wrap) * cshadow * (1.0 - cloud);
       vec3 lime = mix(vec3(1.0), vec3(1.25, 1.17, 0.6), sunny);
+      // Translucidez a contraluz del reverso de la hoja suelta (§3.9).
+      float behind = max(0.0, dot(normalize(relative_position), light.light_vector));
+      ck += 0.35 * behind * g_back * cshadow * (1.0 - cloud) * material_params.cel_gain;
       card.diffuse = material.base_color.rgb * (1.0 / 3.14159265) * light.color *
           ck * lime;
       card.specular = vec3(0.0);

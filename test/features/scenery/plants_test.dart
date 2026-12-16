@@ -10,6 +10,7 @@ import 'package:alas_del_reino/features/scenery/data/plant_generator.dart';
 import 'package:alas_del_reino/features/scenery/data/scenery_objects.dart';
 import 'package:alas_del_reino/features/scenery/data/scenery_placement.dart';
 import 'package:alas_del_reino/features/scenery/data/scenery_records.dart';
+import 'package:alas_del_reino/features/scenery/data/tree_geometry.dart';
 import 'package:alas_del_reino/features/scenery/domain/scenery_obstacles.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vector_math/vector_math.dart';
@@ -36,8 +37,13 @@ void main() {
       for (final MapEntry(key: k, value: p) in plants.entries) {
         if (k.isTree) {
           // §25: el pino de mechones, hasta 3 000 (denso abajo).
+          // vegetacion_matematica.md §3.9: el roble suma sus hojas sueltas
+          // (2 triángulos y su cara de atrás cada una), que tienen tope
+          // propio por sobredibujo.
           expect(p.lod0.triangleCount,
-              lessThanOrEqualTo(k == PlantKind.pine ? 3000 : 2500),
+              lessThanOrEqualTo(k == PlantKind.pine
+                  ? 3000
+                  : 2500 + (k == PlantKind.oak ? 4 * maxSingleLeaves : 0)),
               reason: k.name);
           // §18: faldas y domos suman triángulos (no píxeles).
           expect(p.lod1.triangleCount, lessThanOrEqualTo(420), reason: k.name);

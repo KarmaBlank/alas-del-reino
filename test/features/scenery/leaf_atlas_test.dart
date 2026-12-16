@@ -8,7 +8,7 @@ import 'package:vector_math/vector_math.dart';
 /// Atlas de matas (`scenery_v2.md` §26.5).
 void main() {
   group('atlas de matas (§26.5)', () {
-    final a = buildClumpAtlas(LeafKind.oak, size: 256);
+    final a = buildClumpAtlas(LeafKind.oak, size: 512);
 
     test('4 matas, alfa SDF (borde en 0,5) y cada plano bien lleno', () {
       expect(a.variants, 4);
@@ -17,7 +17,7 @@ void main() {
         var on = 0;
         for (var y = 0; y < cell; y++) {
           for (var x = 0; x < cell; x++) {
-            final o = (((v ~/ 2) * cell + y) * a.size + (v % 2) * cell + x) * 4;
+            final o = (((v ~/ a.tiles) * cell + y) * a.size + (v % a.tiles) * cell + x) * 4;
             if (a.rgba[o + 3] >= 128) on++;
           }
         }
@@ -34,6 +34,30 @@ void main() {
       }
     });
 
+    test('hojas sueltas (§3.9): 8 casillas, rectángulo ajustado y bien lleno', () {
+      expect(a.leafVariants, 8);
+      final cell = a.size ~/ a.tiles;
+      for (var i = 0; i < a.leafVariants; i++) {
+        final v = a.leafTile(i);
+        final r = a.outlines[v];
+        expect(r, hasLength(4));
+        var on = 0, out = 0;
+        for (var y = 0; y < cell; y++) {
+          for (var x = 0; x < cell; x++) {
+            final o = (((v ~/ a.tiles) * cell + y) * a.size + (v % a.tiles) * cell + x) * 4;
+            if (a.rgba[o + 3] < 128) continue;
+            final u = (x + 0.5) / cell, w = (y + 0.5) / cell;
+            if (u < r[0].x || u > r[2].x || w < r[0].y || w > r[2].y) out++;
+            on++;
+          }
+        }
+        expect(out, 0, reason: 'hoja $i fuera de su quad');
+        final area = (r[2].x - r[0].x) * (r[2].y - r[0].y);
+        // El quad pinta poco hueco: la hoja cubre al menos el 40 %.
+        expect(on / (cell * cell) / area, greaterThan(0.4), reason: 'hoja $i');
+      }
+    });
+
     test('el contorno abraza todas las hojas', () {
       final cell = a.size ~/ a.tiles;
       for (var v = 0; v < 4; v++) {
@@ -41,7 +65,7 @@ void main() {
         expect(poly, hasLength(outlineSides));
         for (var y = 0; y < cell; y++) {
           for (var x = 0; x < cell; x++) {
-            final o = (((v ~/ 2) * cell + y) * a.size + (v % 2) * cell + x) * 4;
+            final o = (((v ~/ a.tiles) * cell + y) * a.size + (v % a.tiles) * cell + x) * 4;
             if (a.rgba[o + 3] < 128) continue;
             final p = Vector2((x + 0.5) / cell, (y + 0.5) / cell);
             for (var k = 0; k < poly.length; k++) {

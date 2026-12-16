@@ -32,6 +32,10 @@ abstract final class SurfaceMark {
   /// Hojas de plano con atlas (roble, §26.5): el uv es del atlas de
   /// matas y el recorte es su alfa (SDF), no [leafKeeps].
   static const cardLeaves = 0.85;
+
+  /// Hoja suelta de cerca (`vegetacion_matematica.md` §3.9): un quad con
+  /// una hoja del atlas; mismo camino del shader que [cardLeaves].
+  static const singleLeaf = 0.83;
   static const stone = 0.6;
   static const bark = 0.3;
 }

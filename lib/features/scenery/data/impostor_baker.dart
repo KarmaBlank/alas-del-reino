@@ -135,6 +135,9 @@ void _bakeFrame(PlantVariant plant, Vector3 dir, int frame, Uint8List color,
   final uv = m.uvs;
   for (var t = 0; t < idx.length; t += 3) {
     final a = idx[t], b = idx[t + 1], e = idx[t + 2];
+    // Las hojas sueltas (§3.9 de `vegetacion_matematica.md`) solo se ven
+    // de cerca: de lejos, las matas.
+    if ((m.colors[a * 4 + 3] - SurfaceMark.singleLeaf).abs() < 0.005) continue;
     // Tarjeta de hojas: se recorta como en el shader.
     final leaf = (m.colors[a * 4 + 3] - SurfaceMark.leaves).abs() < 0.01;
     final card = (m.colors[a * 4 + 3] - SurfaceMark.cardLeaves).abs() < 0.01;

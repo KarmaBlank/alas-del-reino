@@ -158,6 +158,19 @@ class SceneryRenderer {
   /// `--normales-copa`: las hojas de plano pintan su normal (§26.5).
   static bool debugNormals = false;
 
+  /// Fundido hojas sueltas → matas del roble, en u desde la cámara
+  /// (`vegetacion_matematica.md` §4): Media 7–9, Alta 13–16. Lo fija la
+  /// calidad ([WorldGame.setQualityMode]).
+  static vm.Vector2 leafBand = vm.Vector2(13, 16);
+
+  /// `--sin-hojas-sueltas`: solo matas (la foto del «antes»).
+  static bool noSingleLeaves = false;
+
+  /// La banda de [leafBand] para la calidad: Alta más lejos.
+  static vm.Vector2 leafBandFor({required bool high}) => noSingleLeaves
+      ? vm.Vector2(-2, -1)
+      : (high ? vm.Vector2(13, 16) : vm.Vector2(7, 9));
+
   /// `--facing-copa`: en vez de la normal, cuánto mira de frente (gris).
   static bool debugFacing = false;
 
@@ -423,7 +436,9 @@ class SceneryRenderer {
         bounceColor: bounceColor,
         time: time,
       );
-      m.parameters.setFloat('clock', _clock);
+      m.parameters
+        ..setFloat('clock', _clock)
+        ..setVec2('leaf_band', leafBand);
     }
     SubLaps.mark('escenario:luz');
     final p = presence;

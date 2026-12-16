@@ -156,6 +156,9 @@ class WorldGame {
     if (measureQuality case final q? when autopilot) m = q;
     final changed = qualityMode.value != m;
     qualityMode.value = m;
+    // Hojas sueltas del roble (`vegetacion_matematica.md` §4): más lejos
+    // solo en Alta.
+    SceneryRenderer.leafBand = SceneryRenderer.leafBandFor(high: m == QualityMode.high);
     _autoQuality = AutoQuality();
     _applyScale(QualityLevels.scaleFor(m));
     // Los efectos caros dependen del modo (no de la escala automática:

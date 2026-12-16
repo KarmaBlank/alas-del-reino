@@ -26,7 +26,7 @@ class TreePart {
 
 /// Un nivel de detalle del árbol: la malla y sus partes.
 class TreeLod {
-  TreeLod(this.mesh, this.parts, {this.twins = 0});
+  TreeLod(this.mesh, this.parts, {this.twins = 0, this.leafFaces = 0});
   final MeshArrays mesh;
   final List<TreePart> parts;
 
@@ -34,8 +34,13 @@ class TreeLod {
   /// revés; van al final de la copa). No cuentan en el tope.
   final int twins;
 
+  /// Caras de las hojas sueltas (§3.9 de `vegetacion_matematica.md`, con
+  /// sus caras de atrás). Tienen tope propio ([maxSingleLeaves]): las
+  /// manda el sobredibujo, no el triángulo.
+  final int leafFaces;
+
   /// Caras de verdad: lo que cuenta en el tope del nivel.
-  int get faces => mesh.triangleCount - twins;
+  int get faces => mesh.triangleCount - twins - leafFaces;
   TreePart part(String name) => parts.firstWhere((p) => p.name == name);
 }
 
@@ -463,7 +468,7 @@ List<bool> _straighten(List<Vector3> p) {
 /// (§26.5: un plano de canto se desvanece).
 TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
     {SkeletonParams? params, int planes0 = 54, int planes1 = 20,
-    double size0 = 1.45, double size1 = 2.6}) {
+    double size0 = 1.45, double size1 = 2.6, int singleLeaves = maxSingleLeaves}) {
   final s = params ?? SkeletonParams.oakCards;
   final sk = growSkeleton(s, seed);
   final nodes = sk.nodes;
@@ -494,7 +499,8 @@ TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
   int budgetOf(int planes) => planes == planes0 ? treeBudget.lod0 : treeBudget.lod1;
 
   TreeLod lod(int planes, double size, int woodBudget,
-      {required bool roots, required int trunkSides, required int salt}) {
+      {required bool roots, required int trunkSides, required int salt,
+      int leaves = 0}) {
     final rng = math.Random(seed * 7919 + salt);
     final b = MeshBuilder();
     final parts = <TreePart>[];
@@ -711,17 +717,172 @@ TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
       b.triangle(i0, i1, i2);
     }
     parts.add(TreePart('copa', start, b.triangleCount * 3));
-    return TreeLod(b.build(), parts, twins: faces.length);
+    var leafFaces = 0;
+    if (leaves > 0) {
+      final ls = b.triangleCount * 3;
+      // Una ramita por mata (donde iba la mata) y las puntas del esqueleto.
+      final twigs = <(Vector3, Vector3, double)>[
+        for (final (at, d, w, _, _, hub, _) in anchors)
+          (at - d * (w * 0.3), ((at - hub)..normalize()), w),
+      ];
+      _singleLeaves(b, sk, masses, atlas, rng, center, radii, leaves, twigs);
+      parts.add(TreePart('hojas', ls, b.triangleCount * 3));
+      leafFaces = b.triangleCount - ls ~/ 3;
+    }
+    return TreeLod(b.build(), parts, twins: faces.length, leafFaces: leafFaces);
   }
 
   assert(nodes.isNotEmpty);
   return TreeMesh(
-    lod(planes0, size0, 170, roots: true, trunkSides: 6, salt: 1),
+    lod(planes0, size0, 170, roots: true, trunkSides: 6, salt: 1,
+        leaves: atlas.leafVariants > 0 ? singleLeaves : 0),
     lod(planes1, size1, 30, roots: false, trunkSides: 4, salt: 2),
     sk,
     center,
     radii,
   );
+}
+
+/// Tope de hojas sueltas por árbol (§3.9): lo manda el sobredibujo de la
+/// copa a 12 u (≤ 2,5×), medido en el render aislado.
+const maxSingleLeaves = 1100;
+
+/// Hojas sueltas del LOD0 (`vegetacion_matematica.md` §3.9): un quad por
+/// hoja con una hoja del atlas, nacida en su ramita (el último 1,2 u de
+/// cada rama terminal, una cada 0,14 u, girando de a 137,5°). Fijas en el
+/// mundo: el pecíolo sale a ~50° y la lámina se abre hacia afuera de la
+/// masa y hacia arriba, con caída y giro al azar. Sin las de adentro de su
+/// masa ni de otra. Luz «lush»: 45 % la normal de la hoja, 55 % la de la
+/// envolvente de su masa.
+void _singleLeaves(MeshBuilder b, Skeleton sk, List<CrownMass> masses,
+    ClumpAtlas atlas, math.Random rng, Vector3 center, Vector3 radii, int most,
+    List<(Vector3, Vector3, double)> twigs) {
+  final nodes = sk.nodes;
+  final up = Vector3(0, 1, 0);
+  final faces = <(int, int, int)>[];
+  CrownMass massOf(Vector3 p) {
+    var best = masses.first;
+    var bd = double.infinity;
+    for (final m in masses) {
+      final d = p.distanceTo(m.center) / m.radius;
+      if (d < bd) {
+        bd = d;
+        best = m;
+      }
+    }
+    return best;
+  }
+
+  // Cada punto candidato: dónde, hacia dónde va la ramita y su número
+  // (para el ángulo áureo).
+  final spots = <(Vector3, Vector3, int)>[];
+  for (final tip in sk.tips) {
+    var i = tip;
+    var walked = 0.0, next = 0.0, k = 0;
+    while (nodes[i].parent >= 0 && walked < 1.2) {
+      final a = nodes[nodes[i].parent].p, z = nodes[i].p;
+      final seg = z - a;
+      final len = seg.length;
+      if (len < 1e-6) break;
+      final dir = seg / len;
+      while (next <= walked + len && walked + len - next >= 0) {
+        final p = z - dir * (next - walked);
+        spots.add((p, dir, k++));
+        next += 0.14;
+        if (next > 1.2) break;
+      }
+      walked += len;
+      i = nodes[i].parent;
+    }
+  }
+  // La ramita de cada mata (§3.9): sale hacia afuera de la masa desde
+  // detrás de donde iba el plano, largo 0,7 del ancho de la mata; sus
+  // hojas giran de a 137,5° y se abren en cono, más a la punta. Cuántas,
+  // por el área de la mata (16 en una de 1,45).
+  for (final (base, out, w) in twigs) {
+    final dir = (out + Vector3((rng.nextDouble() - 0.5) * 0.4,
+            (rng.nextDouble() - 0.5) * 0.3 + 0.15, (rng.nextDouble() - 0.5) * 0.4))
+      ..normalize();
+    final count = math.max(6, (16 * (w / 1.45) * (w / 1.45)).round());
+    final len = w * 0.7;
+    final p1 = dir.cross(dir.y.abs() < 0.9 ? up : Vector3(1, 0, 0))..normalize();
+    final p2 = dir.cross(p1);
+    for (var j = 0; j < count; j++) {
+      final f = (j + 0.5) / count;
+      final phi = j * goldenAngle;
+      final r = w * 0.32 * math.sqrt(f);
+      final p = base + dir * (len * f) + (p1 * math.cos(phi) + p2 * math.sin(phi)) * r;
+      spots.add((p, dir, j));
+    }
+  }
+  spots.shuffle(rng);
+  var made = 0;
+  for (final (p, dir, k) in spots) {
+    if (made >= most) break;
+    final m = massOf(p);
+    final rel = p.distanceTo(m.center) / m.radius;
+    if (rel < 0.55) continue; // adentro de su masa: no se ve
+    var hidden = false;
+    for (final o in masses) {
+      if (!identical(o, m) && p.distanceTo(o.center) < 0.65 * o.radius) hidden = true;
+    }
+    if (hidden) continue;
+    // Pecíolo: a ~50° de la ramita, girando por el ángulo áureo.
+    final p1 = dir.cross(dir.y.abs() < 0.9 ? up : Vector3(1, 0, 0))..normalize();
+    final p2 = dir.cross(p1);
+    final phi = k * goldenAngle + rng.nextDouble() * 0.4;
+    final side = p1 * math.cos(phi) + p2 * math.sin(phi);
+    final petiole = (dir * math.cos(0.87) + side * math.sin(0.87))..normalize();
+    final outward = (p - m.center)..normalize();
+    // Lámina: sale del pecíolo y se abre hacia afuera y hacia la luz, con
+    // caída al azar.
+    final axis = (petiole * 0.5 + outward * 0.5 + up * 0.3)
+      ..y -= (rng.nextDouble() - 0.3) * 0.5
+      ..normalize();
+    final roll = (rng.nextDouble() - 0.5) * 0.9;
+    final want = (up * 0.6 + outward * 0.4)..normalize();
+    var top = want - axis * want.dot(axis);
+    if (top.length2 < 1e-6) top = axis.cross(p1);
+    top.normalize();
+    final across = axis.cross(top)..normalize();
+    final nTop = (top * math.cos(roll) + across * math.sin(roll))..normalize();
+    final widthDir = axis.cross(nTop)..normalize();
+    final length = 0.40 + 0.12 * rng.nextDouble();
+    final w = length * 1.15; // la casilla, con el pecíolo y el margen
+    final mid = p + petiole * 0.02 + axis * (w * 0.47);
+    final tile = atlas.leafTile(rng.nextInt(atlas.leafVariants));
+    // Luz: 45 % la hoja, 55 % la envolvente de su masa (y la copa).
+    final pc = Vector3((p.x - center.x) / (radii.x * radii.x),
+        (p.y - center.y) / (radii.y * radii.y), (p.z - center.z) / (radii.z * radii.z));
+    final env = (outward * 0.65 + (pc.length2 > 1e-9 ? pc.normalized() : outward) * 0.35)
+      ..normalize();
+    final n = (nTop * 0.45 + env * 0.55)..normalize();
+    final e = math.sqrt(((p.x - center.x) / radii.x) * ((p.x - center.x) / radii.x) +
+        ((p.y - center.y) / radii.y) * ((p.y - center.y) / radii.y) +
+        ((p.z - center.z) / radii.z) * ((p.z - center.z) / radii.z));
+    final s = ((e - 0.35) / 0.65).clamp(0.0, 1.0);
+    final ao = (0.55 + 0.45 * s * s * (3 - 2 * s)) * (0.78 + 0.22 * (env.y * 0.5 + 0.5));
+    final h = ((p.y - (center.y - radii.y)) / (2 * radii.y)).clamp(0.0, 1.0);
+    final warm = (0.25 * h + 0.45 * (outward.dot(m.out) * 0.5 + 0.5)).clamp(0.0, 1.0);
+    final low = Vector3(0.74, 0.88, 0.7) * 0.82, high = Vector3(1.12, 1.1, 0.78);
+    final c = (low + (high - low) * warm)..scale(ao);
+    final ids = [
+      for (final uv in atlas.outlines[tile])
+        () {
+          final q = mid + axis * ((uv.x - 0.5) * w) + widthDir * ((uv.y - 0.5) * w);
+          final a = packCardUv(atlas.atlasUv(tile, uv), nTop);
+          return b.vertex(q, n, c, SurfaceMark.singleLeaf, u: a.x, v: a.y);
+        }(),
+    ];
+    for (var j = 1; j + 1 < ids.length; j++) {
+      b.triangle(ids[0], ids[j], ids[j + 1]);
+      faces.add((ids[0], ids[j + 1], ids[j]));
+    }
+    made++;
+  }
+  for (final (i0, i1, i2) in faces) {
+    b.triangle(i0, i1, i2);
+  }
 }
 
 /// Una masa de la copa: la rama madre que la lleva, sus puntas, el
