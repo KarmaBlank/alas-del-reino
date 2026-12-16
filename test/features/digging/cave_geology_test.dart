@@ -49,22 +49,26 @@ void main() {
   });
 
   test('la inclinación de los estratos queda en 0–12°', () {
-    // Pendiente de la altura estratigráfica en el plano (∂h/∂s).
+    // |∇h| = 1/cos(inclinación): el gradiente completo, en 3D.
     var most = 0.0, sum = 0.0, n = 0;
     for (final p in points(3000)) {
-      final up = p.normalized();
-      final t = (Vector3(0, 0, 1).cross(up))..normalize();
-      const e = 0.5;
-      final a = p + t * e, b = p - t * e;
-      final g = (geo.strataHeight(a.x, a.y, a.z) -
-                  geo.strataHeight(b.x, b.y, b.z))
-              .abs() /
-          (2 * e);
+      // Paso de 2 u: la escala del pliegue (el ruido tiene saltos ínfimos
+      // que con pasos chicos dan picos falsos).
+      const e = 2.0;
+      double d(Vector3 a) =>
+          geo.strataHeight(p.x + a.x * e, p.y + a.y * e, p.z + a.z * e) -
+          geo.strataHeight(p.x - a.x * e, p.y - a.y * e, p.z - a.z * e);
+      final gx = d(Vector3(1, 0, 0)), gy = d(Vector3(0, 1, 0)),
+          gz = d(Vector3(0, 0, 1));
+      final grad = math.sqrt(gx * gx + gy * gy + gz * gz) / (2 * e);
+      final g = math.sqrt(math.max(0.0, grad * grad - 1));
       final deg = math.atan(g) * 180 / math.pi;
       most = math.max(most, deg);
       sum += deg;
       n++;
     }
+    // ignore: avoid_print
+    print("inclinación: máx ${most.toStringAsFixed(1)}°, media ${(sum / n).toStringAsFixed(1)}°");
     expect(most, lessThanOrEqualTo(CaveGeology.maxDip));
     expect(sum / n, greaterThan(1.5)); // no todo plano
   });

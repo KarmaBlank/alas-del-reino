@@ -75,7 +75,7 @@ class CaveGeology {
   static const maxThickness = meanThickness + thicknessJitter;
 
   /// El pliegue: onda y amplitud (u). Pendiente máxima ≈ amp·2,9/onda.
-  static const foldWave = 900.0, foldAmp = 32.0;
+  static const foldWave = 900.0, foldAmp = 30.0;
 
   /// La inclinación más grande que deja el pliegue (grados, medida).
   static const maxDip = 12.0;
@@ -127,10 +127,15 @@ class CaveGeology {
   /// pliegue. Los estratos son rebanadas de esta altura.
   double strataHeight(double x, double y, double z) {
     final len = math.sqrt(x * x + y * y + z * z);
-    return len - sea + foldAmp * _fold.getNoise3(x, y, z);
+    // El pliegue se mide en la esfera del mar: no cambia con la altura, así
+    // que |∇h| = 1/cos(inclinación) (casi 1; las galerías lo usan de SDF).
+    final k = sea / len;
+    return len - sea + foldAmp * _fold.getNoise3(x * k, y * k, z * k);
   }
 
   /// El borde inferior del estrato [k] (en altura estratigráfica).
+  double layerBottom(int k) => _bottom(k);
+
   double _bottom(int k) =>
       k * meanThickness + thicknessJitter * (_unit(k) - 0.5) * 2 * 0.5;
 

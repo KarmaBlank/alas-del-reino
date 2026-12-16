@@ -108,6 +108,53 @@ semiespacios de estrato, cajas giradas para los bloques. Se combinan con
 uniones suaves acotadas (`smin` de radio ≤ 0,5 u), que conservan el
 gradiente cerca de 1.
 
+### 4.1 La galería freática (etapa 2, `PhreaticGallery`)
+
+- **Techo:** el borde inferior del primer estrato duro que apoya sobre uno
+  blando, encima del origen. Es el plano de estratificación, plano e
+  inclinado con el pliegue; la galería disuelve el blando de abajo.
+- **Marco:** la normal del estrato (gradiente de la altura estratigráfica)
+  y dos direcciones en su plano. Lo lateral se mide en ese plano para que
+  quede ⟂ a lo vertical: con lo lateral horizontal y 12° de inclinación,
+  |∇| llegaba a 1,15.
+- **Eje:** el rumbo de la familia principal de fracturas, con un
+  serpenteo suave (hasta 1,5 u, onda 50 u). La distancia lateral es la de
+  primer orden, (b − f(a)) / √(1 + f′²), sin quiebres. Un eje en
+  polilínea dejaba anillos en la pared, uno por cada unión.
+- **Sección:** un estadio de semiancho w y alto H = (0,4–0,7)·2w, de radio
+  0,65 H con el centro a −0,35 H, cortado por el plano del techo. Piso
+  ancho, paredes empinadas, techo plano.
+  - El círculo pasa 0,3 H sobre el techo, más que la irregularidad: el
+    techo nunca baja del plano.
+  - Ancho medio de 3,6 a 5,4 u por galería, ±0,6 u a lo largo (onda
+    60 u). Si el ancho cambia rápido, |∇| pasa de 1,1.
+  - Puntas con tapa redonda.
+- **Irregularidad:** 15 % del semiancho, onda 9 u, solo en las paredes.
+  - El ruido se evalúa en coordenadas de la pared (a lo largo del eje y
+    el arco desde el medio del piso), que no cambian al alejarse por la
+    normal. Así su gradiente queda ⟂ al de la pared.
+  - Un ruido 3D de la posición daba |∇| > 1,1 en el 5 % de los puntos.
+  - Los festones (0,2–0,5 u) van como detalle de sombreado, no en el SDF:
+    con esa onda romperían |∇|.
+- **Números:**
+  - |∇| entre 0,9 y 1,1 en el 99,8 % de los puntos a menos de 3 u de la
+    pared;
+  - 0,58 µs por punto;
+  - armar la galería, 7 ms;
+  - el techo coincide con el plano del estrato a ≤ 0,05 u.
+- **Pruebas:** `phreatic_gallery_test`.
+- **Foto aislada:** `tool/cave_photo_test.dart`, un trazador de rayos
+  sobre el SDF, sin el juego. Se corre con
+  `CAVE_PHOTO_OUT=<carpeta> flutter test tool/cave_photo_test.dart`.
+  Produce:
+  - el corte ⟂ al eje, con los estratos y las fracturas pintados;
+  - la vista de adentro a la luz de una linterna;
+  - la vista mirando al techo.
+- **Ajuste del pliegue:** con el pliegue medido en la esfera del mar,
+  |∇h| = 1/cos(inclinación). La amplitud del pliegue bajó de 32 a 30 u:
+  inclinación máxima 11,3° y media 4,3°, medidas con paso de 2 u. Con
+  pasos chicos el ruido muestra saltos ínfimos que dan picos falsos.
+
 ## 5. Bocas
 
 Cada galería que llega al suelo natural elige su boca según dónde corta:
