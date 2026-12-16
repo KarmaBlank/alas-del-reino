@@ -400,7 +400,12 @@ abstract final class DigCaves {
       final h = halls[(rnd.next() * halls.length).floor() % halls.length];
       final s = net.shaft(h, rnd.next() * 2 * math.pi,
           shaftMin + (shaftMax - shaftMin) * rnd.next());
-      if (s != null) shafts.add(s);
+      if (s != null) {
+        shafts.add(s);
+        // Sin boca caminable, el pozo es la única salida: lleva una rampa
+        // en hélice por su pared (sin números al azar: lo demás no cambia).
+        if (!reached) net.shaftRamp(s);
+      }
     }
 
     // La bajada a las cuevas de ruido (`cuevas_v2.md` §4): de la caverna
@@ -415,7 +420,7 @@ abstract final class DigCaves {
         final from = net.ops.length;
         final end = net.guide(net.inside(hub, heading, descentRadius),
             heading, descentRadius, goal,
-            exact: true, deep: CaveField.bottomFull);
+            exact: true, deep: CaveField.bottomFull, ramp: rampGrade);
         if (end == null) {
           net.ops.removeRange(from, net.ops.length);
         } else {
@@ -424,7 +429,12 @@ abstract final class DigCaves {
       }
     }
 
-    final ops = net.ops;
+    // Puentes de roca donde el piso de un túnel cruza una caverna de
+    // ruido: van antes que todo, así lo cavado de la red los atraviesa.
+    final ops = [
+      if (field != null) ...bridgesOf(net.ops, field, ground),
+      ...net.ops
+    ];
     final open = _openOf(ops, ground);
     if (entrances.isEmpty && shafts.isEmpty) return null;
     return DigCave(region, ops,
@@ -436,6 +446,81 @@ abstract final class DigCaves {
         shafts: shafts,
         links: links,
         descents: descents);
+  }
+
+  // ── Puentes de roca (`cuevas_v2.md` §4.1) ─────────────────────────
+
+  /// Hasta este radio una esfera es de túnel o rampa (las salas, más
+  /// grandes, quedan como están).
+  static const bridgeUpTo = 2.2;
+
+  /// Cuánto suma la roca del puente (como las columnas): de sobra para
+  /// tapar el hueco de una caverna de ruido.
+  static const bridgeAmount = 40.0;
+
+  /// El puente en el medio de un tramo, por radio del túnel; en los
+  /// extremos, + [bridgeFoot] (los estribos: se ve como un arco).
+  static const bridgeRadius = 1.1, bridgeFoot = 0.7;
+
+  /// La roca bajo el piso de cada esfera de túnel de [ops] que pisa el
+  /// hueco de una caverna de ruido (2026-12-16: las bajadas y rampas
+  /// cruzaban cavernas que se comían el piso; subiendo se caía 5–50 u y
+  /// no se salía caminando). Esferas de piedra ([DigOpKind.add]) bajo el
+  /// piso, más gruesas en los extremos de cada tramo (los estribos de un
+  /// arco natural, no una losa); van antes que [ops], que las cortan
+  /// donde pasa el túnel. Dart puro y determinista: sale de [ops].
+  static List<DigOp> bridgesOf(List<DigOp> ops, CaveField field,
+      double Function(Vector3 dir) ground) {
+    final out = <DigOp>[];
+    final run = <DigOp>[];
+    void flush() {
+      final n = run.length;
+      for (var i = 0; i < n; i++) {
+        final o = run[i];
+        final up = o.center.normalized();
+        // 0 en el medio del tramo, 1 en los extremos.
+        final e = n == 1 ? 1.0 : ((2 * (i + 0.5) / n) - 1).abs();
+        final r = o.radius * (bridgeRadius + bridgeFoot * e * e);
+        final c = o.center - up * (o.rise + r * 0.45);
+        out.add(DigOp(DigOpKind.add, c.x, c.y, c.z, math.min(r, 7.5),
+            bridgeAmount,
+            material: DigMaterial.stone));
+      }
+      run.clear();
+    }
+
+    for (final o in ops) {
+      if (o.kind != DigOpKind.carve || o.radius > bridgeUpTo) {
+        continue;
+      }
+      final up = o.center.normalized();
+      final g = ground(up);
+      final (e1, e2) = CavernDecor.axes(up);
+      final foot = o.center - up * o.rise;
+      // Hueco bajo el piso (a tres honduras) o a los costados de abajo.
+      var hollow = false;
+      for (final q in [
+        foot - up * 0.2,
+        foot - up * 0.6,
+        foot - up * 1.2,
+        foot + e1 * (o.radius * 0.6) + up * (o.rise * 0.15),
+        foot - e1 * (o.radius * 0.6) + up * (o.rise * 0.15),
+        foot + e2 * (o.radius * 0.6) + up * (o.rise * 0.15),
+        foot - e2 * (o.radius * 0.6) + up * (o.rise * 0.15),
+      ]) {
+        if (DigOps.densityWith(g, q.x, q.y, q.z, const [], caves: field) < 0) {
+          hollow = true;
+          break;
+        }
+      }
+      if (hollow) {
+        run.add(o);
+      } else if (run.isNotEmpty) {
+        flush();
+      }
+    }
+    if (run.isNotEmpty) flush();
+    return out;
   }
 
   // ── Bocas grandes y barrancos (`cuevas_v2.md` §4, v2.1) ───────────
@@ -608,6 +693,20 @@ abstract final class DigCaves {
   /// Radio del túnel de la bajada (entra una montura).
   static const descentRadius = 1.5;
 
+  /// La pendiente más fuerte (alto por largo) de lo que se arma para
+  /// subir caminando: el tramo final de una bajada y la rampa de un pozo
+  /// (≈ 22°; el viajero se traba desde ~35° de piso local).
+  static const rampGrade = 0.4;
+
+  /// Paso entre esferas de una rampa, por radio (los túneles, 0,75).
+  static const rampStep = 0.4;
+
+  /// Radio de las esferas de una rampa de salida (entra el viajero).
+  static const rampRadius = 1.2;
+
+  /// Radio de la hélice con que una bajada da vueltas para llegar honda.
+  static const spiralRadius = 3.5;
+
   /// Lo más lejos (en el plano) que se busca el hueco de la bajada (u).
   static const descentReach = 60.0;
 
@@ -637,9 +736,28 @@ abstract final class DigCaves {
           }
         }
       }
-      if (best != null) return best;
+      if (best != null) return _toFloor(field, best, ground, sea);
     }
     return null;
+  }
+
+  /// [p] (en el aire de una cueva de ruido) bajado hasta su piso, con el
+  /// centro de la bajada a un radio sobre él (2026-12-16: la bajada
+  /// terminaba donde había más hueco, a veces en el techo o a media pared
+  /// de una caverna, 5–37 u sobre su piso: se caía y no se volvía a
+  /// subir). Si el piso queda a más de 30 u, [p] tal cual.
+  static Vector3 _toFloor(CaveField field, Vector3 p,
+      double Function(Vector3 dir) ground, double sea) {
+    final d = p.normalized();
+    final g = ground(d);
+    for (var len = p.length; len > p.length - 30; len -= 0.25) {
+      if (len < sea + seaGap + descentRadius) break;
+      final q = d * len;
+      if (field.air(q.x, q.y, q.z, g) <= 0) {
+        return d * (len + descentRadius * 0.9);
+      }
+    }
+    return p;
   }
 
   /// El punto donde la red de ([face], [a], [b]) se junta con la de al lado
@@ -887,8 +1005,11 @@ class _Net {
   /// que llegó, o null si dio con costa o agua (queda un callejón).
   (Vector3, Vector3)? guide(
       Vector3 start, Vector3 heading, double r, Vector3 goal,
-      {bool mouth = false, bool exact = false, double? deep}) {
-    final step = r * 0.75;
+      {bool mouth = false, bool exact = false, double? deep, double? ramp}) {
+    // Una rampa, con las esferas más juntas: el piso es una fila de
+    // cuencos y a 0,75 r los bordes entre uno y otro subían a 45–60°
+    // (el viajero se trababa en una bajada al 0,37, 2026-12-16).
+    final step = r * (ramp != null ? DigCaves.rampStep : 0.75);
     // [deep]: hasta dónde puede bajar (la bajada a las cuevas de ruido).
     final deepest = deep ?? DigCaves._deepest(r);
     final goalDepth = (ground(goal.normalized()) - goal.length)
@@ -916,7 +1037,13 @@ class _Net {
       final dist = to.length;
       h = flat(h, up)..normalize();
       if (dist < 5) {
-        _straight(p, goal, h, r, exact: exact, deep: deep);
+        if (ramp != null) {
+          final (q, qh) = _spiral(p, h, r, goal, ramp, swell);
+          p = q;
+          h = qh;
+        }
+        _straight(p, goal, h, r,
+            exact: exact, deep: deep, step: ramp != null ? DigCaves.rampStep : 0.75);
         return (goal.clone(), h);
       }
       final side = up.cross(h)..normalize();
@@ -942,6 +1069,13 @@ class _Net {
       len = math.max(len, DigCaves._highGround(next, h, r, ground) - deepest);
       len = math.max(len, sea + DigCaves.seaGap + r);
       if (!mouth || n > 4) len = math.min(len, g - r * 1.5);
+      // Con [ramp] (la bajada a las cuevas de ruido) se tiene que poder
+      // subir caminando: si el suelo de arriba, el mar o la roca dura lo
+      // obligan a cambiar de hondura más empinado que eso, se abandona
+      // (2026-12-16: pegada bajo una ladera empinada, la seguía a 45–70°).
+      if (ramp != null && (len - p.length).abs() > ramp * step * 1.25 + 0.05) {
+        return null;
+      }
       final q = nd * len;
       // Bajo un barranco el techo empuja la esfera muy abajo (o la roca
       // dura muy arriba): se rellena el salto para que el túnel siga.
@@ -957,11 +1091,71 @@ class _Net {
     return null;
   }
 
+  /// Una rampa en hélice por la pared del pozo [s], del piso de la caverna
+  /// al pasto, a la pendiente [DigCaves.rampGrade] (`cuevas_v2.md` §4,
+  /// 2026-12-16: una red sin boca caminable solo tenía el pozo vertical;
+  /// quien caía no salía caminando). Esferas de [DigCaves.rampRadius]
+  /// a un costado del pozo: queda una cornisa tallada que da vueltas.
+  void shaftRamp(({Vector3 top, Vector3 foot, double radius}) s) {
+    final axis = s.top.normalized();
+    final (e1, e2) = CavernDecor.axes(axis);
+    const rr = DigCaves.rampRadius;
+    final ring = s.radius + rr * 0.8;
+    const arc = 0.8;
+    final dAng = arc / ring;
+    var floor = s.foot.length;
+    var ang = 0.0;
+    for (var n = 0; n < 2000; n++) {
+      final d = (axis * floor + (e1 * math.cos(ang) + e2 * math.sin(ang)) * ring)
+          .normalized();
+      final g = ground(d);
+      ops.add(sphere(d * (floor + rr * 0.85), rr));
+      if (floor >= g - 0.2) break;
+      floor += DigCaves.rampGrade * arc;
+      ang += dAng;
+    }
+  }
+
+  /// Si a la meta le falta más hondura de la que [ramp] (alto por largo)
+  /// deja bajar en el tramo derecho, da vueltas en hélice alrededor de
+  /// ella (radio [spiralRadius]) bajando a esa pendiente hasta que alcanza
+  /// (`cuevas_v2.md` §4, 2026-12-16: la bajada a las cuevas de ruido
+  /// terminaba con una caída de hasta 18 u en 4 u; se bajaba pero no se
+  /// volvía a subir caminando). Cada vuelta baja ~9 u: no se pisa.
+  (Vector3, Vector3) _spiral(
+      Vector3 start, Vector3 heading, double r, Vector3 goal, double ramp,
+      double swell) {
+    final step = r * DigCaves.rampStep;
+    var p = start.clone();
+    var h = heading.clone();
+    final want = math.max(DigCaves.spiralRadius, r * 2.5);
+    for (var n = 0; n < 400; n++) {
+      final up = p.normalized();
+      final axis = goal.normalized();
+      final dv = p.length - goal.length;
+      var off = flat(p - axis * p.length, up);
+      if (off.length < 0.5) off = h.clone();
+      final ol = off.length;
+      if (dv.abs() <= ramp * math.max(0.0, ol - 1) + 0.3) break;
+      final t = up.cross(off)..normalize();
+      if (t.dot(h) < 0) t.negate();
+      // Vuelve de a poco al radio de la hélice.
+      final next = p + t * step + off * ((want - ol) / ol * 0.5);
+      final drop = dv.sign * math.min(dv.abs(), ramp * step);
+      var len = next.length - drop;
+      len = math.max(len, sea + DigCaves.seaGap + r);
+      p = next.normalized() * len;
+      h = flat(t, p.normalized())..normalize();
+      ops.add(sphere(p, r * (0.85 + 0.15 * swell)));
+    }
+    return (p, h);
+  }
+
   /// Esferas derecho de [from] a [goal], sin pasar la roca dura ni el mar
   /// (la última, justo en [goal] si [exact]).
   void _straight(Vector3 from, Vector3 goal, Vector3 h, double r,
-      {bool exact = false, double? deep}) {
-    final step = r * 0.75;
+      {bool exact = false, double? deep, double step = 0.75}) {
+    step *= r;
     final n = math.max(1, (from.distanceTo(goal) / step).ceil());
     final deepest = deep ?? DigCaves._deepest(r);
     for (var i = 1; i <= n; i++) {

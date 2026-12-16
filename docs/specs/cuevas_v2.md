@@ -224,6 +224,51 @@ Además (lo de antes):
 - La red de túneles de §16 queda como «cuevas de superficie» (lo que se ve
   cerca de las bocas).
 
+### 4.1 Salida caminable (2026-12-16)
+
+Pedido del dueño: **toda cueva tiene una salida caminable** (rampa o
+galería a la superficie). Medido con la física del viajero subiendo
+desde el fondo (semilla 42, 16 × 16 regiones,
+`test/features/digging/salida_caminable_test.dart`):
+
+- **Redes sin boca caminable** (5 de 70: solo tenían el pozo vertical).
+  El pozo lleva una **rampa en hélice** por su pared, del piso de la
+  sala al pasto, al 0,4 (22°): esferas de 1,2 u (`rampRadius`) a un
+  costado del pozo (`_Net.shaftRamp`). Se sube en las 5 (8–12 u).
+- **La bajada a las cuevas de ruido**:
+  - Iba por el valle a la hondura mínima y al final caía 18 u en 4 u.
+    Ahora, a menos de 5 u de la meta, da vueltas en **hélice**
+    (`_spiral`, radio ≥ 3,5 u) a la pendiente `rampGrade` (0,4) y
+    termina en línea recta.
+  - La meta era el punto con más hueco, a veces el techo o media pared
+    de una caverna (5–37 u sobre su piso). Ahora baja hasta el **piso**
+    de la caverna (`_toFloor`).
+  - Si el suelo de arriba, el mar o la roca dura la obligan a ir más
+    empinada que la rampa, se abandona: 46 → 29 bajadas.
+  - Las esferas de una rampa van a **0,4 r** (los túneles, 0,75 r,
+    `rampStep`). Con 0,75 r el piso era una fila de cuencos con bordes
+    de 45–60° y el viajero se trababa en una bajada al 0,37.
+- **Puentes de roca** (`DigCaves.bridgesOf`). Donde el piso de un túnel
+  o rampa de la red cruza una caverna de ruido (hueco a 0,2, 0,6 o
+  1,2 u bajo el piso, o en los costados de abajo), van esferas de
+  piedra (`DigOpKind.add`, ×40) bajo el piso. Son más gruesas en los
+  extremos de cada tramo (1,1 r en el medio, 1,8 r en los extremos):
+  estribos de un **arco natural**, no una losa. Van **antes** que todo
+  lo de la red, que las corta donde pasa el túnel; lo que pica el
+  jugador va después y las rompe como cualquier roca. Son operaciones
+  de siempre: se guardan y se mandan igual. Antes, en 15 de 27 bajadas
+  una caverna se comía el piso y quien subía caía 5–50 u.
+- **Resultado**: de 29 bajadas, **27 se suben caminando** hasta la sala
+  del medio y nadie cae. En las otras 2, la bajada se junta con otro
+  túnel de la red (cae 1–3 u en él), que también lleva a la sala.
+- **Queda sin resolver**: un bolsillo de ruido suelto, sin túnel ni
+  entrada que llegue, se sale con «volver a la fogata» (P,
+  `volver_a_la_fogata.md`) o picando. Las entradas de ruido de §13.7
+  tienen la forma que dé el ruido (a veces un pozo) y no llevan rampa.
+- Cambia los mundos ya generados (la misma semilla da cuevas algo
+  distintas): aceptado, todavía no hay jugadores. Lo picado guardado se
+  sigue aplicando encima.
+
 ## 5. Mallado: trozos 3D («secciones»)
 
 Antes un trozo era una columna de 2,4 × 2,4 u desde lo más hondo picado
