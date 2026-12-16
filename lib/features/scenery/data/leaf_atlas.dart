@@ -658,6 +658,34 @@ FrondFrame _bakeFrondTile(
 
   final din = _chamfer(cell, (i) => !cover[i]);
   final dout = _chamfer(cell, (i) => cover[i]);
+  // Color de la referencia (revisión del 2026-12-17): verde azulado
+  // hondo y frío, y menta solo en el borde de afuera de la placa (los
+  // dientes de la mitad de la punta). El relieve de cada aguja queda como
+  // un ×0,75–1,15 sobre el tono.
+  final teal = Vector3(0.14, 0.34, 0.26), mint = Vector3(0.4, 0.66, 0.46);
+  var meanG = 0.0, nG = 0;
+  for (var i = 0; i < cell * cell; i++) {
+    if (!cover[i]) continue;
+    final x = i % cell, y = i ~/ cell;
+    meanG += rgba[((ty * cell + y) * size + tx * cell + x) * 4 + 1];
+    nG++;
+  }
+  meanG /= math.max(1, nG);
+  for (var i = 0; i < cell * cell; i++) {
+    final x = i % cell, y = i ~/ cell;
+    final o = ((ty * cell + y) * size + tx * cell + x) * 4;
+    if (rgba[o + 1] == 0 && rgba[o] == 0) continue;
+    final relief = (rgba[o + 1] / meanG).clamp(0.75, 1.15);
+    // Borde ancho y suave (~18 px de la casilla): fino se leía como un
+    // trazo de neón.
+    final rim = 1 - ((din[i] - 1) / 18).clamp(0.0, 1.0);
+    final outward = ((lx(x) - 0.2) / 0.5).clamp(0.0, 1.0);
+    final m = rim * rim * outward * 0.7;
+    final c = (teal + (mint - teal) * m) * relief;
+    rgba[o] = (c.x * 255).round().clamp(0, 255);
+    rgba[o + 1] = (c.y * 255).round().clamp(0, 255);
+    rgba[o + 2] = (c.z * 255).round().clamp(0, 255);
+  }
   for (var i = 0; i < cell * cell; i++) {
     final x = i % cell, y = i ~/ cell;
     final o = ((ty * cell + y) * size + tx * cell + x) * 4;

@@ -1291,29 +1291,17 @@ class _Grower {
   ///
   /// Dos caras gemelas por plano (la GPU descarta la de atrás): la de
   /// arriba con la luz del cono y la de abajo verde azulado oscuro.
-  /// [coarse] (LOD1): todos los pisos (saltear uno de cada dos dejaba
-  /// huecos que se veían) con la mitad de las frondas, más anchas y
-  /// largas, planas y en un hexágono.
+  /// [coarse] (LOD1): las mismas frondas, con la misma silueta y masa
+  /// que el LOD0 (con la mitad se veía ralo y con huecos); cada una en un
+  /// hexágono de orillas caídas (8 triángulos en vez de ~17).
   MeshArrays _pineFronds({required bool coarse}) {
     final b = MeshBuilder();
     final atlas = oakClumpAtlas;
     final upY = Vector3(0, 1, 0);
     final h = s.height;
-    final inTier = <int, int>{}, perTier = <int, int>{};
-    for (final br in _pineBranches) {
-      perTier[br.$5] = (perTier[br.$5] ?? 0) + 1;
-    }
-    for (final (base, _, tip, _, t) in _pineBranches) {
-      final k = inTier[t] = (inTier[t] ?? -1) + 1;
+    for (final (base, _, tip, _, _) in _pineBranches) {
       final variant = rng.nextInt(atlas.frondVariants);
       final jitter = 0.92 + 0.16 * rng.nextDouble();
-      // LOD1: la mitad abajo (3 de 6) y 3 de 4 arriba (con 2 la punta se
-      // vaciaba), salteadas a destiempo entre pisos vecinos (si no, todas
-      // apuntan igual y de costado el árbol queda hueco).
-      if (coarse &&
-          (perTier[t]! > 4 ? (k + t).isOdd : k == t % perTier[t]!)) {
-        continue;
-      }
       final d = tip - base;
       final out = Vector3(d.x, 0, d.z);
       final len = out.length;
@@ -1321,9 +1309,9 @@ class _Grower {
       out.scale(1 / len);
       // Caen la mitad que la rama del esqueleto (la de las plumas viejas):
       // placas que bajan ~25°, no cortinas.
-      _frondCard(b, atlas, variant, base, out, len * (coarse ? 1.22 : 1.1),
-          (base.y - tip.y) * (coarse ? 0.95 : 0.75),
-          width: coarse ? 1.4 : 0.85, tone: jitter * (0.9 + 0.2 * base.y / h),
+      _frondCard(b, atlas, variant, base, out, len * 1.1,
+          (base.y - tip.y) * 0.75,
+          width: 0.85, tone: jitter * (0.9 + 0.2 * base.y / h),
           coarse: coarse);
     }
     // La punta: dos pisos chicos más caídos hasta la cima y un pico de
@@ -1332,18 +1320,18 @@ class _Grower {
     if (_pineTierLevels.isNotEmpty) {
       final (y0, r0, _) = _pineTierLevels.last;
       final y1 = top.y;
-      final levels = coarse ? 1 : 2;
+      const levels = 2;
       for (var k = 1; k <= levels; k++) {
         final f = k / (levels + 1);
         final len = r0 * (1 - f * 0.7) * 0.85;
         final turn = rng.nextDouble() * 2 * math.pi;
         final at = Vector3(top.x, y0 + (y1 - y0) * f, top.z);
-        final m = coarse ? 3 : 4;
+        const m = 4;
         for (var j = 0; j < m; j++) {
           final a = turn + j * 2 * math.pi / m;
           _frondCard(b, atlas, rng.nextInt(atlas.frondVariants), at,
               Vector3(math.cos(a), 0, math.sin(a)), len, len * 0.5,
-              width: coarse ? 1.1 : 0.85, tone: 1.08, coarse: coarse);
+              width: 0.85, tone: 1.08, coarse: coarse);
         }
       }
       final spike = 0.1 * h;

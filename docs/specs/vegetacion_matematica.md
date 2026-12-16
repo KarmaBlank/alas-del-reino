@@ -579,9 +579,17 @@ dos árboles.
    capa es verde medio (0,2/0,44/0,28) y el relieve es suave:
    color × (0,82/0,9/1) × (0,66 + 0,26·Lambert). Algo más hondo y frío
    que la fronda suelta: en el árbol entero el lima lo volvía amarillo.
-3. **Alfa:** el SDF del contorno entero (§3.5, 7 px adentro y 3 afuera):
+3. **Color de la referencia** (revisión del 2026-12-17: salía verde
+   claro parejo). El tono se rehace en el horneado:
+   - verde azulado hondo (0,14/0,34/0,26) × el relieve de las agujas
+     (0,75–1,15);
+   - menta (0,4/0,66/0,46) solo en el borde de afuera de la placa:
+     `m = 0,7 · borde² · afuera`, con `borde = 1 − (SDF − 1)/18 px` y
+     `afuera` de 0 a 1 entre x = 0,2 y 0,7. Un borde fino (9 px) se leía
+     como un trazo de neón.
+4. **Alfa:** el SDF del contorno entero (§3.5, 7 px adentro y 3 afuera):
    de canto la fronda se achica desde los dientes.
-4. **Contorno** (`FrondFrame`), para que la tarjeta pinte poco hueco:
+5. **Contorno** (`FrondFrame`), para que la tarjeta pinte poco hueco:
    - **LOD0:** cada mitad (z > 0 y z < 0) es el polígono de 4 rectas de
      apoyo de 0° (la punta) a 180° (la base), cerrado por el tallo. Son
      5 vértices y 6 triángulos por mitad. La primera versión tomaba en
@@ -617,15 +625,14 @@ lo que cuelga de cada rama.
    - El impostor también descarta la cara que no mira a la vista.
 4. **Punta:** 2 pisos chicos (4 frondas cada uno) y un pico de 2 frondas
    paradas y cruzadas, de 0,1 del alto, claras de los dos lados.
-5. **LOD1:**
-   - todos los pisos: saltear uno de cada dos dejaba huecos que se veían;
-   - 3 de 6 frondas abajo y 3 de 4 arriba, a destiempo entre pisos
-     vecinos (si no, todas apuntan igual y de costado el árbol queda
-     hueco);
-   - largo 1,22, ancho 1,4 y caída 0,95;
-   - cada fronda es el hexágono con las orillas caídas como la «V»
-     (plano de canto dejaba huecos). La luz del pliegue la imita la
-     normal, inclinada 0,35 hacia su lado.
+5. **LOD1:** las mismas frondas, pisos y punta que el LOD0: misma
+   silueta y masa. Con la mitad de las frondas se veía ralo, con huecos
+   y el tronco entre pisos (revisión del 2026-12-17). Cada fronda es el
+   hexágono con las orillas caídas como la «V» (8 triángulos contra
+   ~17). La luz del pliegue la imita la normal, inclinada 0,35 hacia su
+   lado. Tope propio: 700 triángulos (§3 de `scenery_v2.md` pide 420 a
+   los demás). El costo a 40 u se acepta mientras el impostor entre a
+   80–92 u.
 6. **Fundido de LOD:** el de siempre (`lod_band` 30–38 u, §4).
 7. **Costillas** (revisión del orquestador): con el atlas suave (etapa
    2) y los pisos encimados, de 3/4 ya no se marcan.
@@ -638,10 +645,10 @@ hoja medidos con el render aislado):
 | | Viejo | Nuevo |
 |---|---|---|
 | Triángulos LOD0 | 2 581 | 1 328 (0,51×) |
-| Triángulos LOD1 | 312 | 416 (≤ 420 de §3) |
+| Triángulos LOD1 | 312 | 656 (tope 700) |
 | Fragmentos a 6–20 u (LOD0) | 1 | 1,11× |
-| Fragmentos a 34 u (fundido) | 1 | 1,43× |
-| Fragmentos a 40 u (LOD1) | 1 | 2,16× |
+| Fragmentos a 34 u (fundido) | 1 | 1,33× |
+| Fragmentos a 40 u (LOD1) | 1 | 1,82× |
 
 El LOD1 viejo era barato porque era otro árbol: faldas peladas con un
 fantasma en el cambio. El nuevo se ve como el LOD0.
@@ -673,7 +680,7 @@ GPU que main** y no más CPU (p95 y p99 del cuadro).
 | Sobredibujo de la copa a 12 u (LOD0; medido: cerca 2,6×, matas 3,0×) | ≤ 2,5× | ≤ 2,5× |
 | Hojas sueltas por roble (§3.13: encima de las matas) | 400 | 400 |
 | Matas que miran a la cámara (§3.10): tamaño LOD0 / LOD1, tope LOD0 | 1,0 / 1,8, 70 | 1,0 / 1,8, 70 |
-| Pino (§3.11): pisos, frondas por piso LOD0 / LOD1 | 13, 6 / 3 | 13, 6 / 3 |
+| Pino (§3.11): pisos, frondas por piso LOD0 / LOD1 | 13, 6 / 6 | 13, 6 / 6 |
 
 - **Pendiente:** el impostor a 70–82 u en Media pide distancias por
   calidad en `scenery_placement.dart`, que hoy son constantes.

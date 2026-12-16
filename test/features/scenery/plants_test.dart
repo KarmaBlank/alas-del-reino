@@ -46,8 +46,12 @@ void main() {
                   ? 3000
                   : 2500 + (k == PlantKind.oak ? 8 * maxSingleLeaves : 0)),
               reason: k.name);
-          // §18: faldas y domos suman triángulos (no píxeles).
-          expect(p.lod1.triangleCount, lessThanOrEqualTo(420), reason: k.name);
+          // §18: faldas y domos suman triángulos (no píxeles). El pino
+          // de frondas (vegetacion_matematica.md §3.11): las mismas
+          // frondas que el LOD0 en hexágono, hasta 700 (aceptado: con la
+          // mitad se veía ralo).
+          expect(p.lod1.triangleCount,
+              lessThanOrEqualTo(k == PlantKind.pine ? 700 : 420), reason: k.name);
         } else {
           // Las bayas suman unos 70; los domos de las masas, unos 150.
           // §25: racimos tipo nube (≤ 700, como §24.3).
