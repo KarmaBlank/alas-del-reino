@@ -20,6 +20,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:alas_del_reino/features/digging/domain/cave_geology.dart';
+import 'package:alas_del_reino/features/digging/domain/collapse_room.dart';
 import 'package:alas_del_reino/features/digging/domain/phreatic_gallery.dart';
 import 'package:alas_del_reino/features/digging/domain/vadose_canyon.dart';
 import 'package:flutter_scene/noise.dart';
@@ -35,6 +36,61 @@ void main() {
 }
 
 void _photos(Directory out, int seed) {
+  if (Platform.environment['CAVE_PHOTO_ONLY'] == 'sala') {
+    const sea = 12500.0;
+    final geo = CaveGeology(seed, sea);
+    final o = (Vector3(1, 0.12, -0.3)..normalize()) * (sea - 25);
+    _roomPhotos(out, geo, PhreaticGallery(geo, o.x, o.y, o.z), o);
+    return;
+  }
+  _allPhotos(out, seed);
+}
+
+/// Las fotos de la sala de colapso (etapa 4); solas con
+/// `CAVE_PHOTO_ONLY=sala`.
+void _roomPhotos(Directory out, CaveGeology geo, PhreaticGallery gal, Vector3 o) {
+  final sw = Stopwatch()..start();
+  // La sala de colapso (etapa 4).
+  sw.reset();
+  final room = CollapseRoom(gal);
+  final cc = CollapseCave(gal, room);
+  final roomUs = sw.elapsedMicroseconds;
+  Vector3 v3((double, double, double) p) => Vector3(p.$1, p.$2, p.$3);
+  final top = room.steps.last;
+  final mid = v3(gal.pointAt(room.center.$1, room.center.$2,
+      room.floor + 0.6 * (top.roof - room.floor)));
+  final rs = _Scene(geo, gal, o, collapse: cc, fill: mid);
+  // Desde el tubo, antes de la sala, mirando adentro.
+  final into = rs.axisFrame(room.along - 11);
+  // Adentro, a 2 u sobre el piso del borde del cono (no en un bloque),
+  // mirando al techo escalonado.
+  final inside0 = rs.axisFrame(room.along - 4);
+  var inside = inside0;
+  for (var lift = 0.0; lift < 6; lift += 0.25) {
+    final e = inside0.eye + inside0.up * lift;
+    if (rs.d(e) < -1.2) {
+      inside = (eye: e, forward: inside0.forward, up: inside0.up);
+      break;
+    }
+  }
+  _write('${out.path}/sala_desde_tubo.png',
+      rs.render(960, 540, into.eye, into.forward, into.up, 0.12));
+  _write('${out.path}/sala_techo.png',
+      rs.render(960, 540, inside.eye, inside.forward, inside.up, 0.8));
+  _write('${out.path}/sala_corte.png',
+      rs.section(900, 700, span: 30, top: 0.62, at: room.along));
+  final rm = _NetsMesh(rs.d, mid, 20);
+  _write('${out.path}/malla_sala_desde_tubo.png',
+      rs.render(960, 540, into.eye, into.forward, into.up, 0.12, mesh: rm));
+  _write('${out.path}/malla_sala_techo.png',
+      rs.render(960, 540, inside.eye, inside.forward, inside.up, 0.8, mesh: rm));
+  print('sala: ${sw.elapsedMilliseconds} ms; armar $roomUs µs; '
+      '${room.steps.length} escalones, techos '
+      '${room.steps.map((s) => s.roof.toStringAsFixed(1)).toList()}, '
+      '${room.blocks.length} bloques, malla ${rm.triangles} triángulos');
+}
+
+void _allPhotos(Directory out, int seed) {
   // El radio de `PlanetConfig` (sin importarlo: trae Flutter y esto corre
   // con `dart run`).
   const sea = 12500.0;
@@ -98,13 +154,14 @@ void _photos(Directory out, int seed) {
       'cañón ${(2 * canyon.halfWidth).toStringAsFixed(2)} u de ancho, '
       '${canyon.depth.toStringAsFixed(2)} u bajo el tubo, serpenteo '
       '${canyon.amplitude.toStringAsFixed(2)} u');
+  _roomPhotos(out, geo, gal, o);
   print('armar la galería: $buildUs µs; techo en el estrato '
       '${gal.ceilingLayer}; ancho medio ${gal.baseWidth.toStringAsFixed(2)} u; '
       'alto/ancho ${gal.ratio.toStringAsFixed(2)}');
 }
 
 class _Scene {
-  _Scene(this.geo, this.gal, this.o, {this.keyhole})
+  _Scene(this.geo, this.gal, this.o, {this.keyhole, this.collapse, this.fill})
       : e1 = Vector3(gal.e1.$1, gal.e1.$2, gal.e1.$3),
         e2 = Vector3(gal.e2.$1, gal.e2.$2, gal.e2.$3),
         n = Vector3(gal.normal.$1, gal.normal.$2, gal.normal.$3);
@@ -115,12 +172,23 @@ class _Scene {
   /// Si está, la foto es de la cerradura (tubo + cañón).
   final KeyholeCave? keyhole;
 
+  /// Si está, la foto es de la sala de colapso.
+  final CollapseCave? collapse;
+
+  /// Una luz de relleno (la linterna sola no llega a las paredes de una
+  /// sala de 10 u): como las luces del juego que alumbran.
+  final Vector3? fill;
+
   GallerySurface surf(Vector3 p) =>
-      keyhole?.surfaceAt(p.x, p.y, p.z) ?? gal.surfaceAt(p.x, p.y, p.z);
+      collapse?.surfaceAt(p.x, p.y, p.z) ??
+      keyhole?.surfaceAt(p.x, p.y, p.z) ??
+      gal.surfaceAt(p.x, p.y, p.z);
   final Vector3 o, e1, e2, n;
 
   double d(Vector3 p) =>
-      keyhole?.distance(p.x, p.y, p.z) ?? gal.distance(p.x, p.y, p.z);
+      collapse?.distance(p.x, p.y, p.z) ??
+      keyhole?.distance(p.x, p.y, p.z) ??
+      gal.distance(p.x, p.y, p.z);
 
   /// Un punto del eje a [v] u del medio, a media altura de la galería, con
   /// su dirección.
@@ -259,7 +327,14 @@ class _Scene {
           final diff = math.max(0.0, nrm.dot(l));
           final fall = 1 / (1 + 0.025 * ld * ld);
           final ao = occlusion(p, geomN);
-          final light = (diff * 1.6 * fall + 0.03) * ao;
+          var light = (diff * 1.6 * fall + 0.03) * ao;
+          final fl = fill;
+          if (fl != null) {
+            final l2 = fl - p;
+            final d2 = l2.length;
+            l2.scale(1 / d2);
+            light += math.max(0.0, nrm.dot(l2)) * 0.9 / (1 + 0.006 * d2 * d2) * ao;
+          }
           // El color de un poco adentro de la roca: el techo es el borde
           // del estrato y se tiene que ver duro, no la línea del borde.
           c = surfaceColor(p, geomN) * light;

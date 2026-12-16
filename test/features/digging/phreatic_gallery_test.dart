@@ -45,26 +45,40 @@ void main() {
     expect(geo.isHard(gal.ceilingLayer), isTrue);
     expect(geo.isHard(gal.ceilingLayer - 1), isFalse);
     // Sobre el eje, subiendo desde el aire: la pared está donde la altura
-    // estratigráfica llega al techo (± 0,05 u).
-    var worst = 0.0;
-    for (final (ax, ay) in gal.axis.skip(2).take(gal.axis.length - 4)) {
+    // estratigráfica llega al techo. Sin facetas, ± 0,05 u; con las
+    // facetas suaves del techo (≤ 8°), casi todo a ≤ 0,3 u y los bloques
+    // desprendidos junto a las diaclasas, más arriba.
+    double roofAt(double ax, double ay,
+        double Function(double, double, double) d) {
       final top = toCeiling(ax, ay);
       var up = top - 0.3;
       var p = world(ax, ay, up);
       // Bajar hasta el aire.
-      while (gal.distance(p.x, p.y, p.z) > 0 && up > top - 6) {
+      while (d(p.x, p.y, p.z) > 0 && up > top - 6) {
         up -= 0.1;
         p = world(ax, ay, up);
       }
-      if (up <= top - 6) continue;
-      while (gal.distance(p.x, p.y, p.z) < 0) {
+      if (up <= top - 6) return double.nan;
+      while (d(p.x, p.y, p.z) < 0) {
         up += 0.02;
         p = world(ax, ay, up);
       }
-      worst = math.max(
-          worst, (geo.strataHeight(p.x, p.y, p.z) - gal.ceiling).abs());
+      return geo.strataHeight(p.x, p.y, p.z) - gal.ceiling;
+    }
+
+    var worst = 0.0, near = 0, n = 0;
+    for (final (ax, ay) in gal.axis.skip(2).take(gal.axis.length - 4)) {
+      final base = roofAt(ax, ay, (x, y, z) => gal.evaluateBase(x, y, z).distance);
+      if (base.isNaN) continue;
+      worst = math.max(worst, base.abs());
+      final f = roofAt(ax, ay, gal.distance);
+      n++;
+      if (f.abs() <= 0.3) near++;
     }
     expect(worst, lessThan(0.05));
+    // ignore: avoid_print
+    print('techo facetado: ${(100 * near / n).toStringAsFixed(1)} % a ≤ 0,3 u');
+    expect(near / n, greaterThan(0.75));
   });
 
   test('la sección es ancha y baja: 3–6 u de ancho medio, 0,4–0,7 de alto', () {

@@ -88,8 +88,9 @@ class FacetRock {
   FacetRock({
     required this.seed,
     required this.base,
-    required this.isWall,
+    required this.kindOf,
     required this.bias,
+    this.nearJoint,
     this.scales = const [2.5, 0.8],
     this.recessShare = const [0.45, 0.2],
   });
@@ -99,9 +100,14 @@ class FacetRock {
   /// El SDF sin facetas (negativo en el aire).
   final double Function(double x, double y, double z) base;
 
-  /// Si el punto (en la superficie) es pared: ni piso de sedimento, ni
-  /// techo, ni bloque.
-  final bool Function(double x, double y, double z) isWall;
+  /// Qué superficie es el punto (en la superficie): pared, pared de cañón
+  /// (solo la escala grande: con las dos quedaba demasiado quebrada),
+  /// techo (facetas suaves) o nada (piso de sedimento, bloques).
+  final FacetKind Function(double x, double y, double z) kindOf;
+
+  /// Si hay una diaclasa cerca del punto: en el techo, ahí se desprende
+  /// un bloque (un hueco) en vez de una faceta suave.
+  final bool Function(double x, double y, double z)? nearJoint;
 
   /// Las normales preferidas de los planos de fractura (unitarias): el
   /// estrato y los polos de las familias de diaclasas.
@@ -136,8 +142,12 @@ class FacetRock {
         final e = f.distance(x, y, z);
         if (f.recess) {
           if (e < carve) carve = e;
-        } else if (-e > rock) {
-          rock = -e;
+        } else {
+          // La losa solo pone roca hasta [_Facet.lim] u sobre la pared de
+          // base: si no, una losa de un borde convexo (el labio) tapaba
+          // una ranura entera. min de dos 1-Lipschitz: sigue sano.
+          final term = math.min(-e, d + f.lim);
+          if (term > rock) rock = term;
         }
       }
     }
@@ -182,44 +192,74 @@ class FacetRock {
     gy /= gl;
     gz /= gl;
     final px = cx - gx * d0, py = cy - gy * d0, pz = cz - gz * d0;
-    if (!isWall(px, py, pz)) return null;
+    final kind = kindOf(px, py, pz);
+    if (kind == FacetKind.none) return null;
+    if (kind == FacetKind.canyon && si > 0) return null;
+    final roof = kind == FacetKind.roof;
+    // En el techo, solo la escala grande y con giro chico: sigue plano.
+    if (roof && si > 0) return null;
+    final canyon = kind == FacetKind.canyon;
+    final maxTilt = roof
+        ? _roofTilt
+        : canyon
+            ? _canyonTilt
+            : _maxTilt;
     // La normal de la faceta (hacia el aire): la de la pared girada hasta
     // 25°, primero hacia un plano preferido y después un poco al azar.
     var m = (-gx, -gy, -gz);
     var b = bias[(next() * bias.length).floor() % bias.length];
     if (_dot(b, m) < 0) b = (-b.$1, -b.$2, -b.$3);
-    m = _towards(m, b, (0.25 + 0.75 * next()) * _maxTilt);
+    m = _towards(m, b, (0.25 + 0.75 * next()) * maxTilt);
     final r = _unit((next() - 0.5, next() - 0.5, next() - 0.5));
-    final tilt = _maxTilt - _angle(m, (-gx, -gy, -gz));
+    final tilt = maxTilt - _angle(m, (-gx, -gy, -gz));
     if (tilt > 0) m = _towards(m, r, next() * math.min(tilt, 0.2));
     // Dos direcciones de costado, giradas al azar alrededor de m.
     final ref = m.$3.abs() < 0.9 ? (0.0, 0.0, 1.0) : (1.0, 0.0, 0.0);
     final t1 = _unit(_cross(m, ref));
     final t2 = _cross(m, t1);
-    final recess = next() < recessShare[si];
+    // En el techo se desprende un bloque solo junto a una diaclasa.
+    final recess = roof
+        ? (nearJoint?.call(px, py, pz) ?? false) && next() < 0.6
+        : next() < (canyon ? 0.6 : recessShare[si]);
     // Semilados de 0,5–0,65 celdas: las losas vecinas se pisan y sus
     // planos se cortan en aristas (como la roca partida), en vez de quedar
     // como baldosas sueltas pegadas a la pared.
     final half1 = sc * (0.5 + 0.15 * next());
     final half2 = sc * (0.5 + 0.15 * next());
-    // Losa de roca: el frente sobresale 0,05–0,18 de la celda; hueco: el
-    // fondo se mete 0,15–0,45.
+    // Losa de roca: el frente sobresale 0,05–0,18 de la celda (en el
+    // techo, 0–0,06); hueco: el fondo se mete 0,15–0,45 (en el techo, el
+    // bloque que se cayó: 0,15–0,3).
+    // En el cañón (angosto: 0,8–2 u) la losa queda un poco atrás de la
+    // pared y con giro ≤ 12°: sobresale ≤ 0,1 u y no cierra la ranura.
     final front = recess
-        ? -sc * (0.15 + 0.3 * next())
-        : sc * (0.05 + 0.13 * next());
+        ? -sc * (roof ? 0.15 + 0.15 * next() : 0.15 + 0.3 * next())
+        : canyon
+            ? -sc * 0.1
+            : sc * (roof ? 0.06 * next() : 0.05 + 0.13 * next());
+    // Lo más que sobresale: el frente más el giro por el semilado.
+    final lean = math.tan(_angle(m, (-gx, -gy, -gz)));
+    final lim = math.max(front, 0.0) + math.max(half1, half2) * lean + 0.05;
     return _Facet((px, py, pz), m, t1, t2, half1, half2, front,
-        sc * 0.3, recess);
+        sc * 0.3, recess, canyon ? math.min(lim, 0.12) : math.min(lim, 0.6));
   }
 
-  static const _maxTilt = 25 * math.pi / 180;
+  static const _maxTilt = 25 * math.pi / 180,
+      _roofTilt = 8 * math.pi / 180,
+      _canyonTilt = 12 * math.pi / 180;
 }
+
+/// Qué faceta lleva una superficie ([FacetRock.kindOf]).
+enum FacetKind { none, wall, canyon, roof }
 
 class _Facet {
   _Facet(this.c, this.m, this.t1, this.t2, this.half1, this.half2, this.front,
-      this.depth, this.recess);
+      this.depth, this.recess, this.lim);
 
   final (double, double, double) c, m, t1, t2;
   final double half1, half2, front, depth;
+
+  /// Lo más que la losa de roca puede subir el SDF sobre la pared de base.
+  final double lim;
   final bool recess;
 
   /// La distancia (positiva afuera) a la losa: roca detrás del plano del

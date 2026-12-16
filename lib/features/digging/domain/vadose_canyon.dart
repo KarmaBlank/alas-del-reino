@@ -172,9 +172,25 @@ class KeyholeCave {
     facets = FacetRock(
       seed: g.seed * 977 + 31,
       base: (x, y, z) => evaluateBase(x, y, z).distance,
-      isWall: (x, y, z) =>
-          evaluateBase(x, y, z).surface == GallerySurface.wall,
+      kindOf: (x, y, z) {
+        final at = gallery.coords(x, y, z);
+        final t = gallery.evaluateBase(x, y, z, only: _blocks, at: at);
+        final c = canyon.evaluate(x, y, z, at: at);
+        final k = evaluateBase(x, y, z);
+        if (k.surface != GallerySurface.wall) {
+          return PhreaticGallery.facetKindOf(k.surface);
+        }
+        // La pared del cañón, el labio y lo que queda a menos de un
+        // semilado de losa grande de la ranura: facetas de cañón (solo la
+        // escala grande, sobresalen ≤ 0,12 u), para no cerrarla.
+        if (c.distance < t.distance || c.distance < 1.8) {
+          return FacetKind.canyon;
+        }
+        return FacetKind.wall;
+      },
       bias: [gallery.normal, for (final f in g.families) f.pole],
+      nearJoint: (x, y, z) =>
+          g.fractureAt(x, y, z).distance < PhreaticGallery.blockFracture,
     );
   }
 

@@ -122,13 +122,22 @@ class PhreaticGallery {
     facets = FacetRock(
       seed: g.seed * 977 + id * 13 + 5,
       base: (x, y, z) => evaluateBase(x, y, z).distance,
-      isWall: (x, y, z) =>
-          evaluateBase(x, y, z).surface == GallerySurface.wall,
+      kindOf: (x, y, z) => facetKindOf(evaluateBase(x, y, z).surface),
       bias: [normal, for (final f in g.families) f.pole],
+      nearJoint: (x, y, z) =>
+          g.fractureAt(x, y, z).distance < blockFracture,
     );
   }
 
-  /// La roca quebrada de las paredes (§4.3).
+  /// La faceta de cada superficie: pared y techo; el sedimento y los
+  /// bloques, no.
+  static FacetKind facetKindOf(GallerySurface s) => switch (s) {
+        GallerySurface.wall => FacetKind.wall,
+        GallerySurface.roof => FacetKind.roof,
+        _ => FacetKind.none,
+      };
+
+  /// La roca quebrada de las paredes y el techo (§4.3).
   late final FacetRock facets;
 
   // Constantes del spec (§4).
@@ -210,6 +219,11 @@ class PhreaticGallery {
   /// SDF; lo corto lo hacen los nichos).
   double widthAt(double v) =>
       baseWidth * (1 + widthShare * _width.getNoise2(v, 0));
+
+  /// Un punto del mundo a [a] a lo largo del rumbo, [b] de costado y [t]
+  /// desde el techo (en la normal del estrato).
+  (double, double, double) pointAt(double a, double b, double t) =>
+      _at(a, b, t);
 
   /// Un punto del mundo a [x] a lo largo de la curva, [lat] de costado de
   /// ella (en su normal) y [t] desde el techo. También la tangente y la

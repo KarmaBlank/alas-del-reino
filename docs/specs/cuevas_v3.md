@@ -298,6 +298,23 @@ probó cada una contra |∇| ∈ [0,9; 1,1] en el 99 %.
   - Cada punto mira las 2 × 2 × 2 celdas cuyos centros lo rodean, por
     escala; más lejos de la pared que 1,2 celdas no mira esa escala. Las
     celdas se arman una vez y se guardan.
+- **Techo:** solo la escala grande, con giro ≤ 8° hacia el estrato y
+  frente de 0–0,06 celdas, así sigue leyéndose plano pero no como una
+  lámina lisa. Junto a una diaclasa (a < 1,2 u), el 60 % de esas celdas
+  es un bloque desprendido: un hueco de 0,15–0,3 celdas de hondo. En el
+  tubo, el 95 % del techo queda a ≤ 0,3 u del plano del estrato.
+- **Cañón** (en la malla quedaba demasiado quebrado; lo angosto lo
+  cerraba):
+  - Solo la escala grande, con giro ≤ 12°.
+  - Las losas quedan 0,1 celdas detrás de la pared y el 60 % son
+    huecos.
+  - Lo mismo vale para el labio y lo que queda a menos de 1,8 u de la
+    ranura.
+- **Tope de cada losa:** una losa solo pone roca hasta lo que sobresale
+  por diseño (frente + semilado · tan giro, ≤ 0,6 u; en el cañón,
+  ≤ 0,12 u). Se calcula como min(−losa, d + tope), que sigue siendo
+  1-Lipschitz. Sin el tope, una losa de un borde convexo tapaba la
+  ranura del cañón entera.
 - **Sacados** (se leían blandos): la media caña del techo, que parecía
   una sábana colgada; los contrafuertes y nichos de cajas redondeadas,
   que parecían cojines de sillón.
@@ -312,6 +329,56 @@ probó cada una contra |∇| ∈ [0,9; 1,1] en el 99 %.
   se juzga con la malla (`malla_*.png`).
 - **Fotos:** `etapa_irregular/` (primera versión, con cajas redondeadas) y
   `etapa_facetas/` (roca quebrada, con las vistas de malla).
+
+### 4.4 La sala de colapso (etapa 4, `CollapseRoom`, `CollapseCave`)
+
+- **Dónde:** el primer cruce, desde un punto por semilla, de una diaclasa
+  de otra familia (no la principal) con el techo del tubo, a ≥ 14 u de
+  las puntas y con ≥ 25° respecto del rumbo.
+- **Planta:** un paralelogramo entre dos pares de planos verticales.
+  - Un par es de la galería: el ancho del tubo más 2,5–5 u de cada lado.
+  - El otro es de la familia que cruza: 4–7 u de cada lado.
+  - Cada lado tiene un ±20 % propio.
+- **Techo escalonado:**
+  - 1 o 2 escalones (60 % dos). Cada uno es un prisma con techo en el
+    borde inferior de un estrato más arriba (`ceilingLayer + 1 + k`),
+    plano.
+  - Cada escalón entra 1,2–2,5 u por lado respecto del de abajo.
+  - Semilla 42: techos a 3,0 y 8,3 u sobre el techo del tubo.
+- **Piso:** el del tubo, con un cono de derrubios bajo el escalón alto.
+  - Pendiente ≤ 0,45 y 1–2,5 u de alto.
+  - Su SDF es max(plano del piso, cono / √(1 + pendiente²)), continuo en
+    el borde.
+- **Bloques de colapso:** poliedros angulosos de 1–5 u.
+  - Losas del techo caído: más anchas que altas (alto 35–70 % del
+    lado).
+  - Una caja con tres esquinas cortadas por planos al 55–80 % del
+    semidiagonal: max de planos.
+  - Girados y tumbados hasta ±17° por semilla, apoyados y hundidos un 40 %
+    en el cono.
+  - Uno por lugar (no se encajan), el 60 % bajo el escalón alto.
+  - Uno cada ~9 u² de planta, entre 8 y 28.
+- **Composición:** tubo ∪ sala (min exacto); los bloques de colapso, max
+  con −bloque; después las facetas de §4.3. Las paredes de la sala llevan
+  facetas de pared, sus techos las suaves y el cono, ninguna. Los bloques
+  caídos del tubo que quedarían dentro de la sala se sacan.
+- **Números** (semilla 42):
+  - 2 escalones, 15 bloques;
+  - |∇| entre 0,9 y 1,1 en el 99,4 % cerca de las paredes;
+  - 1,9 µs por punto en la caja de la sala;
+  - armar, 6 ms.
+- **Pruebas** (`collapse_room_test`):
+  - cruce de diaclasas a ≥ 25°;
+  - techos en bordes de estrato y cada escalón más alto y más angosto;
+  - el aire llega al techo del escalón alto (± 0,05 sin facetas);
+  - sala de más de 6 u de alto;
+  - bloques de 1–5 u, apoyados y medio hundidos, con al menos 2 de ≥ 2 u;
+  - |∇| y costo.
+- **Fotos** (`etapa4/`, juzgar en `malla_*`):
+  - `sala_desde_tubo`, `sala_techo` y `sala_corte`;
+  - la luz de relleno en el medio de la sala hace de las luces del juego.
+- **Sin hacer todavía:** apilar bloques unos sobre otros con reposo
+  físico. Hoy cada uno se apoya en el cono.
 
 ## 5. Bocas
 
