@@ -12,6 +12,7 @@ Cada sistema se describe aquí **antes** de programarse (ver `CLAUDE.md`).
 | [camera.md](camera.md) | Cámara de vuelo con mouse | Aprobado (implementado) |
 | [clouds.md](clouds.md) | Nubes volumétricas atravesables | Aprobado |
 | [lighting.md](lighting.md) | Luz dinámica, sombras de nubes y hojas | Aprobado |
+| [iluminacion.md](iluminacion.md) | Luz estilo BotW/Europa: luz común, ambiente de dos hemisferios, neblina al sol, contraluz | Borrador |
 | [grass.md](grass.md) | Hierba que reacciona al viento y al jugador | Aprobado |
 | [grass_v2.md](grass_v2.md) | Hierba v2: teselas instanciadas (sin tirones ni parpadeo) | Aprobado (prototipo en curso) |
 | [scenery.md](scenery.md) | Rocas y árboles (escenografía) | Aprobado (implementado) |
