@@ -389,7 +389,39 @@ alternadas. Rama 292d389, antes del impostor a 80–92 u:
 Quedan pendientes las mediciones con el impostor a 80–92 u y con las
 hojas sueltas, en Media y con el proxy de 4K.
 
+**Medición contra main (2026-12-15, 23:00–23:40, RTX 5070, calidad
+Media, toma del bosque, corridas alternadas main/rama/main/rama).**
+Rama en b6f11cd (§3.9 con 600 hojas y 30 % de fondo); main en d3e9b45.
+GPU = ms ocupada por cuadro normalizada al reloj máximo, promedio de los
+escenarios del informe.
+
+| Resolución interna | p95 main → rama | p99 main → rama | GPU media main → rama | GPU p95 main → rama |
+|---|---|---|---|---|
+| 1080p × 0,70 (Media) | 24,1 → 18,1 ms | 30,0 → 23,4 ms | 5,54 → 5,89 ms (**×1,06**) | 6,87 → 6,90 ms (×1,01) |
+| × 1,4 (2× los píxeles) | 21,9 → 18,1 ms | 27,3 → 21,4 ms | 10,91 → 13,07 ms (**×1,20**) | 12,21 → 14,25 ms (×1,17) |
+
+- La CPU cumple: el cuadro p95/p99 de la rama es más bajo que el de
+  main en las dos resoluciones.
+- **La GPU no cumple** la meta («menos que main»): igual a 1080p y +17–20 %
+  con el doble de píxeles. Eso es costo de píxel (sobredibujo de la
+  copa), justo lo que pesa en una 1060.
+- Ruido: las dos corridas de main a ×1,4 dieron 8,9 y 12,9 ms de GPU. Con
+  dos corridas por lado el ±20 % no es concluyente; hace falta repetir.
+- `--escala-render 2` sobre Media (0,70) da 1,4, no 2: el «proxy de 4K»
+  de verdad (4× los píxeles de 1080p) es `--escala-render 2.86`.
+- Siguiente palanca de GPU: §3.10 (matas a media distancia con menos
+  encime, hoy 3,0×) y el sobredibujo del LOD1.
+
 ## 6. En el juego, cómo se ve
+
+Giro de 0° a 180° a ~12 u en Alta (banda de hojas a 13–16 u). Arriba,
+solo matas; abajo, hojas sueltas más matas de fondo. Antes, a 0–90° las
+matas de canto se estiraban en tiras; después, cada hoja se ve de todos
+lados. Pendiente: algunas hojas sueltas flotan arriba de la copa (0°).
+La cámara queda a ~12 u del roble, pero a 135–180° encuadra los robles
+de atrás.
+
+![](../art/vegetacion/juego_giro_12u_antes_despues.png)
 
 ![](../art/vegetacion/juego_roble_12u_antes_despues.png)
 ![](../art/vegetacion/juego_roble_secuencia.png)
