@@ -196,7 +196,9 @@ abstract final class DigCaves {
         : big.ravines.first.from;
     return DigCave(
       region,
-      [...?net?.ops, ...big.ops],
+      // Los puentes de las rampas de las entradas, antes que todo lo
+      // cavado (§4.1).
+      [...big.bridges, ...?net?.ops, ...big.ops],
       net?.mouth ?? first,
       net?.chamber ??
           (big.halls.isNotEmpty ? big.halls.first.center : first),
@@ -468,9 +470,15 @@ abstract final class DigCaves {
   /// no se salía caminando). Esferas de piedra ([DigOpKind.add]) bajo el
   /// piso, más gruesas en los extremos de cada tramo (los estribos de un
   /// arco natural, no una losa); van antes que [ops], que las cortan
-  /// donde pasa el túnel. Dart puro y determinista: sale de [ops].
+  /// donde pasa el túnel. Dart puro y determinista: sale de [ops]. Con
+  /// [isAir], el hueco es otro (el de un barranco, en las rampas de las
+  /// entradas).
   static List<DigOp> bridgesOf(List<DigOp> ops, CaveField field,
-      double Function(Vector3 dir) ground) {
+      double Function(Vector3 dir) ground,
+      {bool Function(Vector3 q, double g)? isAir}) {
+    final air = isAir ??
+        (q, g) =>
+            DigOps.densityWith(g, q.x, q.y, q.z, const [], caves: field) < 0;
     final out = <DigOp>[];
     final run = <DigOp>[];
     void flush() {
@@ -508,7 +516,7 @@ abstract final class DigCaves {
         foot + e2 * (o.radius * 0.6) + up * (o.rise * 0.15),
         foot - e2 * (o.radius * 0.6) + up * (o.rise * 0.15),
       ]) {
-        if (DigOps.densityWith(g, q.x, q.y, q.z, const [], caves: field) < 0) {
+        if (air(q, g)) {
           hollow = true;
           break;
         }
@@ -541,8 +549,10 @@ abstract final class DigCaves {
   /// al azar que la red de §16 (que así no cambia).
   static ({
     List<DigOp> ops,
+    List<DigOp> bridges,
     List<DigOp> halls,
     List<Vector3> openings,
+    List<Vector3> rimFloors,
     List<Ravine> ravines,
     List<Vector3> descents,
   }) bigOf(int seed, (int, int, int) region,
@@ -553,6 +563,10 @@ abstract final class DigCaves {
     final net = _Net(rnd, ground, sea)..mark = passage;
     final openings = <Vector3>[];
     final windows = <DigOp>[];
+    // Las rampas de las entradas, aparte (sin números al azar: lo demás
+    // no cambia) y con sus puentes delante de todo (§4.1).
+    final rims = _Net(rnd, ground, sea)..mark = passage;
+    final rimFloors = <Vector3>[];
     final ravines = <Ravine>[];
     final descents = <Vector3>[];
     // El barranco primero (la misma serie de números que antes).
@@ -586,15 +600,132 @@ abstract final class DigCaves {
         final c = d * g;
         openings.add(c);
         windows.add(DigOp.window(c, CaveField.entranceRadius + 1));
+        rimFloors.addAll(_rimRamps(rims, c, field));
       }
     }
     return (
-      ops: [...net.ops, ...windows],
+      // Donde una rampa cruza el barranco, un arco de roca encima de él
+      // (después del barranco, antes de la rampa).
+      ops: [
+        ...net.ops,
+        if (field != null && net.ops.isNotEmpty)
+          ...bridgesOf(rims.ops, field, ground,
+              isAir: (q, g) =>
+                  DigOps.densityWith(g, q.x, q.y, q.z, net.ops,
+                          caves: field) <
+                      0 &&
+                  DigOps.densityWith(g, q.x, q.y, q.z, const [],
+                          caves: field) >=
+                      0),
+        ...rims.ops,
+        ...windows
+      ],
+      bridges: field == null ? const <DigOp>[] : bridgesOf(rims.ops, field, ground),
       halls: net.halls,
       openings: openings,
+      rimFloors: rimFloors,
       ravines: ravines,
       descents: descents,
     );
+  }
+
+  /// Lo más lejos del centro de una entrada (u, en el plano) donde se
+  /// busca el piso del hoyo, y cada cuánto.
+  static const rimSearch = 8.0, rimSearchStep = 2.0;
+
+  /// Lo más hondo que se busca el piso del hoyo bajo el suelo.
+  static const rimDeepest = 45.0;
+
+  /// Un hoyo menos hondo que esto (u) no lleva rampa: se sale de un
+  /// salto o por su borde.
+  static const rimMinDepth = 1.0;
+
+  /// Radio de la hélice de la rampa de una entrada: por fuera del disco
+  /// donde el ruido abre el suelo ([CaveField.entranceRadius]), así sube
+  /// por la roca y sale al pasto junto al hoyo.
+  static const rimHelix = CaveField.entranceRadius + 2;
+
+  /// La rampa caminable de la entrada de ruido en [c] (`cuevas_v2.md`
+  /// §4.1, §13.7; 2026-12-16: el hoyo tenía la forma que diera el ruido,
+  /// a menudo un pozo, y quien caía no salía caminando). En cada columna
+  /// abierta al cielo, el primer piso bajo el aire (donde cae quien cae);
+  /// del más hondo, una rampa que va a nivel hasta [rimHelix] y sube en
+  /// hélice a [rampGrade] hasta el pasto. Devuelve el centro de la primera
+  /// esfera de cada una (vacío si la entrada no abre el suelo).
+  static List<Vector3> _rimRamps(_Net rn, Vector3 c, CaveField field) {
+    final up = c.normalized();
+    final (e1, e2) = CavernDecor.axes(up);
+    final g0 = rn.ground(up);
+    // El primer piso bajo el aire de cada columna abierta al cielo.
+    final found = <(Vector3, double, double)>[];
+    const n = rimSearch ~/ rimSearchStep;
+    for (var i = -n; i <= n; i++) {
+      for (var j = -n; j <= n; j++) {
+        final dx = i * rimSearchStep, dy = j * rimSearchStep;
+        if (dx * dx + dy * dy > rimSearch * rimSearch) continue;
+        final d = (up * g0 + e1 * dx + e2 * dy).normalized();
+        final g = rn.ground(d);
+        double dens(double len) => DigOps.densityWith(
+            g, d.x * len, d.y * len, d.z * len, const [],
+            caves: field);
+        if (dens(g - 0.5) >= 0) continue;
+        for (var len = g - 1; len > g - rimDeepest; len -= 0.5) {
+          if (dens(len) > 0) {
+            if (g - len > rimMinDepth) found.add((d, len + 0.25, g - len));
+            break;
+          }
+        }
+      }
+    }
+    // Una rampa por piso: del más hondo, y otra para cada piso que quede
+    // a más de [rimLevels] de los que ya tienen (hasta [rimMost]).
+    found.sort((x, y) => y.$3.compareTo(x.$3));
+    final floors = <Vector3>[];
+    final levels = <double>[];
+    for (final (d, floor, _) in found) {
+      if (floors.length >= rimMost) break;
+      if (levels.any((l) => (l - floor).abs() < rimLevels)) continue;
+      levels.add(floor);
+      floors.add(_rimRamp(rn, c, d, floor));
+    }
+    return floors;
+  }
+
+  /// Rampas por entrada, como mucho, y cuánto (u) tienen que diferir los
+  /// pisos para llevar cada uno la suya.
+  static const rimMost = 3, rimLevels = 2.0;
+
+  /// La rampa desde el piso a [bestFloor] (un radio) en la dirección
+  /// [bestDir], de la entrada en [c]. Devuelve el centro de su primera
+  /// esfera.
+  static Vector3 _rimRamp(
+      _Net rn, Vector3 c, Vector3 bestDir, double bestFloor) {
+    final up = c.normalized();
+    final (e1, e2) = CavernDecor.axes(up);
+    final g0 = rn.ground(up);
+    const rr = rampRadius, rise = rr * 0.85;
+    const arc = rr * rampStep;
+    final f = bestDir * (bestFloor + rise);
+    rn.ops.add(rn.sphere(f, rr));
+    // A nivel, del piso al radio de la hélice.
+    final fl = rn.flat(f - up * g0, up);
+    final ang0 = fl.length < 1e-6 ? 0.0 : math.atan2(fl.dot(e2), fl.dot(e1));
+    Vector3 at(double ang, double rho, double floor) =>
+        (up * floor + (e1 * math.cos(ang) + e2 * math.sin(ang)) * rho)
+            .normalized();
+    for (var rho = fl.length + arc; rho < rimHelix; rho += arc) {
+      rn.ops.add(rn.sphere(at(ang0, rho, bestFloor) * (bestFloor + rise), rr));
+    }
+    // La hélice hasta el pasto.
+    var floor = bestFloor, ang = ang0;
+    for (var k = 0; k < 3000; k++) {
+      final d = at(ang, rimHelix, floor);
+      rn.ops.add(rn.sphere(d * (floor + rise), rr));
+      if (floor >= rn.ground(d) - 0.2) break;
+      floor += rampGrade * arc;
+      ang += arc / rimHelix;
+    }
+    return f;
   }
 
   /// Un barranco en la región: una grieta de [ravineMinWidth]–

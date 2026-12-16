@@ -227,4 +227,41 @@ void main() {
       expect(DigOp.fromList(c.ops[i].toList()), c.ops[i]);
     }
   });
+
+  test('las entradas de ruido llevan rampas que se suben caminando', () {
+    // `cuevas_v2.md` §4.1: una rampa por piso del hoyo (hasta 3), desde
+    // el más hondo, en hélice por fuera del disco de la entrada.
+    var ramps = 0, ok = 0;
+    for (var a = 8; a < 16; a += 2) {
+      for (var b = 28; b < 40; b += 2) {
+        final big = DigCaves.bigOf(42, (0, a, b), _wetGround, _sea,
+            field: _field);
+        if (big.rimFloors.isEmpty) continue;
+        final cave = DigCaves.caveOf(42, (0, a, b), _wetGround, _sea,
+            field: _field)!;
+        for (final f in big.rimFloors) {
+          final i0 = big.ops
+              .indexWhere((o) => o.kind == DigOpKind.carve && o.center == f);
+          final chain = <DigOp>[big.ops[i0]];
+          for (var i = i0 + 1; i < big.ops.length; i++) {
+            final o = big.ops[i];
+            if (o.kind != DigOpKind.carve ||
+                o.radius != DigCaves.rampRadius ||
+                o.center.distanceTo(chain.last.center) > o.radius * 1.5) {
+              break;
+            }
+            chain.add(o);
+          }
+          // Arriba, en el pasto.
+          final top = chain.last.center;
+          expect(_ground(top.normalized()) - top.length, lessThan(1.5));
+          ramps++;
+          final (good, _) = _climb(cave.ops, chain);
+          if (good) ok++;
+        }
+      }
+    }
+    expect(ramps, greaterThan(10));
+    expect(ok / ramps, greaterThanOrEqualTo(0.9));
+  });
 }

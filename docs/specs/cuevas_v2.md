@@ -261,10 +261,27 @@ desde el fondo (semilla 42, 16 × 16 regiones,
 - **Resultado**: de 29 bajadas, **27 se suben caminando** hasta la sala
   del medio y nadie cae. En las otras 2, la bajada se junta con otro
   túnel de la red (cae 1–3 u en él), que también lleva a la sala.
+- **Rampas de las entradas de ruido** (§13.7; `_rimRamps`). El hoyo
+  tiene la forma que dé el ruido, a menudo un pozo:
+  - En cada columna abierta al cielo (cada 2 u, a ≤ 8 u del centro) se
+    busca el primer piso bajo el aire, que es donde cae quien cae.
+  - Del piso más hondo sale una rampa; otra por cada piso que quede a
+    más de 2 u de los que ya tienen, hasta 3 (`rimMost`). Ninguna para
+    un hoyo de menos de 1 u.
+  - Cada rampa va a nivel hasta 13 u del centro (`rimHelix`, por fuera
+    del disco de la entrada) y sube en hélice al 0,4 por la roca hasta
+    el pasto, junto al hoyo.
+  - Lleva sus puentes como las de la red. Donde cruza un barranco, un
+    arco aparte va después del barranco y antes de la rampa, y lo cruza
+    cerca de arriba. Antes se caía 16 u.
+  - Medido (418 entradas): 581 rampas, **572 se suben caminando**
+    (98 %). El 83 % de las columnas abiertas caen al piso de alguna
+    rampa (±1,5 u); con una sola rampa, la mitad. En 3 rampas el
+    viajero todavía cae 2,6–11 u.
 - **Queda sin resolver**: un bolsillo de ruido suelto, sin túnel ni
   entrada que llegue, se sale con «volver a la fogata» (P,
-  `volver_a_la_fogata.md`) o picando. Las entradas de ruido de §13.7
-  tienen la forma que dé el ruido (a veces un pozo) y no llevan rampa.
+  `volver_a_la_fogata.md`) o picando; también el 17 % de los pisos de
+  las entradas que no tienen rampa propia.
 - Cambia los mundos ya generados (la misma semilla da cuevas algo
   distintas): aceptado, todavía no hay jugadores. Lo picado guardado se
   sigue aplicando encima.
