@@ -3068,8 +3068,11 @@ class WorldGame {
     // Perspectiva aérea: de día verde-cian claro (capas de colinas que se
     // pierden en turquesa); al atardecer azul lavanda (la referencia: lo
     // cercano dorado, las montañas lejanas en azul).
+    // Un poco más azul (0,5; 0,78; 0,55 → 0,46; 0,74; 0,66): del lado
+    // contrario al sol la neblina queda azulada y hacia el sol la enciende
+    // el brillo dorado (`iluminacion.md` §3).
     var air = _sky.skyHorizon * 0.45 +
-        (vm.Vector3(0.5, 0.78, 0.55) * (1 - golden) +
+        (vm.Vector3(0.46, 0.74, 0.66) * (1 - golden) +
                 vm.Vector3(0.6, 0.66, 0.9) * golden) *
             (0.55 * day) +
         // De noche, neblina azul verdosa en lo lejano y lo bajo
@@ -3116,12 +3119,22 @@ class WorldGame {
     // Hacia el sol la neblina se enciende (aire dorado de contraluz).
     final sky = 0.25 * open;
     if (_differs(fog.skyColorInfluence, sky)) fog.skyColorInfluence = sky;
-    final scatter = (0.28 + 0.3 * golden) *
+    // Más fuerte (0,28 → 0,34) y más ancho (exponente 8 → 3: a 60° del sol
+    // todavía un 12 %): el aire dorado abarca medio cielo hacia el sol
+    // (`iluminacion.md` §3).
+    final scatter = (0.34 + 0.3 * golden) *
         open *
         (1 - 0.8 * gloom) *
         thin;
     if (_differs(fog.sunInScatter, scatter)) fog.sunInScatter = scatter;
+    if (fog.sunInScatterExponent != sunScatterExponent) {
+      fog.sunInScatterExponent = sunScatterExponent;
+    }
   }
+
+  /// Ancho del brillo del sol en la neblina (`pow(cos, e)`; el motor trae
+  /// 8, `iluminacion.md` §3).
+  static const sunScatterExponent = 3.0;
 
   /// `--neblina-plana`: la neblina pareja de antes (comparar en fotos).
   static bool flatHaze = false;
