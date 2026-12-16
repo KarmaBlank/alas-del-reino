@@ -61,6 +61,7 @@ import '../../vegetation/presentation/lily_pad_layer.dart';
 import '../data/camp_store.dart';
 import '../domain/local_lights.dart';
 import '../domain/night.dart';
+import '../domain/fire_recall.dart';
 import '../domain/respawn.dart';
 import 'planted_trees_view.dart';
 import '../domain/test_kit.dart';
@@ -281,6 +282,34 @@ class CampController implements InventoryUiModel {
 
   /// 0..1: negro al dormir (§9.3).
   final ValueNotifier<double> sleepFade = ValueNotifier(0);
+
+  // ── Volver a la fogata (`volver_a_la_fogata.md`) ───────────────────
+
+  /// El cartel de la habilidad en el HUD (zona E), o null.
+  final ValueNotifier<String?> recallHint = ValueNotifier(null);
+
+  /// Los textos (español; inglés cuando haya idioma, slang).
+  static const recallText = FireRecallText('es');
+
+  final FireRecall _recall = FireRecall();
+
+  /// Las fogatas usadas (a menos de [usedReach] u), la última manda.
+  RespawnBook _usedFires = RespawnBook();
+
+  /// Adónde lleva [game.respawn] al llegar (null: lo de siempre).
+  (vm.Vector3, vm.Vector3)? _recallTo;
+
+  /// Al llegar sin fogata usada: el punto de inicio (ni fogata fijada ni
+  /// lecho).
+  bool _recallStart = false;
+
+  /// El velo al llegar (s desde que llegó; -1 sin velo).
+  double _recallFadeT = -1;
+  double _usedAt = 0;
+
+  /// A esta distancia (u) de una fogata cuenta como usada.
+  static const usedReach = 2.5;
+  static const _recallFadeOut = 0.8;
 
   bool _playerDirty = false;
   double _playerSaveAt = 0;
@@ -736,6 +765,8 @@ class CampController implements InventoryUiModel {
     }
     _loadExtras(coop.session == null ? d : null);
     _respawn = RespawnBook.fromJson(_store.loadRespawn(seed));
+    _usedFires = RespawnBook.fromJson(
+        _store.readJson(['mundos', '$seed', 'fogatas_usadas.json'])?['puntos']);
     _attachTools();
   }
 
@@ -847,6 +878,7 @@ class CampController implements InventoryUiModel {
       hudVisible,
       barDimmed,
       sleepFade,
+      recallHint,
     ]) {
       n.dispose();
     }
@@ -916,6 +948,7 @@ class CampController implements InventoryUiModel {
     _updatePlacing();
     _updateTools(dt);
     _updateSleep(dt);
+    _updateRecall(dt);
     _updatePrompt();
     _updateToasts();
     if (lootFeed.entries.isNotEmpty) {
@@ -2440,8 +2473,106 @@ class CampController implements InventoryUiModel {
     }
   }
 
+  /// P: empieza a volver a la fogata (`volver_a_la_fogata.md`).
+  void startRecall() {
+    final rider = game.localState.rider;
+    final r = _recall.start(
+      at: rider.position,
+      health: game.health.value,
+      grounded: rider.isGrounded && !rider.inWater,
+      mounted: game.birdBusy || game.onCreature,
+    );
+    switch (r) {
+      case RecallStart.ok:
+      case RecallStart.already:
+        break;
+      case RecallStart.cooling:
+        _toast(recallText.cooling(_recall.cooldownLeft));
+      case RecallStart.mounted:
+        _toast(recallText.mounted);
+      case RecallStart.notGrounded:
+        _toast(recallText.notGrounded);
+    }
+  }
+
+  void _updateRecall(double dt) {
+    final rider = game.localState.rider;
+    // La fogata usada: cerca de una, cada medio segundo (§1).
+    _usedAt -= dt;
+    if (_usedAt <= 0) {
+      _usedAt = 0.5;
+      _noteUsedFire(rider.position);
+    }
+    final ev = _recall.step(dt, at: rider.position, health: game.health.value);
+    switch (ev) {
+      case RecallEvent.none:
+        break;
+      case RecallEvent.movedAway:
+        _toast(recallText.movedAway);
+      case RecallEvent.hurt:
+        _toast(recallText.hurt);
+      case RecallEvent.arrive:
+        _arrive();
+    }
+    if (_recall.channeling) {
+      game.whiteout.value = _recall.glow;
+    } else if (_recallFadeT >= 0) {
+      _recallFadeT += dt;
+      final k = 1 - _recallFadeT / _recallFadeOut;
+      game.whiteout.value = k.clamp(0.0, 1.0);
+      if (k <= 0) _recallFadeT = -1;
+    } else if (ev == RecallEvent.movedAway || ev == RecallEvent.hurt) {
+      game.whiteout.value = 0;
+    }
+    final String? hint;
+    if (_recall.channeling) {
+      hint = recallText.channeling(_recall.channelLeft);
+    } else if (_recall.ready && game.deepCave > 0.5) {
+      // Hondo en la cueva, donde más se necesita (§1).
+      hint = recallText.prompt;
+    } else {
+      hint = null;
+    }
+    if (recallHint.value != hint) recallHint.value = hint;
+  }
+
+  void _noteUsedFire(vm.Vector3 me) {
+    for (final p in _world.placed.values) {
+      if (p.type != Items.fogata || p.position.distanceTo(me) > usedReach) {
+        continue;
+      }
+      final cur = _usedFires.current(_world.placed.containsKey);
+      if (cur?.placeId == p.id) return;
+      _usedFires.set(RespawnSpot(p.id, p.type, p.position, p.up));
+      final seed = _seed;
+      if (seed != null) {
+        _store.writeJson(['mundos', '$seed', 'fogatas_usadas.json'],
+            {'version': 1, 'puntos': _usedFires.toJson()});
+      }
+      return;
+    }
+  }
+
+  void _arrive() {
+    final s = _usedFires.current(_world.placed.containsKey);
+    if (s != null) {
+      final (t1, _) = tangentFrame(s.up);
+      _recallTo = (s.position + t1 * 0.45, s.position);
+    } else {
+      _recallStart = true;
+    }
+    game.respawn();
+    _recallTo = null;
+    _recallStart = false;
+    _recallFadeT = 0;
+    game.whiteout.value = 1;
+    _toast(s != null ? recallText.arrivedFire : recallText.arrivedStart);
+  }
+
   /// Dónde se reaparece (lo pide el juego al reaparecer).
   (vm.Vector3, vm.Vector3)? _spawnSpot() {
+    if (_recallStart) return null;
+    if (_recallTo case final to?) return to;
     final s = _respawn.current(_world.placed.containsKey);
     if (s == null) return null;
     final (t1, _) = tangentFrame(s.up);

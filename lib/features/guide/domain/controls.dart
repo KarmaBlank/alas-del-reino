@@ -175,6 +175,7 @@ const List<(String, List<(String, String)>)> controlSections = [
       ('F10', 'ocultar la barra'),
       ('Shift+T', 'adelantar una hora'),
       ('Shift+R', 'reaparecer'),
+      ('P', 'volver a la fogata (3 s quieto)'),
       ('Shift+B', 'otra ave'),
     ],
   ),

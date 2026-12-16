@@ -1552,6 +1552,11 @@ class _WorldPageState extends State<WorldPage> {
     if (key == LogicalKeyboardKey.keyR && _combat.cycleSpell(shift ? -1 : 1)) {
       return KeyEventResult.handled;
     }
+    // P: volver a la fogata (`volver_a_la_fogata.md`).
+    if (key == LogicalKeyboardKey.keyP && !shift) {
+      _camp.startRecall();
+      return KeyEventResult.handled;
+    }
     if (key == LogicalKeyboardKey.keyR && shift) {
       _game.respawn();
       return KeyEventResult.handled;
@@ -2258,6 +2263,19 @@ class _WorldPageState extends State<WorldPage> {
                         const SizedBox(height: 8),
                         FarmHintView(controller: _farm),
                         DigHintView(controller: _dig),
+                        // Volver a la fogata (`volver_a_la_fogata.md`).
+                        ValueListenableBuilder<String?>(
+                          valueListenable: _camp.recallHint,
+                          builder: (context, text, _) => AnimatedSwitcher(
+                            duration: UiMotion.quick,
+                            child: text == null
+                                ? const SizedBox.shrink()
+                                : UiPrompt(text,
+                                    key: ValueKey(text.startsWith('P')
+                                        ? 'p'
+                                        : 'canal')),
+                          ),
+                        ),
                       ],
                     ],
                   ),
