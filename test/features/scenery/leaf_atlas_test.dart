@@ -34,27 +34,38 @@ void main() {
       }
     });
 
-    test('hojas sueltas (§3.9): 8 casillas, rectángulo ajustado y bien lleno', () {
+    test('hojas sueltas (§3.9): 8 casillas, hexágono ajustado y bien lleno', () {
       expect(a.leafVariants, 8);
       final cell = a.size ~/ a.tiles;
+      bool inside(List<Vector2> poly, Vector2 p) {
+        for (var k = 0; k < poly.length; k++) {
+          final e = poly[(k + 1) % poly.length] - poly[k];
+          if (e.cross(p - poly[k]) < -1e-9) return false;
+        }
+        return true;
+      }
+
       for (var i = 0; i < a.leafVariants; i++) {
         final v = a.leafTile(i);
-        final r = a.outlines[v];
-        expect(r, hasLength(4));
+        final poly = a.outlines[v];
+        expect(poly, hasLength(outlineSides));
         var on = 0, out = 0;
         for (var y = 0; y < cell; y++) {
           for (var x = 0; x < cell; x++) {
             final o = (((v ~/ a.tiles) * cell + y) * a.size + (v % a.tiles) * cell + x) * 4;
             if (a.rgba[o + 3] < 128) continue;
-            final u = (x + 0.5) / cell, w = (y + 0.5) / cell;
-            if (u < r[0].x || u > r[2].x || w < r[0].y || w > r[2].y) out++;
+            if (!inside(poly, Vector2((x + 0.5) / cell, (y + 0.5) / cell))) out++;
             on++;
           }
         }
-        expect(out, 0, reason: 'hoja $i fuera de su quad');
-        final area = (r[2].x - r[0].x) * (r[2].y - r[0].y);
-        // El quad pinta poco hueco: la hoja cubre al menos el 40 %.
-        expect(on / (cell * cell) / area, greaterThan(0.4), reason: 'hoja $i');
+        expect(out, 0, reason: 'hoja $i fuera de su hexágono');
+        var area = 0.0;
+        for (var k = 0; k < poly.length; k++) {
+          area += poly[k].cross(poly[(k + 1) % poly.length]);
+        }
+        area = area.abs() / 2;
+        // El hexágono pinta poco hueco: la hoja cubre al menos el 50 %.
+        expect(on / (cell * cell) / area, greaterThan(0.5), reason: 'hoja $i');
       }
     });
 

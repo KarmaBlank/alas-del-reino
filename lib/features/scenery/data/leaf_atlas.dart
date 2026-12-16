@@ -399,21 +399,10 @@ ClumpAtlas buildClumpAtlas(LeafKind kind,
       rgba[o + 3] = (a * 255).round().clamp(0, 255);
     }
     if (single) {
-      // Rectángulo ajustado a la hoja (el quad de §3.9), con el borde del
-      // SDF de afuera.
-      final pad = (sdfOutside + 1) / cell;
-      var x0 = 1.0, x1 = 0.0, y0 = 1.0, y1 = 0.0;
-      for (final p in pts) {
-        x0 = math.min(x0, p.x);
-        x1 = math.max(x1, p.x);
-        y0 = math.min(y0, p.y);
-        y1 = math.max(y1, p.y);
-      }
-      x0 = math.max(0, x0 - pad);
-      y0 = math.max(0, y0 - pad);
-      x1 = math.min(1, x1 + pad);
-      y1 = math.min(1, y1 + pad);
-      outlines.add([Vector2(x0, y0), Vector2(x1, y0), Vector2(x1, y1), Vector2(x0, y1)]);
+      // Hexágono ajustado a la hoja (§3.9), con el borde del SDF de
+      // afuera: pinta ~30 % menos hueco que el rectángulo (4 triángulos
+      // en vez de 2; manda el sobredibujo).
+      outlines.add(enclosingPolygon(pts, outlineSides, pad: (sdfOutside + 1) / cell));
     } else {
       outlines.add(enclosingPolygon(pts, outlineSides, pad: 1.5 / cell));
     }

@@ -468,7 +468,9 @@ List<bool> _straighten(List<Vector3> p) {
 /// (§26.5: un plano de canto se desvanece).
 TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
     {SkeletonParams? params, int planes0 = 54, int planes1 = 20,
-    double size0 = 1.45, double size1 = 2.6, int singleLeaves = maxSingleLeaves}) {
+    double size0 = 1.45, double size1 = 2.6, int singleLeaves = maxSingleLeaves,
+    double backing = backingShare, double leavesPerClump = leavesPerClumpDefault,
+    double fillSpacing = 0.45, int maxClumps0 = 1 << 30}) {
   final s = params ?? SkeletonParams.oakCards;
   final sk = growSkeleton(s, seed);
   final nodes = sk.nodes;
@@ -507,7 +509,10 @@ TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
     _wood(b, sk, parts, woodBudget,
         roots: roots, trunkSides: trunkSides, keep: woodBudget > 50 ? reach : const {});
     final start = b.triangleCount * 3;
-    final room = (budgetOf(planes) - b.triangleCount) ~/ (outlineSides - 2);
+    // Tope de matas: el de triángulos y, en el LOD0, el del sobredibujo
+    // (§4 de vegetacion_matematica.md).
+    final room = math.min((budgetOf(planes) - b.triangleCount) ~/ (outlineSides - 2),
+        planes == planes0 ? maxClumps0 : 1 << 30);
     // Se guardan unas matas para tapar los huecos vistos de costado.
     final fillers = room >= 30 ? 6 : 3;
     // Cada plano: dónde, hacia dónde mira, ancho, tinte y cuánto da afuera.
@@ -581,7 +586,7 @@ TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
       for (var k = 1; k < pool.length; k++) {
         if (dist[k] > dist[best]) best = k;
       }
-      if (dist[best] < small * 0.45) break; // ya está tupido
+      if (dist[best] < small * fillSpacing) break; // ya está tupido
       final p = pool[best];
       final radial = Vector3(p.x, 0, p.z)..normalize();
       final d = (radial + Vector3(0, 0.35, 0) +
@@ -645,7 +650,13 @@ TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
           bestAt - bestView * (size * 0.6), size * 0.8));
     }
 
+    final withLeaves = leaves > 0;
     for (final (at, d, size0, tint, outward, hub, hubR) in anchors) {
+      // Con hojas sueltas, una parte de las matas queda de fondo (no se
+      // funde de cerca, §3.9).
+      final mark = withLeaves && rng.nextDouble() < backing
+          ? SurfaceMark.cardBacking
+          : SurfaceMark.cardLeaves;
       // Filtro de entrada (§26.5): un caminante mira horizontal ±15°;
       // un plano que mira casi al cielo o al suelo se le ve de canto desde
       // todos lados. La normal queda a ≤ 48° de la horizontal.
@@ -701,7 +712,7 @@ TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
             final s = ((e - 0.35) / 0.65).clamp(0.0, 1.0);
             final ao = (0.55 + 0.45 * s * s * (3 - 2 * s)) *
                 (0.78 + 0.22 * (env.y * 0.5 + 0.5));
-            return b.vertex(p, env, c * ao, SurfaceMark.cardLeaves, u: a.x, v: a.y);
+            return b.vertex(p, env, c * ao, mark, u: a.x, v: a.y);
           }(),
       ];
       for (var j = 1; j + 1 < ids.length; j++) {
@@ -725,7 +736,8 @@ TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
         for (final (at, d, w, _, _, hub, _) in anchors)
           (at - d * (w * 0.3), ((at - hub)..normalize()), w),
       ];
-      _singleLeaves(b, sk, masses, atlas, rng, center, radii, leaves, twigs);
+      _singleLeaves(b, sk, masses, atlas, rng, center, radii, leaves, twigs,
+          leavesPerClump);
       parts.add(TreePart('hojas', ls, b.triangleCount * 3));
       leafFaces = b.triangleCount - ls ~/ 3;
     }
@@ -744,8 +756,15 @@ TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
 }
 
 /// Tope de hojas sueltas por árbol (§3.9): lo manda el sobredibujo de la
-/// copa a 12 u (≤ 2,5×), medido en el render aislado.
-const maxSingleLeaves = 1100;
+/// copa a 12 u (≤ 2,5×), medido en el render aislado (con 30 % de matas
+/// de fondo da ~2,6×; con 800 hojas, ~2,9×).
+const maxSingleLeaves = 600;
+
+/// Parte de las matas que queda de fondo detrás de las hojas sueltas.
+const backingShare = 0.3;
+
+/// Hojas por ramita de una mata de 1,45.
+const leavesPerClumpDefault = 8.0;
 
 /// Hojas sueltas del LOD0 (`vegetacion_matematica.md` §3.9): un quad por
 /// hoja con una hoja del atlas, nacida en su ramita (el último 1,2 u de
@@ -756,7 +775,7 @@ const maxSingleLeaves = 1100;
 /// envolvente de su masa.
 void _singleLeaves(MeshBuilder b, Skeleton sk, List<CrownMass> masses,
     ClumpAtlas atlas, math.Random rng, Vector3 center, Vector3 radii, int most,
-    List<(Vector3, Vector3, double)> twigs) {
+    List<(Vector3, Vector3, double)> twigs, double perClump) {
   final nodes = sk.nodes;
   final up = Vector3(0, 1, 0);
   final faces = <(int, int, int)>[];
@@ -803,7 +822,7 @@ void _singleLeaves(MeshBuilder b, Skeleton sk, List<CrownMass> masses,
     final dir = (out + Vector3((rng.nextDouble() - 0.5) * 0.4,
             (rng.nextDouble() - 0.5) * 0.3 + 0.15, (rng.nextDouble() - 0.5) * 0.4))
       ..normalize();
-    final count = math.max(6, (16 * (w / 1.45) * (w / 1.45)).round());
+    final count = math.max(3, (perClump * (w / 1.45) * (w / 1.45)).round());
     final len = w * 0.7;
     final p1 = dir.cross(dir.y.abs() < 0.9 ? up : Vector3(1, 0, 0))..normalize();
     final p2 = dir.cross(p1);

@@ -140,7 +140,7 @@ void _bakeFrame(PlantVariant plant, Vector3 dir, int frame, Uint8List color,
     if ((m.colors[a * 4 + 3] - SurfaceMark.singleLeaf).abs() < 0.005) continue;
     // Tarjeta de hojas: se recorta como en el shader.
     final leaf = (m.colors[a * 4 + 3] - SurfaceMark.leaves).abs() < 0.01;
-    final card = (m.colors[a * 4 + 3] - SurfaceMark.cardLeaves).abs() < 0.01;
+    final card = SurfaceMark.isCard(m.colors[a * 4 + 3]);
     var cut = 0;
     if (card) {
       final pa = m.position(a);
@@ -203,7 +203,7 @@ void _bakeFrame(PlantVariant plant, Vector3 dir, int frame, Uint8List color,
           hits++;
           final a = idx[t], b = idx[t + 1], e = idx[t + 2];
           final w1 = bu[k], w2 = bv[k], w0 = 1 - w1 - w2;
-          final card = (m.colors[a * 4 + 3] - SurfaceMark.cardLeaves).abs() < 0.01;
+          final card = SurfaceMark.isCard(m.colors[a * 4 + 3]);
           final tu = w0 * uv[a * 2] + w1 * uv[b * 2] + w2 * uv[e * 2];
           final tv = w0 * uv[a * 2 + 1] + w1 * uv[b * 2 + 1] + w2 * uv[e * 2 + 1];
           for (var ch = 0; ch < 3; ch++) {

@@ -38,12 +38,12 @@ void main() {
         if (k.isTree) {
           // §25: el pino de mechones, hasta 3 000 (denso abajo).
           // vegetacion_matematica.md §3.9: el roble suma sus hojas sueltas
-          // (2 triángulos y su cara de atrás cada una), que tienen tope
+          // (hexágono: 4 triángulos y su cara de atrás cada una), con tope
           // propio por sobredibujo.
           expect(p.lod0.triangleCount,
               lessThanOrEqualTo(k == PlantKind.pine
                   ? 3000
-                  : 2500 + (k == PlantKind.oak ? 4 * maxSingleLeaves : 0)),
+                  : 2500 + (k == PlantKind.oak ? 8 * maxSingleLeaves : 0)),
               reason: k.name);
           // §18: faldas y domos suman triángulos (no píxeles).
           expect(p.lod1.triangleCount, lessThanOrEqualTo(420), reason: k.name);

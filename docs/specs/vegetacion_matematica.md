@@ -246,16 +246,19 @@ luz. Lush».
      casillas 0–3 son las matas, a la misma resolución que antes).
    - Son 8 variantes por especie. Llevan los lóbulos, el nervio más
      oscuro y el borde claro (+22 %), y el mismo SDF.
-   - El quad sigue el eje de la hoja, ajustado a su contorno más el
-     borde del SDF, para pintar poco hueco (test: la hoja cubre ≥ 40 %
-     del quad y nada queda afuera).
+   - El plano es un **hexágono** (4 triángulos) ajustado a la hoja más
+     el borde del SDF, orientado por el eje de la hoja. Con el rectángulo
+     (2 triángulos) la hoja cubría ~45 % y el sobredibujo era ~1/3 más
+     alto: manda el sobredibujo, no el triángulo. Test: la hoja cubre
+     ≥ 50 % del hexágono y nada queda afuera.
 2. **Cada hoja nace en su ramita:**
    - Va por las puntas del esqueleto (el último 1,2 u de cada rama
      terminal), una cada 0,14 u, y gira de a 137,5° alrededor de la
      ramita.
    - Y por una **ramita por mata**: donde va cada mata de §3.4 sale una
      ramita hacia afuera de su masa (largo 0,7 del ancho de la mata) con
-     ~16 hojas en filotaxis de Vogel. Sin esto, con solo las puntas del
+     8 hojas (en una mata de 1,45; escala con su área) en filotaxis de
+     Vogel. Sin esto, con solo las puntas del
      esqueleto, la copa quedaba rala (foto de la etapa 6, primera
      versión): las puntas son pocas.
    - El pecíolo sale a ~50° y la lámina se abre hacia afuera de la masa
@@ -280,26 +283,43 @@ luz. Lush».
    - las hojas se quedan con cobertura w;
    - las matas, con la trama complementaria −(1 − w);
    - lo que llega a 0 se colapsa en el vértice y no cuesta píxeles.
+   - **Matas de fondo** (`SurfaceMark.cardBacking`, 0,86): el 30 % de
+     las matas (al azar por semilla) no se funde y queda detrás de las
+     hojas. Tapa los huecos entre hojas con verde de hondura sin pagar
+     una hoja por cada hueco. De lejos se ven igual que las demás matas.
 
    Los pinos, el LOD1 y el impostor no cambian: el horneado del
-   impostor salta las hojas sueltas (versión 6).
+   impostor salta las hojas sueltas (versión 7).
    La foto del «antes» se saca con `--sin-hojas-sueltas` (banda bajo 0:
    solo matas).
-7. **Cantidad:** la manda el sobredibujo, no el triángulo. Tope
-   `maxSingleLeaves` = 1 100 por roble (2 200 triángulos más la cara de
-   atrás por índices; no cuentan en el tope de caras del LOD0; el test
-   de plantas le da al roble 2 500 + 4·1 100). Cuidado: esos vértices
-   corren el shader en todo roble LOD0 (< 38 u) aunque estén colapsados
-   lejos de la banda. La meta
-   es **≤ 2,5×** de sobredibujo de la copa a 12 u, medido en el render
-   aislado.
+7. **Cantidad:** la manda el sobredibujo, no el triángulo.
+   - Tope `maxSingleLeaves` = 600 por roble: 2 400 triángulos, más la
+     cara de atrás por índices. No cuentan en el tope de caras del LOD0;
+     el test de plantas le da al roble 2 500 + 8·600.
+   - Cuidado: esos vértices corren el shader en todo roble LOD0 (< 38 u)
+     aunque estén colapsados lejos de la banda.
+   - La meta es **≤ 2,5×** de sobredibujo de la copa a 12 u, medido en
+     el render aislado. Se cuentan los fragmentos de UNA cara por plano
+     (la GPU descarta la de atrás) sobre los píxeles de copa, promedio
+     de 0°, 90° y 180°.
 
-   **Medido (2026-12-15, render aislado, de frente):** hojas sueltas
-   6,9×, matas 6,0× (antes de §3.9 también ~6–7×). **No cumple la meta
-   de 2,5× ninguna de las dos.** Bajar a ~400 hojas la cumpliría, pero la
-   copa queda rala. Lo que decide es el ms de GPU de la toma del bosque
-   contra main (§4): las hojas solo se dibujan a < 9 u en Media, donde
-   hay pocos árboles.
+   **Barrido (2026-12-15, semillas 1 y 2):**
+
+   | Variante | Cerca (hojas + fondo) | Silueta cerca / matas |
+   |---|---|---|
+   | 1 100 hojas, cuadrado, sin fondo | 3,5× | 1,0 |
+   | 800 hojas, hexágono, 25 % fondo | 2,7–2,9× | 1,0–1,06 |
+   | **600 hojas, hexágono, 30 % fondo (elegido)** | **2,55–2,65×** | 0,92–0,95 |
+   | 500 hojas, hexágono, 25 % fondo | 2,3–2,5× | 0,82–0,89 |
+
+   - Las matas solas (media distancia) dan **2,9–3,0×**: no cumplen.
+   - Bajar las matas del LOD0 a 80 baja a 2,75–2,85×, pero pierde 5 %
+     de silueta. El sobredibujo por píxel casi no cambia: viene del
+     encime que da el volumen.
+   - Matas más tupidas en el atlas (22–27 hojas en vez de 15–20) bajan
+     solo 0,1× y cambian el look aprobado: descartado.
+   - Lo que decide es el ms de GPU de la toma del bosque contra main
+     (§4). Sin medir todavía: la pantalla estaba ocupada.
 
 ### 3.10 Matas que miran a la cámara (media distancia) — Borrador
 
@@ -335,7 +355,8 @@ GPU que main** y no más CPU (p95 y p99 del cuadro).
 | Hojas sueltas (§3.9): fundido hojas → matas (`leaf_band`) | 7–9 u | 13–16 u |
 | LOD0 → LOD1 (`lod_band`, todos los árboles) | 30–38 u | 30–38 u |
 | LOD1 → impostor (`treeOutStart/End`) | 80–92 u | 80–92 u |
-| Sobredibujo de la copa a 12 u (LOD0) | ≤ 2,5× | ≤ 2,5× |
+| Sobredibujo de la copa a 12 u (LOD0; medido: cerca 2,6×, matas 3,0×) | ≤ 2,5× | ≤ 2,5× |
+| Hojas sueltas por roble / matas de fondo | 600 / 30 % | 600 / 30 % |
 
 - **Pendiente:** el impostor a 70–82 u en Media pide distancias por
   calidad en `scenery_placement.dart`, que hoy son constantes.

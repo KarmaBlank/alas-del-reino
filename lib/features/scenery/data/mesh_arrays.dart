@@ -36,6 +36,14 @@ abstract final class SurfaceMark {
   /// Hoja suelta de cerca (`vegetacion_matematica.md` §3.9): un quad con
   /// una hoja del atlas; mismo camino del shader que [cardLeaves].
   static const singleLeaf = 0.83;
+
+  /// Mata de fondo (§3.9): la parte de las matas que se queda detrás de
+  /// las hojas sueltas de cerca, para que la copa no se vea rala.
+  static const cardBacking = 0.86;
+
+  /// Si la marca [a] es de un plano de atlas (mata, mata de fondo u hoja
+  /// suelta): el mismo corte del shader (0,8–0,875).
+  static bool isCard(double a) => a > 0.8 && a < 0.875;
   static const stone = 0.6;
   static const bark = 0.3;
 }
