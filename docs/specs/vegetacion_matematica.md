@@ -15,6 +15,7 @@ Estado por parte (el dueño aprueba cada etapa con foto):
 | §3.12 Ramitas: las hojas nacen de las ramas | **Aprobado** (2026-12-17, el dueño) |
 | §3.11 Pino, etapa 1: aguja y fronda | **Borrador** (foto pendiente de aprobación) |
 | §3.14 Arbusto de rosetas | **Borrador** (etapas 1–3; en pausa tras un interruptor) |
+| §3.15 Prototipo Wind Waker | **Borrador** (etapas 1–5 tras `ALAS_ESTILO_WW`) |
 | Rocas, flores (§8) | **Borrador** (sin empezar) |
 
 Esta spec reemplaza a `scenery_v2.md` §26, que quedó como puntero.
@@ -744,6 +745,67 @@ con LOD desde el principio.
 ![](../art/vegetacion/arbusto_etapa1_roseta.png)
 ![](../art/vegetacion/arbusto_etapa2.png)
 ![](../art/vegetacion/arbusto_etapa3_juego.png)
+### 3.15 Prototipo estilo Wind Waker HD — Borrador (2026-12-16)
+
+Pedido del dueño: «Wind Waker HD tal cual» (menos el agua). Se busca
+vegetación de pocos cientos de triángulos, sin hojas sueltas, con el
+detalle en la silueta y en un corte de luz duro. Va detrás de un
+interruptor y el dueño elige mirando las fotos. Código:
+`ww_flora.dart`.
+
+- **Interruptor**: `ALAS_ESTILO_WW=1` en el entorno (`wwStyle`). Se lee en
+  cada isolate, así que el mismo ejecutable saca las fotos de los dos
+  estilos. Apagado, nada cambia.
+- **Etapa 1, atlas de cuchillas** (`buildWwAtlas`, SDF analítico, sin
+  pintar). Cada cuchilla tiene:
+  - un nervio curvo (`bend·t²` a un costado);
+  - un ancho que sube rápido desde la raíz (40 % → 100 % en el primer
+    22 %) y baja a la punta (`(1−t)^0,85`).
+  Tres tonos de corte duro: claro (0,62/0,8/0,34) del lado del nervio
+  que mira al sol, medio (0,33/0,56/0,26) del otro lado, y una sombra fría
+  (0,11/0,25/0,28) que cada cuchilla tira, corrida, sobre las de atrás.
+  El alfa es el SDF (0,5 en el borde), como §3.9. Casillas 0–3: abanico
+  radial de tres anillos (matas, §3.10). Casillas 4–7: rama de dos capas
+  de pares de cuchillas a lo largo de un tallo (frondas).
+- **Etapa 2, pino WW** (`buildWwPine`):
+  - 8 pisos de 11 → 7 frondas-tarjeta (3 × 3 vértices, en carpa) entre
+    0,4 y 0,92·H; la caída crece hacia arriba (cono empinado: de canto
+    se recortarían);
+  - cada fronda va en sombra fría junto al tronco y clara en la punta,
+    así los pisos se leen aparte; la cara de abajo es fría y oscura;
+  - punta: un manojo de 5 frondas paradas;
+  - tronco: cono de 6 caras, castaño;
+  - triángulos: 1238 / 662 (el actual: 1216).
+- **Etapa 3, roble WW** (`buildWwOak`):
+  - tronco corto (0,38·H) que se abre en 3–4 ramas gruesas;
+  - 5 masas gordas de matas de cuchillas que miran a la cámara (la del
+    medio, más alta y grande), cada una con un núcleo sólido; el festón
+    de la silueta lo dan las cuchillas del borde;
+  - triángulos: 876 / 444 (el actual: 5300 / 399).
+- **Etapa 4, arbusto WW** (`buildWwBush`): una o dos masas de 22 matas.
+  128 triángulos.
+- **Etapa 5, luz toon** (`scenery.fmat`, parámetro `toon_bands`): en las
+  hojas de plano (`g_card`), tres bandas de corte duro (borde de 0,03)
+  en lugar del degradé. Además, la sombra de esas hojas va 60 % hacia el
+  tinte frío del cel en vez del verde.
+
+![](../art/vegetacion/ww_etapa1_cuchillas.png)
+![](../art/vegetacion/ww_etapa2_pino.png)
+![](../art/vegetacion/ww_etapa3_roble_arbusto.png)
+![](../art/vegetacion/ww_etapa5_juego.png)
+
+**En el juego** (2026-12-16, Media, toma del bosque, ×1): main 4,77 ms,
+el actual 6,03 y WW 6,42. La segunda tanda salió con ruido (main 6,92)
+y no cuenta. WW tiene menos triángulos pero cuesta ~0,4 ms más que el
+actual: el gasto está en el relleno (tarjetas grandes con alfa
+superpuestas), no en la geometría. Si el dueño elige WW, lo siguiente es:
+- recortar las tarjetas al contorno de las cuchillas;
+- menos capas por fronda;
+- impostor y LOD1 más tempranos.
+Pendiente: los troncos salen grises oscuros (el `Bark()` del shader
+apaga el castaño).
+
+
 ## 4. Presupuesto y parámetros por calidad — Borrador
 
 **Piso del dueño:** GTX 1060, 8 GB, 1080p, calidad **Media**, 60 FPS. La

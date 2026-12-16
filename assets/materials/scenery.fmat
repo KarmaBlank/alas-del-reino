@@ -102,6 +102,7 @@ material {
     { type: sampler2D, name: clump_atlas, hint: default_white },
     // 1: las hojas de plano pintan su normal como color (`--normales-copa`).
     { type: float, name: debug_normals, default: 0.0 },
+    { type: float, name: toon_bands, default: 0.0 },
   ],
   instance_attributes: [
     { type: vec4, name: fade },
@@ -913,6 +914,15 @@ fragment {
       // lado y claro fuerte al sol.
       float ck = (0.22 + 1.15 * wrap * wrap) * mix(0.55, 1.0, cshadow) *
           material_params.cel_gain;
+      if (material_params.toon_bands > 0.5) {
+        // Prototipo WW (§3.15 de vegetacion_matematica.md): tres bandas
+        // con corte duro (sol, medio y sombra), borde de 0,03 contra el
+        // dentado.
+        float raw = wrap * mix(0.45, 1.0, cshadow);
+        float band = mix(0.0, 0.55, smoothstep(0.3, 0.33, raw)) +
+            0.45 * smoothstep(0.62, 0.65, raw);
+        ck = mix(0.3, 1.32, band) * material_params.cel_gain;
+      }
       float cloud = Shade();
       ck *= 1.0 - cloud * (1.1 - 0.5 * material_params.cel_mid);
       // Lima en la cara al sol (no por altura): lo que da de lleno al sol
@@ -986,7 +996,8 @@ fragment {
     // lavanda).
     // Hojas de plano: la sombra verde, no azul (con el tinte frío la copa
     // entera se iba a turquesa).
-    vec3 shadow_tint = mix(material_params.cel_shadow, vec3(0.86, 0.97, 0.8), g_card);
+    vec3 shadow_tint = mix(material_params.cel_shadow, vec3(0.86, 0.97, 0.8),
+                           g_card * (1.0 - 0.6 * material_params.toon_bands));
     vec3 tint = mix(vec3(1.0), shadow_tint,
                     material_params.cel * (1.0 - lit) * (1.0 - 0.5 * g_rock));
     highp vec3 color = r.direct_diffuse + r.direct_specular +

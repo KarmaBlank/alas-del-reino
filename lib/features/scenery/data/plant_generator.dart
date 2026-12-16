@@ -8,6 +8,7 @@ import 'leaf_atlas.dart';
 import 'leaf_geometry.dart';
 import 'mesh_arrays.dart';
 import 'tree_geometry.dart';
+import 'ww_flora.dart';
 
 /// Árboles y arbustos de la escenografía v2 (`scenery_v2.md` §2–§3).
 ///
@@ -151,6 +152,10 @@ List<PlantVariant> buildPlantVariants(int seed) => [
 
 /// Una variante de [kind] (determinista por [seed] y [variant]).
 PlantVariant buildPlant(PlantKind kind, int seed, int variant) {
+  if (wwStyle) {
+    final ww = _wwPlant(kind, seed, variant);
+    if (ww != null) return ww;
+  }
   if (kind == PlantKind.oak) return _cardOak(seed, variant);
   final rng = math.Random(seed * 31337 + kind.index * 7907 + variant * 613);
   final spec = _specFor(kind, rng, variant);
@@ -188,6 +193,38 @@ PlantVariant buildPlant(PlantKind kind, int seed, int variant) {
 
 /// El atlas de matas del roble: uno por proceso (es determinista).
 final ClumpAtlas oakClumpAtlas = buildClumpAtlas(LeafKind.oak);
+
+/// El atlas de las tarjetas y matas de la escenografía: el del roble, o
+/// el de cuchillas con el prototipo WW (§3.15).
+ClumpAtlas get sceneryAtlas => wwStyle ? wwAtlas : oakClumpAtlas;
+
+/// Roble, pino y mata redonda del prototipo WW (§3.15), con las medidas
+/// de su especie (colisión y reparto no cambian). Las demás, null.
+PlantVariant? _wwPlant(PlantKind kind, int seed, int variant) {
+  final m = measurePlant(kind, seed, variant);
+  final s = seed * 31 + variant;
+  final mesh = switch (kind) {
+    PlantKind.oak => buildWwOak(s, height: m.height),
+    PlantKind.pine => buildWwPine(s, height: m.height),
+    PlantKind.roundBush => buildWwBush(s, height: m.height),
+    _ => null,
+  };
+  if (mesh == null) return null;
+  final (center, radius) = _Grower._bounds(mesh.lod0);
+  return PlantVariant(
+    kind: kind,
+    lod0: mesh.lod0,
+    lod1: mesh.lod1,
+    height: m.height,
+    trunkRadius: m.trunkRadius,
+    crownCenter: m.crownCenter,
+    crownRadii: m.crownRadii,
+    boundsCenter: center,
+    // Media mata de más: las matas se abren en el shader.
+    boundsRadius: radius + 0.35 * m.height * (kind == PlantKind.pine ? 0.3 : 1),
+    berries: false,
+  );
+}
 
 int _oakSeed(int seed, int variant) => seed * 31 + variant * 7 + 3;
 

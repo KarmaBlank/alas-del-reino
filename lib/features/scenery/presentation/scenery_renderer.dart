@@ -22,6 +22,7 @@ import '../data/rock_variants.dart';
 import '../data/scenery_objects.dart';
 import '../data/scenery_placement.dart';
 import '../data/scenery_records.dart';
+import '../data/ww_flora.dart';
 import '../domain/scenery_obstacles.dart';
 import '../domain/scenery_presence.dart';
 import 'impostor_layer.dart';
@@ -214,7 +215,9 @@ class SceneryRenderer {
         ..setVec2('lod_band', vm.Vector2(lodStart, lodEnd))
         ..setTexture('clump_atlas', tex.gpuTexture,
             sampler: tex.sampledSampler)
-        ..setFloat('debug_normals', debugFacing ? 2 : (debugNormals ? 1 : 0));
+        ..setFloat('debug_normals', debugFacing ? 2 : (debugNormals ? 1 : 0))
+        // Bandas toon duras en las hojas (prototipo WW, §3.15).
+        ..setFloat('toon_bands', wwStyle ? 1 : 0);
       return m;
     }
 
@@ -247,7 +250,9 @@ class SceneryRenderer {
     // en la de un nivel.
     final bushPlants = assets.plants.sublist(treePrototypeCount);
     // PlantKind.roundBush es la primera de las matas; -1: interruptor apagado.
-    const rosette = rosetteBushInGame ? 0 : -1;
+    // Con el prototipo WW (§3.15) la mata redonda también va en esta capa
+    // (dos niveles), con el atlas de cuchillas.
+    final rosette = rosetteBushInGame || wwStyle ? 0 : -1;
     final bushes = InstanceLayer(
       await material(-2, -1),
       [for (var i = 0; i < bushPlants.length; i++) i == rosette ? null : bushPlants[i]],
@@ -256,7 +261,8 @@ class SceneryRenderer {
       firstPrototype: treePrototypeCount,
     );
     final rosetteBushes = InstanceLayer(
-      await material(bushLodStart, bushLodEnd, atlas: rosettes),
+      await material(bushLodStart, bushLodEnd,
+          atlas: wwStyle ? clumps : rosettes),
       [for (var i = 0; i < bushPlants.length; i++) i == rosette ? bushPlants[i] : null],
       name: 'rosettes',
       firstPrototype: treePrototypeCount,
@@ -807,7 +813,7 @@ _Assets _buildAssets(int seed) {
       for (final p in plants)
         if (p.kind.isTree) p,
     ]),
-    clumps: (rgba: oakClumpAtlas.rgba, size: oakClumpAtlas.size),
+    clumps: (rgba: sceneryAtlas.rgba, size: sceneryAtlas.size),
     // El atlas del arbusto de rosetas (§3.14 de vegetacion_matematica.md).
     rosettes: (rgba: rosetteClumpAtlas.rgba, size: rosetteClumpAtlas.size),
     measures: [

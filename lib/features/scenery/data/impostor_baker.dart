@@ -120,7 +120,7 @@ void _bakeFrame(PlantVariant plant, Vector3 dir, int frame, Uint8List color,
   final d = dir.normalized();
   // Las matas que miran a la cámara (§3.10 de vegetacion_matematica.md),
   // abiertas hacia esta vista como en el shader.
-  final m = expandBillboards(plant.lod0, d, oakClumpAtlas.tiles);
+  final m = expandBillboards(plant.lod0, d, sceneryAtlas.tiles);
   final (right, up) = impostorAxes(d);
   final n = m.vertexCount;
   final sx = Float64List(n), sy = Float64List(n), sz = Float64List(n);
@@ -366,7 +366,7 @@ bool _softenPass(Float64List px, int frame, {required bool smooth}) {
 /// Canal [ch] del atlas de matas del roble en (u, v) (el texel más
 /// cercano).
 int _atlasAt(double u, double v, int ch) {
-  final a = oakClumpAtlas;
+  final a = sceneryAtlas;
   final x = (cardAtlasCoord(u) * a.size).floor().clamp(0, a.size - 1);
   final y = (cardAtlasCoord(v) * a.size).floor().clamp(0, a.size - 1);
   return a.rgba[(y * a.size + x) * 4 + ch];
