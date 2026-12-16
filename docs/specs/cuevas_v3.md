@@ -1,0 +1,153 @@
+# Cuevas v3: naturales, pregeneradas y con distancia real
+
+**Estado: Borrador** (2026-12-16). No se implementa sin el OK del dueño.
+Diagnóstico y referencias: notas `cuevas_naturales/fase0_diagnostico.md`
+y `referencias.md`.
+
+## 1. Lo que pide el dueño
+
+- «Todo el mundo se ve increíble… y luego ves una cueva que parece que un
+  gusano pasó por ahí… todas las entradas desde una montaña son un
+  círculo, un óvalo… tiene que verse natural.»
+- «Deberían estar pregeneradas por la semilla; lo único que se guarda es
+  lo que el jugador modifica con el pico o la construcción.»
+- Las colisiones tienen que ser estables.
+
+## 2. Qué cambia respecto de v2
+
+| v2 (hoy) | v3 |
+|---|---|
+| Túneles = cadenas de esferas `carve` y espagueti `√(a²+b²)`: sección redonda y ancho fijo. | Galerías con **perfil**: sección de cerradura, cañón o meandro, techo plano por estrato y ancho variable. |
+| Bocas = un tubo cortado por la ladera (óvalo). | **Bocas por geología**: cornisa de estrato, grieta de fractura, dolina de colapso. |
+| Densidad compuesta (ruido escalado, uniones, `add` de amount 40): no es distancia. | **Campo de distancia con signo (SDF)** con gradiente de 1 (±10 %) en toda la cueva. |
+| Mallas a demanda en un anillo de 24 u; 20 s para cargar una caverna. | **Precalculado por región** de la semilla (campo y malla); el mallado va por delante del viajero, con fundido. |
+| Física: densidad analítica, distinta de la malla, y depende de que haya malla. | La física consulta **el mismo campo muestreado** con el que se malla, siempre disponible para la región. |
+
+Las operaciones del jugador (picar, sumar, aplanar) no cambian: se aplican
+encima del campo de la región, se guardan y se sincronizan como hoy.
+
+## 3. La geología de la región (determinista por semilla)
+
+Por región (las de `DigCaves.regions`), de la semilla y del suelo natural:
+
+- **Estratos:** planos casi horizontales (inclinación de 0–12°, rumbo por
+  región), con un espesor de 2–6 u cada uno y dureza alternada (blanda y
+  dura).
+- **Fracturas:** 2–3 familias de planos verticales (rumbo y separación de
+  8–30 u por familia).
+- **Nivel freático** por región (como los acuíferos de v2).
+
+Las cuevas se disuelven a lo largo de esas superficies; ese es el porqué
+de cada forma.
+
+## 4. La red de galerías
+
+- **El grafo:** sale de la red de v2 (de las bocas al centro, por niveles),
+  pero cada arista sigue la intersección de un estrato blando con una
+  fractura, para que los tramos tengan rumbo y nivel geológicos.
+- **El perfil de sección** en cada punto, en coordenadas locales (lateral
+  `s` y vertical `t` respecto del eje), según esté sobre o bajo el freático:
+  - **Freático** (bajo el nivel): elipse ancha y aplastada (ancho de
+    3–6 u, alto de 0,4–0,7 del ancho) con el techo pegado al plano del
+    estrato, es decir, un techo plano.
+  - **Vadoso** (sobre el nivel): un cañón (ancho de 0,8–2 u, alto de 3–8 u)
+    con el eje que serpentea en el plano (onda de 6–14 u, amplitud de
+    1–3 u).
+  - **Cerradura:** la unión de los dos (el tubo freático arriba y el cañón
+    abajo) donde el freático bajó.
+- **Salas de colapso:** en los cruces de dos fracturas, el techo sube hasta
+  el estrato duro siguiente (techo plano y escalonado) y el piso lleva
+  **bloques de colapso**: poliedros angulosos de 1–5 u, rotados por
+  semilla y apoyados sobre el piso (no esferas).
+- **Pozos:** donde una fractura vertical cruza dos niveles.
+- **Ruido** solo como detalle: festones de 0,2–0,5 u y una irregularidad
+  de pared de hasta el 15 % del ancho (hoy 0,4 u fijos).
+
+Todo se escribe como **SDF por primitiva**: cápsulas con perfil,
+semiespacios de estrato, cajas giradas para los bloques. Se combinan con
+uniones suaves acotadas (`smin` de radio ≤ 0,5 u), que conservan el
+gradiente cerca de 1.
+
+## 5. Bocas
+
+Cada galería que llega al suelo natural elige su boca según dónde corta:
+
+| Dónde | Boca | Forma |
+|---|---|---|
+| Ladera de más de 35° o acantilado | **Cornisa** | El techo es el estrato duro, que sobresale de 1 a 3 u. La boca es ancha y baja (ancho 2–4 × alto), con un talud de bloques al pie. |
+| Ladera en la línea de una fractura | **Grieta** | Una ranura vertical de 0,8–2 u de ancho que sigue el plano de fractura hacia arriba y se cierra arriba con bordes rectos. |
+| Terreno llano sobre una sala | **Dolina** | El techo hundido: un pozo de paredes casi verticales, con borde irregular dado por las fracturas, cono de bloques al fondo y vegetación en el borde. |
+
+- Las entradas de ruido de v2 (§13.7) pasan a ser dolinas o cornisas
+  según el lugar.
+- Las rampas de salida de v2 (§4.1) se vuelven innecesarias donde el talud
+  de bloques o la cornisa ya dan subida. Se mantienen donde la boca es un
+  pozo.
+
+## 6. Pregenerado y barato
+
+- **Campo por región:** un SDF muestreado en una rejilla de 0,5 u solo
+  donde hay cueva (lo demás es «roca», sin memoria). Se arma en un isolate
+  al entrar la región en un radio de 250 u, en el orden en que el viajero
+  se acerca.
+  - Meta: armar una región en < 400 ms en el isolate.
+  - Memoria: < 8 MB por región, cuantizado a int8 (±2 u en 1/64 u).
+- **Malla:** de ese campo, por trozos y con LOD (entera < 40 u, media
+  < 120 u, cuarta < 250 u). **Fundido** entre niveles y al aparecer, como
+  el resto del mundo. Nada aparece de golpe.
+- **Lo guardado:** solo las ediciones del jugador, como hoy. Al editar se
+  remuestrea el campo del trozo y se remalla.
+- **Metas medidas** contra v2, con la misma prueba `--foto-cueva`:
+  - cargar la caverna: de 20 s a **< 3 s**;
+  - caminando por la caverna: p99 ≤ 21 ms (igual o mejor) y draws ≤ 200
+    (hoy 175–179 de picado en la caverna con pilares);
+  - por la superficie: p99 ≤ 27 ms (lo de antes de las salidas);
+  - cero «sección sin malla» bajo los pies en una corrida de vuelo bajo
+    tierra a 25 u/s.
+
+## 7. Colisión
+
+- La física lee **el mismo campo muestreado** (interpolación trilineal de
+  la rejilla de 0,5 u, más las ediciones del jugador), no el ruido
+  analítico.
+- Con un SDF:
+  - `wallPush` es un solo paso (`p − n·d`) y un refinamiento;
+  - el suelo es `surfaceBelow` sobre el campo;
+  - la malla y la física coinciden en ≤ 0,1 u (la malla sale de la misma
+    rejilla).
+- La región se arma antes de que llegue el viajero (§6), así que la física
+  nunca depende de que haya malla. Se van el «NaN, da la vuelta» y los
+  pies congelados.
+- **Pruebas:**
+  - |∇SDF| entre 0,9 y 1,1 en el 99 % de las muestras dentro de 3 u de una
+    pared;
+  - un caminante recorre todas las galerías de 4 regiones sin trabarse ni
+    atravesar paredes;
+  - una criatura cae a una sala y camina.
+
+## 8. Método (el del dueño)
+
+Matemática propia en etapas, con **foto aislada de cada etapa**, lado a
+lado con las referencias reales y con la meta de rendimiento medida contra
+v2:
+
+1. Estratos y fracturas solos, como cortes de color en una ladera.
+2. Una galería freática con techo de estrato.
+3. Cañón y cerradura.
+4. Sala de colapso con bloques.
+5. Las tres bocas (cornisa, grieta, dolina), cada una contra su foto.
+6. Campo por región, mallado por delante y fundido: medición contra v2.
+7. Colisión sobre el campo: pruebas de §7 y caminatas en vivo.
+
+Cada etapa se commitea con sus fotos y números. Las etapas 1–5 no tocan el
+juego (un modo de foto aislado), y la 6 y la 7 reemplazan a v2 detrás de
+un interruptor hasta pasar las metas.
+
+## 9. Lo que se mantiene de v2
+
+- Los acuíferos.
+- Las menas y los hongos.
+- La luz horneada (§13).
+- La cáscara (§13.9).
+- La boca de lejos pintada en el terreno (§13.7.1, que pasa a dibujar la
+  forma de la boca nueva).
