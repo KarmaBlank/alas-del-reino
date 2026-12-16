@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:vector_math/vector_math.dart' show Vector3;
 
 import '../../digging/domain/cave_field.dart';
+import '../../digging/domain/cave_geology.dart';
 import '../../digging/domain/voxel_grid.dart';
 import '../../weather/domain/puddles.dart';
 import '../domain/terrain_lod.dart';
@@ -59,11 +60,16 @@ class MeshArrays {
 /// ruido ([CaveField], `cuevas_v2.md` §13.7.1). Solo en los parches del
 /// planeta: los trozos de picado traen la boca de verdad a menos de 90 u.
 ///
+/// [geology]: para la foto de la etapa 1 de `cuevas_v3.md` (§8): pinta
+/// los estratos y las fracturas de [CaveGeology] en el suelo, como cortes
+/// de color en una ladera. Solo detrás de `ALAS_GEOLOGIA=1`.
+///
 /// [canopy]: la alfombra de copas (`scenery_v2.md` §19) en cada vértice,
 /// de la escenografía (este feature no la conoce: se la pasan).
 MeshArrays buildTerrainPatch(TerrainSampler sampler, PatchKey key, int res,
     {Set<int>? sinkChunks,
     bool mouths = false,
+    bool geology = false,
     ({double cover, double pine}) Function(
             Vector3 p, TerrainSample s, double height)?
         canopy}) {
@@ -97,10 +103,16 @@ MeshArrays buildTerrainPatch(TerrainSampler sampler, PatchKey key, int res,
             ? _mouthAt(sampler.config.seed, radius, d.x, d.y, d.z,
                 radius + s.elevation * maxElevation)
             : 0.0;
+        var cr = s.color.r, cg = s.color.g, cb = s.color.b;
+        if (geology) {
+          final h = radius + s.elevation * maxElevation;
+          (cr, cg, cb) = _geologyColor(
+              sampler.config.seed, radius, d.x * h, d.y * h, d.z * h);
+        }
         colors
-          ..[c] = s.color.r + (mouthColor.$1 - s.color.r) * hole
-          ..[c + 1] = s.color.g + (mouthColor.$2 - s.color.g) * hole
-          ..[c + 2] = s.color.b + (mouthColor.$3 - s.color.b) * hole
+          ..[c] = cr + (mouthColor.$1 - cr) * hole
+          ..[c + 1] = cg + (mouthColor.$2 - cg) * hole
+          ..[c + 2] = cb + (mouthColor.$3 - cb) * hole
           ..[c + 3] = 1;
         if (uvs != null) {
           final h = radius + e * maxElevation;
@@ -306,3 +318,28 @@ double _mouthAt(
 
 /// Media franja (en unidades de aire de [CaveField.air]) del borde suave.
 const mouthSoft = 0.3;
+
+final Map<int, CaveGeology> _geologies = {};
+
+/// El color de la foto de geología (`cuevas_v3.md` §8, etapa 1): estrato
+/// duro claro (caliza), blando ocre, el borde entre estratos oscuro y las
+/// fracturas casi negras. Lineal.
+(double, double, double) _geologyColor(
+    int seed, double sea, double x, double y, double z) {
+  final g = _geologies[seed] ??= CaveGeology(seed, sea);
+  final st = g.stratumAt(x, y, z);
+  var (r, gr, b) = st.hard ? (0.62, 0.57, 0.47) : (0.33, 0.22, 0.12);
+  // Un poco de variación por estrato para que se lean los vecinos iguales.
+  final v = 0.9 + 0.2 * (((st.layer * 37) % 11) / 10);
+  r *= v;
+  gr *= v;
+  b *= v;
+  // El plano entre estratos.
+  final edge = math.min(st.along, 1 - st.along) * st.thickness;
+  final e = (1 - (edge / 0.35).clamp(0.0, 1.0)) * 0.6;
+  // Las fracturas.
+  final fd = g.fractureAt(x, y, z).distance;
+  final f = 1 - ((fd - 0.3) / 0.6).clamp(0.0, 1.0);
+  final k = math.max(e, f * 0.9);
+  return (r * (1 - k) + 0.03 * k, gr * (1 - k) + 0.025 * k, b * (1 - k) + 0.02 * k);
+}

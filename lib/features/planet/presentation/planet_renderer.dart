@@ -332,6 +332,10 @@ class TerrainRenderer {
 
 typedef _Job = ({PlanetConfig config, List<PatchKey> keys, Set<int> sinks});
 
+/// La foto de la etapa 1 de `cuevas_v3.md` (§8): estratos y fracturas
+/// pintados en el suelo.
+final bool _geologyPhoto = Platform.environment['ALAS_GEOLOGIA'] == '1';
+
 // Corre en un isolate: genera los parches y los empaqueta para la GPU.
 List<MeshData> _buildPatches(_Job job) {
   final sampler = TerrainSampler(job.config);
@@ -339,7 +343,10 @@ List<MeshData> _buildPatches(_Job job) {
     for (final k in job.keys)
       _pack(buildTerrainPatch(
           sampler, k, job.config.patchResolution << TerrainRenderer.mergeLevels,
-          sinkChunks: job.sinks, mouths: true, canopy: _canopy)),
+          sinkChunks: job.sinks,
+          mouths: true,
+          geology: _geologyPhoto,
+          canopy: _canopy)),
   ];
 }
 

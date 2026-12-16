@@ -979,6 +979,21 @@ class _CaveV2PhotoRun {
         return best.normalized() * _ground(best);
       }
 
+      // La ladera de la entrada desde lejos y de arriba: la foto de la
+      // etapa 1 de `cuevas_v3.md` (con ALAS_GEOLOGIA=1, los estratos).
+      for (final (name, up, back) in const [
+        ('geologia_ladera_cerca', 14.0, 30.0),
+        ('geologia_ladera_lejos', 40.0, 80.0),
+      ]) {
+        final st = onGround(back);
+        _plan.add((
+          name: name,
+          eye: st + st.normalized() * up,
+          look: top,
+          lamp: null,
+          stand: st,
+        ));
+      }
       for (final dist in const [16.0, 60.0, 85.0, 90.0, 95.0, 100.0]) {
         final st = onGround(dist);
         final su = st.normalized();

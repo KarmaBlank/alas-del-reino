@@ -26,19 +26,52 @@ y `referencias.md`.
 Las operaciones del jugador (picar, sumar, aplanar) no cambian: se aplican
 encima del campo de la región, se guardan y se sincronizan como hoy.
 
-## 3. La geología de la región (determinista por semilla)
+## 3. La geología (etapa 1, `CaveGeology`)
 
-Por región (las de `DigCaves.regions`), de la semilla y del suelo natural:
+Determinista por semilla y **continua en todo el planeta**. Planos fijos
+por región dejaban costuras en el borde de cada región, así que la región
+solo se usa para la red (§4).
 
-- **Estratos:** planos casi horizontales (inclinación de 0–12°, rumbo por
-  región), con un espesor de 2–6 u cada uno y dureza alternada (blanda y
-  dura).
-- **Fracturas:** 2–3 familias de planos verticales (rumbo y separación de
-  8–30 u por familia).
-- **Nivel freático** por región (como los acuíferos de v2).
-
-Las cuevas se disuelven a lo largo de esas superficies; ese es el porqué
-de cada forma.
+- **Estratos:** rebanadas de la «altura estratigráfica»
+  `h = (|p| − mar) + 32·pliegue(p)`, donde el pliegue es un ruido de onda
+  900 u.
+  - El borde del estrato *k* está en `4k ± 0,8` u, así que el espesor va
+    de 2,4 a 5,6 u.
+  - La inclinación medida queda en ≤ 12°, y en promedio es > 1,5°.
+  - La dureza alterna (duro con *k* impar) y repite uno de cada ~5.
+- **Fracturas:** 2–3 familias, cada una con un polo al azar y una
+  separación de 8–30 u.
+  - Sus planos son los círculos de ángulo constante alrededor del polo,
+    que contienen la vertical del lugar en todo el planeta. Su rumbo es
+    perpendicular a la dirección al polo.
+  - Cada plano lleva un corrimiento propio de hasta ±0,4 s y una
+    ondulación de 2,5 u (onda 220 u, medida en la esfera del mar para que
+    siga vertical).
+  - **Cortadas:** cada plano existe solo donde un ruido propio de onda
+    45 u pasa −0,25, alrededor del 60 % de su largo. Con planos continuos,
+    la primera foto se leía como una cuadrícula de calles.
+  - Donde no hay plano cerca, la distancia es 60 u (`noFracture`).
+- **Costo:** 1,3 µs por punto (estrato y fractura juntos). Solo se usa
+  detrás del interruptor y, en las etapas siguientes, al armar el campo
+  de la región en el isolate; nada por cuadro.
+- **Pruebas** (`cave_geology_test`): determinismo, espesores, dureza del
+  35 al 65 %, inclinación ≤ 12°, fracturas verticales (< 1 u de corrimiento
+  en 20 u de alto), cortadas (< 10 % de puntos sin ninguna cerca, 3–30 % a
+  menos de 1 u) y costo < 2 µs.
+- **Foto** (`ALAS_GEOLOGIA=1`): los parches del terreno se pintan con la
+  geología:
+  - estrato duro claro (caliza) y blando ocre;
+  - el plano entre estratos oscuro;
+  - las fracturas casi negras.
+  - Tomas `geologia_ladera_cerca` y `geologia_ladera_lejos` de
+    `--foto-cueva` con `ALAS_FOTO_SALIDAS=1`.
+  - Resultado: los estratos se leen como curvas de nivel en las lomas,
+    como las bandas de las laderas calizas de las referencias. Las
+    fracturas cruzan en tramos sueltos.
+  - Las líneas se ven gruesas de lejos porque el parche pinta por vértice
+    (~0,8–3 u). En la malla de la cueva (etapa 2 en adelante) la rejilla es
+    de 0,5 u.
+- **Nivel freático:** por región, como los acuíferos de v2 (etapa 3).
 
 ## 4. La red de galerías
 
