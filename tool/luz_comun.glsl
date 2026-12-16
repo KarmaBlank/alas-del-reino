@@ -43,4 +43,21 @@
     return color + direct * (vec3(0.16, 0.08, -0.02) * open) +
         albedo * sky * (0.28 * (1.0 - lit) * open);
   }
+  // §7 Gradación final suave: los verdes medios un 15 % más saturados y
+  // los medios tonos levantados apenas hacia lo cálido. Sobre el color
+  // lineal antes de la niebla y del tono del motor.
+  vec3 LcGrade(vec3 c) {
+    float l = dot(c, vec3(0.299, 0.587, 0.114));
+    float mid = smoothstep(0.03, 0.2, l) * (1.0 - smoothstep(0.45, 0.9, l));
+    float green = clamp((c.g - max(c.r, c.b)) / max(c.g, 1e-3) * 2.0, 0.0, 1.0);
+    c = mix(vec3(l), c, 1.0 + 0.15 * mid * green);
+    c += vec3(0.012, 0.007, 0.0) * mid;
+    return max(c, vec3(0.0));
+  }
+
+  // §6 Contacto con el suelo: el pie de árboles, rocas y matas se
+  // oscurece en los primeros [reach] u de alto ([h]: alto sobre su base).
+  float LcContact(float h, float reach) {
+    return mix(0.62, 1.0, smoothstep(0.0, reach, h));
+  }
   // luz_comun:fin
