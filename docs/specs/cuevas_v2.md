@@ -1020,18 +1020,63 @@ Fotos (semilla 42; carpeta de notas `bocas/`):
   no junta nieve fresca del clima: la boca de la semilla 7 se leía como un
   cuenco blanco.
 - **El óvalo claro al pie del acantilado (semilla 42, a 628 u)** no es un
-  hueco de la malla ni del suelo hundido: con las mallas de picado
-  escondidas (`ALAS_FOTO_SIN=trozos`) el terreno de alturas está hundido
-  en todo el acantilado, y sin hundir (`ALAS_FOTO_SIN=hundir`) la boca
-  queda tapada; la malla cubre toda la superficie natural de los 105
-  trozos de la boca. Es geometría de verdad: `CaveField.topAt` sube el
-  techo hasta el suelo **de cada columna** en el disco de 11 u, y en un
-  acantilado (el suelo sube de 22 a 50 u en ese disco) eso abre una
-  chimenea por la pared hasta arriba: por la boca se ve el cielo. Arreglo
-  propuesto (dominio y física, sin hacer): que el techo suba hasta el
-  suelo del sitio de la entrada, no el de cada columna (o descartar los
-  sitios con más de ~6 u de desnivel en el disco). Se probó cerrar la
-  cueva de la boca vista de lejos (un tapón en el mallado) y no sirvió.
+  hueco de la malla ni del suelo hundido (con las mallas de picado
+  escondidas, `ALAS_FOTO_SIN=trozos`, o sin hundir, `ALAS_FOTO_SIN=hundir`,
+  se ve que la malla cubre toda la superficie natural). Era el
+  núcleo del planeta con la neblina, visto por la boca porque el fondo de
+  la cueva se escondía por enterrado (arreglado en §13.11).
 - Prueba: `cuevas_inicio_test` (semillas 42, 7 y 1234: 2 o más bocas de
   40 u² o más y un barranco a menos de 1 km del inicio). Con el umbral de
   25 u la semilla 42 falla (su barranco más cercano, a 1,4 km).
+
+### 13.11 Bocas en acantilados: el techo hasta el suelo del sitio (cuevas-chimenea, 2026-12-15)
+
+`CaveField.topAt` subía el techo de las cuevas hasta el suelo **de cada
+columna** del disco de una entrada. En una ladera empinada eso abre las
+cuevas de ruido justo bajo la pared de arriba, que puede estar 20–30 u
+más alta que la boca: una chimenea por la pared hasta el cielo.
+
+- **Ahora el techo sube hasta el suelo del sitio** (`CaveField.siteGround`):
+  en una columna más alta que el sitio, el techo baja lo que la columna
+  pasa al sitio. La boca se abre al pie y la pared de arriba sigue con su
+  techo; en lo llano no cambia nada.
+- Todos los que mallan o chocan con las cuevas toman el mismo suelo
+  (`DigBase.groundAtDir`, por `CaveField.of(…, ground:)`): el controlador
+  (choque y física), el mallado, las regiones de cuevas y la ocupación,
+  así la malla y el choque coinciden. Sin él (las pruebas viejas), como
+  antes.
+- Solo quita aire: lo que es aire ahora ya lo era, y en las columnas no
+  más altas que el sitio todo queda igual (no se abre nada por donde
+  caerse ni aparece una pared invisible).
+- A 2 km del inicio (sitios con chimenea: aire a menos de [top] bajo el
+  suelo en columnas 8 u o más sobre el sitio): semilla 42, 15 → 0 (la
+  peor, 140 puntos); 7, 1 → 0; 1234, 4 → 0. Bocas abiertas: 94 → 83,
+  57 → 52 y 62 → 58.
+- **El fondo de la boca, siempre a la vista** (la causa del óvalo claro
+  de §13.10): las secciones de picado enteras bajo tierra se escondían a
+  más de 30 u de la cámara (`buriedSeen`), también las del fondo de una
+  entrada; desde 60 u la boca quedaba sin piso y se veía el núcleo con la
+  neblina (con el núcleo teñido de rojo para la prueba, el óvalo salió
+  rojo). Ahora las secciones de un trozo con una entrada nunca cuentan
+  como enterradas. `ALAS_FONDO_BOCA=0`, como antes (para medir). Costo
+  (vuelo de `--medir`, 4 corridas de cada uno alternadas, ventana con
+  ruido): p95 24,2 → 25,7 ms, p99 30,3 → 32,3 ms, 57,6 → 55,8 cuadros/s.
+- **La boca, cerrada a la vista desde afuera**: con el viajero sobre el
+  suelo (sin `_caveAnchor`), las secciones de una entrada se mallan con la
+  cueva cerrada a 32 u bajo el suelo (`mouthPlugDepth`) y a 1,5 u adentro
+  del radio de la boca (`mouthPlugIn`): más allá no hay nada mallado y por
+  la boca se veía el núcleo del planeta (90 u bajo el mar) con la neblina,
+  claro. Es solo la malla: el choque no cambia. Al bajar 3 u bajo el suelo
+  (`caveSecDepth`) se re-mallan abiertas, y al subir, cerradas. En la boca
+  de 628 u de la semilla 42 lo mallado llegaba a 61 u de hondo; cerrada,
+  a 32 u.
+- No se ve la cueva de un lago (las fotos sin los lagos, `ALAS_FOTO_SIN=agua`,
+  salen iguales).
+- Sin descartar sitios por desnivel: la mediana del desnivel en el disco
+  ya es de 6–10 u (con un corte de 6 u se iba la mitad de las bocas) y no
+  queda ninguna chimenea.
+- Prueba: `cuevas_chimenea_test` (la peor de la semilla 42: la pared sin
+  aire, la boca abierta al pie, solo quita aire, la malla sobre el
+  choque como antes; la de 628 u, cerrada a 32 u).
+- Foto: `ALAS_FOTO_BOCA_A=<u>` elige la boca más cerca de esa distancia
+  del inicio (la del acantilado de la semilla 42, a 1662 u).
