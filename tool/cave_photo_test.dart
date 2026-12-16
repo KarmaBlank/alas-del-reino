@@ -21,6 +21,7 @@ import 'dart:typed_data';
 
 import 'package:alas_del_reino/features/digging/domain/cave_geology.dart';
 import 'package:alas_del_reino/features/digging/domain/phreatic_gallery.dart';
+import 'package:flutter_scene/noise.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vector_math/vector_math.dart';
 
@@ -106,6 +107,10 @@ class _Scene {
         Vector3 c;
         if (dd < 0) {
           c = Vector3(0.035, 0.04, 0.05);
+        } else if (gal.surfaceAt(p.x, p.y, p.z) == GallerySurface.sediment) {
+          c = Vector3(0.24, 0.19, 0.14);
+        } else if (gal.surfaceAt(p.x, p.y, p.z) == GallerySurface.block) {
+          c = Vector3(0.42, 0.39, 0.33);
         } else {
           c = rock(p);
           // La pared, una línea clara de 1 px.
@@ -163,23 +168,77 @@ class _Scene {
             t += -d(eye + dir * t);
           }
           final p = eye + dir * t;
-          final nrm = normal(p);
+          final geomN = normal(p);
+          final nrm = rough(p, geomN);
           final l = lamp - p;
           final ld = l.length;
           l.scale(1 / ld);
           final diff = math.max(0.0, nrm.dot(l));
           final fall = 1 / (1 + 0.025 * ld * ld);
-          final ao = occlusion(p, nrm);
+          final ao = occlusion(p, geomN);
           final light = (diff * 1.6 * fall + 0.03) * ao;
           // El color de un poco adentro de la roca: el techo es el borde
           // del estrato y se tiene que ver duro, no la línea del borde.
-          c = rock(p - nrm * 0.06) * light;
+          c = surfaceColor(p, geomN) * light;
         }
         _put(px, (j * w + i) * 3, c);
       }
     }
     return _png(w, h, px);
   }
+
+  /// El color de lo que hay en [p]: el sedimento y los bloques tienen el
+  /// suyo; la roca, el de su estrato.
+  Vector3 surfaceColor(Vector3 p, Vector3 nrm) {
+    switch (gal.surfaceAt(p.x, p.y, p.z)) {
+      case GallerySurface.sediment:
+        final v = 0.85 + 0.3 * _grain.getNoise3(p.x * 3, p.y * 3, p.z * 3);
+        return Vector3(0.24, 0.19, 0.14) * v;
+      case GallerySurface.block:
+        // Del estrato duro del techo: caliza clara.
+        return Vector3(0.42, 0.39, 0.33);
+      default:
+        // Un poco adentro de la roca: el techo es el borde del estrato y se
+        // tiene que ver duro, no la línea del borde.
+        return rock(p - nrm * 0.06);
+    }
+  }
+
+  /// La rugosidad de la roca, solo en el sombreado (`cuevas_v3.md` §4.1):
+  /// dos ruidos de 0,3 y 0,12 u que tuercen la normal. En el sedimento,
+  /// un grano más fino y suave.
+  Vector3 rough(Vector3 p, Vector3 n) {
+    final soft = gal.surfaceAt(p.x, p.y, p.z) == GallerySurface.sediment;
+    Vector3 grad(FastNoiseLite f, double scale) {
+      const e = 0.01;
+      double v(Vector3 q) => f.getNoise3(q.x * scale, q.y * scale, q.z * scale);
+      return Vector3(
+            v(p + Vector3(e, 0, 0)) - v(p - Vector3(e, 0, 0)),
+            v(p + Vector3(0, e, 0)) - v(p - Vector3(0, e, 0)),
+            v(p + Vector3(0, 0, e)) - v(p - Vector3(0, 0, e)),
+          ) /
+          (2 * e * scale);
+    }
+
+    // Amplitudes en u: la pendiente del relieve queda en ~0,2–0,3.
+    final g = grad(_bumpA, 1 / 0.3) * (soft ? 0.003 : 0.012) +
+        grad(_bumpB, 1 / 0.12) * (soft ? 0.0012 : 0.004);
+    // Solo la parte tangente tuerce la normal.
+    final tang = g - n * g.dot(n);
+    return (n - tang)..normalize();
+  }
+
+  final _bumpA = FastNoiseLite(seed: 71)
+    ..noiseType = NoiseType.openSimplex2
+    ..fractalType = FractalType.none
+    ..frequency = 1;
+  final _bumpB = FastNoiseLite(seed: 72)
+    ..noiseType = NoiseType.openSimplex2
+    ..fractalType = FractalType.none
+    ..frequency = 1;
+  final _grain = FastNoiseLite(seed: 73)
+    ..noiseType = NoiseType.openSimplex2
+    ..frequency = 1;
 
   /// Hacia el aire (−∇d).
   Vector3 normal(Vector3 p) {

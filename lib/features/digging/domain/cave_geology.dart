@@ -152,6 +152,18 @@ class CaveGeology {
     return (layer: k, along: (h - b0) / t, thickness: t, hard: isHard(k));
   }
 
+  /// El estrato que contiene la altura estratigráfica [h].
+  int layerAtHeight(double h) {
+    var k = (h / meanThickness).floor();
+    if (_bottom(k) > h) k--;
+    if (_bottom(k + 1) <= h) k++;
+    return k;
+  }
+
+  /// Un número de 0 a 1 fijo por entero [k] (y la semilla), para quien
+  /// necesite decidir algo por capa, lámina o bloque.
+  double unit(int k) => _unit(k);
+
   /// Si el estrato [k] es duro: alternan, y uno de cada ~5 repite.
   bool isHard(int k) {
     final alt = k.isOdd;

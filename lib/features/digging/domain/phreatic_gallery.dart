@@ -4,21 +4,19 @@ import 'package:flutter_scene/noise.dart';
 
 import 'cave_geology.dart';
 
-/// Una galería freática (`cuevas_v3.md` §4, etapa 2): el agua disolvió el
-/// estrato blando justo debajo de uno duro, así que el **techo es el plano
-/// del estrato** (plano, inclinado con el pliegue) y la sección es ancha y
-/// baja, con el piso redondeado.
+/// Una galería freática (`cuevas_v3.md` §4.1, etapa 2): el agua disolvió
+/// el estrato blando justo debajo de uno duro, así que el **techo es el
+/// plano del estrato** (plano, inclinado con el pliegue).
 ///
 /// - **Eje:** sigue el rumbo de la familia principal de fracturas, con un
-///   serpenteo suave; horizontal en el plano y a la altura del estrato.
-/// - **Sección** (lateral `s`, vertical `t` desde el techo): un estadio de
-///   ancho [minWidth]–[maxWidth] u y alto [minRatio]–[maxRatio] del ancho,
-///   cortado arriba por el plano del estrato (`t ≤ 0`).
-/// - **Paredes** con una irregularidad de hasta [wallIrregularity] del
-///   semiancho (onda [wallWave] u); el techo queda liso (es el plano de estratificación).
+///   serpenteo suave, en el plano del estrato.
+/// - **Sección:** paredes verticales en escalón por láminas (erosión
+///   diferencial, [recessAt]), techo plano y piso de sedimento plano.
+///   Ancho [minWidth]–[maxWidth] u, alto [minRatio]–[maxRatio] del ancho.
+/// - **Bloques caídos** del techo donde lo cruza una fractura ([blocks]).
 ///
-/// [distance] es un SDF: negativo en el aire, |∇| ≈ 1 cerca de la pared
-/// (las piezas son SDF exactos y se combinan con `max`).
+/// [distance] es un SDF: negativo en el aire, |∇| entre 0,9 y 1,1 cerca de
+/// la pared (las piezas son SDF exactos o casi y se combinan con `max`).
 class PhreaticGallery {
   PhreaticGallery(this.geology, double ox, double oy, double oz,
       {this.length = 90, int id = 0}) {
@@ -102,6 +100,7 @@ class PhreaticGallery {
           );
         }(),
     ];
+    blocks = _fallenBlocks();
   }
 
   // Constantes del spec (§4).
@@ -109,12 +108,33 @@ class PhreaticGallery {
   static const minRatio = 0.4, maxRatio = 0.7;
   static const step = 1.5;
 
+  /// Erosión diferencial: las paredes se arman en láminas de
+  /// [bedSpacing] ± [bedJitter] u (dentro de cada estrato). Las láminas
+  /// blandas se retraen [softRecessMin]–[softRecessMax] u y las duras hasta
+  /// [hardRecessMax], así que las duras quedan de repisa. Entre lámina y
+  /// lámina el retroceso cambia con pendiente [recessSlope]: sumada a la de
+  /// la irregularidad (~0,1 en vertical) queda ≤ 0,45, así |∇| ≤ 1,1 en
+  /// cuadratura. Solo en la parte vertical de la
+  /// pared: en el piso y el techo el cambio iría a lo largo de la normal.
+  static const bedSpacing = 1.4, bedJitter = 0.1;
+  static const softRecessMin = 0.3, softRecessMax = 0.45, hardRecessMax = 0.06;
+  static const recessSlope = 0.4, firmShare = 0.45;
+
+  /// El piso de sedimento: plano, a [floorDepth] del alto bajo el techo.
+  static const floorDepth = 0.75;
+
+  /// Bloques caídos del techo: se miran cada [blockStep] u a lo largo; donde
+  /// una fractura pasa a menos de [blockFracture] u del techo caen 1–3
+  /// bloques de [blockMin]–[blockMax] u de semilado, apoyados en el piso.
+  static const blockStep = 4.0, blockFracture = 1.2;
+  static const blockMin = 0.15, blockMax = 0.45;
+
   /// El serpenteo: el eje se corre de costado hasta [meanderAmp] u (onda
   /// [meanderWave] u). Suave a propósito: la distancia lateral es la de
   /// primer orden, (b − f(a)) / √(1 + f′²), y su error crece con f″.
   static const meanderWave = 50.0, meanderAmp = 1.5;
   static const widthWave = 60.0, widthSwing = 0.6;
-  static const wallWave = 9.0, wallIrregularity = 0.15;
+  static const wallWave = 9.0, wallIrregularity = 0.15, wallStretch = 5.0;
 
   final CaveGeology geology;
   final double length;
@@ -139,6 +159,10 @@ class PhreaticGallery {
 
   late final FastNoiseLite _width, _wall, _meander;
 
+  /// Los bloques caídos: centro, ejes (en el mundo), semilados y su
+  /// posición a lo largo del rumbo (para descartar rápido).
+  late final List<FallenBlock> blocks;
+
   /// El corrimiento lateral del eje a [a] u del medio.
   double meanderAt(double a) => meanderAmp * _meander.getNoise2(a, 0);
 
@@ -147,8 +171,122 @@ class PhreaticGallery {
   /// que cambia rápido rompe el SDF (|∇| > 1,1).
   double widthAt(double v) => baseWidth + widthSwing * _width.getNoise2(v, 0);
 
+  /// Un punto del mundo a [a] a lo largo, [b] de costado y [t] desde el
+  /// techo (en la normal del estrato).
+  (double, double, double) _at(double a, double b, double t) {
+    final lx = a * dir.$1 - b * dir.$2, ly = a * dir.$2 + b * dir.$1;
+    var x = origin.$1 + e1.$1 * lx + e2.$1 * ly;
+    var y = origin.$2 + e1.$2 * lx + e2.$2 * ly;
+    var z = origin.$3 + e1.$3 * lx + e2.$3 * ly;
+    // Corregir por la normal hasta la altura estratigráfica pedida (dos
+    // pasos: |∇h| ≈ 1).
+    for (var i = 0; i < 2; i++) {
+      final off = ceiling + t - geology.strataHeight(x, y, z);
+      x += normal.$1 * off;
+      y += normal.$2 * off;
+      z += normal.$3 * off;
+    }
+    return (x, y, z);
+  }
+
+  List<FallenBlock> _fallenBlocks() {
+    final out = <FallenBlock>[];
+    final g = geology;
+    // El rumbo y el costado en el mundo.
+    final tx = e1.$1 * dir.$1 + e2.$1 * dir.$2,
+        ty = e1.$2 * dir.$1 + e2.$2 * dir.$2,
+        tz = e1.$3 * dir.$1 + e2.$3 * dir.$2;
+    final sx = -e1.$1 * dir.$2 + e2.$1 * dir.$1,
+        sy = -e1.$2 * dir.$2 + e2.$2 * dir.$1,
+        sz = -e1.$3 * dir.$2 + e2.$3 * dir.$1;
+    final (nx, ny, nz) = normal;
+    for (var a = -length / 2 + 3; a < length / 2 - 3; a += blockStep) {
+      final f = meanderAt(a);
+      final roof = _at(a, f, -0.1);
+      if (g.fractureAt(roof.$1, roof.$2, roof.$3).distance > blockFracture) {
+        continue;
+      }
+      final w = 0.5 * widthAt(a + length / 2);
+      final floorT = -floorDepth * ratio * 2 * w;
+      final n = 1 + (g.unit(seedOf(a, 0)) * 2).floor();
+      for (var i = 0; i < n; i++) {
+        double u(int k) => g.unit(seedOf(a, i * 7 + k));
+        final hx = blockMin + u(1) * (blockMax - blockMin);
+        final hy = blockMin + u(2) * (blockMax - blockMin) * 0.5;
+        final hz = blockMin + u(3) * (blockMax - blockMin);
+        final da = (u(4) - 0.5) * blockStep * 0.8;
+        final db = f + (u(5) - 0.5) * 1.2 * w;
+        // Apoyado y un poco hundido en el sedimento.
+        final c = _at(a + da, db, floorT + hy * 0.75);
+        final yaw = u(6) * math.pi, tilt = (u(7) - 0.5) * 0.5;
+        final cy = math.cos(yaw), sy2 = math.sin(yaw);
+        // Ejes: girar el rumbo por yaw en el plano y tumbar por tilt.
+        final ax = (tx * cy + sx * sy2, ty * cy + sy * sy2, tz * cy + sz * sy2);
+        final bx0 = (-tx * sy2 + sx * cy, -ty * sy2 + sy * cy, -tz * sy2 + sz * cy);
+        final ct = math.cos(tilt), st = math.sin(tilt);
+        final bx = (bx0.$1 * ct + nx * st, bx0.$2 * ct + ny * st, bx0.$3 * ct + nz * st);
+        final up = (-bx0.$1 * st + nx * ct, -bx0.$2 * st + ny * ct, -bx0.$3 * st + nz * ct);
+        // Un plano que corta una esquina (en coordenadas del bloque, sobre
+        // el octante de arriba): se ve partido, no una caja.
+        final cx = u(8) < 0.5 ? 1.0 : -1.0, cz = u(9) < 0.5 ? 1.0 : -1.0;
+        final cl = math.sqrt(cx * cx + 1 + cz * cz);
+        out.add((
+          c: c,
+          axes: [ax, up, bx],
+          half: (hx, hy, hz),
+          cut: (cx / cl, 1 / cl, cz / cl),
+          along: a + da,
+        ));
+      }
+    }
+    return out;
+  }
+
+  int seedOf(double a, int k) => ((a * 10).round() * 7919 + k * 131 + 977);
+
+  /// El retroceso de la pared por erosión diferencial a la altura
+  /// estratigráfica [h] (ver [bedSpacing]).
+  double recessAt(double h) {
+    double bed(int j) => j * bedSpacing + (geology.unit(j * 3 + 11) - 0.5) * 2 * bedJitter;
+    var j = (h / bedSpacing).floor();
+    if (bed(j) > h) j--;
+    if (bed(j + 1) <= h) j++;
+    double value(int j) {
+      final mid = 0.5 * (bed(j) + bed(j + 1));
+      final hard = geology.isHard(geology.layerAtHeight(mid));
+      final u = geology.unit(j * 5 + 29);
+      if (hard) return hardRecessMax * u;
+      // En los estratos blandos alternan láminas más firmes (margas
+      // calcáreas, casi no se retraen) y más blandas: de ahí las repisas.
+      if (geology.unit(j * 13 + 3) < firmShare) return hardRecessMax * u;
+      return softRecessMin + (softRecessMax - softRecessMin) * u;
+    }
+
+    final r = value(j);
+    // El borde más cercano y la lámina del otro lado.
+    final lo = h - bed(j), hi = bed(j + 1) - h;
+    final other = lo < hi ? value(j - 1) : value(j + 1);
+    final dist = math.min(lo, hi);
+    final diff = other - r;
+    if (diff == 0) return r;
+    // Rampa centrada en el borde, de pendiente [recessSlope].
+    final halfWidth = diff.abs() / (2 * recessSlope);
+    if (dist >= halfWidth) return r;
+    final k = 0.5 * (1 - dist / halfWidth);
+    return r + diff * k;
+  }
+
   /// La distancia con signo a la pared (negativa en el aire).
-  double distance(double px, double py, double pz) {
+  double distance(double px, double py, double pz) =>
+      _eval(px, py, pz).distance;
+
+  /// Qué superficie es la más cercana en (px, py, pz), para pintar:
+  /// la pared, el techo, el piso de sedimento o un bloque caído.
+  GallerySurface surfaceAt(double px, double py, double pz) =>
+      _eval(px, py, pz).surface;
+
+  ({double distance, GallerySurface surface}) _eval(
+      double px, double py, double pz) {
     final dx = px - origin.$1, dy = py - origin.$2, dz = pz - origin.$3;
     final lx = dx * e1.$1 + dy * e1.$2 + dz * e1.$3;
     final ly = dx * e2.$1 + dy * e2.$2 + dz * e2.$3;
@@ -166,27 +304,66 @@ class PhreaticGallery {
     // Vertical: desde el techo (el plano del estrato), positivo arriba.
     final t = geology.strataHeight(px, py, pz) - ceiling;
 
-    // El estadio: semiancho w, alto H; un segmento horizontal de radio
-    // r = 0,65 H con su centro a −0,35 H (el techo lo corta): piso ancho y
-    // casi plano, paredes que suben empinadas hasta el techo plano. El
-    // círculo pasa 0,3 H sobre el techo (≥ 0,24 w), más que la irregularidad
-    // (0,15 w): el techo nunca baja del plano del estrato.
+    // La sección: paredes verticales a ±W de costado, el techo (plano del
+    // estrato) y el piso de sedimento plano a −0,75 H: un rectángulo de
+    // paredes en escalón. W es el semiancho w más el retroceso de la lámina
+    // (erosión diferencial) y la irregularidad, evaluados a la altura
+    // recortada entre piso y techo: adentro de ese rango solo corren la
+    // pared de costado (|∇| = √(1 + W′²) ≤ 1,1 con W′ ≤ 0,45) y afuera no
+    // cambian, así que las aristas quedan exactas.
     final w = 0.5 * widthAt(bestV);
     final hh = ratio * 2 * w;
-    final r = 0.65 * hh;
-    final half = math.max(0.0, w - 0.548 * hh);
-    final ex = math.max(0.0, s - half);
-    final ey = t + 0.35 * hh;
-    var body = math.sqrt(ex * ex + ey * ey) - r;
-    // Irregularidad de las paredes (no del techo), sobre la pared misma: el
-    // ruido depende de dónde cae el punto en la pared (a lo largo del eje y
-    // el arco desde el medio del piso), que no cambia al alejarse por la
-    // normal. Así su gradiente queda ⟂ al de la pared y |∇| sigue cerca de 1.
-    final around = side *
-        (ex > 0 ? half + r * math.atan2(ex, -ey) : math.min(s, half));
-    body -= wallIrregularity * w * _wall.getNoise2(bestV, around);
-    // El techo: el plano del estrato.
-    return math.max(body, t);
+    final floorT = -floorDepth * hh;
+    final tc = t.clamp(floorT, 0.0);
+    // La irregularidad va en coordenadas de la pared (a lo largo y en
+    // altura), estirada ×[wallStretch] en altura: su cambio en vertical se
+    // suma al de las láminas.
+    final wall = w +
+        recessAt(tc + ceiling) +
+        wallIrregularity * w * _wall.getNoise2(bestV, side * (w + tc) / wallStretch);
+    final body = s - wall;
+    // El techo: el plano del estrato. El piso: sedimento plano.
+    var d = body;
+    var kind = GallerySurface.wall;
+    if (t > d) {
+      d = t;
+      kind = GallerySurface.roof;
+    }
+    if (floorT - t > d) {
+      d = floorT - t;
+      // Sedimento solo entre las paredes; afuera es roca.
+      kind = body <= 0 && t > floorT - 0.3 * hh
+          ? GallerySurface.sediment
+          : GallerySurface.wall;
+    }
+    // Bloques caídos.
+    for (final bl in blocks) {
+      // Un bloque es roca dentro del aire: d = max(d, −caja). Está a
+      // ≥ |Δa| − 1,2 (su semidiagonal): si −caja no puede ganarle a d, no se
+      // mira.
+      if ((bl.along - a).abs() - 1.2 > -d) continue;
+      final qx = px - bl.c.$1, qy = py - bl.c.$2, qz = pz - bl.c.$3;
+      final (u1, u2, u3) = (bl.axes[0], bl.axes[1], bl.axes[2]);
+      final x = (qx * u1.$1 + qy * u1.$2 + qz * u1.$3).abs() - bl.half.$1;
+      final y = (qx * u2.$1 + qy * u2.$2 + qz * u2.$3).abs() - bl.half.$2;
+      final z = (qx * u3.$1 + qy * u3.$2 + qz * u3.$3).abs() - bl.half.$3;
+      final ox = math.max(x, 0.0), oy = math.max(y, 0.0), oz = math.max(z, 0.0);
+      var box = math.sqrt(ox * ox + oy * oy + oz * oz) +
+          math.min(math.max(x, math.max(y, z)), 0.0);
+      // La esquina cortada: un semiespacio a 0,3 de la suma de semilados
+      // (se lleva casi un tercio del bloque).
+      final lx2 = qx * u1.$1 + qy * u1.$2 + qz * u1.$3;
+      final ly2 = qx * u2.$1 + qy * u2.$2 + qz * u2.$3;
+      final lz2 = qx * u3.$1 + qy * u3.$2 + qz * u3.$3;
+      final plane = lx2 * bl.cut.$1 + ly2 * bl.cut.$2 + lz2 * bl.cut.$3 -
+          0.3 * (bl.half.$1 + bl.half.$2 + bl.half.$3);
+      box = math.max(box, plane);
+      if (-box > d) {
+        d = -box;
+        kind = GallerySurface.block;
+      }
+    }
+    return (distance: d, surface: kind);
   }
 
   static double _dot((double, double, double) a, (double, double, double) b) =>
@@ -198,3 +375,17 @@ class PhreaticGallery {
     return h ^ (h >> 13);
   }
 }
+
+/// Las superficies de una galería (para pintarlas).
+enum GallerySurface { wall, roof, sediment, block }
+
+/// Un bloque caído: centro, ejes (en el mundo), semilados, la normal (en
+/// sus ejes) del plano que le corta una esquina y su posición a lo largo
+/// del rumbo de la galería (para descartar rápido).
+typedef FallenBlock = ({
+  (double, double, double) c,
+  List<(double, double, double)> axes,
+  (double, double, double) half,
+  (double, double, double) cut,
+  double along,
+});

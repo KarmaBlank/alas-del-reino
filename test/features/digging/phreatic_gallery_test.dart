@@ -87,6 +87,52 @@ void main() {
     expect(air, gal.axis.length);
   });
 
+  test('el piso es sedimento plano y hay bloques caídos', () {
+    // Bajando por el eje desde el medio del aire, el piso aparece a la
+    // misma altura estratigráfica bajo el techo (−0,75 H, ± 0,05 u) y es
+    // sedimento (salvo donde hay un bloque).
+    var flat = 0, n = 0;
+    for (final (ax, ay) in gal.axis.skip(2).take(gal.axis.length - 4)) {
+      final top = toCeiling(ax, ay);
+      var up = top - 0.5;
+      var p = world(ax, ay, up);
+      while (gal.distance(p.x, p.y, p.z) < 0 && up > top - 12) {
+        up -= 0.01;
+        p = world(ax, ay, up);
+      }
+      if (gal.surfaceAt(p.x, p.y, p.z) != GallerySurface.sediment) continue;
+      n++;
+      final v = gal.length / 2 +
+          (ax * gal.dir.$1 + ay * gal.dir.$2);
+      final want = -PhreaticGallery.floorDepth * gal.ratio * gal.widthAt(v);
+      final got = geo.strataHeight(p.x, p.y, p.z) - gal.ceiling;
+      if ((got - want).abs() < 0.05) flat++;
+    }
+    expect(n, greaterThan(gal.axis.length ~/ 2));
+    expect(flat / n, greaterThan(0.97));
+    expect(gal.blocks, isNotEmpty);
+    for (final b in gal.blocks) {
+      expect(b.half.$1, inInclusiveRange(PhreaticGallery.blockMin, PhreaticGallery.blockMax));
+    }
+  });
+
+  test('las paredes van en escalón: las láminas blandas se retraen', () {
+    // El retroceso a lo largo de la altura: hay repisas (cambios de
+    // ≥ 0,15 u entre láminas) y la pendiente nunca pasa de 0,33.
+    var steps = 0, worst = 0.0;
+    double? prev;
+    for (var h = gal.ceiling - 6; h < gal.ceiling; h += 0.01) {
+      final r = gal.recessAt(h);
+      if (prev != null) worst = math.max(worst, (r - prev).abs() / 0.01);
+      prev = r;
+    }
+    for (var h = gal.ceiling - 12; h < gal.ceiling; h += 0.6) {
+      if ((gal.recessAt(h + 0.6) - gal.recessAt(h)).abs() >= 0.15) steps++;
+    }
+    expect(worst, lessThanOrEqualTo(PhreaticGallery.recessSlope + 1e-6));
+    expect(steps, greaterThanOrEqualTo(3));
+  });
+
   test('es un SDF: |∇| entre 0,9 y 1,1 en el 99 % cerca de la pared', () {
     var ok = 0, n = 0;
     const e = 0.01;

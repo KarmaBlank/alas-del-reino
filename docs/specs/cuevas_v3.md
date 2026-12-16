@@ -121,26 +121,53 @@ gradiente cerca de 1.
   serpenteo suave (hasta 1,5 u, onda 50 u). La distancia lateral es la de
   primer orden, (b − f(a)) / √(1 + f′²), sin quiebres. Un eje en
   polilínea dejaba anillos en la pared, uno por cada unión.
-- **Sección:** un estadio de semiancho w y alto H = (0,4–0,7)·2w, de radio
-  0,65 H con el centro a −0,35 H, cortado por el plano del techo. Piso
-  ancho, paredes empinadas, techo plano.
-  - El círculo pasa 0,3 H sobre el techo, más que la irregularidad: el
-    techo nunca baja del plano.
+- **Sección** (ajuste del 2026-12-16; el estadio redondo se leía como
+  gota de plástico): un rectángulo con paredes verticales a ±W de costado,
+  techo en el plano del estrato y piso de sedimento plano a −0,75 H.
+  - H = (0,4–0,7) del ancho.
   - Ancho medio de 3,6 a 5,4 u por galería, ±0,6 u a lo largo (onda
     60 u). Si el ancho cambia rápido, |∇| pasa de 1,1.
   - Puntas con tapa redonda.
-- **Irregularidad:** 15 % del semiancho, onda 9 u, solo en las paredes.
-  - El ruido se evalúa en coordenadas de la pared (a lo largo del eje y
-    el arco desde el medio del piso), que no cambian al alejarse por la
-    normal. Así su gradiente queda ⟂ al de la pared.
-  - Un ruido 3D de la posición daba |∇| > 1,1 en el 5 % de los puntos.
-  - Los festones (0,2–0,5 u) van como detalle de sombreado, no en el SDF:
-    con esa onda romperían |∇|.
+- **Paredes en escalón (erosión diferencial):** la pared se arma en
+  láminas de 1,4 ± 0,1 u.
+  - Las de estratos duros se retraen ≤ 0,06 u. En los blandos, el 45 %
+    son firmes (margas, ≤ 0,06 u) y el resto se retrae 0,3–0,45 u. Las
+    duras quedan de repisa y bajo el techo queda una entrante.
+  - Entre láminas el retroceso cambia con pendiente 0,4.
+  - W = semiancho + retroceso + irregularidad, todo evaluado a la altura
+    **recortada entre piso y techo**. Adentro de ese rango solo corre la
+    pared de costado (|∇| = √(1 + W′²)); afuera no cambia, así que las
+    aristas quedan exactas.
+  - Probé un peso según el ángulo de la normal en una sección redonda, y
+    variaba rápido en un radio chico: |∇| hasta 2.
+- **Irregularidad:** 15 % del semiancho, onda 9 u a lo largo y estirada
+  ×5 en altura.
+  - Va en coordenadas de la pared; un ruido 3D de la posición daba
+    |∇| > 1,1 en el 5 % de los puntos.
+  - Su pendiente vertical (~0,05) se suma a la de las láminas, y entre las
+    dos quedan en ≤ 0,45.
+- **Bloques caídos:** cada 4 u a lo largo, donde una fractura pasa a
+  menos de 1,2 u del techo, caen 1–2 bloques.
+  - Semilados de 0,15–0,45 u (el alto, la mitad), girados y tumbados por
+    semilla, apoyados y un poco hundidos en el sedimento.
+  - Cada uno con una esquina cortada por un plano, para que se vea
+    partido.
+  - SDF: d = max(d, −caja), exacto.
+- **Rugosidad y festones:** solo en el sombreado, no en el SDF; en el SDF
+  romperían |∇|.
+  - Dos ruidos de 0,3 y 0,12 u tuercen la normal, con una pendiente de
+    relieve de ~0,2–0,3.
+  - En el sedimento, un grano más suave.
+  - Hoy vive en la foto (`tool/cave_photo_test.dart`). En la etapa 6 pasa
+    al shader de la cueva.
+- `surfaceAt` dice qué superficie es (pared, techo, sedimento, bloque),
+  para pintar.
 - **Números:**
-  - |∇| entre 0,9 y 1,1 en el 99,8 % de los puntos a menos de 3 u de la
+  - |∇| entre 0,9 y 1,1 en el 99,7 % de los puntos a menos de 3 u de la
     pared;
-  - 0,58 µs por punto;
-  - armar la galería, 7 ms;
+  - 0,6–0,7 µs por punto;
+  - armar la galería, 9 ms;
+  - el piso queda plano a ±0,05 u en > 97 % del eje;
   - el techo coincide con el plano del estrato a ≤ 0,05 u.
 - **Pruebas:** `phreatic_gallery_test`.
 - **Foto aislada:** `tool/cave_photo_test.dart`, un trazador de rayos
