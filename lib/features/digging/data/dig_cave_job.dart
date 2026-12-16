@@ -30,7 +30,7 @@ List<DigCave?> buildDigCaves(DigCaveJob job) {
   // El índice por trozo, aquí y no en el hilo del juego: una red son
   // ~700 esferas (`picar.md` §16) y armarlo allá costaba ~15 ms.
   final ops = DigOps(sea);
-  final field = CaveField.of(job.seed, sea);
+  final field = CaveField.of(job.seed, sea, ground: base.groundAtDir);
   return [
     for (final r in job.regions)
       if (DigCaves.caveOf(job.seed, r, ground, sea, field: field)
@@ -54,7 +54,8 @@ const caveOccupancyMargin = 1.8;
 /// rejilla gruesa: 3 × 3 columnas cada 1,2 u y una capa cada 1,2 u).
 List<bool> caveOccupancy(CaveOccupancyJob job) {
   final base = DigBase.of(job.config);
-  final field = CaveField.of(job.config.seed, job.config.radius);
+  final field = CaveField.of(job.config.seed, job.config.radius,
+      ground: base.groundAtDir);
   final radius = job.config.radius;
   const n = VoxelGrid.chunk;
   return [
