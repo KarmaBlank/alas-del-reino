@@ -220,7 +220,7 @@ puntitos»):
 
 | Nivel | Qué lleva | Caras (roble) | Hasta |
 |---|---|---|---|
-| LOD0 | madera 6/3 lados + hasta 54 matas hexagonales de 1,45 (+ hojas sueltas, §3.9) | ~600 + hojas | 30–38 u (`lod_band`) |
+| LOD0 | madera 6/3 lados + hasta 54 matas hexagonales de 1,45 (+ hojas sueltas, §3.9) | ~600 + hojas | 24–30 u (`lod_band`, `treeLodStart/End`) |
 | LOD1 | madera 4 lados + hasta 20 matas de 2,6 | ~120 | `treeOutStart/End` |
 | Impostor | atlas de vistas horneado desde los planos (con erosión y atlas lineal) | 2 | 820–900 u |
 
@@ -635,7 +635,8 @@ lo que cuelga de cada rama.
    lado. Tope propio: 700 triángulos (§3 de `scenery_v2.md` pide 420 a
    los demás). El costo a 40 u se acepta mientras el impostor entre a
    80–92 u.
-6. **Fundido de LOD:** el de siempre (`lod_band` 30–38 u, §4).
+6. **Fundido de LOD:** el de siempre (`lod_band` 24–30 u desde el
+   2026-12-16, §4).
 7. **Costillas** (revisión del orquestador): con el atlas suave (etapa
    2) y los pisos encimados, de 3/4 ya no se marcan.
 8. **Tala:** el piso más bajo cae con la copa (`tree_cut_test`: sin hoja
@@ -706,7 +707,7 @@ GPU que main** y no más CPU (p95 y p99 del cuadro).
 | Parámetro | Media | Alta |
 |---|---|---|
 | Hojas sueltas (§3.13): fundido de las hojas encima de las matas (`leaf_band`) | 6–12 u | 10–18 u |
-| LOD0 → LOD1 (`lod_band`, todos los árboles) | 30–38 u | 30–38 u |
+| LOD0 → LOD1 (`lod_band`, todos los árboles) | 24–30 u | 24–30 u |
 | LOD1 → impostor (`treeOutStart/End`) | 80–92 u | 80–92 u |
 | Sobredibujo de la copa a 12 u (LOD0; medido: cerca 2,6×, matas 3,0×) | ≤ 2,5× | ≤ 2,5× |
 | Hojas sueltas por roble (§3.13: encima de las matas) | 400 | 400 |

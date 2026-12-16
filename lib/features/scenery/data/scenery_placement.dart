@@ -35,8 +35,14 @@ const maxPropSlope = 0.6;
 /// §26.4 (2026-12-15): el árbol simple hasta ~90 u (antes 110–125); de
 /// ahí el impostor. Medido en el bosque: la GPU de la rama del roble
 /// nuevo quedaba +10 % sobre main por los píxeles de los planos.
+/// 2026-12-16: probado a 62–72 u, el cambio LOD1 → impostor se notaba
+/// en la foto lado a lado (§4 de vegetacion_matematica.md): se queda.
 const treeOutStart = 80.0, treeOutEnd = 92.0;
 const bushOutStart = 95.0, bushOutEnd = 110.0;
+
+/// Fundido del detalle de los árboles al nivel simple (u desde la
+/// cámara; `scenery_v2.md` §26.6: 24–30, antes 30–38).
+const treeLodStart = 24.0, treeLodEnd = 30.0;
 
 /// Lo que hay en un parche.
 class SceneryPatch {
