@@ -291,7 +291,12 @@ ClumpAtlas buildClumpAtlas(LeafKind kind,
       ? LeafParams(width: lp.width, a: lp.a, b: lp.b, lobes: lp.lobes,
           lobeDepth: math.min(0.6, lp.lobeDepth * 1.6), fold: lp.fold,
           curl: lp.curl, samples: lp.samples, lobePoints: lp.lobePoints)
-      : lp;
+      : rosettes
+          // §3.14: hojas de roseta más anchas y menos afiladas (en el juego
+          // las finas se leían como un cactus).
+          ? LeafParams(width: lp.width * 1.45, a: lp.a, b: lp.b * 0.75,
+              fold: lp.fold, curl: lp.curl, samples: lp.samples)
+          : lp;
   final leafMesh = buildLeaf(params, color: base, petiole: 0.08);
   // Borde: q = distancia al nervio (0) o al borde (1), de la forma local.
   final edge = [
@@ -304,8 +309,8 @@ ClumpAtlas buildClumpAtlas(LeafKind kind,
   ];
   // Del verde azulado al lima amarillento (la referencia).
   // La roseta (§3.14 de vegetacion_matematica.md), del verde hondo al lima vivo de su referencia.
-  final blueGreen = rosettes ? Vector3(0.1, 0.42, 0.2) : Vector3(0.17, 0.46, 0.33),
-      lime = rosettes ? Vector3(0.5, 0.9, 0.28) : Vector3(0.58, 0.72, 0.2);
+  final blueGreen = rosettes ? Vector3(0.3, 0.58, 0.3) : Vector3(0.17, 0.46, 0.33),
+      lime = rosettes ? Vector3(0.86, 0.97, 0.44) : Vector3(0.58, 0.72, 0.2);
   final cell = size ~/ tiles;
   const ss = 2;
   final big = cell * ss;

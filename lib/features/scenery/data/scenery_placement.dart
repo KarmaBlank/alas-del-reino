@@ -44,6 +44,10 @@ const bushOutStart = 95.0, bushOutEnd = 110.0;
 /// cámara; `scenery_v2.md` §26.6: 24–30, antes 30–38).
 const treeLodStart = 24.0, treeLodEnd = 30.0;
 
+/// Fundido del arbusto de rosetas a su nivel simple (u desde la cámara;
+/// `vegetacion_matematica.md` §3.14).
+const bushLodStart = 12.0, bushLodEnd = 16.0;
+
 /// Lo que hay en un parche.
 class SceneryPatch {
   SceneryPatch({

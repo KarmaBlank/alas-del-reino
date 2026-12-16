@@ -552,8 +552,13 @@ void main() {
     });
 
     test('hoja ancha y matas: racimos tipo nube y tarjetas en el borde (§25)', () {
-      // El roble ya es de planos con atlas (§26.5).
-      for (final k in [PlantKind.tallForest, PlantKind.roundBush]) {
+      // El roble ya es de planos con atlas (§26.5) y la mata redonda, de
+      // rosetas que miran a la cámara (§3.14 de vegetacion_matematica.md,
+      // `bush_geometry_test`).
+      for (final k in [
+        PlantKind.tallForest,
+        if (!rosetteBushInGame) PlantKind.roundBush,
+      ]) {
         final m = buildPlant(k, config.seed, 0).lod0;
         var solid = 0, cards = 0;
         for (var i = 0; i < m.vertexCount; i++) {

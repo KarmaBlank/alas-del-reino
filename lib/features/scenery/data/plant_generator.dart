@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:vector_math/vector_math.dart';
 
 import 'branch_skeleton.dart';
+import 'bush_geometry.dart';
 import 'leaf_atlas.dart';
 import 'leaf_geometry.dart';
 import 'mesh_arrays.dart';
@@ -153,6 +154,9 @@ PlantVariant buildPlant(PlantKind kind, int seed, int variant) {
   if (kind == PlantKind.oak) return _cardOak(seed, variant);
   final rng = math.Random(seed * 31337 + kind.index * 7907 + variant * 613);
   final spec = _specFor(kind, rng, variant);
+  if (kind == PlantKind.roundBush && rosetteBushInGame) {
+    return _rosetteBush(spec, seed, variant);
+  }
   return _Grower(kind, spec, rng, seed ^ (kind.index << 8) ^ variant).grow();
 }
 
@@ -214,6 +218,31 @@ PlantVariant _cardOak(int seed, int variant) {
     boundsRadius: radius,
     berries: false,
     masses: crownMasses(t.skeleton).length,
+  );
+}
+
+/// Interruptor del arbusto de rosetas (§3.14): en pausa desde el
+/// 2026-12-16 mientras el dueño elige entre este look y el de Wind Waker
+/// (§3.15). Apagado, la mata redonda es la de antes.
+const rosetteBushInGame = false;
+
+/// El arbusto redondo de rosetas (`vegetacion_matematica.md` §3.14): las
+/// medidas de su especie y la malla de `buildRosetteBush`. La caja suma
+/// media mata (las matas se abren en el shader).
+PlantVariant _rosetteBush(_Spec s, int seed, int variant) {
+  final b = buildRosetteBush(seed * 613 + variant, height: s.height);
+  final (center, radius) = _Grower._bounds(b.lod0);
+  return PlantVariant(
+    kind: PlantKind.roundBush,
+    lod0: b.lod0,
+    lod1: b.lod1,
+    height: s.height,
+    trunkRadius: s.trunkRadius,
+    crownCenter: s.crownCenter,
+    crownRadii: s.crownRadii,
+    boundsCenter: center,
+    boundsRadius: radius + 0.3 * s.height,
+    berries: false,
   );
 }
 

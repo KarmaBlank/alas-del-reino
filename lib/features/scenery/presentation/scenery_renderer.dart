@@ -13,6 +13,7 @@ import '../../planet/presentation/terrain_look.dart';
 import '../../sky/domain/cloud_field.dart';
 import '../../sky/presentation/cel_style.dart';
 import '../../sky/presentation/cloud_shadow_params.dart';
+import '../data/bush_geometry.dart';
 import '../data/impostor_baker.dart';
 import '../data/impostor_cache.dart';
 import '../data/mesh_arrays.dart';
@@ -47,6 +48,7 @@ class SceneryRenderer {
     this._rocks,
     this._trees,
     this._bushes,
+    this._rosettes,
     this._berries,
     this._impostors,
     this._measures,
@@ -69,6 +71,7 @@ class SceneryRenderer {
       ..add(_rocks.root)
       ..add(_trees.root)
       ..add(_bushes.root)
+      ..add(_rosettes.root)
       ..add(_berries.root)
       ..add(_impostors.root)
       ..add(cuts.root)
@@ -83,6 +86,7 @@ class SceneryRenderer {
 
     _rocks.cutAt = cut;
     _bushes.cutAt = cut;
+    _rosettes.cutAt = cut;
     _berries.cutAt = cut;
   }
 
@@ -194,14 +198,22 @@ class SceneryRenderer {
         sampling: const TextureSampling(
             maxMipmapLevels: 5, addressMode: gpu.SamplerAddressMode.clampToEdge));
 
-    Future<PreprocessedMaterial> material(double lodStart, double lodEnd) async {
+    final rosettes = Texture2D.fromPixels(
+        assets.rosettes.rgba, assets.rosettes.size, assets.rosettes.size,
+        content: TextureContent.data,
+        sampling: const TextureSampling(
+            maxMipmapLevels: 5, addressMode: gpu.SamplerAddressMode.clampToEdge));
+
+    Future<PreprocessedMaterial> material(double lodStart, double lodEnd,
+        {Texture2D? atlas}) async {
+      final tex = atlas ?? clumps;
       final m = await loadFmatMaterial('assets/materials/scenery.fmat');
       // Redondeado pero tallado.
       m.parameters
         ..setFloat('facet', 0.3)
         ..setVec2('lod_band', vm.Vector2(lodStart, lodEnd))
-        ..setTexture('clump_atlas', clumps.gpuTexture,
-            sampler: clumps.sampledSampler)
+        ..setTexture('clump_atlas', tex.gpuTexture,
+            sampler: tex.sampledSampler)
         ..setFloat('debug_normals', debugFacing ? 2 : (debugNormals ? 1 : 0));
       return m;
     }
@@ -230,12 +242,25 @@ class SceneryRenderer {
       // Media mata (§3.10 de vegetacion_matematica.md).
       boundsPad: 2,
     );
+    // El arbusto redondo de rosetas (§3.14 de vegetacion_matematica.md)
+    // va en su capa: dos niveles y el atlas de rosetas. Las demás matas,
+    // en la de un nivel.
+    final bushPlants = assets.plants.sublist(treePrototypeCount);
+    // PlantKind.roundBush es la primera de las matas; -1: interruptor apagado.
+    const rosette = rosetteBushInGame ? 0 : -1;
     final bushes = InstanceLayer(
       await material(-2, -1),
-      assets.plants.sublist(treePrototypeCount),
+      [for (var i = 0; i < bushPlants.length; i++) i == rosette ? null : bushPlants[i]],
       name: 'bushes',
       singleLod: true,
       firstPrototype: treePrototypeCount,
+    );
+    final rosetteBushes = InstanceLayer(
+      await material(bushLodStart, bushLodEnd, atlas: rosettes),
+      [for (var i = 0; i < bushPlants.length; i++) i == rosette ? bushPlants[i] : null],
+      name: 'rosettes',
+      firstPrototype: treePrototypeCount,
+      boundsPad: 0.5,
     );
     // La fruta de las matas de bayas, aparte (`recursos.md` §5.7.1): con el
     // material de las matas (el mismo viento) y un prototipo por mata; las
@@ -248,21 +273,22 @@ class SceneryRenderer {
       firstPrototype: treePrototypeCount,
     );
     final impostors = await ImpostorLayer.create(assets.atlas);
-    return SceneryRenderer._(config, obstacles, rocks, trees, bushes, berries,
+    return SceneryRenderer._(config, obstacles, rocks, trees, bushes, rosetteBushes, berries,
         impostors, assets.measures, await material(-2, -1), assets.treeMeshes);
   }
 
   final PlanetConfig config;
   final SceneryObstacles obstacles;
-  final InstanceLayer _rocks, _trees, _bushes, _berries;
+  final InstanceLayer _rocks, _trees, _bushes, _rosettes, _berries;
   final ImpostorLayer _impostors;
   final PlantMeasures _measures;
 
-  Iterable<InstanceLayer> get _layers => [_rocks, _trees, _bushes, _berries];
+  Iterable<InstanceLayer> get _layers =>
+      [_rocks, _trees, _bushes, _rosettes, _berries];
 
   Iterable<PreprocessedMaterial> get _materials => [
     // Las bayas usan el material de las matas.
-    for (final l in [_rocks, _trees, _bushes]) l.material,
+    for (final l in [_rocks, _trees, _bushes, _rosettes]) l.material,
     _impostors.material,
     cuts.material,
   ];
@@ -626,6 +652,8 @@ class SceneryRenderer {
         case 2:
           _bushes.put(k, data.understory, data.understoryIds,
               born: _bushBorn[k] ?? born, tier: tier, presence: p);
+          _rosettes.put(k, data.understory, data.understoryIds,
+              born: _bushBorn[k] ?? born, tier: tier, presence: p);
           _berries.put(k, data.understory, data.understoryIds,
               born: _bushBorn[k] ?? born, tier: tier, presence: p);
           spent += data.understoryCount;
@@ -675,6 +703,7 @@ class SceneryRenderer {
       if (_distance(k, camera) > _cutReach) continue;
       _rocks.refresh(k, _shown);
       _bushes.refresh(k, _shown);
+      _rosettes.refresh(k, _shown);
       _berries.refresh(k, _shown);
     }
   }
@@ -740,6 +769,7 @@ typedef _Assets = ({
   ImpostorAtlas atlas,
   PlantMeasures measures,
   ({Uint8List rgba, int size}) clumps,
+  ({Uint8List rgba, int size}) rosettes,
 });
 
 MeshData _meshData(MeshArrays m) => MeshData.build(
@@ -778,6 +808,8 @@ _Assets _buildAssets(int seed) {
         if (p.kind.isTree) p,
     ]),
     clumps: (rgba: oakClumpAtlas.rgba, size: oakClumpAtlas.size),
+    // El atlas del arbusto de rosetas (§3.14 de vegetacion_matematica.md).
+    rosettes: (rgba: rosetteClumpAtlas.rgba, size: rosetteClumpAtlas.size),
     measures: [
       for (final p in plants)
         (

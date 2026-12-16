@@ -8,8 +8,8 @@ void main() {
   // vegetacion_matematica.md §3.14: el arbusto de rosetas, barato.
   test('arbusto de rosetas: presupuesto y matas que miran a la cámara', () {
     final b = buildRosetteBush(1, height: 0.8);
-    expect(b.lod0.triangleCount, lessThanOrEqualTo(300));
-    expect(b.lod1.triangleCount, lessThanOrEqualTo(120));
+    expect(b.lod0.triangleCount, lessThanOrEqualTo(480));
+    expect(b.lod1.triangleCount, lessThanOrEqualTo(160));
     var cards = 0;
     for (var i = 0; i < b.lod0.vertexCount; i++) {
       final a = b.lod0.colors[i * 4 + 3];

@@ -16,26 +16,27 @@ final rosetteClumpAtlas = buildClumpAtlas(LeafKind.pointed, rosettes: true);
 /// oscuro que tapa el hueco del medio.
 ///
 /// - Las matas van en una espiral de Fibonacci sobre la cúpula
-///   (`center`, `radii`), a 0,82 de su radio, sin las de abajo (y < −0,3):
-///   [count] en el LOD0 de ancho [width].
-/// - Color: del verde hondo abajo al lima arriba y del lado del sol; la
-///   oclusión baja hacia la base (0,55 → 1).
+///   (`center`, `radii`), a 0,82–0,90 de su radio, sin las de abajo
+///   (y < −0,3; en el LOD1, < −0,12): [count] chicas en el LOD0 de ancho
+///   [width], las de abajo hasta 30 % más chicas.
+/// - Color: del verde hondo abajo al lima pálido arriba (suavizado de la
+///   altura y un cuarto de sol); la oclusión baja hacia la base (0,6 → 1).
 /// - LOD1: [count1] matas de ancho [width1], 14 % más claras (como el
 ///   roble, §3.13: el paso no se nota).
 ({MeshArrays lod0, MeshArrays lod1}) buildRosetteBush(int seed,
-    {required double height, int count = 34, int count1 = 12,
+    {required double height, int count = 56, int count1 = 18,
     double? width, double? width1}) {
   final center = Vector3(0, 0.46 * height, 0);
   final radii = Vector3(0.5 * height, 0.48 * height, 0.5 * height);
-  final w0 = width ?? 0.46 * height, w1 = width1 ?? 0.76 * height;
-  MeshArrays lod(int n, double w, double tint, int salt) {
+  final w0 = width ?? 0.34 * height, w1 = width1 ?? 0.58 * height;
+  MeshArrays lod(int n, double w, double tint, int salt, double floor) {
     final rng = math.Random(seed * 7919 + salt);
     final b = MeshBuilder();
-    _core(b, center, radii * 0.72, Vector3(0.05, 0.2, 0.09) * tint);
+    _core(b, center, radii * 0.72, Vector3(0.16, 0.36, 0.17) * tint);
     final turn = rng.nextDouble() * 2 * math.pi;
     final dirs = [
       for (final d in fibonacciSphere((n * 1.45).round()))
-        if (d.y > -0.3) d,
+        if (d.y > floor) d,
     ];
     final sun = Vector3(-0.45, 0.8, 0.4)..normalize();
     final faces = <(int, int, int)>[];
@@ -46,13 +47,20 @@ final rosetteClumpAtlas = buildClumpAtlas(LeafKind.pointed, rosettes: true);
               (0.82 + 0.08 * rng.nextDouble());
       final h = ((at.y - (center.y - radii.y)) / (2 * radii.y)).clamp(0.0, 1.0);
       final lit = (d.dot(sun) * 0.5 + 0.5).clamp(0.0, 1.0);
-      final warm = (0.55 * h + 0.45 * lit).clamp(0.0, 1.0);
-      final low = Vector3(0.5, 0.7, 0.58), high = Vector3(1.15, 1.18, 0.9);
-      final ao = 0.55 + 0.45 * h;
+      // Contraste vertical de la referencia: abajo verde hondo, arriba
+      // lima pálido casi amarillo en las puntas.
+      final hs = h * h * (3 - 2 * h);
+      final warm = (0.85 * hs + 0.25 * lit - 0.08).clamp(0.0, 1.0);
+      // El lima pálido lo pone el atlas (el shader lo eleva al cuadrado:
+      // multiplicar un rojo casi nulo no lo aclara); el vértice solo
+      // oscurece la base hacia el verde hondo.
+      final low = Vector3(0.3, 0.52, 0.36), high = Vector3(1.25, 1.2, 0.95);
+      final ao = 0.6 + 0.4 * h;
       final c = (low + (high - low) * warm) * (ao * tint);
       final variant = rng.nextInt(rosetteClumpAtlas.variants);
       final roll = (rng.nextDouble() * 2 - 1) * billboardRollMax;
-      final ww = w * (0.85 + 0.3 * rng.nextDouble());
+      // Las de abajo, más chicas: la base se lee redonda, sin punta.
+      final ww = w * (0.85 + 0.3 * rng.nextDouble()) * (0.7 + 0.3 * h);
       final n0 = d.normalized();
       final ids = [
         for (final uv in rosetteClumpAtlas.outlines[variant])
@@ -72,7 +80,7 @@ final rosetteClumpAtlas = buildClumpAtlas(LeafKind.pointed, rosettes: true);
     return b.build();
   }
 
-  return (lod0: lod(count, w0, 1, 1), lod1: lod(count1, w1, 1.14, 2));
+  return (lod0: lod(count, w0, 1, 1, -0.3), lod1: lod(count1, w1, 1.14, 2, -0.12));
 }
 
 /// Núcleo: un octaedro achatado y oscuro (8 triángulos) bajo las matas.

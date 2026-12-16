@@ -14,7 +14,7 @@ Estado por parte (el dueño aprueba cada etapa con foto):
 | §3.13 De cerca se suma, no se cambia (LOD) | **Borrador** (foto offline, falta el juego) |
 | §3.12 Ramitas: las hojas nacen de las ramas | **Aprobado** (2026-12-17, el dueño) |
 | §3.11 Pino, etapa 1: aguja y fronda | **Borrador** (foto pendiente de aprobación) |
-| §3.14 Arbusto de rosetas | **Borrador** (etapas 1–2: roseta y arbusto; falta el juego) |
+| §3.14 Arbusto de rosetas | **Borrador** (etapas 1–3; en pausa tras un interruptor) |
 | Rocas, flores (§8) | **Borrador** (sin empezar) |
 
 Esta spec reemplaza a `scenery_v2.md` §26, que quedó como puntero.
@@ -699,28 +699,51 @@ con LOD desde el principio.
 
 1. **Roseta del atlas** (`buildClumpAtlas(LeafKind.pointed, rosettes:
    true)`): cada casilla de mata es una roseta de §3.2 (verticilos de
-   7–9, 6–7 y 4–5 hojas en punta, girados por el ángulo áureo) vista
-   desde arriba. El tinte va del verde hondo (0,1/0,42/0,2) al lima
-   (0,5/0,9/0,28) según lo parada que esté la hoja
-   (`0,1 + 0,25·azar + 0,9·eje.y`): el anillo de afuera, oscuro; el
-   centro, lima. Luz y oclusión como el atlas del roble.
+   7–9, 6–7 y 4–5 hojas, girados por el ángulo áureo) vista desde
+   arriba. Las hojas son las `pointed` con ancho ×1,45 y `b` ×0,75:
+   con las finas, en el juego se leía un cactus. El tinte va de
+   (0,3/0,58/0,3) a lima pálido (0,86/0,97/0,44) según lo parada que
+   esté la hoja (`0,1 + 0,25·azar + 0,9·eje.y`). Luz y oclusión como el
+   atlas del roble.
+   El lima lo pone el atlas, no el vértice: el shader eleva el atlas al
+   cuadrado (sRGB → lineal) y deja el rojo casi en cero, así que
+   multiplicar el vértice no lo aclara (probado en el juego con 3× de
+   rojo: sin cambio visible).
 2. **Arbusto** (`bush_geometry.dart`, `buildRosetteBush`): cúpula de
    centro 0,46·H y radios (0,5; 0,48; 0,5)·H. Las matas-roseta miran a
    la cámara (§3.10, `rosetteClumpAtlas`) y van en espiral de
-   Fibonacci a 0,82–0,90 del radio, sin las de abajo (y < −0,3):
-   - LOD0: 34 de ancho 0,46·H;
-   - LOD1: 12 de 0,76·H, 14 % más claras.
-   Debajo, un núcleo oscuro (octaedro, 8 triángulos) tapa el hueco del
-   medio. Color: `bajo (0,5/0,7/0,58) → alto (1,15/1,18/0,9)` por
-   `0,55·altura + 0,45·sol`, con oclusión 0,55 → 1 hacia arriba.
-   Triángulos: 264 / 96 (topes 300 / 120). Visto de frente es redondo,
+   Fibonacci a 0,82–0,90 del radio:
+   - LOD0: 56 chicas de ancho 0,34·H, sin las de abajo (y < −0,3);
+   - LOD1: 18 de 0,58·H, 14 % más claras, sin las de y < −0,12 (la base
+     se lee redonda, sin punta).
+   - Las de abajo, hasta 30 % más chicas.
+   Debajo hay un núcleo verde medio (0,16/0,36/0,17; octaedro de 8
+   triángulos) que tapa el hueco del medio. Uno casi negro asomaba entre
+   las rosetas y oscurecía todo el arbusto en el juego.
+   Color del vértice: `bajo (0,3/0,52/0,36) → alto (1,25/1,2/0,95)` por
+   `0,85·suave(altura) + 0,25·sol − 0,08`, con oclusión 0,6 → 1 hacia
+   arriba: la base, verde hondo; las puntas, lima pálido.
+   Triángulos: 432 / 128 (topes 480 / 160). Visto de frente es redondo,
    ancho/alto 1,0–1,45 (`bush_geometry_test`).
-3. **Presupuesto** (regla del 2026-12-16): todo el bosque con arbustos,
+3. **En el juego** (`PlantKind.roundBush` → `_rosetteBush` en
+   `plant_generator.dart`): capa propia `rosettes` en `scenery_renderer`
+   con dos niveles. Su material lleva el atlas de rosetas en la ranura
+   `clump_atlas`. Banda de LOD `bushLodStart/End` = 12–16 u
+   (`scenery_placement.dart`). Las demás matas siguen en la capa de un
+   solo nivel. No da sombra, igual que las matas de antes.
+   **En pausa** (2026-12-16): `rosetteBushInGame = false` mientras el
+   dueño compara con el look de Wind Waker (§3.15). Apagado, la mata
+   redonda es la de antes y la capa `rosettes` queda vacía.
+4. **Presupuesto** (regla del 2026-12-16): todo el bosque con arbustos,
    flores y pasto ≤ main + 1,5 ms de GPU a ×1 en la toma del bosque; los
-   árboles ya usan ~1,1.
+   árboles ya usan ~1,1. Medido en la toma del bosque (Media, ×1, tres
+   tandas, con 34 rosetas): main 4,32 ms, el arbusto viejo 6,02 y el de
+   rosetas 5,82. Con 56 rosetas (dos tandas): 5,83 contra 5,85 del
+   viejo. Cuesta lo mismo que el viejo, dentro del ruido (±0,2).
 
 ![](../art/vegetacion/arbusto_etapa1_roseta.png)
 ![](../art/vegetacion/arbusto_etapa2.png)
+![](../art/vegetacion/arbusto_etapa3_juego.png)
 ## 4. Presupuesto y parámetros por calidad — Borrador
 
 **Piso del dueño:** GTX 1060, 8 GB, 1080p, calidad **Media**, 60 FPS. La
