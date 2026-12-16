@@ -11,7 +11,8 @@ Estado por parte (el dueño aprueba cada etapa con foto):
 | §3.9 Hojas sueltas en LOD0, fijas en el mundo | **Borrador** (2026-12-15) |
 | §3.10 Matas que miran a la cámara | **Borrador** (en implementación) |
 | §4 Presupuesto por calidad (Media / Alta) | **Borrador** |
-| Pino, arbusto, rocas, flores (§8) | **Borrador** (sin empezar) |
+| §3.11 Pino, etapa 1: aguja y fronda | **Borrador** (foto pendiente de aprobación) |
+| Arbusto, rocas, flores (§8) | **Borrador** (sin empezar) |
 
 Esta spec reemplaza a `scenery_v2.md` §26, que quedó como puntero.
 Regla de trabajo (dueño, 2026-12-15; memoria `alas-del-reino-metodo-vegetacion`):
@@ -396,6 +397,43 @@ giro, §6). Si cada mata mira a quien la ve, nunca está de canto.
 7. Pendiente: el adelanto hacia la cámara según la profundidad (para que
    las matas no se corten en líneas duras entre sí) no entra en esta
    vuelta: el centro de la mata no es un vértice del hexágono.
+
+### 3.11 Pino, etapa 1: aguja y fronda — Borrador (2026-12-16)
+
+La referencia del dueño (`referencia_pino.png`) es un abeto estilizado:
+pisos de ramas que cuelgan en capas, cada rama una placa en «V» (un
+chevrón), clara en las puntas y arriba, oscura adentro. La unidad que se
+repite es la **fronda**: una ramilla con agujas en espina de pescado.
+
+1. **Aguja:** la de §3.1 (`LeafParams.needle`), sin cambios: ancho
+   0,045, pliegue 0,9, curva 0,06.
+2. **Fronda** (`buildFrond`, `conifer_geometry.dart`), de largo 1:
+   - **Tallo** a lo largo de +x que cae hacia la punta: `y = −caída·s²`
+     (caída 0,22).
+   - **Agujas en dos filas** (dísticas, como el abeto): una a cada lado
+     cada 0,016, a ~52° hacia adelante del tallo. Su largo sigue
+     `0,15·(0,55 + 0,45·sen(π·(0,15 + 0,85·s)))`: cortas en la base y en
+     la punta. (Con 0,03 y 0,12 la fronda se veía rala al lado de la
+     referencia, que es una placa llena.)
+   - **La «V»:** cada lado baja 0,35 rad (las dos filas forman el
+     chevrón de la referencia vista de frente).
+   - **Ramillas laterales:** 8, alternando izquierda y derecha entre el
+     10 % y el 80 % del tallo, a ~49°. Su largo es
+     `0,5·(1 − 0,6·s)`, con las mismas agujas un poco más cortas.
+     Juntas dan la placa triangular de cada rama.
+3. **Color por aguja:** del verde azulado oscuro en la base y adentro al
+   verde claro / lima en la punta de cada ramilla (la referencia: bordes
+   claros). Variación chica por semilla.
+4. **Foto de la etapa:** la fronda aislada de arriba y de 3/4, al lado
+   de un recorte de la referencia. El dueño la aprueba antes de la etapa
+   2 (atlas de frondas con SDF, como §3.5).
+5. Costo: no va al juego en esta etapa (solo se rasteriza al atlas).
+
+![](../art/vegetacion/pino_etapa1_fronda.png)
+
+El tallo va oliva oscuro y de 0,004 (en la referencia no se ve). Una
+fronda: ~5 000 triángulos; solo se rasteriza al atlas, nunca va así al
+juego.
 
 ## 4. Presupuesto y parámetros por calidad — Borrador
 
