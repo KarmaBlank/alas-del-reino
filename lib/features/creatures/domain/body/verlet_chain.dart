@@ -373,6 +373,13 @@ class VerletChain {
     }
   }
 
+  /// Lo más rápido que los resortes de pie (la cabeza, el lomo) llevan el
+  /// cuerpo hacia su altura (u/s). Un suelo que cambia metros de golpe (el
+  /// borde de un escalón de cueva, el parche que salta de nivel) se sigue
+  /// en unos cuadros en vez de lanzarlo metros en un paso (2026-12-16).
+  /// El tope duro (nada dentro del suelo) no tiene tope de rapidez.
+  static const maxGroundLift = 12.0;
+
   void _distanceAndBend() {
     for (var i = 1; i < count; i++) {
       final a = (i - 1) * 3, b = i * 3;

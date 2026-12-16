@@ -705,25 +705,56 @@ class DigOps {
   /// radio [radius] en [center] para que no entre en la roca, o null.
   /// La esfera se mide un radio más arriba: así el piso (hasta ~56°) no
   /// empuja y quien está quieto en una cuesta del túnel no resbala; solo
-  /// la pared y el techo. La densidad en el aire es casi la distancia a lo
-  /// sólido: se empuja por su gradiente lo que falte para [radius], hasta
-  /// 0,3 u por paso. La física quita lo vertical: queda la pared.
+  /// la pared y el techo. La física quita lo vertical: queda la pared.
+  ///
+  /// La densidad no es una distancia (las cuevas de ruido llegan a
+  /// ~5 × más empinadas, las esferas cavadas cerca de 1 ×): la distancia
+  /// a la pared se estima como densidad / |gradiente|, y se empuja hasta
+  /// [wallIterations] veces, cada una con la normal del punto nuevo. Así
+  /// en un rincón irregular (dos caras) sale por la bisectriz en vez de
+  /// rebotar de una cara a la otra, y no se pasa de largo (2026-12-16:
+  /// «en paredes muy irregulares el personaje se queda medio trabado»).
+  /// En total, hasta [wallMaxPush] u por paso.
   static Vector3? wallPush(
       double Function(Vector3 p) density, Vector3 center, double radius) {
     final p = center + center.normalized() * radius;
-    final d0 = density(p);
-    if (d0 < -radius) return null;
+    // Lejos de todo: una muestra. Con pendiente de hasta [wallSteepest]
+    // la pared no puede estar a menos de un radio.
+    if (density(p) < -radius * wallSteepest) return null;
     const e = 0.05;
     final ex = Vector3(e, 0, 0), ey = Vector3(0, e, 0), ez = Vector3(0, 0, e);
-    final g = Vector3(
-      density(p + ex) - density(p - ex),
-      density(p + ey) - density(p - ey),
-      density(p + ez) - density(p - ez),
-    );
-    if (g.length2 < 1e-12) return null;
-    g.normalize();
-    return g * -math.min(radius + d0, 0.3);
+    final total = Vector3.zero();
+    for (var it = 0; it < wallIterations; it++) {
+      final d0 = density(p);
+      final g = Vector3(
+        density(p + ex) - density(p - ex),
+        density(p + ey) - density(p - ey),
+        density(p + ez) - density(p - ez),
+      )..scale(1 / (2 * e));
+      final gl = g.length;
+      if (gl < 1e-6) break;
+      // Distancia con signo (negativa en el aire).
+      final dist = d0 / gl;
+      final want = radius + dist;
+      if (want <= 1e-4) break;
+      final room = wallMaxPush - total.length;
+      if (room <= 1e-4) break;
+      final move = g..scale(-math.min(want, room) / gl);
+      p.add(move);
+      total.add(move);
+    }
+    return total.length2 < 1e-12 ? null : total;
   }
+
+  /// Cuántas veces se corrige el empuje de pared en un paso.
+  static const wallIterations = 3;
+
+  /// Lo más que la pared mueve en un paso (u).
+  static const wallMaxPush = 0.3;
+
+  /// Lo más empinada que llega la densidad de la roca (las cuevas de
+  /// ruido, ~5): para descartar con una muestra lo que está lejos.
+  static const wallSteepest = 6.0;
 
   static double? surfaceBelow(
       double Function(double r) density, double from, double floor) {

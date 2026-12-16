@@ -394,6 +394,26 @@ se re-malla desde la densidad modificada:
   - Test: `tunel_pared_test` camina 5 s contra la pared (90°, 60°,
     30°) y queda dentro del tubo. Con la regla vieja sale arriba.
     Quieto en la cuesta, < 0,1 mm por paso.
+- **Paredes irregulares** (2026-12-16; el dueño: «en paredes muy
+  irregulares de cueva o roca el personaje se queda medio trabado»).
+  - **Causa.** `wallPush` tomaba la densidad como distancia. En las
+    esferas cavadas lo es, pero la de las cuevas de ruido no: su
+    gradiente va de ~0,3 a ~5. Contra una pared empinada se metía casi un
+    radio y después salía de un tirón (hasta 0,23 u hacia atrás en un
+    cuadro); contra una tendida empujaba de más. En los rincones,
+    una sola corrección con una sola normal lo dejaba dentro de la otra
+    cara.
+  - **Ahora.** La distancia es densidad / |gradiente|, y se corrige hasta
+    3 veces (`DigOps.wallIterations`), cada una con la normal del punto
+    nuevo, en total hasta 0,3 u por paso (`wallMaxPush`). Lejos, una
+    sola muestra lo descarta (pendiente máxima `wallSteepest` = 6).
+  - **Medido** (120 caminatas de 5 s en cuevas de ruido, semilla 42):
+    cuadros empujado hacia atrás 246 → 113 y rebotes de altura 348 → 66;
+    contra una pared ondulada 4 × empinada, tirón máximo 0,23 → 0,04 u y
+    metido en la roca 0,13 → 0,04 u.
+  - Lo que queda «trabado» son cuestas de más de ~60° (pozos y bajadas
+    a las cuevas de ruido): son paredes de verdad. Escalar, después.
+  - Test: `pared_irregular_test`.
 - **Qué direcciones tienen suelo picado**: las que pasan a menos de
   R + 0,05 u del centro de alguna operación. La distancia al eje se
   saca restando vectores en `double` (`DigOps.offAxis`), no con

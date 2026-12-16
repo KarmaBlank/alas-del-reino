@@ -953,6 +953,44 @@ paredes.
     el viajero.
 - **Prueba.** `test/features/creatures/creature_ground_cave_test.dart`.
 
+#### 4.7.4 Sin estallar en bordes ni paredes de cueva (2026-12-16, pedido del dueño)
+
+Las que caían a una cueva «hacen una explosión de polígonos». Medido con
+90 caminatas de 6 s en cuevas de ruido (con el suelo real por eslabón y
+las paredes, como en el juego): 3,6 % de los tramos de la columna
+estirados más de 1,5 ×, 0,47 % más de 3 ×, hasta × 36, y eslabones que
+saltaban casi 5 u en un paso.
+
+- **Metida en la roca.** La consulta del suelo empieza 0,35 u sobre el
+  punto y, si ahí ya hay roca, da la cima del sólido (hasta 1 u más
+  arriba). Con el centro dentro de una pared el cuerpo subía a esa cima,
+  la siguiente consulta daba otra más arriba y atravesaba la roca: 126–
+  254 u en 2 s.
+  - Ahora un parche más de `CreatureBody.buriedRise` (0,4 u) sobre el
+    centro no se toma: se queda el que tenía y la pared la empuja de lado.
+  - Mientras tanto, lo que los pies y el lomo preguntan al mundo con esa
+    misma firma vale el plano local.
+- **Resortes sin tope.** La cabeza iba a su altura de pie a 12 × lo que
+  faltaba por segundo, y el lomo a 20 ×. Si el suelo bajo ella cambiaba
+  4 u (el borde de un escalón, el parche que salta de nivel) eso era
+  60 u/s.
+  - Ahora los dos resortes van a lo más a `VerletChain.maxGroundLift`
+    (12 u/s). El tope duro (nada dentro del suelo, §4.7.1) sigue
+    inmediato.
+- **Ahora.** 1,4 % de tramos estirados más de 1,5 ×, 0,19 % más de 3 ×,
+  hasta × 12. Bajando un escalón de 4 u, la chica pasó de × 48 a × 8 y la
+  mediana de × 10 a × 2,5.
+- **Lo que queda.**
+  - Una grande cruzando un borde con medio cuerpo arriba todavía salta
+    ~2 u cuando el parche cambia de nivel: un solo plano no sigue un
+    risco.
+  - Contra paredes estrechas el empuje de lado (§4.7.2) mueve cabeza,
+    pecho y centro por separado y estira algo.
+  - Se probó y se descartó (empeoraba): recortar la pendiente de las
+    muestras del parche, acotar el empuje de lo sólido por paso y una
+    caída rígida de las de patas.
+- **Prueba.** `test/features/creatures/criatura_borde_test.dart`.
+
 ### 4.8 LOD del cuerpo (con fundido)
 
 | Nivel | Distancia (cerca de la cámara) | Cuántas | Cuerpo | Dibujo |

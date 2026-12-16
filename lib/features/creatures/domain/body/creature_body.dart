@@ -450,7 +450,24 @@ class CreatureBody {
   final Vector3 wind = Vector3.zero();
 
   /// Puntos del terreno exactos para los apoyos (si no, el plano local).
-  FootGroundQuery? footQuery;
+  /// Metida en la roca ([_inRock]), lo que da más de [buriedRise] sobre el
+  /// punto preguntado sale de adentro del sólido (su cima, no un suelo):
+  /// ahí vale el plano local. Si no, los pies y el lomo subían a esa cima
+  /// y la siguiente consulta daba otra más arriba (2026-12-16). Fuera de
+  /// la roca, la consulta tal cual (un escalón de verdad cuenta).
+  FootGroundQuery? get footQuery => _footRaw == null ? null : _footGuard;
+  set footQuery(FootGroundQuery? q) => _footRaw = q;
+  FootGroundQuery? _footRaw;
+  late final FootGroundQuery _footGuard = _footAt;
+
+  Vector3 _footAt(Vector3 p) {
+    final g = _footRaw!(p);
+    if (!_inRock || (g - p).dot(ground.waterUp) <= buriedRise) return g;
+    return p - ground.normal * ground.heightOf(p.x, p.y, p.z);
+  }
+
+  /// Si la última consulta del suelo salió de adentro de la roca.
+  bool _inRock = false;
 
   /// De dónde sale el suelo local (§4.7.1): si está, el cuerpo lo
   /// refresca solo, adelantado a donde va, cada [groundPeriod] s o cada
@@ -497,9 +514,24 @@ class CreatureBody {
       _fixFarLinks();
       return;
     }
-    ground.setFrom(src(probe, groundReach));
+    final next = src(probe, groundReach);
     _groundAt.setFrom(probe);
     _groundAge = 0;
+    // Un suelo más de [buriedRise] sobre el propio centro es la roca en la
+    // que se metió (una pared de cueva): la consulta busca desde 0,35 u
+    // sobre el punto hacia abajo y, si empieza en la roca, da la cima del
+    // sólido (hasta 1 u más arriba). El cuerpo subía a ella, la siguiente
+    // daba otra más arriba y atravesaba la roca a metros por cuadro
+    // (2026-12-16, «explosión de polígonos»). Se queda con el suelo que
+    // tenía; la pared la empuja de lado.
+    if (groundRefreshes > 0 &&
+        (next.point - probe).dot(next.waterUp) > buriedRise) {
+      _inRock = true;
+      _fixFarLinks();
+      return;
+    }
+    _inRock = false;
+    ground.setFrom(next);
     // Recién armada: los pies se apoyaron en el plano; al suelo real.
     final q = footQuery;
     if (groundRefreshes == 0 && q != null && !_swimming) {
@@ -1131,9 +1163,14 @@ class CreatureBody {
       // El agua es un nivel: nadando se mide en vertical, no sobre el
       // suelo real bajo la cabeza (§7.3.8).
       final at = _swimming ? _level(head) : h;
+      // Con rapidez acotada: si el suelo bajo ella cambia metros (el borde
+      // de un escalón de cueva, el parche que salta de un nivel a otro),
+      // el resorte la llevaba a 60 u/s y la columna estallaba
+      // (2026-12-16). Así baja o sube a lo más [VerletChain.maxGroundLift].
+      final most = VerletChain.maxGroundLift * dt;
       head.addScaled(
         _swimming ? ground.waterUp : up,
-        (want - at) * math.min(1.0, 12 * dt),
+        ((want - at) * math.min(1.0, 12 * dt)).clamp(-most, most),
       );
       // Nunca dentro del suelo (al subir una loma corriendo, el resorte se
       // atrasa): tope duro en su radio (§4.7.1).
@@ -1858,6 +1895,10 @@ class CreatureBody {
                 k /
                 math.max(0.5, up.dot(ground.waterUp))
           : (math.max(target, floor) - h) * k;
+      // El resorte con rapidez acotada, como la cabeza: el suelo que salta
+      // de nivel (un escalón de cueva) no lanza el lomo metros en un paso.
+      final most = VerletChain.maxGroundLift * dt;
+      d = d.clamp(-most, most);
       if (h + d < floor) d = floor - h;
       spine.pos[o] += up.x * d;
       spine.pos[o + 1] += up.y * d;
@@ -2638,6 +2679,11 @@ class CreatureBody {
       solidHits++;
     }
   }
+
+  /// Cuánto sobre el centro tiene que dar la consulta del suelo para
+  /// leerse como «metida en la roca» (u): la del mundo empieza 0,35 u
+  /// arriba, así que más que eso solo sale de adentro de un sólido.
+  static const buriedRise = 0.4;
 
   /// Cuántas veces lo sacó de algo sólido (para las pruebas).
   int solidHits = 0;
