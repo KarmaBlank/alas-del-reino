@@ -32,13 +32,18 @@ class _MouthsPhotoRun {
 
   /// Para aislar qué se ve por el hueco de una boca: `ALAS_FOTO_SIN=trozos`
   /// esconde las mallas de picado; `ALAS_FOTO_SIN=hundir`, el suelo sin
-  /// hundir bajo ellas.
+  /// hundir bajo ellas; `ALAS_FOTO_SIN=agua`, los lagos de las cuevas.
   static final _without = Platform.environment['ALAS_FOTO_SIN'] ?? '';
 
   void tick(double dt) {
     _clock += dt;
     if (_without == 'trozos') c.root.visible = false;
     if (_without == 'hundir') c.game.terrain?.setSinks(const {});
+    if (_without == 'agua') {
+      for (final sec in c._secs.values) {
+        sec.water?.visible = false;
+      }
+    }
     if (!_hooked) {
       _hooked = true;
       final previous = c.game.onBuildFrame;
@@ -132,7 +137,10 @@ class _MouthsPhotoRun {
       regions.addAll(DigCaves.regionsNear(start, r));
     }
     // La boca: la más cercana de 90 u² o más (si no hay, la más grande).
-    vm.Vector3? mouth, biggest;
+    // Con `ALAS_FOTO_BOCA_A=<u>`, la que esté más cerca de esa distancia
+    // del inicio (a 3 km; la del acantilado, §13.11).
+    final at = double.tryParse(Platform.environment['ALAS_FOTO_BOCA_A'] ?? '');
+    vm.Vector3? mouth, biggest, wanted;
     var bestArea = 0, mouthArea = 0;
     var mouths = 0;
     ({vm.Vector3 from, vm.Vector3 to, double depth})? ravine;
@@ -140,6 +148,12 @@ class _MouthsPhotoRun {
     for (final r in regions) {
       final b = DigCaves.bigOf(seed, r, ground, sea, field: field);
       for (final m in b.openings) {
+        if (at != null &&
+            (wanted == null ||
+                (m.distanceTo(start) - at).abs() <
+                    (wanted.distanceTo(start) - at).abs())) {
+          wanted = m;
+        }
         if (m.distanceTo(start) > 1200) continue;
         final a = _area(field, ground, m);
         if (a > 0) mouths++;
@@ -163,6 +177,10 @@ class _MouthsPhotoRun {
     }
     _lines.add('       Semilla $seed, ${regions.length} regiones a 3 km: '
         '$mouths bocas abiertas a 1,2 km, $ravines barrancos');
+    if (wanted != null) {
+      mouth = wanted;
+      mouthArea = _area(field, ground, wanted);
+    }
     if (mouth == null && biggest != null) {
       mouth = biggest;
       mouthArea = bestArea;
