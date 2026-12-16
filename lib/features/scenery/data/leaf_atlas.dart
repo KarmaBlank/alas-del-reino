@@ -69,6 +69,72 @@ Vector2 packCardUv(Vector2 atlas, Vector3 n) {
 double cardAtlasCoord(double c) => c - c.floorToDouble();
 
 /// La normal del plano guardada por [packCardUv].
+/// Mata que mira a la cámara (`vegetacion_matematica.md` §3.10): la
+/// parte entera de la UV lleva el ancho ([billboardWidthSteps] pasos por
+/// unidad) y el giro propio en pantalla (64 pasos en ±[billboardRollMax]);
+/// la fraccionaria, el atlas.
+const billboardWidthSteps = 16;
+const billboardRollMax = 0.45;
+
+Vector2 packBillboardUv(Vector2 atlas, double width, double roll) {
+  final qx = (width * billboardWidthSteps).round().clamp(1, 63);
+  final qy = ((roll / billboardRollMax * 0.5 + 0.5) * 63).round().clamp(0, 63);
+  const top = 1 - 1 / 4096;
+  return Vector2(qx + atlas.x.clamp(0.0, top), qy + atlas.y.clamp(0.0, top));
+}
+
+/// Ancho y giro de una mata desde su UV.
+(double, double) unpackBillboard(double u, double v) => (
+      u.floorToDouble() / billboardWidthSteps,
+      (v.floorToDouble() / 63 * 2 - 1) * billboardRollMax,
+    );
+
+/// La esquina de una mata vista desde [toViewer] (hacia quien mira,
+/// unitario) con [up] el eje del árbol: lo mismo que el vértice de
+/// `scenery.fmat` (§3.10). [tileUv] es el punto en la casilla (0..1).
+Vector3 billboardCorner(Vector3 center, Vector2 tileUv, double width,
+    double roll, Vector3 toViewer, Vector3 up) {
+  var right = up.cross(toViewer);
+  if (right.length2 < 1e-8) right = Vector3(1, 0, 0).cross(toViewer);
+  right.normalize();
+  final top = toViewer.cross(right)..normalize();
+  final x = (tileUv.x - 0.5) * width, y = (0.5 - tileUv.y) * width;
+  final c = math.cos(roll), s = math.sin(roll);
+  return center + right * (x * c - y * s) + top * (x * s + y * c);
+}
+
+/// Si la marca [a] es de una mata que mira a la cámara (0,845–0,875).
+bool isBillboardMark(double a) => a > 0.845 && a < 0.875;
+
+/// Copia de [m] con cada mata (§3.10) abierta hacia [toViewer]: para el
+/// impostor y el render aislado, que no tienen el vértice del shader.
+MeshArrays expandBillboards(MeshArrays m, Vector3 toViewer, int tiles,
+    {Vector3? up}) {
+  final v = toViewer.normalized();
+  final u = up ?? Vector3(0, 1, 0);
+  final pos = Float32List.fromList(m.positions);
+  final nor = Float32List.fromList(m.normals);
+  for (var i = 0; i < m.vertexCount; i++) {
+    if (!isBillboardMark(m.colors[i * 4 + 3])) continue;
+    final uu = m.uvs[i * 2], vv = m.uvs[i * 2 + 1];
+    final (w, roll) = unpackBillboard(uu, vv);
+    final ax = (uu - uu.floorToDouble()) * tiles, ay = (vv - vv.floorToDouble()) * tiles;
+    final tile = Vector2(ax - ax.floorToDouble(), ay - ay.floorToDouble());
+    final c = m.position(i);
+    final p = billboardCorner(c, tile, w, roll, v, u);
+    pos[i * 3] = p.x;
+    pos[i * 3 + 1] = p.y;
+    pos[i * 3 + 2] = p.z;
+    // El abombado de pelota del shader.
+    final n = (m.normal(i).normalized() + (p - c) * (0.7 / math.max(0.5 * w, 1e-3)) + v * 0.4)
+      ..normalize();
+    nor[i * 3] = n.x;
+    nor[i * 3 + 1] = n.y;
+    nor[i * 3 + 2] = n.z;
+  }
+  return MeshArrays(pos, nor, m.colors, m.uvs, m.indices);
+}
+
 Vector3 unpackCardNormal(double u, double v) {
   var ox = u.floorToDouble() / (cardNormalSteps - 1) * 2 - 1;
   var oy = v.floorToDouble() / (cardNormalSteps - 1) * 2 - 1;

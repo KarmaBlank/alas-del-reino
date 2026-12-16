@@ -468,9 +468,13 @@ List<bool> _straighten(List<Vector3> p) {
 /// (§26.5: un plano de canto se desvanece).
 TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
     {SkeletonParams? params, int planes0 = 54, int planes1 = 20,
-    double size0 = 1.45, double size1 = 2.6, int singleLeaves = maxSingleLeaves,
+    // Matas que miran a la cámara (§3.10 de vegetacion_matematica.md):
+    // siempre de frente pintan su área entera, así que van más chicas y
+    // con tope (1,45 → 1,0, 2,6 → 1,8, hasta 70 en el LOD0): la misma
+    // silueta que los planos fijos con ~18 % menos fragmentos.
+    double size0 = 1.0, double size1 = 1.8, int singleLeaves = maxSingleLeaves,
     double backing = backingShare, double leavesPerClump = leavesPerClumpDefault,
-    double fillSpacing = 0.45, int maxClumps0 = 1 << 30}) {
+    double fillSpacing = 0.45, int maxClumps0 = 70}) {
   final s = params ?? SkeletonParams.oakCards;
   final sk = growSkeleton(s, seed);
   final nodes = sk.nodes;
@@ -651,30 +655,15 @@ TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
     }
 
     final withLeaves = leaves > 0;
-    for (final (at, d, size0, tint, outward, hub, hubR) in anchors) {
+    for (final (at, _, size0, tint, outward, hub, hubR) in anchors) {
       // Con hojas sueltas, una parte de las matas queda de fondo (no se
       // funde de cerca, §3.9).
       final mark = withLeaves && rng.nextDouble() < backing
           ? SurfaceMark.cardBacking
           : SurfaceMark.cardLeaves;
-      // Filtro de entrada (§26.5): un caminante mira horizontal ±15°;
-      // un plano que mira casi al cielo o al suelo se le ve de canto desde
-      // todos lados. La normal queda a ≤ 48° de la horizontal.
-      final n = (d + Vector3(0, 0.2, 0))..normalize();
-      if (n.y.abs() > 0.75) {
-        final hz = Vector3(n.x, 0, n.z);
-        if (hz.length2 < 1e-6) hz.setValues(1, 0, 0);
-        hz.normalize();
-        n
-          ..setFrom(hz * 0.66 + Vector3(0, 0.75 * n.y.sign, 0))
-          ..normalize();
-      }
-      final roll = rng.nextDouble() * 2 * math.pi;
-      final t0 = n.cross(n.y.abs() < 0.9 ? Vector3(0, 1, 0) : Vector3(1, 0, 0))
-        ..normalize();
-      final t1 = n.cross(t0);
-      final e1 = t0 * math.cos(roll) + t1 * math.sin(roll);
-      final e2 = n.cross(e1);
+      // La mata mira a la cámara (§3.10 de vegetacion_matematica.md): ya
+      // no tiene normal de plano; lleva un giro propio chico en pantalla.
+      final roll = (rng.nextDouble() * 2 - 1) * billboardRollMax;
       final w = size0 * (0.85 + 0.3 * rng.nextDouble());
       final variant = rng.nextInt(atlas.variants);
       // Color: alto → lima; abajo y adentro → verde azulado oscuro.
@@ -688,31 +677,31 @@ TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
       final c = (low + (high - low) * warm)
         ..multiply(tint)
         ..scale(0.8 + 0.2 * outward);
+      // Normal de la envolvente en el centro de la mata (§26.5, el dueño:
+      // «se ven súper planos»): la de la masa (esfera alrededor de su
+      // centro) mezclada con la de la copa. El vértice le suma el abombado
+      // hacia cada esquina (§3.10).
+      final pm = (at - hub)..scale(1 / hubR);
+      final pc = Vector3((at.x - center.x) / (radii.x * radii.x),
+          (at.y - center.y) / (radii.y * radii.y), (at.z - center.z) / (radii.z * radii.z));
+      final env = (pm.normalized() * 0.65 +
+              (pc.length2 > 1e-9 ? pc.normalized() : pm.normalized()) * 0.35)
+        ..normalize();
+      // Oclusión por hondura: adentro de la copa y abajo de cada masa,
+      // más oscuro.
+      final e = math.sqrt(((at.x - center.x) / radii.x) * ((at.x - center.x) / radii.x) +
+          ((at.y - center.y) / radii.y) * ((at.y - center.y) / radii.y) +
+          ((at.z - center.z) / radii.z) * ((at.z - center.z) / radii.z));
+      final s = ((e - 0.35) / 0.65).clamp(0.0, 1.0);
+      final ao = (0.55 + 0.45 * s * s * (3 - 2 * s)) *
+          (0.78 + 0.22 * (env.y * 0.5 + 0.5));
       final ids = [
         for (final uv in atlas.outlines[variant])
           () {
-            final p = at + e1 * ((uv.x - 0.5) * w) + e2 * ((0.5 - uv.y) * w);
-            final a = packCardUv(atlas.atlasUv(variant, uv), n);
-            // Normal de la envolvente en ESTE vértice (§26.5, el dueño:
-            // «se ven súper planos»): la de la masa (esfera alrededor de
-            // su centro) mezclada con la de la copa. Varía dentro de cada
-            // plano, así la luz recorre la masa en degradé y no pinta
-            // cada mata como un cartón de un solo tono.
-            final pm = (p - hub)..scale(1 / hubR);
-            final pc = Vector3((p.x - center.x) / (radii.x * radii.x),
-                (p.y - center.y) / (radii.y * radii.y), (p.z - center.z) / (radii.z * radii.z));
-            final env = (pm.normalized() * 0.65 +
-                    (pc.length2 > 1e-9 ? pc.normalized() : pm.normalized()) * 0.35)
-              ..normalize();
-            // Oclusión por hondura: adentro de la copa y abajo de cada
-            // masa, más oscuro.
-            final e = math.sqrt(((p.x - center.x) / radii.x) * ((p.x - center.x) / radii.x) +
-                ((p.y - center.y) / radii.y) * ((p.y - center.y) / radii.y) +
-                ((p.z - center.z) / radii.z) * ((p.z - center.z) / radii.z));
-            final s = ((e - 0.35) / 0.65).clamp(0.0, 1.0);
-            final ao = (0.55 + 0.45 * s * s * (3 - 2 * s)) *
-                (0.78 + 0.22 * (env.y * 0.5 + 0.5));
-            return b.vertex(p, env, c * ao, mark, u: a.x, v: a.y);
+            final a = packBillboardUv(atlas.atlasUv(variant, uv), w, roll);
+            // El borde de abajo de la mata, algo más oscuro.
+            final k = 0.9 + 0.2 * (0.5 - uv.y);
+            return b.vertex(at, env, c * (ao * k), mark, u: a.x, v: a.y);
           }(),
       ];
       for (var j = 1; j + 1 < ids.length; j++) {
@@ -763,7 +752,7 @@ const maxSingleLeaves = 600;
 /// Parte de las matas que queda de fondo detrás de las hojas sueltas.
 const backingShare = 0.3;
 
-/// Hojas por ramita de una mata de 1,45.
+/// Hojas por ramita de una mata de 1,0.
 const leavesPerClumpDefault = 8.0;
 
 /// Hojas sueltas del LOD0 (`vegetacion_matematica.md` §3.9): un quad por
@@ -822,7 +811,8 @@ void _singleLeaves(MeshBuilder b, Skeleton sk, List<CrownMass> masses,
     final dir = (out + Vector3((rng.nextDouble() - 0.5) * 0.4,
             (rng.nextDouble() - 0.5) * 0.3 + 0.15, (rng.nextDouble() - 0.5) * 0.4))
       ..normalize();
-    final count = math.max(3, (perClump * (w / 1.45) * (w / 1.45)).round());
+    // Por área, contra una mata de 1,0 (la del LOD0 desde §3.10).
+    final count = math.max(3, (perClump * w * w).round());
     final len = w * 0.7;
     final p1 = dir.cross(dir.y.abs() < 0.9 ? up : Vector3(1, 0, 0))..normalize();
     final p2 = dir.cross(p1);
@@ -869,6 +859,15 @@ void _singleLeaves(MeshBuilder b, Skeleton sk, List<CrownMass> masses,
     final length = 0.40 + 0.12 * rng.nextDouble();
     final w = length * 1.15; // la casilla, con el pecíolo y el margen
     final mid = p + petiole * 0.02 + axis * (w * 0.47);
+    // Sin hojas sueltas flotando (el giro de 12 u, 2026-12-15): la
+    // lámina queda dentro de la copa (elipsoide al 105 %) y cerca de su
+    // masa (≤ 1,3 radios). Las de las puntas que asoman arriba de la copa
+    // se veían sueltas en el aire.
+    final ex = (mid.x - center.x) / radii.x, ey = (mid.y - center.y) / radii.y,
+        ez = (mid.z - center.z) / radii.z;
+    if (ex * ex + ey * ey + ez * ez > 1.1 || mid.distanceTo(m.center) > 1.3 * m.radius) {
+      continue;
+    }
     final tile = atlas.leafTile(rng.nextInt(atlas.leafVariants));
     // Luz: 45 % la hoja, 55 % la envolvente de su masa (y la copa).
     final pc = Vector3((p.x - center.x) / (radii.x * radii.x),

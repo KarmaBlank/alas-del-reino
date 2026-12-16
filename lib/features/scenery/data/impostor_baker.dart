@@ -116,9 +116,11 @@ void _bakeFrame(PlantVariant plant, Vector3 dir, int frame, Uint8List color,
     Uint8List normal, int atlasWidth, int fx, int fy) {
   const ss = 2;
   final s = frame * ss;
-  final m = plant.lod0;
   final c = plant.boundsCenter, r = plant.boundsRadius;
   final d = dir.normalized();
+  // Las matas que miran a la cámara (§3.10 de vegetacion_matematica.md),
+  // abiertas hacia esta vista como en el shader.
+  final m = expandBillboards(plant.lod0, d, oakClumpAtlas.tiles);
   final (right, up) = impostorAxes(d);
   final n = m.vertexCount;
   final sx = Float64List(n), sy = Float64List(n), sz = Float64List(n);

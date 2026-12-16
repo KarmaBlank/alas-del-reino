@@ -9,7 +9,7 @@ Estado por parte (el dueño aprueba cada etapa con foto):
 | §3.3 Esqueleto (colonización, Leonardo, raíces) | Aprobado («el tronco está de puta madre») |
 | §3.4–§3.8 Roble con matas de atlas y su integración al juego | Aprobado (2026-12-15) |
 | §3.9 Hojas sueltas en LOD0, fijas en el mundo | **Borrador** (2026-12-15) |
-| §3.10 Matas que miran a la cámara (media distancia) | **Borrador** |
+| §3.10 Matas que miran a la cámara | **Borrador** (en implementación) |
 | §4 Presupuesto por calidad (Media / Alta) | **Borrador** |
 | Pino, arbusto, rocas, flores (§8) | **Borrador** (sin empezar) |
 
@@ -321,18 +321,81 @@ luz. Lush».
    - Lo que decide es el ms de GPU de la toma del bosque contra main
      (§4). Sin medir todavía: la pantalla estaba ocupada.
 
-### 3.10 Matas que miran a la cámara (media distancia) — Borrador
+### 3.10 Matas que miran a la cámara — Borrador (en implementación, 2026-12-15)
 
-- Cada mata gira alrededor de su centro hacia la cámara, en el vértice.
-- El centro va en la posición de los vértices de la mata; la esquina y
-  el ancho, en la UV.
-- Lleva un giro propio en el plano de pantalla por semilla, y un leve
-  adelanto hacia la cámara según la profundidad, para que no se corten
-  feo entre sí.
-- La normal sigue siendo la de la envolvente.
-- La copa conserva el paralaje: cada mata está en su lugar 3D.
-- **Sombra:** en el pase de sombras, la mata mira a la luz.
-- Va después de §3.9.
+El dueño: «como una foto en 2D se ven bien, pero giras el árbol y se ve
+como el culo». Un plano fijo se ve de canto desde algún lado; la erosión
+lo borra, pero la copa se ralea y las matas se estiran en tiras (foto del
+giro, §6). Si cada mata mira a quien la ve, nunca está de canto.
+
+1. **Todas las matas** del roble (LOD0, matas de fondo y LOD1) giran
+   alrededor de su centro hacia la cámara, en el vértice. Las hojas
+   sueltas (§3.9) no: esas son fijas en el mundo.
+2. **Datos por vértice:**
+   - posición = el centro de la mata (cada mata queda en su lugar 3D: la
+     copa conserva el paralaje);
+   - UV fraccionaria = el atlas, como siempre; la esquina de la casilla
+     sale de ella (`fract(uv·4)`);
+   - UV entera = el ancho (x: `w·16`, hasta 3,9 u) y un giro propio en
+     pantalla (y: 64 pasos en ±0,45 rad, por semilla);
+   - normal = la de la envolvente en el centro de la mata. En el vértice
+     se le suma un abombado de pelota: hacia la esquina (×0,7) y hacia
+     quien mira (×0,4). Así la mata se ve redonda y no un cartón de un
+     tono. `expandBillboards` hace lo mismo, así el impostor sale con la
+     misma luz (sin el término hacia quien mira, las normales del
+     impostor miraban de costado: falló el test de las vistas);
+   - AO = la del centro, algo más oscura en el borde de abajo.
+3. **En el vértice:** derecha = arriba × hacia la cámara, arriba' =
+   hacia la cámara × derecha (arriba = el eje y del árbol). La esquina
+   va a `centro + derecha·x + arriba'·y`, con (x, y) girados por el
+   giro propio. El mismo cálculo en Dart (`expandBillboards`) para el
+   impostor y el render aislado.
+4. **Sombra:** la sombra del árbol la da el sustituto (el LOD1 que solo
+   se dibuja en el mapa de sombras, `instance_fade.w > 1,5`). Ahí la mata
+   mira **al sol** (`sun_dir`), no a la cámara: la sombra no cambia al
+   girar la cámara. El motor no dice en qué pase está; el sustituto sí.
+5. **Sin erosión de canto** en las matas (siempre de frente). La
+   erosión queda para las hojas sueltas.
+6. **Costo:** una mata siempre de frente pinta su área entera (antes,
+   las de canto se borraban). Con el tamaño viejo (1,45) los fragmentos
+   de las matas casi se duplicaban (4,0×). Por eso van más chicas y con
+   tope:
+   - LOD0: matas de 1,0 (antes 1,45), hasta 70;
+   - LOD1: matas de 1,8 (antes 2,6);
+   - las hojas por ramita se cuentan contra una mata de 1,0 (si no,
+     quedaban 3–4 por ramita).
+
+   Barrido (render aislado, 270×310, promedio de 0°, 90° y 180°,
+   semillas 1 y 2; fragmentos de una cara por plano):
+
+   | Variante | Matas: fragmentos | Matas: silueta (px) | Sobredibujo |
+   |---|---|---|---|
+   | Planos fijos (d79c6cc) | 22 600–23 000 | 7 400–7 900 | 2,9–3,05× |
+   | Siempre de frente, 1,45, sin tope | 47 500–47 900 | 11 900 | 4,0× |
+   | 1,15, hasta 70 | 23 600–25 300 | 8 700–9 300 | 2,7× |
+   | **1,0, hasta 70 (elegido)** | **17 800–19 300** | **7 400–8 000** | **2,4×** |
+   | 0,9, hasta 70 | 14 600–15 200 | 6 700–6 900 | 2,2× |
+
+   | LOD1 | Fragmentos | Silueta (px) |
+   |---|---|---|
+   | Planos fijos de 2,6 | 21 200–24 300 | 8 600–9 900 |
+   | Siempre de frente, 2,6 | 44 200–48 700 | 13 500–15 400 |
+   | 1,9 | 23 800–24 500 | 9 600–10 500 |
+   | **1,8 (elegido)** | ≈ el viejo | ≈ el viejo |
+
+   Con 1,0 la silueta es la de antes, con ~18 % menos fragmentos y
+   sobredibujo 2,4× (cumple ≤ 2,5×). De cerca (hojas sueltas + fondo):
+   2,4–2,6×.
+
+   Se ve parejo desde todos los lados, sin tiras. El costo: la copa a
+   media distancia tiene algún hueco entre matas, y a 0° asoma la punta
+   de la guía arriba de la copa (con 1,45 la tapaba).
+
+   Las imágenes: `etapa7_giro_matas_camara.png` (giro 0–180°, solo
+   matas) y `etapa6_hojas_sueltas_vs_matas.png`.
+7. Pendiente: el adelanto hacia la cámara según la profundidad (para que
+   las matas no se corten en líneas duras entre sí) no entra en esta
+   vuelta: el centro de la mata no es un vértice del hexágono.
 
 ## 4. Presupuesto y parámetros por calidad — Borrador
 
@@ -357,6 +420,7 @@ GPU que main** y no más CPU (p95 y p99 del cuadro).
 | LOD1 → impostor (`treeOutStart/End`) | 80–92 u | 80–92 u |
 | Sobredibujo de la copa a 12 u (LOD0; medido: cerca 2,6×, matas 3,0×) | ≤ 2,5× | ≤ 2,5× |
 | Hojas sueltas por roble / matas de fondo | 600 / 30 % | 600 / 30 % |
+| Matas que miran a la cámara (§3.10): tamaño LOD0 / LOD1, tope LOD0 | 1,0 / 1,8, 70 | 1,0 / 1,8, 70 |
 
 - **Pendiente:** el impostor a 70–82 u en Media pide distancias por
   calidad en `scenery_placement.dart`, que hoy son constantes.

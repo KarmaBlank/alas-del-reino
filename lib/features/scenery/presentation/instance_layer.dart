@@ -49,6 +49,7 @@ class InstanceLayer {
     this.firstPrototype = 0,
     this.shadowProxy = false,
     bool cullInstances = true,
+    double boundsPad = 0,
   }) : _prototypes = meshes.length,
        root = Node(name: name) {
     for (var lod = 0; lod < 3; lod++) {
@@ -69,8 +70,19 @@ class InstanceLayer {
           _slots.add(null);
           continue;
         }
+        final geo = MeshGeometry.fromMeshData(geometry);
+        // Las matas que miran a la cámara (`vegetacion_matematica.md`
+        // §3.10) tienen la posición en su centro: la caja del motor queda
+        // corta por media mata y el recorte las comería en el borde.
+        final box = geo.localBounds;
+        if (boundsPad > 0 && box != null) {
+          final pad = vm.Vector3.all(boundsPad);
+          final lo = box.min - pad, hi = box.max + pad;
+          final c = (lo + hi) * 0.5;
+          geo.setLocalBounds(vm.Aabb3.minMax(lo, hi), vm.Sphere.centerRadius(c, (hi - c).length));
+        }
         final mesh = InstancedMesh(
-          geometry: MeshGeometry.fromMeshData(geometry),
+          geometry: geo,
           material: material,
           // Sin recorte por instancia si la capa cuelga de un nodo que se
           // mueve (la obra del lomo, `colosales.md` §11.3).

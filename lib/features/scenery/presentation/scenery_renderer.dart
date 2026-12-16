@@ -226,6 +226,8 @@ class SceneryRenderer {
       // La sombra la da el sustituto (nivel simple, solo sombra; §14).
       shadowProxy: true,
       reflectLods: const {1},
+      // Media mata (§3.10 de vegetacion_matematica.md).
+      boundsPad: 2,
     );
     final bushes = InstanceLayer(
       await material(-2, -1),

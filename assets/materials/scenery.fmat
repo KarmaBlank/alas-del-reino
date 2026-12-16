@@ -217,9 +217,39 @@ vertex {
     leaf_uv = vertex.uv;
     card_n = vec3(0.0);
     base_h = max(vertex.position.y, 0.0) * length(vertex.model_transform[1].xyz);
-    if (vertex.color.a > 0.8 && vertex.color.a < 0.875) {
-      // Plano del roble: la parte entera de la UV es la normal del plano
-      // (octaédrica, 64 pasos); la fraccionaria, el atlas.
+    if (vertex.color.a > 0.845 && vertex.color.a < 0.875) {
+      // Mata del roble que mira a la cámara (`vegetacion_matematica.md`
+      // §3.10): la posición es su centro; la UV entera, el ancho (×16) y
+      // el giro propio (64 pasos en ±0,45); la fraccionaria, el atlas
+      // (4 × 4 casillas). En el sustituto de sombra (f.w > 1,5) mira al
+      // sol: la sombra no cambia al girar la cámara. Lo mismo en Dart:
+      // `expandBillboards` (impostor y render aislado).
+      vec2 q = floor(vertex.uv);
+      leaf_uv = vertex.uv - q;
+      float bw = q.x / 16.0;
+      float roll = (q.y / 63.0 * 2.0 - 1.0) * 0.45;
+      vec2 tuv = fract(leaf_uv * 4.0);
+      highp vec3 center = vertex.world_position;
+      vec3 up_t = normalize(vertex.model_transform[1].xyz);
+      vec3 to_v = f.w > 1.5 ? normalize(material_params.sun_dir)
+                            : normalize(material_params.camera - center);
+      vec3 right = cross(up_t, to_v);
+      if (dot(right, right) < 1e-8) right = cross(vec3(1.0, 0.0, 0.0), to_v);
+      right = normalize(right);
+      vec3 top = normalize(cross(to_v, right));
+      float bx = (tuv.x - 0.5) * bw, by = (0.5 - tuv.y) * bw;
+      float cr = cos(roll), sr = sin(roll);
+      vec2 r2 = vec2(bx * cr - by * sr, bx * sr + by * cr);
+      vec3 off = right * r2.x + top * r2.y;
+      vertex.world_position = center + off * length(vertex.model_transform[0].xyz);
+      // Abombado de pelota: la normal de la envolvente se inclina hacia la
+      // esquina y un poco hacia quien mira (igual en `expandBillboards`).
+      vertex.world_normal = normalize(normalize(vertex.world_normal) +
+          0.7 * off / max(0.5 * bw, 1e-3) + 0.4 * to_v);
+      card_n = to_v;
+    } else if (vertex.color.a > 0.8 && vertex.color.a < 0.845) {
+      // Hoja suelta (§3.9): la parte entera de la UV es la normal del
+      // plano (octaédrica, 64 pasos); la fraccionaria, el atlas.
       vec2 q = floor(vertex.uv);
       leaf_uv = vertex.uv - q;
       vec2 o = q / 63.0 * 2.0 - 1.0;
@@ -657,6 +687,10 @@ fragment {
       highp float card_d = max(length(relative_position), 1e-3);
       float signed_facing = dot(normalize(card_n), relative_position / card_d);
       float facing = abs(signed_facing);
+      // Las matas siempre de frente (§3.10): sin erosión de canto (en el
+      // sustituto de sombra miran al sol y la cuenta con la cámara no
+      // vale).
+      if (vc.a > 0.845) facing = 1.0;
       g_facing = facing;
       bool single = vc.a < 0.84;
       g_back = single && signed_facing > 0.0 ? 1.0 : 0.0;
