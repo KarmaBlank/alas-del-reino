@@ -1,3 +1,4 @@
+import 'package:alas_del_reino/core/ui/hud_icon_image.dart';
 import 'package:alas_del_reino/features/combat/presentation/combat_hud.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -53,5 +54,16 @@ void main() {
     }
     expect(alpha(1), greaterThan(0.9));
     expect(alpha(0), lessThan(0.01), reason: 'la vida llena no sale');
+  });
+
+  testWidgets('cada barra lleva su ícono (iconografia.md §4.1)', (t) async {
+    final bars = ValueNotifier(const PlayerBars());
+    await t.pumpWidget(MaterialApp(home: PlayerBarsView(bars: bars)));
+    final p = t.widget<CustomPaint>(find.descendant(
+      of: find.byType(PlayerBarsView),
+      matching: find.byType(CustomPaint),
+    )).painter! as dynamic;
+    final icons = [for (final r in p.rows as List) r.$4];
+    expect(icons, [HudIcon.vida, HudIcon.estamina, null]);
   });
 }

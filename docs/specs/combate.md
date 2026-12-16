@@ -190,7 +190,9 @@ Grail (`PlayerBarsView`):
 
 - **Dónde**: abajo a la izquierda, sobre las casillas de equipo.
 - **Medidas**: 220 × 8 px (× escala de la interfaz), con borde oscuro y
-  fondo translúcido, una sobre otra con 5 px entre ellas.
+  fondo translúcido. Cada barra va centrada en una franja de 18 px. A su
+  izquierda, en una columna de 20 px, lleva su ícono de 16 px
+  (`iconografia.md` §4.1): corazón, rayo y, en la saciedad, la presa.
 - **Colores**: vida roja (#D9473F), estamina verde (#7BC25A) y maná azul
   (#4A9BF0). El maná se ve con bastón o varita, o si no está lleno.
 - **Cuándo**: siempre en pelea. Fuera de pelea cada barra se ve mientras

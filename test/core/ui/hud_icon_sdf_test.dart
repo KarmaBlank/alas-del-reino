@@ -1,4 +1,5 @@
 import 'package:alas_del_reino/core/ui/hud_icon_sdf.dart';
+import 'package:alas_del_reino/core/ui/ui_tokens.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Íconos del HUD por SDF (`docs/specs/iconografia.md` §6).
@@ -62,5 +63,31 @@ void main() {
     expect(hudIconSample(heart, 0, -8.6), HudIconPalette.ink);
     expect(hudIconSample(heart, 0, -8.6 - 1.4), HudIconPalette.paper);
     expect(hudIconSample(heart, 0, -12), 0);
+  });
+
+  test('el rayo: corte recto arriba y punta aguda abajo (pedido del dueño)', () {
+    final v = hudBoltVertices();
+    expect(v.length, 7);
+    expect(v[0].$2, v[1].$2, reason: 'el corte de arriba es horizontal');
+    expect(v[1].$1 - v[0].$1, greaterThan(5));
+    // La punta es el vértice más bajo, sin nada a su altura.
+    final tip = v[4];
+    for (final (i, p) in v.indexed) {
+      if (i != 4) expect(p.$2, greaterThan(tip.$2 + 5));
+    }
+    // Polígono exacto: el borde de arriba está a distancia 0.
+    expect(sdPolygon((v[0].$1 + v[1].$1) / 2, v[0].$2, v), closeTo(0, 1e-9));
+    expect(sdPolygon((v[0].$1 + v[1].$1) / 2, v[0].$2 + 1, v), closeTo(1, 1e-9));
+  });
+
+  test('los tokens de la UI y la paleta de los íconos coinciden', () {
+    expect(UiColors.statHp.toARGB32(), HudIconPalette.vida);
+    expect(UiColors.statStamina.toARGB32(), HudIconPalette.estamina);
+    expect(UiColors.statFood.toARGB32(), HudIconPalette.hambre);
+    expect(UiColors.statArmor.toARGB32(), HudIconPalette.armadura);
+    expect(UiColors.statTrinket.toARGB32(), HudIconPalette.complemento);
+    expect(UiColors.statGem.toARGB32(), HudIconPalette.gema);
+    expect(UiColors.ink.toARGB32(), HudIconPalette.ink);
+    expect(UiColors.paperSolid.toARGB32(), HudIconPalette.paper);
   });
 }

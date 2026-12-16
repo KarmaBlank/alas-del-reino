@@ -62,6 +62,22 @@ double sdTaperedSegment(double x, double y, double ax, double ay, double bx,
   return qx * a + qy * b - ra;
 }
 
+/// Polígono cerrado (`sdPolygon`, exacto): distancia al borde más
+/// cercano, con signo por la regla del número de vueltas.
+double sdPolygon(double x, double y, List<(double, double)> v) {
+  var d = double.infinity;
+  var inside = false;
+  for (var i = 0, j = v.length - 1; i < v.length; j = i, i++) {
+    final (ax, ay) = v[j];
+    final (bx, by) = v[i];
+    final ex = bx - ax, ey = by - ay, wx = x - ax, wy = y - ay;
+    final h = ((wx * ex + wy * ey) / (ex * ex + ey * ey)).clamp(0.0, 1.0);
+    d = math.min(d, _len(wx - ex * h, wy - ey * h));
+    if ((ay > y) != (by > y) && x < ax + (y - ay) * ex / ey) inside = !inside;
+  }
+  return inside ? -d : d;
+}
+
 /// Corazón (`sdHeart`): dos círculos de radio √2/4 en (±¼, ¾) y la cuña
 /// hasta la punta (0, 0); alto ≈ 1,1.
 double sdHeart(double x, double y) {
@@ -124,27 +140,14 @@ List<HudIconLayer> hudIconLayers(HudIcon icon, {bool mono = false}) {
             glint: true),
       ];
     case HudIcon.estamina:
-      // Rayo: zig-zag de 3 tramos desde (0; 7). Ángulos 243°, 0°, 243°;
-      // largos 8,2, 7,5, 10; el radio baja de 2,4 a 0,3 en la punta. El
-      // alto (2,4 + (8,2 + 10)·sen 63° + 0,3 ≈ 18,9) cabe en la caja con
-      // el halo.
-      final pts = <(double, double)>[(0.0, 7.0)];
-      const segs = [(243.0, 8.2), (0.0, 7.5), (243.0, 10.0)];
-      for (final (deg, l) in segs) {
-        final a = deg * math.pi / 180;
-        final (px, py) = pts.last;
-        pts.add((px + l * math.cos(a), py + l * math.sin(a)));
-      }
-      const radii = [2.4, 2.0, 1.7, 0.3];
+      // Rayo clásico de bordes rectos: polígono de 7 vértices que salen
+      // de 8 parámetros (§3.3). Corte recto arriba (como el escudo),
+      // flancos con pendiente k, escalón y punta aguda abajo.
+      final verts = hudBoltVertices();
       return [
-        HudIconLayer((x, y) {
-          var d = double.infinity;
-          for (var i = 0; i < 3; i++) {
-            d = opUnion(d, sdTaperedSegment(x, y, pts[i].$1, pts[i].$2,
-                pts[i + 1].$1, pts[i + 1].$2, radii[i], radii[i + 1]));
-          }
-          return d;
-        }, fill(HudIconPalette.estamina), glint: true),
+        HudIconLayer((x, y) => opRound(sdPolygon(x, y, verts), hudBoltRound),
+            fill(HudIconPalette.estamina),
+            glint: true),
       ];
     case HudIcon.hambre:
       // Hueso: cápsula de (1,2; −1,2) a (5,2; −5,2), radio 1,8, y dos
@@ -278,4 +281,36 @@ Uint8List rasterHudIcon(HudIcon icon, int size, {bool mono = false, int ss = 4})
     }
   }
   return out;
+}
+
+/// Redondeo de las esquinas del rayo: apenas (0,5).
+const hudBoltRound = 0.5;
+
+/// Vértices del rayo (§3.3), en orden horario desde arriba a la izquierda:
+/// - arriba, un corte horizontal en y = [top] de ancho [width] desde
+///   x = [left];
+/// - los flancos del bloque de arriba bajan con pendiente [k] (x que se
+///   corre a la izquierda por unidad que baja: cot 63°);
+/// - el escalón: a la derecha en y = [stepRight] sale [jog] hacia afuera;
+///   a la izquierda en y = [stepLeft] entra [jog];
+/// - la punta en ([tipX], [tipY]).
+List<(double, double)> hudBoltVertices({
+  double top = 9.0,
+  double width = 6.4,
+  double left = -0.8,
+  double k = 0.51,
+  double stepRight = 1.2,
+  double stepLeft = -0.6,
+  double jog = 4.6,
+  double tipX = -3.3,
+  double tipY = -8.8,
+}) {
+  final p1 = (left, top);
+  final p2 = (left + width, top);
+  final p3 = (left + width - k * (top - stepRight), stepRight);
+  final p4 = (p3.$1 + jog, stepRight);
+  final p5 = (tipX, tipY);
+  final p7 = (left - k * (top - stepLeft), stepLeft);
+  final p6 = (p7.$1 + jog, stepLeft);
+  return [p1, p2, p3, p4, p5, p6, p7];
 }

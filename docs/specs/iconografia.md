@@ -1,8 +1,10 @@
 # Iconografía del HUD
 
-Estado: **Borrador** (pedido del dueño el 2026-12-16: «empieza a agregar
-iconografía a todo: icono de hambre, armadura, complemento, vida,
-estamina»). Se cablea al HUD después de que el dueño apruebe la hoja.
+Estado: **Aprobado** (2026-12-16) los 5 íconos y su cableado (§4); el
+rayo de bordes rectos (§3.3) espera el visto bueno del dueño.
+El resto del HUD (§5) sigue en Borrador. Pedido del dueño el
+2026-12-16: «empieza a agregar iconografía a todo: icono de hambre,
+armadura, complemento, vida, estamina».
 
 Sigue a `ui.md` (sistema «Cuaderno de viaje»): tokens de
 `ui_tokens.dart`, regla R5 (nunca solo color) y R1 (nada de colores
@@ -89,11 +91,26 @@ tienen ninguna marca. Cada estado lleva su ícono al lado.
 
 - **Vida:** `d = 15,3 · heart(x/15,3, (y + 8,6)/15,3)`: corazón de escala
   15,3 con la punta en (0; −8,6).
-- **Estamina:** polilínea paramétrica de 3 tramos desde P₀ = (0; 7), con
-  Pᵢ₊₁ = Pᵢ + Lᵢ·(cos θᵢ, sen θᵢ), θ = (243°, 0°, 243°) y
-  L = (8,2; 7,5; 10). Unión de 3 cápsulas con radios en los vértices
-  (2,4; 2,0; 1,7; 0,3): gruesa arriba y en punta abajo. Alto:
-  2,4 + (8,2 + 10)·sen 63° + 0,3 ≈ 18,9, que cabe con el halo.
+- **Estamina:** rayo clásico de bordes rectos, `redondeo(polygon(P), 0,5)`.
+  El dueño pidió (2026-12-16) que arriba no fuera curvo sino un corte
+  recto, como el borde de arriba del escudo; las cápsulas que se
+  afinaban quedaron descartadas.
+  - **Polígono** (`sdPolygon`, exacto): la distancia al lado más
+    cercano, `min |w − e·clamp(w·e/e·e, 0, 1)|`, con w = p − Vⱼ y
+    e = Vᵢ − Vⱼ. El signo sale del número de cruces de una semirrecta
+    horizontal.
+  - **Los 7 vértices** salen de 9 parámetros: arriba t = 9, ancho
+    a = 6,4, izquierda l = −0,8, pendiente de los flancos k = cot 63° ≈
+    0,51, escalón derecho en y = 1,2, escalón izquierdo en y = −0,6,
+    salto j = 4,6, punta en (−3,3; −8,8). Son:
+    - V₁ = (l, t) y V₂ = (l + a, t): el corte recto;
+    - V₃ = (l + a − k·(t − 1,2), 1,2) y V₄ = V₃ + (j, 0): el escalón
+      derecho;
+    - V₅ = la punta;
+    - V₆ = V₇ + (j, 0) y V₇ = (l − k·(t + 0,6), −0,6): el escalón
+      izquierdo.
+  - **El redondeo 0,5** apenas gasta las esquinas: la punta sigue
+    aguda a 16 px.
 - **Hambre:** carne ∪ hueso, en dos capas (el hueso abajo):
   - carne = `ellipse(c = (−2,8; 2,8), a = 7, b = 5,2, θ = −45°)`;
   - hueso = `capsule((1,2; −1,2) → (5,2; −5,2), 1,8)` ∪ dos cóndilos
@@ -118,9 +135,32 @@ cielo, bosque y noche.
 
 ![](../art/iconos/hud_iconos.png)
 
-Para cablear: `rasterHudIcon(icon, size)` da RGBA premultiplicado; el
-HUD lo convierte una vez por tamaño con `decodeImageFromPixels` y lo
-guarda (5 íconos × 2 variantes × pocos tamaños: nada por cuadro).
+El rayo de bordes rectos, al lado del anterior y del escudo:
+`docs/art/iconos/hud_rayo.png`.
+
+![](../art/iconos/hud_rayo.png)
+
+### 4.1 En el HUD
+
+- **Imágenes:** `rasterHudIcon(icon, size)` da RGBA premultiplicado.
+  `HudIconImages` (`lib/core/ui/hud_icon_image.dart`) lo convierte una
+  vez por (ícono, px físicos, variante) con `decodeImageFromPixels` y lo
+  guarda. Nada se calcula por cuadro; al quedar lista una imagen, avisa
+  para repintar.
+- **Barras** (`combate.md` §4.1.1): cada barra lleva su ícono de 16 px
+  (× escala) en una columna de 20 px a su izquierda:
+  - corazón con la vida;
+  - rayo con la estamina;
+  - presa con la saciedad.
+  El ícono toma la misma opacidad que su barra: se desvanece y late con
+  ella. El maná todavía no tiene ícono; su lugar queda vacío.
+- **Casillas de equipo** (`combate.md` §6): vacías, la de armadura y la
+  de complemento muestran su ícono en variante papel, de 22 px. La mano
+  sigue con su inicial.
+- **Tokens:** los colores son `UiColors.statHp`, `statStamina`,
+  `statMana`, `statFood`, `statArmor`, `statTrinket` y `statGem`.
+  `HudIconPalette` (Dart puro) repite los valores y un test verifica que
+  coincidan.
 
 ## 5. Después (propuesta, a aprobar)
 
@@ -129,6 +169,7 @@ guarda (5 íconos × 2 variantes × pocos tamaños: nada por cuadro).
 | Barra rápida (hotbar) | herramientas por tipo (hacha, pico, arco, caña, balde, antorcha), mano vacía |
 | Criatura | lazo/vínculo, hambre de montura, cansancio, montar, seguir/quedarse |
 | Radar y mapa | fogata, aldea, compañero, criatura salvaje, peligro, punto marcado |
+| Barras | maná (gota o estrella) |
 | Tutoriales y avisos | mouse (clic izq./der., rueda), tecla, aviso, logro (estrella), día/noche |
 | Estados | frío, mojado, envenenado, descansado (reaparición en la fogata) |
 
@@ -140,4 +181,8 @@ guarda (5 íconos × 2 variantes × pocos tamaños: nada por cuadro).
   80 % de ella;
 - dos siluetas no comparten más del 90 % de lo que cubren entre las dos;
 - relleno, contorno, halo y vacío salen del mismo campo en los puntos
-  esperados del corazón.
+  esperados del corazón;
+- el rayo tiene arriba un corte recto horizontal (V₁ y V₂ a la misma
+  altura) y la punta abajo de todo;
+- los tokens `UiColors.stat*` coinciden con `HudIconPalette`;
+- las barras llevan su ícono (vida, estamina; el maná sin ícono).

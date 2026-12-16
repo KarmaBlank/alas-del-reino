@@ -6,6 +6,7 @@ import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:material_ui/material_ui.dart';
 
 import '../../player/domain/hunger.dart';
+import '../../../core/ui/hud_icon_image.dart';
 import '../../../core/ui/ui_components.dart';
 import '../../../core/ui/ui_tokens.dart';
 import '../../inventory/presentation/icon_atlas.dart';
@@ -337,17 +338,20 @@ class GearSlotsView extends StatelessWidget {
       builder: (context, g, _) => Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _slot(g.armor, 'Armadura', k),
+          _slot(g.armor, 'Armadura', k, HudIcon.armadura),
           SizedBox(width: 4 * k),
           _slot(g.hand, 'Mano', k),
           SizedBox(width: 4 * k),
-          _slot(g.trinket, 'Complemento', k),
+          _slot(g.trinket, 'Complemento', k, HudIcon.complemento),
         ],
       ),
     );
   }
 
-  static Widget _slot(String? id, String label, double k) => Tooltip(
+  /// Vacía, la casilla muestra su ícono en papel (`iconografia.md` §4);
+  /// sin ícono, la inicial.
+  static Widget _slot(String? id, String label, double k, [HudIcon? icon]) =>
+      Tooltip(
     message: label,
     child: Container(
       width: 32 * k,
@@ -358,9 +362,11 @@ class GearSlotsView extends StatelessWidget {
         border: Border.all(color: UiColors.inkFaint, width: 0.8 * k),
       ),
       alignment: Alignment.center,
-      child: id == null
-          ? Text(label[0], style: UiText.detail(k))
-          : ItemIcon(id, size: 28 * k),
+      child: id != null
+          ? ItemIcon(id, size: 28 * k)
+          : icon != null
+              ? HudIconView(icon, size: 22 * k, mono: true)
+              : Text(label[0], style: UiText.detail(k)),
     ),
   );
 }
@@ -998,6 +1004,9 @@ class _PlayerBarsViewState extends State<PlayerBarsView>
     with SingleTickerProviderStateMixin {
   final _hp = BarAnim(), _st = BarAnim(), _mp = BarAnim(), _food = BarAnim();
   late final Ticker _ticker = createTicker(_tick);
+
+  /// Un ícono recién rasterizado repinta aunque el ticker duerma.
+  void _iconReady() => setState(() {});
   Duration _prev = Duration.zero;
   double _time = 0;
 
@@ -1005,6 +1014,7 @@ class _PlayerBarsViewState extends State<PlayerBarsView>
   void initState() {
     super.initState();
     widget.bars.addListener(_wake);
+    HudIconImages.ready.addListener(_iconReady);
     _ticker.start();
   }
 
@@ -1044,6 +1054,7 @@ class _PlayerBarsViewState extends State<PlayerBarsView>
   @override
   void dispose() {
     widget.bars.removeListener(_wake);
+    HudIconImages.ready.removeListener(_iconReady);
     _ticker.dispose();
     super.dispose();
   }
@@ -1055,14 +1066,16 @@ class _PlayerBarsViewState extends State<PlayerBarsView>
     return IgnorePointer(
       child: RepaintBoundary(
         child: CustomPaint(
-          size: Size(220 * k, (8 * 3 + 5 * 2 + _BarsPainter.foodH + 5) * k),
+          size: Size(
+              (220 + _BarsPainter.iconW) * k, _BarsPainter.slot * 4 * k),
           painter: _BarsPainter(
             k: k,
+            dpr: MediaQuery.maybeDevicePixelRatioOf(context) ?? 1,
             time: _time,
             rows: [
-              (_hp, const Color(0xFFD9473F), b.hp < 0.25),
-              (_st, const Color(0xFF7BC25A), false),
-              (_mp, const Color(0xFF4A9BF0), false),
+              (_hp, UiColors.statHp, b.hp < 0.25, HudIcon.vida),
+              (_st, UiColors.statStamina, false, HudIcon.estamina),
+              (_mp, UiColors.statMana, false, null),
             ],
             exhausted: b.exhausted,
             highlight: b.highlight,
@@ -1077,6 +1090,7 @@ class _PlayerBarsViewState extends State<PlayerBarsView>
 class _BarsPainter extends CustomPainter {
   _BarsPainter({
     required this.k,
+    this.dpr = 1,
     required this.time,
     required this.rows,
     required this.exhausted,
@@ -1087,11 +1101,14 @@ class _BarsPainter extends CustomPainter {
   /// Alto de la barra de saciedad (la mitad de las otras).
   static const foodH = 4.0;
 
-  /// Color de la saciedad: ocre de pan.
-  static const foodColor = Color(0xFFD9A441);
+  /// Lado del ícono de cada barra y la columna que ocupa, con su aire
+  /// (`iconografia.md` §4); cada fila mide [slot] para que quepa.
+  static const icon = 16.0, iconW = 20.0, slot = 18.0;
 
-  final double k, time;
-  final List<(BarAnim, Color, bool)> rows;
+  final double k, dpr, time;
+
+  /// Barra, color, si late y su ícono (null: sin ícono todavía).
+  final List<(BarAnim, Color, bool, HudIcon?)> rows;
   final bool exhausted, highlight;
 
   /// La saciedad y si late (poca).
@@ -1099,8 +1116,18 @@ class _BarsPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final h = 8 * k, gap = 5 * k, w = size.width;
-    var y = size.height - h;
+    final h = 8 * k, s = slot * k, x0 = iconW * k, w = size.width - x0;
+    // Cada fila es una franja de [slot]: la barra y su ícono al centro.
+    var mid = size.height - s / 2;
+    void drawIcon(HudIcon icon, double a) => HudIconImages.paint(
+        canvas,
+        icon,
+        Rect.fromCenter(
+            center: Offset(_BarsPainter.icon * k / 2, mid),
+            width: _BarsPainter.icon * k,
+            height: _BarsPainter.icon * k),
+        alpha: a,
+        dpr: dpr);
     // Abajo de todo, la saciedad chica (§3.1 de progresión); si no se
     // ve, las otras bajan.
     if (food case (final bar, final low) when bar.alpha >= 0.01) {
@@ -1108,15 +1135,15 @@ class _BarsPainter extends CustomPainter {
       var a = bar.alpha;
       if (low) a *= 0.7 + 0.3 * math.sin(time * 2 * math.pi * 1.2);
       final r = RRect.fromRectAndRadius(
-        Rect.fromLTWH(0, size.height - fh, w * 0.6, fh),
+        Rect.fromLTWH(x0, mid - fh / 2, w * 0.6, fh),
         Radius.circular(fh / 2),
       );
       canvas.drawRRect(r, Paint()..color = Color.fromRGBO(10, 8, 6, 0.45 * a));
       canvas.save();
       canvas.clipRRect(r);
       canvas.drawRect(
-        Rect.fromLTWH(0, size.height - fh, w * 0.6 * bar.fill, fh),
-        Paint()..color = foodColor.withValues(alpha: a),
+        Rect.fromLTWH(x0, mid - fh / 2, w * 0.6 * bar.fill, fh),
+        Paint()..color = UiColors.statFood.withValues(alpha: a),
       );
       canvas.restore();
       canvas.drawRRect(
@@ -1126,16 +1153,18 @@ class _BarsPainter extends CustomPainter {
           ..strokeWidth = 1 * k
           ..color = Color.fromRGBO(26, 20, 16, 0.85 * a),
       );
-      y -= fh + gap;
+      drawIcon(HudIcon.hambre, a);
+      mid -= s;
     }
     // De abajo arriba: maná (si está), estamina y vida.
     for (final (i, row) in rows.reversed.indexed) {
-      final (bar, color, low) = row;
+      final (bar, color, low, icon) = row;
       if (bar.alpha < 0.01) {
         if (i == 0) continue; // sin maná, las otras bajan
-        y -= h + gap;
+        mid -= s;
         continue;
       }
+      final y = mid - h / 2;
       var a = bar.alpha;
       var c = color;
       // Agotado: la estamina parpadea (3 Hz, teja ↔ verde).
@@ -1146,18 +1175,18 @@ class _BarsPainter extends CustomPainter {
       // Poca vida: late suave.
       if (low) a *= 0.75 + 0.25 * math.sin(time * 2 * math.pi * 1.5);
       final r = RRect.fromRectAndRadius(
-        Rect.fromLTWH(0, y, w, h),
+        Rect.fromLTWH(x0, y, w, h),
         Radius.circular(h / 2),
       );
       canvas.drawRRect(r, Paint()..color = Color.fromRGBO(10, 8, 6, 0.45 * a));
       canvas.save();
       canvas.clipRRect(r);
       canvas.drawRect(
-        Rect.fromLTWH(0, y, w * bar.ghost, h),
+        Rect.fromLTWH(x0, y, w * bar.ghost, h),
         Paint()..color = Color.fromRGBO(255, 255, 255, 0.85 * a),
       );
       canvas.drawRect(
-        Rect.fromLTWH(0, y, w * bar.fill, h),
+        Rect.fromLTWH(x0, y, w * bar.fill, h),
         Paint()..color = c.withValues(alpha: a),
       );
       canvas.restore();
@@ -1178,7 +1207,8 @@ class _BarsPainter extends CustomPainter {
             ..color = Color.fromRGBO(255, 214, 110, g * a),
         );
       }
-      y -= h + gap;
+      if (icon != null) drawIcon(icon, a);
+      mid -= s;
     }
   }
 

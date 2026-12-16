@@ -75,6 +75,28 @@ abstract final class UiColors {
   /// Texto claro sobre el mundo (números de la barra, carreras): siempre
   /// con [UiShadows.text].
   static const onWorld = Color(0xFFFFF8EA);
+
+  // Colores de estado (`iconografia.md` §2 I6): las barras y sus íconos.
+  // `HudIconPalette` (Dart puro) lleva los mismos valores; un test los ata.
+
+  /// Vida: barra y corazón.
+  static const statHp = Color(0xFFD9473F);
+
+  /// Estamina: barra y rayo.
+  static const statStamina = Color(0xFF7BC25A);
+
+  /// Maná: barra (todavía sin ícono).
+  static const statMana = Color(0xFF4A9BF0);
+
+  /// Saciedad: barra chica y presa.
+  static const statFood = Color(0xFFD9A441);
+
+  /// Armadura: escudo.
+  static const statArmor = Color(0xFF8FA3B5);
+
+  /// Complemento: amuleto y su gema.
+  static const statTrinket = Color(0xFFE0A63A);
+  static const statGem = Color(0xFF3FA39A);
 }
 
 /// Espacios (px a 1080 p, multiplicar por la escala).
