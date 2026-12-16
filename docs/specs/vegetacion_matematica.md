@@ -14,7 +14,7 @@ Estado por parte (el dueño aprueba cada etapa con foto):
 | §3.13 De cerca se suma, no se cambia (LOD) | **Borrador** (foto offline, falta el juego) |
 | §3.12 Ramitas: las hojas nacen de las ramas | **Aprobado** (2026-12-17, el dueño) |
 | §3.11 Pino, etapa 1: aguja y fronda | **Borrador** (foto pendiente de aprobación) |
-| §3.14 Arbusto de rosetas | **Borrador** (etapa 1: la roseta del atlas) |
+| §3.14 Arbusto de rosetas | **Borrador** (etapas 1–2: roseta y arbusto; falta el juego) |
 | Rocas, flores (§8) | **Borrador** (sin empezar) |
 
 Esta spec reemplaza a `scenery_v2.md` §26, que quedó como puntero.
@@ -704,13 +704,23 @@ con LOD desde el principio.
    (0,5/0,9/0,28) según lo parada que esté la hoja
    (`0,1 + 0,25·azar + 0,9·eje.y`): el anillo de afuera, oscuro; el
    centro, lima. Luz y oclusión como el atlas del roble.
-2. **Arbusto** (etapa 2, pendiente): una cúpula de matas-roseta que
-   miran a la cámara, más claras arriba y al sol.
+2. **Arbusto** (`bush_geometry.dart`, `buildRosetteBush`): cúpula de
+   centro 0,46·H y radios (0,5; 0,48; 0,5)·H. Las matas-roseta miran a
+   la cámara (§3.10, `rosetteClumpAtlas`) y van en espiral de
+   Fibonacci a 0,82–0,90 del radio, sin las de abajo (y < −0,3):
+   - LOD0: 34 de ancho 0,46·H;
+   - LOD1: 12 de 0,76·H, 14 % más claras.
+   Debajo, un núcleo oscuro (octaedro, 8 triángulos) tapa el hueco del
+   medio. Color: `bajo (0,5/0,7/0,58) → alto (1,15/1,18/0,9)` por
+   `0,55·altura + 0,45·sol`, con oclusión 0,55 → 1 hacia arriba.
+   Triángulos: 264 / 96 (topes 300 / 120). Visto de frente es redondo,
+   ancho/alto 1,0–1,45 (`bush_geometry_test`).
 3. **Presupuesto** (regla del 2026-12-16): todo el bosque con arbustos,
    flores y pasto ≤ main + 1,5 ms de GPU a ×1 en la toma del bosque; los
    árboles ya usan ~1,1.
 
 ![](../art/vegetacion/arbusto_etapa1_roseta.png)
+![](../art/vegetacion/arbusto_etapa2.png)
 ## 4. Presupuesto y parámetros por calidad — Borrador
 
 **Piso del dueño:** GTX 1060, 8 GB, 1080p, calidad **Media**, 60 FPS. La
