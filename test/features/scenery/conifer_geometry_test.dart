@@ -1,4 +1,6 @@
 import 'package:alas_del_reino/features/scenery/data/conifer_geometry.dart';
+import 'package:alas_del_reino/features/scenery/data/leaf_atlas.dart';
+import 'package:alas_del_reino/features/scenery/data/leaf_geometry.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Fronda de abeto (`vegetacion_matematica.md` §3.11).
@@ -49,6 +51,55 @@ void main() {
       final c = buildFrond(const FrondParams(), seed: 4);
       expect(a.positions, b.positions);
       expect(a.colors, isNot(c.colors));
+    });
+  });
+
+  group('atlas de frondas (§3.11, etapa 2)', () {
+    final atlas = buildClumpAtlas(LeafKind.oak);
+
+    // Si el punto (x, z) del plano de la fronda cae dentro del polígono
+    // convexo [poly] (x, z).
+    bool inside(List<(double, double)> poly, double x, double z) {
+      var pos = 0, neg = 0;
+      for (var k = 0; k < poly.length; k++) {
+        final (ax, az) = poly[k];
+        final (bx, bz) = poly[(k + 1) % poly.length];
+        final c = (bx - ax) * (z - az) - (bz - az) * (x - ax);
+        if (c > 1e-9) pos++;
+        if (c < -1e-9) neg++;
+      }
+      return pos == 0 || neg == 0;
+    }
+
+    test('4 frondas después de las hojas sueltas; el contorno abraza lo opaco', () {
+      expect(atlas.frondVariants, 4);
+      expect(atlas.frondTile(0), atlas.clumpVariants + atlas.leafVariants);
+      final cell = atlas.size ~/ atlas.tiles;
+      for (var i = 0; i < atlas.frondVariants; i++) {
+        final f = atlas.frondFrames[i];
+        final v = atlas.frondTile(i);
+        final tx = v % atlas.tiles, ty = v ~/ atlas.tiles;
+        final halves = [
+          for (final (h, sign) in [(f.halves[0], 1.0), (f.halves[1], -1.0)])
+            [for (final q in h) (q.x, sign * q.z)],
+        ];
+        final hex = [for (final q in f.coarseOutline) (q.x, q.y)];
+        var opaque = 0;
+        for (var y = 0; y < cell; y++) {
+          for (var x = 0; x < cell; x++) {
+            final o = ((ty * cell + y) * atlas.size + tx * cell + x) * 4;
+            if (atlas.rgba[o + 3] < 128) continue;
+            opaque++;
+            final lx = f.cx + ((x + 0.5) / cell - 0.5) * f.span;
+            final lz = f.cz + ((y + 0.5) / cell - 0.5) * f.span;
+            expect(inside(halves[lz >= 0 ? 0 : 1], lx, lz.abs() < 1e-9 ? 0 : lz),
+                isTrue, reason: 'fronda $i: ($lx, $lz) fuera de su mitad');
+            expect(inside(hex, lx, lz), isTrue, reason: 'fronda $i: fuera del hexágono');
+          }
+        }
+        // Una placa maciza: buena parte de la casilla.
+        expect(opaque, greaterThan(cell * cell ~/ 4));
+      }
     });
   });
 }

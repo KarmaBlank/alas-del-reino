@@ -488,8 +488,8 @@ class _Grower {
     // Racimos (topes de triángulos de §3: cada tarjeta son 4, doble cara).
     switch (kind) {
       case PlantKind.pine:
-        fine.append(_pineSprigs());
-        coarse.append(_pineCards(coarse: true));
+        fine.append(_pineFronds(coarse: false));
+        coarse.append(_pineFronds(coarse: true));
       case PlantKind.fern:
         fine.append(_fernCards(coarse: false));
         coarse.append(_fernCards(coarse: true));
@@ -774,7 +774,9 @@ class _Grower {
         final f = (ys.last - y0) / (y1 - y0);
         ys.add(ys.last + g * radiusAt(f));
       }
-      if (ys.length <= 16) break;
+      // §3.11: ≤ 13 pisos (antes 16): placas grandes que se separan y
+      // dejan ver el piso de abajo, como la referencia.
+      if (ys.length <= 13) break;
     }
     final stretch = (y1 - y0) / (ys[ys.length - 1] - y0);
     final tiers = ys.length;
@@ -790,8 +792,9 @@ class _Grower {
       }
       _pineTierLevels.add((y, rt, at));
       final base = _at(at);
-      // §25: muchas frondas angostas por piso (el ritmo de V).
-      final n = f > 0.65 ? 8 : 11;
+      // §3.11 de vegetacion_matematica.md: pocas frondas anchas por piso
+      // (placas que se enciman), menos arriba.
+      final n = f > 0.65 ? 4 : 6;
       turn += math.pi / n;
       for (var k = 0; k < n; k++) {
         final a = turn + (k + 0.1 * (rng.nextDouble() - 0.5)) * 2 * math.pi / n;
@@ -1281,275 +1284,207 @@ class _Grower {
     return b.build();
   }
 
-  /// Pino (§16.2): por rama de cada piso, 2 tarjetas de agujas a lo largo
-  /// y una franja que cuelga de la punta (el borde caído del piso); unas
-  /// pocas alrededor del tronco y 2–3 mechones en la punta. [coarse]: 4
-  /// tarjetas grandes por piso y la punta.
-  MeshArrays _pineCards({required bool coarse}) {
+  /// Pino de planos (`vegetacion_matematica.md` §3.11, etapa 3): cada
+  /// rama es una **fronda del atlas** en un plano que sigue su caída y
+  /// se pliega en «V» por el tallo. Las frondas de un piso se enciman y
+  /// los pisos también: de lejos, placas macizas que cuelgan.
+  ///
+  /// Dos caras gemelas por plano (la GPU descarta la de atrás): la de
+  /// arriba con la luz del cono y la de abajo verde azulado oscuro.
+  /// [coarse] (LOD1): todos los pisos (saltear uno de cada dos dejaba
+  /// huecos que se veían) con la mitad de las frondas, más anchas y
+  /// largas, planas y en un hexágono.
+  MeshArrays _pineFronds({required bool coarse}) {
     final b = MeshBuilder();
+    final atlas = oakClumpAtlas;
     final upY = Vector3(0, 1, 0);
-    final byTier = <int, List<int>>{};
-    for (var i = 0; i < _pineBranches.length; i++) {
-      (byTier[_pineBranches[i].$5] ??= []).add(i);
-    }
-    // §18: cada piso es una **falda** de geometría (un paraguas bajo, con
-    // dientes en el borde): arriba clara, abajo oscura, y le hace sombra
-    // al piso de abajo. Con tarjetas sueltas el piso se veía de canto como
-    // astillas y el pino era una masa oscura sin capas.
-    for (var t = 0; t < _pineTierLevels.length; t++) {
-      // §25: de lejos, un piso de cada dos (son el doble que antes).
-      if (coarse && t.isOdd && t != _pineTierLevels.length - 1) continue;
-      final (y, rt, at) = _pineTierLevels[t];
-      _pineSkirt(b, _at(at), y, rt * (coarse ? 1.1 : 1),
-          coarse ? 6 : 9 + rng.nextInt(2), coarse: coarse);
-    }
-    if (!coarse) {
-      // Encima de cada rama, una pluma dentada acostada sobre la falda: la
-      // textura de abanico de la lámina (sin romper la capa). §24.2: una
-      // rama de cada dos (los pisos son más y con labio).
-      for (final list in byTier.values) {
-        for (final i in list) {
-          if (i.isOdd) continue;
-          final (base, _, tip, rt, _) = _pineBranches[i];
-          final dir = tip - base;
-          final len = dir.length;
-          dir.normalize();
-          final out = Vector3(dir.x, 0, dir.z)..normalize();
-          final skirt = (upY + out * 0.45)..normalize();
-          _card(b, base + dir * (len * 0.62) + upY * (0.06 * rt), skirt,
-              len * 0.4, len * 0.3, LeafShape.fan,
-              along: dir, lightN: skirt, local: 0.9);
-        }
-      }
-    }
-    // La punta (§18): 3 faldas chicas y más caídas, cada vez más angostas,
-    // hasta la punta del tronco: termina en pico, como la lámina.
     final h = s.height;
-    // El último nodo del tronco (torcido: no siempre en el eje).
-    final top = _pineTrunkTop >= 0 ? _at(_pineTrunkTop) : Vector3(0, 0.9 * h, 0);
-    if (_pineTierLevels.isNotEmpty) {
-      final (y0, r0, _) = _pineTierLevels.last;
-      final y1 = top.y + 0.04 * h;
-      final n = coarse ? 2 : 3;
-      for (var k = 1; k <= n; k++) {
-        final f = k / n;
-        _pineSkirt(b, top, y0 + (y1 - y0) * f, r0 * (1 - f * 0.78) * 0.8,
-            coarse ? 4 : 6, sharp: 1.6 + f, coarse: coarse);
-      }
+    final inTier = <int, int>{}, perTier = <int, int>{};
+    for (final br in _pineBranches) {
+      perTier[br.$5] = (perTier[br.$5] ?? 0) + 1;
     }
-    return b.build();
-  }
-
-  /// Pino de cerca (§25, la referencia del dueño): cada piso es un anillo
-  /// de **frondas** anchas y casi planas que salen del tronco, angostas
-  /// junto a él y anchas afuera (recorte de abanico: borde de agujas), con
-  /// un pliegue suave en el medio y la punta algo caída. Cada mitad del
-  /// pliegue tiene su normal (hacia arriba y a su lado): con la luz de
-  /// arriba una mitad queda más clara que la otra y se dibuja la «V» de
-  /// la referencia, que acompaña al sol. Abajo, la cara de abajo y el alma
-  /// en verde hondo: el piso de encima le hace sombra corta al de abajo.
-  MeshArrays _pineSprigs() {
-    final b = MeshBuilder();
-    final upY = Vector3(0, 1, 0);
-    final seed = rng.nextInt(leafSeeds);
-    final (u, v) = leafUv(0, 0, LeafShape.cluster, seed);
-    for (final (base, _, tip, _, _) in _pineBranches) {
+    for (final (base, _, tip, _, t) in _pineBranches) {
+      final k = inTier[t] = (inTier[t] ?? -1) + 1;
+      final variant = rng.nextInt(atlas.frondVariants);
+      final jitter = 0.92 + 0.16 * rng.nextDouble();
+      // LOD1: la mitad abajo (3 de 6) y 3 de 4 arriba (con 2 la punta se
+      // vaciaba), salteadas a destiempo entre pisos vecinos (si no, todas
+      // apuntan igual y de costado el árbol queda hueco).
+      if (coarse &&
+          (perTier[t]! > 4 ? (k + t).isOdd : k == t % perTier[t]!)) {
+        continue;
+      }
       final d = tip - base;
       final out = Vector3(d.x, 0, d.z);
       final len = out.length;
       if (len < 1e-4) continue;
       out.scale(1 / len);
-      final side = upY.cross(out)..normalize();
-      // El lomo: baja ~30° hacia la punta (desde el costado se ve la cara
-      // de arriba, clara; de plano solo se veía la de abajo).
-      final ridge = [
-        // Arranca apenas afuera del eje: si la caja de la fronda abarca el
-        // tronco, la tala toma sus tramos por ramitas sueltas de la copa.
-        base + out * (0.05 * len + 0.25) + upY * (0.06 * len),
-        base + out * (0.58 * len) - upY * (0.2 * len),
-        base + out * (1.12 * len) - upY * (0.55 * len),
-      ];
-      // §25: fronda angosta en pluma o flecha: fina junto al tronco,
-      // algo más ancha al medio y en punta.
-      const half = [0.1, 0.24, 0.07];
-      const along = [-1.0, 0.0, 1.0];
-      // Oclusión: hondo junto al tronco, claro en la punta.
-      const shade = [0.25, 0.7, 1.0];
-      final fs = rng.nextInt(leafSeeds);
-      for (final sgn in const [-1.0, 1.0]) {
-        final edge = [
-          for (var i = 0; i < 3; i++)
-            ridge[i] +
-                side * (sgn * half[i] * len * (0.92 + 0.16 * rng.nextDouble())) -
-                // El pliegue: las orillas caen un poco.
-                upY * (half[i] * len * 0.28)
-        ];
-        // La normal de esta mitad (hacia arriba y hacia su lado).
-        var fn = (ridge[2] - ridge[0]).cross(edge[1] - ridge[0])..normalize();
-        if (fn.y < 0) fn = -fn;
-        for (final under in const [false, true]) {
-          int put(Vector3 p, int i, double cv, double drop) {
-            final (uu, vv) = leafUv(along[i], cv, LeafShape.sprig, fs);
-            // §25 (técnica del dueño): normal transferida del cono de la
-            // copa (luz suave y continua) con algo del pliegue.
-            final radial = Vector3(p.x - base.x, 0, p.z - base.z);
-            final cone = (radial.length2 > 1e-8 ? radial.normalized() : out) +
-                upY * 0.55;
-            if (!under) {
-              final n = (cone.normalized() * 0.5 + fn * 0.3 + upY * 0.2)
-                ..normalize();
-              // La cara de arriba, clara y cálida (le da el sol); junto al
-              // tronco, tapada por el piso de encima, más honda.
-              final ao = (0.62 + 0.38 * shade[i]) * drop;
-              return b.vertex(p, n, _leafColor(p, local: 0.65 + 0.35 * shade[i]) * ao,
-                  SurfaceMark.leaves, u: uu, v: vv);
-            }
-            final n = (-fn * 0.6 - upY * 0.2 + _sphereNormal(p) * 0.2)
-              ..normalize();
-            // La cara de abajo, más clara arriba (los pisos altos se ven
-            // desde abajo y no deben ser una columna oscura).
-            final hy = (p.y / s.height).clamp(0.0, 1.0);
-            return b.vertex(p, n,
-                _leafColor(p, local: 0.3 + 0.4 * hy) * (0.6 + 0.15 * shade[i] + 0.2 * hy),
-                SurfaceMark.leaves, u: uu, v: vv);
-          }
-
-          final rI = [for (var i = 0; i < 3; i++) put(ridge[i], i, 0, 1)];
-          final eI = [for (var i = 0; i < 3; i++) put(edge[i], i, sgn, 0.93)];
-          final flip = (sgn > 0) == under;
-          void tri(int i, int j, int k) =>
-              flip ? b.triangle(i, k, j) : b.triangle(i, j, k);
-          tri(rI[0], rI[1], eI[1]);
-          tri(rI[0], eI[1], eI[0]);
-          tri(rI[1], rI[2], eI[2]);
-          tri(rI[1], eI[2], eI[1]);
-        }
-      }
+      // Caen la mitad que la rama del esqueleto (la de las plumas viejas):
+      // placas que bajan ~25°, no cortinas.
+      _frondCard(b, atlas, variant, base, out, len * (coarse ? 1.22 : 1.1),
+          (base.y - tip.y) * (coarse ? 0.95 : 0.75),
+          width: coarse ? 1.4 : 0.85, tone: jitter * (0.9 + 0.2 * base.y / h),
+          coarse: coarse);
     }
-    // §25: sin alma: entre las frondas se ve el tronco (el cono oscuro
-    // de antes se leía como una columna).
-    // La punta: un pico angosto del último piso a la cima del tronco.
-    final h = s.height;
+    // La punta: dos pisos chicos más caídos hasta la cima y un pico de
+    // dos frondas cruzadas, paradas.
     final top = _pineTrunkTop >= 0 ? _at(_pineTrunkTop) : Vector3(0, 0.9 * h, 0);
     if (_pineTierLevels.isNotEmpty) {
       final (y0, r0, _) = _pineTierLevels.last;
-      final apex = Vector3(top.x, top.y + 0.06 * h, top.z);
-      final ring = <int>[];
-      const sides = 5;
-      final rr = r0 * 0.45;
-      for (var k = 0; k < sides; k++) {
-        final a = k * 2 * math.pi / sides;
-        final p = Vector3(top.x + math.cos(a) * rr, y0 - 0.05 * r0,
-            top.z + math.sin(a) * rr);
-        ring.add(b.vertex(p, _sphereNormal(p), _leafColor(p, local: 0.7),
-            SurfaceMark.leaves, u: u, v: v));
+      final y1 = top.y;
+      final levels = coarse ? 1 : 2;
+      for (var k = 1; k <= levels; k++) {
+        final f = k / (levels + 1);
+        final len = r0 * (1 - f * 0.7) * 0.85;
+        final turn = rng.nextDouble() * 2 * math.pi;
+        final at = Vector3(top.x, y0 + (y1 - y0) * f, top.z);
+        final m = coarse ? 3 : 4;
+        for (var j = 0; j < m; j++) {
+          final a = turn + j * 2 * math.pi / m;
+          _frondCard(b, atlas, rng.nextInt(atlas.frondVariants), at,
+              Vector3(math.cos(a), 0, math.sin(a)), len, len * 0.5,
+              width: coarse ? 1.1 : 0.85, tone: 1.08, coarse: coarse);
+        }
       }
-      final ai = b.vertex(apex, Vector3(0, 1, 0), _leafColor(apex, local: 1),
-          SurfaceMark.leaves, u: u, v: v);
-      for (var k = 0; k < sides; k++) {
-        b.triangle(ai, ring[(k + 1) % sides], ring[k]);
+      final spike = 0.1 * h;
+      final turn = rng.nextDouble() * math.pi;
+      for (var j = 0; j < 2; j++) {
+        final a = turn + j * math.pi / 2;
+        _frondCard(b, atlas, rng.nextInt(atlas.frondVariants),
+            top - upY * (spike * 0.4), upY, spike, 0,
+            width: 0.5, tone: 1.1, side: Vector3(math.cos(a), 0, math.sin(a)),
+            coarse: coarse, lightBack: true);
       }
     }
     return b.build();
   }
 
-  /// Falda de un piso del pino (§18): del tronco a [rt] con [teeth]
-  /// dientes (punta larga, muesca corta), algo combada y caída hacia
-  /// afuera. Doble cara con normales propias: la de arriba al cielo (y al
-  /// sol), la de abajo al suelo (sombra propia). Hoja con el uv en el
-  /// centro del racimo: el recorte la deja entera.
-  /// [sharp] la hace más caída (la punta). [coarse]: sin el anillo del
-  /// medio (cono recto, un triángulo por diente o muesca).
-  void _pineSkirt(MeshBuilder b, Vector3 c, double y, double rt, int teeth,
-      {double sharp = 1, bool coarse = false}) {
+  /// Una fronda del atlas ([variant]) desde [origin] hacia [axis], de
+  /// largo [len] (la fronda mide 1 en el atlas), cayendo [drop] en la
+  /// punta (parábola) y con [width] de su ancho. El plano se pliega en
+  /// «V» por el tallo (cada mitad baja 0,35 rad) y se recorta al contorno
+  /// de la casilla ([FrondFrame.halves]).
+  void _frondCard(MeshBuilder b, ClumpAtlas atlas, int variant, Vector3 origin,
+      Vector3 axis, double len, double drop,
+      {required double width, required double tone, Vector3? side,
+      bool coarse = false, bool lightBack = false}) {
     final upY = Vector3(0, 1, 0);
-    // §24.2: cae más (antes 0,42): capas que caen, no platos.
-    final droop = 0.55 * sharp * rt * (0.85 + 0.3 * rng.nextDouble());
-    final apex = Vector3(c.x, y + 0.1 * rt, c.z);
-    final turn = rng.nextDouble() * 2 * math.pi;
-    final n = teeth * 2;
-    final seed = rng.nextInt(leafSeeds);
-    final (u, v) = leafUv(0, 0, LeafShape.cluster, seed);
-    final rims = <Vector3>[], mids = <Vector3>[], outs = <Vector3>[];
-    for (var k = 0; k < n; k++) {
-      final a = turn + (k + 0.25 * (rng.nextDouble() - 0.5)) * 2 * math.pi / n;
-      final out = Vector3(math.cos(a), 0, math.sin(a));
-      final tooth = k.isEven;
-      // Borde desparejo (§24.2): cada diente ± 20 %.
-      final r = rt * (tooth ? 1.0 : 0.7) *
-          (tooth ? 0.8 + 0.4 * rng.nextDouble() : 0.9 + 0.2 * rng.nextDouble());
-      final drop = droop * (r / rt) * (tooth ? 1.1 : 0.9);
-      rims.add(apex + out * r - upY * (drop + 0.1 * rt));
-      // Combada: a media falda cae menos (paraguas, no cono).
-      mids.add(apex + out * (r * 0.5) - upY * (drop * 0.3 + 0.04 * rt));
-      outs.add(out);
-    }
-    Vector3 topN(Vector3 out, double slope, Vector3 p) =>
-        ((upY + out * slope)..normalize()) * 0.6 + _sphereNormal(p) * 0.4
-          ..normalize();
-    final slope = droop / rt;
-    final top = <int>[], under = <int>[];
-    int put(Vector3 p, Vector3 out, double s, double local, List<int> into) {
-      final nt = topN(out, s, p);
-      into.add(b.vertex(p, nt, _leafColor(p, local: local), SurfaceMark.leaves,
-          u: u, v: v));
-      final nb = (-(upY + out * s).normalized() * 0.75 + _sphereNormal(p) * 0.25)
-        ..normalize();
-      under.add(b.vertex(p, nb, _leafColor(p, local: 0.0) * 0.8,
-          SurfaceMark.leaves, u: u, v: v));
-      return into.length - 1;
-    }
-
-    final apexI = put(apex, Vector3(1, 0, 0), 0, 1.0, top);
-    final mid0 = top.length;
-    for (var k = 0; k < n; k++) {
-      put(mids[k], outs[k], slope * 0.6, 0.95, top);
-    }
-    final rim0 = top.length;
-    for (var k = 0; k < n; k++) {
-      put(rims[k], outs[k], slope * 1.4, k.isEven ? 0.75 : 0.85, top);
-    }
-    void tri(int i, int j, int k) {
-      b
-        ..triangle(top[i], top[j], top[k])
-        ..triangle(under[i], under[k], under[j]);
-    }
-
-    for (var k = 0; k < n; k++) {
-      final k1 = (k + 1) % n;
-      if (coarse) {
-        tri(apexI, rim0 + k1, rim0 + k);
-        continue;
+    final a = axis.normalized();
+    // El +z de la fronda (§3.11): x × y.
+    final sd = (side ?? a.cross(upY))..normalize();
+    final u = sd.cross(a)..normalize(); // la cara de arriba
+    const fold = 0.35;
+    final cf = math.cos(fold), sf = math.sin(fold);
+    final frame = atlas.frondFrames[variant];
+    Vector3 at(double x, double z) =>
+        origin +
+        a * (len * x) -
+        upY * (drop * x * x) +
+        sd * (z * len * width * cf) -
+        u * (z.abs() * len * width * sf);
+    // Hacia dónde mira la fronda (para la luz del cono): afuera del tronco.
+    final cone = (Vector3(a.x, 0, a.z).length2 > 1e-6
+            ? Vector3(a.x, 0, a.z).normalized()
+            : Vector3(sd.x, 0, sd.z).normalized()) +
+        upY * 0.55;
+    cone.normalize();
+    final under = Vector3(0.36, 0.5, 0.52);
+    if (coarse) {
+      // Nivel simple: un hexágono por cara, con las orillas caídas. La luz
+      // del pliegue la imita la normal: cada orilla se inclina a su lado.
+      final outline = frame.coarseOutline;
+      final along = a * len - upY * (drop * 1.0);
+      var pn = along.cross(sd)..normalize();
+      if (pn.dot(u) < 0) pn = -pn;
+      var zMax = 1e-6;
+      for (final q in outline) {
+        zMax = math.max(zMax, q.y.abs());
       }
-      tri(apexI, mid0 + k1, mid0 + k);
-      tri(mid0 + k, mid0 + k1, rim0 + k1);
-      tri(mid0 + k, rim0 + k1, rim0 + k);
+      final top = <int>[], bottom = <int>[];
+      for (final q in outline) {
+        // Las orillas bajan como la «V» (el hexágono no tiene vértice en
+        // el tallo: queda una teja combada); de canto plana dejaba huecos.
+        final p = at(q.x, q.y);
+        final uv = atlas.frondUv(variant, q.x, q.y);
+        final ao = (0.55 + 0.35 * q.x.clamp(0.0, 1.0)) * tone;
+        final side = sd * (0.35 * q.y / zMax);
+        final nTop = (cone * 0.5 + pn * 0.3 + upY * 0.2 + side)..normalize();
+        final ct = packCardUv(uv, pn);
+        top.add(b.vertex(p, nTop, Vector3.all(ao), SurfaceMark.frondCard,
+            u: ct.x, v: ct.y));
+        final nBot = lightBack ? nTop : (-pn * 0.7 - upY * 0.3)
+          ..normalize();
+        final cb = packCardUv(uv, -pn);
+        bottom.add(b.vertex(p, nBot,
+            lightBack ? Vector3.all(ao) : under * (0.75 + 0.25 * ao),
+            SurfaceMark.frondCard, u: cb.x, v: cb.y));
+      }
+      for (var k = 1; k + 1 < outline.length; k++) {
+        for (final (v, flip) in [(top, false), (bottom, true)]) {
+          final pa = b.positionOf(v[0]), pb = b.positionOf(v[k]);
+          final pc = b.positionOf(v[k + 1]);
+          final ccw = (pb - pa).cross(pc - pa).dot(pn) > 0;
+          if (ccw != flip) {
+            b.triangle(v[0], v[k], v[k + 1]);
+          } else {
+            b.triangle(v[0], v[k + 1], v[k]);
+          }
+        }
+      }
+      return;
     }
-    if (coarse || sharp > 1.05) return;
-    // §24.2: el labio. Del borde baja una banda hacia adentro y abajo, de
-    // cara hacia afuera, oscura: el piso se lee grueso, con su sombra
-    // debajo (la referencia), no como un plato fino. Una sola cara (la
-    // de afuera): adentro no se ve.
-    final lip = <int>[], edge = <int>[];
-    for (var k = 0; k < n; k++) {
-      final p = rims[k];
-      final out = outs[k];
-      final n0 = ((out * 0.8 - upY * 0.35)..normalize()) * 0.7 +
-          _sphereNormal(p) * 0.3
-        ..normalize();
-      edge.add(b.vertex(p, n0, _leafColor(p, local: 0.6), SurfaceMark.leaves,
-          u: u, v: v));
-      final q = p - out * (0.16 * rt) - upY * (0.2 * rt);
-      lip.add(b.vertex(q, n0, _leafColor(q, local: 0.15) * 0.75,
-          SurfaceMark.leaves, u: u, v: v));
-    }
-    for (var k = 0; k < n; k++) {
-      final k1 = (k + 1) % n;
-      b
-        ..triangle(edge[k], edge[k1], lip[k1])
-        ..triangle(edge[k], lip[k1], lip[k]);
+    for (var hi = 0; hi < 2; hi++) {
+      final sign = hi == 0 ? 1.0 : -1.0;
+      // La normal del plano de esta mitad, en el medio de la fronda.
+      final along = a * len - upY * (drop * 1.0);
+      final across = sd * (sign * cf) - u * sf;
+      var pn = along.cross(across)..normalize();
+      if (pn.dot(u) < 0) pn = -pn;
+      final outline = frame.halves[hi];
+      final top = <int>[], bottom = <int>[];
+      for (final st in outline) {
+        for (final zz in [0.0, sign * st.z]) {
+          final p = at(st.x, zz);
+          final uv = atlas.frondUv(variant, st.x, zz);
+          // Hondo junto al tronco (lo tapa el piso de encima), claro afuera.
+          final ao = (0.55 + 0.35 * st.x.clamp(0.0, 1.0)) * tone;
+          final nTop = (cone * 0.5 + pn * 0.3 + upY * 0.2)..normalize();
+          final ct = packCardUv(uv, pn);
+          top.add(b.vertex(p, nTop, Vector3.all(ao), SurfaceMark.frondCard,
+              u: ct.x, v: ct.y));
+          // El pico (parado) tiene las dos caras al sol.
+          final nBot = lightBack ? nTop : (-pn * 0.7 - upY * 0.3)
+            ..normalize();
+          final cb = packCardUv(uv, -pn);
+          bottom.add(b.vertex(p, nBot,
+              lightBack ? Vector3.all(ao) : under * (0.75 + 0.25 * ao),
+              SurfaceMark.frondCard, u: cb.x, v: cb.y));
+        }
+      }
+      // Tiras entre puntos vecinos del contorno; en la punta y en la base
+      // el borde toca el tallo y el tramo es un solo triángulo.
+      void tri(List<int> v, int i, int j, int k, bool flip) {
+        final pa = b.positionOf(v[i]), pb = b.positionOf(v[j]);
+        final pc = b.positionOf(v[k]);
+        final n = (pb - pa).cross(pc - pa);
+        if (n.length2 < 1e-12) return;
+        if ((n.dot(pn) > 0) != flip) {
+          b.triangle(v[i], v[j], v[k]);
+        } else {
+          b.triangle(v[i], v[k], v[j]);
+        }
+      }
+
+      for (var k = 0; k + 1 < outline.length; k++) {
+        final i0 = 2 * k, i1 = 2 * k + 1, j0 = 2 * k + 2, j1 = 2 * k + 3;
+        for (final (v, flip) in [(top, false), (bottom, true)]) {
+          tri(v, i0, j0, j1, flip);
+          tri(v, i0, j1, i1, flip);
+        }
+      }
     }
   }
+
 
   /// Helecho: una fronda (o dos tarjetas) por hoja del abanico.
   MeshArrays _fernCards({required bool coarse}) {

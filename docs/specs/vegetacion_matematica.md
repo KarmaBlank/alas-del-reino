@@ -521,7 +521,7 @@ ramitas de hojas se ponen sin madera.
 
 ![](../art/vegetacion/etapa8_ramitas.png)
 
-### 3.11 Pino, etapa 1: aguja y fronda — Borrador (2026-12-16)
+### 3.11 Pino de frondas — etapa 1 Aprobada (2026-12-17); etapas 2 y 3 Borrador
 
 La referencia del dueño (`referencia_pino.png`) es un abeto estilizado:
 pisos de ramas que cuelgan en capas, cada rama una placa en «V» (un
@@ -563,7 +563,91 @@ repite es la **fronda**: una ramilla con agujas en espina de pescado.
 
 El tallo va oliva oscuro y de 0,004 (en la referencia no se ve). Una
 fronda: ~25 000 triángulos; solo se rasteriza al atlas, nunca va así al
-juego.
+juego. El dueño la aprobó el 2026-12-17 («que lo arme completo»).
+
+#### Etapa 2: atlas de frondas (`leaf_atlas.dart`)
+
+Las frondas van en las 4 casillas libres del atlas del roble (12–15,
+después de las matas y las hojas sueltas): una sola textura para los
+dos árboles.
+
+1. **Horneado:** cada casilla es una fronda vista de arriba, **plana**
+   (caída 0 y sin «V»: las pone la tarjeta), con variación por casilla:
+   9–11 pares de ramillas, agujas de 0,11–0,13, ramillas de 0,66–0,74.
+2. **Sin costillas:** con la capa de abajo oscura, vista de arriba se
+   asomaba entre ramillas y las marcaba como costillas. En el atlas esa
+   capa es verde medio (0,2/0,44/0,28) y el relieve es suave:
+   color × (0,82/0,9/1) × (0,66 + 0,26·Lambert). Algo más hondo y frío
+   que la fronda suelta: en el árbol entero el lima lo volvía amarillo.
+3. **Alfa:** el SDF del contorno entero (§3.5, 7 px adentro y 3 afuera):
+   de canto la fronda se achica desde los dientes.
+4. **Contorno** (`FrondFrame`), para que la tarjeta pinte poco hueco:
+   - **LOD0:** cada mitad (z > 0 y z < 0) es el polígono de 4 rectas de
+     apoyo de 0° (la punta) a 180° (la base), cerrado por el tallo. Son
+     5 vértices y 6 triángulos por mitad. La primera versión tomaba en
+     cada estación lo más ancho de sus vecinas: casi un rectángulo, con
+     el 44 % de la tarjeta transparente.
+   - **LOD1:** un hexágono que abraza la fronda entera (§3.9).
+
+![](../art/vegetacion/pino_etapa2_atlas.png)
+
+#### Etapa 3: el pino de pisos (`_pineFronds`, `plant_generator.dart`)
+
+El esqueleto, el tronco y las medidas son los de siempre (§16.2 y §25 de
+`scenery_v2.md`; la tala y la colisión no cambian). Cambian los pisos y
+lo que cuelga de cada rama.
+
+1. **Pisos:** ≤ 13 (antes 16), con 6 frondas cada uno; 4 en el 35 % de
+   arriba. Pocas frondas anchas: placas que se enciman. Con 16 pisos y
+   11 frondas se fundían en una masa.
+2. **Tarjeta de fronda** (marca 0,842, `SurfaceMark.frondCard`). Es un
+   plano fijo con atlas: va por el camino de la hoja suelta del shader,
+   pero sin el fundido de cerca (≥ 0,84) y sin mirar a la cámara
+   (< 0,845). No hizo falta tocar el shader.
+   - **Forma:** largo 1,1 × la rama del esqueleto. Cae 0,75 × lo que caía
+     la rama, en parábola. Ancho 0,85 × el de la fronda. La «V» baja
+     0,35 rad por lado.
+   - **Normal del plano** (la de la erosión): una por mitad.
+   - **Luz:** normal = cono × 0,5 + plano × 0,3 + arriba × 0,2, como §25.
+3. **Dos caras gemelas** (la GPU descarta la de atrás):
+   - arriba, gris × (0,55 + 0,35·x) × tono (±8 % por fronda, más claro
+     arriba en el árbol), × el atlas;
+   - abajo, verde azulado oscuro (0,36/0,5/0,52) × (0,75 + 0,25·ao), con
+     la normal hacia el suelo.
+   - El impostor también descarta la cara que no mira a la vista.
+4. **Punta:** 2 pisos chicos (4 frondas cada uno) y un pico de 2 frondas
+   paradas y cruzadas, de 0,1 del alto, claras de los dos lados.
+5. **LOD1:**
+   - todos los pisos: saltear uno de cada dos dejaba huecos que se veían;
+   - 3 de 6 frondas abajo y 3 de 4 arriba, a destiempo entre pisos
+     vecinos (si no, todas apuntan igual y de costado el árbol queda
+     hueco);
+   - largo 1,22, ancho 1,4 y caída 0,95;
+   - cada fronda es el hexágono con las orillas caídas como la «V»
+     (plano de canto dejaba huecos). La luz del pliegue la imita la
+     normal, inclinada 0,35 hacia su lado.
+6. **Fundido de LOD:** el de siempre (`lod_band` 30–38 u, §4).
+7. **Costillas** (revisión del orquestador): con el atlas suave (etapa
+   2) y los pisos encimados, de 3/4 ya no se marcan.
+8. **Tala:** el piso más bajo cae con la copa (`tree_cut_test`: sin hoja
+   en el tocón).
+
+**Costo contra el pino viejo** (variante 0, semilla 1; fragmentos de
+hoja medidos con el render aislado):
+
+| | Viejo | Nuevo |
+|---|---|---|
+| Triángulos LOD0 | 2 581 | 1 328 (0,51×) |
+| Triángulos LOD1 | 312 | 416 (≤ 420 de §3) |
+| Fragmentos a 6–20 u (LOD0) | 1 | 1,11× |
+| Fragmentos a 34 u (fundido) | 1 | 1,43× |
+| Fragmentos a 40 u (LOD1) | 1 | 2,16× |
+
+El LOD1 viejo era barato porque era otro árbol: faldas peladas con un
+fantasma en el cambio. El nuevo se ve como el LOD0.
+
+![](../art/vegetacion/pino_etapa3_pino.png)
+![](../art/vegetacion/pino_etapa3_costo.png)
 
 ## 4. Presupuesto y parámetros por calidad — Borrador
 
@@ -589,6 +673,7 @@ GPU que main** y no más CPU (p95 y p99 del cuadro).
 | Sobredibujo de la copa a 12 u (LOD0; medido: cerca 2,6×, matas 3,0×) | ≤ 2,5× | ≤ 2,5× |
 | Hojas sueltas por roble (§3.13: encima de las matas) | 400 | 400 |
 | Matas que miran a la cámara (§3.10): tamaño LOD0 / LOD1, tope LOD0 | 1,0 / 1,8, 70 | 1,0 / 1,8, 70 |
+| Pino (§3.11): pisos, frondas por piso LOD0 / LOD1 | 13, 6 / 3 | 13, 6 / 3 |
 
 - **Pendiente:** el impostor a 70–82 u en Media pide distancias por
   calidad en `scenery_placement.dart`, que hoy son constantes.
@@ -707,6 +792,6 @@ de atrás.
   - el borde del cel (`fwidth(lit)`), que Recursos reemplaza por una
     cuenta directa (`LcTerminator`) en `luz-botw`;
   - `Bump` del impostor, que deriva una altura calculada después.
-- El pino arranca por su etapa 1 (aguja y ramilla) con foto. Después
-  vienen el arbusto (boj y rosetas), las rocas y las flores, con el
-  mismo método.
+- Pino (§3.11): etapas 2 y 3 hechas. Falta verlo en el juego y medir
+  el costo real del LOD1. Después vienen el arbusto (boj y rosetas),
+  las rocas y las flores, con el mismo método.

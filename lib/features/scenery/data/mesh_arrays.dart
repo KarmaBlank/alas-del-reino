@@ -41,6 +41,11 @@ abstract final class SurfaceMark {
   /// las hojas sueltas de cerca, para que la copa no se vea rala.
   static const cardBacking = 0.86;
 
+  /// Fronda de pino de plano (`vegetacion_matematica.md` §3.11): plano
+  /// fijo con atlas, como la hoja suelta, pero sin el fundido de cerca
+  /// (≥ 0,84) ni el giro hacia la cámara (< 0,845).
+  static const frondCard = 0.842;
+
   /// Si la marca [a] es de un plano de atlas (mata, mata de fondo u hoja
   /// suelta): el mismo corte del shader (0,8–0,875).
   static bool isCard(double a) => a > 0.8 && a < 0.875;

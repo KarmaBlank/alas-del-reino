@@ -148,6 +148,12 @@ void _bakeFrame(PlantVariant plant, Vector3 dir, int frame, Uint8List color,
       final pa = m.position(a);
       final fn = (m.position(b) - pa).cross(m.position(e) - pa);
       if (fn.length2 < 1e-18) continue;
+      // Fronda de pino (§3.11): dos caras gemelas; como en la GPU, solo
+      // la que mira a esta vista (la de abajo es oscura).
+      if ((m.colors[a * 4 + 3] - SurfaceMark.frondCard).abs() < 0.001 &&
+          fn.dot(d) <= 0) {
+        continue;
+      }
       cut = (erosionThreshold(fn.normalized().dot(d)) * 255).ceil();
       if (cut > 255) continue;
     }

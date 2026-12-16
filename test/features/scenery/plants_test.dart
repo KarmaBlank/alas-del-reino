@@ -5,6 +5,7 @@ import 'package:alas_del_reino/features/planet/domain/planet_config.dart';
 import 'package:alas_del_reino/features/planet/domain/terrain_lod.dart';
 import 'package:alas_del_reino/features/planet/domain/terrain_sampler.dart';
 import 'package:alas_del_reino/features/scenery/data/impostor_baker.dart';
+import 'package:alas_del_reino/features/scenery/data/leaf_atlas.dart';
 import 'package:alas_del_reino/features/scenery/data/mesh_arrays.dart';
 import 'package:alas_del_reino/features/scenery/data/plant_generator.dart';
 import 'package:alas_del_reino/features/scenery/data/scenery_objects.dart';
@@ -499,33 +500,48 @@ void main() {
       }
     });
 
-    test('los pinos llevan ramas de agujas recortadas (§25)', () {
-      final m = buildPlant(PlantKind.pine, config.seed, 0).lod0;
-      var fans = 0;
-      for (var i = 0; i < m.vertexCount; i++) {
-        final shape = ((m.uvs[i * 2 + 1] + 2) / 4).floor();
-        if ((m.colors[i * 4 + 3] - SurfaceMark.leaves).abs() < 0.01 &&
-            shape == LeafShape.sprig) {
-          fans++;
+    test('los pinos llevan frondas de plano del atlas (§3.11)', () {
+      final p = buildPlant(PlantKind.pine, config.seed, 0);
+      final atlas = oakClumpAtlas;
+      final first = atlas.frondTile(0);
+      for (final m in [p.lod0, p.lod1]) {
+        var fronds = 0;
+        for (var i = 0; i < m.vertexCount; i++) {
+          if ((m.colors[i * 4 + 3] - SurfaceMark.frondCard).abs() > 0.001) continue;
+          fronds++;
+          // La UV cae en una casilla de fronda del atlas.
+          final u = cardAtlasCoord(m.uvs[i * 2]), v = cardAtlasCoord(m.uvs[i * 2 + 1]);
+          final tile = (v * atlas.tiles).floor() * atlas.tiles + (u * atlas.tiles).floor();
+          expect(tile, greaterThanOrEqualTo(first));
         }
+        // Una fronda: 16 vértices (12 en el nivel simple), ~70 por pino.
+        expect(fronds, greaterThan(m == p.lod0 ? 800 : 150));
       }
-      // §25: una fronda por rama (12 vértices), ~120 ramas.
-      expect(fans, greaterThan(1000));
     });
   });
 
   group('pisos y domos (§18)', () {
-    test('el pino: faldas con cara de arriba clara y de abajo hacia el suelo', () {
+    test('el pino: frondas con cara de arriba clara y de abajo hacia el suelo (§3.11)', () {
       final p = buildPlant(PlantKind.pine, config.seed, 0);
       for (final m in [p.lod0, p.lod1]) {
         var up = 0, down = 0;
+        var light = 0.0, dark = 0.0;
         for (var i = 0; i < m.vertexCount; i++) {
-          if (!_solidLeaf(m, i)) continue;
-          if (m.normal(i).y > 0.3) up++;
-          if (m.normal(i).y < -0.3) down++;
+          if ((m.colors[i * 4 + 3] - SurfaceMark.frondCard).abs() > 0.001) continue;
+          final l = m.colors[i * 4] + m.colors[i * 4 + 1] + m.colors[i * 4 + 2];
+          if (m.normal(i).y > 0.3) {
+            up++;
+            light += l;
+          }
+          if (m.normal(i).y < -0.3) {
+            down++;
+            dark += l;
+          }
         }
         expect(up, greaterThan(40));
         expect(down, greaterThan(40));
+        // Abajo, verde azulado oscuro.
+        expect(dark / down, lessThan(0.8 * light / up));
       }
     });
 

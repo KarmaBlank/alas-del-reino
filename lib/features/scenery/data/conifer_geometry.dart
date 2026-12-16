@@ -21,6 +21,7 @@ class FrondParams {
     this.sideAngle = 0.9,
     this.sideShare = 0.7,
     this.underlay = true,
+    this.underColor,
   });
 
   /// Largo del tallo y cuánto cae la punta (`y = −droop·s²`).
@@ -42,6 +43,11 @@ class FrondParams {
   /// La capa oscura de abajo: una tira maciza bajo cada eje, más angosta
   /// que las agujas, que tapa los huecos y es la cara de abajo de la placa.
   final bool underlay;
+
+  /// Color de esa capa (por defecto, verde azulado muy oscuro). En el
+  /// atlas va un verde medio: vista de arriba se asoma entre ramillas y,
+  /// oscura, las marcaba como costillas.
+  final Vector3? underColor;
 }
 
 /// Una fronda (§3.11): el tallo sobre +x, la cara de arriba hacia +y. Las
@@ -54,7 +60,7 @@ MeshArrays buildFrond(FrondParams p, {int seed = 1}) {
   final b = MeshBuilder();
   final dark = Vector3(0.2, 0.46, 0.32), light = Vector3(0.6, 0.86, 0.36);
   // La cara de abajo de la placa: verde azulado muy oscuro.
-  final under = Vector3(0.05, 0.16, 0.13);
+  final under = p.underColor ?? Vector3(0.05, 0.16, 0.13);
   // Oliva oscuro: en la referencia el tallo no se ve.
   final stemColor = Vector3(0.2, 0.24, 0.12);
 
