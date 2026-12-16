@@ -507,8 +507,22 @@ const twigRadiusScale = 0.75;
 /// la copa ([center], [radii]): afuera no hay hojas y quedaban palos
 /// pelados asomando.
 void _skeletonTwigs(MeshBuilder b, Skeleton sk, Set<int> drawn, Vector3 center,
-    Vector3 radii) {
+    Vector3 radii, List<Vector3> foliage) {
   final nodes = sk.nodes;
+  // Solo las que llevan follaje (§3.12): un nodo hace falta si tiene una
+  // hoja o una mata a ≤ 0,5 u, o si lleva a otro que hace falta. Así se
+  // recortan las puntas peladas sin dejar ramitas sueltas.
+  final need = List<bool>.filled(nodes.length, false);
+  for (var i = nodes.length - 1; i >= 0; i--) {
+    var near = false;
+    for (final f in foliage) {
+      if (f.distanceToSquared(nodes[i].p) < 0.25) {
+        near = true;
+        break;
+      }
+    }
+    need[i] = near || nodes[i].children.any((c) => need[c]);
+  }
   bool inside(int i) {
     final p = nodes[i].p;
     final ex = (p.x - center.x) / radii.x, ey = (p.y - center.y) / radii.y,
@@ -520,13 +534,13 @@ void _skeletonTwigs(MeshBuilder b, Skeleton sk, Set<int> drawn, Vector3 center,
   for (var i = 0; i < nodes.length; i++) {
     if (!done.contains(i)) continue;
     for (final c in nodes[i].children) {
-      if (done.contains(c) || !inside(c)) continue;
+      if (done.contains(c) || !inside(c) || !need[c]) continue;
       final chain = <int>[c];
       done.add(c);
       while (true) {
         int? next;
         for (final k in nodes[chain.last].children) {
-          if (done.contains(k) || !inside(k)) continue;
+          if (done.contains(k) || !inside(k) || !need[k]) continue;
           if (next == null || nodes[k].radius > nodes[next].radius) next = k;
         }
         if (next == null) break;
@@ -850,10 +864,9 @@ TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
     // dibujó y una por mata, desde el esqueleto hasta pasar su centro.
     // Fuera del tope de matas.
     final twigs = <(Vector3, Vector3, double, double)>[];
+    final stems = <(Vector3, Vector3)>[];
     var twigFaces = 0;
     if (planes == planes0) {
-      final ts = b.triangleCount * 3;
-      _skeletonTwigs(b, sk, drawn, center, radii);
       for (final (at, _, w, _, _, _, _) in anchors) {
         final from = _nearestTwigPoint(sk, at);
         final toAt = at - from;
@@ -862,10 +875,25 @@ TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
         final total = tip.distanceTo(from);
         // Un solo tramo (9 triángulos); si la mata ya está sobre una
         // ramita del esqueleto, no hace falta.
-        if (at.distanceTo(from) > 0.3) _prism(b, [from, tip], [0.028, 0.014]);
+        if (at.distanceTo(from) > 0.3) stems.add((from, tip));
         // Las hojas de la mata van en el último tramo de su ramita.
         final leafLen = math.min(w * 0.7, total);
         twigs.add((tip - dir * leafLen, dir, w, leafLen));
+      }
+    }
+    // Las hojas primero (aparte): las ramitas se dibujan solo donde llevan
+    // follaje (§3.12, las puntas peladas del borde).
+    final lb = MeshBuilder();
+    final foliage = [for (final a in anchors) a.$1];
+    if (leaves > 0) {
+      foliage.addAll(_singleLeaves(lb, sk, masses, atlas, rng, center, radii,
+          leaves, twigs, leavesPerClump));
+    }
+    if (planes == planes0) {
+      final ts = b.triangleCount * 3;
+      _skeletonTwigs(b, sk, drawn, center, radii, foliage);
+      for (final (from, tip) in stems) {
+        _prism(b, [from, tip], [0.028, 0.014]);
       }
       parts.add(TreePart('ramitas', ts, b.triangleCount * 3));
       twigFaces = b.triangleCount - ts ~/ 3;
@@ -873,8 +901,7 @@ TreeMesh buildCardTree(int seed, ClumpAtlas atlas,
     var leafFaces = 0;
     if (leaves > 0) {
       final ls = b.triangleCount * 3;
-      _singleLeaves(b, sk, masses, atlas, rng, center, radii, leaves, twigs,
-          leavesPerClump);
+      b.append(lb.build());
       parts.add(TreePart('hojas', ls, b.triangleCount * 3));
       leafFaces = b.triangleCount - ls ~/ 3;
     }
@@ -914,7 +941,7 @@ const leavesPerClumpDefault = 8.0;
 /// masa y hacia arriba, con caída y giro al azar. Sin las de adentro de su
 /// masa ni de otra. Luz «lush»: 45 % la normal de la hoja, 55 % la de la
 /// envolvente de su masa.
-void _singleLeaves(MeshBuilder b, Skeleton sk, List<CrownMass> masses,
+List<Vector3> _singleLeaves(MeshBuilder b, Skeleton sk, List<CrownMass> masses,
     ClumpAtlas atlas, math.Random rng, Vector3 center, Vector3 radii, int most,
     List<(Vector3, Vector3, double, double)> twigs, double perClump) {
   final nodes = sk.nodes;
@@ -976,6 +1003,7 @@ void _singleLeaves(MeshBuilder b, Skeleton sk, List<CrownMass> masses,
   // Primero las puntas de todas las ramitas (§3.12): con el tope de hojas
   // al azar quedaban ramitas peladas hasta la punta. Por número desde la
   // punta y, en cada número, al azar.
+  final placed = <Vector3>[];
   spots.shuffle(rng);
   final byK = <int, List<(Vector3, Vector3, int)>>{};
   for (final s in spots) {
@@ -1056,10 +1084,12 @@ void _singleLeaves(MeshBuilder b, Skeleton sk, List<CrownMass> masses,
       faces.add((ids[0], ids[j + 1], ids[j]));
     }
     made++;
+    placed.add(p);
   }
   for (final (i0, i1, i2) in faces) {
     b.triangle(i0, i1, i2);
   }
+  return placed;
 }
 
 /// Una masa de la copa: la rama madre que la lleva, sus puntas, el

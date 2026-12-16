@@ -12,7 +12,7 @@ Estado por parte (el dueño aprueba cada etapa con foto):
 | §3.10 Matas que miran a la cámara | **Borrador** (en implementación) |
 | §4 Presupuesto por calidad (Media / Alta) | **Borrador** |
 | §3.13 De cerca se suma, no se cambia (LOD) | **Borrador** (foto offline, falta el juego) |
-| §3.12 Ramitas: las hojas nacen de las ramas | **Borrador** (foto offline, falta el juego) |
+| §3.12 Ramitas: las hojas nacen de las ramas | **Aprobado** (2026-12-17, el dueño) |
 | §3.11 Pino, etapa 1: aguja y fronda | **Borrador** (foto pendiente de aprobación) |
 | Arbusto, rocas, flores (§8) | **Borrador** (sin empezar) |
 
@@ -449,7 +449,7 @@ se veía más oscuro y con matas flotando.
 
 ![](../art/vegetacion/etapa9_lod.png)
 
-### 3.12 Ramitas: las hojas nacen de las ramas — Borrador (2026-12-17)
+### 3.12 Ramitas: las hojas nacen de las ramas — Aprobado (2026-12-17)
 
 Lo que dijo el dueño (jugando 94e0dd0): «que las hojas estén más pegadas
 a las ramas, parece que están flotando, que no nacen de las ramas». En
@@ -469,7 +469,13 @@ ramitas de hojas se ponen sin madera.
    - punta en cono;
    - radio = el del esqueleto × 0,75;
    - se cortan en el 0,92 de la copa: afuera no hay hojas y quedaban
-     palos pelados asomando.
+     palos pelados asomando;
+   - solo donde llevan follaje (2026-12-17, el dueño aprobó las ramitas y
+     pidió recortar las puntas peladas del borde): las hojas se ponen
+     primero, y un nodo se dibuja si tiene una hoja o una mata a
+     ≤ 0,5 u, o si lleva a otro que la tiene. Toda punta termina en
+     follaje y ninguna ramita queda suelta. Saca ~80–110 triángulos por
+     roble.
 
    Van aparte de la madera y del tope de matas (la parte `ramitas`). El
    LOD1 no las lleva: a esa distancia no se leen.
