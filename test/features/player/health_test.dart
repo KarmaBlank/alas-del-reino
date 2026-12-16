@@ -3,19 +3,27 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('Daño por caída (loop_criaturas.md §14.1)', () {
-    // En u caídas; × 8,5 m por u (`fall_meter_test.dart` tiene el resto).
-    test('una caída normal no duele', () {
+    // 1 % de la vida por metro; los primeros 3,5 m, nada.
+    double at(double m) => Health.fallDamage(m / HealthTuning.metersPerUnit);
+
+    test('saltar y bajar una loma no duele', () {
       expect(Health.fallDamage(0.3), 0); // un salto
-      expect(Health.fallDamage(1.5), 0); // una loma
-      expect(Health.fallDamage(20 / HealthTuning.metersPerUnit), 0);
+      expect(at(3), 0);
+      expect(at(3.5), 0);
     });
 
-    test('crece en línea recta y llega a la vida entera', () {
-      expect(Health.fallDamage(25 / HealthTuning.metersPerUnit),
-          closeTo(50, 1e-9));
-      expect(Health.fallDamage(30 / HealthTuning.metersPerUnit),
-          closeTo(100, 1e-9));
-      expect(Health.fallDamage(10), 100);
+    test('pasada la franja libre, un metro es 1 % de la vida', () {
+      expect(at(4), closeTo(4, 1e-9));
+      expect(at(25), closeTo(25, 1e-9));
+      expect(at(60), closeTo(60, 1e-9));
+      expect(at(100), closeTo(100, 1e-9));
+      expect(at(250), 100);
+    });
+
+    test('con otra vida máxima, el mismo porcentaje', () {
+      const t = HealthTuning(max: 200);
+      expect(Health.fallDamage(40 / HealthTuning.metersPerUnit, t),
+          closeTo(80, 1e-9));
     });
   });
 
@@ -60,30 +68,28 @@ void main() {
   });
 
   group('caída que mataría (2026-12-16)', () {
-    test('sano, no mata: deja 1 de vida y no reaparece', () {
+    double at(double m) => Health.fallDamage(m / HealthTuning.metersPerUnit);
+
+    test('sano, menos de 100 m no mata', () {
       final h = Health();
-      expect(h.hurtFall(Health.fallDamage(200)), isFalse);
-      expect(h.value, Health.fallFloor);
-      expect(h.isDead, isFalse);
+      expect(h.hurt(at(99)), isFalse);
+      expect(h.value, closeTo(1, 1e-9));
     });
 
-    test('duele según la altura: una caída menor quita menos', () {
-      final h = Health();
-      expect(h.hurtFall(Health.fallDamage(25 / HealthTuning.metersPerUnit)),
-          isFalse);
-      expect(h.value, closeTo(50, 1e-9));
+    test('sano, 100 m o más mata', () {
+      expect(Health().hurt(at(100)), isTrue);
+      expect(Health().hurt(at(140)), isTrue);
     });
 
-    test('herido, una caída alta sí mata', () {
-      final h = Health()..hurt(10);
-      expect(h.hurtFall(Health.fallDamage(200)), isTrue);
-      expect(h.isDead, isTrue);
+    test('herido, una caída menor sí mata', () {
+      final h = Health()..hurt(50);
+      expect(h.hurt(at(60)), isTrue);
     });
 
-    test('dos caídas seguidas: la segunda mata', () {
+    test('dos caídas seguidas suman', () {
       final h = Health();
-      h.hurtFall(100);
-      expect(h.hurtFall(100), isTrue);
+      expect(h.hurt(at(40)), isFalse);
+      expect(h.hurt(at(70)), isTrue);
     });
   });
 }

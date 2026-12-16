@@ -757,25 +757,28 @@ viento).
 - El jugador tiene **vida** (100), que se ve solo cuando baja (un arco
   suave junto a la mira). Se recupera sola: tras 5 s sin daño sube
   10 por segundo. Algunos platos aceleran la recuperación.
-- **Daño por caída, solo en caídas altas** (revisado el 2026-12-13,
-  pedido del dueño: «caídas de ~20–30 m»). Se mide la **altura que
+- **Daño por caída: 1 % de la vida máxima por metro** (revisado el
+  2026-12-16, pedido del dueño: «tiene que ser unos 100 metros… un
+  metro, un porcentaje de vida»; reemplaza los 20–30 m del 2026-12-13
+  y el «sano deja 1» de la mañana del 16). Se mide la **altura que
   caíste a pie**: desde el punto más alto de la caída hasta donde
   aterrizas (en u, × 8,5 m por u, la escala del viajero de `coop.md`):
-  - hasta **20 m** (2,35 u): nada;
-  - de 20 a **30 m** (3,53 u): crece en línea recta de 0 a 100 (25 m
-    quita la mitad);
-  - más de 30 m: quita la vida entera… salvo que estuvieras **sano**
-    (vida llena): entonces te deja con **1** y el arco se ve bajar
-    (2026-12-16, pedido del dueño: «reaparece en el acto aunque no se
-    haya muerto»; el golpe letal de un cuadro no dejaba ver el daño).
-    Una caída solo mata si ya estabas herido (`Health.hurtFall`).
+  - hasta **3,5 m** (0,41 u): nada. Es la franja de los saltos y los
+    escalones: saltar no duele;
+  - más alto: cada metro quita **1 %** de la vida máxima (25 m quitan
+    25; 60 m, 60). No hay escalón: a 4 m ya quita 4;
+  - **100 m** (11,8 u) o más quitan el 100 %: matan aunque estuvieras
+    sano. De menos altura, una caída solo mata si ya estabas herido
+    (con 50 de vida, 50 m te matan).
+  - **El arco se ve bajar**: aparece en 0,12 s y el valor baja en
+    ~0,45 s (`_HealthArc`); el fundido de una caída que mata dura
+    0,6 s, así que se alcanza a ver vaciarse.
   - Antes se medía la rapidez al aterrizar (14–30 u/s), pero la caída
     libre a pie llega a 12 u/s como mucho: casi nunca dolía.
   - **No duele**: caer al agua (amortigua: cualquier agua, también la
     baja), montado en el ave o en una criatura, en vuelo o planeando
     con las alas de luz. Abrir las alas o montar a medio caer **vuelve
-    a empezar la cuenta** desde ahí; un salto o una loma nunca llegan a
-    20 m.
+    a empezar la cuenta** desde ahí; un salto nunca pasa de 3,5 m.
   - Lo cuenta `FallMeter` (`player/domain/health.dart`), Dart puro, un
     paso fijo de la física a la vez (`_stepHealth`): no depende de los
     FPS.

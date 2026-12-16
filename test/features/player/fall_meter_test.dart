@@ -68,21 +68,18 @@ void main() {
   group('Daño por altura', () {
     double at(double m) => Health.fallDamage(m / HealthTuning.metersPerUnit);
 
-    test('hasta 20 m no duele', () {
+    test('hasta 3,5 m no duele (saltos)', () {
       expect(at(2), 0); // un salto
-      expect(at(10), 0);
-      expect(at(19.9), 0);
-      expect(at(20), 0);
+      expect(at(3.5), 0);
     });
 
-    test('de 20 a 30 m crece en línea recta; más de 30 m mata', () {
-      expect(at(22.5), closeTo(25, 1e-6));
-      expect(at(25), closeTo(50, 1e-6));
-      expect(at(29), closeTo(90, 1e-6));
-      expect(at(30), closeTo(100, 1e-6));
-      expect(at(60), 100);
-      final h = Health();
-      expect(h.hurt(at(31)), isTrue, reason: 'más de 30 m mata');
+    test('1 % por metro; 100 m matan aun sano', () {
+      expect(at(10), closeTo(10, 1e-6));
+      expect(at(50), closeTo(50, 1e-6));
+      expect(at(100), closeTo(100, 1e-6));
+      expect(at(300), 100);
+      expect(Health().hurt(at(99)), isFalse);
+      expect(Health().hurt(at(100)), isTrue);
     });
   });
 
@@ -96,9 +93,9 @@ void main() {
       }
     });
 
-    test('25 m quita ~la mitad; 35 m mata', () {
-      expect(Health.fallDamage(_drop(25)), closeTo(50, 6));
-      expect(Health.fallDamage(_drop(35)), 100);
+    test('25 m quitan ~25; 100 m, todo', () {
+      expect(Health.fallDamage(_drop(25)), closeTo(25, 1));
+      expect(Health.fallDamage(_drop(100)), closeTo(100, 1));
     });
 
     test('al agua no cuenta', () {

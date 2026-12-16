@@ -13,7 +13,7 @@ import '../domain/health.dart';
 /// `--foto-caida <carpeta>` (`loop_criaturas.md` §14.1, `recursos.md`
 /// §9.4): con `--prueba`, en un llano: pone una fogata, la mira (el aviso
 /// con «R  Fijar reaparición») y la fija como con R; cae de 25 m (la vida
-/// baja a la mitad); se aleja y cae de 40 m (fundido) y reaparece junto
+/// baja un cuarto); se aleja y cae de 80 m (fundido) y reaparece junto
 /// a la fogata. Cada vista va a `estado.txt` y lo medido a `medidas.txt`.
 class CaidaPhoto {
   CaidaPhoto._(this.dir);
@@ -140,10 +140,10 @@ class CaidaPhoto {
       case 4:
         if (t > 0.6) _shot('03_vida_tras_25m');
         if (t < 1.2) return true;
-        // Prueba de 40 m, herido por la de 25 m: mata y reaparece en la
-        // fogata (sano no mataría, §14.1).
-        _dropFrom(w, r, 14, 40);
-        _log('Cae de 40 m.');
+        // Prueba de 80 m, herido por la de 25 m (75 de vida): mata y
+        // reaparece en la fogata (sano no mataría: solo 100 m, §14.1).
+        _dropFrom(w, r, 14, 80);
+        _log('Cae de 80 m.');
         _next(5);
       case 5:
         if (game.whiteout.value > 0.6) _shot('04_fundido');

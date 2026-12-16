@@ -3008,13 +3008,21 @@ class _HealthArc extends StatelessWidget {
     return RepaintBoundary(
       child: ValueListenableBuilder<double>(
         valueListenable: fraction,
+        // Aparece rápido y el valor baja en ~0,5 s (2026-12-16: un golpe
+        // de caída tiene que verse bajar, aun el que mata, antes del
+        // fundido de 0,6 s); se desvanece despacio al llenarse.
         builder: (context, f, _) => AnimatedOpacity(
           opacity: f < 1 ? 1 : 0,
-          duration: const Duration(milliseconds: 600),
+          duration: Duration(milliseconds: f < 1 ? 120 : 600),
           child: Center(
-            child: CustomPaint(
-              size: const Size(56, 56),
-              painter: _ArcPainter(f),
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(end: f),
+              duration: const Duration(milliseconds: 450),
+              curve: Curves.easeOutCubic,
+              builder: (context, shown, _) => CustomPaint(
+                size: const Size(56, 56),
+                painter: _ArcPainter(shown),
+              ),
             ),
           ),
         ),

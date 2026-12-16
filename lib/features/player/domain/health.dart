@@ -6,8 +6,8 @@ class HealthTuning {
     this.max = 100,
     this.regenDelay = 5,
     this.regenRate = 10,
-    this.fallSafe = 20,
-    this.fallLethal = 30,
+    this.fallFree = 3.5,
+    this.fallLethal = 100,
   });
 
   /// Vida llena.
@@ -19,9 +19,11 @@ class HealthTuning {
   /// Vida por segundo que se recupera.
   final double regenRate;
 
-  /// Caer a pie hasta esto (m) no duele; a [fallLethal] m o más, el golpe
-  /// quita la vida entera (2026-12-13, pedido del dueño: «~20–30 m»).
-  final double fallSafe, fallLethal;
+  /// Caer a pie hasta [fallFree] m no duele (saltos y lomas); más alto,
+  /// cada metro quita 1 % de [max] y [fallLethal] m quitan la vida entera
+  /// (2026-12-16, pedido del dueño: «tiene que ser unos 100 metros… un
+  /// metro, un porcentaje de vida»).
+  final double fallFree, fallLethal;
 
   /// Metros por unidad del mundo: el viajero mide 0,2 u ≈ 1,7 m
   /// (`coop.md`).
@@ -53,14 +55,15 @@ class Health {
   /// 0..1 para dibujar el arco junto a la mira.
   double get fraction => (value / tuning.max).clamp(0.0, 1.0);
 
-  /// Daño de caer [drop] u a pie: nada hasta [HealthTuning.fallSafe] m, y
-  /// crece en línea recta hasta la vida entera en
-  /// [HealthTuning.fallLethal] m (§14.1).
+  /// Daño de caer [drop] u a pie (§14.1): nada hasta
+  /// [HealthTuning.fallFree] m; más alto, la proporción de la vida entera
+  /// que es la altura de [HealthTuning.fallLethal] (1 % por metro: 40 m
+  /// quitan 40; 100 m o más, todo). Desde la vida llena solo mata 100 m;
+  /// de menos, solo si ya estabas herido.
   static double fallDamage(double drop, [HealthTuning t = const HealthTuning()]) {
     final m = drop * HealthTuning.metersPerUnit;
-    if (m <= t.fallSafe) return 0;
-    final k = (m - t.fallSafe) / (t.fallLethal - t.fallSafe);
-    return t.max * math.min(1.0, k);
+    if (m <= t.fallFree) return 0;
+    return t.max * math.min(1.0, m / t.fallLethal);
   }
 
   /// Herramientas de desarrollo (`herramientas_dev.md` §4): «sin daño».
@@ -74,19 +77,6 @@ class Health {
     value = math.max(0, value - amount);
     sinceHurt = 0;
     return isDead;
-  }
-
-  /// Lo que deja una caída que mataría estando sano (§14.1).
-  static const fallFloor = 1.0;
-
-  /// El golpe de una caída de [amount]: como [hurt], pero estando sano
-  /// (vida llena) nunca mata de un golpe: deja [fallFloor]. Solo mata si
-  /// ya estabas herido (2026-12-16, pedido del dueño: «reaparece en el
-  /// acto aunque no se haya muerto»: el golpe letal no dejaba ver el arco
-  /// de vida). Devuelve si lo dejó sin vida.
-  bool hurtFall(double amount) {
-    if (isFull && amount >= value) amount = value - fallFloor;
-    return hurt(amount);
   }
 
   /// Avanza [dt] segundos: tras [HealthTuning.regenDelay] sin daño,
