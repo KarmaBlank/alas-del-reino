@@ -398,7 +398,7 @@ class DigController {
     _caveSecsFrom = null;
     _secs.clear();
     _occ.clear();
-    _field = CaveField.of(seed, _radius);
+    _field = CaveField.of(seed, _radius, ground: _b.groundAtDir);
     _placeCore();
     _loadWater();
     _chunks.clear();
@@ -2061,6 +2061,7 @@ class DigController {
             cave: _hasCave(VoxelGrid.chunkOfSection(e.key)),
             stride: e.value.stride = _strideOf(e.key, e.value),
             skirt: e.value.stride > 1 ? _skirtOf(e.key, e.value.stride) : 0,
+            plug: _plugMouths,
           ),
       ],
     );
@@ -2208,11 +2209,28 @@ class DigController {
     return me;
   }
 
+  /// Con el viajero sobre el suelo, las bocas se mallan cerradas (solo a
+  /// la vista, `buildDigSection` plug, `cuevas_v2.md` §13.11); al bajar se
+  /// re-mallan abiertas.
+  bool _plugMouths = true;
+
+  void _updatePlug(bool plug) {
+    if (plug == _plugMouths) return;
+    _plugMouths = plug;
+    for (final e in _secs.entries) {
+      final sec = e.value;
+      if (!sec.byOps || !(sec.built || sec.building)) continue;
+      final k = VoxelGrid.chunkOfSection(e.key);
+      if (_opsOf(k).any((o) => o.kind == DigOpKind.window)) sec.mark();
+    }
+  }
+
   void _updateCaveSecs() {
     if (_clock - _caveSecsAt < 0.5) return;
     final config = game.config;
     if (config == null) return;
     final anchor = _caveAnchor();
+    _updatePlug(anchor == null);
     // Solo si el viajero se movió (o llegó la ocupación): rehacer la lista
     // cuesta varios ms.
     final from = _caveSecsFrom;
@@ -2730,11 +2748,22 @@ class DigController {
   /// Hasta dónde se ve desde afuera lo enterrado (por la boca).
   static const buriedSeen = 30.0;
 
+  /// El fondo de las bocas siempre a la vista (§13.11); `ALAS_FONDO_BOCA=0`,
+  /// como antes (para medir).
+  static final mouthFloor = Platform.environment['ALAS_FONDO_BOCA'] != '0';
+
   /// Si la sección de picado [key] está entera bajo el suelo natural (por
   /// más de [buriedDepth]): de afuera solo se ve por una boca, de cerca.
+  /// Las de un trozo con una entrada nunca: son el fondo que se ve por la
+  /// boca, también de lejos (sin ellas se veía el núcleo, claro; se
+  /// cierran a [mouthPlugDepth], `cuevas_v2.md` §13.11).
   bool _buriedOps(int key, _Section c) {
     if (!c.byOps) return false;
     return c.buried ??= () {
+      final k = VoxelGrid.chunkOfSection(key);
+      if (mouthFloor && _opsOf(k).any((o) => o.kind == DigOpKind.window)) {
+        return false;
+      }
       final ctr = c.center ??= _sectionCenter(key);
       final top = ctr.length + VoxelGrid.sectionLayers * VoxelGrid.layer / 2;
       return top < _baseAtDir(ctr.normalized()) - buriedDepth;
