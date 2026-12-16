@@ -1,3 +1,5 @@
+import 'package:vector_math/vector_math.dart';
+
 import '../../planet/domain/biome.dart';
 import '../../planet/domain/planet_config.dart';
 import '../../planet/domain/terrain_sampler.dart';
@@ -74,6 +76,13 @@ class DigBase {
       biome: near.biome,
       wet: v00.wet || v10.wet || v01.wet || v11.wet,
     );
+  }
+
+  /// El radio del suelo natural en la dirección unitaria [dir] (el suelo
+  /// de los sitios de las entradas, `CaveField.siteGround`).
+  double groundAtDir(Vector3 dir) {
+    final f = VoxelGrid.faceUv(dir);
+    return radiusAt(f.face, f.u, f.v);
   }
 
   /// Solo el radio del suelo natural en (u, v).
