@@ -407,7 +407,7 @@ hojas sueltas, en Media y con el proxy de 4K.
 | Hojas 3D con tope de 600 triángulos (etapa 4) | La copa se llena, pero con hojas gigantes; tampoco con 1 200 ni 2 000 (`etapa4_roble_vs_referencia.png`) |
 | Trama de pantalla por ángulo para los planos de canto | «rayas y puntitos» → erosión por SDF («reemplazalo, no lo suavices») |
 | Planos fijos que se ven de canto | «desde otro ángulo se ven muy planas… como una foto en 2D se ven bien, pero giras el árbol y se ve como el culo» → hojas sueltas de cerca (§3.9) y matas que miran a la cámara (§3.10) |
-| Derivadas en el material (`dFdx`, `fwidth`) | En este motor dan 0 (medido: 100 % de los píxeles); la erosión nunca actuaba en el juego. La normal del plano va empacada en la UV |
+| Derivadas en el material (`dFdx`, `fwidth`) para el ángulo del plano | Se calculaban después del `discard` del fundido y este driver da 0 ahí (medido: 100 % de los píxeles; la causa la encontró Recursos midiendo el terreno, donde sí andan). La erosión nunca actuaba en el juego. La normal del plano va empacada en la UV, que no depende del orden |
 
 ![](../art/vegetacion/etapa4_roble_vs_referencia.png)
 
@@ -436,10 +436,13 @@ hojas sueltas, en Media y con el proxy de 4K.
 - Tronco propio para la leña (§3.8).
 - §3.9 hojas sueltas y §3.10 matas que miran a la cámara (Borrador).
 - Distancias por calidad para el impostor (§4).
-- Fuera del roble, las derivadas que dan 0 en el material:
-  - `grow` y `detail` de las hojas viejas;
-  - el borde del cel (`fwidth(lit)`);
-  - la normal de faceta del terreno.
+- Derivadas después del `discard`: en `scenery.fmat` (`fwidth(leaf_uv)`
+  y la normal de faceta) y en `impostor.fmat` (el mip) ya se calculan
+  al empezar `Surface`, antes del `discard` (2026-12-15). Falta:
+  - ver en el juego si `grow`/`detail` de las hojas viejas cambian;
+  - el borde del cel (`fwidth(lit)`), que Recursos reemplaza por una
+    cuenta directa (`LcTerminator`) en `luz-botw`;
+  - `Bump` del impostor, que deriva una altura calculada después.
 - El pino arranca por su etapa 1 (aguja y ramilla) con foto. Después
   vienen el arbusto (boj y rosetas), las rocas y las flores, con el
   mismo método.

@@ -544,6 +544,12 @@ fragment {
   }
 
   void Surface(inout MaterialInputs material) {
+    // Las derivadas ANTES de cualquier `discard`: después quedan
+    // indefinidas y este driver devuelve 0 (Recursos, 2026-12-15; por eso
+    // el mip de la hoja y la normal de faceta no andaban).
+    highp vec2 leaf_px = fwidth(leaf_uv);
+    highp vec3 v = relative_position;
+    highp vec3 facet = cross(dFdx(v), dFdy(v));
     if (!FadeKeeps(coverage)) {
       material.base_color = vec4(0.0);
       discard;
@@ -554,7 +560,6 @@ fragment {
     // sombras: la del suelo es la de la silueta recortada).
     // Cuánto mide un píxel en la tarjeta: de cerca casi nada (hoja tal
     // cual); de lejos la hoja crece hasta 0,6 y la tarjeta se llena.
-    highp vec2 leaf_px = fwidth(leaf_uv);
     float px = max(leaf_px.x, leaf_px.y);
     // Las derivadas, afuera de todo `if`: dentro de una rama que no toman
     // todos los píxeles vecinos no están definidas y este driver devuelve
@@ -572,10 +577,11 @@ fragment {
     bool card = leaf && vc.a < 0.875;
     if (card) {
       // Cuánto mira de frente: con la normal del plano que trae el vértice.
-      // No con derivadas: en este motor `dFdx`/`fwidth` dan 0 en el
-      // material (medido: 100 % de los píxeles), así el plano siempre
-      // «miraba de frente» y la erosión de canto no actuaba en el juego
-      // (las tiras arriba de la copa, 2026-12-15).
+      // No con derivadas: se calculaban después del `discard` y daban 0
+      // (medido: 100 % de los píxeles), así el plano siempre «miraba de
+      // frente» y la erosión de canto no actuaba en el juego (las tiras
+      // arriba de la copa, 2026-12-15). La normal del vértice es exacta y
+      // no depende del orden.
       highp float card_d = max(length(relative_position), 1e-3);
       float signed_facing = dot(normalize(card_n), relative_position / card_d);
       float facing = abs(signed_facing);
@@ -587,8 +593,8 @@ fragment {
       // hoja sigue ahí) y el borde baja de 0,5 a 0,3 con los texeles por
       // píxel: de lejos las hojas engordan y llenan, como el recorte
       // viejo (`grow`).
-      // Texeles del atlas por píxel, por la distancia (sin `fwidth`, que da
-      // 0): ~180 texeles por unidad de plano y ~0,0013 u de mundo por
+      // Texeles del atlas por píxel, por la distancia (estable entre
+      // planos vecinos; `leaf_px` ahora sí vale, falta medir si mejora): ~180 texeles por unidad de plano y ~0,0013 u de mundo por
       // píxel a 1 u (campo de visión y pantalla de juego típicos).
       // La hoja suelta: ~570 texeles por unidad (casilla de 256 en ~0,4 u).
       float fp = max(card_d * (single ? 0.7 : 0.23), 1.0);
@@ -611,8 +617,7 @@ fragment {
       material.base_color = vec4(0.0);
       discard;
     }
-    highp vec3 v = relative_position;
-    highp vec3 n = cross(dFdx(v), dFdy(v));
+    highp vec3 n = facet;
     highp float len = length(n);
     // Sin derivadas útiles (bordes raros): la normal de la malla.
     n = len > 1e-12 ? n / len : GetWorldNormal();

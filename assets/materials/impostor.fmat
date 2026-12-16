@@ -565,6 +565,10 @@ fragment {
   }
 
   void Surface(inout MaterialInputs material) {
+    // Derivadas antes del `discard` (después este driver da 0): nivel del
+    // mip con la vista principal.
+    highp vec2 uv0 = ViewUv(frames.x, corner_a.xy);
+    highp vec2 du = dFdx(uv0), dv = dFdy(uv0);
     if (!FadeKeeps(coverage)) {
       material.base_color = vec4(0.0);
       discard;
@@ -586,8 +590,6 @@ fragment {
     TakeView(frames.w, corner_b.zw, w4.w, sum_c, sum_n);
     float alpha = sum_c.a;
     // Nivel del mip (una vista mide 64 px), con la vista principal.
-    highp vec2 uv0 = ViewUv(frames.x, corner_a.xy);
-    highp vec2 du = dFdx(uv0), dv = dFdy(uv0);
     float lod = 0.5 * log2(max(max(dot(du, du), dot(dv, dv)) * 4096.0 /
         (material_params.frame_uv.x * material_params.frame_uv.x), 1.0));
     // Corte de la silueta: 0,5 de cerca; más bajo en los mips chicos, donde
