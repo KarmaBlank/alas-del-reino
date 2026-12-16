@@ -30,6 +30,15 @@ class BosquePhoto {
   /// con robles de día.
   static bool oaks = false;
 
+  /// `--pino` con `--roble`: la misma secuencia, sobre un pino.
+  static PlantKind species = PlantKind.oak;
+
+  /// `--distancias 6,10,14`: las distancias de la secuencia (u).
+  static List<double> steps = const [20, 30, 60, 90, 120];
+
+  /// Prefijo de las fotos de la secuencia.
+  static String get _tag => species == PlantKind.pine ? 'pino' : 'roble';
+
   static BosquePhoto? _run;
 
   static void start() {
@@ -99,7 +108,7 @@ class BosquePhoto {
         final pines = [
           for (final n in all)
             if (n.kind == NodeKind.tree &&
-                n.species == (oaks ? _speciesOf(PlantKind.oak) : 0))
+                n.species == (oaks ? _speciesOf(species) : 0))
               n,
         ];
         // El pino con más pinos a menos de 14 u: el centro del bosque.
@@ -285,8 +294,10 @@ class BosquePhoto {
         }
         final h = o.height;
         // A la altura de los ojos de un caminante, mirando a media copa.
-        const steps = [20.0, 30.0, 60.0, 90.0, 120.0];
+        final steps = BosquePhoto.steps;
         final k = (t / 4).floor();
+        // Lo que sigue a las distancias corre desde el fin de ellas.
+        final u = t - (steps.length * 4 - 20);
         if (k < steps.length) {
           final dist = steps[k];
           final look = o.base + o.up * (h * 0.5);
@@ -333,24 +344,24 @@ class BosquePhoto {
           if (t - k * 4 > 3.5) {
             final cam = game.cameraPosition;
             if (t - k * 4 < 3.55) {
-              _log('roble_${dist.round()}u: cámara a '
+              _log('${_tag}_${dist.round()}u: cámara a '
                   '${cam.distanceTo(o.base).toStringAsFixed(1)} u, '
                   '${(cam.length - game.flightWorld.surfaceRadius(cam.normalized())).toStringAsFixed(2)} '
                   'sobre el suelo (subido $lift).');
             }
-            _shot('roble_${dist.round()}u');
+            _shot('${_tag}_${dist.round()}u');
           }
-        } else if (t < 24) {
+        } else if (u < 24) {
           final look = o.base + o.up * (h * 0.55);
           _frame(game, 'roble_cerca', _spotAt(game, o.base, o.up, 0.4, h * 1.3,
                   look: look, lift: 1.7, skip: 3) + o.up * 1.7, look);
-          if (t > 23.5) _shot('roble_cerca');
-        } else if (t < 28) {
+          if (u > 23.5) _shot('${_tag}_cerca');
+        } else if (u < 28) {
           final look = g + o.up * (h * 0.4);
           _frame(game, 'claro', _spotAt(game, g, o.up, 1.6, 34,
                   look: look, lift: 1.7, skip: 10) + o.up * 1.7, look);
-          if (t > 27.5) _shot('claro_robles');
-        } else if (t < 32) {
+          if (u > 27.5) _shot('claro_robles');
+        } else if (u < 32) {
           // A ~12 u con el sol de costado (§26.5: el volumen de la copa).
           final up = o.up;
           final sun = game.sunDirection;
@@ -361,12 +372,12 @@ class BosquePhoto {
           final look = o.base + up * (h * 0.55);
           _frame(game, 'roble_12', _spotAt(game, o.base, up, ang, 12,
                   look: look, lift: 1.7, skip: 3) + up * 1.7, look);
-          if (t > 31.5) _shot('roble_12u_sol_costado');
-        } else if (t < 52) {
+          if (u > 31.5) _shot('${_tag}_12u_sol_costado');
+        } else if (u < 52) {
           // Giro a 12 u (`vegetacion_matematica.md` §3.9, el criterio del
           // dueño: «giras el árbol y se ve como el culo»): 0, 45, 90, 135 y
           // 180° desde el lado del sol de costado, 4 s cada uno.
-          final g = ((t - 32) / 4).floor().clamp(0, 4);
+          final g = ((u - 32) / 4).floor().clamp(0, 4);
           final up = o.up;
           final sun = game.sunDirection;
           final sv = (sun - up * sun.dot(up))..normalize();
@@ -377,7 +388,7 @@ class BosquePhoto {
           final eye = _ground(game, o.base - (a * math.cos(ang) + bb * math.sin(ang)) * 12) +
               up * 1.7;
           _frame(game, 'giro_$g', eye, look);
-          if (t - 32 - g * 4 > 3.5) _shot('roble_giro_${g * 45}');
+          if (u - 32 - g * 4 > 3.5) _shot('${_tag}_giro_${g * 45}');
         } else {
           _next(4);
         }

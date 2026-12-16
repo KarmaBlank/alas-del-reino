@@ -57,6 +57,8 @@ Tests que la cubren:
 
 Herramientas de foto y medición:
 - `--roble` (`camp/presentation/bosque_photo.dart`): secuencia de distancias, de cerca, claro y 12 u con sol de costado.
+  - Con `--pino`, la misma secuencia sobre un pino.
+  - `--distancias 6,10,14,20,34,40` cambia las distancias (por defecto 20, 30, 60, 90 y 120).
 - `--normales-copa` y `--facing-copa`: vistas de depuración.
 - `--toma-bosque` con `--medir` (`world/presentation/toma_fija.dart`): cámara quieta en el bosque más tupido, la misma toma en main y en la rama.
 

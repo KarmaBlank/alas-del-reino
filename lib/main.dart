@@ -1,3 +1,4 @@
+import 'features/scenery/data/plant_generator.dart' show PlantKind;
 import 'features/scenery/presentation/scenery_renderer.dart';
 import 'features/world/presentation/toma_fija.dart';
 import 'dart:async' show unawaited;
@@ -238,6 +239,13 @@ Future<void> main(List<String> args) async {
     BosquePhoto.dir = args[bosque + 1];
     // `--roble`: la secuencia del roble nuevo (§26.5) en vez de pinos.
     BosquePhoto.oaks = args.contains('--roble');
+    if (args.contains('--pino')) BosquePhoto.species = PlantKind.pine;
+    final steps = args.indexOf('--distancias');
+    if (steps >= 0 && steps + 1 < args.length) {
+      BosquePhoto.steps = [
+        for (final s in args[steps + 1].split(',')) double.parse(s),
+      ];
+    }
     // `--normales-copa`: las hojas de plano pintan su normal como color.
     SceneryRenderer.debugNormals = args.contains('--normales-copa');
     SceneryRenderer.debugFacing = args.contains('--facing-copa');
