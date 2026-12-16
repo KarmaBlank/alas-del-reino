@@ -33,4 +33,14 @@
   float LcTerminator(float ndl) {
     return 1.0 - smoothstep(0.0, 0.18, abs(ndl));
   }
+  // §5 Contraste de temperatura (BotW): lo que da el sol, más cálido y un
+  // poco más fuerte ([direct]: la luz directa del sol); la sombra,
+  // levantada con el color del cielo sobre el propio ([albedo]): azul
+  // verdosa y nunca apagada. [lit]: cuánto sol recibe (0 en la sombra
+  // proyectada y del lado oscuro); [open]: 0 en la cueva.
+  vec3 LcTemperature(vec3 color, vec3 direct, vec3 albedo, vec3 sky,
+                     float lit, float open) {
+    return color + direct * (vec3(0.16, 0.08, -0.02) * open) +
+        albedo * sky * (0.28 * (1.0 - lit) * open);
+  }
   // luz_comun:fin
