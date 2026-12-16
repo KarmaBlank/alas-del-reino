@@ -34,6 +34,8 @@ vieja.
 | `LcLime(color_sol)` | §4, la luz que atraviesa, lima |
 | `LcTerminator(n·sol)` | §1.2, el borde de pigmento sin derivadas |
 | `LcTemperature(…)` | §5b, contraste cálido / frío |
+| `LcContact(h, alcance)` | §5c, el pie oscurecido |
+| `LcGrade(c)` | §5d, gradación final |
 
 ### 1.2 Derivadas (`dFdx`, `dFdy`, `fwidth`)
 
@@ -139,6 +141,32 @@ follaje y pasto, después de sumar la luz:
   GPU ≈ 0 (bajo el ruido de la medición).
 - Fotos: `luz/capa1/pradera/superficie_dia_antes.png` y
   `luz/capa1/bosque/bosque_pinos.png` contra `luz/antes/…`.
+
+## 5c. Contacto con el suelo (capa 3, 2026-12-15)
+
+- En `scenery.fmat` (árboles, rocas, matas), un varying `base_h`: el alto
+  del vértice sobre la base de la instancia,
+  `max(y_modelo, 0) · |columna Y de la transformación|`.
+- `color *= LcContact(base_h, 0,9) = mix(0,62; 1; smoothstep(0, 0,9, h))`:
+  el pie se oscurece hasta 38 % en el primer 0,9 u y se asienta en el
+  suelo.
+- No hay disco en el terreno alrededor (costaría buscar las instancias
+  cercanas por píxel); queda para la fase 2 si hace falta.
+- Costo: un varying y un `smoothstep` por píxel del escenario.
+- Fotos: pendientes (sin pantalla).
+
+## 5d. Gradación final suave (capa 4, 2026-12-15)
+
+En los cinco materiales, al final del `Composite` (color lineal, antes
+de la niebla y del tono del motor), `LcGrade`:
+
+- `l` = luminancia; `medio = smoothstep(0,03; 0,2; l) · (1 − smoothstep(0,45; 0,9; l))`;
+  `verde = clamp((g − max(r, b)) / g · 2; 0; 1)`.
+- Saturación de los verdes medios: `mix(l, c, 1 + 0,15 · medio · verde)`.
+- Levantamiento cálido de los medios tonos: `+ (0,012; 0,007; 0) · medio`.
+- El cielo, el agua y las nubes no pasan por aquí (no tienen esta luz).
+- Costo: ~12 operaciones por píxel.
+- Fotos: pendientes (sin pantalla).
 
 ## 6. Fotos y medición
 
