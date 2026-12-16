@@ -530,23 +530,30 @@ repite es la **fronda**: una ramilla con agujas en espina de pescado.
 
 1. **Aguja:** la de §3.1 (`LeafParams.needle`), sin cambios: ancho
    0,045, pliegue 0,9, curva 0,06.
-2. **Fronda** (`buildFrond`, `conifer_geometry.dart`), de largo 1:
+2. **Fronda** (`buildFrond`, `conifer_geometry.dart`), de largo 1. Es
+   una placa maciza de borde aserrado, no un helecho (revisión del
+   2026-12-17: la primera versión, con agujas finas y mucho aire, se leía
+   como helecho).
    - **Tallo** a lo largo de +x que cae hacia la punta: `y = −caída·s²`
      (caída 0,22).
-   - **Agujas en dos filas** (dísticas, como el abeto): una a cada lado
-     cada 0,016, a ~52° hacia adelante del tallo. Su largo sigue
-     `0,15·(0,55 + 0,45·sen(π·(0,15 + 0,85·s)))`: cortas en la base y en
-     la punta. (Con 0,03 y 0,12 la fronda se veía rala al lado de la
-     referencia, que es una placa llena.)
-   - **La «V»:** cada lado baja 0,35 rad (las dos filas forman el
-     chevrón de la referencia vista de frente).
-   - **Ramillas laterales:** 8, alternando izquierda y derecha entre el
-     10 % y el 80 % del tallo, a ~49°. Su largo es
-     `0,5·(1 − 0,6·s)`, con las mismas agujas un poco más cortas.
-     Juntas dan la placa triangular de cada rama.
-3. **Color por aguja:** del verde azulado oscuro en la base y adentro al
-   verde claro / lima en la punta de cada ramilla (la referencia: bordes
-   claros). Variación chica por semilla.
+   - **Agujas cortas y densas en dos filas:** una a cada lado cada 0,009,
+     a 43° hacia adelante, de largo
+     `0,12·(0,55 + 0,45·sen(π·(0,15 + 0,85·s)))`. Se tocan; sus puntas
+     son los dientes del borde.
+   - **La «V»:** cada lado baja 0,45 rad.
+   - **Ramillas en pares enfrentados:** 10 pares entre el 4 % y el 80 %
+     del tallo, a ~52°, de largo `0,7·(1 − 0,7·s)`. Enfrentadas se tocan
+     y la placa queda maciza; alternadas dejaban dedos con huecos.
+     Juntas dan el triángulo ancho de la referencia.
+   - **Capa de abajo:** bajo cada eje, una tira maciza (0,012 abajo,
+     hasta el 80 % del alcance de las agujas, con la «V») de verde
+     azulado muy oscuro (0,05/0,16/0,13). Tapa los huecos y es la cara
+     oscura de abajo.
+3. **Color y contraste:**
+   - del verde base (0,2/0,46/0,32) al claro (0,6/0,86/0,36) hacia la
+     punta de cada ramilla, con variación chica por semilla;
+   - cada aguja, ×(0,55 + 0,6·(n·arriba·½ + ½)): la cara que mira
+     arriba, clara; la de abajo, oscura.
 4. **Foto de la etapa:** la fronda aislada de arriba y de 3/4, al lado
    de un recorte de la referencia. El dueño la aprueba antes de la etapa
    2 (atlas de frondas con SDF, como §3.5).
@@ -555,7 +562,7 @@ repite es la **fronda**: una ramilla con agujas en espina de pescado.
 ![](../art/vegetacion/pino_etapa1_fronda.png)
 
 El tallo va oliva oscuro y de 0,004 (en la referencia no se ve). Una
-fronda: ~5 000 triángulos; solo se rasteriza al atlas, nunca va así al
+fronda: ~25 000 triángulos; solo se rasteriza al atlas, nunca va así al
 juego.
 
 ## 4. Presupuesto y parámetros por calidad — Borrador

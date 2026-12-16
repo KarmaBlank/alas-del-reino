@@ -22,6 +22,27 @@ void main() {
       expect(minZ, lessThan(-0.2));
     });
 
+    test('placa con contraste: abajo oscura, arriba clara (§3.11)', () {
+      // Arriba: las agujas que miran al cielo. Abajo: la capa maciza
+      // oscura (las caras de una aguja comparten la normal).
+      var up = 0.0, nu = 0, under = 0.0, nn = 0;
+      for (var i = 0; i < f.vertexCount; i++) {
+        final a = f.colors[i * 4 + 3];
+        if (a < 0.8 || a > 0.97) continue;
+        final l = f.colors[i * 4] + f.colors[i * 4 + 1] + f.colors[i * 4 + 2];
+        if (l < 0.4) {
+          under += l;
+          nn++;
+        } else if (f.normal(i).y > 0.7) {
+          up += l;
+          nu++;
+        }
+      }
+      expect(nn, greaterThan(100));
+      expect(nu, greaterThan(100));
+      expect(up / nu, greaterThan(3 * under / nn));
+    });
+
     test('misma semilla, misma fronda; otra semilla, otra', () {
       final a = buildFrond(const FrondParams(), seed: 3);
       final b = buildFrond(const FrondParams(), seed: 3);
