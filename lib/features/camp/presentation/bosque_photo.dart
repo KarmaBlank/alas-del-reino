@@ -410,9 +410,21 @@ class BosquePhoto {
     // abren hacia los bordes (un pino del costado parecía torcido 30°).
     // Si [look] está más alto que el ojo, el ojo sube a su altura y la
     // vista queda horizontal. Mirar hacia abajo (desde una loma) queda.
+    // Al subir, el ojo no puede quedar dentro de una copa (la toma del
+    // bosque quedó dentro de un pino): se prueba de a cuartos hacia abajo
+    // y, si nada sirve, el ojo queda donde estaba (mirando hacia arriba).
     final up = eye.normalized();
     final rise = (look - eye).dot(up);
-    if (rise > 0) eye = eye + up * rise;
+    // (Lo que tapa la línea ya lo miró [_spotAt] desde esta misma altura.)
+    if (rise > 0) {
+      for (final f in const [1.0, 0.75, 0.5, 0.25, 0.0]) {
+        final e = eye + up * (rise * f);
+        if (f == 0 || !_inCrown(e)) {
+          eye = e;
+          break;
+        }
+      }
+    }
     if (_framed != name) {
       _framed = name;
       _put(game, eye);
@@ -448,18 +460,26 @@ class BosquePhoto {
     // sirve, el lugar con más aire alrededor.
     vm.Vector3? roomy;
     var room = -1.0;
-    for (final far in const [1.0, 1.35, 1.8]) {
+    // En un bosque cerrado, más lejos todavía antes de rendirse.
+    for (final far in const [1.0, 1.35, 1.8, 2.5, 3.5]) {
       for (var k = 0; k < 12; k++) {
         final turn = angle + (k.isEven ? 1 : -1) * ((k + 1) ~/ 2) * math.pi / 6;
         final p = at - (a * math.cos(turn) + b * math.sin(turn)) * (dist * far);
         final free = _room(p);
-        if (free > room && !game.flightWorld.isWater(p.normalized())) {
+        if (free > room && !game.flightWorld.isWater(p.normalized()) &&
+            !_inCrown(_ground(game, p) + up * math.max(lift, 1.7))) {
           room = free;
           roomy = p;
         }
         if (!_clear(game, p, bushGap: bushGap)) continue;
         final g = _ground(game, p);
-        if (look == null || _seen(g + up * lift, look, at, skip: skip)) return g;
+        if (look == null) return g;
+        // Desde donde va a quedar el ojo: [_frame] lo sube hasta la altura
+        // de [look] (vista horizontal).
+        var e = g + up * lift;
+        final rise = (look - e).dot(up);
+        if (rise > 0) e += up * rise;
+        if (!_inCrown(e) && _seen(e, look, at, skip: skip)) return g;
       }
     }
     return _ground(game, roomy ??
@@ -499,7 +519,9 @@ class BosquePhoto {
     if (game.flightWorld.isWater(p.normalized())) return false;
     for (final n in _trees?.near(p, 6) ?? const <ResourceNode>[]) {
       // Ni pegado a un tronco ni bajo una copa (~3 u de radio).
-      if (n.kind == NodeKind.tree && n.base.distanceTo(p) < 4.5) {
+      // La falda baja del pino WW llega a 0,4·H del eje (§3.15).
+      if (n.kind == NodeKind.tree &&
+          n.base.distanceTo(p) < math.max(4.5, n.height * 0.45)) {
         return false;
       }
       if (n.kind == NodeKind.bush && n.base.distanceTo(p) < bushGap) {
@@ -545,6 +567,19 @@ class BosquePhoto {
       }
     }
     return true;
+  }
+
+  /// Si [p] queda dentro de la copa de un árbol (a menos de 0,42·H —
+  /// mínimo 3 u — de su eje y entre su pie y su punta).
+  bool _inCrown(vm.Vector3 p) {
+    for (final n in _trees?.near(p, 8) ?? const <ResourceNode>[]) {
+      if (n.kind != NodeKind.tree) continue;
+      final d = p - n.base;
+      final h = d.dot(n.up);
+      if (h < 0 || h > n.height) continue;
+      if ((d - n.up * h).length < math.max(3.0, n.height * 0.42)) return true;
+    }
+    return false;
   }
 
   /// Que el suelo no tape la línea de [eye] a [look] (una loma).

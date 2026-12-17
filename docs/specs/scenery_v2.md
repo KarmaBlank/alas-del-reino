@@ -1128,7 +1128,12 @@ como las hojas.
   La cámara nunca mira hacia arriba: si lo fotografiado está más alto
   que el ojo, el ojo sube a esa altura y la vista queda horizontal (con
   la cámara inclinada las verticales se abren hacia los bordes y un
-  árbol del costado parecía torcido; 2026-12-16).
+  árbol del costado parecía torcido; 2026-12-16). El ojo subido no puede
+  quedar dentro de una copa (a menos de 0,42·H, mínimo 3 u, del eje de
+  un árbol; la cámara se aparta de cada tronco 0,45·H, mínimo 4,5 u: la
+  falda baja del pino WW llega a 0,4·H): se prueba subir 1,
+  ¾, ½ y ¼ de la diferencia; si nada sirve, el ojo queda abajo. El lugar
+  de cada toma ya se elige mirando desde esa altura subida.
 
 **Resultado (2026-12-15, rama `flora-raygeas`)**: `medir.ps1` igual
 antes y después (p95 de todo 19,3 → 18,3 ms, render y draws dentro del
