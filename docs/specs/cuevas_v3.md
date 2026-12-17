@@ -577,8 +577,19 @@ una **bajada**:
     mira el campo.
   - Es pura y determinista por semilla, sin lo picado. Sirve en v2 y en
     v3, en el isolate de la vegetación y en el hilo del juego.
-  - Para afuera del picado, `caveSurfaceOf(config)` da el campo con su
-    suelo (`data/cave_v3_switch.dart`).
+  - Para afuera del picado, `caveSurfaceOf(config).openAt(x, y, z,
+    suelo)` (`data/cave_v3_switch.dart`, `CaveSurface`) mira el campo y
+    también las operaciones de las cuevas de picar (§16 de `picar.md`):
+    los barrancos, las bocas grandes y las bajadas. Las fotos del dueño
+    eran de esos barrancos.
+    - Las operaciones de la región del punto y de sus 8 vecinas se arman
+      la primera vez que se pregunta allí (un barranco cruza el borde).
+      Quedan en un índice de celdas de 4 u, con solo las que tocan la
+      franja de la superficie.
+    - Lejos de todo: una búsqueda en el índice y la de las bocas.
+    - Armar el índice de una región nueva cuesta ~1 s (9 cuevas de
+      picar): va en el isolate de la vegetación, nunca en el hilo del
+      juego.
   - La vegetación la usa para no poner pasto, flores, matas, rocas ni
     árboles sobre el hoyo (Árboles).
   - Medido (`cave_open_test.dart`, 6 regiones de la semilla 42):
@@ -586,10 +597,11 @@ una **bajada**:
     - coincide con el campo exacto en el 99,91 % de 40 617 puntos
       alrededor de ellas;
     - 0 abiertos lejos de las bocas;
-    - 0,69 µs por consulta lejos de las bocas (con la red de la región
-      ya armada).
-  - No cubre los barrancos de las redes de §16 de picar (`DigCaves`):
-    son operaciones, no campo.
+    - 1,2 µs por consulta lejos de las bocas (con el índice armado).
+  - Barrancos (el mismo test, los de las primeras 6 regiones que tienen
+    uno): los 6 tienen su hoyo; coincide con la densidad del mallador
+    (todas las operaciones de la región, sin índice) en el 99,38 % de
+    11 425 puntos; 0 abiertos de más a 60 u.
 - **Medido en 60 regiones de la semilla 42** (2026-12-17):
   - hay boca en 21 regiones, 33 bocas, de 9 a 68 u de largo;
   - casi todo lo que no sale es agua o costa: el 59 % del planeta es
@@ -771,6 +783,18 @@ el juego):**
   - Lo usan el mallador y la ocupación (en sus isolates) y la física (en
     el hilo del juego). Cada uno arma lo suyo; dan lo mismo porque todo
     sale de la semilla.
+  - **El hilo del juego nunca arma una red** (20–60 ms rompían los 60
+    FPS; `waitForNetworks`):
+    - las redes de las regiones a menos de 300 u del viajero (~1,5
+      radios de región) se arman en un isolate (`buildCaveNetwork`) y se
+      adoptan al llegar;
+    - hasta entonces, el campo de esa región es «roca lejos» (+1,98):
+      siempre hay dato, nunca «sin dato»;
+    - medido: la red armada en el isolate da el mismo campo, punto por
+      punto, que la armada aquí (`cave_world_v3_test.dart`; 73 ms con
+      la ida y vuelta).
+    - Falta medirlo en el juego: cero tirones de más de 20 ms al cruzar
+      regiones.
 - Las piezas de una red nunca salen de su región (medido en 30 regiones).
   Un trozo pide solo las redes de las regiones que pisan sus 8 esquinas.
 - `distance(x, y, z)` interpola la rejilla global de 0,5 u entre trozos.

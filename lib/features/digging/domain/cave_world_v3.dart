@@ -52,10 +52,37 @@ class CaveWorldV3 {
   int get chunkCount => _chunks.length;
   int get networkCount => _networks.length;
 
-  /// La red de la región (face, ra, rb).
+  /// En el hilo del juego: nunca arma una red (20–60 ms, rompe los 60
+  /// FPS). Las redes llegan armadas de un isolate ([adopt]); hasta
+  /// entonces el campo de esa región es «roca lejos» (siempre con dato) y
+  /// no tiene bocas.
+  bool waitForNetworks = false;
+
+  static int _netKey(int face, int ra, int rb) =>
+      (face * CaveNetwork.regions + ra) * CaveNetwork.regions + rb;
+
+  /// La red de la región (face, ra, rb); la arma si falta.
   CaveNetwork network(int face, int ra, int rb) => _networks.putIfAbsent(
-      (face * CaveNetwork.regions + ra) * CaveNetwork.regions + rb,
+      _netKey(face, ra, rb),
       () => CaveNetwork(geology, (face, ra, rb), ground));
+
+  /// La red de la región si se puede tener sin esperar: ya armada, o
+  /// armada aquí si no hay que esperar.
+  CaveNetwork? _netOrNull(int face, int ra, int rb) =>
+      waitForNetworks ? _networks[_netKey(face, ra, rb)] : network(face, ra, rb);
+
+  /// Si la red de la región ya está.
+  bool hasNetwork((int, int, int) r) =>
+      _networks.containsKey(_netKey(r.$1, r.$2, r.$3));
+
+  /// Una red armada en otro isolate. Los trozos ya guardados no la
+  /// miraban: se sueltan.
+  void adopt((int, int, int) r, CaveNetwork net) {
+    _networks[_netKey(r.$1, r.$2, r.$3)] = net;
+    _chunks.clear();
+    _last = null;
+    _lastKey = -1;
+  }
 
   /// La región (cara y celda de [CaveNetwork.regions] por lado) del punto.
   static (int, int, int) regionOf(double x, double y, double z) {
@@ -66,13 +93,13 @@ class CaveWorldV3 {
     return (f.face, cell(f.u), cell(f.v));
   }
 
-  /// El trozo (cx, cy, cz), sin armar sus ladrillos hasta que se pidan.
-  CaveChunkField chunk(int cx, int cy, int cz) {
+  /// El trozo (cx, cy, cz), sin armar sus ladrillos hasta que se pidan;
+  /// null si falta la red de alguna región que pisa ([waitForNetworks]).
+  CaveChunkField? chunk(int cx, int cy, int cz) {
     final key = _key(cx, cy, cz);
     if (key == _lastKey) return _last!;
     var c = _chunks[key];
     if (c == null) {
-      if (_chunks.length >= maxChunks) _chunks.clear();
       // Las regiones que pisa el trozo (sus 8 esquinas).
       const s = CaveChunkField.chunkSize;
       final regions = <(int, int, int)>{};
@@ -80,8 +107,14 @@ class CaveWorldV3 {
         regions.add(regionOf((cx + (k & 1)) * s, (cy + ((k >> 1) & 1)) * s,
             (cz + (k >> 2)) * s));
       }
-      c = _chunks[key] = CaveChunkField.lazy(cx, cy, cz,
-          [for (final r in regions) network(r.$1, r.$2, r.$3)]);
+      final nets = <CaveNetwork>[];
+      for (final r in regions) {
+        final n = _netOrNull(r.$1, r.$2, r.$3);
+        if (n == null) return null;
+        nets.add(n);
+      }
+      if (_chunks.length >= maxChunks) _chunks.clear();
+      c = _chunks[key] = CaveChunkField.lazy(cx, cy, cz, nets);
     }
     _last = c;
     _lastKey = key;
@@ -100,7 +133,7 @@ class CaveWorldV3 {
     for (var a = fx < m ? -1 : 0; a <= (fx > 1 - m ? 1 : 0); a++) {
       for (var b = fy < m ? -1 : 0; b <= (fy > 1 - m ? 1 : 0); b++) {
         for (var c = fz < m ? -1 : 0; c <= (fz > 1 - m ? 1 : 0); c++) {
-          if (chunk(cx + a, cy + b, cz + c).reaches(x, y, z, radius)) {
+          if (chunk(cx + a, cy + b, cz + c)?.reaches(x, y, z, radius) ?? true) {
             return true;
           }
         }
@@ -115,8 +148,8 @@ class CaveWorldV3 {
   /// del punto.
   List<Vector3> mouthsNear(double x, double y, double z, double range) {
     final r = regionOf(x, y, z);
-    final net = network(r.$1, r.$2, r.$3);
-    if (net.mouths.isEmpty) return const [];
+    final net = _netOrNull(r.$1, r.$2, r.$3);
+    if (net == null || net.mouths.isEmpty) return const [];
     final len = math.sqrt(x * x + y * y + z * z);
     final k = geology.sea / len;
     final px = x * k, py = y * k, pz = z * k;
@@ -145,7 +178,8 @@ class CaveWorldV3 {
         if (a < 0 || b < 0 || a >= CaveNetwork.regions || b >= CaveNetwork.regions) {
           continue;
         }
-        for (final m in network(r.$1, a, b).mouths) {
+        for (final m in _netOrNull(r.$1, a, b)?.mouths ??
+            const <(double, double, double)>[]) {
           final v = Vector3(m.$1, m.$2, m.$3);
           final d = v.distanceToSquared(p);
           if (d < bd) {
@@ -170,14 +204,17 @@ class CaveWorldV3 {
     final fx = x / cell, fy = y / cell, fz = z / cell;
     final i = fx.floor(), j = fy.floor(), l = fz.floor();
     // Lo común: los 8 nodos en el mismo trozo.
+    // Sin la red todavía (en el hilo del juego): «roca lejos».
     if ((i & 63) != 63 && (j & 63) != 63 && (l & 63) != 63) {
-      return chunk(i >> 6, j >> 6, l >> 6).sample(x, y, z);
+      return chunk(i >> 6, j >> 6, l >> 6)?.sample(x, y, z) ??
+          CaveChunkField.clampDistance;
     }
     final tx = fx - i, ty = fy - j, tz = fz - l;
     double at(int a, int b, int c) {
       final gi = i + a, gj = j + b, gl = l + c;
       return chunk(gi >> 6, gj >> 6, gl >> 6)
-          .node(gi & (per - 1), gj & (per - 1), gl & (per - 1));
+              ?.node(gi & (per - 1), gj & (per - 1), gl & (per - 1)) ??
+          CaveChunkField.clampDistance;
     }
 
     final c00 = at(0, 0, 0) * (1 - tx) + at(1, 0, 0) * tx;

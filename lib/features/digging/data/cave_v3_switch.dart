@@ -5,6 +5,8 @@ import 'package:vector_math/vector_math.dart';
 import '../../planet/domain/planet_config.dart';
 import '../domain/cave_field.dart';
 import '../domain/cave_geology.dart';
+import '../domain/cave_network.dart';
+import '../domain/cave_surface.dart';
 import '../domain/cave_world_v3.dart';
 import '../domain/voxel_grid.dart';
 import 'dig_base.dart';
@@ -32,16 +34,42 @@ CaveField caveFieldOf(PlanetConfig config, DigBase base) {
   return f;
 }
 
-/// El campo de cuevas de [config] para preguntar desde afuera del picado
-/// (el pasto, la vegetación, el terreno de lejos), con su propio suelo
-/// natural ([DigBase]): uno por isolate y semilla. Para
-/// [CaveField.openAt].
-CaveField caveSurfaceOf(PlanetConfig config) {
+/// Dónde las cuevas abrieron la superficie para [config] ([CaveSurface]:
+/// el campo y las cuevas de picar), para preguntar desde afuera del
+/// picado (el pasto, la vegetación, el terreno de lejos): uno por isolate
+/// y semilla. `caveSurfaceOf(config).openAt(x, y, z, suelo)`.
+CaveSurface caveSurfaceOf(PlanetConfig config) {
   final hit = _surface;
-  if (hit != null && hit.seed == config.seed && hit.sea == config.radius) {
+  if (hit != null &&
+      hit.seed == config.seed &&
+      hit.field.sea == config.radius) {
     return hit;
   }
-  return _surface = caveFieldOf(config, DigBase.of(config));
+  final base = DigBase.of(config);
+  final sea = config.radius;
+  return _surface = CaveSurface(config.seed, caveFieldOf(config, base),
+      (d) {
+    final f = VoxelGrid.faceUv(d);
+    final g = base.at(f.face, f.u, f.v);
+    return g.wet ? sea : g.radius;
+  });
 }
 
-CaveField? _surface;
+CaveSurface? _surface;
+
+/// Un pedido de red v3 para un isolate: la del juego no se arma en su
+/// hilo ([CaveWorldV3.waitForNetworks]).
+typedef CaveNetworkJob = ({PlanetConfig config, (int, int, int) region});
+
+/// Arma la red de la región del pedido (para `compute`): la misma que
+/// armaría el hilo del juego, porque todo sale de la semilla y del suelo.
+CaveNetwork buildCaveNetwork(CaveNetworkJob job) {
+  final base = DigBase.of(job.config);
+  final sea = job.config.radius;
+  return CaveNetwork(CaveGeology(job.config.seed, sea), job.region,
+      (x, y, z) {
+    final uv = VoxelGrid.faceUv(Vector3(x, y, z).normalized());
+    final g = base.at(uv.face, uv.u, uv.v);
+    return g.wet ? sea : g.radius;
+  });
+}

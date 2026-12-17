@@ -309,6 +309,7 @@ class DigController {
     }
 
     _updateCaves();
+    _prefetchNetworks();
     lap('cuevas');
     final o = _ops;
     if (o != null) {
@@ -398,6 +399,10 @@ class DigController {
     _secs.clear();
     _occ.clear();
     _field = caveFieldOf(game.flightWorld.sampler.config, _b);
+    // En este hilo nunca se arma una red v3: llegan de un isolate.
+    _field!.v3?.waitForNetworks = true;
+    _netPending.clear();
+    _netPrefetchAt = -10;
     _placeCore();
     _loadWater();
     _chunks.clear();
@@ -542,6 +547,38 @@ class DigController {
 
   /// El techo de las cuevas (u bajo el suelo natural).
   double get _caveCeiling => _field?.ceiling ?? CaveField.top;
+
+  /// Redes v3 pedidas a un isolate y cuándo se miró por última vez.
+  final _netPending = <(int, int, int)>{};
+  double _netPrefetchAt = -10;
+
+  /// Cuántas redes v3 llegaron de un isolate (para medir).
+  int netsAdopted = 0;
+
+  /// Las redes v3 a menos de [netPrefetch] u del viajero (~1,5 radios de
+  /// región), armadas en un isolate antes de llegar (`cuevas_v3.md`
+  /// §6.1): en el hilo del juego costaban 20–60 ms. Cada 0,5 s.
+  void _prefetchNetworks() {
+    final w = _field?.v3;
+    final config = game.config;
+    if (w == null || config == null) return;
+    if (_clock - _netPrefetchAt < 0.5) return;
+    _netPrefetchAt = _clock;
+    final seed = _seed;
+    for (final r in DigCaves.regionsNear(_me, netPrefetch)) {
+      if (w.hasNetwork(r) || !_netPending.add(r)) continue;
+      compute(buildCaveNetwork, (config: config, region: r)).then((net) {
+        _netPending.remove(r);
+        if (seed != _seed || _field?.v3 != w) return;
+        w.adopt(r, net);
+        netsAdopted++;
+        // Lo que la física guardó con «roca lejos» en esa región.
+        _groundCache.clear();
+      });
+    }
+  }
+
+  static const netPrefetch = 300.0;
 
   /// Herramientas de desarrollo (`herramientas_dev.md` §5): la boca de
   /// cueva abierta más cercana (hasta [cells] celdas de 90 u a cada lado),

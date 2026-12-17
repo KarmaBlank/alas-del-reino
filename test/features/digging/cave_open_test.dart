@@ -3,6 +3,9 @@ import 'dart:math' as math;
 import 'package:alas_del_reino/features/digging/data/dig_base.dart';
 import 'package:alas_del_reino/features/digging/domain/cave_field.dart';
 import 'package:alas_del_reino/features/digging/domain/cave_geology.dart';
+import 'package:alas_del_reino/features/digging/domain/cave_surface.dart';
+import 'package:alas_del_reino/features/digging/domain/dig_caves.dart';
+import 'package:alas_del_reino/features/digging/domain/dig_ops.dart';
 import 'package:alas_del_reino/features/digging/domain/cave_world_v3.dart';
 import 'package:alas_del_reino/features/digging/domain/voxel_grid.dart';
 import 'package:alas_del_reino/features/planet/domain/planet_config.dart';
@@ -23,6 +26,8 @@ void main() {
 
   final world = CaveWorldV3(CaveGeology(42, sea), ground);
   final field = CaveField(42, sea)..v3 = world;
+  double groundDir(Vector3 d) => ground(d.x, d.y, d.z);
+  final surface = CaveSurface(42, field, groundDir);
 
   // Las 6 regiones: las primeras con boca de una vuelta por las caras.
   final regions = <(int, int, int)>[];
@@ -49,7 +54,7 @@ void main() {
             final d = (up * sea + e1 * (i * 0.5) + e2 * (j * 0.5))
                 .normalized();
             final g = ground(d.x, d.y, d.z);
-            final got = field.openAt(d.x, d.y, d.z, g);
+            final got = surface.openAt(d.x, d.y, d.z, g);
             // Lo exacto: el campo de la red sin muestrear, a las mismas
             // honduras.
             var truth = false;
@@ -100,7 +105,7 @@ void main() {
     ];
     final gs = [for (final d in pts) ground(d.x, d.y, d.z)];
     for (var k = 0; k < pts.length; k++) {
-      field.openAt(pts[k].x, pts[k].y, pts[k].z, gs[k]);
+      surface.openAt(pts[k].x, pts[k].y, pts[k].z, gs[k]);
     }
     var best = double.infinity;
     var opened = 0;
@@ -108,7 +113,7 @@ void main() {
       opened = 0;
       final sw = Stopwatch()..start();
       for (var k = 0; k < pts.length; k++) {
-        if (field.openAt(pts[k].x, pts[k].y, pts[k].z, gs[k])) opened++;
+        if (surface.openAt(pts[k].x, pts[k].y, pts[k].z, gs[k])) opened++;
       }
       best = math.min(best, sw.elapsedMicroseconds / pts.length);
     }
@@ -116,5 +121,67 @@ void main() {
     print('openAt: ${best.toStringAsFixed(2)} µs por consulta '
         '($opened abiertos de ${pts.length})');
     expect(best, lessThan(2));
+  });
+
+  test('acierta sobre los barrancos de las cuevas de picar (§16)', () {
+    // Los barrancos de las primeras 6 regiones que tienen uno.
+    var ravines = 0, holes = 0, agree = 0, all = 0, farOpen = 0;
+    var builtMs = 0;
+    for (var t = 0; ravines < 6 && t < 400; t++) {
+      final r = (t % 6, 3 + (t * 11) % 42, 3 + (t * 5) % 42);
+      final cave = DigCaves.caveOf(42, r, groundDir, sea, field: field);
+      if (cave == null || cave.ravines.isEmpty) continue;
+      final rv = cave.ravines.first;
+      ravines++;
+      final sw = Stopwatch()..start();
+      // Lo de verdad: todas las operaciones de la región, sin índice.
+      bool truth(Vector3 d, double g) {
+        for (final s in CaveField.openDepths) {
+          final p = d * (g - s);
+          if (DigOps.densityWith(g, p.x, p.y, p.z, cave.ops, caves: field) <
+              0) {
+            return true;
+          }
+        }
+        return false;
+      }
+
+      var open = 0;
+      // A lo largo del barranco, de lado a lado (±12 u), cada 1 u.
+      final a = rv.from, b = rv.to;
+      final len = a.distanceTo(b);
+      for (var u = 0.0; u <= len; u += 1) {
+        final c = a + (b - a) * (u / len);
+        final up = c.normalized();
+        final side = up.cross(b - a)..normalize();
+        for (var w = -12.0; w <= 12; w += 1) {
+          final d = (c + side * w).normalized();
+          final g = groundDir(d);
+          final got = surface.openAt(d.x, d.y, d.z, g);
+          if (u == 0) builtMs = math.max(builtMs, sw.elapsedMilliseconds);
+          if (got) open++;
+          all++;
+          if (got == truth(d, g)) agree++;
+        }
+      }
+      if (open > 0) holes++;
+      // Lejos del barranco (60 u de costado) y de toda boca: cerrado.
+      final mid = (a + b) * 0.5;
+      final side = mid.normalized().cross(b - a)..normalize();
+      for (final k in [-1.0, 1.0]) {
+        final d = (mid + side * (60 * k)).normalized();
+        final g = groundDir(d);
+        if (surface.openAt(d.x, d.y, d.z, g) && !truth(d, g)) farOpen++;
+      }
+    }
+    // ignore: avoid_print
+    print('$ravines barrancos: $holes con hoyo; coincide con el mallador en '
+        '${(100 * agree / all).toStringAsFixed(2)} % de $all puntos; '
+        'abiertos de más lejos: $farOpen; armar el índice ≤ $builtMs ms '
+        '(${surface.opCount} operaciones, ${surface.cellCount} celdas)');
+    expect(ravines, 6);
+    expect(holes, ravines);
+    expect(agree / all, greaterThan(0.99));
+    expect(farOpen, 0);
   });
 }
