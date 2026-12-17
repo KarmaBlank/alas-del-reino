@@ -21,6 +21,8 @@ import 'dart:typed_data';
 
 import 'package:alas_del_reino/features/digging/domain/cave_geology.dart';
 import 'package:alas_del_reino/features/digging/domain/cave_mouth.dart';
+import 'package:alas_del_reino/features/digging/domain/cave_network.dart';
+import 'package:alas_del_reino/features/digging/domain/voxel_grid.dart';
 import 'package:alas_del_reino/features/digging/domain/collapse_room.dart';
 import 'package:alas_del_reino/features/digging/domain/phreatic_gallery.dart';
 import 'package:alas_del_reino/features/digging/domain/vadose_canyon.dart';
@@ -42,6 +44,10 @@ void _photos(Directory out, int seed) {
     final geo = CaveGeology(seed, sea);
     final o = (Vector3(1, 0.12, -0.3)..normalize()) * (sea - 25);
     _mouthPhotos(out, geo, PhreaticGallery(geo, o.x, o.y, o.z), o);
+    return;
+  }
+  if (Platform.environment['CAVE_PHOTO_ONLY'] == 'red') {
+    _networkPhotos(out, seed);
     return;
   }
   if (Platform.environment['CAVE_PHOTO_ONLY'] == 'sala') {
@@ -641,6 +647,86 @@ void _put(Uint8List px, int at, Vector3 c) {
   px[at] = g(c.x);
   px[at + 1] = g(c.y);
   px[at + 2] = g(c.z);
+}
+
+/// La red de una región desde arriba (etapa 6, §6.1):
+/// `CAVE_PHOTO_ONLY=red`. Una planta de 480 × 480 u a 1 u por píxel; en
+/// cada píxel, el aire de cada nivel cortado a 1 u bajo su techo, con un
+/// color por nivel (el más alto arriba). El suelo es sintético.
+void _networkPhotos(Directory out, int seed) {
+  const sea = 12500.0;
+  final geo = CaveGeology(seed, sea);
+  final ground = _syntheticGround(sea);
+  for (final region in const [
+    (0, 20, 24), (0, 21, 24), (2, 10, 30), (1, 5, 40), (3, 33, 12), (4, 24, 24),
+  ]) {
+    final sw = Stopwatch()..start();
+    final net = CaveNetwork(geo, region, ground);
+    final ms = sw.elapsedMilliseconds;
+    const n = 480;
+    final px = Uint8List(n * n * 3);
+    for (var i = 0; i < px.length; i++) {
+      px[i] = 34;
+    }
+    final (face, ra, rb) = region;
+    double uv(int i) => -1 + (i + 0.5) * 2 / CaveNetwork.regions;
+    final c = VoxelGrid.direction(face, uv(ra), uv(rb));
+    final e1 = (c.cross(c.y.abs() < 0.9 ? Vector3(0, 1, 0) : Vector3(1, 0, 0)))
+      ..normalize();
+    final e2 = c.cross(e1)..normalize();
+    // Colores por nivel (techo a 24, 42 y 60 u): claro, ocre, rojizo.
+    const colors = [(236, 226, 200), (214, 160, 90), (170, 80, 70)];
+    // Los niveles: el techo de cada pieza, por su galería.
+    for (final piece in net.pieces) {
+      final g = piece.gallery;
+      final depth = ground(g.up.$1, g.up.$2, g.up.$3) -
+          math.sqrt(g.origin.$1 * g.origin.$1 +
+              g.origin.$2 * g.origin.$2 +
+              g.origin.$3 * g.origin.$3);
+      final lv = depth < 33 ? 0 : depth < 51 ? 1 : 2;
+      for (var j = 0; j < n; j++) {
+        for (var i = 0; i < n; i++) {
+          final q = c * (sea + 60) + e1 * (i - n / 2) + e2 * (j - n / 2);
+          final r = q.normalized();
+          // A 1 u bajo el techo: en la altura del estrato del techo.
+          var p = r * (sea + 60 - depth);
+          if (piece.boundDistance(p.x, p.y, p.z) > 0) continue;
+          for (var k = 0; k < 3; k++) {
+            final off = g.ceiling - 1 - geo.strataHeight(p.x, p.y, p.z);
+            p += r * off;
+          }
+          final d = piece.evaluate(p.x, p.y, p.z).distance;
+          if (d >= 0) continue;
+          final o = ((n - 1 - j) * n + i) * 3;
+          // El nivel de arriba gana (se pinta si no hay uno más alto).
+          final cur = (px[o], px[o + 1], px[o + 2]);
+          final rank = colors.indexOf(cur);
+          if (rank != -1 && rank < lv) continue;
+          final (cr, cg, cb) = colors[lv];
+          // Sombreado por lo hondo del aire (borde oscuro).
+          final k = (0.55 + 0.45 * math.min(1.0, -d / 1.5));
+          px[o] = (cr * k).round();
+          px[o + 1] = (cg * k).round();
+          px[o + 2] = (cb * k).round();
+        }
+      }
+    }
+    _write('${out.path}/red_${face}_${ra}_$rb.png', _png(n, n, px));
+    print('red $region: ${net.pieces.length} piezas '
+        '(${net.pieces.where((p) => p.kind == CavePieceKind.room).length} salas, '
+        '${net.pieces.where((p) => p.kind == CavePieceKind.keyhole).length} '
+        'cerraduras), ${net.dropped} fuera de hondura y ${net.shortened} acortadas, armar $ms ms, '
+        '${net.connectivity()}');
+  }
+}
+
+/// Un suelo sintético para la red: 60 u sobre el mar con lomas de ±25 u
+/// (onda 300 u).
+double Function(double, double, double) _syntheticGround(double sea) {
+  final n = FastNoiseLite(seed: 7)
+    ..noiseType = NoiseType.openSimplex2
+    ..frequency = 1 / 300;
+  return (x, y, z) => sea + 60 + 25 * n.getNoise3(x * sea, y * sea, z * sea);
 }
 
 void _write(String path, Uint8List png) => File(path).writeAsBytesSync(png);

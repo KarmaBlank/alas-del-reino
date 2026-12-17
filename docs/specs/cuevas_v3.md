@@ -550,6 +550,94 @@ Cada galería que llega al suelo natural elige su boca según dónde corta:
   - cero «sección sin malla» bajo los pies en una corrida de vuelo bajo
     tierra a 25 u/s.
 
+### 6.1 Plan de la etapa 6 (2026-12-16)
+
+Medido en las etapas 2–5: el campo cuesta 2–3 µs por punto. Una región
+de v2 (~400 u de lado y 70 u de alto) a 0,5 u tiene ~90 millones de
+celdas: llenarla entera tarda minutos, no 400 ms. Por eso:
+
+- **Banda angosta:** se guardan solo las celdas a < 1,5 u de la pared
+  (lo demás es «aire lejos» o «roca lejos», sin memoria), en ladrillos
+  de 8³ celdas (4 u), int8 en 1/64 u.
+- **De grueso a fino:** primero una rejilla de 4 u con el campo base
+  (sin facetas, más barato); solo se rellenan los ladrillos donde
+  |d| < diagonal del ladrillo.
+- **Por trozo, por delante:** se arman los ladrillos de los trozos de
+  32 u en el orden en que se acerca el viajero (no la región entera de
+  una vez), en el isolate. Meta: un trozo de 32 u con cueva en
+  < 150 ms, y la red de la región (el grafo y sus piezas, sin muestrear)
+  en < 30 ms.
+- **La red (`CaveNetwork`):** por región, galerías freáticas y
+  cerraduras en 2–3 niveles (techos de estrato duro a 14–80 u bajo el
+  suelo), con rumbo por las familias de fractura; salas de colapso en los
+  cruces; bocas donde una galería llega a la ladera (§5.1, regla de
+  `CaveMouth.choose`). Para consultar el campo, cada pieza tiene su caja
+  y se buscan las piezas por celda (sin recorrer todas).
+- **Orden de trabajo:**
+  1. la red y su foto desde arriba (offline);
+  2. el campo por ladrillos, con su costo y memoria medidos;
+  3. el interruptor `ALAS_CUEVAS_V3=1`: el mallador y la física leen el
+     campo (§7);
+  4. la medición contra v2 con `--foto-cueva`.
+
+**Paso 1, la red (`CaveNetwork`, hecho):**
+
+- Por región:
+  - 2 niveles, o 3 en el 35 % de las regiones; techos a 24, 42 y 60 u
+    (±4) bajo el suelo del centro, con la misma altura estratigráfica en
+    toda la región.
+  - En cada nivel, 2–3 galerías paralelas a la familia principal, a
+    70–120 u entre sí.
+  - Y 1–2 cruzadas por la familia más abierta (≥ 55°; si no hay, la
+    principal girada 60–90°), cada una girada ±12°.
+- Las paralelas se centran donde las cortan las cruzadas y siguen 8–58 u
+  pasado el último cruce, a veces en T: no se lee una cuadrícula.
+- El tipo, por galería: la principal es sala (25 %), cerradura (25 %) o
+  freática; la cruzada, cerradura (30 %) o freática.
+- La hondura: el techo queda a 12–80 u bajo el suelo. Si un extremo se
+  sale, la galería se acorta desde ese lado; si queda en menos de 40 u,
+  se saca.
+- La consulta (`evaluate`):
+  - El alcance de cada pieza es un eje con su serpenteo (un punto cada
+    8 u), engordado de costado, arriba y abajo según su tipo (más el
+    cañón de la cerradura y una esfera de 18 u en la sala).
+  - Por ladrillo se guardan las piezas y los tramos del eje cercanos, y
+    se evalúa de la más cercana a la más lejana: la propia pieza descarta
+    a las demás.
+- Medido en 6 regiones con el suelo sintético de la foto:
+  - 6–14 piezas por región; armar la red 1–4 ms.
+  - Cada nivel queda unido en un solo grupo (grupos = niveles).
+  - Consulta, por ladrillos: ~6 µs por punto en un cruce y ~2 µs a lo
+    largo de una sola galería.
+- Foto: `etapa6/red_regiones.png` (planta de 480 u, un color por nivel).
+- **Falta:** los pozos entre niveles (§4) y las bocas sobre el terreno
+  real.
+
+**Paso 2, el campo por ladrillos (`CaveChunkField`, hecho):**
+
+- Trozo de 32 u en ejes del mundo, con ladrillos de 8³ nodos cada 0,5 u.
+- De grueso a fino, en tres pasadas:
+  1. El centro de cada ladrillo dice si es todo roca, todo aire o con
+     pared (cota de |∇| 1,25).
+  2. Un ladrillo con pared se parte en 8 subladrillos de 4³ nodos; los
+     que quedan a más de 1 u de toda pared guardan ±el tope.
+  3. Los demás subladrillos se evalúan nodo a nodo.
+- Se guarda en int8 a 1/64 u (tope ±2 u), con la superficie por nodo.
+  `sample` interpola trilineal.
+- Medido en tres trozos sobre una cruzada:
+
+  | | Tiempo | Ladrillos con pared | Memoria |
+  |---|---|---|---|
+  | El peor (en un cruce de dos cruzadas) | 172 ms | 77 | 78 KB |
+  | Promedio de los tres | 94 ms | | |
+  | El mejor | 14 ms | 19 | 20 KB |
+
+  - Error contra el campo exacto a < 1 u de la pared: mediana 0,02 u,
+    p95 0,18 u.
+  - La memoria queda muy por debajo de los 8 MB por región.
+  - El peor trozo pasa la meta de 150 ms; el costo está en las facetas
+    de dos piezas que se pisan.
+
 ## 7. Colisión
 
 - La física lee **el mismo campo muestreado** (interpolación trilineal de

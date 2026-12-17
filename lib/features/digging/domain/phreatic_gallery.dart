@@ -20,7 +20,7 @@ import 'cave_shaping.dart';
 /// la pared (las piezas son SDF exactos o casi y se combinan con `max`).
 class PhreaticGallery {
   PhreaticGallery(this.geology, double ox, double oy, double oz,
-      {this.length = 90, int id = 0}) {
+      {this.length = 90, int id = 0, (double, double, double)? direction}) {
     final g = geology;
     var h = _mix(g.seed * 31 + id, 0x6A11);
     double next() {
@@ -68,12 +68,15 @@ class PhreaticGallery {
 
     // El rumbo: a lo largo de los planos de la familia principal (⟂ a la
     // dirección al polo), proyectado al horizonte local.
+    // [direction]: otro rumbo (en el mundo; la red, §6.1, cruza galerías
+    // por otra familia).
     final pole = g.families.first.pole;
-    final along = (
-      pole.$2 * up.$3 - pole.$3 * up.$2,
-      pole.$3 * up.$1 - pole.$1 * up.$3,
-      pole.$1 * up.$2 - pole.$2 * up.$1,
-    );
+    final along = direction ??
+        (
+          pole.$2 * up.$3 - pole.$3 * up.$2,
+          pole.$3 * up.$1 - pole.$1 * up.$3,
+          pole.$1 * up.$2 - pole.$2 * up.$1,
+        );
     final heading = math.atan2(_dot(along, e2), _dot(along, e1));
 
     ratio = minRatio + next() * (maxRatio - minRatio);

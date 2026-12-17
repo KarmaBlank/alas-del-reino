@@ -1,0 +1,450 @@
+import 'dart:math' as math;
+
+import 'cave_geology.dart';
+import 'collapse_room.dart';
+import 'phreatic_gallery.dart';
+import 'vadose_canyon.dart';
+import 'voxel_grid.dart';
+
+/// Una pieza de la red: una galería sola, una cerradura o una galería con
+/// su sala. [evaluate] es su SDF (negativo en el aire).
+///
+/// Su alcance: el eje con su serpenteo (un punto cada [boundStep] u, en
+/// el techo), engordado [lateral] u de costado, [above] u hacia arriba y
+/// [below] u hacia abajo; y, si tiene sala, una esfera. Fuera de eso su
+/// aire no llega, así que la distancia al alcance es una cota de abajo
+/// de la suya ([boundDistance]).
+class CavePiece {
+  CavePiece(this.kind, this.gallery, this.evaluate,
+      {required this.lateral,
+      required this.above,
+      required this.below,
+      this.sphere}) {
+    final g = gallery;
+    final n = math.max(1, (g.length / boundStep).ceil());
+    axis = [
+      for (var i = 0; i <= n; i++)
+        () {
+          final a = -g.length / 2 + i * g.length / n;
+          return g.pointAt(a, g.meanderAt(a), 0);
+        }(),
+    ];
+    // El serpenteo entre dos puntos se aparta de la cuerda: a lo sumo
+    // amp·(k·h/2)²/2 por onda; con ondas de ≥ 18 u y h = 8, < 0,6 u.
+    a = axis.first;
+    b = axis.last;
+  }
+
+  /// Cada cuánto un punto del eje del alcance (u), y lo que se suma de
+  /// costado por la cuerda.
+  static const boundStep = 8.0, chordSlack = 0.6;
+
+  final CavePieceKind kind;
+  final PhreaticGallery gallery;
+  final ({double distance, GallerySurface surface}) Function(
+      double x, double y, double z) evaluate;
+  final double lateral, above, below;
+  final ({(double, double, double) c, double r})? sphere;
+  late final List<(double, double, double)> axis;
+  late final (double, double, double) a, b;
+
+  /// La distancia de (x, y, z) al alcance (0 adentro), mirando solo los
+  /// tramos del eje [from]..[to] (por defecto todos; la red los filtra por
+  /// ladrillo con [segmentsNear]).
+  double boundDistance(double x, double y, double z, [int from = 0, int? to]) {
+    var best = double.infinity;
+    final up = gallery.up;
+    final end = to ?? axis.length - 1;
+    for (var i = from; i < end; i++) {
+      final p = axis[i], q = axis[i + 1];
+      final abx = q.$1 - p.$1, aby = q.$2 - p.$2, abz = q.$3 - p.$3;
+      final apx = x - p.$1, apy = y - p.$2, apz = z - p.$3;
+      final h = ((apx * abx + apy * aby + apz * abz) /
+              (abx * abx + aby * aby + abz * abz))
+          .clamp(0.0, 1.0);
+      final dx = apx - abx * h, dy = apy - aby * h, dz = apz - abz * h;
+      final v = dx * up.$1 + dy * up.$2 + dz * up.$3;
+      final hx = dx - up.$1 * v, hy = dy - up.$2 * v, hz = dz - up.$3 * v;
+      final lat = math.max(
+          0.0, math.sqrt(hx * hx + hy * hy + hz * hz) - lateral - chordSlack);
+      final ver = v > above ? v - above : (v < -below ? -below - v : 0.0);
+      final d = math.sqrt(lat * lat + ver * ver);
+      if (d < best) best = d;
+    }
+    final sp = sphere;
+    if (sp != null && from <= 0) {
+      final dx = x - sp.c.$1, dy = y - sp.c.$2, dz = z - sp.c.$3;
+      final d = math.max(0.0, math.sqrt(dx * dx + dy * dy + dz * dz) - sp.r);
+      if (d < best) best = d;
+    }
+    return best;
+  }
+}
+
+/// Una pieza candidata para un ladrillo: los tramos de su eje que lo
+/// tocan ([from]..[to]) y si su esfera de sala entra.
+typedef CaveCandidate = ({CavePiece piece, int from, int to});
+
+enum CavePieceKind { phreatic, keyhole, room }
+
+/// La red de cuevas v3 de una región de v2 (`cuevas_v3.md` §4 y §6.1):
+/// galerías por niveles con el rumbo de las fracturas, que se cruzan en el
+/// mismo techo de estrato; algunas son cerraduras y algunas llevan sala de
+/// colapso. Determinista por semilla y región.
+///
+/// [ground] da el radio del suelo natural en una dirección (unitaria).
+class CaveNetwork {
+  CaveNetwork(this.geology, this.region,
+      double Function(double x, double y, double z) ground) {
+    final g = geology;
+    final (face, ra, rb) = region;
+    var h = g.seed * 92821 + face * 7919 + ra * 389 + rb * 17 + 3;
+    double next() {
+      h = (h * 1103515245 + 12345) & 0x7FFFFFFF;
+      return g.unit(h);
+    }
+
+    double cellUv(int i) => -1 + (i + 0.5) * 2 / regions;
+    final c = VoxelGrid.direction(face, cellUv(ra), cellUv(rb));
+    final up = (c.x, c.y, c.z);
+    // Dos direcciones del horizonte: la de la familia principal y la de
+    // otra (la cruzada).
+    (double, double, double) strike(int f) {
+      final p = g.families[f].pole;
+      return _unit(_cross(p, up));
+    }
+
+    final main = strike(0);
+    final side = _unit(_cross(up, main));
+    // La cruzada: la familia más abierta respecto de la principal; si
+    // ninguna abre ≥ [minCrossing]°, la principal girada 60–90° (una
+    // diaclasa de alivio). Sin cruce, los niveles quedan en paralelo y
+    // la red no se une.
+    var cross = side;
+    var best = 0.0;
+    for (var f = 1; f < g.families.length; f++) {
+      final s = strike(f);
+      final sin = math.sqrt(math.max(0.0, 1 - math.pow(_dot(s, main), 2)));
+      if (sin > best) {
+        best = sin;
+        cross = s;
+      }
+    }
+    if (best < math.sin(minCrossing * math.pi / 180)) {
+      final a = (60 + next() * 30) * math.pi / 180;
+      cross = _add(_scale(main, math.cos(a)), _scale(side, math.sin(a)));
+    }
+    final groundC = ground(up.$1, up.$2, up.$3);
+    var id = region.hashCode & 0xFFFF;
+
+    // Un punto a (x, y) u del centro de la región en el horizonte y a
+    // la altura estratigráfica [hs].
+    (double, double, double) at(double x, double y, double hs) {
+      var p = _add(_scale(up, groundC), _add(_scale(main, x), _scale(side, y)));
+      // Bajar a la altura pedida (|∇h| ≈ 1 en la vertical).
+      for (var i = 0; i < 4; i++) {
+        final off = hs - g.strataHeight(p.$1, p.$2, p.$3);
+        final l = math.sqrt(_dot(p, p));
+        p = _add(p, _scale((p.$1 / l, p.$2 / l, p.$3 / l), off));
+      }
+      return p;
+    }
+
+    final levels = next() < 0.35 ? 3 : 2;
+    for (var lv = 0; lv < levels; lv++) {
+      final depth = levelDepths[lv] + (next() - 0.5) * 8;
+      final centerP = _scale(up, groundC - depth);
+      final hs = g.strataHeight(centerP.$1, centerP.$2, centerP.$3);
+      // Galerías a lo largo de la familia principal, en paralelo.
+      final mains = 2 + (next() * 2).floor();
+      final offsets = <double>[];
+      for (var i = 0; i < mains; i++) {
+        offsets.add((i - (mains - 1) / 2) * (70 + next() * 50) +
+            (next() - 0.5) * 30);
+      }
+      // 1–2 cruzadas por la otra familia. Primero ellas: cada paralela
+      // se centra donde la cortan (la cruzada avanza cot θ a lo largo de
+      // la principal por cada u de costado), así todas se tocan.
+      // Cada cruzada gira hasta ±[crossJitter]° (las diaclasas no son
+      // paralelas), y cada paralela sigue 8–58 u pasado el último cruce
+      // de cada lado: a veces una T, a veces una cruz. Así no se lee una
+      // cuadrícula de calles.
+      final crosses = 1 + (next() * 2).floor();
+      final yMid = (offsets.first + offsets.last) / 2;
+      final xs = <double>[], dirs = <(double, double, double)>[];
+      final cots = <double>[];
+      for (var i = 0; i < crosses; i++) {
+        xs.add((i - (crosses - 1) / 2) * 80 + (next() - 0.5) * 30);
+        final j = (next() - 0.5) * 2 * crossJitter * math.pi / 180;
+        final d = _unit(_add(_scale(cross, math.cos(j)),
+            _scale(_cross(up, cross), math.sin(j))));
+        dirs.add(d);
+        final sinX = _dot(d, side);
+        cots.add(_dot(d, main) / (sinX.abs() < 0.2 ? 0.2 * sinX.sign : sinX));
+      }
+      for (final y in offsets) {
+        final hits = [
+          for (var i = 0; i < crosses; i++) xs[i] + (y - yMid) * cots[i],
+        ];
+        final lo = hits.reduce(math.min), hi = hits.reduce(math.max);
+        final before = 8 + next() * 50, after = 8 + next() * 50;
+        final x = (lo - before + hi + after) / 2;
+        final len = math.max(60.0, hi - lo + before + after);
+        final kind = next();
+        _addGallery(at(x, y, hs), len, id++, null,
+            kind < 0.25
+                ? CavePieceKind.room
+                : kind < 0.5
+                    ? CavePieceKind.keyhole
+                    : CavePieceKind.phreatic,
+            ground);
+      }
+      for (var i = 0; i < crosses; i++) {
+        final sinX = _dot(dirs[i], side).abs();
+        final span = (offsets.last - offsets.first).abs() / sinX + 40;
+        _addGallery(at(xs[i], yMid, hs), math.max(100, span), id++, dirs[i],
+            next() < 0.3 ? CavePieceKind.keyhole : CavePieceKind.phreatic,
+            ground);
+      }
+    }
+  }
+
+  /// Regiones por lado de cada cara (las de v2).
+  static const regions = 48;
+
+  /// Cuánto gira cada cruzada (°, a cada lado).
+  static const crossJitter = 12.0;
+
+  /// El ángulo mínimo entre la cruzada y la principal (°).
+  static const minCrossing = 55.0;
+
+  /// Hondura de cada nivel bajo el suelo del centro (u).
+  static const levelDepths = [24.0, 42.0, 60.0];
+
+  /// La galería no puede pasar a menos de esto bajo el suelo (u) ni más
+  /// hondo que [maxDepth]: la sacan las bocas (§5), no el azar.
+  static const minCover = 12.0, maxDepth = 80.0;
+
+  final CaveGeology geology;
+  final (int, int, int) region;
+  final pieces = <CavePiece>[];
+
+  /// Las galerías que no entraron y las acortadas (por la hondura), para
+  /// el informe.
+  int dropped = 0, shortened = 0;
+
+  /// Más corta que esto, una galería no vale (u).
+  static const minLength = 40.0;
+
+  void _addGallery(
+      (double, double, double) o,
+      double length,
+      int id,
+      (double, double, double)? heading,
+      CavePieceKind kind,
+      double Function(double x, double y, double z) ground) {
+    // La hondura del techo en todo el eje: donde se sale de
+    // [minCover]–[maxDepth], se acorta desde ese lado (queda el tramo del
+    // medio que entra), o se saca si queda menos de [minLength].
+    var gal = PhreaticGallery(geology, o.$1, o.$2, o.$3,
+        length: length, id: id, direction: heading);
+    bool ok(double a) {
+      final p = gal.pointAt(a, gal.meanderAt(a), 0);
+      final r = math.sqrt(_dot(p, p));
+      final gr = ground(p.$1 / r, p.$2 / r, p.$3 / r);
+      return gr - r >= minCover && gr - r <= maxDepth;
+    }
+
+    if (!ok(0)) {
+      dropped++;
+      return;
+    }
+    var lo = 0.0, hi = 0.0;
+    while (hi < length / 2 && ok(hi + 3)) {
+      hi += 3;
+    }
+    while (lo > -length / 2 && ok(lo - 3)) {
+      lo -= 3;
+    }
+    if (hi - lo < length - 6) {
+      if (hi - lo < minLength) {
+        dropped++;
+        return;
+      }
+      // El medio del tramo que entra, corrido sobre el eje.
+      final m = gal.pointAt((lo + hi) / 2, gal.meanderAt((lo + hi) / 2), 0);
+      final c = gal.pointAt(0, 0, 0);
+      final shifted = (o.$1 + m.$1 - c.$1, o.$2 + m.$2 - c.$2, o.$3 + m.$3 - c.$3);
+      gal = PhreaticGallery(geology, shifted.$1, shifted.$2, shifted.$3,
+          length: hi - lo, id: id, direction: heading);
+      shortened++;
+    }
+    // El alcance: medio ancho (con el 25 % que cambia y la erosión de
+    // las láminas), el alto del tubo y el margen de las facetas.
+    final lat = 0.5 * gal.baseWidth * 1.25 + facetMargin;
+    final below = 0.75 * gal.ratio * gal.baseWidth * 1.25 + facetMargin;
+    switch (kind) {
+      case CavePieceKind.phreatic:
+        pieces.add(CavePiece(kind, gal, gal.evaluate,
+            lateral: lat, above: facetMargin, below: below));
+      case CavePieceKind.keyhole:
+        final canyon = VadoseCanyon(gal, id: id);
+        final k = KeyholeCave(gal, canyon);
+        pieces.add(CavePiece(kind, gal, k.evaluate,
+            lateral: lat + canyon.amplitude + canyon.halfWidth,
+            above: facetMargin,
+            below: below + canyon.depth + 1));
+      case CavePieceKind.room:
+        final room = CollapseRoom(gal, id: id);
+        final c = CollapseCave(gal, room);
+        final rc = gal.pointAt(room.center.$1, room.center.$2, 0);
+        pieces.add(CavePiece(kind, gal, c.evaluate,
+            lateral: lat,
+            above: facetMargin,
+            below: below,
+            sphere: (c: rc, r: roomReach)));
+    }
+  }
+
+  /// Lo que las facetas y los bloques pueden correr la pared (u).
+  static const facetMargin = 2.5;
+
+  /// El radio de la esfera que cubre una sala (techo escalonado, planta
+  /// de hasta ~16 u de lado y el cono).
+  static const roomReach = 18.0;
+
+  /// Los pares de piezas cuyo aire se junta (un punto del eje de una, a
+  /// 1 u bajo el techo, en el aire de la otra), cuántas piezas quedan
+  /// unidas en el grupo más grande, los grupos sueltos y los niveles
+  /// (techos distintos).
+  ({int junctions, int joined, int groups, int levels}) connectivity() {
+    final n = pieces.length;
+    final parent = List<int>.generate(n, (i) => i);
+    int root(int i) => parent[i] == i ? i : parent[i] = root(parent[i]);
+    var junctions = 0;
+    for (var i = 0; i < n; i++) {
+      for (var j = i + 1; j < n; j++) {
+        var met = false;
+        for (final (x, y) in [(i, j), (j, i)]) {
+          final gx = pieces[x].gallery;
+          for (var a = -gx.length / 2; a <= gx.length / 2 && !met; a += 1) {
+            final p = gx.pointAt(a, gx.meanderAt(a), -1);
+            if (pieces[y].boundDistance(p.$1, p.$2, p.$3) > 0) continue;
+            met = pieces[y].evaluate(p.$1, p.$2, p.$3).distance < 0;
+          }
+        }
+        if (met) {
+          junctions++;
+          parent[root(i)] = root(j);
+        }
+      }
+    }
+    final size = <int, int>{};
+    for (var i = 0; i < n; i++) {
+      size[root(i)] = (size[root(i)] ?? 0) + 1;
+    }
+    return (
+      junctions: junctions,
+      joined: size.values.fold(0, math.max),
+      groups: size.length,
+      levels: {for (final p in pieces) p.gallery.ceilingLayer}.length,
+    );
+  }
+
+  var _order = <int>[];
+  var _bound = <double>[];
+
+  /// Lejos de toda pieza: roca a esta distancia o más.
+  static const far = 8.0;
+
+  /// El SDF de la red en (x, y, z) entre [among] (por defecto todas), con
+  /// las piezas cuya cápsula queda más lejos que la mejor descartadas.
+  ({double distance, GallerySurface surface}) evaluate(
+      double x, double y, double z,
+      {List<CaveCandidate>? among}) {
+    // De la cápsula más cercana a la más lejana: la pieza en cuyo aire
+    // está el punto va primero, y su distancia descarta a las demás.
+    final list = among ??
+        [for (final p in pieces) (piece: p, from: 0, to: p.axis.length - 1)];
+    final n = list.length;
+    if (_order.length < n) {
+      _order = List.filled(n * 2, 0);
+      _bound = List.filled(n * 2, 0.0);
+    }
+    var m = 0;
+    for (var i = 0; i < n; i++) {
+      final c = list[i];
+      final b = c.piece.boundDistance(x, y, z, c.from, c.to);
+      if (b >= far) continue;
+      var k = m++;
+      while (k > 0 && _bound[k - 1] > b) {
+        _bound[k] = _bound[k - 1];
+        _order[k] = _order[k - 1];
+        k--;
+      }
+      _bound[k] = b;
+      _order[k] = i;
+    }
+    var best = (distance: far, surface: GallerySurface.wall);
+    for (var k = 0; k < m; k++) {
+      if (_bound[k] >= best.distance) break;
+      final e = list[_order[k]].piece.evaluate(x, y, z);
+      if (e.distance < best.distance) best = e;
+    }
+    return best;
+  }
+
+  /// Las piezas cuyo alcance queda a menos de [margin] de la caja de
+  /// centro [c] y semilado [half], con los tramos del eje que la tocan.
+  /// Con [margin] ≥ [far] la cota sigue segura: un tramo que no entra
+  /// queda a más de [far] de todo punto de la caja, donde no cuenta.
+  List<CaveCandidate> piecesNear((double, double, double) c, double half,
+      [double margin = far]) {
+    final r = half * math.sqrt(3) + margin;
+    final out = <CaveCandidate>[];
+    for (final p in pieces) {
+      var from = -1, to = -1;
+      for (var i = 0; i + 1 < p.axis.length; i++) {
+        if (p.boundDistance(c.$1, c.$2, c.$3, i, i + 1) < r) {
+          if (from < 0) from = i;
+          to = i + 1;
+        }
+      }
+      final sp = p.sphere;
+      final inSphere = sp != null &&
+          math.sqrt(math.pow(c.$1 - sp.c.$1, 2) +
+                      math.pow(c.$2 - sp.c.$2, 2) +
+                      math.pow(c.$3 - sp.c.$3, 2)) -
+                  sp.r <
+              r;
+      if (from < 0 && !inSphere) continue;
+      // Con la esfera, from = 0 la incluye en boundDistance (un tramo de
+      // más no cambia la cota: es un mínimo).
+      out.add((
+        piece: p,
+        from: inSphere ? 0 : from,
+        to: from < 0 ? 1 : to,
+      ));
+    }
+    return out;
+  }
+
+  static double _dot((double, double, double) a, (double, double, double) b) =>
+      a.$1 * b.$1 + a.$2 * b.$2 + a.$3 * b.$3;
+  static (double, double, double) _add(
+          (double, double, double) a, (double, double, double) b) =>
+      (a.$1 + b.$1, a.$2 + b.$2, a.$3 + b.$3);
+  static (double, double, double) _scale((double, double, double) a, double k) =>
+      (a.$1 * k, a.$2 * k, a.$3 * k);
+  static (double, double, double) _cross(
+          (double, double, double) a, (double, double, double) b) =>
+      (
+        a.$2 * b.$3 - a.$3 * b.$2,
+        a.$3 * b.$1 - a.$1 * b.$3,
+        a.$1 * b.$2 - a.$2 * b.$1,
+      );
+  static (double, double, double) _unit((double, double, double) a) {
+    final l = math.sqrt(_dot(a, a));
+    return (a.$1 / l, a.$2 / l, a.$3 / l);
+  }
+}
