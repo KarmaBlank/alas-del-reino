@@ -11,7 +11,7 @@ void main() {
     final p = buildPlant(PlantKind.pine, 1, 0);
     expect(p.lod0.triangleCount, lessThanOrEqualTo(1200));
     expect(p.lod1.triangleCount, lessThan(p.lod0.triangleCount * 0.6));
-  });
+  }, skip: !wwPineInGame);
 
   test('pino WW: todo es fronda de cuchillas o corteza', () {
     final m = buildPlant(PlantKind.pine, 2, 1).lod0;
@@ -26,7 +26,7 @@ void main() {
     }
     expect(fronds, greaterThan(400));
     expect(oakClumpAtlas.frondVariants, 4);
-  });
+  }, skip: !wwPineInGame);
 
   test('cuchilla: SDF negativo adentro, cero en la punta, positivo afuera', () {
     final k = (b: Vector2(0, 0), angle: 0.0, length: 100.0, width: 10.0, bend: 0.0);

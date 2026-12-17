@@ -421,8 +421,19 @@ abstract final class TreeCutter {
     final band = math.max(nominalRadius * 1.2, 0.02);
     var sx = 0.0, sz = 0.0, k = 0;
     final pts = <Vector3>[];
+    // Las ramitas sueltas (corteza que se va con la copa) no son fuste:
+    // la ramita baja del pino torcido corría el centro, y la franja de
+    // [split] ya no las lleva (2026-12-17).
+    final twig = _twigs(m);
+    final trunkVertex = Uint8List(m.vertexCount);
+    for (var t = 0; t < twig.length; t++) {
+      if (twig[t]) continue;
+      for (var e = 0; e < 3; e++) {
+        trunkVertex[m.indices[t * 3 + e]] = 1;
+      }
+    }
     for (var i = 0; i < m.vertexCount; i++) {
-      if (!_isBark(m.colors[i * 4 + 3])) continue;
+      if (!_isBark(m.colors[i * 4 + 3]) || trunkVertex[i] == 0) continue;
       final py = m.positions[i * 3 + 1];
       if ((py - y).abs() > band) continue;
       final px = m.positions[i * 3], pz = m.positions[i * 3 + 2];
@@ -439,6 +450,7 @@ abstract final class TreeCutter {
     if (k < 3) {
       final lim = math.pow(nominalRadius * 1.6 + 0.02, 2);
       for (var t = 0; t < m.indices.length; t += 3) {
+        if (twig[t ~/ 3]) continue;
         for (var e = 0; e < 3; e++) {
           final a = m.indices[t + e], b = m.indices[t + (e + 1) % 3];
           if (!_isBark(m.colors[a * 4 + 3]) || !_isBark(m.colors[b * 4 + 3])) continue;

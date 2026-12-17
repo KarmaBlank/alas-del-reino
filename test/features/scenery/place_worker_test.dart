@@ -1,7 +1,6 @@
 import 'package:alas_del_reino/features/planet/domain/planet_config.dart';
 import 'package:alas_del_reino/features/planet/domain/terrain_lod.dart';
 import 'package:alas_del_reino/features/planet/domain/terrain_sampler.dart';
-import 'package:alas_del_reino/features/scenery/data/plant_generator.dart';
 import 'package:alas_del_reino/features/scenery/data/scenery_place_worker.dart';
 import 'package:alas_del_reino/features/scenery/data/scenery_placement.dart';
 import 'package:flutter_test/flutter_test.dart';

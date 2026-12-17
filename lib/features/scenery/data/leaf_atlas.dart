@@ -535,7 +535,7 @@ ClumpAtlas buildClumpAtlas(LeafKind kind,
   final frames = [
     for (var i = 0; i < fronds; i++)
       // Fronda de cuchillas del pino WW (§3.15 de vegetacion_matematica.md),
-      // o la de agujas del pino de antes (§3.11, `ALAS_PINO_ANTES=1`).
+      // con `ALAS_PINO_WW=1`; si no, la de agujas del pino del juego (§3.11).
       wwPineInGame
           ? bakeWwFrondTile(rgba, size, tiles, clumps + leaves + i, seed * 389 + i * 17)
           : _bakeFrondTile(rgba, size, tiles, clumps + leaves + i, seed * 389 + i * 17),

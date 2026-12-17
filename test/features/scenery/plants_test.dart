@@ -8,6 +8,7 @@ import 'package:alas_del_reino/features/scenery/data/impostor_baker.dart';
 import 'package:alas_del_reino/features/scenery/data/leaf_atlas.dart';
 import 'package:alas_del_reino/features/scenery/data/mesh_arrays.dart';
 import 'package:alas_del_reino/features/scenery/data/plant_generator.dart';
+import 'package:alas_del_reino/features/scenery/data/ww_flora.dart';
 import 'package:alas_del_reino/features/scenery/data/scenery_objects.dart';
 import 'package:alas_del_reino/features/scenery/data/scenery_placement.dart';
 import 'package:alas_del_reino/features/scenery/data/scenery_records.dart';
@@ -180,11 +181,14 @@ void main() {
       }
     });
 
-    test('pinos WW: 7 pisos (§3.15 de vegetacion_matematica.md); la variante 1 más baja', () {
+    // El pino del juego es el de frondas §3.11 (12–18 pisos); el WW (§3.15,
+    // `ALAS_PINO_WW=1`), 7.
+    test('pinos: sus pisos; la variante 1 más baja', () {
       final straight = buildPlant(PlantKind.pine, config.seed, 0);
       final crooked = buildPlant(PlantKind.pine, config.seed, 1);
-      expect(straight.tiers, 7);
-      expect(crooked.tiers, 7);
+      final tiers = wwPineInGame ? inInclusiveRange(7, 7) : inInclusiveRange(12, 18);
+      expect(straight.tiers, tiers);
+      expect(crooked.tiers, tiers);
       expect(crooked.height, lessThan(straight.height));
       // Cuánto se corre del eje la punta del tronco.
       double offTop(PlantVariant p) {

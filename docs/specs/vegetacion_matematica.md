@@ -928,9 +928,9 @@ más en el roble WW.
 
 **Pino WW contra el pino de frondas de antes (2026-12-17).** El dueño
 pidió comparar con el pino de antes.
-- **Interruptor:** `ALAS_PINO_ANTES=1` vuelve al pino de frondas §3.11
-  (6068132): su malla y sus frondas de agujas en el atlas. El shader es el
-  mismo para los dos (bandas toon del roble). Sin la variable queda el WW.
+- **Interruptor:** `ALAS_PINO_WW=1` pone el pino WW; sin la variable va
+  el de frondas §3.11 (6068132), con su malla y sus frondas de agujas en
+  el atlas. El shader es el mismo para los dos (bandas toon del roble).
 - **Medición:** toma `--medir --toma-bosque`, calidad Media, RTX 5070, 3
   corridas alternadas de cada uno en la misma tanda:
 
@@ -942,7 +942,12 @@ pidió comparar con el pino de antes.
 
   \* la primera corrida, en frío. Es un empate dentro del ruido (6,70
   contra 6,74 ms de media). Triángulos: WW 928/512, el de antes 1200/736.
-- Decide el dueño con la foto lado a lado.
+- **Elegido (2026-12-17):** el dueño eligió el pino de frondas §3.11,
+  «más oscuro y más de pino real», como pino del juego. El WW queda
+  apagado tras `ALAS_PINO_WW=1`, como el roble WW.
+- `TreeCutter.trunkAt` ya no cuenta la corteza de las ramitas sueltas:
+  la ramita baja del pino torcido corría el centro del fuste en la malla
+  entera, y la franja de la tala no la lleva.
 
 **Gorro de musgo y pasto WW (2026-12-17).**
 - **Musgo (prendido):** las piedras llevan su alto en la w del color del
@@ -957,7 +962,8 @@ pidió comparar con el pino de antes.
   - Flores: la malla trae el doble (`grassFlowerShare` 0,1). El pasto de
     siempre usa la mitad; el WW las muestra todas, en manchones donde la
     mata es tupida.
-  - Lo decide el dueño con la foto lado a lado.
+  - **Elegido (2026-12-17):** el dueño se queda con el pasto actual. El
+    WW sigue apagado tras la variable.
 
 ## 4. Presupuesto y parámetros por calidad — Borrador
 

@@ -12,9 +12,9 @@ import 'mesh_arrays.dart';
 /// toon de corte duro. Todo sale de la fórmula. Las frondas del pino van
 /// en las casillas de fronda del atlas del roble ([bakeWwFrondTile]).
 
-/// El pino WW (§3.15) o el de frondas de antes (§3.11, con
-/// `ALAS_PINO_ANTES=1`), para medirlos en la misma tanda.
-final bool wwPineInGame = Platform.environment['ALAS_PINO_ANTES'] != '1';
+/// El pino del juego es el de frondas §3.11 (elegido por el dueño el
+/// 2026-12-17); el WW (§3.15) queda tras `ALAS_PINO_WW=1`.
+final bool wwPineInGame = Platform.environment['ALAS_PINO_WW'] == '1';
 
 /// Tonos de la cuchilla (sRGB: el shader los pasa a lineal al cuadrado).
 /// Claro del lado del sol del nervio, medio del otro, y una sombra fría
