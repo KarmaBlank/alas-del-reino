@@ -420,6 +420,17 @@ void main() {
       final slots = [for (final p in steep) p.slot].whereType<String>();
       expect(slots.toSet().length, slots.length);
 
+      // En la ladera, el asiento de los planos v3 no dice «muy
+      // desnivelado» (sin piso a ras no hay cimiento: decide el apoyo).
+      for (final bp in [ObraProbe.pillarHouse, ObraProbe.balcony]) {
+        final seat = PlanSeat.seat(bp, 0, 0, 0, slope);
+        expect(seat.why, isNull, reason: bp.id);
+        final placed = recs(seat.pieces, 0);
+        final ss = BuildSupport(placed, slope);
+        expect(placed.where((p) => !ss.supported(p.id)).map((p) => p.type),
+            isEmpty, reason: bp.id);
+      }
+
       final deck = recs(ObraProbe.balcony.placed(0, 0, 0, 0), 0);
       final t = BuildSupport(deck, flat);
       expect(deck.where((p) => !t.supported(p.id)), isEmpty);

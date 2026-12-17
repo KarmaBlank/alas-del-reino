@@ -350,7 +350,20 @@ FPS y memoria medidos, commit en la rama `obra-v3`.
    `v3.txt` lo medido: piezas sin apoyo, cuánto baja cada pilar hasta el
    terreno, el apoyo de la 3.ª celda, el motivo de la 4.ª y lo que dice
    el fantasma del martillo (rojo «Sin apoyo» en la 4.ª celda), con FPS
-   y peor cuadro por vista.
+   y peor cuadro por vista (y los del HUD al anunciar la foto).
+   - **Arreglos tras la 1.ª corrida (2026-12-17):** la cámara de cada
+     vista prueba vueltas de a 45° alrededor de la obra y se queda con la
+     primera sin terreno ni rocas en medio; `v3.txt` anota el
+     **encuadre** (BIEN si el centro de la obra queda a menos de 15 u, a
+     menos de 25° del centro de la vista y sin nada en medio). La vista
+     no se mueve hasta que aparece `<vista>.png` nueva en la carpeta
+     (hasta 20 s): la captura de `v3_pilares` llegó tarde, con la cámara
+     ya suelta. El balcón va sobre un **zócalo** de piedra. Al asentar
+     un plano, «Muy desnivelado» solo sale si una celda con piso a ras
+     pide más de 2 bloques de cimiento (un plano sobre pilares o
+     zócalos no lo pide); en cambio, el plano entero se prueba con el
+     apoyo: si alguna pieza quedaría en el aire, va rojo «Sin apoyo: N
+     piezas quedarían en el aire».
 2. **Kit de formas y materiales.**
    - **2a (hecho):** fantasma **ámbar** al borde del voladizo (con apoyo,
      sin estar sobre algo firme, y una celda más de costado ya no

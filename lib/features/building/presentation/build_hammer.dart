@@ -81,6 +81,7 @@ class _Hammer {
     BaseFrame frame,
     vm.Vector3 at,
     bool wet,
+    int loose,
   })? _fit;
 
   /// La última dirección horizontal de la mirada (por si miras recto
@@ -582,7 +583,20 @@ class _Hammer {
           wet = world.isWater(p.normalized());
         }
       }
+      // Apoyo (`construccion_v3.md` §4): el plano entero, con lo que ya
+      // hay en la obra; lo que quedaría en el aire no se proyecta.
+      var id = -1;
+      final recs = [
+        for (final p in seat.pieces)
+          PieceRecord(id: id--, base: base?.id ?? -1, type: p.type, x: p.x,
+              z: p.z, h: p.h, yaw: p.yaw, author: '', born: 0),
+      ];
+      final sup = BuildSupport(
+          [if (base != null) ...c._state.piecesOf(base.id), ...recs],
+          groundAt);
+      final loose = recs.where((r) => !sup.supported(r.id)).length;
       _fit = (
+        loose: loose,
         seat: seat,
         clashes: base == null
             ? const <({int index, String why})>[]
@@ -605,6 +619,11 @@ class _Hammer {
       why ??= c._state.foundProblem(fit.at);
     }
     why ??= fit.seat.why;
+    if (why == null && fit.loose > 0) {
+      why = fit.loose == 1
+          ? 'Sin apoyo: 1 pieza quedaría en el aire'
+          : 'Sin apoyo: ${fit.loose} piezas quedarían en el aire';
+    }
     if (why == null && fit.clashes.isNotEmpty) {
       final n = fit.clashes.length;
       why = n == 1 ? fit.clashes.first.why : '${fit.clashes.first.why} ($n)';

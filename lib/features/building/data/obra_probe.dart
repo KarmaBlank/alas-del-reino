@@ -238,9 +238,10 @@ abstract final class ObraProbe {
     ],
   );
 
-  /// v3: una pared de 4 tramos (en z = c) y encima un piso de madera que
-  /// sale 3 celdas hacia +z (y 1 hacia atrás): el balcón más largo de la
-  /// madera (§4). La 4.ª celda (j = 4) ya no tiene apoyo.
+  /// v3: un zócalo de piedra de 4 tramos (en z = c; se hunde en el
+  /// terreno, así va en una ladera) y encima un piso de madera que sale 3
+  /// celdas hacia +z (y 1 hacia atrás): el balcón más largo de la madera
+  /// (§4). La 4.ª celda (j = 4) ya no tiene apoyo.
   static final Blueprint balcony = Blueprint(
     'v3_balcon',
     'Balcón de madera',
@@ -248,7 +249,8 @@ abstract final class ObraProbe {
     4,
     [
       for (var i = 0; i < 4; i++)
-        (type: Pieces.pared, x: (i + 0.5) * c, z: c, h: 0.0, yaw: 0.0),
+        (type: Pieces.zocaloPiedra, x: (i + 0.5) * c, z: c, h: 0.0,
+            yaw: 0.0),
       for (var i = 0; i < 4; i++)
         for (var j = 0; j < 4; j++)
           (type: Pieces.suelo, x: (i + 0.5) * c, z: (j + 0.5) * c, h: l,

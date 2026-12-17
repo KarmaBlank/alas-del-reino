@@ -123,11 +123,19 @@ class _ObraProbeRun {
           _shot = true;
           final avg = _fpsN == 0 ? 0.0 : _fpsSum / _fpsN;
           _v3Lines.add('${_v3Views[_v3]}: ${avg.toStringAsFixed(1)} FPS de '
-              'media, peor cuadro ${_worst.toStringAsFixed(1)} ms');
+              'media, peor cuadro ${_worst.toStringAsFixed(1)} ms; al '
+              'anunciar la foto: ${c.game.fps.value.toStringAsFixed(0)} FPS, '
+              'peor ${c.game.worstFrameMs.value.toStringAsFixed(0)} ms');
           if (_v3 == 1) _v3NoteGhost();
           _write('v3.txt', '${_v3Lines.join('\n')}\n');
+          final png = File('$_dir${Platform.pathSeparator}'
+              '${_v3Views[_v3]}.png');
+          _pngBefore = png.existsSync() ? png.lastModifiedSync() : null;
           _write('estado.txt', _v3Views[_v3]);
-        } else if (t > 5.5) {
+        } else if (_shot &&
+            ((t > 5.5 && _pngReady(_v3Views[_v3])) || t > 25)) {
+          // Espera la captura de afuera (hasta 20 s) antes de mover la
+          // cámara: la de v3_pilares salió tarde, con la cámara suelta.
           _v3 + 1 < _v3Views.length ? _v3Start(_v3 + 1) : _finish();
         }
     }
@@ -177,6 +185,81 @@ class _ObraProbeRun {
   }
 
   vm.Vector3? _houseAhead2;
+
+  /// El centro de la obra de la vista v3 (para validar el encuadre).
+  vm.Vector3? _v3Center;
+
+  /// Pone la cámara a [dist] u de (x, z) del marco, a [rise] u sobre el
+  /// terreno de donde queda, mirando (x, z, [lookH]). Prueba vueltas de
+  /// a 45° desde [prefer] y se queda con la primera que ve la obra sin
+  /// terreno ni rocas en medio (`construccion_v3.md` §11: la foto de
+  /// v3_pilares salió tapada).
+  void _v3Aim(BaseFrame f, double x, double z, double lookH, double dist,
+      double rise, double prefer) {
+    final target = f.toWorld(x, z, lookH);
+    vm.Vector3? first;
+    for (final k in [0, 1, -1, 2, -2, 3, -3, 4]) {
+      final a = prefer + k * math.pi / 4;
+      final ex = x + math.cos(a) * dist, ez = z + math.sin(a) * dist;
+      final eh = math.max(c._terrainH(f, ex, ez) + rise, lookH + 0.3);
+      final eye = f.toWorld(ex, ez, eh);
+      first ??= eye;
+      if (_clear(eye, target)) {
+        _eye = eye;
+        _look = target;
+        return;
+      }
+    }
+    _eye = first;
+    _look = target;
+  }
+
+  /// Si de [eye] se ve [target]: ni el terreno ni algo sólido (una roca,
+  /// un árbol) en medio. Los últimos 2,6 u (la obra misma) no cuentan.
+  bool _clear(vm.Vector3 eye, vm.Vector3 target) {
+    final w = c.game.flightWorld;
+    final span = target - eye;
+    final len = span.length;
+    const step = 0.25, skip = 2.6;
+    for (var t = step; t < len - skip; t += step) {
+      final p = eye + span * (t / len);
+      final d = p.normalized();
+      if (p.length < w.floorRadius(d) + 0.05) return false;
+      if (w.obstaclePush(p, 0.15) != null) return false;
+    }
+    return true;
+  }
+
+  /// Anota si el centro de la obra queda en el encuadre: a menos de 15 u
+  /// y a menos de 25° del centro de la vista, sin nada en medio.
+  void _v3NoteFrame() {
+    final eye = _eye, look = _look, center = _v3Center;
+    if (eye == null || look == null || center == null) return;
+    final to = center - eye;
+    final dist = to.length;
+    final view = (look - eye)..normalize();
+    final ang = math.acos((to.normalized().dot(view)).clamp(-1.0, 1.0)) *
+        180 /
+        math.pi;
+    final clear = _clear(eye, center);
+    final ok = dist < 15 && ang < 25 && clear;
+    _v3Lines.add('  ${ok ? 'BIEN' : 'FALLA'} encuadre: el centro de la obra '
+        'a ${dist.toStringAsFixed(1)} u y ${ang.toStringAsFixed(0)}° del '
+        'centro de la vista${clear ? '' : ', tapado (terreno o roca)'}');
+  }
+
+  /// La hora de la captura de la vista (para esperar a la nueva).
+  DateTime? _pngBefore;
+
+  /// La captura de [view] (la escribe el guion de afuera) ya está, más
+  /// nueva que cuando se anunció la vista.
+  bool _pngReady(String view) {
+    final f = File('$_dir${Platform.pathSeparator}$view.png');
+    if (!f.existsSync()) return false;
+    final t = f.lastModifiedSync();
+    final before = _pngBefore;
+    return before == null || t.isAfter(before);
+  }
 
   /// Dónde debe caer el fantasma del balcón (la 4.ª celda).
   ({double x, double z, double h})? _v3Cell;
@@ -237,7 +320,7 @@ class _ObraProbeRun {
     } else {
       // La 4.ª celda del balcón: un piso más allá del último, hacia
       // afuera de la pared (§4: la madera sale 3).
-      final wall = made.firstWhere((p) => p.type == Pieces.pared);
+      final wall = made.firstWhere((p) => p.type == Pieces.zocaloPiedra);
       var nx = -math.sin(wall.yaw), nz = math.cos(wall.yaw);
       final floors = made.where((p) => p.type == Pieces.suelo).toList();
       double out(PieceRecord p) =>
@@ -266,43 +349,32 @@ class _ObraProbeRun {
       _v3Cell = (x: x4, z: z4, h: last.h);
     }
     _write('v3.txt', '${_v3Lines.join('\n')}\n');
-    if (_v3 == 2) {
-      // De frente en diagonal y arriba: el techo de 45°, la cumbrera, un
-      // hastial y las paredes diagonales.
-      final away = _houseAhead2!;
-      var x = 0.0, z = 0.0, top = 0.0, floor = double.infinity;
-      for (final p in made) {
-        x += p.x;
-        z += p.z;
-        top = math.max(top, p.h);
-        floor = math.min(floor, p.h);
-      }
-      x /= made.length;
-      z /= made.length;
-      final ox = away.dot(f.east), oz = away.dot(f.north);
-      final sx = -oz, sz = ox;
-      _eye = f.toWorld(x - ox * 4.5 + sx * 3.0, z - oz * 4.5 + sz * 3.0,
-          floor + 2.4);
-      _look = f.toWorld(x, z, floor + 1.0);
+    _write('v3.txt', '${_v3Lines.join('\n')}\n');
+    // El centro de la obra y su piso.
+    var cx = 0.0, cz = 0.0, top = -double.infinity, floor = double.infinity;
+    for (final p in made) {
+      cx += p.x;
+      cz += p.z;
+      top = math.max(top, p.h);
+      floor = math.min(floor, p.h);
     }
+    cx /= made.length;
+    cz /= made.length;
+    final away = _houseAhead2!;
+    final ox = away.dot(f.east), oz = away.dot(f.north);
+    // Del lado del viajero y de costado (como antes), o la vuelta que
+    // primero vea la obra sin terreno ni rocas en medio.
+    final prefer = math.atan2(-oz + ox, -ox - oz);
     if (_v3 == 0) {
-      // De costado y un poco abajo: se ven los pilares bajo el piso.
-      final away = _houseAhead2!;
-      var x = 0.0, z = 0.0, top = 0.0;
-      for (final p in made) {
-        x += p.x;
-        z += p.z;
-        top = math.max(top, p.h);
-      }
-      x /= made.length;
-      z /= made.length;
-      final ox = away.dot(f.east), oz = away.dot(f.north);
-      final sx = -oz, sz = ox;
-      final ground = c._terrainH(f, x, z);
-      _eye = f.toWorld(x - ox * 3.5 + sx * 3.5, z - oz * 3.5 + sz * 3.5,
-          ground + 0.9);
-      _look = f.toWorld(x, z, ground + 0.6);
+      // Bajo: se ven los pilares bajo el piso.
+      final g = c._terrainH(f, cx, cz);
+      _v3Aim(f, cx, cz, g + 0.6, 5.0, 0.9, prefer);
+    } else if (_v3 == 2) {
+      // Arriba: el techo de 45°, la cumbrera, un hastial y las diagonales.
+      _v3Aim(f, cx, cz, floor + 1.0, 5.4, 2.4, prefer);
     }
+    _v3Center = f.toWorld(cx, cz, floor + 0.5);
+    _v3NoteFrame();
     c.game.zoom(1);
     _phase = 6;
     _at = _clock;

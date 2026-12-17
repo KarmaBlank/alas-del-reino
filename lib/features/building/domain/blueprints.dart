@@ -232,7 +232,7 @@ class PlanSeat {
         for (var i = 0; i <= w; i++) groundAt(ox + i * c, oz + j * c),
     ];
     final low = List.filled(w * d, 0.0);
-    var top = -double.infinity, bottom = double.infinity;
+    var top = -double.infinity;
     for (var j = 0; j < d; j++) {
       for (var i = 0; i < w; i++) {
         final g = [
@@ -245,7 +245,6 @@ class PlanSeat {
         final lo = g.reduce(math.min), hi = g.reduce(math.max);
         low[j * w + i] = lo;
         top = math.max(top, hi);
-        bottom = math.min(bottom, lo);
       }
     }
     final footing = bp.earthy ? earthFoundation : foundation;
@@ -279,7 +278,10 @@ class PlanSeat {
         out.add((type: footing, x: x, z: z, h: (level - m) * l, yaw: 0));
       }
     }
-    var steep = blocksFor(bottom) > maxFoundation;
+    // Muy desnivelado: solo si alguna celda con piso a ras pide más
+    // cimiento del que hay. Un plano sin piso a ras (sobre pilares,
+    // `construccion_v3.md` §4) no: ahí decide el apoyo.
+    var steep = cells.any((k) => blocksFor(low[k]) > maxFoundation);
     // Escalón de entrada: una escalera afuera de cada puerta que quede
     // alta sobre el suelo de afuera (el paso del viajero es 0,22).
     for (final e in doorsOf(out.sublist(0, base), w, d, ox, oz, floor)) {
