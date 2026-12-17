@@ -10,7 +10,10 @@ import 'package:alas_del_reino/features/building/domain/blueprints.dart';
 import 'package:alas_del_reino/features/building/domain/build_grid.dart';
 import 'package:alas_del_reino/features/building/domain/build_state.dart';
 import 'package:alas_del_reino/features/building/domain/build_support.dart';
+import 'package:alas_del_reino/features/building/domain/build_authority.dart';
 import 'package:alas_del_reino/features/building/domain/pieces.dart';
+import 'package:alas_del_reino/features/building/domain/pillar_depth.dart';
+import 'package:alas_del_reino/features/building/data/wall_hole_meshes.dart';
 import 'package:alas_del_reino/features/building/domain/walk_surfaces.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -436,6 +439,62 @@ void main() {
       expect(deck.where((p) => !t.supported(p.id)), isEmpty);
       // La 4.ª celda hacia afuera (j = 4) no tiene apoyo.
       expect(t.candidate(cell(Pieces.suelo, 1, 4, 1)), lessThanOrEqualTo(0));
+    });
+
+    test('el pilar es una pieza que baja justo hasta el terreno', () {
+      // Ladera: el asiento pone a cada pilar lo que le falta hasta el
+      // suelo; la máscara lo guarda y la malla llega ahí, con su basa.
+      double slope(double x, double z) => -0.4 * x / c;
+      final seat = PlanSeat.seat(ObraProbe.pillarHouse, 0, 0, 0, slope);
+      var n = 0;
+      for (final (i, p) in seat.pieces.indexed) {
+        if (p.type != Pieces.pilarPiedra) continue;
+        n++;
+        final m = seat.masks[i]!;
+        expect(PieceMasks.valid(p.type, m), isTrue);
+        expect(PillarDepth.depthOf(m),
+            closeTo(p.h - slope(p.x, p.z), PillarDepth.step / 2 + 1e-9));
+        final mesh = WallHoleMeshes.build(p.type, m);
+        var low = double.infinity;
+        for (var k = 1; k < mesh.positions.length; k += 3) {
+          low = math.min(low, mesh.positions[k]);
+        }
+        // La basa, un poco hundida bajo el terreno (y no más de 0,1).
+        expect(-low - PillarDepth.depthOf(m), inInclusiveRange(0.0, 0.1));
+      }
+      expect(n, 16);
+      // Las vigas no pisan el borde de una pared.
+      final slots = [
+        for (final p in seat.pieces) rec(p.type, p.x, p.z, p.h, p.yaw).slot,
+      ].whereType<String>();
+      expect(slots.toSet().length, slots.length);
+      // Solo el pilar lleva esa máscara; una pared no la acepta como hueco
+      // fuera de regla, y la de antes (0) baja lo máximo.
+      expect(PieceMasks.variant(Pieces.pilarPiedra, 0), isFalse);
+      expect(PillarDepth.depthOf(0), PillarDepth.max);
+      expect(PillarDepth.maskFor(99), PillarDepth.maskFor(PillarDepth.max));
+      // El anfitrión guarda la máscara del pilar al construirlo.
+      final host = BuildState();
+      final authority = BuildAuthority(host, campfireAt: (_) => null);
+      final at = Vector3(4000, 11000, 5000).normalized() * 12500.0;
+      final out = authority.handle({
+        'k': 'construir',
+        'fb': {'c': buildVecJson(at), 'u': buildVecJson(at.normalized())},
+        'o': Pieces.pilarPiedra,
+        'x': c,
+        'z': c,
+        'h': 0.0,
+        'g': 0.0,
+        'm': PillarDepth.maskFor(0.5),
+        'inv': Pieces.of(Pieces.pilarPiedra)!.cost,
+        'cofres': const <String, Object>{},
+        'j': '1',
+      }, 100);
+      for (final e in out) {
+        host.apply(e, me: '1');
+      }
+      final pillar = host.pieces.values.single;
+      expect(PillarDepth.depthOf(pillar.mask), closeTo(0.5, 0.011));
     });
 
     test('2 000 piezas se calculan rápido', () {

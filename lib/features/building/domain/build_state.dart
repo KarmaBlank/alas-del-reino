@@ -11,6 +11,7 @@ import 'blueprints.dart';
 import 'build_grid.dart';
 import 'build_support.dart';
 import 'pieces.dart';
+import 'pillar_depth.dart';
 import 'plants.dart';
 import 'wall_holes.dart';
 
@@ -677,7 +678,7 @@ class BuildState {
           born: now,
           free: c['l'] == true,
           tilt: _tilt(c['n']),
-          mask: WallHoles.why(c['o'] as String, _int(c['m'] ?? 0)) == null
+          mask: PieceMasks.valid(c['o'] as String, _int(c['m'] ?? 0))
               ? _int(c['m'] ?? 0)
               : 0,
         );

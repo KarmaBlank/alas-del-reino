@@ -213,7 +213,8 @@ abstract final class ObraProbe {
   );
 
   /// v3 (`construccion_v3.md` §11, etapa 1): una casa de 3 × 3 celdas
-  /// sobre 16 pilares de piedra, con el piso a un nivel y paredes en tres
+  /// sobre 16 pilares de piedra (cada uno baja entero hasta el terreno) y
+  /// vigas de capitel a capitel, con el piso a un nivel y paredes en tres
   /// lados (el frente, −z, abierto para ver adentro). En una ladera, los
   /// pilares bajan hasta el terreno.
   static final Blueprint pillarHouse = Blueprint(
@@ -229,6 +230,16 @@ abstract final class ObraProbe {
         for (var j = 0; j < 3; j++)
           (type: Pieces.suelo, x: (i + 0.5) * c, z: (j + 0.5) * c, h: l,
               yaw: 0.0),
+      // Vigas bajo el piso, de capitel a capitel (donde no hay pared: la
+      // pared ya ocupa su borde).
+      for (var i = 0; i < 3; i++)
+        for (var j = 0; j < 3; j++)
+          (type: Pieces.vigaMadera, x: (i + 0.5) * c, z: j * c, h: l,
+              yaw: 0.0),
+      for (var i = 1; i < 3; i++)
+        for (var j = 0; j < 3; j++)
+          (type: Pieces.vigaMadera, x: i * c, z: (j + 0.5) * c, h: l,
+              yaw: math.pi / 2),
       for (var i = 0; i < 3; i++)
         (type: Pieces.pared, x: (i + 0.5) * c, z: 3 * c, h: l, yaw: 0.0),
       for (final x in [0.0, 3 * c])
@@ -288,6 +299,10 @@ abstract final class ObraProbe {
         (type: Pieces.faldon45Tejas, x: (i + 0.5) * c, z: 2.5 * c, h: 0.0,
             yaw: s),
       ],
+      // Pisos bajo las diagonales: sin ellos quedan sueltas en la loma.
+      for (final (i, j) in [(3, 0), (4, 1)])
+        (type: Pieces.suelo, x: (i + 0.5) * c, z: (j + 0.5) * c, h: 0.0,
+            yaw: 0.0),
       (type: Pieces.paredDiagonal, x: 3.5 * c, z: 0.5 * c, h: 0.0,
           yaw: math.pi / 4),
       (type: Pieces.paredDiagonalPiedra, x: 4.5 * c, z: 1.5 * c, h: 0.0,

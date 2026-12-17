@@ -46,6 +46,7 @@ import '../domain/build_materials.dart';
 import '../domain/build_state.dart';
 import '../../creatures/domain/gear.dart';
 import '../domain/pieces.dart';
+import '../domain/pillar_depth.dart';
 import '../domain/plants.dart';
 import '../domain/stable_help.dart';
 import '../domain/travel.dart';
@@ -1890,8 +1891,9 @@ class BuildingController implements ChestHost {
     }
     if (carried) {
       v.putCarried(b.id, s.piece.id, rec, shadow: s.shadow, born: s.born);
-    } else if (WallHoles.holes(s.piece.mask) != 0) {
-      // Pared con huecos (`construccion_v3.md` §5): la capa de su variante.
+    } else if (PieceMasks.variant(s.piece.type, s.piece.mask)) {
+      // Pared con huecos (`construccion_v3.md` §5) o pilar a la medida del
+      // terreno (§2.1): la capa de su variante.
       v.putVariant(s.piece.id, s.piece.type, s.piece.mask, rec,
           shadow: s.shadow, born: s.born);
     } else {

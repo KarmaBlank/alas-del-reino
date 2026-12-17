@@ -110,6 +110,11 @@ Medidas en celdas (0,7 u) y niveles (0,735 u).
   niveles, como el viejo zócalo de 0,15 u pero más hondo): en una ladera
   la casa queda sobre pilares que llegan al suelo. Son lo único que
   «toca el terreno» y apoya (§4).
+- El pilar es **una sola pieza** (basa, fuste continuo y capitel), no
+  una pila de bloques: baja **justo** lo que hay del pie al terreno
+  (máscara de la pieza, de a 0,02 u, hasta 2 niveles + 0,2), con la basa
+  medio hundida en el suelo. Lo mide quien lo pone (el martillo o el
+  asiento del plano) y viaja con la pieza (coop y guardado).
 
 ### 2.2 Materiales del kit
 
@@ -453,6 +458,29 @@ FPS y memoria medidos, commit en la rama `obra-v3`.
      longitud), cada lugar y rumbo probado con su motivo y, de cada pieza
      en el aire, su tipo, lugar, pie, el suelo del juego y el suelo sin
      voxels (las v3 lo anotan igual en `v3.txt`).
+   - **4.ª corrida (802633d, 2026-12-17):** la obra de prueba arma (37
+     bien); v3_pilares arma pero se ve como pila de cubos con pilares
+     cortos en el aire; las otras v3 fallan. Causas y arreglos:
+     - La comprobación de la 4.ª celda del balcón corría en todas las
+       vistas v3 y tiraba una excepción en v3_techo45 y v3_ventanas; la
+       fase quedaba en 5 y la prueba volvía a armar encima, cuadro a
+       cuadro (las líneas repetidas y «Choca con otro andamio»). Ahora
+       solo corre en el balcón, `_v3Build` va una sola vez (una excepción
+       se anota como FALLA y se sigue) y una vista que falla quita su
+       andamio y sus piezas.
+     - Faltaban materiales: el kit de `--prueba` no alcanzaba (balcón
+       «sin piezas», techo con 2 y ventanas con 3). La prueba le da al
+       viajero lo que pide cada plano antes de armarlo, y la línea de
+       cada vista anota también cuántas pendientes quedaron sin construir.
+     - El pilar (§2.1) era 6 bloques con rendijas y bajaba siempre 2
+       niveles: ahora es **una pieza** (basa medio hundida, fuste
+       continuo, capitel) que baja **justo hasta el terreno**: el asiento
+       del plano y el martillo guardan lo que baja en la máscara de la
+       pieza (`PillarDepth`, de a 0,02 u; 0 = pilares de antes, bajan el
+       máximo), la vista lo dibuja como variante y choca entero. La casa
+       sobre pilares lleva vigas de capitel a capitel bajo el piso (donde
+       no hay pared) y la casa del techo a 45° pisos bajo las paredes
+       diagonales.
 2. **Kit de formas y materiales.**
    - **2a (hecho):** fantasma **ámbar** al borde del voladizo (con apoyo,
      sin estar sobre algo firme, y una celda más de costado ya no

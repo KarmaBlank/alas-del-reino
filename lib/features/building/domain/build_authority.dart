@@ -8,6 +8,7 @@ import 'base_grid.dart';
 import 'blueprints.dart';
 import 'build_state.dart';
 import 'pieces.dart';
+import 'pillar_depth.dart';
 import 'plants.dart';
 import 'wall_holes.dart';
 
@@ -444,7 +445,7 @@ class BuildAuthority {
     emit({
       'k': 'construida',
       'i': _newId(),
-      if (mask != 0 && WallHoles.why(req['o'] as String? ?? '', mask) == null)
+      if (mask != 0 && PieceMasks.valid(req['o'] as String? ?? '', mask))
         'm': mask,
       'b': base,
       'o': req['o'],

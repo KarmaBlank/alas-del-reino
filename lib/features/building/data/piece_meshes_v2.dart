@@ -1149,29 +1149,57 @@ const v3Sink = 2 * _h2;
 
 /// Pilar de piedra: piedras apiladas con un capitel tallado; baja hasta
 /// 2 niveles bajo su pie (lo que queda bajo el terreno no se ve).
-void _v3Pillar(MeshBuilder b) {
-  const w = 0.062;
-  final rows = 6;
-  final dy = (_h2 + v3Sink - 0.03) / rows;
-  for (var k = 0; k < rows; k++) {
-    final y0 = -v3Sink + k * dy;
-    // Cada hilera un poco girada: se lee como piedras, no como un tubo.
-    final t = k.isEven ? 0.0 : 0.008;
-    PieceMeshes._rough(
-      b,
-      Vector3(-w - t, y0 + 0.002, -w + t),
-      Vector3(w - t, y0 + dy - 0.002, w + t),
-      PieceMeshes._stone * (0.8 + 0.2 * _v2Hash(k, 91)),
-      SurfaceMark.stone,
-      900 + k,
-      jitter: 0.12,
-    );
-  }
+/// El pilar de piedra con [depth] (unidades de modelo) bajo su pie hasta
+/// el terreno: una sola pieza (`construccion_v3.md` §2.1). Basa ancha
+/// hundida en el suelo, fuste de sillar continuo (sin rendijas: no es una
+/// pila de bloques) y capitel bajo el piso.
+MeshArrays v3PillarModel(double depth) {
+  final b = MeshBuilder();
+  _v3Pillar(b, depth);
+  return b.build();
+}
+
+void _v3Pillar(MeshBuilder b, [double depth = v3Sink]) {
+  const w = 0.058;
+  // La basa: medio hundida (0,04) en el terreno.
+  final foot = -depth;
+  PieceMeshes._rough(
+    b,
+    Vector3(-w - 0.03, foot - 0.04, -w - 0.03),
+    Vector3(w + 0.03, foot + 0.035, w + 0.03),
+    PieceMeshes._stone * 0.82,
+    SurfaceMark.stone,
+    901,
+    jitter: 0.06,
+  );
   PieceMeshes.box(
     b,
-    Vector3(-w - 0.012, _h2 - 0.03, -w - 0.012),
-    Vector3(w + 0.012, _h2, w + 0.012),
-    _ashlar * 0.9,
+    Vector3(-w - 0.015, foot + 0.035, -w - 0.015),
+    Vector3(w + 0.015, foot + 0.055, w + 0.015),
+    _ashlar * 0.86,
+    SurfaceMark.stone,
+  );
+  // El fuste, de una pieza.
+  PieceMeshes.box(
+    b,
+    Vector3(-w, foot + 0.055, -w),
+    Vector3(w, _h2 - 0.035, w),
+    _ashlar * 0.95,
+    SurfaceMark.stone,
+  );
+  // El capitel: dos losas, la de arriba más ancha, a ras del piso.
+  PieceMeshes.box(
+    b,
+    Vector3(-w - 0.012, _h2 - 0.035, -w - 0.012),
+    Vector3(w + 0.012, _h2 - 0.018, w + 0.012),
+    _ashlar * 0.88,
+    SurfaceMark.stone,
+  );
+  PieceMeshes.box(
+    b,
+    Vector3(-w - 0.028, _h2 - 0.018, -w - 0.028),
+    Vector3(w + 0.028, _h2, w + 0.028),
+    _ashlar * 0.84,
     SurfaceMark.stone,
   );
 }

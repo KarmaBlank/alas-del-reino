@@ -6,6 +6,7 @@ import 'package:vector_math/vector_math.dart';
 import '../../scenery/data/mesh_arrays.dart';
 import '../domain/base_grid.dart';
 import '../domain/pieces.dart';
+import '../domain/pillar_depth.dart';
 import '../domain/wall_holes.dart';
 import 'piece_meshes.dart';
 
@@ -29,6 +30,11 @@ abstract final class WallHoleMeshes {
 
   /// En unidades de modelo.
   static MeshArrays model(String type, int mask) {
+    // El pilar a la medida del terreno (§2.1 v3).
+    if (PillarDepth.applies(type)) {
+      final s = Pieces.of(type)?.scale ?? 1;
+      return v3PillarModel(PillarDepth.depthOf(mask) / s);
+    }
     final base = PieceMeshes.model(type);
     final holes = WallHoles.holes(mask);
     if (holes == 0) return base;

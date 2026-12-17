@@ -9,6 +9,7 @@ import '../domain/base_grid.dart';
 import '../domain/build_grid.dart';
 import '../domain/build_state.dart';
 import '../domain/pieces.dart';
+import '../domain/pillar_depth.dart';
 import '../domain/plants.dart';
 import '../domain/walk_surfaces.dart';
 import '../domain/wall_holes.dart';
@@ -483,6 +484,13 @@ abstract final class PieceRecords {
           }
         case _ when d.walk == WalkShape.stair:
           break; // se pisa (rampa)
+        case Pieces.pilarPiedra:
+          // De la basa (en el terreno) al capitel (§2.1 v3).
+          final down = PillarDepth.depthOf(p.mask) / k;
+          final top = d.modelHeight;
+          capsule(p, 0, 0, (top - down) / 2, d.modelRadius,
+              ((top + down) / 2 - d.modelRadius).clamp(0.0, 2.0),
+              vertical: true);
         case _ when d.layer == CellLayer.diagonal:
           // Pared diagonal (v3): a lo largo de su x, de esquina a esquina.
           for (var y = 0.09; y < d.modelHeight; y += 0.18) {

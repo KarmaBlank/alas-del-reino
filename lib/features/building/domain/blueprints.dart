@@ -5,7 +5,7 @@ import 'build_grid.dart';
 import 'build_state.dart';
 import 'build_support.dart';
 import 'pieces.dart';
-import 'wall_holes.dart';
+import 'pillar_depth.dart';
 
 /// Una pieza de un plano: tipo y dónde va, en el marco de la base y
 /// relativa a la esquina del plano (`construccion.md` §9).
@@ -243,10 +243,15 @@ class Blueprint {
 /// grilla del piso, las piezas (los caminos pegados al suelo y, al final,
 /// los bloques de cimiento) y por qué no va, si no va. Dart puro.
 class PlanSeat {
-  const PlanSeat(this.level, this.pieces, this.foundations, this.why);
+  const PlanSeat(this.level, this.pieces, this.foundations, this.why,
+      {this.masks = const {}});
 
   final int level;
   final List<PlanPiece> pieces;
+
+  /// Máscaras por índice de [pieces] que pone el asiento: lo que baja cada
+  /// pilar hasta el terreno ([PillarDepth]).
+  final Map<int, int> masks;
 
   /// Cuántas de [pieces], al final, agrega el asiento (cimiento y
   /// escalones de entrada).
@@ -394,7 +399,13 @@ class PlanSeat {
       _berm(out, out.sublist(0, base), w, d, ox, oz, level, groundAt);
     }
     final why = steep ? 'Muy desnivelado: busca un lugar más plano' : null;
-    return PlanSeat(level, out, out.length - base, why);
+    // Cada pilar baja justo hasta el terreno (§2.1 v3).
+    final masks = <int, int>{
+      for (final (i, p) in out.indexed)
+        if (PillarDepth.applies(p.type))
+          i: PillarDepth.maskFor(p.h - groundAt(p.x, p.z)),
+    };
+    return PlanSeat(level, out, out.length - base, why, masks: masks);
   }
 
   /// El terraplén de una casa de tierra (§9.2): en cada celda de afuera
@@ -569,7 +580,7 @@ class Scaffold {
   static int maskOf(String type, List e) {
     if (e.length < 6 || e[5] is! num) return 0;
     final m = (e[5] as num).toInt();
-    return WallHoles.why(type, m) == null ? m : 0;
+    return PieceMasks.valid(type, m) ? m : 0;
   }
 
   /// Las máscaras de una lista de filas, por índice.

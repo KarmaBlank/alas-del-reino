@@ -163,7 +163,17 @@ class _ObraProbeRun {
       case 5:
         // v3: la cámara ya mira hacia afuera; se proyecta y se construye.
         if (_clock - _at < 1.5) return;
-        _v3Build();
+        // Una sola vez: si algo falla adentro se anota y se sigue (antes
+        // una excepción dejaba la fase en 5 y se volvía a armar encima,
+        // cuadro a cuadro, hasta chocar con su propio andamio).
+        try {
+          _v3Build();
+        } catch (e) {
+          _v3Lines.add('FALLA ${_v3Views[_v3]}: la prueba se cortó · $e');
+          _write('v3.txt', '${_v3Lines.join('\n')}\n');
+          _v3Clear();
+          _v3 + 1 < _v3Views.length ? _v3Start(_v3 + 1) : _finish();
+        }
       case 6:
         final t = _clock - _at;
         if (t > 1.5 && t <= 3.5) {
@@ -390,7 +400,10 @@ class _ObraProbeRun {
       c._hammer.plan = null;
       if (copied != null) bp = copied;
     }
+    _v3Stock(bp);
+    _v3Scaffold = null;
     final why = c._hammer.buildPlanAhead(bp, search: true);
+    if (why == null) _v3Scaffold = c._hammer.testScaffold;
     if (copyNote != null) _v3Lines.add(copyNote);
     final base = c._hammer.testBase;
     final b = base == null ? null : c._state.bases[base];
@@ -405,14 +418,17 @@ class _ObraProbeRun {
           '${_where(c._pos)})');
       _v3Lines.addAll(c._hammer.searchLog.map((l) => '  $l'));
       _write('v3.txt', '${_v3Lines.join('\n')}\n');
+      _v3Clear();
       _v3 + 1 < _v3Views.length ? _v3Start(_v3 + 1) : _finish();
       return;
     }
     final f = b.frame;
     final sup = c._state.supportOf(b.id);
     final loose = made.where((p) => !(sup?.supported(p.id) ?? true)).length;
-    _v3Lines.add('${loose == 0 ? 'BIEN' : 'FALLA'} $name: ${made.length} '
-        'piezas, $loose sin apoyo (rumbo +${c._hammer.lastHeading * 45}°)');
+    final left = c._state.scaffolds[_v3Scaffold]?.pending.length ?? 0;
+    _v3Lines.add('${loose == 0 && left == 0 ? 'BIEN' : 'FALLA'} $name: '
+        '${made.length} piezas, $loose sin apoyo, $left sin construir '
+        '(rumbo +${c._hammer.lastHeading * 45}°)');
     double gapOf(PieceRecord p) => p.h - c._terrainH(f, p.x, p.z);
     if (_v3 == 4) {
       // La copia trae los huecos de cada pared.
@@ -474,8 +490,19 @@ class _ObraProbeRun {
         _v3Lines.add('  pilares: ${gaps.length}, del pie al terreno de '
             '${gaps.first.toStringAsFixed(2)} a ${gaps.last.toStringAsFixed(2)} '
             'u (se hunden hasta ${(2 * BuildGrid.level + 0.2).toStringAsFixed(2)})');
+        // Cada pilar es una pieza que baja justo hasta el terreno (§2.1):
+        // lo que baja contra el hueco de verdad.
+        var worst = 0.0;
+        for (final p in made) {
+          if (p.type != Pieces.pilarPiedra) continue;
+          final off = (PillarDepth.depthOf(p.mask) - gapOf(p)).abs();
+          worst = math.max(worst, p.mask == 0 ? double.infinity : off);
+        }
+        _v3Lines.add('  ${worst < 0.05 ? 'BIEN' : 'FALLA'} pilares de una '
+            'pieza hasta el suelo: el que más erra, por '
+            '${worst.isFinite ? worst.toStringAsFixed(3) : 'sin medir'} u');
       }
-    } else {
+    } else if (_v3 == 1) {
       // La 4.ª celda del balcón: un piso más allá del último, hacia
       // afuera de la pared (§4: la madera sale 3).
       final wall = made.firstWhere((p) => p.type == Pieces.zocaloPiedra);
@@ -543,6 +570,51 @@ class _ObraProbeRun {
     _fpsSum = 0;
     _fpsN = 0;
     _worst = 0;
+  }
+
+  /// El andamio de la vista v3 en curso (para limpiarlo si falla).
+  int? _v3Scaffold;
+
+  /// Le da al viajero lo que pide el plano [bp] (y su cimiento) de sobra:
+  /// la prueba mide la obra, no el inventario (con lo justo, el balcón no
+  /// tenía piedra y el techo armaba 2 piezas).
+  void _v3Stock(Blueprint bp) {
+    final inv = c.inventory;
+    final need = Blueprint.costOf(bp.pieces);
+    for (final e in Pieces.of(PlanSeat.foundation)!.cost.entries) {
+      need[e.key] = (need[e.key] ?? 0) + e.value * 24;
+    }
+    final short = <String>[];
+    for (final e in need.entries) {
+      final want = e.value * 2 + 10;
+      final have = inv.count(e.key);
+      if (have >= want) continue;
+      final lost = inv.add(e.key, want - have);
+      if (lost > 0) short.add('$lost ${e.key}');
+    }
+    if (short.isNotEmpty) {
+      _v3Lines.add('  (la mochila no tuvo lugar para ${short.join(', ')})');
+    }
+  }
+
+  /// Lo que dejó una vista v3 que falló: su andamio y sus piezas (de
+  /// arriba abajo), para que no estorben a la siguiente («Choca con otro
+  /// andamio»).
+  void _v3Clear() {
+    final sc = _v3Scaffold;
+    if (sc != null && c._state.scaffolds.containsKey(sc)) {
+      c._request({'k': 'quitar_andamio', 'i': sc});
+    }
+    for (var pass = 0; pass < 6; pass++) {
+      final left = [
+        for (final p in c._state.pieces.values)
+          if (!_before.contains(p.id)) p,
+      ]..sort((a, b) => b.h.compareTo(a.h));
+      if (left.isEmpty) break;
+      for (final p in left) {
+        c._request({'k': 'desarmar', 'i': p.id});
+      }
+    }
   }
 
   void _finish() {

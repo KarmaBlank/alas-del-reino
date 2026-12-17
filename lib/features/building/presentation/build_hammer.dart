@@ -13,6 +13,7 @@ class _HammerAim {
     required this.foundAt,
     this.pending,
     this.plan,
+    this.planMasks = const {},
     this.weak = false,
     this.hit,
     this.point,
@@ -45,6 +46,9 @@ class _HammerAim {
 
   /// Con un plano en la mano: sus piezas donde caerían (§9.2).
   final List<PlanPiece>? plan;
+
+  /// Las máscaras que puso el asiento (lo que baja cada pilar).
+  final Map<int, int> planMasks;
 
   bool get ok => why == null;
 
@@ -701,6 +705,7 @@ class _Hammer {
       piece: null,
       foundAt: foundAt,
       plan: fit.seat.pieces,
+      planMasks: fit.seat.masks,
     );
   }
 
@@ -776,7 +781,7 @@ class _Hammer {
       'nombre': bp.name,
       'p': [
         for (final (i, p) in a.plan!.indexed)
-          Scaffold.row(p, bp.masks[i] ?? 0),
+          Scaffold.row(p, a.planMasks[i] ?? bp.masks[i] ?? 0),
       ],
     });
     painting = false;
@@ -1029,6 +1034,10 @@ class _Hammer {
       'z': a.place.z,
       'h': a.place.h,
       'g': a.place.yaw,
+      // El pilar baja justo hasta el terreno (§2.1 v3).
+      if (PillarDepth.applies(def.id))
+        'm': PillarDepth.maskFor(
+            a.place.h - _groundH(a.frame, a.place.x, a.place.z)),
       if (a.place.free) 'l': true,
       if (a.tilt != null) 'n': [a.tilt!.$1, a.tilt!.$2],
       'reemplaza': ?replace?.id,
