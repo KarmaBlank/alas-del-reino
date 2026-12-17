@@ -432,6 +432,19 @@ FPS y memoria medidos, commit en la rama `obra-v3`.
      planos de la prueba alrededor del inicio de la semilla 42 (la del
      dueño) y de la 7, mirando a 8 rumbos, con el terreno de
      `TerrainSampler`.
+   - **3.ª corrida (2026-12-17), sigue «8 piezas» en el juego:**
+     `--prueba-obra` corre aislado (APPDATA nuevo: primer mundo, semilla
+     42, viajero en el inicio de `WorldGame.startPoint`), igual que el
+     test; la diferencia que queda es el suelo: el juego lee el terreno
+     de voxels (cuevas, bocas con rampas, lo picado) y el test el de
+     `TerrainSampler`. Ahora: la cuenta del apoyo del plano es una sola
+     (`PlanSeat.looseOf`, la usan el martillo y el test); si donde está
+     el viajero no cabe en ningún rumbo, la prueba prueba 16 lugares
+     alrededor (a 8 y 16 u) y se para en el primero que sirve; y
+     `prueba_obra.txt` anota semilla, lugar del viajero (latitud,
+     longitud), cada lugar y rumbo probado con su motivo y, de cada pieza
+     en el aire, su tipo, lugar, pie, el suelo del juego y el suelo sin
+     voxels (las v3 lo anotan igual en `v3.txt`).
 2. **Kit de formas y materiales.**
    - **2a (hecho):** fantasma **ámbar** al borde del voladizo (con apoyo,
      sin estar sobre algo firme, y una celda más de costado ya no

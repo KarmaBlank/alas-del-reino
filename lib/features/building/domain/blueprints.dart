@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'base_grid.dart';
 import 'build_grid.dart';
+import 'build_state.dart';
+import 'build_support.dart';
 import 'pieces.dart';
 import 'wall_holes.dart';
 
@@ -283,6 +285,26 @@ class PlanSeat {
       final g = groundAt(x, z);
       return g >= floor - maxFoundation * l - gap ? math.max(g, floor) : g;
     };
+  }
+
+  /// Lo que del asiento [seat] quedaría en el aire (`construccion_v3.md`
+  /// §4), con lo que ya hay en la obra [existing]: lo que mira el martillo
+  /// antes de proyectar (y el test del terreno real).
+  static List<PieceRecord> looseOf(
+      PlanSeat seat, double Function(double x, double z) groundAt,
+      {int base = -1, Iterable<PieceRecord> existing = const []}) {
+    var id = -1;
+    final recs = [
+      for (final p in seat.pieces)
+        PieceRecord(id: id--, base: base, type: p.type, x: p.x, z: p.z,
+            h: p.h, yaw: p.yaw, author: '', born: 0),
+    ];
+    final sup = BuildSupport(
+        [...existing, ...recs], seatGround(groundAt, seat.level));
+    return [
+      for (final r in recs)
+        if (!sup.supported(r.id)) r,
+    ];
   }
 
   /// Asienta [bp] girado [quarter] con la esquina en (ox, oz). [groundAt]

@@ -86,6 +86,7 @@ class _Hammer {
     vm.Vector3 at,
     bool wet,
     int loose,
+    List<String> looseWhat,
   })? _fit;
 
   /// La última dirección horizontal de la mirada (por si miras recto
@@ -560,7 +561,7 @@ class _Hammer {
   /// Con un plano a pie (§9.2): delante del viajero, con el borde cercano
   /// a `PlanAnchor.gap`, en la grilla de la obra donde cae su centro.
   _HammerAim? _aimPlanAhead(Blueprint bp) {
-    final me = c._pos;
+    final me = _meOverride ?? c._pos;
     final up = me.normalized();
     final f = _aheadOverride?.clone() ?? c._cameraForward();
     f.sub(up * f.dot(up));
@@ -619,18 +620,30 @@ class _Hammer {
       }
       // Apoyo (`construccion_v3.md` §4): el plano entero, con lo que ya
       // hay en la obra; lo que quedaría en el aire no se proyecta.
-      var id = -1;
-      final recs = [
-        for (final p in seat.pieces)
-          PieceRecord(id: id--, base: base?.id ?? -1, type: p.type, x: p.x,
-              z: p.z, h: p.h, yaw: p.yaw, author: '', born: 0),
+      final looseRecs = PlanSeat.looseOf(seat, groundAt,
+          base: base?.id ?? -1,
+          existing: base == null ? const [] : c._state.piecesOf(base.id));
+      final loose = looseRecs.length;
+      // Para el diagnóstico de la prueba: cada suelta con el suelo del
+      // juego y el del terreno sin voxels (`TerrainSampler`).
+      final sampler = c.game.flightWorld.sampler;
+      double natural(double x, double z) {
+        final d = frame.toWorld(x, z).normalized();
+        final e = sampler.elevation(d.x, d.y, d.z);
+        final r = sampler.config.radius + e * sampler.config.maxElevation;
+        return frame.toLocal(d * r).h;
+      }
+
+      final looseWhat = [
+        for (final r in looseRecs.take(12))
+          '${r.type} x ${r.x.toStringAsFixed(2)} z ${r.z.toStringAsFixed(2)} '
+              'pie ${r.h.toStringAsFixed(2)} suelo '
+              '${groundAt(r.x, r.z).toStringAsFixed(2)} (sin voxels '
+              '${natural(r.x, r.z).toStringAsFixed(2)})',
       ];
-      final sup = BuildSupport(
-          [if (base != null) ...c._state.piecesOf(base.id), ...recs],
-          PlanSeat.seatGround(groundAt, seat.level));
-      final loose = recs.where((r) => !sup.supported(r.id)).length;
       _fit = (
         loose: loose,
+        looseWhat: looseWhat,
         seat: seat,
         clashes: base == null
             ? const <({int index, String why})>[]
@@ -879,19 +892,31 @@ class _Hammer {
   /// Rumbo forzado para el plano delante (la búsqueda de la prueba).
   vm.Vector3? _aheadOverride;
 
+  /// Desde dónde se proyecta el plano delante (la prueba prueba otros
+  /// lugares); null: el viajero.
+  vm.Vector3? _meOverride;
+
+  /// Lo que pasó en cada rumbo de la última búsqueda (diagnóstico de la
+  /// prueba de obra).
+  final List<String> searchLog = [];
+
   /// Proyecta [bp] delante del viajero, como con el plano en la mano, y lo
   /// construye entero con lo que alcance (la obra de prueba, §7.2, y la
   /// casa de `--prueba-obra`, §16). null si quedó proyectado; si no, por
   /// qué. Deja su base en [testBase].
-  String? buildPlanAhead(Blueprint bp, {bool search = false}) {
+  String? buildPlanAhead(Blueprint bp,
+      {bool search = false, vm.Vector3? from}) {
     final turn = planTurn;
     planTurn = 0;
+    searchLog.clear();
+    _meOverride = from;
     // Con [search] (la prueba de obra), si delante no se puede, prueba
     // los otros 7 rumbos de a 45°: el terreno de verdad suele tener
     // barrancos de un lado (`construccion_v3.md` §11).
-    final up = c._pos.normalized();
+    final me = from ?? c._pos;
+    final up = me.normalized();
     final cam = c._cameraForward()..sub(up * c._cameraForward().dot(up));
-    if (cam.length2 < 1e-6) cam.setFrom(BaseFrame(c._pos, up).east);
+    if (cam.length2 < 1e-6) cam.setFrom(BaseFrame(me, up).east);
     cam.normalize();
     final side = up.cross(cam)..normalize();
     _HammerAim? a;
@@ -908,8 +933,12 @@ class _Hammer {
         break;
       }
       first ??= got?.why ?? 'Mira hacia tierra firme';
+      final fit = _fit;
+      searchLog.add('rumbo +${k * 45}°: ${got?.why ?? 'sin tierra'}'
+          '${fit != null && fit.loose > 0 ? '\n    ${fit.looseWhat.join('\n    ')}' : ''}');
     }
     _aheadOverride = null;
+    _meOverride = null;
     planTurn = turn;
     if (a == null) return first;
     final before = c._state.scaffolds.keys.toSet();

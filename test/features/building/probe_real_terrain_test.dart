@@ -3,8 +3,6 @@ import 'dart:math' as math;
 import 'package:alas_del_reino/features/building/data/obra_probe.dart';
 import 'package:alas_del_reino/features/building/domain/base_grid.dart';
 import 'package:alas_del_reino/features/building/domain/blueprints.dart';
-import 'package:alas_del_reino/features/building/domain/build_state.dart';
-import 'package:alas_del_reino/features/building/domain/build_support.dart';
 import 'package:alas_del_reino/features/guide/data/practice_site.dart';
 import 'package:alas_del_reino/features/planet/domain/planet_config.dart';
 import 'package:alas_del_reino/features/planet/domain/terrain_sampler.dart';
@@ -14,7 +12,10 @@ import 'package:vector_math/vector_math.dart';
 
 /// Los planos de `--prueba-obra` en el terreno de verdad
 /// (`construccion_v3.md` §11): alrededor del punto de inicio de la
-/// semilla del primer mundo (42, la del juego del dueño) y de la 7,
+/// semilla del primer mundo (42: `--prueba-obra` corre aislado, con un
+/// APPDATA nuevo, y el primer mundo es `WorldList.firstSeed`; el viajero
+/// aparece en `PracticeSite.startOf`, la cuenta de `WorldGame.startPoint`
+/// sin voxels) y de la 7,
 /// mirando a 8 rumbos, la obra de prueba delante y los de v3 a 13 u. Como
 /// el martillo (`buildPlanAhead(search: true)`): en algún rumbo el asiento
 /// no avisa nada y el apoyo del plano no deja piezas en el aire. (En la
@@ -60,15 +61,8 @@ void main() {
             first ??= seat.why;
             continue;
           }
-          var id = 0;
-          final recs = [
-            for (final p in seat.pieces)
-              PieceRecord(id: id++, base: 1, type: p.type, x: p.x, z: p.z,
-                  h: p.h, yaw: p.yaw, author: '', born: 0),
-          ];
-          final sup =
-              BuildSupport(recs, PlanSeat.seatGround(groundAt, seat.level));
-          final loose = recs.where((r) => !sup.supported(r.id)).length;
+          // La misma cuenta que el martillo (`_aimPlan`).
+          final loose = PlanSeat.looseOf(seat, groundAt).length;
           if (loose == 0) return null;
           first ??= '$loose sin apoyo';
         }

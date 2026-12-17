@@ -43,6 +43,20 @@ class _ObraProbeRun {
 
   String get _dir => BuildingController.probeDir ?? Directory.current.path;
 
+  /// Dónde y cómo se armó la obra de prueba (va al final de
+  /// `prueba_obra.txt`).
+  String _yardNote = '';
+
+  /// Un punto como latitud y longitud (grados) y su alto sobre el radio.
+  String _where(vm.Vector3 p) {
+    final d = p.normalized();
+    final lat = math.asin(d.y.clamp(-1.0, 1.0)) * 180 / math.pi;
+    final lon = math.atan2(d.z, d.x) * 180 / math.pi;
+    return 'lat ${lat.toStringAsFixed(4)}°, lon ${lon.toStringAsFixed(4)}° '
+        '(${p.x.toStringAsFixed(1)}, ${p.y.toStringAsFixed(1)}, '
+        '${p.z.toStringAsFixed(1)})';
+  }
+
   void tick(double dt) {
     _clock += dt;
     switch (_phase) {
@@ -53,13 +67,48 @@ class _ObraProbeRun {
             c.game.localState.rider.mode != MotionMode.grounded) {
           return;
         }
-        final why = c._hammer.buildTestYard();
+        // Donde está el viajero; si no cabe en ningún rumbo, en lugares
+        // de alrededor (a 8 y 16 u): el terreno de verdad (voxels, cuevas)
+        // puede tener un barranco justo ahí.
+        final log = <String>[];
+        final here = c._pos.clone();
+        String? why;
+        vm.Vector3? used;
+        final spots = <vm.Vector3?>[null];
+        final hf = BaseFrame(here, here.normalized());
+        for (final r in [8.0, 16.0]) {
+          for (var k = 0; k < 8; k++) {
+            final a = k * math.pi / 4;
+            final d = hf
+                .toWorld(math.cos(a) * r, math.sin(a) * r)
+                .normalized();
+            spots.add(d * c.game.flightWorld.floorRadius(d));
+          }
+        }
+        for (final spot in spots) {
+          why = c._hammer.buildPlanAhead(ObraProbe.blueprint,
+              search: true, from: spot);
+          log.add('${spot == null ? 'donde está el viajero' : _where(spot)}: '
+              '${why ?? 'BIEN (rumbo +${c._hammer.lastHeading * 45}°)'}');
+          if (why != null) {
+            log.addAll(c._hammer.searchLog.map((l) => '  $l'));
+          } else {
+            used = spot;
+            break;
+          }
+        }
+        final head = 'semilla ${c.game.planetSeed}, viajero en ${_where(here)}';
         if (why != null) {
-          _write('prueba_obra.txt', 'Prueba de obra: no se pudo armar · $why');
+          _write(
+              'prueba_obra.txt',
+              'Prueba de obra: no se pudo armar · $why\n$head\n'
+                  '${log.join('\n')}\n');
           _write('estado.txt', 'fin');
           _phase = 9;
           return;
         }
+        if (used != null) _put(used);
+        _yardNote = '$head\n${log.join('\n')}';
         _base = c._hammer.testBase;
         _phase = 1;
         _at = _clock;
@@ -78,7 +127,7 @@ class _ObraProbeRun {
                 ground: w.floorRadius,
                 push: _solids.push,
                 setDoor: (open) => _door(b, pieces, open));
-        _write('prueba_obra.txt', '$text\n');
+        _write('prueba_obra.txt', '$text\n$_yardNote\n');
         c.camp.say(text.split('\n').first);
         _phase = 2;
         _next();
@@ -335,7 +384,9 @@ class _ObraProbeRun {
     final name = _v3Views[_v3];
     if (why != null || b == null || made.isEmpty) {
       _v3Lines.add('FALLA $name: no se pudo poner «${bp.name}» · '
-          '${why ?? 'sin piezas'}');
+          '${why ?? 'sin piezas'} (semilla ${c.game.planetSeed}, viajero en '
+          '${_where(c._pos)})');
+      _v3Lines.addAll(c._hammer.searchLog.map((l) => '  $l'));
       _write('v3.txt', '${_v3Lines.join('\n')}\n');
       _v3 + 1 < _v3Views.length ? _v3Start(_v3 + 1) : _finish();
       return;
