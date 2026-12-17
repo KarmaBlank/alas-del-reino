@@ -288,6 +288,19 @@ class FacetRock {
       }
       depth = math.min(depth, sc);
     }
+    // Una losa chica cuyo centro cae adentro de un hueco grande no va: se
+    // apoyaba en la pared que el hueco se comió y quedaba como una aleta
+    // suelta en el aire. Entera o nada (cortarla en el borde del hueco
+    // dejaba astillas).
+    if (si > 0 && !recess) {
+      final big = scales.first;
+      final u = px / big - 0.5, v = py / big - 0.5, w = pz / big - 0.5;
+      final i0 = u.floor(), j0 = v.floor(), k0 = w.floor();
+      for (var c = 0; c < 8; c++) {
+        final f = _cell(0, i0 + (c & 1), j0 + ((c >> 1) & 1), k0 + (c >> 2));
+        if (f != null && f.recess && f.distance(px, py, pz) < 0) return null;
+      }
+    }
     return _Facet((px, py, pz), m, t1, t2, half1, half2, front, depth,
         recess, canyon ? math.min(lim, 0.12) : math.min(lim, 0.6),
         (gx, gy, gz));

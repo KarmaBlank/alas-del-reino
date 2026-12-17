@@ -17,8 +17,8 @@ import 'phreatic_gallery.dart';
 /// - [sample] interpola entre nodos (trilineal): lo usan el mallado y la
 ///   física (§7), así coinciden.
 class CaveChunkField {
-  CaveChunkField._(this.cx, this.cy, this.cz, this._state, this._values,
-      this._kinds, this.evaluated);
+  CaveChunkField._(this.cx, this.cy, this.cz, this._state, this._coarse,
+      this._values, this._kinds, this.evaluated);
 
   /// Arma el trozo (cx, cy, cz) con las piezas de [networks] (la región
   /// y sus vecinas: una galería puede pasar el borde).
@@ -34,12 +34,16 @@ class CaveChunkField {
     ];
     const per = bricksPerSide;
     final state = Uint8List(per * per * per);
+    // La rejilla de 4 u: la distancia en el centro de cada ladrillo
+    // (lejos de toda pieza, [CaveNetwork.far]).
+    final coarse = Float32List(per * per * per)
+      ..fillRange(0, per * per * per, CaveNetwork.far);
     final values = <int, Int8List>{};
     final kinds = <int, Uint8List>{};
     var evaluated = 0;
     if (chunkAmong.isEmpty) {
       state.fillRange(0, state.length, rock);
-      return CaveChunkField._(cx, cy, cz, state, values, kinds, 0);
+      return CaveChunkField._(cx, cy, cz, state, coarse, values, kinds, 0);
     }
     const span = brick * cell;
     const brickHalf = span / 2;
@@ -64,6 +68,7 @@ class CaveChunkField {
             continue;
           }
           final dc = _evaluate(networks, among, c.$1, c.$2, c.$3).distance;
+          coarse[index] = dc;
           evaluated++;
           if (dc > reach) {
             state[index] = rock;
@@ -102,7 +107,19 @@ class CaveChunkField {
                           sl * sub +
                           l;
                       if (far) {
-                        v[o] = sc.distance > 0 ? 127 : -127;
+                        // Una cota segura sin evaluar: la del centro menos
+                        // lo que puede cambiar hasta el nodo (|∇| ≤ 1,25).
+                        // Queda del lado bueno y a ≥ [subMargin].
+                        final ddx = i * cell - subHalf,
+                            ddy = j * cell - subHalf,
+                            ddz = l * cell - subHalf;
+                        final r = lipschitz *
+                            math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz);
+                        final dn = sc.distance > 0
+                            ? sc.distance - r
+                            : sc.distance + r;
+                        v[o] = (dn.clamp(-clampDistance, clampDistance) * quant)
+                            .round();
                         k[o] = sc.surface.index;
                         continue;
                       }
@@ -125,7 +142,8 @@ class CaveChunkField {
         }
       }
     }
-    return CaveChunkField._(cx, cy, cz, state, values, kinds, evaluated);
+    return CaveChunkField._(
+        cx, cy, cz, state, coarse, values, kinds, evaluated);
   }
 
   /// Cada pieza se evalúa sola: la primera red solo presta el orden de
@@ -146,8 +164,8 @@ class CaveChunkField {
   static const quant = 64.0, clampDistance = 127 / 64;
 
   /// Un subladrillo lejos de la pared lo está al menos esto (u): sus
-  /// nodos guardan ±el tope en vez de su distancia (el signo es el bueno y
-  /// ningún paso con cambio de signo los toca).
+  /// nodos guardan una cota segura desde el centro en vez de su distancia
+  /// (el signo es el bueno y ningún paso con cambio de signo los toca).
   static const subMargin = 1.0;
 
   /// Cota de |∇| del campo (la medida da 0,9–1,1; con margen).
@@ -157,6 +175,7 @@ class CaveChunkField {
 
   final int cx, cy, cz;
   final Uint8List _state;
+  final Float32List _coarse;
   final Map<int, Int8List> _values;
   final Map<int, Uint8List> _kinds;
 
@@ -167,7 +186,8 @@ class CaveChunkField {
   int get mixedBricks => _values.length;
 
   /// Bytes guardados (nodos, superficies y el estado de cada ladrillo).
-  int get bytes => _state.length + _values.length * brick * brick * brick * 2;
+  int get bytes =>
+      _state.length * 5 + _values.length * brick * brick * brick * 2;
 
   /// La distancia guardada en el nodo (i, j, l) del trozo (0..255 por
   /// lado); fuera de un ladrillo con nodos, ±[clampDistance].
@@ -197,6 +217,25 @@ class CaveChunkField {
     if (k == null) return GallerySurface.wall;
     return GallerySurface
         .values[k[((i % brick) * brick + j % brick) * brick + l % brick]];
+  }
+
+  /// La distancia para la física (§7), siempre con dato:
+  /// - en un ladrillo con pared, [sample];
+  /// - en uno todo roca o todo aire, una cota segura desde la rejilla de
+  ///   4 u: la distancia del centro menos (o más) lo que puede cambiar
+  ///   en medio ladrillo (sigue del lado bueno). «Roca lejos» o «aire
+  ///   lejos», nunca «sin dato» (lo que congelaba los pies en v2).
+  double distanceAt(double x, double y, double z) {
+    const span = brick * cell, per = bricksPerSide;
+    final bi = ((x - cx * chunkSize) / span).floor().clamp(0, per - 1),
+        bj = ((y - cy * chunkSize) / span).floor().clamp(0, per - 1),
+        bk = ((z - cz * chunkSize) / span).floor().clamp(0, per - 1);
+    final index = (bi * per + bj) * per + bk;
+    final s = _state[index];
+    if (s == mixed) return sample(x, y, z);
+    const slack = lipschitz * span / 2 * 1.7320508;
+    final dc = _coarse[index];
+    return s == rock ? dc - slack : dc + slack;
   }
 
   /// La distancia interpolada en (x, y, z), que debe caer en el trozo

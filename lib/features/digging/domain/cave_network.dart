@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
 import 'cave_geology.dart';
+import 'cave_shaft.dart';
+import 'cave_shaping.dart';
 import 'collapse_room.dart';
 import 'phreatic_gallery.dart';
 import 'vadose_canyon.dart';
@@ -15,24 +17,58 @@ import 'voxel_grid.dart';
 /// aire no llega, así que la distancia al alcance es una cota de abajo
 /// de la suya ([boundDistance]).
 class CavePiece {
-  CavePiece(this.kind, this.gallery, this.evaluate,
-      {required this.lateral,
+  CavePiece(this.kind, this.evaluate,
+      {required this.base,
+      required this.facets,
+      required this.axis,
+      required this.up,
+      required this.probes,
+      required this.lateral,
       required this.above,
       required this.below,
-      this.sphere}) {
-    final g = gallery;
+      this.gallery,
+      this.level,
+      this.sphere});
+
+  /// Una galería (sola, cerradura o con sala): el eje sigue su serpenteo.
+  factory CavePiece.ofGallery(
+      CavePieceKind kind,
+      PhreaticGallery g,
+      ({double distance, GallerySurface surface}) Function(
+              double x, double y, double z)
+          evaluate,
+      {required ({double distance, GallerySurface surface}) Function(
+              double x, double y, double z)
+          base,
+      required FacetRock facets,
+      required double lateral,
+      required double above,
+      required double below,
+      ({(double, double, double) c, double r})? sphere}) {
     final n = math.max(1, (g.length / boundStep).ceil());
-    axis = [
-      for (var i = 0; i <= n; i++)
-        () {
-          final a = -g.length / 2 + i * g.length / n;
-          return g.pointAt(a, g.meanderAt(a), 0);
-        }(),
-    ];
     // El serpenteo entre dos puntos se aparta de la cuerda: a lo sumo
     // amp·(k·h/2)²/2 por onda; con ondas de ≥ 18 u y h = 8, < 0,6 u.
-    a = axis.first;
-    b = axis.last;
+    return CavePiece(kind, evaluate,
+        base: base,
+        facets: facets,
+        axis: [
+          for (var i = 0; i <= n; i++)
+            () {
+              final a = -g.length / 2 + i * g.length / n;
+              return g.pointAt(a, g.meanderAt(a), 0);
+            }(),
+        ],
+        up: g.up,
+        probes: [
+          for (var a = -g.length / 2; a <= g.length / 2; a += 1)
+            g.pointAt(a, g.meanderAt(a), -1),
+        ],
+        lateral: lateral,
+        above: above,
+        below: below,
+        gallery: g,
+        level: g.ceilingLayer,
+        sphere: sphere);
   }
 
   /// Cada cuánto un punto del eje del alcance (u), y lo que se suma de
@@ -40,20 +76,34 @@ class CavePiece {
   static const boundStep = 8.0, chordSlack = 0.6;
 
   final CavePieceKind kind;
-  final PhreaticGallery gallery;
+
+  /// La galería, si la pieza es una; su nivel (el estrato del techo).
+  final PhreaticGallery? gallery;
+  final int? level;
+
+  /// La vertical del lugar y puntos en el aire de la pieza (para ver con
+  /// quién se junta).
+  final (double, double, double) up;
+  final List<(double, double, double)> probes;
   final ({double distance, GallerySurface surface}) Function(
       double x, double y, double z) evaluate;
+
+  /// Sin facetas, y las facetas propias (de ellas la red toma solo qué
+  /// tipo de faceta va en cada superficie: las losas son de la red).
+  final ({double distance, GallerySurface surface}) Function(
+      double x, double y, double z) base;
+  final FacetRock facets;
   final double lateral, above, below;
   final ({(double, double, double) c, double r})? sphere;
-  late final List<(double, double, double)> axis;
-  late final (double, double, double) a, b;
+  final List<(double, double, double)> axis;
+  (double, double, double) get a => axis.first;
+  (double, double, double) get b => axis.last;
 
   /// La distancia de (x, y, z) al alcance (0 adentro), mirando solo los
   /// tramos del eje [from]..[to] (por defecto todos; la red los filtra por
   /// ladrillo con [segmentsNear]).
   double boundDistance(double x, double y, double z, [int from = 0, int? to]) {
     var best = double.infinity;
-    final up = gallery.up;
     final end = to ?? axis.length - 1;
     for (var i = from; i < end; i++) {
       final p = axis[i], q = axis[i + 1];
@@ -85,7 +135,7 @@ class CavePiece {
 /// tocan ([from]..[to]) y si su esfera de sala entra.
 typedef CaveCandidate = ({CavePiece piece, int from, int to});
 
-enum CavePieceKind { phreatic, keyhole, room }
+enum CavePieceKind { phreatic, keyhole, room, shaft }
 
 /// La red de cuevas v3 de una región de v2 (`cuevas_v3.md` §4 y §6.1):
 /// galerías por niveles con el rumbo de las fracturas, que se cruzan en el
@@ -207,6 +257,80 @@ class CaveNetwork {
             ground);
       }
     }
+    _addShafts(up, id);
+  }
+
+  /// Los pozos (§4): entre cada par de niveles, en los cruces en planta
+  /// de una galería de abajo con una de arriba (a ≤ [shaftReach] u en el
+  /// horizonte), hasta [shaftsPerPair], separados ≥ [shaftSpacing] u.
+  void _addShafts((double, double, double) up, int id) {
+    final levels = {for (final p in pieces) ?p.level}.toList()..sort();
+    final galleries = [for (final p in pieces) if (p.gallery != null) p];
+    for (var i = 0; i + 1 < levels.length; i++) {
+      final lower = [for (final p in galleries) if (p.level == levels[i]) p];
+      final upper = [
+        for (final p in galleries) if (p.level == levels[i + 1]) p,
+      ];
+      final found = <({(double, double, double) at, double gap, PhreaticGallery lo, PhreaticGallery hi})>[];
+      for (final l in lower) {
+        final gl = l.gallery!;
+        for (final u in upper) {
+          final gu = u.gallery!;
+          var best = (gap: double.infinity, at: (0.0, 0.0, 0.0));
+          // Pasos de 2 u por la de abajo contra pasos de 2 u por la de
+          // arriba, en el horizonte.
+          for (var a = -gl.length / 2 + 6; a <= gl.length / 2 - 6; a += 2) {
+            final p = gl.pointAt(a, gl.meanderAt(a), 0);
+            for (var b = -gu.length / 2 + 6; b <= gu.length / 2 - 6; b += 2) {
+              final q = gu.pointAt(b, gu.meanderAt(b), 0);
+              final d = (q.$1 - p.$1, q.$2 - p.$2, q.$3 - p.$3);
+              final v = _dot(d, up);
+              final hx = d.$1 - up.$1 * v,
+                  hy = d.$2 - up.$2 * v,
+                  hz = d.$3 - up.$3 * v;
+              final gap = math.sqrt(hx * hx + hy * hy + hz * hz);
+              if (gap < best.gap) best = (gap: gap, at: p);
+            }
+          }
+          if (best.gap <= shaftReach) {
+            found.add((at: best.at, gap: best.gap, lo: gl, hi: gu));
+          }
+        }
+      }
+      found.sort((x, y) => x.gap.compareTo(y.gap));
+      final placed = <(double, double, double)>[];
+      for (final f in found) {
+        if (placed.length >= shaftsPerPair) break;
+        if (placed.any((p) => _dist(p, f.at) < shaftSpacing)) continue;
+        placed.add(f.at);
+        // Del techo de abajo (un poco adentro del aire) al aire de arriba
+        // (1 u bajo su techo).
+        final s = CaveShaft(geology, f.at, _unit(f.at), f.lo.ceiling - 0.5,
+            f.hi.ceiling - 1, id: id++);
+        final upAt = _unit(f.at);
+        final rise = (f.hi.ceiling - f.lo.ceiling) + 1;
+        pieces.add(CavePiece(CavePieceKind.shaft, s.evaluate,
+            base: s.evaluateBase,
+            facets: s.facets,
+            axis: [f.at, _add(f.at, _scale(upAt, rise))],
+            up: upAt,
+            probes: [
+              for (var t = 0.0; t <= rise; t += 1) _add(f.at, _scale(upAt, t - 0.6)),
+            ],
+            lateral: s.reach + facetMargin,
+            above: facetMargin,
+            below: facetMargin));
+      }
+    }
+  }
+
+  /// Hasta dónde se busca el cruce en planta, cuántos pozos por par de
+  /// niveles y cuánto se separan (u).
+  static const shaftReach = 3.0, shaftsPerPair = 2, shaftSpacing = 40.0;
+
+  static double _dist((double, double, double) a, (double, double, double) b) {
+    final dx = a.$1 - b.$1, dy = a.$2 - b.$2, dz = a.$3 - b.$3;
+    return math.sqrt(dx * dx + dy * dy + dz * dz);
   }
 
   /// Regiones por lado de cada cara (las de v2).
@@ -285,12 +409,18 @@ class CaveNetwork {
     final below = 0.75 * gal.ratio * gal.baseWidth * 1.25 + facetMargin;
     switch (kind) {
       case CavePieceKind.phreatic:
-        pieces.add(CavePiece(kind, gal, gal.evaluate,
-            lateral: lat, above: facetMargin, below: below));
+        pieces.add(CavePiece.ofGallery(kind, gal, gal.evaluate,
+            base: gal.evaluateBase,
+            facets: gal.facets,
+            lateral: lat,
+            above: facetMargin,
+            below: below));
       case CavePieceKind.keyhole:
         final canyon = VadoseCanyon(gal, id: id);
         final k = KeyholeCave(gal, canyon);
-        pieces.add(CavePiece(kind, gal, k.evaluate,
+        pieces.add(CavePiece.ofGallery(kind, gal, k.evaluate,
+            base: k.evaluateBase,
+            facets: k.facets,
             lateral: lat + canyon.amplitude + canyon.halfWidth,
             above: facetMargin,
             below: below + canyon.depth + 1));
@@ -298,11 +428,15 @@ class CaveNetwork {
         final room = CollapseRoom(gal, id: id);
         final c = CollapseCave(gal, room);
         final rc = gal.pointAt(room.center.$1, room.center.$2, 0);
-        pieces.add(CavePiece(kind, gal, c.evaluate,
+        pieces.add(CavePiece.ofGallery(kind, gal, c.evaluate,
+            base: c.evaluateBase,
+            facets: c.facets,
             lateral: lat,
             above: facetMargin,
             below: below,
             sphere: (c: rc, r: roomReach)));
+      case CavePieceKind.shaft:
+        throw ArgumentError('un pozo no es una galería');
     }
   }
 
@@ -326,11 +460,10 @@ class CaveNetwork {
       for (var j = i + 1; j < n; j++) {
         var met = false;
         for (final (x, y) in [(i, j), (j, i)]) {
-          final gx = pieces[x].gallery;
-          for (var a = -gx.length / 2; a <= gx.length / 2 && !met; a += 1) {
-            final p = gx.pointAt(a, gx.meanderAt(a), -1);
+          for (final p in pieces[x].probes) {
+            if (met) break;
             if (pieces[y].boundDistance(p.$1, p.$2, p.$3) > 0) continue;
-            met = pieces[y].evaluate(p.$1, p.$2, p.$3).distance < 0;
+            met = pieces[y].base(p.$1, p.$2, p.$3).distance < 0;
           }
         }
         if (met) {
@@ -347,7 +480,7 @@ class CaveNetwork {
       junctions: junctions,
       joined: size.values.fold(0, math.max),
       groups: size.length,
-      levels: {for (final p in pieces) p.gallery.ceilingLayer}.length,
+      levels: {for (final p in pieces) ?p.level}.length,
     );
   }
 

@@ -679,6 +679,7 @@ void _networkPhotos(Directory out, int seed) {
     // Los niveles: el techo de cada pieza, por su galería.
     for (final piece in net.pieces) {
       final g = piece.gallery;
+      if (g == null) continue;
       final depth = ground(g.up.$1, g.up.$2, g.up.$3) -
           math.sqrt(g.origin.$1 * g.origin.$1 +
               g.origin.$2 * g.origin.$2 +

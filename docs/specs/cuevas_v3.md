@@ -610,8 +610,29 @@ celdas: llenarla entera tarda minutos, no 400 ms. Por eso:
   - Consulta, por ladrillos: ~6 µs por punto en un cruce y ~2 µs a lo
     largo de una sola galería.
 - Foto: `etapa6/red_regiones.png` (planta de 480 u, un color por nivel).
-- **Falta:** los pozos entre niveles (§4) y las bocas sobre el terreno
-  real.
+- **Pozos (`CaveShaft`):**
+  - Dónde: entre cada par de niveles, donde una galería de abajo pasa a
+    ≤ 3 u en planta de una de arriba. Hasta 2 por par, a ≥ 40 u entre
+    sí.
+  - Del techo de abajo (0,5 u adentro del aire) al aire de arriba (1 u
+    bajo su techo).
+  - La planta es un paralelogramo con los lados en los planos de las dos
+    familias de fractura, de 1–1,8 u de semilado.
+  - Por estrato, como el pozo de la dolina: los duros entran hasta 0,5 u,
+    los blandos salen hasta 0,4 u, y nunca queda más angosto que 0,8 u.
+    Lleva puentes entre bandas.
+  - Facetas del cañón: es angosto como la ranura de la grieta.
+  - Medido: las 6 regiones quedan unidas en un solo grupo. 4 pozos de
+    21–24 u de alto, con 0 celdas de roca suelta y |∇| en rango
+    99,3–99,4 %.
+- **Facetas (arreglo en origen, 2026-12-16):** una losa de la escala
+  chica cuyo centro cae adentro de un hueco de la escala grande no va.
+  - Se apoyaba en la pared que el hueco se comió y quedaba como una aleta
+    suelta: 18 celdas en una galería freática de la red.
+  - Va entera o nada: cortarla en el borde del hueco dejaba astillas.
+  - Después del arreglo: 0 celdas sueltas en la sala, en las tres bocas
+    y en los pozos.
+- **Falta:** las bocas sobre el terreno real.
 
 **Paso 2, el campo por ladrillos (`CaveChunkField`, hecho):**
 
@@ -628,15 +649,64 @@ celdas: llenarla entera tarda minutos, no 400 ms. Por eso:
 
   | | Tiempo | Ladrillos con pared | Memoria |
   |---|---|---|---|
-  | El peor (en un cruce de dos cruzadas) | 172 ms | 77 | 78 KB |
-  | Promedio de los tres | 94 ms | | |
-  | El mejor | 14 ms | 19 | 20 KB |
+  | El peor (en un cruce de dos cruzadas) | 203 ms | 77 | 80 KB |
+  | Promedio de los tres | 99 ms | | |
+  | El mejor | 21 ms | 19 | 22 KB |
+
+  (Medido el 2026-12-16 con los pozos; antes de ellos el peor daba
+  172 ms.)
 
   - Error contra el campo exacto a < 1 u de la pared: mediana 0,02 u,
     p95 0,18 u.
   - La memoria queda muy por debajo de los 8 MB por región.
-  - El peor trozo pasa la meta de 150 ms; el costo está en las facetas
-    de dos piezas que se pisan.
+  - **El peor trozo todavía no cumple la meta de 150 ms** (p100).
+    El costo está en las facetas de dos piezas que se pisan: cada una
+    arma sus propias losas.
+  - Primer intento (2026-12-16, sin terminar, queda en un WIP de la rama
+    `recursos-geo`): una sola `FacetRock` por región sobre la unión de
+    las piezas. Salió peor:
+    - el trozo peor sube a 455 ms y la consulta a 32 µs, porque cada
+      losa nueva evalúa la unión de todas las piezas sin índice;
+    - aparecen 3 celdas sueltas en un pozo.
+    - Falta: armar la unión de cada losa solo con `piecesNear` de su
+      celda, y medir de nuevo.
+
+**Evaluación por elemento** (nota del 2026-12-16): cada ladrillo evalúa
+solo las piezas (galerías, salas y, después, bocas y pozos) cuyo alcance
+lo toca, con los tramos del eje que le tocan (`piecesNear`), nunca el
+campo entero. A lo largo de una galería sola se evalúa ~1,2 pieza por
+punto.
+
+**La física siempre tiene dato** (`distanceAt`):
+- En un ladrillo con pared, la interpolación de los nodos.
+- En uno todo roca o todo aire, «roca lejos» o «aire lejos» desde la
+  distancia del centro (la rejilla de 4 u), con la cota segura:
+  centro ∓ 1,25 × la semidiagonal (sigue del lado bueno).
+- En un subladrillo sin pared, cada nodo guarda la misma cota desde el
+  centro del subladrillo, sin evaluar.
+- Nunca «sin dato»: ese era el origen de los pies congelados de v2.
+- Test: en 3000 puntos al azar de un trozo, siempre finito y siempre del
+  lado bueno. A más de 0,3 u de la pared no se pasa en más de 0,45 u (el
+  error de interpolar en la banda).
+
+**Ediciones del jugador (formato, se implementa en el paso 3):**
+- Lo único que se guarda es un **delta por ladrillo** encima del campo de
+  la semilla, como las operaciones de pico de hoy pero ya muestreadas.
+- La clave es (trozo cx, cy, cz; ladrillo 0–511). El valor tiene:
+  - `version` (int), que sube con cada edición del ladrillo;
+  - `delta`: 512 valores int8 en 1/64 u, que se suman al nodo de la
+    semilla y se recortan a ±2 u. Picar baja la distancia (más aire) y
+    construir la sube;
+  - `kinds` (opcional): 512 bytes con la superficie de lo construido; si
+    falta, sale de la semilla.
+- Un ladrillo editado siempre pasa a «con pared», aunque la semilla lo
+  diera todo roca o todo aire.
+- Se guarda y se sincroniza en el coop el delta comprimido (RLE: casi
+  todo es 0). La misma semilla con los mismos deltas da el mismo campo
+  en cualquier máquina.
+- Las operaciones de hoy (`DigOp`) se pasan a deltas al aplicarlas,
+  sobre los ladrillos que tocan, y se remalla solo la sección de esos
+  ladrillos.
 
 ## 7. Colisión
 
