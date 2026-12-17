@@ -406,6 +406,13 @@ class BosquePhoto {
   /// y lo chico se arman alrededor de la cámara), fija la cámara y gira
   /// la vista de 1.ª persona hacia [look].
   void _frame(WorldGame game, String name, vm.Vector3 eye, vm.Vector3 look) {
+    // Nunca mirar hacia arriba: con la cámara inclinada las verticales se
+    // abren hacia los bordes (un pino del costado parecía torcido 30°).
+    // Si [look] está más alto que el ojo, el ojo sube a su altura y la
+    // vista queda horizontal. Mirar hacia abajo (desde una loma) queda.
+    final up = eye.normalized();
+    final rise = (look - eye).dot(up);
+    if (rise > 0) eye = eye + up * rise;
     if (_framed != name) {
       _framed = name;
       _put(game, eye);

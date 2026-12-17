@@ -1125,6 +1125,10 @@ como las hojas.
   troncos ni rocas a la vista entre la cámara y lo fotografiado.
   Cierra el aviso de doma, deja la cámara a más de 3,2 u de cualquier
   tronco (y fuera de las copas) y elige un arbusto sin rocas a 6 u.
+  La cámara nunca mira hacia arriba: si lo fotografiado está más alto
+  que el ojo, el ojo sube a esa altura y la vista queda horizontal (con
+  la cámara inclinada las verticales se abren hacia los bordes y un
+  árbol del costado parecía torcido; 2026-12-16).
 
 **Resultado (2026-12-15, rama `flora-raygeas`)**: `medir.ps1` igual
 antes y después (p95 de todo 19,3 → 18,3 ms, render y draws dentro del
