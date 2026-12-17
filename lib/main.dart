@@ -39,6 +39,7 @@ import 'features/villages/presentation/casas_photo.dart';
 import 'features/villages/presentation/pueblo_photo.dart';
 import 'features/fishing/domain/fishing_line.dart';
 import 'features/fishing/presentation/nado_photo.dart';
+import 'features/flight/presentation/vadeo_photo.dart';
 import 'features/fishing/presentation/tension_photo.dart';
 import 'features/cooking/presentation/cocina_photo.dart';
 import 'features/flight/presentation/correr_photo.dart';
@@ -65,6 +66,7 @@ import 'features/camp/presentation/semillas_photo.dart';
 import 'features/player/presentation/caida_photo.dart';
 import 'features/player/presentation/mano_photo.dart';
 import 'features/creatures/presentation/cuerpos_photo.dart';
+import 'features/creatures/presentation/pulido_photo.dart';
 import 'features/creatures/presentation/creature_model.dart';
 import 'features/sky/presentation/cloud_renderer.dart';
 import 'features/weather/presentation/wind_photo.dart';
@@ -381,6 +383,14 @@ Future<void> main(List<String> args) async {
     TestMode.on = true;
     ComidaClicPhoto.start();
   }
+  // `--foto-vadeo <carpeta>`: caminar, vadear y nadar con la espada en la
+  // mano, y la playa a ras del mar (`pesca_y_cocina.md` §5.4.2).
+  final vadeo = args.indexOf('--foto-vadeo');
+  if (vadeo >= 0 && vadeo + 1 < args.length) {
+    VadeoPhoto.dir = args[vadeo + 1];
+    TestMode.on = true;
+    VadeoPhoto.start();
+  }
   // `--foto-nado <carpeta>`: flotar, bucear a pie, el oxígeno y el pez a
   // mano (`pesca_y_cocina.md` §5.2–§5.5, §11).
   final nado = args.indexOf('--foto-nado');
@@ -455,8 +465,17 @@ Future<void> main(List<String> args) async {
   if (faunaShot >= 0 && faunaShot + 1 < args.length) {
     FaunaPhoto.on = args[faunaShot + 1];
     FaunaPhoto.trot = args.contains('--trote');
+    FaunaPhoto.flee = args.contains('--huida');
     TestMode.on = true;
     FaunaPhoto.start();
+  }
+  // `--foto-pulido <carpeta>`: la marca de las que te pueden atacar y la
+  // alada que te alcanza volando (`criaturas.md` §5.2.3, §17.13.1).
+  final pulidoShot = args.indexOf('--foto-pulido');
+  if (pulidoShot >= 0 && pulidoShot + 1 < args.length) {
+    PulidoPhoto.on = args[pulidoShot + 1];
+    TestMode.on = true;
+    PulidoPhoto.start();
   }
   // `--foto-equipo <carpeta>`: «Equipo de tu criatura» con el ave y con
   // la compañera (`fauna_por_planeta.md` §5).

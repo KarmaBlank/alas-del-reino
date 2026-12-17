@@ -26,7 +26,7 @@ class VillageChatter {
       switch (p.role) {
         VillagerRole.trader => '¡Cambio, cambio! Traigan lo que tengan.',
         VillagerRole.sage => 'Los ${folk.name} somos ${folk.trait}.',
-        VillagerRole.trainer => '¿Tu compañera pelea? La mía está lista.',
+        VillagerRole.trainer => '¿Tu criatura pelea? La mía está lista.',
         VillagerRole.master => 'Que venga quien quiera la insignia.',
         VillagerRole.neighbor when p.night => 'Todo tranquilo por aquí.',
         VillagerRole.neighbor when dusk || night =>

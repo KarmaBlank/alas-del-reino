@@ -143,7 +143,10 @@ class PlanetFlightWorld implements FlightWorld {
         : waves.ripples.height(d * r, time);
     final swell = sampler.swell(d.x, d.y, d.z);
     if (swell <= 0) return r + ripple;
-    return r + waves.height(d * r, time) * swell + ripple;
+    // Sobre lo bajo se apaga con la hondura (`water.md` §17).
+    final depth = -e * sampler.config.maxElevation;
+    final h = waves.height(d * r, time) * swell * SeaWaves.shore(depth);
+    return r + math.min(h, SeaWaves.shoreCap(depth)) + ripple;
   }
 
   @override

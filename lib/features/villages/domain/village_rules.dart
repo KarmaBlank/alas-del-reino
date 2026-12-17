@@ -122,7 +122,7 @@ class VillageRules {
       ],
       Temper.shy => [
         '…hola.',
-        '…me gusta tu compañera.',
+        '…me gusta tu criatura.',
         'Gracias por volver a saludarme.',
       ],
     };

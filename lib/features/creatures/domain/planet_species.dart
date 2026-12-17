@@ -317,12 +317,12 @@ abstract final class PlanetSpecies {
     return copy(def, mythIdea: describe(def, niche));
   }
 
-  /// El descriptor que va debajo del nombre (§6): «montura de pradera,
-  /// pelaje denso».
+  /// El descriptor que va debajo del nombre (§6): «de pradera, pelaje
+  /// denso · se monta».
   static String describe(SpeciesDef s, Niche n) {
     final role = switch (n.role) {
-      NicheRole.mount => 'montura',
-      NicheRole.companion => 'compañera',
+      NicheRole.mount => 'se monta',
+      NicheRole.companion => 'te acompaña',
       NicheRole.fauna => 'fauna',
     };
     final where = switch (n.biome) {
@@ -357,7 +357,7 @@ abstract final class PlanetSpecies {
         : s.plan == BodyPlan.biped
         ? 'anda en dos patas'
         : 'pelo corto';
-    return '$role $where, $trait';
+    return '$where, $trait · $role';
   }
 
   /// Una copia de [s] con lo que cambie (los legendarios, §6).

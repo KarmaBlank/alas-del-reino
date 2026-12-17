@@ -204,10 +204,10 @@ class Codex {
   static List<String> hints(SpeciesDef s) {
     if (!s.implemented || !s.rideable) return const [];
     final kind = switch (s.mount) {
-      MountKind.air => 'Montura de aire',
-      MountKind.land => 'Montura de tierra',
-      MountKind.water => 'Montura de agua',
-      MountKind.amphibious => 'Montura anfibia (agua y tierra)',
+      MountKind.air => 'Se monta: aire',
+      MountKind.land => 'Se monta: tierra',
+      MountKind.water => 'Se monta: agua',
+      MountKind.amphibious => 'Se monta: agua y tierra',
       MountKind.none => '',
     };
     final where = s.habitats.map(habitatLabel).join(', ');

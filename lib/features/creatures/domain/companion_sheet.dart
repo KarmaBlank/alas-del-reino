@@ -150,6 +150,12 @@ class CompanionSheet {
   String get stage => companion.stage;
   bool get rideable => species.rideable;
 
+  /// Qué hace, en una línea (`loop_criaturas.md` §5.1): las que se montan
+  /// te llevan; las demás te acompañan, pelean a tu lado y ayudan.
+  String get role => rideable
+      ? 'Se monta: te lleva y pelea contigo montada'
+      : 'Te acompaña: te sigue, pelea a tu lado y ayuda con su habilidad';
+
   /// Potenciales de montura en estrellas 1–5 (vacío si no se monta).
   List<int> get stars => companion.genome.statPotentials;
 
@@ -286,19 +292,19 @@ class CompanionSheet {
   List<FieldAbility> get fieldAbilities => [
     ?switch (species.mount) {
       MountKind.land => const FieldAbility(
-        'Montura de tierra',
+        'Se monta: tierra',
         'Te lleva corriendo y saltando.',
       ),
       MountKind.water => const FieldAbility(
-        'Montura de agua',
+        'Se monta: agua',
         'Te lleva nadando y buceando; respiras montado.',
       ),
       MountKind.air => const FieldAbility(
-        'Montura de aire',
+        'Se monta: aire',
         'Te lleva volando.',
       ),
       MountKind.amphibious => const FieldAbility(
-        'Montura anfibia',
+        'Se monta: agua y tierra',
         'Te lleva por tierra y por agua, despacio.',
       ),
       MountKind.none => null,

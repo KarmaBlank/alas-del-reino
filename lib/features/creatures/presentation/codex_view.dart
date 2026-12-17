@@ -151,7 +151,7 @@ class CodexView extends StatelessWidget {
               ('Enter', 'subir'),
             ],
             ('J', 'cerrar'),
-            ('V', 'sacar o guardar la compañera'),
+            ('V', 'sacar o guardar tu criatura'),
             ('X', 'llamarla'),
           ]),
         ],

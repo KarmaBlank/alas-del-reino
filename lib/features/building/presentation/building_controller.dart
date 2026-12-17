@@ -55,6 +55,7 @@ import 'base_border_view.dart';
 import 'building_view.dart';
 import 'stable_helpers.dart';
 import '../../../core/session/paused_features.dart';
+import '../../../core/input/held_keys.dart';
 
 part 'build_hammer.dart';
 part 'obra_probe_run.dart';
@@ -548,7 +549,7 @@ class BuildingController implements ChestHost {
       return;
     }
     if (active.value) {
-      final keys = HardwareKeyboard.instance.logicalKeysPressed;
+      final keys = HeldKeys.pressed;
       bool down(LogicalKeyboardKey k) => keys.contains(k);
       final f = _frameHere();
       final view = _freeView;
@@ -1016,8 +1017,8 @@ class BuildingController implements ChestHost {
             : 'E  Regar  ·  ${def.name}  $pct %';
       case PieceUse.stable:
         return _stableBase[_seed] == p.base
-            ? 'Establo: tus compañeras viven aquí'
-            : 'E  Llevar a tus compañeras aquí';
+            ? 'Establo: tus criaturas viven aquí'
+            : 'E  Llevar a tus criaturas aquí';
       // Las estaciones abren su panel (`estaciones.md` §4).
       case PieceUse.workbench:
       case PieceUse.kiln:
@@ -1113,7 +1114,7 @@ class BuildingController implements ChestHost {
         if (seed != null) {
           _stableBase[seed] = p.base;
           _playerDirty = true;
-          camp.say('Tus compañeras del establo vivirán aquí');
+          camp.say('Tus criaturas del establo vivirán aquí');
         }
         return true;
       case PieceUse.nest:

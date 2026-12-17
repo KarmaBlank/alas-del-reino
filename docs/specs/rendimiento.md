@@ -661,13 +661,15 @@ flutter_windows.dll sin exportar EGL (no se le puede dar un blob cache).
   sección espera 0,75 s sin cambios; mientras tanto se ven los sueltos.
   Lo re-mallado sale y se rehace como antes (el lote viejo taparía la
   malla nueva).
-- **Teclas como estado** (`KeyLatch`):
+- **Teclas como estado** (`KeyLatch`, uno solo con la ventana sin foco de
+  `ui.md` §13.8):
   - lo mantenido se lee del estado real cada cuadro;
   - un toque con la bajada y la subida en el mismo cuadro cuenta en
     ese cuadro;
   - lo que se arma con eventos (C, H, V, E, F) se suelta solo si la
     subida se pierde;
-  - al perder el foco, nada queda apretado.
+  - al perder el foco, nada queda apretado ni tocado (lo apretado pasa
+    a viejo hasta su próximo evento).
   - El atraso de segundos no sale de ahí: Windows manda las teclas de a
     una y espera que el hilo de Dart responda cada una. Con el hilo
     saturado, las repeticiones de una tecla mantenida se encolan. El

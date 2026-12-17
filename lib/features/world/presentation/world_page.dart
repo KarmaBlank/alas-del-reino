@@ -1,4 +1,5 @@
 import 'dart:io';
+import '../../../core/input/held_keys.dart';
 import '../../../core/gpu/pooled_geometry.dart';
 import '../../../core/perf/mem_log.dart';
 import 'dart:convert';
@@ -13,6 +14,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../../app/native_loading.dart';
+import '../../../core/session/test_mode.dart';
 import '../../../core/ui/typing_guard.dart';
 import '../../../core/ui/ui_components.dart';
 import '../../../core/ui/ui_tokens.dart';
@@ -56,6 +58,7 @@ import '../../villages/presentation/pueblo_photo.dart';
 import '../../fishing/presentation/nado_photo.dart';
 import '../../cooking/presentation/cocina_photo.dart';
 import '../../fishing/presentation/tension_photo.dart';
+import '../../flight/presentation/vadeo_photo.dart';
 import '../../flight/presentation/correr_photo.dart';
 import '../../mount/presentation/bird_photo.dart';
 import '../../camp/presentation/filo_photo.dart';
@@ -111,6 +114,7 @@ import '../../stations/domain/tool_tiers.dart';
 import '../../stations/presentation/tiers_photo.dart';
 import '../../building/presentation/gear_photo.dart';
 import '../../wildlife/presentation/fauna_photo.dart';
+import '../../creatures/presentation/pulido_photo.dart';
 import '../../stations/presentation/station_panel.dart';
 import '../../digging/domain/dig_materials.dart';
 import '../../farm/domain/farm_items.dart';
@@ -147,6 +151,7 @@ import '../../menu/domain/character_sheet.dart';
 import '../../menu/presentation/character_view.dart';
 import '../../menu/presentation/pause_menu_controller.dart';
 import '../../menu/presentation/pause_menu_view.dart';
+import '../../menu/presentation/window_focus.dart';
 import '../../planet/presentation/lake_photo.dart';
 import '../../worlds/presentation/worlds.dart';
 import '../../devtools/domain/dev_tools.dart';
@@ -169,6 +174,38 @@ class _WorldPageState extends State<WorldPage> {
   final WorldGame _game = WorldGame();
   final math.Random _random = math.Random();
   final MouseCapture _mouse = MouseCapture();
+
+  /// La ventana sin foco (`ui.md` §13.8): se suelta lo que se mantenía, el
+  /// mundo se detiene en solo y el render baja a 10 cuadros por segundo.
+  late final WindowFocus _window = WindowFocus(onLost: _releaseAll);
+
+  /// Las pruebas y la medición corren sin foco (monitor 2): no se pausan,
+  /// salvo con `ALAS_FOCO=1` (para probar esto mismo).
+  static final bool _awayPauses =
+      (!TestMode.on && !WorldGame.autopilot) ||
+          Platform.environment['ALAS_FOCO'] == '1';
+
+  /// Si la ventana está afuera y eso cuenta.
+  bool get _away => _awayPauses && !_window.focused.value;
+
+  /// Al perder el foco ([WindowFocus] ya pasó las teclas a viejas con
+  /// `HeldKeys.forgetAll`): se suelta todo lo que se mantenía.
+  void _releaseAll() {
+    _creatures.setBondHeld(false);
+    _creatures.releaseCompanionKey();
+    if (_creatures.wheel.held) {
+      _creatures.wheel.cancel();
+      _creatures.wheelView.value = null;
+    }
+    _game.crouchHeld = false;
+    FlightPhysics.devFlyDown = false;
+    _camp.interactUp();
+    _farm.butcherUp();
+  }
+
+  void _onWindowFocus() {
+    if (mounted && _awayPauses) setState(() {});
+  }
   late final CoopController _coop = CoopController(_game);
 
   /// El buscador de versiones (lo comparten la esquina del inicio y el
@@ -578,6 +615,7 @@ class _WorldPageState extends State<WorldPage> {
       CorrerPhoto.dir != null ||
       BirdPhoto.dir != null ||
       TensionPhoto.dir != null ||
+      VadeoPhoto.dir != null ||
       CocinaPhoto.on != null ||
       CloudPhoto.dir != null ||
       WindPhoto.dir != null ||
@@ -588,6 +626,7 @@ class _WorldPageState extends State<WorldPage> {
       RecipePhoto.dir != null ||
       TiersPhoto.dir != null ||
       FaunaPhoto.on != null ||
+      PulidoPhoto.on != null ||
       GearPhoto.dir != null ||
       CodicePhoto.dir != null ||
       RecruitProbe.dir != null ||
@@ -834,7 +873,6 @@ class _WorldPageState extends State<WorldPage> {
 
   @override
   void dispose() {
-    _focusLife?.dispose();
     _updates.dispose();
     _mouse.release();
     _bannerTimer?.cancel();
@@ -864,6 +902,8 @@ class _WorldPageState extends State<WorldPage> {
     _tracks.dispose();
     _race.dispose();
     _pad.connected.removeListener(_onPadConnected);
+    _window.focused.removeListener(_onWindowFocus);
+    _window.dispose();
     _pad.dispose();
     unawaited(_coop.dispose());
     _focus.dispose();
@@ -878,12 +918,6 @@ class _WorldPageState extends State<WorldPage> {
   @override
   void initState() {
     super.initState();
-    // El teclado como estado (`KeyLatch`): los toques de un cuadro cuentan
-    // y, al perder el foco la ventana, nada queda apretado.
-    FlightKeyboard.install();
-    _focusLife = AppLifecycleListener(
-        onInactive: () => _releaseHeld(FlightKeyboard.latch.clear()),
-        onHide: () => _releaseHeld(FlightKeyboard.latch.clear()));
     if (CodicePhoto.dir != null) {
       CodicePhoto.creatures = _creatures;
       CodicePhoto.hints = _hints;
@@ -909,6 +943,9 @@ class _WorldPageState extends State<WorldPage> {
         CameraSettingsStore.loadFlag('ave_con_camara');
     _coop.view.addListener(_onCoopChange);
     _pad.connected.addListener(_onPadConnected);
+    _window
+      ..start()
+      ..focused.addListener(_onWindowFocus);
     _race.hud; // crea el controlador de carreras (se engancha al juego)
     _tracks.crystals; // pistas de tierra y agua, después de las carreras
     // Estaciones (`estaciones.md`): su panel y la luz del horno encendido.
@@ -1265,10 +1302,8 @@ class _WorldPageState extends State<WorldPage> {
     if (mounted) setState(() => _generating = false);
   }
 
-  AppLifecycleListener? _focusLife;
-
-  /// Suelta lo mantenido cuya subida no llegó ([KeyLatch.lost]).
-  void _releaseHeld(List<LogicalKeyboardKey> keys) {
+  /// Suelta lo mantenido cuya subida no llegó (`KeyLatch.lost`).
+  void _releaseLost(List<LogicalKeyboardKey> keys) {
     for (final k in keys) {
       if (k == LogicalKeyboardKey.keyH) _creatures.setBondHeld(false);
       if (k == LogicalKeyboardKey.keyV) _creatures.releaseCompanionKey();
@@ -1292,8 +1327,8 @@ class _WorldPageState extends State<WorldPage> {
       LogicalKeyboardKey.keyF,
     ];
     if (tracked.contains(event.logicalKey)) {
-      if (event is KeyDownEvent) FlightKeyboard.latch.hold(event.logicalKey);
-      if (event is KeyUpEvent) FlightKeyboard.latch.release(event.logicalKey);
+      if (event is KeyDownEvent) HeldKeys.latch.hold(event.logicalKey);
+      if (event is KeyUpEvent) HeldKeys.latch.release(event.logicalKey);
     }
     // Escribiendo en un campo (buscador, sala…): nada llega al juego.
     final typing = TypingGuard.typingIn(except: _focus);
@@ -1515,7 +1550,7 @@ class _WorldPageState extends State<WorldPage> {
       return KeyEventResult.handled;
     }
     // F10: siempre el HUD; al ocultarlo, un aviso de cómo volverlo
-    // (`ui.md` §13.8; el dueño no encontraba la barra).
+    // (`ui.md` §13.9; el dueño no encontraba la barra).
     if (key == LogicalKeyboardKey.f10) {
       _camp.toggleHud();
       if (!_camp.hudVisible.value) {
@@ -1935,6 +1970,9 @@ class _WorldPageState extends State<WorldPage> {
                       // paso fijo; espera a que se guarden los cuadros.
                       pixelRatio: TrailerCapture.pixelRatio(context) ??
                           View.of(context).devicePixelRatio * scale,
+                      // Sin foco, 10 cuadros por segundo (§13.8).
+                      maxFrameRate:
+                          _away ? WindowFocus.awayFrameRate : null,
                       onTick: (_, dt) {
                         if (TrailerCapture.holding) return;
                         dt = TrailerCapture.step(dt);
@@ -1946,10 +1984,19 @@ class _WorldPageState extends State<WorldPage> {
                             open: _menu.open, inRoom: _coop.inRoom)) {
                           return;
                         }
-                        _pollRight(mode);
-                        final (px, py) =
-                            _pad.look(dt, FollowCamera.sensitivity);
-                        if (_building.active.value) {
+                        // Sin foco (Alt+Tab, `ui.md` §13.8): en solo el
+                        // mundo se detiene; en una sala sigue, sin entrada.
+                        // Al volver, el primer paso es de un cuadro.
+                        final away = _away;
+                        if (away && !_coop.inRoom) return;
+                        dt = _window.step(dt);
+                        if (!away) _pollRight(mode);
+                        final (px, py) = away
+                            ? (0.0, 0.0)
+                            : _pad.look(dt, FollowCamera.sensitivity);
+                        if (away) {
+                          // Sin mirar ni apuntar (el mando sigue leyendo).
+                        } else if (_building.active.value) {
                           _building.look(dx + px, dy + py);
                         } else if (!_creatures.wheelAim(dx, dy) &&
                             !_wild.steer(dx, dy)) {
@@ -1964,20 +2011,20 @@ class _WorldPageState extends State<WorldPage> {
                         // teclas no mueven al viajero.
                         _game.tick(
                           dt,
-                          _showStart
+                          _showStart || away
                               ? FlightInput.none
                               : _wild.filterInput(_building.filterInput(
                                   _camp.filterInput(
                                       _pad.merge(FlightKeyboard.read())))),
                         );
-                        _padCamp();
-                        // Las subidas perdidas se sueltan; los toques del
-                        // cuadro ya se leyeron.
+                        if (!away) _padCamp();
                         MemLog.frame(dt);
                         // Lo soltado vuelve al pool tras 4 cuadros.
                         PooledGeometry.pool.endFrame();
-                        _releaseHeld(FlightKeyboard.latch.lost());
-                        FlightKeyboard.latch.endFrame();
+                        // Las subidas perdidas se sueltan; los toques del
+                        // cuadro ya se leyeron.
+                        _releaseLost(HeldKeys.latch.lost());
+                        HeldKeys.latch.endFrame();
                         // Si se soltó solo (otra ventana al frente).
                         if (!_mouse.captured && _wasCaptured) {
                           _wasCaptured = false;
