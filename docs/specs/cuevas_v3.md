@@ -637,39 +637,57 @@ celdas: llenarla entera tarda minutos, no 400 ms. Por eso:
 **Paso 2, el campo por ladrillos (`CaveChunkField`, hecho):**
 
 - Trozo de 32 u en ejes del mundo, con ladrillos de 8³ nodos cada 0,5 u.
-- De grueso a fino, en tres pasadas:
+- De grueso a fino, en cuatro pasadas:
   1. El centro de cada ladrillo dice si es todo roca, todo aire o con
      pared (cota de |∇| 1,25).
-  2. Un ladrillo con pared se parte en 8 subladrillos de 4³ nodos; los
-     que quedan a más de 1 u de toda pared guardan ±el tope.
-  3. Los demás subladrillos se evalúan nodo a nodo.
+  2. Un ladrillo con pared se parte en 8 subladrillos de 4³ nodos.
+  3. Cada subladrillo cerca de la pared se parte en 8 grupos de 2³.
+  4. Solo los grupos cerca de la pared se evalúan nodo a nodo. Un
+     subladrillo o grupo lejos guarda en cada nodo una cota segura desde
+     su centro, a ≥ 0,65 u de la pared: así ningún paso de 0,5 u con
+     cambio de signo toca un nodo acotado.
+- **Margen de las facetas.** Cada punto mira solo las 2 × 2 × 2 celdas
+  que lo rodean (§4.3). Por eso, en la roca detrás de un hueco de
+  faceta, un punto que no ve esa celda da hasta 1,9 u de más
+  (`FacetRock.maxRecessDrop`), y en el aire una losa que no ve sale hasta
+  0,6 u (`maxSlabRise`). Toda cota desde un centro descuenta eso del lado
+  que toca. Sin el margen, 1 nodo de 625 000 quedaba del lado malo y
+  7700 pasados (hasta 1,97 u). Con el margen: 0 del lado malo y 3–6
+  pasados apenas por encima de 0,45 u.
 - Se guarda en int8 a 1/64 u (tope ±2 u), con la superficie por nodo.
   `sample` interpola trilineal.
-- Medido en tres trozos sobre una cruzada:
+- Medido en tres trozos sobre una cruzada, el 2026-12-17 (en frío: las
+  losas se arman en el trozo; el mínimo de 4 corridas, con la máquina
+  quieta):
 
   | | Tiempo | Ladrillos con pared | Memoria |
   |---|---|---|---|
-  | El peor (en un cruce de dos cruzadas) | 203 ms | 77 | 80 KB |
-  | Promedio de los tres | 99 ms | | |
-  | El mejor | 21 ms | 19 | 22 KB |
+  | El peor (en un cruce de dos cruzadas) | 142 ms (una corrida suelta: 142–159) | 116 | 119 KB |
+  | El del medio | 35 ms | 68 | 71 KB |
+  | El mejor | 18 ms | 41 | 44 KB |
 
-  (Medido el 2026-12-16 con los pozos; antes de ellos el peor daba
-  172 ms.)
-
+  - Antes: 203 ms el peor. Lo que lo bajó:
+    1. el tercer nivel de grupos (158 → 134 ms sin el margen);
+    2. la cota de cada punto mira solo los tramos del eje que tocan su
+       ladrillo (`CaveNetwork.narrow`), no los del trozo;
+    3. la cerradura no evalúa el cañón donde el punto está tan arriba
+       del piso del tubo que el cañón no puede ganar;
+    4. el Newton del cañón arranca desde el punto del tubo;
+    5. la clave de las celdas de faceta entra en un entero chico (con 64
+       bits la VM la guardaba en caja: las facetas costaban el doble).
   - Error contra el campo exacto a < 1 u de la pared: mediana 0,02 u,
-    p95 0,18 u.
+    p95 0,14 u.
   - La memoria queda muy por debajo de los 8 MB por región.
-  - **El peor trozo todavía no cumple la meta de 150 ms** (p100).
-    El costo está en las facetas de dos piezas que se pisan: cada una
-    arma sus propias losas.
-  - Primer intento (2026-12-16, sin terminar, queda en un WIP de la rama
-    `recursos-geo`): una sola `FacetRock` por región sobre la unión de
-    las piezas. Salió peor:
-    - el trozo peor sube a 455 ms y la consulta a 32 µs, porque cada
-      losa nueva evalúa la unión de todas las piezas sin índice;
-    - aparecen 3 celdas sueltas en un pozo.
-    - Falta: armar la unión de cada losa solo con `piecesNear` de su
-      celda, y medir de nuevo.
+  - **Facetas compartidas por región: descartado.** Una sola `FacetRock`
+    sobre la unión de las piezas salió peor: 455 ms, 32 µs por consulta y
+    3 celdas sueltas en un pozo. Además, la raíz no eran las losas
+    repetidas. Con el perfil: armar losas es ~30 ms del peor trozo; el
+    resto es evaluar puntos (el SDF de la cerradura, ~2,5 µs, y el de la
+    galería, ~1,3 µs).
+- **Arreglado de paso: burbujas de aire de la cerradura.** El filete del
+  labio no miraba el largo del cañón: más allá de su punta (y de la del
+  tubo) dejaba aire en la roca, con saltos de 3,5 u en el SDF y cotas de
+  pieza falsas. Ahora tiene tapas en las puntas del cañón.
 
 **Evaluación por elemento** (nota del 2026-12-16): cada ladrillo evalúa
 solo las piezas (galerías, salas y, después, bocas y pozos) cuyo alcance
@@ -681,9 +699,10 @@ punto.
 - En un ladrillo con pared, la interpolación de los nodos.
 - En uno todo roca o todo aire, «roca lejos» o «aire lejos» desde la
   distancia del centro (la rejilla de 4 u), con la cota segura:
-  centro ∓ 1,25 × la semidiagonal (sigue del lado bueno).
-- En un subladrillo sin pared, cada nodo guarda la misma cota desde el
-  centro del subladrillo, sin evaluar.
+  centro ∓ 1,25 × la semidiagonal ∓ el margen de las facetas (sigue del
+  lado bueno).
+- En un subladrillo o grupo sin pared, cada nodo guarda la cota desde su
+  centro, sin evaluar.
 - Nunca «sin dato»: ese era el origen de los pies congelados de v2.
 - Test: en 3000 puntos al azar de un trozo, siempre finito y siempre del
   lado bueno. A más de 0,3 u de la pared no se pasa en más de 0,45 u (el

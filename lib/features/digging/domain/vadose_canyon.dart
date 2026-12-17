@@ -115,8 +115,9 @@ class VadoseCanyon {
 
   /// La distancia de costado exacta en el nivel [z] al serpenteo (con
   /// signo), y dónde cae a lo largo.
-  ({double lateral, double along}) _nearest(double a, double b, double z) =>
-      Meander.nearest(a, b, (x) => _meander(x, z));
+  ({double lateral, double along}) _nearest(double a, double b, double z,
+          [double? start]) =>
+      Meander.nearest(a, b, (x) => _meander(x, z), start);
 
   double distance(double px, double py, double pz) =>
       evaluate(px, py, pz).distance;
@@ -133,7 +134,9 @@ class VadoseCanyon {
     // El nivel: cuánto bajo el piso del tubo, recortado al cañón.
     final tc = l.t.clamp(bottom, top + topAbove);
     final z = (top - tc).clamp(0.0, depth);
-    final n = _nearest(l.a, l.b, z);
+    // Newton desde el punto del tubo: el serpenteo del cañón se aparta
+    // poco del de la galería.
+    final n = _nearest(l.a, l.b, z, x0);
     final half = gallery.length / 2 - endInset;
     final s = n.lateral.abs();
     final side = n.lateral < 0 ? -1.0 : 1.0;
@@ -225,9 +228,16 @@ class KeyholeCave {
       double px, double py, double pz) {
     final at = gallery.coords(px, py, pz);
     final t = gallery.evaluateBase(px, py, pz, only: _blocks, at: at);
-    final c = canyon.evaluate(px, py, pz, at: at);
     // Un bloque del tubo es roca: si el punto está en un bloque, manda.
     if (t.surface == GallerySurface.block && t.distance > 0) return t;
+    // Arriba del cañón (que termina [VadoseCanyon.topAbove] sobre el piso
+    // del tubo) su distancia es al menos lo que el punto pasa de ese tope:
+    // si eso ya no le gana al tubo, no se evalúa (ni el labio, que queda
+    // bajo el piso).
+    final over = at.t -
+        (gallery.floorAt(at.nearest.along) + VadoseCanyon.topAbove);
+    if (over >= t.distance && over > 0.1) return t;
+    final c = canyon.evaluate(px, py, pz, at: at);
     var d = math.min(t.distance, c.distance);
     var kind = c.distance < t.distance ? c.surface : t.surface;
     // El labio redondeado, exacto: la roca del labio es un cuarto de plano
@@ -247,7 +257,12 @@ class KeyholeCave {
       // El aire del filete: dentro del cuadrado y fuera de la roca nueva.
       final square = math.max(math.max(-xs, xs - lipRadius),
           math.max(-yf, yf - lipRadius));
-      final fillet = math.max(square, -rock);
+      // Con tapas donde termina el cañón: sin esto, el filete seguía más
+      // allá de su punta (y de la del tubo) y dejaba burbujas de aire en
+      // la roca, con saltos de 3 u en el SDF.
+      final ends = at.nearest.along.abs() -
+          (gallery.length / 2 - VadoseCanyon.endInset);
+      final fillet = math.max(math.max(square, -rock), ends);
       if (fillet < d) {
         d = fillet;
         kind = GallerySurface.wall;

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'cave_network.dart';
+import 'cave_shaping.dart';
 import 'phreatic_gallery.dart';
 
 /// El campo de las cuevas v3 muestreado (`cuevas_v3.md` §6.1, paso 2):
@@ -56,12 +57,10 @@ class CaveChunkField {
           // (lo que interpola sample).
           final bx = ox + bi * span, by = oy + bj * span, bz = oz + bk * span;
           final c = (bx + brickHalf, by + brickHalf, bz + brickHalf);
+          // Las del trozo, con los tramos del eje que tocan el ladrillo.
           final among = <CaveCandidate>[
             for (final a in chunkAmong)
-              if (a.c.piece.boundDistance(
-                      c.$1, c.$2, c.$3, a.c.from, a.c.to) <
-                  brickHalf * math.sqrt(3) + CaveNetwork.far)
-                a.c,
+              ?CaveNetwork.narrow(a.c, c.$1, c.$2, c.$3, brickHalf),
           ];
           if (among.isEmpty) {
             state[index] = rock;
@@ -70,67 +69,85 @@ class CaveChunkField {
           final dc = _evaluate(networks, among, c.$1, c.$2, c.$3).distance;
           coarse[index] = dc;
           evaluated++;
-          if (dc > reach) {
+          if (dc > reach + rockSlack) {
             state[index] = rock;
             continue;
           }
-          if (dc < -reach) {
+          if (dc < -reach - airSlack) {
             state[index] = air;
             continue;
           }
           state[index] = mixed;
           final v = Int8List(brick * brick * brick);
           final k = Uint8List(brick * brick * brick);
-          // Segundo nivel: 8 sububicaciones de 4³ nodos. Las que no
-          // pueden tener pared (ni a un paso de ella) quedan en ±el tope;
-          // solo se evalúan nodo a nodo las otras.
+          // Segundo y tercer nivel: 8 subladrillos de 4³ nodos y, en cada
+          // uno, 8 grupos de 2³. Los que no pueden tener pared (ni a un
+          // paso de ella) guardan una cota segura sin evaluar; solo se
+          // evalúan nodo a nodo los grupos cerca de la pared.
           var n = 0;
-          const sub = brick ~/ 2;
+          // La cota segura en el nodo o desde un centro (dc, su superficie)
+          // a (ddx, ddy, ddz): lo que puede cambiar con |∇| ≤ 1,25. Queda
+          // del lado bueno y a ≥ [subMargin] de la pared.
+          void bound(int o, ({double distance, GallerySurface surface}) e,
+              double ddx, double ddy, double ddz) {
+            final r = lipschitz * math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz);
+            final dn = e.distance > 0
+                ? e.distance - r - rockSlack
+                : e.distance + r + airSlack;
+            v[o] = (dn.clamp(-clampDistance, clampDistance) * quant).round();
+            k[o] = e.surface.index;
+          }
+
+          const sub = brick ~/ 2, group = sub ~/ 2;
           const subHalf = (sub - 1) * cell / 2;
-          final subReach =
-              lipschitz * subHalf * math.sqrt(3) + subMargin;
-          for (var si = 0; si < 2; si++) {
-            for (var sj = 0; sj < 2; sj++) {
-              for (var sl = 0; sl < 2; sl++) {
-                final sx = bx + si * sub * cell,
-                    sy = by + sj * sub * cell,
-                    sz = bz + sl * sub * cell;
-                final sc = _evaluate(networks, among, sx + subHalf,
-                    sy + subHalf, sz + subHalf);
+          const groupHalf = (group - 1) * cell / 2;
+          final subReach = lipschitz * subHalf * math.sqrt(3) + subMargin;
+          final groupReach =
+              lipschitz * groupHalf * math.sqrt(3) + subMargin;
+          for (var s = 0; s < 8; s++) {
+            final si = s & 1, sj = (s >> 1) & 1, sl = s >> 2;
+            final sx = bx + si * sub * cell,
+                sy = by + sj * sub * cell,
+                sz = bz + sl * sub * cell;
+            final sc = _evaluate(
+                networks, among, sx + subHalf, sy + subHalf, sz + subHalf);
+            n++;
+            final subFar = _far(sc.distance, subReach);
+            for (var g = 0; g < 8; g++) {
+              final gi = (g & 1) * group,
+                  gj = ((g >> 1) & 1) * group,
+                  gl = (g >> 2) * group;
+              ({double distance, GallerySurface surface})? gc;
+              if (!subFar) {
+                gc = _evaluate(networks, among, sx + gi * cell + groupHalf,
+                    sy + gj * cell + groupHalf, sz + gl * cell + groupHalf);
                 n++;
-                final far = sc.distance.abs() > subReach;
-                for (var i = 0; i < sub; i++) {
-                  for (var j = 0; j < sub; j++) {
-                    for (var l = 0; l < sub; l++) {
-                      final o = ((si * sub + i) * brick + sj * sub + j) *
-                              brick +
-                          sl * sub +
-                          l;
-                      if (far) {
-                        // Una cota segura sin evaluar: la del centro menos
-                        // lo que puede cambiar hasta el nodo (|∇| ≤ 1,25).
-                        // Queda del lado bueno y a ≥ [subMargin].
-                        final ddx = i * cell - subHalf,
-                            ddy = j * cell - subHalf,
-                            ddz = l * cell - subHalf;
-                        final r = lipschitz *
-                            math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz);
-                        final dn = sc.distance > 0
-                            ? sc.distance - r
-                            : sc.distance + r;
-                        v[o] = (dn.clamp(-clampDistance, clampDistance) * quant)
-                            .round();
-                        k[o] = sc.surface.index;
-                        continue;
-                      }
-                      final e = _evaluate(networks, among, sx + i * cell,
-                          sy + j * cell, sz + l * cell);
-                      n++;
-                      v[o] = (e.distance.clamp(-clampDistance, clampDistance) *
-                              quant)
-                          .round();
-                      k[o] = e.surface.index;
+              }
+              final groupFar = gc != null && _far(gc.distance, groupReach);
+              for (var i = gi; i < gi + group; i++) {
+                for (var j = gj; j < gj + group; j++) {
+                  for (var l = gl; l < gl + group; l++) {
+                    final o = ((si * sub + i) * brick + sj * sub + j) * brick +
+                        sl * sub +
+                        l;
+                    if (subFar) {
+                      bound(o, sc, i * cell - subHalf, j * cell - subHalf,
+                          l * cell - subHalf);
+                      continue;
                     }
+                    if (groupFar) {
+                      bound(o, gc, (i - gi) * cell - groupHalf,
+                          (j - gj) * cell - groupHalf,
+                          (l - gl) * cell - groupHalf);
+                      continue;
+                    }
+                    final e = _evaluate(networks, among, sx + i * cell,
+                        sy + j * cell, sz + l * cell);
+                    n++;
+                    v[o] = (e.distance.clamp(-clampDistance, clampDistance) *
+                            quant)
+                        .round();
+                    k[o] = e.surface.index;
                   }
                 }
               }
@@ -166,10 +183,21 @@ class CaveChunkField {
   /// Un subladrillo lejos de la pared lo está al menos esto (u): sus
   /// nodos guardan una cota segura desde el centro en vez de su distancia
   /// (el signo es el bueno y ningún paso con cambio de signo los toca).
-  static const subMargin = 1.0;
+  static const subMargin = 0.65;
 
   /// Cota de |∇| del campo (la medida da 0,9–1,1; con margen).
   static const lipschitz = 1.25;
+
+  /// Lo que las facetas (§4.3) pueden cambiar sin que se vea desde un
+  /// punto lejos de la pared: cada punto mira solo las 2 × 2 × 2 celdas
+  /// que lo rodean, así que en la roca detrás de un hueco de faceta (hasta
+  /// [FacetRock.maxRecessDrop] u de hondo) el campo exacto puede dar más
+  /// que la verdad, y en el aire una losa sobresale hasta
+  /// [FacetRock.maxSlabRise] u. Toda cota desde un centro suma esto del
+  /// lado que toca (con un centro a 3,3 u y un nodo a 0,83 u en 1,19 u se
+  /// vio el salto).
+  static const rockSlack = FacetRock.maxRecessDrop,
+      airSlack = FacetRock.maxSlabRise;
 
   static const rock = 0, air = 1, mixed = 2;
 
@@ -235,8 +263,13 @@ class CaveChunkField {
     if (s == mixed) return sample(x, y, z);
     const slack = lipschitz * span / 2 * 1.7320508;
     final dc = _coarse[index];
-    return s == rock ? dc - slack : dc + slack;
+    return s == rock ? dc - slack - rockSlack : dc + slack + airSlack;
   }
+
+  /// Si un punto a [d] de la pared (con su margen del lado que toca) está
+  /// a más de [reach].
+  static bool _far(double d, double reach) =>
+      d > reach + rockSlack || d < -reach - airSlack;
 
   /// La distancia interpolada en (x, y, z), que debe caer en el trozo
   /// antes de su último nodo (el paso que comparte con el trozo vecino lo

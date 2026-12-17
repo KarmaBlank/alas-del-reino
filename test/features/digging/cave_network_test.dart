@@ -169,11 +169,49 @@ void main() {
     print('trozos: ${reports.join(' | ')}; error a < 1 u de la pared: '
         'mediana ${p50.toStringAsFixed(3)}, p95 ${p95.toStringAsFixed(3)} u '
         '(${errs.length} puntos)');
-    // Meta 150 ms (§6.1); hoy el peor da ~170 ms en un cruce. Esto atrapa
+    // Meta 150 ms (§6.1); hoy el peor da ~145 ms en un cruce. Esto atrapa
     // un retroceso grande, corrido solo (-j 1).
     expect(worstMs, lessThan(300));
     expect(worstBytes, lessThan(2 << 20));
     expect(p95, lessThan(0.25));
+  });
+
+  test('los nodos guardados quedan del lado bueno', () {
+    // Cada nodo de varios trozos contra el campo exacto: el signo siempre
+    // (lo que ve el mallado) y, cerca de la pared, sin pasarse más que el
+    // error de interpolar. Atrapó las burbujas del labio de la cerradura
+    // y las cotas sin el margen de las facetas (§6.1).
+    var wrong = 0, over = 0, total = 0;
+    for (final r in [(0, 20, 24), (1, 5, 40)]) {
+      final net = CaveNetwork(geo, r, ground);
+      for (final p in net.pieces.where((p) => p.gallery != null).take(3)) {
+        for (final a in [-15.0, 15.0]) {
+          final q = p.gallery!.pointAt(a, p.gallery!.meanderAt(a), -1.5);
+          const size = CaveChunkField.chunkSize, cell = CaveChunkField.cell;
+          int ix(double v) => (v / size).floor();
+          final f = CaveChunkField.build(ix(q.$1), ix(q.$2), ix(q.$3), [net]);
+          for (var i = 0; i < 64; i++) {
+            for (var j = 0; j < 64; j++) {
+              for (var l = 0; l < 64; l++) {
+                final e = net
+                    .evaluate(f.cx * size + i * cell, f.cy * size + j * cell,
+                        f.cz * size + l * cell)
+                    .distance;
+                if (e.abs() > 2.5) continue;
+                total++;
+                final d = f.node(i, j, l);
+                if (e.abs() > 0.05 && d.sign != e.sign) wrong++;
+                if (e.abs() < 1 && d.abs() > e.abs() + 0.6) over++;
+              }
+            }
+          }
+        }
+      }
+    }
+    // ignore: avoid_print
+    print('nodos: $total, del lado malo $wrong, pasados $over');
+    expect(wrong, 0);
+    expect(over, 0);
   });
 
   test('pozos: sin roca suelta y SDF', () {

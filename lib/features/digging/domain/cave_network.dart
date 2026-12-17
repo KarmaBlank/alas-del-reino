@@ -531,6 +531,33 @@ class CaveNetwork {
   /// centro [c] y semilado [half], con los tramos del eje que la tocan.
   /// Con [margin] ≥ [far] la cota sigue segura: un tramo que no entra
   /// queda a más de [far] de todo punto de la caja, donde no cuenta.
+  /// [c] recortada a los tramos que llegan a menos de [half]·√3 +
+  /// [margin] de (x, y, z) (null si ninguno): la cota de cada punto de un
+  /// ladrillo mira 2–3 tramos en vez de los del trozo entero.
+  static CaveCandidate? narrow(CaveCandidate c, double x, double y, double z,
+      double half,
+      [double margin = far]) {
+    final r = half * math.sqrt(3) + margin;
+    final p = c.piece;
+    var from = -1, to = -1;
+    for (var i = c.from; i < c.to; i++) {
+      if (p.boundDistance(x, y, z, i, i + 1) < r) {
+        if (from < 0) from = i;
+        to = i + 1;
+      }
+    }
+    final sp = p.sphere;
+    final inSphere = sp != null &&
+        c.from <= 0 &&
+        math.sqrt((x - sp.c.$1) * (x - sp.c.$1) +
+                    (y - sp.c.$2) * (y - sp.c.$2) +
+                    (z - sp.c.$3) * (z - sp.c.$3)) -
+                sp.r <
+            r;
+    if (from < 0 && !inSphere) return null;
+    return (piece: p, from: inSphere ? 0 : from, to: from < 0 ? 1 : to);
+  }
+
   List<CaveCandidate> piecesNear((double, double, double) c, double half,
       [double margin = far]) {
     final r = half * math.sqrt(3) + margin;

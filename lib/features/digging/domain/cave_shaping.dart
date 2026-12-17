@@ -34,9 +34,12 @@ class Meander {
   /// El punto de la curva más cercano a (a, b): su distancia de costado con
   /// signo (+ a la izquierda de la curva) y dónde cae a lo largo. [extra]
   /// suma otra curva (f, f′, f″) a la propia (el cañón sobre la galería).
+  /// [start]: desde dónde arranca Newton (por defecto [a]); una curva
+  /// parecida ya resuelta ahorra pasos.
   static ({double lateral, double along}) nearest(
-      double a, double b, (double, double, double) Function(double) curve) {
-    var x = a;
+      double a, double b, (double, double, double) Function(double) curve,
+      [double? start]) {
+    var x = start ?? a;
     for (var i = 0; i < 6; i++) {
       final (f, f1, f2) = curve(x);
       final g1 = (x - a) + (f - b) * f1;
@@ -120,6 +123,8 @@ class FacetRock {
   double get reach => scales.first * 1.2;
 
   final _cells = <int, _Facet?>{};
+  late final _buffer = List<_Facet?>.filled(8 * scales.length, null);
+  var _busy = false;
 
   /// Cuántas celdas se armaron (para medir).
   int get cellCount => _cells.length;
@@ -128,7 +133,14 @@ class FacetRock {
   /// faceta (entonces es pared).
   ({double distance, bool facet}) apply(double x, double y, double z, double d) {
     if (d.abs() > reach) return (distance: d, facet: false);
-    final cells = <_Facet>[];
+    // Las celdas en un búfer fijo (sin armar una lista por punto). Armar
+    // una celda puede volver a entrar acá (una cerradura mira su galería
+    // facetada): entonces, una lista propia, o pisaría la de afuera.
+    final outer = _busy;
+    final cells =
+        outer ? List<_Facet?>.filled(8 * scales.length, null) : _buffer;
+    _busy = true;
+    var count = 0;
     for (var si = 0; si < scales.length; si++) {
       final sc = scales[si];
       // Una losa no llega más lejos que 1,2 veces su celda de la pared.
@@ -137,19 +149,21 @@ class FacetRock {
       final i0 = u.floor(), j0 = v.floor(), k0 = w.floor();
       for (var c = 0; c < 8; c++) {
         final f = _cell(si, i0 + (c & 1), j0 + ((c >> 1) & 1), k0 + (c >> 2));
-        if (f != null) cells.add(f);
+        if (f != null) cells[count++] = f;
       }
     }
     // Primero los huecos; después las losas de roca, con el tope medido
     // sobre la pared de base. Al revés, un hueco cortaba una losa y le
     // dejaba astillas sueltas en el aire.
     var rock = d;
-    for (final f in cells) {
+    for (var c = 0; c < count; c++) {
+      final f = cells[c]!;
       if (!f.recess) continue;
       final e = f.distance(x, y, z);
       if (e < rock) rock = e;
     }
-    for (final f in cells) {
+    for (var c = 0; c < count; c++) {
+      final f = cells[c]!;
       if (f.recess) continue;
       // La losa solo pone roca hasta [_Facet.lim] u sobre la pared de base
       // (si no, una losa de un borde convexo, el labio, tapaba una ranura
@@ -161,15 +175,17 @@ class FacetRock {
           math.min(d, f.inWall(x, y, z)) + f.lim);
       if (term > rock) rock = term;
     }
+    _busy = outer;
     final out = rock;
     return (distance: out, facet: out != d);
   }
 
   _Facet? _cell(int si, int i, int j, int k) {
-    final key = ((((si * 2097152) + (i & 0x1FFFFF)) * 2097152) +
-            (j & 0x1FFFFF)) *
-        2097152 +
-        (k & 0x1FFFFF);
+    // 1 + 3 × 20 bits: entra en un entero chico de la VM (con 21 bits
+    // por eje pasaba de 63 y cada clave era un entero en caja, lento). Las
+    // celdas van de −16 000 a 16 000 por eje (radio 12 500 / 0,8 u).
+    final key = ((((si << 20) | (i & 0xFFFFF)) << 20 | (j & 0xFFFFF)) << 20) |
+        (k & 0xFFFFF);
     final hit = _cells[key];
     if (hit != null || _cells.containsKey(key)) return hit;
     final f = _build(si, i, j, k);
@@ -305,6 +321,14 @@ class FacetRock {
         recess, canyon ? math.min(lim, 0.12) : math.min(lim, 0.6),
         (gx, gy, gz));
   }
+
+  /// Lo más hondo que un hueco baja la pared de base (u): el frente
+  /// (≤ 0,45 de la celda grande) más el giro de 25° por el semilado
+  /// (≤ 0,65 celdas), con la celda de 2,5 u.
+  static const maxRecessDrop = 1.9;
+
+  /// Lo más que una losa de roca sale de la pared (su tope, [_Facet.lim]).
+  static const maxSlabRise = 0.6;
 
   static const _maxTilt = 25 * math.pi / 180,
       _roofTilt = 8 * math.pi / 180,
