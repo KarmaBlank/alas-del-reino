@@ -1,3 +1,4 @@
+import 'dart:ffi';
 import 'dart:io';
 
 /// Registro de memoria y cuadros, uno por minuto (`ALAS_MEMLOG=1`; pedido
@@ -35,6 +36,31 @@ abstract final class MemLog {
     _sizes[name] = count;
   }
 
+  /// La memoria privada del proceso (la que muestra el Administrador de
+  /// tareas, bytes), o la residente si no se puede leer.
+  static int privateBytes() {
+    final p = _Psapi.instance;
+    return p == null ? ProcessInfo.currentRss : p.privateUsage();
+  }
+
+  static String _mb(int b) => (b / (1 << 20)).toStringAsFixed(0);
+
+  /// Anota la memoria privada al terminar la etapa [name] de la carga.
+  static void stage(String name) {
+    if (!enabled) return;
+    _write('etapa=$name privada=${_mb(privateBytes())}MB '
+        'rss=${_mb(ProcessInfo.currentRss)}MB');
+  }
+
+  static void _write(String line) {
+    _out ??= File(Platform.environment['ALAS_MEMLOG_FILE'] ?? 'memlog.txt')
+        .openWrite(mode: FileMode.append);
+    _out!.writeln(line);
+    _out!.flush();
+  }
+
+  static double _early = 0;
+
   static double _t = 0, _minuteAt = 0, _worst = 0;
   static int _frames = 0, _slow = 0;
   static IOSink? _out;
@@ -46,6 +72,11 @@ abstract final class MemLog {
     _frames++;
     if (dt > 0.05) _slow++;
     if (dt > _worst) _worst = dt;
+    // Los primeros 2 min, la privada cada 5 s (lo que sube al empezar).
+    if (_t < 120 && _t - _early >= 5) {
+      _early = _t;
+      _write('t=${_t.toStringAsFixed(0)}s privada=${_mb(privateBytes())}MB');
+    }
     if (_t - _minuteAt < 60) return;
     _minuteAt = _t;
     String mb(int b) => (b / (1 << 20)).toStringAsFixed(1);
@@ -57,16 +88,46 @@ abstract final class MemLog {
       for (final e in _sizes.entries) '${e.key}=${e.value()}',
     ].join(' ');
     final line = 'min=${(_t / 60).toStringAsFixed(1)} '
+        'privada=${mb(privateBytes())}MB '
         'rss=${mb(ProcessInfo.currentRss)}MB '
         'maxRss=${mb(ProcessInfo.maxRss)}MB '
         'cuadros=$_frames >50ms=$_slow peor=${(_worst * 1000).toStringAsFixed(0)}ms '
         '| subidas $up | cachés $sizes';
-    _out ??= File(Platform.environment['ALAS_MEMLOG_FILE'] ?? 'memlog.txt')
-        .openWrite(mode: FileMode.append);
-    _out!.writeln(line);
-    _out!.flush();
+    _write(line);
     _frames = 0;
     _slow = 0;
     _worst = 0;
+  }
+}
+
+/// `K32GetProcessMemoryInfo` de Windows: `PrivateUsage` de
+/// `PROCESS_MEMORY_COUNTERS_EX` (80 bytes, en el byte 72).
+final class _Psapi {
+  _Psapi._(DynamicLibrary k)
+      : _process = k.lookupFunction<IntPtr Function(), int Function()>(
+            'GetCurrentProcess')(),
+        _info = k.lookupFunction<Int32 Function(IntPtr, Pointer<Uint8>, Uint32),
+            int Function(int, Pointer<Uint8>, int)>('K32GetProcessMemoryInfo'),
+        _buf = Pointer<Uint8>.fromAddress(k.lookupFunction<
+                IntPtr Function(Uint32, IntPtr),
+                int Function(int, int)>('GlobalAlloc')(0 /* GMEM_FIXED */, 80));
+
+  static final _Psapi? instance = () {
+    if (!Platform.isWindows) return null;
+    try {
+      return _Psapi._(DynamicLibrary.open('kernel32.dll'));
+    } catch (_) {
+      return null;
+    }
+  }();
+
+  final int _process;
+  final int Function(int, Pointer<Uint8>, int) _info;
+  final Pointer<Uint8> _buf;
+
+  int privateUsage() {
+    _buf.cast<Uint32>().value = 80;
+    if (_info(_process, _buf, 80) == 0) return ProcessInfo.currentRss;
+    return (_buf + 72).cast<Uint64>().value;
   }
 }

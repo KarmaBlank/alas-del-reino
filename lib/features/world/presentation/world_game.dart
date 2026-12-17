@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../../core/perf/mem_log.dart';
 import '../../../core/perf/sub_laps.dart';
 import '../../cooking/domain/cooking.dart';
 import '../../coop/domain/world_clock_sync.dart';
@@ -872,6 +873,7 @@ class WorldGame {
   final _loadWatch = Stopwatch();
   void _loadStep(String name) {
     loadTimes[name] = _loadWatch.elapsedMilliseconds;
+    MemLog.stage(name);
     _loadWatch.reset();
   }
 
