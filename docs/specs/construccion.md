@@ -1,6 +1,6 @@
 # Spec: Construcción v2 — martillo, grilla 3D, materiales, caminos, escaleras y planos
 
-Estado: **Aprobado** (2026-12-07). Lo que pidió el dueño cuenta como
+Estado: **Aprobado** (2026-12-07). **Desde 2026-12-17 lo reemplaza en parte `construccion_v3.md`** (bloques, apoyo, paredes editables, zonas, modo construcción). Lo que pidió el dueño cuenta como
 aprobado; las preguntas abiertas van en §14 con la recomendación, que es
 lo que se implementa.
 

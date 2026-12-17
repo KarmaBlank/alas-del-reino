@@ -1,0 +1,346 @@
+# Spec: Construcción v3 — piezas de obra, apoyo, paredes editables y modo construcción
+
+Estado: **Aprobado por el orquestador por encargo del dueño (2026-12-17)**.
+Lo que pidió el dueño cuenta como aprobado; las dudas van en §12 con la
+recomendación, que es lo que se implementa. Se trabaja por etapas (§11),
+cada una con foto en el juego, lado a lado con la anterior, y su costo
+medido.
+
+Reemplaza en `construccion.md` (v2) lo que este spec nombra: los
+**bloques**, el **cimiento automático de bloques**, el encaje de §3 donde
+cambia, el borde de §4.1 y el modo de obra de §2 y §9.3. Sigue vigente
+de v2 lo que no se nombra aquí: el martillo, la grilla de 0,7 × 0,735 u
+(§3, §3.1), los materiales y estaciones (§5.1), los caminos (§6),
+caminar y trepar (§7), el agua (§8), los andamios de los planos (§9.2),
+el coop (§10) y el anexo A.
+
+Código: `lib/features/building/`. Pruebas: `test/features/building/`.
+
+---
+
+## 0. Pedido del dueño (2026-12-17)
+
+Probó la obra y la de cubos le parece muy mala. Pide:
+
+- **Piezas predefinidas** como Valheim, No Man's Sky o Enshrouded:
+  paredes, pisos, escaleras, techos, marcos, puertas y vigas, en madera,
+  piedra y otros materiales. Encastre en cuadrícula, se giran y se ponen
+  en ángulo.
+- **Paredes editables**: abrir una ventana o un hueco donde uno quiera.
+- **Fuera los cubos de construcción.** Poner tierra o piedra sigue, pero
+  como herramienta de terreno (el pico, `picar.md` §1.2).
+- **Construir en cualquier lado.** La fogata es solo punto de
+  reaparición; no define una zona.
+- **Apoyo físico entre piezas.** Bug visto: un cubo de piedra sobre un
+  piso de madera se estiró hasta el suelo porque no tomó el piso como
+  apoyo.
+- **Plantillas**: lo construido que ya trae el juego (casas, aldeas) se
+  rehace con las piezas nuevas.
+- **Modo construcción** con cámara libre: seleccionar partes o una casa
+  entera, copiar y pegar, guardar como plano (siempre disponible),
+  colocar el plano como fantasma y, con todos los materiales, construirlo
+  de una.
+
+Reglas del dueño para el trabajo:
+
+- **Arte por matemática**: toda malla sale de código (prismas, biseles,
+  SDF muestreado o perfiles extruidos), facetada como el resto del juego.
+  Nada pintado ni importado.
+- **Rendimiento**: 60 FPS en una GTX 1060 y memoria que no crece. **Una
+  malla por tipo de pieza (y por variante de hueco, §5), instanciada**
+  (`InstanceLayer`, como hoy). Nada de mallas por pieza colocada.
+- **Inmersivo**: la obra es acción física con el martillo; nada de menús
+  pesados.
+- **Planos**: se guarda solo lo que puso el jugador (el delta), en el
+  formato de guardado actual, compatible con el coop.
+
+## 1. Lo que cambia respecto de v2
+
+| v2 | v3 |
+|---|---|
+| Bloques y medio bloques (7 piezas, capa `block`) para cimientos, muros y la casa del Hobbit | **No hay bloques.** Cimientos: **pilares y zócalos de piedra** (§2.1). Lo guardado se migra (§9) |
+| «Sin reglas de soporte: nada se cae» | **Apoyo**: toda pieza de grilla llega al suelo por una cadena de piezas; el voladizo tiene un largo máximo por material (§4) |
+| Paredes y ventanas fijas (cada ventana es otra pieza) | **Paredes editables**: se abre un hueco en cualquier parte de una pared, en una rejilla de 4 × 4 (§5) |
+| Piezas de una celda, techos de una pendiente | **Kit completo**: vigas (horizontal, vertical, diagonal), techos de 26° y 45° con cumbrera y esquinas, marcos de puerta y ventana, media pared y pared triangular, en cada material (§2) |
+| Base con radio, tope de 24 obras, postes y anillo en el borde (§4.1) | **Sin zonas**: la obra sigue siendo el marco de la grilla, pero no limita dónde construir y no se marca en el mundo (§6) |
+| Planos propios con Ctrl + C entre dos esquinas | **Modo construcción**: seleccionar (pieza, caja o casa entera), copiar, pegar, mover, guardar como plano y construir de una (§7) |
+| Planos del juego y pueblos con bloques | Rehechos con el kit (§8) |
+
+## 2. El kit de piezas
+
+Cada pieza es una **forma** en un **material**. Las formas son las mismas
+para todos los materiales en los que existen; la malla se arma con el
+generador de la forma y la paleta y relieve del material (§2.3). El id
+de una pieza nueva es `<forma>_<material>` (p. ej. `viga_madera`). Las
+viejas conservan su id e índice (`Pieces.all` solo crece).
+
+### 2.1 Formas
+
+Medidas en celdas (0,7 u) y niveles (0,735 u).
+
+| Categoría | Forma | Medida | Encaje |
+|---|---|---|---|
+| Pisos | piso | 1 × 1 celda, 0,06 u | celda |
+| | piso grande | 2 × 2 celdas | esquina (centro en un vértice) |
+| Paredes | pared | 1 celda × 1 nivel | borde |
+| | media pared | 1 celda × ½ nivel (abajo o arriba) | borde |
+| | pared triangular 26° y 45° | 1 celda, bajo un faldón (hastial) | borde |
+| | pared diagonal | √2 celdas × 1 nivel, a 45° | diagonal (de esquina a esquina) |
+| Marcos | marco de puerta + puerta | 1 celda × 1 nivel; la hoja abre como hoy (§7.3 v2) | borde |
+| | marco de ventana | 1 celda × 1 nivel con hueco ½ × ½ | borde |
+| | arco | 1 celda × 1 nivel | borde |
+| Vigas | viga horizontal | 1 y 2 celdas, sección 0,09 u | borde (o libre) |
+| | viga vertical (poste) | 1 nivel | esquina |
+| | viga diagonal 26° y 45° | lo que sube un faldón | borde |
+| Techos | faldón 26° y 45° | 1 celda | celda, girable de a 90° |
+| | cumbrera | 1 celda | celda |
+| | esquina de techo interior y exterior 26° y 45° | 1 celda | celda |
+| | techo plano | = piso a la altura de un nivel | celda |
+| Escaleras | escalera recta | 1 celda, sube 1 nivel | celda |
+| | escalera de mano | 1 nivel | borde |
+| Cimientos | pilar | 1 nivel; **se hunde en el terreno** hasta 2 niveles | esquina |
+| | zócalo | 1 celda × 1 nivel, piedra; se hunde igual | borde |
+| | piso de cimiento | 1 × 1, 0,3 u de grueso; sobre pilares o zócalos | celda |
+| Vallas, caminos, muebles | como v2 (§5.2) | | |
+
+- **En ángulo**: con la grilla, R gira de a 90° y **Mayús + R de a 45°**
+  (la pared diagonal y los techos de esquina cierran el ángulo). Sin
+  grilla, de a 15° (como v2).
+- El pilar y el zócalo de piedra se hunden en el terreno (hasta 2
+  niveles, como el viejo zócalo de 0,15 u pero más hondo): en una ladera
+  la casa queda sobre pilares que llegan al suelo. Son lo único que
+  «toca el terreno» y apoya (§4).
+
+### 2.2 Materiales del kit
+
+| Material | Formas | Se ve | Voladizo (§4) |
+|---|---|---|---|
+| Madera | todas | marco de vigas con tablas, clavos, vetas | 3 celdas |
+| Troncos | pared, media pared, triangular, poste, viga | troncos apilados con cruce en las esquinas | 3 |
+| Piedra | pared, media, triangular, arco, marcos, pilar, zócalo, piso de cimiento, escalera | piedras irregulares con mortero | 1 |
+| Sillar | lo de la piedra + columnas | bloques biselados parejos | 1 |
+| Ladrillo | pared, media, triangular, marcos, arco, piso, escalera | hileras traslapadas | 1 |
+| Adobe | pared, media, triangular, marcos (redondos también) | liso ondulado, esquinas redondeadas | 1 |
+| Paja, tejas, tablas | faldones, cumbrera, esquinas | como v2 | 2 |
+| Vidrio | panel que llena un hueco (§5) | cristal con brillo | — |
+
+Costos: una pared o un piso cuestan 2 del material, media pared y viga
+1, un faldón 2, un pilar 3 de piedra, un marco 2 + lo de la puerta.
+
+### 2.3 Cómo se arman las mallas
+
+- Cada forma es una función pura `(material, variante) → malla` en
+  `data/` (sin motor), de 40 a 500 triángulos, facetada: biseles de
+  0,01–0,02 u en todas las aristas, relieve por material (tablas con
+  separación y vetas en el color de vértice, piedras con altura al azar
+  fijo por pieza), sin texturas.
+- **Una malla por (forma, material, variante de hueco)**, compartida por
+  todas las piezas iguales e instanciada. El juego guarda en caché las
+  mallas por clave y nunca arma una por pieza colocada.
+- Las mallas de lejos (§13 de v2) se mantienen: caja o cuña por forma.
+
+## 3. Encastre
+
+- La grilla, los niveles y las capas de v2 siguen (celda, borde, esquina,
+  libre). Se agrega **diagonal**: de un vértice al vértice opuesto de la
+  celda, para la pared diagonal.
+- **Capas de una celda**: piso, techo, escalera, cimiento (piso de
+  cimiento). La capa `block` queda solo para leer lo guardado.
+- **Ocupado → arriba** (v2 §3) sigue para paredes y vigas: mirar la cara
+  de arriba de una pared pone la de encima.
+- **Fantasma por apoyo** (§4): el color va de verde (bien apoyada) a
+  amarillo (al borde del voladizo) y rojo (sin apoyo: no se pone,
+  «Sin apoyo»).
+
+## 4. Apoyo
+
+Dart puro: `BuildSupport` (`domain/build_support.dart`). Se calcula de
+las piezas (no se guarda); el mismo resultado en todas las máquinas.
+
+- **Vecinas**: dos piezas de grilla se tocan si comparten un lugar de la
+  grilla. Una pared se apoya en: la pared, viga o zócalo del mismo borde
+  un nivel abajo; un piso o techo plano de una de sus dos celdas en su
+  nivel; un poste de una de sus dos esquinas. Un piso se apoya en: las
+  paredes, vigas y zócalos de sus 4 bordes un nivel abajo; los postes y
+  pilares de sus 4 esquinas; un piso vecino del mismo nivel. Un faldón en
+  la pared o viga de su borde bajo y en el faldón o la cumbrera de al
+  lado. Las escaleras y marcos como las paredes. Las piezas libres
+  (muebles) se apoyan en lo que tienen debajo (pieza o terreno) y nunca
+  sostienen.
+- **Toca el terreno**: un pilar o zócalo que se hunde en el terreno, o
+  cualquier pieza de grilla cuyo pie quede a menos de 0,2 u del suelo.
+  Esas tienen apoyo **1**.
+- **El apoyo baja** de una pieza a la que se apoya en ella: hacia arriba
+  (de una pared a la de encima, de un poste a la viga) pierde poco; de
+  costado (un piso que sale de otro piso) pierde 1/voladizo del material.
+  Cada pieza tiene el mejor apoyo que le llega. Con la madera
+  (voladizo 3) un balcón sale 3 celdas de su pared; con la piedra, 1.
+- **Poner**: el fantasma calcula el apoyo que tendría; con 0, rojo
+  («Sin apoyo: pon un pilar o una pared debajo»).
+- **Quitar**: si al quitar una pieza alguna otra queda sin apoyo, no se
+  quita y dice cuántas sostiene («Sostiene 6 piezas»). Para tirar algo
+  entero se usa la selección (§7: quitar la selección quita de arriba
+  hacia abajo). Nada se derrumba solo (en coop no hay piezas que caen).
+- **El bug del cubo estirado** no puede pasar: ninguna pieza se estira
+  hasta el terreno. Solo el pilar y el zócalo se hunden, y solo cuando
+  su pie está en el terreno; sobre un piso se apoyan en el piso.
+- Rendimiento: el apoyo se recalcula por obra al cambiar sus piezas (un
+  recorrido en anchura, de las que tocan el terreno hacia arriba),
+  2 000 piezas en < 2 ms; el fantasma prueba solo su pieza contra el
+  resultado guardado.
+
+## 5. Paredes editables
+
+- Toda pared, media pared y marco de piedra, ladrillo, adobe, sillar o
+  madera lleva una **rejilla de huecos de 4 × 4** (cuadros de 0,175 ×
+  0,184 u). El hueco se guarda en la pieza como una máscara de 16 bits
+  (`m` en `construida`, 0 = sin huecos).
+- **Abrir un hueco**: con el martillo, **clic medio** (o **X**) sobre una
+  pared abre o cierra el cuadro de la rejilla que miras; mantenido, pinta
+  (como colocar). La pared muestra la rejilla en alambre mientras la
+  miras con X. Abrir es gratis; cerrar cuesta un cuarto del material.
+- Lo que no se puede: un hueco que deja una columna o una fila de la
+  pared sin material de lado a lado (la pared se partiría). Se avisa:
+  «Así se cae la pared».
+- **Cómo se ve**: el hueco lleva **marco** automático en sus bordes (del
+  material: tablas en la madera, dintel de piedra arriba en la piedra) y
+  los bordes internos van biselados. Un hueco puede llevar un **panel de
+  vidrio** (pieza «vidrio»: clic con el vidrio sobre un hueco).
+- **Mallas**: una por (forma, material, máscara), armada la primera vez
+  que se ve (≤ 2 ms, fuera del cuadro si hace falta) y guardada en caché.
+  En una partida normal hay pocas máscaras distintas; el caché tiene tope
+  de 256 variantes (las menos usadas se sueltan).
+- **Apoyo** (§4): una pared con huecos sostiene igual mientras tenga
+  material en su fila de arriba o en sus columnas de los lados.
+- Coop: el pedido `hueco` (pieza, máscara nueva) y el cambio `huecos`;
+  el anfitrión valida la regla de arriba.
+
+## 6. Sin zonas
+
+- **Construir en cualquier lado**: no hay tope de obras por mundo (se
+  sube a 256 por memoria) ni «Fuera de…». La obra (`BuildBase`) sigue
+  siendo el **marco de la grilla** y la unidad de guardado: una pieza va
+  a la obra cuya grilla tiene cerca (a menos de 8 u de alguna de sus
+  piezas); si no, funda una nueva ahí mismo. Dos obras que se tocan no se
+  funden (cada una su grilla).
+- La **fogata** solo fija el punto de reaparición; ya no funda obras.
+- Se quitan el **borde** de §4.1 de v2: postes, anillo y el aviso al
+  cruzar.
+
+## 7. Modo construcción
+
+Con **B** (como v2): cámara libre (WASD, E/Q, rueda) con el martillo. El
+modo agrega la **selección**:
+
+| Entrada | Qué hace |
+|---|---|
+| Clic (con la herramienta «seleccionar», tecla **V**) | Elige la pieza que miras |
+| Ctrl + clic | Agrega o quita esa pieza |
+| Doble clic | Elige la **construcción entera** (todas las piezas unidas por apoyo a esa) |
+| Arrastrar | Elige lo que queda dentro de la caja (en pantalla) |
+| Ctrl + C | Copia la selección (queda como plano en la mano) |
+| Ctrl + V | Pega: el fantasma del plano copiado |
+| M | Mueve: copia, quita lo seleccionado (devuelve todo) y deja el fantasma |
+| Ctrl + S | Guarda la selección como **plano propio** (nombre automático, se renombra en el catálogo) |
+| Supr | Desarma la selección (de arriba hacia abajo, todo devuelto) |
+| Esc | Suelta la selección |
+
+- La selección se ve con un **tinte claro y el contorno** de cada pieza
+  (un parámetro de instancia; sin mallas nuevas).
+- **El plano en la mano** (copiado, guardado o del juego) se coloca como
+  en v2 §9.2: fantasma, giro, proyectar como andamio, **Enter** construye
+  de una con lo que tengas (inventario y cofres de la obra), clic
+  construye de a una. Guardar planos ya no pide nada (siempre está).
+- **Fuera de B** el martillo sigue como en v2 (pieza por pieza); V y la
+  selección también funcionan a pie, con alcance de 4 u.
+- Planos: se guardan como **delta** (solo las piezas del jugador, con su
+  forma, material, lugar, giro y máscara) en `jugador_construccion.json`
+  con `"v":3`; los de v2 se leen igual.
+- Coop: pegar o mover es proyectar un andamio (`proyectado`) y, si se
+  quitó algo, `desarmada` por pieza, como hoy.
+
+## 8. Plantillas (planos del juego y pueblos)
+
+- Los **6 planos del juego** (v2 §9.1) se rehacen con el kit: cimiento
+  de **pilares y zócalos** (en vez de bloques), paredes con huecos para
+  las ventanas (máscaras), techos de 26° o 45° con cumbrera. La casa del
+  Hobbit cambia su domo de bloques de tierra por **lomas de pasto** sobre
+  un anillo de zócalos de adobe y un techo plano con tierra encima (la
+  loma de pasto queda como pieza).
+- Los **pueblos** (`pueblos.md` §16, casas de piezas) usan los mismos
+  generadores: se cambian sus piezas por las del kit en el mismo cambio
+  que los planos.
+- Las pruebas de v2 de los planos siguen (se entra por la puerta, 3
+  celdas libres, el techo a un nivel) y se agrega: **todas las piezas de
+  un plano tienen apoyo** al asentarlo en un llano y en una ladera de 15°.
+
+## 9. Migración y qué se borra
+
+- **Bloques guardados** (`bloque_*`, `medio_*`): al cargar un mundo v2
+  se quitan y su costo va a un **cofre de devolución** en el centro de
+  la obra («Devolución de obra»: un cofre como los demás). Una casa que
+  se apoyaba en bloques queda con pilares nuevos donde había bloques de
+  cimiento (§8). Se escribe `"v":3`.
+- Las piezas viejas que siguen (paredes, pisos, techos, escaleras,
+  ventanas, puertas) conservan id y lugar; sus mallas pasan a las del
+  kit. Las ventanas fijas siguen siendo piezas (no se convierten en
+  paredes con hueco).
+- **Se borra del código**: las 7 definiciones de bloque del catálogo
+  (quedan solo para leer y devolver), `PlanSeat.foundation` y
+  `earthFoundation` con sus bloques, la capa `block` para colocar, el
+  borde de la base (`BaseBorder`, `BaseBorderView`, `BaseCrossing`) y
+  el tope de 24 obras. Los cubitos del pico (`DigItems.blocks`) **no**
+  se tocan: son terreno.
+- El coop entre una versión v2 y una v3 no se mezcla (versión de obra en
+  `f9hola`).
+
+## 10. Rendimiento y memoria
+
+- Draw calls: una por (malla distinta visible) y por capa de cerca o de
+  lejos, como hoy. Meta de una obra de 2 000 piezas: ≤ 60 mallas
+  distintas, < 1 ms de CPU de la obra por cuadro.
+- Memoria: el caché de mallas por clave tiene tope (§5); al cambiar de
+  mundo se suelta. Ninguna malla se arma por pieza colocada. Se mide con
+  el MemLog (5 s) antes y después de cada etapa: sin crecer al construir
+  y desarmar 200 piezas.
+- Apoyo: < 2 ms por cambio en una obra de 2 000 piezas (§4).
+
+## 11. Etapas
+
+Cada etapa: tests, analyze limpio, build de release, foto en el juego
+(monitor 2, silenciado, con `pantalla.lock`) lado a lado con la anterior,
+FPS y memoria medidos, commit en la rama `obra-v3`.
+
+1. **Kit de madera y apoyo.** Formas de §2.1 en madera (pared, media,
+   triangular 26°/45°, piso, vigas, faldones 26°/45°, cumbrera,
+   esquinas, marcos, escaleras) con las mallas nuevas; `BuildSupport` con
+   el fantasma de colores y «Sostiene N»; los bloques fuera del catálogo;
+   pilar y zócalo de piedra. Foto: una cabaña de madera hecha a mano.
+2. **Los demás materiales.** Troncos, piedra, sillar, ladrillo, adobe y
+   techos con el mismo kit. Foto: una pared de cada material.
+3. **Paredes editables.** Rejilla 4 × 4, clic medio / X, marcos
+   automáticos, vidrio, caché de variantes. Foto: una pared con ventanas
+   abiertas a mano.
+4. **Modo construcción.** Selección (pieza, caja, construcción entera),
+   copiar, pegar, mover, guardar, quitar la selección. Foto: una casa
+   copiada y pegada.
+5. **Plantillas y migración.** Planos del juego y pueblos con el kit;
+   migración de bloques al cofre de devolución. Foto: los 6 planos y una
+   aldea.
+6. **Sin zonas.** Fuera el borde y el tope de obras; la fogata solo
+   reaparición.
+
+## 12. Preguntas abiertas (con la recomendación que se implementa)
+
+1. **¿Se derrumba lo que queda sin apoyo?** → No: no se deja quitar la
+   pieza que sostiene a otras (§4). Derrumbes con física quedan para
+   después (en coop piden sincronizar trozos que caen).
+2. **¿El borde de la base que se pidió el 10/12?** → Se quita (§6): ya no
+   hay zona que marcar. Si el dueño quiere ver la grilla de una obra, el
+   modo construcción la dibuja.
+3. **¿Huecos más finos que 4 × 4?** → No en esta versión: 4 × 4 da
+   ventanas de ½ × ½ y puertas de ¼ × 1 y mantiene pocas variantes de
+   malla.
+4. **¿Rueda de piezas en vez del catálogo?** → El catálogo (Q) se queda;
+   una rueda rápida de las 8 últimas piezas usadas entra en la etapa 4 si
+   cabe.
