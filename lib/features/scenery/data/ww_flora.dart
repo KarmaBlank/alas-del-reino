@@ -239,6 +239,108 @@ FrondFrame bakeWwFrondTile(
   return (lod0: build(false), lod1: build(true));
 }
 
+/// Copa del roble WW (§3.15): en cada masa (centro, radio y hacia dónde
+/// mira), un «pino redondo» en el lenguaje del pino WW. Son 3 pisos de
+/// frondas de cuchillas que salen del eje de la masa y caen hacia afuera
+/// (7, 6 y 4; radio 1,05, 0,9 y 0,6 del de la masa), más una tapa de 3
+/// muy caídas. Cada piso se corre 0,12·R hacia afuera de la masa: el
+/// lóbulo se lee. [wood]: la madera del roble (LOD0 y LOD1). El LOD1
+/// lleva la mitad de frondas, más anchas (como el pino).
+({MeshArrays lod0, MeshArrays lod1}) buildWwOakCrown(int seed, ClumpAtlas atlas,
+    {required List<({Vector3 center, double radius, Vector3 out})> masses,
+    required ({MeshArrays lod0, MeshArrays lod1}) wood,
+    double frondWidth = 1.3, double massScale = 1.15, double lift = 0.25,
+    int coarseLobes = 99}) {
+  MeshArrays build(bool coarse) {
+    final rng = math.Random(seed * 977 + (coarse ? 1 : 0));
+    final b = MeshBuilder();
+    final up = Vector3(0, 1, 0);
+    _append(b, coarse ? wood.lod1 : wood.lod0);
+    // Pisos del lóbulo (altura en R desde el centro, radio, frondas,
+    // caída): el de abajo casi plano y ancho (el borde de la copa), el del
+    // medio, el más ancho; arriba, más cortos y caídos (la coronilla).
+    final tiers = coarse
+        ? const [
+            (y: -0.15, r: 1.15, n: 4, droop: 0.8),
+            (y: 0.4, r: 0.8, n: 2, droop: 1.6),
+          ]
+        : const [
+            (y: -0.3, r: 1.1, n: 8, droop: 0.55),
+            (y: 0.05, r: 1.15, n: 8, droop: 0.85),
+            (y: 0.38, r: 0.8, n: 6, droop: 1.3),
+          ];
+    for (final m in coarse && coarseLobes < masses.length
+        ? mergeMasses(masses, coarseLobes)
+        : masses) {
+      final r0 = m.radius * massScale;
+      final lean = Vector3(m.out.x, 0, m.out.z);
+      if (lean.length2 > 1e-8) lean.normalize();
+      // El lóbulo, algo arriba y afuera de su masa: tapa las puntas de
+      // las ramas (que no asome madera pelada sobre la copa).
+      final c = m.center + up * (lift * r0) + lean * (0.1 * r0);
+      var turn = rng.nextDouble() * 2 * math.pi;
+      for (final (i, t) in tiers.indexed) {
+        final f = tiers.length == 1 ? 0.5 : i / (tiers.length - 1);
+        for (var j = 0; j < t.n; j++) {
+          final a = turn + 2 * math.pi * j / t.n + (rng.nextDouble() - 0.5) * 0.15;
+          final dir = Vector3(math.cos(a), 0, math.sin(a));
+          final len = r0 * t.r * (0.94 + 0.12 * rng.nextDouble());
+          final tone = 0.82 + 0.18 * f + 0.06 * rng.nextDouble();
+          _frondCard(b, atlas, c + up * (t.y * r0) + dir * (0.05 * r0), dir, up,
+              len, len * frondWidth * (coarse ? 1.35 : 1), t.droop,
+              rng.nextInt(atlas.frondVariants), tone);
+        }
+        turn += 2.39996;
+      }
+      // La tapa: frondas cortas muy caídas, cierran la coronilla.
+      final capN = coarse ? 0 : 4;
+      final cap = c + up * ((coarse ? 0.45 : 0.62) * r0);
+      for (var j = 0; j < capN; j++) {
+        final a = turn + 2 * math.pi * j / capN;
+        final dir = Vector3(math.cos(a), 0, math.sin(a));
+        _frondCard(b, atlas, cap, dir, up, 0.5 * r0, 0.6 * r0, 2.0,
+            rng.nextInt(atlas.frondVariants), 1.05);
+      }
+    }
+    return b.build();
+  }
+
+  return (lod0: build(false), lod1: build(true));
+}
+
+/// Junta las masas de a pares (las de centros más cercanos) hasta dejar
+/// [target]: la esfera que abraza a las dos, un 10 % más chica (las
+/// masas se pisan), mirando hacia el promedio. Para el LOD1 del roble WW:
+/// menos lóbulos, más grandes, la misma silueta.
+List<({Vector3 center, double radius, Vector3 out})> mergeMasses(
+    List<({Vector3 center, double radius, Vector3 out})> masses, int target) {
+  final list = [...masses];
+  while (list.length > target && list.length > 1) {
+    var bi = 0, bj = 1;
+    var best = double.infinity;
+    for (var i = 0; i < list.length; i++) {
+      for (var j = i + 1; j < list.length; j++) {
+        final d = list[i].center.distanceTo(list[j].center);
+        if (d < best) {
+          best = d;
+          bi = i;
+          bj = j;
+        }
+      }
+    }
+    final a = list[bi], c = list[bj];
+    final r = math.max(math.max(a.radius, c.radius), (best + a.radius + c.radius) / 2);
+    final w = a.radius / (a.radius + c.radius);
+    final center = a.center * w + c.center * (1 - w);
+    final out = (a.out + c.out);
+    if (out.length2 > 1e-8) out.normalize();
+    list
+      ..removeAt(bj)
+      ..[bi] = (center: center, radius: 0.9 * r, out: out);
+  }
+  return list;
+}
+
 /// Una fronda WW: una tarjeta recortada al contorno de sus cuchillas (un
 /// abanico desde el tallo), en carpa (el tallo arriba, los costados más
 /// abajo) y que cae hacia la punta ([droop] × la caída base). Arriba con

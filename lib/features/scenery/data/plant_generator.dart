@@ -231,24 +231,8 @@ PlantVariant _wwPine(int seed, int variant) {
   final old = _Grower(PlantKind.pine, _specFor(PlantKind.pine, rng, variant),
           rng, seed ^ (PlantKind.pine.index << 8) ^ variant, trunkOnly: true)
       .grow();
-  MeshArrays bark(MeshArrays m) {
-    final b = MeshBuilder();
-    final map = <int, int>{};
-    int at(int i) => map.putIfAbsent(
-        i,
-        () => b.vertex(m.position(i), m.normal(i),
-            Vector3(m.colors[i * 4], m.colors[i * 4 + 1], m.colors[i * 4 + 2]),
-            m.colors[i * 4 + 3],
-            u: m.uvs[i * 2], v: m.uvs[i * 2 + 1]));
-    for (var k = 0; k < m.indices.length; k += 3) {
-      final i0 = m.indices[k];
-      if ((m.colors[i0 * 4 + 3] - SurfaceMark.bark).abs() > 0.01) continue;
-      b.triangle(at(i0), at(m.indices[k + 1]), at(m.indices[k + 2]));
-    }
-    return b.build();
-  }
   final mesh = buildWwPine(seed * 31 + variant, oakClumpAtlas,
-      height: m.height, trunk: (lod0: bark(old.lod0), lod1: bark(old.lod1)));
+      height: m.height, trunk: (lod0: _barkOnly(old.lod0), lod1: _barkOnly(old.lod1)));
   final (center, radius) = _Grower._bounds(mesh.lod0);
   return PlantVariant(
     kind: PlantKind.pine,
@@ -265,6 +249,24 @@ PlantVariant _wwPine(int seed, int variant) {
   );
 }
 
+/// Solo la corteza de [m] (troncos y ramas): la madera de los árboles WW.
+MeshArrays _barkOnly(MeshArrays m) {
+  final b = MeshBuilder();
+  final map = <int, int>{};
+  int at(int i) => map.putIfAbsent(
+      i,
+      () => b.vertex(m.position(i), m.normal(i),
+          Vector3(m.colors[i * 4], m.colors[i * 4 + 1], m.colors[i * 4 + 2]),
+          m.colors[i * 4 + 3],
+          u: m.uvs[i * 2], v: m.uvs[i * 2 + 1]));
+  for (var k = 0; k < m.indices.length; k += 3) {
+    final i0 = m.indices[k];
+    if ((m.colors[i0 * 4 + 3] - SurfaceMark.bark).abs() > 0.01) continue;
+    b.triangle(at(i0), at(m.indices[k + 1]), at(m.indices[k + 2]));
+  }
+  return b.build();
+}
+
 int _oakSeed(int seed, int variant) => seed * 31 + variant * 7 + 3;
 
 final _oakTrunks = <int, double>{};
@@ -279,6 +281,7 @@ double _oakTrunk(int seed, int variant) => _oakTrunks.putIfAbsent(
 /// El roble nuevo (§26.5): esqueleto, madera podada y copa de planos con
 /// el atlas de matas. Las medidas son las de [measurePlant].
 PlantVariant _cardOak(int seed, int variant) {
+  if (wwOakInGame) return _wwOak(seed, variant);
   // Simplificado hacia el lenguaje WW (§3.15 de vegetacion_matematica.md):
   // la misma estructura, menos hojas sueltas y matas más grandes.
   final t = buildCardTree(_oakSeed(seed, variant), oakClumpAtlas,
@@ -297,6 +300,39 @@ PlantVariant _cardOak(int seed, int variant) {
     boundsRadius: radius,
     berries: false,
     masses: crownMasses(t.skeleton).length,
+  );
+}
+
+/// El roble WW en el juego (§3.15): en el lenguaje del pino WW. Apagado
+/// hasta que el dueño lo vea (prototipo del 2026-12-17).
+const wwOakInGame = false;
+
+/// El roble WW (§3.15): la madera del roble de planos (el mismo esqueleto:
+/// la tala corta el mismo tronco) y, en cada masa de su copa, pisos de
+/// frondas de cuchillas como el pino WW ([buildWwOakCrown]).
+PlantVariant wwOakVariant(int seed, int variant) => _wwOak(seed, variant);
+
+PlantVariant _wwOak(int seed, int variant) {
+  final t = buildCardTree(_oakSeed(seed, variant), oakClumpAtlas,
+      singleLeaves: oakSingleLeaves, maxClumps0: oakClumps0, size0: oakClumpSize0);
+  final m = measurePlant(PlantKind.oak, seed, variant);
+  final masses = crownMasses(t.skeleton);
+  final mesh = buildWwOakCrown(seed * 31 + variant, oakClumpAtlas,
+      masses: [for (final k in masses) (center: k.center, radius: k.radius, out: k.out)],
+      wood: (lod0: _barkOnly(t.lod0.mesh), lod1: _barkOnly(t.lod1.mesh)));
+  final (center, radius) = _Grower._bounds(mesh.lod0);
+  return PlantVariant(
+    kind: PlantKind.oak,
+    lod0: mesh.lod0,
+    lod1: mesh.lod1,
+    height: m.height,
+    trunkRadius: m.trunkRadius,
+    crownCenter: m.crownCenter,
+    crownRadii: m.crownRadii,
+    boundsCenter: center,
+    boundsRadius: radius,
+    berries: false,
+    masses: masses.length,
   );
 }
 

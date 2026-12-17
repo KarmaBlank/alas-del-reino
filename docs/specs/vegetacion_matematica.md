@@ -880,6 +880,48 @@ superpuestas), no en la geometría. Si el dueño elige WW, lo siguiente es:
 Pendiente: los troncos salen grises oscuros (el `Bark()` del shader
 apaga el castaño).
 
+**Roble WW — prototipo (2026-12-17, `wwOakInGame = false`).** El dueño
+deja el pino WW como está y pide el roble en su lenguaje. Se arma así
+(`buildWwOakCrown`, `ww_flora.dart`):
+- **Madera:** la del roble de planos, la misma que tala la hacha.
+- **Copa:** en cada masa del esqueleto (7), un lóbulo de frondas de
+  cuchillas igual a las del pino, con las mismas bandas toon y la misma
+  sombra fría.
+  - El radio es 1,15 del de la masa.
+  - El centro va 0,25·R más arriba y 0,1·R hacia afuera, para tapar las
+    puntas de las ramas.
+- **Pisos del lóbulo (LOD0):** 3 pisos, más una tapa de 4 frondas muy
+  caídas.
+
+  | Piso | Altura | Largo | Frondas | Caída |
+  |---|---|---|---|---|
+  | 1 | −0,3·R | 1,1·R | 8 | 0,55 |
+  | 2 | 0,05·R | 1,15·R | 8 | 0,85 |
+  | 3 | 0,38·R | 0,8·R | 6 | 1,3 |
+
+- **LOD1:** las mismas 7 masas con 2 pisos: 4 frondas a −0,15·R y 2 a
+  0,4·R con caída 1,6, 1,35 veces más anchas y sin tapa.
+  - Juntar masas (`mergeMasses`) se probó y se descartó: con 4 o 5
+    lóbulos la copa sale plana, como un hongo.
+
+Costo medido en el render aparte (mismo encuadre):
+
+| | Pino WW | Roble actual | Roble WW |
+|---|---|---|---|
+| Triángulos LOD0 | 944 | 2357 | 4197 (tope 5700) |
+| Triángulos LOD1 | 512 | 399 | 711 |
+| Fragmentos de hoja LOD0 | 102k–144k | 100k | 116k–156k |
+| Fragmentos de hoja LOD1 | 79k | 88k | 49k |
+
+El LOD1 pasa el tope del roble (420), pero queda bajo el del pino
+(760). Con 420 se veía ralo.
+
+![](../art/vegetacion/ww_roble_prototipo.png)
+
+Falta la foto en el juego, al lado del pino y del roble actual. Si el
+dueño lo elige, se prende el interruptor y el tope de LOD1 del roble pasa
+a 760, como el del pino.
+
 
 ## 4. Presupuesto y parámetros por calidad — Borrador
 
