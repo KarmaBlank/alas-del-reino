@@ -1566,6 +1566,13 @@ class _WorldPageState extends State<WorldPage> {
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.keyX) {
+      // Con el martillo, X abre o cierra el cuadro de la pared que se mira
+      // (`construccion_v3.md` §5); si no mira una pared, silba.
+      if (_building.building &&
+          _building.hammerKey(key,
+              shift: HardwareKeyboard.instance.isShiftPressed, ctrl: false)) {
+        return KeyEventResult.handled;
+      }
       _combat.whistled(); // cayendo: cómo silbaste (`combate.md` §17.10)
       _creatures.whistle();
       return KeyEventResult.handled;
@@ -1864,6 +1871,9 @@ class _WorldPageState extends State<WorldPage> {
                       }
                       if (e.buttons & kSecondaryMouseButton != 0) {
                         _building.secondary();
+                      }
+                      if (e.buttons & kMiddleMouseButton != 0) {
+                        _building.middle();
                       }
                     } else if (_mouse.captured) {
                       if (e.buttons & kPrimaryMouseButton != 0 &&

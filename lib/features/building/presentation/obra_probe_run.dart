@@ -10,8 +10,9 @@ part of 'building_controller.dart';
 /// vista está lista escribe su nombre en `estado.txt` para que un script
 /// de afuera saque la captura; al final, «fin». Después de la casa, las
 /// vistas de v3 (`construccion_v3.md` §11): `v3_pilares` (una casa sobre
-/// pilares), `v3_balcon` (un balcón de 3 celdas) y `v3_techo45` (techo
-/// de 45° con cumbrera y paredes diagonales), con lo medido en `v3.txt`.
+/// pilares), `v3_balcon` (un balcón de 3 celdas), `v3_techo45` (techo
+/// de 45° con cumbrera y paredes diagonales) y `v3_ventanas` (una pared
+/// de cada material con huecos abiertos), con lo medido en `v3.txt`.
 class _ObraProbeRun {
   _ObraProbeRun(this.c);
 
@@ -122,6 +123,11 @@ class _ObraProbeRun {
         if (!_shot && t > 3.5) {
           _shot = true;
           final avg = _fpsN == 0 ? 0.0 : _fpsSum / _fpsN;
+          if (_v3 == 3) {
+            _v3Lines.add('  variantes de pared con huecos en la vista: '
+                '${c._view?.variantCount ?? 0} (tope '
+                '${BuildingView.maxVariants})');
+          }
           _v3Lines.add('${_v3Views[_v3]}: ${avg.toStringAsFixed(1)} FPS de '
               'media, peor cuadro ${_worst.toStringAsFixed(1)} ms; al '
               'anunciar la foto: ${c.game.fps.value.toStringAsFixed(0)} FPS, '
@@ -143,11 +149,17 @@ class _ObraProbeRun {
 
   // ── v3: apoyo y cimientos (`construccion_v3.md` §11, etapa 1) ──────
 
-  static const _v3Views = ['v3_pilares', 'v3_balcon', 'v3_techo45'];
+  static const _v3Views = [
+    'v3_pilares',
+    'v3_balcon',
+    'v3_techo45',
+    'v3_ventanas',
+  ];
   static final _v3Plans = [
     ObraProbe.pillarHouse,
     ObraProbe.balcony,
     ObraProbe.steepHouse,
+    ObraProbe.holedWalls,
   ];
   int _v3 = 0;
   final List<String> _v3Lines = [];
@@ -306,6 +318,44 @@ class _ObraProbeRun {
     _v3Lines.add('${loose == 0 ? 'BIEN' : 'FALLA'} $name: ${made.length} '
         'piezas, $loose sin apoyo');
     double gapOf(PieceRecord p) => p.h - c._terrainH(f, p.x, p.z);
+    if (_v3 == 3) {
+      // Etapa 3 (§5): abre los huecos de cada pared por el pedido `hueco`.
+      var done = 0;
+      final asked = <String>[];
+      for (final p in made) {
+        final m = ObraProbe.holeMasks[p.type];
+        if (m == null) continue;
+        c._request({
+          'k': 'hueco',
+          'p': p.id,
+          'm': m,
+          'inv': const <String, int>{},
+          'cofres': const <String, Object>{},
+        });
+        final now = c._state.pieces[p.id]?.mask ?? 0;
+        if (now == m) done++;
+        asked.add('${Pieces.of(p.type)!.name.toLowerCase()} '
+            '${WallHoles.holes(m).toRadixString(2).padLeft(16, '0')}'
+            '${WallHoles.glass(m) != 0 ? ' con vidrio' : ''}');
+      }
+      final want = ObraProbe.holeMasks.length;
+      _v3Lines.add('  ${done == want ? 'BIEN' : 'FALLA'} huecos: $done de '
+          '$want paredes abiertas (${asked.join('; ')})');
+      // Una fila entera: el anfitrión lo rechaza.
+      final stone = made.firstWhere((p) => p.type == Pieces.paredPiedra);
+      final before = c._state.pieces[stone.id]!.mask;
+      c._request({
+        'k': 'hueco',
+        'p': stone.id,
+        'm': before | 0xF0,
+        'inv': const <String, int>{},
+        'cofres': const <String, Object>{},
+      });
+      final kept = c._state.pieces[stone.id]!.mask == before;
+      _v3Lines.add('  ${kept ? 'BIEN' : 'FALLA'} una fila entera abierta: '
+          '${WallHoles.why(stone.type, before | 0xF0)}'
+          '${kept ? ', el anfitrión no la abre' : ', ¡se abrió!'}');
+    }
     if (_v3 == 0) {
       // Cuánto baja cada pilar hasta el terreno (en la ladera, distinto).
       final gaps = [
@@ -372,6 +422,9 @@ class _ObraProbeRun {
     } else if (_v3 == 2) {
       // Arriba: el techo de 45°, la cumbrera, un hastial y las diagonales.
       _v3Aim(f, cx, cz, floor + 1.0, 5.4, 2.4, prefer);
+    } else if (_v3 == 3) {
+      // De frente a las paredes (del lado de los pisos), un poco arriba.
+      _v3Aim(f, cx, cz, floor + 0.45, 4.2, 0.8, -math.pi / 2);
     }
     _v3Center = f.toWorld(cx, cz, floor + 0.5);
     _v3NoteFrame();

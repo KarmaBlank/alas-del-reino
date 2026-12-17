@@ -50,6 +50,7 @@ import '../domain/plants.dart';
 import '../domain/stable_help.dart';
 import '../domain/travel.dart';
 import '../domain/walk_surfaces.dart';
+import '../domain/wall_holes.dart';
 import '../../storage/domain/storage_category.dart';
 import '../../storage/presentation/chest_storage.dart';
 import 'base_border_view.dart';
@@ -744,10 +745,17 @@ class BuildingController implements ChestHost {
   void primary() => _hammer.primary();
 
   /// Soltar el clic.
-  void release() => _hammer.release();
+  void release() {
+    _hammer.release();
+    _hammer.holeRelease();
+  }
 
   /// Clic derecho: desarma lo apuntado.
   void secondary() => _hammer.secondary();
+
+  /// Clic medio: abre o cierra el cuadro de la pared (`construccion_v3.md`
+  /// §5); mantenido, pinta.
+  void middle() => _hammer.hole(middle: true);
 
   /// Teclas del martillo (§2). true si la usó.
   bool hammerKey(LogicalKeyboardKey key,
@@ -773,6 +781,9 @@ class BuildingController implements ChestHost {
         _hammer.turn(shift ? -1 : 1);
       case LogicalKeyboardKey.keyF:
         return _hammer.pick();
+      // Paredes editables (`construccion_v3.md` §5).
+      case LogicalKeyboardKey.keyX:
+        return _hammer.hole(glass: shift);
       case LogicalKeyboardKey.keyZ when ctrl:
         undo();
       default:
@@ -1709,6 +1720,8 @@ class BuildingController implements ChestHost {
       // Nuevas.
       for (final p in _state.pieces.values) {
         final s = _shown[p.id];
+        // La misma pieza con otros huecos (§5 v3): el registro nuevo.
+        if (s != null && s.dying < 0 && !identical(s.piece, p)) s.piece = p;
         if (s == null) {
           final fresh = _age - p.born < 2;
           _shown[p.id] = _Shown(p.base, p, v.clock)
@@ -1843,6 +1856,10 @@ class BuildingController implements ChestHost {
     }
     if (carried) {
       v.putCarried(b.id, s.piece.id, rec, shadow: s.shadow, born: s.born);
+    } else if (WallHoles.holes(s.piece.mask) != 0) {
+      // Pared con huecos (`construccion_v3.md` §5): la capa de su variante.
+      v.putVariant(s.piece.id, s.piece.type, s.piece.mask, rec,
+          shadow: s.shadow, born: s.born);
     } else {
       v.put(s.piece.id, rec, shadow: s.shadow, born: s.born);
     }

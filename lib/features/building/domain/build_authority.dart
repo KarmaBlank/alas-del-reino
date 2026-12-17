@@ -9,6 +9,7 @@ import 'blueprints.dart';
 import 'build_state.dart';
 import 'pieces.dart';
 import 'plants.dart';
+import 'wall_holes.dart';
 
 /// Quien decide las bases (`construccion.md` §12): el anfitrión, o uno
 /// mismo jugando solo. Recibe **pedidos** y devuelve los **cambios** que
@@ -141,6 +142,21 @@ class BuildAuthority {
           'm': id,
           'j': who,
           'o': PotState.harvest(def, mixRoll(id, now.floor())),
+        });
+      case 'hueco':
+        // Abrir o cerrar cuadros de una pared (`construccion_v3.md` §5).
+        final id = _int(req['p']);
+        final p = state.pieces[id];
+        final m = _int(req['m']);
+        if (p == null || WallHoles.why(p.type, m) != null) return out;
+        final inv = req['inv'], pay = req['cofres'];
+        emit({
+          'k': 'huecos',
+          'p': id,
+          'm': m,
+          'j': who,
+          'inv': inv is Map ? inv : const <String, int>{},
+          'cofres': pay is Map ? pay : const <String, Object>{},
         });
       case 'puerta':
         // Abrir o cerrar una puerta (§7.3): cualquiera, en cualquier base.

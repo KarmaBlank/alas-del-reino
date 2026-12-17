@@ -11,6 +11,7 @@ import '../domain/build_state.dart';
 import '../domain/pieces.dart';
 import '../domain/plants.dart';
 import '../domain/walk_surfaces.dart';
+import '../domain/wall_holes.dart';
 import 'piece_meshes.dart';
 
 /// Del estado de las bases a lo que dibuja la escenografía y a lo que choca
@@ -359,6 +360,34 @@ abstract final class PieceRecords {
       if (!d.solid) continue;
       k = d.scale;
       final from = out.length;
+      // Pared con huecos (`construccion_v3.md` §5): una cápsula por cada
+      // tramo con material de cada fila; por los huecos se pasa.
+      final holes = WallHoles.holes(p.mask);
+      if (holes != 0 && WallHoles.canHole(d.id)) {
+        final rows = WallHoles.rowsOf(d.id);
+        const cw = WallHoles.cellW, ch = WallHoles.cellH;
+        const half = BaseRules.modelCell / 2;
+        for (var r = 0; r < rows; r++) {
+          var c = 0;
+          while (c < WallHoles.cols) {
+            if (holes & WallHoles.bit(r, c) != 0) {
+              c++;
+              continue;
+            }
+            final c0 = c;
+            while (c < WallHoles.cols && holes & WallHoles.bit(r, c) == 0) {
+              c++;
+            }
+            final x0 = -half + c0 * cw, x1 = -half + c * cw;
+            capsule(p, (x0 + x1) / 2, 0, (r + 0.5) * ch, 0.05,
+                math.max(0.0, (x1 - x0) / 2 - 0.04));
+          }
+        }
+        if (walk != null && groundAt != null) {
+          _skirt(out, from, f, p, walk, groundAt);
+        }
+        continue;
+      }
       switch (d.id) {
         case Pieces.pared ||
             Pieces.paredPiedra ||

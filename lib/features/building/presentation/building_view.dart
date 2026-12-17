@@ -11,6 +11,7 @@ import '../../scenery/presentation/instance_layer.dart';
 import '../data/piece_meshes.dart';
 import '../data/piece_records.dart';
 import '../data/plan_meshes.dart';
+import '../data/wall_hole_meshes.dart';
 import '../../creatures/domain/gear.dart';
 import '../domain/pieces.dart';
 
@@ -101,9 +102,86 @@ class BuildingView {
     particles.update(dt, camera);
   }
 
+  // ── Paredes con huecos (`construccion_v3.md` §5) ───────────────────
+
+  /// Tope de variantes (tipo, máscara) guardadas.
+  static const maxVariants = 256;
+
+  /// Una capa por variante, armada la primera vez que se ve.
+  final Map<(String, int),
+          ({InstanceLayer near, InstanceLayer far, Set<Object> keys})>
+      _variants = {};
+  final Map<Object, (String, int)> _variantOf = {};
+
+  /// Cuándo se usó por última vez cada variante (para soltar las viejas).
+  final Map<(String, int), int> _variantUse = {};
+  int _variantClock = 0;
+
+  int get variantCount => _variants.length;
+
+  /// Como [put], para una pared [type] con huecos [mask] (≠ 0): va a la
+  /// capa de su variante.
+  void putVariant(Object key, String type, int mask, Float32List record,
+      {required bool shadow, required double born}) {
+    final v = (type, mask);
+    if (_variantOf[key] != v) _dropVariantKey(key);
+    near.remove(key);
+    far.remove(key);
+    final layer = _variants[v] ?? _newVariant(v);
+    _variantOf[key] = v;
+    layer.keys.add(key);
+    _variantUse[v] = ++_variantClock;
+    (shadow ? layer.far : layer.near).remove(key);
+    (shadow ? layer.near : layer.far).put(key, record,
+        Int64List.fromList(const [0]),
+        born: born, tier: PatchTier.detail);
+  }
+
+  ({InstanceLayer near, InstanceLayer far, Set<Object> keys}) _newVariant(
+      (String, int) v) {
+    if (_variants.length >= maxVariants) {
+      // Suelta las que nadie usa, de la más vieja a la más nueva.
+      final idle = [
+        for (final e in _variants.entries)
+          if (e.value.keys.isEmpty) e.key,
+      ]..sort((a, b) => (_variantUse[a] ?? 0).compareTo(_variantUse[b] ?? 0));
+      for (final k in idle.take(_variants.length - maxVariants + 1)) {
+        final l = _variants.remove(k)!;
+        _variantUse.remove(k);
+        root
+          ..remove(l.near.root)
+          ..remove(l.far.root);
+      }
+    }
+    final mesh = _pair(WallHoleMeshes.build(v.$1, v.$2));
+    final first = Pieces.indexOf(v.$1);
+    final n = InstanceLayer(material, [mesh],
+        name: 'hueco-cerca', singleLod: true, shadowLods: const {1},
+        firstPrototype: first);
+    final f = InstanceLayer(material, [mesh],
+        name: 'hueco-lejos', singleLod: true, firstPrototype: first);
+    root
+      ..add(n.root)
+      ..add(f.root);
+    final l = (near: n, far: f, keys: <Object>{});
+    _variants[v] = l;
+    return l;
+  }
+
+  void _dropVariantKey(Object key) {
+    final v = _variantOf.remove(key);
+    if (v == null) return;
+    final l = _variants[v];
+    if (l == null) return;
+    l.near.remove(key);
+    l.far.remove(key);
+    l.keys.remove(key);
+  }
+
   /// Pone (o cambia) una pieza o planta [key] en la capa cercana o lejana.
   void put(Object key, Float32List record, {required bool shadow,
       required double born}) {
+    _dropVariantKey(key);
     (shadow ? far : near).remove(key);
     (shadow ? near : far).put(key, record, Int64List.fromList(const [0]),
         born: born, tier: PatchTier.detail);
@@ -118,6 +196,7 @@ class BuildingView {
   }
 
   void remove(Object key) {
+    _dropVariantKey(key);
     near.remove(key);
     far.remove(key);
     for (final c in _carried.values) {

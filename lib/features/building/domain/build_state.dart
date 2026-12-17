@@ -12,6 +12,7 @@ import 'build_grid.dart';
 import 'build_support.dart';
 import 'pieces.dart';
 import 'plants.dart';
+import 'wall_holes.dart';
 
 /// Una base (`construccion.md` §3).
 class BuildBase {
@@ -50,9 +51,30 @@ class PieceRecord {
     required this.born,
     this.free = false,
     this.tilt,
+    this.mask = 0,
   });
 
   final int id, base;
+
+  /// Huecos y vidrios de una pared editable (`construccion_v3.md` §5,
+  /// `WallHoles`); 0: sin huecos.
+  final int mask;
+
+  /// La misma pieza con otra máscara de huecos.
+  PieceRecord withMask(int m) => PieceRecord(
+        id: id,
+        base: base,
+        type: type,
+        x: x,
+        z: z,
+        h: h,
+        yaw: yaw,
+        author: author,
+        born: born,
+        free: free,
+        tilt: tilt,
+        mask: m,
+      );
   final String type;
 
   /// Punto en el plano de la base, alto sobre su centro y giro.
@@ -90,6 +112,7 @@ class PieceRecord {
         't': born,
         if (free) 'l': true,
         if (tilt case final t?) 'n': [t.$1, t.$2],
+        if (mask != 0) 'm': mask,
       };
 
   static PieceRecord? fromJson(Object? m) {
@@ -108,6 +131,7 @@ class PieceRecord {
       born: _d(m['t']),
       free: m['l'] == true,
       tilt: _tilt(m['n']),
+      mask: _int(m['m'] ?? 0),
     );
   }
 }
@@ -757,6 +781,15 @@ class BuildState {
       case 'cosechada':
         pots[_int(c['m'])]?.clear();
         gain(c['o']);
+      case 'huecos':
+        // Paredes editables (`construccion_v3.md` §5).
+        final id = _int(c['p']);
+        final p = pieces[id];
+        if (p != null && WallHoles.canHole(p.type)) {
+          pieces[id] = p.withMask(_int(c['m']));
+          spend(c['inv']);
+          _takeFromChests(c['cofres']);
+        }
       case 'puerta':
         final id = _int(c['p']);
         if (pieces[id]?.def.use == PieceUse.door) {

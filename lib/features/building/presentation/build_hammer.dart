@@ -14,7 +14,11 @@ class _HammerAim {
     this.pending,
     this.plan,
     this.weak = false,
+    this.hit,
   });
+
+  /// Dónde el rayo tocó [piece], en el mundo (para abrir huecos, §5 v3).
+  final vm.Vector3? hit;
 
   /// Al borde del voladizo: se puede, pero el fantasma va ámbar (§3 v3).
   final bool weak;
@@ -139,6 +143,18 @@ class _Hammer {
           weak: a.weak);
     }
     c.hint.value = _hint(a);
+    _showHoleCell(view, a);
+    // X mantenida (o el clic medio): sigue abriendo o cerrando cuadros.
+    if (_holePaint != null) {
+      final held = HardwareKeyboard.instance.logicalKeysPressed
+              .contains(LogicalKeyboardKey.keyX) ||
+          _middleHeld;
+      if (!held) {
+        _holePaint = null;
+      } else if (a != null) {
+        _holeAt(a, paint: true);
+      }
+    }
     // Pintar: el clic mantenido pone en cada lugar nuevo.
     _paintT -= dt;
     if (painting && a != null && a.ok && a.key != _lastKey && _paintT <= 0) {
@@ -314,7 +330,10 @@ class _Hammer {
         : (a.why ?? 'Clic  Colocar $name');
     final undo = c._state.undoTarget() == null ? '' : '  ·  Ctrl+Z  Deshacer';
     final off = a?.piece != null ? '  ·  Clic der.  Desarmar' : '';
-    return '$what$off  ·  Q  Piezas  ·  R  Girar  ·  $mode$undo';
+    final wall = a?.piece != null && WallHoles.canHole(a!.piece!.type)
+        ? '  ·  X  Hueco  ·  Mayús+X  Vidrio'
+        : '';
+    return '$what$off$wall  ·  Q  Piezas  ·  R  Girar  ·  $mode$undo';
   }
 
   // ── Apuntar ───────────────────────────────────────────────────────
@@ -488,6 +507,7 @@ class _Hammer {
       piece: pieceFirst ? hitP : null,
       foundAt: foundAt,
       weak: weak,
+      hit: pieceFirst ? at.clone() : null,
     );
   }
 
@@ -930,6 +950,120 @@ class _Hammer {
       'cofres': {for (final e in plan.chests.entries) '${e.key}': e.value},
     });
     c.game.cameraKick(0.002, -0.012);
+  }
+
+  // ── Huecos en las paredes (`construccion_v3.md` §5) ────────────────
+
+  /// Abrir (true) o cerrar (false) mientras se mantiene X; null: suelta.
+  bool? _holePaint;
+  bool _middleHeld = false;
+
+  /// El último cuadro tocado al pintar (pieza:fila:columna).
+  String? _holeLast;
+
+  /// X (o clic medio): abre o cierra el cuadro de la pared que se mira;
+  /// con [glass] (Mayús), le pone o le quita el vidrio a un hueco.
+  bool hole({bool glass = false, bool middle = false}) {
+    if (!live) return false;
+    final a = aim;
+    if (a == null) return false;
+    _middleHeld = middle;
+    _holePaint = null;
+    _holeLast = null;
+    return _holeAt(a, glass: glass);
+  }
+
+  String? _holeCellKey;
+
+  /// La caja del cuadro de la pared que X abriría (§5 v3).
+  void _showHoleCell(BuildingView view, _HammerAim? a) {
+    final p = a?.piece, at = a?.hit, b = a?.base;
+    String? key;
+    MeshArrays? mesh;
+    if (p != null && at != null && b != null && WallHoles.canHole(p.type)) {
+      final f = b.frame;
+      final d = at - f.toWorld(p.x, p.z, p.h);
+      final s = p.def.scale;
+      final cell = WallHoles.cellAt(
+          p.type, d.dot(f.direction(p.yaw)) / s, d.dot(f.up) / s);
+      if (cell != null) {
+        key = '${p.id}:${p.mask}:${cell.$1}:${cell.$2}';
+        if (key != _holeCellKey) {
+          const cw = WallHoles.cellW, ch = WallHoles.cellH;
+          final x0 = (-BaseRules.modelCell / 2 + cell.$2 * cw) * s;
+          final y0 = cell.$1 * ch * s;
+          mesh = PlanMeshes.moved(
+              PlanMeshes.selectionBox(vm.Vector3(x0, y0, -0.04 * s),
+                  vm.Vector3(x0 + cw * s, y0 + ch * s, 0.04 * s),
+                  bar: 0.008, minHeight: 0, pad: 0.004),
+              PieceRecords.matrix(b, p));
+        }
+      }
+    }
+    if (key == _holeCellKey) return;
+    _holeCellKey = key;
+    view.setPlanMesh('cuadro-hueco', mesh, look: PlanLook.copyBox);
+  }
+
+  /// Soltar el clic medio.
+  void holeRelease() => _middleHeld = false;
+
+  bool _holeAt(_HammerAim a, {bool glass = false, bool paint = false}) {
+    final p = a.piece, at = a.hit, b = a.base;
+    if (p == null || at == null || b == null) return false;
+    if (!WallHoles.canHole(p.type)) {
+      if (!paint) c.camp.say('Esa pieza no se abre: prueba en una pared');
+      return !paint;
+    }
+    final f = b.frame;
+    final foot = f.toWorld(p.x, p.z, p.h);
+    final d = at - foot;
+    final s = p.def.scale;
+    final cell = WallHoles.cellAt(
+        p.type, d.dot(f.direction(p.yaw)) / s, d.dot(f.up) / s);
+    if (cell == null) return !paint;
+    final (row, col) = cell;
+    final key = '${p.id}:$row:$col';
+    if (paint && key == _holeLast) return true;
+    _holeLast = key;
+    final bit = WallHoles.bit(row, col);
+    final isOpen = WallHoles.holes(p.mask) & bit != 0;
+    int to;
+    if (glass) {
+      if (!isOpen) {
+        c.camp.say('Abre el hueco primero (X)');
+        return true;
+      }
+      to = p.mask ^ (bit << 16);
+    } else {
+      final open = paint ? _holePaint! : !isOpen;
+      if (!paint) _holePaint = open;
+      if (open == isOpen) return true;
+      // Cerrar quita también el vidrio.
+      to = open ? p.mask | bit : p.mask & ~bit & ~(bit << 16);
+    }
+    final why = WallHoles.why(p.type, to);
+    if (why != null) {
+      if (!paint) c.camp.say(why);
+      return true;
+    }
+    final cost = WallHoles.cost(p.type, p.mask, to);
+    final pay =
+        BuildState.planPayment(cost, c.inventory, c._state.chestsOf(b.id));
+    if (pay == null) {
+      if (!paint) {
+        c.camp.say(glass ? 'Te falta vidrio' : 'Te faltan materiales');
+      }
+      return true;
+    }
+    c._request({
+      'k': 'hueco',
+      'p': p.id,
+      'm': to,
+      'inv': pay.inv,
+      'cofres': {for (final e in pay.chests.entries) '${e.key}': e.value},
+    });
+    return true;
   }
 
   /// Clic derecho: desarma lo apuntado.

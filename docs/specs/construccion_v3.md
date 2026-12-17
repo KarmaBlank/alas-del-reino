@@ -235,6 +235,37 @@ las piezas (no se guarda); el mismo resultado en todas las máquinas.
   material en su fila de arriba o en sus columnas de los lados.
 - Coop: el pedido `hueco` (pieza, máscara nueva) y el cambio `huecos`;
   el anfitrión valida la regla de arriba.
+- **Cómo quedó (etapa 3, 2026-12-17):**
+  - Rejilla: 4 columnas de 0,1 de modelo (0,175 u) por 4 filas de
+    0,105 (0,184 u); la media pared, 2 filas. Se abren la pared de
+    madera, piedra, sillar, ladrillo y adobe y las medias paredes de
+    madera y sillar (`WallHoles.holeable`). Las paredes diagonales y
+    los marcos v2 (ventana, puerta) no.
+  - La máscara `m` lleva los huecos en los bits 0–15 (bit fila·4 +
+    columna, la fila 0 abajo, la columna 0 a la −x) y el **vidrio** en
+    los 16–31. El vidrio se pone con **Mayús + X** sobre un hueco (cuesta
+    1 vidrio de la mochila o de los cofres) en lugar de una pieza aparte:
+    no hace falta otra entrada en el catálogo. Cerrar un cuadro le quita
+    el vidrio.
+  - «Así se cae la pared» además si queda un pedazo suelto (cuadros con
+    material que no se tocan de lado con el resto).
+  - Cerrar cuesta, por cuadro, ⌈¼⌉ del primer material de la pared
+    (piedra 4 → 1 piedra; madera 2 → 1 madera).
+  - Mientras se mira una pared con el martillo, el cuadro que X abriría
+    va marcado con una caja dorada (en vez de la rejilla en alambre), y
+    la ayuda dice «X Hueco · Mayús+X Vidrio». X sin pared a la vista
+    sigue siendo silbar.
+  - Malla: la de la pieza recortada por cada rectángulo abierto
+    (Sutherland–Hodgman en x e y, todo el grueso), más el marco (cajas
+    a los lados, dintel arriba, alféizar abajo salvo en la fila del
+    suelo) y el panel de vidrio. Medido: 1,3 ms por variante (con la
+    máquina cargada). Cada variante es una `InstanceLayer` propia (una
+    llamada de dibujo cerca y otra lejos) creada la primera vez; tope
+    256, se sueltan las que no usa ninguna pieza, de la más vieja.
+  - Choque: una cápsula por cada tramo con material de cada fila; por
+    los huecos se pasa.
+  - La obra que viaja sobre un titán dibuja sus paredes sin huecos
+    (pendiente: capas de variantes en su marco).
 
 ## 6. Sin zonas
 
@@ -384,7 +415,13 @@ FPS y memoria medidos, commit en la rama `obra-v3`.
      material.
 3. **Paredes editables.** Rejilla 4 × 4, clic medio / X, marcos
    automáticos, vidrio, caché de variantes. Foto: una pared con ventanas
-   abiertas a mano.
+   abiertas a mano. **Hecha (2026-12-17)**; ver «Cómo quedó» en §5.
+   `--prueba-obra` agrega la vista `v3_ventanas`: una pared de cada
+   material (piedra con puerta, ladrillo con ventana con vidrio, madera
+   con dos ventanitas, adobe con puerta y ventana, sillar con ventana
+   grande con vidrio). Los huecos se abren con el pedido `hueco` y
+   `v3.txt` anota cuántas paredes quedaron abiertas, que una fila entera
+   la rechaza el anfitrión y cuántas variantes hay en la vista.
 4. **Modo construcción.** Selección (pieza, caja, construcción entera),
    copiar, pegar, mover, guardar, quitar la selección. Foto: una casa
    copiada y pegada.

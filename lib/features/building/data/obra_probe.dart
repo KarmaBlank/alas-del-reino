@@ -296,6 +296,50 @@ abstract final class ObraProbe {
     return Blueprint('v3_techo45', 'Casa con techo a 45°', 5, 3, ps);
   }();
 
+  /// v3 etapa 3 (`construccion_v3.md` §5): una pared de cada material en
+  /// fila (en z = c), con pisos delante; [holeMasks] dice qué huecos le
+  /// abre la prueba a cada una.
+  static final Blueprint holedWalls = Blueprint(
+    'v3_ventanas',
+    'Paredes con ventanas',
+    5,
+    2,
+    [
+      for (final (i, t) in _holedTypes.indexed)
+        (type: t, x: (i + 0.5) * c, z: c, h: 0.0, yaw: 0.0),
+      for (var i = 0; i < 5; i++)
+        (type: Pieces.suelo, x: (i + 0.5) * c, z: 0.5 * c, h: 0.0, yaw: 0.0),
+    ],
+  );
+
+  static const _holedTypes = [
+    Pieces.paredPiedra,
+    Pieces.paredLadrillo,
+    Pieces.pared,
+    Pieces.paredAdobe,
+    Pieces.paredSillar,
+  ];
+
+  static int _cells(List<(int, int)> rc, {bool glass = false}) {
+    var m = 0;
+    for (final (r, col) in rc) {
+      m |= 1 << (r * 4 + col);
+    }
+    return glass ? m | (m << 16) : m;
+  }
+
+  /// Los huecos de cada pared de [holedWalls]: puerta en la piedra,
+  /// ventana con vidrio en el ladrillo, dos ventanitas en la madera,
+  /// puerta y ventana en el adobe, ventana grande con vidrio en el sillar.
+  static final Map<String, int> holeMasks = {
+    Pieces.paredPiedra:
+        _cells([(0, 1), (0, 2), (1, 1), (1, 2), (2, 1), (2, 2)]),
+    Pieces.paredLadrillo: _cells([(2, 1), (2, 2)], glass: true),
+    Pieces.pared: _cells([(2, 0), (2, 3)]),
+    Pieces.paredAdobe: _cells([(0, 1), (1, 1), (2, 1), (2, 3)]),
+    Pieces.paredSillar: _cells([(1, 1), (1, 2), (2, 1), (2, 2)], glass: true),
+  };
+
   /// Una montura de tierra de tamaño 1,2 (asiento a 0,7 u, como las de
   /// `mount_tuning.dart`).
   static const mount = FlightTuning(
