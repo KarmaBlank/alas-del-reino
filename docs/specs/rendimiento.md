@@ -607,6 +607,42 @@ flutter_windows.dll sin exportar EGL (no se le puede dar un blob cache).
 - **Presupuesto por draw call**: cada sistema nuevo dice cuántos draws
   agrega por pase; se prefiere instanciar (un draw para muchas cosas).
 
+### 7.2 Memoria que solo sube y teclas atrasadas (2026-12-17)
+
+- **Síntoma.** Tras 20–30 min de juego, la memoria privada llega a 5,2
+  GB y el juego baja a ~40 FPS. El viajero ejecuta inputs de hace ~5 s.
+  Pasa al picar, al talar y al cargar cuevas.
+- **La memoria de GPU no se suelta sola.**
+  - En Windows, flutter_scene 0.24.6 no puede soltar un `DeviceBuffer`:
+    `releaseBuffer` no hace nada en Impeller.
+  - Cada `MeshGeometry` rehecha deja su buffer nativo hasta que el GC
+    de Dart finaliza su objeto. El GC no ve esa memoria, así que la
+    privada sube aunque el heap de Dart quede quieto.
+  - Regla: nada de mallas rehechas que nadie dibuja.
+  - El terreno ya no rehace los parches ocultos que tocan un hundido:
+    los suelta, y se arman de nuevo si vuelven a verse. Un parche
+    desalojado no vuelve a la caché.
+- **Teclas como estado** (`KeyLatch`):
+  - lo mantenido se lee del estado real cada cuadro;
+  - un toque con la bajada y la subida en el mismo cuadro cuenta en
+    ese cuadro;
+  - lo que se arma con eventos (C, H, V, E, F) se suelta solo si la
+    subida se pierde;
+  - al perder el foco, nada queda apretado.
+  - El atraso de segundos no sale de ahí: Windows manda las teclas de a
+    una y espera que el hilo de Dart responda cada una. Con el hilo
+    saturado, las repeticiones de una tecla mantenida se encolan. El
+    arreglo es que el hilo no se sature.
+- **Medir** con `ALAS_MEMLOG=1` (`MemLog`, una línea por minuto a
+  `memlog.txt`):
+  - la memoria residente;
+  - los cuadros de más de 50 ms y el peor;
+  - las mallas subidas por sitio, con su total en MB (picado, lotes,
+    lotes urgentes, cuevas, lago y parches);
+  - el tamaño de las cachés del picado y del terreno.
+  - Meta: memoria plana tras 10 min y cero cuadros de más de 50 ms en
+    30 min.
+
 ## 8. Pendiente
 
 - Medir en la PC del dueño (pregunta antes) y optimizar lo que no cumpla.

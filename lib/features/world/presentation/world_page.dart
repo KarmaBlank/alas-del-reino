@@ -1,4 +1,5 @@
 import 'dart:io';
+import '../../../core/perf/mem_log.dart';
 import 'dart:convert';
 import 'dart:async';
 import 'dart:math' as math;
@@ -1954,6 +1955,7 @@ class _WorldPageState extends State<WorldPage> {
                         _padCamp();
                         // Las subidas perdidas se sueltan; los toques del
                         // cuadro ya se leyeron.
+                        MemLog.frame(dt);
                         _releaseHeld(FlightKeyboard.latch.lost());
                         FlightKeyboard.latch.endFrame();
                         // Si se soltó solo (otra ventana al frente).

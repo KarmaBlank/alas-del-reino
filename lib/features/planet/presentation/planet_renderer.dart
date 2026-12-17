@@ -1,4 +1,5 @@
 import 'dart:io' show Platform;
+import '../../../core/perf/mem_log.dart';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_scene/scene.dart';
@@ -47,7 +48,10 @@ class TerrainRenderer {
     // Facetado pero suave (acuarela): se ven los triángulos sin aristas
     // duras.
     material.parameters.setFloat('facet', 0.75);
-    return TerrainRenderer._(config, material);
+    final r = TerrainRenderer._(config, material);
+    MemLog.size('parches', () => r._cache.length);
+    MemLog.size('parchesSucios', () => r._dirty.length);
+    return r;
   }
 
   final PlanetConfig config;
@@ -80,8 +84,22 @@ class TerrainRenderer {
     _sinks = Set.of(chunks);
     if (changed.isEmpty) return;
     sinkChanges++;
+    // Los que no se ven no se rehacen: se sueltan y se arman de nuevo si
+    // vuelven a verse (rehacer los ocultos subía mallas a la GPU que nadie
+    // dibujaba; un DeviceBuffer no se suelta hasta que el GC finaliza su
+    // objeto, 2026-12-17).
+    final drop = <PatchKey>[];
     for (final k in _cache.keys) {
-      if (_touches(k, changed)) _dirty.add(k);
+      if (!_touches(k, changed)) continue;
+      if (_shown.contains(k)) {
+        _dirty.add(k);
+      } else {
+        drop.add(k);
+      }
+    }
+    for (final k in drop) {
+      _cache.remove(k);
+      _dirty.remove(k);
     }
   }
 
@@ -114,11 +132,17 @@ class TerrainRenderer {
 
   /// Rehace hasta 2 parches sucios (los que se ven primero).
   Future<void> _rebuildDirty() async {
-    final keys = [
-      ..._dirty.where(_shown.contains),
-      ..._dirty.where((k) => !_shown.contains(k)),
-    ].take(2).toList();
+    // Solo los que se ven; los ocultos se sueltan (ver [setSinks]).
+    for (final k in _dirty.where((k) => !_shown.contains(k)).toList()) {
+      _dirty.remove(k);
+      if (_cache[k] case final n?) {
+        if (n.parent != null) root.remove(n);
+        _cache.remove(k);
+      }
+    }
+    final keys = _dirty.take(2).toList();
     _dirty.removeAll(keys);
+    if (keys.isEmpty) return;
     _building = true;
     final used = _sinks;
     try {
@@ -127,12 +151,12 @@ class TerrainRenderer {
       final sw = Stopwatch()..start();
       for (var i = 0; i < keys.length; i++) {
         final old = _cache[keys[i]];
+        // Desalojado o ya oculto mientras se armaba: no vuelve a la caché.
+        if (old == null || !_shown.contains(keys[i])) continue;
         final node = _patchNode(built[i]);
         _cache[keys[i]] = node;
-        if (_shown.contains(keys[i])) {
-          if (old != null) root.remove(old);
-          root.add(node);
-        }
+        root.remove(old);
+        root.add(node);
       }
       _checkSinks(keys, used);
       rebuiltPatches += keys.length;
@@ -196,7 +220,12 @@ class TerrainRenderer {
     while (!await _refresh(camera)) {}
   }
 
-  Node _patchNode(MeshData data) => Node(
+  Node _patchNode(MeshData data) {
+    MemLog.upload('parche', data.vertexCount, data.indices?.length ?? 0);
+    return _patchNodeOf(data);
+  }
+
+  Node _patchNodeOf(MeshData data) => Node(
         name: 'patch',
         mesh: Mesh(MeshGeometry.fromMeshData(data), _material),
       )

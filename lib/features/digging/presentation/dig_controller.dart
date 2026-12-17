@@ -1,4 +1,5 @@
 import 'dart:io';
+import '../../../core/perf/mem_log.dart';
 import 'dart:math' as math;
 import 'dart:ui' show FrameTiming;
 
@@ -85,6 +86,11 @@ class DigCells {
 class DigController {
   DigController(this.game, this.coop, this.camp, {CampStore? store})
       : _store = store ?? CampStore() {
+    MemLog.size('secciones', () => _secs.length);
+    MemLog.size('lotes', () => _batches.length);
+    MemLog.size('mostradas', () => _shownCache.length);
+    MemLog.size('ops', () => ops.all.length);
+    MemLog.size('redesV3', () => _field?.v3?.networkCount ?? 0);
     _toolMat = PhysicallyBasedMaterial()
       ..baseColorFactor = vm.Vector4(1, 1, 1, 1)
       ..roughnessFactor = 0.95;
@@ -2590,6 +2596,7 @@ class DigController {
       if (c.node != null) _fadeOut(c.node!);
       c.node = null;
     } else {
+      MemLog.upload('picado', m.positions.length ~/ 3, m.indices.length);
       final node = Node(
         name: 'trozo-picado',
         mesh: Mesh(
@@ -2673,6 +2680,7 @@ class DigController {
       c.stale = true;
       return;
     }
+    MemLog.upload('lago', w.positions.length ~/ 3, w.indices.length);
     final node = Node(
       name: 'lago-cueva',
       mesh: Mesh(
@@ -2858,6 +2866,8 @@ class DigController {
         continue;
       }
       final m = mergeDigMeshes(0, parts);
+      MemLog.upload(urgent.contains(bk) ? 'lote-urgente' : 'lote',
+          m.positions.length ~/ 3, m.indices.length);
       final withOps = keep.any((k) => _secs[k]!.byOps);
       b
         ..opsShadow = withOps
@@ -3345,7 +3355,12 @@ class DigController {
       ..visible = true;
   }
 
-  static MeshGeometry _geo(MeshArrays m) => MeshGeometry.fromArrays(
+  static MeshGeometry _geo(MeshArrays m) {
+    MemLog.upload('cueva-arrays', m.positions.length ~/ 3, m.indices.length);
+    return _geoOf(m);
+  }
+
+  static MeshGeometry _geoOf(MeshArrays m) => MeshGeometry.fromArrays(
         positions: m.positions,
         normals: m.normals,
         colors: m.colors,
