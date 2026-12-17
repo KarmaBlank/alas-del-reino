@@ -31,7 +31,13 @@ versión cercana y lejana. Son muchas piezas móviles:
    teselas que entran por el borde (decenas por segundo, en un hilo) y se
    escriben en su casilla. Nada se arma, sube ni crece; las que entran lo
    hacen por el borde lejano, donde las briznas ya miden 0: **no hay
-   aparición posible**.
+   aparición posible**. Las teselas de cada cara salen de las coordenadas
+   (u, v) del viajero en esa cara (`faceCoords`, Newton sobre la
+   proyección del cubo a la esfera). Newton queda dentro de |u|, |v| ≤ 1,2,
+   donde la proyección existe, y una cara con el viajero más allá de 1,1
+   no aporta teselas. Antes, ~10 % del planeta (puntos de la cara vecina)
+   daba NaN, la revisión rompía en el hilo y el pasto quedaba quieto
+   (2026-12-17).
 4. **Nivel de detalle en el shader**, medido **desde el viajero** (no
    desde la cámara): girar la cámara no cambia nada. Dos mallas de tesela,
    completa y rala (20 % de las briznas), cada una con sus instancias; el

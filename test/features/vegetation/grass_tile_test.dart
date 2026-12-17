@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:alas_del_reino/features/planet/data/terrain_patch_builder.dart';
@@ -53,6 +54,25 @@ void main() {
     final edge = PatchKey(0, 0, 0, 0).direction(1, 0) * config.radius;
     final faces = grid.around(edge, 10).map((t) => grid.decode(t.id).face);
     expect(faces.toSet().length, 2);
+  });
+
+  test('around no rompe en ningún lugar del planeta (NaN de faceCoords, 2026-12-17)', () {
+    // Un punto de la cara vecina que pasa el filtro de 60° arrancaba
+    // Newton fuera de donde la proyección existe: NaN → toInt rompía la
+    // revisión y el pasto quedaba quieto. Era ~10 % del planeta.
+    final rng = math.Random(1);
+    for (var i = 0; i < 20000; i++) {
+      final d = Vector3(rng.nextDouble() * 2 - 1, rng.nextDouble() * 2 - 1,
+          rng.nextDouble() * 2 - 1)
+        ..normalize();
+      expect(() => grid.around(d * (config.radius + 5), 60), returnsNormally,
+          reason: '$d');
+    }
+    // El caso que salía en el juego: cara 0 con u, v = NaN.
+    final d = Vector3(0.5513927936553955, 0.19567182660102844, 0.8109738230705261)
+      ..normalize();
+    final (u, v) = grid.faceCoords(0, d);
+    expect(u.isFinite && v.isFinite, isTrue);
   });
 
   test('las alturas de la tesela son los vértices del terreno', () {

@@ -10,6 +10,10 @@ import '../../planet/domain/terrain_lod.dart';
 ///
 /// Dart puro: decide qué teselas van alrededor del viajero y en qué anillo
 /// (completa, media o rala).
+/// Hasta dónde se busca (u, v) fuera de la cara: ahí la proyección del
+/// cubo a la esfera sigue definida.
+const _uvLimit = 1.2;
+
 class GrassTileGrid {
   GrassTileGrid({
     required this.radius,
@@ -46,10 +50,17 @@ class GrassTileGrid {
   /// Coordenadas (u, v) de [dir] en la cara [face] (pueden salir de -1..1
   /// si el punto está en otra cara; la proyección sigue siendo continua).
   /// Inversa de [cubeToSphere] por Newton.
+  ///
+  /// Fuera de |u|, |v| ≤ 1,2 la raíz de [cubeToSphere] se vuelve negativa
+  /// y Newton daba NaN: un punto de la cara vecina con el arranque
+  /// gnomónico más allá de eso (~10 % del planeta pasa el filtro de
+  /// [around]) mataba la revisión del pasto y lo dejaba quieto
+  /// (2026-12-17). Arranque y pasos quedan dentro de ±[_uvLimit].
   (double, double) faceCoords(int face, Vector3 dir) {
     final f = cubeFaces[face];
     final dn = dir.dot(f.n);
-    var u = dir.dot(f.a) / dn, v = dir.dot(f.b) / dn;
+    var u = (dir.dot(f.a) / dn).clamp(-_uvLimit, _uvLimit),
+        v = (dir.dot(f.b) / dn).clamp(-_uvLimit, _uvLimit);
     final key = PatchKey(face, 0, 0, 0);
     for (var it = 0; it < 5; it++) {
       final p = key.direction(u, v);
@@ -62,8 +73,8 @@ class GrassTileGrid {
       final b1 = du.dot(r), b2 = dv.dot(r);
       final det = a11 * a22 - a12 * a12;
       if (det.abs() < 1e-20) break;
-      u += (a22 * b1 - a12 * b2) / det;
-      v += (a11 * b2 - a12 * b1) / det;
+      u = (u + (a22 * b1 - a12 * b2) / det).clamp(-_uvLimit, _uvLimit);
+      v = (v + (a11 * b2 - a12 * b1) / det).clamp(-_uvLimit, _uvLimit);
     }
     return (u, v);
   }
@@ -81,6 +92,9 @@ class GrassTileGrid {
       // de 12 500) no la toca.
       if (dir.dot(cubeFaces[face].n) < 0.5) continue;
       final (u, v) = faceCoords(face, dir);
+      // Muy afuera de la cara (miles de u del borde, el alcance es de
+      // decenas): no tiene teselas cerca.
+      if (u.abs() > 1.1 || v.abs() > 1.1) continue;
       final tileStep = quadStep * tileQuads;
       // Posición del viajero en teselas.
       final tu = (u + 1) / tileStep, tv = (v + 1) / tileStep;
