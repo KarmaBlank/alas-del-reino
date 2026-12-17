@@ -887,11 +887,27 @@ punto.
     rango en el 64 %: las facetas chicas (0,8 u) son más finas que la
     celda (0,5 u) y la interpolación las alisa. Lo que importa es que la
     malla y la física leen lo mismo.
-  - **El caminante no pasa todavía:** 14 de 27 galerías y bajadas de
-    punta a punta (sube escalones de 0,35 u, salta 1 u y se corre hasta
-    2,5 u de costado). Se traba en 11, por escalones de más de 1 u
-    (bloques caídos, los escalones de las salas, el cañón de la
-    cerradura), y queda en la roca en 2.
+  - **El caminante no pasa todavía.** Sube escalones de 0,35 u, salta
+    1 u de alto y se corre hasta 2,5 u de costado. Corriendo cruza de
+    un salto un hoyo de hasta 3 u: el viajero salta ~3,8 u de largo
+    (`jumpLift` 3,2, gravedad 7, 4,2 u/s).
+    - Primero: 14 de 27 de punta a punta; se trababa en 11 y quedaba en
+      la roca en 2. En 9 de esos 13 caía a un cañón de cerradura o a un
+      pozo que cortaba su piso y no podía subir.
+    - Arreglado:
+      - el cañón de la cerradura terminaba en seco con una pared de
+        3–6 u; ahora sus puntas suben en rampa de ~29° hasta el piso del
+        tubo (`VadoseCanyon.rampRun` 1,8; un plano de piso, |∇| = 1);
+      - una bajada nueva (§5.2) que pasa sobre un pozo no va (sale en 32
+        bocas de 60 regiones, una menos).
+    - Ahora: **21 de 26, 0 en la roca, 5 trabados:**
+      - 1 cae a un pozo que corta la galería cerca de su punta. En v3,
+        los niveles se unen solo por pozos verticales, que no se suben
+        caminando: falta una rampa o una repisa en los pozos;
+      - 1 cruza en diagonal un cañón de más de 3 u de largo;
+      - 1 tiene un escalón de 2,1 u en el piso de una sala;
+      - 1 tiene un escalón de 1,3 u en el cañón;
+      - 1 arranca una bajada 4,5 u sobre el fondo de un cañón.
   - **La criatura:** cae al piso en las 5 salas y camina ≥ 2 u en ≥ 2
     rumbos en 4.
   - Las dos pruebas quedan con `skip` y su motivo hasta que pasen.

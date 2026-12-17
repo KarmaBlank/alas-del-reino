@@ -341,6 +341,24 @@ class CaveNetwork {
       final dir = _add(_scale(b.heading, math.cos(sl)), _scale(b.up, math.sin(sl)));
       final start = _add(b.start, _scale(dir, -back));
       final len = b.length + back;
+      // Una bajada que pasa sobre un pozo tiene un hoyo en el piso: quien
+      // baja cae al pozo (visto con el caminante de §7). Esa no va.
+      var overShaft = false;
+      for (var t = 0.0; t <= len && !overShaft; t += 1) {
+        final q = _add(start, _scale(dir, t));
+        for (final c in piecesNear(q, 1, 0)) {
+          if (c.piece.kind != CavePieceKind.shaft) continue;
+          if (c.piece.evaluate(q.$1, q.$2, q.$3).distance <
+              CaveRamp.radius + 1.5) {
+            overShaft = true;
+            break;
+          }
+        }
+      }
+      if (overShaft) {
+        mouthMiss['pozo'] = (mouthMiss['pozo'] ?? 0) + 1;
+        continue;
+      }
       final ramp = CaveRamp(geology, start, b.heading, b.up, len, id: id++);
       final n = math.max(1, (len / CavePiece.boundStep).ceil());
       const reach = CaveRamp.radius + facetMargin;

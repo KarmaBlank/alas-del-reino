@@ -124,6 +124,7 @@ void main() {
         ];
         Vector3? feet;
         var bad = false;
+        Vector3? landing;
         for (var i = 0; i + 1 < path.length && !bad; i++) {
           final a = path[i], b = path[i + 1];
           // Un hueco en el camino (otra pieza lo corta): se retoma.
@@ -134,6 +135,11 @@ void main() {
             final ahead = (b - a)..normalize();
             final side = up.cross(ahead)..normalize();
             steps++;
+            // En el aire de un salto: hasta pasar el punto de caída.
+            if (landing != null) {
+              if ((landing - c0).dot(ahead) > 0) continue;
+              landing = null;
+            }
             if (feet == null) {
               double dens(double len) => density(up * len);
               final floor = DigOps.surfaceBelow(dens, c0.length, c0.length - 12);
@@ -165,6 +171,26 @@ void main() {
               next = u * floor;
               break;
             }
+            // Un hoyo de más de 1 u en el camino: corriendo, el viajero
+            // salta ~3,8 u de largo (jumpLift 3,2, gravedad 7, 4,2 u/s).
+            // Busca dónde caer a ≤ 3 u, a la altura de los pies (±1 u).
+            if (next != null && next.length < feet.length - 1.0) {
+              for (var dd = 0.75; dd <= 3.0; dd += 0.25) {
+                final c = c0 + ahead * dd;
+                final u = c.normalized();
+                double dens(double len) => density(u * len);
+                final from = feet.length + 1.0;
+                if (dens(from) > 0) continue;
+                final f = DigOps.surfaceBelow(dens, from, feet.length - 1.0);
+                if (f == null) continue;
+                if (density(u * (f + 0.1)) > 0 || density(u * (f + 0.5)) > 0) {
+                  continue;
+                }
+                next = u * f;
+                landing = c;
+                break;
+              }
+            }
             if (next == null) {
               // ignore: avoid_print
               print('${blockedBody ? 'en la roca' : 'trabado'}: ${p.kind.name} '
@@ -191,10 +217,10 @@ void main() {
     expect(stuck, 0);
     expect(through, 0);
   },
-      skip: 'Etapa 7 sin pasar (2026-12-17): en 4 regiones, 14 de 27 '
-          'piezas de punta a punta; se traba en 11 (escalones de > 1 u: '
-          'bloques, salas, el cañón de la cerradura) y queda en la roca '
-          'en 2. Ver cuevas_v3.md §7.');
+      skip: 'Etapa 7 sin pasar (2026-12-17): en 4 regiones, 21 de 26 '
+          'piezas de punta a punta, 0 en la roca; quedan los pozos que '
+          'cortan la galería, un cañón que cruza otra galería, un '
+          'escalón de sala y el arranque de una bajada. Ver cuevas_v3.md §7.');
 
   test('una criatura cae a una sala y camina (§7)', () {
     var rooms = 0, landed = 0, walks = 0;

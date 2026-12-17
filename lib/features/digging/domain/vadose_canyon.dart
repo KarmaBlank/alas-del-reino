@@ -83,6 +83,11 @@ class VadoseCanyon {
   /// Un poco más corto que la galería en cada punta.
   static const endInset = 4.0;
 
+  /// Las puntas del cañón suben en rampa hasta el piso del tubo: largo
+  /// de la rampa por u de hondura (1,8: ~29°, se sube caminando; §7). Sin
+  /// ella, quien cae al cañón queda frente a una pared de 3–6 u.
+  static const rampRun = 1.8;
+
   final PhreaticGallery gallery;
   late final List<({double k, double amp, double phase})> _waves;
   late final double amplitude, depth, halfWidth, growth, startShare;
@@ -151,8 +156,19 @@ class VadoseCanyon {
     // termina [topAbove] sobre el piso del tubo (ahí ya es aire).
     final sec = roundRect(s, l.t, w, bottom, top + topAbove, 0.05,
         math.min(floorRadius, 0.8 * hw));
-    final d = capEnds(sec, n.along.abs() - half);
-    final kind = l.t < bottom + 0.3 && s < w
+    // La rampa de la punta: un plano de piso que sube del fondo al piso
+    // del tubo (distancia al plano, |∇| = 1).
+    final e = half - n.along.abs();
+    final run = depth * rampRun;
+    var body = sec;
+    var floor = bottom;
+    if (e < run) {
+      floor = top - depth * (e / run).clamp(0.0, 1.0);
+      const k = 1 / rampRun;
+      body = math.max(sec, (floor - l.t) / math.sqrt(1 + k * k));
+    }
+    final d = capEnds(body, n.along.abs() - half);
+    final kind = l.t < floor + 0.3 && s < w
         ? GallerySurface.sediment
         : GallerySurface.wall;
     return (distance: d, surface: kind, slab: s - w);
