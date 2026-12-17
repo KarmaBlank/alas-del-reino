@@ -191,6 +191,11 @@ PlantVariant buildPlant(PlantKind kind, int seed, int variant) {
 /// El atlas de matas del roble: uno por proceso (es determinista).
 final ClumpAtlas oakClumpAtlas = buildClumpAtlas(LeafKind.oak);
 
+/// Roble simplificado (§3.15): hojas sueltas, tope de matas del LOD0 y su
+/// ancho (antes 400, 70 y 1,0).
+const oakSingleLeaves = 90, oakClumps0 = 44;
+const oakClumpSize0 = 1.35;
+
 /// El atlas de las tarjetas y matas de la escenografía: el del roble, que
 /// también lleva las frondas de cuchillas del pino (§3.15).
 ClumpAtlas get sceneryAtlas => oakClumpAtlas;
@@ -253,7 +258,10 @@ double _oakTrunk(int seed, int variant) => _oakTrunks.putIfAbsent(
 /// El roble nuevo (§26.5): esqueleto, madera podada y copa de planos con
 /// el atlas de matas. Las medidas son las de [measurePlant].
 PlantVariant _cardOak(int seed, int variant) {
-  final t = buildCardTree(_oakSeed(seed, variant), oakClumpAtlas);
+  // Simplificado hacia el lenguaje WW (§3.15 de vegetacion_matematica.md):
+  // la misma estructura, menos hojas sueltas y matas más grandes.
+  final t = buildCardTree(_oakSeed(seed, variant), oakClumpAtlas,
+      singleLeaves: oakSingleLeaves, maxClumps0: oakClumps0, size0: oakClumpSize0);
   final m = measurePlant(PlantKind.oak, seed, variant);
   final (center, radius) = _Grower._bounds(t.lod0.mesh);
   return PlantVariant(

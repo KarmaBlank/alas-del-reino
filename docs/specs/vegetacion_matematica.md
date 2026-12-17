@@ -15,7 +15,7 @@ Estado por parte (el dueño aprueba cada etapa con foto):
 | §3.12 Ramitas: las hojas nacen de las ramas | **Aprobado** (2026-12-17, el dueño) |
 | §3.11 Pino, etapa 1: aguja y fronda | **Borrador** (foto pendiente de aprobación) |
 | §3.14 Arbusto de rosetas | **Borrador** (etapas 1–3; en pausa tras un interruptor) |
-| §3.15 Estilo Wind Waker | **Borrador** (pino WW en el juego; roble simplificado en curso) |
+| §3.15 Estilo Wind Waker | **Borrador** (pino WW y roble simplificado en el juego; arbusto en curso) |
 | Rocas, flores (§8) | **Borrador** (sin empezar) |
 
 Esta spec reemplaza a `scenery_v2.md` §26, que quedó como puntero.
@@ -791,8 +791,8 @@ la historia, c0a971c).
   - las frondas (marca 0,842, `g_frond`) van siempre en tres bandas de
     corte duro (borde de 0,03) en lugar del degradé de las hojas de
     plano; su sombra va 60 % hacia el tinte frío del cel;
-  - `toon_bands` lo extiende a todas las hojas de plano (para el roble
-    simplificado; hoy en 0).
+  - `toon_bands` lo extiende a todas las hojas de plano (encendido: el
+    roble simplificado).
 - **Corteza** (raíz del tronco gris): el tronco vive a la sombra de su
   copa, y el paso final del cel teñía toda la sombra de `cel_shadow`
   (azul frío): castaño × azul = gris. Ahora la corteza (`g_bark`) lleva
@@ -804,6 +804,15 @@ Medido en el juego (Media, toma del bosque, ×1, dos tandas): el pino WW
 6,49 ms contra 6,57 del pino de §3.11. Cuesta lo mismo. Las tandas
 salieron con ruido (main 5,87, cuando suele dar 4,3–4,7); vale la
 comparación entre los dos, no el número suelto.
+
+- **Roble simplificado** (`_cardOak`): la misma estructura y forma que
+  §3.10–3.13, con 90 hojas sueltas (antes 400), tope de 44 matas en el
+  LOD0 (antes 70) y matas de 1,35 (antes 1,0). Lleva las bandas toon
+  (`toon_bands` = 1). LOD0 2375 triángulos (antes 5300); LOD1 igual.
+  Medido (Media, ×1, dos tandas): 6,18 ms contra 6,52 del roble anterior
+  (main 4,89 en la misma tanda).
+
+![](../art/vegetacion/ww_roble_simple.png)
 
 Historia del prototipo (etapas y primera medición):
 

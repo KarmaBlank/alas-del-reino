@@ -215,9 +215,9 @@ class SceneryRenderer {
         ..setTexture('clump_atlas', tex.gpuTexture,
             sampler: tex.sampledSampler)
         ..setFloat('debug_normals', debugFacing ? 2 : (debugNormals ? 1 : 0))
-        // Bandas toon duras en todas las hojas de plano (§3.15): por ahora
-        // solo las frondas del pino las llevan (por su marca, en el shader).
-        ..setFloat('toon_bands', 0);
+        // Bandas toon duras en todas las hojas de plano (§3.15): el pino
+        // WW y el roble simplificado.
+        ..setFloat('toon_bands', 1);
       return m;
     }
 
