@@ -180,6 +180,7 @@ class BuildingView {
   Node? _ghost, _box;
   String? _ghostType;
   bool? _ghostOk;
+  bool _ghostWeak = false;
   final Map<String, MeshGeometry> _ghostGeo = {}, _boxGeo = {};
   static final _good = UnlitMaterial()
     ..alphaMode = AlphaMode.blend
@@ -194,9 +195,17 @@ class BuildingView {
     ..alphaMode = AlphaMode.blend
     ..baseColorFactor = vm.Vector4(1, 0.4, 0.35, 0.9);
 
+  // Ámbar: se puede, pero al borde del voladizo (`construccion_v3.md` §3).
+  static final _weak = UnlitMaterial()
+    ..alphaMode = AlphaMode.blend
+    ..baseColorFactor = vm.Vector4(1, 0.78, 0.25, 0.5);
+  static final _weakBox = UnlitMaterial()
+    ..alphaMode = AlphaMode.blend
+    ..baseColorFactor = vm.Vector4(1, 0.8, 0.3, 0.9);
+
   /// Los mismos colores en `ghost.fmat`, que deja su profundidad a las
   /// nubes (§7.4); null hasta que cargan (o si no cargan: los de arriba).
-  static Material? _gGood, _gBad, _gGoodBox, _gBadBox;
+  static Material? _gGood, _gBad, _gGoodBox, _gBadBox, _gWeak, _gWeakBox;
 
   static Future<void> _loadGhost() async {
     if (_gGood != null) return;
@@ -214,10 +223,14 @@ class BuildingView {
     _gBad = await tinted(_bad.baseColorFactor);
     _gGoodBox = await tinted(_goodBox.baseColorFactor);
     _gBadBox = await tinted(_badBox.baseColorFactor);
+    _gWeak = await tinted(_weak.baseColorFactor);
+    _gWeakBox = await tinted(_weakBox.baseColorFactor);
   }
 
   /// Muestra el fantasma de [type] con la matriz [m] (null: lo esconde).
-  void showGhost(String? type, vm.Matrix4? m, bool ok) {
+  /// [weak]: se puede, pero al borde del voladizo (ámbar).
+  void showGhost(String? type, vm.Matrix4? m, bool ok, {bool weak = false}) {
+    weak = weak && ok;
     if (type == null || m == null) {
       if (_ghost != null) root.remove(_ghost!);
       if (_box != null) root.remove(_box!);
@@ -225,7 +238,10 @@ class BuildingView {
       _ghostType = null;
       return;
     }
-    if (_ghost == null || _ghostType != type || _ghostOk != ok) {
+    if (_ghost == null ||
+        _ghostType != type ||
+        _ghostOk != ok ||
+        _ghostWeak != weak) {
       if (_ghost != null) root.remove(_ghost!);
       if (_box != null) root.remove(_box!);
       // Alfa pareja (el alfa del vértice es la marca de superficie).
@@ -235,7 +251,13 @@ class BuildingView {
               _data(PlanMeshes.opaque(PieceMeshes.build(type)))));
       _ghost = Node(
           name: 'fantasma',
-          mesh: Mesh(geo, ok ? (_gGood ?? _good) : (_gBad ?? _bad)))
+          mesh: Mesh(
+              geo,
+              weak
+                  ? (_gWeak ?? _weak)
+                  : ok
+                      ? (_gGood ?? _good)
+                      : (_gBad ?? _bad)))
         ..shadowCastingMode = ShadowCastingMode.off
         ..layers = RenderLayers.clouds;
       // La caja de selección: asoma sobre el pasto aunque sea un suelo.
@@ -247,7 +269,13 @@ class BuildingView {
       });
       _box = Node(
           name: 'fantasma-caja',
-          mesh: Mesh(box, ok ? (_gGoodBox ?? _goodBox) : (_gBadBox ?? _badBox)))
+          mesh: Mesh(
+              box,
+              weak
+                  ? (_gWeakBox ?? _weakBox)
+                  : ok
+                      ? (_gGoodBox ?? _goodBox)
+                      : (_gBadBox ?? _badBox)))
         ..shadowCastingMode = ShadowCastingMode.off
         ..layers = RenderLayers.clouds;
       root
@@ -255,6 +283,7 @@ class BuildingView {
         ..add(_box!);
       _ghostType = type;
       _ghostOk = ok;
+      _ghostWeak = weak;
     }
     _ghost!.localTransform = m;
     _box!.localTransform = m;

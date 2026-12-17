@@ -10,8 +10,8 @@ part of 'building_controller.dart';
 /// vista está lista escribe su nombre en `estado.txt` para que un script
 /// de afuera saque la captura; al final, «fin». Después de la casa, las
 /// vistas de v3 (`construccion_v3.md` §11): `v3_pilares` (una casa sobre
-/// pilares) y `v3_balcon` (un balcón de 3 celdas), con lo medido en
-/// `v3.txt`.
+/// pilares), `v3_balcon` (un balcón de 3 celdas) y `v3_techo45` (techo
+/// de 45° con cumbrera y paredes diagonales), con lo medido en `v3.txt`.
 class _ObraProbeRun {
   _ObraProbeRun(this.c);
 
@@ -135,8 +135,12 @@ class _ObraProbeRun {
 
   // ── v3: apoyo y cimientos (`construccion_v3.md` §11, etapa 1) ──────
 
-  static const _v3Views = ['v3_pilares', 'v3_balcon'];
-  static final _v3Plans = [ObraProbe.pillarHouse, ObraProbe.balcony];
+  static const _v3Views = ['v3_pilares', 'v3_balcon', 'v3_techo45'];
+  static final _v3Plans = [
+    ObraProbe.pillarHouse,
+    ObraProbe.balcony,
+    ObraProbe.steepHouse,
+  ];
   int _v3 = 0;
   final List<String> _v3Lines = [];
 
@@ -152,7 +156,11 @@ class _ObraProbeRun {
       return;
     }
     final up = b.center.normalized();
-    final away = k == 0 ? -ahead : up.cross(ahead)..normalize();
+    final away = switch (k) {
+      0 => -ahead,
+      1 => up.cross(ahead)..normalize(),
+      _ => ahead.cross(up)..normalize(),
+    };
     final spot = b.center + away * 13.0;
     final d = spot.normalized();
     final foot = d * c.game.flightWorld.floorRadius(d);
@@ -258,6 +266,25 @@ class _ObraProbeRun {
       _v3Cell = (x: x4, z: z4, h: last.h);
     }
     _write('v3.txt', '${_v3Lines.join('\n')}\n');
+    if (_v3 == 2) {
+      // De frente en diagonal y arriba: el techo de 45°, la cumbrera, un
+      // hastial y las paredes diagonales.
+      final away = _houseAhead2!;
+      var x = 0.0, z = 0.0, top = 0.0, floor = double.infinity;
+      for (final p in made) {
+        x += p.x;
+        z += p.z;
+        top = math.max(top, p.h);
+        floor = math.min(floor, p.h);
+      }
+      x /= made.length;
+      z /= made.length;
+      final ox = away.dot(f.east), oz = away.dot(f.north);
+      final sx = -oz, sz = ox;
+      _eye = f.toWorld(x - ox * 4.5 + sx * 3.0, z - oz * 4.5 + sz * 3.0,
+          floor + 2.4);
+      _look = f.toWorld(x, z, floor + 1.0);
+    }
     if (_v3 == 0) {
       // De costado y un poco abajo: se ven los pilares bajo el piso.
       final away = _houseAhead2!;

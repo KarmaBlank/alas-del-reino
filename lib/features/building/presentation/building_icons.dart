@@ -252,6 +252,41 @@ class PieceIconPainter extends CustomPainter {
             Offset(6, 38)], _woodDark);
         _dot(c, const Offset(12, 32), 2.5, _woodDark);
         _dot(c, const Offset(52, 32), 2.5, _woodDark);
+      // Etapa 2 de v3: techos de 45°, cumbreras y hastiales de 45°.
+      case Pieces.faldon45Tablas || Pieces.faldon45Tejas || Pieces.faldon45Paja:
+        _poly(c, const [Offset(8, 56), Offset(56, 8), Offset(56, 20),
+            Offset(20, 56)], switch (id) {
+          Pieces.faldon45Tejas => const Color(0xFFAD4D33),
+          Pieces.faldon45Paja => const Color(0xFFDBB866),
+          _ => const Color(0xFFA87547),
+        });
+      case Pieces.cumbreraTablas ||
+            Pieces.cumbreraTejas ||
+            Pieces.cumbrera45Tablas ||
+            Pieces.cumbrera45Tejas:
+        final steep = id == Pieces.cumbrera45Tablas ||
+            id == Pieces.cumbrera45Tejas;
+        final tip = steep ? 10.0 : 24.0;
+        _poly(c, [const Offset(6, 48), Offset(32, tip), const Offset(58, 48),
+            const Offset(50, 52), Offset(32, tip + 12), const Offset(14, 52)],
+            id == Pieces.cumbreraTejas || id == Pieces.cumbrera45Tejas
+                ? const Color(0xFFAD4D33)
+                : const Color(0xFFA87547));
+      case Pieces.hastialCumbrera45:
+        _rect(c, 10, 24, 54, 58, const Color(0xFFA87547));
+        _poly(c, const [Offset(10, 24), Offset(54, 24), Offset(32, 6)],
+            const Color(0xFFA87547));
+      case Pieces.paredDiagonal || Pieces.paredDiagonalPiedra:
+        _poly(c, const [Offset(6, 50), Offset(14, 58), Offset(58, 14),
+            Offset(50, 6)], id == Pieces.paredDiagonal
+            ? const Color(0xFFA87547)
+            : _stone);
+      case Pieces.hastial45 || Pieces.hastial45Ladrillo:
+        final col = id == Pieces.hastial45
+            ? const Color(0xFFA87547)
+            : const Color(0xFFB85F40);
+        _rect(c, 10, 34, 54, 58, col);
+        _poly(c, const [Offset(10, 34), Offset(54, 34), Offset(54, 6)], col);
       case Pieces.altar:
         _rect(c, 18, 26, 46, 54, _stone);
         _poly(c, const [Offset(32, 6), Offset(40, 18), Offset(32, 26),

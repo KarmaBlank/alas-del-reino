@@ -1,11 +1,17 @@
 import 'dart:math' as math;
 
+import 'package:alas_del_reino/features/building/data/piece_records.dart';
+import 'package:alas_del_reino/features/scenery/domain/scenery_obstacles.dart';
+import 'package:vector_math/vector_math.dart';
+
 import 'package:alas_del_reino/features/building/data/obra_probe.dart';
 import 'package:alas_del_reino/features/building/domain/base_grid.dart';
 import 'package:alas_del_reino/features/building/domain/blueprints.dart';
+import 'package:alas_del_reino/features/building/domain/build_grid.dart';
 import 'package:alas_del_reino/features/building/domain/build_state.dart';
 import 'package:alas_del_reino/features/building/domain/build_support.dart';
 import 'package:alas_del_reino/features/building/domain/pieces.dart';
+import 'package:alas_del_reino/features/building/domain/walk_surfaces.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // Apoyo entre piezas (`construccion_v3.md` §4).
@@ -270,6 +276,102 @@ void main() {
       expect(g.of(roof.id), closeTo(1 - BuildSupport.upLoss, 1e-9));
     });
 
+    test('ámbar al borde del voladizo', () {
+      // Madera: 0,98 / 0,65 / 0,31 → solo la 3.ª va ámbar.
+      expect(BuildState.weakSupport(Pieces.suelo, 0.98), isFalse);
+      expect(BuildState.weakSupport(Pieces.suelo, 0.98 - 1 / 3), isFalse);
+      expect(BuildState.weakSupport(Pieces.suelo, 0.98 - 2 / 3), isTrue);
+      // Lo firme (en el suelo, sobre una pared) no; sin apoyo tampoco.
+      expect(BuildState.weakSupport(Pieces.paredPiedra, 1), isFalse);
+      expect(BuildState.weakSupport(Pieces.sueloPiedra, 0.98), isFalse);
+      expect(BuildState.weakSupport(Pieces.suelo, 0), isFalse);
+      // Techo (voladizo 2): el 2.º faldón de costado va ámbar.
+      expect(BuildState.weakSupport(Pieces.techo, 0.98 - 1 / 2), isTrue);
+    });
+
+    test('casa de fondo 3 con techo de 45° y cumbrera: todo apoyado', () {
+      // Paredes de 3 × 3 celdas, hastiales de 45° en los costados del
+      // piso de arriba, faldones de 45° en j = 0 y j = 2 (enfrentados) y
+      // la cumbrera en j = 1.
+      final ps = <PieceRecord>[
+        for (var i = 0; i < 3; i++) ...[
+          edgeX(Pieces.pared, i, 0, 0),
+          edgeX(Pieces.pared, i, 3, 0),
+        ],
+        for (var j = 0; j < 3; j++) ...[
+          edgeZ(Pieces.pared, 0, j, 0),
+          edgeZ(Pieces.pared, 3, j, 0),
+          edgeZ(Pieces.hastial45, 0, j, 1),
+          edgeZ(Pieces.hastial45, 3, j, 1),
+        ],
+        for (var i = 0; i < 3; i++) ...[
+          cell(Pieces.faldon45Tejas, i, 0, 0),
+          rec(Pieces.faldon45Tejas, (i + 0.5) * c, 2.5 * c, 0, math.pi),
+          cell(Pieces.cumbrera45Tejas, i, 1, 0),
+        ],
+      ];
+      final s = BuildSupport(ps, flat);
+      expect(ps.where((p) => !s.supported(p.id)).map((p) => p.type),
+          isEmpty);
+    });
+
+    test('las piezas de la etapa 2 existen y se pisa el faldón de 45°', () {
+      for (final id in [
+        ...Pieces.steepRoofs,
+        Pieces.cumbreraTablas,
+        Pieces.cumbreraTejas,
+        Pieces.cumbrera45Tablas,
+        Pieces.cumbrera45Tejas,
+        Pieces.hastial45,
+        Pieces.hastial45Ladrillo,
+      ]) {
+        expect(Pieces.of(id), isNotNull, reason: id);
+      }
+      const a = (id: 1, x: 0.35, z: 0.35, h: 0.0, yaw: 0.0,
+          shape: WalkShape.roof45);
+      const b = (id: 2, x: 0.35, z: 0.35, h: 0.0, yaw: 0.0,
+          shape: WalkShape.roof);
+      // En el caballete (+z), el de 45° sube el doble que el de 26°.
+      final steep = WalkSurfaces.topOf(a, 0.35, 0.69)!;
+      final low = WalkSurfaces.topOf(b, 0.35, 0.69)!;
+      expect(steep - l, closeTo(0.47 * 1.75 + 0.01 * 1.75, 0.03));
+      expect(steep - l, greaterThan(1.8 * (low - l)));
+    });
+
+    test('pared diagonal: va de esquina a esquina y apoya en ellas', () {
+      final d = Pieces.of(Pieces.paredDiagonal)!;
+      final aim = (x: 0.3, h: 0.0, z: 0.3, nx: 0.0, ny: 1.0, nz: 0.0,
+          ground: true);
+      final a = BuildGrid.place(d, aim, 0, grid: true, groundAt: flat);
+      expect(a.yaw, closeTo(math.pi / 4, 1e-9));
+      expect(a.x, closeTo(0.5 * c, 1e-9));
+      final b = BuildGrid.place(d, aim, math.pi / 2, grid: true,
+          groundAt: flat);
+      expect(b.yaw, closeTo(3 * math.pi / 4, 1e-9));
+      expect(a.slot, b.slot); // una por celda y nivel
+      // En el aire, sobre los postes de sus dos esquinas: con apoyo; con
+      // postes en las otras dos esquinas, sin.
+      double deep(double x, double z) => -5;
+      final up = rec(Pieces.paredDiagonal, 0.5 * c, 0.5 * c, l, math.pi / 4);
+      final posts = [
+        for (final (i, j) in [(0, 0), (1, 1)])
+          rec(Pieces.poste, i * c, j * c, 0, 0),
+      ];
+      final grounded = BuildSupport(
+          posts, (x, z) => x < 0.01 && z < 0.01 ? 0 : -5);
+      expect(grounded.candidate(up), greaterThan(0));
+      final other = [
+        for (final (i, j) in [(1, 0), (0, 1)])
+          rec(Pieces.poste, i * c, j * c, 0, 0),
+      ];
+      expect(BuildSupport(other, flat).candidate(up), 0);
+      expect(BuildSupport(posts, deep).candidate(up), 0);
+      // Choca a lo largo de la diagonal: 2 cápsulas (como una pared).
+      final base = BuildBase(1, Vector3(0, 12500, 0), Vector3(0, 1, 0), 'A');
+      final solids = PieceRecords.solids(base, [up]);
+      expect(solids.length, 2 * Obstacle.stride);
+    });
+
     test('los muebles y caminos no entran en el apoyo', () {
       final chest = rec(Pieces.cofre, 0.3, 0.3, 5, 0);
       final s = BuildSupport([chest], flat);
@@ -309,6 +411,14 @@ void main() {
       final house = recs(ObraProbe.pillarHouse.placed(0, 0, 0, 0), 0);
       final s = BuildSupport(house, slope);
       expect(house.where((p) => !s.supported(p.id)), isEmpty);
+
+      final steep = recs(ObraProbe.steepHouse.placed(0, 0, 0, 0), 0);
+      final st = BuildSupport(steep, flat);
+      expect(steep.where((p) => !st.supported(p.id)).map((p) => p.type),
+          isEmpty);
+      // Nada comparte lugar (la grilla lo impediría al construir).
+      final slots = [for (final p in steep) p.slot].whereType<String>();
+      expect(slots.toSet().length, slots.length);
 
       final deck = recs(ObraProbe.balcony.placed(0, 0, 0, 0), 0);
       final t = BuildSupport(deck, flat);

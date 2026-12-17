@@ -321,11 +321,26 @@ class BuildState {
       {bool free = false, SupportGround? ground}) {
     final rec = PieceRecord(id: -1, base: base ?? -1, type: type, x: x, z: z,
         h: h, yaw: yaw, author: '', born: 0, free: free);
+    final v = supportValue(base, rec, ground: ground);
+    return v == null || v > BuildSupport.eps ? null : noSupport;
+  }
+
+  /// El apoyo que tendría [rec] en [base] (null: no se mira el apoyo).
+  double? supportValue(int? base, PieceRecord rec, {SupportGround? ground}) {
     final s = base != null
         ? supportOf(base)
         : (ground == null ? null : BuildSupport(const [], ground));
-    if (s == null) return null;
-    return s.candidate(rec) > BuildSupport.eps ? null : noSupport;
+    return s?.candidate(rec);
+  }
+
+  /// Al borde del voladizo (§3: el fantasma va ámbar): tiene apoyo, no
+  /// está sobre nada firme y una celda más de costado ya no lo tendría.
+  static bool weakSupport(String type, double support) {
+    final d = Pieces.of(type);
+    if (d == null || support <= BuildSupport.eps || support >= 0.9) {
+      return false;
+    }
+    return support - 1 / BuildSupport.cantilever(d) <= BuildSupport.eps;
   }
 
   static const noSupport = 'Sin apoyo: pon un pilar o una pared debajo';

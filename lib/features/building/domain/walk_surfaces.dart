@@ -25,6 +25,10 @@ enum WalkShape {
 
   /// Escalera de mano: se trepa (§7), no se pisa.
   ladder,
+
+  /// Faldón de 45° (`construccion_v3.md` §2.1): como [roof], pero sube
+  /// 0,47 (modelo) en vez de 0,24.
+  roof45,
 }
 
 /// Una pieza que se pisa, en el plano de su base: punto (x, z), alto de
@@ -50,7 +54,9 @@ class WalkSurfaces {
     for (final p in pieces) {
       if (p.shape == WalkShape.none) continue;
       // Caja que ocupa en el plano (girada): se anota en todas sus celdas.
-      final r = p.shape == WalkShape.roof ? _c * 0.75 : _c * 0.72;
+      final r = p.shape == WalkShape.roof || p.shape == WalkShape.roof45
+          ? _c * 0.75
+          : _c * 0.72;
       final i0 = ((p.x - r) / _c).floor(), i1 = ((p.x + r) / _c).floor();
       final j0 = ((p.z - r) / _c).floor(), j1 = ((p.z + r) / _c).floor();
       for (var i = i0; i <= i1; i++) {
@@ -116,10 +122,11 @@ class WalkSurfaces {
         // La rampa se camina lisa (los escalones son del dibujo).
         final t = ((lz + half) / _c).clamp(0.0, 1.0);
         return p.h + level * t + 0.01;
-      case WalkShape.roof:
+      case WalkShape.roof || WalkShape.roof45:
         // Como el faldón de `PieceMeshes._roof`: alero en −z con 0,07 u de
         // vuelo, caballete en +z.
-        const over = 0.07 * _k, rise = 0.24 * _k;
+        const over = 0.07 * _k;
+        final rise = (p.shape == WalkShape.roof45 ? 0.47 : 0.24) * _k;
         if (lx.abs() > half + 0.02 * _k || lz > half || lz < -half - over) {
           return null;
         }
@@ -159,7 +166,9 @@ class WalkSurfaces {
       if (t == null) continue;
       // La cara de abajo: el pie de la pieza; la del techo, bajo el faldón.
       final under =
-          p.shape == WalkShape.roof ? t - 0.09 * _k : p.h;
+          p.shape == WalkShape.roof || p.shape == WalkShape.roof45
+              ? t - 0.09 * _k
+              : p.h;
       if (under <= feet + 0.05) continue;
       final most = under - head;
       if (best == null || most < best) best = most;

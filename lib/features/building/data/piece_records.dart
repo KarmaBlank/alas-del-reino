@@ -245,9 +245,10 @@ abstract final class PieceRecords {
   static (Vector3, Vector3) _modelAimBox(PieceDef d) {
     const c = BaseRules.modelCell, l = BaseRules.modelLevel;
     if (d.layer == CellLayer.roof) {
+      // Los de 45° y las cumbreras son más altos (`construccion_v3.md`).
       return (
         Vector3(-c / 2, l - 0.04, -c / 2 - 0.07),
-        Vector3(c / 2, l + 0.3, c / 2),
+        Vector3(c / 2, l + math.max(0.3, d.modelHeight), c / 2),
       );
     }
     if (d.isPath) {
@@ -453,6 +454,11 @@ abstract final class PieceRecords {
           }
         case _ when d.walk == WalkShape.stair:
           break; // se pisa (rampa)
+        case _ when d.layer == CellLayer.diagonal:
+          // Pared diagonal (v3): a lo largo de su x, de esquina a esquina.
+          for (var y = 0.09; y < d.modelHeight; y += 0.18) {
+            capsule(p, 0, 0, y, 0.05, 0.27);
+          }
         case _ when d.snap == Snap.edge:
           // Paredes, ventanas y vallas de v2: según su alto.
           for (var y = 0.09; y < d.modelHeight; y += 0.18) {

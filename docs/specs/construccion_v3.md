@@ -318,7 +318,8 @@ modo agrega la **selección**:
 ## 10. Rendimiento y memoria
 
 - Draw calls: una por (malla distinta visible) y por capa de cerca o de
-  lejos, como hoy. Meta de una obra de 2 000 piezas: ≤ 60 mallas
+  lejos, como hoy (un tipo sin instancias sale de la escena). El tope del
+  catálogo que vigila `rules_test.dart` sube de 72 a 96 tipos. Meta de una obra de 2 000 piezas: ≤ 60 mallas
   distintas, < 1 ms de CPU de la obra por cuadro.
 - Memoria: el caché de mallas por clave tiene tope (§5); al cambiar de
   mundo se suelta. Ninguna malla se arma por pieza colocada. Se mide con
@@ -350,11 +351,24 @@ FPS y memoria medidos, commit en la rama `obra-v3`.
    terreno, el apoyo de la 3.ª celda, el motivo de la 4.ª y lo que dice
    el fantasma del martillo (rojo «Sin apoyo» en la 4.ª celda), con FPS
    y peor cuadro por vista.
-2. **Kit de formas y materiales.** Pared triangular y diagonal, faldones
-   de 26° y 45° con cumbrera y esquinas, marcos, vigas diagonales y el
-   fantasma ámbar al borde del voladizo; en madera, troncos, piedra,
-   sillar, ladrillo y adobe. Foto: una cabaña de madera hecha a mano y
-   una pared de cada material.
+2. **Kit de formas y materiales.**
+   - **2a (hecho):** fantasma **ámbar** al borde del voladizo (con apoyo,
+     sin estar sobre algo firme, y una celda más de costado ya no
+     tendría: `BuildState.weakSupport`); **faldones de 45°** de tablas,
+     tejas y paja (suben 0,47 de modelo: el doble que los de 26°, se
+     pisan con `WalkShape.roof45`); **cumbreras** de 26° y 45° (tablas y
+     tejas: la celda del medio de un techo de fondo impar, sigue al
+     caballete del faldón vecino y sube hasta el centro); **hastial de
+     45°** (madera, ladrillo) y **hastial de cumbrera** (madera, con el
+     pico al medio); **pared diagonal** (madera, piedra): capa de celda
+     propia (`CellLayer.diagonal`), girada 45° de esquina a esquina,
+     apoya en sus dos esquinas y choca a lo largo. Foto: `v3_techo45` de
+     `--prueba-obra` (casa de 3 × 3 con el techo de tejas a 45°, la
+     cumbrera, los hastiales y dos paredes diagonales al lado).
+   - **2b:** esquinas de techo (interior y exterior), marcos de puerta y
+     ventana como piezas, vigas diagonales; troncos, sillar y adobe en el
+     kit. Foto: una cabaña de madera hecha a mano y una pared de cada
+     material.
 3. **Paredes editables.** Rejilla 4 × 4, clic medio / X, marcos
    automáticos, vidrio, caché de variantes. Foto: una pared con ventanas
    abiertas a mano.

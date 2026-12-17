@@ -13,7 +13,11 @@ class _HammerAim {
     required this.foundAt,
     this.pending,
     this.plan,
+    this.weak = false,
   });
+
+  /// Al borde del voladizo: se puede, pero el fantasma va ámbar (§3 v3).
+  final bool weak;
 
   /// La base donde va (null: la pieza funda una nueva en [foundAt]).
   final BuildBase? base;
@@ -130,7 +134,8 @@ class _Hammer {
       view.showGhost(null, null, false);
     } else {
       final rec = _record(a);
-      view.showGhost(def.id, PieceRecords.matrix(_frameBase(a), rec), a.ok);
+      view.showGhost(def.id, PieceRecords.matrix(_frameBase(a), rec), a.ok,
+          weak: a.weak);
     }
     c.hint.value = _hint(a);
     // Pintar: el clic mantenido pone en cada lugar nuevo.
@@ -457,10 +462,19 @@ class _Hammer {
           base.id, def.id, place.x, place.z, place.yaw,
           h: place.h, free: place.free, replacing: reemplaza?.id);
     }
-    // Apoyo (`construccion_v3.md` §4): lo que flota va rojo.
-    why ??= c._state.supportProblem(
-        base?.id, def.id, place.x, place.z, place.yaw, place.h,
-        free: place.free, ground: groundAt);
+    // Apoyo (`construccion_v3.md` §4): lo que flota va rojo; al borde del
+    // voladizo, ámbar.
+    final support = c._state.supportValue(
+        base?.id,
+        PieceRecord(id: -1, base: base?.id ?? -1, type: def.id, x: place.x,
+            z: place.z, h: place.h, yaw: place.yaw, author: '', born: 0,
+            free: place.free),
+        ground: groundAt);
+    if (support != null && support <= BuildSupport.eps) {
+      why ??= BuildState.noSupport;
+    }
+    final weak =
+        support != null && BuildState.weakSupport(def.id, support);
     final pay = BuildState.planPayment(def.cost, c.inventory,
         base == null ? const [] : c._state.chestsOf(base.id));
     if (why == null && pay == null) why = 'Te faltan materiales';
@@ -472,6 +486,7 @@ class _Hammer {
       tilt: tilt,
       piece: pieceFirst ? hitP : null,
       foundAt: foundAt,
+      weak: weak,
     );
   }
 

@@ -140,6 +140,47 @@ bool _buildV2(MeshBuilder b, String id) {
       _v3Plinth(b);
     case Pieces.vigaMadera:
       _v3Beam(b);
+    case Pieces.faldon45Tablas:
+      _v3Boards(b, _v3Slope(v3Rise45));
+    case Pieces.faldon45Tejas:
+      _v3Tiles(b, _v3Slope(v3Rise45));
+    case Pieces.faldon45Paja:
+      _v3Thatch(b, _v3Slope(v3Rise45));
+    case Pieces.cumbreraTablas:
+      _v3Ridge(b, v3Rise26, tiles: false);
+    case Pieces.cumbreraTejas:
+      _v3Ridge(b, v3Rise26, tiles: true);
+    case Pieces.cumbrera45Tablas:
+      _v3Ridge(b, v3Rise45, tiles: false);
+    case Pieces.cumbrera45Tejas:
+      _v3Ridge(b, v3Rise45, tiles: true);
+    case Pieces.hastial45:
+      PieceMeshes._planks(b, -_half + 0.02, _half - 0.02, 0.0, _h2, seed: 13);
+      PieceMeshes._post(b, -_half, 0, _h2);
+      PieceMeshes._post(b, _half, 0, _h2);
+      _v3GableTri(b, v3Rise45 - 0.05, PieceMeshes._wood, SurfaceMark.bark);
+    case Pieces.hastialCumbrera45:
+      // Tablas hasta el caballete de los faldones vecinos y un pico al
+      // medio, bajo la cumbrera.
+      const r = v3Rise45 - 0.05;
+      PieceMeshes._planks(b, -_half + 0.02, _half - 0.02, 0.0, _h2 + r,
+          seed: 19);
+      PieceMeshes._post(b, -_half, 0, _h2 + r);
+      PieceMeshes._post(b, _half, 0, _h2 + r);
+      _v3PeakTri(b, _h2 + r, _half * v3Rise45 / (_c2 + _v3Over),
+          PieceMeshes._wood, SurfaceMark.bark);
+    case Pieces.paredDiagonal:
+      // A lo largo de x, de esquina a esquina de la celda (√2 celdas).
+      const l = _v3Diag / 2;
+      PieceMeshes._planks(b, -l + 0.02, l - 0.02, 0.0, _h2, seed: 17);
+      PieceMeshes._post(b, -l, 0, _h2);
+      PieceMeshes._post(b, l, 0, _h2);
+    case Pieces.paredDiagonalPiedra:
+      _v3StoneRun(b, _v3Diag, _h2);
+    case Pieces.hastial45Ladrillo:
+      _v2BrickWall(b, -_half, _half, 0, _h2);
+      _v2WallSkirt(b, _mortar * 0.8);
+      _v3GableTri(b, v3Rise45 - 0.05, _brick, SurfaceMark.stone);
     default:
       return false;
   }
@@ -1189,6 +1230,202 @@ void _v3Beam(MeshBuilder b) {
       PieceMeshes._woodDark * 0.7,
       SurfaceMark.bark,
     );
+  }
+}
+
+/// El largo de la pared diagonal (modelo): la diagonal de una celda.
+const _v3Diag = _c2 * 1.4142135623730951;
+
+/// Un muro de piedras irregulares de largo [len] y alto [top], centrado
+/// en x, con su zócalo bajo tierra como las paredes.
+void _v3StoneRun(MeshBuilder b, double len, double top) {
+  final h = len / 2;
+  PieceMeshes.box(
+    b,
+    Vector3(-h, -PieceMeshes.skirt, -0.04),
+    Vector3(h, top - 0.01, 0.04),
+    _mortar * 0.62,
+    SurfaceMark.stone,
+  );
+  const rows = 4;
+  for (var k = 0; k < rows; k++) {
+    final n = 4 + (k & 1);
+    final off = k.isEven ? 0.0 : len / n / 2;
+    for (var i = 0; i < n; i++) {
+      final xa = math.max(-h, -h + len * i / n - off);
+      final xb = math.min(h, -h + len * (i + 1) / n - off);
+      if (xb - xa < 0.03) continue;
+      PieceMeshes._rough(
+        b,
+        Vector3(xa + 0.003, top * k / rows + 0.003, -0.05),
+        Vector3(xb - 0.003, top * (k + 1) / rows - 0.003, 0.05),
+        PieceMeshes._stone * (0.82 + 0.18 * _v2Hash(k * 7 + i, 97)),
+        SurfaceMark.stone,
+        980 + k * 7 + i,
+        jitter: 0.16,
+      );
+    }
+  }
+}
+
+// ── Techos de v3: 45° y cumbreras (`construccion_v3.md` §2.1) ──────
+
+/// Lo que sube un faldón (modelo): 26° (el de v1 y v2) y 45°.
+const v3Rise26 = 0.24, v3Rise45 = 0.47;
+const _v3Over = 0.07;
+
+/// El alto de un faldón que sube [rise] de −z (alero) a +z (caballete).
+double Function(double z) _v3Slope(double rise) {
+  const z0 = -_half - _v3Over;
+  return (z) => _h2 - 0.02 + rise * (z - z0) / (_half - z0);
+}
+
+/// Hileras de tejas con canales sobre la superficie [y] (de −z a +z).
+void _v3Tiles(MeshBuilder b, double Function(double z) y,
+    {double z0 = -_half - _v3Over, double z1 = _half, int seed = 0}) {
+  const rows = 5, n = 4;
+  for (var l = 0; l < rows; l++) {
+    final za = z0 + (z1 - z0) * l / rows - 0.015,
+        zb = z0 + (z1 - z0) * (l + 1) / rows;
+    for (var i = 0; i < n; i++) {
+      final xa = -_half - 0.02 + (_c2 + 0.04) * i / n,
+          xb = xa + (_c2 + 0.04) / n - 0.004;
+      final col = _tile * (0.88 + 0.16 * _v2Hash(seed + l * n + i, 65));
+      final lift = 0.014 * (rows - l) / rows + 0.008;
+      PieceMeshes._slab(
+        b,
+        [
+          Vector3(xa, y(za) + lift, za),
+          Vector3(xb, y(za) + lift, za),
+          Vector3(xb, y(zb), zb),
+          Vector3(xa, y(zb), zb),
+        ],
+        0.018,
+        col,
+      );
+    }
+  }
+}
+
+/// Tablas a lo largo de la pendiente, sobre la superficie [y].
+void _v3Boards(MeshBuilder b, double Function(double z) y,
+    {double z0 = -_half - _v3Over, double z1 = _half, int seed = 0}) {
+  const n = 6;
+  for (var k = 0; k < n; k++) {
+    final xa = -_half - 0.02 + (_c2 + 0.04) * k / n,
+        xb = xa + (_c2 + 0.04) / n - 0.005;
+    final lift = k.isEven ? 0.006 : 0.0;
+    PieceMeshes._slab(
+      b,
+      [
+        Vector3(xa, y(z0) + lift, z0),
+        Vector3(xb, y(z0) + lift, z0),
+        Vector3(xb, y(z1) + lift, z1),
+        Vector3(xa, y(z1) + lift, z1),
+      ],
+      0.022,
+      PieceMeshes._plankTint(110 + seed + k),
+    );
+  }
+}
+
+/// Tres capas de paja escalonadas sobre la superficie [y].
+void _v3Thatch(MeshBuilder b, double Function(double z) y) {
+  const z0 = -_half - _v3Over, z1 = _half, layers = 3;
+  for (var l = 0; l < layers; l++) {
+    final za = z0 + (z1 - z0) * l / layers - 0.02,
+        zb = z0 + (z1 - z0) * (l + 1) / layers;
+    final col = l.isEven
+        ? PieceMeshes._straw
+        : PieceMeshes._straw * 0.93 + PieceMeshes._strawDark * 0.07;
+    final d = 0.012 * (layers - l);
+    PieceMeshes._slab(
+      b,
+      [
+        Vector3(-_half - 0.02, y(za) + d, za),
+        Vector3(_half + 0.02, y(za) + d, za),
+        Vector3(_half + 0.02, y(zb), zb),
+        Vector3(-_half - 0.02, y(zb), zb),
+      ],
+      0.05,
+      col,
+    );
+  }
+  PieceMeshes.box(
+    b,
+    Vector3(-_half - 0.02, y(z1) - 0.01, z1 - 0.025),
+    Vector3(_half + 0.02, y(z1) + 0.035, z1 + 0.005),
+    PieceMeshes._woodDark,
+    SurfaceMark.bark,
+  );
+}
+
+/// Cumbrera: la celda del medio de un techo de fondo impar. Arranca en
+/// sus dos bordes a la altura del caballete de un faldón de [rise] (así
+/// sigue al faldón vecino) y sube con la misma pendiente hasta el centro.
+void _v3Ridge(MeshBuilder b, double rise, {required bool tiles}) {
+  final slope = rise / (_c2 + _v3Over);
+  final edge = _h2 - 0.02 + rise;
+  double up(double z) => edge + slope * (z + _half); // de −z al centro
+  double down(double z) => edge + slope * (_half - z); // del centro a +z
+  if (tiles) {
+    _v3Tiles(b, up, z0: -_half, z1: 0, seed: 40);
+    // La otra mitad, dada vuelta: la misma función que baja.
+    final m = MeshBuilder();
+    _v3Tiles(m, up, z0: -_half, z1: 0, seed: 80);
+    PieceMeshes._appendTransformed(
+        b, m.build(), Matrix4.rotationY(math.pi));
+  } else {
+    _v3Boards(b, up, z0: -_half, z1: 0, seed: 20);
+    _v3Boards(b, down, z0: 0, z1: _half, seed: 30);
+  }
+  final top = edge + slope * _half;
+  PieceMeshes.box(
+    b,
+    Vector3(-_half - 0.02, top - 0.012, -0.03),
+    Vector3(_half + 0.02, top + 0.035, 0.03),
+    tiles ? _tile * 0.8 : PieceMeshes._woodDark,
+    tiles ? SurfaceMark.stone : SurfaceMark.bark,
+  );
+}
+
+/// El triángulo de un hastial que sube [rise] sobre la pared, de −x a +x
+/// (como `_v2Gable`), de [color].
+void _v3GableTri(MeshBuilder b, double rise, Vector3 color, double mark) {
+  const t = 0.03;
+  final f = [
+    Vector3(-_half, _h2, -t),
+    Vector3(_half, _h2, -t),
+    Vector3(_half, _h2 + rise, -t),
+  ];
+  final bk = [for (final v in f) Vector3(v.x, v.y, t)];
+  final center = Vector3(_half / 2, _h2 + rise / 3, 0);
+  PieceMeshes._triOut(b, f[0], f[1], f[2], center, color, mark);
+  PieceMeshes._triOut(b, bk[0], bk[1], bk[2], center, color * 0.95, mark);
+  for (var i = 0; i < 3; i++) {
+    final j = (i + 1) % 3;
+    PieceMeshes._quadOut(
+        b, [f[i], f[j], bk[j], bk[i]], center, color * 0.85, mark);
+  }
+}
+
+/// Un pico de [rise] sobre [y0], de −x a +x con la punta al medio.
+void _v3PeakTri(MeshBuilder b, double y0, double rise, Vector3 color,
+    double mark) {
+  const t = 0.03;
+  final f = [
+    Vector3(-_half, y0, -t),
+    Vector3(_half, y0, -t),
+    Vector3(0, y0 + rise, -t),
+  ];
+  final bk = [for (final v in f) Vector3(v.x, v.y, t)];
+  final center = Vector3(0, y0 + rise / 3, 0);
+  PieceMeshes._triOut(b, f[0], f[1], f[2], center, color, mark);
+  PieceMeshes._triOut(b, bk[0], bk[1], bk[2], center, color * 0.95, mark);
+  for (var i = 0; i < 3; i++) {
+    final j = (i + 1) % 3;
+    PieceMeshes._quadOut(
+        b, [f[i], f[j], bk[j], bk[i]], center, color * 0.85, mark);
   }
 }
 

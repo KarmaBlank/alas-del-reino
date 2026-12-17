@@ -34,6 +34,10 @@ enum CellLayer {
   /// Bloques y medio bloques: van encima de un suelo de su celda (lo
   /// tapan, §7.4), no con otro bloque ni con una escalera.
   block,
+
+  /// Pared diagonal (`construccion_v3.md` §2.1): de una esquina a la
+  /// opuesta de su celda, girada 45° (una por celda y nivel).
+  diagonal,
 }
 
 /// Pestaña del catálogo (`construccion.md` §5.2).
@@ -274,6 +278,32 @@ abstract final class Pieces {
   static const pilarPiedra = 'pilar_piedra';
   static const zocaloPiedra = 'zocalo_piedra';
   static const vigaMadera = 'viga_madera';
+
+  // Etapa 2 (`construccion_v3.md` §2.1): faldones de 45°, cumbreras (la
+  // celda del medio de un techo de fondo impar) y el hastial de 45°.
+  static const faldon45Tablas = 'faldon45_tablas';
+  static const faldon45Tejas = 'faldon45_tejas';
+  static const faldon45Paja = 'faldon45_paja';
+  static const cumbreraTablas = 'cumbrera_tablas';
+  static const cumbreraTejas = 'cumbrera_tejas';
+  static const cumbrera45Tablas = 'cumbrera45_tablas';
+  static const cumbrera45Tejas = 'cumbrera45_tejas';
+  static const hastial45 = 'hastial45_madera';
+  static const hastial45Ladrillo = 'hastial45_ladrillo';
+  /// El hastial de la celda de la cumbrera: pared con un pico al medio.
+  static const hastialCumbrera45 = 'hastial_cumbrera45';
+  static const paredDiagonal = 'pared_diagonal';
+  static const paredDiagonalPiedra = 'pared_diagonal_piedra';
+
+  /// Los faldones de 45° (suben un nivel por celda, más el alero).
+  static const steepRoofs = {faldon45Tablas, faldon45Tejas, faldon45Paja};
+
+  /// Las cumbreras: [steep] si son de 45°.
+  static bool isRidge(String id) =>
+      id == cumbreraTablas ||
+      id == cumbreraTejas ||
+      id == cumbrera45Tablas ||
+      id == cumbrera45Tejas;
 
   static const List<PieceDef> all = [
     PieceDef(
@@ -813,6 +843,111 @@ abstract final class Pieces {
       height: 0.05,
       solid: false,
       categoryOverride: PieceCategory.foundations,
+    ),
+    // Etapa 2 de v3: techos de 45° y cumbreras.
+    PieceDef(
+      faldon45Tablas,
+      'Faldón de tablas a 45°',
+      Snap.cell,
+      {'madera': 2, 'palo': 1},
+      layer: CellLayer.roof,
+      height: 0.5,
+      solid: false,
+      categoryOverride: PieceCategory.roofs,
+      walkOverride: WalkShape.roof45,
+    ),
+    PieceDef(
+      faldon45Tejas,
+      'Faldón de tejas a 45°',
+      Snap.cell,
+      {'teja': 3, 'palo': 2},
+      layer: CellLayer.roof,
+      height: 0.5,
+      solid: false,
+      categoryOverride: PieceCategory.roofs,
+      walkOverride: WalkShape.roof45,
+    ),
+    PieceDef(
+      faldon45Paja,
+      'Faldón de paja a 45°',
+      Snap.cell,
+      {'fibra': 3, 'palo': 2},
+      layer: CellLayer.roof,
+      height: 0.5,
+      solid: false,
+      categoryOverride: PieceCategory.roofs,
+      walkOverride: WalkShape.roof45,
+    ),
+    PieceDef(
+      cumbreraTablas,
+      'Cumbrera de tablas',
+      Snap.cell,
+      {'madera': 2, 'palo': 1},
+      layer: CellLayer.roof,
+      height: 0.4,
+      solid: false,
+      categoryOverride: PieceCategory.roofs,
+      walkOverride: WalkShape.none,
+    ),
+    PieceDef(
+      cumbreraTejas,
+      'Cumbrera de tejas',
+      Snap.cell,
+      {'teja': 3, 'palo': 1},
+      layer: CellLayer.roof,
+      height: 0.4,
+      solid: false,
+      categoryOverride: PieceCategory.roofs,
+      walkOverride: WalkShape.none,
+    ),
+    PieceDef(
+      cumbrera45Tablas,
+      'Cumbrera de tablas a 45°',
+      Snap.cell,
+      {'madera': 2, 'palo': 1},
+      layer: CellLayer.roof,
+      height: 0.7,
+      solid: false,
+      categoryOverride: PieceCategory.roofs,
+      walkOverride: WalkShape.none,
+    ),
+    PieceDef(
+      cumbrera45Tejas,
+      'Cumbrera de tejas a 45°',
+      Snap.cell,
+      {'teja': 3, 'palo': 1},
+      layer: CellLayer.roof,
+      height: 0.7,
+      solid: false,
+      categoryOverride: PieceCategory.roofs,
+      walkOverride: WalkShape.none,
+    ),
+    PieceDef(hastial45, 'Hastial de madera a 45°', Snap.edge, {
+      'madera': 3,
+      'palo': 2,
+    }, height: 0.84, categoryOverride: PieceCategory.walls),
+    PieceDef(hastial45Ladrillo, 'Hastial de ladrillo a 45°', Snap.edge, {
+      'ladrillo': 5,
+    }, height: 0.84, categoryOverride: PieceCategory.walls),
+    PieceDef(hastialCumbrera45, 'Hastial de cumbrera a 45°', Snap.edge, {
+      'madera': 4,
+      'palo': 2,
+    }, height: 1.04, categoryOverride: PieceCategory.walls),
+    PieceDef(
+      paredDiagonal,
+      'Pared diagonal de madera',
+      Snap.cell,
+      {'madera': 3, 'palo': 1},
+      layer: CellLayer.diagonal,
+      categoryOverride: PieceCategory.walls,
+    ),
+    PieceDef(
+      paredDiagonalPiedra,
+      'Pared diagonal de piedra',
+      Snap.cell,
+      {'piedra': 6},
+      layer: CellLayer.diagonal,
+      categoryOverride: PieceCategory.walls,
     ),
   ];
 

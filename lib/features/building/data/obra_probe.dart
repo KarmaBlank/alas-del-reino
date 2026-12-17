@@ -256,6 +256,44 @@ abstract final class ObraProbe {
     ],
   );
 
+  /// v3, etapa 2: casa de madera de 3 × 3 con techo de tejas a 45°
+  /// (faldones enfrentados y la cumbrera al medio) y hastiales de 45° en
+  /// los costados (el hastial es la pared con su triángulo: va en el
+  /// nivel de la pared). Al lado, dos paredes diagonales (madera y
+  /// piedra) que cortan en zigzag las celdas (3, 0) y (4, 1).
+  static final Blueprint steepHouse = () {
+    const n = 0.0, s = math.pi, w = math.pi / 2;
+    final ps = <PlanPiece>[
+      for (var i = 0; i < 3; i++)
+        for (var j = 0; j < 3; j++)
+          (type: Pieces.suelo, x: (i + 0.5) * c, z: (j + 0.5) * c, h: 0.0,
+              yaw: 0.0),
+      for (var i = 0; i < 3; i++) ...[
+        (type: i == 1 ? Pieces.puerta : Pieces.pared, x: (i + 0.5) * c,
+            z: 0.0, h: 0.0, yaw: 0.0),
+        (type: Pieces.pared, x: (i + 0.5) * c, z: 3 * c, h: 0.0, yaw: 0.0),
+      ],
+      for (final x in [0.0, 3 * c]) ...[
+        (type: Pieces.hastial45, x: x, z: 0.5 * c, h: 0.0, yaw: w),
+        (type: Pieces.hastialCumbrera45, x: x, z: 1.5 * c, h: 0.0, yaw: w),
+        (type: Pieces.hastial45, x: x, z: 2.5 * c, h: 0.0, yaw: w + s),
+      ],
+      for (var i = 0; i < 3; i++) ...[
+        (type: Pieces.faldon45Tejas, x: (i + 0.5) * c, z: 0.5 * c, h: 0.0,
+            yaw: n),
+        (type: Pieces.cumbrera45Tejas, x: (i + 0.5) * c, z: 1.5 * c, h: 0.0,
+            yaw: n),
+        (type: Pieces.faldon45Tejas, x: (i + 0.5) * c, z: 2.5 * c, h: 0.0,
+            yaw: s),
+      ],
+      (type: Pieces.paredDiagonal, x: 3.5 * c, z: 0.5 * c, h: 0.0,
+          yaw: math.pi / 4),
+      (type: Pieces.paredDiagonalPiedra, x: 4.5 * c, z: 1.5 * c, h: 0.0,
+          yaw: math.pi / 4),
+    ];
+    return Blueprint('v3_techo45', 'Casa con techo a 45°', 5, 3, ps);
+  }();
+
   /// Una montura de tierra de tamaño 1,2 (asiento a 0,7 u, como las de
   /// `mount_tuning.dart`).
   static const mount = FlightTuning(

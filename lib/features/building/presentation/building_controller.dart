@@ -41,6 +41,7 @@ import '../domain/base_grid.dart';
 import '../domain/blueprints.dart';
 import '../domain/build_authority.dart';
 import '../domain/build_grid.dart';
+import '../domain/build_support.dart';
 import '../domain/build_materials.dart';
 import '../domain/build_state.dart';
 import '../../creatures/domain/gear.dart';

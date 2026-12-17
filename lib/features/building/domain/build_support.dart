@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'base_grid.dart';
 import 'build_state.dart';
 import 'pieces.dart';
@@ -268,6 +270,12 @@ class _Node {
     final top = flat ? bottom : bottom + rise;
     final corners = <(int, int)>[];
     switch (kind) {
+      case 'c' when d.layer == CellLayer.diagonal:
+        // De esquina a esquina: la que sube en x y z, o la otra.
+        final rising = math.cos(p.yaw) * math.sin(p.yaw) > 0;
+        corners.addAll(rising
+            ? [(i, j), (i + 1, j + 1)]
+            : [(i + 1, j), (i, j + 1)]);
       case 'c':
         corners.addAll([(i, j), (i + 1, j), (i, j + 1), (i + 1, j + 1)]);
       case 'e':

@@ -34,8 +34,13 @@ void main() {
       if (def.snap == Snap.edge || def.snap == Snap.cell) {
         // Medidas de modelo agrandadas con la pieza (§3.1).
         final slack = 0.1 * def.scale;
-        expect(minX, greaterThanOrEqualTo(-c / 2 - slack), reason: def.id);
-        expect(maxX, lessThanOrEqualTo(c / 2 + slack), reason: def.id);
+        // La pared diagonal (v3) va a lo largo de x de esquina a esquina:
+        // mide la diagonal de la celda y se gira 45° al ponerla.
+        final half = def.layer == CellLayer.diagonal && def.snap == Snap.cell
+            ? c / 2 * math.sqrt2
+            : c / 2;
+        expect(minX, greaterThanOrEqualTo(-half - slack), reason: def.id);
+        expect(maxX, lessThanOrEqualTo(half + slack), reason: def.id);
         // La hoja de la puerta queda entreabierta hacia adentro (0,14 de
         // modelo; la redonda, de radio 0,16, hasta 0,17).
         final depth = def.snap == Snap.edge ? 0.18 * def.scale : c / 2 + slack;
