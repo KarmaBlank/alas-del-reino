@@ -151,10 +151,14 @@ class FacetRock {
     }
     for (final f in cells) {
       if (f.recess) continue;
-      // La losa solo pone roca hasta [_Facet.lim] u sobre la pared de base:
-      // si no, una losa de un borde convexo (el labio) tapaba una ranura
-      // entera. min de dos 1-Lipschitz: sigue sano.
-      final term = math.min(-f.distance(x, y, z), d + f.lim);
+      // La losa solo pone roca hasta [_Facet.lim] u sobre la pared de base
+      // (si no, una losa de un borde convexo, el labio, tapaba una ranura
+      // entera) y sobre su propia pared: una losa girada y ancha cuelga
+      // hasta 0,75 u en una punta, y esa punta, cerca de otra superficie
+      // (el piso, un bloque), quedaba suelta en el aire. min de
+      // 1-Lipschitz: sigue sano.
+      final term = math.min(-f.distance(x, y, z),
+          math.min(d, f.inWall(x, y, z)) + f.lim);
       if (term > rock) rock = term;
     }
     final out = rock;
@@ -262,8 +266,23 @@ class FacetRock {
     // Lo más que sobresale: el frente más el giro por el semilado.
     final lean = math.tan(_angle(m, (-gx, -gy, -gz)));
     final lim = math.max(front, 0.0) + math.max(half1, half2) * lean + 0.05;
-    return _Facet((px, py, pz), m, t1, t2, half1, half2, front,
-        sc * 0.3, recess, canyon ? math.min(lim, 0.12) : math.min(lim, 0.6));
+    // Lo hondo de una losa de roca: hasta tocar la pared de base debajo de
+    // sus 4 esquinas. Donde la pared se aleja del plano (un pozo en el
+    // piso, un borde), una losa de 0,3 celdas quedaba como una lámina
+    // suelta en el aire sobre el hueco. Hasta una celda.
+    var depth = sc * 0.3;
+    if (!recess) {
+      for (final (k1, k2) in _corners) {
+        final dc = base(px + t1.$1 * k1 * half1 + t2.$1 * k2 * half2,
+            py + t1.$2 * k1 * half1 + t2.$2 * k2 * half2,
+            pz + t1.$3 * k1 * half1 + t2.$3 * k2 * half2);
+        if (dc < 0) depth = math.max(depth, -1.5 * dc + 0.15);
+      }
+      depth = math.min(depth, sc);
+    }
+    return _Facet((px, py, pz), m, t1, t2, half1, half2, front, depth,
+        recess, canyon ? math.min(lim, 0.12) : math.min(lim, 0.6),
+        (gx, gy, gz));
   }
 
   static const _maxTilt = 25 * math.pi / 180,
@@ -274,14 +293,21 @@ class FacetRock {
 /// Qué faceta lleva una superficie ([FacetRock.kindOf]).
 const _backProbe = [(0, 0), (1, 1), (1, -1), (-1, 1), (-1, -1)];
 const _backCenter = [(0, 0)];
+const _corners = [(1, 1), (1, -1), (-1, 1), (-1, -1)];
 
 enum FacetKind { none, wall, canyon, roof }
 
 class _Facet {
   _Facet(this.c, this.m, this.t1, this.t2, this.half1, this.half2, this.front,
-      this.depth, this.recess, this.lim);
+      this.depth, this.recess, this.lim, this.wall);
 
-  final (double, double, double) c, m, t1, t2;
+  /// [wall]: la normal de la pared de base donde se apoya (hacia la roca).
+  final (double, double, double) c, m, t1, t2, wall;
+
+  /// Cuánto adentro de su propia pared (el plano de base por [c]) está el
+  /// punto: positivo en la roca.
+  double inWall(double x, double y, double z) =>
+      (x - c.$1) * wall.$1 + (y - c.$2) * wall.$2 + (z - c.$3) * wall.$3;
   final double half1, half2, front, depth;
 
   /// Lo más que la losa de roca puede subir el SDF sobre la pared de base.

@@ -497,7 +497,8 @@ class PhreaticGallery {
 }
 
 /// Las superficies de una galería (para pintarlas).
-enum GallerySurface { wall, roof, sediment, block }
+/// [ground]: el suelo de afuera, en una boca (§5).
+enum GallerySurface { wall, roof, sediment, block, ground }
 
 /// Un bloque caído: centro, ejes (en el mundo), semilados, la normal (en
 /// sus ejes) del plano que le corta una esquina y su posición a lo largo

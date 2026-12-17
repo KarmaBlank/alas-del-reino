@@ -20,6 +20,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:alas_del_reino/features/digging/domain/cave_geology.dart';
+import 'package:alas_del_reino/features/digging/domain/cave_mouth.dart';
 import 'package:alas_del_reino/features/digging/domain/collapse_room.dart';
 import 'package:alas_del_reino/features/digging/domain/phreatic_gallery.dart';
 import 'package:alas_del_reino/features/digging/domain/vadose_canyon.dart';
@@ -36,6 +37,13 @@ void main() {
 }
 
 void _photos(Directory out, int seed) {
+  if (Platform.environment['CAVE_PHOTO_ONLY'] == 'bocas') {
+    const sea = 12500.0;
+    final geo = CaveGeology(seed, sea);
+    final o = (Vector3(1, 0.12, -0.3)..normalize()) * (sea - 25);
+    _mouthPhotos(out, geo, PhreaticGallery(geo, o.x, o.y, o.z), o);
+    return;
+  }
   if (Platform.environment['CAVE_PHOTO_ONLY'] == 'sala') {
     const sea = 12500.0;
     final geo = CaveGeology(seed, sea);
@@ -88,6 +96,116 @@ void _roomPhotos(Directory out, CaveGeology geo, PhreaticGallery gal, Vector3 o)
       '${room.steps.length} escalones, techos '
       '${room.steps.map((s) => s.roof.toStringAsFixed(1)).toList()}, '
       '${room.blocks.length} bloques, malla ${rm.triangles} triángulos');
+}
+
+/// Las fotos de las tres bocas (etapa 5); solas con
+/// `CAVE_PHOTO_ONLY=bocas`. Afuera, con sol y cielo; cada una en SDF y en
+/// la malla de 0,5 u (se juzga en la malla).
+void _mouthPhotos(
+    Directory out, CaveGeology geo, PhreaticGallery gal, Vector3 o) {
+  Vector3 v3((double, double, double) p) => Vector3(p.$1, p.$2, p.$3);
+  final sw = Stopwatch()..start();
+  void shoot(String name, _Scene s, Vector3 eye, Vector3 look, _NetsMesh m) {
+    final up = v3(s.mouth!.up);
+    final f = (look - eye)..normalize();
+    // El adelante sin la parte vertical y el cabeceo aparte (render).
+    final flat = (f - up * f.dot(up))..normalize();
+    final pitch = f.dot(up) / math.max(0.2, flat.dot(f));
+    _write('${out.path}/$name.png',
+        s.render(960, 540, eye, flat, up, pitch));
+    _write('${out.path}/malla_$name.png',
+        s.render(960, 540, eye, flat, up, pitch, mesh: m));
+  }
+
+  Vector3 at(CaveMouth m, double u, double v, double h) {
+    final out = v3(m.out), up = v3(m.up);
+    return v3(m.origin) + out * u + up.cross(out) * v + up * h;
+  }
+
+  Vector3 sunOf(CaveMouth m, double outK, double sideK) {
+    final out = v3(m.out), up = v3(m.up);
+    return (up * 0.75 + out * outK + up.cross(out) * sideK)..normalize();
+  }
+
+  // Cornisa: desde el valle, mirando la boca bajo el alero; y desde
+  // adentro, mirando afuera.
+  final ledge = CaveMouth.ledge(gal);
+  final ls = _Scene(geo, gal, o, mouth: ledge, sun: sunOf(ledge, 0.55, 0.35));
+  final lm = _NetsMesh(ls.d, at(ledge, 3, 0, 0), 17);
+  final th = ledge.faceAngle * math.pi / 180;
+  final foot = -ledge.valley / math.tan(th);
+  // Lejos (18 u) y de costado: de cerca, el cono del talud tapa la boca.
+  shoot('cornisa_afuera', ls, at(ledge, foot + 18, 3, ledge.valley + 1.7),
+      at(ledge, 0, 0, -1.3), lm);
+  // Subiendo por el talud, a la altura del labio: se ve adentro.
+  final ta = -ledge.talusTop / math.tan(th) + 3.5;
+  shoot('cornisa_talud', ls,
+      at(ledge, ta, 1, ledge.talusTop - ledge.talusSlope * 3.5 + 1.7),
+      at(ledge, -4, 0, ledge.exitFloor + 1), lm);
+  shoot('cornisa_adentro', ls, at(ledge, -7, 0.5, ledge.exitFloor + 1.1),
+      at(ledge, 6, 0, ledge.exitFloor + 0.4), lm);
+  _write('${out.path}/cornisa_perfil.png',
+      ls.profile(900, 700, at(ledge, 1, 0, (ledge.valley + ledge.plateau) / 2),
+          v3(ledge.out), v3(ledge.up), 26));
+  print('cornisa: ${sw.elapsedMilliseconds} ms, malla ${lm.triangles} '
+      'triángulos');
+
+  // Grieta: desde la ladera de abajo, mirando la ranura; y desde el tubo.
+  sw.reset();
+  final crack = CaveMouth.crack(gal);
+  final cs = _Scene(geo, gal, o, mouth: crack, sun: sunOf(crack, 0.5, -0.4));
+  // El medio de la ranura de costado (el plano no pasa por el eje).
+  var v0 = 0.0, best = 1e9;
+  for (var v = -3.0; v <= 3; v += 0.05) {
+    final p = at(crack, 0.5 * crack.gap, v, crack.exitFloor + 0.5);
+    final d = crack.distance(p.x, p.y, p.z);
+    if (d < best) {
+      best = d;
+      v0 = v;
+    }
+  }
+  final slopeTan = math.tan(crack.slopeAngle * math.pi / 180);
+  final ue = crack.gap + 8;
+  final cm = _NetsMesh(cs.d, at(crack, crack.gap, v0, 0), 15);
+  shoot('grieta_afuera', cs,
+      at(crack, ue, v0 + 2, crack.exitFloor - (ue - crack.gap) * slopeTan + 1.7),
+      at(crack, crack.gap, v0, crack.exitFloor + 0.5 * crack.scarpHeight), cm);
+  final inside = cs.axisFrame(crack.exitAlong - 7);
+  shoot('grieta_adentro', cs, inside.eye,
+      at(crack, crack.gap + 2, v0, crack.exitFloor + 0.8), cm);
+  print('grieta: ${sw.elapsedMilliseconds} ms, malla ${cm.triangles} '
+      'triángulos');
+
+  // Dolina: desde el borde, mirando abajo al pozo; y desde el cono,
+  // mirando arriba al cielo.
+  sw.reset();
+  final room = CollapseRoom(gal);
+  final sink = CaveMouth.sinkhole(gal, room);
+  final ss = _Scene(geo, gal, o, mouth: sink, sun: sunOf(sink, 0.25, 0.2));
+  final top = room.steps.last;
+  final mid = v3(gal.pointAt(room.coneCenter.$1, room.coneCenter.$2,
+      0.5 * (room.floor + top.roof)));
+  final sm = _NetsMesh(ss.d, mid + v3(sink.up) * 4, 17);
+  final ground = top.roof + sink.cover;
+  // En el borde del pozo: 1,5 u afuera del lado lo1, a media planta.
+  final pt = sink.pit.last;
+  final (s1, s2) = (pt.lo1 - 3, 0.5 * (pt.lo2 + pt.hi2));
+  final det = room.n1.$1 * room.n2.$2 - room.n1.$2 * room.n2.$1;
+  final ea = (s1 * room.n2.$2 - s2 * room.n1.$2) / det;
+  final eb = (room.n1.$1 * s2 - room.n2.$1 * s1) / det;
+  // A 1,7 u sobre el suelo de verdad (horizontal; los estratos se
+  // inclinan hasta 12°).
+  final onT = v3(gal.pointAt(ea, eb, ground));
+  final upv = v3(sink.up);
+  final rimEye = onT + upv * (3.5 - (onT - v3(sink.groundPoint)).dot(upv));
+  shoot('dolina_borde', ss, rimEye,
+      v3(gal.pointAt(room.coneCenter.$1, room.coneCenter.$2, room.floor)), sm);
+  final low = v3(gal.pointAt(room.coneCenter.$1 - 3.5, room.coneCenter.$2,
+      room.floorAt(3.5) + 1.7));
+  shoot('dolina_desde_abajo', ss, low,
+      v3(gal.pointAt(room.coneCenter.$1, room.coneCenter.$2, ground + 4)), sm);
+  print('dolina: ${sw.elapsedMilliseconds} ms, malla ${sm.triangles} '
+      'triángulos');
 }
 
 void _allPhotos(Directory out, int seed) {
@@ -155,13 +273,15 @@ void _allPhotos(Directory out, int seed) {
       '${canyon.depth.toStringAsFixed(2)} u bajo el tubo, serpenteo '
       '${canyon.amplitude.toStringAsFixed(2)} u');
   _roomPhotos(out, geo, gal, o);
+  _mouthPhotos(out, geo, gal, o);
   print('armar la galería: $buildUs µs; techo en el estrato '
       '${gal.ceilingLayer}; ancho medio ${gal.baseWidth.toStringAsFixed(2)} u; '
       'alto/ancho ${gal.ratio.toStringAsFixed(2)}');
 }
 
 class _Scene {
-  _Scene(this.geo, this.gal, this.o, {this.keyhole, this.collapse, this.fill})
+  _Scene(this.geo, this.gal, this.o,
+      {this.keyhole, this.collapse, this.fill, this.mouth, this.sun})
       : e1 = Vector3(gal.e1.$1, gal.e1.$2, gal.e1.$3),
         e2 = Vector3(gal.e2.$1, gal.e2.$2, gal.e2.$3),
         n = Vector3(gal.normal.$1, gal.normal.$2, gal.normal.$3);
@@ -175,17 +295,25 @@ class _Scene {
   /// Si está, la foto es de la sala de colapso.
   final CollapseCave? collapse;
 
+  /// Si está, la foto es de una boca (etapa 5), afuera.
+  final CaveMouth? mouth;
+
+  /// El sol (hacia él): con sol hay cielo, sombras y luz de cielo.
+  final Vector3? sun;
+
   /// Una luz de relleno (la linterna sola no llega a las paredes de una
   /// sala de 10 u): como las luces del juego que alumbran.
   final Vector3? fill;
 
   GallerySurface surf(Vector3 p) =>
+      mouth?.surfaceAt(p.x, p.y, p.z) ??
       collapse?.surfaceAt(p.x, p.y, p.z) ??
       keyhole?.surfaceAt(p.x, p.y, p.z) ??
       gal.surfaceAt(p.x, p.y, p.z);
   final Vector3 o, e1, e2, n;
 
   double d(Vector3 p) =>
+      mouth?.distance(p.x, p.y, p.z) ??
       collapse?.distance(p.x, p.y, p.z) ??
       keyhole?.distance(p.x, p.y, p.z) ??
       gal.distance(p.x, p.y, p.z);
@@ -286,17 +414,21 @@ class _Scene {
         var t = 0.02;
         var hit = false;
         Vector3? faceN;
+        final far = sun == null ? 80.0 : 160.0;
         if (mesh != null) {
           // La malla de picado: el triángulo más cercano y su normal plana.
-          final m = mesh.cast(eye, dir, 80);
+          final m = mesh.cast(eye, dir, far);
           if (m != null) {
             hit = true;
             t = m.t;
             faceN = m.n;
           }
-        } else {
+        }
+        // Afuera, lo que queda fuera de la caja de la malla (el terreno
+        // lejos) sale del SDF.
+        if (mesh == null || (!hit && sun != null)) {
           var dist = 1.0;
-          for (var k = 0; k < 400 && t < 80; k++) {
+          for (var k = 0; k < 400 && t < far; k++) {
             dist = -d(eye + dir * t);
             if (dist < 0.002 * t) {
               hit = true;
@@ -306,9 +438,9 @@ class _Scene {
           }
           // Un rayo rasante (a lo largo del piso, junto al labio) se queda
           // sin pasos pegado a la pared: es un choque, no el fondo negro.
-          if (!hit && t < 80 && dist < 0.05) hit = true;
+          if (!hit && t < far && dist < 0.05) hit = true;
         }
-        var c = Vector3(0.01, 0.012, 0.016);
+        var c = sun == null ? Vector3(0.01, 0.012, 0.016) : sky(dir);
         if (hit) {
           if (faceN == null) {
             // Refinar hasta la pared: si no, el sombreado depende de en qué
@@ -327,7 +459,26 @@ class _Scene {
           final diff = math.max(0.0, nrm.dot(l));
           final fall = 1 / (1 + 0.025 * ld * ld);
           final ao = occlusion(p, geomN);
-          var light = (diff * 1.6 * fall + 0.03) * ao;
+          var light = (diff * 1.6 * fall * (sun == null ? 1 : 0.35) + 0.03) * ao;
+          final sn = sun;
+          final skyLight = Vector3.all(1);
+          if (sn != null) {
+            // El sol con sombra y la luz del cielo (azulada, más arriba).
+            final up = Vector3(mouth!.up.$1, mouth!.up.$2, mouth!.up.$3);
+            final sd = math.max(0.0, nrm.dot(sn));
+            final sh = sd > 0 ? shadow(p + geomN * 0.06, sn, mesh) : 0.0;
+            light += 1.25 * sd * sh;
+            // La luz del cielo, tapada adentro de la cueva: un rayo hacia el
+            // cielo (la normal inclinada arriba).
+            final skyDir = (geomN + up)..normalize();
+            final vis = shadow(p + geomN * 0.06, skyDir, mesh);
+            final amb = (0.18 + 0.14 * nrm.dot(up)) * ao * (0.08 + 0.92 * vis);
+            light += amb;
+            skyLight.setValues(
+                1 - 0.08 * amb / math.max(light, 1e-3),
+                1,
+                1 + 0.15 * amb / math.max(light, 1e-3));
+          }
           final fl = fill;
           if (fl != null) {
             final l2 = fl - p;
@@ -337,7 +488,58 @@ class _Scene {
           }
           // El color de un poco adentro de la roca: el techo es el borde
           // del estrato y se tiene que ver duro, no la línea del borde.
-          c = surfaceColor(p, geomN) * light;
+          c = (surfaceColor(p, geomN) * light)
+            ..multiply(skyLight);
+        }
+        _put(px, (j * w + i) * 3, c);
+      }
+    }
+    return _png(w, h, px);
+  }
+
+  /// El cielo: celeste arriba, blanquecino en el horizonte, y el sol.
+  Vector3 sky(Vector3 dir) {
+    final up = Vector3(mouth!.up.$1, mouth!.up.$2, mouth!.up.$3);
+    final k = dir.dot(up).clamp(0.0, 1.0);
+    final c = Vector3(0.62, 0.74, 0.88) * (1 - k) + Vector3(0.26, 0.45, 0.78) * k;
+    final s = math.max(0.0, dir.dot(sun!));
+    return c + Vector3(1, 0.9, 0.7) * (math.pow(s, 600) * 4 + math.pow(s, 8) * 0.15);
+  }
+
+  /// La sombra del sol desde [p]: suave sobre el SDF; en la malla, dura
+  /// (el rayo contra los triángulos, y el SDF más allá de la caja).
+  double shadow(Vector3 p, Vector3 l, _NetsMesh? mesh) {
+    if (mesh != null && mesh.cast(p, l, 60) != null) return 0;
+    var res = 1.0, t = 0.05;
+    for (var k = 0; k < 96 && t < 60; k++) {
+      final h = -d(p + l * t);
+      if (h < 0.002) return 0;
+      res = math.min(res, 10 * h / t);
+      t += h.clamp(0.04, 2.0);
+    }
+    return res.clamp(0.0, 1.0);
+  }
+
+  /// Un corte vertical por [center] a lo largo de [along] (horizontal):
+  /// [span] u de ancho. El aire, oscuro; la roca, con sus estratos.
+  Uint8List profile(
+      int w, int h, Vector3 center, Vector3 along, Vector3 up, double span) {
+    final px = Uint8List(w * h * 3);
+    final scale = span / w;
+    for (var j = 0; j < h; j++) {
+      for (var i = 0; i < w; i++) {
+        final p = center + along * ((i - w / 2) * scale) + up * ((h / 2 - j) * scale);
+        final dd = d(p);
+        Vector3 c;
+        if (dd < 0) {
+          c = Vector3(0.035, 0.04, 0.05);
+        } else {
+          c = switch (surf(p)) {
+            GallerySurface.sediment => Vector3(0.24, 0.19, 0.14),
+            GallerySurface.block => blockColor(p),
+            _ => rock(p),
+          };
+          if (dd < scale * 1.2) c = Vector3(0.9, 0.85, 0.6);
         }
         _put(px, (j * w + i) * 3, c);
       }
@@ -354,6 +556,14 @@ class _Scene {
         return Vector3(0.24, 0.19, 0.14) * v;
       case GallerySurface.block:
         return blockColor(p);
+      case GallerySurface.ground:
+        // Afuera: pasto donde es llano, tierra en lo empinado.
+        final up = Vector3(mouth!.up.$1, mouth!.up.$2, mouth!.up.$3);
+        final flat = ((nrm.dot(up) - 0.6) / 0.2).clamp(0.0, 1.0);
+        final v = 0.85 + 0.3 * _grain.getNoise3(p.x * 2, p.y * 2, p.z * 2);
+        return (Vector3(0.30, 0.24, 0.16) * (1 - flat) +
+                Vector3(0.20, 0.30, 0.11) * flat) *
+            v;
       default:
         // Un poco adentro de la roca: el techo es el borde del estrato y se
         // tiene que ver duro, no la línea del borde.

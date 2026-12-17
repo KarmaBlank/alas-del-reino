@@ -325,6 +325,9 @@ probó cada una contra |∇| ∈ [0,9; 1,1] en el 99 %.
     media celda: en la escala grande, las 4 esquinas y el medio de su cara
     de atrás; en la chica (huecos ≤ 0,36 u), el medio. Si no, atravesaba
     una aleta delgada y le dejaba un pedazo suelto.
+  - Una losa de roca llega hasta tocar la pared de base bajo sus 4
+    esquinas (hasta 1 celda de hondo), y su tope se mide también contra
+    su propia pared (detalles en §5.1).
   - Costo: un ~10 % más (medido contra la versión anterior en la misma
     máquina).
 - **Sacados** (se leían blandos): la media caña del techo, que parecía
@@ -415,6 +418,105 @@ Cada galería que llega al suelo natural elige su boca según dónde corta:
 - Las rampas de salida de v2 (§4.1) se vuelven innecesarias donde el talud
   de bloques o la cornisa ya dan subida. Se mantienen donde la boca es un
   pozo.
+
+### 5.1 Cómo se hizo (etapa 5, `CaveMouth`)
+
+- **Qué boca** (`CaveMouth.choose`): llano (< 15°) sobre una sala,
+  dolina; ladera de ≥ 35°, cornisa; ladera más suave en la línea de una
+  fractura, grieta; el resto de las laderas, cornisa.
+- **El suelo** de la foto aislada es local y sintético (un plano o un
+  acantilado). En la etapa 6 lo da el terreno del planeta. Afuera la
+  superficie es `GallerySurface.ground` y no se faceta.
+- **Cornisa** (`CaveMouth.ledge`), en la punta del tubo:
+  - Acantilado de 60–80°, de una meseta a 2–5 u sobre la cornisa hasta un
+    valle a 2,5–5 u bajo el piso de la boca.
+  - La cornisa es el estrato duro del techo, todo su espesor, y sobresale
+    1–3 u de la cara (±25 % a lo largo, por ruido de 7 u).
+  - Bajo ella, la capa blanda está comida 0,3–0,8 u en todo el
+    acantilado y 1–2,5 u en la boca. La boca mide 2,2–4 × su alto (del
+    piso del tubo al techo).
+  - Un talud de derrubios (cono de 35°) contra el pie llega hasta 0,4 u
+    bajo el labio: da subida, no hace falta rampa. Encima, 5–8 losas
+    caídas de la cornisa (0,6–2,4 u, `CollapseBlock.tumbled`), hundidas
+    la mitad.
+- **Grieta** (`CaveMouth.crack`):
+  - El plano: la fractura de la familia principal que pasa a menos de
+    0,3 anchos del eje, buscando desde 6 u antes de la punta hacia
+    adentro. La normal es la real del tramo (el gradiente de la
+    distancia a la fractura), no el polo: los tramos giran hasta 13° y
+    la traza puede ir hasta ~35° del tubo.
+  - El tubo termina en un corte plano ⟂ al eje. Con la coordenada a lo
+    largo de la curva, |∇| llegaba a 1,5 en las curvas.
+  - La ranura es una cuña sobre el plano: 0,8–2 u al piso, con paredes
+    que se juntan a 4–8 u, o antes en el borde de un estrato (dintel).
+    Bordes rectos. Empieza 4 u adentro del tubo; sus paredes llevan las
+    facetas del cañón, para no cerrarla.
+  - La ladera, de 30–45°, cae a lo largo de la traza: la grieta sale
+    derecho por la pendiente.
+  - Donde sale la ranura hay un resalte de roca de 75°, 1 u más alto que
+    ella y a ≥ 1,5 u sobre el techo del tubo. Sin él, en una ladera
+    pareja la cuña salía como una zanja larga cuesta arriba, no como una
+    grieta.
+  - La ranura cruza 2,5–4,5 u de roca, más si la traza va cruzada al
+    tubo, para que la punta del tubo no asome.
+- **Dolina** (`CaveMouth.sinkhole`), sobre la sala de colapso de §4.4:
+  - Suelo llano 2,5–5 u sobre el techo del escalón alto.
+  - El pozo es un prisma por estrato, desde ese techo hasta el cielo,
+    con la planta del escalón corrida por lado y por estrato. Los duros
+    entran 0,2–0,7 u y sobresalen; los blandos salen hasta 0,4 u,
+    comidos. Por eso el borde es quebrado y las paredes casi verticales.
+  - Al fondo, el cono y los bloques de la sala.
+  - **Puentes:** en cada borde entre dos prismas, y entre la sala y el
+    primero, va un prisma con la intersección de sus plantas, ±1,4 u. No
+    saca roca, pero sin él el min daba en pleno aire la distancia a la
+    cara de adentro (el techo viejo de la sala, −0,4 u). Las facetas
+    ponían ahí una lámina suelta.
+  - `pit` da la planta por estrato, para la vegetación del borde (sin
+    hacer).
+- **Ninguna losa sobre el suelo llano:** después de las facetas se corta
+  de nuevo con el suelo (el de la dolina y la meseta de la cornisa).
+  Antes, el borde del pozo quedaba con losas blancas de hasta 0,6 u
+  paradas sobre el pasto.
+- **Nada suelto en el aire** (en todas las cuevas, §4.3):
+  - Una losa de roca llega hasta tocar la pared de base bajo sus 4
+    esquinas (hasta 1 celda de hondo). Antes medía 0,3 celdas y, sobre un
+    pozo del piso, quedaba como lámina suelta.
+  - Su tope se mide también contra su propia pared: una losa girada cuelga
+    hasta 0,75 u en una punta, y esa punta quedaba suelta cerca de otra
+    superficie.
+- **Números** (semilla 42):
+
+  | Boca | Datos | Roca suelta | \|∇\| en rango | Costo por punto |
+  |---|---|---|---|---|
+  | Cornisa | cara de 74°, sobresale 2,7 u, boca 6,1 × 2,5 u (2,4), talud a 1,1 u del labio, 5 losas | 0 | 99,7 % | 2,1 µs |
+  | Grieta | 1,6 u al piso, cierra a 5,6 u, ladera de 40° con resalte, 5,6 u de roca | 0 | 99,7 % | 2,0 µs |
+  | Dolina | 3 estratos, 4,5 u de techo | 0 | 99,6 % | 2,8 µs |
+
+  Armar cuesta 3 ms la cornisa y la grieta, y 7 ms la dolina (con su
+  sala).
+- **Pruebas** (`cave_mouth_test`):
+  - qué boca elige;
+  - cornisa: 1–3 u de salida, boca de 2–4 × su alto, talud a < 1,6 u del
+    labio;
+  - grieta: 0,8–2 u, cerrada arriba, sin tramos tapados entre el tubo y
+    la ladera;
+  - dolina: aire del cielo hasta la sala, borde quebrado;
+  - en las tres: cero roca suelta (inundación como en la sala), |∇| y
+    costo.
+- **Fotos** (`etapa5/`, `CAVE_PHOTO_ONLY=bocas`; juzgar en `malla_*`):
+  - `cornisa_afuera` (de lejos: desde el valle, la boca se ve como el
+    techo del alero; el talud la tapa de cerca), `cornisa_talud`,
+    `cornisa_adentro` y `cornisa_perfil`;
+  - `grieta_afuera` y `grieta_adentro`;
+  - `dolina_borde` y `dolina_desde_abajo`;
+  - con sol (sombra suave en el SDF, dura en la malla) y luz de cielo,
+    tapada adentro con un rayo al cielo (si no, la cueva se veía gris
+    desde afuera);
+  - lo que queda fuera de la caja de la malla sale del SDF.
+- **Sin hacer todavía:**
+  - comparar con fotos reales: bajar referencias pide permiso;
+  - la vegetación del borde de la dolina (Árboles);
+  - las entradas de ruido de v2 → dolina o cornisa, en la etapa 6.
 
 ## 6. Pregenerado y barato
 
