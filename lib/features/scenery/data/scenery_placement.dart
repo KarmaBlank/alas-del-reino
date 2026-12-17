@@ -109,7 +109,9 @@ PlantMeasures measureAllPlants(int seed) => [
   final out = <double>[], solid = <double>[];
   _addPlant(out, solid, measures, kind, variant, base, up, yaw, scale,
       rng.nextInt(1 << 30),
-      near: grow >= 1, sway: 1, outStart: treeOutStart, outEnd: treeOutEnd);
+      near: grow >= 1, sway: 1, outStart: treeOutStart, outEnd: treeOutEnd,
+      // Plantado por el jugador donde está parado: el suelo, plano.
+      groundRadius: (_) => base.length);
   return (
     record: Float32List.fromList(out),
     solids: Float32List.fromList(solid),
@@ -161,6 +163,8 @@ SceneryPatch placeScenery(
       ground[c] = dir * (config.radius + s.elevation * top);
     }
   }
+  double groundRadius(Vector3 dir) =>
+      config.radius + sampler.sample(dir.x, dir.y, dir.z).elevation * top;
   double slopeAt(int i, int j) {
     final i2 = i < n - 1 ? i + 1 : i - 1, j2 = j < n - 1 ? j + 1 : j - 1;
     final dx = (elev[j * n + i2] - elev[j * n + i]) / cellU;
@@ -189,7 +193,8 @@ SceneryPatch placeScenery(
         if (kind == PlantKind.pine && s.biome == Biome.tundra) scale *= 0.45;
         final id = sceneryObjectId(key, SceneryLayer.canopy, c);
         _addPlant(plants, solid, m, kind, variant, p, up, yaw, scale, seeds[c],
-            near: near, sway: 1, outStart: treeOutStart, outEnd: treeOutEnd);
+            near: near, sway: 1, outStart: treeOutStart, outEnd: treeOutEnd,
+            groundRadius: groundRadius);
         plantIds.add(id);
         while (solidIds.length * Obstacle.stride < solid.length) {
           solidIds.add(id);
@@ -209,6 +214,7 @@ SceneryPatch placeScenery(
         final width = big ? 1.8 + (size - 0.88) * 14 : 0.35 + size * 1.2;
         final rock = addRock(rocks,
             ground: p, up: up, yaw: yaw, width: width, biome: s.biome,
+            footDrop: footprintDrop(p, up, 0.9 * width, groundRadius),
             seed: seeds[c], worldSeed: config.seed,
             grass: Vector3(s.color.r, s.color.g, s.color.b));
         final id = sceneryObjectId(key, SceneryLayer.rocks, c);
@@ -216,7 +222,8 @@ SceneryPatch placeScenery(
         if (near) {
           // Su poliedro exacto (§20.6): el elipsoide de antes quedaba más
           // chico que la malla en la base y se entraba en las losas.
-          Obstacle.rock(p, rock.up, width, rock.variant, yaw).writeTo(solid);
+          Obstacle.rock(rock.base, rock.up, width, rock.variant, yaw)
+              .writeTo(solid);
           solidIds.add(id);
         }
       }
@@ -261,7 +268,8 @@ SceneryPatch placeScenery(
             // El tronco casi no se mece (pero cuenta como planta para
             // encogerse al irse: `scenery.fmat`, §16.4).
             sway: kind == PlantKind.fern ? 0.6 : log ? 0.02 : 0.35,
-            outStart: bushOutStart, outEnd: bushOutEnd);
+            outStart: bushOutStart, outEnd: bushOutEnd,
+            groundRadius: groundRadius);
         underIds.add(id);
         while (solidIds.length * Obstacle.stride < solid.length) {
           solidIds.add(id);
@@ -282,6 +290,67 @@ SceneryPatch placeScenery(
   );
 }
 
+/// Radio de la huella de una planta (u): lo que toca el suelo. La
+/// cúpula (§3.15 de vegetacion_matematica.md), casi todo su ancho; los
+/// árboles, el pie del tronco; el resto del sotobosque, media copa.
+double plantFootprint(
+    PlantKind kind,
+    ({double height, double trunkRadius, Vector3 crownCenter, Vector3 crownRadii}) m,
+    double scale) {
+  if (kind == PlantKind.roundBush || kind == PlantKind.berryBush) {
+    return 0.45 * m.height * wwBushScale * scale;
+  }
+  if (kind.isTree) return 1.6 * m.trunkRadius * scale;
+  if (kind == PlantKind.log) return m.trunkRadius * scale;
+  return 0.6 * math.max(m.crownRadii.x, m.crownRadii.z) * scale;
+}
+
+/// Cuánto se hunde la base de una planta bajo el suelo del punto [p]
+/// (u, por [u]): lo que baja el suelo en su huella ([footprintDrop]) más un margen:
+/// 0,17 del alto de la cúpula o 0,05·escala.
+double plantSink(
+    PlantKind kind,
+    ({double height, double trunkRadius, Vector3 crownCenter, Vector3 crownRadii}) m,
+    double scale,
+    double sy,
+    Vector3 p,
+    Vector3 u,
+    double Function(Vector3 dir) groundRadius) {
+  final dome = kind == PlantKind.roundBush || kind == PlantKind.berryBush;
+  final drop = footprintDrop(p, u, plantFootprint(kind, m, scale), groundRadius,
+      exact: dome);
+  // La cúpula: 0,15 de su alto más la punta del núcleo (~0,01·H) y lo
+  // que el relieve fino baja entre las 6 muestras (hasta ~0,05 u; con 12
+  // muestras costaba 4,5 ms más por parche).
+  return drop +
+      (dome ? 0.17 * m.height * wwBushScale * sy + 0.06 : 0.05 * scale);
+}
+
+/// Cuánto baja el suelo bajo [p] en el borde de una huella de [radius].
+/// Por defecto, la pendiente del plano de 2 muestras (a [radius] por cada
+/// eje) por el radio: con 6 muestras en el borde para todo, el reparto
+/// tardaba el doble (5,4 → 10,6 ms por parche). [exact]: lo más bajo de
+/// 6 muestras en el borde (la cúpula, que se ve entera: con el plano le
+/// faltaban hasta 0,04 u). Lo que baja entre medio lo cubre el margen de
+/// quien la usa.
+double footprintDrop(Vector3 p, Vector3 u, double radius,
+    double Function(Vector3 dir) groundRadius, {bool exact = false}) {
+  final (x, _, z) = frameAround(u, 0);
+  final here = p.length;
+  if (!exact) {
+    final dx = groundRadius((p + x * radius).normalized()) - here;
+    final dz = groundRadius((p + z * radius).normalized()) - here;
+    return math.sqrt(dx * dx + dz * dz);
+  }
+  var drop = 0.0;
+  for (var k = 0; k < 6; k++) {
+    final a = k * math.pi / 3;
+    final q = p + (x * math.cos(a) + z * math.sin(a)) * radius;
+    drop = math.max(drop, here - groundRadius(q.normalized()));
+  }
+  return drop;
+}
+
 /// Registro de una planta (y su forma sólida si [near]).
 void _addPlant(
   List<double> out,
@@ -298,6 +367,7 @@ void _addPlant(
   required double sway,
   required double outStart,
   required double outEnd,
+  required double Function(Vector3 dir) groundRadius,
 }) {
   final proto = plantPrototype(kind, variant);
   final m = measures[proto];
@@ -310,8 +380,10 @@ void _addPlant(
   // así no hay dos iguales (`scenery_v2.md` §13).
   final stretch = 0.85 + 0.3 * rng.nextDouble();
   final sy = scale * stretch;
-  // Se hunde un poco: en una ladera el pie no queda en el aire.
-  final base = p - u * (0.05 * scale);
+  // Se hunde lo que baja el suelo en su huella más un margen: en una
+  // ladera el pie no queda en el aire (`scenery_v2.md` §2). La cúpula,
+  // 0,15 de su alto (flotaba con el borde de abajo despegado).
+  final base = p - u * plantSink(kind, m, scale, sy, p, u, groundRadius);
   addMatrix(out, x, u, z, scale, base, upScale: sy);
   out
     ..addAll([0, outStart, outEnd, 0])

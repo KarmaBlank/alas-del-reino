@@ -196,7 +196,7 @@ final ClumpAtlas oakClumpAtlas = buildClumpAtlas(LeafKind.oak);
 
 /// Mata redonda en el lenguaje del roble (§3.15): matas del LOD0 y su
 /// ancho (× alto).
-const wwBushClumps = 34;
+const wwBushClumps = 36;
 const wwBushClumpWidth = 0.42;
 
 /// Cuánto más grande que la mata de la ficha (§3.15).
@@ -311,7 +311,7 @@ PlantVariant _rosetteBush(_Spec s, int seed, int variant,
           // matas más chicas y más (el borde se lee redondo, no pinchudo).
           height: s.height * wwBushScale,
           count: wwBushClumps,
-          count1: 12,
+          count1: 11,
           width: wwBushClumpWidth * s.height * wwBushScale,
           width1: 0.7 * s.height * wwBushScale,
           atlas: oakClumpAtlas,
@@ -320,7 +320,8 @@ PlantVariant _rosetteBush(_Spec s, int seed, int variant,
           // al sol.
           low: Vector3(0.74, 0.88, 0.7) * 1.1,
           high: Vector3(1.45, 1.42, 0.86),
-          core: Vector3(0.32, 0.5, 0.27))
+          core: Vector3(0.32, 0.5, 0.27),
+          grounded: true)
       : buildRosetteBush(seed * 613 + variant, height: s.height);
   final (center, radius) = _Grower._bounds(b.lod0);
   final berries = kind == PlantKind.berryBush;

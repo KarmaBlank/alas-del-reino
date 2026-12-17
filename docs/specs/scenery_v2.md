@@ -44,6 +44,24 @@ acuarela de `foliage.fmat`; corteza y piedra pintadas como hoy.
   puesto ahí flotaba; el sotobosque usa la pendiente de su celda del
   dosel). Cada objeto tiene un id = (parche, capa, celda), para talar en
   la fase 3 y para el coop.
+- **Nada flota (2026-12-17).** Cada objeto se hunde lo que baja el suelo
+  en su huella más un margen (`footprintDrop`):
+  - **Huellas:** la cúpula, 0,45 de su alto; los árboles, 1,6 veces el
+    radio del tronco; el resto del sotobosque, 0,6 de la copa.
+  - **Cúpulas** (mata redonda y de bayas): lo más bajo de 6 muestras en
+    el borde, más 0,17·H y 0,06 u (el relieve fino entre muestras).
+  - **Lo demás:** la pendiente de 2 muestras por el radio, más
+    0,05·escala.
+  - **Rocas:** si su forma no alcanza a enterrarse en el borde (a 0,9
+    del ancho), se hunden lo que falta más 0,1 del ancho.
+
+  Antes todo se hundía 0,05·escala desde el centro. El dueño vio una
+  cúpula flotando (0,21 u en el test); un pino flotaba 0,055 u y una roca
+  de 3,2 u, 0,37 u en su borde de abajo. Costo del reparto: 5,4 → 7,6 ms
+  por parche (en el hilo; con 6 muestras para todo, 10,6). Test:
+  `footing_test.dart`, sobre 40 parches de terreno real (12 muestras por
+  huella). Pendiente: el helecho tiene el medio de sus frondas a
+  ~0,13 u del suelo desde siempre (lo tapa el pasto).
 
 ## 3. Generación (isolate, al cargar)
 

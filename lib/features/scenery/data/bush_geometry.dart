@@ -26,7 +26,7 @@ final rosetteClumpAtlas = buildClumpAtlas(LeafKind.pointed, rosettes: true);
 ({MeshArrays lod0, MeshArrays lod1}) buildRosetteBush(int seed,
     {required double height, int count = 56, int count1 = 18,
     double? width, double? width1, ClumpAtlas? atlas, Vector3? low,
-    Vector3? high, Vector3? core}) {
+    Vector3? high, Vector3? core, bool grounded = false}) {
   // Por defecto, las rosetas de §3.14; la mata WW (§3.15) pasa las matas
   // del roble y sus colores.
   final clumps = atlas ?? rosetteClumpAtlas;
@@ -36,10 +36,17 @@ final rosetteClumpAtlas = buildClumpAtlas(LeafKind.pointed, rosettes: true);
   MeshArrays lod(int n, double w, double tint, int salt, double floor) {
     final rng = math.Random(seed * 7919 + salt);
     final b = MeshBuilder();
-    _core(b, center, radii * 0.72, (core ?? Vector3(0.16, 0.36, 0.17)) * tint);
+    // [grounded] (la cúpula WW): el núcleo baja hasta la base (centro a
+    // 0,22·H; su punta de abajo, a −0,6 del radio, queda a ~0,01·H), sin
+    // el hueco oscuro que dejaba flotando la mata (el dueño, 2026-12-17;
+    // antes la punta quedaba a 0,15·H).
+    final coreCenter = grounded ? Vector3(0, 0.22 * height, 0) : center;
+    _core(b, coreCenter, radii * 0.72, (core ?? Vector3(0.16, 0.36, 0.17)) * tint);
     final turn = rng.nextDouble() * 2 * math.pi;
+    // Tantos puntos de la espiral como para que [n] queden sobre [floor].
+    final total = grounded ? (n * 2 / (1 - floor)).ceil() : (n * 1.45).round();
     final dirs = [
-      for (final d in fibonacciSphere((n * 1.45).round()))
+      for (final d in fibonacciSphere(total))
         if (d.y > floor) d,
     ];
     final sun = Vector3(-0.45, 0.8, 0.4)..normalize();
@@ -85,7 +92,12 @@ final rosetteClumpAtlas = buildClumpAtlas(LeafKind.pointed, rosettes: true);
     return b.build();
   }
 
-  return (lod0: lod(count, w0, 1, 1, -0.3), lod1: lod(count1, w1, 1.14, 2, -0.12));
+  // [grounded]: las matas bajan hasta −0,7 de la cúpula (la de más abajo,
+  // a ~0,18·H con su medio ancho): la masa llega al suelo.
+  return (
+    lod0: lod(count, w0, 1, 1, grounded ? -0.7 : -0.3),
+    lod1: lod(count1, w1, 1.14, 2, grounded ? -0.55 : -0.12),
+  );
 }
 
 /// La fruta de la mata de bayas sobre la cúpula de [buildRosetteBush] con

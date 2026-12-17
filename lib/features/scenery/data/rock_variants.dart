@@ -64,6 +64,19 @@ RockVariant _variant(int seed, int index) {
 /// la colisión, que se arma parche por parche.
 double rockVariantHeight(int seed, int index) => _shapeFor(seed, index).top;
 
+/// Lo más bajo de la variante [index] (ancho 1; negativo: bajo el suelo).
+/// Con lo que baja el suelo en la huella dice cuánto más hundirla
+/// (`addRock`, §2 de scenery_v2.md).
+double rockVariantBottom(int seed, int index) => _bottoms.putIfAbsent(
+    seed * 16 + index,
+    () => _shapeFor(seed, index)
+        .faces
+        .expand((f) => f)
+        .map((p) => p.y)
+        .reduce(math.min));
+
+final _bottoms = <int, double>{};
+
 /// Las caras del poliedro de la variante [index] (ancho 1) y su alto
 /// propio (para el oscurecido de la base): lo que pica el pico
 /// (`RockBreaker`, `recursos.md` §5.12).

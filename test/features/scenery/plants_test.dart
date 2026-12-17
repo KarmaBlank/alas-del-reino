@@ -583,7 +583,7 @@ void main() {
       }
       expect(core, 6);
       expect(clumps, greaterThan(0));
-      // Una cúpula de ~34 matas: menos de 300 triángulos (antes ~80
+      // Una cúpula de 36 matas: menos de 300 triángulos (antes ~80
       // rosetas de hojitas en domos).
       expect(m.triangleCount, lessThan(300));
       // Las matas usan casillas de mata del atlas del roble.

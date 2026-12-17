@@ -827,6 +827,12 @@ comparación entre los dos, no el número suelto.
   Colores del roble más claros, con lima al sol arriba: en el juego la
   primera salió casi negra. 264 triángulos (antes ~80 rosetas de
   hojitas en domos). Va en la capa de las matas, con las bandas toon.
+  **Asentada (2026-12-17):** flotaba con un hueco oscuro debajo. El
+  núcleo terminaba a 0,15·H y las matas, a −0,3 de la cúpula. Ahora el
+  núcleo tiene el centro a 0,22·H (punta a ~0,01·H), las matas bajan
+  hasta −0,7 (LOD1, −0,55) y el reparto la hunde 0,17·H más lo que baja
+  el suelo en su huella (scenery_v2.md §2). Son 36 matas y 11 en el
+  LOD1, para quedar en el presupuesto de triángulos: 296 y 96.
   La mata de bayas es la misma cúpula, con su fruta encima
   (`buildDomeBerries`): 6–8 racimos de 3 bayas chicas (0,022·H) rojas o
   moradas, asomadas a 0,97 del radio en la mitad de arriba y los

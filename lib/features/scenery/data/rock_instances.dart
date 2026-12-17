@@ -13,10 +13,17 @@ import 'rock_variants.dart';
 /// Arma el registro de una piedra de [width] de ancho en [ground] (sobre
 /// el suelo, con "arriba" [up]) y lo agrega a [out]. Todo lo demás sale
 /// de [seed]: la misma piedra en el mismo lugar para todos. Devuelve su
-/// "arriba" (ya inclinado) y su variante, para armar su forma sólida.
-({Vector3 up, int variant}) addRock(
+/// "arriba" (ya inclinado), su variante y su base, para armar su forma
+/// sólida.
+///
+/// [footDrop]: cuánto baja el suelo en su huella (a 0,9 del ancho) bajo
+/// [ground]. Si su forma no alcanza a enterrarse ahí, la piedra se hunde
+/// lo que falta más 0,1 del ancho (lo que baja entre las muestras): en
+/// una ladera el borde de abajo flotaba (hasta 0,37 u en una roca de 3,2).
+({Vector3 up, int variant, Vector3 base}) addRock(
   List<double> out, {
   required Vector3 ground,
+  double footDrop = 0,
   required Vector3 up,
   required double yaw,
   required double width,
@@ -45,6 +52,9 @@ import 'rock_variants.dart';
   // (x, arriba, z) de mano derecha: si no, la piedra sale espejada y sus
   // caras miran hacia adentro.
   final z = x.cross(rockUp);
+  final sink = math.max(
+      0.0, footDrop + 0.1 * width + rockVariantBottom(seed0, variant) * width);
+  final base = ground - up * sink;
   final tone = 0.88 + rng.nextDouble() * 0.24;
   final stone = rockStoneColor(biome, rng.nextDouble()) * tone;
   var moss = _moss[biome] ?? _noMoss;
@@ -62,7 +72,7 @@ import 'rock_variants.dart';
     ..addAll([x.x * width, x.y * width, x.z * width, 0])
     ..addAll([rockUp.x * width, rockUp.y * width, rockUp.z * width, 0])
     ..addAll([z.x * width, z.y * width, z.z * width, 0])
-    ..addAll([ground.x, ground.y, ground.z, 1])
+    ..addAll([base.x, base.y, base.z, 1])
     ..addAll([
       0,
       big ? SceneryFade.bigRockOutStart : SceneryFade.smallRockOutStart,
@@ -79,7 +89,7 @@ import 'rock_variants.dart';
       0,
       0,
     ]);
-  return (up: rockUp, variant: variant);
+  return (up: rockUp, variant: variant, base: base);
 }
 
 /// Los biomas con pasto, donde algunas piedras lo llevan encima.
