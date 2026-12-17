@@ -585,7 +585,9 @@ class BuildingController implements ChestHost {
   void _clampCam() {
     final f = _frameHere();
     final b = activeBase;
-    final reach = (b == null ? 6.0 : _state.radiusOf(b.id)) + 4;
+    // Cámara libre de la obra (`construccion_v3.md` §7): se vuela
+    // alrededor y por encima (hasta 40 u) para elegir desde arriba.
+    final reach = (b == null ? 6.0 : _state.radiusOf(b.id)) + 24;
     final l = f.toLocal(_camEye);
     var x = l.x, z = l.z;
     final r = math.sqrt(x * x + z * z);
@@ -593,7 +595,7 @@ class BuildingController implements ChestHost {
       x *= reach / r;
       z *= reach / r;
     }
-    var h = l.h.clamp(-20.0, 12.0);
+    var h = l.h.clamp(-20.0, 40.0);
     final p = f.toWorld(x, z, h);
     final d = p.normalized();
     final ground = game.flightWorld.surfaceRadius(d) + 0.2;
@@ -746,6 +748,7 @@ class BuildingController implements ChestHost {
 
   /// Soltar el clic.
   void release() {
+    _hammer.selectRelease();
     _hammer.release();
     _hammer.holeRelease();
   }

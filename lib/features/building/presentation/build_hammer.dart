@@ -15,7 +15,11 @@ class _HammerAim {
     this.plan,
     this.weak = false,
     this.hit,
+    this.point,
   });
+
+  /// Dónde toca el rayo (pieza o terreno), en el mundo.
+  final vm.Vector3? point;
 
   /// Dónde el rayo tocó [piece], en el mundo (para abrir huecos, §5 v3).
   final vm.Vector3? hit;
@@ -149,6 +153,7 @@ class _Hammer {
     c.hint.value = _hint(a);
     _showHoleCell(view, a);
     _showSelection(view);
+    _dragFrame(view);
     // X mantenida (o el clic medio): sigue abriendo o cerrando cuadros.
     if (_holePaint != null) {
       final held = HardwareKeyboard.instance.logicalKeysPressed
@@ -312,7 +317,8 @@ class _Hammer {
     if (selecting && plan == null) {
       final n = selected.length;
       final what = n == 0
-          ? 'Clic  Elegir  ·  Ctrl+clic  Agregar  ·  Doble clic  Obra entera'
+          ? 'Clic  Elegir  ·  Arrastrar  Caja  ·  Ctrl+clic  Agregar  ·  '
+              'Doble clic  Obra entera'
           : '$n ${n == 1 ? 'pieza' : 'piezas'}  ·  Ctrl+C  Copiar  ·  '
               'M  Mover  ·  Ctrl+S  Guardar  ·  Supr  Desarmar  ·  '
               'Esc  Soltar';
@@ -348,7 +354,8 @@ class _Hammer {
     final wall = a?.piece != null && WallHoles.canHole(a!.piece!.type)
         ? '  ·  X  Hueco  ·  Mayús+X  Vidrio'
         : '';
-    return '$what$off$wall  ·  Q  Piezas  ·  R  Girar  ·  $mode$undo';
+    return '$what$off$wall  ·  Q  Piezas  ·  R  Girar  ·  $mode$undo'
+        '  ·  V  Elegir';
   }
 
   // ── Apuntar ───────────────────────────────────────────────────────
@@ -523,6 +530,7 @@ class _Hammer {
       foundAt: foundAt,
       weak: weak,
       hit: pieceFirst ? at.clone() : null,
+      point: at.clone(),
     );
   }
 
@@ -1056,12 +1064,94 @@ class _Hammer {
     c.revision.value++;
   }
 
+  /// La caja arrastrada (§7): desde dónde (base y punto local) y hasta
+  /// dónde llega ahora.
+  ({int base, double x, double z, double h})? _dragFrom;
+  ({double x, double z, double h})? _dragTo;
+  String? _dragKey;
+
   bool _selectClick() {
-    final p = aim?.piece;
+    // Se decide al soltar: si se arrastró, es una caja; si no, un clic.
+    final a = aim;
+    final b = a?.base, at = a?.point;
+    if (b != null && at != null) {
+      final l = b.frame.toLocal(at);
+      _dragFrom = (base: b.id, x: l.x, z: l.z, h: l.h);
+      _dragTo = (x: l.x, z: l.z, h: l.h);
+    } else {
+      _dragFrom = null;
+      _dragTo = null;
+    }
+    _pressPiece = a?.piece;
+    return true;
+  }
+
+  PieceRecord? _pressPiece;
+
+  /// Mientras se mantiene el clic eligiendo: la caja sigue a la mira.
+  void _dragFrame(BuildingView view) {
+    final from = _dragFrom, a = aim;
+    String? key;
+    if (from != null && a != null && a.point != null) {
+      final b = c._state.bases[from.base];
+      if (b != null) {
+        final l = b.frame.toLocal(a.point!);
+        _dragTo = (x: l.x, z: l.z, h: l.h);
+        final dx = (l.x - from.x).abs(), dz = (l.z - from.z).abs();
+        if (dx > 0.3 || dz > 0.3) {
+          key = '${(l.x / 0.1).round()}:${(l.z / 0.1).round()}';
+          if (key != _dragKey) {
+            final lo = math.min(from.h, l.h) - 0.3;
+            final box = PlanMeshes.selectionBox(
+              vm.Vector3(math.min(from.x, l.x), lo, math.min(from.z, l.z)),
+              vm.Vector3(math.max(from.x, l.x), lo + 3.5,
+                  math.max(from.z, l.z)),
+              bar: 0.03,
+            );
+            view.setPlanMesh('caja-elegir',
+                PlanMeshes.moved(box, PlanMeshes.frameMatrix(b.frame)),
+                look: PlanLook.copyBox);
+          }
+        }
+      }
+    }
+    if (key == null && _dragKey != null) view.setPlanMesh('caja-elegir', null);
+    _dragKey = key;
+  }
+
+  /// Soltar el clic eligiendo: caja (si se arrastró) o clic.
+  void selectRelease() {
+    if (!selecting) return;
+    final from = _dragFrom, to = _dragTo;
+    final press = _pressPiece;
+    _dragFrom = null;
+    _dragTo = null;
+    _pressPiece = null;
+    if (from == null && press == null) {
+      _clickSelect(null);
+      return;
+    }
+    if (from != null &&
+        to != null &&
+        ((to.x - from.x).abs() > 0.3 || (to.z - from.z).abs() > 0.3)) {
+      // Lo que cae en la caja (vista desde arriba, todos los niveles).
+      final inBox =
+          c._state.piecesInBox(from.base, from.x, from.z, to.x, to.z);
+      final ctrl = HardwareKeyboard.instance.isControlPressed;
+      final same = selected.isEmpty ||
+          c._state.pieces[selected.first]?.base == from.base;
+      _setSelection(ctrl && same ? {...selected, ...inBox} : inBox);
+      c.camp.say('${inBox.length} piezas en la caja');
+      return;
+    }
+    _clickSelect(press);
+  }
+
+  void _clickSelect(PieceRecord? p) {
     final ctrl = HardwareKeyboard.instance.isControlPressed;
     if (p == null) {
       if (!ctrl && selected.isNotEmpty) _setSelection(const {});
-      return true;
+      return;
     }
     // De una sola obra: lo de otra base empieza de nuevo.
     final other = selected.isNotEmpty &&
@@ -1081,7 +1171,6 @@ class _Hammer {
     } else {
       _setSelection({p.id});
     }
-    return true;
   }
 
   void _setSelection(Set<int> ids) {

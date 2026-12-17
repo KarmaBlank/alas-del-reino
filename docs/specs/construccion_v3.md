@@ -325,9 +325,17 @@ modo agrega la **selección**:
     una pieza sostiene a otra elegida; si algo no sale, no mueve). Supr
     desarma lo elegido; sin selección, el andamio como antes. Ctrl+S lo
     guarda como plano propio. Esc suelta.
-  - **Arrastrar una caja en pantalla no está**: la obra entera (doble
-    clic), Ctrl+clic y el Ctrl+C por esquinas cubren lo mismo sin
-    proyectar a pantalla. Queda para después si hace falta.
+  - **Arrastrar la caja**: con V, mantener el clic y mover la mira; la
+    caja va de donde tocó la mira al apretar a donde toca ahora, vista
+    desde arriba (todos los niveles, 3,5 u de alto en dorado mientras se
+    arrastra). Al soltar elige lo que cae dentro (Ctrl: lo agrega). Si
+    la mira se movió menos de 0,3 u, es un clic. (Con el ratón
+    capturado no hay cursor: la caja la marca la mira, que desde la
+    cámara libre en lo alto es lo natural.)
+  - **Cámara libre (B)**: la de v2, ahora con alcance de la obra + 24 u
+    a lo ancho y hasta 40 u de alto, para volar alrededor y por encima;
+    el martillo apunta desde ella (30 u): elegir, arrastrar la caja y
+    pegar el plano copiado funcionan desde ahí.
   - Los huecos viajan en el plano: `Blueprint.masks` (índice → máscara),
     la 6.ª columna de cada fila al guardar (`"v":3`) y en el pedido
     `proyectar`; `Scaffold.masks`; `construida` lleva `m` desde la
@@ -474,8 +482,7 @@ FPS y memoria medidos, commit en la rama `obra-v3`.
    la rechaza el anfitrión y cuántas variantes hay en la vista.
 4. **Modo construcción.** Selección (pieza, caja, construcción entera),
    copiar, pegar, mover, guardar, quitar la selección. Foto: una casa
-   copiada y pegada. **Hecha (2026-12-17)**, sin la caja arrastrada;
-   ver «Cómo quedó» en §7. `--prueba-obra` agrega la vista `v3_copia`:
+   copiada y pegada. **Hecha (2026-12-17)**; ver «Cómo quedó» en §7. `--prueba-obra` agrega la vista `v3_copia`:
    elige con doble clic las paredes de `v3_ventanas` (la obra entera),
    las copia y las pega al lado con Enter; `v3.txt` anota cuántas
    piezas se eligieron y copiaron y cuántas paredes pegadas tienen los

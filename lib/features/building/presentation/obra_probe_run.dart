@@ -362,6 +362,23 @@ class _ObraProbeRun {
       final p = first == null ? null : c._state.pieces[first];
       final sup = p == null ? null : c._state.supportOf(p.base);
       final whole = p == null ? <int>{} : (sup?.connected(p.id) ?? {p.id});
+      // La caja arrastrada desde arriba sobre la misma huella elige lo
+      // mismo.
+      if (p != null && whole.isNotEmpty) {
+        var x0 = double.infinity, z0 = double.infinity;
+        var x1 = -double.infinity, z1 = -double.infinity;
+        for (final id in whole) {
+          final q = c._state.pieces[id]!;
+          x0 = math.min(x0, q.x);
+          z0 = math.min(z0, q.z);
+          x1 = math.max(x1, q.x);
+          z1 = math.max(z1, q.z);
+        }
+        final box = c._state.piecesInBox(p.base, x0, z0, x1, z1);
+        final same = box.length == whole.length && box.containsAll(whole);
+        _v3Lines.add('  ${same ? 'BIEN' : 'FALLA'} caja arrastrada sobre la '
+            'huella: ${box.length} piezas (doble clic: ${whole.length})');
+      }
       c._hammer._setSelection(whole);
       final ok = c._hammer.copySelection();
       final copied = c._hammer.clipboard;

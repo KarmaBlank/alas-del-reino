@@ -234,6 +234,19 @@ class BuildState {
   Iterable<PieceRecord> piecesOf(int base) =>
       pieces.values.where((p) => p.base == base);
 
+  /// Las piezas de [base] que caen en la caja de (x0, z0) a (x1, z1) vista
+  /// desde arriba, todos los niveles (la caja arrastrada,
+  /// `construccion_v3.md` §7).
+  Set<int> piecesInBox(int base, double x0, double z0, double x1, double z1,
+      {double pad = 0.05}) {
+    final ax = math.min(x0, x1) - pad, bx = math.max(x0, x1) + pad;
+    final az = math.min(z0, z1) - pad, bz = math.max(z0, z1) + pad;
+    return {
+      for (final p in piecesOf(base))
+        if (p.x >= ax && p.x <= bx && p.z >= az && p.z <= bz) p.id,
+    };
+  }
+
   int countOf(int base) {
     var n = 0;
     for (final p in pieces.values) {

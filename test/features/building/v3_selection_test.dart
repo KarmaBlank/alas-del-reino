@@ -114,6 +114,24 @@ void main() {
     });
   });
 
+  test('la caja arrastrada elige lo que cae dentro, todos los niveles', () {
+    final st = BuildState();
+    var id = 0;
+    void put(String t, double x, double z, double h) {
+      final p = PieceRecord(id: ++id, base: 1, type: t, x: x, z: z, h: h,
+          yaw: 0, author: '', born: 0);
+      st.pieces[p.id] = p;
+    }
+
+    put(Pieces.suelo, 0.5 * c, 0.5 * c, 0);
+    put(Pieces.suelo, 0.5 * c, 0.5 * c, l);
+    put(Pieces.pared, 0.5 * c, 0, 0);
+    put(Pieces.suelo, 3.5 * c, 0.5 * c, 0);
+    expect(st.piecesInBox(1, 0, 0, c, c), {1, 2, 3});
+    expect(st.piecesInBox(1, 4 * c, c, 0, 0), {1, 2, 3, 4});
+    expect(st.piecesInBox(2, 0, 0, c, c), isEmpty);
+  });
+
   test('doble clic: la obra entera son las piezas unidas por apoyo', () {
     var id = 0;
     PieceRecord rec(String t, double x, double z, double h, [double yaw = 0]) =>
