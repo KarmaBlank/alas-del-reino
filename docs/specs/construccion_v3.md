@@ -187,8 +187,10 @@ las piezas (no se guarda); el mismo resultado en todas las máquinas.
 - **Cómo se cuenta** (`BuildSupport`): cada pieza de grilla toca puntos
   de la grilla (las esquinas de su celda o su borde, o su vértice) a la
   altura de su pie y, si es vertical, de su tope, en medios niveles. Los
-  pisos, techos y vigas son planos (solo su pie); la loma de pasto sube
-  un nivel entero. «Hacia arriba» es: algo vertical sobre el tope de otra
+  pisos, techos y vigas son planos (solo su pie); el pie de un faldón es
+  el tope de su nivel (se dibuja sobre las paredes de su celda); el
+  hastial tiene el tope de una pared; la loma de pasto sube un nivel
+  entero. «Hacia arriba» es: algo vertical sobre el tope de otra
   pieza, un piso sobre el tope de algo vertical o un piso sobre una viga;
   pierde 0,02. Lo demás es de costado y pierde 1/voladizo (madera y
   tierra 3, techos 2, piedra, sillar, ladrillo y adobe 1). Toca el
@@ -198,10 +200,15 @@ las piezas (no se guarda); el mismo resultado en todas las máquinas.
   sí. Enter construye de abajo hacia arriba sin mirarlo (los planos del
   juego, en un llano, quedan todos apoyados: lo prueba
   `v3_support_test.dart`).
-- Rendimiento: el apoyo se recalcula por obra al cambiar sus piezas (un
-  recorrido en anchura, de las que tocan el terreno hacia arriba),
-  2 000 piezas en < 2 ms; el fantasma prueba solo su pieza contra el
-  resultado guardado.
+- Rendimiento: **incremental**. Se arma entero una vez por obra (al
+  cargar); después, poner una pieza solo sube el apoyo donde mejora, y
+  quitarla solo recalcula las que tomaban su apoyo justo de ella (y de
+  esas, en cadena), llenándolas desde sus vecinas que no dependían. El
+  estado se pone al día comparando ids con lo que cambió. Medido en
+  `flutter test`: **0,08 ms por cambio** en una obra de 2 000 piezas
+  (meta < 2 ms); lo prueba también que poner y quitar 300 veces al azar
+  da lo mismo que recalcular todo. El fantasma prueba solo su pieza
+  contra el resultado guardado.
 
 ## 5. Paredes editables
 
@@ -333,7 +340,16 @@ FPS y memoria medidos, commit en la rama `obra-v3`.
    **viga de madera** (cuelga bajo su pie; un piso encima sube sin
    perder). Los 6 planos del juego quedan apoyados en un llano (prueba).
    Foto: una casa en una ladera sobre pilares, y un balcón de madera de
-   3 celdas con la 4.ª en rojo.
+   3 celdas con la 4.ª en rojo. La saca `--prueba-obra <carpeta>`:
+   después de las vistas de v2 (§7.2 de `construccion.md`) arma a 13 u de
+   la obra de prueba la **casa sobre pilares** (`ObraProbe.pillarHouse`,
+   3 × 3 sobre 16 pilares, del lado opuesto a la casa de ladrillo) y el
+   **balcón** (`ObraProbe.balcony`, de costado), escribe en `estado.txt`
+   `v3_pilares` y `v3_balcon` cuando cada vista está lista, y en
+   `v3.txt` lo medido: piezas sin apoyo, cuánto baja cada pilar hasta el
+   terreno, el apoyo de la 3.ª celda, el motivo de la 4.ª y lo que dice
+   el fantasma del martillo (rojo «Sin apoyo» en la 4.ª celda), con FPS
+   y peor cuadro por vista.
 2. **Kit de formas y materiales.** Pared triangular y diagonal, faldones
    de 26° y 45° con cumbrera y esquinas, marcos, vigas diagonales y el
    fantasma ámbar al borde del voladizo; en madera, troncos, piedra,

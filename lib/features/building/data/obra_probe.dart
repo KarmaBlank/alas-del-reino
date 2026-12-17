@@ -212,6 +212,50 @@ abstract final class ObraProbe {
     ],
   );
 
+  /// v3 (`construccion_v3.md` §11, etapa 1): una casa de 3 × 3 celdas
+  /// sobre 16 pilares de piedra, con el piso a un nivel y paredes en tres
+  /// lados (el frente, −z, abierto para ver adentro). En una ladera, los
+  /// pilares bajan hasta el terreno.
+  static final Blueprint pillarHouse = Blueprint(
+    'v3_pilares',
+    'Casa sobre pilares',
+    3,
+    3,
+    [
+      for (var i = 0; i <= 3; i++)
+        for (var j = 0; j <= 3; j++)
+          (type: Pieces.pilarPiedra, x: i * c, z: j * c, h: 0.0, yaw: 0.0),
+      for (var i = 0; i < 3; i++)
+        for (var j = 0; j < 3; j++)
+          (type: Pieces.suelo, x: (i + 0.5) * c, z: (j + 0.5) * c, h: l,
+              yaw: 0.0),
+      for (var i = 0; i < 3; i++)
+        (type: Pieces.pared, x: (i + 0.5) * c, z: 3 * c, h: l, yaw: 0.0),
+      for (final x in [0.0, 3 * c])
+        for (var j = 0; j < 3; j++)
+          (type: Pieces.pared, x: x, z: (j + 0.5) * c, h: l,
+              yaw: math.pi / 2),
+    ],
+  );
+
+  /// v3: una pared de 4 tramos (en z = c) y encima un piso de madera que
+  /// sale 3 celdas hacia +z (y 1 hacia atrás): el balcón más largo de la
+  /// madera (§4). La 4.ª celda (j = 4) ya no tiene apoyo.
+  static final Blueprint balcony = Blueprint(
+    'v3_balcon',
+    'Balcón de madera',
+    4,
+    4,
+    [
+      for (var i = 0; i < 4; i++)
+        (type: Pieces.pared, x: (i + 0.5) * c, z: c, h: 0.0, yaw: 0.0),
+      for (var i = 0; i < 4; i++)
+        for (var j = 0; j < 4; j++)
+          (type: Pieces.suelo, x: (i + 0.5) * c, z: (j + 0.5) * c, h: l,
+              yaw: 0.0),
+    ],
+  );
+
   /// Una montura de tierra de tamaño 1,2 (asiento a 0,7 u, como las de
   /// `mount_tuning.dart`).
   static const mount = FlightTuning(

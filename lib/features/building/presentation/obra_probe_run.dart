@@ -8,7 +8,10 @@ part of 'building_controller.dart';
 /// martillo y el bloque de piedra, el fantasma sobre el piso alto y contra
 /// la pared: §7.4, que anota en `fantasma.txt`). Cuando cada
 /// vista está lista escribe su nombre en `estado.txt` para que un script
-/// de afuera saque la captura; al final, «fin».
+/// de afuera saque la captura; al final, «fin». Después de la casa, las
+/// vistas de v3 (`construccion_v3.md` §11): `v3_pilares` (una casa sobre
+/// pilares) y `v3_balcon` (un balcón de 3 celdas), con lo medido en
+/// `v3.txt`.
 class _ObraProbeRun {
   _ObraProbeRun(this.c);
 
@@ -105,7 +108,181 @@ class _ObraProbeRun {
         } else if (t > 5.5) {
           _houseNext();
         }
+      case 5:
+        // v3: la cámara ya mira hacia afuera; se proyecta y se construye.
+        if (_clock - _at < 1.5) return;
+        _v3Build();
+      case 6:
+        final t = _clock - _at;
+        if (t > 1.5 && t <= 3.5) {
+          _fpsSum += c.game.fps.value;
+          _fpsN++;
+          _worst = math.max(_worst, c.game.worstFrameMs.value);
+        }
+        if (!_shot && t > 3.5) {
+          _shot = true;
+          final avg = _fpsN == 0 ? 0.0 : _fpsSum / _fpsN;
+          _v3Lines.add('${_v3Views[_v3]}: ${avg.toStringAsFixed(1)} FPS de '
+              'media, peor cuadro ${_worst.toStringAsFixed(1)} ms');
+          if (_v3 == 1) _v3NoteGhost();
+          _write('v3.txt', '${_v3Lines.join('\n')}\n');
+          _write('estado.txt', _v3Views[_v3]);
+        } else if (t > 5.5) {
+          _v3 + 1 < _v3Views.length ? _v3Start(_v3 + 1) : _finish();
+        }
     }
+  }
+
+  // ── v3: apoyo y cimientos (`construccion_v3.md` §11, etapa 1) ──────
+
+  static const _v3Views = ['v3_pilares', 'v3_balcon'];
+  static final _v3Plans = [ObraProbe.pillarHouse, ObraProbe.balcony];
+  int _v3 = 0;
+  final List<String> _v3Lines = [];
+
+  /// Lleva al viajero a 13 u de la obra de prueba (la casa de pilares del
+  /// lado opuesto a la de ladrillo, el balcón de costado), mirando hacia
+  /// afuera: ahí se levanta el plano [k].
+  void _v3Start(int k) {
+    _v3 = k;
+    final b = c._state.bases[_base];
+    final ahead = _houseAhead;
+    if (b == null || ahead == null) {
+      _finish();
+      return;
+    }
+    final up = b.center.normalized();
+    final away = k == 0 ? -ahead : up.cross(ahead)..normalize();
+    final spot = b.center + away * 13.0;
+    final d = spot.normalized();
+    final foot = d * c.game.flightWorld.floorRadius(d);
+    _put(foot);
+    _houseAhead2 = away;
+    _eye = foot + d * 1.4;
+    _look = foot + away * 6.0 + d * 0.2;
+    c.game.zoom(0);
+    _before
+      ..clear()
+      ..addAll([for (final p in c._state.pieces.values) p.id]);
+    _phase = 5;
+    _at = _clock;
+  }
+
+  vm.Vector3? _houseAhead2;
+
+  /// Dónde debe caer el fantasma del balcón (la 4.ª celda).
+  ({double x, double z, double h})? _v3Cell;
+
+  /// Qué dice el martillo mirando más allá del balcón: rojo «Sin apoyo»
+  /// en la 4.ª celda es lo esperado.
+  void _v3NoteGhost() {
+    final a = c._hammer.aim, want = _v3Cell;
+    if (a == null || want == null) {
+      _v3Lines.add('FALLA fantasma: el martillo no mira nada');
+      return;
+    }
+    final p = a.place;
+    final there = (p.x - want.x).abs() < 0.1 &&
+        (p.z - want.z).abs() < 0.1 &&
+        (p.h - want.h).abs() < 0.01;
+    final red = a.why == BuildState.noSupport;
+    _v3Lines.add('${there && red ? 'BIEN' : 'FALLA'} fantasma: '
+        '${there ? 'en la 4.ª celda' : 'en x ${p.x.toStringAsFixed(2)}, z '
+            '${p.z.toStringAsFixed(2)}, alto ${p.h.toStringAsFixed(2)}'}, '
+        '${a.why == null ? 'verde' : 'rojo: ${a.why}'}');
+  }
+
+  void _v3Build() {
+    final bp = _v3Plans[_v3];
+    final why = c._hammer.buildPlanAhead(bp);
+    final base = c._hammer.testBase;
+    final b = base == null ? null : c._state.bases[base];
+    final made = [
+      for (final p in c._state.pieces.values)
+        if (!_before.contains(p.id) && p.base == base) p,
+    ];
+    final name = _v3Views[_v3];
+    if (why != null || b == null || made.isEmpty) {
+      _v3Lines.add('FALLA $name: no se pudo poner «${bp.name}» · '
+          '${why ?? 'sin piezas'}');
+      _write('v3.txt', '${_v3Lines.join('\n')}\n');
+      _v3 + 1 < _v3Views.length ? _v3Start(_v3 + 1) : _finish();
+      return;
+    }
+    final f = b.frame;
+    final sup = c._state.supportOf(b.id);
+    final loose = made.where((p) => !(sup?.supported(p.id) ?? true)).length;
+    _v3Lines.add('${loose == 0 ? 'BIEN' : 'FALLA'} $name: ${made.length} '
+        'piezas, $loose sin apoyo');
+    double gapOf(PieceRecord p) => p.h - c._terrainH(f, p.x, p.z);
+    if (_v3 == 0) {
+      // Cuánto baja cada pilar hasta el terreno (en la ladera, distinto).
+      final gaps = [
+        for (final p in made)
+          if (p.type == Pieces.pilarPiedra) gapOf(p),
+      ]..sort();
+      if (gaps.isNotEmpty) {
+        _v3Lines.add('  pilares: ${gaps.length}, del pie al terreno de '
+            '${gaps.first.toStringAsFixed(2)} a ${gaps.last.toStringAsFixed(2)} '
+            'u (se hunden hasta ${(2 * BuildGrid.level + 0.2).toStringAsFixed(2)})');
+      }
+    } else {
+      // La 4.ª celda del balcón: un piso más allá del último, hacia
+      // afuera de la pared (§4: la madera sale 3).
+      final wall = made.firstWhere((p) => p.type == Pieces.pared);
+      var nx = -math.sin(wall.yaw), nz = math.cos(wall.yaw);
+      final floors = made.where((p) => p.type == Pieces.suelo).toList();
+      double out(PieceRecord p) =>
+          (p.x - wall.x) * nx + (p.z - wall.z) * nz;
+      if (floors.map(out).reduce(math.max) <
+          -floors.map(out).reduce(math.min)) {
+        nx = -nx;
+        nz = -nz;
+      }
+      final last = floors.reduce((a, b) => out(a) >= out(b) ? a : b);
+      const cell = BuildGrid.cell;
+      final x4 = last.x + nx * cell, z4 = last.z + nz * cell;
+      final w4 = c._state.supportProblem(b.id, Pieces.suelo, x4, z4, 0, last.h);
+      final s3 = sup?.of(last.id) ?? 1;
+      _v3Lines.add('  3.ª celda: apoyo ${s3.toStringAsFixed(2)}; '
+          '4.ª celda: ${w4 ?? 'con apoyo (FALLA)'}');
+      // El martillo con el suelo, mirando la cara de afuera de la 3.ª
+      // celda: el fantasma cae en la 4.ª y va rojo.
+      _holdPiece(Pieces.suelo);
+      const half = cell / 2;
+      final fx = last.x + nx * half, fz = last.z + nz * half;
+      final sx = nz, sz = -nx;
+      _eye = f.toWorld(fx + nx * 2.4 + sx * 1.2, fz + nz * 2.4 + sz * 1.2,
+          last.h + 0.3);
+      _look = f.toWorld(fx, fz, last.h + 0.035);
+      _v3Cell = (x: x4, z: z4, h: last.h);
+    }
+    _write('v3.txt', '${_v3Lines.join('\n')}\n');
+    if (_v3 == 0) {
+      // De costado y un poco abajo: se ven los pilares bajo el piso.
+      final away = _houseAhead2!;
+      var x = 0.0, z = 0.0, top = 0.0;
+      for (final p in made) {
+        x += p.x;
+        z += p.z;
+        top = math.max(top, p.h);
+      }
+      x /= made.length;
+      z /= made.length;
+      final ox = away.dot(f.east), oz = away.dot(f.north);
+      final sx = -oz, sz = ox;
+      final ground = c._terrainH(f, x, z);
+      _eye = f.toWorld(x - ox * 3.5 + sx * 3.5, z - oz * 3.5 + sz * 3.5,
+          ground + 0.9);
+      _look = f.toWorld(x, z, ground + 0.6);
+    }
+    c.game.zoom(1);
+    _phase = 6;
+    _at = _clock;
+    _shot = false;
+    _fpsSum = 0;
+    _fpsN = 0;
+    _worst = 0;
   }
 
   void _finish() {
@@ -192,6 +369,10 @@ class _ObraProbeRun {
       for (final p in c._state.pieces.values)
         if (!_before.contains(p.id) && p.base == _houseBase) p,
     ];
+    if (_view >= _houseViews.length && ahead != null) {
+      _v3Start(0);
+      return;
+    }
     if (_view >= _houseViews.length || b == null || ahead == null ||
         made.isEmpty) {
       _finish();
@@ -339,14 +520,17 @@ class _ObraProbeRun {
   }
 
   /// El martillo en la mano y el bloque de piedra elegido.
-  void _holdBlock() {
+  void _holdBlock() => _holdPiece(Pieces.bloquePiedra);
+
+  /// El martillo en la mano y la pieza [type] elegida.
+  void _holdPiece(String type) {
     final inv = c.inventory;
     const id = BuildMaterials.martillo;
     if (inv.count(id) == 0) inv.add(id, 1);
     final slot = inv.bringToBar(id, swapWith: () => 7);
     if (slot != null) c.camp.select(slot);
-    final k = Pieces.all.indexWhere((d) => d.id == Pieces.bloquePiedra);
-    if (k >= 0 && c.selectedPiece.id != Pieces.bloquePiedra) c.select(k);
+    final k = Pieces.all.indexWhere((d) => d.id == type);
+    if (k >= 0 && c.selectedPiece.id != type) c.select(k);
   }
 
   /// Anota en `fantasma.txt` qué mira el martillo en esta vista y dónde

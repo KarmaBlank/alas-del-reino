@@ -19,12 +19,15 @@ class BuildSupport {
     for (final p in pieces) {
       final n = _Node.of(p, groundAt);
       if (n == null) continue;
-      _nodes[p.id] = n;
-      for (final k in n.points) {
-        (_at[k] ??= []).add(n);
-      }
+      _index(n);
     }
-    _spread(_nodes.values, stability);
+    // Todo de una (al cargar): desde lo que toca el terreno.
+    final queue = <_Node>[];
+    for (final n in _nodes.values) {
+      stability[n.id] = n.grounded ? 1 : 0;
+      if (n.grounded) queue.add(n);
+    }
+    _relax(queue, stability);
   }
 
   final SupportGround groundAt;
@@ -34,6 +37,16 @@ class BuildSupport {
 
   final Map<int, _Node> _nodes = {};
   final Map<int, List<_Node>> _at = {};
+
+  /// Las piezas que conoce (para ponerse al día con un cambio).
+  Iterable<int> get ids => _nodes.keys;
+
+  void _index(_Node n) {
+    _nodes[n.id] = n;
+    for (final k in n.points) {
+      (_at[k] ??= []).add(n);
+    }
+  }
 
   /// Lo que se pierde al subir (una pared sobre otra).
   static const upLoss = 0.02;
@@ -83,35 +96,100 @@ class BuildSupport {
     return best;
   }
 
+  /// Pone [p] y sube el apoyo solo donde mejora (incremental: lo que se
+  /// agrega nunca baja el apoyo de nadie).
+  void add(PieceRecord p) {
+    if (_nodes.containsKey(p.id)) return;
+    final n = _Node.of(p, groundAt);
+    if (n == null) return;
+    final s = candidate(p);
+    _index(n);
+    stability[n.id] = s;
+    if (s > eps) _relax([n], stability);
+  }
+
+  /// Quita [id] y recalcula solo lo que se apoyaba en ella (§4: < 2 ms
+  /// por cambio en una obra de 2 000 piezas).
+  void remove(int id) {
+    final n = _nodes[id];
+    if (n == null) return;
+    final after = _afterRemoving(n);
+    for (final k in n.points) {
+      _at[k]!.remove(n);
+      if (_at[k]!.isEmpty) _at.remove(k);
+    }
+    _nodes.remove(id);
+    stability.remove(id);
+    stability.addAll(after);
+  }
+
   /// Las piezas que se quedarían sin apoyo si se quita [id].
   List<int> orphansWithout(int id) {
-    if (!_nodes.containsKey(id)) return const [];
-    final out = <int, double>{};
-    _spread([
-      for (final n in _nodes.values)
-        if (n.id != id) n,
-    ], out, skip: id);
+    final n = _nodes[id];
+    if (n == null) return const [];
     return [
-      for (final e in stability.entries)
-        if (e.key != id && e.value > eps && (out[e.key] ?? 0) <= eps) e.key,
+      for (final e in _afterRemoving(n).entries)
+        if (e.value <= eps && (stability[e.key] ?? 0) > eps) e.key,
     ]..sort();
   }
 
-  /// Reparte el apoyo desde lo que toca el terreno (Bellman-Ford con
-  /// cola: las pérdidas son positivas, así que termina).
-  void _spread(Iterable<_Node> nodes, Map<int, double> out, {int? skip}) {
-    final queue = <_Node>[];
-    for (final n in nodes) {
-      out[n.id] = n.grounded ? 1 : 0;
-      if (n.grounded) queue.add(n);
-    }
-    var head = 0;
-    while (head < queue.length) {
-      final a = queue[head++];
-      final sa = out[a.id]!;
+  /// El apoyo nuevo de las piezas que dependían de [gone], sin tocar el
+  /// estado. Las «sospechosas» son las que tomaban su apoyo justo de
+  /// [gone] (o de otra sospechosa); se vuelven a llenar desde sus vecinas
+  /// que no dependían de ella. Lo demás no cambia.
+  Map<int, double> _afterRemoving(_Node gone) {
+    final suspect = <int, _Node>{};
+    final queue = <_Node>[gone];
+    for (var head = 0; head < queue.length; head++) {
+      final a = queue[head];
+      final sa = stability[a.id] ?? 0;
+      if (sa <= eps) continue;
       for (final k in a.points) {
         for (final b in _at[k] ?? const <_Node>[]) {
-          if (b.id == a.id || b.id == skip) continue;
+          if (b.id == gone.id || b.grounded || suspect.containsKey(b.id)) {
+            continue;
+          }
+          final sb = stability[b.id] ?? 0;
+          if (sb > eps && (sa - _loss(a, b, k) - sb).abs() < 1e-9) {
+            suspect[b.id] = b;
+            queue.add(b);
+          }
+        }
+      }
+    }
+    final out = <int, double>{for (final id in suspect.keys) id: 0.0};
+    if (suspect.isEmpty) return out;
+    // Lo que les llega de afuera (de piezas que no dependían de [gone]).
+    final seeds = <_Node>[];
+    for (final b in suspect.values) {
+      var best = 0.0;
+      for (final k in b.points) {
+        for (final a in _at[k] ?? const <_Node>[]) {
+          if (a.id == gone.id || suspect.containsKey(a.id)) continue;
+          final s = (stability[a.id] ?? 0) - _loss(a, b, k);
+          if (s > best) best = s;
+        }
+      }
+      if (best > eps) {
+        out[b.id] = best;
+        seeds.add(b);
+      }
+    }
+    _relax(seeds, out, only: suspect);
+    return out;
+  }
+
+  /// Sube el apoyo desde [queue] mientras mejore (las pérdidas son
+  /// positivas: termina). Con [only], solo dentro de esas piezas.
+  void _relax(List<_Node> queue, Map<int, double> out,
+      {Map<int, _Node>? only}) {
+    for (var head = 0; head < queue.length; head++) {
+      final a = queue[head];
+      final sa = out[a.id] ?? stability[a.id] ?? 0;
+      for (final k in a.points) {
+        for (final b in _at[k] ?? const <_Node>[]) {
+          if (b.id == a.id) continue;
+          if (only != null && !only.containsKey(b.id)) continue;
           final s = sa - _loss(a, b, k);
           if (s > (out[b.id] ?? 0) + 1e-9) {
             out[b.id] = s;
@@ -173,18 +251,20 @@ class _Node {
     final kind = parts[0];
     final i = int.parse(parts[1]), j = int.parse(parts[2]);
     final lvl = p.level;
-    final bottom = 2 * lvl;
     // La loma de pasto sube un nivel entero (su malla llega al tope de la
-    // pared) y sostiene la tierra del domo encima; los demás techos son
-    // planos (se pasa de costado).
+    // pared) y sostiene la tierra del domo encima. Los demás techos son
+    // planos (se pasa de costado) y se dibujan sobre el tope de su nivel
+    // (el faldón arranca en el tope de la pared de su celda): su pie va
+    // un nivel arriba.
     final loma = d.id == Pieces.loma;
+    final roof = !loma && d.snap == Snap.cell && d.layer == CellLayer.roof;
+    final bottom = 2 * lvl + (roof ? 2 : 0);
+    // El hastial es una pared con un triángulo encima: su tope (el de la
+    // pared) es el de un nivel.
     final rise = loma
         ? 2
         : (d.modelHeight / BaseRules.modelLevel * 2).round().clamp(0, 2);
-    final flat = rise == 0 ||
-        (!loma && d.snap == Snap.cell && d.layer == CellLayer.roof);
-    // Los hastiales y techos no ofrecen esquinas arriba (terminan en punta).
-    final gable = d.modelHeight > BaseRules.modelLevel * 1.2;
+    final flat = rise == 0 || roof;
     final top = flat ? bottom : bottom + rise;
     final corners = <(int, int)>[];
     switch (kind) {
@@ -200,17 +280,19 @@ class _Node {
     }
     final points = <int>[
       for (final (a, b) in corners) key(a, b, bottom),
-      if (!flat && !gable)
+      if (!flat)
         for (final (a, b) in corners) key(a, b, top),
     ];
     // Toca el terreno en alguna esquina o en el centro.
     final reach = BuildSupport.sinks(d)
         ? 2 * BaseRules.wallHeight + BuildSupport.groundGap
         : BuildSupport.groundGap;
-    var grounded = p.h - groundAt(p.x, p.z) < reach;
+    // El pie que se dibuja: el de un techo, un nivel arriba.
+    final foot = p.h + (roof ? BaseRules.wallHeight : 0);
+    var grounded = foot - groundAt(p.x, p.z) < reach;
     for (final (a, b) in corners) {
       if (grounded) break;
-      grounded = p.h - groundAt(a * _c, b * _c) < reach;
+      grounded = foot - groundAt(a * _c, b * _c) < reach;
     }
     return _Node(p.id, bottom, top, flat, BuildSupport.cantilever(d), points,
         grounded, beam: d.id == Pieces.vigaMadera);

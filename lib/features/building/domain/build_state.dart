@@ -295,7 +295,20 @@ class BuildState {
     if (g == null) return null;
     final c = _support[base];
     if (c != null && c.$1 == revision) return c.$2;
-    final s = BuildSupport(piecesOf(base), g);
+    if (c == null) {
+      final s = BuildSupport(piecesOf(base), g);
+      _support[base] = (revision, s);
+      return s;
+    }
+    // Al día con lo que cambió, sin recalcular todo (§4).
+    final s = c.$2;
+    final now = {for (final p in piecesOf(base)) p.id: p};
+    for (final id in s.ids.toList()) {
+      if (!now.containsKey(id)) s.remove(id);
+    }
+    for (final p in now.values) {
+      s.add(p);
+    }
     _support[base] = (revision, s);
     return s;
   }
