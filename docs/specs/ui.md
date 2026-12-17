@@ -430,3 +430,15 @@ Código: `menu/domain/character_sheet.dart` y
   ranura deja la otra; en la vista, clic pone, Quitar devuelve y
   arrastrar a la ranura equivocada no hace nada; la mano: cómo pega un
   arma y lo demás, y clic en una casilla de la barra la elige).
+
+### 13.8 Ocultar el HUD (F10) — 2026-12-17
+
+- **F10** muestra u oculta el HUD, siempre. Las herramientas de
+  desarrollo pasaron a F9 (`herramientas_dev.md` §1).
+- Al ocultarlo, sale un aviso chico centrado abajo: «HUD oculto · F10 para
+  mostrar». Se ve 3 s y se desvanece en el último 0,4 s.
+- Con el HUD oculto, tocar una tecla de la barra (1–8) vuelve a mostrar el aviso
+  2 s.
+- Solo lo prende una tecla del jugador. Las fotos (`--foto`) ocultan el
+  HUD por código y no lo muestran.
+- Código: `world/presentation/key_notice.dart`.

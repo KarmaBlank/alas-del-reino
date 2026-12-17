@@ -90,6 +90,7 @@ import '../../flight/presentation/mouse_capture.dart';
 import '../../planet/domain/planet_config.dart';
 import '../../voxels/presentation/voxel_lab_page.dart';
 import '../domain/render_quality.dart';
+import 'key_notice.dart';
 import 'world_game.dart';
 import '../../sky/presentation/cel_style.dart';
 import '../../update/data/update_service.dart';
@@ -612,8 +613,11 @@ class _WorldPageState extends State<WorldPage> {
   /// sale solo (`ui.md` §13.4).
   bool _devPanel = false;
 
-  /// El panel de herramientas de desarrollo (F10, `herramientas_dev.md`).
+  /// El panel de herramientas de desarrollo (F9, `herramientas_dev.md`).
   bool _devTools = false;
+
+  /// El aviso chico de abajo (HUD oculto, herramientas apagadas).
+  final KeyNoticeController _notice = KeyNoticeController();
 
   /// La pestaña con que abre el panel (para `--foto-dev`).
   int _devTab = 0;
@@ -1509,15 +1513,28 @@ class _WorldPageState extends State<WorldPage> {
     if (key == LogicalKeyboardKey.f12 && _villages.testJump()) {
       return KeyEventResult.handled;
     }
-    // F10: herramientas de desarrollo si están prendidas (Mayús+F10, el
-    // HUD); si no, el HUD como siempre (`herramientas_dev.md` §1).
+    // F10: siempre el HUD; al ocultarlo, un aviso de cómo volverlo
+    // (`ui.md` §13.8; el dueño no encontraba la barra).
     if (key == LogicalKeyboardKey.f10) {
-      if (DevTools.available(guest: _guest) && !shift) {
-        _toggleDevTools();
-      } else {
-        _camp.toggleHud();
+      _camp.toggleHud();
+      if (!_camp.hudVisible.value) {
+        _notice.show(hudHiddenNotice, const Duration(seconds: 3));
       }
       return KeyEventResult.handled;
+    }
+    // F9: herramientas de desarrollo (`herramientas_dev.md` §1); apagadas
+    // en Ajustes, solo un aviso.
+    if (key == LogicalKeyboardKey.f9) {
+      if (DevTools.available(guest: _guest)) {
+        _toggleDevTools();
+      } else {
+        _notice.show(devToolsOffNotice, const Duration(seconds: 3));
+      }
+      return KeyEventResult.handled;
+    }
+    // Con el HUD oculto, una tecla de la barra recuerda cómo volverlo.
+    if (!_camp.hudVisible.value && _digits.contains(key)) {
+      _notice.show(hudHiddenNotice, const Duration(seconds: 2));
     }
     // `--prueba`: junto al titán más cercano; otra vez, el siguiente
     // (`colosales.md` §11.8).
@@ -2403,6 +2420,7 @@ class _WorldPageState extends State<WorldPage> {
               Positioned.fill(
                 child: CoopStartPanel(coop: _coop, onClose: _closeStart),
               ),
+            Positioned.fill(child: KeyNotice(controller: _notice)),
             if (_devTools && !_showStart && DevTools.available(guest: _guest))
               Positioned.fill(
                 child: DevToolsPanel(

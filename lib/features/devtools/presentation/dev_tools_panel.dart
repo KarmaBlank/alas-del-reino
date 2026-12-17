@@ -41,7 +41,7 @@ class DevHost {
 
 enum _Tab { items, creatures, world }
 
-/// El panel de F10 (`herramientas_dev.md` §1): objetos, criaturas y mundo.
+/// El panel de F9 (`herramientas_dev.md` §1): objetos, criaturas y mundo.
 class DevToolsPanel extends StatefulWidget {
   const DevToolsPanel({
     super.key,
@@ -99,11 +99,11 @@ class _DevToolsPanelState extends State<DevToolsPanel> {
                       Text('Herramientas de desarrollo',
                           style: UiText.title(k).copyWith(fontSize: 20 * k)),
                       const Spacer(),
-                      Text('F10', style: UiText.detail(k)),
+                      Text('F9', style: UiText.detail(k)),
                       IconButton(
                         onPressed: widget.onClose,
                         icon: const Icon(Icons.close),
-                        tooltip: 'Cerrar (F10)',
+                        tooltip: 'Cerrar (F9)',
                       ),
                     ],
                   ),

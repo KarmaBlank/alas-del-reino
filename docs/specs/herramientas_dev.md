@@ -6,14 +6,17 @@ orquestador, para «probar más fácil».
 ## 1. Cómo se abre
 
 - En **Ajustes** está el interruptor **«Herramientas de desarrollo
-  (F10)»**.
+  (F9)»**.
   - Viene **apagado** por defecto.
   - Se guarda en `ajustes.json` como `herramientas_dev`.
   - Al apagarlo se apaga todo lo de §4.
-- Con el ajuste prendido, **F10** abre y cierra el panel; **Esc** también
+- Con el ajuste prendido, **F9** abre y cierra el panel; **Esc** también
   lo cierra. Mientras está abierto, el mouse queda suelto.
-- El HUD, que antes estaba en F10, pasa a **Mayús+F10**. Con el ajuste
-  apagado, F10 sigue ocultando el HUD como siempre.
+- Con el ajuste apagado, F9 muestra el aviso de abajo «Herramientas de
+  desarrollo: prendelas en Ajustes» (3 s).
+- **F10 es siempre el HUD** (2026-12-17). Antes, con el ajuste prendido,
+  F10 abría el panel y el HUD pasaba a Mayús+F10; el dueño escondió el HUD
+  sin querer y no encontraba la barra. Ver `ui.md` §13.8.
 - **Como invitado en una sala no está disponible**: no se abre y, al entrar
   como invitado, se apaga todo.
 - El código está en `devtools/domain/dev_tools.dart` (estado y categorías)

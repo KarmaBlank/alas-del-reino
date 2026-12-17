@@ -552,8 +552,8 @@ class _OptionsState extends State<_Options> {
         WorldGame.invertFlight = v;
         CameraSettingsStore.saveFlag('invertir_vuelo', v);
       }),
-      // `herramientas_dev.md` §1: apagado por defecto; F10 abre el panel.
-      _switch(k, 'Herramientas de desarrollo (F10)', DevTools.enabled, (v) {
+      // `herramientas_dev.md` §1: apagado por defecto; F9 abre el panel.
+      _switch(k, 'Herramientas de desarrollo (F9)', DevTools.enabled, (v) {
         DevTools.enabled = v;
         if (!v) DevTools.reset();
         CameraSettingsStore.saveFlag('herramientas_dev', v);

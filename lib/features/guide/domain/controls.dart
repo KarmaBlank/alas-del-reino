@@ -172,7 +172,8 @@ const List<(String, List<(String, String)>)> controlSections = [
     [
       ('F1', 'este panel'),
       ('F2', 'ocultar / mostrar «Primeros pasos»'),
-      ('F10', 'ocultar la barra'),
+      ('F9', 'herramientas de desarrollo'),
+      ('F10', 'ocultar / mostrar el HUD'),
       ('Shift+T', 'adelantar una hora'),
       ('Shift+R', 'reaparecer'),
       ('P', 'volver a la fogata (3 s quieto)'),

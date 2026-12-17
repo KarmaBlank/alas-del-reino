@@ -21,7 +21,7 @@ enum DevCategory {
 }
 
 /// Las herramientas de desarrollo (`herramientas_dev.md`, dueño
-/// 2026-12-15, tipo Too Many Items): se prenden en Ajustes y F10 abre el
+/// 2026-12-15, tipo Too Many Items): se prenden en Ajustes y F9 abre el
 /// panel. Nada de esto se guarda como trampa: los interruptores viven en
 /// memoria y se apagan al cerrar el juego. Lo único que queda son los
 /// objetos que te diste.
