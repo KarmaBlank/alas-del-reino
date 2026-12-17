@@ -88,6 +88,57 @@ final rosetteClumpAtlas = buildClumpAtlas(LeafKind.pointed, rosettes: true);
   return (lod0: lod(count, w0, 1, 1, -0.3), lod1: lod(count1, w1, 1.14, 2, -0.12));
 }
 
+/// La fruta de la mata de bayas sobre la cúpula de [buildRosetteBush] con
+/// el mismo [height] (§3.15 de vegetacion_matematica.md, `recursos.md`
+/// §5.7.1): 6–8 racimos de 3 bayas chicas, rojas o moradas, asomados
+/// entre las matas (a 0,97 del radio, donde terminan), de la mitad de
+/// arriba y los costados. Cada baya es un octaedro de 8 triángulos, oscuro
+/// abajo y con la punta de arriba clara (un brillo, no un cuadrado plano).
+MeshArrays buildDomeBerries(int seed, {required double height}) {
+  final rng = math.Random(seed * 31 + 7);
+  final center = Vector3(0, 0.46 * height, 0);
+  final radii = Vector3(0.5 * height, 0.48 * height, 0.5 * height);
+  final b = MeshBuilder();
+  final red = rng.nextBool();
+  final color = red ? Vector3(0.5, 0.03, 0.06) : Vector3(0.22, 0.05, 0.34);
+  final shine = red ? Vector3(0.95, 0.35, 0.3) : Vector3(0.6, 0.4, 0.8);
+  final r = 0.022 * height;
+  final dirs = fibonacciSphere(30)
+    ..removeWhere((d) => d.y < -0.1);
+  dirs.shuffle(rng);
+  final n = 6 + rng.nextInt(3);
+  const axes = [
+    (1.0, 0.0, 0.0), (-1.0, 0.0, 0.0), (0.0, 1.0, 0.0),
+    (0.0, -1.0, 0.0), (0.0, 0.0, 1.0), (0.0, 0.0, -1.0),
+  ];
+  const faces = [
+    [0, 2, 4], [4, 2, 1], [1, 2, 5], [5, 2, 0],
+    [4, 3, 0], [1, 3, 4], [5, 3, 1], [0, 3, 5],
+  ];
+  for (final d in dirs.take(n)) {
+    final hub = center +
+        Vector3(d.x * radii.x, d.y * radii.y, d.z * radii.z) *
+            (0.97 + 0.03 * rng.nextDouble());
+    // Un racimo: 3 bayas en triángulo sobre la superficie.
+    final t1 = d.cross(Vector3(0, 1, 0.01)).normalized();
+    final t2 = d.cross(t1).normalized();
+    final tint = 0.85 + 0.3 * rng.nextDouble();
+    for (var k = 0; k < 3; k++) {
+      final a = 2 * math.pi * k / 3 + rng.nextDouble() * 0.6;
+      final at = hub + (t1 * math.cos(a) + t2 * math.sin(a)) * (r * 1.25);
+      final ids = [
+        for (final (x, y, z) in axes)
+          b.vertex(at + Vector3(x, y, z) * r, Vector3(x, y, z),
+              (y > 0 ? shine : color) * tint, SurfaceMark.plain),
+      ];
+      for (final f in faces) {
+        b.triangle(ids[f[0]], ids[f[1]], ids[f[2]]);
+      }
+    }
+  }
+  return b.build();
+}
+
 /// Núcleo: un octaedro achatado y oscuro (8 triángulos) bajo las matas.
 void _core(MeshBuilder b, Vector3 c, Vector3 r, Vector3 color) {
   final axes = [

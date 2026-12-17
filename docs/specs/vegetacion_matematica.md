@@ -827,7 +827,13 @@ comparación entre los dos, no el número suelto.
   Colores del roble más claros, con lima al sol arriba: en el juego la
   primera salió casi negra. 264 triángulos (antes ~80 rosetas de
   hojitas en domos). Va en la capa de las matas, con las bandas toon.
-  La mata de bayas sigue como estaba: sus bayas siguen la forma vieja.
+  La mata de bayas es la misma cúpula, con su fruta encima
+  (`buildDomeBerries`): 6–8 racimos de 3 bayas chicas (0,022·H) rojas o
+  moradas, asomadas a 0,97 del radio en la mitad de arriba y los
+  costados. Cada baya, oscura con la punta de arriba clara; 144–192
+  triángulos en la capa de la fruta.
+
+  ![](../art/vegetacion/ww_bayas_cupula.png)
 - **Tala entre anillos** (`TreeCutter.trunkAt`, `recursos.md` §5.11): el
   tronco del pino tiene anillos cada 0,5 u (0,65 a escala 1,3) y la
   banda de búsqueda es ±1,2·r; un corte entre dos anillos no encontraba

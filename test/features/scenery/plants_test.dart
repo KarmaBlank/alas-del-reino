@@ -596,6 +596,24 @@ void main() {
       }
     });
 
+    test('mata de bayas: la misma cúpula y su fruta asomada en la superficie (§3.15)', () {
+      final p = buildPlant(PlantKind.berryBush, config.seed, 0);
+      expect(p.berries, isTrue);
+      final f = p.berryMesh!;
+      // 6–8 racimos de 3 bayas de 8 triángulos.
+      expect(f.triangleCount, inInclusiveRange(6 * 24, 8 * 24));
+      // Sobre la cúpula: a 0,9–1,1 de su radio desde el centro (en
+      // unidades de la elipse), nada por debajo del ecuador bajo.
+      final h = measurePlant(PlantKind.berryBush, config.seed, 0).height * wwBushScale;
+      for (var i = 0; i < f.vertexCount; i++) {
+        final x = f.positions[i * 3] / (0.5 * h);
+        final y = (f.positions[i * 3 + 1] - 0.46 * h) / (0.48 * h);
+        final z = f.positions[i * 3 + 2] / (0.5 * h);
+        expect(math.sqrt(x * x + y * y + z * z), inInclusiveRange(0.85, 1.15));
+        expect(y, greaterThan(-0.3));
+      }
+    });
+
     test('el recorte deja entera la geometría sólida de hojas', () {
       for (final k in [PlantKind.pine, PlantKind.oak]) {
         final m = buildPlant(k, config.seed, 0).lod1;

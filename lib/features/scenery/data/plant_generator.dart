@@ -159,8 +159,8 @@ PlantVariant buildPlant(PlantKind kind, int seed, int variant) {
   if (kind == PlantKind.roundBush && rosetteBushInGame) {
     return _rosetteBush(spec, seed, variant);
   }
-  if (kind == PlantKind.roundBush) {
-    return _rosetteBush(spec, seed, variant, oakStyle: true);
+  if (kind == PlantKind.roundBush || kind == PlantKind.berryBush) {
+    return _rosetteBush(spec, seed, variant, oakStyle: true, kind: kind);
   }
   return _Grower(kind, spec, rng, seed ^ (kind.index << 8) ^ variant).grow();
 }
@@ -301,7 +301,10 @@ const rosetteBushInGame = false;
 /// [oakStyle]: la mata en el lenguaje del roble simplificado (§3.15): las
 /// matas del atlas del roble, pocas y grandes, con sus colores, sobre el
 /// mismo núcleo oscuro. Va en la capa de las matas (atlas de la escena).
-PlantVariant _rosetteBush(_Spec s, int seed, int variant, {bool oakStyle = false}) {
+/// [kind]: la de bayas lleva además su fruta sobre la cúpula
+/// (`buildDomeBerries`, `recursos.md` §5.7.1).
+PlantVariant _rosetteBush(_Spec s, int seed, int variant,
+    {bool oakStyle = false, PlantKind kind = PlantKind.roundBush}) {
   final b = oakStyle
       ? buildRosetteBush(seed * 613 + variant,
           // Una cúpula (la de WW): más grande que la mata de la ficha, con
@@ -320,8 +323,9 @@ PlantVariant _rosetteBush(_Spec s, int seed, int variant, {bool oakStyle = false
           core: Vector3(0.32, 0.5, 0.27))
       : buildRosetteBush(seed * 613 + variant, height: s.height);
   final (center, radius) = _Grower._bounds(b.lod0);
+  final berries = kind == PlantKind.berryBush;
   return PlantVariant(
-    kind: PlantKind.roundBush,
+    kind: kind,
     lod0: b.lod0,
     lod1: b.lod1,
     height: s.height,
@@ -330,7 +334,11 @@ PlantVariant _rosetteBush(_Spec s, int seed, int variant, {bool oakStyle = false
     crownRadii: s.crownRadii,
     boundsCenter: center,
     boundsRadius: radius + 0.3 * s.height,
-    berries: false,
+    berries: berries,
+    berryMesh: berries
+        ? buildDomeBerries(seed * 613 + variant,
+            height: oakStyle ? s.height * wwBushScale : s.height)
+        : null,
   );
 }
 
