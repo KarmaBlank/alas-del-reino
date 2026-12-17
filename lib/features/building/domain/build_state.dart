@@ -664,6 +664,9 @@ class BuildState {
           born: now,
           free: c['l'] == true,
           tilt: _tilt(c['n']),
+          mask: WallHoles.why(c['o'] as String, _int(c['m'] ?? 0)) == null
+              ? _int(c['m'] ?? 0)
+              : 0,
         );
         pieces[p.id] = p;
         _bump(p.id);
@@ -686,7 +689,8 @@ class BuildState {
         final pending = Scaffold.parse(c['p']);
         if (bases.containsKey(_int(c['b'])) && pending.isNotEmpty) {
           scaffolds[id] = Scaffold(id, _int(c['b']),
-              (c['nombre'] as String?) ?? 'Plano', pending);
+              (c['nombre'] as String?) ?? 'Plano', pending,
+              masks: Scaffold.parseMasks(c['p']));
         }
         _bump(id);
       case 'andamio':

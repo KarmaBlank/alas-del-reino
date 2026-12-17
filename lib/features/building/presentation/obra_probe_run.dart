@@ -12,7 +12,9 @@ part of 'building_controller.dart';
 /// vistas de v3 (`construccion_v3.md` §11): `v3_pilares` (una casa sobre
 /// pilares), `v3_balcon` (un balcón de 3 celdas), `v3_techo45` (techo
 /// de 45° con cumbrera y paredes diagonales) y `v3_ventanas` (una pared
-/// de cada material con huecos abiertos), con lo medido en `v3.txt`.
+/// de cada material con huecos abiertos) y `v3_copia` (esas paredes
+/// elegidas con doble clic, copiadas y pegadas al lado), con lo medido en
+/// `v3.txt`.
 class _ObraProbeRun {
   _ObraProbeRun(this.c);
 
@@ -154,14 +156,20 @@ class _ObraProbeRun {
     'v3_balcon',
     'v3_techo45',
     'v3_ventanas',
+    'v3_copia',
   ];
   static final _v3Plans = [
     ObraProbe.pillarHouse,
     ObraProbe.balcony,
     ObraProbe.steepHouse,
     ObraProbe.holedWalls,
+    // v3_copia: lo que se copie de v3_ventanas (etapa 4, §7).
+    ObraProbe.holedWalls,
   ];
   int _v3 = 0;
+
+  /// Las piezas de v3_ventanas (para copiarlas en v3_copia).
+  List<int> _holedIds = [];
   final List<String> _v3Lines = [];
 
   /// Lleva al viajero a 13 u de la obra de prueba (la casa de pilares del
@@ -296,8 +304,28 @@ class _ObraProbeRun {
   }
 
   void _v3Build() {
-    final bp = _v3Plans[_v3];
+    var bp = _v3Plans[_v3];
+    String? copyNote;
+    if (_v3 == 4) {
+      // Etapa 4 (§7): doble clic en una pared de v3_ventanas (la obra
+      // entera por apoyo), Ctrl+C y pegar delante con Enter.
+      final first = _holedIds.where(c._state.pieces.containsKey).firstOrNull;
+      final p = first == null ? null : c._state.pieces[first];
+      final sup = p == null ? null : c._state.supportOf(p.base);
+      final whole = p == null ? <int>{} : (sup?.connected(p.id) ?? {p.id});
+      c._hammer._setSelection(whole);
+      final ok = c._hammer.copySelection();
+      final copied = c._hammer.clipboard;
+      copyNote = '  ${ok && copied != null ? 'BIEN' : 'FALLA'} copiar: '
+          '${whole.length} piezas elegidas (de ${_holedIds.length}), '
+          '${copied?.pieces.length ?? 0} en el plano, '
+          '${copied?.masks.length ?? 0} con huecos';
+      c._hammer.clearSelection();
+      c._hammer.plan = null;
+      if (copied != null) bp = copied;
+    }
     final why = c._hammer.buildPlanAhead(bp, search: true);
+    if (copyNote != null) _v3Lines.add(copyNote);
     final base = c._hammer.testBase;
     final b = base == null ? null : c._state.bases[base];
     final made = [
@@ -318,6 +346,17 @@ class _ObraProbeRun {
     _v3Lines.add('${loose == 0 ? 'BIEN' : 'FALLA'} $name: ${made.length} '
         'piezas, $loose sin apoyo (rumbo +${c._hammer.lastHeading * 45}°)');
     double gapOf(PieceRecord p) => p.h - c._terrainH(f, p.x, p.z);
+    if (_v3 == 4) {
+      // La copia trae los huecos de cada pared.
+      var same = 0;
+      for (final p in made) {
+        final m = ObraProbe.holeMasks[p.type];
+        if (m != null && p.mask == m) same++;
+      }
+      final want = ObraProbe.holeMasks.length;
+      _v3Lines.add('  ${same == want ? 'BIEN' : 'FALLA'} pegar: $same de '
+          '$want paredes con los mismos huecos que el original');
+    }
     if (_v3 == 3) {
       // Etapa 3 (§5): abre los huecos de cada pared por el pedido `hueco`.
       var done = 0;
@@ -338,6 +377,7 @@ class _ObraProbeRun {
             '${WallHoles.holes(m).toRadixString(2).padLeft(16, '0')}'
             '${WallHoles.glass(m) != 0 ? ' con vidrio' : ''}');
       }
+      _holedIds = [for (final p in made) p.id];
       final want = ObraProbe.holeMasks.length;
       _v3Lines.add('  ${done == want ? 'BIEN' : 'FALLA'} huecos: $done de '
           '$want paredes abiertas (${asked.join('; ')})');
@@ -422,7 +462,7 @@ class _ObraProbeRun {
     } else if (_v3 == 2) {
       // Arriba: el techo de 45°, la cumbrera, un hastial y las diagonales.
       _v3Aim(f, cx, cz, floor + 1.0, 5.4, 2.4, prefer);
-    } else if (_v3 == 3) {
+    } else if (_v3 >= 3) {
       // De frente a las paredes (del lado de los pisos), un poco arriba.
       _v3Aim(f, cx, cz, floor + 0.45, 4.2, 0.8, -math.pi / 2);
     }

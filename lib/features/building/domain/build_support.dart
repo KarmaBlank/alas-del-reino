@@ -43,6 +43,24 @@ class BuildSupport {
   /// Las piezas que conoce (para ponerse al día con un cambio).
   Iterable<int> get ids => _nodes.keys;
 
+  /// La construcción entera de [id] (`construccion_v3.md` §7): las piezas
+  /// unidas a ella por puntos de apoyo compartidos, ella incluida.
+  Set<int> connected(int id) {
+    final first = _nodes[id];
+    if (first == null) return {};
+    final seen = <int>{id};
+    final todo = [first];
+    while (todo.isNotEmpty) {
+      final n = todo.removeLast();
+      for (final k in n.points) {
+        for (final m in _at[k] ?? const <_Node>[]) {
+          if (seen.add(m.id)) todo.add(m);
+        }
+      }
+    }
+    return seen;
+  }
+
   void _index(_Node n) {
     _nodes[n.id] = n;
     for (final k in n.points) {

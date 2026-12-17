@@ -135,7 +135,10 @@ class _Hammer {
     final a = aim;
     _showPlan(view, a);
     _showCopyBox(view);
-    if (a == null || a.plan != null || a.pending != null) {
+    if (a == null ||
+        a.plan != null ||
+        a.pending != null ||
+        (selecting && plan == null)) {
       view.showGhost(null, null, false);
     } else {
       final rec = _record(a);
@@ -144,6 +147,7 @@ class _Hammer {
     }
     c.hint.value = _hint(a);
     _showHoleCell(view, a);
+    _showSelection(view);
     // X mantenida (o el clic medio): sigue abriendo o cerrando cuadros.
     if (_holePaint != null) {
       final held = HardwareKeyboard.instance.logicalKeysPressed
@@ -304,6 +308,16 @@ class _Hammer {
       );
 
   String _hint(_HammerAim? a) {
+    if (selecting && plan == null) {
+      final n = selected.length;
+      final what = n == 0
+          ? 'Clic  Elegir  ·  Ctrl+clic  Agregar  ·  Doble clic  Obra entera'
+          : '$n ${n == 1 ? 'pieza' : 'piezas'}  ·  Ctrl+C  Copiar  ·  '
+              'M  Mover  ·  Ctrl+S  Guardar  ·  Supr  Desarmar  ·  '
+              'Esc  Soltar';
+      final paste = clipboard == null ? '' : '  ·  Ctrl+V  Pegar';
+      return '$what$paste  ·  V  Construir';
+    }
     if (_corner != null) {
       return 'Ctrl+C  Otra esquina: guarda el plano  ·  Clic der.  Cancelar';
     }
@@ -705,6 +719,7 @@ class _Hammer {
   /// Clic izquierdo: coloca y empieza a pintar.
   bool primary() {
     if (!live) return false;
+    if (selecting && plan == null) return _selectClick();
     final a = aim;
     painting = true;
     _paintT = 0;
@@ -738,7 +753,10 @@ class _Hammer {
           'u': buildVecJson(a.foundAt!.normalized()),
         },
       'nombre': bp.name,
-      'p': [for (final p in a.plan!) Scaffold.row(p)],
+      'p': [
+        for (final (i, p) in a.plan!.indexed)
+          Scaffold.row(p, bp.masks[i] ?? 0),
+      ],
     });
     painting = false;
     // Se suelta el plano (§9.2): su fantasma tapaba el andamio recién
@@ -938,6 +956,7 @@ class _Hammer {
             j1: j,
             lo: hs.lo,
             hi: hs.hi,
+            masks: [for (final p in c._state.piecesOf(b.id)) p.mask],
           );
     if (bp == null) {
       c.camp.say('No hay piezas en esa caja');
@@ -980,6 +999,193 @@ class _Hammer {
       'cofres': {for (final e in plan.chests.entries) '${e.key}': e.value},
     });
     c.game.cameraKick(0.002, -0.012);
+  }
+
+  // ── Selección (`construccion_v3.md` §7) ────────────────────────────
+
+  /// La herramienta «seleccionar» (V).
+  bool selecting = false;
+
+  /// Las piezas elegidas (de una sola obra).
+  final Set<int> selected = {};
+
+  /// Lo último copiado (Ctrl+C con selección o M), para Ctrl+V.
+  Blueprint? clipboard;
+
+  int? _lastClickId;
+  double _lastClickAt = -10;
+  String? _selKey;
+
+  /// V: elegir o construir.
+  void toggleSelect() {
+    selecting = !selecting;
+    plan = null;
+    c.camp.say(selecting
+        ? 'Seleccionar: clic elige, Ctrl+clic agrega, doble clic la obra '
+            'entera'
+        : 'Construir');
+    c.revision.value++;
+  }
+
+  bool _selectClick() {
+    final p = aim?.piece;
+    final ctrl = HardwareKeyboard.instance.isControlPressed;
+    if (p == null) {
+      if (!ctrl && selected.isNotEmpty) _setSelection(const {});
+      return true;
+    }
+    // De una sola obra: lo de otra base empieza de nuevo.
+    final other = selected.isNotEmpty &&
+        c._state.pieces[selected.first]?.base != p.base;
+    final now = c._clock;
+    final twice = _lastClickId == p.id && now - _lastClickAt < 0.4;
+    _lastClickId = p.id;
+    _lastClickAt = now;
+    if (twice) {
+      final sup = c._state.supportOf(p.base);
+      _setSelection(sup?.connected(p.id) ?? {p.id});
+      _lastClickId = null;
+    } else if (ctrl && !other) {
+      final next = {...selected};
+      if (!next.remove(p.id)) next.add(p.id);
+      _setSelection(next);
+    } else {
+      _setSelection({p.id});
+    }
+    return true;
+  }
+
+  void _setSelection(Set<int> ids) {
+    final changed = {...selected, ...ids};
+    selected
+      ..clear()
+      ..addAll(ids);
+    c._refreshPieces(changed);
+  }
+
+  /// Esc: suelta la selección. true si había.
+  bool clearSelection() {
+    if (selected.isEmpty) return false;
+    _setSelection(const {});
+    return true;
+  }
+
+  List<PieceRecord> _selectedPieces() => [
+        for (final id in selected) ?c._state.pieces[id],
+      ];
+
+  Blueprint? _selectionPlan(String id, String name) =>
+      Blueprint.fromPieces(id, name, [
+        for (final p in _selectedPieces())
+          ((type: p.type, x: p.x, z: p.z, h: p.h, yaw: p.yaw), p.mask),
+      ]);
+
+  /// Ctrl+C con selección: el plano en la mano (y para Ctrl+V).
+  bool copySelection() {
+    final bp = _selectionPlan('copia', 'Copia');
+    if (bp == null) return false;
+    clipboard = bp;
+    plan = bp;
+    planTurn = 0;
+    c.camp.say('Copiaste ${bp.pieces.length} piezas: clic proyecta, R gira');
+    c.revision.value++;
+    return true;
+  }
+
+  /// Ctrl+V: lo copiado, otra vez en la mano.
+  bool paste() {
+    final bp = clipboard;
+    if (!live || bp == null) return false;
+    plan = bp;
+    c.camp.say('Pegar: clic proyecta, R gira, clic der. suelta');
+    c.revision.value++;
+    return true;
+  }
+
+  /// Ctrl+S: guarda la selección como plano propio.
+  bool saveSelection() {
+    final bp = _selectionPlan('propio_${DateTime.now().millisecondsSinceEpoch}',
+        'Plano ${c.myPlans.length + 1}');
+    if (bp == null) return false;
+    c.addPlan(bp);
+    return true;
+  }
+
+  /// M: copia, desarma lo elegido (devuelve todo) y deja el fantasma.
+  bool moveSelection() {
+    if (selected.isEmpty) return false;
+    final bp = _selectionPlan('copia', 'Copia');
+    if (bp == null) return false;
+    final left = _dismantleSelection();
+    if (left > 0) {
+      c.camp.say('No se pudo mover: $left piezas no se desarman');
+      return true;
+    }
+    clipboard = bp;
+    plan = bp;
+    planTurn = 0;
+    c.camp.say('Moviendo ${bp.pieces.length} piezas: clic proyecta');
+    c.revision.value++;
+    return true;
+  }
+
+  /// Supr con selección: la desarma de arriba hacia abajo.
+  bool deleteSelection() {
+    if (selected.isEmpty) return false;
+    final n = selected.length;
+    final left = _dismantleSelection();
+    c.camp.say(left == 0
+        ? 'Desarmaste $n piezas'
+        : 'Desarmaste ${n - left}; $left no se pueden quitar');
+    return true;
+  }
+
+  /// Desarma lo elegido, de arriba hacia abajo y en varias vueltas (lo
+  /// que sostiene a otra elegida sale después). Devuelve cuántas quedan.
+  int _dismantleSelection() {
+    var todo = _selectedPieces()..sort((a, b) => b.h.compareTo(a.h));
+    for (var pass = 0; pass < 6 && todo.isNotEmpty; pass++) {
+      final next = <PieceRecord>[];
+      for (final p in todo) {
+        final why = c._state.dismantleGuard?.call(p) ??
+            (!(c._state.chests[p.id]?.isEmpty ?? true)
+                ? 'cofre'
+                : c._state.removalProblem(p.id));
+        if (why != null) {
+          next.add(p);
+          continue;
+        }
+        c._request({'k': 'desarmar', 'i': p.id});
+        if (c._state.pieces.containsKey(p.id)) next.add(p);
+      }
+      if (next.length == todo.length) break;
+      todo = next;
+    }
+    final gone = {
+      for (final id in selected)
+        if (!c._state.pieces.containsKey(id)) id,
+    };
+    _setSelection({...selected}..removeAll(gone));
+    return selected.length;
+  }
+
+  /// El contorno de lo elegido (cajas, como las del plano).
+  void _showSelection(BuildingView view) {
+    selected.removeWhere((id) => !c._state.pieces.containsKey(id));
+    final key = '${selected.length}:${c._state.revision}:'
+        '${selected.isEmpty ? 0 : selected.reduce((a, b) => a ^ (b * 31))}';
+    if (key == _selKey) return;
+    _selKey = key;
+    final parts = <MeshArrays>[];
+    for (final p in _selectedPieces().take(300)) {
+      final b = c._state.bases[p.base];
+      if (b == null) continue;
+      final box = PieceRecords.aimBox(p.def);
+      parts.add(PlanMeshes.moved(PlanMeshes.selectionBox(box.$1, box.$2),
+          PieceRecords.matrix(b, p)));
+    }
+    view.setPlanMesh('seleccion', parts.isEmpty ? null : PlanMeshes.join(parts),
+        look: PlanLook.copyBox);
   }
 
   // ── Huecos en las paredes (`construccion_v3.md` §5) ────────────────

@@ -1323,6 +1323,25 @@ class _WorldPageState extends State<WorldPage> {
       setState(() => _devTools = false);
       return KeyEventResult.handled;
     }
+    // Con el martillo en la mano, V (seleccionar) y Ctrl+C/V/S van a la
+    // obra antes que la compañera y que agacharse (`construccion_v3.md`
+    // §7).
+    if (event is KeyDownEvent &&
+        !_showStart &&
+        _building.building &&
+        (event.logicalKey == LogicalKeyboardKey.keyV ||
+            (HardwareKeyboard.instance.isControlPressed &&
+                (event.logicalKey == LogicalKeyboardKey.keyC ||
+                    event.logicalKey == LogicalKeyboardKey.keyS))) &&
+        _onBuildKey(
+            event.logicalKey, HardwareKeyboard.instance.isShiftPressed)) {
+      return KeyEventResult.handled;
+    }
+    if (event is KeyUpEvent &&
+        _building.building &&
+        event.logicalKey == LogicalKeyboardKey.keyV) {
+      return KeyEventResult.handled;
+    }
     // H se mantiene para vincularse (`criaturas.md` §6.3).
     if (event.logicalKey == LogicalKeyboardKey.keyH && !_showStart) {
       if (event is KeyDownEvent) _creatures.setBondHeld(true);

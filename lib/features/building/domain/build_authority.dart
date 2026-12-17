@@ -436,9 +436,16 @@ class BuildAuthority {
     final stack = Pieces.of(req['o'] as String? ?? '')?.use == PieceUse.chest
         ? state.chestStackAt(base, x, z)
         : null;
+    // La pendiente de un andamio lleva sus huecos (§5 v3).
+    final ref = req['a'];
+    final mask = ref is List && ref.length == 2
+        ? state.scaffolds[_int(ref[0])]?.masks[_int(ref[1])] ?? 0
+        : _int(req['m'] ?? 0);
     emit({
       'k': 'construida',
       'i': _newId(),
+      if (mask != 0 && WallHoles.why(req['o'] as String? ?? '', mask) == null)
+        'm': mask,
       'b': base,
       'o': req['o'],
       'x': stack?.x ?? x,

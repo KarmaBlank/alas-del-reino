@@ -310,6 +310,31 @@ modo agrega la **selección**:
   con `"v":3`; los de v2 se leen igual.
 - Coop: pegar o mover es proyectar un andamio (`proyectado`) y, si se
   quitó algo, `desarmada` por pieza, como hoy.
+- **Cómo quedó (etapa 4, 2026-12-17):**
+  - V cambia entre construir y seleccionar con el martillo en la mano
+    (a pie o con B). Seleccionando no hay fantasma de pieza; la ayuda
+    dice qué hace cada tecla y cuántas piezas hay elegidas.
+  - Clic elige, Ctrl+clic agrega o quita, doble clic (< 0,4 s) elige la
+    obra entera: `BuildSupport.connected`, las piezas que comparten un
+    punto de apoyo, encadenadas. La selección es de una sola obra.
+  - Lo elegido se ve con tinte claro y azulado (el color del registro de
+    instancia, como las faroles) y una caja dorada por pieza (hasta 300).
+  - Ctrl+C con selección deja la copia en la mano y la guarda para
+    Ctrl+V; sin selección sigue el Ctrl+C por esquinas de v2. M copia y
+    desarma lo elegido (de arriba hacia abajo, en hasta 6 vueltas por si
+    una pieza sostiene a otra elegida; si algo no sale, no mueve). Supr
+    desarma lo elegido; sin selección, el andamio como antes. Ctrl+S lo
+    guarda como plano propio. Esc suelta.
+  - **Arrastrar una caja en pantalla no está**: la obra entera (doble
+    clic), Ctrl+clic y el Ctrl+C por esquinas cubren lo mismo sin
+    proyectar a pantalla. Queda para después si hace falta.
+  - Los huecos viajan en el plano: `Blueprint.masks` (índice → máscara),
+    la 6.ª columna de cada fila al guardar (`"v":3`) y en el pedido
+    `proyectar`; `Scaffold.masks`; `construida` lleva `m` desde la
+    pendiente. Una máscara que no vale se descarta al leer.
+  - Arreglo de paso: la C (agacharse) y la V (compañera) se comían
+    Ctrl+C y V antes de llegar al martillo; con el martillo en la mano
+    ahora van primero a la obra.
 
 ## 8. Plantillas (planos del juego y pueblos)
 
@@ -436,7 +461,12 @@ FPS y memoria medidos, commit en la rama `obra-v3`.
    la rechaza el anfitrión y cuántas variantes hay en la vista.
 4. **Modo construcción.** Selección (pieza, caja, construcción entera),
    copiar, pegar, mover, guardar, quitar la selección. Foto: una casa
-   copiada y pegada.
+   copiada y pegada. **Hecha (2026-12-17)**, sin la caja arrastrada;
+   ver «Cómo quedó» en §7. `--prueba-obra` agrega la vista `v3_copia`:
+   elige con doble clic las paredes de `v3_ventanas` (la obra entera),
+   las copia y las pega al lado con Enter; `v3.txt` anota cuántas
+   piezas se eligieron y copiaron y cuántas paredes pegadas tienen los
+   mismos huecos.
 5. **Plantillas y migración.** Planos del juego y pueblos con el kit;
    migración de bloques al cofre de devolución. Foto: los 6 planos y una
    aldea.

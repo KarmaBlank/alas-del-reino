@@ -766,6 +766,21 @@ class BuildingController implements ChestHost {
     }
     if (!_hammer.live) return false;
     switch (key) {
+      // Selección (`construccion_v3.md` §7).
+      case LogicalKeyboardKey.keyV when ctrl:
+        return _hammer.paste();
+      case LogicalKeyboardKey.keyV:
+        _hammer.toggleSelect();
+      case LogicalKeyboardKey.keyS when ctrl:
+        return _hammer.saveSelection();
+      case LogicalKeyboardKey.keyM when _hammer.selected.isNotEmpty:
+        return _hammer.moveSelection();
+      case LogicalKeyboardKey.escape when _hammer.selected.isNotEmpty:
+        return _hammer.clearSelection();
+      case LogicalKeyboardKey.delete when _hammer.selected.isNotEmpty:
+        return _hammer.deleteSelection();
+      case LogicalKeyboardKey.keyC when ctrl && _hammer.selected.isNotEmpty:
+        return _hammer.copySelection();
       case LogicalKeyboardKey.keyC when ctrl:
         return _hammer.copyCorner();
       case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
@@ -1830,6 +1845,16 @@ class BuildingController implements ChestHost {
     return f.toLocal(d * game.flightWorld.floorRadius(d)).h;
   }
 
+  /// Vuelve a poner las piezas [ids] (cambió su tinte de selección).
+  void _refreshPieces(Iterable<int> ids) {
+    final v = _view;
+    if (v == null) return;
+    for (final id in ids) {
+      final s = _shown[id];
+      if (s != null && s.dying < 0) _put(v, s);
+    }
+  }
+
   void _put(BuildingView v, _Shown s) {
     final b = _state.bases[s.base];
     if (b == null) {
@@ -1847,6 +1872,12 @@ class BuildingController implements ChestHost {
       s.piece,
       scale: scale,
     );
+    // Lo elegido (`construccion_v3.md` §7): un tinte claro y azulado.
+    if (_hammer.selected.contains(s.piece.id)) {
+      rec[20] = 1.25;
+      rec[21] = 1.35;
+      rec[22] = 1.6;
+    }
     if (s.piece.def.use == PieceUse.lantern) {
       s.lit = _nightLit && _lightHelp(s.base);
       final k = _nightLit ? (s.lit ? 1.5 : 1.2) : 1.0;

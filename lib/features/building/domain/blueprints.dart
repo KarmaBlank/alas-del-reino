@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'base_grid.dart';
 import 'build_grid.dart';
 import 'pieces.dart';
+import 'wall_holes.dart';
 
 /// Una pieza de un plano: tipo y dónde va, en el marco de la base y
 /// relativa a la esquina del plano (`construccion.md` §9).
@@ -12,7 +13,12 @@ typedef PlanPiece = ({String type, double x, double z, double h, double yaw});
 /// arma [Blueprints]; los del jugador salen de una caja de su obra
 /// ([Blueprint.capture]). Dart puro.
 class Blueprint {
-  const Blueprint(this.id, this.name, this.width, this.depth, this.pieces);
+  const Blueprint(this.id, this.name, this.width, this.depth, this.pieces,
+      {this.masks = const {}});
+
+  /// Los huecos de las paredes editables (`construccion_v3.md` §5): índice
+  /// en [pieces] → máscara. [placed] y el asiento conservan el orden.
+  final Map<int, int> masks;
 
   final String id, name;
 
@@ -52,14 +58,13 @@ class Blueprint {
       quarter.isOdd ? (depth, width) : (width, depth);
 
   Map<String, Object?> toJson() => {
-        'v': 2,
+        'v': 3,
         'id': id,
         'nombre': name,
         'w': width,
         'd': depth,
         'p': [
-          for (final p in pieces)
-            [p.type, _r(p.x), _r(p.z), _r(p.h), _r(p.yaw)],
+          for (final (i, p) in pieces.indexed) Scaffold.row(p, masks[i] ?? 0),
         ],
       };
 
@@ -70,10 +75,13 @@ class Blueprint {
     // Uno guardado antes de la escala ×1,75 (§3.1) crece al leerlo.
     final k = _d(m['v']) >= 2 ? 1.0 : BaseRules.scale;
     final out = <PlanPiece>[];
+    final masks = <int, int>{};
     for (final e in list.take(maxPieces)) {
       if (e is! List || e.length < 5) continue;
       final t = e[0];
       if (t is! String || Pieces.of(t) == null) continue;
+      final mask = Scaffold.maskOf(t, e);
+      if (mask != 0) masks[out.length] = mask;
       out.add((
         type: t,
         x: _d(e[1]) * k,
@@ -89,6 +97,7 @@ class Blueprint {
       ((m['w'] as num?) ?? 1).toInt(),
       ((m['d'] as num?) ?? 1).toInt(),
       out,
+      masks: masks,
     );
   }
 
@@ -106,6 +115,7 @@ class Blueprint {
     required int j1,
     required double lo,
     required double hi,
+    List<int> masks = const [],
   }) {
     const c = BaseRules.cell;
     final ia = math.min(i0, i1), ib = math.max(i0, i1);
@@ -113,9 +123,11 @@ class Blueprint {
     final x0 = ia * c, z0 = ja * c;
     final level0 = BuildGrid.groundLevel(lo + 0.06) * BuildGrid.level;
     final out = <PlanPiece>[];
-    for (final p in pieces) {
+    final kept = <int, int>{};
+    for (final (k, p) in pieces.indexed) {
       if (!_inBox(p, i0, j0, i1, j1)) continue;
       if (p.h < lo - 0.3 || p.h > hi + 0.3) continue;
+      if (k < masks.length && masks[k] != 0) kept[out.length] = masks[k];
       // Las de borde de la orilla de afuera entran (cierran la caja).
       out.add((
         type: p.type,
@@ -127,7 +139,43 @@ class Blueprint {
       if (out.length >= maxPieces) break;
     }
     if (out.isEmpty) return null;
-    return Blueprint(id, name, ib - ia + 1, jb - ja + 1, out);
+    return Blueprint(id, name, ib - ia + 1, jb - ja + 1, out, masks: kept);
+  }
+
+  /// Un plano con las piezas elegidas [picked] (pieza y máscara de
+  /// huecos; `construccion_v3.md` §7): relativo a la esquina de la celda
+  /// más baja y al nivel de la más baja. null si no hay piezas.
+  static Blueprint? fromPieces(
+      String id, String name, List<(PlanPiece, int)> picked) {
+    if (picked.isEmpty) return null;
+    const c = BaseRules.cell, e = 1e-4;
+    var minX = double.infinity, minZ = double.infinity;
+    var maxX = -double.infinity, maxZ = -double.infinity;
+    var lo = double.infinity;
+    for (final (p, _) in picked) {
+      minX = math.min(minX, p.x);
+      minZ = math.min(minZ, p.z);
+      maxX = math.max(maxX, p.x);
+      maxZ = math.max(maxZ, p.z);
+      lo = math.min(lo, p.h);
+    }
+    final i0 = (minX / c + e).floor(), j0 = (minZ / c + e).floor();
+    final w = math.max(1, (maxX / c - e).ceil() - i0);
+    final d = math.max(1, (maxZ / c - e).ceil() - j0);
+    final level0 = BuildGrid.groundLevel(lo + 0.06) * BuildGrid.level;
+    final out = <PlanPiece>[];
+    final masks = <int, int>{};
+    for (final (p, m) in picked.take(maxPieces)) {
+      if (m != 0) masks[out.length] = m;
+      out.add((
+        type: p.type,
+        x: p.x - i0 * c,
+        z: p.z - j0 * c,
+        h: p.h - level0,
+        yaw: p.yaw,
+      ));
+    }
+    return Blueprint(id, name, w, d, out, masks: masks);
   }
 
   /// ¿Cae [p] en la huella de celdas entre (i0, j0) y (i1, j1)? Las de
@@ -462,7 +510,12 @@ abstract final class PlanAnchor {
 /// obra. Se guarda con el mundo; cada pendiente se construye sola (y sale
 /// de aquí) o se quita el andamio entero.
 class Scaffold {
-  Scaffold(this.id, this.base, this.name, this.pending);
+  Scaffold(this.id, this.base, this.name, this.pending,
+      {Map<int, int>? masks})
+      : masks = masks ?? {};
+
+  /// Los huecos de las pendientes que son paredes editables (§5 v3).
+  final Map<int, int> masks;
 
   final int id, base;
   final String name;
@@ -485,15 +538,40 @@ class Scaffold {
     return out;
   }
 
-  /// Una pieza como lista para los mensajes y el guardado.
-  static List<Object> row(PlanPiece p) =>
-      [p.type, _r(p.x), _r(p.z), _r(p.h), _r(p.yaw)];
+  /// Una pieza como lista para los mensajes y el guardado; con huecos,
+  /// la máscara de 6.º (`construccion_v3.md` §5).
+  static List<Object> row(PlanPiece p, [int mask = 0]) =>
+      [p.type, _r(p.x), _r(p.z), _r(p.h), _r(p.yaw), if (mask != 0) mask];
+
+  /// La máscara de huecos de una fila (0 si no tiene o no vale).
+  static int maskOf(String type, List e) {
+    if (e.length < 6 || e[5] is! num) return 0;
+    final m = (e[5] as num).toInt();
+    return WallHoles.why(type, m) == null ? m : 0;
+  }
+
+  /// Las máscaras de una lista de filas, por índice.
+  static Map<int, int> parseMasks(Object? list) {
+    final out = <int, int>{};
+    if (list is! List) return out;
+    var k = 0;
+    for (final e in list.take(Blueprint.maxPieces)) {
+      final i = k++;
+      if (e is! List || e.isEmpty || e[0] is! String) continue;
+      final m = maskOf(e[0] as String, e);
+      if (m != 0) out[i] = m;
+    }
+    return out;
+  }
 
   Map<String, Object?> toJson() => {
         'i': id,
         'b': base,
         'nombre': name,
-        'p': {for (final e in pending.entries) '${e.key}': row(e.value)},
+        'p': {
+          for (final e in pending.entries)
+            '${e.key}': row(e.value, masks[e.key] ?? 0),
+        },
       };
 
   static Scaffold? fromJson(Object? m) {
@@ -501,14 +579,20 @@ class Scaffold {
     final rows = m['p'];
     if (rows is! Map) return null;
     final pending = <int, PlanPiece>{};
+    final masks = <int, int>{};
     for (final e in rows.entries) {
       final i = int.tryParse('${e.key}');
       final one = parse([e.value]);
-      if (i != null && one.isNotEmpty) pending[i] = one.values.first;
+      if (i != null && one.isNotEmpty) {
+        pending[i] = one.values.first;
+        final mk = parseMasks([e.value]);
+        if (mk.isNotEmpty) masks[i] = mk.values.first;
+      }
     }
     if (pending.isEmpty) return null;
     return Scaffold(((m['i'] as num?) ?? 0).toInt(),
-        ((m['b'] as num?) ?? 0).toInt(), '${m['nombre'] ?? 'Plano'}', pending);
+        ((m['b'] as num?) ?? 0).toInt(), '${m['nombre'] ?? 'Plano'}', pending,
+        masks: masks);
   }
 }
 
