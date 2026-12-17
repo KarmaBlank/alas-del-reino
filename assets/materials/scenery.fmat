@@ -115,7 +115,8 @@ material {
     // Cobertura del fundido (regla de `lod_fade.glsl`).
     { type: float, name: coverage },
     { type: vec4, name: rock_look },
-    { type: vec3, name: rock_moss },
+    // rgb el musgo; w = −alto de la piedra (u; 0 si no se sabe).
+    { type: vec4, name: rock_moss },
     // Esquina y recorte de las tarjetas de hojas.
     { type: vec2, name: leaf_uv },
     // Planos del roble: la normal del plano (mundo; 0 si no es plano), de
@@ -214,7 +215,7 @@ vertex {
     }
     coverage = c;
     rock_look = instance_look;
-    rock_moss = instance_moss.rgb;
+    rock_moss = instance_moss;
     leaf_uv = vertex.uv;
     card_n = vec3(0.0);
     base_h = max(vertex.position.y, 0.0) * length(vertex.model_transform[1].xyz);
@@ -782,19 +783,45 @@ fragment {
       albedo = vc.rgb * (0.95 + 0.1 * CarpetNoise(q * 0.35, 4096.0));
       float up_f = dot(flat_n, up_here);
       float patchy = CarpetNoise(q * 0.9 + vec3(7.7), 4096.0) - 0.5;
-      float th = 0.97 - 0.3 * rock_look.a;
-      float m = smoothstep(th - 0.02, th + 0.02, up_f + patchy * 0.25) *
-          step(0.01, rock_look.a);
-      // Pasto encima (`scenery_v2.md` §20.7): a = 1 + k marca la piedra;
-      // solo un parche irregular de la cara de arriba (k: cuánto), con
-      // la orilla neta como el musgo.
-      if (rock_look.a > 1.0) {
-        float k = rock_look.a - 1.0;
-        float blob = CarpetNoise(q * 1.3 + vec3(3.1, 0.7, 5.3), 4096.0) +
-            patchy * 0.3;
-        m = step(0.88, up_f) * step(0.68 - 0.3 * k, blob);
+      float rock_h = -rock_moss.w;
+      vec3 moss_c = rock_moss.rgb * 0.8;
+      if (rock_h > 0.01) {
+        // Gorro de musgo WW (§3.15 de vegetacion_matematica.md): cubre la
+        // coronilla y baja por los lados con la orilla ondulada y neta,
+        // por la altura sobre la base y la normal redonda (no por cara:
+        // eso daba un polígono suelto). Bajo la orilla, un labio oscuro
+        // (la sombra del musgo); adentro, el musgo más claro que en la
+        // orilla.
+        float hr = clamp(base_h / rock_h, 0.0, 1.0);
+        float up_r = dot(normalize(round_n), up_here);
+        float s = 0.65 * hr + 0.35 * up_r;
+        float wave = (CarpetNoise(q * 0.35 + vec3(1.3), 4096.0) - 0.5) * 0.22 +
+            patchy * 0.1;
+        float a = rock_look.a;
+        // Pasto encima (`scenery_v2.md` §20.7, a = 1 + k): poquito, solo
+        // la coronilla.
+        float th = a > 1.0 ? 0.9 - 0.25 * (a - 1.0) : 0.98 - 0.5 * a;
+        float sw = s + wave;
+        float m = smoothstep(th - 0.012, th + 0.012, sw) * step(0.01, a);
+        float lip = smoothstep(th - 0.08, th - 0.03, sw) * (1.0 - m) *
+            step(0.01, a);
+        albedo *= 1.0 - 0.3 * lip;
+        vec3 inner = moss_c * vec3(1.3, 1.28, 1.0);
+        moss_c = mix(moss_c, inner, smoothstep(th + 0.05, th + 0.16, sw));
+        albedo = mix(albedo, moss_c, m);
+      } else {
+        // Sin alto (piedras rotas, `rock_break`): el musgo por cara.
+        float th = 0.97 - 0.3 * rock_look.a;
+        float m = smoothstep(th - 0.02, th + 0.02, up_f + patchy * 0.25) *
+            step(0.01, rock_look.a);
+        if (rock_look.a > 1.0) {
+          float k = rock_look.a - 1.0;
+          float blob = CarpetNoise(q * 1.3 + vec3(3.1, 0.7, 5.3), 4096.0) +
+              patchy * 0.3;
+          m = step(0.88, up_f) * step(0.68 - 0.3 * k, blob);
+        }
+        albedo = mix(albedo, moss_c, m);
       }
-      albedo = mix(albedo, rock_moss * 0.8, m);
     } else {
       albedo = Bark(vc.rgb, pattern_position, up_here);
       g_bark = 1.0;

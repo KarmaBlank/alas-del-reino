@@ -81,8 +81,14 @@ import 'rock_variants.dart';
     ])
     // Color de piedra cálido (§20): gris tibio a ocre según el bioma.
     ..addAll([stone.x, stone.y, stone.z, mossAmount])
-    // Las piedras no se mecen con el viento (w = 0).
-    ..addAll([moss.color.x, moss.color.y, moss.color.z, 0])
+    // Las piedras no se mecen con el viento: w = −alto de la piedra (u),
+    // para el gorro de musgo (§3.15 de vegetacion_matematica.md).
+    ..addAll([
+      moss.color.x,
+      moss.color.y,
+      moss.color.z,
+      -rockVariantHeight(seed0, variant) * width,
+    ])
     ..addAll([
       variant.toDouble(),
       rockVariantHeight(seed0, variant) * width,

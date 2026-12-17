@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -28,7 +29,10 @@ class GrassTilesRenderer {
     material.parameters
       ..setVec3('wind', CloudField.wind)
       ..setFloat('ground_radius', config.radius)
-      ..setFloat('far_end', grassTileRings.far - 1.5);
+      ..setFloat('far_end', grassTileRings.far - 1.5)
+      // Prueba del pasto WW (§3.15 de vegetacion_matematica.md).
+      ..setFloat('pasto_ww',
+          Platform.environment['ALAS_PASTO_WW'] == '1' ? 1 : 0);
     final quadSize =
         config.radius * (math.pi / 2) / (1 << config.maxLevel) /
             config.patchResolution;

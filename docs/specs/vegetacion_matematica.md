@@ -921,8 +921,25 @@ Costo medido en el render aparte (mismo encuadre):
 
 ![](../art/vegetacion/ww_roble_prototipo.png)
 
-Sin referencia de Outset (no se baja). Falta la foto en el juego. Si el dueño lo elige, se prende
-el interruptor y el tope de LOD1 del roble pasa a 800.
+**Cancelado (2026-12-17).** El dueño vio las dos versiones del roble WW
+(frondas y cúpulas): «son peores que los que teníamos». Queda el roble de
+planos del juego tal cual; `wwOakInGame` queda en false y no se trabaja
+más en el roble WW.
+
+**Gorro de musgo y pasto WW (2026-12-17).**
+- **Musgo (prendido):** las piedras llevan su alto en la w del color del
+  musgo (negativo). Con él, `scenery.fmat` pinta un gorro que cubre la
+  coronilla y baja por los lados, por la altura sobre la base (65 %) y la
+  normal redonda (35 %), no por cara: por cara salía un polígono suelto.
+  - La orilla es ondulada y neta, con un labio oscuro debajo (la sombra
+    del musgo) y el centro más claro.
+  - Las piedras rotas (sin alto) siguen con el musgo por cara.
+- **Pasto WW (apagado, `ALAS_PASTO_WW=1`):** briznas en abanico, más
+  cortas (0,8) y anchas (2,4), punta lima y base verde honda.
+  - Flores: la malla trae el doble (`grassFlowerShare` 0,1). El pasto de
+    siempre usa la mitad; el WW las muestra todas, en manchones donde la
+    mata es tupida.
+  - Lo decide el dueño con la foto lado a lado.
 
 ## 4. Presupuesto y parámetros por calidad — Borrador
 

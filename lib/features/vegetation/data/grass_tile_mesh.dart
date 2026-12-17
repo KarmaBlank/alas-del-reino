@@ -34,6 +34,10 @@ class GrassTileMesh {
   int get vertexCount => positions.length ~/ 3;
 }
 
+/// Qué parte de las matas lleva flor en la malla (la mitad se ve en el
+/// prado de siempre).
+const grassFlowerShare = 0.1;
+
 /// Arma la tesela con las matas de rango menor a [maxRank] (1 = todas).
 /// Las tres versiones (completa, media, rala) salen de la misma lista de
 /// matas, así una mata es la misma en las tres y no salta al cambiar.
@@ -120,18 +124,21 @@ GrassTileMesh buildGrassTileMesh({
       idx.addAll([v0, v0 + 1, v0 + 2, v0 + 1, v0, v0 + 2]);
     }
 
-    // Flores mezcladas, pocas: un centro y 5 pétalos en copa.
-    if (flowerRoll < 0.05) {
+    // Flores mezcladas, pocas: un centro y 5 pétalos en copa. La malla
+    // trae el 10 % de las matas con flor y la tirada en `radial`: el
+    // prado de siempre muestra solo las de tirada < 0,05 (las mismas de
+    // antes); el WW (§3.15), todas, en manchones (`grass_tiles.fmat`).
+    if (flowerRoll < grassFlowerShare) {
       final v0 = vertices;
       vertex(a, 1, b,
           angle: yaw, side: 0, keep: keep, tip: 1, rank: rank, tall: tall,
-          width: 0, lean: 0, radial: 0, height: 0,
+          width: 0, lean: 0, radial: flowerRoll, height: 0,
           flower: flowerKind.toDouble());
       for (var k = 0; k < 5; k++) {
         vertex(a, 2, b,
             angle: yaw + k * 2 * math.pi / 5, side: 0, keep: keep, tip: 1,
-            rank: rank, tall: tall, width: 0, lean: 0, radial: 0, height: 0,
-            flower: flowerKind.toDouble());
+            rank: rank, tall: tall, width: 0, lean: 0, radial: flowerRoll,
+            height: 0, flower: flowerKind.toDouble());
       }
       for (var k = 0; k < 5; k++) {
         final p = v0 + 1 + k, q = v0 + 1 + (k + 1) % 5;
