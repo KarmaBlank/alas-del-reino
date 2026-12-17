@@ -372,6 +372,11 @@ vertex {
       float half_w = (0.0045 + 0.003 * vertex.uv1.y) *
           (rank < 0.2 ? 1.5 : 1.0) * (1.0 + 1.5 * smoothstep(15.0, 45.0, dist)) *
           mix(1.0, 2.4, ww);
+      // ~30 % de las matas con la base 1,7–2× más ancha, mezcladas con las
+      // finas (`grass_v2.md`, «Hojas anchas y flores»): la tirada es por mata (su raíz), no por
+      // brizna.
+      float fat = fract(sin(dot(floor(ground * 7.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+      half_w *= fat < 0.3 ? 1.7 + fat : 1.0;
       float lean = h * (0.28 + 0.32 * vertex.tangent.x) * mix(1.0, 1.25, ww);
       highp vec3 base = ground + radial * (0.012 + 0.04 * vertex.tangent.y);
       highp vec3 top = base + up * (h * 0.94) + out_dir * lean;
@@ -397,7 +402,14 @@ vertex {
       // mata es tupida), como los campos de flores de WW.
       float roll = vertex.tangent.y;
       if (ww < 0.5) {
-        if (roll >= 0.05) scale = 0.0;
+        // Las de siempre (la mitad de la malla) en todo el prado, y la otra
+        // mitad en manchones grandes y suaves (`grass_v2.md`, «Hojas anchas y flores»): campos de
+        // flores aquí y allá, no parejo.
+        if (roll >= 0.05) {
+          float field = Clumps(ground * 0.12 + vec3(4.1, 0.0, 2.3)) +
+              0.35 * clump;
+          scale *= smoothstep(-0.05, 0.25, field);
+        }
       } else {
         scale *= smoothstep(0.05, 0.35, clump + 0.6 * (0.05 - roll) / 0.05 - 0.3);
       }
@@ -409,8 +421,10 @@ vertex {
         pos = center;
         color = kind_i == 0 ? vec3(0.95, 0.78, 0.2) : petal * 0.7;
       } else {
-        pos = center + radial * mix(0.01, 0.032, ww) + up * mix(0.005, 0.012, ww);
-        color = mix(petal, min(petal * 1.25, vec3(1.0)), ww);
+        // Pétalos algo más abiertos y vivos que antes (los rombos del pasto
+        // WW, a medias: `grass_v2.md`).
+        pos = center + radial * mix(0.016, 0.032, ww) + up * mix(0.008, 0.012, ww);
+        color = mix(min(petal * 1.12, vec3(1.0)), min(petal * 1.25, vec3(1.0)), ww);
       }
       bend = up;
       squash_h = h;

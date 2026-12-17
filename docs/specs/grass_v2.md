@@ -182,3 +182,25 @@ pozo y pegadas a sus paredes. La hierba solo nace sobre suelo real.
   por cuadro.
 - Prueba: `test/features/vegetation/grass_burial_test.dart`.
 
+
+## Hojas anchas y flores (2026-12-17)
+
+El dueño se queda con el pasto actual (no el WW) y pide dos retoques.
+Van en `grass_tiles.fmat`, sin cambiar la malla.
+- **Hojas anchas:** ~30 % de las matas tienen la base de sus briznas
+  1,7–2× más ancha, mezcladas con las finas. La tirada es por mata (un
+  hash de su raíz en celdas de 1/7 u), no por brizna.
+- **Más flores:** la malla ya traía el doble de flores
+  (`grassFlowerShare`). Antes se veía la mitad en todo el prado. Ahora
+  la otra mitad también sale, pero en manchones grandes y suaves (un
+  ruido de baja frecuencia más un poco del amontonamiento de las matas):
+  campos de flores aquí y allá, no parejo.
+- Los pétalos se abren un poco más (0,016 u en vez de 0,01) y son 12 %
+  más vivos (los rombos del pasto WW, a medias).
+- **Costo:** medido en la toma del bosque, calidad Media, 2 corridas
+  alternadas de cada uno (con una versión intermedia de los mismos
+  cambios, de umbrales más tímidos).
+  - GPU media: 6,07 y 6,75 ms antes; 6,71 y 6,36 ms después.
+  - Cuadro p95: 17,7 ms en los dos.
+  - La diferencia (+0,13 ms de media) está dentro del ruido entre
+    corridas de la misma compilación (~0,7 ms).
