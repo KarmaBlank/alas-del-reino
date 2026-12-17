@@ -243,12 +243,17 @@ class _ObraProbeRun {
       return;
     }
     final up = b.center.normalized();
+    final left = up.cross(ahead)..normalize();
+    // Cada vista en su lugar (antes techo45, ventanas y copia salían del
+    // mismo y quedaban pegadas: el doble clic las tomaba como una).
     final away = switch (k) {
       0 => -ahead,
-      1 => up.cross(ahead)..normalize(),
-      _ => ahead.cross(up)..normalize(),
+      1 => left,
+      2 => -left,
+      3 => (-left - ahead)..normalize(),
+      _ => (left - ahead)..normalize(),
     };
-    final spot = b.center + away * 13.0;
+    final spot = b.center + away * (k >= 3 ? 16.0 : 13.0);
     final d = spot.normalized();
     final foot = d * c.game.flightWorld.floorRadius(d);
     _put(foot);
@@ -256,6 +261,9 @@ class _ObraProbeRun {
     _eye = foot + d * 1.4;
     _look = foot + away * 6.0 + d * 0.2;
     c.game.zoom(0);
+    // Sin el martillo: su fantasma tapaba la foto de v3_ventanas (el
+    // balcón lo vuelve a tomar para su fantasma).
+    _emptyHand();
     _before
       ..clear()
       ..addAll([for (final p in c._state.pieces.values) p.id]);
@@ -371,7 +379,18 @@ class _ObraProbeRun {
       final first = _holedIds.where(c._state.pieces.containsKey).firstOrNull;
       final p = first == null ? null : c._state.pieces[first];
       final sup = p == null ? null : c._state.supportOf(p.base);
-      final whole = p == null ? <int>{} : (sup?.connected(p.id) ?? {p.id});
+      final clicked = p == null ? <int>{} : (sup?.connected(p.id) ?? {p.id});
+      // El doble clic elige la obra de v3_ventanas y nada más (antes se
+      // traía la casa del techo de 45° por los cimientos).
+      final mine = {
+        for (final id in _holedIds)
+          if (c._state.pieces.containsKey(id)) id,
+      };
+      final only = clicked.length == mine.length && clicked.containsAll(mine);
+      _v3Lines.add('  ${only ? 'BIEN' : 'FALLA'} doble clic: '
+          '${clicked.length} piezas (la obra tiene ${mine.length})');
+      // Se copia la obra de la prueba aunque el doble clic falle.
+      final whole = mine;
       // La caja arrastrada desde arriba sobre la misma huella elige lo
       // mismo.
       if (p != null && whole.isNotEmpty) {
@@ -848,6 +867,32 @@ class _ObraProbeRun {
             wall.h + 0.9);
         _look = at(wall.x + sx * 0.03, wall.z + sz * 0.03, wall.h + 0.3);
         _expect = (piece: wall, sx: sx, sz: sz);
+    }
+  }
+
+  /// La mano vacía: un lugar libre de la barra (si no hay, se pasa a la
+  /// mochila lo de uno que no sea el martillo).
+  void _emptyHand() {
+    final inv = c.inventory;
+    for (var i = 0; i < Inventory.hotbarSize; i++) {
+      if (inv.slots[i] == null) {
+        c.camp.select(i);
+        return;
+      }
+    }
+    int? free;
+    for (var i = Inventory.hotbarSize; i < inv.slots.length; i++) {
+      if (inv.slots[i] == null) {
+        free = i;
+        break;
+      }
+    }
+    if (free == null) return;
+    for (var i = Inventory.hotbarSize - 1; i >= 0; i--) {
+      if (inv.slots[i]?.id == BuildMaterials.martillo) continue;
+      c.camp.moveSlot(i, free);
+      c.camp.select(i);
+      return;
     }
   }
 

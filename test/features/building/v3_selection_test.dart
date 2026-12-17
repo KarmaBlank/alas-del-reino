@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:alas_del_reino/features/building/domain/blueprints.dart';
 import 'package:alas_del_reino/features/building/domain/build_authority.dart';
 import 'package:alas_del_reino/features/building/domain/build_grid.dart';
@@ -147,5 +149,40 @@ void main() {
     final s = BuildSupport([...house, ...shed], (_, _) => 0);
     expect(s.connected(house.last.id), {for (final p in house) p.id});
     expect(s.connected(shed.single.id), {shed.single.id});
+  });
+  test('doble clic: los cimientos que se tocan no unen dos obras', () {
+    var id = 0;
+    PieceRecord rec(String t, double x, double z, double h, [double yaw = 0]) =>
+        PieceRecord(id: id++, base: 1, type: t, x: x, z: z, h: h, yaw: yaw,
+            author: '', born: 0);
+    // La casa A en la celda (1, 0) sobre su bloque; la B al lado, un nivel
+    // más abajo, sobre el suyo. Solo se tocan los bloques y el bloque de A
+    // con el piso de B (antes el doble clic se traía las dos).
+    final a = [
+      rec(Pieces.bloquePiedra, 1.5 * c, 0.5 * c, -l),
+      rec(Pieces.suelo, 1.5 * c, 0.5 * c, 0),
+      rec(Pieces.pared, c, 0.5 * c, 0, math.pi / 2),
+    ];
+    final b = [
+      rec(Pieces.bloquePiedra, 2.5 * c, 0.5 * c, -2 * l),
+      rec(Pieces.suelo, 2.5 * c, 0.5 * c, -l),
+      rec(Pieces.pared, 3 * c, 0.5 * c, -l, math.pi / 2),
+    ];
+    final s = BuildSupport([...a, ...b], (_, _) => -2 * l);
+    expect(s.connected(a[2].id), {for (final p in a) p.id});
+    expect(s.connected(b[2].id), {for (final p in b) p.id});
+    // Del bloque: la obra que está parada encima.
+    expect(s.connected(a[0].id), {for (final p in a) p.id});
+    // Una pila de bloques bajo un piso es de esa obra.
+    final pile = [
+      rec(Pieces.bloquePiedra, 6.5 * c, 6.5 * c, -2 * l),
+      rec(Pieces.bloquePiedra, 6.5 * c, 6.5 * c, -l),
+      rec(Pieces.suelo, 6.5 * c, 6.5 * c, 0),
+    ];
+    final s2 = BuildSupport(pile, (_, _) => -2 * l);
+    expect(s2.connected(pile.last.id), {for (final p in pile) p.id});
+    // Sin rellenos, igual que antes: las piezas que se tocan son una.
+    expect(BuildSupport.isFill(Pieces.bloqueTierra), isTrue);
+    expect(BuildSupport.isFill(Pieces.suelo), isFalse);
   });
 }

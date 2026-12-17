@@ -940,10 +940,20 @@ class _Hammer {
           ? null
           : cam * math.cos(ang) + side * math.sin(ang);
       final got = _aimPlanAhead(bp);
-      if (got != null && got.why == null) {
+      // La prueba deja cada obra aparte: pegada a otra, el doble clic y la
+      // copia las tomarían como una sola (§11).
+      final near = search && got != null && got.why == null
+          ? _nearOther(got)
+          : null;
+      if (got != null && got.why == null && near == null) {
         a = got;
         lastHeading = k;
         break;
+      }
+      if (near != null) {
+        first ??= near;
+        searchLog.add('rumbo +${k * 45}°: $near');
+        continue;
       }
       first ??= got?.why ?? 'Mira hacia tierra firme';
       final fit = _fit;
@@ -965,6 +975,27 @@ class _Hammer {
     testBase = sc.base;
     testScaffold = sc.id;
     buildAll(only: sc);
+    return null;
+  }
+
+  /// Lo que la prueba considera pegado: a menos de esto de otra pieza.
+  static const apart = 1.2;
+
+  /// Si el plano de [a] cae a menos de [apart] u (de costado) de una pieza
+  /// que ya está en su obra, cuál; si no, null.
+  String? _nearOther(_HammerAim a) {
+    final b = a.base, plan = a.plan;
+    if (b == null || plan == null) return null;
+    for (final q in c._state.pieces.values) {
+      if (q.base != b.id) continue;
+      for (final p in plan) {
+        final dx = p.x - q.x, dz = p.z - q.z;
+        if (dx * dx + dz * dz < apart * apart) {
+          return 'Pegado a otra obra (${Pieces.of(q.type)?.name ?? q.type} '
+              'en x ${q.x.toStringAsFixed(2)} z ${q.z.toStringAsFixed(2)})';
+        }
+      }
+    }
     return null;
   }
 

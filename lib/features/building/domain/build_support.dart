@@ -45,6 +45,11 @@ class BuildSupport {
 
   /// La construcción entera de [id] (`construccion_v3.md` §7): las piezas
   /// unidas a ella por puntos de apoyo compartidos, ella incluida.
+  ///
+  /// Los bloques de relleno (el cimiento que pone el asiento de un plano,
+  /// [isFill]) cuentan como terreno: se eligen con lo que está parado
+  /// encima de su columna, pero no unen de costado. Así dos casas cuyos
+  /// cimientos se tocan son dos obras, no un pueblo entero.
   Set<int> connected(int id) {
     final first = _nodes[id];
     if (first == null) return {};
@@ -54,12 +59,29 @@ class BuildSupport {
       final n = todo.removeLast();
       for (final k in n.points) {
         for (final m in _at[k] ?? const <_Node>[]) {
-          if (seen.add(m.id)) todo.add(m);
+          if (seen.contains(m.id) || !_joins(n, m)) continue;
+          seen.add(m.id);
+          todo.add(m);
         }
       }
     }
     return seen;
   }
+
+  /// Si [a] y [b], que se tocan, son de la misma obra al elegir.
+  static bool _joins(_Node a, _Node b) {
+    if (!a.fill && !b.fill) return true;
+    // Un relleno solo une su columna: la pila de bloques y lo que se
+    // apoya justo encima (o lo que lo tapa, visto desde arriba).
+    if (a.column == null || a.column != b.column) return false;
+    if (a.fill && b.fill) return true;
+    final f = a.fill ? a : b, o = a.fill ? b : a;
+    return o.bottom == f.top;
+  }
+
+  /// Relleno de cimiento: se elige con su columna, no une de costado.
+  static bool isFill(String type) =>
+      type == Pieces.bloquePiedra || type == Pieces.bloqueTierra;
 
   void _index(_Node n) {
     _nodes[n.id] = n;
@@ -236,7 +258,7 @@ class BuildSupport {
 /// Una pieza de grilla vista por el apoyo.
 class _Node {
   _Node(this.id, this.bottom, this.top, this.flat, this.reach, this.points,
-      this.grounded, {this.beam = false});
+      this.grounded, {this.beam = false, this.fill = false, this.column});
 
   final int id;
 
@@ -253,6 +275,12 @@ class _Node {
 
   /// Viga: plana, pero lo que se apoya encima sube sin perder (§4).
   final bool beam;
+
+  /// Bloque de relleno ([BuildSupport.isFill]).
+  final bool fill;
+
+  /// La celda de una pieza de celda recta (no diagonal), o null.
+  final int? column;
 
   static const _c = BaseRules.cell;
 
@@ -320,7 +348,11 @@ class _Node {
       if (grounded) break;
       grounded = foot - groundAt(a * _c, b * _c) < reach;
     }
+    final square = kind == 'c' && d.layer != CellLayer.diagonal;
     return _Node(p.id, bottom, top, flat, BuildSupport.cantilever(d), points,
-        grounded, beam: d.id == Pieces.vigaMadera);
+        grounded,
+        beam: d.id == Pieces.vigaMadera,
+        fill: BuildSupport.isFill(d.id),
+        column: square ? key(i, j, 0) : null);
   }
 }

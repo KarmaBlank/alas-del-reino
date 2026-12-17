@@ -322,6 +322,13 @@ modo agrega la **selección**:
   - Clic elige, Ctrl+clic agrega o quita, doble clic (< 0,4 s) elige la
     obra entera: `BuildSupport.connected`, las piezas que comparten un
     punto de apoyo, encadenadas. La selección es de una sola obra.
+  - **Límite de la obra entera:** los bloques de relleno (piedra y
+    tierra, el cimiento que pone el asiento de un plano) cuentan como
+    terreno: entran con lo que está parado encima de su columna (la pila
+    entera), pero no unen de costado, ni con otros bloques ni con piezas
+    de otra columna. Dos casas cuyos cimientos se tocan son dos obras; dos
+    que comparten una pared, un piso o una esquina de verdad, una sola.
+    Desde un bloque, el doble clic elige lo que se apoya en su columna.
   - Lo elegido se ve con tinte claro y azulado (el color del registro de
     instancia, como las faroles) y una caja dorada por pieza (hasta 300).
   - Ctrl+C con selección deja la copia en la mano y la guarda para
@@ -481,6 +488,22 @@ FPS y memoria medidos, commit en la rama `obra-v3`.
        sobre pilares lleva vigas de capitel a capitel bajo el piso (donde
        no hay pared) y la casa del techo a 45° pisos bajo las paredes
        diagonales.
+   - **7.ª corrida (4010414, 2026-12-17):** v3_pilares (pilares de una
+     pieza, erran 0,010 u), v3_balcon (20 piezas, fantasma rojo en la
+     4.ª celda) y v3_techo45 (56 piezas, 0 sin apoyo) bien. Fallas y
+     arreglos:
+     - v3_techo45, v3_ventanas y v3_copia salían del mismo lugar y la
+       casa de ventanas quedó pegada a la del techo por los cimientos: el
+       doble clic eligió 74 piezas (las 18 y las 56) y la copia no cabía.
+       Ahora cada vista sale de su lugar (pilares atrás, balcón a la
+       izquierda, techo a la derecha, ventanas y copia en las diagonales
+       de atrás a 16 u); la búsqueda de la prueba descarta el rumbo que
+       cae a menos de 1,2 u de otra pieza de la obra («Pegado a otra
+       obra»); el doble clic no cruza por los rellenos (§7); y la copia
+       anota si el doble clic eligió justo la obra y copia sus 18 piezas.
+     - La foto de v3_ventanas miraba el fantasma del suelo de madera (el
+       martillo seguía en la mano desde el balcón): cada vista empieza con
+       la mano vacía y solo el balcón toma el martillo.
 2. **Kit de formas y materiales.**
    - **2a (hecho):** fantasma **ámbar** al borde del voladizo (con apoyo,
      sin estar sobre algo firme, y una celda más de costado ya no
