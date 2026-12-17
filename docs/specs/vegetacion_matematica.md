@@ -774,12 +774,12 @@ la historia, c0a971c).
   Nada sale para atrás ni de costado. El contorno de 8 lados recorta la
   tarjeta.
 - **Pino del juego** (`buildWwPine`, desde `PlantKind.pine`):
-  - 7 pisos entre 0,4 y 0,9·H, de 7 → 4 frondas repartidas parejo (±3°
-    de azar), de ancho 1,1 × su largo; el LOD1 lleva la mitad, más
-    anchas. Antes eran 8 pisos de 9 → 6 frondas de 1,4: medido offline
-    (fragmentos de hoja que rasteriza un pino, 10 vistas), el pino WW
-    pintaba 3× los del pino de §3.11; así baja 46 % y los pisos se leen
-    más sueltos;
+  - 7 pisos entre 0,4 y 0,9·H, de 8 → 5 frondas repartidas parejo (±3°
+    de azar), de ancho 1,25 × su largo; el LOD1 lleva la mitad, más
+    anchas. Medido offline (fragmentos de hoja que rasteriza un pino, 10
+    vistas): la primera versión (8 pisos de 9 → 6 frondas de 1,4)
+    pintaba 3× los del pino de §3.11. Con 7 → 4 de 1,1 bajaba 46 %, pero
+    se veía ralo y desgreñado; este punto medio baja 29 % y se lee lleno;
   - cada fronda es un abanico desde el tallo sobre su contorno (no un
     cuadrado), en carpa (los costados 18 % del ancho más abajo), y cae
     hacia afuera y abajo; la caída crece hacia arriba (×1 → ×1,9: cono
@@ -790,7 +790,7 @@ la historia, c0a971c).
     paradas);
   - tronco y raíces: los del pino de §3.11 (`_Grower(trunkOnly)`,
     castaño y afinado), así la tala sigue igual;
-  - triángulos: 832 / 464 con el tronco (antes 1152 / 624). Tope del
+  - triángulos: 944 / 512 con el tronco (antes 1152 / 624). Tope del
     test: 1200.
 - **Luz** (`scenery.fmat`):
   - las frondas (marca 0,842, `g_frond`) van siempre en tres bandas de
@@ -820,11 +820,14 @@ comparación entre los dos, no el número suelto.
 ![](../art/vegetacion/ww_roble_simple.png)
 
 - **Mata redonda en el lenguaje del roble** (`_rosetteBush(oakStyle:
-  true)`, la misma forma de §3.14): el núcleo oscuro y 22 matas del atlas
-  del roble (9 en el LOD1) que miran a la cámara, de 0,52·H, con los
-  colores del roble. 176 triángulos (antes ~80 rosetas de hojitas). Va en
-  la capa de las matas, con las bandas toon. La mata de bayas sigue como
-  estaba: sus bayas siguen la forma vieja.
+  true)`, la forma de §3.14): una cúpula como la de WW, 1,35× la mata de
+  la ficha, con el núcleo oscuro y 34 matas del atlas del roble (12 en el
+  LOD1) que miran a la cámara, de 0,42·H. Más y más chicas que en la
+  primera prueba (22 de 0,52·H): el borde se lee redondo, no pinchudo.
+  Colores del roble más claros, con lima al sol arriba: en el juego la
+  primera salió casi negra. 264 triángulos (antes ~80 rosetas de
+  hojitas en domos). Va en la capa de las matas, con las bandas toon.
+  La mata de bayas sigue como estaba: sus bayas siguen la forma vieja.
 - **Tala entre anillos** (`TreeCutter.trunkAt`, `recursos.md` §5.11): el
   tronco del pino tiene anillos cada 0,5 u (0,65 a escala 1,3) y la
   banda de búsqueda es ±1,2·r; un corte entre dos anillos no encontraba
@@ -833,11 +836,13 @@ comparación entre los dos, no el número suelto.
 
 ![](../art/vegetacion/ww_pino_liviano_mata.png)
 
-Medido con el pino liviano y la mata (Media, ×1, 2–3 tandas
-intercaladas): 6,53 ms contra 6,68 de la rama antes del estilo WW y 6,07
-de main, o sea main + 0,5. Hubo mucho ruido: main da 5,8–6,6 en la misma
-tanda, cuando suele dar 4,3–4,7. Vale el orden, no el número suelto; la
-baja que se ve sin ruido es la de los fragmentos.
+Medido con el pino del punto medio y la cúpula (Media, ×1, 5 corridas
+del nuevo intercaladas con 3 de main): 5,90 ms contra 5,91 de main.
+Antes, con el pino ralo: 6,53 contra 6,07 de main y 6,68 de la rama
+antes del estilo WW. Hubo mucho ruido (main da 5,0–6,6 entre corridas,
+cuando suele dar 4,3–4,7): vale el orden, no el número suelto. Las
+5 corridas terminaron solas (176–220 s): el cierre a los 55 s de la
+tanda anterior no se repitió, y no dejó ni evento de Windows ni volcado.
 
 Historia del prototipo (etapas y primera medición):
 

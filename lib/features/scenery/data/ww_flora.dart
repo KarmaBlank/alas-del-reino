@@ -189,7 +189,7 @@ FrondFrame bakeWwFrondTile(
 ({MeshArrays lod0, MeshArrays lod1}) buildWwPine(int seed, ClumpAtlas atlas,
     {required double height,
     ({MeshArrays lod0, MeshArrays lod1})? trunk,
-    int tiers = 7, int frondsBase = 7, double frondWidth = 1.1}) {
+    int tiers = 7, int frondsBase = 8, double frondWidth = 1.25}) {
   MeshArrays build(bool coarse) {
     final rng = math.Random(seed * 977 + (coarse ? 1 : 0));
     final b = MeshBuilder();

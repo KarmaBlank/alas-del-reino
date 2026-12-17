@@ -583,8 +583,9 @@ void main() {
       }
       expect(core, 6);
       expect(clumps, greaterThan(0));
-      // Pocas y grandes: menos de 200 triángulos (antes ~80 rosetas).
-      expect(m.triangleCount, lessThan(200));
+      // Una cúpula de ~34 matas: menos de 300 triángulos (antes ~80
+      // rosetas de hojitas en domos).
+      expect(m.triangleCount, lessThan(300));
       // Las matas usan casillas de mata del atlas del roble.
       for (var i = 0; i < m.vertexCount; i++) {
         if ((m.colors[i * 4 + 3] - SurfaceMark.cardLeaves).abs() > 0.001) continue;

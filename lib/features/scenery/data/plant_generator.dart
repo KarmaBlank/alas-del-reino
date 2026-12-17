@@ -196,8 +196,11 @@ final ClumpAtlas oakClumpAtlas = buildClumpAtlas(LeafKind.oak);
 
 /// Mata redonda en el lenguaje del roble (§3.15): matas del LOD0 y su
 /// ancho (× alto).
-const wwBushClumps = 22;
-const wwBushClumpWidth = 0.52;
+const wwBushClumps = 34;
+const wwBushClumpWidth = 0.42;
+
+/// Cuánto más grande que la mata de la ficha (§3.15).
+const wwBushScale = 1.35;
 
 /// Roble simplificado (§3.15): hojas sueltas, tope de matas del LOD0 y su
 /// ancho (antes 400, 70 y 1,0).
@@ -301,17 +304,20 @@ const rosetteBushInGame = false;
 PlantVariant _rosetteBush(_Spec s, int seed, int variant, {bool oakStyle = false}) {
   final b = oakStyle
       ? buildRosetteBush(seed * 613 + variant,
-          height: s.height,
+          // Una cúpula (la de WW): más grande que la mata de la ficha, con
+          // matas más chicas y más (el borde se lee redondo, no pinchudo).
+          height: s.height * wwBushScale,
           count: wwBushClumps,
-          count1: 9,
-          width: wwBushClumpWidth * s.height,
-          width1: 0.8 * s.height,
+          count1: 12,
+          width: wwBushClumpWidth * s.height * wwBushScale,
+          width1: 0.7 * s.height * wwBushScale,
           atlas: oakClumpAtlas,
-          // Los del roble, algo más claros: la mata es baja y el núcleo,
-          // la oclusión (0,6 abajo) y la sombra la oscurecían de más.
-          low: Vector3(0.74, 0.88, 0.7) * 1.05,
-          high: Vector3(1.3, 1.28, 0.92),
-          core: Vector3(0.3, 0.46, 0.26))
+          // Los del roble, más claros: la mata es baja y el núcleo, la
+          // oclusión (0,6 abajo) y la sombra la oscurecían; arriba, lima
+          // al sol.
+          low: Vector3(0.74, 0.88, 0.7) * 1.1,
+          high: Vector3(1.45, 1.42, 0.86),
+          core: Vector3(0.32, 0.5, 0.27))
       : buildRosetteBush(seed * 613 + variant, height: s.height);
   final (center, radius) = _Grower._bounds(b.lod0);
   return PlantVariant(
