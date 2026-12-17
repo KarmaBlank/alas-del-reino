@@ -628,7 +628,9 @@ flutter_windows.dll sin exportar EGL (no se le puede dar un blob cache).
     buffers del llamador (`setVertices` + `setIndices`): un stream
     intercalado de 72 B por vértice, el mismo de `packUnskinned` (test
     byte a byte), y los índices detrás (16 bits si caben);
-  - capacidades en potencias de 2 desde 64 KB; lo soltado vuelve a
+  - capacidades por clases desde 64 KB: la potencia de 2 que alcanza,
+    en pasos de 1/16 de ella (se desperdicia ≤ 12,5 %; con potencias
+    justas, un parche de 6 MB ocupaba 8); lo soltado vuelve a
     darse tras 4 cuadros (la GPU puede estar leyéndolo); lo libre no
     pasa de 192 MB;
   - se suelta solo cuando el nodo sale para siempre (`_detach` del
@@ -640,6 +642,25 @@ flutter_windows.dll sin exportar EGL (no se le puede dar un blob cache).
   nodo y vuelven los sueltos de sus secciones, que ya están en la GPU) y
   se rehace cuando ahí se deja de picar (`quietToBatch`, 4 s). Antes se
   re-fundía a cada golpe, sin presupuesto.
+- **La raíz de la memoria (medida, 2026-12-17)**: 30 min de
+  `--prueba-vuelo` con picado automático (`ALAS_PRUEBA_PICAR=1`), memoria
+  privada por Windows cada 30 s:
+  - antes del pool (03c2260): sube hasta 8,5 GB y se aplana desde el
+    min 21; 0 cuadros > 50 ms después de la carga;
+  - con el pool (flora con fc73963): 10,2 GB; el pool no bajó nada (las
+    capacidades en potencias de 2 sumaban ~1,6 GB);
+  - en las dos, la memoria sigue al caché de parches del terreno: llega
+    a ~240 parches (~60 vistos + 175 de reserva) de ~6 MB cada uno, más
+    las copias de GLES. No era el GC: era la reserva de parches ocultos.
+  - Arreglo: reserva de 32 parches (`_maxSpare`), clases de capacidad
+    del pool a ≤ 12,5 % de más y lotes asentados (abajo).
+- **Los lotes se asientan antes de rehacerse** (`batchSettle`, 0,75 s).
+  Volando, las secciones de cueva entran de a una y cada una re-fundía
+  el lote entero: 2646 lotes subidos (1,3 GB) en 4 min de vuelo con
+  picado automático. Ahora un lote que gana o pierde por lejos una
+  sección espera 0,75 s sin cambios; mientras tanto se ven los sueltos.
+  Lo re-mallado sale y se rehace como antes (el lote viejo taparía la
+  malla nueva).
 - **Teclas como estado** (`KeyLatch`):
   - lo mantenido se lee del estado real cada cuadro;
   - un toque con la bajada y la subida en el mismo cuadro cuenta en

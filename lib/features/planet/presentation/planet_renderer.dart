@@ -183,8 +183,12 @@ class TerrainRenderer {
   /// Parches guardados que no se ven (para volver sin reconstruir). Antes
   /// era un tope de 500 en total, pero solo lo visible ya son ~800: cada
   /// revisión tiraba los ~400 de reserva de golpe (tirón de ~50 ms) y al
-  /// dar la vuelta había que rehacerlos todos.
-  static const _maxSpare = 700 >> (2 * (mergeLevels - 2));
+  /// dar la vuelta había que rehacerlos todos. Con 3 niveles fundidos un
+  /// parche pesa ~8 MB en la GPU: la reserva de 175 llegaba a 1,4 GB y,
+  /// con las copias de GLES, la memoria privada a 10 GB en 30 min de vuelo
+  /// (`rendimiento.md` §7.2). 32 son ~256 MB; lo tirado se rehace en el
+  /// isolate si se vuelve.
+  static const _maxSpare = 32;
 
   /// Cuántos se sueltan como mucho por revisión (5 por segundo): de a
   /// poco, sin tirones.

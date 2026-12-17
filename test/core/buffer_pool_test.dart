@@ -10,12 +10,15 @@ void main() {
       holdFrames: 4,
       maxFreeBytes: maxFree);
 
-  test('capacidades en potencias de 2 desde el mínimo', () {
+  test('capacidades por clases: ≥ lo pedido, ≤ 12,5 % de más', () {
     final p = poolOf();
     expect(p.capacityFor(1), 1024);
     expect(p.capacityFor(1024), 1024);
-    expect(p.capacityFor(1025), 2048);
-    expect(p.capacityFor(300000), 524288);
+    for (final b in [1025, 3000, 300000, 6100000, 8388608]) {
+      final c = p.capacityFor(b);
+      expect(c, greaterThanOrEqualTo(b));
+      expect(c, lessThanOrEqualTo(b * 1.125 + 1024));
+    }
   });
 
   test('lo soltado no se vuelve a dar antes de 4 cuadros', () {
@@ -37,7 +40,7 @@ void main() {
     final p = poolOf();
     (List<int>, int)? live;
     for (var k = 0; k < 1000; k++) {
-      final next = p.acquire(40000 + (k % 7) * 1000);
+      final next = p.acquire(40000 + (k % 7) * 100);
       if (live != null) p.release(live.$1, live.$2);
       live = next;
       p.endFrame();
@@ -45,7 +48,7 @@ void main() {
     // ignore: avoid_print
     print('1000 rehechas: ${p.created} creados, ${p.reused} reusados');
     expect(p.created, lessThanOrEqualTo(5));
-    expect(p.liveBytes, 65536);
+    expect(p.liveBytes, p.capacityFor(40600));
   });
 
   test('lo libre tiene tope: lo que sobra se deja al GC', () {

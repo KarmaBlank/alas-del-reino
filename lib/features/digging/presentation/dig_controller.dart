@@ -2036,7 +2036,10 @@ class DigController {
     // En su lote: sale de él (está al borde del alcance, tras la cáscara o
     // la neblina).
     if (sec.inBatch) {
+      final bk = sec.batchKey;
       _leaveBatch(key, sec);
+      // Lejos: el lote puede seguir dibujándola un rato ([batchSettle]).
+      if (bk != null && !_urgentBatches.contains(bk)) _settleBatch(bk);
       // Su nodo suelto ya no estaba en la escena (lo dibujaba el lote).
       if (sec.node != null) _detach(sec.node!);
     } else if (sec.node != null) {
@@ -2836,6 +2839,21 @@ class DigController {
     (_batches[bk] ??= _Batch()).members.add(key);
     c.inBatch = true;
     _dirtyBatches.add(bk);
+    _settleBatch(bk);
+  }
+
+  /// Segundos sin cambios en un lote para rehacerlo: volando, las
+  /// secciones entran de a una y cada una re-fundía el lote entero (~11
+  /// lotes por segundo, 1,3 GB subidos en 4 min; `rendimiento.md` §7.2).
+  /// Mientras tanto se ven los sueltos. Lo que sale por lejos también
+  /// espera (el lote la sigue dibujando); lo re-mallado, no (el lote viejo
+  /// taparía la malla nueva).
+  static const batchSettle = 0.75;
+
+  void _settleBatch((int, int, int, int) bk) {
+    final at = _clock + batchSettle;
+    final q = _batchQuietAt[bk];
+    if (q == null || q < at) _batchQuietAt[bk] = at;
   }
 
   void _leaveBatch(int key, _Section c) {

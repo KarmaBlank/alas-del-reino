@@ -6,8 +6,8 @@
 /// parar y la memoria privada llegaba a 5,2 GB. Con el pool, una malla
 /// rehecha usa un buffer que otra soltó.
 ///
-/// - Las capacidades van en potencias de 2 desde [minBytes]: un buffer
-///   sirve para cualquier malla que quepa.
+/// - Las capacidades van en clases desde [minBytes] ([capacityFor]): un
+///   buffer sirve para cualquier malla de su clase.
 /// - Lo soltado espera [holdFrames] cuadros antes de volver a darse: la
 ///   GPU puede estar leyéndolo todavía (el motor tiene hasta 4 cuadros en
 ///   vuelo).
@@ -32,13 +32,17 @@ class BufferPool<T> {
   int liveBytes = 0, freeBytes = 0, heldBytes = 0;
   int created = 0, reused = 0, dropped = 0;
 
-  /// La capacidad que se usa para [bytes].
+  /// La capacidad que se usa para [bytes]: la potencia de 2 que alcanza,
+  /// en pasos de un octavo de la anterior (se desperdicia ≤ 12,5 %; con
+  /// potencias de 2 justas, un parche de 6 MB ocupaba 8).
   int capacityFor(int bytes) {
+    if (bytes <= minBytes) return minBytes;
     var c = minBytes;
     while (c < bytes) {
       c <<= 1;
     }
-    return c;
+    final step = c >> 4;
+    return ((bytes + step - 1) ~/ step) * step;
   }
 
   /// Un buffer de al menos [bytes] y su capacidad.
