@@ -90,6 +90,7 @@ class DigController {
       : _store = store ?? CampStore() {
     MemLog.size('secciones', () => _secs.length);
     MemLog.size('lotesDeshechos', () => lotesDeshechos);
+    MemLog.size('golpesAuto', () => autoStrikes);
     MemLog.size('poolVivoMB', () => PooledGeometry.pool.liveBytes >> 20);
     MemLog.size('poolLibreMB', () => PooledGeometry.pool.freeBytes >> 20);
     MemLog.size('poolCreados', () => PooledGeometry.pool.created);
@@ -298,6 +299,7 @@ class DigController {
       }
     }
     if (probe) (_probeRun ??= _DigProbeRun(this)).tick(dt);
+    if (autoDig) _autoDigTick(dt);
     if (cavePhotoDir != null) {
       // Con ALAS_FOTO_RED=1, las fotos de la red de cuevas (§16).
       if (_CaveV2PhotoRun.wanted) {
@@ -1191,6 +1193,42 @@ class DigController {
       camp.say('Ahí no cabe');
     }
     return true;
+  }
+
+  // ── Picado automático (medir la memoria, `rendimiento.md` §7.2) ─────
+
+  /// Con `ALAS_PRUEBA_PICAR=1` (y `--prueba-vuelo`): cada [autoDigEvery] s,
+  /// una ráfaga de [autoDigStrikes] golpes de pico en el suelo bajo el
+  /// viajero, cada uno 0,3 u más hondo (como el dueño cuando pica un hoyo).
+  static final bool autoDig = Platform.environment['ALAS_PRUEBA_PICAR'] == '1';
+  static const autoDigEvery = 20.0, autoDigStrikes = 12;
+  double _autoDigAt = 0, _autoStrikeAt = 0;
+  int _autoLeft = 0;
+  vm.Vector3? _autoSpot;
+
+  /// Golpes automáticos dados (para medir).
+  int autoStrikes = 0;
+
+  void _autoDigTick(double dt) {
+    if (_clock - _autoDigAt >= autoDigEvery) {
+      _autoDigAt = _clock;
+      final me = _me;
+      final len = me.length;
+      if (len > 1) {
+        final up = me / len;
+        _autoSpot = up * _baseAtDir(up);
+        _autoLeft = autoDigStrikes;
+      }
+    }
+    final spot = _autoSpot;
+    if (_autoLeft <= 0 || spot == null || _clock - _autoStrikeAt < 0.25) {
+      return;
+    }
+    _autoStrikeAt = _clock;
+    final k = autoDigStrikes - _autoLeft;
+    _autoLeft--;
+    autoStrikes++;
+    _submit(DigOp.dig(spot - spot.normalized() * (0.3 * k)));
   }
 
   // ── Operaciones y coop ─────────────────────────────────────────────
