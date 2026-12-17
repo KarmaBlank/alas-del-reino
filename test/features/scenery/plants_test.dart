@@ -626,20 +626,23 @@ void main() {
   });
 
   // vegetacion_matematica.md §3.15: el prototipo del roble WW (apagado).
-  test('roble WW: frondas del pino sobre la madera del roble, en presupuesto', () {
+  test('roble WW en cúpulas: núcleo, tejas de cuchillas y madera, en presupuesto', () {
     final p = wwOakVariant(42, 0);
-    expect(p.lod0.triangleCount, lessThanOrEqualTo(2500 + 8 * maxSingleLeaves));
-    expect(p.lod1.triangleCount, lessThanOrEqualTo(760));
-    var fronds = 0, bark = 0;
-    for (var k = 0; k < p.lod0.indices.length; k += 3) {
-      final a = p.lod0.colors[p.lod0.indices[k] * 4 + 3];
-      if ((a - SurfaceMark.frondCard).abs() < 0.002) fronds++;
-      if ((a - SurfaceMark.bark).abs() < 0.01) bark++;
+    expect(p.lod0.triangleCount, lessThanOrEqualTo(3000));
+    expect(p.lod1.triangleCount, lessThanOrEqualTo(800));
+    for (final m in [p.lod0, p.lod1]) {
+      var fronds = 0, bark = 0, core = 0;
+      for (var k = 0; k < m.indices.length; k += 3) {
+        final a = m.colors[m.indices[k] * 4 + 3];
+        if ((a - SurfaceMark.frondCard).abs() < 0.002) fronds++;
+        if ((a - SurfaceMark.bark).abs() < 0.01) bark++;
+        if ((a - SurfaceMark.plain).abs() < 0.01) core++;
+      }
+      expect(fronds, greaterThan(200));
+      expect(core, greaterThan(0), reason: 'las cúpulas, también en el LOD1');
+      expect(bark, greaterThan(0));
+      expect(fronds + bark + core, m.triangleCount);
     }
-    expect(fronds, greaterThan(1000));
-    expect(bark, greaterThan(0));
-    expect(fronds + bark, p.lod0.triangleCount, reason: 'solo madera y frondas');
-    expect(p.masses, greaterThan(3));
   });
 }
 

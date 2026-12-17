@@ -317,7 +317,7 @@ PlantVariant _wwOak(int seed, int variant) {
       singleLeaves: oakSingleLeaves, maxClumps0: oakClumps0, size0: oakClumpSize0);
   final m = measurePlant(PlantKind.oak, seed, variant);
   final masses = crownMasses(t.skeleton);
-  final mesh = buildWwOakCrown(seed * 31 + variant, oakClumpAtlas,
+  final mesh = buildWwOakDomes(seed * 31 + variant, oakClumpAtlas,
       masses: [for (final k in masses) (center: k.center, radius: k.radius, out: k.out)],
       wood: (lod0: _barkOnly(t.lod0.mesh), lod1: _barkOnly(t.lod1.mesh)));
   final (center, radius) = _Grower._bounds(mesh.lod0);

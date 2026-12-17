@@ -308,6 +308,141 @@ FrondFrame bakeWwFrondTile(
   return (lod0: build(false), lod1: build(true));
 }
 
+/// Copa del roble WW en cúpulas (§3.15, segunda versión, 2026-12-17): el
+/// roble de WW es una copa ancha y redonda de pocas nubes gordas,
+/// apretadas, con el borde en dientes y la panza oscura y fresca.
+/// - **Lóbulos:** las masas juntadas a [lobes] ([mergeMasses]), [grow]
+///   veces más grandes (se pisan: sin cielo en el medio).
+/// - **Cada lóbulo:** un núcleo oscuro (octaedro partido una vez, 32
+///   triángulos, abajo achatado). Encima, frondas cortas de cuchillas
+///   como tejas. Salen de puntos de Fibonacci de la cúpula (no de la
+///   panza), echadas sobre ella, con la punta hacia abajo por la
+///   superficie: el borde queda en dientes y la luz sigue la normal de la
+///   cúpula.
+/// - **Madera:** la del roble, menos lo que queda adentro de las cúpulas.
+///   Se ve el tronco y alguna rama que asoma.
+/// - **LOD1:** las mismas cúpulas (núcleo sin partir) con 9 tejas más
+///   grandes.
+({MeshArrays lod0, MeshArrays lod1}) buildWwOakDomes(int seed, ClumpAtlas atlas,
+    {required List<({Vector3 center, double radius, Vector3 out})> masses,
+    required ({MeshArrays lod0, MeshArrays lod1}) wood,
+    int lobes = 4, double grow = 1.3, int tiles = 30, int tiles1 = 9}) {
+  final up = Vector3(0, 1, 0);
+  final domes = [
+    for (final m in mergeMasses(masses, lobes))
+      (
+        center: m.center + up * (0.12 * m.radius * grow),
+        radius: m.radius * grow,
+      ),
+  ];
+  MeshArrays build(bool coarse) {
+    final rng = math.Random(seed * 977 + (coarse ? 1 : 0));
+    final b = MeshBuilder();
+    _appendOutside(b, coarse ? wood.lod1 : wood.lod0, domes);
+    final n = coarse ? tiles1 : tiles;
+    for (final d in domes) {
+      final r = d.radius;
+      // La panza: oscura y fría; arriba, algo más clara (se ve entre tejas).
+      _domeCore(b, d.center, r * 0.85, coarse ? 1 : 2);
+      final spin = rng.nextDouble() * 2 * math.pi;
+      for (var i = 0; i < n; i++) {
+        // Fibonacci en la parte de arriba (y de −0,35 a 1).
+        final fy = 1 - (i + 0.5) / n * 1.35;
+        final ring = math.sqrt(math.max(0, 1 - fy * fy));
+        final a = spin + i * 2.39996;
+        final nrm = Vector3(ring * math.cos(a), fy, ring * math.sin(a));
+        // La punta hacia abajo por la cúpula (cerca de la coronilla, hacia
+        // afuera del eje con un giro al azar).
+        var dir = -up + nrm * nrm.y;
+        if (dir.length2 < 0.04) dir = Vector3(math.cos(a), 0, math.sin(a));
+        dir.normalize();
+        final twist = (rng.nextDouble() - 0.5) * 0.7;
+        final side = nrm.cross(dir)..normalize();
+        dir = (dir * math.cos(twist) + side * math.sin(twist))..normalize();
+        // Levantada de la cúpula ~25° hacia afuera: la punta sale de la
+        // superficie (el borde en dientes) y la cara mira afuera.
+        final out = (dir * 0.9 + nrm * 0.42)..normalize();
+        final face = (nrm - out * nrm.dot(out))..normalize();
+        final len = r * (coarse ? 0.7 : 0.52) * (0.9 + 0.2 * rng.nextDouble());
+        final at = d.center + nrm * (r * 0.8);
+        // Más claras arriba (al sol) y frías hacia la panza.
+        final tone = 0.78 + 0.3 * (fy * 0.5 + 0.5) + 0.05 * rng.nextDouble();
+        _frondCard(b, atlas, at, out, face, len, len * 1.3, 0.25,
+            rng.nextInt(atlas.frondVariants), tone);
+      }
+    }
+    return b.build();
+  }
+
+  return (lod0: build(false), lod1: build(true));
+}
+
+/// Copia de [m] sin los triángulos que quedan enteros dentro de alguna
+/// cúpula (95 % del radio): la madera escondida no se paga.
+void _appendOutside(MeshBuilder b, MeshArrays m,
+    List<({Vector3 center, double radius})> domes) {
+  bool inside(Vector3 p) {
+    for (final d in domes) {
+      if (p.distanceTo(d.center) < d.radius * 0.95) return true;
+    }
+    return false;
+  }
+
+  final map = <int, int>{};
+  int at(int i) => map.putIfAbsent(
+      i,
+      () => b.vertex(m.position(i), Vector3(m.normals[i * 3],
+              m.normals[i * 3 + 1], m.normals[i * 3 + 2]),
+          Vector3(m.colors[i * 4], m.colors[i * 4 + 1], m.colors[i * 4 + 2]),
+          m.colors[i * 4 + 3],
+          u: m.uvs[i * 2], v: m.uvs[i * 2 + 1]));
+  for (var k = 0; k < m.indices.length; k += 3) {
+    final a = m.indices[k], c = m.indices[k + 1], d = m.indices[k + 2];
+    if (inside(m.position(a)) && inside(m.position(c)) && inside(m.position(d))) {
+      continue;
+    }
+    b.triangle(at(a), at(c), at(d));
+  }
+}
+
+/// El núcleo de una cúpula, que es la masa de hojas (en WW la nube es
+/// sólida, con el borde en dientes): octaedro partido [levels] veces y
+/// llevado a la esfera (8·4^levels triángulos), con la panza achatada.
+/// Color por la normal, en los tonos de las cuchillas: arriba lima al
+/// sol, abajo la sombra fría.
+void _domeCore(MeshBuilder b, Vector3 c, double r, int levels) {
+  const eq = [
+    [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [-1.0, 0.0, 0.0], [0.0, 0.0, -1.0],
+  ];
+  Vector3 v(List<double> q) => Vector3(q[0], q[1], q[2]);
+  var tris = <(Vector3, Vector3, Vector3)>[
+    for (var k = 0; k < 4; k++) ...[
+      (Vector3(0, 1, 0), v(eq[(k + 1) % 4]), v(eq[k])),
+      (Vector3(0, -1, 0), v(eq[k]), v(eq[(k + 1) % 4])),
+    ],
+  ];
+  for (var l = 0; l < levels; l++) {
+    tris = [
+      for (final (a, bb, cc) in tris)
+        ...() {
+          final ab = (a + bb).normalized(), bc = (bb + cc).normalized(),
+              ca = (cc + a).normalized();
+          return [(a, ab, ca), (ab, bb, bc), (ca, bc, cc), (ab, bc, ca)];
+        }(),
+    ];
+  }
+  final low = Vector3(0.22, 0.32, 0.46), high = wwLit * 0.92;
+  int put(Vector3 n) {
+    final p = c + Vector3(n.x * r, n.y * r * (n.y < 0 ? 0.6 : 1), n.z * r);
+    final k = (n.y * 0.6 + 0.5).clamp(0.0, 1.0);
+    return b.vertex(p, n, low * (1 - k) + high * k, SurfaceMark.plain);
+  }
+
+  for (final (a, bb, cc) in tris) {
+    b.triangle(put(a), put(bb), put(cc));
+  }
+}
+
 /// Junta las masas de a pares (las de centros más cercanos) hasta dejar
 /// [target]: la esfera que abraza a las dos, un 10 % más chica (las
 /// masas se pisan), mirando hacia el promedio. Para el LOD1 del roble WW:
