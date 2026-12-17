@@ -204,7 +204,10 @@ class FacetRock {
     final px = cx - gx * d0, py = cy - gy * d0, pz = cz - gz * d0;
     final kind = kindOf(px, py, pz);
     if (kind == FacetKind.none) return null;
-    if (kind == FacetKind.canyon && si > 0) return null;
+    // El cañón y lo de afuera, solo la escala grande.
+    if ((kind == FacetKind.canyon || kind == FacetKind.outdoor) && si > 0) {
+      return null;
+    }
     final roof = kind == FacetKind.roof;
     // En el techo, solo la escala grande y con giro chico: sigue plano.
     if (roof && si > 0) return null;
@@ -230,7 +233,12 @@ class FacetRock {
     // En el techo se desprende un bloque solo junto a una diaclasa.
     var recess = roof
         ? (nearJoint?.call(px, py, pz) ?? false) && next() < 0.6
-        : next() < (canyon ? 0.6 : recessShare[si]);
+        : next() <
+            (canyon
+                ? 0.6
+                : kind == FacetKind.outdoor
+                    ? outdoorRecess
+                    : recessShare[si]);
     // Semilados de 0,5–0,65 celdas: las losas vecinas se pisan y sus
     // planos se cortan en aristas (como la roca partida), en vez de quedar
     // como baldosas sueltas pegadas a la pared.
@@ -295,7 +303,14 @@ const _backProbe = [(0, 0), (1, 1), (1, -1), (-1, 1), (-1, -1)];
 const _backCenter = [(0, 0)];
 const _corners = [(1, 1), (1, -1), (-1, 1), (-1, -1)];
 
-enum FacetKind { none, wall, canyon, roof }
+/// Las facetas de cada superficie. [outdoor]: las caras de afuera (el
+/// acantilado, el resalte de la grieta, el pozo de la dolina): solo la
+/// escala grande y pocos huecos, para que se lean las capas y las losas
+/// grandes y no un granulado de astillas oscuras (estilo Wind Waker).
+enum FacetKind { none, wall, canyon, roof, outdoor }
+
+/// La parte de huecos en las caras de afuera.
+const outdoorRecess = 0.15;
 
 class _Facet {
   _Facet(this.c, this.m, this.t1, this.t2, this.half1, this.half2, this.front,

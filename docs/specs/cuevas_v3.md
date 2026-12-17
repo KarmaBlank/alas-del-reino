@@ -473,6 +473,17 @@ Cada galería que llega al suelo natural elige su boca según dónde corta:
     ponían ahí una lámina suelta.
   - `pit` da la planta por estrato, para la vegetación del borde (sin
     hacer).
+- **Afuera, estilo Wind Waker** (nota del 2026-12-16; el juego toma Wind
+  Waker HD como referencia):
+  - Las caras de afuera (el acantilado y la cornisa, el resalte de la
+    grieta, el pozo de la dolina) llevan solo la escala grande de facetas
+    (2,5 u), con 15 % de huecos (`FacetKind.outdoor`).
+  - Con las dos escalas, se veían cientos de astillas oscuras chicas;
+    ahora se leen las capas y las losas grandes.
+  - «Afuera» = una pared o techo a más de 0,5 u del tubo o la sala. Adentro
+    queda igual. Las paredes de la ranura siguen con las facetas del
+    cañón.
+  - Foto: `bocas_estilo_ww.png` (antes | después, en malla).
 - **Ninguna losa sobre el suelo llano:** después de las facetas se corta
   de nuevo con el suelo (el de la dolina y la meseta de la cornisa).
   Antes, el borde del pozo quedaba con losas blancas de hasta 0,6 u

@@ -401,6 +401,14 @@ class CaveMouth {
           // La ranura es angosta: facetas del cañón (no la cierran).
           return s == GallerySurface.wall ? FacetKind.canyon : FacetKind.none;
         }
+        if (s != GallerySurface.wall && s != GallerySurface.roof) {
+          return FacetKind.none;
+        }
+        // Lo de afuera (lejos del tubo o la sala): escala grande sola.
+        final inner = (collapse?.evaluateBase(x, y, z).distance ??
+                gallery.evaluateBase(x, y, z).distance)
+            .abs();
+        if (inner > 0.5) return FacetKind.outdoor;
         return PhreaticGallery.facetKindOf(s);
       },
       bias: [gallery.normal, for (final f in g.families) f.pole],
