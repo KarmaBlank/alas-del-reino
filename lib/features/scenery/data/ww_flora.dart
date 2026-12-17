@@ -1,3 +1,4 @@
+import 'dart:io' show Platform;
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -10,6 +11,10 @@ import 'mesh_arrays.dart';
 /// hojas en forma de cuchilla, sin pintar, por SDF analítico, con tonos
 /// toon de corte duro. Todo sale de la fórmula. Las frondas del pino van
 /// en las casillas de fronda del atlas del roble ([bakeWwFrondTile]).
+
+/// El pino WW (§3.15) o el de frondas de antes (§3.11, con
+/// `ALAS_PINO_ANTES=1`), para medirlos en la misma tanda.
+final bool wwPineInGame = Platform.environment['ALAS_PINO_ANTES'] != '1';
 
 /// Tonos de la cuchilla (sRGB: el shader los pasa a lineal al cuadrado).
 /// Claro del lado del sol del nervio, medio del otro, y una sombra fría

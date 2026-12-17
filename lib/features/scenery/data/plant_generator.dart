@@ -153,7 +153,7 @@ List<PlantVariant> buildPlantVariants(int seed) => [
 /// Una variante de [kind] (determinista por [seed] y [variant]).
 PlantVariant buildPlant(PlantKind kind, int seed, int variant) {
   if (kind == PlantKind.oak) return _cardOak(seed, variant);
-  if (kind == PlantKind.pine) return _wwPine(seed, variant);
+  if (kind == PlantKind.pine && wwPineInGame) return _wwPine(seed, variant);
   final rng = math.Random(seed * 31337 + kind.index * 7907 + variant * 613);
   final spec = _specFor(kind, rng, variant);
   if (kind == PlantKind.roundBush && rosetteBushInGame) {

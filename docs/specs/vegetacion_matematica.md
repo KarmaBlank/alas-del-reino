@@ -926,6 +926,24 @@ Costo medido en el render aparte (mismo encuadre):
 planos del juego tal cual; `wwOakInGame` queda en false y no se trabaja
 más en el roble WW.
 
+**Pino WW contra el pino de frondas de antes (2026-12-17).** El dueño
+pidió comparar con el pino de antes.
+- **Interruptor:** `ALAS_PINO_ANTES=1` vuelve al pino de frondas §3.11
+  (6068132): su malla y sus frondas de agujas en el atlas. El shader es el
+  mismo para los dos (bandas toon del roble). Sin la variable queda el WW.
+- **Medición:** toma `--medir --toma-bosque`, calidad Media, RTX 5070, 3
+  corridas alternadas de cada uno en la misma tanda:
+
+  | | WW | antes |
+  |---|---|---|
+  | GPU media (8 escenarios) | 6,90 / 6,56 / 6,64 ms | 6,55 / 6,86 / 6,82 ms |
+  | Cuadro p95 | 19,8* / 17,7 / 17,7 ms | 17,7 / 17,7 / 17,7 ms |
+  | Build p95 | 19,2* / 15,8 / 15,7 ms | 15,8 / 16,0 / 15,6 ms |
+
+  \* la primera corrida, en frío. Es un empate dentro del ruido (6,70
+  contra 6,74 ms de media). Triángulos: WW 928/512, el de antes 1200/736.
+- Decide el dueño con la foto lado a lado.
+
 **Gorro de musgo y pasto WW (2026-12-17).**
 - **Musgo (prendido):** las piedras llevan su alto en la w del color del
   musgo (negativo). Con él, `scenery.fmat` pinta un gorro que cubre la
