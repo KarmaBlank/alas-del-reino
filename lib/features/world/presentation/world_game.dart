@@ -1075,6 +1075,7 @@ class WorldGame {
       n.visible = true;
     }
     _thermals?.showAllForWarmUp();
+    MemLog.stage('shaders:antes');
     // De noche el sol no da sombra y eso pide otras variantes (el reflejo
     // del agua compilaba una al anochecer: tirón de ~320 ms en vuelo).
     final light = scene.directionalLight;
@@ -1088,6 +1089,7 @@ class WorldGame {
         sliceBudget: _warmUpSlice,
       );
       light.castsShadow = castsShadow;
+      MemLog.stage('shaders:otra-sombra');
     }
     for (var pass = 0; pass < 2; pass++) {
       // De a tandas cortas que devuelven el control a Windows entre una y
@@ -1100,6 +1102,7 @@ class WorldGame {
         sliceBudget: _warmUpSlice,
         extraNodes: warmUpExtras,
       );
+      MemLog.stage('shaders:pasada$pass');
     }
     for (final n in hidden) {
       n.visible = false;
