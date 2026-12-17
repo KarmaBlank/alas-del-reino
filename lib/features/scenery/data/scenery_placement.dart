@@ -348,13 +348,20 @@ double plantSink(
     double Function(Vector3 dir) groundRadius) {
   final dome = isDomeBush(kind);
   final drop = footprintDrop(p, u, plantFootprint(kind, m, scale), groundRadius,
-      exact: dome);
+      exact: dome || kind == PlantKind.fern);
   // La cúpula: 0,15 de su alto más la punta del núcleo (~0,01·H) y lo
   // que el relieve fino baja entre las 6 muestras (hasta ~0,05 u; con 12
   // muestras costaba 4,5 ms más por parche).
   return drop +
-      (dome ? 0.17 * m.height * wwBushScale * sy + 0.06 : 0.05 * scale);
+      (dome ? 0.17 * m.height * wwBushScale * sy + 0.06 : 0.05 * scale) +
+      (kind == PlantKind.fern ? fernFloat * m.height * sy : 0);
 }
+
+/// Hasta dónde sobre su pie empiezan las frondas del helecho (en altos):
+/// sus tarjetas salen a 0,26 del alto y lo dejaban flotando ~0,13 u. Se
+/// hunde eso, con la bajada del suelo medida en 6 puntos de su huella
+/// (sus frondas son anchas; 2026-12-17; test: no menos que la malla).
+const fernFloat = 0.27;
 
 /// Cuánto baja el suelo bajo [p] en el borde de una huella de [radius].
 /// Por defecto, la pendiente del plano de 2 muestras (a [radius] por cada

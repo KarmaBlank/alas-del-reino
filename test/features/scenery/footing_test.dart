@@ -111,9 +111,6 @@ void main() {
       final patch = placeScenery(sampler, k, near: true, measures: measures);
       for (final f in [...footing(patch.plants), ...footing(patch.understory)]) {
         kinds.add(f.kind);
-        // El helecho: sus frondas son tarjetas casi planas con el medio a
-        // ~0,13 u, desde siempre (lo tapa el pasto); va aparte.
-        if (f.kind == PlantKind.fern) continue;
         expect(f.buried, greaterThanOrEqualTo(0),
             reason: '${f.kind.name}: ${f.buried.toStringAsFixed(3)} u');
       }
@@ -150,5 +147,18 @@ void main() {
       }
     }
     expect(seen, greaterThan(20));
+  });
+
+  test('el helecho se hunde lo que flotan sus frondas', () {
+    for (var v = 0; v < plantVariantsOf(PlantKind.fern); v++) {
+      final p = buildPlant(PlantKind.fern, config.seed, v);
+      var lo = double.infinity;
+      for (var i = 1; i < p.lod0.positions.length; i += 3) {
+        lo = math.min(lo, p.lod0.positions[i]);
+      }
+      expect(lo / p.height, lessThanOrEqualTo(fernFloat));
+      expect(lo / p.height, greaterThan(fernFloat - 0.05),
+          reason: 'que no quede enterrado de más');
+    }
   });
 }

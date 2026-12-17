@@ -58,10 +58,12 @@ acuarela de `foliage.fmat`; corteza y piedra pintadas como hoy.
   Antes todo se hundía 0,05·escala desde el centro. El dueño vio una
   cúpula flotando (0,21 u en el test); un pino flotaba 0,055 u y una roca
   de 3,2 u, 0,37 u en su borde de abajo. Costo del reparto: 5,4 → 7,6 ms
-  por parche (en el hilo; con 6 muestras para todo, 10,6). Test:
-  `footing_test.dart`, sobre 40 parches de terreno real (12 muestras por
-  huella). Pendiente: el helecho tiene el medio de sus frondas a
-  ~0,13 u del suelo desde siempre (lo tapa el pasto).
+  por parche (en el isolate del reparto, no en el hilo del juego; con 6
+  muestras para todo, 10,6). Test: `footing_test.dart`, sobre 40
+  parches de terreno real (12 muestras por huella).
+  - **Helecho** (2026-12-17): sus frondas salían a 0,26 de su alto
+    (~0,13 u en el aire). Se hunde 0,27 de su alto (`fernFloat`), con la
+    bajada medida en 6 puntos como la cúpula. Entra en el test.
 - **Nada sobre las bocas de las cuevas (2026-12-17).** El dueño vio
   árboles y matas flotando sobre bocas y grietas.
   - **El filtro:** el reparto no pone árbol, mata ni roca cuya huella
