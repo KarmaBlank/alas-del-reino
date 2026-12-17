@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:alas_del_reino/features/scenery/data/leaf_atlas.dart';
 import 'package:alas_del_reino/features/scenery/data/mesh_arrays.dart';
 import 'package:alas_del_reino/features/scenery/data/plant_generator.dart';
 import 'package:alas_del_reino/features/scenery/data/tree_cut.dart';
@@ -241,4 +242,44 @@ void main() {
       });
     });
   }
+
+  // El dueño vio el árbol golpeado «plano» (2026-12-17): la copia de la
+  // tala (matriz = marco, sin escala) dibujaba las hojas sueltas y las
+  // frondas con la normal del plano del modelo sin girar, y las matas
+  // que miran a la cámara sin la escala del árbol.
+  test('la copia de la tala ve las tarjetas igual que el árbol de pie', () {
+    for (final k in [PlantKind.oak, PlantKind.pine]) {
+      final p = buildPlant(k, 42, 0).lod0;
+      // Como el reparto: giro, escala y estirado a lo alto.
+      final lin = Matrix3.rotationY(0.7) *
+          Matrix3.columns(Vector3(1.15, 0, 0), Vector3(0, 1.15 * 1.1, 0),
+              Vector3(0, 0, 1.15));
+      final x = lin.getColumn(0).normalized();
+      final up = lin.getColumn(1).normalized();
+      final z = x.cross(up)..normalize();
+      final basis = Matrix3.columns(x, up, z);
+      final c = TreeCutter.uprightTree(p, lin, basis);
+      var cards = 0, clumps = 0;
+      for (var i = 0; i < p.vertexCount; i++) {
+        final a = p.colors[i * 4 + 3];
+        final u0 = p.uvs[i * 2], v0 = p.uvs[i * 2 + 1];
+        final u1 = c.uvs[i * 2], v1 = c.uvs[i * 2 + 1];
+        if (a > 0.8 && a < 0.845) {
+          cards++;
+          final was = (lin.transformed(unpackCardNormal(u0, v0)))..normalize();
+          final now = (basis.transformed(unpackCardNormal(u1, v1)))..normalize();
+          expect(was.dot(now), greaterThan(0.995), reason: k.name);
+        } else if (a > 0.845 && a < 0.875) {
+          clumps++;
+          final (w0, r0) = unpackBillboard(u0, v0);
+          final (w1, r1) = unpackBillboard(u1, v1);
+          expect(w1, closeTo(w0 * 1.15, 1 / 32 + 1e-9), reason: k.name);
+          expect(r1, r0);
+        }
+        // El atlas no cambia.
+        expect(u1 - u1.floorToDouble(), closeTo(u0 - u0.floorToDouble(), 1e-6));
+      }
+      expect(cards + clumps, greaterThan(0), reason: k.name);
+    }
+  });
 }

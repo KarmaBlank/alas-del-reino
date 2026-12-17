@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:vector_math/vector_math.dart';
 
+import 'leaf_atlas.dart';
 import 'mesh_arrays.dart';
 
 /// La tala en la **misma malla** del árbol (`recursos.md` §5.11, pedido
@@ -330,8 +331,34 @@ abstract final class TreeCutter {
       nor[i * 3 + 1] = r.y;
       nor[i * 3 + 2] = r.z;
     }
-    return MeshArrays(pos, nor, Float32List.fromList(m.colors),
-        Float32List.fromList(m.uvs), Uint32List.fromList(m.indices));
+    // Lo que el shader saca de la matriz de la instancia y la copia ya no
+    // tiene (su matriz es el marco, sin escala; el dueño vio el árbol
+    // golpeado «plano», 2026-12-17):
+    // - la normal del plano de hojas sueltas y frondas (0,8–0,845) va en
+    //   la UV en el modelo: se pasa al marco;
+    // - el ancho de las matas que miran a la cámara se escalaba con el
+    //   largo de la columna x: se hornea.
+    final uvs = Float32List.fromList(m.uvs);
+    final widthScale = linear.getColumn(0).length;
+    for (var i = 0; i < n; i++) {
+      final a = m.colors[i * 4 + 3];
+      final u = uvs[i * 2], v = uvs[i * 2 + 1];
+      if (a > 0.845 && a < 0.875) {
+        final (w, roll) = unpackBillboard(u, v);
+        final q = packBillboardUv(
+            Vector2(cardAtlasCoord(u), cardAtlasCoord(v)), w * widthScale, roll);
+        uvs[i * 2] = q.x;
+        uvs[i * 2 + 1] = q.y;
+      } else if (a > 0.8 && a < 0.845) {
+        final o = toFrame.transformed(unpackCardNormal(u, v));
+        if (o.length2 < 1e-12) continue;
+        final q = packCardUv(Vector2(cardAtlasCoord(u), cardAtlasCoord(v)), o);
+        uvs[i * 2] = q.x;
+        uvs[i * 2 + 1] = q.y;
+      }
+    }
+    return MeshArrays(pos, nor, Float32List.fromList(m.colors), uvs,
+        Uint32List.fromList(m.indices));
   }
 
   /// Dónde está el eje del tronco y qué tan grueso es a la altura [y] del

@@ -537,6 +537,12 @@ el arco blanco del tajo tapaba la vista de cerca. Ahora:
    copia de la misma malla (mismo modelo, misma escala y giro, sin
    mecerse) a la que se le quita una cuña del lado del golpe, a la
    altura del corte (`TreeCutter.notch`, `scenery/data/tree_cut.dart`).
+   La copia se ve igual que el árbol de pie (2026-12-17; el dueño lo vio
+   «plano» al golpear). La matriz de la copia es el marco, sin escala:
+   `uprightTree` pasa al marco la normal del plano que llevan en la UV
+   las hojas sueltas y las frondas, y hornea en el ancho de las matas
+   que miran a la cámara la escala que el shader sacaba de la matriz.
+   Antes salían 13 % más chicas y con la luz del plano sin girar.
    La cuña tiene cara de arriba inclinada y cara de abajo casi plana; las
    dos caras se tapan con madera clara y cálida (0,93; 0,72; 0,42: en la sombra azulada
    del sombreado sigue tibia), nunca roja ni
