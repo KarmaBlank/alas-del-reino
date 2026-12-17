@@ -327,7 +327,7 @@ double plantFootprint(
     PlantKind kind,
     ({double height, double trunkRadius, Vector3 crownCenter, Vector3 crownRadii}) m,
     double scale) {
-  if (kind == PlantKind.roundBush || kind == PlantKind.berryBush) {
+  if (isDomeBush(kind)) {
     return 0.45 * m.height * wwBushScale * scale;
   }
   if (kind.isTree) return 1.6 * m.trunkRadius * scale;
@@ -346,7 +346,7 @@ double plantSink(
     Vector3 p,
     Vector3 u,
     double Function(Vector3 dir) groundRadius) {
-  final dome = kind == PlantKind.roundBush || kind == PlantKind.berryBush;
+  final dome = isDomeBush(kind);
   final drop = footprintDrop(p, u, plantFootprint(kind, m, scale), groundRadius,
       exact: dome);
   // La cúpula: 0,15 de su alto más la punta del núcleo (~0,01·H) y lo

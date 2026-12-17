@@ -159,7 +159,7 @@ PlantVariant buildPlant(PlantKind kind, int seed, int variant) {
   if (kind == PlantKind.roundBush && rosetteBushInGame) {
     return _rosetteBush(spec, seed, variant);
   }
-  if (kind == PlantKind.roundBush || kind == PlantKind.berryBush) {
+  if (isDomeBush(kind)) {
     return _rosetteBush(spec, seed, variant, oakStyle: true, kind: kind);
   }
   return _Grower(kind, spec, rng, seed ^ (kind.index << 8) ^ variant).grow();
@@ -201,6 +201,16 @@ const wwBushClumpWidth = 0.42;
 
 /// Cuánto más grande que la mata de la ficha (§3.15).
 const wwBushScale = 1.35;
+
+/// La cúpula WW en el juego (§3.15). Apagada (el dueño, 2026-12-17: la
+/// ve de otro estilo que el pino; prefiere la mata de antes): la mata
+/// redonda y la de bayas vuelven a la de `_Grower`, con sus bayas.
+const wwDomeBush = false;
+
+/// Si [kind] se dibuja como la cúpula WW (su huella, su hundido y su
+/// fruta son los de la cúpula).
+bool isDomeBush(PlantKind kind) =>
+    wwDomeBush && (kind == PlantKind.roundBush || kind == PlantKind.berryBush);
 
 /// Roble simplificado (§3.15): hojas sueltas, tope de matas del LOD0 y su
 /// ancho (antes 400, 70 y 1,0).

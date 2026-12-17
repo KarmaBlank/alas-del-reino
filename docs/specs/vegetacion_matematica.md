@@ -827,6 +827,12 @@ comparación entre los dos, no el número suelto.
   Colores del roble más claros, con lima al sol arriba: en el juego la
   primera salió casi negra. 264 triángulos (antes ~80 rosetas de
   hojitas en domos). Va en la capa de las matas, con las bandas toon.
+  **Fuera del juego (2026-12-17, `wwDomeBush = false`).** El dueño ve la
+  cúpula de otro estilo que el pino WW y prefiere la mata de antes. La
+  mata redonda y la de bayas vuelven a la de `_Grower`, con sus bayas.
+  La cúpula queda en el código por si se lleva al lenguaje del pino.
+  Sus tests se saltan mientras esté apagada.
+
   **Asentada (2026-12-17):** flotaba con un hueco oscuro debajo. El
   núcleo terminaba a 0,15·H y las matas, a −0,3 de la cúpula. Ahora el
   núcleo tiene el centro a 0,22·H (punta a ~0,01·H), las matas bajan

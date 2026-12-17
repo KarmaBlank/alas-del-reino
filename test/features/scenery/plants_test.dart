@@ -594,7 +594,7 @@ void main() {
             (u * oakClumpAtlas.tiles).floor();
         expect(tile, lessThan(oakClumpAtlas.clumpVariants));
       }
-    });
+    }, skip: !wwDomeBush);
 
     test('mata de bayas: la misma cúpula y su fruta asomada en la superficie (§3.15)', () {
       final p = buildPlant(PlantKind.berryBush, config.seed, 0);
@@ -612,7 +612,7 @@ void main() {
         expect(math.sqrt(x * x + y * y + z * z), inInclusiveRange(0.85, 1.15));
         expect(y, greaterThan(-0.3));
       }
-    });
+    }, skip: !wwDomeBush);
 
     test('el recorte deja entera la geometría sólida de hojas', () {
       for (final k in [PlantKind.pine, PlantKind.oak]) {

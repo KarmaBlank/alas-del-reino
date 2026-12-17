@@ -79,7 +79,7 @@ void main() {
         final q = base + (a * math.cos(t) + b * math.sin(t)) * radius;
         floor = math.min(floor, ground(q.normalized()));
       }
-      final dome = kind == PlantKind.roundBush || kind == PlantKind.berryBush;
+      final dome = isDomeBush(kind);
       yield (
         kind: kind,
         buried: floor - low,
@@ -94,9 +94,7 @@ void main() {
         b == Biome.forest, 40)) {
       final patch = placeScenery(sampler, k, near: true, measures: measures);
       for (final f in footing(patch.understory)) {
-        if (f.kind != PlantKind.roundBush && f.kind != PlantKind.berryBush) {
-          continue;
-        }
+        if (!isDomeBush(f.kind)) continue;
         seen++;
         expect(f.buried, greaterThanOrEqualTo(0.15 * f.height - 0.02),
             reason: '${f.kind.name}: ${f.buried.toStringAsFixed(3)} u '
@@ -104,7 +102,7 @@ void main() {
       }
     }
     expect(seen, greaterThan(20));
-  });
+  }, skip: !wwDomeBush);
 
   test('el resto del sotobosque y los árboles (pino incluido) no flotan', () {
     final kinds = <PlantKind>{};
