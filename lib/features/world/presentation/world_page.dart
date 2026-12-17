@@ -1,4 +1,5 @@
 import 'dart:io';
+import '../../../core/gpu/pooled_geometry.dart';
 import '../../../core/perf/mem_log.dart';
 import 'dart:convert';
 import 'dart:async';
@@ -1973,6 +1974,8 @@ class _WorldPageState extends State<WorldPage> {
                         // Las subidas perdidas se sueltan; los toques del
                         // cuadro ya se leyeron.
                         MemLog.frame(dt);
+                        // Lo soltado vuelve al pool tras 4 cuadros.
+                        PooledGeometry.pool.endFrame();
                         _releaseHeld(FlightKeyboard.latch.lost());
                         FlightKeyboard.latch.endFrame();
                         // Si se soltó solo (otra ventana al frente).

@@ -622,6 +622,24 @@ flutter_windows.dll sin exportar EGL (no se le puede dar un blob cache).
   - El terreno ya no rehace los parches ocultos que tocan un hundido:
     los suelta, y se arman de nuevo si vuelven a verse. Un parche
     desalojado no vuelve a la caché.
+- **El pool de buffers** (`BufferPool`, `PooledGeometry`):
+  - el picado (secciones y lotes) y el terreno arman sus mallas en
+    buffers de un pool, con la ruta pública de flutter_scene para
+    buffers del llamador (`setVertices` + `setIndices`): un stream
+    intercalado de 72 B por vértice, el mismo de `packUnskinned` (test
+    byte a byte), y los índices detrás (16 bits si caben);
+  - capacidades en potencias de 2 desde 64 KB; lo soltado vuelve a
+    darse tras 4 cuadros (la GPU puede estar leyéndolo); lo libre no
+    pasa de 192 MB;
+  - se suelta solo cuando el nodo sale para siempre (`_detach` del
+    picado, `_discard` del terreno);
+  - test: rehacer la misma malla 1000 veces crea 5 buffers;
+  - `ALAS_SIN_POOL=1` vuelve a lo de antes, para comparar.
+- **Picar ya no re-funde lotes en el hilo del juego.** Cuando una
+  sección picada sale de su lote, el lote se deshace al momento (sale su
+  nodo y vuelven los sueltos de sus secciones, que ya están en la GPU) y
+  se rehace cuando ahí se deja de picar (`quietToBatch`, 4 s). Antes se
+  re-fundía a cada golpe, sin presupuesto.
 - **Teclas como estado** (`KeyLatch`):
   - lo mantenido se lee del estado real cada cuadro;
   - un toque con la bajada y la subida en el mismo cuadro cuenta en

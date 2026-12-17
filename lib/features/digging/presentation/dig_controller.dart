@@ -1,6 +1,8 @@
 import 'dart:io';
+import '../../../core/gpu/pooled_geometry.dart';
 import '../../../core/perf/mem_log.dart';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' show FrameTiming;
 
 import 'package:flutter/foundation.dart';
@@ -87,6 +89,11 @@ class DigController {
   DigController(this.game, this.coop, this.camp, {CampStore? store})
       : _store = store ?? CampStore() {
     MemLog.size('secciones', () => _secs.length);
+    MemLog.size('lotesDeshechos', () => lotesDeshechos);
+    MemLog.size('poolVivoMB', () => PooledGeometry.pool.liveBytes >> 20);
+    MemLog.size('poolLibreMB', () => PooledGeometry.pool.freeBytes >> 20);
+    MemLog.size('poolCreados', () => PooledGeometry.pool.created);
+    MemLog.size('poolReusados', () => PooledGeometry.pool.reused);
     MemLog.size('lotes', () => _batches.length);
     MemLog.size('mostradas', () => _shownCache.length);
     MemLog.size('ops', () => ops.all.length);
@@ -378,6 +385,7 @@ class DigController {
     _sinksDirty = false;
     _waitBatch.clear();
     _urgentBatches.clear();
+    _batchQuietAt.clear();
     if (_seed != null && _dirty) _save();
     _seed = seed;
     _base = DigBase(game.flightWorld.sampler);
@@ -1991,6 +1999,8 @@ class DigController {
     // la neblina).
     if (sec.inBatch) {
       _leaveBatch(key, sec);
+      // Su nodo suelto ya no estaba en la escena (lo dibujaba el lote).
+      if (sec.node != null) _detach(sec.node!);
     } else if (sec.node != null) {
       _fadeOut(sec.node!);
     }
@@ -2596,18 +2606,11 @@ class DigController {
       if (c.node != null) _fadeOut(c.node!);
       c.node = null;
     } else {
-      MemLog.upload('picado', m.positions.length ~/ 3, m.indices.length);
       final node = Node(
         name: 'trozo-picado',
         mesh: Mesh(
-            MeshGeometry.fromArrays(
-              positions: m.positions,
-              normals: m.normals,
-              colors: m.colors,
-              texCoords: m.uvs,
-              indices: m.indices,
-              retainCpuData: false,
-            ),
+            _pooled(m.positions, m.normals, m.colors, m.uvs, m.indices,
+                'picado'),
             material),
       )
         ..position = m.origin
@@ -2812,6 +2815,12 @@ class DigController {
 
   final Set<(int, int, int, int)> _urgentBatches = {};
 
+  /// Lotes deshechos por el picado (para medir).
+  int lotesDeshechos = 0;
+
+  /// Lotes deshechos por el picado y desde cuándo se pueden rehacer.
+  final Map<(int, int, int, int), double> _batchQuietAt = {};
+
   /// Rehace hasta [batchesPerFrame] lotes cambiados: una malla con las de
   /// sus secciones; los nodos sueltos de ellas salen de la escena.
   void _stepBatches() {
@@ -2832,15 +2841,35 @@ class DigController {
     if (material == null) return;
     var n = 0;
     final sw = Stopwatch()..start();
-    // Primero los lotes de donde se acaba de picar (si no, el lote viejo
-    // tapa el hoyo nuevo unos cuadros), sin presupuesto.
-    final urgent = _urgentBatches.where(_dirtyBatches.contains).toList();
+    // Donde se acaba de picar, el lote viejo taparía el hoyo nuevo: se
+    // deshace al momento (sale su nodo y vuelven los sueltos de sus
+    // secciones, que ya están en la GPU) y se rehace cuando ahí se deja de
+    // picar ([quietToBatch]). Antes se re-fundía en el hilo del juego, sin
+    // presupuesto, a cada golpe (`rendimiento.md` §7.2).
+    for (final bk in _urgentBatches) {
+      _batchQuietAt[bk] = _clock + quietToBatch;
+      final b = _batches[bk];
+      final old = b?.node;
+      if (b == null || old == null) continue;
+      b.node = null;
+      _detach(old);
+      lotesDeshechos++;
+      for (final key in b.members) {
+        final sn = _secs[key]?.node;
+        if (sn != null && sn.parent == null) root.add(sn);
+      }
+      _culledCount = -1;
+    }
     _urgentBatches.clear();
-    for (final bk in [...urgent, ..._dirtyBatches.where((b) => !urgent.contains(b))]) {
+    for (final bk in _dirtyBatches.toList()) {
+      final quiet = _batchQuietAt[bk];
+      if (quiet != null) {
+        if (_clock < quiet) continue;
+        _batchQuietAt.remove(bk);
+      }
       // A lo sumo [batchesPerFrame], y el segundo solo si el primero costó
       // menos de 1,5 ms (los picos del cuadro venían de las mallas).
-      if (!urgent.contains(bk) &&
-          (n >= batchesPerFrame || (n > 0 && sw.elapsedMicroseconds > 1500))) {
+      if (n >= batchesPerFrame || (n > 0 && sw.elapsedMicroseconds > 1500)) {
         break;
       }
       _dirtyBatches.remove(bk);
@@ -2866,8 +2895,7 @@ class DigController {
         continue;
       }
       final m = mergeDigMeshes(0, parts);
-      MemLog.upload(urgent.contains(bk) ? 'lote-urgente' : 'lote',
-          m.positions.length ~/ 3, m.indices.length);
+
       final withOps = keep.any((k) => _secs[k]!.byOps);
       b
         ..opsShadow = withOps
@@ -2875,14 +2903,8 @@ class DigController {
       final node = Node(
         name: 'lote-cueva',
         mesh: Mesh(
-            MeshGeometry.fromArrays(
-              positions: m.positions,
-              normals: m.normals,
-              colors: m.colors,
-              texCoords: m.uvs,
-              indices: m.indices,
-              retainCpuData: false,
-            ),
+            _pooled(m.positions, m.normals, m.colors, m.uvs, m.indices,
+                'lote'),
             material),
       )
         ..position = m.origin
@@ -3027,8 +3049,35 @@ class DigController {
   /// Saca [n] de la escena si sigue colgado de [root] (un nodo que se
   /// iba desvaneciendo y además se reemplazó se sacaba dos veces: «Child
   /// is not attached to this node» en `_stepFades`).
+  /// Saca [n] para siempre: su buffer vuelve al pool
+  /// ([PooledGeometry.release]). Nunca se usa para sacarlo por un rato.
   void _detach(Node n) {
     if (identical(n.parent, root)) root.remove(n);
+    PooledGeometry.releaseOf(n);
+  }
+
+  /// La malla de lo que se rehace seguido, en un buffer del pool
+  /// (`rendimiento.md` §7.2); con `ALAS_SIN_POOL=1`, como antes.
+  static Geometry _pooled(Float32List positions, Float32List normals,
+      Float32List colors, Float32List uvs, Uint32List indices, String site) {
+    if (PooledGeometry.enabled) {
+      return PooledGeometry.build(
+          positions: positions,
+          normals: normals,
+          colors: colors,
+          uvs: uvs,
+          indices: indices,
+          site: site);
+    }
+    MemLog.upload(site, positions.length ~/ 3, indices.length);
+    return MeshGeometry.fromArrays(
+      positions: positions,
+      normals: normals,
+      colors: colors,
+      texCoords: uvs,
+      indices: indices,
+      retainCpuData: false,
+    );
   }
 
   /// La dirección del centro del trozo [k] (unitaria, sin el suelo).

@@ -1,4 +1,5 @@
 import 'dart:io' show Platform;
+import '../../../core/gpu/pooled_geometry.dart';
 import '../../../core/perf/mem_log.dart';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
@@ -98,7 +99,7 @@ class TerrainRenderer {
       }
     }
     for (final k in drop) {
-      _cache.remove(k);
+      _discard(k);
       _dirty.remove(k);
     }
   }
@@ -135,10 +136,7 @@ class TerrainRenderer {
     // Solo los que se ven; los ocultos se sueltan (ver [setSinks]).
     for (final k in _dirty.where((k) => !_shown.contains(k)).toList()) {
       _dirty.remove(k);
-      if (_cache[k] case final n?) {
-        if (n.parent != null) root.remove(n);
-        _cache.remove(k);
-      }
+      _discard(k);
     }
     final keys = _dirty.take(2).toList();
     _dirty.removeAll(keys);
@@ -156,6 +154,7 @@ class TerrainRenderer {
         final node = _patchNode(built[i]);
         _cache[keys[i]] = node;
         root.remove(old);
+        PooledGeometry.releaseOf(old);
         root.add(node);
       }
       _checkSinks(keys, used);
@@ -220,14 +219,37 @@ class TerrainRenderer {
     while (!await _refresh(camera)) {}
   }
 
+  /// El parche, en un buffer del pool (`rendimiento.md` §7.2): rehacer
+  /// el terreno al llegar cuevas reusa buffers en vez de pedir nuevos.
   Node _patchNode(MeshData data) {
-    MemLog.upload('parche', data.vertexCount, data.indices?.length ?? 0);
-    return _patchNodeOf(data);
+    final idx = data.indices;
+    final Geometry geo;
+    if (PooledGeometry.enabled && idx != null) {
+      geo = PooledGeometry.build(
+          positions: data.positions,
+          normals: data.normals,
+          colors: data.colors,
+          uvs: data.texCoords,
+          indices: idx,
+          site: 'parche');
+    } else {
+      MemLog.upload('parche', data.vertexCount, idx?.length ?? 0);
+      geo = MeshGeometry.fromMeshData(data);
+    }
+    return _patchNodeOf(geo);
   }
 
-  Node _patchNodeOf(MeshData data) => Node(
+  /// Saca de la caché el parche [k] para siempre (su buffer, al pool).
+  void _discard(PatchKey k) {
+    final n = _cache.remove(k);
+    if (n == null) return;
+    if (n.parent != null) root.remove(n);
+    PooledGeometry.releaseOf(n);
+  }
+
+  Node _patchNodeOf(Geometry geo) => Node(
         name: 'patch',
-        mesh: Mesh(MeshGeometry.fromMeshData(data), _material),
+        mesh: Mesh(geo, _material),
       )
         // El terreno no se mueve: su sombra se guarda entre cuadros y
         // solo se rehace cuando el sol da un paso o cambia la zona.
@@ -354,7 +376,7 @@ class TerrainRenderer {
     // Se tiran primero los más finos (son los más numerosos y baratos).
     final drop = math.min(spareCount - _maxSpare, _evictStep);
     for (final k in spare.reversed.take(drop)) {
-      _cache.remove(k);
+      _discard(k);
     }
   }
 }
