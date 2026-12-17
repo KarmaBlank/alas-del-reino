@@ -2247,6 +2247,7 @@ class DigController {
     // Una red de cuevas son ~700 esferas por región (§16): con 8192 el
     // caché se vaciaba a cada rato.
     if (_shownCache.length > 32768) _shownCache.clear();
+    fillCorners(want);
     var changed = false;
     for (final k in want) {
       if (_chunks.containsKey(k)) continue;
@@ -2258,6 +2259,7 @@ class DigController {
     final withOps = ops.chunks;
     for (final k in _chunks.keys.toList()) {
       if (want.contains(k)) continue;
+      if (needsFill(k, _chunks.containsKey)) continue;
       final dist = (_chunks[k]!.center ??= _chunkCenter(k)).distanceTo(me);
       if (withOps.contains(k) &&
           (dist < caveDrawRange + 15 ||
@@ -2274,6 +2276,15 @@ class DigController {
         _maybeDrop(key, sec);
       }
       changed = true;
+    }
+    // Las esquinas en L de lo que quedó por distancia, también.
+    final all = _chunks.keys.toSet();
+    if (fillCorners(all)) {
+      for (final k in all) {
+        if (_chunks.containsKey(k)) continue;
+        _chunks[k] = _Chunk();
+        changed = true;
+      }
     }
     if (changed) {
       // Cambian los vecinos: los bordes se rehacen.
@@ -2513,6 +2524,54 @@ class DigController {
   bool _allNatural(int k) {
     _opsOf(k);
     return _allNaturalCache[k] ??= _opsOf(k).every(ops.isNatural);
+  }
+
+  /// Si el trozo [k] es la diagonal que falta en una esquina en L de los
+  /// re-mallados ([has]): un trozo con sus dos vecinos de lado dentro y
+  /// el de la diagonal afuera. En esa esquina ningún trozo lleva sus
+  /// vértices a la línea del borde y quedaba una rendija hasta el parche
+  /// hundido (`picar.md` §5, los agujeros en las esquinas).
+  static bool needsFill(int k, bool Function(int) has) {
+    final face = VoxelGrid.faceOfChunk(k);
+    final a = VoxelGrid.ciOf(k), b = VoxelGrid.cjOf(k);
+    const last = VoxelGrid.chunks - 1;
+    bool on(int x, int y) =>
+        x >= 0 &&
+        y >= 0 &&
+        x <= last &&
+        y <= last &&
+        has(VoxelGrid.chunkKey(face, x, y));
+    for (final (da, db) in const [(1, 1), (1, -1), (-1, 1), (-1, -1)]) {
+      if (on(a - da, b - db) && on(a - da, b) && on(a, b - db)) return true;
+    }
+    return false;
+  }
+
+  /// Agrega a [chunks] las diagonales de sus esquinas en L ([needsFill])
+  /// hasta que no quede ninguna. Devuelve si agregó alguna.
+  static bool fillCorners(Set<int> chunks) {
+    var added = false;
+    var grew = true;
+    while (grew) {
+      grew = false;
+      for (final k in chunks.toList()) {
+        final face = VoxelGrid.faceOfChunk(k);
+        final a = VoxelGrid.ciOf(k), b = VoxelGrid.cjOf(k);
+        const last = VoxelGrid.chunks - 1;
+        for (final (da, db) in const [(1, 1), (1, -1), (-1, 1), (-1, -1)]) {
+          final x = a + da, y = b + db;
+          if (x < 0 || y < 0 || x > last || y > last) continue;
+          final d = VoxelGrid.chunkKey(face, x, y);
+          if (chunks.contains(d)) continue;
+          if (chunks.contains(VoxelGrid.chunkKey(face, x, b)) &&
+              chunks.contains(VoxelGrid.chunkKey(face, a, y))) {
+            chunks.add(d);
+            grew = added = true;
+          }
+        }
+      }
+    }
+    return added;
   }
 
   /// Los vecinos re-mallados de [k] (misma cara), en bits de [DigSides].

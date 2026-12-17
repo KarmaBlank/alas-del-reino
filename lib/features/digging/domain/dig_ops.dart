@@ -715,6 +715,12 @@ class DigOps {
   /// rebotar de una cara a la otra, y no se pasa de largo (2026-12-16:
   /// «en paredes muy irregulares el personaje se queda medio trabado»).
   /// En total, hasta [wallMaxPush] u por paso.
+  ///
+  /// Hacia abajo empuja solo un techo: roca justo sobre el cuerpo. Un
+  /// saliente al costado (una esfera picada más honda que su radio deja
+  /// una tapa) empujaba al que saltaba junto a la pared de vuelta al
+  /// fondo en el mismo paso, y de una zanja de 0,4 u no se salía nunca
+  /// (`picar.md` §6, 2026-12-17). Ahí empuja solo de lado.
   static Vector3? wallPush(
       double Function(Vector3 p) density, Vector3 center, double radius) {
     final p = center + center.normalized() * radius;
@@ -742,6 +748,11 @@ class DigOps {
       final move = g..scale(-math.min(want, room) / gl);
       p.add(move);
       total.add(move);
+    }
+    final up = center.normalized();
+    final down = total.dot(up);
+    if (down < 0 && density(center + up * (2 * radius)) <= 0) {
+      total.addScaled(up, -down);
     }
     return total.length2 < 1e-12 ? null : total;
   }

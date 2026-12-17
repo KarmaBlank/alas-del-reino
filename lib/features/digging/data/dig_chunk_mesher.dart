@@ -884,12 +884,16 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
       // En una pendiente la superficie cruza varias capas en la misma
       // columna del borde: al llevarlas todas a la línea del borde y al
       // suelo, sus triángulos se doblan y miran hacia abajo (negros, y
-      // oscurecían las normales de alrededor). Esos no se emiten: debajo
-      // está el parche, a la misma altura. El borde queda lejos de lo
-      // picado (§5), así que ahí todo mira hacia arriba.
+      // oscurecían las normales de alrededor). Esos van dados vuelta, de
+      // cara al aire, y sin sumar a las normales: sin ellos quedaba una
+      // rendija junto al borde por donde se veía el parche hundido (el
+      // borde de un trozo es la normal del suelo natural igual).
       if (snappedV[tris[t]] + snappedV[tris[t + 1]] + snappedV[tris[t + 2]] >
               0 &&
           (fn.dot(out) <= 0 || fn.dot(x) <= 0)) {
+        if (fn.length2 > 1e-14) {
+          idx.addAll([tris[t], tris[t + 2], tris[t + 1]]);
+        }
         continue;
       }
       idx.addAll([tris[t], tris[t + 1], tris[t + 2]]);
