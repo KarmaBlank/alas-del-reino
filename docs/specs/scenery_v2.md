@@ -62,6 +62,26 @@ acuarela de `foliage.fmat`; corteza y piedra pintadas como hoy.
   `footing_test.dart`, sobre 40 parches de terreno real (12 muestras por
   huella). Pendiente: el helecho tiene el medio de sus frondas a
   ~0,13 u del suelo desde siempre (lo tapa el pasto).
+- **Nada sobre las bocas de las cuevas (2026-12-17).** El dueño vio
+  árboles y matas flotando sobre bocas y grietas.
+  - **El filtro:** el reparto no pone árbol, mata ni roca cuya huella
+    toque una abertura (`SurfaceOpenings`, en el juego `caveOpeningsOf`
+    sobre `CaveSurface.openAt`: las bocas y los barrancos, sin lo
+    picado). Mira el centro y 6 puntos del borde. En los árboles, la
+    huella es de 1 u como mínimo.
+  - **Test:** `openings_test.dart`, sobre 9 bocas v3 y 27 parches.
+  - **Costo:** 7,6 → 10,7 ms por parche, en el hilo, con las regiones de
+    cuevas ya armadas. La primera pregunta de cada región arma sus
+    cuevas: 20–60 ms, una vez por isolate.
+- **Lo que pica el jugador:**
+  - **Matas:** de cualquier alto, desaparecen si se picó bajo su centro o
+    bajo 4 puntos del borde de su huella (0,6 del alto de la ficha).
+    Antes era solo bajo el centro y solo hasta 0,5 u, y la cúpula
+    quedaba flotando.
+  - **Piedras chicas:** como antes.
+  - **El pasto:** ya se iba (`grass_v2.md`, `picar.md` §1).
+  - **Árboles:** pendiente (propuesta: que se caigan con la tala si se
+    pica bajo el pie).
 
 ## 3. Generación (isolate, al cargar)
 

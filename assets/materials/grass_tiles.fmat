@@ -7,7 +7,7 @@
 // instancia:
 // - matriz: x = un cuadro en i, y = "arriba", z = un cuadro en j, origen;
 // - ha, hb, hc.x: las 9 alturas de la rejilla 3×3 (respecto del origen);
-// - hc.y densidad, hc.z alto relativo, hc.w cuándo apareció (crece en
+// - hc.y densidad (fracción) y máscara de lo abierto (entera), hc.z alto relativo, hc.w cuándo apareció (crece en
 //   0,6 s: nunca aparece de golpe);
 // - color de la instancia: el del prado.
 //
@@ -305,7 +305,16 @@ vertex {
     float limit = FadeLimit(rank);
     float scale = 1.0 - smoothstep(limit - 4.0, limit, dist);
     scale *= clamp((material_params.grow_clock - hc.w) / 0.6, 0.0, 1.0);
-    if (keep_roll > hc.y || slope < 0.82) scale = 0.0;
+    // hc.y: la máscara de lo abierto por las cuevas (entera, 4 × 4
+    // celdas de medio cuadro) y la densidad (fracción): sin briznas ni
+    // flores sobre una boca o una grieta (`grass_v2.md`).
+    float open_mask = floor(hc.y);
+    if (keep_roll > hc.y - open_mask || slope < 0.82) scale = 0.0;
+    if (open_mask > 0.5) {
+      float ci = min(floor(ab.x * 2.0), 3.0);
+      float cj = min(floor(ab.y * 2.0), 3.0);
+      if (mod(floor(open_mask / exp2(cj * 4.0 + ci)), 2.0) > 0.5) scale = 0.0;
+    }
     // Lo picado: sin briznas ahí (la tesela sigue; solo esas briznas).
     highp vec4 bb = material_params.bare_bound;
     if (bb.w > 0.0 && distance(ground, bb.xyz) < bb.w) {

@@ -1,7 +1,9 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:vector_math/vector_math.dart' show Matrix4, Vector3;
 
+import '../../planet/domain/surface_openings.dart';
 import '../../planet/domain/terrain_sampler.dart';
 import '../domain/grass_tile_grid.dart';
 import 'grass_patch_builder.dart' show grassiness;
@@ -16,16 +18,22 @@ const grassTileFloats = 32;
 ///   rejilla en la dirección i, y = "arriba" unitario, z = un cuadro en la
 ///   dirección j, origen = el vértice (0, 0) sobre el suelo.
 /// - 16..27: las 9 alturas de la rejilla 3×3 respecto del origen (orden
-///   h00 h10 h20 h01 | h11 h21 h02 h12 | h22), densidad (0..1), alto
+///   h00 h10 h20 h01 | h11 h21 h02 h12 | h22), densidad y máscara, alto
 ///   relativo y, al final, el momento en que apareció (lo pone el dibujo).
+///   Densidad y máscara van juntas ([packGrassDensity]): la parte entera
+///   es la máscara de [grassOpenMask], la fraccionaria la densidad.
 /// - 28..31: color del prado (rgb) y 1.
 ///
 /// Devuelve null si ahí no crece hierba (agua, playa, roca, nieve…).
+///
+/// [openings]: sin briznas ni flores donde una cueva abrió el suelo
+/// ([grassOpenMask]).
 Float32List? buildGrassTile(
   TerrainSampler sampler,
   GrassTileGrid grid,
-  int tileId,
-) {
+  int tileId, {
+  SurfaceOpenings? openings,
+}) {
   final t = grid.decode(tileId);
   final i0 = t.ti * GrassTileGrid.tileQuads;
   final j0 = t.tj * GrassTileGrid.tileQuads;
@@ -73,7 +81,13 @@ Float32List? buildGrassTile(
   for (var k = 0; k < 9; k++) {
     out[16 + k] = heights[k] - base;
   }
-  out[25] = grassy.density * (0.7 + 0.3 * s.moisture);
+  final mask = openings == null
+      ? 0
+      : grassOpenMask(openings, origin, along, across, up,
+          [for (final h in heights) h - base]);
+  // Toda abierta: no hay pasto.
+  if (mask == 0xFFFF) return null;
+  out[25] = packGrassDensity(grassy.density * (0.7 + 0.3 * s.moisture), mask);
   out[26] = grassy.height;
   out[27] = 0;
   out[28] = s.color.r;
@@ -81,6 +95,81 @@ Float32List? buildGrassTile(
   out[30] = s.color.b;
   out[31] = 1;
   return out;
+}
+
+/// Densidad (0..1) y máscara de [grassOpenMask] en un número: la máscara
+/// entera y la densidad en la fracción (con 16 bits de máscara quedan 8
+/// de fracción en un float32: pasos de 1/256).
+double packGrassDensity(double density, int mask) =>
+    mask + density.clamp(0.0, 0.996);
+
+/// Las celdas de la tesela sin pasto porque una cueva abrió el suelo
+/// (el dueño vio un piso de pasto colgado sobre una grieta, 2026-12-17):
+/// 4 × 4 celdas de medio cuadro, bit `cj * 4 + ci`.
+///
+/// Mira 9 × 9 puntos (cada cuarto de cuadro, ~0,3 u) sobre el mismo
+/// suelo de facetas que dibuja el shader; una celda se apaga si alguno de
+/// sus puntos (bordes incluidos) está abierto, y también sus vecinas
+/// (una brizna junto al borde de la celda puede caer en la grieta entre
+/// dos puntos). Lejos de toda boca, una sola pregunta.
+int grassOpenMask(SurfaceOpenings openings, Vector3 origin, Vector3 along,
+    Vector3 across, Vector3 up, List<double> h) {
+  final center = origin + along + across + up * h[4];
+  final reach = (along + across).length * 1.2;
+  if (!openings.anyNear(center.x, center.y, center.z, reach)) return 0;
+  final open = List<bool>.filled(81, false);
+  var any = false;
+  for (var sj = 0; sj <= 8; sj++) {
+    for (var si = 0; si <= 8; si++) {
+      final a = si / 4, b = sj / 4;
+      final p = grassGroundAt(origin, along, across, up, h, a, b);
+      final o = openings.openAt(p.x, p.y, p.z, p.length);
+      open[sj * 9 + si] = o;
+      any |= o;
+    }
+  }
+  if (!any) return 0;
+  final cells = List<bool>.filled(16, false);
+  for (var cj = 0; cj < 4; cj++) {
+    for (var ci = 0; ci < 4; ci++) {
+      var hit = false;
+      for (var dj = 0; dj <= 2 && !hit; dj++) {
+        for (var di = 0; di <= 2 && !hit; di++) {
+          hit = open[(cj * 2 + dj) * 9 + ci * 2 + di];
+        }
+      }
+      cells[cj * 4 + ci] = hit;
+    }
+  }
+  var mask = 0;
+  for (var cj = 0; cj < 4; cj++) {
+    for (var ci = 0; ci < 4; ci++) {
+      var hit = false;
+      for (var dj = -1; dj <= 1 && !hit; dj++) {
+        for (var di = -1; di <= 1 && !hit; di++) {
+          final x = ci + di, y = cj + dj;
+          hit = x >= 0 && x < 4 && y >= 0 && y < 4 && cells[y * 4 + x];
+        }
+      }
+      if (hit) mask |= 1 << (cj * 4 + ci);
+    }
+  }
+  return mask;
+}
+
+/// La raíz de una brizna en (a, b) cuadros de la tesela: el mismo
+/// triángulo del terreno que `grass_tiles.fmat` (diagonal de (i+1, j) a
+/// (i, j+1)), con [h] las 9 alturas respecto del origen.
+Vector3 grassGroundAt(Vector3 origin, Vector3 along, Vector3 across,
+    Vector3 up, List<double> h, double a, double b) {
+  final i = math.min(a.floor(), 1), j = math.min(b.floor(), 1);
+  final fa = a - i, fb = b - j;
+  final h00 = h[j * 3 + i], h10 = h[j * 3 + i + 1];
+  final h01 = h[(j + 1) * 3 + i], h11 = h[(j + 1) * 3 + i + 1];
+  final hgt = fa + fb <= 1
+      ? h00 + (h10 - h00) * fa + (h01 - h00) * fb
+      : h11 + (h01 - h11) * (1 - fa) + (h10 - h11) * (1 - fb);
+  return origin + along * a + across * b + up * hgt;
 }
 
 /// Cuánto se entierra una tesela de hierba escondida: más que el hoyo

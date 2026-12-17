@@ -1,3 +1,4 @@
+import '../../digging/data/cave_surface_openings.dart';
 import 'dart:async';
 import 'dart:isolate';
 import 'dart:typed_data';
@@ -105,6 +106,8 @@ const grassTileRings = GrassRings();
 
 void _main(_Start start) {
   final sampler = TerrainSampler(start.config);
+  // Sin pasto sobre las bocas de las cuevas (`grass_v2.md`).
+  final openings = caveOpeningsOf(start.config);
   final grid = GrassTileGrid(
     radius: start.config.radius,
     maxLevel: start.config.maxLevel,
@@ -155,7 +158,7 @@ void _main(_Start start) {
         }
         if (ring < 0) continue;
         // Nueva: se calcula aquí mismo (~11 µs).
-        final d = buildGrassTile(sampler, grid, t.id);
+        final d = buildGrassTile(sampler, grid, t.id, openings: openings);
         if (d == null) {
           empty.add(t.id);
           if (empty.length > maxEmpty) empty.remove(empty.first);

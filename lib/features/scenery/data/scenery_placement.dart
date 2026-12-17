@@ -5,7 +5,9 @@ import 'package:vector_math/vector_math.dart';
 
 import '../../planet/domain/biome.dart';
 import '../../planet/domain/terrain_lod.dart';
+import '../../planet/domain/surface_openings.dart';
 import '../../planet/domain/terrain_sampler.dart';
+import '../../digging/data/cave_surface_openings.dart';
 import '../domain/scenery_obstacles.dart';
 import 'plant_generator.dart';
 import 'rock_instances.dart';
@@ -126,8 +128,12 @@ SceneryPatch placeScenery(
   required bool near,
   PlantMeasures? measures,
   List<SceneryKeepout> keepouts = const [],
+  SurfaceOpenings? openings,
 }) {
   final config = sampler.config;
+  // Nada sobre las bocas de las cuevas (el dueño vio árboles y matas
+  // flotando sobre ellas, 2026-12-17).
+  final open = openings ?? caveOpeningsOf(config);
   final m = measures ?? measureAllPlants(config.seed);
   final plants = <double>[], rocks = <double>[], under = <double>[];
   final plantIds = <int>[], rockIds = <int>[], underIds = <int>[];
@@ -165,6 +171,20 @@ SceneryPatch placeScenery(
   }
   double groundRadius(Vector3 dir) =>
       config.radius + sampler.sample(dir.x, dir.y, dir.z).elevation * top;
+  // Si la huella de [radius] alrededor de [p] toca una abertura: el
+  // centro y 6 puntos del borde (el borde de una grieta angosta).
+  bool overOpening(Vector3 p, Vector3 up, double radius) {
+    if (!open.anyNear(p.x, p.y, p.z, radius)) return false;
+    final (x, _, z) = frameAround(up, 0);
+    for (var k = 0; k < 7; k++) {
+      final a = k * math.pi / 3;
+      final q = k == 6 ? p : p + (x * math.cos(a) + z * math.sin(a)) * radius;
+      final d = q.normalized();
+      if (open.openAt(d.x, d.y, d.z, groundRadius(d))) return true;
+    }
+    return false;
+  }
+
   double slopeAt(int i, int j) {
     final i2 = i < n - 1 ? i + 1 : i - 1, j2 = j < n - 1 ? j + 1 : j - 1;
     final dx = (elev[j * n + i2] - elev[j * n + i]) / cellU;
@@ -191,6 +211,10 @@ SceneryPatch placeScenery(
         final variant = (r[6] * plantVariantsOf(kind)).floor() % plantVariantsOf(kind);
         var scale = 0.8 + 0.4 * r[3];
         if (kind == PlantKind.pine && s.biome == Biome.tundra) scale *= 0.45;
+        final pm = m[plantPrototype(kind, variant)];
+        if (overOpening(p, up, math.max(1.0, plantFootprint(kind, pm, scale)))) {
+          continue;
+        }
         final id = sceneryObjectId(key, SceneryLayer.canopy, c);
         _addPlant(plants, solid, m, kind, variant, p, up, yaw, scale, seeds[c],
             near: near, sway: 1, outStart: treeOutStart, outEnd: treeOutEnd,
@@ -212,6 +236,7 @@ SceneryPatch placeScenery(
         final size = r[3];
         final big = size > 0.88;
         final width = big ? 1.8 + (size - 0.88) * 14 : 0.35 + size * 1.2;
+        if (overOpening(p, up, 0.9 * width)) continue;
         final rock = addRock(rocks,
             ground: p, up: up, yaw: yaw, width: width, biome: s.biome,
             footDrop: footprintDrop(p, up, 0.9 * width, groundRadius),
@@ -260,9 +285,14 @@ SceneryPatch placeScenery(
         // Un tronco largo en una ladera quedaría con una punta en el aire.
         if (log && slopeAt(ci, cj) > 0.3) continue;
         final variant = (r[5] * plantVariantsOf(kind)).floor() % plantVariantsOf(kind);
+        final scale = 0.8 + 0.45 * r[3];
+        if (overOpening(p, p.normalized(),
+            plantFootprint(kind, m[plantPrototype(kind, variant)], scale))) {
+          continue;
+        }
         final id = sceneryObjectId(key, SceneryLayer.understory, j * un + i);
         _addPlant(under, solid, m, kind, variant, p, p.normalized(),
-            r[4] * 2 * math.pi, 0.8 + 0.45 * r[3], seed,
+            r[4] * 2 * math.pi, scale, seed,
             // Solo el tronco caído tiene forma sólida.
             near: log,
             // El tronco casi no se mece (pero cuenta como planta para

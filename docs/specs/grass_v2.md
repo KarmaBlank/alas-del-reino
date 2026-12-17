@@ -38,6 +38,23 @@ versión cercana y lejana. Son muchas piezas móviles:
    no aporta teselas. Antes, ~10 % del planeta (puntos de la cara vecina)
    daba NaN, la revisión rompía en el hilo y el pasto quedaba quieto
    (2026-12-17).
+   **Sin pasto sobre las bocas de las cuevas (2026-12-17).** El dueño vio
+   un piso de pasto colgado cruzando una grieta.
+   - **La máscara:** cada tesela lleva una de 4 × 4 celdas de medio
+     cuadro (~0,6 u; `grassOpenMask`), en la parte entera de la densidad
+     (`hc.y`; la densidad queda en la fracción, en pasos de 1/256). El
+     shader no dibuja briznas ni flores cuya raíz caiga en una celda
+     apagada.
+   - **Cómo se arma:** mira 9 × 9 puntos (cada ~0,3 u) sobre el mismo
+     suelo de facetas que dibuja el shader (`grassGroundAt`) con
+     `SurfaceOpenings.openAt`. Apaga cada celda con un punto abierto, y
+     también sus vecinas: una brizna entre dos puntos puede caer en la
+     grieta. Una tesela abierta entera no se arma.
+   - **Test** (`openings_test.dart`, desde adentro): junto a 9 bocas v3,
+     de 9559 teselas, 280 llevan máscara, y las 22 067 raíces que caen
+     sobre aire quedan todas apagadas.
+   - **Costo:** 15 → 44 µs por tesela, en el hilo del pasto. Bajaría con
+     una pregunta barata de «algo cerca» que vea también los barrancos.
 4. **Nivel de detalle en el shader**, medido **desde el viajero** (no
    desde la cámara): girar la cámara no cambia nada. Dos mallas de tesela,
    completa y rala (20 % de las briznas), cada una con sus instancias; el

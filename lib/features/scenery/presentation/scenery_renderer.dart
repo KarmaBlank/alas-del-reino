@@ -76,18 +76,38 @@ class SceneryRenderer {
       ..add(_impostors.root)
       ..add(cuts.root)
       ..add(breaks.root);
-    // Matas y piedras chicas (≤ 0,5 u de alto) sobre lo picado no se
-    // dibujan (`picar.md` §1).
+    // Piedras chicas (≤ 0,5 u de alto) sobre lo picado no se dibujan
+    // (`picar.md` §1).
     bool cut(Float32List r, int off) {
       final g = groundCut;
       if (g == null || r[off + 29] > 0.5) return false;
       return g.hides(r[off + 12], r[off + 13], r[off + 14]);
     }
 
+    // Las matas, de cualquier alto, si se picó bajo su centro o el borde
+    // de su huella (la cúpula, de ~0,8 u, quedaba flotando sobre el hoyo;
+    // el dueño, 2026-12-17). La huella: 0,6 del alto de la ficha.
+    bool cutBush(Float32List r, int off) {
+      final g = groundCut;
+      if (g == null) return false;
+      final x = r[off + 12], y = r[off + 13], z = r[off + 14];
+      if (g.hides(x, y, z)) return true;
+      final rad = 0.6 * r[off + 29];
+      final ax = vm.Vector3(r[off], r[off + 1], r[off + 2])..normalize();
+      final az = vm.Vector3(r[off + 8], r[off + 9], r[off + 10])..normalize();
+      for (final (a, b) in const [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)]) {
+        if (g.hides(x + (ax.x * a + az.x * b) * rad, y + (ax.y * a + az.y * b) * rad,
+            z + (ax.z * a + az.z * b) * rad)) {
+          return true;
+        }
+      }
+      return false;
+    }
+
     _rocks.cutAt = cut;
-    _bushes.cutAt = cut;
-    _rosettes.cutAt = cut;
-    _berries.cutAt = cut;
+    _bushes.cutAt = cutBush;
+    _rosettes.cutAt = cutBush;
+    _berries.cutAt = cutBush;
   }
 
   /// Qué queda en pie (la tala de la fase 3). Se vuelve a preguntar cuando
