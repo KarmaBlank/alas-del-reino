@@ -46,10 +46,17 @@ enum PieceCategory {
   stairs('Escaleras'),
   fences('Vallas'),
   paths('Caminos'),
-  furniture('Muebles');
+  furniture('Muebles'),
+
+  /// Pilares, zócalos y vigas (`construccion_v3.md` §2.1).
+  foundations('Cimientos y vigas');
 
   const PieceCategory(this.label);
   final String label;
+
+  /// Se ve en el catálogo. Los bloques ya no (`construccion_v3.md` §1):
+  /// quedan solo para leer lo guardado.
+  bool get inCatalog => this != PieceCategory.blocks;
 }
 
 /// Qué hace una pieza además de estar (para los avisos y la E).
@@ -261,6 +268,12 @@ abstract final class Pieces {
   /// Las piezas de cobre (`estaciones.md` §2.2, `construccion.md` §5.4).
   static const farolCobre = 'farol_cobre';
   static const veletaCobre = 'veleta_cobre';
+
+  // Construcción v3 (`construccion_v3.md` §2.1): cimientos que se hunden
+  // en el terreno y la viga de madera.
+  static const pilarPiedra = 'pilar_piedra';
+  static const zocaloPiedra = 'zocalo_piedra';
+  static const vigaMadera = 'viga_madera';
 
   static const List<PieceDef> all = [
     PieceDef(
@@ -771,6 +784,35 @@ abstract final class Pieces {
       height: 0.46,
       solid: false,
       categoryOverride: PieceCategory.furniture,
+    ),
+    // v3 (`construccion_v3.md` §2.1). El pilar y el zócalo se hunden en
+    // el terreno hasta 2 niveles: son lo que apoya una casa en la ladera.
+    PieceDef(
+      pilarPiedra,
+      'Pilar de piedra',
+      Snap.vertex,
+      {'piedra': 3},
+      radius: 0.06,
+      categoryOverride: PieceCategory.foundations,
+    ),
+    PieceDef(
+      zocaloPiedra,
+      'Zócalo de piedra',
+      Snap.edge,
+      {'piedra': 4},
+      categoryOverride: PieceCategory.foundations,
+      watertightOverride: true,
+    ),
+    // La viga cuelga bajo su pie: puesta sobre una pared, queda en su
+    // tope y sostiene un piso (§4).
+    PieceDef(
+      vigaMadera,
+      'Viga de madera',
+      Snap.edge,
+      {'madera': 1},
+      height: 0.05,
+      solid: false,
+      categoryOverride: PieceCategory.foundations,
     ),
   ];
 

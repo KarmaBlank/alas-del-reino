@@ -457,6 +457,10 @@ class _Hammer {
           base.id, def.id, place.x, place.z, place.yaw,
           h: place.h, free: place.free, replacing: reemplaza?.id);
     }
+    // Apoyo (`construccion_v3.md` §4): lo que flota va rojo.
+    why ??= c._state.supportProblem(
+        base?.id, def.id, place.x, place.z, place.yaw, place.h,
+        free: place.free, ground: groundAt);
     final pay = BuildState.planPayment(def.cost, c.inventory,
         base == null ? const [] : c._state.chestsOf(base.id));
     if (why == null && pay == null) why = 'Te faltan materiales';
@@ -927,6 +931,12 @@ class _Hammer {
     }
     if (c._state.chestHasAbove(p.id)) {
       c.camp.say('Saca primero el cofre de arriba');
+      return true;
+    }
+    // Lo que sostiene a otras no se quita (`construccion_v3.md` §4).
+    final holds = c._state.removalProblem(p.id);
+    if (holds != null) {
+      c.camp.say(holds);
       return true;
     }
     c._request({'k': 'desarmar', 'i': p.id});

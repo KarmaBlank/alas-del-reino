@@ -88,7 +88,8 @@ class _BuildCatalogState extends State<BuildCatalog> {
                 runSpacing: UiSpace.xs * k,
                 children: [
                   for (final (Object cat, String label) in [
-                    for (final cc in PieceCategory.values) (cc, cc.label),
+                    for (final cc in PieceCategory.values)
+                      if (cc.inCatalog) (cc, cc.label),
                     (_plansTab, 'Planos'),
                   ])
                     GestureDetector(

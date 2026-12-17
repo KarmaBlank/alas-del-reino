@@ -261,6 +261,12 @@ class BuildAuthority {
         null) {
       return;
     }
+    // Apoyo (`construccion_v3.md` §4). Deshacer no lo mira: vuelve a
+    // dejar lo que había.
+    if (undo == null &&
+        state.supportProblem(base, type, x, z, yaw, h, free: free) != null) {
+      return;
+    }
     if (!_paid(def, req, base)) return;
     if (replace != null) {
       emit({'k': 'desarmada', 'i': replace.id, 'j': who, 'o': replace.def.cost,
@@ -443,6 +449,7 @@ class BuildAuthority {
     if (!(state.chests[id]?.isEmpty ?? true)) return;
     if (state.chestHasAbove(id)) return;
     if (state.dismantleGuard?.call(p) != null) return;
+    if (undo == null && state.removalProblem(id) != null) return;
     emit({
       'k': 'desarmada',
       'i': id,

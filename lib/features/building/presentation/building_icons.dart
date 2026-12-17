@@ -235,6 +235,23 @@ class PieceIconPainter extends CustomPainter {
             const Color(0xFFC6743A));
         _poly(c, const [Offset(16, 17), Offset(8, 8), Offset(8, 26)],
             const Color(0xFF5C9E85));
+      // v3 (`construccion_v3.md` §2.1): pilar, zócalo y viga.
+      case Pieces.pilarPiedra:
+        _rect(c, 24, 8, 40, 58, _stone);
+        _rect(c, 21, 6, 43, 12, _stone);
+        _rect(c, 24, 26, 40, 30, const Color(0xFF8E8A80));
+        _rect(c, 24, 42, 40, 46, const Color(0xFF8E8A80));
+      case Pieces.zocaloPiedra:
+        _rect(c, 6, 22, 30, 38, _stone);
+        _rect(c, 30, 22, 58, 38, _stone);
+        _rect(c, 6, 38, 22, 54, _stone);
+        _rect(c, 22, 38, 44, 54, _stone);
+        _rect(c, 44, 38, 58, 54, _stone);
+      case Pieces.vigaMadera:
+        _poly(c, const [Offset(6, 26), Offset(58, 26), Offset(58, 38),
+            Offset(6, 38)], _woodDark);
+        _dot(c, const Offset(12, 32), 2.5, _woodDark);
+        _dot(c, const Offset(52, 32), 2.5, _woodDark);
       case Pieces.altar:
         _rect(c, 18, 26, 46, 54, _stone);
         _poly(c, const [Offset(32, 6), Offset(40, 18), Offset(32, 26),

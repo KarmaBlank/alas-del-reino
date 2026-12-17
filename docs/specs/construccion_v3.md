@@ -149,8 +149,8 @@ Costos: una pared o un piso cuestan 2 del material, media pared y viga
 - **Ocupado → arriba** (v2 §3) sigue para paredes y vigas: mirar la cara
   de arriba de una pared pone la de encima.
 - **Fantasma por apoyo** (§4): el color va de verde (bien apoyada) a
-  amarillo (al borde del voladizo) y rojo (sin apoyo: no se pone,
-  «Sin apoyo»).
+  amarillo (al borde del voladizo, etapa 2) y rojo (sin apoyo: no se
+  pone, «Sin apoyo: pon un pilar o una pared debajo»).
 
 ## 4. Apoyo
 
@@ -184,6 +184,20 @@ las piezas (no se guarda); el mismo resultado en todas las máquinas.
 - **El bug del cubo estirado** no puede pasar: ninguna pieza se estira
   hasta el terreno. Solo el pilar y el zócalo se hunden, y solo cuando
   su pie está en el terreno; sobre un piso se apoyan en el piso.
+- **Cómo se cuenta** (`BuildSupport`): cada pieza de grilla toca puntos
+  de la grilla (las esquinas de su celda o su borde, o su vértice) a la
+  altura de su pie y, si es vertical, de su tope, en medios niveles. Los
+  pisos, techos y vigas son planos (solo su pie); la loma de pasto sube
+  un nivel entero. «Hacia arriba» es: algo vertical sobre el tope de otra
+  pieza, un piso sobre el tope de algo vertical o un piso sobre una viga;
+  pierde 0,02. Lo demás es de costado y pierde 1/voladizo (madera y
+  tierra 3, techos 2, piedra, sillar, ladrillo y adobe 1). Toca el
+  terreno: el pie a menos de 0,2 u sobre el suelo en el centro o una
+  esquina (pilar y zócalo: a menos de 2 niveles + 0,2).
+- Proyectar un plano no mira el apoyo; construir una pendiente con clic
+  sí. Enter construye de abajo hacia arriba sin mirarlo (los planos del
+  juego, en un llano, quedan todos apoyados: lo prueba
+  `v3_support_test.dart`).
 - Rendimiento: el apoyo se recalcula por obra al cambiar sus piezas (un
   recorrido en anchura, de las que tocan el terreno hacia arriba),
   2 000 piezas en < 2 ms; el fantasma prueba solo su pieza contra el
@@ -311,13 +325,20 @@ Cada etapa: tests, analyze limpio, build de release, foto en el juego
 (monitor 2, silenciado, con `pantalla.lock`) lado a lado con la anterior,
 FPS y memoria medidos, commit en la rama `obra-v3`.
 
-1. **Kit de madera y apoyo.** Formas de §2.1 en madera (pared, media,
-   triangular 26°/45°, piso, vigas, faldones 26°/45°, cumbrera,
-   esquinas, marcos, escaleras) con las mallas nuevas; `BuildSupport` con
-   el fantasma de colores y «Sostiene N»; los bloques fuera del catálogo;
-   pilar y zócalo de piedra. Foto: una cabaña de madera hecha a mano.
-2. **Los demás materiales.** Troncos, piedra, sillar, ladrillo, adobe y
-   techos con el mismo kit. Foto: una pared de cada material.
+1. **Apoyo y cimientos.** `BuildSupport` (§4): el fantasma va rojo
+   «Sin apoyo…» y no se quita lo que sostiene («Sostiene N piezas»); lo
+   mira el martillo y lo vuelve a mirar el anfitrión (deshacer no). Los
+   bloques salen del catálogo (pestaña oculta, se leen igual). Piezas
+   nuevas: **pilar** y **zócalo de piedra** (se hunden 2 niveles) y
+   **viga de madera** (cuelga bajo su pie; un piso encima sube sin
+   perder). Los 6 planos del juego quedan apoyados en un llano (prueba).
+   Foto: una casa en una ladera sobre pilares, y un balcón de madera de
+   3 celdas con la 4.ª en rojo.
+2. **Kit de formas y materiales.** Pared triangular y diagonal, faldones
+   de 26° y 45° con cumbrera y esquinas, marcos, vigas diagonales y el
+   fantasma ámbar al borde del voladizo; en madera, troncos, piedra,
+   sillar, ladrillo y adobe. Foto: una cabaña de madera hecha a mano y
+   una pared de cada material.
 3. **Paredes editables.** Rejilla 4 × 4, clic medio / X, marcos
    automáticos, vidrio, caché de variantes. Foto: una pared con ventanas
    abiertas a mano.

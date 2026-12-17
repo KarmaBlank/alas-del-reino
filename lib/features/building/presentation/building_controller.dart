@@ -187,10 +187,18 @@ class BuildingController implements ChestHost {
   bool get _authorityHere => coop.session == null || coop.session!.isHost;
   double get _age => camp.worldAge;
 
-  BuildAuthority _newAuthority() => BuildAuthority(_state, campfireAt: (id) {
-        final p = camp.placedById(id);
-        return p != null && p.type == Items.fogata ? p.position : null;
-      });
+  /// La autoridad de la obra. Engancha también el terreno de cada obra
+  /// al estado nuevo, para el apoyo (`construccion_v3.md` §4).
+  BuildAuthority _newAuthority() {
+    _state.supportGround = (id) {
+      final f = _state.bases[id]?.frame;
+      return f == null ? (x, z) => -1e9 : (x, z) => _hammer._groundH(f, x, z);
+    };
+    return BuildAuthority(_state, campfireAt: (id) {
+      final p = camp.placedById(id);
+      return p != null && p.type == Items.fogata ? p.position : null;
+    });
+  }
 
   // ── Guardado ───────────────────────────────────────────────────────
 

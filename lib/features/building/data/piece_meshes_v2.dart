@@ -134,6 +134,12 @@ bool _buildV2(MeshBuilder b, String id) {
       _v2Bench(b);
     case Pieces.mesaComer:
       _v2Table(b);
+    case Pieces.pilarPiedra:
+      _v3Pillar(b);
+    case Pieces.zocaloPiedra:
+      _v3Plinth(b);
+    case Pieces.vigaMadera:
+      _v3Beam(b);
     default:
       return false;
   }
@@ -1093,6 +1099,97 @@ void _v2Column(MeshBuilder b) {
     _ashlar * 0.95,
     SurfaceMark.stone,
   );
+}
+
+// ── Cimientos y vigas de v3 (`construccion_v3.md` §2.1) ───────────
+
+/// Lo que se hunde un cimiento bajo su pie (2 niveles, §2.1).
+const v3Sink = 2 * _h2;
+
+/// Pilar de piedra: piedras apiladas con un capitel tallado; baja hasta
+/// 2 niveles bajo su pie (lo que queda bajo el terreno no se ve).
+void _v3Pillar(MeshBuilder b) {
+  const w = 0.062;
+  final rows = 6;
+  final dy = (_h2 + v3Sink - 0.03) / rows;
+  for (var k = 0; k < rows; k++) {
+    final y0 = -v3Sink + k * dy;
+    // Cada hilera un poco girada: se lee como piedras, no como un tubo.
+    final t = k.isEven ? 0.0 : 0.008;
+    PieceMeshes._rough(
+      b,
+      Vector3(-w - t, y0 + 0.002, -w + t),
+      Vector3(w - t, y0 + dy - 0.002, w + t),
+      PieceMeshes._stone * (0.8 + 0.2 * _v2Hash(k, 91)),
+      SurfaceMark.stone,
+      900 + k,
+      jitter: 0.12,
+    );
+  }
+  PieceMeshes.box(
+    b,
+    Vector3(-w - 0.012, _h2 - 0.03, -w - 0.012),
+    Vector3(w + 0.012, _h2, w + 0.012),
+    _ashlar * 0.9,
+    SurfaceMark.stone,
+  );
+}
+
+/// Zócalo de piedra: un muro de piedras irregulares con mortero, del
+/// largo de un borde, que baja 2 niveles bajo su pie.
+void _v3Plinth(MeshBuilder b) {
+  PieceMeshes.box(
+    b,
+    Vector3(-_half, -v3Sink, -0.04),
+    Vector3(_half, _h2 - 0.01, 0.04),
+    _mortar * 0.62,
+    SurfaceMark.stone,
+  );
+  const rows = 7;
+  const dy = (_h2 + v3Sink) / rows;
+  for (var k = 0; k < rows; k++) {
+    final n = 3 + (k & 1);
+    final off = k.isEven ? 0.0 : _c2 / n / 2;
+    for (var i = 0; i < n; i++) {
+      final xa = math.max(-_half, -_half + _c2 * i / n - off);
+      final xb = math.min(_half, -_half + _c2 * (i + 1) / n - off);
+      if (xb - xa < 0.03) continue;
+      PieceMeshes._rough(
+        b,
+        Vector3(xa + 0.003, -v3Sink + k * dy + 0.003, -0.05),
+        Vector3(xb - 0.003, -v3Sink + (k + 1) * dy - 0.003, 0.05),
+        PieceMeshes._stone * (0.82 + 0.18 * _v2Hash(k * 5 + i, 93)),
+        SurfaceMark.stone,
+        920 + k * 5 + i,
+        jitter: 0.16,
+      );
+    }
+  }
+}
+
+/// Viga de madera: un tablón labrado del largo del borde, colgado bajo su
+/// pie, con cuatro caras biseladas por el ruido de `_rough`.
+void _v3Beam(MeshBuilder b) {
+  const t = 0.032, d = 0.05;
+  PieceMeshes._rough(
+    b,
+    Vector3(-_half - 0.012, -d, -t),
+    Vector3(_half + 0.012, 0, t),
+    PieceMeshes._woodDark * 1.08,
+    SurfaceMark.bark,
+    960,
+    jitter: 0.06,
+  );
+  // Clavijas en las puntas.
+  for (final x in [-_half + 0.03, _half - 0.03]) {
+    PieceMeshes.box(
+      b,
+      Vector3(x - 0.008, -d * 0.62, -t - 0.006),
+      Vector3(x + 0.008, -d * 0.38, t + 0.006),
+      PieceMeshes._woodDark * 0.7,
+      SurfaceMark.bark,
+    );
+  }
 }
 
 // ── Caminos (losetas de una celda pegadas al terreno, §6) ───────────

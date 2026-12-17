@@ -9,6 +9,7 @@ import '../../storage/domain/storage_category.dart';
 import 'base_grid.dart';
 import 'blueprints.dart';
 import 'build_grid.dart';
+import 'build_support.dart';
 import 'pieces.dart';
 import 'plants.dart';
 
@@ -281,6 +282,49 @@ class BuildState {
   /// `construccion.md` §16). No se guardan: las engancha quien las tiene.
   String? Function(int base, PieceDef def, double x, double z)? placeGuard;
   String? Function(PieceRecord piece)? dismantleGuard;
+
+  /// El terreno de cada obra, en su marco (`construccion_v3.md` §4). Sin
+  /// él (pruebas viejas, obras sin terreno) no se mira el apoyo.
+  SupportGround Function(int base)? supportGround;
+
+  final Map<int, (int, BuildSupport)> _support = {};
+
+  /// El apoyo de las piezas de [base], recalculado solo si algo cambió.
+  BuildSupport? supportOf(int base) {
+    final g = supportGround?.call(base);
+    if (g == null) return null;
+    final c = _support[base];
+    if (c != null && c.$1 == revision) return c.$2;
+    final s = BuildSupport(piecesOf(base), g);
+    _support[base] = (revision, s);
+    return s;
+  }
+
+  /// Por qué [type] no tiene apoyo en (x, z, h) de [base], o null
+  /// (`construccion_v3.md` §4). Sin [base] (funda una obra nueva), basta
+  /// con el terreno de [ground].
+  String? supportProblem(int? base, String type, double x, double z,
+      double yaw, double h,
+      {bool free = false, SupportGround? ground}) {
+    final rec = PieceRecord(id: -1, base: base ?? -1, type: type, x: x, z: z,
+        h: h, yaw: yaw, author: '', born: 0, free: free);
+    final s = base != null
+        ? supportOf(base)
+        : (ground == null ? null : BuildSupport(const [], ground));
+    if (s == null) return null;
+    return s.candidate(rec) > BuildSupport.eps ? null : noSupport;
+  }
+
+  static const noSupport = 'Sin apoyo: pon un pilar o una pared debajo';
+
+  /// Por qué no se puede quitar [id]: sostiene piezas que se caerían.
+  String? removalProblem(int id) {
+    final p = pieces[id];
+    if (p == null) return null;
+    final n = supportOf(p.base)?.orphansWithout(id).length ?? 0;
+    if (n == 0) return null;
+    return n == 1 ? 'Sostiene 1 pieza' : 'Sostiene $n piezas';
+  }
 
   /// Dónde se puede construir en una obra que viaja (`colosales.md`
   /// §11.3): la plaza del titán [carrier], fuera del pueblo y de la
