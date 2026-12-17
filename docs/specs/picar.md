@@ -356,8 +356,12 @@ se re-malla desde la densidad modificada:
     y el de la diagonal no. En esa esquina ningún trozo lleva sus
     vértices a la línea del borde (cada uno tiene vecino de los dos
     lados) y quedaba una rendija. Ahora la diagonal también se re-malla
-    (`DigController.fillCorners`, plana: igual al suelo). Un trozo que
-    hace falta como diagonal no se suelta (`needsFill`).
+    (`DigController.fillCorners`, plana: igual al suelo). El relleno se
+    calcula sobre lo que se queda (lo deseado y lo que la distancia
+    todavía retiene, `keepChunks`) y nunca sostiene nada: la primera
+    versión no soltaba un trozo que hiciera falta como diagonal, y un
+    bloque de 2 × 2 se sostenía a sí mismo. Al volar se juntaban
+    trozos sin fin (6,5 GB a los 30 min).
   - **Triángulos doblados del borde.** Los que miran hacia abajo al
     llevarlos a la línea del borde ya no se descartan: van dados vuelta,
     de cara al aire, y sin sumar a las normales. Sin ellos quedaba una
@@ -479,6 +483,17 @@ se re-malla desde la densidad modificada:
     picado bajo sus pies) con W apretada, saltando si 0,2 s no avanza.
     Siempre sale y nunca pasa más de 0,3 s sin avanzar (el peor, 0,27
     s). La zanja que trababa va fija: sin el arreglo no sale en 12 s.
+- **La cámara en un hoyo** (2026-12-17; «la cámara dentro del terreno»).
+  - **Causa.** Las paredes de lo picado empujan solo con los pies a más
+    de 0,3 u bajo el suelo natural. En un hoyo bajo, en 1.ª persona, los
+    ojos llegaban a la pared sin que nada los apartara, y el plano
+    cercano ancho (0,1 u) la cortaba: se veía dentro del terreno.
+  - **Ahora.** La cámara usa el plano cercano ajustado (0,035 u) también
+    cuando el ojo está a menos de 0,35 u de roca picada o de cueva
+    (`solidAt`), no solo junto a rocas y lomos.
+  - Foto: `--foto-cueva <carpeta>` con `ALAS_FOTO_HOYO=1` pica un pozo
+    de ~0,9 u bajo el viajero, lo deja en el fondo y, con la cámara de
+    siempre, saca `hoyo_1p_pared`, `hoyo_1p_costado` y `hoyo_3p`.
 
 ## 7. El pico y el feedback
 

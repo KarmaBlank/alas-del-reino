@@ -161,14 +161,27 @@ void main() {
     // # #
     // # .   ← la diagonal falta
     final l = {k(10, 10), k(11, 10), k(10, 11)};
-    expect(DigController.needsFill(k(11, 11), l.contains), isTrue);
-    expect(DigController.needsFill(k(9, 9), l.contains), isFalse);
     expect(DigController.fillCorners(l), isTrue);
     expect(l, contains(k(11, 11)));
     expect(DigController.fillCorners(l), isFalse, reason: 'ya está lleno');
     // Dos trozos que se tocan solo por la esquina no piden relleno.
     final diag = {k(20, 20), k(21, 21)};
     expect(DigController.fillCorners(diag), isFalse);
+  });
+
+  test('un bloque de trozos que nadie quiere se suelta entero', () {
+    int k(int a, int b) => VoxelGrid.chunkKey(face, a, b);
+    // Un bloque de 2 × 2: cada uno es la diagonal de los otros tres. Antes
+    // se sostenía solo y se juntaban al volar (6,5 GB a los 30 min).
+    final block = [k(30, 30), k(31, 30), k(30, 31), k(31, 31)];
+    expect(DigController.keepChunks({}, block, (_) => false), isEmpty);
+    // Si la distancia retiene tres en L, la diagonal se queda con ellos.
+    final held = {k(30, 30), k(31, 30), k(30, 31)};
+    expect(DigController.keepChunks({}, block, held.contains),
+        {...held, k(31, 31)});
+    // Lo deseado más un trozo lejos que todavía se retiene.
+    expect(DigController.keepChunks({k(1, 1)}, [k(1, 1), k(9, 9)], (_) => true),
+        {k(1, 1), k(9, 9)});
   });
 
   for (final (name, i, j) in [

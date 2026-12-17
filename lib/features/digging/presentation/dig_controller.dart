@@ -61,6 +61,7 @@ part 'cave_network_photo_run.dart';
 part 'cave_v2_photo_run.dart';
 part 'cavern_photo_run.dart';
 part 'dig_probe_run.dart';
+part 'hole_camera_photo_run.dart';
 
 /// Lo que devuelve [DigController.raycast]: el punto de la superficie que
 /// miras y si es suelo de agua.
@@ -178,6 +179,7 @@ class DigController {
   _NetworkPhotoRun? _netPhoto;
   _CaveV2PhotoRun? _v2Photo;
   _MouthsPhotoRun? _mouthsPhoto;
+  _HolePhotoRun? _holePhoto;
   _DigProbeRun? _probeRun;
 
   /// Para la prueba: fundar una base en un punto (su id) y arar la huerta
@@ -304,7 +306,10 @@ class DigController {
     if (autoDig) _autoDigTick(dt);
     if (cavePhotoDir != null) {
       // Con ALAS_FOTO_RED=1, las fotos de la red de cuevas (§16).
-      if (_MouthsPhotoRun.wanted) {
+      if (_HolePhotoRun.wanted) {
+        // Con ALAS_FOTO_HOYO=1, la cámara dentro de un hoyo (§6).
+        (_holePhoto ??= _HolePhotoRun(this)).tick(dt);
+      } else if (_MouthsPhotoRun.wanted) {
         // Con ALAS_FOTO_BOCAS=1, bocas y barrancos de lejos (§13.10).
         (_mouthsPhoto ??= _MouthsPhotoRun(this)).tick(dt);
       } else if (_CaveV2PhotoRun.wanted) {
@@ -2247,27 +2252,30 @@ class DigController {
     // Una red de cuevas son ~700 esferas por región (§16): con 8192 el
     // caché se vaciaba a cada rato.
     if (_shownCache.length > 32768) _shownCache.clear();
-    fillCorners(want);
+    // Una vez: [DigOps.chunks] arma el conjunto entero en cada llamada
+    // (con la red, ~6000 trozos por cada trozo mostrado: 50–80 ms).
+    final withOps = ops.chunks;
+    // Lo que se queda: lo deseado y lo que todavía no se suelta por
+    // distancia. Las esquinas en L se rellenan sobre ese conjunto y no al
+    // revés: si un trozo se quedaba por ser la diagonal de otros, un
+    // bloque de 2 × 2 se sostenía a sí mismo para siempre (los trozos se
+    // juntaban al volar sobre las cuevas: 6,5 GB a los 30 min).
+    final keep = keepChunks(want, _chunks.keys, (k) {
+      if (!withOps.contains(k)) return false;
+      final dist = (_chunks[k]!.center ??= _chunkCenter(k)).distanceTo(me);
+      return dist < caveDrawRange + 15 ||
+          (!_onlyBuried(k) &&
+              (dist < _dropRange ||
+                  (dist < openDropRange && _allNatural(k))));
+    });
     var changed = false;
-    for (final k in want) {
+    for (final k in keep) {
       if (_chunks.containsKey(k)) continue;
       _chunks[k] = _Chunk();
       changed = true;
     }
-    // Una vez: [DigOps.chunks] arma el conjunto entero en cada llamada
-    // (con la red, ~6000 trozos por cada trozo mostrado: 50–80 ms).
-    final withOps = ops.chunks;
     for (final k in _chunks.keys.toList()) {
-      if (want.contains(k)) continue;
-      if (needsFill(k, _chunks.containsKey)) continue;
-      final dist = (_chunks[k]!.center ??= _chunkCenter(k)).distanceTo(me);
-      if (withOps.contains(k) &&
-          (dist < caveDrawRange + 15 ||
-              (!_onlyBuried(k) &&
-                  (dist < _dropRange ||
-                      (dist < openDropRange && _allNatural(k)))))) {
-        continue;
-      }
+      if (keep.contains(k)) continue;
       final c = _chunks.remove(k)!;
       for (final key in c.secs) {
         final sec = _secs[key];
@@ -2276,15 +2284,6 @@ class DigController {
         _maybeDrop(key, sec);
       }
       changed = true;
-    }
-    // Las esquinas en L de lo que quedó por distancia, también.
-    final all = _chunks.keys.toSet();
-    if (fillCorners(all)) {
-      for (final k in all) {
-        if (_chunks.containsKey(k)) continue;
-        _chunks[k] = _Chunk();
-        changed = true;
-      }
     }
     if (changed) {
       // Cambian los vecinos: los bordes se rehacen.
@@ -2526,25 +2525,22 @@ class DigController {
     return _allNaturalCache[k] ??= _opsOf(k).every(ops.isNatural);
   }
 
-  /// Si el trozo [k] es la diagonal que falta en una esquina en L de los
-  /// re-mallados ([has]): un trozo con sus dos vecinos de lado dentro y
-  /// el de la diagonal afuera. En esa esquina ningún trozo lleva sus
-  /// vértices a la línea del borde y quedaba una rendija hasta el parche
-  /// hundido (`picar.md` §5, los agujeros en las esquinas).
-  static bool needsFill(int k, bool Function(int) has) {
-    final face = VoxelGrid.faceOfChunk(k);
-    final a = VoxelGrid.ciOf(k), b = VoxelGrid.cjOf(k);
-    const last = VoxelGrid.chunks - 1;
-    bool on(int x, int y) =>
-        x >= 0 &&
-        y >= 0 &&
-        x <= last &&
-        y <= last &&
-        has(VoxelGrid.chunkKey(face, x, y));
-    for (final (da, db) in const [(1, 1), (1, -1), (-1, 1), (-1, -1)]) {
-      if (on(a - da, b - db) && on(a - da, b) && on(a, b - db)) return true;
+  /// Los trozos que se quedan: los de [want], los de [current] que
+  /// todavía no se sueltan ([held]: por distancia) y las diagonales de las
+  /// esquinas en L de ese conjunto ([fillCorners]). En una esquina en L
+  /// (un trozo con sus dos vecinos de lado re-mallados y la diagonal no)
+  /// ningún trozo lleva sus vértices a la línea del borde y quedaba una
+  /// rendija hasta el parche hundido (`picar.md` §5). El relleno sale del
+  /// conjunto y nunca lo sostiene: un trozo no se queda por ser diagonal
+  /// de otros que solo se quedan por él.
+  static Set<int> keepChunks(
+      Set<int> want, Iterable<int> current, bool Function(int) held) {
+    final keep = {...want};
+    for (final k in current) {
+      if (!keep.contains(k) && held(k)) keep.add(k);
     }
-    return false;
+    fillCorners(keep);
+    return keep;
   }
 
   /// Agrega a [chunks] las diagonales de sus esquinas en L ([needsFill])
