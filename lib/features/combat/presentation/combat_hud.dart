@@ -348,27 +348,61 @@ class GearSlotsView extends StatelessWidget {
     );
   }
 
-  /// Vacía, la casilla muestra su ícono en papel (`iconografia.md` §4);
-  /// sin ícono, la inicial.
-  static Widget _slot(String? id, String label, double k, [HudIcon? icon]) =>
-      Tooltip(
-    message: label,
-    child: Container(
-      width: 32 * k,
-      height: 32 * k,
-      decoration: BoxDecoration(
-        color: UiColors.paper.withValues(alpha: 0.7),
-        borderRadius: BorderRadius.circular(6 * k),
-        border: Border.all(color: UiColors.inkFaint, width: 0.8 * k),
+  /// Vacía y llena se distinguen de un vistazo (`iconografia.md` §4.1):
+  /// - vacía: sin papel, solo un borde tenue, y su ícono (sin ícono, la
+  ///   inicial) al 30 %;
+  /// - llena: papel sólido, el objeto a color, borde de tinta y un punto
+  ///   de oro arriba a la derecha.
+  static Widget _slot(String? id, String label, double k, [HudIcon? icon]) {
+    final full = id != null;
+    return Tooltip(
+      message: full ? label : '$label: vacía. Equipá en Esc → Personaje',
+      child: SizedBox(
+        width: 32 * k,
+        height: 32 * k,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: full ? UiColors.paperSolid : null,
+                  borderRadius: BorderRadius.circular(6 * k),
+                  border: Border.all(
+                    color: full ? UiColors.inkSoft : UiColors.inkFaint,
+                    width: (full ? 1.2 : 0.8) * k,
+                  ),
+                ),
+                child: Center(
+                  child: full
+                      ? ItemIcon(id, size: 28 * k)
+                      : Opacity(
+                          opacity: 0.3,
+                          child: icon != null
+                              ? HudIconView(icon, size: 22 * k, mono: true)
+                              : Text(label[0], style: UiText.detail(k)),
+                        ),
+                ),
+              ),
+            ),
+            if (full)
+              Positioned(
+                top: 2.5 * k,
+                right: 2.5 * k,
+                child: Container(
+                  width: 6 * k,
+                  height: 6 * k,
+                  decoration: BoxDecoration(
+                    color: UiColors.gold,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: UiColors.goldInk, width: 0.6 * k),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
-      alignment: Alignment.center,
-      child: id != null
-          ? ItemIcon(id, size: 28 * k)
-          : icon != null
-              ? HudIconView(icon, size: 22 * k, mono: true)
-              : Text(label[0], style: UiText.detail(k)),
-    ),
-  );
+    );
+  }
 }
 
 /// Bajo la mira: tu estamina (§4.1), fina y verde; parpadea roja si

@@ -164,9 +164,20 @@ El rayo de bordes rectos, al lado del anterior y del escudo:
   - presa con la saciedad.
   El ícono toma la misma opacidad que su barra: se desvanece y late con
   ella.
-- **Casillas de equipo** (`combate.md` §6): vacías, la de armadura y la
-  de complemento muestran su ícono en variante papel, de 22 px. La mano
-  sigue con su inicial.
+- **Casillas de equipo** (`combate.md` §6): vacía y llena se distinguen
+  de un vistazo. Antes las dos tenían el mismo fondo de papel y borde, y
+  el dueño creía tener puesta la armadura con la casilla vacía
+  (2026-12-16).
+  - **Vacía:** sin fondo, solo un borde tenue (`inkFaint`, 0,8 px). La
+    armadura y el complemento muestran su ícono en variante papel, de
+    22 px; la mano, su inicial. Los dos van al 30 % de opacidad. El
+    tooltip dice «Armadura: vacía. Equipá en Esc → Personaje» (igual con
+    Mano y Complemento).
+  - **Llena:** papel sólido (`paperSolid`), el objeto a color (28 px),
+    borde de tinta (`inkSoft`, 1,2 px) y un punto de oro de 6 px arriba a
+    la derecha. El tooltip es el nombre de la casilla.
+
+  ![](../art/hud/casillas_equipo.png)
 - **Tokens:** los colores son `UiColors.statHp`, `statStamina`,
   `statMana`, `statFood`, `statArmor`, `statTrinket` y `statGem`.
   `HudIconPalette` (Dart puro) repite los valores y un test verifica que
