@@ -395,6 +395,18 @@ FPS y memoria medidos, commit en la rama `obra-v3`.
      zócalos no lo pide); en cambio, el plano entero se prueba con el
      apoyo: si alguna pieza quedaría en el aire, va rojo «Sin apoyo: N
      piezas quedarían en el aire».
+   - **Arreglos tras la 2.ª corrida (2026-12-17):** el apoyo del plano
+     rechazaba la obra de prueba de v2 en una loma (la pared y la cerca
+     sueltas, a ras del plano, quedan sobre el terreno). Ahora el apoyo
+     del plano ve el piso del plano como suelo donde el asiento podría
+     poner cimiento (hasta 2 bloques y 0,12 u bajo el piso,
+     `PlanSeat.seatGround`); lo que sale en voladizo más arriba sigue
+     sin apoyo. En la prueba, si delante no se puede, el plano prueba
+     los otros 7 rumbos de a 45° (`buildPlanAhead(search: true)`) y
+     `v3.txt` anota el rumbo usado. `probe_real_terrain_test` arma los 5
+     planos de la prueba alrededor del inicio de la semilla 42 (la del
+     dueño) y de la 7, mirando a 8 rumbos, con el terreno de
+     `TerrainSampler`.
 2. **Kit de formas y materiales.**
    - **2a (hecho):** fantasma **ámbar** al borde del voladizo (con apoyo,
      sin estar sobre algo firme, y una celda más de costado ya no

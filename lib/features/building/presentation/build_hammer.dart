@@ -548,7 +548,7 @@ class _Hammer {
   _HammerAim? _aimPlanAhead(Blueprint bp) {
     final me = c._pos;
     final up = me.normalized();
-    final f = c._cameraForward();
+    final f = _aheadOverride?.clone() ?? c._cameraForward();
     f.sub(up * f.dot(up));
     if (f.length2 > 1e-6) {
       _ahead = f.normalized();
@@ -613,7 +613,7 @@ class _Hammer {
       ];
       final sup = BuildSupport(
           [if (base != null) ...c._state.piecesOf(base.id), ...recs],
-          groundAt);
+          PlanSeat.seatGround(groundAt, seat.level));
       final loose = recs.where((r) => !sup.supported(r.id)).length;
       _fit = (
         loose: loose,
@@ -851,19 +851,49 @@ class _Hammer {
 
   /// La obra de prueba (§7.2) delante del viajero: se proyecta como un
   /// plano y se construye entera. El motivo si no se pudo, o null.
-  String? buildTestYard() => buildPlanAhead(ObraProbe.blueprint);
+  String? buildTestYard() =>
+      buildPlanAhead(ObraProbe.blueprint, search: true);
+
+  /// El rumbo que tuvo que probar la última obra de prueba (0: el de la
+  /// cámara; k: k × 45° a la izquierda).
+  int lastHeading = 0;
+
+  /// Rumbo forzado para el plano delante (la búsqueda de la prueba).
+  vm.Vector3? _aheadOverride;
 
   /// Proyecta [bp] delante del viajero, como con el plano en la mano, y lo
   /// construye entero con lo que alcance (la obra de prueba, §7.2, y la
   /// casa de `--prueba-obra`, §16). null si quedó proyectado; si no, por
   /// qué. Deja su base en [testBase].
-  String? buildPlanAhead(Blueprint bp) {
+  String? buildPlanAhead(Blueprint bp, {bool search = false}) {
     final turn = planTurn;
     planTurn = 0;
-    final a = _aimPlanAhead(bp);
+    // Con [search] (la prueba de obra), si delante no se puede, prueba
+    // los otros 7 rumbos de a 45°: el terreno de verdad suele tener
+    // barrancos de un lado (`construccion_v3.md` §11).
+    final up = c._pos.normalized();
+    final cam = c._cameraForward()..sub(up * c._cameraForward().dot(up));
+    if (cam.length2 < 1e-6) cam.setFrom(BaseFrame(c._pos, up).east);
+    cam.normalize();
+    final side = up.cross(cam)..normalize();
+    _HammerAim? a;
+    String? first;
+    for (var k = 0; k < (search ? 8 : 1); k++) {
+      final ang = k * math.pi / 4;
+      _aheadOverride = k == 0 && !search
+          ? null
+          : cam * math.cos(ang) + side * math.sin(ang);
+      final got = _aimPlanAhead(bp);
+      if (got != null && got.why == null) {
+        a = got;
+        lastHeading = k;
+        break;
+      }
+      first ??= got?.why ?? 'Mira hacia tierra firme';
+    }
+    _aheadOverride = null;
     planTurn = turn;
-    if (a == null) return 'Mira hacia tierra firme';
-    if (a.why != null) return a.why;
+    if (a == null) return first;
     final before = c._state.scaffolds.keys.toSet();
     plan = bp;
     _project(a);

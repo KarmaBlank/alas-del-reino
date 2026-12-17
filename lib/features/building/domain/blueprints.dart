@@ -221,6 +221,22 @@ class PlanSeat {
 
   static const _doors = {Pieces.puerta, Pieces.puertaRedonda, Pieces.arco};
 
+  /// El terreno como lo ve el apoyo de un plano asentado en el nivel
+  /// [level] (`construccion_v3.md` §4): donde el asiento podría poner
+  /// cimiento (el terreno hasta [maxFoundation] bloques y [gap] bajo el
+  /// piso), el piso del plano cuenta como suelo. Así lo que el asiento de
+  /// v2 deja suelto a ras del plano (la pared y la cerca de la obra de
+  /// prueba en una loma) apoya, y lo que sale en voladizo más arriba no.
+  static double Function(double x, double z) seatGround(
+      double Function(double x, double z) groundAt, int level) {
+    const l = BuildGrid.level;
+    final floor = level * l;
+    return (x, z) {
+      final g = groundAt(x, z);
+      return g >= floor - maxFoundation * l - gap ? math.max(g, floor) : g;
+    };
+  }
+
   /// Asienta [bp] girado [quarter] con la esquina en (ox, oz). [groundAt]
   /// da el alto del terreno en el marco de la base.
   static PlanSeat seat(Blueprint bp, int quarter, double ox, double oz,

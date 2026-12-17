@@ -297,7 +297,7 @@ class _ObraProbeRun {
 
   void _v3Build() {
     final bp = _v3Plans[_v3];
-    final why = c._hammer.buildPlanAhead(bp);
+    final why = c._hammer.buildPlanAhead(bp, search: true);
     final base = c._hammer.testBase;
     final b = base == null ? null : c._state.bases[base];
     final made = [
@@ -316,7 +316,7 @@ class _ObraProbeRun {
     final sup = c._state.supportOf(b.id);
     final loose = made.where((p) => !(sup?.supported(p.id) ?? true)).length;
     _v3Lines.add('${loose == 0 ? 'BIEN' : 'FALLA'} $name: ${made.length} '
-        'piezas, $loose sin apoyo');
+        'piezas, $loose sin apoyo (rumbo +${c._hammer.lastHeading * 45}°)');
     double gapOf(PieceRecord p) => p.h - c._terrainH(f, p.x, p.z);
     if (_v3 == 3) {
       // Etapa 3 (§5): abre los huecos de cada pared por el pedido `hueco`.
