@@ -828,6 +828,7 @@ class _WorldPageState extends State<WorldPage> {
 
   @override
   void dispose() {
+    _focusLife?.dispose();
     _updates.dispose();
     _mouse.release();
     _bannerTimer?.cancel();
@@ -871,6 +872,12 @@ class _WorldPageState extends State<WorldPage> {
   @override
   void initState() {
     super.initState();
+    // El teclado como estado (`KeyLatch`): los toques de un cuadro cuentan
+    // y, al perder el foco la ventana, nada queda apretado.
+    FlightKeyboard.install();
+    _focusLife = AppLifecycleListener(
+        onInactive: () => _releaseHeld(FlightKeyboard.latch.clear()),
+        onHide: () => _releaseHeld(FlightKeyboard.latch.clear()));
     if (CodicePhoto.dir != null) {
       CodicePhoto.creatures = _creatures;
       CodicePhoto.hints = _hints;
@@ -1252,7 +1259,36 @@ class _WorldPageState extends State<WorldPage> {
     if (mounted) setState(() => _generating = false);
   }
 
+  AppLifecycleListener? _focusLife;
+
+  /// Suelta lo mantenido cuya subida no llegó ([KeyLatch.lost]).
+  void _releaseHeld(List<LogicalKeyboardKey> keys) {
+    for (final k in keys) {
+      if (k == LogicalKeyboardKey.keyH) _creatures.setBondHeld(false);
+      if (k == LogicalKeyboardKey.keyV) _creatures.releaseCompanionKey();
+      if (k == LogicalKeyboardKey.keyC) {
+        _game.crouchHeld = false;
+        FlightPhysics.devFlyDown = false;
+      }
+      if (k == LogicalKeyboardKey.keyE) _camp.interactUp();
+      if (k == LogicalKeyboardKey.keyF) _farm.butcherUp();
+    }
+  }
+
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    // Lo mantenido con eventos se anota, para soltarlo si la subida se
+    // pierde (`KeyLatch.lost`).
+    const tracked = [
+      LogicalKeyboardKey.keyH,
+      LogicalKeyboardKey.keyV,
+      LogicalKeyboardKey.keyC,
+      LogicalKeyboardKey.keyE,
+      LogicalKeyboardKey.keyF,
+    ];
+    if (tracked.contains(event.logicalKey)) {
+      if (event is KeyDownEvent) FlightKeyboard.latch.hold(event.logicalKey);
+      if (event is KeyUpEvent) FlightKeyboard.latch.release(event.logicalKey);
+    }
     // Escribiendo en un campo (buscador, sala…): nada llega al juego.
     final typing = TypingGuard.typingIn(except: _focus);
     if (typing != null) {
@@ -1916,6 +1952,10 @@ class _WorldPageState extends State<WorldPage> {
                                       _pad.merge(FlightKeyboard.read())))),
                         );
                         _padCamp();
+                        // Las subidas perdidas se sueltan; los toques del
+                        // cuadro ya se leyeron.
+                        _releaseHeld(FlightKeyboard.latch.lost());
+                        FlightKeyboard.latch.endFrame();
                         // Si se soltó solo (otra ventana al frente).
                         if (!_mouse.captured && _wasCaptured) {
                           _wasCaptured = false;

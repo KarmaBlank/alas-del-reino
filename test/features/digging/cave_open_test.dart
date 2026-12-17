@@ -126,6 +126,7 @@ void main() {
   test('acierta sobre los barrancos de las cuevas de picar (§16)', () {
     // Los barrancos de las primeras 6 regiones que tienen uno.
     var ravines = 0, holes = 0, agree = 0, all = 0, farOpen = 0;
+    var missedNear = 0, nearFar = 0;
     var builtMs = 0;
     for (var t = 0; ravines < 6 && t < 400; t++) {
       final r = (t % 6, 3 + (t * 11) % 42, 3 + (t * 5) % 42);
@@ -158,6 +159,9 @@ void main() {
           final d = (c + side * w).normalized();
           final g = groundDir(d);
           final got = surface.openAt(d.x, d.y, d.z, g);
+          // anyNear nunca descarta un punto abierto.
+          final p = d * g;
+          if (got && !surface.anyNear(p.x, p.y, p.z, 0)) missedNear++;
           if (u == 0) builtMs = math.max(builtMs, sw.elapsedMilliseconds);
           if (got) open++;
           all++;
@@ -172,6 +176,8 @@ void main() {
         final d = (mid + side * (60 * k)).normalized();
         final g = groundDir(d);
         if (surface.openAt(d.x, d.y, d.z, g) && !truth(d, g)) farOpen++;
+        final p = d * g;
+        if (surface.anyNear(p.x, p.y, p.z, 2)) nearFar++;
       }
     }
     // ignore: avoid_print
@@ -183,5 +189,26 @@ void main() {
     expect(holes, ravines);
     expect(agree / all, greaterThan(0.99));
     expect(farOpen, 0);
+    // anyNear: nunca un falso no; lejos (60 u), casi siempre no.
+    // En caliente: 20 000 puntos en un cuadro de 200 u (índice armado).
+    final pts = [
+      for (var k = 0; k < 20000; k++)
+        (Vector3(1, 0.3 + 0.016 * (k % 141) / 141, 0.3 + 0.016 * (k ~/ 141) / 141)
+                .normalized() *
+            sea),
+    ];
+    for (final p in pts) {
+      surface.anyNear(p.x, p.y, p.z, 2);
+    }
+    var t0 = 0;
+    final sw2 = Stopwatch()..start();
+    for (final p in pts) {
+      if (surface.anyNear(p.x, p.y, p.z, 2)) t0++;
+    }
+    // ignore: avoid_print
+    print('anyNear: falsos no $missedNear; a 60 u de un barranco, cerca '
+        '$nearFar de 12; ${(sw2.elapsedMicroseconds / 20000).toStringAsFixed(2)} µs '
+        'por consulta ($t0 cerca de 20000)');
+    expect(missedNear, 0);
   });
 }

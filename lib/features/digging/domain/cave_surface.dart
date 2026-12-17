@@ -68,6 +68,32 @@ class CaveSurface {
     return false;
   }
 
+  /// Si hay algo abierto por las cuevas a menos de [reach] u de (x, y, z)
+  /// (un punto en la superficie): una boca del campo o una operación de
+  /// las cuevas de picar. false: ningún punto a menos de [reach] u puede
+  /// dar [openAt] (para descartar una tesela o un objeto entero con una
+  /// sola pregunta).
+  bool anyNear(double x, double y, double z, double reach) {
+    final len = math.sqrt(x * x + y * y + z * z);
+    final r = DigCaves.regionOf(Vector3(x / len, y / len, z / len));
+    final rk = _regionKey(r);
+    if (!_covered.contains(rk)) _cover(r, rk);
+    if (field.entrancesNear(x, y, z, field.mouthRadius + reach).isNotEmpty) {
+      return true;
+    }
+    final i0 = ((x - reach) / cell).floor(), i1 = ((x + reach) / cell).floor();
+    final j0 = ((y - reach) / cell).floor(), j1 = ((y + reach) / cell).floor();
+    final k0 = ((z - reach) / cell).floor(), k1 = ((z + reach) / cell).floor();
+    for (var i = i0; i <= i1; i++) {
+      for (var j = j0; j <= j1; j++) {
+        for (var k = k0; k <= k1; k++) {
+          if (_cells.containsKey(_pack(i, j, k))) return true;
+        }
+      }
+    }
+    return false;
+  }
+
   void _cover((int, int, int) r, int rk) {
     final (face, a, b) = r;
     for (var da = -1; da <= 1; da++) {
