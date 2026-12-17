@@ -20,6 +20,7 @@ import '../data/mesh_arrays.dart';
 import '../data/plant_generator.dart';
 import '../data/rock_variants.dart';
 import '../data/scenery_objects.dart';
+import '../data/scenery_place_worker.dart';
 import '../data/scenery_placement.dart';
 import '../data/scenery_records.dart';
 import '../domain/scenery_obstacles.dart';
@@ -605,8 +606,10 @@ class SceneryRenderer {
       _building = true;
       try {
         final pieces = missing.take(batch).toList();
-        final built = await compute(_place, (
-          config: config,
+        // En el hilo fijo del reparto: el índice de cuevas queda caliente
+        // entre tandas (`scenery_v2.md` §2.2).
+        final worker = await SceneryPlaceWorker.of(config);
+        final built = await worker.place((
           measures: _measures,
           // El claro de práctica queda despejado (`tutorial_combate.md` §2).
           // y los asentamientos (`aldeas_y_liga.md` §14.10).
@@ -940,22 +943,6 @@ _Assets _buildAssets(int seed) {
         ),
     ],
   );
-}
-
-typedef _Job = ({
-  PlanetConfig config,
-  PlantMeasures measures,
-  List<SceneryKeepout> keepouts,
-  List<({PatchKey key, bool near})> pieces,
-});
-
-List<SceneryPatch> _place(_Job job) {
-  final sampler = TerrainSampler(job.config);
-  return [
-    for (final p in job.pieces)
-      placeScenery(sampler, p.key,
-          near: p.near, measures: job.measures, keepouts: job.keepouts),
-  ];
 }
 
 /// Lo que queda en pie, sin lo que dibuja la tala (§5.11).

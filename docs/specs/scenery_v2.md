@@ -64,6 +64,17 @@ acuarela de `foliage.fmat`; corteza y piedra pintadas como hoy.
   - **Helecho** (2026-12-17): sus frondas salían a 0,26 de su alto
     (~0,13 u en el aire). Se hunde 0,27 de su alto (`fernFloat`), con la
     bajada medida en 6 puntos como la cúpula. Entra en el test.
+- **§2.2 El reparto en un hilo fijo (2026-12-17).**
+  - Antes, cada tanda de parches era un `compute`, un isolate nuevo cada
+    vez: el muestreador y el índice de las cuevas (`caveSurfaceOf`,
+    ~1 s por región nueva en v3) se rearmaban en cada tanda. La
+    escenografía llegaba tarde, pero no tocaba el hilo del juego.
+  - Ahora un hilo fijo por planeta, como el del pasto
+    (`SceneryPlaceWorker`), atiende todas las tandas y deja eso caliente.
+  - En caliente, con `anyNear`, cuesta 5,5–8,4 ms por parche, en ese
+    hilo.
+  - Test: `place_worker_test` (da los mismos parches que repartir ahí
+    mismo).
 - **Nada sobre las bocas de las cuevas (2026-12-17).** El dueño vio
   árboles y matas flotando sobre bocas y grietas.
   - **El filtro:** el reparto no pone árbol, mata ni roca cuya huella
