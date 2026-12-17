@@ -282,4 +282,70 @@ void main() {
       expect(cards + clumps, greaterThan(0), reason: k.name);
     }
   });
+
+  // recursos.md §5.11.2: los golpes rehacen solo la franja del corte, y
+  // eso da los mismos triángulos que cortar el árbol entero.
+  test('la franja del corte da la misma muesca y la misma tala que el árbol entero', () {
+    List<String> tris(Iterable<MeshArrays> ms) {
+      final out = <String>[];
+      for (final m in ms) {
+        for (var t = 0; t < m.indices.length; t += 3) {
+          final vs = [
+            for (var k = 0; k < 3; k++)
+              () {
+                final p = m.position(m.indices[t + k]);
+                return '${(p.x * 2000).round()},${(p.y * 2000).round()},${(p.z * 2000).round()}';
+              }(),
+          ]..sort();
+          out.add(vs.join('|'));
+        }
+      }
+      return out..sort();
+    }
+
+    var cases = 0;
+    for (final k in PlantKind.values.where((k) => k.isTree)) {
+      for (var v = 0; v < plantVariantsOf(k); v++) {
+        final p = choppable(k, v);
+        final m = upright(p);
+        final r = p.trunkRadius * 1.3;
+        for (final y in [0.05, 0.25]) {
+          for (final a in [0.0, 2.1, 4.0]) {
+            final side = Vector3(math.cos(a), 0, math.sin(a));
+            final full = TreeCutter.bite(m, y, r, side);
+            final s = TreeCutter.split(m, y, r);
+            expect(s.covers(y, r), isTrue);
+            final part = TreeCutter.bite(s.band, y, r, side);
+            expect(part == null, full == null, reason: '${k.name} $v');
+            if (full == null || part == null) continue;
+            expect(part.center.distanceTo(full.center), lessThan(1e-5));
+            expect(part.radius, closeTo(full.radius, 1e-5));
+            expect(part.side.dot(full.side), greaterThan(0.9999));
+            for (final d in [0.3, 1.0]) {
+              final n = TreeNotch(
+                  center: full.center, side: full.side, radius: full.radius,
+                  depth: (0.18 + 0.67 * d) * full.radius);
+              final whole = TreeCutter.notch(m, n);
+              final band = TreeCutter.notch(s.band, n);
+              expect(tris([band, s.below, s.aboveWood, s.leaves]), tris([whole]),
+                  reason: '${k.name} v$v y$y a$a d$d: muesca');
+              final f0 = TreeCutter.fell(whole, n);
+              final f1 = TreeCutter.fell(band, n);
+              expect(f1.leaves.indices, isEmpty);
+              expect(tris([f1.stump, s.below]), tris([f0.stump]),
+                  reason: '${k.name} v$v: tocón');
+              expect(tris([f1.wood, s.aboveWood]), tris([f0.wood]),
+                  reason: '${k.name} v$v: madera de arriba');
+              expect(tris([s.leaves]), tris([f0.leaves]),
+                  reason: '${k.name} v$v: hojas');
+              // Lo que se rehace por golpe es una parte chica del árbol.
+              expect(s.band.triangleCount, lessThan(m.triangleCount ~/ 4));
+              cases++;
+            }
+          }
+        }
+      }
+    }
+    expect(cases, greaterThan(20));
+  });
 }

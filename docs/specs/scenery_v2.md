@@ -249,9 +249,21 @@ ajustes).
   Las matas no dan sombra.
 - **Tala** (fase 3): `domain/scenery_presence.dart` (`SceneryPresence`:
   `revision` y `scaleOf(id)`: 1 entero, 0 talado, entre medio rebrotando)
-  se conecta con `SceneryRenderer.presence`; al cambiar la revisión se
-  rearman los parches a < 300 u (instancias, impostores y formas
-  sólidas). `data/scenery_objects.dart`: `sceneryObjects(sampler, key)`
+  se conecta con `SceneryRenderer.presence`. Al cambiar la revisión
+  (cada cambio del mundo: hachazos, picar, poner cosas, y cada 5 s si
+  algo rebrota) **solo se rearman los parches que cambiaron**.
+  - Cada parche guarda una firma de lo que muestra: la escala de cada
+    objeto y, a < 150 u, qué piedras y matas esconde lo picado.
+  - Al cambiar la presencia (parches a < 300 u) o lo picado (< 110 u),
+    los parches se revisan de a poco: 2000 objetos por cuadro, el más
+    cercano primero.
+  - Solo se rearma (instancias, impostores y formas sólidas) el parche
+    cuya escala cambió. Si solo cambió lo picado, se rehacen nada más sus
+    capas de piedras y matas.
+  - Antes, cada cambio rearmaba todos los parches a 300 u, y cada golpe
+    del pico rehacía en un solo cuadro piedras y matas a 110 u. Con eso
+    el dueño perdía teclas y caía a ~40 FPS al talar y picar
+    (2026-12-17). `data/scenery_objects.dart`: `sceneryObjects(sampler, key)`
   da los objetos de un parche (id, tipo, especie, pie, arriba, alto,
   radio del tronco, escala, bayas), función pura.
 - **Pendiente** (se anota para no olvidarlo):

@@ -641,6 +641,41 @@ frondoso de 10 u con 3,4 u de tronco a la vista.
   registro, como antes. Prueba: `resources_test.dart` («los cortos salen
   donde está el tronco caído…»).
 
+### 5.11.3 Lo que cuesta cada golpe (2026-12-17)
+
+El dueño perdía teclas y caía a ~40 FPS al talar. Antes, cada hachazo
+rehacía **el árbol entero** en el hilo del juego: la cuña sobre toda la
+malla, su sustituto de sombra y dos geometrías nuevas en la GPU. La
+caída hacía lo mismo con tres piezas (seis geometrías).
+
+Ahora (`TreeCutView`, `TreeCutter.split`):
+- **Primer golpe:** la copia se reparte en un isolate (3–6 ms ahí) en
+  cuatro partes:
+  - madera de abajo;
+  - madera de arriba;
+  - hojas con las ramitas sueltas;
+  - la **franja** del corte, ±4 radios del tronco, con 16–100
+    triángulos.
+- **Hasta que llega el reparto** (uno o dos cuadros), la escenografía
+  sigue dibujando el árbol.
+- **Cada golpe:** se muerde y se corta **solo la franja**.
+- **La caída:** se parte solo la franja. Las otras piezas no se rehacen:
+  se mueven con su matriz.
+- **Si se tala de un golpe** antes de que llegue el reparto, se hace ahí
+  mismo (una vez).
+- **Test** (`tree_cut_test`): la franja da los mismos triángulos que el
+  árbol entero en la muesca, el tocón, la madera y las hojas.
+
+Medido en la CPU (roble; pino entre paréntesis), en el hilo del juego:
+
+| | Antes | Ahora |
+|---|---|---|
+| Cada golpe | 7,8 ms (1,4) | 0,54 ms (0,12) |
+| La caída | 6,0 ms (1,6) | 0,61 ms (0,12) |
+
+Las geometrías nuevas por golpe pasan del árbol entero ×2 a la franja
+×2.
+
 ### 5.12 Picar las piedras del mundo (2026-12-09, pedido del dueño)
 
 El dueño, tras 69beeb1: «no puedo picar las piedras que están en el

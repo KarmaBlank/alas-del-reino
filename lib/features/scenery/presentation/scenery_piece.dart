@@ -42,6 +42,13 @@ class SceneryPiece {
     _put();
   }
 
+  /// Cambia el valor [i] del registro (el vaivén al caer).
+  void setValue(int i, double v) {
+    if (_record[i] == v) return;
+    _record[i] = v;
+    _put();
+  }
+
   void _put() => _layer.put(0, _record, _ids,
       born: -1e6, tier: PatchTier.detail);
 

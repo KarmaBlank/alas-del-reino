@@ -14,11 +14,11 @@ class CaveSurfaceOpenings implements SurfaceOpenings {
   CaveSurfaceOpenings(this.surface);
   final CaveSurface surface;
 
-  // [CaveSurface] no tiene todavía una pregunta de «algo cerca» que vea
-  // también los barrancos: se pregunta [openAt] en cada punto (lejos de
-  // todo es una búsqueda en su índice).
+  // Una sola pregunta para descartar un objeto o una tesela entera lejos
+  // de bocas y barrancos (Recursos, 6331783).
   @override
-  bool anyNear(double x, double y, double z, double reach) => true;
+  bool anyNear(double x, double y, double z, double reach) =>
+      surface.anyNear(x, y, z, reach);
 
   @override
   bool openAt(double x, double y, double z, double ground) =>

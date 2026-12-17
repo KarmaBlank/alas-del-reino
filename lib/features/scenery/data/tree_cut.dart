@@ -304,6 +304,58 @@ abstract final class TreeCutter {
     return (stump: stump.build(), wood: wood.build(), leaves: leaves.build());
   }
 
+  /// Reparte [m] una sola vez, al primer golpe a la altura [y] de un tronco
+  /// de radio [radius] (`recursos.md` §5.11.2):
+  /// - [TreeSplit.band]: lo que no es hoja ni ramita y cruza la franja
+  ///   [y] ± [cutBandRadii]·[radius]. Es lo único que tocan [bite],
+  ///   [notch] y [fell]: los golpes rehacen esto (decenas de triángulos)
+  ///   y no el árbol entero.
+  /// - [TreeSplit.below] / [TreeSplit.aboveWood]: el resto de la madera,
+  ///   abajo y arriba de la franja (el tocón y lo que cae).
+  /// - [TreeSplit.leaves]: hojas y ramitas sueltas, que se van con la
+  ///   copa (como en [fell]).
+  /// Con la franja, [notch] y [fell] dan los mismos triángulos que con la
+  /// malla entera (test).
+  static TreeSplit split(MeshArrays m, double y, double radius) {
+    final half = cutBandRadii * radius + 0.05;
+    final band = _Out(), below = _Out(), above = _Out(), leaves = _Out();
+    final twig = _twigs(m);
+    for (var t = 0; t < m.indices.length; t += 3) {
+      final poly = [
+        for (var k = 0; k < 3; k++) _vertex(m, m.indices[t + k]),
+      ];
+      if (twig[t ~/ 3] || poly.every((v) => _isLeaf(v[9]))) {
+        leaves.polygon(poly);
+        continue;
+      }
+      var lo = poly[0][1], hi = lo;
+      for (final v in poly) {
+        lo = math.min(lo, v[1]);
+        hi = math.max(hi, v[1]);
+      }
+      if (hi < y - half) {
+        below.polygon(poly);
+      } else if (lo > y + half) {
+        above.polygon(poly);
+      } else {
+        band.polygon(poly);
+      }
+    }
+    return TreeSplit(
+      y: y,
+      half: half,
+      band: band.build(),
+      below: below.build(),
+      aboveWood: above.build(),
+      leaves: leaves.build(),
+    );
+  }
+
+  /// Media franja de [split], en radios del tronco: cubre lo que miran
+  /// [notch] (1,2 r), [bite] y la cara del corte de [fell] (3 r + la
+  /// hondura, ≤ 3,85 r).
+  static const cutBandRadii = 4.0;
+
   /// La malla [m] de una variante (en su marco, escalable) pasada al marco
   /// derecho del árbol: [linear] es la parte 3×3 de la matriz de la
   /// instancia; [basis] las columnas (x, arriba, z) ortonormales del
@@ -712,6 +764,28 @@ class TreeNotch {
 enum _Role { none, trunk, root }
 
 /// Junta polígonos (con atributos) y tapas en una malla.
+/// El árbol repartido por [TreeCutter.split].
+class TreeSplit {
+  TreeSplit({
+    required this.y,
+    required this.half,
+    required this.band,
+    required this.below,
+    required this.aboveWood,
+    required this.leaves,
+  });
+
+  /// Altura del corte con que se repartió y media franja.
+  final double y, half;
+  final MeshArrays band, below, aboveWood, leaves;
+
+  /// Si un golpe a la altura [h] cae en la franja (si no, se reparte de
+  /// nuevo): la cara del corte mira hasta 3,85 r de la arista, que está a
+  /// la altura del golpe.
+  bool covers(double h, double radius) =>
+      (h - y).abs() + 3.85 * radius <= half;
+}
+
 class _Out {
   final pos = <double>[], nor = <double>[], col = <double>[], uv = <double>[];
   final idx = <int>[];

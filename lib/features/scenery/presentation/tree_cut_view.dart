@@ -1,5 +1,4 @@
-import 'dart:typed_data';
-
+import 'package:flutter/foundation.dart';
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
@@ -14,7 +13,11 @@ import 'scenery_piece.dart';
 /// registro (misma especie, giro, escala, tono y vaivén), así el cambio no
 /// se nota. Cada pieza es una capa con una sola instancia:
 ///
-/// - de pie: el árbol entero con la cuña;
+/// - de pie: el árbol repartido una vez ([TreeCutter.split], en un
+///   isolate) en piezas quietas (madera de abajo, madera de arriba y
+///   hojas) y la **franja** del corte, lo único que se rehace con cada
+///   golpe (`recursos.md` §5.11.2). Hasta que llega el reparto, la
+///   escenografía lo sigue dibujando;
 /// - talado: el **tocón** (queda) y lo de arriba, **madera** y **hojas**,
 ///   que se mueven con la física del tronco ([poseTop]); las hojas se
 ///   achican al tocar el suelo ([shrinkLeaves]).
@@ -39,16 +42,24 @@ class TreeCutView {
   /// Sube cuando cambia [hidden] (la escenografía vuelve a filtrar).
   int revision = 0;
 
-  /// Los árboles que dibuja esto y no la escenografía.
-  bool hides(int id) => _cuts.containsKey(id);
+  /// Los árboles que dibuja esto y no la escenografía (ya repartidos).
+  bool hides(int id) => _cuts[id]?.split != null;
 
-  bool hasTop(int id) => _cuts[id]?.wood != null;
-  bool hasStump(int id) => _cuts[id]?.stump != null;
+  bool hasTop(int id) {
+    final c = _cuts[id];
+    return c != null && c.felled && (c.aboveWood != null || c.woodCut != null);
+  }
+
+  bool hasStump(int id) {
+    final c = _cuts[id];
+    return c != null && c.felled && (c.below != null || c.stumpCut != null);
+  }
 
   /// Muesca de [depth01] (0..1 de los golpes) en el árbol [id], del lado
   /// [sideWorld] (horizontal, unitario), a [heightWorld] sobre su pie, con
   /// un tronco de [radiusWorld]. False si no hay copia (lejos, no
-  /// cargado): entonces no se ve muesca.
+  /// cargado): entonces no se ve muesca. El primer golpe reparte el árbol
+  /// en un isolate: la muesca se ve uno o dos cuadros después.
   bool notch(int id,
       {required vm.Vector3 sideWorld,
       required double heightWorld,
@@ -61,17 +72,71 @@ class TreeCutView {
       if (r == null) return false;
       final src = _meshOf(prototypeOf(r, 0));
       if (src == null) return false;
-      c = _Cut.of(r, src);
+      c = _Cut.of(r);
+      _cuts[id] = c;
+      final job = (
+        variant: src,
+        linear: c.linear,
+        basis: c.basis,
+        y: heightWorld,
+        radius: radiusWorld,
+      );
+      final cut = c;
+      compute(_splitTree, job).then((s) {
+        if (_cuts[id] != cut || cut.split != null) return;
+        _adopt(cut, s);
+      });
     }
-    final local = vm.Vector3(sideWorld.dot(c.x), 0, sideWorld.dot(c.z));
+    c.want = (
+      side: sideWorld.clone(),
+      height: heightWorld,
+      depth: depth01,
+      radius: radiusWorld,
+    );
+    if (c.split == null) return true;
+    return _applyNotch(c);
+  }
+
+  /// Llega el reparto: piezas quietas una vez, la muesca pedida y la
+  /// escenografía deja de dibujar el árbol.
+  void _adopt(_Cut c, _Split s) {
+    c
+      ..mesh = s.mesh
+      ..split = s.split
+      ..leafCenter = s.leafCenter
+      ..leafRadius = s.leafRadius
+      ..below = _piece(s.split.below, c.record, 'tala-abajo')
+      ..aboveWood = _piece(s.split.aboveWood, c.record, 'tala-arriba')
+      ..leaves = _piece(s.split.leaves, c.record, 'tala-hojas');
+    if (c.want != null) _applyNotch(c);
+    revision++;
+  }
+
+  SceneryPiece? _piece(MeshArrays m, Float32List record, String name) =>
+      m.indices.isEmpty ? null : SceneryPiece(material, m, record, root, name);
+
+  bool _applyNotch(_Cut c) {
+    final w = c.want!;
+    var s = c.split!;
+    // Otro golpe muy lejos de la franja: se reparte de nuevo (raro).
+    if (!s.covers(w.height, w.radius)) {
+      for (final p in [c.below, c.aboveWood, c.leaves]) {
+        p?.dispose(root);
+      }
+      _adopt(c, _splitUpright(c.mesh!, w.height, w.radius));
+      return c.band != null;
+    }
+    final local = vm.Vector3(w.side.dot(c.x), 0, w.side.dot(c.z));
     if (local.length2 < 1e-8) return false;
     local.normalize();
     // Solo se rehace con un golpe nuevo (cambió la hondura o el lado).
-    final key = (depth01 * 1000).round() * 4000 +
+    final key = (w.depth * 1000).round() * 4000 +
         ((local.x + 1) * 999).round();
-    if (c.notchKey == key && c.whole != null) return true;
-    // El fuste de verdad y el lado entre dos raíces (`recursos.md` §5.11).
-    final bite = TreeCutter.bite(c.mesh, heightWorld, radiusWorld, local);
+    if (c.notchKey == key && c.band != null) return true;
+    // El fuste de verdad y el lado entre dos raíces (`recursos.md` §5.11),
+    // mirando solo la franja (da lo mismo que el árbol entero: test).
+    s = c.split!;
+    final bite = TreeCutter.bite(s.band, w.height, w.radius, local);
     if (bite == null) return false;
     final r = bite.radius;
     final n = TreeNotch(
@@ -79,58 +144,61 @@ class TreeCutView {
       side: bite.side,
       radius: r,
       // Siempre se ve (aun con el primer golpe) y nunca corta del todo.
-      depth: (0.18 + 0.67 * depth01.clamp(0.0, 1.0)) * r,
+      depth: (0.18 + 0.67 * w.depth.clamp(0.0, 1.0)) * r,
     );
     c
       ..notch = n
       ..notchKey = key
-      ..notched = TreeCutter.notch(c.mesh, n);
-    c.whole?.dispose(root);
-    c.whole = SceneryPiece(material, c.notched!, c.record, root, 'muesca');
-    if (!_cuts.containsKey(id)) {
-      _cuts[id] = c;
-      revision++;
-    }
+      ..notched = TreeCutter.notch(s.band, n);
+    c.band?.dispose(root);
+    c.band = _piece(c.notched!, c.record, 'tala-franja');
     return true;
   }
 
   /// El último golpe: el árbol muescado se parte en tocón y lo de arriba
   /// (si no tenía muesca a la vista, se le hace una honda del lado
-  /// [sideWorld]). False si no hay copia.
+  /// [sideWorld]). False si no hay copia. Solo se corta la franja; las
+  /// piezas quietas pasan a moverse sin rehacerse.
   bool fell(int id,
       {required vm.Vector3 sideWorld,
       required vm.Vector3 cutPoint,
       required double radiusWorld}) {
     final c0 = _cuts[id];
     if (c0 != null && c0.felled) return true;
+    final r = c0?.record ?? _recordOf(id);
+    if (r == null) return false;
+    final origin = vm.Vector3(r[12], r[13], r[14]);
+    final up = vm.Vector3(r[4], r[5], r[6]).normalized();
+    final height = (cutPoint - origin).dot(up);
     if (c0 == null || c0.notch == null) {
-      final r = _recordOf(id);
-      if (r == null) return false;
-      final origin = vm.Vector3(r[12], r[13], r[14]);
-      final up = vm.Vector3(r[4], r[5], r[6]).normalized();
       if (!notch(id,
           sideWorld: sideWorld,
-          heightWorld: (cutPoint - origin).dot(up),
+          heightWorld: height,
           depth01: 1,
           radiusWorld: radiusWorld)) {
         return false;
       }
     }
     final c = _cuts[id]!;
+    // Talado de un golpe, antes de que llegue el reparto: se hace aquí.
+    if (c.split == null) {
+      final src = _meshOf(prototypeOf(c.record, 0));
+      if (src == null) return false;
+      _adopt(c, _splitUpright(
+          TreeCutter.uprightTree(src, c.linear, c.basis), height, radiusWorld));
+    }
+    if (c.notched == null) return false;
     final parts = TreeCutter.fell(c.notched!, c.notch!);
-    c.whole?.dispose(root);
+    c.band?.dispose(root);
     c
-      ..whole = null
+      ..band = null
       ..felled = true
-      // El tocón no se mueve nada con el viento (§24.1).
-      ..stump = SceneryPiece(material, parts.stump, c.still, root, 'tocon')
-      // Lo de arriba no se mece con el viento (va cayendo).
-      ..wood = SceneryPiece(material, parts.wood, c.still, root, 'copa-madera')
-      ..leaves = parts.leaves.isEmpty
-          ? null
-          : SceneryPiece(material, parts.leaves, c.still, root, 'copa-hojas')
-      ..leafCenter = _center(parts.leaves)
-      ..leafRadius = _radius(parts.leaves, _center(parts.leaves));
+      // El tocón y lo de arriba no se mueven con el viento (§24.1).
+      ..stumpCut = _piece(parts.stump, c.still, 'tocon')
+      ..woodCut = _piece(parts.wood, c.still, 'copa-madera');
+    for (final p in [c.below, c.aboveWood, c.leaves]) {
+      p?.setValue(27, 0);
+    }
     return true;
   }
 
@@ -139,7 +207,7 @@ class TreeCutView {
   void poseTop(int id, vm.Vector3 from, vm.Vector3 fromUp, vm.Vector3 to,
       vm.Vector3 axis) {
     final c = _cuts[id];
-    if (c == null || c.wood == null) return;
+    if (c == null || !hasTop(id)) return;
     final q = vm.Quaternion.fromTwoVectors(
         fromUp.normalized(), axis.normalized());
     final rot = vm.Matrix4.compose(vm.Vector3.zero(), q, vm.Vector3.all(1));
@@ -186,21 +254,26 @@ class TreeCutView {
   void dropTop(int id) {
     final c = _cuts[id];
     if (c == null) return;
-    c.wood?.dispose(root);
-    c.leaves?.dispose(root);
+    for (final p in [c.aboveWood, c.woodCut, c.leaves]) {
+      p?.dispose(root);
+    }
     c
-      ..wood = null
+      ..aboveWood = null
+      ..woodCut = null
       ..leaves = null;
-    if (c.stump == null) forget(id);
+    if (c.below == null && c.stumpCut == null) forget(id);
   }
 
   /// Quita el tocón (se rompió, rebrotó o se fue lejos).
   void dropStump(int id) {
     final c = _cuts[id];
     if (c == null) return;
-    c.stump?.dispose(root);
-    c.stump = null;
-    if (c.wood == null) forget(id);
+    c.below?.dispose(root);
+    c.stumpCut?.dispose(root);
+    c
+      ..below = null
+      ..stumpCut = null;
+    if (c.aboveWood == null && c.woodCut == null) forget(id);
   }
 
   /// Deja de dibujar el árbol [id]: vuelve a la escenografía (si sigue en
@@ -208,17 +281,19 @@ class TreeCutView {
   void forget(int id) {
     final c = _cuts.remove(id);
     if (c == null) return;
-    for (final p in [c.whole, c.stump, c.wood, c.leaves]) {
+    for (final p in [c.band, c.below, c.aboveWood, c.leaves, c.stumpCut, c.woodCut]) {
       p?.dispose(root);
     }
-    revision++;
+    if (c.split != null) revision++;
   }
 
   Iterable<int> get ids => _cuts.keys;
 
   void _placeTop(_Cut c) {
     final pose = c.topPose ?? vm.Matrix4.identity();
-    c.wood?.place(pose.multiplied(c.frame));
+    final at = pose.multiplied(c.frame);
+    c.aboveWood?.place(at);
+    c.woodCut?.place(at);
     final leaves = c.leaves;
     if (leaves != null) {
       final lc = c.leafCenter;
@@ -226,35 +301,57 @@ class TreeCutView {
       final shrink = vm.Matrix4.translation(lc)
         ..scaleByDouble(k, k, k, 1)
         ..translateByVector3(-lc);
-      leaves.place(pose.multiplied(c.frame)..multiply(shrink));
+      leaves.place(at..multiply(shrink));
     }
-  }
-
-  /// Radio medio de las hojas alrededor de [c].
-  static double _radius(MeshArrays m, vm.Vector3 c) {
-    if (m.vertexCount == 0) return 0;
-    var s = 0.0;
-    for (var i = 0; i < m.vertexCount; i++) {
-      s += m.position(i).distanceTo(c);
-    }
-    return s / m.vertexCount;
-  }
-
-  static vm.Vector3 _center(MeshArrays m) {
-    if (m.vertexCount == 0) return vm.Vector3.zero();
-    final s = vm.Vector3.zero();
-    for (var i = 0; i < m.vertexCount; i++) {
-      s.add(m.position(i));
-    }
-    return s / m.vertexCount.toDouble();
   }
 }
 
-/// Un árbol cortado: su registro, su marco derecho y su malla ahí.
-class _Cut {
-  _Cut._(this.record, this.still, this.frame, this.x, this.z, this.mesh);
+/// Lo que arma el isolate del primer golpe: la malla en el marco derecho,
+/// su reparto y el centro y radio medio de las hojas.
+typedef _Split = ({
+  MeshArrays mesh,
+  TreeSplit split,
+  vm.Vector3 leafCenter,
+  double leafRadius,
+});
 
-  factory _Cut.of(Float32List source, MeshArrays variant) {
+_Split _splitTree(
+        ({
+          MeshArrays variant,
+          vm.Matrix3 linear,
+          vm.Matrix3 basis,
+          double y,
+          double radius,
+        }) job) =>
+    _splitUpright(TreeCutter.uprightTree(job.variant, job.linear, job.basis),
+        job.y, job.radius);
+
+_Split _splitUpright(MeshArrays mesh, double y, double radius) {
+  final split = TreeCutter.split(mesh, y, radius);
+  final l = split.leaves;
+  final center = vm.Vector3.zero();
+  for (var i = 0; i < l.vertexCount; i++) {
+    center.add(l.position(i));
+  }
+  if (l.vertexCount > 0) center.scale(1 / l.vertexCount);
+  var s = 0.0;
+  for (var i = 0; i < l.vertexCount; i++) {
+    s += l.position(i).distanceTo(center);
+  }
+  return (
+    mesh: mesh,
+    split: split,
+    leafCenter: center,
+    leafRadius: l.vertexCount == 0 ? 0.0 : s / l.vertexCount,
+  );
+}
+
+/// Un árbol cortado: su registro, su marco derecho y sus piezas.
+class _Cut {
+  _Cut._(this.record, this.still, this.frame, this.x, this.z, this.linear,
+      this.basis);
+
+  factory _Cut.of(Float32List source) {
     final m = vm.Matrix4.fromList(source.sublist(0, 16));
     final origin = m.getTranslation();
     final lin = m.getRotation();
@@ -266,7 +363,6 @@ class _Cut {
     final frame = vm.Matrix4.identity()
       ..setRotation(basis)
       ..setTranslation(origin);
-    final mesh = TreeCutter.uprightTree(variant, lin, basis);
     // El registro con la matriz del marco (la malla ya trae la escala) y
     // el prototipo 0 de su capa; nace "desde siempre" (sin fundido).
     final record = Float32List.fromList(source.sublist(0, recordStride));
@@ -277,19 +373,30 @@ class _Cut {
     final still = Float32List.fromList(record);
     // Sin vaivén (w del musgo/viento, `scenery.fmat`).
     still[27] = 0;
-    return _Cut._(record, still, frame, x, z, mesh);
+    return _Cut._(record, still, frame, x, z, lin, basis);
   }
 
   final Float32List record, still;
   final vm.Matrix4 frame;
   final vm.Vector3 x, z;
-  final MeshArrays mesh;
+  final vm.Matrix3 linear, basis;
+
+  /// Llegan del isolate.
+  MeshArrays? mesh;
+  TreeSplit? split;
+
+  /// El último golpe pedido (se aplica al llegar el reparto).
+  ({vm.Vector3 side, double height, double depth, double radius})? want;
 
   TreeNotch? notch;
   int notchKey = -1;
   MeshArrays? notched;
   bool felled = false;
-  SceneryPiece? whole, stump, wood, leaves;
+
+  /// De pie: [band] (la franja con la cuña) y las piezas quietas; talado:
+  /// tocón = [below] + [stumpCut], arriba = [aboveWood] + [woodCut] y
+  /// [leaves].
+  SceneryPiece? band, below, aboveWood, leaves, stumpCut, woodCut;
   vm.Vector3 leafCenter = vm.Vector3.zero();
   double leafRadius = 0;
   double leafScale = 1;

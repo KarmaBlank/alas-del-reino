@@ -104,6 +104,8 @@ class SceneryRenderer {
       return false;
     }
 
+    _cutRock = cut;
+    _cutBush = cutBush;
     _rocks.cutAt = cut;
     _bushes.cutAt = cutBush;
     _rosettes.cutAt = cutBush;
@@ -363,6 +365,23 @@ class SceneryRenderer {
   /// Instancias por cuadro que se rehacen (al menos un parche).
   static const _redoBudget = 600;
 
+  /// Lo que muestra cada parche (`scenery_v2.md` §8.1): la escala de cada
+  /// objeto (lo talado, lo que dibujan [cuts] y [breaks]) y, cerca, qué
+  /// piedras y matas esconde lo picado. Cuando cambia la presencia o lo
+  /// picado, se revisa de a poco ([_scan]) y solo se rehacen los parches
+  /// cuya firma cambió. Antes se rehacía todo a 300 u con cada cambio del
+  /// mundo (cada hachazo, cada golpe del pico): el dueño perdía teclas.
+  final Map<PatchKey, Float32List> _sigShown = {};
+  final Map<PatchKey, Uint8List> _sigCut = {};
+
+  /// Parches por revisar; true: también lo picado.
+  final Map<PatchKey, bool> _scan = {};
+
+  /// Objetos por cuadro que se revisan (al menos un parche).
+  static const _scanBudget = 2000;
+
+  late final bool Function(Float32List r, int off) _cutRock, _cutBush;
+
   int _presenceRevision = -1;
   bool _building = false;
   double _sinceCheck = 0;
@@ -519,6 +538,8 @@ class SceneryRenderer {
       }
     }
     SubLaps.mark('escenario:bayas');
+    _drainScan(_scanBudget, camera);
+    SubLaps.mark('escenario:revisar');
     _drainRedo(_redoBudget, camera);
     SubLaps.mark('escenario:rehacer');
     _pump(_putBudget, camera);
@@ -614,6 +635,9 @@ class SceneryRenderer {
     for (final k in _born.keys.where((k) => !wanted.containsKey(k)).toList()) {
       _born.remove(k);
       _bushBorn.remove(k);
+      _sigShown.remove(k);
+      _sigCut.remove(k);
+      _scan.remove(k);
       _tiers.remove(k);
       for (final l in _layers) {
         l.remove(k);
@@ -665,6 +689,13 @@ class SceneryRenderer {
       final data = b.data;
       switch (stage) {
         case 0:
+          // La firma de lo que se pone (para no rehacerlo sin cambios).
+          _sigShown[k] = _scales(data);
+          if (groundCut != null && _distance(k, camera) <= _cutReach + 40) {
+            _sigCut[k] = _cutFlags(data);
+          } else {
+            _sigCut.remove(k);
+          }
           _rocks.put(k, data.rocks, data.rockIds,
               born: born, tier: tier, presence: p);
           spent += data.rockCount;
@@ -724,10 +755,7 @@ class SceneryRenderer {
   void _applyCut(vm.Vector3 camera) {
     for (final k in _born.keys) {
       if (_distance(k, camera) > _cutReach) continue;
-      _rocks.refresh(k, _shown);
-      _bushes.refresh(k, _shown);
-      _rosettes.refresh(k, _shown);
-      _berries.refresh(k, _shown);
+      _scan[k] = true;
     }
   }
 
@@ -737,7 +765,76 @@ class SceneryRenderer {
   void _applyPresence(vm.Vector3 camera) {
     for (final k in _born.keys) {
       if (_distance(k, camera) > _presenceReach) continue;
-      _redo[k] = true;
+      _scan[k] = _scan[k] ?? false;
+    }
+  }
+
+  /// La escala de cada objeto del parche, como la piden las capas.
+  Float32List _scales(SceneryPatch d) {
+    final p = _shown;
+    final out = Float32List(
+        d.plantIds.length + d.rockIds.length + d.understoryIds.length);
+    if (p == null) return out..fillRange(0, out.length, 1);
+    var i = 0;
+    for (final ids in [d.plantIds, d.rockIds, d.understoryIds]) {
+      for (final id in ids) {
+        out[i++] = p.scaleOf(id);
+      }
+    }
+    return out;
+  }
+
+  /// Qué piedras y matas del parche esconde lo picado (1: escondida).
+  Uint8List _cutFlags(SceneryPatch d) {
+    final out = Uint8List(d.rockCount + d.understoryCount);
+    if (groundCut == null) return out;
+    for (var i = 0; i < d.rockCount; i++) {
+      if (_cutRock(d.rocks, i * recordStride)) out[i] = 1;
+    }
+    for (var i = 0; i < d.understoryCount; i++) {
+      if (_cutBush(d.understory, i * recordStride)) out[d.rockCount + i] = 1;
+    }
+    return out;
+  }
+
+  static bool _same(List<num>? a, List<num> b) {
+    if (a == null || a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  /// Revisa parches de [_scan] hasta [budget] objetos, el más cercano
+  /// primero: lo que cambió de escala se rehace ([_redo]); lo que solo
+  /// cambió por lo picado, solo en sus capas de piedras y matas.
+  void _drainScan(int budget, vm.Vector3 camera) {
+    if (_scan.isEmpty) return;
+    final order = _scan.keys.toList()
+      ..sort((a, b) => _distance(a, camera).compareTo(_distance(b, camera)));
+    var spent = 0;
+    for (final k in order) {
+      if (spent >= budget) break;
+      final withCut = _scan.remove(k)!;
+      final b = _built[k];
+      if (b == null || !_born.containsKey(k)) continue;
+      final data = b.data;
+      final s = _scales(data);
+      spent += s.length;
+      if (!_same(_sigShown[k], s)) {
+        _sigShown[k] = s;
+        _redo[k] = true;
+      }
+      if (!withCut) continue;
+      final c = _cutFlags(data);
+      spent += data.rockCount + 5 * data.understoryCount;
+      if (_same(_sigCut[k], c)) continue;
+      _sigCut[k] = c;
+      if (_redo[k] == true) continue;
+      _rocks.refresh(k, _shown);
+      _bushes.refresh(k, _shown);
+      _rosettes.refresh(k, _shown);
+      _berries.refresh(k, _shown);
     }
   }
 
