@@ -3,6 +3,10 @@ import 'dart:typed_data';
 
 import 'package:alas_del_reino/core/gpu/pooled_geometry.dart';
 // ignore: implementation_imports
+import 'package:flutter_scene/src/geometry/geometry.dart'
+    // ignore: invalid_use_of_internal_member
+    show kUnskinnedInstancedLayout;
+// ignore: implementation_imports
 import 'package:flutter_scene/src/geometry/interleaved_layout.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -29,5 +33,11 @@ void main() {
     final box = PooledGeometry.boundsOf(pos)!;
     expect(box.min.x, greaterThanOrEqualTo(0));
     expect(box.max.x, lessThanOrEqualTo(1));
+  });
+
+  test('la ranura de instancia del vértice compacto es la de flutter_scene',
+      () {
+    // ignore: invalid_use_of_internal_member
+    expect(PooledGeometry.instanceSlot, kUnskinnedInstancedLayout.buffers.last);
   });
 }

@@ -2,8 +2,12 @@ import 'dart:io' show Platform;
 import '../../../core/gpu/pooled_geometry.dart';
 import '../../../core/perf/mem_log.dart';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_scene/scene.dart';
+// Los tipos de la capa gpu (formatos de vértice, índices).
+// ignore: implementation_imports
+import 'package:flutter_scene/src/gpu/gpu.dart' as gpu;
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../sky/domain/cloud_field.dart';
@@ -11,6 +15,7 @@ import '../../sky/presentation/cloud_shadow_params.dart';
 import '../../digging/domain/voxel_grid.dart';
 import '../../scenery/data/scenery_placement.dart' show canopyCover;
 import '../data/terrain_patch_builder.dart';
+import '../data/terrain_vertex_pack.dart';
 import 'terrain_look.dart';
 import '../domain/planet_config.dart';
 import '../domain/terrain_lod.dart';
@@ -50,6 +55,13 @@ class TerrainRenderer {
     // duras.
     material.parameters.setFloat('facet', 0.75);
     final r = TerrainRenderer._(config, material);
+    // Los de cobertura del fundido (§7.3): k/8 entra, 1 + k/8 sale.
+    for (var k = 1; k < 8; k++) {
+      r._inMats.add(await loadFmatMaterial('assets/materials/terrain.fmat')
+        ..parameters.setFloat('fade_cover', k / 8));
+      r._outMats.add(await loadFmatMaterial('assets/materials/terrain.fmat')
+        ..parameters.setFloat('fade_cover', 1 + k / 8));
+    }
     MemLog.size('parches', () => r._cache.length);
     MemLog.size('parchesSucios', () => r._dirty.length);
     return r;
@@ -225,7 +237,24 @@ class TerrainRenderer {
 
   /// El parche, en un buffer del pool (`rendimiento.md` §7.2): rehacer
   /// el terreno al llegar cuevas reusa buffers en vez de pedir nuevos.
-  Node _patchNode(MeshData data) {
+  Node _patchNode(_Built built) {
+    final packed = built.packed;
+    if (packed != null) {
+      final b = built.box;
+      final box = vm.Aabb3.minMax(
+          vm.Vector3(b[0], b[1], b[2]), vm.Vector3(b[3], b[4], b[5]));
+      final shared = built.indices == null ? _sharedIndices(built.res) : null;
+      return _patchNodeOf(PooledGeometry.buildPacked(
+          vertices: packed,
+          stride: TerrainVertexPack.bytesPerVertex,
+          layout: _packedLayout,
+          indices: built.indices,
+          sharedIndices: shared?.view,
+          sharedType: shared?.type ?? gpu.IndexType.int32,
+          bounds: box,
+          site: 'parche'));
+    }
+    final data = built.mesh!;
     final idx = data.indices;
     final Geometry geo;
     if (PooledGeometry.enabled && idx != null) {
@@ -243,10 +272,41 @@ class TerrainRenderer {
     return _patchNodeOf(geo);
   }
 
+  /// El stream del vértice compacto ([TerrainVertexPack]): posición, y
+  /// lo empacado en las entradas `normal` y `texture_coords` del shader.
+  static const _packedLayout = VertexBufferDescriptor(
+    strideInBytes: TerrainVertexPack.bytesPerVertex,
+    attributes: [
+      VertexAttributeDescriptor(
+          name: 'position', format: gpu.VertexFormat.float32x3),
+      VertexAttributeDescriptor(
+          name: 'normal',
+          format: gpu.VertexFormat.float32x3,
+          offsetInBytes: 12),
+      VertexAttributeDescriptor(
+          name: 'texture_coords',
+          format: gpu.VertexFormat.float32x2,
+          offsetInBytes: 24),
+    ],
+  );
+
+  /// Los índices de la rejilla sin hundidos, uno por resolución, para
+  /// todos los parches (`rendimiento.md` §7.4: en uno entero son 1,6 MB).
+  static final Map<int, ({gpu.BufferView view, gpu.IndexType type})>
+      _gridIndices = {};
+
+  static ({gpu.BufferView view, gpu.IndexType type}) _sharedIndices(
+          int res) =>
+      _gridIndices[res] ??= PooledGeometry.sharedIndexBuffer(
+          terrainPatchIndices(res), (res + 1) * (res + 1) + 4 * res);
+
   /// Saca de la caché el parche [k] para siempre (su buffer, al pool).
   void _discard(PatchKey k) {
     final n = _cache.remove(k);
     if (n == null) return;
+    // Si se estaba yendo, el fundido termina ya: sin él quedaría un
+    // hueco en lo que el que entra todavía no cubre.
+    if (_fadeOut.contains(n)) _finishFade();
     if (n.parent != null) root.remove(n);
     PooledGeometry.releaseOf(n);
   }
@@ -301,6 +361,7 @@ class TerrainRenderer {
       bounceColor: bounceColor,
       time: time,
     );
+    _stepFade(dt);
     _sinceCheck += dt;
     if (_building) return;
     if (_dirty.isNotEmpty) {
@@ -359,13 +420,91 @@ class TerrainRenderer {
   void _show(Set<PatchKey> wanted) {
     _evict(wanted);
     if (setEquals(wanted, _shown)) return;
-    for (final k in _shown.difference(wanted)) {
-      root.remove(_cache[k]!);
-    }
+    _finishFade();
+    final out = [for (final k in _shown.difference(wanted)) _cache[k]!];
     for (final k in wanted.difference(_shown)) {
-      root.add(_cache[k]!);
+      final n = _cache[k]!;
+      root.add(n);
+      _fadeIn.add(n);
+    }
+    // Nada aparece de golpe (§7.3): los que entran y los que salen se
+    // funden en [fadeTime], repartiéndose los píxeles. En la carga (nada
+    // visto aún) no hace falta.
+    if (_shown.isEmpty) {
+      _fadeIn.clear();
+      for (final n in out) {
+        root.remove(n);
+      }
+    } else {
+      _fadeOut.addAll(out);
+      _fadeT = 0;
+      _fadeStepShown = -1;
+      _stepFade(0);
     }
     _shown = wanted;
+  }
+
+  // ── Fundido al cambiar de parches (`rendimiento.md` §7.3) ──────────
+
+  /// Lo que dura el fundido cruzado (s).
+  static const fadeTime = 0.5;
+
+  /// `terrain.fmat` con `fade_cover` = k/8 (entra) y 1 + k/8 (sale).
+  final List<PreprocessedMaterial> _inMats = [], _outMats = [];
+  final List<Node> _fadeIn = [], _fadeOut = [];
+  double _fadeT = 1;
+  int _fadeStepShown = -1;
+
+  /// Para medir: fundidos empezados (los vacía quien los lee).
+  static int fades = 0;
+
+  void _stepFade(double dt) {
+    if (_fadeIn.isEmpty && _fadeOut.isEmpty) return;
+    if (_fadeT == 0 && dt == 0) fades++;
+    _fadeT += dt / fadeTime;
+    if (_fadeT >= 1 || _inMats.isEmpty) {
+      _finishFade();
+      return;
+    }
+    for (final m in [..._inMats, ..._outMats]) {
+      final cover = m.parameters.getFloat('fade_cover');
+      m.parameters
+        ..copyStateFrom(_material.parameters)
+        ..setFloat('fade_cover', cover);
+    }
+    // 8 escalones en el fundido: la malla cambia solo al pasar de uno.
+    final step = (_fadeT * 8).floor().clamp(0, 6);
+    if (step == _fadeStepShown) return;
+    _fadeStepShown = step;
+    for (final n in _fadeIn) {
+      _setMaterial(n, _inMats[step]);
+    }
+    for (final n in _fadeOut) {
+      _setMaterial(n, _outMats[step]);
+    }
+  }
+
+  /// Termina el fundido en curso: los que entraron, enteros; los que
+  /// salían, fuera de la escena (y con su material de siempre, por si
+  /// vuelven de la reserva).
+  void _finishFade() {
+    for (final n in _fadeIn) {
+      if (n.parent != null) _setMaterial(n, _material);
+    }
+    for (final n in _fadeOut) {
+      if (n.parent != null) root.remove(n);
+      _setMaterial(n, _material);
+    }
+    _fadeIn.clear();
+    _fadeOut.clear();
+    _fadeT = 1;
+  }
+
+  static void _setMaterial(Node n, Material m) {
+    final mesh = n.mesh;
+    if (mesh == null) return;
+    final p = mesh.primitives.first;
+    if (!identical(p.material, m)) p.material = m;
   }
 
   /// Olvida parches que no se ven si hay demasiados guardados.
@@ -374,7 +513,10 @@ class TerrainRenderer {
     final spareCount = _cache.length - _shown.union(wanted).length;
     if (spareCount <= _maxSpare) return;
     final spare = _cache.keys
-        .where((k) => !_shown.contains(k) && !wanted.contains(k))
+        .where((k) =>
+            !_shown.contains(k) &&
+            !wanted.contains(k) &&
+            !_fadeOut.contains(_cache[k]))
         .toList()
       ..sort((a, b) => a.level.compareTo(b.level));
     // Se tiran primero los más finos (son los más numerosos y baratos).
@@ -387,21 +529,47 @@ class TerrainRenderer {
 
 typedef _Job = ({PlanetConfig config, List<PatchKey> keys, Set<int> sinks});
 
+/// Un parche armado en el isolate: empacado ([TerrainVertexPack], con
+/// [indices] null si son los de la rejilla compartida) o, con
+/// `ALAS_TERRENO_COMPACTO=0`, la malla de siempre.
+typedef _Built = ({
+  MeshData? mesh,
+  Float32List? packed,
+  Uint32List? indices,
+  int res,
+  Float32List box,
+});
+
+/// El vértice compacto (§7.4); `ALAS_TERRENO_COMPACTO=0` usa el de 72 B
+/// (para comparar la memoria y la foto).
+final bool _compact = Platform.environment['ALAS_TERRENO_COMPACTO'] != '0' &&
+    PooledGeometry.enabled;
+
 /// La foto de la etapa 1 de `cuevas_v3.md` (§8): estratos y fracturas
 /// pintados en el suelo.
 final bool _geologyPhoto = Platform.environment['ALAS_GEOLOGIA'] == '1';
 
+/// Los anillos de resolución (`rendimiento.md` §7.3): con
+/// `ALAS_TERRENO_ANILLOS=0`, todos los parches enteros (para la foto lado
+/// a lado y la medida de antes).
+final bool _rings = Platform.environment['ALAS_TERRENO_ANILLOS'] != '0';
+
 // Corre en un isolate: genera los parches y los empaqueta para la GPU.
-List<MeshData> _buildPatches(_Job job) {
+List<_Built> _buildPatches(_Job job) {
   final sampler = TerrainSampler(job.config);
+  final lod = TerrainLod(
+      radius: job.config.radius,
+      maxLevel: job.config.maxLevel - TerrainRenderer.mergeLevels);
+  final full = job.config.patchResolution << TerrainRenderer.mergeLevels;
   return [
     for (final k in job.keys)
-      _pack(buildTerrainPatch(
-          sampler, k, job.config.patchResolution << TerrainRenderer.mergeLevels,
+      _built(buildTerrainPatch(
+          sampler, k, lod.resolution(k.level, full, rings: _rings),
           sinkChunks: job.sinks,
           mouths: true,
           geology: _geologyPhoto,
-          canopy: _canopy)),
+          canopy: _canopy),
+          lod.resolution(k.level, full, rings: _rings)),
   ];
 }
 
@@ -410,6 +578,23 @@ List<MeshData> _buildPatches(_Job job) {
 ({double cover, double pine}) _canopy(
         vm.Vector3 p, TerrainSample s, double height) =>
     canopyCover(p, s.biome, height);
+
+_Built _built(MeshArrays m, int res) {
+  final box = PooledGeometry.boundsOf(m.positions)!;
+  final b = Float32List.fromList([
+    box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, box.max.z, //
+  ]);
+  if (!_compact) {
+    return (mesh: _pack(m), packed: null, indices: null, res: res, box: b);
+  }
+  return (
+    mesh: null,
+    packed: TerrainVertexPack.pack(m.positions, m.normals, m.colors, m.uvs),
+    indices: m.sharedIndices ? null : m.indices,
+    res: res,
+    box: b,
+  );
+}
 
 MeshData _pack(MeshArrays m) => MeshData.build(
   positions: m.positions,

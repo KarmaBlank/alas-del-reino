@@ -24,10 +24,12 @@ abstract final class MemLog {
 
   /// Anota una malla subida en [site] con [vertices] vértices e
   /// [indices] índices.
-  static void upload(String site, int vertices, int indices) {
+  static void upload(String site, int vertices, int indices,
+      {int vertexBytes = 72}) {
     if (!enabled) return;
     final o = uploads[site] ?? (0, 0);
-    uploads[site] = (o.$1 + 1, o.$2 + vertices * 72 + indices * 4);
+    uploads[site] =
+        (o.$1 + 1, o.$2 + vertices * vertexBytes + indices * 4);
   }
 
   /// Una caché que se cuenta en cada línea.

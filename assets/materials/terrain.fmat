@@ -36,7 +36,9 @@ material {
     { type: vec4, name: cel_wc, default: [0.6, 0.6, 0.5, 0.5] },
     // Cobertura del fundido de una sección de cueva que entra o sale
     // (`cuevas_v2.md` §5): 1 = entera; menos = se disuelve con el dither
-    // de `lod_fade.glsl`.
+    // de `lod_fade.glsl`. Entre 1 y 2, al revés: queda lo que la de
+    // (cobertura − 1) tira; así el parche del terreno que sale y el que
+    // entra se reparten los píxeles sin huecos (`rendimiento.md` §7.3).
     { type: float, name: fade_cover, default: 1.0 },
     // Posición de la cámara en el mundo (se actualiza cada cuadro).
     { type: vec3, name: camera, default: [0, 0, 0] },
@@ -137,7 +139,34 @@ material {
 }
 
 vertex {
+  // El vértice compacto de los parches (`rendimiento.md` §7.4,
+  // `TerrainVertexPack`): en `normal` vienen tres enteros de 24 bits,
+  // exactos en float, que se desarman con cuentas de float. Una normal de
+  // verdad mide 1; lo empacado, más de un millón (la marca): las rocas y
+  // lo picado, con este mismo material, siguen como siempre.
+  highp float OctSign(highp float x) { return x >= 0.0 ? 1.0 : -1.0; }
+
   void Vertex(inout VertexInputs vertex) {
+    if (vertex.normal.z > 1000000.0) {
+      highp vec3 pk = vertex.normal;
+      highp float nu = floor(pk.x / 4096.0);
+      highp float nv = pk.x - nu * 4096.0;
+      highp vec2 e = vec2(nu, nv) / 4095.0 * 2.0 - 1.0;
+      highp vec3 n = vec3(e, 1.0 - abs(e.x) - abs(e.y));
+      if (n.z < 0.0) {
+        n.xy = vec2((1.0 - abs(e.y)) * OctSign(e.x),
+                    (1.0 - abs(e.x)) * OctSign(e.y));
+      }
+      n = normalize(n);
+      highp float r = floor(pk.y / 4096.0);
+      highp float g = pk.y - r * 4096.0;
+      highp float c = pk.z - 1048576.0;
+      highp float a = floor(c / 4096.0);
+      highp float b = c - a * 4096.0;
+      vertex.normal = n;
+      vertex.world_normal = normalize(mat3(vertex.model_transform) * n);
+      vertex.color = vec4(vec3(r, g, b) / 4095.0, a);
+    }
     relative_position = vertex.world_position - material_params.camera;
     pattern_position = vertex.world_position - material_params.pattern_origin;
     canopy = vertex.uv;
@@ -555,10 +584,11 @@ fragment {
       if (dot(soft, v) > 0.0) soft = -soft;
       n = normalize(mix(soft, n, material_params.facet));
     }
-    if (material_params.fade_cover < 0.999) {
+    if (abs(material_params.fade_cover - 1.0) > 0.001) {
       highp float dither = fract(52.9829189 *
           fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-      if (dither >= material_params.fade_cover) {
+      highp float cover = material_params.fade_cover;
+      if (cover > 1.0 ? dither < cover - 1.0 : dither >= cover) {
         material.base_color = vec4(0.0);
         discard;
       }

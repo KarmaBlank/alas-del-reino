@@ -684,6 +684,88 @@ flutter_windows.dll sin exportar EGL (no se le puede dar un blob cache).
   - Meta: memoria plana tras 10 min y cero cuadros de más de 50 ms en
     30 min.
 
+### 7.3 El terreno por anillos de resolución (2026-12-17)
+
+- **Por qué.** Medido por etapa de la carga (`MemLog.stage`), la
+  geometría del terreno es ~1,7 GB del piso de memoria: cada parche
+  (257 × 257 vértices de 72 B más los índices, ~6 MB) vive dos veces,
+  la copia en CPU del `DeviceBuffer` y la del driver de GLES. Con media
+  resolución en todos, la carga bajaba de 4,06 a 2,36 GB, pero se perdía
+  facetado cerca. Meta: ≤ 2,7 GB volando, sin diferencia visible cerca;
+  después el vértice compacto (≤ 2,2 GB).
+- **Regla** (`TerrainLod.resolution`), por nivel del árbol:
+  - los dos niveles más finos, enteros (al ras, hasta ~300 u de la
+    cámara; volando hasta el techo de las monturas, 52 u, lo de abajo
+    también);
+  - el siguiente (~500–1300 u), la mitad;
+  - los demás, un cuarto.
+  - Al ras se ven ~45 parches: 13 enteros, 11 a la mitad y el resto a
+    un cuarto, ~38 % de los vértices de antes (test: < 50 % a 2, 40 y
+    150 u de altura, y entero lo de debajo).
+  - La hierba y el picado se alinean con la rejilla del nivel más fino,
+    que no cambia.
+- **Sin rendijas.** La falda del borde cuelga max(0,6, 2,5 celdas): con
+  celdas más grandes, más honda, y tapa la diferencia entre un parche
+  entero y su vecino a la mitad, como ya tapaba la de niveles.
+- **Nada cambia de golpe.** Antes el terreno cambiaba de parches de una
+  vez. Ahora los que entran y los que salen se funden en 0,5 s
+  (`fadeTime`) con dither complementario: `fade_cover` k/8 para el que
+  entra y 1 + k/8 para el que sale (en `terrain.fmat`, entre 1 y 2
+  queda lo que el otro tira), así cada píxel es de uno o del otro, sin
+  huecos. 8 escalones; la malla solo cambia de material al pasar de uno.
+  Un parche que sale no se desaloja mientras se funde; si hay que
+  soltarlo (un hundido), el fundido termina ahí.
+- **Comparar**: `ALAS_TERRENO_ANILLOS=0` arma todos enteros.
+- Pendiente: foto lado a lado (de cerca y en vuelo, la misma toma) y
+  la memoria de 30 min.
+
+### 7.4 El vértice compacto del terreno (2026-12-17)
+
+- **Formato** (`TerrainVertexPack`): 32 B por vértice en vez de 72.
+  - La posición, en float32 como siempre (precisión a radio 12 500).
+  - Tres enteros de hasta 24 bits, exactos en un float32: la normal en
+    octaedro (12 + 12 bits, error < 0,06°), el rojo y el verde (12 + 12)
+    y el azul (12) con el alfa (1 bit: hundido bajo lo picado) y una
+    marca de 2^20.
+  - La uv de la alfombra de copas, tal cual.
+- **Cómo llega al shader.** El parche declara su propio layout
+  (`Geometry.setVertexLayout`, API pública de flutter_scene para
+  «formatos empacados»): la posición, lo empacado en la entrada
+  `normal` y la uv en `texture_coords`. El `vertex { }` de
+  `terrain.fmat` lo desarma con cuentas de float (sin enteros en el GLSL
+  de GLES; dividir por 4096 es exacto). Lo reconoce por la marca: una
+  normal de verdad mide 1 y lo empacado más de un millón, así que las
+  rocas y lo picado, con el mismo material, no cambian. Las sombras y la
+  profundidad leen solo la posición (`setDepthOnlyVertex`, stride 32).
+  La ranura de instancia (matriz y color, 80 B) es copia de la del motor,
+  que es interna; un test las compara.
+- **Índices compartidos.** Sin vértices hundidos, los índices de un
+  parche son los mismos para toda su resolución (`terrainPatchIndices`):
+  van en un buffer por resolución que vive siempre. Solo los parches con
+  hundidos (junto a lo picado) llevan los suyos.
+- **Cuenta por parche entero** (257² vértices más la falda): antes
+  4,8 MB de vértices y 1,6 de índices; ahora 2,1 MB. Con los anillos
+  (§7.3), lo que se ve al ras pasa de ~290 MB a ~40 MB (cada uno vive dos
+  veces: la copia en CPU y la del driver).
+- El isolate empaca directo al formato compacto: el hilo principal ya no
+  reempaca 72 B por vértice.
+- Tests: `terrain_vertex_pack_test` (ida y vuelta con un parche de verdad
+  y normales al azar, también hacia abajo; los índices compartidos
+  iguales a los del builder; con un hundido, índices propios) y
+  `pooled_geometry_pack_test` (la ranura de instancia).
+- **Comparar**: `ALAS_TERRENO_COMPACTO=0` vuelve a los 72 B.
+- **En la GPU** (2026-12-17, release, GTX de la PC de pruebas): GLES
+  acepta las entradas del shader que el layout no describe (`color`,
+  `tangent`, `texture_coords_1`; el `vertex { }` pisa el color). La foto
+  lado a lado (actual | §7.3 + §7.4, misma toma: de pie, bocas a 200 y
+  60 u, barranco a 30 u) sale igual: mismo color, facetas y sin grietas.
+- **Medido** (memoria privada, misma toma, viejo → nuevo): de pie en el
+  menú, 3,88 → 2,23 GB; fotos de bocas (cuevas cargadas), 5,4 → 3,1 GB;
+  volando 3 min, 4,5 → 2,8 GB.
+- Pendiente: la medida de 30 min volando. La primera dio 6,5 GB, pero por
+  una fuga del picado (`picar.md` §5, ya arreglada). La segunda se trabó
+  bajo tierra a los 8 min (3,8 GB hasta ahí).
+
 ## 8. Pendiente
 
 - Medir en la PC del dueño (pregunta antes) y optimizar lo que no cumpla.

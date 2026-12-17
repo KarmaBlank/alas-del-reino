@@ -145,6 +145,43 @@ void main() {
       }
     });
 
+    test('anillos de resolución: entero cerca, mitad y cuarto lejos '
+        '(rendimiento.md §7.3)', () {
+      const m = 3, full = 256;
+      final merged = TerrainLod(
+        radius: config.radius,
+        maxLevel: config.maxLevel - m,
+        splitFactor: 2.2 / (1 << m),
+        maxElevation: config.maxElevation,
+        merge: m,
+      );
+      final top = merged.maxLevel;
+      expect(merged.resolution(top, full), full);
+      expect(merged.resolution(top - 1, full), full);
+      expect(merged.resolution(top - 2, full), full ~/ 2);
+      expect(merged.resolution(top - 3, full), full ~/ 4);
+      expect(merged.resolution(0, full), full ~/ 4);
+      expect(merged.resolution(0, full, rings: false), full);
+      for (final alt in [2.0, 40.0, 150.0]) {
+        final camera = Vector3(0.3, 1, 0.2).normalized() *
+            (config.radius + alt);
+        final leaves = merged.leaves(camera);
+        int verts(bool rings) => leaves.fold(0, (s, k) {
+              final r = merged.resolution(k.level, full, rings: rings);
+              return s + (r + 1) * (r + 1);
+            });
+        // Lo que queda bajo la cámara, entero.
+        final below = leaves.firstWhere((k) =>
+            k.level >= top - 1 &&
+            k.centerDirection.distanceTo(camera.normalized()) <
+                merged.worldSize(k.level) / config.radius);
+        expect(merged.resolution(below.level, full), full);
+        // Menos de la mitad de los vértices.
+        expect(verts(true), lessThan(verts(false) * 0.5),
+            reason: 'altura $alt: ${verts(false)} → ${verts(true)}');
+      }
+    });
+
     test('juntando 4² y 4³, bajo la cámara sigue el detalle más fino (§4.8)',
         () {
       // Con el corte medido al centro del parche grande, con 4³ la
