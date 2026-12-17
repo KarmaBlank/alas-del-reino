@@ -189,7 +189,7 @@ FrondFrame bakeWwFrondTile(
 ({MeshArrays lod0, MeshArrays lod1}) buildWwPine(int seed, ClumpAtlas atlas,
     {required double height,
     ({MeshArrays lod0, MeshArrays lod1})? trunk,
-    int tiers = 8}) {
+    int tiers = 7, int frondsBase = 7, double frondWidth = 1.1}) {
   MeshArrays build(bool coarse) {
     final rng = math.Random(seed * 977 + (coarse ? 1 : 0));
     final b = MeshBuilder();
@@ -208,7 +208,7 @@ FrondFrame bakeWwFrondTile(
       final f = i / (tiers - 1);
       final y = height * (0.4 + 0.5 * math.pow(f, 1.2));
       final r = height * (0.33 * math.pow(1 - f * 0.85, 0.9) + 0.07);
-      var k = (9 - 3 * f).round();
+      var k = (frondsBase - 3 * f).round();
       if (coarse) k = (k / 2).ceil();
       for (var j = 0; j < k; j++) {
         // Repartidas parejo (casi sin azar): la falda se lee ordenada.
@@ -220,7 +220,7 @@ FrondFrame bakeWwFrondTile(
         final droop = 1 + 0.9 * math.pow(f, 1.5);
         final tone = 0.8 + 0.2 * f + 0.06 * rng.nextDouble();
         _frondCard(b, atlas, Vector3(0, y, 0) + dir * (0.02 * height), dir,
-            up, len, len * (coarse ? 1.7 : 1.4), droop,
+            up, len, len * frondWidth * (coarse ? 1.7 / 1.4 : 1), droop,
             rng.nextInt(atlas.frondVariants), tone);
       }
       turn += 2.39996;

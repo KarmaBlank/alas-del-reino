@@ -25,14 +25,18 @@ final rosetteClumpAtlas = buildClumpAtlas(LeafKind.pointed, rosettes: true);
 ///   roble, §3.13: el paso no se nota).
 ({MeshArrays lod0, MeshArrays lod1}) buildRosetteBush(int seed,
     {required double height, int count = 56, int count1 = 18,
-    double? width, double? width1}) {
+    double? width, double? width1, ClumpAtlas? atlas, Vector3? low,
+    Vector3? high, Vector3? core}) {
+  // Por defecto, las rosetas de §3.14; la mata WW (§3.15) pasa las matas
+  // del roble y sus colores.
+  final clumps = atlas ?? rosetteClumpAtlas;
   final center = Vector3(0, 0.46 * height, 0);
   final radii = Vector3(0.5 * height, 0.48 * height, 0.5 * height);
   final w0 = width ?? 0.34 * height, w1 = width1 ?? 0.58 * height;
   MeshArrays lod(int n, double w, double tint, int salt, double floor) {
     final rng = math.Random(seed * 7919 + salt);
     final b = MeshBuilder();
-    _core(b, center, radii * 0.72, Vector3(0.16, 0.36, 0.17) * tint);
+    _core(b, center, radii * 0.72, (core ?? Vector3(0.16, 0.36, 0.17)) * tint);
     final turn = rng.nextDouble() * 2 * math.pi;
     final dirs = [
       for (final d in fibonacciSphere((n * 1.45).round()))
@@ -54,19 +58,20 @@ final rosetteClumpAtlas = buildClumpAtlas(LeafKind.pointed, rosettes: true);
       // El lima pálido lo pone el atlas (el shader lo eleva al cuadrado:
       // multiplicar un rojo casi nulo no lo aclara); el vértice solo
       // oscurece la base hacia el verde hondo.
-      final low = Vector3(0.3, 0.52, 0.36), high = Vector3(1.25, 1.2, 0.95);
+      final lo = low ?? Vector3(0.3, 0.52, 0.36),
+          hi = high ?? Vector3(1.25, 1.2, 0.95);
       final ao = 0.6 + 0.4 * h;
-      final c = (low + (high - low) * warm) * (ao * tint);
-      final variant = rng.nextInt(rosetteClumpAtlas.variants);
+      final c = (lo + (hi - lo) * warm) * (ao * tint);
+      final variant = rng.nextInt(clumps.variants);
       final roll = (rng.nextDouble() * 2 - 1) * billboardRollMax;
       // Las de abajo, más chicas: la base se lee redonda, sin punta.
       final ww = w * (0.85 + 0.3 * rng.nextDouble()) * (0.7 + 0.3 * h);
       final n0 = d.normalized();
       final ids = [
-        for (final uv in rosetteClumpAtlas.outlines[variant])
+        for (final uv in clumps.outlines[variant])
           b.vertex(at, n0, c * (0.9 + 0.2 * (0.5 - uv.y)), SurfaceMark.cardLeaves,
-              u: packBillboardUv(rosetteClumpAtlas.atlasUv(variant, uv), ww, roll).x,
-              v: packBillboardUv(rosetteClumpAtlas.atlasUv(variant, uv), ww, roll).y),
+              u: packBillboardUv(clumps.atlasUv(variant, uv), ww, roll).x,
+              v: packBillboardUv(clumps.atlasUv(variant, uv), ww, roll).y),
       ];
       for (var j = 1; j + 1 < ids.length; j++) {
         b.triangle(ids[0], ids[j], ids[j + 1]);

@@ -354,6 +354,29 @@ abstract final class TreeCutter {
       k++;
       pts.add(Vector3(px, py, pz));
     }
+    // Entre dos anillos de un tronco largo (anillos cada 0,65 u en el pino
+    // a escala 1,3) no hay vértices en la banda: se usan los bordes de la
+    // corteza que cruzan la altura del corte (2026-12-16).
+    if (k < 3) {
+      final lim = math.pow(nominalRadius * 1.6 + 0.02, 2);
+      for (var t = 0; t < m.indices.length; t += 3) {
+        for (var e = 0; e < 3; e++) {
+          final a = m.indices[t + e], b = m.indices[t + (e + 1) % 3];
+          if (!_isBark(m.colors[a * 4 + 3]) || !_isBark(m.colors[b * 4 + 3])) continue;
+          final ay = m.positions[a * 3 + 1], by = m.positions[b * 3 + 1];
+          if ((ay >= y) == (by >= y)) continue;
+          final f = (y - ay) / (by - ay);
+          final px = m.positions[a * 3] + (m.positions[b * 3] - m.positions[a * 3]) * f;
+          final pz = m.positions[a * 3 + 2] +
+              (m.positions[b * 3 + 2] - m.positions[a * 3 + 2]) * f;
+          if (px * px + pz * pz > lim) continue;
+          sx += px;
+          sz += pz;
+          k++;
+          pts.add(Vector3(px, y, pz));
+        }
+      }
+    }
     if (k < 3) return null;
     final c = Vector3(sx / k, y, sz / k);
     var r = 0.0;

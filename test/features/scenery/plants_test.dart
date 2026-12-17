@@ -180,11 +180,11 @@ void main() {
       }
     });
 
-    test('pinos WW: 8 pisos (§3.15 de vegetacion_matematica.md); la variante 1 más baja', () {
+    test('pinos WW: 7 pisos (§3.15 de vegetacion_matematica.md); la variante 1 más baja', () {
       final straight = buildPlant(PlantKind.pine, config.seed, 0);
       final crooked = buildPlant(PlantKind.pine, config.seed, 1);
-      expect(straight.tiers, 8);
-      expect(crooked.tiers, 8);
+      expect(straight.tiers, 7);
+      expect(crooked.tiers, 7);
       expect(crooked.height, lessThan(straight.height));
       // Cuánto se corre del eje la punta del tronco.
       double offTop(PlantVariant p) {
@@ -522,8 +522,8 @@ void main() {
           final tile = (v * atlas.tiles).floor() * atlas.tiles + (u * atlas.tiles).floor();
           expect(tile, greaterThanOrEqualTo(first));
         }
-        // Una fronda: 16 vértices (12 en el nivel simple), ~70 por pino.
-        expect(fronds, greaterThan(m == p.lod0 ? 800 : 150));
+        // Una fronda: 16 vértices (12 en el nivel simple), ~50 por pino.
+        expect(fronds, greaterThan(m == p.lod0 ? 600 : 150));
       }
     });
   });
@@ -555,12 +555,9 @@ void main() {
 
     test('hoja ancha y matas: racimos tipo nube y tarjetas en el borde (§25)', () {
       // El roble ya es de planos con atlas (§26.5) y la mata redonda, de
-      // rosetas que miran a la cámara (§3.14 de vegetacion_matematica.md,
-      // `bush_geometry_test`).
-      for (final k in [
-        PlantKind.tallForest,
-        if (!rosetteBushInGame) PlantKind.roundBush,
-      ]) {
+      // matas del roble que miran a la cámara (§3.15 de
+      // vegetacion_matematica.md, el test de abajo).
+      for (final k in [PlantKind.tallForest]) {
         final m = buildPlant(k, config.seed, 0).lod0;
         var solid = 0, cards = 0;
         for (var i = 0; i < m.vertexCount; i++) {
@@ -572,6 +569,29 @@ void main() {
         // La mata: una sola cáscara redonda (boj podado) y muchas hojitas.
         expect(solid, greaterThan(k.isTree ? 300 : 30), reason: k.name);
         expect(cards, greaterThan(150), reason: k.name);
+      }
+    });
+
+    test('mata redonda en el lenguaje del roble (§3.15): núcleo y pocas matas grandes del atlas del roble', () {
+      final p = buildPlant(PlantKind.roundBush, config.seed, 0);
+      final m = p.lod0;
+      var clumps = 0, core = 0;
+      for (var i = 0; i < m.vertexCount; i++) {
+        final a = m.colors[i * 4 + 3];
+        if ((a - SurfaceMark.cardLeaves).abs() < 0.001) clumps++;
+        if ((a - SurfaceMark.plain).abs() < 0.001) core++;
+      }
+      expect(core, 6);
+      expect(clumps, greaterThan(0));
+      // Pocas y grandes: menos de 200 triángulos (antes ~80 rosetas).
+      expect(m.triangleCount, lessThan(200));
+      // Las matas usan casillas de mata del atlas del roble.
+      for (var i = 0; i < m.vertexCount; i++) {
+        if ((m.colors[i * 4 + 3] - SurfaceMark.cardLeaves).abs() > 0.001) continue;
+        final u = cardAtlasCoord(m.uvs[i * 2]), v = cardAtlasCoord(m.uvs[i * 2 + 1]);
+        final tile = (v * oakClumpAtlas.tiles).floor() * oakClumpAtlas.tiles +
+            (u * oakClumpAtlas.tiles).floor();
+        expect(tile, lessThan(oakClumpAtlas.clumpVariants));
       }
     });
 
