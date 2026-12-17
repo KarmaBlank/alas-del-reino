@@ -928,6 +928,7 @@ class CampController implements InventoryUiModel {
     // Las partes de «recursos» en `--medir` (rendimiento, 2026-12-14).
     SubLaps.start();
     _updatePresence();
+    _checkUndermined();
     SubLaps.mark('recursos:presencia');
     final planted = _planted;
     if (planted != null) view.syncSprouts(planted.update(_age, _pos));
@@ -2792,6 +2793,33 @@ class CampController implements InventoryUiModel {
 
   /// La antorcha está prendida (`fuego.md` §5: también prende fuego).
   bool get torchLit => _torchOn;
+
+  int _cutSeen = -1;
+
+  /// Árboles socavados (`recursos.md` §5.11.4): cuando cambia lo picado,
+  /// los árboles de pie a ≤ 8 u del viajero cuyo suelo bajo el tronco
+  /// bajó ≥ 0,25 u caen como talados, hacia afuera del hoyo.
+  void _checkUndermined() {
+    final cut = SceneryRenderer.groundCut;
+    final rev = cut?.revision ?? -1;
+    if (rev == _cutSeen) return;
+    _cutSeen = rev;
+    if (cut == null) return;
+    _treeGrid.near(_pos, 8, (n) {
+      if (n.kind != NodeKind.tree || !_world.treeStanding(n.id, _age)) return;
+      final d = n.base.normalized();
+      final sink = n.base.length - _floorOf(d);
+      if (sink < 0.25) return;
+      // Cae hacia afuera de donde está el viajero (que picó).
+      final away = n.base - _pos;
+      _request({
+        'k': 'socavado',
+        'n': n.id,
+        'node': nodeJson(n),
+        'fd': vecJson(away),
+      });
+    });
+  }
 
   /// El fuego terminó de quemar en [p] (`fuego.md` §7.1): el árbol de pie
   /// cuyo tronco está a ≤ [reach] u se quema (queda chamuscado, suelta

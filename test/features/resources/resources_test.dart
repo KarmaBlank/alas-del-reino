@@ -69,6 +69,27 @@ void main() {
           containsAll([Items.hoja, Items.palo]));
     });
 
+    // §5.11.4: picado bajo el pie, el árbol cae como talado (tronco y
+    // sueltos de la copa) y su tocón, que colgaría sobre el hoyo, se rompe
+    // con lo suyo.
+    test('socavado: cae hacia donde se pide, suelta todo y no deja tocón', () {
+      final w = WorldChanges();
+      final a = WorldAuthority(w);
+      final tree = _tree();
+      final away = Vector3(0, 0, 1);
+      _play(a, {'k': 'socavado', 'n': tree.id, 'node': nodeJson(tree),
+          'fd': vecJson(away)}, 5);
+      expect(w.felled[tree.id]!.stumpBroken, isTrue);
+      expect(w.logs.values.single.fall!.dot(away), greaterThan(0.99));
+      expect(w.drops.values.map((d) => d.item),
+          containsAll([Items.hoja, Items.palo, Items.madera]));
+      // Otra vez (el invitado y el anfitrión lo piden a la vez): nada.
+      final before = w.drops.length;
+      _play(a, {'k': 'socavado', 'n': tree.id, 'node': nodeJson(tree)}, 6);
+      expect(w.drops.length, before);
+      expect(w.logs.length, 1);
+    });
+
     test('la muesca se cierra si nadie golpea en 60 s', () {
       final w = WorldChanges();
       final a = WorldAuthority(w);

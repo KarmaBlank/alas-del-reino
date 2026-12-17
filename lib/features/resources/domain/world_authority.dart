@@ -87,6 +87,8 @@ class WorldAuthority {
         _hitLog(req, now, emit);
       case 'quemar':
         _burnTree(req, now, emit);
+      case 'socavado':
+        _undermine(req, now, emit);
       case 'tronco':
         if (world.logs.containsKey(_int(req['l']))) {
           emit({'k': 'tronco', 'l': req['l'], 'c': req['c'], 'x': req['x']});
@@ -138,9 +140,8 @@ class WorldAuthority {
         NodeKind.values[_int(node['k']).clamp(0, NodeKind.values.length - 1)];
     final angle = _d(req['a']);
     final dmg = _d(req['d']);
-    final base = vecFromJson(node['b']), up = vecFromJson(node['u']);
+    final up = vecFromJson(node['u']);
     final height = _d(node['h']), radius = _d(node['r']);
-    final pine = _int(node['sp']) == 0;
 
     if (kind == NodeKind.bush) {
       if (world.presenceOf(id, now).show != NodeShow.present) return;
@@ -221,9 +222,49 @@ class WorldAuthority {
 
     // ¡Cae! Del lado opuesto a la muesca.
     final side = HitState(sides: sides).side;
-    final fall = dirAt(up, fallAngle(side, id));
-    final open = h?.height;
-    final cut = open ?? hitY ?? ResourceNode.cutHeight(height);
+    _fellTree(id, node, now, emit,
+        fall: dirAt(up, fallAngle(side, id)),
+        cut: h?.height ?? hitY ?? ResourceNode.cutHeight(height));
+  }
+
+  /// El suelo picado bajo el tronco del árbol de pie (`recursos.md`
+  /// §5.11.4): cae como talado, del lado [req]['fd'] si viene, y el tocón
+  /// (que quedaría colgado sobre el hoyo) se rompe con lo suyo.
+  void _undermine(Map<String, Object?> req, double now,
+      void Function(Map<String, Object?>) emit) {
+    final id = _int(req['n']);
+    final node = (req['node'] as Map?)?.cast<String, Object?>() ?? const {};
+    if (_int(node['k']) != NodeKind.tree.index) return;
+    if (!world.treeStanding(id, now)) return;
+    final base = vecFromJson(node['b']), up = vecFromJson(node['u']);
+    final height = _d(node['h']);
+    var fall = req['fd'] == null
+        ? dirAt(up, fallAngle(0, id))
+        : vecFromJson(req['fd']);
+    fall = fall - up * fall.dot(up);
+    if (fall.length2 < 1e-8) fall = dirAt(up, fallAngle(0, id));
+    fall.normalize();
+    _fellTree(id, node, now, emit,
+        fall: fall, cut: ResourceNode.cutHeight(height));
+    final y = Yields.stump(rollOf(id, 3), _int(node['sp']) == 0);
+    emit({
+      'k': 'toconRoto',
+      'n': id,
+      'sueltos': [
+        _drop(Items.madera, y.wood, base + up * 0.05),
+        if (y.resin > 0) _drop(Items.resina, y.resin, base + up * 0.08),
+      ],
+    });
+  }
+
+  /// Emite la caída del árbol [id] hacia [fall], cortado a [cut] sobre su
+  /// pie: el tronco del fuste y lo que suelta la copa (§5.11).
+  void _fellTree(int id, Map<String, Object?> node, double now,
+      void Function(Map<String, Object?>) emit,
+      {required Vector3 fall, required double cut}) {
+    final base = vecFromJson(node['b']), up = vecFromJson(node['u']);
+    final height = _d(node['h']), radius = _d(node['r']);
+    final pine = _int(node['sp']) == 0;
     // El fuste, del corte a donde empezaba la copa (§5.11.2), no el árbol
     // entero.
     final length = ChopTuning.fallenLength(height, _d(node['st']), cut);

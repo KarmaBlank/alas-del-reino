@@ -676,6 +676,22 @@ Medido en la CPU (roble; pino entre paréntesis), en el hilo del juego:
 Las geometrías nuevas por golpe pasan del árbol entero ×2 a la franja
 ×2.
 
+### 5.11.4 El árbol socavado cae (2026-12-17, pedido del dueño)
+
+Si se pica bajo el pie de un árbol de pie, el árbol cae con la animación
+de la tala y suelta lo suyo:
+- **Cuándo:** cada vez que cambia lo picado, camp mira los árboles de
+  pie a ≤ 8 u del viajero. Un árbol cuyo suelo, bajo el centro del
+  tronco, bajó ≥ 0,25 u de su pie pide `socavado`.
+- **Qué pasa:** la autoridad lo hace caer como en la tala: el tronco del
+  fuste y los sueltos de la copa, con el corte a la altura de siempre.
+  Cae hacia afuera de quien picó.
+- **El tocón:** quedaría colgado sobre el hoyo, así que se rompe con su
+  madera y su resina (`toconRoto`).
+- **Coop:** si lo piden dos a la vez, el segundo no hace nada (el árbol
+  ya no está de pie).
+- **Test:** `resources_test` («socavado…»).
+
 ### 5.12 Picar las piedras del mundo (2026-12-09, pedido del dueño)
 
 El dueño, tras 69beeb1: «no puedo picar las piedras que están en el
