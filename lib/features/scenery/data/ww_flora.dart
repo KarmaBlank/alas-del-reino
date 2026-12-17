@@ -326,7 +326,7 @@ FrondFrame bakeWwFrondTile(
 ({MeshArrays lod0, MeshArrays lod1}) buildWwOakDomes(int seed, ClumpAtlas atlas,
     {required List<({Vector3 center, double radius, Vector3 out})> masses,
     required ({MeshArrays lod0, MeshArrays lod1}) wood,
-    int lobes = 4, double grow = 1.3, int tiles = 30, int tiles1 = 9}) {
+    int lobes = 4, double grow = 1.3, int tiles = 66, int tiles1 = 13}) {
   final up = Vector3(0, 1, 0);
   final domes = [
     for (final m in mergeMasses(masses, lobes))
@@ -343,11 +343,12 @@ FrondFrame bakeWwFrondTile(
     for (final d in domes) {
       final r = d.radius;
       // La panza: oscura y fría; arriba, algo más clara (se ve entre tejas).
-      _domeCore(b, d.center, r * 0.85, coarse ? 1 : 2);
+      _domeCore(b, d.center, r * 0.85, 1);
       final spin = rng.nextDouble() * 2 * math.pi;
       for (var i = 0; i < n; i++) {
-        // Fibonacci en la parte de arriba (y de −0,35 a 1).
-        final fy = 1 - (i + 0.5) / n * 1.35;
+        // Fibonacci en la parte de arriba (y de −0,2 a 1): la panza queda
+        // a la vista, en la banda fría.
+        final fy = 1 - (i + 0.5) / n * 1.2;
         final ring = math.sqrt(math.max(0, 1 - fy * fy));
         final a = spin + i * 2.39996;
         final nrm = Vector3(ring * math.cos(a), fy, ring * math.sin(a));
@@ -359,15 +360,15 @@ FrondFrame bakeWwFrondTile(
         final twist = (rng.nextDouble() - 0.5) * 0.7;
         final side = nrm.cross(dir)..normalize();
         dir = (dir * math.cos(twist) + side * math.sin(twist))..normalize();
-        // Levantada de la cúpula ~25° hacia afuera: la punta sale de la
-        // superficie (el borde en dientes) y la cara mira afuera.
-        final out = (dir * 0.9 + nrm * 0.42)..normalize();
+        // Casi echada sobre la cúpula (~12° hacia afuera): la masa se lee
+        // como hojas y el borde sale en dientes.
+        final out = (dir * 0.99 + nrm * 0.12)..normalize();
         final face = (nrm - out * nrm.dot(out))..normalize();
-        final len = r * (coarse ? 0.7 : 0.52) * (0.9 + 0.2 * rng.nextDouble());
-        final at = d.center + nrm * (r * 0.8);
+        final len = r * (coarse ? 0.55 : 0.36) * (0.9 + 0.2 * rng.nextDouble());
+        final at = d.center + nrm * (r * 0.88) - out * (0.25 * len);
         // Más claras arriba (al sol) y frías hacia la panza.
         final tone = 0.78 + 0.3 * (fy * 0.5 + 0.5) + 0.05 * rng.nextDouble();
-        _frondCard(b, atlas, at, out, face, len, len * 1.3, 0.25,
+        _frondCard(b, atlas, at, out, face, len, len * 1.35, 0.15, oneSided: true,
             rng.nextInt(atlas.frondVariants), tone);
       }
     }
@@ -406,21 +407,28 @@ void _appendOutside(MeshBuilder b, MeshArrays m,
 }
 
 /// El núcleo de una cúpula, que es la masa de hojas (en WW la nube es
-/// sólida, con el borde en dientes): octaedro partido [levels] veces y
-/// llevado a la esfera (8·4^levels triángulos), con la panza achatada.
-/// Color por la normal, en los tonos de las cuchillas: arriba lima al
-/// sol, abajo la sombra fría.
+/// sólida, con el borde en dientes): icosaedro partido [levels] veces y
+/// llevado a la esfera (20·4^levels triángulos: 80 en el LOD0, 20 en el
+/// LOD1), con la panza achatada. Las 3 bandas toon duras del pino, por
+/// cara y sin degradé: lima al sol arriba, verde al medio y la panza fría
+/// casi azul.
 void _domeCore(MeshBuilder b, Vector3 c, double r, int levels) {
-  const eq = [
-    [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [-1.0, 0.0, 0.0], [0.0, 0.0, -1.0],
+  final g = (1 + math.sqrt(5)) / 2;
+  final v = [
+    for (final (x, y, z) in [
+      (-1.0, g, 0.0), (1.0, g, 0.0), (-1.0, -g, 0.0), (1.0, -g, 0.0),
+      (0.0, -1.0, g), (0.0, 1.0, g), (0.0, -1.0, -g), (0.0, 1.0, -g),
+      (g, 0.0, -1.0), (g, 0.0, 1.0), (-g, 0.0, -1.0), (-g, 0.0, 1.0),
+    ])
+      Vector3(x, y, z).normalized(),
   ];
-  Vector3 v(List<double> q) => Vector3(q[0], q[1], q[2]);
-  var tris = <(Vector3, Vector3, Vector3)>[
-    for (var k = 0; k < 4; k++) ...[
-      (Vector3(0, 1, 0), v(eq[(k + 1) % 4]), v(eq[k])),
-      (Vector3(0, -1, 0), v(eq[k]), v(eq[(k + 1) % 4])),
-    ],
+  const f = [
+    [0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11],
+    [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
+    [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9],
+    [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1],
   ];
+  var tris = [for (final q in f) (v[q[0]], v[q[1]], v[q[2]])];
   for (var l = 0; l < levels; l++) {
     tris = [
       for (final (a, bb, cc) in tris)
@@ -431,15 +439,17 @@ void _domeCore(MeshBuilder b, Vector3 c, double r, int levels) {
         }(),
     ];
   }
-  final low = Vector3(0.22, 0.32, 0.46), high = wwLit * 0.92;
-  int put(Vector3 n) {
-    final p = c + Vector3(n.x * r, n.y * r * (n.y < 0 ? 0.6 : 1), n.z * r);
-    final k = (n.y * 0.6 + 0.5).clamp(0.0, 1.0);
-    return b.vertex(p, n, low * (1 - k) + high * k, SurfaceMark.plain);
-  }
-
+  final cool = Vector3(0.2, 0.3, 0.44);
+  Vector3 at(Vector3 n) =>
+      c + Vector3(n.x * r, n.y * r * (n.y < 0 ? 0.6 : 1), n.z * r);
   for (final (a, bb, cc) in tris) {
-    b.triangle(put(a), put(bb), put(cc));
+    final y = (a.y + bb.y + cc.y) / 3;
+    final color = y > 0.3 ? wwLit * 0.95 : (y > -0.3 ? wwMid : cool);
+    // Color de banda por cara (borde duro) y normal suave por vértice: la
+    // cúpula se ve redonda, sin facetas de gema.
+    b.triangle(b.vertex(at(a), a, color, SurfaceMark.plain),
+        b.vertex(at(bb), bb, color, SurfaceMark.plain),
+        b.vertex(at(cc), cc, color, SurfaceMark.plain));
   }
 }
 
@@ -482,7 +492,7 @@ List<({Vector3 center, double radius, Vector3 out})> mergeMasses(
 /// la fronda [variant] del atlas, y abajo con la misma en sombra fría.
 void _frondCard(MeshBuilder b, ClumpAtlas atlas, Vector3 at, Vector3 dir,
     Vector3 up, double len, double width, double droop, int variant,
-    double tone) {
+    double tone, {bool oneSided = false}) {
   final side = up.cross(dir)..normalize();
   Vector3 p(double x, double z) {
     final fall = len * (0.15 + 0.38 * x) * x * droop;
@@ -498,7 +508,9 @@ void _frondCard(MeshBuilder b, ClumpAtlas atlas, Vector3 at, Vector3 dir,
   final under = Vector3(0.36, 0.46, 0.66) * tone;
   final hull = atlas.frondFrames[variant].coarseOutline;
   final pts = [Vector2(0.45, 0), ...hull];
-  for (final face in [true, false]) {
+  // Una teja echada sobre una cúpula no muestra el revés (da al núcleo):
+  // [oneSided] la arma de una cara y cuesta la mitad.
+  for (final face in oneSided ? [true] : [true, false]) {
     final ids = <int>[];
     final ps = <Vector3>[];
     for (final q in pts) {

@@ -892,31 +892,36 @@ Segunda versión (`buildWwOakDomes`, `ww_flora.dart`):
 - **Lóbulos:** las 7 masas del esqueleto se juntan en 4 (`mergeMasses`)
   y se agrandan 1,3: se pisan y no queda cielo en el medio.
 - **Núcleo:** cada lóbulo tiene uno, que es la masa de hojas: un
-  octaedro partido dos veces y llevado a la esfera (128 triángulos), de
-  0,85·R, con la panza achatada. Color por la normal en los tonos de las
-  cuchillas: lima arriba, sombra fría casi azul abajo.
-- **Tejas:** 30 frondas cortas de cuchillas por lóbulo, en puntos de
-  Fibonacci de la cúpula (sin la panza). Nacen a 0,8·R y apuntan hacia
-  abajo por la superficie, levantadas ~25° hacia afuera: el borde sale
-  en dientes y la cara mira afuera.
+  icosaedro partido una vez y llevado a la esfera (80 triángulos), de
+  0,85·R, con la panza achatada. Las 3 bandas toon duras del pino, por
+  cara y sin degradé de color: lima arriba, verde al medio, panza fría
+  casi azul. Normal suave por vértice: se ve redonda, sin facetas.
+- **Tejas:** 66 frondas cortas de cuchillas por lóbulo, de una sola cara
+  (el revés da al núcleo y no se ve: cuestan la mitad). Van en puntos de
+  Fibonacci de la cúpula, sin la panza; nacen a 0,88·R, casi echadas
+  (~7° hacia afuera) y apuntan hacia abajo. La masa se lee como hojas, el
+  borde sale en dientes y la esfera asoma solo en la panza.
 - **Madera:** la del roble de planos, menos lo que queda entero dentro
   de las cúpulas. Se ve el tronco y alguna rama que asoma.
-- **LOD1:** las mismas cúpulas, con el núcleo sin partir y 9 tejas más
-  grandes. Nunca frondas sueltas.
+- **LOD1:** las mismas cúpulas, con 13 tejas más grandes. Nunca frondas
+  sueltas.
+
+La segunda versión tenía 30 tejas de dos caras levantadas 25° y el
+núcleo en degradé. El orquestador la vio como «pelotas de goma con
+calcomanías».
 
 Costo medido en el render aparte (mismo encuadre):
 
 | | Pino WW | Roble actual | Roble WW en cúpulas |
 |---|---|---|---|
 | Triángulos LOD0 | 944 | 2357 | 2616 (≤ 3000) |
-| Triángulos LOD1 | 512 | 399 | 730 |
-| Fragmentos de hoja LOD0 | 102k–144k | 100k | 71k–74k |
-| Fragmentos de hoja LOD1 | 79k | 88k | 43k |
+| Triángulos LOD1 | 512 | 399 | 762 |
+| Fragmentos de hoja LOD0 | 102k–144k | 100k | 64k–70k |
+| Fragmentos de hoja LOD1 | 79k | 88k | 33k |
 
 ![](../art/vegetacion/ww_roble_prototipo.png)
 
-Falta compararlo con la referencia (TWWHD_Outset_Island.png, que no
-está en el repo) y la foto en el juego. Si el dueño lo elige, se prende
+Sin referencia de Outset (no se baja). Falta la foto en el juego. Si el dueño lo elige, se prende
 el interruptor y el tope de LOD1 del roble pasa a 800.
 
 ## 4. Presupuesto y parámetros por calidad — Borrador
