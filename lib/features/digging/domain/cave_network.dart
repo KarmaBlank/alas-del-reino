@@ -1,6 +1,9 @@
 import 'dart:math' as math;
 
+import 'package:vector_math/vector_math.dart' show Vector3;
+
 import 'cave_geology.dart';
+import 'cave_ramp.dart';
 import 'cave_shaft.dart';
 import 'cave_shaping.dart';
 import 'collapse_room.dart';
@@ -135,7 +138,7 @@ class CavePiece {
 /// tocan ([from]..[to]) y si su esfera de sala entra.
 typedef CaveCandidate = ({CavePiece piece, int from, int to});
 
-enum CavePieceKind { phreatic, keyhole, room, shaft }
+enum CavePieceKind { phreatic, keyhole, room, shaft, ramp }
 
 /// La red de cuevas v3 de una región de v2 (`cuevas_v3.md` §4 y §6.1):
 /// galerías por niveles con el rumbo de las fracturas, que se cruzan en el
@@ -258,7 +261,193 @@ class CaveNetwork {
       }
     }
     _addShafts(up, id);
+    _addMouths(id + 64, ground);
   }
+
+  /// Las bocas sobre el terreno real (§5.2): de una galería del nivel de
+  /// arriba, una bajada de [CaveRamp.slopeDeg]° hasta el suelo. Se prueba
+  /// desde las dos puntas (siguiendo la galería) y desde [mouthSides]
+  /// puntos de su largo hacia cada costado; gana la más corta de cada
+  /// galería. A lo sumo [maxMouths] por región, separadas ≥
+  /// [mouthSpacing] u, con el suelo ≥ [mouthGround] u sobre el mar (ni
+  /// costa ni agua) y a ≥ [mouthInset] u del borde de la región (así
+  /// quien mira las bocas cerca de un punto mira solo su región).
+  void _addMouths(int id, double Function(double x, double y, double z) ground) {
+    final galleries = [for (final p in pieces) if (p.gallery != null) p];
+    if (galleries.isEmpty) return;
+    final top = galleries.map((p) => p.level!).reduce(math.max);
+    for (final p in galleries) {
+      if (mouths.length >= maxMouths) return;
+      if (p.level != top) continue;
+      final g = p.gallery!;
+      ({(double, double, double) start, (double, double, double) up,
+          (double, double, double) heading, double length,
+          (double, double, double) site})? best;
+      void consider(double a, double side, double sign) {
+        final c = g.onCurve(a, 0, g.floorAt(a) + CaveRamp.floorBelow);
+        final upv = _unit(c.p);
+        var h = side == 0 ? _scale(c.tangent, sign) : _scale(c.side, side);
+        h = _unit(_add(h, _scale(upv, -_dot(h, upv))));
+        // Empieza a subir en la pared de la galería, no en su medio: si
+        // no, a la pared llega 1,5–3 u más alta que el piso (un escalón;
+        // visto con el caminante de §7). Se busca a 0,3 u sobre el piso,
+        // solo si desde el medio ya sirve (lo barato descarta casi todo).
+        if (_mouthFrom(c.p, h, upv, ground) == null) return;
+        // Solo las piezas cerca del camino (12 u desde el medio).
+        final among = piecesNear(_add(c.p, _scale(h, 6)), 7);
+        var w = 0.0;
+        while (w < 12) {
+          final q = _add(_add(c.p, _scale(h, w + 0.25)),
+              _scale(upv, 0.3 - CaveRamp.floorBelow));
+          if (evaluate(q.$1, q.$2, q.$3, among: among).distance > 0) break;
+          w += 0.25;
+        }
+        final start = _add(c.p, _scale(h, math.max(0.0, w - 0.5)));
+        final m = _mouthFrom(start, h, upv, ground);
+        if (m == null) return;
+        if (best == null || m.length < best!.length) {
+          best = (start: start, up: upv, heading: h, length: m.length, site: m.site);
+        }
+      }
+
+      consider(g.length / 2 - 3, 0, 1);
+      consider(-(g.length / 2 - 3), 0, -1);
+      for (var k = 1; k <= mouthSides; k++) {
+        final a = -g.length / 2 + g.length * k / (mouthSides + 1);
+        consider(a, 1, 0);
+        consider(a, -1, 0);
+      }
+      final b = best;
+      if (b == null) continue;
+      if (mouths.any((o) => _dist(o, b.site) < mouthSpacing)) {
+        mouthMiss['cerca'] = (mouthMiss['cerca'] ?? 0) + 1;
+        continue;
+      }
+      // El piso de verdad bajo el arranque (el cañón de una cerradura, una
+      // galería que cruza más abajo): la bajada empieza atrás y abajo
+      // hasta él, así no queda un escalón (2–4 u, visto con el
+      // caminante de §7).
+      final floor0 = _add(b.start, _scale(b.up, -CaveRamp.floorBelow));
+      final under = piecesNear(_add(floor0, _scale(b.up, -maxRampDrop / 2)),
+          maxRampDrop / 2 + 1);
+      var drop = 0.0;
+      while (drop < maxRampDrop) {
+        final q = _add(floor0, _scale(b.up, -(drop + 0.25)));
+        if (evaluate(q.$1, q.$2, q.$3, among: under).distance > 0) break;
+        drop += 0.25;
+      }
+      const sl = CaveRamp.slopeDeg * math.pi / 180;
+      final back = drop / math.sin(sl) + (drop > 0 ? 0.5 : 0);
+      final dir = _add(_scale(b.heading, math.cos(sl)), _scale(b.up, math.sin(sl)));
+      final start = _add(b.start, _scale(dir, -back));
+      final len = b.length + back;
+      final ramp = CaveRamp(geology, start, b.heading, b.up, len, id: id++);
+      final n = math.max(1, (len / CavePiece.boundStep).ceil());
+      const reach = CaveRamp.radius + facetMargin;
+      pieces.add(CavePiece(CavePieceKind.ramp, ramp.evaluate,
+          base: ramp.evaluateBase,
+          facets: ramp.facets,
+          axis: [for (var i = 0; i <= n; i++) _add(start, _scale(ramp.dir, len * i / n))],
+          up: b.up,
+          probes: [for (var t = 0.0; t <= len; t += 1) _add(start, _scale(ramp.dir, t))],
+          lateral: reach,
+          above: reach,
+          below: reach));
+      mouths.add(b.site);
+    }
+  }
+
+  /// La bajada desde [start] con rumbo [h]: su largo (ya con
+  /// [CaveRamp.overshoot]) y el sitio de la boca (en la esfera del mar, en
+  /// medio del tramo que pasa el techo de las cuevas), o null si no sirve.
+  ({double length, (double, double, double) site})? _mouthFrom(
+      (double, double, double) start,
+      (double, double, double) h,
+      (double, double, double) upv,
+      double Function(double x, double y, double z) ground) {
+    const sl = CaveRamp.slopeDeg * math.pi / 180;
+    final d = _add(_scale(h, math.cos(sl)), _scale(upv, math.sin(sl)));
+    double? exit, shallow;
+    for (var t = 0.0; t <= CaveRamp.maxLength; t += 1) {
+      final q = _add(start, _scale(d, t));
+      final r = math.sqrt(_dot(q, q));
+      final gr = ground(q.$1 / r, q.$2 / r, q.$3 / r);
+      // Bajo el agua no sale (se corta antes de seguir; el suelo bajo
+      // seco puede pasar por encima hasta subir).
+      if (gr <= geology.sea + 0.5) {
+        mouthMiss['bajo'] = (mouthMiss['bajo'] ?? 0) + 1;
+        return null;
+      }
+      final depth = gr - r;
+      // Desde acá el campo se lee solo junto a la boca (el techo v3).
+      if (shallow == null && depth < mouthCeiling) shallow = t;
+      if (depth < -0.3) {
+        exit = t;
+        break;
+      }
+    }
+    if (exit == null || shallow == null) {
+      mouthMiss['largo'] = (mouthMiss['largo'] ?? 0) + 1;
+      return null;
+    }
+    // Ese tramo cabe en el disco de la boca.
+    final a = _add(start, _scale(d, shallow)), e = _add(start, _scale(d, exit));
+    if (_dist(a, e) > 2 * mouthSpan) {
+      mouthMiss['tendida'] = (mouthMiss['tendida'] ?? 0) + 1;
+      return null;
+    }
+    final m = _unit(_scale(_add(a, e), 0.5));
+    final ua = _unit(a), ue = _unit(e);
+    final sea = geology.sea;
+    if (ground(m.$1, m.$2, m.$3) < sea + mouthGround ||
+        ground(ua.$1, ua.$2, ua.$3) < sea + mouthGround ||
+        ground(ue.$1, ue.$2, ue.$3) < sea + mouthGround) {
+      mouthMiss['bajo'] = (mouthMiss['bajo'] ?? 0) + 1;
+      return null;
+    }
+    if (!_inside(m, upv)) {
+      mouthMiss['borde'] = (mouthMiss['borde'] ?? 0) + 1;
+      return null;
+    }
+    return (length: exit + CaveRamp.overshoot, site: _scale(m, sea));
+  }
+
+  /// Si el sitio de dirección [m] queda a ≥ [mouthInset] u del borde de
+  /// esta región.
+  bool _inside((double, double, double) m, (double, double, double) up) {
+    final ref = up.$3.abs() < 0.9 ? (0.0, 0.0, 1.0) : (1.0, 0.0, 0.0);
+    final e1 = _unit(_cross(up, ref));
+    final e2 = _cross(up, e1);
+    final k = mouthInset / geology.sea;
+    for (final o in [e1, e2, _scale(e1, -1), _scale(e2, -1)]) {
+      final q = _add(m, _scale(o, k));
+      final f = VoxelGrid.faceUv(Vector3(q.$1, q.$2, q.$3).normalized());
+      int cell(double u) =>
+          ((u + 1) / 2 * regions).floor().clamp(0, regions - 1);
+      if (f.face != region.$1 || cell(f.u) != region.$2 || cell(f.v) != region.$3) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// Los sitios de las bocas (en la esfera del mar, como las entradas de
+  /// v2: `CaveField.entrancesNear`).
+  final mouths = <(double, double, double)>[];
+
+  /// Por qué no salió cada boca probada (para medir).
+  static final mouthMiss = <String, int>{};
+
+  static const maxMouths = 2, mouthSpacing = 60.0;
+
+  /// Hasta dónde baja el arranque de una bajada a buscar el piso (u).
+  static const maxRampDrop = 6.0;
+  static const mouthGround = 8.0, mouthInset = 14.0, mouthSides = 4;
+
+  /// El techo de las cuevas v3 (`CaveWorldV3.top`) y la mitad del tramo
+  /// que puede pasarlo (u): con el radio del pasillo y 1 u de margen
+  /// queda en el disco de la boca (`CaveWorldV3.mouthRadius`, 18 u).
+  static const mouthCeiling = 9.0, mouthSpan = 15.0;
 
   /// Los pozos (§4): entre cada par de niveles, en los cruces en planta
   /// de una galería de abajo con una de arriba (a ≤ [shaftReach] u en el
@@ -435,8 +624,8 @@ class CaveNetwork {
             above: facetMargin,
             below: below,
             sphere: (c: rc, r: roomReach)));
-      case CavePieceKind.shaft:
-        throw ArgumentError('un pozo no es una galería');
+      case CavePieceKind.shaft || CavePieceKind.ramp:
+        throw ArgumentError('un pozo o una bajada no es una galería');
     }
   }
 
@@ -520,7 +709,10 @@ class CaveNetwork {
     }
     var best = (distance: far, surface: GallerySurface.wall);
     for (var k = 0; k < m; k++) {
-      if (_bound[k] >= best.distance) break;
+      // La cota (0 adentro del alcance) solo descarta lo que no puede
+      // ganar: con el punto en el aire de otra pieza, una cuyo alcance lo
+      // toca puede dar más aire (en un cruce el mínimo es la unión).
+      if (_bound[k] > 0 && _bound[k] >= best.distance) break;
       final e = list[_order[k]].piece.evaluate(x, y, z);
       if (e.distance < best.distance) best = e;
     }

@@ -5,6 +5,7 @@ import 'package:flutter_scene/noise.dart';
 import 'package:vector_math/vector_math.dart';
 
 import '../../planet/domain/terrain_lod.dart' show cubeFaces;
+import 'cave_world_v3.dart';
 import 'voxel_grid.dart';
 
 /// Las cuevas v2 (`cuevas_v2.md` §3): queso, espagueti y fideos como un
@@ -54,6 +55,28 @@ class CaveField {
   static CaveField? _last;
 
   final int seed;
+
+  /// Las cuevas v3 (`cuevas_v3.md` §6.1, paso 3, `ALAS_CUEVAS_V3=1`): si
+  /// está, reemplaza al ruido de v2 en todo lo que lee el campo ([air],
+  /// [airCoarse], [density], el techo y las entradas). Los acuíferos
+  /// siguen (§9), sin los diques de v2 (cortaban las galerías con
+  /// paredes planas).
+  CaveWorldV3? v3;
+
+  /// El techo de las cuevas (u bajo el suelo natural) para decidir dónde
+  /// mirar: [top] en v2, [CaveWorldV3.top] en v3.
+  double get ceiling => v3 != null ? CaveWorldV3.top : top;
+
+  /// El fondo de las cuevas (u bajo el suelo natural).
+  double get floorDepth => v3 != null ? CaveWorldV3.bottom : bottom;
+
+  /// [inLayer] con el techo de este campo.
+  bool inCaveLayer(double depth) => depth > ceiling - 2;
+
+  /// Hasta dónde (u, en la esfera del mar) abre el suelo una boca: el
+  /// disco de [entrancesNear] y de las ventanas del picado.
+  double get mouthRadius =>
+      v3 != null ? CaveWorldV3.mouthRadius : entranceRadius;
 
   /// Radio del nivel del mar (u).
   final double sea;
@@ -223,8 +246,9 @@ class CaveField {
 
   /// Si a [depth] u bajo el suelo (que está a [ground]) puede haber cueva
   /// (con el techo [t], `topAt`).
-  bool possible(double depth, double ground, [double t = top]) =>
-      _mask(depth, ground, t) > 0;
+  bool possible(double depth, double ground, [double t = top]) => v3 != null
+      ? depth > CaveWorldV3.top && depth < CaveWorldV3.bottom
+      : _mask(depth, ground, t) > 0;
 
   // ── Entradas (`cuevas_v2.md` §13.7, como Minecraft 1.18) ────────────
 
@@ -246,6 +270,8 @@ class CaveField {
   /// La entrada de la celda (ci, cj, ck), o null: su punto sobre la esfera
   /// del mar.
   Vector3? entranceSite(int ci, int cj, int ck) {
+    // En v3 las bocas son otras (§5).
+    if (v3 != null) return null;
     final key = ((ci + 512) << 20) | ((cj + 512) << 10) | (ck + 512);
     if (_sites.containsKey(key)) return _sites[key];
     Vector3? site;
@@ -281,7 +307,11 @@ class CaveField {
   /// Las entradas a menos de [range] u (en la esfera del mar) de la
   /// dirección de (x, y, z).
   List<Vector3> entrancesNear(double x, double y, double z,
-      [double range = entranceRadius]) {
+      [double? range]) {
+    // En v3, las bocas de la red de la región del punto (§5.2).
+    final w = v3;
+    if (w != null) return w.mouthsNear(x, y, z, range ?? mouthRadius);
+    range ??= entranceRadius;
     final out = <Vector3>[];
     final len = math.sqrt(x * x + y * y + z * z);
     final k = sea / len;
@@ -315,6 +345,13 @@ class CaveField {
   /// con el suelo natural a [ground]: [top], o más arriba cerca de una
   /// entrada (si el suelo está a [entranceGround] o más sobre el mar).
   double topAt(double x, double y, double z, double ground) {
+    final w = v3;
+    if (w != null) {
+      // Junto a una boca (§5.2) el campo se lee hasta sobre el suelo.
+      return w.mouthsNear(x, y, z, CaveWorldV3.mouthRadius).isEmpty
+          ? CaveWorldV3.top
+          : entranceTop;
+    }
     var t = top;
     if (ground < sea + entranceGround) return t;
     final len = math.sqrt(x * x + y * y + z * z);
@@ -353,6 +390,8 @@ class CaveField {
   /// vértices): sin los quiebres de la mezcla lineal en cada plano de la
   /// rejilla, que en un túnel se leían como anillos (`cuevas_v2.md` §3).
   double air(double x, double y, double z, double ground) {
+    final w = v3;
+    if (w != null) return -w.distance(x, y, z);
     final len = math.sqrt(x * x + y * y + z * z);
     final depth = ground - len;
     final tp = depth < topFull ? topAt(x, y, z, ground) : top;
@@ -378,6 +417,8 @@ class CaveField {
   /// de 2 u (`cuevas_v2.md` §13.1), donde [air] recalculaba 27 vértices
   /// por celda y vaciaba el caché del mallado. Determinista por punto.
   double airCoarse(double x, double y, double z, double ground) {
+    final w = v3;
+    if (w != null) return -w.distance(x, y, z);
     final len = math.sqrt(x * x + y * y + z * z);
     final depth = ground - len;
     final tp = depth < topFull ? topAt(x, y, z, ground) : top;
@@ -535,11 +576,39 @@ class CaveField {
     return (i, [0.5 * u * u, 0.5 + t * u, 0.5 * t * t]);
   }
 
+  /// Si la cueva abrió la superficie en la columna de (x, y, z): hay aire
+  /// entre el suelo natural ([ground], un radio) y 1 u por debajo (una
+  /// boca de v3, §5.2, o una entrada de ruido de v2, §13.7). Para no
+  /// dejar pasto, flores, matas, rocas ni árboles flotando sobre el hoyo.
+  ///
+  /// Pura y determinista por semilla: no mira lo picado (eso lo lleva la
+  /// física aparte). Lejos de toda boca (casi siempre) sale enseguida;
+  /// junto a una, tres muestras del campo. En v3, la primera consulta de
+  /// una región arma su red (20–60 ms, una vez por isolate).
+  bool openAt(double x, double y, double z, double ground) {
+    if (entrancesNear(x, y, z).isEmpty) return false;
+    final len = math.sqrt(x * x + y * y + z * z);
+    for (final s in openDepths) {
+      final k = (ground - s) / len;
+      if (density(x * k, y * k, z * k, ground) < 0) return true;
+    }
+    return false;
+  }
+
+  /// Las honduras (u bajo el suelo) que mira [openAt].
+  static const openDepths = [0.15, 0.5, 1.0];
+
   /// La densidad del suelo con cuevas en (x, y, z) (> 0 sólido), antes de
   /// las operaciones del jugador.
   double density(double x, double y, double z, double ground) {
     final len = math.sqrt(x * x + y * y + z * z);
     final f = ground - len;
+    final w = v3;
+    if (w != null) {
+      if (f > CaveWorldV3.bottom || f < entranceTop) return f;
+      if (f < CaveWorldV3.top && f <= topAt(x, y, z, ground)) return f;
+      return math.min(f, w.distance(x, y, z));
+    }
     if (f < entranceTop || (f < top && f <= topAt(x, y, z, ground))) {
       return f;
     }
@@ -559,6 +628,11 @@ class CaveLattice {
         ni = (maxX / CaveField.step).round() - (minX / CaveField.step).round() + 3,
         nj = (maxY / CaveField.step).round() - (minY / CaveField.step).round() + 3,
         nk = (maxZ / CaveField.step).round() - (minZ / CaveField.step).round() + 3 {
+    // En v3 no hay rejilla de ruido que precalcular: [air] lee el campo.
+    if (field.v3 != null) {
+      values = Float64List(0);
+      return;
+    }
     values = Float64List(ni * nj * nk * CaveField.raw);
     for (var k = 0; k < nk; k++) {
       for (var j = 0; j < nj; j++) {
@@ -579,6 +653,8 @@ class CaveLattice {
 
   /// El hueco en (x, y, z) (dentro de la caja) con el suelo a [ground].
   double air(double x, double y, double z, double ground) {
+    final w = field.v3;
+    if (w != null) return -w.distance(x, y, z);
     final len = math.sqrt(x * x + y * y + z * z);
     final depth = ground - len;
     final tp =

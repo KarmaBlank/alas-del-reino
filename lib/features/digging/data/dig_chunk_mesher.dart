@@ -11,6 +11,7 @@ import '../domain/dig_ops.dart';
 import '../domain/dig_ores.dart';
 import '../domain/voxel_grid.dart';
 import 'cave_light.dart';
+import 'cave_v3_switch.dart';
 import 'dig_base.dart';
 
 /// Vecinos re-mallados de un trozo (bits): −i, +i, −j, +j. Del lado sin
@@ -255,8 +256,7 @@ typedef DigChunkJob = ({
 /// Corre en un isolate: re-malla las secciones del trabajo.
 List<DigChunkMesh> buildDigChunks(DigChunkJob job) {
   final base = DigBase.of(job.config);
-  final field =
-      job.caves ? CaveField.of(job.config.seed, job.config.radius) : null;
+  final field = job.caves ? caveFieldOf(job.config, base) : null;
   // Las secciones de un trabajo están juntas: sus cajas de luz se pisan
   // casi enteras. La densidad natural de cada celda, una vez por trabajo.
   return withLightCells(() => _buildAll(job, base, field));
@@ -478,8 +478,8 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
   final windowed =
       field != null && ops.any((o) => o.kind == DigOpKind.window);
   final caves = field != null &&
-      (lo < maxB - CaveField.top || windowed) &&
-      hi > minB - CaveField.bottom;
+      (lo < maxB - field.ceiling || windowed) &&
+      hi > minB - field.floorDepth;
   var touchedByOps = false;
   for (final o in ops) {
     final len = o.center.length;
@@ -507,7 +507,8 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
     return VoxelGrid.direction(face, uP(p), vP(q));
   });
   // El techo de las cuevas en cada columna (más arriba en una entrada).
-  final colTop = Float64List(np * np)..fillRange(0, np * np, CaveField.top);
+  final ceiling = field?.ceiling ?? CaveField.top;
+  final colTop = Float64List(np * np)..fillRange(0, np * np, ceiling);
   if (windowed) {
     for (var k = 0; k < np * np; k++) {
       final d = dirs[k];
@@ -533,6 +534,7 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
     lattice = CaveLattice(field, x0 - 0.1, y0 - 0.1, z0 - 0.1, x1 + 0.1,
         y1 + 0.1, z1 + 0.1);
   }
+  final v3 = field?.v3 != null;
   final f = Float64List(np * np * nl);
   int fi(int p, int q, int l) => (l * np + q) * np + p;
   var pos0 = 0, neg0 = 0;
@@ -551,7 +553,8 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
           // (y las de la otra resolución) ven lo mismo en la costura.
           final h = _spotHash((face << 24) ^ (i0 + (p - 1 - pad) * st),
               j0 + (q - 1 - pad) * st, l0 + l * st, 0x51ED);
-          final amp = 2 * caveJitter * VoxelGrid.layer;
+          // En v3 no: el campo ya es la rejilla de 0,5 u interpolada.
+          final amp = v3 ? 0.0 : 2 * caveJitter * VoxelGrid.layer;
           final jx = ((h & 0x3FF) / 1023 - 0.5) * amp,
               jy = (((h >> 10) & 0x3FF) / 1023 - 0.5) * amp,
               jz = (((h >> 20) & 0x3FF) / 1023 - 0.5) * amp;
@@ -787,7 +790,7 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
         -above > 0.4 &&
         field.topAt(w.x, w.y, w.z, g.radius) < CaveField.top - 0.5;
     final noiseWall =
-        !added && !open && (-above > CaveField.top - 1 || entrance);
+        !added && !open && (-above > ceiling - 1 || entrance);
     final dug = noiseWall || entrance ? math.max(dug0, 1.0) : dug0;
     final inCave = (cave || noiseWall) && !open;
     // Las vetas de la piedra (§14), en el punto de la superficie.

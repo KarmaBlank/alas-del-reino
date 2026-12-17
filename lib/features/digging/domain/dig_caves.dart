@@ -599,8 +599,9 @@ abstract final class DigCaves {
         if (g < sea + CaveField.entranceGround) continue;
         final c = d * g;
         openings.add(c);
-        windows.add(DigOp.window(c, CaveField.entranceRadius + 1));
-        rimFloors.addAll(_rimRamps(rims, c, field));
+        windows.add(DigOp.window(c, field.mouthRadius + 1));
+        // En v3 la bajada es parte de la red (`cuevas_v3.md` §5.2).
+        if (field.v3 == null) rimFloors.addAll(_rimRamps(rims, c, field));
       }
     }
     return (

@@ -8,6 +8,11 @@ part of 'dig_controller.dart';
 /// de la superficie a la cueva, midiendo los cuadros. Escribe cada nombre
 /// en `estado.txt` para que un script de afuera saque la foto, «fin» al
 /// final, y lo medido en `foto_v2.txt`.
+///
+/// Con `ALAS_CUEVAS_V3=1` (`cuevas_v3.md` §6.1, paso 4) la misma prueba
+/// sobre las cuevas v3: la caverna es la sala (o la galería) más ancha de
+/// la red cerca, la boca es una de §5.2 y se suma el vuelo bajo tierra a
+/// 25 u/s por una galería (las metas de §6). Escribe `foto_v3.txt`.
 class _CaveV2PhotoRun {
   _CaveV2PhotoRun(this.c);
 
@@ -179,6 +184,18 @@ class _CaveV2PhotoRun {
   String get _dir => DigController.cavePhotoDir ?? Directory.current.path;
 
   CaveField get _f => c._field!;
+
+  /// Las cuevas v3, si están.
+  CaveWorldV3? get _v3 => c._field?.v3;
+
+  /// El vuelo bajo tierra a [flySpeed] u/s (§6): el camino (puntos en el
+  /// aire de una galería, o la recta por la caverna en v2), cuadros con
+  /// el viajero en el aire de una cueva y cuántos sin la malla de su
+  /// sección.
+  static const flySpeed = 25.0;
+  List<vm.Vector3> _flyPath = const [];
+  int _flyAir = 0, _flyMissing = 0;
+  final _flyFrames = _Frames('volando bajo tierra a 25 u/s');
 
   void tick(double dt) {
     _clock += dt;
@@ -392,6 +409,39 @@ class _CaveV2PhotoRun {
           _next();
         }
       case 5:
+        // Vuelo bajo tierra a 25 u/s por el camino (ida), sin esperar a
+        // nada: ¿la sección bajo los pies tiene malla?
+        final path = _flyPath;
+        if (path.length < 2) {
+          _lines.add('ojo    Sin camino para volar bajo tierra');
+          _next();
+          return;
+        }
+        final s = t * flySpeed;
+        final i = s.floor();
+        if (i >= path.length - 1) {
+          _lines.add(_flyFrames.report());
+          _lines.add('${_flyMissing == 0 ? 'bien ' : 'falla'}  Volando a 25 u/s: '
+              '${path.length - 1} u, $_flyAir cuadros en el aire de la cueva, '
+              '$_flyMissing con la sección bajo los pies sin malla');
+          _next();
+          return;
+        }
+        final p = path[i] + (path[i + 1] - path[i]) * (s - i);
+        final up = p.normalized();
+        final ahead = (path[i + 1] - path[i])..normalize();
+        _carry(p - up * TravelerBody.feetBelowCenter);
+        _eye = p - ahead * 2 + up * 0.4;
+        _look = p + ahead * 4;
+        _lamp = p;
+        if (t > 0.1) {
+          _flyFrames.add(dt);
+          if (c._density(p) < 0) {
+            _flyAir++;
+            if (_meshMissing(p - up * 0.6)) _flyMissing++;
+          }
+        }
+      case 6:
         // Por la superficie: ida y vuelta delante de la boca y por el
         // borde del barranco; se miden los últimos 12 s de cada uno.
         // (18 s cada uno; los primeros 6, cargando el lugar, no cuentan.)
@@ -525,7 +575,105 @@ class _CaveV2PhotoRun {
     return most;
   }
 
+  /// Si la sección del punto [p] debería tener malla y no la tiene.
+  bool _meshMissing(vm.Vector3 p) {
+    final len = p.length;
+    final f = VoxelGrid.faceUv(p / len);
+    final chunk = VoxelGrid.chunkAtUv(f.face, f.u, f.v);
+    final sec = VoxelGrid.sectionKey(
+        chunk,
+        VoxelGrid.sectionOfLayer(
+            ((len - c._radius) / VoxelGrid.layer).floor()));
+    return !(c._secs[sec]?.built ?? false);
+  }
+
+  /// v3: la sala más ancha de la red entre las 6 más cercanas (o, sin
+  /// salas, el medio de las galerías), y el camino del vuelo por la
+  /// galería más larga de esa región.
+  bool _findCavernV3(CaveWorldV3 w) {
+    final me = c._me;
+    final r = CaveWorldV3.regionOf(me.x, me.y, me.z);
+    final cand = <(vm.Vector3, CaveNetwork)>[];
+    for (var da = -1; da <= 1; da++) {
+      for (var db = -1; db <= 1; db++) {
+        final a = r.$2 + da, b = r.$3 + db;
+        if (a < 0 || b < 0 || a >= CaveNetwork.regions || b >= CaveNetwork.regions) {
+          continue;
+        }
+        final net = w.network(r.$1, a, b);
+        final rooms = net.pieces.where((p) => p.kind == CavePieceKind.room);
+        for (final p in rooms.isEmpty
+            ? net.pieces.where((p) => p.gallery != null)
+            : rooms) {
+          final g = p.gallery!;
+          final sp = p.sphere;
+          var q = sp != null
+              ? vm.Vector3(sp.c.$1, sp.c.$2, sp.c.$3)
+              : () {
+                  final m = g.pointAt(0, g.meanderAt(0), -1);
+                  return vm.Vector3(m.$1, m.$2, m.$3);
+                }();
+          // Del techo hacia abajo hasta el aire.
+          final up = q.normalized();
+          for (var s = 0.0; s < 20 && _solid(q); s += 0.5) {
+            q = q - up * 0.5;
+          }
+          if (!_solid(q)) cand.add((q, net));
+        }
+      }
+    }
+    if (cand.isEmpty) return false;
+    cand.sort((x, y) =>
+        x.$1.distanceToSquared(me).compareTo(y.$1.distanceToSquared(me)));
+    var best = -1.0;
+    CaveNetwork? net;
+    for (final (p, n) in cand.take(6)) {
+      final (a1, a2) = CavernDecor.axes(p.normalized());
+      for (var k = 0; k < 4; k++) {
+        final ang = k * math.pi / 4;
+        final dir = a1 * math.cos(ang) + a2 * math.sin(ang);
+        final w = _run(p, dir, 40) + _run(p, -dir, 40);
+        if (w <= best) continue;
+        best = w;
+        final shift = (_run(p, dir, 40) - _run(p, -dir, 40)) / 2;
+        _center = p + dir * shift;
+        _across = dir;
+        net = n;
+      }
+    }
+    _width = best;
+    _floor = _floorAt(_center!);
+    if (_floor == null) return false;
+    // El vuelo: por los puntos en el aire de la galería más larga.
+    CavePiece? longest;
+    for (final p in net!.pieces) {
+      if (p.gallery == null) continue;
+      if (longest == null || p.probes.length > longest.probes.length) {
+        longest = p;
+      }
+    }
+    _flyPath = [
+      for (final q in longest?.probes ?? const <(double, double, double)>[])
+        vm.Vector3(q.$1, q.$2, q.$3),
+    ];
+    var roof = 0.0;
+    for (var s = 0.0; s < 30; s += 0.2) {
+      if (_solid(_center! + _center!.normalized() * s)) {
+        roof = s;
+        break;
+      }
+    }
+    final height = _center!.length - _floor!.length;
+    _lines.add('bien   Caverna v3: ${best.toStringAsFixed(0)} u de ancho, '
+        '${(height + roof).toStringAsFixed(0)} u de alto, a '
+        '${(_ground(_center!) - _floor!.length).toStringAsFixed(0)} u bajo el '
+        'suelo, a ${_center!.distanceTo(me).toStringAsFixed(0)} u');
+    return true;
+  }
+
   bool _findCavern() {
+    final w = _v3;
+    if (w != null) return _findCavernV3(w);
     final me = c._me;
     final up = me.normalized();
     final (e1, e2) = CavernDecor.axes(up);
@@ -564,6 +712,9 @@ class _CaveV2PhotoRun {
     _width = best;
     _floor = _floorAt(_center!);
     if (_floor == null) return false;
+    // El vuelo en v2: 200 u en recta por la caverna, 1 u sobre el piso.
+    final mid = _floor! + _floor!.normalized() * 1.0;
+    _flyPath = [for (var s = -100; s <= 100; s++) mid + _across! * s.toDouble()];
     final height = _center!.length - _floor!.length;
     var roof = 0.0;
     for (var s = 0.0; s < 30; s += 0.2) {
@@ -782,8 +933,69 @@ class _CaveV2PhotoRun {
     } else {
       _lines.add('ojo    Ninguna boca con bajada cargada');
     }
+    final w = _v3;
+    if (w != null) {
+      _planMouthV3(w);
+      return;
+    }
     _planV21(around);
     _planExits(around);
+  }
+
+  /// v3: la boca más cercana (§5.2) desde afuera y su bajada desde
+  /// adentro, mirando a la salida.
+  void _planMouthV3(CaveWorldV3 w) {
+    final me = c._me;
+    final m = w.nearestMouth(me.x, me.y, me.z);
+    if (m == null) {
+      _lines.add('ojo    Ninguna boca v3 en las 9 regiones de alrededor');
+      return;
+    }
+    final u = m.normalized();
+    // La bajada: la pieza cuyo eje pasa más cerca del sitio.
+    final r = CaveWorldV3.regionOf(m.x, m.y, m.z);
+    CavePiece? ramp;
+    var bd = double.infinity;
+    for (final p in w.network(r.$1, r.$2, r.$3).pieces) {
+      if (p.kind != CavePieceKind.ramp) continue;
+      final d = p.boundDistance(m.x, m.y, m.z);
+      final e = vm.Vector3(p.b.$1, p.b.$2, p.b.$3).distanceTo(m);
+      if (d + e < bd) {
+        bd = d + e;
+        ramp = p;
+      }
+    }
+    if (ramp == null) return;
+    final a = vm.Vector3(ramp.a.$1, ramp.a.$2, ramp.a.$3);
+    final b = vm.Vector3(ramp.b.$1, ramp.b.$2, ramp.b.$3);
+    final dir = (b - a)..normalize();
+    final flat = (dir - u * dir.dot(u))..normalize();
+    // Afuera: 9 u delante de la salida, 2,6 u sobre el suelo, mirando a
+    // la boca.
+    final exit = b - dir * CaveRamp.overshoot;
+    final spot = (exit + flat * 9).normalized();
+    _plan.add((
+      name: 'boca_v3',
+      eye: spot * (c.surfaceAt(spot) + 2.6),
+      look: exit - u * 1.5,
+      lamp: null,
+      stand: spot * c.surfaceAt(spot),
+    ));
+    // Por la superficie, ida y vuelta delante de la boca (la meta de
+    // §6: p99 ≤ 27 ms).
+    _surfWalks.add((spot * c.surfaceAt(spot), u.cross(flat)..normalize()));
+    // Adentro: a media bajada, mirando hacia la luz.
+    final midP = a + (b - a) * 0.45;
+    final stand = _floorAt(midP) ?? midP;
+    _plan.add((
+      name: 'bajada_v3',
+      eye: stand - dir * 3 + u * 1.6,
+      look: stand + dir * 8,
+      lamp: stand + u * 1.3,
+      stand: stand,
+    ));
+    _lines.add('bien   Boca v3 a ${m.distanceTo(me * (c._radius / me.length)).toStringAsFixed(0)} u, '
+        'bajada de ${(b - a).length.toStringAsFixed(0)} u');
   }
 
   /// Las salidas caminables (`cuevas_v2.md` §4.1): un puente de roca en
@@ -1290,8 +1502,9 @@ class _CaveV2PhotoRun {
   }
 
   void _end() {
-    _write('foto_v2.txt',
-        'Foto de las cuevas v2\n${_lines.join('\n')}\n${_slowLines.join('\n')}\n');
+    final v = _v3 != null ? 'v3' : 'v2';
+    _write('foto_$v.txt',
+        'Foto de las cuevas $v\n${_lines.join('\n')}\n${_slowLines.join('\n')}\n');
     _eye = _look = _lamp = null;
     c.game.followOverride(null, null, 0);
     _write('estado.txt', 'fin');

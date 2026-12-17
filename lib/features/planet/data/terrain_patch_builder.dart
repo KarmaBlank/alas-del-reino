@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:vector_math/vector_math.dart' show Vector3;
 
+import '../../digging/data/cave_v3_switch.dart';
+import '../../digging/data/dig_base.dart';
 import '../../digging/domain/cave_field.dart';
 import '../../digging/domain/cave_geology.dart';
 import '../../digging/domain/voxel_grid.dart';
@@ -100,7 +102,7 @@ MeshArrays buildTerrainPatch(TerrainSampler sampler, PatchKey key, int res,
         // La boca de una entrada de ruido (`cuevas_v2.md` §13.7.1): oscura
         // desde lejos, antes de que lleguen los trozos de picado.
         final hole = mouths
-            ? _mouthAt(sampler.config.seed, radius, d.x, d.y, d.z,
+            ? _mouthAt(sampler, radius, d.x, d.y, d.z,
                 radius + s.elevation * maxElevation)
             : 0.0;
         var cr = s.color.r, cg = s.color.g, cb = s.color.b;
@@ -300,9 +302,12 @@ final Map<int, CaveField> _fields = {};
 
 /// Cuánto de boca hay en el vértice de dirección (x, y, z) con el suelo
 /// a [ground]: 1 donde el ruido abre el suelo, 0 lejos de toda entrada.
-double _mouthAt(
-    int seed, double sea, double x, double y, double z, double ground) {
-  final field = _fields[seed] ??= CaveField(seed, sea);
+double _mouthAt(TerrainSampler sampler, double sea, double x, double y,
+    double z, double ground) {
+  // Con `ALAS_CUEVAS_V3=1`, las bocas de la red (`cuevas_v3.md` §5.2).
+  final field = _fields[sampler.config.seed] ??= cavesV3
+      ? caveFieldOf(sampler.config, DigBase(sampler))
+      : CaveField(sampler.config.seed, sea);
   if (ground < sea + CaveField.entranceGround) return 0;
   if (field
       .entrancesNear(x * ground, y * ground, z * ground)

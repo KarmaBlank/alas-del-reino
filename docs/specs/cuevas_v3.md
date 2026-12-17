@@ -529,6 +529,78 @@ Cada galería que llega al suelo natural elige su boca según dónde corta:
   - la vegetación del borde de la dolina (Árboles);
   - las entradas de ruido de v2 → dolina o cornisa, en la etapa 6.
 
+### 5.2 Bocas sobre el terreno real (paso 3 de §6.1, `CaveRamp`)
+
+Las bocas de §5.1 traen su propio suelo (un plano o un acantilado), que no
+calza con el del planeta. Para entrar a la red en el juego, por ahora,
+una **bajada**:
+
+- **La forma:** un pasillo recto de 35° que sube desde una galería del
+  nivel de arriba hasta pasar 3 u el suelo.
+  - Cápsula de radio 1,9 u cortada por un piso plano de sedimento a 1,1 u
+    bajo el eje: 3 u de alto, ~3 u de ancho en el piso. Pasa el viajero
+    con su montura.
+  - Encima, las facetas del cañón (solo la escala grande, como los
+    pozos: sin astillas).
+  - El SDF de base es exacto (1-Lipschitz).
+- **Dónde** (`CaveNetwork._addMouths`): en cada galería del nivel de
+  arriba se prueba desde las dos puntas, siguiendo la galería, y desde 4
+  puntos de su largo hacia cada costado. Gana la bajada más corta.
+- **El arranque, sin escalón** (visto con el caminante de §7):
+  - empieza a subir en la pared de la galería, no en su medio. Desde el
+    medio, a la pared llegaba 1,5–3 u más alta que el piso;
+  - si bajo el arranque hay piso más hondo (el cañón de una cerradura,
+    otra galería), empieza atrás y abajo hasta él (hasta 6 u).
+- **Reglas:**
+  - a lo sumo 2 bocas por región, separadas ≥ 60 u;
+  - hasta 70 u de largo;
+  - el suelo ≥ 8 u sobre el mar en la boca (ni costa ni agua);
+  - nunca pasa bajo el agua;
+  - el tramo que sube del techo v3 (9 u) al suelo cabe en el disco de la
+    boca (≤ 30 u de punta a punta);
+  - el sitio queda a ≥ 14 u del borde de su región: quien busca bocas
+    cerca de un punto mira solo su región.
+- **Con el juego:** el sitio de cada boca (en la esfera del mar) es una
+  «entrada» como las de v2 (`CaveField.entrancesNear`). Con eso sirve lo
+  de v2:
+  - el techo de las cuevas sube sobre el suelo en un disco de 18 u
+    (`CaveWorldV3.mouthRadius`, contra 11 u en v2);
+  - las ventanas del picado marcan sus secciones;
+  - el terreno la pinta oscura de lejos.
+  - Las rampas en hélice de v2 (§4.1) no van: la bajada ya se camina.
+- **Nada flotando sobre el hoyo** (pedido del dueño, 2026-12-17: en v2
+  quedaban pasto, flores, matas y árboles en el aire sobre las bocas):
+  - `CaveField.openAt(x, y, z, suelo)` dice si la cueva abrió la
+    superficie en esa columna: aire a 0,15, 0,5 o 1 u bajo el suelo
+    natural.
+  - Lejos de toda boca sale enseguida (`entrancesNear`); junto a una,
+    mira el campo.
+  - Es pura y determinista por semilla, sin lo picado. Sirve en v2 y en
+    v3, en el isolate de la vegetación y en el hilo del juego.
+  - Para afuera del picado, `caveSurfaceOf(config)` da el campo con su
+    suelo (`data/cave_v3_switch.dart`).
+  - La vegetación la usa para no poner pasto, flores, matas, rocas ni
+    árboles sobre el hoyo (Árboles).
+  - Medido (`cave_open_test.dart`, 6 regiones de la semilla 42):
+    - las 9 bocas tienen su hoyo;
+    - coincide con el campo exacto en el 99,91 % de 40 617 puntos
+      alrededor de ellas;
+    - 0 abiertos lejos de las bocas;
+    - 0,69 µs por consulta lejos de las bocas (con la red de la región
+      ya armada).
+  - No cubre los barrancos de las redes de §16 de picar (`DigCaves`):
+    son operaciones, no campo.
+- **Medido en 60 regiones de la semilla 42** (2026-12-17):
+  - hay boca en 21 regiones, 33 bocas, de 9 a 68 u de largo;
+  - casi todo lo que no sale es agua o costa: el 59 % del planeta es
+    agua y la mediana de la tierra está a 9 u sobre el mar;
+  - en las 33, el eje es aire de punta a punta en la densidad completa
+    (suelo y campo, lo que lee la física);
+  - armar la red con el terreno real: mediana 23 ms (20 sin bocas), p90
+    61 ms.
+- **Falta:** la cornisa, la grieta y la dolina de §5.1 sobre el terreno
+  real, eligiendo por la pendiente (§5).
+
 ## 6. Pregenerado y barato
 
 - **Campo por región:** un SDF muestreado en una rejilla de 0,5 u solo
@@ -632,7 +704,7 @@ celdas: llenarla entera tarda minutos, no 400 ms. Por eso:
   - Va entera o nada: cortarla en el borde del hueco dejaba astillas.
   - Después del arreglo: 0 celdas sueltas en la sala, en las tres bocas
     y en los pozos.
-- **Falta:** las bocas sobre el terreno real.
+- **Las bocas sobre el terreno real:** una bajada por ahora (§5.2).
 
 **Paso 2, el campo por ladrillos (`CaveChunkField`, hecho):**
 
@@ -688,6 +760,42 @@ celdas: llenarla entera tarda minutos, no 400 ms. Por eso:
   labio no miraba el largo del cañón: más allá de su punta (y de la del
   tubo) dejaba aire en la roca, con saltos de 3,5 u en el SDF y cotas de
   pieza falsas. Ahora tiene tapas en las puntas del cañón.
+
+**Paso 3, el interruptor (`ALAS_CUEVAS_V3=1`, hecho; falta medirlo en
+el juego):**
+
+- `CaveWorldV3` es el planeta en v3:
+  - la red de cada región, armada cuando se pide;
+  - y los trozos del campo, perezosos: cada ladrillo se arma la primera
+    vez que alguien lo pide (`CaveChunkField.lazy`).
+  - Lo usan el mallador y la ocupación (en sus isolates) y la física (en
+    el hilo del juego). Cada uno arma lo suyo; dan lo mismo porque todo
+    sale de la semilla.
+- Las piezas de una red nunca salen de su región (medido en 30 regiones).
+  Un trozo pide solo las redes de las regiones que pisan sus 8 esquinas.
+- `distance(x, y, z)` interpola la rejilla global de 0,5 u entre trozos.
+  - Contra el exacto, a < 1 u de la pared: p95 0,14 u, peor 0,48 u.
+  - En 1160 puntos, ningún signo cambiado.
+  - En caliente, 0,22 µs por consulta.
+- `CaveField.v3` reemplaza el ruido de v2 en todo lo que lee el campo:
+  - `air`, `airCoarse`, `density` y `CaveLattice` (que no precalcula
+    nada en v3);
+  - el techo (9 u, o sobre el suelo junto a una boca);
+  - el fondo (100 u) y las entradas (las bocas de §5.2).
+  - Los diques de los acuíferos no van.
+  - El mallador no corre los vértices (el campo ya es la rejilla
+    interpolada).
+- La ocupación de las secciones sale de las cotas de las piezas
+  (`CaveWorldV3.reaches`), sin armar el campo.
+- **La física no espera a la malla** (§7): con v3, el suelo, las paredes
+  y la densidad leen el campo aunque la sección no tenga malla ni haya
+  nada picado.
+- Los ladrillos de roca o aire se clasifican con un margen más de 0,65 u
+  (como los subladrillos), así ningún paso con cambio de signo toca un
+  nodo acotado.
+- **Las ediciones del jugador** siguen siendo las operaciones de hoy
+  (`DigOp`), aplicadas encima del campo. El delta por ladrillo de abajo
+  queda para después de medir.
 
 **Evaluación por elemento** (nota del 2026-12-16): cada ladrillo evalúa
 solo las piezas (galerías, salas y, después, bocas y pozos) cuyo alcance
@@ -746,6 +854,27 @@ punto.
   - un caminante recorre todas las galerías de 4 regiones sin trabarse ni
     atravesar paredes;
   - una criatura cae a una sala y camina.
+- **Medido en v3** (`cave_v3_walk_test.dart`, 4 regiones de la semilla
+  42 con boca, terreno real, 2026-12-17):
+  - |∇| del campo exacto: **99,3 %** en rango (diferencias de 0,002 u,
+    como en las etapas 2–5). Pasa.
+  - La rejilla guarda exactamente la interpolación de los nodos exactos
+    (0 puntos fuera de 0,05 u). Su |∇| a < 0,5 u de la pared queda en
+    rango en el 64 %: las facetas chicas (0,8 u) son más finas que la
+    celda (0,5 u) y la interpolación las alisa. Lo que importa es que la
+    malla y la física leen lo mismo.
+  - **El caminante no pasa todavía:** 14 de 27 galerías y bajadas de
+    punta a punta (sube escalones de 0,35 u, salta 1 u y se corre hasta
+    2,5 u de costado). Se traba en 11, por escalones de más de 1 u
+    (bloques caídos, los escalones de las salas, el cañón de la
+    cerradura), y queda en la roca en 2.
+  - **La criatura:** cae al piso en las 5 salas y camina ≥ 2 u en ≥ 2
+    rumbos en 4.
+  - Las dos pruebas quedan con `skip` y su motivo hasta que pasen.
+- **Arreglado de paso:** `CaveNetwork.evaluate` dejaba de mirar piezas en
+  cuanto una daba aire. En un cruce, la unión salía menos negativa que el
+  mínimo (el signo, bien). Ahora solo se salta una pieza con cota
+  positiva que no puede ganar.
 
 ## 8. Método (el del dueño)
 

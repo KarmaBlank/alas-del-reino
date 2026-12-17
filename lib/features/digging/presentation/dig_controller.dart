@@ -35,12 +35,16 @@ import '../../stations/domain/metal_items.dart' show ToolPower;
 import '../../stations/domain/tool_tiers.dart';
 import '../../weather/presentation/shelter_uniforms.dart';
 import '../../world/presentation/world_game.dart';
+import '../data/cave_v3_switch.dart';
 import '../data/cavern_meshes.dart';
 import '../data/dig_base.dart';
 import '../data/dig_cave_job.dart';
 import '../data/dig_chunk_mesher.dart';
 import '../data/dig_meshes.dart';
 import '../domain/cave_field.dart';
+import '../domain/cave_network.dart';
+import '../domain/cave_ramp.dart';
+import '../domain/cave_world_v3.dart';
 import '../domain/cavern_decor.dart';
 import '../domain/dig_caves.dart';
 import '../domain/dig_materials.dart';
@@ -393,7 +397,7 @@ class DigController {
     _caveSecsFrom = null;
     _secs.clear();
     _occ.clear();
-    _field = CaveField.of(seed, _radius);
+    _field = caveFieldOf(game.flightWorld.sampler.config, _b);
     _placeCore();
     _loadWater();
     _chunks.clear();
@@ -528,8 +532,16 @@ class DigController {
     return _opsCache[chunk] ??= o.opsFor(chunk);
   }
 
-  /// Las cuevas de ruido de esta semilla (`cuevas_v2.md` §3).
+  /// Las cuevas de ruido de esta semilla (`cuevas_v2.md` §3), o las v3
+  /// con `ALAS_CUEVAS_V3=1` (`cuevas_v3.md` §6.1).
   CaveField? _field;
+
+  /// Si las cuevas son las v3: la física lee el campo siempre (nunca
+  /// espera a la malla, §7) y no hacen falta operaciones para entrar.
+  bool get _v3 => _field?.v3 != null;
+
+  /// El techo de las cuevas (u bajo el suelo natural).
+  double get _caveCeiling => _field?.ceiling ?? CaveField.top;
 
   /// Herramientas de desarrollo (`herramientas_dev.md` §5): la boca de
   /// cueva abierta más cercana (hasta [cells] celdas de 90 u a cada lado),
@@ -540,6 +552,8 @@ class DigController {
     if (f == null) return null;
     final w = game.flightWorld;
     final me = _me;
+    final v3 = f.v3;
+    if (v3 != null) return v3.nearestMouth(me.x, me.y, me.z);
     final p = me.normalized() * f.sea;
     const c = CaveField.entranceCell;
     final ci = (p.x / c).floor(), cj = (p.y / c).floor(), ck = (p.z / c).floor();
@@ -579,7 +593,7 @@ class DigController {
       if (away.length2 < 1e-6) away = up.cross(vm.Vector3(1, 0, 0));
     }
     away.normalize();
-    final rim = (s + away * (CaveField.entranceRadius * 1.15)).normalized();
+    final rim = (s + away * (_field!.mouthRadius * 1.15)).normalized();
     final at = rim * (w.surfaceRadius(rim) + 0.3);
     game.carry(at - _me);
     final rider = game.localState.rider;
@@ -594,7 +608,7 @@ class DigController {
     final f = VoxelGrid.faceUv(p / len);
     final br = _b.radiusAt(f.face, f.u, f.v);
     final list = _opsOf(VoxelGrid.chunkAtUv(f.face, f.u, f.v));
-    if (list.isEmpty && br - len < CaveField.top) return br - len;
+    if (list.isEmpty && br - len < _caveCeiling) return br - len;
     return DigOps.densityWith(br, p.x, p.y, p.z, list, caves: _field);
   }
 
@@ -602,7 +616,8 @@ class DigController {
   /// [CaveField.top] − 2 u bajo el suelo natural).
   bool _inCaveLayer(vm.Vector3 p) {
     final len = p.length;
-    return CaveField.inLayer(_baseAtDir(p / len) - len);
+    final depth = _baseAtDir(p / len) - len;
+    return _field?.inCaveLayer(depth) ?? CaveField.inLayer(depth);
   }
 
   /// Qué hay en [p] (`picar.md` §3): lo cubierto o el perfil del lugar,
@@ -1476,7 +1491,7 @@ class DigController {
     final len = cam.length;
     final depth = len < 1 ? 0.0 : _baseAtDir(cam / len) - len;
     game.caveDepth = depth;
-    final t = ((depth - (CaveField.top - 4)) / 4).clamp(0.0, 1.0);
+    final t = ((depth - (_caveCeiling - 4)) / 4).clamp(0.0, 1.0);
     // Solo con roca encima: en el fondo de un barranco (v2.1) se ve el
     // cielo.
     game.deepCave = t * t * (3 - 2 * t) * game.underground;
@@ -2204,8 +2219,9 @@ class DigController {
       // terreno, frío). Lo que sobre lo descarta la ocupación (la máscara).
       final g0 = _baseAtDir(up);
       const slack = 10.0;
-      final lo = math.max(len - caveSecDown, g0 - CaveField.bottom - slack);
-      final hi = math.min(len + caveSecUp, g0 - CaveField.top + 1.5 + slack);
+      final lo = math.max(
+          len - caveSecDown, g0 - (_field?.floorDepth ?? CaveField.bottom) - slack);
+      final hi = math.min(len + caveSecUp, g0 - _caveCeiling + 1.5 + slack);
       final band =
           hi <= lo ? const <int>[] : sectionsBetween(_radius, lo, hi).toList();
       const step = 2.0;
@@ -3077,7 +3093,7 @@ class DigController {
 
   double? _ground(vm.Vector3 d) {
     final o = _ops;
-    if (o == null || o.isEmpty || _chunks.isEmpty) return null;
+    if (o == null || (!_v3 && (o.isEmpty || _chunks.isEmpty))) return null;
     final r0 = _radius;
     final me = _me;
     final meLen = me.length;
@@ -3116,7 +3132,9 @@ class DigController {
             ((math.min(feet, _b.radiusAt(f.face, f.u, f.v)) - _radius) /
                     VoxelGrid.layer)
                 .floor()));
-    if (!(_secs[secFeet]?.built ?? false)) return buriedHere ? feet : null;
+    if (!_v3 && !(_secs[secFeet]?.built ?? false)) {
+      return buriedHere ? feet : null;
+    }
     // Cerca del viajero: el suelo bajo sus pies (túneles); lejos, el de
     // más arriba.
     final base = _b.radiusAt(f.face, f.u, f.v);
@@ -3153,7 +3171,7 @@ class DigController {
   /// NaN: su sección no tiene malla aún (el animal da la vuelta).
   double? _groundFor(vm.Vector3 d, double feet) {
     final o = _ops;
-    if (o == null || o.isEmpty || _chunks.isEmpty) return null;
+    if (o == null || (!_v3 && (o.isEmpty || _chunks.isEmpty))) return null;
     final f = VoxelGrid.faceUv(d);
     final chunk = VoxelGrid.chunkAtUv(f.face, f.u, f.v);
     final list = _opsOf(chunk);
@@ -3162,7 +3180,8 @@ class DigController {
     // cueva aunque el trozo no tenga operaciones (como [_ground] con el
     // viajero). Antes devolvía el natural: la criatura que caía a una
     // cueva se iba a la superficie, 14 u arriba (2026-12-16).
-    final inCave = CaveField.inLayer(base - feet);
+    final inCave =
+        _field?.inCaveLayer(base - feet) ?? CaveField.inLayer(base - feet);
     if (list.isEmpty && !inCave) return null;
     final r0 = _radius;
     if (!inCave) {
@@ -3187,7 +3206,8 @@ class DigController {
         chunk,
         VoxelGrid.sectionOfLayer(
             ((math.min(feet, base) - _radius) / VoxelGrid.layer).floor()));
-    if (!(_secs[sec]?.built ?? false)) return double.nan;
+    // En v3 la física lee el campo, que siempre tiene dato (§7).
+    if (!_v3 && !(_secs[sec]?.built ?? false)) return double.nan;
     // Lo mismo que [_ground] al lado del viajero sin enterrar: la misma
     // clave de caché vale para los dos.
     final from = feet + 0.35;
@@ -3227,7 +3247,7 @@ class DigController {
   /// antes).
   vm.Vector3? _push(vm.Vector3 center, double radius) {
     final o = _ops;
-    if (o == null || o.isEmpty || _chunks.isEmpty) return null;
+    if (o == null || (!_v3 && (o.isEmpty || _chunks.isEmpty))) return null;
     if (!_underground(center)) return null;
     var near = _inCaveLayer(center);
     for (final op in near ? const <DigOp>[] : _desiredOps()) {
