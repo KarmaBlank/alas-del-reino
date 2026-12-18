@@ -111,6 +111,18 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   ::MSG msg;
   while (::GetMessage(&msg, nullptr, 0, 0)) {
+    // Autorrepetición de Windows (bit 30: la tecla ya estaba abajo): con
+    // FPS bajos, ~30 eventos por segundo por tecla mantenida llenaban la
+    // cola de Flutter y las teclas llegaban segundos tarde (`ui.md`
+    // §13.8.1). El juego lee lo mantenido del estado real; solo se dejan
+    // repetir las de editar texto.
+    if ((msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN) &&
+        (msg.lParam & (1 << 30)) != 0 && msg.wParam != VK_BACK &&
+        msg.wParam != VK_DELETE && msg.wParam != VK_LEFT &&
+        msg.wParam != VK_RIGHT && msg.wParam != VK_UP &&
+        msg.wParam != VK_DOWN) {
+      continue;
+    }
     ::TranslateMessage(&msg);
     ::DispatchMessage(&msg);
   }

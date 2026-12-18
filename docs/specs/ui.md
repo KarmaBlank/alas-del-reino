@@ -500,6 +500,13 @@ mouse se lee directo de Windows y por eso no tenía el problema.
   tarde con FPS muy bajos. El movimiento y lo que se mantiene apretado ya
   no.
 
+- **Sin autorrepetición** (2026-12-18): el bucle de mensajes del runner
+  descarta los `WM_KEYDOWN` repetidos (bit 30), salvo Retroceso, Supr y
+  flechas, que se usan para editar texto. Así una tecla mantenida no
+  llena la cola.
+- **C (agacharse/deslizarse) y H (vincularse)** también se leen del estado
+  real cada cuadro; por eventos, con FPS bajos, el deslizamiento fallaba.
+
 ### 13.9 Ocultar el HUD (F10) — 2026-12-17
 
 - **F10** muestra u oculta el HUD, siempre. Las herramientas de

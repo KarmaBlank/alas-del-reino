@@ -893,6 +893,28 @@ class _WorldPageState extends State<WorldPage> {
     }
   }
 
+  /// C (agacharse, deslizarse) y H (vincularse) se mantienen: en Windows
+  /// se leen cada cuadro del estado real (`ui.md` §13.8.1). Por eventos,
+  /// con FPS bajos llegaban tarde y el deslizamiento fallaba. No en las
+  /// pruebas (sus guiones los ponen a mano) ni escribiendo en un campo.
+  bool get _holdsPolled => HeldKeys.latch.poll != null && !TestMode.on;
+  bool _bondPolled = false;
+
+  void _pollHolds() {
+    if (!_holdsPolled) return;
+    final free = !_showStart &&
+        !_menu.open &&
+        !_map.isOpen.value &&
+        TypingGuard.typingIn(except: _focus) == null;
+    _game.crouchHeld =
+        free && HeldKeys.isPressed(LogicalKeyboardKey.keyC);
+    final bond = free && HeldKeys.isPressed(LogicalKeyboardKey.keyH);
+    if (bond != _bondPolled) {
+      _bondPolled = bond;
+      _creatures.setBondHeld(bond);
+    }
+  }
+
   /// Con el mouse capturado en Windows, el izquierdo va por [_pollLeft].
   bool get _leftPolled => _mouse.available && _mouse.captured;
 
@@ -1439,10 +1461,13 @@ class _WorldPageState extends State<WorldPage> {
         event.logicalKey == LogicalKeyboardKey.keyV) {
       return KeyEventResult.handled;
     }
-    // H se mantiene para vincularse (`criaturas.md` §6.3).
+    // H se mantiene para vincularse (`criaturas.md` §6.3). Leída de
+    // Windows, la mantiene [_pollHolds] (sin la cola de eventos).
     if (event.logicalKey == LogicalKeyboardKey.keyH && !_showStart) {
-      if (event is KeyDownEvent) _creatures.setBondHeld(true);
-      if (event is KeyUpEvent) _creatures.setBondHeld(false);
+      if (!_holdsPolled) {
+        if (event is KeyDownEvent) _creatures.setBondHeld(true);
+        if (event is KeyUpEvent) _creatures.setBondHeld(false);
+      }
       return KeyEventResult.handled;
     }
     // V: un toque saca o guarda; mantenida, la rueda (`criaturas.md` §7.4).
@@ -1451,10 +1476,13 @@ class _WorldPageState extends State<WorldPage> {
       if (event is KeyUpEvent) _creatures.releaseCompanionKey();
       return KeyEventResult.handled;
     }
-    // C se mantiene para agacharse (`primera_persona.md` §10).
+    // C se mantiene para agacharse y deslizarse (`primera_persona.md`
+    // §10). Leída de Windows, la mantiene [_pollHolds].
     if (event.logicalKey == LogicalKeyboardKey.keyC && !_showStart) {
-      if (event is KeyDownEvent) _game.crouchHeld = true;
-      if (event is KeyUpEvent) _game.crouchHeld = false;
+      if (!_holdsPolled) {
+        if (event is KeyDownEvent) _game.crouchHeld = true;
+        if (event is KeyUpEvent) _game.crouchHeld = false;
+      }
       return KeyEventResult.handled;
     }
     // E se suelta: termina lo que se mantenía (arrancar, desarmar).
@@ -2094,6 +2122,7 @@ class _WorldPageState extends State<WorldPage> {
                         if (!away) {
                           _pollRight(mode);
                           _pollLeft(mode);
+                          _pollHolds();
                         }
                         final (px, py) = away
                             ? (0.0, 0.0)
