@@ -163,6 +163,9 @@ class CompanionWheel {
 
   /// V se soltó.
   WheelRelease release() {
+    // Sin [press] no hubo toque: una subida perdida o atrasada (con V
+    // usada por la obra) no saca ni guarda a nadie.
+    if (_held < 0 && !_open) return const WheelCancel();
     final wasOpen = _open;
     final sel = _selected;
     _held = -1;

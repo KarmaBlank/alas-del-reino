@@ -70,4 +70,12 @@ void main() {
       expect(CompanionWheel.slotAt(10, 10, 4), isNull);
     });
   });
+
+  test('soltar V sin haberla apretado (la usó la obra) no saca a nadie', () {
+    final w = CompanionWheel();
+    expect(w.release(), isA<WheelCancel>());
+    w.press();
+    expect(w.release(), isA<WheelTap>(), reason: 'un toque de verdad sí');
+    expect(w.release(), isA<WheelCancel>(), reason: 'la subida repetida no');
+  });
 }
