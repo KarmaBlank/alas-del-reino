@@ -16,7 +16,7 @@ orquestador, para «probar más fácil».
   desarrollo: prendelas en Ajustes» (3 s).
 - **F10 es siempre el HUD** (2026-12-17). Antes, con el ajuste prendido,
   F10 abría el panel y el HUD pasaba a Mayús+F10; el dueño escondió el HUD
-  sin querer y no encontraba la barra. Ver `ui.md` §13.8.
+  sin querer y no encontraba la barra. Ver `ui.md` §13.9.
 - **Como invitado en una sala no está disponible**: no se abre y, al entrar
   como invitado, se apaga todo.
 - El código está en `devtools/domain/dev_tools.dart` (estado y categorías)

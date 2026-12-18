@@ -234,6 +234,41 @@ void main() {
       expect(worst, lessThan(0.15));
     });
 
+    // `criaturas.md` §5.2.4 (0.5.4: «se van teletransportando paso a
+    // paso»): arranca mirando al jugador y huye hacia atrás a 5 u/s.
+    for (final k in [..._kinds, ..._birds]) {
+      test('${k.name} huye corriendo de frente, sin saltos', () {
+        final b = _body(k);
+        final a = FaunaInput(1, k);
+        final away = Vector3(0, 0, -1);
+        var snaps = 0;
+        var top = 0.0;
+        var before = b.center.clone();
+        for (var i = 0; i < 240; i++) {
+          final t = i / 60;
+          final speed = math.min(5.0, 5 * t / 0.25);
+          a
+            ..heading.setFrom(away)
+            ..speed = speed
+            ..position.setFrom(away * (5 * math.max(0, t - 0.12)));
+          FaunaBridge.drive(a, b);
+          b.step(1 / 60);
+          final c = b.center..y = 0;
+          final jump = c.distanceTo(before..y = 0);
+          if (jump > 0.5) snaps++;
+          before = c.clone();
+          if (i > 120) {
+            top = math.max(top, b.velocity.length);
+            // De frente: el cuerpo mira hacia donde corre.
+            expect(b.forward.dot(away), greaterThan(0.8),
+                reason: 'cuadro $i');
+          }
+        }
+        expect(snaps, lessThanOrEqualTo(1), reason: 'saltos del cuerpo');
+        expect(top, greaterThan(3.5), reason: 'nunca llega a correr');
+      });
+    }
+
     test('come, duerme y al morir cae de lado', () {
       expect(
         FaunaBridge.gestureOf(dead: false, sleep: 0, speed: 0, headDown: 1),

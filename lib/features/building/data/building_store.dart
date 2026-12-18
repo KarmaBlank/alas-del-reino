@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import '../../../core/save/save_paths.dart';
+import '../domain/build_state.dart';
 
 /// Guardado de la fase 9 (`construccion.md` §12), en
 /// `%APPDATA%\alas_del_reino\`:
@@ -52,8 +53,36 @@ class BuildingStore {
     } catch (_) {}
   }
 
-  Map<String, Object?>? loadWorld(int seed) =>
-      _read(['mundos', '$seed', 'bases.json']);
+  /// El mundo guardado. Si es de antes de v3 (`construccion_v3.md` §9:
+  /// la migración devuelve los bloques y cambia cimientos), primero lo
+  /// copia a `bases.json.pre_v3.bak` junto al original, una sola vez.
+  Map<String, Object?>? loadWorld(int seed) {
+    final parts = ['mundos', '$seed', 'bases.json'];
+    final d = _read(parts);
+    if (d != null && needsBackup(d)) backupPreV3(seed);
+    return d;
+  }
+
+  /// Si [d] se migra al cargarlo (formato de antes de v3).
+  static bool needsBackup(Map<String, Object?> d) {
+    final v = d['v'];
+    return (v is num ? v.toInt() : 0) < BuildState.formatVersion;
+  }
+
+  /// Copia `bases.json` a `bases.json.pre_v3.bak` (sin pisar una copia
+  /// que ya esté). Devuelve el archivo de respaldo, o null si no se pudo.
+  File? backupPreV3(int seed) {
+    try {
+      final f = _file(['mundos', '$seed', 'bases.json']);
+      if (f == null || !f.existsSync()) return null;
+      final bak = File('${f.path}.pre_v3.bak');
+      if (!bak.existsSync()) f.copySync(bak.path);
+      return bak;
+    } catch (_) {
+      return null;
+    }
+  }
+
   void saveWorld(int seed, Map<String, Object?> data) =>
       _write(['mundos', '$seed', 'bases.json'], data);
 

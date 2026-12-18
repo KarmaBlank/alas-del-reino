@@ -2,7 +2,7 @@ import 'package:alas_del_reino/features/world/presentation/key_notice.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-// ui.md §13.8: el aviso de abajo al ocultar el HUD con F10.
+// ui.md §13.9: el aviso de abajo al ocultar el HUD con F10.
 void main() {
   testWidgets('el aviso se ve, se desvanece y desaparece', (tester) async {
     final c = KeyNoticeController();

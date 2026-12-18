@@ -39,6 +39,7 @@ import '../../stations/domain/tool_tiers.dart';
 import '../../weather/presentation/shelter_uniforms.dart';
 import '../../world/presentation/world_game.dart';
 import '../data/cave_v3_switch.dart';
+import '../data/dig_workers.dart';
 import '../data/cavern_meshes.dart';
 import '../data/dig_base.dart';
 import '../data/dig_cave_job.dart';
@@ -56,10 +57,12 @@ import '../domain/dig_ores.dart';
 import '../domain/voxel_grid.dart';
 import 'cavern_view.dart';
 
+part 'cave_mouths_photo_run.dart';
 part 'cave_network_photo_run.dart';
 part 'cave_v2_photo_run.dart';
 part 'cavern_photo_run.dart';
 part 'dig_probe_run.dart';
+part 'hole_camera_photo_run.dart';
 
 /// Lo que devuelve [DigController.raycast]: el punto de la superficie que
 /// miras y si es suelo de agua.
@@ -176,6 +179,8 @@ class DigController {
   _CavernPhotoRun? _cavePhoto;
   _NetworkPhotoRun? _netPhoto;
   _CaveV2PhotoRun? _v2Photo;
+  _MouthsPhotoRun? _mouthsPhoto;
+  _HolePhotoRun? _holePhoto;
   _DigProbeRun? _probeRun;
 
   /// Para la prueba: fundar una base en un punto (su id) y arar la huerta
@@ -302,7 +307,13 @@ class DigController {
     if (autoDig) _autoDigTick(dt);
     if (cavePhotoDir != null) {
       // Con ALAS_FOTO_RED=1, las fotos de la red de cuevas (§16).
-      if (_CaveV2PhotoRun.wanted) {
+      if (_HolePhotoRun.wanted) {
+        // Con ALAS_FOTO_HOYO=1, la cámara dentro de un hoyo (§6).
+        (_holePhoto ??= _HolePhotoRun(this)).tick(dt);
+      } else if (_MouthsPhotoRun.wanted) {
+        // Con ALAS_FOTO_BOCAS=1, bocas y barrancos de lejos (§13.10).
+        (_mouthsPhoto ??= _MouthsPhotoRun(this)).tick(dt);
+      } else if (_CaveV2PhotoRun.wanted) {
         // Con ALAS_FOTO_V2=1, las cuevas de ruido (`cuevas_v2.md` §12).
         (_v2Photo ??= _CaveV2PhotoRun(this)).tick(dt);
       } else if (_NetworkPhotoRun.wanted) {
@@ -583,7 +594,7 @@ class DigController {
     final seed = _seed;
     for (final r in DigCaves.regionsNear(_me, netPrefetch)) {
       if (w.hasNetwork(r) || !_netPending.add(r)) continue;
-      compute(buildCaveNetwork, (config: config, region: r)).then((net) {
+      DigWorkers.instance.run(buildCaveNetwork, (config: config, region: r)).then((net) {
         _netPending.remove(r);
         if (seed != _seed || _field?.v3 != w) return;
         w.adopt(r, net);
@@ -1444,12 +1455,22 @@ class DigController {
 
   // ── Cuevas (§13) ──────────────────────────────────────────────────
 
-  /// Se arman las cuevas de las regiones a menos de esto (u).
-  static const caveRange = 200.0;
+  /// Se arman las cuevas de las regiones a menos de esto (u): más que
+  /// [openDrawRange], así las bocas y barrancos ya están al acercarse.
+  static const caveRange = 280.0;
 
   /// Las esferas enterradas de una cueva se mallan a menos de esto (u);
-  /// las de la boca, a [_drawRange] (se ven desde afuera).
+  /// las de la boca, a [openDrawRange] (se ven desde afuera).
   static const caveDrawRange = 40.0;
+
+  /// Las bocas (`window`) y lo de las cuevas que llega al suelo (barrancos)
+  /// se mallan a menos de esto y se sueltan a [openDropRange] (u): a 90 u
+  /// no se veían ni desde el ave, y el dueño no encontraba ninguna
+  /// (`cuevas_v2.md` §13.10). `ALAS_BOCAS_CERCA=1`: como antes (90 y
+  /// 120 u), para comparar.
+  static final openDrawRange = _bocasCerca ? 90.0 : 220.0;
+  static final openDropRange = _bocasCerca ? 120.0 : 250.0;
+  static final _bocasCerca = Platform.environment['ALAS_BOCAS_CERCA'] == '1';
 
   /// Región → su cueva (null: no tiene). Se arman en un isolate.
   final Map<(int, int, int), DigCave?> _caves = {};
@@ -1485,7 +1506,7 @@ class DigController {
     }
     _cavesBuilding = true;
     final DigCaveJob job = (config: config, seed: seed, regions: missing);
-    compute(buildDigCaves, job).then((caves) {
+    DigWorkers.instance.run(buildDigCaves, job).then((caves) {
       _cavesBuilding = false;
       if (seed != _seed) return;
       for (var i = 0; i < missing.length; i++) {
@@ -1716,7 +1737,11 @@ class DigController {
     for (final e in _secs.entries) {
       final sec = e.value;
       final node = sec.node;
-      if (node == null || sec.inBatch) continue;
+      // Las de un lote que todavía no se armó (espera [batchSettle] s
+      // quieto) siguen en la escena: también se recortan. Antes se
+      // saltaban, y volando, sin ningún lote armado, se dibujaban todas
+      // (89 draws de picado donde se veían 26).
+      if (node == null || node.parent == null) continue;
       final c = sec.center ??= _sectionCenter(e.key);
       // Por el cono, todas (sin sombra, `cuevas_v2.md` §13.6).
       final show = visible(c, reach, true) &&
@@ -1856,8 +1881,11 @@ class DigController {
   }
 
   /// Hasta dónde se malla [op]: las cuevas enterradas, de cerca.
-  double _rangeOf(DigOp op) =>
-      ops.isNatural(op) && !ops.isOpen(op) ? caveDrawRange : _drawRange;
+  double _rangeOf(DigOp op) => !ops.isNatural(op)
+      ? _drawRange
+      : ops.isOpen(op) || op.kind == DigOpKind.window
+          ? openDrawRange
+          : caveDrawRange;
 
   // ── Trozos re-mallados (§5) ────────────────────────────────────────
 
@@ -1900,17 +1928,28 @@ class DigController {
   static const lodFar = 40.0, lodNear = 24.0;
   static const lodHold = 2.0;
 
+  /// Desde dónde van a cuarta resolución (puntos cada 0,6 u, 16 veces
+  /// menos triángulos que la entera) y hasta dónde vuelven a media: las
+  /// bocas y barrancos se mallan hasta [openDrawRange] y de lejos el
+  /// detalle fino no se ve (`cuevas_v2.md` §13.10). `ALAS_LOD4=0` lo apaga
+  /// (para comparar).
+  static final lodFar4 =
+      Platform.environment['ALAS_LOD4'] == '0' ? double.infinity : 90.0;
+  static const lodNear4 = 80.0;
+
   /// Cambia la resolución de las secciones de picado de las cuevas
   /// generadas según la distancia (2 veces por segundo); las que cambian se
   /// re-mallan en el lugar, y sus vecinas de media, con faldón.
   int _lodFor(int key, _Section sec, vm.Vector3 me) {
     if (!_allNatural(VoxelGrid.chunkOfSection(key))) return 1;
     final d = (sec.center ??= _sectionCenter(key)).distanceTo(me);
-    return d > lodFar
-        ? 2
-        : d < lodNear
-            ? 1
-            : sec.lod;
+    if (d < lodNear) return 1;
+    if (d > lodFar4) return 4;
+    if (d > lodFar && d < lodNear4) return 2;
+    // En las franjas de margen sigue como estaba (entera o media de
+    // 24 a 40 u, media o cuarta de 80 a 90 u).
+    if (d <= lodFar) return sec.lod == 4 ? 2 : sec.lod;
+    return sec.lod == 1 ? 2 : sec.lod;
   }
 
   void _updateLod() {
@@ -1930,16 +1969,17 @@ class DigController {
         if (_clock - since < lodHold) continue;
       }
       sec.lodSince = null;
+      final finer = want < sec.lod;
       sec.lod = want;
       if (sec.built) applyLaps['#lod'] = (applyLaps['#lod'] ?? 0) + 1;
       if (!sec.built && !sec.building) continue;
       sec.mark();
       // Solo al volver a entera las vecinas de media necesitan faldón (al
       // pasar a media, el que tenían queda adentro y no se ve).
-      if (want == 1) {
+      if (finer) {
         for (final nk in _neighborKeys(e.key)) {
           final ns = _secs[nk];
-          if (ns != null && ns.built && ns.stride == 2) ns.mark();
+          if (ns != null && ns.built && ns.stride > want) ns.mark();
         }
       }
     }
@@ -2016,7 +2056,7 @@ class DigController {
           if (!n.built) continue;
           for (final nk2 in _neighborKeys(nk)) {
             final ns = _secs[nk2];
-            if (ns != null && ns.built && ns.stride == 2) ns.mark();
+            if (ns != null && ns.built && ns.stride > 1) ns.mark();
           }
         }
       }
@@ -2074,7 +2114,10 @@ class DigController {
     // cercanas (sin ordenar todas: pueden ser cientos).
     final terrain = game.terrain, config = game.config;
     if (terrain == null || config == null || _building >= 2) return;
-    final me = _me;
+    // Primero las de adelante: la distancia se mide desde donde estará el
+    // viajero en [leadTime] s (volando a 25 u/s bajo tierra, las de atrás
+    // se llevaban la mitad de los trabajos).
+    final me = _ahead();
     const batch = 6;
     final pick = <MapEntry<int, _Section>>[];
     final dist = <double>[];
@@ -2117,7 +2160,7 @@ class DigController {
       if (!e.value.built && _strideOf(e.key, e.value) == 1) {
         for (final nk in _neighborKeys(e.key)) {
           final ns = _secs[nk];
-          if (ns != null && ns.built && ns.stride == 2 && !ns.building) {
+          if (ns != null && ns.built && ns.stride > 1 && !ns.building) {
             ns.mark();
           }
         }
@@ -2140,11 +2183,11 @@ class DigController {
             ],
             cave: _hasCave(VoxelGrid.chunkOfSection(e.key)),
             stride: e.value.stride = _strideOf(e.key, e.value),
-            skirt: e.value.stride == 2 ? _skirtOf(e.key) : 0,
+            skirt: e.value.stride > 1 ? _skirtOf(e.key, e.value.stride) : 0,
           ),
       ],
     );
-    compute(buildDigChunks, job).then((meshes) {
+    DigWorkers.instance.run(buildDigChunks, job).then((meshes) {
       _building--;
       if (seed != _seed) return;
       for (final m in meshes) {
@@ -2200,8 +2243,8 @@ class DigController {
       final c = _caves[r];
       if (c == null) continue;
       for (final op in c.ops) {
-        if (!within(op, _drawRange)) continue;
-        if (!within(op, caveDrawRange) && !c.open.contains(op)) continue;
+        final open = op.kind == DigOpKind.window || c.open.contains(op);
+        if (!within(op, open ? openDrawRange : caveDrawRange)) continue;
         // Las cuevas no cambian: sin margen de vecinos (§13).
         want.addAll(_shownCache[op] ??= ops.touched(op));
       }
@@ -2217,23 +2260,30 @@ class DigController {
     // Una red de cuevas son ~700 esferas por región (§16): con 8192 el
     // caché se vaciaba a cada rato.
     if (_shownCache.length > 32768) _shownCache.clear();
+    // Una vez: [DigOps.chunks] arma el conjunto entero en cada llamada
+    // (con la red, ~6000 trozos por cada trozo mostrado: 50–80 ms).
+    final withOps = ops.chunks;
+    // Lo que se queda: lo deseado y lo que todavía no se suelta por
+    // distancia. Las esquinas en L se rellenan sobre ese conjunto y no al
+    // revés: si un trozo se quedaba por ser la diagonal de otros, un
+    // bloque de 2 × 2 se sostenía a sí mismo para siempre (los trozos se
+    // juntaban al volar sobre las cuevas: 6,5 GB a los 30 min).
+    final keep = keepChunks(want, _chunks.keys, (k) {
+      if (!withOps.contains(k)) return false;
+      final dist = (_chunks[k]!.center ??= _chunkCenter(k)).distanceTo(me);
+      return dist < caveDrawRange + 15 ||
+          (!_onlyBuried(k) &&
+              (dist < _dropRange ||
+                  (dist < openDropRange && _allNatural(k))));
+    });
     var changed = false;
-    for (final k in want) {
+    for (final k in keep) {
       if (_chunks.containsKey(k)) continue;
       _chunks[k] = _Chunk();
       changed = true;
     }
-    // Una vez: [DigOps.chunks] arma el conjunto entero en cada llamada
-    // (con la red, ~6000 trozos por cada trozo mostrado: 50–80 ms).
-    final withOps = ops.chunks;
     for (final k in _chunks.keys.toList()) {
-      if (want.contains(k)) continue;
-      final dist = (_chunks[k]!.center ??= _chunkCenter(k)).distanceTo(me);
-      if (dist < _dropRange &&
-          withOps.contains(k) &&
-          (dist < caveDrawRange + 15 || !_onlyBuried(k))) {
-        continue;
-      }
+      if (keep.contains(k)) continue;
       final c = _chunks.remove(k)!;
       for (final key in c.secs) {
         final sec = _secs[key];
@@ -2276,14 +2326,48 @@ class DigController {
   double _caveSecsAt = -10;
   vm.Vector3? _caveSecsFrom;
 
-  /// Dónde cargar cuevas: el viajero si está bajo tierra.
+  /// Dónde cargar cuevas: si el viajero está bajo tierra, adelante de él
+  /// ([_ahead]; el disco de [caveSecRange] u igual lo cubre).
   vm.Vector3? _caveAnchor() {
     final me = _me;
     final len = me.length;
     if (len < 1) return null;
     final g = _baseAtDir(me / len);
     if (g - len < caveSecDepth) return null;
-    return me;
+    return _ahead();
+  }
+
+  /// Velocidad del viajero (u/s), suavizada, para cargar adelante.
+  final vm.Vector3 _vel = vm.Vector3.zero();
+  vm.Vector3? _velFrom;
+  double _velAt = 0;
+
+  /// Cuánto se adelanta la carga (s) y hasta dónde (u).
+  static const leadTime = 0.6, leadMax = 18.0;
+
+  /// Donde estará el viajero en [leadTime] s (a lo sumo [leadMax] u).
+  vm.Vector3 _ahead() {
+    final me = _me;
+    final from = _velFrom;
+    final dt = _clock - _velAt;
+    if (from == null || dt > 1) {
+      _velFrom = me.clone();
+      _velAt = _clock;
+      _vel.setZero();
+    } else if (dt >= 0.1) {
+      final v = (me - from) / dt;
+      // Un salto (reaparecer, teletransporte) no es velocidad.
+      if (v.length > 200) v.setZero();
+      _vel
+        ..scale(0.5)
+        ..add(v * 0.5);
+      _velFrom = me.clone();
+      _velAt = _clock;
+    }
+    final lead = _vel * leadTime;
+    final l = lead.length;
+    if (l > leadMax) lead.scale(leadMax / l);
+    return me + lead;
   }
 
   void _updateCaveSecs() {
@@ -2302,7 +2386,10 @@ class DigController {
     _caveSecsAt = _clock;
     _caveSecsFrom = anchor?.clone();
     final want = <int>{};
-    final unknown = <int>[];
+    // Las de ocupación desconocida, con su distancia² aproximada al
+    // ancla (del disco y la altura de la sección): calcular el centro de
+    // cada una para ordenarlas costaba ms volando, con miles sin saber.
+    final unknown = <int, double>{};
     if (anchor != null) {
       final len = anchor.length;
       final up = anchor / len;
@@ -2319,6 +2406,7 @@ class DigController {
       final band =
           hi <= lo ? const <int>[] : sectionsBetween(_radius, lo, hi).toList();
       const step = 2.0;
+      const secH = VoxelGrid.sectionLayers * VoxelGrid.layer;
       const n = caveSecRange ~/ step;
       for (var a = -n; a <= n; a++) {
         for (var b = -n; b <= n; b++) {
@@ -2327,11 +2415,13 @@ class DigController {
           final f = VoxelGrid.faceUv(d);
           final k = VoxelGrid.chunkAtUv(f.face, f.u, f.v);
           if (!seen.add(k)) continue;
+          final flat = (a * a + b * b) * step * step;
           for (final s in band) {
             final key = VoxelGrid.sectionKey(k, s);
             final o = _occ[key];
             if (o == null) {
-              unknown.add(key);
+              final dh = _radius + (s + 0.5) * secH - len;
+              unknown[key] = flat + dh * dh;
             } else if (o) {
               want.add(key);
             }
@@ -2359,13 +2449,13 @@ class DigController {
       _maybeDrop(e.key, sec);
     }
     if (unknown.isNotEmpty && !_occBusy) {
-      // La distancia de cada una, una sola vez (el centro cuesta).
-      final d = {for (final k in unknown) k: _sectionCenter(k).distanceToSquared(me)};
-      unknown.sort((x, y) => d[x]!.compareTo(d[y]!));
-      final ask = unknown.take(600).toList();
+      final ask = (unknown.keys.toList()
+            ..sort((x, y) => unknown[x]!.compareTo(unknown[y]!)))
+          .take(600)
+          .toList();
       _occBusy = true;
       final seed = _seed;
-      compute(caveOccupancy, (config: config, keys: ask)).then((r) {
+      DigWorkers.instance.run(caveOccupancy, (config: config, keys: ask)).then((r) {
         _occBusy = false;
         if (seed != _seed) return;
         for (var i = 0; i < ask.length; i++) {
@@ -2417,9 +2507,9 @@ class DigController {
     ];
   }
 
-  /// Los lados de [key] (de media resolución) donde la vecina es de
-  /// resolución entera: ahí va el faldón (`cuevas_v2.md` §5).
-  int _skirtOf(int key) {
+  /// Los lados de [key] (de media o cuarta resolución, [stride]) donde la
+  /// vecina es de resolución más fina: ahí va el faldón (`cuevas_v2.md` §5).
+  int _skirtOf(int key, int stride) {
     const sides = [
       DigSides.lowI,
       DigSides.highI,
@@ -2433,7 +2523,7 @@ class DigController {
       final near = _neighborKeys(key, touches: side);
       if (near.isEmpty) continue;
       final ns = _secs[near.first];
-      if (ns != null && _strideOf(near.first, ns) == 1) skirt |= side;
+      if (ns != null && _strideOf(near.first, ns) < stride) skirt |= side;
     }
     return skirt;
   }
@@ -2481,6 +2571,51 @@ class DigController {
   bool _allNatural(int k) {
     _opsOf(k);
     return _allNaturalCache[k] ??= _opsOf(k).every(ops.isNatural);
+  }
+
+  /// Los trozos que se quedan: los de [want], los de [current] que
+  /// todavía no se sueltan ([held]: por distancia) y las diagonales de las
+  /// esquinas en L de ese conjunto ([fillCorners]). En una esquina en L
+  /// (un trozo con sus dos vecinos de lado re-mallados y la diagonal no)
+  /// ningún trozo lleva sus vértices a la línea del borde y quedaba una
+  /// rendija hasta el parche hundido (`picar.md` §5). El relleno sale del
+  /// conjunto y nunca lo sostiene: un trozo no se queda por ser diagonal
+  /// de otros que solo se quedan por él.
+  static Set<int> keepChunks(
+      Set<int> want, Iterable<int> current, bool Function(int) held) {
+    final keep = {...want};
+    for (final k in current) {
+      if (!keep.contains(k) && held(k)) keep.add(k);
+    }
+    fillCorners(keep);
+    return keep;
+  }
+
+  /// Agrega a [chunks] las diagonales de sus esquinas en L ([needsFill])
+  /// hasta que no quede ninguna. Devuelve si agregó alguna.
+  static bool fillCorners(Set<int> chunks) {
+    var added = false;
+    var grew = true;
+    while (grew) {
+      grew = false;
+      for (final k in chunks.toList()) {
+        final face = VoxelGrid.faceOfChunk(k);
+        final a = VoxelGrid.ciOf(k), b = VoxelGrid.cjOf(k);
+        const last = VoxelGrid.chunks - 1;
+        for (final (da, db) in const [(1, 1), (1, -1), (-1, 1), (-1, -1)]) {
+          final x = a + da, y = b + db;
+          if (x < 0 || y < 0 || x > last || y > last) continue;
+          final d = VoxelGrid.chunkKey(face, x, y);
+          if (chunks.contains(d)) continue;
+          if (chunks.contains(VoxelGrid.chunkKey(face, x, b)) &&
+              chunks.contains(VoxelGrid.chunkKey(face, a, y))) {
+            chunks.add(d);
+            grew = added = true;
+          }
+        }
+      }
+    }
+    return added;
   }
 
   /// Los vecinos re-mallados de [k] (misma cara), en bits de [DigSides].
@@ -2871,6 +3006,18 @@ class DigController {
 
   final Set<(int, int, int, int)> _urgentBatches = {};
 
+  /// Los lotes de las secciones de cueva que esperan malla (por mallar o
+  /// mallándose).
+  Set<(int, int, int, int)> _pendingBatches() {
+    final out = <(int, int, int, int)>{};
+    for (final e in _secs.entries) {
+      final c = e.value;
+      if (!(c.stale || c.building) || !(c.byCave || c.byOps)) continue;
+      out.add(c.batchKey ?? _batchOf(e.key, c));
+    }
+    return out;
+  }
+
   /// Lotes deshechos por el picado (para medir).
   int lotesDeshechos = 0;
 
@@ -2917,10 +3064,21 @@ class DigController {
       _culledCount = -1;
     }
     _urgentBatches.clear();
+    // Los lotes con secciones por mallar o mallándose (una vez por
+    // llamada, solo si hace falta).
+    Set<(int, int, int, int)>? pending;
     for (final bk in _dirtyBatches.toList()) {
       final quiet = _batchQuietAt[bk];
       if (quiet != null) {
-        if (_clock < quiet) continue;
+        if (_clock < quiet) {
+          // Volando, las secciones entran de a una y la espera de
+          // [batchSettle] se renovaba sin fin: ningún lote se armaba y
+          // se dibujaban 50–90 sueltas. Si ya no le falta ninguna, se
+          // arma ahora (la de 4 s del picado del jugador, no).
+          if (quiet - _clock > batchSettle) continue;
+          pending ??= _pendingBatches();
+          if (pending.contains(bk)) continue;
+        }
         _batchQuietAt.remove(bk);
       }
       // A lo sumo [batchesPerFrame], y el segundo solo si el primero costó

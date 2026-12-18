@@ -864,6 +864,14 @@ FPS y memoria medidos, commit en la rama `obra-v3`.
        tablas**.
      - El encuadre de los planos pide además que las esquinas de la
        huella del lado del ojo se vean.
+   - **Corridas 17 a 20:** los tirones se cazaron con el desglose del
+     cuadro peor (§10, «Sin tirones»). En la 20 (feb493d), las 12 vistas
+     dieron el peor cuadro entre 18 y 25,5 ms y 60 FPS: construcción v3
+     cerrada en el juego.
+   - **Respaldo antes de migrar (§9):** `BuildingStore.loadWorld` copia
+     un `bases.json` de antes de v3 (`v` < 3 o sin `v`) a
+     `bases.json.pre_v3.bak`, junto al original y antes de que
+     `loadJson` lo migre. No pisa un respaldo que ya esté.
    - **16.ª corrida (cf41d51):** 12 de 12 arman; 58–60 FPS de media con
      11 obras y 605 piezas, pero con tirones al armar (→ «Sin tirones»,
      §10). Hobbit y cabaña bien. La de ladrillo se vio de costado, del

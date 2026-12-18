@@ -45,7 +45,7 @@ CaveSurface caveSurfaceOf(PlanetConfig config) {
       hit.field.sea == config.radius) {
     return hit;
   }
-  final base = DigBase.of(config);
+  final base = DigBase.shared(config);
   final sea = config.radius;
   return _surface = CaveSurface(config.seed, caveFieldOf(config, base),
       (d) {
@@ -64,7 +64,7 @@ typedef CaveNetworkJob = ({PlanetConfig config, (int, int, int) region});
 /// Arma la red de la región del pedido (para `compute`): la misma que
 /// armaría el hilo del juego, porque todo sale de la semilla y del suelo.
 CaveNetwork buildCaveNetwork(CaveNetworkJob job) {
-  final base = DigBase.of(job.config);
+  final base = DigBase.shared(job.config);
   final sea = job.config.radius;
   return CaveNetwork(CaveGeology(job.config.seed, sea), job.region,
       (x, y, z) {

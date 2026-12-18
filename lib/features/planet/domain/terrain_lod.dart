@@ -112,6 +112,22 @@ class TerrainLod {
   /// Tamaño aproximado en el mundo de un parche de ese nivel.
   double worldSize(int level) => radius * (math.pi / 2) / (1 << level);
 
+  /// Celdas por lado de un parche de nivel [level] si los más finos
+  /// llevan [full] (`rendimiento.md` §7.3, 2026-12-17): los dos niveles
+  /// más finos (hasta ~300 u de la cámara al ras), enteros; el siguiente,
+  /// la mitad, y los demás, un cuarto. Lo de cerca no cambia, y la
+  /// geometría del terreno, que con las copias de GLES era ~1,7 GB de la
+  /// memoria, baja a ~40 %. La falda del borde crece con la celda, así
+  /// que tapa también la rendija entre parches de distinta resolución.
+  /// Con [rings] en false, todos enteros (para comparar).
+  int resolution(int level, int full, {bool rings = true}) {
+    if (!rings) return full;
+    final rank = maxLevel - level;
+    if (rank <= 1) return full;
+    if (rank == 2) return math.max(8, full ~/ 2);
+    return math.max(8, full ~/ 4);
+  }
+
   /// Las hojas del árbol vistas desde [camera]. [detail] multiplica el
   /// [splitFactor] (más de 1 = más detalle lejos, más parches).
   Set<PatchKey> leaves(Vector3 camera, {double detail = 1}) {

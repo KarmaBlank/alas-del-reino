@@ -331,8 +331,8 @@ cuidado de animación.
 - Cada región tiene una **fonotáctica**: el set de sílabas de su
   cultura.
 - El nombre de la especie sale de la semilla («Velkari», «Tomboa»).
-- Debajo va un descriptor por rol y forma: «montura de pradera, pelaje
-  denso».
+- Debajo va un descriptor por bioma, rasgo y rol: «de pradera, pelaje
+  denso · se monta» (o «· te acompaña», «· fauna»; 2026-12-15).
 - Nunca se usa el nombre de un animal real para una especie inventada.
 
 **El Códice por planeta.**
@@ -574,8 +574,10 @@ criaturas en negro; la foto de lado va a la altura del lomo):
   - a lo más un par de consonantes juntas;
   - nada de diptongo seguido de dos consonantes («Theithdei» no pasa).
 - Nunca el de un animal real (`RealAnimals`, listas en español e inglés).
-- Debajo, el descriptor por rol, bioma y rasgo: «montura de tundra,
-  pelaje denso».
+- Debajo, el descriptor por bioma, rasgo y rol: «de tundra, pelaje
+  denso · se monta». Para el jugador no hay «montura» ni «compañera»:
+  todas son **tus criaturas** (2026-12-15, dueño, `loop_criaturas.md`
+  §5.1).
 
 **El Códice del planeta** (`PlanetCodex`):
 - 143 especies (#001–#143), ordenadas por bioma:
@@ -617,8 +619,9 @@ venado, «dormido»). En modo clásico, los nombres de siempre.
 **Libro del Códice** (`PlanetCodex.sections`): nunca muestra una sección
 vacía.
 - En modo clásico, por familia y cultura, como siempre.
-- En un planeta generado, por bioma × rol, en el orden en que se arma:
-  «Pradera · monturas», «Pradera · compañeras»… «Bahía y mar · fauna».
+- En un planeta generado, primero por rol y después por bioma
+  (2026-12-15, dueño): «Se monta · Pradera», «Se monta · Bahía y mar»…
+  «No se monta · Pradera»… «Fauna · Bahía y mar».
 
 **Relleno del agua**: las acuáticas y las de patas que nadan suben el
 emisivo del cuerpo (0,03 → ~0,10, frío) con fundido de ~0,5 s.

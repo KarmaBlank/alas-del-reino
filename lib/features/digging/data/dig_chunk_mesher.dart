@@ -255,7 +255,7 @@ typedef DigChunkJob = ({
 
 /// Corre en un isolate: re-malla las secciones del trabajo.
 List<DigChunkMesh> buildDigChunks(DigChunkJob job) {
-  final base = DigBase.of(job.config);
+  final base = DigBase.shared(job.config);
   final field = job.caves ? caveFieldOf(job.config, base) : null;
   // Las secciones de un trabajo están juntas: sus cajas de luz se pisan
   // casi enteras. La densidad natural de cada celda, una vez por trabajo.
@@ -655,6 +655,10 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
   final openV = Uint8List(vc);
   // La mena que asoma en la pared (§13.4): ni el tono de roca la tapa.
   final oreV = Uint8List(vc);
+  // Cuánto bajo el suelo natural (u), si es pared de cueva y si es nieve
+  // (para oscurecer la boca por hondura y no dejarla blanca, §13.10).
+  final depthV = Float64List(vc);
+  final caveV = Uint8List(vc), snowV = Uint8List(vc);
   // Roca a cielo abierto (revisión v2.1): en una boca o un barranco de
   // las cuevas, hasta dónde baja el aire desde el cielo en cada columna
   // (el radio de la primera roca bajo el suelo natural). Lo que queda a
@@ -825,6 +829,12 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
       cb *= kb * openRockWarm.$3 * strata;
     }
     belowV[k] = inCave ? -1 : -above;
+    depthV[k] = -above;
+    if (inCave) caveV[k] = 1;
+    if (m0 == DigMaterial.snow ||
+        (m0 == DigMaterial.sod && DigRules.looks(g.color) == DigMaterial.snow)) {
+      snowV[k] = 1;
+    }
     if (open) openV[k] = 1;
     {
       final (sr, sg, sb) = DigRules.color(DigMaterial.stone, g.color);
@@ -874,12 +884,16 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
       // En una pendiente la superficie cruza varias capas en la misma
       // columna del borde: al llevarlas todas a la línea del borde y al
       // suelo, sus triángulos se doblan y miran hacia abajo (negros, y
-      // oscurecían las normales de alrededor). Esos no se emiten: debajo
-      // está el parche, a la misma altura. El borde queda lejos de lo
-      // picado (§5), así que ahí todo mira hacia arriba.
+      // oscurecían las normales de alrededor). Esos van dados vuelta, de
+      // cara al aire, y sin sumar a las normales: sin ellos quedaba una
+      // rendija junto al borde por donde se veía el parche hundido (el
+      // borde de un trozo es la normal del suelo natural igual).
       if (snappedV[tris[t]] + snappedV[tris[t + 1]] + snappedV[tris[t + 2]] >
               0 &&
           (fn.dot(out) <= 0 || fn.dot(x) <= 0)) {
+        if (fn.length2 > 1e-14) {
+          idx.addAll([tris[t], tris[t + 2], tris[t + 1]]);
+        }
         continue;
       }
       idx.addAll([tris[t], tris[t + 1], tris[t + 2]]);
@@ -958,19 +972,42 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
     // a más de 2 u bajo el suelo (barranco, boca, hoyo hondo) es piedra
     // tallada, no pasto ni tierra; el pasto queda en el borde de arriba.
     final below = belowV[k];
-    // Desde 2 u bajo el suelo (un hoyo del jugador sigue de su material).
-    if (below > 2) {
+    // Desde 2 u bajo el suelo (un hoyo del jugador sigue de su material);
+    // en una boca o un barranco de las cuevas, desde 0,3 u: el labio es
+    // de roca y se lee de lejos (§13.10).
+    final from = openV[k] == 1 || windowed ? rimFrom : 2.0;
+    if (below > from) {
       final w = world[k];
       final len = w.length;
       final slope = (v.x * w.x + v.y * w.y + v.z * w.z) / len;
       final t = (1 - ((slope - 0.6) / 0.2).clamp(0.0, 1.0)) *
-          ((below - 2) / 1.0).clamp(0.0, 1.0);
+          ((below - from) / 1.0).clamp(0.0, 1.0);
       if (t > 0 && oreV[k] == 0) {
         for (var c = 0; c < 3; c++) {
           col[k * 4 + c] += (rockV[k * 3 + c] - col[k * 4 + c]) * t;
         }
         // La de una boca o un barranco, roca al sol (`terrain.fmat`).
         if (t > 0.5) col[k * 4 + 3] = openV[k] == 1 ? openRockAlpha : 0.55;
+      }
+    }
+    // En una boca, la nieve (también la de la pared de cueva, que va con
+    // el material de la capa) pasa a roca aunque sea poco empinada: si no,
+    // la boca se leía como un cuenco blanco (§13.10).
+    if (windowed && snowV[k] == 1 && oreV[k] == 0 && depthV[k] > rimFrom) {
+      final t = ((depthV[k] - rimFrom) / 1.0).clamp(0.0, 1.0);
+      for (var c = 0; c < 3; c++) {
+        col[k * 4 + c] += (rockV[k * 3 + c] - col[k * 4 + c]) * t;
+      }
+      if (t > 0.5) col[k * 4 + 3] = openV[k] == 1 ? openRockAlpha : 0.55;
+    }
+    // Una entrada se oscurece hacia adentro, por la hondura bajo el suelo
+    // natural: de afuera se lee como boca negra, no como roca al sol
+    // (§13.10).
+    if (windowed && caveV[k] == 1 && oreV[k] == 0) {
+      final x = ((depthV[k] - mouthDarkFrom) / mouthDarkSpan).clamp(0.0, 1.0);
+      final dark = 1 - mouthDarkest * x * x * (3 - 2 * x);
+      for (var c = 0; c < 3; c++) {
+        col[k * 4 + c] *= dark;
       }
     }
   }
@@ -1312,6 +1349,15 @@ const caveRockShade = (0.7, 0.66, 0.6);
 /// 0,57: se funde con la de cueva (0,55) sin pasar por la piedra de la
 /// escenografía (0,6; con 0,66 salían vetas azules, `cuevas_v2.md` §13.5).
 const openRockAlpha = 0.57;
+
+/// Desde cuánto bajo el suelo natural (u) la pared empinada de una boca o
+/// un barranco de las cuevas es roca (`cuevas_v2.md` §13.10).
+const rimFrom = 0.3;
+
+/// La pared de una entrada se oscurece desde [mouthDarkFrom] u bajo el
+/// suelo natural, a lo largo de [mouthDarkSpan] u, hasta quedar en
+/// 1 − [mouthDarkest] de su color (§13.10).
+const mouthDarkFrom = 2.0, mouthDarkSpan = 10.0, mouthDarkest = 0.8;
 
 /// El tono cálido de esa roca (gris tibio, no el azul de la cueva).
 const openRockWarm = (1.06, 1.0, 0.9);

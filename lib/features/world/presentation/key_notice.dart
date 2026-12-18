@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Aviso chico centrado abajo (`ui.md` §13.8): «HUD oculto · F10 para
+/// Aviso chico centrado abajo (`ui.md` §13.9): «HUD oculto · F10 para
 /// mostrar» o «Herramientas de desarrollo: prendelas en Ajustes». Se ve
 /// [show] segundos y se desvanece en el último 0,4 s. Solo lo prende una
 /// tecla del jugador: las fotos (`--foto`) ocultan el HUD por código y no

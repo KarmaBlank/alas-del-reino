@@ -80,6 +80,116 @@ class PooledGeometry extends UnskinnedGeometry {
     return g;
   }
 
+  /// Una malla de vértices ya empacados en un formato propio de
+  /// [stride] bytes ([vertices]), con [layout] describiendo ese stream
+  /// (`rendimiento.md` §7.4: el vértice compacto del terreno). El primer
+  /// atributo debe ser `position` (float32x3 en 0): las sombras y la
+  /// profundidad leen solo eso.
+  ///
+  /// [indices] van en el mismo buffer del pool; con [sharedIndices] (un
+  /// buffer que vive siempre, el mismo para muchas mallas), no.
+  static PooledGeometry buildPacked({
+    required Float32List vertices,
+    required int stride,
+    required VertexBufferDescriptor layout,
+    Uint32List? indices,
+    gpu.BufferView? sharedIndices,
+    gpu.IndexType sharedType = gpu.IndexType.int32,
+    required vm.Aabb3 bounds,
+    String site = 'pool',
+  }) {
+    final vertexBytes = vertices.lengthInBytes;
+    final n = vertexBytes ~/ stride;
+    final wide = n > 0xFFFF;
+    final own = sharedIndices == null ? indices! : null;
+    final indexBytes = own == null ? 0 : own.length * (wide ? 4 : 2);
+    final indexAt = (vertexBytes + 15) & ~15;
+    final (buffer, cap) = pool.acquire(indexAt + indexBytes);
+    MemLog.upload(site, n, own?.length ?? 0, vertexBytes: stride);
+    final g = PooledGeometry._(buffer, cap);
+    buffer.overwrite(ByteData.sublistView(vertices));
+    if (own != null) {
+      final TypedData idx = wide ? own : Uint16List.fromList(own);
+      buffer.overwrite(ByteData.sublistView(idx),
+          destinationOffsetInBytes: indexAt);
+    }
+    buffer.flush(offsetInBytes: 0, lengthInBytes: indexAt + indexBytes);
+    g.setVertices(
+        gpu.BufferView(buffer, offsetInBytes: 0, lengthInBytes: vertexBytes),
+        n);
+    g.setVertexLayout(VertexLayoutDescriptor(
+        buffers: [layout, instanceSlot]));
+    g.setDepthOnlyVertex(
+      _depthShader ??= baseShaderLibrary['UnskinnedDepthVertex']!,
+      positionStream: VertexBufferDescriptor(
+        strideInBytes: stride,
+        attributes: [layout.attributes.first],
+      ),
+    );
+    if (own != null) {
+      g.setIndices(
+          gpu.BufferView(buffer,
+              offsetInBytes: indexAt, lengthInBytes: indexBytes),
+          wide ? gpu.IndexType.int32 : gpu.IndexType.int16);
+    } else {
+      g.setIndices(sharedIndices!, sharedType);
+    }
+    final center = (bounds.min + bounds.max) * 0.5;
+    g.setLocalBounds(
+        bounds, vm.Sphere.centerRadius(center, (bounds.max - center).length));
+    return g;
+  }
+
+  static gpu.Shader? _depthShader;
+
+  /// La ranura de instancia que agrega flutter_scene detrás de los
+  /// vértices: la matriz del nodo en 4 columnas y el color de instancia
+  /// (la misma de su `kUnskinnedInstancedLayout`, que es interna; un test
+  /// las compara).
+  static const instanceSlot = VertexBufferDescriptor(
+    strideInBytes: 80,
+    stepMode: gpu.VertexStepMode.instance,
+    attributes: [
+      VertexAttributeDescriptor(
+          name: 'model_transform_0', format: gpu.VertexFormat.float32x4),
+      VertexAttributeDescriptor(
+          name: 'model_transform_1',
+          format: gpu.VertexFormat.float32x4,
+          offsetInBytes: 16),
+      VertexAttributeDescriptor(
+          name: 'model_transform_2',
+          format: gpu.VertexFormat.float32x4,
+          offsetInBytes: 32),
+      VertexAttributeDescriptor(
+          name: 'model_transform_3',
+          format: gpu.VertexFormat.float32x4,
+          offsetInBytes: 48),
+      VertexAttributeDescriptor(
+          name: 'instance_color',
+          format: gpu.VertexFormat.float32x4,
+          offsetInBytes: 64),
+    ],
+  );
+
+  /// Un buffer de índices que vive siempre (no va al pool): [indices] en
+  /// 16 bits si [vertexCount] cabe, si no en 32.
+  static ({gpu.BufferView view, gpu.IndexType type}) sharedIndexBuffer(
+      Uint32List indices, int vertexCount) {
+    final wide = vertexCount > 0xFFFF;
+    final TypedData idx = wide ? indices : Uint16List.fromList(indices);
+    final bytes = ByteData.sublistView(idx);
+    final buffer = gpu.gpuContext
+        .createDeviceBuffer(gpu.StorageMode.hostVisible, bytes.lengthInBytes);
+    buffer.overwrite(bytes);
+    buffer.flush(offsetInBytes: 0, lengthInBytes: bytes.lengthInBytes);
+    MemLog.upload('indicesCompartidos', 0, indices.length);
+    return (
+      view: gpu.BufferView(buffer,
+          offsetInBytes: 0, lengthInBytes: bytes.lengthInBytes),
+      type: wide ? gpu.IndexType.int32 : gpu.IndexType.int16,
+    );
+  }
+
   /// El formato intercalado de 72 B por vértice.
   static Float32List pack(Float32List positions, Float32List? normals,
       Float32List? colors, Float32List? uvs) {

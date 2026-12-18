@@ -1,4 +1,4 @@
-import 'package:alas_del_reino/features/flight/presentation/key_latch.dart';
+import 'package:alas_del_reino/core/input/key_latch.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -49,12 +49,20 @@ void main() {
   });
 
   test('al perder el foco nada queda apretado ni tocado', () {
-    final pressed = <LogicalKeyboardKey>{};
+    final pressed = <LogicalKeyboardKey>{space};
     final l = KeyLatch(pressed: () => pressed);
     l.onEvent(downOf(space));
     l.hold(c);
-    expect(l.clear(), [c]);
+    expect(l.forgetAll(), [c]);
+    // Windows no manda la subida: sigue en el estado real, pero es vieja.
     expect(l.down(space), isFalse);
+    expect(l.pressed, isEmpty);
     expect(l.lost(), isEmpty);
+    // Su próximo evento (repetir) la vuelve a contar.
+    l.onEvent(KeyRepeatEvent(
+        physicalKey: PhysicalKeyboardKey.space,
+        logicalKey: space,
+        timeStamp: Duration.zero));
+    expect(l.down(space), isTrue);
   });
 }

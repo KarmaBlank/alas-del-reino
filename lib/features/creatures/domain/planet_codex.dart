@@ -127,8 +127,8 @@ class PlanetCodex {
 
   /// Las secciones del libro del Códice (§6.2), sin ninguna vacía:
   /// - en modo clásico, las familias de siempre («Zorros… · Japón»);
-  /// - en un planeta generado, bioma × rol («Pradera · monturas»), que es
-  ///   como se arma su Códice.
+  /// - en un planeta generado, rol × bioma («Se monta · Pradera»): si se
+  ///   monta, si no se monta o si es fauna, y después dónde vive.
   List<CodexSection> sections() {
     if (isClassic) {
       return [
@@ -140,16 +140,17 @@ class PlanetCodex {
             ]),
       ];
     }
+    // Primero si se monta (`loop_criaturas.md` §5.1), luego el bioma.
     final ns = niches(seed);
     final out = <CodexSection>[];
-    for (final (b, _) in _plan) {
-      for (final role in NicheRole.values) {
+    for (final role in NicheRole.values) {
+      for (final (b, _) in _plan) {
         final list = [
           for (var i = 0; i < species.length && i < ns.length; i++)
             if (_sameBiome(ns[i].biome, b) && ns[i].role == role) species[i],
         ];
         if (list.isEmpty) continue;
-        out.add(CodexSection('${biomeTitle(b)} · ${roleTitle(role)}', list));
+        out.add(CodexSection('${roleTitle(role)} · ${biomeTitle(b)}', list));
       }
     }
     return out;
@@ -170,9 +171,9 @@ class PlanetCodex {
   };
 
   static String roleTitle(NicheRole r) => switch (r) {
-    NicheRole.mount => 'monturas',
-    NicheRole.companion => 'compañeras',
-    NicheRole.fauna => 'fauna',
+    NicheRole.mount => 'Se monta',
+    NicheRole.companion => 'No se monta',
+    NicheRole.fauna => 'Fauna',
   };
 
   /// Los 8 legendarios (§6): reglas más estrictas que las comunes.

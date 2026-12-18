@@ -661,13 +661,15 @@ flutter_windows.dll sin exportar EGL (no se le puede dar un blob cache).
   sección espera 0,75 s sin cambios; mientras tanto se ven los sueltos.
   Lo re-mallado sale y se rehace como antes (el lote viejo taparía la
   malla nueva).
-- **Teclas como estado** (`KeyLatch`):
+- **Teclas como estado** (`KeyLatch`, uno solo con la ventana sin foco de
+  `ui.md` §13.8):
   - lo mantenido se lee del estado real cada cuadro;
   - un toque con la bajada y la subida en el mismo cuadro cuenta en
     ese cuadro;
   - lo que se arma con eventos (C, H, V, E, F) se suelta solo si la
     subida se pierde;
-  - al perder el foco, nada queda apretado.
+  - al perder el foco, nada queda apretado ni tocado (lo apretado pasa
+    a viejo hasta su próximo evento).
   - El atraso de segundos no sale de ahí: Windows manda las teclas de a
     una y espera que el hilo de Dart responda cada una. Con el hilo
     saturado, las repeticiones de una tecla mantenida se encolan. El
@@ -682,8 +684,140 @@ flutter_windows.dll sin exportar EGL (no se le puede dar un blob cache).
   - Meta: memoria plana tras 10 min y cero cuadros de más de 50 ms en
     30 min.
 
+### 7.3 El terreno por anillos de resolución (2026-12-17)
+
+- **Por qué.** Medido por etapa de la carga (`MemLog.stage`), la
+  geometría del terreno es ~1,7 GB del piso de memoria: cada parche
+  (257 × 257 vértices de 72 B más los índices, ~6 MB) vive dos veces,
+  la copia en CPU del `DeviceBuffer` y la del driver de GLES. Con media
+  resolución en todos, la carga bajaba de 4,06 a 2,36 GB, pero se perdía
+  facetado cerca. Meta: ≤ 2,7 GB volando, sin diferencia visible cerca;
+  después el vértice compacto (≤ 2,2 GB).
+- **Regla** (`TerrainLod.resolution`), por nivel del árbol:
+  - los dos niveles más finos, enteros (al ras, hasta ~300 u de la
+    cámara; volando hasta el techo de las monturas, 52 u, lo de abajo
+    también);
+  - el siguiente (~500–1300 u), la mitad;
+  - los demás, un cuarto.
+  - Al ras se ven ~45 parches: 13 enteros, 11 a la mitad y el resto a
+    un cuarto, ~38 % de los vértices de antes (test: < 50 % a 2, 40 y
+    150 u de altura, y entero lo de debajo).
+  - La hierba y el picado se alinean con la rejilla del nivel más fino,
+    que no cambia.
+- **Sin rendijas.** La falda del borde cuelga max(0,6, 2,5 celdas): con
+  celdas más grandes, más honda, y tapa la diferencia entre un parche
+  entero y su vecino a la mitad, como ya tapaba la de niveles.
+- **Nada cambia de golpe.** Antes el terreno cambiaba de parches de una
+  vez. Ahora los que entran y los que salen se funden en 0,5 s
+  (`fadeTime`) con dither complementario: `fade_cover` k/8 para el que
+  entra y 1 + k/8 para el que sale (en `terrain.fmat`, entre 1 y 2
+  queda lo que el otro tira), así cada píxel es de uno o del otro, sin
+  huecos. 8 escalones; la malla solo cambia de material al pasar de uno.
+  Un parche que sale no se desaloja mientras se funde; si hay que
+  soltarlo (un hundido), el fundido termina ahí.
+- **Comparar**: `ALAS_TERRENO_ANILLOS=0` arma todos enteros.
+- Pendiente: foto lado a lado (de cerca y en vuelo, la misma toma) y
+  la memoria de 30 min.
+
+### 7.4 El vértice compacto del terreno (2026-12-17)
+
+- **Formato** (`TerrainVertexPack`): 32 B por vértice en vez de 72.
+  - La posición, en float32 como siempre (precisión a radio 12 500).
+  - Tres enteros de hasta 24 bits, exactos en un float32: la normal en
+    octaedro (12 + 12 bits, error < 0,06°), el rojo y el verde (12 + 12)
+    y el azul (12) con el alfa (1 bit: hundido bajo lo picado) y una
+    marca de 2^20.
+  - La uv de la alfombra de copas, tal cual.
+- **Cómo llega al shader.** El parche declara su propio layout
+  (`Geometry.setVertexLayout`, API pública de flutter_scene para
+  «formatos empacados»): la posición, lo empacado en la entrada
+  `normal` y la uv en `texture_coords`. El `vertex { }` de
+  `terrain.fmat` lo desarma con cuentas de float (sin enteros en el GLSL
+  de GLES; dividir por 4096 es exacto). Lo reconoce por la marca: una
+  normal de verdad mide 1 y lo empacado más de un millón, así que las
+  rocas y lo picado, con el mismo material, no cambian. Las sombras y la
+  profundidad leen solo la posición (`setDepthOnlyVertex`, stride 32).
+  La ranura de instancia (matriz y color, 80 B) es copia de la del motor,
+  que es interna; un test las compara.
+- **Índices compartidos.** Sin vértices hundidos, los índices de un
+  parche son los mismos para toda su resolución (`terrainPatchIndices`):
+  van en un buffer por resolución que vive siempre. Solo los parches con
+  hundidos (junto a lo picado) llevan los suyos.
+- **Cuenta por parche entero** (257² vértices más la falda): antes
+  4,8 MB de vértices y 1,6 de índices; ahora 2,1 MB. Con los anillos
+  (§7.3), lo que se ve al ras pasa de ~290 MB a ~40 MB (cada uno vive dos
+  veces: la copia en CPU y la del driver).
+- El isolate empaca directo al formato compacto: el hilo principal ya no
+  reempaca 72 B por vértice.
+- Tests: `terrain_vertex_pack_test` (ida y vuelta con un parche de verdad
+  y normales al azar, también hacia abajo; los índices compartidos
+  iguales a los del builder; con un hundido, índices propios) y
+  `pooled_geometry_pack_test` (la ranura de instancia).
+- **Comparar**: `ALAS_TERRENO_COMPACTO=0` vuelve a los 72 B.
+- **En la GPU** (2026-12-17, release, GTX de la PC de pruebas): GLES
+  acepta las entradas del shader que el layout no describe (`color`,
+  `tangent`, `texture_coords_1`; el `vertex { }` pisa el color). La foto
+  lado a lado (actual | §7.3 + §7.4, misma toma: de pie, bocas a 200 y
+  60 u, barranco a 30 u) sale igual: mismo color, facetas y sin grietas.
+- **Medido** (memoria privada, misma toma, viejo → nuevo): de pie en el
+  menú, 3,88 → 2,23 GB; fotos de bocas (cuevas cargadas), 5,4 → 3,1 GB;
+  volando 3 min, 4,5 → 2,8 GB.
+- **30 min volando** (`--prueba-vuelo` con `ALAS_PRUEBA_PICAR=1`, como la
+  base de §7.2): plana entre 3,0 y 3,5 GB (3,3 GB al final), contra
+  4,9–5,1 GB antes; los lotes del picado no se juntan. La meta de 2,5 GB
+  todavía no se alcanza: lo que queda va con el resto de §8. Una
+  medida anterior dio 6,5 GB por una fuga del picado (`picar.md` §5, ya
+  arreglada).
+- **Dónde están los 3,3 GB** (MemLog por etapa de carga y contadores a
+  los 29 min, misma corrida):
+  - Hasta los puntos de interés (atlas, terreno, mar, pasto,
+    escenografía): 0,67 GB.
+  - **Precalentamiento de shaders: +1,38 GB** (0,67 → 2,05). La otra
+    sombra suma 0,62; la pasada 0, 0,42; la pasada 1, 0,34. Son los
+    programas GL compilados y lo que el driver guarda de cada pipeline.
+  - Terreno visible: ~98 parches × ~2,1 MB × 2 copias ≈ 0,4 GB.
+  - Pool del picado: 113 MB vivos + 190 MB libres.
+  - El resto, ~0,7 GB, crece volando (texturas y mallas de lo que se
+    carga).
+- **Mejor candidato para los 0,8 GB que faltan:** el precalentamiento.
+  Primero contar los pipelines distintos por pasada y sacar las
+  variantes que no se usan o se repiten (la otra sombra sola son 0,62
+  GB). Segundo, recortar a 64 MB lo libre del pool (~0,13 GB).
+
 ## 8. Pendiente
 
 - Medir en la PC del dueño (pregunta antes) y optimizar lo que no cumpla.
 - Medir a pie y en el mar (el autopiloto solo vuela).
 - Validar el modelo con la 1060 del amigo.
+
+### 8.1 Fase 2: el costo fijo del cuadro (entrada, 2026-12-17)
+
+Medido con `--foto-cueva` v3 (release, cuevas v3, partes finas de
+`SubLaps` y CPU por pase; `cuevas_v3.md` §6.1), volando bajo tierra a
+25 u/s contra caminando por la caverna:
+
+- **Es CPU del hilo del juego.** Volando: build mediana 20–24 ms, p90
+  29–35; raster 2–2,4 ms. 42–47 FPS (v2: 47). Caminando: 60 FPS.
+- **Tick: 8–12 ms volando** (caminando, 3–5). En los cuadros de más de
+  20 ms:
+  - recursos 4,8–5,7 ms. Adentro va el picado, 3,8–4 ms:
+    - trozos 2,1, de los que las secciones de cueva son 1,4 (la lista
+      de secciones cada 0,5 s);
+    - techo y cáscara, 1 ms.
+    - El resto de recursos, ~1,5 ms: caza, granja y la vista de los
+      recursos, que cargan lo nuevo al avanzar.
+  - criaturas 1,1–1,3 ms (las salvajes, 0,9);
+  - física 1,1 y cámara 1,0 ms.
+- **Render: 11–15 ms volando** (caminando, 7–10). El pase principal
+  ~5,2 ms y el de profundidad ~3,2 ms. Draws: principal 135–146 y
+  profundidad 115–126; caminando, 72 y 54. Lo de más son secciones de
+  cueva sueltas: los lotes se arman detrás del viajero.
+- **Fijo en cualquier lado:** ~100 draws del mundo que no se ven bajo
+  tierra pero se mandan igual (casas de aldea 31, escenografía 25,
+  aldeas 14, plumas 12, santuarios 11).
+- **Qué se haría:**
+  - repartir en cuadros la carga de recursos y criaturas al avanzar;
+  - la lista de secciones de cueva, incremental;
+  - no mandar bajo tierra lo de la superficie que no se ve.
+  - Las partes finas se atribuyen con un cuadro de atraso: sirven para
+    comparar, no como suma exacta.

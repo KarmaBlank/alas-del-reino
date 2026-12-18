@@ -709,6 +709,25 @@ celdas: llenarla entera tarda minutos, no 400 ms. Por eso:
   - Medido: las 6 regiones quedan unidas en un solo grupo. 4 pozos de
     21–24 u de alto, con 0 celdas de roca suelta y |∇| en rango
     99,3–99,4 %.
+  - **Con su bajada entre niveles** (2026-12-17): un pozo no se sube
+    caminando, y en 59 regiones solo 20 de 123 niveles tenían bajada
+    propia a la superficie. Caer por un pozo te dejaba abajo sin salida.
+    Ahora, junto a los pozos de cada par de niveles va una bajada recta
+    de 35° (`CaveRamp`, la de las bocas) del piso de abajo al de arriba
+    (`CaveNetwork._levelRamp`).
+    - Sale **de costado**, desde la pared de la galería de abajo (girada
+      hasta 60°), o por una de sus puntas. Una que siguiera a lo largo de
+      la galería tendría aire bajo su piso (el de la galería) y quedaba
+      como una ranura en el techo, a 4 u sobre los pies.
+    - Arriba llega al piso de la otra galería, a ≤ 30 % del ancho de su
+      eje y lejos de sus puntas. De las que entran, va la que arranca
+      más cerca del pozo.
+    - Si no entra ninguna (ni por el pozo ni por otro par de galerías de
+      esos niveles), **los pozos de ese par no van**: un pozo sin bajada
+      es una trampa. En 59 regiones se cae 1 pozo de 108.
+    - Medido: los 58 pares de niveles con pozo tienen su bajada. Armar
+      la red cuesta lo mismo que antes (en la peor región, 48–58 ms con y
+      sin las bajadas). El campo de un trozo, igual (74 / 135 / 16 ms).
 - **Facetas (arreglo en origen, 2026-12-16):** una losa de la escala
   chica cuyo centro cae adentro de un hueco de la escala grande no va.
   - Se apoyaba en la pared que el hueco se comió y quedaba como una aleta
@@ -795,6 +814,63 @@ el juego):**
       la ida y vuelta).
     - Falta medirlo en el juego: cero tirones de más de 20 ms al cruzar
       regiones.
+  - **Hilos fijos del picado** (`DigWorkers`, 2026-12-17). Antes, cada
+    trabajo del mallador, la ocupación, las cuevas y las redes abría un
+    isolate nuevo (`compute`), que rehacía el suelo natural y las redes
+    de las regiones que pisaba:
+    - una sección costaba 40–240 ms; una tanda de ocupación, 30–120 ms;
+    - volando bajo tierra a 25 u/s, los 201 cuadros del vuelo de
+      `--foto-cueva` tenían la sección bajo los pies sin malla.
+    - Ahora son 2 hilos que viven todo el juego y guardan lo armado
+      (`DigBase.shared`, el campo y las redes de `caveFieldOf`). En
+      caliente: la ocupación tarda 0–7 ms y 6 secciones nuevas 72–80 ms
+      (en un isolate nuevo, las mismas 6 tardaban 150–585 ms).
+    - Memoria: cada hilo guarda hasta 96 trozos del campo (~12 MB) y las
+      redes que vio.
+  - **Carga adelante:** las secciones de cueva se eligen y se ordenan
+    desde donde estará el viajero en 0,6 s (a lo sumo 18 u adelante;
+    `DigController._ahead`). Antes, las de atrás se llevaban la mitad de
+    los trabajos.
+  - **Medido en `--foto-cueva` v3** (vuelo de 141 u a 25 u/s):
+    - antes, 201 de 201 cuadros con la sección bajo los pies sin malla;
+    - con los hilos fijos y la carga adelante, 35 de 233. Todos al
+      arrancar: el vuelo empezaba a 111 u de la caverna, un salto como
+      reaparecer;
+    - con 3 s quieto en la punta del camino (como v2, que vuela por la
+      caverna donde ya estaba), **0 de 223**. Meta cumplida.
+    - Caminando por la caverna, p99 22–28 ms (antes 24,9). Volando,
+      40–43 FPS (v2: 47): el costo del cuadro al volar sigue abierto.
+  - **El cuadro volando bajo tierra** (2026-12-17). La foto desglosa
+    el vuelo como la caminata, con las partes finas (`SubLaps`) y cada
+    pase de render, que antes solo salían con `--medir`.
+    - Es CPU del hilo del juego. Volando: build mediana 20–24 ms,
+      raster 2 ms, tick 8–12 ms y render 11–15 ms. Caminando: tick 3–5
+      y render 7–10.
+    - **Draws:** 135–146 en el pase principal y 115–126 en el de
+      profundidad; caminando, 72 y 54. Eran secciones sueltas:
+      - volando, ningún lote se armaba. Cada sección nueva renovaba la
+        espera de `batchSettle` (0,75 s) y a 25 u/s un lote se cruza en
+        0,4 s. Ahora un lote se arma apenas no le queda ninguna sección
+        por mallar (la espera de 4 s del picado del jugador no cambia).
+      - El recorte (cono y oclusión) saltaba las secciones de un lote
+        todavía sin armar: se dibujaban todas. Ahora se recortan
+        mientras están en la escena.
+      - A mitad del vuelo, de 89 sueltas dibujadas se pasó a 41.
+    - **Tick:** el picado se lleva 3,8–4 ms (caminando, 1,6–2):
+      - trozos 2,1 ms, de los que las secciones de cueva son 1,4. La
+        ocupación pendiente se ordenaba calculando el centro de cada
+        sección; ahora usa la distancia del disco.
+      - techo y cáscara, 1 ms.
+      - El resto se reparte en recursos (caza, granja, vista) y
+        criaturas, que cargan lo nuevo al avanzar.
+    - **Resultado:** 42–47 FPS volando (v2: 47). Entre corridas iguales
+      varía ±5 FPS (el vuelo dura 5,6 s). Caminando, 60 FPS y p99
+      24–25 ms; por la superficie, 60 FPS y p99 27 ms. **Abierto:**
+      llegar a 60 volando.
+  - **Sin caída por una sección sin malla:** la física choca contra el
+    campo (`_density`), no contra la malla. Una sección sin malla
+    igual es sólida donde hay roca, y una región sin red es «roca
+    lejos». Lo que falta es solo verse.
 - Las piezas de una red nunca salen de su región (medido en 30 regiones).
   Un trozo pide solo las redes de las regiones que pisan sus 8 esquinas.
 - `distance(x, y, z)` interpola la rejilla global de 0,5 u entre trozos.
@@ -887,30 +963,33 @@ punto.
     rango en el 64 %: las facetas chicas (0,8 u) son más finas que la
     celda (0,5 u) y la interpolación las alisa. Lo que importa es que la
     malla y la física leen lo mismo.
-  - **El caminante no pasa todavía.** Sube escalones de 0,35 u, salta
-    1 u de alto y se corre hasta 2,5 u de costado. Corriendo cruza de
-    un salto un hoyo de hasta 3 u: el viajero salta ~3,8 u de largo
-    (`jumpLift` 3,2, gravedad 7, 4,2 u/s).
-    - Primero: 14 de 27 de punta a punta; se trababa en 11 y quedaba en
-      la roca en 2. En 9 de esos 13 caía a un cañón de cerradura o a un
-      pozo que cortaba su piso y no podía subir.
-    - Arreglado:
-      - el cañón de la cerradura terminaba en seco con una pared de
-        3–6 u; ahora sus puntas suben en rampa de ~29° hasta el piso del
-        tubo (`VadoseCanyon.rampRun` 1,8; un plano de piso, |∇| = 1);
-      - una bajada nueva (§5.2) que pasa sobre un pozo no va (sale en 32
-        bocas de 60 regiones, una menos).
-    - Ahora: **21 de 26, 0 en la roca, 5 trabados:**
-      - 1 cae a un pozo que corta la galería cerca de su punta. En v3,
-        los niveles se unen solo por pozos verticales, que no se suben
-        caminando: falta una rampa o una repisa en los pozos;
-      - 1 cruza en diagonal un cañón de más de 3 u de largo;
-      - 1 tiene un escalón de 2,1 u en el piso de una sala;
-      - 1 tiene un escalón de 1,3 u en el cañón;
-      - 1 arranca una bajada 4,5 u sobre el fondo de un cañón.
-  - **La criatura:** cae al piso en las 5 salas y camina ≥ 2 u en ≥ 2
-    rumbos en 4.
-  - Las dos pruebas quedan con `skip` y su motivo hasta que pasen.
+  - **El caminante busca camino** (2026-12-17). El de antes seguía la
+    línea del eje y solo se corría 2,5 u de costado. De los 5 trabados
+    que quedaban, 4 eran suyos: un bloque de sala que se rodea, un cañón
+    serpenteante que no seguía y dos cañones que no salía por sus
+    rampas. Ahora:
+    - Una búsqueda en anchura sobre los pisos de cada pieza: celdas de
+      0,5 u hasta 6 u del eje; cada nodo es un piso. Sube 0,35 u
+      caminando y 1 u saltando (con aire arriba), baja cualquier altura y
+      cruza de un salto un hoyo de hasta 3 u. Nunca con el cuerpo en la
+      roca. Para bajar o seguir al ras alcanza con aire a 0,1 u (el
+      viajero mide 0,2).
+    - Pasa si llega de una punta a la otra en algún sentido. Una bajada
+      que arranca sobre el cañón de una cerradura se baja; desde el
+      fondo del cañón se sale por sus rampas, que quedan fuera del área
+      de la bajada.
+    - **Trampas:** nodos a los que se llega pero desde los que no se
+      llega ni a la otra punta ni a salir del área (a otra pieza). Se
+      buscan desde las dos puntas. Caer por un pozo sale del área: lo
+      cubre la bajada entre niveles (§6.1) y su prueba.
+    - **Medido:** 30 de 30 galerías y bajadas de punta a punta en 4
+      regiones (con las 4 bajadas entre niveles nuevas) y 0 nodos trampa.
+      El caso real que quedaba era el pozo: arreglado con la bajada.
+  - **La criatura:** cae al piso en las 5 salas y camina en las 5. Ahora
+    también busca camino: sin saltar, sube 0,35 u y baja hasta 1 u, y
+    pasa si se aleja ≥ 2 u en ≥ 2 de 4 rumbos (se aleja 3,5–6 u). En
+    línea recta se frenaba en el primer canto de una losa.
+  - |∇| del campo exacto con las bajadas nuevas: 99,1 % (pasa).
 - **Arreglado de paso:** `CaveNetwork.evaluate` dejaba de mirar piezas en
   cuanto una daba aire. En un cruce, la unión salía menos negativa que el
   mínimo (el signo, bien). Ahora solo se salta una pieza con cota

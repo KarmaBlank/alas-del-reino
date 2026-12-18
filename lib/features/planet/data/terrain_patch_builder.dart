@@ -21,6 +21,7 @@ class MeshArrays {
     required this.colors,
     required this.indices,
     this.uvs,
+    this.sharedIndices = false,
   });
 
   /// 3 floats por vértice (x, y, z).
@@ -39,6 +40,10 @@ class MeshArrays {
   /// suelo, y 10 + qué parte son pinos (el 10 marca que es terreno: las
   /// piezas de los puntos de interés usan el mismo material con su uv).
   final Float32List? uvs;
+
+  /// Si [indices] son los de [terrainPatchIndices] sin hundidos: iguales
+  /// para todo parche de esa resolución (se comparten en la GPU).
+  final bool sharedIndices;
 
   int get vertexCount => positions.length ~/ 3;
   int get triangleCount => indices.length ~/ 3;
@@ -218,31 +223,16 @@ MeshArrays buildTerrainPatch(TerrainSampler sampler, PatchKey key, int res,
   // su suelo. Con el alfa a medias asomaban como láminas verdes dentro de
   // las bocas grandes de las laderas (el suelo de arriba, hundido 12 u,
   // quedaba en el aire del arco; `cuevas_v2.md` §4).
-  bool s(int i, int j) => sunk[(j + 1) * side + i + 1] == 1;
-  final indices = <int>[];
-  for (var j = 0; j < res; j++) {
-    for (var i = 0; i < res; i++) {
-      final v00 = j * (res + 1) + i;
-      final v10 = v00 + 1;
-      final v01 = v00 + res + 1;
-      final v11 = v01 + 1;
-      if (!s(i, j) && !s(i + 1, j) && !s(i, j + 1)) {
-        indices.addAll([v00, v10, v01]);
-      }
-      if (!s(i + 1, j) && !s(i + 1, j + 1) && !s(i, j + 1)) {
-        indices.addAll([v10, v11, v01]);
-      }
-    }
+  var anySunk = false;
+  for (var k = 0; k < sunk.length && !anySunk; k++) {
+    anySunk = sunk[k] == 1;
   }
+  final indices = terrainPatchIndices(res,
+      sunk: anySunk ? (i, j) => sunk[(j + 1) * side + i + 1] == 1 : null);
 
   // Falda: el contorno del parche, recorrido en orden, con una copia de
   // cada vértice hundida hacia el centro del planeta.
-  final ring = <int>[
-    for (var i = 0; i < res; i++) i, // abajo
-    for (var j = 0; j < res; j++) j * (res + 1) + res, // derecha
-    for (var i = res; i > 0; i--) res * (res + 1) + i, // arriba
-    for (var j = res; j > 0; j--) j * (res + 1), // izquierda
-  ];
+  final ring = _ring(res);
   final depth = math.max(0.6, step * radius * 2.5);
   for (var k = 0; k < ring.length; k++) {
     final src = ring[k];
@@ -263,20 +253,61 @@ MeshArrays buildTerrainPatch(TerrainSampler sampler, PatchKey key, int res,
       uvs[dst * 2 + 1] = uvs[src * 2 + 1];
     }
   }
+
+  return MeshArrays(
+    positions: positions,
+    normals: normals,
+    colors: colors,
+    indices: indices,
+    uvs: uvs,
+    sharedIndices: !anySunk,
+  );
+}
+
+/// El contorno de un parche de [res] celdas por lado, en orden.
+List<int> _ring(int res) => [
+      for (var i = 0; i < res; i++) i, // abajo
+      for (var j = 0; j < res; j++) j * (res + 1) + res, // derecha
+      for (var i = res; i > 0; i--) res * (res + 1) + i, // arriba
+      for (var j = res; j > 0; j--) j * (res + 1), // izquierda
+    ];
+
+/// Los índices de un parche de [res] celdas por lado: dos triángulos por
+/// celda y la falda (sus vértices van después de los `(res + 1)²` de la
+/// rejilla). Con [sunk], sin los triángulos que tocan un vértice hundido:
+/// caen dentro de los trozos de voxels (todo el alrededor del hundido lo
+/// está), que dibujan su suelo. Con el alfa a medias asomaban como
+/// láminas verdes dentro de las bocas grandes de las laderas (el suelo de
+/// arriba, hundido 12 u, quedaba en el aire del arco; `cuevas_v2.md` §4).
+///
+/// Sin [sunk] son iguales para todos los parches de esa resolución: el
+/// terreno comparte un solo buffer (`rendimiento.md` §7.4).
+Uint32List terrainPatchIndices(int res, {bool Function(int i, int j)? sunk}) {
+  bool s(int i, int j) => sunk != null && sunk(i, j);
+  final indices = <int>[];
+  for (var j = 0; j < res; j++) {
+    for (var i = 0; i < res; i++) {
+      final v00 = j * (res + 1) + i;
+      final v10 = v00 + 1;
+      final v01 = v00 + res + 1;
+      final v11 = v01 + 1;
+      if (!s(i, j) && !s(i + 1, j) && !s(i, j + 1)) {
+        indices.addAll([v00, v10, v01]);
+      }
+      if (!s(i + 1, j) && !s(i + 1, j + 1) && !s(i, j + 1)) {
+        indices.addAll([v10, v11, v01]);
+      }
+    }
+  }
+  final ring = _ring(res);
+  final vertexCount = (res + 1) * (res + 1);
   for (var k = 0; k < ring.length; k++) {
     final a = ring[k], b = ring[(k + 1) % ring.length];
     final sa = vertexCount + k, sb = vertexCount + (k + 1) % ring.length;
     // Las dos caras de la pared, para que se vea desde cualquier lado.
     indices.addAll([a, b, sa, b, sb, sa, a, sa, b, b, sa, sb]);
   }
-
-  return MeshArrays(
-    positions: positions,
-    normals: normals,
-    colors: colors,
-    indices: Uint32List.fromList(indices),
-    uvs: uvs,
-  );
+  return Uint32List.fromList(indices);
 }
 
 /// Si el vértice (u, v) y sus 8 vecinos a [step] caen en [chunks]: así

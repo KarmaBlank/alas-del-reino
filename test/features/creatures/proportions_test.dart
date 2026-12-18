@@ -25,11 +25,24 @@ void main() {
         final out = (e.center - e.onSkull).dot(e.normal) + e.radius;
         expect(
           out,
-          lessThanOrEqualTo(0.7 * e.radius + 1e-9),
+          lessThanOrEqualTo(0.35 * e.radius + 1e-9),
           reason: '${s.name}: el globo asoma ${out / e.radius} radios',
         );
+        // La cuenca asoma menos que el ojo (no lo tapa) y su aro, sobre el
+        // cráneo, es apenas más ancho que el del ojo.
         final socket = -CreatureBody.socketSink + CreatureBody.socketScale;
-        expect(socket, lessThan(0.6));
+        expect(socket, lessThan(1 - CreatureBody.eyeSink));
+        double ring(double sink, double rad) =>
+            math.sqrt(math.max(0, rad * rad - sink * sink));
+        expect(
+          ring(CreatureBody.socketSink, CreatureBody.socketScale),
+          greaterThanOrEqualTo(ring(CreatureBody.eyeSink, 1)),
+        );
+        // El párpado tapa la parte de arriba del globo, no el centro.
+        expect(
+          CreatureBody.lidRise - CreatureBody.lidHeight,
+          inInclusiveRange(0.1, 0.4),
+        );
       }
     }
   });

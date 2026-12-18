@@ -5,6 +5,7 @@ import 'package:alas_del_reino/features/creatures/domain/body/verlet_chain.dart'
 import 'package:alas_del_reino/features/creatures/domain/creature_family.dart';
 import 'package:alas_del_reino/features/creatures/domain/creature_genome.dart';
 import 'package:alas_del_reino/features/creatures/domain/mount_tuning.dart';
+import 'package:alas_del_reino/features/creatures/domain/planet_codex.dart';
 import 'package:alas_del_reino/features/flight/domain/flight_input.dart';
 import 'package:alas_del_reino/features/flight/domain/flight_physics.dart';
 import 'package:alas_del_reino/features/flight/domain/flight_state.dart';
@@ -57,6 +58,7 @@ class _Shore implements FlightWorld {
   double bodyTurn,
   double curl,
   double speed,
+  double tailJump,
 })
 _idle(
   SpeciesDef s, {
@@ -110,12 +112,14 @@ _idle(
   Vector3 gapOf() {
     final up = rider.position.normalized();
     final e = (rider.position - up * seat) - b.saddleSpine;
-    if (!aquatic) e.sub(up * e.dot(up));
+    if (!(aquatic && b.rideInWater)) e.sub(up * e.dot(up));
     return e;
   }
 
   void carry() {
     final up = rider.position.normalized();
+    // Como `_carry`: la de agua, por la cabeza solo nadando.
+    final aquatic = s.aquatic && b.rideInWater;
     final gap = gapOf();
     if (gap.length > 3) {
       b.teleport(b.center + gap);
@@ -176,13 +180,32 @@ _idle(
   }
   final f0 = rider.forward.clone();
   final b0 = b.forward.clone();
-  var gap = 0.0, above = 0.0, bodyTurn = 0.0, speed = 0.0;
+  var gap = 0.0, above = 0.0, bodyTurn = 0.0, speed = 0.0, tailJump = 0.0;
+  // La punta de cada cola (o de la columna, sin cola) en el paso anterior.
+  List<Vector3> tips() => [
+    for (final t in b.tails) t.point(t.count - 1),
+    b.spine.point(b.spine.count - 1),
+  ];
+  var last = tips();
+  var lastCenter = b.center.clone();
   final n = (minutes * 60 / _dt).round();
   for (var i = 0; i < n; i++) {
     time = i * _dt;
     p.step(rider, const FlightInput(), _dt);
     carry();
     b.step(_dt);
+    final now = tips();
+    // Desde los 20 s: lo que tiembla sin parar, no lo que se acomoda.
+    if (i > 1200) {
+      // Lo más que salta una punta en un paso, sin lo que se movió el
+      // cuerpo entero (la cola quieta con el cuerpo quieto).
+      for (var k = 0; k < now.length; k++) {
+        final d = (now[k] - last[k]) - (b.center - lastCenter);
+        tailJump = math.max(tailJump, d.length / _dt);
+      }
+    }
+    last = now;
+    lastCenter = b.center.clone();
     if (i > 600) {
       gap = math.max(gap, gapOf().length);
       speed = math.max(speed, b.speed);
@@ -228,6 +251,7 @@ _idle(
     bodyTurn: bodyTurn,
     curl: _curl(b),
     speed: speed,
+    tailJump: tailJump,
   );
 }
 
@@ -340,6 +364,38 @@ void main() {
           lessThan(0.1 + 0.6 * CreatureGenome(s, 1).size),
           reason: '$why silla',
         );
+      }
+    }
+  });
+
+  // El dueño (0.5.4): «montura serpiente: montada y quieta, la cola se
+  // levanta de golpe y tiembla». Las serpientes de agua de los planetas
+  // tienen cola de 4 eslabones (las clásicas, no). §7.3.8.
+  test('serpiente de agua de un planeta, montada y quieta: la cola no '
+      'tiembla', () {
+    final serpents = <SpeciesDef>[];
+    for (var seed = 1; serpents.length < 6 && seed < 600; seed++) {
+      for (final s in PlanetCodex.generate(seed).species) {
+        if (s.plan == BodyPlan.serpent &&
+            s.mount != MountKind.none &&
+            s.tailCount > 0) {
+          serpents.add(s);
+          break;
+        }
+      }
+    }
+    expect(serpents, isNotEmpty);
+    for (final s in serpents) {
+      for (final x in [-10.0, -4.5, -1.0, 2.0]) {
+        final r = _idle(s, x: x, deep: 3, minutes: 1);
+        // Quieta, la punta de la cola se mece despacio (< 0,6 u/s), sin
+        // contar lo que se mueve el cuerpo entero.
+        expect(r.tailJump, lessThan(0.6), reason: '${s.name} x=$x');
+        // En tierra y en lo hondo, quieta del todo (en la orilla misma, con
+        // medio cuerpo en lo bajo, se mece un poco).
+        if (x != -1.0) {
+          expect(r.speed, lessThan(0.3), reason: '${s.name} x=$x quieta');
+        }
       }
     }
   });

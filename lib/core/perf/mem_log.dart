@@ -24,10 +24,12 @@ abstract final class MemLog {
 
   /// Anota una malla subida en [site] con [vertices] vértices e
   /// [indices] índices.
-  static void upload(String site, int vertices, int indices) {
+  static void upload(String site, int vertices, int indices,
+      {int vertexBytes = 72}) {
     if (!enabled) return;
     final o = uploads[site] ?? (0, 0);
-    uploads[site] = (o.$1 + 1, o.$2 + vertices * 72 + indices * 4);
+    uploads[site] =
+        (o.$1 + 1, o.$2 + vertices * vertexBytes + indices * 4);
   }
 
   /// Una caché que se cuenta en cada línea.
@@ -52,18 +54,19 @@ abstract final class MemLog {
         'rss=${_mb(ProcessInfo.currentRss)}MB');
   }
 
+  /// Síncrono: unas pocas líneas por minuto. Con un sink, escribir
+  /// mientras corría el `flush` anterior tiraba «StreamSink is bound to a
+  /// stream» y la carga no seguía.
   static void _write(String line) {
-    _out ??= File(Platform.environment['ALAS_MEMLOG_FILE'] ?? 'memlog.txt')
-        .openWrite(mode: FileMode.append);
-    _out!.writeln(line);
-    _out!.flush();
+    _out.writeAsStringSync('$line\n', mode: FileMode.append, flush: true);
   }
 
   static double _early = 0;
 
   static double _t = 0, _minuteAt = 0, _worst = 0;
   static int _frames = 0, _slow = 0;
-  static IOSink? _out;
+  static final File _out =
+      File(Platform.environment['ALAS_MEMLOG_FILE'] ?? 'memlog.txt');
 
   /// Cada cuadro, con su duración [dt] (s).
   static void frame(double dt) {

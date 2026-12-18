@@ -2,6 +2,10 @@ import 'dart:math' as math;
 
 import 'package:vector_math/vector_math.dart';
 
+import 'wade_stance.dart';
+
+export 'wade_stance.dart' show WaterStance, WadeRule;
+
 /// En el suelo (caminando o nadando en la superficie), en el aire
 /// (planeando con alas que aletean: el ave), cayendo (el viajero: caída
 /// libre, picada o planeo corto con las alas de luz, `mount.md` §6) o bajo
@@ -94,6 +98,15 @@ class FlightState {
   /// `pesca_y_cocina.md` §5.4). Vadeando, [inWater] sin [afloat].
   bool afloat;
 
+  /// El viajero a pie en el agua (`pesca_y_cocina.md` §5.4.2): caminar,
+  /// vadear o nadar, con histéresis. [stanceHeld]: segundos en él;
+  /// [wadeDepth]: la hondura bajo los pies, suavizada (u).
+  WaterStance stance = WaterStance.walk;
+  double stanceHeld = 0, wadeDepth = 0;
+
+  /// Vadeando: agua de la rodilla al pecho, con el arma en la mano.
+  bool get wading => inWater && stance == WaterStance.wade;
+
   /// Subida que le está dando el aire ahora mismo (para efectos y HUD).
   double updraft;
 
@@ -137,6 +150,9 @@ class FlightState {
     actionHeld = o.actionHeld;
     inWater = o.inWater;
     afloat = o.afloat;
+    stance = o.stance;
+    stanceHeld = o.stanceHeld;
+    wadeDepth = o.wadeDepth;
     updraft = o.updraft;
     tumble = o.tumble;
     dodge = o.dodge;

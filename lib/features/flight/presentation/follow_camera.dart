@@ -485,10 +485,16 @@ class FollowCamera {
     // ancha sus esquinas llegan a ~0,26 u con 0,1 de distancia).
     final clear = world.obstaclePush(eye, nearClearance);
     if (clear != null) eye.add(clear);
-    _projection.near =
-        tightNear || world.obstaclePush(eye, nearTightReach) != null
-            ? nearTight
-            : nearWide;
+    // También junto a lo picado y a las cuevas ([solidAt]: a menos de
+    // 0,35 u de la roca): las paredes de lo picado empujan solo con los
+    // pies a más de 0,3 u bajo el suelo, así que en un hoyo bajo, en 1.ª
+    // persona, los ojos llegaban a la pared y el plano cercano ancho la
+    // cortaba (se veía dentro del terreno, `picar.md` §6).
+    _projection.near = tightNear ||
+            world.obstaclePush(eye, nearTightReach) != null ||
+            (solidAt?.call(eye) ?? false)
+        ? nearTight
+        : nearWide;
     var shown = eye;
     final free = overrideAmount.clamp(0.0, 1.0);
     final oEye = overrideEye, oView = overrideView;

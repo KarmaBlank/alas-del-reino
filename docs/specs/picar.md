@@ -348,6 +348,35 @@ se re-malla desde la densidad modificada:
   contra el aire no se emiten (el borde queda lejos de lo picado: ahí
   todo mira hacia arriba), y la **normal de los vértices del borde es la
   del suelo natural**, la misma del parche vecino.
+- **Sin agujeros en las esquinas ni en el borde** (2026-12-17; el
+  dueño veía agujeros en esquinas y vértices de lo picado). Por esas
+  rendijas se veía el parche hundido 12 u, oscuro:
+  - **Esquinas en L.** `shownFor` arma un círculo de trozos y en su
+    borde queda a veces un trozo con sus dos vecinos de lado re-mallados
+    y el de la diagonal no. En esa esquina ningún trozo lleva sus
+    vértices a la línea del borde (cada uno tiene vecino de los dos
+    lados) y quedaba una rendija. Ahora la diagonal también se re-malla
+    (`DigController.fillCorners`, plana: igual al suelo). El relleno se
+    calcula sobre lo que se queda (lo deseado y lo que la distancia
+    todavía retiene, `keepChunks`) y nunca sostiene nada: la primera
+    versión no soltaba un trozo que hiciera falta como diagonal, y un
+    bloque de 2 × 2 se sostenía a sí mismo. Al volar se juntaban
+    trozos sin fin (6,5 GB a los 30 min).
+  - **Triángulos doblados del borde.** Los que miran hacia abajo al
+    llevarlos a la línea del borde ya no se descartan: van dados vuelta,
+    de cara al aire, y sin sumar a las normales. Sin ellos quedaba una
+    rendija de ~0,03 u junto al borde, en las pendientes.
+  - Prueba (`costura_picado_test`): un hoyo en el medio de un trozo,
+    junto a su borde y en la esquina de cuatro trozos. Se mallan todos
+    los trozos con las mismas reglas del controlador y se sueldan por
+    posición. Ninguna arista suelta fuera del borde con el parche, y
+    ninguno de 335 000–600 000 rayos radiales desde arriba baja 6 u sin
+    tocar la malla. Con el mesher de antes: 4 aristas sueltas y 34 rayos
+    que llegaban al parche hundido.
+  - Quedan 1–3 aristas con 4 triángulos por hoyo: pellizcos de surface
+    nets (dos vértices en la misma columna a 0,02–0,03 u de altura). No
+    abren nada (los rayos no pasan). Para una 2-variedad estricta haría
+    falta resolver esas celdas ambiguas (otro mallado); no se ven.
 - El origen de cada trozo va en una rejilla de 64 u (exacta en float32):
   los vecinos comparten origen y la costura entre trozos no abre
   rendijas de redondeo.
@@ -436,6 +465,35 @@ se re-malla desde la densidad modificada:
   una zanja, un montículo y lo aplanado queda quieta (< 0,1 mm por
   paso; `hoyo_quieto_test`), y la cámara contra la pared del hoyo
   también (`camera_clearance_test`). La prueba en juego lo mide (§12).
+- **Salir del hoyo** (2026-12-17; «se traba en los hoyos»).
+  - **Causa.** Junto a la pared de una zanja de 0,4 u (el doble del
+    viajero), el salto no subía nunca. Una esfera picada más honda que
+    su radio deja una tapa de roca al costado. La esfera del cuerpo
+    (medida un radio más arriba) la tocaba al subir, y `wallPush`
+    empujaba casi recto hacia abajo (−0,93): lo devolvía al fondo en el
+    mismo paso, aunque sobre su cabeza había aire.
+  - **Ahora.** `wallPush` empuja hacia abajo solo si hay roca justo
+    sobre el cuerpo (2 radios arriba del centro): un techo de verdad. Si
+    no, solo de lado.
+  - Sube solo hasta 0,35 u sin saltar (el suelo se busca desde los pies
+    + 0,35); más alto, con el salto (~0,5 u). Un pozo más hondo es una
+    pared: se sale picando escalones, como en el resto del juego.
+  - Test (`salir_del_hoyo_test`): con los números del viajero a pie,
+    cruza 20 hoyos al azar (pozos, zanjas, racimos y el hoyo propio,
+    picado bajo sus pies) con W apretada, saltando si 0,2 s no avanza.
+    Siempre sale y nunca pasa más de 0,3 s sin avanzar (el peor, 0,27
+    s). La zanja que trababa va fija: sin el arreglo no sale en 12 s.
+- **La cámara en un hoyo** (2026-12-17; «la cámara dentro del terreno»).
+  - **Causa.** Las paredes de lo picado empujan solo con los pies a más
+    de 0,3 u bajo el suelo natural. En un hoyo bajo, en 1.ª persona, los
+    ojos llegaban a la pared sin que nada los apartara, y el plano
+    cercano ancho (0,1 u) la cortaba: se veía dentro del terreno.
+  - **Ahora.** La cámara usa el plano cercano ajustado (0,035 u) también
+    cuando el ojo está a menos de 0,35 u de roca picada o de cueva
+    (`solidAt`), no solo junto a rocas y lomos.
+  - Foto: `--foto-cueva <carpeta>` con `ALAS_FOTO_HOYO=1` pica un pozo
+    de ~0,9 u bajo el viajero, lo deja en el fondo y, con la cámara de
+    siempre, saca `hoyo_1p_pared`, `hoyo_1p_costado` y `hoyo_3p`.
 
 ## 7. El pico y el feedback
 

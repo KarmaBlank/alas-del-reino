@@ -478,12 +478,12 @@ class CaveNetwork {
       final upper = [
         for (final p in galleries) if (p.level == levels[i + 1]) p,
       ];
-      final found = <({(double, double, double) at, double gap, PhreaticGallery lo, PhreaticGallery hi})>[];
+      final found = <({(double, double, double) at, double gap, PhreaticGallery lo, PhreaticGallery hi, double aLo, double aHi})>[];
       for (final l in lower) {
         final gl = l.gallery!;
         for (final u in upper) {
           final gu = u.gallery!;
-          var best = (gap: double.infinity, at: (0.0, 0.0, 0.0));
+          var best = (gap: double.infinity, at: (0.0, 0.0, 0.0), a: 0.0, b: 0.0);
           // Pasos de 2 u por la de abajo contra pasos de 2 u por la de
           // arriba, en el horizonte.
           for (var a = -gl.length / 2 + 6; a <= gl.length / 2 - 6; a += 2) {
@@ -496,16 +496,17 @@ class CaveNetwork {
                   hy = d.$2 - up.$2 * v,
                   hz = d.$3 - up.$3 * v;
               final gap = math.sqrt(hx * hx + hy * hy + hz * hz);
-              if (gap < best.gap) best = (gap: gap, at: p);
+              if (gap < best.gap) best = (gap: gap, at: p, a: a, b: b);
             }
           }
           if (best.gap <= shaftReach) {
-            found.add((at: best.at, gap: best.gap, lo: gl, hi: gu));
+            found.add((at: best.at, gap: best.gap, lo: gl, hi: gu, aLo: best.a, aHi: best.b));
           }
         }
       }
       found.sort((x, y) => x.gap.compareTo(y.gap));
       final placed = <(double, double, double)>[];
+      final shafts = <CavePiece>[], links = <CavePiece>[];
       for (final f in found) {
         if (placed.length >= shaftsPerPair) break;
         if (placed.any((p) => _dist(p, f.at) < shaftSpacing)) continue;
@@ -516,7 +517,7 @@ class CaveNetwork {
             f.hi.ceiling - 1, id: id++);
         final upAt = _unit(f.at);
         final rise = (f.hi.ceiling - f.lo.ceiling) + 1;
-        pieces.add(CavePiece(CavePieceKind.shaft, s.evaluate,
+        shafts.add(CavePiece(CavePieceKind.shaft, s.evaluate,
             base: s.evaluateBase,
             facets: s.facets,
             axis: [f.at, _add(f.at, _scale(upAt, rise))],
@@ -527,9 +528,164 @@ class CaveNetwork {
             lateral: s.reach + facetMargin,
             above: facetMargin,
             below: facetMargin));
+        // Junto al pozo, la bajada entre los dos niveles: quien cae por el
+        // pozo vuelve a subir caminando (§7).
+        final link = _levelRamp(f.lo, f.hi, f.aLo, id + 32);
+        if (link != null) links.add(link);
       }
+      // Si ningún pozo de este par la tuvo, otra galería de abajo hacia
+      // otra de arriba: entre dos niveles con pozo siempre hay por dónde
+      // volver a subir.
+      if (shafts.isNotEmpty && links.isEmpty) {
+        search:
+        for (final l in lower) {
+          for (final u in upper) {
+            final link = _levelRamp(l.gallery!, u.gallery!, 0, id + 48);
+            if (link != null) {
+              links.add(link);
+              break search;
+            }
+          }
+        }
+      }
+      // Un pozo sin bajada entre sus niveles es una trampa (no se sube
+      // caminando): no va.
+      if (links.isEmpty) {
+        shaftsDropped += shafts.length;
+        continue;
+      }
+      pieces
+        ..addAll(shafts)
+        ..addAll(links);
+      levelRamps += links.length;
     }
   }
+
+  /// Bajadas entre niveles armadas (una por pozo, si cabe) y pozos que
+  /// no fueron por no tener ninguna.
+  int levelRamps = 0, shaftsDropped = 0;
+
+  /// La bajada recta de [CaveRamp.slopeDeg]° del piso de [lo] al piso de
+  /// [hi], cerca de donde se cruzan en planta ([aLo] en la de abajo).
+  ///
+  /// Sale **de costado**, desde la pared de [lo] (de frente o girada
+  /// hasta 60°, [rampTurns]): así su piso es roca desde el arranque. Una que
+  /// siguiera a lo largo de [lo] tendría aire bajo su piso (el de la
+  /// galería) y quedaba como una ranura en el techo, 4 u sobre los pies.
+  /// Arriba llega al piso de [hi], a ≤ 30 % del ancho de su eje. Se
+  /// busca por toda [lo], desde el pozo hacia las puntas; de las que
+  /// entran, la que arranca más cerca del pozo. Null si ninguna.
+  CavePiece? _levelRamp(
+      PhreaticGallery lo, PhreaticGallery hi, double aLo, int id) {
+    const sl = CaveRamp.slopeDeg * math.pi / 180;
+    ({(double, double, double) start, (double, double, double) heading,
+      (double, double, double) up, double len, double score})? best;
+    // Las salidas: de costado (desde la pared, a lo largo de [lo]) y por
+    // las dos puntas (a lo largo, hacia afuera, como las bajadas de las
+    // bocas).
+    final tipA = lo.length / 2 - tipInset;
+    final exits = <({double a, double sgn, bool tip})>[
+      for (var da = 0.0; da <= lo.length; da += 2)
+        for (final a in {aLo + da, aLo - da})
+          if (a.abs() <= lo.length / 2 - rampMargin)
+            for (final sgn in const [1.0, -1.0]) (a: a, sgn: sgn, tip: false),
+      (a: tipA, sgn: 1.0, tip: true),
+      (a: -tipA, sgn: -1.0, tip: true),
+    ];
+    for (final x in exits) {
+      final a = x.a, sgn = x.sgn, da = (a - aLo).abs();
+      // Ya hay una más cerca del pozo que todo lo que queda (las de
+      // costado van de cerca a lejos).
+      if (best != null && !x.tip && best.score < da) continue;
+      {
+        final w = 0.5 * lo.widthAt(a + lo.length / 2);
+        {
+          final c = lo.onCurve(a, 0, lo.floorAt(a));
+          final floor = lo.pointAt(a, lo.meanderAt(a), lo.floorAt(a));
+          final upB = _unit(floor);
+          // La dirección de salida, horizontal: de costado, o la tangente
+          // hacia afuera en una punta.
+          var side = _scale(x.tip ? c.tangent : c.side, sgn);
+          side = _unit(_sub(side, _scale(upB, _dot(side, upB))));
+          final fwd = _unit(_cross(upB, side));
+          final wall = x.tip ? floor : _add(floor, _scale(side, 0.8 * w));
+          for (final turn in rampTurns) {
+            final heading = _add(_scale(side, math.cos(turn)), _scale(fwd, math.sin(turn)));
+            // La subida: hasta el piso de [hi] sobre la punta (3 vueltas).
+            var rise = (hi.ceiling - lo.ceiling).abs();
+            (double, double, double)? top;
+            for (var it = 0; it < 3; it++) {
+              final run = rise / math.tan(sl);
+              final e = _add(_add(wall, _scale(heading, run)), _scale(upB, rise));
+              // Descarte barato (sin el Newton): lejos del eje de [hi] en
+              // planta o pasada su punta.
+              final l0 = hi.plan(e.$1, e.$2, e.$3);
+              if (l0.a.abs() > hi.length / 2 ||
+                  (l0.b - hi.meanderAt(l0.a)).abs() > hi.baseWidth * 1.5) {
+                top = null;
+                break;
+              }
+              final at = hi.coords(e.$1, e.$2, e.$3);
+              final x = at.nearest.along;
+              if (x.abs() > hi.length / 2 - rampMargin ||
+                  at.nearest.lateral.abs() > 0.3 * hi.widthAt(x + hi.length / 2)) {
+                top = null;
+                break;
+              }
+              // Cuánto le falta (o sobra) para el piso de [hi].
+              rise += hi.floorAt(x) - at.t;
+              top = e;
+            }
+            if (top == null || rise < 4) continue;
+            final score = da + 0.5 * turn.abs();
+            if (best != null && best.score <= score) continue;
+            best = (
+              start: _add(wall, _scale(upB, CaveRamp.floorBelow)),
+              heading: heading,
+              up: upB,
+              len: rise / math.sin(sl) + levelOvershoot,
+              score: score,
+            );
+          }
+        }
+      }
+    }
+    if (best == null) return null;
+    final end = _add(best.start, _scale(best.heading, best.len));
+    if (!_inside(_unit(best.start), best.up) || !_inside(_unit(end), best.up)) {
+      return null;
+    }
+    final ramp = CaveRamp(geology, best.start, best.heading, best.up, best.len, id: id);
+    final n = math.max(1, (best.len / CavePiece.boundStep).ceil());
+    const reach = CaveRamp.radius + facetMargin;
+    return CavePiece(CavePieceKind.ramp, ramp.evaluate,
+        base: ramp.evaluateBase,
+        facets: ramp.facets,
+        axis: [
+          for (var i = 0; i <= n; i++)
+            _add(best.start, _scale(ramp.dir, best.len * i / n)),
+        ],
+        up: best.up,
+        probes: [
+          for (var t = 0.0; t <= best.len; t += 1)
+            _add(best.start, _scale(ramp.dir, t)),
+        ],
+        lateral: reach,
+        above: reach,
+        below: reach);
+  }
+
+  /// Los giros respecto del costado de la galería de abajo (rad, hasta
+  /// 60°: más, el piso sale de la pared muy arriba).
+  static const rampTurns = [0.0, 0.26, -0.26, 0.52, -0.52, 0.79, -0.79, 1.05, -1.05];
+
+  /// Cuánto lejos de la punta de la galería de abajo arranca la bajada
+  /// entre niveles, y cuánto sigue pasado el piso de arriba (u).
+  static const rampMargin = 4.0, levelOvershoot = 1.5;
+
+  /// Cuánto adentro de la punta de la galería de abajo arranca una
+  /// bajada por la punta (u).
+  static const tipInset = 1.5;
 
   /// Hasta dónde se busca el cruce en planta, cuántos pozos por par de
   /// niveles y cuánto se separan (u).
@@ -801,6 +957,8 @@ class CaveNetwork {
 
   static double _dot((double, double, double) a, (double, double, double) b) =>
       a.$1 * b.$1 + a.$2 * b.$2 + a.$3 * b.$3;
+  static (double, double, double) _sub((double, double, double) a, (double, double, double) b) =>
+      (a.$1 - b.$1, a.$2 - b.$2, a.$3 - b.$3);
   static (double, double, double) _add(
           (double, double, double) a, (double, double, double) b) =>
       (a.$1 + b.$1, a.$2 + b.$2, a.$3 + b.$3);

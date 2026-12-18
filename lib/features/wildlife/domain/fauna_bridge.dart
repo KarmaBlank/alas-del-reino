@@ -42,7 +42,22 @@ abstract final class FaunaBridge {
   static const pull = 3.0;
 
   /// Más lejos que esto (u), el cuerpo se corre adonde está el animal.
+  /// Corriendo, más: el cuerpo gira antes de arrancar y se atrasa un poco
+  /// (`criaturas.md` §5.2.4).
   static const snap = 1.5;
+
+  /// Lo que se suma a [snap] por cada u/s de rapidez (s).
+  static const snapPerSpeed = 0.6;
+
+  /// Desde esta rapidez (u/s) va huyendo: acelera más.
+  static const fleeSpeed = 2.5;
+
+  /// Cuánto más acelera huyendo (con el giro antes de arrancar, que vale
+  /// hasta 1,5).
+  static const fleeAccel = 1.5;
+
+  /// Hasta dónde se corre (u) según la rapidez.
+  static double snapAt(double speed) => snap + snapPerSpeed * speed;
 
   /// La cabeza gacha desde esta fracción ya es comer.
   static const eatFrom = 0.5;
@@ -84,10 +99,15 @@ abstract final class FaunaBridge {
       ..setFrom(a.position)
       ..sub(body.center);
     _d.addScaled(up, -_d.dot(up));
-    if (_d.length > snap) {
-      // Muy atrás (un salto del cerebro): se corre sin cambiar de altura.
+    // Huyendo acelera más, así no queda atrás.
+    body.accelScale = a.speed > fleeSpeed ? fleeAccel : 1;
+    if (_d.length > snapAt(a.speed)) {
+      // Muy atrás (un salto del cerebro): se corre sin cambiar de altura
+      // y sigue con su rapidez. Antes la ponía en 0: huyendo, se atrasaba
+      // de nuevo, volvía a saltar y nunca llegaba a correr («se
+      // teletransporta paso a paso», 0.5.4).
       body.teleport(body.center + _d);
-      v.setZero();
+      body.velocity.setFrom(v);
       return;
     }
     v.addScaled(_d, pull);
