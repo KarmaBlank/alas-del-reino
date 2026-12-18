@@ -1,12 +1,19 @@
 import 'package:flutter/services.dart';
 
 import 'key_latch.dart';
+import 'win_keys.dart';
 
 /// El estado del teclado del juego (`ui.md` §13.8): la única [KeyLatch].
 /// Lo mantenido sin las teclas que quedaron colgadas al perder el foco
 /// (`WindowFocus`), los toques de un cuadro y lo armado con eventos.
 abstract final class HeldKeys {
-  static final latch = KeyLatch();
+  static final latch = _make();
+
+  static KeyLatch _make() {
+    final win = WinKeys.tryLoad();
+    if (win == null) return KeyLatch();
+    return KeyLatch(poll: win.poll, polledKeys: WinKeys.table.keys.toSet());
+  }
   static bool _started = false;
 
   /// Lo que se lee para moverse y construir.

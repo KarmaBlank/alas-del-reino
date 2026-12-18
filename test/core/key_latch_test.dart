@@ -65,4 +65,26 @@ void main() {
         timeStamp: Duration.zero));
     expect(l.down(space), isTrue);
   });
+
+  test('leída de Windows: el estado de ahora manda, no los eventos atrasados',
+      () {
+    final w = LogicalKeyboardKey.keyW;
+    final events = <LogicalKeyboardKey>{w}; // la cola atrasada aún la tiene
+    var now = <LogicalKeyboardKey>{};
+    final l = KeyLatch(
+        pressed: () => events, poll: () => now, polledKeys: {w, space});
+    expect(l.isPressed(w), isFalse, reason: 'ya se soltó de verdad');
+    // Un evento atrasado no es un toque nuevo.
+    l.onEvent(downOf(w));
+    expect(l.down(w), isFalse);
+    l.endFrame();
+    // Se aprieta: cuenta enseguida, y como toque al cerrar el cuadro.
+    now = {space};
+    l.endFrame();
+    expect(l.isPressed(space), isTrue);
+    expect(l.tapped(space), isTrue);
+    l.endFrame();
+    expect(l.tapped(space), isFalse, reason: 'el toque es de un cuadro');
+    expect(l.isPressed(space), isTrue);
+  });
 }

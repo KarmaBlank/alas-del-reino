@@ -472,6 +472,30 @@ tecla que se suelta en otra ventana, así que para Flutter seguía apretada.
   sin foco (se actualiza en el paso del mundo). Capturas en
   `side-session-notes/…/foco2`.
 
+#### 13.8.1 Teclas sin cola (2026-12-18)
+
+Pedido del dueño: el juego debe responder igual a 30 FPS que a 60. Con
+el hilo de la UI lento, las teclas de movimiento llegaban 3–4 s tarde y
+seguían moviéndolo después de soltarlas, pero la cámara respondía.
+
+**Causa.** En Windows, Flutter pasa los eventos de teclado de a uno: manda
+uno y espera la respuesta del framework antes del siguiente. La repetición
+automática de una tecla mantenida llena esa cola más rápido de lo que se
+vacía, y `HardwareKeyboard.logicalKeysPressed` queda segundos atrás. El
+mouse se lee directo de Windows y por eso no tenía el problema.
+
+**Regla.**
+- Las teclas del juego se leen con `GetAsyncKeyState`, una vez por cuadro
+  y solo con la ventana al frente (`core/input/win_keys.dart`, usado por
+  `KeyLatch`). Son las letras, los números, el espacio, Shift, Ctrl, Alt,
+  las flechas, Tab, Enter, Esc y Retroceso.
+- Para esas teclas, el toque sale de comparar la lectura con la del cuadro
+  anterior. Sus eventos atrasados no cuentan como toques nuevos.
+- Cualquier otra tecla sigue llegando por los eventos de Flutter.
+- Lo que se maneja por eventos (menús, `_onKey`) puede seguir llegando
+  tarde con FPS muy bajos. El movimiento y lo que se mantiene apretado ya
+  no.
+
 ### 13.9 Ocultar el HUD (F10) — 2026-12-17
 
 - **F10** muestra u oculta el HUD, siempre. Las herramientas de

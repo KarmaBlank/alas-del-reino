@@ -14,12 +14,37 @@ import 'package:flutter/services.dart';
 ///   «soltar» de lo que se suelta en otra ventana. Lo apretado pasa a
 ///   viejo y no cuenta hasta su próximo evento (soltar, apretar o
 ///   repetir); nada queda tocado ni mantenido.
+///
+/// Con [poll] (en Windows, `WinKeys`), las teclas de [polledKeys] se leen
+/// del estado de ahora y no de los eventos, que con FPS bajos llegan
+/// segundos tarde (`ui.md` §13.8.1). Sus toques salen de comparar una
+/// lectura con la del cuadro anterior, y sus eventos atrasados no cuentan
+/// como toques nuevos.
 class KeyLatch {
-  KeyLatch({Set<LogicalKeyboardKey> Function()? pressed})
-      : _real =
+  KeyLatch({
+    Set<LogicalKeyboardKey> Function()? pressed,
+    this.poll,
+    this.polledKeys = const {},
+  }) : _events =
             pressed ?? (() => HardwareKeyboard.instance.logicalKeysPressed);
 
-  final Set<LogicalKeyboardKey> Function() _real;
+  final Set<LogicalKeyboardKey> Function() _events;
+  final Set<LogicalKeyboardKey> Function()? poll;
+  final Set<LogicalKeyboardKey> polledKeys;
+  Set<LogicalKeyboardKey>? _frame;
+  Set<LogicalKeyboardKey> _lastPoll = const {};
+
+  /// El estado real: lo leído de Windows (una vez por cuadro) más lo que
+  /// solo llega por eventos.
+  Set<LogicalKeyboardKey> _real() {
+    final p = poll;
+    if (p == null) return _events();
+    final f = _frame ??= p();
+    return {
+      for (final k in _events()) if (!polledKeys.contains(k)) k,
+      ...f,
+    };
+  }
   final _taps = <LogicalKeyboardKey>{};
   final _held = <LogicalKeyboardKey>{};
   final _stale = <LogicalKeyboardKey>{};
@@ -28,6 +53,7 @@ class KeyLatch {
   /// tenga el foco. Nunca se queda con el evento.
   bool onEvent(KeyEvent e) {
     _stale.remove(e.logicalKey);
+    if (poll != null && polledKeys.contains(e.logicalKey)) return false;
     if (e is KeyDownEvent) _taps.add(e.logicalKey);
     return false;
   }
@@ -64,12 +90,28 @@ class KeyLatch {
   }
 
   /// Fin del cuadro: los toques ya se leyeron.
-  void endFrame() => _taps.clear();
+  void endFrame() {
+    _taps.clear();
+    _frame = null;
+    final p = poll;
+    if (p == null) return;
+    // Lo que se apretó desde la lectura anterior cuenta como toque del
+    // cuadro que viene.
+    final now = p();
+    for (final k in now) {
+      if (!_lastPoll.contains(k)) _taps.add(k);
+    }
+    _lastPoll = now;
+  }
 
   /// La ventana perdió el foco: lo apretado pasa a viejo y nada queda
   /// tocado ni mantenido. Devuelve lo mantenido, para soltarlo.
   List<LogicalKeyboardKey> forgetAll() {
-    _stale.addAll(_real());
+    // Lo leído de Windows no necesita esto: GetAsyncKeyState ya sabe que
+    // se soltó.
+    _stale.addAll(poll == null
+        ? _events()
+        : _events().where((k) => !polledKeys.contains(k)));
     final out = _held.toList();
     _held.clear();
     _taps.clear();
