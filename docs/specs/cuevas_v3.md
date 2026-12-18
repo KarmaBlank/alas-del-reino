@@ -840,6 +840,33 @@ el juego):**
       caverna donde ya estaba), **0 de 223**. Meta cumplida.
     - Caminando por la caverna, p99 22–28 ms (antes 24,9). Volando,
       40–43 FPS (v2: 47): el costo del cuadro al volar sigue abierto.
+  - **El cuadro volando bajo tierra** (2026-12-17). La foto desglosa
+    el vuelo como la caminata, con las partes finas (`SubLaps`) y cada
+    pase de render, que antes solo salían con `--medir`.
+    - Es CPU del hilo del juego. Volando: build mediana 20–24 ms,
+      raster 2 ms, tick 8–12 ms y render 11–15 ms. Caminando: tick 3–5
+      y render 7–10.
+    - **Draws:** 135–146 en el pase principal y 115–126 en el de
+      profundidad; caminando, 72 y 54. Eran secciones sueltas:
+      - volando, ningún lote se armaba. Cada sección nueva renovaba la
+        espera de `batchSettle` (0,75 s) y a 25 u/s un lote se cruza en
+        0,4 s. Ahora un lote se arma apenas no le queda ninguna sección
+        por mallar (la espera de 4 s del picado del jugador no cambia).
+      - El recorte (cono y oclusión) saltaba las secciones de un lote
+        todavía sin armar: se dibujaban todas. Ahora se recortan
+        mientras están en la escena.
+      - A mitad del vuelo, de 89 sueltas dibujadas se pasó a 41.
+    - **Tick:** el picado se lleva 3,8–4 ms (caminando, 1,6–2):
+      - trozos 2,1 ms, de los que las secciones de cueva son 1,4. La
+        ocupación pendiente se ordenaba calculando el centro de cada
+        sección; ahora usa la distancia del disco.
+      - techo y cáscara, 1 ms.
+      - El resto se reparte en recursos (caza, granja, vista) y
+        criaturas, que cargan lo nuevo al avanzar.
+    - **Resultado:** 42–47 FPS volando (v2: 47). Entre corridas iguales
+      varía ±5 FPS (el vuelo dura 5,6 s). Caminando, 60 FPS y p99
+      24–25 ms; por la superficie, 60 FPS y p99 27 ms. **Abierto:**
+      llegar a 60 volando.
   - **Sin caída por una sección sin malla:** la física choca contra el
     campo (`_density`), no contra la malla. Una sección sin malla
     igual es sólida donde hay roca, y una región sin red es «roca

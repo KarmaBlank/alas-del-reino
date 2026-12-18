@@ -88,7 +88,12 @@ class _CaveV2PhotoRun {
   /// [_walkLaps]).
   (double, Map<String, double>)? _walkPend;
 
+  /// Las partes finas de los sistemas ([SubLaps]) desde el último
+  /// [_walkLaps]: sin `--medir` nadie las junta.
+  final Map<String, double> _subLaps = {};
+
   void _walkLaps(double dt) {
+    SubLaps.sink ??= (name, ms) => _subLaps[name] = (_subLaps[name] ?? 0) + ms;
     // [dt] es el hueco que llenó el cuadro anterior: su tick está en
     // `lastLaps`, pero el render de `lastLaps` es el de un cuadro antes (las
     // estadísticas del render llegan al cuadro siguiente). Así que cada
@@ -104,9 +109,21 @@ class _CaveV2PhotoRun {
     }
     // Lo del juego y lo que pasa fuera del tick: aplicar mallas del picado
     // y rehacer parches del terreno por los hundidos.
-    final l = {...g, ...c.applyLaps}
+    final l = {...g, ...c.applyLaps, ..._subLaps}
       ..remove('render')
       ..remove('#draws');
+    _subLaps.clear();
+    // El costo de cada pase de render (CPU) y sus draws, como `--medir`.
+    if (c.game.scene.renderStats.latest case final r?) {
+      for (final v in r.views) {
+        for (final pass in v.passes) {
+          final k = 'pase ${pass.name}';
+          l[k] = (l[k] ?? 0) + pass.cpuMicros / 1000;
+          final d = '#d ${pass.name}';
+          l[d] = (l[d] ?? 0) + pass.counters.draws;
+        }
+      }
+    }
     l['terreno fuera'] = TerrainRenderer.rebuildApplyMs;
     l['#parches'] = TerrainRenderer.rebuiltPatches.toDouble();
     l['#hundidos'] = TerrainRenderer.sinkChanges.toDouble();
@@ -136,6 +153,10 @@ class _CaveV2PhotoRun {
       if (slow) _lapSlow[k] = (_lapSlow[k] ?? 0) + v;
     }
     for (final e in l.entries) {
+      if (e.key.startsWith('#d ')) {
+        _lapSum[e.key] = (_lapSum[e.key] ?? 0) + e.value;
+        continue;
+      }
       if (e.key.startsWith('#') || e.key == 'tick' || e.key == 'render') {
         continue;
       }
@@ -147,18 +168,23 @@ class _CaveV2PhotoRun {
     String avg(Map<String, double> m, int n, String k) =>
         n == 0 ? '-' : ((m[k] ?? 0) / n).toStringAsFixed(1);
     final parts = (_lapSlow.entries
-            .where((e) => !{'tick', 'render', '#draws'}.contains(e.key))
+            .where((e) =>
+                !e.key.startsWith('#') && !{'tick', 'render'}.contains(e.key))
             .toList()
           ..sort((a, b) => b.value.compareTo(a.value)))
-        .take(5)
+        .take(12)
         .map((e) => '${e.key} ${(e.value / math.max(_lapSlowN, 1)).toStringAsFixed(1)}')
+        .join(', ');
+    final passDraws = (_lapSum.entries.where((e) => e.key.startsWith('#d ')).toList()
+          ..sort((a, b) => b.value.compareTo(a.value)))
+        .map((e) => '${e.key.substring(3)} ${(e.value / math.max(_lapN, 1)).toStringAsFixed(0)}')
         .join(', ');
     return '       Caminando, media por cuadro: tick ${avg(_lapSum, _lapN, 'tick')}'
         ' ms, render ${avg(_lapSum, _lapN, 'render')} ms, '
         '${avg(_lapSum, _lapN, '#draws')} draws; en los de más de 20 ms '
         '($_lapSlowN): tick ${avg(_lapSlow, _lapSlowN, 'tick')}, render '
         '${avg(_lapSlow, _lapSlowN, 'render')}, '
-        '${avg(_lapSlow, _lapSlowN, '#draws')} draws ($parts)\n'
+        '${avg(_lapSlow, _lapSlowN, '#draws')} draws ($parts); draws por pase: $passDraws\n'
         '       Aplicar mallas, media por cuadro (en los lentos): dentro '
         '${avg(_lapSum, _lapN, 'aplicar')} (${avg(_lapSlow, _lapSlowN, 'aplicar')}) ms, '
         'fuera ${avg(_lapSum, _lapN, 'aplicar fuera')} (${avg(_lapSlow, _lapSlowN, 'aplicar fuera')}) ms; '
@@ -196,6 +222,7 @@ class _CaveV2PhotoRun {
   List<vm.Vector3> _flyPath = const [];
   int _flyAir = 0, _flyMissing = 0;
   double? _flyStartGap;
+  int _flyT0 = 0;
   double _flySettle = 0, _flyMissFrom = 0, _flyMissTo = 0;
   final _flyFrames = _Frames('volando bajo tierra a 25 u/s');
 
@@ -439,6 +466,11 @@ class _CaveV2PhotoRun {
         final i = s.floor();
         if (i >= path.length - 1) {
           _lines.add(_flyFrames.report());
+          _lines.add(_walkLapsLine().replaceFirst('Caminando', 'Volando'));
+          _lines.add(_walkThreads(_timings.sublist(
+                  math.min(_flyT0, _timings.length)))
+              .replaceFirst('caminando', 'volando'));
+          _lines.add('       Al terminar de volar: ${_sectionsLine()}');
           _lines.add('${_flyMissing == 0 ? 'bien ' : 'falla'}  Volando a 25 u/s: '
               '${path.length - 1} u, $_flyAir cuadros en el aire de la cueva, '
               '$_flyMissing con la sección bajo los pies sin malla'
@@ -455,8 +487,27 @@ class _CaveV2PhotoRun {
         _eye = p - ahead * 2 + up * 0.4;
         _look = p + ahead * 4;
         _lamp = p;
+        if (t - _flySettle > 0.1 && t - _flySettle - dt <= 0.1) {
+          // Lo del vuelo, aparte de lo de antes.
+          _lapSum.clear();
+          _walkPend = null;
+          _lapSlow.clear();
+          _lapN = 0;
+          _lapSlowN = 0;
+          _flyT0 = _timings.length;
+          _rebuilds0 = c.sectionRebuilds;
+          _empty0 = c.sectionEmpty;
+          _arrivals = 0;
+          _arrivalsSlow = 0;
+        }
         if (t - _flySettle > 0.1) {
           _flyFrames.add(dt);
+          _walkLaps(dt);
+          // A mitad del vuelo, qué se dibuja.
+          if (s >= 70 && s - dt * flySpeed < 70) {
+            _lines.add('       A mitad del vuelo: ${_sectionsLine()}');
+            _lines.add('       A mitad del vuelo, draws: ${_drawsLine()}');
+          }
           if (c._density(p) < 0) {
             _flyAir++;
             if (_meshMissing(p - up * 0.6)) {
@@ -515,7 +566,7 @@ class _CaveV2PhotoRun {
       if (node != null) {
         meshed++;
         tris += s.tris;
-        if (node.visible && !s.inBatch) {
+        if (node.visible && node.parent != null) {
           shown++;
           shownTris += s.tris;
         }
@@ -560,6 +611,13 @@ class _CaveV2PhotoRun {
     }
 
     for (final top in c.game.scene.root.children) {
+      // Lo del picado, por hijo (secciones sueltas, lotes, adornos...).
+      if (top.name == 'picar') {
+        for (final ch in top.children) {
+          walk(ch, 'picar:${ch.name.isEmpty ? '?' : ch.name.split(RegExp(r'[ _(0-9]')).first}');
+        }
+        continue;
+      }
       walk(top, top.name);
     }
     final list = out.entries.toList()

@@ -1737,7 +1737,11 @@ class DigController {
     for (final e in _secs.entries) {
       final sec = e.value;
       final node = sec.node;
-      if (node == null || sec.inBatch) continue;
+      // Las de un lote que todavía no se armó (espera [batchSettle] s
+      // quieto) siguen en la escena: también se recortan. Antes se
+      // saltaban, y volando, sin ningún lote armado, se dibujaban todas
+      // (89 draws de picado donde se veían 26).
+      if (node == null || node.parent == null) continue;
       final c = sec.center ??= _sectionCenter(e.key);
       // Por el cono, todas (sin sombra, `cuevas_v2.md` §13.6).
       final show = visible(c, reach, true) &&
@@ -2382,7 +2386,10 @@ class DigController {
     _caveSecsAt = _clock;
     _caveSecsFrom = anchor?.clone();
     final want = <int>{};
-    final unknown = <int>[];
+    // Las de ocupación desconocida, con su distancia² aproximada al
+    // ancla (del disco y la altura de la sección): calcular el centro de
+    // cada una para ordenarlas costaba ms volando, con miles sin saber.
+    final unknown = <int, double>{};
     if (anchor != null) {
       final len = anchor.length;
       final up = anchor / len;
@@ -2399,6 +2406,7 @@ class DigController {
       final band =
           hi <= lo ? const <int>[] : sectionsBetween(_radius, lo, hi).toList();
       const step = 2.0;
+      const secH = VoxelGrid.sectionLayers * VoxelGrid.layer;
       const n = caveSecRange ~/ step;
       for (var a = -n; a <= n; a++) {
         for (var b = -n; b <= n; b++) {
@@ -2407,11 +2415,13 @@ class DigController {
           final f = VoxelGrid.faceUv(d);
           final k = VoxelGrid.chunkAtUv(f.face, f.u, f.v);
           if (!seen.add(k)) continue;
+          final flat = (a * a + b * b) * step * step;
           for (final s in band) {
             final key = VoxelGrid.sectionKey(k, s);
             final o = _occ[key];
             if (o == null) {
-              unknown.add(key);
+              final dh = _radius + (s + 0.5) * secH - len;
+              unknown[key] = flat + dh * dh;
             } else if (o) {
               want.add(key);
             }
@@ -2439,10 +2449,10 @@ class DigController {
       _maybeDrop(e.key, sec);
     }
     if (unknown.isNotEmpty && !_occBusy) {
-      // La distancia de cada una, una sola vez (el centro cuesta).
-      final d = {for (final k in unknown) k: _sectionCenter(k).distanceToSquared(me)};
-      unknown.sort((x, y) => d[x]!.compareTo(d[y]!));
-      final ask = unknown.take(600).toList();
+      final ask = (unknown.keys.toList()
+            ..sort((x, y) => unknown[x]!.compareTo(unknown[y]!)))
+          .take(600)
+          .toList();
       _occBusy = true;
       final seed = _seed;
       DigWorkers.instance.run(caveOccupancy, (config: config, keys: ask)).then((r) {
@@ -2996,6 +3006,18 @@ class DigController {
 
   final Set<(int, int, int, int)> _urgentBatches = {};
 
+  /// Los lotes de las secciones de cueva que esperan malla (por mallar o
+  /// mallándose).
+  Set<(int, int, int, int)> _pendingBatches() {
+    final out = <(int, int, int, int)>{};
+    for (final e in _secs.entries) {
+      final c = e.value;
+      if (!(c.stale || c.building) || !(c.byCave || c.byOps)) continue;
+      out.add(c.batchKey ?? _batchOf(e.key, c));
+    }
+    return out;
+  }
+
   /// Lotes deshechos por el picado (para medir).
   int lotesDeshechos = 0;
 
@@ -3042,10 +3064,21 @@ class DigController {
       _culledCount = -1;
     }
     _urgentBatches.clear();
+    // Los lotes con secciones por mallar o mallándose (una vez por
+    // llamada, solo si hace falta).
+    Set<(int, int, int, int)>? pending;
     for (final bk in _dirtyBatches.toList()) {
       final quiet = _batchQuietAt[bk];
       if (quiet != null) {
-        if (_clock < quiet) continue;
+        if (_clock < quiet) {
+          // Volando, las secciones entran de a una y la espera de
+          // [batchSettle] se renovaba sin fin: ningún lote se armaba y
+          // se dibujaban 50–90 sueltas. Si ya no le falta ninguna, se
+          // arma ahora (la de 4 s del picado del jugador, no).
+          if (quiet - _clock > batchSettle) continue;
+          pending ??= _pendingBatches();
+          if (pending.contains(bk)) continue;
+        }
         _batchQuietAt.remove(bk);
       }
       // A lo sumo [batchesPerFrame], y el segundo solo si el primero costó
