@@ -219,20 +219,23 @@ class Blueprint {
       if (BuildSupport.isFill(p.type)) continue;
       final k = col(p);
       low[k] = math.min(low[k] ?? double.infinity, p.h);
-      if (!_stairs.contains(p.type) && p.type != Pieces.pilarPiedra) {
+      if (!_stairs.contains(p.type) && !PlanSeat.stiltTypes.contains(p.type)) {
         floor = math.min(floor, p.h);
       }
     }
     // El escalón de entrada: una escalera que arranca bajo el piso más
     // bajo (las de adentro arrancan en un piso).
     bool step(PlanPiece p) =>
-        (_stairs.contains(p.type) || p.type == Pieces.pilarPiedra) &&
+        (_stairs.contains(p.type) || PlanSeat.stiltTypes.contains(p.type)) &&
         p.h < floor - 1e-3;
     // Sobre pilares bajo el piso (§8), las vigas del piso más bajo son
     // parte de ese cimiento: tampoco viajan.
-    final stilts = pieces.any((p) => p.type == Pieces.pilarPiedra && step(p));
+    final stilts =
+        pieces.any((p) => PlanSeat.stiltTypes.contains(p.type) && step(p));
     bool beam(PlanPiece p) =>
-        stilts && p.type == Pieces.vigaMadera && (p.h - floor).abs() < 1e-3;
+        stilts &&
+        BuildSupport.beam(p.type) &&
+        (p.h - floor).abs() < 1e-3;
     return {
       for (final (i, p) in pieces.indexed)
         if (p.type == Pieces.cimientoPiedra ||
@@ -455,35 +458,38 @@ class PlanSeat {
       }
     }
     final base = out.length;
-    // Lo que quedaría a la vista del cimiento más alto: con más de
-    // [tallFooting], pilares con vigas (no un pedestal liso).
-    final shown = cells.isEmpty
-        ? 0.0
-        : cells.map((k) => floor - low[k]).reduce(math.max);
-    final stilts = !bp.earthy && shown > tallFooting;
+    // Por celda (`construccion_v3.md` §8): cimiento donde asoma hasta
+    // [tallFooting]; las que asoman más van sobre pilares con vigas (en
+    // una loma: muro de cimiento del lado alto, pocos pilares del bajo).
+    final tall = {
+      if (!bp.earthy)
+        for (final k in cells)
+          if (floor - low[k] > tallFooting) k,
+    };
+    final stilts = tall.isNotEmpty;
     if (stilts) {
-      _stilts(out, cells, w, ox, oz, level, groundAt);
-    } else {
-      for (final k in cells.toList()..sort()) {
-        final n = blocksFor(low[k]);
-        final x = ox + (k % w + 0.5) * c, z = oz + (k ~/ w + 0.5) * c;
-        if (n == 0) continue;
-        if (bp.earthy) {
-          for (var m = 1; m <= n; m++) {
-            out.add((type: footing, x: x, z: z, h: (level - m) * l, yaw: 0));
-          }
-        } else {
-          // Una pieza hasta el terreno (§2.1 v3), no una pila de bloques.
-          out.add((type: stoneFooting, x: x, z: z, h: (level - 1) * l, yaw: 0));
+      _stilts(out, cells, tall, w, ox, oz, level, _woody(out));
+    }
+    for (final k in cells.toList()..sort()) {
+      if (tall.contains(k)) continue;
+      final n = blocksFor(low[k]);
+      final x = ox + (k % w + 0.5) * c, z = oz + (k ~/ w + 0.5) * c;
+      if (n == 0) continue;
+      if (bp.earthy) {
+        for (var m = 1; m <= n; m++) {
+          out.add((type: footing, x: x, z: z, h: (level - m) * l, yaw: 0));
         }
+      } else {
+        // Una pieza hasta el terreno (§2.1 v3), no una pila de bloques.
+        out.add((type: stoneFooting, x: x, z: z, h: (level - 1) * l, yaw: 0));
       }
     }
     // Muy desnivelado: solo si alguna celda con piso a ras pide más
     // cimiento del que hay. Un plano sin piso a ras (sobre pilares,
     // `construccion_v3.md` §4) no: ahí decide el apoyo.
     // Sobre pilares decide lo que bajan los pilares (más abajo).
-    var steep =
-        !stilts && cells.any((k) => blocksFor(low[k]) > maxFoundation);
+    var steep = cells.any(
+        (k) => !tall.contains(k) && blocksFor(low[k]) > maxFoundation);
     // Escalinata de entrada: afuera de cada puerta que quede alta sobre el
     // suelo de afuera (el paso del viajero es 0,22), tramos de un nivel
     // que bajan derecho hacia afuera hasta el suelo (a lo sumo
@@ -524,7 +530,7 @@ class PlanSeat {
     if (stilts) {
       // Los pilares que no llegan: muy desnivelado.
       for (final p in out.skip(base)) {
-        if (p.type == Pieces.pilarPiedra &&
+        if (stiltTypes.contains(p.type) &&
             p.h - groundAt(p.x, p.z) > PillarDepth.max) {
           steep = true;
         }
@@ -543,19 +549,47 @@ class PlanSeat {
     return PlanSeat(level, out, out.length - base, why, masks: masks);
   }
 
-  /// Pilares con vigas bajo un plano alto (`construccion_v3.md` §8): un
-  /// pilar de piedra en cada esquina de las celdas [cells] (con piso a
-  /// ras), del nivel de abajo hasta el terreno, y una viga de madera bajo
-  /// cada borde de esas celdas que no tenga ya una pieza (la pared, la
-  /// puerta) en el nivel del piso. Como `ObraProbe.pillarHouse`.
+  /// Los pilares que pone el asiento (§8): de piedra o pilote de tronco.
+  static const stiltTypes = {Pieces.pilarPiedra, Pieces.piloteTronco};
+
+  /// Si las paredes del piso de abajo de [pieces] son bastante más de
+  /// madera o troncos que de piedra, sillar, ladrillo o adobe: los pilares del
+  /// asiento son pilotes de tronco con vigas de tronco.
+  static bool _woody(List<PlanPiece> pieces) {
+    if (pieces.isEmpty) return false;
+    final lo = pieces.map((p) => p.h).reduce(math.min);
+    var wood = 0, stone = 0;
+    for (final p in pieces) {
+      final d = Pieces.of(p.type);
+      if (d == null || d.snap != Snap.edge || p.h > lo + 0.06) continue;
+      if (d.cost.keys.any(BuildSupport.heavy.contains)) {
+        stone++;
+      } else if (d.cost.containsKey('madera')) {
+        wood++;
+      }
+    }
+    // Las ventanas, puertas y hastiales de madera de una casa de piedra
+    // no la vuelven de madera: hace falta el doble.
+    return wood > 2 * stone;
+  }
+
+  /// Pilares con vigas bajo las celdas altas [tall] de las celdas con piso
+  /// a ras [cells] (`construccion_v3.md` §8). Una viga bajo cada borde de
+  /// esas celdas que no tenga ya una pieza (la pared, la puerta) en el
+  /// nivel del piso, y pilares solo donde hacen falta: en las esquinas
+  /// de la orilla del piso y uno cada 2 celdas a lo largo de ella (y cada
+  /// 2 × 2 adentro); ninguno junto a una celda con cimiento, que ya
+  /// carga. De piedra, o pilotes de tronco con vigas de tronco si la casa
+  /// es de madera ([wood]).
   static void _stilts(
     List<PlanPiece> out,
     Set<int> cells,
+    Set<int> tall,
     int w,
     double ox,
     double oz,
     int level,
-    double Function(double, double) groundAt,
+    bool wood,
   ) {
     const c = BaseRules.cell, l = BuildGrid.level;
     final floor = level * l;
@@ -570,9 +604,12 @@ class PlanSeat {
                 d.snap == Snap.vertex && (p.h - (floor - l)).abs() < 0.06)
           key(p.x, p.z),
     };
+    bool floored(int i, int j) =>
+        i >= 0 && i < w && j >= 0 && cells.contains(j * w + i);
+    bool high(int i, int j) => floored(i, j) && tall.contains(j * w + i);
     final verts = <(int, int)>{};
     final edges = <(int, int, bool)>{};
-    for (final k in cells) {
+    for (final k in tall) {
       final i = k % w, j = k ~/ w;
       verts.addAll([(i, j), (i + 1, j), (i, j + 1), (i + 1, j + 1)]);
       edges.addAll([
@@ -582,12 +619,34 @@ class PlanSeat {
         (i + 1, j, false),
       ]);
     }
+    final post = wood ? Pieces.piloteTronco : Pieces.pilarPiedra;
     for (final (i, j)
         in verts.toList()
           ..sort((a, b) => a.$2 != b.$2 ? a.$2 - b.$2 : a.$1 - b.$1)) {
+      // Las 4 celdas alrededor de la esquina: (i−1, j−1) (i, j−1)
+      // (i−1, j) (i, j).
+      final around = [(i - 1, j - 1), (i, j - 1), (i - 1, j), (i, j)];
+      // Junto a una celda con cimiento: ya carga.
+      if (around.any((q) => floored(q.$1, q.$2) && !high(q.$1, q.$2))) {
+        continue;
+      }
+      final inside = [for (final q in around) floored(q.$1, q.$2)];
+      final n = inside.where((b) => b).length;
+      bool keep;
+      if (n == 4) {
+        keep = i.isEven && j.isEven; // adentro
+      } else if (n == 2 && inside[0] == inside[3]) {
+        keep = true; // dos en diagonal: una esquina
+      } else if (n == 2) {
+        // Orilla derecha: a lo largo de x (arriba o abajo) o de z.
+        keep = inside[0] == inside[1] ? i.isEven : j.isEven;
+      } else {
+        keep = true; // esquina (1 o 3 celdas)
+      }
+      if (!keep) continue;
       final x = ox + i * c, z = oz + j * c;
       if (taken.contains(key(x, z))) continue;
-      out.add((type: Pieces.pilarPiedra, x: x, z: z, h: floor - l, yaw: 0.0));
+      out.add((type: post, x: x, z: z, h: floor - l, yaw: 0.0));
     }
     for (final (i, j, alongX)
         in edges.toList()..sort(
@@ -601,7 +660,7 @@ class PlanSeat {
       final z = oz + (alongX ? j.toDouble() : j + 0.5) * c;
       if (taken.contains(key(x, z))) continue;
       out.add((
-        type: Pieces.vigaMadera,
+        type: wood ? Pieces.vigaTroncos : Pieces.vigaMadera,
         x: x,
         z: z,
         h: floor,

@@ -649,29 +649,44 @@ FPS y memoria medidos, commit en la rama `obra-v3`.
    aldea.
    - **5a (hecho, 2026-12-17): asiento y aspecto** (lo que dejaron las
      corridas 10–12):
-     - **Pilares en loma alta** (§8): si el cimiento de alguna celda con
-       piso a ras quedaría más de `PlanSeat.tallFooting` (1,0 u) a la
-       vista, el asiento no pone cimientos sino un **pilar de piedra** en
-       cada esquina de esas celdas (del nivel de abajo hasta el terreno,
-       con su máscara) y una **viga de madera** bajo cada borde que no
-       tenga ya una pieza en el nivel del piso, como `v3_pilares`. El
+     - **Pilares en loma alta** (§8), **por celda**: cada celda con piso
+       a ras lleva cimiento mientras asome hasta `PlanSeat.tallFooting`
+       (1,0 u); las que asoman más van sobre vigas bajo cada borde que no
+       tenga ya una pieza en el nivel del piso, y pilares solo donde
+       hacen falta: en las esquinas de la orilla del piso, uno cada 2
+       celdas a lo largo de ella y cada 2 × 2 adentro, y ninguno junto a
+       una celda con cimiento (ya carga). En una loma queda un muro de
+       cimiento del lado alto y unos pocos pilares del bajo (la 1.ª
+       versión decidía por casa, un pilar por esquina de celda: un
+       bosque de columnas, corrida 13). Los pilares toman el material de
+       la casa: si sus paredes de abajo son más del doble de madera o
+       troncos que de piedra, sillar, ladrillo o adobe, **pilotes de
+       tronco** (`pilote_tronco`, pieza nueva: un tronco redondo parado
+       sobre una piedra tosca, baja hasta el terreno como el pilar) con
+       vigas de tronco; si no, pilares de piedra con vigas de madera. El
        piso va en la grilla de niveles (0,735), así que en cualquier loma
        el cimiento asoma hasta un nivel: por eso el corte está algo más
-       arriba de uno (con 0,6 casi toda loma iba a pilares). «Muy
-       desnivelado» sobre pilares es un pilar que no llega (más de
-       `PillarDepth.max`). Una copia no lleva ni los pilares bajo el piso
-       más bajo ni, si los hay, las vigas de ese piso (`footingsOf`).
+       arriba de uno. «Muy desnivelado» en una celda sobre pilares es un
+       pilar que no llega (más de `PillarDepth.max`). Una copia no lleva
+       ni los pilares bajo el piso más bajo ni, si los hay, las vigas de
+       ese piso (`footingsOf`).
      - **Escalinata de entrada de sillar** (`escalera_sillar`, maciza,
        en vez de la de madera sobre un cimiento que dejaba la losa a la
        vista; las casas de tierra siguen con la de madera): tramos de un
        nivel que bajan derecho hacia afuera de la puerta mientras el
        tramo quede más de medio nivel sobre el suelo, a lo sumo 3; cada
        uno con su cimiento si le queda hueco debajo. La casa de aldea
-       pone su punto de afuera pasada la escalinata entera.
+       pone su punto de afuera pasada la escalinata entera. Sale de
+       frente a la puerta, centrada en ella (lo prueba
+       `v2_scale_test.dart`; en la foto de la corrida 13 se veía de
+       costado por el ángulo).
      - **Cimiento de piedra, no de yeso:** gris tibio más oscuro
        (0,62 0,58 0,52), sillares en traba corrida (dos por hilada, la
        junta corrida medio sillar), cada uno con su tono, y el mortero
-       oscuro en las juntas.
+       oscuro en las juntas. El pilar de piedra (sillares con juntas,
+       basa tosca y una losa simple arriba, sin capitel de columna) y la
+       escalera de sillar (escalones macizos algo más angostos que la
+       celda) usan la misma piedra.
      - **Troncos hasta el cimiento:** la pared de troncos no lleva el
        zócalo liso de las demás paredes; su primera hilada baja hasta
        donde llegaba el zócalo.

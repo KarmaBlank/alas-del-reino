@@ -331,10 +331,10 @@ class _ObraProbeRun {
       n++;
       if (p.type == PlanSeat.stoneStep) steps++;
       if (!PillarDepth.applies(p.type)) continue;
-      p.type == Pieces.pilarPiedra ? posts++ : feet++;
+      final post = PlanSeat.stiltTypes.contains(p.type);
+      post ? posts++ : feet++;
       // Lo que queda entre el fondo dibujado y el terreno (> 0: flota).
-      final sink =
-          p.type == Pieces.pilarPiedra ? PillarDepth.max : _folkSink;
+      final sink = post ? PillarDepth.max : _folkSink;
       worst = math.max(worst, p.h - sink - c._terrainH(f, p.x, p.z));
     }
     cx /= n;

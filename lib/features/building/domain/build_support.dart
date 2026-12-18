@@ -113,11 +113,19 @@ class BuildSupport {
 
   // La tierra con pasto (el domo del Hobbit) no: se traba como un domo y
   // su centro va de costado.
-  static const _heavy = {'piedra', 'sillar', 'ladrillo', 'adobe'};
+  static const _heavy = heavy;
+
+  /// Los materiales pesados (voladizo 1).
+  static const heavy = {'piedra', 'sillar', 'ladrillo', 'adobe'};
+
+  /// Las vigas: cuelgan bajo su pie y un piso encima sube sin perder.
+  static bool beam(String id) =>
+      id == Pieces.vigaMadera || id == Pieces.vigaTroncos;
 
   /// Los cimientos se hunden en el terreno hasta 2 niveles (§2.1).
   static bool sinks(PieceDef d) =>
       d.id == Pieces.pilarPiedra ||
+      d.id == Pieces.piloteTronco ||
       d.id == Pieces.zocaloPiedra ||
       d.id == Pieces.cimientoPiedra;
 
@@ -355,7 +363,7 @@ class _Node {
     final square = kind == 'c' && d.layer != CellLayer.diagonal;
     return _Node(p.id, bottom, top, flat, BuildSupport.cantilever(d), points,
         grounded,
-        beam: d.id == Pieces.vigaMadera || d.id == Pieces.vigaTroncos,
+        beam: BuildSupport.beam(d.id),
         fill: BuildSupport.isFill(d.id),
         column: square ? key(i, j, 0) : null);
   }

@@ -301,6 +301,10 @@ abstract final class Pieces {
   static const hastialTroncos = 'hastial_troncos';
   static const posteTroncos = 'poste_troncos';
   static const vigaTroncos = 'viga_troncos';
+
+  /// Pilote de tronco (etapa 5a): el pilar de una casa de madera sobre
+  /// una loma; baja hasta el terreno como el de piedra ([PillarDepth]).
+  static const piloteTronco = 'pilote_tronco';
   static const hastialSillar = 'hastial_sillar';
   static const mediaParedAdobe = 'media_pared_adobe';
   static const hastialAdobe = 'hastial_adobe';
@@ -1147,6 +1151,14 @@ abstract final class Pieces {
       Snap.vertex,
       {'madera': 2},
       radius: 0.045,
+      categoryOverride: PieceCategory.foundations,
+    ),
+    PieceDef(
+      piloteTronco,
+      'Pilote de tronco',
+      Snap.vertex,
+      {'madera': 2},
+      radius: 0.05,
       categoryOverride: PieceCategory.foundations,
     ),
     PieceDef(

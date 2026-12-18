@@ -81,9 +81,11 @@ abstract final class WallHoleMeshes {
     if (PillarDepth.applies(type)) {
       final s = Pieces.of(type)?.scale ?? 1;
       final down = PillarDepth.depthOf(mask) / s;
-      return type == Pieces.cimientoPiedra
-          ? v3FootingModel(down)
-          : v3PillarModel(down);
+      return switch (type) {
+        Pieces.cimientoPiedra => v3FootingModel(down),
+        Pieces.piloteTronco => v3LogPileModel(down),
+        _ => v3PillarModel(down),
+      };
     }
     // La malla entera de la pared, una vez por tipo (son pocos tipos que
     // se abren; armarla era la mitad del tiempo de cada variante).

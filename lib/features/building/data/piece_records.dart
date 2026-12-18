@@ -507,7 +507,7 @@ abstract final class PieceRecords {
           }
         case _ when d.walk == WalkShape.stair:
           break; // se pisa (rampa)
-        case Pieces.pilarPiedra:
+        case Pieces.pilarPiedra || Pieces.piloteTronco:
           // De la basa (en el terreno) al capitel (§2.1 v3).
           final down = PillarDepth.depthOf(p.mask) / k;
           final top = d.modelHeight;

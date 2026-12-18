@@ -16,9 +16,11 @@ abstract final class PillarDepth {
 
   static final int _top = 1 + (max / step).round();
 
-  /// El pilar y el cimiento de celda (los dos bajan hasta el terreno).
+  /// El pilar, el pilote y el cimiento de celda (bajan hasta el terreno).
   static bool applies(String type) =>
-      type == Pieces.pilarPiedra || type == Pieces.cimientoPiedra;
+      type == Pieces.pilarPiedra ||
+      type == Pieces.piloteTronco ||
+      type == Pieces.cimientoPiedra;
 
   /// La máscara para un pie a [gap] sobre el terreno (0 es «sin medir»:
   /// los pilares de antes, que bajan [max]).

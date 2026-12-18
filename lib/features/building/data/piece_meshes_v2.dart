@@ -144,6 +144,8 @@ bool _buildV2(MeshBuilder b, String id) {
       _v2Table(b);
     case Pieces.pilarPiedra:
       _v3Pillar(b);
+    case Pieces.piloteTronco:
+      _v3LogPile(b);
     case Pieces.cimientoPiedra:
       _v3Footing(b);
     case Pieces.zocaloPiedra:
@@ -1053,15 +1055,27 @@ void _v2WoodStairs(MeshBuilder b) {
   }
 }
 
+/// Escalinata de piedra: cuatro escalones macizos de la piedra del
+/// cimiento (gris tibio con su tono cada uno, no yeso; corrida 13), algo
+/// más angostos que la celda, sobre un mortero oscuro.
 void _v2StoneStairs(MeshBuilder b) {
   const steps = 4, run = _c2 / steps, rise = _h2 / steps;
+  const side = _half - 0.035;
   for (var k = 0; k < steps; k++) {
     final z0 = -_half + k * run;
+    final bottom = k == 0 ? -PieceMeshes.skirt : 0.0;
+    PieceMeshes.box(
+      b,
+      Vector3(-side + 0.004, bottom, z0 + 0.004),
+      Vector3(side - 0.004, (k + 1) * rise - 0.004, _half),
+      _footStone * 0.55,
+      SurfaceMark.stone,
+    );
     PieceMeshes._rough(
       b,
-      Vector3(-_half, k == 0 ? -PieceMeshes.skirt : 0, z0),
-      Vector3(_half, (k + 1) * rise, _half),
-      _ashlar * (0.9 + 0.1 * _v2Hash(k, 73)),
+      Vector3(-side, k * rise + 0.003, z0),
+      Vector3(side, (k + 1) * rise, z0 + run + 0.002),
+      _footStone * (0.82 + 0.18 * _v2Hash(k, 73)),
       SurfaceMark.stone,
       570 + k,
       jitter: 0.04,
@@ -1222,47 +1236,102 @@ MeshArrays v3PillarModel(double depth) {
 
 void _v3Pillar(MeshBuilder b, [double depth = v3Sink]) {
   const w = 0.058;
-  // La basa: medio hundida (0,04) en el terreno.
+  // La basa: piedra tosca medio hundida (0,04) en el terreno.
   final foot = -depth;
   PieceMeshes._rough(
     b,
     Vector3(-w - 0.03, foot - 0.04, -w - 0.03),
-    Vector3(w + 0.03, foot + 0.035, w + 0.03),
-    PieceMeshes._stone * 0.82,
+    Vector3(w + 0.03, foot + 0.04, w + 0.03),
+    _footStone * 0.8,
     SurfaceMark.stone,
     901,
-    jitter: 0.06,
+    jitter: 0.08,
   );
+  // El fuste: sillares de la piedra del cimiento (gris tibio, no yeso;
+  // corrida 13), cada uno con su tono, sobre el mortero oscuro.
   PieceMeshes.box(
     b,
-    Vector3(-w - 0.015, foot + 0.035, -w - 0.015),
-    Vector3(w + 0.015, foot + 0.055, w + 0.015),
-    _ashlar * 0.86,
+    Vector3(-w + 0.004, foot + 0.04, -w + 0.004),
+    Vector3(w - 0.004, _h2 - 0.02, w - 0.004),
+    _footStone * 0.55,
     SurfaceMark.stone,
   );
-  // El fuste, de una pieza.
+  const course = 0.07;
+  var top = _h2 - 0.02;
+  for (var k = 0; top > foot + 0.04; k++) {
+    final lo = math.max(top - course, foot + 0.04);
+    PieceMeshes.box(
+      b,
+      Vector3(-w, lo + 0.003, -w),
+      Vector3(w, top - 0.003, w),
+      _footStone * (0.8 + 0.22 * _v2Hash(k, 905)),
+      SurfaceMark.stone,
+    );
+    top = lo;
+  }
+  // Una losa simple a ras del piso (sin capitel de columna).
   PieceMeshes.box(
     b,
-    Vector3(-w, foot + 0.055, -w),
-    Vector3(w, _h2 - 0.035, w),
-    _ashlar * 0.95,
+    Vector3(-w - 0.016, _h2 - 0.02, -w - 0.016),
+    Vector3(w + 0.016, _h2, w + 0.016),
+    _footStone * 0.9,
     SurfaceMark.stone,
   );
-  // El capitel: dos losas, la de arriba más ancha, a ras del piso.
-  PieceMeshes.box(
+}
+
+/// Pilote de tronco (etapa 5a) que baja [depth] bajo su pie, en
+/// unidades de modelo.
+MeshArrays v3LogPileModel(double depth) {
+  final b = MeshBuilder();
+  _v3LogPile(b, depth);
+  return b.build();
+}
+
+/// Un tronco redondo parado sobre una piedra tosca medio hundida, del
+/// terreno al piso: el pilar de una casa de madera en la loma.
+void _v3LogPile(MeshBuilder b, [double depth = v3Sink]) {
+  final foot = -depth;
+  PieceMeshes._rough(
     b,
-    Vector3(-w - 0.012, _h2 - 0.035, -w - 0.012),
-    Vector3(w + 0.012, _h2 - 0.018, w + 0.012),
-    _ashlar * 0.88,
+    Vector3(-0.08, foot - 0.04, -0.08),
+    Vector3(0.08, foot + 0.05, 0.08),
+    _footStone * 0.78,
     SurfaceMark.stone,
+    931,
+    jitter: 0.14,
   );
-  PieceMeshes.box(
-    b,
-    Vector3(-w - 0.028, _h2 - 0.018, -w - 0.028),
-    Vector3(w + 0.028, _h2, w + 0.028),
-    _ashlar * 0.84,
-    SurfaceMark.stone,
-  );
+  // El tronco: el de la pared, parado (de y a lo largo de su eje).
+  const sides = 8, r = 0.048;
+  final col = _v3LogColor(5);
+  for (var k = 0; k < sides; k++) {
+    final a0 = (k + 0.5) * 2 * math.pi / sides,
+        a1 = (k + 1.5) * 2 * math.pi / sides;
+    Vector3 at(double y, double a) =>
+        Vector3(math.cos(a) * r, y, math.sin(a) * r);
+    final shade = 0.84 + 0.16 * (0.5 + 0.5 * math.cos((a0 + a1) / 2 - 0.8));
+    PieceMeshes._quadOut(
+      b,
+      [at(foot + 0.05, a0), at(_h2, a0), at(_h2, a1), at(foot + 0.05, a1)],
+      Vector3(0, (foot + _h2) / 2, 0),
+      col * shade,
+      SurfaceMark.bark,
+    );
+  }
+  // La cabeza del tronco bajo el piso: un corte claro.
+  final cut = PieceMeshes._woodLight;
+  for (var k = 0; k < sides; k++) {
+    final a0 = (k + 0.5) * 2 * math.pi / sides,
+        a1 = (k + 1.5) * 2 * math.pi / sides;
+    PieceMeshes._triOut(
+      b,
+      Vector3(0, _h2, 0),
+      Vector3(math.cos(a0) * r, _h2, math.sin(a0) * r),
+      Vector3(math.cos(a1) * r, _h2, math.sin(a1) * r),
+      Vector3(0, _h2 - r, 0),
+      cut,
+      SurfaceMark.plain,
+    );
+  }
 }
 
 /// Cimiento de celda (§2.1 v3): [depth] bajo su pie, en unidades de modelo.

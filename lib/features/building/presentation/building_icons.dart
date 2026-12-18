@@ -332,6 +332,10 @@ class PieceIconPainter extends CustomPainter {
       case Pieces.posteTroncos:
         _rect(c, 25, 6, 39, 58, _wood);
         _dot(c, const Offset(32, 8), 7, _woodDark);
+      case Pieces.piloteTronco:
+        _rect(c, 25, 6, 39, 52, _wood);
+        _dot(c, const Offset(32, 8), 7, _woodDark);
+        _rect(c, 18, 50, 46, 58, _stone);
       case Pieces.vigaTroncos:
         _rect(c, 4, 26, 60, 38, _wood);
         _dot(c, const Offset(6, 32), 6, _woodDark);

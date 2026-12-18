@@ -136,19 +136,10 @@ void main() {
                     p.type == PlanSeat.stoneFooting) &&
                 (p.x - cellPiece.x).abs() < 1e-6 &&
                 (p.z - cellPiece.z).abs() < 1e-6);
-            // Sobre pilares (§8 de `construccion_v3.md`, loma alta): un
-            // pilar en cada esquina, que sin máscara baja lo más.
-            final posts = plan.pieces.where((p) =>
-                p.type == Pieces.pilarPiedra &&
-                (p.x - cellPiece.x).abs() < c / 2 + 1e-6 &&
-                (p.z - cellPiece.z).abs() < c / 2 + 1e-6);
-            if (blocks.isEmpty && posts.isNotEmpty) {
-              expect(posts.length, 4, reason: '$name $s $w: pilares');
-              for (final p in posts) {
-                expect(p.h - PillarDepth.max - g(p.x, p.z),
-                    lessThanOrEqualTo(PlanSeat.gap + 1e-6),
-                    reason: '$name $s $w: pilar corto');
-              }
+            // Celda alta (§8 de `construccion_v3.md`): sobre vigas y
+            // pilares, que sin máscara bajan lo más; lo mira el apoyo
+            // (abajo), no la celda.
+            if (blocks.isEmpty && -low > PlanSeat.tallFooting) {
               continue;
             }
             final bottom = blocks.isEmpty
@@ -160,6 +151,13 @@ void main() {
                     .reduce(math.min);
             expect(bottom - low, lessThanOrEqualTo(PlanSeat.gap + 1e-6),
                 reason: '$name $s $w: celda en el aire');
+          }
+          // Los pilares del asiento llegan al terreno.
+          for (final p in plan.pieces
+              .where((p) => PlanSeat.stiltTypes.contains(p.type))) {
+            expect(p.h - PillarDepth.max - g(p.x, p.z),
+                lessThanOrEqualTo(PlanSeat.gap + 1e-6),
+                reason: '$name $s $w: pilar corto');
           }
           // Puerta alta: escalera de entrada.
           final door = plan.pieces[house.door];
