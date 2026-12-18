@@ -510,6 +510,13 @@ mouse se lee directo de Windows y por eso no tenía el problema.
   teclado quedó fuera del juego (un botón, un panel cerrado) y no se está
   escribiendo, se devuelve cada cuadro. Si no, el movimiento seguía, pero
   1–8, E o B no hacían nada.
+- **Teclas sueltas sin cola** (2026-12-18): letras, números, espacio y
+  F1–F12 se leen del estado de Windows cada cuadro. Al apretarlas o
+  soltarlas se llama al manejador de teclas del juego en ese mismo cuadro;
+  sus eventos de Flutter se descartan, salvo cuando se escribe en un campo.
+  Shift y Ctrl también se leen así. Esc, Enter, Tab y las flechas siguen
+  por eventos, porque los paneles con foco las usan primero.
+- Los textos dicen **Shift**, no «Mayús».
 
 ### 13.9 Ocultar el HUD (F10) — 2026-12-17
 

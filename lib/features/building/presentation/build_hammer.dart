@@ -339,7 +339,7 @@ class _Hammer {
       return '${a!.why ?? 'Clic  Construir $name'}  ·  '
           '${c.missingText(cost, pd.scaffold.base)}  ·  Enter  Todo'
           '  ·  Clic der.  Quitar esta  ·  Supr  Quitar andamio'
-          '  ·  Mayús  Atravesar';
+          '  ·  Shift  Atravesar';
     }
     if (plan != null) {
       final what = a == null
@@ -356,7 +356,7 @@ class _Hammer {
     final undo = c._state.undoTarget() == null ? '' : '  ·  Ctrl+Z  Deshacer';
     final off = a?.piece != null ? '  ·  Clic der.  Desarmar' : '';
     final wall = a?.piece != null && WallHoles.canHole(a!.piece!.type)
-        ? '  ·  X  Hueco  ·  Mayús+X  Vidrio'
+        ? '  ·  X  Hueco  ·  Shift+X  Vidrio'
         : '';
     // B a la vista (pedido del dueño, 2026-12-18): cerca de una fogata.
     final free = c.fireNear != null ? '  ·  B  Cámara libre' : '';

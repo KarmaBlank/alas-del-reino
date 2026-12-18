@@ -462,7 +462,7 @@ class BuildingController implements ChestHost {
   bool testYard() {
     if (!TestMode.on) return false;
     if (game.localState.mounted) {
-      camp.say('Mayús+F12 es a pie: baja de la montura');
+      camp.say('Shift+F12 es a pie: baja de la montura');
       return true;
     }
     final why = _hammer.buildTestYard();

@@ -497,11 +497,11 @@ class FarmController {
           _setHint('La huerta está llena');
         } else if (single &&
             _state.marksOf(base.id).contains(PlotRules.key(i, j))) {
-          _setHint('Estaca  ·  Clic  Arar  ·  Mayús + clic derecho  Quitar');
+          _setHint('Estaca  ·  Clic  Arar  ·  Shift + clic derecho  Quitar');
         } else if (single) {
           // Clic derecho aplana (`picar.md` §1.1); la estaca, con Mayús.
           _setHint(n > 0
-              ? 'Clic  Arar  ·  Clic derecho  Aplanar  ·  Mayús + clic derecho  Estaca'
+              ? 'Clic  Arar  ·  Clic derecho  Aplanar  ·  Shift + clic derecho  Estaca'
               : '${_tillProblem(base, i, j)}  ·  Clic derecho  Aplanar');
         } else {
           _setHint('Suelta  Arar ${math.min(n, room)} '

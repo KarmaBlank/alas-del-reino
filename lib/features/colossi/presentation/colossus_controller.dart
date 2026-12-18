@@ -1066,7 +1066,7 @@ class ColossusController {
     }
     final s = game.localState;
     if (s.mounted) {
-      say?.call('Mayús+F11 es a pie: baja del ave primero');
+      say?.call('Shift+F11 es a pie: baja del ave primero');
       return true;
     }
     final me = s.active.position;

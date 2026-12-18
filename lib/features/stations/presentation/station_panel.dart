@@ -114,7 +114,7 @@ class _StationPanelState extends State<StationPanel> {
               _tray(q, k),
               const UiKeyLegend([
                 ('Clic', 'encargar 1'),
-                ('Mayús+clic', 'encargar 5'),
+                ('Shift+clic', 'encargar 5'),
                 ('Clic der. en receta', 'mantener 20'),
                 ('Clic der. en pedido', 'cancelarlo'),
               ]),

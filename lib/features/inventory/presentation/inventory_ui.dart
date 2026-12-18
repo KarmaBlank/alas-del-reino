@@ -606,7 +606,7 @@ class _InventoryPanelState extends State<InventoryPanel> {
           child: const UiKeyLegend([
             ('Clic', 'tomar / soltar'),
             ('Clic der.', 'partir'),
-            ('Mayús + clic', 'barra ↔ mochila'),
+            ('Shift + clic', 'barra ↔ mochila'),
             ('Q', 'tirar'),
             ('R', 'ordenar'),
             ('/', 'buscar'),

@@ -917,8 +917,65 @@ class _WorldPageState extends State<WorldPage> {
     _focus.requestFocus();
   }
 
+  /// Las teclas sueltas, sin la cola de eventos (`ui.md` §13.8.1).
+  /// Solo letras, números, espacio y F1–F12: Esc, Enter, Tab y flechas siguen por
+  /// eventos, porque los paneles con foco las usan primero.
+  bool get _keysPolled => HeldKeys.latch.poll != null && !TestMode.on;
+  bool _synthKey = false;
+  final Set<LogicalKeyboardKey> _synthDown = {};
+  static final Set<LogicalKeyboardKey> _synthKeys = {
+    for (final k in HeldKeys.latch.polledKeys)
+      if (k.keyLabel.length == 1 ||
+          k == LogicalKeyboardKey.space ||
+          (k.keyId >= LogicalKeyboardKey.f1.keyId &&
+              k.keyId <= LogicalKeyboardKey.f12.keyId))
+        k,
+  };
+
+  bool get _shiftDown => _keysPolled
+      ? HeldKeys.isPressed(LogicalKeyboardKey.shiftLeft) ||
+          HeldKeys.isPressed(LogicalKeyboardKey.shiftRight)
+      : HardwareKeyboard.instance.isShiftPressed;
+
+  bool get _ctrlDown => _keysPolled
+      ? HeldKeys.isPressed(LogicalKeyboardKey.controlLeft) ||
+          HeldKeys.isPressed(LogicalKeyboardKey.controlRight)
+      : HardwareKeyboard.instance.isControlPressed;
+
+  void _pollKeys() {
+    if (!_keysPolled) return;
+    if (TypingGuard.typingIn(except: _focus) != null) {
+      _synthDown.clear();
+      return;
+    }
+    _synthKey = true;
+    try {
+      for (final k in _synthKeys) {
+        final now = HeldKeys.isPressed(k);
+        if (now == _synthDown.contains(k)) continue;
+        final phys = PhysicalKeyboardKey(k.keyId);
+        if (now) {
+          _synthDown.add(k);
+          _onKey(_focus, KeyDownEvent(
+              physicalKey: phys,
+              logicalKey: k,
+              timeStamp: Duration.zero));
+        } else {
+          _synthDown.remove(k);
+          _onKey(_focus, KeyUpEvent(
+              physicalKey: phys,
+              logicalKey: k,
+              timeStamp: Duration.zero));
+        }
+      }
+    } finally {
+      _synthKey = false;
+    }
+  }
+
   void _pollHolds() {
     _keepFocus();
+    _pollKeys();
     if (!_holdsPolled) return;
     final free = !_showStart &&
         !_menu.open &&
@@ -1421,6 +1478,15 @@ class _WorldPageState extends State<WorldPage> {
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    // Letras, números y espacio jugando: los manda [_pollKeys] desde el
+    // estado real de Windows; los eventos de Flutter, que con FPS bajos
+    // llegan tarde (`ui.md` §13.8.1), se descartan.
+    if (!_synthKey &&
+        _keysPolled &&
+        _synthKeys.contains(event.logicalKey) &&
+        TypingGuard.typingIn(except: _focus) == null) {
+      return KeyEventResult.handled;
+    }
     // Lo mantenido con eventos se anota, para soltarlo si la subida se
     // pierde (`KeyLatch.lost`).
     const tracked = [
@@ -1469,11 +1535,11 @@ class _WorldPageState extends State<WorldPage> {
         !_showStart &&
         _building.building &&
         (event.logicalKey == LogicalKeyboardKey.keyV ||
-            (HardwareKeyboard.instance.isControlPressed &&
+            (_ctrlDown &&
                 (event.logicalKey == LogicalKeyboardKey.keyC ||
                     event.logicalKey == LogicalKeyboardKey.keyS))) &&
         _onBuildKey(
-            event.logicalKey, HardwareKeyboard.instance.isShiftPressed)) {
+            event.logicalKey, _shiftDown)) {
       return KeyEventResult.handled;
     }
     if (event is KeyUpEvent &&
@@ -1521,7 +1587,7 @@ class _WorldPageState extends State<WorldPage> {
     }
     if (event is! KeyDownEvent || _showStart) return KeyEventResult.ignored;
     final key = event.logicalKey;
-    final shift = HardwareKeyboard.instance.isShiftPressed;
+    final shift = _shiftDown;
     // Guía (`guia.md`): F1 controles, F2 primeros pasos; Esc cierra F1.
     if (key == LogicalKeyboardKey.f1) {
       _guide.toggleControls();
@@ -1669,7 +1735,7 @@ class _WorldPageState extends State<WorldPage> {
     // `--prueba`: Mayús+F12, la obra de prueba delante (`construccion.md`
     // §7.2).
     if (key == LogicalKeyboardKey.f12 &&
-        HardwareKeyboard.instance.isShiftPressed &&
+        _shiftDown &&
         _building.testYard()) {
       return KeyEventResult.handled;
     }
@@ -1705,7 +1771,7 @@ class _WorldPageState extends State<WorldPage> {
     // (`colosales.md` §11.8).
     // Mayús+F11: a pie en el centro del lomo del más cercano (§12.6.2).
     if (key == LogicalKeyboardKey.f11 &&
-        HardwareKeyboard.instance.isShiftPressed &&
+        _shiftDown &&
         _colossus.testDeck()) {
       return KeyEventResult.handled;
     }
@@ -1734,7 +1800,7 @@ class _WorldPageState extends State<WorldPage> {
       // (`construccion_v3.md` §5); si no mira una pared, silba.
       if (_building.building &&
           _building.hammerKey(key,
-              shift: HardwareKeyboard.instance.isShiftPressed, ctrl: false)) {
+              shift: _shiftDown, ctrl: false)) {
         return KeyEventResult.handled;
       }
       _combat.whistled(); // cayendo: cómo silbaste (`combate.md` §17.10)
@@ -1797,7 +1863,7 @@ class _WorldPageState extends State<WorldPage> {
       // (desde el podio). Las carreras se largan cruzando el rayo de un
       // santuario despierto (`coop_loop.md` §3.1).
       if (_race.abandon()) return KeyEventResult.handled;
-      _race.newRace(clean: HardwareKeyboard.instance.isShiftPressed);
+      _race.newRace(clean: _shiftDown);
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.keyQ) {
@@ -1881,12 +1947,12 @@ class _WorldPageState extends State<WorldPage> {
     // F copiar, Ctrl+Z deshacer.
     final catalogWas = b.catalog.value;
     if (b.hammerKey(key,
-        shift: shift, ctrl: HardwareKeyboard.instance.isControlPressed)) {
+        shift: shift, ctrl: _ctrlDown)) {
       if (b.catalog.value != catalogWas) _setCaptured(!b.catalog.value);
       return true;
     }
     if (b.active.value) {
-      final ctrl = HardwareKeyboard.instance.isControlPressed;
+      final ctrl = _ctrlDown;
       final digit = _digits.indexOf(key);
       if (key == LogicalKeyboardKey.escape ||
           (key == LogicalKeyboardKey.keyB && !shift)) {

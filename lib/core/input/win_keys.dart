@@ -56,6 +56,8 @@ class WinKeys {
     for (var i = 0; i < 10; i++)
       LogicalKeyboardKey(LogicalKeyboardKey.digit0.keyId + i): 0x30 + i,
     LogicalKeyboardKey.space: 0x20,
+    for (var i = 0; i < 12; i++)
+      LogicalKeyboardKey(LogicalKeyboardKey.f1.keyId + i): 0x70 + i,
     LogicalKeyboardKey.shiftLeft: 0xA0,
     LogicalKeyboardKey.shiftRight: 0xA1,
     LogicalKeyboardKey.controlLeft: 0xA2,

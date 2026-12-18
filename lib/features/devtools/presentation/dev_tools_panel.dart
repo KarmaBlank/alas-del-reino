@@ -164,7 +164,7 @@ class _DevToolsPanelState extends State<DevToolsPanel> {
           ],
         ),
         SizedBox(height: 6 * k),
-        Text('Clic: 1 · Mayús+clic: un montón · ${list.length} objetos',
+        Text('Clic: 1 · Shift+clic: un montón · ${list.length} objetos',
             style: UiText.detail(k)),
         SizedBox(height: 6 * k),
         Expanded(
@@ -364,7 +364,7 @@ class _DevToolsPanelState extends State<DevToolsPanel> {
           ],
         ),
         const Divider(),
-        toggle('Volar libre', 'Espacio sube · C baja · Mayús rápido',
+        toggle('Volar libre', 'Espacio sube · C baja · Shift rápido',
             DevTools.freeFly, (v) => DevTools.freeFly = v),
         toggle('Sin daño', 'Nada te quita vida', DevTools.noDamage,
             (v) => DevTools.noDamage = v),

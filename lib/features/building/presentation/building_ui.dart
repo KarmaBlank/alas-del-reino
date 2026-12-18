@@ -246,7 +246,7 @@ class _BuildBar extends StatelessWidget {
                     SizedBox(height: UiSpace.sm * k),
                     UiKeyLegend([
                       ('F', 'página ${page + 1}/$pages'),
-                      ('WASD · Espacio / Ctrl o C · Mayús', 'mover · subir / bajar · rápido'),
+                      ('WASD · Espacio / Ctrl o C · Shift', 'mover · subir / bajar · rápido'),
                       ('Q', 'catálogo'),
                       ('Rueda', 'acercar'),
                       ('B', 'salir'),
