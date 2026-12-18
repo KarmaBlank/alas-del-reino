@@ -723,6 +723,25 @@ de la tala y suelta lo suyo:
   ya no está de pie).
 - **Test:** `resources_test` («socavado…»).
 
+### 5.11.5 El tronco y el tocón genéricos, con la luz del árbol (2026-12-18)
+
+Lo vio el dueño de noche: el tronco caído era una franja negra, sin
+textura ni luz.
+- **Qué es:** el tronco del suelo después de que la copa estalla
+  (§5.11.2), en todas las especies, y el tocón cuando no hay copia de
+  la tala.
+- **Antes:** iban con un material PBR propio (`camp_view`). No recibían
+  el relleno de noche de la escenografía.
+- **Ahora** (`SceneryLogs`): van con `scenery.fmat`, el material de las
+  piezas de la tala, con la misma luz, sombra y relleno de noche que el
+  árbol de pie.
+  - La malla es un cilindro de 7 lados: corteza en los lados, madera
+    clara lisa con su anillo en las tapas.
+  - El tocón quemado tiñe la corteza con el tono del registro.
+- **Sin escenografía** (pruebas), queda el PBR de antes.
+- **Test:** `scenery_logs_test`.
+- **Falta:** la foto de día y de noche.
+
 ### 5.12 Picar las piedras del mundo (2026-12-09, pedido del dueño)
 
 El dueño, tras 69beeb1: «no puedo picar las piedras que están en el

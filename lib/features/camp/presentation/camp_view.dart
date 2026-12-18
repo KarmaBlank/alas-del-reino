@@ -34,6 +34,7 @@ import '../../vegetation/domain/grass_wind.dart';
 import '../../world/domain/render_quality.dart';
 import '../data/ground_decal_mesh.dart';
 import '../domain/local_lights.dart';
+import 'scenery_logs.dart';
 
 final _y = vm.Vector3(0, 1, 0);
 
@@ -757,6 +758,42 @@ class CampView {
   /// Los tocones usan ids negativos para no chocar con los de troncos.
   static int _stumpKey(int treeId) => -1 - treeId;
 
+  /// Troncos y tocones genéricos con el material de la escenografía
+  /// (§5.11.5): la misma luz de noche que los árboles. Del mundo que se ve
+  /// ahora; sin escenografía (pruebas), el PBR de [_logs].
+  SceneryLogs? _sceneryLogs;
+  SceneryRenderer? _sceneryLogsOf;
+
+  SceneryLogs? get _logsLit {
+    final r = SceneryRenderer.current;
+    if (!identical(r, _sceneryLogsOf)) {
+      _sceneryLogs?.dispose();
+      _sceneryLogs = r == null ? null : SceneryLogs(r.cuts.material, root);
+      _sceneryLogsOf = r;
+      // Lo puesto con el material anterior se vuelve a poner.
+      _logPose.clear();
+      _stumps.clear();
+    }
+    return _sceneryLogs;
+  }
+
+  bool _logHas(int id) => _logsLit?.has(id) ?? _logs.has(id);
+
+  void _logPut(int id, vm.Matrix4 m, {vm.Vector4? color}) {
+    final lit = _logsLit;
+    if (lit == null) {
+      _logs.has(id) ? _logs.move(id, m) : _logs.add(id, m, color: color);
+      return;
+    }
+    if (_logs.has(id)) _logs.remove(id);
+    lit.put(id, m, tone: color?.rgb.clone()?..divide(logBark));
+  }
+
+  void _logRemove(int id) {
+    _sceneryLogs?.remove(id);
+    if (_logs.has(id)) _logs.remove(id);
+  }
+
   /// Pone el tronco [id] con su eje [axis] centrado en [center] (si no
   /// se movió, no hace nada). Con [record] de un árbol que se acaba de
   /// talar, lo que cae es **el mismo árbol** (`recursos.md` §5.11): su
@@ -765,7 +802,7 @@ class CampView {
   void showLog(int id, vm.Vector3 center, vm.Vector3 axis, double length,
       double radius, {LogRecord? record}) {
     if (record != null && _treeTop(id, record, center, axis, length)) {
-      if (_logs.has(id)) _logs.remove(id);
+      _logRemove(id);
       _logPose[id] = (center.clone(), axis.clone());
       return;
     }
@@ -776,12 +813,12 @@ class CampView {
         center,
         vm.Quaternion.fromTwoVectors(_y, axis.normalized()),
         vm.Vector3(radius, length, radius));
-    _logs.has(id) ? _logs.move(id, m) : _logs.add(id, m);
+    _logPut(id, m);
   }
 
   void removeLog(int id) {
     _logPose.remove(id);
-    _logs.remove(id);
+    _logRemove(id);
     final tree = _logTree.remove(id);
     if (tree != null) {
       SceneryRenderer.current?.cuts.dropTop(tree);
@@ -867,22 +904,22 @@ class CampView {
     for (final id in _stumps.toList()) {
       if (!stumps.containsKey(id)) {
         _stumps.remove(id);
-        _logs.remove(_stumpKey(id));
+        _logRemove(_stumpKey(id));
         cuts?.dropStump(id);
       }
     }
     for (final e in stumps.entries) {
       // El tocón de la misma malla (§5.11), si lo hay; si no, el genérico.
       if (cuts != null && cuts.hasStump(e.key)) {
-        if (_stumps.add(e.key) || _logs.has(_stumpKey(e.key))) {
-          _logs.remove(_stumpKey(e.key));
+        if (_stumps.add(e.key) || _logHas(_stumpKey(e.key))) {
+          _logRemove(_stumpKey(e.key));
         }
         continue;
       }
       if (!_stumps.add(e.key)) continue;
       final f = e.value;
       final h = f.cutHeight;
-      _logs.add(
+      _logPut(
           _stumpKey(e.key),
           vm.Matrix4.compose(f.base + f.up * (h / 2 - 0.01), _orient(f.up),
               vm.Vector3(f.radius, h, f.radius)),
