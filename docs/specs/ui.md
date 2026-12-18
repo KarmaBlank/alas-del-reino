@@ -506,6 +506,10 @@ mouse se lee directo de Windows y por eso no tenía el problema.
   llena la cola.
 - **C (agacharse/deslizarse) y H (vincularse)** también se leen del estado
   real cada cuadro; por eventos, con FPS bajos, el deslizamiento fallaba.
+- **El foco vuelve solo**: con el mouse capturado, si el foco del
+  teclado quedó fuera del juego (un botón, un panel cerrado) y no se está
+  escribiendo, se devuelve cada cuadro. Si no, el movimiento seguía, pero
+  1–8, E o B no hacían nada.
 
 ### 13.9 Ocultar el HUD (F10) — 2026-12-17
 

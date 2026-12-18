@@ -904,7 +904,21 @@ class _WorldPageState extends State<WorldPage> {
   bool get _holdsPolled => HeldKeys.latch.poll != null && !TestMode.on;
   bool _bondPolled = false;
 
+  /// Jugando con el mouse capturado, las teclas sueltas (1–8, E, B…)
+  /// llegan por el foco del juego. Si otro widget se lo quedó (un botón
+  /// clicado, un panel que se cerró), el movimiento seguía y la barra no
+  /// cambiaba (dueño 2026-12-18): se devuelve el foco cada cuadro, salvo
+  /// escribiendo en un campo (`ui.md` §13.8.1).
+  void _keepFocus() {
+    if (!_mouse.captured || _showStart || _menu.open || _focus.hasFocus) {
+      return;
+    }
+    if (TypingGuard.typingIn(except: _focus) != null) return;
+    _focus.requestFocus();
+  }
+
   void _pollHolds() {
+    _keepFocus();
     if (!_holdsPolled) return;
     final free = !_showStart &&
         !_menu.open &&
