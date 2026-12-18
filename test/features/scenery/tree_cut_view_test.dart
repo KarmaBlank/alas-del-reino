@@ -1,5 +1,7 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:alas_del_reino/features/resources/domain/chopping.dart';
 import 'package:alas_del_reino/features/scenery/data/mesh_arrays.dart';
 import 'package:alas_del_reino/features/scenery/data/plant_generator.dart';
 import 'package:alas_del_reino/features/scenery/data/scenery_records.dart';
@@ -32,9 +34,10 @@ class _FakePiece implements CutPiece {
 void main() {
   final side = vm.Vector3(1, 0, 0);
 
-  // Un árbol y una altura donde el fuste no se deja morder ni con el
-  // respaldo del eje (~0,7 % de los golpes, robles y abedules: una pieza
-  // de corteza soldada llega casi al eje), y otra altura donde sí.
+  // Un árbol y una altura donde el fuste no se deja morder, y otra donde
+  // sí. Desde que los tramos del fuste ya no se toman por ramitas ni por
+  // raíces (2026-12-18) casi no quedan alturas así entre los árboles: si
+  // no aparece ninguna, sobre la punta del árbol (no hay fuste).
   final (:tree, :bad, :good) = () {
     for (final k in [PlantKind.oak, PlantKind.birch, PlantKind.pine]) {
       for (var seed = 42; seed < 120; seed++) {
@@ -57,7 +60,8 @@ void main() {
         }
       }
     }
-    throw StateError('ningún árbol sin mordida');
+    final p = buildPlant(PlantKind.pine, 42, 0);
+    return (tree: p, bad: p.height + 1, good: 0.1);
   }();
   final radius = tree.trunkRadius;
   const id = 7;
@@ -127,6 +131,87 @@ void main() {
     }
     expect(fails, lessThanOrEqualTo(total ~/ 100),
         reason: '$fails de $total sin mordida');
+  });
+
+  // El pino que talaba el dueño (2026-12-18): sin mordida, la tala caía a
+  // la franja de cubitos alrededor del tronco y se trababa. Su fuste va en
+  // tramos sueltos y el del primer piso cae dentro de la caja de sus
+  // frondas: se tomaba por ramita y se iba con la copa. Los troncos de 4
+  // lados algo inclinados (tallForest, abedul, sauce) no «rodeaban el
+  // eje» y eran raíz. En todas las especies, escalas y alturas que corta
+  // el hacha (`ChopTuning.cutAt`), el fuste se deja morder.
+  test('todas las especies se dejan morder a cualquier altura del hacha', () {
+    final fails = <PlantKind, int>{}, totals = <PlantKind, int>{};
+    for (final k in PlantKind.values.where((k) => k.isTree)) {
+      for (var seed = 1; seed < 13; seed++) {
+        for (var v = 0; v < plantVariantsOf(k); v++) {
+          final p = buildPlant(k, seed, v);
+          for (final sc in [0.6, 1.0, 1.4]) {
+            final m = TreeCutter.uprightTree(p.lod0,
+                vm.Matrix3.rotationY(seed * 0.37)..scale(sc),
+                vm.Matrix3.identity());
+            final r = p.trunkRadius * sc;
+            for (var i = 1; i <= 10; i++) {
+              final y = ChopTuning.cutAt(0.05 * i, p.height * sc);
+              final s = TreeCutter.split(m, y, r);
+              for (var a = 0; a < 4; a++) {
+                totals[k] = (totals[k] ?? 0) + 1;
+                final b = TreeCutter.bite(s.band, y, r,
+                    vm.Vector3(math.cos(a * 1.6), 0, math.sin(a * 1.6)));
+                if (b == null) fails[k] = (fails[k] ?? 0) + 1;
+              }
+            }
+          }
+        }
+      }
+    }
+    for (final k in totals.keys) {
+      // Antes: pino 12,5 %, tallForest 5,8 %, roble 6,8 %, abedul 4,7 %,
+      // sauce 5,6 %. Hoy queda un abedul muy inclinado (0,3 %).
+      expect(fails[k] ?? 0, lessThanOrEqualTo(totals[k]! ~/ 200),
+          reason: '${k.name}: ${fails[k]} de ${totals[k]} sin mordida');
+    }
+    expect(fails[PlantKind.pine] ?? 0, 0);
+  });
+
+  test('el pino del dueño se tala hasta el final sin soltar la copia',
+      () async {
+    // Pino de frondas chico (escala 0,6) golpeado a 0,35 u: el caso de
+    // la foto (franja de cubitos, «Clic Talar» trabado en 2 de 4).
+    final pine = buildPlant(PlantKind.pine, 1, 0);
+    const sc = 0.6, y = 0.35;
+    final r = pine.trunkRadius * sc;
+    final live = <_FakePiece>{};
+    final record = Float32List(recordStride);
+    final m = vm.Matrix4.diagonal3Values(sc, sc, sc);
+    for (var i = 0; i < 16; i++) {
+      record[i] = m.storage[i];
+    }
+    final view = TreeCutView.withPieces(
+      (MeshArrays mesh, Float32List rec, Node root, String name) {
+        final p = _FakePiece(live);
+        live.add(p);
+        return p;
+      },
+      (proto) => proto == 0 ? pine.lod0 : null,
+      (i) => i == id ? record : null,
+    );
+    for (final d in [0.25, 0.5, 0.75]) {
+      expect(
+          view.notch(id,
+              sideWorld: side, heightWorld: y, depth01: d, radiusWorld: r),
+          isTrue,
+          reason: 'golpe a ${d * 4}/4: la copia muerde (sin cubitos)');
+      await settle(view);
+      expect(view.ids, contains(id), reason: 'la copia no se suelta');
+      expect(view.hides(id), isTrue);
+    }
+    expect(
+        view.fell(id,
+            sideWorld: side, cutPoint: vm.Vector3(0, y, 0), radiusWorld: r),
+        isTrue);
+    expect(view.hasStump(id), isTrue);
+    expect(view.hasTop(id), isTrue);
   });
 
   test('sin mordida, la copia se suelta y el árbol vuelve a la escenografía',

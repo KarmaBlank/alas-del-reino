@@ -707,6 +707,48 @@ podía talar.
     madera;
   - sin mordida, la copia se suelta (en un caso hallado solo).
 
+**La franja de cubitos en el pino** (2026-12-18, bug del dueño, obra-v3
+77aef51). El dueño taló un pino de frondas. Alrededor de la base le salió
+un «cilindro de cubitos» más ancho que el tronco, y el aviso quedó en
+«Clic Talar ▰▰▱▱».
+- **Qué se veía:** los cubitos son la franja genérica de la muesca
+  (`NotchVoxels`). Se dibuja cuando la copia no muerde (`notch` da
+  false), o sea, era otra vez «el fuste no se deja morder».
+- **Causa 1, el pino:**
+  - Su fuste va en tramos sueltos, y el tramo del primer piso cae dentro
+    de la caja de sus frondas.
+  - `_twigs` lo tomaba por ramita: se iba con la copa, la franja del
+    corte quedaba sin fuste y no había mordida en ningún golpe a esa
+    altura.
+  - Pasaba en el 12,5 % de los golpes de pino, sobre todo en pinos chicos
+    a 0,25–0,5 u.
+  - **Ahora:** una pieza parada (alto > 1,2 × su ancho) que rodea el eje
+    del árbol nunca es ramita.
+- **Causa 2, los troncos de 4 lados algo inclinados** (tallForest, abedul,
+  sauce, roble):
+  - Su anillo deja huecos de ~110° alrededor del centro del corte.
+  - `_roles` pedía huecos de ≤ 100° para «rodear el eje», así que el
+    tramo era raíz y no había fuste.
+  - **Ahora:** se aceptan huecos de ≤ 140° (una raíz de un lado deja más
+    de 180°).
+  - Además, en una pieza soldada a sus raíces, los triángulos que caen
+    enteros en el anillo del fuste (0,3–1,8 radios) y lo rodean son
+    fuste.
+- **Medido** (5 especies, 12 semillas, todas las variantes, escalas 0,6,
+  1 y 1,4, 10 alturas de `ChopTuning.cutAt`, 4 lados):
+
+  | Especie | Antes sin mordida | Ahora sin mordida |
+  |---|---|---|
+  | pino | 12,5 % | 0 |
+  | tallForest | 5,8 % | 0 |
+  | roble | 6,8 % | 0 |
+  | sauce | 5,6 % | 0,2 % |
+  | abedul | 4,7 % | 0,3 % (un abedul muy inclinado a 0,5 u) |
+- **Tests** (`tree_cut_view_test`):
+  - todas las especies se dejan morder (≤ 0,5 %; el pino, siempre);
+  - el pino de la foto (escala 0,6, a 0,35 u) se muesca 3 veces sin
+    soltar la copia y cae con tocón y copa.
+
 ### 5.11.4 El árbol socavado cae (2026-12-17, pedido del dueño)
 
 Si se pica bajo el pie de un árbol de pie, el árbol cae con la animación

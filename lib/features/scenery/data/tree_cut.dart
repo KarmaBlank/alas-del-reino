@@ -219,6 +219,10 @@ abstract final class TreeCutter {
     final lo = <int, double>{}, hi = <int, double>{};
     // Hacia dónde (ángulo alrededor del eje) tiene vértices cada pieza.
     final around = <int, List<double>>{};
+    // Lo mismo, solo con los vértices en el anillo del fuste (0,3–1,8
+    // radios), y qué triángulos caen enteros en ese anillo.
+    final ringAround = <int, List<double>>{};
+    final inRing = List<bool>.filled(count, false);
     final near = List<bool>.filled(count, false);
     for (var t = 0; t < count; t++) {
       if (!bark(t)) continue;
@@ -231,6 +235,7 @@ abstract final class TreeCutter {
       if (y1 < n.apex.y - band || y0 > n.apex.y + band) continue;
       near[t] = true;
       final c = find(key[m.indices[t * 3]]);
+      var ring = true;
       for (var k = 0; k < 3; k++) {
         final i = m.indices[t * 3 + k];
         final dx = m.positions[i * 3] - n.center.x;
@@ -238,10 +243,17 @@ abstract final class TreeCutter {
         final r = math.sqrt(dx * dx + dz * dz);
         lo[c] = math.min(lo[c] ?? double.infinity, r);
         hi[c] = math.max(hi[c] ?? 0, r);
-        (around[c] ??= []).add(math.atan2(dz, dx));
+        final a = math.atan2(dz, dx);
+        (around[c] ??= []).add(a);
+        if (r >= n.radius * 0.3 && r <= n.radius * 1.8) {
+          (ringAround[c] ??= []).add(a);
+        } else {
+          ring = false;
+        }
       }
+      inRing[t] = ring;
     }
-    // Fuste: rodea el eje (sin huecos de más de 100° alrededor) sin llegar
+    // Fuste: rodea el eje (sin huecos de más de 140° alrededor) sin llegar
     // a él ni abrirse lejos. Una raíz corta cabe en los radios pero se
     // queda de un lado: no es fuste.
     bool surrounds(List<double> a) {
@@ -250,18 +262,33 @@ abstract final class TreeCutter {
       for (var i = 1; i < a.length; i++) {
         gap = math.max(gap, a[i] - a[i - 1]);
       }
-      return gap <= math.pi * 100 / 180;
+      // 140°: un fuste de 4 lados algo inclinado deja huecos de ~110°
+      // alrededor del centro del corte (tallForest, abedul); una raíz
+      // de un lado deja más de 180° (2026-12-18).
+      return gap <= math.pi * 140 / 180;
     }
 
     bool trunk(int c) =>
         lo[c]! >= n.radius * 0.3 &&
         hi[c]! <= n.radius * 1.8 &&
         surrounds(around[c]!);
+    // Un tramo del fuste soldado a sus raíces (tallForest, roble, sauce,
+    // abedul): la pieza se abre lejos, pero lo que está en el anillo del
+    // fuste y lo rodea es fuste. Antes la pieza entera era «raíz», el
+    // corte no tenía fuste y la tala caía a los cubitos (2026-12-18).
+    final ringTrunk = <int, bool>{};
+    bool trunkTri(int t) {
+      final c = find(key[m.indices[t * 3]]);
+      if (trunk(c)) return true;
+      if (!inRing[t]) return false;
+      return ringTrunk[c] ??=
+          ringAround[c] != null && surrounds(ringAround[c]!);
+    }
     return [
       for (var t = 0; t < count; t++)
         !near[t]
             ? _Role.none
-            : trunk(find(key[m.indices[t * 3]]))
+            : trunkTri(t)
                 ? _Role.trunk
                 : _Role.root,
     ];
@@ -589,6 +616,17 @@ abstract final class TreeCutter {
       if (isLeaf[c]!) continue;
       final size = (hi[c]! - lo[c]!).length;
       if (size > top * 0.15) continue;
+      // Un tramo del fuste (parado y alrededor del eje) nunca es ramita:
+      // el tronco del pino va en tramos sueltos y el del primer piso caía
+      // dentro de la caja de sus frondas. Se iba con la copa, la franja
+      // quedaba sin fuste y no había mordida: cubitos y tala trabada
+      // (dueño, 2026-12-18).
+      final l = lo[c]!, h = hi[c]!;
+      final wide = math.max(h.x - l.x, h.z - l.z);
+      if (l.x <= 0 && h.x >= 0 && l.z <= 0 && h.z >= 0 &&
+          h.y - l.y > wide * 1.2) {
+        continue;
+      }
       final mid = (lo[c]! + hi[c]!) * 0.5;
       for (final (l, h) in clumps) {
         if (mid.x >= l.x && mid.y >= l.y && mid.z >= l.z &&
