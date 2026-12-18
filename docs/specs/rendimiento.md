@@ -789,3 +789,35 @@ flutter_windows.dll sin exportar EGL (no se le puede dar un blob cache).
 - Medir en la PC del dueño (pregunta antes) y optimizar lo que no cumpla.
 - Medir a pie y en el mar (el autopiloto solo vuela).
 - Validar el modelo con la 1060 del amigo.
+
+### 8.1 Fase 2: el costo fijo del cuadro (entrada, 2026-12-17)
+
+Medido con `--foto-cueva` v3 (release, cuevas v3, partes finas de
+`SubLaps` y CPU por pase; `cuevas_v3.md` §6.1), volando bajo tierra a
+25 u/s contra caminando por la caverna:
+
+- **Es CPU del hilo del juego.** Volando: build mediana 20–24 ms, p90
+  29–35; raster 2–2,4 ms. 42–47 FPS (v2: 47). Caminando: 60 FPS.
+- **Tick: 8–12 ms volando** (caminando, 3–5). En los cuadros de más de
+  20 ms:
+  - recursos 4,8–5,7 ms. Adentro va el picado, 3,8–4 ms:
+    - trozos 2,1, de los que las secciones de cueva son 1,4 (la lista
+      de secciones cada 0,5 s);
+    - techo y cáscara, 1 ms.
+    - El resto de recursos, ~1,5 ms: caza, granja y la vista de los
+      recursos, que cargan lo nuevo al avanzar.
+  - criaturas 1,1–1,3 ms (las salvajes, 0,9);
+  - física 1,1 y cámara 1,0 ms.
+- **Render: 11–15 ms volando** (caminando, 7–10). El pase principal
+  ~5,2 ms y el de profundidad ~3,2 ms. Draws: principal 135–146 y
+  profundidad 115–126; caminando, 72 y 54. Lo de más son secciones de
+  cueva sueltas: los lotes se arman detrás del viajero.
+- **Fijo en cualquier lado:** ~100 draws del mundo que no se ven bajo
+  tierra pero se mandan igual (casas de aldea 31, escenografía 25,
+  aldeas 14, plumas 12, santuarios 11).
+- **Qué se haría:**
+  - repartir en cuadros la carga de recursos y criaturas al avanzar;
+  - la lista de secciones de cueva, incremental;
+  - no mandar bajo tierra lo de la superficie que no se ve.
+  - Las partes finas se atribuyen con un cuadro de atraso: sirven para
+    comparar, no como suma exacta.
