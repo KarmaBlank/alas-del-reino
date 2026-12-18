@@ -81,7 +81,9 @@ class BuildSupport {
 
   /// Relleno de cimiento: se elige con su columna, no une de costado.
   static bool isFill(String type) =>
-      type == Pieces.bloquePiedra || type == Pieces.bloqueTierra;
+      type == Pieces.bloquePiedra ||
+      type == Pieces.bloqueTierra ||
+      type == Pieces.cimientoPiedra;
 
   void _index(_Node n) {
     _nodes[n.id] = n;
@@ -115,7 +117,9 @@ class BuildSupport {
 
   /// Los cimientos se hunden en el terreno hasta 2 niveles (§2.1).
   static bool sinks(PieceDef d) =>
-      d.id == Pieces.pilarPiedra || d.id == Pieces.zocaloPiedra;
+      d.id == Pieces.pilarPiedra ||
+      d.id == Pieces.zocaloPiedra ||
+      d.id == Pieces.cimientoPiedra;
 
   /// El apoyo de [id] (las que no son de grilla, muebles y caminos,
   /// siempre tienen).

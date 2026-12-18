@@ -136,6 +136,8 @@ bool _buildV2(MeshBuilder b, String id) {
       _v2Table(b);
     case Pieces.pilarPiedra:
       _v3Pillar(b);
+    case Pieces.cimientoPiedra:
+      _v3Footing(b);
     case Pieces.zocaloPiedra:
       _v3Plinth(b);
     case Pieces.vigaMadera:
@@ -1200,6 +1202,58 @@ void _v3Pillar(MeshBuilder b, [double depth = v3Sink]) {
     Vector3(-w - 0.028, _h2 - 0.018, -w - 0.028),
     Vector3(w + 0.028, _h2, w + 0.028),
     _ashlar * 0.84,
+    SurfaceMark.stone,
+  );
+}
+
+/// Cimiento de celda (§2.1 v3): [depth] bajo su pie, en unidades de modelo.
+MeshArrays v3FootingModel(double depth) {
+  final b = MeshBuilder();
+  _v3Footing(b, depth);
+  return b.build();
+}
+
+/// Plataforma de cimiento de una celda: basa de piedra tosca medio
+/// hundida, hiladas de sillar de todo el ancho (con las vecinas se leen
+/// como una plataforma continua, no como cubos) y una cornisa que asoma
+/// bajo el piso. Las hiladas se cuentan desde arriba y su tono depende
+/// solo de la hilada: celdas vecinas a distinta profundidad coinciden.
+void _v3Footing(MeshBuilder b, [double depth = v3Sink]) {
+  const h = _c2 / 2;
+  final foot = -depth;
+  // La basa, más ancha y medio hundida.
+  PieceMeshes._rough(
+    b,
+    Vector3(-h - 0.02, foot - 0.05, -h - 0.02),
+    Vector3(h + 0.02, foot + 0.03, h + 0.02),
+    PieceMeshes._stone * 0.8,
+    SurfaceMark.stone,
+    911,
+    jitter: 0.05,
+  );
+  // Las hiladas, de la cornisa hacia abajo: una sí y otra no, apenas
+  // metida (la junta de mortero se ve como una raya).
+  const course = 0.07, lip = 0.028;
+  var top = _h2 - lip;
+  for (var k = 0; top > foot + 0.03; k++) {
+    final lo = math.max(top - course, foot + 0.03);
+    final inset = k.isOdd ? 0.004 : 0.0;
+    final shade = 0.84 + 0.1 * _v2Hash(k, 917);
+    PieceMeshes.box(
+      b,
+      Vector3(-h + inset, lo, -h + inset),
+      Vector3(h - inset, top, h - inset),
+      _ashlar * shade,
+      SurfaceMark.stone,
+    );
+    top = lo;
+  }
+  // La cornisa bajo el piso: asoma un poco de todo el borde.
+  PieceMeshes.box(
+    b,
+    Vector3(-h - 0.012, _h2 - lip, -h - 0.012),
+    Vector3(h + 0.012, _h2, h + 0.012),
+    _ashlar * 0.8,
     SurfaceMark.stone,
   );
 }

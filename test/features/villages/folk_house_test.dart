@@ -6,6 +6,7 @@ import 'package:alas_del_reino/features/building/data/piece_records.dart';
 import 'package:alas_del_reino/features/building/domain/blueprints.dart';
 import 'package:alas_del_reino/features/building/domain/build_state.dart';
 import 'package:alas_del_reino/features/building/domain/pieces.dart';
+import 'package:alas_del_reino/features/building/domain/pillar_depth.dart';
 import 'package:alas_del_reino/features/planet/domain/planet_config.dart';
 import 'package:alas_del_reino/features/planet/domain/worldgen/atlas_builder.dart';
 import 'package:alas_del_reino/features/scenery/domain/scenery_obstacles.dart';
@@ -127,13 +128,20 @@ void main() {
                 (-1.0, 1.0), (1.0, 1.0)])
                 g(cellPiece.x + dx * c / 2, cellPiece.z + dz * c / 2),
             ].reduce(math.min);
+            // Bloques o el cimiento de celda (v3), que sin máscara baja
+            // lo más ([PillarDepth.max]).
             final blocks = plan.pieces.where((p) =>
-                p.type == PlanSeat.foundation &&
+                (p.type == PlanSeat.foundation ||
+                    p.type == PlanSeat.stoneFooting) &&
                 (p.x - cellPiece.x).abs() < 1e-6 &&
                 (p.z - cellPiece.z).abs() < 1e-6);
             final bottom = blocks.isEmpty
                 ? 0.0
-                : blocks.map((p) => p.h).reduce(math.min);
+                : blocks
+                    .map((p) => p.type == PlanSeat.stoneFooting
+                        ? p.h - PillarDepth.max
+                        : p.h)
+                    .reduce(math.min);
             expect(bottom - low, lessThanOrEqualTo(PlanSeat.gap + 1e-6),
                 reason: '$name $s $w: celda en el aire');
           }

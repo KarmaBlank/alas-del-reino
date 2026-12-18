@@ -101,6 +101,7 @@ Medidas en celdas (0,7 u) y niveles (0,735 u).
 | Cimientos | pilar | 1 nivel; **se hunde en el terreno** hasta 2 niveles | esquina |
 | | zócalo | 1 celda × 1 nivel, piedra; se hunde igual | borde |
 | | piso de cimiento | 1 × 1, 0,3 u de grueso; sobre pilares o zócalos | celda |
+| | cimiento de celda | 1 × 1 bajo el piso: 1 nivel y lo que falte hasta el terreno (como el pilar) | celda (capa de bloques) |
 | Vallas, caminos, muebles | como v2 (§5.2) | | |
 
 - **En ángulo**: con la grilla, R gira de a 90° y **Mayús + R de a 45°**
@@ -331,6 +332,13 @@ modo agrega la **selección**:
     Desde un bloque, el doble clic elige lo que se apoya en su columna.
   - Lo elegido se ve con tinte claro y azulado (el color del registro de
     instancia, como las faroles) y una caja dorada por pieza (hasta 300).
+  - **El cimiento no viaja:** al copiar, mover o guardar una selección
+    (`Blueprint.fromPieces`) quedan afuera los cimientos de celda y los
+    bloques de relleno que tienen una pieza de celda encima, en su
+    columna (`Blueprint.footingsOf`). Al pegar, el asiento del plano los
+    vuelve a hacer a la medida del terreno nuevo. Falta: el Ctrl+C por
+    esquinas (v2) todavía los lleva, y el escalón de entrada que pone el
+    asiento viaja como pieza.
   - Ctrl+C con selección deja la copia en la mano y la guarda para
     Ctrl+V; sin selección sigue el Ctrl+C por esquinas de v2. M copia y
     desarma lo elegido (de arriba hacia abajo, en hasta 6 vueltas por si
@@ -504,6 +512,22 @@ FPS y memoria medidos, commit en la rama `obra-v3`.
      - La foto de v3_ventanas miraba el fantasma del suelo de madera (el
        martillo seguía en la mano desde el balcón): cada vista empieza con
        la mano vacía y solo el balcón toma el martillo.
+   - **8.ª corrida (40b06e9, 2026-12-17):** pilares, balcón, techo45 y
+     ventanas bien (la foto de ventanas muestra las 5 paredes); el doble
+     clic y la caja eligen 17 de 17. v3_copia falla: lo copiado traía 2
+     bloques de cimiento a alto fijo y en la loma nueva quedaban en el
+     aire. Además, el cimiento eran cubos de voxel. Arreglo (una sola
+     pieza resuelve las dos cosas): el **cimiento de celda**
+     (`cimiento_piedra`) reemplaza la pila de bloques que ponía el asiento
+     de un plano (las casas de tierra siguen con sus bloques y su
+     terraplén). Va en la capa de bloques un nivel bajo el piso y baja
+     justo hasta el terreno con su máscara, como el pilar (`PillarDepth`
+     vale para los dos). Se ve como plataforma de sillar: basa tosca
+     medio hundida, hiladas de todo el ancho (contadas desde arriba, con
+     el mismo tono por hilada, así las celdas vecinas se leen como una
+     sola plataforma) y una cornisa que asoma bajo el piso. Choca de su
+     pie hasta el terreno, apoya como cimiento (se hunde) y al elegir es
+     relleno. La copia no lleva cimientos: los vuelve a poner el asiento.
 2. **Kit de formas y materiales.**
    - **2a (hecho):** fantasma **ámbar** al borde del voladizo (con apoyo,
      sin estar sobre algo firme, y una celda más de costado ya no

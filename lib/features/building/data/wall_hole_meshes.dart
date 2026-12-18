@@ -33,7 +33,10 @@ abstract final class WallHoleMeshes {
     // El pilar a la medida del terreno (§2.1 v3).
     if (PillarDepth.applies(type)) {
       final s = Pieces.of(type)?.scale ?? 1;
-      return v3PillarModel(PillarDepth.depthOf(mask) / s);
+      final down = PillarDepth.depthOf(mask) / s;
+      return type == Pieces.cimientoPiedra
+          ? v3FootingModel(down)
+          : v3PillarModel(down);
     }
     final base = PieceMeshes.model(type);
     final holes = WallHoles.holes(mask);

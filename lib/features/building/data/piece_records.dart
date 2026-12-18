@@ -468,6 +468,18 @@ abstract final class PieceRecords {
           // Comedero y bebedero al fondo (`granja.md` §6.1).
           capsule(p, -s + 0.23, -s + 0.115, 0.045, 0.065, 0.105);
           capsule(p, s - 0.21, -s + 0.105, 0.04, 0.055, 0.095);
+        case Pieces.cimientoPiedra:
+          // Cuatro costados del pie del piso hasta el terreno (§2.1 v3).
+          final down = PillarDepth.depthOf(p.mask) / k;
+          for (var y = 0.3; y > -down; y -= 0.2) {
+            for (final side in [-1.0, 1.0]) {
+              capsule(p, 0, side * 0.15, y, 0.05, 0.15);
+              final dir = f.direction(p.yaw + 1.5707963267948966);
+              final c = f.toWorld(p.x, p.z, p.h) +
+                  (f.direction(p.yaw) * (side * 0.15) + f.up * y) * k;
+              obstacle(c, dir, 0.05, 0.15);
+            }
+          }
         case _
             when d.walk == WalkShape.block || d.walk == WalkShape.halfBlock:
           // Cuatro costados bajos: no se atraviesa; se sube por arriba (o

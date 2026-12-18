@@ -276,6 +276,10 @@ abstract final class Pieces {
   // Construcción v3 (`construccion_v3.md` §2.1): cimientos que se hunden
   // en el terreno y la viga de madera.
   static const pilarPiedra = 'pilar_piedra';
+
+  /// El cimiento de una celda: una plataforma de sillar bajo el piso que
+  /// baja justo hasta el terreno (lo pone el asiento de un plano).
+  static const cimientoPiedra = 'cimiento_piedra';
   static const zocaloPiedra = 'zocalo_piedra';
   static const vigaMadera = 'viga_madera';
 
@@ -824,6 +828,18 @@ abstract final class Pieces {
       {'piedra': 3},
       radius: 0.06,
       categoryOverride: PieceCategory.foundations,
+    ),
+    // El cimiento de una celda (§2.1 v3): un nivel bajo el piso y lo que
+    // falte hasta el terreno (en su máscara, como el pilar). Se pisa como
+    // un bloque y va en la capa de los bloques.
+    PieceDef(
+      cimientoPiedra,
+      'Cimiento de piedra',
+      Snap.cell,
+      {'piedra': 3},
+      categoryOverride: PieceCategory.foundations,
+      walkOverride: WalkShape.block,
+      layer: CellLayer.block,
     ),
     PieceDef(
       zocaloPiedra,

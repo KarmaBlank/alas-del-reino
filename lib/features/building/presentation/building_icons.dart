@@ -241,6 +241,11 @@ class PieceIconPainter extends CustomPainter {
         _rect(c, 21, 6, 43, 12, _stone);
         _rect(c, 24, 26, 40, 30, const Color(0xFF8E8A80));
         _rect(c, 24, 42, 40, 46, const Color(0xFF8E8A80));
+      case Pieces.cimientoPiedra:
+        _rect(c, 8, 20, 56, 26, const Color(0xFF8E8A80));
+        _rect(c, 10, 26, 54, 50, _stone);
+        _rect(c, 10, 36, 54, 38, const Color(0xFF8E8A80));
+        _rect(c, 6, 50, 58, 56, const Color(0xFF8E8A80));
       case Pieces.zocaloPiedra:
         _rect(c, 6, 22, 30, 38, _stone);
         _rect(c, 30, 22, 58, 38, _stone);

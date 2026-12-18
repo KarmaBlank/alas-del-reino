@@ -298,10 +298,17 @@ void main() {
       expect(s.why, isNull);
       expect(s.foundations, greaterThan(0));
       final found = s.pieces.sublist(s.pieces.length - s.foundations);
-      expect(found.where((f) => f.type == PlanSeat.foundation), isNotEmpty);
+      expect(found.where((f) => f.type == PlanSeat.stoneFooting), isNotEmpty);
+      // Una pieza de cimiento por celda (v3: no una pila de bloques).
+      final cols = {
+        for (final f in found)
+          if (f.type == PlanSeat.stoneFooting) '${f.x}:${f.z}',
+      };
+      expect(cols.length,
+          found.where((f) => f.type == PlanSeat.stoneFooting).length);
       for (final f in found) {
         // Cimiento o escalón de entrada, siempre bajo el piso.
-        expect(f.type, isIn([PlanSeat.foundation, Pieces.escalera]));
+        expect(f.type, isIn([PlanSeat.stoneFooting, Pieces.escalera]));
         expect(f.h, lessThan(s.level * l));
       }
       // Cada cimiento se puede construir: el plano entero no choca.

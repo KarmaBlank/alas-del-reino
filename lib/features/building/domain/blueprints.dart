@@ -149,6 +149,13 @@ class Blueprint {
   /// más baja y al nivel de la más baja. null si no hay piezas.
   static Blueprint? fromPieces(
       String id, String name, List<(PlanPiece, int)> picked) {
+    // El cimiento no viaja: el asiento lo vuelve a hacer a la medida del
+    // terreno nuevo (`construccion_v3.md` §7).
+    final drop = footingsOf([for (final (p, _) in picked) p]);
+    picked = [
+      for (final (k, e) in picked.indexed)
+        if (!drop.contains(k)) e,
+    ];
     if (picked.isEmpty) return null;
     const c = BaseRules.cell, e = 1e-4;
     var minX = double.infinity, minZ = double.infinity;
@@ -178,6 +185,31 @@ class Blueprint {
       ));
     }
     return Blueprint(id, name, w, d, out, masks: masks);
+  }
+
+  /// Los índices de [pieces] que son cimiento de lo de arriba: los
+  /// cimientos de celda y los bloques de relleno ([BuildSupport.isFill])
+  /// con una pieza de celda que no es relleno encima, en su columna. Los
+  /// pone el asiento de cada plano; una copia no los lleva.
+  static Set<int> footingsOf(List<PlanPiece> pieces) {
+    const c = BaseRules.cell;
+    (int, int) col(PlanPiece p) => ((p.x / c).floor(), (p.z / c).floor());
+    // Lo más bajo que no es relleno, por columna.
+    final low = <(int, int), double>{};
+    for (final p in pieces) {
+      final d = Pieces.of(p.type);
+      if (d == null || d.snap != Snap.cell || d.isPath) continue;
+      if (BuildSupport.isFill(p.type)) continue;
+      final k = col(p);
+      low[k] = math.min(low[k] ?? double.infinity, p.h);
+    }
+    return {
+      for (final (i, p) in pieces.indexed)
+        if (p.type == Pieces.cimientoPiedra ||
+            (BuildSupport.isFill(p.type) &&
+                p.h < (low[col(p)] ?? -double.infinity) - 1e-3))
+          i,
+    };
   }
 
   /// ¿Cae [p] en la huella de celdas entre (i0, j0) y (i1, j1)? Las de
@@ -267,6 +299,10 @@ class PlanSeat {
   /// Bloques de cimiento como mucho (más: «muy desnivelado»).
   static const maxFoundation = 2;
   static const foundation = Pieces.bloquePiedra;
+
+  /// El cimiento de piedra de una celda: una pieza que baja hasta el
+  /// terreno ([PillarDepth]); el de las casas de tierra sigue en bloques.
+  static const stoneFooting = Pieces.cimientoPiedra;
 
   /// El cimiento y el terraplén de una casa de tierra (§9.2).
   static const earthFoundation = Pieces.bloqueTierra;
@@ -365,8 +401,14 @@ class PlanSeat {
     for (final k in cells.toList()..sort()) {
       final n = blocksFor(low[k]);
       final x = ox + (k % w + 0.5) * c, z = oz + (k ~/ w + 0.5) * c;
-      for (var m = 1; m <= n; m++) {
-        out.add((type: footing, x: x, z: z, h: (level - m) * l, yaw: 0));
+      if (n == 0) continue;
+      if (bp.earthy) {
+        for (var m = 1; m <= n; m++) {
+          out.add((type: footing, x: x, z: z, h: (level - m) * l, yaw: 0));
+        }
+      } else {
+        // Una pieza hasta el terreno (§2.1 v3), no una pila de bloques.
+        out.add((type: stoneFooting, x: x, z: z, h: (level - 1) * l, yaw: 0));
       }
     }
     // Muy desnivelado: solo si alguna celda con piso a ras pide más
@@ -391,15 +433,19 @@ class PlanSeat {
       final under = (level - 1) * l - groundAt(x, z);
       final n = under <= gap ? 0 : ((under - gap) / l).ceil();
       if (n + 1 > maxFoundation) steep = true;
-      for (var m = 1; m <= n; m++) {
-        out.add((type: footing, x: x, z: z, h: (level - 1 - m) * l, yaw: 0));
+      if (n > 0 && !bp.earthy) {
+        out.add((type: stoneFooting, x: x, z: z, h: (level - 2) * l, yaw: 0));
+      } else {
+        for (var m = 1; m <= n; m++) {
+          out.add((type: footing, x: x, z: z, h: (level - 1 - m) * l, yaw: 0));
+        }
       }
     }
     if (bp.earthy) {
       _berm(out, out.sublist(0, base), w, d, ox, oz, level, groundAt);
     }
     final why = steep ? 'Muy desnivelado: busca un lugar más plano' : null;
-    // Cada pilar baja justo hasta el terreno (§2.1 v3).
+    // Cada pilar y cada cimiento baja justo hasta el terreno (§2.1 v3).
     final masks = <int, int>{
       for (final (i, p) in out.indexed)
         if (PillarDepth.applies(p.type))

@@ -600,7 +600,7 @@ class _ObraProbeRun {
   void _v3Stock(Blueprint bp) {
     final inv = c.inventory;
     final need = Blueprint.costOf(bp.pieces);
-    for (final e in Pieces.of(PlanSeat.foundation)!.cost.entries) {
+    for (final e in Pieces.of(PlanSeat.stoneFooting)!.cost.entries) {
       need[e.key] = (need[e.key] ?? 0) + e.value * 24;
     }
     final short = <String>[];

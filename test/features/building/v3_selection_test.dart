@@ -6,6 +6,7 @@ import 'package:alas_del_reino/features/building/domain/build_grid.dart';
 import 'package:alas_del_reino/features/building/domain/build_state.dart';
 import 'package:alas_del_reino/features/building/domain/build_support.dart';
 import 'package:alas_del_reino/features/building/domain/pieces.dart';
+import 'package:alas_del_reino/features/building/domain/pillar_depth.dart';
 import 'package:alas_del_reino/features/building/domain/wall_holes.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vector_math/vector_math.dart';
@@ -184,5 +185,51 @@ void main() {
     // Sin rellenos, igual que antes: las piezas que se tocan son una.
     expect(BuildSupport.isFill(Pieces.bloqueTierra), isTrue);
     expect(BuildSupport.isFill(Pieces.suelo), isFalse);
+  });
+  test('copiar y pegar en otra loma: el cimiento se vuelve a asentar', () {
+    // Una fila de 5 celdas de piso con paredes, puesta en una loma que
+    // baja hacia +x.
+    final house = Blueprint('h', 'H', 5, 2, [
+      for (var i = 0; i < 5; i++) ...[
+        pp(Pieces.suelo, (i + 0.5) * c, 0.5 * c, 0),
+        pp(Pieces.paredPiedra, (i + 0.5) * c, c, 0),
+      ],
+    ]);
+    double slopeA(double x, double z) => -x * 0.12;
+    final a = PlanSeat.seat(house, 0, 0, 0, slopeA);
+    expect(a.why, isNull);
+    final feet = [
+      for (final p in a.pieces)
+        if (p.type == Pieces.cimientoPiedra) p,
+    ];
+    expect(feet, isNotEmpty);
+    // Lo copiado (con un bloque viejo de relleno bajo un piso) no lleva
+    // cimientos.
+    final built = [
+      for (final p in a.pieces) (p, 0),
+      (pp(Pieces.bloquePiedra, 0.5 * c, 0.5 * c, a.level * l - 2 * l), 0),
+    ];
+    final copy = Blueprint.fromPieces('c', 'Copia', built)!;
+    expect(copy.pieces.where((p) =>
+        p.type == Pieces.cimientoPiedra || p.type == Pieces.bloquePiedra),
+        isEmpty);
+    expect(copy.pieces.length, house.pieces.length);
+    expect(copy.pieces.map((p) => p.h).reduce(math.min), closeTo(0, 1e-9));
+    // Pegada en una loma que baja al revés y más: cada cimiento llega
+    // justo al terreno nuevo.
+    double slopeB(double x, double z) => 0.3 + x * 0.2;
+    final b = PlanSeat.seat(copy, 0, 0, 0, slopeB);
+    expect(b.why, isNull);
+    var n = 0;
+    for (final (k, p) in b.pieces.indexed) {
+      if (p.type != Pieces.cimientoPiedra) continue;
+      n++;
+      final want = math.max(0.0, p.h - slopeB(p.x, p.z));
+      expect(PillarDepth.depthOf(b.masks[k]!), closeTo(want, 0.011));
+    }
+    expect(n, greaterThan(0));
+    // Y el apoyo los toma como en el suelo: nada queda en el aire.
+    final loose = PlanSeat.looseOf(b, slopeB);
+    expect(loose, isEmpty);
   });
 }
