@@ -872,6 +872,19 @@ FPS y memoria medidos, commit en la rama `obra-v3`.
      un `bases.json` de antes de v3 (`v` < 3 o sin `v`) a
      `bases.json.pre_v3.bak`, junto al original y antes de que
      `loadJson` lo migre. No pisa un respaldo que ya esté.
+   - **Pendiente (después de la versión de 308de08):**
+     - **Esquina de paja:** las esquinas de techo, exterior e interior,
+       solo existen de tejas y de tablas. Un techo de paja con vuelta
+       queda sin cierre en la lima.
+     - **Vigas diagonales a la vista:** no hay ninguna vista de
+       `--prueba-obra` que las muestre. Falta una que las arme bajo un
+       faldón de 26° y otro de 45° para ver que quedan justo bajo las
+       tablas.
+     - **Migración con un mundo real:** la de §9 solo se probó con
+       tests y con mundos armados por la prueba. Falta abrir un mundo
+       real de antes de v3 y revisar tres cosas: los bloques en los
+       cofres «Devolución de obra», los cimientos de piedra en lugar de
+       las columnas, y que quede `bases.json.pre_v3.bak`.
    - **16.ª corrida (cf41d51):** 12 de 12 arman; 58–60 FPS de media con
      11 obras y 605 piezas, pero con tirones al armar (→ «Sin tirones»,
      §10). Hobbit y cabaña bien. La de ladrillo se vio de costado, del
