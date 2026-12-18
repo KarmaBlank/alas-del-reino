@@ -498,6 +498,13 @@ modo agrega la **selección**:
       - lo que queda fuera de los dos (GC, eventos, isolates);
       - las partes del juego de más de 2 ms en ese tick y en el
         siguiente.
+    - **Corrida 18:** 11 de 12 vistas quedaron por debajo de 33 ms, y
+      las obras y aldeas sumaron 0–0,4 ms en cada cuadro peor. La de
+      ladrillo dio 249 ms, casi todos (~238 ms) fuera del tick y del
+      render; la sospecha es la captura de afuera (PrintWindow). Ahora la
+      prueba espera 1,5 s después de que llega la foto antes de pasar a
+      la vista siguiente. El cuadro peor anota además cuánto después de
+      la foto anterior cayó.
     - **Sin copia desde el isolate.** `compute` devuelve el resultado
       con `Isolate.exit`, que lo pasa sin copiar dentro del mismo grupo
       de isolates. Por eso no hace falta `TransferableTypedData`.

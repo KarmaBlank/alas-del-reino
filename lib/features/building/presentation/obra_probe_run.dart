@@ -60,6 +60,12 @@ class _ObraProbeRun {
   // ── El cuadro peor, por etapa (§10 «Sin tirones», corrida 17) ──────
 
   final Stopwatch _gapWatch = Stopwatch();
+
+  /// Cuándo llegó la foto de esta vista (s de la vista) y la de la
+  /// anterior (reloj de pared).
+  double? _pngAt;
+  DateTime? _lastPng;
+  DateTime? _gapWhen;
   double _gapWorst = 0, _gapAt = 0;
   Map<String, double> _gapObras = const {}, _gapGame = const {};
   Map<String, double>? _gapNext;
@@ -93,6 +99,7 @@ class _ObraProbeRun {
     if (gap > _gapWorst) {
       _gapWorst = gap;
       _gapAt = _clock - _at;
+      _gapWhen = DateTime.now();
       _gapObras = obras;
       _gapGame = Map.of(c.game.lastLaps);
       _gapNext = null;
@@ -124,6 +131,7 @@ class _ObraProbeRun {
         'tick anterior ${tick.toStringAsFixed(1)} ms, render '
         '${render.toStringAsFixed(1)} ms, fuera de tick y render (GC, '
         'eventos, isolate) ~${math.max(0, _gapWorst - tick - render).toStringAsFixed(1)} ms'
+        '${_lastPng != null && _gapWhen != null ? ' · ${(_gapWhen!.difference(_lastPng!).inMilliseconds / 1000).toStringAsFixed(1)} s después de llegar la foto anterior' : ''}'
         '\n    juego en ese tick: [${_laps(g, min: 2)}]'
         '\n    juego en el siguiente: [${_laps(_gapNext ?? const {}, min: 2)}]';
   }
@@ -281,10 +289,16 @@ class _ObraProbeRun {
               '${_v3Views[_v3]}.png');
           _pngBefore = png.existsSync() ? png.lastModifiedSync() : null;
           _write('estado.txt', _v3Views[_v3]);
-        } else if (_shot &&
+        } else if (_shot && _pngAt == null &&
             ((t > 5.5 && _pngReady(_v3Views[_v3])) || t > 25)) {
           // Espera la captura de afuera (hasta 20 s) antes de mover la
           // cámara: la de v3_pilares salió tarde, con la cámara suelta.
+          _pngAt = t;
+          _lastPng = DateTime.now();
+        } else if (_pngAt case final at? when t > at + 1.5) {
+          // Y 1,5 s más (corrida 18): lo que la captura hace en la ventana
+          // del juego no cae en la medida de la vista siguiente.
+          _pngAt = null;
           _v3 + 1 < _v3Views.length ? _v3Start(_v3 + 1) : _finish();
         }
     }
