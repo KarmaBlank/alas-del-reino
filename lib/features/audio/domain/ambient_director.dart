@@ -169,7 +169,9 @@ abstract final class AmbientDirector {
     final low = 1 - _smooth(4, 25, c.heightAboveGround);
     final water = _clamp01(near *
         low *
-        (0.55 + 0.45 * _clamp01(c.sea)) *
+        // Lago, río o charco: agua calma, en silencio (dueño 2026-12-18:
+        // el burbujeo sonaba a efervescente). Solo el mar suena.
+        _smooth(0.3, 0.8, c.sea) *
         (1 + 0.3 * base) *
         (1 - 0.5 * under));
     return AmbientLevels(

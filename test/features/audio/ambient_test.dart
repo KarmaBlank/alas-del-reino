@@ -83,16 +83,22 @@ void main() {
   group('agua (§9.6)', () {
     AmbientLevels lv(AmbientContext c) => AmbientDirector.levels(c);
 
-    test('suena cerca del agua, nada lejos ni en lo alto', () {
+    test('el mar suena cerca, nada lejos ni en lo alto', () {
       expect(lv(const AmbientContext()).water, 0);
-      final shore = lv(const AmbientContext(water: 0.6));
+      final shore = lv(const AmbientContext(water: 0.6, sea: 1));
       expect(shore.water, greaterThan(0.25));
-      expect(lv(const AmbientContext(water: 0.6, heightAboveGround: 30)).water,
+      expect(
+          lv(const AmbientContext(water: 0.6, sea: 1, heightAboveGround: 30))
+              .water,
           0);
-      expect(lv(const AmbientContext(water: 0.6, sea: 1)).water,
-          greaterThan(shore.water));
-      expect(lv(const AmbientContext(water: 0.6, underwater: 1)).water,
+      expect(
+          lv(const AmbientContext(water: 0.6, sea: 1, underwater: 1)).water,
           lessThan(shore.water));
+    });
+
+    test('lago o charco: agua calma, sin sonido (dueño 2026-12-18)', () {
+      expect(lv(const AmbientContext(water: 1)).water, 0);
+      expect(lv(const AmbientContext(water: 0.6, sea: 0.2)).water, 0);
     });
 
     test('el mar suena a mar; el lago, a lago', () {

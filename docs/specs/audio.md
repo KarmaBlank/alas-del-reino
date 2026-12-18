@@ -389,6 +389,11 @@ plan; ahora suenan.
   vuelta por mensaje; la síntesis queda entre −52 y −32 dBFS, va y viene
   (la parte más baja < 60 % de la más alta) y sin cortes.
 
+- **Lagos y charcos callados** (dueño 2026-12-18): el agua calma no
+  suena. El ambiente de agua se multiplica por `smooth(0,3; 0,8; mar)`:
+  solo la orilla del mar se oye, con olas largas. Pisar o nadar en
+  agua conservan sus propios sonidos.
+
 ## 10. Efectos y música más sutil (2026-12-07)
 
 Estado: **Aprobado** (pedido del dueño del 2026-12-07; lo que dijo
