@@ -93,11 +93,14 @@ void main() {
       cam_info.camera_forward.xyz);
   vec3 sun = normalize(sh.sun_dir.xyz);
 
-  // Solo el cielo abierto da luz: lo opaco (árboles, lomas) la tapa, y así
-  // también salen rayos entre las copas.
+  // Solo el cielo abierto da luz: lo opaco (árboles, lomas, titanes) la
+  // tapa, y así también salen rayos entre las copas. Cielo es lo que está
+  // más allá de 3000–3800 u, como el sol del pase de nubes: con 600–1500
+  // un titán del cielo contaba como cielo y el resplandor del sol salía
+  // encima de su cuerpo (`clouds.md`, `colosales.md` §12.3).
   highp float forward = max(dot(dir, cam_info.camera_forward.xyz), 1e-3);
   highp float scene_t = texture(input_depth, v_uv).r / forward;
-  float open = smoothstep(600.0, 1500.0, scene_t);
+  float open = smoothstep(3000.0, 3800.0, scene_t);
 
   // Lo que deja pasar la capa de nubes en este rayo: 4 miradas en el
   // tramo dentro de la capa (los primeros 700 u).

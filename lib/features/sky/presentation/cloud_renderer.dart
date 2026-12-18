@@ -155,6 +155,11 @@ class CloudRenderer {
   /// Cuánto de [shaftStrength] queda con el clima (1 cielo limpio, casi 0
   /// con nubes de tormenta: no hay sol que se cuele).
   double shaftScale = 1;
+
+  /// Cuánto tapa el sol la sombra de un titán donde está la cámara (0 a
+  /// 1, `colosales.md` §12.3): los rayos bajan con ella (hasta 90 %). El
+  /// disco del sol no: lo tapa la profundidad del cuerpo.
+  double titanShade = 0;
   double _stepScale = 1;
 
   /// El titán del cielo más cercano, para su sombra en las nubes
@@ -242,7 +247,9 @@ class CloudRenderer {
       ..[0] = sunColor.x * 1.0
       ..[1] = sunColor.y * 0.88
       ..[2] = sunColor.z * 0.62
-      ..[3] = on ? shaftStrength * shaftScale * day : 0;
+      ..[3] = on
+          ? shaftStrength * shaftScale * day * (1 - 0.9 * titanShade)
+          : 0;
     if (!on) return;
     final info = shafts.info;
     void put(int slot, double x, double y, double z, double w) {

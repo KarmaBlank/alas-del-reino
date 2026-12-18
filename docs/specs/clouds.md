@@ -252,8 +252,14 @@ de resolución**:
 
 1. **Máscara** (`sun_shafts_mask.frag`): cuánta luz deja pasar cada
    dirección.
-   - Solo el cielo abierto da luz: lo opaco (árboles, lomas) la tapa, así
-     que también salen rayos entre las copas.
+   - Solo el cielo abierto da luz: lo opaco (árboles, lomas, titanes) la
+     tapa, así que también salen rayos entre las copas. Cielo abierto es
+     profundidad de 3000 a 3800 u (fundido) como el sol del pase de nubes;
+     antes lo era desde 600–1500 u, y un titán del cielo a esa distancia
+     (`colosales.md` §12.3) contaba como cielo: el resplandor del sol
+     salía encima de su cuerpo (dueño, 2026-12-18).
+   - Estando bajo la sombra de un titán, la fuerza baja con ella
+     (`CloudRenderer.titanShade`, `colosales.md` §12.3).
    - La capa se mira con `coverageAt` en 4 puntos del tramo dentro de la
      capa (los primeros 700 u). Es la misma cuenta de las sombras en el
      suelo, así que los rayos salen de los huecos que se ven.
