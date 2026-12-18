@@ -608,7 +608,10 @@ class BuildingController implements ChestHost {
       final view = _freeView;
       final flat = (view - f.up * view.dot(f.up));
       final fwd = flat.length2 > 1e-8 ? flat.normalized() : f.north;
-      final right = fwd.cross(f.up)..normalize();
+      // El marco es (este, arriba, norte) con norte = este × arriba: la
+      // derecha de lo que se mira es arriba × adelante (con adelante ×
+      // arriba, A y D iban al revés).
+      final right = f.up.cross(fwd)..normalize();
       final move = vm.Vector3.zero();
       if (down(LogicalKeyboardKey.keyW)) move.add(fwd);
       if (down(LogicalKeyboardKey.keyS)) move.sub(fwd);
