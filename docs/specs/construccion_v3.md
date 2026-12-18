@@ -304,7 +304,7 @@ las piezas (no se guarda); el mismo resultado en todas las máquinas.
 
 ## 7. Modo construcción
 
-Con **B** (como v2): cámara libre (WASD, E/Q, rueda) con el martillo. El
+Con **B** (como v2): cámara libre (WASD; Espacio sube, Ctrl o C bajan, Mayús más rápido; rueda; Q catálogo; desde 2026-12-18) con el martillo. El
 modo agrega la **selección**. B, la selección, mover, copiar, pegar y
 guardar planos piden una fogata a menos de 40 u (§7.1):
 

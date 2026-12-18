@@ -130,8 +130,8 @@ const List<(String, List<(String, String)>)> controlSections = [
       ('V', 'seleccionar (doble clic: toda la obra · Ctrl+clic: sumar · arrastrar: recuadro)'),
       ('M · Ctrl+C / Ctrl+V', 'mover · copiar / pegar lo elegido'),
       ('Ctrl+S', 'guardar lo elegido como plano'),
-      ('Vista de obra: WASD · E / Q', 'mover la cámara · subir / bajar'),
-      ('Vista de obra: C · 1–9 · F', 'catálogo · pieza · otra página'),
+      ('Vista de obra: WASD · Espacio / Ctrl o C · Mayús', 'mover la cámara · subir / bajar · más rápido'),
+      ('Vista de obra: Q · 1–9 · F', 'catálogo · pieza · otra página'),
     ],
   ),
   (

@@ -614,8 +614,14 @@ class BuildingController implements ChestHost {
       if (down(LogicalKeyboardKey.keyS)) move.sub(fwd);
       if (down(LogicalKeyboardKey.keyD)) move.add(right);
       if (down(LogicalKeyboardKey.keyA)) move.sub(right);
-      if (down(LogicalKeyboardKey.keyE)) move.add(f.up);
-      if (down(LogicalKeyboardKey.keyQ)) move.sub(f.up);
+      // Espacio sube; Ctrl o C bajan; Mayús más rápido (pedido del
+      // dueño, 2026-12-18; `construccion_v3.md` §7).
+      if (down(LogicalKeyboardKey.space)) move.add(f.up);
+      if (down(LogicalKeyboardKey.controlLeft) ||
+          down(LogicalKeyboardKey.controlRight) ||
+          down(LogicalKeyboardKey.keyC)) {
+        move.sub(f.up);
+      }
       final fast = down(LogicalKeyboardKey.shiftLeft) ||
           down(LogicalKeyboardKey.shiftRight);
       if (move.length2 > 0) {
@@ -851,8 +857,8 @@ class BuildingController implements ChestHost {
         return _hammer.buildAll();
       case LogicalKeyboardKey.delete:
         return _hammer.removeScaffold();
-      case LogicalKeyboardKey.keyQ when !active.value:
-      case LogicalKeyboardKey.keyC when active.value:
+      // Q abre el catálogo también en la vista de obra: C baja.
+      case LogicalKeyboardKey.keyQ:
         toggleCatalog();
       case LogicalKeyboardKey.keyG:
         _hammer.toggleGrid();
