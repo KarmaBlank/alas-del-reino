@@ -24,20 +24,37 @@ class AlasDelReinoApp extends StatelessWidget {
             ? const VoxelLabPage()
             // La página del juego se vuelve a montar en cada cambio de
             // mundo, con la carga de Flutter encima (`mundos.md` §8).
-            : Stack(
-                children: [
-                  Positioned.fill(
-                    child: ValueListenableBuilder<int?>(
-                      valueListenable: Worlds.page,
-                      builder: (context, page, _) => page == null
-                          ? const ColoredBox(color: Color(0xFF0D1828))
-                          : WorldPage(key: ValueKey(page)),
-                    ),
-                  ),
-                  const LoadingScreen(),
-                ],
+            : GameShell(
+                page: (page) => WorldPage(key: ValueKey(page)),
               ),
       ),
+    );
+  }
+}
+
+/// La página del juego, que se vuelve a montar en cada cambio de mundo,
+/// con la carga de Flutter encima (`mundos.md` §8).
+class GameShell extends StatelessWidget {
+  const GameShell({super.key, required this.page});
+
+  /// La página de la partida número [page] (`Worlds.page`).
+  final Widget Function(int page) page;
+
+  @override
+  Widget build(BuildContext context) {
+    // `expand`: el único hijo sin posición es la carga, que oculta mide
+    // 0×0; con el ajuste suelto el Stack medía eso y el juego no se veía.
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ValueListenableBuilder<int?>(
+          valueListenable: Worlds.page,
+          builder: (context, n, _) => n == null
+              ? const ColoredBox(color: Color(0xFF0D1828))
+              : page(n),
+        ),
+        const LoadingScreen(),
+      ],
     );
   }
 }
