@@ -865,6 +865,34 @@ class _WorldPageState extends State<WorldPage> {
     }
   }
 
+  /// El izquierdo, como el derecho: leído de Windows cada cuadro con el
+  /// mouse capturado (`ui.md` §13.8.1). Por eventos, con FPS bajos los
+  /// clics llegaban segundos tarde, en cola, igual que las teclas.
+  bool _leftHeld = false;
+
+  void _pollLeft(ViewMode mode) {
+    if (!_mouse.available || !_mouse.captured) return;
+    final b = _mouse.buttons();
+    if (b.left && !_leftHeld) {
+      _leftHeld = true;
+      if (mode == ViewMode.flight && !_showStart && !_menu.open) {
+        if (_building.building) {
+          _building.primary();
+        } else if (!_combat.use()) {
+          _camp.use();
+        }
+      }
+    } else if (!b.left && _leftHeld) {
+      _leftHeld = false;
+      _combat.release(b.right ? kSecondaryMouseButton : 0);
+      _building.release();
+      if (mode == ViewMode.flight) _camp.useUp();
+    }
+  }
+
+  /// Con el mouse capturado en Windows, el izquierdo va por [_pollLeft].
+  bool get _leftPolled => _mouse.available && _mouse.captured;
+
   void _setCaptured(bool on) {
     if (on == _mouse.captured) return;
     on ? _mouse.capture() : _mouse.release();
@@ -1935,7 +1963,8 @@ class _WorldPageState extends State<WorldPage> {
                     // derecho cancela (`recursos.md` §4.3).
                     if (_mouse.captured && _building.building) {
                       // Construyendo: colocar y desarmar (§5).
-                      if (e.buttons & kPrimaryMouseButton != 0) {
+                      if (!_leftPolled &&
+                          e.buttons & kPrimaryMouseButton != 0) {
                         _building.primary();
                       }
                       if (e.buttons & kSecondaryMouseButton != 0) {
@@ -1945,7 +1974,8 @@ class _WorldPageState extends State<WorldPage> {
                         _building.middle();
                       }
                     } else if (_mouse.captured) {
-                      if (e.buttons & kPrimaryMouseButton != 0 &&
+                      if (!_leftPolled &&
+                          e.buttons & kPrimaryMouseButton != 0 &&
                           !_combat.use()) {
                         _camp.use();
                       }
@@ -1956,6 +1986,7 @@ class _WorldPageState extends State<WorldPage> {
                       // El clic que captura no hace nada más; si es el
                       // derecho, queda como apretado hasta soltarlo.
                       _rightHeld = e.buttons & kSecondaryMouseButton != 0;
+                      _leftHeld = e.buttons & kPrimaryMouseButton != 0;
                     }
                     _setCaptured(true);
                   }
@@ -1973,6 +2004,13 @@ class _WorldPageState extends State<WorldPage> {
                 },
                 // Soltar el clic: lanzar con la caña (`pesca_y_cocina.md`).
                 onPointerUp: (e) {
+                  // Capturado: el izquierdo y el derecho los sueltan los
+                  // sondeos de cada cuadro; aquí solo el medio (pintar
+                  // huecos) y lo demás de la obra.
+                  if (_leftPolled) {
+                    if (!_leftHeld) _building.release();
+                    return;
+                  }
                   if (e.buttons & kSecondaryMouseButton == 0) _rightHeld = false;
                   _combat.release(e.buttons);
                   _building.release();
@@ -2034,7 +2072,10 @@ class _WorldPageState extends State<WorldPage> {
                         final away = _away;
                         if (away && !_coop.inRoom) return;
                         dt = _window.step(dt);
-                        if (!away) _pollRight(mode);
+                        if (!away) {
+                          _pollRight(mode);
+                          _pollLeft(mode);
+                        }
                         final (px, py) = away
                             ? (0.0, 0.0)
                             : _pad.look(dt, FollowCamera.sensitivity);

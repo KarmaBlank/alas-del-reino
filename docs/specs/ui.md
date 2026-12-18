@@ -492,6 +492,10 @@ mouse se lee directo de Windows y por eso no tenía el problema.
 - Para esas teclas, el toque sale de comparar la lectura con la del cuadro
   anterior. Sus eventos atrasados no cuentan como toques nuevos.
 - Cualquier otra tecla sigue llegando por los eventos de Flutter.
+- El clic izquierdo, con el mouse capturado, también se lee de Windows
+  cada cuadro (`_pollLeft` en `world_page.dart`), como ya pasaba con el
+  derecho. Apretar y soltar salen de los bordes; el clic que captura el
+  mouse no hace nada más. El medio sigue por eventos.
 - Lo que se maneja por eventos (menús, `_onKey`) puede seguir llegando
   tarde con FPS muy bajos. El movimiento y lo que se mantiene apretado ya
   no.
