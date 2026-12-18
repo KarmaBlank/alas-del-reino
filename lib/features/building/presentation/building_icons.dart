@@ -332,6 +332,10 @@ class PieceIconPainter extends CustomPainter {
       case Pieces.posteTroncos:
         _rect(c, 25, 6, 39, 58, _wood);
         _dot(c, const Offset(32, 8), 7, _woodDark);
+      case Pieces.techoPasto:
+        _rect(c, 6, 34, 58, 42, _wood);
+        _rect(c, 6, 24, 58, 34, const Color(0xFF8A6A48));
+        _rect(c, 6, 18, 58, 24, const Color(0xFF6FA347));
       case Pieces.piloteTronco:
         _rect(c, 25, 6, 39, 52, _wood);
         _dot(c, const Offset(32, 8), 7, _woodDark);

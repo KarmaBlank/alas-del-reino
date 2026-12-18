@@ -219,6 +219,11 @@ class _ObraProbeRun {
     'v3_kit_fila',
     'v3_kit_cabana',
     'v3_aldea',
+    // Etapa 5b (§8): los planos del juego rehechos con el kit.
+    'v3_plano_hobbit',
+    'v3_plano_cabana',
+    'v3_plano_ladrillo',
+    'v3_plano_torre',
   ];
   static final _v3Plans = [
     ObraProbe.pillarHouse,
@@ -233,6 +238,10 @@ class _ObraProbeRun {
     ObraProbe.kitCabin,
     // v3_aldea: no arma nada; mira una casa de aldea con cimiento.
     ObraProbe.holedWalls,
+    Blueprints.of('hobbit')!,
+    Blueprints.of('cabana')!,
+    Blueprints.of('casa_ladrillo')!,
+    Blueprints.of('torre')!,
   ];
   int _v3 = 0;
 
@@ -263,15 +272,19 @@ class _ObraProbeRun {
     final left = up.cross(ahead)..normalize();
     // Cada vista en su lugar (antes techo45, ventanas y copia salían del
     // mismo y quedaban pegadas: el doble clic las tomaba como una).
+    // Los planos del juego (k ≥ 8), en rumbos de 45° entre los de antes,
+    // más lejos (son más grandes).
+    final turn = (k - 8) * math.pi / 4 + math.pi / 8;
     final away = switch (k) {
       0 => -ahead,
       1 => left,
       2 => -left,
       3 => (-left - ahead)..normalize(),
       4 => (left - ahead)..normalize(),
+      >= 8 => (ahead * math.cos(turn) + left * math.sin(turn))..normalize(),
       _ => (left + ahead)..normalize(),
     };
-    final spot = b.center + away * (k >= 3 ? 16.0 : 13.0);
+    final spot = b.center + away * (k >= 8 ? 24.0 : k >= 3 ? 16.0 : 13.0);
     final d = spot.normalized();
     final foot = d * c.game.flightWorld.floorRadius(d);
     _put(foot);
@@ -781,6 +794,8 @@ class _ObraProbeRun {
       }
       _kitMade = [for (final p in made) p.id];
       _v3Aim(f, cx, cz, floor + 0.4, 4.4, 0.9, -math.pi / 2);
+    } else if (_v3 >= 8) {
+      _v3PlanView(f, made, cx, cz, floor, top);
     } else if (_v3 >= 3) {
       // De frente a las paredes (del lado de los pisos), un poco arriba.
       _v3Aim(f, cx, cz, floor + 0.45, 4.2, 0.8, -math.pi / 2);
@@ -794,6 +809,42 @@ class _ObraProbeRun {
     _fpsSum = 0;
     _fpsN = 0;
     _worst = 0;
+  }
+
+  /// Un plano del juego (etapa 5b, §8): lo que tiene del kit y del
+  /// cimiento en `v3.txt`, y la foto de 3/4 desde el frente de la puerta
+  /// (la bisectriz entre el frente y un costado) y un poco arriba.
+  void _v3PlanView(BaseFrame f, List<PieceRecord> made, double cx, double cz,
+      double floor, double top) {
+    int count(bool Function(String t) ok) =>
+        made.where((p) => ok(p.type)).length;
+    final blocks = count((t) =>
+        Pieces.of(t)?.category == PieceCategory.blocks);
+    final frames = count(Pieces.frames.containsKey);
+    final logs = count((t) => t.contains('troncos'));
+    final sod = count((t) => t == Pieces.techoPasto);
+    final feet = count((t) => t == Pieces.cimientoPiedra);
+    final posts = count(PlanSeat.stiltTypes.contains);
+    final steps = count((t) => t == PlanSeat.stoneStep);
+    _v3Lines.add('  ${blocks == 0 ? 'BIEN' : 'FALLA'} kit: $frames marcos, '
+        '$logs de troncos, $sod de techo de pasto, $blocks bloques; '
+        '$feet cimientos, $posts pilares, $steps tramos de escalinata');
+    final door = made.where((p) => Pieces.of(p.type)?.use == PieceUse.door);
+    var prefer = -math.pi / 2;
+    if (door.isNotEmpty) {
+      final d = door.first;
+      final toDoor = math.atan2(d.z - cz, d.x - cx);
+      // 3/4: 40° del frente hacia un costado.
+      prefer = toDoor + 0.7;
+    }
+    var span = 0.0;
+    for (final p in made) {
+      span = math.max(span, math.sqrt(
+          (p.x - cx) * (p.x - cx) + (p.z - cz) * (p.z - cz)));
+    }
+    final tall = top - floor;
+    _v3Aim(f, cx, cz, floor + math.min(1.0, tall / 2 + 0.3),
+        3.2 + span * 1.3, 1.6 + tall * 0.25, prefer);
   }
 
   /// El andamio de la vista v3 en curso (para limpiarlo si falla).

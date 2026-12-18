@@ -434,7 +434,6 @@ class PlanSeat {
         top = math.max(top, hi);
       }
     }
-    final footing = bp.earthy ? earthFoundation : foundation;
     final level = ((top - sink) / l).ceil();
     final floor = level * l;
     int blocksFor(double ground) {
@@ -475,14 +474,9 @@ class PlanSeat {
       final n = blocksFor(low[k]);
       final x = ox + (k % w + 0.5) * c, z = oz + (k ~/ w + 0.5) * c;
       if (n == 0) continue;
-      if (bp.earthy) {
-        for (var m = 1; m <= n; m++) {
-          out.add((type: footing, x: x, z: z, h: (level - m) * l, yaw: 0));
-        }
-      } else {
-        // Una pieza hasta el terreno (§2.1 v3), no una pila de bloques.
-        out.add((type: stoneFooting, x: x, z: z, h: (level - 1) * l, yaw: 0));
-      }
+      // Una pieza hasta el terreno (§2.1 v3), no una pila de bloques
+      // (tampoco en las casas de tierra, etapa 5b).
+      out.add((type: stoneFooting, x: x, z: z, h: (level - 1) * l, yaw: 0));
     }
     // Muy desnivelado: solo si alguna celda con piso a ras pide más
     // cimiento del que hay. Un plano sin piso a ras (sobre pilares,
@@ -517,12 +511,8 @@ class PlanSeat {
         final under = h - g;
         final n = under <= gap ? 0 : ((under - gap) / l).ceil();
         if (!more && n + 1 + k > maxFoundation + 1) steep = true;
-        if (n > 0 && !bp.earthy) {
+        if (n > 0) {
           out.add((type: stoneFooting, x: x, z: z, h: h - l, yaw: 0));
-        } else {
-          for (var m = 1; m <= n; m++) {
-            out.add((type: footing, x: x, z: z, h: h - m * l, yaw: 0));
-          }
         }
         if (!more) break;
       }
@@ -708,10 +698,9 @@ class PlanSeat {
       ].reduce(math.min);
       final h = floor - g;
       if (h <= gap) continue;
-      final n = math.min(maxFoundation, ((h - gap) / l).ceil());
-      for (var m = 1; m <= n; m++) {
-        out.add((type: earthFoundation, x: x, z: z, h: (level - m) * l, yaw: 0));
-      }
+      // Un cimiento hasta el suelo (etapa 5b, no bloques de tierra) y la
+      // loma encima.
+      out.add((type: stoneFooting, x: x, z: z, h: (level - 1) * l, yaw: 0));
       out.add((type: Pieces.loma, x: x, z: z, h: (level - 1) * l, yaw: yaw));
     }
   }
@@ -944,8 +933,9 @@ abstract final class Blueprints {
     for (var j = 1; j < n - 1; j++) {
       p.cell(Pieces.loma, 0, j, yaw: _e);
       p.cell(Pieces.loma, n - 1, j, yaw: _w);
+      // El medio: techo plano con tierra y pasto (v3 §8, sin bloques).
       for (var i = 1; i < n - 1; i++) {
-        p.cell(Pieces.bloqueTierra, i, j, level: 1);
+        p.cell(Pieces.techoPasto, i, j, level: 1);
       }
     }
     // Muebles contra los costados: el medio y la entrada quedan libres
@@ -957,23 +947,24 @@ abstract final class Blueprints {
     return p.done('hobbit', 'Casa del Hobbit', n, n);
   }
 
-  /// Cabaña de troncos a dos aguas (4 × 2).
+  /// Cabaña de troncos a dos aguas (4 × 2), con el kit (v3 §8): paredes,
+  /// marcos y hastiales de troncos.
   static Blueprint _cabin() {
     final p = _Plan();
     p.fill(Pieces.suelo, 4, 2);
-    p.edgeX(Pieces.pared, 0, 0);
-    p.edgeX(Pieces.puerta, 1, 0);
-    p.edgeX(Pieces.ventana, 2, 0);
-    p.edgeX(Pieces.pared, 3, 0);
-    p.edgeX(Pieces.ventana, 0, 2);
-    p.edgeX(Pieces.pared, 1, 2);
-    p.edgeX(Pieces.pared, 2, 2);
-    p.edgeX(Pieces.ventana, 3, 2);
+    p.edgeX(Pieces.paredTroncos, 0, 0);
+    p.edgeX(Pieces.marcoPuertaTroncos, 1, 0);
+    p.edgeX(Pieces.marcoVentanaTroncos, 2, 0);
+    p.edgeX(Pieces.paredTroncos, 3, 0);
+    p.edgeX(Pieces.marcoVentanaTroncos, 0, 2);
+    p.edgeX(Pieces.paredTroncos, 1, 2);
+    p.edgeX(Pieces.paredTroncos, 2, 2);
+    p.edgeX(Pieces.marcoVentanaTroncos, 3, 2);
     // Los costados son hastiales: suben hacia el caballete (z = 1 celda).
-    p.edgeZ(Pieces.hastial, 0, 0, yaw: _w);
-    p.edgeZ(Pieces.hastial, 0, 1, yaw: _w + math.pi);
-    p.edgeZ(Pieces.hastial, 4, 0, yaw: _w);
-    p.edgeZ(Pieces.hastial, 4, 1, yaw: _w + math.pi);
+    p.edgeZ(Pieces.hastialTroncos, 0, 0, yaw: _w);
+    p.edgeZ(Pieces.hastialTroncos, 0, 1, yaw: _w + math.pi);
+    p.edgeZ(Pieces.hastialTroncos, 4, 0, yaw: _w);
+    p.edgeZ(Pieces.hastialTroncos, 4, 1, yaw: _w + math.pi);
     for (var i = 0; i < 4; i++) {
       p.cell(Pieces.techo, i, 0, yaw: _n);
       p.cell(Pieces.techo, i, 1, yaw: _s);
@@ -996,11 +987,11 @@ abstract final class Blueprints {
     for (var lvl = 0; lvl < 2; lvl++) {
       for (var i = 0; i < 4; i++) {
         final front = lvl == 0 && i == 1
-            ? Pieces.puerta
-            : (i == 2 ? Pieces.ventanaLadrillo : Pieces.paredLadrillo);
+            ? Pieces.marcoPuertaLadrillo
+            : (i == 2 ? Pieces.marcoVentanaLadrillo : Pieces.paredLadrillo);
         p.edgeX(front, i, 0, level: lvl);
-        p.edgeX(i.isOdd ? Pieces.ventanaLadrillo : Pieces.paredLadrillo, i,
-            2, level: lvl);
+        p.edgeX(i.isOdd ? Pieces.marcoVentanaLadrillo : Pieces.paredLadrillo,
+            i, 2, level: lvl);
       }
       // Arriba, los costados son hastiales que suben al caballete.
       for (var j = 0; j < 2; j++) {
@@ -1038,10 +1029,10 @@ abstract final class Blueprints {
       for (var k = 0; k < 2; k++) {
         final door = lvl == 0 && k == 0;
         p.edgeX(door ? Pieces.arco : Pieces.paredSillar, k, 0, level: lvl);
-        p.edgeX(lvl == 2 ? Pieces.ventanaSillar : Pieces.paredSillar, k, 2,
-            level: lvl);
-        p.edgeZ(lvl == 1 ? Pieces.ventanaSillar : Pieces.paredSillar, 0, k,
-            level: lvl);
+        p.edgeX(lvl == 2 ? Pieces.marcoVentanaSillar : Pieces.paredSillar, k,
+            2, level: lvl);
+        p.edgeZ(lvl == 1 ? Pieces.marcoVentanaSillar : Pieces.paredSillar, 0,
+            k, level: lvl);
         p.edgeZ(Pieces.paredSillar, 2, k, level: lvl);
       }
       // Escalera de mano en el medio, de frente al norte.

@@ -6,8 +6,9 @@ part of 'piece_meshes.dart';
 
 final _ashlar = Vector3(0.8, 0.76, 0.67);
 
-// La piedra del cimiento: gris tibio, más oscura que el sillar.
-final _footStone = Vector3(0.62, 0.58, 0.52);
+// La piedra del cimiento: gris tibio, más oscura que el sillar (a pleno
+// sol se veía casi blanca, corrida 14).
+final _footStone = Vector3(0.55, 0.52, 0.47);
 final _brick = Vector3(0.72, 0.37, 0.25);
 final _mortar = Vector3(0.78, 0.74, 0.66);
 // Tierra cruda, ocre tirando a terracota: con el gris de la sombra y el
@@ -146,6 +147,8 @@ bool _buildV2(MeshBuilder b, String id) {
       _v3Pillar(b);
     case Pieces.piloteTronco:
       _v3LogPile(b);
+    case Pieces.techoPasto:
+      _v3SodRoof(b);
     case Pieces.cimientoPiedra:
       _v3Footing(b);
     case Pieces.zocaloPiedra:
@@ -617,6 +620,37 @@ void _v2SodBlock(MeshBuilder b) {
     SurfaceMark.leaves,
   );
   _v2Tufts(b, _h2, 7, 520);
+}
+
+/// Techo plano de pasto (etapa 5b): tablas abajo (se ven desde adentro),
+/// una capa de tierra y la tapa de pasto con mechones, como el bloque de
+/// tierra pero de un palmo de alto.
+void _v3SodRoof(MeshBuilder b) {
+  PieceMeshes.box(
+    b,
+    Vector3(-_half, -0.03, -_half),
+    Vector3(_half, -0.005, _half),
+    PieceMeshes._plankTint(77),
+    SurfaceMark.bark,
+  );
+  PieceMeshes._rough(
+    b,
+    Vector3(-_half, -0.005, -_half),
+    Vector3(_half, 0.05, _half),
+    _earth,
+    SurfaceMark.stone,
+    515,
+    jitter: 0.05,
+    keepBottom: true,
+  );
+  PieceMeshes.box(
+    b,
+    Vector3(-_half - 0.004, 0.04, -_half - 0.004),
+    Vector3(_half + 0.004, 0.07, _half + 0.004),
+    _grass,
+    SurfaceMark.leaves,
+  );
+  _v2Tufts(b, 0.07, 6, 530);
 }
 
 /// Mechones de pasto facetados sobre una tapa a la altura [y].
@@ -1293,15 +1327,17 @@ void _v3LogPile(MeshBuilder b, [double depth = v3Sink]) {
   final foot = -depth;
   PieceMeshes._rough(
     b,
-    Vector3(-0.08, foot - 0.04, -0.08),
-    Vector3(0.08, foot + 0.05, 0.08),
+    Vector3(-0.1, foot - 0.04, -0.1),
+    Vector3(0.1, foot + 0.05, 0.1),
     _footStone * 0.78,
     SurfaceMark.stone,
     931,
     jitter: 0.14,
   );
   // El tronco: el de la pared, parado (de y a lo largo de su eje).
-  const sides = 8, r = 0.048;
+  // Grueso y de 10 caras: con 0,048 y 8 se leía como un listón cuadrado
+  // (corrida 14).
+  const sides = 10, r = 0.066;
   final col = _v3LogColor(5);
   for (var k = 0; k < sides; k++) {
     final a0 = (k + 0.5) * 2 * math.pi / sides,

@@ -2099,7 +2099,13 @@ class BuildingController implements ChestHost {
     }
     if (!s.isHost) {
       _gotWorld = false;
-      s.sendGame({'k': 'f9hola', 'j': '${s.localId}'});
+      // Con la versión de obra: una v2 y una v3 no se mezclan
+      // (`construccion_v3.md` §9).
+      s.sendGame({
+        'k': 'f9hola',
+        'j': '${s.localId}',
+        'v': BuildState.formatVersion,
+      });
     }
   }
 
@@ -2124,6 +2130,7 @@ class BuildingController implements ChestHost {
         ]);
       case 'f9hola':
         if (!s.isHost) return true;
+        if (d['v'] != BuildState.formatVersion) return true;
         s.sendGame({'k': 'f9mundo', 'para': '$from', 'w': _state.toJson()});
       case 'f9mundo':
         if (s.isHost || d['para'] != '${s.localId}' || _gotWorld) return true;

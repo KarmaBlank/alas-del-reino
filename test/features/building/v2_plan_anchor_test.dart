@@ -108,7 +108,7 @@ void main() {
   });
 
   group('Casas de tierra (construccion.md §9.2)', () {
-    test('el Hobbit en pendiente: cimiento de tierra y terraplén', () {
+    test('el Hobbit en pendiente: cimiento de piedra y terraplén', () {
       final bp = Blueprints.of('hobbit')!;
       expect(bp.earthy, isTrue);
       expect(Blueprints.of('casa_ladrillo')!.earthy, isFalse);
@@ -118,7 +118,9 @@ void main() {
       expect(seat.why, isNull);
       final added = seat.pieces.sublist(seat.pieces.length - seat.foundations);
       expect(added.where((p) => p.type == Pieces.bloquePiedra), isEmpty);
-      expect(added.where((p) => p.type == Pieces.bloqueTierra), isNotEmpty);
+      // Etapa 5b de v3: cimiento de pieza, no bloques de tierra.
+      expect(added.where((p) => p.type == Pieces.bloqueTierra), isEmpty);
+      expect(added.where((p) => p.type == Pieces.cimientoPiedra), isNotEmpty);
       final berm = added.where((p) => p.type == Pieces.loma).toList();
       expect(berm, isNotEmpty);
       const c = BaseRules.cell;

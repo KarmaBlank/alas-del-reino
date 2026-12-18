@@ -152,37 +152,39 @@ abstract final class FolkHouses {
   /// Del techo: lo que sube la cumbrera sobre la pared (0,24 de modelo).
   static const roofRise = 0.24 * BaseRules.scale + 0.05;
 
-  /// Los estilos (§16.1): pares de pared y techo que ya existen.
+  /// Los estilos (§16.1), con el kit de `construccion_v3.md` (etapa 5b):
+  /// marcos de puerta y de ventana del material de la pared, y la casa
+  /// de madera, de troncos. La de adobe conserva su puerta redonda.
   static FolkKit kit(FolkStyle s) => switch (s) {
         FolkStyle.wood => (
-            wall: Pieces.pared,
-            window: Pieces.ventana,
-            door: Pieces.puerta,
-            gable: Pieces.hastial,
+            wall: Pieces.paredTroncos,
+            window: Pieces.marcoVentanaTroncos,
+            door: Pieces.marcoPuertaTroncos,
+            gable: Pieces.hastialTroncos,
             roof: Pieces.techo,
             floor: Pieces.suelo,
           ),
         FolkStyle.brick => (
             wall: Pieces.paredLadrillo,
-            window: Pieces.ventanaLadrillo,
-            door: Pieces.puerta,
+            window: Pieces.marcoVentanaLadrillo,
+            door: Pieces.marcoPuertaLadrillo,
             gable: Pieces.hastialLadrillo,
             roof: Pieces.techoTejas,
             floor: Pieces.sueloLadrillo,
           ),
         FolkStyle.stone => (
             wall: Pieces.paredSillar,
-            window: Pieces.ventanaSillar,
-            door: Pieces.puerta,
-            gable: Pieces.hastialLadrillo,
+            window: Pieces.marcoVentanaSillar,
+            door: Pieces.marcoPuertaSillar,
+            gable: Pieces.hastialSillar,
             roof: Pieces.techoTejas,
             floor: Pieces.sueloSillar,
           ),
         FolkStyle.adobe => (
             wall: Pieces.paredAdobe,
-            window: Pieces.ventanaRedonda,
+            window: Pieces.marcoVentanaAdobe,
             door: Pieces.puertaRedonda,
-            gable: Pieces.hastial,
+            gable: Pieces.hastialAdobe,
             roof: Pieces.techo,
             floor: Pieces.suelo,
           ),

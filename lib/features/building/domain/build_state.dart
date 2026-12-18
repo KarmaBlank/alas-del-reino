@@ -863,15 +863,19 @@ class BuildState {
   // ── Guardado ───────────────────────────────────────────────────────
 
   /// Versión del formato: 2 desde la escala ×1,75 (`construccion.md`
-  /// §3.1, §10).
-  static const formatVersion = 2;
+  /// §3.1, §10); 3 sin bloques (`construccion_v3.md` §9: los de antes se
+  /// devuelven en un cofre al cargar, [_returnBlocks]).
+  static const formatVersion = 3;
+
+  /// Desde esta versión las medidas ya están en la escala ×1,75.
+  static const _scaledVersion = 2;
 
   /// Un guardado viejo (sin `v` o con `v` < 2) con x, z y h de piezas,
   /// pendientes de andamio y deshacer × [BaseRules.scale] (en el marco de
   /// su base: crece alrededor del centro). Uno nuevo vuelve igual: no se
   /// aplica dos veces.
   static Map<String, Object?> migrate(Map<String, Object?> m) {
-    if (_int(m['v']) >= formatVersion) return m;
+    if (_int(m['v']) >= _scaledVersion) return m;
     const k = BaseRules.scale;
     Object? piece(Object? p) {
       if (p is! Map) return p;
@@ -947,6 +951,7 @@ class BuildState {
       };
 
   void loadJson(Map<String, Object?> json) {
+    final blocksBack = _int(json['v']) < 3;
     final m = migrate(json);
     bases.clear();
     pieces.clear();
@@ -1011,7 +1016,97 @@ class BuildState {
         _bump(e.id);
       }
     }
+    if (blocksBack) _returnBlocks();
     revision++;
+  }
+
+  /// Un mundo de antes de v3 (`construccion_v3.md` §9): los bloques
+  /// (`bloque_*`, `medio_*`) se quitan y lo que costaron va a un **cofre
+  /// de devolución** en el centro de su obra (más cofres al lado si no
+  /// entra). Donde una columna de bloques sostenía una pieza que no es
+  /// bloque (un piso sobre su cimiento), queda un cimiento de piedra en el
+  /// lugar del de más arriba, que baja hasta el terreno. Lo que queda en
+  /// deshacer se olvida (podía nombrar bloques) y los andamios pierden sus
+  /// bloques pendientes.
+  void _returnBlocks() {
+    bool block(String t) =>
+        Pieces.of(t)?.category == PieceCategory.blocks;
+    final byBase = <int, List<PieceRecord>>{};
+    for (final p in pieces.values) {
+      if (block(p.type)) byBase.putIfAbsent(p.base, () => []).add(p);
+    }
+    for (final sc in scaffolds.values) {
+      sc.pending.removeWhere((_, p) => block(p.type));
+    }
+    if (byBase.isEmpty) return;
+    undo.clear();
+    for (final MapEntry(key: base, value: blocks) in byBase.entries) {
+      final all = piecesOf(base).toList();
+      final plan = [
+        for (final p in all)
+          (type: p.type, x: p.x, z: p.z, h: p.h, yaw: p.yaw),
+      ];
+      final under = Blueprint.footingsOf(plan);
+      // La de más arriba de cada columna que era cimiento.
+      final tops = <String, PieceRecord>{};
+      for (final (i, p) in all.indexed) {
+        if (!under.contains(i) || !block(p.type)) continue;
+        final k = '${(p.x * 100).round()}:${(p.z * 100).round()}';
+        if ((tops[k]?.h ?? -double.infinity) < p.h) tops[k] = p;
+      }
+      final back = <String, int>{};
+      for (final b in blocks) {
+        pieces.remove(b.id);
+        for (final e in b.def.cost.entries) {
+          back[e.key] = (back[e.key] ?? 0) + e.value;
+        }
+      }
+      for (final t in tops.values) {
+        final id = nextId++;
+        pieces[id] = PieceRecord(
+            id: id,
+            base: base,
+            type: Pieces.cimientoPiedra,
+            x: t.x,
+            z: t.z,
+            h: t.h,
+            yaw: 0,
+            author: t.author,
+            born: t.born);
+      }
+      // Los cofres de devolución, en el centro de la obra.
+      var n = 0;
+      Inventory? chest;
+      for (final e in back.entries.toList()
+        ..sort((a, b) => a.key.compareTo(b.key))) {
+        var left = e.value;
+        while (left > 0) {
+          if (chest == null) {
+            final id = nextId++;
+            pieces[id] = PieceRecord(
+                id: id,
+                base: base,
+                type: Pieces.cofre,
+                x: 0.3 * n,
+                z: 0,
+                h: 0,
+                yaw: 0,
+                author: '',
+                born: 0,
+                free: true);
+            chest = chests[id] = Inventory(size: chestSlots);
+            n++;
+          }
+          final rest = chest.add(e.key, left);
+          if (rest == left) {
+            // Lleno: otro al lado (si ni uno vacío lo toma, no es cosa).
+            if (chest.slots.every((s) => s == null)) break;
+            chest = null;
+          }
+          left = rest;
+        }
+      }
+    }
   }
 }
 

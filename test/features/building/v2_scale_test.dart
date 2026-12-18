@@ -160,7 +160,7 @@ void main() {
         final taken = busy(b);
         // Puerta en la orilla, con su celda de adentro libre.
         final doors = b.pieces.where((p) =>
-            (p.type == Pieces.puerta || p.type == Pieces.puertaRedonda) &&
+            Pieces.of(p.type)?.use == PieceUse.door &&
             p.h < 0.06);
         expect(doors, isNotEmpty);
         for (final p in doors) {

@@ -102,7 +102,7 @@ void main() {
     final stone = Blueprint('p', 'P', cabin.width, cabin.depth, [
       for (final p in cabin.pieces)
         (
-          type: p.type == Pieces.pared ? Pieces.paredPiedra : p.type,
+          type: p.type == Pieces.paredTroncos ? Pieces.paredPiedra : p.type,
           x: p.x,
           z: p.z,
           h: p.h,
@@ -143,5 +143,26 @@ void main() {
         (p.z - last.z).abs() < 1e-6);
     expect(under <= l / 2 || foot, isTrue);
     noClash(s.pieces);
+  });
+
+  test('los 6 planos, en una ladera de 15°: todo apoyado (§8)', () {
+    final k = math.tan(15 * math.pi / 180);
+    for (final bp in Blueprints.all) {
+      var seated = 0;
+      for (final (sx, sz) in [(k, 0.0), (0.0, k), (-k, 0.0), (0.0, -k)]) {
+        double g(double x, double z) => sx * x + sz * z;
+        final s = PlanSeat.seat(bp, 0, 0, 0, g);
+        if (s.why != null) continue;
+        seated++;
+        expect(PlanSeat.looseOf(s, g).map((p) => p.type), isEmpty,
+            reason: '${bp.id} ($sx, $sz)');
+        noClash(s.pieces);
+        // Ningún bloque: el kit (etapa 5b).
+        expect(s.pieces.where((p) => Pieces.of(p.type)!.layer ==
+            CellLayer.block && p.type != Pieces.cimientoPiedra), isEmpty,
+            reason: bp.id);
+      }
+      expect(seated, greaterThan(0), reason: '${bp.id}: muy desnivelado');
+    }
   });
 }

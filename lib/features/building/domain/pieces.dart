@@ -305,6 +305,10 @@ abstract final class Pieces {
   /// Pilote de tronco (etapa 5a): el pilar de una casa de madera sobre
   /// una loma; baja hasta el terreno como el de piedra ([PillarDepth]).
   static const piloteTronco = 'pilote_tronco';
+
+  /// Techo plano de tablas con tierra y pasto encima (etapa 5b): el
+  /// medio del domo de la casa del Hobbit, en vez de bloques de tierra.
+  static const techoPasto = 'techo_pasto';
   static const hastialSillar = 'hastial_sillar';
   static const mediaParedAdobe = 'media_pared_adobe';
   static const hastialAdobe = 'hastial_adobe';
@@ -1154,11 +1158,20 @@ abstract final class Pieces {
       categoryOverride: PieceCategory.foundations,
     ),
     PieceDef(
+      techoPasto,
+      'Techo de pasto',
+      Snap.cell,
+      {'madera': 1, 'tierra': 2},
+      height: 0.07,
+      solid: false,
+      categoryOverride: PieceCategory.roofs,
+    ),
+    PieceDef(
       piloteTronco,
       'Pilote de tronco',
       Snap.vertex,
       {'madera': 2},
-      radius: 0.05,
+      radius: 0.066,
       categoryOverride: PieceCategory.foundations,
     ),
     PieceDef(

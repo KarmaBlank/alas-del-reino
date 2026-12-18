@@ -42,9 +42,11 @@ abstract final class TestKit {
     (FarmItems.dardo, 20),
     (Items.fogata, 3),
     // Con sobra para cualquier plano del juego entero, con su cimiento
-    // (`construccion.md` §9.1, §9.2; lo prueba test_kit_test.dart).
-    (Items.madera, 100),
-    (Items.piedra, 100),
+    // (`construccion.md` §9.1, §9.2; lo prueba test_kit_test.dart). Con
+    // el kit de v3 (troncos, cimiento de piedra también en las casas de
+    // tierra) piden más madera y piedra.
+    (Items.madera, 150),
+    (Items.piedra, 150),
     (Items.palo, 50),
     (Items.cuerda, 20),
     (Items.fibra, 30),

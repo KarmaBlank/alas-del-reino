@@ -391,8 +391,9 @@ modo agrega la **selección**:
 - **Bloques guardados** (`bloque_*`, `medio_*`): al cargar un mundo v2
   se quitan y su costo va a un **cofre de devolución** en el centro de
   la obra («Devolución de obra»: un cofre como los demás). Una casa que
-  se apoyaba en bloques queda con pilares nuevos donde había bloques de
-  cimiento (§8). Se escribe `"v":3`.
+  se apoyaba en bloques queda con un cimiento de piedra (una pieza hasta
+  el terreno) donde había su columna de bloques (§8; hecho en 5b). Se
+  escribe `"v":3`.
 - Las piezas viejas que siguen (paredes, pisos, techos, escaleras,
   ventanas, puertas) conservan id y lugar; sus mallas pasan a las del
   kit. Las ventanas fijas siguen siendo piezas (no se convierten en
@@ -701,6 +702,47 @@ FPS y memoria medidos, commit en la rama `obra-v3`.
      - Rendimiento: la malla entera de cada pared que se abre se arma
        una vez por tipo (`WallHoleMeshes`); armar una variante con huecos
        pasa de ~2 ms a ~0,9 ms (los troncos redondos la habían subido).
+   - **13.ª corrida (b950bd2):** casi todo iba a pilares (un pilar por
+     esquina de celda, «un templo»), pilares y escalinata seguían
+     blancos y la cabaña de troncos tenía columnas clásicas. Arreglos:
+     por celda y pilares espaciados, pilote de tronco, piedra tibia en
+     pilar y escalinata (5a arriba). **14.ª corrida (1850cfd): 8 de 8
+     bien, aprobada.** Quedan menores: pilote más grueso y redondo
+     (ahora 10 caras y radio 0,066) y la piedra algo más oscura a pleno
+     sol (0,55 0,52 0,47).
+   - **5b (hecho, 2026-12-17): planos, aldeas y migración.**
+     - **Planos del juego** con el kit: la cabaña es de troncos (pared,
+       marco de puerta y de ventana y hastial de troncos), la casa de
+       ladrillo y la torre llevan marcos de ladrillo y de sillar en vez
+       de las ventanas y puertas de v2, y el domo del Hobbit tiene en el
+       medio un **techo de pasto** (`techo_pasto`, pieza nueva: tablas,
+       tierra y pasto con mechones) en vez de bloques de tierra. La plaza
+       y el corral no tenían bloques: siguen igual. Las ventanas son
+       marcos (piezas del kit, 2b) y no paredes con máscara: así las
+       aldeas, que no guardan máscaras, usan lo mismo.
+     - **Casas de aldea** con el kit (`FolkHouses.kit`): la de madera es
+       de troncos; ladrillo, sillar y adobe llevan sus marcos y su
+       hastial (la de adobe conserva la puerta redonda).
+     - **Las casas de tierra a cimiento de pieza:** el asiento ya no pone
+       bloques de tierra; bajo las celdas y bajo cada loma del terraplén
+       va un cimiento de piedra hasta el suelo.
+     - **Migración** (§9): al cargar un guardado de antes de v3 los
+       bloques se quitan y su costo va a cofres de devolución en el
+       centro de su obra; donde una columna de bloques sostenía una pieza
+       que no es bloque queda un cimiento de piedra en el lugar del de
+       más arriba. Deshacer se olvida y los andamios pierden sus bloques
+       pendientes. Se guarda `"v":3`, y `f9hola` lleva la versión de obra:
+       el anfitrión no le manda el mundo a un cliente de otra versión.
+     - El kit de `--prueba` sube a 150 de madera y de piedra (los
+       troncos y los cimientos de las casas de tierra piden más).
+     - Pruebas: los 6 planos en una ladera de 15° quedan apoyados, sin
+       bloques y sin choques (`v3_stilts_test.dart`); la migración
+       (`v3_migration_test.dart`).
+     - Fotos: `v3_plano_hobbit`, `v3_plano_cabana`, `v3_plano_ladrillo` y
+       `v3_plano_torre` de `--prueba-obra` (después de `v3_aldea`, a 24 u
+       en rumbos nuevos), de 3/4 desde el frente de la puerta; `v3.txt`
+       anota marcos, troncos, techo de pasto, bloques (deben ser 0),
+       cimientos, pilares y tramos de escalinata.
 6. **Sin zonas.** Fuera el borde y el tope de obras; la fogata solo
    reaparición.
 
