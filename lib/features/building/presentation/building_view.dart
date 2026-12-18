@@ -121,6 +121,9 @@ class BuildingView {
 
   int get variantCount => _variants.length;
 
+  /// Si la capa de la variante ya está armada (usarla no cuesta nada).
+  bool hasVariant(String type, int mask) => _variants.containsKey((type, mask));
+
   /// Como [put], para una pared [type] con huecos [mask] (≠ 0): va a la
   /// capa de su variante.
   void putVariant(Object key, String type, int mask, Float32List record,
@@ -261,76 +264,95 @@ class BuildingView {
 
   // ── Obras unidas (`construccion_v3.md` §10) ────────────────────────
 
-  /// Por obra, sus mallas unidas (piedra y lo demás, de cerca y de lejos):
-  /// una instancia cada una, en el marco de la obra.
+  /// Por obra, sus mallas unidas en la escena (de cerca y de lejos, en
+  /// trozos): una instancia cada una, en el marco de la obra.
   final Map<int, _Fused> _fused = {};
+
+  /// Las que se están subiendo: un trozo por cuadro ([pumpFused]); la obra
+  /// sigue con lo de antes hasta que esté lo que hace falta.
+  final Map<int, _Fused> _incoming = {};
 
   /// Mallas unidas en la escena ahora (cada una, un dibujo por pase).
   int get fusedMeshes =>
       _fused.values.fold(0, (n, f) => n + f.attached.length);
 
-  /// Pone (o cambia) las mallas unidas [m] de la obra [base], con el marco
-  /// [frame] (local → mundo); [near]: las completas, con sombra.
+  /// Encola las mallas unidas [m] de la obra [base], con el marco [frame]
+  /// (local → mundo). [ready] se llama cuando ya se dibujan (el que llama
+  /// saca entonces las piezas sueltas).
   void putFused(int base, vm.Matrix4 frame, FusedObra m,
-      {required bool near}) {
-    dropFused(base);
-    Node? node(MeshArrays? a, {required bool stone, required bool shadow}) {
-      if (a == null) return null;
-      final mesh = InstancedMesh(
-          geometry: MeshGeometry.fromMeshData(_data(a)), material: material);
-      final r = PieceRecords.record(frame, 0, moss: stone ? 0.35 : 0);
-      final attrs = Float32List(recordAttributesLength);
-      for (var i = 0; i < recordAttributesLength; i++) {
-        attrs[i] = r[recordAttributesOffset + i];
-      }
-      // Ya hecha (sin la entrada) y del nivel único.
-      attrs[0] = -100;
-      attrs[3] = 1;
-      mesh
-        ..addInstance(frame)
-        ..setInstanceAttributes(0, attrs);
-      return Node(name: 'obra-$base')
-        ..addComponent(InstancedMeshComponent(mesh))
-        ..shadowCastingMode =
-            shadow ? ShadowCastingMode.on : ShadowCastingMode.off
-        ..layers = RenderLayers.clouds;
-    }
+      {required bool near, required void Function() ready}) {
+    _incoming[base] = _Fused(frame.clone(), m, near, ready);
+  }
 
-    final f = _Fused(
-      [
-        ?node(m.stoneNear, stone: true, shadow: true),
-        ?node(m.plainNear, stone: false, shadow: true),
-      ],
-      [
-        ?node(m.stoneFar, stone: true, shadow: false),
-        ?node(m.plainFar, stone: false, shadow: false),
-      ],
-    );
+  /// Sube un trozo de malla unida (lo llama la obra cada cuadro): la
+  /// placa recibe de a poco y ningún cuadro paga una obra entera.
+  void pumpFused() {
+    if (_incoming.isEmpty) return;
+    final base = _incoming.keys.first;
+    final f = _incoming[base]!;
+    if (f.buildOne(this)) return;
+    // Ya está lo de su distancia: entra y sale la de antes (o, si ya
+    // estaba y cambió de distancia, cambia de juego).
+    _incoming.remove(base);
+    final old = _fused.remove(base);
+    if (!identical(old, f)) _dropNodes(old);
     _fused[base] = f;
-    setFusedNear(base, near);
+    f.attach(root);
+    if (f.pendingSwitch) {
+      f.pendingSwitch = false;
+    } else {
+      f.ready();
+    }
+  }
+
+  /// Arma un nodo de malla unida (una instancia, en el marco [frame]).
+  Node _fusedNode(MeshArrays a, vm.Matrix4 frame,
+      {required bool stone, required bool shadow}) {
+    final mesh = InstancedMesh(
+        geometry: MeshGeometry.fromMeshData(_data(a)), material: material);
+    final r = PieceRecords.record(frame, 0, moss: stone ? 0.35 : 0);
+    final attrs = Float32List(recordAttributesLength);
+    for (var i = 0; i < recordAttributesLength; i++) {
+      attrs[i] = r[recordAttributesOffset + i];
+    }
+    // Ya hecha (sin la entrada) y del nivel único.
+    attrs[0] = -100;
+    attrs[3] = 1;
+    mesh
+      ..addInstance(frame)
+      ..setInstanceAttributes(0, attrs);
+    return Node(name: 'obra-unida')
+      ..addComponent(InstancedMeshComponent(mesh))
+      ..shadowCastingMode = shadow ? ShadowCastingMode.on : ShadowCastingMode.off
+      ..layers = RenderLayers.clouds;
   }
 
   /// Cerca o lejos (§10): cambia qué mallas unidas de [base] se dibujan.
+  /// Si el otro juego aún no está subido, sigue el que hay hasta tenerlo.
   void setFusedNear(int base, bool near) {
+    _incoming[base]?.near = near;
     final f = _fused[base];
-    if (f == null) return;
-    final want = near ? f.near : f.far;
-    if (identical(want, f.attached)) return;
-    for (final n in f.attached) {
-      root.remove(n);
-    }
-    f.attached = want;
-    for (final n in want) {
-      root.add(n);
+    if (f == null || f.near == near) return;
+    f.near = near;
+    if (f.complete(near)) {
+      f.attach(root);
+    } else {
+      // Que la cola lo termine; mientras, lo de antes.
+      _incoming[base] ??= f..pendingSwitch = true;
     }
   }
 
   void dropFused(int base) {
-    final f = _fused.remove(base);
+    _incoming.remove(base);
+    _dropNodes(_fused.remove(base));
+  }
+
+  void _dropNodes(_Fused? f) {
     if (f == null) return;
     for (final n in f.attached) {
       root.remove(n);
     }
+    f.attached = const [];
   }
 
   Iterable<int> get fusedBases => _fused.keys;
@@ -580,9 +602,41 @@ class BuildingView {
 /// Las mallas del equipo del ave, en el marco del lomo (x derecha, y
 /// arriba, z adelante), para un ave de tamaño 1.
 class _Fused {
-  _Fused(this.near, this.far);
-  final List<Node> near, far;
+  _Fused(this.frame, this.meshes, this.near, this.ready);
+
+  final vm.Matrix4 frame;
+  final FusedObra meshes;
+  bool near;
+  final void Function() ready;
+
+  /// Ya en la escena con su juego armado, esperando el otro juego.
+  bool pendingSwitch = false;
+  final List<Node?> _near = [], _far = [];
   List<Node> attached = const [];
+
+  bool complete(bool near) =>
+      (near ? _near.length == meshes.near.length : _far.length == meshes.far.length);
+
+  /// Sube el próximo trozo del juego de su distancia; false si ya estaba
+  /// completo.
+  bool buildOne(BuildingView v) {
+    final list = near ? meshes.near : meshes.far;
+    final built = near ? _near : _far;
+    if (built.length >= list.length) return false;
+    final c = list[built.length];
+    built.add(v._fusedNode(c.mesh, frame, stone: c.stone, shadow: near));
+    return true;
+  }
+
+  void attach(Node root) {
+    for (final n in attached) {
+      root.remove(n);
+    }
+    attached = [for (final n in near ? _near : _far) ?n];
+    for (final n in attached) {
+      root.add(n);
+    }
+  }
 }
 
 abstract final class GearMeshes {

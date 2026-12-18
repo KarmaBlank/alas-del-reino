@@ -56,4 +56,21 @@ void main() {
     expect(f.stoneNear, isNull);
     expect(f.plainNear, isNotNull);
   });
+
+  test('en trozos de a lo más chunkVertices, sin partir piezas', () {
+    final wall = PieceMeshes.build(Pieces.paredLadrillo);
+    final n = 3 * ObraMeshes.chunkVertices ~/ wall.vertexCount;
+    final f = ObraMeshes.fuse([
+      for (var k = 0; k < n; k++)
+        FusePart(Pieces.paredLadrillo, 0, at(k * 0.7, 0, 0)),
+    ]);
+    expect(f.near.length, greaterThanOrEqualTo(3));
+    var total = 0;
+    for (final c in f.near) {
+      expect(c.mesh.vertexCount, lessThanOrEqualTo(ObraMeshes.chunkVertices));
+      expect(c.mesh.vertexCount % wall.vertexCount, 0);
+      total += c.mesh.vertexCount;
+    }
+    expect(total, n * wall.vertexCount);
+  });
 }

@@ -135,6 +135,7 @@ class FolkTowns {
     view.update(dt);
     final cam = game.cameraPosition;
     _fuseNext(view);
+    view.pumpFused();
     // De a 3 planos por cuadro.
     for (var k = 0; k < 3 && _pending.isNotEmpty; k++) {
       final (t, i) = _pending.removeAt(0);
@@ -217,8 +218,12 @@ class FolkTowns {
             born: t.born[b.index],
             fadeStart: fadeStart,
             fadeEnd: fadeEnd,
-            near: t.near[b.index]);
-        _put(v, t, b, game.cameraPosition, born: t.born[b.index]);
+            near: t.near[b.index], ready: () {
+          // Ya se dibuja (subida de a un trozo por cuadro): ahora la capa
+          // instanciada se queda solo con faroles y lecho.
+          if (_disposed || !identical(_towns[t.village.id], t)) return;
+          _put(v, t, b, game.cameraPosition, born: t.born[b.index]);
+        });
       }, onError: (Object e) {
         _fusing--;
         debugPrint('casa unida: $e');

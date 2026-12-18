@@ -95,8 +95,7 @@ class FolkHouseView {
 
   void setNear(Object key, bool near) {
     layer.setTier(key, near ? PatchTier.detail : PatchTier.mid, null);
-    final f = _fused[key];
-    if (f != null) _attach(f, near);
+    _setFusedNear(key, near);
   }
 
   bool contains(Object key) => layer.contains(key);
@@ -120,51 +119,75 @@ class FolkHouseView {
 
   final Map<Object, _FusedHouse> _fused = {};
 
+  /// Las que se están subiendo, de a un trozo por cuadro ([pumpFused]).
+  final Map<Object, _FusedHouse> _incoming = {};
+
   bool hasFused(Object key) => _fused.containsKey(key);
 
-  /// Pone la malla unida [m] de la casa [key] (marco [frame]): el nivel 0
-  /// (con sombra) de cerca y el 1 siempre, con el fundido de la capa.
+  /// Encola la malla unida [m] de la casa [key] (marco [frame]): el nivel
+  /// 0 (con sombra) de cerca y el 1 siempre, con el fundido de la capa.
+  /// [ready] se llama cuando ya se dibuja.
   void putFused(Object key, vm.Matrix4 frame, FusedObra m,
       {required double born,
       required double fadeStart,
       required double fadeEnd,
-      required bool near}) {
-    dropFused(key);
-    Node? node(MeshArrays? a, int lod, {required bool stone}) {
-      if (a == null) return null;
-      final mesh = InstancedMesh(
-          geometry: MeshGeometry.fromMeshData(_data(a)), material: material);
-      final r = PieceRecords.record(frame, 0, moss: stone ? 0.35 : 0);
-      final attrs = Float32List(recordAttributesLength);
-      for (var i = 0; i < recordAttributesLength; i++) {
-        attrs[i] = r[recordAttributesOffset + i];
-      }
-      attrs[0] = born;
-      attrs[1] = fadeStart;
-      attrs[2] = fadeEnd;
-      attrs[3] = lod.toDouble();
-      mesh
-        ..addInstance(frame)
-        ..setInstanceAttributes(0, attrs);
-      return Node(name: 'casa-unida-lod$lod')
-        ..addComponent(InstancedMeshComponent(mesh))
-        ..shadowCastingMode =
-            lod == 0 ? ShadowCastingMode.on : ShadowCastingMode.off
-        ..layers = RenderLayers.clouds;
-    }
+      required bool near,
+      required void Function() ready}) {
+    _incoming[key] = _FusedHouse(
+        frame.clone(), m, born, fadeStart, fadeEnd, near, ready);
+  }
 
-    final f = _FusedHouse(
-      [
-        ?node(m.stoneNear, 0, stone: true),
-        ?node(m.plainNear, 0, stone: false),
-      ],
-      [
-        ?node(m.stoneFar, 1, stone: true),
-        ?node(m.plainFar, 1, stone: false),
-      ],
-    );
+  /// Sube un trozo (lo llama la aldea cada cuadro).
+  void pumpFused() {
+    if (_incoming.isEmpty) return;
+    final key = _incoming.keys.first;
+    final f = _incoming[key]!;
+    if (f.buildOne(this)) return;
+    _incoming.remove(key);
+    final old = _fused.remove(key);
+    if (!identical(old, f)) _detach(old);
     _fused[key] = f;
-    _attach(f, near);
+    _attach(f, f.near);
+    if (f.pendingSwitch) {
+      f.pendingSwitch = false;
+    } else {
+      f.ready();
+    }
+  }
+
+  Node _node(_FusedHouse h, FusedChunk c, int lod) {
+    final mesh = InstancedMesh(
+        geometry: MeshGeometry.fromMeshData(_data(c.mesh)),
+        material: material);
+    final r = PieceRecords.record(h.frame, 0, moss: c.stone ? 0.35 : 0);
+    final attrs = Float32List(recordAttributesLength);
+    for (var i = 0; i < recordAttributesLength; i++) {
+      attrs[i] = r[recordAttributesOffset + i];
+    }
+    attrs[0] = h.born;
+    attrs[1] = h.fadeStart;
+    attrs[2] = h.fadeEnd;
+    attrs[3] = lod.toDouble();
+    mesh
+      ..addInstance(h.frame)
+      ..setInstanceAttributes(0, attrs);
+    return Node(name: 'casa-unida-lod$lod')
+      ..addComponent(InstancedMeshComponent(mesh))
+      ..shadowCastingMode =
+          lod == 0 ? ShadowCastingMode.on : ShadowCastingMode.off
+      ..layers = RenderLayers.clouds;
+  }
+
+  void _setFusedNear(Object key, bool near) {
+    _incoming[key]?.near = near;
+    final f = _fused[key];
+    if (f == null || f.near == near) return;
+    f.near = near;
+    if (f.complete) {
+      _attach(f, near);
+    } else {
+      _incoming[key] ??= f..pendingSwitch = true;
+    }
   }
 
   void _attach(_FusedHouse f, bool near) {
@@ -178,17 +201,49 @@ class FolkHouseView {
     f.on = want;
   }
 
-  void dropFused(Object key) {
-    final f = _fused.remove(key);
+  void _detach(_FusedHouse? f) {
     if (f == null) return;
     for (final n in f.on) {
       layer.root.remove(n);
     }
+    f.on = const [];
+  }
+
+  void dropFused(Object key) {
+    _incoming.remove(key);
+    _detach(_fused.remove(key));
   }
 }
 
 class _FusedHouse {
-  _FusedHouse(this.lod0, this.lod1);
-  final List<Node> lod0, lod1;
+  _FusedHouse(this.frame, this.meshes, this.born, this.fadeStart,
+      this.fadeEnd, this.near, this.ready);
+
+  final vm.Matrix4 frame;
+  final FusedObra meshes;
+  final double born, fadeStart, fadeEnd;
+  bool near;
+  final void Function() ready;
+  bool pendingSwitch = false;
+  final List<Node> lod0 = [], lod1 = [];
   List<Node> on = const [];
+
+  /// Lo que hace falta para su distancia ya está subido.
+  bool get complete =>
+      lod1.length == meshes.far.length &&
+      (!near || lod0.length == meshes.near.length);
+
+  /// Sube el próximo trozo que falta (primero el nivel 1, que se ve
+  /// siempre); false si ya estaba lo de su distancia.
+  bool buildOne(FolkHouseView v) {
+    if (lod1.length < meshes.far.length) {
+      lod1.add(v._node(this, meshes.far[lod1.length], 1));
+      return true;
+    }
+    if (near && lod0.length < meshes.near.length) {
+      lod0.add(v._node(this, meshes.near[lod0.length], 0));
+      return true;
+    }
+    return false;
+  }
 }

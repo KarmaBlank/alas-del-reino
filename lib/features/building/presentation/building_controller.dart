@@ -1707,6 +1707,7 @@ class BuildingController implements ChestHost {
       game.flightWorld.obstacles.remove(('base', b));
     }
     _baseNear.clear();
+    _solidSig.clear();
   }
 
   void _syncView(double dt) {
@@ -1714,6 +1715,9 @@ class BuildingController implements ChestHost {
     if (v == null) return;
     final cam = game.cameraPosition;
     var changed = _state.revision != _shownRev;
+    // Las obras cuyas piezas hay que volver a poner (corrida 16: antes,
+    // todas las de todas las obras en cada cambio).
+    final dirty = <int>{};
 
     // Cerca o lejos por base (con margen para no alternar).
     for (final b in _state.bases.values) {
@@ -1727,11 +1731,15 @@ class BuildingController implements ChestHost {
           if (s.base == b.id) s.shadow = near;
         }
         changed = true;
+        dirty.add(b.id);
       }
     }
 
     if (changed) {
       _shownRev = _state.revision;
+      // Polvo: como mucho 12 nubes por cambio (un plano entero no echa
+      // 130 de golpe).
+      var dust = 12;
       // Nuevas.
       for (final p in _state.pieces.values) {
         final s = _shown[p.id];
@@ -1742,9 +1750,10 @@ class BuildingController implements ChestHost {
           _shown[p.id] = _Shown(p.base, p, v.clock)
             ..grow = fresh ? 0 : 1
             ..shadow = _baseNear[p.base] ?? false;
-          if (fresh) {
+          if (fresh && dust > 0) {
             final b = _state.bases[p.base];
             if (b != null) {
+              dust--;
               v.particles.dust(b.frame.toWorld(p.x, p.z, p.h), b.up);
             }
           }
@@ -1756,17 +1765,28 @@ class BuildingController implements ChestHost {
           e.value.dying = 0;
           final b = _state.bases[e.value.base];
           final p = e.value.piece;
-          if (b != null) {
+          if (b != null && dust > 0) {
+            dust--;
             v.particles.dust(b.frame.toWorld(p.x, p.z, p.h), b.up);
           }
         }
       }
+      // Lo que choca, por base: solo las obras que cambiaron (corrida 16:
+      // se rearmaban todas, con el terreno bajo cada cimiento, en cada
+      // cambio). La obra que viaja lo arma en su marco local y lo pasa al
+      // mundo cada vez que se mueve.
+      final touched = <int>{
+        for (final b in _state.bases.values)
+          if (_solidsChanged(b.id)) b.id,
+      };
+      dirty.addAll(touched);
       for (final s in _shown.values) {
-        _put(v, s);
+        if (dirty.contains(s.base) || !_state.bases.containsKey(s.base)) {
+          _put(v, s);
+        }
       }
-      // Lo que choca, por base. La obra que viaja lo arma en su marco
-      // local y lo pasa al mundo cada vez que se mueve.
       for (final b in _state.bases.values) {
+        if (!touched.contains(b.id)) continue;
         if (b.carrier != null) {
           _carriedSolids[b.id] = PieceRecords.solids(
               _localOf(b), _state.piecesOf(b.id),
@@ -1791,6 +1811,7 @@ class BuildingController implements ChestHost {
         if (!_state.bases.containsKey(id)) {
           game.flightWorld.obstacles.remove(('base', id));
           _baseNear.remove(id);
+          _solidSig.remove(id);
           v.dropFused(id);
           _baked.remove(id);
         }
@@ -1820,7 +1841,16 @@ class BuildingController implements ChestHost {
       v.remove(-id);
     }
 
-    // Las obras unidas (§10 de v3), cada 0,1 s.
+    // Las obras unidas (§10 de v3): un trozo subido por cuadro; lo que
+    // hay que hornear, cada 0,1 s.
+    v.pumpFused();
+    _variantBudget = 1;
+    if (_variantLater.isNotEmpty) {
+      final id = _variantLater.first;
+      _variantLater.remove(id);
+      final s = _shown[id];
+      if (s != null && s.dying < 0) _put(v, s);
+    }
     _bakeT -= dt;
     if (_bakeT <= 0) {
       _bakeT = 0.1;
@@ -1845,6 +1875,21 @@ class BuildingController implements ChestHost {
         }
       }
     }
+  }
+
+  /// Huella de lo que choca de cada obra: sus piezas (la misma instancia
+  /// si no cambió) y sus puertas abiertas.
+  final Map<int, int> _solidSig = {};
+
+  bool _solidsChanged(int base) {
+    var h = 17;
+    for (final p in _state.piecesOf(base)) {
+      h = (h * 31 + identityHashCode(p)) & 0x3fffffff;
+      if (_state.openDoors.contains(p.id)) h = (h * 31 + 1) & 0x3fffffff;
+    }
+    if (_solidSig[base] == h) return false;
+    _solidSig[base] = h;
+    return true;
   }
 
   /// Sube la pieza (y su planta) a la capa que toca.
@@ -1875,6 +1920,10 @@ class BuildingController implements ChestHost {
   final Map<int, double> _bakeWanted = {};
   int _bakeGen = 0;
   double _bakeT = 0;
+
+  /// Capas de variante nuevas que se pueden armar en este cuadro (corrida
+  /// 16: un plano con 40 cimientos armaba 40 de golpe).
+  int _variantBudget = 1;
 
   /// Lo que tardó el último horneado (ms) y cuántas piezas llevaba.
   double lastBakeMs = 0;
@@ -1947,10 +1996,16 @@ class BuildingController implements ChestHost {
     final gen = _bakeGen;
     final watch = Stopwatch()..start();
     compute(ObraMeshes.fuse, parts).then((m) {
-      _baking.remove(base);
-      if (_disposed || gen != _bakeGen || !identical(_view, v)) return;
+      if (_disposed || gen != _bakeGen || !identical(_view, v)) {
+        _baking.remove(base);
+        return;
+      }
       final bb = _state.bases[base];
-      if (bb == null) return;
+      if (bb == null) {
+        _baking.remove(base);
+        return;
+      }
+      lastBakeMs = watch.elapsedMicroseconds / 1000;
       final f = bb.frame;
       v.putFused(
           base,
@@ -1961,18 +2016,41 @@ class BuildingController implements ChestHost {
             vm.Vector4(f.center.x, f.center.y, f.center.z, 1),
           ),
           m,
-          near: _baseNear[base] ?? false);
-      _baked[base] = w;
-      lastBakeMs = watch.elapsedMicroseconds / 1000;
-      lastBakePieces = w.length;
-      for (final s in _shown.values) {
-        if (s.base == base) _put(v, s);
-      }
+          near: _baseNear[base] ?? false, ready: () {
+        // Ya se dibuja la malla unida (subida de a un trozo por cuadro):
+        // recién ahora salen las piezas sueltas.
+        _baking.remove(base);
+        if (_disposed || gen != _bakeGen) return;
+        _baked[base] = w;
+        lastBakePieces = w.length;
+        for (final s in _shown.values) {
+          if (s.base == base) _put(v, s);
+        }
+      });
     }, onError: (Object e) {
       _baking.remove(base);
       debugPrint('obra unida $base: $e');
     });
   }
+
+  /// Si [s] va ya con la capa de su variante. Lo que se va a hornear en
+  /// un momento (recién puesto, quieto) va con la malla de siempre hasta
+  /// entonces: no se arma una capa por cada pilar de un plano (corrida
+  /// 16). Lo que queda suelto (elegido) la arma, de a una por cuadro; las
+  /// demás esperan en [_variantLater].
+  bool _variantNow(BuildingView v, _Shown s) {
+    if (v.hasVariant(s.piece.type, s.piece.mask)) return true;
+    if (!_hammer.selected.contains(s.piece.id)) return false;
+    if (_variantBudget > 0) {
+      _variantBudget--;
+      _variantLater.remove(s.piece.id);
+      return true;
+    }
+    _variantLater.add(s.piece.id);
+    return false;
+  }
+
+  final Set<int> _variantLater = {};
 
   void _put(BuildingView v, _Shown s) {
     final b = _state.bases[s.base];
@@ -2009,7 +2087,8 @@ class BuildingController implements ChestHost {
     } else if (_isBaked(s)) {
       // Ya va en la malla unida de su obra (§10).
       v.remove(s.piece.id);
-    } else if (PieceMasks.variant(s.piece.type, s.piece.mask)) {
+    } else if (PieceMasks.variant(s.piece.type, s.piece.mask) &&
+        _variantNow(v, s)) {
       // Pared con huecos (`construccion_v3.md` §5) o pilar a la medida del
       // terreno (§2.1): la capa de su variante.
       v.putVariant(s.piece.id, s.piece.type, s.piece.mask, rec,

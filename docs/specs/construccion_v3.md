@@ -460,6 +460,28 @@ modo agrega la **selección**:
     vista, las mallas en la escena (obras, unidas, variantes y aldeas),
     las obras, las piezas y lo que tardó el último horneado. Meta: con
     las 12 obras a la vista, ≥ 58 FPS en la GTX 1060.
+  - **Sin tirones (corrida 16).** Con 11 obras las medias quedaron en
+    58–60 FPS, pero al armar o terminar una obra había cuadros de 65 a
+    196 ms. Lo que pagaba el hilo principal en ese cuadro, y cómo quedó:
+    - **Subir la malla unida:** se sube en trozos de a lo más 24 000
+      vértices (`ObraMeshes.chunkVertices`), uno por cuadro
+      (`pumpFused`). La obra sigue con lo de antes (las piezas sueltas o
+      la malla vieja) hasta que está todo lo de su distancia; recién
+      entonces salen las sueltas. Al cambiar de cerca a lejos, si el otro
+      juego no está subido, se sube igual de a un trozo. Las casas de
+      aldea suben primero el nivel 1.
+    - **Capas de variante:** cada profundidad de pilar o cimiento nueva
+      armaba una capa (malla y subida) en el cuadro en que aparecía; un
+      plano con 40 cimientos armaba 40. Ahora lo que se va a hornear en
+      un momento va con la malla de siempre hasta entonces (un pilar se
+      hunde de más, una pared sin huecos por menos de un segundo). Solo
+      lo que queda suelto (elegido) arma su variante, de a una por cuadro.
+    - **Choques:** se rearman solo los de las obras cuyas piezas cambiaron
+      (una huella por obra), no los de todas en cada cambio.
+    - **Volver a poner piezas:** solo las de las obras que cambiaron o que
+      pasaron de cerca a lejos.
+    - **Polvo:** como mucho 12 nubes por cambio.
+    - Meta: peor cuadro < 33 ms en cada vista de `--prueba-obra`.
 
 ## 11. Etapas
 
@@ -799,6 +821,14 @@ FPS y memoria medidos, commit en la rama `obra-v3`.
        tablas**.
      - El encuadre de los planos pide además que las esquinas de la
        huella del lado del ojo se vean.
+   - **16.ª corrida (cf41d51):** 12 de 12 arman; 58–60 FPS de media con
+     11 obras y 605 piezas, pero con tirones al armar (→ «Sin tirones»,
+     §10). Hobbit y cabaña bien. La de ladrillo se vio de costado, del
+     hastial: ahora los planos se miran desde 20° del frente de la puerta,
+     y si algo tapa se corre hasta ±0,6 rad o se acerca o aleja, sin
+     pasar a otra cara. El arco verde translúcido detrás de la roca era el
+     brillo de borde del objetivo de la E (`recursos.md` §5.1) sobre la
+     roca, no un anillo de zona.
 6. **Sin zonas.** Fuera el borde y el tope de obras; la fogata solo
    reaparición.
 

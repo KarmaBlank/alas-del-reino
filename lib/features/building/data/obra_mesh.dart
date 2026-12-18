@@ -24,16 +24,33 @@ class FusePart {
   bool get stone => Pieces.of(type)?.stone ?? false;
 }
 
+/// Un trozo de malla unida: piedra (lleva el musgo de instancia) o no.
+typedef FusedChunk = ({MeshArrays mesh, bool stone});
+
 /// Las mallas unidas de una obra: de cerca (completas, con sombra) y de
-/// lejos (las simples), cada una partida en piedra (con musgo) y lo demás.
-/// null: ese grupo no tiene piezas.
+/// lejos (las simples), partidas en piedra (con musgo) y lo demás, y en
+/// trozos de a lo más [ObraMeshes.chunkVertices] vértices: cada trozo se
+/// sube a la placa en su propio cuadro (corrida 16: subir 190 piezas de
+/// una vez daba un cuadro de 160 ms).
 class FusedObra {
-  FusedObra(this.stoneNear, this.plainNear, this.stoneFar, this.plainFar);
+  FusedObra(this.near, this.far);
 
-  final MeshArrays? stoneNear, plainNear, stoneFar, plainFar;
+  final List<FusedChunk> near, far;
 
-  int get triangles => [stoneNear, plainNear]
-      .fold(0, (n, m) => n + (m?.triangleCount ?? 0));
+  MeshArrays? _first(List<FusedChunk> l, bool stone) {
+    for (final c in l) {
+      if (c.stone == stone) return c.mesh;
+    }
+    return null;
+  }
+
+  /// El primer trozo de cada grupo (para las pruebas).
+  MeshArrays? get stoneNear => _first(near, true);
+  MeshArrays? get plainNear => _first(near, false);
+  MeshArrays? get stoneFar => _first(far, true);
+  MeshArrays? get plainFar => _first(far, false);
+
+  int get triangles => near.fold(0, (n, c) => n + c.mesh.triangleCount);
 }
 
 /// Une las piezas de una obra en pocas mallas (`construccion_v3.md` §10):
@@ -41,6 +58,9 @@ class FusedObra {
 /// profundidad de pilar otro; con el kit y muchas obras eso bajaba de 60
 /// FPS (corrida 15). Dart puro: corre en un isolate.
 abstract final class ObraMeshes {
+  /// Vértices por trozo, como mucho (una pieza no se parte).
+  static const chunkVertices = 24000;
+
   static FusedObra fuse(List<FusePart> parts) {
     final cache = <(String, int, bool), MeshArrays>{};
     MeshArrays meshOf(FusePart p, {required bool near}) {
@@ -53,20 +73,28 @@ abstract final class ObraMeshes {
               : PieceMeshes.lod(p.type);
     }
 
-    MeshArrays? group(bool stone, bool near) {
-      final mine = [
-        for (final p in parts)
-          if (p.stone == stone) (p, meshOf(p, near: near)),
-      ];
-      return mine.isEmpty ? null : join(mine);
+    List<FusedChunk> group(bool near) {
+      final out = <FusedChunk>[];
+      for (final stone in [true, false]) {
+        var chunk = <(FusePart, MeshArrays)>[];
+        var n = 0;
+        for (final p in parts) {
+          if (p.stone != stone) continue;
+          final m = meshOf(p, near: near);
+          if (n > 0 && n + m.vertexCount > chunkVertices) {
+            out.add((mesh: join(chunk), stone: stone));
+            chunk = [];
+            n = 0;
+          }
+          chunk.add((p, m));
+          n += m.vertexCount;
+        }
+        if (chunk.isNotEmpty) out.add((mesh: join(chunk), stone: stone));
+      }
+      return out;
     }
 
-    return FusedObra(
-      group(true, true),
-      group(false, true),
-      group(true, false),
-      group(false, false),
-    );
+    return FusedObra(group(true), group(false));
   }
 
   /// Junta las mallas [parts], cada una llevada por la matriz de su

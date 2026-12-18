@@ -470,12 +470,21 @@ class _ObraProbeRun {
   /// un plano grande: en la corrida 15 una roca tapaba media casa de
   /// ladrillo y el centro se veía).
   void _v3Aim(BaseFrame f, double x, double z, double lookH, double dist,
-      double rise, double prefer, {List<vm.Vector3> also = const []}) {
+      double rise, double prefer,
+      {List<vm.Vector3> also = const [],
+      List<double>? turns,
+      List<double> reach = const [1]}) {
     final target = f.toWorld(x, z, lookH);
     vm.Vector3? first;
-    for (final k in [0, 1, -1, 2, -2, 3, -3, 4]) {
-      final a = prefer + k * math.pi / 4;
-      final ex = x + math.cos(a) * dist, ez = z + math.sin(a) * dist;
+    final tries = [
+      for (final k in reach)
+        for (final t in turns ??
+            [for (final k in [0, 1, -1, 2, -2, 3, -3, 4]) k * math.pi / 4])
+          (t, k),
+    ];
+    for (final (turn, k) in tries) {
+      final a = prefer + turn;
+      final ex = x + math.cos(a) * dist * k, ez = z + math.sin(a) * dist * k;
       final eh = math.max(c._terrainH(f, ex, ez) + rise, lookH + 0.3);
       final eye = f.toWorld(ex, ez, eh);
       first ??= eye;
@@ -853,8 +862,9 @@ class _ObraProbeRun {
     if (door.isNotEmpty) {
       final d = door.first;
       final toDoor = math.atan2(d.z - cz, d.x - cx);
-      // 3/4: 40° del frente hacia un costado.
-      prefer = toDoor + 0.7;
+      // 3/4 suave: 20° del frente hacia un costado (corrida 16: con 40° y
+      // vueltas de 45° la de ladrillo salió de costado, del hastial).
+      prefer = toDoor + 0.35;
     }
     var span = 0.0;
     for (final p in made) {
@@ -874,7 +884,12 @@ class _ObraProbeRun {
     }
     final midH = floor + math.min(0.8, tall / 2);
     _v3Aim(f, cx, cz, floor + math.min(1.0, tall / 2 + 0.3),
-        3.2 + span * 1.3, 1.6 + tall * 0.25, prefer, also: [
+        3.2 + span * 1.3, 1.6 + tall * 0.25, prefer,
+        // Siempre del lado de la puerta: se corre o se acerca antes que
+        // mirar otra cara.
+        turns: const [0, 0.3, -0.3, -0.6, 0.6],
+        reach: const [1, 0.75, 1.3],
+        also: [
       f.toWorld(x0, z0, midH),
       f.toWorld(x1, z0, midH),
       f.toWorld(x0, z1, midH),
