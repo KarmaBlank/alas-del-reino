@@ -542,6 +542,35 @@ abstract final class PieceRecords {
     return Float32List.fromList(out);
   }
 
+  /// Lo que solo chocan las criaturas (`criaturas.md` §4.7.5): los pisos
+  /// altos (más de medio nivel sobre la base) y los faldones de techo,
+  /// como una losa de 3 cápsulas acostadas de lado a lado de su celda,
+  /// con la cara de arriba en su tapa. El jinete no las ve: se pisan
+  /// (`WalkSurfaces`) y por debajo las cuida `headroom`.
+  static Float32List creatureSolids(
+    BuildBase b,
+    Iterable<PieceRecord> pieces,
+  ) {
+    final out = <double>[];
+    final f = b.frame;
+    const r = 0.1, c = BaseRules.cell, half = c / 2;
+    for (final p in pieces) {
+      final shape = p.def.walk;
+      final roof = shape.isRoof;
+      if (shape != WalkShape.slab && !roof) continue;
+      if (!roof && p.h < BaseRules.wallHeight * 0.5) continue;
+      final w = (id: p.id, x: p.x, z: p.z, h: p.h, yaw: p.yaw, shape: shape);
+      for (final lz in const [-c / 3, 0.0, c / 3]) {
+        // La tapa de la fila (en el plano de la base) en su centro.
+        final cs = math.cos(p.yaw), sn = math.sin(p.yaw);
+        final top = WalkSurfaces.topOf(w, p.x - lz * sn, p.z + lz * cs);
+        if (top == null) continue;
+        _segment(out, f, p, -half + r, lz, half - r, lz, top - p.h - r, r);
+      }
+    }
+    return Float32List.fromList(out);
+  }
+
   /// Una cápsula entre dos puntos del marco de [p] (x a lo ancho, z a lo
   /// largo, como `WalkSurfaces.local`) a la altura [y] sobre su pie, en
   /// unidades del mundo.

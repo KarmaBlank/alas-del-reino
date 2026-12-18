@@ -23,6 +23,10 @@ class PlanetFlightWorld implements FlightWorld {
 
   /// Rocas y árboles cercanos (los llena la escenografía al cargarlos).
   final SceneryObstacles obstacles = SceneryObstacles();
+
+  /// Lo que solo chocan las criaturas (`criaturas.md` §4.7.5): pisos altos
+  /// y techos de la obra (el jinete los pisa). Lo pone la obra.
+  final SceneryObstacles creatureObstacles = SceneryObstacles();
   final ThermalField thermals;
 
   /// La marejada del mar; [time] avanza con el juego para que el agua (y

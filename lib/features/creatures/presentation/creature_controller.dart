@@ -41,6 +41,7 @@ import '../domain/eggs.dart';
 import '../data/summon_probe.dart';
 import '../domain/follow_post.dart';
 import '../domain/follow_unstuck.dart';
+import '../domain/solid_path.dart';
 import '../domain/spawn_table.dart';
 import '../domain/mount_tuning.dart';
 import '../domain/summon_spot.dart';
@@ -93,6 +94,9 @@ class _Live {
 
   /// La compañera trabada contra algo sólido (§7.2).
   final FollowUnstuck unstuck = FollowUnstuck();
+
+  /// Su camino alrededor de la obra (§7.2.3).
+  final SolidRoute route = SolidRoute();
 
   /// El destello de un golpe (`combate.md` §4.6.1): lo que queda (s), lo
   /// que dura y su color.
@@ -1987,9 +1991,15 @@ class CreatureController {
   }
 
   /// Lo sólido del mundo para el cuerpo (§4.7.2): escenario, obra,
-  /// granja, santuarios y colosos.
-  vm.Vector3? _solidAt(vm.Vector3 p, double r) =>
-      game.flightWorld.obstaclePush(p, r);
+  /// granja, santuarios y colosos; y lo que solo chocan ellas (§4.7.5):
+  /// los pisos altos y los techos de la obra.
+  vm.Vector3? _solidAt(vm.Vector3 p, double r) {
+    final w = game.flightWorld;
+    final a = w.obstaclePush(p, r);
+    final b = w.creatureObstacles.push(p, r);
+    if (b == null) return a;
+    return a == null ? b : (a..add(b));
+  }
 
   // (Un solo cierre: sin basura por cuadro.)
   late final SolidPush _solidPush = _solidAt;
@@ -2690,12 +2700,18 @@ class CreatureController {
         : d < 0.4
         ? 0.0
         : (run ? l.brain.runSpeed : l.brain.walkSpeed * math.min(2, d / 2));
+    // Algo sólido en el camino (la obra, §7.2.3): lo rodea por un camino;
+    // sin camino (la meta encerrada), se frena afuera.
+    final routeDir = swims || d < 0.4 ? null : _routeStep(l, goal, up, dt);
+    final stopped = !swims && d >= 0.4 && l.route.noPath;
     // Trabada contra algo sólido (§7.2): rodea, salta o aparece a tu lado.
-    switch (l.unstuck.step(dt, d, moving: !swims && speed > 0.05)) {
-      case UnstuckAction.hop:
+    // Cerca de lo sólido no salta (el salto no choca: caía dentro).
+    switch (l.unstuck.step(dt, d, moving: !swims && speed > 0.05 && !stopped)) {
+      case UnstuckAction.hop when !b.solidNear:
         l.hop = hopTime;
-      case UnstuckAction.reappear:
-        b.teleport(_groundNear(me, 2));
+      case UnstuckAction.hop || UnstuckAction.reappear:
+        b.teleport(_freeNear(l, me));
+        l.route.reset();
         l.fade = 0;
         return;
       case UnstuckAction.detour || UnstuckAction.none:
@@ -2703,6 +2719,10 @@ class CreatureController {
     }
     if (swims) {
       b.desiredVelocity.setFrom(d > 1e-6 ? to / d * speed : vm.Vector3.zero());
+    } else if (stopped) {
+      b.desiredVelocity.setZero();
+    } else if (routeDir != null && l.route.detouring) {
+      b.desiredVelocity.setFrom(routeDir * speed);
     } else {
       b.desiredVelocity.setFrom(l.unstuck.steer(to, up) * speed);
     }
@@ -2930,6 +2950,55 @@ class CreatureController {
     (game.creatureHeadTop ??= vm.Vector3.zero())
       ..setFrom(b.headPosition)
       ..addScaled(up, b.headRadius);
+  }
+
+  /// El medio ancho de [l] para el camino (§7.2.3), caderas incluidas.
+  static double _halfWidth(_Live l) => l.body.halfWidth;
+
+  /// Si [l], de pie en el suelo [g], tocaría algo sólido: a la altura de
+  /// las patas y a la del lomo, con [share] de su medio ancho (§7.2.3:
+  /// el camino prueba 0,6; dónde aparecer, el entero).
+  bool _bodyBlocked(_Live l, vm.Vector3 g, {double share = 1}) {
+    final up = g.normalized();
+    final w = _halfWidth(l);
+    final r = w * share;
+    final back = math.max(w + 0.05, l.genome.legLength * 0.85);
+    return _solidAt(g + up * (r + 0.02), r) != null ||
+        _solidAt(g + up * back, r) != null;
+  }
+
+  /// Un paso del camino de [l] a [goal] (§7.2.3): la dirección, o null
+  /// (sin camino o derecho).
+  vm.Vector3? _routeStep(_Live l, vm.Vector3 goal, vm.Vector3 up, double dt) {
+    final w = _halfWidth(l);
+    final world = _world!;
+    return l.route.steer(
+      dt,
+      from: l.body.center,
+      goal: goal,
+      up: up,
+      cell: w.clamp(0.25, 0.6),
+      blocked: (g) => _bodyBlocked(l, g, share: SolidRoute.widthShare),
+      ground: world.groundPoint,
+    );
+  }
+
+  /// Dónde aparece [l] a tu lado (§7.2.3): el primer lugar libre a 2 u
+  /// de [me] (8 direcciones); si no hay, el de siempre.
+  vm.Vector3 _freeNear(_Live l, vm.Vector3 me) {
+    final up = me.normalized();
+    var t = up.cross(vm.Vector3(0, 1, 0));
+    if (t.length2 < 1e-6) t = up.cross(vm.Vector3(1, 0, 0));
+    t.normalize();
+    final s = up.cross(t)..normalize();
+    for (var k = 0; k < 8; k++) {
+      final a = k * math.pi / 4;
+      final g = _world!.groundPoint(
+        me + (t * math.cos(a) + s * math.sin(a)) * 2,
+      );
+      if (!_bodyBlocked(l, g)) return g;
+    }
+    return _groundNear(me, 2);
   }
 
   vm.Vector3 _groundNear(vm.Vector3 me, double off) {

@@ -933,8 +933,8 @@ granja, santuarios y colosos), como el ganado de la granja
   ve, y el escenario sólido solo está cargado cerca). En el aire y las
   nadadoras, no. Se apaga durante el salto de la compañera trabada
   (§7.2).
-- **Costo**: 6 consultas por paso y criatura cercana (cada una mira
-  solo los parches cercanos).
+- **Costo**: desde §4.7.5, 1 consulta por paso lejos de todo y el
+  cuerpo entero solo cerca de algo sólido.
 - Test: `creature_solids_test.dart`.
 
 #### 4.7.3 El suelo de cada una, a su altura (2026-12-16, pedido del dueño)
@@ -1001,6 +1001,70 @@ saltaban casi 5 u en un paso.
     muestras del parche, acotar el empuje de lo sólido por paso y una
     caída rígida de las de patas.
 - **Prueba.** `test/features/creatures/criatura_borde_test.dart`.
+
+#### 4.7.5 La obra no se atraviesa: cuerpo entero, patas, pisos y techos (pedido del dueño, obra-v3, 2026-12-18)
+
+«Las criaturas tienen colisiones medio raras con las construcciones»: en
+su foto, un ciervo grande queda metido en una pared y en un piso de la
+obra v3. Medido con piezas de verdad (`PieceRecords.solids`, pared de
+dos pisos): la cabeza y el centro se quedaban afuera, pero **las patas y
+la grupa la cruzaban hasta 0,7 u** (Ciervo de musgo, tamaño 1,45). Había
+tres causas:
+
+1. **Solo 3 puntos de la columna** (§4.7.2). La grupa, el cuello y las
+   patas no se probaban.
+2. **Los pies elegían dónde pisar sin mirar lo sólido**: un paso largo
+   apoyaba el pie del otro lado de la pared y la pata la cruzaba.
+3. **Los pisos altos, los techos y los bloques por arriba** son solo
+   superficies para pisar del viajero (`WalkSurfaces`), no formas
+   sólidas (las del jinete se sacaron a propósito, §7 de
+   `construccion.md`). La criatura pasaba a través.
+
+Ahora, para las criaturas (salvajes y compañera):
+
+- **Una consulta de cercanía por paso.** Primero se pregunta una sola
+  esfera que envuelve todo el cuerpo (centro, media columna + patas).
+  Si no toca nada (lo común), no se prueba más: sigue costando 1
+  consulta. Las formas están guardadas por parche, cada una con su
+  esfera envolvente (la obra: un parche por base), así que la consulta
+  solo mira las formas de las bases y parches cercanos.
+- **Cerca de algo sólido, el cuerpo entero**: cada eslabón de la
+  columna (con su esfera de patas debajo, como en §4.7.2), **cada
+  cadera** (van a los costados de la columna: la punta de una pared
+  puede quedar entre la columna y una pata; se corre de lado el
+  eslabón del que cuelga) y **cada pata** (el muslo y la caña de
+  `hitSpheres`).
+- **La pata metida** en algo sólido (el pie quedó del otro lado) **da un
+  paso** hacia el suelo bajo su cadera, que siempre está del lado del
+  cuerpo. Si ya iba en el aire (el arco del paso cruzaba la pared), el
+  final del paso pasa a ese punto.
+- **El pie no apoya donde hay algo sólido**: el punto de cada paso se
+  prueba (una esfera de la caña, apoyada); si toca algo, el pie se
+  queda en el último punto libre entre la cadera y ese punto (4
+  muestras).
+- **Pisos altos, techos y tapas de bloque**: se agregan como formas
+  sólidas **solo para las criaturas** (`PieceRecords.creatureSolids`,
+  en `PlanetFlightWorld.creatureObstacles`): una losa de cápsulas
+  acostadas de 0,7 × 0,7 u bajo su tapa. Los suelos al ras del terreno
+  no (se pisan: el pie se hunde 5 cm como mucho). El jinete no las ve
+  (por eso no vuelven a empujar a las monturas por debajo).
+- **Costo**: lejos de todo, 1 consulta por paso (antes 6). Cerca de
+  algo sólido (una roca, un árbol o la obra a menos de su esfera), unas
+  2 por eslabón más 3 por pata (~30 en un cuadrúpedo de 8 eslabones),
+  solo en las que dan pasos a 30 Hz o más.
+- **Prueba** (`creature_obra_test.dart`, piezas de verdad): una pared de
+  dos pisos de frente, a 45° y de costado, y una casa cerrada con la
+  meta adentro, con una chica, una mediana, la más grande y los ciervos.
+  La columna, la cabeza y las patas apoyadas nunca quedan más de 0,1 u
+  dentro; una pata en el aire puede rozar la punta de una pared un
+  instante (en total < 0,4 s de 10 s; medido: 0–0,25 s). Antes: hasta
+  0,7 u, con la pata apoyada del otro lado.
+- **Límite**: un piso alto **a la altura del lomo** frena a las de tamaño
+  ≥ 1 (la prueba lo mide). Las chicas pasan rozando bajo su borde: lo
+  que las empuja viene de arriba y el cuerpo solo se corrige de lado.
+  Un piso más alto que el lomo pero más bajo que las caderas lo
+  cruzan las patas. La compañera no va por debajo (§7.2.3: su camino lo
+  prueba a la altura del lomo).
 
 ### 4.8 LOD del cuerpo (con fundido)
 
@@ -1503,6 +1567,50 @@ frente, quedaba fuera del cono de la E (7,5°). Ahora (`MountPickup.aim`):
 - Test: `mount_pickup_test.dart`, con la más alta, una mediana y la más
   baja de las terrestres: al lado mirando al frente, arriba y abajo
   monta; de espaldas o a 3 u, no.
+
+#### 7.2.3 Rodea la obra para seguirte (pedido del dueño, obra-v3, 2026-12-18)
+
+Con el jugador detrás de una pared, la compañera iba derecho y quedaba
+empujando la pared. A los 3 s probaba un rodeo de costado, después un
+salto (que **no choca**: caía dentro de la pared) y al final aparecía a
+tu lado.
+
+- **Busca un camino** (`SolidRoute`): si algo sólido corta la línea de
+  su centro a su puesto (se mira cada 0,25 s, a la altura de las patas
+  y del lomo), arma un camino en una grilla local alrededor de ella:
+  celdas de su medio ancho (entre 0,25 y 0,6 u), A* de 8 vecinos sin
+  cortar esquinas, hasta 1500 celdas exploradas. Cada celda pregunta lo
+  sólido una vez, solo si el A* la visita. Va al punto más lejano del
+  camino que ve derecho (de los 6 próximos).
+  - **El ancho** es el del cuerpo con las caderas y el muslo
+    (`CreatureBody.halfWidth`), no solo la columna: con la columna
+    sola, el camino pasaba por donde se trababan las caderas.
+  - Se prueba con el 85 % de ese ancho (el cuerpo se resbala un poco por
+    los bordes; menos dejaba pasar el camino por rendijas donde el
+    cuerpo no entra).
+  - **Una puerta más angosta que la celda**: si el centro de la celda
+    está tapado, se prueba corrido ⅓ de celda a cada lado y vale el
+    punto libre (sin eso, la grilla casi nunca caía en el hueco).
+- **Se rehace** cada 1 s mientras siga tapado, o antes si su puesto se
+  movió más de 1,5 u.
+- **Sin camino** (el jugador en una casa cerrada): **se frena** afuera,
+  junto a la obra, mirándote; no empuja la pared. Si sales, te sigue.
+- **El salto del destrabe no se hace cerca de algo sólido**: pasa
+  directo a aparecer a tu lado (con el fundido de luz). Aparece en un
+  lugar libre.
+- La fauna salvaje no busca caminos (se resbala por el costado,
+  §4.7.5); solo la compañera que te sigue.
+- **Prueba** (`creature_obra_test.dart`): una pared larga entre ella y su
+  meta (derecho queda contra la pared; con el camino llega), una pared
+  en L con la meta detrás del rincón y una casa de un piso con la puerta
+  abierta: llega dando la vuelta o por la puerta, sin meterse. Con la
+  casa cerrada, no hay camino y se frena afuera. Sin nada en el medio
+  va derecho y no arma camino.
+- **Pendiente de la obra** (no es de las criaturas): una pared del piso
+  de arriba sobre una puerta, sin piso al lado, baja su faldón hasta el
+  suelo (`PieceRecords._skirt`, «pared suelta») y **tapa el hueco de la
+  puerta**, también para el viajero. Por eso la prueba usa una casa de
+  un piso.
 
 ### 7.3 Montar
 

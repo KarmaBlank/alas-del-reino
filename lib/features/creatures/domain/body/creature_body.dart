@@ -320,6 +320,18 @@ class CreatureBody {
   /// Distancia del centro del lomo a cada hombro o cadera (u).
   List<double> get legSpread => List.unmodifiable(_hipWidth);
 
+  /// Medio ancho del cuerpo (u): el eslabón más grueso o, si sobresalen
+  /// más, las caderas con el muslo (`criaturas.md` §7.2.3: el camino que
+  /// rodea la obra tiene que dejar pasar las caderas, no solo la columna).
+  late final double halfWidth = () {
+    var w = spine.radii.reduce(math.max);
+    final legR = math.max(0.05, genome.legLength * 0.14) * 1.2;
+    for (final h in _hipWidth) {
+      w = math.max(w, h.abs() + legR);
+    }
+    return math.max(0.12, w);
+  }();
+
   static double _widest(List<double> r, int from, int to) {
     var m = 0.0;
     for (var i = from; i < to && i < r.length; i++) {
@@ -1391,7 +1403,7 @@ class CreatureBody {
           up,
           pickTarget: footQuery == null || _swimming || airborne
               ? null
-              : (l, p) => footQuery!(p),
+              : (l, p) => _footClear(l, footQuery!(p), up),
           // Volando o nadando, las patas no galopan (§4.3.0).
           phased: !_swimming && !airborne,
           heightOf: _swimming || airborne
@@ -2709,15 +2721,33 @@ class CreatureBody {
   /// debajo de una cerca (§4.7.2).
   static const solidFeet = 0.12;
 
-  /// Saca de lo sólido la cabeza, el pecho y el centro (§4.7.2), solo de
-  /// lado y sin meterles velocidad (se mueven la posición y la anterior).
-  /// Prueba también las patas: una esfera apoyada en el suelo debajo.
-  /// A la cabeza se le quita la velocidad que entra: se resbala.
+  /// Si algo sólido toca la esfera que envuelve todo el cuerpo (lo
+  /// midió el último paso, §4.7.5): entonces se prueban el cuerpo entero
+  /// y los pasos.
+  bool solidNear = false;
+
+  /// La esfera que envuelve el cuerpo (u, desde el centro): media
+  /// columna, las patas y un margen.
+  late final double _bodyReach =
+      spine.restLength * 0.5 + spine.radii.reduce(math.max) +
+      genome.legLength + 0.2;
+
+  /// Saca de lo sólido la columna entera, la cabeza y las patas
+  /// (§4.7.2, §4.7.5), solo de lado y sin meterles velocidad (se mueven
+  /// la posición y la anterior). Bajo cada eslabón prueba también una
+  /// esfera de patas apoyada en el suelo. A la cabeza se le quita la
+  /// velocidad que entra: se resbala. Primero, una sola consulta con la
+  /// esfera de todo el cuerpo: lejos de todo (lo común) no hace más.
   void _keepOutOfSolids(Vector3 up) {
     final q = solids;
-    if (q == null) return;
+    if (q == null) {
+      solidNear = false;
+      return;
+    }
+    solidNear = q(center, _bodyReach) != null;
+    if (!solidNear) return;
     final n = spine.count;
-    for (final i in {0, n ~/ 4, n ~/ 2}) {
+    for (var i = 0; i < n; i++) {
       final p = spine.point(i);
       final r = spine.radii[i];
       var push = q(p, r);
@@ -2750,6 +2780,93 @@ class CreatureBody {
       }
       solidHits++;
     }
+    _hipsOutOfSolids(up, q);
+    _legsOutOfSolids(up, q);
+  }
+
+  /// Las caderas van a los costados de la columna: la punta de una pared
+  /// puede quedar entre la columna y una pata (§4.7.5). Si la cadera toca
+  /// algo sólido, se corre de lado el eslabón del que cuelga.
+  void _hipsOutOfSolids(Vector3 up, SolidPush q) {
+    if (feet.isEmpty) return;
+    final legR = math.max(0.05, genome.legLength * 0.14) * 1.2;
+    for (var l = 0; l < feet.length; l++) {
+      final hip = _hip(l, up, _forward, _sHip);
+      final push = q(hip, legR);
+      if (push == null) continue;
+      push.sub(up * push.dot(up));
+      if (push.length2 < 1e-12) continue;
+      final i = _hipAt[l].round().clamp(0, spine.count - 1);
+      final k = i * 3;
+      for (final arr in [spine.pos, spine.prev]) {
+        arr[k] += push.x;
+        arr[k + 1] += push.y;
+        arr[k + 2] += push.z;
+      }
+      solidHits++;
+    }
+  }
+
+  /// Una pata metida en algo sólido (el pie quedó del otro lado, §4.7.5):
+  /// da un paso al suelo bajo su cadera, que está del lado del cuerpo; si
+  /// ya iba en el aire (el arco del paso cruzaba la pared), cambia hacia
+  /// allí el final del paso.
+  void _legsOutOfSolids(Vector3 up, SolidPush q) {
+    if (feet.isEmpty) return;
+    final legR = math.max(0.05, genome.legLength * 0.14);
+    for (var l = 0; l < feet.length; l++) {
+      final f = feet[l];
+      final hip = _hip(l, up, _forward, _sHip);
+      final foot = f.position;
+      var inside = false;
+      for (final t in const [0.33, 0.72]) {
+        _sKnee
+          ..setFrom(foot)
+          ..sub(hip)
+          ..scale(t)
+          ..add(hip);
+        if (q(_sKnee, t < 0.5 ? legR * 1.2 : legR) != null) {
+          inside = true;
+          break;
+        }
+      }
+      if (!inside) continue;
+      final under = _groundUnder(hip, up);
+      if (f.swinging) {
+        f.to.setFrom(under);
+      } else {
+        f.lift(under, 0.12 + 0.04 * genome.legLength, _standHeight * 0.1);
+      }
+      solidHits++;
+    }
+  }
+
+  /// El suelo bajo [p] (el de los pies si lo hay; si no, el parche).
+  Vector3 _groundUnder(Vector3 p, Vector3 up) {
+    final fq = footQuery;
+    if (fq != null) return fq(p);
+    final h = ground.heightOf(p.x, p.y, p.z);
+    return p - up * h;
+  }
+
+  /// Dónde apoya el pie [leg] que quiere ir a [target] (§4.7.5): si una
+  /// esfera de su caña, apoyada ahí, toca algo sólido, el último punto
+  /// libre entre el suelo bajo la cadera y [target] (4 muestras).
+  Vector3 _footClear(int leg, Vector3 target, Vector3 up) {
+    final q = solids;
+    if (q == null || !solidNear) return target;
+    final legR = math.max(0.05, genome.legLength * 0.14);
+    bool free(Vector3 p) => q(p + up * (legR + 0.02), legR) == null;
+    if (free(target)) return target;
+    final hip = _hip(leg, up, _forward, Vector3.zero());
+    final from = _groundUnder(hip, up);
+    var best = from;
+    for (final t in const [0.25, 0.5, 0.75]) {
+      final p = from + (target - from) * t;
+      if (!free(p)) break;
+      best = p;
+    }
+    return best;
   }
 
   /// Cuánto sobre el centro tiene que dar la consulta del suelo para

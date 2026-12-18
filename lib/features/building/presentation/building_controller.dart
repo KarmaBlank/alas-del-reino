@@ -1808,6 +1808,7 @@ class BuildingController implements ChestHost {
     _localBases.clear();
     for (final b in _baseNear.keys) {
       game.flightWorld.obstacles.remove(('base', b));
+      game.flightWorld.creatureObstacles.remove(('base', b));
     }
     _baseNear.clear();
     _solidSig.clear();
@@ -1910,6 +1911,10 @@ class BuildingController implements ChestHost {
             PieceRecords.solids(b, _state.piecesOf(b.id),
                 open: _state.openDoors,
                 groundAt: (x, z) => _terrainH(b.frame, x, z)));
+        // Pisos altos y techos: solo para las criaturas (§4.7.5 de
+        // `criaturas.md`).
+        game.flightWorld.creatureObstacles.put(('base', b.id),
+            PieceRecords.creatureSolids(b, _state.piecesOf(b.id)));
       }
       ObraLaps.add('choques', w0.elapsedMicroseconds / 1000);
       for (final id in _carriedSolids.keys.toList()) {
@@ -1922,6 +1927,7 @@ class BuildingController implements ChestHost {
       for (final id in _baseNear.keys.toList()) {
         if (!_state.bases.containsKey(id)) {
           game.flightWorld.obstacles.remove(('base', id));
+          game.flightWorld.creatureObstacles.remove(('base', id));
           _baseNear.remove(id);
           _solidSig.remove(id);
           v.dropFused(id);
