@@ -574,6 +574,17 @@ _Spec _specFor(PlantKind kind, math.Random rng, int variant) {
 
 /// Una pieza facetada de la copa (§3.16): dónde, sus vértices de cerca
 /// y de lejos (relativos), color, fase y peso del vaivén.
+/// Una tira del sauce (§3.16 e2): de dónde cuelga, largo, ancho, hacia
+/// afuera, color, fase del vaivén y giro de sus caras.
+class _Strand {
+  _Strand(this.top, this.len, this.width, this.outward, this.color, this.phase,
+      this.twist);
+  final Vector3 top;
+  final double len, width;
+  final Vector3 outward, color;
+  final double phase, twist;
+}
+
 class _Facet {
   _Facet(this.at, this.fine, this.coarse, this.color, this.phase, this.weight,
       {this.curtain = false, this.step = 0});
@@ -1749,22 +1760,31 @@ class _Grower {
           weight.clamp(0.0, 1.0), curtain: curtain, step: step);
     }
 
+    void strand(Vector3 top, double len, double width, Vector3 outward,
+        double tone) {
+      final warm = rng.nextDouble() * 2 - 1;
+      final tint = Vector3(1 + 0.1 * warm, 1, 1 - 0.14 * warm);
+      _facetStrands.add(_Strand(top, len, width, outward,
+          (lo + (hi - lo) * tone.clamp(0.0, 1.0))..multiply(tint),
+          rng.nextDouble(), rng.nextDouble() * math.pi));
+    }
+
     for (final bl in _blobs) {
       if (bl.core) continue;
       if (bl.curtain) {
-        // Sauce (§22): la cortina, una fila de piezas que cuelgan, cada
-        // una más angosta, algo corridas (no una columna).
-        const n = 5;
-        final seg = 2 * bl.r.y / n;
-        for (var k = 0; k < n; k++) {
-          final y = bl.c.y + bl.r.y - seg * (k + 0.5);
-          final w = bl.r.x * (0.7 - 0.1 * k);
-          final at = Vector3(bl.c.x + (rng.nextDouble() - 0.5) * 0.15 * w * 2,
-              y, bl.c.z + (rng.nextDouble() - 0.5) * 0.15 * w * 2);
-          final h = ((y - (c.y - r.y)) / (2 * r.y)).clamp(0.0, 1.0);
-          out.add(piece(at, Vector3(w, seg * 0.8, w * 0.8),
-              0.25 + 0.3 * h + 0.15 * rng.nextDouble(), 0.5 + 0.15 * k,
-              curtain: true, step: k));
+        // Sauce (§22): la cortina, dos tiras lado a lado desde arriba de
+        // la masa hasta abajo.
+        final h = ((bl.c.y - (c.y - r.y)) / (2 * r.y)).clamp(0.0, 1.0);
+        final flat = Vector3(bl.c.x - c.x, 0, bl.c.z - c.z);
+        final out0 = flat.length2 > 1e-6 ? flat.normalized() : Vector3(1, 0, 0);
+        final side = Vector3(-out0.z, 0, out0.x);
+        for (final k in const [-1.0, 1.0]) {
+          strand(
+              bl.c + Vector3(0, bl.r.y, 0) + side * (k * bl.r.x * 0.35),
+              2 * bl.r.y * (0.9 + 0.2 * rng.nextDouble()),
+              bl.r.x * 0.42,
+              out0,
+              0.25 + 0.3 * h + 0.15 * rng.nextDouble());
         }
         continue;
       }
@@ -1776,9 +1796,10 @@ class _Grower {
       final mean = (bl.r.x + bl.r.y + bl.r.z) / 3;
       // El abedul, ralo: menos piezas y más chicas.
       final n = bl.loose
-          ? 3
+          ? (birch ? 4 : 3)
           : switch (kind) {
-              PlantKind.birch => 7,
+              // §3.16 e2: algo más tupido (s1 quedaba pelado).
+              PlantKind.birch => 9,
               // El sauce: copa baja y chica; lo que se lee son las cortinas.
               PlantKind.willow => 5,
               _ => 8,
@@ -1799,21 +1820,16 @@ class _Grower {
         out.add(piece(at, Vector3(sz, sz * 0.75, sz),
             0.15 + 0.35 * h + 0.35 * o + 0.25 * (rng.nextDouble() - 0.5),
             (0.5 + 0.5 * o) * (0.6 + 0.4 * h)));
-        // Sauce: del borde de la copa cuelgan hebras de 3 husos, así cae
-        // por todos lados y no solo donde hay cortina.
+        // Sauce: del borde de la copa cuelgan tiras, así cae por todos
+        // lados y no solo donde hay cortina.
         if (kind == PlantKind.willow && !bl.loose && d.y < 0.35 &&
-            rng.nextDouble() < 0.5) {
-          final len = (at.y - s.height * 0.3) * (0.35 + 0.25 * rng.nextDouble());
+            rng.nextDouble() < 0.6) {
+          final len = (at.y - s.height * 0.25) * (0.45 + 0.3 * rng.nextDouble());
           if (len > 0.5) {
-            final seg = len / 3;
-            for (var k = 0; k < 3; k++) {
-              final w = sz * (0.55 - 0.1 * k);
-              out.add(piece(
-                  at - Vector3(0, sz * 0.5 + seg * (k + 0.5), 0),
-                  Vector3(w, seg * 0.8, w),
-                  0.2 + 0.3 * h + 0.15 * rng.nextDouble(), 0.55 + 0.15 * k,
-                  curtain: true, step: k));
-            }
+            final o2 = Vector3(d.x, 0, d.z);
+            strand(at - Vector3(0, sz * 0.35, 0), len, sz * 0.4,
+                o2.length2 > 1e-6 ? o2.normalized() : facing,
+                0.2 + 0.3 * h + 0.15 * rng.nextDouble());
           }
         }
       }
@@ -1846,10 +1862,15 @@ class _Grower {
       kept = [
         // El abedul tiene pocas: de lejos quedaba pelado.
         ...masses.take(
-            (masses.length * (kind == PlantKind.birch ? 0.8 : 0.6)).ceil()),
+            (masses.length * (kind == PlantKind.birch ? 0.65 : 0.6)).ceil()),
         // Cada hebra o cortina, un solo huso largo.
         for (final p in pieces) if (p.curtain && p.step == 0) p,
       ];
+    }
+    // De lejos, una tira de cada dos (más ancha).
+    for (var i = 0; i < _facetStrands.length; i++) {
+      if (coarse && i.isOdd) continue;
+      _drawStrand(b, _facetStrands[i], coarse: coarse, crownNormal: crownNormal);
     }
     for (final p in kept) {
       // De lejos, la hebra es su primer huso, más largo (el antiprisma
@@ -1873,6 +1894,61 @@ class _Grower {
       });
     }
     return b.build();
+  }
+
+  /// Tiras del sauce (§3.16 e2), del primer armado de la copa.
+  final _facetStrands = <_Strand>[];
+
+  /// Una tira del sauce (§3.16 e2): un tubo facetado de 4 lados y 4
+  /// tramos (de lejos 3 lados y 2 tramos, una de cada dos y más ancha), chato (0,55 de fondo), que cae de [_Strand.top] con algo de
+  /// panza hacia afuera y se angosta hasta la punta. Sin cintura: una
+  /// sola superficie continua. El peso del vaivén crece hacia abajo
+  /// (0,25 → 1): la tira se dobla como cortina, no se mueve entera.
+  void _drawStrand(MeshBuilder b, _Strand t,
+      {required bool coarse, required Vector3 Function(Vector3) crownNormal}) {
+    final rings = coarse ? 2 : 4;
+    final sides = coarse ? 3 : 4;
+    final up = Vector3(0, 1, 0);
+    final out = t.outward;
+    final side = Vector3(-out.z, 0, out.x);
+    final ids = <List<int>>[];
+    final centers = <Vector3>[];
+    for (var k = 0; k <= rings; k++) {
+      final f = k / rings;
+      final at = t.top - up * (t.len * f) + out * (t.len * 0.1 * math.sin(math.pi * f * 0.7));
+      centers.add(at);
+      final w = t.width * (1 - 0.85 * math.pow(f, 1.3)) * (coarse ? 1.5 : 1);
+      final ring = <int>[];
+      for (var j = 0; j < sides; j++) {
+        final a = t.twist + 2 * math.pi * (j + 0.5 * (k % 2)) / sides;
+        final radial = side * math.cos(a) + out * (math.sin(a) * 0.55);
+        final q = at + radial * w;
+        final n = (radial.normalized() * 0.5 + crownNormal(q) * 0.5)..normalize();
+        final shade = 0.92 - 0.12 * f;
+        ring.add(b.vertex(q, n, t.color * shade, SurfaceMark.facetLeaves,
+            u: t.phase, v: 0.25 + 0.75 * f));
+      }
+      ids.add(ring);
+    }
+    void tri(int a, int c, int d, Vector3 mid) {
+      final pa = b.positionOf(a), pc = b.positionOf(c), pd = b.positionOf(d);
+      final outward =
+          (pc - pa).cross(pd - pa).dot((pa + pc + pd) / 3.0 - mid) > 0;
+      outward ? b.triangle(a, c, d) : b.triangle(a, d, c);
+    }
+    for (var k = 0; k < rings; k++) {
+      final mid = (centers[k] + centers[k + 1]) * 0.5;
+      for (var j = 0; j < sides; j++) {
+        final a0 = ids[k][j], a1 = ids[k][(j + 1) % sides];
+        final b0 = ids[k + 1][j], b1 = ids[k + 1][(j + 1) % sides];
+        tri(a0, a1, b0, mid);
+        tri(a1, b1, b0, mid);
+      }
+    }
+    // Tapa de arriba (dentro de la copa, pero que no quede abierta).
+    for (var j = 1; j + 1 < sides; j++) {
+      tri(ids[0][0], ids[0][j], ids[0][j + 1], centers[0] + up);
+    }
   }
 
   /// LOD1 del pino con hexágonos (antes de la tanda del 2026-12-16: 44 %

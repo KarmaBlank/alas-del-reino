@@ -1151,6 +1151,32 @@ El LOD1 facetado tiene más triángulos que el de tarjetas, pero dibuja
 menos píxeles y sin recorte. Es el próximo punto a recortar si los ms
 en el juego lo piden.
 
+**Aprobadas las cinco especies (2026-12-18), con dos ajustes del
+dueño (etapa 2):**
+
+- **Abedul:** «algunas semillas quedan demasiado peladas».
+  - Ahora 9 piezas por masa (antes 7) y 4 en las matas sueltas.
+  - Sigue alto y ralo, con el tronco blanco.
+  - De lejos queda el 65 % de las piezas.
+- **Sauce:** «las hebras parecen rombos ensartados». Cortinas y hebras
+  son ahora **tiras facetadas continuas**, sin cintura.
+  - Cada tira es un tubo chato (0,55 de fondo) de 4 lados y 4 tramos,
+    que cae con algo de panza hacia afuera y se angosta hasta la punta.
+  - Cada cortina, dos tiras lado a lado.
+  - Del borde de la copa cuelga una tira desde el 60 % de las piezas
+    de abajo de cada masa: cae por todo el borde.
+  - El peso del vaivén crece hacia abajo (0,25 → 1, en uv.y por
+    vértice). La tira se dobla como cortina en vez de moverse entera.
+  - LOD1: una tira de cada dos, de 3 lados y 2 tramos, ×1,5 de ancho.
+
+| Etapa 2 (semillas 1/v0 y 3/v1) | Tarjetas | Facetado e2 |
+|---|---|---|
+| Abedul LOD0 | 1576–1792 tri, 73–87 KB | 1672–1880 tri, 73–87 KB |
+| Abedul LOD1 | 292 tri | 416–432 tri |
+| Sauce LOD0 | 2208–2560 tri, 98–117 KB | 2854–3258 tri, 120–141 KB |
+| Sauce LOD1 | 384–424 tri | 619–648 tri |
+| Sauce, fragmentos a 12 u / 45 u | 127–164 k / 5,5–8,7 k | 68–79 k / 3,5–4,4 k |
+
 **Pendiente:**
 
 - la foto y los ms en el juego (cuando la pantalla esté libre);
