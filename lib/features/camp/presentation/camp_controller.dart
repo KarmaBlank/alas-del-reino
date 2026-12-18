@@ -541,6 +541,9 @@ class CampController implements InventoryUiModel {
 
   // Troncos que caen (física a paso fijo, §5.4).
   final Map<int, FallingLog> _sims = {};
+
+  /// El sacudón de cada tronco golpeado: cuándo y hacia dónde (§5.17.1).
+  final Map<int, ({double at, vm.Vector3 dir})> _logJolt = {};
   double _logAcc = 0;
 
   /// Los troncos que empujó el viajero (§5.15): al quedar quietos, quien
@@ -1662,12 +1665,23 @@ class CampController implements InventoryUiModel {
       } else if (onSwingImpact?.call(_strikePoint()) ?? false) {
         // Le pegó a un animal (fase 8).
         _swingLanded = true;
-      } else if (t != null && t.same(_target) && _hitByAim(t)) {
+      } else if (t != null &&
+          t.same(_target) &&
+          (_hitByAim(t) || (_axeInHand && ChopTuning.axeByAim(_chopKind(t))))) {
+        // Lo que el aviso ofrece («Clic Talar», «Partir tronco») recibe
+        // el golpe aunque la hoja que se ve no lo haya barrido
+        // (`recursos.md` §5.17.1): el filo de la mano casi nunca cruzaba
+        // un tronco tirado en el suelo y los clics no sumaban (dueño,
+        // 2026-12-18).
         _swingLanded = true;
         _hit(t);
       }
-      // Sacudida de la cámara al pegar (`primera_persona.md` §3).
+      // Sacudida de la cámara al pegar (`primera_persona.md` §3); al
+      // aire, el silbido del hacha que no tocó nada.
       if (_swingLanded && tool == null) game.cameraKick(-0.035, 0.02);
+      if (!_swingLanded && tool == null && _axeInHand) {
+        GameSounds.combat(SfxKind.swish, gain: 0.45, pitch: 1.1);
+      }
     }
     if (_swingT >= _swingTime) _swingT = -1;
   }
@@ -1981,6 +1995,16 @@ class CampController implements InventoryUiModel {
 
   /// Lo que se golpea por la mira aunque la hoja no lo barra: lo chico del
   /// suelo (rama, guijarro), que el tajo recoge como la E.
+  /// Qué es [t] para el hacha (`recursos.md` §5.17.1).
+  ChopAimKind _chopKind(_Target t) => switch (t.kind) {
+        _TargetKind.log => ChopAimKind.log,
+        _TargetKind.stump => ChopAimKind.stump,
+        _TargetKind.node when t.node!.kind == NodeKind.tree &&
+                _world.treeStanding(t.node!.id, _age) =>
+          ChopAimKind.tree,
+        _ => ChopAimKind.other,
+      };
+
   static bool _hitByAim(_Target t) =>
       t.kind == _TargetKind.node &&
       (t.node!.kind == NodeKind.branch ||
@@ -2063,6 +2087,8 @@ class CampController implements InventoryUiModel {
             l.hits, l.short ? ChopTuning.logHits : ChopTuning.splitHits);
         final sim = _sims[l.id];
         sim?.wake();
+        // El tronco acusa el golpe: un sacudón corto (§5.17.1).
+        _logJolt[l.id] = (at: _age, dir: -out);
         _request({
           'k': 'golpeTronco',
           'l': l.id,
@@ -2639,14 +2665,21 @@ class CampController implements InventoryUiModel {
       }
     }
 
+    _logJolt.removeWhere(
+        (id, j) => _age - j.at > ChopTuning.joltTime || !_world.logs.containsKey(id));
     for (final l in _world.logs.values) {
       if (l.center.distanceTo(_pos) > 60) continue;
       final s = _sims[l.id];
+      final j = _logJolt[l.id];
+      final c = s?.center ?? l.center;
+      final shown = j == null
+          ? c
+          : c + j.dir * (ChopTuning.jolt(_age - j.at) * l.radius);
       if (s == null) {
-        view.showLog(l.id, l.center, l.axis, l.length, l.radius);
+        view.showLog(l.id, shown, l.axis, l.length, l.radius);
         continue;
       }
-      view.showLog(l.id, s.center, s.axis, l.length, l.radius, record: l);
+      view.showLog(l.id, shown, s.axis, l.length, l.radius, record: l);
       if (s.landedNow) {
         final tip = s.center + s.axis * (l.length / 2);
         view.particles

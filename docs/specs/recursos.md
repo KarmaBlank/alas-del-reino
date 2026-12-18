@@ -1096,6 +1096,44 @@ mano, y llegaba menos.
   tajo pasa de largo. En `medidas.txt` queda el paso y a cuánto de la
   corteza quedó el filo: en la prueba, 0,37 u y 0,012 u.
 
+### 5.17.1 Cada clic que el aviso ofrece pega (2026-12-18, bug del dueño)
+
+El dueño taló un abedul y el aviso del tronco caído decía «Clic Partir
+tronco ▱▱▱▱», pero los clics no sumaban: quedaba en 0 de 4. Lo resumió
+así: «siento que el hacha simplemente está dibujada en la cámara, pero
+no existe».
+
+- **Causa:** desde §5.17, solo pegaba lo que la malla del filo de la mano
+  atravesaba.
+  - El brazo gira en el hombro a la altura de la mira, y contra un
+    tronco tirado en el suelo (radio 0,05–0,2 u) el filo casi nunca lo
+    cruzaba.
+  - El aviso sí lo ofrecía, porque está a 0,55 u del pecho.
+  - Para lo de talar no había respaldo por la mira (solo para ramas y
+    guijarros).
+- **Ahora:**
+  - si la hoja no barrió nada, en el instante del impacto el tajo pega a
+    lo que el aviso ofrece, si es de talar (`ChopTuning.axeByAim`): un
+    árbol en pie, un tocón o un tronco caído;
+  - el alcance es el del aviso;
+  - si la hoja toca primero, manda la hoja (punto y altura de §5.13–5.14).
+- **Se nota que pega:**
+  - astillas, el «tock» y el golpe grave;
+  - la cámara se sacude;
+  - el hacha se frena en el cuadro del impacto (`ChopSwing.pose` con
+    `hitAt`);
+  - el tronco caído da un **sacudón** (`ChopTuning.jolt`): se corre
+    hasta 0,35 radios del lado contrario al viajero, rebota y vuelve en
+    0,28 s. Es solo de dibujo y no toca la física.
+- **Se nota que no pega:** el tajo al aire suena el silbido del hacha
+  (`SfxKind.swish`), sin astillas ni sacudida.
+- **Tests** (`chop_every_species_test`):
+  - las 5 especies, 4 semillas, 3 escalas, con y sin la altura de la
+    hoja: cada golpe suma, el árbol cae, el tronco se parte en 4 y cada
+    corto da su leña, sin que quede tronco;
+  - el respaldo pega solo a lo de talar;
+  - el sacudón se nota y vuelve.
+
 ## 6. Objetos sueltos (en el suelo)
 
 - Lo que suelta un árbol, lo que no cabe en la mochila y lo que tiras

@@ -62,7 +62,27 @@ abstract final class ChopTuning {
   /// Un golpe a más de esto (u) de la muesca abierta abre una nueva ahí
   /// (§5.13): la de antes deja de contar.
   static const newNotchGap = 0.12;
+
+  /// El tajo que la hoja no barrió igual pega a lo que apuntas si es de
+  /// talar (§5.17.1): un árbol en pie, un tocón o un tronco caído. El
+  /// aviso ya dice que está al alcance; si el clic no sumara, el hacha
+  /// parece dibujada y nada más.
+  static bool axeByAim(ChopAimKind kind) => kind != ChopAimKind.other;
+
+  /// El sacudón de un tronco golpeado: dura [joltTime] s.
+  static const joltTime = 0.28;
+
+  /// Cuánto se corre el tronco (en radios) a los [t] s del golpe: un
+  /// empujón del 35 % que rebota y se apaga.
+  static double jolt(double t) {
+    if (t < 0 || t >= joltTime) return 0;
+    final k = t / joltTime;
+    return 0.35 * math.sin(k * 3 * math.pi) * (1 - k) * (1 - k);
+  }
 }
+
+/// Lo que apunta el hacha (§5.17.1).
+enum ChopAimKind { tree, stump, log, other }
 
 /// Números del pico en las piedras del mundo (`recursos.md` §5.12).
 abstract final class RockTuning {
