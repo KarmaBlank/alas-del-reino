@@ -9,6 +9,7 @@ import '../../resources/presentation/particles.dart';
 import '../../scenery/data/mesh_arrays.dart';
 import '../../scenery/data/scenery_records.dart';
 import '../../scenery/presentation/instance_layer.dart';
+import '../data/obra_laps.dart';
 import '../data/obra_mesh.dart';
 import '../data/piece_meshes.dart';
 import '../data/piece_records.dart';
@@ -290,7 +291,10 @@ class BuildingView {
     if (_incoming.isEmpty) return;
     final base = _incoming.keys.first;
     final f = _incoming[base]!;
-    if (f.buildOne(this)) return;
+    if (ObraLaps.time('subir trozo: malla', () => f.buildOne(this))) {
+      ObraLaps.add('#trozos', 1);
+      return;
+    }
     // Ya está lo de su distancia: entra y sale la de antes (o, si ya
     // estaba y cambió de distancia, cambia de juego).
     _incoming.remove(base);

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../building/data/obra_laps.dart';
 import '../../building/data/obra_mesh.dart';
 
 import '../../building/domain/base_grid.dart';
@@ -134,8 +135,8 @@ class FolkTowns {
     }
     view.update(dt);
     final cam = game.cameraPosition;
-    _fuseNext(view);
-    view.pumpFused();
+    ObraLaps.time('aldea pedir', () => _fuseNext(view));
+    ObraLaps.time('aldea subir trozo', view.pumpFused);
     // De a 3 planos por cuadro.
     for (var k = 0; k < 3 && _pending.isNotEmpty; k++) {
       final (t, i) = _pending.removeAt(0);
@@ -208,6 +209,7 @@ class FolkTowns {
       _fusing++;
       compute(ObraMeshes.fuse, b.fuseParts(tone: _tone(b))).then((m) {
         _fusing--;
+        ObraLaps.add('#aldea horneado llega', 1);
         final v = _view;
         if (_disposed || v == null || !identical(_towns[t.village.id], t)) {
           _fuseAsked.remove(b);
@@ -222,7 +224,8 @@ class FolkTowns {
           // Ya se dibuja (subida de a un trozo por cuadro): ahora la capa
           // instanciada se queda solo con faroles y lecho.
           if (_disposed || !identical(_towns[t.village.id], t)) return;
-          _put(v, t, b, game.cameraPosition, born: t.born[b.index]);
+          ObraLaps.time('aldea cambio a unida',
+              () => _put(v, t, b, game.cameraPosition, born: t.born[b.index]));
         });
       }, onError: (Object e) {
         _fusing--;

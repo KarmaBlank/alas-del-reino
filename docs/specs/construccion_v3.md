@@ -482,6 +482,25 @@ modo agrega la **selección**:
       pasaron de cerca a lejos.
     - **Polvo:** como mucho 12 nubes por cambio.
     - Meta: peor cuadro < 33 ms en cada vista de `--prueba-obra`.
+    - **Desglose del cuadro peor (corrida 17).** 10 de 12 vistas
+      quedaron entre 17,7 y 27 ms, pero los planos grandes no: el
+      Hobbit tuvo 278,5 ms y el de ladrillo 226 ms. Para saber qué cae en
+      ese cuadro, `--prueba-obra` mide el hueco entre ticks desde 1 s
+      después de armar. Del peor hueco escribe en `v3.txt`:
+      - lo que sumaron las obras y aldeas (`ObraLaps`), por etapa:
+        - piezas nuevas y polvo, huella, poner piezas, choques,
+          revisión, crecer, variante;
+        - subir trozo, con la malla aparte, y cambio a unida;
+        - pedir el horneado, horneado llega (lo que corre en este hilo
+          al recibirlo) y apoyo (terreno);
+        - aldea pedir, aldea subir trozo y aldea cambio a unida;
+      - el tick y el render del juego;
+      - lo que queda fuera de los dos (GC, eventos, isolates);
+      - las partes del juego de más de 2 ms en ese tick y en el
+        siguiente.
+    - **Sin copia desde el isolate.** `compute` devuelve el resultado
+      con `Isolate.exit`, que lo pasa sin copiar dentro del mismo grupo
+      de isolates. Por eso no hace falta `TransferableTypedData`.
 
 ## 11. Etapas
 

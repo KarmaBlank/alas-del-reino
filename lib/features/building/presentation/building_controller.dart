@@ -33,6 +33,7 @@ import '../../weather/domain/wind_field.dart';
 import '../../world/presentation/world_game.dart';
 import '../../../core/session/test_mode.dart';
 import '../data/building_store.dart';
+import '../data/obra_laps.dart';
 import '../data/obra_mesh.dart';
 import '../data/obra_probe.dart';
 import '../data/plan_meshes.dart';
@@ -191,7 +192,10 @@ class BuildingController implements ChestHost {
   BuildAuthority _newAuthority() {
     _state.supportGround = (id) {
       final f = _state.bases[id]?.frame;
-      return f == null ? (x, z) => -1e9 : (x, z) => _hammer._groundH(f, x, z);
+      return f == null
+          ? (x, z) => -1e9
+          : (x, z) => ObraLaps.time('apoyo (terreno)',
+              () => _hammer._groundH(f, x, z));
     };
     return BuildAuthority(_state);
   }
@@ -346,7 +350,7 @@ class BuildingController implements ChestHost {
     _updateRainRoof();
     _updateTravel(dt);
     _updateHelp();
-    _syncView(dt);
+    ObraLaps.time('obras', () => _syncView(dt));
     _syncScaffolds();
     _updateGear();
     _walkers?.update(
@@ -1740,6 +1744,7 @@ class BuildingController implements ChestHost {
       // Polvo: como mucho 12 nubes por cambio (un plano entero no echa
       // 130 de golpe).
       var dust = 12;
+      final w0 = Stopwatch()..start();
       // Nuevas.
       for (final p in _state.pieces.values) {
         final s = _shown[p.id];
@@ -1775,16 +1780,23 @@ class BuildingController implements ChestHost {
       // se rearmaban todas, con el terreno bajo cada cimiento, en cada
       // cambio). La obra que viaja lo arma en su marco local y lo pasa al
       // mundo cada vez que se mueve.
-      final touched = <int>{
+      ObraLaps.add('nuevas+polvo', w0.elapsedMicroseconds / 1000);
+      final touched = ObraLaps.time('huella', () => <int>{
         for (final b in _state.bases.values)
           if (_solidsChanged(b.id)) b.id,
-      };
+      });
       dirty.addAll(touched);
+      w0.reset();
+      var put = 0;
       for (final s in _shown.values) {
         if (dirty.contains(s.base) || !_state.bases.containsKey(s.base)) {
           _put(v, s);
+          put++;
         }
       }
+      ObraLaps.add('poner piezas', w0.elapsedMicroseconds / 1000);
+      ObraLaps.add('#puestas', put.toDouble());
+      w0.reset();
       for (final b in _state.bases.values) {
         if (!touched.contains(b.id)) continue;
         if (b.carrier != null) {
@@ -1800,6 +1812,7 @@ class BuildingController implements ChestHost {
                 open: _state.openDoors,
                 groundAt: (x, z) => _terrainH(b.frame, x, z)));
       }
+      ObraLaps.add('choques', w0.elapsedMicroseconds / 1000);
       for (final id in _carriedSolids.keys.toList()) {
         if (_state.bases[id]?.carrier == null) {
           _carriedSolids.remove(id);
@@ -1816,10 +1829,12 @@ class BuildingController implements ChestHost {
           _baked.remove(id);
         }
       }
-      revision.value++;
+      // Quien escucha la revisión (paneles, huertas…) corre aquí.
+      ObraLaps.time('revisión', () => revision.value++);
     }
 
     // Animaciones de entrada y salida, pieza por pieza.
+    final anim = Stopwatch()..start();
     final gone = <int>[];
     for (final e in _shown.entries) {
       final s = e.value;
@@ -1840,21 +1855,22 @@ class BuildingController implements ChestHost {
       v.remove(id);
       v.remove(-id);
     }
+    ObraLaps.add('crecer', anim.elapsedMicroseconds / 1000);
 
     // Las obras unidas (§10 de v3): un trozo subido por cuadro; lo que
     // hay que hornear, cada 0,1 s.
-    v.pumpFused();
+    ObraLaps.time('subir trozo', v.pumpFused);
     _variantBudget = 1;
     if (_variantLater.isNotEmpty) {
       final id = _variantLater.first;
       _variantLater.remove(id);
       final s = _shown[id];
-      if (s != null && s.dying < 0) _put(v, s);
+      if (s != null && s.dying < 0) ObraLaps.time('variante', () => _put(v, s));
     }
     _bakeT -= dt;
     if (_bakeT <= 0) {
       _bakeT = 0.1;
-      _bakeTick(v);
+      ObraLaps.time('hornear (pedir)', () => _bakeTick(v));
     }
 
     // Plantas que crecen y faroles de noche, cada 1 s.
@@ -1996,6 +2012,11 @@ class BuildingController implements ChestHost {
     final gen = _bakeGen;
     final watch = Stopwatch()..start();
     compute(ObraMeshes.fuse, parts).then((m) {
+      final arrived = Stopwatch()..start();
+      ObraLaps.add('#horneado llega', 1);
+      // Lo que tardó desde pedirlo (en el isolate, no en este hilo).
+      ObraLaps.add('horneado isolate', watch.elapsedMicroseconds / 1000);
+      try {
       if (_disposed || gen != _bakeGen || !identical(_view, v)) {
         _baking.remove(base);
         return;
@@ -2023,10 +2044,15 @@ class BuildingController implements ChestHost {
         if (_disposed || gen != _bakeGen) return;
         _baked[base] = w;
         lastBakePieces = w.length;
-        for (final s in _shown.values) {
-          if (s.base == base) _put(v, s);
-        }
+        ObraLaps.time('cambio a unida', () {
+          for (final s in _shown.values) {
+            if (s.base == base) _put(v, s);
+          }
+        });
       });
+      } finally {
+        ObraLaps.add('horneado llega', arrived.elapsedMicroseconds / 1000);
+      }
     }, onError: (Object e) {
       _baking.remove(base);
       debugPrint('obra unida $base: $e');

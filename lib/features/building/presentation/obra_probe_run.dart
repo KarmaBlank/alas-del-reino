@@ -57,8 +57,80 @@ class _ObraProbeRun {
         '${p.z.toStringAsFixed(1)})';
   }
 
+  // ── El cuadro peor, por etapa (§10 «Sin tirones», corrida 17) ──────
+
+  final Stopwatch _gapWatch = Stopwatch();
+  double _gapWorst = 0, _gapAt = 0;
+  Map<String, double> _gapObras = const {}, _gapGame = const {};
+  Map<String, double>? _gapNext;
+  bool _gapWantNext = false;
+
+  void _gapReset() {
+    _gapWorst = 0;
+    _gapObras = const {};
+    _gapGame = const {};
+    _gapNext = null;
+    _gapWantNext = false;
+  }
+
+  /// Mide el hueco entre este tick y el anterior (lo llenan el resto de
+  /// aquel tick, su render, lo de fuera y el principio de este) y guarda,
+  /// del peor de la vista, lo de las obras desde el anterior y las partes
+  /// del juego de aquel tick y del siguiente.
+  void _gapSample() {
+    final gap = _gapWatch.elapsedMicroseconds / 1000;
+    _gapWatch
+      ..reset()
+      ..start();
+    final obras = ObraLaps.take();
+    if (_gapWantNext) {
+      _gapNext = Map.of(c.game.lastLaps);
+      _gapWantNext = false;
+    }
+    // Desde 1 s después de armar: el peor cuadro del juego sale de
+    // ventanas de 0,5 s y la prueba lo toma entre 1,5 y 3,5 s.
+    if (_phase != 6 || _shot || _clock - _at < 1) return;
+    if (gap > _gapWorst) {
+      _gapWorst = gap;
+      _gapAt = _clock - _at;
+      _gapObras = obras;
+      _gapGame = Map.of(c.game.lastLaps);
+      _gapNext = null;
+      _gapWantNext = true;
+    }
+  }
+
+  static String _laps(Map<String, double> m, {double min = 0.5}) {
+    final e = m.entries
+        .where((e) => e.key.startsWith('#') ? e.value > 0 : e.value >= min)
+        .toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    return e.isEmpty
+        ? '—'
+        : e
+            .map((e) => '${e.key} ${e.value.toStringAsFixed(e.key.startsWith('#') ? 0 : 1)}')
+            .join(', ');
+  }
+
+  String _gapLine() {
+    final g = _gapGame;
+    final tick = g['tick'] ?? 0, render = g['render'] ?? 0;
+    final obras = _gapObras.entries
+        .where((e) => !e.key.startsWith('#'))
+        .fold(0.0, (n, e) => n + e.value);
+    return '  cuadro peor medido aquí ${_gapWorst.toStringAsFixed(1)} ms a '
+        'los ${_gapAt.toStringAsFixed(2)} s · obras y aldeas '
+        '${obras.toStringAsFixed(1)} ms [${_laps(_gapObras, min: 0.2)}] · '
+        'tick anterior ${tick.toStringAsFixed(1)} ms, render '
+        '${render.toStringAsFixed(1)} ms, fuera de tick y render (GC, '
+        'eventos, isolate) ~${math.max(0, _gapWorst - tick - render).toStringAsFixed(1)} ms'
+        '\n    juego en ese tick: [${_laps(g, min: 2)}]'
+        '\n    juego en el siguiente: [${_laps(_gapNext ?? const {}, min: 2)}]';
+  }
+
   void tick(double dt) {
     _clock += dt;
+    _gapSample();
     switch (_phase) {
       case 0:
         // Espera a que el mundo cargue y el viajero esté parado.
@@ -202,6 +274,7 @@ class _ObraProbeRun {
               '${c._state.pieces.length} piezas; último horneado '
               '${c.lastBakePieces} piezas en '
               '${c.lastBakeMs.toStringAsFixed(0)} ms');
+          _v3Lines.add(_gapLine());
           if (_v3 == 1) _v3NoteGhost();
           _write('v3.txt', '${_v3Lines.join('\n')}\n');
           final png = File('$_dir${Platform.pathSeparator}'
@@ -263,6 +336,7 @@ class _ObraProbeRun {
   /// afuera: ahí se levanta el plano [k].
   void _v3Start(int k) {
     _v3 = k;
+    _gapReset();
     if (k == 6) {
       _v3KitCabin();
       return;
