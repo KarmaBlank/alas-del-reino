@@ -51,6 +51,11 @@ abstract final class SurfaceMark {
   static bool isCard(double a) => a > 0.8 && a < 0.875;
   static const stone = 0.6;
   static const bark = 0.3;
+
+  /// Pieza facetada de copa (`vegetacion_matematica.md` §3.16): hoja sin
+  /// recorte ni atlas. El uv lleva la fase (u) y el peso (v) del vaivén
+  /// de la pieza entera.
+  static const facetLeaves = 0.92;
 }
 
 /// Formas de recorte de una tarjeta de hojas (`scenery_v2.md` §12).

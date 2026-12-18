@@ -1180,30 +1180,34 @@ List<CrownMass> crownMasses(Skeleton sk, {int target = 7, int most = 8}) {
 
 // --- Copa facetada (§3.16 de vegetacion_matematica.md) --------------------
 
-/// Copa facetada del árbol de hoja (§3.16, borrador; el dueño,
-/// 2026-12-18: «formas simples, sin dibujos»): la madera del roble de
-/// planos (el mismo esqueleto: la tala corta el mismo tronco) y, en cada
-/// masa de la copa, un racimo de **piezas facetadas** (icosaedros bajos,
-/// aplanados y abollados) sin textura ni recorte alfa:
+/// Copa facetada del árbol de hoja (§3.16 de vegetacion_matematica.md;
+/// el dueño, 2026-12-18: «formas simples, sin dibujos»). La madera es la
+/// del roble de planos, con el mismo esqueleto: la tala corta el mismo
+/// tronco. En cada masa de la copa va un racimo de **piezas facetadas**
+/// (icosaedros aplanados y abollados), sin textura ni recorte alfa.
 ///
-/// - las piezas cubren la mitad de afuera de la masa y dejan huecos entre
-///   masas (se ven el tronco y las ramas); una pieza oscura adentro tapa
-///   el cielo;
-/// - luz de la familia del arbusto (§24.3): normal de la cara mezclada con
-///   la de su masa y la de la copa (facetas a la vista, luz que envuelve);
-/// - color liso por pieza, de [dark] a [light] por altura y por cuánto da
-///   afuera, más oscuro abajo y adentro;
-/// - marca de hojas con el uv en el centro (el shader no recorta nada y
-///   las mece como hojas).
+/// Etapa 2 (aprobada la 1 con «un poco más de huecos entre hojas»):
 ///
-/// LOD1: una pieza por masa (más grande) y la madera de lejos.
+/// - Piezas más chicas y más afuera, separadas entre sí: entre pieza y
+///   pieza de la misma masa se ve cielo y rama. Sin alma oscura.
+/// - Color de [dark] a [light] por altura y por cuánto da afuera, con un
+///   tinte propio por pieza (verdes amarillos y azulados, como el roble
+///   de planos).
+/// - Vértices compartidos por pieza: la faceta la pone el shader con la
+///   normal de la cara (marca [SurfaceMark.facetLeaves]). La normal del
+///   vértice es la de la pieza, la masa y la copa: luz que envuelve.
+/// - Vaivén: cada pieza se mece entera, con su fase (uv.x) y su peso
+///   (uv.y: más las de afuera y arriba).
+/// - LOD1: las mismas piezas, en los mismos lugares, con menos caras
+///   (octaedros) y la mitad más chica de ellas fuera. Sin bolas gruesas:
+///   el salto desde el LOD0 es suave.
 TreeMesh buildFacetTree(int seed,
     {SkeletonParams? params,
     Vector3? dark,
     Vector3? light,
-    int piecesPerMass = 9,
-    double pieceSize = 0.5,
-    double flatten = 0.72,
+    int piecesPerMass = 12,
+    double pieceSize = 0.34,
+    double flatten = 0.75,
     int wood0 = 170,
     int wood1 = 60}) {
   final s = params ?? SkeletonParams.oakCards;
@@ -1232,9 +1236,8 @@ TreeMesh buildFacetTree(int seed,
       reach.add(i);
     }
   }
-  final lo = dark ?? Vector3(0.03, 0.16, 0.06);
-  final hi = light ?? Vector3(0.36, 0.74, 0.2);
-  final (cu, cv) = leafUv(0, 0, LeafShape.cluster, 0);
+  final lo = dark ?? Vector3(0.09, 0.27, 0.08);
+  final hi = light ?? Vector3(0.46, 0.78, 0.22);
 
   Vector3 crownNormal(Vector3 p) {
     final q = Vector3((p.x - center.x) / (radii.x * radii.x),
@@ -1243,78 +1246,95 @@ TreeMesh buildFacetTree(int seed,
     return q.length2 > 1e-12 ? q.normalized() : Vector3(0, 1, 0);
   }
 
-  // Una pieza: icosaedro de radio [r] en [at], aplanado y abollado, con
-  // cada cara de su color y su normal (facetas a la vista).
-  void piece(MeshBuilder b, math.Random rng, Vector3 at, double r,
-      Vector3 massC, double massR, double tone, {double shade = 1}) {
-    final verts = _icosahedron();
-    final yaw = rng.nextDouble() * 2 * math.pi;
-    final rot = Matrix3.rotationY(yaw);
-    final pts = [
-      for (final v in verts)
-        () {
-          final w = 0.86 + 0.28 * rng.nextDouble();
-          final q = rot * Vector3(v.x * w, v.y * w * flatten, v.z * w);
-          return at + q * r;
-        }(),
-    ];
-    for (final (i, j, k) in _icoFaces) {
-      final a = pts[i], bb = pts[j], c = pts[k];
-      final mid = (a + bb + c) / 3.0;
-      var face = (bb - a).cross(c - a);
-      if (face.length2 < 1e-12) continue;
-      face.normalize();
-      if (face.dot(mid - at) < 0) face = -face;
-      final mass = (mid - massC).length2 > 1e-12
-          ? (mid - massC).normalized()
+  // Las piezas, una sola vez: los dos LOD las ponen en el mismo lugar.
+  final rng = math.Random(seed * 7919 + 5);
+  final pieces = <_FacetPiece>[];
+  for (final m in masses) {
+    final h = ((m.center.y - (center.y - radii.y)) / (2 * radii.y))
+        .clamp(0.0, 1.0);
+    final dirs = [
+      for (final d in fibonacciSphere(piecesPerMass * 2))
+        if (d.dot(m.out) > -0.3) d,
+    ]..sort((a, c) => c.dot(m.out).compareTo(a.dot(m.out)));
+    final turn = Matrix3.rotationY(rng.nextDouble() * 2 * math.pi);
+    for (final d0 in dirs.take(piecesPerMass)) {
+      final d = (turn * d0)..normalize();
+      final out = (d.dot(m.out) * 0.5 + 0.5).clamp(0.0, 1.0);
+      final at = m.center + d * (m.radius * (0.62 + 0.16 * rng.nextDouble()));
+      final r = m.radius * pieceSize * (0.8 + 0.4 * rng.nextDouble());
+      final tone = (0.15 + 0.35 * h + 0.35 * out + 0.25 * (rng.nextDouble() - 0.5))
+          .clamp(0.0, 1.0);
+      // Tinte propio: hacia el amarillo o hacia el azul.
+      final warm = rng.nextDouble() * 2 - 1;
+      final tint = Vector3(1 + 0.12 * warm, 1 + 0.04 * rng.nextDouble(),
+          1 - 0.18 * warm);
+      final col = (lo + (hi - lo) * tone)..multiply(tint);
+      final verts = [
+        for (final v in _icosahedron())
+          Vector3(v.x, v.y * flatten, v.z) *
+              (0.86 + 0.28 * rng.nextDouble()),
+      ];
+      final rot = Matrix3.rotationY(rng.nextDouble() * 2 * math.pi);
+      // De lejos, un antiprisma de la misma pieza: tapas planas y
+      // contorno de hexágono (un octaedro de punta se leía como rombos).
+      final octa = [
+        for (final v in _antiprism) Vector3(v.x, v.y * flatten, v.z) * 1.18,
+      ];
+      pieces.add(_FacetPiece(
+        at: at,
+        radius: r,
+        local: [for (final v in verts) rot * v],
+        coarse: [for (final v in octa) rot * v],
+        color: col,
+        massC: m.center,
+        massR: m.radius,
+        phase: rng.nextDouble(),
+        weight: (0.5 + 0.5 * out) * (0.6 + 0.4 * h),
+      ));
+    }
+  }
+
+  void draw(MeshBuilder b, _FacetPiece p, {required bool coarse}) {
+    final local = coarse ? p.coarse : p.local;
+    final faces = coarse ? _octaFaces : _icoFaces;
+    final ids = <int>[];
+    for (final v in local) {
+      final q = p.at + v * p.radius;
+      final own = (q - p.at).normalized();
+      final mass = (q - p.massC).length2 > 1e-12
+          ? (q - p.massC).normalized()
           : Vector3(0, 1, 0);
-      final n = (face * 0.4 + mass * 0.4 + crownNormal(mid) * 0.2)
+      final n = (own * 0.35 + mass * 0.45 + crownNormal(q) * 0.2)
         ..normalize();
-      // Más oscuro abajo de cada pieza y hacia adentro de su masa.
-      final under = 0.72 + 0.28 * (n.y * 0.5 + 0.5);
-      final inner = ((mid - massC).length / massR).clamp(0.0, 1.0);
-      final t = tone.clamp(0.0, 1.0);
-      final col = (lo + (hi - lo) * t)
-        ..scale(under * (0.78 + 0.22 * inner) * shade);
-      for (final p in [a, bb, c]) {
-        b.vertex(p, n, col, SurfaceMark.leaves, u: cu, v: cv);
-      }
-      final base = b.vertexCount - 3;
-      b.triangle(base, base + 1, base + 2);
+      // Algo más oscuro abajo de la pieza y hacia adentro de su masa.
+      final under = 0.86 + 0.14 * (n.y * 0.5 + 0.5);
+      final inner =
+          0.85 + 0.15 * ((q - p.massC).length / p.massR).clamp(0.0, 1.0);
+      ids.add(b.vertex(q, n, p.color * (under * inner), SurfaceMark.facetLeaves,
+          u: p.phase, v: p.weight));
+    }
+    for (final (i, j, k) in faces) {
+      final a = ids[i], bb = ids[j], c = ids[k];
+      // Siempre con la cara hacia afuera de la pieza.
+      final pa = local[i], pb = local[j], pc = local[k];
+      final outward = (pb - pa).cross(pc - pa).dot(pa + pb + pc) > 0;
+      outward ? b.triangle(a, bb, c) : b.triangle(a, c, bb);
     }
   }
 
   TreeLod lod({required bool near}) {
-    final rng = math.Random(seed * 7919 + (near ? 1 : 2));
     final b = MeshBuilder();
     final parts = <TreePart>[];
     _wood(b, sk, parts, near ? wood0 : wood1,
         roots: near, trunkSides: near ? 6 : 4, keep: reach);
     final start = b.triangleCount * 3;
-    for (final m in masses) {
-      final h = ((m.center.y - (center.y - radii.y)) / (2 * radii.y))
-          .clamp(0.0, 1.0);
-      if (!near) {
-        piece(b, rng, m.center, m.radius * 0.95, m.center, m.radius,
-            0.25 + 0.4 * h);
-        continue;
-      }
-      // El alma oscura: tapa el cielo por los huecos de la masa.
-      piece(b, rng, m.center, m.radius * 0.55, m.center, m.radius, 0.05,
-          shade: 0.8);
-      final dirs = [
-        for (final d in fibonacciSphere(piecesPerMass * 2))
-          if (d.dot(m.out) > -0.35) d,
-      ]..sort((a, c) => c.dot(m.out).compareTo(a.dot(m.out)));
-      final turn = Matrix3.rotationY(rng.nextDouble() * 2 * math.pi);
-      for (final d0 in dirs.take(piecesPerMass)) {
-        final d = (turn * d0)..normalize();
-        final out = (d.dot(m.out) * 0.5 + 0.5).clamp(0.0, 1.0);
-        final at = m.center + d * (m.radius * (0.5 + 0.12 * rng.nextDouble()));
-        final r = m.radius * pieceSize * (0.8 + 0.4 * rng.nextDouble());
-        final tone = 0.1 + 0.35 * h + 0.35 * out + 0.2 * (rng.nextDouble() - 0.5);
-        piece(b, rng, at, r, m.center, m.radius, tone);
-      }
+    // De lejos, fuera la mitad más chica (las grandes tapan el hueco).
+    final kept = near
+        ? pieces
+        : (List.of(pieces)..sort((a, c) => c.radius.compareTo(a.radius)))
+            .take((pieces.length * 0.5).ceil());
+    for (final p in kept) {
+      draw(b, p, coarse: !near);
     }
     parts.add(TreePart('copa', start, b.triangleCount * 3));
     return TreeLod(b.build(), parts);
@@ -1322,6 +1342,38 @@ TreeMesh buildFacetTree(int seed,
 
   return TreeMesh(lod(near: true), lod(near: false), sk, center, radii);
 }
+
+class _FacetPiece {
+  _FacetPiece({
+    required this.at,
+    required this.radius,
+    required this.local,
+    required this.coarse,
+    required this.color,
+    required this.massC,
+    required this.massR,
+    required this.phase,
+    required this.weight,
+  });
+  final Vector3 at;
+  final double radius;
+  final List<Vector3> local, coarse;
+  final Vector3 color, massC;
+  final double massR, phase, weight;
+}
+
+/// Antiprisma triangular (el LOD1 de cada pieza, 8 caras): un triángulo
+/// arriba y otro abajo girado 60°.
+final _antiprism = [
+  for (var k = 0; k < 6; k++)
+    Vector3(math.cos(k * math.pi / 3), k.isEven ? 0.6 : -0.6,
+        math.sin(k * math.pi / 3)),
+];
+const _octaFaces = [
+  (0, 2, 4), (1, 3, 5),
+  (0, 1, 2), (2, 3, 4), (4, 5, 0),
+  (1, 2, 3), (3, 4, 5), (5, 0, 1),
+];
 
 /// Los 12 vértices del icosaedro de radio 1.
 List<Vector3> _icosahedron() {

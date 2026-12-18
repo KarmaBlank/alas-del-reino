@@ -965,7 +965,7 @@ pidió comparar con el pino de antes.
   - **Elegido (2026-12-17):** el dueño se queda con el pasto actual. El
     WW sigue apagado tras la variable.
 
-### 3.16 Copas facetadas, sin dibujos — etapa 1 del roble, Borrador (2026-12-18)
+### 3.16 Copas facetadas, sin dibujos — roble etapa 1 Aprobada, etapa 2 Borrador (2026-12-18)
 
 El dueño, sobre los árboles de hoja ancha (roble, abedul, tallForest,
 sauce): formas simples y facetadas, sin texturas dibujadas ni tarjetas
@@ -1018,13 +1018,58 @@ fuera del juego):**
   lectura del atlas). Aun así las piezas se tapan entre sí de cerca.
 - Los ms en el juego se miden cuando la pantalla esté libre.
 
-**Pendiente (etapa 2 en adelante):**
+**Etapa 1 aprobada (2026-12-18).** El dueño: «me gusta, solo que haya
+un poco más de huecos entre hojas».
 
-- vaivén por pieza;
-- color más vivo arriba;
-- vértices compartidos;
-- fundido entre LODs;
-- las otras especies.
+**Etapa 2 del roble:**
+
+- **Huecos dentro de cada masa:** 12 piezas más chicas (0,27–0,41 del
+  radio de la masa), más afuera (0,62–0,78) y sin alma oscura. Entre
+  pieza y pieza se ve cielo y rama.
+- **Color:** de `dark` (0,09; 0,27; 0,08) a `light` (0,46; 0,78; 0,22)
+  y más claro que la etapa 1.
+  - Tinte propio por pieza, hacia el amarillo o hacia el azul: la
+    variación de verdes del roble de planos.
+  - La sombra abajo y adentro, suave (×0,86 y ×0,85 como mucho), sin
+    manchas negras.
+- **Marca nueva `SurfaceMark.facetLeaves` (0,92):** hoja sin recorte
+  ni atlas (`LeafKeeps` no la toca).
+  - Vértices compartidos por pieza (12 en vez de 60).
+  - La faceta la pone el shader: la normal de la hoja es mitad la del
+    vértice (pieza, masa y copa: 0,35 / 0,45 / 0,2) y mitad la de la
+    cara.
+- **Vaivén por pieza (shader, marca 0,92):**
+  - cada pieza se mece entera, sin deformarse ni abrir grietas;
+  - su fase va en uv.x y su peso en uv.y (más las de afuera y arriba);
+  - la amplitud es 0,07 × escala × peso × vaivén de la planta, con el
+    mismo viento y ráfaga que las hojas;
+  - dos frecuencias fijas (1,7 y 2,9 rad/s).
+- **LOD1:** las mismas piezas, en el mismo lugar.
+  - Queda la mitad más grande de las piezas, cada una como antiprisma
+    triangular (8 caras, tapas planas, contorno de hexágono, ×1,18).
+  - El octaedro de punta se leía como rombos.
+  - No hay bolas gruesas: el salto desde el LOD0 es suave.
+
+**Costo de la etapa 2 (semillas 1 y 3):**
+
+| | Roble de planos | Facetado e2 |
+|---|---|---|
+| LOD0, triángulos | 2236–2357 | 1656–1954 |
+| LOD0, memoria | 102–107 KB | 66–78 KB |
+| LOD1, triángulos | 399 | 420–513 |
+| LOD1, memoria | 18 KB | 19–23 KB |
+| Fragmentos a 12 u (render offline) | 100–117 k | 60–98 k |
+| Fragmentos a 45 u (render offline) | 5,0–7,7 k | 3,1–5,2 k |
+
+Test: `facet_tree_test.dart` (marca, uv del vaivén, vértices
+compartidos, más barato que el de planos, el mismo tocón).
+
+**Pendiente:**
+
+- el pino, etapa 1;
+- la foto y los ms en el juego (cuando la pantalla esté libre);
+- encenderlo en el juego (la tala, el impostor y el tope de LOD1);
+- el abedul, el tallForest y el sauce.
 
 ## 4. Presupuesto y parámetros por calidad — Borrador
 
