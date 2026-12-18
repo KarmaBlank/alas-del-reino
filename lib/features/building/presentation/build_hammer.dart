@@ -358,8 +358,10 @@ class _Hammer {
     final wall = a?.piece != null && WallHoles.canHole(a!.piece!.type)
         ? '  ·  X  Hueco  ·  Mayús+X  Vidrio'
         : '';
+    // B a la vista (pedido del dueño, 2026-12-18): cerca de una fogata.
+    final free = c.fireNear != null ? '  ·  B  Cámara libre' : '';
     return '$what$off$wall  ·  Q  Piezas  ·  R  Girar  ·  $mode$undo'
-        '  ·  V  Elegir';
+        '  ·  V  Elegir$free';
   }
 
   // ── Apuntar ───────────────────────────────────────────────────────
