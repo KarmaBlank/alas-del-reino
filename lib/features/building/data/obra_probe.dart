@@ -314,8 +314,8 @@ abstract final class ObraProbe {
   /// v3 etapa 2b (`construccion_v3.md` §2.1, §2.2): adelante, una pared de
   /// cada material en fila sobre pisos (madera, troncos, piedra, sillar,
   /// ladrillo, adobe); atrás, una cabaña de troncos de 4 × 2 con marco de
-  /// puerta y de ventana y techo de tejas a cuatro aguas (faldones y las
-  /// cuatro esquinas exteriores).
+  /// puerta y dos de ventana (atrás y al costado −x) y techo de tejas a
+  /// cuatro aguas (faldones y las cuatro esquinas exteriores).
   static final Blueprint kitCabin = () {
     const e = 0.0, s = math.pi, w = math.pi / 2;
     final ps = <PlanPiece>[
@@ -335,20 +335,18 @@ abstract final class ObraProbe {
         for (var j = 3; j <= 4; j++)
           (type: Pieces.suelo, x: (i + 0.5) * c, z: (j + 0.5) * c, h: 0.0,
               yaw: 0.0),
+      // La fachada de atrás (z = 5c) con la puerta y una ventana, y la
+      // del costado −x con otra: las dos que mira v3_kit_cabana de 3/4
+      // (la de adelante queda detrás de la fila de materiales).
       for (var i = 1; i <= 4; i++) ...[
+        (type: Pieces.paredTroncos, x: (i + 0.5) * c, z: 3 * c, h: 0.0,
+            yaw: 0.0),
         (
           type: switch (i) {
             2 => Pieces.marcoPuertaTroncos,
             3 => Pieces.marcoVentanaTroncos,
             _ => Pieces.paredTroncos,
           },
-          x: (i + 0.5) * c,
-          z: 3 * c,
-          h: 0.0,
-          yaw: 0.0,
-        ),
-        (
-          type: i == 2 ? Pieces.marcoVentanaTroncos : Pieces.paredTroncos,
           x: (i + 0.5) * c,
           z: 5 * c,
           h: 0.0,
@@ -357,7 +355,15 @@ abstract final class ObraProbe {
       ],
       for (final x in [1 * c, 5 * c])
         for (var j = 3; j <= 4; j++)
-          (type: Pieces.paredTroncos, x: x, z: (j + 0.5) * c, h: 0.0, yaw: w),
+          (
+            type: x < c * 1.5 && j == 4
+                ? Pieces.marcoVentanaTroncos
+                : Pieces.paredTroncos,
+            x: x,
+            z: (j + 0.5) * c,
+            h: 0.0,
+            yaw: w,
+          ),
       // El techo: faldones al medio y las esquinas en las puntas.
       for (var i = 2; i <= 3; i++) ...[
         (type: Pieces.techoTejas, x: (i + 0.5) * c, z: 3.5 * c, h: 0.0,

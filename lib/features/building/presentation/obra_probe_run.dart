@@ -216,7 +216,8 @@ class _ObraProbeRun {
     'v3_techo45',
     'v3_ventanas',
     'v3_copia',
-    'v3_kit',
+    'v3_kit_fila',
+    'v3_kit_cabana',
     'v3_aldea',
   ];
   static final _v3Plans = [
@@ -227,6 +228,8 @@ class _ObraProbeRun {
     // v3_copia: lo que se copie de v3_ventanas (etapa 4, §7).
     ObraProbe.holedWalls,
     // v3_kit: la cabaña de troncos y una pared de cada material (2b).
+    ObraProbe.kitCabin,
+    // v3_kit_cabana: no arma nada; mira la cabaña de v3_kit_fila de 3/4.
     ObraProbe.kitCabin,
     // v3_aldea: no arma nada; mira una casa de aldea con cimiento.
     ObraProbe.holedWalls,
@@ -243,6 +246,10 @@ class _ObraProbeRun {
   void _v3Start(int k) {
     _v3 = k;
     if (k == 6) {
+      _v3KitCabin();
+      return;
+    }
+    if (k == 7) {
       _v3Folk();
       return;
     }
@@ -349,6 +356,70 @@ class _ObraProbeRun {
     _phase = 6;
     // La aldea se carga de a poco cerca de la cámara: 4 s más.
     _at = _clock + 4;
+    _shot = false;
+    _fpsSum = 0;
+    _fpsN = 0;
+    _worst = 0;
+  }
+
+  /// Las piezas de v3_kit_fila (la cabaña se mira en la vista que sigue).
+  List<int> _kitMade = [];
+
+  /// v3_kit_cabana (2b): la cabaña de troncos de v3_kit_fila de 3/4, desde
+  /// atrás a la izquierda y un poco arriba: la fachada de atrás (puerta y
+  /// ventana), la del costado (otra ventana) y las cuatro esquinas del
+  /// techo a cuatro aguas.
+  void _v3KitCabin() {
+    final pieces = [
+      for (final id in _kitMade) ?c._state.pieces[id],
+    ];
+    final corners = [
+      for (final p in pieces)
+        if (Pieces.roofCorners.containsKey(p.type)) p,
+    ];
+    final b = pieces.isEmpty ? null : c._state.bases[pieces.first.base];
+    if (b == null || corners.length != 4) {
+      _v3Lines.add('FALLA v3_kit_cabana: no está la cabaña de v3_kit_fila '
+          '(${corners.length} esquinas)');
+      _write('v3.txt', '${_v3Lines.join('\n')}\n');
+      _v3 + 1 < _v3Views.length ? _v3Start(_v3 + 1) : _finish();
+      return;
+    }
+    final f = b.frame;
+    final cx = corners.map((p) => p.x).reduce((a, b) => a + b) / 4;
+    final cz = corners.map((p) => p.z).reduce((a, b) => a + b) / 4;
+    final floor = corners.first.h;
+    // Atrás (+z del plano) a la izquierda (−x), en el marco de la obra:
+    // el plano se proyecta girado, así que se busca la dirección con la
+    // puerta: del centro a la puerta, y de ahí hacia el costado con
+    // ventana.
+    final door = pieces.firstWhere((p) => Pieces.frames[p.type]?.door ?? false,
+        orElse: () => corners.first);
+    final side = pieces.firstWhere(
+        (p) =>
+            Pieces.frames[p.type] != null &&
+            !(Pieces.frames[p.type]!.door) &&
+            (p.yaw - door.yaw).abs() > 0.5 &&
+            ((p.yaw - door.yaw).abs() - math.pi).abs() > 0.5,
+        orElse: () => door);
+    final toDoor = math.atan2(door.z - cz, door.x - cx);
+    final toSide = math.atan2(side.z - cz, side.x - cx);
+    // El rumbo entre los dos (la bisectriz de las dos fachadas).
+    final prefer = math.atan2(math.sin(toDoor) + math.sin(toSide),
+        math.cos(toDoor) + math.cos(toSide));
+    final spot = f.toWorld(cx + math.cos(prefer) * 4.5,
+        cz + math.sin(prefer) * 4.5);
+    final d = spot.normalized();
+    _put(d * c.game.flightWorld.floorRadius(d));
+    c.game.zoom(0);
+    _emptyHand();
+    _v3Aim(f, cx, cz, floor + 0.5, 5.2, 2.4, prefer);
+    _v3Center = f.toWorld(cx, cz, floor + 0.5);
+    _v3NoteFrame();
+    _write('v3.txt', '${_v3Lines.join('\n')}\n');
+    c.game.zoom(1);
+    _phase = 6;
+    _at = _clock;
     _shot = false;
     _fpsSum = 0;
     _fpsN = 0;
@@ -687,8 +758,24 @@ class _ObraProbeRun {
       // Arriba: el techo de 45°, la cumbrera, un hastial y las diagonales.
       _v3Aim(f, cx, cz, floor + 1.0, 5.4, 2.4, prefer);
     } else if (_v3 == 5) {
-      // De frente: la fila de materiales y, atrás, la cabaña con su techo.
-      _v3Aim(f, cx, cz, floor + 0.6, 6.5, 2.2, -math.pi / 2);
+      // De frente a la fila de materiales (la cabaña, en la vista que
+      // sigue): el centro de la fila, no el de todo el plano.
+      const row = {
+        Pieces.pared,
+        Pieces.paredPiedra,
+        Pieces.paredSillar,
+        Pieces.paredLadrillo,
+        Pieces.paredAdobe,
+      };
+      final walls = made.where((p) => row.contains(p.type)).toList();
+      if (walls.isNotEmpty) {
+        cx = walls.map((p) => p.x).reduce((a, b) => a + b) / walls.length;
+        cz = walls.map((p) => p.z).reduce((a, b) => a + b) / walls.length;
+        // Las 6 en fila: de la madera (x 0,5c) a la de adobe (5,5c).
+        cx -= 0.3 * BuildGrid.cell;
+      }
+      _kitMade = [for (final p in made) p.id];
+      _v3Aim(f, cx, cz, floor + 0.4, 4.4, 0.9, -math.pi / 2);
     } else if (_v3 >= 3) {
       // De frente a las paredes (del lado de los pisos), un poco arriba.
       _v3Aim(f, cx, cz, floor + 0.45, 4.2, 0.8, -math.pi / 2);

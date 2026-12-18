@@ -550,6 +550,12 @@ FPS y memoria medidos, commit en la rama `obra-v3`.
      costado pegada a la pared y deja una losa en el aire; (3) el
      cimiento se ve muy claro y plano contra el pasto: más tono y sombra
      de piedra.
+   - **11.ª corrida (14725bc, 2026-12-17):** 7 de 7 bien en números, a
+     ~60 FPS; pero en `v3_kit` la fila tapaba la cabaña, los troncos se
+     leían como tablones y el adobe como pizarra. Arreglos: la vista se
+     parte en dos (`v3_kit_fila`, `v3_kit_cabana`), troncos redondos con
+     cabezas cruzadas y adobe ocre abombado (§2b arriba). El pedestal
+     de ~1,5 u del cimiento en la loma sigue anotado para la etapa 5.
 2. **Kit de formas y materiales.**
    - **2a (hecho):** fantasma **ámbar** al borde del voladizo (con apoyo,
      sin estar sobre algo firme, y una celda más de costado ya no
@@ -586,18 +592,29 @@ FPS y memoria medidos, commit en la rama `obra-v3`.
        en `PieceRecords.leafIds`), choca como la puerta y el asiento le
        pone escalón. Cuestan lo de la pared y 3 madera + 1 cuerda (la
        puerta), o 1 vidrio.
-     - **Troncos:** pared, media pared, hastial (troncos desbastados que
-       asoman en las puntas, con barro entre ellos), poste y viga (la
-       viga sostiene un piso como la de madera). Cuestan madera. La pared
+     - **Troncos:** pared, media pared, hastial, poste y viga (la viga
+       sostiene un piso como la de madera). Cada tronco es **redondo**
+       (prisma de 8 caras, más oscuro abajo: la panza en sombra), de
+       grosor algo distinto, con las puntas asomando y cortes claros; en
+       cada esquina, entre hilada e hilada, la cabeza cruzada de la pared
+       de al lado (dos paredes que se juntan se trenzan), y barro claro
+       entre los troncos. Cuestan madera. La pared
        y la media pared de troncos se abren (§5).
      - **Sillar y adobe:** hastial de sillar, media pared y hastial de
-       adobe (la media de adobe se abre).
-     - Foto: vista `v3_kit` de `--prueba-obra`: adelante, una pared de
-       cada material (madera, troncos, piedra, sillar, ladrillo, adobe)
-       sobre pisos; atrás, una cabaña de troncos de 4 × 2 con marco de
-       puerta y dos de ventana y techo de tejas a cuatro aguas con sus
-       cuatro esquinas exteriores. `v3.txt` anota cuántas esquinas,
-       marcos y materiales se armaron.
+       adobe (la media de adobe se abre). El adobe (todas sus piezas) es
+       tierra cruda ocre terracota (0,8 0,54 0,32; el tono de antes se
+       veía gris azulado en sombra) y cada hilada va abombada, con los
+       cantos blandos y la junta más oscura.
+     - Fotos: `v3_kit_fila` y `v3_kit_cabana` de `--prueba-obra`
+       (antes una sola, `v3_kit`, donde la fila tapaba la cabaña). Se
+       arma un plano: adelante, una pared de cada material (madera,
+       troncos, piedra, sillar, ladrillo, adobe) sobre pisos; atrás, una
+       cabaña de troncos de 4 × 2 con techo de tejas a cuatro aguas y sus
+       cuatro esquinas exteriores, la puerta y una ventana en la fachada
+       de atrás y otra ventana en el costado −x. La fila se mira de
+       frente; la cabaña, de 3/4 desde la bisectriz de esas dos fachadas
+       y un poco arriba. `v3.txt` anota cuántas esquinas, marcos y
+       materiales se armaron.
 3. **Paredes editables.** Rejilla 4 × 4, clic medio / X, marcos
    automáticos, vidrio, caché de variantes. Foto: una pared con ventanas
    abiertas a mano. **Hecha (2026-12-17)**; ver «Cómo quedó» en §5.

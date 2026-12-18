@@ -7,7 +7,10 @@ part of 'piece_meshes.dart';
 final _ashlar = Vector3(0.8, 0.76, 0.67);
 final _brick = Vector3(0.72, 0.37, 0.25);
 final _mortar = Vector3(0.78, 0.74, 0.66);
-final _adobe = Vector3(0.83, 0.67, 0.47);
+// Tierra cruda, ocre tirando a terracota: con el gris de la sombra y el
+// cielo el tono de antes (0,83 0,67 0,47) se veía gris azulado, como
+// pizarra (corrida 11 de `--prueba-obra`).
+final _adobe = Vector3(0.8, 0.54, 0.32);
 final _tile = Vector3(0.68, 0.3, 0.2);
 final _grass = Vector3(0.38, 0.56, 0.26);
 final _earth = Vector3(0.45, 0.32, 0.2);
@@ -202,15 +205,8 @@ bool _buildV2(MeshBuilder b, String id) {
     case Pieces.posteTroncos:
       PieceMeshes._post(b, 0, 0, _h2, w: 0.042, color: _v3LogColor(7));
     case Pieces.vigaTroncos:
-      PieceMeshes._rough(
-        b,
-        Vector3(-_half - 0.02, -0.06, -0.034),
-        Vector3(_half + 0.02, 0, 0.034),
-        _v3LogColor(3),
-        SurfaceMark.bark,
-        971,
-        jitter: 0.08,
-      );
+      _v3RoundLog(b, -_half - 0.03, _half + 0.03, -0.032, 0, 0.032,
+          _v3LogColor(3));
     case Pieces.hastialSillar:
       _v2AshlarWall(b, 0, _h2);
       _v2Gable(b, _ashlar, SurfaceMark.stone);
@@ -348,15 +344,36 @@ void _v2AdobeWall(
   final rows = math.max(1, ((y1 - y0) / 0.14).round());
   final dy = (y1 - y0) / rows;
   for (var k = 0; k < rows; k++) {
-    final sh = 0.95 + 0.07 * _v2Hash(seed + k, 47);
+    final sh = 0.93 + 0.1 * _v2Hash(seed + k, 47);
+    // La junta: el cuerpo de la hilada, un poco más oscuro.
     PieceMeshes._rough(
       b,
       Vector3(x0, y0 + k * dy, -t),
       Vector3(x1, y0 + (k + 1) * dy + 0.004, t),
-      _adobe * sh,
+      _adobe * sh * 0.86,
       SurfaceMark.plain,
       seed * 11 + k + 300,
       jitter: 0.12,
+    );
+    // La hilada abombada: más angosta arriba y abajo, asoma de las dos
+    // caras y tiene los cantos blandos (otro bisel encima).
+    PieceMeshes._rough(
+      b,
+      Vector3(x0 + 0.004, y0 + k * dy + 0.012, -t - 0.006),
+      Vector3(x1 - 0.004, y0 + (k + 1) * dy - 0.01, t + 0.006),
+      _adobe * sh,
+      SurfaceMark.plain,
+      seed * 11 + k + 340,
+      jitter: 0.1,
+    );
+    PieceMeshes._rough(
+      b,
+      Vector3(x0 + 0.008, y0 + k * dy + 0.03, -t - 0.01),
+      Vector3(x1 - 0.008, y0 + (k + 1) * dy - 0.026, t + 0.01),
+      _adobe * sh * 1.05,
+      SurfaceMark.plain,
+      seed * 11 + k + 380,
+      jitter: 0.08,
     );
   }
 }
@@ -1957,32 +1974,71 @@ Vector3 _v3LogColor(int k) =>
     (PieceMeshes._wood * 0.7 + PieceMeshes._woodDark * 0.3) *
     (0.88 + 0.16 * _v2Hash(k, 91));
 
-/// Pared de troncos apilados de [y0] a [y1]: troncos desbastados que
-/// asoman en las puntas (el cruce de las esquinas), con barro entre
-/// ellos.
+/// Un tronco redondo (prisma de 8 caras) a lo largo de x, de [x0] a [x1],
+/// con su eje en (y, z) y radio [r]; las puntas, cortes claros. Con
+/// [alongZ] va a lo largo de z (la cabeza cruzada de una esquina).
+void _v3RoundLog(MeshBuilder b, double x0, double x1, double y, double z,
+    double r, Vector3 col, {bool alongZ = false}) {
+  const sides = 8;
+  Vector3 at(double s, double a) {
+    final dy = math.cos(a) * r, dz = math.sin(a) * r;
+    return alongZ ? Vector3(z + dz, y + dy, s) : Vector3(s, y + dy, z + dz);
+  }
+
+  for (var k = 0; k < sides; k++) {
+    final a0 = (k + 0.5) * 2 * math.pi / sides,
+        a1 = (k + 1.5) * 2 * math.pi / sides;
+    final mid = (x0 + x1) / 2;
+    final center = alongZ ? Vector3(z, y, mid) : Vector3(mid, y, z);
+    // Abajo más oscuro: la sombra de la panza del tronco.
+    final shade = 0.8 + 0.2 * (0.5 + 0.5 * math.cos((a0 + a1) / 2));
+    PieceMeshes._quadOut(b, [at(x0, a0), at(x1, a0), at(x1, a1), at(x0, a1)],
+        center, col * shade, SurfaceMark.bark);
+  }
+  final cut = PieceMeshes._woodLight * 1.05;
+  for (final (e, inward) in [(x0, 1.0), (x1, -1.0)]) {
+    final c = alongZ ? Vector3(z, y, e) : Vector3(e, y, z);
+    final inside = alongZ
+        ? Vector3(z, y, e + inward * r)
+        : Vector3(e + inward * r, y, z);
+    for (var k = 0; k < sides; k++) {
+      final a0 = (k + 0.5) * 2 * math.pi / sides,
+          a1 = (k + 1.5) * 2 * math.pi / sides;
+      PieceMeshes._triOut(b, c, at(e, a0), at(e, a1), inside,
+          k.isEven ? cut : cut * 0.92, SurfaceMark.plain);
+    }
+  }
+}
+
+/// Pared de troncos apilados de [y0] a [y1]: troncos redondos de grosor
+/// algo distinto, con las puntas asomando y, entre hilada e hilada, la
+/// cabeza cruzada de la pared de al lado en cada esquina (así se trenzan
+/// dos paredes de troncos que se juntan), y barro claro entre ellos.
 void _v3LogWall(MeshBuilder b, double y0, double y1) {
-  const r = 0.034;
   PieceMeshes.box(
     b,
-    Vector3(-_half, y0, -0.014),
-    Vector3(_half, y1, 0.014),
-    _adobe * 0.85,
-    SurfaceMark.plain,
+    Vector3(-_half, y0, -0.016),
+    Vector3(_half, y1, 0.016),
+    Vector3(0.72, 0.66, 0.56),
+    SurfaceMark.stone,
   );
-  final rows = math.max(1, ((y1 - y0) / (2 * r)).round());
+  final rows = math.max(1, ((y1 - y0) / 0.07).round());
   final dy = (y1 - y0) / rows;
   for (var k = 0; k < rows; k++) {
-    // Uno sí y otro no asoma de un lado (se trenzan en la esquina).
-    final out = k.isEven ? 0.03 : 0.012;
-    PieceMeshes._rough(
-      b,
-      Vector3(-_half - (k.isEven ? out : 0.012), y0 + k * dy + 0.002, -r),
-      Vector3(_half + (k.isEven ? 0.012 : out), y0 + (k + 1) * dy, r),
-      _v3LogColor(k),
-      SurfaceMark.bark,
-      980 + k,
-      jitter: 0.09,
-    );
+    final r = dy * 0.5 + 0.004 + 0.006 * _v2Hash(k, 93);
+    final y = y0 + (k + 0.5) * dy;
+    // Las puntas asoman distinto de cada lado.
+    final l = 0.04 + 0.02 * _v2Hash(k, 94), rr = 0.04 + 0.02 * _v2Hash(k, 95);
+    _v3RoundLog(b, -_half - l, _half + rr, y, 0, r, _v3LogColor(k));
+    // Las cabezas cruzadas, entre esta hilada y la de arriba.
+    if (k < rows - 1) {
+      final yc = y + dy / 2;
+      for (final x in [-_half, _half]) {
+        _v3RoundLog(b, -0.085, 0.085, yc, x, dy * 0.5,
+            _v3LogColor(k + 20 + (x > 0 ? 7 : 0)),
+            alongZ: true);
+      }
+    }
   }
   _v2WallSkirt(b, PieceMeshes._woodDark);
 }
@@ -1996,14 +2052,6 @@ void _v3LogGable(MeshBuilder b) {
     final ya = _h2 + k * dy, yb = ya + dy;
     // Donde el borde del triángulo corta la hilera (por arriba).
     final x = -_half + (k + 0.6) * dy / rise * _c2;
-    PieceMeshes._rough(
-      b,
-      Vector3(x, ya + 0.002, -r),
-      Vector3(_half + 0.012, yb, r),
-      _v3LogColor(10 + k),
-      SurfaceMark.bark,
-      990 + k,
-      jitter: 0.09,
-    );
+    _v3RoundLog(b, x, _half + 0.04, (ya + yb) / 2, 0, r, _v3LogColor(10 + k));
   }
 }
