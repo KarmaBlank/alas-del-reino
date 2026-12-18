@@ -20,6 +20,10 @@ abstract final class WallHoles {
     Pieces.paredAdobe,
     Pieces.mediaPared,
     Pieces.mediaParedSillar,
+    // 2b: troncos y media pared de adobe.
+    Pieces.paredTroncos,
+    Pieces.mediaParedTroncos,
+    Pieces.mediaParedAdobe,
   };
 
   static bool canHole(String type) => holeable.contains(type);

@@ -33,6 +33,12 @@ abstract final class PieceRecords {
     Pieces.puertaRedonda,
     // La flecha de la veleta (`construccion.md` §5.4).
     Pieces.veletaCobre,
+    // Los marcos de puerta de 2b: la hoja de madera de siempre.
+    Pieces.marcoPuertaPiedra,
+    Pieces.marcoPuertaLadrillo,
+    Pieces.marcoPuertaAdobe,
+    Pieces.marcoPuertaSillar,
+    Pieces.marcoPuertaTroncos,
   ];
 
   /// El giro de la flecha de la veleta [p] para que la punta mire de
@@ -420,7 +426,12 @@ abstract final class PieceRecords {
           }
         case Pieces.escaleraMano:
           capsule(p, 0, 0.03, 0.2, 0.025, 0.18, vertical: true);
-        case Pieces.puerta:
+        case Pieces.puerta ||
+              Pieces.marcoPuertaPiedra ||
+              Pieces.marcoPuertaLadrillo ||
+              Pieces.marcoPuertaAdobe ||
+              Pieces.marcoPuertaSillar ||
+              Pieces.marcoPuertaTroncos:
           for (final s in [-1.0, 1.0]) {
             for (final y in [0.09, 0.27]) {
               capsule(p, s * 0.155, 0, y, 0.045, 0.012);

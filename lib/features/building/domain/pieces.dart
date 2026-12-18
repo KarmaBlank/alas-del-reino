@@ -283,6 +283,67 @@ abstract final class Pieces {
   static const zocaloPiedra = 'zocalo_piedra';
   static const vigaMadera = 'viga_madera';
 
+  // Etapa 2b (`construccion_v3.md` §2.1, §2.2): esquinas de techo, vigas
+  // diagonales, marcos de puerta y ventana como piezas, y el kit de
+  // troncos, sillar y adobe.
+  static const esquinaExtTablas = 'esquina_ext_tablas';
+  static const esquinaExtTejas = 'esquina_ext_tejas';
+  static const esquinaIntTablas = 'esquina_int_tablas';
+  static const esquinaIntTejas = 'esquina_int_tejas';
+  static const esquinaExt45Tablas = 'esquina_ext45_tablas';
+  static const esquinaExt45Tejas = 'esquina_ext45_tejas';
+  static const esquinaInt45Tablas = 'esquina_int45_tablas';
+  static const esquinaInt45Tejas = 'esquina_int45_tejas';
+  static const vigaDiagonal = 'viga_diagonal';
+  static const vigaDiagonal45 = 'viga_diagonal45';
+  static const paredTroncos = 'pared_troncos';
+  static const mediaParedTroncos = 'media_pared_troncos';
+  static const hastialTroncos = 'hastial_troncos';
+  static const posteTroncos = 'poste_troncos';
+  static const vigaTroncos = 'viga_troncos';
+  static const hastialSillar = 'hastial_sillar';
+  static const mediaParedAdobe = 'media_pared_adobe';
+  static const hastialAdobe = 'hastial_adobe';
+  static const marcoPuertaPiedra = 'marco_puerta_piedra';
+  static const marcoPuertaLadrillo = 'marco_puerta_ladrillo';
+  static const marcoPuertaAdobe = 'marco_puerta_adobe';
+  static const marcoPuertaSillar = 'marco_puerta_sillar';
+  static const marcoPuertaTroncos = 'marco_puerta_troncos';
+  static const marcoVentanaPiedra = 'marco_ventana_piedra';
+  static const marcoVentanaLadrillo = 'marco_ventana_ladrillo';
+  static const marcoVentanaAdobe = 'marco_ventana_adobe';
+  static const marcoVentanaSillar = 'marco_ventana_sillar';
+  static const marcoVentanaTroncos = 'marco_ventana_troncos';
+
+  /// Los marcos (2b): la pared de su material con el hueco de una puerta
+  /// (cols 1–2, filas 0–2) o de una ventana con vidrio (cols 1–2, filas
+  /// 1–2), por tipo.
+  static const frames = {
+    marcoPuertaPiedra: (wall: paredPiedra, door: true),
+    marcoPuertaLadrillo: (wall: paredLadrillo, door: true),
+    marcoPuertaAdobe: (wall: paredAdobe, door: true),
+    marcoPuertaSillar: (wall: paredSillar, door: true),
+    marcoPuertaTroncos: (wall: paredTroncos, door: true),
+    marcoVentanaPiedra: (wall: paredPiedra, door: false),
+    marcoVentanaLadrillo: (wall: paredLadrillo, door: false),
+    marcoVentanaAdobe: (wall: paredAdobe, door: false),
+    marcoVentanaSillar: (wall: paredSillar, door: false),
+    marcoVentanaTroncos: (wall: paredTroncos, door: false),
+  };
+
+  /// Las esquinas de techo (2b): exterior (limatesa) o interior
+  /// (limahoya), de 45° o de 26°, de tejas o de tablas.
+  static const roofCorners = {
+    esquinaExtTablas: (outer: true, steep: false, tiles: false),
+    esquinaExtTejas: (outer: true, steep: false, tiles: true),
+    esquinaIntTablas: (outer: false, steep: false, tiles: false),
+    esquinaIntTejas: (outer: false, steep: false, tiles: true),
+    esquinaExt45Tablas: (outer: true, steep: true, tiles: false),
+    esquinaExt45Tejas: (outer: true, steep: true, tiles: true),
+    esquinaInt45Tablas: (outer: false, steep: true, tiles: false),
+    esquinaInt45Tejas: (outer: false, steep: true, tiles: true),
+  };
+
   // Etapa 2 (`construccion_v3.md` §2.1): faldones de 45°, cumbreras (la
   // celda del medio de un techo de fondo impar) y el hastial de 45°.
   static const faldon45Tablas = 'faldon45_tablas';
@@ -965,6 +1026,188 @@ abstract final class Pieces {
       layer: CellLayer.diagonal,
       categoryOverride: PieceCategory.walls,
     ),
+    // Etapa 2b de v3.
+    PieceDef(
+      esquinaExtTablas,
+      'Esquina exterior de tablas',
+      Snap.cell,
+      {'madera': 2, 'palo': 1},
+      layer: CellLayer.roof,
+      height: 0.3,
+      solid: false,
+      categoryOverride: PieceCategory.roofs,
+      walkOverride: WalkShape.roofOut,
+    ),
+    PieceDef(
+      esquinaExtTejas,
+      'Esquina exterior de tejas',
+      Snap.cell,
+      {'teja': 3, 'palo': 2},
+      layer: CellLayer.roof,
+      height: 0.3,
+      solid: false,
+      categoryOverride: PieceCategory.roofs,
+      walkOverride: WalkShape.roofOut,
+    ),
+    PieceDef(
+      esquinaIntTablas,
+      'Esquina interior de tablas',
+      Snap.cell,
+      {'madera': 2, 'palo': 1},
+      layer: CellLayer.roof,
+      height: 0.3,
+      solid: false,
+      categoryOverride: PieceCategory.roofs,
+      walkOverride: WalkShape.roofIn,
+    ),
+    PieceDef(
+      esquinaIntTejas,
+      'Esquina interior de tejas',
+      Snap.cell,
+      {'teja': 3, 'palo': 2},
+      layer: CellLayer.roof,
+      height: 0.3,
+      solid: false,
+      categoryOverride: PieceCategory.roofs,
+      walkOverride: WalkShape.roofIn,
+    ),
+    PieceDef(
+      esquinaExt45Tablas,
+      'Esquina exterior de tablas a 45°',
+      Snap.cell,
+      {'madera': 2, 'palo': 1},
+      layer: CellLayer.roof,
+      height: 0.5,
+      solid: false,
+      categoryOverride: PieceCategory.roofs,
+      walkOverride: WalkShape.roofOut45,
+    ),
+    PieceDef(
+      esquinaExt45Tejas,
+      'Esquina exterior de tejas a 45°',
+      Snap.cell,
+      {'teja': 3, 'palo': 2},
+      layer: CellLayer.roof,
+      height: 0.5,
+      solid: false,
+      categoryOverride: PieceCategory.roofs,
+      walkOverride: WalkShape.roofOut45,
+    ),
+    PieceDef(
+      esquinaInt45Tablas,
+      'Esquina interior de tablas a 45°',
+      Snap.cell,
+      {'madera': 2, 'palo': 1},
+      layer: CellLayer.roof,
+      height: 0.5,
+      solid: false,
+      categoryOverride: PieceCategory.roofs,
+      walkOverride: WalkShape.roofIn45,
+    ),
+    PieceDef(
+      esquinaInt45Tejas,
+      'Esquina interior de tejas a 45°',
+      Snap.cell,
+      {'teja': 3, 'palo': 2},
+      layer: CellLayer.roof,
+      height: 0.5,
+      solid: false,
+      categoryOverride: PieceCategory.roofs,
+      walkOverride: WalkShape.roofIn45,
+    ),
+    // La viga diagonal va en el borde, un nivel arriba de la pared: sube
+    // con el faldón de su celda, bajo las tablas (no choca: va arriba).
+    PieceDef(
+      vigaDiagonal,
+      'Viga diagonal',
+      Snap.edge,
+      {'madera': 1},
+      height: 0.24,
+      solid: false,
+      categoryOverride: PieceCategory.foundations,
+    ),
+    PieceDef(
+      vigaDiagonal45,
+      'Viga diagonal a 45°',
+      Snap.edge,
+      {'madera': 1},
+      height: 0.47,
+      solid: false,
+      categoryOverride: PieceCategory.foundations,
+    ),
+    PieceDef(paredTroncos, 'Pared de troncos', Snap.edge, {'madera': 4},
+        categoryOverride: PieceCategory.walls),
+    PieceDef(mediaParedTroncos, 'Media pared de troncos', Snap.edge,
+        {'madera': 2}, height: 0.21, categoryOverride: PieceCategory.walls),
+    PieceDef(hastialTroncos, 'Hastial de troncos', Snap.edge, {'madera': 5},
+        height: 0.64, categoryOverride: PieceCategory.walls),
+    PieceDef(
+      posteTroncos,
+      'Poste de tronco',
+      Snap.vertex,
+      {'madera': 2},
+      radius: 0.045,
+      categoryOverride: PieceCategory.foundations,
+    ),
+    PieceDef(
+      vigaTroncos,
+      'Viga de tronco',
+      Snap.edge,
+      {'madera': 2},
+      height: 0.06,
+      solid: false,
+      categoryOverride: PieceCategory.foundations,
+    ),
+    PieceDef(hastialSillar, 'Hastial de sillar', Snap.edge, {'sillar': 3},
+        height: 0.64, categoryOverride: PieceCategory.walls),
+    PieceDef(mediaParedAdobe, 'Media pared de adobe', Snap.edge,
+        {'adobe': 1}, height: 0.21, categoryOverride: PieceCategory.walls),
+    PieceDef(hastialAdobe, 'Hastial de adobe', Snap.edge, {'adobe': 3},
+        height: 0.64, categoryOverride: PieceCategory.walls),
+    PieceDef(marcoPuertaPiedra, 'Marco de puerta de piedra', Snap.edge, {
+      'piedra': 3,
+      'madera': 3,
+      'cuerda': 1,
+    }, categoryOverride: PieceCategory.openings, use: PieceUse.door),
+    PieceDef(marcoPuertaLadrillo, 'Marco de puerta de ladrillo', Snap.edge, {
+      'ladrillo': 3,
+      'madera': 3,
+      'cuerda': 1,
+    }, categoryOverride: PieceCategory.openings, use: PieceUse.door),
+    PieceDef(marcoPuertaAdobe, 'Marco de puerta de adobe', Snap.edge, {
+      'adobe': 2,
+      'madera': 3,
+      'cuerda': 1,
+    }, categoryOverride: PieceCategory.openings, use: PieceUse.door),
+    PieceDef(marcoPuertaSillar, 'Marco de puerta de sillar', Snap.edge, {
+      'sillar': 2,
+      'madera': 3,
+      'cuerda': 1,
+    }, categoryOverride: PieceCategory.openings, use: PieceUse.door),
+    PieceDef(marcoPuertaTroncos, 'Marco de puerta de troncos', Snap.edge, {
+      'madera': 6,
+      'cuerda': 1,
+    }, categoryOverride: PieceCategory.openings, use: PieceUse.door),
+    PieceDef(marcoVentanaPiedra, 'Marco de ventana de piedra', Snap.edge, {
+      'piedra': 3,
+      'vidrio': 1,
+    }, categoryOverride: PieceCategory.openings),
+    PieceDef(marcoVentanaLadrillo, 'Marco de ventana de ladrillo', Snap.edge, {
+      'ladrillo': 3,
+      'vidrio': 1,
+    }, categoryOverride: PieceCategory.openings),
+    PieceDef(marcoVentanaAdobe, 'Marco de ventana de adobe', Snap.edge, {
+      'adobe': 2,
+      'vidrio': 1,
+    }, categoryOverride: PieceCategory.openings),
+    PieceDef(marcoVentanaSillar, 'Marco de ventana de sillar', Snap.edge, {
+      'sillar': 2,
+      'vidrio': 1,
+    }, categoryOverride: PieceCategory.openings),
+    PieceDef(marcoVentanaTroncos, 'Marco de ventana de troncos', Snap.edge, {
+      'madera': 3,
+      'vidrio': 1,
+    }, categoryOverride: PieceCategory.openings),
   ];
 
   static final Map<String, PieceDef> _byId = {for (final p in all) p.id: p};

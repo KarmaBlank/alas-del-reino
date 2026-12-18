@@ -292,6 +292,67 @@ class PieceIconPainter extends CustomPainter {
             : const Color(0xFFB85F40);
         _rect(c, 10, 34, 54, 58, col);
         _poly(c, const [Offset(10, 34), Offset(54, 34), Offset(54, 6)], col);
+      // Etapa 2b de v3.
+      case _ when Pieces.roofCorners.containsKey(id):
+        final k = Pieces.roofCorners[id]!;
+        final col =
+            k.tiles ? const Color(0xFFAD4D33) : const Color(0xFFA87547);
+        final top = k.steep ? 8.0 : 18.0;
+        if (k.outer) {
+          _poly(c, [const Offset(6, 56), Offset(32, top),
+              const Offset(58, 56)], col);
+          _poly(c, [Offset(32, top), const Offset(58, 56),
+              const Offset(46, 56)], const Color(0x33000000));
+        } else {
+          _poly(c, [Offset(6, top), const Offset(32, 56), Offset(58, top),
+              const Offset(58, 56), const Offset(6, 56)], col);
+          _poly(c, [Offset(30, top + 6), const Offset(32, 56),
+              Offset(34, top + 6)], const Color(0x44000000));
+        }
+      case Pieces.vigaDiagonal || Pieces.vigaDiagonal45:
+        final y = id == Pieces.vigaDiagonal ? 24.0 : 8.0;
+        _poly(c, [const Offset(6, 50), Offset(54, y), Offset(58, y + 8),
+            const Offset(10, 58)], _woodDark);
+      case Pieces.paredTroncos ||
+            Pieces.mediaParedTroncos ||
+            Pieces.hastialTroncos ||
+            Pieces.marcoPuertaTroncos ||
+            Pieces.marcoVentanaTroncos:
+        final t = id == Pieces.mediaParedTroncos ? 34.0 : 10.0;
+        for (var y = t; y < 56; y += 8) {
+          _rect(c, 4, y, 60, y + 7, _wood);
+          _dot(c, Offset(6, y + 3.5), 3.5, _woodDark);
+          _dot(c, Offset(58, y + 3.5), 3.5, _woodDark);
+        }
+        if (id == Pieces.hastialTroncos) {
+          _poly(c, const [Offset(6, 10), Offset(58, 10), Offset(58, 0)],
+              _wood);
+        }
+        _frameIcon(c, id);
+      case Pieces.posteTroncos:
+        _rect(c, 25, 6, 39, 58, _wood);
+        _dot(c, const Offset(32, 8), 7, _woodDark);
+      case Pieces.vigaTroncos:
+        _rect(c, 4, 26, 60, 38, _wood);
+        _dot(c, const Offset(6, 32), 6, _woodDark);
+        _dot(c, const Offset(58, 32), 6, _woodDark);
+      case Pieces.hastialSillar || Pieces.hastialAdobe:
+        final col = id == Pieces.hastialSillar
+            ? const Color(0xFFCCC2AB)
+            : const Color(0xFFD4AB78);
+        _rect(c, 10, 30, 54, 58, col);
+        _poly(c, const [Offset(10, 30), Offset(54, 30), Offset(54, 12)], col);
+      case Pieces.mediaParedAdobe:
+        _rect(c, 6, 34, 58, 58, const Color(0xFFD4AB78));
+      case _ when Pieces.frames.containsKey(id):
+        final col = switch (Pieces.frames[id]!.wall) {
+          Pieces.paredLadrillo => const Color(0xFFB85F40),
+          Pieces.paredAdobe => const Color(0xFFD4AB78),
+          Pieces.paredSillar => const Color(0xFFCCC2AB),
+          _ => _stone,
+        };
+        _rect(c, 6, 6, 58, 58, col);
+        _frameIcon(c, id);
       case Pieces.altar:
         _rect(c, 18, 26, 46, 54, _stone);
         _poly(c, const [Offset(32, 6), Offset(40, 18), Offset(32, 26),
@@ -299,6 +360,15 @@ class PieceIconPainter extends CustomPainter {
       default:
         _dot(c, const Offset(32, 32), 14, _stone);
     }
+  }
+
+  /// El hueco de un marco (2b) sobre su pared: puerta o ventana.
+  static void _frameIcon(Canvas c, String id) {
+    final f = Pieces.frames[id];
+    if (f == null) return;
+    _rect(c, 20, f.door ? 16 : 18, 44, f.door ? 58 : 42, _woodDark);
+    _rect(c, 23, f.door ? 19 : 21, 41, f.door ? 58 : 39,
+        f.door ? _wood : const Color(0xFF9FD8E8));
   }
 
   @override

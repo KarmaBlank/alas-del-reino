@@ -29,6 +29,24 @@ enum WalkShape {
   /// Faldón de 45° (`construccion_v3.md` §2.1): como [roof], pero sube
   /// 0,47 (modelo) en vez de 0,24.
   roof45,
+
+  /// Esquina exterior de techo (limatesa, 2b): alero en −z y en −x, sube
+  /// hacia la esquina +x +z; el alto es el del faldón por el lado que
+  /// menos sube.
+  roofOut,
+
+  /// Esquina interior (limahoya, 2b): baja solo en la esquina −x −z; el
+  /// alto es el del faldón por el lado que más sube.
+  roofIn,
+  roofOut45,
+  roofIn45;
+
+  /// Faldones y esquinas de techo.
+  bool get isRoof => index >= roof.index && this != ladder;
+
+  /// Lo que sube (modelo): 0,24 a 26°, 0,47 a 45°.
+  double get roofRise =>
+      this == roof45 || this == roofOut45 || this == roofIn45 ? 0.47 : 0.24;
 }
 
 /// Una pieza que se pisa, en el plano de su base: punto (x, z), alto de
@@ -54,7 +72,7 @@ class WalkSurfaces {
     for (final p in pieces) {
       if (p.shape == WalkShape.none) continue;
       // Caja que ocupa en el plano (girada): se anota en todas sus celdas.
-      final r = p.shape == WalkShape.roof || p.shape == WalkShape.roof45
+      final r = p.shape.isRoof
           ? _c * 0.75
           : _c * 0.72;
       final i0 = ((p.x - r) / _c).floor(), i1 = ((p.x + r) / _c).floor();
@@ -126,12 +144,26 @@ class WalkSurfaces {
         // Como el faldón de `PieceMeshes._roof`: alero en −z con 0,07 u de
         // vuelo, caballete en +z.
         const over = 0.07 * _k;
-        final rise = (p.shape == WalkShape.roof45 ? 0.47 : 0.24) * _k;
+        final rise = p.shape.roofRise * _k;
         if (lx.abs() > half + 0.02 * _k || lz > half || lz < -half - over) {
           return null;
         }
         final k = (lz + half + over) / (_c + over);
         return p.h + level + (-0.02 + 0.03) * _k + rise * k;
+      case WalkShape.roofOut ||
+            WalkShape.roofOut45 ||
+            WalkShape.roofIn ||
+            WalkShape.roofIn45:
+        // Dos faldones que se cruzan en la diagonal (`_v3RoofCorner`).
+        const over = 0.07 * _k;
+        final outer =
+            p.shape == WalkShape.roofOut || p.shape == WalkShape.roofOut45;
+        final lo = outer ? -half - over : -half;
+        if (lx > half || lz > half || lx < lo || lz < lo) return null;
+        final kx = (lx + half + over) / (_c + over);
+        final kz = (lz + half + over) / (_c + over);
+        final k = outer ? math.min(kx, kz) : math.max(kx, kz);
+        return p.h + level + (-0.02 + 0.03) * _k + p.shape.roofRise * _k * k;
     }
   }
 
@@ -166,7 +198,7 @@ class WalkSurfaces {
       if (t == null) continue;
       // La cara de abajo: el pie de la pieza; la del techo, bajo el faldón.
       final under =
-          p.shape == WalkShape.roof || p.shape == WalkShape.roof45
+          p.shape.isRoof
               ? t - 0.09 * _k
               : p.h;
       if (under <= feet + 0.05) continue;

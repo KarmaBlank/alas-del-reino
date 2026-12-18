@@ -355,7 +355,7 @@ class _Node {
     final square = kind == 'c' && d.layer != CellLayer.diagonal;
     return _Node(p.id, bottom, top, flat, BuildSupport.cantilever(d), points,
         grounded,
-        beam: d.id == Pieces.vigaMadera,
+        beam: d.id == Pieces.vigaMadera || d.id == Pieces.vigaTroncos,
         fill: BuildSupport.isFill(d.id),
         column: square ? key(i, j, 0) : null);
   }

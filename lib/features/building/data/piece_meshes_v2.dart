@@ -183,6 +183,45 @@ bool _buildV2(MeshBuilder b, String id) {
       _v2BrickWall(b, -_half, _half, 0, _h2);
       _v2WallSkirt(b, _mortar * 0.8);
       _v3GableTri(b, v3Rise45 - 0.05, _brick, SurfaceMark.stone);
+    // Etapa 2b (`construccion_v3.md` §2.1, §2.2).
+    case _ when Pieces.roofCorners.containsKey(id):
+      final k = Pieces.roofCorners[id]!;
+      _v3RoofCorner(b, k.steep ? v3Rise45 : v3Rise26,
+          outer: k.outer, tiles: k.tiles);
+    case Pieces.vigaDiagonal:
+      _v3Rafter(b, v3Rise26);
+    case Pieces.vigaDiagonal45:
+      _v3Rafter(b, v3Rise45);
+    case Pieces.paredTroncos:
+      _v3LogWall(b, 0, _h2);
+    case Pieces.mediaParedTroncos:
+      _v3LogWall(b, 0, _h2 / 2);
+    case Pieces.hastialTroncos:
+      _v3LogWall(b, 0, _h2);
+      _v3LogGable(b);
+    case Pieces.posteTroncos:
+      PieceMeshes._post(b, 0, 0, _h2, w: 0.042, color: _v3LogColor(7));
+    case Pieces.vigaTroncos:
+      PieceMeshes._rough(
+        b,
+        Vector3(-_half - 0.02, -0.06, -0.034),
+        Vector3(_half + 0.02, 0, 0.034),
+        _v3LogColor(3),
+        SurfaceMark.bark,
+        971,
+        jitter: 0.08,
+      );
+    case Pieces.hastialSillar:
+      _v2AshlarWall(b, 0, _h2);
+      _v2Gable(b, _ashlar, SurfaceMark.stone);
+    case Pieces.mediaParedAdobe:
+      _v2AdobeWall(b, -_half, _half, 0, _h2 / 2);
+    case Pieces.hastialAdobe:
+      _v2AdobeWall(b, -_half, _half, 0, _h2);
+      _v2Gable(b, _adobe, SurfaceMark.plain);
+    case _ when Pieces.frames.containsKey(id):
+      PieceMeshes._appendTransformed(
+          b, WallHoleMeshes.frameModel(id), Matrix4.identity());
     default:
       return false;
   }
@@ -1836,4 +1875,135 @@ MeshArrays _lodOf(MeshArrays full, WalkShape walk) {
     PieceMeshes.box(b, lo, hi, col, m);
   }
   return b.build();
+}
+
+
+// ── Etapa 2b: esquinas de techo, vigas diagonales y troncos ──────────
+
+/// Esquina de techo de [rise] (`construccion_v3.md` §2.1): dos faldones
+/// que se cruzan en la diagonal de la celda. Exterior ([outer], limatesa):
+/// alero en −z y en −x, sube hacia la esquina +x +z, y cada faldón ocupa
+/// su triángulo. Interior (limahoya): baja solo en la esquina −x −z. Los
+/// dos con la pendiente de `_v3Slope`, así empalman con los faldones
+/// vecinos.
+void _v3RoofCorner(MeshBuilder b, double rise,
+    {required bool outer, required bool tiles}) {
+  final y = _v3Slope(rise);
+  const c0 = -_half - _v3Over;
+  final lo = outer ? c0 : -_half;
+  const rows = 5, n = 4, gap = 0.004;
+  for (final alongZ in [true, false]) {
+    for (var l = 0; l < rows; l++) {
+      final sa = lo + (_half - lo) * l / rows - (l == 0 ? 0 : 0.012);
+      final sb = lo + (_half - lo) * (l + 1) / rows;
+      // Lo que cubre de través en cada borde de la hilera: el exterior,
+      // de la diagonal al fondo; el interior, del borde a la diagonal.
+      double w0(double s) => outer ? math.min(s, _half - gap) : lo;
+      double w1(double s) => outer ? _half : math.max(s, lo + gap);
+      for (var k = 0; k < n; k++) {
+        double at(double s, double t) => w0(s) + (w1(s) - w0(s)) * t;
+        final ta = k / n, tb = (k + 1) / n - 0.01;
+        final lift = tiles ? 0.014 * (rows - l) / rows + 0.008 : 0.0;
+        Vector3 v(double s, double w, double up) =>
+            alongZ ? Vector3(w, y(s) + up, s) : Vector3(s, y(s) + up, w);
+        final q = [
+          v(sa, at(sa, ta), lift),
+          v(sa, at(sa, tb), lift),
+          v(sb, at(sb, tb), 0),
+          v(sb, at(sb, ta), 0),
+        ];
+        final col = tiles
+            ? _tile * (0.88 + 0.16 * _v2Hash(l * n + k + (alongZ ? 0 : 50), 65))
+            : PieceMeshes._plankTint(130 + l * n + k + (alongZ ? 0 : 40));
+        PieceMeshes._slab(b, q, tiles ? 0.018 : 0.022, col);
+      }
+    }
+  }
+  // La lima: una tira a lo largo de la diagonal.
+  const w = 0.02;
+  final a = Vector3(lo, y(lo) + 0.03, lo), z = Vector3(_half, y(_half) + 0.03, _half);
+  final side = Vector3(w, 0, -w);
+  PieceMeshes._slab(
+    b,
+    [a - side, a + side, z + side, z - side],
+    0.03,
+    tiles ? _tile * 0.78 : PieceMeshes._woodDark,
+  );
+}
+
+/// Viga diagonal: va en el borde un nivel arriba de la pared y sube como
+/// el faldón de [rise] a lo largo de su x (de −x, el alero, a +x), justo
+/// bajo sus tablas.
+void _v3Rafter(MeshBuilder b, double rise) {
+  const t = 0.022, x0 = -_half - _v3Over, x1 = _half;
+  final slope = _v3Slope(rise);
+  // El faldón está un nivel abajo (sobre la pared): aquí, −_h2.
+  double y(double x) => slope(x) - _h2 - 0.022;
+  PieceMeshes._slab(
+    b,
+    [
+      Vector3(x0, y(x0), -t),
+      Vector3(x1, y(x1), -t),
+      Vector3(x1, y(x1), t),
+      Vector3(x0, y(x0), t),
+    ],
+    0.048,
+    PieceMeshes._woodDark * 1.05,
+  );
+}
+
+/// El color de un tronco (madera con corteza, un poco distinto cada uno).
+Vector3 _v3LogColor(int k) =>
+    (PieceMeshes._wood * 0.7 + PieceMeshes._woodDark * 0.3) *
+    (0.88 + 0.16 * _v2Hash(k, 91));
+
+/// Pared de troncos apilados de [y0] a [y1]: troncos desbastados que
+/// asoman en las puntas (el cruce de las esquinas), con barro entre
+/// ellos.
+void _v3LogWall(MeshBuilder b, double y0, double y1) {
+  const r = 0.034;
+  PieceMeshes.box(
+    b,
+    Vector3(-_half, y0, -0.014),
+    Vector3(_half, y1, 0.014),
+    _adobe * 0.85,
+    SurfaceMark.plain,
+  );
+  final rows = math.max(1, ((y1 - y0) / (2 * r)).round());
+  final dy = (y1 - y0) / rows;
+  for (var k = 0; k < rows; k++) {
+    // Uno sí y otro no asoma de un lado (se trenzan en la esquina).
+    final out = k.isEven ? 0.03 : 0.012;
+    PieceMeshes._rough(
+      b,
+      Vector3(-_half - (k.isEven ? out : 0.012), y0 + k * dy + 0.002, -r),
+      Vector3(_half + (k.isEven ? 0.012 : out), y0 + (k + 1) * dy, r),
+      _v3LogColor(k),
+      SurfaceMark.bark,
+      980 + k,
+      jitter: 0.09,
+    );
+  }
+  _v2WallSkirt(b, PieceMeshes._woodDark);
+}
+
+/// El triángulo de un hastial de troncos (sube 0,22 de −x a +x, como
+/// `_v2Gable`): troncos cada vez más cortos.
+void _v3LogGable(MeshBuilder b) {
+  const rise = 0.22, rows = 4, r = 0.03;
+  const dy = rise / rows;
+  for (var k = 0; k < rows; k++) {
+    final ya = _h2 + k * dy, yb = ya + dy;
+    // Donde el borde del triángulo corta la hilera (por arriba).
+    final x = -_half + (k + 0.6) * dy / rise * _c2;
+    PieceMeshes._rough(
+      b,
+      Vector3(x, ya + 0.002, -r),
+      Vector3(_half + 0.012, yb, r),
+      _v3LogColor(10 + k),
+      SurfaceMark.bark,
+      990 + k,
+      jitter: 0.09,
+    );
+  }
 }

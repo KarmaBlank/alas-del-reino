@@ -216,6 +216,7 @@ class _ObraProbeRun {
     'v3_techo45',
     'v3_ventanas',
     'v3_copia',
+    'v3_kit',
     'v3_aldea',
   ];
   static final _v3Plans = [
@@ -225,6 +226,8 @@ class _ObraProbeRun {
     ObraProbe.holedWalls,
     // v3_copia: lo que se copie de v3_ventanas (etapa 4, §7).
     ObraProbe.holedWalls,
+    // v3_kit: la cabaña de troncos y una pared de cada material (2b).
+    ObraProbe.kitCabin,
     // v3_aldea: no arma nada; mira una casa de aldea con cimiento.
     ObraProbe.holedWalls,
   ];
@@ -239,7 +242,7 @@ class _ObraProbeRun {
   /// afuera: ahí se levanta el plano [k].
   void _v3Start(int k) {
     _v3 = k;
-    if (k == 5) {
+    if (k == 6) {
       _v3Folk();
       return;
     }
@@ -258,7 +261,8 @@ class _ObraProbeRun {
       1 => left,
       2 => -left,
       3 => (-left - ahead)..normalize(),
-      _ => (left - ahead)..normalize(),
+      4 => (left - ahead)..normalize(),
+      _ => (left + ahead)..normalize(),
     };
     final spot = b.center + away * (k >= 3 ? 16.0 : 13.0);
     final d = spot.normalized();
@@ -305,7 +309,7 @@ class _ObraProbeRun {
       _v3Lines.add('FALLA v3_aldea: no hay casas de aldea con cimiento de '
           'celda cerca (${houses.length} casas miradas)');
       _write('v3.txt', '${_v3Lines.join('\n')}\n');
-      _finish();
+      _v3 + 1 < _v3Views.length ? _v3Start(_v3 + 1) : _finish();
       return;
     }
     final f = hs.frame;
@@ -581,6 +585,30 @@ class _ObraProbeRun {
           '${WallHoles.why(stone.type, before | 0xF0)}'
           '${kept ? ', el anfitrión no la abre' : ', ¡se abrió!'}');
     }
+    if (_v3 == 5) {
+      // El kit de 2b: lo que se armó de cada pieza nueva.
+      int count(bool Function(String t) f) =>
+          made.where((p) => f(p.type)).length;
+      final corners = count(Pieces.roofCorners.containsKey);
+      final doors = count((t) => Pieces.frames[t]?.door ?? false);
+      final windows = count((t) => !(Pieces.frames[t]?.door ?? true));
+      const kinds = {
+        Pieces.pared,
+        Pieces.paredTroncos,
+        Pieces.paredPiedra,
+        Pieces.paredSillar,
+        Pieces.paredLadrillo,
+        Pieces.paredAdobe,
+      };
+      final walls = {
+        for (final p in made)
+          if (kinds.contains(p.type)) p.type,
+      }.length;
+      final ok = corners == 4 && doors == 1 && windows == 2 && walls == 6;
+      _v3Lines.add('  ${ok ? 'BIEN' : 'FALLA'} kit 2b: $corners esquinas de '
+          'techo, $doors marco de puerta, $windows de ventana; $walls '
+          'materiales en la fila');
+    }
     if (_v3 == 0) {
       // Cuánto baja cada pilar hasta el terreno (en la ladera, distinto).
       final gaps = [
@@ -658,6 +686,9 @@ class _ObraProbeRun {
     } else if (_v3 == 2) {
       // Arriba: el techo de 45°, la cumbrera, un hastial y las diagonales.
       _v3Aim(f, cx, cz, floor + 1.0, 5.4, 2.4, prefer);
+    } else if (_v3 == 5) {
+      // De frente: la fila de materiales y, atrás, la cabaña con su techo.
+      _v3Aim(f, cx, cz, floor + 0.6, 6.5, 2.2, -math.pi / 2);
     } else if (_v3 >= 3) {
       // De frente a las paredes (del lado de los pisos), un poco arriba.
       _v3Aim(f, cx, cz, floor + 0.45, 4.2, 0.8, -math.pi / 2);

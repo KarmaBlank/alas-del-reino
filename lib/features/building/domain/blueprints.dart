@@ -332,7 +332,16 @@ class PlanSeat {
   /// Una puerta más alta que esto sobre el suelo de afuera lleva escalón.
   static const doorStep = 0.15;
 
-  static const _doors = {Pieces.puerta, Pieces.puertaRedonda, Pieces.arco};
+  static const _doors = {
+    Pieces.puerta,
+    Pieces.puertaRedonda,
+    Pieces.arco,
+    Pieces.marcoPuertaPiedra,
+    Pieces.marcoPuertaLadrillo,
+    Pieces.marcoPuertaAdobe,
+    Pieces.marcoPuertaSillar,
+    Pieces.marcoPuertaTroncos,
+  };
 
   /// El terreno como lo ve el apoyo de un plano asentado en el nivel
   /// [level] (`construccion_v3.md` §4): donde el asiento podría poner

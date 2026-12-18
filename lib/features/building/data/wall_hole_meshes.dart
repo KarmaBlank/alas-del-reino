@@ -28,6 +28,51 @@ abstract final class WallHoleMeshes {
     return MeshArrays(pos, m.normals, m.colors, m.uvs, m.indices);
   }
 
+  /// El hueco de un marco de puerta (columnas 1–2, filas 0–2): justo la
+  /// hoja de la puerta de madera (`PieceMeshes.doorOpen`).
+  static final int doorMask = WallHoles.bit(0, 1) |
+      WallHoles.bit(0, 2) |
+      WallHoles.bit(1, 1) |
+      WallHoles.bit(1, 2) |
+      WallHoles.bit(2, 1) |
+      WallHoles.bit(2, 2);
+
+  /// El de un marco de ventana (½ × ½, columnas 1–2, filas 1–2), con
+  /// vidrio.
+  static final int windowMask = (WallHoles.bit(1, 1) |
+          WallHoles.bit(1, 2) |
+          WallHoles.bit(2, 1) |
+          WallHoles.bit(2, 2)) *
+      0x10001;
+
+  /// Un marco de puerta o de ventana (2b, `Pieces.frames`): la pared de
+  /// su material con el hueco y un marco más grueso que el automático
+  /// (jambas, dintel y, en la ventana, alféizar), que asoma de la pared.
+  static MeshArrays frameModel(String id) {
+    final f = Pieces.frames[id]!;
+    final b = MeshBuilder();
+    final wall = model(f.wall, f.door ? doorMask : windowMask);
+    PieceMeshes.appendMesh(b, wall);
+    final wood = f.wall == Pieces.paredTroncos || f.wall == Pieces.paredAdobe;
+    final col = wood ? Vector3(0.42, 0.28, 0.17) : Vector3(0.7, 0.68, 0.62);
+    final mark = wood ? SurfaceMark.bark : SurfaceMark.stone;
+    const x = WallHoles.cellW, top = 3 * WallHoles.cellH;
+    const j = 0.024, z = 0.05;
+    final bottom = f.door ? 0.0 : WallHoles.cellH;
+    for (final s in [-1.0, 1.0]) {
+      final a = s * x, c = s * (x + j);
+      PieceMeshes.box(b, Vector3(math.min(a, c), bottom, -z),
+          Vector3(math.max(a, c), top, z), col, mark);
+    }
+    PieceMeshes.box(b, Vector3(-x - j - 0.01, top, -z - 0.004),
+        Vector3(x + j + 0.01, top + 0.03, z + 0.004), col * 0.92, mark);
+    if (!f.door) {
+      PieceMeshes.box(b, Vector3(-x - j - 0.006, bottom - 0.018, -z - 0.01),
+          Vector3(x + j + 0.006, bottom, z + 0.01), col * 0.95, mark);
+    }
+    return b.build();
+  }
+
   /// En unidades de modelo.
   static MeshArrays model(String type, int mask) {
     // El pilar a la medida del terreno (§2.1 v3).
@@ -87,7 +132,10 @@ abstract final class WallHoleMeshes {
     // El marco: en cada borde entre un hueco y un cuadro con material.
     final wood = type == Pieces.pared ||
         type == Pieces.mediaPared ||
-        type == Pieces.paredAdobe;
+        type == Pieces.paredAdobe ||
+        type == Pieces.mediaParedAdobe ||
+        type == Pieces.paredTroncos ||
+        type == Pieces.mediaParedTroncos;
     final side = wood ? Vector3(0.45, 0.3, 0.18) : Vector3(0.6, 0.58, 0.54);
     final lintel = wood ? Vector3(0.4, 0.27, 0.16) : Vector3(0.68, 0.66, 0.6);
     final mark = wood ? SurfaceMark.bark : SurfaceMark.stone;

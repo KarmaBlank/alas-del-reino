@@ -311,6 +311,68 @@ abstract final class ObraProbe {
     return Blueprint('v3_techo45', 'Casa con techo a 45°', 5, 3, ps);
   }();
 
+  /// v3 etapa 2b (`construccion_v3.md` §2.1, §2.2): adelante, una pared de
+  /// cada material en fila sobre pisos (madera, troncos, piedra, sillar,
+  /// ladrillo, adobe); atrás, una cabaña de troncos de 4 × 2 con marco de
+  /// puerta y de ventana y techo de tejas a cuatro aguas (faldones y las
+  /// cuatro esquinas exteriores).
+  static final Blueprint kitCabin = () {
+    const e = 0.0, s = math.pi, w = math.pi / 2;
+    final ps = <PlanPiece>[
+      for (final (i, t) in const [
+        Pieces.pared,
+        Pieces.paredTroncos,
+        Pieces.paredPiedra,
+        Pieces.paredSillar,
+        Pieces.paredLadrillo,
+        Pieces.paredAdobe,
+      ].indexed) ...[
+        (type: Pieces.suelo, x: (i + 0.5) * c, z: 0.5 * c, h: 0.0, yaw: 0.0),
+        (type: t, x: (i + 0.5) * c, z: c, h: 0.0, yaw: 0.0),
+      ],
+      // La cabaña: celdas i 1..4, j 3..4.
+      for (var i = 1; i <= 4; i++)
+        for (var j = 3; j <= 4; j++)
+          (type: Pieces.suelo, x: (i + 0.5) * c, z: (j + 0.5) * c, h: 0.0,
+              yaw: 0.0),
+      for (var i = 1; i <= 4; i++) ...[
+        (
+          type: switch (i) {
+            2 => Pieces.marcoPuertaTroncos,
+            3 => Pieces.marcoVentanaTroncos,
+            _ => Pieces.paredTroncos,
+          },
+          x: (i + 0.5) * c,
+          z: 3 * c,
+          h: 0.0,
+          yaw: 0.0,
+        ),
+        (
+          type: i == 2 ? Pieces.marcoVentanaTroncos : Pieces.paredTroncos,
+          x: (i + 0.5) * c,
+          z: 5 * c,
+          h: 0.0,
+          yaw: 0.0,
+        ),
+      ],
+      for (final x in [1 * c, 5 * c])
+        for (var j = 3; j <= 4; j++)
+          (type: Pieces.paredTroncos, x: x, z: (j + 0.5) * c, h: 0.0, yaw: w),
+      // El techo: faldones al medio y las esquinas en las puntas.
+      for (var i = 2; i <= 3; i++) ...[
+        (type: Pieces.techoTejas, x: (i + 0.5) * c, z: 3.5 * c, h: 0.0,
+            yaw: e),
+        (type: Pieces.techoTejas, x: (i + 0.5) * c, z: 4.5 * c, h: 0.0,
+            yaw: s),
+      ],
+      (type: Pieces.esquinaExtTejas, x: 1.5 * c, z: 3.5 * c, h: 0.0, yaw: e),
+      (type: Pieces.esquinaExtTejas, x: 4.5 * c, z: 3.5 * c, h: 0.0, yaw: w),
+      (type: Pieces.esquinaExtTejas, x: 4.5 * c, z: 4.5 * c, h: 0.0, yaw: s),
+      (type: Pieces.esquinaExtTejas, x: 1.5 * c, z: 4.5 * c, h: 0.0, yaw: -w),
+    ];
+    return Blueprint('v3_kit', 'Cabaña de troncos y materiales', 6, 5, ps);
+  }();
+
   /// v3 etapa 3 (`construccion_v3.md` §5): una pared de cada material en
   /// fila (en z = c), con pisos delante; [holeMasks] dice qué huecos le
   /// abre la prueba a cada una.

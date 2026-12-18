@@ -6,6 +6,7 @@ import 'package:vector_math/vector_math.dart';
 import '../../scenery/data/mesh_arrays.dart';
 import '../domain/base_grid.dart';
 import '../domain/pieces.dart';
+import 'wall_hole_meshes.dart';
 
 part 'piece_meshes_stations.dart';
 part 'piece_meshes_v2.dart';
@@ -1246,6 +1247,10 @@ abstract final class PieceMeshes {
       }
     }
   }
+
+  /// Copia [m] tal cual en [b] (los marcos de 2b, en `WallHoleMeshes`).
+  static void appendMesh(MeshBuilder b, MeshArrays m) =>
+      _appendTransformed(b, m, Matrix4.identity());
 
   static void _appendTransformed(MeshBuilder b, MeshArrays m, Matrix4 t) {
     final rot = t.getRotation();

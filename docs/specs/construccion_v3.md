@@ -404,7 +404,8 @@ modo agrega la **selección**:
 
 - Draw calls: una por (malla distinta visible) y por capa de cerca o de
   lejos, como hoy (un tipo sin instancias sale de la escena). El tope del
-  catálogo que vigila `rules_test.dart` sube de 72 a 96 tipos. Meta de una obra de 2 000 piezas: ≤ 60 mallas
+  catálogo que vigila `rules_test.dart` sube de 72 a 96 tipos (y a 128
+  con la etapa 2b). Meta de una obra de 2 000 piezas: ≤ 60 mallas
   distintas, < 1 ms de CPU de la obra por cuadro.
 - Memoria: el caché de mallas por clave tiene tope (§5); al cambiar de
   mundo se suelta. Ninguna malla se arma por pieza colocada. Se mide con
@@ -554,10 +555,40 @@ FPS y memoria medidos, commit en la rama `obra-v3`.
      apoya en sus dos esquinas y choca a lo largo. Foto: `v3_techo45` de
      `--prueba-obra` (casa de 3 × 3 con el techo de tejas a 45°, la
      cumbrera, los hastiales y dos paredes diagonales al lado).
-   - **2b:** esquinas de techo (interior y exterior), marcos de puerta y
-     ventana como piezas, vigas diagonales; troncos, sillar y adobe en el
-     kit. Foto: una cabaña de madera hecha a mano y una pared de cada
-     material.
+   - **2b (hecho, 2026-12-17):**
+     - **Esquinas de techo** exterior (limatesa) e interior (limahoya),
+       a 26° y 45°, de tejas y de tablas (8 piezas, capa de techo).
+       Son dos faldones que se cruzan en la diagonal de la celda, con la
+       pendiente de los faldones (empalman con los vecinos) y una tira
+       en la lima. La exterior tiene alero en −z y −x y sube hacia +x +z;
+       la interior baja solo en la esquina −x −z. Se pisan con
+       `WalkShape.roofOut`/`roofIn` (y sus de 45°): el alto del faldón
+       por el lado que menos o más sube. R las gira como a un faldón.
+     - **Vigas diagonales** de 26° y 45° (madera): van en el borde un
+       nivel arriba de la pared (no chocan con ella en la casilla) y
+       suben como el faldón de su celda, justo bajo sus tablas. No chocan
+       con el viajero.
+     - **Marcos de puerta y de ventana** de piedra, ladrillo, adobe,
+       sillar y troncos (10 piezas, pestaña de puertas y ventanas): la
+       pared de su material con el hueco (`WallHoleMeshes.doorMask`,
+       columnas 1–2 y filas 0–2, o `windowMask`, ½ × ½ con vidrio) y
+       un marco más grueso que el automático (jambas, dintel, alféizar).
+       El de puerta abre y cierra con la hoja de madera de siempre (está
+       en `PieceRecords.leafIds`), choca como la puerta y el asiento le
+       pone escalón. Cuestan lo de la pared y 3 madera + 1 cuerda (la
+       puerta), o 1 vidrio.
+     - **Troncos:** pared, media pared, hastial (troncos desbastados que
+       asoman en las puntas, con barro entre ellos), poste y viga (la
+       viga sostiene un piso como la de madera). Cuestan madera. La pared
+       y la media pared de troncos se abren (§5).
+     - **Sillar y adobe:** hastial de sillar, media pared y hastial de
+       adobe (la media de adobe se abre).
+     - Foto: vista `v3_kit` de `--prueba-obra`: adelante, una pared de
+       cada material (madera, troncos, piedra, sillar, ladrillo, adobe)
+       sobre pisos; atrás, una cabaña de troncos de 4 × 2 con marco de
+       puerta y dos de ventana y techo de tejas a cuatro aguas con sus
+       cuatro esquinas exteriores. `v3.txt` anota cuántas esquinas,
+       marcos y materiales se armaron.
 3. **Paredes editables.** Rejilla 4 × 4, clic medio / X, marcos
    automáticos, vidrio, caché de variantes. Foto: una pared con ventanas
    abiertas a mano. **Hecha (2026-12-17)**; ver «Cómo quedó» en §5.
