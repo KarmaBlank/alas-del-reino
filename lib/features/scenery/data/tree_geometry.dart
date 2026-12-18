@@ -1177,3 +1177,168 @@ List<CrownMass> crownMasses(Skeleton sk, {int target = 7, int most = 8}) {
       }(),
   ];
 }
+
+// --- Copa facetada (§3.16 de vegetacion_matematica.md) --------------------
+
+/// Copa facetada del árbol de hoja (§3.16, borrador; el dueño,
+/// 2026-12-18: «formas simples, sin dibujos»): la madera del roble de
+/// planos (el mismo esqueleto: la tala corta el mismo tronco) y, en cada
+/// masa de la copa, un racimo de **piezas facetadas** (icosaedros bajos,
+/// aplanados y abollados) sin textura ni recorte alfa:
+///
+/// - las piezas cubren la mitad de afuera de la masa y dejan huecos entre
+///   masas (se ven el tronco y las ramas); una pieza oscura adentro tapa
+///   el cielo;
+/// - luz de la familia del arbusto (§24.3): normal de la cara mezclada con
+///   la de su masa y la de la copa (facetas a la vista, luz que envuelve);
+/// - color liso por pieza, de [dark] a [light] por altura y por cuánto da
+///   afuera, más oscuro abajo y adentro;
+/// - marca de hojas con el uv en el centro (el shader no recorta nada y
+///   las mece como hojas).
+///
+/// LOD1: una pieza por masa (más grande) y la madera de lejos.
+TreeMesh buildFacetTree(int seed,
+    {SkeletonParams? params,
+    Vector3? dark,
+    Vector3? light,
+    int piecesPerMass = 9,
+    double pieceSize = 0.5,
+    double flatten = 0.72,
+    int wood0 = 170,
+    int wood1 = 60}) {
+  final s = params ?? SkeletonParams.oakCards;
+  final sk = growSkeleton(s, seed);
+  final center = s.crownCenter, radii = s.crownRadii;
+  final masses = crownMasses(sk);
+  // Cada rama madre se dibuja hasta entrar en su masa (como el roble de
+  // planos): entre racimo y racimo se ve la rama que lo lleva.
+  final nodes = sk.nodes;
+  final reach = <int>{};
+  for (final m in masses) {
+    var i = m.branch;
+    for (var j = i; j >= 0; j = nodes[j].parent) {
+      reach.add(j);
+    }
+    while (nodes[i].children.isNotEmpty &&
+        nodes[i].p.distanceTo(m.center) > m.radius * 0.6) {
+      var next = nodes[i].children.first;
+      for (final c in nodes[i].children) {
+        if (nodes[c].p.distanceTo(m.center) <
+            nodes[next].p.distanceTo(m.center)) {
+          next = c;
+        }
+      }
+      i = next;
+      reach.add(i);
+    }
+  }
+  final lo = dark ?? Vector3(0.03, 0.16, 0.06);
+  final hi = light ?? Vector3(0.36, 0.74, 0.2);
+  final (cu, cv) = leafUv(0, 0, LeafShape.cluster, 0);
+
+  Vector3 crownNormal(Vector3 p) {
+    final q = Vector3((p.x - center.x) / (radii.x * radii.x),
+        (p.y - center.y) / (radii.y * radii.y),
+        (p.z - center.z) / (radii.z * radii.z));
+    return q.length2 > 1e-12 ? q.normalized() : Vector3(0, 1, 0);
+  }
+
+  // Una pieza: icosaedro de radio [r] en [at], aplanado y abollado, con
+  // cada cara de su color y su normal (facetas a la vista).
+  void piece(MeshBuilder b, math.Random rng, Vector3 at, double r,
+      Vector3 massC, double massR, double tone, {double shade = 1}) {
+    final verts = _icosahedron();
+    final yaw = rng.nextDouble() * 2 * math.pi;
+    final rot = Matrix3.rotationY(yaw);
+    final pts = [
+      for (final v in verts)
+        () {
+          final w = 0.86 + 0.28 * rng.nextDouble();
+          final q = rot * Vector3(v.x * w, v.y * w * flatten, v.z * w);
+          return at + q * r;
+        }(),
+    ];
+    for (final (i, j, k) in _icoFaces) {
+      final a = pts[i], bb = pts[j], c = pts[k];
+      final mid = (a + bb + c) / 3.0;
+      var face = (bb - a).cross(c - a);
+      if (face.length2 < 1e-12) continue;
+      face.normalize();
+      if (face.dot(mid - at) < 0) face = -face;
+      final mass = (mid - massC).length2 > 1e-12
+          ? (mid - massC).normalized()
+          : Vector3(0, 1, 0);
+      final n = (face * 0.4 + mass * 0.4 + crownNormal(mid) * 0.2)
+        ..normalize();
+      // Más oscuro abajo de cada pieza y hacia adentro de su masa.
+      final under = 0.72 + 0.28 * (n.y * 0.5 + 0.5);
+      final inner = ((mid - massC).length / massR).clamp(0.0, 1.0);
+      final t = tone.clamp(0.0, 1.0);
+      final col = (lo + (hi - lo) * t)
+        ..scale(under * (0.78 + 0.22 * inner) * shade);
+      for (final p in [a, bb, c]) {
+        b.vertex(p, n, col, SurfaceMark.leaves, u: cu, v: cv);
+      }
+      final base = b.vertexCount - 3;
+      b.triangle(base, base + 1, base + 2);
+    }
+  }
+
+  TreeLod lod({required bool near}) {
+    final rng = math.Random(seed * 7919 + (near ? 1 : 2));
+    final b = MeshBuilder();
+    final parts = <TreePart>[];
+    _wood(b, sk, parts, near ? wood0 : wood1,
+        roots: near, trunkSides: near ? 6 : 4, keep: reach);
+    final start = b.triangleCount * 3;
+    for (final m in masses) {
+      final h = ((m.center.y - (center.y - radii.y)) / (2 * radii.y))
+          .clamp(0.0, 1.0);
+      if (!near) {
+        piece(b, rng, m.center, m.radius * 0.95, m.center, m.radius,
+            0.25 + 0.4 * h);
+        continue;
+      }
+      // El alma oscura: tapa el cielo por los huecos de la masa.
+      piece(b, rng, m.center, m.radius * 0.55, m.center, m.radius, 0.05,
+          shade: 0.8);
+      final dirs = [
+        for (final d in fibonacciSphere(piecesPerMass * 2))
+          if (d.dot(m.out) > -0.35) d,
+      ]..sort((a, c) => c.dot(m.out).compareTo(a.dot(m.out)));
+      final turn = Matrix3.rotationY(rng.nextDouble() * 2 * math.pi);
+      for (final d0 in dirs.take(piecesPerMass)) {
+        final d = (turn * d0)..normalize();
+        final out = (d.dot(m.out) * 0.5 + 0.5).clamp(0.0, 1.0);
+        final at = m.center + d * (m.radius * (0.5 + 0.12 * rng.nextDouble()));
+        final r = m.radius * pieceSize * (0.8 + 0.4 * rng.nextDouble());
+        final tone = 0.1 + 0.35 * h + 0.35 * out + 0.2 * (rng.nextDouble() - 0.5);
+        piece(b, rng, at, r, m.center, m.radius, tone);
+      }
+    }
+    parts.add(TreePart('copa', start, b.triangleCount * 3));
+    return TreeLod(b.build(), parts);
+  }
+
+  return TreeMesh(lod(near: true), lod(near: false), sk, center, radii);
+}
+
+/// Los 12 vértices del icosaedro de radio 1.
+List<Vector3> _icosahedron() {
+  final t = (1 + math.sqrt(5)) / 2;
+  return [
+    for (final v in [
+      Vector3(-1, t, 0), Vector3(1, t, 0), Vector3(-1, -t, 0), Vector3(1, -t, 0),
+      Vector3(0, -1, t), Vector3(0, 1, t), Vector3(0, -1, -t), Vector3(0, 1, -t),
+      Vector3(t, 0, -1), Vector3(t, 0, 1), Vector3(-t, 0, -1), Vector3(-t, 0, 1),
+    ])
+      v.normalized(),
+  ];
+}
+
+const _icoFaces = [
+  (0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11),
+  (1, 5, 9), (5, 11, 4), (11, 10, 2), (10, 7, 6), (7, 1, 8),
+  (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8), (3, 8, 9),
+  (4, 9, 5), (2, 4, 11), (6, 2, 10), (8, 6, 7), (9, 8, 1),
+];

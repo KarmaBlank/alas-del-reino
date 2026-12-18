@@ -965,6 +965,67 @@ pidió comparar con el pino de antes.
   - **Elegido (2026-12-17):** el dueño se queda con el pasto actual. El
     WW sigue apagado tras la variable.
 
+### 3.16 Copas facetadas, sin dibujos — etapa 1 del roble, Borrador (2026-12-18)
+
+El dueño, sobre los árboles de hoja ancha (roble, abedul, tallForest,
+sauce): formas simples y facetadas, sin texturas dibujadas ni tarjetas
+con recorte alfa; muchas piezas, cada una con su vaivén; que se lea
+siempre como árbol y nunca como una bola verde. Los arbustos actuales
+quedan como están y son la referencia de la familia (luz que envuelve,
+facetas a la vista). El pino pasa después al mismo lenguaje, con la
+silueta, la densidad y el color oscuro del pino de frondas (§3.11).
+
+**Orden:** roble etapa 1 → pino etapa 1, cada uno con foto, antes del
+abedul, el tallForest y el sauce.
+
+**Etapa 1 del roble (`buildFacetTree`, `tree_geometry.dart`; todavía
+fuera del juego):**
+
+- **Madera:** la del roble de planos, con el mismo esqueleto
+  (`oakCards`). La tala corta el mismo tronco. Cada rama madre se dibuja
+  hasta entrar en su masa, también en el LOD1.
+- **Copa:** en cada masa de `crownMasses` (5–8) va un racimo de
+  **piezas facetadas**: icosaedros de 20 caras, aplanados (×0,72 en
+  alto), abollados (radio ×0,86–1,14 por vértice) y girados.
+  - 9 piezas por masa sobre su mitad de afuera, a 0,5–0,62 del radio,
+    de radio 0,4–0,6 del de la masa.
+  - Una pieza oscura adentro (alma) tapa el cielo por los huecos.
+  - Entre masa y masa quedan huecos: se ven el tronco y las ramas.
+- **Luz:** la normal de cada cara se mezcla con la de su masa y la de
+  la copa (0,4 / 0,4 / 0,2). Las facetas se ven y la luz envuelve, como
+  en la mata.
+- **Color:** liso por pieza, de `dark` a `light` según la altura y
+  cuánto da afuera. Es más oscuro abajo de la pieza y hacia adentro de
+  la masa.
+- **Marca de hojas, uv en el centro:** el shader no recorta nada y la
+  mece como hojas. El vaivén propio de cada pieza queda para la etapa 2.
+- **LOD1:** una pieza grande por masa, más la madera de lejos.
+
+**Costo de la etapa 1, contra el roble de planos (semillas 1 y 3):**
+
+| | Roble de planos | Facetado e1 |
+|---|---|---|
+| LOD0, triángulos | 2236–2357 | 1416–1674 |
+| LOD0, memoria | 102–107 KB | 192–224 KB |
+| LOD1, triángulos | 399 | 252–317 |
+| LOD1, memoria | 18 KB | 24–28 KB |
+| Fragmentos a 12 u (render offline) | 100–117 k | 113–172 k |
+| Fragmentos a 45 u (render offline) | 5,0–7,7 k | 2,8–4,3 k |
+
+- Cada cara lleva sus 3 vértices (normal propia), y por eso la memoria
+  sube. La etapa 2 la baja compartiendo vértices por pieza.
+- Sin recorte alfa, cada fragmento es más barato (no hay `discard` ni
+  lectura del atlas). Aun así las piezas se tapan entre sí de cerca.
+- Los ms en el juego se miden cuando la pantalla esté libre.
+
+**Pendiente (etapa 2 en adelante):**
+
+- vaivén por pieza;
+- color más vivo arriba;
+- vértices compartidos;
+- fundido entre LODs;
+- las otras especies.
+
 ## 4. Presupuesto y parámetros por calidad — Borrador
 
 **Piso del dueño:** GTX 1060, 8 GB, 1080p, calidad **Media**, 60 FPS. La
