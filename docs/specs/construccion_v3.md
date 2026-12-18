@@ -885,6 +885,10 @@ FPS y memoria medidos, commit en la rama `obra-v3`.
        real de antes de v3 y revisar tres cosas: los bloques en los
        cofres «Devolución de obra», los cimientos de piedra en lugar de
        las columnas, y que quede `bases.json.pre_v3.bak`.
+     - **Tests de tiempo tras el merge:** atlas, cave_network,
+       cave_open y vadose_canyon fallaron con el juego abierto (código
+       igual al de flora-raygeas d790822). Hay que volver a correrlos
+       con la máquina libre.
    - **16.ª corrida (cf41d51):** 12 de 12 arman; 58–60 FPS de media con
      11 obras y 605 piezas, pero con tirones al armar (→ «Sin tirones»,
      §10). Hobbit y cabaña bien. La de ladrillo se vio de costado, del
