@@ -1345,9 +1345,10 @@ class WorldGame {
   ) => _followCamera.project(world, width, height);
 
   /// F3: 1.ª persona → 3.ª detrás → 3.ª de frente (`primera_persona.md`
-  /// §3.2). Solo volando o a pie.
+  /// §3.2). Solo montado: a pie, siempre 1.ª (§3.3).
   void cycleView() {
     if (_config == null || mode.value != ViewMode.flight) return;
+    if (!_rideCamera.canCycle) return;
     _followCamera.cycleView();
   }
 
