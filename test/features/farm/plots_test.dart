@@ -57,7 +57,8 @@ void main() {
           'x': 2.0, 'z': 2.0, 'h': 0, 'g': 0, 'e': 8});
       final (ci, cj) = PlotRules.cellOf(2.0, 2.0);
       expect(PlotRules.blocked(b, 1, ci, cj), isNotNull);
-      expect(PlotRules.blocked(b, 1, 100, 0), 'Fuera de la base');
+      // Sin zonas (`construccion_v3.md` §6): hasta donde llega la grilla.
+      expect(PlotRules.blocked(b, 1, 100, 0), contains('no llega'));
       expect(PlotRules.blocked(b, 9, 0, 0), isNotNull);
     });
   });

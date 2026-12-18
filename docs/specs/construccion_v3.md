@@ -284,6 +284,22 @@ las piezas (no se guarda); el mismo resultado en todas las máquinas.
 - La **fogata** solo fija el punto de reaparición; ya no funda obras.
 - Se quitan el **borde** de §4.1 de v2: postes, anillo y el aviso al
   cruzar.
+- **Hecho (etapa 6, 2026-12-17):**
+  - «Dentro de una obra» (`BuildState.baseAt`) es estar a menos de
+    `BaseRules.reach` (8 u) de una de sus piezas (una obra sin piezas, la
+    de un lomo, cuenta su centro). `radiusOf` pasa a ser su pieza más
+    lejana + 8 u, solo para lo que mira de lejos (veletas, rayos del
+    martillo, zonas protegidas).
+  - No hay radio que crezca ni distancia mínima entre obras: la
+    colocación, los planos y la huerta solo piden quedar a menos de
+    `BaseRules.maxSpan` (64 u) del centro de su obra, porque más allá el
+    plano de la grilla se aparta del planeta. Si el martillo apunta al
+    suelo más allá de eso, funda otra obra ahí.
+  - Tope de 256 obras. El pedido `fundar` de la fogata se ignora; una
+    obra se borra al quedarse sin piezas (la de un lomo, no).
+  - Fuera el borde: `BaseBorder`, `BaseCrossing`, sus mallas, su vista y
+    su test. El campo `f` (fogata) de una obra se sigue leyendo de los
+    guardados viejos, solo para el nombre de la fogata en el viaje.
 
 ## 7. Modo construcción
 

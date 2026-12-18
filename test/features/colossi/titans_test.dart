@@ -194,7 +194,7 @@ void main() {
       Vector3 center(ColossusPose p) =>
           p.toWorld(kind.baseCenter..y += ColossusCollider.skin);
       final state = BuildState();
-      final auth = BuildAuthority(state, campfireAt: (_) => null);
+      final auth = BuildAuthority(state);
       List<double> j(Vector3 v) => [v.x, v.y, v.z];
       final changes = auth.handle({
         'k': 'fundar_lomo',

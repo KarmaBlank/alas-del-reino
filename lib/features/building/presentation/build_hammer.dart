@@ -434,7 +434,14 @@ class _Hammer {
     if (at == null) return null;
 
     // El marco: el de la pieza, la base que contiene el punto o uno nuevo.
+    // Sin zonas (`construccion_v3.md` §6): la obra con una pieza cerca;
+    // si el punto ya cae más allá de lo que alcanza su grilla, otra nueva.
     var base = pieceFirst ? hitB : c._state.baseAt(at);
+    if (!pieceFirst &&
+        base != null &&
+        base.center.distanceTo(at) > BaseRules.maxSpan - 1) {
+      base = null;
+    }
     final frame = base?.frame ?? BaseFrame(at.clone(), at.normalized());
     final l = frame.toLocal(at);
     late final double nx, ny, nz;
@@ -495,12 +502,6 @@ class _Hammer {
     if (base == null) {
       foundAt = frame.toWorld(place.x, place.z, place.h);
       why = c._state.foundProblem(foundAt);
-    } else {
-      // Lejos del centro: si cae fuera del radio, ¿otra base o una nueva?
-      final w = frame.toWorld(place.x, place.z, place.h);
-      if (frame.center.distanceTo(w) > c._state.radiusOf(base.id)) {
-        why = 'Fuera de ${base.name}';
-      }
     }
     if (base != null) {
       final reemplaza = def.isPath ? _pathAt(base.id, place) : null;

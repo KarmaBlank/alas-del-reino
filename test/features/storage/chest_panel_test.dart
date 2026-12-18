@@ -28,10 +28,7 @@ class _Host implements ChestHost {
   final Inventory inventory = Inventory();
   final ValueNotifier<int> rev = ValueNotifier(0);
   final List<String> said = [];
-  late final BuildAuthority authority = BuildAuthority(
-    state,
-    campfireAt: (_) => null,
-  );
+  late final BuildAuthority authority = BuildAuthority(state);
 
   @override
   vm.Vector3 playerPos = vm.Vector3(0, 100, 0);

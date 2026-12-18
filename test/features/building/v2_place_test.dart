@@ -12,7 +12,7 @@ import 'package:vector_math/vector_math.dart';
 /// el anfitrión decide y dos jugadores aplican lo mismo.
 class _Room {
   _Room() {
-    authority = BuildAuthority(host, campfireAt: (_) => null);
+    authority = BuildAuthority(host);
   }
 
   final BuildState host = BuildState();
@@ -78,13 +78,14 @@ void main() {
       expect(r.guest.bases.values.single.name, base.name);
     });
 
-    test('no funda pegada a otra obra ni pasando el máximo', () {
+    test('sin zonas (v3 §6): funda pegada a otra obra, hasta 256', () {
       final r = _Room();
       r.build(Pieces.suelo, c / 2, c / 2, at: _here);
-      final near = _here + Vector3(BaseRules.minGap / 2, 0, 0);
-      expect(r.build(Pieces.suelo, c / 2, c / 2, at: near), isEmpty);
-      expect(r.host.foundProblem(near), isNotNull);
-      expect(BaseRules.maxBases, 24);
+      final near = _here + Vector3(9, 0, 0);
+      expect(r.host.foundProblem(near), isNull);
+      expect(r.build(Pieces.suelo, c / 2, c / 2, at: near), hasLength(2));
+      expect(r.host.bases, hasLength(2));
+      expect(BaseRules.maxBases, 256);
     });
   });
 

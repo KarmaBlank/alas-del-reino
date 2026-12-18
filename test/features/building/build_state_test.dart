@@ -10,13 +10,12 @@ import 'package:vector_math/vector_math.dart';
 /// §12, §14).
 class _Room {
   _Room() {
-    authority = BuildAuthority(host, campfireAt: (id) => fires[id]);
+    authority = BuildAuthority(host);
   }
 
   final BuildState host = BuildState();
   final BuildState guest = BuildState();
   late final BuildAuthority authority;
-  final Map<int, Vector3> fires = {7: Vector3(0, 12500, 0)};
   double now = 100;
 
   List<Map<String, Object?>> ask(Map<String, Object?> req,
@@ -29,9 +28,22 @@ class _Room {
     return out;
   }
 
+  /// Una obra vacía en el polo (como la deja `fundada`): las pruebas de
+  /// abajo construyen en ella.
   int found() {
-    final out = ask({'k': 'fundar', 'f': 7});
-    return (out.single['b'] as num).toInt();
+    final c = {
+      'k': 'fundada',
+      'b': 500,
+      'c': buildVecJson(Vector3(0, 12500, 0)),
+      'u': buildVecJson(Vector3(0, 1, 0)),
+      'nombre': BuildState.names.first,
+      'j': '1',
+      's': host.seq + 1,
+      't': now,
+    };
+    host.apply(c, me: '1');
+    guest.apply(c, me: '2');
+    return 500;
   }
 
   Map<String, Object?>? build(int base, String type, double x, double z,
@@ -53,38 +65,50 @@ class _Room {
 }
 
 void main() {
-  group('Fundar (§3)', () {
-    test('junto a una fogata, con nombre y 3 semillas', () {
+  group('Sin zonas (construccion_v3.md §6)', () {
+    test('la fogata ya no funda obras', () {
       final r = _Room();
-      final out = r.ask({'k': 'fundar', 'f': 7});
-      expect(out, hasLength(1));
-      final fx = BuildState().apply(out.single, me: '1');
+      expect(r.ask({'k': 'fundar', 'f': 7}), isEmpty);
+      expect(r.host.bases, isEmpty);
+    });
+
+    test('la primera pieza funda, con nombre y 3 semillas', () {
+      final r = _Room();
+      final out = r.ask({
+        'k': 'construir',
+        'fb': {
+          'c': buildVecJson(Vector3(0, 12500, 0)),
+          'u': buildVecJson(Vector3(0, 1, 0)),
+        },
+        'o': Pieces.suelo,
+        'x': 0.35,
+        'z': 0.35,
+        'h': 0.0,
+        'g': 0.0,
+        'inv': Pieces.of(Pieces.suelo)!.cost,
+        'cofres': const <String, Object>{},
+      });
+      final fx = BuildState().apply(out.first, me: '1');
       expect(fx.gained.values.fold<int>(0, (a, b) => a + b), 3);
       expect(r.host.bases.values.single.name, BuildState.names.first);
       expect(r.guest.bases.length, 1);
     });
 
-    test('sin fogata, dentro de otra base o cerca de otra no se funda', () {
+    test('dentro de una obra = a menos de 8 u de una de sus piezas', () {
       final r = _Room();
-      expect(r.ask({'k': 'fundar', 'f': 99}), isEmpty);
-      r.found();
-      expect(r.ask({'k': 'fundar', 'f': 7}), isEmpty);
-      r.fires[8] = Vector3(10, 12500, 0);
-      expect(r.ask({'k': 'fundar', 'f': 8}), isEmpty);
-    });
-
-    test('máximo de bases', () {
-      final r = _Room();
-      for (var k = 0; k < BaseRules.maxBases + 1; k++) {
-        r.fires[20 + k] = Vector3(0, 12500, 0)
-          ..applyAxisAngle(Vector3(1, 0, 0), k * 0.02)
-          ..normalize()
-          ..scale(12500);
-      }
-      for (var k = 0; k < BaseRules.maxBases + 1; k++) {
-        r.ask({'k': 'fundar', 'f': 20 + k});
-      }
-      expect(r.host.bases.length, BaseRules.maxBases);
+      final b = r.found();
+      final f = r.host.bases[b]!.frame;
+      // Vacía: cuenta su centro.
+      expect(r.host.baseAt(f.toWorld(7, 0, 0))?.id, b);
+      expect(r.host.baseAt(f.toWorld(9, 0, 0)), isNull);
+      expect(r.build(b, Pieces.suelo, 0.35, 0.35), isNotNull);
+      expect(r.build(b, Pieces.suelo, 20.65, 0.35), isNotNull);
+      // A 7 u de la pieza lejana sí; a 12 de las dos, no.
+      expect(r.host.baseAt(f.toWorld(27, 0.35, 0))?.id, b);
+      expect(r.host.baseAt(f.toWorld(33, 0.35, 0)), isNull);
+      expect(r.host.baseAt(f.toWorld(10, 0.35, 0)), isNull);
+      expect(r.host.baseAt(f.toWorld(7, 0.35, 0))?.id, b);
+      expect(r.host.radiusOf(b), closeTo(20.65 + BaseRules.reach, 0.1));
     });
   });
 
@@ -127,15 +151,9 @@ void main() {
       // v2 (`construccion.md` §5): la piedra ya no pide mesa de trabajo.
       expect(r.build(b, Pieces.paredPiedra, 0.2, 0), isNotNull);
       expect(r.build(b, Pieces.mesa, 3, 3), isNotNull);
-      expect(r.build(b, Pieces.suelo, BaseRules.startRadius + 3, 0), isNull);
+      expect(r.build(b, Pieces.suelo, BaseRules.maxSpan + 3, 0), isNull);
     });
 
-    test('la base crece con las piezas hasta el tope', () {
-      expect(BaseRules.radius(0), BaseRules.startRadius);
-      // v2 (§4): 16 + 0,1 por pieza, hasta 64.
-      expect(BaseRules.radius(10), closeTo(17, 1e-9));
-      expect(BaseRules.radius(600), BaseRules.maxRadius);
-    });
   });
 
   group('Pagar y devolver (§6)', () {
@@ -203,9 +221,12 @@ void main() {
     test('deshacer un desarmado lo vuelve a poner (pagando)', () {
       final r = _Room();
       final b = r.found();
+      // Otra pieza que la sostiene: sin piezas la obra se iría (§6 de v3,
+      // ya no queda una fogata que la tenga).
+      r.build(b, Pieces.mesa, 3, 3);
       final c = r.build(b, Pieces.pared, 0.2, 0)!;
       r.ask({'k': 'desarmar', 'i': (c['i'] as num).toInt()});
-      expect(r.host.countOf(b), 0);
+      expect(r.host.countOf(b), 1);
       final t = r.host.undoTarget()!;
       expect(t.entry.placed, isFalse);
       r.ask({
@@ -213,7 +234,7 @@ void main() {
         'e': t.entry.id,
         'inv': Pieces.of(Pieces.pared)!.cost,
       });
-      expect(r.host.countOf(b), 1);
+      expect(r.host.countOf(b), 2);
     });
 
     test('una entrada vieja no se deshace; la lista guarda 20', () {

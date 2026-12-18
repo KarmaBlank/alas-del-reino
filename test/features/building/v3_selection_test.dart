@@ -71,7 +71,7 @@ void main() {
 
     test('el andamio guarda los huecos y la pared se construye con ellos', () {
       final host = BuildState();
-      final auth = BuildAuthority(host, campfireAt: (_) => null);
+      final auth = BuildAuthority(host);
       final at = Vector3(4000, 11000, 5000).normalized() * 12500.0;
       final plan = Blueprint('p', 'P', 1, 1, [
         pp(Pieces.suelo, 0.5 * c, 0.5 * c, 0),

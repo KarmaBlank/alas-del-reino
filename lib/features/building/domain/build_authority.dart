@@ -17,12 +17,9 @@ import 'wall_holes.dart';
 /// todos aplican; el primero que llega gana. Como `WorldAuthority` de la
 /// fase 3.
 class BuildAuthority {
-  BuildAuthority(this.state, {required this.campfireAt});
+  BuildAuthority(this.state);
 
   final BuildState state;
-
-  /// Dónde está la fogata [id] de la fase 3 (null si ya no está).
-  final Vector3? Function(int id) campfireAt;
 
   int _ids = 0;
   int _newId() {
@@ -40,8 +37,8 @@ class BuildAuthority {
     final who = req['j'] as String? ?? '';
 
     switch (req['k']) {
-      case 'fundar':
-        _found(req, who, emit);
+      // La fogata ya no funda obras (`construccion_v3.md` §6): `fundar`
+      // se ignora; solo fija la reaparición (fase 3).
       case 'fundar_lomo':
         _foundCarried(req, who, emit);
       case 'construir':
@@ -170,18 +167,6 @@ class BuildAuthority {
     return out;
   }
 
-  void _found(Map<String, Object?> req, String who,
-      void Function(Map<String, Object?>) emit) {
-    final fire = _int(req['f']);
-    final at = campfireAt(fire);
-    if (at == null) return;
-    if (state.baseAt(at) != null) return;
-    for (final b in state.bases.values) {
-      if (b.campfire == fire) return;
-    }
-    _foundAt(at, req['u'], who, emit, fire: fire);
-  }
-
   /// La obra del lomo de un titán recién domado (`colosales.md` §11.3):
   /// una por titán; su marco (centro, arriba y x) lo da quien conoce la
   /// pose y después lo mueve cada cuadro.
@@ -208,16 +193,15 @@ class BuildAuthority {
     });
   }
 
-  /// Funda una base en [at] (con fogata [fire] o sin ella). Devuelve su
-  /// id, o null si no se puede (§4).
+  /// Funda una obra en [at]. Devuelve su id, o null si no se puede (§4;
+  /// sin fogata desde `construccion_v3.md` §6).
   int? _foundAt(Vector3 at, Object? up, String who,
-      void Function(Map<String, Object?>) emit,
-      {int? fire}) {
+      void Function(Map<String, Object?>) emit) {
     if (state.foundProblem(at) != null) return null;
     final id = _newId();
     final seeds = <String, int>{};
     for (var k = 0; k < 3; k++) {
-      final p = Plants.pick(mixRoll(id, k, fire ?? 0));
+      final p = Plants.pick(mixRoll(id, k, 0));
       seeds[p.seed] = (seeds[p.seed] ?? 0) + 1;
     }
     final used = {for (final b in state.bases.values) b.name};
@@ -228,7 +212,6 @@ class BuildAuthority {
       'b': id,
       'c': buildVecJson(at),
       'u': up ?? buildVecJson(at.normalized()),
-      'f': fire,
       'nombre': name,
       'j': who,
       'o': seeds,
@@ -355,7 +338,6 @@ class BuildAuthority {
       return;
     }
     var base = _int(req['b']);
-    var radius = state.radiusOf(base);
     final pending = <Map<String, Object?>>[];
     final fb = req['fb'];
     if (!req.containsKey('b') && fb is Map) {
@@ -363,12 +345,11 @@ class BuildAuthority {
       final id = _foundAt(at, fb['u'], who, pending.add);
       if (id == null) return;
       base = id;
-      radius = BaseRules.startRadius;
     } else if (!state.bases.containsKey(base)) {
       return;
     }
     for (final p in pieces.values) {
-      if (math.sqrt(p.x * p.x + p.z * p.z) > radius) return;
+      if (math.sqrt(p.x * p.x + p.z * p.z) > BaseRules.maxSpan) return;
     }
     // Nada que choque con lo construido ni con otro andamio (§9.2).
     if (pending.isEmpty &&
@@ -483,14 +464,11 @@ class BuildAuthority {
       if (undo != null) 'u': true,
       'pop': ?undo,
     });
-    // Sin piezas ni fogata, la base se va.
+    // Sin piezas, la obra se va (la fogata ya no la sostiene, §6).
     final b = state.bases[p.base];
     // La obra del lomo es la plaza del titán: no se borra vacía.
     if (b != null && b.carrier == null && state.countOf(b.id) <= 1) {
-      final fire = b.campfire;
-      if (fire == null || campfireAt(fire) == null) {
-        emit({'k': 'borrada', 'b': b.id});
-      }
+      emit({'k': 'borrada', 'b': b.id});
     }
   }
 

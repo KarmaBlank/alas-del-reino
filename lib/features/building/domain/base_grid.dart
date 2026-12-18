@@ -20,27 +20,23 @@ abstract final class BaseRules {
   /// Alto de una pared (u): los techos van encima. 0,42 × 1,75.
   static const wallHeight = 0.735;
 
-  /// v2 (`construccion.md` §4): obras que nacen solas, del tamaño de un
-  /// pueblo.
-  static const startRadius = 16.0, perPiece = 0.1, maxRadius = 64.0;
-  static const maxBases = 24;
+  /// Sin zonas (`construccion_v3.md` §6): una pieza va a la obra que
+  /// tiene una pieza a menos de [reach] (u); si no, funda una nueva ahí.
+  static const reach = 8.0;
+
+  /// Hasta dónde llega la grilla de una obra desde su centro (u): más
+  /// allá el plano se aparta del planeta y empieza otra obra.
+  static const maxSpan = 64.0;
+
+  /// Tope por memoria, no por zona (§6).
+  static const maxBases = 256;
   static const maxPieces = 2000;
-
-  /// Distancia mínima entre centros de obra.
-  static const minGap = 16.0;
-
-  /// Para fundar: a menos de esto de una fogata.
-  static const foundReach = 3.0;
 
   /// Pendiente máxima bajo una pieza (25°).
   static const maxSlope = 0.4363323129985824;
 
   /// Distancia mínima entre piezas libres (además de sus radios).
   static const freeGap = 0.15;
-
-  /// Radio de una base con [pieces] piezas.
-  static double radius(int pieces) =>
-      math.min(maxRadius, startRadius + perPiece * pieces);
 }
 
 /// El marco de una base: centro en el suelo, «arriba» y dos ejes del

@@ -256,17 +256,53 @@ class BuildState {
     return n;
   }
 
-  double radiusOf(int base) => BaseRules.radius(countOf(base));
+  /// Hasta dónde llega [base] desde su centro (u): su pieza más lejana
+  /// (0 sin piezas). Se guarda por [revision].
+  double extentOf(int base) {
+    if (_extentRev != revision) {
+      _extent.clear();
+      _extentRev = revision;
+    }
+    return _extent[base] ??= piecesOf(base).fold<double>(
+        0, (m, p) => math.max(m, math.sqrt(p.x * p.x + p.z * p.z + p.h * p.h)));
+  }
 
-  /// La base que contiene [p] (la más cercana si hay dos), o null.
+  final Map<int, double> _extent = {};
+  int _extentRev = -1;
+
+  /// Lo que abarca [base] (u desde su centro): sus piezas y
+  /// [BaseRules.reach] alrededor (`construccion_v3.md` §6). Para lo que
+  /// mira de lejos (veletas, rayos del martillo, zonas protegidas).
+  double radiusOf(int base) => extentOf(base) + BaseRules.reach;
+
+  /// La obra que tiene una pieza a menos de [BaseRules.reach] + [extra] de
+  /// [p] (la de la pieza más cercana si hay dos), o null (§6: sin zonas).
+  /// Una obra sin piezas (la de un lomo recién fundada) cuenta su centro.
   BuildBase? baseAt(Vector3 p, {double extra = 0}) {
+    final r = BaseRules.reach + extra;
     BuildBase? best;
-    var bestD = double.infinity;
+    var bestD = r * r;
     for (final b in bases.values) {
-      final d = b.center.distanceTo(p);
-      if (d <= radiusOf(b.id) + extra && d < bestD) {
-        bestD = d;
-        best = b;
+      if (b.center.distanceTo(p) > extentOf(b.id) + r) continue;
+      final l = p - b.center;
+      final x = l.dot(b.frame.east), z = l.dot(b.frame.north);
+      final h = l.dot(b.frame.up);
+      var any = false;
+      for (final q in piecesOf(b.id)) {
+        any = true;
+        final dx = q.x - x, dz = q.z - z, dh = q.h - h;
+        final d = dx * dx + dz * dz + dh * dh;
+        if (d <= bestD) {
+          bestD = d;
+          best = b;
+        }
+      }
+      if (!any) {
+        final d = x * x + z * z + h * h;
+        if (d <= bestD) {
+          bestD = d;
+          best = b;
+        }
       }
     }
     return best;
@@ -404,8 +440,8 @@ class BuildState {
     final def = Pieces.of(type);
     if (b == null || def == null) return 'No hay base aquí';
     if (countOf(base) >= BaseRules.maxPieces) return 'La base está llena';
-    if (math.sqrt(x * x + z * z) > radiusOf(base)) {
-      return 'Fuera de la base';
+    if (math.sqrt(x * x + z * z) > BaseRules.maxSpan) {
+      return '${b.name} no llega tan lejos';
     }
     if (b.carrier case final c?) {
       final why = carrierGuard?.call(c, x, z);
@@ -513,7 +549,7 @@ class BuildState {
           for (final q in sc.pending.values)
             ?BuildGrid.slotOfPlaced(Pieces.of(q.type)!, q.x, q.z, q.yaw, q.h),
     };
-    final radius = radiusOf(base);
+    const radius = BaseRules.maxSpan;
     final out = <({int index, String why})>[];
     for (var i = 0; i < ps.length; i++) {
       final p = ps[i];
@@ -544,14 +580,10 @@ class BuildState {
   }
 
   /// Por qué no se puede fundar una base nueva en [at] (§4), o null.
+  /// Sin zonas (`construccion_v3.md` §6): solo el tope de memoria.
   String? foundProblem(Vector3 at) {
     if (bases.length >= BaseRules.maxBases) {
       return 'Ya hay ${BaseRules.maxBases} obras en este mundo';
-    }
-    for (final b in bases.values) {
-      if (b.center.distanceTo(at) < BaseRules.minGap) {
-        return 'Muy cerca de ${b.name}';
-      }
     }
     return null;
   }

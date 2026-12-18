@@ -90,7 +90,7 @@ void main() {
 
   test('el anfitrión valida el pedido hueco y el cambio huecos lo aplica', () {
     final host = BuildState();
-    final authority = BuildAuthority(host, campfireAt: (_) => null);
+    final authority = BuildAuthority(host);
     final at = Vector3(4000, 11000, 5000).normalized() * 12500.0;
     var out = authority.handle({
       'k': 'construir',

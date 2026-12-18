@@ -16,7 +16,7 @@ import 'package:vector_math/vector_math.dart';
 /// jugadores aplican.
 class _Room {
   _Room() {
-    authority = BuildAuthority(host, campfireAt: (_) => null);
+    authority = BuildAuthority(host);
   }
 
   final BuildState host = BuildState();

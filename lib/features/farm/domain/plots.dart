@@ -170,8 +170,9 @@ abstract final class PlotRules {
     final b = build.bases[base];
     if (b == null) return 'No hay base aquí';
     final (x, z) = center(i, j);
-    if (math.sqrt(x * x + z * z) > build.radiusOf(base)) {
-      return 'Fuera de la base';
+    // Sin zonas (`construccion_v3.md` §6): hasta donde llega su grilla.
+    if (math.sqrt(x * x + z * z) > BaseRules.maxSpan) {
+      return '${b.name} no llega tan lejos';
     }
     // Clave v2 (`construccion.md` §3): lleva el nivel; se ara bajo el
     // cielo, así que cuenta el suelo del nivel 0.

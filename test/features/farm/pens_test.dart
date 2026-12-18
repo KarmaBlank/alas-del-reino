@@ -127,7 +127,7 @@ void main() {
     test('no se desarma con animales; borrar el corral lo limpia', () {
       state.apply(soltar('cabra', 1));
       expect(FarmGuards.dismantle(state, build.pieces[20]!), isNotNull);
-      final ba = BuildAuthority(build, campfireAt: (_) => null);
+      final ba = BuildAuthority(build);
       expect(ba.handle({'k': 'desarmar', 'i': 20, 'j': 'yo'}, 2), isNotEmpty);
       build.dismantleGuard = (p) => FarmGuards.dismantle(state, p);
       expect(ba.handle({'k': 'desarmar', 'i': 20, 'j': 'yo'}, 2), isEmpty);

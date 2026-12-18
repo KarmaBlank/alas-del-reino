@@ -26,7 +26,7 @@ int? _place(
   double x,
   double z,
 ) {
-  final a = BuildAuthority(host, campfireAt: (_) => null);
+  final a = BuildAuthority(host);
   final out = a.handle({
     'k': 'construir',
     'b': 1,
@@ -51,10 +51,7 @@ List<Map<String, Object?>> _send(
   List<BuildState> all,
   Map<String, Object?> req,
 ) {
-  final out = BuildAuthority(
-    host,
-    campfireAt: (_) => null,
-  ).handle({...req, 'j': 'ana'}, 1);
+  final out = BuildAuthority(host).handle({...req, 'j': 'ana'}, 1);
   for (final c in out) {
     for (final s in all) {
       s.apply(c, me: 'ana');

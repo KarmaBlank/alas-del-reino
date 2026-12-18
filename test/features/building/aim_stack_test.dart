@@ -12,7 +12,7 @@ import 'package:vector_math/vector_math.dart';
 /// martillo toca las piezas y el bloque cae del lado de la cara que mira.
 class _Room {
   _Room() {
-    authority = BuildAuthority(host, campfireAt: (_) => null);
+    authority = BuildAuthority(host);
   }
 
   final BuildState host = BuildState();

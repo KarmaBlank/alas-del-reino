@@ -475,7 +475,7 @@ void main() {
       expect(PillarDepth.maskFor(99), PillarDepth.maskFor(PillarDepth.max));
       // El anfitrión guarda la máscara del pilar al construirlo.
       final host = BuildState();
-      final authority = BuildAuthority(host, campfireAt: (_) => null);
+      final authority = BuildAuthority(host);
       final at = Vector3(4000, 11000, 5000).normalized() * 12500.0;
       final out = authority.handle({
         'k': 'construir',
