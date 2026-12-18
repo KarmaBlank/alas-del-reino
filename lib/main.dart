@@ -562,6 +562,8 @@ Future<void> main(List<String> args) async {
     WorldSwitchProbe.dir = args[worldsProbe + 1];
     TestMode.on = true;
   }
+  // `--entrar`: sin la pantalla de inicio (pruebas con teclas reales).
+  WorldPage.autoEnter = args.contains('--entrar');
   // `--cuadro-lento <ms>`: cada cuadro tarda eso de más, como una PC
   // lenta; prueba de teclas sin cola (`ui.md` §13.8.1).
   final slow = args.indexOf('--cuadro-lento');

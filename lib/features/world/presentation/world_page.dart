@@ -163,6 +163,10 @@ import '../../creatures/domain/planet_codex.dart';
 /// Pantalla principal: volar sobre el planeta, o verlo desde órbita (Tab).
 class WorldPage extends StatefulWidget {
   /// `--foto-dev <carpeta>` (`herramientas_dev.md` §7).
+  /// Solo pruebas (`--entrar`): cierra el inicio al cargar, para manejar
+  /// el juego con teclas de verdad (`ui.md` §13.8.1).
+  static bool autoEnter = false;
+
   static String? devPhotoDir;
 
   const WorldPage({super.key});
@@ -1309,6 +1313,7 @@ class _WorldPageState extends State<WorldPage> {
       // Lo de la línea de comandos, una sola vez por proceso: no en cada
       // cambio de mundo (`mundos.md` §8.5).
       if (Worlds.switches > 0) return;
+      if (WorldPage.autoEnter && mounted) _closeStart();
       if (WorldPage.devPhotoDir != null) {
         unawaited(_devPhoto(WorldPage.devPhotoDir!));
       }
