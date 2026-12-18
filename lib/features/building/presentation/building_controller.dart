@@ -595,8 +595,13 @@ class BuildingController implements ChestHost {
 
   void _updateFreeCam(double dt) {
     final target = active.value ? 1.0 : 0.0;
-    _freeAmount = (_freeAmount + (target > _freeAmount ? dt : -dt) / 0.4)
-        .clamp(0.0, 1.0);
+    // Hacia el objetivo sin pasarse: con `target > amount ? +dt : -dt`,
+    // ya en 1 bajaba a ~0,96 y volvía cada cuadro, y la cámara libre
+    // temblaba entre su ojo y el del jugador (hasta 40 u de distancia).
+    final stepAmt = dt / 0.4;
+    _freeAmount = target > _freeAmount
+        ? math.min(target, _freeAmount + stepAmt)
+        : math.max(target, _freeAmount - stepAmt);
     if (_freeAmount <= 0) {
       game.followOverride(null, null, 0);
       return;
