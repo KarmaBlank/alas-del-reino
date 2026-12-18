@@ -920,7 +920,7 @@ class _WorldPageState extends State<WorldPage> {
   /// Las teclas sueltas, sin la cola de eventos (`ui.md` §13.8.1).
   /// Solo letras, números, espacio y F1–F12: Esc, Enter, Tab y flechas siguen por
   /// eventos, porque los paneles con foco las usan primero.
-  bool get _keysPolled => HeldKeys.latch.poll != null && !TestMode.on;
+  bool get _keysPolled => HeldKeys.latch.poll != null;
   bool _synthKey = false;
   final Set<LogicalKeyboardKey> _synthDown = {};
   static final Set<LogicalKeyboardKey> _synthKeys = {
