@@ -33,6 +33,7 @@ import '../../weather/domain/wind_field.dart';
 import '../../world/presentation/world_game.dart';
 import '../../../core/session/test_mode.dart';
 import '../data/building_store.dart';
+import '../data/obra_fuse_worker.dart';
 import '../data/obra_laps.dart';
 import '../data/obra_mesh.dart';
 import '../data/obra_probe.dart';
@@ -2011,7 +2012,7 @@ class BuildingController implements ChestHost {
     _baking.add(base);
     final gen = _bakeGen;
     final watch = Stopwatch()..start();
-    compute(ObraMeshes.fuse, parts).then((m) {
+    ObraFuseWorker.instance.fuse(parts).then((m) {
       final arrived = Stopwatch()..start();
       ObraLaps.add('#horneado llega', 1);
       // Lo que tardó desde pedirlo (en el isolate, no en este hilo).

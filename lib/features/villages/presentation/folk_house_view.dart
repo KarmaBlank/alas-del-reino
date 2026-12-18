@@ -4,7 +4,8 @@ import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../../app/render_layers.dart';
-import '../../building/data/obra_mesh.dart';
+import '../../building/data/obra_fuse_worker.dart';
+import '../../building/presentation/fused_geometry.dart';
 import '../../building/data/piece_meshes.dart';
 import '../../building/data/piece_records.dart';
 import '../../building/domain/pieces.dart';
@@ -127,7 +128,7 @@ class FolkHouseView {
   /// Encola la malla unida [m] de la casa [key] (marco [frame]): el nivel
   /// 0 (con sombra) de cerca y el 1 siempre, con el fundido de la capa.
   /// [ready] se llama cuando ya se dibuja.
-  void putFused(Object key, vm.Matrix4 frame, FusedObra m,
+  void putFused(Object key, vm.Matrix4 frame, PackedObra m,
       {required double born,
       required double fadeStart,
       required double fadeEnd,
@@ -155,9 +156,9 @@ class FolkHouseView {
     }
   }
 
-  Node _node(_FusedHouse h, FusedChunk c, int lod) {
+  Node _node(_FusedHouse h, PackedChunk c, int lod) {
     final mesh = InstancedMesh(
-        geometry: MeshGeometry.fromMeshData(_data(c.mesh)),
+        geometry: fusedGeometry(c),
         material: material);
     final r = PieceRecords.record(h.frame, 0, moss: c.stone ? 0.35 : 0);
     final attrs = Float32List(recordAttributesLength);
@@ -220,7 +221,7 @@ class _FusedHouse {
       this.fadeEnd, this.near, this.ready);
 
   final vm.Matrix4 frame;
-  final FusedObra meshes;
+  final PackedObra meshes;
   final double born, fadeStart, fadeEnd;
   bool near;
   final void Function() ready;

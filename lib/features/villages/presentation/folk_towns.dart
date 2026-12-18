@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../building/data/obra_laps.dart';
-import '../../building/data/obra_mesh.dart';
+import '../../building/data/obra_fuse_worker.dart';
 
 import '../../building/domain/base_grid.dart';
 import '../../camp/domain/local_lights.dart';
@@ -207,7 +207,7 @@ class FolkTowns {
         continue;
       }
       _fusing++;
-      compute(ObraMeshes.fuse, b.fuseParts(tone: _tone(b))).then((m) {
+      ObraFuseWorker.instance.fuse(b.fuseParts(tone: _tone(b))).then((m) {
         _fusing--;
         ObraLaps.add('#aldea horneado llega', 1);
         final v = _view;

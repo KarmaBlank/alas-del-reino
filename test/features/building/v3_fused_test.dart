@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:alas_del_reino/features/building/data/obra_fuse_worker.dart';
 import 'package:alas_del_reino/features/building/data/obra_mesh.dart';
 import 'package:alas_del_reino/features/building/data/piece_meshes.dart';
 import 'package:alas_del_reino/features/building/data/wall_hole_meshes.dart';
@@ -72,5 +73,44 @@ void main() {
       total += c.mesh.vertexCount;
     }
     expect(total, n * wall.vertexCount);
+  });
+
+  test('el empaque transferible devuelve lo mismo y su caja lo encierra',
+      () {
+    final f = ObraMeshes.fuse([
+      FusePart(Pieces.pared, 0, at(0, 0, 0)),
+      FusePart(Pieces.paredPiedra, 0, at(2, 0.735, 1)),
+    ]);
+    final p = PackedObra.of(f);
+    expect(p.near.length, f.near.length);
+    for (var k = 0; k < f.near.length; k++) {
+      final m = f.near[k].mesh, c = p.near[k];
+      expect(c.stone, f.near[k].stone);
+      final a = c.open();
+      expect(a.positions, m.positions);
+      expect(a.normals, m.normals);
+      expect(a.colors, m.colors);
+      expect(a.uvs, m.uvs);
+      expect(a.indices, m.indices);
+      for (var i = 0; i < m.vertexCount; i++) {
+        for (var j = 0; j < 3; j++) {
+          final v = m.positions[i * 3 + j];
+          expect(v, inInclusiveRange(c.bounds[j], c.bounds[3 + j]));
+        }
+      }
+    }
+  });
+
+  test('el hilo fijo hornea varias obras seguidas', () async {
+    final w = ObraFuseWorker.instance;
+    final r = await Future.wait([
+      for (var k = 0; k < 3; k++)
+        w.fuse([FusePart(Pieces.pared, 0, at(k * 1.0, 0, 0))]),
+    ]);
+    final one = PieceMeshes.build(Pieces.pared).vertexCount;
+    for (final o in r) {
+      expect(o.near.single.vertexCount, one);
+      expect(o.far, isNotEmpty);
+    }
   });
 }

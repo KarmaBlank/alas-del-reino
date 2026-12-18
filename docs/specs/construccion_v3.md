@@ -505,9 +505,26 @@ modo agrega la **selección**:
       prueba espera 1,5 s después de que llega la foto antes de pasar a
       la vista siguiente. El cuadro peor anota además cuánto después de
       la foto anterior cayó.
-    - **Sin copia desde el isolate.** `compute` devuelve el resultado
-      con `Isolate.exit`, que lo pasa sin copiar dentro del mismo grupo
-      de isolates. Por eso no hace falta `TransferableTypedData`.
+    - **Corrida 19:** 11 de 12 vistas quedaron en 18–25 ms, y ladrillo
+      bajó a 19,5. Quedó un solo tirón de ~190 ms por corrida, que saltó
+      al Hobbit: las obras sumaron 0 y casi todo cayó fuera del tick y
+      del render, 5,9 s después de la foto anterior (no es la captura).
+      Va justo después de los horneados grandes, así que se atribuye al
+      GC y a los isolates de `compute`. Cambios:
+      - **Hilo fijo de horneado** (`ObraFuseWorker`): un isolate para
+        todo el juego, para obras y casas de aldea, en vez de un
+        `compute` por obra.
+      - **Sin copia ni basura al volver:** cada trozo vuelve empacado
+        (`PackedChunk`) en un `TransferableTypedData`, con índices de 16
+        bits y su caja ya calculada. Este hilo abre vistas sobre el
+        búfer sin copiar y lo sube con `retainCpuData: false`: no queda
+        copia en la CPU (no se le hacen rayos) y el motor no recorre las
+        posiciones.
+      - **RSS:** el cuadro peor anota la memoria del proceso antes y
+        después del hueco. Si baja de golpe, el GC soltó páginas.
+    - **Sin copia desde el isolate.** Con `compute`, el resultado volvía
+      por `Isolate.exit` sin copiarse. Con el hilo fijo, un `send` sí
+      copiaría, y por eso cada trozo va en un `TransferableTypedData`.
 
 ## 11. Etapas
 

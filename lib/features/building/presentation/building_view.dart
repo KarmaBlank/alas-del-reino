@@ -9,8 +9,9 @@ import '../../resources/presentation/particles.dart';
 import '../../scenery/data/mesh_arrays.dart';
 import '../../scenery/data/scenery_records.dart';
 import '../../scenery/presentation/instance_layer.dart';
+import '../data/obra_fuse_worker.dart';
 import '../data/obra_laps.dart';
-import '../data/obra_mesh.dart';
+import 'fused_geometry.dart';
 import '../data/piece_meshes.dart';
 import '../data/piece_records.dart';
 import '../data/plan_meshes.dart';
@@ -280,7 +281,7 @@ class BuildingView {
   /// Encola las mallas unidas [m] de la obra [base], con el marco [frame]
   /// (local → mundo). [ready] se llama cuando ya se dibujan (el que llama
   /// saca entonces las piezas sueltas).
-  void putFused(int base, vm.Matrix4 frame, FusedObra m,
+  void putFused(int base, vm.Matrix4 frame, PackedObra m,
       {required bool near, required void Function() ready}) {
     _incoming[base] = _Fused(frame.clone(), m, near, ready);
   }
@@ -310,10 +311,10 @@ class BuildingView {
   }
 
   /// Arma un nodo de malla unida (una instancia, en el marco [frame]).
-  Node _fusedNode(MeshArrays a, vm.Matrix4 frame,
+  Node _fusedNode(PackedChunk a, vm.Matrix4 frame,
       {required bool stone, required bool shadow}) {
     final mesh = InstancedMesh(
-        geometry: MeshGeometry.fromMeshData(_data(a)), material: material);
+        geometry: fusedGeometry(a), material: material);
     final r = PieceRecords.record(frame, 0, moss: stone ? 0.35 : 0);
     final attrs = Float32List(recordAttributesLength);
     for (var i = 0; i < recordAttributesLength; i++) {
@@ -609,7 +610,7 @@ class _Fused {
   _Fused(this.frame, this.meshes, this.near, this.ready);
 
   final vm.Matrix4 frame;
-  final FusedObra meshes;
+  final PackedObra meshes;
   bool near;
   final void Function() ready;
 
@@ -628,7 +629,7 @@ class _Fused {
     final built = near ? _near : _far;
     if (built.length >= list.length) return false;
     final c = list[built.length];
-    built.add(v._fusedNode(c.mesh, frame, stone: c.stone, shadow: near));
+    built.add(v._fusedNode(c, frame, stone: c.stone, shadow: near));
     return true;
   }
 
