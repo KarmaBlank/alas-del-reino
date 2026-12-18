@@ -1101,6 +1101,56 @@ compartidos, más barato que el de planos, el mismo tocón).
 | Fragmentos a 12 u (render offline) | 29–36 k | 14–17 k |
 | Fragmentos a 45 u (render offline) | 2,2–2,3 k | 0,9–1,0 k |
 
+**Abedul, tallForest y sauce, etapa 1 — Borrador (`buildFacetPlant`,
+`plant_generator.dart`; todavía fuera del juego):**
+
+- **Lo mismo que el árbol de tarjetas:** el esqueleto, las ramas y las
+  masas de siempre (`_masses`, `_curtains`). La silueta y la tala no
+  cambian.
+- **Masas:** cada una es un racimo de icosaedros (0,36 del radio
+  medio de la masa, ×0,75 en alto) sobre su mitad de afuera, como el
+  roble e2. No hay núcleo: entre pieza y pieza se ve cielo y rama.
+  - **Abedul:** 7 piezas de 0,33, alto y ralo, con el tronco blanco
+    de siempre.
+  - **tallForest:** 8 piezas.
+  - **Sauce:** 5 piezas (copa baja; lo que se lee son las cortinas).
+  - Las matas sueltas del borde llevan 3 piezas.
+- **Sauce colgante:**
+  - Cada cortina es una fila de 5 husos (bipirámides paradas de 12
+    caras) que se angostan al caer.
+  - Además, del borde de la copa cuelgan hebras de 3 husos (la mitad
+    de las piezas de abajo de cada masa), así cae por todos lados y no
+    solo donde hay cortina.
+- **Color:** los verdes de la especie, más claros (de dark + 0,3 ×
+  (light − dark) a light × 1,3), con tinte propio por pieza.
+- **LOD1:**
+  - de las masas, la mitad más grande de las piezas (el 80 % en el
+    abedul, que de lejos quedaba pelado), como antiprismas;
+  - cada cortina o hebra, un solo huso largo (×2,6), bajado para que
+    cuelgue de la copa. El antiprisma estirado se leía como caja.
+
+**Costo (semillas 1/v0 y 3/v1):**
+
+| | Tarjetas LOD0 | Facetado LOD0 | Tarjetas LOD1 | Facetado LOD1 |
+|---|---|---|---|---|
+| Abedul, triángulos | 1576–1792 | 1372–1600 | 292 | 400–416 |
+| Abedul, memoria | 73–87 KB | 61–76 KB | 14 KB | 20–21 KB |
+| tallForest, triángulos | 2216–2320 | 2268–2372 | 372 | 544 |
+| tallForest, memoria | 98–104 KB | 97–103 KB | 18 KB | 27 KB |
+| Sauce, triángulos | 2208–2560 | 2740–3040 | 384–424 | 656–660 |
+| Sauce, memoria | 98–117 KB | 121–137 KB | 19–20 KB | 30–31 KB |
+
+Fragmentos (render offline, de tarjetas a facetado):
+
+- a 12 u: abedul 25–29 k → 4–5 k, tallForest 89–117 k → 30–40 k,
+  sauce 127–164 k → 64–81 k;
+- a 45 u: abedul 1,8–2,1 k → 0,3–0,4 k, tallForest 5,5–9,3 k →
+  2,1–2,6 k, sauce 5,5–8,7 k → 4,0–5,1 k.
+
+El LOD1 facetado tiene más triángulos que el de tarjetas, pero dibuja
+menos píxeles y sin recorte. Es el próximo punto a recortar si los ms
+en el juego lo piden.
+
 **Pendiente:**
 
 - la foto y los ms en el juego (cuando la pantalla esté libre);

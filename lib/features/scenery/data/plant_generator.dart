@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:vector_math/vector_math.dart';
 
 import 'branch_skeleton.dart';
+import 'cluster_geometry.dart';
 import 'bush_geometry.dart';
 import 'leaf_atlas.dart';
 import 'leaf_geometry.dart';
@@ -252,10 +253,16 @@ PlantVariant _wwPine(int seed, int variant) {
 /// El pino facetado (§3.16 de vegetacion_matematica.md, etapa 1; todavía
 /// fuera del juego): el mismo tronco, los mismos pisos y las mismas
 /// frondas que el pino de §3.11, cada fronda en placas facetadas.
-PlantVariant buildFacetPine(int seed, int variant) {
-  final rng = math.Random(seed * 31337 + PlantKind.pine.index * 7907 + variant * 613);
-  return _Grower(PlantKind.pine, _specFor(PlantKind.pine, rng, variant), rng,
-          seed ^ (PlantKind.pine.index << 8) ^ variant, facets: true)
+PlantVariant buildFacetPine(int seed, int variant) =>
+    buildFacetPlant(PlantKind.pine, seed, variant);
+
+/// Un árbol de `_Grower` (pino, abedul, tallForest, sauce) con la copa
+/// facetada (§3.16): el mismo esqueleto y las mismas masas que el de
+/// tarjetas, que la tala corta igual.
+PlantVariant buildFacetPlant(PlantKind kind, int seed, int variant) {
+  final rng = math.Random(seed * 31337 + kind.index * 7907 + variant * 613);
+  return _Grower(kind, _specFor(kind, rng, variant), rng,
+          seed ^ (kind.index << 8) ^ variant, facets: true)
       .grow();
 }
 
@@ -565,6 +572,21 @@ _Spec _specFor(PlantKind kind, math.Random rng, int variant) {
 
 // --- Crecimiento ---------------------------------------------------------
 
+/// Una pieza facetada de la copa (§3.16): dónde, sus vértices de cerca
+/// y de lejos (relativos), color, fase y peso del vaivén.
+class _Facet {
+  _Facet(this.at, this.fine, this.coarse, this.color, this.phase, this.weight,
+      {this.curtain = false, this.step = 0});
+  final Vector3 at;
+  final List<Vector3> fine, coarse;
+  final Vector3 color;
+  final double phase, weight;
+
+  /// De una cortina de sauce, y cuál de arriba abajo.
+  final bool curtain;
+  final int step;
+}
+
 class _Blob {
   _Blob(this.c, this.r,
       {this.curtain = false, this.core = false, this.loose = false});
@@ -695,6 +717,9 @@ class _Grower {
       case PlantKind.log:
         fine.append(_logMesh(coarse: false));
         coarse.append(_logMesh(coarse: true));
+      case _ when facets:
+        fine.append(_crownFacets(coarse: false));
+        coarse.append(_crownFacets(coarse: true));
       default:
         final tree = kind.isTree;
         // Cada tarjeta se paga en píxeles en la escena y la profundidad
@@ -1686,6 +1711,166 @@ class _Grower {
       final spike = 0.1 * h;
       plate(top + upY * (spike * 0.1), upY, spike * 0.55, spike * 0.16,
           spike * 0.16, 0.85);
+    }
+    return b.build();
+  }
+
+  /// Piezas facetadas de la copa de hoja ancha (§3.16), una sola vez:
+  /// los dos LOD las ponen en el mismo lugar.
+  List<_Facet>? _facetPieces;
+
+  List<_Facet> _crownPieces() {
+    final c = s.crownCenter, r = s.crownRadii;
+    final birch = kind == PlantKind.birch;
+    // Verdes de la especie, más claros (como el roble facetado).
+    final lo = s.dark + (s.light - s.dark) * 0.3;
+    final hi = (s.light * 1.3)..clamp(Vector3.zero(), Vector3.all(1));
+    final out = <_Facet>[];
+    final ico = facetIcosahedron();
+    _Facet piece(Vector3 at, Vector3 size, double tone, double weight,
+        {bool curtain = false, int step = 0}) {
+      final yaw = Matrix3.rotationY(rng.nextDouble() * 2 * math.pi);
+      // Las cortinas, husos (bipirámide parada, 12 caras).
+      final fine = <Vector3>[
+        for (final v in curtain ? facetBipyramid : ico)
+          yaw *
+              (Vector3(v.x * size.x, v.y * size.y, v.z * size.z) *
+                  (0.86 + 0.28 * rng.nextDouble())),
+      ];
+      final coarse = <Vector3>[
+        for (final v in facetAntiprism)
+          yaw * Vector3(v.x * size.x, v.y * size.y, v.z * size.z) * 1.18,
+      ];
+      final warm = rng.nextDouble() * 2 - 1;
+      final tint = Vector3(1 + 0.12 * warm, 1 + 0.04 * rng.nextDouble(),
+          1 - 0.18 * warm);
+      final col = (lo + (hi - lo) * tone.clamp(0.0, 1.0))..multiply(tint);
+      return _Facet(at, fine, coarse, col, rng.nextDouble(),
+          weight.clamp(0.0, 1.0), curtain: curtain, step: step);
+    }
+
+    for (final bl in _blobs) {
+      if (bl.core) continue;
+      if (bl.curtain) {
+        // Sauce (§22): la cortina, una fila de piezas que cuelgan, cada
+        // una más angosta, algo corridas (no una columna).
+        const n = 5;
+        final seg = 2 * bl.r.y / n;
+        for (var k = 0; k < n; k++) {
+          final y = bl.c.y + bl.r.y - seg * (k + 0.5);
+          final w = bl.r.x * (0.7 - 0.1 * k);
+          final at = Vector3(bl.c.x + (rng.nextDouble() - 0.5) * 0.15 * w * 2,
+              y, bl.c.z + (rng.nextDouble() - 0.5) * 0.15 * w * 2);
+          final h = ((y - (c.y - r.y)) / (2 * r.y)).clamp(0.0, 1.0);
+          out.add(piece(at, Vector3(w, seg * 0.8, w * 0.8),
+              0.25 + 0.3 * h + 0.15 * rng.nextDouble(), 0.5 + 0.15 * k,
+              curtain: true, step: k));
+        }
+        continue;
+      }
+      final h = ((bl.c.y - (c.y - r.y)) / (2 * r.y)).clamp(0.0, 1.0);
+      final flat = Vector3(bl.c.x - c.x, 0, bl.c.z - c.z);
+      final facing = ((flat.length2 > 1e-6 ? flat.normalized() : Vector3.zero()) +
+          Vector3(0, 0.6, 0))
+        ..normalize();
+      final mean = (bl.r.x + bl.r.y + bl.r.z) / 3;
+      // El abedul, ralo: menos piezas y más chicas.
+      final n = bl.loose
+          ? 3
+          : switch (kind) {
+              PlantKind.birch => 7,
+              // El sauce: copa baja y chica; lo que se lee son las cortinas.
+              PlantKind.willow => 5,
+              _ => 8,
+            };
+      final size = mean * (birch ? 0.33 : 0.36);
+      final dirs = [
+        for (final d in fibonacciSphere(n * 2))
+          if (d.dot(facing) > -0.3) d,
+      ]..sort((a, b) => b.dot(facing).compareTo(a.dot(facing)));
+      final turn = Matrix3.rotationY(rng.nextDouble() * 2 * math.pi);
+      for (final d0 in dirs.take(n)) {
+        final d = (turn * d0)..normalize();
+        final o = (d.dot(facing) * 0.5 + 0.5).clamp(0.0, 1.0);
+        final at = bl.c +
+            Vector3(d.x * bl.r.x, d.y * bl.r.y, d.z * bl.r.z) *
+                (0.62 + 0.16 * rng.nextDouble());
+        final sz = size * (0.8 + 0.4 * rng.nextDouble());
+        out.add(piece(at, Vector3(sz, sz * 0.75, sz),
+            0.15 + 0.35 * h + 0.35 * o + 0.25 * (rng.nextDouble() - 0.5),
+            (0.5 + 0.5 * o) * (0.6 + 0.4 * h)));
+        // Sauce: del borde de la copa cuelgan hebras de 3 husos, así cae
+        // por todos lados y no solo donde hay cortina.
+        if (kind == PlantKind.willow && !bl.loose && d.y < 0.35 &&
+            rng.nextDouble() < 0.5) {
+          final len = (at.y - s.height * 0.3) * (0.35 + 0.25 * rng.nextDouble());
+          if (len > 0.5) {
+            final seg = len / 3;
+            for (var k = 0; k < 3; k++) {
+              final w = sz * (0.55 - 0.1 * k);
+              out.add(piece(
+                  at - Vector3(0, sz * 0.5 + seg * (k + 0.5), 0),
+                  Vector3(w, seg * 0.8, w),
+                  0.2 + 0.3 * h + 0.15 * rng.nextDouble(), 0.55 + 0.15 * k,
+                  curtain: true, step: k));
+            }
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  /// Copa facetada de hoja ancha (§3.16, etapa 1 del abedul, el
+  /// tallForest y el sauce): las masas de siempre ([_masses]), cada una
+  /// un racimo de icosaedros chicos sobre su mitad de afuera, sin núcleo
+  /// (entre pieza y pieza se ve cielo y rama); las cortinas del sauce,
+  /// filas de husos que cuelgan, y del borde de la copa, hebras de 3
+  /// husos (cae por todos lados). LOD1: las mismas piezas como
+  /// antiprismas; la mitad más grande de las de las masas y un solo huso
+  /// largo por cortina o hebra.
+  MeshArrays _crownFacets({required bool coarse}) {
+    final pieces = _facetPieces ??= _crownPieces();
+    final b = MeshBuilder();
+    final c = s.crownCenter, r = s.crownRadii;
+    Vector3 crownNormal(Vector3 p) {
+      final q = Vector3((p.x - c.x) / (r.x * r.x), (p.y - c.y) / (r.y * r.y),
+          (p.z - c.z) / (r.z * r.z));
+      return q.length2 > 1e-12 ? q.normalized() : Vector3(0, 1, 0);
+    }
+
+    var kept = pieces;
+    if (coarse) {
+      final masses = [for (final p in pieces) if (!p.curtain) p]
+        ..sort((a, b) => b.fine.first.length2.compareTo(a.fine.first.length2));
+      kept = [
+        // El abedul tiene pocas: de lejos quedaba pelado.
+        ...masses.take(
+            (masses.length * (kind == PlantKind.birch ? 0.8 : 0.6)).ceil()),
+        // Cada hebra o cortina, un solo huso largo.
+        for (final p in pieces) if (p.curtain && p.step == 0) p,
+      ];
+    }
+    for (final p in kept) {
+      // De lejos, la hebra es su primer huso, más largo (el antiprisma
+      // estirado se leía como caja).
+      final local = coarse
+          ? (p.curtain
+              ? [for (final v in p.fine) Vector3(v.x * 1.15, v.y * 2.6, v.z * 1.15)]
+              : p.coarse)
+          : p.fine;
+      final at = coarse && p.curtain
+          ? p.at - Vector3(0, local.map((v) => v.y).reduce(math.max) * 0.6, 0)
+          : p.at;
+      addFacetPiece(b, at, local,
+          p.curtain
+              ? facetBipyramidFaces
+              : (coarse ? facetAntiprismFaces : facetIcoFaces),
+          phase: p.phase, weight: p.weight, vertex: (q, own) {
+        final n = (own * 0.4 + crownNormal(q) * 0.6)..normalize();
+        final under = 0.86 + 0.14 * (n.y * 0.5 + 0.5);
+        return (n, p.color * under);
+      });
     }
     return b.build();
   }

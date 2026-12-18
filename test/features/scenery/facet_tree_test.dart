@@ -61,4 +61,31 @@ void main() {
       expect(bytes(f.lod1), lessThan(bytes(old.lod1)));
     });
   }
+
+  for (final kind in [PlantKind.birch, PlantKind.tallForest, PlantKind.willow]) {
+    for (final (seed, variant) in [(1, 0), (3, 1)]) {
+      test('${kind.name} facetado $seed/$variant: las masas de siempre, sin recorte',
+          () {
+        final f = buildFacetPlant(kind, seed, variant);
+        final old = buildPlant(kind, seed, variant);
+        // La misma silueta: las mismas masas y medidas.
+        expect(f.masses, old.masses);
+        expect(f.crownRadii, old.crownRadii);
+        for (final m in [f.lod0, f.lod1]) {
+          var leaves = 0;
+          for (var i = 0; i < m.vertexCount; i++) {
+            final a = m.colors[i * 4 + 3];
+            if (a > 0.8 && a < 0.97) {
+              expect(a, closeTo(SurfaceMark.facetLeaves, 1e-4));
+              leaves++;
+            }
+          }
+          expect(leaves, greaterThan(0));
+        }
+        int bytes(MeshArrays m) => m.vertexCount * 48 + m.indices.length * 4;
+        expect(bytes(f.lod0), lessThan(bytes(old.lod0) * 1.3));
+        expect(f.lod1.triangleCount, lessThan(old.lod1.triangleCount * 1.8));
+      });
+    }
+  }
 }
