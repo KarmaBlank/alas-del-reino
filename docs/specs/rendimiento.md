@@ -762,9 +762,12 @@ flutter_windows.dll sin exportar EGL (no se le puede dar un blob cache).
 - **Medido** (memoria privada, misma toma, viejo → nuevo): de pie en el
   menú, 3,88 → 2,23 GB; fotos de bocas (cuevas cargadas), 5,4 → 3,1 GB;
   volando 3 min, 4,5 → 2,8 GB.
-- Pendiente: la medida de 30 min volando. La primera dio 6,5 GB, pero por
-  una fuga del picado (`picar.md` §5, ya arreglada). La segunda se trabó
-  bajo tierra a los 8 min (3,8 GB hasta ahí).
+- **30 min volando** (`--prueba-vuelo` con `ALAS_PRUEBA_PICAR=1`, como la
+  base de §7.2): plana entre 3,0 y 3,5 GB (3,3 GB al final), contra
+  4,9–5,1 GB antes; los lotes del picado no se juntan. La meta de 2,5 GB
+  todavía no se alcanza: lo que queda va con el resto de §8. Una
+  medida anterior dio 6,5 GB por una fuga del picado (`picar.md` §5, ya
+  arreglada).
 
 ## 8. Pendiente
 
