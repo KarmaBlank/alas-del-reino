@@ -195,6 +195,8 @@ class _CaveV2PhotoRun {
   static const flySpeed = 25.0;
   List<vm.Vector3> _flyPath = const [];
   int _flyAir = 0, _flyMissing = 0;
+  double? _flyStartGap;
+  double _flySettle = 0, _flyMissFrom = 0, _flyMissTo = 0;
   final _flyFrames = _Frames('volando bajo tierra a 25 u/s');
 
   void tick(double dt) {
@@ -417,13 +419,32 @@ class _CaveV2PhotoRun {
           _next();
           return;
         }
-        final s = t * flySpeed;
+        // v3: el camino es la galería más larga de la región, que puede
+        // quedar lejos de la caverna. Llegar ahí es un salto (como
+        // reaparecer): 3 s quieto en la punta antes de volar, como en v2,
+        // donde el vuelo arranca en la caverna donde ya estaba.
+        if (_flyStartGap == null) {
+          _flyStartGap = c._me.distanceTo(path.first);
+          _flySettle = _flyStartGap! > 20 ? 3.0 : 0.0;
+        }
+        if (t < _flySettle) {
+          final up0 = path.first.normalized();
+          _carry(path.first - up0 * TravelerBody.feetBelowCenter);
+          _eye = path.first - (path[1] - path.first).normalized() * 2 + up0 * 0.4;
+          _look = path[1];
+          _lamp = path.first;
+          return;
+        }
+        final s = (t - _flySettle) * flySpeed;
         final i = s.floor();
         if (i >= path.length - 1) {
           _lines.add(_flyFrames.report());
           _lines.add('${_flyMissing == 0 ? 'bien ' : 'falla'}  Volando a 25 u/s: '
               '${path.length - 1} u, $_flyAir cuadros en el aire de la cueva, '
-              '$_flyMissing con la sección bajo los pies sin malla');
+              '$_flyMissing con la sección bajo los pies sin malla'
+              '${_flyMissing == 0 ? '' : ' (entre los metros ${_flyMissFrom.toStringAsFixed(0)} y ${_flyMissTo.toStringAsFixed(0)})'}; '
+              'el camino arrancaba a ${_flyStartGap!.toStringAsFixed(0)} u '
+              '(${_flySettle.toStringAsFixed(0)} s quieto en la punta)');
           _next();
           return;
         }
@@ -434,11 +455,15 @@ class _CaveV2PhotoRun {
         _eye = p - ahead * 2 + up * 0.4;
         _look = p + ahead * 4;
         _lamp = p;
-        if (t > 0.1) {
+        if (t - _flySettle > 0.1) {
           _flyFrames.add(dt);
           if (c._density(p) < 0) {
             _flyAir++;
-            if (_meshMissing(p - up * 0.6)) _flyMissing++;
+            if (_meshMissing(p - up * 0.6)) {
+              if (_flyMissing == 0) _flyMissFrom = s;
+              _flyMissTo = s;
+              _flyMissing++;
+            }
           }
         }
       case 6:

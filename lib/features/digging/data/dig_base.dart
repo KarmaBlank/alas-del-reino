@@ -26,6 +26,25 @@ class DigBase {
 
   factory DigBase.of(PlanetConfig config) => DigBase(TerrainSampler(config));
 
+  /// El de [config] guardado en este isolate (el último): los hilos fijos
+  /// del picado ([DigWorkers]) no lo rehacen en cada trabajo.
+  static DigBase shared(PlanetConfig config) {
+    final b = _shared;
+    final c = b?.sampler.config;
+    if (b != null &&
+        c!.seed == config.seed &&
+        c.radius == config.radius &&
+        c.maxElevation == config.maxElevation &&
+        c.patchResolution == config.patchResolution &&
+        c.maxLevel == config.maxLevel &&
+        (c.atlas == null) == (config.atlas == null)) {
+      return b;
+    }
+    return _shared = DigBase.of(config);
+  }
+
+  static DigBase? _shared;
+
   final TerrainSampler sampler;
   final DigLattice lattice;
   final Map<int, LatticeVertex> _cache = {};

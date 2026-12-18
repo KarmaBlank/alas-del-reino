@@ -22,7 +22,7 @@ typedef DigCaveJob = ({
 /// picado ([DigBase]); el agua (mar o lago) cuenta como el nivel del mar,
 /// así ningún túnel pasa bajo un lago.
 List<DigCave?> buildDigCaves(DigCaveJob job) {
-  final base = DigBase.of(job.config);
+  final base = DigBase.shared(job.config);
   final sea = job.config.radius;
   double ground(Vector3 d) {
     final f = VoxelGrid.faceUv(d);
@@ -56,7 +56,7 @@ const caveOccupancyMargin = 1.8;
 /// Corre en un isolate: por cada sección, si puede tener cueva (mira la
 /// rejilla gruesa: 3 × 3 columnas cada 1,2 u y una capa cada 1,2 u).
 List<bool> caveOccupancy(CaveOccupancyJob job) {
-  final base = DigBase.of(job.config);
+  final base = DigBase.shared(job.config);
   final field = caveFieldOf(job.config, base);
   final radius = job.config.radius;
   const n = VoxelGrid.chunk;

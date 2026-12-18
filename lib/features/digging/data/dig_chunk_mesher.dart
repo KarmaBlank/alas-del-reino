@@ -255,7 +255,7 @@ typedef DigChunkJob = ({
 
 /// Corre en un isolate: re-malla las secciones del trabajo.
 List<DigChunkMesh> buildDigChunks(DigChunkJob job) {
-  final base = DigBase.of(job.config);
+  final base = DigBase.shared(job.config);
   final field = job.caves ? caveFieldOf(job.config, base) : null;
   // Las secciones de un trabajo están juntas: sus cajas de luz se pisan
   // casi enteras. La densidad natural de cada celda, una vez por trabajo.

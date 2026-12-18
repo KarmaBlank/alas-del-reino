@@ -39,6 +39,7 @@ import '../../stations/domain/tool_tiers.dart';
 import '../../weather/presentation/shelter_uniforms.dart';
 import '../../world/presentation/world_game.dart';
 import '../data/cave_v3_switch.dart';
+import '../data/dig_workers.dart';
 import '../data/cavern_meshes.dart';
 import '../data/dig_base.dart';
 import '../data/dig_cave_job.dart';
@@ -593,7 +594,7 @@ class DigController {
     final seed = _seed;
     for (final r in DigCaves.regionsNear(_me, netPrefetch)) {
       if (w.hasNetwork(r) || !_netPending.add(r)) continue;
-      compute(buildCaveNetwork, (config: config, region: r)).then((net) {
+      DigWorkers.instance.run(buildCaveNetwork, (config: config, region: r)).then((net) {
         _netPending.remove(r);
         if (seed != _seed || _field?.v3 != w) return;
         w.adopt(r, net);
@@ -1505,7 +1506,7 @@ class DigController {
     }
     _cavesBuilding = true;
     final DigCaveJob job = (config: config, seed: seed, regions: missing);
-    compute(buildDigCaves, job).then((caves) {
+    DigWorkers.instance.run(buildDigCaves, job).then((caves) {
       _cavesBuilding = false;
       if (seed != _seed) return;
       for (var i = 0; i < missing.length; i++) {
@@ -2109,7 +2110,10 @@ class DigController {
     // cercanas (sin ordenar todas: pueden ser cientos).
     final terrain = game.terrain, config = game.config;
     if (terrain == null || config == null || _building >= 2) return;
-    final me = _me;
+    // Primero las de adelante: la distancia se mide desde donde estará el
+    // viajero en [leadTime] s (volando a 25 u/s bajo tierra, las de atrás
+    // se llevaban la mitad de los trabajos).
+    final me = _ahead();
     const batch = 6;
     final pick = <MapEntry<int, _Section>>[];
     final dist = <double>[];
@@ -2179,7 +2183,7 @@ class DigController {
           ),
       ],
     );
-    compute(buildDigChunks, job).then((meshes) {
+    DigWorkers.instance.run(buildDigChunks, job).then((meshes) {
       _building--;
       if (seed != _seed) return;
       for (final m in meshes) {
@@ -2318,14 +2322,48 @@ class DigController {
   double _caveSecsAt = -10;
   vm.Vector3? _caveSecsFrom;
 
-  /// Dónde cargar cuevas: el viajero si está bajo tierra.
+  /// Dónde cargar cuevas: si el viajero está bajo tierra, adelante de él
+  /// ([_ahead]; el disco de [caveSecRange] u igual lo cubre).
   vm.Vector3? _caveAnchor() {
     final me = _me;
     final len = me.length;
     if (len < 1) return null;
     final g = _baseAtDir(me / len);
     if (g - len < caveSecDepth) return null;
-    return me;
+    return _ahead();
+  }
+
+  /// Velocidad del viajero (u/s), suavizada, para cargar adelante.
+  final vm.Vector3 _vel = vm.Vector3.zero();
+  vm.Vector3? _velFrom;
+  double _velAt = 0;
+
+  /// Cuánto se adelanta la carga (s) y hasta dónde (u).
+  static const leadTime = 0.6, leadMax = 18.0;
+
+  /// Donde estará el viajero en [leadTime] s (a lo sumo [leadMax] u).
+  vm.Vector3 _ahead() {
+    final me = _me;
+    final from = _velFrom;
+    final dt = _clock - _velAt;
+    if (from == null || dt > 1) {
+      _velFrom = me.clone();
+      _velAt = _clock;
+      _vel.setZero();
+    } else if (dt >= 0.1) {
+      final v = (me - from) / dt;
+      // Un salto (reaparecer, teletransporte) no es velocidad.
+      if (v.length > 200) v.setZero();
+      _vel
+        ..scale(0.5)
+        ..add(v * 0.5);
+      _velFrom = me.clone();
+      _velAt = _clock;
+    }
+    final lead = _vel * leadTime;
+    final l = lead.length;
+    if (l > leadMax) lead.scale(leadMax / l);
+    return me + lead;
   }
 
   void _updateCaveSecs() {
@@ -2407,7 +2445,7 @@ class DigController {
       final ask = unknown.take(600).toList();
       _occBusy = true;
       final seed = _seed;
-      compute(caveOccupancy, (config: config, keys: ask)).then((r) {
+      DigWorkers.instance.run(caveOccupancy, (config: config, keys: ask)).then((r) {
         _occBusy = false;
         if (seed != _seed) return;
         for (var i = 0; i < ask.length; i++) {

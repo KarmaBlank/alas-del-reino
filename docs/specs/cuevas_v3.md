@@ -814,6 +814,36 @@ el juego):**
       la ida y vuelta).
     - Falta medirlo en el juego: cero tirones de más de 20 ms al cruzar
       regiones.
+  - **Hilos fijos del picado** (`DigWorkers`, 2026-12-17). Antes, cada
+    trabajo del mallador, la ocupación, las cuevas y las redes abría un
+    isolate nuevo (`compute`), que rehacía el suelo natural y las redes
+    de las regiones que pisaba:
+    - una sección costaba 40–240 ms; una tanda de ocupación, 30–120 ms;
+    - volando bajo tierra a 25 u/s, los 201 cuadros del vuelo de
+      `--foto-cueva` tenían la sección bajo los pies sin malla.
+    - Ahora son 2 hilos que viven todo el juego y guardan lo armado
+      (`DigBase.shared`, el campo y las redes de `caveFieldOf`). En
+      caliente: la ocupación tarda 0–7 ms y 6 secciones nuevas 72–80 ms
+      (en un isolate nuevo, las mismas 6 tardaban 150–585 ms).
+    - Memoria: cada hilo guarda hasta 96 trozos del campo (~12 MB) y las
+      redes que vio.
+  - **Carga adelante:** las secciones de cueva se eligen y se ordenan
+    desde donde estará el viajero en 0,6 s (a lo sumo 18 u adelante;
+    `DigController._ahead`). Antes, las de atrás se llevaban la mitad de
+    los trabajos.
+  - **Medido en `--foto-cueva` v3** (vuelo de 141 u a 25 u/s):
+    - antes, 201 de 201 cuadros con la sección bajo los pies sin malla;
+    - con los hilos fijos y la carga adelante, 35 de 233. Todos al
+      arrancar: el vuelo empezaba a 111 u de la caverna, un salto como
+      reaparecer;
+    - con 3 s quieto en la punta del camino (como v2, que vuela por la
+      caverna donde ya estaba), **0 de 223**. Meta cumplida.
+    - Caminando por la caverna, p99 22–28 ms (antes 24,9). Volando,
+      40–43 FPS (v2: 47): el costo del cuadro al volar sigue abierto.
+  - **Sin caída por una sección sin malla:** la física choca contra el
+    campo (`_density`), no contra la malla. Una sección sin malla
+    igual es sólida donde hay roca, y una región sin red es «roca
+    lejos». Lo que falta es solo verse.
 - Las piezas de una red nunca salen de su región (medido en 30 regiones).
   Un trozo pide solo las redes de las regiones que pisan sus 8 esquinas.
 - `distance(x, y, z)` interpola la rejilla global de 0,5 u entre trozos.
