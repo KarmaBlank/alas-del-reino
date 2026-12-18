@@ -768,6 +768,21 @@ flutter_windows.dll sin exportar EGL (no se le puede dar un blob cache).
   todavía no se alcanza: lo que queda va con el resto de §8. Una
   medida anterior dio 6,5 GB por una fuga del picado (`picar.md` §5, ya
   arreglada).
+- **Dónde están los 3,3 GB** (MemLog por etapa de carga y contadores a
+  los 29 min, misma corrida):
+  - Hasta los puntos de interés (atlas, terreno, mar, pasto,
+    escenografía): 0,67 GB.
+  - **Precalentamiento de shaders: +1,38 GB** (0,67 → 2,05). La otra
+    sombra suma 0,62; la pasada 0, 0,42; la pasada 1, 0,34. Son los
+    programas GL compilados y lo que el driver guarda de cada pipeline.
+  - Terreno visible: ~98 parches × ~2,1 MB × 2 copias ≈ 0,4 GB.
+  - Pool del picado: 113 MB vivos + 190 MB libres.
+  - El resto, ~0,7 GB, crece volando (texturas y mallas de lo que se
+    carga).
+- **Mejor candidato para los 0,8 GB que faltan:** el precalentamiento.
+  Primero contar los pipelines distintos por pasada y sacar las
+  variantes que no se usan o se repiten (la otra sombra sola son 0,62
+  GB). Segundo, recortar a 64 MB lo libre del pool (~0,13 GB).
 
 ## 8. Pendiente
 
