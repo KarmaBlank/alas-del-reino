@@ -571,6 +571,7 @@ class CreatureController {
 
   /// Saca lo elegido en la rueda.
   void _choose(WheelSlot slot) {
+    _pendingOut = null;
     if (slot.kind == WheelSlotKind.bird) {
       if (_birdWild) {
         _say('Esa ave todavía es salvaje', detail: 'Llévale 3 bayas a su nido');
@@ -624,6 +625,7 @@ class CreatureController {
   /// V (un toque): guarda la que está afuera (la compañera o el ave) o,
   /// sin ninguna afuera, invoca la última delante de ti (§7.1.1).
   void toggleCompanion() {
+    _pendingOut = null;
     // Montado no se guarda la montura (§7.1.1): en una criatura, V cambia
     // a la siguiente montura como siempre; en el ave, primero bajas.
     if (_riding) {
@@ -833,9 +835,29 @@ class CreatureController {
       c.body.spine.radii,
       me,
     );
-    if (gap > MountPickup.bodyGap) return false;
+    // Del borde de cualquier parte (patas incluidas), según su tamaño
+    // (§7.2.2): al lado de una alta el lomo queda lejos.
+    if (gap > MountPickup.gapFor(c.genome.size) && _mountAim(c) == null) {
+      return false;
+    }
     _mount(c);
     return true;
+  }
+
+  /// Dónde montar [c] con E (`criaturas.md` §7.2.2): la parte del cuerpo
+  /// apuntada o, al lado y mirándola, el punto de la vista.
+  (vm.Vector3, double, bool)? _mountAim(_Live c) {
+    final m = game.cameraNode.globalTransform;
+    final f = vm.Vector3(m[8], m[9], m[10]);
+    if (f.length2 < 1e-12) return null;
+    f.normalize();
+    return MountPickup.aim(
+      [for (final (_, p, r) in c.body.hitSpheres()) (p, r)],
+      eye: game.cameraPosition,
+      forward: f,
+      traveler: game.localState.rider.position,
+      size: c.genome.size,
+    );
   }
 
   static double _mountReach(_Live c) => MountPickup.reach(c.genome.size);
@@ -850,19 +872,15 @@ class CreatureController {
       return;
     }
     if (c.genome.species.mount == MountKind.air || game.birdBusy) return;
-    // Desde el punto de su cuerpo más cercano a ti, a ≤ ~1,5 m de su borde
-    // (`mount.md` §15.7). Tímida como el ave: lo de enfrente le gana,
-    // salvo que la mires de frente y estés al lado.
+    // Cualquier parte de su cuerpo apuntada (la pata, el flanco, la
+    // cabeza) o, a su lado, mirarla aunque el lomo vaya alto (§7.2.2,
+    // dueño obra-v3: montar una alta era difícil). Tímida como el ave: lo
+    // de enfrente le gana, salvo que la mires y estés al lado.
+    final aim = _mountAim(c);
+    if (aim == null) return;
+    final (p, r, _) = aim;
     final me = game.localState.rider.position;
-    final sp = c.body.spine;
-    final (i, _) = MountPickup.nearestLink(sp.pos, sp.radii, me);
-    final r = sp.radii[i];
-    final p = vm.Vector3(sp.pos[i * 3], sp.pos[i * 3 + 1], sp.pos[i * 3 + 2]);
-    // La oferta mide en 3D; el lomo va alto: el alcance suma esa altura
-    // para que valga ≤ [MountPickup.bodyGap] en planta.
-    final h = (p - me).dot(me.normalized());
-    final flat = r + MountPickup.bodyGap;
-    final near = math.sqrt(flat * flat + h * h);
+    final near = me.distanceTo(p) + 0.05;
     yield InteractOffer(
       key: 'compañera',
       point: p,
@@ -1205,10 +1223,15 @@ class CreatureController {
   /// La que estaba afuera en la partida guardada (sale al cargar).
   int? _pendingOut;
 
+  /// Sale una sola vez, apenas carga (`criaturas.md` §7.1.1). Si ya hay
+  /// una afuera (venía de otro mundo o de la partida anterior) o el
+  /// jugador ya sacó o guardó algo, se olvida: antes esperaba y, al
+  /// guardar la de afuera, la guardada «salía sola» (dueño, obra-v3).
   void _restoreOut() {
     final i = _pendingOut;
-    if (i == null || _companion != null) return;
+    if (i == null) return;
     _pendingOut = null;
+    if (_companion != null) return;
     if (i >= party.party.length || _riding || game.birdBusy) return;
     final c = party.party[i];
     party.choose(i, Terrain.shallowWater);
@@ -1444,6 +1467,13 @@ class CreatureController {
     }
     _live.clear();
     _spawnQueue.clear();
+    // La de afuera era del mundo de antes: no pasa a este (§7.1.1).
+    final old = _companion;
+    if (old != null) {
+      if (_riding) _dismount();
+      old.model?.dispose();
+      _companion = null;
+    }
     _seed = seed;
     _world = FlightCreatureWorld(game.flightWorld);
     _population = WildPopulation(SpawnTable(seed));

@@ -1332,6 +1332,17 @@ lento). En la fase 6 su advertencia abre la zona de pelea.
 
 #### 7.1.1 Guardar e invocar, con magia (2026-12-09)
 
+> **La guardada no vuelve a salir sola** (dueño, obra-v3, 2026-12-18:
+> «a veces la guardás y vuelve a salir sola»). La causa: la que estaba
+> afuera en la partida guardada queda pendiente para salir al cargar
+> (`_pendingOut`), pero solo salía si no había otra afuera; si la
+> había (venía del mundo de antes o la sacó la herramienta de
+> desarrollo), quedaba esperando. Al guardar la de afuera, la
+> pendiente salía sola. Ahora lo pendiente **se intenta una sola vez**,
+> al cargar: si ya hay una afuera, se olvida. También se olvida en
+> cuanto el jugador saca o guarda algo (V, la rueda). Al cargar otro
+> mundo, la de afuera del mundo de antes se quita (no pasa al nuevo).
+
 Pedido del dueño tras probar v0.4.0: «tiene que haber un botón para
 guardar a la criatura que tenga afuera: el ave, una acuática,
 cualquiera; solo puedo tener una afuera. Invocarla y desinvocarla.
@@ -1469,10 +1480,34 @@ tu costado o por delante. Ahora (`FollowPost`):
     corre a tu costado y te monta sola.
 - Test: `follow_post_test.dart`.
 
+#### 7.2.2 Montar con E, de cualquier tamaño (pedido del dueño, obra-v3, 2026-12-18)
+
+«Montar es difícil con criaturas altas.» Antes valía solo el eslabón
+del lomo más cercano, que en una alta va a 2–3 u de altura: mirando al
+frente, quedaba fuera del cono de la E (7,5°). Ahora (`MountPickup.aim`):
+
+- **Cerca**: a ≤ `0,5 + 0,3 × tamaño` u del borde de **cualquier parte**
+  de su cuerpo, medido en planta: cabeza, columna, muslos, cañas y cola
+  (`CreatureBody.hitSpheres`). Al lado de una alta, su pata o su flanco
+  están cerca aunque el lomo esté lejos.
+- Y una de dos:
+  1. **Apuntas a cualquier parte** de su cuerpo (la pata, el cuello, la
+     cabeza, el lomo): la más centrada en el cono de 7,5°.
+  2. **Estás a su lado mirándola**: en planta, la vista apunta a ≤ 50°
+     de ella, a cualquier altura (mirando al frente, arriba o abajo).
+     El punto de la oferta queda en tu vista, a la profundidad de su
+     cuerpo, así que la E la elige.
+- De espaldas o más lejos, no. Sigue siendo tímida, como el ave: lo de
+  enfrente (recoger, accionar) le gana, salvo que estés al lado
+  mirándola.
+- Test: `mount_pickup_test.dart`, con la más alta, una mediana y la más
+  baja de las terrestres: al lado mirando al frente, arriba y abajo
+  monta; de espaldas o a 3 u, no.
+
 ### 7.3 Montar
 
-- **E mirándola y cerca** de una montable (≤ 0,5 u de su cuerpo, bajo el
-  punto de mira; `mount.md` §15.7): el viajero sube (salto corto hacia la
+- **E mirándola y cerca** de una montable (§7.2.2: cualquier parte de
+  su cuerpo, o al lado y mirándola; `mount.md` §15.7): el viajero sube (salto corto hacia la
   montura de 0,35 s; IK de las piernas a los costados del lomo).
 - **Va sentado a horcajadas**, con la misma pose que en el ave
   (`TravelerModel.update(riding: true)`: piernas abiertas a los
@@ -1553,9 +1588,9 @@ a 3.ª de `primera_persona.md` §3 solo miraba al ave, no a las criaturas.
 En 1.ª, la cabeza de la montura tapaba medio cuadro abajo al centro.
 
 - **Al montar cualquier montura** (el ave, una criatura de tierra, de
-  agua o anfibia) se pasa a 3.ª (`RideCameraMode`). Montado, la rueda
-  puede entrar a 1.ª a mano y se respeta. Al bajar se vuelve a lo que
-  tenías a pie. Cambiar de montura con V no cuenta como bajar.
+  agua o anfibia) se pasa a 3.ª (`RideCameraMode`). Montado, F3
+  puede entrar a 1.ª a mano y se respeta. Al bajar se vuelve a 1.ª: a
+  pie no hay 3.ª persona (`primera_persona.md` §3.3). Cambiar de montura con V no cuenta como bajar.
 - **La 3.ª persona queda fuera del cuerpo** (`MountCamera.sizeFor`): el
   tamaño de la cámara es el de a pie (1,8) o, si la criatura es larga,
   el que deja la cámara (1,3 × tamaño detrás de la silla) a 0,7 u de la
@@ -1563,6 +1598,16 @@ En 1.ª, la cabeza de la montura tapaba medio cuadro abajo al centro.
   tienen tope 2,5 (§7.3.6): con la silla en el cuello la cola queda
   lejos y abajo, y la cámara queda centrada en el jinete (antes, con la
   silla al medio, el Guardián la llevaba a ~5, a 7 u del jinete).
+- **Se ve entera con el jinete, como el ave** (dueño, obra-v3,
+  2026-12-18: «la cámara de las monturas terrestres está demasiado
+  cerca»). `MountCamera.frameFor` busca el tamaño de cámara más chico
+  con el que **toda** la criatura en reposo (cabeza, columna, colas y
+  los pies en el suelo bajo la silla, cada uno con su radio) cabe en el
+  85 % del campo de visión de 3.ª persona (50° de alto, 16:9), con la
+  cámara detrás y arriba del jinete como siempre. La distancia y la
+  altura salen del tamaño de cada criatura: Onagro ~3,2 (antes 1,8),
+  Elefante blanco ~5,7 (antes 2,1), Guardián del juncal ~7,2. Las
+  nadadoras sin patas siguen con su tope de 2,5 (§7.3.6).
 - **En 1.ª, la vista pasa por encima de su cabeza**, como en el ave
   (`mount.md` §2): sube suave hasta 0,08 u sobre lo alto de la cabeza.
   Los ojos del jinete van sentados.
@@ -2013,6 +2058,38 @@ con E, como en tierra.
   vadeando y nadando. Sin el arreglo fallan 33 de las 34 pruebas.
 - **Fotos**: Caballo del lago nadando y Caballo alado vadeando, en 3.ª
   persona, el jinete sobre el lomo.
+
+#### 7.3.11 El jinete siempre pegado a la silla en lomas, escalones y saltos (pedido del dueño, obra-v3, 2026-12-18)
+
+«Montado en pendientes o terreno raro, el personaje se sale de la
+silla.» Medido con la física montada de verdad y el cuerpo de cada
+montura (`rider_slope_test.dart`), corriendo a todo galope por una loma
+de 31°: la silla quedaba hasta **1,5 u por encima y 0,7 u detrás** del
+jinete (más de 1 × el tamaño), y el asiento (§7.3.1) solo corrige hasta
+0,6 × el tamaño. Había dos causas de raíz:
+
+1. **El lomo se sostenía sobre pies que quedaban lejos.** Al galope la
+   zancada es de 3–4 u y los pies apoyados quedan hasta 5 u atrás. Su
+   altura se medía contra el parche del suelo de la loma: los que
+   seguían en el llano «estaban arriba» del plano inclinado y el lomo
+   subía. Ahora, **montada y corriendo** (desde el trote franco,
+   `StepPlanner.fastness`), el lomo se sostiene sobre el suelo bajo él;
+   al paso sigue mostrando el peso en los pies, como siempre.
+2. **Subiendo, el cuerpo perdía velocidad.** La velocidad deseada se
+   pasaba al plano de la loma quitándole la parte de la normal, y eso
+   le restaba ×cos² a lo que avanzaba (0,73 en 31°): el cuerpo se
+   atrasaba del jinete en cada loma. Ahora, montada, conserva lo que
+   avanza en planta y sube lo que haga falta (hasta 40°; más es un
+   risco, no una loma).
+
+Suelta no cambia nada (bajando un risco, seguir a los pies la frena).
+
+- **Prueba** (`rider_slope_test.dart`): en cada montura de patas, en
+  llano, loma, escalones de 0,35 u, bultos y saltando en la loma, la
+  silla queda a menos de 0,6 × el tamaño del jinete (lo que el asiento
+  corrige): ya no se ve despegado. Antes, la loma pasaba de 0,6–1,5 ×
+  el tamaño en Ciervo de cedro, Reno, Caballo alado, Antílope, Camello,
+  Onagro y Llama; ahora 0,2–0,4.
 
 ### 7.4 Cambiar de montura sin bajarse
 

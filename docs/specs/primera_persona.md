@@ -63,7 +63,8 @@ El viajero es diminuto para el mundo (que ya está hecho a su escala de
   criatura de tierra, agua o anfibia (`criaturas.md` §7.3.3; la
   transición de 0,25 s de siempre). Lo
   que elegiste a pie se guarda: al desmontar vuelves a eso (la vista de
-  frente no se guarda: al montar o bajar queda detrás). Montado, F3
+  frente no se guarda: al montar o bajar queda detrás). **Desde §3.3, a
+  pie es siempre 1.ª y al bajar se vuelve a 1.ª.** Montado, F3
   todavía puede entrar a 1.ª (los ojos sobre la cabeza del ave,
   `mount.md` §2).
 - Ojos a pie: `0,12·(1,8 − 1) + 0,125·1,8 = 0,32 u` sobre el centro del
@@ -130,6 +131,23 @@ aire de cada paso de carrera, en un salto o nadando caía al zoom.
   montado en el ave). No hace falta otra tecla de zoom.
 - Código: `CameraView` (`flight/domain/camera_view.dart`, con tests) y
   `FollowCamera.cycleView`.
+
+### 3.3 A pie, siempre 1.ª persona (pedido del dueño, obra-v3, 2026-12-18)
+
+Tras jugar obra-v3 6750c02: «si no vas en montura, no se puede pasar a
+tercera persona».
+
+- **A pie, la vista es siempre 1.ª persona.** F3 no hace nada a pie
+  (ni caminando, ni nadando, ni cayendo).
+- **Montado** (el ave o cualquier criatura) F3 alterna como en §3.2:
+  1.ª → 3.ª detrás → 3.ª de frente → 1.ª. Al montar se pasa a 3.ª.
+- **Al bajar se vuelve a 1.ª**, sin importar la vista que llevabas
+  montado. (Antes se volvía a lo que tenías a pie, que podía ser 3.ª.)
+- Las herramientas de fotos y el tráiler pueden seguir poniendo 3.ª a
+  pie desde el código (`FollowCamera.zoom`, `footFirstPerson`): no son
+  del jugador.
+- Código: `RideCameraMode.canCycle` (el F3 de `WorldGame.cycleView`);
+  test en `mount_camera_test.dart`.
 
 ## 4. Manos a la vista (1.ª persona)
 

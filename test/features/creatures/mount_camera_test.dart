@@ -37,19 +37,22 @@ void main() {
       expect(fp, isTrue);
     });
 
-    test('a pie en 3.ª: monta en 3.ª y baja en 3.ª', () {
+    test('a pie siempre 1.ª: F3 solo cambia la vista montado (§3.3)', () {
       final m = RideCameraMode();
-      var fp = false;
-      fp = m.update(riding: true, firstPerson: fp) ?? fp;
+      expect(m.canCycle, isFalse);
+      var fp = m.update(riding: true, firstPerson: true) ?? true;
       expect(fp, isFalse);
+      expect(m.canCycle, isTrue);
+      // Montado en 3.ª (o de frente): al bajar, 1.ª igual.
       fp = m.update(riding: false, firstPerson: fp) ?? fp;
-      expect(fp, isFalse);
+      expect(fp, isTrue);
+      expect(m.canCycle, isFalse);
     });
 
-    test('montado, la rueda puede entrar a 1.ª y eso se respeta', () {
+    test('montado, F3 puede entrar a 1.ª y eso se respeta', () {
       final m = RideCameraMode();
       var fp = m.update(riding: true, firstPerson: true) ?? true;
-      fp = true; // la rueda
+      fp = true; // F3
       for (var i = 0; i < 100; i++) {
         expect(m.update(riding: true, firstPerson: fp), isNull);
       }
@@ -106,6 +109,38 @@ void main() {
         }
       }
       expect(worst, lessThanOrEqualTo(0), reason: 'peor: $worstWho');
+    });
+
+    test('se ve entera con el jinete, de cualquier tamaño (§7.3.3)', () {
+      // Dueño, obra-v3: «tiene que verse completa la criatura con el
+      // jinete, como pasa con el ave». La cámara se aleja según lo que
+      // mide cada una: la cabeza, la grupa, la cola y los pies en el
+      // suelo caben en pantalla.
+      for (final s in mounts.where((s) => s.legCount > 0)) {
+        final g = CreatureGenome(s, 1);
+        final b = CreatureBody(g, position: Vector3.zero());
+        for (var i = 0; i < 60; i++) {
+          b.step(1 / 60);
+        }
+        final size = MountCamera.sizeFor(b);
+        final frame = MountCamera.frameFor(b);
+        expect(size, greaterThanOrEqualTo(frame), reason: s.name);
+        // Ni pegada (antes 1,8 para casi todas) ni a kilómetros.
+        expect(size * MountCamera.perSize, inInclusiveRange(2.5, 12.0),
+            reason: '${s.name}: ${size.toStringAsFixed(2)}');
+      }
+      // Una más grande se ve desde más lejos.
+      SpeciesDef named(String n) => mounts.firstWhere((s) => s.name == n);
+      double sizeOf(String n) {
+        final b = CreatureBody(CreatureGenome(named(n), 1),
+            position: Vector3.zero());
+        for (var i = 0; i < 60; i++) {
+          b.step(1 / 60);
+        }
+        return MountCamera.sizeFor(b);
+      }
+
+      expect(sizeOf('Elefante blanco'), greaterThan(sizeOf('Onagro')));
     });
 
     test('en las serpientes de agua la cámara va cerca del jinete', () {

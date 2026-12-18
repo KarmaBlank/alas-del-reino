@@ -1066,7 +1066,7 @@ class CreatureBody {
     if (airborne) {
       // En el aire va donde le piden, también arriba y abajo.
     } else if (!_isSwimmer) {
-      want = _tangentKeep(want, up);
+      want = ridden ? _alongSlope(want, up) : _tangentKeep(want, up);
       // Con patas gira antes de ir hacia atrás o de lado (§4.5.6): avanza
       // dentro de un cono, más lento cuanto más tiene que girar.
       // (Montada o lanzándose, accelScale alto, manda quien la lleva.)
@@ -1869,7 +1869,19 @@ class CreatureBody {
       final p = f.planted;
       s += ground.heightOf(p.x, p.y, p.z);
     }
-    return s / feet.length;
+    return s / feet.length * (1 - _runSupport);
+  }
+
+  /// Corriendo, el lomo se sostiene sobre el suelo bajo él, no sobre los
+  /// pies apoyados (§4.3.1, `criaturas.md` §7.3.11): al galope la zancada
+  /// es de 3–4 u y los pies quedan hasta 5 u atrás. Medidos contra el
+  /// parche de una loma, los que seguían en el llano «estaban arriba» y el
+  /// lomo subía hasta 1,5 u: montada, el jinete quedaba despegado de la
+  /// silla. 0 al paso (el peso se ve en los pies), 1 desde el trote franco.
+  /// Solo montada: suelta, bajando un risco, seguir a los pies la frena.
+  double get _runSupport {
+    final pl = planner;
+    return pl == null || !ridden ? 0 : pl.fastness(velocity.length);
   }
 
   /// Sostiene cada eslabón a la altura de pie, interpolando entre los
@@ -1910,7 +1922,9 @@ class CreatureBody {
       return c == 0 ? 0 : s / c;
     }
 
-    final frontH = avg(0, 2), hindH = feet.length > 2 ? avg(2, 4) : frontH;
+    final run = 1 - _runSupport;
+    final frontH = avg(0, 2) * run,
+        hindH = (feet.length > 2 ? avg(2, 4) : avg(0, 2)) * run;
     final lower = switch (gesture) {
       BodyGesture.sit => (double t) => 0.5 * t,
       BodyGesture.sleep || BodyGesture.die => (double t) => 0.75,
@@ -2748,6 +2762,21 @@ class CreatureBody {
 
   /// La parte tangente de [v], con su largo.
   static Vector3 _tangentKeep(Vector3 v, Vector3 up) => v - up * v.dot(up);
+
+  /// Montada: [v] sobre el plano del suelo ([up], su normal) sin perder
+  /// lo que avanza en planta (`criaturas.md` §7.3.11): sube la loma lo que
+  /// haga falta. Quitarle la parte de la normal le restaba ×cos² a lo que
+  /// avanzaba (0,73 en 31°) y, montada, el cuerpo se atrasaba del jinete
+  /// en cada loma.
+  Vector3 _alongSlope(Vector3 v, Vector3 up) {
+    final r = center..normalize();
+    final rn = r.dot(up);
+    final flat = v - r * v.dot(r);
+    if (rn < 0.5) return _tangentKeep(v, up);
+    // Hasta 40°: el parche de un risco no es una loma que subir.
+    final rise = (-flat.dot(up) / rn).clamp(-0.84 * flat.length, 0.84 * flat.length);
+    return flat..addScaled(r, rise);
+  }
 
   /// Gira el cuerpo hacia [dir] (tangente, unitario; null: deja de girar) con
   /// velocidad angular limitada (§4.6.1): sube con [turnAccel] hasta

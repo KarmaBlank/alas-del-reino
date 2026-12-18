@@ -59,4 +59,85 @@ abstract final class MountPickup {
   /// A cuánto del jinete se aparta la montura al bajarse (u), según su
   /// tamaño [size]: fuera de su cuerpo, así la cámara no queda adentro.
   static double aside(double size) => 0.6 * size + 0.7;
+
+  /// Cuánto del borde de su cuerpo vale para montar con E (u), según su
+  /// tamaño [size] (`criaturas.md` §7.2.2): [bodyGap] más un poco por
+  /// cada unidad de tamaño. Al lado de una alta, la cabeza y el lomo
+  /// quedan lejos y arriba; su pata o su flanco, cerca.
+  static double gapFor(double size) => bodyGap + 0.3 * size;
+
+  /// Medio ángulo (rad) en planta de «mirándola»: estar a su lado y
+  /// mirar hacia ella, a cualquier altura.
+  static const facingHalf = 50 * math.pi / 180;
+
+  /// Medio ángulo (rad) del cono de apuntar a una parte del cuerpo: el
+  /// de la E (7,5°) más el tamaño de la parte, como cualquier objetivo.
+  static const aimHalf = 7.5 * math.pi / 180;
+
+  /// Dónde montar con E (`criaturas.md` §7.2.2, dueño obra-v3: «que sea
+  /// fácil con cualquier tamaño»). [spheres]: las partes de su cuerpo
+  /// (cabeza, columna, patas, colas; centro y radio). Vale:
+  ///
+  /// 1. **Apuntar a cualquier parte** (la pata, el flanco, el cuello, la
+  ///    cabeza): la más centrada en la vista, si el jugador está a ≤
+  ///    [gapFor] del borde de su cuerpo (en planta).
+  /// 2. **Estar al lado y mirándola**: aunque la vista pase por encima o
+  ///    por debajo (la alta: el lomo a 3 u), si en planta miras hacia
+  ///    ella (≤ [facingHalf]); el punto es el de la vista a la
+  ///    profundidad de su cuerpo, así la E la elige como de frente.
+  ///
+  /// null si estás lejos o le das la espalda. Devuelve el punto, su
+  /// radio y si fue por apuntar (true) o por estar al lado.
+  static (Vector3, double, bool)? aim(
+    List<(Vector3, double)> spheres, {
+    required Vector3 eye,
+    required Vector3 forward,
+    required Vector3 traveler,
+    required double size,
+  }) {
+    if (spheres.isEmpty) return null;
+    final up = traveler.normalized();
+    Vector3 flat(Vector3 v) => v - up * v.dot(up);
+    // Lo más cerca del borde, en planta.
+    var gap = double.infinity;
+    var near = spheres.first;
+    for (final sp in spheres) {
+      final g = flat(sp.$1 - traveler).length - sp.$2;
+      if (g < gap) {
+        gap = g;
+        near = sp;
+      }
+    }
+    if (gap > gapFor(size)) return null;
+    // 1. Apuntando a una parte.
+    (Vector3, double)? best;
+    var bestOff = double.infinity;
+    for (final sp in spheres) {
+      final r = sp.$1 - eye;
+      final d = r.length;
+      if (d < 1e-6) return (sp.$1.clone(), sp.$2, true);
+      final along = r.dot(forward) / d;
+      if (along <= 0) continue;
+      final off = math.max(
+        0.0,
+        math.acos(along.clamp(-1.0, 1.0)) -
+            math.asin((sp.$2 / d).clamp(0.0, 1.0)),
+      );
+      if (off <= aimHalf && off < bestOff) {
+        bestOff = off;
+        best = sp;
+      }
+    }
+    if (best != null) return (best.$1.clone(), best.$2, true);
+    // 2. Al lado y mirándola (en planta).
+    final to = flat(near.$1 - traveler);
+    final look = flat(forward);
+    if (look.length2 < 1e-8) return null;
+    if (to.length2 > 1e-8) {
+      final cos = to.normalized().dot(look.normalized());
+      if (cos < math.cos(facingHalf)) return null;
+    }
+    final depth = math.max(0.2, (near.$1 - eye).dot(forward));
+    return (eye + forward * depth, near.$2, false);
+  }
 }
