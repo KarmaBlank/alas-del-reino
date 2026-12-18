@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import '../../scenery/data/mesh_arrays.dart';
 import '../domain/pieces.dart';
 import '../domain/pillar_depth.dart';
+import '../domain/wall_joints.dart';
 import 'piece_meshes.dart';
 import 'wall_hole_meshes.dart';
 
@@ -12,10 +13,14 @@ import 'wall_hole_meshes.dart';
 /// un pilar), su matriz en el marco de la obra (16 números por columnas) y
 /// el tinte que se hornea en el color.
 class FusePart {
-  FusePart(this.type, this.mask, this.matrix, {this.tint = 1});
+  FusePart(this.type, this.mask, this.matrix, {this.tint = 1, this.joints = 0});
 
   final String type;
   final int mask;
+
+  /// Las uniones con paredes apiladas (`WallJoints`, §2.4 de v3): otra
+  /// malla, sin la viga o la solera que se juntan.
+  final int joints;
   final Float32List matrix;
   final double tint;
 
@@ -62,12 +67,15 @@ abstract final class ObraMeshes {
   static const chunkVertices = 24000;
 
   static FusedObra fuse(List<FusePart> parts) {
-    final cache = <(String, int, bool), MeshArrays>{};
+    final cache = <(String, int, bool, int), MeshArrays>{};
     MeshArrays meshOf(FusePart p, {required bool near}) {
       final variant = PieceMasks.variant(p.type, p.mask);
-      final key = (p.type, variant ? p.mask : 0, near || variant);
-      return cache[key] ??= variant
-          ? WallHoleMeshes.build(p.type, p.mask)
+      final joints = WallJoints.trimmed.contains(p.type) ? p.joints : 0;
+      final own = variant || joints != 0;
+      final key = (p.type, variant ? p.mask : 0, near || own, joints);
+      return cache[key] ??= own
+          ? WallHoleMeshes.build(p.type, variant ? p.mask : 0,
+              joints: joints)
           : near
               ? PieceMeshes.build(p.type)
               : PieceMeshes.lod(p.type);

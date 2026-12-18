@@ -10,6 +10,7 @@ import '../domain/build_grid.dart';
 import '../domain/build_state.dart';
 import '../domain/pieces.dart';
 import '../domain/pillar_depth.dart';
+import '../domain/wall_joints.dart';
 import '../domain/plants.dart';
 import '../domain/walk_surfaces.dart';
 import '../domain/wall_holes.dart';
@@ -320,8 +321,9 @@ abstract final class PieceRecords {
   ///
   /// [open]: las puertas abiertas (las demás, cerradas, tapan el hueco,
   /// §7.3). [groundAt]: el alto del terreno en el marco de la base; una
-  /// pared, cerca o puerta suelta que quede por encima del terreno choca
-  /// hasta el suelo (en una loma la obra queda al nivel de su punto alto).
+  /// cerca o puerta suelta que quede por encima del terreno choca hasta
+  /// el suelo (en una loma la obra queda al nivel de su punto alto); una
+  /// pared o ventana no (§2.4 de v3).
   static Float32List solids(
     BuildBase b,
     Iterable<PieceRecord> pieces, {
@@ -390,9 +392,8 @@ abstract final class PieceRecords {
                 math.max(0.0, (x1 - x0) / 2 - 0.04));
           }
         }
-        if (walk != null && groundAt != null) {
-          _skirt(out, from, f, p, walk, groundAt);
-        }
+        // Sin faldón hasta el suelo (§2.4 de v3): la pared suelta choca
+        // solo donde se ve.
         continue;
       }
       switch (d.id) {
@@ -535,7 +536,14 @@ abstract final class PieceRecords {
             vertical: true,
           );
       }
-      if (walk != null && groundAt != null && d.snap == Snap.edge) {
+      // Las cercas y puertas sueltas bajan su choque hasta el suelo (la
+      // puerta, a los lados y con la hoja cerrada: abierta se pasa); las
+      // paredes y ventanas, no (§2.4 de v3: la pared alta tapaba la
+      // puerta de abajo).
+      if (walk != null &&
+          groundAt != null &&
+          d.snap == Snap.edge &&
+          (!WallJoints.stacks(d.id) || d.use == PieceUse.door)) {
         _skirt(out, from, f, p, walk, groundAt);
       }
     }
@@ -585,8 +593,8 @@ abstract final class PieceRecords {
     Obstacle((a + b) * 0.5, dir / len, r, halfLength: len / 2).writeTo(out);
   }
 
-  /// Una pared, cerca o puerta suelta (sin piso a ningún lado) más alta
-  /// que el terreno: sus cápsulas más bajas se repiten hacia abajo hasta
+  /// Una cerca o puerta suelta (sin piso a ningún lado) más alta que el
+  /// terreno (las paredes y ventanas ya no, §2.4 de v3): sus cápsulas más bajas se repiten hacia abajo hasta
   /// el suelo, para no pasar por debajo (§7.2). Con piso a un lado (casa,
   /// balcón) no: debajo ya hay cimiento o se puede pasar.
   static void _skirt(List<double> out, int from, BaseFrame f, PieceRecord p,

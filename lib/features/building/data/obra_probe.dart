@@ -206,9 +206,56 @@ abstract final class ObraProbe {
       for (var j = 0; j < 4; j++)
         (type: j == 1 ? Pieces.puerta : Pieces.pared, x: 4 * c,
             z: (j + 0.5) * c, h: 0.0, yaw: math.pi / 2),
+      // La pared, sobre zócalos de piedra hasta el suelo: sin faldón
+      // automático (`construccion_v3.md` §2.4), en una loma quedaría en el
+      // aire y se pasaría por debajo. La puerta no (su choque sí baja a
+      // los lados y con la hoja cerrada; abierta, se pasa).
+      for (var j = 0; j < 4; j++)
+        if (j != 1)
+          (type: Pieces.zocaloPiedra, x: 4 * c, z: (j + 0.5) * c, h: -l,
+              yaw: math.pi / 2),
       for (var j = 0; j < 4; j++)
         (type: Pieces.cerca, x: 6 * c, z: (j + 0.5) * c, h: 0.0,
             yaw: math.pi / 2),
+    ],
+  );
+
+  /// Paredes apiladas y sin faldón (`construccion_v3.md` §2.4): un piso
+  /// de madera sobre 9 pilares, a un nivel, y encima paredes de madera de
+  /// dos pisos sin entrepiso. Atrás (+z), una puerta con una pared encima.
+  /// Para la foto: sin franja entre las paredes y nada colgando bajo el
+  /// piso.
+  static final Blueprint stackedWalls = Blueprint(
+    'v3_apiladas',
+    'Paredes apiladas',
+    2,
+    2,
+    [
+      for (var i = 0; i <= 2; i++)
+        for (var j = 0; j <= 2; j++)
+          (type: Pieces.pilarPiedra, x: i * c, z: j * c, h: 0.0, yaw: 0.0),
+      for (var i = 0; i < 2; i++)
+        for (var j = 0; j < 2; j++)
+          (type: Pieces.suelo, x: (i + 0.5) * c, z: (j + 0.5) * c, h: l,
+              yaw: 0.0),
+      for (var k = 1; k <= 2; k++) ...[
+        for (var i = 0; i < 2; i++) ...[
+          (type: Pieces.pared, x: (i + 0.5) * c, z: 0.0, h: k * l, yaw: 0.0),
+          (
+            type: i == 0 && k == 1 ? Pieces.puerta : Pieces.pared,
+            x: (i + 0.5) * c,
+            z: 2 * c,
+            h: k * l,
+            yaw: 0.0,
+          ),
+        ],
+        for (var j = 0; j < 2; j++) ...[
+          (type: Pieces.pared, x: 0.0, z: (j + 0.5) * c, h: k * l,
+              yaw: math.pi / 2),
+          (type: Pieces.pared, x: 2 * c, z: (j + 0.5) * c, h: k * l,
+              yaw: math.pi / 2),
+        ],
+      ],
     ],
   );
 

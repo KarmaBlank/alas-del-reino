@@ -17,9 +17,9 @@ import 'piece_meshes.dart';
 abstract final class WallHoleMeshes {
   /// La pared [type] con la máscara [mask], en el mundo (escala de la
   /// pieza, como `PieceMeshes.build`).
-  static MeshArrays build(String type, int mask) {
+  static MeshArrays build(String type, int mask, {int joints = 0}) {
     final s = Pieces.of(type)?.scale ?? 1;
-    final m = model(type, mask);
+    final m = model(type, mask, joints: joints);
     if (s == 1) return m;
     final pos = Float32List.fromList(m.positions);
     for (var i = 0; i < pos.length; i++) {
@@ -73,10 +73,11 @@ abstract final class WallHoleMeshes {
     return b.build();
   }
 
-  static final _bases = <String, MeshArrays>{};
+  static final _bases = <(String, int), MeshArrays>{};
 
-  /// En unidades de modelo.
-  static MeshArrays model(String type, int mask) {
+  /// En unidades de modelo. [joints]: las uniones con paredes apiladas
+  /// (`WallJoints`, §2.4 de v3).
+  static MeshArrays model(String type, int mask, {int joints = 0}) {
     // El pilar a la medida del terreno (§2.1 v3).
     if (PillarDepth.applies(type)) {
       final s = Pieces.of(type)?.scale ?? 1;
@@ -89,7 +90,8 @@ abstract final class WallHoleMeshes {
     }
     // La malla entera de la pared, una vez por tipo (son pocos tipos que
     // se abren; armarla era la mitad del tiempo de cada variante).
-    final base = _bases[type] ??= PieceMeshes.model(type);
+    final base = _bases[(type, joints)] ??=
+        PieceMeshes.model(type, joints: joints);
     final holes = WallHoles.holes(mask);
     if (holes == 0) return base;
     final rows = WallHoles.rowsOf(type);

@@ -6,6 +6,7 @@ import 'package:vector_math/vector_math.dart';
 import '../../scenery/data/mesh_arrays.dart';
 import '../domain/base_grid.dart';
 import '../domain/pieces.dart';
+import '../domain/wall_joints.dart';
 import 'wall_hole_meshes.dart';
 
 part 'piece_meshes_stations.dart';
@@ -59,7 +60,10 @@ abstract final class PieceMeshes {
   }
 
   /// La pieza [id] en unidades de modelo (celda 0,4, nivel 0,42).
-  static MeshArrays model(String id) {
+  ///
+  /// [joints]: las uniones con paredes apiladas (`WallJoints`, §2.4 de
+  /// v3): sin viga arriba o sin solera abajo.
+  static MeshArrays model(String id, {int joints = 0}) {
     final b = MeshBuilder();
     switch (id) {
       case Pieces.suelo:
@@ -67,13 +71,13 @@ abstract final class PieceMeshes {
       case Pieces.sueloPiedra:
         _floor(b, stone: true);
       case Pieces.pared:
-        _wall(b);
+        _wall(b, joints: joints);
       case Pieces.paredPiedra:
         _stoneWall(b);
       case Pieces.ventana:
-        _window(b);
+        _window(b, joints: joints);
       case Pieces.puerta:
-        _door(b);
+        _door(b, joints: joints);
       case Pieces.techo:
         _roof(b);
       case Pieces.cerca:
@@ -102,7 +106,7 @@ abstract final class PieceMeshes {
       case Pieces.corral:
         _pen(b);
       default:
-        _buildV2(b, id);
+        _buildV2(b, id, joints: joints);
     }
     return b.build();
   }
@@ -189,10 +193,12 @@ abstract final class PieceMeshes {
     double w = 0.028,
     Vector3? color,
     bool pointed = false,
+    // Las paredes, desde su pie (sin faldón, §2.4 de v3).
+    double bottom = -skirt,
   }) {
     final col = color ?? _woodDark;
     final b2 = MeshBuilder();
-    _cylinder(b2, w * 1.1, w * 0.92, -skirt, top, 6, col, SurfaceMark.bark);
+    _cylinder(b2, w * 1.1, w * 0.92, bottom, top, 6, col, SurfaceMark.bark);
     if (pointed) {
       for (var k = 0; k < 6; k++) {
         final a0 = k * math.pi / 3, a1 = (k + 1) * math.pi / 3;
@@ -254,18 +260,32 @@ abstract final class PieceMeshes {
     return _wood * (1 - h) * 0.9 + _woodLight * h * 0.9 + _woodDark * 0.1;
   }
 
-  static void _wall(MeshBuilder b) {
+  /// La pared de tablas. Sin faldón bajo el pie (§2.4 de v3); la solera
+  /// y la viga solo donde no hay otra pared apilada ([joints]).
+  static void _wall(MeshBuilder b, {int joints = 0}) {
     const half = _c / 2;
-    box(
-      b,
-      Vector3(-half, -skirt, -0.03),
-      Vector3(half, 0.02, 0.03),
-      _woodDark,
-      SurfaceMark.bark,
-    );
-    _planks(b, -half + 0.02, half - 0.02, 0.02, _h - 0.03);
-    _post(b, -half, 0, _h);
-    _post(b, half, 0, _h);
+    final below = joints & WallJoints.below != 0;
+    final above = joints & WallJoints.above != 0;
+    if (!below) _sill(b, -half, half);
+    _planks(b, -half + 0.02, half - 0.02, below ? 0 : 0.02,
+        above ? _h : _h - 0.03);
+    _post(b, -half, 0, _h, bottom: 0);
+    _post(b, half, 0, _h, bottom: 0);
+    if (!above) _beam(b);
+  }
+
+  /// La solera de una pared de madera, de [x0] a [x1], sobre su pie.
+  static void _sill(MeshBuilder b, double x0, double x1) => box(
+        b,
+        Vector3(x0, 0, -0.03),
+        Vector3(x1, 0.02, 0.03),
+        _woodDark,
+        SurfaceMark.bark,
+      );
+
+  /// La viga de arriba de una pared de madera de un nivel.
+  static void _beam(MeshBuilder b) {
+    const half = _c / 2;
     box(
       b,
       Vector3(-half - 0.01, _h - 0.035, -0.032),
@@ -280,7 +300,7 @@ abstract final class PieceMeshes {
     // Mortero hundido y piedras irregulares por hileras (§15).
     box(
       b,
-      Vector3(-half, -skirt, -t + 0.006),
+      Vector3(-half, 0, -t + 0.006),
       Vector3(half, _h - 0.01, t - 0.006),
       _stone * 0.58,
       SurfaceMark.stone,
@@ -310,17 +330,14 @@ abstract final class PieceMeshes {
     }
   }
 
-  static void _window(MeshBuilder b) {
+  static void _window(MeshBuilder b, {int joints = 0}) {
     const half = _c / 2, lo = 0.16, hi = 0.33, side = 0.09;
-    box(
-      b,
-      Vector3(-half, -skirt, -0.03),
-      Vector3(half, 0.02, 0.03),
-      _woodDark,
-      SurfaceMark.bark,
-    );
-    _planks(b, -half + 0.02, half - 0.02, 0.02, lo, seed: 1);
-    _planks(b, -half + 0.02, half - 0.02, hi, _h - 0.03, seed: 2);
+    final below = joints & WallJoints.below != 0;
+    final above = joints & WallJoints.above != 0;
+    if (!below) _sill(b, -half, half);
+    _planks(b, -half + 0.02, half - 0.02, below ? 0 : 0.02, lo, seed: 1);
+    _planks(b, -half + 0.02, half - 0.02, hi, above ? _h : _h - 0.03,
+        seed: 2);
     _planks(b, -half + 0.02, -side, lo, hi, seed: 3);
     _planks(b, side, half - 0.02, lo, hi, seed: 4);
     // Marco y cruz del vidrio (abierto: se ve adentro).
@@ -356,47 +373,28 @@ abstract final class PieceMeshes {
         SurfaceMark.plain,
       );
     }
-    _post(b, -half, 0, _h);
-    _post(b, half, 0, _h);
-    box(
-      b,
-      Vector3(-half - 0.01, _h - 0.035, -0.032),
-      Vector3(half + 0.01, _h, 0.032),
-      _woodDark,
-      SurfaceMark.bark,
-    );
+    _post(b, -half, 0, _h, bottom: 0);
+    _post(b, half, 0, _h, bottom: 0);
+    if (!above) _beam(b);
   }
 
-  static void _door(MeshBuilder b) {
+  static void _door(MeshBuilder b, {int joints = 0}) {
     const half = _c / 2, open = 0.11, top = 0.32;
-    box(
-      b,
-      Vector3(-half, -skirt, -0.03),
-      Vector3(-open, 0.02, 0.03),
-      _woodDark,
-      SurfaceMark.bark,
-    );
-    box(
-      b,
-      Vector3(open, -skirt, -0.03),
-      Vector3(half, 0.02, 0.03),
-      _woodDark,
-      SurfaceMark.bark,
-    );
-    _planks(b, -half + 0.02, -open, 0.02, _h - 0.03);
-    _planks(b, open, half - 0.02, 0.02, _h - 0.03);
-    _planks(b, -open, open, top, _h - 0.03);
-    _post(b, -open, 0, top, w: 0.016, color: _woodLight);
-    _post(b, open, 0, top, w: 0.016, color: _woodLight);
-    _post(b, -half, 0, _h);
-    _post(b, half, 0, _h);
-    box(
-      b,
-      Vector3(-half - 0.01, _h - 0.035, -0.032),
-      Vector3(half + 0.01, _h, 0.032),
-      _woodDark,
-      SurfaceMark.bark,
-    );
+    final below = joints & WallJoints.below != 0;
+    final above = joints & WallJoints.above != 0;
+    if (!below) {
+      _sill(b, -half, -open);
+      _sill(b, open, half);
+    }
+    final y0 = below ? 0.0 : 0.02, y1 = above ? _h : _h - 0.03;
+    _planks(b, -half + 0.02, -open, y0, y1);
+    _planks(b, open, half - 0.02, y0, y1);
+    _planks(b, -open, open, top, y1);
+    _post(b, -open, 0, top, w: 0.016, color: _woodLight, bottom: 0);
+    _post(b, open, 0, top, w: 0.016, color: _woodLight, bottom: 0);
+    _post(b, -half, 0, _h, bottom: 0);
+    _post(b, half, 0, _h, bottom: 0);
+    if (!above) _beam(b);
     // La hoja va aparte ([doorLeaf]): se abre y se cierra (§7.3).
   }
 
@@ -569,7 +567,7 @@ abstract final class PieceMeshes {
         SurfaceMark.bark,
       );
     }
-    _post(b, half, 0, _h + rise);
+    _post(b, half, 0, _h + rise, bottom: 0);
   }
 
   static void _fence(MeshBuilder b) {

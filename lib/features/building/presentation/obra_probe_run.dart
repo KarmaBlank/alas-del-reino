@@ -336,6 +336,8 @@ class _ObraProbeRun {
     'v3_plano_cabana',
     'v3_plano_ladrillo',
     'v3_plano_torre',
+    // §2.4: paredes apiladas sobre un piso de madera, sin faldón.
+    'v3_apiladas',
   ];
   static final _v3Plans = [
     ObraProbe.pillarHouse,
@@ -354,6 +356,7 @@ class _ObraProbeRun {
     Blueprints.of('cabana')!,
     Blueprints.of('casa_ladrillo')!,
     Blueprints.of('torre')!,
+    ObraProbe.stackedWalls,
   ];
   int _v3 = 0;
 

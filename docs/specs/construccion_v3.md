@@ -145,6 +145,58 @@ Costos: una pared o un piso cuestan 2 del material, media pared y viga
   mallas por clave y nunca arma una por pieza colocada.
 - Las mallas de lejos (§13 de v2) se mantienen: caja o cuña por forma.
 
+### 2.4 Paredes apiladas y sin faldón
+
+Pedido del dueño (2026-12-18), aprobado por el orquestador:
+
+- **Una pared sobre otra se ve como una sola pared continua.** Antes,
+  entre las dos quedaba una franja más café: la viga de arriba de la de
+  abajo, la solera de la de arriba y su faldón, que asomaba sobre las
+  tablas de la de abajo. Ahora **el marco (solera abajo, viga arriba) va
+  solo donde la pared termina**: sin pared justo arriba, viga; sin pared
+  justo abajo, solera. Las tablas siguen hasta el borde que se une.
+  - «Justo arriba / abajo» (`WallJoints`, Dart puro): una pieza de pared
+    (pared, ventana, puerta, arco, marco o hastial de borde; no cercas
+    ni vigas) en el mismo borde (x y z a menos de 0,03 u, paralela) cuyo
+    pie está en el tope de la otra (un nivel, o medio en las medias
+    paredes), a menos de 0,03 u.
+  - Pierden el marco al apilarse: la pared y la media pared de madera,
+    la ventana y la puerta de v1 (son las que tienen solera o viga). Las
+    de piedra, sillar, ladrillo, adobe y troncos no tienen marco: ya se
+    ven continuas.
+  - Se arma al hornear la malla unida de la obra (§10): `FusePart.joints`
+    elige la malla de la pared con su unión (otra clave de la caché,
+    como un hueco). Poner o quitar la pared de arriba vuelve a hornear
+    la obra, así que la de abajo cambia sola. Lo suelto por un momento
+    (recién puesto, elegido) y la obra que viaja se dibujan con el marco
+    entero.
+- **Sin faldón automático.** Ninguna pared, ventana ni puerta baja bajo
+  su pie: antes todas llevaban un faldón de 0,15 u de modelo (0,26 u)
+  para tapar el hueco en pendientes suaves; sobre un piso de madera
+  colgaba por debajo del piso. Si el jugador quiere una pared del piso al
+  suelo, la pone él (aunque quede metida en el suelo): «que sea decisión
+  mía». Los troncos de la pared de troncos arrancan en su pie.
+  - Tampoco en el choque: una pared o ventana suelta ya no repite sus
+    cápsulas hasta el suelo (`PieceRecords._skirt`); en una casa de dos
+    pisos sin entrepiso, la pared alta sobre la puerta tapaba el hueco.
+    Las cercas sueltas sí lo siguen haciendo (en una loma no se debe
+    pasar por debajo), y las puertas sueltas también: a los lados y con
+    la hoja cerrada; abierta, el vano queda libre hasta el suelo.
+  - La obra de prueba (`ObraProbe.blueprint`) pone ahora zócalos de
+    piedra bajo su pared suelta: en las lomas del test quedaba en el aire
+    y, sin faldón, se pasaba por debajo (es lo que haría el jugador).
+- **Hecho (2026-12-18):** `WallJoints` (`domain/wall_joints.dart`),
+  `FusePart.joints`, `PieceMeshes.model(id, joints:)` y
+  `WallHoleMeshes.build(…, joints:)`; sin `_v2WallSkirt` y los postes de
+  pared desde su pie; `PieceRecords._skirt` solo para cercas y puertas.
+  Tests en `test/features/building/v3_joints_test.dart`. `--prueba-obra`
+  agrega `v3_apiladas` (`ObraProbe.stackedWalls`: piso de madera sobre
+  pilares con paredes de dos pisos encima y una puerta bajo una pared):
+  falta la foto lado a lado, antes (c3a6dbe) y después, cuando
+  el juego esté libre.
+  - Los pisos y los bloques de relleno conservan el suyo (no es este
+    pedido).
+
 ## 3. Encastre
 
 - La grilla, los niveles y las capas de v2 siguen (celda, borde, esquina,
@@ -272,6 +324,14 @@ las piezas (no se guarda); el mismo resultado en todas las máquinas.
     los huecos se pasa.
   - La obra que viaja sobre un titán dibuja sus paredes sin huecos
     (pendiente: capas de variantes en su marco).
+  - **Sin parpadeo al abrir un hueco** (pedido del dueño, 2026-12-18):
+    antes la pared con la máscara nueva salía suelta, sin el hueco,
+    encima de la de antes, que seguía en la malla unida de la obra: dos
+    paredes en el mismo lugar peleaban un instante. Ahora una pieza que
+    está en la malla unida con otra máscara se queda ahí (la de antes)
+    hasta que llega la malla nueva, y el cambio es de un cuadro al otro
+    (`FuseSwap`). Si la pieza se elige o se va, sale de la malla como
+    antes.
 
 ## 6. Sin zonas
 

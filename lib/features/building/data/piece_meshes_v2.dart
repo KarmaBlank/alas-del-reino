@@ -30,7 +30,7 @@ const _c2 = BaseRules.modelCell, _h2 = BaseRules.modelLevel;
 const _half = _c2 / 2;
 
 /// Arma la pieza v2 [id] (false si no es de v2).
-bool _buildV2(MeshBuilder b, String id) {
+bool _buildV2(MeshBuilder b, String id, {int joints = 0}) {
   switch (id) {
     case Pieces.sueloSillar:
       _v2AshlarFloor(b);
@@ -54,10 +54,8 @@ bool _buildV2(MeshBuilder b, String id) {
       _v2AshlarWall(b, 0, _h2);
     case Pieces.paredLadrillo:
       _v2BrickWall(b, -_half, _half, 0, _h2);
-      _v2WallSkirt(b, _mortar * 0.8);
     case Pieces.paredAdobe:
       _v2AdobeWall(b, -_half, _half, 0, _h2);
-      _v2WallSkirt(b, _adobe * 0.8);
     case Pieces.mediaPared:
       PieceMeshes._planks(
         b,
@@ -67,20 +65,22 @@ bool _buildV2(MeshBuilder b, String id) {
         _h2 / 2,
         seed: 9,
       );
-      PieceMeshes._post(b, -_half, 0, _h2 / 2);
-      PieceMeshes._post(b, _half, 0, _h2 / 2);
-      PieceMeshes.box(
-        b,
-        Vector3(-_half - 0.01, _h2 / 2 - 0.02, -0.03),
-        Vector3(_half + 0.01, _h2 / 2 + 0.01, 0.03),
-        PieceMeshes._woodDark,
-        SurfaceMark.bark,
-      );
+      PieceMeshes._post(b, -_half, 0, _h2 / 2, bottom: 0);
+      PieceMeshes._post(b, _half, 0, _h2 / 2, bottom: 0);
+      // La viga, solo sin pared encima (§2.4 de v3).
+      if (joints & WallJoints.above == 0) {
+        PieceMeshes.box(
+          b,
+          Vector3(-_half - 0.01, _h2 / 2 - 0.02, -0.03),
+          Vector3(_half + 0.01, _h2 / 2 + 0.01, 0.03),
+          PieceMeshes._woodDark,
+          SurfaceMark.bark,
+        );
+      }
     case Pieces.mediaParedSillar:
       _v2AshlarWall(b, 0, _h2 / 2);
     case Pieces.hastialLadrillo:
       _v2BrickWall(b, -_half, _half, 0, _h2);
-      _v2WallSkirt(b, _mortar * 0.8);
       _v2Gable(b, _brick, SurfaceMark.stone);
     case Pieces.ventanaSillar:
       _v2GlassWindow(b, ashlar: true);
@@ -196,7 +196,6 @@ bool _buildV2(MeshBuilder b, String id) {
       _v3StoneRun(b, _v3Diag, _h2);
     case Pieces.hastial45Ladrillo:
       _v2BrickWall(b, -_half, _half, 0, _h2);
-      _v2WallSkirt(b, _mortar * 0.8);
       _v3GableTri(b, v3Rise45 - 0.05, _brick, SurfaceMark.stone);
     // Etapa 2b (`construccion_v3.md` §2.1, §2.2).
     case _ when Pieces.roofCorners.containsKey(id):
@@ -240,18 +239,9 @@ double _v2Hash(int k, int salt) => PieceMeshes._hash(k, salt);
 
 // ── Muros por hileras ────────────────────────────────────────────────
 
-/// Zócalo bajo tierra de una pared (como v1).
-/// El faldón bajo la pared (tapa el hueco en pendientes suaves). Va
-/// hundido dentro del mortero (±0,027): en el piso alto baja dentro de la
-/// pared de abajo y, si asomara, peleaba con sus ladrillos (franja gris
-/// ondulada a media casa, prueba de obra 2026-12-11).
-void _v2WallSkirt(MeshBuilder b, Vector3 color) => PieceMeshes.box(
-  b,
-  Vector3(-_half, -PieceMeshes.skirt, -0.022),
-  Vector3(_half, 0.01, 0.022),
-  color,
-  SurfaceMark.stone,
-);
+// Las paredes no llevan faldón bajo el pie (`construccion_v3.md` §2.4):
+// antes uno de 0,15 u de modelo tapaba el hueco en pendientes suaves y
+// colgaba bajo los pisos de madera.
 
 /// Hileras de ladrillos traslapados entre [x0, x1] y [y0, y1], de grosor
 /// 2·[t], sobre un mortero hundido.
@@ -338,7 +328,6 @@ void _v2AshlarRows(
 }
 
 void _v2AshlarWall(MeshBuilder b, double y0, double y1) {
-  _v2WallSkirt(b, _ashlar * 0.6);
   _v2AshlarRows(b, -_half, _half, y0, y1, -0.036, 0.036, seed: 3);
 }
 
@@ -727,13 +716,11 @@ void _v2WoodHalf(MeshBuilder b) {
 void _v2GlassWindow(MeshBuilder b, {required bool ashlar}) {
   const lo = 0.15, hi = 0.33, side = 0.085;
   if (ashlar) {
-    _v2WallSkirt(b, _ashlar * 0.6);
     _v2AshlarRows(b, -_half, _half, 0, lo, -0.036, 0.036, seed: 5);
     _v2AshlarRows(b, -_half, -side, lo, hi, -0.036, 0.036, seed: 6);
     _v2AshlarRows(b, side, _half, lo, hi, -0.036, 0.036, seed: 7);
     _v2AshlarRows(b, -_half, _half, hi, _h2, -0.036, 0.036, seed: 8);
   } else {
-    _v2WallSkirt(b, _mortar * 0.8);
     _v2BrickWall(b, -_half, _half, 0, lo, seed: 1);
     _v2BrickWall(b, -_half, -side, lo, hi, seed: 2);
     _v2BrickWall(b, side, _half, lo, hi, seed: 3);
@@ -799,7 +786,6 @@ void _v2RoundOpening(MeshBuilder b, {required bool door}) {
   // La puerta: 0,32 de modelo de hueco (0,56 u en el mundo, §3.1).
   final r = door ? v2RoundDoorRadius : 0.07;
   final cy = door ? v2RoundDoorCenter : 0.24;
-  _v2WallSkirt(b, _adobe * 0.8);
   // Paños de adobe alrededor del hueco (cuadrado del lado del octágono).
   final hx = r * 0.95;
   _v2AdobeWall(b, -_half, -hx, 0, _h2, seed: 1);
@@ -911,7 +897,6 @@ MeshBuilder _v2RoundDisk(double r, {required bool door}) {
 
 void _v2Arch(MeshBuilder b) {
   const pier = 0.08, top = 0.27;
-  _v2WallSkirt(b, _ashlar * 0.6);
   _v2AshlarRows(b, -_half, -_half + pier, 0, top, -0.04, 0.04, seed: 9);
   _v2AshlarRows(b, _half - pier, _half, 0, top, -0.04, 0.04, seed: 10);
   // Dovelas en medio círculo y la pared de encima.
@@ -2239,7 +2224,8 @@ void _v3RoundLog(MeshBuilder b, double x0, double x1, double y, double z,
 /// primera hilada baja hasta el cimiento (en vez del zócalo liso de las
 /// otras paredes, que se leía como una caja marrón, corrida 12).
 void _v3LogWall(MeshBuilder b, double top0, double y1) {
-  final y0 = top0 - PieceMeshes.skirt;
+  // Desde el pie: sin faldón (§2.4 de v3).
+  final y0 = top0;
   PieceMeshes.box(
     b,
     Vector3(-_half, y0, -0.016),
@@ -2267,7 +2253,6 @@ void _v3LogWall(MeshBuilder b, double top0, double y1) {
       }
     }
   }
-  _v2WallSkirt(b, PieceMeshes._woodDark);
 }
 
 /// El triángulo de un hastial de troncos (sube 0,22 de −x a +x, como

@@ -33,6 +33,7 @@ import '../../weather/domain/wind_field.dart';
 import '../../world/presentation/world_game.dart';
 import '../../../core/session/test_mode.dart';
 import '../data/building_store.dart';
+import '../data/fuse_swap.dart';
 import '../data/obra_fuse_worker.dart';
 import '../data/obra_laps.dart';
 import '../data/obra_mesh.dart';
@@ -42,6 +43,7 @@ import '../data/piece_records.dart';
 import '../domain/base_grid.dart';
 import '../domain/blueprints.dart';
 import '../domain/build_fire.dart';
+import '../domain/wall_joints.dart';
 import '../domain/build_authority.dart';
 import '../domain/build_grid.dart';
 import '../domain/build_support.dart';
@@ -2062,9 +2064,6 @@ class BuildingController implements ChestHost {
         !_hammer.selected.contains(s.piece.id);
   }
 
-  bool _isBaked(_Shown s) =>
-      identical(_baked[s.base]?[s.piece.id], s.piece) && _bakeable(s);
-
   void _bakeTick(BuildingView v) {
     final want = <int, Map<int, PieceRecord>>{};
     for (final s in _shown.values) {
@@ -2108,10 +2107,13 @@ class BuildingController implements ChestHost {
     }
     final local = BuildBase(base, vm.Vector3.zero(), vm.Vector3(0, 1, 0), '',
         east: vm.Vector3(1, 0, 0));
+    // Paredes apiladas: sin la viga ni la solera que se juntan (§2.4).
+    final joints = WallJoints.of(_state.piecesOf(base));
     final parts = [
       for (final p in w.values)
         FusePart(p.type, p.mask,
-            Float32List.fromList(PieceRecords.matrix(local, p).storage)),
+            Float32List.fromList(PieceRecords.matrix(local, p).storage),
+            joints: joints[p.id] ?? 0),
     ];
     _baking.add(base);
     final gen = _bakeGen;
@@ -2213,10 +2215,16 @@ class BuildingController implements ChestHost {
       rec[21] = k;
       rec[22] = k;
     }
+    // En la malla unida de su obra (§10), o la versión de antes ahí
+    // hasta que llegue la nueva (un hueco con X sin parpadeo, §5).
+    final inFused = _baked[s.base]?[s.piece.id];
+    final show = FuseSwap.of(
+        baked: identical(inFused, s.piece),
+        older: inFused != null && !identical(inFused, s.piece),
+        bakeable: _bakeable(s));
     if (carried) {
       v.putCarried(b.id, s.piece.id, rec, shadow: s.shadow, born: s.born);
-    } else if (_isBaked(s)) {
-      // Ya va en la malla unida de su obra (§10).
+    } else if (show != FuseShow.loose) {
       v.remove(s.piece.id);
     } else if (PieceMasks.variant(s.piece.type, s.piece.mask) &&
         _variantNow(v, s)) {
