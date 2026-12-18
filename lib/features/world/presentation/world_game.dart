@@ -1104,6 +1104,10 @@ class WorldGame {
       n.visible = true;
     }
     _thermals?.showAllForWarmUp();
+    // Los pipelines del motor, en cada etapa y cada minuto (rendimiento
+    // §7.5).
+    MemLog.size('pipelines',
+        () => scene.renderStats.latest?.pipelineCacheSize ?? -1);
     MemLog.stage('shaders:antes');
     // De noche el sol no da sombra y eso pide otras variantes (el reflejo
     // del agua compilaba una al anochecer: tirón de ~320 ms en vuelo).

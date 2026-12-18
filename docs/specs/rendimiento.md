@@ -784,6 +784,42 @@ flutter_windows.dll sin exportar EGL (no se le puede dar un blob cache).
   variantes que no se usan o se repiten (la otra sombra sola son 0,62
   GB). Segundo, recortar a 64 MB lo libre del pool (~0,13 GB).
 
+### 7.5 Dónde están de verdad los 0,8 GB (2026-12-18)
+
+El candidato de §7.4 era falso. Medidas con `--prueba-vuelo` y
+`ALAS_PRUEBA_PICAR=1`, privada en MB:
+
+- **Precalentamiento A/B (7 min):** normal 3021, sin la otra sombra
+  3345, una sola pasada 3010, sin precalentar 3040. Los pipelines a los
+  6 min: 62 / 58 / 62 / 53. Lo que el precalentamiento reserva lo
+  reservan igual los primeros cuadros sin él (subidas GL perezosas,
+  render targets). Sacarlo no ahorra nada y vuelve los tirones.
+- **Reparto (build profile, minuto 5, privada 3091):**
+  - El heap de Dart es solo ~280 MB: la arena de flutter_scene 31,
+    las geometrías con huesos ~19, la rejilla de cuevas v2 11,6, el
+    coloso 7,7, las matrices de instancias 5,5.
+  - El heap de Windows (malloc del motor, Impeller y ANGLE):
+    1221 MB reservados, 1046 ocupados (651 en bloques grandes, las
+    copias de CPU de los buffers).
+  - El resto, ~1,5 GB, es VirtualAlloc privado fuera de los heaps: el
+    driver (copias de los buffers y texturas) y el heap de Dart.
+  - Herramientas: `ALAS_HEAPSNAP=<min>` escribe `heap.dartheap` junto
+    a memlog.txt (solo en profile) y el reparto de Windows (`MemLog`,
+    `_Windows`).
+- **Lo libre del pool del picado (`ALAS_POOL_LIBRE_MB`, 10 min):**
+
+  | Tope libre | Privada media min 1–9 | Pico |
+  |---|---|---|
+  | 192 MB (hoy) | 2909 / 2998 (dos corridas) | 3229 |
+  | 32 MB | 2575 | 2775 |
+
+  Cada MB libre cuesta ~2 MB privados (copia de Impeller + driver):
+  recortarlo ahorra **~0,35–0,4 GB** y deja la media en la meta
+  (≤ 2,5 GB). **Pendiente antes de cambiar el valor por defecto:** una
+  de las dos corridas con 32 MB se cerró sola a los 2 min sin dejar
+  error en el memlog. Falta repetirla, ver si es el tope (más buffers
+  nuevos al picar) o casualidad, y medir los tirones al picar.
+
 ## 8. Pendiente
 
 - Medir en la PC del dueño (pregunta antes) y optimizar lo que no cumpla.
