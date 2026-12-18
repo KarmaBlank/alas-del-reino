@@ -1053,6 +1053,20 @@ class _WorldPageState extends State<WorldPage> {
       ..levelTool = FarmItems.azada
       ..rightHeld = (() => _rightHeld)
       ..otherHint = (() => _farm.hint.value != null || _camp.aimsAtRock);
+    // La vista v3_aldea de --prueba-obra (`construccion_v3.md` §11): las
+    // casas de aldea más cerca, con su marco.
+    _building.folkHousesNear = (me) {
+      final w = _villages.world, r = _game.config?.radius;
+      if (w == null || r == null) return const [];
+      final m = me.normalized();
+      final near = [...w.villages]..sort((a, b) =>
+          b.direction.dot(m).compareTo(a.direction.dot(m)));
+      return [
+        for (final v in near.take(12))
+          for (final p in v.plans)
+            (name: v.name, frame: p.frame(v, r), pieces: p.pieces),
+      ];
+    };
     // Ayudantes que se ven y gente contratada (`granja.md` §9.2–§9.4).
     _building.helperOnWork = _farm.helperOnWork;
     _farm.helpersShown = () => _building.helpersShown;

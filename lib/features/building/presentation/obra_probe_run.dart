@@ -216,6 +216,7 @@ class _ObraProbeRun {
     'v3_techo45',
     'v3_ventanas',
     'v3_copia',
+    'v3_aldea',
   ];
   static final _v3Plans = [
     ObraProbe.pillarHouse,
@@ -223,6 +224,8 @@ class _ObraProbeRun {
     ObraProbe.steepHouse,
     ObraProbe.holedWalls,
     // v3_copia: lo que se copie de v3_ventanas (etapa 4, §7).
+    ObraProbe.holedWalls,
+    // v3_aldea: no arma nada; mira una casa de aldea con cimiento.
     ObraProbe.holedWalls,
   ];
   int _v3 = 0;
@@ -236,6 +239,10 @@ class _ObraProbeRun {
   /// afuera: ahí se levanta el plano [k].
   void _v3Start(int k) {
     _v3 = k;
+    if (k == 5) {
+      _v3Folk();
+      return;
+    }
     final b = c._state.bases[_base];
     final ahead = _houseAhead;
     if (b == null || ahead == null) {
@@ -272,6 +279,81 @@ class _ObraProbeRun {
   }
 
   vm.Vector3? _houseAhead2;
+
+  /// v3_aldea (§11): se para junto a la casa de aldea cercana cuyo
+  /// cimiento de celda asoma más sobre el terreno y la mira de ese lado.
+  /// Las casas de aldea no guardan lo que baja cada cimiento: se dibuja
+  /// [_folkSink] bajo su pie, y nada debe quedar en el aire.
+  void _v3Folk() {
+    final houses = c.folkHousesNear?.call(c._pos) ?? const [];
+    ({String name, BaseFrame frame, List<PlanPiece> pieces})? best;
+    var bestOut = -double.infinity;
+    PlanPiece? bestFoot;
+    for (final hs in houses) {
+      for (final p in hs.pieces) {
+        if (p.type != Pieces.cimientoPiedra) continue;
+        final out = p.h + BuildGrid.level - c._terrainH(hs.frame, p.x, p.z);
+        if (out > bestOut) {
+          bestOut = out;
+          best = hs;
+          bestFoot = p;
+        }
+      }
+    }
+    final hs = best, foot = bestFoot;
+    if (hs == null || foot == null) {
+      _v3Lines.add('FALLA v3_aldea: no hay casas de aldea con cimiento de '
+          'celda cerca (${houses.length} casas miradas)');
+      _write('v3.txt', '${_v3Lines.join('\n')}\n');
+      _finish();
+      return;
+    }
+    final f = hs.frame;
+    var cx = 0.0, cz = 0.0, n = 0;
+    var feet = 0, worst = -double.infinity;
+    for (final p in hs.pieces) {
+      final d = Pieces.of(p.type);
+      if (d == null || d.isPath) continue;
+      cx += p.x;
+      cz += p.z;
+      n++;
+      if (p.type != Pieces.cimientoPiedra) continue;
+      feet++;
+      // Lo que queda entre el fondo dibujado y el terreno (> 0: flota).
+      worst = math.max(worst, p.h - _folkSink - c._terrainH(f, p.x, p.z));
+    }
+    cx /= n;
+    cz /= n;
+    final ok = worst <= 0.02;
+    _v3Lines.add('${ok ? 'BIEN' : 'FALLA'} v3_aldea: ${hs.name}, casa con '
+        '$feet cimientos; el más alto asoma ${bestOut.toStringAsFixed(2)} u '
+        'sobre el terreno; ${ok ? 'ninguno flota' : 'uno flota ${worst.toStringAsFixed(2)} u'}'
+        ' (se dibujan ${_folkSink.toStringAsFixed(2)} u bajo su pie)');
+    // Del lado del cimiento que más asoma, a 5 u.
+    final prefer = math.atan2(foot.z - cz, foot.x - cx);
+    final a = f.toWorld(cx + math.cos(prefer) * 3.2,
+        cz + math.sin(prefer) * 3.2);
+    final d = a.normalized();
+    _put(d * c.game.flightWorld.floorRadius(d));
+    c.game.zoom(0);
+    _emptyHand();
+    _v3Aim(f, cx, cz, foot.h + 0.2, 5.0, 1.0, prefer);
+    _v3Center = f.toWorld(cx, cz, 0.3);
+    _v3NoteFrame();
+    _write('v3.txt', '${_v3Lines.join('\n')}\n');
+    c.game.zoom(1);
+    _phase = 6;
+    // La aldea se carga de a poco cerca de la cámara: 4 s más.
+    _at = _clock + 4;
+    _shot = false;
+    _fpsSum = 0;
+    _fpsN = 0;
+    _worst = 0;
+  }
+
+  /// Lo que baja bajo su pie un cimiento sin máscara (el de las aldeas):
+  /// el dibujo de siempre (2 niveles), no el máximo del choque.
+  static const _folkSink = 2 * BuildGrid.level;
 
   /// El centro de la obra de la vista v3 (para validar el encuadre).
   vm.Vector3? _v3Center;

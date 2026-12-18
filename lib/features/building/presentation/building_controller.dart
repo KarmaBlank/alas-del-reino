@@ -1082,6 +1082,12 @@ class BuildingController implements ChestHost {
     }
   }
 
+  /// Las casas de aldea más cerca de [me] (su aldea, su marco y sus
+  /// piezas), para la vista `v3_aldea` de `--prueba-obra`
+  /// (`construccion_v3.md` §11). Lo engancha la página.
+  List<({String name, BaseFrame frame, List<PlanPiece> pieces})> Function(
+      vm.Vector3 me)? folkHousesNear;
+
   /// El altar de carreras (`carreras_tierra_agua.md` §5): abre las pistas
   /// cercanas y larga una carrera. Lo engancha la página.
   void Function(vm.Vector3 at)? onAltar;

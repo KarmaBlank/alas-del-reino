@@ -232,4 +232,51 @@ void main() {
     final loose = PlanSeat.looseOf(b, slopeB);
     expect(loose, isEmpty);
   });
+  test('el escalón de entrada tampoco viaja; Ctrl+C por esquinas igual', () {
+    final cabin = Blueprints.of('cabana')!;
+    double slope(double x, double z) => -x / c * 0.25 - z / c * 0.2;
+    final a = PlanSeat.seat(cabin, 0, 0, 0, slope);
+    expect(a.why, isNull);
+    final floor = a.level * l;
+    bool stepOrFoot(PlanPiece p) =>
+        p.type == Pieces.cimientoPiedra ||
+        (p.type == Pieces.escalera && p.h < floor - 1e-3);
+    expect(a.pieces.where(stepOrFoot), isNotEmpty);
+    expect(a.pieces.any((p) => p.type == Pieces.escalera && p.h < floor),
+        isTrue, reason: 'la cabaña en la loma lleva escalón');
+    // Por selección: lo de la casa y nada más.
+    final copy = Blueprint.fromPieces(
+        'c', 'Copia', [for (final p in a.pieces) (p, 0)])!;
+    expect(copy.pieces.length, cabin.pieces.length);
+    expect(copy.pieces.map((p) => p.h).reduce(math.min), closeTo(0, 1e-9));
+    // Pegada en otra loma: el asiento rehace cimiento y escalón, sin
+    // dos piezas en el mismo lugar.
+    double other(double x, double z) => 0.2 + x / c * 0.18;
+    final b = PlanSeat.seat(copy, 0, 0, 0, other);
+    expect(b.why, isNull);
+    expect(b.pieces.any((p) =>
+        p.type == Pieces.escalera && p.h < b.level * l - 1e-3), isTrue);
+    final r = _slots(b.pieces);
+    expect(r.length, b.pieces.length);
+    // Por esquinas (v2): la caja entera, con el escalón adentro.
+    final cap = Blueprint.capture('k', 'K', a.pieces,
+        i0: -2, j0: -2, i1: cabin.width + 1, j1: cabin.depth + 1,
+        lo: a.pieces.map((p) => p.h).reduce(math.min),
+        hi: a.pieces.map((p) => p.h).reduce(math.max))!;
+    expect(cap.pieces.where((p) => p.type == Pieces.cimientoPiedra), isEmpty);
+    expect(cap.pieces.length, cabin.pieces.length);
+    expect(cap.pieces.map((p) => p.h).reduce(math.min), closeTo(0, 1e-9));
+  });
+}
+
+/// Las casillas de [pieces] (dos piezas en la misma, choque).
+Set<String> _slots(List<PlanPiece> pieces) {
+  var id = 0;
+  return {
+    for (final p in pieces)
+      PieceRecord(id: id++, base: 1, type: p.type, x: p.x, z: p.z, h: p.h,
+              yaw: p.yaw, author: '', born: 0)
+          .slot ??
+          'libre$id',
+  };
 }

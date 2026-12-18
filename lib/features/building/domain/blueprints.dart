@@ -123,12 +123,26 @@ class Blueprint {
     final ia = math.min(i0, i1), ib = math.max(i0, i1);
     final ja = math.min(j0, j1), jb = math.max(j0, j1);
     final x0 = ia * c, z0 = ja * c;
-    final level0 = BuildGrid.groundLevel(lo + 0.06) * BuildGrid.level;
+    // Lo de la caja, sin el cimiento ni el escalón de entrada: el asiento
+    // los rehace donde se pegue (§7 v3).
+    final all = pieces.toList();
+    final inside = [
+      for (final (k, p) in all.indexed)
+        if (_inBox(p, i0, j0, i1, j1) && p.h >= lo - 0.3 && p.h <= hi + 0.3)
+          k,
+    ];
+    final drop = footingsOf([for (final k in inside) all[k]]);
+    final keep = [
+      for (final (n, k) in inside.indexed)
+        if (!drop.contains(n)) k,
+    ];
+    if (keep.isEmpty) return null;
+    final bottom = keep.map((k) => all[k].h).reduce(math.min);
+    final level0 = BuildGrid.groundLevel(bottom + 0.06) * BuildGrid.level;
     final out = <PlanPiece>[];
     final kept = <int, int>{};
-    for (final (k, p) in pieces.indexed) {
-      if (!_inBox(p, i0, j0, i1, j1)) continue;
-      if (p.h < lo - 0.3 || p.h > hi + 0.3) continue;
+    for (final k in keep) {
+      final p = all[k];
       if (k < masks.length && masks[k] != 0) kept[out.length] = masks[k];
       // Las de borde de la orilla de afuera entran (cierran la caja).
       out.add((
@@ -189,23 +203,31 @@ class Blueprint {
 
   /// Los índices de [pieces] que son cimiento de lo de arriba: los
   /// cimientos de celda y los bloques de relleno ([BuildSupport.isFill])
-  /// con una pieza de celda que no es relleno encima, en su columna. Los
-  /// pone el asiento de cada plano; una copia no los lleva.
+  /// con una pieza de celda que no es relleno encima, en su columna, y el
+  /// escalón de entrada (una escalera bajo el piso más bajo). Los pone el
+  /// asiento de cada plano; una copia no los lleva.
   static Set<int> footingsOf(List<PlanPiece> pieces) {
     const c = BaseRules.cell;
     (int, int) col(PlanPiece p) => ((p.x / c).floor(), (p.z / c).floor());
-    // Lo más bajo que no es relleno, por columna.
+    // Lo más bajo que no es relleno, por columna, y el piso más bajo.
     final low = <(int, int), double>{};
+    var floor = double.infinity;
     for (final p in pieces) {
       final d = Pieces.of(p.type);
       if (d == null || d.snap != Snap.cell || d.isPath) continue;
       if (BuildSupport.isFill(p.type)) continue;
       final k = col(p);
       low[k] = math.min(low[k] ?? double.infinity, p.h);
+      if (p.type != Pieces.escalera) floor = math.min(floor, p.h);
     }
+    // El escalón de entrada: una escalera que arranca bajo el piso más
+    // bajo (las de adentro arrancan en un piso).
+    bool step(PlanPiece p) =>
+        p.type == Pieces.escalera && p.h < floor - 1e-3;
     return {
       for (final (i, p) in pieces.indexed)
         if (p.type == Pieces.cimientoPiedra ||
+            step(p) ||
             (BuildSupport.isFill(p.type) &&
                 p.h < (low[col(p)] ?? -double.infinity) - 1e-3))
           i,

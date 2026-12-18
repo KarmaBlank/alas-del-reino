@@ -335,10 +335,11 @@ modo agrega la **selección**:
   - **El cimiento no viaja:** al copiar, mover o guardar una selección
     (`Blueprint.fromPieces`) quedan afuera los cimientos de celda y los
     bloques de relleno que tienen una pieza de celda encima, en su
-    columna (`Blueprint.footingsOf`). Al pegar, el asiento del plano los
-    vuelve a hacer a la medida del terreno nuevo. Falta: el Ctrl+C por
-    esquinas (v2) todavía los lleva, y el escalón de entrada que pone el
-    asiento viaja como pieza.
+    columna, y el escalón de entrada (una escalera que arranca bajo el
+    piso más bajo) (`Blueprint.footingsOf`). Al pegar, el asiento del
+    plano los vuelve a hacer a la medida del terreno nuevo. El Ctrl+C por
+    esquinas de v2 (`Blueprint.capture`) los deja afuera igual y toma el
+    nivel de lo que queda.
   - Ctrl+C con selección deja la copia en la mano y la guarda para
     Ctrl+V; sin selección sigue el Ctrl+C por esquinas de v2. M copia y
     desarma lo elegido (de arriba hacia abajo, en hasta 6 vueltas por si
@@ -528,6 +529,17 @@ FPS y memoria medidos, commit en la rama `obra-v3`.
      sola plataforma) y una cornisa que asoma bajo el piso. Choca de su
      pie hasta el terreno, apoya como cimiento (se hunde) y al elegir es
      relleno. La copia no lleva cimientos: los vuelve a poner el asiento.
+   - **9.ª corrida (daa782e, 2026-12-17): 5 de 5 bien**, a 60 FPS; el
+     cimiento se lee como plataforma continua y la copia pega 15 piezas
+     sin nada en el aire. Después: el escalón de entrada tampoco viaja,
+     el Ctrl+C por esquinas no lleva cimientos, y la vista nueva
+     **`v3_aldea`** se para junto a la casa de aldea cercana (de las 12
+     aldeas más cerca) cuyo cimiento de celda asoma más y la mira de ese
+     lado; `v3.txt` anota cuántos cimientos tiene, cuánto asoma el más
+     alto y si alguno flota (las casas de aldea no guardan la máscara: se
+     dibujan 2 niveles bajo su pie). El arco claro alrededor de la casa
+     de `v3_techo45` es el anillo del borde de base de §4.1 v2 (crema,
+     translúcido): se va en la etapa 6.
 2. **Kit de formas y materiales.**
    - **2a (hecho):** fantasma **ámbar** al borde del voladizo (con apoyo,
      sin estar sobre algo firme, y una celda más de costado ya no
