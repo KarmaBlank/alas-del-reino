@@ -1055,6 +1055,7 @@ class _WorldPageState extends State<WorldPage> {
       ..otherHint = (() => _farm.hint.value != null || _camp.aimsAtRock);
     // La vista v3_aldea de --prueba-obra (`construccion_v3.md` §11): las
     // casas de aldea más cerca, con su marco.
+    _building.folkMeshes = () => _villages.folk.liveMeshes;
     _building.folkHousesNear = (me) {
       final w = _villages.world, r = _game.config?.radius;
       if (w == null || r == null) return const [];

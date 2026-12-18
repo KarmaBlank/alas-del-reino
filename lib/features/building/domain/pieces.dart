@@ -309,6 +309,10 @@ abstract final class Pieces {
   /// Techo plano de tablas con tierra y pasto encima (etapa 5b): el
   /// medio del domo de la casa del Hobbit, en vez de bloques de tierra.
   static const techoPasto = 'techo_pasto';
+
+  /// La esquina de la loma (corrida 15): baja hacia los dos lados de
+  /// afuera (−z y −x), así el domo no termina en el corte de un cañón.
+  static const lomaEsquina = 'loma_esquina';
   static const hastialSillar = 'hastial_sillar';
   static const mediaParedAdobe = 'media_pared_adobe';
   static const hastialAdobe = 'hastial_adobe';
@@ -1165,6 +1169,17 @@ abstract final class Pieces {
       height: 0.07,
       solid: false,
       categoryOverride: PieceCategory.roofs,
+    ),
+    PieceDef(
+      lomaEsquina,
+      'Esquina de loma',
+      Snap.cell,
+      {'tierra': 3, 'adobe': 1},
+      layer: CellLayer.roof,
+      height: 0.3,
+      solid: false,
+      categoryOverride: PieceCategory.roofs,
+      walkOverride: WalkShape.roof,
     ),
     PieceDef(
       piloteTronco,

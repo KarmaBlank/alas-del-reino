@@ -193,6 +193,15 @@ class _ObraProbeRun {
               'media, peor cuadro ${_worst.toStringAsFixed(1)} ms; al '
               'anunciar la foto: ${c.game.fps.value.toStringAsFixed(0)} FPS, '
               'peor ${c.game.worstFrameMs.value.toStringAsFixed(0)} ms');
+          // Dibujos (§10): cada malla en la escena es un dibujo por pase.
+          final v = c._view;
+          _v3Lines.add('  mallas: obras ${v?.liveMeshes ?? 0} (unidas '
+              '${v?.fusedMeshes ?? 0} de ${v?.fusedBases.length ?? 0} '
+              'obras, variantes ${v?.variantCount ?? 0}), aldeas '
+              '${c.folkMeshes?.call() ?? 0}; ${c._state.bases.length} obras, '
+              '${c._state.pieces.length} piezas; último horneado '
+              '${c.lastBakePieces} piezas en '
+              '${c.lastBakeMs.toStringAsFixed(0)} ms');
           if (_v3 == 1) _v3NoteGhost();
           _write('v3.txt', '${_v3Lines.join('\n')}\n');
           final png = File('$_dir${Platform.pathSeparator}'
@@ -456,8 +465,12 @@ class _ObraProbeRun {
   /// a 45° desde [prefer] y se queda con la primera que ve la obra sin
   /// terreno ni rocas en medio (`construccion_v3.md` §11: la foto de
   /// v3_pilares salió tapada).
+  ///
+  /// Con [also], tampoco nada entre el ojo y esos puntos (las esquinas de
+  /// un plano grande: en la corrida 15 una roca tapaba media casa de
+  /// ladrillo y el centro se veía).
   void _v3Aim(BaseFrame f, double x, double z, double lookH, double dist,
-      double rise, double prefer) {
+      double rise, double prefer, {List<vm.Vector3> also = const []}) {
     final target = f.toWorld(x, z, lookH);
     vm.Vector3? first;
     for (final k in [0, 1, -1, 2, -2, 3, -3, 4]) {
@@ -466,7 +479,12 @@ class _ObraProbeRun {
       final eh = math.max(c._terrainH(f, ex, ez) + rise, lookH + 0.3);
       final eye = f.toWorld(ex, ez, eh);
       first ??= eye;
-      if (_clear(eye, target)) {
+      // Las esquinas del lado del ojo (a las de atrás las tapa la casa).
+      final mid = eye.distanceTo(target);
+      if (_clear(eye, target) &&
+          also.every((p) =>
+              eye.distanceTo(p) > mid ||
+              _clear(eye, p, skip: 0.6, radius: 0.35))) {
         _eye = eye;
         _look = target;
         return;
@@ -478,16 +496,17 @@ class _ObraProbeRun {
 
   /// Si de [eye] se ve [target]: ni el terreno ni algo sólido (una roca,
   /// un árbol) en medio. Los últimos 2,6 u (la obra misma) no cuentan.
-  bool _clear(vm.Vector3 eye, vm.Vector3 target) {
+  bool _clear(vm.Vector3 eye, vm.Vector3 target,
+      {double skip = 2.6, double radius = 0.15}) {
     final w = c.game.flightWorld;
     final span = target - eye;
     final len = span.length;
-    const step = 0.25, skip = 2.6;
+    const step = 0.25;
     for (var t = step; t < len - skip; t += step) {
       final p = eye + span * (t / len);
       final d = p.normalized();
       if (p.length < w.floorRadius(d) + 0.05) return false;
-      if (w.obstaclePush(p, 0.15) != null) return false;
+      if (w.obstaclePush(p, radius) != null) return false;
     }
     return true;
   }
@@ -843,8 +862,24 @@ class _ObraProbeRun {
           (p.x - cx) * (p.x - cx) + (p.z - cz) * (p.z - cz)));
     }
     final tall = top - floor;
+    // Las cuatro esquinas de la huella, a media altura: que ninguna quede
+    // tapada (corrida 15).
+    var x0 = double.infinity, z0 = double.infinity;
+    var x1 = -double.infinity, z1 = -double.infinity;
+    for (final p in made) {
+      x0 = math.min(x0, p.x);
+      z0 = math.min(z0, p.z);
+      x1 = math.max(x1, p.x);
+      z1 = math.max(z1, p.z);
+    }
+    final midH = floor + math.min(0.8, tall / 2);
     _v3Aim(f, cx, cz, floor + math.min(1.0, tall / 2 + 0.3),
-        3.2 + span * 1.3, 1.6 + tall * 0.25, prefer);
+        3.2 + span * 1.3, 1.6 + tall * 0.25, prefer, also: [
+      f.toWorld(x0, z0, midH),
+      f.toWorld(x1, z0, midH),
+      f.toWorld(x0, z1, midH),
+      f.toWorld(x1, z1, midH),
+    ]);
   }
 
   /// El andamio de la vista v3 en curso (para limpiarlo si falla).

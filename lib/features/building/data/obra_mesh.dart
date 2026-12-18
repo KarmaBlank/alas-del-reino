@@ -1,0 +1,122 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import '../../scenery/data/mesh_arrays.dart';
+import '../domain/pieces.dart';
+import '../domain/pillar_depth.dart';
+import 'piece_meshes.dart';
+import 'wall_hole_meshes.dart';
+
+/// Una pieza que entra en la malla unida de su obra
+/// (`construccion_v3.md` §10): su tipo, su máscara (huecos o lo que baja
+/// un pilar), su matriz en el marco de la obra (16 números por columnas) y
+/// el tinte que se hornea en el color.
+class FusePart {
+  FusePart(this.type, this.mask, this.matrix, {this.tint = 1});
+
+  final String type;
+  final int mask;
+  final Float32List matrix;
+  final double tint;
+
+  /// Con musgo (`PieceDef.stone`): va en la malla de piedra, que lleva el
+  /// musgo de instancia.
+  bool get stone => Pieces.of(type)?.stone ?? false;
+}
+
+/// Las mallas unidas de una obra: de cerca (completas, con sombra) y de
+/// lejos (las simples), cada una partida en piedra (con musgo) y lo demás.
+/// null: ese grupo no tiene piezas.
+class FusedObra {
+  FusedObra(this.stoneNear, this.plainNear, this.stoneFar, this.plainFar);
+
+  final MeshArrays? stoneNear, plainNear, stoneFar, plainFar;
+
+  int get triangles => [stoneNear, plainNear]
+      .fold(0, (n, m) => n + (m?.triangleCount ?? 0));
+}
+
+/// Une las piezas de una obra en pocas mallas (`construccion_v3.md` §10):
+/// antes cada tipo de pieza era un dibujo por pase en todo el mundo y cada
+/// profundidad de pilar otro; con el kit y muchas obras eso bajaba de 60
+/// FPS (corrida 15). Dart puro: corre en un isolate.
+abstract final class ObraMeshes {
+  static FusedObra fuse(List<FusePart> parts) {
+    final cache = <(String, int, bool), MeshArrays>{};
+    MeshArrays meshOf(FusePart p, {required bool near}) {
+      final variant = PieceMasks.variant(p.type, p.mask);
+      final key = (p.type, variant ? p.mask : 0, near || variant);
+      return cache[key] ??= variant
+          ? WallHoleMeshes.build(p.type, p.mask)
+          : near
+              ? PieceMeshes.build(p.type)
+              : PieceMeshes.lod(p.type);
+    }
+
+    MeshArrays? group(bool stone, bool near) {
+      final mine = [
+        for (final p in parts)
+          if (p.stone == stone) (p, meshOf(p, near: near)),
+      ];
+      return mine.isEmpty ? null : join(mine);
+    }
+
+    return FusedObra(
+      group(true, true),
+      group(false, true),
+      group(true, false),
+      group(false, false),
+    );
+  }
+
+  /// Junta las mallas [parts], cada una llevada por la matriz de su
+  /// pieza y con su tinte horneado en el color.
+  static MeshArrays join(List<(FusePart, MeshArrays)> parts) {
+    var nv = 0, ni = 0;
+    for (final (_, m) in parts) {
+      nv += m.vertexCount;
+      ni += m.indices.length;
+    }
+    final pos = Float32List(nv * 3), nor = Float32List(nv * 3);
+    final col = Float32List(nv * 4), uv = Float32List(nv * 2);
+    final idx = Uint32List(ni);
+    var v = 0, i = 0;
+    for (final (p, m) in parts) {
+      final a = p.matrix;
+      final count = m.vertexCount;
+      for (var k = 0; k < count; k++) {
+        final x = m.positions[k * 3],
+            y = m.positions[k * 3 + 1],
+            z = m.positions[k * 3 + 2];
+        final o = (v + k) * 3;
+        pos[o] = a[0] * x + a[4] * y + a[8] * z + a[12];
+        pos[o + 1] = a[1] * x + a[5] * y + a[9] * z + a[13];
+        pos[o + 2] = a[2] * x + a[6] * y + a[10] * z + a[14];
+        final nx = m.normals[k * 3],
+            ny = m.normals[k * 3 + 1],
+            nz = m.normals[k * 3 + 2];
+        final tx = a[0] * nx + a[4] * ny + a[8] * nz,
+            ty = a[1] * nx + a[5] * ny + a[9] * nz,
+            tz = a[2] * nx + a[6] * ny + a[10] * nz;
+        final len = math.sqrt(tx * tx + ty * ty + tz * tz);
+        final inv = len > 1e-9 ? 1 / len : 0.0;
+        nor[o] = tx * inv;
+        nor[o + 1] = ty * inv;
+        nor[o + 2] = tz * inv;
+        final c = (v + k) * 4;
+        col[c] = m.colors[k * 4] * p.tint;
+        col[c + 1] = m.colors[k * 4 + 1] * p.tint;
+        col[c + 2] = m.colors[k * 4 + 2] * p.tint;
+        col[c + 3] = m.colors[k * 4 + 3];
+        uv[(v + k) * 2] = m.uvs[k * 2];
+        uv[(v + k) * 2 + 1] = m.uvs[k * 2 + 1];
+      }
+      for (var k = 0; k < m.indices.length; k++) {
+        idx[i + k] = m.indices[k] + v;
+      }
+      v += count;
+      i += m.indices.length;
+    }
+    return MeshArrays(pos, nor, col, uv, idx);
+  }
+}

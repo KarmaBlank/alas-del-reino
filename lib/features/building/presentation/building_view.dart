@@ -7,7 +7,9 @@ import '../../../app/render_layers.dart';
 import '../../mount/data/mesh_arrays.dart' as mount;
 import '../../resources/presentation/particles.dart';
 import '../../scenery/data/mesh_arrays.dart';
+import '../../scenery/data/scenery_records.dart';
 import '../../scenery/presentation/instance_layer.dart';
+import '../data/obra_mesh.dart';
 import '../data/piece_meshes.dart';
 import '../data/piece_records.dart';
 import '../data/plan_meshes.dart';
@@ -251,8 +253,87 @@ class BuildingView {
   int get liveMeshes =>
       near.liveMeshes +
       far.liveMeshes +
+      _variants.values
+          .fold<int>(0, (n, l) => n + l.near.liveMeshes + l.far.liveMeshes) +
       _carried.values
-          .fold(0, (n, c) => n + c.near.liveMeshes + c.far.liveMeshes);
+          .fold<int>(0, (n, c) => n + c.near.liveMeshes + c.far.liveMeshes) +
+      fusedMeshes;
+
+  // ── Obras unidas (`construccion_v3.md` §10) ────────────────────────
+
+  /// Por obra, sus mallas unidas (piedra y lo demás, de cerca y de lejos):
+  /// una instancia cada una, en el marco de la obra.
+  final Map<int, _Fused> _fused = {};
+
+  /// Mallas unidas en la escena ahora (cada una, un dibujo por pase).
+  int get fusedMeshes =>
+      _fused.values.fold(0, (n, f) => n + f.attached.length);
+
+  /// Pone (o cambia) las mallas unidas [m] de la obra [base], con el marco
+  /// [frame] (local → mundo); [near]: las completas, con sombra.
+  void putFused(int base, vm.Matrix4 frame, FusedObra m,
+      {required bool near}) {
+    dropFused(base);
+    Node? node(MeshArrays? a, {required bool stone, required bool shadow}) {
+      if (a == null) return null;
+      final mesh = InstancedMesh(
+          geometry: MeshGeometry.fromMeshData(_data(a)), material: material);
+      final r = PieceRecords.record(frame, 0, moss: stone ? 0.35 : 0);
+      final attrs = Float32List(recordAttributesLength);
+      for (var i = 0; i < recordAttributesLength; i++) {
+        attrs[i] = r[recordAttributesOffset + i];
+      }
+      // Ya hecha (sin la entrada) y del nivel único.
+      attrs[0] = -100;
+      attrs[3] = 1;
+      mesh
+        ..addInstance(frame)
+        ..setInstanceAttributes(0, attrs);
+      return Node(name: 'obra-$base')
+        ..addComponent(InstancedMeshComponent(mesh))
+        ..shadowCastingMode =
+            shadow ? ShadowCastingMode.on : ShadowCastingMode.off
+        ..layers = RenderLayers.clouds;
+    }
+
+    final f = _Fused(
+      [
+        ?node(m.stoneNear, stone: true, shadow: true),
+        ?node(m.plainNear, stone: false, shadow: true),
+      ],
+      [
+        ?node(m.stoneFar, stone: true, shadow: false),
+        ?node(m.plainFar, stone: false, shadow: false),
+      ],
+    );
+    _fused[base] = f;
+    setFusedNear(base, near);
+  }
+
+  /// Cerca o lejos (§10): cambia qué mallas unidas de [base] se dibujan.
+  void setFusedNear(int base, bool near) {
+    final f = _fused[base];
+    if (f == null) return;
+    final want = near ? f.near : f.far;
+    if (identical(want, f.attached)) return;
+    for (final n in f.attached) {
+      root.remove(n);
+    }
+    f.attached = want;
+    for (final n in want) {
+      root.add(n);
+    }
+  }
+
+  void dropFused(int base) {
+    final f = _fused.remove(base);
+    if (f == null) return;
+    for (final n in f.attached) {
+      root.remove(n);
+    }
+  }
+
+  Iterable<int> get fusedBases => _fused.keys;
 
   // ── Fantasma (§5) ──────────────────────────────────────────────────
 
@@ -498,6 +579,12 @@ class BuildingView {
 
 /// Las mallas del equipo del ave, en el marco del lomo (x derecha, y
 /// arriba, z adelante), para un ave de tamaño 1.
+class _Fused {
+  _Fused(this.near, this.far);
+  final List<Node> near, far;
+  List<Node> attached = const [];
+}
+
 abstract final class GearMeshes {
   static final _leather = vm.Vector3(0.55, 0.32, 0.18);
   static final _cloth = vm.Vector3(0.78, 0.3, 0.26);

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:vector_math/vector_math.dart';
 
+import '../../building/data/obra_mesh.dart';
 import '../../building/data/piece_meshes.dart';
 import '../../building/data/piece_records.dart';
 import '../../building/domain/build_state.dart';
@@ -86,11 +87,15 @@ class FolkBuilt {
   /// fundido de salida [fadeStart]..[fadeEnd] y el farol aclarado si
   /// [lit] (§16.5). [tone]: tinte parejo de la casa (que no salgan todas
   /// iguales).
+  ///
+  /// Con [fused], solo lo que no va en la malla unida de la casa
+  /// ([fuses]): los faroles y el lecho.
   ({Float32List records, int count}) records({
     required double fadeStart,
     required double fadeEnd,
     required bool lit,
     double tone = 1,
+    bool fused = false,
   }) {
     final hs = plan.house;
     final n = pieces.length + (hs == null ? 0 : 1);
@@ -104,6 +109,7 @@ class FolkBuilt {
     }
 
     for (final p in pieces) {
+      if (fused && fuses(p)) continue;
       final r = PieceRecords.pieceRecord(base, p);
       final glow = p.def.use == PieceUse.lantern && lit;
       final t = glow ? 1.5 : tone;
@@ -114,6 +120,35 @@ class FolkBuilt {
     }
     if (hs != null) add(bedRecord(base, hs));
     return (records: out, count: k);
+  }
+
+  /// Si [p] va en la malla unida de la casa (`construccion_v3.md` §10):
+  /// todo menos los faroles (cambian de luz de noche).
+  static bool fuses(PieceRecord p) => p.def.use != PieceUse.lantern;
+
+  /// Las piezas de la malla unida, en el marco de la casa, con el tono
+  /// [tone] horneado.
+  List<FusePart> fuseParts({double tone = 1}) {
+    final local = BuildBase(-1, Vector3.zero(), Vector3(0, 1, 0), '',
+        east: Vector3(1, 0, 0));
+    return [
+      for (final p in pieces)
+        if (fuses(p))
+          FusePart(p.type, p.mask,
+              Float32List.fromList(PieceRecords.matrix(local, p).storage),
+              tint: tone),
+    ];
+  }
+
+  /// El marco de la casa (local → mundo) para la malla unida.
+  Matrix4 get frameMatrix {
+    final f = base.frame;
+    return Matrix4.columns(
+      Vector4(f.east.x, f.east.y, f.east.z, 0),
+      Vector4(f.up.x, f.up.y, f.up.z, 0),
+      Vector4(f.north.x, f.north.y, f.north.z, 0),
+      Vector4(f.center.x, f.center.y, f.center.z, 1),
+    );
   }
 
   /// La hoja de la puerta, girada según [open] (§16.3).

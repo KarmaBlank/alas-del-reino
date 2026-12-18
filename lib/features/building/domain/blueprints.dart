@@ -305,7 +305,8 @@ class Blueprint {
 
   /// Casa de tierra (§9.2): lleva lomas de pasto. Su cimiento es de
   /// tierra y se rodea de un terraplén en pendiente.
-  bool get earthy => pieces.any((p) => p.type == Pieces.loma);
+  bool get earthy => pieces.any(
+      (p) => p.type == Pieces.loma || p.type == Pieces.lomaEsquina);
 }
 
 /// Un plano asentado en el terreno (`construccion.md` §9.2): el nivel de
@@ -926,10 +927,16 @@ abstract final class Blueprints {
     }
     // El domo: lomas sobre las paredes (capa de techo) que suben hacia
     // adentro, y tierra con pasto en el medio, un nivel más arriba.
-    for (var i = 0; i < n; i++) {
+    // Las esquinas bajan a los dos lados (corrida 15: el domo terminaba
+    // en el corte de un cañón). La esquina baja hacia su −z y su −x.
+    for (var i = 1; i < n - 1; i++) {
       p.cell(Pieces.loma, i, 0, yaw: _n);
       p.cell(Pieces.loma, i, n - 1, yaw: _s);
     }
+    p.cell(Pieces.lomaEsquina, 0, 0, yaw: _n);
+    p.cell(Pieces.lomaEsquina, n - 1, 0, yaw: _w);
+    p.cell(Pieces.lomaEsquina, n - 1, n - 1, yaw: _s);
+    p.cell(Pieces.lomaEsquina, 0, n - 1, yaw: _e);
     for (var j = 1; j < n - 1; j++) {
       p.cell(Pieces.loma, 0, j, yaw: _e);
       p.cell(Pieces.loma, n - 1, j, yaw: _w);
@@ -965,9 +972,11 @@ abstract final class Blueprints {
     p.edgeZ(Pieces.hastialTroncos, 0, 1, yaw: _w + math.pi);
     p.edgeZ(Pieces.hastialTroncos, 4, 0, yaw: _w);
     p.edgeZ(Pieces.hastialTroncos, 4, 1, yaw: _w + math.pi);
+    // De tablas: la paja de v1 se veía como una plancha verde pálida
+    // (corrida 15).
     for (var i = 0; i < 4; i++) {
-      p.cell(Pieces.techo, i, 0, yaw: _n);
-      p.cell(Pieces.techo, i, 1, yaw: _s);
+      p.cell(Pieces.techoTablas, i, 0, yaw: _n);
+      p.cell(Pieces.techoTablas, i, 1, yaw: _s);
     }
     p.free(Pieces.mesa, 0.5, 1.5);
     p.free(Pieces.cofre, 3.5, 1.6);

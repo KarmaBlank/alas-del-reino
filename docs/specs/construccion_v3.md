@@ -435,6 +435,31 @@ modo agrega la **selección**:
   el MemLog (5 s) antes y después de cada etapa: sin crecer al construir
   y desarmar 200 piezas.
 - Apoyo: < 2 ms por cambio en una obra de 2 000 piezas (§4).
+- **Obras unidas (corrida 15, 2026-12-17).** Una malla por *tipo* en
+  todo el mundo hacía un dibujo por tipo y por pase (escena y cascadas de
+  sombra), y cada profundidad de pilar o cimiento era otra capa: con el
+  kit y ~12 obras en el mundo de prueba, v3_plano_hobbit dio 45 FPS y
+  v3_plano_cabana 46,5. Ahora:
+  - Las piezas **quietas** de cada obra (sin animación de entrada o de
+    salida, sin elegir, que no sean faroles, de una obra que no viaja) se
+    hornean en un isolate (`ObraMeshes.fuse`) en **una malla por obra**,
+    partida en dos: piedra (con el musgo de instancia) y lo demás. Hay
+    dos juegos: el completo, con sombra, de cerca, y el de las mallas
+    simples, de lejos. Las variantes (huecos, pilares a la medida) entran
+    con su malla propia. El tinte se hornea en el color.
+  - Una obra pide horneado 0,3 s después de quedar quieta. Si una pieza
+    horneada se va, se elige o cambia, lo pide enseguida; mientras tanto
+    esa pieza se dibuja suelta. Las hojas de puerta, las flechas de
+    veleta y las plantas de maceta siguen sueltas, con su propia clave.
+  - Las casas de aldea, igual: una malla por casa (nivel 0 con sombra y
+    nivel 1, con el fundido de la capa), horneadas de a dos a la vez. Los
+    faroles (cambian de luz de noche) y el lecho quedan en la capa
+    instanciada.
+  - Dibujos: ~2 por obra o casa a la vista y por pase, en vez de uno por
+    tipo de pieza. `--prueba-obra` anota en `v3.txt`, con los FPS de cada
+    vista, las mallas en la escena (obras, unidas, variantes y aldeas),
+    las obras, las piezas y lo que tardó el último horneado. Meta: con
+    las 12 obras a la vista, ≥ 58 FPS en la GTX 1060.
 
 ## 11. Etapas
 
@@ -759,6 +784,21 @@ FPS y memoria medidos, commit en la rama `obra-v3`.
        en rumbos nuevos), de 3/4 desde el frente de la puerta; `v3.txt`
        anota marcos, troncos, techo de pasto, bloques (deben ser 0),
        cimientos, pilares y tramos de escalinata.
+   - **15.ª corrida (88c56ec):** las 12 vistas arman, con 0 bloques y 0
+     sin apoyo, pero v3_plano_hobbit dio 45 FPS y v3_plano_cabana 46,5
+     (→ obras unidas, §10). El domo del Hobbit eran bóvedas verdes lisas,
+     y el techo de la cabaña la paja de v1 (una plancha verde pálida). Una
+     roca tapaba media casa de ladrillo. Arreglos:
+     - La **loma** es un montículo de tierra con pasto: tapa facetada con
+       relieve (cero en las uniones), alero caído e irregular con la
+       tierra asomando, tablas abajo y mechones grandes de tres hojas. El
+       techo de pasto del medio sube a 0,28, la cumbre de la loma, con un
+       poco de domo. Pieza nueva, **`loma_esquina`**: baja hacia sus dos
+       lados de afuera; va en las cuatro esquinas del Hobbit.
+     - La cabaña y las casas de aldea de madera llevan **techo de
+       tablas**.
+     - El encuadre de los planos pide además que las esquinas de la
+       huella del lado del ojo se vean.
 6. **Sin zonas.** Fuera el borde y el tope de obras; la fogata solo
    reaparición.
 

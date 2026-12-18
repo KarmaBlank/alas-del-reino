@@ -161,7 +161,7 @@ abstract final class FolkHouses {
             window: Pieces.marcoVentanaTroncos,
             door: Pieces.marcoPuertaTroncos,
             gable: Pieces.hastialTroncos,
-            roof: Pieces.techo,
+            roof: Pieces.techoTablas,
             floor: Pieces.suelo,
           ),
         FolkStyle.brick => (

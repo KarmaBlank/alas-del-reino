@@ -316,7 +316,7 @@ class _Node {
     // planos (se pasa de costado) y se dibujan sobre el tope de su nivel
     // (el faldón arranca en el tope de la pared de su celda): su pie va
     // un nivel arriba.
-    final loma = d.id == Pieces.loma;
+    final loma = d.id == Pieces.loma || d.id == Pieces.lomaEsquina;
     final roof = !loma && d.snap == Snap.cell && d.layer == CellLayer.roof;
     final bottom = 2 * lvl + (roof ? 2 : 0);
     // El hastial es una pared con un triángulo encima: su tope (el de la

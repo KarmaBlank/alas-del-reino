@@ -33,6 +33,7 @@ import '../../weather/domain/wind_field.dart';
 import '../../world/presentation/world_game.dart';
 import '../../../core/session/test_mode.dart';
 import '../data/building_store.dart';
+import '../data/obra_mesh.dart';
 import '../data/obra_probe.dart';
 import '../data/plan_meshes.dart';
 import '../data/piece_records.dart';
@@ -1066,6 +1067,10 @@ class BuildingController implements ChestHost {
   List<({String name, BaseFrame frame, List<PlanPiece> pieces})> Function(
       vm.Vector3 me)? folkHousesNear;
 
+  /// Mallas de las casas de aldea en la escena (para medir los dibujos en
+  /// `--prueba-obra`, `construccion_v3.md` §10). Lo engancha la página.
+  int Function()? folkMeshes;
+
   /// El altar de carreras (`carreras_tierra_agua.md` §5): abre las pistas
   /// cercanas y larga una carrera. Lo engancha la página.
   void Function(vm.Vector3 at)? onAltar;
@@ -1687,6 +1692,12 @@ class BuildingController implements ChestHost {
       v?.remove(-id);
     }
     _shown.clear();
+    for (final id in v?.fusedBases.toList() ?? const <int>[]) {
+      v?.dropFused(id);
+    }
+    _baked.clear();
+    _baking.clear();
+    _bakeGen++;
     for (final id in _carriedSolids.keys) {
       v?.dropCarried(id);
     }
@@ -1711,6 +1722,7 @@ class BuildingController implements ChestHost {
       final near = was == true ? d < 70 : d < 60;
       if (was != near) {
         _baseNear[b.id] = near;
+        v.setFusedNear(b.id, near);
         for (final s in _shown.values) {
           if (s.base == b.id) s.shadow = near;
         }
@@ -1779,6 +1791,8 @@ class BuildingController implements ChestHost {
         if (!_state.bases.containsKey(id)) {
           game.flightWorld.obstacles.remove(('base', id));
           _baseNear.remove(id);
+          v.dropFused(id);
+          _baked.remove(id);
         }
       }
       revision.value++;
@@ -1804,6 +1818,13 @@ class BuildingController implements ChestHost {
       _shown.remove(id);
       v.remove(id);
       v.remove(-id);
+    }
+
+    // Las obras unidas (§10 de v3), cada 0,1 s.
+    _bakeT -= dt;
+    if (_bakeT <= 0) {
+      _bakeT = 0.1;
+      _bakeTick(v);
     }
 
     // Plantas que crecen y faroles de noche, cada 1 s.
@@ -1843,6 +1864,116 @@ class BuildingController implements ChestHost {
     }
   }
 
+  // ── Obras unidas (`construccion_v3.md` §10) ──────────────────────
+
+  /// Lo horneado en la malla unida de cada obra: id → la pieza tal como
+  /// entró (otra máscara es otra pieza).
+  final Map<int, Map<int, PieceRecord>> _baked = {};
+
+  /// Obras con un horneado en marcha, y desde cuándo cada obra quiere uno.
+  final Set<int> _baking = {};
+  final Map<int, double> _bakeWanted = {};
+  int _bakeGen = 0;
+  double _bakeT = 0;
+
+  /// Lo que tardó el último horneado (ms) y cuántas piezas llevaba.
+  double lastBakeMs = 0;
+  int lastBakePieces = 0;
+
+  /// Una pieza quieta: sin animación, sin elegir, que no cambia de luz y
+  /// de una obra que no viaja.
+  bool _bakeable(_Shown s) {
+    final b = _state.bases[s.base];
+    return b != null &&
+        b.carrier == null &&
+        s.dying < 0 &&
+        s.grow >= 1 &&
+        s.piece.def.use != PieceUse.lantern &&
+        !_hammer.selected.contains(s.piece.id);
+  }
+
+  bool _isBaked(_Shown s) =>
+      identical(_baked[s.base]?[s.piece.id], s.piece) && _bakeable(s);
+
+  void _bakeTick(BuildingView v) {
+    final want = <int, Map<int, PieceRecord>>{};
+    for (final s in _shown.values) {
+      if (_bakeable(s)) (want[s.base] ??= {})[s.piece.id] = s.piece;
+    }
+    for (final base in {...want.keys, ..._baked.keys}) {
+      if (_baking.contains(base)) continue;
+      final w = want[base] ?? const <int, PieceRecord>{};
+      final have = _baked[base] ?? const <int, PieceRecord>{};
+      var same = w.length == have.length;
+      // Una horneada que ya no va (se fue, se eligió, cambió): enseguida;
+      // si solo hay nuevas, espera 0,3 s quietas (se arma de a muchas).
+      var urgent = false;
+      for (final e in have.entries) {
+        if (!identical(w[e.key], e.value)) {
+          same = false;
+          urgent = true;
+          break;
+        }
+      }
+      if (same) {
+        _bakeWanted.remove(base);
+        continue;
+      }
+      final since = _bakeWanted[base] ??= _clock;
+      if (!urgent && _clock - since < 0.3) continue;
+      _bakeWanted.remove(base);
+      _bake(v, base, Map.of(w));
+    }
+  }
+
+  void _bake(BuildingView v, int base, Map<int, PieceRecord> w) {
+    final b = _state.bases[base];
+    if (b == null || w.isEmpty) {
+      v.dropFused(base);
+      _baked.remove(base);
+      for (final s in _shown.values) {
+        if (s.base == base) _put(v, s);
+      }
+      return;
+    }
+    final local = BuildBase(base, vm.Vector3.zero(), vm.Vector3(0, 1, 0), '',
+        east: vm.Vector3(1, 0, 0));
+    final parts = [
+      for (final p in w.values)
+        FusePart(p.type, p.mask,
+            Float32List.fromList(PieceRecords.matrix(local, p).storage)),
+    ];
+    _baking.add(base);
+    final gen = _bakeGen;
+    final watch = Stopwatch()..start();
+    compute(ObraMeshes.fuse, parts).then((m) {
+      _baking.remove(base);
+      if (_disposed || gen != _bakeGen || !identical(_view, v)) return;
+      final bb = _state.bases[base];
+      if (bb == null) return;
+      final f = bb.frame;
+      v.putFused(
+          base,
+          vm.Matrix4.columns(
+            vm.Vector4(f.east.x, f.east.y, f.east.z, 0),
+            vm.Vector4(f.up.x, f.up.y, f.up.z, 0),
+            vm.Vector4(f.north.x, f.north.y, f.north.z, 0),
+            vm.Vector4(f.center.x, f.center.y, f.center.z, 1),
+          ),
+          m,
+          near: _baseNear[base] ?? false);
+      _baked[base] = w;
+      lastBakeMs = watch.elapsedMicroseconds / 1000;
+      lastBakePieces = w.length;
+      for (final s in _shown.values) {
+        if (s.base == base) _put(v, s);
+      }
+    }, onError: (Object e) {
+      _baking.remove(base);
+      debugPrint('obra unida $base: $e');
+    });
+  }
+
   void _put(BuildingView v, _Shown s) {
     final b = _state.bases[s.base];
     if (b == null) {
@@ -1875,6 +2006,9 @@ class BuildingController implements ChestHost {
     }
     if (carried) {
       v.putCarried(b.id, s.piece.id, rec, shadow: s.shadow, born: s.born);
+    } else if (_isBaked(s)) {
+      // Ya va en la malla unida de su obra (§10).
+      v.remove(s.piece.id);
     } else if (PieceMasks.variant(s.piece.type, s.piece.mask)) {
       // Pared con huecos (`construccion_v3.md` §5) o pilar a la medida del
       // terreno (§2.1): la capa de su variante.

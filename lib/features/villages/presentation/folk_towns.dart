@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:vector_math/vector_math.dart' as vm;
+
+import '../../building/data/obra_mesh.dart';
 
 import '../../building/domain/base_grid.dart';
 import '../../camp/domain/local_lights.dart';
@@ -93,7 +96,9 @@ class FolkTowns {
     final t = _towns.remove(villageId);
     if (t == null) return;
     _pending.removeWhere((e) => identical(e.$1, t));
+    _fuseQueue.removeWhere((e) => identical(e.$1, t));
     for (final b in t.built) {
+      _fuseAsked.remove(b);
       _view?.remove(_key(b));
       _view?.remove(_leafKey(b));
       if (_solid.remove(b)) game.flightWorld.obstacles.remove(_solidKey(b));
@@ -129,6 +134,7 @@ class FolkTowns {
     }
     view.update(dt);
     final cam = game.cameraPosition;
+    _fuseNext(view);
     // De a 3 planos por cuadro.
     for (var k = 0; k < 3 && _pending.isNotEmpty; k++) {
       final (t, i) = _pending.removeAt(0);
@@ -159,15 +165,64 @@ class FolkTowns {
     final near = b.base.center.distanceTo(cam) < nearReach;
     t.near[b.index] = near;
     final fadeEnd = t.reach, fadeStart = math.max(0.0, t.reach - 200);
-    // Un tono parejo por casa (0,94..1,06): no salen todas iguales.
-    final tone = 0.94 + 0.12 * ((b.index * 0.618034) % 1.0);
+    final tone = _tone(b);
+    // Con la malla unida (`construccion_v3.md` §10), aquí solo lo que
+    // cambia: faroles y lecho. Hasta que esté, la casa entera.
+    final fused = view.hasFused(_key(b));
     final r = b.records(
-        fadeStart: fadeStart, fadeEnd: fadeEnd, lit: _lit, tone: tone);
+        fadeStart: fadeStart,
+        fadeEnd: fadeEnd,
+        lit: _lit,
+        tone: tone,
+        fused: fused);
     view.put(_key(b), r.records, r.count, born: born, near: near);
+    if (!fused && _fuseAsked.add(b)) _fuseQueue.add((t, b));
     if (b.door != null) {
       view.put(_leafKey(b),
           b.leafRecord(fadeStart: fadeStart, fadeEnd: fadeEnd), 1,
           born: born, near: near);
+    }
+  }
+
+  /// Un tono parejo por casa (0,94..1,06): no salen todas iguales.
+  static double _tone(FolkBuilt b) => 0.94 + 0.12 * ((b.index * 0.618034) % 1.0);
+
+  // ── Casas unidas (`construccion_v3.md` §10) ────────────────────────
+
+  final List<(_Town, FolkBuilt)> _fuseQueue = [];
+  final Set<FolkBuilt> _fuseAsked = {};
+  int _fusing = 0;
+
+  /// Casas con malla unida y horneados en marcha (para las fotos).
+  int get housesFused => _fuseAsked.length - _fuseQueue.length - _fusing;
+
+  /// Hornea de a 2 casas a la vez en un isolate.
+  void _fuseNext(FolkHouseView view) {
+    while (_fusing < 2 && _fuseQueue.isNotEmpty) {
+      final (t, b) = _fuseQueue.removeAt(0);
+      if (!identical(_towns[t.village.id], t)) {
+        _fuseAsked.remove(b);
+        continue;
+      }
+      _fusing++;
+      compute(ObraMeshes.fuse, b.fuseParts(tone: _tone(b))).then((m) {
+        _fusing--;
+        final v = _view;
+        if (_disposed || v == null || !identical(_towns[t.village.id], t)) {
+          _fuseAsked.remove(b);
+          return;
+        }
+        final fadeEnd = t.reach, fadeStart = math.max(0.0, t.reach - 200);
+        v.putFused(_key(b), b.frameMatrix, m,
+            born: t.born[b.index],
+            fadeStart: fadeStart,
+            fadeEnd: fadeEnd,
+            near: t.near[b.index]);
+        _put(v, t, b, game.cameraPosition, born: t.born[b.index]);
+      }, onError: (Object e) {
+        _fusing--;
+        debugPrint('casa unida: $e');
+      });
     }
   }
 

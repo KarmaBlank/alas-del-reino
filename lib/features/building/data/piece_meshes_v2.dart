@@ -97,7 +97,9 @@ bool _buildV2(MeshBuilder b, String id) {
     case Pieces.techoTablas:
       _v2BoardRoof(b);
     case Pieces.loma:
-      _v2SodRoof(b);
+      _v3Mound(b, corner: false);
+    case Pieces.lomaEsquina:
+      _v3Mound(b, corner: true);
     case Pieces.escalera:
       _v2WoodStairs(b);
     case Pieces.escaleraSillar:
@@ -633,24 +635,50 @@ void _v3SodRoof(MeshBuilder b) {
     PieceMeshes._plankTint(77),
     SurfaceMark.bark,
   );
-  PieceMeshes._rough(
-    b,
-    Vector3(-_half, -0.005, -_half),
-    Vector3(_half, 0.05, _half),
-    _earth,
-    SurfaceMark.stone,
-    515,
-    jitter: 0.05,
-    keepBottom: true,
-  );
+  // La tierra, hasta la tapa (0,28: la cumbre de la loma de al lado).
   PieceMeshes.box(
     b,
-    Vector3(-_half - 0.004, 0.04, -_half - 0.004),
-    Vector3(_half + 0.004, 0.07, _half + 0.004),
-    _grass,
-    SurfaceMark.leaves,
+    Vector3(-_half, -0.005, -_half),
+    Vector3(_half, 0.27, _half),
+    _earth,
+    SurfaceMark.stone,
   );
-  _v2Tufts(b, 0.07, 6, 530);
+  // Tapa facetada: 0,28 en los bordes (se une a la loma) y un poco de
+  // domo con relieve adentro (corrida 15).
+  const n = 6, e = _half + 0.004;
+  double top(double x, double z) {
+    final env = math.sin(math.pi * (x + e) / (2 * e)) *
+        math.sin(math.pi * (z + e) / (2 * e));
+    final lump = math.sin(23 * x + 0.4) * math.cos(19 * z + 2.2) +
+        0.5 * math.sin(41 * x + 37 * z + 1.1);
+    return 0.28 + env * (0.03 + 0.025 * lump);
+  }
+
+  var tri = 0;
+  Vector3 p(int i, int k) {
+    final x = -e + 2 * e * i / n, z = -e + 2 * e * k / n;
+    return Vector3(x, top(x, z), z);
+  }
+
+  for (var i = 0; i < n; i++) {
+    for (var k = 0; k < n; k++) {
+      for (final t in [
+        [p(i, k), p(i + 1, k), p(i + 1, k + 1)],
+        [p(i, k), p(i + 1, k + 1), p(i, k + 1)],
+      ]) {
+        final hh = _v2Hash(tri++, 533);
+        var col = _grass * (0.88 + 0.2 * hh);
+        if (hh > 0.88) col = col * 0.75 + _earth * 0.25;
+        final mid = (t[0] + t[1] + t[2]) / 3;
+        PieceMeshes._triOut(
+            b, t[0], t[1], t[2], mid - Vector3(0, 1, 0), col, SurfaceMark.stone);
+      }
+    }
+  }
+  _v3Tufts(b, 9, 530, (u, v) {
+    final x = -e + 2 * e * (0.1 + 0.8 * u), z = -e + 2 * e * (0.1 + 0.8 * v);
+    return Vector3(x, top(x, z), z);
+  });
 }
 
 /// Mechones de pasto facetados sobre una tapa a la altura [y].
@@ -996,55 +1024,128 @@ void _v2BoardRoof(MeshBuilder b) {
   );
 }
 
-/// Loma de pasto: un faldón curvo (convexo) de tierra con la tapa verde.
-/// Dos enfrentadas hacen la loma de una casa del Hobbit.
-void _v2SodRoof(MeshBuilder b) {
-  const over = 0.06, n = 5, z0 = -_half - over, z1 = _half;
-  const low = _h2 - 0.04, high = _h2 + 0.28;
-  double y(double z) {
-    final t = (z - z0) / (z1 - z0);
-    // Cuarto de círculo: sube rápido y se aplana en la cumbre.
-    return low + (high - low) * math.sin(t * math.pi / 2);
+/// La loma de pasto (corrida 15): un montículo de tierra con pasto, no
+/// una bóveda lisa. Tapa facetada con relieve (cero en las uniones con la
+/// loma vecina y con el techo de pasto de adentro), el alero caído e
+/// irregular con la tierra asomando, tablas por debajo y mechones grandes.
+/// Sube de −z (el alero, afuera) a +z (adentro, a 0,28 sobre la pared);
+/// la esquina ([corner]) baja también hacia −x.
+void _v3Mound(MeshBuilder b, {required bool corner}) {
+  const over = 0.06, n = 7;
+  const low = _h2 - 0.03, high = _h2 + 0.28;
+  const x0 = -_half - over, z0 = -_half - over, x1 = _half, z1 = _half;
+  final xa = corner ? x0 : -_half - 0.005;
+  const xb = _half + 0.005;
+  double tOf(double x, double z) {
+    final tz = ((z - z0) / (z1 - z0)).clamp(0.0, 1.0);
+    if (!corner) return tz;
+    return math.min(tz, ((x - x0) / (x1 - x0)).clamp(0.0, 1.0));
   }
 
-  for (var k = 0; k < n; k++) {
-    final za = z0 + (z1 - z0) * k / n, zb = z0 + (z1 - z0) * (k + 1) / n;
-    PieceMeshes._slab(
-      b,
-      [
-        Vector3(-_half - 0.01, y(za), za),
-        Vector3(_half + 0.01, y(za), za),
-        Vector3(_half + 0.01, y(zb), zb),
-        Vector3(-_half - 0.01, y(zb), zb),
-      ],
-      0.07,
-      _grass * (0.94 + 0.08 * _v2Hash(k, 67)),
-    );
-    // Tierra que asoma bajo el pasto, en el canto del alero.
-    if (k == 0) {
-      PieceMeshes.box(
-        b,
-        Vector3(-_half - 0.01, y(za) - 0.09, za - 0.004),
-        Vector3(_half + 0.01, y(za) - 0.03, za + 0.03),
-        _earth,
-        SurfaceMark.stone,
-      );
+  double top(double x, double z) {
+    final t = tOf(x, z);
+    final seam = corner
+        ? math.min(1.0, (x1 - x) / 0.12).clamp(0.0, 1.0) *
+            math.min(1.0, (z1 - z) / 0.12).clamp(0.0, 1.0)
+        : math.sin(math.pi * ((x - xa) / (xb - xa)).clamp(0.0, 1.0));
+    final lump = math.sin(23 * x + 1.3) * math.cos(19 * z + 0.7) +
+        0.5 * math.sin(41 * x - 37 * z + 2.1);
+    return low +
+        (high - low) * math.sin(t * math.pi / 2) +
+        0.03 * lump * math.sin(math.pi * t) * seam;
+  }
+
+  // La grilla de la tapa; en el borde de afuera, caída y corrida.
+  final pts = List.generate(n + 1, (i) => List.filled(n + 1, Vector3.zero()));
+  for (var i = 0; i <= n; i++) {
+    for (var k = 0; k <= n; k++) {
+      var x = xa + (xb - xa) * i / n, z = z0 + (z1 - z0) * k / n;
+      var y = top(x, z);
+      final rim = k == 0 || (corner && i == 0);
+      if (rim) {
+        // Las puntas que tocan a la vecina caen lo mismo de los dos lados.
+        final seamPt = (!corner && (i == 0 || i == n)) || i == n || k == n;
+        final h = seamPt ? 0.5 : _v2Hash(i * 13 + k, 541);
+        y -= 0.012 + 0.024 * h;
+        final push = seamPt ? 0.0 : 0.022 * _v2Hash(i * 7 + k, 543);
+        if (k == 0) z -= push;
+        if (corner && i == 0) x -= push;
+      }
+      pts[i][k] = Vector3(x, y, z);
     }
   }
-  // Mechones sobre la loma.
-  for (var k = 0; k < 6; k++) {
-    final z = z0 + (z1 - z0) * (0.1 + 0.8 * _v2Hash(k, 69));
-    final x = -_half + 0.03 + (_c2 - 0.06) * _v2Hash(k, 71);
-    final yy = y(z) + 0.004;
+  // Tapa: cada triángulo con su tono, facetado como el terreno.
+  var tri = 0;
+  void face(Vector3 a, Vector3 c, Vector3 d) {
+    final hh = _v2Hash(tri++, 547);
+    var col = _grass * (0.88 + 0.2 * hh);
+    if (hh > 0.88) col = col * 0.75 + _earth * 0.25;
+    final mid = (a + c + d) / 3;
     PieceMeshes._triOut(
-      b,
-      Vector3(x - 0.015, yy, z),
-      Vector3(x + 0.015, yy, z),
-      Vector3(x, yy + 0.04, z + 0.004),
-      Vector3(x, yy - 0.02, z - 0.01),
-      _grass * 1.12,
-      SurfaceMark.leaves,
-    );
+        b, a, c, d, mid - Vector3(0, 1, 0), col, SurfaceMark.stone);
+  }
+
+  for (var i = 0; i < n; i++) {
+    for (var k = 0; k < n; k++) {
+      face(pts[i][k], pts[i + 1][k], pts[i + 1][k + 1]);
+      face(pts[i][k], pts[i + 1][k + 1], pts[i][k + 1]);
+    }
+  }
+  // Abajo, tablas (se ven desde adentro).
+  for (var i = 0; i < n; i++) {
+    for (var k = 0; k < n; k++) {
+      Vector3 d(Vector3 p) => p - Vector3(0, 0.075, 0);
+      final a = d(pts[i][k]), c = d(pts[i + 1][k]);
+      final e = d(pts[i + 1][k + 1]), f = d(pts[i][k + 1]);
+      final col = PieceMeshes._plankTint(560 + k);
+      PieceMeshes._triOut(b, a, c, e, (a + e) / 2 + Vector3(0, 1, 0), col,
+          SurfaceMark.bark);
+      PieceMeshes._triOut(b, a, e, f, (a + e) / 2 + Vector3(0, 1, 0), col,
+          SurfaceMark.bark);
+    }
+  }
+  // La tierra que asoma bajo el pasto en el alero, de alto irregular.
+  final mid = Vector3(corner ? 0.1 : 0, high, 0.1);
+  void skirt(Vector3 a, Vector3 c, int k) {
+    final da = 0.07 + 0.04 * _v2Hash(k, 549), dc = 0.07 + 0.04 * _v2Hash(k + 1, 549);
+    final a2 = a - Vector3(0, da, 0), c2 = c - Vector3(0, dc, 0);
+    final col = _earth * (0.9 + 0.15 * _v2Hash(k, 551));
+    PieceMeshes._triOut(b, a, c, c2, mid, col, SurfaceMark.stone);
+    PieceMeshes._triOut(b, a, c2, a2, mid, col, SurfaceMark.stone);
+  }
+
+  for (var i = 0; i < n; i++) {
+    skirt(pts[i][0], pts[i + 1][0], i);
+  }
+  if (corner) {
+    for (var k = 0; k < n; k++) {
+      skirt(pts[0][k], pts[0][k + 1], 40 + k);
+    }
+  }
+  _v3Tufts(b, 12, 570, (u, v) {
+    final x = xa + (xb - xa) * (0.08 + 0.84 * u);
+    final z = z0 + (z1 - z0) * (0.12 + 0.8 * v);
+    return Vector3(x, top(x, z), z);
+  });
+}
+
+/// Mechones de pasto grandes, de tres hojas, donde dice [at] (u, v en
+/// 0..1).
+void _v3Tufts(
+    MeshBuilder b, int n, int seed, Vector3 Function(double u, double v) at) {
+  final tuft = _grass * 1.15 + Vector3(0.03, 0.02, 0);
+  for (var k = 0; k < n; k++) {
+    final p = at(_v2Hash(seed + k, 1), _v2Hash(seed + k, 2));
+    final h = 0.05 + 0.04 * _v2Hash(seed + k, 3);
+    for (var j = 0; j < 3; j++) {
+      final a = (j + _v2Hash(seed + k, 4)) * math.pi * 2 / 3;
+      final dx = math.cos(a), dz = math.sin(a);
+      final base0 = p + Vector3(-dz * 0.012, -0.01, dx * 0.012);
+      final base1 = p + Vector3(dz * 0.012, -0.01, -dx * 0.012);
+      final tip = p + Vector3(dx * h * 0.45, h, dz * h * 0.45);
+      PieceMeshes._triOut(b, base0, base1, tip, p - Vector3(dx, 0, dz),
+          tuft * (0.92 + 0.12 * j / 2), SurfaceMark.leaves);
+    }
   }
 }
 
