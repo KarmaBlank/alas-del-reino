@@ -78,7 +78,20 @@ abstract final class TreeCutter {
   static ({Vector3 center, double radius, Vector3 side})? bite(
       MeshArrays m, double y, double nominalRadius, Vector3 side) {
     final rough = trunkAt(m, y, nominalRadius);
-    if (rough == null) return null;
+    // Si el fuste hallado no da corte (la corteza de una rama baja le
+    // corrió el centro: pino, roble), se prueba en el eje del árbol con el
+    // radio nominal. Sin corte, la tala caía al tronco genérico: tramo del
+    // medio perdido, copa flotando y tocón negro (dueño, 2026-12-18).
+    return (rough == null ? null : _biteAround(m, y, rough, side)) ??
+        _biteAround(
+            m, y, (center: Vector3(0, y, 0), radius: nominalRadius), side);
+  }
+
+  static ({Vector3 center, double radius, Vector3 side})? _biteAround(
+      MeshArrays m,
+      double y,
+      ({Vector3 center, double radius}) rough,
+      Vector3 side) {
     final probe = TreeNotch(
         center: rough.center, side: side, radius: rough.radius, depth: 0);
     final role = _roles(m, probe);

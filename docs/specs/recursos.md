@@ -689,8 +689,23 @@ podía talar.
   (tocón), en todas sus capas y distancias.
 - **Sin repetir el reparto:** se recuerda la altura que falló, y otro
   golpe a menos de 0,02 u de ella no vuelve a repartir el árbol.
-- **Test:** `tree_cut_view_test` (pino semilla 42, variante 1, a
-  0,12 u).
+- **El respaldo del eje:** casi todas las fallas venían de `trunkAt`. La
+  corteza de una rama baja le corría el centro 0,1–0,17 u del eje (pino),
+  y la cuña no encontraba fuste. Si el fuste hallado no da corte, `bite`
+  prueba en el eje del árbol con el radio nominal.
+  - Medido en 2 940 golpes (5 especies, 30 semillas, 2 escalas, 7
+    alturas): de ~5 % a **0,7 %** sin mordida.
+  - Lo que queda son robles y abedules con una corteza soldada que llega
+    casi al eje: se suelta la copia, como arriba.
+- **Lo que veía el dueño** sin mordida:
+  - el tramo del medio perdido (la copia sin su franja);
+  - la copa flotando;
+  - el tocón y el tronco genéricos, que se ven negros de noche
+    (material PBR, no el de la escenografía; falta la foto).
+- **Test:** `tree_cut_view_test`:
+  - el fuste se muerde en ≥ 99 % de los golpes y la caída da tocón y
+    madera;
+  - sin mordida, la copia se suelta (en un caso hallado solo).
 
 ### 5.11.4 El árbol socavado cae (2026-12-17, pedido del dueño)
 
@@ -955,6 +970,10 @@ y vuelve a dar madera y semillas».
   como al colocar una fogata (§7.4); **clic** la planta (gasta una). No
   en agua, ni en pendiente fuerte, ni a menos de **1,5 u** de otro árbol
   plantado, de una pieza o de algo sólido. Tope: **200 por mundo**.
+  Tampoco a menos de 1,5 u de un árbol del mundo, en pie o talado
+  (2026-12-18). Antes solo se miraba no caer dentro del tronco, y una
+  semilla sobre un tocón dejaba dos árboles en el mismo lugar al
+  rebrotar.
 - **Crece por etapas** (Dart puro, `resources/domain/planted_trees.dart`):
   - **Brote** (hasta el 25 %): dos hojitas, 0,12 u.
   - **Arbolito** (25 %–100 %): el mismo árbol de su especie al 25 %, que

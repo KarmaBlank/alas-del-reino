@@ -27,15 +27,40 @@ class _FakePiece implements CutPiece {
 
 /// La copia de la tala (`recursos.md` §5.11): si el fuste no se deja
 /// morder, la copia se suelta. Antes quedaba tapando al árbol de la
-/// escenografía y, al talarlo, quedaba en pie un pino entero que no se
+/// escenografía y, al talarlo, quedaba en pie un árbol entero que no se
 /// podía talar (bug del dueño, 2026-12-18).
 void main() {
-  // Pino semilla 42, variante 1: a 0,12 u el fuste no se muerde; a
-  // 0,05 u sí (medido con el reparto en franja, como el juego).
-  final pine = buildPlant(PlantKind.pine, 42, 1);
-  final radius = pine.trunkRadius;
-  const id = 7;
   final side = vm.Vector3(1, 0, 0);
+
+  // Un árbol y una altura donde el fuste no se deja morder ni con el
+  // respaldo del eje (~0,7 % de los golpes, robles y abedules: una pieza
+  // de corteza soldada llega casi al eje), y otra altura donde sí.
+  final (:tree, :bad, :good) = () {
+    for (final k in [PlantKind.oak, PlantKind.birch, PlantKind.pine]) {
+      for (var seed = 42; seed < 120; seed++) {
+        final p = buildPlant(k, seed, 0);
+        final m = TreeCutter.uprightTree(
+            p.lod0, vm.Matrix3.identity(), vm.Matrix3.identity());
+        double? bad, good;
+        for (final y in [0.02, 0.05, 0.1, 0.12, 0.15, 0.2, 0.3]) {
+          final b = TreeCutter.bite(
+              TreeCutter.split(m, y, p.trunkRadius).band, y, p.trunkRadius,
+              side);
+          if (b == null) {
+            bad ??= y;
+          } else {
+            good ??= y;
+          }
+        }
+        if (bad != null && good != null) {
+          return (tree: p, bad: bad, good: good);
+        }
+      }
+    }
+    throw StateError('ningún árbol sin mordida');
+  }();
+  final radius = tree.trunkRadius;
+  const id = 7;
 
   ({TreeCutView view, Set<_FakePiece> live}) make() {
     final live = <_FakePiece>{};
@@ -44,14 +69,14 @@ void main() {
     for (var i = 0; i < 16; i++) {
       record[i] = m.storage[i];
     }
-    record[28] = 0; // prototipo 0: el pino
+    record[28] = 0; // prototipo 0: el árbol de prueba
     final view = TreeCutView.withPieces(
       (MeshArrays mesh, Float32List r, Node root, String name) {
         final p = _FakePiece(live);
         live.add(p);
         return p;
       },
-      (proto) => proto == 0 ? pine.lod0 : null,
+      (proto) => proto == 0 ? tree.lod0 : null,
       (i) => i == id ? record : null,
     );
     return (view: view, live: live);
@@ -65,13 +90,43 @@ void main() {
     }
   }
 
-  test('el caso de prueba: a 0,12 no se muerde y a 0,05 sí', () {
-    final m = TreeCutter.uprightTree(
-        pine.lod0, vm.Matrix3.identity(), vm.Matrix3.identity());
-    expect(TreeCutter.bite(TreeCutter.split(m, 0.12, radius).band, 0.12,
-        radius, side), isNull);
-    expect(TreeCutter.bite(TreeCutter.split(m, 0.05, radius).band, 0.05,
-        radius, side), isNotNull);
+  // recursos.md §5.11.3: el fuste se muerde casi siempre (antes del
+  // respaldo del eje fallaba ~1 de cada 5 golpes de pino a 0,10–0,15 u),
+  // y la caída da tocón y madera.
+  test('el fuste se deja morder en ≥ 99 % de los golpes', () {
+    var total = 0, fails = 0;
+    for (final k in PlantKind.values.where((k) => k.isTree)) {
+      for (var seed = 42; seed < 52; seed++) {
+        for (var v = 0; v < plantVariantsOf(k); v++) {
+          final p = buildPlant(k, seed, v);
+          for (final sc in [0.8, 1.3]) {
+            final m = TreeCutter.uprightTree(p.lod0,
+                vm.Matrix3.rotationY(0.7)..scale(sc), vm.Matrix3.identity());
+            final r = p.trunkRadius * sc;
+            for (final y in [0.02, 0.05, 0.1, 0.12, 0.15, 0.2, 0.3]) {
+              total++;
+              final s = TreeCutter.split(m, y, r);
+              final b = TreeCutter.bite(
+                  s.band, y, r, vm.Vector3(1, 0, 0.3)..normalize());
+              if (b == null) {
+                fails++;
+                continue;
+              }
+              final n = TreeNotch(
+                  center: b.center,
+                  side: b.side,
+                  radius: b.radius,
+                  depth: 0.85 * b.radius);
+              final f = TreeCutter.fell(TreeCutter.notch(s.band, n), n);
+              expect(f.stump.isEmpty || f.wood.isEmpty, isFalse,
+                  reason: '${k.name} $seed v$v y$y');
+            }
+          }
+        }
+      }
+    }
+    expect(fails, lessThanOrEqualTo(total ~/ 100),
+        reason: '$fails de $total sin mordida');
   });
 
   test('sin mordida, la copia se suelta y el árbol vuelve a la escenografía',
@@ -80,7 +135,7 @@ void main() {
     final rev = view.revision;
     // Primer golpe: el reparto va al isolate.
     view.notch(id,
-        sideWorld: side, heightWorld: 0.12, depth01: 0.3, radiusWorld: radius);
+        sideWorld: side, heightWorld: bad, depth01: 0.3, radiusWorld: radius);
     await settle(view);
     expect(view.ids, isNot(contains(id)), reason: 'la copia se soltó');
     expect(view.hides(id), isFalse,
@@ -93,7 +148,7 @@ void main() {
     expect(
         view.notch(id,
             sideWorld: side,
-            heightWorld: 0.12,
+            heightWorld: bad,
             depth01: 0.8,
             radiusWorld: radius),
         isFalse);
@@ -103,7 +158,7 @@ void main() {
     expect(
         view.fell(id,
             sideWorld: side,
-            cutPoint: vm.Vector3(0, 0.12, 0),
+            cutPoint: vm.Vector3(0, bad, 0),
             radiusWorld: radius),
         isFalse);
     expect(view.ids, isEmpty);
@@ -117,7 +172,7 @@ void main() {
     expect(
         view.fell(id,
             sideWorld: side,
-            cutPoint: vm.Vector3(0, 0.12, 0),
+            cutPoint: vm.Vector3(0, bad, 0),
             radiusWorld: radius),
         isFalse);
     expect(view.ids, isEmpty);
@@ -131,7 +186,7 @@ void main() {
     expect(
         view.notch(id,
             sideWorld: side,
-            heightWorld: 0.05,
+            heightWorld: good,
             depth01: 0.3,
             radiusWorld: radius),
         isTrue);
@@ -140,7 +195,7 @@ void main() {
     expect(
         view.fell(id,
             sideWorld: side,
-            cutPoint: vm.Vector3(0, 0.05, 0),
+            cutPoint: vm.Vector3(0, good, 0),
             radiusWorld: radius),
         isTrue);
     expect(view.hasStump(id), isTrue);

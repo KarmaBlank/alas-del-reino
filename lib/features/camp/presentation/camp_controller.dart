@@ -2717,6 +2717,13 @@ class CampController implements InventoryUiModel {
       for (final p in _world.placed.values) {
         if (p.position.distanceTo(at) < PlantTuning.minGap) ok = false;
       }
+      // Ni encima ni pegado a un árbol del mundo, en pie o talado: el
+      // tocón rebrota en su lugar y quedaban dos árboles en el mismo
+      // lugar (`recursos.md` §5.16; dueño, 2026-12-18).
+      for (final t in _treeSources?.near(at, PlantTuning.minGap) ??
+          const <ResourceNode>[]) {
+        if (t.kind == NodeKind.tree) ok = false;
+      }
     }
     if (game.flightWorld.obstaclePush(at + n * 0.05, 0.08) != null) ok = false;
     if (placeBlocked?.call(at) ?? false) ok = false;

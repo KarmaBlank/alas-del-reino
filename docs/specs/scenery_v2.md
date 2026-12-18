@@ -44,6 +44,28 @@ acuarela de `foliage.fmat`; corteza y piedra pintadas como hoy.
   puesto ahí flotaba; el sotobosque usa la pendiente de su celda del
   dosel). Cada objeto tiene un id = (parche, capa, celda), para talar en
   la fase 3 y para el coop.
+- **§2.3 Nunca dos árboles encimados (2026-12-18).** Pedido del dueño:
+  «no pueden haber árboles copiados en un mismo lugar».
+  - **Antes:** el árbol caía en cualquier punto de su celda. Dos celdas
+    vecinas podían dejar dos troncos pegados: ~1 % a menos de 1 u, y
+    1 de cada ~2 000 tocándose (medido en 3 semillas).
+  - **Ahora:** el árbol (o la piedra) de cada celda cae dentro de su
+    parte de adentro, con un margen de 0,22 del lado (`canopyMargin`).
+  - **Por qué alcanza:** las celdas teselan sin huecos entre parches y
+    entre caras del cubo, y en cada celda hay un solo árbol. Dos árboles
+    quedan a ≥ 2 · margen · celda sin mirar los parches vecinos: medido
+    ≥ 1,67 u en las esquinas de las caras, donde la celda es más chica.
+  - **El mínimo por especie** es 1,5 u, o el doble de la suma de los
+    radios de los troncos si es mayor. Los troncos más gruesos (roble,
+    sauce) dan ~1,5 u.
+  - **Los ids** no cambian; las posiciones se corren a lo sumo 0,22 de la
+    celda (~1 u). Un tocón guardado de antes puede quedar a ese corrimiento
+    de su árbol.
+  - **No se repite nada:** cada id sale una sola vez, y lo de lejos y lo
+    de cerca son el mismo reparto (detalle, medio, lejos e impostores).
+  - **Lo que se dibuja se tala:** cada árbol es un nodo con su mismo id.
+  - **Test:** `tree_spacing_test`, semillas 42, 7 y 99, en esquinas y
+    aristas del cubo y en 10 puntos al azar. Sin el margen, falla.
 - **Nada flota (2026-12-17).** Cada objeto se hunde lo que baja el suelo
   en su huella más un margen (`footprintDrop`):
   - **Huellas:** la cúpula, 0,45 de su alto; los árboles, 1,6 veces el
@@ -80,8 +102,9 @@ acuarela de `foliage.fmat`; corteza y piedra pintadas como hoy.
   - **El filtro:** el reparto no pone árbol, mata ni roca cuya huella
     toque una abertura (`SurfaceOpenings`, en el juego `caveOpeningsOf`
     sobre `CaveSurface.openAt`: las bocas y los barrancos, sin lo
-    picado). Mira el centro y 6 puntos del borde. En los árboles, la
-    huella es de 1 u como mínimo.
+    picado). Mira el centro y 12 puntos del borde (antes 6: una piedra
+    caía sobre una grieta angosta entre dos puntos, 2026-12-18). En los
+    árboles, la huella es de 1 u como mínimo.
   - **Test:** `openings_test.dart`, sobre 9 bocas v3 y 27 parches.
   - **Costo:** 7,6 → 10,7 ms por parche, en el hilo, con las regiones de
     cuevas ya armadas. La primera pregunta de cada región arma sus

@@ -28,6 +28,20 @@ import '../domain/scenery_keepout.dart';
 const canopyGrid = 16;
 const understoryGrid = 32;
 
+/// Margen de cada celda del dosel donde no cae nada (fracción del lado):
+/// el árbol (o la piedra) de una celda queda en su parte de adentro. Las
+/// celdas teselan sin huecos entre parches y entre caras, así que dos
+/// árboles quedan siempre a ≥ 2 · margen · celda (≥ 1,67 u medido en las
+/// esquinas de las caras, donde la celda es más chica): nunca encimados
+/// ni en el mismo lugar, sin mirar los parches vecinos (`scenery_v2.md`
+/// §2.3; dueño, 2026-12-18). Antes caían en cualquier punto de la celda y
+/// ~1 de cada 2000 árboles tocaba el tronco de otro.
+const canopyMargin = 0.22;
+
+/// La tirada [roll] (0..1) llevada a la parte de adentro de la celda.
+double canopyJitter(double roll) =>
+    canopyMargin + (1 - 2 * canopyMargin) * roll;
+
 /// Pendiente máxima (tangente) para piedras y sotobosque: más empinado,
 /// la malla del terreno se aparta del punto y quedarían flotando.
 const maxPropSlope = 0.6;
@@ -160,8 +174,8 @@ SceneryPatch placeScenery(
       rolls[c] = r;
       seeds[c] = seed;
       final dir = key.direction(
-        key.u0 + (i + r[0]) * cell,
-        key.v0 + (j + r[1]) * cell,
+        key.u0 + (i + canopyJitter(r[0])) * cell,
+        key.v0 + (j + canopyJitter(r[1])) * cell,
       )..normalize();
       final s = sampler.sample(dir.x, dir.y, dir.z);
       samples[c] = s;
@@ -172,13 +186,15 @@ SceneryPatch placeScenery(
   double groundRadius(Vector3 dir) =>
       config.radius + sampler.sample(dir.x, dir.y, dir.z).elevation * top;
   // Si la huella de [radius] alrededor de [p] toca una abertura: el
-  // centro y 6 puntos del borde (el borde de una grieta angosta).
+  // centro y 12 puntos del borde (el borde de una grieta angosta; con 6,
+  // una piedra corrida por el margen del dosel quedaba sobre una grieta
+  // entre dos puntos, 2026-12-18).
   bool overOpening(Vector3 p, Vector3 up, double radius) {
     if (!open.anyNear(p.x, p.y, p.z, radius)) return false;
     final (x, _, z) = frameAround(up, 0);
-    for (var k = 0; k < 7; k++) {
-      final a = k * math.pi / 3;
-      final q = k == 6 ? p : p + (x * math.cos(a) + z * math.sin(a)) * radius;
+    for (var k = 0; k < 13; k++) {
+      final a = k * math.pi / 6;
+      final q = k == 12 ? p : p + (x * math.cos(a) + z * math.sin(a)) * radius;
       final d = q.normalized();
       if (open.openAt(d.x, d.y, d.z, groundRadius(d))) return true;
     }
