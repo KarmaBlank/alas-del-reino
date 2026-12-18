@@ -709,6 +709,25 @@ celdas: llenarla entera tarda minutos, no 400 ms. Por eso:
   - Medido: las 6 regiones quedan unidas en un solo grupo. 4 pozos de
     21–24 u de alto, con 0 celdas de roca suelta y |∇| en rango
     99,3–99,4 %.
+  - **Con su bajada entre niveles** (2026-12-17): un pozo no se sube
+    caminando, y en 59 regiones solo 20 de 123 niveles tenían bajada
+    propia a la superficie. Caer por un pozo te dejaba abajo sin salida.
+    Ahora, junto a los pozos de cada par de niveles va una bajada recta
+    de 35° (`CaveRamp`, la de las bocas) del piso de abajo al de arriba
+    (`CaveNetwork._levelRamp`).
+    - Sale **de costado**, desde la pared de la galería de abajo (girada
+      hasta 60°), o por una de sus puntas. Una que siguiera a lo largo de
+      la galería tendría aire bajo su piso (el de la galería) y quedaba
+      como una ranura en el techo, a 4 u sobre los pies.
+    - Arriba llega al piso de la otra galería, a ≤ 30 % del ancho de su
+      eje y lejos de sus puntas. De las que entran, va la que arranca
+      más cerca del pozo.
+    - Si no entra ninguna (ni por el pozo ni por otro par de galerías de
+      esos niveles), **los pozos de ese par no van**: un pozo sin bajada
+      es una trampa. En 59 regiones se cae 1 pozo de 108.
+    - Medido: los 58 pares de niveles con pozo tienen su bajada. Armar
+      la red cuesta lo mismo que antes (en la peor región, 48–58 ms con y
+      sin las bajadas). El campo de un trozo, igual (74 / 135 / 16 ms).
 - **Facetas (arreglo en origen, 2026-12-16):** una losa de la escala
   chica cuyo centro cae adentro de un hueco de la escala grande no va.
   - Se apoyaba en la pared que el hueco se comió y quedaba como una aleta
@@ -887,30 +906,33 @@ punto.
     rango en el 64 %: las facetas chicas (0,8 u) son más finas que la
     celda (0,5 u) y la interpolación las alisa. Lo que importa es que la
     malla y la física leen lo mismo.
-  - **El caminante no pasa todavía.** Sube escalones de 0,35 u, salta
-    1 u de alto y se corre hasta 2,5 u de costado. Corriendo cruza de
-    un salto un hoyo de hasta 3 u: el viajero salta ~3,8 u de largo
-    (`jumpLift` 3,2, gravedad 7, 4,2 u/s).
-    - Primero: 14 de 27 de punta a punta; se trababa en 11 y quedaba en
-      la roca en 2. En 9 de esos 13 caía a un cañón de cerradura o a un
-      pozo que cortaba su piso y no podía subir.
-    - Arreglado:
-      - el cañón de la cerradura terminaba en seco con una pared de
-        3–6 u; ahora sus puntas suben en rampa de ~29° hasta el piso del
-        tubo (`VadoseCanyon.rampRun` 1,8; un plano de piso, |∇| = 1);
-      - una bajada nueva (§5.2) que pasa sobre un pozo no va (sale en 32
-        bocas de 60 regiones, una menos).
-    - Ahora: **21 de 26, 0 en la roca, 5 trabados:**
-      - 1 cae a un pozo que corta la galería cerca de su punta. En v3,
-        los niveles se unen solo por pozos verticales, que no se suben
-        caminando: falta una rampa o una repisa en los pozos;
-      - 1 cruza en diagonal un cañón de más de 3 u de largo;
-      - 1 tiene un escalón de 2,1 u en el piso de una sala;
-      - 1 tiene un escalón de 1,3 u en el cañón;
-      - 1 arranca una bajada 4,5 u sobre el fondo de un cañón.
-  - **La criatura:** cae al piso en las 5 salas y camina ≥ 2 u en ≥ 2
-    rumbos en 4.
-  - Las dos pruebas quedan con `skip` y su motivo hasta que pasen.
+  - **El caminante busca camino** (2026-12-17). El de antes seguía la
+    línea del eje y solo se corría 2,5 u de costado. De los 5 trabados
+    que quedaban, 4 eran suyos: un bloque de sala que se rodea, un cañón
+    serpenteante que no seguía y dos cañones que no salía por sus
+    rampas. Ahora:
+    - Una búsqueda en anchura sobre los pisos de cada pieza: celdas de
+      0,5 u hasta 6 u del eje; cada nodo es un piso. Sube 0,35 u
+      caminando y 1 u saltando (con aire arriba), baja cualquier altura y
+      cruza de un salto un hoyo de hasta 3 u. Nunca con el cuerpo en la
+      roca. Para bajar o seguir al ras alcanza con aire a 0,1 u (el
+      viajero mide 0,2).
+    - Pasa si llega de una punta a la otra en algún sentido. Una bajada
+      que arranca sobre el cañón de una cerradura se baja; desde el
+      fondo del cañón se sale por sus rampas, que quedan fuera del área
+      de la bajada.
+    - **Trampas:** nodos a los que se llega pero desde los que no se
+      llega ni a la otra punta ni a salir del área (a otra pieza). Se
+      buscan desde las dos puntas. Caer por un pozo sale del área: lo
+      cubre la bajada entre niveles (§6.1) y su prueba.
+    - **Medido:** 30 de 30 galerías y bajadas de punta a punta en 4
+      regiones (con las 4 bajadas entre niveles nuevas) y 0 nodos trampa.
+      El caso real que quedaba era el pozo: arreglado con la bajada.
+  - **La criatura:** cae al piso en las 5 salas y camina en las 5. Ahora
+    también busca camino: sin saltar, sube 0,35 u y baja hasta 1 u, y
+    pasa si se aleja ≥ 2 u en ≥ 2 de 4 rumbos (se aleja 3,5–6 u). En
+    línea recta se frenaba en el primer canto de una losa.
+  - |∇| del campo exacto con las bajadas nuevas: 99,1 % (pasa).
 - **Arreglado de paso:** `CaveNetwork.evaluate` dejaba de mirar piezas en
   cuanto una daba aire. En un cruce, la unión salía menos negativa que el
   mínimo (el signo, bien). Ahora solo se salta una pieza con cota

@@ -374,6 +374,15 @@ class PhreaticGallery {
     );
   }
 
+  /// Como [local] pero solo en planta (a lo largo y de costado), sin la
+  /// altura del estrato (que es ruido): para descartes baratos.
+  ({double a, double b}) plan(double px, double py, double pz) {
+    final dx = px - origin.$1, dy = py - origin.$2, dz = pz - origin.$3;
+    final lx = dx * e1.$1 + dy * e1.$2 + dz * e1.$3;
+    final ly = dx * e2.$1 + dy * e2.$2 + dz * e2.$3;
+    return (a: lx * dir.$1 + ly * dir.$2, b: -lx * dir.$2 + ly * dir.$1);
+  }
+
   /// El piso de sedimento a [a] u del medio (desde el techo, negativo).
   double floorAt(double a) =>
       -floorDepth * ratio * widthAt(a.clamp(-length / 2, length / 2) + length / 2);
