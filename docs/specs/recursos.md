@@ -676,6 +676,22 @@ Medido en la CPU (roble; pino entre paréntesis), en el hilo del juego:
 Las geometrías nuevas por golpe pasan del árbol entero ×2 a la franja
 ×2.
 
+**Si el fuste no se deja morder** (2026-12-18, bug del dueño). El dueño
+taló un pino y quedó en pie otro igual, en el mismo lugar, que no se
+podía talar.
+- **Causa:** `TreeCutter.bite` da null en algunos golpes: ~1 de cada 5
+  golpes de pino a 0,10–0,15 u, y también en robles y abedules. La copia
+  ya estaba repartida y tapaba al árbol de la escenografía, pero no tenía
+  muesca. Entonces la caída no la partía: caía el tronco genérico y la
+  copia quedaba en pie para siempre, sin nodo que talar.
+- **Ahora:** sin mordida, la copia **se suelta**. El árbol vuelve a la
+  escenografía con la cuña genérica, y al caer lo esconde la presencia
+  (tocón), en todas sus capas y distancias.
+- **Sin repetir el reparto:** se recuerda la altura que falló, y otro
+  golpe a menos de 0,02 u de ella no vuelve a repartir el árbol.
+- **Test:** `tree_cut_view_test` (pino semilla 42, variante 1, a
+  0,12 u).
+
 ### 5.11.4 El árbol socavado cae (2026-12-17, pedido del dueño)
 
 Si se pica bajo el pie de un árbol de pie, el árbol cae con la animación

@@ -6,8 +6,15 @@ import 'package:vector_math/vector_math.dart' as vm;
 import '../data/mesh_arrays.dart';
 import 'instance_layer.dart';
 
+/// Lo que la tala hace con cada pieza (para probarla sin GPU).
+abstract interface class CutPiece {
+  void place(vm.Matrix4 m);
+  void setValue(int i, double v);
+  void dispose(Node parent);
+}
+
 /// Una pieza de la tala o del pico (`recursos.md` §5.11–5.12): una capa de `scenery.fmat` con una sola instancia.
-class SceneryPiece {
+class SceneryPiece implements CutPiece {
   SceneryPiece(PreprocessedMaterial material, MeshArrays mesh,
       Float32List record, Node parent, String name,
       {Set<int> shadowLods = const {1}})
@@ -35,6 +42,7 @@ class SceneryPiece {
   final InstanceLayer _layer;
   static final _ids = Int64List.fromList([0]);
 
+  @override
   void place(vm.Matrix4 m) {
     for (var i = 0; i < 16; i++) {
       _record[i] = m.storage[i];
@@ -43,6 +51,7 @@ class SceneryPiece {
   }
 
   /// Cambia el valor [i] del registro (el vaivén al caer).
+  @override
   void setValue(int i, double v) {
     if (_record[i] == v) return;
     _record[i] = v;
@@ -52,6 +61,7 @@ class SceneryPiece {
   void _put() => _layer.put(0, _record, _ids,
       born: -1e6, tier: PatchTier.detail);
 
+  @override
   void dispose(Node parent) {
     _layer.remove(0);
     parent.remove(_layer.root);
