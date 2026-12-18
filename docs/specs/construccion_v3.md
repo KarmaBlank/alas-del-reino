@@ -541,6 +541,15 @@ FPS y memoria medidos, commit en la rama `obra-v3`.
      dibujan 2 niveles bajo su pie). El arco claro alrededor de la casa
      de `v3_techo45` es el anillo del borde de base de §4.1 v2 (crema,
      translúcido): se va en la etapa 6.
+   - **10.ª corrida (689606b, 2026-12-17): 6 de 6 bien**, a ~60 FPS.
+     `v3_aldea` (Morolrach) pasa en números; quedan para la etapa 5 (con
+     las plantillas), de aspecto: (1) un cimiento que asoma 1,13 u se ve
+     como pedestal blanco: por encima de ~0,6 u el asiento debería pasar
+     a pilares con vigas o a terraza con muro y escalinata (o la aldea
+     buscar un lugar más plano); (2) la escalera de entrada sube de
+     costado pegada a la pared y deja una losa en el aire; (3) el
+     cimiento se ve muy claro y plano contra el pasto: más tono y sombra
+     de piedra.
 2. **Kit de formas y materiales.**
    - **2a (hecho):** fantasma **ámbar** al borde del voladizo (con apoyo,
      sin estar sobre algo firme, y una celda más de costado ya no
