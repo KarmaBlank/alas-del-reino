@@ -998,6 +998,7 @@ class _WorldPageState extends State<WorldPage> {
         QualityMode.parse(CameraSettingsStore.loadQuality()));
     WorldGame.preferredBird = CameraSettingsStore.loadBird();
     WorldGame.invertFlight = CameraSettingsStore.loadFlag('invertir_vuelo');
+    WorldGame.fpsLimit = CameraSettingsStore.loadFpsLimit();
     DevTools.enabled = CameraSettingsStore.loadFlag('herramientas_dev');
     FollowCamera.invertY = CameraSettingsStore.loadFlag('invertir_camara');
     FollowCamera.steerByCamera =
@@ -2100,9 +2101,16 @@ class _WorldPageState extends State<WorldPage> {
                       pixelRatio: TrailerCapture.pixelRatio(context) ??
                           View.of(context).devicePixelRatio * scale,
                       // Sin foco, 10 cuadros por segundo (§13.8).
-                      maxFrameRate:
-                          _away ? WindowFocus.awayFrameRate : null,
+                      // Con tope elegido en Esc, ese (`render_quality.md`
+                      // §4).
+                      maxFrameRate: _away
+                          ? WindowFocus.awayFrameRate
+                          : WorldGame.fpsLimit,
                       onTick: (_, dt) {
+                        // Solo pruebas: un cuadro lento a propósito.
+                        if (WorldGame.slowFrameMs > 0) {
+                          sleep(Duration(milliseconds: WorldGame.slowFrameMs));
+                        }
                         if (TrailerCapture.holding) return;
                         dt = TrailerCapture.step(dt);
                         final (dx, dy) = _mouse.take();

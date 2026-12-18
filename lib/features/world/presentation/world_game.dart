@@ -1140,6 +1140,15 @@ class WorldGame {
   /// Opción (Esc): en el aire W baja y S sube (como un avión).
   static bool invertFlight = false;
 
+  /// Opción (Esc): tope de cuadros por segundo (`render_quality.md` §4);
+  /// null: sin tope (lo que dé la pantalla).
+  static double? fpsLimit;
+
+  /// Solo pruebas (`--cuadro-lento <ms>`): cada cuadro tarda al menos
+  /// esto en el hilo de la interfaz, como en una PC lenta, para probar
+  /// que las teclas no se atrasan (`ui.md` §13.8.1).
+  static int slowFrameMs = 0;
+
   /// Elige el ave de semilla [seed] y la recuerda (también al cambiar de
   /// planeta o entrar a una sala).
   void chooseBird(int seed) {

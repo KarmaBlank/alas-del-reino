@@ -42,3 +42,13 @@ costo depende de **cuántos píxeles** se dibujan.
   de dibujo (otros escalones).
 - El cambio de escala es de golpe (un cuadro); se nota poco porque solo
   cambia la nitidez, pero la regla de fundidos pide revisarlo.
+
+## 4. Tope de FPS (2026-12-18)
+
+- En Esc → Gráficos, **Límite de FPS**: Sin límite (por defecto), 60 o 30.
+  Se guarda en `ajustes.json` (`limite_fps`). Usa el `maxFrameRate` de la
+  vista: los cuadros de más no se dibujan.
+- A 30 FPS el juego tiene que responder igual: teclas, clic y lo
+  mantenido se leen del estado real cada cuadro (`ui.md` §13.8.1).
+- Solo pruebas: `--cuadro-lento <ms>` hace que cada cuadro tarde eso de
+  más en el hilo de la interfaz, como una PC lenta.

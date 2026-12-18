@@ -464,6 +464,28 @@ class _OptionsState extends State<_Options> {
           ],
         ),
       ),
+      // Tope de FPS (`render_quality.md` §4).
+      _label(k, 'Límite de FPS'),
+      SizedBox(height: UiSpace.xs * k),
+      Wrap(
+        spacing: UiSpace.sm * k,
+        children: [
+          for (final (label, cap) in [
+            ('Sin límite', null),
+            ('60', 60.0),
+            ('30', 30.0),
+          ])
+            UiChip(
+              label: label,
+              selected: WorldGame.fpsLimit == cap,
+              onTap: () {
+                WorldGame.fpsLimit = cap;
+                CameraSettingsStore.saveFpsLimit(cap);
+                _changed();
+              },
+            ),
+        ],
+      ),
       _label(
         k,
         'Campo de visión en primera persona · '

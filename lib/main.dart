@@ -562,6 +562,12 @@ Future<void> main(List<String> args) async {
     WorldSwitchProbe.dir = args[worldsProbe + 1];
     TestMode.on = true;
   }
+  // `--cuadro-lento <ms>`: cada cuadro tarda eso de más, como una PC
+  // lenta; prueba de teclas sin cola (`ui.md` §13.8.1).
+  final slow = args.indexOf('--cuadro-lento');
+  if (slow >= 0 && slow + 1 < args.length) {
+    WorldGame.slowFrameMs = int.tryParse(args[slow + 1]) ?? 0;
+  }
   // `--prueba-lomo`: la prueba del lomo de los titanes al cargar
   // (`colosales.md` §12.6.2), a `prueba_lomo.txt`.
   if (args.contains('--prueba-lomo')) {

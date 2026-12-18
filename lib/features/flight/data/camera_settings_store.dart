@@ -51,6 +51,12 @@ class CameraSettingsStore {
 
   static void saveQuality(String value) => _write('calidad', value);
 
+  /// Tope de FPS (`render_quality.md` §4): 30, 60 o null (sin tope).
+  static double? loadFpsLimit() =>
+      (_read()['limite_fps'] as num?)?.toDouble();
+
+  static void saveFpsLimit(double? value) => _write('limite_fps', value);
+
   /// El ave que elegiste (semilla del genoma, `mount.md` §14.7).
   static int? loadBird() => (_read()['ave'] as num?)?.toInt();
 
