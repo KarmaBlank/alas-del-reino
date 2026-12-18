@@ -431,6 +431,11 @@ Pedido del dueño (2026-12-18), aprobado por el orquestador:
   dos vistas de la prueba. Falta la corrida en el juego con foto (el
   juego estaba tomado).
 
+**Aviso en pantalla (2026-12-18).** Con el martillo en la mano y nada
+más que avisar, abajo dice `B  Cámara libre  ·  V  Seleccionar` cerca
+de una fogata, y «Cerca de una fogata: B cámara libre y V seleccionar»
+lejos. La lista de controles (guía) tiene V, M, Ctrl+C/V y Ctrl+S.
+
 ## 8. Plantillas (planos del juego y pueblos)
 
 - **El asiento** (de un plano, una copia o una casa de aldea): cimiento

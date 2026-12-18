@@ -1093,6 +1093,13 @@ class BuildingController implements ChestHost {
     }
     if (text == null && _canTravelHere() != null) text = 'Y  Viaje rápido';
     if (text == null && nearCreature) text = 'G  Equipo de tu criatura';
+    // Con el martillo en la mano, que se vea cómo abrir el modo obra
+    // (`construccion_v3.md` §7.1; pedido del dueño, 2026-12-18).
+    if (text == null && _hammer.live) {
+      text = fireNear != null
+          ? 'B  Cámara libre  ·  V  Seleccionar'
+          : 'Cerca de una fogata: B cámara libre y V seleccionar';
+    }
     if (hint.value != text) hint.value = text;
   }
 
