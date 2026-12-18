@@ -281,7 +281,8 @@ las piezas (no se guarda); el mismo resultado en todas las máquinas.
   a la obra cuya grilla tiene cerca (a menos de 8 u de alguna de sus
   piezas); si no, funda una nueva ahí mismo. Dos obras que se tocan no se
   funden (cada una su grilla).
-- La **fogata** solo fija el punto de reaparición; ya no funda obras.
+- La **fogata** fija el punto de reaparición y, a 40 u, habilita el modo
+  obra completo (§7.1); ya no funda obras.
 - Se quitan el **borde** de §4.1 de v2: postes, anillo y el aviso al
   cruzar.
 - **Hecho (etapa 6, 2026-12-17):**
@@ -304,7 +305,8 @@ las piezas (no se guarda); el mismo resultado en todas las máquinas.
 ## 7. Modo construcción
 
 Con **B** (como v2): cámara libre (WASD, E/Q, rueda) con el martillo. El
-modo agrega la **selección**:
+modo agrega la **selección**. B, la selección, mover, copiar, pegar y
+guardar planos piden una fogata a menos de 40 u (§7.1):
 
 | Entrada | Qué hace |
 |---|---|
@@ -326,7 +328,8 @@ modo agrega la **selección**:
   de una con lo que tengas (inventario y cofres de la obra), clic
   construye de a una. Guardar planos ya no pide nada (siempre está).
 - **Fuera de B** el martillo sigue como en v2 (pieza por pieza); V y la
-  selección también funcionan a pie, con alcance de 4 u.
+  selección también funcionan a pie, con alcance de 4 u, **cerca de una
+  fogata** (§7.1).
 - Planos: se guardan como **delta** (solo las piezas del jugador, con su
   forma, material, lugar, giro y máscara) en `jugador_construccion.json`
   con `"v":3`; los de v2 se leen igual.
@@ -380,6 +383,53 @@ modo agrega la **selección**:
   - Arreglo de paso: la C (agacharse) y la V (compañera) se comían
     Ctrl+C y V antes de llegar al martillo; con el martillo en la mano
     ahora van primero a la obra.
+
+### 7.1 El modo obra completo, solo cerca de una fogata
+
+Pedido del dueño (2026-12-18), aprobado por el orquestador:
+
+- **En cualquier lado, a mano:** con el martillo se ponen y quitan piezas
+  (clic, clic derecho, R, G, F, X, la rueda, el catálogo con Q, los
+  planos del catálogo y su Enter) en 1.ª o 3.ª persona, con la vista
+  normal del personaje. Nada de esto pide fogata.
+- **Dentro de 40 u de una fogata** (`BuildFire.reach`; una esfera: la
+  distancia del viajero al centro de la fogata): el **modo obra
+  completo**:
+  - la cámara libre (**B**);
+  - seleccionar con **V** (clic, doble clic, Ctrl+clic, la caja);
+  - mover (**M**);
+  - copiar y pegar (**Ctrl+C**, incluido el de esquinas de v2, y
+    **Ctrl+V**);
+  - guardar planos (**Ctrl+S**).
+- Cuenta toda fogata puesta en el mundo (`PlacedRecord` de tipo
+  `fogata`, de cualquier jugador). Prender una fogata en otro lado
+  habilita ahí el modo obra. Una fogata se apaga solo si se quita.
+- **Fuera del radio**, esas teclas no hacen nada más que un aviso corto:
+  «Necesitas una fogata cerca para el modo obra». Las demás teclas del
+  martillo siguen igual. M sin selección y Ctrl+C sin el martillo no son
+  de la obra y siguen con lo suyo.
+- **La cámara libre no sale de la esfera** de la fogata con la que se
+  entró (la más cercana al apretar B): se recorta a 40 u de su centro,
+  además del alcance de la obra de §7 (obra + 24 u a lo ancho, 40 u de
+  alto). Al entrar, la cámara ya se recorta.
+- **Salir del radio** (o quitar la fogata): se sale de B, se apaga V, se
+  suelta la selección y se suelta de la mano lo copiado o movido (lo
+  movido ya volvió a la mochila al desarmarse), con el mismo aviso. Los
+  planos del catálogo en la mano quedan. Se revisa 4 veces por segundo.
+- Coop: es una regla de quien construye; no cambia los pedidos. Cada PC
+  la mira con las fogatas que ya comparte el mundo.
+- Prueba: `--prueba-obra` agrega al final `fogata_fuera` (el viajero a
+  más de 40 u de toda fogata: B y V dan el aviso) y `fogata_dentro`
+  (pone una fogata a 3 u: B y V andan, y la cámara llevada a 80 u queda
+  a ≤ 40 u de la fogata); escribe `fogata.txt` con BIEN o FALLA y una
+  foto por vista.
+- **Hecho (2026-12-18):** `BuildFire` en
+  `lib/features/building/domain/build_fire.dart` (la fogata más cercana
+  dentro del radio y el recorte a la esfera) con su test
+  (`test/features/building/build_fire_test.dart`); la regla en
+  `BuildingController` (`fireNear`, `_needFire`, `_watchFire`) y las
+  dos vistas de la prueba. Falta la corrida en el juego con foto (el
+  juego estaba tomado).
 
 ## 8. Plantillas (planos del juego y pueblos)
 

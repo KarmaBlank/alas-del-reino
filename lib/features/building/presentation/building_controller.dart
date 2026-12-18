@@ -41,6 +41,7 @@ import '../data/plan_meshes.dart';
 import '../data/piece_records.dart';
 import '../domain/base_grid.dart';
 import '../domain/blueprints.dart';
+import '../domain/build_fire.dart';
 import '../domain/build_authority.dart';
 import '../domain/build_grid.dart';
 import '../domain/build_support.dart';
@@ -331,6 +332,7 @@ class BuildingController implements ChestHost {
     _pos.setFrom(rider.position);
     _up = rider.up;
 
+    _watchFire(dt);
     _updateFreeCam(dt);
     if (probe) {
       (_probeRun ??= _ObraProbeRun(this)).tick(dt);
@@ -477,11 +479,13 @@ class BuildingController implements ChestHost {
   BuildBase? get activeBase =>
       _activeBase == null ? null : _state.bases[_activeBase];
 
-  /// B: entra o sale de la vista de obra (cámara libre, §2). Ya no pide
-  /// fogata: la primera pieza funda la obra (§4).
+  /// B: entra o sale de la vista de obra (cámara libre, §2). Pide una
+  /// fogata a menos de 40 u (`construccion_v3.md` §7.1); la primera pieza
+  /// sigue fundando la obra (§4).
   void toggleBuild() {
     if (active.value) {
       active.value = false;
+      _fireAt = null;
       _hammer.release();
       _view?.showGhost(null, null, false);
       hint.value = null;
@@ -491,6 +495,12 @@ class BuildingController implements ChestHost {
       camp.say('Construye a pie');
       return;
     }
+    final fire = fireNear;
+    if (fire == null) {
+      camp.say(BuildFire.warning);
+      return;
+    }
+    _fireAt = fire.clone();
     _activeBase = _state.baseAt(_pos, extra: 2)?.id;
     // La cámara libre arranca donde está la de seguir, mirando igual.
     _camEye.setFrom(game.cameraPosition);
@@ -499,7 +509,55 @@ class BuildingController implements ChestHost {
     final local = vm.Vector3(f.dot(frame.east), f.dot(frame.up), f.dot(frame.north));
     _camYaw = math.atan2(local.z, local.x);
     _camPitch = math.asin(local.y.clamp(-1.0, 1.0)).clamp(-1.4, 1.4);
+    _clampCam();
     active.value = true;
+    revision.value++;
+  }
+
+  // ── El modo obra completo, cerca de una fogata (§7.1) ──────────────
+
+  /// La fogata con la que se entró a B: la cámara libre no sale de su
+  /// esfera.
+  vm.Vector3? _fireAt;
+  double _fireCheckT = 0;
+
+  /// Las fogatas puestas en el mundo (de cualquier jugador).
+  Iterable<vm.Vector3> get _fires => [
+        for (final p in camp.placed)
+          if (p.type == Items.fogata) p.position,
+      ];
+
+  /// La fogata más cercana a menos de 40 u del viajero (null: no hay
+  /// modo obra completo aquí).
+  vm.Vector3? get fireNear => BuildFire.nearest(_fires, _pos);
+
+  /// true (y el aviso) si las teclas del modo obra no valen aquí.
+  bool _needFire() {
+    if (fireNear != null) return false;
+    camp.say(BuildFire.warning);
+    return true;
+  }
+
+  /// Salir del radio o quitar la fogata: fuera B, V, la selección y lo
+  /// copiado o movido en la mano. 4 veces por segundo.
+  void _watchFire(double dt) {
+    _fireCheckT -= dt;
+    if (_fireCheckT > 0) return;
+    _fireCheckT = 0.25;
+    final h = _hammer;
+    final pasted = h.plan != null && identical(h.plan, h.clipboard);
+    if (!active.value && !h.selecting && h.selected.isEmpty && !pasted) {
+      return;
+    }
+    if (fireNear != null) return;
+    if (active.value) toggleBuild();
+    if (h.selecting) {
+      h.selecting = false;
+      h.plan = null;
+    }
+    h.clearSelection();
+    if (pasted) h.plan = null;
+    camp.say(BuildFire.warning);
     revision.value++;
   }
 
@@ -582,6 +640,14 @@ class BuildingController implements ChestHost {
       z *= reach / r;
     }
     var h = l.h.clamp(-20.0, 40.0);
+    // Y dentro de la esfera de la fogata (§7.1).
+    final fire = _fireAt;
+    if (fire != null) {
+      final inside = f.toLocal(BuildFire.clampToSphere(fire, f.toWorld(x, z, h)));
+      x = inside.x;
+      z = inside.z;
+      h = inside.h;
+    }
     final p = f.toWorld(x, z, h);
     final d = p.normalized();
     final ground = game.flightWorld.surfaceRadius(d) + 0.2;
@@ -754,6 +820,15 @@ class BuildingController implements ChestHost {
       return true;
     }
     if (!_hammer.live) return false;
+    // El modo obra completo pide una fogata a menos de 40 u (§7.1): fuera
+    // del radio, estas teclas solo dan el aviso.
+    final full = switch (key) {
+      LogicalKeyboardKey.keyV => true,
+      LogicalKeyboardKey.keyS || LogicalKeyboardKey.keyC => ctrl,
+      LogicalKeyboardKey.keyM => _hammer.selected.isNotEmpty,
+      _ => false,
+    };
+    if (full && _needFire()) return true;
     switch (key) {
       // Selección (`construccion_v3.md` §7).
       case LogicalKeyboardKey.keyV when ctrl:

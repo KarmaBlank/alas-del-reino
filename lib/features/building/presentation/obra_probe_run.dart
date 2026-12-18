@@ -315,6 +315,8 @@ class _ObraProbeRun {
           _pngAt = null;
           _v3 + 1 < _v3Views.length ? _v3Start(_v3 + 1) : _finish();
         }
+      case 7:
+        _fireTick();
     }
   }
 
@@ -1045,10 +1047,133 @@ class _ObraProbeRun {
   }
 
   void _finish() {
+    // Antes de cerrar, el modo obra cerca de una fogata (§7.1).
+    if (_fireView < 0) {
+      _fireStart(0);
+      return;
+    }
     _eye = _look = null;
     c.game.followOverride(null, null, 0);
     _write('estado.txt', 'fin');
     _phase = 9;
+  }
+
+  // ── El modo obra cerca de una fogata (`construccion_v3.md` §7.1) ───
+
+  static const _fireViews = ['fogata_fuera', 'fogata_dentro'];
+
+  /// La vista de la fogata (-1: sin empezar).
+  int _fireView = -1;
+  final List<String> _fireLines = [];
+  vm.Vector3? _fireSpot, _fireAhead;
+
+  /// fogata_fuera: el viajero lejos (a más de 40 u) de toda fogata.
+  /// fogata_dentro: ahí mismo, con una fogata a 3 u.
+  void _fireStart(int k) {
+    _fireView = k;
+    _at = _clock;
+    _shot = false;
+    _pngAt = null;
+    _eye = _look = null;
+    if (c.active.value) c.toggleBuild();
+    _holdBlock();
+    final up = c._pos.normalized();
+    final hf = BaseFrame(c._pos.clone(), up);
+    if (k == 0) {
+      // Un lugar sin fogatas a 40 u: donde está o más lejos, en 8 rumbos.
+      vm.Vector3? spot;
+      final fires = c._fires.toList();
+      for (final r in [0.0, 60.0, 120.0, 240.0, 480.0]) {
+        for (var i = 0; i < (r == 0 ? 1 : 8); i++) {
+          final a = i * math.pi / 4;
+          final d = hf.toWorld(math.cos(a) * r, math.sin(a) * r).normalized();
+          final at = d * c.game.flightWorld.floorRadius(d);
+          if (BuildFire.nearest(fires, at) == null) {
+            spot = at;
+            break;
+          }
+        }
+        if (spot != null) break;
+      }
+      if (spot == null) {
+        _fireLines.add('FALLA fogata_fuera: no hay lugar sin fogata a 40 u');
+        _write('fogata.txt', '${_fireLines.join('\n')}\n');
+        _finish();
+        return;
+      }
+      _put(spot);
+      _fireSpot = spot;
+      final f = BaseFrame(spot, spot.normalized());
+      _fireAhead = (f.toWorld(1, 0) - spot)..normalize();
+    } else {
+      // La fogata a 3 u, delante.
+      final spot = _fireSpot!, ahead = _fireAhead!;
+      final d = (spot + ahead * 3.0).normalized();
+      c.camp.placeForProbe(Items.fogata, d * c.game.flightWorld.floorRadius(d));
+    }
+    _phase = 7;
+  }
+
+  void _fireTick() {
+    final t = _clock - _at;
+    final name = _fireViews[_fireView];
+    if (!_shot && t > 2) {
+      _shot = true;
+      _fireCheck(name);
+      final spot = _fireSpot!, ahead = _fireAhead!;
+      final up = spot.normalized();
+      final side = up.cross(ahead)..normalize();
+      _eye = spot - ahead * 3.0 + side * 2.0 + up * 2.2;
+      _look = spot + ahead * 1.5 + up * 0.3;
+      final png = File('$_dir${Platform.pathSeparator}$name.png');
+      _pngBefore = png.existsSync() ? png.lastModifiedSync() : null;
+      _write('estado.txt', name);
+    } else if (_shot &&
+        _pngAt == null &&
+        ((t > 4.5 && _pngReady(name)) || t > 25)) {
+      _pngAt = t;
+      _lastPng = DateTime.now();
+    } else if (_pngAt case final at? when t > at + 1.5) {
+      _pngAt = null;
+      _fireView + 1 < _fireViews.length
+          ? _fireStart(_fireView + 1)
+          : _finish();
+    }
+  }
+
+  /// Aprieta B y V como el jugador y anota si el modo obra se abrió.
+  void _fireCheck(String name) {
+    final near = c.fireNear;
+    final dist = near?.distanceTo(c._pos);
+    final live = c._hammer.live;
+    c.toggleBuild();
+    final inB = c.active.value;
+    var cam = '';
+    if (inB) {
+      // La cámara llevada a 80 u de la fogata vuelve a su esfera.
+      final fire = c._fireAt!;
+      final away = (c._camEye - fire)..normalize();
+      c._camEye.setFrom(fire + (away.length2 > 0 ? away : fire.normalized()) * 80);
+      c._clampCam();
+      final r = c._camEye.distanceTo(fire);
+      cam = ', cámara llevada a 80 u queda a ${r.toStringAsFixed(1)} u';
+      if (r > BuildFire.reach + 0.05) cam += ' (FALLA: sale de la esfera)';
+      c.toggleBuild();
+    }
+    c.hammerKey(LogicalKeyboardKey.keyV, shift: false, ctrl: false);
+    final sel = c._hammer.selecting;
+    if (sel) c.hammerKey(LogicalKeyboardKey.keyV, shift: false, ctrl: false);
+    final want = _fireView == 1;
+    final ok = live &&
+        inB == want &&
+        sel == want &&
+        !cam.contains('FALLA');
+    _fireLines.add('${ok ? 'BIEN' : 'FALLA'} $name: fogata más cercana '
+        '${dist == null ? 'a más de 40 u' : 'a ${dist.toStringAsFixed(1)} u'}'
+        '; martillo ${live ? 'en la mano' : 'NO en la mano'}; B '
+        '${inB ? 'abre la cámara libre' : 'no abre (aviso)'}; V '
+        '${sel ? 'selecciona' : 'no selecciona (aviso)'}$cam');
+    _write('fogata.txt', '${_fireLines.join('\n')}\n');
   }
 
   // ── La casa de un plano (§16, pendiente 1) ─────────────────────────
