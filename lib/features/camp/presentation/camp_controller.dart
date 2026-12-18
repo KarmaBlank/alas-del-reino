@@ -749,7 +749,7 @@ class CampController implements InventoryUiModel {
     // Roce de hierbas al pasar (`audio.md` §10.3).
     // Escondite al agacharse (`primera_persona.md` §10).
     game.coverAt = _coverAt;
-    GameSounds.tallPlantsNear = (p, r) =>
+    GameSounds.tallPlantsNear = _tallPlantsNear = (p, r) =>
         _field?.near(p, r).any((n) =>
             n.kind == NodeKind.tallGrass || n.kind == NodeKind.bush) ??
         false;
@@ -848,7 +848,14 @@ class CampController implements InventoryUiModel {
     t.elbows[1].remove(v.torchInHand);
   }
 
+  /// El gancho del roce de hierbas que puso este campamento.
+  bool Function(vm.Vector3, double)? _tallPlantsNear;
+
   void dispose() {
+    if (identical(GameSounds.tallPlantsNear, _tallPlantsNear)) {
+      GameSounds.tallPlantsNear = null;
+    }
+    if (identical(live, this)) live = null;
     if (identical(game.flightWorld.movablePush, _logPushFn)) {
       game.flightWorld.movablePush = null;
     }

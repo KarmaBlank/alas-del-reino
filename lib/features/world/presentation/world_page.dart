@@ -14,6 +14,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../../app/native_loading.dart';
+import '../../worlds/presentation/world_switch_probe.dart';
 import '../../../core/session/test_mode.dart';
 import '../../../core/ui/typing_guard.dart';
 import '../../../core/ui/ui_components.dart';
@@ -589,7 +590,9 @@ class _WorldPageState extends State<WorldPage> {
   }
 
   /// La pantalla de inicio (jugar solo, crear sala, unirse) sobre el mundo.
-  bool _showStart = !(WorldGame.autopilot ||
+  /// Tras un cambio de mundo no: ya eligió dónde jugar (`mundos.md` §8.1).
+  bool _showStart = !(Worlds.switches > 0 ||
+      WorldGame.autopilot ||
       WorldGame.birdDemo ||
       BowPhoto.on ||
       ArrowPhoto.dir != null ||
@@ -923,7 +926,9 @@ class _WorldPageState extends State<WorldPage> {
     _map.isOpen.removeListener(_onMapOpen);
     _map.dispose();
     _farm.dispose();
-    BuildingOverlay.stationPanel = null;
+    if (identical(BuildingOverlay.stationPanel, _stationPanel)) {
+      BuildingOverlay.stationPanel = null;
+    }
     _stations.dispose();
     _building.dispose();
     _music.dispose();
@@ -935,8 +940,14 @@ class _WorldPageState extends State<WorldPage> {
     _pad.dispose();
     unawaited(_coop.dispose());
     _focus.dispose();
+    // El juego, al final: los sistemas ya soltaron lo suyo (`mundos.md`
+    // §8.5).
+    _game.dispose();
     super.dispose();
   }
+
+  /// El panel de estaciones que puso esta página (`mundos.md` §8.5).
+  Widget Function()? _stationPanel;
 
   bool _ready = false;
   bool _wasCaptured = false;
@@ -978,7 +989,8 @@ class _WorldPageState extends State<WorldPage> {
     _tracks.crystals; // pistas de tierra y agua, después de las carreras
     // Estaciones (`estaciones.md`): su panel y la luz del horno encendido.
     final stations = _stations;
-    BuildingOverlay.stationPanel = () => StationPanel(controller: stations);
+    BuildingOverlay.stationPanel =
+        _stationPanel = () => StationPanel(controller: stations);
     // Las ayudantes de la granja trabajan en las colas (`granja.md` §9.7).
     _farm
       ..stationJobs = ((base) => [
@@ -1267,6 +1279,13 @@ class _WorldPageState extends State<WorldPage> {
       // Cargó: la ventana del juego aparece y la de carga se funde
       // (`rendimiento.md` §7.0.1).
       await NativeLoading.ready(loadTimes: _game.loadTimes);
+      // `--prueba-mundos` (`mundos.md` §8.6): sigue en cada página.
+      if (WorldSwitchProbe.dir != null) {
+        unawaited(WorldSwitchProbe.pageReady(_game));
+      }
+      // Lo de la línea de comandos, una sola vez por proceso: no en cada
+      // cambio de mundo (`mundos.md` §8.5).
+      if (Worlds.switches > 0) return;
       if (WorldPage.devPhotoDir != null) {
         unawaited(_devPhoto(WorldPage.devPhotoDir!));
       }

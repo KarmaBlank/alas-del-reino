@@ -402,6 +402,7 @@ class CombatController implements DuelHost {
   }
 
   void dispose() {
+    if (identical(live, this)) live = null;
     for (final f in _fights.values) {
       _release(f);
     }

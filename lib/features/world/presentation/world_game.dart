@@ -832,6 +832,28 @@ class WorldGame {
 
   PlanetConfig? get config => _config;
 
+  /// Suelta lo que no cuelga solo de este juego (`mundos.md` §8.5): los
+  /// hilos del pasto y del agua, y los ganchos estáticos que apuntan a su
+  /// planeta. Lo demás (escena, mallas) lo junta el recolector al soltar
+  /// la página. Se llama después de soltar los sistemas.
+  void dispose() {
+    _disposed = true;
+    _ocean?.dispose();
+    _grassTiles?.dispose();
+    _grass?.dispose();
+    if (identical(SceneryRenderer.current, _scenery)) {
+      SceneryRenderer.current = null;
+    }
+    GameSounds.windAt = null;
+    PlanetLeafWorld.current = null;
+    CloudRenderer.titanShadow = null;
+    TitanGroundShadow.clear();
+  }
+
+  /// Ya se soltó: la carga que siga en vuelo no arma nada más.
+  bool get disposed => _disposed;
+  bool _disposed = false;
+
   /// Prepara el motor y el ambiente. Se llama una sola vez.
   Future<void> init() async {
     await Scene.initializeStaticResources();
@@ -913,6 +935,7 @@ class WorldGame {
 
     _ocean?.dispose();
     _grassTiles?.dispose();
+    _grass?.dispose();
     for (final old in [
       _terrain?.root,
       _ocean?.root,

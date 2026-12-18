@@ -301,7 +301,8 @@ class BuildingController implements ChestHost {
       ..onBuildFrame = null
       ..followOverride(null, null, 0);
     camp.workbenchNear = null;
-    Crafting.nearStation = null;
+    if (Crafting.nearStation == _stationNear) Crafting.nearStation = null;
+    if (identical(live, this)) live = null;
     camp.swingTools.remove(BuildMaterials.martillo);
     _hammerNode?.parent?.remove(_hammerNode!);
     game.flightWorld.floors.remove(_floorKey);

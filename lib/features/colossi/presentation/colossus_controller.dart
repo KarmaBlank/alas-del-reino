@@ -247,6 +247,9 @@ class ColossusController {
     _clearAll();
     _worker?.dispose();
     _worker = null;
+    // Un `ColossusPlanWorker.start` todavía en vuelo ve otra semilla y
+    // suelta su hilo (`mundos.md` §8.5).
+    _seed = null;
     panel.dispose();
     game.onColossusFrame = null;
   }

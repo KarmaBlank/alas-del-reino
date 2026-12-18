@@ -164,31 +164,37 @@ void Paint(State& s, HWND hwnd, double t) {
   Gdiplus::Graphics g(s.mem_dc);
   g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
 
+  // El telar a todo el ancho (`mundos.md` §8): la misma fórmula que
+  // `lib/app/loom_animation.dart` (la carga de Flutter del cambio de
+  // mundo); si se cambia allá, se cambia aquí.
   const float w = float(s.width), h = float(s.height);
   const float cy = h * 0.56f, gap = h * 0.022f, amp = h * 0.03f;
   const int threads = 7;
+  const double waves = 2.1, edge_floor = 0.35, shuttle_margin = 0.03;
+  auto edge_of = [&](double u) {
+    return edge_floor + (1 - edge_floor) * std::pow(std::sin(kPi * u), 0.7);
+  };
+  auto thread_y = [&](int i, double u) {
+    const double phase = i * 0.9 + t * (0.9 + 0.12 * i);
+    return cy + (i - (threads - 1) / 2.0) * gap +
+           amp * edge_of(u) * std::sin(u * 2 * kPi * waves + phase);
+  };
   std::vector<Gdiplus::PointF> pts;
   const int steps = std::max(24, s.width / 10);
   pts.resize(steps + 1);
   for (int i = 0; i < threads; i++) {
-    const double phase = i * 0.9 + t * (0.9 + 0.12 * i);
     for (int k = 0; k <= steps; k++) {
       const double u = double(k) / steps;
-      const double edge = std::pow(std::sin(kPi * u), 0.7);
-      const double y = cy + (i - (threads - 1) / 2.0) * gap +
-                       amp * edge * std::sin(u * 2 * kPi * 1.6 + phase);
-      pts[k] = Gdiplus::PointF(float(w * (0.12 + 0.76 * u)), float(y));
+      pts[k] = Gdiplus::PointF(float(w * u), float(thread_y(i, u)));
     }
     const BYTE a = BYTE(90 + 20 * (i % 3));
     Gdiplus::Pen pen(Gdiplus::Color(a, 238, 205, 140), std::max(1.5f, h * 0.0028f));
     g.DrawLines(&pen, pts.data(), int(pts.size()));
   }
-  // La lanzadera: va y viene sobre el hilo del medio.
-  const double u = 0.5 + 0.5 * std::sin(t * 1.3);
-  const double edge = std::pow(std::sin(kPi * u), 0.7);
-  const double sy = cy + amp * edge * std::sin(u * 2 * kPi * 1.6 + 3 * 0.9 +
-                                               t * (0.9 + 0.36));
-  const float sx = float(w * (0.12 + 0.76 * u));
+  // La lanzadera: va y viene sobre el hilo del medio, casi de borde a borde.
+  const double u = 0.5 + (0.5 - shuttle_margin) * std::sin(t * 1.3);
+  const double sy = thread_y(threads / 2, u);
+  const float sx = float(w * u);
   const float r = std::max(3.0f, h * 0.009f);
   Gdiplus::SolidBrush halo(Gdiplus::Color(60, 255, 236, 190));
   g.FillEllipse(&halo, sx - r * 2.5f, float(sy) - r * 2.5f, r * 5, r * 5);

@@ -31,6 +31,7 @@ class SceneryPlaceWorker {
 
   static SceneryPlaceWorker? _live;
   static Future<SceneryPlaceWorker>? _starting;
+  static PlanetConfig? _startingFor;
 
   /// El del planeta [config] (lo arranca la primera vez).
   static Future<SceneryPlaceWorker> of(PlanetConfig config) {
@@ -38,15 +39,26 @@ class SceneryPlaceWorker {
     if (live != null && identical(live.config, config)) {
       return Future.value(live);
     }
+    // El que está arrancando sirve solo si es del mismo planeta: con otra
+    // semilla (cambio de mundo, `mundos.md` §8.5) se arranca otro y el
+    // viejo se suelta al llegar.
     final starting = _starting;
-    if (starting != null && live == null) return starting;
+    if (starting != null && identical(_startingFor, config)) return starting;
     live?.dispose();
     _live = null;
-    return _starting = _start(config).then((w) {
+    _startingFor = config;
+    late final Future<SceneryPlaceWorker> mine;
+    mine = _start(config).then((w) {
+      if (!identical(_starting, mine)) {
+        w.dispose();
+        return w;
+      }
       _live = w;
       _starting = null;
+      _startingFor = null;
       return w;
     });
+    return _starting = mine;
   }
 
   static Future<SceneryPlaceWorker> _start(PlanetConfig config) async {

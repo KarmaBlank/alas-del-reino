@@ -64,6 +64,10 @@ class GrassRenderer {
   final PlanetConfig config;
   final PreprocessedMaterial _material;
   final GrassWorkers _workers;
+
+  /// Suelta sus dos hilos (cada carga de planeta arma otro pasto; antes
+  /// quedaban vivos con la semilla vieja, `mundos.md` §8.5).
+  void dispose() => _workers.dispose();
   final List<PreprocessedMaterial> _growing;
   final List<PreprocessedMaterial> _freeGrowing;
   final TerrainLod _lod;

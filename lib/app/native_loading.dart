@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
@@ -16,6 +17,27 @@ abstract final class NativeLoading {
   static bool _ready = false;
   static String? _last;
 
+  /// La carga la dibuja Flutter (`LoadingScreen`) y no el runner: el
+  /// cambio de mundo dentro del proceso (`mundos.md` §8), con la ventana
+  /// del juego ya a la vista.
+  static bool _inFlutter = false;
+
+  /// La etapa que muestra la carga de Flutter (null: no se ve).
+  static final ValueNotifier<String?> overlay = ValueNotifier(null);
+
+  /// Si la carga de ahora es la de Flutter.
+  static bool get inFlutter => _inFlutter;
+
+  /// Vuelve a cargar con la ventana del juego a la vista (cambio de
+  /// mundo): la carga de Flutter tapa todo desde ya con [text], y [stage]
+  /// y [ready] pasan a ella.
+  static void again(String text) {
+    _ready = false;
+    _inFlutter = true;
+    _last = text;
+    overlay.value = text;
+  }
+
   /// `--tiempos-carga <archivo>`: al avisar «listo» se anotan en
   /// `<archivo>.etapas.json` los ms de cada etapa de la carga, más la
   /// espera de cuadros tranquilos (`calma`) y el total desde que arrancó
@@ -30,6 +52,10 @@ abstract final class NativeLoading {
   static void stage(String text) {
     if (_ready || text == _last) return;
     _last = text;
+    if (_inFlutter) {
+      overlay.value = text;
+      return;
+    }
     _call('etapa', text);
   }
 
@@ -65,6 +91,12 @@ abstract final class NativeLoading {
       } on FileSystemException {
         // Solo para medir.
       }
+    }
+    if (_inFlutter) {
+      // La carga de Flutter se funde (lo mismo que la del runner).
+      _inFlutter = false;
+      overlay.value = null;
+      return;
     }
     await _call('listo');
   }

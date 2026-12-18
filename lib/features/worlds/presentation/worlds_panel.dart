@@ -14,7 +14,7 @@ class WorldsPanel extends StatefulWidget {
   /// Vuelve al inicio.
   final VoidCallback onBack;
 
-  /// Abre un mundo (por defecto, [Worlds.open]: relanza el juego).
+  /// Abre un mundo (por defecto, [Worlds.open]: sin cerrar el juego).
   final Future<void> Function(String id)? onOpen;
 
   @override

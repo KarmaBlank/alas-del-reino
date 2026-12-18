@@ -1,3 +1,4 @@
+import '../../../core/save/save_fence.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -429,7 +430,9 @@ class MapController extends ChangeNotifier {
 
   @override
   void dispose() {
-    unawaited(save().whenComplete(() => _worker?.dispose()));
+    // Escribe después de esperar a su hilo: el cambio de mundo espera a
+    // que termine antes de cambiar de carpeta (`mundos.md` §8.3).
+    unawaited(SaveFence.track(save().whenComplete(() => _worker?.dispose())));
     _beams?.dispose();
     if (game.onMapFrame == _frame) game.onMapFrame = null;
     if (identical(live, this)) live = null;

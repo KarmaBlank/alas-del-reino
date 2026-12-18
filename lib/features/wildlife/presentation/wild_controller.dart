@@ -257,6 +257,7 @@ class WildController {
 
   void dispose() {
     if (identical(live, this)) live = null;
+    if (identical(WildAmbient.live, _ambient)) WildAmbient.live = null;
     _underFx?.root.parent?.remove(_underFx!.root);
     _save();
     camp.frameHooks.remove(_frame);

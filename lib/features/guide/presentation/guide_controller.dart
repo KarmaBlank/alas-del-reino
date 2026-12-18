@@ -275,6 +275,7 @@ class GuideController {
   }
 
   void dispose() {
+    if (identical(live, this)) live = null;
     _timer?.cancel();
     view.dispose();
     controlsOpen.dispose();

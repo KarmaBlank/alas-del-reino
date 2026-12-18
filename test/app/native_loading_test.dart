@@ -57,4 +57,24 @@ void main() {
       'listo:null',
     ]);
   });
+
+  testWidgets('el cambio de mundo carga en Flutter y no llama al runner',
+      (tester) async {
+    // El arranque ya mostró el juego.
+    await NativeLoading.ready(calm: 1, maxWait: Duration.zero);
+    calls.clear();
+    NativeLoading.again('Guardando Mi primer mundo…');
+    expect(NativeLoading.inFlutter, isTrue);
+    expect(NativeLoading.overlay.value, 'Guardando Mi primer mundo…');
+    NativeLoading.stage('Levantando montañas…');
+    expect(NativeLoading.overlay.value, 'Levantando montañas…');
+    final done = NativeLoading.ready(calm: 2);
+    for (var i = 0; i < 4; i++) {
+      await tester.pump();
+    }
+    await tester.runAsync(() => done);
+    expect(NativeLoading.overlay.value, isNull);
+    expect(NativeLoading.inFlutter, isFalse);
+    expect(calls, isEmpty);
+  });
 }

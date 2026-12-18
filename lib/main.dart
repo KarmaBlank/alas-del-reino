@@ -78,6 +78,7 @@ import 'features/trailer/presentation/trailer_director.dart';
 import 'features/weather/presentation/leaf_drift_renderer.dart';
 import 'features/world/domain/render_quality.dart';
 import 'features/world/presentation/world_game.dart';
+import 'features/worlds/presentation/world_switch_probe.dart';
 import 'features/worlds/presentation/worlds.dart';
 import 'features/world/presentation/world_page.dart';
 
@@ -552,6 +553,13 @@ Future<void> main(List<String> args) async {
   final cave = args.indexOf('--foto-cueva');
   if (cave >= 0 && cave + 1 < args.length) {
     DigController.cavePhotoDir = args[cave + 1];
+    TestMode.on = true;
+  }
+  // `--prueba-mundos <carpeta>`: crea dos mundos y va y viene entre ellos
+  // sin cerrar el juego, con fotos, FPS y memoria (`mundos.md` §8.6).
+  final worldsProbe = args.indexOf('--prueba-mundos');
+  if (worldsProbe >= 0 && worldsProbe + 1 < args.length) {
+    WorldSwitchProbe.dir = args[worldsProbe + 1];
     TestMode.on = true;
   }
   // `--prueba-lomo`: la prueba del lomo de los titanes al cargar
