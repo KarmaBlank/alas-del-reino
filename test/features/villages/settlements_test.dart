@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:alas_del_reino/features/building/domain/blueprints.dart';
 import 'package:alas_del_reino/features/planet/domain/planet_config.dart';
 import 'package:alas_del_reino/features/planet/domain/worldgen/atlas_builder.dart';
 import 'package:alas_del_reino/features/villages/data/smoke_mesh.dart';
@@ -175,7 +176,9 @@ void main() {
       for (final (i, b) in v.buildings.indexed) {
         if (b.kind != BuildingKind.house) continue;
         if (pieceBuilt[i] case final plan?) {
-          if (plan.pieces.any((x) => x.type == 'escalera' && x.h < 0)) {
+          if (plan.pieces.any((x) =>
+              (x.type == 'escalera' || x.type == PlanSeat.stoneStep) &&
+              x.h < 0)) {
             stepped++;
           }
           continue;

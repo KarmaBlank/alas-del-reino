@@ -198,7 +198,7 @@ void main() {
       double g(double x, double z) => z < 0 ? -0.4 : 0;
       final s = PlanSeat.seat(b, 0, 0, 0, g);
       expect(s.why, isNull);
-      final st = s.pieces.where((p) => p.type == Pieces.escalera).single;
+      final st = s.pieces.where((p) => p.type == PlanSeat.stoneStep).single;
       expect(st.z, lessThan(0));
       expect(st.h, closeTo((s.level - 1) * l, 1e-9));
       final w = (
@@ -215,7 +215,8 @@ void main() {
       expect(near, closeTo(s.level * l, 0.05));
       // Al costado (puerta al oeste) también sube hacia la casa.
       final turned = PlanSeat.seat(b, 1, 0, 0, (x, z) => x > 1.4 ? -0.4 : 0);
-      for (final p in turned.pieces.where((p) => p.type == Pieces.escalera)) {
+      for (final p
+          in turned.pieces.where((p) => p.type == PlanSeat.stoneStep)) {
         final w2 = (
           id: 2,
           x: p.x,

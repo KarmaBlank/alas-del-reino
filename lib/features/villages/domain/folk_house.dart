@@ -365,11 +365,14 @@ abstract final class FolkHouses {
         lay.plan, 0, ox, oz, (x, z) => ground(x, z) - h0);
     if (seat.why != null || seat.level != 0) return null;
     final door = seat.pieces[lay.door];
-    // Afuera: pasada la escalera de entrada, si la hay.
-    final stair = seat.pieces
+    // Afuera: pasada la escalinata de entrada, si la hay (un tramo por
+    // celda hacia afuera).
+    final stairs = seat.pieces
         .skip(seat.pieces.length - seat.foundations)
-        .any((p) => p.type == Pieces.escalera);
-    final outZ = oz - (stair ? 1.3 * c : 0.65 * c);
+        .where((p) =>
+            p.type == PlanSeat.stoneStep || p.type == PlanSeat.woodStep)
+        .length;
+    final outZ = oz - (stairs > 0 ? (stairs + 0.3) * c : 0.65 * c);
     final house = FolkHouse(
       style: style,
       width: w,

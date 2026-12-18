@@ -302,7 +302,8 @@ class _ObraProbeRun {
     PlanPiece? bestFoot;
     for (final hs in houses) {
       for (final p in hs.pieces) {
-        if (p.type != Pieces.cimientoPiedra) continue;
+        // Cimiento de celda o, en loma alta, pilar (§8 de v3).
+        if (!PillarDepth.applies(p.type)) continue;
         final out = p.h + BuildGrid.level - c._terrainH(hs.frame, p.x, p.z);
         if (out > bestOut) {
           bestOut = out;
@@ -313,31 +314,35 @@ class _ObraProbeRun {
     }
     final hs = best, foot = bestFoot;
     if (hs == null || foot == null) {
-      _v3Lines.add('FALLA v3_aldea: no hay casas de aldea con cimiento de '
-          'celda cerca (${houses.length} casas miradas)');
+      _v3Lines.add('FALLA v3_aldea: no hay casas de aldea con cimiento ni '
+          'pilares cerca (${houses.length} casas miradas)');
       _write('v3.txt', '${_v3Lines.join('\n')}\n');
       _v3 + 1 < _v3Views.length ? _v3Start(_v3 + 1) : _finish();
       return;
     }
     final f = hs.frame;
     var cx = 0.0, cz = 0.0, n = 0;
-    var feet = 0, worst = -double.infinity;
+    var feet = 0, posts = 0, steps = 0, worst = -double.infinity;
     for (final p in hs.pieces) {
       final d = Pieces.of(p.type);
       if (d == null || d.isPath) continue;
       cx += p.x;
       cz += p.z;
       n++;
-      if (p.type != Pieces.cimientoPiedra) continue;
-      feet++;
+      if (p.type == PlanSeat.stoneStep) steps++;
+      if (!PillarDepth.applies(p.type)) continue;
+      p.type == Pieces.pilarPiedra ? posts++ : feet++;
       // Lo que queda entre el fondo dibujado y el terreno (> 0: flota).
-      worst = math.max(worst, p.h - _folkSink - c._terrainH(f, p.x, p.z));
+      final sink =
+          p.type == Pieces.pilarPiedra ? PillarDepth.max : _folkSink;
+      worst = math.max(worst, p.h - sink - c._terrainH(f, p.x, p.z));
     }
     cx /= n;
     cz /= n;
     final ok = worst <= 0.02;
     _v3Lines.add('${ok ? 'BIEN' : 'FALLA'} v3_aldea: ${hs.name}, casa con '
-        '$feet cimientos; el más alto asoma ${bestOut.toStringAsFixed(2)} u '
+        '$feet cimientos, $posts pilares y $steps tramos de escalinata; '
+        'el más alto asoma ${bestOut.toStringAsFixed(2)} u '
         'sobre el terreno; ${ok ? 'ninguno flota' : 'uno flota ${worst.toStringAsFixed(2)} u'}'
         ' (se dibujan ${_folkSink.toStringAsFixed(2)} u bajo su pie)');
     // Del lado del cimiento que más asoma, a 5 u.

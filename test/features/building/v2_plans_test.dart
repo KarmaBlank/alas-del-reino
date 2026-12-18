@@ -293,8 +293,9 @@ void main() {
 
     test('en una loma suave pone cimiento bajo las celdas bajas', () {
       final b = Blueprints.of('cabana')!;
-      // Baja 0,25 u por celda hacia +x.
-      final s = PlanSeat.seat(b, 0, 0, 0, (x, z) => -x / c * 0.25);
+      // Baja 0,15 u por celda hacia +x (lo que asoma no pasa de
+      // [PlanSeat.tallFooting]: más, van pilares).
+      final s = PlanSeat.seat(b, 0, 0, 0, (x, z) => -x / c * 0.15);
       expect(s.why, isNull);
       expect(s.foundations, greaterThan(0));
       final found = s.pieces.sublist(s.pieces.length - s.foundations);
@@ -308,7 +309,7 @@ void main() {
           found.where((f) => f.type == PlanSeat.stoneFooting).length);
       for (final f in found) {
         // Cimiento o escalón de entrada, siempre bajo el piso.
-        expect(f.type, isIn([PlanSeat.stoneFooting, Pieces.escalera]));
+        expect(f.type, isIn([PlanSeat.stoneFooting, PlanSeat.stoneStep]));
         expect(f.h, lessThan(s.level * l));
       }
       // Cada cimiento se puede construir: el plano entero no choca.

@@ -5,12 +5,17 @@ part of 'piece_meshes.dart';
 // su centro. Facetadas, con las marcas de `scenery.fmat`.
 
 final _ashlar = Vector3(0.8, 0.76, 0.67);
+
+// La piedra del cimiento: gris tibio, más oscura que el sillar.
+final _footStone = Vector3(0.62, 0.58, 0.52);
 final _brick = Vector3(0.72, 0.37, 0.25);
 final _mortar = Vector3(0.78, 0.74, 0.66);
 // Tierra cruda, ocre tirando a terracota: con el gris de la sombra y el
 // cielo el tono de antes (0,83 0,67 0,47) se veía gris azulado, como
-// pizarra (corrida 11 de `--prueba-obra`).
-final _adobe = Vector3(0.8, 0.54, 0.32);
+// pizarra (corrida 11 de `--prueba-obra`). Con marca de piedra: así la
+// cara en sombra conserva su color como la piedra (con la marca lisa se
+// veía casi negra, corrida 12).
+final _adobe = Vector3(0.84, 0.6, 0.38);
 final _tile = Vector3(0.68, 0.3, 0.2);
 final _grass = Vector3(0.38, 0.56, 0.26);
 final _earth = Vector3(0.45, 0.32, 0.2);
@@ -214,7 +219,7 @@ bool _buildV2(MeshBuilder b, String id) {
       _v2AdobeWall(b, -_half, _half, 0, _h2 / 2);
     case Pieces.hastialAdobe:
       _v2AdobeWall(b, -_half, _half, 0, _h2);
-      _v2Gable(b, _adobe, SurfaceMark.plain);
+      _v2Gable(b, _adobe, SurfaceMark.stone);
     case _ when Pieces.frames.containsKey(id):
       PieceMeshes._appendTransformed(
           b, WallHoleMeshes.frameModel(id), Matrix4.identity());
@@ -351,7 +356,7 @@ void _v2AdobeWall(
       Vector3(x0, y0 + k * dy, -t),
       Vector3(x1, y0 + (k + 1) * dy + 0.004, t),
       _adobe * sh * 0.86,
-      SurfaceMark.plain,
+      SurfaceMark.stone,
       seed * 11 + k + 300,
       jitter: 0.12,
     );
@@ -362,7 +367,7 @@ void _v2AdobeWall(
       Vector3(x0 + 0.004, y0 + k * dy + 0.012, -t - 0.006),
       Vector3(x1 - 0.004, y0 + (k + 1) * dy - 0.01, t + 0.006),
       _adobe * sh,
-      SurfaceMark.plain,
+      SurfaceMark.stone,
       seed * 11 + k + 340,
       jitter: 0.1,
     );
@@ -371,7 +376,7 @@ void _v2AdobeWall(
       Vector3(x0 + 0.008, y0 + k * dy + 0.03, -t - 0.01),
       Vector3(x1 - 0.008, y0 + (k + 1) * dy - 0.026, t + 0.01),
       _adobe * sh * 1.05,
-      SurfaceMark.plain,
+      SurfaceMark.stone,
       seed * 11 + k + 380,
       jitter: 0.08,
     );
@@ -574,7 +579,7 @@ void _v2AdobeBlock(MeshBuilder b) {
     Vector3(-_half, -PieceMeshes.skirt, -_half),
     Vector3(_half, _h2 * 0.55, _half),
     _adobe * 0.96,
-    SurfaceMark.plain,
+    SurfaceMark.stone,
     500,
     jitter: 0.06,
     keepBottom: true,
@@ -584,7 +589,7 @@ void _v2AdobeBlock(MeshBuilder b) {
     Vector3(-_half, _h2 * 0.55 - 0.01, -_half),
     Vector3(_half, _h2, _half),
     _adobe * 1.03,
-    SurfaceMark.plain,
+    SurfaceMark.stone,
     501,
     jitter: 0.06,
   );
@@ -1009,39 +1014,37 @@ void _v2SodRoof(MeshBuilder b) {
 
 // ── Escaleras ────────────────────────────────────────────────────────
 
-/// Escalera de madera: dos zancas y cuatro peldaños que suben de −z a +z
-/// un nivel entero (como `WalkSurfaces`).
+/// Escalera de madera: cuatro peldaños que suben de −z a +z un nivel
+/// entero (como `WalkSurfaces`), con los costados cerrados escalonados
+/// (de cada peldaño hasta el suelo de la pieza) y contrahuellas. Antes los
+/// costados eran dos largueros finos en diagonal, y de lado se veía uno
+/// suelto cruzando en el aire (corrida 12 de `--prueba-obra`).
 void _v2WoodStairs(MeshBuilder b) {
   const steps = 4, run = _c2 / steps, rise = _h2 / steps;
-  for (final s in [-1.0, 1.0]) {
-    final x = s * (_half - 0.02);
-    final p = [
-      Vector3(x - 0.014, 0, -_half),
-      Vector3(x - 0.014, _h2, _half),
-      Vector3(x - 0.014, _h2 - 0.06, _half),
-      Vector3(x - 0.014, -0.02, -_half + 0.04),
-    ];
-    final q = [for (final v in p) v + Vector3(0.028, 0, 0)];
-    final c = Vector3(x, _h2 / 2, 0);
-    PieceMeshes._quadOut(b, p, c, PieceMeshes._woodDark, SurfaceMark.bark);
-    PieceMeshes._quadOut(b, q, c, PieceMeshes._woodDark, SurfaceMark.bark);
-    for (var i = 0; i < 4; i++) {
-      final j = (i + 1) % 4;
-      PieceMeshes._quadOut(
+  for (var k = 0; k < steps; k++) {
+    final z0 = -_half + k * run, y = (k + 1) * rise;
+    for (final s in [-1.0, 1.0]) {
+      final x = s * (_half - 0.022);
+      PieceMeshes.box(
         b,
-        [p[i], p[j], q[j], q[i]],
-        c,
-        PieceMeshes._woodDark * 0.9,
+        Vector3(x - 0.014, -0.02, z0),
+        Vector3(x + 0.014, y - 0.012, z0 + run + (k == steps - 1 ? 0 : 0.002)),
+        PieceMeshes._woodDark * (0.92 + 0.06 * (k & 1)),
         SurfaceMark.bark,
       );
     }
-  }
-  for (var k = 0; k < steps; k++) {
-    final z0 = -_half + k * run, y = (k + 1) * rise;
+    // La contrahuella, un poco metida.
+    PieceMeshes.box(
+      b,
+      Vector3(-_half + 0.036, y - rise - 0.01, z0 + 0.004),
+      Vector3(_half - 0.036, y - 0.03, z0 + 0.016),
+      PieceMeshes._woodDark * 1.08,
+      SurfaceMark.bark,
+    );
     PieceMeshes._rough(
       b,
-      Vector3(-_half + 0.03, y - 0.03, z0 - 0.01),
-      Vector3(_half - 0.03, y, z0 + run),
+      Vector3(-_half + 0.006, y - 0.03, z0 - 0.012),
+      Vector3(_half - 0.006, y, z0 + run),
       PieceMeshes._plankTint(120 + k),
       SurfaceMark.bark,
       560 + k,
@@ -1287,21 +1290,35 @@ void _v3Footing(MeshBuilder b, [double depth = v3Sink]) {
     911,
     jitter: 0.05,
   );
-  // Las hiladas, de la cornisa hacia abajo: una sí y otra no, apenas
-  // metida (la junta de mortero se ve como una raya).
+  // El mortero, apenas metido: se ve en las juntas entre sillares.
+  PieceMeshes.box(
+    b,
+    Vector3(-h + 0.006, foot + 0.03, -h + 0.006),
+    Vector3(h - 0.006, _h2 - 0.028, h - 0.006),
+    _footStone * 0.55,
+    SurfaceMark.stone,
+  );
+  // Las hiladas, de la cornisa hacia abajo, de sillares de piedra gris
+  // tibia (no de yeso: el tono de antes se leía blanco y liso contra el
+  // pasto, corrida 12), traba corrida (la junta cae al medio del de
+  // abajo) y cada sillar con su tono.
   const course = 0.07, lip = 0.028;
   var top = _h2 - lip;
   for (var k = 0; top > foot + 0.03; k++) {
     final lo = math.max(top - course, foot + 0.03);
-    final inset = k.isOdd ? 0.004 : 0.0;
-    final shade = 0.84 + 0.1 * _v2Hash(k, 917);
-    PieceMeshes.box(
-      b,
-      Vector3(-h + inset, lo, -h + inset),
-      Vector3(h - inset, top, h - inset),
-      _ashlar * shade,
-      SurfaceMark.stone,
-    );
+    // Dos sillares por hilada; la junta se corre medio sillar cada vez.
+    final cut = k.isEven ? 0.0 : h / 2 * (k % 4 == 1 ? 1 : -1);
+    final xs = [-h, cut - 0.0025, cut + 0.0025, h];
+    for (var m = 0; m < 2; m++) {
+      final shade = 0.8 + 0.22 * _v2Hash(k * 3 + m, 917);
+      PieceMeshes.box(
+        b,
+        Vector3(xs[2 * m], lo + 0.003, -h),
+        Vector3(xs[2 * m + 1], top - 0.003, h),
+        _footStone * shade,
+        SurfaceMark.stone,
+      );
+    }
     top = lo;
   }
   // La cornisa bajo el piso: asoma un poco de todo el borde.
@@ -1309,7 +1326,7 @@ void _v3Footing(MeshBuilder b, [double depth = v3Sink]) {
     b,
     Vector3(-h - 0.012, _h2 - lip, -h - 0.012),
     Vector3(h + 0.012, _h2, h + 0.012),
-    _ashlar * 0.8,
+    _footStone * 0.9,
     SurfaceMark.stone,
   );
 }
@@ -1978,8 +1995,7 @@ Vector3 _v3LogColor(int k) =>
 /// con su eje en (y, z) y radio [r]; las puntas, cortes claros. Con
 /// [alongZ] va a lo largo de z (la cabeza cruzada de una esquina).
 void _v3RoundLog(MeshBuilder b, double x0, double x1, double y, double z,
-    double r, Vector3 col, {bool alongZ = false}) {
-  const sides = 8;
+    double r, Vector3 col, {bool alongZ = false, int sides = 8}) {
   Vector3 at(double s, double a) {
     final dy = math.cos(a) * r, dz = math.sin(a) * r;
     return alongZ ? Vector3(z + dz, y + dy, s) : Vector3(s, y + dy, z + dz);
@@ -2013,8 +2029,11 @@ void _v3RoundLog(MeshBuilder b, double x0, double x1, double y, double z,
 /// Pared de troncos apilados de [y0] a [y1]: troncos redondos de grosor
 /// algo distinto, con las puntas asomando y, entre hilada e hilada, la
 /// cabeza cruzada de la pared de al lado en cada esquina (así se trenzan
-/// dos paredes de troncos que se juntan), y barro claro entre ellos.
-void _v3LogWall(MeshBuilder b, double y0, double y1) {
+/// dos paredes de troncos que se juntan), y barro claro entre ellos. La
+/// primera hilada baja hasta el cimiento (en vez del zócalo liso de las
+/// otras paredes, que se leía como una caja marrón, corrida 12).
+void _v3LogWall(MeshBuilder b, double top0, double y1) {
+  final y0 = top0 - PieceMeshes.skirt;
   PieceMeshes.box(
     b,
     Vector3(-_half, y0, -0.016),
@@ -2034,9 +2053,11 @@ void _v3LogWall(MeshBuilder b, double y0, double y1) {
     if (k < rows - 1) {
       final yc = y + dy / 2;
       for (final x in [-_half, _half]) {
+        // Seis caras: son cortas y se ven de punta (menos triángulos
+        // para recortar huecos, §5).
         _v3RoundLog(b, -0.085, 0.085, yc, x, dy * 0.5,
             _v3LogColor(k + 20 + (x > 0 ? 7 : 0)),
-            alongZ: true);
+            alongZ: true, sides: 6);
       }
     }
   }

@@ -222,7 +222,8 @@ void main() {
     expect(b.why, isNull);
     var n = 0;
     for (final (k, p) in b.pieces.indexed) {
-      if (p.type != Pieces.cimientoPiedra) continue;
+      // Cimiento o, en una loma alta, pilar (§8): llega justo al terreno.
+      if (!PillarDepth.applies(p.type)) continue;
       n++;
       final want = math.max(0.0, p.h - slopeB(p.x, p.z));
       expect(PillarDepth.depthOf(b.masks[k]!), closeTo(want, 0.011));
@@ -240,9 +241,9 @@ void main() {
     final floor = a.level * l;
     bool stepOrFoot(PlanPiece p) =>
         p.type == Pieces.cimientoPiedra ||
-        (p.type == Pieces.escalera && p.h < floor - 1e-3);
+        (p.type == PlanSeat.stoneStep && p.h < floor - 1e-3);
     expect(a.pieces.where(stepOrFoot), isNotEmpty);
-    expect(a.pieces.any((p) => p.type == Pieces.escalera && p.h < floor),
+    expect(a.pieces.any((p) => p.type == PlanSeat.stoneStep && p.h < floor),
         isTrue, reason: 'la cabaña en la loma lleva escalón');
     // Por selección: lo de la casa y nada más.
     final copy = Blueprint.fromPieces(
@@ -255,7 +256,7 @@ void main() {
     final b = PlanSeat.seat(copy, 0, 0, 0, other);
     expect(b.why, isNull);
     expect(b.pieces.any((p) =>
-        p.type == Pieces.escalera && p.h < b.level * l - 1e-3), isTrue);
+        p.type == PlanSeat.stoneStep && p.h < b.level * l - 1e-3), isTrue);
     final r = _slots(b.pieces);
     expect(r.length, b.pieces.length);
     // Por esquinas (v2): la caja entera, con el escalón adentro.

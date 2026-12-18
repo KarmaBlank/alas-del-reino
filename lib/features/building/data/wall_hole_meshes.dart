@@ -73,6 +73,8 @@ abstract final class WallHoleMeshes {
     return b.build();
   }
 
+  static final _bases = <String, MeshArrays>{};
+
   /// En unidades de modelo.
   static MeshArrays model(String type, int mask) {
     // El pilar a la medida del terreno (§2.1 v3).
@@ -83,7 +85,9 @@ abstract final class WallHoleMeshes {
           ? v3FootingModel(down)
           : v3PillarModel(down);
     }
-    final base = PieceMeshes.model(type);
+    // La malla entera de la pared, una vez por tipo (son pocos tipos que
+    // se abren; armarla era la mitad del tiempo de cada variante).
+    final base = _bases[type] ??= PieceMeshes.model(type);
     final holes = WallHoles.holes(mask);
     if (holes == 0) return base;
     final rows = WallHoles.rowsOf(type);
@@ -195,6 +199,9 @@ abstract final class WallHoleMeshes {
       var polys = <List<_V>>[
         [for (var k = 0; k < 3; k++) _V.of(m, m.indices[t + k])],
       ];
+      // Si ningún rectángulo lo toca, el triángulo pasa entero (sin
+      // medir su área: es de la malla original).
+      var cut = false;
       for (final (x0, x1, y0, y1) in rects) {
         final next = <List<_V>>[];
         for (final p in polys) {
@@ -216,6 +223,7 @@ abstract final class WallHoleMeshes {
             if (q.length >= 3) next.add(q);
           }
 
+          cut = true;
           keep(_clip(p, 0, x0, below: true));
           keep(_clip(p, 0, x1, below: false));
           final mid = _clip(_clip(p, 0, x0, below: false), 0, x1, below: true);
@@ -226,7 +234,7 @@ abstract final class WallHoleMeshes {
         if (polys.isEmpty) break;
       }
       for (final p in polys) {
-        if (_area(p) < 1e-9) continue;
+        if (cut && _area(p) < 1e-9) continue;
         final ids = [for (final v in p) v.add(b)];
         for (var k = 1; k + 1 < ids.length; k++) {
           b.triangle(ids[0], ids[k], ids[k + 1]);

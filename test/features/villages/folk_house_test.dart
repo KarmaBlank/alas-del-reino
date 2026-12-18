@@ -118,7 +118,8 @@ void main() {
           final floorCells = [
             for (final p in plan.pieces)
               if (Pieces.of(p.type)!.snap == Snap.cell && p.h.abs() < 0.01 &&
-                  p.type != Pieces.escalera)
+                  p.type != Pieces.escalera &&
+                  p.type != PlanSeat.stoneStep)
                 p,
           ];
           expect(floorCells, isNotEmpty);
@@ -135,6 +136,21 @@ void main() {
                     p.type == PlanSeat.stoneFooting) &&
                 (p.x - cellPiece.x).abs() < 1e-6 &&
                 (p.z - cellPiece.z).abs() < 1e-6);
+            // Sobre pilares (§8 de `construccion_v3.md`, loma alta): un
+            // pilar en cada esquina, que sin máscara baja lo más.
+            final posts = plan.pieces.where((p) =>
+                p.type == Pieces.pilarPiedra &&
+                (p.x - cellPiece.x).abs() < c / 2 + 1e-6 &&
+                (p.z - cellPiece.z).abs() < c / 2 + 1e-6);
+            if (blocks.isEmpty && posts.isNotEmpty) {
+              expect(posts.length, 4, reason: '$name $s $w: pilares');
+              for (final p in posts) {
+                expect(p.h - PillarDepth.max - g(p.x, p.z),
+                    lessThanOrEqualTo(PlanSeat.gap + 1e-6),
+                    reason: '$name $s $w: pilar corto');
+              }
+              continue;
+            }
             final bottom = blocks.isEmpty
                 ? 0.0
                 : blocks
@@ -149,7 +165,7 @@ void main() {
           final door = plan.pieces[house.door];
           final out = g(door.x, door.z - c / 2);
           if (-out > PlanSeat.doorStep) {
-            expect(plan.pieces.any((p) => p.type == Pieces.escalera &&
+            expect(plan.pieces.any((p) => p.type == PlanSeat.stoneStep &&
                 p.z < door.z), isTrue, reason: '$name $s $w: sin escalera');
           }
         }

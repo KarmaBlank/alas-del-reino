@@ -367,6 +367,12 @@ modo agrega la **selección**:
 
 ## 8. Plantillas (planos del juego y pueblos)
 
+- **El asiento** (de un plano, una copia o una casa de aldea): cimiento
+  de celda hasta el terreno mientras no asome más de 1,0 u; más alto,
+  **pilares de piedra con vigas** (§11, 5a). La entrada baja en
+  **escalinata de sillar** hasta el suelo (las casas de tierra, escalera
+  de madera y terraplén).
+
 - Los **6 planos del juego** (v2 §9.1) se rehacen con el kit: cimiento
   de **pilares y zócalos** (en vez de bloques), paredes con huecos para
   las ventanas (máscaras), techos de 26° o 45° con cumbrera. La casa del
@@ -556,6 +562,13 @@ FPS y memoria medidos, commit en la rama `obra-v3`.
      parte en dos (`v3_kit_fila`, `v3_kit_cabana`), troncos redondos con
      cabezas cruzadas y adobe ocre abombado (§2b arriba). El pedestal
      de ~1,5 u del cimiento en la loma sigue anotado para la etapa 5.
+   - **12.ª corrida (f19c42d, 2026-12-17): 8 de 8 bien**, a ~60 FPS;
+     `v3_kit_cabana` (troncos redondos trenzados, techo a cuatro aguas con
+     sus limas, puerta con escalón y dos ventanas) pasa al dueño. Quedan
+     para la etapa 5, con las tres de `v3_aldea`: la franja marrón lisa
+     entre el cimiento y los troncos (el zócalo de la pared visto de
+     frente), el adobe casi negro en la sombra y un larguero de la
+     escalera suelto en el aire. Se arreglan en la etapa 5 (abajo).
 2. **Kit de formas y materiales.**
    - **2a (hecho):** fantasma **ámbar** al borde del voladizo (con apoyo,
      sin estar sobre algo firme, y una celda más de costado ya no
@@ -634,6 +647,45 @@ FPS y memoria medidos, commit en la rama `obra-v3`.
 5. **Plantillas y migración.** Planos del juego y pueblos con el kit;
    migración de bloques al cofre de devolución. Foto: los 6 planos y una
    aldea.
+   - **5a (hecho, 2026-12-17): asiento y aspecto** (lo que dejaron las
+     corridas 10–12):
+     - **Pilares en loma alta** (§8): si el cimiento de alguna celda con
+       piso a ras quedaría más de `PlanSeat.tallFooting` (1,0 u) a la
+       vista, el asiento no pone cimientos sino un **pilar de piedra** en
+       cada esquina de esas celdas (del nivel de abajo hasta el terreno,
+       con su máscara) y una **viga de madera** bajo cada borde que no
+       tenga ya una pieza en el nivel del piso, como `v3_pilares`. El
+       piso va en la grilla de niveles (0,735), así que en cualquier loma
+       el cimiento asoma hasta un nivel: por eso el corte está algo más
+       arriba de uno (con 0,6 casi toda loma iba a pilares). «Muy
+       desnivelado» sobre pilares es un pilar que no llega (más de
+       `PillarDepth.max`). Una copia no lleva ni los pilares bajo el piso
+       más bajo ni, si los hay, las vigas de ese piso (`footingsOf`).
+     - **Escalinata de entrada de sillar** (`escalera_sillar`, maciza,
+       en vez de la de madera sobre un cimiento que dejaba la losa a la
+       vista; las casas de tierra siguen con la de madera): tramos de un
+       nivel que bajan derecho hacia afuera de la puerta mientras el
+       tramo quede más de medio nivel sobre el suelo, a lo sumo 3; cada
+       uno con su cimiento si le queda hueco debajo. La casa de aldea
+       pone su punto de afuera pasada la escalinata entera.
+     - **Cimiento de piedra, no de yeso:** gris tibio más oscuro
+       (0,62 0,58 0,52), sillares en traba corrida (dos por hilada, la
+       junta corrida medio sillar), cada uno con su tono, y el mortero
+       oscuro en las juntas.
+     - **Troncos hasta el cimiento:** la pared de troncos no lleva el
+       zócalo liso de las demás paredes; su primera hilada baja hasta
+       donde llegaba el zócalo.
+     - **Adobe con marca de piedra:** en sombra conserva su color (con
+       la marca lisa no recibía el relleno de la piedra y se veía casi
+       negro); algo más claro (0,84 0,6 0,38).
+     - **Escalera de madera cerrada:** costados escalonados de cada
+       peldaño hasta el suelo y contrahuellas, sin los largueros finos en
+       diagonal.
+     - `v3_aldea` mira también los pilares (la casa cuyo cimiento o pilar
+       asoma más) y anota cimientos, pilares y tramos de escalinata.
+     - Rendimiento: la malla entera de cada pared que se abre se arma
+       una vez por tipo (`WallHoleMeshes`); armar una variante con huecos
+       pasa de ~2 ms a ~0,9 ms (los troncos redondos la habían subido).
 6. **Sin zonas.** Fuera el borde y el tope de obras; la fogata solo
    reaparición.
 
