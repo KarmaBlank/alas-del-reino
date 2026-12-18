@@ -1270,7 +1270,7 @@ TreeMesh buildFacetTree(int seed,
           1 - 0.18 * warm);
       final col = (lo + (hi - lo) * tone)..multiply(tint);
       final verts = [
-        for (final v in _icosahedron())
+        for (final v in facetIcosahedron())
           Vector3(v.x, v.y * flatten, v.z) *
               (0.86 + 0.28 * rng.nextDouble()),
       ];
@@ -1278,7 +1278,7 @@ TreeMesh buildFacetTree(int seed,
       // De lejos, un antiprisma de la misma pieza: tapas planas y
       // contorno de hexágono (un octaedro de punta se leía como rombos).
       final octa = [
-        for (final v in _antiprism) Vector3(v.x, v.y * flatten, v.z) * 1.18,
+        for (final v in facetAntiprism) Vector3(v.x, v.y * flatten, v.z) * 1.18,
       ];
       pieces.add(_FacetPiece(
         at: at,
@@ -1295,12 +1295,9 @@ TreeMesh buildFacetTree(int seed,
   }
 
   void draw(MeshBuilder b, _FacetPiece p, {required bool coarse}) {
-    final local = coarse ? p.coarse : p.local;
-    final faces = coarse ? _octaFaces : _icoFaces;
-    final ids = <int>[];
-    for (final v in local) {
-      final q = p.at + v * p.radius;
-      final own = (q - p.at).normalized();
+    addFacetPiece(b, p.at, [for (final v in coarse ? p.coarse : p.local) v * p.radius],
+        coarse ? facetAntiprismFaces : facetIcoFaces,
+        phase: p.phase, weight: p.weight, vertex: (q, own) {
       final mass = (q - p.massC).length2 > 1e-12
           ? (q - p.massC).normalized()
           : Vector3(0, 1, 0);
@@ -1310,16 +1307,8 @@ TreeMesh buildFacetTree(int seed,
       final under = 0.86 + 0.14 * (n.y * 0.5 + 0.5);
       final inner =
           0.85 + 0.15 * ((q - p.massC).length / p.massR).clamp(0.0, 1.0);
-      ids.add(b.vertex(q, n, p.color * (under * inner), SurfaceMark.facetLeaves,
-          u: p.phase, v: p.weight));
-    }
-    for (final (i, j, k) in faces) {
-      final a = ids[i], bb = ids[j], c = ids[k];
-      // Siempre con la cara hacia afuera de la pieza.
-      final pa = local[i], pb = local[j], pc = local[k];
-      final outward = (pb - pa).cross(pc - pa).dot(pa + pb + pc) > 0;
-      outward ? b.triangle(a, bb, c) : b.triangle(a, c, bb);
-    }
+      return (n, p.color * (under * inner));
+    });
   }
 
   TreeLod lod({required bool near}) {
@@ -1362,21 +1351,62 @@ class _FacetPiece {
   final double massR, phase, weight;
 }
 
+/// Una pieza facetada (§3.16 de vegetacion_matematica.md) con vértices
+/// compartidos: [local] son sus vértices relativos a [at] (ya escalados y
+/// girados) y [faces] sus caras, que se orientan hacia afuera. [vertex]
+/// da la normal y el color de cada vértice (con su punto y la dirección
+/// desde el centro). Marca [SurfaceMark.facetLeaves]; el uv lleva la
+/// fase y el peso del vaivén de la pieza entera.
+void addFacetPiece(MeshBuilder b, Vector3 at, List<Vector3> local,
+    List<(int, int, int)> faces,
+    {required double phase,
+    required double weight,
+    required (Vector3, Vector3) Function(Vector3 q, Vector3 own) vertex}) {
+  final ids = <int>[];
+  for (final v in local) {
+    final q = at + v;
+    final own = v.length2 > 1e-12 ? v.normalized() : Vector3(0, 1, 0);
+    final (n, c) = vertex(q, own);
+    ids.add(b.vertex(q, n, c, SurfaceMark.facetLeaves, u: phase, v: weight));
+  }
+  for (final (i, j, k) in faces) {
+    final pa = local[i], pb = local[j], pc = local[k];
+    final outward = (pb - pa).cross(pc - pa).dot(pa + pb + pc) > 0;
+    outward
+        ? b.triangle(ids[i], ids[j], ids[k])
+        : b.triangle(ids[i], ids[k], ids[j]);
+  }
+}
+
 /// Antiprisma triangular (el LOD1 de cada pieza, 8 caras): un triángulo
 /// arriba y otro abajo girado 60°.
-final _antiprism = [
+final facetAntiprism = [
   for (var k = 0; k < 6; k++)
     Vector3(math.cos(k * math.pi / 3), k.isEven ? 0.6 : -0.6,
         math.sin(k * math.pi / 3)),
 ];
-const _octaFaces = [
+const facetAntiprismFaces = [
   (0, 2, 4), (1, 3, 5),
   (0, 1, 2), (2, 3, 4), (4, 5, 0),
   (1, 2, 3), (3, 4, 5), (5, 0, 1),
 ];
 
+/// Bipirámide hexagonal (12 caras): un hexágono en el plano xz y un pico
+/// arriba y otro abajo. Estirada en x y fina en y es una placa con nervio
+/// (las frondas del pino facetado, §3.16).
+final facetBipyramid = [
+  for (var k = 0; k < 6; k++)
+    Vector3(math.cos(k * math.pi / 3), 0, math.sin(k * math.pi / 3)),
+  Vector3(0, 1, 0),
+  Vector3(0, -1, 0),
+];
+const facetBipyramidFaces = [
+  (6, 0, 1), (6, 1, 2), (6, 2, 3), (6, 3, 4), (6, 4, 5), (6, 5, 0),
+  (7, 1, 0), (7, 2, 1), (7, 3, 2), (7, 4, 3), (7, 5, 4), (7, 0, 5),
+];
+
 /// Los 12 vértices del icosaedro de radio 1.
-List<Vector3> _icosahedron() {
+List<Vector3> facetIcosahedron() {
   final t = (1 + math.sqrt(5)) / 2;
   return [
     for (final v in [
@@ -1388,7 +1418,7 @@ List<Vector3> _icosahedron() {
   ];
 }
 
-const _icoFaces = [
+const facetIcoFaces = [
   (0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11),
   (1, 5, 9), (5, 11, 4), (11, 10, 2), (10, 7, 6), (7, 1, 8),
   (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8), (3, 8, 9),

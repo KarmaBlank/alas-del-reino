@@ -249,6 +249,16 @@ PlantVariant _wwPine(int seed, int variant) {
   );
 }
 
+/// El pino facetado (§3.16 de vegetacion_matematica.md, etapa 1; todavía
+/// fuera del juego): el mismo tronco, los mismos pisos y las mismas
+/// frondas que el pino de §3.11, cada fronda en placas facetadas.
+PlantVariant buildFacetPine(int seed, int variant) {
+  final rng = math.Random(seed * 31337 + PlantKind.pine.index * 7907 + variant * 613);
+  return _Grower(PlantKind.pine, _specFor(PlantKind.pine, rng, variant), rng,
+          seed ^ (PlantKind.pine.index << 8) ^ variant, facets: true)
+      .grow();
+}
+
 /// Solo la corteza de [m] (troncos y ramas): la madera de los árboles WW.
 MeshArrays _barkOnly(MeshArrays m) {
   final b = MeshBuilder();
@@ -584,12 +594,17 @@ Vector3 tangentTo(Vector3 n) =>
     n.cross(n.y.abs() < 0.9 ? Vector3(0, 1, 0) : Vector3(1, 0, 0))..normalize();
 
 class _Grower {
-  _Grower(this.kind, this.s, this.rng, this.noiseSeed, {this.trunkOnly = false});
+  _Grower(this.kind, this.s, this.rng, this.noiseSeed,
+      {this.trunkOnly = false, this.facets = false});
 
   final PlantKind kind;
 
   /// Solo el tronco y las ramas (el pino WW pone sus frondas, §3.15).
   final bool trunkOnly;
+
+  /// Copa de piezas facetadas en vez de tarjetas (§3.16 de
+  /// vegetacion_matematica.md; por ahora solo el pino).
+  final bool facets;
   final _Spec s;
   final math.Random rng;
   final int noiseSeed;
@@ -665,7 +680,10 @@ class _Grower {
     // Racimos (topes de triángulos de §3: cada tarjeta son 4, doble cara).
     switch (kind) {
       case PlantKind.pine:
-        if (!trunkOnly) {
+        if (facets) {
+          fine.append(_pineFacets(coarse: false));
+          coarse.append(_pineFacets(coarse: true));
+        } else if (!trunkOnly) {
           fine.append(_pineFronds(coarse: false));
           coarse.append(_pineFronds(coarse: true));
         }
@@ -1551,6 +1569,123 @@ class _Grower {
             width: 0.5, tone: 1.1, side: Vector3(math.cos(a), 0, math.sin(a)),
             coarse: coarse, lightBack: true);
       }
+    }
+    return b.build();
+  }
+
+  /// Pino facetado (§3.16, etapa 1): cada fronda de la falda son 2
+  /// placas facetadas (bipirámides hexagonales estiradas a lo largo de la
+  /// rama, anchas y finas: una hoja con nervio) que bajan como la fronda de §3.11: la misma
+  /// silueta, los mismos pisos encimados y el verde hondo. Sin textura ni
+  /// recorte; cada placa se mece entera. La punta: pisos chicos y un pico
+  /// parado. LOD1: las mismas frondas con una placa ancha cada una
+  /// (antiprisma), una de cada dos por piso más grandes, como el LOD1 de
+  /// frondas.
+  MeshArrays _pineFacets({required bool coarse}) {
+    final b = MeshBuilder();
+    final upY = Vector3(0, 1, 0);
+    final h = s.height;
+    final dark = Vector3(0.04, 0.13, 0.07), light = Vector3(0.17, 0.4, 0.16);
+    final center = s.crownCenter, radii = s.crownRadii;
+
+    // Una placa de [len] × [wide] × [thick] (medios) centrada en [at], con
+    // su largo hacia [along]; [tone] 0..1 de oscuro a claro.
+    void plate(Vector3 at, Vector3 along, double len, double wide,
+        double thick, double tone) {
+      final x = along.normalized();
+      var z = x.cross(upY);
+      if (z.length2 < 1e-6) z = Vector3(1, 0, 0);
+      z.normalize();
+      final y = z.cross(x)..normalize();
+      final pts = coarse ? facetAntiprism : facetBipyramid;
+      final local = [
+        for (final v in pts)
+          () {
+            final w = coarse ? 1.0 : 0.88 + 0.24 * rng.nextDouble();
+            // El antiprisma tiene el alto en y: tapas arriba y abajo.
+            return (x * (v.x * len) + y * (v.y * thick) + z * (v.z * wide)) * w;
+          }(),
+      ];
+      final warm = rng.nextDouble() * 2 - 1;
+      final tint = Vector3(1 + 0.08 * warm, 1, 1 - 0.1 * warm);
+      final col = (dark + (light - dark) * tone.clamp(0.0, 1.0))
+        ..multiply(tint);
+      final hRel = (at.y / h).clamp(0.0, 1.0);
+      addFacetPiece(b, at, local, coarse ? facetAntiprismFaces : facetBipyramidFaces,
+          phase: rng.nextDouble(), weight: 0.4 + 0.6 * hRel,
+          vertex: (q, own) {
+        // La luz del cono (afuera y arriba) mezclada con la de la placa.
+        final cq = Vector3((q.x - center.x) / (radii.x * radii.x), 0.55 / radii.y,
+            (q.z - center.z) / (radii.z * radii.z));
+        final cone = cq.length2 > 1e-12 ? cq.normalized() : upY;
+        final n = (own * 0.4 + cone * 0.6)..normalize();
+        // La cara de abajo de la placa, verde azulado más oscuro.
+        final under = own.dot(y) < 0 ? 0.72 : 1.0;
+        return (n, col * under);
+      });
+    }
+
+    // Una fronda: de [origin] hacia [axis], largo [len], cae [drop] en la
+    // punta (parábola), como `_frondCard`.
+    void frond(Vector3 origin, Vector3 axis, double len, double drop,
+        {required double width, required double tone}) {
+      final a = axis.normalized();
+      Vector3 at(double t) => origin + a * (len * t) - upY * (drop * t * t);
+      Vector3 slope(double t) => a * len - upY * (2 * drop * t);
+      if (coarse) {
+        plate(at(0.52), slope(0.52), len * 0.55, len * width * 0.42,
+            len * 0.07, tone);
+        return;
+      }
+      // Dos placas encimadas: la de adentro ancha, la de la punta angosta.
+      const ts = [0.34, 0.74];
+      const ls = [0.36, 0.3];
+      const ws = [0.4, 0.3];
+      for (var k = 0; k < 2; k++) {
+        plate(at(ts[k]), slope(ts[k]), len * ls[k], len * width * ws[k],
+            len * 0.07, tone + 0.08 * k);
+      }
+    }
+
+    var lastTier = -1, inTier = 0;
+    for (final (base, _, tip, _, tier) in _pineBranches) {
+      inTier = tier == lastTier ? inTier + 1 : 0;
+      lastTier = tier;
+      final thin = coarse && _pineLod1Half;
+      if (thin && inTier.isOdd) continue;
+      final jitter = 0.92 + 0.16 * rng.nextDouble();
+      final d = tip - base;
+      final out = Vector3(d.x, 0, d.z);
+      final len = out.length;
+      if (len < 1e-4) continue;
+      out.scale(1 / len);
+      final hRel = base.y / h;
+      frond(base, out, len * (thin ? 1.15 : 1.1), (base.y - tip.y) * 0.75,
+          width: thin ? 1.25 : 0.85,
+          tone: (0.25 + 0.45 * hRel) * jitter);
+    }
+    // La punta: dos pisos chicos más caídos y un pico parado.
+    final top = _pineTrunkTop >= 0 ? _at(_pineTrunkTop) : Vector3(0, 0.9 * h, 0);
+    if (_pineTierLevels.isNotEmpty) {
+      final (y0, r0, _) = _pineTierLevels.last;
+      final y1 = top.y;
+      const levels = 2;
+      for (var k = 1; k <= levels; k++) {
+        final f = k / (levels + 1);
+        final len = r0 * (1 - f * 0.7) * 0.85;
+        final turn = rng.nextDouble() * 2 * math.pi;
+        final at = Vector3(top.x, y0 + (y1 - y0) * f, top.z);
+        const m = 4;
+        for (var j = 0; j < m; j++) {
+          if (coarse && j.isOdd) continue;
+          final a = turn + j * 2 * math.pi / m;
+          frond(at, Vector3(math.cos(a), 0, math.sin(a)), len, len * 0.5,
+              width: coarse ? 1.25 : 0.85, tone: 0.8);
+        }
+      }
+      final spike = 0.1 * h;
+      plate(top + upY * (spike * 0.1), upY, spike * 0.55, spike * 0.16,
+          spike * 0.16, 0.85);
     }
     return b.build();
   }

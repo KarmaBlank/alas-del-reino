@@ -1064,9 +1064,45 @@ un poco más de huecos entre hojas».
 Test: `facet_tree_test.dart` (marca, uv del vaivén, vértices
 compartidos, más barato que el de planos, el mismo tocón).
 
+**Pino facetado, etapa 1 — Borrador (`buildFacetPine`,
+`plant_generator.dart`; todavía fuera del juego):**
+
+- **Lo mismo que el pino de frondas (§3.11):** el tronco, los pisos y
+  las ramas de cada piso (`_pineSkeleton`), y la misma caída de cada
+  fronda (parábola, ×0,75 de la rama). La silueta, la densidad y los
+  pisos encimados no cambian, y la tala corta el mismo fuste.
+- **Cada fronda, 2 placas facetadas:** bipirámides hexagonales (12
+  caras) estiradas a lo largo de la rama, anchas y finas: una hoja con
+  nervio.
+  - Van a 0,34 y 0,74 del largo, con medio largo de 0,36 y 0,3.
+  - La de adentro es más ancha (0,4 × ancho) que la de la punta (0,3).
+  - El grosor es 0,07 del largo.
+- **La punta:** los dos pisos chicos de §3.11 y un pico parado.
+- **Color:** verde hondo, de (0,04; 0,13; 0,07) a (0,17; 0,4; 0,16), más
+  claro hacia arriba.
+  - Tinte propio por placa.
+  - La cara de abajo, ×0,72.
+  - La luz es la del cono (afuera y arriba) al 60 %.
+  - En el juego la fronda de §3.11 eleva el atlas al cuadrado y se ve
+    oscura. En la foto offline sale lima porque el render no lo hace.
+- **Vaivén y marca:** los del roble (marca 0,92); el peso sube con la
+  altura.
+- **LOD1:** una placa ancha por fronda (antiprisma), una fronda de cada
+  dos por piso más grande, como el LOD1 de frondas.
+
+**Costo del pino facetado (semillas 1/v0 y 3/v1):**
+
+| | Pino de frondas | Facetado e1 |
+|---|---|---|
+| LOD0, triángulos | 1176–1216 | 1684–1724 |
+| LOD0, memoria | 145–148 KB | 74–76 KB |
+| LOD1, triángulos | 720–736 | 344–360 |
+| LOD1, memoria | 89–90 KB | 17–18 KB |
+| Fragmentos a 12 u (render offline) | 29–36 k | 14–17 k |
+| Fragmentos a 45 u (render offline) | 2,2–2,3 k | 0,9–1,0 k |
+
 **Pendiente:**
 
-- el pino, etapa 1;
 - la foto y los ms en el juego (cuando la pantalla esté libre);
 - encenderlo en el juego (la tala, el impostor y el tope de LOD1);
 - el abedul, el tallForest y el sauce.

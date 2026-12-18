@@ -34,4 +34,31 @@ void main() {
       expect(t.lod0.part('tocon').triangles, greaterThan(0));
     });
   }
+
+  for (final (seed, variant) in [(1, 0), (3, 1)]) {
+    test('pino facetado $seed/$variant: los pisos del de frondas, sin recorte', () {
+      final f = buildFacetPine(seed, variant);
+      final old = buildPlant(PlantKind.pine, seed, variant);
+      // La misma silueta: los mismos pisos y las mismas medidas.
+      expect(f.tiers, old.tiers);
+      expect(f.height, old.height);
+      expect(f.crownRadii, old.crownRadii);
+      for (final m in [f.lod0, f.lod1]) {
+        var leaves = 0;
+        for (var i = 0; i < m.vertexCount; i++) {
+          final a = m.colors[i * 4 + 3];
+          if (a > 0.8 && a < 0.97) {
+            expect(a, closeTo(SurfaceMark.facetLeaves, 1e-4));
+            leaves++;
+          }
+        }
+        expect(leaves, greaterThan(0));
+      }
+      // Costo parecido al de frondas de cerca (≤ 1,5×) y menos memoria
+      // de lejos.
+      int bytes(MeshArrays m) => m.vertexCount * 48 + m.indices.length * 4;
+      expect(f.lod0.triangleCount, lessThan(old.lod0.triangleCount * 1.5));
+      expect(bytes(f.lod1), lessThan(bytes(old.lod1)));
+    });
+  }
 }
