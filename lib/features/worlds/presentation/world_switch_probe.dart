@@ -27,6 +27,11 @@ abstract final class WorldSwitchProbe {
   static final StringBuffer _log = StringBuffer();
   static final List<String> _order = [];
   static final List<int> _privateMb = [];
+
+  /// La memoria privada de cada visita a cada mundo después de un cambio
+  /// (id → MB): se compara cada mundo consigo mismo, porque cada semilla
+  /// pesa distinto.
+  static final Map<String, List<int>> _byWorld = {};
   static final Stopwatch _switchWatch = Stopwatch();
   static int _done = 0;
   static double _loadWorstMs = 0;
@@ -110,12 +115,15 @@ abstract final class WorldSwitchProbe {
         '${game.config?.seed} (${seedOk ? 'bien' : 'MAL'}), '
         'guarda en ${SavePaths.world}');
     // Que se acomode (pasto, piedras y sombras alrededor) antes de medir.
-    await _wait(6);
+    await _wait(10);
     final (fps, worst) = await _frames(5);
     if (fps < _worstFpsAvg) _worstFpsAvg = fps;
     if (worst > _worstFrameMs) _worstFrameMs = worst;
     final priv = _mb(MemLog.privateBytes());
     _privateMb.add(priv);
+    if (Worlds.switches > 0) {
+      (_byWorld[Worlds.current.id] ??= []).add(priv);
+    }
     _line('  FPS ${fps.toStringAsFixed(1)}, peor cuadro '
         '${worst.toStringAsFixed(1)} ms; memoria privada $priv MB '
         '(rss ${_mb(ProcessInfo.currentRss)} MB)');
@@ -163,16 +171,26 @@ abstract final class WorldSwitchProbe {
   }
 
   static void _finish() {
-    final base = _privateMb.length > 2 ? _privateMb[2] : _privateMb.first;
     final last = _privateMb.last;
-    final growth = last - base;
     final mid = _privateMb.length > 3 ? _privateMb[3] : last;
+    // Lo que creció cada mundo de su primera a su última visita tras un
+    // cambio (la del arranque no cuenta: todavía no llenó las cachés).
+    var growth = 0;
+    final perWorld = <String>[];
+    for (final MapEntry(:key, :value) in _byWorld.entries) {
+      if (value.length < 2) continue;
+      final g = value.last - value.first;
+      if (g > growth) growth = g;
+      perWorld.add('${Worlds.list.byId(key)?.name ?? key}: ${value.join(' → ')}');
+    }
     _line('');
     _line('Resumen');
     _line('  memoria privada por mundo cargado (MB): ${_privateMb.join(', ')}');
     _line('  antes de los cambios: ${_privateMb.first} MB; tras 3 cambios: '
         '$mid MB; tras 6: $last MB');
-    _line('  crecimiento del cambio 2 al 6: $growth MB (límite 150 MB)');
+    _line('  cada mundo, visita tras visita (MB): ${perWorld.join('; ')}');
+    _line('  lo más que creció un mundo entre visitas: $growth MB '
+        '(límite 150 MB)');
     _line('  peor FPS media ${_worstFpsAvg.toStringAsFixed(1)}; peor cuadro '
         'jugando ${_worstFrameMs.toStringAsFixed(1)} ms; peor cuadro de carga '
         '${_allLoadWorstMs.toStringAsFixed(0)} ms');

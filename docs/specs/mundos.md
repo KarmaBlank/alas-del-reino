@@ -209,9 +209,32 @@ hasta hacer **3 cambios ida y vuelta** (6 cambios en total). En cada uno:
 Escribe `prueba_mundos.txt`. Pasa si:
 
 - cada mundo carga con su semilla y su carpeta (`SavePaths.world`);
-- la memoria privada después del cambio 6 no crece más de **150 MB** sobre
-  la de después del cambio 2 (el primero de cada mundo llena cachés);
+- **cada mundo comparado consigo mismo** (cada semilla pesa distinto): la
+  memoria privada de su última visita no pasa en más de **150 MB** a la de
+  su primera visita después de un cambio (la del arranque no cuenta,
+  todavía no llenó cachés). Se mide 10 s después de que se funde la carga;
 - 60 FPS en el mundo cargado, como siempre.
+
+**Medido (2026-12-18, 83771c6, release, ventana de 1264×721 en el
+monitor 2, sandbox de `--prueba`)**, dos corridas de 6 cambios:
+
+- Cada mundo carga con su semilla y su carpeta: 12 de 12.
+- El cambio tarda de 12 a 19 s, con la carga tapando todo. Las fotos
+  muestran la carga igual a la nativa, con el telar de borde a borde.
+- Los hilos del proceso no crecen: 90 → 85 y 86 → 81.
+- La memoria privada no queda decidida:
+  - corrida 1: A +31 MB, B +49 MB y el de arranque −91 MB entre visitas;
+  - corrida 2: A +175 MB, B +197 MB y el de arranque +56 MB.
+  Con dos visitas por mundo no se separa una fuga de la espera del
+  recolector (las mallas de la GPU se sueltan recién cuando el GC
+  finaliza sus objetos, `mem_log.dart`). Falta una corrida larga (12 o
+  más cambios) que muestre si sube sin techo.
+- FPS al llegar: de 38 a 60 de media, 10 s después de fundirse la carga.
+  En el arranque daba 59–60. Alguna visita queda en 38–48 mientras
+  terminan de acomodarse el pasto y las piedras.
+- El peor cuadro de la animación de carga de Flutter va de 133 a 693 ms:
+  se ve trabada en algún momento. Si molesta, se pasa a la ventana de
+  carga nativa (§8.4).
 
 ### 8.7 Inventario de estado global
 
