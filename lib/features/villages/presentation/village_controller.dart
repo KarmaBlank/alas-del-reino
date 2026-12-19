@@ -43,6 +43,7 @@ import '../domain/village_progress.dart';
 import '../domain/harvest_barter.dart';
 import '../domain/village_rules.dart';
 import '../../../core/session/paused_features.dart';
+import '../../../core/workers/worker_pool.dart';
 
 /// Un aviso arriba (se va solo) o una invitación (queda hasta responder).
 class VillageHud {
@@ -382,7 +383,7 @@ class VillageController {
     _building.add(v.id);
     final seed = _seed;
     try {
-      final parts = await compute(_villageMeshes, (radius: radius, village: v));
+      final parts = await WorkerPool.heavy.run(_villageMeshes, (radius: radius, village: v));
       if (seed != _seed) return;
       final node = Node(name: 'aldea-${v.id}');
       _villageNodes[v.id] = node;
@@ -1991,7 +1992,7 @@ Future<VillageWorld> _plan(PlanetConfig config) =>
     Isolate.run(() => VillagePlanner.build(config));
 
 Future<CreatureMeshData> _legendMeshAsync(int number, int seed) =>
-    Isolate.run(() => _legendMesh(number, seed));
+    WorkerPool.heavy.run((Object? _) => _legendMesh(number, seed), null);
 
 // Corre en un isolate.
 List<VillageMeshes> _villageMeshes(_VillageJob job) =>

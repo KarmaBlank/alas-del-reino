@@ -7,6 +7,7 @@ import '../data/mesh_arrays.dart';
 import '../data/scenery_records.dart';
 import '../data/tree_cut.dart';
 import 'scenery_piece.dart';
+import '../../../core/workers/worker_pool.dart';
 
 /// Los árboles que se están talando, dibujados con **su propia malla**
 /// cortada (`recursos.md` §5.11): mientras uno tiene muesca o cae, la
@@ -106,7 +107,7 @@ class TreeCutView {
         radius: radiusWorld,
       );
       final cut = c;
-      compute(_splitTree, job).then((s) {
+      WorkerPool.shared.run(_splitTree, job).then((s) {
         if (_cuts[id] != cut || cut.split != null) return;
         _adopt(cut, s);
         final w = cut.want;

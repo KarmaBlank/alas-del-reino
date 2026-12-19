@@ -23,6 +23,7 @@ import 'altar_panel.dart';
 import 'race_controller.dart';
 import '../../../core/session/paused_features.dart';
 import '../../../core/save/save_paths.dart';
+import '../../../core/workers/worker_pool.dart';
 
 /// Las pistas del mundo, sus postes y muelles, la E para largar y los
 /// cristales de habilidad (`carreras_tierra_agua.md` §3–§5). Se engancha
@@ -223,13 +224,14 @@ class TrackController {
     _building = true;
     final seed = _seed;
     try {
-      final course = await Isolate.run(
-        () => TerrainCourse.build(
+      final course = await WorkerPool.heavy.run(
+        (Object? _) => TerrainCourse.build(
           at: t.start,
           forward: t.forward,
           kind: t.kind,
           ground: SamplerCourseGround(TerrainSampler(config)),
         ),
+        null,
       );
       if (seed == _seed) _courses[t.id] = course;
     } catch (_) {
@@ -394,8 +396,10 @@ class TrackController {
     _altarPlanning = true;
     final seed = _seed;
     try {
-      final plan = await Isolate.run(
-        () => AltarRaces.plan(at, SamplerCourseGround(TerrainSampler(config))),
+      final plan = await WorkerPool.heavy.run(
+        (Object? _) =>
+            AltarRaces.plan(at, SamplerCourseGround(TerrainSampler(config))),
+        null,
       );
       if (seed == _seed && _altarAt?.distanceTo(at) == 0) _altarPlan = plan;
     } catch (_) {

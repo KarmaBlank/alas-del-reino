@@ -1070,6 +1070,54 @@ Además: en 16 min la memoria todavía sube (FALLA el tope de 150 MB). En
 45 min se aplana desde el min 15. La prueba de memoria necesita 30 min
 o más.
 
+### 9.6.2 El culpable: crear isolates en pleno juego (2026-12-19)
+
+- **Ni los `send` ni el GC.** `ALAS_ENVIOS` no encontró ningún `send`
+  de más de 30 ms. Los 4 workers de esa sospecha (escenario, picado,
+  obras y titanes) quedan descartados.
+- **Se frena todo el grupo.** En los parones, el vigía (que corre en
+  otro isolate) también se congela. Mientras, 8–10 hilos del pool de la
+  VM de Dart (todos arrancan en `flutter_windows.dll+0xfa3f18`) queman
+  ~7,7 núcleos. No son ANGLE ni el driver.
+- **Reproducido fuera del juego** (un exe AOT suelto):
+  - mientras el isolate principal asigna memoria, cada `Isolate.run` o
+    `compute` lo congela ~80–110 ms;
+  - 10 a la vez: 0,8–0,9 s. Escala con la cantidad, no con lo que hace
+    cada uno;
+  - mandarle el mismo trabajo a isolates ya creados: 0 ms;
+  - sin asignar memoria no se congela.
+- **En el juego**, al saltar de zona se pedía un `compute` por trozo:
+  recursos, nenúfares, parches del terreno, la copia del árbol que cae,
+  hitos, aldeas, criaturas y el mar. Eran decenas a la vez: el tirón
+  de 0,5–1,5 s.
+
+**Regla: en pleno juego no se crea ningún isolate.** Nada de `compute`
+ni de `Isolate.run`. El trabajo va a `WorkerPool`
+(`lib/core/workers/worker_pool.dart`), cuyos isolates se crean en la
+carga y viven toda la partida. Solo se permiten donde corren una vez,
+en la pantalla de carga (el atlas, el terreno visible, los planes de
+aldeas, arenas y pistas, los recursos del escenario) o en herramientas
+aparte. `test/core/no_spawn_in_game_test.dart` revisa `lib/` y falla con
+cualquier otro.
+
+- **Dos pools,** para que lo lento no demore lo cercano:
+  - `WorkerPool.shared` (2–3 isolates, un cuarto de los núcleos):
+    trozos alrededor del jugador (recursos, nenúfares, parches del
+    terreno, la copia del árbol que cae).
+  - `WorkerPool.heavy` (1–2): mallas de aldeas, leyendas, hitos y
+    criaturas, el mar y las pistas.
+- **Cada isolate hace un trabajo a la vez;** el resto espera en la cola
+  del pool, por orden de llegada.
+- **La prueba anota** los trabajos que esperaron más de 250 ms, la peor
+  espera de cada pool y los cuadros de más de 16 ms según la fase (UI,
+  raster o espera).
+
+Primera medida (13 min, solo los recursos en el pool): el peor cuadro
+bajó de 1467 ms a 67 ms y no hubo ningún parón de más de 300 ms. Quedó
+una ventana de 30 s a 41 FPS (cuadros de 33 ms seguidos) justo después
+de un salto: lo que antes llegaba de golpe ahora llega de a poco. Se
+mide en la corrida con todo el juego en el pool.
+
 ### 9.7 Etapa 2: el culling (diseño; Aprobado por el dueño 2026-12-19)
 
 Pedido del dueño: no dibujar ni actualizar lo que no se ve o está

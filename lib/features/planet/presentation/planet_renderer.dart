@@ -21,6 +21,7 @@ import '../domain/planet_config.dart';
 import '../domain/terrain_lod.dart';
 import '../domain/terrain_sampler.dart';
 import '../../sky/presentation/cel_style.dart';
+import '../../../core/workers/worker_pool.dart';
 
 /// El terreno del planeta como un árbol de parches con nivel de detalle:
 /// finos alrededor de la cámara, toscos lejos.
@@ -156,7 +157,7 @@ class TerrainRenderer {
     _building = true;
     final used = _sinks;
     try {
-      final built = await compute(
+      final built = await WorkerPool.shared.run(
           _buildPatches, (config: config, keys: keys, sinks: used));
       final sw = Stopwatch()..start();
       for (var i = 0; i < keys.length; i++) {
@@ -391,7 +392,7 @@ class TerrainRenderer {
     try {
       final job =
           (config: config, keys: missing.take(_batch).toList(), sinks: _sinks);
-      final built = await compute(_buildPatches, job);
+      final built = await WorkerPool.shared.run(_buildPatches, job);
       for (var i = 0; i < job.keys.length; i++) {
         _cache[job.keys[i]] = _patchNode(built[i]);
       }

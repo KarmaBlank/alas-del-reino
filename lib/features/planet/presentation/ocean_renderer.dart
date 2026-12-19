@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:flutter_scene/scene.dart';
@@ -12,6 +11,7 @@ import '../domain/sea_waves.dart';
 import '../domain/terrain_sampler.dart';
 import '../domain/water_ripples.dart';
 import '../../sky/domain/cloud_field.dart';
+import '../../../core/workers/worker_pool.dart';
 
 /// El mar, dibujado con el material propio `assets/materials/water.fmat`.
 ///
@@ -259,7 +259,7 @@ class OceanRenderer {
     final config = _config;
     final positions = _positions;
     final storage = List<double>.of(frame.storage);
-    final (swell, seabed, wetArc) = await Isolate.run(() {
+    final (swell, seabed, wetArc) = await WorkerPool.heavy.run((Object? _) {
       final sampler = TerrainSampler(config);
       final seabed = oceanFloorDepth(sampler, positions, storage);
       return (
@@ -267,7 +267,7 @@ class OceanRenderer {
         seabed,
         nearestWaterArc(positions, seabed, config.radius),
       );
-    });
+    }, null);
     _computing = false;
     if (_disposed) return;
     _geometry

@@ -14,6 +14,7 @@ import '../domain/terrain_sampler.dart';
 import '../domain/world_atlas.dart';
 import 'ripple_uniforms.dart';
 import 'terrain_look.dart';
+import '../../../core/workers/worker_pool.dart';
 
 /// Arcos, cascadas y lagos de montaña (`worldgen.md` §13.2–§13.3).
 ///
@@ -366,7 +367,7 @@ class LandmarkRenderer {
     _building = true;
     try {
       final ids = [for (final l in list) l.id];
-      final built = await compute(_buildMeshes, (config: config, ids: ids));
+      final built = await WorkerPool.heavy.run(_buildMeshes, (config: config, ids: ids));
       for (var i = 0; i < ids.length; i++) {
         final meshes = built[i];
         _meshes[ids[i]] = meshes;
