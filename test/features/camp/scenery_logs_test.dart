@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
 /// El tronco y el tocón genéricos van con el material de la escenografía
-/// (`recursos.md` §5.11.5): corteza con su marca, tapas de madera lisa y un
+/// (`recursos.md` §5.11.5): corteza con su marca, tapas de madera recién cortada (§5.11.6) y un
 /// registro que se ve de cerca (sin fundido de entrada).
 void main() {
   test('lados de corteza y tapas de madera lisa, normales unitarias', () {
@@ -14,7 +14,7 @@ void main() {
     for (var i = 0; i < m.vertexCount; i++) {
       final mark = m.colors[i * 4 + 3];
       if ((mark - SurfaceMark.bark).abs() < 1e-4) bark++;
-      if ((mark - SurfaceMark.plain).abs() < 1e-4) plain++;
+      if ((mark - SurfaceMark.cutWood).abs() < 1e-4) plain++;
       expect(m.normal(i).length, closeTo(1, 1e-5));
       final p = m.position(i);
       expect(p.y.abs(), lessThanOrEqualTo(0.5 + 1e-6));

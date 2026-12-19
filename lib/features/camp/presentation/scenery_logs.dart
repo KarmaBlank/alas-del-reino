@@ -124,11 +124,11 @@ MeshArrays logMesh() {
   for (final y in [-0.5, 0.5]) {
     final n = vm.Vector3(0, y > 0 ? 1 : -1, 0);
     final c = vertex(vm.Vector3(0, y, 0), n, TreeCutter.woodColor,
-        SurfaceMark.plain, 0.5, 0.5);
+        SurfaceMark.cutWood, 0.5, 0.5);
     for (var k = 0; k < sides; k++) {
-      final a = vertex(rim(k, y), n, TreeCutter.woodRing, SurfaceMark.plain, 0, 0);
+      final a = vertex(rim(k, y), n, TreeCutter.woodRing, SurfaceMark.cutWood, 0, 0);
       final b =
-          vertex(rim(k + 1, y), n, TreeCutter.woodRing, SurfaceMark.plain, 0, 0);
+          vertex(rim(k + 1, y), n, TreeCutter.woodRing, SurfaceMark.cutWood, 0, 0);
       idx.addAll(y > 0 ? [c, b, a] : [c, a, b]);
     }
   }

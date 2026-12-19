@@ -28,6 +28,15 @@ abstract final class TreeCutter {
   /// Anillo un poco más oscuro en la cara del tocón.
   static final Vector3 woodRing = Vector3(0.78, 0.55, 0.32);
 
+  /// La cara de arriba de la muesca mira hacia abajo, al suelo: más
+  /// oscura que la de abajo, que mira al cielo (§5.11.6). Así la V se lee
+  /// por sus dos tonos aun en la sombra, donde no hay sol que las separe.
+  static const upperTone = 0.74;
+
+  /// Lo que se oscurece la madera en la arista del fondo de la V
+  /// (oclusión: le llega menos cielo), hasta nada en el borde de afuera.
+  static const creaseDark = 0.42;
+
   /// La cuña [n] quitada de [m]. Solo se corta el **fuste**: las piezas
   /// de la malla que rodean el eje a la altura del corte (los tramos del
   /// tronco). Las raíces abiertas son aletas aparte que entran al tronco;
@@ -61,11 +70,15 @@ abstract final class TreeCutter {
     }
     // Las dos caras de la cuña (lo que queda a la vista adentro): el corte
     // del fuste, que es convexo, así que no sale de su contorno.
+    // Cada cara con su tono (§5.11.6): la de arriba, que mira hacia
+    // abajo, más oscura; las dos se oscurecen hacia la arista del fondo.
     for (final face in _caps([section], n.upper, [n.lower, ...n.bounds])) {
-      out.cap(face, n.upperNormal, woodColor);
+      out.cap(face, n.upperNormal, woodColor,
+          tone: (p) => upperTone * n.creaseShade(p, face));
     }
     for (final face in _caps([section], n.lower, [n.upper, ...n.bounds])) {
-      out.cap(face, n.lowerNormal, woodColor);
+      out.cap(face, n.lowerNormal, woodColor,
+          tone: (p) => n.creaseShade(p, face));
     }
     return out.build();
   }
@@ -822,6 +835,28 @@ class TreeNotch {
 
   /// Dentro de la cuña (lo que se quitó).
   bool removes(Vector3 p) => planes.every((g) => g(p) > 1e-6);
+
+  /// La arista del fondo de la V: horizontal, por [apex], de costado.
+  late final Vector3 crease = Vector3(0, 1, 0).cross(side)..normalize();
+
+  /// Qué tan lejos de la arista está [p] (u).
+  double creaseDistance(Vector3 p) {
+    final d = p - apex;
+    return (d - crease * d.dot(crease)).length;
+  }
+
+  /// La oclusión de la arista en [p] de la cara [face] (§5.11.6):
+  /// `1 − creaseDark·(1 − s)²`, con `s` la distancia a la arista sobre la
+  /// más lejana de la cara. Oscuro en el fondo y nada en el borde.
+  double creaseShade(Vector3 p, List<Vector3> face) {
+    var far = 0.0;
+    for (final q in face) {
+      far = math.max(far, creaseDistance(q));
+    }
+    if (far < 1e-9) return 1;
+    final s = (creaseDistance(p) / far).clamp(0.0, 1.0);
+    return 1 - TreeCutter.creaseDark * (1 - s) * (1 - s);
+  }
 }
 
 enum _Role { none, trunk, root }
@@ -872,7 +907,7 @@ class _Out {
   /// [face] en el orden que tenga, girado para mirar hacia [n]. Con
   /// [ring], un anillo más oscuro a media distancia del centro.
   void cap(List<Vector3> face, Vector3 n, Vector3 color,
-      {Vector3? ring, Vector3? center}) {
+      {Vector3? ring, Vector3? center, double Function(Vector3)? tone}) {
     if (face.length < 3) return;
     var poly = face;
     // Antihoraria vista desde [n].
@@ -887,9 +922,10 @@ class _Out {
     }
     final base = pos.length ~/ 3;
     void put(Vector3 p, Vector3 rgb) {
+      final k = tone?.call(p) ?? 1.0;
       pos.addAll([p.x, p.y, p.z]);
       nor.addAll([n.x, n.y, n.z]);
-      col.addAll([rgb.x, rgb.y, rgb.z, SurfaceMark.plain]);
+      col.addAll([rgb.x * k, rgb.y * k, rgb.z * k, SurfaceMark.cutWood]);
       uv.addAll([0, 0]);
     }
 
@@ -902,6 +938,19 @@ class _Out {
           break;
         }
       }
+    }
+    if (ring == null && tone != null) {
+      // Con tono, en abanico desde el centro: el degradé hacia la arista
+      // no depende de qué vértice abre el abanico.
+      put(c, color);
+      final k = poly.length;
+      for (final p in poly) {
+        put(p, color);
+      }
+      for (var i = 0; i < k; i++) {
+        idx.addAll([base, base + 1 + i, base + 1 + (i + 1) % k]);
+      }
+      return;
     }
     if (ring == null) {
       for (final p in poly) {

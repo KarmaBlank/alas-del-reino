@@ -139,21 +139,24 @@ void main() {
                   notch.lower(cut.position(i)) > 1e-4,
               isFalse);
         }
-        // Lo que deja a la vista es madera clara (color liso, nada oscuro).
+        // Lo que deja a la vista es madera clara y tibia (color liso,
+        // R > G > B): la más oscura, en la arista de la cara de arriba,
+        // es la madera × 0,74 × 0,58 (§5.11.6), nunca corteza ni negro.
         var caps = 0;
         for (var i = 0; i < cut.vertexCount; i++) {
-          if (cut.colors[i * 4 + 3] != SurfaceMark.plain) continue;
+          if ((cut.colors[i * 4 + 3] - SurfaceMark.cutWood).abs() > 1e-4) continue;
           caps++;
           final rgb = Vector3(cut.colors[i * 4], cut.colors[i * 4 + 1],
               cut.colors[i * 4 + 2]);
-          expect(rgb.x, greaterThan(0.6));
-          expect(rgb.y, greaterThan(0.5));
+          expect(rgb.x, greaterThan(0.38));
+          expect(rgb.x, greaterThan(rgb.y));
+          expect(rgb.y, greaterThan(rgb.z));
         }
         expect(caps, greaterThanOrEqualTo(6));
         // Y no sale del tronco (el octógono: 1,15 r de lado; antes, una raíz abierta la estiraba como
         // una tabla enorme).
         for (var i = 0; i < cut.vertexCount; i++) {
-          if (cut.colors[i * 4 + 3] != SurfaceMark.plain) continue;
+          if ((cut.colors[i * 4 + 3] - SurfaceMark.cutWood).abs() > 1e-4) continue;
           final d = cut.position(i) - notch.center;
           d.y = 0;
           expect(d.length, lessThanOrEqualTo(trunk.radius * 1.25 + 1e-4));
@@ -162,7 +165,7 @@ void main() {
         // de las raíces, y cada una del lado que le toca de la otra.
         final faces = <int>{};
         for (var i = 0; i < cut.vertexCount; i++) {
-          if (cut.colors[i * 4 + 3] != SurfaceMark.plain) continue;
+          if ((cut.colors[i * 4 + 3] - SurfaceMark.cutWood).abs() > 1e-4) continue;
           final nrm = Vector3(cut.normals[i * 3], cut.normals[i * 3 + 1],
               cut.normals[i * 3 + 2]);
           final up = nrm.dot(notch.upperNormal) > 0.99;
@@ -176,6 +179,48 @@ void main() {
         expect(faces, {0, 1});
         // El resto del árbol queda igual (la copa entera).
         expect(cut.triangleCount, greaterThan(m.triangleCount * 0.95));
+      });
+
+      // §5.11.6: la V se lee por sus tonos aun en la sombra: la cara de
+      // arriba (mira al suelo) más oscura que la de abajo, y las dos se
+      // oscurecen hacia la arista del fondo (oclusión) hasta el borde.
+      test('la V se lee por sus tonos', () {
+        final cut = TreeCutter.notch(m, notch);
+        double lum(int i) =>
+            0.299 * cut.colors[i * 4] +
+            0.587 * cut.colors[i * 4 + 1] +
+            0.114 * cut.colors[i * 4 + 2];
+        final face = [<double>[], <double>[]];
+        final crease = <double>[], rim = <double>[];
+        // Lo más lejos de la arista que llega la madera (el borde).
+        var far = 0.0;
+        for (var i = 0; i < cut.vertexCount; i++) {
+          if ((cut.colors[i * 4 + 3] - SurfaceMark.cutWood).abs() > 1e-4) continue;
+          far = math.max(far, notch.creaseDistance(cut.position(i)));
+        }
+        for (var i = 0; i < cut.vertexCount; i++) {
+          if ((cut.colors[i * 4 + 3] - SurfaceMark.cutWood).abs() > 1e-4) continue;
+          final nrm = Vector3(cut.normals[i * 3], cut.normals[i * 3 + 1],
+              cut.normals[i * 3 + 2]);
+          final top = nrm.dot(notch.upperNormal) > 0.99;
+          face[top ? 0 : 1].add(lum(i));
+          // La oclusión sola (sin el tono de la cara).
+          final ao = lum(i) / (top ? TreeCutter.upperTone : 1.0);
+          final d = notch.creaseDistance(cut.position(i));
+          if (d < notch.depth * 0.05) crease.add(ao);
+          if (d > far * 0.85) rim.add(ao);
+        }
+        double avg(List<double> l) => l.reduce((a, b) => a + b) / l.length;
+        double maxOf(List<double> l) => l.reduce(math.max);
+        expect(face[0], isNotEmpty);
+        expect(face[1], isNotEmpty);
+        // Los mismos puntos más claros de cada cara: la de arriba × 0,74.
+        expect(maxOf(face[0]) / maxOf(face[1]),
+            closeTo(TreeCutter.upperTone, 0.02));
+        expect(crease, isNotEmpty);
+        expect(rim, isNotEmpty);
+        // Contraste de la arista: al menos 1,4 veces entre borde y fondo.
+        expect(avg(rim) / avg(crease), greaterThan(1.4));
       });
 
       test('la V va entre dos raíces y en el fuste de verdad', () {
@@ -233,7 +278,7 @@ void main() {
         // La cara del tocón, clara.
         var light = 0;
         for (var i = 0; i < parts.stump.vertexCount; i++) {
-          if (parts.stump.colors[i * 4 + 3] == SurfaceMark.plain &&
+          if ((parts.stump.colors[i * 4 + 3] - SurfaceMark.cutWood).abs() < 1e-4 &&
               (parts.stump.position(i).y - notch.apex.y).abs() < 1e-4) {
             light++;
           }

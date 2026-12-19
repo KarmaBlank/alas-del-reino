@@ -56,6 +56,12 @@ abstract final class SurfaceMark {
   /// recorte ni atlas. El uv lleva la fase (u) y el peso (v) del vaivén
   /// de la pieza entera.
   static const facetLeaves = 0.92;
+
+  /// Madera recién cortada (la muesca, el tocón y las puntas de los
+  /// troncos, `recursos.md` §5.11.6): color liso como [plain] (> 0,97 en
+  /// el shader), pero en la sombra guarda su tibieza (la savia clara no
+  /// se lava de gris azulado).
+  static const cutWood = 0.985;
 }
 
 /// Formas de recorte de una tarjeta de hojas (`scenery_v2.md` §12).

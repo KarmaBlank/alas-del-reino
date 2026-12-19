@@ -784,6 +784,52 @@ textura ni luz.
 - **Test:** `scenery_logs_test`.
 - **Falta:** la foto de día y de noche.
 
+### 5.11.6 La V de madera se lee también a la sombra (2026-12-18)
+
+Prueba en el juego (las 5 especies, 9a0309c): la muesca a la sombra de la
+copa se leía como un rombo plano gris verdoso, no como una V de madera.
+- **Por qué:** las dos caras eran del mismo color liso (0,93/0,72/0,42).
+  En la sombra solo las alumbra el relleno (`scenery.fmat`): cielo azul
+  arriba (0,35/0,45/0,75) y rebote oliva abajo (0,3/0,32/0,16). Eso las
+  dejaba casi del mismo tono y grises.
+- **Los tonos de la V** (color del vértice, `TreeCutter.notch`):
+  - Cada cara con su tono. La de arriba mira al suelo y va × **0,74**
+    (`upperTone`). La de abajo mira al cielo y va entera.
+  - Oclusión hacia la arista del fondo: `1 − 0,42·(1 − s)²`. `s` es la
+    distancia a la arista sobre la más lejana de esa cara. Queda × 0,58
+    en el fondo y nada en el borde (`creaseDark`).
+  - La tapa va en abanico desde su centro, para que el degradé no
+    dependa de qué vértice abre el abanico.
+- **La madera tibia en la sombra:** marca nueva `SurfaceMark.cutWood`
+  (0,985). En el shader sigue siendo color liso (> 0,97), pero suma al
+  relleno `albedo × (0,30, 0,17, 0,04) × (1 − lit)`. Solo pesa donde no
+  da el sol, y siempre tibio (R > G > B).
+  - Cuenta a mano del relleno sobre la madera, sin velo:
+
+    | cara | antes | ahora |
+    |---|---|---|
+    | de abajo (cielo) | (0,20, 0,20, 0,20): gris | (0,48, 0,32, 0,21): ocre |
+    | de arriba (rebote) | (0,17, 0,14, 0,04) | (0,45, 0,27, 0,06) × 0,74 |
+- **Dónde va la marca:** las dos caras de la V, la cara del tocón y la de
+  la madera al partir (`TreeCutter.fell`), y las tapas del tronco y del
+  tocón genéricos (`SceneryLogs`, §5.11.5).
+- **Costo:**
+  - CPU: `notch` pasa de 0,88 a 0,94 ms por golpe (10 árboles, 30
+    vueltas) y suma 2 vértices. Corre solo en el cuadro del golpe.
+  - GPU: un `step` y una suma por píxel de color liso.
+- **Tests** (`tree_cut_test`):
+  - «la V se lee por sus tonos»: arriba/abajo = 0,74 ± 0,02, y borde/fondo
+    > 1,4 sin el tono de la cara.
+  - «la cuña…»: la madera a la vista es tibia, R > G > B y R > 0,38.
+- **En el juego** (`--foto-tala`, release, mismo pino antes y después):
+  - A la sombra de la copa, la V era un rombo plano gris verdoso. Ahora
+    son dos caras: la de arriba castaña y la de abajo clara y tibia, con
+    el fondo más oscuro.
+  - Al sol, el tocón queda casi igual.
+  - Raster en la caída: el pino pasa de 1,22 a 1,12 ms y el roble de
+    1,14 a 1,18 ms. Es ruido de la medida: no cuesta nada que se vea.
+  - Fotos: carpeta de notas `v_madera/`.
+
 ### 5.12 Picar las piedras del mundo (2026-12-09, pedido del dueño)
 
 El dueño, tras 69beeb1: «no puedo picar las piedras que están en el

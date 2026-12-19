@@ -577,6 +577,8 @@ fragment {
   // 1 mientras se pinta una piedra (§20): caras planas en bandas cel, sin
   // brillo de contorno ni especular (se veían de plástico).
   float g_rock = 0.0;
+  // 1 en la madera recién cortada (marca 0,985, `recursos.md` §5.11.6).
+  float g_wood = 0.0;
 
   // Sombra de las nubes, una vez por píxel (la usan Surface y Light).
   float g_shade = -1.0;
@@ -776,6 +778,7 @@ fragment {
     if (vc.a > 0.97) {
       // Color liso (bayas).
       albedo = vc.rgb;
+      g_wood = step(abs(vc.a - 0.985), 0.004);
     } else if (leaf) {
       // La normal de la copa entera (sin voltear: las de atrás quedan
       // en sombra, como la masa del árbol).
@@ -880,6 +883,10 @@ fragment {
     fill += albedo * vec3(0.3, 0.28, 0.27) * (1.0 - lit) * g_rock;
     // Hojas (§25): la sombra conserva su verde (no se lava de azul).
     fill += albedo * vec3(0.1, 0.16, 0.04) * (1.0 - lit) * g_leaf;
+    // Madera recién cortada (§5.11.6): en la sombra guarda su tibieza
+    // (el relleno de cielo la dejaba gris verdosa). Lo que se suma es
+    // tibio (R > G > B) y solo donde no da el sol.
+    fill += albedo * vec3(0.3, 0.17, 0.04) * (1.0 - lit) * g_wood;
     // Hojas de plano: menos relleno, que el lado oscuro de cada masa se
     // lea (con el relleno entero la copa quedaba de un solo tono).
     fill *= 1.0 - 0.3 * g_card;
