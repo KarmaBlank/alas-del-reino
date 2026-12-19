@@ -971,3 +971,44 @@ dev).
   el bot tala parado delante del árbol, pone pisos y paredes con el
   martillo (abre huecos con X) y pica mirando al suelo.
 
+### 9.6 Etapa 1: la limpieza (2026-12-18)
+
+Pedido del dueño: lo que queda tirado se va solo y libera su memoria.
+Cambia `recursos.md` §6, donde los sueltos no desaparecían.
+
+- **Qué se va:** los troncos talados (enteros y cortos) y los objetos
+  sueltos.
+  - No se van los tocones (rebrotan solos), ni las fogatas, lechos y
+    trampas colocados, ni las piezas de obra.
+- **Cuándo:** a los **120 s** de la última vez que alguien los tocó
+  (`WorldChanges.expireAfter`). Tocar es:
+  - para un tronco: nacer (caída o partido), un hachazo o un empujón
+    que lo mueve (`tronco`);
+  - para un suelto: caer, o que se le junte otro igual por el tope de
+    200.
+- **Fundido:** en sus últimos **1,5 s** se achica hasta desaparecer
+  (`WorldChanges.fadeOf`, suave como el de entrada del campamento). Lo
+  que vuela a la mano no se funde.
+  - El tronco recién talado se dibuja con la malla del árbol cortado
+    (`recursos.md` §5.11), así que se achica con ella (`TreeCutView.poseTop`,
+    `fade`).
+- **Coop:** lo decide el anfitrión.
+  - Cada 2 s, si hay vencidos, pide `vencer`; la autoridad los calcula
+    con su hora (no se cree al pedido) y emite `vencido` con los ids.
+  - Todas las PCs lo aplican y su vista los quita, con lo que se libera
+    su nodo, su instancia y su malla.
+- **Guardado:** cada tronco y suelto guarda `v` (la hora del último
+  toque). Lo guardado antes no lo tiene y cuenta desde la carga: los
+  troncos acumulados de partidas viejas se van a los 2 min de entrar.
+- **Poda del estado curado:** cada 10 s, cada PC quita de su memoria lo
+  mismo que el guardado ya salteaba (`WorldChanges.prune`):
+  - golpes curados;
+  - bayas y tomados que rebrotaron;
+  - árboles que volvieron a crecer.
+
+  No cambia lo que se ve ni lo que se guarda, así que no necesita
+  cambio del anfitrión. Así `_updateBerries`, `PlantedTreesView` y
+  `_scan` (§9.2) dejan de recorrer lo viejo.
+- **Medida:** §9.3 de 45 min antes y después; memoria y el tirón de
+  1,4 s al talar (§9.5).
+

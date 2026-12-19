@@ -1192,8 +1192,10 @@ no existe».
 - **Imán**: ver §6.2 (los números de aquí eran del primer borrador; el
   juego usa los de §6.2). Montado no atrae (no se recoge sin querer al
   pasar volando).
-- **No desaparecen** (pregunta 7, aprobada; cambia el «10 min» de §21.1
-  del paraguas). Se guardan al cerrar.
+- ~~No desaparecen~~ (pregunta 7). **Cambió el 2026-12-18** (pedido del
+  dueño, `rendimiento.md` §9.6): sin tocarlos, a los **2 min** se funden
+  y se borran, igual que los troncos talados. Se guardan al cerrar con
+  la hora en que se tocaron por última vez.
 - Tope de **200 objetos sueltos** en el mundo; al pasarse, los más
   viejos se juntan con el más cercano del mismo tipo (no se pierden).
 

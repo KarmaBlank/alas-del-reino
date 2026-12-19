@@ -110,6 +110,13 @@ class WorldAuthority {
         }
       case 'colocar':
         _place(req, who, emit);
+      case 'vencer':
+        // Troncos y sueltos sin tocar (`rendimiento.md` §9.6): lo pide el
+        // anfitrión cada tanto; se calcula aquí, no se cree al pedido.
+        final l = world.expiredLogs(now), d = world.expiredDrops(now);
+        if (l.isNotEmpty || d.isNotEmpty) {
+          emit({'k': 'vencido', 'l': l, 'i': d});
+        }
       case 'desarmar':
         final p = world.placed[_int(req['i'])];
         if (p != null) {

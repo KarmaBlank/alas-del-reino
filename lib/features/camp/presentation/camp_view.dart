@@ -799,25 +799,43 @@ class CampView {
   /// talar, lo que cae es **el mismo árbol** (`recursos.md` §5.11): su
   /// copia cortada sigue la pose del tronco y la copa se deshace al tocar
   /// el suelo; el tronco genérico solo queda para los ya caídos de antes.
+  /// [fade]: el fundido de salida del que nadie tocó (1 entero … 0;
+  /// `rendimiento.md` §9.6), en escala como el de entrada.
   void showLog(int id, vm.Vector3 center, vm.Vector3 axis, double length,
-      double radius, {LogRecord? record}) {
-    if (record != null && _treeTop(id, record, center, axis, length)) {
+      double radius, {LogRecord? record, double fade = 1}) {
+    if (record != null &&
+        _treeTop(id, record, center, axis, length, fade: fade)) {
       _logRemove(id);
       _logPose[id] = (center.clone(), axis.clone());
       return;
     }
     final last = _logPose[id];
-    if (last != null && last.$1 == center && last.$2 == axis) return;
+    if (last != null &&
+        last.$1 == center &&
+        last.$2 == axis &&
+        (_logFade[id] ?? 1) == fade) {
+      return;
+    }
     _logPose[id] = (center.clone(), axis.clone());
+    if (fade < 1) {
+      _logFade[id] = fade;
+    } else {
+      _logFade.remove(id);
+    }
+    final k = math.max(fade, 0.001);
     final m = vm.Matrix4.compose(
         center,
         vm.Quaternion.fromTwoVectors(_y, axis.normalized()),
-        vm.Vector3(radius, length, radius));
+        vm.Vector3(radius * k, length * k, radius * k));
     _logPut(id, m);
   }
 
+  /// La escala del fundido de salida de cada tronco que se está yendo.
+  final Map<int, double> _logFade = {};
+
   void removeLog(int id) {
     _logPose.remove(id);
+    _logFade.remove(id);
     _logRemove(id);
     final tree = _logTree.remove(id);
     if (tree != null) {
@@ -839,7 +857,7 @@ class CampView {
   /// Lo de arriba del árbol cortado sigue al tronco [id]. False si no hay
   /// copia (un tronco de antes, o el árbol no está cargado).
   bool _treeTop(int id, LogRecord l, vm.Vector3 center, vm.Vector3 axis,
-      double length) {
+      double length, {double fade = 1}) {
     final cuts = SceneryRenderer.current?.cuts;
     if (cuts == null || l.short) return false;
     final tree = l.tree;
@@ -863,7 +881,8 @@ class CampView {
     _logTree[id] = tree;
     final (from, up) = origin;
     final bottom = center - axis.normalized() * (length / 2);
-    cuts.poseTop(tree, from, up, bottom, axis);
+    cuts.poseTop(tree, from, up, bottom, axis,
+        fade: fade, fadeCenter: center);
     // La copa toca el suelo (o el tronco ya está tendido): «pum», se
     // deshace en un estallido de hojas y queda solo el tronco
     // (`recursos.md` §5.11.1). Las hojas que se recogen son el botín.
@@ -1194,7 +1213,9 @@ class CampView {
 
   /// Caen, rebotan y se apoyan (§6.1); [pull] los que vuelan hacia el
   /// jugador. Quietos, no giran ni flotan: solo brillan.
-  void animateDrops(Map<int, DropRecord> drops, Map<int, vm.Vector3> pull) {
+  /// [age]: la hora del mundo, para el fundido de salida (§9.6).
+  void animateDrops(
+      Map<int, DropRecord> drops, Map<int, vm.Vector3> pull, double age) {
     _dropAcc = math.min(_dropAcc + (_now - _dropAt), 0.1);
     _dropAt = _now;
     const step = 1 / 120;
@@ -1232,10 +1253,14 @@ class CampView {
       _tmp
         ..setFrom(at)
         ..addScaled(up, lift - (f == null ? 0 : DropFall.radius));
+      // Lo que vuela a la mano no se funde.
+      final k = pull.containsKey(id)
+          ? 1.0
+          : math.max(WorldChanges.fadeOf(d.touched, age), 0.001);
       _drops[item]!.move(
           id,
           vm.Matrix4.compose(_tmp, _orient(up, id * 2.39 + (f?.angle ?? 0)),
-              vm.Vector3.all(1.6)));
+              vm.Vector3.all(1.6 * k)));
     });
   }
 

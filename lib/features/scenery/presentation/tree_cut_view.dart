@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
@@ -247,16 +248,26 @@ class TreeCutView {
 
   /// Lo de arriba del árbol [id]: la base de su corte va de donde estaba
   /// ([from], en el mundo, con su arriba [fromUp]) a [to] con el eje [axis].
+  ///
+  /// [fade] < 1 lo achica hacia [fadeCenter] (el fundido de salida del
+  /// tronco que nadie tocó, `rendimiento.md` §9.6).
   void poseTop(int id, vm.Vector3 from, vm.Vector3 fromUp, vm.Vector3 to,
-      vm.Vector3 axis) {
+      vm.Vector3 axis, {double fade = 1, vm.Vector3? fadeCenter}) {
     final c = _cuts[id];
     if (c == null || !hasTop(id)) return;
     final q = vm.Quaternion.fromTwoVectors(
         fromUp.normalized(), axis.normalized());
     final rot = vm.Matrix4.compose(vm.Vector3.zero(), q, vm.Vector3.all(1));
-    final delta = vm.Matrix4.translation(to)
+    var delta = vm.Matrix4.translation(to)
       ..multiply(rot)
       ..multiply(vm.Matrix4.translation(-from));
+    if (fade < 1 && fadeCenter != null) {
+      final k = math.max(fade, 0.001);
+      delta = vm.Matrix4.translation(fadeCenter)
+        ..scaleByDouble(k, k, k, 1)
+        ..multiply(vm.Matrix4.translation(-fadeCenter))
+        ..multiply(delta);
+    }
     c.topPose = delta;
     _placeTop(c);
   }

@@ -54,6 +54,7 @@ class LogRecord {
     required this.short,
     this.settled = false,
     this.fall,
+    this.touched = 0,
     HitState? hits,
   }) : hits = hits ?? HitState();
 
@@ -68,15 +69,25 @@ class LogRecord {
   /// Hacia dónde cae (solo el tronco entero recién derribado, de pie).
   final Vector3? fall;
   final HitState hits;
+
+  /// La última vez que alguien lo tocó (nació, un hachazo, un empujón):
+  /// a [WorldChanges.expireAfter] de esa hora se funde y se borra
+  /// (`rendimiento.md` §9.6).
+  double touched;
 }
 
-/// Un objeto suelto en el suelo (§6). No desaparece.
+/// Un objeto suelto en el suelo (§6). Sin tocarlo, a
+/// [WorldChanges.expireAfter] se funde y se borra (`rendimiento.md` §9.6).
 class DropRecord {
-  DropRecord(this.id, this.item, this.count, this.position);
+  DropRecord(this.id, this.item, this.count, this.position,
+      {this.touched = 0});
   final int id;
   final String item;
   int count;
   final Vector3 position;
+
+  /// Cuándo cayó (o se le juntó otro igual).
+  double touched;
 }
 
 /// Una fogata o un lecho colocado (§7.4).
@@ -126,6 +137,51 @@ class WorldChanges implements NodeStateView {
 
   /// Tope de objetos sueltos (§6): al pasarse, los viejos se juntan.
   static const maxDrops = 200;
+
+  /// Troncos y sueltos sin tocar se funden y se borran a esta edad (s;
+  /// `rendimiento.md` §9.6): el fundido dura [expireFade] y termina justo
+  /// a [expireAfter], cuando el anfitrión manda el `vencido`.
+  static const expireAfter = 120.0, expireFade = 1.5;
+
+  /// Cuánto se ve (1 entero … 0 borrado) lo tocado a [touched] a la hora
+  /// [now]: la escala del fundido de salida.
+  static double fadeOf(double touched, double now) {
+    final left = touched + expireAfter - now;
+    if (left >= expireFade) return 1;
+    final t = (left / expireFade).clamp(0.0, 1.0);
+    return t * t * (3 - 2 * t);
+  }
+
+  /// Los troncos que ya vencieron a la hora [now].
+  List<int> expiredLogs(double now) => [
+        for (final l in logs.values)
+          if (now - l.touched >= expireAfter) l.id,
+      ];
+
+  /// Los sueltos que ya vencieron a la hora [now].
+  List<int> expiredDrops(double now) => [
+        for (final d in drops.values)
+          if (now - d.touched >= expireAfter) d.id,
+      ];
+
+  /// Quita de la memoria lo que ya volvió a su estado de semilla a la hora
+  /// [now] (lo mismo que [toJson] no guarda): golpes curados, bayas y
+  /// tomados que rebrotaron, árboles que volvieron a crecer. No cambia lo
+  /// que se ve ni lo que se guarda, así que cada PC lo hace sola, sin
+  /// cambio del anfitrión. Devuelve cuántos quitó.
+  int prune(double now) {
+    final before =
+        hits.length + taken.length + berries.length + felled.length;
+    hits.removeWhere((_, h) => h.healed(now));
+    taken.removeWhere((_, t) => now - t >= ChopTuning.smallRegrow);
+    berries.removeWhere((_, t) => now - t >= ChopTuning.smallRegrow);
+    felled.removeWhere(
+        (_, f) => !f.stumpBroken && now - f.time >= ChopTuning.grownAt);
+    final gone =
+        before - (hits.length + taken.length + berries.length + felled.length);
+    if (gone > 0) revision++;
+    return gone;
+  }
 
   /// Topes de fogatas y lechos por mundo (§7.4).
   static const maxCampfires = 40, maxBeds = 20;
@@ -258,6 +314,7 @@ class WorldChanges implements NodeStateView {
           radius: _d(c['r']),
           short: false,
           fall: _v(c['fd']),
+          touched: now,
         );
         _bump(l);
       case 'quemado':
@@ -286,14 +343,17 @@ class WorldChanges implements NodeStateView {
       case 'toconRoto':
         felled[_int(c['n'])]?.stumpBroken = true;
       case 'golpeTronco':
-        logs[_int(c['l'])]?.hits.hit(_d(c['a']), _d(c['d']), now);
+        final log = logs[_int(c['l'])];
+        log?.hits.hit(_d(c['a']), _d(c['d']), now);
+        log?.touched = now;
       case 'tronco':
         final log = logs[_int(c['l'])];
         if (log != null) {
           log
             ..center = _v(c['c'])
             ..axis = _v(c['x'])
-            ..settled = true;
+            ..settled = true
+            ..touched = now;
         }
       case 'partir':
         final old = logs.remove(_int(c['l']));
@@ -308,11 +368,20 @@ class WorldChanges implements NodeStateView {
             length: _d(m['ll']),
             radius: old?.radius ?? _d(m['r']),
             short: true,
+            touched: now,
           );
           _bump(id);
         }
       case 'deshecho':
         logs.remove(_int(c['l']));
+      case 'vencido':
+        // Lo que nadie tocó en [expireAfter] (§9.6): ya se fundió.
+        for (final l in (c['l'] as List?) ?? const []) {
+          logs.remove(_int(l));
+        }
+        for (final d in (c['i'] as List?) ?? const []) {
+          drops.remove(_int(d));
+        }
       case 'tomado':
         taken[_int(c['n'])] = now;
         if (c['j'] == me) gain(c['o']);
@@ -321,7 +390,8 @@ class WorldChanges implements NodeStateView {
         if (c['j'] == me) gain(c['o']);
       case 'suelto':
         final id = _int(c['i']);
-        drops[id] = DropRecord(id, c['o'] as String, _int(c['c']), _v(c['p']));
+        drops[id] = DropRecord(id, c['o'] as String, _int(c['c']), _v(c['p']),
+            touched: now);
         _bump(id);
         _capDrops();
       case 'recogido':
@@ -353,7 +423,7 @@ class WorldChanges implements NodeStateView {
     // Lo que se suelta junto con otro cambio (la copa al caer, la madera
     // de un tronco, el tocón roto).
     for (final d in (c['sueltos'] as List?) ?? const []) {
-      apply({...(d as Map).cast<String, Object?>(), 'k': 'suelto'});
+      apply({...(d as Map).cast<String, Object?>(), 'k': 'suelto', 't': now});
     }
     revision++;
     return gained;
@@ -381,10 +451,12 @@ class WorldChanges implements NodeStateView {
       }
       if (best != null) {
         best.count += d.count;
+        best.touched = math.max(best.touched, d.touched);
       } else {
         // No hay otro igual: vuelve a entrar como el más nuevo.
         final id = nextId++;
-        drops[id] = DropRecord(id, d.item, d.count, d.position);
+        drops[id] =
+            DropRecord(id, d.item, d.count, d.position, touched: d.touched);
         break;
       }
     }
@@ -442,11 +514,18 @@ class WorldChanges implements NodeStateView {
               'r': l.radius,
               'corto': l.short,
               'g': l.hits.toJson(),
+              'v': l.touched,
             },
         ],
         'sueltos': [
           for (final d in drops.values)
-            {'i': d.id, 'o': d.item, 'c': d.count, 'p': _j(d.position)},
+            {
+              'i': d.id,
+              'o': d.item,
+              'c': d.count,
+              'p': _j(d.position),
+              'v': d.touched,
+            },
         ],
         'piezas': [
           for (final p in placed.values)
@@ -463,6 +542,8 @@ class WorldChanges implements NodeStateView {
       };
 
   void loadJson(Map<String, Object?> m) {
+    // Lo guardado antes de §9.6 no tiene `v`: cuenta desde la carga.
+    final loaded = (m['edad'] as num?)?.toDouble() ?? 0;
     hits.clear();
     taken.clear();
     berries.clear();
@@ -523,13 +604,15 @@ class WorldChanges implements NodeStateView {
         // termine de caer (§5.10).
         settled: !FallingLog.tooSteep(center, axis),
         hits: HitState.fromJson(((r['g'] as Map?) ?? const {}).cast()),
+        touched: (r['v'] as num?)?.toDouble() ?? loaded,
       );
       _bump(id);
     }
     for (final d in (m['sueltos'] as List?) ?? const []) {
       final r = d as Map;
       final id = _int(r['i']);
-      drops[id] = DropRecord(id, r['o'] as String, _int(r['c']), _v(r['p']));
+      drops[id] = DropRecord(id, r['o'] as String, _int(r['c']), _v(r['p']),
+          touched: (r['v'] as num?)?.toDouble() ?? loaded);
       _bump(id);
     }
     for (final p in (m['piezas'] as List?) ?? const []) {
