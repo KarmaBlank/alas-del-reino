@@ -2227,8 +2227,12 @@ class _WorldPageState extends State<WorldPage> {
                         // hora.
                         if (PauseMenu.pausesWorld(
                             open: _menu.open, inRoom: _coop.inRoom)) {
-                          // Las teclas se siguen leyendo: Esc cierra.
-                          if (!_away) _pollKeys();
+                          // Las teclas se siguen leyendo: Esc cierra. Sin
+                          // [endFrame] la lectura de Windows quedaba vieja.
+                          if (!_away) {
+                            _pollKeys();
+                            HeldKeys.latch.endFrame();
+                          }
                           return;
                         }
                         // Sin foco (Alt+Tab, `ui.md` §13.8): en solo el
