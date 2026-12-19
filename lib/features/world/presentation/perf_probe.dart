@@ -1,0 +1,243 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:ui' show FramePhase, FrameTiming;
+
+import 'package:flutter/scheduler.dart';
+import 'package:vector_math/vector_math.dart' as vm;
+
+import '../../../core/perf/mem_log.dart';
+import '../../building/domain/build_materials.dart';
+import '../../camp/presentation/camp_controller.dart';
+import '../../digging/domain/dig_materials.dart';
+import '../../flight/domain/flight_input.dart';
+import '../../flight/domain/flight_state.dart';
+import '../../flight/presentation/follow_camera.dart';
+import '../../player/domain/traveler_body.dart';
+import '../../resources/domain/resource_nodes.dart';
+import '../../inventory/domain/inventory.dart';
+import '../../inventory/domain/item_catalog.dart';
+import 'world_game.dart';
+
+/// `--prueba-rendimiento <carpeta> [--minutos N]` (`rendimiento.md` §9.3):
+/// juega sola en el arenero (quieta, caminando, con el hacha, el pico y el
+/// martillo, de día y de noche) y cada 30 s anota los FPS, el cuadro p95 y
+/// el peor, la memoria privada y lo que crece (las cachés de [MemLog]).
+/// Al final escribe el veredicto en `prueba_rendimiento.txt` y se cierra:
+/// código 0 si pasa, 1 si el promedio baja de [minFps] o la memoria crece
+/// sin techo.
+abstract final class PerfProbe {
+  static String? dir;
+
+  /// Minutos que juega (`--minutos`).
+  static double minutes = 12;
+
+  /// El promedio mínimo (después del primer minuto).
+  static const minFps = 58.0;
+
+  /// Lo que puede subir la memoria privada entre el segundo y el último
+  /// tercio de la corrida (MB) sin que cuente como «sin techo».
+  static const maxGrowthMb = 150;
+
+  /// Segundos de cada fase.
+  static const phaseSec = 40.0;
+
+  static const _phases = ['quieto', 'caminar', 'hacha', 'pico', 'martillo'];
+
+  static final StringBuffer _log = StringBuffer();
+  static String get _sep => Platform.pathSeparator;
+
+  static void _line(String s) {
+    _log.writeln(s);
+    try {
+      File('$dir${_sep}prueba_rendimiento.txt').writeAsStringSync('$_log');
+    } catch (_) {}
+  }
+
+  static double _t = 0, _useAt = 0, _treeAt = 0;
+  static int _phase = -1;
+
+  /// El árbol que está talando (fase «hacha») y hacia dónde lo mira.
+  static ResourceNode? _tree;
+  static vm.Vector3? _toward;
+  static int felled = 0;
+
+  /// Lo llama la página del juego al terminar de cargar.
+  static Future<void> pageReady(WorldGame game) async {
+    if (dir == null) return;
+    Directory(dir!).createSync(recursive: true);
+    _line('Prueba de rendimiento (rendimiento.md §9.3), ${DateTime.now()}');
+    _line('$minutes min; fases de ${phaseSec.toStringAsFixed(0)} s: '
+        '${_phases.join(', ')}; cada vuelta, +3 h de reloj');
+    // Que se acomode antes de jugar.
+    await Future<void>.delayed(const Duration(seconds: 10));
+    game.scriptInput = (dt) => _input(game, dt);
+
+    final stamps = <int>[];
+    void onTimings(List<FrameTiming> t) {
+      for (final f in t) {
+        stamps.add(f.timestampInMicroseconds(FramePhase.vsyncStart));
+      }
+    }
+
+    SchedulerBinding.instance.addTimingsCallback(onTimings);
+    final windows = <(double fps, int mb)>[];
+    final watch = Stopwatch()..start();
+    var windowStart = 0;
+    while (watch.elapsedMilliseconds < minutes * 60000) {
+      await Future<void>.delayed(const Duration(seconds: 30));
+      final s = stamps.sublist(windowStart)..sort();
+      windowStart = stamps.length;
+      final gaps = [
+        for (var i = 1; i < s.length; i++) (s[i] - s[i - 1]) / 1000,
+      ]..sort();
+      final span = s.length < 2 ? 1 : (s.last - s.first) / 1e6;
+      final fps = s.length < 2 ? 0.0 : (s.length - 1) / span;
+      final p95 = gaps.isEmpty ? 0 : gaps[(gaps.length * 0.95).floor()];
+      final worst = gaps.isEmpty ? 0 : gaps.last;
+      final mb = MemLog.privateBytes() >> 20;
+      windows.add((fps, mb));
+      _line('t=${(watch.elapsedMilliseconds / 60000).toStringAsFixed(1)}min '
+          'fase=${_phases[math.max(0, _phase) % _phases.length]} '
+          'hora=${game.hour.value.toStringAsFixed(1)} '
+          'fps=${fps.toStringAsFixed(1)} p95=${p95.toStringAsFixed(1)}ms '
+          'peor=${worst.toStringAsFixed(0)}ms privada=${mb}MB '
+          'taladosPrueba=$felled '
+          '| ${MemLog.sizesLine()}');
+    }
+    SchedulerBinding.instance.removeTimingsCallback(onTimings);
+    game.scriptInput = null;
+
+    // El veredicto: sin el primer minuto (se acomoda).
+    final rest = windows.skip(2).toList();
+    final avg = rest.isEmpty
+        ? 0.0
+        : rest.map((w) => w.$1).reduce((a, b) => a + b) / rest.length;
+    final third = (rest.length / 3).floor();
+    double meanMb(Iterable<(double, int)> w) =>
+        w.isEmpty ? 0 : w.map((x) => x.$2).reduce((a, b) => a + b) / w.length;
+    final mid = meanMb(rest.skip(third).take(third));
+    final last = meanMb(rest.skip(rest.length - third));
+    final growth = last - mid;
+    final fpsOk = avg >= minFps;
+    final memOk = third == 0 || growth <= maxGrowthMb;
+    _line('');
+    _line('FPS promedio ${avg.toStringAsFixed(1)} (mínimo $minFps): '
+        '${fpsOk ? 'bien' : 'MAL'}');
+    _line('Memoria: tercio del medio ${mid.toStringAsFixed(0)} MB, último '
+        '${last.toStringAsFixed(0)} MB, sube ${growth.toStringAsFixed(0)} '
+        '(tope $maxGrowthMb): ${memOk ? 'bien' : 'MAL'}');
+    _line(fpsOk && memOk ? 'PASA' : 'FALLA');
+    exit(fpsOk && memOk ? 0 : 1);
+  }
+
+  /// La entrada de cada cuadro: camina, gira y usa la herramienta de la
+  /// fase.
+  static FlightInput? _input(WorldGame game, double dt) {
+    _t += dt;
+    final phase = (_t / phaseSec).floor();
+    final camp = CampController.live;
+    if (phase != _phase) {
+      _phase = phase;
+      final name = _phases[phase % _phases.length];
+      // Cada vuelta entera, 3 h más: pasa por el día y la noche.
+      if (phase > 0 && phase % _phases.length == 0) game.advanceHours(3);
+      final tool = switch (name) {
+        'hacha' => Items.hacha,
+        'pico' => DigItems.pico,
+        'martillo' => BuildMaterials.martillo,
+        _ => null,
+      };
+      if (camp != null) {
+        var slot = -1;
+        for (var i = 0; i < Inventory.hotbarSize; i++) {
+          if (tool != null && camp.inventory.slots[i]?.id == tool) slot = i;
+        }
+        // Sin herramienta: una casilla vacía (o la última).
+        if (slot < 0) {
+          slot = Inventory.hotbarSize - 1;
+          for (var i = 0; i < Inventory.hotbarSize; i++) {
+            if (camp.inventory.slots[i] == null) {
+              slot = i;
+              break;
+            }
+          }
+        }
+        camp.select(slot);
+      }
+    }
+    final name = _phases[phase % _phases.length];
+    final every = switch (name) {
+      'hacha' => 0.9,
+      'pico' => 0.5,
+      'martillo' => 1.5,
+      _ => 0.0,
+    };
+    // Con el hacha, parada delante de un árbol de verdad: lo tala entero
+    // (deja tocón y troncos, como al jugar) y sigue con el próximo.
+    if (name == 'hacha' && camp != null) {
+      if (!_chopTree(game, camp)) return const FlightInput();
+    }
+    if (name == 'pico' && game.lookPitch < 0.6) {
+      // El pico, mirando al suelo de delante (positivo: hacia abajo).
+      game.look(0, (0.7 - game.lookPitch) / FollowCamera.sensitivity);
+    }
+    if (every > 0 && _t - _useAt >= every) {
+      _useAt = _t;
+      camp?.use();
+      // Soltar al cuadro siguiente (el clic, no mantenido).
+      scheduleMicrotask(() => camp?.useUp());
+    }
+    return switch (name) {
+      'quieto' || 'hacha' => const FlightInput(),
+      'caminar' => const FlightInput(turn: 0.25, pitch: 1),
+      // Con herramienta: paso lento y giro suave, para dar con árboles,
+      // roca y suelo distintos.
+      _ => const FlightInput(turn: 0.12, pitch: 0.35),
+    };
+  }
+
+  /// Busca el árbol de pie más cercano, se para delante mirándolo a la
+  /// altura del tajo y vuelve true cuando ya puede golpear.
+  static bool _chopTree(WorldGame game, CampController camp) {
+    final rider = game.localState.rider;
+    var t = _tree;
+    // ¿Sigue de pie? Si no, el próximo.
+    if (t != null && camp.nearestTree(t.base, 0.3) == null) {
+      felled++;
+      t = _tree = null;
+    }
+    if (t == null || _t - _treeAt > 30) {
+      t = camp.nearestTree(rider.position, 80, beyond: 0.5);
+      if (t == null) return false;
+      _tree = t;
+      _treeAt = _t;
+      final away = rider.position - t.base;
+      final flat = away - t.up * away.dot(t.up);
+      _toward = flat.length2 > 1e-6
+          ? -flat.normalized()
+          : t.up.cross(vm.Vector3(0, 1, 0.3)).normalized();
+    }
+    final toward = _toward!;
+    final r = t.trunkRadius * t.scale;
+    final at = t.base - toward * (r + 0.42);
+    final up = at.normalized();
+    rider.position.setFrom(up * (game.flightWorld.surfaceRadius(up) + 0.12));
+    final f = toward - up * toward.dot(up);
+    rider.forward = f.normalized();
+    rider.speed = 0;
+    rider.mode = MotionMode.grounded;
+    // La vista hacia el tronco, a la altura del tajo.
+    final h = game.cameraHeading;
+    var want = toward - up * toward.dot(up);
+    if (h.length2 > 1e-8 && want.length2 > 1e-8) {
+      want = want.normalized();
+      final angle = math.atan2(h.cross(want).dot(up), h.dot(want));
+      final eyeH = TravelerBody.feetBelowCenter + TravelerBody.eyeAboveCenter();
+      final pitch = math.atan2(eyeH - t.hitHeight, r + 0.42);
+      game.look(angle / FollowCamera.sensitivity,
+          (pitch - game.lookPitch) / FollowCamera.sensitivity);
+    }
+    return _t - _treeAt > 0.6;
+  }
+}

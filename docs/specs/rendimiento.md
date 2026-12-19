@@ -857,3 +857,97 @@ Medido con `--foto-cueva` v3 (release, cuevas v3, partes finas de
   - no mandar bajo tierra lo de la superficie que no se ve.
   - Las partes finas se atribuyen con un cuadro de atraso: sirven para
     comparar, no como suma exacta.
+
+## 9. 60 FPS sostenidos tras una hora de juego (Borrador, 2026-12-18)
+
+### 9.1 El problema
+
+Medido por el dueño en release (obra-v3 77aef51):
+
+- Recién abierto, el prado con el martillo y una torre de 8 piezas
+  corre a 60 FPS, de día y de noche.
+- Tras un rato de juego, la misma escena cae a 29–30 FPS, con cuadros
+  de 53–68 ms.
+- A la hora, el proceso ocupa 3,9 GB privados (~2,8 al arrancar) y usa
+  ~1,6 núcleos.
+
+30 FPS justos es la sincronía vertical partida a la mitad: basta que
+el cuadro pase de 16,6 ms para que caiga a 33. No hace falta un
+derrumbe, solo que algo crezca un par de ms con el tiempo.
+
+**Meta:** 60 FPS firmes en calidad media-alta en una GTX 1060 con
+8 GB, también después de una hora, y una memoria con techo.
+
+### 9.2 Qué crece al jugar (lectura del código)
+
+Ninguna lista gigante se recorre cada cuadro. Casi todo lo que carga
+por distancia ya descarga, o tiene tope: parches, escenografía, pasto,
+fauna, peces, huellas, partículas, voces y 200 objetos sueltos. Lo que
+crece con lo que el jugador hizo es esto:
+
+1. **Troncos talados** (`WorldChanges.logs`). Solo se van si se
+   parten o se deshacen. `CampController` los recorre 3 veces por
+   cuadro (`_updateLogs`), a 120 Hz al empujarlos (`_shoveLogs`) y en
+   cada subpaso de la física (`_logPush`).
+2. **Estado de árboles, rocas y bayas** (`hits`, `felled`, `chipped`,
+   `berries`, `taken`, `planted`). El guardado salta lo ya curado o
+   rebrotado, pero en memoria queda. `_updateBerries` y
+   `PlantedTreesView` los recorren cada cuadro; `_scan`, hasta 10 veces
+   por segundo.
+3. **Un buffer de GPU nuevo por hachazo** (`TreeCutView._applyNotch`):
+   memoria que espera al GC (§7.2).
+4. **Las ops de picar** (`ops.placed`). Se recorren cada 0,5 s y se
+   serializan cada 10 s, junto con cachés que solo se vacían al cambiar
+   de planeta.
+5. **Las piezas de todas las bases**: se recorren cada cuadro
+   (`_syncView`, `_aimNow` con el martillo), aunque la base esté lejos.
+
+Ninguna de estas, sola, explica 16 ms: hay que medirlas antes de tocar.
+
+### 9.3 La prueba (`--prueba-rendimiento <carpeta> [--minutos N]`)
+
+- Arranca en el arenero (`--prueba`) y juega sola:
+  - **Fases de 40 s:** quieta, caminando en círculo, con el hacha, con
+    el pico y con el martillo. Con cada herramienta camina lento,
+    girando, y la usa: hacha cada 0,9 s, pico cada 0,5 s, martillo
+    cada 1,5 s.
+  - Cada vuelta suma 3 h al reloj, así pasa por el día y la noche.
+- **Cada 30 s anota en `prueba_rendimiento.txt`:**
+  - los FPS reales (entre vsyncs), el cuadro p95 y el peor;
+  - la memoria privada;
+  - las cachés de `MemLog`: nodos de la escena, draws, instancias, tick
+    y render promedio, troncos, talados, golpes, bayas, piezas, bases,
+    ops de picar y el pool.
+- **Falla (código 1) si:**
+  - el promedio, sin el primer minuto, baja de 58 FPS; o
+  - la memoria del último tercio supera en más de 150 MB a la del
+    tercio del medio (crece sin techo).
+- `ALAS_MEMLOG_SEG=30` hace lo mismo en una partida a mano.
+
+### 9.4 Qué se hace (dirección del dueño), por etapas medidas
+
+Cada etapa se mide con §9.3 antes y después. No se baja la calidad.
+Nada aparece ni desaparece de golpe: todo con fundido.
+
+1. **Limpieza.** El loot, los troncos y las piezas sueltas en el
+   suelo:
+   - se funden y se borran a los ~2 min sin que nadie los toque;
+   - liberan su memoria (nodos y buffers);
+   - el estado curado o rebrotado (§9.2 punto 2) se poda también en
+     memoria, no solo al guardar.
+2. **Culling.** No se dibuja ni se actualiza lo que no se ve o está
+   lejos:
+   - bases, piezas y troncos solo cerca (por celda, no recorriendo
+     todo);
+   - criaturas y efectos fuera de la vista, a ritmo bajo.
+3. **Chunks como Minecraft.** El mundo carga y descarga por trozos
+   alrededor del jugador:
+   - la distancia de dibujado (cantidad de chunks) es una opción;
+   - más allá, solo montañas y titanes, con niebla tipo BotW;
+   - lo de cada chunk (escenografía, recursos, construcciones,
+     criaturas) vive y muere con él.
+
+### 9.5 Medidas
+
+(Antes y después de cada etapa, con §9.3.)
+

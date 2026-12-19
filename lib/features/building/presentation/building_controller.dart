@@ -63,6 +63,7 @@ import 'building_view.dart';
 import 'stable_helpers.dart';
 import '../../../core/session/paused_features.dart';
 import '../../../core/input/held_keys.dart';
+import '../../../core/perf/mem_log.dart';
 
 part 'build_hammer.dart';
 part 'obra_probe_run.dart';
@@ -104,6 +105,9 @@ class BuildingController implements ChestHost {
       {BuildingStore? store})
       : _store = store ?? BuildingStore() {
     live = this;
+    // Lo que crece al jugar (`rendimiento.md` §9).
+    MemLog.size('bases', () => _state.bases.length);
+    MemLog.size('piezas', () => _state.pieces.length);
     game.onBuildFrame = _frame;
     final previousSpawn = game.spawnSpot;
     game.spawnSpot = () => _travelTo ?? previousSpawn?.call();

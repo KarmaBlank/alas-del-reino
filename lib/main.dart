@@ -14,6 +14,7 @@ import 'features/world/presentation/display_probe.dart';
 import 'features/flight/data/camera_settings_store.dart';
 import 'core/session/paused_features.dart';
 import 'core/session/test_mode.dart';
+import 'core/perf/mem_log.dart';
 import 'core/session/test_sandbox.dart';
 import 'features/inventory/presentation/recipe_photo.dart';
 import 'features/stations/presentation/tiers_photo.dart';
@@ -77,6 +78,7 @@ import 'features/trailer/presentation/trailer_capture.dart';
 import 'features/trailer/presentation/trailer_director.dart';
 import 'features/weather/presentation/leaf_drift_renderer.dart';
 import 'features/world/domain/render_quality.dart';
+import 'features/world/presentation/perf_probe.dart';
 import 'features/world/presentation/world_game.dart';
 import 'features/worlds/presentation/world_switch_probe.dart';
 import 'features/worlds/presentation/worlds.dart';
@@ -560,6 +562,18 @@ Future<void> main(List<String> args) async {
   final worldsProbe = args.indexOf('--prueba-mundos');
   if (worldsProbe >= 0 && worldsProbe + 1 < args.length) {
     WorldSwitchProbe.dir = args[worldsProbe + 1];
+    TestMode.on = true;
+  }
+  // `--prueba-rendimiento <carpeta> [--minutos N]`: juega sola y mide
+  // FPS y memoria cada 30 s (`rendimiento.md` §9.3).
+  final perf = args.indexOf('--prueba-rendimiento');
+  if (perf >= 0 && perf + 1 < args.length) {
+    PerfProbe.dir = args[perf + 1];
+    final min = args.indexOf('--minutos');
+    if (min >= 0 && min + 1 < args.length) {
+      PerfProbe.minutes = double.tryParse(args[min + 1]) ?? PerfProbe.minutes;
+    }
+    MemLog.enabled = true;
     TestMode.on = true;
   }
   // `--entrar`: sin la pantalla de inicio (pruebas con teclas reales).

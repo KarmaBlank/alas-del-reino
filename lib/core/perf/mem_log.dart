@@ -16,7 +16,9 @@ import 'dart:io';
 ///   - el tamaño de cada caché anotada con [size].
 /// - Sin la variable no hace nada: una comparación por llamada.
 abstract final class MemLog {
-  static final bool enabled = Platform.environment['ALAS_MEMLOG'] == '1';
+  /// Encendido con la variable, o por una prueba que lo necesita
+  /// (`--prueba-rendimiento`) antes de cargar el mundo.
+  static bool enabled = Platform.environment['ALAS_MEMLOG'] == '1';
 
   /// Mallas subidas por sitio: cuántas y bytes aproximados (72 B por
   /// vértice, el formato de `UnskinnedGeometry`, más 4 B por índice).
@@ -63,6 +65,8 @@ abstract final class MemLog {
 
   /// Las cachés anotadas. En la carga, alguna todavía no existe (un
   /// campo `late`): esa sale con «?» en vez de cortar la carga.
+  static String sizesLine() => _sizesLine();
+
   static String _sizesLine() => [
         for (final e in _sizes.entries)
           '${e.key}=${() {
@@ -85,6 +89,10 @@ abstract final class MemLog {
   static final double? _snapAt =
       double.tryParse(Platform.environment['ALAS_HEAPSNAP'] ?? '');
   static bool _snapDone = false;
+
+  /// Segundos entre líneas (`ALAS_MEMLOG_SEG`, 60 si no está).
+  static final double period =
+      double.tryParse(Platform.environment['ALAS_MEMLOG_SEG'] ?? '') ?? 60;
 
   static double _t = 0, _minuteAt = 0, _worst = 0;
   static int _frames = 0, _slow = 0;
@@ -119,7 +127,8 @@ abstract final class MemLog {
         _write('heapsnap fallo: $e');
       }
     }
-    if (_t - _minuteAt < 60) return;
+    if (_t - _minuteAt < period) return;
+    final span = _t - _minuteAt;
     _minuteAt = _t;
     String mb(int b) => (b / (1 << 20)).toStringAsFixed(1);
     final up = [
@@ -131,6 +140,7 @@ abstract final class MemLog {
         'privada=${mb(privateBytes())}MB '
         'rss=${mb(ProcessInfo.currentRss)}MB '
         'maxRss=${mb(ProcessInfo.maxRss)}MB '
+        'fps=${(_frames / span).toStringAsFixed(1)} '
         'cuadros=$_frames >50ms=$_slow peor=${(_worst * 1000).toStringAsFixed(0)}ms '
         '| subidas $up | cachés $sizes';
     _write(line);

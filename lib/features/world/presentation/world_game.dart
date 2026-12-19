@@ -1108,6 +1108,37 @@ class WorldGame {
     // §7.5).
     MemLog.size('pipelines',
         () => scene.renderStats.latest?.pipelineCacheSize ?? -1);
+    // Lo que crece al jugar (`rendimiento.md` §9): nodos de la escena y
+    // lo que dibujó el último cuadro.
+    MemLog.size('nodos', () {
+      var n = 0;
+      void walk(Node x) {
+        n++;
+        for (final c in x.children) {
+          walk(c);
+        }
+      }
+
+      walk(scene.root);
+      return n;
+    });
+    MemLog.size('draws', () => scene.renderStats.latest?.counters.draws ?? -1);
+    MemLog.size(
+        'enviados', () => scene.renderStats.latest?.counters.submitted ?? -1);
+    MemLog.size(
+        'descartados', () => scene.renderStats.latest?.counters.culled ?? -1);
+    MemLog.size('instancias',
+        () => scene.renderStats.latest?.counters.instances ?? -1);
+    // Promedios desde la línea anterior (ms ×10, enteros).
+    int avg(List<double> acc) {
+      final v = acc[1] == 0 ? 0 : (acc[0] / acc[1] * 10).round();
+      acc[0] = 0;
+      acc[1] = 0;
+      return v;
+    }
+
+    MemLog.size('tickMs10', () => avg(_memTick));
+    MemLog.size('renderMs10', () => avg(_memRender));
     MemLog.stage('shaders:antes');
     // De noche el sol no da sombra y eso pide otras variantes (el reflejo
     // del agua compilaba una al anochecer: tirón de ~320 ms en vuelo).
@@ -1786,6 +1817,14 @@ class WorldGame {
     _lap('resto');
     final ms = sw.elapsedMicroseconds / 1000;
     if (ms > _worstTick) _worstTick = ms;
+    if (MemLog.enabled) {
+      _memTick[0] += ms;
+      _memTick[1]++;
+      if (scene.renderStats.latest case final r?) {
+        _memRender[0] += r.cpuMicros / 1000;
+        _memRender[1]++;
+      }
+    }
     if (measureQuality case final q? when autopilot) {
       final m = _measure ??= PerfMeasurement(q, loadTimes: loadTimes);
       if ((_autoClock / 5).floor() != (_censusAt / 5).floor()) {
@@ -1907,6 +1946,9 @@ class WorldGame {
   Map<String, double> _prevLaps = {};
   final Map<String, double> _prevTickLaps = {};
   double _prevTickMs = 0;
+
+  /// Suma y cuenta del tick y del render para [MemLog].
+  final List<double> _memTick = [0, 0], _memRender = [0, 0];
   void _lap(String name) {
     final ms = _lapWatch.elapsedMicroseconds / 1000;
     _lapWatch.reset();

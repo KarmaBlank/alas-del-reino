@@ -72,6 +72,7 @@ import '../../interaction/domain/interact_target.dart';
 import '../../interaction/domain/point_grid.dart';
 import '../../interaction/presentation/target_outline.dart';
 import 'camp_view.dart';
+import '../../../core/perf/mem_log.dart';
 
 /// Lo que se mira para actuar (§5.1).
 class _Target {
@@ -199,6 +200,12 @@ class CampController implements InventoryUiModel {
   CampController(this.game, this.coop, {CampStore? store})
       : _store = store ?? CampStore() {
     live = this;
+    // Lo que crece al jugar (`rendimiento.md` §9).
+    MemLog.size('troncos', () => _world.logs.length);
+    MemLog.size('golpesArbol', () => _world.hits.length);
+    MemLog.size('talados', () => _world.felled.length);
+    MemLog.size('bayas', () => _world.berries.length);
+    MemLog.size('plantados', () => _world.planted.length);
     game
       ..onCampFrame = _frame
       ..spawnSpot = _spawnSpot;
