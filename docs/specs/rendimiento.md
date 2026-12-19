@@ -1025,3 +1025,71 @@ Cambia `recursos.md` §6, donde los sueltos no desaparecían.
     con el bot saltando a un árbol a hasta 250 u (carga de una zona
     nueva de golpe). Los del pico, falta ver si son cuevas.
 
+### 9.6.1 De qué son los tirones (2026-12-19)
+
+La prueba anota ahora cada cuadro de más de 250 ms en `tirones.txt`:
+- sus partes del tick y su render;
+- el reparto de Flutter: build (hilo de la UI), raster y espera.
+
+En dos corridas de 16 min, los 6 tirones (0,6–1,9 s) son iguales:
+
+- tick 18–64 ms, render 11–16 ms, raster 1–5 ms, 0 pipelines nuevos;
+- el resto, 0,5–1,8 s, es **espera**: el hilo de Dart estuvo ocupado
+  fuera del cuadro (otra tarea de la cola de eventos o el GC).
+- Todos caen en la fase del hacha, justo después de que el bot salta a
+  un árbol a hasta 250 u. Los «del pico» de §9.6 eran el final de esa
+  misma ventana.
+
+No son la tala, el dibujo ni la GPU: es lo que llega al cambiar de zona
+(resultados de los isolates que se procesan al volver, o el GC con
+~3 GB). Montado y rápido le puede pasar al jugador. Lo siguiente es
+medir cada respuesta de isolate que vuelve y cada pausa del GC.
+
+Además: en 16 min la memoria todavía sube (FALLA el tope de 150 MB). En
+45 min se aplana desde el min 15. La prueba de memoria necesita 30 min
+o más.
+
+### 9.7 Etapa 2: el culling (diseño, Borrador 2026-12-18)
+
+Pedido del dueño: no dibujar ni actualizar lo que no se ve o está
+lejos. Lo que ya hay:
+
+- La escena descarta lo que cae fuera de la vista (frustum):
+  ~1100 descartados por cuadro.
+- Las obras pasan a una malla fundida lejos (60/70 u con margen).
+- Escenografía, pasto y fauna cargan y descargan por distancia.
+
+Lo que falta lo dice el censo de la prueba (`censo.txt` cada 30 s:
+mallas, en la vista y con sombra por rama de la escena). Diseño, por
+partes medidas:
+
+1. **Un radio por tipo, con margen y fundido.** Cada rama de la escena
+   (aldeas, santuarios, plumas, casas, puntos de interés, criaturas,
+   troncos y sueltos) tiene:
+   - un radio de dibujo y otro, más corto, de sombra;
+   - margen para no alternar (como las obras: entra a 60, sale a 70);
+   - fundido de escala de 0,4 s al entrar y al salir (§9.6). Nada
+     aparece ni desaparece de golpe.
+2. **La distancia de dibujado es una opción** (Esc → Gráficos, como el
+   límite de FPS): Corta, Media o Larga multiplican los radios por 0,7,
+   1 o 1,4. Más allá, solo montañas y titanes, con la niebla tipo BotW
+   (punto 3, chunks).
+3. **Actualizar solo cerca.** Lo que se mueve o se anima lejos o fuera
+   de la vista va a ritmo bajo o se congela:
+   - criaturas, aldeanos y partículas a 1/4 del ritmo pasado el radio de
+     dibujo;
+   - nada fuera del radio.
+   - La física no: sigue a paso fijo (`alas-del-reino-fisica-paso-fijo`).
+4. **Recorrer por celdas, no todo.** Troncos, sueltos, bases y piezas
+   se buscan en una grilla de celdas de 32 u alrededor del jugador. Hoy
+   `_updateLogs`, `_shoveLogs`, `_logPush`, `_syncView` y `_aimNow`
+   recorren todo (§9.2).
+5. **Bajo tierra**, lo de la superficie que no se ve no se manda:
+   - casas, aldeas, santuarios, plumas y escenografía, ~100 draws
+     (`cuevas_v3.md` §6.1);
+   - con el mismo fundido al entrar y salir de la cueva.
+
+Cada parte se mide con §9.3 (draws, render, tick y FPS) antes y
+después, y se queda solo si baja algo medido sin cambiar lo que se ve
+de cerca.
+

@@ -1803,6 +1803,13 @@ class WorldGame {
   /// Un paso de simulación; lo llama la vista en cada cuadro.
   void tick(double dt, FlightInput input) {
     _countFrame(dt);
+    final hitch = hitchLog;
+    if (hitch != null) {
+      // Las partes finas del picado y las cuevas (`SubLaps`) también.
+      SubLaps.sink ??=
+          (name, ms) => _frameLaps[name] = (_frameLaps[name] ?? 0) + ms;
+      if (dt > 0.25) _logHitch(hitch, dt);
+    }
     if (_config == null) return;
     final sw = Stopwatch()..start(); // TEMPORAL
     _lapWatch..reset()..start();
@@ -1887,6 +1894,12 @@ class WorldGame {
       ..clear()
       ..addAll(_frameLaps)
       ..['tick'] = ms;
+    if (hitchLog != null) {
+      _hitchPrev
+        ..clear()
+        ..addAll(_frameLaps);
+      _hitchPrevTick = ms;
+    }
     if (scene.renderStats.latest case final r?) {
       lastLaps['render'] = r.cpuMicros / 1000;
       lastLaps['#builds'] = r.counters.pipelineBuilds.toDouble();
@@ -1898,12 +1911,37 @@ class WorldGame {
   /// Las partes del último cuadro (ms; ver [lastLaps] arriba).
   final Map<String, double> lastLaps = {};
 
+  /// `--prueba-rendimiento` (`rendimiento.md` §9.3): cada cuadro de más
+  /// de 250 ms, una línea con lo que lo llenó (el tick anterior por
+  /// partes, su render, los pipelines que compiló y lo de fuera).
+  static void Function(String line)? hitchLog;
+  final Map<String, double> _hitchPrev = {};
+  double _hitchPrevTick = 0;
+
+  void _logHitch(void Function(String line) out, double dt) {
+    final r = scene.renderStats.latest;
+    final render = (r?.cpuMicros ?? 0) / 1000;
+    final parts = _hitchPrev.entries
+        .where((e) => !e.key.startsWith('#') && e.value >= 1)
+        .toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    out('cuadro=${(dt * 1000).round()}ms '
+        'tick=${_hitchPrevTick.toStringAsFixed(0)} '
+        'render=${render.toStringAsFixed(0)} '
+        'pipelines=${r?.counters.pipelineBuilds ?? 0} '
+        'fuera=${(dt * 1000 - _hitchPrevTick - render).toStringAsFixed(0)} | '
+        '${parts.take(12).map((e) => '${e.key}=${e.value.toStringAsFixed(0)}').join(' ')}');
+  }
+
   double _worstTick = 0; // TEMPORAL
   double _censusAt = 0;
   int _pacedSeen = 0;
 
   /// Mallas visibles por rama de la escena (para `--medir`): cuántas,
   /// cuántas dan sombra y cuántas instancias.
+  /// Lo mismo que [_census], para `--prueba-rendimiento` (§9.3).
+  Map<String, Map<String, int>> census() => _census();
+
   Map<String, Map<String, int>> _census() {
     final out = <String, Map<String, int>>{};
     final cam = scene.camera;

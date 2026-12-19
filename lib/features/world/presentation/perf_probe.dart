@@ -75,11 +75,31 @@ abstract final class PerfProbe {
     // Que se acomode antes de jugar.
     await Future<void>.delayed(const Duration(seconds: 10));
     game.scriptInput = (dt) => _input(game, dt);
+    // Los tirones, con sus partes, a `tirones.txt`.
+    final hitches = File('$dir${_sep}tirones.txt');
+    final clock = Stopwatch()..start();
+    WorldGame.hitchLog = (line) {
+      try {
+        hitches.writeAsStringSync(
+            't=${(clock.elapsedMilliseconds / 60000).toStringAsFixed(2)}min '
+            'fase=${_phases[math.max(0, _phase) % _phases.length]} $line\n',
+            mode: FileMode.append);
+      } catch (_) {}
+    };
 
     final stamps = <int>[];
     void onTimings(List<FrameTiming> t) {
       for (final f in t) {
         stamps.add(f.timestampInMicroseconds(FramePhase.vsyncStart));
+        // Un cuadro lento según Flutter: cuánto fue del hilo de la UI
+        // (build: el tick, el render de flutter_scene y lo de Dart) y
+        // cuánto del de raster (el driver GL, las subidas a la GPU).
+        if (f.totalSpan.inMilliseconds > 250) {
+          WorldGame.hitchLog?.call('flutter total=${f.totalSpan.inMilliseconds}ms '
+              'build=${f.buildDuration.inMilliseconds} '
+              'raster=${f.rasterDuration.inMilliseconds} '
+              'espera=${f.vsyncOverhead.inMilliseconds}');
+        }
       }
     }
 
@@ -100,6 +120,18 @@ abstract final class PerfProbe {
       final worst = gaps.isEmpty ? 0 : gaps.last;
       final mb = MemLog.privateBytes() >> 20;
       windows.add((fps, mb));
+      // Qué se dibuja, por rama de la escena: mallas, en la vista, con
+      // sombra e instancias (para el culling, §9.7).
+      try {
+        final c = game.census().entries.toList()
+          ..sort((a, b) =>
+              (b.value['mallas'] ?? 0).compareTo(a.value['mallas'] ?? 0));
+        File('$dir${_sep}censo.txt').writeAsStringSync(
+            't=${(watch.elapsedMilliseconds / 60000).toStringAsFixed(1)}min '
+            'fase=${_phases[math.max(0, _phase) % _phases.length]} '
+            '${c.map((e) => '${e.key}:${e.value['mallas'] ?? 0}/${e.value['vista'] ?? 0}/${e.value['sombra'] ?? 0}').join(' ')}\n',
+            mode: FileMode.append);
+      } catch (_) {}
       _line('t=${(watch.elapsedMilliseconds / 60000).toStringAsFixed(1)}min '
           'fase=${_phases[math.max(0, _phase) % _phases.length]} '
           'hora=${game.hour.value.toStringAsFixed(1)} '
