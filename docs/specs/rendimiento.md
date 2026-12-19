@@ -1009,6 +1009,19 @@ Cambia `recursos.md` §6, donde los sueltos no desaparecían.
   No cambia lo que se ve ni lo que se guarda, así que no necesita
   cambio del anfitrión. Así `_updateBerries`, `PlantedTreesView` y
   `_scan` (§9.2) dejan de recorrer lo viejo.
-- **Medida:** §9.3 de 45 min antes y después; memoria y el tirón de
-  1,4 s al talar (§9.5).
+- **Medida** (§9.3, 45 min, el mismo guion: 92 árboles, 63–64 piezas):
+
+  | | Antes | Después |
+  |---|---|---|
+  | Troncos en el mundo | crecen hasta 92 | 0–10 |
+  | Memoria media, min 15–45 | 3335 MB | 3310 MB |
+  | FPS promedio | 59,3 | 59,1 |
+  | Tirones > 0,9 s | 4 | 3 |
+
+  - Lo que se va está bien. La memoria casi no baja (−25 MB, dentro del
+    ruido): los troncos no eran lo que pesa.
+  - Los tirones caen en los mismos momentos en las dos corridas (min 5
+    y 12 con el hacha, 12,5 y 15,5 con el pico; 0,9–1,8 s). Coinciden
+    con el bot saltando a un árbol a hasta 250 u (carga de una zona
+    nueva de golpe). Los del pico, falta ver si son cuevas.
 
