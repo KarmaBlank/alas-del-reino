@@ -4,10 +4,13 @@ import 'dart:math' as math;
 import 'dart:ui' show FramePhase, FrameTiming;
 
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../../core/perf/mem_log.dart';
 import '../../building/domain/build_materials.dart';
+import '../../building/domain/pieces.dart';
+import '../../building/presentation/building_controller.dart';
 import '../../camp/presentation/camp_controller.dart';
 import '../../digging/domain/dig_materials.dart';
 import '../../flight/domain/flight_input.dart';
@@ -178,15 +181,36 @@ abstract final class PerfProbe {
     if (name == 'hacha' && camp != null) {
       if (!_chopTree(game, camp)) return const FlightInput();
     }
-    if (name == 'pico' && game.lookPitch < 0.6) {
-      // El pico, mirando al suelo de delante (positivo: hacia abajo).
-      game.look(0, (0.7 - game.lookPitch) / FollowCamera.sensitivity);
+    if ((name == 'pico' || name == 'martillo') && game.lookPitch < 0.5) {
+      // El pico y el martillo, mirando al suelo de delante (positivo:
+      // hacia abajo).
+      game.look(0, (0.6 - game.lookPitch) / FollowCamera.sensitivity);
     }
     if (every > 0 && _t - _useAt >= every) {
       _useAt = _t;
-      camp?.use();
-      // Soltar al cuadro siguiente (el clic, no mantenido).
-      scheduleMicrotask(() => camp?.useUp());
+      if (name == 'martillo') {
+        // El clic del martillo lo toma la obra: coloca la pieza que mira
+        // (un piso por clic, mientras alcancen los materiales).
+        final b = BuildingController.live;
+        if (b != null) {
+          // Primera mitad de la fase, pisos; después paredes, y a cada
+          // pared que mira le abre un hueco con X (`construccion_v3.md`
+          // §5), como hace el dueño.
+          final half = (_t % phaseSec) > phaseSec / 2;
+          final want = Pieces.all.indexWhere(
+              (d) => d.id == (half ? Pieces.pared : Pieces.suelo));
+          if (want >= 0) b.selected.value = want;
+          b.primary();
+          scheduleMicrotask(b.release);
+          if (half) {
+            b.hammerKey(LogicalKeyboardKey.keyX, shift: false, ctrl: false);
+          }
+        }
+      } else {
+        camp?.use();
+        // Soltar al cuadro siguiente (el clic, no mantenido).
+        scheduleMicrotask(() => camp?.useUp());
+      }
     }
     return switch (name) {
       'quieto' || 'hacha' => const FlightInput(),
@@ -208,7 +232,9 @@ abstract final class PerfProbe {
       t = _tree = null;
     }
     if (t == null || _t - _treeAt > 30) {
-      t = camp.nearestTree(rider.position, 80, beyond: 0.5);
+      // Cada vez más lejos: el prado se queda sin árboles.
+      t = camp.nearestTree(rider.position, 80, beyond: 0.5) ??
+          camp.nearestTree(rider.position, 250, beyond: 0.5);
       if (t == null) return false;
       _tree = t;
       _treeAt = _t;

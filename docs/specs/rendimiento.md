@@ -949,5 +949,25 @@ Nada aparece ni desaparece de golpe: todo con fundido.
 
 ### 9.5 Medidas
 
-(Antes y después de cada etapa, con §9.3.)
+Todas en esta PC (RTX 5070 12 GB), release, con los ajustes del dueño
+(el arenero copia `ajustes.json`: calidad alta, FOV 100, herramientas
+dev).
+
+| Corrida | Qué hizo el bot | FPS prom. | p95 | Memoria privada |
+|---|---|---|---|---|
+| 12 min, obra-v3 9a0309c | casi nada (1 hachazo, 0 piezas) | 59,7 | 16,7 ms | 2335 → 2586 MB |
+| 30 min, obra-v3 681eb54 | 10 árboles, pico, martillo sin piezas | 59,8 | 16,7 ms | 2,70–2,81 GB, plana |
+| 45 min, obra-v3 681eb54 | 92 árboles (hasta 250 u), 63 piezas con huecos X, pico, día y noche | 59,3 | 16,7 ms | 2,47 → 3,3–3,5 GB desde el min 15 |
+
+- En ninguna cae a 30 FPS. Tick 3–5 ms y render 7–11 ms sin tendencia;
+  las ventanas peores (54–57 FPS) son al talar o picar, y un tirón de
+  1,4 s talando (min 12).
+- La memoria sube ~10 MB por árbol talado (troncos, tocón, muescas) y se
+  estabiliza: lo mismo que vio el dueño (3,9 GB a la hora), sin bajar
+  los FPS en esta PC.
+- Falta: cámara libre (B), entrar a cuevas, criaturas y monturas, y la
+  partida real del dueño con `ALAS_MEMLOG_SEG=30`.
+- Prueba: `--prueba --entrar --prueba-rendimiento <carpeta> --minutos N`;
+  el bot tala parado delante del árbol, pone pisos y paredes con el
+  martillo (abre huecos con X) y pica mirando al suelo.
 
