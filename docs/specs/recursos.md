@@ -1220,6 +1220,10 @@ tiene su física (`resources/domain/drop_fall.dart`, paso fijo de 1/120):
   (`floorRadius`, con lo picado en voxels), en la misma dirección. Pasaba
   con la copa de un árbol que cae hacia la ladera: el botín nacía hasta
   1,3 u bajo tierra. Lo de arriba del suelo no se baja: cae al dibujarse.
+- **El botín de la copa nace apoyado** (2026-12-18): las hojas, palos,
+  resina y semillas del árbol que cae se ponen a 0,05 u del suelo real
+  donde cae la copa, también si quedaban en el aire. En una ladera que
+  baja, o con el abedul, nacían a 2,1–2,3 u y caían.
   `WorldAuthority.onFloor`.
 
 ### 6.2 Recoger siempre al pasar por encima (2026-12-09, pedido del dueño)
