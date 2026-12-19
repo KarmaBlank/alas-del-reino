@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:vector_math/vector_math.dart';
 
+import '../../../core/workers/worker_pool.dart';
 import '../../planet/domain/terrain_lod.dart';
 import '../../planet/domain/terrain_sampler.dart';
 import '../../scenery/data/plant_generator.dart';
@@ -85,7 +85,7 @@ class SceneryTreeSource implements ResourceNodeSource {
       ...PracticeSite.keepoutsOf(sampler),
       ...SceneryClearings.all,
     ];
-    unawaited(compute(
+    unawaited(WorkerPool.shared.run(
             _buildPatch, (sampler: sampler, key: key, keepouts: keepouts))
         .then((list) {
       _pending.remove(key);

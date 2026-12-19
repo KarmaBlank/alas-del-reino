@@ -16,6 +16,7 @@ import 'core/session/paused_features.dart';
 import 'core/session/test_mode.dart';
 import 'core/perf/mem_log.dart';
 import 'core/perf/slow_zone.dart';
+import 'core/workers/worker_pool.dart';
 import 'core/session/test_sandbox.dart';
 import 'features/inventory/presentation/recipe_photo.dart';
 import 'features/stations/presentation/tiers_photo.dart';
@@ -771,6 +772,10 @@ Future<void> _main(List<String> args) async {
   // Pantalla completa, ventana o maximizada (`ui.md` §13.3): la primera
   // vez, pantalla completa; `--prueba` y las fotos, en ventana.
   WidgetsFlutterBinding.ensureInitialized();
+  // Los trabajadores se crean ya, en la carga: crearlos en pleno juego
+  // congela la UI (`rendimiento.md` §9.6.2).
+  unawaited(WorkerPool.shared.start());
+  unawaited(WorkerPool.heavy.start());
   DisplayController.live = DisplayController(
     load: CameraSettingsStore.loadDisplay,
     save: CameraSettingsStore.saveDisplay,

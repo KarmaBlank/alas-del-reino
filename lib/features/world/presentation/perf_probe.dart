@@ -10,6 +10,7 @@ import 'package:vector_math/vector_math.dart' as vm;
 import '../../../core/perf/mem_log.dart';
 import '../../../core/perf/stall_watch.dart';
 import '../../../core/perf/vm_probe.dart';
+import '../../../core/workers/worker_pool.dart';
 import '../../building/domain/build_materials.dart';
 import '../../building/domain/pieces.dart';
 import '../../building/presentation/building_controller.dart';
@@ -84,6 +85,13 @@ abstract final class PerfProbe {
     // 4 s (pasa a la generación vieja) y después se suelta. Solo los
     // junta un GC de la generación vieja: su finalizador dice cuándo.
     unawaited(VmProbe.start(dir!));
+    // Cola de cada pool (acumulado): trabajos que esperaron más de 250 ms
+    // y la peor espera. Si suben, los trozos cercanos tardan en salir
+    // (`rendimiento.md` §9.6.2).
+    MemLog.size('colaTrozos250', () => WorkerPool.shared.waitsOver250);
+    MemLog.size('colaTrozosPeorMs', () => WorkerPool.shared.maxWaitMs);
+    MemLog.size('colaLenta250', () => WorkerPool.heavy.waitsOver250);
+    MemLog.size('colaLentaPeorMs', () => WorkerPool.heavy.maxWaitMs);
     unawaited(StallWatch.start('$dir${_sep}parado.txt'));
     final gcFile = File('$dir${_sep}gc.txt');
     var gcLast = -1.0;
@@ -130,6 +138,12 @@ abstract final class PerfProbe {
       }
       beatLast = now;
     });
+    // Acumulados desde el inicio (memlog.txt también lee estas cifras:
+    // si se reiniciaran al leerlas, cada archivo vería la mitad).
+    var slowBuild = 0, slowRaster = 0, slowWait = 0;
+    MemLog.size('lentosUI', () => slowBuild);
+    MemLog.size('lentosRaster', () => slowRaster);
+    MemLog.size('lentosEspera', () => slowWait);
     FrameTiming? prevTiming;
     final stamps = <int>[];
     void onTimings(List<FrameTiming> t) {
@@ -145,6 +159,10 @@ abstract final class PerfProbe {
               'rasterAnterior=${pf.rasterDuration.inMilliseconds}');
         }
         stamps.add(f.timestampInMicroseconds(FramePhase.vsyncStart));
+        // Cuadros que pasan de 16 ms, por la fase culpable (§9.6.2).
+        if (f.buildDuration.inMicroseconds > 16000) slowBuild++;
+        if (f.rasterDuration.inMicroseconds > 16000) slowRaster++;
+        if (f.vsyncOverhead.inMicroseconds > 16000) slowWait++;
         // Un cuadro lento según Flutter: cuánto fue del hilo de la UI
         // (build: el tick, el render de flutter_scene y lo de Dart) y
         // cuánto del de raster (el driver GL, las subidas a la GPU).
