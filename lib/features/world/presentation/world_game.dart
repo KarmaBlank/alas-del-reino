@@ -711,6 +711,11 @@ class WorldGame {
   /// Hacia el sol (unitario; de noche, la luna va del otro lado).
   vm.Vector3 get sunDirection => _sky.sunDirection;
 
+  /// Cuánto oscurece la sombra del titán del cielo donde está la cámara
+  /// (0 a 1; lo pone el controlador de titanes, `colosales.md` §12.3):
+  /// apaga los rayos de sol del aire.
+  double titanShade = 0;
+
   /// Densidad de nube donde está la cámara, 0..1 (el ambiente la usa
   /// para apagar el viento, `audio.md` §9.1).
   double get cloudInside => _cloudInside;
@@ -848,6 +853,7 @@ class WorldGame {
     PlanetLeafWorld.current = null;
     CloudRenderer.titanShadow = null;
     TitanGroundShadow.clear();
+    titanShade = 0;
   }
 
   /// Ya se soltó: la carga que siga en vuelo no arma nada más.
@@ -2608,6 +2614,7 @@ class WorldGame {
       moonGlow: _sky.moonGlow,
     );
     clouds.shaftScale = _weather?.shaftScale ?? 1;
+    clouds.titanShade = titanShade;
     // Densidad donde está la cámara.
     _cloudInside = mode.value == ViewMode.flight
         ? math.max(field.density(_cameraPosition, _time),
@@ -3104,7 +3111,10 @@ class WorldGame {
     final rays = scene.godRays;
     // Bajo el agua, rayos turquesa desde la superficie, que se apagan
     // hacia lo hondo (`water.md` §6.2).
-    final raysIntensity = (0.35 + 0.25 * golden) * sunUp +
+    // En la sombra de un titán del cielo, el aire no está al sol (el
+    // cuerpo no va en el mapa de sombras; `colosales.md` §12.3).
+    final raysIntensity = (0.35 + 0.25 * golden) * sunUp *
+            (1 - 0.9 * titanShade) +
         UnderwaterLook.raysAt(_underDepth) * under * _smooth01((day - 0.1) / 0.2);
     if (_differs(rays.intensity, raysIntensity)) rays.intensity = raysIntensity;
     final raysColor = _sky.sunColor * (1 - under) +

@@ -722,10 +722,26 @@ encima y se guían.
     aletas ni escalones.
   - `--sombra-titan-vieja`: como antes (sombra del motor y sin la de los
     materiales), para comparar.
-  - **Lenta y sin temblar**: va justo debajo del cuerpo (no proyectada
-    por el sol) y su centro y su rumbo siguen al titán con un retardo
-    suave de ~2 s: nada del aleteo ni del vaivén, y al girar rota
-    despacio. Si el titán salta lejos (prueba, F11), se pone de una.
+  - **Lenta y sin temblar**: su centro y su rumbo siguen al titán con
+    un retardo suave de ~2 s: nada del aleteo ni del vaivén, y al girar
+    rota despacio. Si el titán salta lejos (prueba, F11), se pone de una.
+  - **Proyectada por el sol** (dueño, 2026-12-18: «el titán no genera
+    sombra… es translúcido, deja pasar el sol»): antes iba justo debajo
+    del cuerpo. Con el sol a 50° y el cuerpo a ~450 u, la mancha caía
+    ~380 u más allá de donde estaba la sombra de verdad: quien veía el sol
+    detrás del titán estaba al sol, con el pasto encendido. Ahora el
+    centro es donde el rayo del sol que pasa por el centro del cuerpo toca
+    el suelo (`TitanSunShadow.groundPoint`). El corrimiento se topa en 4 ×
+    el alto del cuerpo sobre el suelo, y con el sol a menos de ~3° la
+    mancha se funde (de noche no hay sol que tapar).
+  - **Tapa el sol en el aire**: estando en su sombra, los rayos de sol en
+    el aire (los del motor, `godRays`, y los de entre las nubes,
+    `SunShaftPass`) bajan con lo que oscurece la mancha donde está la
+    cámara (hasta 90 %). El cuerpo no está en el mapa de sombras del
+    motor, así que sin esto el aire entre el viajero y el titán quedaba
+    iluminado y su resplandor hacia el sol se veía encima del cuerpo,
+    como si lo atravesara. El disco del sol no cambia: ya lo tapa la
+    profundidad del cuerpo.
   - **El cuerpo no proyecta la sombra del motor** en los del cielo
     (dueño, v0.4.0: «la sombra del titán se mueve demasiado… no está
     bien»): a 450 u sobre el suelo, la del mapa de sombras salía como una

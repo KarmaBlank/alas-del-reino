@@ -9,6 +9,7 @@ import '../../../app/render_layers.dart';
 import '../../mount/data/mesh_arrays.dart';
 import '../../sky/presentation/cloud_shadow_params.dart';
 import '../data/colossus_mesh.dart';
+import '../domain/titan_sun_shadow.dart';
 
 /// La tortuga colosal dibujada (`colosales.md` §7.2): dos mallas con
 /// *skinning* sobre las mismas 12 articulaciones (cerca, con sombra;
@@ -71,19 +72,24 @@ class ColossusView {
 
   /// La sombra del de cielo en el suelo (§12.3), que dibujan el terreno,
   /// el pasto, las piedras y los árboles con la de las nubes
-  /// ([TitanGroundShadow]): bajo [at] (dirección del centro del cuerpo),
-  /// de [radius] u, alargada por el rumbo [forward]. Sigue a [at] y
-  /// [forward] con un retardo suave y se funde de lejos con la distancia
-  /// de [camera] al suelo bajo él ([surface]: radio en una dirección).
-  void groundShadow(
+  /// ([TitanGroundShadow]): donde el sol [sun] proyecta el centro del
+  /// cuerpo [body] (`TitanSunShadow.groundPoint`), de [radius] u, alargada
+  /// por el rumbo [forward]. Sigue a su lugar y a [forward] con un retardo
+  /// suave y se funde de lejos con la distancia de [camera] al suelo bajo
+  /// ella ([surface]: radio en una dirección) y con el sol bajo.
+  /// Devuelve cuánto oscurece donde está [camera] (0 a 1).
+  double groundShadow(
     double dt,
-    vm.Vector3 at,
+    vm.Vector3 body,
+    vm.Vector3 sun,
     vm.Vector3 forward,
     double radius,
     vm.Vector3 camera,
     double Function(vm.Vector3 dir) surface,
   ) {
-    final target = at.normalized();
+    final target = TitanSunShadow.groundPoint(body, sun, surface);
+    final sunUp =
+        TitanSunShadow.sunFade(sun.normalized().dot(body.normalized()));
     var up = _shadowUp;
     var fw = _shadowFwd;
     // La primera vez o tras un salto (más de ~60 u): de una.
@@ -102,8 +108,9 @@ class ColossusView {
         ((d - shadowFadeIn) / (farOut - shadowFadeIn)).clamp(0.0, 1.0);
     final a = 1 - t * t * (3 - 2 * t);
     final f = (fw - up * fw.dot(up))..normalize();
-    TitanGroundShadow.set(
-        up, radius, f, oldSkyShadow ? 0 : shadowStrength * a);
+    final strength = oldSkyShadow ? 0.0 : shadowStrength * a * sunUp;
+    TitanGroundShadow.set(up, radius, f, strength);
+    return TitanSunShadow.amount(camera, up, radius, f, strength);
   }
 
   /// Distancias del fundido (§7.2): cerca ↔ lejos, y lejos ↔ nada (antes

@@ -380,9 +380,12 @@ class ColossusController {
       }
     }
     if (shadowOf case final l?) {
-      l.view.groundShadow(
+      // Proyectada por el sol; lo que tapa en la cámara apaga los rayos
+      // de sol del aire (§12.3).
+      game.titanShade = l.view.groundShadow(
         dt,
-        l.walker.direction,
+        l.walker.center,
+        game.sunDirection,
         l.walker.heading,
         (l.kind.shellW + 150) * l.kind.scale * 1.2,
         camera,
@@ -390,6 +393,7 @@ class ColossusController {
       );
     } else {
       TitanGroundShadow.clear();
+      game.titanShade = 0;
     }
     _cloudShadow(camera);
     _hearRumors(me);
