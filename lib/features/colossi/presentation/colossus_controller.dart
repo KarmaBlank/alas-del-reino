@@ -1368,6 +1368,11 @@ class ColossusController {
         _photoNote('  sol a ${(math.asin(e.clamp(-1.0, 1.0)) * 180 / math.pi).toStringAsFixed(0)}° '
             'sobre el titán, centro ${(c.length - _shadowGround(c.normalized())).toStringAsFixed(0)} u '
             'sobre el suelo, sombra en cámara ${game.titanShade.toStringAsFixed(2)}');
+        final (sc, sr, ss) = pl.view.shadowNow ?? (vm.Vector3(0, 1, 0), 0.0, 0.0);
+        final eye = game.cameraPosition;
+        _photoNote('  mancha: radio ${sr.toStringAsFixed(0)} u, fuerza ${ss.toStringAsFixed(2)}, '
+            'a ${(sc * _shadowGround(sc)).distanceTo(eye).toStringAsFixed(0)} u de la cámara, '
+            'viajero a ${(sc * _shadowGround(sc)).distanceTo(game.localState.active.position).toStringAsFixed(0)} u');
       }
       _photoWrite(_photos[_photo].$1);
     } else if (t > 7) {
@@ -1578,8 +1583,22 @@ class ColossusController {
       // De día donde está el titán (las del planeta, §7).
       if (planetPhotos) game.setHour(11);
     }
-    // Media mañana: el sol a media altura, detrás del titán (§12.7).
-    if (sunPhotos) game.setHour(9.5);
+    // Media mañana: el sol a media altura, detrás del titán (§12.7). El
+    // viajero va a pie a su sombra: lo lejano del viajero es la malla
+    // lejana del suelo, que no dibuja la sombra del titán.
+    if (sunPhotos) {
+      final c = w.center;
+      final under = c.normalized();
+      _jumpSpot = (under * _shadowGround(under), c.clone());
+      game.respawn();
+      _jumpSpot = null;
+      game.setHour(9.5);
+      final ground = TitanSunShadow.groundPoint(c, game.sunDirection, _shadowGround);
+      _jumpSpot = (ground * _shadowGround(ground), c.clone());
+      game.respawn();
+      _jumpSpot = null;
+      game.setHour(9.5);
+    }
   }
 
   /// La cámara libre de las vistas de afuera (cada cuadro: el titán
@@ -1700,12 +1719,12 @@ class ColossusController {
         }
         game.followOverride(eye, (c - eye)..normalize(), 1);
       case 'sombrasol':
-        // La sombra proyectada por el sol, desde 150 u de alto y 500 u de
-        // costado.
+        // La sombra proyectada por el sol, de cerca: desde 220 u de alto y
+        // 380 u de costado (bajo el cuerpo), mirándola.
         final ground = TitanSunShadow.groundPoint(c, game.sunDirection, _shadowGround);
         final at = ground * _shadowGround(ground);
-        final g = (ground - w.right * (500 / _radius))..normalize();
-        final eye = g * (_shadowGround(g) + 150);
+        final g = (ground - w.right * (380 / _radius))..normalize();
+        final eye = g * (_shadowGround(g) + 220);
         game.followOverride(eye, (at - eye)..normalize(), 1);
       case 'sombra':
         // A 120 u del suelo, a 420 u de la sombra, mirándola.

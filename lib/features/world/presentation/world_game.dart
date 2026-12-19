@@ -716,6 +716,19 @@ class WorldGame {
   /// apaga los rayos de sol del aire.
   double titanShade = 0;
 
+  /// Etapas de la neblina a la sombra de un titán (`colosales.md` §12.3),
+  /// para fotos lado a lado con `--neblina-titan N`: 0 como antes; 1 sin
+  /// brillo del sol en la neblina; 2 además sin rayos del motor; 3 además
+  /// la neblina más oscura; 4 además sin destello y con menos resplandor;
+  /// 5 además sin el color del cielo en la neblina. El juego usa la última.
+  static int titanHazeStage = 5;
+
+  /// Lo que baja el resplandor (bloom) a la sombra de un titán (etapa 4).
+  static const titanBloomCut = 0.6;
+
+  /// Lo que oscurece la sombra de un titán el color de la neblina (etapa 3).
+  static const titanHazeDark = 0.35;
+
   /// Densidad de nube donde está la cámara, 0..1 (el ambiente la usa
   /// para apagar el viento, `audio.md` §9.1).
   double get cloudInside => _cloudInside;
@@ -2614,7 +2627,7 @@ class WorldGame {
       moonGlow: _sky.moonGlow,
     );
     clouds.shaftScale = _weather?.shaftScale ?? 1;
-    clouds.titanShade = titanShade;
+    clouds.titanShade = titanShade * (titanHazeStage >= 2 ? 1.0 : 0.9);
     // Densidad donde está la cámara.
     _cloudInside = mode.value == ViewMode.flight
         ? math.max(field.density(_cameraPosition, _time),
@@ -3102,9 +3115,16 @@ class WorldGame {
     }
     // En la cueva, menos resplandor: los halos de los hongos se sumaban
     // en un velo lechoso.
-    final bloom = (0.35 + 0.15 * golden) * (1 - 0.45 * _deep);
+    // A la sombra de un titán el sol está tapado: sin destello y con
+    // menos resplandor (si no, el aro de cielo brillante alrededor del
+    // cuerpo se corría hacia el medio y dejaba una mancha de luz donde
+    // está el sol; `colosales.md` §12.3).
+    final glare = titanHazeStage >= 4 ? titanShade : 0.0;
+    final bloom = (0.35 + 0.15 * golden) *
+        (1 - 0.45 * _deep) *
+        (1 - titanBloomCut * glare);
     if (_differs(post.bloom.intensity, bloom)) post.bloom.intensity = bloom;
-    final flare = 0.18 * sunUp;
+    final flare = 0.18 * sunUp * (1 - glare);
     if (_differs(post.bloom.lensFlare.intensity, flare)) {
       post.bloom.lensFlare.intensity = flare;
     }
@@ -3114,7 +3134,7 @@ class WorldGame {
     // En la sombra de un titán del cielo, el aire no está al sol (el
     // cuerpo no va en el mapa de sombras; `colosales.md` §12.3).
     final raysIntensity = (0.35 + 0.25 * golden) * sunUp *
-            (1 - 0.9 * titanShade) +
+            (1 - (titanHazeStage >= 2 ? 1.0 : 0.9) * titanShade) +
         UnderwaterLook.raysAt(_underDepth) * under * _smooth01((day - 0.1) / 0.2);
     if (_differs(rays.intensity, raysIntensity)) rays.intensity = raysIntensity;
     final raysColor = _sky.sunColor * (1 - under) +
@@ -3167,23 +3187,37 @@ class WorldGame {
     final deep = _deep < 1e-3 ? 0.0 : _deep;
     final open = (1 - cloud) * (1 - under) * (1 - deep);
     final fog = scene.fog;
+    // A la sombra de un titán, el aire de cerca no recibe sol: neblina
+    // más oscura (§12.3).
+    final shaded = titanHazeStage >= 3
+        ? color * (1 - titanHazeDark * titanShade)
+        : color;
     final fogColor =
-        deep > 0 ? color * (1 - deep) + caveFogColor * deep : color;
+        deep > 0 ? shaded * (1 - deep) + caveFogColor * deep : shaded;
     final fogDensity = density * (1 - deep) + caveFogDensity * deep;
     if (fog.color.distanceTo(fogColor) > 1e-3) fog.color.setFrom(fogColor);
     if (_differs(fog.density, fogDensity, 1e-6)) fog.density = fogDensity;
     final fogStart = caveFogStart * deep;
     if (_differs(fog.start, fogStart)) fog.start = fogStart;
     // Hacia el sol la neblina se enciende (aire dorado de contraluz).
-    final sky = 0.25 * open;
+    // A la sombra de un titán, sin el color del cielo en la neblina: el
+    // cielo de esa dirección es el sol (tapado), y dejaba una mancha de
+    // luz en el medio del cuerpo (`colosales.md` §12.3).
+    final sky = 0.25 *
+        open *
+        (1 - (titanHazeStage >= 5 ? titanShade : 0.0));
     if (_differs(fog.skyColorInfluence, sky)) fog.skyColorInfluence = sky;
     // Más fuerte (0,28 → 0,34) y más ancho (exponente 8 → 3: a 60° del sol
     // todavía un 12 %): el aire dorado abarca medio cielo hacia el sol
     // (`iluminacion.md` §3).
+    // A la sombra de un titán del cielo, el aire de delante no recibe sol:
+    // sin brillo (si no, el cuerpo se lavaba de gris a contraluz;
+    // `colosales.md` §12.3).
     final scatter = (0.34 + 0.3 * golden) *
         open *
         (1 - 0.8 * gloom) *
-        thin;
+        thin *
+        (1 - (titanHazeStage >= 1 ? titanShade : 0.0));
     if (_differs(fog.sunInScatter, scatter)) fog.sunInScatter = scatter;
     if (fog.sunInScatterExponent != sunScatterExponent) {
       fog.sunInScatterExponent = sunScatterExponent;

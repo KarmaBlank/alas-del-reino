@@ -737,11 +737,30 @@ encima y se guían.
   - **Tapa el sol en el aire**: estando en su sombra, los rayos de sol en
     el aire (los del motor, `godRays`, y los de entre las nubes,
     `SunShaftPass`) bajan con lo que oscurece la mancha donde está la
-    cámara (hasta 90 %). El cuerpo no está en el mapa de sombras del
+    cámara (hasta 100 %; con 90 % quedaba una mancha de luz en el medio
+    del cuerpo, donde está el sol). El cuerpo no está en el mapa de sombras del
     motor, así que sin esto el aire entre el viajero y el titán quedaba
     iluminado y su resplandor hacia el sol se veía encima del cuerpo,
     como si lo atravesara. El disco del sol no cambia: ya lo tapa la
     profundidad del cuerpo.
+  - **Sin neblina encendida delante**: estando en su sombra, el brillo
+    del sol en la neblina (`sunInScatter`, el aire dorado de contraluz,
+    `iluminacion.md` §3) baja con la misma sombra (hasta 0). Ese aire
+    está a la sombra del titán: sin esto, de lejos (≈ 600–1000 u) el
+    cuerpo, que se ve por su lado oscuro, quedaba gris claro con el
+    brillo del sol encima, como un fantasma translúcido. El color de la
+    neblina también se oscurece con la sombra (hasta 35 %): el aire de
+    cerca está a la sombra. La densidad no cambia: lo lejano sigue
+    azulado. Con el sol tapado tampoco hay destello (`lensFlare`, a 0) y
+    el resplandor (`bloom`) baja hasta 60 %: el aro de cielo brillante
+    alrededor del cuerpo se corría hacia el medio y dejaba una mancha de
+    luz donde está el sol. Tampoco toma el color del cielo
+    (`skyColorInfluence`, a 0): en esa dirección el cielo es el sol
+    tapado, y también dejaba la mancha. Costo: unos números por cuadro, sin pase ni
+    material nuevo. `--neblina-titan N` elige la etapa para fotos lado a
+    lado (0 como antes, 1 sin brillo, 2 además sin rayos, 3 además
+    neblina oscura, 4 además sin destello y con menos resplandor, 5
+    además sin el color del cielo).
   - **El cuerpo no proyecta la sombra del motor** en los del cielo
     (dueño, v0.4.0: «la sombra del titán se mueve demasiado… no está
     bien»): a 450 u sobre el suelo, la del mapa de sombras salía como una
@@ -976,10 +995,14 @@ isla: desde 300 u y lomo), con el titán quieto, y escribe el nombre de
 cada una en `estado.txt` cuando está lista (un script de afuera saca la
 captura); al final, «fin».
 
-`--foto-titan-sol <carpeta>` (§12.3): lo mismo a las 9:30 con la Manta:
+`--foto-titan-sol <carpeta>` (§12.3): lo mismo a las 9:30 con la Manta,
+con el viajero a pie en su sombra (lejos de él el suelo es la malla
+lejana, que no dibuja la sombra del titán):
 desde su sombra en el suelo mirando al sol (de pie y a mitad de camino del
 cuerpo; el titán tapa el sol, sin halo ni rayos a través) y su sombra
-proyectada desde 150 u de alto y 500 u de costado. Anota en `medidas.txt`
+proyectada de cerca, desde 220 u de alto y 380 u de costado, con el
+cielo despejado. `--neblina-titan N` elige la etapa de la neblina (lado
+a lado). Anota en `medidas.txt`
 la altura del sol, la del titán y la sombra en la cámara.
 
 - Caminando hacia afuera (de costado, hacia atrás, en diagonal) en la

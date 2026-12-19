@@ -248,7 +248,7 @@ class CloudRenderer {
       ..[1] = sunColor.y * 0.88
       ..[2] = sunColor.z * 0.62
       ..[3] = on
-          ? shaftStrength * shaftScale * day * (1 - 0.9 * titanShade)
+          ? shaftStrength * shaftScale * day * (1 - titanShade)
           : 0;
     if (!on) return;
     final info = shafts.info;

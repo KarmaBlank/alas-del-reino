@@ -167,7 +167,16 @@ Future<void> main(List<String> args) async {
   if (titanSun >= 0 && titanSun + 1 < args.length) {
     ColossusController.photoDir = args[titanSun + 1];
     ColossusController.sunPhotos = true;
+    // Cielo despejado: que ninguna nube tape la sombra ni el cuerpo.
+    WeatherRig.photoCoverage = 0.04;
     TestMode.on = true;
+  }
+  // `--neblina-titan N`: etapa de la neblina a la sombra de un titán
+  // (0: como antes; fotos lado a lado, `colosales.md` §12.3).
+  final hazeCut = args.indexOf('--neblina-titan');
+  if (hazeCut >= 0 && hazeCut + 1 < args.length) {
+    WorldGame.titanHazeStage =
+        int.tryParse(args[hazeCut + 1]) ?? WorldGame.titanHazeStage;
   }
   // `--foto-rocas <carpeta>`: vistas fijas de las piedras cerca del
   // inicio (`scenery_v2.md` §20.4).
