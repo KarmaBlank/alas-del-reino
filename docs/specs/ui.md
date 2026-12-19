@@ -514,8 +514,14 @@ mouse se lee directo de Windows y por eso no tenía el problema.
   F1–F12 se leen del estado de Windows cada cuadro. Al apretarlas o
   soltarlas se llama al manejador de teclas del juego en ese mismo cuadro;
   sus eventos de Flutter se descartan, salvo cuando se escribe en un campo.
-  Shift y Ctrl también se leen así. Esc, Enter, Tab y las flechas siguen
-  por eventos, porque los paneles con foco las usan primero.
+  Shift y Ctrl también se leen así. Enter y las flechas siguen por
+  eventos, porque los paneles con foco las usan primero.
+- **Esc y Tab también** (2026-12-18): con FPS bajos no cerraban el
+  inventario ni la cámara libre. En pausa se siguen leyendo (si no, Esc
+  no cerraría el menú). Los eventos de Flutter solo se descartan mientras
+  la lectura corre (≤ 250 ms desde la última); tras un hueco (sin foco,
+  escribiendo) lo apretado se toma como ya visto, así el Tab del Alt+Tab
+  no abre el inventario al volver.
 - Los textos dicen **Shift**, no «Mayús».
 
 ### 13.9 Ocultar el HUD (F10) — 2026-12-17

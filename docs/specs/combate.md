@@ -196,8 +196,15 @@ Grail (`PlayerBarsView`):
   presa.
 - **Colores**: vida roja (#D9473F), estamina verde (#7BC25A) y maná azul
   (#4A9BF0). El maná se ve con bastón o varita, o si no está lleno.
-- **Cuándo**: siempre en pelea. Fuera de pelea cada barra se ve mientras
-  no esté llena y se desvanece 1,5 s después de llenarse.
+- **Cuándo** (2026-12-18, el dueño): siempre en pelea. Fuera de pelea
+  van **las tres juntas** (vida, estamina y hambre, y el maná si toca):
+  si alguna se mueve (gastas estamina, te pegan, baja el hambre al
+  juntar 1 %) se ven todas, siempre en su lugar; 1,5 s quietas, se
+  difuminan todas aunque no estén llenas. Con vida < 25 % o hambre de
+  aviso se quedan a la vista.
+- **Nada junto a la mira**: el arco de vida alrededor de la mira se quitó
+  (2026-12-18); la vida solo vive aquí. El arco de estamina de la montura
+  sigue a la derecha de la mira mientras se monta.
 - **Retraso al gastar** (como en los Souls): lo gastado queda en
   blanco 0,4 s y luego baja a 0,8 de la barra por segundo. Así se lee
   cuánto costó.

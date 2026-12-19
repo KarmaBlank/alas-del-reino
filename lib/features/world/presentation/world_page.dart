@@ -927,6 +927,10 @@ class _WorldPageState extends State<WorldPage> {
     for (final k in HeldKeys.latch.polledKeys)
       if (k.keyLabel.length == 1 ||
           k == LogicalKeyboardKey.space ||
+          // Esc y Tab también: con FPS bajos se quedaban en la cola y no
+          // cerraban el inventario ni la cámara libre.
+          k == LogicalKeyboardKey.escape ||
+          k == LogicalKeyboardKey.tab ||
           (k.keyId >= LogicalKeyboardKey.f1.keyId &&
               k.keyId <= LogicalKeyboardKey.f12.keyId))
         k,
@@ -942,10 +946,28 @@ class _WorldPageState extends State<WorldPage> {
           HeldKeys.isPressed(LogicalKeyboardKey.controlRight)
       : HardwareKeyboard.instance.isControlPressed;
 
+  /// Cuándo leyó [_pollKeys] por última vez (ms de [_pollClock]).
+  final Stopwatch _pollClock = Stopwatch()..start();
+  int _pollAt = -1 << 30;
+
+  /// [_pollKeys] corre ahora mismo: solo entonces se descartan los
+  /// eventos de Flutter de sus teclas (si no, no llegaría nada).
+  bool get _pollLive => _pollClock.elapsedMilliseconds - _pollAt < 250;
+
   void _pollKeys() {
     if (!_keysPolled) return;
     if (TypingGuard.typingIn(except: _focus) != null) {
-      _synthDown.clear();
+      _pollAt = -1 << 30;
+      return;
+    }
+    // Tras un hueco (sin foco, escribiendo) se toma lo apretado como
+    // ya visto: el Tab del Alt+Tab no abre el inventario al volver.
+    final gap = !_pollLive;
+    _pollAt = _pollClock.elapsedMilliseconds;
+    if (gap) {
+      _synthDown
+        ..clear()
+        ..addAll(_synthKeys.where(HeldKeys.isPressed));
       return;
     }
     _synthKey = true;
@@ -1483,6 +1505,7 @@ class _WorldPageState extends State<WorldPage> {
     // llegan tarde (`ui.md` §13.8.1), se descartan.
     if (!_synthKey &&
         _keysPolled &&
+        _pollLive &&
         _synthKeys.contains(event.logicalKey) &&
         TypingGuard.typingIn(except: _focus) == null) {
       return KeyEventResult.handled;
@@ -2204,6 +2227,8 @@ class _WorldPageState extends State<WorldPage> {
                         // hora.
                         if (PauseMenu.pausesWorld(
                             open: _menu.open, inRoom: _coop.inRoom)) {
+                          // Las teclas se siguen leyendo: Esc cierra.
+                          if (!_away) _pollKeys();
                           return;
                         }
                         // Sin foco (Alt+Tab, `ui.md` §13.8): en solo el
@@ -2353,13 +2378,8 @@ class _WorldPageState extends State<WorldPage> {
                   ),
                 ),
               ),
-            // Vida junto a la mira, solo cuando no está llena (§14.1).
-            if (mode == ViewMode.flight)
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: _HealthArc(fraction: _game.healthFraction),
-                ),
-              ),
+            // La vida ya no va junto a la mira (2026-12-18, el dueño): vive
+            // abajo a la izquierda con la estamina y el hambre.
             // Estamina de la montura a la derecha de la mira, mientras se
             // monta (`loop_criaturas.md` §4.2).
             if (mode == ViewMode.flight)
@@ -3329,73 +3349,6 @@ class _Marks extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Arco de vida alrededor del centro de la pantalla
-/// (`loop_criaturas.md` §14.1, §21.4): se ve solo si falta vida y se
-/// desvanece al llenarse. Se repinta solo cuando cambia el valor.
-class _HealthArc extends StatelessWidget {
-  const _HealthArc({required this.fraction});
-
-  final ValueListenable<double> fraction;
-
-  @override
-  Widget build(BuildContext context) {
-    return RepaintBoundary(
-      child: ValueListenableBuilder<double>(
-        valueListenable: fraction,
-        // Aparece rápido y el valor baja en ~0,5 s (2026-12-16: un golpe
-        // de caída tiene que verse bajar, aun el que mata, antes del
-        // fundido de 0,6 s); se desvanece despacio al llenarse.
-        builder: (context, f, _) => AnimatedOpacity(
-          opacity: f < 1 ? 1 : 0,
-          duration: Duration(milliseconds: f < 1 ? 120 : 600),
-          child: Center(
-            child: TweenAnimationBuilder<double>(
-              tween: Tween(end: f),
-              duration: const Duration(milliseconds: 450),
-              curve: Curves.easeOutCubic,
-              builder: (context, shown, _) => CustomPaint(
-                size: const Size(56, 56),
-                painter: _ArcPainter(shown),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ArcPainter extends CustomPainter {
-  _ArcPainter(this.fraction);
-
-  final double fraction;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    // Arco del lado izquierdo de la mira (la estamina irá a la derecha).
-    const start = math.pi * 0.6, sweep = math.pi * 0.8;
-    final back = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3
-      ..strokeCap = StrokeCap.round
-      ..color = const Color(0x55FFFFFF);
-    canvas.drawArc(rect, start, sweep, false, back);
-    final low = fraction < 0.3;
-    final fill = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3
-      ..strokeCap = StrokeCap.round
-      ..color = low ? const Color(0xFFE8705A) : const Color(0xFFF4E6C8);
-    // Se llena de abajo hacia arriba.
-    canvas.drawArc(rect, start + sweep * (1 - fraction), sweep * fraction,
-        false, fill);
-  }
-
-  @override
-  bool shouldRepaint(_ArcPainter old) => old.fraction != fraction;
 }
 
 /// El arco de la estamina de la montura (§4.2): a la derecha de la mira,

@@ -53,7 +53,14 @@ void main() {
       await t.pump(const Duration(milliseconds: 100));
     }
     expect(alpha(1), greaterThan(0.9));
-    expect(alpha(0), lessThan(0.01), reason: 'la vida llena no sale');
+    // Van juntas (2026-12-18): la vida llena sale con la estamina…
+    expect(alpha(0), greaterThan(0.9), reason: 'se ven las tres juntas');
+    // …y quietas un rato se difuminan todas, aunque no estén llenas.
+    for (var i = 0; i < 30; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    expect(alpha(0), lessThan(0.05));
+    expect(alpha(1), lessThan(0.05));
   });
 
   testWidgets('cada barra lleva su ícono (iconografia.md §4.1)', (t) async {

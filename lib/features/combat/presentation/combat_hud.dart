@@ -1004,7 +1004,8 @@ class BarAnim {
 
   /// Avanza [dt] hacia [target]; [shown]: se quiere a la vista (en pelea
   /// o con sentido); fuera de pelea solo mientras no esté llena.
-  void step(double dt, double target, {required bool inFight, bool shown = true}) {
+  void step(double dt, double target,
+      {required bool inFight, bool shown = true, bool? want}) {
     target = target.clamp(0.0, 1.0);
     if (target < _last - 1e-4) _hold = ghostHold;
     _last = target;
@@ -1017,8 +1018,8 @@ class BarAnim {
     }
     // En pelea no cuenta: al salir, aún se ve [fadeAfter] s.
     _full = target >= 0.999 && !inFight ? _full + dt : 0;
-    final want = shown && (inFight || _full < fadeAfter) ? 1.0 : 0.0;
-    alpha += (want - alpha) * (1 - math.exp(-8 * dt));
+    final on = shown && (want ?? (inFight || _full < fadeAfter)) ? 1.0 : 0.0;
+    alpha += (on - alpha) * (1 - math.exp(-8 * dt));
   }
 
   bool get settled => (ghost - fill).abs() < 1e-3 && (alpha < 0.01 || alpha > 0.99);
@@ -1044,6 +1045,14 @@ class _PlayerBarsViewState extends State<PlayerBarsView>
   Duration _prev = Duration.zero;
   double _time = 0;
 
+  /// Las barras van juntas (2026-12-18, el dueño): si alguna se mueve
+  /// (gastas estamina, te pegan, baja el hambre) se ven todas; quietas
+  /// [BarAnim.fadeAfter] s, se difuminan todas. [_ref]: los valores de
+  /// la última vez que algo cambió de verdad (el hambre baja de a poco:
+  /// cuenta al juntar 1 %).
+  double _quiet = BarAnim.fadeAfter;
+  (double, double, double, double)? _ref;
+
   @override
   void initState() {
     super.initState();
@@ -1066,13 +1075,35 @@ class _PlayerBarsViewState extends State<PlayerBarsView>
     _prev = now;
     _time += dt;
     final b = widget.bars.value;
-    _hp.step(dt, b.hp, inFight: b.inFight);
-    _st.step(dt, b.stamina, inFight: b.inFight);
-    _mp.step(dt, math.max(0, b.mana), inFight: b.inFight, shown: b.mana >= 0);
-    _food.step(dt, b.satiety, inFight: b.inFight);
+    final vals = (b.hp, b.stamina, math.max(0.0, b.mana), b.satiety);
+    final ref = _ref;
+    if (ref == null ||
+        (vals.$1 - ref.$1).abs() > 0.002 ||
+        (vals.$2 - ref.$2).abs() > 0.002 ||
+        (vals.$3 - ref.$3).abs() > 0.002 ||
+        (vals.$4 - ref.$4).abs() > 0.01) {
+      if (ref != null) _quiet = 0;
+      _ref = vals;
+    } else {
+      _quiet += dt;
+    }
+    // Con poca vida o hambre (late) también se quedan a la vista.
+    final want = b.inFight ||
+        b.highlight ||
+        b.exhausted ||
+        _quiet < BarAnim.fadeAfter ||
+        b.hp < 0.25 ||
+        b.satiety < PlayerHunger.warnAt;
+    _hp.step(dt, b.hp, inFight: b.inFight, want: want);
+    _st.step(dt, b.stamina, inFight: b.inFight, want: want);
+    _mp.step(dt, math.max(0, b.mana),
+        inFight: b.inFight, shown: b.mana >= 0, want: want);
+    _food.step(dt, b.satiety, inFight: b.inFight, want: want);
     setState(() {});
     // Quieta e invisible o entera: se duerme hasta el próximo cambio.
+    // Contando la quietud no se duerme: si no, nunca se difuminarían.
     final blink = b.exhausted ||
+        _quiet < BarAnim.fadeAfter + 1 ||
         b.highlight ||
         (b.hp < 0.25 && _hp.alpha > 0.01) ||
         (b.satiety < PlayerHunger.warnAt && _food.alpha > 0.01);
