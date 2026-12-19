@@ -37,6 +37,7 @@ import '../domain/protected_zones.dart';
 import '../domain/terrain_cost_map.dart';
 import '../domain/titan_bond.dart';
 import '../domain/titan_hints.dart';
+import '../domain/titan_sun_shadow.dart';
 import 'colossus_town_view.dart';
 import 'colossus_view.dart';
 import 'titan_panel.dart';
@@ -1242,8 +1243,21 @@ class ColossusController {
   static bool planetPhotos = false;
 
   /// Las vistas: nombre, especie y qué hacer.
-  static List<(String, ColossusKind, String)> get _photos =>
-      planetPhotos ? _planetPhotos() : _classicPhotos;
+  static List<(String, ColossusKind, String)> get _photos => sunPhotos
+      ? _sunPhotos
+      : planetPhotos
+      ? _planetPhotos()
+      : _classicPhotos;
+
+  /// `--foto-titan-sol` (§12.7): la Manta delante del sol, desde su sombra
+  /// en el suelo, y su sombra proyectada vista de costado.
+  static bool sunPhotos = false;
+
+  static const _sunPhotos = [
+    ('sol_contraluz', ColossusKind.manta, 'contraluz'),
+    ('sol_contraluz_cerca', ColossusKind.manta, 'contraluz2'),
+    ('sol_sombra', ColossusKind.manta, 'sombrasol'),
+  ];
 
   /// `--foto-titan-cruza` (§11.4): la tortuga de la aldea, domada, a mitad
   /// de un cruce de mar hacia otro continente.
@@ -1347,6 +1361,13 @@ class ColossusController {
             'centro ${(c.length - _radius).toStringAsFixed(0)} u sobre el mar, '
             'coasting ${pl.coasting}, visible ${pl.view.root.visible}, '
             'aldea ${pl.town == null ? 'no' : pl.town!.drawCost}');
+      }
+      if (sunPhotos && pl != null) {
+        final c = pl.walker.center;
+        final e = game.sunDirection.dot(c.normalized());
+        _photoNote('  sol a ${(math.asin(e.clamp(-1.0, 1.0)) * 180 / math.pi).toStringAsFixed(0)}° '
+            'sobre el titán, centro ${(c.length - _shadowGround(c.normalized())).toStringAsFixed(0)} u '
+            'sobre el suelo, sombra en cámara ${game.titanShade.toStringAsFixed(2)}');
       }
       _photoWrite(_photos[_photo].$1);
     } else if (t > 7) {
@@ -1557,6 +1578,8 @@ class ColossusController {
       // De día donde está el titán (las del planeta, §7).
       if (planetPhotos) game.setHour(11);
     }
+    // Media mañana: el sol a media altura, detrás del titán (§12.7).
+    if (sunPhotos) game.setHour(9.5);
   }
 
   /// La cámara libre de las vistas de afuera (cada cuadro: el titán
@@ -1666,6 +1689,24 @@ class ColossusController {
           _pasoLook = (far - _pasoEye!)..normalize();
         }
         game.followOverride(_pasoEye, _pasoLook, 1);
+      case 'contraluz' || 'contraluz2':
+        // De pie en su sombra (donde la proyecta el sol), mirando al sol:
+        // el titán tiene que taparlo. «2»: a mitad de camino del cuerpo.
+        final ground = TitanSunShadow.groundPoint(c, game.sunDirection, _shadowGround);
+        var eye = ground * (_shadowGround(ground) + 2);
+        if (_photoWhat == 'contraluz2') {
+          final mid = (eye + c) * 0.5;
+          eye = mid.normalized() * math.max(mid.length, _shadowGround(mid.normalized()) + 15);
+        }
+        game.followOverride(eye, (c - eye)..normalize(), 1);
+      case 'sombrasol':
+        // La sombra proyectada por el sol, desde 150 u de alto y 500 u de
+        // costado.
+        final ground = TitanSunShadow.groundPoint(c, game.sunDirection, _shadowGround);
+        final at = ground * _shadowGround(ground);
+        final g = (ground - w.right * (500 / _radius))..normalize();
+        final eye = g * (_shadowGround(g) + 150);
+        game.followOverride(eye, (at - eye)..normalize(), 1);
       case 'sombra':
         // A 120 u del suelo, a 420 u de la sombra, mirándola.
         final floor = up * math.max(game.flightWorld.floorRadius(up), _radius);

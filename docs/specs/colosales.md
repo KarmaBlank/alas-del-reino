@@ -976,6 +976,12 @@ isla: desde 300 u y lomo), con el titán quieto, y escribe el nombre de
 cada una en `estado.txt` cuando está lista (un script de afuera saca la
 captura); al final, «fin».
 
+`--foto-titan-sol <carpeta>` (§12.3): lo mismo a las 9:30 con la Manta:
+desde su sombra en el suelo mirando al sol (de pie y a mitad de camino del
+cuerpo; el titán tapa el sol, sin halo ni rayos a través) y su sombra
+proyectada desde 150 u de alto y 500 u de costado. Anota en `medidas.txt`
+la altura del sol, la del titán y la sombra en la cámara.
+
 - Caminando hacia afuera (de costado, hacia atrás, en diagonal) en la
   tortuga, la Guardaescarcha y la Manta, con el titán andando: nunca pasa
   del borde y nunca deja de estar sobre el lomo.

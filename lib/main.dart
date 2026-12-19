@@ -161,6 +161,14 @@ Future<void> main(List<String> args) async {
     if (ColossusController.planetPhotos) WeatherRig.photoCoverage = 0.04;
     TestMode.on = true;
   }
+  // `--foto-titan-sol <carpeta>`: la Manta delante del sol y su sombra
+  // proyectada (`colosales.md` §12.7).
+  final titanSun = args.indexOf('--foto-titan-sol');
+  if (titanSun >= 0 && titanSun + 1 < args.length) {
+    ColossusController.photoDir = args[titanSun + 1];
+    ColossusController.sunPhotos = true;
+    TestMode.on = true;
+  }
   // `--foto-rocas <carpeta>`: vistas fijas de las piedras cerca del
   // inicio (`scenery_v2.md` §20.4).
   final rocks = args.indexOf('--foto-rocas');
