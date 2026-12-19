@@ -15,6 +15,7 @@ import 'features/flight/data/camera_settings_store.dart';
 import 'core/session/paused_features.dart';
 import 'core/session/test_mode.dart';
 import 'core/perf/mem_log.dart';
+import 'core/perf/slow_zone.dart';
 import 'core/session/test_sandbox.dart';
 import 'features/inventory/presentation/recipe_photo.dart';
 import 'features/stations/presentation/tiers_photo.dart';
@@ -100,7 +101,10 @@ import 'features/world/presentation/world_page.dart';
 /// `--prueba`: arranca con todas las herramientas, materiales de obra,
 /// semillas, cebo, una fogata al lado y una criatura domada, en un
 /// guardado aparte que se borra en cada arranque (`guia.md` §6).
-Future<void> main(List<String> args) async {
+Future<void> main(List<String> args) =>
+    SlowZone.run(() => _main(args));
+
+Future<void> _main(List<String> args) async {
   NativeLoading.markStart();
   TestMode.on = args.contains('--prueba');
   // `--choques`: dibuja las formas sólidas cercanas (`granja.md` §6.1).

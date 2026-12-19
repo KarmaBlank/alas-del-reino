@@ -1045,11 +1045,32 @@ No son la tala, el dibujo ni la GPU: es lo que llega al cambiar de zona
 ~3 GB). Montado y rápido le puede pasar al jugador. Lo siguiente es
 medir cada respuesta de isolate que vuelve y cada pausa del GC.
 
+**Seguimiento (2026-12-19).** Se descartó, una por una:
+
+- **Ninguna tarea de Dart dura eso.** La zona `ALAS_LENTOS`, que mide
+  timers, futuros y mensajes, no encontró tareas largas en los tirones.
+- **No es el GC.** `VmProbe`, en una build profile, da pausas de 15 ms
+  como máximo, unos 100 ms en total en cada ventana de tirones.
+- **El hilo de la UI está parado de verdad, pero sin gastar CPU.** El
+  vigía `StallWatch` (`parado.txt`) midió paradas de 0,4–2,8 s con
+  0–63 ms de CPU de la UI, mientras el proceso usaba ~4,7 núcleos.
+
+La UI espera a otros hilos del proceso.
+
+- **Sospecha:** el GC en ocio que el motor pide entre cuadros tiene que
+  frenar a todos los isolates del grupo. Un worker metido en algo que no
+  se interrumpe (copiar un mensaje enorme con `send`) lo hace esperar.
+- **Siguiente:** `ALAS_ENVIOS` mide cada `send` de los workers
+  (escenario, picado, obras, titanes).
+- **Ojo:** las corridas del 19 a la madrugada (29–53 FPS de promedio)
+  se hicieron con el dueño jugando otro juego pesado. Los promedios no
+  valen; lo que se ve dentro del proceso, sí.
+
 Además: en 16 min la memoria todavía sube (FALLA el tope de 150 MB). En
 45 min se aplana desde el min 15. La prueba de memoria necesita 30 min
 o más.
 
-### 9.7 Etapa 2: el culling (diseño, Borrador 2026-12-18)
+### 9.7 Etapa 2: el culling (diseño; Aprobado por el dueño 2026-12-19)
 
 Pedido del dueño: no dibujar ni actualizar lo que no se ve o está
 lejos. Lo que ya hay:

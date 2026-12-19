@@ -8,6 +8,8 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../../core/perf/mem_log.dart';
+import '../../../core/perf/stall_watch.dart';
+import '../../../core/perf/vm_probe.dart';
 import '../../building/domain/build_materials.dart';
 import '../../building/domain/pieces.dart';
 import '../../building/presentation/building_controller.dart';
@@ -78,18 +80,70 @@ abstract final class PerfProbe {
     // Los tirones, con sus partes, a `tirones.txt`.
     final hitches = File('$dir${_sep}tirones.txt');
     final clock = Stopwatch()..start();
+    // Testigos del GC grande (§9.6.1): cada 100 ms un objeto que vive
+    // 4 s (pasa a la generación vieja) y después se suelta. Solo los
+    // junta un GC de la generación vieja: su finalizador dice cuándo.
+    unawaited(VmProbe.start(dir!));
+    unawaited(StallWatch.start('$dir${_sep}parado.txt'));
+    final gcFile = File('$dir${_sep}gc.txt');
+    var gcLast = -1.0;
+    var gcBatch = 0;
+    final gcSeen = Finalizer<int>((_) {
+      final now = clock.elapsedMilliseconds / 1000;
+      if (now - gcLast > 0.5 && gcBatch > 0) {
+        try {
+          gcFile.writeAsStringSync(
+              't=${(gcLast / 60).toStringAsFixed(2)}min testigos=$gcBatch\n',
+              mode: FileMode.append);
+        } catch (_) {}
+        gcBatch = 0;
+      }
+      gcLast = now;
+      gcBatch++;
+    });
+    final witnesses = <Object>[];
+    Timer.periodic(const Duration(milliseconds: 100), (_) {
+      final w = Object();
+      gcSeen.attach(w, 0);
+      witnesses.add(w);
+      if (witnesses.length > 40) witnesses.removeAt(0);
+    });
     WorldGame.hitchLog = (line) {
       try {
+        final now = clock.elapsedMilliseconds / 1000;
         hitches.writeAsStringSync(
             't=${(clock.elapsedMilliseconds / 60000).toStringAsFixed(2)}min '
-            'fase=${_phases[math.max(0, _phase) % _phases.length]} $line\n',
+            'fase=${_phases[math.max(0, _phase) % _phases.length]} $line '
+            'gcViejoHace=${gcLast < 0 ? '-' : (now - gcLast).toStringAsFixed(1)}s\n',
             mode: FileMode.append);
       } catch (_) {}
     };
 
+    // ¿El hilo de Dart estuvo parado? Un timer de 5 ms que se atrasa
+    // dice que sí; si no se atrasa, el cuadro esperó al raster.
+    final beat = Stopwatch()..start();
+    var beatLast = 0;
+    Timer.periodic(const Duration(milliseconds: 5), (_) {
+      final now = beat.elapsedMilliseconds;
+      if (now - beatLast > 200) {
+        WorldGame.hitchLog?.call('dart parado=${now - beatLast}ms');
+      }
+      beatLast = now;
+    });
+    FrameTiming? prevTiming;
     final stamps = <int>[];
     void onTimings(List<FrameTiming> t) {
       for (final f in t) {
+        final pf = prevTiming;
+        prevTiming = f;
+        if (pf != null && f.totalSpan.inMilliseconds > 250) {
+          int us(FrameTiming x, FramePhase p) => x.timestampInMicroseconds(p);
+          WorldGame.hitchLog?.call('fases '
+              'rasterAnteriorTermina=${((us(pf, FramePhase.rasterFinish) - us(f, FramePhase.vsyncStart)) / 1000).round()} '
+              'buildEmpieza=${((us(f, FramePhase.buildStart) - us(f, FramePhase.vsyncStart)) / 1000).round()} '
+              'rasterEmpieza=${((us(f, FramePhase.rasterStart) - us(f, FramePhase.vsyncStart)) / 1000).round()} '
+              'rasterAnterior=${pf.rasterDuration.inMilliseconds}');
+        }
         stamps.add(f.timestampInMicroseconds(FramePhase.vsyncStart));
         // Un cuadro lento según Flutter: cuánto fue del hilo de la UI
         // (build: el tick, el render de flutter_scene y lo de Dart) y
