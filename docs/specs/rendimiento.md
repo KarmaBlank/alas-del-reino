@@ -1118,6 +1118,25 @@ una ventana de 30 s a 41 FPS (cuadros de 33 ms seguidos) justo después
 de un salto: lo que antes llegaba de golpe ahora llega de a poco. Se
 mide en la corrida con todo el juego en el pool.
 
+Con todo el juego en el pool (13 min, release, 2026-12-19):
+
+| | Antes (isolate por trozo) | Después (pool) |
+|---|---|---|
+| Parones de la UI de más de 300 ms | 4 (0,9–1,4 s) | 0 |
+| Cuadros de más de 250 ms | 5 | 0 |
+| Peor cuadro | 1467 ms | 83 ms |
+| FPS promedio | 58,3 | 58,0 |
+| Memoria, sube en el último tercio | 130 MB | 154 MB |
+
+- La ventana de 41 FPS no volvió: lo peor fue 50–54 FPS en el pico,
+  igual que antes.
+- **Cola:** en `shared`, 120 trabajos esperaron más de 250 ms y el peor,
+  512 ms. Pasa justo después de cada salto del bot, que pide de golpe
+  toda una zona; a pie o montado llega de a poco. En `heavy`, la peor
+  espera fue 956 ms (aldeas y criaturas, que entran con fundido).
+- **Memoria:** 154 MB pasa el tope por 4. En 13–16 min la memoria
+  todavía sube (§9.6.1); la prueba que vale es la de 45 min.
+
 ### 9.7 Etapa 2: el culling (diseño; Aprobado por el dueño 2026-12-19)
 
 Pedido del dueño: no dibujar ni actualizar lo que no se ve o está
