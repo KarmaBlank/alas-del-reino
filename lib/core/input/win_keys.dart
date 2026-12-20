@@ -20,7 +20,11 @@ class WinKeys {
 
   /// null fuera de Windows o si no cargan las DLL.
   static WinKeys? tryLoad() {
-    if (!Platform.isWindows) return null;
+    // En `flutter test` el teclado real no es el del test: solo eventos.
+    if (!Platform.isWindows ||
+        Platform.environment.containsKey('FLUTTER_TEST')) {
+      return null;
+    }
     try {
       final user = DynamicLibrary.open('user32.dll');
       final kernel = DynamicLibrary.open('kernel32.dll');
