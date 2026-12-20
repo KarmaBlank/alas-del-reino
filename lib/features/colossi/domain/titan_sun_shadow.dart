@@ -64,6 +64,9 @@ abstract final class TitanSunShadow {
     final x = t.dot(r) / radius;
     final z = t.dot(forward) / (radius * 1.25);
     final q = math.max(1.0 - (x * x + z * z), 0.0);
-    return strength * q * math.sqrt(math.sqrt(q));
+    // Núcleo lleno hasta el 80 % del radio, borde suave (smoothstep de
+    // 0 a 0,36 en q).
+    final k = (q / 0.36).clamp(0.0, 1.0);
+    return strength * k * k * (3 - 2 * k);
   }
 }

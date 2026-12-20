@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
@@ -32,6 +34,15 @@ abstract final class TitanGroundShadow {
   static final vm.Vector4 _ground = vm.Vector4(0, 1, 0, 0);
   static final vm.Vector4 _axis = vm.Vector4(0, 0, 1, 0);
 
+  /// `--sombra-titan-roja` (`colosales.md` §12.7): pinta la mancha de rojo
+  /// puro en el suelo, para ver si llega al material sin depender de la
+  /// luz.
+  static bool debugRed = false;
+
+  /// `--sombra-titan-suave`: el perfil de antes (sin núcleo ni borde, sin
+  /// bajar el relleno), para fotos lado a lado. Va en la fuerza + 2.
+  static bool oldProfile = false;
+
   static void register(PreprocessedMaterial m) {
     if (_known[m] == true) return;
     _known[m] = true;
@@ -49,7 +60,17 @@ abstract final class TitanGroundShadow {
     double strength,
   ) {
     final g = vm.Vector4(center.x, center.y, center.z, radius);
-    final a = vm.Vector4(forward.x, forward.y, forward.z, strength);
+    // Prueba: fuerza en negativo = la mancha en rojo puro (los `.fmat`
+    // usan el valor absoluto para oscurecer).
+    final a = vm.Vector4(
+      forward.x,
+      forward.y,
+      forward.z,
+      (debugRed ? -1 : 1) *
+          (oldProfile
+              ? strength + 2
+              : (debugRed ? math.max(strength, 0.001) : strength)),
+    );
     if ((g - _ground).length2 < 1e-12 && (a - _axis).length2 < 1e-12) {
       return;
     }

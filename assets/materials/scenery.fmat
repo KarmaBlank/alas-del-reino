@@ -432,7 +432,8 @@ fragment {
   // Sombra del titán del cielo (`colosales.md` §12.3): una mancha suave
   // justo bajo su cuerpo, como la de una nube, que se suma a la de las
   // nubes. Elipse de radio w (1,25 veces más larga por el rumbo) con
-  // `fuerza · (1 − ρ²)^1,25`: sin borde.
+  // `fuerza · smoothstep(0; 0,36; 1 − ρ²)`: llena hasta el 80 % del radio,
+  // borde suave en el último 20 %.
   float TitanGroundShadow(highp vec3 p) {
     highp vec4 g = material_params.titan_ground;
     if (g.w <= 0.0) return 0.0;
@@ -445,7 +446,10 @@ fragment {
     highp float x = dot(t, r) / g.w;
     highp float z = dot(t, f) / (g.w * 1.25);
     float q = max(1.0 - float(x * x + z * z), 0.0);
-    return material_params.titan_ground_axis.w * q * sqrt(sqrt(q));
+    // Fuerza > 1,5: el perfil viejo, para comparar (`--sombra-titan-suave`).
+    float w = abs(material_params.titan_ground_axis.w);
+    if (w > 1.5) return (w - 2.0) * q * sqrt(sqrt(q));
+    return w * smoothstep(0.0, 0.36, q);
   }
 
   float CloudShadow(highp vec3 p) {

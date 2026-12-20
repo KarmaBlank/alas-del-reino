@@ -1257,6 +1257,7 @@ class ColossusController {
     ('sol_contraluz', ColossusKind.manta, 'contraluz'),
     ('sol_contraluz_cerca', ColossusKind.manta, 'contraluz2'),
     ('sol_sombra', ColossusKind.manta, 'sombrasol'),
+    ('sol_sombra_a_pie', ColossusKind.manta, 'sombrapie'),
   ];
 
   /// `--foto-titan-cruza` (§11.4): la tortuga de la aldea, domada, a mitad
@@ -1725,6 +1726,15 @@ class ColossusController {
         final at = ground * _shadowGround(ground);
         final g = (ground - w.right * (380 / _radius))..normalize();
         final eye = g * (_shadowGround(g) + 220);
+        game.followOverride(eye, (at - eye)..normalize(), 1);
+      case 'sombrapie':
+        // A pie (2 u) al sol, a 1,3 radios del centro de la sombra, de
+        // costado, mirándola: lo que ve el viajero al llegar.
+        final ground = TitanSunShadow.groundPoint(c, game.sunDirection, _shadowGround);
+        final r = l.view.shadowNow?.$2 ?? 400.0;
+        final g = (ground - w.right * (r * 1.3 / _radius))..normalize();
+        final eye = g * (_shadowGround(g) + 2);
+        final at = ground * _shadowGround(ground);
         game.followOverride(eye, (at - eye)..normalize(), 1);
       case 'sombra':
         // A 120 u del suelo, a 420 u de la sombra, mirándola.

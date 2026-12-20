@@ -716,10 +716,21 @@ encima y se guían.
     terreno: desde los ojos del viajero (a ~1,8 u) quedaba siempre por
     encima y de espaldas, así que **a pie no se veía**. Lo que el dueño
     veía era la sombra del motor del cuerpo (abajo).
-  - **Suave, sin contorno**: elipse con `(1 − ρ²)^1,25` (ρ de 0 a 1): en
-    el centro oscurece lo mismo que una nube (0,7 se notaba apenas en
-    las fotos), a media distancia ~0,7, al 80 % ~0,28, en el borde 0. Sin
-    aletas ni escalones.
+  - **Núcleo oscuro y borde suave, como la de una nube**: elipse con
+    `smoothstep(0; 0,36; 1 − ρ²)` (ρ de 0 a 1): llena hasta el 80 % del
+    radio y se funde en el último 20 %. Sin aletas ni escalones. Antes era
+    `(1 − ρ²)^1,25`, sin núcleo ni borde (al 80 % ya solo 0,28): sobre
+    ~950 u de degradé el ojo no la leía (2026-12-19, prueba en rojo: la
+    mancha llegaba al material, pero el suelo quedaba solo ~9 % más
+    oscuro).
+  - **Tapa también el cielo**: un cuerpo de ese tamaño a ~500 u tapa buena
+    parte del cielo, así que en la mancha baja además la luz de relleno
+    del suelo (el `emissive` de cielo y rebote del terreno y el pasto,
+    hasta 45 %). Solo con el sol directo, el relleno (que en la sombra
+    hasta sube) dejaba el prado casi igual de claro.
+  - `--sombra-titan-suave`: el perfil de antes, para fotos lado a lado.
+  - `--sombra-titan-roja`: pinta la mancha de rojo puro en el suelo (sin
+    depender de la luz), para ver si llega al material.
   - `--sombra-titan-vieja`: como antes (sombra del motor y sin la de los
     materiales), para comparar.
   - **Lenta y sin temblar**: su centro y su rumbo siguen al titán con
@@ -1000,8 +1011,9 @@ con el viajero a pie en su sombra (lejos de él el suelo es la malla
 lejana, que no dibuja la sombra del titán):
 desde su sombra en el suelo mirando al sol (de pie y a mitad de camino del
 cuerpo; el titán tapa el sol, sin halo ni rayos a través) y su sombra
-proyectada de cerca, desde 220 u de alto y 380 u de costado, con el
-cielo despejado. `--neblina-titan N` elige la etapa de la neblina (lado
+proyectada de cerca, desde 220 u de alto y 380 u de costado, y a pie
+(2 u) desde afuera del borde, a 1,3 radios, mirándola; con el cielo
+despejado. `--neblina-titan N` elige la etapa de la neblina (lado
 a lado). Anota en `medidas.txt`
 la altura del sol, la del titán y la sombra en la cámara.
 

@@ -61,7 +61,13 @@ void main() {
       final toBody = (body - me).normalized();
       expect(toBody.angleTo(s), lessThan(0.02));
       final now = TitanSunShadow.amount(me, g, radius, forward, 1);
-      final before = TitanSunShadow.amount(me, up, radius, forward, 1);
+      // Antes: justo debajo y con el perfil viejo, `(1 − ρ²)^1,25`.
+      final n = me.normalized();
+      final t = (n - up * n.dot(up)) * me.length;
+      final x = t.dot(up.cross(forward)) / radius;
+      final z = t.dot(forward) / (radius * 1.25);
+      final q = math.max(1.0 - (x * x + z * z), 0.0);
+      final before = q * math.sqrt(math.sqrt(q));
       // ignore: avoid_print
       print(
         'sol a ${deg.toStringAsFixed(0)}°: sombra en el viajero '
@@ -70,6 +76,17 @@ void main() {
       expect(now, closeTo(1, 1e-6));
       if (deg <= 50) expect(before, lessThan(0.5));
     }
+  });
+
+  test('núcleo lleno hasta el 80 % del radio y borde suave', () {
+    Vector3 at(double f) =>
+        Vector3(math.sin(f * radius / _r), math.cos(f * radius / _r), 0) * _r;
+    expect(TitanSunShadow.amount(at(0.5), up, radius, forward, 1), 1);
+    expect(TitanSunShadow.amount(at(0.79), up, radius, forward, 1),
+        closeTo(1, 0.02));
+    final edge = TitanSunShadow.amount(at(0.9), up, radius, forward, 1);
+    expect(edge, inInclusiveRange(0.2, 0.8));
+    expect(TitanSunShadow.amount(at(1.01), up, radius, forward, 1), 0);
   });
 
   test('la elipse es la de los .fmat: 1 en el centro, 0 en el borde', () {

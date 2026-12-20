@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 import 'app/app.dart';
 import 'app/native_loading.dart';
 import 'core/display/display_controller.dart';
+import 'features/sky/presentation/cloud_shadow_params.dart';
 import 'features/weather/presentation/weather_rig.dart';
 import 'features/world/presentation/display_probe.dart';
 import 'features/flight/data/camera_settings_store.dart';
@@ -171,6 +172,10 @@ Future<void> main(List<String> args) async {
     WeatherRig.photoCoverage = 0.04;
     TestMode.on = true;
   }
+  // `--sombra-titan-roja`: la sombra del titán en el suelo en rojo puro.
+  TitanGroundShadow.debugRed = args.contains('--sombra-titan-roja');
+  // `--sombra-titan-suave`: la sombra del suelo con el perfil de antes.
+  TitanGroundShadow.oldProfile = args.contains('--sombra-titan-suave');
   // `--neblina-titan N`: etapa de la neblina a la sombra de un titán
   // (0: como antes; fotos lado a lado, `colosales.md` §12.3).
   final hazeCut = args.indexOf('--neblina-titan');
