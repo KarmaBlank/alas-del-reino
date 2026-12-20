@@ -176,6 +176,12 @@ Future<void> main(List<String> args) async {
   TitanGroundShadow.debugRed = args.contains('--sombra-titan-roja');
   // `--sombra-titan-suave`: la sombra del suelo con el perfil de antes.
   TitanGroundShadow.oldProfile = args.contains('--sombra-titan-suave');
+  // `--sombra-agua N`: la sombra en el agua (0 sin, 1 color, 2 y brillo).
+  final waterShade = args.indexOf('--sombra-agua');
+  if (waterShade >= 0 && waterShade + 1 < args.length) {
+    TitanGroundShadow.waterStage =
+        int.tryParse(args[waterShade + 1]) ?? TitanGroundShadow.waterStage;
+  }
   // `--neblina-titan N`: etapa de la neblina a la sombra de un titán
   // (0: como antes; fotos lado a lado, `colosales.md` §12.3).
   final hazeCut = args.indexOf('--neblina-titan');

@@ -709,7 +709,8 @@ encima y se guían.
   (ancho + 150) × escala × 1,2, 1,25 veces más larga por el rumbo;
   ~400–500 u).
   - **La dibujan los materiales del suelo** (terreno, pasto, piedras,
-    árboles e impostores: `TitanGroundShadow` en sus `.fmat`), sumada a
+    árboles e impostores, y el agua: mar, ríos y lagos, `water.md` §18;
+    `TitanGroundShadow` en sus `.fmat`), sumada a
     la sombra de las nubes (`max` de las dos): baja el sol igual que
     bajo una nube, con el tono frío del cel, y el pasto y las piedras
     también la reciben. Antes era una malla transparente 6 u sobre el
@@ -1012,8 +1013,9 @@ lejana, que no dibuja la sombra del titán):
 desde su sombra en el suelo mirando al sol (de pie y a mitad de camino del
 cuerpo; el titán tapa el sol, sin halo ni rayos a través) y su sombra
 proyectada de cerca, desde 220 u de alto y 380 u de costado, y a pie
-(2 u) desde afuera del borde, a 1,3 radios, mirándola; con el cielo
-despejado. `--neblina-titan N` elige la etapa de la neblina (lado
+(2 u) desde afuera del borde, a 1,3 radios, mirándola; y agua dentro
+de la sombra vista desde donde el sol se reflejaría en ella (`water.md`
+§18); con el cielo despejado. `--neblina-titan N` elige la etapa de la neblina (lado
 a lado). Anota en `medidas.txt`
 la altura del sol, la del titán y la sombra en la cámara.
 

@@ -43,6 +43,10 @@ abstract final class TitanGroundShadow {
   /// bajar el relleno), para fotos lado a lado. Va en la fuerza + 2.
   static bool oldProfile = false;
 
+  /// La sombra en el agua (`water.md` §18): 0 sin, 1 el color, 2 además
+  /// sin el brillo del sol. `--sombra-agua N` para fotos lado a lado.
+  static int waterStage = 2;
+
   static void register(PreprocessedMaterial m) {
     if (_known[m] == true) return;
     _known[m] = true;
@@ -89,6 +93,9 @@ abstract final class TitanGroundShadow {
   static void _apply(PreprocessedMaterial m) {
     final p = m.parameters;
     if (!p.hasParameter('titan_ground')) return;
+    if (p.hasParameter('water_shadow')) {
+      p.setFloat('water_shadow', waterStage.toDouble());
+    }
     p
       ..setVec4('titan_ground', _ground)
       ..setVec4('titan_ground_axis', _axis);

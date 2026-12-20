@@ -1258,6 +1258,7 @@ class ColossusController {
     ('sol_contraluz_cerca', ColossusKind.manta, 'contraluz2'),
     ('sol_sombra', ColossusKind.manta, 'sombrasol'),
     ('sol_sombra_a_pie', ColossusKind.manta, 'sombrapie'),
+    ('sol_agua_brillo', ColossusKind.manta, 'aguabrillo'),
   ];
 
   /// `--foto-titan-cruza` (§11.4): la tortuga de la aldea, domada, a mitad
@@ -1490,6 +1491,9 @@ class ColossusController {
 
   /// Las cámaras ya elegidas de la vista de ahora.
   final Map<String, vm.Vector3> _photoEyes = {};
+
+  /// El agua que mira la vista `aguabrillo`.
+  vm.Vector3? _aguaAt;
 
   /// Si de [eye] a [at] no hay terreno en medio.
   bool _clearSight(vm.Vector3 eye, vm.Vector3 at) {
@@ -1735,6 +1739,35 @@ class ColossusController {
         final g = (ground - w.right * (r * 1.3 / _radius))..normalize();
         final eye = g * (_shadowGround(g) + 2);
         final at = ground * _shadowGround(ground);
+        game.followOverride(eye, (at - eye)..normalize(), 1);
+      case 'aguabrillo':
+        // Agua (mar o lago al nivel del mar) dentro de la sombra, vista
+        // desde donde el sol se refleja en ella (`water.md` §18): al sol,
+        // ahí brilla; a la sombra, no. Fija por vista.
+        final eye = _photoEyes['aguabrillo'] ??= () {
+          final sun = game.sunDirection;
+          final ground = TitanSunShadow.groundPoint(c, sun, _shadowGround);
+          final r = l.view.shadowNow?.$2 ?? 400.0;
+          final world = game.flightWorld;
+          vm.Vector3? water;
+          for (var ring = 0.0; ring <= 0.7 && water == null; ring += 0.1) {
+            for (var a = 0.0; a < 2 * math.pi; a += math.pi / 8) {
+              final off = w.right * math.cos(a) + w.forward * math.sin(a);
+              final g = (ground + off * (ring * r / _radius))..normalize();
+              if (world.floorRadius(g) < _radius - 0.5) {
+                water = g * _radius;
+                break;
+              }
+            }
+          }
+          final at = water ?? ground * _shadowGround(ground);
+          _photoNote('  agua en la sombra: ${water == null ? 'no hay' : 'sí'}');
+          final up = at.normalized();
+          final mirror = (up * (2 * sun.dot(up)) - sun)..normalize();
+          _aguaAt = at;
+          return at + mirror * 90;
+        }();
+        final at = _aguaAt ?? c;
         game.followOverride(eye, (at - eye)..normalize(), 1);
       case 'sombra':
         // A 120 u del suelo, a 420 u de la sombra, mirándola.

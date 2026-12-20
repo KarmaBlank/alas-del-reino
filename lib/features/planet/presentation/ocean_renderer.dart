@@ -12,6 +12,7 @@ import '../domain/sea_waves.dart';
 import '../domain/terrain_sampler.dart';
 import '../domain/water_ripples.dart';
 import '../../sky/domain/cloud_field.dart';
+import '../../sky/presentation/cloud_shadow_params.dart';
 
 /// El mar, dibujado con el material propio `assets/materials/water.fmat`.
 ///
@@ -187,6 +188,8 @@ class OceanRenderer {
 
   /// Las nubes que se reflejan: la misma capa que dibuja [CloudRenderer].
   void setClouds(CloudField field) {
+    // Las sombras de nubes y del titán (`water.md` §18).
+    TitanGroundShadow.register(_material);
     _material.parameters
       ..setVec4(
         'cloud_shell',
