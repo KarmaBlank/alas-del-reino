@@ -1101,7 +1101,8 @@ aparte. `test/core/no_spawn_in_game_test.dart` revisa `lib/` y falla con
 cualquier otro.
 
 - **Dos pools,** para que lo lento no demore lo cercano:
-  - `WorkerPool.shared` (2–3 isolates, un cuarto de los núcleos):
+  - `WorkerPool.shared` (4 isolates con 12 núcleos o más; si no, 2–3,
+    nunca más que núcleos − 4):
     trozos alrededor del jugador (recursos, nenúfares, parches del
     terreno, la copia del árbol que cae).
   - `WorkerPool.heavy` (1–2): mallas de aldeas, leyendas, hitos y

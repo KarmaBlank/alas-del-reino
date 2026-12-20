@@ -26,10 +26,18 @@ final class WorkerPool {
   WorkerPool(this.size, this.name) : assert(size > 0);
 
   /// Trozos del mundo alrededor del jugador (recursos, nenúfares,
-  /// parches del terreno): trabajos cortos y urgentes. Un cuarto de los
-  /// núcleos, entre 2 y 3.
-  static final shared = WorkerPool(
-      math.max(2, math.min(3, Platform.numberOfProcessors ~/ 4)), 'trozos');
+  /// parches del terreno): trabajos cortos y urgentes. Tamaño según
+  /// [sharedSizeFor].
+  static final shared =
+      WorkerPool(sharedSizeFor(Platform.numberOfProcessors), 'trozos');
+
+  /// 4 isolates con 12 núcleos o más; si no, un cuarto de los núcleos,
+  /// entre 2 y 3. Nunca más que núcleos − 4 (la UI, el raster y los
+  /// workers propios de cada sistema), y al menos 1.
+  static int sharedSizeFor(int cores) {
+    final want = cores >= 12 ? 4 : math.max(2, math.min(3, cores ~/ 4));
+    return math.max(1, math.min(want, cores - 4));
+  }
 
   /// Trabajos lentos que pueden esperar (mallas de aldeas, hitos,
   /// criaturas, el mar): no le quitan lugar a [shared].

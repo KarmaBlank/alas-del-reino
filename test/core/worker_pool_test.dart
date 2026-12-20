@@ -50,6 +50,12 @@ void main() {
     expect(await pool.run(_square, 4), 16);
   });
 
+  test('el pool de trozos se adapta a los núcleos', () {
+    expect({
+      for (final c in [2, 4, 6, 8, 10, 12, 16, 32]) c: WorkerPool.sharedSizeFor(c),
+    }, {2: 1, 4: 1, 6: 2, 8: 2, 10: 2, 12: 4, 16: 4, 32: 4});
+  });
+
   test('un error vuelve como error y el pool sigue andando', () async {
     await expectLater(pool.run(_fail, 0), throwsA(contains('falla a propósito')));
     expect(await pool.run(_square, 3), 9);
