@@ -22,8 +22,6 @@ const _allowed = {
   // Laboratorio de voxels: herramienta aparte, no es el juego.
   'lib/features/voxels/presentation/voxel_lab_page.dart',
   'lib/features/voxels/presentation/voxel_renderer.dart',
-  // El grupo de los titanes se pasa al final (otra rama lo está tocando).
-  'lib/features/colossi/presentation/colossus_controller.dart',
 };
 
 final _spawn = RegExp(r'\bcompute\(|Isolate\.run\(');

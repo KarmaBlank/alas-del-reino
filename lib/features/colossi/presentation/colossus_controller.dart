@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -9,6 +8,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../../core/session/test_mode.dart';
+import '../../../core/workers/worker_pool.dart';
 import '../../coop/presentation/coop_controller.dart';
 import '../../interaction/domain/interact_target.dart';
 import '../../planet/domain/planet_config.dart';
@@ -1049,10 +1049,7 @@ class ColossusController {
     _deckProbeStarted = true;
     say?.call('Prueba del lomo: corriendo…');
     final forms = TitanForms.active;
-    Isolate.run(() {
-      TitanForms.active = forms;
-      return DeckProbe.reportAll();
-    }).then((text) {
+    WorkerPool.heavy.run(_deckProbeJob, forms).then((text) {
       final dir = photoDir ?? Directory.current.path;
       File('$dir${Platform.pathSeparator}prueba_lomo.txt').writeAsStringSync(
         text,
@@ -2369,30 +2366,54 @@ class ColossusController {
 // Los isolates no ven las formas del planeta: viajan con el trabajo
 // (`fauna_por_planeta.md` §7).
 Future<(TerrainCostMap, ColossusRoute?, List<TitanPlan>)> _all(PlanetConfig config, List<ProtectedZone> zones, vm.Vector3 viewer) {
-  final forms = TitanForms.active;
-  return Isolate.run(() {
-    TitanForms.active = forms;
-    return ColossusPlan.all(config, zones, viewer);
-  });
+  return WorkerPool.heavy.run(
+    _allJob,
+    (TitanForms.active, config, zones, viewer),
+  );
+}
+
+typedef _Forms = Map<ColossusKind, TitanForm>?;
+
+// Los trabajos van al pool fijo (`rendimiento.md` §9.6.2): crear un
+// isolate en pleno juego frena a todo el grupo.
+String _deckProbeJob(_Forms forms) {
+  TitanForms.active = forms;
+  return DeckProbe.reportAll();
+}
+
+(TerrainCostMap, ColossusRoute?, List<TitanPlan>) _allJob(
+  (_Forms, PlanetConfig, List<ProtectedZone>, vm.Vector3) a,
+) {
+  TitanForms.active = a.$1;
+  return ColossusPlan.all(a.$2, a.$3, a.$4);
+}
+
+ColossusRoute? _solveJob(
+  (TerrainCostMap, (int, vm.Vector3, vm.Vector3?, int, int, ColossusGait)) a,
+) => solvePlanJob(a.$1, a.$2);
+
+ColossusMeshData _meshJob((_Forms, ColossusKind) a) {
+  TitanForms.active = a.$1;
+  return ColossusMeshData.build(a.$2);
+}
+
+VillageMeshes? _townMeshJob((_Forms, ColossusKind, int) a) {
+  TitanForms.active = a.$1;
+  return ColossusTownMesh.build(a.$2, a.$3);
 }
 
 Future<ColossusRoute?> _solve(
   TerrainCostMap map,
   (int, vm.Vector3, vm.Vector3?, int, int, ColossusGait) job,
-) => Isolate.run(() => solvePlanJob(map, job));
+) => WorkerPool.heavy.run(_solveJob, (map, job));
 
 Future<ColossusMeshData> _meshAsync(ColossusKind kind) {
-  final forms = TitanForms.active;
-  return Isolate.run(() {
-    TitanForms.active = forms;
-    return ColossusMeshData.build(kind);
-  });
+  return WorkerPool.heavy.run(_meshJob, (TitanForms.active, kind));
 }
 
 Future<VillageMeshes?> _townMeshAsync(ColossusKind kind, int seed) {
-  final forms = TitanForms.active;
-  return Isolate.run(() {
-    TitanForms.active = forms;
-    return ColossusTownMesh.build(kind, seed);
-  });
+  return WorkerPool.heavy.run(
+    _townMeshJob,
+    (TitanForms.active, kind, seed),
+  );
 }
