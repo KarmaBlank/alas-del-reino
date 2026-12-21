@@ -143,6 +143,19 @@ class InstanceLayer {
       .take(_prototypes)
       .fold(0, (n, s) => n + (s?.mesh.instanceCount ?? 0));
 
+  /// Instancias por nivel (0 detalle, 1 simple, 2 sombra) y mallas vivas,
+  /// para el desglose de la prueba de rendimiento (`rendimiento.md` §9.8).
+  String get debugInstances {
+    final n = [0, 0, 0];
+    var meshes = 0;
+    for (final s in _slots) {
+      if (s == null || !s.attached) continue;
+      n[s.lod] += s.mesh.instanceCount;
+      meshes++;
+    }
+    return '${root.name}=${n.join('/')}m$meshes';
+  }
+
   /// Mallas en la escena ahora (cada una, un dibujo por pase).
   int get liveMeshes => _slots.where((s) => s?.attached ?? false).length;
 

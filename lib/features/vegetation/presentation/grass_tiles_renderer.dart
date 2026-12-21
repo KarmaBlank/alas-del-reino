@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../../core/display/draw_distance.dart';
 import '../../planet/domain/planet_config.dart';
 import '../../sky/domain/cloud_field.dart';
 import '../../sky/presentation/cel_style.dart';
@@ -189,6 +190,7 @@ class GrassTilesRenderer {
 
 
   vm.Vector3? _lastCheck;
+  double _lastScale = 1;
   double _sinceCheck = 1;
   /// Reloj del crecimiento (solo avanza; la hora del mundo puede saltar).
   double _grow = 0;
@@ -256,7 +258,11 @@ class GrassTilesRenderer {
     if (above < 38) _on = true;
     // Bajo tierra se encoge igual ([buried], `grass_v2.md`, «Bajo
     // tierra»): desde una cueva se veía el prado de arriba por la roca.
-    final reach = (1 - _smooth(22, 36, above)) * (1 - buried);
+    // La distancia de dibujado (`rendimiento.md` §9.8, etapa C) estira
+    // los fundidos del shader y los anillos por igual: con Media (1) no
+    // cambia nada.
+    final scale = DrawDistance.scale;
+    final reach = (1 - _smooth(22, 36, above)) * (1 - buried) * scale;
 
     var touch = wing > 0 ? 1.9 : 0.5;
     for (final t in trail) {
@@ -292,12 +298,15 @@ class GrassTilesRenderer {
     // está el viajero (una revisión a la vez).
     _sinceCheck += dt;
     if (_manager.busy || _pending.isNotEmpty) return;
-    final moved = _lastCheck == null || _lastCheck!.distanceTo(player) > 0.3;
+    final moved = _lastCheck == null ||
+        _lastCheck!.distanceTo(player) > 0.3 ||
+        scale != _lastScale;
     if (!moved && _sinceCheck < 0.5) return;
     if (_sinceCheck < 0.05) return;
     _sinceCheck = 0;
     _lastCheck = player.clone();
-    _manager.check(player, on: _on).then((c) => _pending.add(_Batch(c)));
+    _lastScale = scale;
+    _manager.check(player, on: _on, scale: scale).then((c) => _pending.add(_Batch(c)));
   }
 
   /// Lo que se aplica por cuadro de lo que llega del hilo de la hierba

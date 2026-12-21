@@ -1,10 +1,12 @@
 import 'dart:collection';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_scene/gpu.dart' as gpu;
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../../core/display/draw_distance.dart';
 import '../../../core/perf/sub_laps.dart';
 import '../../planet/domain/planet_config.dart';
 import '../../planet/domain/terrain_lod.dart';
@@ -309,6 +311,9 @@ class SceneryRenderer {
   final ImpostorLayer _impostors;
   final PlantMeasures _measures;
 
+  /// Las capas, para el desglose de la prueba de rendimiento (§9.8).
+  Iterable<InstanceLayer> get debugLayers => _layers;
+
   Iterable<InstanceLayer> get _layers =>
       [_rocks, _trees, _bushes, _rosettes, _berries];
 
@@ -513,6 +518,15 @@ class SceneryRenderer {
       // tira una excepción por cuadro y el juego quedaba a 2 FPS.
       if (m.parameters.hasParameter('leaf_band')) {
         m.parameters.setVec2('leaf_band', leafBand);
+      }
+      // La distancia de dibujado (`rendimiento.md` §9.8, etapa C).
+      if (m.parameters.hasParameter('out_scale')) {
+        m.parameters.setFloat('out_scale', DrawDistance.scale);
+      }
+      // Los impostores lejanos solo se acercan (más allá no hay parches).
+      if (m.parameters.hasParameter('far_band')) {
+        final k = math.min(DrawDistance.scale, 1.0);
+        m.parameters.setVec2('far_band', vm.Vector2(820 * k, 900 * k));
       }
     }
     SubLaps.mark('escenario:luz');

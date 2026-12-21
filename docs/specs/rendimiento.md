@@ -1255,7 +1255,7 @@ tiene caja, y las ramas sin caja (las criaturas y las casas de aldea)
 se dibujan casi siempre cerca. El costo está repartido entre muchas
 ramas cercanas, no en las lejanas.
 
-### 9.8 Vegetación cercana y pasto: dónde se va el costo (Borrador, 2026-12-21)
+### 9.8 Vegetación cercana y pasto: dónde se va el costo (Aprobado por el dueño, 2026-12-21: pidió la vegetación y el pasto, y la distancia de dibujado tipo Minecraft)
 
 **Meta.** Más margen en una GTX 1060 sin cambiar cómo se ve. El pino y
 los arbustos actuales no cambian de forma ni de look.
@@ -1338,3 +1338,48 @@ lado):
 **Las etapas candidatas** se proponen al orquestador antes de
 programarlas. Cada una se mide con A/B en la misma partida y fotos lado
 a lado.
+
+#### 9.8.1 Etapas A y B: medidas, sin objetivo
+
+- **A (recorte por instancia de la vegetación):** no hay de dónde
+  sacar.
+  - Son pocas instancias: rocas ~1700, matas ~900, bayas ~300 y
+    árboles 50–250.
+  - El costo es por draw: unos 17 µs de CPU, contando los 474 draws
+    del cuadro. La vegetación hace 66 draws (31 color, 22 sombra, 13
+    profundidad).
+  - Las sombras ya se recortan con el frustum de la luz, cascada por
+    cascada.
+- **B (sacar cosas de la profundidad previa):** cambia lo que se ve. Su
+  textura la leen las nubes a media resolución, los rayos de sol y el
+  SSAO.
+- **Para después (anotado):**
+  - Juntar parches vecinos del terreno del mismo nivel: ~60–70 draws
+    menos, ~1,1 ms. Toca el streaming, los fundidos y el picado, y
+    duplica la memoria del grupo.
+  - Juntar las criaturas (un draw por criatura y pase): ~0,7 ms. Pide
+    una textura de huesos compartida en flutter_scene.
+
+#### 9.8.2 Etapa C: la distancia de dibujado estira la vegetación y el pasto (2026-12-21)
+
+- **Pasto:** los anillos y el fundido del shader (`reach`) se
+  multiplican por la distancia (×0,7, ×1 o ×1,4). Las briznas se
+  siguen yendo antes del borde del anillo.
+- **Matas y piedras chicas:** el fundido de salida (`out_scale` en
+  `scenery.fmat`) se multiplica por la distancia. Con Larga llegan a
+  154 y 168 u, dentro de los parches cargados.
+- **Peñones e impostores lejanos:** solo se acercan (Corta). Con Larga
+  quedarían más allá de lo cargado.
+- **Sin cambio en ninguna opción:** el paso del árbol al impostor (80–92
+  u, medido con fotos) y los cambios de nivel de detalle.
+- **Media no cambia:** todos los factores valen exactamente 1,0 y
+  multiplicar por 1,0 es exacto. La foto no sirve de prueba: dos fotos
+  de Media a 6 s distan entre sí lo mismo que Corta de Larga, por el
+  viento del pasto y las nubes.
+- **Costo** (A/B en la misma partida, fuera de las fases quietas):
+
+  | Distancia | Render (ms) |
+  |---|---|
+  | Corta | 9,3 |
+  | Media | 9,7 |
+  | Larga | 10,7 |

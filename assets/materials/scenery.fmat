@@ -78,6 +78,11 @@ material {
     { type: float, name: clock, default: 0 },
     // Fundido LOD0 → LOD1 (u desde la cámara).
     { type: vec2, name: lod_band, default: [24, 30] },
+    // Distancia de dibujado (`rendimiento.md` §9.8, etapa C): por cuánto se
+    // multiplica el fundido de salida de matas y piedras. No toca el paso
+    // del árbol al impostor (fin ≤ 100 u). Los peñones (fin > 300 u) solo
+    // se acercan: más lejos no hay parches cargados. Media = 1.
+    { type: float, name: out_scale, default: 1.0 },
     // Hojas sueltas del roble, encima de las matas
     // (`vegetacion_matematica.md` §3.13 y §4: Media 6–12 u, Alta 10–18 u).
     { type: vec2, name: leaf_band, default: [10, 18] },
@@ -185,6 +190,10 @@ vertex {
 
   void Vertex(inout VertexInputs vertex) {
     vec4 f = instance_fade;
+    float k = f.z <= 100.0 ? 1.0
+        : f.z <= 300.0 ? material_params.out_scale
+                       : min(material_params.out_scale, 1.0);
+    f.yz *= k;
     highp vec3 origin = vertex.model_transform[3].xyz;
     float d = distance(origin, material_params.camera);
     float w = 1.0 - Ramp(d, material_params.lod_band.x, material_params.lod_band.y);
