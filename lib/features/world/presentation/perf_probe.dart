@@ -64,6 +64,120 @@ abstract final class PerfProbe {
   static double _t = 0, _useAt = 0, _treeAt = 0;
   static int _phase = -1;
 
+  // ── Desglose del costo por rama (`rendimiento.md` §9.8) ─────────────
+  // `ALAS_DESGLOSE=1`: cada 30 s, una captura del grafo de render (draws,
+  // triángulos y CPU por pase y por rama) en `desglose.txt`; y en cada
+  // fase quieta, la vegetación y el pasto se esconden 6 s cada uno entre
+  // tramos de base, anotando la hora de cada tramo en `tramos.txt` (para
+  // cruzarla con el uso de la GPU que anota nvidia-smi afuera).
+
+  static bool get _breakdownOn =>
+      Platform.environment['ALAS_DESGLOSE'] == '1';
+
+  static int _winFrames = 0, _winBuild = 0, _winRaster = 0;
+  static String? _winTag;
+  static DateTime _winStart = DateTime.now();
+  static Node? _hidden;
+
+  /// Los tramos de la fase quieta (segundos desde que empieza).
+  static const _sweep = [
+    (6.0, 'base'),
+    (12.0, 'sin-scenery'),
+    (18.0, 'base'),
+    (24.0, 'sin-grass-v2'),
+    (30.0, 'base'),
+    (36.0, null),
+  ];
+
+  static void _hideSweep(WorldGame game) {
+    final local = _t - _phase * phaseSec;
+    String? tag;
+    var started = false;
+    for (final (at, name) in _sweep) {
+      if (local >= at) {
+        tag = name;
+        started = true;
+      }
+    }
+    if (!started || tag == _winTag) return;
+    _closeWindow();
+    _hidden?.visible = true;
+    _hidden = null;
+    _winTag = tag;
+    if (tag == null) return;
+    if (tag.startsWith('sin-')) {
+      final branch = tag.substring(4);
+      for (final n in game.scene.root.children) {
+        if (n.name == branch) {
+          _hidden = n..visible = false;
+          break;
+        }
+      }
+    }
+    _winFrames = _winBuild = _winRaster = 0;
+    _winStart = DateTime.now();
+  }
+
+  static void _closeWindow() {
+    final tag = _winTag, d = dir;
+    if (tag == null || d == null || _winFrames == 0) return;
+    // Se descarta el primer medio segundo (el cambio recién hecho).
+    File('$d${_sep}tramos.txt').writeAsStringSync(
+        '${_winStart.toIso8601String()} ${DateTime.now().toIso8601String()} '
+        'fase=${_phase ~/ _phases.length} tramo=$tag cuadros=$_winFrames '
+        'buildUs=${_winBuild ~/ _winFrames} rasterUs=${_winRaster ~/ _winFrames}\n',
+        mode: FileMode.append);
+  }
+
+  static Future<void> _captureBreakdown(WorldGame game, Stopwatch watch) async {
+    final d = dir;
+    if (d == null || _hidden != null) return;
+    try {
+      Scene.debugAllowRenderGraphCapture = true;
+      final r = await game.scene.captureRenderGraph(
+          request: const RenderGraphCaptureRequest(captureImages: false));
+      // Por rama: draws y triángulos de color (opaco + translúcido) y de
+      // sombra/profundidad.
+      final by = <String, List<int>>{};
+      final passes = <String>[];
+      final top = <(int, String)>[];
+      for (final p in r.passes) {
+        passes.add('${p.name}:${(p.cpuMicros / 100).round() / 10}');
+        for (final dr in p.draws) {
+          final parts = (dr.nodePath ?? '-').split('/');
+          final branch = parts.length > 1 ? parts[1] : parts[0];
+          // 0 color (opaco + translúcido), 1 sombra, 2 profundidad previa.
+          final k = switch (dr.phase) {
+            DrawPhase.opaque || DrawPhase.translucent => 0,
+            DrawPhase.shadow => 1,
+            _ => 2,
+          };
+          final tris = dr.vertexCount ~/ 3 * math.max<int>(1, dr.instanceCount);
+          final v = by.putIfAbsent(branch, () => List.filled(6, 0));
+          v[k * 2]++;
+          v[k * 2 + 1] += tris;
+          top.add((tris, '${dr.phase.name}:${dr.nodePath}'
+              ' v=${dr.vertexCount} i=${dr.instanceCount}'));
+        }
+      }
+      final rows = by.entries.toList()
+        ..sort((a, b) => (b.value[1] + b.value[3] + b.value[5])
+            .compareTo(a.value[1] + a.value[3] + a.value[5]));
+      top.sort((a, b) => b.$1.compareTo(a.$1));
+      File('$d${_sep}desglose.txt').writeAsStringSync(
+          't=${(watch.elapsedMilliseconds / 60000).toStringAsFixed(1)}min '
+          'fase=${_phases[math.max(0, _phase) % _phases.length]} '
+          'pases[ms] ${passes.join(' ')} | ramas[draws/tris color, sombra, '
+          'profundidad] ${rows.map((e) => '${e.key}:${e.value[0]}/${e.value[1]},'
+              '${e.value[2]}/${e.value[3]},${e.value[4]}/${e.value[5]}').join(' ')}'
+          ' | mayores ${top.take(12).map((e) => '${e.$1}=${e.$2}').join(' ; ')}\n',
+          mode: FileMode.append);
+    } catch (e) {
+      File('$d${_sep}desglose.txt')
+          .writeAsStringSync('error $e\n', mode: FileMode.append);
+    }
+  }
+
   /// El árbol que está talando (fase «hacha») y hacia dónde lo mira.
   static ResourceNode? _tree;
   static vm.Vector3? _toward;
@@ -185,6 +299,9 @@ abstract final class PerfProbe {
         if (f.buildDuration.inMicroseconds > 16000) slowBuild++;
         buildSum += f.buildDuration.inMicroseconds;
         rasterSum += f.rasterDuration.inMicroseconds;
+        _winFrames++;
+        _winBuild += f.buildDuration.inMicroseconds;
+        _winRaster += f.rasterDuration.inMicroseconds;
         timedFrames++;
         if (f.rasterDuration.inMicroseconds > 16000) slowRaster++;
         if (f.vsyncOverhead.inMicroseconds > 16000) slowWait++;
@@ -217,6 +334,7 @@ abstract final class PerfProbe {
       final worst = gaps.isEmpty ? 0 : gaps.last;
       final mb = MemLog.privateBytes() >> 20;
       windows.add((fps, mb));
+      if (_breakdownOn) unawaited(_captureBreakdown(game, watch));
       // Qué se dibuja, por rama de la escena: mallas, en la vista, con
       // sombra e instancias (para el culling, §9.7).
       try {
@@ -306,6 +424,7 @@ abstract final class PerfProbe {
       }
     }
     final name = _phases[phase % _phases.length];
+    if (name == 'quieto' && _breakdownOn) _hideSweep(game);
     final every = switch (name) {
       'hacha' => 0.9,
       'pico' => 0.5,
