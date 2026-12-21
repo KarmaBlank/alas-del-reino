@@ -1,9 +1,10 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:ui' show FramePhase, FrameTiming;
+import 'dart:ui' show FramePhase, FrameTiming, Size;
 
 import 'package:flutter/scheduler.dart';
+import 'package:flutter_scene/scene.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:vector_math/vector_math.dart' as vm;
 
@@ -77,7 +78,20 @@ abstract final class PerfProbe {
         '${_phases.join(', ')}; cada vuelta, +3 h de reloj');
     // Que se acomode antes de jugar.
     await Future<void>.delayed(const Duration(seconds: 10));
-    game.scriptInput = (dt) => _input(game, dt);
+    // Tick + render de flutter_scene por cuadro (acumulado), para
+    // compararlo con el build de Flutter (buildMs10): la diferencia es lo
+    // de los widgets.
+    var gameSum = 0.0, gameFrames = 0;
+    MemLog.size('juegoMs10',
+        () => gameFrames == 0 ? 0 : (gameSum / gameFrames * 10).round());
+    game.scriptInput = (dt) {
+      final l = game.lastLaps;
+      if (l['tick'] case final t?) {
+        gameSum += t + (l['render'] ?? 0);
+        gameFrames++;
+      }
+      return _input(game, dt);
+    };
     // Los tirones, con sus partes, a `tirones.txt`.
     final hitches = File('$dir${_sep}tirones.txt');
     final clock = Stopwatch()..start();
@@ -144,6 +158,14 @@ abstract final class PerfProbe {
     MemLog.size('lentosUI', () => slowBuild);
     MemLog.size('lentosRaster', () => slowRaster);
     MemLog.size('lentosEspera', () => slowWait);
+    // Promedio del build de la UI y del raster (ms ×10) desde el inicio.
+    // El build es el tick, el render de flutter_scene y los widgets:
+    // restando tickMs10 y renderMs10 queda lo de los widgets.
+    var buildSum = 0, rasterSum = 0, timedFrames = 0;
+    MemLog.size('buildMs10',
+        () => timedFrames == 0 ? 0 : (buildSum / timedFrames / 100).round());
+    MemLog.size('rasterMs10',
+        () => timedFrames == 0 ? 0 : (rasterSum / timedFrames / 100).round());
     FrameTiming? prevTiming;
     final stamps = <int>[];
     void onTimings(List<FrameTiming> t) {
@@ -161,6 +183,9 @@ abstract final class PerfProbe {
         stamps.add(f.timestampInMicroseconds(FramePhase.vsyncStart));
         // Cuadros que pasan de 16 ms, por la fase culpable (§9.6.2).
         if (f.buildDuration.inMicroseconds > 16000) slowBuild++;
+        buildSum += f.buildDuration.inMicroseconds;
+        rasterSum += f.rasterDuration.inMicroseconds;
+        timedFrames++;
         if (f.rasterDuration.inMicroseconds > 16000) slowRaster++;
         if (f.vsyncOverhead.inMicroseconds > 16000) slowWait++;
         // Un cuadro lento según Flutter: cuánto fue del hilo de la UI
@@ -202,6 +227,13 @@ abstract final class PerfProbe {
             't=${(watch.elapsedMilliseconds / 60000).toStringAsFixed(1)}min '
             'fase=${_phases[math.max(0, _phase) % _phases.length]} '
             '${c.map((e) => '${e.key}:${e.value['mallas'] ?? 0}/${e.value['vista'] ?? 0}/${e.value['sombra'] ?? 0}').join(' ')}\n',
+            mode: FileMode.append);
+      } catch (_) {}
+      try {
+        File('$dir${_sep}censo_lejos.txt').writeAsStringSync(
+            't=${(watch.elapsedMilliseconds / 60000).toStringAsFixed(1)}min '
+            'fase=${_phases[math.max(0, _phase) % _phases.length]} '
+            '${_distanceCensus(game)}\n',
             mode: FileMode.append);
       } catch (_) {}
       _line('t=${(watch.elapsedMilliseconds / 60000).toStringAsFixed(1)}min '
@@ -370,4 +402,40 @@ abstract final class PerfProbe {
     }
     return _t - _treeAt > 0.6;
   }
+}
+
+/// Mallas en la vista por rama y por distancia a la cámara (§9.7): cuáles
+/// se dibujan lejos y podrían no dibujarse. Tramos: <100 u, <300, <800,
+/// más lejos y sin caja (se dibujan siempre). Rama:c/m/l/ll/sc.
+String _distanceCensus(WorldGame game) {
+  final cam = game.scene.camera;
+  if (cam == null) return '';
+  final eye = cam.position;
+  final out = <String, List<int>>{};
+  void walk(Node n, List<int> into) {
+    if (!n.visible) return;
+    final mesh = n.mesh;
+    final inst = n.getComponent<InstancedMeshComponent>();
+    final draws = (mesh?.primitives.length ?? 0) + (inst == null ? 0 : 1);
+    if (draws > 0 && n.isVisibleTo(cam, const Size(1920, 1080))) {
+      final b = mesh?.localBounds;
+      if (b == null || inst != null) {
+        into[4] += draws;
+      } else {
+        final c = n.globalTransform.transformed3(b.center);
+        final d = c.distanceTo(eye);
+        into[d < 100 ? 0 : d < 300 ? 1 : d < 800 ? 2 : 3] += draws;
+      }
+    }
+    for (final c in n.children) {
+      walk(c, into);
+    }
+  }
+
+  for (final top in game.scene.root.children) {
+    walk(top, out[top.name.isEmpty ? '(sin nombre)' : top.name] ??= [0, 0, 0, 0, 0]);
+  }
+  final e = out.entries.where((e) => e.value.any((v) => v > 0)).toList()
+    ..sort((a, b) => (b.value[2] + b.value[3]).compareTo(a.value[2] + a.value[3]));
+  return e.map((e) => '${e.key}:${e.value.join('/')}').join(' ');
 }
