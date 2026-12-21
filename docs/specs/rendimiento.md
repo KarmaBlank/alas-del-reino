@@ -1225,3 +1225,33 @@ de dibujado.
 Media o Larga: ×0,7, ×1 o ×1,4), guardada en los ajustes
 (`DrawDistance`). La usan las etapas que vienen.
 
+#### 9.7.2 Etapa 2: casas de aldea lejanas (2026-12-21), medida y descartada
+
+- **Qué hacía:** recortaba por la vista las casas unidas de aldea y las
+  sacaba de la escena pasado el fin de su fundido, con margen.
+- **Cómo se midió:** 45 min, con la etapa prendida y apagada en vueltas
+  alternas de la misma partida (`ALAS_AB`), y fotos iguales con y sin
+  ella.
+- **Resultado:**
+  - draws: 447 → 442;
+  - render: 10,4 → 10,2 ms;
+  - FPS: 58,8 → 58,6.
+  - Es ruido. Los 60 draws de `casas-aldea` del censo no cambiaron:
+    son los nodos de la capa instanciada, no las casas unidas.
+- **Se queda solo:** la distancia de dibujado escala el alcance de las
+  aldeas (×0,7, ×1 o ×1,4, sin pasar de 1900 u). Vale para las aldeas
+  que se cargan después del cambio.
+- **La etapa 2b** (las mallas base de aldea) no se hace. Rendiría lo
+  mismo (8–9 draws pasados los 800 u), y para fundirse tendrían que
+  dejar su material PBR, lo que cambiaría cómo se ven de cerca.
+
+**Memoria a 45 min (la misma corrida):** pasa. La privada arranca en
+2,6 GB, llega a 3,77 GB y termina en 3,31 GB: el último tercio queda
+152 MB por debajo del medio (tope: subir 150 MB).
+
+**Conclusión de §9.7:** con 440–450 draws y 10–13 ms de render, el
+recorte ya no rinde. flutter_scene descarta por la vista todo lo que
+tiene caja, y las ramas sin caja (las criaturas y las casas de aldea)
+se dibujan casi siempre cerca. El costo está repartido entre muchas
+ramas cercanas, no en las lejanas.
+
