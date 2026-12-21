@@ -1182,3 +1182,76 @@ Cada parte se mide con §9.3 (draws, render, tick y FPS) antes y
 después, y se queda solo si baja algo medido sin cambiar lo que se ve
 de cerca.
 
+#### 9.7.1 Medidas de partida (2026-12-19)
+
+- **El build de la UI es el juego, no los widgets.** El build de
+  Flutter promedia 18,5–21 ms por cuadro. El tick del juego más el
+  render de flutter_scene suman 18–20 ms de eso, así que los widgets
+  cuestan menos de 1 ms. Hay widgets que se reconstruyen cada cuadro
+  sin necesidad (las marcas de nombres, el HUD de vuelo, el aviso de
+  pesca), pero son baratos y van en cola. Lo que pesa es el render:
+  12–19 ms de CPU para ~450–545 draws.
+- **Censo por distancia** (`censo_lejos.txt`): draws en la vista por
+  rama y por tramo (<100, <300, <800 u, más lejos, sin caja).
+  - Más allá de 800 u: 19–27 parches del terreno, 8–9 de aldeas y 2–5
+    de santuarios.
+  - Siempre, sin caja: 60 de casas de aldea y 28–46 de escenografía
+    (instanciadas), y 13–44 de criaturas. Las criaturas tienen
+    esqueleto y flutter_scene no las descarta por la vista.
+- **La prueba anota además** `buildMs10`, `rasterMs10`, `juegoMs10` y
+  los cuadros lentos por fase (UI, raster o espera).
+
+**Etapa 1, criaturas fuera de la vista: medida y descartada.**
+
+- **Qué hacía:** no dibujar ni posar las criaturas fuera de la vista,
+  con un margen de un cuerpo más 10°. Las que dan sombra se quedaban.
+- **Cómo se midió:** 30 min, con la etapa prendida y apagada en vueltas
+  alternas de la misma partida (`ALAS_AB`).
+- **Resultado:**
+  - draws: 432 → 424 (−2 %);
+  - render: 12,8 → 12,6 ms, dentro del ruido;
+  - tick: 5,4 → 5,0 ms;
+  - FPS: 50,5 → 51,3, con la máquina cargada por otros programas.
+- **Por qué no rinde:** casi todas las criaturas que se dibujan están
+  cerca (radio de 110 u) y delante. Las de al lado dan sombra y se
+  quedan.
+
+No pasa la regla de arriba (no baja nada claro), así que no se queda.
+Las siguientes etapas apuntan a lo que sí suma draws: las casas de
+aldea instanciadas, el terreno y las aldeas lejanas. Usan la distancia
+de dibujado.
+
+**Distancia de dibujado:** ya es una opción de Esc → Gráficos (Corta,
+Media o Larga: ×0,7, ×1 o ×1,4), guardada en los ajustes
+(`DrawDistance`). La usan las etapas que vienen.
+
+#### 9.7.2 Etapa 2: casas de aldea lejanas (2026-12-21), medida y descartada
+
+- **Qué hacía:** recortaba por la vista las casas unidas de aldea y las
+  sacaba de la escena pasado el fin de su fundido, con margen.
+- **Cómo se midió:** 45 min, con la etapa prendida y apagada en vueltas
+  alternas de la misma partida (`ALAS_AB`), y fotos iguales con y sin
+  ella.
+- **Resultado:**
+  - draws: 447 → 442;
+  - render: 10,4 → 10,2 ms;
+  - FPS: 58,8 → 58,6.
+  - Es ruido. Los 60 draws de `casas-aldea` del censo no cambiaron:
+    son los nodos de la capa instanciada, no las casas unidas.
+- **Se queda solo:** la distancia de dibujado escala el alcance de las
+  aldeas (×0,7, ×1 o ×1,4, sin pasar de 1900 u). Vale para las aldeas
+  que se cargan después del cambio.
+- **La etapa 2b** (las mallas base de aldea) no se hace. Rendiría lo
+  mismo (8–9 draws pasados los 800 u), y para fundirse tendrían que
+  dejar su material PBR, lo que cambiaría cómo se ven de cerca.
+
+**Memoria a 45 min (la misma corrida):** pasa. La privada arranca en
+2,6 GB, llega a 3,77 GB y termina en 3,31 GB: el último tercio queda
+152 MB por debajo del medio (tope: subir 150 MB).
+
+**Conclusión de §9.7:** con 440–450 draws y 10–13 ms de render, el
+recorte ya no rinde. flutter_scene descarta por la vista todo lo que
+tiene caja, y las ramas sin caja (las criaturas y las casas de aldea)
+se dibujan casi siempre cerca. El costo está repartido entre muchas
+ramas cercanas, no en las lejanas.
+

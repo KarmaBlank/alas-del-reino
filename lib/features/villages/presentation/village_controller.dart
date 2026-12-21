@@ -43,6 +43,7 @@ import '../domain/village_progress.dart';
 import '../domain/harvest_barter.dart';
 import '../domain/village_rules.dart';
 import '../../../core/session/paused_features.dart';
+import '../../../core/display/draw_distance.dart';
 import '../../../core/workers/worker_pool.dart';
 
 /// Un aviso arriba (se va solo) o una invitación (queda hasta responder).
@@ -373,11 +374,16 @@ class VillageController {
 
   /// Hasta dónde se carga la malla según el tamaño (§14.5): a esas
   /// distancias una casa mide menos de un píxel; el humo es lo lejano.
-  static double _reachOf(Village v) => switch (v.kind) {
-    VillageKind.hamlet => 1300,
-    VillageKind.town => 1600,
-    _ => loadReach,
-  };
+  /// La distancia de dibujado (`rendimiento.md` §9.7.2) la escala, sin
+  /// pasar de lo que se carga; vale para las aldeas que se cargan después.
+  static double _reachOf(Village v) => math.min(
+      loadReach - 100,
+      DrawDistance.scale *
+          switch (v.kind) {
+            VillageKind.hamlet => 1300,
+            VillageKind.town => 1600,
+            _ => loadReach,
+          });
 
   Future<void> _buildVillage(Village v, double radius) async {
     _building.add(v.id);

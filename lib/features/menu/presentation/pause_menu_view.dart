@@ -17,6 +17,7 @@ import '../domain/pause_menu.dart';
 import 'character_view.dart';
 import 'pause_menu_controller.dart';
 import '../../devtools/domain/dev_tools.dart';
+import '../../../core/display/draw_distance.dart';
 
 /// Lo que Opciones › Gráficos lee y cambia del juego.
 class GraphicsHooks {
@@ -481,6 +482,26 @@ class _OptionsState extends State<_Options> {
               onTap: () {
                 WorldGame.fpsLimit = cap;
                 CameraSettingsStore.saveFpsLimit(cap);
+                _changed();
+              },
+            ),
+        ],
+      ),
+      // Distancia de dibujado (`rendimiento.md` §9.7): multiplica los
+      // radios de dibujo de cada tipo; más allá, montañas y niebla.
+      _label(k, 'Distancia de dibujado',
+          'Más corta, más FPS. Lo lejano aparece y se va con fundido.'),
+      SizedBox(height: UiSpace.xs * k),
+      Wrap(
+        spacing: UiSpace.sm * k,
+        children: [
+          for (final d in DrawDistance.values)
+            UiChip(
+              label: d.label,
+              selected: DrawDistance.current == d,
+              onTap: () {
+                DrawDistance.current = d;
+                CameraSettingsStore.saveDrawDistance(d.name);
                 _changed();
               },
             ),
