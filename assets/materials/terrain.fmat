@@ -242,7 +242,8 @@ fragment {
   // Sombra del titán del cielo (`colosales.md` §12.3): una mancha suave
   // justo bajo su cuerpo, como la de una nube, que se suma a la de las
   // nubes. Elipse de radio w (1,25 veces más larga por el rumbo) con
-  // `fuerza · (1 − ρ²)^1,25`: sin borde.
+  // `fuerza · smoothstep(0; 0,36; 1 − ρ²)`: llena hasta el 80 % del radio,
+  // borde suave en el último 20 %.
   float TitanGroundShadow(highp vec3 p) {
     highp vec4 g = material_params.titan_ground;
     if (g.w <= 0.0) return 0.0;
@@ -255,7 +256,10 @@ fragment {
     highp float x = dot(t, r) / g.w;
     highp float z = dot(t, f) / (g.w * 1.25);
     float q = max(1.0 - float(x * x + z * z), 0.0);
-    return material_params.titan_ground_axis.w * q * sqrt(sqrt(q));
+    // Fuerza > 1,5: el perfil viejo, para comparar (`--sombra-titan-suave`).
+    float w = abs(material_params.titan_ground_axis.w);
+    if (w > 1.5) return (w - 2.0) * q * sqrt(sqrt(q));
+    return w * smoothstep(0.0, 0.36, q);
   }
 
   // Cáusticas (`water.md` §6.2): la luz que las olas juntan en el fondo.
@@ -820,6 +824,16 @@ fragment {
     // Adentro, la luz horneada en lugar del relleno del cielo.
     material.emissive = mix(material.emissive, albedo * cave_light, cave_amount) +
         albedo * ore_glow;
+    // Bajo el titán del cielo también se tapa buena parte del cielo:
+    // menos relleno (`colosales.md` §12.3).
+    material.emissive *= 1.0 - TitanGroundShadow(GetWorldPosition()) *
+        (abs(material_params.titan_ground_axis.w) > 1.5 ? 0.0 : 0.45);
+    // Prueba (`--sombra-titan-roja`, `colosales.md` §12.7): con la fuerza
+    // en negativo, la mancha del titán en rojo puro.
+    if (material_params.titan_ground_axis.w < 0.0) {
+      material.emissive += vec3(4.0, 0.0, 0.0) *
+          step(0.02, TitanGroundShadow(GetWorldPosition()));
+    }
     material.roughness = 0.95;
     // Pasto y roca casi no brillan. Con el brillo normal, mirando el suelo
     // de canto reflejaba el cielo y se veía un velo blanquecino.

@@ -70,6 +70,10 @@ class ColossusView {
 
   vm.Vector3? _shadowUp, _shadowFwd;
 
+  /// La sombra que puso [groundShadow] (centro, radio, fuerza): para las
+  /// notas de las fotos.
+  (vm.Vector3, double, double)? shadowNow;
+
   /// La sombra del de cielo en el suelo (§12.3), que dibujan el terreno,
   /// el pasto, las piedras y los árboles con la de las nubes
   /// ([TitanGroundShadow]): donde el sol [sun] proyecta el centro del
@@ -110,6 +114,7 @@ class ColossusView {
     final f = (fw - up * fw.dot(up))..normalize();
     final strength = oldSkyShadow ? 0.0 : shadowStrength * a * sunUp;
     TitanGroundShadow.set(up, radius, f, strength);
+    shadowNow = (up.clone(), radius, strength);
     return TitanSunShadow.amount(camera, up, radius, f, strength);
   }
 

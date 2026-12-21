@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 import 'app/app.dart';
 import 'app/native_loading.dart';
 import 'core/display/display_controller.dart';
+import 'features/sky/presentation/cloud_shadow_params.dart';
 import 'features/weather/presentation/weather_rig.dart';
 import 'features/world/presentation/display_probe.dart';
 import 'features/flight/data/camera_settings_store.dart';
@@ -160,6 +161,33 @@ Future<void> main(List<String> args) async {
     // Cielo despejado: se juzgan siluetas (`fauna_por_planeta.md` §7.1).
     if (ColossusController.planetPhotos) WeatherRig.photoCoverage = 0.04;
     TestMode.on = true;
+  }
+  // `--foto-titan-sol <carpeta>`: la Manta delante del sol y su sombra
+  // proyectada (`colosales.md` §12.7).
+  final titanSun = args.indexOf('--foto-titan-sol');
+  if (titanSun >= 0 && titanSun + 1 < args.length) {
+    ColossusController.photoDir = args[titanSun + 1];
+    ColossusController.sunPhotos = true;
+    // Cielo despejado: que ninguna nube tape la sombra ni el cuerpo.
+    WeatherRig.photoCoverage = 0.04;
+    TestMode.on = true;
+  }
+  // `--sombra-titan-roja`: la sombra del titán en el suelo en rojo puro.
+  TitanGroundShadow.debugRed = args.contains('--sombra-titan-roja');
+  // `--sombra-titan-suave`: la sombra del suelo con el perfil de antes.
+  TitanGroundShadow.oldProfile = args.contains('--sombra-titan-suave');
+  // `--sombra-agua N`: la sombra en el agua (0 sin, 1 color, 2 y brillo).
+  final waterShade = args.indexOf('--sombra-agua');
+  if (waterShade >= 0 && waterShade + 1 < args.length) {
+    TitanGroundShadow.waterStage =
+        int.tryParse(args[waterShade + 1]) ?? TitanGroundShadow.waterStage;
+  }
+  // `--neblina-titan N`: etapa de la neblina a la sombra de un titán
+  // (0: como antes; fotos lado a lado, `colosales.md` §12.3).
+  final hazeCut = args.indexOf('--neblina-titan');
+  if (hazeCut >= 0 && hazeCut + 1 < args.length) {
+    WorldGame.titanHazeStage =
+        int.tryParse(args[hazeCut + 1]) ?? WorldGame.titanHazeStage;
   }
   // `--foto-rocas <carpeta>`: vistas fijas de las piedras cerca del
   // inicio (`scenery_v2.md` §20.4).

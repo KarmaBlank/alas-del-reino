@@ -1104,3 +1104,33 @@ el agua.
     arena;
   - la marejada llega a ±0,02 u a 1 u de la orilla, a ±0,12 u a 2 u y
     a ±0,5 u a 4 u. Antes llegaba a ±1,17 u en todas partes.
+
+## 18. Sombras de nubes y del titán en el agua (2026-12-19)
+
+El suelo ya recibía la sombra de las nubes y la del titán del cielo
+(`CloudShadow` en sus `.fmat`, `colosales.md` §12.3); el agua no: bajo una
+nube o bajo el titán, un lago o el mar seguían al sol, con el brillo del
+sol encima.
+
+- **Mar y ríos (`water.fmat`) y lagos de montaña (`lake.fmat`)** calculan
+  la misma sombra que el terreno: `max(CloudLayerShadow, TitanGroundShadow)`
+  (la capa de nubes por el rayo al sol, borde fijo 0,05; la elipse del
+  titán con núcleo y borde suave). El titán los registra igual que al
+  suelo (`TitanGroundShadow.register`).
+- **Etapa 1, el color**: en la sombra baja la parte del sol de la luz del
+  agua (mar: `light`, con la que se pinta el cuerpo y el brillo de
+  contraluz, hasta 80 %; lago: el color propio, hasta 40 %). El reflejo
+  del cielo no cambia: el agua a la sombra sigue reflejando un cielo
+  iluminado.
+- **Etapa 2, el brillo**: el destello del sol en las olas (`glint`), la
+  luz que atraviesa las crestas (`sss`) y el brillo especular del lago
+  se apagan con la sombra (hasta 0): sin sol no hay reflejo del sol.
+  También el sol del espejo: el reflejo (espejo plano y cielo) cerca de
+  la dirección del sol baja hasta 85 % (`pow(cos, 6)`), porque el rayo
+  reflejado choca con lo que hace sombra. Sin esto quedaba una mancha
+  blanca blanda donde estaba el brillo (el espejo no dibuja al titán).
+- `water_shadow` (0 sin sombra, 1 color, 2 color y brillo) en los dos
+  materiales; `--sombra-agua N` lo elige para fotos lado a lado. El juego
+  usa 2.
+- Costo: una o dos búsquedas de ruido por píxel de agua (como el
+  terreno).

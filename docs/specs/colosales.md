@@ -709,17 +709,29 @@ encima y se guían.
   (ancho + 150) × escala × 1,2, 1,25 veces más larga por el rumbo;
   ~400–500 u).
   - **La dibujan los materiales del suelo** (terreno, pasto, piedras,
-    árboles e impostores: `TitanGroundShadow` en sus `.fmat`), sumada a
+    árboles e impostores, y el agua: mar, ríos y lagos, `water.md` §18;
+    `TitanGroundShadow` en sus `.fmat`), sumada a
     la sombra de las nubes (`max` de las dos): baja el sol igual que
     bajo una nube, con el tono frío del cel, y el pasto y las piedras
     también la reciben. Antes era una malla transparente 6 u sobre el
     terreno: desde los ojos del viajero (a ~1,8 u) quedaba siempre por
     encima y de espaldas, así que **a pie no se veía**. Lo que el dueño
     veía era la sombra del motor del cuerpo (abajo).
-  - **Suave, sin contorno**: elipse con `(1 − ρ²)^1,25` (ρ de 0 a 1): en
-    el centro oscurece lo mismo que una nube (0,7 se notaba apenas en
-    las fotos), a media distancia ~0,7, al 80 % ~0,28, en el borde 0. Sin
-    aletas ni escalones.
+  - **Núcleo oscuro y borde suave, como la de una nube**: elipse con
+    `smoothstep(0; 0,36; 1 − ρ²)` (ρ de 0 a 1): llena hasta el 80 % del
+    radio y se funde en el último 20 %. Sin aletas ni escalones. Antes era
+    `(1 − ρ²)^1,25`, sin núcleo ni borde (al 80 % ya solo 0,28): sobre
+    ~950 u de degradé el ojo no la leía (2026-12-19, prueba en rojo: la
+    mancha llegaba al material, pero el suelo quedaba solo ~9 % más
+    oscuro).
+  - **Tapa también el cielo**: un cuerpo de ese tamaño a ~500 u tapa buena
+    parte del cielo, así que en la mancha baja además la luz de relleno
+    del suelo (el `emissive` de cielo y rebote del terreno y el pasto,
+    hasta 45 %). Solo con el sol directo, el relleno (que en la sombra
+    hasta sube) dejaba el prado casi igual de claro.
+  - `--sombra-titan-suave`: el perfil de antes, para fotos lado a lado.
+  - `--sombra-titan-roja`: pinta la mancha de rojo puro en el suelo (sin
+    depender de la luz), para ver si llega al material.
   - `--sombra-titan-vieja`: como antes (sombra del motor y sin la de los
     materiales), para comparar.
   - **Lenta y sin temblar**: su centro y su rumbo siguen al titán con
@@ -737,11 +749,30 @@ encima y se guían.
   - **Tapa el sol en el aire**: estando en su sombra, los rayos de sol en
     el aire (los del motor, `godRays`, y los de entre las nubes,
     `SunShaftPass`) bajan con lo que oscurece la mancha donde está la
-    cámara (hasta 90 %). El cuerpo no está en el mapa de sombras del
+    cámara (hasta 100 %; con 90 % quedaba una mancha de luz en el medio
+    del cuerpo, donde está el sol). El cuerpo no está en el mapa de sombras del
     motor, así que sin esto el aire entre el viajero y el titán quedaba
     iluminado y su resplandor hacia el sol se veía encima del cuerpo,
     como si lo atravesara. El disco del sol no cambia: ya lo tapa la
     profundidad del cuerpo.
+  - **Sin neblina encendida delante**: estando en su sombra, el brillo
+    del sol en la neblina (`sunInScatter`, el aire dorado de contraluz,
+    `iluminacion.md` §3) baja con la misma sombra (hasta 0). Ese aire
+    está a la sombra del titán: sin esto, de lejos (≈ 600–1000 u) el
+    cuerpo, que se ve por su lado oscuro, quedaba gris claro con el
+    brillo del sol encima, como un fantasma translúcido. El color de la
+    neblina también se oscurece con la sombra (hasta 35 %): el aire de
+    cerca está a la sombra. La densidad no cambia: lo lejano sigue
+    azulado. Con el sol tapado tampoco hay destello (`lensFlare`, a 0) y
+    el resplandor (`bloom`) baja hasta 60 %: el aro de cielo brillante
+    alrededor del cuerpo se corría hacia el medio y dejaba una mancha de
+    luz donde está el sol. Tampoco toma el color del cielo
+    (`skyColorInfluence`, a 0): en esa dirección el cielo es el sol
+    tapado, y también dejaba la mancha. Costo: unos números por cuadro, sin pase ni
+    material nuevo. `--neblina-titan N` elige la etapa para fotos lado a
+    lado (0 como antes, 1 sin brillo, 2 además sin rayos, 3 además
+    neblina oscura, 4 además sin destello y con menos resplandor, 5
+    además sin el color del cielo).
   - **El cuerpo no proyecta la sombra del motor** en los del cielo
     (dueño, v0.4.0: «la sombra del titán se mueve demasiado… no está
     bien»): a 450 u sobre el suelo, la del mapa de sombras salía como una
@@ -975,6 +1006,18 @@ desde abajo y su sombra desde 120 u; tortuga: lomo, borde y desde 300 u;
 isla: desde 300 u y lomo), con el titán quieto, y escribe el nombre de
 cada una en `estado.txt` cuando está lista (un script de afuera saca la
 captura); al final, «fin».
+
+`--foto-titan-sol <carpeta>` (§12.3): lo mismo a las 9:30 con la Manta,
+con el viajero a pie en su sombra (lejos de él el suelo es la malla
+lejana, que no dibuja la sombra del titán):
+desde su sombra en el suelo mirando al sol (de pie y a mitad de camino del
+cuerpo; el titán tapa el sol, sin halo ni rayos a través) y su sombra
+proyectada de cerca, desde 220 u de alto y 380 u de costado, y a pie
+(2 u) desde afuera del borde, a 1,3 radios, mirándola; y agua dentro
+de la sombra vista desde donde el sol se reflejaría en ella (`water.md`
+§18); con el cielo despejado. `--neblina-titan N` elige la etapa de la neblina (lado
+a lado). Anota en `medidas.txt`
+la altura del sol, la del titán y la sombra en la cámara.
 
 - Caminando hacia afuera (de costado, hacia atrás, en diagonal) en la
   tortuga, la Guardaescarcha y la Manta, con el titán andando: nunca pasa

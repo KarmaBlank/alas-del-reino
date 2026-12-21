@@ -37,6 +37,7 @@ import '../domain/protected_zones.dart';
 import '../domain/terrain_cost_map.dart';
 import '../domain/titan_bond.dart';
 import '../domain/titan_hints.dart';
+import '../domain/titan_sun_shadow.dart';
 import 'colossus_town_view.dart';
 import 'colossus_view.dart';
 import 'titan_panel.dart';
@@ -1242,8 +1243,23 @@ class ColossusController {
   static bool planetPhotos = false;
 
   /// Las vistas: nombre, especie y qué hacer.
-  static List<(String, ColossusKind, String)> get _photos =>
-      planetPhotos ? _planetPhotos() : _classicPhotos;
+  static List<(String, ColossusKind, String)> get _photos => sunPhotos
+      ? _sunPhotos
+      : planetPhotos
+      ? _planetPhotos()
+      : _classicPhotos;
+
+  /// `--foto-titan-sol` (§12.7): la Manta delante del sol, desde su sombra
+  /// en el suelo, y su sombra proyectada vista de costado.
+  static bool sunPhotos = false;
+
+  static const _sunPhotos = [
+    ('sol_contraluz', ColossusKind.manta, 'contraluz'),
+    ('sol_contraluz_cerca', ColossusKind.manta, 'contraluz2'),
+    ('sol_sombra', ColossusKind.manta, 'sombrasol'),
+    ('sol_sombra_a_pie', ColossusKind.manta, 'sombrapie'),
+    ('sol_agua_brillo', ColossusKind.manta, 'aguabrillo'),
+  ];
 
   /// `--foto-titan-cruza` (§11.4): la tortuga de la aldea, domada, a mitad
   /// de un cruce de mar hacia otro continente.
@@ -1347,6 +1363,18 @@ class ColossusController {
             'centro ${(c.length - _radius).toStringAsFixed(0)} u sobre el mar, '
             'coasting ${pl.coasting}, visible ${pl.view.root.visible}, '
             'aldea ${pl.town == null ? 'no' : pl.town!.drawCost}');
+      }
+      if (sunPhotos && pl != null) {
+        final c = pl.walker.center;
+        final e = game.sunDirection.dot(c.normalized());
+        _photoNote('  sol a ${(math.asin(e.clamp(-1.0, 1.0)) * 180 / math.pi).toStringAsFixed(0)}° '
+            'sobre el titán, centro ${(c.length - _shadowGround(c.normalized())).toStringAsFixed(0)} u '
+            'sobre el suelo, sombra en cámara ${game.titanShade.toStringAsFixed(2)}');
+        final (sc, sr, ss) = pl.view.shadowNow ?? (vm.Vector3(0, 1, 0), 0.0, 0.0);
+        final eye = game.cameraPosition;
+        _photoNote('  mancha: radio ${sr.toStringAsFixed(0)} u, fuerza ${ss.toStringAsFixed(2)}, '
+            'a ${(sc * _shadowGround(sc)).distanceTo(eye).toStringAsFixed(0)} u de la cámara, '
+            'viajero a ${(sc * _shadowGround(sc)).distanceTo(game.localState.active.position).toStringAsFixed(0)} u');
       }
       _photoWrite(_photos[_photo].$1);
     } else if (t > 7) {
@@ -1464,6 +1492,9 @@ class ColossusController {
   /// Las cámaras ya elegidas de la vista de ahora.
   final Map<String, vm.Vector3> _photoEyes = {};
 
+  /// El agua que mira la vista `aguabrillo`.
+  vm.Vector3? _aguaAt;
+
   /// Si de [eye] a [at] no hay terreno en medio.
   bool _clearSight(vm.Vector3 eye, vm.Vector3 at) {
     for (var i = 1; i < 24; i++) {
@@ -1556,6 +1587,22 @@ class ColossusController {
       _solid(l, true);
       // De día donde está el titán (las del planeta, §7).
       if (planetPhotos) game.setHour(11);
+    }
+    // Media mañana: el sol a media altura, detrás del titán (§12.7). El
+    // viajero va a pie a su sombra: lo lejano del viajero es la malla
+    // lejana del suelo, que no dibuja la sombra del titán.
+    if (sunPhotos) {
+      final c = w.center;
+      final under = c.normalized();
+      _jumpSpot = (under * _shadowGround(under), c.clone());
+      game.respawn();
+      _jumpSpot = null;
+      game.setHour(9.5);
+      final ground = TitanSunShadow.groundPoint(c, game.sunDirection, _shadowGround);
+      _jumpSpot = (ground * _shadowGround(ground), c.clone());
+      game.respawn();
+      _jumpSpot = null;
+      game.setHour(9.5);
     }
   }
 
@@ -1666,6 +1713,62 @@ class ColossusController {
           _pasoLook = (far - _pasoEye!)..normalize();
         }
         game.followOverride(_pasoEye, _pasoLook, 1);
+      case 'contraluz' || 'contraluz2':
+        // De pie en su sombra (donde la proyecta el sol), mirando al sol:
+        // el titán tiene que taparlo. «2»: a mitad de camino del cuerpo.
+        final ground = TitanSunShadow.groundPoint(c, game.sunDirection, _shadowGround);
+        var eye = ground * (_shadowGround(ground) + 2);
+        if (_photoWhat == 'contraluz2') {
+          final mid = (eye + c) * 0.5;
+          eye = mid.normalized() * math.max(mid.length, _shadowGround(mid.normalized()) + 15);
+        }
+        game.followOverride(eye, (c - eye)..normalize(), 1);
+      case 'sombrasol':
+        // La sombra proyectada por el sol, de cerca: desde 220 u de alto y
+        // 380 u de costado (bajo el cuerpo), mirándola.
+        final ground = TitanSunShadow.groundPoint(c, game.sunDirection, _shadowGround);
+        final at = ground * _shadowGround(ground);
+        final g = (ground - w.right * (380 / _radius))..normalize();
+        final eye = g * (_shadowGround(g) + 220);
+        game.followOverride(eye, (at - eye)..normalize(), 1);
+      case 'sombrapie':
+        // A pie (2 u) al sol, a 1,3 radios del centro de la sombra, de
+        // costado, mirándola: lo que ve el viajero al llegar.
+        final ground = TitanSunShadow.groundPoint(c, game.sunDirection, _shadowGround);
+        final r = l.view.shadowNow?.$2 ?? 400.0;
+        final g = (ground - w.right * (r * 1.3 / _radius))..normalize();
+        final eye = g * (_shadowGround(g) + 2);
+        final at = ground * _shadowGround(ground);
+        game.followOverride(eye, (at - eye)..normalize(), 1);
+      case 'aguabrillo':
+        // Agua (mar o lago al nivel del mar) dentro de la sombra, vista
+        // desde donde el sol se refleja en ella (`water.md` §18): al sol,
+        // ahí brilla; a la sombra, no. Fija por vista.
+        final eye = _photoEyes['aguabrillo'] ??= () {
+          final sun = game.sunDirection;
+          final ground = TitanSunShadow.groundPoint(c, sun, _shadowGround);
+          final r = l.view.shadowNow?.$2 ?? 400.0;
+          final world = game.flightWorld;
+          vm.Vector3? water;
+          for (var ring = 0.0; ring <= 0.7 && water == null; ring += 0.1) {
+            for (var a = 0.0; a < 2 * math.pi; a += math.pi / 8) {
+              final off = w.right * math.cos(a) + w.forward * math.sin(a);
+              final g = (ground + off * (ring * r / _radius))..normalize();
+              if (world.floorRadius(g) < _radius - 0.5) {
+                water = g * _radius;
+                break;
+              }
+            }
+          }
+          final at = water ?? ground * _shadowGround(ground);
+          _photoNote('  agua en la sombra: ${water == null ? 'no hay' : 'sí'}');
+          final up = at.normalized();
+          final mirror = (up * (2 * sun.dot(up)) - sun)..normalize();
+          _aguaAt = at;
+          return at + mirror * 90;
+        }();
+        final at = _aguaAt ?? c;
+        game.followOverride(eye, (at - eye)..normalize(), 1);
       case 'sombra':
         // A 120 u del suelo, a 420 u de la sombra, mirándola.
         final floor = up * math.max(game.flightWorld.floorRadius(up), _radius);

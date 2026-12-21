@@ -120,6 +120,8 @@ class LandmarkRenderer {
   void applyCel() => CelStyle.applyTo(_rock);
   void setClouds(CloudField field) {
     setCloudShadowParams(_rock, field);
+    // Las sombras de nubes y del titán en los lagos (`water.md` §18).
+    TitanGroundShadow.register(_lake);
     _lake.parameters
       ..setVec4(
         'cloud_shell',

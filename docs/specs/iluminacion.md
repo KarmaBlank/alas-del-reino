@@ -94,6 +94,10 @@ La neblina del motor es un color plano más un brillo hacia el sol:
   - fuerza 0,28 → 0,34 (+ 0,3 en la hora dorada, como antes);
   - exponente 8 → 3 (`WorldGame.sunScatterExponent`). A 60° del sol,
     antes 0,4 %, ahora 12,5 %: el aire dorado abarca medio cielo.
+- **A la sombra de un titán del cielo**, la fuerza baja con esa sombra
+  donde está la cámara (`WorldGame.titanShade`, hasta 0): el aire de
+  delante no recibe sol y el titán no se lava de gris a contraluz
+  (`colosales.md` §12.3).
 - Las capas por distancia y altura ya existen (`lighting.md`, «Neblina que
   baja con la altura»): el valle lejano se funde y lo alto se aclara.
 - Costo: CPU < 0,01 ms (un número por cuadro). GPU 0 (la misma niebla

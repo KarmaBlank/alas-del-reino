@@ -39,6 +39,11 @@ material {
     { type: vec3, name: cloud_seed, default: [0, 0, 0] },
     { type: vec3, name: cloud_lit, default: [1.0, 1.0, 1.0] },
     { type: vec3, name: cloud_shade, default: [0.45, 0.5, 0.6] },
+    // Sombras de nubes y del titán en el agua (`water.md` §18): la elipse
+    // del titán (como el suelo) y la etapa (0 sin, 1 color, 2 y brillo).
+    { type: vec4, name: titan_ground, default: [0, 1, 0, 0] },
+    { type: vec4, name: titan_ground_axis, default: [0, 0, 1, 0] },
+    { type: float, name: water_shadow, default: 2 },
     // Lo que toca el agua (`water.md` §11, `WaterRipples`): por anillo
     // (x, y, z, edad; edad < 0 = vacío) y su fuerza en ripple_str (de a 4;
     // +2 si levanta gotas). Los pone `RippleUniforms`.
@@ -131,6 +136,51 @@ fragment {
     float x01 = mix(CloudHash(i + vec3(0, 0, 1)), CloudHash(i + vec3(1, 0, 1)), f.x);
     float x11 = mix(CloudHash(i + vec3(0, 1, 1)), CloudHash(i + vec3(1, 1, 1)), f.x);
     return mix(mix(x00, x10, f.y), mix(x01, x11, f.y), f.z);
+  }
+
+  // Sombra en el agua (`water.md` §18): la de la capa de nubes (como el
+  // terreno, borde fijo) y la del titán del cielo; 0 al sol, 1 a la sombra.
+  float WaterCloudShadow(highp vec3 p) {
+    vec3 sun = normalize(material_params.sun_dir);
+    highp float mid = mix(material_params.cloud_shell.x,
+                          material_params.cloud_shell.y, 0.4);
+    highp float rp = length(p);
+    float inside = 1.0 - smoothstep(material_params.cloud_shell.x - 20.0,
+                                    mid, rp);
+    if (inside <= 0.0) return 0.0;
+    highp float b = dot(p, sun);
+    highp float c = (rp - mid) * (rp + mid);
+    highp float t = -b + sqrt(max(b * b - c, 0.0));
+    highp vec3 q = p + sun * t + material_params.cloud_wind * material_params.time +
+        material_params.cloud_seed;
+    highp vec3 s = q / material_params.cloud_scale;
+    float n = CloudNoise(s) * 0.65 + CloudNoise(s * 2.03 + vec3(17.1)) * 0.35;
+    float cov = material_params.cloud_shell.w;
+    float spot = smoothstep(1.0 - cov, 1.0 - cov + 0.2, n);
+    float sun_up = dot(sun, p / rp);
+    return smoothstep(0.3, 0.4, spot) * smoothstep(0.05, 0.3, sun_up) * inside;
+  }
+
+  float WaterTitanShadow(highp vec3 p) {
+    highp vec4 g = material_params.titan_ground;
+    if (g.w <= 0.0) return 0.0;
+    highp vec3 n = normalize(p);
+    highp float c = dot(n, g.xyz);
+    if (c <= 0.0) return 0.0;
+    highp vec3 t = (n - g.xyz * c) * length(p);
+    highp vec3 f = material_params.titan_ground_axis.xyz;
+    highp vec3 r = cross(g.xyz, f);
+    highp float x = dot(t, r) / g.w;
+    highp float z = dot(t, f) / (g.w * 1.25);
+    float q = max(1.0 - float(x * x + z * z), 0.0);
+    float w = abs(material_params.titan_ground_axis.w);
+    if (w > 1.5) return (w - 2.0) * q * sqrt(sqrt(q));
+    return w * smoothstep(0.0, 0.36, q);
+  }
+
+  float WaterShadow(highp vec3 p) {
+    if (material_params.water_shadow < 0.5) return 0.0;
+    return max(WaterCloudShadow(p), WaterTitanShadow(p));
   }
 
   // Las nubes en el agua (la misma cuenta que `water.fmat`): el espejo no
@@ -353,8 +403,18 @@ fragment {
     // Agua quieta de acuarela: con espejo refleja al menos un tercio
     // también mirando hacia abajo (el Fresnel de verdad lo apagaba cerca).
     float k = mix(fres, max(fres, 0.35), planar.a);
-    vec3 col = mix(material_params.shallow_color * day, seen, k);
-    float spec = pow(max(dot(refl, material_params.sun_dir), 0.0), 240.0);
+    // A la sombra de una nube o del titán (`water.md` §18): el color
+    // propio más oscuro (etapa 1) y sin el brillo del sol (etapa 2).
+    float sh = WaterShadow(p);
+    float sh_glint = material_params.water_shadow > 1.5 ? sh : 0.0;
+    // A la sombra, el rayo reflejado hacia el sol choca con lo que hace
+    // sombra: sin el sol del espejo.
+    seen *= 1.0 - sh_glint * 0.85 *
+        pow(max(dot(refl, normalize(material_params.sun_dir)), 0.0), 6.0);
+    vec3 col = mix(material_params.shallow_color * day * (1.0 - 0.4 * sh),
+                   seen, k);
+    float spec = pow(max(dot(refl, material_params.sun_dir), 0.0), 240.0) *
+        (1.0 - sh_glint);
     col += vec3(1.0, 0.95, 0.85) * spec * 2.5 * material_params.daylight;
     // La luna en el agua (`lighting.md`, «Noche como BotW»): siempre del
     // lado contrario al sol; un brillo fuerte y un camino ancho que los
