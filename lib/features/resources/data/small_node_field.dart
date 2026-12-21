@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:vector_math/vector_math.dart';
 
+import '../../../core/workers/worker_pool.dart';
 import '../../planet/domain/biome.dart';
 import '../../planet/domain/terrain_sampler.dart';
 import '../domain/night_glow.dart';
@@ -95,7 +95,7 @@ class SmallNodeField implements ResourceNodeSource {
     if (_pending.contains(key)) return;
     _pending.add(key);
     final job = (sampler: sampler, key: key, cells: _cells);
-    unawaited(compute(_buildChunk, job).then((list) {
+    unawaited(WorkerPool.shared.run(_buildChunk, job).then((list) {
       _pending.remove(key);
       _chunks[key] = list;
       revision++;

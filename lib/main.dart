@@ -15,6 +15,9 @@ import 'features/world/presentation/display_probe.dart';
 import 'features/flight/data/camera_settings_store.dart';
 import 'core/session/paused_features.dart';
 import 'core/session/test_mode.dart';
+import 'core/perf/mem_log.dart';
+import 'core/perf/slow_zone.dart';
+import 'core/workers/worker_pool.dart';
 import 'core/session/test_sandbox.dart';
 import 'features/inventory/presentation/recipe_photo.dart';
 import 'features/stations/presentation/tiers_photo.dart';
@@ -78,6 +81,7 @@ import 'features/trailer/presentation/trailer_capture.dart';
 import 'features/trailer/presentation/trailer_director.dart';
 import 'features/weather/presentation/leaf_drift_renderer.dart';
 import 'features/world/domain/render_quality.dart';
+import 'features/world/presentation/perf_probe.dart';
 import 'features/world/presentation/world_game.dart';
 import 'features/worlds/presentation/world_switch_probe.dart';
 import 'features/worlds/presentation/worlds.dart';
@@ -99,7 +103,10 @@ import 'features/world/presentation/world_page.dart';
 /// `--prueba`: arranca con todas las herramientas, materiales de obra,
 /// semillas, cebo, una fogata al lado y una criatura domada, en un
 /// guardado aparte que se borra en cada arranque (`guia.md` §6).
-Future<void> main(List<String> args) async {
+Future<void> main(List<String> args) =>
+    SlowZone.run(() => _main(args));
+
+Future<void> _main(List<String> args) async {
   NativeLoading.markStart();
   TestMode.on = args.contains('--prueba');
   // `--choques`: dibuja las formas sólidas cercanas (`granja.md` §6.1).
@@ -590,6 +597,18 @@ Future<void> main(List<String> args) async {
     WorldSwitchProbe.dir = args[worldsProbe + 1];
     TestMode.on = true;
   }
+  // `--prueba-rendimiento <carpeta> [--minutos N]`: juega sola y mide
+  // FPS y memoria cada 30 s (`rendimiento.md` §9.3).
+  final perf = args.indexOf('--prueba-rendimiento');
+  if (perf >= 0 && perf + 1 < args.length) {
+    PerfProbe.dir = args[perf + 1];
+    final min = args.indexOf('--minutos');
+    if (min >= 0 && min + 1 < args.length) {
+      PerfProbe.minutes = double.tryParse(args[min + 1]) ?? PerfProbe.minutes;
+    }
+    MemLog.enabled = true;
+    TestMode.on = true;
+  }
   // `--entrar`: sin la pantalla de inicio (pruebas con teclas reales).
   WorldPage.autoEnter = args.contains('--entrar');
   // `--cuadro-lento <ms>`: cada cuadro tarda eso de más, como una PC
@@ -781,6 +800,10 @@ Future<void> main(List<String> args) async {
   // Pantalla completa, ventana o maximizada (`ui.md` §13.3): la primera
   // vez, pantalla completa; `--prueba` y las fotos, en ventana.
   WidgetsFlutterBinding.ensureInitialized();
+  // Los trabajadores se crean ya, en la carga: crearlos en pleno juego
+  // congela la UI (`rendimiento.md` §9.6.2).
+  unawaited(WorkerPool.shared.start());
+  unawaited(WorkerPool.heavy.start());
   DisplayController.live = DisplayController(
     load: CameraSettingsStore.loadDisplay,
     save: CameraSettingsStore.saveDisplay,

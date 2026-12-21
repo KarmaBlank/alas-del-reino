@@ -110,6 +110,13 @@ class WorldAuthority {
         }
       case 'colocar':
         _place(req, who, emit);
+      case 'vencer':
+        // Troncos y sueltos sin tocar (`rendimiento.md` §9.6): lo pide el
+        // anfitrión cada tanto; se calcula aquí, no se cree al pedido.
+        final l = world.expiredLogs(now), d = world.expiredDrops(now);
+        if (l.isNotEmpty || d.isNotEmpty) {
+          emit({'k': 'vencido', 'l': l, 'i': d});
+        }
       case 'desarmar':
         final p = world.placed[_int(req['i'])];
         if (p != null) {
@@ -290,11 +297,15 @@ class WorldAuthority {
       'la': vecJson(up),
       'll': length,
       'fd': vecJson(fall),
+      // Apoyado en el suelo de donde cae la copa, arriba o abajo: en una
+      // ladera que baja (o con el abedul, que daba 2,1–2,3 u) nacía en el
+      // aire y caía (§6.1).
       'sueltos': [
-        _drop(Items.hoja, y.leaves, crown),
-        _drop(Items.palo, y.sticks, crown + fall * 0.4),
-        if (y.resin > 0) _drop(Items.resina, y.resin, crown - fall * 0.4),
-        if (seeds > 0) _drop(seed!, seeds, crown + fall * 0.2),
+        _drop(Items.hoja, y.leaves, crown, snap: true),
+        _drop(Items.palo, y.sticks, crown + fall * 0.4, snap: true),
+        if (y.resin > 0)
+          _drop(Items.resina, y.resin, crown - fall * 0.4, snap: true),
+        if (seeds > 0) _drop(seed!, seeds, crown + fall * 0.2, snap: true),
       ],
     });
   }
@@ -502,17 +513,19 @@ class WorldAuthority {
     });
   }
 
-  Map<String, Object> _drop(String item, int count, Vector3 at) =>
-      {'i': _newId(), 'o': item, 'c': count, 'p': vecJson(onFloor(at))};
+  Map<String, Object> _drop(String item, int count, Vector3 at,
+          {bool snap = false}) =>
+      {'i': _newId(), 'o': item, 'c': count, 'p': vecJson(onFloor(at, snap: snap))};
 
   /// [at] subido sobre el suelo real si quedaba debajo (§6.1): la copa
-  /// de un árbol que cae hacia la ladera apunta bajo el terreno.
-  Vector3 onFloor(Vector3 at) {
+  /// de un árbol que cae hacia la ladera apunta bajo el terreno. Con
+  /// [snap], también bajado si quedaba en el aire.
+  Vector3 onFloor(Vector3 at, {bool snap = false}) {
     final f = floor;
     if (f == null || at.length2 < 1e-12) return at;
     final dir = at.normalized();
     final min = f(dir) + dropLift;
-    return at.length < min ? dir * min : at;
+    return at.length < min || snap ? dir * min : at;
   }
 }
 

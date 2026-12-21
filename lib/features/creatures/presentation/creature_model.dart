@@ -1,4 +1,3 @@
-import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:flutter_scene/gpu.dart' as gpu;
@@ -9,6 +8,7 @@ import '../../../app/render_layers.dart';
 import '../data/creature_mesh.dart';
 import '../domain/creature_family.dart';
 import '../domain/creature_genome.dart';
+import '../../../core/workers/worker_pool.dart';
 
 /// Lo que sale del isolate: vértices intercalados, índices y marcos de
 /// reposo (`criaturas.md` §10.2: armar una malla no frena el cuadro).
@@ -57,11 +57,12 @@ class CreatureMeshData {
     bool reduced, [
     double growth = 1,
     double rareOdds = rareChance,
-  ]) => Isolate.run(() => build(species, seed, reduced, growth, rareOdds));
+  ]) => WorkerPool.heavy.run(
+        (Object? _) => build(species, seed, reduced, growth, rareOdds), null);
 
   /// [of] en un isolate.
   static Future<CreatureMeshData> ofAsync(CreatureGenome g, bool reduced) =>
-      Isolate.run(() => of(g, reduced));
+      WorkerPool.heavy.run((Object? _) => of(g, reduced), null);
 }
 
 /// Una criatura dibujada (`criaturas.md` §4.6): una malla con skinning

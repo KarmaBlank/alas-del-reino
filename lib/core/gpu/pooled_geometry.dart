@@ -31,8 +31,16 @@ class PooledGeometry extends UnskinnedGeometry {
   static final bool enabled = Platform.environment['ALAS_SIN_POOL'] != '1';
 
   /// El pool de todo el juego (uno: las capacidades se comparten).
-  static final pool = BufferPool<gpu.DeviceBuffer>((bytes) =>
-      gpu.gpuContext.createDeviceBuffer(gpu.StorageMode.hostVisible, bytes));
+  static final pool = BufferPool<gpu.DeviceBuffer>(
+      (bytes) =>
+          gpu.gpuContext.createDeviceBuffer(gpu.StorageMode.hostVisible, bytes),
+      maxFreeBytes: maxFreeMB << 20);
+
+  /// Tope de lo libre del pool (MB). Cada byte libre vive en la copia de
+  /// Impeller, la de ANGLE y la del driver (`rendimiento.md` §7.4).
+  /// `ALAS_POOL_LIBRE_MB` lo cambia para medir.
+  static final int maxFreeMB =
+      int.tryParse(Platform.environment['ALAS_POOL_LIBRE_MB'] ?? '') ?? 192;
 
   /// Floats por vértice del formato intercalado.
   static const floatsPerVertex = 18;

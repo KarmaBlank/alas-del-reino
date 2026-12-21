@@ -1192,8 +1192,10 @@ no existe».
 - **Imán**: ver §6.2 (los números de aquí eran del primer borrador; el
   juego usa los de §6.2). Montado no atrae (no se recoge sin querer al
   pasar volando).
-- **No desaparecen** (pregunta 7, aprobada; cambia el «10 min» de §21.1
-  del paraguas). Se guardan al cerrar.
+- ~~No desaparecen~~ (pregunta 7). **Cambió el 2026-12-18** (pedido del
+  dueño, `rendimiento.md` §9.6): sin tocarlos, a los **2 min** se funden
+  y se borran, igual que los troncos talados. Se guardan al cerrar con
+  la hora en que se tocaron por última vez.
 - Tope de **200 objetos sueltos** en el mundo; al pasarse, los más
   viejos se juntan con el más cercano del mismo tipo (no se pierden).
 
@@ -1218,6 +1220,10 @@ tiene su física (`resources/domain/drop_fall.dart`, paso fijo de 1/120):
   (`floorRadius`, con lo picado en voxels), en la misma dirección. Pasaba
   con la copa de un árbol que cae hacia la ladera: el botín nacía hasta
   1,3 u bajo tierra. Lo de arriba del suelo no se baja: cae al dibujarse.
+- **El botín de la copa nace apoyado** (2026-12-18): las hojas, palos,
+  resina y semillas del árbol que cae se ponen a 0,05 u del suelo real
+  donde cae la copa, también si quedaban en el aire. En una ladera que
+  baja, o con el abedul, nacían a 2,1–2,3 u y caían.
   `WorldAuthority.onFloor`.
 
 ### 6.2 Recoger siempre al pasar por encima (2026-12-09, pedido del dueño)

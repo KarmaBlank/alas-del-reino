@@ -72,6 +72,7 @@ import '../../interaction/domain/interact_target.dart';
 import '../../interaction/domain/point_grid.dart';
 import '../../interaction/presentation/target_outline.dart';
 import 'camp_view.dart';
+import '../../../core/perf/mem_log.dart';
 
 /// Lo que se mira para actuar (§5.1).
 class _Target {
@@ -199,6 +200,12 @@ class CampController implements InventoryUiModel {
   CampController(this.game, this.coop, {CampStore? store})
       : _store = store ?? CampStore() {
     live = this;
+    // Lo que crece al jugar (`rendimiento.md` §9).
+    MemLog.size('troncos', () => _world.logs.length);
+    MemLog.size('golpesArbol', () => _world.hits.length);
+    MemLog.size('talados', () => _world.felled.length);
+    MemLog.size('bayas', () => _world.berries.length);
+    MemLog.size('plantados', () => _world.planted.length);
     game
       ..onCampFrame = _frame
       ..spawnSpot = _spawnSpot;
@@ -654,6 +661,27 @@ class CampController implements InventoryUiModel {
   String get _me => '${coop.session?.localId ?? 0}';
   bool get _authorityHere => coop.session == null || coop.session!.isHost;
 
+  double _expireAt = 0, _pruneAt = 0;
+
+  /// La limpieza (`rendimiento.md` §9.6): cada 2 s el anfitrión borra los
+  /// troncos y sueltos que nadie tocó en [WorldChanges.expireAfter] (ya
+  /// fundidos); cada 10 s cada PC poda de su memoria lo que volvió a su
+  /// estado de semilla.
+  void _cleanUp() {
+    if (_age - _expireAt >= 2) {
+      _expireAt = _age;
+      if (_authorityHere &&
+          (_world.expiredLogs(_age).isNotEmpty ||
+              _world.expiredDrops(_age).isNotEmpty)) {
+        _request({'k': 'vencer'});
+      }
+    }
+    if (_age - _pruneAt >= 10) {
+      _pruneAt = _age;
+      _world.prune(_age);
+    }
+  }
+
   // ── Guardado del jugador ───────────────────────────────────────────
 
   void _loadPlayer() {
@@ -904,6 +932,7 @@ class CampController implements InventoryUiModel {
     _clock += dt;
     _age += dt;
     _watchSession();
+    _cleanUp();
 
     final ride = game.localState;
     final rider = ride.rider;
@@ -2675,11 +2704,14 @@ class CampController implements InventoryUiModel {
       final shown = j == null
           ? c
           : c + j.dir * (ChopTuning.jolt(_age - j.at) * l.radius);
+      // Sin tocarlo, se funde antes de borrarse (§9.6).
+      final k = WorldChanges.fadeOf(l.touched, _age);
       if (s == null) {
-        view.showLog(l.id, shown, l.axis, l.length, l.radius);
+        view.showLog(l.id, shown, l.axis, l.length, l.radius, fade: k);
         continue;
       }
-      view.showLog(l.id, shown, s.axis, l.length, l.radius, record: l);
+      view.showLog(l.id, shown, s.axis, l.length, l.radius,
+          record: l, fade: k);
       if (s.landedNow) {
         final tip = s.center + s.axis * (l.length / 2);
         view.particles
@@ -2724,7 +2756,7 @@ class CampController implements InventoryUiModel {
         if (DropMagnet.picks(dist)) _pickDrop(d, at);
       }
     }
-    view.animateDrops(_world.drops, pull);
+    view.animateDrops(_world.drops, pull, _age);
     _asked.removeWhere((id, at) => _clock - at > 5);
   }
 

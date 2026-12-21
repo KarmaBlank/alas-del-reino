@@ -784,6 +784,42 @@ flutter_windows.dll sin exportar EGL (no se le puede dar un blob cache).
   variantes que no se usan o se repiten (la otra sombra sola son 0,62
   GB). Segundo, recortar a 64 MB lo libre del pool (~0,13 GB).
 
+### 7.5 Dónde están de verdad los 0,8 GB (2026-12-18)
+
+El candidato de §7.4 era falso. Medidas con `--prueba-vuelo` y
+`ALAS_PRUEBA_PICAR=1`, privada en MB:
+
+- **Precalentamiento A/B (7 min):** normal 3021, sin la otra sombra
+  3345, una sola pasada 3010, sin precalentar 3040. Los pipelines a los
+  6 min: 62 / 58 / 62 / 53. Lo que el precalentamiento reserva lo
+  reservan igual los primeros cuadros sin él (subidas GL perezosas,
+  render targets). Sacarlo no ahorra nada y vuelve los tirones.
+- **Reparto (build profile, minuto 5, privada 3091):**
+  - El heap de Dart es solo ~280 MB: la arena de flutter_scene 31,
+    las geometrías con huesos ~19, la rejilla de cuevas v2 11,6, el
+    coloso 7,7, las matrices de instancias 5,5.
+  - El heap de Windows (malloc del motor, Impeller y ANGLE):
+    1221 MB reservados, 1046 ocupados (651 en bloques grandes, las
+    copias de CPU de los buffers).
+  - El resto, ~1,5 GB, es VirtualAlloc privado fuera de los heaps: el
+    driver (copias de los buffers y texturas) y el heap de Dart.
+  - Herramientas: `ALAS_HEAPSNAP=<min>` escribe `heap.dartheap` junto
+    a memlog.txt (solo en profile) y el reparto de Windows (`MemLog`,
+    `_Windows`).
+- **Lo libre del pool del picado (`ALAS_POOL_LIBRE_MB`, 10 min):**
+
+  | Tope libre | Privada media min 1–9 | Pico |
+  |---|---|---|
+  | 192 MB (hoy) | 2909 / 2998 (dos corridas) | 3229 |
+  | 32 MB | 2575 | 2775 |
+
+  Cada MB libre cuesta ~2 MB privados (copia de Impeller + driver):
+  recortarlo ahorra **~0,35–0,4 GB** y deja la media en la meta
+  (≤ 2,5 GB). **Pendiente antes de cambiar el valor por defecto:** una
+  de las dos corridas con 32 MB se cerró sola a los 2 min sin dejar
+  error en el memlog. Falta repetirla, ver si es el tope (más buffers
+  nuevos al picar) o casualidad, y medir los tirones al picar.
+
 ## 8. Pendiente
 
 - Medir en la PC del dueño (pregunta antes) y optimizar lo que no cumpla.
@@ -821,3 +857,328 @@ Medido con `--foto-cueva` v3 (release, cuevas v3, partes finas de
   - no mandar bajo tierra lo de la superficie que no se ve.
   - Las partes finas se atribuyen con un cuadro de atraso: sirven para
     comparar, no como suma exacta.
+
+## 9. 60 FPS sostenidos tras una hora de juego (Borrador, 2026-12-18)
+
+### 9.1 El problema
+
+Medido por el dueño en release (obra-v3 77aef51):
+
+- Recién abierto, el prado con el martillo y una torre de 8 piezas
+  corre a 60 FPS, de día y de noche.
+- Tras un rato de juego, la misma escena cae a 29–30 FPS, con cuadros
+  de 53–68 ms.
+- A la hora, el proceso ocupa 3,9 GB privados (~2,8 al arrancar) y usa
+  ~1,6 núcleos.
+
+30 FPS justos es la sincronía vertical partida a la mitad: basta que
+el cuadro pase de 16,6 ms para que caiga a 33. No hace falta un
+derrumbe, solo que algo crezca un par de ms con el tiempo.
+
+**Meta:** 60 FPS firmes en calidad media-alta en una GTX 1060 con
+8 GB, también después de una hora, y una memoria con techo.
+
+### 9.2 Qué crece al jugar (lectura del código)
+
+Ninguna lista gigante se recorre cada cuadro. Casi todo lo que carga
+por distancia ya descarga, o tiene tope: parches, escenografía, pasto,
+fauna, peces, huellas, partículas, voces y 200 objetos sueltos. Lo que
+crece con lo que el jugador hizo es esto:
+
+1. **Troncos talados** (`WorldChanges.logs`). Solo se van si se
+   parten o se deshacen. `CampController` los recorre 3 veces por
+   cuadro (`_updateLogs`), a 120 Hz al empujarlos (`_shoveLogs`) y en
+   cada subpaso de la física (`_logPush`).
+2. **Estado de árboles, rocas y bayas** (`hits`, `felled`, `chipped`,
+   `berries`, `taken`, `planted`). El guardado salta lo ya curado o
+   rebrotado, pero en memoria queda. `_updateBerries` y
+   `PlantedTreesView` los recorren cada cuadro; `_scan`, hasta 10 veces
+   por segundo.
+3. **Un buffer de GPU nuevo por hachazo** (`TreeCutView._applyNotch`):
+   memoria que espera al GC (§7.2).
+4. **Las ops de picar** (`ops.placed`). Se recorren cada 0,5 s y se
+   serializan cada 10 s, junto con cachés que solo se vacían al cambiar
+   de planeta.
+5. **Las piezas de todas las bases**: se recorren cada cuadro
+   (`_syncView`, `_aimNow` con el martillo), aunque la base esté lejos.
+
+Ninguna de estas, sola, explica 16 ms: hay que medirlas antes de tocar.
+
+### 9.3 La prueba (`--prueba-rendimiento <carpeta> [--minutos N]`)
+
+- Arranca en el arenero (`--prueba`) y juega sola:
+  - **Fases de 40 s:** quieta, caminando en círculo, con el hacha, con
+    el pico y con el martillo. Con cada herramienta camina lento,
+    girando, y la usa: hacha cada 0,9 s, pico cada 0,5 s, martillo
+    cada 1,5 s.
+  - Cada vuelta suma 3 h al reloj, así pasa por el día y la noche.
+- **Cada 30 s anota en `prueba_rendimiento.txt`:**
+  - los FPS reales (entre vsyncs), el cuadro p95 y el peor;
+  - la memoria privada;
+  - las cachés de `MemLog`: nodos de la escena, draws, instancias, tick
+    y render promedio, troncos, talados, golpes, bayas, piezas, bases,
+    ops de picar y el pool.
+- **Falla (código 1) si:**
+  - el promedio, sin el primer minuto, baja de 58 FPS; o
+  - la memoria del último tercio supera en más de 150 MB a la del
+    tercio del medio (crece sin techo).
+- `ALAS_MEMLOG_SEG=30` hace lo mismo en una partida a mano.
+
+### 9.4 Qué se hace (dirección del dueño), por etapas medidas
+
+Cada etapa se mide con §9.3 antes y después. No se baja la calidad.
+Nada aparece ni desaparece de golpe: todo con fundido.
+
+1. **Limpieza.** El loot, los troncos y las piezas sueltas en el
+   suelo:
+   - se funden y se borran a los ~2 min sin que nadie los toque;
+   - liberan su memoria (nodos y buffers);
+   - el estado curado o rebrotado (§9.2 punto 2) se poda también en
+     memoria, no solo al guardar.
+2. **Culling.** No se dibuja ni se actualiza lo que no se ve o está
+   lejos:
+   - bases, piezas y troncos solo cerca (por celda, no recorriendo
+     todo);
+   - criaturas y efectos fuera de la vista, a ritmo bajo.
+3. **Chunks como Minecraft.** El mundo carga y descarga por trozos
+   alrededor del jugador:
+   - la distancia de dibujado (cantidad de chunks) es una opción;
+   - más allá, solo montañas y titanes, con niebla tipo BotW;
+   - lo de cada chunk (escenografía, recursos, construcciones,
+     criaturas) vive y muere con él.
+
+### 9.5 Medidas
+
+Todas en esta PC (RTX 5070 12 GB), release, con los ajustes del dueño
+(el arenero copia `ajustes.json`: calidad alta, FOV 100, herramientas
+dev).
+
+| Corrida | Qué hizo el bot | FPS prom. | p95 | Memoria privada |
+|---|---|---|---|---|
+| 12 min, obra-v3 9a0309c | casi nada (1 hachazo, 0 piezas) | 59,7 | 16,7 ms | 2335 → 2586 MB |
+| 30 min, obra-v3 681eb54 | 10 árboles, pico, martillo sin piezas | 59,8 | 16,7 ms | 2,70–2,81 GB, plana |
+| 45 min, obra-v3 681eb54 | 92 árboles (hasta 250 u), 63 piezas con huecos X, pico, día y noche | 59,3 | 16,7 ms | 2,47 → 3,3–3,5 GB desde el min 15 |
+
+- En ninguna cae a 30 FPS. Tick 3–5 ms y render 7–11 ms sin tendencia;
+  las ventanas peores (54–57 FPS) son al talar o picar, y un tirón de
+  1,4 s talando (min 12).
+- La memoria sube ~10 MB por árbol talado (troncos, tocón, muescas) y se
+  estabiliza: lo mismo que vio el dueño (3,9 GB a la hora), sin bajar
+  los FPS en esta PC.
+- Falta: cámara libre (B), entrar a cuevas, criaturas y monturas, y la
+  partida real del dueño con `ALAS_MEMLOG_SEG=30`.
+- Prueba: `--prueba --entrar --prueba-rendimiento <carpeta> --minutos N`;
+  el bot tala parado delante del árbol, pone pisos y paredes con el
+  martillo (abre huecos con X) y pica mirando al suelo.
+
+### 9.6 Etapa 1: la limpieza (2026-12-18)
+
+Pedido del dueño: lo que queda tirado se va solo y libera su memoria.
+Cambia `recursos.md` §6, donde los sueltos no desaparecían.
+
+- **Qué se va:** los troncos talados (enteros y cortos) y los objetos
+  sueltos.
+  - No se van los tocones (rebrotan solos), ni las fogatas, lechos y
+    trampas colocados, ni las piezas de obra.
+- **Cuándo:** a los **120 s** de la última vez que alguien los tocó
+  (`WorldChanges.expireAfter`). Tocar es:
+  - para un tronco: nacer (caída o partido), un hachazo o un empujón
+    que lo mueve (`tronco`);
+  - para un suelto: caer, o que se le junte otro igual por el tope de
+    200.
+- **Fundido:** en sus últimos **1,5 s** se achica hasta desaparecer
+  (`WorldChanges.fadeOf`, suave como el de entrada del campamento). Lo
+  que vuela a la mano no se funde.
+  - El tronco recién talado se dibuja con la malla del árbol cortado
+    (`recursos.md` §5.11), así que se achica con ella (`TreeCutView.poseTop`,
+    `fade`).
+- **Coop:** lo decide el anfitrión.
+  - Cada 2 s, si hay vencidos, pide `vencer`; la autoridad los calcula
+    con su hora (no se cree al pedido) y emite `vencido` con los ids.
+  - Todas las PCs lo aplican y su vista los quita, con lo que se libera
+    su nodo, su instancia y su malla.
+- **Guardado:** cada tronco y suelto guarda `v` (la hora del último
+  toque). Lo guardado antes no lo tiene y cuenta desde la carga: los
+  troncos acumulados de partidas viejas se van a los 2 min de entrar.
+- **Poda del estado curado:** cada 10 s, cada PC quita de su memoria lo
+  mismo que el guardado ya salteaba (`WorldChanges.prune`):
+  - golpes curados;
+  - bayas y tomados que rebrotaron;
+  - árboles que volvieron a crecer.
+
+  No cambia lo que se ve ni lo que se guarda, así que no necesita
+  cambio del anfitrión. Así `_updateBerries`, `PlantedTreesView` y
+  `_scan` (§9.2) dejan de recorrer lo viejo.
+- **Medida** (§9.3, 45 min, el mismo guion: 92 árboles, 63–64 piezas):
+
+  | | Antes | Después |
+  |---|---|---|
+  | Troncos en el mundo | crecen hasta 92 | 0–10 |
+  | Memoria media, min 15–45 | 3335 MB | 3310 MB |
+  | FPS promedio | 59,3 | 59,1 |
+  | Tirones > 0,9 s | 4 | 3 |
+
+  - Lo que se va está bien. La memoria casi no baja (−25 MB, dentro del
+    ruido): los troncos no eran lo que pesa.
+  - Los tirones caen en los mismos momentos en las dos corridas (min 5
+    y 12 con el hacha, 12,5 y 15,5 con el pico; 0,9–1,8 s). Coinciden
+    con el bot saltando a un árbol a hasta 250 u (carga de una zona
+    nueva de golpe). Los del pico, falta ver si son cuevas.
+
+### 9.6.1 De qué son los tirones (2026-12-19)
+
+La prueba anota ahora cada cuadro de más de 250 ms en `tirones.txt`:
+- sus partes del tick y su render;
+- el reparto de Flutter: build (hilo de la UI), raster y espera.
+
+En dos corridas de 16 min, los 6 tirones (0,6–1,9 s) son iguales:
+
+- tick 18–64 ms, render 11–16 ms, raster 1–5 ms, 0 pipelines nuevos;
+- el resto, 0,5–1,8 s, es **espera**: el hilo de Dart estuvo ocupado
+  fuera del cuadro (otra tarea de la cola de eventos o el GC).
+- Todos caen en la fase del hacha, justo después de que el bot salta a
+  un árbol a hasta 250 u. Los «del pico» de §9.6 eran el final de esa
+  misma ventana.
+
+No son la tala, el dibujo ni la GPU: es lo que llega al cambiar de zona
+(resultados de los isolates que se procesan al volver, o el GC con
+~3 GB). Montado y rápido le puede pasar al jugador. Lo siguiente es
+medir cada respuesta de isolate que vuelve y cada pausa del GC.
+
+**Seguimiento (2026-12-19).** Se descartó, una por una:
+
+- **Ninguna tarea de Dart dura eso.** La zona `ALAS_LENTOS`, que mide
+  timers, futuros y mensajes, no encontró tareas largas en los tirones.
+- **No es el GC.** `VmProbe`, en una build profile, da pausas de 15 ms
+  como máximo, unos 100 ms en total en cada ventana de tirones.
+- **El hilo de la UI está parado de verdad, pero sin gastar CPU.** El
+  vigía `StallWatch` (`parado.txt`) midió paradas de 0,4–2,8 s con
+  0–63 ms de CPU de la UI, mientras el proceso usaba ~4,7 núcleos.
+
+La UI espera a otros hilos del proceso.
+
+- **Sospecha:** el GC en ocio que el motor pide entre cuadros tiene que
+  frenar a todos los isolates del grupo. Un worker metido en algo que no
+  se interrumpe (copiar un mensaje enorme con `send`) lo hace esperar.
+- **Siguiente:** `ALAS_ENVIOS` mide cada `send` de los workers
+  (escenario, picado, obras, titanes).
+- **Ojo:** las corridas del 19 a la madrugada (29–53 FPS de promedio)
+  se hicieron con el dueño jugando otro juego pesado. Los promedios no
+  valen; lo que se ve dentro del proceso, sí.
+
+Además: en 16 min la memoria todavía sube (FALLA el tope de 150 MB). En
+45 min se aplana desde el min 15. La prueba de memoria necesita 30 min
+o más.
+
+### 9.6.2 El culpable: crear isolates en pleno juego (2026-12-19)
+
+- **Ni los `send` ni el GC.** `ALAS_ENVIOS` no encontró ningún `send`
+  de más de 30 ms. Los 4 workers de esa sospecha (escenario, picado,
+  obras y titanes) quedan descartados.
+- **Se frena todo el grupo.** En los parones, el vigía (que corre en
+  otro isolate) también se congela. Mientras, 8–10 hilos del pool de la
+  VM de Dart (todos arrancan en `flutter_windows.dll+0xfa3f18`) queman
+  ~7,7 núcleos. No son ANGLE ni el driver.
+- **Reproducido fuera del juego** (un exe AOT suelto):
+  - mientras el isolate principal asigna memoria, cada `Isolate.run` o
+    `compute` lo congela ~80–110 ms;
+  - 10 a la vez: 0,8–0,9 s. Escala con la cantidad, no con lo que hace
+    cada uno;
+  - mandarle el mismo trabajo a isolates ya creados: 0 ms;
+  - sin asignar memoria no se congela.
+- **En el juego**, al saltar de zona se pedía un `compute` por trozo:
+  recursos, nenúfares, parches del terreno, la copia del árbol que cae,
+  hitos, aldeas, criaturas y el mar. Eran decenas a la vez: el tirón
+  de 0,5–1,5 s.
+
+**Regla: en pleno juego no se crea ningún isolate.** Nada de `compute`
+ni de `Isolate.run`. El trabajo va a `WorkerPool`
+(`lib/core/workers/worker_pool.dart`), cuyos isolates se crean en la
+carga y viven toda la partida. Solo se permiten donde corren una vez,
+en la pantalla de carga (el atlas, el terreno visible, los planes de
+aldeas, arenas y pistas, los recursos del escenario) o en herramientas
+aparte. `test/core/no_spawn_in_game_test.dart` revisa `lib/` y falla con
+cualquier otro.
+
+- **Dos pools,** para que lo lento no demore lo cercano:
+  - `WorkerPool.shared` (4 isolates con 12 núcleos o más; si no, 2–3,
+    nunca más que núcleos − 4):
+    trozos alrededor del jugador (recursos, nenúfares, parches del
+    terreno, la copia del árbol que cae).
+  - `WorkerPool.heavy` (1–2): mallas de aldeas, leyendas, hitos y
+    criaturas, el mar y las pistas.
+- **Cada isolate hace un trabajo a la vez;** el resto espera en la cola
+  del pool, por orden de llegada.
+- **La prueba anota** los trabajos que esperaron más de 250 ms, la peor
+  espera de cada pool y los cuadros de más de 16 ms según la fase (UI,
+  raster o espera).
+
+Primera medida (13 min, solo los recursos en el pool): el peor cuadro
+bajó de 1467 ms a 67 ms y no hubo ningún parón de más de 300 ms. Quedó
+una ventana de 30 s a 41 FPS (cuadros de 33 ms seguidos) justo después
+de un salto: lo que antes llegaba de golpe ahora llega de a poco. Se
+mide en la corrida con todo el juego en el pool.
+
+Con todo el juego en el pool (13 min, release, 2026-12-19):
+
+| | Antes (isolate por trozo) | Después (pool) |
+|---|---|---|
+| Parones de la UI de más de 300 ms | 4 (0,9–1,4 s) | 0 |
+| Cuadros de más de 250 ms | 5 | 0 |
+| Peor cuadro | 1467 ms | 83 ms |
+| FPS promedio | 58,3 | 58,0 |
+| Memoria, sube en el último tercio | 130 MB | 154 MB |
+
+- La ventana de 41 FPS no volvió: lo peor fue 50–54 FPS en el pico,
+  igual que antes.
+- **Cola:** en `shared`, 120 trabajos esperaron más de 250 ms y el peor,
+  512 ms. Pasa justo después de cada salto del bot, que pide de golpe
+  toda una zona; a pie o montado llega de a poco. En `heavy`, la peor
+  espera fue 956 ms (aldeas y criaturas, que entran con fundido).
+- **Memoria:** 154 MB pasa el tope por 4. En 13–16 min la memoria
+  todavía sube (§9.6.1); la prueba que vale es la de 45 min.
+
+### 9.7 Etapa 2: el culling (diseño; Aprobado por el dueño 2026-12-19)
+
+Pedido del dueño: no dibujar ni actualizar lo que no se ve o está
+lejos. Lo que ya hay:
+
+- La escena descarta lo que cae fuera de la vista (frustum):
+  ~1100 descartados por cuadro.
+- Las obras pasan a una malla fundida lejos (60/70 u con margen).
+- Escenografía, pasto y fauna cargan y descargan por distancia.
+
+Lo que falta lo dice el censo de la prueba (`censo.txt` cada 30 s:
+mallas, en la vista y con sombra por rama de la escena). Diseño, por
+partes medidas:
+
+1. **Un radio por tipo, con margen y fundido.** Cada rama de la escena
+   (aldeas, santuarios, plumas, casas, puntos de interés, criaturas,
+   troncos y sueltos) tiene:
+   - un radio de dibujo y otro, más corto, de sombra;
+   - margen para no alternar (como las obras: entra a 60, sale a 70);
+   - fundido de escala de 0,4 s al entrar y al salir (§9.6). Nada
+     aparece ni desaparece de golpe.
+2. **La distancia de dibujado es una opción** (Esc → Gráficos, como el
+   límite de FPS): Corta, Media o Larga multiplican los radios por 0,7,
+   1 o 1,4. Más allá, solo montañas y titanes, con la niebla tipo BotW
+   (punto 3, chunks).
+3. **Actualizar solo cerca.** Lo que se mueve o se anima lejos o fuera
+   de la vista va a ritmo bajo o se congela:
+   - criaturas, aldeanos y partículas a 1/4 del ritmo pasado el radio de
+     dibujo;
+   - nada fuera del radio.
+   - La física no: sigue a paso fijo (`alas-del-reino-fisica-paso-fijo`).
+4. **Recorrer por celdas, no todo.** Troncos, sueltos, bases y piezas
+   se buscan en una grilla de celdas de 32 u alrededor del jugador. Hoy
+   `_updateLogs`, `_shoveLogs`, `_logPush`, `_syncView` y `_aimNow`
+   recorren todo (§9.2).
+5. **Bajo tierra**, lo de la superficie que no se ve no se manda:
+   - casas, aldeas, santuarios, plumas y escenografía, ~100 draws
+     (`cuevas_v3.md` §6.1);
+   - con el mismo fundido al entrar y salir de la cueva.
+
+Cada parte se mide con §9.3 (draws, render, tick y FPS) antes y
+después, y se queda solo si baja algo medido sin cambiar lo que se ve
+de cerca.
+

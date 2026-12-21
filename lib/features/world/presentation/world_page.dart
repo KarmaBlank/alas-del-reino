@@ -96,6 +96,7 @@ import '../../planet/domain/planet_config.dart';
 import '../../voxels/presentation/voxel_lab_page.dart';
 import '../domain/render_quality.dart';
 import 'key_notice.dart';
+import 'perf_probe.dart';
 import 'world_game.dart';
 import '../../sky/presentation/cel_style.dart';
 import '../../update/data/update_service.dart';
@@ -637,6 +638,7 @@ class _WorldPageState extends State<WorldPage> {
       GearPhoto.dir != null ||
       CodicePhoto.dir != null ||
       RecruitProbe.dir != null ||
+      PerfProbe.dir != null ||
       PostsProbe.dir != null ||
       CasasPhoto.dir != null ||
       PuebloPhoto.dir != null ||
@@ -1402,6 +1404,10 @@ class _WorldPageState extends State<WorldPage> {
       // `--prueba-mundos` (`mundos.md` §8.6): sigue en cada página.
       if (WorldSwitchProbe.dir != null) {
         unawaited(WorldSwitchProbe.pageReady(_game));
+      }
+      // `--prueba-rendimiento` (`rendimiento.md` §9.3).
+      if (PerfProbe.dir != null && Worlds.switches == 0) {
+        unawaited(PerfProbe.pageReady(_game));
       }
       // Lo de la línea de comandos, una sola vez por proceso: no en cada
       // cambio de mundo (`mundos.md` §8.5).

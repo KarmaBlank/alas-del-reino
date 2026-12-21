@@ -1117,6 +1117,41 @@ class WorldGame {
       n.visible = true;
     }
     _thermals?.showAllForWarmUp();
+    // Los pipelines del motor, en cada etapa y cada minuto (rendimiento
+    // §7.5).
+    MemLog.size('pipelines',
+        () => scene.renderStats.latest?.pipelineCacheSize ?? -1);
+    // Lo que crece al jugar (`rendimiento.md` §9): nodos de la escena y
+    // lo que dibujó el último cuadro.
+    MemLog.size('nodos', () {
+      var n = 0;
+      void walk(Node x) {
+        n++;
+        for (final c in x.children) {
+          walk(c);
+        }
+      }
+
+      walk(scene.root);
+      return n;
+    });
+    MemLog.size('draws', () => scene.renderStats.latest?.counters.draws ?? -1);
+    MemLog.size(
+        'enviados', () => scene.renderStats.latest?.counters.submitted ?? -1);
+    MemLog.size(
+        'descartados', () => scene.renderStats.latest?.counters.culled ?? -1);
+    MemLog.size('instancias',
+        () => scene.renderStats.latest?.counters.instances ?? -1);
+    // Promedios desde la línea anterior (ms ×10, enteros).
+    int avg(List<double> acc) {
+      final v = acc[1] == 0 ? 0 : (acc[0] / acc[1] * 10).round();
+      acc[0] = 0;
+      acc[1] = 0;
+      return v;
+    }
+
+    MemLog.size('tickMs10', () => avg(_memTick));
+    MemLog.size('renderMs10', () => avg(_memRender));
     MemLog.stage('shaders:antes');
     // De noche el sol no da sombra y eso pide otras variantes (el reflejo
     // del agua compilaba una al anochecer: tirón de ~320 ms en vuelo).
@@ -1781,6 +1816,13 @@ class WorldGame {
   /// Un paso de simulación; lo llama la vista en cada cuadro.
   void tick(double dt, FlightInput input) {
     _countFrame(dt);
+    final hitch = hitchLog;
+    if (hitch != null) {
+      // Las partes finas del picado y las cuevas (`SubLaps`) también.
+      SubLaps.sink ??=
+          (name, ms) => _frameLaps[name] = (_frameLaps[name] ?? 0) + ms;
+      if (dt > 0.25) _logHitch(hitch, dt);
+    }
     if (_config == null) return;
     final sw = Stopwatch()..start(); // TEMPORAL
     _lapWatch..reset()..start();
@@ -1795,6 +1837,14 @@ class WorldGame {
     _lap('resto');
     final ms = sw.elapsedMicroseconds / 1000;
     if (ms > _worstTick) _worstTick = ms;
+    if (MemLog.enabled) {
+      _memTick[0] += ms;
+      _memTick[1]++;
+      if (scene.renderStats.latest case final r?) {
+        _memRender[0] += r.cpuMicros / 1000;
+        _memRender[1]++;
+      }
+    }
     if (measureQuality case final q? when autopilot) {
       final m = _measure ??= PerfMeasurement(q, loadTimes: loadTimes);
       if ((_autoClock / 5).floor() != (_censusAt / 5).floor()) {
@@ -1857,6 +1907,12 @@ class WorldGame {
       ..clear()
       ..addAll(_frameLaps)
       ..['tick'] = ms;
+    if (hitchLog != null) {
+      _hitchPrev
+        ..clear()
+        ..addAll(_frameLaps);
+      _hitchPrevTick = ms;
+    }
     if (scene.renderStats.latest case final r?) {
       lastLaps['render'] = r.cpuMicros / 1000;
       lastLaps['#builds'] = r.counters.pipelineBuilds.toDouble();
@@ -1868,12 +1924,37 @@ class WorldGame {
   /// Las partes del último cuadro (ms; ver [lastLaps] arriba).
   final Map<String, double> lastLaps = {};
 
+  /// `--prueba-rendimiento` (`rendimiento.md` §9.3): cada cuadro de más
+  /// de 250 ms, una línea con lo que lo llenó (el tick anterior por
+  /// partes, su render, los pipelines que compiló y lo de fuera).
+  static void Function(String line)? hitchLog;
+  final Map<String, double> _hitchPrev = {};
+  double _hitchPrevTick = 0;
+
+  void _logHitch(void Function(String line) out, double dt) {
+    final r = scene.renderStats.latest;
+    final render = (r?.cpuMicros ?? 0) / 1000;
+    final parts = _hitchPrev.entries
+        .where((e) => !e.key.startsWith('#') && e.value >= 1)
+        .toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    out('cuadro=${(dt * 1000).round()}ms '
+        'tick=${_hitchPrevTick.toStringAsFixed(0)} '
+        'render=${render.toStringAsFixed(0)} '
+        'pipelines=${r?.counters.pipelineBuilds ?? 0} '
+        'fuera=${(dt * 1000 - _hitchPrevTick - render).toStringAsFixed(0)} | '
+        '${parts.take(12).map((e) => '${e.key}=${e.value.toStringAsFixed(0)}').join(' ')}');
+  }
+
   double _worstTick = 0; // TEMPORAL
   double _censusAt = 0;
   int _pacedSeen = 0;
 
   /// Mallas visibles por rama de la escena (para `--medir`): cuántas,
   /// cuántas dan sombra y cuántas instancias.
+  /// Lo mismo que [_census], para `--prueba-rendimiento` (§9.3).
+  Map<String, Map<String, int>> census() => _census();
+
   Map<String, Map<String, int>> _census() {
     final out = <String, Map<String, int>>{};
     final cam = scene.camera;
@@ -1916,6 +1997,9 @@ class WorldGame {
   Map<String, double> _prevLaps = {};
   final Map<String, double> _prevTickLaps = {};
   double _prevTickMs = 0;
+
+  /// Suma y cuenta del tick y del render para [MemLog].
+  final List<double> _memTick = [0, 0], _memRender = [0, 0];
   void _lap(String name) {
     final ms = _lapWatch.elapsedMicroseconds / 1000;
     _lapWatch.reset();

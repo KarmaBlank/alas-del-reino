@@ -1,13 +1,13 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:vector_math/vector_math.dart';
 
 import '../../planet/domain/terrain_sampler.dart';
 import '../../resources/data/small_node_field.dart';
 import '../../resources/domain/resource_nodes.dart';
 import '../domain/lily_pads.dart';
+import '../../../core/workers/worker_pool.dart';
 
 /// Dónde flotan los nenúfares (`water.md` §13.1): en la misma rejilla de
 /// lo chico del suelo (`SmallNodeField`, celdas de ~3,2 u), en las celdas
@@ -52,7 +52,7 @@ class LilyPadField {
     if (_pending.contains(key)) return;
     _pending.add(key);
     final job = (sampler: grid.sampler, key: key, cells: grid.cells);
-    unawaited(compute(_buildLilies, job).then((list) {
+    unawaited(WorkerPool.shared.run(_buildLilies, job).then((list) {
       _pending.remove(key);
       _chunks[key] = list;
       revision++;

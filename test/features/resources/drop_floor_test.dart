@@ -71,4 +71,40 @@ void main() {
     final low = Vector3(0, r0 - 1, 0);
     expect(a.onFloor(low).length, closeTo(r0 + WorldAuthority.dropLift, 0.003));
   });
+
+  test('la copa que cae ladera abajo no nace en el aire', () {
+    // Un cerro: el suelo baja 0,5 u por cada u que se aleja del árbol.
+    double hill(Vector3 d) =>
+        r0 - 0.5 * math.sqrt(d.x * d.x + d.z * d.z) * r0;
+    final w = WorldChanges();
+    final a = WorldAuthority(w, floor: hill);
+    final dir = Vector3(0, 1, 0);
+    final n = ResourceNode(
+      id: 9,
+      kind: NodeKind.tree,
+      base: dir * hill(dir),
+      up: dir,
+      height: 5.4,
+      trunkRadius: 0.16,
+    );
+    for (var k = 0; k < 30 && w.drops.isEmpty; k++) {
+      for (final c in a.handle({
+        'k': 'golpe',
+        'n': n.id,
+        'a': math.pi,
+        'd': 1.0,
+        'y': 0.3,
+        'node': nodeJson(n),
+        'j': 'yo',
+      }, k * 0.5)) {
+        w.apply(c, me: 'yo');
+      }
+    }
+    expect(w.drops, isNotEmpty);
+    for (final d in w.drops.values) {
+      final above = d.position.length - hill(d.position.normalized());
+      // A radio 12 500 los floats dan ~0,3 mm de error.
+      expect(above, closeTo(WorldAuthority.dropLift, 1e-3));
+    }
+  });
 }
