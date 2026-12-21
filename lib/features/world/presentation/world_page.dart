@@ -160,6 +160,7 @@ import '../../devtools/domain/dev_tools.dart';
 import '../../devtools/presentation/dev_tools_panel.dart';
 import '../../flight/domain/flight_physics.dart';
 import '../../creatures/domain/planet_codex.dart';
+import '../../../core/display/draw_distance.dart';
 
 /// Pantalla principal: volar sobre el planeta, o verlo desde órbita (Tab).
 class WorldPage extends StatefulWidget {
@@ -1098,6 +1099,8 @@ class _WorldPageState extends State<WorldPage> {
     WorldGame.preferredBird = CameraSettingsStore.loadBird();
     WorldGame.invertFlight = CameraSettingsStore.loadFlag('invertir_vuelo');
     WorldGame.fpsLimit = CameraSettingsStore.loadFpsLimit();
+    DrawDistance.current =
+        DrawDistance.parse(CameraSettingsStore.loadDrawDistance());
     DevTools.enabled = CameraSettingsStore.loadFlag('herramientas_dev');
     FollowCamera.invertY = CameraSettingsStore.loadFlag('invertir_camara');
     FollowCamera.steerByCamera =

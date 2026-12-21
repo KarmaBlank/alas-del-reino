@@ -57,6 +57,13 @@ class CameraSettingsStore {
 
   static void saveFpsLimit(double? value) => _write('limite_fps', value);
 
+  /// Distancia de dibujado (`rendimiento.md` §9.7): `short`, `medium`,
+  /// `long`.
+  static String? loadDrawDistance() => _read()['distancia_dibujo'] as String?;
+
+  static void saveDrawDistance(String value) =>
+      _write('distancia_dibujo', value);
+
   /// El ave que elegiste (semilla del genoma, `mount.md` §14.7).
   static int? loadBird() => (_read()['ave'] as num?)?.toInt();
 
