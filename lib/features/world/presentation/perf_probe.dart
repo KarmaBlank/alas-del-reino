@@ -8,6 +8,7 @@ import 'package:flutter_scene/scene.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../../core/display/draw_distance.dart';
 import '../../../core/perf/mem_log.dart';
 import '../../../core/perf/stall_watch.dart';
 import '../../../core/perf/vm_probe.dart';
@@ -22,6 +23,7 @@ import '../../flight/domain/flight_state.dart';
 import '../../flight/presentation/follow_camera.dart';
 import '../../player/domain/traveler_body.dart';
 import '../../resources/domain/resource_nodes.dart';
+import '../../scenery/presentation/scenery_renderer.dart';
 import '../../inventory/domain/inventory.dart';
 import '../../inventory/domain/item_catalog.dart';
 import 'world_game.dart';
@@ -70,6 +72,52 @@ abstract final class PerfProbe {
   // fase quieta, la vegetación y el pasto se esconden 6 s cada uno entre
   // tramos de base, anotando la hora de cada tramo en `tramos.txt` (para
   // cruzarla con el uso de la GPU que anota nvidia-smi afuera).
+
+  // ── Distancia de dibujado (§9.8, etapa C) ───────────────────────────
+  // `ALAS_AB_DIST=1`: cada vuelta entera usa una distancia (Media, Corta,
+  // Larga, …) para medir su costo en la misma partida. En cada fase
+  // quieta, la misma vista con Media, Corta, Larga y otra vez Media
+  // (`distancia.txt` anota la de cada muestra).
+
+  static bool get _distAb => Platform.environment['ALAS_AB_DIST'] == '1';
+  static double _distStep = -1;
+
+  static DrawDistance get _cycleDistance => const [
+        DrawDistance.medium,
+        DrawDistance.short,
+        DrawDistance.long,
+      ][(math.max(0, _phase) ~/ _phases.length) % 3];
+
+  static void _distanceStep(String name) {
+    final local = _t - _phase * phaseSec;
+    final cycle = _phase ~/ _phases.length;
+    if (local < _distStep) _distStep = -1;
+    void at(double s, void Function() f) {
+      if (local >= s && _distStep < s) f();
+    }
+
+    if (name != 'quieto') {
+      DrawDistance.current = _cycleDistance;
+    } else {
+      at(0, () => DrawDistance.current = DrawDistance.medium);
+      at(4, () => _photo('d${cycle}_1media'));
+      at(4.2, () => DrawDistance.current = DrawDistance.short);
+      at(6, () => _photo('d${cycle}_2corta'));
+      at(6.2, () => DrawDistance.current = DrawDistance.long);
+      at(8, () => _photo('d${cycle}_3larga'));
+      at(8.2, () => DrawDistance.current = DrawDistance.medium);
+      at(10, () => _photo('d${cycle}_4media'));
+      at(10.2, () => DrawDistance.current = _cycleDistance);
+    }
+    _distStep = local;
+  }
+
+  /// Pide una foto de la ventana (la saca un script de afuera al ver el
+  /// archivo `<nombre>.pedir`).
+  static void _photo(String name) {
+    final d = dir;
+    if (d != null) File('$d$_sep$name.pedir').writeAsStringSync('');
+  }
 
   static bool get _breakdownOn =>
       Platform.environment['ALAS_DESGLOSE'] == '1';
@@ -170,6 +218,7 @@ abstract final class PerfProbe {
           'pases[ms] ${passes.join(' ')} | ramas[draws/tris color, sombra, '
           'profundidad] ${rows.map((e) => '${e.key}:${e.value[0]}/${e.value[1]},'
               '${e.value[2]}/${e.value[3]},${e.value[4]}/${e.value[5]}').join(' ')}'
+          ' | instancias ${SceneryRenderer.current?.debugLayers.map((l) => l.debugInstances).join(' ') ?? '-'}'
           ' | mayores ${top.take(12).map((e) => '${e.$1}=${e.$2}').join(' ; ')}\n',
           mode: FileMode.append);
     } catch (e) {
@@ -216,6 +265,7 @@ abstract final class PerfProbe {
     // Cola de cada pool (acumulado): trabajos que esperaron más de 250 ms
     // y la peor espera. Si suben, los trozos cercanos tardan en salir
     // (`rendimiento.md` §9.6.2).
+    MemLog.size('distancia', () => (DrawDistance.scale * 10).round());
     MemLog.size('colaTrozos250', () => WorkerPool.shared.waitsOver250);
     MemLog.size('colaTrozosPeorMs', () => WorkerPool.shared.maxWaitMs);
     MemLog.size('colaLenta250', () => WorkerPool.heavy.waitsOver250);
@@ -425,6 +475,7 @@ abstract final class PerfProbe {
     }
     final name = _phases[phase % _phases.length];
     if (name == 'quieto' && _breakdownOn) _hideSweep(game);
+    if (_distAb) _distanceStep(name);
     final every = switch (name) {
       'hacha' => 0.9,
       'pico' => 0.5,

@@ -1383,3 +1383,23 @@ a lado.
   | Corta | 9,3 |
   | Media | 9,7 |
   | Larga | 10,7 |
+
+#### 9.8.3 Etapa A': espejos solo a la vista (2026-12-21), medida y descartada
+
+- **Qué hacía:** prendía el espejo del lago y el del mar solo si su agua
+  entraba en la vista del cuadro. Para el mar se usaban esferas de agua
+  armadas en el pool al recentrar el casquete.
+- **Hallazgo:** el pase del reflejo (1,3–2,5 ms) es el del mar; el del
+  lago no se prendió en ninguna corrida.
+- **Por qué no rinde:** en la costa hay mar dentro del horizonte en casi
+  todas las direcciones. Aunque una loma lo tape, entra en el frustum, y
+  el recorte por la vista no sabe de lomas. En la corrida A/B el espejo
+  quedó prendido el 100 % del tiempo con la etapa y sin ella (render
+  10,2 contra 10,5 ms: ruido). Tierra adentro ya se apagaba (§7.1).
+- **Resultado:** se descarta.
+
+**Total de §9.8 en Media:** la CPU del render (9,7–10,4 ms) y los draws
+(~440–475) quedan como estaban. De las etapas que no cambian la imagen,
+ninguna tuvo de dónde sacar. El margen para la máquina recomendada
+viene de la opción: con Corta el render baja ~0,4 ms. Lo próximo con
+más ahorro es juntar parches del terreno (§9.8.1, ~1,1 ms).
