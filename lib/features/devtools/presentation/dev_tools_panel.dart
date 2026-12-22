@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/ui/ui_components.dart';
 import '../../../core/ui/ui_tokens.dart';
 import '../../combat/domain/elements.dart';
+import '../../creatures/domain/codex.dart';
 import '../../creatures/domain/creature_family.dart';
 import '../../creatures/domain/planet_codex.dart';
 import '../../inventory/presentation/icon_atlas.dart';
@@ -252,7 +253,10 @@ class _DevToolsPanelState extends State<DevToolsPanel> {
                   style: UiText.detail(k)),
               for (final s in species)
                 row('#${s.number.toString().padLeft(3, '0')} ${s.name}',
-                    s.elements.map(Elements.label).join(' · '), [
+                    [
+                  ...s.elements.map(Elements.label),
+                  Codex.rideLabel(s),
+                ].join(' · '), [
                   TextButton(
                       onPressed: () => widget.host.spawnWild(s),
                       child: const Text('Salvaje')),
