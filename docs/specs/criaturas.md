@@ -464,11 +464,16 @@ jugador y las que planean o saltan.
 
 - **Sin paso**: en el aire las patas no hacen el ciclo de caminar ni el
   de galope (`CreatureBody._flyLegs`; el planificador de pasos no corre).
-- **Recogido al despegar**, en ~0,3 s (`legTuckTime`): las de adelante
-  dobladas bajo el pecho (≈ −15° desde la vertical), las de atrás
-  estiradas hacia atrás (≈ −57°), como un caballo que salta o un ave con
-  las patas recogidas. Las de dos patas, como las de atrás. La pose va
-  en los ejes del cuerpo: si la nariz sube o baja, las patas la siguen.
+- **Recogido al despegar**, en ~0,3 s (`legTuckTime`): dobladas y sueltas
+  bajo el cuerpo, como un caballo en pleno salto (`airFoot`). Las de
+  adelante, plegadas bajo el pecho; las de atrás, un poco más atrás y más
+  largas. Las de dos patas, como las de atrás. La pose va en los ejes del
+  cuerpo: si la nariz sube o baja, las patas la siguen.
+  - Las de pezuña y garra pliegan también la caña hacia atrás: 70° las de
+    adelante y 34° las de atrás (`airCannonFront`, `airCannonHind`).
+  - Hasta el 2026-12-23 las de atrás iban estiradas a −57° con la caña
+    vertical: parecían tablas y los codos asomaban sobre el lomo. El
+    dueño: «se ve super raro las patas estiradas».
 - **En vuelo** solo se balancean con la inercia: la aceleración del
   cuerpo (aleteo, arranque, giros) mueve un resorte amortiguado con tope
   de 0,04 rad (~2,3°) a cada lado (`legSwayMax`).
@@ -3827,7 +3832,11 @@ montura, paso fijo). La rama y wl-monturas quedan sin borrar.
   entre hombros y cadera) a la mitad de la caña de cada pata, por las dos
   caras, del color del cuerpo hacia el vientre. Cada borde va pegado a su
   hueso: sigue a las patas sin despegarse. Planeando, las cuatro patas se
-  abren al costado (0,65 × pata afuera) y la piel queda tensa.
+  abren al costado (0,65 × pata afuera) y la piel queda tensa. En las de
+  pezuña la caña sigue la línea de la pata hacia el costado, no el pliegue
+  de vuelo de §4.3.3 (`airCannonFront/Hind`): plegada hacia atrás con la
+  pata abierta quedaba vertical sobre la pezuña, un poste en cada punta
+  (visto en un dibujo de los huesos de frente, sin juego).
 - **Vela de costillas** (`JointKind.sail`, una articulación por costado,
   después de las alas; `CreatureMesh._ribSail`): abanico de 5 costillas
   de media columna de largo, ±54°. Plegada, las costillas atrás pegadas
