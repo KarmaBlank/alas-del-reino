@@ -2855,7 +2855,7 @@ class CreatureController {
     final a = game.localState.rider;
     final up = a.position.normalized();
     final seat = MountTuning.saddleHeight(l.genome);
-    final target = a.position - up * seat;
+    var target = a.position - up * seat;
     final fwd = a.forward - up * a.forward.dot(up);
     if (fwd.length2 > 1e-8) fwd.normalize();
     // Lo que va bajo el jinete es la silla, no el centro (§7.3.6): en la
@@ -2878,6 +2878,10 @@ class CreatureController {
       b.airborne = false;
     }
     final free = aquatic || gliding;
+    // Por el aire se sigue también la altura: el lomo va justo bajo el
+    // jinete (con la altura de montado, que mide hasta los pies, colgaba
+    // una pata más abajo y el jinete flotaba).
+    if (gliding) target = a.position - up * b.saddleRise(TravelerBody.saddleGap);
     // Las nadadoras, por la cabeza (§7.3.8, `CreatureBody.rideError`).
     final err = b.rideError(
       target,

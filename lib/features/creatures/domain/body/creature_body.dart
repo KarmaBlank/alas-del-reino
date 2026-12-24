@@ -969,8 +969,11 @@ class CreatureBody {
     fwd.addScaled(up, -fwd.dot(up));
     if (fwd.length2 < 1e-12) fwd.setFrom(_forward);
     fwd.normalize();
-    pos.addScaled(up, saddleGirth * backTop + gap);
+    pos.addScaled(up, saddleRise(gap));
   }
+
+  /// Del centro de la columna a la silla (u), con [gap] sobre el lomo.
+  double saddleRise(double gap) => saddleGirth * backTop + gap;
 
   bool get _legged => genome.species.legCount > 0;
   bool get _swimmerPlan => switch (genome.species.plan) {

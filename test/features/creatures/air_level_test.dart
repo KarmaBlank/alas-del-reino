@@ -78,5 +78,38 @@ void main() {
       b.step(1 / 60);
       expect(b.ground.normal.dot(Vector3(0, 1, 0)), lessThan(1 - 1e-6));
     });
+
+    test('${s.name}: planeando, el lomo va pegado al jinete', () {
+      const gap = 0.05;
+      final b = CreatureBody(CreatureGenome(s, 1),
+          position: hill(Vector3.zero()))
+        ..groundSource = fit
+        ..footQuery = hill
+        ..ridden = true
+        ..accelScale = 6;
+      for (var i = 0; i < 30; i++) {
+        b.step(1 / 60);
+      }
+      b.liftOff(Vector3(0, 25, 0));
+      final seat = Vector3.zero(), up = Vector3.zero(), fwd = Vector3.zero();
+      b.saddleFrom(b.frames, seat, up, fwd, gap: gap);
+      final rider = seat.clone(), v = Vector3(9, -2.5, 0);
+      var far = 0.0;
+      for (var i = 0; i < 300; i++) {
+        rider.addScaled(v, 1 / 60);
+        // Como la lleva el controlador al planear (§4.3.4).
+        final err = b.rideError(
+            rider - Vector3(0, b.saddleRise(gap), 0), Vector3(1, 0, 0));
+        b.desiredVelocity.setFrom(v + err * 6);
+        b.step(1 / 60);
+        b.saddleFrom(b.frames, seat, up, fwd, gap: gap);
+        if (i > 60) far = math.max(far, seat.distanceTo(rider));
+      }
+      // ignore: avoid_print
+      print('${s.name}: silla a ${far.toStringAsFixed(3)} u del jinete (tamaño ${b.genome.size.toStringAsFixed(2)})');
+      // El jinete se dibuja en la silla y se corre hasta 0,6 × el tamaño
+      // (`_seatRider`): más lejos que eso, flota. La mitad de margen.
+      expect(far, lessThan(0.3 * b.genome.size));
+    });
   }
 }

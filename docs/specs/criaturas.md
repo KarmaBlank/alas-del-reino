@@ -496,6 +496,8 @@ dibujaba subido: copiaba cada loma que pasaba por debajo.
 
 - **Planeando, el cuerpo va en el aire** con el jinete (`liftOff`), igual
   que volando. En un salto corto sigue como antes (§7.3.2).
+- **El lomo va pegado al jinete**: por el aire se sigue también la
+  altura, y se apunta a la silla (`saddleRise`), no a los pies.
 - **En el aire, «arriba» es la vertical** (`LocalGround.levelOut`), no la
   inclinación del suelo de abajo. A menos de dos cuerpos de altura (largo
   del lomo + altura de pie) vuelve de a poco la inclinación real, y a
