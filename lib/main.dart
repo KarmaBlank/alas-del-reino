@@ -36,6 +36,7 @@ import 'features/stations/presentation/station_controller.dart';
 import 'features/digging/presentation/dig_controller.dart';
 import 'features/farm/presentation/recruit_probe.dart';
 import 'features/stations/presentation/posts_probe.dart';
+import 'features/camp/presentation/pareja_photo.dart';
 import 'features/camp/presentation/bosque_photo.dart';
 import 'features/camp/presentation/flora_photo.dart';
 import 'features/camp/presentation/piedra_photo.dart';
@@ -278,6 +279,12 @@ Future<void> _main(List<String> args) async {
     // `--roble`: la secuencia del roble nuevo (§26.5) en vez de pinos.
     BosquePhoto.oaks = args.contains('--roble');
     if (args.contains('--pino')) BosquePhoto.species = PlantKind.pine;
+    // `--especie birch`: la secuencia de distancias sobre otra especie.
+    final especie = args.indexOf('--especie');
+    if (especie >= 0 && especie + 1 < args.length) {
+      BosquePhoto.species =
+          PlantKind.values.asNameMap()[args[especie + 1]] ?? BosquePhoto.species;
+    }
     final steps = args.indexOf('--distancias');
     if (steps >= 0 && steps + 1 < args.length) {
       BosquePhoto.steps = [
@@ -290,6 +297,14 @@ Future<void> _main(List<String> args) async {
     SceneryRenderer.noSingleLeaves = args.contains('--sin-hojas-sueltas');
     TestMode.on = true;
     BosquePhoto.start();
+  }
+  // `--foto-pareja <carpeta>`: un roble y un abedul juntos en la pradera,
+  // de día y de noche (`vegetacion_matematica.md` §3.16).
+  final pareja = args.indexOf('--foto-pareja');
+  if (pareja >= 0 && pareja + 1 < args.length) {
+    ParejaPhoto.dir = args[pareja + 1];
+    TestMode.on = true;
+    ParejaPhoto.start();
   }
   // `--foto-doma <carpeta>`: patos junto al viajero y una acuática domada
   // de punta a punta, nadando (`criaturas.md` §6.1.1).

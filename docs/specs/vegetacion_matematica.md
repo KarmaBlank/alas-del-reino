@@ -1208,6 +1208,15 @@ tarjetas junto al abedul de bolas: «¿no íbamos a unificar el estilo?».
   - el camino de tarjetas de `_Grower` para pino, abedul, tallForest y
     sauce (`_pineFronds` y las masas de tarjetas), detrás de
     `facets: false`.
+- **Normal de la placa (arreglo en el juego, 2026-12-23):** la cara se
+  orienta del lado de la normal de la copa antes de mezclarlas. Mirando
+  la copa desde abajo, la cara volteada hacia la cámara y la normal de
+  la copa se anulaban: `normalize(0)` daba NaN y las placas salían
+  negras con puntos verdes (31 000 píxeles negros en la toma de bosque;
+  0 con el arreglo).
+- **Fotos:** `--foto-pareja <carpeta>` busca un roble y un abedul juntos
+  en la pradera y los saca de día y de noche. `--foto-bosque --roble
+  --especie birch` hace la secuencia de distancias sobre otra especie.
 - **Presupuesto en los tests:** LOD0 ≤ 3 300 triángulos (el sauce es el
   que más lleva). LOD1 ≤ 700, y el pino ≤ 400.
 - **Falta:** el build, los ms antes y después en el mismo punto de
