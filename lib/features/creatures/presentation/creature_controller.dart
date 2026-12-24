@@ -2927,6 +2927,9 @@ class CreatureController {
       _seatUp = vm.Vector3.zero(),
       _seatFwd = vm.Vector3.zero();
 
+  /// Cuánto se endereza el jinete planeando (rad).
+  static const glideSitUp = 0.65;
+
   /// Cuánto va el jinete sobre su altura de montado en el suelo (u).
   double _riderAir(_Live l) {
     final p = game.localState.rider.position;
@@ -2970,6 +2973,10 @@ class CreatureController {
       _seatFwd.dot(up),
       math.max(1e-6, fwdFlat.length),
     );
+    // Planeando, el lomo va a nivel y el cuello queda delante: agachado
+    // como en el ave, el jinete se le metía adentro. Se sienta más
+    // derecho a medida que se abren las alas (§4.3.4).
+    if (b.airborne) game.creatureSeatPitch += glideSitUp * b.glideAmount;
     final right = up.cross(_seatFwd)..normalize();
     game.creatureSeatBank = math.asin(_seatUp.dot(right).clamp(-1.0, 1.0));
     // El golpe montado se siente en la silla (§9.1).

@@ -2445,6 +2445,9 @@ class CreatureBody {
   bool gliding = false;
   double _wingGlide = 0;
 
+  /// Cuánto planea con las alas abiertas (0–1, suave).
+  double get glideAmount => _wingGlide;
+
   /// Ancho de un ala (u), de la raíz a la punta. Las cuadrúpedas que
   /// planean o vuelan (§17.13) tienen alas que sostendrían su cuerpo: antes
   /// eran 0,85 × el tamaño («alas chiquitas» que no servían de nada).
