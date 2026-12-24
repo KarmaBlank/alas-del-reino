@@ -9,7 +9,6 @@ import 'leaf_atlas.dart';
 import 'leaf_geometry.dart';
 import 'mesh_arrays.dart';
 import 'tree_geometry.dart';
-import 'ww_flora.dart';
 
 /// Árboles y arbustos de la escenografía v2 (`scenery_v2.md` §2–§3).
 ///
@@ -153,8 +152,10 @@ List<PlantVariant> buildPlantVariants(int seed) => [
 
 /// Una variante de [kind] (determinista por [seed] y [variant]).
 PlantVariant buildPlant(PlantKind kind, int seed, int variant) {
-  if (kind == PlantKind.oak) return _cardOak(seed, variant);
-  if (kind == PlantKind.pine && wwPineInGame) return _wwPine(seed, variant);
+  // Los cinco árboles facetados (§3.16 de vegetacion_matematica.md,
+  // aprobados por el dueño el 2026-12-18): una sola familia con las matas.
+  if (kind == PlantKind.oak) return _facetOak(seed, variant);
+  if (facetKinds.contains(kind)) return buildFacetPlant(kind, seed, variant);
   final rng = math.Random(seed * 31337 + kind.index * 7907 + variant * 613);
   final spec = _specFor(kind, rng, variant);
   if (kind == PlantKind.roundBush && rosetteBushInGame) {
@@ -213,96 +214,24 @@ const wwDomeBush = false;
 bool isDomeBush(PlantKind kind) =>
     wwDomeBush && (kind == PlantKind.roundBush || kind == PlantKind.berryBush);
 
-/// Roble simplificado (§3.15): hojas sueltas, tope de matas del LOD0 y su
-/// ancho (antes 400, 70 y 1,0).
-const oakSingleLeaves = 90, oakClumps0 = 44;
-const oakClumpSize0 = 1.35;
-
 /// El atlas de las tarjetas y matas de la escenografía: el del roble, que
-/// también lleva las frondas de cuchillas del pino (§3.15).
+/// también lleva las frondas del pino de §3.11.
 ClumpAtlas get sceneryAtlas => oakClumpAtlas;
 
-/// El pino del juego: el de estilo Wind Waker (§3.15 de
-/// vegetacion_matematica.md, elegido por el dueño el 2026-12-16), con las
-/// medidas de su especie (colisión y reparto no cambian).
-PlantVariant _wwPine(int seed, int variant) {
-  final m = measurePlant(PlantKind.pine, seed, variant);
-  // El tronco y las raíces del pino de §3.11 (la tala los corta).
-  final rng = math.Random(seed * 31337 + PlantKind.pine.index * 7907 + variant * 613);
-  final old = _Grower(PlantKind.pine, _specFor(PlantKind.pine, rng, variant),
-          rng, seed ^ (PlantKind.pine.index << 8) ^ variant, trunkOnly: true)
-      .grow();
-  final mesh = buildWwPine(seed * 31 + variant, oakClumpAtlas,
-      height: m.height, trunk: (lod0: _barkOnly(old.lod0), lod1: _barkOnly(old.lod1)));
-  final (center, radius) = _Grower._bounds(mesh.lod0);
-  return PlantVariant(
-    kind: PlantKind.pine,
-    lod0: mesh.lod0,
-    lod1: mesh.lod1,
-    height: m.height,
-    trunkRadius: m.trunkRadius,
-    crownCenter: m.crownCenter,
-    crownRadii: m.crownRadii,
-    boundsCenter: center,
-    boundsRadius: radius,
-    berries: false,
-    tiers: 7,
-  );
-}
+/// Los árboles de `_Grower` que van facetados en el juego (§3.16); el
+/// roble va por [_facetOak].
+const facetKinds = {
+  PlantKind.pine,
+  PlantKind.birch,
+  PlantKind.tallForest,
+  PlantKind.willow,
+};
 
-/// El pino facetado (§3.16 de vegetacion_matematica.md, etapa 1; todavía
-/// fuera del juego): el mismo tronco, los mismos pisos y las mismas
-/// frondas que el pino de §3.11, cada fronda en placas facetadas.
-PlantVariant buildFacetPine(int seed, int variant) =>
-    buildFacetPlant(PlantKind.pine, seed, variant);
-
-/// Un árbol de `_Grower` (pino, abedul, tallForest, sauce) con la copa
-/// facetada (§3.16): el mismo esqueleto y las mismas masas que el de
-/// tarjetas, que la tala corta igual.
-PlantVariant buildFacetPlant(PlantKind kind, int seed, int variant) {
-  final rng = math.Random(seed * 31337 + kind.index * 7907 + variant * 613);
-  return _Grower(kind, _specFor(kind, rng, variant), rng,
-          seed ^ (kind.index << 8) ^ variant, facets: true)
-      .grow();
-}
-
-/// Solo la corteza de [m] (troncos y ramas): la madera de los árboles WW.
-MeshArrays _barkOnly(MeshArrays m) {
-  final b = MeshBuilder();
-  final map = <int, int>{};
-  int at(int i) => map.putIfAbsent(
-      i,
-      () => b.vertex(m.position(i), m.normal(i),
-          Vector3(m.colors[i * 4], m.colors[i * 4 + 1], m.colors[i * 4 + 2]),
-          m.colors[i * 4 + 3],
-          u: m.uvs[i * 2], v: m.uvs[i * 2 + 1]));
-  for (var k = 0; k < m.indices.length; k += 3) {
-    final i0 = m.indices[k];
-    if ((m.colors[i0 * 4 + 3] - SurfaceMark.bark).abs() > 0.01) continue;
-    b.triangle(at(i0), at(m.indices[k + 1]), at(m.indices[k + 2]));
-  }
-  return b.build();
-}
-
-int _oakSeed(int seed, int variant) => seed * 31 + variant * 7 + 3;
-
-final _oakTrunks = <int, double>{};
-
-/// Radio del tronco del roble a ras del suelo (el del esqueleto, sin
-/// armar malla).
-double _oakTrunk(int seed, int variant) => _oakTrunks.putIfAbsent(
-    _oakSeed(seed, variant),
-    () => trunkRadiusAt(
-        growSkeleton(SkeletonParams.oakCards, _oakSeed(seed, variant)), groundRingHeight));
-
-/// El roble nuevo (§26.5): esqueleto, madera podada y copa de planos con
-/// el atlas de matas. Las medidas son las de [measurePlant].
-PlantVariant _cardOak(int seed, int variant) {
-  if (wwOakInGame) return _wwOak(seed, variant);
-  // Simplificado hacia el lenguaje WW (§3.15 de vegetacion_matematica.md):
-  // la misma estructura, menos hojas sueltas y matas más grandes.
-  final t = buildCardTree(_oakSeed(seed, variant), oakClumpAtlas,
-      singleLeaves: oakSingleLeaves, maxClumps0: oakClumps0, size0: oakClumpSize0);
+/// El roble facetado del juego (§3.16, etapa 2): el esqueleto del roble
+/// de planos (`oakCards`, la misma semilla), así la madera, el tronco que
+/// corta la tala y las medidas de [measurePlant] no cambian.
+PlantVariant _facetOak(int seed, int variant) {
+  final t = buildFacetTree(_oakSeed(seed, variant));
   final m = measurePlant(PlantKind.oak, seed, variant);
   final (center, radius) = _Grower._bounds(t.lod0.mesh);
   return PlantVariant(
@@ -320,38 +249,32 @@ PlantVariant _cardOak(int seed, int variant) {
   );
 }
 
-/// El roble WW en el juego (§3.15): en el lenguaje del pino WW. Apagado
-/// hasta que el dueño lo vea (prototipo del 2026-12-17).
-const wwOakInGame = false;
+/// El pino facetado (§3.16 de vegetacion_matematica.md): el mismo tronco,
+/// los mismos pisos y las mismas frondas que el pino de §3.11, cada fronda
+/// en placas facetadas.
+PlantVariant buildFacetPine(int seed, int variant) =>
+    buildFacetPlant(PlantKind.pine, seed, variant);
 
-/// El roble WW (§3.15): la madera del roble de planos (el mismo esqueleto:
-/// la tala corta el mismo tronco) y, en cada masa de su copa, pisos de
-/// frondas de cuchillas como el pino WW ([buildWwOakCrown]).
-PlantVariant wwOakVariant(int seed, int variant) => _wwOak(seed, variant);
-
-PlantVariant _wwOak(int seed, int variant) {
-  final t = buildCardTree(_oakSeed(seed, variant), oakClumpAtlas,
-      singleLeaves: oakSingleLeaves, maxClumps0: oakClumps0, size0: oakClumpSize0);
-  final m = measurePlant(PlantKind.oak, seed, variant);
-  final masses = crownMasses(t.skeleton);
-  final mesh = buildWwOakDomes(seed * 31 + variant, oakClumpAtlas,
-      masses: [for (final k in masses) (center: k.center, radius: k.radius, out: k.out)],
-      wood: (lod0: _barkOnly(t.lod0.mesh), lod1: _barkOnly(t.lod1.mesh)));
-  final (center, radius) = _Grower._bounds(mesh.lod0);
-  return PlantVariant(
-    kind: PlantKind.oak,
-    lod0: mesh.lod0,
-    lod1: mesh.lod1,
-    height: m.height,
-    trunkRadius: m.trunkRadius,
-    crownCenter: m.crownCenter,
-    crownRadii: m.crownRadii,
-    boundsCenter: center,
-    boundsRadius: radius,
-    berries: false,
-    masses: masses.length,
-  );
+/// Un árbol de `_Grower` (pino, abedul, tallForest, sauce) con la copa
+/// facetada (§3.16): el mismo esqueleto y las mismas masas que el de
+/// tarjetas, que la tala corta igual.
+PlantVariant buildFacetPlant(PlantKind kind, int seed, int variant) {
+  final rng = math.Random(seed * 31337 + kind.index * 7907 + variant * 613);
+  return _Grower(kind, _specFor(kind, rng, variant), rng,
+          seed ^ (kind.index << 8) ^ variant, facets: true)
+      .grow();
 }
+
+int _oakSeed(int seed, int variant) => seed * 31 + variant * 7 + 3;
+
+final _oakTrunks = <int, double>{};
+
+/// Radio del tronco del roble a ras del suelo (el del esqueleto, sin
+/// armar malla).
+double _oakTrunk(int seed, int variant) => _oakTrunks.putIfAbsent(
+    _oakSeed(seed, variant),
+    () => trunkRadiusAt(
+        growSkeleton(SkeletonParams.oakCards, _oakSeed(seed, variant)), groundRingHeight));
 
 /// Interruptor del arbusto de rosetas (§3.14): en pausa desde el
 /// 2026-12-16 mientras el dueño elige entre este look y el de Wind Waker
@@ -628,15 +551,12 @@ Vector3 tangentTo(Vector3 n) =>
 
 class _Grower {
   _Grower(this.kind, this.s, this.rng, this.noiseSeed,
-      {this.trunkOnly = false, this.facets = false});
+      {this.facets = false});
 
   final PlantKind kind;
 
-  /// Solo el tronco y las ramas (el pino WW pone sus frondas, §3.15).
-  final bool trunkOnly;
-
   /// Copa de piezas facetadas en vez de tarjetas (§3.16 de
-  /// vegetacion_matematica.md; por ahora solo el pino).
+  /// vegetacion_matematica.md): los árboles del juego ([facetKinds]).
   final bool facets;
   final _Spec s;
   final math.Random rng;
@@ -716,7 +636,7 @@ class _Grower {
         if (facets) {
           fine.append(_pineFacets(coarse: false));
           coarse.append(_pineFacets(coarse: true));
-        } else if (!trunkOnly) {
+        } else {
           fine.append(_pineFronds(coarse: false));
           coarse.append(_pineFronds(coarse: true));
         }

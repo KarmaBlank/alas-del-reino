@@ -292,7 +292,7 @@ void main() {
   // tala (matriz = marco, sin escala) dibujaba las hojas sueltas y las
   // frondas con la normal del plano del modelo sin girar, y las matas
   // que miran a la cámara sin la escala del árbol.
-  test('la copia de la tala ve las tarjetas igual que el árbol de pie', () {
+  test('la copia de la tala ve las hojas igual que el árbol de pie', () {
     for (final k in [PlantKind.oak, PlantKind.pine]) {
       final p = buildPlant(k, 42, 0).lod0;
       // Como el reparto: giro, escala y estirado a lo alto.
@@ -304,12 +304,17 @@ void main() {
       final z = x.cross(up)..normalize();
       final basis = Matrix3.columns(x, up, z);
       final c = TreeCutter.uprightTree(p, lin, basis);
-      var cards = 0, clumps = 0;
+      var cards = 0, clumps = 0, facets = 0;
       for (var i = 0; i < p.vertexCount; i++) {
         final a = p.colors[i * 4 + 3];
         final u0 = p.uvs[i * 2], v0 = p.uvs[i * 2 + 1];
         final u1 = c.uvs[i * 2], v1 = c.uvs[i * 2 + 1];
-        if (a > 0.8 && a < 0.845) {
+        if ((a - SurfaceMark.facetLeaves).abs() < 1e-4) {
+          // Pieza facetada (§3.16): la fase y el peso del vaivén, igual.
+          facets++;
+          expect(u1, u0);
+          expect(v1, v0);
+        } else if (a > 0.8 && a < 0.845) {
           cards++;
           final was = (lin.transformed(unpackCardNormal(u0, v0)))..normalize();
           final now = (basis.transformed(unpackCardNormal(u1, v1)))..normalize();
@@ -324,7 +329,7 @@ void main() {
         // El atlas no cambia.
         expect(u1 - u1.floorToDouble(), closeTo(u0 - u0.floorToDouble(), 1e-6));
       }
-      expect(cards + clumps, greaterThan(0), reason: k.name);
+      expect(cards + clumps + facets, greaterThan(0), reason: k.name);
     }
   });
 
