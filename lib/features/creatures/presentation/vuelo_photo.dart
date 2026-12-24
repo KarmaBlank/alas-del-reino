@@ -389,7 +389,12 @@ class VueloPhoto {
         final th = w.thermals.thermals.toList()
           ..sort((a, b) => me.dot(b.direction).compareTo(me.dot(a.direction)));
         if (th.isEmpty) return _fail('Sin térmicas.');
-        final c = th.first;
+        // La primera con llano alrededor (sin agua, la tierra a ±3 u hasta
+        // 30 u): junto a un barranco se posaba en la pared.
+        final c = th.firstWhere(
+          (c) => _flatAround(w, c.direction),
+          orElse: () => th.first,
+        );
         _axis = c.direction.clone();
         final tan = _tangent(_axis!);
         final ground = _axis! * w.surfaceRadius(_axis!) + tan * 16;
@@ -428,7 +433,7 @@ class VueloPhoto {
         game.debugAir = const FlightInput();
         if (t > 1.5) _maxSink = math.max(_maxSink, -r.climb);
         if (t > 1.2 && t < 2.4) {
-          _side(r, 5, 0.6);
+          _side(r, 5, -0.8);
           _shot('p02_planea_de_lado');
         } else {
           _eye = null;
@@ -468,7 +473,7 @@ class VueloPhoto {
         _minSpeed = math.min(_minSpeed, r.speed);
         if (t > 1) _maxSink = math.max(_maxSink, -r.climb);
         if (t > 1 && t < 2.5) {
-          _side(r, 5, 0.6);
+          _side(r, 5, -0.8);
           if (t > 1.8) _shot('p06_frena_W_de_lado');
         } else {
           _eye = null;
@@ -731,6 +736,22 @@ class VueloPhoto {
     }
     _write('estado.txt', 'fin');
     return false;
+  }
+
+  static bool _flatAround(FlightWorld w, vm.Vector3 axis) {
+    final h0 = w.surfaceRadius(axis);
+    if (w.isWater(axis)) return false;
+    final t = _tangent(axis), b = axis.cross(t)..normalize();
+    for (final rad in const [10.0, 20.0, 30.0]) {
+      for (var k = 0; k < 12; k++) {
+        final a = 2 * math.pi * k / 12;
+        final q =
+            (axis * h0 + t * (rad * math.cos(a)) + b * (rad * math.sin(a)))
+                .normalized();
+        if (w.isWater(q) || (w.surfaceRadius(q) - h0).abs() > 3) return false;
+      }
+    }
+    return true;
   }
 
   static double _flatDist(vm.Vector3 p, vm.Vector3 axis) =>

@@ -3925,7 +3925,24 @@ deja una tabla por tramo en `medidas.txt`:
   `monturas_vuelo/`) corre Caballo alado, Grifo, la primera alada del
   planeta y una planeadora de membrana, a 60 y a 25 FPS
   (`--cuadro-lento 25`), una por vez, y junta todo en `resumen.md`.
-- **Falta**: correrlo en el release (el build y las fotos).
+- La planeadora busca una térmica con llano alrededor (±3 u hasta
+  30 u): junto a un barranco se posaba en la pared.
+- **Medido en el release (2026-12-24)**, Caballo alado, Grifo, Tuvuhur
+  (alado del planeta) y Grozis (membrana), a 60 y a 25 FPS:
+  - todas hacen el recorrido: despegan al primer aletazo a ~14 u/s,
+    suben ~25 u en 10 s, planean a −0,3 u/s, W frena de 6 a 3 u/s, S
+    llega al tope de la spec, aterrizan, te bajas en el aire y ella se
+    posa sola en 1,4–5,7 s;
+  - **aleteando el jinete no se hunde**: el asiento sube y baja 0,07–0,15
+    u, sin recortes a 60 FPS; cabecea 6–10° (antes del arreglo de
+    `airAmount`, ~27° y 218°/s);
+  - la montura cuesta 0,05–0,25 ms por cuadro y todas las criaturas
+    0,5–2 ms; a 60 FPS el cuadro va a 16,6–18 ms en el aire (igual que
+    sin montura);
+  - **queda**: picando a 25 FPS el asiento se recorta en 13–28 de ~50
+    cuadros (el jinete a más de 0,6 × tamaño de la silla), y la de
+    membrana, al posarse o cerrar las alas cerca del suelo, cabecea
+    ±35° (hasta 470°/s) unos segundos.
 
 ### 20.10 Preguntas al dueño (respondidas: sí a las 3, 2026-12-23)
 
