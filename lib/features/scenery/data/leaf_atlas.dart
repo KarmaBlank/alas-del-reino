@@ -7,7 +7,6 @@ import 'cluster_geometry.dart';
 import 'conifer_geometry.dart';
 import 'leaf_geometry.dart';
 import 'mesh_arrays.dart';
-import 'ww_flora.dart';
 
 /// Atlas de matas de hojitas (`scenery_v2.md` §26.5): cada casilla es una
 /// mata de 15–20 hojas paramétricas (§26.1) en filotaxis (§26.2),
@@ -534,11 +533,8 @@ ClumpAtlas buildClumpAtlas(LeafKind kind,
   }
   final frames = [
     for (var i = 0; i < fronds; i++)
-      // Fronda de cuchillas del pino WW (§3.15 de vegetacion_matematica.md),
-      // con `ALAS_PINO_WW=1`; si no, la de agujas del pino del juego (§3.11).
-      wwPineInGame
-          ? bakeWwFrondTile(rgba, size, tiles, clumps + leaves + i, seed * 389 + i * 17)
-          : _bakeFrondTile(rgba, size, tiles, clumps + leaves + i, seed * 389 + i * 17),
+      // Fronda de agujas del pino de §3.11.
+      _bakeFrondTile(rgba, size, tiles, clumps + leaves + i, seed * 389 + i * 17),
   ];
   return ClumpAtlas(size, tiles, rgba, outlines,
       clumpVariants: clumps, leafVariants: leaves, frondFrames: frames);

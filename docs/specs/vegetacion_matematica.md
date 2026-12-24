@@ -15,7 +15,8 @@ Estado por parte (el dueño aprueba cada etapa con foto):
 | §3.12 Ramitas: las hojas nacen de las ramas | **Aprobado** (2026-12-17, el dueño) |
 | §3.11 Pino, etapa 1: aguja y fronda | **Borrador** (foto pendiente de aprobación) |
 | §3.14 Arbusto de rosetas | **Borrador** (etapas 1–3; en pausa tras un interruptor) |
-| §3.15 Estilo Wind Waker | **Borrador** (pino WW, roble simplificado y mata redonda en el juego) |
+| §3.15 Estilo Wind Waker | Descartado (código quitado el 2026-12-23; queda el texto) |
+| §3.16 Copas facetadas (roble, pino, abedul, tallForest, sauce) | **Aprobado** (2026-12-18) · en el juego desde el 2026-12-23 |
 | Rocas, flores (§8) | **Borrador** (sin empezar) |
 
 Esta spec reemplaza a `scenery_v2.md` §26, que quedó como puntero.
@@ -965,7 +966,7 @@ pidió comparar con el pino de antes.
   - **Elegido (2026-12-17):** el dueño se queda con el pasto actual. El
     WW sigue apagado tras la variable.
 
-### 3.16 Copas facetadas, sin dibujos — roble etapa 1 Aprobada, etapa 2 Borrador (2026-12-18)
+### 3.16 Copas facetadas, sin dibujos — Aprobado (2026-12-18), en el juego (2026-12-23)
 
 El dueño, sobre los árboles de hoja ancha (roble, abedul, tallForest,
 sauce): formas simples y facetadas, sin texturas dibujadas ni tarjetas
@@ -1177,11 +1178,54 @@ dueño (etapa 2):**
 | Sauce LOD1 | 384–424 tri | 619–648 tri |
 | Sauce, fragmentos a 12 u / 45 u | 127–164 k / 5,5–8,7 k | 68–79 k / 3,5–4,4 k |
 
-**Pendiente:**
+**En el juego (2026-12-23).** El dueño, con la foto del roble de
+tarjetas junto al abedul de bolas: «¿no íbamos a unificar el estilo?».
+- **`buildPlant`:** el roble es `_facetOak`, que llama a `buildFacetTree`
+  con la semilla del roble de planos (`_oakSeed`). Así el esqueleto, la
+  madera, el tronco que corta la tala y `measurePlant` no cambian. El
+  pino, el abedul, el tallForest y el sauce (`facetKinds`) son
+  `buildFacetPlant`.
+- **Lo demás sale de la misma variante:**
+  - LOD0 y LOD1 de la escenografía y el fundido entre los dos;
+  - el impostor: la huella de la caché cambia sola con la malla. El
+    horneado toma la marca 0,92 como hoja: no se recorta, y lleva la
+    normal de la copa;
+  - plantados y arbolitos (`PlantedTreesView`, la misma malla);
+  - la tala: muesca, caída, partir, tocón y botín sobre la malla
+    facetada (`tree_cut_test`, `tree_cut_view_test`,
+    `chop_every_species_test`);
+  - choque y reparto: medidas de la especie, sin cambios;
+  - sombra: la misma malla, sin recorte.
+- **Quitado (sin uso):** el roble de planos en el juego (`_cardOak`),
+  el pino y el roble WW (`_wwPine`, `_wwOak`, `wwOakVariant`,
+  `ww_flora.dart` entero, con sus frondas de cuchillas), el interruptor
+  `ALAS_PINO_WW` y las constantes del roble simplificado.
+- **Queda, aunque los árboles ya no lo usan** (lo usan tests o puede
+  servir a las matas; se decide aparte):
+  - `buildCardTree`, que tiene sus tests en `tree_geometry_test`;
+  - el atlas de matas con sus frondas (`oakClumpAtlas`,
+    `_bakeFrondTile`). Lo cargan el renderer y el horneado;
+  - el camino de tarjetas de `_Grower` para pino, abedul, tallForest y
+    sauce (`_pineFronds` y las masas de tarjetas), detrás de
+    `facets: false`.
+- **Normal de la placa (arreglo en el juego, 2026-12-23):** la cara se
+  orienta del lado de la normal de la copa antes de mezclarlas. Mirando
+  la copa desde abajo, la cara volteada hacia la cámara y la normal de
+  la copa se anulaban: `normalize(0)` daba NaN y las placas salían
+  negras con puntos verdes (31 000 píxeles negros en la toma de bosque;
+  0 con el arreglo).
+- **Fotos:** `--foto-pareja <carpeta>` busca un roble y un abedul juntos
+  en la pradera y los saca de día y de noche. `--foto-bosque --roble
+  --especie birch` hace la secuencia de distancias sobre otra especie.
+- **Presupuesto en los tests:** LOD0 ≤ 3 300 triángulos (el sauce es el
+  que más lleva). LOD1 ≤ 700, y el pino ≤ 400.
+- **Falta:** el build, los ms antes y después en el mismo punto de
+  bosque (`--medir --toma-bosque`) y las fotos lado a lado (cerca, media
+  distancia, lejos, de noche, y la tala de las cinco).
 
-- la foto y los ms en el juego (cuando la pantalla esté libre);
-- encenderlo en el juego (la tala, el impostor y el tope de LOD1);
-- el abedul, el tallForest y el sauce.
+**Color del pino (2026-12-24).** Al sol del juego las placas salían más claras
+que en el render aislado con el que se aprobó el pino oscuro. El color base baja
+a cerca de la mitad: oscuro (0,028, 0,09, 0,05), claro (0,085, 0,215, 0,095).
 
 ## 4. Presupuesto y parámetros por calidad — Borrador
 

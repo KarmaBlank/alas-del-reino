@@ -8,11 +8,9 @@ import 'package:alas_del_reino/features/scenery/data/impostor_baker.dart';
 import 'package:alas_del_reino/features/scenery/data/leaf_atlas.dart';
 import 'package:alas_del_reino/features/scenery/data/mesh_arrays.dart';
 import 'package:alas_del_reino/features/scenery/data/plant_generator.dart';
-import 'package:alas_del_reino/features/scenery/data/ww_flora.dart';
 import 'package:alas_del_reino/features/scenery/data/scenery_objects.dart';
 import 'package:alas_del_reino/features/scenery/data/scenery_placement.dart';
 import 'package:alas_del_reino/features/scenery/data/scenery_records.dart';
-import 'package:alas_del_reino/features/scenery/data/tree_geometry.dart';
 import 'package:alas_del_reino/features/scenery/domain/scenery_obstacles.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vector_math/vector_math.dart';
@@ -38,23 +36,13 @@ void main() {
     test('presupuesto de triángulos (§3)', () {
       for (final MapEntry(key: k, value: p) in plants.entries) {
         if (k.isTree) {
-          // §25: el pino de mechones, hasta 3 000 (denso abajo).
-          // vegetacion_matematica.md §3.9: el roble suma sus hojas sueltas
-          // (hexágono: 4 triángulos y su cara de atrás cada una), con tope
-          // propio por sobredibujo.
-          expect(p.lod0.triangleCount,
-              lessThanOrEqualTo(k == PlantKind.pine
-                  ? 3000
-                  : 2500 + (k == PlantKind.oak ? 8 * maxSingleLeaves : 0)),
-              reason: k.name);
-          // §18: faldas y domos suman triángulos (no píxeles). El pino
-          // de frondas (vegetacion_matematica.md §3.11): las mismas
-          // frondas que el LOD0 en hexágono, hasta 700 (aceptado: con la
-          // mitad se veía ralo). Desde el 2026-12-16, una de cada dos con
-          // el contorno ajustado y más ancha (§3.11, rendimiento en 4K):
-          // menos relleno, hasta 760 triángulos.
+          // Los facetados (vegetacion_matematica.md §3.16): el sauce, con
+          // sus tiras, es el que más lleva (2 854–3 258 en el LOD0).
+          expect(p.lod0.triangleCount, lessThanOrEqualTo(3300), reason: k.name);
+          // El LOD1 facetado tiene más triángulos que el de tarjetas
+          // (sauce 619–648) pero pinta menos píxeles y sin recorte.
           expect(p.lod1.triangleCount,
-              lessThanOrEqualTo(k == PlantKind.pine ? 760 : 420), reason: k.name);
+              lessThanOrEqualTo(k == PlantKind.pine ? 400 : 700), reason: k.name);
         } else {
           // Las bayas suman unos 70; los domos de las masas, unos 150.
           // §25: racimos tipo nube (≤ 700, como §24.3).
@@ -77,9 +65,9 @@ void main() {
           final away = m.position(i) - p.crownCenter;
           if (m.normal(i).dot(away) > 0) out++;
         }
-        // La mata seca es solo ramitas. Las frondas del pino (§25) llevan
-        // su cara de abajo con vértices propios (mira al suelo).
-        if (k == PlantKind.dryBush || k == PlantKind.pine) continue;
+        // La mata seca es solo ramitas. Los árboles son facetados (§3.16
+        // de vegetacion_matematica.md, `facet_tree_test`): piezas cerradas.
+        if (k == PlantKind.dryBush || k.isTree) continue;
         expect(leaves, greaterThan(0), reason: k.name);
         expect(out / leaves, greaterThan(0.75), reason: k.name);
       }
@@ -102,10 +90,9 @@ void main() {
     test('la copa son racimos de doble cara, recortados con borde de hoja', () {
       for (final MapEntry(key: k, value: p) in plants.entries) {
         if (k == PlantKind.dryBush) continue;
-        // §25: los mechones del pino llevan su cara de abajo con vértices
-        // propios (otra normal y otro color) y los chicos van de una sola
-        // cara contra el alma oscura: no son tarjetas gemelas.
-        if (k == PlantKind.pine) continue;
+        // Los árboles son facetados (§3.16 de vegetacion_matematica.md):
+        // piezas cerradas, no tarjetas gemelas.
+        if (k.isTree) continue;
         final m = p.lod0;
         final faces = <String>{};
         var leafTris = 0;
@@ -181,12 +168,12 @@ void main() {
       }
     });
 
-    // El pino del juego es el de frondas §3.11 (12–18 pisos); el WW (§3.15,
-    // `ALAS_PINO_WW=1`), 7.
+    // El pino del juego tiene los pisos del de frondas §3.11 (12–18),
+    // facetados (§3.16).
     test('pinos: sus pisos; la variante 1 más baja', () {
       final straight = buildPlant(PlantKind.pine, config.seed, 0);
       final crooked = buildPlant(PlantKind.pine, config.seed, 1);
-      final tiers = wwPineInGame ? inInclusiveRange(7, 7) : inInclusiveRange(12, 18);
+      final tiers = inInclusiveRange(12, 18);
       expect(straight.tiers, tiers);
       expect(crooked.tiers, tiers);
       expect(crooked.height, lessThan(straight.height));
@@ -480,7 +467,8 @@ void main() {
         var br = 0.0, bg = 0.0, barks = 0;
         for (var i = 0; i < m.vertexCount; i++) {
           final mark = m.colors[i * 4 + 3];
-          if ((mark - SurfaceMark.leaves).abs() < 0.01) {
+          if ((mark - SurfaceMark.leaves).abs() < 0.01 ||
+              (mark - SurfaceMark.facetLeaves).abs() < 0.001) {
             r += m.colors[i * 4];
             g += m.colors[i * 4 + 1];
             leaves++;
@@ -512,34 +500,28 @@ void main() {
       }
     });
 
-    test('los pinos llevan frondas de plano del atlas (§3.11)', () {
+    test('los pinos llevan placas facetadas, no tarjetas (§3.16)', () {
       final p = buildPlant(PlantKind.pine, config.seed, 0);
-      final atlas = oakClumpAtlas;
-      final first = atlas.frondTile(0);
       for (final m in [p.lod0, p.lod1]) {
-        var fronds = 0;
+        var plates = 0;
         for (var i = 0; i < m.vertexCount; i++) {
-          if ((m.colors[i * 4 + 3] - SurfaceMark.frondCard).abs() > 0.001) continue;
-          fronds++;
-          // La UV cae en una casilla de fronda del atlas.
-          final u = cardAtlasCoord(m.uvs[i * 2]), v = cardAtlasCoord(m.uvs[i * 2 + 1]);
-          final tile = (v * atlas.tiles).floor() * atlas.tiles + (u * atlas.tiles).floor();
-          expect(tile, greaterThanOrEqualTo(first));
+          final a = m.colors[i * 4 + 3];
+          expect(SurfaceMark.isCard(a), isFalse);
+          if ((a - SurfaceMark.facetLeaves).abs() < 0.001) plates++;
         }
-        // Una fronda: 16 vértices (12 en el nivel simple), ~50 por pino.
-        expect(fronds, greaterThan(m == p.lod0 ? 600 : 150));
+        expect(plates, greaterThan(m == p.lod0 ? 600 : 150));
       }
     });
   });
 
   group('pisos y domos (§18)', () {
-    test('el pino: frondas con cara de arriba clara y de abajo hacia el suelo (§3.11)', () {
+    test('el pino: placas con cara de arriba clara y de abajo hacia el suelo (§3.16)', () {
       final p = buildPlant(PlantKind.pine, config.seed, 0);
       for (final m in [p.lod0, p.lod1]) {
         var up = 0, down = 0;
         var light = 0.0, dark = 0.0;
         for (var i = 0; i < m.vertexCount; i++) {
-          if ((m.colors[i * 4 + 3] - SurfaceMark.frondCard).abs() > 0.001) continue;
+          if ((m.colors[i * 4 + 3] - SurfaceMark.facetLeaves).abs() > 0.001) continue;
           final l = m.colors[i * 4] + m.colors[i * 4 + 1] + m.colors[i * 4 + 2];
           if (m.normal(i).y > 0.3) {
             up++;
@@ -550,18 +532,21 @@ void main() {
             dark += l;
           }
         }
+        // Vértices compartidos por placa (§3.16): la mayoría mira arriba o
+        // de lado; los de abajo son pocos, pero oscuros.
         expect(up, greaterThan(40));
-        expect(down, greaterThan(40));
-        // Abajo, verde azulado oscuro.
+        // De lejos (LOD1), la placa es un antiprisma de tapas planas.
+        if (m == p.lod1) continue;
+        expect(down, greaterThan(4));
+        // Abajo, verde hondo oscuro.
         expect(dark / down, lessThan(0.8 * light / up));
       }
     });
 
     test('hoja ancha y matas: racimos tipo nube y tarjetas en el borde (§25)', () {
-      // El roble ya es de planos con atlas (§26.5) y la mata redonda, de
-      // matas del roble que miran a la cámara (§3.15 de
-      // vegetacion_matematica.md, el test de abajo).
-      for (final k in [PlantKind.tallForest]) {
+      // Los árboles ya son facetados (§3.16 de vegetacion_matematica.md):
+      // quedan las matas.
+      for (final k in [PlantKind.roundBush]) {
         final m = buildPlant(k, config.seed, 0).lod0;
         var solid = 0, cards = 0;
         for (var i = 0; i < m.vertexCount; i++) {
@@ -627,26 +612,6 @@ void main() {
         }
       }
     });
-  });
-
-  // vegetacion_matematica.md §3.15: el prototipo del roble WW (apagado).
-  test('roble WW en cúpulas: núcleo, tejas de cuchillas y madera, en presupuesto', () {
-    final p = wwOakVariant(42, 0);
-    expect(p.lod0.triangleCount, lessThanOrEqualTo(3000));
-    expect(p.lod1.triangleCount, lessThanOrEqualTo(800));
-    for (final m in [p.lod0, p.lod1]) {
-      var fronds = 0, bark = 0, core = 0;
-      for (var k = 0; k < m.indices.length; k += 3) {
-        final a = m.colors[m.indices[k] * 4 + 3];
-        if ((a - SurfaceMark.frondCard).abs() < 0.002) fronds++;
-        if ((a - SurfaceMark.bark).abs() < 0.01) bark++;
-        if ((a - SurfaceMark.plain).abs() < 0.01) core++;
-      }
-      expect(fronds, greaterThan(200));
-      expect(core, greaterThan(0), reason: 'las cúpulas, también en el LOD1');
-      expect(bark, greaterThan(0));
-      expect(fronds + bark + core, m.triangleCount);
-    }
   });
 }
 

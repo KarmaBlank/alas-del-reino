@@ -30,14 +30,19 @@ class BosquePhoto {
   /// con robles de día.
   static bool oaks = false;
 
-  /// `--pino` con `--roble`: la misma secuencia, sobre un pino.
+  /// `--pino` (o `--especie birch`) con `--roble`: la misma secuencia,
+  /// sobre otra especie.
   static PlantKind species = PlantKind.oak;
 
   /// `--distancias 6,10,14`: las distancias de la secuencia (u).
   static List<double> steps = const [20, 30, 60, 90, 120];
 
   /// Prefijo de las fotos de la secuencia.
-  static String get _tag => species == PlantKind.pine ? 'pino' : 'roble';
+  static String get _tag => switch (species) {
+        PlantKind.pine => 'pino',
+        PlantKind.oak => 'roble',
+        final k => k.name,
+      };
 
   static BosquePhoto? _run;
 

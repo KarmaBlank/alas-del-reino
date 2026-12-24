@@ -798,7 +798,14 @@ fragment {
       n = normalize(GetWorldNormal());
       // Las piezas facetadas: mitad la cara (se ven las facetas), mitad
       // la luz que envuelve (vértices compartidos).
-      if (facet_leaf) n = normalize(mix(n, flat_n, 0.5));
+      // La cara va del lado de la copa, no de la cámara: vista desde
+      // abajo, la cara volteada hacia quien mira y la normal de la copa
+      // (hacia arriba) se anulaban; normalize(0) daba NaN y la placa
+      // salía negra con puntos verdes (2026-12-23, en el juego).
+      if (facet_leaf) {
+        vec3 face = dot(flat_n, n) < 0.0 ? -flat_n : flat_n;
+        n = normalize(n + face);
+      }
       g_leaf = 1.0;
       albedo = LeafTone(vc.rgb, n);
     } else if (vc.a > 0.45) {
