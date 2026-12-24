@@ -3352,3 +3352,266 @@ largo nuevo (altura de pie, paso, IK).
   0,5 s de carrera; desde ahí el peor caso es 0,019 u (antes 0,012 u).
 - «✓ Se monta: …» lleva forma y texto, no solo color; «No se monta»
   va sin ícono. El aviso de conocida dice «· Se monta / · No se monta».
+
+## 20. Monturas que vuelan y planean (Borrador, 2026-12-23, pedido del dueño)
+
+Pedido: las criaturas con alas vuelan con jinete y hay más monturas que
+vuelan o planean. Se centra en el **Códice procedural del planeta**
+(`PlanetCodex`/`PlanetSpecies`, el que juega el dueño); la lista clásica
+queda en segundo plano (§20.8). **Borrador: no se programa sin el sí del
+dueño.**
+
+### 20.1 Lo que hay hoy (medido leyendo el código, 2026-12-23)
+
+- `PlanetCodex.niches`: 143 ranuras en 8 biomas. En cada bioma, el
+  primer ~20 % son monturas: **4 por bioma, 32 en total**, más las 8
+  legendarias (todas montura).
+- El reino aire sale en las **cumbres** (ranuras pares: 2 de sus 4
+  monturas) y al azar en **bosque y pradera** (12 % por ranura: 0,96
+  monturas aladas esperadas entre las 8; en un 36 % de los planetas,
+  ninguna). Las legendarias de cumbres (#145) son de aire.
+- `PlanetSpecies.make` (~l. 241 y 300): reino aire ⇒ cuadrúpeda **con
+  alas** (`wings = realm == air`), pero **`MountKind.land`**. Ninguna
+  montura generada vuela. Por §17.13 (`MountTuning.glides`: alas y
+  tierra) planean **solo después de un salto o una caída**, bajando
+  2,5 u/s: unas 3 por planeta.
+- Las aladas que no se montan ya vuelan solas (`CompanionFlight`,
+  §17.13.1) y en la pelea (`CreatureFlight`).
+- `MountKind` es un solo valor (`none, air, land, water, amphibious`);
+  `air` es el ave del jugador (`Ride`/`BirdPilot`, `mount.md`), con su
+  propio cuerpo. `Codex.rideLabel` (Códice, ficha y F9 desde
+  f8141f53) dice uno de esos cinco.
+
+### 20.2 Cómo se monta: combinaciones de medios
+
+`MountKind` pasa a ser **un conjunto de medios** más el estilo de aire
+(dominio, `creature_family.dart`):
+
+```dart
+enum AirStyle { none, glide, fly }
+class MountWays { final bool ground, water; final AirStyle air; }
+```
+
+- **Tierra** (`ground`): corre (§7.3.4). **Agua** (`water`): nada y
+  bucea (§7.3.6). **Aire**: `glide` planea (§20.4), `fly` vuela
+  (§20.3).
+- Las combinaciones de 1, 2 o 3: tierra · agua · aire · tierra y agua
+  (las anfibias de hoy) · tierra y aire · tierra y planeo · agua y aire
+  · tierra, agua y aire.
+- Las de hoy se traducen igual: `land` = tierra; `water` = agua;
+  `amphibious` = tierra y agua; `air` (aves del jugador) = aire, con
+  agua (se posan y reman, `loop_criaturas.md` §4.4). El getter viejo
+  `mount` queda mientras se migra (medio principal), para no tocar de
+  golpe los 15 usos.
+- `rideable` = algún medio. `MountWays` no se guarda: sale de la especie,
+  que sale de la semilla.
+- **`Codex.rideLabel`** lo dice entero, con forma y texto (R5):
+  «✓ Se monta: tierra», «✓ Se monta: tierra · vuela», «✓ Se monta:
+  tierra · planea», «✓ Se monta: tierra y agua», «✓ Se monta: agua ·
+  vuela», «✓ Se monta: tierra, agua · vuela», «No se monta».
+- **Las pistas** usan el mismo texto: la ficha, el aviso de conocida
+  («· Se monta: vuela»), la línea sobre los corazones, el aviso al
+  domarla y la habilidad de campo (`CompanionSheet`: «Vuela con
+  jinete», «Planea con jinete»).
+- La columna de **F9** (`dev_tools_panel.dart`) usa `rideLabel`, así que
+  dice las combinaciones sin cambio propio. Se agrega un filtro por
+  medio (tierra / agua / vuela / planea) para revisar un planeta.
+
+### 20.3 Vuelo con jinete (`AirStyle.fly`)
+
+Reusa la física del vuelo (`FlightPhysics`, la misma del ave montada y
+del viajero, `flight.md` §3), con números de montura. El jinete ya va
+montado con `MountTuning.forGenome`; para estas se llenan además los
+números de aire y `canFly`. No hay un cuerpo nuevo: es el de la
+criatura, con las alas que ya tiene.
+
+- **En el suelo** es una montura de tierra (§7.3.4: galope, salto,
+  estamina).
+- **Despega desde el suelo**: Espacio en el aire después de un salto
+  (o Espacio dos veces). Corriendo despega con la rapidez que llevaba.
+- **En el aire**: aleteo con Espacio sin cargas (como el ave), picada,
+  techo suave y Shift de impulso (estamina, §4.2 de `loop_criaturas`
+  sin cambios: sin estamina vuela normal, sin boost).
+- **Aterriza** al tocar el suelo; si llega rápida, frena corriendo (sin
+  daño). Sobre el agua vuela sin problema; si la toca, rigen las
+  reglas de las de tierra (`loop_criaturas.md` §4.4), salvo que también
+  sea de agua.
+- **Bajarse en el aire**: el jinete cae y planea con sus alas de luz,
+  como al bajarse del ave.
+
+| Número | Ave montada | Vuela con jinete | Pesada (tamaño ≥ 1,8) |
+|---|---|---|---|
+| Crucero (u/s) | 7 | 6 | 5,5 |
+| Tope con impulso | 22 × rapidez | 22 × 0,85 × rapidez (14–18,7) | 22 × 0,75 × rapidez |
+| Aleteo | 3,5 | 3,0 | 2,6 |
+| Hundimiento planeando (u/s) | 0,25 | 0,4 | 0,5 |
+| Techo suave sobre lo de debajo | sin techo | 60 u | 45 u |
+| Vuelta al planeta (§4.6) | ~1 h la mejor / ~1 h 15 la peor | ~1 h 10 / ~1 h 30 | ~1 h 20 / ~1 h 45 |
+
+La rapidez es la de la estrella de Rapidez (`MountTuning._rapidity`,
+75–100 %).
+
+### 20.4 Planeo con jinete (`AirStyle.glide`)
+
+Un medio nuevo. **No despega del suelo**: planea desde la altura y gana
+altura con las corrientes térmicas. Parte del planeo tras un salto de
+§17.13, que ya existe.
+
+- **En el suelo** es una montura de tierra.
+- **Abre el planeo** cayendo más de ~2,6 u (como hoy) o con Espacio en
+  el aire si hay ≥ 3 u bajo ella (saltar de un risco, de una casa, de
+  una loma). Un salto en el llano no planea. Espacio otra vez cierra el
+  planeo (se deja caer).
+- **Planeando**:
+  - baja **1,2 u/s** (hoy 2,5: con eso solo «caía lento»);
+  - va adelante a **0,5 × 22 × rapidez** (8,3–11 u/s): avanza 7–9 u por
+    cada u que baja;
+  - **W** pica: baja hasta 2,5 veces más rápido y gana rapidez hasta
+    0,75 × 22;
+  - **S** frena hasta 0,6 de la rapidez y se hunde más (se pierde
+    altura; no se puede quedar quieta en el aire).
+- **Térmicas** (`ThermalField`, las de `flight.md` §5): dentro de una
+  columna sube con 0,8 × el empuje de la columna menos su bajada
+  (≈ 1,2–2,4 u/s), hasta la cima de la columna (30–65 u sobre su pie).
+  Es la manera de ganar altura.
+- **Shift en el aire, «remontar»**: sube 1,8 u/s mientras lo tengas y
+  gasta 25/s de estamina, la misma barra de §4.2. Con la barra llena
+  son 4 s, unas 7 u. **Sin estamina sigue planeando normal**: nunca cae
+  ni pierde el planeo (la regla de §4.2). En el suelo, Shift es el
+  galope.
+- **Techo**: la cima de la térmica en que está; fuera de una térmica,
+  remontar no sube más de 40 u sobre lo de debajo.
+- **Amuleto de planeo** (`construccion.md`, hoy sin efecto en
+  criaturas): baja 20 % más lento.
+- **Al tocar el suelo** vuelve a tierra sin daño (baja a ≤ 1,2 u/s). Al
+  tocar el agua, las reglas de las de tierra (`loop_criaturas.md`
+  §4.4).
+
+**Qué cuerpo planea** (§17.13: cada parte del cuerpo se ve y sirve):
+
+| Parte | Dónde | Cómo se ve |
+|---|---|---|
+| **Membrana** (patagio) | bosque | piel entre pata delantera y trasera, de su color con el vientre más claro. Caminando va plegada contra el flanco; planeando, tensa entre las patas abiertas. |
+| **Alas cortas** | pradera, cumbres | las alas de hoy a 0,8 × el tamaño (las que vuelan, 1,3 ×). Casi no baten; abiertas y quietas. |
+| **Vela de costillas** | meseta seca | un abanico de piel a cada costado, sostenido por 5 costillas largas. Plegado, una franja de color en el flanco. |
+
+### 20.5 Cuántas por planeta
+
+Se decide **después de generar** cada especie y con un generador aparte
+(§20.6). Dentro de un bioma se elige **la montura más chica** (`maxSize`)
+que todavía no tenga medio de aire, para que no vuele un oso.
+
+| Bioma (4 monturas) | Hoy | Propuesta |
+|---|---|---|
+| Pradera | 0–1 con alas (12 %) | **1 planea** (alas cortas), siempre: alcanzable temprano |
+| Bosque | 0–1 con alas (12 %) | **2 planean** (membrana) |
+| Meseta seca | 0 | **1 planea** (vela de costillas) |
+| Cumbres | 2 con alas (planean tras un salto) | **2 vuelan** (las de alas) + **1 planea** (alas cortas) |
+| Roquedal | 0 | **1 vuela** (alas grandes nuevas) |
+| Tundra, pantano, bahía | 0 | 0 (siguen de tierra o agua) |
+| Aladas al azar del 12 % en bosque y pradera | planean tras un salto | **planean** (con sus alas) |
+| Legendarias | la de cumbres con alas | **vuelan** la de cumbres y la de roquedal; **planea** la de bosque |
+
+- **Por planeta: 5 vuelan y 6–8 planean** (~1 más en promedio por el
+  12 % al azar), unas **12 de 40 monturas**.
+- **Temprano**: la que planea en la pradera y las dos del bosque. La
+  primera que vuela está en roquedal o en cumbres, más tarde: el ave
+  sigue siendo la voladora del comienzo.
+- Las compañeras y la fauna no cambian.
+
+### 20.6 Determinismo y partidas guardadas
+
+- Cada especie se genera como hoy, con su generador de siempre
+  (`mixSeed(seed, 0x51e5 + slot × 104729)`). **No se cambia el orden ni
+  el número de tiradas** de `niches` ni de `make`: el 12 % del bosque y
+  la pradera sigue tirando el mismo número para cada ranura.
+- El medio de aire lo pone un paso nuevo, `PlanetFlight.assign` (dominio,
+  puro): lee las especies ya hechas y elige por §20.5 (la más chica del
+  bioma; empate, el número menor). Solo usa su propio generador
+  (`mixSeed(seed, 0xa1a5)`) si hace falta desempatar. Agrega el medio y
+  la parte del cuerpo con `PlanetSpecies.copy`.
+- Por eso, en **mundos ya guardados**:
+  - **nombres, colores, tamaños, números del Códice, dietas y hábitats
+    no cambian**; tampoco las criaturas domadas, el diario ni las
+    conocidas;
+  - lo único que cambia es que unas 12 monturas por mundo **ganan su
+    medio y su parte nueva** (membrana, vela o alas). Una domada que era
+    de tierra aparece con membrana y planea. Es visible y se avisa en
+    las notas de la versión.
+- No hace falta versionar el Códice: ninguna especie cambia de
+  identidad.
+- **Coop**: los dos generan lo mismo desde la semilla, y ya se exige la
+  misma versión del juego.
+
+### 20.7 Capas, estado y presupuesto
+
+- **domain**:
+  - `MountWays`/`AirStyle` (`creature_family.dart`);
+  - `PlanetFlight.assign` (quién y con qué parte);
+  - `MountTuning.forGenome`: números de aire para `fly` y de planeo para
+    `glide`, con `canFly` y el nuevo `canTakeOff` (falso al planear);
+  - `GlideLift` (pura): térmica × 0,8, remontar, techo y amuleto, que
+    se suma en el paso de `FlightPhysics` cuando `glideSink > 0`;
+  - `Codex.rideLabel` y las pistas (§20.2).
+- **data**: `PlanetSpecies.copy` con la parte de planeo
+  (`GlidePart { none, membrane, shortWings, ribSail }`) y la malla de
+  la membrana y la vela (arreglos planos, como las alas).
+- **presentation**: `creature_controller`/`creature_link` (montada en
+  el aire: cámara de vuelo, velocímetro, líneas de viento), la
+  animación de alas y partes (`CreatureBody.gliding` y el aleteo según
+  el empuje, patas recogidas al volar), el texto en el Códice y F9.
+- **Estado serializable para el coop** (`MountAirState`, viaja con la
+  pose del jinete): `medium` (suelo, agua, vuelo, planeo), `wingOpen`
+  0–1, `flapPhase` y `climbing` (remontando o en térmica, para las
+  motas). La posición, la rapidez y el rumbo ya viajan con
+  `FlightState`. La estamina sigue siendo local (§4.2). Las térmicas
+  salen de la semilla y no viajan.
+- **Presupuesto** (con 48 criaturas, release, GTX 1060):
+  - física: la misma `FlightPhysics` del jinete, +0 ms. La térmica es
+    la misma consulta que ya hace el viajero volando
+    (`ThermalField.lift`: un producto punto por columna, 420, con
+    descarte rápido), una vez por paso: < 0,02 ms;
+  - partes: la membrana y la vela, una tira de ~12 vértices por
+    criatura que se actualiza solo si está a < 60 u y abierta: < 0,05
+    ms con todas a la vista;
+  - **total ≤ 0,2 ms por cuadro**; 0 en las que no tienen medio de aire.
+
+### 20.8 La lista clásica (segundo plano)
+
+Para el Códice clásico (`codex_phase10.dart`), con las mismas reglas:
+- **vuelan**: Caballo alado, Grifo, León alado, Toro alado (pesado);
+- **planea**: Esfinge menor (alas cortas);
+- **aves del jugador**: Hamsa y Adarna se implementan (sus linajes ya
+  existen en `BirdLineage`; faltan la ficha, el nido y la doma);
+- son 4 aves + 2 + 4 + 1 = **11 que vuelan o planean**.
+
+### 20.9 Pruebas (cuando se apruebe)
+
+- `planet_flight_test.dart`, con 20 semillas:
+  - 5 vuelan y 6–9 planean por planeta;
+  - siempre hay 1 en la pradera que planea;
+  - nombres, colores y tamaños iguales a los de antes del cambio;
+  - ninguna de tundra, pantano ni bahía con aire.
+- `mount_glide_test.dart`:
+  - una que planea no sube desde el llano (ni con Shift);
+  - desde 30 u avanza ≥ 7 u por u;
+  - dentro de una térmica sube hasta su cima;
+  - sin estamina sigue planeando a 1,2 u/s;
+  - remontar con la barra llena sube ~7 u.
+- `mount_fly_test.dart`:
+  - despega desde el llano con salto + Espacio;
+  - llega al crucero y al techo de 60 u (45 la pesada);
+  - aterriza sin daño;
+  - la vuelta al planeta da los tiempos de §20.3.
+- `codex_ride_label_test.dart`: el texto de cada combinación.
+- `functional_anatomy_test.dart` (§17.13): toda parte de planeo se usa.
+
+### 20.10 Preguntas al dueño
+
+1. ¿La primera que vuela, tarde (roquedal/cumbres) y la que planea,
+   temprano (pradera)? Mi recomendación: sí, el ave sigue siendo la del
+   comienzo.
+2. ¿Remontar con Shift (sube un poco gastando estamina) le parece bien,
+   o el planeo sube solo con térmicas?
+3. ¿Se acepta que en partidas guardadas ~12 monturas ganen membrana,
+   vela o alas (§20.6), sin cambiar nada más?
