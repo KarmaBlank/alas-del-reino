@@ -3447,7 +3447,7 @@ criatura, con las alas que ya tiene.
 | Aleteo | 3,5 | 3,0 | 2,6 |
 | Hundimiento planeando (u/s) | 0,25 | 0,4 | 0,5 |
 | Techo suave sobre lo de debajo | sin techo | 60 u | 45 u |
-| Vuelta al planeta (§4.6) | ~1 h la mejor / ~1 h 15 la peor | ~1 h 10 / ~1 h 30 | ~1 h 20 / ~1 h 45 |
+| Vuelta al planeta (§4.6), medida con la estamina | 56 min (un ave de tamaño 0,9) | 74 min la mejor / 97 min la peor | 109 min la peor |
 
 La rapidez es la de la estrella de Rapidez (`MountTuning._rapidity`,
 75–100 %).
@@ -3467,10 +3467,14 @@ altura con las corrientes térmicas. Parte del planeo tras un salto de
   - baja **1,2 u/s** (hoy 2,5: con eso solo «caía lento»);
   - va adelante a **0,5 × 22 × rapidez** (8,3–11 u/s): avanza 7–9 u por
     cada u que baja;
-  - **W** pica: baja hasta 2,5 veces más rápido y gana rapidez hasta
+  - **S** pica: baja hasta 2,5 veces más rápido y gana rapidez hasta
     0,75 × 22;
-  - **S** frena hasta 0,6 de la rapidez y se hunde más (se pierde
-    altura; no se puede quedar quieta en el aire).
+  - **W** levanta la nariz: frena hasta 0,6 de la rapidez y se hunde más
+    (se pierde altura; no se puede quedar quieta en el aire);
+  - son las teclas del aire de siempre (`flight.md`, «Opciones de
+    control»: W sube, S baja; con «Invertir vuelo», al revés). Antes de
+    §20 el planeo tras un salto picaba con W; se corrige para que sea
+    igual en el aire montando el ave, una voladora o una planeadora.
 - **Térmicas** (`ThermalField`, las de `flight.md` §5): dentro de una
   columna sube con 0,8 × el empuje de la columna menos su bajada
   (≈ 1,2–2,4 u/s), hasta la cima de la columna (30–65 u sobre su pie).
@@ -3622,6 +3626,59 @@ Para el Códice clásico (`codex_phase10.dart`), con las mismas reglas:
   planeta y planean 6–8** (6, 7 u 8; promedio 7); siempre una en la
   pradera; nombres, colores, tamaños, planos, dietas y hábitats iguales
   a los de antes.
+
+### 20.9.2 Etapa B hecha: vuelo con jinete (2026-12-23)
+
+Se porta de la rama sin juntar `voladoras-pesadas` (2026-12-13) la parte
+de la física: el despegue según la carrera, la pérdida a poca rapidez y
+el empuje de cada aletazo. Las alas de tres tramos de esa rama quedan
+para la etapa D; aquí se usan las alas de hoy.
+
+- **Física** (`FlightTuning`): `takeoffRun` (el primer aletazo rinde
+  `flapLift × (0,5 + 0,5 × rapidez / takeoffRun)` sin regalar rapidez),
+  `stallSpeed` y `stallSink` (por debajo de 4 u/s se hunde hasta 2 u/s
+  más), `flapThrust` (+1 u/s adelante por aletazo) y `flapReady` (un
+  aletazo nuevo solo cuando el anterior bajó del 35 %).
+- **Números** (`MountTuning.forGenome` y `abilities`): los de la tabla de
+  §20.3. Además: giro 1,0 / √tamaño rad/s (el ave, 1,5 / √tamaño),
+  picada hasta 0,8 rad, cabeceo más lento (1,8), `takeoffRun` = 0,6 ×
+  su galope. No se zambulle (`diveMinSink` infinito): al tocar el agua
+  rigen las reglas de las de tierra.
+- **Montada** (`Ride.setWalkerTuning(…, wings:)`): el jinete usa la misma
+  `FlightPhysics` con `canFly` y las alas de la montura. Salta y Espacio:
+  despega. En el aire el cuerpo va en 3D bajo la silla
+  (`CreatureBody.airborne`, patas recogidas), con las alas abiertas
+  entre aletazos (`gliding`). Con la cámara manejando (opción de Esc),
+  va hacia donde miras, como el ave.
+- **Bajarse en el aire**: el jinete cae como al saltar del ave y ella
+  baja planeando sola (`_glideDown`). Volando no se cambia de montura.
+- **Pruebas** (`mount_fly_test.dart`, 15 voladoras de 3 planetas):
+  - al galope despega; parada, un aletazo no basta;
+  - aleteando llega cerca del techo (60 u, o 45 la pesada) sin pasarlo de
+    largo;
+  - sin teclas vuelve al crucero;
+  - con Shift va al tope y no lo pasa;
+  - aterriza y sigue corriendo a lo más a su galope.
+- **Vuelta al planeta**, medida con la estamina (`MountStamina`, Shift
+  siempre apretado): la mejor (5★) a 17,6 u/s, 74 min; la peor (1★) a
+  13,5 u/s, 97 min; la pesada peor a 12,0 u/s, 109 min. Un ave, 23,5
+  u/s, 56 min.
+- **Fotos**: `--foto-vuelo <carpeta>` con `--prueba --codice planeta
+  --entrar` (`VueloPhoto`); `WorldGame.debugAir` da las teclas en el aire
+  solo en modo foto. Notas: `monturas_vuelo/B_60fps` y `B_25fps`.
+- **Medido en el juego** (release, Tuvuhur #95, tamaño 1,36):
+  - despega a los 0,03 s de aletear al galope (13,5 u/s);
+  - aleteando 45 s llega a 60,0 u (techo 60);
+  - crucero 5,99 u/s; tope con Shift 16,4 u/s (lo de §20.3);
+  - aterriza en 6,9 s picando y sigue corriendo a 12,5 u/s;
+  - 58,9 FPS de promedio (el 5 % peor, 52,6). Volar no agrega dibujo:
+    es el mismo cuerpo, en el aire.
+  - **A 25 FPS** (`--cuadro-lento 25`, 24 FPS medidos): lo mismo (60,0
+    u, 5,99, 16,4 u/s y aterriza en 7,0 s).
+- **Pendiente para la etapa D**: las alas son las de hoy (planchas;
+  plegadas parecen una tabla en el flanco) y en el aire las patas
+  cuelgan. La rama vieja tiene «patas quietas en el aire» (c19d5173) y
+  las alas de tres tramos: se portan en D.
 
 ### 20.10 Preguntas al dueño (respondidas: sí a las 3, 2026-12-23)
 

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../../core/perf/sub_laps.dart';
+import '../../flight/domain/flight_state.dart';
 import '../../interaction/domain/interact_target.dart';
 import '../../planet/domain/water_ripples.dart';
 import '../../mount/domain/ride.dart';
@@ -967,7 +968,8 @@ class CreatureController {
   void _mount(_Live c) {
     final tuning = MountTuning.forGenome(c.genome);
     if (tuning == null) return;
-    game.setCreatureMount(tuning);
+    // Las que vuelan con jinete despegan y aletean (§20.3).
+    game.setCreatureMount(tuning, wings: MountTuning.abilities(c.genome));
     // 3.ª persona detrás de la grupa y la cola (§7.3.3).
     game.creatureCameraSize = MountCamera.sizeFor(c.body);
     _riding = true;
@@ -975,12 +977,19 @@ class CreatureController {
     c.brain.state = BrainState.follow;
     _say(
       'Vas en ${c.genome.species.name}',
-      detail: 'E baja · V cambia de criatura',
+      detail: MountTuning.flies(c.genome.species)
+          ? 'Salta y Espacio: vuela · E baja · V cambia de criatura'
+          : MountTuning.glides(c.genome.species)
+          ? 'Salta desde lo alto: planea · E baja · V cambia de criatura'
+          : 'E baja · V cambia de criatura',
     );
     researchTask(c.genome.species.number, CodexTask.ride);
   }
 
   void _dismount() {
+    // Volando (§20.3): te bajas en el aire y ella baja planeando sola
+    // (`_glideDown`); no se la salta al suelo.
+    final flying = _companion?.body.airborne ?? false;
     game.setCreatureMount(null);
     game.creatureCameraSize = 0;
     game.creatureHeadTop = null;
@@ -998,6 +1007,10 @@ class CreatureController {
     // Se aparta a tu costado (`combate.md` §9.2): si no, el jinete queda
     // dentro de su cuerpo y la cámara no ve nada.
     final world = _world;
+    if (flying) {
+      _say('Saltaste');
+      return;
+    }
     if (c != null && !c.leaving && world != null) {
       final me = game.localState.rider.position;
       final up = me.normalized();
@@ -1015,6 +1028,8 @@ class CreatureController {
   /// Cambia de montura sin bajarse (§7.4): guarda la actual y saca la
   /// siguiente montable del grupo que pueda estar aquí, debajo del jugador.
   void _swapMount() {
+    // Volando no se cambia (§20.3): la otra caería.
+    if (_companion?.body.airborne ?? false) return;
     final cur = _companion;
     final here = _terrainAt(game.localState.rider.position);
     final n = party.party.length;
@@ -1804,9 +1819,13 @@ class CreatureController {
         ..desiredVelocity.setFrom(l.body.forward * l.walk);
     } else if (l.drive != null) {
       _applyDrive(l);
-    } else if (l.body.airborne && !isCompanion) {
-      // La tuya que vuela sigue con su cerebro (§17.13.1): si no, bajaba
-      // planeando apenas despegaba.
+    } else if (l.body.airborne &&
+        !(isCompanion &&
+            (_riding || CompanionFlight.flies(l.genome.species)))) {
+      // La tuya que vuela sola sigue con su cerebro (§17.13.1): si no,
+      // bajaba planeando apenas despegaba. Montada la lleva el jinete; la
+      // que vuela con jinete y te bajaste en el aire baja planeando
+      // (§20.3).
       _glideDown(l);
     } else if (l.net != null) {
       _applyNet(l);
@@ -2858,18 +2877,24 @@ class CreatureController {
     // abajo sin parar) y levantaba el lomo y la cola, que temblaban
     // (`criaturas.md` §7.3.8, dueño 0.5.4).
     final aquatic = l.genome.species.aquatic && b.rideInWater;
+    // Volando con el jinete (§20.3): el cuerpo en el aire, en 3D bajo la
+    // silla, con las patas recogidas. Al tocar el suelo vuelve a pie.
+    final flying =
+        MountTuning.flies(l.genome.species) && a.mode == MotionMode.airborne;
+    if (flying != b.airborne) b.airborne = flying;
+    final free = aquatic || flying;
     // Las nadadoras, por la cabeza (§7.3.8, `CreatureBody.rideError`).
     final err = b.rideError(
       target,
       aquatic && a.forward.length2 > 1e-8 ? a.forward.normalized() : fwd,
     );
-    if (!aquatic) err.sub(up * err.dot(up));
+    if (!free) err.sub(up * err.dot(up));
     // Lejos (más de 3 u), se la salta bajo el jinete. Las de patas, solo
     // en planta: por el aire (un salto, o planeando desde un risco,
     // §17.13) el cuerpo sigue en el suelo y se dibuja subido en
     // `_seatRider`; saltarla al aire la dibujaba el doble de alto.
     final gap = target - want;
-    if (!aquatic) gap.sub(up * gap.dot(up));
+    if (!free) gap.sub(up * gap.dot(up));
     if (gap.length > 3) {
       b.teleport(b.center + gap);
       return;
@@ -2879,7 +2904,7 @@ class CreatureController {
     final hit = _strike?.pose(l.genome.size);
     if (hit != null) err.addScaled(fwd, hit.surge);
     final v = a.velocity.clone();
-    if (!aquatic) v.sub(up * v.dot(up));
+    if (!free) v.sub(up * v.dot(up));
     b.desiredVelocity.setFrom(v + err * 6);
     // Mira hacia donde mira el jinete, no hacia donde la lleva el resorte
     // (§7.3.8): si se pasa al frenar, corrige de lado o hacia atrás sin
@@ -2894,8 +2919,12 @@ class CreatureController {
     if (hit != null) b.lookTarget!.addScaled(up, -hit.dip * 5);
     b.gesture = BodyGesture.stand;
     // Cayendo de verdad, la de alas abre las alas y planea (§17.13).
-    b.gliding =
-        MountTuning.glides(l.genome.species) && a.isFalling && !a.hop;
+    // Volando, baten con el aletazo y planean abiertas entre uno y otro
+    // (§20.3).
+    final wings = MountTuning.abilities(l.genome);
+    b.gliding = flying
+        ? a.lift < 0.3 * wings!.flapLift
+        : MountTuning.glides(l.genome.species) && a.isFalling && !a.hop;
     // El rebote de los pasos ya va en la silla (§7.3.1).
     game.creatureBob = 0;
   }
@@ -2918,8 +2947,10 @@ class CreatureController {
     final seat = MountTuning.saddleHeight(l.genome);
     final air = rider.position.length - (w.surfaceRadius(up) + seat);
     // El cuerpo acomoda las patas del salto (§4.3.2) el próximo paso.
-    b.lift = l.genome.species.aquatic ? 0 : math.max(0.0, air);
-    if (air > 0.005 && !l.genome.species.aquatic) {
+    // Volando (§20.3) el cuerpo ya va en el aire: no se sube.
+    final drawn = l.genome.species.aquatic || b.airborne;
+    b.lift = drawn ? 0 : math.max(0.0, air);
+    if (air > 0.005 && !drawn) {
       for (var o = 0; o + 2 < f.length; o += 12) {
         f[o] += up.x * air;
         f[o + 1] += up.y * air;

@@ -70,6 +70,11 @@ class FlightTuning {
     this.swimDepth = 0,
     this.glideSink = 0,
     this.glideSpeed = 0,
+    this.takeoffRun = 0,
+    this.stallSpeed = 0,
+    this.stallSink = 0,
+    this.flapThrust = 0,
+    this.flapReady = 1,
     this.freeSwim = false,
     this.swimSpeed = 1.4,
     this.swimBoostSpeed = 2.2,
@@ -188,6 +193,17 @@ class FlightTuning {
   /// lo más [glideSink] u/s, hacia [glideSpeed] u/s adelante. Con W
   /// bajan más rápido. 0: no planea.
   final double glideSink, glideSpeed;
+
+  /// Monturas que vuelan con jinete (`criaturas.md` §20.3), con [canFly]:
+  /// - [takeoffRun]: rapidez (u/s) con la que el despegue rinde entero; el
+  ///   primer aletazo da `flapLift × (0,5 + 0,5 × rapidez / takeoffRun)`
+  ///   sin regalar rapidez. 0: el despegue de siempre (el ave).
+  /// - [stallSpeed], [stallSink]: por debajo de esa rapidez las alas no la
+  ///   sostienen y se hunde hasta [stallSink] u/s más.
+  /// - [flapThrust]: lo que empuja adelante cada aletazo (u/s).
+  /// - [flapReady]: un aletazo nuevo solo cuando el anterior bajó de esta
+  ///   fracción de `flapLift` (1: cuando quieras).
+  final double takeoffRun, stallSpeed, stallSink, flapThrust, flapReady;
 
   /// Rapidez a la que tiende el buceo, el freno del agua y el tope.
   final double swimCruise, waterDrag, waterMaxSpeed;
@@ -690,6 +706,21 @@ class FlightPhysics {
         ..inWater = false;
       return;
     }
+    final run = tuning.takeoffRun;
+    if (run > 0 && lift > 0) {
+      // Montura que vuela (`criaturas.md` §20.3): el primer aletazo rinde
+      // con la carrera; la altura se gana aleteando.
+      final k = 0.5 + 0.5 * (s.speed / run).clamp(0.0, 1.0);
+      final flap = abilities.flapLift * k;
+      s
+        ..mode = MotionMode.airborne
+        ..lift = 0
+        ..flapPower = flap
+        ..climb = flap * 0.5
+        ..inWater = false
+        ..speed = math.max(s.speed, tuning.minAirSpeed) + tuning.flapThrust;
+      return;
+    }
     s
       ..mode = MotionMode.airborne
       ..lift = lift
@@ -740,9 +771,13 @@ class FlightPhysics {
 
     // Aletear: un impulso por carga. Cerca del techo rinde menos y, en el
     // techo, no gasta (para no castigar).
-    if (pressed && s.charges >= 1 && ceiling > 0.05) {
+    if (pressed &&
+        s.charges >= 1 &&
+        ceiling > 0.05 &&
+        s.flapPower <= t.flapReady * a.flapLift) {
       s.flapPower = math.max(s.flapPower, a.flapLift * ceiling);
       s.charges -= 1;
+      s.speed += t.flapThrust;
     }
     s.flapPower *= math.exp(-t.liftDecay * dt);
     s.lift += (s.flapPower - s.lift) * _ease(t.flapAttack, dt);
@@ -756,6 +791,10 @@ class FlightPhysics {
         a.glideSink * glideScale +
         s.lift +
         s.updraft;
+    // Lenta, las alas no la sostienen (§20.3).
+    if (s.speed < t.stallSpeed) {
+      vertical -= t.stallSink * (1 - s.speed / t.stallSpeed);
+    }
     if (altitudeOf(s) > a.ceiling) vertical -= t.aboveCeilingSink;
     s.climb += (vertical - s.climb) * _ease(t.verticalResponse, dt);
     final horizontal = s.speed * math.cos(s.pitchAngle);

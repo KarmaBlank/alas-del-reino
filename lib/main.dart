@@ -30,6 +30,7 @@ import 'features/creatures/presentation/codice_photo.dart';
 import 'features/creatures/presentation/doma_photo.dart';
 import 'features/creatures/presentation/doma_clara_photo.dart';
 import 'features/creatures/presentation/monturas_photo.dart';
+import 'features/creatures/presentation/vuelo_photo.dart';
 import 'features/creatures/presentation/rider_photo.dart';
 import 'features/building/presentation/building_controller.dart';
 import 'features/stations/presentation/station_controller.dart';
@@ -357,6 +358,14 @@ Future<void> _main(List<String> args) async {
     MonturasPhoto.alas = args.contains('--alas');
     TestMode.on = true;
     MonturasPhoto.start();
+  }
+  // `--foto-vuelo <carpeta>`: una montura del planeta que vuela con
+  // jinete despega, sube, va a su crucero y aterriza (`criaturas.md` §20.3).
+  final vuelo = args.indexOf('--foto-vuelo');
+  if (vuelo >= 0 && vuelo + 1 < args.length) {
+    VueloPhoto.on = args[vuelo + 1];
+    TestMode.on = true;
+    VueloPhoto.start();
   }
   // `--silueta`: las criaturas y la fauna en negro plano (juzgar el
   // contorno, `fauna_por_planeta.md` §6).

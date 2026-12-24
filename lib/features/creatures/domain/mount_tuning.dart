@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import '../../flight/domain/flight_abilities.dart';
 import '../../flight/domain/flight_physics.dart';
 import 'body/creature_body.dart';
 import 'creature_family.dart';
@@ -118,7 +119,31 @@ abstract final class MountTuning {
   /// también mientras su vuelo no esté.
   static bool glides(SpeciesDef s) =>
       s.mount == MountKind.land &&
-      (s.airStyle != AirStyle.none || s.wings);
+      !flies(s) &&
+      (s.airStyle == AirStyle.glide || s.airStyle == AirStyle.none && s.wings);
+
+  /// Vuela con jinete (`criaturas.md` §20.3): despega desde el suelo.
+  static bool flies(SpeciesDef s) =>
+      s.mount == MountKind.land && s.airStyle == AirStyle.fly;
+
+  /// Pesada (tamaño ≥ 1,8, §20.3): más lenta, techo y aleteo más bajos.
+  static bool heavyFlyer(CreatureGenome g) => g.size >= 1.8;
+
+  /// Lo que pueden sus alas montada (null: no vuela), §20.3: aletea
+  /// cuanto quiera, con techo suave sobre lo que hay debajo.
+  static FlightAbilities? abilities(CreatureGenome g) {
+    if (!flies(g.species)) return null;
+    final heavy = heavyFlyer(g);
+    return FlightAbilities(
+      level: 5,
+      flapCharges: 99,
+      ceiling: heavy ? 45 : 60,
+      glideSink: heavy ? 0.5 : 0.4,
+      flapLift: heavy ? 2.6 : 3.0,
+      airRecharge: 99,
+      canBoost: true,
+    );
+  }
 
   /// Planeando: lo más que baja (u/s) y hacia qué rapidez va adelante.
   static const glideSink = 2.5;
@@ -136,6 +161,8 @@ abstract final class MountTuning {
     switch (kind) {
       case MountKind.land:
         final top = airTop * 0.65 * k;
+        final fly = flies(g.species);
+        final heavy = heavyFlyer(g);
         return FlightTuning(
           walkSpeed: top * 0.45,
           runSpeed: top,
@@ -162,6 +189,28 @@ abstract final class MountTuning {
           glideSink: glides(g.species) ? glideSink : 0,
           glideSpeed: glides(g.species) ? glideSpeed(g) : 0,
           shoreReach: chestReach(g),
+          // Las que vuelan (§20.3): más lentas y menos ágiles que el ave;
+          // despegan a aletazos, mejor con carrera. Las demás, lo de
+          // siempre (no vuelan: estos números no se usan).
+          cruiseSpeed: fly ? (heavy ? 5.5 : 6) : 4.5,
+          minAirSpeed: fly ? 3 : 1.5,
+          maxSpeed: fly ? airTop * (heavy ? 0.75 : 0.85) * k : 22,
+          boostAccel: fly ? 3 : 5,
+          airTurnRate: fly ? 1.0 / math.sqrt(g.size.clamp(0.8, 2.5)) : 1.4,
+          maxPitch: fly ? 0.5 : 0.6,
+          maxDivePitch: fly ? 0.8 : 1.1,
+          pitchResponse: fly ? 1.8 : 3,
+          flapAttack: fly ? 4 : 8,
+          liftDecay: fly ? 1.0 : 1.5,
+          verticalResponse: fly ? 2.5 : 4,
+          bankMax: fly ? 0.5 : 0.6,
+          // No se zambulle: al tocar el agua, las reglas de tierra.
+          diveMinSink: fly ? 1e9 : 1.2,
+          takeoffRun: fly ? top * 0.6 : 0,
+          stallSpeed: fly ? 4 : 0,
+          stallSink: fly ? 2 : 0,
+          flapThrust: fly ? 1.0 : 0,
+          flapReady: fly ? 0.35 : 1,
         );
       case MountKind.water:
         // Sin patas: solo agua (§7.3.6). Rapidez de crucero manejable y
