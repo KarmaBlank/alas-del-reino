@@ -275,6 +275,8 @@ class CreatureMesh {
     }
     if (sp.mane == ManeStyle.spikes) _spikes(rings);
     if (sp.wings && sp.plan != BodyPlan.manta) _featherWings(joints);
+    if (sp.glidePart == GlidePart.membrane) _membrane(joints);
+    if (sp.glidePart == GlidePart.ribSail) _ribSail(joints);
 
     // Alas de manta: una hoja de la columna a cada articulación del ala,
     // con degradé (el centro como el lomo, la punta hacia las marcas).
@@ -636,6 +638,97 @@ class CreatureMesh {
           ids[t.v[0].$1],
           ids[t.v[1].$1],
           ids[t.v[2].$1],
+        );
+      }
+    }
+  }
+
+  /// Membrana de planeo (`criaturas.md` §20.4): piel del flanco a la
+  /// mitad de la caña de la pata delantera y de la trasera, por las dos
+  /// caras. Cada borde va pegado a su hueso, así que sigue a las patas
+  /// (abiertas planeando, recogidas o caminando) sin despegarse. De su
+  /// color, hacia el vientre.
+  void _membrane(List<JointDef> joints) {
+    final n = body.spine.count;
+    final anchors = body.legAnchors;
+    if (body.feet.length < 4 || anchors.length < 4) return;
+    final skin = _mixC(_base, _belly, 0.35);
+    final edge = _mixC(_base, _marks, 0.25);
+    for (final side in [-1, 1]) {
+      Vector3 legPoint(int l, double t) {
+        final thigh = joints.indexWhere(
+          (j) => j.kind == JointKind.thigh && j.chain == l,
+        );
+        final knee = _framePos(thigh + 1);
+        return knee + (body.feet[l].planted - knee) * t;
+      }
+
+      // Las patas: 0 y 1 delanteras, 2 y 3 traseras; par a la derecha.
+      final fl = side < 0 ? 0 : 1, hl = side < 0 ? 2 : 3;
+      int shinOf(int l) =>
+          joints.indexWhere((j) => j.kind == JointKind.thigh && j.chain == l) +
+          1;
+      final f = legPoint(fl, 0.55), h = legPoint(hl, 0.45);
+      final jf = shinOf(fl), jh = shinOf(hl);
+      final i0 = anchors.first.ceil().clamp(0, n - 1);
+      final i1 = math.max(i0, anchors.last.floor().clamp(0, n - 1));
+      final inner = <(Vector3, int)>[
+        for (var i = i0; i <= i1; i++)
+          () {
+            final r = body.spine.radii[i];
+            return (_local(i, side * r * 0.9, -r * 0.2, 0), i);
+          }(),
+      ];
+      final mid = inner.length ~/ 2;
+      for (var k = 0; k < inner.length - 1; k++) {
+        final (a, ja) = inner[k];
+        final (b, jb) = inner[k + 1];
+        if (k < mid) {
+          main.tri2(f, a, b, skin, jf, ja, jb);
+        } else {
+          main.tri2(h, a, b, skin, jh, ja, jb);
+        }
+      }
+      final (m, jm) = inner[mid];
+      main.tri2(f, m, h, edge, jf, jm, jh);
+    }
+  }
+
+  /// Vela de costillas (§20.4): un abanico de piel en cada costado con 5
+  /// costillas largas, pegado a su articulación de vela. Plegada, la
+  /// articulación lo cierra en una franja de color en el flanco.
+  void _ribSail(List<JointDef> joints) {
+    final len = body.sailLength;
+    final skin = _mixC(_base, _marks, 0.55);
+    final skin2 = skin * 0.9;
+    final rib = _mixC(_base, _dark, 0.45);
+    for (final side in [-1, 1]) {
+      final id = joints.indexWhere(
+        (j) => j.kind == JointKind.sail && j.side == side,
+      );
+      if (id < 0) continue;
+      const ribs = 5;
+      Vector3 tip(int k, [double dx = 0, double lift = 0]) {
+        final a = -0.95 + 1.9 * k / (ribs - 1);
+        final l = len * (1 - 0.25 * (a.abs() / 0.95));
+        return _local(id, (math.sin(a) * l + dx) * side, lift, math.cos(a) * l);
+      }
+
+      final o = _local(id, 0, 0, 0);
+      for (var k = 0; k < ribs - 1; k++) {
+        main.tri2(o, tip(k), tip(k + 1), k.isEven ? skin : skin2, id, id, id);
+      }
+      // Las costillas, un poco por encima de la piel.
+      final w = len * 0.025;
+      for (var k = 0; k < ribs; k++) {
+        main.tri2(
+          _local(id, -w * side, w * 0.4, 0),
+          tip(k, -w * 0.4, w * 0.4),
+          _local(id, w * side, w * 0.4, 0),
+          rib,
+          id,
+          id,
+          id,
         );
       }
     }

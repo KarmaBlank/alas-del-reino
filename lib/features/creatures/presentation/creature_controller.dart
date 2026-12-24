@@ -2882,8 +2882,12 @@ class CreatureController {
     // silla, con las patas recogidas. Al tocar el suelo vuelve a pie.
     final flying =
         MountTuning.flies(l.genome.species) && a.mode == MotionMode.airborne;
-    if (flying != b.airborne) b.airborne = flying;
-    final free = aquatic || flying;
+    // Planeando (§20.4, no en un salto): también en el aire, para que las
+    // patas queden quietas (§4.3.3) y la membrana se abra entre ellas.
+    final soaring = MountTuning.glides(l.genome.species) && a.isFalling && !a.hop;
+    final inAir = flying || soaring;
+    if (inAir != b.airborne) b.airborne = inAir;
+    final free = aquatic || inAir;
     // Las nadadoras, por la cabeza (§7.3.8, `CreatureBody.rideError`).
     final err = b.rideError(
       target,

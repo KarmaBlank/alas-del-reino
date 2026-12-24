@@ -30,6 +30,7 @@ import 'features/creatures/presentation/codice_photo.dart';
 import 'features/creatures/presentation/doma_photo.dart';
 import 'features/creatures/presentation/doma_clara_photo.dart';
 import 'features/creatures/presentation/monturas_photo.dart';
+import 'features/creatures/domain/creature_family.dart' show GlidePart;
 import 'features/creatures/presentation/vuelo_photo.dart';
 import 'features/creatures/presentation/rider_photo.dart';
 import 'features/building/presentation/building_controller.dart';
@@ -365,6 +366,10 @@ Future<void> _main(List<String> args) async {
   if (vuelo >= 0 && vuelo + 1 < args.length) {
     VueloPhoto.on = args[vuelo + 1];
     VueloPhoto.glide = args.contains('--planeo');
+    final parte = args.indexOf('--parte');
+    if (parte >= 0 && parte + 1 < args.length) {
+      VueloPhoto.part = GlidePart.values.byName(args[parte + 1]);
+    }
     TestMode.on = true;
     VueloPhoto.start();
   }

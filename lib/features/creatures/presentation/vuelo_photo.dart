@@ -34,6 +34,9 @@ class VueloPhoto {
   /// sube, cierra y abre las alas, remonta con Shift y aterriza.
   static bool glide = false;
 
+  /// `--parte <membrane|ribSail|shortWings>`: qué planeadora (§20.4).
+  static GlidePart part = GlidePart.shortWings;
+
   static void start() {
     final d = on;
     if (d == null) return;
@@ -400,15 +403,19 @@ class VueloPhoto {
     return true;
   }
 
-  /// La planeadora de la pradera (la de alas cortas que siempre hay).
+  /// La planeadora con la parte de [part] (alas cortas: la de la pradera,
+  /// que siempre hay).
   SpeciesDef _glider() {
     final all = PlanetCodex.active.species;
     return all.firstWhere(
       (s) =>
           s.airStyle == AirStyle.glide &&
-          s.glidePart == GlidePart.shortWings &&
-          s.habitats.contains(Habitat.meadow),
-      orElse: () => all.firstWhere((s) => s.airStyle == AirStyle.glide),
+          s.glidePart == part &&
+          (part != GlidePart.shortWings || s.habitats.contains(Habitat.meadow)),
+      orElse: () => all.firstWhere(
+        (s) => s.airStyle == AirStyle.glide && s.glidePart == part,
+        orElse: () => all.firstWhere((s) => s.airStyle == AirStyle.glide),
+      ),
     );
   }
 

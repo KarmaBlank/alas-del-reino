@@ -3548,7 +3548,7 @@ altura con las corrientes térmicas. Parte del planeo tras un salto de
 | Parte | Dónde | Cómo se ve |
 |---|---|---|
 | **Membrana** (patagio) | bosque | piel entre pata delantera y trasera, de su color con el vientre más claro. Caminando va plegada contra el flanco; planeando, tensa entre las patas abiertas. |
-| **Alas cortas** | pradera, cumbres | las alas de hoy a 0,8 × el tamaño (las que vuelan, 1,3 ×). Casi no baten; abiertas y quietas. |
+| **Alas cortas** | pradera, cumbres | las alas de hoy (1,55 × el tamaño; el borrador decía 0,8 × leyendo mal el código: ya habían crecido para que sostuvieran, §17.13). Casi no baten; abiertas y quietas. Las que vuelan llevan las de volador (§20.9.4). |
 | **Vela de costillas** | meseta seca | un abanico de piel a cada costado, sostenido por 5 costillas largas. Plegado, una franja de color en el flanco. |
 
 ### 20.5 Cuántas por planeta
@@ -3786,6 +3786,36 @@ montura, paso fijo). La rama y wl-monturas quedan sin borrar.
   cuerpo; plegadas, ningún punto del ala a menos del radio del muslo de
   las piernas del jinete.
 - Falta verlas en el juego (fotos) y medir su costo (etapa D).
+
+### 20.9.5 Etapa D: membrana y vela (2026-12-23)
+
+- **Planeando, en el aire de verdad**: la que planea (no en un salto)
+  pasa a `CreatureBody.airborne` como la que vuela. Antes el cuerpo
+  seguía caminando en el suelo y se dibujaba subido: en un planeo de
+  25–40 u las patas daban pasos en el aire. Así rigen las patas quietas
+  de §4.3.3.
+- **Membrana** (`CreatureMesh._membrane`): piel del flanco (las vértebras
+  entre hombros y cadera) a la mitad de la caña de cada pata, por las dos
+  caras, del color del cuerpo hacia el vientre. Cada borde va pegado a su
+  hueso: sigue a las patas sin despegarse. Planeando, las cuatro patas se
+  abren al costado (0,65 × pata afuera) y la piel queda tensa.
+- **Vela de costillas** (`JointKind.sail`, una articulación por costado,
+  después de las alas; `CreatureMesh._ribSail`): abanico de 5 costillas
+  de media columna de largo, ±54°. Plegada, las costillas atrás pegadas
+  al flanco y el abanico cerrado (12 % de ancho): una franja de color.
+  Abierta (planeando), hacia afuera y algo arriba.
+- `CreatureBody.partOpen` (0–1) abre una y otra en 0,2 s.
+- **Pruebas** (`glide_parts_test.dart`, las del aire de 3 semillas, 85):
+  - a su rapidez de verdad (tope con impulso volando, picada planeando:
+    hasta 18,7 u/s) ningún pie se aleja más de 1,5 × de lo de pie ni
+    salta entre cuadros (lo de §4.3.3);
+  - la membrana, en la piel dibujada, no se estira más del doble;
+  - planeando, las de membrana abren las patas (+0,4 × pata);
+  - la vela plegada va atrás y abierta, afuera;
+  - la malla se arma cerca y lejos.
+- **Fotos**: `--foto-vuelo <carpeta> --planeo --parte membrane|ribSail|
+  shortWings`. **Falta**: verlas en el juego y medir el costo (meta ≤ 0,2
+  ms).
 
 ### 20.10 Preguntas al dueño (respondidas: sí a las 3, 2026-12-23)
 

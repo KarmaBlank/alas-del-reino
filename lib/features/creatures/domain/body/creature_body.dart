@@ -11,7 +11,7 @@ import 'leg_ik.dart';
 import 'verlet_chain.dart';
 
 /// Qué parte del cuerpo mueve una articulación (para armar la malla).
-enum JointKind { spine, head, tail, thigh, shin, cannon, wing, ear, eye }
+enum JointKind { spine, head, tail, thigh, shin, cannon, wing, ear, eye, sail }
 
 /// Una articulación del esqueleto: qué es y de qué cadena.
 class JointDef {
@@ -205,6 +205,13 @@ class CreatureBody {
           joints.add(JointDef(JointKind.wing, index: i, side: side));
         }
       }
+    }
+
+    // Vela de costillas (`criaturas.md` §20.4): una articulación por
+    // costado, después de las alas.
+    if (sp.glidePart == GlidePart.ribSail) {
+      joints.add(const JointDef(JointKind.sail, side: -1));
+      joints.add(const JointDef(JointKind.sail, side: 1));
     }
 
     // Orejas con resorte (§4.5): al final, para no correr los índices.
@@ -1483,6 +1490,11 @@ class CreatureBody {
       ..normalize();
     _breath += dt * (1.2 + 1.5 * tiredness);
     if (genome.species.wings) _stepWings(dt);
+    if (genome.species.glidePart != GlidePart.none) {
+      // Membrana y vela (§20.4): abiertas planeando, plegadas en el suelo.
+      final want = gliding || airborne ? 1.0 : 0.0;
+      _partOpen += (want - _partOpen) * (1 - math.exp(-5 * dt));
+    }
     _swimPhase += dt * (2.5 + 3.0 * sp2 / math.max(0.3, genome.size));
     _stepEars(dt, up);
     _stepEyes(dt);
@@ -1900,6 +1912,14 @@ class CreatureBody {
       if (_reaching) {
         // Estiradas hacia el suelo, algo adelante: listas para correr.
         _aWant.setValues((front ? 0.2 : 0.05) * leg, 0, -0.95 * leg);
+      } else if (_spread) {
+        // Planeando con membrana (§20.4): las cuatro abiertas hacia el
+        // costado, la piel tensa entre ellas.
+        _aWant.setValues(
+          (front ? 0.25 : -0.25) * leg,
+          _side[l] * 0.65 * leg,
+          -0.3 * leg,
+        );
       } else if (front) {
         // Dobladas bajo el pecho.
         _aWant.setValues(-0.12 * leg, 0, -0.42 * leg);
@@ -1927,6 +1947,65 @@ class CreatureBody {
       if (hi < airFootClear) p.addScaled(up, airFootClear - hi);
       feet[l].snap(p);
     }
+  }
+
+  /// Planea con membrana (§20.4): abre las patas.
+  bool get _spread =>
+      gliding && genome.species.glidePart == GlidePart.membrane;
+
+  /// Cuánto abre la membrana o la vela (0 plegada, 1 abierta, §20.4).
+  double _partOpen = 0;
+  double get partOpen => _partOpen;
+
+  /// Largo de las costillas de la vela (u, §20.4): media columna.
+  double get sailLength => 0.5 * genome.spineLength;
+
+  /// Dónde va la vela o la membrana en la columna: entre los hombros y la
+  /// cadera (o al medio sin patas).
+  int get _flankJoint {
+    final n = spine.count;
+    if (_hipAt.length >= 4) {
+      return ((_hipAt.first + _hipAt.last) / 2).round().clamp(0, n - 1);
+    }
+    return n ~/ 2;
+  }
+
+  /// Vela de costillas (§20.4): una articulación por costado en el
+  /// flanco. Abierta, el abanico mira afuera y algo arriba, plano como un
+  /// ala; plegada, las costillas van atrás pegadas al flanco y el abanico
+  /// se cierra (una franja de color).
+  int _writeSail(Float64List out, int j, Vector3 up) {
+    final n = spine.count;
+    final at = _flankJoint;
+    final c = spine.point(at);
+    final fwd = _wF
+      ..setFrom(spine.point(math.max(0, at - 1)))
+      ..sub(spine.point(math.min(n - 1, at + 1)));
+    if (fwd.length2 < 1e-12) fwd.setFrom(_forward);
+    fwd.normalize();
+    final right = _wR;
+    up.crossInto(fwd, right).normalize();
+    final r = spine.radii[at];
+    final o = _partOpen;
+    for (var e = 0; e < 2; e++) {
+      final side = e == 0 ? -1.0 : 1.0;
+      final out1 = _wOut
+        ..setFrom(right)
+        ..scale(side);
+      final root = _wRoot
+        ..setFrom(c)
+        ..addScaled(out1, r * 0.92)
+        ..addScaled(up, r * 0.25);
+      final dir = _dir(_wA, fwd, -0.95, out1, 0.08, up, -0.12);
+      _blend(dir, _open(_wD, out1, up, fwd, 0.12, 0), o);
+      final face = _wE
+        ..setFrom(out1)
+        ..scale(1 - o)
+        ..addScaled(up, o);
+      _frame(out, j++, root, dir, face.normalized(),
+          scaleX: 0.12 + 0.88 * o, fallbackRight: right);
+    }
+    return j;
   }
 
   /// En el aire de un salto (§4.3.2). Al despegar, las traseras empujan
@@ -2336,6 +2415,7 @@ class CreatureBody {
     }
 
     if (sp.wings && sp.plan != BodyPlan.manta) j = _writeWings(out, j, up);
+    if (sp.glidePart == GlidePart.ribSail) j = _writeSail(out, j, up);
 
     if (sp.ears != EarStyle.none) {
       _writeEars(out, j);
