@@ -29,6 +29,11 @@ class VueloPhoto {
   /// Carpeta de las fotos (null: apagado). La pone `main.dart`.
   static String? on;
 
+  /// `--planeo` (§20.4): en vez de la voladora, la planeadora de la
+  /// pradera junto a una corriente térmica: planea, gira en la columna y
+  /// sube, cierra y abre las alas, remonta con Shift y aterriza.
+  static bool glide = false;
+
   static void start() {
     final d = on;
     if (d == null) return;
@@ -38,7 +43,8 @@ class VueloPhoto {
       final now = DateTime.now();
       final dt = now.difference(last).inMicroseconds / 1e6;
       last = now;
-      if (!run._tick(dt.clamp(0.0, 0.1))) t.cancel();
+      final step = dt.clamp(0.0, 0.1);
+      if (!(glide ? run._tickGlide(step) : run._tick(step))) t.cancel();
     });
   }
 
@@ -216,6 +222,204 @@ class VueloPhoto {
         return false;
     }
     return true;
+  }
+
+  vm.Vector3? _axis;
+  double _a0 = 0, _maxSink = 0;
+
+  bool _tickGlide(double dt) {
+    _wait += dt;
+    final cc = CreatureController.live;
+    if (cc == null) return _waiting('sin controladores');
+    final game = cc.game;
+    if (!game.loadTimes.containsKey('shaders')) {
+      return _waiting('sombreadores sin cargar');
+    }
+    _clock += dt;
+    if (_hook == null || !identical(game.onBuildFrame, _hook)) {
+      final previous = game.onBuildFrame;
+      _hook = (dt) {
+        previous?.call(dt);
+        if (_eye != null) {
+          game.followOverride(_eye, (_look! - _eye!)..normalize(), 1);
+        } else {
+          game.followOverride(null, null, 0);
+        }
+      };
+      game.onBuildFrame = _hook;
+    }
+    final w = game.flightWorld;
+    final r = game.localState.rider;
+    final t = _clock - _at;
+    if (_clock > 14) _fps.add(game.fps.value);
+    final up = r.position.normalized();
+    final alt =
+        r.position.length -
+        w.surfaceRadius(up) -
+        MountTuning.saddleHeight(_g ?? CreatureGenome(_glider(), 1));
+    switch (_phase) {
+      case 0:
+        if (_clock < 12) return true;
+        if (game.localState.mounted) return _waiting('montado en el ave');
+        if (game.firstPersonAmount > 0.01) {
+          game.zoom(40);
+          return true;
+        }
+        _sp = _glider();
+        _g = CreatureGenome(_sp!, 3);
+        // La térmica más cercana sobre tierra.
+        final me = r.position.normalized();
+        final th = w.thermals.thermals.toList()
+          ..sort((a, b) => me.dot(b.direction).compareTo(me.dot(a.direction)));
+        if (th.isEmpty) return _fail('Sin térmicas.');
+        final c = th.first;
+        _axis = c.direction.clone();
+        final tan = _tangent(_axis!);
+        final ground = _axis! * w.surfaceRadius(_axis!) + tan * 16;
+        _dir = (-tan).clone();
+        _stand(w, r, ground, _dir!);
+        final party = cc.party.party;
+        if (party.length >= CompanionParty.size) party.removeLast();
+        cc.party.add(Companion(genome: _g!, name: _sp!.name));
+        cc.debugSummon(party.length - 1);
+        _log(
+          'Monta ${_sp!.name} (#${_sp!.number}), tamaño '
+          '${_g!.size.toStringAsFixed(2)}, ${_sp!.glidePart.name}, '
+          '${_sp!.ways.label}. Térmica: radio ${c.radius.toStringAsFixed(1)}, '
+          'empuje ${c.strength.toStringAsFixed(1)}, alto '
+          '${c.height.toStringAsFixed(0)} u, a '
+          '${(me.angleTo(c.direction) * w.seaRadius).toStringAsFixed(0)} u.',
+        );
+        _next(1);
+      case 1:
+        if (t < 3) return true;
+        cc.debugMount();
+        if (!cc.riding) {
+          if (t > 8) return _fail('No se pudo montar.');
+          return true;
+        }
+        _next(2);
+      case 2:
+        _side(r, 5, 1.2);
+        if (t > 2) _shot('p01_quieta_de_lado');
+        if (t < 3) return true;
+        // A 25 u, 16 u afuera de la columna, mirando hacia ella.
+        r
+          ..position = up * (r.position.length + 25)
+          ..mode = MotionMode.falling
+          ..hop = false
+          ..climb = 0
+          ..speed = MountTuning.glideSpeed(_g!);
+        _a0 = 25;
+        _next(3);
+      case 3:
+        game.debugAir = const FlightInput();
+        if (t > 1.5) _maxSink = math.max(_maxSink, -r.climb);
+        if (t > 1.2) {
+          _side(r, 5, 0.6);
+          _shot('p02_planea_de_lado');
+        }
+        if (t > 2.4) _eye = null;
+        if (t > 3) _shot('p03_planea');
+        final d = _flatDist(r.position, _axis!);
+        if (d > 2.5 && t < 8) return true;
+        _log(
+          'Planeando hacia la columna: baja a lo más '
+          '${_maxSink.toStringAsFixed(2)} u/s a '
+          '${r.speed.toStringAsFixed(1)} u/s.',
+        );
+        _a0 = alt;
+        _next(4);
+      case 4:
+        // Gira en la columna (A apretada, como el jugador).
+        game.debugAir = const FlightInput(turn: 1);
+        if (t > 10) _shot('p04_gira_en_la_termica');
+        if (t > 11) {
+          _behind(r, 9, 6);
+          _shot('p05_termica_desde_atras');
+        }
+        if (t > 12) _eye = null;
+        if (t < 30) return true;
+        _log(
+          '30 s girando en la térmica: de ${_a0.toStringAsFixed(1)} a '
+          '${alt.toStringAsFixed(1)} u sobre el suelo.',
+        );
+        _next(5);
+      case 5:
+        // Espacio cierra las alas; 1,5 s después, otra vez las abre.
+        game.debugAir = FlightInput(action: t < 0.1 || (t > 1.5 && t < 1.6));
+        if (t > 0.8 && t < 1.4) {
+          _maxSink = math.max(_maxSink, -r.climb);
+          _shot('p06_alas_cerradas');
+        }
+        if (t < 4) return true;
+        _log(
+          'Con Espacio cierra las alas (cae a ${_maxSink.toStringAsFixed(1)} '
+          'u/s) y las vuelve a abrir: ahora ${(-r.climb).toStringAsFixed(2)} '
+          'u/s, cerradas ${r.wingsShut}.',
+        );
+        _a0 = alt;
+        _next(6);
+      case 6:
+        game.debugAir = const FlightInput(boost: true);
+        if (t > 2) _shot('p07_remonta');
+        if (t < 4) return true;
+        _log(
+          'Remonta 4 s con Shift: ${(alt - _a0).toStringAsFixed(1)} u '
+          '(estamina ${game.mountStamina.value.toStringAsFixed(0)}).',
+        );
+        _next(7);
+      case 7:
+        game.debugAir = const FlightInput(pitch: -1);
+        if (t > 2) _shot('p08_pica');
+        if (r.isGrounded) {
+          _log(
+            'Aterrizó picando en ${t.toStringAsFixed(1)} s, a '
+            '${r.speed.toStringAsFixed(1)} u/s, golpe ${r.impact.toStringAsFixed(1)}.',
+          );
+          _side(r, 6, 1);
+          _next(8);
+        } else if (t > 60) {
+          return _fail('No aterrizó en 60 s.');
+        }
+      case 8:
+        game.debugAir = null;
+        if (t > 1.5) _shot('p09_aterrizo');
+        if (t < 2.5) return true;
+        final s = [..._fps]..sort();
+        final avg = _fps.isEmpty
+            ? 0
+            : _fps.reduce((a, b) => a + b) / _fps.length;
+        _log(
+          'FPS: promedio ${avg.toStringAsFixed(1)}, el 5 % más bajo '
+          '${s.isEmpty ? 0 : s[s.length ~/ 20].toStringAsFixed(1)}.',
+        );
+        _write('estado.txt', 'fin');
+        return false;
+    }
+    return true;
+  }
+
+  /// La planeadora de la pradera (la de alas cortas que siempre hay).
+  SpeciesDef _glider() {
+    final all = PlanetCodex.active.species;
+    return all.firstWhere(
+      (s) =>
+          s.airStyle == AirStyle.glide &&
+          s.glidePart == GlidePart.shortWings &&
+          s.habitats.contains(Habitat.meadow),
+      orElse: () => all.firstWhere((s) => s.airStyle == AirStyle.glide),
+    );
+  }
+
+  static double _flatDist(vm.Vector3 p, vm.Vector3 axis) =>
+      p.normalized().angleTo(axis) * p.length;
+
+  void _behind(FlightState r, double back, double high) {
+    final up = r.position.normalized();
+    final f = (r.forward - up * r.forward.dot(up))..normalize();
+    _eye = r.position - f * back + up * high;
+    _look = r.position;
   }
 
   void _side(FlightState r, double out, double high) {

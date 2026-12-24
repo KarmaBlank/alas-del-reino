@@ -2924,7 +2924,10 @@ class CreatureController {
     final wings = MountTuning.abilities(l.genome);
     b.gliding = flying
         ? a.lift < 0.3 * wings!.flapLift
-        : MountTuning.glides(l.genome.species) && a.isFalling && !a.hop;
+        : MountTuning.glides(l.genome.species) &&
+              a.isFalling &&
+              !a.hop &&
+              !a.wingsShut;
     // El rebote de los pasos ya va en la silla (§7.3.1).
     game.creatureBob = 0;
   }

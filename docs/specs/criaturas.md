@@ -3464,7 +3464,9 @@ altura con las corrientes térmicas. Parte del planeo tras un salto de
   una loma). Un salto en el llano no planea. Espacio otra vez cierra el
   planeo (se deja caer).
 - **Planeando**:
-  - baja **1,2 u/s** (hoy 2,5: con eso solo «caía lento»);
+  - baja **1,2 u/s** (hoy 2,5: con eso solo «caía lento»). Al abrir las
+    alas cayendo más rápido frena firme (~2 g, como antes), y después
+    sube o baja suave;
   - va adelante a **0,5 × 22 × rapidez** (8,3–11 u/s): avanza 7–9 u por
     cada u que baja;
   - **S** pica: baja hasta 2,5 veces más rápido y gana rapidez hasta
@@ -3476,9 +3478,16 @@ altura con las corrientes térmicas. Parte del planeo tras un salto de
     §20 el planeo tras un salto picaba con W; se corrige para que sea
     igual en el aire montando el ave, una voladora o una planeadora.
 - **Térmicas** (`ThermalField`, las de `flight.md` §5): dentro de una
-  columna sube con 0,8 × el empuje de la columna menos su bajada
-  (≈ 1,2–2,4 u/s), hasta la cima de la columna (30–65 u sobre su pie).
-  Es la manera de ganar altura.
+  columna sube con 0,8 × el empuje de la columna menos su bajada,
+  hasta cerca de la cima de la columna (30–65 u sobre su pie). Es la
+  manera de ganar altura.
+  - Las columnas miden 3–6 u de radio y planea a 8–11 u/s: para quedarse
+    adentro, **girando fuerte frena un 30 %** y gira a 2,4 rad/s (su
+    vuelta queda de ~2,5–3 u de radio).
+  - **Las alas toman la térmica**: vale la mejor de 7 muestras (el cuerpo
+    y 6 puntos alrededor a 1 + 1,2 × su tamaño u).
+  - Medido (prueba, columna de radio 5 y empuje 3,5 en el eje): girando
+    en ella sube ~1 u/s, de 12 a ~40 u (donde la columna se apaga).
 - **Shift en el aire, «remontar»**: sube 1,8 u/s mientras lo tengas y
   gasta 25/s de estamina, la misma barra de §4.2. Con la barra llena
   son 4 s, unas 7 u. **Sin estamina sigue planeando normal**: nunca cae
@@ -3679,6 +3688,34 @@ para la etapa D; aquí se usan las alas de hoy.
   plegadas parecen una tabla en el flanco) y en el aire las patas
   cuelgan. La rama vieja tiene «patas quietas en el aire» (c19d5173) y
   las alas de tres tramos: se portan en D.
+
+### 20.9.3 Etapa C hecha: planeo, térmicas y remontar (2026-12-23)
+
+- `FlightPhysics._fall`, cuando la montura tiene alas de planeo
+  (`glideSink` > 0): el planeo de §20.4 reemplaza la caída con arrastre.
+  - Números nuevos en `FlightTuning`: `glideDiveSpeed` (0,75 × 22 ×
+    rapidez), `glideThermal` 0,8, `glideClimb` 1,8 u/s hasta
+    `glideClimbCeiling` 40 u, `glideOpenHeight` 3 u, `glideTurnRate`
+    2,4 rad/s y `glideCatch` (1 + 1,2 × tamaño).
+  - `FlightState.wingsShut`: Espacio cierra o abre las alas en el aire;
+    se apaga al tocar el suelo. Una montura sin alas de planeo no cambia
+    nada (el viajero cae como siempre).
+- Remontar usa la barra de estamina de siempre: en el aire, Shift solo
+  vale si queda estamina (`_stepMountStamina`); sin ella sigue planeando.
+- **Pruebas** (`mount_glide_test.dart`, 14 planeadoras de 2 planetas, 100
+  pruebas):
+  - no despega del llano ni con Espacio y Shift;
+  - desde 30 u baja ≤ 1,2 u/s y avanza ≥ 7 u por u;
+  - S pica (baja más de 2,4 u/s y gana rapidez), W frena;
+  - girando en una térmica sube a más de 30 u y no pasa su cima;
+  - remontar 4 s sube 4,5–8,5 u y no pasa de 40 u;
+  - Espacio cierra (cae a más de 3 u/s) y vuelve a abrir el planeo;
+  - saltar con Espacio desde 3 u o más abre el planeo.
+- `functional_anatomy_test.dart` (§17.13): la bajada se mide desde los
+  3 s, con el planeo ya asentado (al abrir las alas frena de una caída
+  más rápida).
+- **Fotos**: `--foto-vuelo <carpeta> --planeo` (la de la pradera junto a
+  una térmica).
 
 ### 20.10 Preguntas al dueño (respondidas: sí a las 3, 2026-12-23)
 

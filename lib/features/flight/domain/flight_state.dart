@@ -38,7 +38,12 @@ class FlightState {
     Vector3? drift,
     this.hop = false,
     this.sliding = false,
+    this.wingsShut = false,
   }) : drift = drift ?? Vector3.zero();
+
+  /// Planeando montada, cerró las alas con Espacio y cae (`criaturas.md`
+  /// §20.4); Espacio otra vez las abre. Se apaga al tocar el suelo.
+  bool wingsShut;
 
   /// Deslizándose agachado a pie (`flight.md` «Deslizarse con C»).
   bool sliding;
@@ -162,6 +167,7 @@ class FlightState {
     drift.setFrom(o.drift);
     hop = o.hop;
     sliding = o.sliding;
+    wingsShut = o.wingsShut;
   }
 
   /// Este estado pasa a ser el punto [t] (0..1) entre [a] y [b]: lo que se

@@ -70,6 +70,13 @@ class FlightTuning {
     this.swimDepth = 0,
     this.glideSink = 0,
     this.glideSpeed = 0,
+    this.glideDiveSpeed = 0,
+    this.glideThermal = 0.8,
+    this.glideClimb = 1.8,
+    this.glideClimbCeiling = 40,
+    this.glideOpenHeight = 3,
+    this.glideTurnRate = 0,
+    this.glideCatch = 0,
     this.takeoffRun = 0,
     this.stallSpeed = 0,
     this.stallSink = 0,
@@ -193,6 +200,22 @@ class FlightTuning {
   /// lo más [glideSink] u/s, hacia [glideSpeed] u/s adelante. Con W
   /// bajan más rápido. 0: no planea.
   final double glideSink, glideSpeed;
+
+  /// El planeo montado (`criaturas.md` §20.4):
+  /// - [glideDiveSpeed]: la rapidez a la que va picando (S);
+  /// - [glideThermal]: qué parte del empuje de una térmica la sube;
+  /// - [glideClimb]: lo que sube remontando con Shift (u/s, neto), hasta
+  ///   [glideClimbCeiling] u sobre el suelo;
+  /// - [glideOpenHeight]: con al menos esto debajo, Espacio abre el planeo
+  ///   aunque sea un salto.
+  final double glideDiveSpeed, glideThermal, glideClimb, glideClimbCeiling;
+  final double glideOpenHeight;
+
+  /// Giro planeando (rad/s; 0: el de la caída) y hasta dónde toman las
+  /// alas una térmica (u desde el centro del cuerpo): con el giro y el
+  /// radio de una columna (3–6 u) a 8–11 u/s, si no, se salía de ella en
+  /// cada vuelta y nunca subía (§20.4).
+  final double glideTurnRate, glideCatch;
 
   /// Monturas que vuelan con jinete (`criaturas.md` §20.3), con [canFly]:
   /// - [takeoffRun]: rapidez (u/s) con la que el despegue rinde entero; el
@@ -346,7 +369,11 @@ class FlightPhysics {
     final pressed = input.action && !s.actionHeld;
     s.actionHeld = input.action;
     s.impact = 0;
-    if (s.mode != MotionMode.falling) s.hop = false;
+    if (s.mode != MotionMode.falling) {
+      s
+        ..hop = false
+        ..wingsShut = false;
+    }
     s.dodgeCooldown = math.max(0, s.dodgeCooldown - dt);
     if (!s.isGrounded && s.dodge > 0) {
       // Se acabó el suelo a mitad de la rodada: se corta.
@@ -364,7 +391,7 @@ class FlightPhysics {
       case MotionMode.airborne:
         _air(s, input, pressed, dt);
       case MotionMode.falling:
-        _fall(s, input, dt);
+        _fall(s, input, pressed, dt);
       case MotionMode.diving:
         _dive(s, input, pressed, dt);
     }
@@ -730,6 +757,26 @@ class FlightPhysics {
       ..speed = math.max(s.speed, tuning.minAirSpeed);
   }
 
+  /// La térmica que toman las alas abiertas (§20.4): la mejor entre el
+  /// cuerpo y 6 puntos alrededor a [reach] u.
+  double _thermalCatch(FlightState s, double reach) {
+    var best = world.updraft(s.position);
+    if (reach <= 0) return best;
+    final up = s.up;
+    final f = s.forward - up * s.forward.dot(up);
+    if (f.length2 < 1e-9) return best;
+    f.normalize();
+    final side = up.cross(f);
+    for (var k = 0; k < 6; k++) {
+      final a = k * math.pi / 3;
+      final p = s.position +
+          f * (reach * math.cos(a)) +
+          side * (reach * math.sin(a));
+      best = math.max(best, world.updraft(p));
+    }
+    return best;
+  }
+
   /// Lo que subía por la cuesta al despegar (u/s): corriendo cuesta
   /// arriba se conserva, así el salto se aleja del suelo como en el llano
   /// (antes en una ladera de 35° subía 0,26 u en vez de 1,5,
@@ -867,10 +914,16 @@ class FlightPhysics {
   /// cae hasta ~12 u/s; con W, de cabeza, hasta ~30; con S se abre y
   /// frena. No tiene alas: no planea. La rapidez horizontal se conserva al
   /// saltar del ave y se apaga de a poco.
-  void _fall(FlightState s, FlightInput input, double dt) {
+  void _fall(FlightState s, FlightInput input, bool pressed, double dt) {
     final t = tuning;
     final up = s.up;
-    _yaw(s, input.turn * t.fallTurnRate * dt);
+    final gliding = t.glideSink > 0 && !s.hop && !s.wingsShut;
+    _yaw(
+      s,
+      input.turn *
+          (gliding && t.glideTurnRate > 0 ? t.glideTurnRate : t.fallTurnRate) *
+          dt,
+    );
 
     // W solo es picada en una caída de verdad: al saltar caminando con W
     // apretada se iba de cabeza (y la cámara miraba al suelo). Un salto o
@@ -879,28 +932,75 @@ class FlightPhysics {
     // Con alas (§17.13): pasada la bajada de un salto, planea hasta el
     // suelo (`hop` se apaga al empezar a caer de verdad y no vuelve).
     if (falling) s.hop = false;
-    final glide = t.glideSink > 0 && !s.hop;
-    final dive = !glide && falling && input.pitch > 0.3;
-    final brake = !glide && falling && input.pitch < -0.3;
+    final wings = t.glideSink > 0;
+    // Espacio en el aire (§20.4): planeando, cierra las alas y cae; con al
+    // menos [glideOpenHeight] debajo, las abre (también recién saltada).
+    final below = wings
+        ? s.position.length -
+              world.surfaceRadius(s.position.normalized()) -
+              t.groundOffset
+        : 0.0;
+    if (wings && pressed) {
+      if (!s.hop && !s.wingsShut) {
+        s.wingsShut = true;
+      } else if (below >= t.glideOpenHeight) {
+        s
+          ..hop = false
+          ..wingsShut = false;
+      }
+    }
+    final glide = wings && !s.hop && !s.wingsShut;
+    // Con alas, S pica y W levanta la nariz (las teclas del aire,
+    // `flight.md`); a pie y sin alas, W es la picada de siempre.
+    final dive = glide ? input.pitch < -0.3 : falling && input.pitch > 0.3;
+    final brake = glide ? input.pitch > 0.3 : falling && input.pitch < -0.3;
     s.updraft = 0;
-    final terminal = glide
-        ? t.glideSink * glideScale * (input.pitch > 0.3 ? 2.5 : 1)
-        : dive
-        ? t.diveTerminal
-        : (brake ? t.brakeTerminal : t.skydiveTerminal);
-    // Gravedad contra el aire (arrastre ∝ v²): se llega solo a la
-    // velocidad final, y al abrirse desde una picada se frena firme pero
-    // sin tirón (como mucho 2 g).
-    final v = -s.climb;
-    var accel = -t.gravity + t.gravity * v * v.abs() / (terminal * terminal);
-    accel = accel.clamp(-t.gravity, 2 * t.gravity);
-    s.climb += accel * dt;
+    if (glide) {
+      // Planeando (§20.4): baja a [glideSink] (más picando o con la nariz
+      // arriba), sube en las térmicas y remontando con Shift.
+      final base = t.glideSink * glideScale;
+      final sink = dive
+          ? base * (1 + 1.5 * math.min(1.0, -input.pitch))
+          : (brake ? base * 1.3 : base);
+      s.updraft = t.glideThermal * _thermalCatch(s, t.glideCatch);
+      var want = -sink + s.updraft;
+      if (input.boost) {
+        final room = (1 - (below - (t.glideClimbCeiling - 4)) / 4).clamp(
+          0.0,
+          1.0,
+        );
+        want = math.max(want, t.glideClimb * room + s.updraft * room);
+      }
+      // Al abrir las alas cayendo rápido, frenan firme (como el planeo de
+      // antes, ~2 g); subir o bajar en el planeo, más suave.
+      s.climb += (want - s.climb) * _ease(s.climb < want - 0.5 ? 4 : 2, dt);
+    } else {
+      final terminal = dive
+          ? t.diveTerminal
+          : (brake ? t.brakeTerminal : t.skydiveTerminal);
+      // Gravedad contra el aire (arrastre ∝ v²): se llega solo a la
+      // velocidad final, y al abrirse desde una picada se frena firme
+      // pero sin tirón (como mucho 2 g).
+      final v = -s.climb;
+      var accel = -t.gravity + t.gravity * v * v.abs() / (terminal * terminal);
+      accel = accel.clamp(-t.gravity, 2 * t.gravity);
+      s.climb += accel * dt;
+    }
     // Saltando o bajando un escalón a pie, casi toda la rapidez se
     // conserva (§ «Momentum a pie»); la caída de verdad frena como antes.
     final hop = t.footMomentum && s.hop;
     if (glide) {
-      // Planeando, las alas llevan hacia adelante.
-      s.speed += (t.glideSpeed * topSpeedScale - s.speed) * _ease(1.5, dt);
+      // Planeando, las alas llevan hacia adelante: picando, más rápido;
+      // con la nariz arriba, frena.
+      // Girando fuerte frena (−30 %): la vuelta se cierra y entra en
+      // una térmica (§20.4).
+      final turning = 1 - 0.3 * input.turn.abs().clamp(0.0, 1.0);
+      final target = dive
+          ? math.max(t.glideDiveSpeed, t.glideSpeed) * topSpeedScale
+          : (brake
+                ? t.glideSpeed * 0.6
+                : t.glideSpeed * topSpeedScale * turning);
+      s.speed += (target - s.speed) * _ease(dive ? 0.8 : 1.5, dt);
     } else {
       s.speed += -s.speed *
           (dive ? 0.15 : (hop ? FootMomentum.hopDrag : t.fallDrag)) *
@@ -909,7 +1009,9 @@ class FlightPhysics {
     if (t.footMomentum) {
       s.drift.scale(math.exp(-(hop ? 0.8 : t.fallDrag) * dt));
     }
-    final pitchTarget = dive ? -1.3 : (brake ? 0.1 : -0.05);
+    final pitchTarget = glide
+        ? (dive ? -0.5 : (brake ? 0.15 : -0.08))
+        : (dive ? -1.3 : (brake ? 0.1 : -0.05));
     s.pitchAngle += (pitchTarget - s.pitchAngle) * _ease(3, dt);
     s.lift = 0;
 

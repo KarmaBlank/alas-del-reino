@@ -146,8 +146,13 @@ abstract final class MountTuning {
   }
 
   /// Planeando: lo más que baja (u/s) y hacia qué rapidez va adelante.
-  static const glideSink = 2.5;
+  /// (§20.4: 1,2 u/s; antes de §20, 2,5, que solo «caía lento».)
+  static const glideSink = 1.2;
   static double glideSpeed(CreatureGenome g) => airTop * 0.5 * _rapidity(g);
+
+  /// Picando planeando (S, §20.4).
+  static double glideDiveSpeed(CreatureGenome g) =>
+      airTop * 0.75 * _rapidity(g);
 
   /// Hasta qué hondura vadea una de tierra (u): el largo de sus patas.
   /// Más honda, el agua es un muro (§7.3.8).
@@ -188,6 +193,11 @@ abstract final class MountTuning {
           swimDepth: swimDepth(g),
           glideSink: glides(g.species) ? glideSink : 0,
           glideSpeed: glides(g.species) ? glideSpeed(g) : 0,
+          glideDiveSpeed: glides(g.species) ? glideDiveSpeed(g) : 0,
+          // Gira como para quedarse en una térmica y la toma con las alas
+          // (§20.4).
+          glideTurnRate: glides(g.species) ? 2.4 : 0,
+          glideCatch: glides(g.species) ? 1.0 + 1.2 * g.size : 0,
           shoreReach: chestReach(g),
           // Las que vuelan (§20.3): más lentas y menos ágiles que el ave;
           // despegan a aletazos, mejor con carrera. Las demás, lo de
