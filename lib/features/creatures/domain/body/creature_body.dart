@@ -146,23 +146,7 @@ class CreatureBody {
       // Hombros detrás de la cabeza y el cuello (§4.3.1): antes iban a un
       // eslabón fijo (el 25 % de la columna) y quedaban pegados al anca.
       // La bípeda, con la cadera bajo el centro de masa (§19.2).
-      final hind = legs == 2
-          ? BodyFit.bipedHips(radii)
-          : (n - 1).toDouble();
-      // Los hombros, con el centro de masa entre ellos y la cadera
-      // (§19.2): si queda encima de los hombros, van más adelante.
-      final headR = radii[0] * 1.15 * genome.headScale;
-      final len = genome.spineLength;
-      final front = legs == 4
-          ? BodyFit.shouldersFor(
-              shoulderAt(genome, n, headR),
-              BodyFit.massCenter(radii),
-              hind,
-              minFront: len <= 0
-                  ? 0
-                  : math.min(headR * 1.2, len * 0.42) / len * (n - 1),
-            )
-          : hind;
+      final (front, hind) = _anchors(genome, n, radii);
       final chest = legs == 4 ? _widest(radii, 0, n ~/ 2 + 1) : radii.last;
       final haunch = _widest(radii, n ~/ 2, n);
       for (var l = 0; l < legs; l++) {
@@ -184,6 +168,14 @@ class CreatureBody {
           joints.add(JointDef(JointKind.cannon, chain: l, side: side));
         }
       }
+    }
+
+    // Patas largas de dos huesos (§4.3.5): de pie, que las rodillas no
+    // se crucen en X.
+    final cross = uncrossedStand(genome);
+    if (_legged && cross > 0) {
+      _standMin = cross;
+      _standHeight = math.max(_standHeight, _standMin);
     }
 
     // Alas de manta: tres articulaciones por lado, movidas con fórmula.
@@ -271,6 +263,79 @@ class CreatureBody {
   /// Altura del lomo de pie de los de pezuña, en largos de pata: la cadera
   /// al corvejón queda al 95 % de muslo + pierna.
   static const hoofStand = 0.97;
+
+  /// Altura de pie de una pata de dos huesos de [leg] u con las caderas a
+  /// [gap] u (`criaturas.md` §4.3.5): 0,85 × la pata, o más estirada si
+  /// así las rodillas (la delantera dobla atrás, la trasera adelante) se
+  /// cruzarían: las dos juntas salen a lo más 0,8 × [gap] de su cadera.
+  /// Con las patas más largas que el cuerpo (Itor: 1,36 u de pata, 0,63
+  /// u entre caderas) a 0,85 salían 0,44 u cada una y se cruzaban.
+  /// Dónde van los hombros y la cadera en la columna de [n] eslabones
+  /// (índices, §4.3.1 y §19.2): hombros detrás de la cabeza y el cuello,
+  /// con el centro de masa entre ellos y la cadera; la bípeda, con la
+  /// cadera bajo el centro de masa.
+  static (double, double) _anchors(
+    CreatureGenome genome,
+    int n,
+    List<double> radii,
+  ) {
+    final legs = genome.species.legCount;
+    final hind = legs == 2 ? BodyFit.bipedHips(radii) : (n - 1).toDouble();
+    final headR = radii[0] * 1.15 * genome.headScale;
+    final len = genome.spineLength;
+    final front = legs == 4
+        ? BodyFit.shouldersFor(
+            shoulderAt(genome, n, headR),
+            BodyFit.massCenter(radii),
+            hind,
+            minFront: len <= 0
+                ? 0
+                : math.min(headR * 1.2, len * 0.42) / len * (n - 1),
+          )
+        : hind;
+    return (front, hind);
+  }
+
+  /// La altura de pie que pide [standFor] si las rodillas se cruzarían
+  /// (cuadrúpeda de dos huesos), o 0 si no hace falta. La usa también la
+  /// silla (`MountTuning.saddleHeight`).
+  static double uncrossedStand(CreatureGenome g) =>
+      _uncrossed[g] ??= _computeUncrossed(g);
+
+  /// Por individuo: la silla lo pide cada cuadro.
+  static final Expando<double> _uncrossed = Expando('uncrossedStand');
+
+  static double _computeUncrossed(CreatureGenome g) {
+    final sp = g.species;
+    if (sp.legCount != 4 || sp.foot == FootStyle.hoof) return 0;
+    if (sp.foot == FootStyle.talon) return 0;
+    final n = sp.spineCount;
+    final (front, hind) = _anchors(g, n, _resample(g.spineRadii(), n));
+    final gap = (front - hind).abs() / math.max(1, n - 1) * g.spineLength;
+    final need = standFor(g.legLength, gap);
+    return need > g.legLength * 0.85 + 1e-9 ? need : 0;
+  }
+
+  static double standFor(double leg, double gap) {
+    final (a, b, _) = legShares(false);
+    final up = leg * a, low = leg * b;
+    double knee(double d) {
+      final x = (up * up - low * low + d * d) / (2 * d);
+      return math.sqrt(math.max(0.0, up * up - x * x));
+    }
+
+    var lo = leg * 0.85, hi = leg * 0.97;
+    if (2 * knee(lo) <= 0.8 * gap) return lo;
+    for (var k = 0; k < 30; k++) {
+      final mid = (lo + hi) / 2;
+      if (2 * knee(mid) <= 0.8 * gap) {
+        hi = mid;
+      } else {
+        lo = mid;
+      }
+    }
+    return hi;
+  }
 
   /// Cuánto baja la nariz de los de pezuña (≈ 14°).
   static const hoofNod = 0.25;
@@ -749,6 +814,11 @@ class CreatureBody {
   /// giro brusco del cuerpo no la barra de golpe.
   final Vector3 _tailDir = Vector3(0, 0, -1);
   double _standHeight = 0.3;
+
+  /// Lo más bajo que va el lomo sobre los pies para que las rodillas no se
+  /// crucen (§4.3.5, [standFor]); 0 si no hace falta. Vale en todo el lomo:
+  /// la caída del lomo hacia el anca de las de garra no la baja.
+  double _standMin = 0;
   double _swimPhase = 0, _breath = 0, _shake = 0;
 
   // ── Peso y gesto (`criaturas.md` §4.5, «Animación con peso») ─────────
@@ -2186,6 +2256,10 @@ class CreatureBody {
     return out;
   }
 
+  /// Lo que se hunde el lomo entre la cabeza y el anca por la gravedad
+  /// contra el resorte (medido: ~4 % de la pata): se suma a [_standMin].
+  double get _standSag => _standMin > 0 ? genome.legLength * 0.04 : 0;
+
   void _supportSpine(double dt, Vector3 up) {
     final n = spine.count;
     double avg(int from, int to) {
@@ -2222,9 +2296,12 @@ class CreatureBody {
       final target = _swimming
           ? ground.waterHeight - spine.radii[i] * floatSink
           : base +
-                _standHeight *
-                    (1 - lower(t) - tiredness * 0.12) *
-                    (1 - (hoofed ? 0.0 : 0.1) * t) +
+                math.max(
+                  _standHeight *
+                      (1 - lower(t) - tiredness * 0.12) *
+                      (1 - (hoofed ? 0.0 : 0.1) * t),
+                  _standMin * (1 - lower(t) - tiredness * 0.12) + _standSag,
+                ) +
                 surge;
       final o = i * 3;
       final h = spine.heightAt(ground, i);

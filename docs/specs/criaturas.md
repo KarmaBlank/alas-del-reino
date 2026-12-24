@@ -522,6 +522,36 @@ dibujaba subido: copiaba cada loma que pasaba por debajo.
 - **Fotos**: `despues_patas_pesada_de_lado` y `despues_patas_ave_de_lado`
   (`--foto-voladoras`).
 
+#### 4.3.5 Rodillas que no se cruzan (2026-12-24)
+
+Itor (garra, patas de 1,36 u con 1,09 u de lomo) se paraba con las
+patas en X: la rodilla delantera dobla hacia atrás, la trasera hacia
+adelante, y con 0,63 u entre hombro y cadera las dos se juntaban. Venía
+de antes de los cambios de vuelo (está igual en obra-v3), y por dos
+causas que se suman:
+
+- **A 0,85 × la pata cada rodilla sale ~0,44 u** de su cadera: más de
+  la mitad del espacio entre caderas.
+- **El lomo se hunde al medio**: el soporte baja 10 % hacia el anca en
+  las de garra y la gravedad contra el resorte quita otro ~4 % de la
+  pata. Las caderas quedaban a 1,0 u con 1,35 u de pata.
+
+La regla (`CreatureBody.standFor`, Dart puro): de pie, en una cuadrúpeda
+de dos huesos (ni pezuña ni ave), cada rodilla sale a lo más **0,4 ×
+el espacio entre caderas**. Si a 0,85 se pasaría, la altura de pie sube
+lo justo (búsqueda binaria), con tope 0,97 × la pata. Esa altura es
+**piso de todo el lomo** (`_standMin`, más el 4 % que se hunde): la
+caída hacia el anca ya no la baja. La silla sube con ella
+(`MountTuning.saddleHeight` usa `CreatureBody.uncrossedStand`,
+guardada por individuo). Las demás no cambian.
+
+- Cambia a 6 de 258 cuadrúpedas (el Códice y tres planetas): Itor va a
+  0,93 × la pata y el lomo queda a 1,29–1,36 u (antes 0,96–1,32).
+- **Prueba** (`uncrossed_knees_test.dart`): en todas las cuadrúpedas de
+  dos huesos, a 2 s de pie, la rodilla delantera va delante de la
+  trasera de su lado; en las que cambian, el centro del lomo queda a lo
+  más 0,15 u (o 12 % de la pata) de la silla menos el radio del lomo.
+
 #### 4.3.1 Hombros proporcionales (2026-12-07, pedido del dueño)
 
 Antes las delanteras colgaban de un eslabón fijo (el 25 % de la

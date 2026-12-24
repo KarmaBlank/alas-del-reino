@@ -30,8 +30,13 @@ abstract final class MountTuning {
     final r = g.spineRadii();
     final back = r[r.length ~/ 2];
     return switch (g.species.plan) {
-      BodyPlan.quadruped || BodyPlan.biped =>
-        g.legLength * 0.85 + back + seatGap,
+      // Las de patas largas van más estiradas para no cruzar las
+      // rodillas (`CreatureBody.uncrossedStand`, §4.3.5).
+      BodyPlan.quadruped =>
+        math.max(g.legLength * 0.85, CreatureBody.uncrossedStand(g)) +
+            back +
+            seatGap,
+      BodyPlan.biped => g.legLength * 0.85 + back + seatGap,
       _ => back * 2 + seatGap,
     };
   }
