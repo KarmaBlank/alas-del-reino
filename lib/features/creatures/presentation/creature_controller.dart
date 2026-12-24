@@ -987,7 +987,8 @@ class CreatureController {
   }
 
   void _dismount() {
-    // Volando (§20.3): te bajas en el aire y ella baja planeando sola
+    // Por el aire (§20.3, §4.3.4): te bajas en el aire y ella baja
+    // planeando sola
     // (`_glideDown`); no se la salta al suelo.
     final flying = _companion?.body.airborne ?? false;
     game.setCreatureMount(null);
@@ -1029,7 +1030,7 @@ class CreatureController {
   /// Cambia de montura sin bajarse (§7.4): guarda la actual y saca la
   /// siguiente montable del grupo que pueda estar aquí, debajo del jugador.
   void _swapMount() {
-    // Volando no se cambia (§20.3): la otra caería.
+    // Por el aire no se cambia (§20.3, §4.3.4): la otra caería.
     if (_companion?.body.airborne ?? false) return;
     final cur = _companion;
     final here = _terrainAt(game.localState.rider.position);
@@ -1824,9 +1825,9 @@ class CreatureController {
         !(isCompanion &&
             (_riding || CompanionFlight.flies(l.genome.species)))) {
       // La tuya que vuela sola sigue con su cerebro (§17.13.1): si no,
-      // bajaba planeando apenas despegaba. Montada la lleva el jinete; la
-      // que vuela con jinete y te bajaste en el aire baja planeando
-      // (§20.3).
+      // bajaba planeando apenas despegaba. Montada la lleva el jinete; si
+      // te bajaste en el aire (volando o planeando), baja planeando
+      // (§20.3, §4.3.4).
       _glideDown(l);
     } else if (l.net != null) {
       _applyNet(l);
@@ -2866,7 +2867,7 @@ class CreatureController {
     final a = game.localState.rider;
     final up = a.position.normalized();
     final seat = MountTuning.saddleHeight(l.genome);
-    final target = a.position - up * seat;
+    var target = a.position - up * seat;
     final fwd = a.forward - up * a.forward.dot(up);
     if (fwd.length2 > 1e-8) fwd.normalize();
     // Lo que va bajo el jinete es la silla, no el centro (§7.3.6): en la
@@ -2878,16 +2879,25 @@ class CreatureController {
     // abajo sin parar) y levantaba el lomo y la cola, que temblaban
     // (`criaturas.md` §7.3.8, dueño 0.5.4).
     final aquatic = l.genome.species.aquatic && b.rideInWater;
-    // Volando con el jinete (§20.3): el cuerpo en el aire, en 3D bajo la
-    // silla, con las patas recogidas. Al tocar el suelo vuelve a pie.
+    // Por el aire (§4.3.4): volando con el jinete (§20.3) o planeando de
+    // verdad (§17.13, §20.4; no en un salto), el cuerpo va en 3D con el
+    // jinete y las patas quietas. Antes seguía por el suelo y se dibujaba
+    // subido: se sacudía con cada loma de abajo.
     final flying =
         MountTuning.flies(l.genome.species) && a.mode == MotionMode.airborne;
-    // Planeando (§20.4, no en un salto): también en el aire, para que las
-    // patas queden quietas (§4.3.3) y la membrana se abra entre ellas.
-    final soaring = MountTuning.glides(l.genome.species) && a.isFalling && !a.hop;
-    final inAir = flying || soaring;
-    if (inAir != b.airborne) b.airborne = inAir;
+    final gliding =
+        MountTuning.glides(l.genome.species) && a.isFalling && !a.hop;
+    final inAir = flying || gliding;
+    if (inAir && !b.airborne) {
+      b.liftOff(up * _riderAir(l));
+    } else if (!inAir && b.airborne) {
+      b.airborne = false;
+    }
     final free = aquatic || inAir;
+    // Por el aire se sigue también la altura: el lomo va justo bajo el
+    // jinete (con la altura de montado, que mide hasta los pies, colgaba
+    // una pata más abajo y el jinete flotaba).
+    if (inAir) target = a.position - up * b.saddleRise(TravelerBody.saddleGap);
     // Las nadadoras, por la cabeza (§7.3.8, `CreatureBody.rideError`).
     final err = b.rideError(
       target,
@@ -2895,9 +2905,9 @@ class CreatureController {
     );
     if (!free) err.sub(up * err.dot(up));
     // Lejos (más de 3 u), se la salta bajo el jinete. Las de patas, solo
-    // en planta: por el aire (un salto, o planeando desde un risco,
-    // §17.13) el cuerpo sigue en el suelo y se dibuja subido en
-    // `_seatRider`; saltarla al aire la dibujaba el doble de alto.
+    // en planta: en un salto el cuerpo sigue en el suelo y se dibuja
+    // subido en `_seatRider`; saltarla al aire la dibujaba el doble de
+    // alto. Planeando va en el aire de verdad (§4.3.4).
     final gap = target - want;
     if (!free) gap.sub(up * gap.dot(up));
     if (gap.length > 3) {
@@ -2923,18 +2933,15 @@ class CreatureController {
     b.lookTarget = b.headPosition + fwd * 5;
     if (hit != null) b.lookTarget!.addScaled(up, -hit.dip * 5);
     b.gesture = BodyGesture.stand;
-    // Cayendo de verdad, la de alas abre las alas y planea (§17.13).
-    // Volando, baten con el aletazo y planean abiertas entre uno y otro
-    // (§20.3).
+    // Planeando, alas (o membrana, o vela) abiertas (§17.13, §20.4); con
+    // Espacio se cierran. Volando, baten con el aletazo y planean
+    // abiertas entre uno y otro (§20.3); la fuerza del batido sigue al
+    // empuje del aletazo (§17.13.1).
     final wings = MountTuning.abilities(l.genome);
-    // La fuerza del batido sigue al empuje del aletazo (§17.13.1).
     b.flapDrive = flying ? (a.lift / wings!.flapLift).clamp(0.0, 1.0) : -1;
     b.gliding = flying
         ? a.lift < 0.3 * wings!.flapLift
-        : MountTuning.glides(l.genome.species) &&
-              a.isFalling &&
-              !a.hop &&
-              !a.wingsShut;
+        : gliding && !a.wingsShut;
     // El rebote de los pasos ya va en la silla (§7.3.1).
     game.creatureBob = 0;
   }
@@ -2943,6 +2950,20 @@ class CreatureController {
   final vm.Vector3 _seatP = vm.Vector3.zero(),
       _seatUp = vm.Vector3.zero(),
       _seatFwd = vm.Vector3.zero();
+
+  /// Cuánto se endereza el jinete planeando (rad).
+  static const glideSitUp = 0.65;
+
+  /// Cuánto va el jinete sobre su altura de montado en el suelo (u).
+  double _riderAir(_Live l) {
+    final p = game.localState.rider.position;
+    return math.max(
+      0.0,
+      p.length -
+          (game.flightWorld.surfaceRadius(p.normalized()) +
+              MountTuning.saddleHeight(l.genome)),
+    );
+  }
 
   /// El jinete en la silla real (§7.3.1). Si el jinete va por el aire
   /// (saltó, §7.3.2), primero sube a la montura con él. Luego se mide el
@@ -2953,13 +2974,11 @@ class CreatureController {
     final f = l.shown;
     final rider = game.localState.rider;
     final up = rider.position.normalized();
-    final w = game.flightWorld;
-    final seat = MountTuning.saddleHeight(l.genome);
-    final air = rider.position.length - (w.surfaceRadius(up) + seat);
+    final air = _riderAir(l);
     // El cuerpo acomoda las patas del salto (§4.3.2) el próximo paso.
-    // Volando (§20.3) el cuerpo ya va en el aire: no se sube.
+    // Planeando ya va en el aire (§4.3.4): no se sube otra vez.
     final drawn = l.genome.species.aquatic || b.airborne;
-    b.lift = drawn ? 0 : math.max(0.0, air);
+    b.lift = drawn ? 0 : air;
     if (air > 0.005 && !drawn) {
       for (var o = 0; o + 2 < f.length; o += 12) {
         f[o] += up.x * air;
@@ -2978,6 +2997,10 @@ class CreatureController {
       _seatFwd.dot(up),
       math.max(1e-6, fwdFlat.length),
     );
+    // Planeando, el lomo va a nivel y el cuello queda delante: agachado
+    // como en el ave, el jinete se le metía adentro. Se sienta más
+    // derecho a medida que se abren las alas (§4.3.4).
+    if (b.airborne) game.creatureSeatPitch += glideSitUp * b.glideAmount;
     final right = up.cross(_seatFwd)..normalize();
     game.creatureSeatBank = math.asin(_seatUp.dot(right).clamp(-1.0, 1.0));
     // El golpe montado se siente en la silla (§9.1).
