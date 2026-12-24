@@ -372,6 +372,9 @@ abstract final class PlanetSpecies {
     ActiveTime? active,
     GroupStyle? group,
     List<Habitat>? habitats,
+    bool? wings,
+    AirStyle? airStyle,
+    GlidePart? glidePart,
   }) => SpeciesDef(
     number: number ?? s.number,
     name: s.name,
@@ -409,7 +412,9 @@ abstract final class PlanetSpecies {
     habitats: habitats ?? s.habitats,
     horns: s.horns,
     mane: s.mane,
-    wings: s.wings,
+    wings: wings ?? s.wings,
+    airStyle: airStyle ?? s.airStyle,
+    glidePart: glidePart ?? s.glidePart,
     foot: s.foot,
     coat: s.coat,
   );

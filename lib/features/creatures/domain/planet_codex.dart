@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../../villages/domain/legendaries.dart';
 import 'creature_family.dart';
+import 'planet_flight.dart';
 import 'planet_names.dart';
 import 'planet_species.dart';
 
@@ -113,15 +114,26 @@ class PlanetCodex {
 
   static PlanetCodex _build(int seed) {
     final ns = niches(seed);
-    final species = <SpeciesDef>[
-      for (var i = 0; i < ns.length; i++)
-        PlanetSpecies.make(seed, i + 1, ns[i]),
-    ];
+    final (raw, legends) = unassigned(seed);
     return PlanetCodex._(
       seed,
       CodexMode.planet,
-      List.unmodifiable(species),
-      List.unmodifiable(_legends(seed)),
+      List.unmodifiable(PlanetFlight.assign(ns, raw)),
+      List.unmodifiable(PlanetFlight.assignLegends(legends)),
+    );
+  }
+
+  /// Las especies y legendarias de [seed] antes de darles el aire
+  /// (`criaturas.md` §20.6): la prueba de que el aire no cambia nombres,
+  /// colores ni tamaños las compara con las del Códice.
+  static (List<SpeciesDef>, List<Legend>) unassigned(int seed) {
+    final ns = niches(seed);
+    return (
+      [
+        for (var i = 0; i < ns.length; i++)
+          PlanetSpecies.make(seed, i + 1, ns[i]),
+      ],
+      _legends(seed),
     );
   }
 

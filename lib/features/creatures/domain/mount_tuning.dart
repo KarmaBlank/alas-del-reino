@@ -113,7 +113,12 @@ abstract final class MountTuning {
 
   /// Las de tierra con alas planean montadas (`criaturas.md` §17.13):
   /// toda ala tiene una función que se ve.
-  static bool glides(SpeciesDef s) => s.wings && s.mount == MountKind.land;
+  /// Con medio de aire (`criaturas.md` §20), lo que diga; las clásicas
+  /// con alas sin él, como hasta ahora. Las que vuelan (§20.3) planean
+  /// también mientras su vuelo no esté.
+  static bool glides(SpeciesDef s) =>
+      s.mount == MountKind.land &&
+      (s.airStyle != AirStyle.none || s.wings);
 
   /// Planeando: lo más que baja (u/s) y hacia qué rapidez va adelante.
   static const glideSink = 2.5;

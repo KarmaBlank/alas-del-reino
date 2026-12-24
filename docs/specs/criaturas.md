@@ -3353,13 +3353,13 @@ largo nuevo (altura de pie, paso, IK).
 - «✓ Se monta: …» lleva forma y texto, no solo color; «No se monta»
   va sin ícono. El aviso de conocida dice «· Se monta / · No se monta».
 
-## 20. Monturas que vuelan y planean (Borrador, 2026-12-23, pedido del dueño)
+## 20. Monturas que vuelan y planean (Aprobado, 2026-12-23, pedido del dueño)
 
 Pedido: las criaturas con alas vuelan con jinete y hay más monturas que
 vuelan o planean. Se centra en el **Códice procedural del planeta**
 (`PlanetCodex`/`PlanetSpecies`, el que juega el dueño); la lista clásica
-queda en segundo plano (§20.8). **Borrador: no se programa sin el sí del
-dueño.**
+queda en segundo plano (§20.8). **Aprobado por el dueño el 2026-12-23**
+(«Sí, apruébalo», con las 3 respuestas de §20.10).
 
 ### 20.1 Lo que hay hoy (medido leyendo el código, 2026-12-23)
 
@@ -3395,9 +3395,9 @@ class MountWays { final bool ground, water; final AirStyle air; }
 - **Tierra** (`ground`): corre (§7.3.4). **Agua** (`water`): nada y
   bucea (§7.3.6). **Aire**: `glide` planea (§20.4), `fly` vuela
   (§20.3).
-- Las combinaciones de 1, 2 o 3: tierra · agua · aire · tierra y agua
+- Las combinaciones de 1, 2 o 3: tierra · agua · aire · agua y tierra
   (las anfibias de hoy) · tierra y aire · tierra y planeo · agua y aire
-  · tierra, agua y aire.
+  · agua, tierra y aire.
 - Las de hoy se traducen igual: `land` = tierra; `water` = agua;
   `amphibious` = tierra y agua; `air` (aves del jugador) = aire, con
   agua (se posan y reman, `loop_criaturas.md` §4.4). El getter viejo
@@ -3407,8 +3407,9 @@ class MountWays { final bool ground, water; final AirStyle air; }
   que sale de la semilla.
 - **`Codex.rideLabel`** lo dice entero, con forma y texto (R5):
   «✓ Se monta: tierra», «✓ Se monta: tierra · vuela», «✓ Se monta:
-  tierra · planea», «✓ Se monta: tierra y agua», «✓ Se monta: agua ·
-  vuela», «✓ Se monta: tierra, agua · vuela», «No se monta».
+  tierra · planea», «✓ Se monta: agua y tierra» (como siempre se dijo
+  de las anfibias), «✓ Se monta: agua · vuela» (el ave), «✓ Se monta:
+  agua y tierra · vuela», «No se monta».
 - **Las pistas** usan el mismo texto: la ficha, el aviso de conocida
   («· Se monta: vuela»), la línea sobre los corazones, el aviso al
   domarla y la habilidad de campo (`CompanionSheet`: «Vuela con
@@ -3527,9 +3528,9 @@ que todavía no tenga medio de aire, para que no vuele un oso.
   la pradera sigue tirando el mismo número para cada ranura.
 - El medio de aire lo pone un paso nuevo, `PlanetFlight.assign` (dominio,
   puro): lee las especies ya hechas y elige por §20.5 (la más chica del
-  bioma; empate, el número menor). Solo usa su propio generador
-  (`mixSeed(seed, 0xa1a5)`) si hace falta desempatar. Agrega el medio y
-  la parte del cuerpo con `PlanetSpecies.copy`.
+  bioma; empate, el número menor). **No tira ningún número**: no hace
+  falta un generador propio. Agrega el medio y la parte del cuerpo con
+  `PlanetSpecies.copy`.
 - Por eso, en **mundos ya guardados**:
   - **nombres, colores, tamaños, números del Códice, dietas y hábitats
     no cambian**; tampoco las criaturas domadas, el diario ni las
@@ -3606,7 +3607,23 @@ Para el Códice clásico (`codex_phase10.dart`), con las mismas reglas:
 - `codex_ride_label_test.dart`: el texto de cada combinación.
 - `functional_anatomy_test.dart` (§17.13): toda parte de planeo se usa.
 
-### 20.10 Preguntas al dueño
+### 20.9.1 Etapa A hecha (2026-12-23, rama `monturas/vuelo`)
+
+- `AirStyle`, `GlidePart` y `MountWays` (`creature_family.dart`). Se
+  mantiene `SpeciesDef.mount` (el medio de suelo o agua, que usan ~160
+  líneas) y se agrega `airStyle`; `ways` junta los dos.
+- `PlanetFlight.assign` y `assignLegends` (`planet_flight.dart`);
+  `PlanetCodex.unassigned` da las especies sin aire para la prueba.
+- `Codex.rideLabel`, `Codex.hints` y `CompanionSheet.fieldAbilities`
+  («Vuela con jinete», «Planea con jinete») dicen la combinación.
+- Hasta la etapa B, las que vuelan planean tras un salto, como antes
+  (`MountTuning.glides`).
+- Medido en 20 semillas (`planet_flight_test.dart`): **5 vuelan en cada
+  planeta y planean 6–8** (6, 7 u 8; promedio 7); siempre una en la
+  pradera; nombres, colores, tamaños, planos, dietas y hábitats iguales
+  a los de antes.
+
+### 20.10 Preguntas al dueño (respondidas: sí a las 3, 2026-12-23)
 
 1. ¿La primera que vuela, tarde (roquedal/cumbres) y la que planea,
    temprano (pradera)? Mi recomendación: sí, el ave sigue siendo la del
