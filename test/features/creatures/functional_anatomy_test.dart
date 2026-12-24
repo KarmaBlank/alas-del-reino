@@ -73,8 +73,18 @@ void main() {
     (s) => s.implemented && s.mount == MountKind.land && !s.wings,
   );
 
+  // La lista clásica (`criaturas.md` §20.8): la Esfinge menor planea; el
+  // Caballo alado, el Grifo, el León alado y el Toro alado vuelan.
   test('hay monturas que planean', () {
-    expect(gliders.map((s) => s.number), containsAll([68, 70, 134]));
+    expect(gliders.map((s) => s.number), containsAll([58]));
+  });
+
+  test('las clásicas aladas vuelan con jinete', () {
+    final flyers = [
+      for (final s in codexSpecies)
+        if (MountTuning.flies(s)) s.number,
+    ];
+    expect(flyers, containsAll([68, 70, 134, 135]));
   });
 
   for (final s in gliders) {

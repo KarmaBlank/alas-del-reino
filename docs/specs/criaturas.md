@@ -3640,6 +3640,10 @@ Para el Códice clásico (`codex_phase10.dart`), con las mismas reglas:
 - **aves del jugador**: Hamsa y Adarna se implementan (sus linajes ya
   existen en `BirdLineage`; faltan la ficha, el nido y la doma);
 - son 4 aves + 2 + 4 + 1 = **11 que vuelan o planean**.
+- **Hecho (2026-12-23)**: los 4 que vuelan y la Esfinge menor
+  (`codex_phase10.dart`, `air:`/`glide:` de `_sp`). El Toro alado es
+  pesado solo de grande (tamaño 1,38–1,8: pesado desde 1,8). **Falta**:
+  Hamsa y Adarna (nido, huevo y doma de aves: tarea aparte).
 
 ### 20.9 Pruebas (cuando se apruebe)
 
