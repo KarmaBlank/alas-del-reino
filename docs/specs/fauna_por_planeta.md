@@ -437,7 +437,8 @@ criaturas en negro; la foto de lado va a la altura del lomo):
   - el tamaño sale de la altura a la cruz real junto al viajero (0,486 u
     = 1,75 m): ciervo 0,33, uro 0,44, oveja 0,21, cabra 0,20, cerdo 0,22
     y jabalí 0,25 u.
-- El cangrejo y el conejo siguen con el dibujo simple. Las aves de corral
+- El cangrejo sigue con el dibujo simple (el conejo y el zorro, hasta
+  §8.3). Las aves de corral
   van en el paso (d).
 - El cerebro no cambia: `AnimalAgent` en la caza y la fauna de granja, y
   el caminante en los corrales.
@@ -795,6 +796,48 @@ Va con foto de lado junto al viajero.
 - La cabra (0,77 m), la gallina, el jabalí y el zorro quedan como
   estaban.
 - Lo prueba `fauna_tamanos_test.dart`.
+
+### 8.3 Huir a su medida y sin desaparecer (2026-12-24, dueño)
+
+«Sus partes se despegan, salen corriendo demasiado rápido y
+desaparecen».
+
+**Rapidez.** Huían a 3,5–6 u/s sin relación con su tamaño (el viajero
+corre a 4,2 y camina a 2,2): una gallina iba a 45 km/h. Ahora parten de la
+rapidez real de cada animal (1 m = 0,278 u), con los lentos un poco más
+rápidos para que haya que perseguirlos:
+
+| Animal | Antes (u/s) | Ahora (u/s) |
+|---|---|---|
+| Ciervo | 6 | 3,8 |
+| Zorro | 5,5 | 3,2 |
+| Uro | 4,5 | 3,0 |
+| Conejo | 5 | 2,8 |
+| Jabalí | 4,5 | 2,8 |
+| Cabra | 3,5 | 2,2 |
+| Oveja | 3,5 | 1,9 |
+| Faisán | 4 | 1,8 |
+| Cerdo | 3,5 | 1,7 |
+| Gallina | 3,5 | 1,4 |
+| Cangrejo | 1,2 | 0,5 |
+
+Corriendo se alcanza a todos; caminando, a los mansos y a los chicos.
+
+**Desaparecer.** Un animal se quitaba cuando la celda donde *nació* salía
+del alcance: perseguido lejos de su casa, se esfumaba al lado del jugador.
+Ahora cuenta dónde está el animal (`WildSpawner.leaves`): se quita a más
+de 6 u por fuera del alcance (18 u si su casa sigue cerca). Vale para la
+caza y para la fauna de granja.
+
+**Partes sueltas.**
+- Las patas de los que tienen cuerpo: `criaturas.md` §5.2.5.
+- El zorro y el conejo pasan a cuerpo de esqueleto, de almohadilla; el
+  conejo anda a saltos. Solo el cangrejo sigue con el dibujo simple.
+- En el dibujo simple (de lejos), al saltar el cuerpo subía sin las patas.
+  Ahora suben con él.
+- En el dibujo simple el ritmo de patas crece con la potencia 0,32 de la
+  rapidez desde 3 ciclos/s (`AnimalAgent.strideAt`); antes un conejo daba
+  30 ciclos/s.
 
 ## 9. Fases
 

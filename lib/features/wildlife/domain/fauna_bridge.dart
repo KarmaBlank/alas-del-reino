@@ -50,7 +50,7 @@ abstract final class FaunaBridge {
   static const snapPerSpeed = 0.6;
 
   /// Desde esta rapidez (u/s) va huyendo: acelera más.
-  static const fleeSpeed = 2.5;
+  static const fleeSpeed = 1.2;
 
   /// Cuánto más acelera huyendo (con el giro antes de arrancar, que vale
   /// hasta 1,5).

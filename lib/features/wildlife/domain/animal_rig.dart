@@ -446,7 +446,9 @@ abstract final class AnimalRig {
           oy *= 1 - 0.25 * lift - 0.45 * sleep - 0.08 * crouch;
           pitch += sleep * (d.pz > 0 ? 1.3 : -1.3);
           pivotPitch = pitch - d.pitch;
-          py -= bounce + drop * d.py * 0.6; // las patas siguen en el suelo
+          // Las patas siguen en el suelo; el salto del conejo y del zorro
+          // sí las levanta (si no, el cuerpo subía sin ellas).
+          py -= (hop ? 0 : bounce) + drop * d.py * 0.6;
         case PartRole.legSide:
           roll += math.sin(cyc + d.phase * 2 * math.pi) * amp * 0.6 *
               (d.px >= 0 ? 1 : -1);

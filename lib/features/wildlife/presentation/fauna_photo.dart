@@ -48,6 +48,7 @@ class FaunaPhoto {
     Animals.hen,
     Animals.rabbit,
     Animals.pheasant,
+    Animals.fox,
   ];
 
   double _clock = 0, _at = 0;
@@ -61,12 +62,19 @@ class FaunaPhoto {
   static bool trot = false;
 
   /// `--huida` (`criaturas.md` §5.2.4): cada animal arranca mirando al
-  /// viajero y huye a 5 u/s; la cámara de lado lo sigue y saca 3 cuadros
+  /// viajero y huye a su rapidez; la cámara de lado lo sigue y saca 3 cuadros
   /// (0,4, 0,9 y 1,4 s).
   static bool flee = false;
-  static const fleeSpeed = 5.0;
   static const fleeShots = [0.4, 0.9, 1.4];
-  static const fleeAnimals = [Animals.deer, Animals.aurochs, Animals.goat];
+  static const fleeAnimals = [
+    Animals.deer,
+    Animals.aurochs,
+    Animals.boar,
+    Animals.pheasant,
+    Animals.fox,
+    Animals.rabbit,
+    Animals.hen,
+  ];
 
   static const trotAnimals = [
     Animals.deer,
@@ -162,7 +170,7 @@ class FaunaPhoto {
     if (a == null) return true;
     final s = FaunaSpecies.of(def.kind);
     final leg = s == null ? def.length * 0.4 : CreatureGenome(s, 1).legLength;
-    final v = flee ? fleeSpeed : leg * 1.3;
+    final v = flee ? def.fleeSpeed : leg * 1.3;
     // Arranca de a poco (un segundo) y sigue derecho por el llano; huyendo,
     // el cerebro sale de golpe.
     final t = _clock - _at;

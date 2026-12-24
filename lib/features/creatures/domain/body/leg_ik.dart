@@ -81,7 +81,7 @@ class FootState {
   final Vector3 from, to;
   final Vector3 _swingPos = Vector3.zero();
   bool _swinging = false;
-  double _t = 0, _duration = 0.2, _arc = 0.1;
+  double _t = 0, _duration = 0.2, _arc = 0.1, _soft = 1;
 
   /// Segundos apoyado desde el último paso.
   double resting = 0;
@@ -108,8 +108,19 @@ class FootState {
   /// Empieza un paso hacia [target].
   /// [climb]: paso largo de trote o galope; en vuelo no baja del suelo
   /// (`StepPlanner.update`).
-  void lift(Vector3 target, double duration, double arc, {bool climb = false}) {
+  /// [soft]: cuánto se suaviza el despegue y la llegada (1 del todo, 0
+  /// avance parejo). Suavizado, el pie se atrasa de la cadera hasta un
+  /// 9,6 % de la zancada: en una larga eso pasa el largo de la pata y la
+  /// despegaba del cuerpo (`criaturas.md` §5.2.5).
+  void lift(
+    Vector3 target,
+    double duration,
+    double arc, {
+    bool climb = false,
+    double soft = 1,
+  }) {
     this.climb = climb;
+    _soft = soft;
     from.setFrom(planted);
     to.setFrom(target);
     _swingPos.setFrom(planted);
@@ -134,7 +145,7 @@ class FootState {
       return;
     }
     // Suave al despegar y al llegar; arco senoidal.
-    final s = _t * _t * (3 - 2 * _t);
+    final s = _t + (_t * _t * (3 - 2 * _t) - _t) * _soft;
     _swingPos
       ..setFrom(from)
       ..scale(1 - s)
@@ -228,6 +239,19 @@ class StepPlanner {
     final d = strideFor(speed);
     return d <= 0 ? base : math.min(base, contactMax * legLength / d);
   }
+
+  /// Lo más que el pie en vuelo se atrasa de la cadera por suavizar su
+  /// salida, en largos de pata (`criaturas.md` §5.2.5).
+  static const swingLag = 0.12;
+
+  /// La mayor distancia entre la curva suave 3t² − 2t³ y la recta (√3/18).
+  static const _smoothGap = 0.0962;
+
+  /// Cuánto se puede suavizar un paso de [far] u (0–1) sin pasar
+  /// [swingLag].
+  double softFor(double far) => far <= 0
+      ? 1
+      : math.min(1.0, swingLag * legLength / (_smoothGap * far));
 
   /// El largo más grande de un apoyo, en largos de pata (§4.3.1).
   static const contactMax = 0.9;
@@ -390,7 +414,13 @@ class StepPlanner {
           continue;
         }
         final target = pickTarget?.call(i, ideal[i]) ?? ideal[i];
-        f.lift(target, swing, arc, climb: true);
+        f.lift(
+          target,
+          swing,
+          arc,
+          climb: true,
+          soft: softFor(target.distanceTo(f.planted)),
+        );
         any = true;
       }
       if (any || speed.abs() > 0.3 * legLength) return;

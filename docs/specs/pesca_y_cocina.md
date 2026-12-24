@@ -72,7 +72,7 @@ queda con el lomo a ~0,28 u (1,4 veces el viajero) y la cabeza a ~0,37;
 el uro, con el lomo a ~0,33. Del largo salen el alto del rig, el paso,
 el alcance del golpe y la pose en la trampa, así que todo crece junto.
 
-| Especie | Largo (u) | Hábitat | Grupo | Alerta (u) | Huye a (u/s) | Golpes | Botín |
+| Especie | Largo (u) | Hábitat | Grupo | Alerta (u) | Huye a (u/s; hoy, `fauna_por_planeta.md` §8.3) | Golpes | Botín |
 |---|---|---|---|---|---|---|---|
 | Conejo | 0,07 | bosque, pradera | 1–2 | 2,5 | 5,0 | 1 | carne 1, cuero 1 |
 | Ciervo | 0,35 | bosque | 2–3 | 4,0 | 6,0 | 2 | carne 3, cuero 2, hueso 2 |
@@ -1358,7 +1358,7 @@ cuidado que el ave. Todo sigue siendo piezas instanciadas (§2.1).
 
 ### 13.1 Especies de caza nuevas y cambios
 
-| Especie | Largo (u) | Hábitat | Grupo | Alerta (u) | Huye a (u/s) | Golpes | Botín | Horario |
+| Especie | Largo (u) | Hábitat | Grupo | Alerta (u) | Huye a (u/s; hoy, `fauna_por_planeta.md` §8.3) | Golpes | Botín | Horario |
 |---|---|---|---|---|---|---|---|---|
 | Uro (manada) | 0,43 | pradera | 4–7 | 5,0 | 4,5 | 4 | carne 4, cuero 3, hueso 2 | día |
 | Zorro | 0,16 | bosque, borde | 1 | 3,0 | 5,5 | 2 | carne 1, cuero 2 | noche |

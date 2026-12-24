@@ -590,9 +590,15 @@ class WildController {
           : WildSpawner.spawnsIn(seed, c,
               heightAboveSea: h, nearBase: _nearBase(d * w.seaRadius));
     }
-    // Los que se fueron de rango, se encogen y se quitan.
+    // Los que quedaron lejos del jugador, se encogen y se quitan. Cuenta
+    // dónde está el animal, no dónde nació: perseguido lejos de su casa,
+    // desaparecía al lado del jugador (`fauna_por_planeta.md` §8.3).
     for (final l in _live.values) {
-      if (!_cellSpawns.containsKey(l.spawn.cell)) l.leaving = true;
+      if (WildSpawner.leaves(
+          l.agent.position.distanceTo(_pos), _animalRange,
+          homeNear: _cellSpawns.containsKey(l.spawn.cell))) {
+        l.leaving = true;
+      }
     }
     // Nuevos, de los más cercanos, hasta el tope.
     final cands = <(double, AnimalSpawn)>[];

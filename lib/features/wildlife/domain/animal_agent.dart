@@ -143,6 +143,16 @@ class AnimalAgent {
 
   bool get dead => dyingT >= 0;
 
+  /// Lo que avanza en un ciclo de patas (u). Hasta 3 ciclos/s, 1,4
+  /// largos; más rápido, la zancada se alarga y el ritmo sube apenas
+  /// (potencia 0,32, como `StepPlanner.cyclesFor`): a ritmo fijo un conejo
+  /// huyendo daba 30 pasos por segundo y se veía como piezas sueltas.
+  double strideAt(double v) {
+    final base = def.length * size * 1.4;
+    final f = v / base;
+    return f <= 3 ? base : v / (3 * math.pow(f / 3, 0.32));
+  }
+
   /// Granja (`granja.md` §5.4): a quien sigue (atraído con comida; no
   /// huye mientras tanto) y cuánto le queda dormido por un dardo.
   Vector3? lead;
@@ -360,7 +370,7 @@ class AnimalAgent {
     if (speed > 1e-4) {
       final step = speed * dt;
       position.addScaled(heading, step);
-      gait += step / (def.length * size * 1.4);
+      gait += step / strideAt(speed);
     }
     _groundT -= dt;
     if (_groundT <= 0) {

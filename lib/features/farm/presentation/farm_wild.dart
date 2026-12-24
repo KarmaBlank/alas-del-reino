@@ -103,7 +103,12 @@ class FarmWild {
               nearBase: nearBase(d * world.seaRadius));
     }
     for (final l in live.values) {
-      if (!_cells.containsKey(l.spawn.cell)) l.leaving = true;
+      // Dónde está, no dónde nació (`fauna_por_planeta.md` §8.3).
+      if (WildSpawner.leaves(
+          l.agent.position.distanceTo(player), FarmSpawner.range,
+          homeNear: _cells.containsKey(l.spawn.cell))) {
+        l.leaving = true;
+      }
     }
     final cands = <(double, FarmSpawn, vm.Vector3)>[];
     for (final list in _cells.values) {

@@ -288,7 +288,7 @@ class CreatureBody {
   /// Cuánto van plegadas las cañas por volar (0–1, suave).
   double _airFold = 0;
 
-  final Vector3 _sHock = Vector3.zero();
+  final Vector3 _sHock = Vector3.zero(), _sHoof = Vector3.zero();
 
   /// Cuánto sube la cabeza sobre el lomo por el cuello (u), en los de
   /// pezuña (`fauna_por_planeta.md` §6): el cuello sale en arco de la
@@ -2318,7 +2318,7 @@ class CreatureBody {
     // corvejón, la de pezuña).
     for (var l = 0; l < feet.length; l++) {
       final hip = _hip(l, up, _forward, _sHip);
-      final hoof = feet[l].position;
+      final hoof = _sHoof..setFrom(feet[l].position);
       final (su, sl, sc) = legShares(threeBone);
       final upper = genome.legLength * su, lower = genome.legLength * sl;
       // La caña: casi vertical apoyada y plegada hacia atrás al levantar
@@ -2335,6 +2335,21 @@ class CreatureBody {
           ..addScaled(_forward, -genome.legLength * sc * math.sin(a));
       } else {
         foot = hoof;
+      }
+      // Los huesos no se estiran (`criaturas.md` §5.2.5): si el pie quedó
+      // más lejos que la pata, se levanta hacia la cadera.
+      final far = foot.distanceTo(hip), most = (upper + lower) * 0.999;
+      final least = (upper - lower).abs() * 1.001;
+      if (far > most || (far < least && far > 1e-6)) {
+        // (Y más cerca que muslo − pierna tampoco cierra: se aleja.)
+        final back = 1 - (far > most ? most : least) / far;
+        final dx = (hip.x - foot.x) * back;
+        final dy = (hip.y - foot.y) * back;
+        final dz = (hip.z - foot.z) * back;
+        if (threeBone) {
+          foot.setValues(foot.x + dx, foot.y + dy, foot.z + dz);
+        }
+        hoof.setValues(hoof.x + dx, hoof.y + dy, hoof.z + dz);
       }
       // Delanteras doblan hacia atrás; traseras hacia adelante (§4.3).
       final isFront = feet.length == 4 && l < 2;
@@ -2360,7 +2375,21 @@ class CreatureBody {
       // La rodilla nunca bajo el suelo.
       final kh = ground.heightOf(knee.x, knee.y, knee.z);
       final minK = genome.legLength * 0.08;
-      if (kh < minK) knee.addScaled(up, minK - kh);
+      if (kh < minK) {
+        // Sin estirar los huesos más de un 4 % (§5.2.5): lo que no se
+        // puede subir se queda.
+        var rise = minK - kh;
+        knee.addScaled(up, rise);
+        for (var t = 0; t < 5; t++) {
+          if (knee.distanceTo(hip) <= upper * 1.04 &&
+              knee.distanceTo(foot) <= lower * 1.04) {
+            break;
+          }
+          final less = t == 4 ? rise : rise * 0.5;
+          knee.addScaled(up, -less);
+          rise -= less;
+        }
+      }
       _boneFrame(out, j++, hip, knee, _forward);
       _boneFrame(out, j++, knee, foot, _forward);
       if (threeBone) _boneFrame(out, j++, foot, hoof, _forward);
@@ -2868,12 +2897,15 @@ class CreatureBody {
   Vector3 _turnFirst(Vector3 want, Vector3 up) {
     final l = want.length;
     if (l < 1e-6) return want;
-    final c = want.dot(_forward) / l;
+    // El frente, sobre la loma: a nivel, en una de más de 34° el rumbo
+    // caía fuera del cono y el cuerpo se torcía (§5.2.5).
+    final front = _tangent(_forward, up);
+    final c = want.dot(front) / l;
     if (c >= math.cos(walkCone)) return want;
-    final side = up.cross(_forward);
+    final side = up.cross(front);
     final s = want.dot(side) >= 0 ? 1.0 : -1.0;
     final k = math.max(0.2, (1 + c) * 0.5) * l;
-    return (_forward * math.cos(walkCone) + side * (s * math.sin(walkCone)))
+    return (front * math.cos(walkCone) + side * (s * math.sin(walkCone)))
       ..scale(k);
   }
 

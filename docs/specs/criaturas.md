@@ -1326,7 +1326,7 @@ simple y huían bien. Hubo dos causas:
     y así toda la huida: unos 10 saltos, sin llegar a correr.
   - Ahora el salto empieza a 1,5 + 0,6 × rapidez u y el cuerpo sigue con
     la velocidad pedida.
-  - Huyendo (> 2,5 u/s), el cuerpo acelera ×1,5.
+  - Huyendo (> 1,2 u/s), el cuerpo acelera ×1,5.
 - **De 12 a 34 u no se interpolaba.**
   - A 30 Hz y a 15 Hz el cuerpo se posaba solo en el cuadro de su paso:
     a 6 u/s y 15 Hz eran saltos de 0,4 u.
@@ -1336,6 +1336,29 @@ simple y huían bien. Hubo dos causas:
 - Prueba: cada animal con cuerpo arranca mirando al jugador y huye a
   5 u/s. Debe dar a lo sumo 1 salto, pasar de 3,5 u/s y mirar hacia
   donde corre. Antes daba 10 saltos.
+
+#### 5.2.5 Los huesos no se estiran (2026-12-24, dueño)
+
+El dueño seguía viendo animales de caza cuyas partes se despegaban al
+correr. Medido con cada animal corriendo en llano y en lomas:
+
+- **El pie en vuelo se atrasaba de la cadera.**
+  - Salía y llegaba suavizado (3t² − 2t³), y eso se aparta de un avance
+    parejo hasta un 9,6 % de la zancada.
+  - En un animal chico y rápido la zancada mide 7 a 15 patas: el pie
+    quedaba más lejos que el largo de la pata y el hueso se estiraba. En
+    llano, el ciervo a 6 u/s: 102 % de mediana y 231 % de peor.
+  - Ahora se suaviza solo lo que deja el atraso en 0,12 patas
+    (`StepPlanner.softFor`). El paso lento queda igual.
+- **Tope duro.** Si aun así el pie queda más lejos que muslo + pierna, se
+  levanta hacia la cadera. Vale para todas las criaturas.
+- **En lomas de más de 34° el cuerpo se torcía.** `_turnFirst` comparaba el
+  frente a nivel con el rumbo inclinado: la loma sola ya lo sacaba del
+  cono de avance (0,6 rad). Ahora compara los dos sobre la loma. El lomo
+  de la gallina a 1,5 u/s en 37°: 116 % → 5 %.
+- Prueba (`fauna_huida_test.dart`): cada animal con cuerpo, a su rapidez de
+  huida, a 60 y a 25 cuadros por segundo, en llano y en lomas. Ningún
+  hueso de la pata se estira más de un 5 %.
 
 ## 6. Doma por vínculo
 

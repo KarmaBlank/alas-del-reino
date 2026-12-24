@@ -37,6 +37,15 @@ class AnimalSpawn {
 }
 
 abstract final class WildSpawner {
+  /// Cuánto más allá del alcance se queda uno vivo (u).
+  static const leaveMargin = 6.0;
+
+  /// Si un animal a [dist] u del jugador se va: solo lejos de verdad, y
+  /// si además su casa ya no está cerca ([homeNear]) o se fue muy lejos
+  /// (`fauna_por_planeta.md` §8.3).
+  static bool leaves(double dist, double range, {required bool homeNear}) =>
+      dist > range + (homeNear ? 3 * leaveMargin : leaveMargin);
+
   /// Un animal cazado vuelve a nacer a los 600 s de edad del mundo.
   static const respawnSec = 600.0;
 

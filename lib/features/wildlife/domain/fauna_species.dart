@@ -24,7 +24,7 @@ abstract final class FaunaSpecies {
   static const meshSeed = 1;
 
   /// La especie del cuerpo de [kind], o null si ese animal sigue con el
-  /// dibujo simple (cangrejo, conejo).
+  /// dibujo simple (cangrejo).
   static SpeciesDef? of(AnimalKind kind) => _cache[kind] ??= _make(kind);
 
   static final Map<AnimalKind, SpeciesDef?> _cache = {};
@@ -50,6 +50,9 @@ abstract final class FaunaSpecies {
     // Aves: el lomo (gallina ~30 cm, faisán ~25 cm).
     AnimalKind.hen => 0.085,
     AnimalKind.pheasant => 0.075,
+    // Zorro ~36 cm; conejo ~21 cm.
+    AnimalKind.fox => 0.1,
+    AnimalKind.rabbit => 0.058,
     _ => 0,
   };
 
@@ -108,6 +111,9 @@ abstract final class FaunaSpecies {
       ManeStyle mane = ManeStyle.none,
       bool bird = false,
       bool comb = false,
+      FootStyle? foot,
+      bool bounds = false,
+      double earSize = 1,
     }) => SpeciesDef(
       number: firstNumber + i,
       name: name,
@@ -128,7 +134,9 @@ abstract final class FaunaSpecies {
       snout: snout,
       ears: ears,
       horns: horns,
-      foot: bird ? FootStyle.talon : FootStyle.hoof,
+      foot: foot ?? (bird ? FootStyle.talon : FootStyle.hoof),
+      bounds: bounds,
+      earSize: earSize,
       comb: comb,
       coat: coat,
       snoutTip: snoutTip,
@@ -252,6 +260,33 @@ abstract final class FaunaSpecies {
         tip: TailTip.fan,
         ears: EarStyle.none,
         colors: (0xb4552f, 0xd9a070, 0x2f6b55),
+      ),
+      // De almohadilla (§8.3): el mismo cuerpo que las criaturas.
+      AnimalKind.fox => hoof(
+        'Zorro',
+        foot: FootStyle.paw,
+        profile: const [0.4, 0.6, 0.55, 0.42],
+        bodyLength: 1.1,
+        legs: 0.62,
+        neck: 0.22,
+        snout: 0.5,
+        thickness: 0.08,
+        tail: 0.95,
+        colors: (0xc8642a, 0xf2e8d8, 0x2e2420),
+      ),
+      AnimalKind.rabbit => hoof(
+        'Conejo',
+        foot: FootStyle.paw,
+        bounds: true,
+        profile: const [0.5, 0.75, 0.95, 0.6],
+        bodyLength: 0.85,
+        legs: 0.5,
+        neck: 0.08,
+        snout: 0.15,
+        thickness: 0.1,
+        tail: 0.12,
+        earSize: 1.8,
+        colors: (0x9c8268, 0xe8dccb, 0x5a4636),
       ),
       _ => null,
     };
