@@ -1003,6 +1003,7 @@ class CreatureController {
       ?..accelScale = 1
       ..ridden = false
       ..gliding = false
+      ..flapDrive = -1
       ..faceTarget = null;
     // Se aparta a tu costado (`combate.md` §9.2): si no, el jinete queda
     // dentro de su cuerpo y la cámara no ve nada.
@@ -2922,6 +2923,8 @@ class CreatureController {
     // Volando, baten con el aletazo y planean abiertas entre uno y otro
     // (§20.3).
     final wings = MountTuning.abilities(l.genome);
+    // La fuerza del batido sigue al empuje del aletazo (§17.13.1).
+    b.flapDrive = flying ? (a.lift / wings!.flapLift).clamp(0.0, 1.0) : -1;
     b.gliding = flying
         ? a.lift < 0.3 * wings!.flapLift
         : MountTuning.glides(l.genome.species) &&

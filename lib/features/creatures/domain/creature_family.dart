@@ -310,6 +310,11 @@ class SpeciesDef {
   final GlidePart glidePart;
 
   /// Por dónde se monta (§20.2).
+  /// Vuela con jinete (`criaturas.md` §20.3): tiene alas de volador de
+  /// tres tramos (§17.13.1, portadas de 61528a68).
+  bool get fliesMounted =>
+      mount == MountKind.land && airStyle == AirStyle.fly;
+
   MountWays get ways => MountWays.of(this);
 
   /// Anda a saltos: traseras juntas y delanteras juntas (§16.3).

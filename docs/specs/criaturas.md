@@ -3728,10 +3728,10 @@ para la etapa D; aquí se usan las alas de hoy.
     es el mismo cuerpo, en el aire.
   - **A 25 FPS** (`--cuadro-lento 25`, 24 FPS medidos): lo mismo (60,0
     u, 5,99, 16,4 u/s y aterriza en 7,0 s).
-- **Pendiente para la etapa D**: las alas son las de hoy (planchas;
-  plegadas parecen una tabla en el flanco) y en el aire las patas
-  cuelgan. La rama vieja tiene «patas quietas en el aire» (c19d5173) y
-  las alas de tres tramos: se portan en D.
+- Las alas de las fotos de B eran las de antes (planchas; plegadas
+  parecían una tabla en el flanco) y en el aire las patas colgaban. Lo
+  arreglan §20.9.4 (alas) y las patas quietas de obra-v3 (8492f655,
+  §4.3.3).
 
 ### 20.9.3 Etapa C hecha: planeo, térmicas y remontar (2026-12-23)
 
@@ -3760,6 +3760,32 @@ para la etapa D; aquí se usan las alas de hoy.
   más rápida).
 - **Fotos**: `--foto-vuelo <carpeta> --planeo` (la de la pradera junto a
   una térmica).
+
+### 20.9.4 Portado de voladoras-pesadas (2026-12-23)
+
+La rama `voladoras-pesadas` (wl-monturas, 2026-12-13, nunca juntada)
+respondía al pedido del dueño del 13 («que vuelen alto como las aves…
+las aves son más ágiles»). No se junta (iba 402 commits atrás): se llevó
+a mano sobre obra-v3, sin pisar lo que vino después (hombros, cámara de
+montura, paso fijo). La rama y wl-monturas quedan sin borrar.
+
+| De 61528a68 | Dónde quedó |
+|---|---|
+| Despegue por carrera, pérdida a poca rapidez, empuje del aletazo | `FlightTuning.takeoffRun`, `stallSpeed`, `stallSink`, `flapThrust`, `flapReady` (etapa B) |
+| Giro más abierto que el ave, arranque lento, aterrizaje corriendo | `MountTuning.forGenome` (etapa B); prueba: gira > 1,8 × el radio del ave más grande |
+| Sin techo, como el ave | `MountTuning.flyCeiling` = null; prueba: pasan los 220 u |
+| Alas de tres tramos (brazo 0,28, antebrazo 0,30, mano con primarias) de 1,45 × el largo del cuerpo; coberteras, secundarias y primarias con el tono de las marcas; plegadas, un haz angosto en el flanco bajo los pies del jinete; aleteo lento que sigue al empuje (`flapDrive`) | `CreatureBody.wingLayout`, `_writeFlierWings`, `CreatureMesh._flierWings`, solo para `SpeciesDef.fliesMounted` (las que vuelan con jinete); las demás aladas siguen con las alas de 2 articulaciones de obra-v3 |
+
+- **No se portó**: el cuerpo de volador (pecho +15 %, anca −20 %, patas
+  −25 %): cambia las proporciones de criaturas ya generadas y no se
+  pidió. Tampoco «se quita el planeo»: §20.4 lo mantiene para las que
+  planean. Las patas quietas en el aire (c19d5173) ya estaban en obra-v3
+  (8492f655).
+- **Pruebas** (`flier_wings_test.dart`, 15 voladoras de 3 planetas):
+  giro > 1,8 × el del ave más grande; envergadura ≥ 2,5 × el largo del
+  cuerpo; plegadas, ningún punto del ala a menos del radio del muslo de
+  las piernas del jinete.
+- Falta verlas en el juego (fotos) y medir su costo (etapa D).
 
 ### 20.10 Preguntas al dueño (respondidas: sí a las 3, 2026-12-23)
 
