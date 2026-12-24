@@ -3817,11 +3817,12 @@ montura, paso fijo). La rama y wl-monturas quedan sin borrar.
 
 ### 20.9.5 Etapa D: membrana y vela (2026-12-23)
 
-- **Planeando, en el aire de verdad**: la que planea (no en un salto)
-  pasa a `CreatureBody.airborne` como la que vuela. Antes el cuerpo
-  seguía caminando en el suelo y se dibujaba subido: en un planeo de
-  25–40 u las patas daban pasos en el aire. Así rigen las patas quietas
-  de §4.3.3.
+- **Planeando, en el aire de verdad**: lo hace obra-v3 (§4.3.4, a4e8df21,
+  d8828e7b y 8829e653, juntados en monturas/vuelo): el cuerpo sale al aire
+  con `liftOff`, el lomo va bajo el jinete (`saddleRise`) y el jinete se
+  endereza. Al juntar, «por el aire» vale para las que vuelan (§20.3) y
+  las que planean; aleteando, la fuerza del batido sigue al empuje
+  (`flapDrive`) y Espacio cierra las alas (`!wingsShut`).
 - **Membrana** (`CreatureMesh._membrane`): piel del flanco (las vértebras
   entre hombros y cadera) a la mitad de la caña de cada pata, por las dos
   caras, del color del cuerpo hacia el vientre. Cada borde va pegado a su
