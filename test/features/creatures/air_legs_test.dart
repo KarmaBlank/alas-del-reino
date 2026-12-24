@@ -55,9 +55,13 @@ void main() {
         final amp = (hi[l] - lo[l]) * 180 / math.pi;
         expect(amp, lessThanOrEqualTo(5), reason: 'pata $l: $amp°');
       }
-      // Recogidas: las de atrás estiradas hacia atrás.
+      // Dobladas y sueltas bajo el cuerpo (dueño, 2026-12-23: estiradas
+      // hacia atrás se veían «super raras»).
       final hind = b.feet.length - 1;
-      expect(b.legPitch(hind) * 180 / math.pi, lessThan(-35));
+      expect(b.legPitch(hind) * 180 / math.pi, inInclusiveRange(-30, -5));
+      for (final f in b.feet) {
+        expect(f.position.distanceTo(b.center), lessThan(3 * g.size));
+      }
     });
   }
 
@@ -80,6 +84,6 @@ void main() {
     }
     expect(reachedAt, greaterThan(0));
     // Estiradas: la trasera ya no va hacia atrás.
-    expect(b.legPitch(b.feet.length - 1) * 180 / math.pi, greaterThan(-25));
+    expect(b.legPitch(b.feet.length - 1) * 180 / math.pi, greaterThan(-10));
   });
 }

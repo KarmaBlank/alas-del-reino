@@ -275,6 +275,19 @@ class CreatureBody {
   static double cannonAngle(double swing) =>
       0.12 + 1.08 * math.sin(math.pi * swing.clamp(0.0, 1.0));
 
+  /// Volando, dónde va el pie desde la cadera (adelante, arriba; × el largo
+  /// de la pata, §4.3.3): dobladas y sueltas bajo el cuerpo, como en
+  /// pleno salto. Las de atrás, un poco más atrás y más largas.
+  static (double, double) airFoot(bool threeBone, bool front) => threeBone
+      ? (front ? (-0.18, -0.59) : (-0.22, -0.81))
+      : (front ? (0.0, -0.62) : (-0.17, -0.75));
+
+  /// Volando, cuánto se pliega la caña hacia atrás (rad desde la vertical).
+  static const airCannonFront = 1.22, airCannonHind = 0.6;
+
+  /// Cuánto van plegadas las cañas por volar (0–1, suave).
+  double _airFold = 0;
+
   final Vector3 _sHock = Vector3.zero();
 
   /// Cuánto sube la cabeza sobre el lomo por el cuello (u), en los de
@@ -1051,6 +1064,9 @@ class CreatureBody {
     // paso corto cada una (si no, quieta, ninguna da un paso y el lomo
     // queda sobre pies apoyados en el aire).
     if (_wasAirborne && !airborne) _landFeet();
+    if (!airborne && _airFold > 0) {
+      _airFold = _airFold < 1e-3 ? 0 : _airFold * math.exp(-12 * dt);
+    }
     _wasAirborne = airborne;
     final up = ground.normal;
     // ¿Nada una de patas? (§18.2): el agua le pasa la altura de pie.
@@ -1929,17 +1945,15 @@ class CreatureBody {
     final sink = math.max(0.0, -velocity.dot(up));
     _reaching = h0 < leg * 1.05 + sink * legReachTime;
     final rate = 1 - math.exp(-3 * dt / legTuckTime);
+    _airFold += ((_reaching ? 0.0 : 1.0) - _airFold) * rate;
     for (var l = 0; l < feet.length; l++) {
       final front = _front(l);
       if (_reaching) {
         // Estiradas hacia el suelo, algo adelante: listas para correr.
         _aWant.setValues((front ? 0.2 : 0.05) * leg, 0, -0.95 * leg);
-      } else if (front) {
-        // Dobladas bajo el pecho.
-        _aWant.setValues(-0.12 * leg, 0, -0.42 * leg);
       } else {
-        // Estiradas hacia atrás.
-        _aWant.setValues(-0.72 * leg, 0, -0.45 * leg);
+        final (x, z) = airFoot(threeBone, front);
+        _aWant.setValues(x * leg, 0, z * leg);
       }
       final o = _airLeg[l];
       o.x += (_aWant.x - o.x) * rate;
@@ -2312,7 +2326,9 @@ class CreatureBody {
       // cadera al corvejón.
       final Vector3 foot;
       if (threeBone) {
-        final a = cannonAngle(feet[l].swingProgress);
+        final walk = cannonAngle(feet[l].swingProgress);
+        final fold = feet.length == 4 && l < 2 ? airCannonFront : airCannonHind;
+        final a = walk + (-fold - walk) * _airFold;
         foot = _sHock
           ..setFrom(hoof)
           ..addScaled(up, genome.legLength * sc * math.cos(a))
