@@ -126,18 +126,24 @@ abstract final class MountTuning {
   static bool flies(SpeciesDef s) =>
       s.mount == MountKind.land && s.airStyle == AirStyle.fly;
 
-  /// Pesada (tamaño ≥ 1,8, §20.3): más lenta, techo y aleteo más bajos.
+  /// Pesada (tamaño ≥ 1,8, §20.3): más lenta, gira más abierto y le
+  /// cuesta más despegar (aleteo más bajo).  Sube igual de alto.
   static bool heavyFlyer(CreatureGenome g) => g.size >= 1.8;
 
+  /// Techo de las que vuelan con jinete (u sobre lo de debajo; null: sin
+  /// techo, como el ave). El dueño decidió «sin techo» el 2026-12-23
+  /// (§20.3): la regla vive solo aquí.
+  static const double? flyCeiling = null;
+
   /// Lo que pueden sus alas montada (null: no vuela), §20.3: aletea
-  /// cuanto quiera, con techo suave sobre lo que hay debajo.
+  /// cuanto quiera, sin techo ([flyCeiling]).
   static FlightAbilities? abilities(CreatureGenome g) {
     if (!flies(g.species)) return null;
     final heavy = heavyFlyer(g);
     return FlightAbilities(
       level: 5,
       flapCharges: 99,
-      ceiling: heavy ? 45 : 60,
+      ceiling: flyCeiling ?? double.infinity,
       glideSink: heavy ? 0.5 : 0.4,
       flapLift: heavy ? 2.6 : 3.0,
       airRecharge: 99,

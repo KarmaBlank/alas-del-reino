@@ -17,7 +17,7 @@ import 'creature_controller.dart';
 
 /// `--foto-vuelo <carpeta>` (`criaturas.md` §20.3), con `--prueba` y
 /// `--codice planeta`: en un llano, monta la primera montura del planeta
-/// que vuela con jinete, galopa, despega a aletazos, sube al techo, va a
+/// que vuela con jinete, galopa, despega a aletazos, sube alto, va a
 /// su crucero, prueba el impulso con Shift y aterriza. Cada vista va a
 /// `estado.txt` (la captura la saca el script con PrintWindow) y lo medido
 /// a `medidas.txt`.
@@ -163,9 +163,9 @@ class VueloPhoto {
         if (t < 45) return true;
         _log(
           'Sube aleteando 45 s: llega a ${_top.toStringAsFixed(1)} u sobre '
-          'el suelo (techo ${MountTuning.abilities(_g!)!.ceiling.round()}).',
+          'el suelo (techo: ${MountTuning.flyCeiling?.round() ?? 'ninguno'}).',
         );
-        _shot('05_en_el_techo');
+        _shot('05_arriba');
         _next(5);
       case 5:
         // Sin teclas: a su crucero.

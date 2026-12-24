@@ -103,21 +103,25 @@ void main() {
       expect(flying, isFalse);
     });
 
-    test('${sp.name}: crucero ${heavy ? 5.5 : 6} y techo suave '
-        '${heavy ? 45 : 60} u', () {
+    test('${sp.name}: sin techo, pasa los picos más altos (> 220 u) y '
+        'vuelve al crucero ${heavy ? 5.5 : 6}', () {
+      // §20.3 (el dueño, 2026-12-23): sube tan alto como el ave. Los picos
+      // llegan a 200 u (`PlanetConfig.maxElevation`). Prueba traída de
+      // heavy_flyer_test (61528a68).
+      expect(p.abilities.ceiling, birdAbilities.ceiling);
       final s = onGround(p, p.tuning.runSpeed);
       var top = 0.0;
-      // Aletea siempre, con la nariz un poco arriba, 90 s.
-      for (var i = 0; i < 120 * 90; i++) {
-        p.step(s, FlightInput(action: i % 60 < 2, pitch: 0.2), _dt);
+      for (var i = 0; i < 120 * 240 && top < 220; i++) {
+        p.step(
+          s,
+          FlightInput(action: i % 60 < 2, pitch: 0.6, boost: true),
+          _dt,
+        );
         top = math.max(top, altitude(p, s));
       }
-      final ceiling = p.abilities.ceiling;
-      expect(ceiling, heavy ? 45 : 60);
-      expect(top, greaterThan(ceiling - 8), reason: 'llega cerca del techo');
-      expect(top, lessThan(ceiling + 6), reason: 'no lo pasa de largo');
+      expect(top, greaterThan(220), reason: sp.name);
       // Sin teclas, vuelve a su crucero.
-      for (var i = 0; i < 120 * 20; i++) {
+      for (var i = 0; i < 120 * 40; i++) {
         p.step(s, const FlightInput(), _dt);
       }
       expect(s.speed, closeTo(p.tuning.cruiseSpeed, 0.6));

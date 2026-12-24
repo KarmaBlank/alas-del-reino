@@ -3469,7 +3469,9 @@ criatura, con las alas que ya tiene.
 - **Despega desde el suelo**: Espacio en el aire después de un salto
   (o Espacio dos veces). Corriendo despega con la rapidez que llevaba.
 - **En el aire**: aleteo con Espacio sin cargas (como el ave), picada,
-  techo suave y Shift de impulso (estamina, §4.2 de `loop_criaturas`
+  **sin techo** (sube tan alto como el ave, decisión del dueño del
+  2026-12-23; el diseño aprobado decía 60 u y 45 la pesada) y Shift de
+  impulso (estamina, §4.2 de `loop_criaturas`
   sin cambios: sin estamina vuela normal, sin boost).
 - **Aterriza** al tocar el suelo; si llega rápida, frena corriendo (sin
   daño). Sobre el agua vuela sin problema; si la toca, rigen las
@@ -3484,7 +3486,9 @@ criatura, con las alas que ya tiene.
 | Tope con impulso | 22 × rapidez | 22 × 0,85 × rapidez (14–18,7) | 22 × 0,75 × rapidez |
 | Aleteo | 3,5 | 3,0 | 2,6 |
 | Hundimiento planeando (u/s) | 0,25 | 0,4 | 0,5 |
-| Techo suave sobre lo de debajo | sin techo | 60 u | 45 u |
+| Techo | sin techo | sin techo (`MountTuning.flyCeiling` = null) | sin techo |
+| Giro en el aire (rad/s) | el del ave | 1 / √tamaño (0,63–1,1) | más abierto (≤ 0,75) |
+| Despegue | — | al galope, el primer aletazo rinde con la carrera | igual, con aleteo 2,6: le cuesta más |
 | Vuelta al planeta (§4.6), medida con la estamina | 56 min (un ave de tamaño 0,9) | 74 min la mejor / 97 min la peor | 109 min la peor |
 
 La rapidez es la de la estrella de Rapidez (`MountTuning._rapidity`,
@@ -3652,7 +3656,7 @@ Para el Códice clásico (`codex_phase10.dart`), con las mismas reglas:
   - remontar con la barra llena sube ~7 u.
 - `mount_fly_test.dart`:
   - despega desde el llano con salto + Espacio;
-  - llega al crucero y al techo de 60 u (45 la pesada);
+  - sin techo: pasa los picos más altos (> 220 u) y vuelve al crucero;
   - aterriza sin daño;
   - la vuelta al planeta da los tiempos de §20.3.
 - `codex_ride_label_test.dart`: el texto de cada combinación.
@@ -3701,13 +3705,14 @@ para la etapa D; aquí se usan las alas de hoy.
   baja planeando sola (`_glideDown`). Volando no se cambia de montura.
 - **Pruebas** (`mount_fly_test.dart`, 15 voladoras de 3 planetas):
   - al galope despega; parada, un aletazo no basta;
-  - aleteando llega cerca del techo (60 u, o 45 la pesada) sin pasarlo de
-    largo;
-  - sin teclas vuelve al crucero;
+  - sin techo: aleteando con Shift pasa los 220 u (los picos llegan a
+    200, `PlanetConfig.maxElevation`; prueba traída de heavy_flyer_test,
+    61528a68) y sin teclas vuelve al crucero;
   - con Shift va al tope y no lo pasa;
   - aterriza y sigue corriendo a lo más a su galope.
 - **Vuelta al planeta**, medida con la estamina (`MountStamina`, Shift
-  siempre apretado): la mejor (5★) a 17,6 u/s, 74 min; la peor (1★) a
+  siempre apretado, volando bajo 40 u: no depende del techo y no cambió
+  con «sin techo»): la mejor (5★) a 17,6 u/s, 74 min; la peor (1★) a
   13,5 u/s, 97 min; la pesada peor a 12,0 u/s, 109 min. Un ave, 23,5
   u/s, 56 min.
 - **Fotos**: `--foto-vuelo <carpeta>` con `--prueba --codice planeta
@@ -3715,7 +3720,8 @@ para la etapa D; aquí se usan las alas de hoy.
   solo en modo foto. Notas: `monturas_vuelo/B_60fps` y `B_25fps`.
 - **Medido en el juego** (release, Tuvuhur #95, tamaño 1,36):
   - despega a los 0,03 s de aletear al galope (13,5 u/s);
-  - aleteando 45 s llega a 60,0 u (techo 60);
+  - aleteando 45 s llega a 60,0 u (todavía con el techo de 60, antes de
+    «sin techo»);
   - crucero 5,99 u/s; tope con Shift 16,4 u/s (lo de §20.3);
   - aterriza en 6,9 s picando y sigue corriendo a 12,5 u/s;
   - 58,9 FPS de promedio (el 5 % peor, 52,6). Volar no agrega dibujo:
