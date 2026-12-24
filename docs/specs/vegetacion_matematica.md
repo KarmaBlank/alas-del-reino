@@ -1223,6 +1223,10 @@ tarjetas junto al abedul de bolas: «¿no íbamos a unificar el estilo?».
   bosque (`--medir --toma-bosque`) y las fotos lado a lado (cerca, media
   distancia, lejos, de noche, y la tala de las cinco).
 
+**Color del pino (2026-12-24).** Al sol del juego las placas salían más claras
+que en el render aislado con el que se aprobó el pino oscuro. El color base baja
+a cerca de la mitad: oscuro (0,028, 0,09, 0,05), claro (0,085, 0,215, 0,095).
+
 ## 4. Presupuesto y parámetros por calidad — Borrador
 
 **Piso del dueño:** GTX 1060, 8 GB, 1080p, calidad **Media**, 60 FPS. La

@@ -1541,7 +1541,9 @@ class _Grower {
     final b = MeshBuilder();
     final upY = Vector3(0, 1, 0);
     final h = s.height;
-    final dark = Vector3(0.04, 0.13, 0.07), light = Vector3(0.17, 0.4, 0.16);
+    // Verde hondo (el dueño pidió el pino oscuro): el sol del juego aclara
+    // mucho más que el render aislado con el que se eligió el color.
+    final dark = Vector3(0.028, 0.09, 0.05), light = Vector3(0.085, 0.215, 0.095);
     final center = s.crownCenter, radii = s.crownRadii;
 
     // Una placa de [len] × [wide] × [thick] (medios) centrada en [at], con
