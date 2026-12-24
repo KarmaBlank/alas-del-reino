@@ -77,9 +77,12 @@ class GrassTileManager {
   bool get busy => _pending != null;
 
   /// Revisa alrededor de [player] ([on] = false: quita todo). Una a la vez.
-  Future<GrassTileChanges> check(Vector3 player, {required bool on}) {
+  /// [scale]: la distancia de dibujado (`rendimiento.md` §9.8, etapa C):
+  /// los anillos llegan [scale] veces más lejos.
+  Future<GrassTileChanges> check(Vector3 player,
+      {required bool on, double scale = 1}) {
     final done = _pending = Completer<GrassTileChanges>();
-    _port.send((x: player.x, y: player.y, z: player.z, on: on));
+    _port.send((x: player.x, y: player.y, z: player.z, on: on, scale: scale));
     return done.future;
   }
 
@@ -90,7 +93,7 @@ class GrassTileManager {
 }
 
 typedef _Start = ({PlanetConfig config, SendPort reply});
-typedef _Request = ({double x, double y, double z, bool on});
+typedef _Request = ({double x, double y, double z, bool on, double scale});
 
 class _Reply {
   const _Reply(this.removed, this.added, this.rings, this.fresh, this.data);
@@ -135,12 +138,12 @@ void _main(_Start start) {
     if (r.on) {
       final around = grid.around(
         Vector3(r.x, r.y, r.z),
-        grassTileRings.far + grassTileRings.margin,
+        (grassTileRings.far + grassTileRings.margin) * r.scale,
       );
       for (final t in around) {
         if (empty.contains(t.id)) continue;
         final current = placed[t.id] ?? -1;
-        final ring = grassTileRings.ringFor(t.distance, current);
+        final ring = grassTileRings.ringFor(t.distance / r.scale, current);
         if (ring >= 0) seen.add(t.id);
         if (ring == current) continue;
         if (current >= 0) {

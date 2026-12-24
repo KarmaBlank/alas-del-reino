@@ -1255,3 +1255,151 @@ tiene caja, y las ramas sin caja (las criaturas y las casas de aldea)
 se dibujan casi siempre cerca. El costo está repartido entre muchas
 ramas cercanas, no en las lejanas.
 
+### 9.8 Vegetación cercana y pasto: dónde se va el costo (Aprobado por el dueño, 2026-12-21: pidió la vegetación y el pasto, y la distancia de dibujado tipo Minecraft)
+
+**Meta.** Más margen en una GTX 1060 sin cambiar cómo se ve. El pino y
+los arbustos actuales no cambian de forma ni de look.
+
+**Método:**
+
+- `ALAS_DESGLOSE=1` en la prueba de rendimiento. Cada 30 s se captura
+  el grafo de render (`Scene.captureRenderGraph`, sin imágenes) y se
+  anota en `desglose.txt`:
+  - el CPU de cada pase;
+  - por rama, los draws y triángulos de color, sombra y profundidad
+    previa;
+  - los 12 draws más grandes.
+- En cada fase quieta, la vegetación (`scenery`) y el pasto
+  (`grass-v2`) se esconden 6 s cada uno, entre tramos de base. Cada
+  tramo anota su hora en `tramos.txt`.
+- Mientras tanto, nvidia-smi anota el uso y el reloj de la GPU cada
+  250 ms. El costo de la GPU sale como en §5 (uso × cuadro ×
+  reloj/reloj máximo) y se pasa a una 1060 con `GpuModel`
+  (5070 → 1060: ×3,9).
+- Dos corridas, de 20 y 10 min, con release y vsync, en la máquina del
+  dueño (RTX 5070, Ryzen 5 5600).
+
+**Dónde se va el tiempo de la CPU del render** (8,3 ms por cuadro, más
+4,5 ms del tick):
+
+| Pase | CPU (ms) |
+|---|---|
+| ScenePass (color) | 3,6 |
+| DepthPrepass | 2,8 |
+| PlanarReflectionCapturePass (agua) | 1,5 |
+| ShadowPass | 1,4 |
+| Bloom y rayos de sol | 0,25 |
+
+En un Ryzen 5 2600 (1,47× más lento por núcleo, §5) el hilo de la UI
+pasa de los 16,7 ms. **En la máquina recomendada manda la CPU, no la
+GPU.**
+
+**Por rama, en un cuadro típico** (draws/triángulos):
+
+| Rama | Color (+ reflejo) | Sombra | Profundidad |
+|---|---|---|---|
+| Terreno | 63 / 4,1 M | — (estática) | 35 / 2,1 M |
+| Pasto | 6 / 2,3 M | — (ya sin sombra) | 3 / 1,2 M |
+| Vegetación (`scenery`) | 39 / 0,33 M | 37 / 0,10 M | 18 / 0,26 M |
+| Casas de aldea | 50 / 28 k | — | 50 / 28 k |
+| Criaturas | 28 / 54 k | 20 / 44 k | 28 / 54 k |
+
+- **El terreno:** cada parche de los dos niveles más finos tiene 135 k
+  triángulos (256 × 256 celdas). El siguiente tiene la mitad por lado
+  y los demás, un cuarto (§7.3). Todos tienen caja, así que
+  flutter_scene los recorta por la vista.
+- **El pasto:**
+  - ya no da sombra;
+  - se dibuja en el color, en la profundidad previa y en el reflejo del
+    agua (cada anillo aparece dos veces en el color);
+  - tres anillos con fundido: denso hasta 16 u, medio hasta 36 y ralo
+    hasta 52.
+
+**Lo que cuesta esconder cada rama** (6 tramos, contra la base de al
+lado):
+
+| Rama | GPU 5070 | GPU 1060 (estimada) | CPU del hilo de la UI |
+|---|---|---|---|
+| Vegetación | 0,67–0,88 ms (de 2,8–3,4) | ~2,6–3,4 ms | 1,3–1,7 ms |
+| Pasto | ~0 (ruido, ±0,4 ms) | ~0 | ~0 |
+
+**Lectura:**
+
+1. **El pasto casi no cuesta.** Sus 2,3 M de triángulos son vértices
+   baratos para la GPU. Donde no hay pasto se pinta el suelo igual, y
+   no tiene draws que pesen en la CPU. Recortarlo no rendiría.
+2. **La vegetación es lo caro de esta parte**, sobre todo en la CPU.
+   Son unos 94 draws instanciados, y cada uno recorre sus instancias
+   contra la vista en cada pase (color, profundidad, sombra y reflejo).
+   En la GPU es ~20 % del cuadro.
+3. **La profundidad previa** cuesta casi tanto en la CPU como el color.
+   El reflejo del agua cuesta 1,5 ms (en la prueba había un lago a la vista).
+
+**Las etapas candidatas** se proponen al orquestador antes de
+programarlas. Cada una se mide con A/B en la misma partida y fotos lado
+a lado.
+
+#### 9.8.1 Etapas A y B: medidas, sin objetivo
+
+- **A (recorte por instancia de la vegetación):** no hay de dónde
+  sacar.
+  - Son pocas instancias: rocas ~1700, matas ~900, bayas ~300 y
+    árboles 50–250.
+  - El costo es por draw: unos 17 µs de CPU, contando los 474 draws
+    del cuadro. La vegetación hace 66 draws (31 color, 22 sombra, 13
+    profundidad).
+  - Las sombras ya se recortan con el frustum de la luz, cascada por
+    cascada.
+- **B (sacar cosas de la profundidad previa):** cambia lo que se ve. Su
+  textura la leen las nubes a media resolución, los rayos de sol y el
+  SSAO.
+- **Para después (anotado):**
+  - Juntar parches vecinos del terreno del mismo nivel: ~60–70 draws
+    menos, ~1,1 ms. Toca el streaming, los fundidos y el picado, y
+    duplica la memoria del grupo.
+  - Juntar las criaturas (un draw por criatura y pase): ~0,7 ms. Pide
+    una textura de huesos compartida en flutter_scene.
+
+#### 9.8.2 Etapa C: la distancia de dibujado estira la vegetación y el pasto (2026-12-21)
+
+- **Pasto:** los anillos y el fundido del shader (`reach`) se
+  multiplican por la distancia (×0,7, ×1 o ×1,4). Las briznas se
+  siguen yendo antes del borde del anillo.
+- **Matas y piedras chicas:** el fundido de salida (`out_scale` en
+  `scenery.fmat`) se multiplica por la distancia. Con Larga llegan a
+  154 y 168 u, dentro de los parches cargados.
+- **Peñones e impostores lejanos:** solo se acercan (Corta). Con Larga
+  quedarían más allá de lo cargado.
+- **Sin cambio en ninguna opción:** el paso del árbol al impostor (80–92
+  u, medido con fotos) y los cambios de nivel de detalle.
+- **Media no cambia:** todos los factores valen exactamente 1,0 y
+  multiplicar por 1,0 es exacto. La foto no sirve de prueba: dos fotos
+  de Media a 6 s distan entre sí lo mismo que Corta de Larga, por el
+  viento del pasto y las nubes.
+- **Costo** (A/B en la misma partida, fuera de las fases quietas):
+
+  | Distancia | Render (ms) |
+  |---|---|
+  | Corta | 9,3 |
+  | Media | 9,7 |
+  | Larga | 10,7 |
+
+#### 9.8.3 Etapa A': espejos solo a la vista (2026-12-21), medida y descartada
+
+- **Qué hacía:** prendía el espejo del lago y el del mar solo si su agua
+  entraba en la vista del cuadro. Para el mar se usaban esferas de agua
+  armadas en el pool al recentrar el casquete.
+- **Hallazgo:** el pase del reflejo (1,3–2,5 ms) es el del mar; el del
+  lago no se prendió en ninguna corrida.
+- **Por qué no rinde:** en la costa hay mar dentro del horizonte en casi
+  todas las direcciones. Aunque una loma lo tape, entra en el frustum, y
+  el recorte por la vista no sabe de lomas. En la corrida A/B el espejo
+  quedó prendido el 100 % del tiempo con la etapa y sin ella (render
+  10,2 contra 10,5 ms: ruido). Tierra adentro ya se apagaba (§7.1).
+- **Resultado:** se descarta.
+
+**Total de §9.8 en Media:** la CPU del render (9,7–10,4 ms) y los draws
+(~440–475) quedan como estaban. De las etapas que no cambian la imagen,
+ninguna tuvo de dónde sacar. El margen para la máquina recomendada
+viene de la opción: con Corta el render baja ~0,4 ms. Lo próximo con
+más ahorro es juntar parches del terreno (§9.8.1, ~1,1 ms).
