@@ -44,6 +44,11 @@ class VueloPhoto {
   /// la primera que vuela del planeta (o la planeadora de [part]).
   static String? species;
 
+  /// `--parado` (§4.3.5): la de `--especie` (también de los planetas 7,
+  /// 42 y 1234) como compañera, parada y andando detrás del jinete, de
+  /// costado: para ver las rodillas. Fotos `r01`–`r04`.
+  static bool stand = false;
+
   static void start() {
     final d = on;
     if (d == null) return;
@@ -61,7 +66,12 @@ class VueloPhoto {
       final dt = now.difference(last).inMicroseconds / 1e6;
       last = now;
       final step = dt.clamp(0.0, 0.1);
-      if (!(glide ? run._tickGlide(step) : run._tick(step))) t.cancel();
+      final going = stand
+          ? run._tickStand(step)
+          : glide
+          ? run._tickGlide(step)
+          : run._tick(step);
+      if (!going) t.cancel();
     });
   }
 
@@ -79,8 +89,14 @@ class VueloPhoto {
   _Stat? _stat;
 
   /// Desde ahora, los cuadros cuentan en el tramo [name] (null: ninguno).
-  void _measure(String? name) =>
-      _stat = name == null ? null : _stats.putIfAbsent(name, _Stat.new);
+  void _measure(String? name) {
+    _stat = name == null ? null : _stats.putIfAbsent(name, _Stat.new);
+    _seatFrom = _clock + 1.5;
+  }
+
+  /// La silla se mide desde 1,5 s después de empezar el tramo: el paso de
+  /// uno a otro (despegar, aterrizar) no es cabeceo del aleteo.
+  double _seatFrom = 0;
 
   /// La cámara fija (si hay) y la medida de cada cuadro dibujado.
   void _hookFrames(WorldGame game, CreatureController cc) {
@@ -89,6 +105,8 @@ class VueloPhoto {
     _hook = (dt) {
       previous?.call(dt);
       if (_eye != null) {
+        // Al bajarte, el juego pasa a primera persona: atrás otra vez.
+        if (game.firstPersonAmount > 0.01) game.zoom(40);
         game.followOverride(_eye, (_look! - _eye!)..normalize(), 1);
       } else {
         game.followOverride(null, null, 0);
@@ -96,7 +114,7 @@ class VueloPhoto {
       final st = _stat;
       if (st == null) return;
       st.frame(dt);
-      if (cc.debugRidden == null || _g == null) return;
+      if (cc.debugRidden == null || _g == null || _clock < _seatFrom) return;
       final up = game.localState.rider.position.normalized();
       final shift = game.creatureSeatShift;
       st.seat(
@@ -572,6 +590,76 @@ class VueloPhoto {
     return true;
   }
 
+  bool _tickStand(double dt) {
+    _wait += dt;
+    final cc = CreatureController.live;
+    if (cc == null) return _waiting('sin controladores');
+    final game = cc.game;
+    if (!game.loadTimes.containsKey('shaders')) {
+      return _waiting('sombreadores sin cargar');
+    }
+    _clock += dt;
+    _hookFrames(game, cc);
+    final w = game.flightWorld;
+    final r = game.localState.rider;
+    final t = _clock - _at;
+    // La cámara de costado de la compañera, a la altura de las rodillas.
+    void sideOf(double out) {
+      final b = cc.debugCompanion;
+      if (b == null) return;
+      final p = b.saddleSpine;
+      final u = p.normalized();
+      final along = b.spine.point(0) - b.spine.point(b.spine.count - 1);
+      final f = (along - u * along.dot(u))..normalize();
+      final side = u.cross(f)..normalize();
+      final low = MountTuning.saddleHeight(_g!) * 0.5;
+      _eye = p + side * out - u * (low * 0.3);
+      _look = p - u * low;
+    }
+
+    switch (_phase) {
+      case 0:
+        if (_clock < 12) return true;
+        if (game.localState.mounted) return _waiting('montado en el ave');
+        _sp = _named((_) => true, seeds: const [7, 42, 1234]);
+        if (_sp == null) return _fail('Falta --especie.');
+        _g = CreatureGenome(_sp!, 1);
+        final flat = _flatSpot(w, r.position);
+        if (flat == null) return _fail('Sin llano a < 600 u.');
+        _spot = flat.$1;
+        _dir = flat.$2;
+        _stand(w, r, _spot!, _dir!);
+        _summon(cc);
+        _log(
+          'Compañera ${_sp!.name} (#${_sp!.number}), pata '
+          '${_g!.legLength.toStringAsFixed(2)} u, lomo '
+          '${_g!.spineLength.toStringAsFixed(2)} u.',
+        );
+        _next(1);
+      case 1:
+        if (t < 4) return true;
+        sideOf(6.5 * _g!.size);
+        if (t > 5) _shot('r01_parada_de_lado');
+        if (t < 6) return true;
+        _next(2);
+      case 2:
+        // El jinete anda (sin Shift) y ella lo sigue.
+        _drive(game, r, boost: false);
+        sideOf(6.5 * _g!.size);
+        if (t > 5) _shot('r02_andando_de_lado');
+        if (t > 5.6) _shot('r03_andando_de_lado_2');
+        if (t < 6.2) return true;
+        _drive(game, r, boost: false, stop: true);
+        _next(3);
+      case 3:
+        sideOf(6.5 * _g!.size);
+        if (t > 3) _shot('r04_parada_otra_vez');
+        if (t < 3.6) return true;
+        return _finish();
+    }
+    return true;
+  }
+
   /// Galope 3 s y aletazos hasta despegar. False si no despegó en 9 s.
   bool _takeOff(WorldGame game, FlightState r, double t, bool flap) {
     _drive(game, r, boost: true);
@@ -605,14 +693,18 @@ class VueloPhoto {
 
   /// La de `--especie` que cumpla [ok], por nombre o número (null: no
   /// se pidió o no hay).
-  SpeciesDef? _named(bool Function(SpeciesDef) ok) {
+  SpeciesDef? _named(
+    bool Function(SpeciesDef) ok, {
+    List<int> seeds = const [],
+  }) {
     final q = species;
     if (q == null) return null;
     final want = q.replaceAll('_', ' ').toLowerCase();
     final all = [
       ...PlanetCodex.active.species,
       ...PlanetCodex.active.legends.map((l) => l.species),
-      ...codexSpecies,
+      ...classicSpecies,
+      for (final seed in seeds) ...PlanetCodex.generate(seed).species,
     ];
     for (final s in all) {
       if (ok(s) && s.name.toLowerCase() == want) return s;

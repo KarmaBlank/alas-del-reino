@@ -1593,6 +1593,7 @@ class CreatureBody {
       ..addScaled(up, math.sin(_lookPitch))
       ..normalize();
     _breath += dt * (1.2 + 1.5 * tiredness);
+    _airSit += ((airborne ? 1.0 : 0.0) - _airSit) * (1 - math.exp(-3 * dt));
     if (genome.species.wings) _stepWings(dt);
     if (genome.species.glidePart != GlidePart.none) {
       // Membrana y vela (§20.4): abiertas planeando, plegadas en el suelo.
@@ -2657,6 +2658,13 @@ class CreatureBody {
 
   /// Cuánto planea con las alas abiertas (0–1, suave).
   double get glideAmount => _wingGlide;
+
+  /// Cuánto va por el aire (0–1, suave, `criaturas.md` §4.3.4): lo que se
+  /// endereza el jinete. No sigue a [glideAmount]: volando, «planea» se
+  /// prende y apaga entre aletazos y el jinete cabeceaba ~27° dos veces
+  /// por segundo; y las de membrana o vela no tienen alas que lo muevan.
+  double get airAmount => _airSit;
+  double _airSit = 0;
 
   /// Ancho de un ala (u), de la raíz a la punta. Las cuadrúpedas que
   /// planean o vuelan (§17.13) tienen alas que sostendrían su cuerpo: antes

@@ -3003,10 +3003,11 @@ class CreatureController {
       _seatFwd.dot(up),
       math.max(1e-6, fwdFlat.length),
     );
-    // Planeando, el lomo va a nivel y el cuello queda delante: agachado
+    // Por el aire, el lomo va a nivel y el cuello queda delante: agachado
     // como en el ave, el jinete se le metía adentro. Se sienta más
-    // derecho a medida que se abren las alas (§4.3.4).
-    if (b.airborne) game.creatureSeatPitch += glideSitUp * b.glideAmount;
+    // derecho a medida que sale al aire (§4.3.4).
+    // Volando, aleteando o no, igual (§4.3.4, `airAmount`).
+    game.creatureSeatPitch += glideSitUp * b.airAmount;
     final right = up.cross(_seatFwd)..normalize();
     game.creatureSeatBank = math.asin(_seatUp.dot(right).clamp(-1.0, 1.0));
     // El golpe montado se siente en la silla (§9.1).

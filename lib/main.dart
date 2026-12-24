@@ -381,6 +381,7 @@ Future<void> _main(List<String> args) async {
   if (vuelo >= 0 && vuelo + 1 < args.length) {
     VueloPhoto.on = args[vuelo + 1];
     VueloPhoto.glide = args.contains('--planeo');
+    VueloPhoto.stand = args.contains('--parado');
     final parte = args.indexOf('--parte');
     if (parte >= 0 && parte + 1 < args.length) {
       VueloPhoto.part = GlidePart.values.byName(args[parte + 1]);
