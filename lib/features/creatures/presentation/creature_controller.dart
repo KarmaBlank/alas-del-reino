@@ -2239,6 +2239,12 @@ class CreatureController {
     if (c != null && !c.leaving && !_riding) _mount(c);
   }
 
+  /// Solo con `--prueba` (`--foto-vuelo`): te bajas, como con E montado
+  /// (en el aire, ella baja sola, §20.3).
+  void debugDismount() {
+    if (_riding) _dismount();
+  }
+
   /// De [me] al borde del cuerpo de [l], en 3D (§6.1.1).
   double _gapTo(_Live l, vm.Vector3 me) =>
       TrustRules.bodyGap(l.body.spine.pos, l.body.spine.radii, me);

@@ -385,6 +385,10 @@ Future<void> _main(List<String> args) async {
     if (parte >= 0 && parte + 1 < args.length) {
       VueloPhoto.part = GlidePart.values.byName(args[parte + 1]);
     }
+    final especie = args.indexOf('--especie');
+    if (especie >= 0 && especie + 1 < args.length) {
+      VueloPhoto.species = args[especie + 1];
+    }
     TestMode.on = true;
     VueloPhoto.start();
   }

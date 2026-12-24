@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../../core/perf/sub_laps.dart';
 import '../../flight/domain/flight_input.dart';
 import '../../flight/domain/flight_state.dart';
 import '../../flight/domain/flight_world.dart';
@@ -15,12 +16,14 @@ import '../domain/mount_tuning.dart';
 import '../domain/planet_codex.dart';
 import 'creature_controller.dart';
 
-/// `--foto-vuelo <carpeta>` (`criaturas.md` §20.3), con `--prueba` y
-/// `--codice planeta`: en un llano, monta la primera montura del planeta
-/// que vuela con jinete, galopa, despega a aletazos, sube alto, va a
-/// su crucero, prueba el impulso con Shift y aterriza. Cada vista va a
-/// `estado.txt` (la captura la saca el script con PrintWindow) y lo medido
-/// a `medidas.txt`.
+/// `--foto-vuelo <carpeta>` (`criaturas.md` §20.3, §20.9.6), con
+/// `--prueba`: en un llano, monta una montura que vuela con jinete (la
+/// primera del planeta, o la de `--especie`), galopa, despega a aletazos,
+/// aletea, planea sin teclas, frena con W, pica con S, aterriza, vuelve a
+/// despegar y te bajas en el aire. Cada vista va a `estado.txt` (la
+/// captura la saca el script con PrintWindow) y lo medido a `medidas.txt`:
+/// al final, una tabla por tramo con el costo del cuadro y la silla (si
+/// el jinete se hunde o cabecea al aletear).
 class VueloPhoto {
   VueloPhoto._(this.dir);
 
@@ -29,18 +32,29 @@ class VueloPhoto {
   /// Carpeta de las fotos (null: apagado). La pone `main.dart`.
   static String? on;
 
-  /// `--planeo` (§20.4): en vez de la voladora, la planeadora de la
-  /// pradera junto a una corriente térmica: planea, gira en la columna y
-  /// sube, cierra y abre las alas, remonta con Shift y aterriza.
+  /// `--planeo` (§20.4): en vez de la voladora, una planeadora junto a una
+  /// corriente térmica: planea, gira en la columna, frena, pica, cierra y
+  /// abre las alas, remonta con Shift, aterriza y te bajas en el aire.
   static bool glide = false;
 
   /// `--parte <membrane|ribSail|shortWings>`: qué planeadora (§20.4).
   static GlidePart part = GlidePart.shortWings;
 
+  /// `--especie <nombre|número>` (con `_` por espacio): cuál montar. Null:
+  /// la primera que vuela del planeta (o la planeadora de [part]).
+  static String? species;
+
   static void start() {
     final d = on;
     if (d == null) return;
     final run = VueloPhoto._(d);
+    // El costo de las criaturas propias (la montura) en cada cuadro.
+    final previous = SubLaps.sink;
+    SubLaps.sink = (name, ms) {
+      previous?.call(name, ms);
+      if (name == 'criaturas:propias') run._stat?.mount += ms;
+      if (name.startsWith('criaturas:')) run._stat?.creatures += ms;
+    };
     var last = DateTime.now();
     Timer.periodic(const Duration(milliseconds: 16), (t) {
       final now = DateTime.now();
@@ -58,7 +72,42 @@ class VueloPhoto {
   SpeciesDef? _sp;
   CreatureGenome? _g;
   final _fps = <double>[];
-  double _top = 0, _ground = 0, _maxSpeed = 0, _sum = 0, _n = 0;
+  double _top = 0, _maxSpeed = 0, _minSpeed = 0, _sum = 0, _n = 0, _v0 = 0;
+
+  /// Tramos medidos, en orden.
+  final _stats = <String, _Stat>{};
+  _Stat? _stat;
+
+  /// Desde ahora, los cuadros cuentan en el tramo [name] (null: ninguno).
+  void _measure(String? name) =>
+      _stat = name == null ? null : _stats.putIfAbsent(name, _Stat.new);
+
+  /// La cámara fija (si hay) y la medida de cada cuadro dibujado.
+  void _hookFrames(WorldGame game, CreatureController cc) {
+    if (_hook != null && identical(game.onBuildFrame, _hook)) return;
+    final previous = game.onBuildFrame;
+    _hook = (dt) {
+      previous?.call(dt);
+      if (_eye != null) {
+        game.followOverride(_eye, (_look! - _eye!)..normalize(), 1);
+      } else {
+        game.followOverride(null, null, 0);
+      }
+      final st = _stat;
+      if (st == null) return;
+      st.frame(dt);
+      if (cc.debugRidden == null || _g == null) return;
+      final up = game.localState.rider.position.normalized();
+      final shift = game.creatureSeatShift;
+      st.seat(
+        shift.dot(up),
+        game.creatureSeatPitch,
+        dt,
+        shift.length >= 0.6 * _g!.size - 1e-4,
+      );
+    };
+    game.onBuildFrame = _hook;
+  }
 
   bool _tick(double dt) {
     _wait += dt;
@@ -69,18 +118,7 @@ class VueloPhoto {
       return _waiting('sombreadores sin cargar');
     }
     _clock += dt;
-    if (_hook == null || !identical(game.onBuildFrame, _hook)) {
-      final previous = game.onBuildFrame;
-      _hook = (dt) {
-        previous?.call(dt);
-        if (_eye != null) {
-          game.followOverride(_eye, (_look! - _eye!)..normalize(), 1);
-        } else {
-          game.followOverride(null, null, 0);
-        }
-      };
-      game.onBuildFrame = _hook;
-    }
+    _hookFrames(game, cc);
     final w = game.flightWorld;
     final r = game.localState.rider;
     final t = _clock - _at;
@@ -91,6 +129,7 @@ class VueloPhoto {
     final flap = (t * 2) % 1 < 0.12;
     switch (_phase) {
       case 0:
+        if (_clock > 8) _measure('sin montura');
         if (_clock < 12) return true;
         if (game.localState.mounted) return _waiting('montado en el ave');
         if (game.firstPersonAmount > 0.01) {
@@ -102,23 +141,21 @@ class VueloPhoto {
           ...PlanetCodex.active.legends.map((l) => l.species),
         ];
         final fly = all.where(MountTuning.flies).toList();
-        if (fly.isEmpty) return _fail('Ninguna vuela (¿--codice planeta?).');
-        _sp = fly.first;
+        _sp = _named(MountTuning.flies) ?? (fly.isEmpty ? null : fly.first);
+        if (_sp == null) return _fail('Ninguna vuela (¿--codice planeta?).');
         _g = CreatureGenome(_sp!, 3);
         final flat = _flatSpot(w, r.position);
         if (flat == null) return _fail('Sin llano a < 600 u.');
         _spot = flat.$1;
         _dir = flat.$2;
         _stand(w, r, _spot!, _dir!);
-        final party = cc.party.party;
-        if (party.length >= CompanionParty.size) party.removeLast();
-        cc.party.add(Companion(genome: _g!, name: _sp!.name));
-        cc.debugSummon(party.length - 1);
+        _summon(cc);
         _log(
           'Monta ${_sp!.name} (#${_sp!.number}), tamaño '
           '${_g!.size.toStringAsFixed(2)}, pesada '
           '${MountTuning.heavyFlyer(_g!)}, ${_sp!.ways.label}.',
         );
+        _measure(null);
         _next(1);
       case 1:
         if (t < 3) return true;
@@ -127,6 +164,7 @@ class VueloPhoto {
           if (t > 8) return _fail('No se pudo montar.');
           return true;
         }
+        _measure('montada quieta');
         _next(2);
       case 2:
         // Quieta, de lado: alas plegadas.
@@ -134,68 +172,98 @@ class VueloPhoto {
         if (t > 2) _shot('01_quieta_de_lado');
         if (t < 3) return true;
         _eye = null;
+        _measure('galope y despegue');
         _next(3);
       case 3:
         // Galope 3 s y despega a aletazos.
-        _drive(game, r, boost: true);
-        game.debugJump = t > 3 && flap;
-        if (!r.isGrounded && r.mode == MotionMode.airborne) {
-          _ground = t;
-          _log(
-            'Despegó a los ${(t - 3).toStringAsFixed(2)} s de aletear, a '
-            '${r.speed.toStringAsFixed(1)} u/s.',
-          );
+        if (!_takeOff(game, r, t, flap)) return _fail('No despegó.');
+        if (r.mode == MotionMode.airborne) {
+          _top = alt;
+          _measure('aletea');
           _next(4);
-        } else if (t > 12) {
-          return _fail('No despegó en 9 s de aletazos.');
         }
       case 4:
+        // Aletea subiendo 10 s: el jinete no se hunde ni cabecea.
         game
           ..debugJump = false
           ..debugWalk = null
           ..debugBoost = false
           ..debugAir = FlightInput(action: flap, pitch: 0.35);
-        if (t > 0.6) _shot('02_despega');
-        if (t > 1.2) {
-          _side(r, 6, 0.5);
-          _shot('03_despega_de_lado');
+        if (t > 1.2 && t < 3.5) {
+          _side(r, 5, 0.5);
+          if (t > 2.2) _shot('02_aletea_de_lado');
+        } else if (t >= 3.5 && t < 6) {
+          _behind(r, 6, 2);
+          if (t > 4.5) _shot('03_aletea_desde_atras');
+        } else {
+          _eye = null;
         }
-        if (t > 2.4) _eye = null;
-        _top = math.max(_top, alt);
-        if (t > 8) _shot('04_sube');
-        if (t < 45) return true;
+        if (t < 10) return true;
         _log(
-          'Sube aleteando 45 s: llega a ${_top.toStringAsFixed(1)} u sobre '
-          'el suelo (techo: ${MountTuning.flyCeiling?.round() ?? 'ninguno'}).',
+          'Aletea 10 s: sube ${(alt - _top).toStringAsFixed(1)} u (a '
+          '${alt.toStringAsFixed(1)} u), a ${r.speed.toStringAsFixed(1)} '
+          'u/s.',
         );
-        _shot('05_arriba');
+        _sum = _n = 0;
+        _measure('planea');
         _next(5);
       case 5:
-        // Sin teclas: a su crucero.
+        // Sin teclas: planea entre aletazos.
         game.debugAir = const FlightInput();
-        if (t > 8) {
-          _sum += r.speed;
+        if (t > 2) {
+          _sum += r.climb;
           _n++;
         }
-        if (t > 9) _shot('06_crucero');
-        if (t < 14) return true;
+        if (t > 2.5 && t < 5) {
+          _side(r, 5, 0.5);
+          if (t > 3.5) _shot('04_planea_de_lado');
+        } else {
+          _eye = null;
+        }
+        if (t < 8) return true;
         _log(
-          'Crucero: ${(_sum / math.max(1, _n)).toStringAsFixed(2)} u/s '
-          '(spec ${MountTuning.forGenome(_g!)!.cruiseSpeed}).',
+          'Planea 8 s sin teclas: ${(_sum / math.max(1, _n)).toStringAsFixed(2)} '
+          'u/s de subida, a ${r.speed.toStringAsFixed(1)} u/s.',
         );
+        _v0 = _minSpeed = r.speed;
+        _measure('frena (W)');
         _next(6);
       case 6:
-        game.debugAir = FlightInput(action: flap && alt < 40, boost: true);
-        _maxSpeed = math.max(_maxSpeed, r.speed);
-        if (t > 6) _shot('07_impulso');
-        if (t < 15) return true;
+        game.debugAir = const FlightInput(pitch: 1);
+        _minSpeed = math.min(_minSpeed, r.speed);
+        if (t > 1.5 && t < 3.5) {
+          _side(r, 5, 0.5);
+          if (t > 2.5) _shot('05_frena_W_de_lado');
+        } else {
+          _eye = null;
+        }
+        if (t < 4) return true;
         _log(
-          'Impulso 15 s con Shift: tope ${_maxSpeed.toStringAsFixed(1)} '
-          'u/s (spec ${MountTuning.forGenome(_g!)!.maxSpeed.toStringAsFixed(1)}).',
+          'Frena 4 s con W: de ${_v0.toStringAsFixed(1)} a '
+          '${_minSpeed.toStringAsFixed(1)} u/s.',
         );
+        _maxSpeed = r.speed;
+        _measure('pica (S)');
         _next(7);
       case 7:
-        // Pica y aterriza.
+        game.debugAir = const FlightInput(pitch: -1);
+        _maxSpeed = math.max(_maxSpeed, r.speed);
+        if (t > 1 && t < 3) {
+          _behind(r, 7, 2.5);
+          if (t > 1.8) _shot('06_pica_S_desde_atras');
+        } else {
+          _eye = null;
+        }
+        if (t < 4 && alt > 10) return true;
+        _log(
+          'Pica ${t.toStringAsFixed(1)} s con S: tope '
+          '${_maxSpeed.toStringAsFixed(1)} u/s (spec '
+          '${MountTuning.forGenome(_g!)!.maxSpeed.toStringAsFixed(1)}).',
+        );
+        _eye = null;
+        _measure('aterriza');
+        _next(8);
+      case 8:
         game.debugAir = const FlightInput(pitch: -0.6);
         if (r.isGrounded) {
           _log(
@@ -203,26 +271,64 @@ class VueloPhoto {
             '${r.speed.toStringAsFixed(1)} u/s.',
           );
           _side(r, 6, 1);
-          _next(8);
+          _measure('montada en el suelo');
+          _next(9);
         } else if (t > 60) {
           return _fail('No aterrizó en 60 s.');
         }
-      case 8:
+      case 9:
         game.debugAir = null;
         _drive(game, r, boost: false, stop: true);
-        if (t > 1.5) _shot('08_aterrizo');
+        if (t > 1.5) _shot('07_aterrizo');
         if (t < 2.5) return true;
-        final s = [..._fps]..sort();
-        final avg = _fps.isEmpty
-            ? 0
-            : _fps.reduce((a, b) => a + b) / _fps.length;
+        _eye = null;
+        _measure('despega otra vez');
+        _next(10);
+      case 10:
+        if (r.mode != MotionMode.airborne) {
+          if (!_takeOff(game, r, t, flap)) return _fail('No redespegó.');
+          return true;
+        }
+        game
+          ..debugJump = false
+          ..debugWalk = null
+          ..debugBoost = false
+          ..debugAir = FlightInput(action: flap, pitch: 0.35);
+        if (alt < 14 && t < 30) return true;
+        // Te bajas a ~14 u: la cámara queda fija de costado.
+        _fixedSide(r, 9, 2);
+        cc.debugDismount();
+        game.debugAir = null;
         _log(
-          'FPS: promedio ${avg.toStringAsFixed(1)}, el 5 % más bajo '
-          '${s.isEmpty ? 0 : s[s.length ~/ 20].toStringAsFixed(1)}. '
-          '(desde el despegue: ${_ground.toStringAsFixed(1)} s)',
+          'Te bajas en el aire a ${alt.toStringAsFixed(1)} u, a '
+          '${r.speed.toStringAsFixed(1)} u/s.',
         );
-        _write('estado.txt', 'fin');
-        return false;
+        _measure('desmontada');
+        _next(11);
+      case 11:
+        if (t > 0.7) _shot('08_desmonta_en_el_aire');
+        final b = cc.debugCompanion;
+        final landed = b != null && !b.airborne;
+        if (!landed && t < 40) return true;
+        if (b != null) {
+          final p = b.saddleSpine;
+          final u = p.normalized();
+          final f = (b.forward - u * b.forward.dot(u))..normalize();
+          final side = u.cross(f)..normalize();
+          _eye = p + side * 6 + u * 1.5;
+          _look = p;
+        }
+        _log(
+          landed
+              ? 'Ella bajó sola y se posó a los ${t.toStringAsFixed(1)} s.'
+              : 'Ella no se posó en 40 s.',
+        );
+        _measure(null);
+        _next(12);
+      case 12:
+        if (t > 0.6) _shot('09_baja_sola');
+        if (t < 1.2) return true;
+        return _finish();
     }
     return true;
   }
@@ -239,18 +345,7 @@ class VueloPhoto {
       return _waiting('sombreadores sin cargar');
     }
     _clock += dt;
-    if (_hook == null || !identical(game.onBuildFrame, _hook)) {
-      final previous = game.onBuildFrame;
-      _hook = (dt) {
-        previous?.call(dt);
-        if (_eye != null) {
-          game.followOverride(_eye, (_look! - _eye!)..normalize(), 1);
-        } else {
-          game.followOverride(null, null, 0);
-        }
-      };
-      game.onBuildFrame = _hook;
-    }
+    _hookFrames(game, cc);
     final w = game.flightWorld;
     final r = game.localState.rider;
     final t = _clock - _at;
@@ -262,6 +357,7 @@ class VueloPhoto {
         MountTuning.saddleHeight(_g ?? CreatureGenome(_glider(), 1));
     switch (_phase) {
       case 0:
+        if (_clock > 8) _measure('sin montura');
         if (_clock < 12) return true;
         if (game.localState.mounted) return _waiting('montado en el ave');
         if (game.firstPersonAmount > 0.01) {
@@ -281,10 +377,7 @@ class VueloPhoto {
         final ground = _axis! * w.surfaceRadius(_axis!) + tan * 16;
         _dir = (-tan).clone();
         _stand(w, r, ground, _dir!);
-        final party = cc.party.party;
-        if (party.length >= CompanionParty.size) party.removeLast();
-        cc.party.add(Companion(genome: _g!, name: _sp!.name));
-        cc.debugSummon(party.length - 1);
+        _summon(cc);
         _log(
           'Monta ${_sp!.name} (#${_sp!.number}), tamaño '
           '${_g!.size.toStringAsFixed(2)}, ${_sp!.glidePart.name}, '
@@ -293,6 +386,7 @@ class VueloPhoto {
           '${c.height.toStringAsFixed(0)} u, a '
           '${(me.angleTo(c.direction) * w.seaRadius).toStringAsFixed(0)} u.',
         );
+        _measure(null);
         _next(1);
       case 1:
         if (t < 3) return true;
@@ -301,28 +395,26 @@ class VueloPhoto {
           if (t > 8) return _fail('No se pudo montar.');
           return true;
         }
+        _measure('montada quieta');
         _next(2);
       case 2:
         _side(r, 5, 1.2);
         if (t > 2) _shot('p01_quieta_de_lado');
         if (t < 3) return true;
         // A 25 u, 16 u afuera de la columna, mirando hacia ella.
-        r
-          ..position = up * (r.position.length + 25)
-          ..mode = MotionMode.falling
-          ..hop = false
-          ..climb = 0
-          ..speed = MountTuning.glideSpeed(_g!);
+        _launch(r, up, 25);
         _a0 = 25;
+        _measure('planea');
         _next(3);
       case 3:
         game.debugAir = const FlightInput();
         if (t > 1.5) _maxSink = math.max(_maxSink, -r.climb);
-        if (t > 1.2) {
+        if (t > 1.2 && t < 2.4) {
           _side(r, 5, 0.6);
           _shot('p02_planea_de_lado');
+        } else {
+          _eye = null;
         }
-        if (t > 2.4) _eye = null;
         if (t > 3) _shot('p03_planea');
         final d = _flatDist(r.position, _axis!);
         if (d > 2.5 && t < 8) return true;
@@ -332,91 +424,221 @@ class VueloPhoto {
           '${r.speed.toStringAsFixed(1)} u/s.',
         );
         _a0 = alt;
+        _measure('térmica');
         _next(4);
       case 4:
         // Gira en la columna (A apretada, como el jugador).
         game.debugAir = const FlightInput(turn: 1);
-        if (t > 10) _shot('p04_gira_en_la_termica');
-        if (t > 11) {
+        if (t > 8) _shot('p04_gira_en_la_termica');
+        if (t > 9 && t < 10) {
           _behind(r, 9, 6);
           _shot('p05_termica_desde_atras');
+        } else if (t >= 10) {
+          _eye = null;
         }
-        if (t > 12) _eye = null;
-        if (t < 30) return true;
+        if (t < 18) return true;
         _log(
-          '30 s girando en la térmica: de ${_a0.toStringAsFixed(1)} a '
+          '18 s girando en la térmica: de ${_a0.toStringAsFixed(1)} a '
           '${alt.toStringAsFixed(1)} u sobre el suelo.',
         );
+        _v0 = _minSpeed = r.speed;
+        _maxSink = 0;
+        _measure('frena (W)');
         _next(5);
       case 5:
+        game.debugAir = const FlightInput(pitch: 1);
+        _minSpeed = math.min(_minSpeed, r.speed);
+        if (t > 1) _maxSink = math.max(_maxSink, -r.climb);
+        if (t > 1 && t < 2.5) {
+          _side(r, 5, 0.6);
+          if (t > 1.8) _shot('p06_frena_W_de_lado');
+        } else {
+          _eye = null;
+        }
+        if (t < 3) return true;
+        _log(
+          'Frena 3 s con W: de ${_v0.toStringAsFixed(1)} a '
+          '${_minSpeed.toStringAsFixed(1)} u/s, baja a lo más '
+          '${_maxSink.toStringAsFixed(2)} u/s.',
+        );
+        _maxSpeed = r.speed;
+        _maxSink = 0;
+        _measure('pica (S)');
+        _next(6);
+      case 6:
+        game.debugAir = const FlightInput(pitch: -1);
+        _maxSpeed = math.max(_maxSpeed, r.speed);
+        _maxSink = math.max(_maxSink, -r.climb);
+        if (t > 0.8 && t < 2.2) {
+          _behind(r, 7, 2.5);
+          if (t > 1.4) _shot('p07_pica_S_desde_atras');
+        } else {
+          _eye = null;
+        }
+        if (t < 3 && alt > 6) return true;
+        _log(
+          'Pica ${t.toStringAsFixed(1)} s con S: tope '
+          '${_maxSpeed.toStringAsFixed(1)} u/s, baja a '
+          '${_maxSink.toStringAsFixed(1)} u/s.',
+        );
+        _maxSink = 0;
+        _measure('alas cerradas');
+        _next(7);
+      case 7:
         // Espacio cierra las alas; 1,5 s después, otra vez las abre.
         game.debugAir = FlightInput(action: t < 0.1 || (t > 1.5 && t < 1.6));
         if (t > 0.8 && t < 1.4) {
           _maxSink = math.max(_maxSink, -r.climb);
-          _shot('p06_alas_cerradas');
+          _shot('p08_alas_cerradas');
         }
-        if (t < 4) return true;
+        if (t < 3 && alt > 2) return true;
         _log(
           'Con Espacio cierra las alas (cae a ${_maxSink.toStringAsFixed(1)} '
           'u/s) y las vuelve a abrir: ahora ${(-r.climb).toStringAsFixed(2)} '
           'u/s, cerradas ${r.wingsShut}.',
         );
         _a0 = alt;
-        _next(6);
-      case 6:
+        _measure('remonta');
+        _next(8);
+      case 8:
         game.debugAir = const FlightInput(boost: true);
-        if (t > 2) _shot('p07_remonta');
-        if (t < 4) return true;
+        if (t > 2) _shot('p09_remonta');
+        if (t < 3 && !r.isGrounded) return true;
         _log(
-          'Remonta 4 s con Shift: ${(alt - _a0).toStringAsFixed(1)} u '
-          '(estamina ${game.mountStamina.value.toStringAsFixed(0)}).',
+          'Remonta ${t.toStringAsFixed(1)} s con Shift: '
+          '${(alt - _a0).toStringAsFixed(1)} u (estamina '
+          '${game.mountStamina.value.toStringAsFixed(0)}).',
         );
-        _next(7);
-      case 7:
+        _measure('aterriza');
+        _next(9);
+      case 9:
         game.debugAir = const FlightInput(pitch: -1);
-        if (t > 2) _shot('p08_pica');
         if (r.isGrounded) {
           _log(
-            'Aterrizó picando en ${t.toStringAsFixed(1)} s, a '
+            'Aterrizó en ${t.toStringAsFixed(1)} s, a '
             '${r.speed.toStringAsFixed(1)} u/s, golpe ${r.impact.toStringAsFixed(1)}.',
           );
           _side(r, 6, 1);
-          _next(8);
+          _measure('montada en el suelo');
+          _next(10);
         } else if (t > 60) {
           return _fail('No aterrizó en 60 s.');
         }
-      case 8:
+      case 10:
         game.debugAir = null;
-        if (t > 1.5) _shot('p09_aterrizo');
+        if (t > 1.5) _shot('p10_aterrizo');
         if (t < 2.5) return true;
-        final s = [..._fps]..sort();
-        final avg = _fps.isEmpty
-            ? 0
-            : _fps.reduce((a, b) => a + b) / _fps.length;
+        _eye = null;
+        _launch(r, r.position.normalized(), 16);
+        _measure('planea otra vez');
+        _next(11);
+      case 11:
+        game.debugAir = const FlightInput();
+        if (t < 2) return true;
+        _fixedSide(r, 9, 2);
+        cc.debugDismount();
+        game.debugAir = null;
         _log(
-          'FPS: promedio ${avg.toStringAsFixed(1)}, el 5 % más bajo '
-          '${s.isEmpty ? 0 : s[s.length ~/ 20].toStringAsFixed(1)}.',
+          'Te bajas en el aire a ${alt.toStringAsFixed(1)} u, a '
+          '${r.speed.toStringAsFixed(1)} u/s.',
         );
-        _write('estado.txt', 'fin');
-        return false;
+        _measure('desmontada');
+        _next(12);
+      case 12:
+        if (t > 0.7) _shot('p11_desmonta_en_el_aire');
+        final b = cc.debugCompanion;
+        final landed = b != null && !b.airborne;
+        if (!landed && t < 40) return true;
+        if (b != null) {
+          final p = b.saddleSpine;
+          final u = p.normalized();
+          final f = (b.forward - u * b.forward.dot(u))..normalize();
+          final side = u.cross(f)..normalize();
+          _eye = p + side * 6 + u * 1.5;
+          _look = p;
+        }
+        _log(
+          landed
+              ? 'Ella bajó sola y se posó a los ${t.toStringAsFixed(1)} s.'
+              : 'Ella no se posó en 40 s.',
+        );
+        _measure(null);
+        _next(13);
+      case 13:
+        if (t > 0.6) _shot('p12_baja_sola');
+        if (t < 1.2) return true;
+        return _finish();
     }
     return true;
   }
 
-  /// La planeadora con la parte de [part] (alas cortas: la de la pradera,
-  /// que siempre hay).
-  SpeciesDef _glider() {
-    final all = PlanetCodex.active.species;
-    return all.firstWhere(
-      (s) =>
-          s.airStyle == AirStyle.glide &&
-          s.glidePart == part &&
-          (part != GlidePart.shortWings || s.habitats.contains(Habitat.meadow)),
-      orElse: () => all.firstWhere(
-        (s) => s.airStyle == AirStyle.glide && s.glidePart == part,
-        orElse: () => all.firstWhere((s) => s.airStyle == AirStyle.glide),
-      ),
+  /// Galope 3 s y aletazos hasta despegar. False si no despegó en 9 s.
+  bool _takeOff(WorldGame game, FlightState r, double t, bool flap) {
+    _drive(game, r, boost: true);
+    game.debugJump = t > 3 && flap;
+    if (!r.isGrounded && r.mode == MotionMode.airborne) {
+      _log(
+        'Despegó a los ${(t - 3).toStringAsFixed(2)} s de aletear, a '
+        '${r.speed.toStringAsFixed(1)} u/s.',
+      );
+      return true;
+    }
+    return t <= 12;
+  }
+
+  /// La planeadora, montada, a [height] u sobre donde está, planeando.
+  void _launch(FlightState r, vm.Vector3 up, double height) {
+    r
+      ..position = up * (r.position.length + height)
+      ..mode = MotionMode.falling
+      ..hop = false
+      ..climb = 0
+      ..speed = MountTuning.glideSpeed(_g!);
+  }
+
+  void _summon(CreatureController cc) {
+    final party = cc.party.party;
+    if (party.length >= CompanionParty.size) party.removeLast();
+    cc.party.add(Companion(genome: _g!, name: _sp!.name));
+    cc.debugSummon(party.length - 1);
+  }
+
+  /// La de `--especie` que cumpla [ok], por nombre o número (null: no
+  /// se pidió o no hay).
+  SpeciesDef? _named(bool Function(SpeciesDef) ok) {
+    final q = species;
+    if (q == null) return null;
+    final want = q.replaceAll('_', ' ').toLowerCase();
+    final all = [
+      ...PlanetCodex.active.species,
+      ...PlanetCodex.active.legends.map((l) => l.species),
+      ...codexSpecies,
+    ];
+    for (final s in all) {
+      if (ok(s) && s.name.toLowerCase() == want) return s;
+    }
+    for (final s in all) {
+      if (ok(s) && '${s.number}' == want) return s;
+    }
+    _log('No hay «$q» que sirva: va la de siempre.');
+    return null;
+  }
+
+  /// La tabla de tramos y los FPS; cierra la corrida.
+  bool _finish() {
+    final s = [..._fps]..sort();
+    final avg = _fps.isEmpty ? 0 : _fps.reduce((a, b) => a + b) / _fps.length;
+    _log(
+      'FPS: promedio ${avg.toStringAsFixed(1)}, el 5 % más bajo '
+      '${s.isEmpty ? 0 : s[s.length ~/ 20].toStringAsFixed(1)}.',
     );
+    _log('');
+    _log(_Stat.header);
+    for (final e in _stats.entries) {
+      _log(e.value.line(e.key));
+    }
+    _write('estado.txt', 'fin');
+    return false;
   }
 
   static double _flatDist(vm.Vector3 p, vm.Vector3 axis) =>
@@ -435,6 +657,16 @@ class VueloPhoto {
     final side = up.cross(f)..normalize();
     _eye = r.position + side * out - f * 1.5 + up * high;
     _look = r.position - up * 0.3;
+  }
+
+  /// Cámara quieta de costado, un poco adelante, mirando hacia abajo:
+  /// para ver al jinete caer y a la montura bajar sola.
+  void _fixedSide(FlightState r, double out, double high) {
+    final up = r.position.normalized();
+    final f = (r.forward - up * r.forward.dot(up))..normalize();
+    final side = up.cross(f)..normalize();
+    _eye = r.position + side * out + f * 4 + up * high;
+    _look = r.position + f * 4 - up * 4;
   }
 
   void _drive(
@@ -464,6 +696,24 @@ class VueloPhoto {
       ..speed = 0
       ..mode = MotionMode.grounded
       ..inWater = false;
+  }
+
+  /// La planeadora con la parte de [part] (alas cortas: la de la pradera,
+  /// que siempre hay), o la de `--especie`.
+  SpeciesDef _glider() {
+    final named = _named((s) => s.airStyle == AirStyle.glide);
+    if (named != null) return named;
+    final all = PlanetCodex.active.species;
+    return all.firstWhere(
+      (s) =>
+          s.airStyle == AirStyle.glide &&
+          s.glidePart == part &&
+          (part != GlidePart.shortWings || s.habitats.contains(Habitat.meadow)),
+      orElse: () => all.firstWhere(
+        (s) => s.airStyle == AirStyle.glide && s.glidePart == part,
+        orElse: () => all.firstWhere((s) => s.airStyle == AirStyle.glide),
+      ),
+    );
   }
 
   /// Un llano cerca de [from]: 120 u por delante sin agua y la tierra a
@@ -537,5 +787,54 @@ class VueloPhoto {
     } on FileSystemException {
       // Sin carpeta.
     }
+  }
+}
+
+/// Lo medido en un tramo: el cuadro (ms), las criaturas y la montura
+/// (`SubLaps`, ms por cuadro) y la silla: cuánto sube y baja el asiento
+/// del jinete respecto de su base, su cabeceo y cuántos cuadros se
+/// recortó (el jinete no alcanzó la silla: se hunde o flota).
+class _Stat {
+  final _ms = <double>[];
+  double creatures = 0, mount = 0;
+  double _vLo = double.infinity, _vHi = -double.infinity;
+  double _pLo = double.infinity, _pHi = -double.infinity, _pRate = 0;
+  double? _lastP;
+  int _seatN = 0, _clamped = 0;
+
+  void frame(double dt) => _ms.add(dt * 1000);
+
+  void seat(double v, double pitch, double dt, bool clamped) {
+    _seatN++;
+    if (clamped) _clamped++;
+    _vLo = math.min(_vLo, v);
+    _vHi = math.max(_vHi, v);
+    _pLo = math.min(_pLo, pitch);
+    _pHi = math.max(_pHi, pitch);
+    final last = _lastP;
+    if (last != null && dt > 0) {
+      _pRate = math.max(_pRate, (pitch - last).abs() / dt);
+    }
+    _lastP = pitch;
+  }
+
+  static const header =
+      'tramo | cuadros | ms prom | ms p95 | criaturas ms | montura ms | '
+      'silla sube/baja (u) | cabeceo (°) | cabeceo máx (°/s) | recortes';
+
+  String line(String name) {
+    final n = _ms.length;
+    if (n == 0) return '$name | 0';
+    final s = [..._ms]..sort();
+    final avg = _ms.reduce((a, b) => a + b) / n;
+    String f(double x, [int d = 2]) => x.toStringAsFixed(d);
+    const deg = 180 / math.pi;
+    final seat = _seatN == 0
+        ? '- | - | - | -'
+        : '${f(_vLo)}..${f(_vHi)} (${f(_vHi - _vLo)}) | '
+              '${f(_pLo * deg, 1)}..${f(_pHi * deg, 1)} | '
+              '${f(_pRate * deg, 0)} | $_clamped de $_seatN';
+    return '$name | $n | ${f(avg)} | ${f(s[(n * 0.95).floor().clamp(0, n - 1)])} | '
+        '${f(creatures / n, 3)} | ${f(mount / n, 3)} | $seat';
   }
 }

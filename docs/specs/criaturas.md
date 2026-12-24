@@ -3891,6 +3891,34 @@ montura, paso fijo). La rama y wl-monturas quedan sin borrar.
   shortWings`. **Falta**: verlas en el juego y el costo en el juego
   (release, la GPU).
 
+### 20.9.6 Guion de fotos y medida de B, C y D (2026-12-24)
+
+`--foto-vuelo <carpeta>` (`VueloPhoto`) hace el recorrido entero y
+deja una tabla por tramo en `medidas.txt`:
+
+- **Voladora**: quieta, galope y despegue a aletazos, aletea 10 s,
+  planea 8 s sin teclas, frena 4 s con W, pica con S, aterriza, vuelve a
+  despegar y **te bajas en el aire** a ~14 u (cámara fija de costado);
+  ella baja sola hasta posarse. Fotos `01`–`09`.
+- **Planeadora** (`--planeo --parte …`): quieta, lanzada a 25 u, planea
+  a la térmica, gira 18 s en ella, frena con W, pica con S, cierra y abre
+  las alas, remonta con Shift, aterriza, relanzada a 16 u y te bajas en
+  el aire. Fotos `p01`–`p12`.
+- `--especie <nombre|número>` (`_` por espacio) elige la montura, también
+  del Códice clásico (Caballo alado, Grifo).
+- **Por tramo** (cada cuadro dibujado): cuadros, ms del cuadro (promedio
+  y p95), ms de las criaturas y de la montura (`SubLaps`
+  `criaturas:propias`) y la **silla**: cuánto sube y baja el asiento
+  respecto de la base del jinete, su cabeceo (rango y giro máximo en °/s)
+  y los cuadros recortados (el asiento queda a más de 0,6 × tamaño: el
+  jinete se hunde o flota). «Sin montura» y «montada quieta» son la
+  base para el antes/después en el juego.
+- El guion de la PC (`guion_vuelo.ps1`, en la carpeta de notas
+  `monturas_vuelo/`) corre Caballo alado, Grifo, la primera alada del
+  planeta y una planeadora de membrana, a 60 y a 25 FPS
+  (`--cuadro-lento 25`), una por vez, y junta todo en `resumen.md`.
+- **Falta**: correrlo en el release (el build y las fotos).
+
 ### 20.10 Preguntas al dueño (respondidas: sí a las 3, 2026-12-23)
 
 1. ¿La primera que vuela, tarde (roquedal/cumbres) y la que planea,
