@@ -496,9 +496,13 @@ mouse se lee directo de Windows y por eso no tenía el problema.
   cada cuadro (`_pollLeft` en `world_page.dart`), como ya pasaba con el
   derecho. Apretar y soltar salen de los bordes; el clic que captura el
   mouse no hace nada más. El medio sigue por eventos.
-- Lo que se maneja por eventos (menús, `_onKey`) puede seguir llegando
-  tarde con FPS muy bajos. El movimiento y lo que se mantiene apretado ya
-  no.
+- **La entrada va primero** (2026-12-23): Windows entrega los mensajes
+  publicados (tareas y cuadros de Flutter) antes que el mouse y el
+  teclado. Con FPS bajos siempre hay uno pendiente y la entrada no salía
+  de la cola: medido a 25 FPS, 0 de 6 clics en la pausa llegaban (6 de 6 a
+  velocidad normal). El bucle del runner (`windows/runner/main.cpp`)
+  atiende toda la entrada pendiente después de cada mensaje. Meta: un clic
+  en un menú responde igual a 25 FPS que a 60.
 
 - **Sin autorrepetición** (2026-12-18): el bucle de mensajes del runner
   descarta los `WM_KEYDOWN` repetidos (bit 30), salvo Retroceso, Supr y

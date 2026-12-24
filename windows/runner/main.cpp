@@ -109,8 +109,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   }
   window.SetQuitOnClose(true);
 
-  ::MSG msg;
-  while (::GetMessage(&msg, nullptr, 0, 0)) {
+  const auto handle = [](::MSG& msg) {
     // Autorrepetición de Windows (bit 30: la tecla ya estaba abajo): con
     // FPS bajos, ~30 eventos por segundo por tecla mantenida llenaban la
     // cola de Flutter y las teclas llegaban segundos tarde (`ui.md`
@@ -121,10 +120,28 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
         msg.wParam != VK_DELETE && msg.wParam != VK_LEFT &&
         msg.wParam != VK_RIGHT && msg.wParam != VK_UP &&
         msg.wParam != VK_DOWN) {
-      continue;
+      return;
     }
     ::TranslateMessage(&msg);
     ::DispatchMessage(&msg);
+  };
+
+  ::MSG msg;
+  bool quit = false;
+  while (!quit && ::GetMessage(&msg, nullptr, 0, 0)) {
+    handle(msg);
+    // Windows entrega los mensajes publicados (las tareas y los cuadros de
+    // Flutter) antes que el mouse y el teclado. Con FPS bajos siempre hay
+    // uno pendiente y la entrada no salía nunca de la cola: a 25 FPS los
+    // menús no recibían ningún clic (`ui.md` §13.8.1). Después de cada
+    // mensaje se atiende toda la entrada que espera.
+    while (::PeekMessage(&msg, nullptr, 0, 0, PM_REMOVE | PM_QS_INPUT)) {
+      if (msg.message == WM_QUIT) {
+        quit = true;
+        break;
+      }
+      handle(msg);
+    }
   }
 
   ::CoUninitialize();
