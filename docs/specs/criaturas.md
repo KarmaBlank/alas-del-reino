@@ -3813,9 +3813,15 @@ montura, paso fijo). La rama y wl-monturas quedan sin borrar.
   - planeando, las de membrana abren las patas (+0,4 × pata);
   - la vela plegada va atrás y abierta, afuera;
   - la malla se arma cerca y lejos.
+- **Costo medido en la CPU** (prueba suelta, JIT, las mismas monturas
+  con y sin su parte, `PlanetCodex.unassigned`; 48 cuerpos, todas del
+  aire, el peor caso): caminando +0,063 ms por cuadro, en el aire +0,027
+  ms. La malla: +12–16 triángulos la membrana, +36 la vela, +48 las alas
+  cortas (las de hoy, con plumas más) y +144–192 las alas de volador
+  (~2 100 → ~2 300). Dentro de los ≤ 0,2 ms.
 - **Fotos**: `--foto-vuelo <carpeta> --planeo --parte membrane|ribSail|
-  shortWings`. **Falta**: verlas en el juego y medir el costo (meta ≤ 0,2
-  ms).
+  shortWings`. **Falta**: verlas en el juego y el costo en el juego
+  (release, la GPU).
 
 ### 20.10 Preguntas al dueño (respondidas: sí a las 3, 2026-12-23)
 
