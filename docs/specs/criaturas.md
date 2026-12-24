@@ -486,6 +486,26 @@ jugador y las que planean o saltan.
   clavado atrás y saltaba a alcanzar el cuerpo. En las aladas generadas,
   volando a 11 u/s, el pie más lejano pasa de 2,3–3,2× su distancia de pie
   a ≤ 1,5× (`air_legs_attached_test`).
+
+#### 4.3.4 Por el aire de verdad (2026-12-23, pedido del dueño)
+
+> «Las patas se despegan mucho y se mueve raro.»
+
+Montada y planeando, el cuerpo seguía corriendo por el suelo y se
+dibujaba subido: copiaba cada loma que pasaba por debajo.
+
+- **Planeando, el cuerpo va en el aire** con el jinete (`liftOff`), igual
+  que volando. En un salto corto sigue como antes (§7.3.2).
+- **En el aire, «arriba» es la vertical** (`LocalGround.levelOut`), no la
+  inclinación del suelo de abajo. A menos de dos cuerpos de altura (largo
+  del lomo + altura de pie) vuelve de a poco la inclinación real, y a
+  menos de uno manda ella: roza lomas sin hundirse y se posa derecha.
+- **De un salto al aire** no hay aterrizaje: los pies no buscan el suelo.
+- **Te bajas en el aire**: ella baja planeando sola y no se la salta al
+  suelo. Por el aire no se cambia de montura.
+- Medido sobre lomas de ±0,8 u a 9 u/s (`air_level_test`): el lomo se
+  sacudía 850–1050°/s; ahora 0. La inclinación queda a menos de 8° de su
+  postura de pie.
 - **Prueba** (`air_legs_test.dart`): volando 8 s con arranque, aleteo
   (sube y baja a 1 Hz) y un giro, pasado el recogido la pata se mueve
   ≤ 5° (mide ~3–4°; antes, con el paso, daba vueltas enteras). Las de
@@ -3128,9 +3148,9 @@ sacan.
 - **Alas más grandes**: las de cuadrúpedas pasan de 0,85 a 1,3 × el
   tamaño (`CreatureBody.wingSpan`), lo que sostendría el cuerpo.
 - Ninguna con alas nada; no hizo falta pasar alas a aletas.
-- **Montada por el aire**, el cuerpo sigue en el suelo y se dibuja subido
+- **Montada en un salto**, el cuerpo sigue en el suelo y se dibuja subido
   (§7.3.2). Lejos del jinete se la salta bajo él solo en planta: saltarla
-  al aire la dibujaba el doble de alto.
+  al aire la dibujaba el doble de alto. Planeando va en el aire (§4.3.4).
 - **Prueba** (`functional_anatomy_test.dart`):
   - toda criatura con alas vuela o planea;
   - cada una que planea baja ≤ 2,6 u/s desde 30 u y llega 3 veces más

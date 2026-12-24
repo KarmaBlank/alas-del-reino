@@ -451,6 +451,9 @@ class CreatureBody {
   /// Volando, lo menos que queda un pie sobre el suelo (u).
   static const airFootClear = 0.03;
 
+  /// Volando, por debajo de esta altura (u) cada pie mide el suelo real.
+  static const airFootCheck = 0.5;
+
   /// Lo hondo que debe estar el agua (sobre su altura de pie, × el radio
   /// del lomo) para que nade en vez de caminar por el fondo.
   static const swimAbove = 0.3;
@@ -544,6 +547,14 @@ class CreatureBody {
     }
     _inRock = false;
     ground.setFrom(next);
+    if (airborne) {
+      // Alto, a nivel; al bajar vuelve de a poco la inclinación real, que
+      // hace falta para rozar una loma y posarse (§4.3.4).
+      final high = (probe - next.point).dot(next.waterUp);
+      final body = spine.restLength + _standHeight;
+      final k = ((high - body) / body).clamp(0.0, 1.0);
+      if (k > 0) ground.levelOut(k * k * (3 - 2 * k));
+    }
     // Recién armada: los pies se apoyaron en el plano; al suelo real.
     final q = footQuery;
     if (groundRefreshes == 0 && q != null && !_swimming) {
@@ -1026,6 +1037,8 @@ class CreatureBody {
   /// Un paso fijo de física (`dt` = 1/60 en el nivel A, 1/30 en el B).
   void step(double dt) {
     _prevFrames.setAll(0, frames);
+    // Al despegar y al posarse mide el suelo de nuevo (§4.3.4).
+    if (_wasAirborne != airborne) _groundAge = double.infinity;
     _refreshGround(dt);
     final wet =
         !ridden || ground.waterHeight > 0 || spine.underWater(ground, 0);
@@ -1357,7 +1370,9 @@ class CreatureBody {
       _leapT += dt;
     } else if (_leapT >= 0) {
       _leapT = -1;
-      _land(up);
+      // De un salto pasó a volar o planear: no aterrizó, los pies no
+      // buscan el suelo (§4.3.4).
+      if (!airborne) _land(up);
     }
     _absorb = math.max(0.0, _absorb - dt / absorbTime);
 
@@ -1637,6 +1652,23 @@ class CreatureBody {
     }
   }
 
+  /// Pasa a ir por el aire de verdad, [by] más arriba (§4.3.4): montada y
+  /// cayendo, el cuerpo iba por el suelo y se dibujaba subido. Conserva la
+  /// rapidez y la postura.
+  void liftOff(Vector3 by) {
+    if (airborne) return;
+    for (final c in [spine, ...tails]) {
+      c.shift(by.x, by.y, by.z);
+    }
+    for (final f in feet) {
+      f.snap(f.position + by);
+    }
+    airborne = true;
+    lift = 0;
+    _writeFrames(frames);
+    _prevFrames.setAll(0, frames);
+  }
+
   void teleport(Vector3 to) {
     final delta = to - center;
     for (final c in [spine, ...tails]) {
@@ -1861,6 +1893,8 @@ class CreatureBody {
       _airLeg.clear();
       for (var l = 0; l < feet.length; l++) {
         final d = feet[l].position - _hip(l, up, _forward, _sHip);
+        // Un pie que venía lejos nunca sale más largo que la pata.
+        if (d.length > leg) d.scale(leg / d.length);
         _airLeg.add(Vector3(d.dot(_aFwd), d.dot(_aRight), d.dot(_aUp)));
       }
       _prevVel.setFrom(velocity);
@@ -1920,7 +1954,9 @@ class CreatureBody {
         ..addScaled(_aRight, ry)
         ..addScaled(_aUp, rz);
       // Volando bajo, no se meten en el suelo (§4.7.1).
-      final hi = ground.heightOf(p.x, p.y, p.z);
+      var hi = ground.heightOf(p.x, p.y, p.z);
+      final q = footQuery;
+      if (q != null && hi < airFootCheck) hi = (p - q(p)).dot(up);
       if (hi < airFootClear) p.addScaled(up, airFootClear - hi);
       feet[l].snap(p);
     }

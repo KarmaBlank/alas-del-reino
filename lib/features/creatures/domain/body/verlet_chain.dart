@@ -121,6 +121,19 @@ class LocalGround {
     return h - 0.5 * (cuu * u * u + 2 * cuv * u * v + cvv * v * v);
   }
 
+  /// Para lo que va por el aire (`criaturas.md` §4.3.4): el mismo suelo
+  /// debajo, pero a nivel en [k] (0 como es, 1 del todo). Volando alto,
+  /// «arriba» es la vertical, no la inclinación de la loma de abajo.
+  void levelOut(double k) {
+    normal
+      ..scale(1 - k)
+      ..addScaled(waterUp, k)
+      ..normalize();
+    cuu *= 1 - k;
+    cuv *= 1 - k;
+    cvv *= 1 - k;
+  }
+
   /// Copia [o] en este (sin crear objetos).
   void setFrom(LocalGround o) {
     point.setFrom(o.point);
