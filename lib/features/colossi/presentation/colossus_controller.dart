@@ -313,7 +313,7 @@ class ColossusController {
             ? _radius - l.kind.rimY * l.kind.scale * swimSink
             : null;
       }
-      w.hold = bond.holds ||
+      w.hold = shotHold || bond.holds ||
           identical(_riteOf, l) ||
           (identical(_photoOf, l) && _photoWhat != 'paso');
       // Lejos de la vista, el que viene a mostrarse camina al doble.
@@ -844,6 +844,26 @@ class ColossusController {
       (at: l.walker.center.clone(), sky: l.kind.realm == TitanRealm.cielo),
   ];
 
+  /// Los titanes vivos, para las tomas (`trailer.md` §6.2).
+  List<({ColossusKind kind, ColossusWalker walker})> get titans => [
+    for (final l in _live) (kind: l.kind, walker: l.walker),
+  ];
+
+  /// Para las tomas: todos quietos mientras carga el lugar.
+  static bool shotHold = false;
+
+  /// Para las tomas: el viajero de pie en (x, z) del lomo de [w], mirando
+  /// adelante. false si el lomo todavía no tiene pose.
+  bool standOnDeck(ColossusWalker w, double x, double z) {
+    for (final l in _live) {
+      if (!identical(l.walker, w)) continue;
+      w.update(0);
+      l.collider.update(w);
+      return _putOnDeck(l, x: x, z: z);
+    }
+    return false;
+  }
+
   /// Los titanes de la brújula (§11.8, §11.8.1; ids negativos, propios):
   /// los de tierra a ≤ 3 km, los de mar y cielo a ≤ 9 km y, de cada
   /// reino, el más cercano visto o rumoreado a cualquier distancia.
@@ -1087,7 +1107,7 @@ class ColossusController {
 
   /// Pone al viajero a pie en el centro del lomo de [live] (false si el
   /// lomo todavía no tiene pose).
-  bool _putOnDeck(_Live live) {
+  bool _putOnDeck(_Live live, {double x = 0, double z = 0}) {
     final w = live.walker;
     if (live.coasting) {
       w.update(0);
@@ -1096,9 +1116,9 @@ class ColossusController {
     }
     final col = live.collider;
     final pose = col.pose;
-    final h = col.deckHeight(0, 0);
+    final h = col.deckHeight(x, z);
     if (pose == null || h == null) return false;
-    final spot = pose.toWorld(vm.Vector3(0, h + 0.15, 0));
+    final spot = pose.toWorld(vm.Vector3(x, h + 0.15, z));
     _jumpSpot = (spot, spot + pose.forward * 10);
     game.respawn();
     _jumpSpot = null;

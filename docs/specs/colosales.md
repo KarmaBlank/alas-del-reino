@@ -998,6 +998,14 @@ Arreglo:
   Lo que queda es la criatura reacomodándose en sus patas mientras el
   lomo se mece: a ~1 mm/s no se ve.
 
+### 12.6.5 Cuerpo y nuca sin huecos (2026-12-25)
+
+En los titanes con caparazón del planeta (la altura del lomo cambia por
+especie) el cuerpo seguía fijo a 70 u y se veía el cielo de lado a lado
+entre él y el borde. Ahora sigue al borde del caparazón: su parte de arriba
+llega a la cara de abajo sin asomar por el lomo. La cabeza tiene anillos
+dentro del cuello, que cierran la cuña que se abría en la nuca.
+
 ### 12.7 Pruebas
 
 `--foto-titanes <carpeta>` (con `--prueba`): a los 25 s pasa solo por

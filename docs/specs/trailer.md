@@ -138,6 +138,37 @@ de golpe a los 12 s. Las tomas del 2026-12-25 se grabaron sin cuevas
 dibujadas, porque en una pared se veían rotas; ya está arreglado en el juego
 (`cuevas_v2.md` §13.11) y las próximas las llevan.
 
+### 6.2 Las tomas de los titanes (`--toma <nombre>`, 2026-12-25)
+
+Pedido del dueño para las redes: un video «que muestre más del juego, los
+titanes», «más épico y chill». Tomas sueltas que se editan aparte, sin HUD,
+texto ni música, con cámara lenta y pareja (`TitanClip`):
+
+| Toma | s | Qué se ve |
+|---|---|---|
+| `suelo` | 8 | El titán de tierra camina; el viajero, chico, en primer plano. |
+| `lomo` | 6 | De pie en el borde delantero del lomo, mirando el paisaje. |
+| `cielo` | 7 | El titán del cielo sobre las nubes, al atardecer. |
+| `amanecer` | 7 | La silueta del titán de tierra, de la noche estrellada al amanecer. |
+| `caricia` | 5 | Una criatura se deja acariciar. |
+| `pesca` | 5 | El viajero pesca en el lago quieto, con el sol bajo. |
+| `prado` | 5 | Una manada pasta en el prado. |
+| `cabeza` | 10 | El ave vuela junto al titán y le pasa al lado de la cabeza. |
+| `cierre` | 7 | El ave vuela hacia el horizonte, con el titán al fondo. |
+
+- **Lugares**: el titán de tierra se adelanta por su propia ruta hasta el
+  tramo más abierto, y se queda quieto mientras carga el terreno; el lugar
+  se busca a su alrededor (sin copas, cerros ni ruinas en medio, en seco) y
+  vuelve a caminar unos segundos antes de grabar.
+- **Luz**: la hora se elige por la altura del sol y su lado respecto de la
+  cámara; en `suelo`, también sin nubes bajas delante del titán.
+- **Vuelos**: por una curva del guion, como la subida del tráiler (§3): el
+  ave aletea y planea con sus animaciones de siempre.
+- **Grabar una**: `--video-cuadros <carpeta> --toma suelo [--vertical]`.
+- **Imágenes fijas**: `--video-cuadros <carpeta> --tomas-fotos [--toma a,b]
+  [--vertical]` guarda dos o tres cuadros de cada una (`suelo_1.png`…) sin
+  grabar el resto, para revisar los encuadres antes.
+
 ## 7. v2: el lago con la montaña (2026-12-10, pedido del dueño)
 
 El dueño: el lugar tiene que ser **un lago con una montaña al fondo** que

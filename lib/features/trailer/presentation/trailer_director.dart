@@ -26,6 +26,7 @@ import '../domain/climb_path.dart';
 import '../domain/lake_view.dart';
 import '../domain/trailer_plan.dart';
 import 'flight_clip.dart';
+import 'titan_clip.dart';
 import 'trailer_capture.dart';
 
 /// Las partes del tráiler (`trailer.md` §3), en orden.
@@ -83,6 +84,9 @@ class TrailerDirector {
   /// `--clip-vuelo` (§6.1): en vez del tráiler, el vuelo de [FlightClip].
   static bool flightClip = false;
   FlightClip? _clip;
+
+  /// `--toma` / `--tomas-fotos` (§6.2).
+  TitanClip? _titanClip;
 
   void _mirrorOff(bool off) => seaTest
       ? _game.seaMirrorOld = off
@@ -212,7 +216,7 @@ class TrailerDirector {
       _Beat.clip => _flyClip(dt),
       _Beat.end => null,
     };
-    if (_clip == null) _blendCamera(dt);
+    if (_clip == null && _titanClip == null) _blendCamera(dt);
     // El video por cuadros (§6): este cuadro, ya dibujado, a PNG.
     if (_rec >= 0 && _beat != _Beat.end) TrailerCapture.grab();
     return input;
@@ -583,12 +587,25 @@ class TrailerDirector {
       final clip = _clip ??= FlightClip(_game, view, _note);
       if (!clip.prepare(1 / 60)) return const FlightInput();
     }
+    if (TitanClip.on) {
+      final view = _view;
+      if (view == null) throw StateError('Sin lago con montaña.');
+      final clip = _titanClip ??= TitanClip(_game, _camp, view, _noteNow);
+      if (TitanClip.stills) {
+        _state('fotos');
+        _next(_Beat.clip);
+        return const FlightInput();
+      }
+      if (!clip.prepare(1 / 60)) return clip.input();
+    }
     // Por cuadros, el audio tiene que estar listo antes del primero.
     if (TrailerCapture.on && !MusicController.ready && _t < 40) {
       return const FlightInput();
     }
-    _game.setHour(_startH);
-    _forceWeather(0);
+    if (!TitanClip.on) {
+      _game.setHour(_startH);
+      _forceWeather(0);
+    }
     _rec = 0;
     if (TrailerCapture.on) {
       if (MusicController.ready) {
@@ -602,13 +619,21 @@ class TrailerDirector {
         ? _Beat.mirror
         : soundFlight
             ? _Beat.mount
-            : flightClip
+            : flightClip || TitanClip.on
                 ? _Beat.clip
                 : _Beat.still);
     return const FlightInput();
   }
 
   FlightInput? _flyClip(double dt) {
+    final titan = _titanClip;
+    if (titan != null) {
+      if (TitanClip.stills ? titan.photos(1 / 60) : titan.frame(dt, _t)) {
+        _next(_Beat.end);
+        _finish();
+      }
+      return titan.input();
+    }
     if (_clip!.frame(dt, _t)) {
       _next(_Beat.end);
       _finish();
@@ -1149,6 +1174,17 @@ class TrailerDirector {
   }
 
   void _note(String s) => _notes.add(s);
+
+  /// Además queda en `notas.txt` en el momento (si se cierra a medias).
+  void _noteNow(String s) {
+    _note(s);
+    try {
+      File('$dir${Platform.pathSeparator}notas.txt')
+          .writeAsStringSync('$s\n', mode: FileMode.append);
+    } on FileSystemException {
+      // Nada.
+    }
+  }
 
   void _finish() {
     _beatTimes[_beat.name] = _t;

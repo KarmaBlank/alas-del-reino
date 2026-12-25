@@ -68,14 +68,15 @@ abstract final class TrailerCapture {
 
   /// Guarda el cuadro que se está armando (llamar durante el paso del
   /// mundo: se toma después de dibujarlo).
-  static void grab() {
+  /// Con [name], va a ese archivo y no cuenta en la numeración.
+  static void grab({String? name}) {
     if (!on) return;
-    final index = _next++;
+    final file = name ?? (_next++).toString().padLeft(5, '0');
     _inFlight++;
-    SchedulerBinding.instance.addPostFrameCallback((_) => _save(index));
+    SchedulerBinding.instance.addPostFrameCallback((_) => _save(file));
   }
 
-  static Future<void> _save(int index) async {
+  static Future<void> _save(String name) async {
     ui.Image? image;
     try {
       final box = _key.currentContext?.findRenderObject();
@@ -83,12 +84,11 @@ abstract final class TrailerCapture {
       image = box.toImageSync(pixelRatio: _dpr);
       final png = await image.toByteData(format: ui.ImageByteFormat.png);
       if (png == null) throw StateError('PNG vacío');
-      final name = index.toString().padLeft(5, '0');
       await File('$dir${Platform.pathSeparator}$name.png')
           .writeAsBytes(png.buffer.asUint8List(), flush: false);
       written++;
     } catch (e) {
-      error ??= 'Cuadro $index: $e';
+      error ??= 'Cuadro $name: $e';
     } finally {
       image?.dispose();
       _inFlight--;

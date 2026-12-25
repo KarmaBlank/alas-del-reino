@@ -82,6 +82,7 @@ import 'features/sky/presentation/sky_photo.dart';
 import 'features/audio/presentation/music_controller.dart';
 import 'features/planet/presentation/lake_photo.dart';
 import 'features/trailer/presentation/trailer_capture.dart';
+import 'features/trailer/presentation/titan_clip.dart';
 import 'features/trailer/presentation/trailer_director.dart';
 import 'features/weather/presentation/leaf_drift_renderer.dart';
 import 'features/world/domain/render_quality.dart';
@@ -735,6 +736,11 @@ Future<void> _main(List<String> args) async {
     TrailerDirector.soundFlight = args.contains('--vuelo-sonido');
     // `--clip-vuelo`: un vuelo montado, para las redes (§6.1).
     TrailerDirector.flightClip = args.contains('--clip-vuelo');
+    // `--toma <a,b>` / `--tomas-fotos`: las tomas de los titanes (§6.2).
+    final shot = argAfter(args.indexOf('--toma'));
+    TitanClip.stills = args.contains('--tomas-fotos');
+    TitanClip.on = shot != null || TitanClip.stills;
+    TitanClip.wanted = shot?.split(',') ?? const [];
     TrailerCapture.vertical = args.contains('--vertical');
     if (frames != null) {
       TrailerCapture.dir = frames;

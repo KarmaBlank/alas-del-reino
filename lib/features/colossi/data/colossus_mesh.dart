@@ -763,6 +763,21 @@ class ColossusMesh {
     final rings = reduced ? 4 : 10, segs = reduced ? 10 : 28;
     var c = Vector3(0, 70, 0);
     var rx = 112.0, ry = 32.0, rz = 152.0;
+    var up = ry;
+    if (_shellBack) {
+      // Con caparazón, sigue a su borde (en los del planeta cambia de alto:
+      // fijo a 70, entre el borde y el cuerpo se veía el cielo de lado a
+      // lado). Arriba llega a 14 u sobre el borde al 82 % del radio, donde
+      // empieza la cara de abajo, sin asomar por el lomo.
+      rx = kind.shellW * 0.92;
+      rz = kind.shellL * 0.905;
+      c = Vector3(0, math.max(70, _rimY - 22), 0);
+      ry = c.y - 38;
+      up = math.min(
+        (_rimY + 14 - c.y) / 0.455,
+        _rimY + (_topY - _rimY) * 0.7 - c.y,
+      );
+    }
     if (_st != null && _st != TitanArchetype.shell) {
       // Sin caparazón (§7.1): el cuerpo llena hasta el borde del lomo y se
       // lee el torso, no una cúpula sobre patas.
@@ -776,6 +791,7 @@ class ColossusMesh {
         ry = kind.shellW * 0.95;
         c = Vector3(0, _rimY - ry * 0.25, 0);
       }
+      up = ry;
     }
     final grid = List.generate(
       rings + 1,
@@ -785,7 +801,7 @@ class ColossusMesh {
         final z = c.z + rz * math.sin(th) * math.cos(ph);
         return Vector3(
           c.x + rx * kind.form.widthAt(z) * math.sin(th) * math.sin(ph),
-          c.y + ry * math.cos(th),
+          c.y + (r * 2 < rings ? up : ry) * math.cos(th),
           z,
         );
       }),
@@ -883,16 +899,24 @@ class ColossusMesh {
     // Cabeza: un bloque facetado, más ancho atrás, con pico y ojos.
     final segs = reduced ? 6 : 10;
     final len = kind.dims.head;
-    final sections = reduced ? [0.0, 0.6, 1.0] : [0.0, 0.25, 0.55, 0.8, 1.0];
+    // Los de atrás van dentro del cuello: la cabeza mira más abajo que él y
+    // sin ellos se abría una cuña de cielo en la nuca (2026-12-25).
+    final sections = reduced
+        ? [-0.4, 0.0, 0.6, 1.0]
+        : [-0.45, -0.2, 0.0, 0.25, 0.55, 0.8, 1.0];
     final hw = _headWide;
     final widths = [
       for (final v
-          in reduced ? [21.0, 18.0, 8.0] : [21.0, 22.0, 18.0, 13.0, 6.0])
+          in reduced
+              ? [16.0, 21.0, 18.0, 8.0]
+              : [15.0, 20.0, 21.0, 22.0, 18.0, 13.0, 6.0])
         v * hw,
     ];
     final heights = [
       for (final v
-          in reduced ? [19.0, 15.0, 6.0] : [19.0, 19.0, 15.0, 11.0, 5.0])
+          in reduced
+              ? [15.0, 19.0, 15.0, 6.0]
+              : [14.0, 18.5, 19.0, 19.0, 15.0, 11.0, 5.0])
         v * (hw > 1 ? 1 + (hw - 1) * 0.7 : hw),
     ];
     final rings = <List<Vector3>>[];
@@ -1186,15 +1210,27 @@ class ColossusMesh {
       final base = _on(hj, sd * 12 * hw, 16 * hw, len * 0.35);
       final mid = _on(hj, sd * 34 * hw, 46 * hw, len * 0.1);
       final top = _on(hj, sd * 46 * hw, 78 * hw, -len * 0.15);
-      _tube([base, mid, top], [5, 3.6, 1.5], [hj, hj, hj], bark,
-          sides: reduced ? 4 : 6, wrinkles: false);
+      _tube(
+        [base, mid, top],
+        [5, 3.6, 1.5],
+        [hj, hj, hj],
+        bark,
+        sides: reduced ? 4 : 6,
+        wrinkles: false,
+      );
       if (reduced) continue;
       for (final (from, to) in [
         (mid, _on(hj, sd * 52 * hw, 56 * hw, len * 0.4)),
         ((mid + top) * 0.5, _on(hj, sd * 24 * hw, 84 * hw, len * 0.1)),
       ]) {
-        _tube([from, to], [2.8, 1.0], [hj, hj], bark, sides: 5,
-            wrinkles: false);
+        _tube(
+          [from, to],
+          [2.8, 1.0],
+          [hj, hj],
+          bark,
+          sides: 5,
+          wrinkles: false,
+        );
       }
     }
   }
@@ -1537,12 +1573,27 @@ class ColossusMesh {
       final mid = (a + b) * 0.5;
       final out = Vector3(mid.x, 0, mid.z)..normalize();
       if (!reduced && i.isEven) {
-        arrays.tri2(a, b, mid + out * 10 + Vector3(0, -0.6, 0),
-            shell * 0.8, 0, 0, 0);
+        arrays.tri2(
+          a,
+          b,
+          mid + out * 10 + Vector3(0, -0.6, 0),
+          shell * 0.8,
+          0,
+          0,
+          0,
+        );
       }
       final c = (skirt[i] + skirt[(i + 1) % n]) * 0.5;
-      _t(Vector3(0, yw + 20, 0), skirt[i], skirt[(i + 1) % n],
-          Vector3(c.x * 0.2, yw - 14, c.z * 0.2), shell * 0.55, 0, 0, 0);
+      _t(
+        Vector3(0, yw + 20, 0),
+        skirt[i],
+        skirt[(i + 1) % n],
+        Vector3(c.x * 0.2, yw - 14, c.z * 0.2),
+        shell * 0.55,
+        0,
+        0,
+        0,
+      );
     }
     // Ojos en tallo, al frente.
     final front = _crabRz * 0.96;
@@ -1552,11 +1603,23 @@ class ColossusMesh {
         Vector3(sd * 22, yw + 30, front),
         Vector3(sd * 24, yw + 44, front + 2),
       ];
-      _tube(stalk, [5, 4, 3.2], [0, 0, 0], shell * 0.9, sides: 6,
-          wrinkles: false);
+      _tube(
+        stalk,
+        [5, 4, 3.2],
+        [0, 0, 0],
+        shell * 0.9,
+        sides: 6,
+        wrinkles: false,
+      );
       final eye = stalk.last + Vector3(0, 4, 0);
-      _tube([eye - Vector3(0, 4, 0), eye + Vector3(0, 4, 0)], [6, 6], [0, 0],
-          _eye, sides: 6, wrinkles: false);
+      _tube(
+        [eye - Vector3(0, 4, 0), eye + Vector3(0, 4, 0)],
+        [6, 6],
+        [0, 0],
+        _eye,
+        sides: 6,
+        wrinkles: false,
+      );
     }
   }
 
