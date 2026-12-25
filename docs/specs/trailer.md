@@ -121,6 +121,16 @@ y el roce de las hierbas y, desde el 2026-12-10, el aleteo, el planeo y
 el grito del ave, los chapuzones y el lance y el corcho de la pesca
 (`audio.md` §10.9).
 
+### 6.1 El clip del vuelo (`--clip-vuelo`, 2026-12-25)
+
+`--video-cuadros <carpeta> --clip-vuelo --codice planeta`: en vez del
+tráiler, 25 s montado en un león alado (`FlightClip`), en el mismo lago con
+montaña de §7.1 y a la misma hora. Vuela con la física de siempre: baja
+hasta rozar el agua y sube girando hacia el lado con menos cerros. La cámara
+empieza por delante y pasa detrás. Con `--video-trailer` en vez de
+`--video-cuadros` corre en tiempo real, para ensayar. La montura va al centro del cuadro, para
+poder recortarlo en vertical.
+
 ## 7. v2: el lago con la montaña (2026-12-10, pedido del dueño)
 
 El dueño: el lugar tiene que ser **un lago con una montaña al fondo** que

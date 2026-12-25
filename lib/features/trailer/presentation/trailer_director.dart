@@ -25,6 +25,7 @@ import '../../world/presentation/world_game.dart';
 import '../domain/climb_path.dart';
 import '../domain/lake_view.dart';
 import '../domain/trailer_plan.dart';
+import 'flight_clip.dart';
 import 'trailer_capture.dart';
 
 /// Las partes del tráiler (`trailer.md` §3), en orden.
@@ -42,6 +43,7 @@ enum _Beat {
   fish,
   mirror,
   cruise,
+  clip,
   end,
 }
 
@@ -77,6 +79,10 @@ class TrailerDirector {
   /// aleteando a toques para sostenerse; anota la altura cada ½ s para
   /// medir el sonido del crucero en el `audio.wav`.
   static bool soundFlight = false;
+
+  /// `--clip-vuelo` (§6.1): en vez del tráiler, el vuelo de [FlightClip].
+  static bool flightClip = false;
+  FlightClip? _clip;
 
   void _mirrorOff(bool off) => seaTest
       ? _game.seaMirrorOld = off
@@ -203,9 +209,10 @@ class TrailerDirector {
       _Beat.fish => _fish(dt),
       _Beat.mirror => _mirrorTest(),
       _Beat.cruise => _cruise(dt),
+      _Beat.clip => _flyClip(dt),
       _Beat.end => null,
     };
-    _blendCamera(dt);
+    if (_clip == null) _blendCamera(dt);
     // El video por cuadros (§6): este cuadro, ya dibujado, a PNG.
     if (_rec >= 0 && _beat != _Beat.end) TrailerCapture.grab();
     return input;
@@ -570,6 +577,12 @@ class TrailerDirector {
     // día la centra.
     _aimAt(_target(yaw: TrailerPlan.dayYaw), pitch: 0.0, rate: 6);
     if (_t < TrailerPlan.settleSec) return const FlightInput();
+    if (flightClip) {
+      final view = _view;
+      if (view == null) throw StateError('Sin lago con montaña.');
+      final clip = _clip ??= FlightClip(_game, view, _note);
+      if (!clip.prepare(1 / 60)) return const FlightInput();
+    }
     // Por cuadros, el audio tiene que estar listo antes del primero.
     if (TrailerCapture.on && !MusicController.ready && _t < 40) {
       return const FlightInput();
@@ -589,7 +602,17 @@ class TrailerDirector {
         ? _Beat.mirror
         : soundFlight
             ? _Beat.mount
-            : _Beat.still);
+            : flightClip
+                ? _Beat.clip
+                : _Beat.still);
+    return const FlightInput();
+  }
+
+  FlightInput? _flyClip(double dt) {
+    if (_clip!.frame(dt, _t)) {
+      _next(_Beat.end);
+      _finish();
+    }
     return const FlightInput();
   }
 

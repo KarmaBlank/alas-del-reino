@@ -732,6 +732,8 @@ Future<void> _main(List<String> args) async {
     TrailerDirector.seaTest = args.contains('--espejo-mar');
     // `--vuelo-sonido`: 60 s de vuelo sobre el agua (`audio.md` §10.9.4).
     TrailerDirector.soundFlight = args.contains('--vuelo-sonido');
+    // `--clip-vuelo`: un vuelo montado, para las redes (§6.1).
+    TrailerDirector.flightClip = args.contains('--clip-vuelo');
     if (frames != null) {
       TrailerCapture.dir = frames;
       MusicController.capture = true;
