@@ -536,6 +536,11 @@ abstract final class DigCaves {
   /// Barrancos: probabilidad por región, ancho de arriba, hondura y largo
   /// (u).
   static const ravineChance = 0.6;
+
+  /// Desde qué pendiente del suelo (alto por largo, medida a
+  /// [ravineSlopeStep] u) un barranco se achica, y desde cuál no cava.
+  static const ravineSlopeFrom = 1.0, ravineSlopeTo = 1.6;
+  static const ravineSlopeStep = 3.0;
   static const ravineMinWidth = 8.0, ravineMaxWidth = 16.0;
   static const ravineMinDepth = 22.0, ravineMaxDepth = 40.0;
   static const ravineMinLength = 45.0, ravineMaxLength = 90.0;
@@ -771,6 +776,7 @@ abstract final class DigCaves {
     final start = p.clone();
     var last = p.clone();
     var deepest = 0.0;
+    final before = net.ops.length;
     // Una repisa de un lado, a 35–55 % de la hondura (§4).
     final ledgeAt = 0.35 + 0.2 * rnd.next();
     final ledgeSide = rnd.next() < 0.5 ? -1.0 : 1.0;
@@ -785,10 +791,21 @@ abstract final class DigCaves {
       final vary = 0.85 +
           0.12 * math.sin(0.09 * t + phase) +
           0.08 * math.sin(0.23 * t + 2 * phase);
-      final rTop = top * (0.5 + 0.5 * tau) * vary;
-      final most = math.min(
-          math.max(3.0, deep * math.pow(tau, 0.8)),
-          math.min(g - sea - seaGap - 2, CaveField.bottomFull - 4));
+      // En una pared el suelo sube varias u de una estación a la otra: las
+      // esferas no se tocaban y quedaba una raja rota en huecos sueltos
+      // (`cuevas_v2.md` §13.11). El barranco se cierra antes de llegar.
+      var steep = 0.0;
+      for (final d in [h, -h, side, -side]) {
+        final q = (up * g + d * ravineSlopeStep).normalized();
+        steep = math.max(steep, (ground(q) - g).abs() / ravineSlopeStep);
+      }
+      final fit = 1 -
+          ((steep - ravineSlopeFrom) / (ravineSlopeTo - ravineSlopeFrom))
+              .clamp(0.0, 1.0);
+      final rTop = top * (0.5 + 0.5 * tau) * vary * (0.5 + 0.5 * fit);
+      final most = fit *
+          math.min(math.max(3.0, deep * math.pow(tau, 0.8)),
+              math.min(g - sea - seaGap - 2, CaveField.bottomFull - 4));
       if (g > sea + 6 && most > 2) {
         deepest = math.max(deepest, most);
         last = up * g;
@@ -817,7 +834,12 @@ abstract final class DigCaves {
       h = (h * math.cos(turn) + side * math.sin(turn))..normalize();
       p = (up * g + h * step).normalized() * g;
     }
-    if (deepest < 10) return null;
+    if (deepest < 10) {
+      // Una zanja, no un barranco: tampoco quedan sus huecos (sin barranco
+      // ni boca, [caveOf] no tenía de dónde sacar su entrada).
+      net.ops.removeRange(before, net.ops.length);
+      return null;
+    }
     return (from: start.normalized() * ground(start.normalized()),
         to: last, width: width, depth: deepest);
   }
@@ -926,6 +948,9 @@ abstract final class DigCaves {
   /// roca dura.
   static double _deepest(double r) => networkFloor - 0.3 - r;
 
+  /// Lo mismo, con la roca dura de hoy (`cuevas_v2.md` §2).
+  static double _hardest(double r) => CaveField.bottomFull - r;
+
   /// El piso de las redes de túneles (u bajo el suelo natural): la roca
   /// dura de antes de las cuevas v2. Con la roca dura a 80 u
   /// (`cuevas_v2.md` §2) las redes no cambian; solo la bajada pasa de acá.
@@ -943,6 +968,20 @@ abstract final class DigCaves {
       high = math.max(high, ground((c + o * (0.7 * r)).normalized()));
     }
     return high;
+  }
+
+  /// El suelo natural más bajo a [far] u de [c], hacia 8 lados.
+  static double _lowGround(Vector3 c, Vector3 heading, double far,
+      double Function(Vector3) ground) {
+    final up = c.normalized();
+    final side = up.cross(heading)..normalize();
+    var low = double.infinity;
+    for (var k = 0; k < 8; k++) {
+      final a = k * math.pi / 4;
+      final o = heading * math.cos(a) + side * math.sin(a);
+      low = math.min(low, ground((c + o * far).normalized()));
+    }
+    return low;
   }
 
   /// Medio alto de una caverna de [a] de ancho (`picar.md` §15.3): más
@@ -1152,7 +1191,10 @@ class _Net {
     // mar (la boca sí queda donde está, medio enterrada en la ladera).
     if (!mouth) {
       var len = p.length;
-      len = math.max(len, DigCaves._highGround(p, h, r, ground) - deepest);
+      // (Con la roca dura de hoy: un túnel bajo una pared va más hondo que
+      // [deepest], y una rama que subiera hasta ahí quedaba suelta.)
+      len = math.max(
+          len, DigCaves._highGround(p, h, r, ground) - DigCaves._hardest(r));
       len = math.max(len, sea + DigCaves.seaGap + r);
       p.scale(len / p.length);
     }
@@ -1198,9 +1240,24 @@ class _Net {
       if (g < low) return null;
       final dz = (goalDepth - (g - next.length)).clamp(-0.45 * step, 0.45 * step);
       var len = next.length - dz;
-      len = math.max(len, DigCaves._highGround(next, h, r, ground) - deepest);
+      // Bajo una pared, el suelo sube más rápido que el túnel: queda más
+      // hondo que [deepest] (hasta la roca dura) y sigue a su pendiente. Si
+      // no, la trepaba pegado a la cara (`cuevas_v2.md` §13.11).
+      final high = DigCaves._highGround(next, h, r, ground);
+      len = math.max(len, math.min(high - deepest, p.length + 0.45 * step));
+      len = math.max(len, high - DigCaves._hardest(r));
       len = math.max(len, sea + DigCaves.seaGap + r);
-      if (!mouth || n > 4) len = math.min(len, g - r * 1.5);
+      // En una pared, 1,5 R de roca hacia arriba son centímetros hacia el
+      // costado: el túnel asomaba por la cara y la rajaba de abajo arriba
+      // (`cuevas_v2.md` §13.11). También bajo el suelo de los costados.
+      if (!mouth || n > 4) {
+        len = math.min(len,
+            math.min(g - r * 1.5, DigCaves._lowGround(next, h, r + 1, ground)));
+        len = math.max(len, sea + DigCaves.seaGap + r);
+      }
+      // Saliendo de una montaña, el suelo cae más rápido que el túnel: en
+      // vez de bajar pegado a la cara, queda un callejón.
+      if (n > 4 && p.length - len > 2 * step) return null;
       // Con [ramp] (la bajada a las cuevas de ruido) se tiene que poder
       // subir caminando: si el suelo de arriba, el mar o la roca dura lo
       // obligan a cambiar de hondura más empinado que eso, se abandona
@@ -1289,7 +1346,7 @@ class _Net {
       {bool exact = false, double? deep, double step = 0.75}) {
     step *= r;
     final n = math.max(1, (from.distanceTo(goal) / step).ceil());
-    final deepest = deep ?? DigCaves._deepest(r);
+    final deepest = deep ?? DigCaves._hardest(r);
     for (var i = 1; i <= n; i++) {
       final q = from + (goal - from) * (i / n);
       if (i < n || !exact) {

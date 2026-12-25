@@ -336,9 +336,8 @@ final Map<int, CaveField> _fields = {};
 double _mouthAt(TerrainSampler sampler, double sea, double x, double y,
     double z, double ground) {
   // Con `ALAS_CUEVAS_V3=1`, las bocas de la red (`cuevas_v3.md` §5.2).
-  final field = _fields[sampler.config.seed] ??= cavesV3
-      ? caveFieldOf(sampler.config, DigBase(sampler))
-      : CaveField(sampler.config.seed, sea);
+  final field = _fields[sampler.config.seed] ??=
+      caveFieldOf(sampler.config, DigBase(sampler));
   if (ground < sea + CaveField.entranceGround) return 0;
   if (field
       .entrancesNear(x * ground, y * ground, z * ground)

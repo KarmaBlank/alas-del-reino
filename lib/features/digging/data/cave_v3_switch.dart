@@ -17,12 +17,22 @@ import 'dig_base.dart';
 /// entorno del proceso, así que los isolates ven lo mismo que el juego.
 final bool cavesV3 = Platform.environment['ALAS_CUEVAS_V3'] == '1';
 
+/// `ALAS_BOCAS_ALTAS=1`: las entradas rajan los acantilados como antes de
+/// `cuevas_v2.md` §13.11, para comparar.
+final bool _banded = Platform.environment['ALAS_BOCAS_ALTAS'] != '1';
+
 /// El campo de cuevas de [config] para este isolate ([CaveField.of]), con
 /// las cuevas v3 enganchadas si el interruptor está prendido. [base]: el
 /// suelo natural del picado (el agua cuenta como el mar, como en
 /// `buildDigCaves`: ninguna galería pasa bajo un lago).
 CaveField caveFieldOf(PlanetConfig config, DigBase base) {
   final f = CaveField.of(config.seed, config.radius);
+  if (_banded) {
+    f.groundAt ??= (x, y, z) {
+      final uv = VoxelGrid.faceUv(Vector3(x, y, z).normalized());
+      return base.at(uv.face, uv.u, uv.v).radius;
+    };
+  }
   if (cavesV3 && f.v3 == null) {
     final sea = config.radius;
     f.v3 = CaveWorldV3(CaveGeology(config.seed, sea), (x, y, z) {

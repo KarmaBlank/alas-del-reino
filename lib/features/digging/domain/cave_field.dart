@@ -362,10 +362,32 @@ class CaveField {
       final d = math.sqrt(dx * dx + dy * dy + dz * dz);
       final w =
           1 - _smooth(entranceRadius * entranceCore, entranceRadius, d);
-      t = math.min(t, top + (entranceTop - top) * w);
+      t = math.min(t, top + (entranceTop - top) * (w * _band(s, ground)));
     }
     return t;
   }
+
+  /// El suelo natural (un radio) en una dirección, para saber a qué altura
+  /// está el sitio de cada entrada (lo pone `caveFieldOf`). Sin él, las
+  /// entradas abren en toda su columna.
+  double Function(double x, double y, double z)? groundAt;
+
+  final Map<Vector3, double> _siteGround = {};
+
+  /// Cuánto (1 a 0) abre la entrada [s] una columna con el suelo a
+  /// [ground]: entera a menos de [entranceBand] u de alto de su sitio, nada
+  /// a [entranceBandOut] (`cuevas_v2.md` §13.11). En un acantilado, el
+  /// disco de [entranceRadius] u abarca toda la pared, y sin esto la boca
+  /// la rajaba de arriba abajo.
+  double _band(Vector3 s, double ground) {
+    final at = groundAt;
+    if (at == null) return 1;
+    if (_siteGround.length > 4096) _siteGround.clear();
+    final g = _siteGround[s] ??= at(s.x, s.y, s.z);
+    return 1 - _smooth(entranceBand, entranceBandOut, (ground - g).abs());
+  }
+
+  static const entranceBand = 4.0, entranceBandOut = 7.0;
 
   // ── Un punto (física) ──────────────────────────────────────────────
 

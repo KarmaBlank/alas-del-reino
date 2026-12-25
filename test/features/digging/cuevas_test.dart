@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:alas_del_reino/features/digging/data/dig_base.dart';
+import 'package:alas_del_reino/features/digging/domain/cave_field.dart';
 import 'package:alas_del_reino/features/digging/domain/cavern_decor.dart';
 import 'package:alas_del_reino/features/digging/domain/dig_caves.dart';
 import 'package:alas_del_reino/features/digging/domain/dig_ops.dart';
@@ -46,6 +47,7 @@ void main() {
   });
 
   test('ninguna esfera pasa la roca dura ni baja al mar', () {
+    var all = 0, under = 0;
     for (final c in caves) {
       expect(c.ops.length, greaterThan(20));
       for (final op in c.ops) {
@@ -54,15 +56,18 @@ void main() {
         final d = op.center.normalized();
         // La caverna es un elipsoide aplanado: su fondo, a su medio alto.
         final bottom = op.center.length - op.rise;
-        // Las redes no bajan del piso de antes (la roca dura de 12 u):
-        // con las cuevas v2 la roca dura está a 80 u y solo la bajada pasa
-        // (`cuevas_v2.md` §4).
-        expect(ground(d) - bottom,
-            lessThanOrEqualTo(DigCaves.networkFloor + 1e-6),
-            reason: 'fondo bajo el piso de las redes en ${c.region}');
+        // Las redes van a 12 u o menos; solo pasan más hondo bajo una
+        // pared, que sube más rápido que el túnel (`cuevas_v2.md` §13.11),
+        // y nunca hasta la roca dura.
+        all++;
+        if (ground(d) - bottom > DigCaves.networkFloor + 1e-6) under++;
+        expect(ground(d) - bottom, lessThanOrEqualTo(CaveField.bottomFull),
+            reason: 'bajo la roca dura en ${c.region}');
         expect(bottom, greaterThanOrEqualTo(sea + DigCaves.seaGap - 1e-6));
       }
     }
+    // (En este terreno, muy ondulado, 18 %: laderas de más de 24°.)
+    expect(under / all, lessThan(0.25));
   });
 
   test('las cavernas son amplias (picar.md §15.3)', () {
@@ -130,7 +135,7 @@ void main() {
         for (final o in holes) {
           final g = real(o.center.normalized());
           expect(g - (o.center.length - o.rise),
-              lessThanOrEqualTo(DigCaves.networkFloor + 0.01));
+              lessThanOrEqualTo(CaveField.bottomFull));
           expect(o.center.length - o.rise,
               greaterThanOrEqualTo(sea + DigCaves.seaGap - 0.01));
         }

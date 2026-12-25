@@ -1122,3 +1122,36 @@ Fotos (semilla 42; carpeta de notas `bocas/`):
 - Prueba: `cuevas_inicio_test` (semillas 42, 7 y 1234: 2 o más bocas de
   40 u² o más y un barranco a menos de 1 km del inicio). Con el umbral de
   25 u la semilla 42 falla (su barranco más cercano, a 1,4 km).
+
+### 13.11 Cuevas en las paredes empinadas (2026-12-25)
+
+En la toma de vuelo se veía de lejos una raja rota en un acantilado, con
+trocitos blancos. Eran cuatro causas distintas, todas por medir en vertical
+lo que en una pared pasa de costado:
+
+- **Dientes blancos en el borde de las bocas**: en el bioma nevado, las 2
+  capas de arriba eran nieve aunque la pared se viera de roca. Ahora hay
+  nieve solo donde el suelo se ve nevado (`DigRules.layer`, como ya decía
+  `picar.md`); si no, piedra. También cambia lo que da al picar ahí.
+- **Túneles pegados a la cara** (la raja de la toma: ~50 esferas en 40 u de
+  alto). El techo pedía 1,5 R hacia arriba, que en una pared son centímetros
+  hacia el costado, y el piso de 12 u lo obligaba a trepar con el suelo.
+  Ahora (`_Net.guide`): 1 u de roca también hacia los costados
+  (`_lowGround`); bajo una pared el túnel queda más hondo que 12 u y sigue a
+  su pendiente (hasta la roca dura de hoy); y si el suelo cae más rápido que
+  2 pasos por paso, termina en un callejón.
+- **Barrancos que cruzaban un cerro de lado a lado** (se veía el bosque del
+  otro lado): se achican desde una pendiente de 1,0 y no cavan desde 1,6
+  (`ravineSlopeFrom`/`ravineSlopeTo`). Un barranco descartado por corto ya
+  no deja sus huecos sueltos.
+- **Bocas que rajaban la pared de arriba abajo** (la «chimenea» de §13.10):
+  una entrada abre solo las columnas a menos de 4–7 u de alto de su sitio
+  (`CaveField.entranceBand`). Descartar los sitios con más de 6 u de
+  desnivel quitaba ~73 % de las bocas. `ALAS_BOCAS_ALTAS=1` vuelve a lo de
+  antes, para comparar.
+
+Las cuevas generadas cambian de forma en las montañas también en los mundos
+guardados (salen de la semilla); lo picado y construido no se toca.
+
+Prueba: `cuevas_paredes_test`. Fotos: `--foto-cueva` con
+`ALAS_FOTO_BOCAS=1 ALAS_FOTO_PARED=1` (el barranco y la boca más empinados).

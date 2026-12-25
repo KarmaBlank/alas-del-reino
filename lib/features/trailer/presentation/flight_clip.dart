@@ -114,6 +114,7 @@ class FlightClip {
     _low = math.min(_low, h);
     _top = math.max(_top, h);
     _fast = math.max(_fast, _r.speed);
+    if (t >= 8 && t - dt < 8) note('A los 8 s: ${_r.position}, rumbo $_heading.');
     if (t < seconds) return false;
     game
       ..debugAir = null

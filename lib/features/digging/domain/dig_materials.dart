@@ -153,6 +153,12 @@ abstract final class DigRules {
   /// de abajo (y lo que no es tierra) sigue el perfil de [b].
   static DigMaterial layer(Biome b, LinearColor c, int depth) {
     final n = natural(b, depth);
+    // Una pared pelada en la zona nevada se ve de roca: es piedra. Con
+    // nieve abajo, las bocas de las cuevas salían con un borde de dientes
+    // blancos (2026-12-25).
+    if (n == DigMaterial.snow && looks(c) != DigMaterial.snow) {
+      return DigMaterial.stone;
+    }
     if (n != DigMaterial.sod && n != DigMaterial.soil) return n;
     return switch (top(b, c)) {
       DigMaterial.sand when depth < 6 => DigMaterial.sand,

@@ -1,6 +1,7 @@
 import 'features/scenery/data/plant_generator.dart' show PlantKind;
 import 'features/scenery/presentation/scenery_renderer.dart';
 import 'features/world/presentation/toma_fija.dart';
+
 import 'dart:async' show unawaited;
 import 'dart:io' show exit;
 
@@ -106,8 +107,7 @@ import 'features/world/presentation/world_page.dart';
 /// `--prueba`: arranca con todas las herramientas, materiales de obra,
 /// semillas, cebo, una fogata al lado y una criatura domada, en un
 /// guardado aparte que se borra en cada arranque (`guia.md` §6).
-Future<void> main(List<String> args) =>
-    SlowZone.run(() => _main(args));
+Future<void> main(List<String> args) => SlowZone.run(() => _main(args));
 
 Future<void> _main(List<String> args) async {
   NativeLoading.markStart();
@@ -285,7 +285,8 @@ Future<void> _main(List<String> args) async {
     final especie = args.indexOf('--especie');
     if (especie >= 0 && especie + 1 < args.length) {
       BosquePhoto.species =
-          PlantKind.values.asNameMap()[args[especie + 1]] ?? BosquePhoto.species;
+          PlantKind.values.asNameMap()[args[especie + 1]] ??
+          BosquePhoto.species;
     }
     final steps = args.indexOf('--distancias');
     if (steps >= 0 && steps + 1 < args.length) {
@@ -717,8 +718,8 @@ Future<void> _main(List<String> args) async {
   // audio (§6).
   String? argAfter(int i) =>
       i >= 0 && i + 1 < args.length && !args[i + 1].startsWith('--')
-          ? args[i + 1]
-          : null;
+      ? args[i + 1]
+      : null;
   final trailer = args.indexOf('--video-trailer');
   final frames = argAfter(args.indexOf('--video-cuadros'));
   if (trailer >= 0 || frames != null) {
@@ -734,7 +735,6 @@ Future<void> _main(List<String> args) async {
     TrailerDirector.soundFlight = args.contains('--vuelo-sonido');
     // `--clip-vuelo`: un vuelo montado, para las redes (§6.1).
     TrailerDirector.flightClip = args.contains('--clip-vuelo');
-    if (TrailerDirector.flightClip) DigController.closed = true;
     TrailerCapture.vertical = args.contains('--vertical');
     if (frames != null) {
       TrailerCapture.dir = frames;
@@ -778,8 +778,7 @@ Future<void> _main(List<String> args) async {
   CoopController.autoCreate = args.contains('--crear-sala');
   final join = args.indexOf('--unirse');
   if (join >= 0) {
-    CoopController.autoJoin =
-        join + 1 < args.length ? args[join + 1] : 'LOCAL';
+    CoopController.autoJoin = join + 1 < args.length ? args[join + 1] : 'LOCAL';
   }
   WorldGame.autopilot = args.contains('--prueba-vuelo');
   WorldGame.perfLog = args.contains('--registro');

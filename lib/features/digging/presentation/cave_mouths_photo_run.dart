@@ -78,6 +78,8 @@ class _MouthsPhotoRun {
         }
         final s = _plan[_shot];
         _put(s.stand);
+        // Sin lluvia ni nubes bajas que tapen la pared.
+        c.game.weather?.force(0, c.game.worldTime - 60);
         if (t < 0.05) {
           _eye = s.eye;
           _look = s.look;
@@ -167,6 +169,10 @@ class _MouthsPhotoRun {
       mouth = biggest;
       mouthArea = bestArea;
     }
+    if (Platform.environment['ALAS_FOTO_PARED'] == '1') {
+      _planCliff(regions, start, ground, sea, seed);
+      return;
+    }
     if (mouth != null) {
       _lines.add('       Boca: a ${mouth.distanceTo(start).toStringAsFixed(0)} u '
           'del inicio, $mouthArea u² abiertos');
@@ -202,17 +208,91 @@ class _MouthsPhotoRun {
     }
   }
 
+  /// `ALAS_FOTO_PARED=1`: la entrada con más desnivel a 1,2 km del inicio,
+  /// vista desde lo bajo (`cuevas_v2.md` §13.11). La elige con el campo sin
+  /// franja de altura, para que antes y después sea la misma.
+  void _planCliff(Set<(int, int, int)> regions, vm.Vector3 start,
+      double Function(vm.Vector3) ground, double sea, int seed) {
+    final raw = CaveField(seed, sea);
+    vm.Vector3? best, down;
+    var most = 0.0;
+    for (final r in regions) {
+      for (final m
+          in DigCaves.bigOf(seed, r, ground, sea, field: raw).openings) {
+        if (m.distanceTo(start) > 1200) continue;
+        final (e1, e2) = CavernDecor.axes(m.normalized());
+        var lo = double.infinity, hi = 0.0;
+        vm.Vector3? low;
+        for (var i = 0; i < 16; i++) {
+          final a = i * math.pi / 8;
+          final dir = e1 * math.cos(a) + e2 * math.sin(a);
+          final g = ground((m + dir * 10).normalized());
+          if (g < lo) {
+            lo = g;
+            low = dir;
+          }
+          hi = math.max(hi, g);
+        }
+        if (hi - lo <= most || _area(raw, ground, m) < 40) continue;
+        most = hi - lo;
+        best = m;
+        down = low;
+      }
+    }
+    _planSteepRavine(regions, start, ground, sea, raw, seed);
+    if (best == null) return;
+    _lines.add('       Pared: a ${best.distanceTo(start).toStringAsFixed(0)} u, '
+        '${most.toStringAsFixed(0)} u de desnivel, '
+        '${_area(raw, ground, best)} u² sin franja, '
+        '${_area(c._field!, ground, best)} u² ahora');
+    _shots('pared', best, best, start,
+        from: down, lift: 0.1, dists: const [60, 30]);
+  }
+
+  /// El tramo de barranco más empinado a 2 km del inicio, desde lo bajo.
+  void _planSteepRavine(Set<(int, int, int)> regions, vm.Vector3 start,
+      double Function(vm.Vector3) ground, double sea, CaveField raw, int seed) {
+    vm.Vector3? best, down;
+    var most = 0.0;
+    for (final r in regions) {
+      for (final rv
+          in DigCaves.bigOf(seed, r, ground, sea, field: raw).ravines) {
+        final n = (rv.from.distanceTo(rv.to) / 2).ceil();
+        for (var i = 0; i <= n; i++) {
+          final d = (rv.from + (rv.to - rv.from) * (i / n)).normalized();
+          final p = d * ground(d);
+          if (p.distanceTo(start) > 2000) continue;
+          final (e1, e2) = CavernDecor.axes(d);
+          for (var k = 0; k < 8; k++) {
+            final a = k * math.pi / 4;
+            final dir = e1 * math.cos(a) + e2 * math.sin(a);
+            final drop = p.length - ground((p + dir * 8).normalized());
+            if (drop <= most) continue;
+            most = drop;
+            best = p;
+            down = dir;
+          }
+        }
+      }
+    }
+    if (best == null) return;
+    _lines.add('       Barranco en pared: a '
+        '${best.distanceTo(start).toStringAsFixed(0)} u, baja '
+        '${most.toStringAsFixed(0)} u en 8');
+    _shots('raja', best, best, start, from: down, lift: 0.1, dists: const [90, 45]);
+  }
+
   /// Las fotos de [name] desde [distances], mirando a [look]. [from]: de
   /// qué lado (en el plano); si no, del lado del inicio. [lift]: la altura
   /// de la cámara sobre el suelo, por la distancia.
   void _shots(String name, vm.Vector3 at, vm.Vector3 look, vm.Vector3 start,
-      {vm.Vector3? from, double lift = 0.45}) {
+      {vm.Vector3? from, double lift = 0.45, List<double> dists = distances}) {
     final up = at.normalized();
     var dir = from ?? (start - at);
     dir = (dir - up * dir.dot(up));
     if (dir.length2 < 1e-6) dir = CavernDecor.axes(up).$1;
     dir.normalize();
-    for (final dist in distances) {
+    for (final dist in dists) {
       final q = (at + dir * dist).normalized();
       final g = c._baseAtDir(q);
       final standG = math.max(g, c.game.config!.radius);
