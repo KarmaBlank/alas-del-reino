@@ -8,6 +8,7 @@ import '../../../core/perf/sub_laps.dart';
 import '../../flight/domain/flight_input.dart';
 import '../../flight/domain/flight_state.dart';
 import '../../flight/domain/flight_world.dart';
+import '../../sky/presentation/wind_wisps_renderer.dart';
 import '../../world/presentation/world_game.dart';
 import '../domain/companion.dart';
 import '../domain/creature_family.dart';
@@ -186,9 +187,13 @@ class VueloPhoto {
         _next(2);
       case 2:
         // Quieta, de lado: alas plegadas.
+        // La misma foto sin los hilos de viento: ¿las rayas son hilos?
         _side(r, 5, 1.2);
         if (t > 2) _shot('01_quieta_de_lado');
-        if (t < 3) return true;
+        WindWispsRenderer.debugHidden = t > 2.4 && t < 3.2;
+        if (t > 2.9) _shot('01b_quieta_sin_hilos');
+        if (t < 3.3) return true;
+        WindWispsRenderer.debugHidden = false;
         _eye = null;
         _measure('galope y despegue');
         _next(3);
@@ -207,9 +212,11 @@ class VueloPhoto {
           ..debugWalk = null
           ..debugBoost = false
           ..debugAir = FlightInput(action: flap, pitch: 0.35);
+        WindWispsRenderer.debugHidden = t > 2.6 && t < 3.4;
         if (t > 1.2 && t < 3.5) {
           _side(r, 5, 0.5);
           if (t > 2.2) _shot('02_aletea_de_lado');
+          if (t > 3.1) _shot('02b_aletea_sin_hilos');
         } else if (t >= 3.5 && t < 6) {
           _behind(r, 6, 2);
           if (t > 4.5) _shot('03_aletea_desde_atras');

@@ -1030,6 +1030,54 @@ class CreatureBody {
     look.normalize();
   }
 
+  /// Por el aire (`criaturas.md` §4.3.4, §20.9.6): corre los marcos
+  /// dibujados [f] para que la silla (a [gap] sobre el lomo) quede en
+  /// [seat], el jinete dibujado, a lo más [most] u. Devuelve cuánto corrió.
+  ///
+  /// El cuerpo persigue al jinete con un resorte medido en la silla, pero
+  /// la silla va atrás de la cabeza en la cadena y se queda más atrás cuanto
+  /// más rápido va (medido en picada, 17,5 u/s: 0,55 u a 60 FPS), y el
+  /// controlador le pide la velocidad una vez por cuadro: a 25 FPS, 1,07 u,
+  /// más que lo que se corre el jinete (0,6 × tamaño). En el aire nada lo
+  /// ata al suelo, así que el dibujo va pegado al jinete y la física sigue
+  /// persiguiendo detrás.
+  double seatFramesAt(
+    Float64List f,
+    Vector3 seat, {
+    double gap = 0,
+    double most = double.infinity,
+  }) {
+    saddleFrom(f, _seatTmpP, _seatTmpU, _seatTmpF, gap: gap);
+    final d = seat - _seatTmpP;
+    final len = d.length;
+    if (len > most) d.scale(most / len);
+    _drawShift.setFrom(d);
+    _shiftFrames(f, d);
+    return math.min(len, most);
+  }
+
+  /// Ya en el suelo, lo que [seatFramesAt] corría el dibujo se apaga en
+  /// ~0,25 s: al posarse a 12 u/s eran ~0,4 u y saltaba de golpe.
+  void fadeSeatFrames(Float64List f, double dt) {
+    if (_drawShift.length2 < 1e-8) return;
+    _drawShift.scale(math.exp(-12 * dt));
+    _shiftFrames(f, _drawShift);
+  }
+
+  final Vector3 _drawShift = Vector3.zero();
+
+  static void _shiftFrames(Float64List f, Vector3 d) {
+    for (var o = 0; o + 2 < f.length; o += 12) {
+      f[o] += d.x;
+      f[o + 1] += d.y;
+      f[o + 2] += d.z;
+    }
+  }
+
+  final Vector3 _seatTmpP = Vector3.zero(),
+      _seatTmpU = Vector3.zero(),
+      _seatTmpF = Vector3.zero();
+
   /// Grosor del lomo en la silla (u): para abrir las piernas del jinete.
   double get saddleGirth {
     final i = saddleAt.floor().clamp(0, spine.count - 1);
@@ -1873,6 +1921,11 @@ class CreatureBody {
     final k = 1 - math.exp(-10 * dt);
     final pos = spine.pos, prev = spine.prev;
     final h0 = ground.heightOf(pos[0], pos[1], pos[2]);
+    // Lo que sube o baja todo el cuerpo con la cabeza en este paso: el
+    // amortiguado es solo del resto (§20.9.6). Antes frenaba también eso:
+    // bajando a 9,5 u/s el lomo quedaba ~v/10 sobre la cabeza, de nariz a
+    // −69°, y al posarse se enderezaba de golpe (cabeceo ±35°, 500°/s).
+    final rootVy = velocity.dot(up) * dt;
     for (var i = 1; i < spine.count; i++) {
       final o = i * 3;
       final h = ground.heightOf(pos[o], pos[o + 1], pos[o + 2]);
@@ -1880,7 +1933,8 @@ class CreatureBody {
       final vy =
           (pos[o] - prev[o]) * up.x +
           (pos[o + 1] - prev[o + 1]) * up.y +
-          (pos[o + 2] - prev[o + 2]) * up.z;
+          (pos[o + 2] - prev[o + 2]) * up.z -
+          rootVy;
       for (var a = 0; a < 3; a++) {
         final u = a == 0 ? up.x : (a == 1 ? up.y : up.z);
         pos[o + a] += u * d;

@@ -1946,7 +1946,7 @@ class CreatureController {
         model.castShadow = l.lod.shadow;
         l.body.interpolatedFrames(alpha, l.shown);
         if (l.hop > 0) _hopOffset(l, dt);
-        if (isCompanion && _riding) _seatRider(l);
+        if (isCompanion && _riding) _seatRider(l, dt);
         final ease = l.fade * l.fade * (3 - 2 * l.fade);
         model.pose(l.shown, ease, center);
       }
@@ -2975,7 +2975,7 @@ class CreatureController {
   /// (saltó, §7.3.2), primero sube a la montura con él. Luego se mide el
   /// lomo en los marcos dibujados y se le pasa al juego cuánto correr al
   /// jinete, con el cabeceo y el alabeo del lomo.
-  void _seatRider(_Live l) {
+  void _seatRider(_Live l, double dt) {
     final b = l.body;
     final f = l.shown;
     final rider = game.localState.rider;
@@ -2991,6 +2991,19 @@ class CreatureController {
         f[o + 1] += up.y * air;
         f[o + 2] += up.z * air;
       }
+    }
+    // Por el aire, el cuerpo dibujado va justo bajo el jinete dibujado
+    // (§20.9.6, `seatFramesAt`): picando a 25 FPS la silla quedaba a más de
+    // 0,6 × tamaño y el jinete flotaba.
+    if (b.airborne && !l.genome.species.aquatic) {
+      b.seatFramesAt(
+        f,
+        game.riderDrawBase,
+        gap: TravelerBody.saddleGap,
+        most: 1.5 * l.genome.size,
+      );
+    } else {
+      b.fadeSeatFrames(f, dt);
     }
     b.saddleFrom(f, _seatP, _seatUp, _seatFwd, gap: TravelerBody.saddleGap);
     final shift = _seatP - game.riderDrawBase;

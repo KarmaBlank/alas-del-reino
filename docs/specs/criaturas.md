@@ -510,6 +510,8 @@ dibujaba subido: copiaba cada loma que pasaba por debajo.
   cabeceaba ~27° dos veces por segundo (medido con `--foto-vuelo`, §20.9.6);
   y en las de membrana o vela, sin alas de plumas, no se enderezaba
   (`air_sit_test.dart`).
+  Cayendo rápido el lomo también va a nivel (`_levelInAir` frena solo
+  lo que se mueve distinto de la cabeza, §20.9.6).
 - **En el aire, «arriba» es la vertical** (`LocalGround.levelOut`), no la
   inclinación del suelo de abajo. A menos de dos cuerpos de altura (largo
   del lomo + altura de pie) vuelve de a poco la inclinación real, y a
@@ -3939,10 +3941,38 @@ deja una tabla por tramo en `medidas.txt`:
   - la montura cuesta 0,05–0,25 ms por cuadro y todas las criaturas
     0,5–2 ms; a 60 FPS el cuadro va a 16,6–18 ms en el aire (igual que
     sin montura);
-  - **queda**: picando a 25 FPS el asiento se recorta en 13–28 de ~50
-    cuadros (el jinete a más de 0,6 × tamaño de la silla), y la de
-    membrana, al posarse o cerrar las alas cerca del suelo, cabecea
-    ±35° (hasta 470°/s) unos segundos.
+  - picando a 25 FPS el asiento se recortaba en 13–28 de ~50 cuadros, y
+    la de membrana, al posarse o cerrar las alas cerca del suelo,
+    cabeceaba ±35° (hasta 470°/s). Arreglados abajo.
+- **Jinete separado picando (arreglo, 2026-12-24)**. Medido armando el
+  cuadro como en el juego (`air_seat_test.dart`: jinete a 120 Hz
+  interpolado, controlador una vez por cuadro, cuerpo a 60 Hz
+  interpolado): la silla quedaba a 0,42 u del jinete a 60 FPS y a 0,92 a
+  25 (Caballo alado; se corre hasta 0,89). No es el resorte (con el doble
+  de fuerza, igual): la silla va atrás de la cabeza en la cadena y se
+  queda más atrás cuanto más rápido va, y a 25 FPS el controlador pide la
+  velocidad con un cuadro de atraso. Por el aire nada ata al cuerpo al
+  suelo, así que **el cuerpo dibujado va justo bajo el jinete dibujado**
+  (`CreatureBody.seatFramesAt`, tope 1,5 × tamaño, que no muerde: corre
+  0,4–1,1 u); al posarse, lo corrido se apaga en ~0,25 s
+  (`fadeSeatFrames`). La física sigue igual.
+- **Cabeceo al posarse (arreglo)**. `_levelInAir` lleva cada vértebra a
+  la altura de la cabeza (el lomo a nivel en el aire), pero frenaba un
+  60 % de su velocidad vertical en cada paso, también la que comparte
+  todo el cuerpo al bajar: a −9,5 u/s (picada, alas cerradas) el lomo
+  quedaba ~1 u sobre la cabeza, de nariz a −50…−69°, y al tocar se
+  enderezaba de golpe. Ahora frena solo lo que se mueve distinto de la
+  cabeza: cayendo, nariz abajo a lo más ~11°; al posarse, ≤ 125°/s
+  (`air_land_pitch_test.dart`, 9 planeadoras de 3 planetas y 2
+  voladoras; antes, hasta 496°/s). En el último cuadro antes de tocar la
+  cabeza llega a su tope en el aire y da un golpe de ~10° (queda).
+- **Rayas oscuras (sin resolver)**: no son las rayitas de velocidad
+  (0,009 u de ancho, solo a toda velocidad) ni los hilos con alfa negativo
+  (la fuerza va de 0 a 1), ni triángulos del ala (medidos montada y sin
+  montar). Su color sigue al de la escena cercana: claras junto al
+  Caballo alado, oscuras junto a Tuvuhur. El guion saca la misma vista
+  sin hilos (`01b`, `02b`, `WindWispsRenderer.debugHidden`) para
+  separarlas en la próxima corrida.
 
 ### 20.10 Preguntas al dueño (respondidas: sí a las 3, 2026-12-23)
 
