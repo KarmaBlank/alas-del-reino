@@ -3975,15 +3975,26 @@ deja una tabla por tramo en `medidas.txt`:
 - **Tanda del 2026-12-24 en el juego** (`tanda2/`): picando a 25 FPS,
   0 recortes de 52 (Tuvuhur) y de 55 (Caballo alado; antes 13–28 de ~50).
   Grozis no pasa del aire al suelo ni una vez ya posada (columna
-  «aire↔suelo»), pero en el suelo cabecea −47…+42° a 430°/s: se posó en
-  una ladera de 38–43° (lejos del llano de la térmica) y **da vueltas en
-  el lugar**. Reproducido sin el juego: montada en una ladera, Grozis gira
-  sin parar (20°: 554°/s; 40°: hasta 1682°/s); sin jinete, o en llano,
-  queda quieta, y las demás planeadoras y el Caballo alado no giran.
-  Parece el remolque: el error se mide en la silla y se aplica a la
-  cabeza, y cuando la ladera la corre hacia atrás, la cabeza «retrocede
-  el remolque» y se cruza. Llevar la cabeza a la silla + adelante × arco
-  (como las nadadoras) no lo arregla (1462°/s). **Queda**.
+  «aire↔suelo»), pero en el suelo cabeceaba −47…+42° a 430°/s: se posó en
+  una ladera de 38–43° y **daba vueltas en el lugar**.
+- **Columna atada al rumbo, montada en el suelo (arreglo)**. Medido por
+  etapa del paso (Grozis, ladera de 20°, 40 cuadros): el frente
+  (`_forward`) quedaba fijo, pero la columna giraba −109° en la cadena
+  (`spine.step`: −77° en la restricción de distancia y doblez) y la silla
+  se corría 0,48 u hacia adelante; luego el resorte del jinete empujaba
+  la cabeza hacia atrás y la cadena se plegaba como un remolque en
+  reversa (en Caballo alado, −1°). En tierra el primer tramo de la
+  columna iba suelto: nada la ataba al rumbo, solo seguía a la cabeza.
+  Grozis lo sufría más por su columna corta y gruesa (8 vértebras de
+  0,18 u con radio 0,50; Unjen, la siguiente, derivaba 22–39°). No
+  venía de mezclar el frente a nivel con la loma: el frente estaba bien.
+  Ahora, montada en el suelo, el primer tramo sale hacia atrás del frente
+  con el doblez de siempre (`_tieSpineToHeading`, el `useRootDir` que ya
+  usaban las colas). En `ridden_slope_test.dart` (planeadoras de 3
+  planetas y el Caballo alado; quieta y andando; llano, 20° y 40°; 60 y
+  25 FPS), Grozis pasa de rumbo 177–180° a 7–13°, con cabeceo ≤ 39°/s y la
+  silla a ≤ 0,08 u; las demás no cambian. (Halmai queda a 15–27°, igual
+  que antes.)
 
 ### 20.10 Preguntas al dueño (respondidas: sí a las 3, 2026-12-23)
 

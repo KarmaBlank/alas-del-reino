@@ -1451,6 +1451,7 @@ class CreatureBody {
       }
     }
     spine.setRoot(head.x, head.y, head.z);
+    _tieSpineToHeading(up);
     spine.step(dt, ground, windX: wind.x, windY: wind.y, windZ: wind.z);
 
     // Apoyo: el lomo se sostiene sobre las patas (no se hunde al suelo).
@@ -2314,6 +2315,29 @@ class CreatureBody {
   /// Lo que se hunde el lomo entre la cabeza y el anca por la gravedad
   /// contra el resorte (medido: ~4 % de la pata): se suma a [_standMin].
   double get _standSag => _standMin > 0 ? genome.legLength * 0.04 : 0;
+
+  /// Montada en el suelo, el primer tramo de la columna sale hacia atrás
+  /// del frente ([_forward]), con el doblez de siempre: la columna va
+  /// atada al rumbo (§20.9.6). Suelta, solo seguía a la cabeza: en una
+  /// ladera la silla se corría, el resorte del jinete empujaba la cabeza
+  /// hacia atrás y la cadena se plegaba como un remolque en reversa
+  /// (Grozis daba vueltas en el lugar, hasta 1682°/s).
+  void _tieSpineToHeading(Vector3 up) {
+    final tie = ridden && _legged && !_isSwimmer && !airborne;
+    spine.useRootDir = tie;
+    if (!tie) return;
+    final back = _forward - up * _forward.dot(up);
+    if (back.length2 < 1e-10) {
+      spine.useRootDir = false;
+      return;
+    }
+    back
+      ..normalize()
+      ..negate();
+    spine.rootDir[0] = back.x;
+    spine.rootDir[1] = back.y;
+    spine.rootDir[2] = back.z;
+  }
 
   void _supportSpine(double dt, Vector3 up) {
     final n = spine.count;
