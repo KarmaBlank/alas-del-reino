@@ -42,7 +42,9 @@ class _Flat implements FlightWorld {
   var sink = 0.0;
   for (var i = 0; i < 60 * 60 && st.isFalling; i++) {
     p.step(st, const FlightInput(), 1 / 60);
-    if (i > 120) sink = sink < -st.climb ? -st.climb : sink;
+    // El planeo ya asentado (desde los 3 s): al abrir las alas frena
+    // de una caída más rápida (`criaturas.md` §20.4).
+    if (i > 180) sink = sink < -st.climb ? -st.climb : sink;
   }
   final a = start.normalized(), b = st.position.normalized();
   return (sink: sink, distance: a.angleTo(b) * _Flat.r);
@@ -71,8 +73,18 @@ void main() {
     (s) => s.implemented && s.mount == MountKind.land && !s.wings,
   );
 
+  // La lista clásica (`criaturas.md` §20.8): la Esfinge menor planea; el
+  // Caballo alado, el Grifo, el León alado y el Toro alado vuelan.
   test('hay monturas que planean', () {
-    expect(gliders.map((s) => s.number), containsAll([68, 70, 134]));
+    expect(gliders.map((s) => s.number), containsAll([58]));
+  });
+
+  test('las clásicas aladas vuelan con jinete', () {
+    final flyers = [
+      for (final s in codexSpecies)
+        if (MountTuning.flies(s)) s.number,
+    ];
+    expect(flyers, containsAll([68, 70, 134, 135]));
   });
 
   for (final s in gliders) {

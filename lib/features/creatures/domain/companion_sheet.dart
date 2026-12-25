@@ -290,6 +290,17 @@ class CompanionSheet {
   /// Lo que hace fuera de pelea: llevarte (si se monta) y la de su
   /// elemento.
   List<FieldAbility> get fieldAbilities => [
+    ?switch (species.airStyle) {
+      AirStyle.fly when species.mount != MountKind.air => const FieldAbility(
+        'Vuela con jinete',
+        'Despega con un salto y Espacio; aletea para subir.',
+      ),
+      AirStyle.glide => const FieldAbility(
+        'Planea con jinete',
+        'Salta desde lo alto y planea; sube en las corrientes y con Shift.',
+      ),
+      _ => null,
+    },
     ?switch (species.mount) {
       MountKind.land => const FieldAbility(
         'Se monta: tierra',

@@ -65,6 +65,10 @@ class WindWispsRenderer {
   /// Fuerza con la que se ven ahora (0..1).
   double strength = 0;
 
+  /// Solo `--foto-vuelo` (`criaturas.md` §20.9.6): la misma foto sin los
+  /// hilos, para saber si una raya es un hilo o parte de la montura.
+  static bool debugHidden = false;
+
   /// Vida (s) de los hilos que empezaron a verse (`audio.md` §10.4).
   List<double> takeBirths() => _wisps.takeBirths();
 
@@ -78,7 +82,7 @@ class WindWispsRenderer {
     double? breeze,
   }) {
     root.localTransform = vm.Matrix4.translation(player);
-    root.visible = strength > 0.01;
+    root.visible = strength > 0.01 && !debugHidden;
     this.strength = strength;
     _wisps.update(time, player, CloudField.wind, breeze: breeze);
     final active = _wisps.active(time);

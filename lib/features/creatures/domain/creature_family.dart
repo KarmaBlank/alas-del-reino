@@ -44,8 +44,72 @@ enum Temperament { shy, curious, territorial, sleepy }
 
 enum ActiveTime { day, night, dusk, always }
 
-/// Qué tipo de montura es (o ninguna).
+/// Qué tipo de montura es (o ninguna): por dónde va en el suelo o el
+/// agua. El aire de una montura de tierra va aparte, en [AirStyle]
+/// (`criaturas.md` §20.2); [MountKind.air] es el ave del jugador.
 enum MountKind { none, air, land, water, amphibious }
+
+/// Cómo usa el aire una montura (`criaturas.md` §20.2): no lo usa, planea
+/// (no despega del suelo, §20.4) o vuela con jinete (§20.3).
+enum AirStyle { none, glide, fly }
+
+/// La parte del cuerpo con que planea (`criaturas.md` §20.4): membrana
+/// entre las patas (bosque), alas cortas (pradera, cumbres) o vela de
+/// costillas (meseta seca). Las que vuelan usan sus alas ([SpeciesDef.wings]).
+enum GlidePart { none, membrane, shortWings, ribSail }
+
+/// Por dónde se monta una especie (`criaturas.md` §20.2): tierra, agua y
+/// aire, en combinaciones de 1, 2 o 3. Sale de la especie (y la especie,
+/// de la semilla): no se guarda.
+class MountWays {
+  const MountWays({
+    this.ground = false,
+    this.water = false,
+    this.air = AirStyle.none,
+  });
+
+  final bool ground, water;
+  final AirStyle air;
+
+  /// Los medios de [s]: [SpeciesDef.mount] más su [SpeciesDef.airStyle].
+  /// El ave del jugador vuela y se posa en el agua (`loop_criaturas.md`
+  /// §4.4).
+  factory MountWays.of(SpeciesDef s) => switch (s.mount) {
+    MountKind.none => const MountWays(),
+    MountKind.air => const MountWays(water: true, air: AirStyle.fly),
+    MountKind.land => MountWays(ground: true, air: s.airStyle),
+    MountKind.water => MountWays(water: true, air: s.airStyle),
+    MountKind.amphibious => MountWays(
+      ground: true,
+      water: true,
+      air: s.airStyle,
+    ),
+  };
+
+  bool get any => ground || water || air != AirStyle.none;
+  bool get flies => air == AirStyle.fly;
+  bool get glides => air == AirStyle.glide;
+
+  /// En palabras (§20.2): «tierra · vuela», «tierra y agua», «agua ·
+  /// vuela»… Vacío si no se monta.
+  String get label {
+    // «agua y tierra», como siempre se dijo de las anfibias.
+    final where = [if (water) 'agua', if (ground) 'tierra'];
+    final base = where.isEmpty
+        ? ''
+        : where.length == 1
+        ? where.first
+        : '${where[0]} y ${where[1]}';
+    final sky = switch (air) {
+      AirStyle.none => '',
+      AirStyle.glide => 'planea',
+      AirStyle.fly => 'vuela',
+    };
+    if (sky.isEmpty) return base;
+    if (base.isEmpty) return sky == 'vuela' ? 'aire' : sky;
+    return '$base · $sky';
+  }
+}
 
 enum GroupStyle { solitary, pair, pack, school }
 
@@ -167,6 +231,8 @@ class SpeciesDef {
     this.mane = ManeStyle.none,
     this.shell = false,
     this.wings = false,
+    this.airStyle = AirStyle.none,
+    this.glidePart = GlidePart.none,
     this.bounds = false,
     this.adult,
     this.foot = FootStyle.paw,
@@ -236,6 +302,20 @@ class SpeciesDef {
   final HornStyle horns;
   final ManeStyle mane;
   final bool shell, wings;
+
+  /// El aire de una montura de tierra o agua (`criaturas.md` §20).
+  final AirStyle airStyle;
+
+  /// Con qué planea (§20.4).
+  final GlidePart glidePart;
+
+  /// Por dónde se monta (§20.2).
+  /// Vuela con jinete (`criaturas.md` §20.3): tiene alas de volador de
+  /// tres tramos (§17.13.1, portadas de 61528a68).
+  bool get fliesMounted =>
+      mount == MountKind.land && airStyle == AirStyle.fly;
+
+  MountWays get ways => MountWays.of(this);
 
   /// Anda a saltos: traseras juntas y delanteras juntas (§16.3).
   final bool bounds;

@@ -203,13 +203,7 @@ class Codex {
   /// camino claro a la montura acuática. Las reservadas no dicen nada.
   static List<String> hints(SpeciesDef s) {
     if (!s.implemented || !s.rideable) return const [];
-    final kind = switch (s.mount) {
-      MountKind.air => 'Se monta: aire',
-      MountKind.land => 'Se monta: tierra',
-      MountKind.water => 'Se monta: agua',
-      MountKind.amphibious => 'Se monta: agua y tierra',
-      MountKind.none => '',
-    };
+    final kind = 'Se monta: ${s.ways.label}';
     final where = s.habitats.map(habitatLabel).join(', ');
     return [
       where.isEmpty ? kind : '$kind · vive en $where',
@@ -220,15 +214,10 @@ class Codex {
     ];
   }
 
-  /// Si se monta, en una línea con forma y texto (§19.4): «✓ Se monta:
-  /// tierra» o «No se monta».
-  static String rideLabel(SpeciesDef s) => switch (s.mount) {
-    MountKind.none => 'No se monta',
-    MountKind.land => '✓ Se monta: tierra',
-    MountKind.air => '✓ Se monta: aire',
-    MountKind.water => '✓ Se monta: agua',
-    MountKind.amphibious => '✓ Se monta: agua y tierra',
-  };
+  /// Si se monta, en una línea con forma y texto (§19.4, §20.2):
+  /// «✓ Se monta: tierra · planea» o «No se monta».
+  static String rideLabel(SpeciesDef s) =>
+      s.rideable ? '✓ Se monta: ${s.ways.label}' : 'No se monta';
 
   /// La comida, en palabras del jugador (§17.10.4).
   static String foodLabel(Food f) => switch (f) {

@@ -505,6 +505,13 @@ dibujaba subido: copiaba cada loma que pasaba por debajo.
   altura, y se apunta a la silla (`saddleRise`), no a los pies. El
   jinete se endereza 0,65 rad (`glideSitUp`): agachado se metía en el
   cuello.
+  Se endereza según cuánto va por el aire (`airAmount`, suave), no según
+  las alas: volando, «planea» se prende entre aletazos y el jinete
+  cabeceaba ~27° dos veces por segundo (medido con `--foto-vuelo`, §20.9.6);
+  y en las de membrana o vela, sin alas de plumas, no se enderezaba
+  (`air_sit_test.dart`).
+  Cayendo rápido el lomo también va a nivel (`_levelInAir` frena solo
+  lo que se mueve distinto de la cabeza, §20.9.6).
 - **En el aire, «arriba» es la vertical** (`LocalGround.levelOut`), no la
   inclinación del suelo de abajo. A menos de dos cuerpos de altura (largo
   del lomo + altura de pie) vuelve de a poco la inclinación real, y a
@@ -521,6 +528,36 @@ dibujaba subido: copiaba cada loma que pasaba por debajo.
   atrás quedan a menos de −35°; al bajar se estiran antes de tocar.
 - **Fotos**: `despues_patas_pesada_de_lado` y `despues_patas_ave_de_lado`
   (`--foto-voladoras`).
+
+#### 4.3.5 Rodillas que no se cruzan (2026-12-24)
+
+Itor (garra, patas de 1,36 u con 1,09 u de lomo) se paraba con las
+patas en X: la rodilla delantera dobla hacia atrás, la trasera hacia
+adelante, y con 0,63 u entre hombro y cadera las dos se juntaban. Venía
+de antes de los cambios de vuelo (está igual en obra-v3), y por dos
+causas que se suman:
+
+- **A 0,85 × la pata cada rodilla sale ~0,44 u** de su cadera: más de
+  la mitad del espacio entre caderas.
+- **El lomo se hunde al medio**: el soporte baja 10 % hacia el anca en
+  las de garra y la gravedad contra el resorte quita otro ~4 % de la
+  pata. Las caderas quedaban a 1,0 u con 1,35 u de pata.
+
+La regla (`CreatureBody.standFor`, Dart puro): de pie, en una cuadrúpeda
+de dos huesos (ni pezuña ni ave), cada rodilla sale a lo más **0,4 ×
+el espacio entre caderas**. Si a 0,85 se pasaría, la altura de pie sube
+lo justo (búsqueda binaria), con tope 0,97 × la pata. Esa altura es
+**piso de todo el lomo** (`_standMin`, más el 4 % que se hunde): la
+caída hacia el anca ya no la baja. La silla sube con ella
+(`MountTuning.saddleHeight` usa `CreatureBody.uncrossedStand`,
+guardada por individuo). Las demás no cambian.
+
+- Cambia a 6 de 258 cuadrúpedas (el Códice y tres planetas): Itor va a
+  0,93 × la pata y el lomo queda a 1,29–1,36 u (antes 0,96–1,32).
+- **Prueba** (`uncrossed_knees_test.dart`): en todas las cuadrúpedas de
+  dos huesos, a 2 s de pie, la rodilla delantera va delante de la
+  trasera de su lado; en las que cambian, el centro del lomo queda a lo
+  más 0,15 u (o 12 % de la pata) de la silla menos el radio del lomo.
 
 #### 4.3.1 Hombros proporcionales (2026-12-07, pedido del dueño)
 
@@ -3443,13 +3480,13 @@ largo nuevo (altura de pie, paso, IK).
 - «✓ Se monta: …» lleva forma y texto, no solo color; «No se monta»
   va sin ícono. El aviso de conocida dice «· Se monta / · No se monta».
 
-## 20. Monturas que vuelan y planean (Borrador, 2026-12-23, pedido del dueño)
+## 20. Monturas que vuelan y planean (Aprobado, 2026-12-23, pedido del dueño)
 
 Pedido: las criaturas con alas vuelan con jinete y hay más monturas que
 vuelan o planean. Se centra en el **Códice procedural del planeta**
 (`PlanetCodex`/`PlanetSpecies`, el que juega el dueño); la lista clásica
-queda en segundo plano (§20.8). **Borrador: no se programa sin el sí del
-dueño.**
+queda en segundo plano (§20.8). **Aprobado por el dueño el 2026-12-23**
+(«Sí, apruébalo», con las 3 respuestas de §20.10).
 
 ### 20.1 Lo que hay hoy (medido leyendo el código, 2026-12-23)
 
@@ -3485,9 +3522,9 @@ class MountWays { final bool ground, water; final AirStyle air; }
 - **Tierra** (`ground`): corre (§7.3.4). **Agua** (`water`): nada y
   bucea (§7.3.6). **Aire**: `glide` planea (§20.4), `fly` vuela
   (§20.3).
-- Las combinaciones de 1, 2 o 3: tierra · agua · aire · tierra y agua
+- Las combinaciones de 1, 2 o 3: tierra · agua · aire · agua y tierra
   (las anfibias de hoy) · tierra y aire · tierra y planeo · agua y aire
-  · tierra, agua y aire.
+  · agua, tierra y aire.
 - Las de hoy se traducen igual: `land` = tierra; `water` = agua;
   `amphibious` = tierra y agua; `air` (aves del jugador) = aire, con
   agua (se posan y reman, `loop_criaturas.md` §4.4). El getter viejo
@@ -3497,8 +3534,9 @@ class MountWays { final bool ground, water; final AirStyle air; }
   que sale de la semilla.
 - **`Codex.rideLabel`** lo dice entero, con forma y texto (R5):
   «✓ Se monta: tierra», «✓ Se monta: tierra · vuela», «✓ Se monta:
-  tierra · planea», «✓ Se monta: tierra y agua», «✓ Se monta: agua ·
-  vuela», «✓ Se monta: tierra, agua · vuela», «No se monta».
+  tierra · planea», «✓ Se monta: agua y tierra» (como siempre se dijo
+  de las anfibias), «✓ Se monta: agua · vuela» (el ave), «✓ Se monta:
+  agua y tierra · vuela», «No se monta».
 - **Las pistas** usan el mismo texto: la ficha, el aviso de conocida
   («· Se monta: vuela»), la línea sobre los corazones, el aviso al
   domarla y la habilidad de campo (`CompanionSheet`: «Vuela con
@@ -3520,7 +3558,9 @@ criatura, con las alas que ya tiene.
 - **Despega desde el suelo**: Espacio en el aire después de un salto
   (o Espacio dos veces). Corriendo despega con la rapidez que llevaba.
 - **En el aire**: aleteo con Espacio sin cargas (como el ave), picada,
-  techo suave y Shift de impulso (estamina, §4.2 de `loop_criaturas`
+  **sin techo** (sube tan alto como el ave, decisión del dueño del
+  2026-12-23; el diseño aprobado decía 60 u y 45 la pesada) y Shift de
+  impulso (estamina, §4.2 de `loop_criaturas`
   sin cambios: sin estamina vuela normal, sin boost).
 - **Aterriza** al tocar el suelo; si llega rápida, frena corriendo (sin
   daño). Sobre el agua vuela sin problema; si la toca, rigen las
@@ -3535,8 +3575,10 @@ criatura, con las alas que ya tiene.
 | Tope con impulso | 22 × rapidez | 22 × 0,85 × rapidez (14–18,7) | 22 × 0,75 × rapidez |
 | Aleteo | 3,5 | 3,0 | 2,6 |
 | Hundimiento planeando (u/s) | 0,25 | 0,4 | 0,5 |
-| Techo suave sobre lo de debajo | sin techo | 60 u | 45 u |
-| Vuelta al planeta (§4.6) | ~1 h la mejor / ~1 h 15 la peor | ~1 h 10 / ~1 h 30 | ~1 h 20 / ~1 h 45 |
+| Techo | sin techo | sin techo (`MountTuning.flyCeiling` = null) | sin techo |
+| Giro en el aire (rad/s) | el del ave | 1 / √tamaño (0,63–1,1) | más abierto (≤ 0,75) |
+| Despegue | — | al galope, el primer aletazo rinde con la carrera | igual, con aleteo 2,6: le cuesta más |
+| Vuelta al planeta (§4.6), medida con la estamina | 56 min (un ave de tamaño 0,9) | 74 min la mejor / 97 min la peor | 109 min la peor |
 
 La rapidez es la de la estrella de Rapidez (`MountTuning._rapidity`,
 75–100 %).
@@ -3553,17 +3595,30 @@ altura con las corrientes térmicas. Parte del planeo tras un salto de
   una loma). Un salto en el llano no planea. Espacio otra vez cierra el
   planeo (se deja caer).
 - **Planeando**:
-  - baja **1,2 u/s** (hoy 2,5: con eso solo «caía lento»);
+  - baja **1,2 u/s** (hoy 2,5: con eso solo «caía lento»). Al abrir las
+    alas cayendo más rápido frena firme (~2 g, como antes), y después
+    sube o baja suave;
   - va adelante a **0,5 × 22 × rapidez** (8,3–11 u/s): avanza 7–9 u por
     cada u que baja;
-  - **W** pica: baja hasta 2,5 veces más rápido y gana rapidez hasta
+  - **S** pica: baja hasta 2,5 veces más rápido y gana rapidez hasta
     0,75 × 22;
-  - **S** frena hasta 0,6 de la rapidez y se hunde más (se pierde
-    altura; no se puede quedar quieta en el aire).
+  - **W** levanta la nariz: frena hasta 0,6 de la rapidez y se hunde más
+    (se pierde altura; no se puede quedar quieta en el aire);
+  - son las teclas del aire de siempre (`flight.md`, «Opciones de
+    control»: W sube, S baja; con «Invertir vuelo», al revés). Antes de
+    §20 el planeo tras un salto picaba con W; se corrige para que sea
+    igual en el aire montando el ave, una voladora o una planeadora.
 - **Térmicas** (`ThermalField`, las de `flight.md` §5): dentro de una
-  columna sube con 0,8 × el empuje de la columna menos su bajada
-  (≈ 1,2–2,4 u/s), hasta la cima de la columna (30–65 u sobre su pie).
-  Es la manera de ganar altura.
+  columna sube con 0,8 × el empuje de la columna menos su bajada,
+  hasta cerca de la cima de la columna (30–65 u sobre su pie). Es la
+  manera de ganar altura.
+  - Las columnas miden 3–6 u de radio y planea a 8–11 u/s: para quedarse
+    adentro, **girando fuerte frena un 30 %** y gira a 2,4 rad/s (su
+    vuelta queda de ~2,5–3 u de radio).
+  - **Las alas toman la térmica**: vale la mejor de 7 muestras (el cuerpo
+    y 6 puntos alrededor a 1 + 1,2 × su tamaño u).
+  - Medido (prueba, columna de radio 5 y empuje 3,5 en el eje): girando
+    en ella sube ~1 u/s, de 12 a ~40 u (donde la columna se apaga).
 - **Shift en el aire, «remontar»**: sube 1,8 u/s mientras lo tengas y
   gasta 25/s de estamina, la misma barra de §4.2. Con la barra llena
   son 4 s, unas 7 u. **Sin estamina sigue planeando normal**: nunca cae
@@ -3582,7 +3637,7 @@ altura con las corrientes térmicas. Parte del planeo tras un salto de
 | Parte | Dónde | Cómo se ve |
 |---|---|---|
 | **Membrana** (patagio) | bosque | piel entre pata delantera y trasera, de su color con el vientre más claro. Caminando va plegada contra el flanco; planeando, tensa entre las patas abiertas. |
-| **Alas cortas** | pradera, cumbres | las alas de hoy a 0,8 × el tamaño (las que vuelan, 1,3 ×). Casi no baten; abiertas y quietas. |
+| **Alas cortas** | pradera, cumbres | las alas de hoy (1,55 × el tamaño; el borrador decía 0,8 × leyendo mal el código: ya habían crecido para que sostuvieran, §17.13). Casi no baten; abiertas y quietas. Las que vuelan llevan las de volador (§20.9.4). |
 | **Vela de costillas** | meseta seca | un abanico de piel a cada costado, sostenido por 5 costillas largas. Plegado, una franja de color en el flanco. |
 
 ### 20.5 Cuántas por planeta
@@ -3617,9 +3672,9 @@ que todavía no tenga medio de aire, para que no vuele un oso.
   la pradera sigue tirando el mismo número para cada ranura.
 - El medio de aire lo pone un paso nuevo, `PlanetFlight.assign` (dominio,
   puro): lee las especies ya hechas y elige por §20.5 (la más chica del
-  bioma; empate, el número menor). Solo usa su propio generador
-  (`mixSeed(seed, 0xa1a5)`) si hace falta desempatar. Agrega el medio y
-  la parte del cuerpo con `PlanetSpecies.copy`.
+  bioma; empate, el número menor). **No tira ningún número**: no hace
+  falta un generador propio. Agrega el medio y la parte del cuerpo con
+  `PlanetSpecies.copy`.
 - Por eso, en **mundos ya guardados**:
   - **nombres, colores, tamaños, números del Códice, dietas y hábitats
     no cambian**; tampoco las criaturas domadas, el diario ni las
@@ -3674,6 +3729,10 @@ Para el Códice clásico (`codex_phase10.dart`), con las mismas reglas:
 - **aves del jugador**: Hamsa y Adarna se implementan (sus linajes ya
   existen en `BirdLineage`; faltan la ficha, el nido y la doma);
 - son 4 aves + 2 + 4 + 1 = **11 que vuelan o planean**.
+- **Hecho (2026-12-23)**: los 4 que vuelan y la Esfinge menor
+  (`codex_phase10.dart`, `air:`/`glide:` de `_sp`). El Toro alado es
+  pesado solo de grande (tamaño 1,52–1,98: pesado desde 1,8). **Falta**:
+  Hamsa y Adarna (nido, huevo y doma de aves: tarea aparte).
 
 ### 20.9 Pruebas (cuando se apruebe)
 
@@ -3690,13 +3749,280 @@ Para el Códice clásico (`codex_phase10.dart`), con las mismas reglas:
   - remontar con la barra llena sube ~7 u.
 - `mount_fly_test.dart`:
   - despega desde el llano con salto + Espacio;
-  - llega al crucero y al techo de 60 u (45 la pesada);
+  - sin techo: pasa los picos más altos (> 220 u) y vuelve al crucero;
   - aterriza sin daño;
   - la vuelta al planeta da los tiempos de §20.3.
 - `codex_ride_label_test.dart`: el texto de cada combinación.
 - `functional_anatomy_test.dart` (§17.13): toda parte de planeo se usa.
 
-### 20.10 Preguntas al dueño
+### 20.9.1 Etapa A hecha (2026-12-23, rama `monturas/vuelo`)
+
+- `AirStyle`, `GlidePart` y `MountWays` (`creature_family.dart`). Se
+  mantiene `SpeciesDef.mount` (el medio de suelo o agua, que usan ~160
+  líneas) y se agrega `airStyle`; `ways` junta los dos.
+- `PlanetFlight.assign` y `assignLegends` (`planet_flight.dart`);
+  `PlanetCodex.unassigned` da las especies sin aire para la prueba.
+- `Codex.rideLabel`, `Codex.hints` y `CompanionSheet.fieldAbilities`
+  («Vuela con jinete», «Planea con jinete») dicen la combinación.
+- Hasta la etapa B, las que vuelan planean tras un salto, como antes
+  (`MountTuning.glides`).
+- Medido en 20 semillas (`planet_flight_test.dart`): **5 vuelan en cada
+  planeta y planean 6–8** (6, 7 u 8; promedio 7); siempre una en la
+  pradera; nombres, colores, tamaños, planos, dietas y hábitats iguales
+  a los de antes.
+
+### 20.9.2 Etapa B hecha: vuelo con jinete (2026-12-23)
+
+Se porta de la rama sin juntar `voladoras-pesadas` (2026-12-13) la parte
+de la física: el despegue según la carrera, la pérdida a poca rapidez y
+el empuje de cada aletazo. Las alas de tres tramos de esa rama quedan
+para la etapa D; aquí se usan las alas de hoy.
+
+- **Física** (`FlightTuning`): `takeoffRun` (el primer aletazo rinde
+  `flapLift × (0,5 + 0,5 × rapidez / takeoffRun)` sin regalar rapidez),
+  `stallSpeed` y `stallSink` (por debajo de 4 u/s se hunde hasta 2 u/s
+  más), `flapThrust` (+1 u/s adelante por aletazo) y `flapReady` (un
+  aletazo nuevo solo cuando el anterior bajó del 35 %).
+- **Números** (`MountTuning.forGenome` y `abilities`): los de la tabla de
+  §20.3. Además: giro 1,0 / √tamaño rad/s (el ave, 1,5 / √tamaño),
+  picada hasta 0,8 rad, cabeceo más lento (1,8), `takeoffRun` = 0,6 ×
+  su galope. No se zambulle (`diveMinSink` infinito): al tocar el agua
+  rigen las reglas de las de tierra.
+- **Montada** (`Ride.setWalkerTuning(…, wings:)`): el jinete usa la misma
+  `FlightPhysics` con `canFly` y las alas de la montura. Salta y Espacio:
+  despega. En el aire el cuerpo va en 3D bajo la silla
+  (`CreatureBody.airborne`, patas recogidas), con las alas abiertas
+  entre aletazos (`gliding`). Con la cámara manejando (opción de Esc),
+  va hacia donde miras, como el ave.
+- **Bajarse en el aire**: el jinete cae como al saltar del ave y ella
+  baja planeando sola (`_glideDown`). Volando no se cambia de montura.
+- **Pruebas** (`mount_fly_test.dart`, 15 voladoras de 3 planetas):
+  - al galope despega; parada, un aletazo no basta;
+  - sin techo: aleteando con Shift pasa los 220 u (los picos llegan a
+    200, `PlanetConfig.maxElevation`; prueba traída de heavy_flyer_test,
+    61528a68) y sin teclas vuelve al crucero;
+  - con Shift va al tope y no lo pasa;
+  - aterriza y sigue corriendo a lo más a su galope.
+- **Vuelta al planeta**, medida con la estamina (`MountStamina`, Shift
+  siempre apretado, volando bajo 40 u: no depende del techo y no cambió
+  con «sin techo»): la mejor (5★) a 17,6 u/s, 74 min; la peor (1★) a
+  13,5 u/s, 97 min; la pesada peor a 12,0 u/s, 109 min. Un ave, 23,5
+  u/s, 56 min.
+- **Fotos**: `--foto-vuelo <carpeta>` con `--prueba --codice planeta
+  --entrar` (`VueloPhoto`); `WorldGame.debugAir` da las teclas en el aire
+  solo en modo foto. Notas: `monturas_vuelo/B_60fps` y `B_25fps`.
+- **Medido en el juego** (release, Tuvuhur #95, tamaño 1,36):
+  - despega a los 0,03 s de aletear al galope (13,5 u/s);
+  - aleteando 45 s llega a 60,0 u (todavía con el techo de 60, antes de
+    «sin techo»);
+  - crucero 5,99 u/s; tope con Shift 16,4 u/s (lo de §20.3);
+  - aterriza en 6,9 s picando y sigue corriendo a 12,5 u/s;
+  - 58,9 FPS de promedio (el 5 % peor, 52,6). Volar no agrega dibujo:
+    es el mismo cuerpo, en el aire.
+  - **A 25 FPS** (`--cuadro-lento 25`, 24 FPS medidos): lo mismo (60,0
+    u, 5,99, 16,4 u/s y aterriza en 7,0 s).
+- Las alas de las fotos de B eran las de antes (planchas; plegadas
+  parecían una tabla en el flanco) y en el aire las patas colgaban. Lo
+  arreglan §20.9.4 (alas) y las patas quietas de obra-v3 (8492f655,
+  §4.3.3).
+
+### 20.9.3 Etapa C hecha: planeo, térmicas y remontar (2026-12-23)
+
+- `FlightPhysics._fall`, cuando la montura tiene alas de planeo
+  (`glideSink` > 0): el planeo de §20.4 reemplaza la caída con arrastre.
+  - Números nuevos en `FlightTuning`: `glideDiveSpeed` (0,75 × 22 ×
+    rapidez), `glideThermal` 0,8, `glideClimb` 1,8 u/s hasta
+    `glideClimbCeiling` 40 u, `glideOpenHeight` 3 u, `glideTurnRate`
+    2,4 rad/s y `glideCatch` (1 + 1,2 × tamaño).
+  - `FlightState.wingsShut`: Espacio cierra o abre las alas en el aire;
+    se apaga al tocar el suelo. Una montura sin alas de planeo no cambia
+    nada (el viajero cae como siempre).
+- Remontar usa la barra de estamina de siempre: en el aire, Shift solo
+  vale si queda estamina (`_stepMountStamina`); sin ella sigue planeando.
+- **Pruebas** (`mount_glide_test.dart`, 14 planeadoras de 2 planetas, 100
+  pruebas):
+  - no despega del llano ni con Espacio y Shift;
+  - desde 30 u baja ≤ 1,2 u/s y avanza ≥ 7 u por u;
+  - S pica (baja más de 2,4 u/s y gana rapidez), W frena;
+  - girando en una térmica sube a más de 30 u y no pasa su cima;
+  - remontar 4 s sube 4,5–8,5 u y no pasa de 40 u;
+  - Espacio cierra (cae a más de 3 u/s) y vuelve a abrir el planeo;
+  - saltar con Espacio desde 3 u o más abre el planeo.
+- `functional_anatomy_test.dart` (§17.13): la bajada se mide desde los
+  3 s, con el planeo ya asentado (al abrir las alas frena de una caída
+  más rápida).
+- **Fotos**: `--foto-vuelo <carpeta> --planeo` (la de la pradera junto a
+  una térmica).
+
+### 20.9.4 Portado de voladoras-pesadas (2026-12-23)
+
+La rama `voladoras-pesadas` (wl-monturas, 2026-12-13, nunca juntada)
+respondía al pedido del dueño del 13 («que vuelen alto como las aves…
+las aves son más ágiles»). No se junta (iba 402 commits atrás): se llevó
+a mano sobre obra-v3, sin pisar lo que vino después (hombros, cámara de
+montura, paso fijo). La rama y wl-monturas quedan sin borrar.
+
+| De 61528a68 | Dónde quedó |
+|---|---|
+| Despegue por carrera, pérdida a poca rapidez, empuje del aletazo | `FlightTuning.takeoffRun`, `stallSpeed`, `stallSink`, `flapThrust`, `flapReady` (etapa B) |
+| Giro más abierto que el ave, arranque lento, aterrizaje corriendo | `MountTuning.forGenome` (etapa B); prueba: gira > 1,8 × el radio del ave más grande |
+| Sin techo, como el ave | `MountTuning.flyCeiling` = null; prueba: pasan los 220 u |
+| Alas de tres tramos (brazo 0,28, antebrazo 0,30, mano con primarias) de 1,45 × el largo del cuerpo; coberteras, secundarias y primarias con el tono de las marcas; plegadas, un haz angosto en el flanco bajo los pies del jinete; aleteo lento que sigue al empuje (`flapDrive`) | `CreatureBody.wingLayout`, `_writeFlierWings`, `CreatureMesh._flierWings`, solo para `SpeciesDef.fliesMounted` (las que vuelan con jinete); las demás aladas siguen con las alas de 2 articulaciones de obra-v3 |
+
+- **No se portó**: el cuerpo de volador (pecho +15 %, anca −20 %, patas
+  −25 %): cambia las proporciones de criaturas ya generadas y no se
+  pidió. Tampoco «se quita el planeo»: §20.4 lo mantiene para las que
+  planean. Las patas quietas en el aire (c19d5173) ya estaban en obra-v3
+  (8492f655).
+- **Pruebas** (`flier_wings_test.dart`, 15 voladoras de 3 planetas):
+  giro > 1,8 × el del ave más grande; envergadura ≥ 2,5 × el largo del
+  cuerpo; plegadas, ningún punto del ala a menos del radio del muslo de
+  las piernas del jinete.
+- Falta verlas en el juego (fotos) y medir su costo (etapa D).
+
+### 20.9.5 Etapa D: membrana y vela (2026-12-23)
+
+- **Planeando, en el aire de verdad**: lo hace obra-v3 (§4.3.4, a4e8df21,
+  d8828e7b y 8829e653, juntados en monturas/vuelo): el cuerpo sale al aire
+  con `liftOff`, el lomo va bajo el jinete (`saddleRise`) y el jinete se
+  endereza. Al juntar, «por el aire» vale para las que vuelan (§20.3) y
+  las que planean; aleteando, la fuerza del batido sigue al empuje
+  (`flapDrive`) y Espacio cierra las alas (`!wingsShut`).
+- **Membrana** (`CreatureMesh._membrane`): piel del flanco (las vértebras
+  entre hombros y cadera) a la mitad de la caña de cada pata, por las dos
+  caras, del color del cuerpo hacia el vientre. Cada borde va pegado a su
+  hueso: sigue a las patas sin despegarse. Planeando, las cuatro patas se
+  abren al costado (0,65 × pata afuera) y la piel queda tensa. En las de
+  pezuña la caña sigue la línea de la pata hacia el costado, no el pliegue
+  de vuelo de §4.3.3 (`airCannonFront/Hind`): plegada hacia atrás con la
+  pata abierta quedaba vertical sobre la pezuña, un poste en cada punta
+  (visto en un dibujo de los huesos de frente, sin juego).
+- **Vela de costillas** (`JointKind.sail`, una articulación por costado,
+  después de las alas; `CreatureMesh._ribSail`): abanico de 5 costillas
+  de media columna de largo, ±54°. Plegada, las costillas atrás pegadas
+  al flanco y el abanico cerrado (12 % de ancho): una franja de color.
+  Abierta (planeando), hacia afuera y algo arriba.
+- `CreatureBody.partOpen` (0–1) abre una y otra en 0,2 s.
+- **Pruebas** (`glide_parts_test.dart`, las del aire de 3 semillas, 85):
+  - a su rapidez de verdad (tope con impulso volando, picada planeando:
+    hasta 18,7 u/s) ningún pie se aleja más de 1,5 × de lo de pie ni
+    salta entre cuadros (lo de §4.3.3);
+  - la membrana, en la piel dibujada, no se estira más del doble;
+  - planeando, las de membrana abren las patas (+0,4 × pata);
+  - la vela plegada va atrás y abierta, afuera;
+  - la malla se arma cerca y lejos.
+- **Costo medido en la CPU** (prueba suelta, JIT, las mismas monturas
+  con y sin su parte, `PlanetCodex.unassigned`; 48 cuerpos, todas del
+  aire, el peor caso): caminando +0,063 ms por cuadro, en el aire +0,027
+  ms. La malla: +12–16 triángulos la membrana, +36 la vela, +48 las alas
+  cortas (las de hoy, con plumas más) y +144–192 las alas de volador
+  (~2 100 → ~2 300). Dentro de los ≤ 0,2 ms.
+- **Fotos**: `--foto-vuelo <carpeta> --planeo --parte membrane|ribSail|
+  shortWings`. **Falta**: verlas en el juego y el costo en el juego
+  (release, la GPU).
+
+### 20.9.6 Guion de fotos y medida de B, C y D (2026-12-24)
+
+`--foto-vuelo <carpeta>` (`VueloPhoto`) hace el recorrido entero y
+deja una tabla por tramo en `medidas.txt`:
+
+- **Voladora**: quieta, galope y despegue a aletazos, aletea 10 s,
+  planea 8 s sin teclas, frena 4 s con W, pica con S, aterriza, vuelve a
+  despegar y **te bajas en el aire** a ~14 u (cámara fija de costado);
+  ella baja sola hasta posarse. Fotos `01`–`09`.
+- **Planeadora** (`--planeo --parte …`): quieta, lanzada a 25 u, planea
+  a la térmica, gira 18 s en ella, frena con W, pica con S, cierra y abre
+  las alas, remonta con Shift, aterriza, relanzada a 16 u y te bajas en
+  el aire. Fotos `p01`–`p12`.
+- `--especie <nombre|número>` (`_` por espacio) elige la montura, también
+  del Códice clásico (Caballo alado, Grifo).
+- `--parado --especie Itor` (§4.3.5): la compañera (también de los
+  planetas 7, 42 y 1234) parada, andando detrás del jinete y otra vez
+  parada, de costado a la altura de las rodillas. Fotos `r01`–`r04`.
+- **Por tramo** (cada cuadro dibujado): cuadros, ms del cuadro (promedio
+  y p95), ms de las criaturas y de la montura (`SubLaps`
+  `criaturas:propias`) y la **silla**: cuánto sube y baja el asiento
+  respecto de la base del jinete, su cabeceo (rango y giro máximo en °/s)
+  y los cuadros recortados (el asiento queda a más de 0,6 × tamaño: el
+  jinete se hunde o flota). «Sin montura» y «montada quieta» son la
+  base para el antes/después en el juego.
+- El guion de la PC (`guion_vuelo.ps1`, en la carpeta de notas
+  `monturas_vuelo/`) corre Caballo alado, Grifo, la primera alada del
+  planeta y una planeadora de membrana, a 60 y a 25 FPS
+  (`--cuadro-lento 25`), una por vez, y junta todo en `resumen.md`.
+- La planeadora busca una térmica con llano alrededor (±3 u hasta
+  30 u): junto a un barranco se posaba en la pared.
+- **Medido en el release (2026-12-24)**, Caballo alado, Grifo, Tuvuhur
+  (alado del planeta) y Grozis (membrana), a 60 y a 25 FPS:
+  - todas hacen el recorrido: despegan al primer aletazo a ~14 u/s,
+    suben ~25 u en 10 s, planean a −0,3 u/s, W frena de 6 a 3 u/s, S
+    llega al tope de la spec, aterrizan, te bajas en el aire y ella se
+    posa sola en 1,4–5,7 s;
+  - **aleteando el jinete no se hunde**: el asiento sube y baja 0,07–0,15
+    u, sin recortes a 60 FPS; cabecea 6–10° (antes del arreglo de
+    `airAmount`, ~27° y 218°/s);
+  - la montura cuesta 0,05–0,25 ms por cuadro y todas las criaturas
+    0,5–2 ms; a 60 FPS el cuadro va a 16,6–18 ms en el aire (igual que
+    sin montura);
+  - picando a 25 FPS el asiento se recortaba en 13–28 de ~50 cuadros, y
+    la de membrana, al posarse o cerrar las alas cerca del suelo,
+    cabeceaba ±35° (hasta 470°/s). Arreglados abajo.
+- **Jinete separado picando (arreglo, 2026-12-24)**. Medido armando el
+  cuadro como en el juego (`air_seat_test.dart`: jinete a 120 Hz
+  interpolado, controlador una vez por cuadro, cuerpo a 60 Hz
+  interpolado): la silla quedaba a 0,42 u del jinete a 60 FPS y a 0,92 a
+  25 (Caballo alado; se corre hasta 0,89). No es el resorte (con el doble
+  de fuerza, igual): la silla va atrás de la cabeza en la cadena y se
+  queda más atrás cuanto más rápido va, y a 25 FPS el controlador pide la
+  velocidad con un cuadro de atraso. Por el aire nada ata al cuerpo al
+  suelo, así que **el cuerpo dibujado va justo bajo el jinete dibujado**
+  (`CreatureBody.seatFramesAt`, tope 1,5 × tamaño, que no muerde: corre
+  0,4–1,1 u); al posarse, lo corrido se apaga en ~0,25 s
+  (`fadeSeatFrames`). La física sigue igual.
+- **Cabeceo al posarse (arreglo)**. `_levelInAir` lleva cada vértebra a
+  la altura de la cabeza (el lomo a nivel en el aire), pero frenaba un
+  60 % de su velocidad vertical en cada paso, también la que comparte
+  todo el cuerpo al bajar: a −9,5 u/s (picada, alas cerradas) el lomo
+  quedaba ~1 u sobre la cabeza, de nariz a −50…−69°, y al tocar se
+  enderezaba de golpe. Ahora frena solo lo que se mueve distinto de la
+  cabeza: cayendo, nariz abajo a lo más ~11°; al posarse, ≤ 125°/s
+  (`air_land_pitch_test.dart`, 9 planeadoras de 3 planetas y 2
+  voladoras; antes, hasta 496°/s). En el último cuadro antes de tocar la
+  cabeza llega a su tope en el aire y da un golpe de ~10° (queda).
+- **Rayas oscuras (resuelto: son el ala)**. En el juego, con los hilos
+  de viento apagados (`02b`, `WindWispsRenderer.debugHidden`), la raya
+  sigue: es el ala de plumas del otro lado vista de canto desde abajo,
+  con el envés en sombra y las plumas del color de las marcas (oscuras en
+  Tuvuhur). No es el viento. Si se quiere más clara, es decisión de arte
+  (§17.13.1), no un arreglo.
+- **Tanda del 2026-12-24 en el juego** (`tanda2/`): picando a 25 FPS,
+  0 recortes de 52 (Tuvuhur) y de 55 (Caballo alado; antes 13–28 de ~50).
+  Grozis no pasa del aire al suelo ni una vez ya posada (columna
+  «aire↔suelo»), pero en el suelo cabeceaba −47…+42° a 430°/s: se posó en
+  una ladera de 38–43° y **daba vueltas en el lugar**.
+- **Columna atada al rumbo, montada en el suelo (arreglo)**. Medido por
+  etapa del paso (Grozis, ladera de 20°, 40 cuadros): el frente
+  (`_forward`) quedaba fijo, pero la columna giraba −109° en la cadena
+  (`spine.step`: −77° en la restricción de distancia y doblez) y la silla
+  se corría 0,48 u hacia adelante; luego el resorte del jinete empujaba
+  la cabeza hacia atrás y la cadena se plegaba como un remolque en
+  reversa (en Caballo alado, −1°). En tierra el primer tramo de la
+  columna iba suelto: nada la ataba al rumbo, solo seguía a la cabeza.
+  Grozis lo sufría más por su columna corta y gruesa (8 vértebras de
+  0,18 u con radio 0,50; Unjen, la siguiente, derivaba 22–39°). No
+  venía de mezclar el frente a nivel con la loma: el frente estaba bien.
+  Ahora, montada en el suelo, el primer tramo sale hacia atrás del frente
+  con el doblez de siempre (`_tieSpineToHeading`, el `useRootDir` que ya
+  usaban las colas). En `ridden_slope_test.dart` (planeadoras de 3
+  planetas y el Caballo alado; quieta y andando; llano, 20° y 40°; 60 y
+  25 FPS), Grozis pasa de rumbo 177–180° a 7–13°, con cabeceo ≤ 39°/s y la
+  silla a ≤ 0,08 u; las demás no cambian. (Halmai queda a 15–27°, igual
+  que antes.)
+  En el juego (`tanda3/`, Grozis posada en una ladera de 36–41°, 2,5 s
+  quieta): cabeceo fijo 43,5…44,6° a 60 FPS y 57,6…58,2° a 25, a lo más
+  9°/s (antes −47…+42° a 430°/s); 0 recortes.
+
+### 20.10 Preguntas al dueño (respondidas: sí a las 3, 2026-12-23)
 
 1. ¿La primera que vuela, tarde (roquedal/cumbres) y la que planea,
    temprano (pradera)? Mi recomendación: sí, el ave sigue siendo la del

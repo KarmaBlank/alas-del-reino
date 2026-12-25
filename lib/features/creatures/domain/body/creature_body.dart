@@ -11,7 +11,7 @@ import 'leg_ik.dart';
 import 'verlet_chain.dart';
 
 /// Qué parte del cuerpo mueve una articulación (para armar la malla).
-enum JointKind { spine, head, tail, thigh, shin, cannon, wing, ear, eye }
+enum JointKind { spine, head, tail, thigh, shin, cannon, wing, ear, eye, sail }
 
 /// Una articulación del esqueleto: qué es y de qué cadena.
 class JointDef {
@@ -146,23 +146,7 @@ class CreatureBody {
       // Hombros detrás de la cabeza y el cuello (§4.3.1): antes iban a un
       // eslabón fijo (el 25 % de la columna) y quedaban pegados al anca.
       // La bípeda, con la cadera bajo el centro de masa (§19.2).
-      final hind = legs == 2
-          ? BodyFit.bipedHips(radii)
-          : (n - 1).toDouble();
-      // Los hombros, con el centro de masa entre ellos y la cadera
-      // (§19.2): si queda encima de los hombros, van más adelante.
-      final headR = radii[0] * 1.15 * genome.headScale;
-      final len = genome.spineLength;
-      final front = legs == 4
-          ? BodyFit.shouldersFor(
-              shoulderAt(genome, n, headR),
-              BodyFit.massCenter(radii),
-              hind,
-              minFront: len <= 0
-                  ? 0
-                  : math.min(headR * 1.2, len * 0.42) / len * (n - 1),
-            )
-          : hind;
+      final (front, hind) = _anchors(genome, n, radii);
       final chest = legs == 4 ? _widest(radii, 0, n ~/ 2 + 1) : radii.last;
       final haunch = _widest(radii, n ~/ 2, n);
       for (var l = 0; l < legs; l++) {
@@ -186,6 +170,14 @@ class CreatureBody {
       }
     }
 
+    // Patas largas de dos huesos (§4.3.5): de pie, que las rodillas no
+    // se crucen en X.
+    final cross = uncrossedStand(genome);
+    if (_legged && cross > 0) {
+      _standMin = cross;
+      _standHeight = math.max(_standHeight, _standMin);
+    }
+
     // Alas de manta: tres articulaciones por lado, movidas con fórmula.
     if (sp.plan == BodyPlan.manta) {
       for (final side in [-1, 1]) {
@@ -196,12 +188,22 @@ class CreatureBody {
     }
 
     // Alas de plumas (§16.3): raíz y punta por lado, después de las de
-    // manta y antes de las orejas.
+    // manta y antes de las orejas. Las que vuelan con jinete (§17.13.1,
+    // §20.3): hombro, codo y muñeca.
     if (sp.wings && sp.plan != BodyPlan.manta) {
+      final segments = sp.fliesMounted ? 3 : 2;
       for (final side in [-1, 1]) {
-        joints.add(JointDef(JointKind.wing, index: 1, side: side));
-        joints.add(JointDef(JointKind.wing, index: 2, side: side));
+        for (var i = 1; i <= segments; i++) {
+          joints.add(JointDef(JointKind.wing, index: i, side: side));
+        }
       }
+    }
+
+    // Vela de costillas (`criaturas.md` §20.4): una articulación por
+    // costado, después de las alas.
+    if (sp.glidePart == GlidePart.ribSail) {
+      joints.add(const JointDef(JointKind.sail, side: -1));
+      joints.add(const JointDef(JointKind.sail, side: 1));
     }
 
     // Orejas con resorte (§4.5): al final, para no correr los índices.
@@ -262,6 +264,79 @@ class CreatureBody {
   /// al corvejón queda al 95 % de muslo + pierna.
   static const hoofStand = 0.97;
 
+  /// Altura de pie de una pata de dos huesos de [leg] u con las caderas a
+  /// [gap] u (`criaturas.md` §4.3.5): 0,85 × la pata, o más estirada si
+  /// así las rodillas (la delantera dobla atrás, la trasera adelante) se
+  /// cruzarían: las dos juntas salen a lo más 0,8 × [gap] de su cadera.
+  /// Con las patas más largas que el cuerpo (Itor: 1,36 u de pata, 0,63
+  /// u entre caderas) a 0,85 salían 0,44 u cada una y se cruzaban.
+  /// Dónde van los hombros y la cadera en la columna de [n] eslabones
+  /// (índices, §4.3.1 y §19.2): hombros detrás de la cabeza y el cuello,
+  /// con el centro de masa entre ellos y la cadera; la bípeda, con la
+  /// cadera bajo el centro de masa.
+  static (double, double) _anchors(
+    CreatureGenome genome,
+    int n,
+    List<double> radii,
+  ) {
+    final legs = genome.species.legCount;
+    final hind = legs == 2 ? BodyFit.bipedHips(radii) : (n - 1).toDouble();
+    final headR = radii[0] * 1.15 * genome.headScale;
+    final len = genome.spineLength;
+    final front = legs == 4
+        ? BodyFit.shouldersFor(
+            shoulderAt(genome, n, headR),
+            BodyFit.massCenter(radii),
+            hind,
+            minFront: len <= 0
+                ? 0
+                : math.min(headR * 1.2, len * 0.42) / len * (n - 1),
+          )
+        : hind;
+    return (front, hind);
+  }
+
+  /// La altura de pie que pide [standFor] si las rodillas se cruzarían
+  /// (cuadrúpeda de dos huesos), o 0 si no hace falta. La usa también la
+  /// silla (`MountTuning.saddleHeight`).
+  static double uncrossedStand(CreatureGenome g) =>
+      _uncrossed[g] ??= _computeUncrossed(g);
+
+  /// Por individuo: la silla lo pide cada cuadro.
+  static final Expando<double> _uncrossed = Expando('uncrossedStand');
+
+  static double _computeUncrossed(CreatureGenome g) {
+    final sp = g.species;
+    if (sp.legCount != 4 || sp.foot == FootStyle.hoof) return 0;
+    if (sp.foot == FootStyle.talon) return 0;
+    final n = sp.spineCount;
+    final (front, hind) = _anchors(g, n, _resample(g.spineRadii(), n));
+    final gap = (front - hind).abs() / math.max(1, n - 1) * g.spineLength;
+    final need = standFor(g.legLength, gap);
+    return need > g.legLength * 0.85 + 1e-9 ? need : 0;
+  }
+
+  static double standFor(double leg, double gap) {
+    final (a, b, _) = legShares(false);
+    final up = leg * a, low = leg * b;
+    double knee(double d) {
+      final x = (up * up - low * low + d * d) / (2 * d);
+      return math.sqrt(math.max(0.0, up * up - x * x));
+    }
+
+    var lo = leg * 0.85, hi = leg * 0.97;
+    if (2 * knee(lo) <= 0.8 * gap) return lo;
+    for (var k = 0; k < 30; k++) {
+      final mid = (lo + hi) / 2;
+      if (2 * knee(mid) <= 0.8 * gap) {
+        hi = mid;
+      } else {
+        lo = mid;
+      }
+    }
+    return hi;
+  }
+
   /// Cuánto baja la nariz de los de pezuña (≈ 14°).
   static const hoofNod = 0.25;
 
@@ -288,7 +363,9 @@ class CreatureBody {
   /// Cuánto van plegadas las cañas por volar (0–1, suave).
   double _airFold = 0;
 
-  final Vector3 _sHock = Vector3.zero(), _sHoof = Vector3.zero();
+  final Vector3 _sHock = Vector3.zero(),
+      _sHock2 = Vector3.zero(),
+      _sHoof = Vector3.zero();
 
   /// Cuánto sube la cabeza sobre el lomo por el cuello (u), en los de
   /// pezuña (`fauna_por_planeta.md` §6): el cuello sale en arco de la
@@ -739,6 +816,11 @@ class CreatureBody {
   /// giro brusco del cuerpo no la barra de golpe.
   final Vector3 _tailDir = Vector3(0, 0, -1);
   double _standHeight = 0.3;
+
+  /// Lo más bajo que va el lomo sobre los pies para que las rodillas no se
+  /// crucen (§4.3.5, [standFor]); 0 si no hace falta. Vale en todo el lomo:
+  /// la caída del lomo hacia el anca de las de garra no la baja.
+  double _standMin = 0;
   double _swimPhase = 0, _breath = 0, _shake = 0;
 
   // ── Peso y gesto (`criaturas.md` §4.5, «Animación con peso») ─────────
@@ -949,6 +1031,54 @@ class CreatureBody {
     _rotAbout(look, axis, headToNeck);
     look.normalize();
   }
+
+  /// Por el aire (`criaturas.md` §4.3.4, §20.9.6): corre los marcos
+  /// dibujados [f] para que la silla (a [gap] sobre el lomo) quede en
+  /// [seat], el jinete dibujado, a lo más [most] u. Devuelve cuánto corrió.
+  ///
+  /// El cuerpo persigue al jinete con un resorte medido en la silla, pero
+  /// la silla va atrás de la cabeza en la cadena y se queda más atrás cuanto
+  /// más rápido va (medido en picada, 17,5 u/s: 0,55 u a 60 FPS), y el
+  /// controlador le pide la velocidad una vez por cuadro: a 25 FPS, 1,07 u,
+  /// más que lo que se corre el jinete (0,6 × tamaño). En el aire nada lo
+  /// ata al suelo, así que el dibujo va pegado al jinete y la física sigue
+  /// persiguiendo detrás.
+  double seatFramesAt(
+    Float64List f,
+    Vector3 seat, {
+    double gap = 0,
+    double most = double.infinity,
+  }) {
+    saddleFrom(f, _seatTmpP, _seatTmpU, _seatTmpF, gap: gap);
+    final d = seat - _seatTmpP;
+    final len = d.length;
+    if (len > most) d.scale(most / len);
+    _drawShift.setFrom(d);
+    _shiftFrames(f, d);
+    return math.min(len, most);
+  }
+
+  /// Ya en el suelo, lo que [seatFramesAt] corría el dibujo se apaga en
+  /// ~0,25 s: al posarse a 12 u/s eran ~0,4 u y saltaba de golpe.
+  void fadeSeatFrames(Float64List f, double dt) {
+    if (_drawShift.length2 < 1e-8) return;
+    _drawShift.scale(math.exp(-12 * dt));
+    _shiftFrames(f, _drawShift);
+  }
+
+  final Vector3 _drawShift = Vector3.zero();
+
+  static void _shiftFrames(Float64List f, Vector3 d) {
+    for (var o = 0; o + 2 < f.length; o += 12) {
+      f[o] += d.x;
+      f[o + 1] += d.y;
+      f[o + 2] += d.z;
+    }
+  }
+
+  final Vector3 _seatTmpP = Vector3.zero(),
+      _seatTmpU = Vector3.zero(),
+      _seatTmpF = Vector3.zero();
 
   /// Grosor del lomo en la silla (u): para abrir las piernas del jinete.
   double get saddleGirth {
@@ -1323,6 +1453,7 @@ class CreatureBody {
       }
     }
     spine.setRoot(head.x, head.y, head.z);
+    _tieSpineToHeading(up);
     spine.step(dt, ground, windX: wind.x, windY: wind.y, windZ: wind.z);
 
     // Apoyo: el lomo se sostiene sobre las patas (no se hunde al suelo).
@@ -1513,7 +1644,13 @@ class CreatureBody {
       ..addScaled(up, math.sin(_lookPitch))
       ..normalize();
     _breath += dt * (1.2 + 1.5 * tiredness);
+    _airSit += ((airborne ? 1.0 : 0.0) - _airSit) * (1 - math.exp(-3 * dt));
     if (genome.species.wings) _stepWings(dt);
+    if (genome.species.glidePart != GlidePart.none) {
+      // Membrana y vela (§20.4): abiertas planeando, plegadas en el suelo.
+      final want = gliding || airborne ? 1.0 : 0.0;
+      _partOpen += (want - _partOpen) * (1 - math.exp(-5 * dt));
+    }
     _swimPhase += dt * (2.5 + 3.0 * sp2 / math.max(0.3, genome.size));
     _stepEars(dt, up);
     _stepEyes(dt);
@@ -1787,6 +1924,11 @@ class CreatureBody {
     final k = 1 - math.exp(-10 * dt);
     final pos = spine.pos, prev = spine.prev;
     final h0 = ground.heightOf(pos[0], pos[1], pos[2]);
+    // Lo que sube o baja todo el cuerpo con la cabeza en este paso: el
+    // amortiguado es solo del resto (§20.9.6). Antes frenaba también eso:
+    // bajando a 9,5 u/s el lomo quedaba ~v/10 sobre la cabeza, de nariz a
+    // −69°, y al posarse se enderezaba de golpe (cabeceo ±35°, 500°/s).
+    final rootVy = velocity.dot(up) * dt;
     for (var i = 1; i < spine.count; i++) {
       final o = i * 3;
       final h = ground.heightOf(pos[o], pos[o + 1], pos[o + 2]);
@@ -1794,7 +1936,8 @@ class CreatureBody {
       final vy =
           (pos[o] - prev[o]) * up.x +
           (pos[o + 1] - prev[o + 1]) * up.y +
-          (pos[o + 2] - prev[o + 2]) * up.z;
+          (pos[o + 2] - prev[o + 2]) * up.z -
+          rootVy;
       for (var a = 0; a < 3; a++) {
         final u = a == 0 ? up.x : (a == 1 ? up.y : up.z);
         pos[o + a] += u * d;
@@ -1951,6 +2094,14 @@ class CreatureBody {
       if (_reaching) {
         // Estiradas hacia el suelo, algo adelante: listas para correr.
         _aWant.setValues((front ? 0.2 : 0.05) * leg, 0, -0.95 * leg);
+      } else if (_spread) {
+        // Planeando con membrana (§20.4): las cuatro abiertas hacia el
+        // costado, la piel tensa entre ellas.
+        _aWant.setValues(
+          (front ? 0.25 : -0.25) * leg,
+          _side[l] * 0.65 * leg,
+          -0.3 * leg,
+        );
       } else {
         final (x, z) = airFoot(threeBone, front);
         _aWant.setValues(x * leg, 0, z * leg);
@@ -1977,6 +2128,65 @@ class CreatureBody {
       if (hi < airFootClear) p.addScaled(up, airFootClear - hi);
       feet[l].snap(p);
     }
+  }
+
+  /// Planea con membrana (§20.4): abre las patas.
+  bool get _spread =>
+      gliding && genome.species.glidePart == GlidePart.membrane;
+
+  /// Cuánto abre la membrana o la vela (0 plegada, 1 abierta, §20.4).
+  double _partOpen = 0;
+  double get partOpen => _partOpen;
+
+  /// Largo de las costillas de la vela (u, §20.4): media columna.
+  double get sailLength => 0.5 * genome.spineLength;
+
+  /// Dónde va la vela o la membrana en la columna: entre los hombros y la
+  /// cadera (o al medio sin patas).
+  int get _flankJoint {
+    final n = spine.count;
+    if (_hipAt.length >= 4) {
+      return ((_hipAt.first + _hipAt.last) / 2).round().clamp(0, n - 1);
+    }
+    return n ~/ 2;
+  }
+
+  /// Vela de costillas (§20.4): una articulación por costado en el
+  /// flanco. Abierta, el abanico mira afuera y algo arriba, plano como un
+  /// ala; plegada, las costillas van atrás pegadas al flanco y el abanico
+  /// se cierra (una franja de color).
+  int _writeSail(Float64List out, int j, Vector3 up) {
+    final n = spine.count;
+    final at = _flankJoint;
+    final c = spine.point(at);
+    final fwd = _wF
+      ..setFrom(spine.point(math.max(0, at - 1)))
+      ..sub(spine.point(math.min(n - 1, at + 1)));
+    if (fwd.length2 < 1e-12) fwd.setFrom(_forward);
+    fwd.normalize();
+    final right = _wR;
+    up.crossInto(fwd, right).normalize();
+    final r = spine.radii[at];
+    final o = _partOpen;
+    for (var e = 0; e < 2; e++) {
+      final side = e == 0 ? -1.0 : 1.0;
+      final out1 = _wOut
+        ..setFrom(right)
+        ..scale(side);
+      final root = _wRoot
+        ..setFrom(c)
+        ..addScaled(out1, r * 0.92)
+        ..addScaled(up, r * 0.25);
+      final dir = _dir(_wA, fwd, -0.95, out1, 0.08, up, -0.12);
+      _blend(dir, _open(_wD, out1, up, fwd, 0.12, 0), o);
+      final face = _wE
+        ..setFrom(out1)
+        ..scale(1 - o)
+        ..addScaled(up, o);
+      _frame(out, j++, root, dir, face.normalized(),
+          scaleX: 0.12 + 0.88 * o, fallbackRight: right);
+    }
+    return j;
   }
 
   /// En el aire de un salto (§4.3.2). Al despegar, las traseras empujan
@@ -2104,6 +2314,33 @@ class CreatureBody {
     return out;
   }
 
+  /// Lo que se hunde el lomo entre la cabeza y el anca por la gravedad
+  /// contra el resorte (medido: ~4 % de la pata): se suma a [_standMin].
+  double get _standSag => _standMin > 0 ? genome.legLength * 0.04 : 0;
+
+  /// Montada en el suelo, el primer tramo de la columna sale hacia atrás
+  /// del frente ([_forward]), con el doblez de siempre: la columna va
+  /// atada al rumbo (§20.9.6). Suelta, solo seguía a la cabeza: en una
+  /// ladera la silla se corría, el resorte del jinete empujaba la cabeza
+  /// hacia atrás y la cadena se plegaba como un remolque en reversa
+  /// (Grozis daba vueltas en el lugar, hasta 1682°/s).
+  void _tieSpineToHeading(Vector3 up) {
+    final tie = ridden && _legged && !_isSwimmer && !airborne;
+    spine.useRootDir = tie;
+    if (!tie) return;
+    final back = _forward - up * _forward.dot(up);
+    if (back.length2 < 1e-10) {
+      spine.useRootDir = false;
+      return;
+    }
+    back
+      ..normalize()
+      ..negate();
+    spine.rootDir[0] = back.x;
+    spine.rootDir[1] = back.y;
+    spine.rootDir[2] = back.z;
+  }
+
   void _supportSpine(double dt, Vector3 up) {
     final n = spine.count;
     double avg(int from, int to) {
@@ -2140,9 +2377,12 @@ class CreatureBody {
       final target = _swimming
           ? ground.waterHeight - spine.radii[i] * floatSink
           : base +
-                _standHeight *
-                    (1 - lower(t) - tiredness * 0.12) *
-                    (1 - (hoofed ? 0.0 : 0.1) * t) +
+                math.max(
+                  _standHeight *
+                      (1 - lower(t) - tiredness * 0.12) *
+                      (1 - (hoofed ? 0.0 : 0.1) * t),
+                  _standMin * (1 - lower(t) - tiredness * 0.12) + _standSag,
+                ) +
                 surge;
       final o = i * 3;
       final h = spine.heightAt(ground, i);
@@ -2333,6 +2573,23 @@ class CreatureBody {
           ..setFrom(hoof)
           ..addScaled(up, genome.legLength * sc * math.cos(a))
           ..addScaled(_forward, -genome.legLength * sc * math.sin(a));
+        if (_spread && _airFold > 0) {
+          // Con las patas abiertas de la membrana (§20.4), la caña sigue
+          // la línea de la pata hacia el costado (vertical sobre la pezuña
+          // parecía un poste en la punta de cada pata).
+          final along = _sHock2
+            ..setFrom(hip)
+            ..sub(hoof);
+          if (along.length2 > 1e-9) {
+            along
+              ..normalize()
+              ..scale(genome.legLength * sc)
+              ..add(hoof)
+              ..sub(foot)
+              ..scale(_airFold);
+            foot.add(along);
+          }
+        }
       } else {
         foot = hoof;
       }
@@ -2417,6 +2674,7 @@ class CreatureBody {
     }
 
     if (sp.wings && sp.plan != BodyPlan.manta) j = _writeWings(out, j, up);
+    if (sp.glidePart == GlidePart.ribSail) j = _writeSail(out, j, up);
 
     if (sp.ears != EarStyle.none) {
       _writeEars(out, j);
@@ -2472,17 +2730,34 @@ class CreatureBody {
     }
   }
 
-  /// Cuánto abre las alas de plumas (0 plegadas, 1 abiertas) y su fase de
-  /// batido.
-  double _wingOpen = 0, _wingPhase = 0;
+  /// Cuánto abre las alas de plumas (0 plegadas, 1 abiertas), su fase de
+  /// batido y la fuerza del batido de ahora (0 quietas, 1 a tope; solo
+  /// las que vuelan con jinete).
+  double _wingOpen = 0, _wingPhase = 0, _flapAmp = 0;
+
+  /// La fuerza del batido la da quien la monta volando (`criaturas.md`
+  /// §17.13.1, portado de 61528a68): el empuje de la física sobre el
+  /// aletazo (0 planeando, 1 recién aleteó). −1: la suya (sola en el aire,
+  /// 0,7).
+  double flapDrive = -1;
 
   void _stepWings(double dt) {
+    final flier = genome.species.fliesMounted;
     final rel = speed / math.max(0.2, genome.legLength);
     var want = rel > 1.8 ? 0.8 : (rel > 0.8 ? 0.35 : 0.05);
+    // La que vuela montada, en el suelo, plegadas: no le pegan al jinete.
+    if (flier && ridden) want = 0;
     if (gesture == BodyGesture.shake || airborne || gliding) want = 1;
-    _wingOpen += (want - _wingOpen) * (1 - math.exp(-4 * dt));
+    _wingOpen += (want - _wingOpen) * (1 - math.exp(-(flier ? 3 : 4) * dt));
     _wingGlide += ((gliding ? 1.0 : 0.0) - _wingGlide) * (1 - math.exp(-5 * dt));
-    _wingPhase += dt * (1.2 + 3 * _wingOpen) * (1 - 0.8 * _wingGlide);
+    if (flier) {
+      final drive = flapDrive >= 0 ? flapDrive : (airborne ? 0.7 : 0.25);
+      _flapAmp += (drive - _flapAmp) * (1 - math.exp(-4 * dt));
+      // Aletazos lentos y fuertes (~1 por segundo batiendo a tope).
+      _wingPhase += dt * (0.3 + 0.9 * _flapAmp);
+    } else {
+      _wingPhase += dt * (1.2 + 3 * _wingOpen) * (1 - 0.8 * _wingGlide);
+    }
   }
 
   /// Montada planeando (`criaturas.md` §17.13): las alas abiertas y casi
@@ -2493,11 +2768,162 @@ class CreatureBody {
   /// Cuánto planea con las alas abiertas (0–1, suave).
   double get glideAmount => _wingGlide;
 
+  /// Cuánto va por el aire (0–1, suave, `criaturas.md` §4.3.4): lo que se
+  /// endereza el jinete. No sigue a [glideAmount]: volando, «planea» se
+  /// prende y apaga entre aletazos y el jinete cabeceaba ~27° dos veces
+  /// por segundo; y las de membrana o vela no tienen alas que lo muevan.
+  double get airAmount => _airSit;
+  double _airSit = 0;
+
   /// Ancho de un ala (u), de la raíz a la punta. Las cuadrúpedas que
   /// planean o vuelan (§17.13) tienen alas que sostendrían su cuerpo: antes
   /// eran 0,85 × el tamaño («alas chiquitas» que no servían de nada).
-  double get wingSpan =>
-      genome.size * (genome.species.plan == BodyPlan.biped ? 1.1 : 1.55);
+  /// Las que vuelan con jinete (§17.13.1): 1,45 × el largo del cuerpo,
+  /// alas que levantarían su peso (envergadura ~3 ×).
+  double get wingSpan => genome.species.fliesMounted
+      ? 1.45 * genome.spineLength
+      : genome.size * (genome.species.plan == BodyPlan.biped ? 1.1 : 1.55);
+
+  /// Tramos del ala de volador (× [wingSpan]): brazo y antebrazo; la mano
+  /// con las primarias es el resto.
+  static const armShare = 0.28, foreShare = 0.30;
+
+  /// El ala de volador (§17.13.1) en los marcos de sus tres articulaciones:
+  /// cada vértice es (tramo 0 brazo, 1 antebrazo, 2 mano; a lo largo del
+  /// tramo; hacia el borde de atrás), en u para un ala de [span] u. Lo
+  /// usan la malla y la prueba de que plegada no atraviesa al jinete.
+  /// [WingTri.shade]: 0 cobertera, 1 secundaria, 2 primaria.
+  static List<WingTri> wingLayout(double span, {bool reduced = false}) {
+    final a = armShare * span, f = foreShare * span;
+    final cR = 0.22 * span, cE = 0.26 * span, cW = 0.2 * span;
+    final out = <WingTri>[];
+    void quad(
+      int seg,
+      (double, double) p0,
+      (double, double) p1,
+      (double, double) p2,
+      (double, double) p3,
+      int shade, [
+      int k = 0,
+    ]) {
+      out
+        ..add(
+          WingTri(
+            [(seg, p0.$1, p0.$2), (seg, p1.$1, p1.$2), (seg, p2.$1, p2.$2)],
+            shade,
+            k,
+          ),
+        )
+        ..add(
+          WingTri(
+            [(seg, p0.$1, p0.$2), (seg, p2.$1, p2.$2), (seg, p3.$1, p3.$2)],
+            shade,
+            k,
+          ),
+        );
+    }
+
+    // Brazo: coberteras del hombro al codo, todo el ancho.
+    quad(0, (0, 0), (a, 0), (a, cE), (0, cR), 0);
+    // Antebrazo: coberteras adelante y secundarias atrás, encimadas, con
+    // las puntas sueltas (el borde de atrás dentado).
+    quad(1, (0, 0), (f, 0), (f, 0.5 * cW), (0, 0.5 * cE), 0);
+    final n2 = reduced ? 4 : 7;
+    for (var k = 0; k < n2; k++) {
+      final z0 = f * k / n2, z1 = f * math.min(1.0, (k + 1.3) / n2);
+      double chord(double z) => cE + (cW - cE) * (z / f);
+      final zt = (z0 + z1) * 0.5;
+      quad(
+        1,
+        (z0, 0.35 * chord(z0)),
+        (z1, 0.35 * chord(z1)),
+        (z1 - 0.012 * span, chord(z1)),
+        (z0 + 0.012 * span, chord(z0) + 0.02 * span),
+        1,
+        k,
+      );
+      out.add(
+        WingTri(
+          [
+            (1, z1 - 0.012 * span, chord(z1)),
+            (1, zt, chord(zt) + 0.045 * span),
+            (1, z0 + 0.012 * span, chord(z0) + 0.02 * span),
+          ],
+          1,
+          k,
+        ),
+      );
+    }
+    // Mano: coberteras y primarias en abanico, las de afuera largas.
+    quad(
+      2,
+      (0, 0),
+      (0.13 * span, 0),
+      (0.07 * span, 0.15 * span),
+      (0, 0.9 * cW),
+      0,
+    );
+    final n3 = reduced ? 4 : 7;
+    for (var k = 0; k < n3; k++) {
+      final t = k / (n3 - 1);
+      final zb = (0.12 * (1 - t) + 0.01) * span;
+      final xb = (0.02 + 0.15 * t) * span;
+      final zt = 0.42 * (1 - 0.4 * t) * span;
+      final xt = (0.03 + 0.22 * t) * span;
+      final wb = 0.035 * span, wt = 0.024 * span;
+      // Perpendicular a la pluma, en el plano del ala.
+      final dz = zt - zb, dx = xt - xb;
+      final l = math.sqrt(dz * dz + dx * dx);
+      final nz = -dx / l, nx = dz / l;
+      quad(
+        2,
+        (zb - nz * wb, xb - nx * wb),
+        (zb + nz * wb, xb + nx * wb),
+        (zt + nz * wt, xt + nx * wt),
+        (zt - nz * wt, xt - nx * wt),
+        2,
+        k,
+      );
+      out.add(
+        WingTri(
+          [
+            (2, zt + nz * wt, xt + nx * wt),
+            (2, zt + dz / l * wt * 1.6, xt + dx / l * wt * 1.6),
+            (2, zt - nz * wt, xt - nx * wt),
+          ],
+          2,
+          k,
+        ),
+      );
+    }
+    return out;
+  }
+
+  /// Los triángulos del ala de volador de [side] (−1 izquierda, 1 derecha)
+  /// en los marcos [f] (los del cuerpo o los dibujados), en el mundo.
+  List<(Vector3, Vector3, Vector3)> wingTriangles(int side, Float64List f) {
+    final ids = [
+      for (var k = 0; k < joints.length; k++)
+        if (joints[k].kind == JointKind.wing && joints[k].side == side) k,
+    ];
+    if (ids.length < 3) return const [];
+    Vector3 at((int, double, double) v) {
+      final o = ids[v.$1] * 12, x = v.$3 * side, z = v.$2;
+      return Vector3(
+        f[o] + f[o + 3] * x + f[o + 9] * z,
+        f[o + 1] + f[o + 4] * x + f[o + 10] * z,
+        f[o + 2] + f[o + 5] * x + f[o + 11] * z,
+      );
+    }
+
+    return [
+      for (final t in wingLayout(wingSpan, reduced: reduced))
+        (at(t.v[0]), at(t.v[1]), at(t.v[2])),
+    ];
+  }
+
+  /// Lo más ancho del torso (u): plegadas, las alas van por afuera.
+  late final double _torsoR = spine.radii.fold(0.0, math.max);
 
   /// Alas de plumas (§16.3): plegadas sobre el lomo respiran; al trotar
   /// se entreabren, al galopar baten despacio y al sacudirse se abren.
@@ -2516,6 +2942,7 @@ class CreatureBody {
     final right = _wR;
     up.crossInto(fwd, right).normalize();
     final r = spine.radii[at];
+    if (sp.fliesMounted) return _writeFlierWings(out, j, up, c, fwd, right, r);
     final flap = math.sin(_wingPhase * 2 * math.pi) *
         0.45 *
         _wingOpen *
@@ -2566,6 +2993,131 @@ class CreatureBody {
     }
     return j;
   }
+
+  /// Alas de volador (§17.13.1, portadas de 61528a68). Plegadas, como un
+  /// manto sobre el flanco: el brazo atrás y abajo, el antebrazo adelante
+  /// y la mano atrás hasta la grupa, la cara afuera y por debajo de los
+  /// pies del jinete. Abiertas, hacia el lado; batiendo, la mano
+  /// retrasada y la bajada más rápida que la subida.
+  int _writeFlierWings(
+    Float64List out,
+    int j,
+    Vector3 up,
+    Vector3 c,
+    Vector3 fwd,
+    Vector3 right,
+    double r,
+  ) {
+    final o = _wingOpen;
+    final amp = (0.06 + 0.7 * _flapAmp) * o * (1 - 0.85 * _wingGlide);
+    double beat(double lag) {
+      final p = (_wingPhase - lag) * 2 * math.pi;
+      return math.sin(p + 0.45 * math.sin(p));
+    }
+
+    final breath = math.sin(_breath * 1.3) * 0.02;
+    final span = wingSpan;
+    final a = armShare * span, fl = foreShare * span;
+    final big = math.max(r, _torsoR);
+    const rootUp = 25 * math.pi / 180, elbowUp = 8 * math.pi / 180;
+    for (var e = 0; e < 2; e++) {
+      final side = e == 0 ? -1.0 : 1.0;
+      final out1 = _wOut
+        ..setFrom(right)
+        ..scale(side);
+      // Hombro: abierta, sobre la cruz; plegada, al costado del hombro.
+      final root = _wRoot
+        ..setFrom(c)
+        ..addScaled(out1, (0.55 * o + 1.02 * math.cos(rootUp) * (1 - o)) * r)
+        ..addScaled(up, (0.75 * o + math.sin(rootUp) * (1 - o)) * r);
+      // Plegada: el codo atrás, por afuera del flanco y algo abajo.
+      final lat = big * 1.1 * math.cos(elbowUp) - r * 1.02 * math.cos(rootUp);
+      final dv = big * math.sin(elbowUp) - r * math.sin(rootUp) + breath * r;
+      final back = math.sqrt(math.max(0.0, a * a - lat * lat - dv * dv));
+      final arm = _dir(_wA, fwd, -back, out1, lat, up, dv);
+      final fore = _dir(_wB, fwd, 1, out1, 0.05, up, -0.08);
+      final hand = _dir(_wC, fwd, -1, out1, 0.06, up, -0.1);
+      final t1 = 0.12 + amp * beat(0), t2 = 0.12 + amp * 1.05 * beat(0.06);
+      final t3 = 0.08 + amp * 1.2 * beat(0.14);
+      _blend(arm, _open(_wD, out1, up, fwd, t1, 0.18), o);
+      _blend(fore, _open(_wD, out1, up, fwd, t2, 0.04), o);
+      _blend(hand, _open(_wD, out1, up, fwd, t3, -0.22), o);
+      // La cara del ala: abierta, arriba; plegada, afuera (las plumas
+      // cuelgan hacia el vientre).
+      final faceIn = _wE
+        ..setFrom(out1)
+        ..scale(-(1 - o))
+        ..addScaled(up, o);
+      final faceOut = _wG
+        ..setFrom(out1)
+        ..scale(1 - o)
+        ..addScaled(up, o);
+      // Plegadas, las plumas se encogen una sobre otra: un haz angosto con
+      // las primarias atrás, no una tabla.
+      final narrow = 0.18 + 0.82 * o, fan = 0.45 + 0.55 * o;
+      _frame(out, j++, root, arm, faceIn.normalized(),
+          scaleX: narrow, fallbackRight: right);
+      final elbow = _wElbow
+        ..setFrom(root)
+        ..addScaled(arm, a);
+      _frame(out, j++, elbow, fore, faceOut.normalized(),
+          scaleX: narrow, fallbackRight: right);
+      final wrist = _wTip
+        ..setFrom(elbow)
+        ..addScaled(fore, fl);
+      _frame(out, j++, wrist, hand, faceIn.normalized(),
+          scaleX: fan, fallbackRight: right);
+    }
+    return j;
+  }
+
+  /// [into] = adelante × [f] + afuera × [s] + arriba × [u], unitario.
+  static Vector3 _dir(
+    Vector3 into,
+    Vector3 fwd,
+    double f,
+    Vector3 out,
+    double s,
+    Vector3 up,
+    double u,
+  ) => into
+    ..setZero()
+    ..addScaled(fwd, f)
+    ..addScaled(out, s)
+    ..addScaled(up, u)
+    ..normalize();
+
+  /// Un tramo abierto: hacia afuera, alzado [angle] rad y barrido [sweep]
+  /// hacia adelante (− atrás).
+  static Vector3 _open(
+    Vector3 into,
+    Vector3 out,
+    Vector3 up,
+    Vector3 fwd,
+    double angle,
+    double sweep,
+  ) => into
+    ..setZero()
+    ..addScaled(out, math.cos(angle))
+    ..addScaled(up, math.sin(angle))
+    ..addScaled(fwd, sweep)
+    ..normalize();
+
+  /// [folded] pasa a ser la mezcla con [open] según [o] (unitario).
+  static void _blend(Vector3 folded, Vector3 open, double o) {
+    folded
+      ..scale(1 - o)
+      ..addScaled(open, o)
+      ..normalize();
+  }
+
+  final Vector3 _wOut = Vector3.zero(),
+      _wA = Vector3.zero(),
+      _wB = Vector3.zero(),
+      _wC = Vector3.zero(),
+      _wD = Vector3.zero(),
+      _wE = Vector3.zero(),
+      _wG = Vector3.zero();
 
   // Sin basura en el paso fijo (alas).
   final Vector3 _wF = Vector3.zero(),
@@ -2820,6 +3372,7 @@ class CreatureBody {
     Vector3 fwd,
     Vector3 up, {
     double scaleY = 1,
+    double scaleX = 1,
     Vector3? fallbackRight,
   }) {
     var x = up.cross(fwd);
@@ -2833,9 +3386,9 @@ class CreatureBody {
     out[o] = p.x;
     out[o + 1] = p.y;
     out[o + 2] = p.z;
-    out[o + 3] = x.x;
-    out[o + 4] = x.y;
-    out[o + 5] = x.z;
+    out[o + 3] = x.x * scaleX;
+    out[o + 4] = x.y * scaleX;
+    out[o + 5] = x.z * scaleX;
     out[o + 6] = y.x * scaleY;
     out[o + 7] = y.y * scaleY;
     out[o + 8] = y.z * scaleY;
@@ -3217,4 +3770,13 @@ class CreatureBody {
         }(),
     ];
   }
+}
+
+/// Un triángulo del ala de volador (`criaturas.md` §17.13.1): tres
+/// vértices (tramo, a lo largo, hacia atrás) en u, su tono (0 cobertera,
+/// 1 secundaria, 2 primaria) y qué pluma es (para alternar el tono).
+class WingTri {
+  const WingTri(this.v, this.shade, [this.feather = 0]);
+  final List<(int, double, double)> v;
+  final int shade, feather;
 }
