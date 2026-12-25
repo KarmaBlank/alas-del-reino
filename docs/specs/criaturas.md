@@ -3995,6 +3995,9 @@ deja una tabla por tramo en `medidas.txt`:
   25 FPS), Grozis pasa de rumbo 177–180° a 7–13°, con cabeceo ≤ 39°/s y la
   silla a ≤ 0,08 u; las demás no cambian. (Halmai queda a 15–27°, igual
   que antes.)
+  En el juego (`tanda3/`, Grozis posada en una ladera de 36–41°, 2,5 s
+  quieta): cabeceo fijo 43,5…44,6° a 60 FPS y 57,6…58,2° a 25, a lo más
+  9°/s (antes −47…+42° a 430°/s); 0 recortes.
 
 ### 20.10 Preguntas al dueño (respondidas: sí a las 3, 2026-12-23)
 
