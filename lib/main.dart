@@ -734,6 +734,7 @@ Future<void> _main(List<String> args) async {
     TrailerDirector.soundFlight = args.contains('--vuelo-sonido');
     // `--clip-vuelo`: un vuelo montado, para las redes (§6.1).
     TrailerDirector.flightClip = args.contains('--clip-vuelo');
+    if (TrailerDirector.flightClip) DigController.closed = true;
     if (frames != null) {
       TrailerCapture.dir = frames;
       MusicController.capture = true;

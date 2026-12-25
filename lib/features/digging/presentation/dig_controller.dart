@@ -242,7 +242,11 @@ class DigController {
     }
   }
 
-  final Node root = Node(name: 'picar');
+  final Node root = Node(name: 'picar')..visible = !closed;
+
+  /// Solo para grabar (`trailer.md` §6.1): sin cuevas ni hoyos dibujados y
+  /// con el suelo entero encima.
+  static bool closed = false;
 
   /// Poza, cascada y luz de las cavernas (§15.3).
   final CavernView caverns = CavernView();
@@ -1919,10 +1923,12 @@ class DigController {
 
   /// Los trozos con operaciones listos (todas sus secciones malladas): bajo
   /// ellos se hunde el terreno de alturas.
-  Set<int> _meshedChunks() => {
-        for (final e in _chunks.entries)
-          if (_chunkReady(e.value)) e.key,
-      };
+  Set<int> _meshedChunks() => closed
+      ? const {}
+      : {
+          for (final e in _chunks.entries)
+            if (_chunkReady(e.value)) e.key,
+        };
 
   bool _chunkReady(_Chunk c) =>
       c.secs.isNotEmpty && c.secs.every((k) => _secs[k]?.built ?? false);

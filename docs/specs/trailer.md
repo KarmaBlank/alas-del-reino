@@ -133,7 +133,9 @@ poder recortarlo en vertical.
 
 Antes de grabar espera al terreno completo (`terrainSettled`): tras saltar
 3,3 km hasta el lago tarda ~29 s, y en la primera toma el relieve cambiaba
-de golpe a los 12 s.
+de golpe a los 12 s. Va sin cuevas dibujadas (`DigController.closed`): de
+lejos, en una pared empinada, sus bocas se ven rotas (el cielo asoma por
+dentro). **Pendiente** arreglarlo en el juego.
 
 ## 7. v2: el lago con la montaña (2026-12-10, pedido del dueño)
 
