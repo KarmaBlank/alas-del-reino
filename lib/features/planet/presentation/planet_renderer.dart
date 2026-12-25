@@ -131,10 +131,35 @@ class TerrainRenderer {
     }
   }
 
-  static bool _touches(PatchKey k, Set<int> chunks) {
+  static bool _touches(PatchKey k, Set<int> chunks) => patchTouches(k, chunks);
+
+  /// Si el parche [k] toca alguno de estos trozos. Si cubre menos trozos de
+  /// los que hay en [chunks], busca los suyos en el conjunto: recorrerlos
+  /// todos por cada parche guardado eran cientos de miles de vueltas al
+  /// cambiar los hundidos volando (`rendimiento.md` §4.9).
+  @visibleForTesting
+  static bool patchTouches(PatchKey k, Set<int> chunks) {
+    if (chunks.isEmpty) return false;
+    const w = 2 / VoxelGrid.chunks;
+    const last = VoxelGrid.chunks - 1;
+    // Un trozo de más a cada lado, por el redondeo: el rectángulo decide.
+    int cell(double x) => ((x + 1) / w).floor().clamp(0, last);
+    final i0 = cell(k.u0 - w), i1 = cell(k.u0 + k.size + w);
+    final j0 = cell(k.v0 - w), j1 = cell(k.v0 + k.size + w);
+    if ((i1 - i0 + 1) * (j1 - j0 + 1) < chunks.length) {
+      for (var i = i0; i <= i1; i++) {
+        final u = -1 + i * w;
+        if (u + w <= k.u0 || u >= k.u0 + k.size) continue;
+        for (var j = j0; j <= j1; j++) {
+          final v = -1 + j * w;
+          if (v + w <= k.v0 || v >= k.v0 + k.size) continue;
+          if (chunks.contains(VoxelGrid.chunkKey(k.face, i, j))) return true;
+        }
+      }
+      return false;
+    }
     for (final c in chunks) {
       if (VoxelGrid.faceOfChunk(c) != k.face) continue;
-      const w = 2 / VoxelGrid.chunks;
       final u = -1 + VoxelGrid.ciOf(c) * w, v = -1 + VoxelGrid.cjOf(c) * w;
       if (u + w > k.u0 && u < k.u0 + k.size && v + w > k.v0 &&
           v < k.v0 + k.size) {

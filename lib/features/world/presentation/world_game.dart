@@ -39,6 +39,7 @@ import '../../flight/presentation/follow_camera.dart';
 import '../../flight/presentation/thermal_renderer.dart';
 import '../../flight/presentation/wind_lines.dart';
 import '../domain/render_quality.dart';
+import 'branch_cost.dart';
 import 'perf_measurement.dart';
 import '../../planet/domain/planet_config.dart';
 import '../../planet/domain/terrain_sampler.dart';
@@ -1898,6 +1899,8 @@ class WorldGame {
           }
         }
       }
+      BranchCost.instance?.frame(scene, _autoClock,
+          _frameLaps['render'] ?? 0, _frameLaps['#draws'] ?? 0);
       // Si el render anterior no dibujó: flutter_scene volvió a presentar
       // la imagen de antes (`maxGpuFramesInFlight`). La métrica del cuadro
       // no lo ve (`rendimiento.md` §4.7).
@@ -1908,6 +1911,19 @@ class WorldGame {
       // widgets, esperar el vsync).
       _frameLaps['fuera'] = math.max(
           0, dt * 1000 - prevTick - (_frameLaps['render'] ?? 0));
+      if (BranchCost.instance != null) {
+        // La fila de este cuadro lleva lo que se cambió en el anterior.
+        final churn = m.churn;
+        churn.row(
+            dt * 1000,
+            prevTick,
+            _frameLaps['render'] ?? 0,
+            _frameLaps.entries
+                .where((e) => e.key.startsWith('pase '))
+                .fold(0.0, (n, e) => n + e.value),
+            _churnPrev);
+        _churnPrev = churn.scan(scene);
+      }
       if (m.frame(
           clock: _autoClock,
           frameMs: dt * 1000,
@@ -2001,6 +2017,12 @@ class WorldGame {
     for (final top in scene.root.children) {
       final name = top.name.isEmpty ? '(sin nombre)' : top.name;
       walk(top, out[name] ??= {});
+      // Con `ALAS_RAMAS`, también por hijo: qué mallas hay en cada rama.
+      if (BranchCost.instance?.names.contains(name) ?? false) {
+        for (final c in top.children) {
+          walk(c, out['$name/${c.name}'] ??= {});
+        }
+      }
     }
     return out;
   }
@@ -2013,6 +2035,7 @@ class WorldGame {
   Map<String, double> _prevLaps = {};
   final Map<String, double> _prevTickLaps = {};
   double _prevTickMs = 0;
+  Map<String, int> _churnPrev = const {};
 
   /// Suma y cuenta del tick y del render para [MemLog].
   final List<double> _memTick = [0, 0], _memRender = [0, 0];

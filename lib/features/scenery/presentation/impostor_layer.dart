@@ -28,9 +28,15 @@ import 'instance_layer.dart' show sceneryMatrix, sceneryScratch;
 /// en que entraba o salía un parche (al llegar a un lugar nuevo, decenas
 /// de cuadros seguidos).
 class ImpostorLayer {
-  ImpostorLayer._(this.material, this._tiles, MeshGeometry geometry) {
+  /// [geometry] arma el cuadro: **uno por malla**. Con la misma geometría en
+  /// todas, la pasada de profundidad del motor las junta en un solo dibujo y
+  /// para eso copia y sube los datos de todas las instancias (~20 000) en
+  /// cada cuadro, en vez de usar los que ya están en la GPU
+  /// (`rendimiento.md` §4.9).
+  ImpostorLayer._(
+      this.material, this._tiles, MeshGeometry Function() geometry) {
     for (var i = 0; i < buckets; i++) {
-      final b = _Bucket(_AlwaysVisibleMesh(geometry, material));
+      final b = _Bucket(_AlwaysVisibleMesh(geometry(), material));
       _buckets.add(b);
       root.add(
         Node(name: 'impostors-$i')
@@ -86,7 +92,7 @@ class ImpostorLayer {
     }
     // La esquina va en uv; la posición solo da un volumen (no se recorta).
     final r = reach;
-    final geometry = MeshGeometry.fromMeshData(MeshData.build(
+    MeshGeometry geometry() => MeshGeometry.fromMeshData(MeshData.build(
       positions: Float32List.fromList(
           [-r, -0.2 * r, -r, r, 2 * r, r, r, 0, -r, -r, 0, r]),
       normals: Float32List.fromList([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]),

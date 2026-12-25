@@ -200,4 +200,46 @@ void main() {
       expect(r.misses, 0);
     });
   }
+
+  test('las esquinas en L: lo mismo que mirar todos hasta que no cambie', () {
+    final rnd = math.Random(5);
+    const last = VoxelGrid.chunks - 1;
+    var filled = 0;
+    for (var round = 0; round < 200; round++) {
+      final count = 20 + rnd.nextInt(80);
+      final base = round.isEven ? 0 : last - 14;
+      final set = {
+        for (var i = 0; i < count; i++)
+          VoxelGrid.chunkKey(
+              rnd.nextInt(2), base + rnd.nextInt(15), base + rnd.nextInt(15)),
+      };
+      final want = {...set};
+      bool has(int f, int x, int y) =>
+          x >= 0 &&
+          y >= 0 &&
+          x <= last &&
+          y <= last &&
+          want.contains(VoxelGrid.chunkKey(f, x, y));
+      for (var grew = true; grew;) {
+        grew = false;
+        for (var f = 0; f < 2; f++) {
+          for (var x = base; x < base + 15; x++) {
+            for (var y = base; y < base + 15; y++) {
+              if (has(f, x, y)) continue;
+              for (final (a, b) in const [(1, 1), (1, -1), (-1, 1), (-1, -1)]) {
+                if (has(f, x + a, y + b) && has(f, x, y + b) && has(f, x + a, y)) {
+                  grew = want.add(VoxelGrid.chunkKey(f, x, y)) || grew;
+                }
+              }
+            }
+          }
+        }
+      }
+      final grown = {...set};
+      expect(DigController.fillCorners(grown), want.length > set.length);
+      expect(grown, want);
+      filled += want.length - set.length;
+    }
+    expect(filled, greaterThan(500));
+  });
 }

@@ -128,6 +128,30 @@ class PerfRecorder {
     };
   }
 
+  /// La media de cada lap en todos los cuadros (`media`) y en el 5 % más
+  /// lento (`lentos`): lo que más sube entre una y otra es lo que causa los
+  /// bajones (`rendimiento.md` §4.9).
+  Map<String, Map<String, double>> lapMeans() {
+    if (frames.isEmpty) return const {};
+    final sorted = List.of(frames)
+      ..sort((a, b) => b.frameMs.compareTo(a.frameMs));
+    final slow = sorted.take((frames.length / 20).ceil()).toList();
+    Map<String, double> mean(List<PerfFrame> of) {
+      final sum = <String, double>{};
+      for (final f in of) {
+        for (final e in f.laps.entries) {
+          sum[e.key] = (sum[e.key] ?? 0) + e.value;
+        }
+      }
+      return {
+        for (final e in sum.entries)
+          e.key: (e.value / of.length * 100).roundToDouble() / 100,
+      };
+    }
+
+    return {'media': mean(frames), 'lentos': mean(slow)};
+  }
+
   /// p95 de cada lap del escenario.
   Map<String, double> lapP95([String? scenario]) {
     final by = <String, List<double>>{};
@@ -193,6 +217,7 @@ class PerfRecorder {
         // §4.4).
         'laps_p99': lapQuantile(0.99),
         'laps_max': lapQuantile(1),
+        'laps_medias': lapMeans(),
         // Los cuadros más lentos con todo su detalle (para cazar picos).
         'peores': [
           for (final f in (List.of(frames)

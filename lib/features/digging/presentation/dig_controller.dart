@@ -236,9 +236,10 @@ class DigController {
   /// celdas, `water.md` §12.5); se sueltan si nadie los pide en 5 s.
   void wantChunks(Iterable<int> chunks) {
     for (final k in chunks) {
+      // Solo los nuevos corren: el agua renueva los suyos a cada rato.
+      if (!_wanted.containsKey(k) && !_chunks.containsKey(k)) _desiredNow = true;
       _wanted[k] = _clock;
     }
-    _desiredAt = -10;
   }
 
   final Node root = Node(name: 'picar');
@@ -444,6 +445,8 @@ class DigController {
     _allNaturalCache.clear();
     _grassCuts.clear();
     _shownCache.clear();
+    _desiredRun = null;
+    _desiredNow = true;
     _caves.clear();
     _cavesReady = null;
     _caveRegions = const {};
@@ -1273,7 +1276,7 @@ class DigController {
       _dugAt[k] = _clock;
     }
     _groundCache.clear();
-    _desiredAt = -10;
+    _desiredNow = true;
     _grassAround(op);
     for (final f in groundListeners) {
       f(op);
@@ -1370,7 +1373,7 @@ class DigController {
           c.mark();
         }
         _groundCache.clear();
-        _desiredAt = -10;
+        _desiredNow = true;
         return true;
     }
     return false;
@@ -1572,6 +1575,8 @@ class DigController {
         _grassAround(op);
       }
     }
+    // Llegó o se fue una región: se empieza de nuevo, repartido en cuadros.
+    _desiredRun = null;
     _desiredAt = -10;
     // Solo los trozos de las regiones que entraron o salieron.
     for (final r in regions.difference(before).union(before.difference(regions))) {
@@ -1896,6 +1901,16 @@ class DigController {
   final Map<int, double> _wanted = {};
   final Map<DigOp, Set<int>> _shownCache = {};
   double _desiredAt = -10;
+
+  /// La cuenta de los trozos deseados a medio hacer ([_desiredSteps]).
+  Iterator<String>? _desiredRun;
+
+  /// Lo pidió el jugador (picó, puso agua): toda la cuenta en este cuadro.
+  bool _desiredNow = true;
+
+  /// Lo que gasta por cuadro la cuenta de los trozos deseados (µs): de una
+  /// vez, cada 0,5 s, era un pico de ~8 ms volando (`rendimiento.md` §4.9).
+  static const desiredBudgetUs = 700;
   int _building = 0;
 
   /// Las secciones (`cuevas_v2.md` §5): las de las columnas picadas y las
@@ -2089,18 +2104,16 @@ class DigController {
 
   void _syncChunks() {
     // Con la foto de la cueva, cada parte por separado (¿qué tarda?).
-    final sw = cavePhotoDir == null ? null : (Stopwatch()..start());
+    final sw = cavePhotoDir == null && SubLaps.sink == null
+        ? null
+        : (Stopwatch()..start());
     void sub(String name) {
       if (sw == null) return;
       lastLaps[name] = sw.elapsedMicroseconds;
       sw.reset();
     }
 
-    if (_clock - _desiredAt > 0.5) {
-      _desiredAt = _clock;
-      _updateDesired();
-      _updateLod();
-    }
+    _stepDesired();
     sub('deseados');
     _refreshDirtyChunks();
     sub('rangos');
@@ -2227,8 +2240,44 @@ class DigController {
   /// vacías (para medir, `cuevas_v2.md` §12).
   int sectionRebuilds = 0, sectionEmpty = 0;
 
-  void _updateDesired() {
-    final me = _me;
+  void _stepDesired() {
+    final now = _desiredNow;
+    if (now) {
+      _desiredNow = false;
+      _desiredRun = null;
+    } else if (_desiredRun == null && _clock - _desiredAt <= 0.5) {
+      return;
+    }
+    final run = _desiredRun ??= () {
+      _desiredAt = _clock;
+      return _desiredSteps().iterator;
+    }();
+    final sw = Stopwatch()..start();
+    // En `--medir`, cuánto se lleva cada paso: el que no se puede cortar
+    // hace el pico.
+    var at = 0;
+    void lap(String name) {
+      if (SubLaps.sink == null) return;
+      final us = sw.elapsedMicroseconds;
+      lastLaps['des-$name'] = (lastLaps['des-$name'] ?? 0) + us - at;
+      at = us;
+    }
+
+    while (run.moveNext()) {
+      lap(run.current);
+      if (!now && sw.elapsedMicroseconds > desiredBudgetUs) return;
+    }
+    lap('aplicar');
+    _desiredRun = null;
+    _updateLod();
+    lap('lod');
+  }
+
+  /// La cuenta de los trozos deseados, en pasos cortos. No cambia nada
+  /// hasta el último: si llega o se va una región a medias, se tira y se
+  /// empieza de nuevo.
+  Iterable<String> _desiredSteps() sync* {
+    final me = _me.clone();
     final want = <int>{};
     // Sin un Vector3 ni una búsqueda en el conjunto de las cuevas por
     // operación (eran ~20 000 cada 0,5 s: «deseados» 7 ms): las de las
@@ -2239,17 +2288,26 @@ class DigController {
       return dx * dx + dy * dy + dz * dz <= range * range;
     }
 
-    for (final r in _caveRegions) {
+    var n = 0;
+    for (final r in _caveRegions.toList()) {
       final c = _caves[r];
       if (c == null) continue;
       for (final op in c.ops) {
-        final open = op.kind == DigOpKind.window || c.open.contains(op);
-        if (!within(op, open ? openDrawRange : caveDrawRange)) continue;
+        if ((++n & 31) == 0) yield 'cuevas';
+        // Primero lo barato: buscar la operación en un conjunto saca el
+        // hash de sus 8 campos.
+        if (!within(op, openDrawRange)) continue;
+        if (!within(op, caveDrawRange) &&
+            op.kind != DigOpKind.window &&
+            !c.open.contains(op)) {
+          continue;
+        }
         // Las cuevas no cambian: sin margen de vecinos (§13).
         want.addAll(_shownCache[op] ??= ops.touched(op));
       }
     }
-    for (final op in ops.placed) {
+    for (final op in ops.placed.toList()) {
+      if ((++n & 31) == 0) yield 'puestas';
       if (!within(op, _drawRange)) continue;
       want.addAll(_shownCache[op] ??= ops.shownFor(op));
     }
@@ -2260,22 +2318,35 @@ class DigController {
     // Una red de cuevas son ~700 esferas por región (§16): con 8192 el
     // caché se vaciaba a cada rato.
     if (_shownCache.length > 32768) _shownCache.clear();
+    yield 'pedidas';
     // Una vez: [DigOps.chunks] arma el conjunto entero en cada llamada
     // (con la red, ~6000 trozos por cada trozo mostrado: 50–80 ms).
     final withOps = ops.chunks;
+    yield 'indice';
     // Lo que se queda: lo deseado y lo que todavía no se suelta por
     // distancia. Las esquinas en L se rellenan sobre ese conjunto y no al
     // revés: si un trozo se quedaba por ser la diagonal de otros, un
     // bloque de 2 × 2 se sostenía a sí mismo para siempre (los trozos se
     // juntaban al volar sobre las cuevas: 6,5 GB a los 30 min).
-    final keep = keepChunks(want, _chunks.keys, (k) {
-      if (!withOps.contains(k)) return false;
+    final held = <int>{};
+    for (final k in _chunks.keys.toList()) {
+      if ((++n & 15) == 0) yield 'quedan';
+      if (want.contains(k) || !withOps.contains(k)) continue;
       final dist = (_chunks[k]!.center ??= _chunkCenter(k)).distanceTo(me);
-      return dist < caveDrawRange + 15 ||
+      if (dist < caveDrawRange + 15 ||
           (!_onlyBuried(k) &&
               (dist < _dropRange ||
-                  (dist < openDropRange && _allNatural(k))));
-    });
+                  (dist < openDropRange && _allNatural(k))))) {
+        held.add(k);
+      }
+    }
+    yield 'quedan';
+    // Lo mismo que [keepChunks], en pasos.
+    final keep = {...want, ...held};
+    for (final _ in _fillSteps(keep)) {
+      yield 'esquinas';
+    }
+    yield 'esquinas';
     var changed = false;
     for (final k in keep) {
       if (_chunks.containsKey(k)) continue;
@@ -2594,28 +2665,41 @@ class DigController {
   /// Agrega a [chunks] las diagonales de sus esquinas en L ([needsFill])
   /// hasta que no quede ninguna. Devuelve si agregó alguna.
   static bool fillCorners(Set<int> chunks) {
-    var added = false;
-    var grew = true;
-    while (grew) {
-      grew = false;
-      for (final k in chunks.toList()) {
-        final face = VoxelGrid.faceOfChunk(k);
-        final a = VoxelGrid.ciOf(k), b = VoxelGrid.cjOf(k);
-        const last = VoxelGrid.chunks - 1;
-        for (final (da, db) in const [(1, 1), (1, -1), (-1, 1), (-1, -1)]) {
-          final x = a + da, y = b + db;
-          if (x < 0 || y < 0 || x > last || y > last) continue;
-          final d = VoxelGrid.chunkKey(face, x, y);
-          if (chunks.contains(d)) continue;
-          if (chunks.contains(VoxelGrid.chunkKey(face, x, b)) &&
-              chunks.contains(VoxelGrid.chunkKey(face, a, y))) {
-            chunks.add(d);
-            grew = added = true;
-          }
+    final before = chunks.length;
+    for (final _ in _fillSteps(chunks)) {}
+    return chunks.length > before;
+  }
+
+  /// [fillCorners] en pasos cortos. Uno que entra solo puede cerrar esquinas
+  /// nuevas consigo mismo o con sus cuatro vecinos de lado: se vuelven a
+  /// mirar esos y no todos.
+  static Iterable<void> _fillSteps(Set<int> chunks) sync* {
+    const last = VoxelGrid.chunks - 1;
+    final todo = chunks.toList();
+    for (var n = 0; n < todo.length; n++) {
+      if ((n & 31) == 31) yield null;
+      final k = todo[n];
+      if (!chunks.contains(k)) continue;
+      final face = VoxelGrid.faceOfChunk(k);
+      final a = VoxelGrid.ciOf(k), b = VoxelGrid.cjOf(k);
+      for (final (da, db) in const [(1, 1), (1, -1), (-1, 1), (-1, -1)]) {
+        final x = a + da, y = b + db;
+        if (x < 0 || y < 0 || x > last || y > last) continue;
+        final d = VoxelGrid.chunkKey(face, x, y);
+        if (chunks.contains(d)) continue;
+        if (!chunks.contains(VoxelGrid.chunkKey(face, x, b)) ||
+            !chunks.contains(VoxelGrid.chunkKey(face, a, y))) {
+          continue;
+        }
+        chunks.add(d);
+        todo.add(d);
+        for (final (ea, eb) in const [(1, 0), (-1, 0), (0, 1), (0, -1)]) {
+          final p = x + ea, q = y + eb;
+          if (p < 0 || q < 0 || p > last || q > last) continue;
+          todo.add(VoxelGrid.chunkKey(face, p, q));
         }
       }
     }
-    return added;
   }
 
   /// Los vecinos re-mallados de [k] (misma cara), en bits de [DigSides].

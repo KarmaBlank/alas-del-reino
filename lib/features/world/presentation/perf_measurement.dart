@@ -6,6 +6,8 @@ import 'package:flutter/scheduler.dart';
 
 import '../domain/perf_stats.dart';
 import '../domain/render_quality.dart';
+import 'branch_cost.dart';
+import 'instance_churn.dart';
 
 /// Medición fija (`--medir`, `rendimiento.md` §3): graba cada cuadro del
 /// vuelo del autopiloto con su escenario y, al terminar, escribe
@@ -28,6 +30,7 @@ class PerfMeasurement {
   static const end = nightAt + 2 + 70;
 
   final recorder = PerfRecorder();
+  final churn = InstanceChurn();
   bool _night = false;
   bool _done = false;
 
@@ -131,7 +134,9 @@ class PerfMeasurement {
       // dibujos pone cada sistema (`rendimiento.md` §4.4).
       'mallas': census,
       'mallas_media': censusMean,
+      'ramas': ?BranchCost.instance?.toJson(),
     });
+    if (BranchCost.instance != null) churn.write();
     File('perf_medicion.json')
         .writeAsStringSync(const JsonEncoder.withIndent(' ').convert(json));
     exit(0);

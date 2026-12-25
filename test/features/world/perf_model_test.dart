@@ -29,6 +29,24 @@ void main() {
   });
 
   group('grabador por escenario', () {
+    test('la media de cada parte, en todos y en el 5 % más lento (§4.9)', () {
+      final r = PerfRecorder();
+      for (var i = 0; i < 40; i++) {
+        final slow = i == 7 || i == 30;
+        r.add(PerfFrame(
+            wallMs: i * 16,
+            frameMs: slow ? 30 : 16,
+            scenario: 'vuelo',
+            tickMs: 1,
+            laps: {'render': slow ? 20 : 10, if (slow) 'pasto': 4}));
+      }
+      expect(r.lapMeans(), {
+        'media': {'render': 10.5, 'pasto': 0.2},
+        'lentos': {'render': 20.0, 'pasto': 4.0},
+      });
+      expect(PerfRecorder().lapMeans(), isEmpty);
+    });
+
     test('resume cada escenario y sus tramos de reloj', () {
       final r = PerfRecorder();
       var t = 1000;

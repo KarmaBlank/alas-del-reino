@@ -341,6 +341,66 @@ Con las partes de cada cuadro volcadas a un TSV (build de diagnóstico,
   Pendiente si hace falta: menos parches sin perder detalle (p. ej.
   juntar solo los lejanos).
 
+### 4.9 Bajones al volar: a quién culpar y qué se arregló (2026-12-25)
+
+**Con qué se mide.** `--medir` guarda además, en `laps_medias`, la media
+de cada parte en todos los cuadros y en el 5 % más lento: lo que más sube
+entre las dos causa los bajones. Con `ALAS_RAMAS=<rama>[/<hijo>],…`:
+
+- `BranchCost` esconde cada rama de la escena por turnos de 1 s y la
+  compara con sus vecinos (`ramas`: ms y dibujos que ahorra).
+- `InstanceChurn` deja `perf_cuadros.csv`: por cuadro, cuántas instancias
+  rehízo el motor en cada capa. No depende de lo cargada que esté la PC.
+- «Picar» se mide paso por paso (`picar:des-…`).
+
+**Qué se encontró** (vuelo de 140 s, Alta, 1264 × 681):
+
+- Las casas de las aldeas: 0 ms. El motor ya no las dibuja si no se ven.
+- **Los trozos deseados** (`_updateDesired`): toda la cuenta junta cada
+  0,5 s, un pico de varios ms.
+- **Los impostores en la pasada de profundidad**: `depthBatchEnd` del
+  motor junta las mallas con la misma geometría y material, aunque tengan
+  atributos por instancia. Las 8 mallas de `ImpostorLayer` la compartían:
+  copiaba y subía ~20 600 instancias en cada cuadro.
+- **El pasto**: en ~25 % de los cuadros cambia algún anillo y el motor
+  rehace todas sus instancias (~4000–4600); ahí cae ~45 % de los cuadros
+  de más de 20 ms.
+
+**Qué se hizo:**
+
+1. `_desiredSteps`: la misma cuenta en pasos, 0,7 ms por cuadro a lo sumo;
+   solo el último cambia algo. Si el jugador pica, entera en ese cuadro. El
+   agua, que renueva sus trozos cada segundo, ya no la apura.
+2. Una geometría por malla de impostores.
+3. `TerrainRenderer.patchTouches` busca los trozos del parche en el
+   conjunto, en vez de recorrerlos todos por cada parche.
+4. `_RingMesh`: la caja del anillo de pasto va con el viajero y no se
+   vuelve a sumar en cada cambio.
+
+**Medido** (corridas alternadas, media / p95 / p99 en ms):
+
+| | antes | después |
+|---|---|---|
+| 1.ª | 19,4 / 28,7 / 38,8 | 17,6 / 23,8 / 29,2 |
+| 2.ª | 17,9 / 25,5 / 32,2 | 17,6 / 24,1 / 32,1 |
+
+Presentados por segundo: 51,4 y 55,8 antes; 56,9 y 56,9 después. La PC del
+dueño mete mucho ruido entre corridas; lo firme son las partes: la pasada
+de profundidad baja de 2,3 a 1,5 ms de media, y los trozos deseados, en los
+cuadros lentos, de 1,3 a 0,2–0,3 ms entre la versión solo con (1) y la que
+también reparte las esquinas. **Todavía no son 60 FPS fijos.**
+
+**Probado y descartado:**
+
+- Aplicar un solo anillo de pasto por cuadro: 22,6–23,6 ms de media contra
+  18,4–18,9. Toca menos por cuadro pero en más del doble de cuadros (54 %).
+- Revisar el pasto cada 0,14 s al volar, adelantado a la velocidad: cada
+  revisión trae más cambios y se aplica en varios cuadros. El pasto se
+  rehace igual o más (26–32 % de los cuadros).
+
+**Lo que sigue:** que un cambio de pocas teselas no rehaga el anillo entero,
+y los dibujos del terreno y del picado.
+
 ## 5. Modelo de la GPU (`gpu_model.dart`)
 
 Flutter GPU no da consultas de tiempo de la GPU; se estima:

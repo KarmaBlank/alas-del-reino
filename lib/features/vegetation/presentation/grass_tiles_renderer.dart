@@ -208,6 +208,7 @@ class GrassTilesRenderer {
   /// Arma la hierba alrededor de [player] antes de mostrar el mundo (ya
   /// crecida).
   Future<void> load(vm.Vector3 player) async {
+    _lookFrom(player);
     _pending.add(_Batch(await _manager.check(player, on: true), born: _grow - 10));
     _applyPending(budgetUs: null);
   }
@@ -250,6 +251,7 @@ class GrassTilesRenderer {
     required double dt,
   }) {
     _grow += dt;
+    _lookFrom(player);
     _stepHidden();
     _applyPending(budgetUs: applyBudgetUs);
     // Volando alto se desvanece (shader) y solo después, con margen, se
@@ -381,22 +383,49 @@ class GrassTilesRenderer {
     if (moved != null) _placed[moved] = (ring: at.ring, slot: at.slot);
   }
 
+  /// Las cajas de los anillos van con el viajero ([_RingMesh]).
+  void _lookFrom(vm.Vector3 player) {
+    for (final r in _rings) {
+      r.mesh.lookFrom(player);
+    }
+  }
+
   static double _smooth(double e0, double e1, double x) {
     final t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
     return t * t * (3 - 2 * t);
   }
 }
 
+/// La malla de un anillo. Su caja es un cubo alrededor del viajero: el motor
+/// la sacaba sumando la de cada tesela cada vez que cambiaba una (un tercio
+/// de lo que cuesta rehacer el anillo, `rendimiento.md` §4.9), y el anillo
+/// rodea al viajero, así que siempre está a la vista. Cada tesela se sigue
+/// recortando sola.
+class _RingMesh extends InstancedMesh {
+  _RingMesh(MeshGeometry geometry, Material material)
+      : super(geometry: geometry, material: material, cullInstances: true);
+
+  final vm.Aabb3 _box = vm.Aabb3();
+
+  /// Media arista (u): el anillo más lejano en Larga (×1,4) mide ~75 u, con
+  /// margen para lo que sobra del lugar de antes tras un salto de zona.
+  static const _half = 400.0;
+
+  void lookFrom(vm.Vector3 p) {
+    _box.min.setValues(p.x - _half, p.y - _half, p.z - _half);
+    _box.max.setValues(p.x + _half, p.y + _half, p.z + _half);
+  }
+
+  @override
+  vm.Aabb3? get aggregateBounds => instanceCount == 0 ? null : _box;
+}
+
 /// Un anillo: un [InstancedMesh] y qué tesela hay en cada casilla.
 class _Ring {
   _Ring(MeshGeometry geometry, Material material)
-      : mesh = InstancedMesh(
-          geometry: geometry,
-          material: material,
-          cullInstances: true,
-        );
+      : mesh = _RingMesh(geometry, material);
 
-  final InstancedMesh mesh;
+  final _RingMesh mesh;
   final List<int> ids = [];
 
   /// La transformación de cada casilla (la que tiene la malla): al quitar
