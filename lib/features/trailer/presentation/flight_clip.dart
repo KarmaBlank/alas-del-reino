@@ -12,6 +12,7 @@ import '../../flight/domain/flight_input.dart';
 import '../../flight/domain/flight_state.dart';
 import '../../world/presentation/world_game.dart';
 import '../domain/lake_view.dart';
+import 'trailer_capture.dart';
 
 /// `--clip-vuelo` (`trailer.md` §6.1): en vez del tráiler, un vuelo montado
 /// en una criatura con alas, para las redes. Baja hasta rozar el lago, sube
@@ -214,16 +215,19 @@ class FlightClip {
         1.5 * _side * _smooth((t - 14) / 10);
     final right = _heading.cross(up)..normalize();
     final back = _heading * -math.cos(swing) + right * math.sin(swing);
-    final far = 4.2 + 2.4 * _size;
+    // En vertical, más lejos (que entren las alas) y centrada en ella.
+    final tall = TrailerCapture.vertical;
+    final far = (4.2 + 2.4 * _size) * (tall ? 1.5 : 1);
     final sway = 0.06 * math.sin(t * 1.1) + 0.04 * math.sin(t * 1.9 + 1);
     final eye = p +
         back * far +
-        up * (0.9 + 0.7 * _size + sway) +
+        up * ((0.9 + 0.7 * _size) * (tall ? 1.4 : 1) + sway) +
         right * (0.08 * math.sin(t * 0.8 + 2));
     final e = eye.normalized();
     final floor = _ground(e) + 1.1;
     if (eye.length < floor) eye.setFrom(e * floor);
-    final look = (p + _heading * 3.5 + up * 0.5 - eye)..normalize();
+    final look = (p + _heading * (tall ? 0 : 3.5) + up * (tall ? 1.2 : 0.5) - eye)
+      ..normalize();
     game.followOverride(eye, look, 1);
   }
 

@@ -129,7 +129,8 @@ montaña de §7.1 y a la misma hora. Vuela con la física de siempre: baja
 hasta rozar el agua y sube girando hacia el lado con menos cerros. La cámara
 empieza por delante y pasa detrás. Con `--video-trailer` en vez de
 `--video-cuadros` corre en tiempo real, para ensayar. La montura va al centro del cuadro, para
-poder recortarlo en vertical.
+poder recortarlo en vertical; con `--vertical` se graba a 1080×1920, con la
+cámara más lejos y centrada en ella.
 
 Antes de grabar espera al terreno completo (`terrainSettled`): tras saltar
 3,3 km hasta el lago tarda ~29 s, y en la primera toma el relieve cambiaba

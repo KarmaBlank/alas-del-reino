@@ -16,7 +16,10 @@ abstract final class TrailerCapture {
 
   static bool get on => dir != null;
 
-  static const width = 1920, height = 1080;
+  /// `--vertical`: 1080×1920, para los videos cortos.
+  static bool vertical = false;
+  static int get width => vertical ? 1080 : 1920;
+  static int get height => vertical ? 1920 : 1080;
 
   /// Un cuadro de simulación por cuadro de video.
   static const frameDt = 1 / 60;
