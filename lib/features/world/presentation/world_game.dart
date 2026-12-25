@@ -440,6 +440,9 @@ class WorldGame {
   /// la soltaba cada cuadro). Null: nada.
   (vm.Vector3, vm.Vector3)? photoCam;
 
+  /// El terreno ya se ve con todo su detalle (para grabar).
+  bool get terrainSettled => _terrain?.settledAt(_cameraPosition) ?? false;
+
   void followOverride(vm.Vector3? eye, vm.Vector3? view, double amount) {
     if (photoCam case (final e, final at)?) {
       eye = e;

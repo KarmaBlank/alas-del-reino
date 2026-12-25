@@ -131,6 +131,10 @@ empieza por delante y pasa detrás. Con `--video-trailer` en vez de
 `--video-cuadros` corre en tiempo real, para ensayar. La montura va al centro del cuadro, para
 poder recortarlo en vertical.
 
+Antes de grabar espera al terreno completo (`terrainSettled`): tras saltar
+3,3 km hasta el lago tarda ~29 s, y en la primera toma el relieve cambiaba
+de golpe a los 12 s.
+
 ## 7. v2: el lago con la montaña (2026-12-10, pedido del dueño)
 
 El dueño: el lugar tiene que ser **un lago con una montaña al fondo** que

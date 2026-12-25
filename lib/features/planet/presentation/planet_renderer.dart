@@ -399,6 +399,13 @@ class TerrainRenderer {
     _refresh(camera);
   }
 
+  /// Lo que se ve ya es el detalle que toca desde [camera], sin fundidos en
+  /// curso (para grabar: tras un salto lejos tarda en llegar entero).
+  bool settledAt(vm.Vector3 camera) =>
+      _fadeIn.isEmpty &&
+      _fadeOut.isEmpty &&
+      setEquals(_lod.leaves(camera, detail: detail), _shown);
+
   /// Devuelve true si lo que se ve ya corresponde a [camera].
   Future<bool> _refresh(vm.Vector3 camera) async {
     final wanted = _lod.leaves(camera, detail: detail);

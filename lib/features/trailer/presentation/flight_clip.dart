@@ -50,6 +50,7 @@ class FlightClip {
     if (cc == null) return false;
     if (!_summoned) {
       WorldGame.hideBird = true;
+      _stand();
       final all = [
         ...PlanetCodex.active.species,
         ...PlanetCodex.active.legends.map((l) => l.species),
@@ -73,12 +74,16 @@ class FlightClip {
       return false;
     }
     if (_air == 0) {
-      // Sale volando desde tierra adentro, de cara al lago.
-      final up = (view.stand - view.look * 85).normalized();
-      final w = game.flightWorld;
+      // Tras saltar 3 km hasta el lago, el terreno tarda en llegar con todo
+      // su detalle; si no se espera, cambia de golpe en plena toma.
+      if (!game.terrainSettled) {
+        if (_t > 180) throw StateError('El terreno no terminó de cargar.');
+        return false;
+      }
+      note('Terreno completo a los ${_t.toStringAsFixed(0)} s.');
+      final up = _r.position.normalized();
       _r
-        ..position = up * (w.surfaceRadius(up) + 30)
-        ..forward = _flat(up, view.look)
+        ..position = up * (game.flightWorld.surfaceRadius(up) + 30)
         ..mode = MotionMode.airborne
         ..climb = 0
         ..speed = 9;
@@ -87,6 +92,17 @@ class FlightClip {
     _fly(dt);
     _camera(dt, 0);
     return _air >= _warmUp;
+  }
+
+  /// De pie tierra adentro, de cara al lago: de ahí sale volando.
+  void _stand() {
+    final up = (view.stand - view.look * 85).normalized();
+    _r
+      ..position = up * (game.flightWorld.surfaceRadius(up) + 0.3)
+      ..forward = _flat(up, view.look)
+      ..mode = MotionMode.grounded
+      ..climb = 0
+      ..speed = 0;
   }
 
   /// Un cuadro de la toma, a [t] s de empezar. True: terminó.
