@@ -3966,13 +3966,24 @@ deja una tabla por tramo en `medidas.txt`:
   (`air_land_pitch_test.dart`, 9 planeadoras de 3 planetas y 2
   voladoras; antes, hasta 496°/s). En el último cuadro antes de tocar la
   cabeza llega a su tope en el aire y da un golpe de ~10° (queda).
-- **Rayas oscuras (sin resolver)**: no son las rayitas de velocidad
-  (0,009 u de ancho, solo a toda velocidad) ni los hilos con alfa negativo
-  (la fuerza va de 0 a 1), ni triángulos del ala (medidos montada y sin
-  montar). Su color sigue al de la escena cercana: claras junto al
-  Caballo alado, oscuras junto a Tuvuhur. El guion saca la misma vista
-  sin hilos (`01b`, `02b`, `WindWispsRenderer.debugHidden`) para
-  separarlas en la próxima corrida.
+- **Rayas oscuras (resuelto: son el ala)**. En el juego, con los hilos
+  de viento apagados (`02b`, `WindWispsRenderer.debugHidden`), la raya
+  sigue: es el ala de plumas del otro lado vista de canto desde abajo,
+  con el envés en sombra y las plumas del color de las marcas (oscuras en
+  Tuvuhur). No es el viento. Si se quiere más clara, es decisión de arte
+  (§17.13.1), no un arreglo.
+- **Tanda del 2026-12-24 en el juego** (`tanda2/`): picando a 25 FPS,
+  0 recortes de 52 (Tuvuhur) y de 55 (Caballo alado; antes 13–28 de ~50).
+  Grozis no pasa del aire al suelo ni una vez ya posada (columna
+  «aire↔suelo»), pero en el suelo cabecea −47…+42° a 430°/s: se posó en
+  una ladera de 38–43° (lejos del llano de la térmica) y **da vueltas en
+  el lugar**. Reproducido sin el juego: montada en una ladera, Grozis gira
+  sin parar (20°: 554°/s; 40°: hasta 1682°/s); sin jinete, o en llano,
+  queda quieta, y las demás planeadoras y el Caballo alado no giran.
+  Parece el remolque: el error se mide en la silla y se aplica a la
+  cabeza, y cuando la ladera la corre hacia atrás, la cabeza «retrocede
+  el remolque» y se cruza. Llevar la cabeza a la silla + adelante × arco
+  (como las nadadoras) no lo arregla (1462°/s). **Queda**.
 
 ### 20.10 Preguntas al dueño (respondidas: sí a las 3, 2026-12-23)
 

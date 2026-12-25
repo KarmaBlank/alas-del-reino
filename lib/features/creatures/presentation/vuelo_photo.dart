@@ -115,7 +115,9 @@ class VueloPhoto {
       final st = _stat;
       if (st == null) return;
       st.frame(dt);
-      if (cc.debugRidden == null || _g == null || _clock < _seatFrom) return;
+      final ridden = cc.debugRidden;
+      if (ridden != null) st.air(ridden.airborne);
+      if (ridden == null || _g == null || _clock < _seatFrom) return;
       final up = game.localState.rider.position.normalized();
       final shift = game.creatureSeatShift;
       st.seat(
@@ -546,10 +548,13 @@ class VueloPhoto {
         if (r.isGrounded) {
           _log(
             'Aterrizó en ${t.toStringAsFixed(1)} s, a '
-            '${r.speed.toStringAsFixed(1)} u/s, golpe ${r.impact.toStringAsFixed(1)}.',
+            '${r.speed.toStringAsFixed(1)} u/s, golpe ${r.impact.toStringAsFixed(1)}, '
+            'pendiente ${_slope(w, r.position).toStringAsFixed(0)}°.',
           );
           _side(r, 6, 1);
           _measure('montada en el suelo');
+          _landAt = r.position.clone();
+          _landFwd = r.forward.clone();
           _next(10);
         } else if (t > 60) {
           return _fail('No aterrizó en 60 s.');
@@ -558,6 +563,17 @@ class VueloPhoto {
         game.debugAir = null;
         if (t > 1.5) _shot('p10_aterrizo');
         if (t < 2.5) return true;
+        final up0 = r.position.normalized();
+        double yawOf(vm.Vector3 f) => math.atan2(
+          f.dot(up0.cross(_tangent(up0))),
+          f.dot(_tangent(up0)),
+        );
+        var turn = (yawOf(r.forward) - yawOf(_landFwd!)) * 180 / math.pi;
+        turn = (turn + 540) % 360 - 180;
+        _log(
+          'En el suelo 2,5 s: se corrió ${(r.position - _landAt!).length.toStringAsFixed(1)} u, '
+          'giró ${turn.toStringAsFixed(0)}°, pendiente ${_slope(w, r.position).toStringAsFixed(0)}°.',
+        );
         _eye = null;
         _launch(r, r.position.normalized(), 16);
         _measure('planea otra vez');
@@ -745,6 +761,17 @@ class VueloPhoto {
     return false;
   }
 
+  vm.Vector3? _landAt, _landFwd;
+
+  /// Pendiente del suelo (°) en [p], con muestras a ±1 u.
+  static double _slope(FlightWorld w, vm.Vector3 p) {
+    final axis = p.normalized();
+    final t = _tangent(axis), b = axis.cross(t)..normalize();
+    double h(vm.Vector3 d) => w.surfaceRadius((axis * p.length + d).normalized());
+    final gx = (h(t) - h(-t)) / 2, gy = (h(b) - h(-b)) / 2;
+    return math.atan(math.sqrt(gx * gx + gy * gy)) * 180 / math.pi;
+  }
+
   static bool _flatAround(FlightWorld w, vm.Vector3 axis) {
     final h0 = w.surfaceRadius(axis);
     if (w.isWater(axis)) return false;
@@ -924,6 +951,16 @@ class _Stat {
 
   void frame(double dt) => _ms.add(dt * 1000);
 
+  /// Cuántas veces el cuerpo montado pasó del aire al suelo o al revés:
+  /// en el suelo, prenderse y apagarse cada cuadro es un vaivén.
+  void air(bool airborne) {
+    if (_wasAir != null && _wasAir != airborne) _flips++;
+    _wasAir = airborne;
+  }
+
+  bool? _wasAir;
+  int _flips = 0;
+
   void seat(double v, double pitch, double dt, bool clamped) {
     _seatN++;
     if (clamped) _clamped++;
@@ -940,11 +977,13 @@ class _Stat {
 
   static const header =
       'tramo | cuadros | ms prom | ms p95 | criaturas ms | montura ms | '
-      'silla sube/baja (u) | cabeceo (°) | cabeceo máx (°/s) | recortes';
+      'silla sube/baja (u) | cabeceo (°) | cabeceo máx (°/s) | recortes | '
+      'aire↔suelo';
 
   String line(String name) {
     final n = _ms.length;
     if (n == 0) return '$name | 0';
+    final flips = ' | $_flips';
     final s = [..._ms]..sort();
     final avg = _ms.reduce((a, b) => a + b) / n;
     String f(double x, [int d = 2]) => x.toStringAsFixed(d);
@@ -955,6 +994,6 @@ class _Stat {
               '${f(_pLo * deg, 1)}..${f(_pHi * deg, 1)} | '
               '${f(_pRate * deg, 0)} | $_clamped de $_seatN';
     return '$name | $n | ${f(avg)} | ${f(s[(n * 0.95).floor().clamp(0, n - 1)])} | '
-        '${f(creatures / n, 3)} | ${f(mount / n, 3)} | $seat';
+        '${f(creatures / n, 3)} | ${f(mount / n, 3)} | $seat$flips';
   }
 }
