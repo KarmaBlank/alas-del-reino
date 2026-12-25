@@ -401,6 +401,34 @@ también reparte las esquinas. **Todavía no son 60 FPS fijos.**
 **Lo que sigue:** que un cambio de pocas teselas no rehaga el anillo entero,
 y los dibujos del terreno y del picado.
 
+### 4.10 El pasto cambia solo las teselas que cambian (2026-12-25)
+
+Lo que quedaba de §4.9. Al cambiar una tesela, el motor rehacía los datos
+de todo el anillo: ~0,4 ms por cada 1000 instancias fuera de los pases
+(~2 ms con las 4000–5000 de siempre), más lo que costaba aplicarlo.
+
+- `GrassRingStore` guarda cada anillo como lo pide la GPU (32 floats por
+  tesela, más su caja). Poner, quitar o mover una escribe solo lo suyo.
+- `GrassRingComponent` le da esos datos al motor en lugar del
+  `InstancedMesh`. **Usa partes internas de flutter_scene 0.24.6**
+  (`RenderItem`): al subir el motor de versión hay que revisarlo.
+- El recorte por tesela se guarda: las pasadas de profundidad y de color
+  miran desde la misma cámara y hacían la cuenta dos veces.
+- Reemplaza a `_RingMesh` (punto 4 de §4.9).
+
+**Medido** (corridas alternadas, mismo vuelo; ms):
+
+| | media | p95 | p99 | presentados/s |
+|---|---|---|---|---|
+| §4.9, 1.ª | 16,6 | 20,8 | 24,9 | 60,2 |
+| §4.9, 2.ª | 16,8 | 22,3 | 26,4 | 59,7 |
+| pasto nuevo, 1.ª | 16,7 | 20,8 | 24,3 | 59,8 |
+| pasto nuevo, 2.ª | 16,5 | 20,3 | 23,8 | 60,6 |
+
+La PC estaba más libre que en §4.9: esos números no se comparan con estos.
+La media llega a 60; en ~6 % de los cuadros todavía se pasa de 20 ms.
+En ésos sube el dibujo (terreno, vegetación, espejo) y «picar».
+
 ## 5. Modelo de la GPU (`gpu_model.dart`)
 
 Flutter GPU no da consultas de tiempo de la GPU; se estima:
