@@ -35,6 +35,9 @@ class TargetOutline {
   /// Alfa máximo: sutil, nunca opaco.
   static const _maxAlpha = 0.42;
 
+  /// Sin aro (las tomas para las redes, `trailer.md` §6.2.1).
+  static bool hidden = false;
+
   double _clock = 0;
 
   /// El que se enciende ([_a]) y el que se apaga ([_b]).
@@ -50,6 +53,7 @@ class TargetOutline {
     required vm.Vector3 camera,
   }) {
     _clock += dt;
+    if (hidden) key = null;
     if (key != _on.key) {
       if (key != null && key == _b.key) {
         // Volvió al de recién: se cruza el fundido sin saltos.

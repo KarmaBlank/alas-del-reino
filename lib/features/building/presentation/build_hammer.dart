@@ -79,6 +79,11 @@ class _Hammer {
   /// El plano elegido en el catálogo (§9), o null: una pieza.
   Blueprint? plan;
   int planTurn = 0;
+
+  /// En las tomas para las redes: el giro del plano y sin el fantasma de
+  /// la pieza elegida.
+  int shotTurn = 0;
+  bool hideGhost = false;
   String? _planKey, _fitKey, _copyKey;
 
   /// El plano asentado donde se mira y sus choques (se rehace al cambiar
@@ -147,6 +152,7 @@ class _Hammer {
     if (a == null ||
         a.plan != null ||
         a.pending != null ||
+        hideGhost ||
         (selecting && plan == null)) {
       view.showGhost(null, null, false);
     } else {
@@ -921,9 +927,12 @@ class _Hammer {
   /// casa de `--prueba-obra`, §16). null si quedó proyectado; si no, por
   /// qué. Deja su base en [testBase].
   String? buildPlanAhead(Blueprint bp,
-      {bool search = false, vm.Vector3? from}) {
+      {bool search = false,
+      vm.Vector3? from,
+      vm.Vector3? ahead,
+      bool build = true}) {
     final turn = planTurn;
-    planTurn = 0;
+    planTurn = shotTurn;
     searchLog.clear();
     _meOverride = from;
     // Con [search] (la prueba de obra), si delante no se puede, prueba
@@ -931,7 +940,8 @@ class _Hammer {
     // barrancos de un lado (`construccion_v3.md` §11).
     final me = from ?? c._pos;
     final up = me.normalized();
-    final cam = c._cameraForward()..sub(up * c._cameraForward().dot(up));
+    final cam = (ahead ?? c._cameraForward()).clone();
+    cam.sub(up * cam.dot(up));
     if (cam.length2 < 1e-6) cam.setFrom(BaseFrame(me, up).east);
     cam.normalize();
     final side = up.cross(cam)..normalize();
@@ -977,8 +987,30 @@ class _Hammer {
     if (sc == null) return 'No se pudo proyectar';
     testBase = sc.base;
     testScaffold = sc.id;
-    buildAll(only: sc);
+    if (build) buildAll(only: sc);
     return null;
+  }
+
+  /// Construye la pendiente [index] del andamio de la obra de prueba.
+  void buildIndex(int index) {
+    final sc = c._state.scaffolds[testScaffold], p = sc?.pending[index];
+    if (sc == null || p == null) return;
+    final pay = BuildState.planPayment(
+        Pieces.of(p.type)!.cost, c.inventory, c._state.chestsOf(sc.base));
+    if (pay == null) return;
+    c._request({
+      'k': 'construir',
+      'b': sc.base,
+      'a': [sc.id, index],
+      'o': p.type,
+      'x': p.x,
+      'z': p.z,
+      'h': p.h,
+      'g': p.yaw,
+      'inv': pay.inv,
+      'cofres': {for (final e in pay.chests.entries) '${e.key}': e.value},
+    });
+    c.game.cameraKick(0.002, -0.012);
   }
 
   /// Lo que la prueba considera pegado: a menos de esto de otra pieza.

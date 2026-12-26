@@ -169,6 +169,30 @@ texto ni música, con cámara lenta y pareja (`TitanClip`):
   [--vertical]` guarda dos o tres cuadros de cada una (`suelo_1.png`…) sin
   grabar el resto, para revisar los encuadres antes.
 
+### 6.2.1 Primera persona, otros titanes y construcción (2026-12-25)
+
+Pedido del dueño al ver el primer video: «más de primera persona, diferentes
+titanes, construcción, mostrar más del juego».
+
+| Toma | s | Qué se ve |
+|---|---|---|
+| `mirar` | 7,5 | 1.ª persona: camina por el pasto y levanta la vista al titán. |
+| `vuelo` | 6 | 1.ª persona sobre el ave, hasta el lomo del titán del cielo. |
+| `tala` | 7 | 1.ª persona: hachazos, la muesca y el pino que cae. |
+| `obra` | 6,5 | 1.ª persona con el martillo: la cabaña, pieza por pieza. |
+| `aldea` | 7 | El ave llega volando a una ciudad. |
+| `casa` | 5 | La cabaña terminada, el viajero y el titán detrás. |
+| `mar` | 6 | El titán del mar; el ave vuela bajo sobre el agua. |
+
+- **Primera persona**: la cámara, las manos y el paso son los del juego; el
+  guion solo camina y mueve la mirada, con suavizado.
+- **Construcción**: usa un plano del juego (`shotPlan`) con la puerta hacia
+  la cámara, y pone sus piezas en orden: paredes primero, techo al final. El
+  mundo de prueba tiene que empezar sin obras guardadas.
+- **Otros titanes**: `--titanes-semilla 28` da las formas nuevas (caminante
+  del bosque, raya, caracola); sin ella salen la tortuga y la ballena.
+- En las tomas no se dibuja el aro del objetivo (`recursos.md` §5.1).
+
 ## 7. v2: el lago con la montaña (2026-12-10, pedido del dueño)
 
 El dueño: el lugar tiene que ser **un lago con una montaña al fondo** que

@@ -432,6 +432,79 @@ class BuildingController implements ChestHost {
     return base;
   }
 
+  // ── Tomas para las redes (`trailer.md` §6.2.1) ─────────────────────
+
+  /// Proyecta [bp] delante de [from] mirando hacia [ahead] y, con [build],
+  /// lo construye entero. null si se pudo; si no, por qué.
+  String? shotPlan(Blueprint bp, vm.Vector3 from, vm.Vector3 ahead,
+      {required bool build, bool front = false}) {
+    // Con [front], el giro que deja la puerta hacia quien mira.
+    final f = BaseFrame(from, from.normalized());
+    final e = ahead.dot(f.east), n = ahead.dot(f.north);
+    _hammer
+      ..hideGhost = true
+      ..shotTurn = !front
+          ? 0
+          : n.abs() >= e.abs()
+              ? (n > 0 ? 2 : 0)
+              : (e > 0 ? 1 : 3);
+    var why = _hammer.buildPlanAhead(bp,
+        search: true, from: from, ahead: ahead, build: false);
+    // La búsqueda pudo girar el rumbo: si la puerta quedó atrás, al revés.
+    final all = shotPending();
+    final door = all.where((p) => p.type.startsWith('marco_puerta'));
+    if (front && why == null && door.isNotEmpty) {
+      final mid = all.fold(vm.Vector3.zero(), (s, p) => s + p.at) /
+          all.length.toDouble();
+      if (door.first.at.distanceTo(from) > mid.distanceTo(from)) {
+        _request({'k': 'quitar_andamio', 'i': _hammer.testScaffold});
+        _hammer.shotTurn = (_hammer.shotTurn + 2) % 4;
+        why = _hammer.buildPlanAhead(bp,
+            search: true, from: from, ahead: ahead, build: false);
+      }
+    }
+    _hammer.shotTurn = 0;
+    final sc = _state.scaffolds[_hammer.testScaffold];
+    if (why == null && build && sc != null) _hammer.buildAll(only: sc);
+    return why;
+  }
+
+  /// Los ejes de la obra de la toma (sus lados van a lo largo de ellos).
+  (vm.Vector3, vm.Vector3)? shotAxes() {
+    final f = _state.bases[_hammer.testBase]?.frame;
+    return f == null ? null : (f.east.clone(), f.north.clone());
+  }
+
+  /// Lo que falta del andamio de la toma, con su lugar en el mundo.
+  List<({int index, String type, double h, vm.Vector3 at})> shotPending() {
+    final sc = _state.scaffolds[_hammer.testScaffold];
+    final f = _state.bases[sc?.base]?.frame;
+    if (sc == null || f == null) return [];
+    return [
+      for (final e in sc.pending.entries)
+        (
+          index: e.key,
+          type: e.value.type,
+          h: e.value.h,
+          at: f.toWorld(e.value.x, e.value.z, e.value.h),
+        ),
+    ];
+  }
+
+  /// El medio de la obra de la toma.
+  vm.Vector3? shotCenter() {
+    final b = _state.bases[_hammer.testBase];
+    if (b == null) return null;
+    final all = _state.piecesOf(b.id).toList();
+    if (all.isEmpty) return null;
+    return all.fold(vm.Vector3.zero(),
+            (s, p) => s + b.frame.toWorld(p.x, p.z, p.h)) /
+        all.length.toDouble();
+  }
+
+  /// Construye la pieza [index] del andamio, como el clic del martillo.
+  void shotBuild(int index) => _hammer.buildIndex(index);
+
   // ── Prueba de obra (§7.2) ──────────────────────────────────────────
 
   /// `--prueba-obra`: arma la obra de prueba, la recorre y saca las vistas.

@@ -81,6 +81,7 @@ class VillageController {
     VillageStore? store,
     DuelHost? duels,
   }) : _store = store ?? VillageStore() {
+    live = this;
     this.duels = duels ?? PendingDuelHost((l) => _notice(l));
     game
       ..onVillageFrame = _frame
@@ -89,6 +90,9 @@ class VillageController {
     final previousSpawn = game.spawnSpot;
     game.spawnSpot = () => _jumpSpot ?? previousSpawn?.call();
   }
+
+  /// El de ahora (para las tomas y las pruebas).
+  static VillageController? live;
 
   final WorldGame game;
 
