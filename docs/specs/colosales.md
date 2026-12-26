@@ -1006,6 +1006,10 @@ entre él y el borde. Ahora sigue al borde del caparazón: su parte de arriba
 llega a la cara de abajo sin asomar por el lomo. La cabeza tiene anillos
 dentro del cuello, que cierran la cuña que se abría en la nuca.
 
+**Rodillas**: cada pata son dos tubos y una bola facetada en la rodilla.
+Antes era un solo tubo doblado, que al flexionar se aplastaba en la curva y
+la pata se veía plana.
+
 ### 12.7 Pruebas
 
 `--foto-titanes <carpeta>` (con `--prueba`): a los 25 s pasa solo por

@@ -1084,6 +1084,31 @@ class ColossusMesh {
     }
   }
 
+  /// Una bola facetada que tapa la unión de dos tubos.
+  void _knee(Vector3 c, double r, int joint) {
+    final rings = reduced ? 3 : 6, n = reduced ? 6 : 12;
+    Vector3 at(int a, int b) {
+      final th = a / rings * math.pi, ph = b / n * 2 * math.pi;
+      return c +
+          Vector3(
+                math.sin(th) * math.cos(ph),
+                math.cos(th),
+                math.sin(th) * math.sin(ph),
+              ) *
+              r;
+    }
+
+    for (var a = 0; a < rings; a++) {
+      for (var b = 0; b < n; b++) {
+        final col = _tint(_skin, 0.05);
+        final p = at(a, b), q = at(a, b + 1);
+        final u = at(a + 1, b), v = at(a + 1, b + 1);
+        if (a > 0) _t(c, p, u, q, col, joint, joint, joint);
+        if (a < rings - 1) _t(c, q, u, v, col, joint, joint, joint);
+      }
+    }
+  }
+
   void _leg(int leg) {
     if (kind.fins) {
       _fin(leg);
@@ -1094,23 +1119,30 @@ class ColossusMesh {
     final knee = _on(sh, 0, 0, 0);
     final foot = _on(sh, 0, kind.dims.lower, 0);
     final steps = reduced ? 1 : 3;
-    final pts = <Vector3>[], radii = <double>[], joints = <int>[];
+    // Muslo y canilla, dos tubos que se encuentran dentro de la rodilla: en
+    // uno solo, al girar la canilla, el tramo que los unía se retorcía y
+    // salían espinas (2026-12-25).
     // Desde dentro del cuerpo: la unión no se ve al mover la pata.
-    pts.add(hip + (hip - knee).normalized() * 18);
-    radii.add(30);
-    joints.add(th);
-    for (var q = 0; q <= steps; q++) {
-      pts.add(hip + (knee - hip) * (q / steps));
-      radii.add(29 - 3 * q / steps);
-      joints.add(q == steps ? sh : th);
-    }
-    for (var q = 1; q <= steps; q++) {
-      // Termina dentro del pie (la columna), sin bajar del suelo.
-      pts.add(knee + (foot - knee) * (0.78 * q / steps));
-      radii.add(26 + 3 * q / steps);
-      joints.add(sh);
-    }
-    _tube(pts, radii, joints, _skin);
+    _tube(
+      [
+        hip + (hip - knee).normalized() * 18,
+        for (var q = 0; q <= steps; q++) hip + (knee - hip) * (q / steps),
+      ],
+      [30, for (var q = 0; q <= steps; q++) 29 - 3 * q / steps],
+      List.filled(steps + 2, th),
+      _skin,
+    );
+    // Termina dentro del pie (la columna), sin bajar del suelo.
+    _tube(
+      [
+        for (var q = 0; q <= steps; q++)
+          knee + (foot - knee) * (0.78 * q / steps),
+      ],
+      [for (var q = 0; q <= steps; q++) 26 + 3 * q / steps],
+      List.filled(steps + 1, sh),
+      _skin,
+    );
+    _knee(knee, 27, sh);
     // Pie: una columna ancha y baja (como de elefante) con garras.
     final n = reduced ? 6 : 12;
     final top = foot + Vector3(0, 15, 0);
