@@ -233,7 +233,7 @@ Step "Publicando $Tag"
 Run git @('add', 'pubspec.yaml', 'lib/app/app_version.dart')
 & git diff --cached --quiet
 if ($LASTEXITCODE -ne 0) {
-  Run git @('commit', '-m', "chore(release): $Tag`n`nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>")
+  Run git @('commit', '-m', "chore(release): $Tag`n`nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>")
 }
 Run git @('push', 'origin', 'main')
 
