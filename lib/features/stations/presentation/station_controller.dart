@@ -7,6 +7,7 @@ import 'package:vector_math/vector_math.dart' as vm;
 import '../../building/domain/build_state.dart';
 import '../../building/presentation/building_controller.dart';
 import '../../camp/presentation/camp_controller.dart';
+import '../../coop/domain/world_owner.dart';
 import '../../coop/presentation/coop_controller.dart';
 import '../../inventory/domain/inventory.dart';
 import '../../inventory/domain/recipes.dart';
@@ -29,6 +30,9 @@ class StationController {
       : _store = store ?? StationStore() {
     building.onStation = _open;
     building.afterFrame.add(_frame);
+    _owner = WorldOwner(coop.gate, () {
+      if (_dirty) _save();
+    });
     final previous = coop.onGame;
     coop.onGame = (from, data) {
       if (!_onGame(from, data)) previous?.call(from, data);
@@ -569,24 +573,29 @@ class StationController {
   void _loadPlanet(int seed) {
     if (_seed != null && _dirty) _save();
     _seed = seed;
+    _owner.loaded(seed);
     _state = StationState();
     final d = _store.load(seed);
-    if (d != null && coop.session == null) _state.loadJson(d);
+    if (d != null && _owner.mine && coop.session == null) _state.loadJson(d);
     _authority = StationAuthority(_state, build, host: me);
     _buildSeen = build;
     revision.value++;
   }
 
+  /// Si este mundo es del jugador (`coop.md` §9).
+  late final WorldOwner _owner;
+
   void _save() {
     _dirty = false;
     final seed = _seed;
-    if (seed == null || !_authorityHere) return;
+    if (seed == null || !_authorityHere || !_owner.mine) return;
     _store.save(seed, _state.toJson());
   }
 
   void dispose() {
     _disposed = true;
     if (_dirty) _save();
+    _owner.dispose();
     building.onStation = null;
     camp.swingTools
       ..remove(MetalItems.picoHierro)

@@ -13,6 +13,7 @@ import '../data/local_udp_transport.dart';
 import '../data/webrtc_transport.dart';
 import '../domain/coop_link.dart';
 import '../domain/coop_session.dart';
+import '../domain/world_owner.dart';
 import '../domain/radar.dart';
 import '../domain/world_clock_sync.dart';
 import 'remote_avatar.dart';
@@ -82,6 +83,9 @@ class CoopController {
   double _lastRadar = 0;
 
   CoopSession? _session;
+
+  /// De quién es el mundo cargado: el de un amigo no se guarda (§9).
+  final WorldGate gate = WorldGate();
   final Map<int, RemoteAvatar> _avatars = {};
   final Stopwatch _clock = Stopwatch()..start();
   double _lastViewUpdate = 0;
@@ -142,6 +146,11 @@ class CoopController {
       return;
     }
     _set(busy: 'Entrando a la sala $clean…', notice: null);
+    final seedBefore = game.config?.seed;
+    void undo() {
+      if (_session == null && game.config?.seed == seedBefore) gate.cancel();
+    }
+
     try {
       final s = await CoopSession.join(
         _transport(),
@@ -149,6 +158,8 @@ class CoopController {
         name: _name,
         birdSeed: game.birdSeed,
       );
+      // Lo propio se guarda ahora y desde aquí no se escribe más.
+      gate.enterAsGuest(s.planetSeed);
       // El planeta de la sala (la semilla del anfitrión).
       if (game.config!.seed != s.planetSeed ||
           PlanetCodex.active.mode != s.codexMode) {
@@ -171,8 +182,10 @@ class CoopController {
       s.onClock = sync.receive;
       _attach(s);
     } on CoopException catch (e) {
+      undo();
       _set(busy: null, notice: e.message);
     } on Object catch (e) {
+      undo();
       _set(busy: null, notice: 'No se pudo entrar a la sala: $e');
     }
   }
@@ -186,18 +199,25 @@ class CoopController {
       ..onChange = _publish
       ..onClosed = (reason) {
         _detach();
-        _set(notice: '$reason. Sigues jugando solo en el mismo mundo.');
+        _set(notice: gate.isGuestWorld(game.config?.seed)
+            ? '$reason. $_lentNotice'
+            : '$reason. Sigues jugando solo en el mismo mundo.');
       };
     _set(busy: null);
     _publish();
   }
+
+  static const _lentNotice = 'Este mundo es de tu amigo: lo que cambies ya no '
+      'se guarda. El tuyo está intacto; vuelve a entrar para seguirlo.';
 
   Future<void> leave() async {
     final s = _session;
     if (s == null) return;
     _detach();
     await s.leave();
-    _set(notice: null);
+    _set(
+        notice:
+            gate.isGuestWorld(game.config?.seed) ? _lentNotice : null);
   }
 
   void _detach() {

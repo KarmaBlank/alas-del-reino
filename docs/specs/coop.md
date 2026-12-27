@@ -176,7 +176,22 @@ En el juego:
   probar en una PC. `--crear-sala` y `--unirse CÓDIGO` entran sin pasar
   por el inicio.
 
-## 9. Rendimiento
+## 9. De quién es el mundo
+
+Guarda solo el anfitrión, y el invitado **nunca escribe el mundo de su
+amigo sobre el suyo** (`world_owner.dart`), aunque tengan la misma semilla
+(el primer mundo de todos es la 42) y aunque ya haya salido de la sala:
+
+- Al entrar, cada parte guarda lo propio que estaba pendiente y deja de
+  escribir: recursos, obra, huerta, terreno, agua, estaciones, fauna y
+  puntos de reaparición.
+- Al salir se sigue jugando en ese mundo, con un aviso de que ya no se
+  guarda. Vuelve a escribir solo al cargar un mundo propio.
+- Si la entrada falla a mitad, el mundo de antes vuelve a ser suyo.
+- La mochila, las criaturas y el mapa explorado son del jugador: se
+  guardan siempre.
+
+## 9.1 Rendimiento
 
 - La red corre fuera del cuadro: los mensajes llegan por los callbacks
   de WebRTC y solo se copian a un buffer. Costo en el hilo principal:

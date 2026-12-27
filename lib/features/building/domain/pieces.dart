@@ -852,7 +852,7 @@ abstract final class Pieces {
       yunque,
       'Yunque',
       Snap.free,
-      {'piedra': 6, 'lingote_hierro': 2, 'madera': 2},
+      {'piedra': 6, 'lingote_cobre': 2, 'madera': 2},
       radius: 0.1,
       height: 0.12,
       use: PieceUse.anvil,

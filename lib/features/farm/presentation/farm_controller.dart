@@ -17,6 +17,7 @@ import '../../building/domain/stable_help.dart';
 import '../../camp/data/camp_store.dart';
 import '../../camp/presentation/camp_controller.dart';
 import '../../combat/domain/bow.dart' show ArrowTarget;
+import '../../coop/domain/world_owner.dart';
 import '../../coop/presentation/coop_controller.dart';
 import '../../creatures/domain/body/creature_body.dart';
 import '../../creatures/domain/companion.dart';
@@ -89,6 +90,9 @@ class FarmController {
       })
       ..onCancel = (() => _onCancel() || (cancel?.call() ?? false))
       ..offerSources.add(_offers);
+    _owner = WorldOwner(coop.gate, () {
+      if (_dirty) _saveWorld();
+    });
     final previous = coop.onGame;
     coop.onGame = (from, data) {
       if (!_onGame(from, data)) previous?.call(from, data);
@@ -231,19 +235,23 @@ class FarmController {
           'tareas': {for (final e in _tasks.entries) '${e.key}': e.value},
       });
 
+  /// Si este mundo es del jugador (`coop.md` §9).
+  late final WorldOwner _owner;
+
   void _saveWorld() {
     _dirty = false;
     final seed = _seed;
-    if (seed == null || !_authorityHere) return;
+    if (seed == null || !_authorityHere || !_owner.mine) return;
     _store.writeJson(['mundos', '$seed', 'granja.json'], _state.toJson());
   }
 
   void _load(int seed) {
     if (_seed != null && _dirty) _saveWorld();
     _seed = seed;
+    _owner.loaded(seed);
     _resetState();
     final d = _store.readJson(['mundos', '$seed', 'granja.json']);
-    if (d != null && coop.session == null) _state.loadJson(d);
+    if (d != null && _owner.mine && coop.session == null) _state.loadJson(d);
     _cells.clear();
     _pens = FarmPens(game.flightWorld);
     _wild = FarmWild(seed, game.flightWorld,
@@ -265,6 +273,7 @@ class FarmController {
   void dispose() {
     _disposed = true;
     if (_dirty) _saveWorld();
+    _owner.dispose();
     camp.frameHooks.remove(_frame);
     game.flightWorld.obstacles.remove(_solidsKey);
     game.flightWorld.floors.remove(_floorKey);

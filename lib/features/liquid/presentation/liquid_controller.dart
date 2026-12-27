@@ -8,6 +8,7 @@ import '../../../app/render_layers.dart';
 import '../../camp/data/camp_store.dart';
 import '../../camp/presentation/camp_controller.dart';
 import '../../combat/presentation/bow_photo.dart';
+import '../../coop/domain/world_owner.dart';
 import '../../coop/presentation/coop_controller.dart';
 import '../../digging/domain/dig_materials.dart';
 import '../../digging/domain/voxel_grid.dart';
@@ -77,6 +78,9 @@ class LiquidController {
     final prevUse = camp.onUse;
     camp.onUse = (hand) => _use(hand) || (prevUse?.call(hand) ?? false);
     camp.frameHooks.add(_frame);
+    _owner = WorldOwner(coop.gate, () {
+      if (_dirty) _save();
+    });
     final prevGame = coop.onGame;
     coop.onGame = (from, data) {
       if (!_onGame(from, data)) prevGame?.call(from, data);
@@ -261,6 +265,7 @@ class LiquidController {
   void _loadPlanet(int seed) {
     if (_seed != null && _dirty) _save();
     _seed = seed;
+    _owner.loaded(seed);
     for (final n in _nodes.values) {
       root.remove(n.node);
     }
@@ -281,15 +286,18 @@ class LiquidController {
     }
     final d = _store.readJson(['mundos', '$seed', 'agua.json']);
     final s = coop.session;
-    if (d != null && (s == null || s.isHost)) sim.loadJson(d);
+    if (d != null && _owner.mine && (s == null || s.isHost)) sim.loadJson(d);
     _askedWorld = false;
     _worldOf = null;
     _dirty = false;
   }
 
+  /// Si este mundo es del jugador (`coop.md` §9).
+  late final WorldOwner _owner;
+
   void _save() {
     final seed = _seed, sim = _sim;
-    if (seed == null || sim == null) return;
+    if (seed == null || sim == null || !_owner.mine) return;
     final s = coop.session;
     if (s != null && !s.isHost) return; // guarda quien manda
     _dirty = false;
@@ -300,6 +308,7 @@ class LiquidController {
     _streams.dispose();
     _wet.dispose();
     if (_dirty) _save();
+    _owner.dispose();
     camp.frameHooks.remove(_frame);
     dig.cellListeners.remove(_onCell);
     final w = game.flightWorld;

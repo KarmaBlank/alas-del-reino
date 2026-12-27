@@ -12,6 +12,7 @@ import '../../camp/presentation/camp_controller.dart';
 import '../../combat/domain/bow.dart' show ArrowTarget;
 import '../../cooking/domain/cooking.dart';
 import '../../cooking/presentation/cooking_controller.dart';
+import '../../coop/domain/world_owner.dart';
 import '../../coop/presentation/coop_controller.dart';
 import '../../creatures/domain/creature_family.dart' show Food;
 import '../../creatures/domain/creature_genome.dart' show mixSeed;
@@ -166,6 +167,9 @@ class WildController {
       // La rueda gira la brocheta o revuelve la olla (§6.3, §6.4).
       ..onWheelFirst = cooking.wheel
       ..promptFirst = cooking.prompt;
+    _owner = WorldOwner(coop.gate, () {
+      if (_dirty) _save();
+    });
     final previous = coop.onGame;
     coop.onGame = (from, data) {
       if (!_onGame(from, data)) previous?.call(from, data);
@@ -260,6 +264,7 @@ class WildController {
     if (identical(WildAmbient.live, _ambient)) WildAmbient.live = null;
     _underFx?.root.parent?.remove(_underFx!.root);
     _save();
+    _owner.dispose();
     camp.frameHooks.remove(_frame);
     camp
       ..onUse = null
@@ -337,6 +342,7 @@ class WildController {
   void _load(int seed) {
     if (_seed != null) _save();
     _seed = seed;
+    _owner.loaded(seed);
     _view?.dispose();
     _bodies?.dispose();
     _detachRod();
@@ -365,16 +371,19 @@ class WildController {
     _schools.clear();
     _cellsAt = null;
     final d = _store.readJson(['mundos', '$seed', 'fauna.json']);
-    if (d != null && coop.session == null) {
+    if (d != null && _owner.mine && coop.session == null) {
       state.loadJson(d);
     } else {
       state.loadJson(const {});
     }
   }
 
+  /// Si este mundo es del jugador (`coop.md` §9).
+  late final WorldOwner _owner;
+
   void _save() {
     final seed = _seed;
-    if (seed != null && _authorityHere) {
+    if (seed != null && _authorityHere && _owner.mine) {
       state.prune(camp.worldAge);
       _store.writeJson(['mundos', '$seed', 'fauna.json'], state.toJson());
     }

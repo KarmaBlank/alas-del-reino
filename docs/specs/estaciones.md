@@ -31,12 +31,14 @@ hay estaciones.
 | Mesa de trabajo | `mesa` | madera 6, piedra 2, cuerda 2 | Carpintería: armas, armaduras, monturas, amuletos, catalejo, cristal de viaje |
 | Horno y fundición | `horno` | piedra 8, arcilla 4 | Cerámica (ladrillo, teja, vidrio, cemento) y **lingotes** |
 | Telar | `telar` | madera 6, palo 4, cuerda 3 | Lana y tela: tela, cuerda de lana, alforjas, manto de plumas |
-| Yunque y forja | `yunque` | piedra 6, lingote de hierro 2, madera 2 | Herramientas de hierro (hacha y pico) |
+| Yunque y forja | `yunque` | piedra 6, lingote de cobre 2, madera 2 | Herramientas de cobre y de hierro |
 | Mesa de cantero | `mesa_cantero` | piedra 6, madera 2 | Sillar |
 | Leñera | `lenera` | madera 4, palo 4, piedra 2 | Leña sin ingredientes: un puesto de trabajo (`progresion_y_automatizacion.md` §4.5) |
 | Fogata (cocina) | la fogata de la fase 3 | — | Los platos (`pesca_y_cocina.md`): sin cambios |
 
-- El yunque pide hierro: primero se funde en el horno.
+- El yunque pide **cobre**, que se saca con el pico de piedra. Hasta el
+  2026-12-27 pedía hierro: el hierro pide un pico de cobre, que se hace en
+  el yunque, y sin comprar no se podía avanzar (`progression_test.dart`).
 - La fogata sigue como hoy: se cocina desde el Tab, al instante, junto
   al fuego. No tiene cola.
 

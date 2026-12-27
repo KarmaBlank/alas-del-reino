@@ -12,6 +12,7 @@ import '../../creatures/domain/companion.dart';
 import '../../../app/render_layers.dart';
 import '../../camp/domain/night.dart';
 import '../../camp/presentation/camp_controller.dart';
+import '../../coop/domain/world_owner.dart';
 import '../../coop/presentation/coop_controller.dart';
 import '../../creatures/data/creature_world_adapter.dart';
 import '../../creatures/presentation/creature_controller.dart';
@@ -119,6 +120,9 @@ class BuildingController implements ChestHost {
           for (final p in camp.placed)
             if (p.type == Items.fogata) (p.id, p.position),
         ];
+    _owner = WorldOwner(coop.gate, () {
+      if (_worldDirty) _saveWorld();
+    });
     final previous = coop.onGame;
     coop.onGame = (from, data) {
       if (!_onGame(from, data)) previous?.call(from, data);
@@ -238,19 +242,23 @@ class BuildingController implements ChestHost {
     });
   }
 
+  /// Si este mundo es del jugador (`coop.md` §9).
+  late final WorldOwner _owner;
+
   void _saveWorld() {
     _worldDirty = false;
     final seed = _seed;
-    if (seed == null || !_authorityHere) return;
+    if (seed == null || !_authorityHere || !_owner.mine) return;
     _store.saveWorld(seed, _state.toJson());
   }
 
   void _loadPlanet(int seed) {
     if (_seed != null && _worldDirty) _saveWorld();
     _seed = seed;
+    _owner.loaded(seed);
     _resetState();
     final d = _store.loadWorld(seed);
-    if (d != null && coop.session == null) _state.loadJson(d);
+    if (d != null && _owner.mine && coop.session == null) _state.loadJson(d);
     _walkers?.dispose();
     _walkers = StableWalkers(game.scene, FlightCreatureWorld(game.flightWorld))
       ..workPoint = ((c) => helperWorkPoint?.call(c))
@@ -299,6 +307,7 @@ class BuildingController implements ChestHost {
   void dispose() {
     _disposed = true;
     if (_worldDirty) _saveWorld();
+    _owner.dispose();
     if (_playerDirty) _savePlayer();
     _clearView();
     _view?.dispose();
