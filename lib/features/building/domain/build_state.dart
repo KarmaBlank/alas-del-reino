@@ -12,6 +12,7 @@ import 'build_grid.dart';
 import 'build_support.dart';
 import 'piece_map.dart';
 import 'pieces.dart';
+import '../../raft/domain/raft_rules.dart';
 import 'pillar_depth.dart';
 import 'plants.dart';
 import 'wall_holes.dart';
@@ -22,7 +23,9 @@ class BuildBase {
       {this.campfire, this.carrier, Vector3? east})
       : frame = east == null
             ? BaseFrame(center, up)
-            : BaseFrame.axes(center, up, east);
+            : BaseFrame.axes(center, up, east) {
+    frame.afloat = RaftRules.isRaft(carrier);
+  }
 
   final int id;
   final String name;
@@ -293,12 +296,15 @@ class BuildState {
   /// La obra que tiene una pieza a menos de [BaseRules.reach] + [extra] de
   /// [p] (la de la pieza más cercana si hay dos), o null (§6: sin zonas).
   /// Una obra sin piezas (la de un lomo recién fundada) cuenta su centro.
-  BuildBase? baseAt(Vector3 p, {double extra = 0}) {
+  /// [where] deja afuera las que no cumplan.
+  BuildBase? baseAt(Vector3 p,
+      {double extra = 0, bool Function(BuildBase b)? where}) {
     final r = BaseRules.reach + extra;
     BuildBase? best;
     var bestD = r * r;
     for (final b in bases.values) {
       if (b.center.distanceTo(p) > extentOf(b.id) + r) continue;
+      if (where != null && !where(b)) continue;
       final l = p - b.center;
       final x = l.dot(b.frame.east), z = l.dot(b.frame.north);
       final h = l.dot(b.frame.up);
@@ -436,6 +442,10 @@ class BuildState {
   String? removalProblem(int id) {
     final p = pieces[id];
     if (p == null) return null;
+    if (RaftRules.isRaft(bases[p.base]?.carrier)) {
+      final why = RaftRules.removeProblem(piecesOf(p.base), p);
+      if (why != null) return why;
+    }
     final n = supportOf(p.base)?.orphansWithout(id).length ?? 0;
     if (n == 0) return null;
     return n == 1 ? 'Sostiene 1 pieza' : 'Sostiene $n piezas';
@@ -456,7 +466,12 @@ class BuildState {
     if (math.sqrt(x * x + z * z) > BaseRules.maxSpan) {
       return '${b.name} no llega tan lejos';
     }
-    if (b.carrier case final c?) {
+    if (RaftRules.isRaft(b.carrier)) {
+      final why = RaftRules.placeProblem(piecesOf(base), def, x, z);
+      if (why != null) return why;
+    } else if (def.category == PieceCategory.raft) {
+      return RaftRules.needsWater;
+    } else if (b.carrier case final c?) {
       final why = carrierGuard?.call(c, x, z);
       if (why != null) return why;
     }

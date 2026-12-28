@@ -124,6 +124,7 @@ class _Hammer {
   bool get live =>
       c.active.value ||
       (inHand &&
+          c.helmHint == null &&
           c.camp.freeOnFoot &&
           !c.game.localState.mounted &&
           c.panel.value == null);
@@ -444,13 +445,20 @@ class _Hammer {
     // El marco: el de la pieza, la base que contiene el punto o uno nuevo.
     // Sin zonas (`construccion_v3.md` §6): la obra con una pieza cerca;
     // si el punto ya cae más allá de lo que alcanza su grilla, otra nueva.
-    var base = pieceFirst ? hitB : c._state.baseAt(at);
+    // Los troncos siguen a la balsa que tengan al lado; lo demás, desde la
+    // orilla, no se pega a ella (`balsa_y_viento.md` §2).
+    final logs = def.id == Pieces.balsaTroncos;
+    var base = pieceFirst
+        ? hitB
+        : c._state.baseAt(at,
+            where: (b) => RaftRules.isRaft(b.carrier) == logs);
     if (!pieceFirst &&
         base != null &&
         base.center.distanceTo(at) > BaseRules.maxSpan - 1) {
       base = null;
     }
-    final frame = base?.frame ?? BaseFrame(at.clone(), at.normalized());
+    final frame = base?.frame ?? BaseFrame(at.clone(), at.normalized())
+      ..afloat = base?.frame.afloat ?? logs;
     final l = frame.toLocal(at);
     late final double nx, ny, nz;
     if (pieceFirst) {
@@ -484,8 +492,15 @@ class _Hammer {
     }
     var place = BuildGrid.place(def, aimed, rotate,
         grid: grid, groundAt: groundAt);
+    // Los troncos van siempre a flor de agua y en su celda.
+    if (logs) {
+      final next = base == null ? null : _nextLog(base, eye, dir);
+      place = BuildGrid.place(
+          def, (x: next?.$1 ?? l.x, h: 0, z: next?.$2 ?? l.z, nx: nx, ny: 0, nz: nz, ground: true), 0,
+          grid: true, groundAt: groundAt);
+    }
     // Ocupado (con grilla): prueba arriba (mirar una pared la apila).
-    if (base != null) place = c._state.freeAbove(base.id, def, place);
+    if (base != null && !logs) place = c._state.freeAbove(base.id, def, place);
     (double, double)? tilt;
     if (def.isPath) tilt = _tiltAt(frame, place.x, place.z);
     // Un cofre sobre otro se apila (`inventario.md` §7).
@@ -510,6 +525,15 @@ class _Hammer {
     if (base == null) {
       foundAt = frame.toWorld(place.x, place.z, place.h);
       why = c._state.foundProblem(foundAt);
+      if (logs) {
+        final d = foundAt.normalized();
+        final deep = world.waterRadius(d, world.time) - world.floorRadius(d);
+        if (!world.isWater(d) || deep < RaftRules.minDepth) {
+          why ??= RaftRules.needsWater;
+        }
+      } else if (def.category == PieceCategory.raft) {
+        why ??= RaftRules.offDeck;
+      }
     }
     if (base != null) {
       final reemplaza = def.isPath ? _pathAt(base.id, place) : null;
@@ -545,6 +569,28 @@ class _Hammer {
       hit: pieceFirst ? at.clone() : null,
       point: at.clone(),
     );
+  }
+
+  /// Dónde sigue la balsa [b] mirando desde [eye] hacia [dir]: la celda del
+  /// plano de la cubierta que se mira o, si ya tiene troncos, la primera
+  /// libre en esa dirección (`balsa_y_viento.md` §2). null: ninguna pegada.
+  (double, double)? _nextLog(BuildBase b, vm.Vector3 eye, vm.Vector3 dir) {
+    final f = b.frame, up = dir.dot(b.frame.up);
+    final e = f.toLocal(eye);
+    if (up > -0.02 || e.h < 0.1) return null;
+    final t = math.min(reach, (e.h - 0.05) / -up);
+    final dx = dir.dot(f.east), dz = dir.dot(f.north);
+    final flat = math.sqrt(dx * dx + dz * dz);
+    final pieces = c._state.piecesOf(b.id).toList();
+    final has = RaftRules.logsOf(pieces);
+    for (var k = 0; k <= 12; k++) {
+      final far = k * BuildGrid.cell / 4;
+      final x = e.x + dx * t + (flat < 1e-6 ? 0 : dx / flat * far);
+      final z = e.z + dz * t + (flat < 1e-6 ? 0 : dz / flat * far);
+      if (has.contains(RaftRules.cellOf(x, z))) continue;
+      return RaftRules.placeProblem(pieces, def, x, z) == null ? (x, z) : null;
+    }
+    return null;
   }
 
   /// Mirando una pendiente de andamio: construirla (§9.2).
@@ -729,6 +775,7 @@ class _Hammer {
 
   /// Alto del terreno (sobre el centro del marco) en (x, z).
   double _groundH(BaseFrame f, double x, double z) {
+    if (f.afloat) return 0;
     final d = f.toWorld(x, z).normalized();
     final g = d * c.game.flightWorld.surfaceRadius(d);
     return f.toLocal(g).h;
@@ -1094,6 +1141,7 @@ class _Hammer {
         'fb': {
           'c': buildVecJson(a.foundAt!),
           'u': buildVecJson(a.foundAt!.normalized()),
+          if (def.id == Pieces.balsaTroncos) 'balsa': true,
         },
       'o': def.id,
       'x': a.place.x,

@@ -106,6 +106,8 @@ class SpellLook {
         ring: 1.1, ringTime: 0.7, light: 4, lightTime: 0.5, motes: 18),
     Spells.impulso: SpellLook(SpellShape.wind, ring: 1.5, ringTime: 0.55,
         motes: 16, dome: 0.9, domeTime: 0.45),
+    Spells.soplo: SpellLook(SpellShape.wind, ring: 0.9, ringTime: 0.35,
+        motes: 8),
     Spells.pasoFugaz: SpellLook(SpellShape.wind, ring: 0.9, ringTime: 0.35,
         motes: 10),
     Spells.caidaLenta: SpellLook(SpellShape.wind, ring: 0.9, ringTime: 0.35,

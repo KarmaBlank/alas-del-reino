@@ -35,6 +35,8 @@ import 'features/creatures/domain/planet_codex.dart';
 import 'features/creatures/presentation/codice_photo.dart';
 import 'features/creatures/presentation/doma_photo.dart';
 import 'features/creatures/presentation/doma_clara_photo.dart';
+import 'features/creatures/presentation/creature_controller.dart';
+import 'features/creatures/presentation/doma_ganada_photo.dart';
 import 'features/creatures/presentation/monturas_photo.dart';
 import 'features/creatures/domain/creature_family.dart' show GlidePart;
 import 'features/creatures/presentation/vuelo_photo.dart';
@@ -58,6 +60,7 @@ import 'features/fishing/presentation/nado_photo.dart';
 import 'features/flight/presentation/vadeo_photo.dart';
 import 'features/fishing/presentation/tension_photo.dart';
 import 'features/cooking/presentation/cocina_photo.dart';
+import 'features/raft/presentation/balsa_photo.dart';
 import 'features/threads/presentation/hilos_photo.dart';
 import 'features/flight/presentation/correr_photo.dart';
 import 'features/mount/presentation/bird_photo.dart';
@@ -529,6 +532,26 @@ Future<void> _main(List<String> args) async {
     HilosPhoto.dir = args[hilos + 1];
     TestMode.on = true;
     HilosPhoto.start();
+  }
+  // `--foto-balsa <carpeta>`: armar una balsa, remar, izar la vela y
+  // soplar (`balsa_y_viento.md` §9).
+  final balsa = args.indexOf('--foto-balsa');
+  if (balsa >= 0 && balsa + 1 < args.length) {
+    BalsaPhoto.dir = args[balsa + 1];
+    TestMode.on = true;
+    BalsaPhoto.start();
+  }
+  // Los guiones de antes doman con H, sin montarla.
+  WildRide.off = args.contains('--foto-doma') ||
+      args.contains('--foto-doma-clara') ||
+      args.contains('--foto-monturas');
+  // `--foto-doma-ganada <carpeta>`: aguantar encima a una de tierra, de
+  // agua, una alada y el ave del inicio (`doma_ganada.md`).
+  final ganada = args.indexOf('--foto-doma-ganada');
+  if (ganada >= 0 && ganada + 1 < args.length) {
+    DomaGanadaPhoto.dir = args[ganada + 1];
+    TestMode.on = true;
+    DomaGanadaPhoto.start();
   }
   final correr = args.indexOf('--foto-correr');
   if (correr >= 0 && correr + 1 < args.length) {

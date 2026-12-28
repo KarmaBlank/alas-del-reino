@@ -59,8 +59,12 @@ import 'air_bubble_view.dart';
 import 'creature_model.dart';
 import 'egg_nest_view.dart';
 import '../../../core/input/held_keys.dart';
+import '../../flight/domain/flight_input.dart';
+import '../domain/hold_on.dart';
+import '../domain/wild_run.dart';
 
 part 'creature_link.dart';
+part 'wild_ride.dart';
 
 /// Lo que muestra el HUD de criaturas (abajo al centro, unos segundos).
 typedef CreatureHud = ({String line, String? detail});
@@ -323,6 +327,12 @@ class CreatureController {
 
   double _bondTime = 0;
 
+  /// La salvaje que estás aguantando encima (`doma_ganada.md`).
+  late final WildRide wildRide = WildRide._(this);
+
+  /// El ave del inicio pasó a ser tuya (lo guarda el combate).
+  void Function()? onBirdTamed;
+
   /// Cuándo comió la compañera por última vez (§17.4).
   double _palFedAt = -1e9;
 
@@ -474,7 +484,9 @@ class CreatureController {
   // ── Rueda de compañeras (§7.4) ──────────────────────────────────────
 
   /// V bajó: un toque saca o guarda; mantenida abre la rueda.
-  void pressCompanionKey() => wheel.press();
+  void pressCompanionKey() {
+    if (!wildRide.on) wheel.press();
+  }
 
   /// V se soltó: sale la apuntada (o lo de siempre si fue un toque).
   void releaseCompanionKey() {
@@ -542,6 +554,16 @@ class CreatureController {
   WheelSlot? _outSlot() {
     final c = _companion;
     final i = party.outIndex;
+    // La salvaje que aguantas encima (`doma_ganada.md`).
+    if (wildRide._pal case final wild?) {
+      return WheelSlot(
+        kind: WheelSlotKind.companion,
+        name: wild.genome.species.name,
+        color: wild.genome.species.palette.base,
+        out: true,
+        rideable: true,
+      );
+    }
     if (c == null || c.leaving || i == null || i >= party.party.length) {
       return WheelSlot(
         kind: WheelSlotKind.bird,
@@ -580,7 +602,7 @@ class CreatureController {
     _pendingOut = null;
     if (slot.kind == WheelSlotKind.bird) {
       if (_birdWild) {
-        _say('Esa ave todavía es salvaje', detail: 'Llévale 3 bayas a su nido');
+        _say('Esa ave todavía es salvaje', detail: 'Sube a su nido con 3 bayas y aguanta su vuelo');
         return;
       }
       if (_riding) _dismount();
@@ -828,6 +850,7 @@ class CreatureController {
   /// E cerca de la compañera montable: sube; montado, baja. Devuelve false
   /// si no hizo nada (entonces E es del ave).
   bool tryMount() {
+    if (wildRide.letGo()) return true;
     if (_riding) {
       _dismount();
       return true;
@@ -873,6 +896,7 @@ class CreatureController {
   Iterable<InteractOffer> interactOffers() sync* {
     final c = _companion;
     yield* _eggOffers();
+    yield* wildRide._offers();
     yield* _petOffers();
     if (_riding || c == null || c.leaving || !c.genome.rideable) {
       return;
@@ -908,6 +932,7 @@ class CreatureController {
       if (l.leaving || l.fade < 0.5 || l.drive != null || l.net != null) {
         continue;
       }
+      if (wildRide._wants(l)) continue; // con 3 corazones, súbete
       if (!l.trust.canPet || l.brain.state == BrainState.flee) continue;
       final sp = l.body.spine;
       final (i, gap) = MountPickup.nearestLink(sp.pos, sp.radii, me);
@@ -1158,7 +1183,7 @@ class CreatureController {
     _say(
       fav ? '¡A ${s.name} le encanta!' : '${s.name} lo come',
       detail: best.trust.ready
-          ? '${'♥' * h} · Mantén H para domarla'
+          ? '${'♥' * h} · ${wildRide._wants(best) ? 'E: súbete y aguanta' : 'Mantén H para domarla'}'
           : '${'♥' * h}${'♡' * (Hearts.max - h)} · Te sigue',
     );
     if (fav) researchTask(s.number, CodexTask.favorite);
@@ -1168,6 +1193,7 @@ class CreatureController {
   /// X: silbido, la compañera viene corriendo (§7.2) y el ave viene
   /// volando (`mount.md` §15).
   void whistle() {
+    if (wildRide.on) return;
     final c = _companion;
     // Cayendo, siempre el ave: te atrapa en el aire (`combate.md` §17.10).
     if (c == null || c.leaving || game.localState.rider.isFalling) {
@@ -1204,7 +1230,7 @@ class CreatureController {
 
   /// La montura que llevas pega: arranca su animación (§9.1).
   void mountStrike(MountStrikeKind kind) {
-    if (_riding) _strike = MountStrike(kind);
+    if (_riding && !wildRide.on) _strike = MountStrike(kind);
   }
 
   /// Cuánto dura el «viene a recogerte» del silbido (s).
@@ -1360,6 +1386,7 @@ class CreatureController {
       return false;
     });
     if (_riding && (_companion == null || _companion!.leaving)) _dismount();
+    wildRide._frame();
     if (_companion != null && _companion!.leaving && _companion!.fade <= 0) {
       _companion!.model?.dispose();
       _companion = null;
@@ -1491,6 +1518,7 @@ class CreatureController {
     _spawnQueue.clear();
     // La de afuera era del mundo de antes: no pasa a este (§7.1.1).
     final old = _companion;
+    wildRide._cancel();
     if (old != null) {
       if (_riding) _dismount();
       old.model?.dispose();
@@ -2069,7 +2097,8 @@ class CreatureController {
             at: [l.body.center.x, l.body.center.y, l.body.center.z],
             rare: l.genome.rare,
           )) {
-        _say('Códice: viste ${l.genome.species.name}', detail: '#${_num(n)}');
+        // Aguantando a una salvaje, no tapa hacia dónde tira.
+        if (!wildRide.on) _say('Códice: viste ${l.genome.species.name}', detail: '#${_num(n)}');
         _saveNow();
       }
       // Tareas de verla (§1): una vez por segundo de mirarla, no por cuadro.
@@ -2299,6 +2328,13 @@ class CreatureController {
       ..lookTarget = me
       ..gesture = BodyGesture.eat;
     best.brain.state = BrainState.calm;
+    // La que se monta se gana aguantándola encima (`doma_ganada.md` §2).
+    if (wildRide._wants(best)) {
+      _bondHeld = false;
+      _bondTime = 0;
+      wildRide._start(best);
+      return;
+    }
     _bondTime += dt;
     if (_bondTime < 1.5) return;
     _bondTime = 0;
@@ -2954,7 +2990,7 @@ class CreatureController {
     b
       ..ridden = true
       ..faceTarget = b.center + (aquatic ? a.forward : fwd) * 10;
-    b.lookTarget = b.headPosition + fwd * 5;
+    b.lookTarget = b.headPosition + fwd * 5 + wildRide._gaze(fwd, up);
     if (hit != null) b.lookTarget!.addScaled(up, -hit.dip * 5);
     b.gesture = BodyGesture.stand;
     // Planeando, alas (o membrana, o vela) abiertas (§17.13, §20.4); con
@@ -3041,6 +3077,7 @@ class CreatureController {
     game.creatureSeatPitch += glideSitUp * b.airAmount;
     final right = up.cross(_seatFwd)..normalize();
     game.creatureSeatBank = math.asin(_seatUp.dot(right).clamp(-1.0, 1.0));
+    game.creatureSeatBank += wildRide._lean;
     // El golpe montado se siente en la silla (§9.1).
     if (_strike?.pose(l.genome.size) case final hit?) {
       game.creatureSeatPitch -= hit.pitch;
@@ -3121,7 +3158,9 @@ class CreatureController {
     _hearts.clear();
     // «E Montar» ya no flota sobre la compañera: va en el aviso del
     // objetivo único, bajo la mira (`recursos.md` §5.1).
-    for (final l in _live.values) {
+    if (wildRide._birdHearts() case final h?) _hearts.add(h);
+    final held = wildRide._pal;
+    for (final l in [..._live.values, ?held]) {
       if (l.leaving || l.fade < 0.5) continue;
       final d = l.body.center.distanceTo(me);
       final subdued = _subdued(l);
@@ -3141,9 +3180,13 @@ class CreatureController {
       final far = (d / TrustRules.showRadius).clamp(0.0, 1.0);
       // Corazones dibujados y grandes (§17.10.2), con lo que puedes hacer
       // en grande encima; rendida, «absorber» (§17.3).
-      final label = subdued && !l.trust.ready
+      final label = identical(l, held)
+          ? null
+          : subdued && !l.trust.ready
           ? '✦ Mantén H: absorber'
-          : (l.trust.ready ? 'Mantén H' : (near ? _tameHint(l) : null));
+          : (l.trust.ready
+              ? (wildRide._wants(l) ? 'E: súbete y aguanta' : 'Mantén H')
+              : (near ? _tameHint(l) : null));
       _hearts.add((
         at: top,
         hearts: l.trust.hearts,
@@ -3154,7 +3197,7 @@ class CreatureController {
         loved: _clock < l.lovedUntil ? (l.lovedUntil - _clock) / 1.8 : 0,
         hint: label,
         // Si se monta, debajo de los corazones (§19.4).
-        ride: Codex.rideLabel(l.genome.species),
+        ride: identical(l, held) ? null : Codex.rideLabel(l.genome.species),
       ));
     }
     return out;

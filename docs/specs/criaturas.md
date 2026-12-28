@@ -2937,6 +2937,10 @@ de §6 (calma, sustos, recuerdo) sigue.
 
 ### 17.2 Camino 1: por comida
 
+> 2026-12-28: a la que **se monta** (adulta) la comida solo le gana la
+> atención. Con 3 corazones te subes (E o H) y la aguantas encima:
+> `doma_ganada.md`. La vencida (§17.3) y las que no se montan, como aquí.
+
 - Darle comida: la **favorita suma 1 corazón (+20)**, otra comida +5;
   una vez cada 10 s (como antes). Tres favoritas bastan.
 - **Te empieza a seguir**: cada comida le da **45 s** de seguirte

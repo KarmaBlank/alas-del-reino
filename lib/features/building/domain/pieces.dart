@@ -53,7 +53,10 @@ enum PieceCategory {
   furniture('Muebles'),
 
   /// Pilares, zócalos y vigas (`construccion_v3.md` §2.1).
-  foundations('Cimientos y vigas');
+  foundations('Cimientos y vigas'),
+
+  /// Lo que flota (`balsa_y_viento.md` §2).
+  raft('Balsa');
 
   const PieceCategory(this.label);
   final String label;
@@ -96,6 +99,9 @@ enum PieceUse {
   /// Puerta con hoja: E la abre y la cierra; cerrada no deja pasar
   /// (`construccion.md` §7.3).
   door,
+
+  /// La espadilla de una balsa: E la toma (`balsa_y_viento.md` §4).
+  oar,
 }
 
 /// Una pieza que se construye. Datos puros: la malla sale de
@@ -301,6 +307,11 @@ abstract final class Pieces {
   static const hastialTroncos = 'hastial_troncos';
   static const posteTroncos = 'poste_troncos';
   static const vigaTroncos = 'viga_troncos';
+
+  /// La balsa (`balsa_y_viento.md` §2).
+  static const balsaTroncos = 'balsa_troncos';
+  static const mastilVela = 'mastil_vela';
+  static const espadilla = 'espadilla';
 
   /// Pilote de tronco (etapa 5a): el pilar de una casa de madera sobre
   /// una loma; baja hasta el terreno como el de piedra ([PillarDepth]).
@@ -1248,6 +1259,37 @@ abstract final class Pieces {
       'madera': 3,
       'vidrio': 1,
     }, categoryOverride: PieceCategory.openings),
+    // La balsa (`balsa_y_viento.md` §2).
+    PieceDef(
+      balsaTroncos,
+      'Troncos de balsa',
+      Snap.cell,
+      {'madera': 2, 'fibra': 2},
+      height: 0.03,
+      categoryOverride: PieceCategory.raft,
+      walkOverride: WalkShape.slab,
+      watertightOverride: false,
+    ),
+    PieceDef(
+      mastilVela,
+      'Mástil con vela',
+      Snap.free,
+      {'madera': 4, 'cuerda': 2, 'fibra': 10},
+      radius: 0.05,
+      height: 1.4,
+      categoryOverride: PieceCategory.raft,
+    ),
+    PieceDef(
+      espadilla,
+      'Espadilla',
+      Snap.free,
+      {'madera': 2, 'palo': 2},
+      radius: 0.05,
+      height: 0.18,
+      use: PieceUse.oar,
+      solid: false,
+      categoryOverride: PieceCategory.raft,
+    ),
   ];
 
   static final Map<String, PieceDef> _byId = {for (final p in all) p.id: p};

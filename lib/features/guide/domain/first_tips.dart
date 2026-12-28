@@ -213,8 +213,8 @@ final List<FirstTip> firstTips = [
   const FirstTip(
     'bayas',
     'Bayas',
-    'Cerca del inicio hay un ave en su nido, en lo alto. Llévale 3 bayas y '
-        'será tuya: con ella se vuela.',
+    'Sobre una cumbre, no muy lejos del inicio, da vueltas un ave. Súbele '
+        '3 bayas a su nido y aguanta su primer vuelo: con ella se vuela.',
     'E junto al ave: darle las bayas',
     items: ['baya'],
   ),

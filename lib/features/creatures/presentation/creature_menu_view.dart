@@ -44,7 +44,7 @@ class CreatureMenuPage extends StatelessWidget {
         padding: EdgeInsets.symmetric(vertical: UiSpace.xl * k),
         child: Text(
           'Todavía no tienes criaturas. Dale su comida favorita a una '
-          'salvaje hasta 3 corazones y mantén H, o vence a una hostil y '
+          'salvaje hasta 3 corazones: si se monta, súbete y aguanta; si no, mantén H. O vence a una hostil y '
           'mantén H para absorberla.',
           style: UiText.body(k, color: UiColors.inkMuted),
         ),

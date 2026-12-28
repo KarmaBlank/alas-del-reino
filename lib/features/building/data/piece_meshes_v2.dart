@@ -128,6 +128,13 @@ bool _buildV2(MeshBuilder b, String id, {int joints = 0}) {
       _v2BrickPath(b);
     case Pieces.concreto:
       _v2Concrete(b);
+    // La balsa (`balsa_y_viento.md` §4).
+    case Pieces.balsaTroncos:
+      _raftLogs(b);
+    case Pieces.mastilVela:
+      _raftMast(b);
+    case Pieces.espadilla:
+      _raftFork(b);
     case Pieces.horno:
       _v2Kiln(b);
       _stKilnExtras(b);
@@ -2302,4 +2309,59 @@ void _v3LogGable(MeshBuilder b) {
     final x = -_half + (k + 0.6) * dy / rise * _c2;
     _v3RoundLog(b, x, _half + 0.04, (ya + yb) / 2, 0, r, _v3LogColor(10 + k));
   }
+}
+
+// ── La balsa (`balsa_y_viento.md` §4) ────────────────────────────────
+
+final Vector3 _raftRope = Vector3(0.74, 0.62, 0.4);
+
+/// Una celda de balsa: dos flotadores gruesos a lo largo de z y, encima,
+/// cuatro troncos a lo largo de x atados con dos vueltas de cuerda.
+void _raftLogs(MeshBuilder b) {
+  for (final (k, x) in const [-0.1, 0.1].indexed) {
+    _v3RoundLog(b, -_half, _half, -0.095, x, 0.045, _v3LogColor(k + 2) * 0.85,
+        alongZ: true);
+  }
+  for (var k = 0; k < 4; k++) {
+    final r = 0.046 + 0.004 * _v2Hash(k, 17);
+    _v3RoundLog(b, -_half - 0.006 * _v2Hash(k, 5),
+        _half + 0.006 * _v2Hash(k, 9), 0.03 - r, -0.15 + 0.1 * k, r,
+        _v3LogColor(k + 11));
+  }
+  for (final x in const [-0.1, 0.1]) {
+    for (final d in const [-0.012, 0.012]) {
+      PieceMeshes.box(b, Vector3(x + d - 0.008, 0.022, -_half),
+          Vector3(x + d + 0.008, 0.036, _half), _raftRope, SurfaceMark.plain);
+    }
+  }
+}
+
+/// El mástil: base de cruz, palo y pomo. La verga y la vela se mueven y
+/// van aparte (`RaftView`).
+void _raftMast(MeshBuilder b) {
+  PieceMeshes.box(b, Vector3(-0.13, 0, -0.022), Vector3(0.13, 0.04, 0.022),
+      PieceMeshes._woodDark, SurfaceMark.plain);
+  PieceMeshes.box(b, Vector3(-0.022, 0, -0.13), Vector3(0.022, 0.038, 0.13),
+      PieceMeshes._woodDark, SurfaceMark.plain);
+  PieceMeshes._cylinder(
+      b, 0.032, 0.022, 0, 1.38, 8, _v3LogColor(4), SurfaceMark.bark);
+  PieceMeshes._cylinder(
+      b, 0.034, 0.0, 1.38, 1.42, 8, _raftRope, SurfaceMark.plain);
+  for (final y in const [0.1, 0.13, 1.27, 1.3]) {
+    PieceMeshes._cylinder(
+        b, 0.036, 0.036, y, y + 0.02, 8, _raftRope, SurfaceMark.plain);
+  }
+}
+
+/// La horquilla de la espadilla: poste con dos dientes. El remo va aparte.
+void _raftFork(MeshBuilder b) {
+  PieceMeshes._cylinder(
+      b, 0.032, 0.026, 0, 0.115, 8, _v3LogColor(6), SurfaceMark.bark);
+  for (final x in const [-0.028, 0.028]) {
+    PieceMeshes.box(b, Vector3(x - 0.01, 0.105, -0.014),
+        Vector3(x + 0.01, 0.19, 0.014), PieceMeshes._woodDark,
+        SurfaceMark.plain);
+  }
+  PieceMeshes._cylinder(
+      b, 0.036, 0.036, 0.08, 0.105, 8, _raftRope, SurfaceMark.plain);
 }

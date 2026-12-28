@@ -57,6 +57,7 @@ import '../domain/pieces.dart';
 import '../domain/pillar_depth.dart';
 import '../domain/plants.dart';
 import '../domain/stable_help.dart';
+import '../../raft/domain/raft_rules.dart';
 import '../domain/travel.dart';
 import '../domain/walk_surfaces.dart';
 import '../domain/wall_holes.dart';
@@ -1174,6 +1175,10 @@ class BuildingController implements ChestHost {
 
   void _aimUse() {
     _usable = null;
+    if (helmHint case final h?) {
+      if (hint.value != h) hint.value = h;
+      return;
+    }
     if (panel.value != null || !camp.freeOnFoot) {
       if (hint.value != null) hint.value = null;
       return;
@@ -1251,6 +1256,8 @@ class BuildingController implements ChestHost {
         return _state.openDoors.contains(p.id)
             ? 'E  Cerrar la puerta'
             : 'E  Abrir la puerta';
+      case PieceUse.oar:
+        return onOar == null ? null : 'E  Tomar la espadilla';
       case PieceUse.lantern:
       case PieceUse.pen: // lo atiende la granja (`granja.md` §6)
       case PieceUse.none:
@@ -1268,6 +1275,42 @@ class BuildingController implements ChestHost {
   /// `--prueba-obra`, `construccion_v3.md` §10). Lo engancha la página.
   int Function()? folkMeshes;
 
+  /// La espadilla de una balsa (`balsa_y_viento.md` §4): E la toma. Lo
+  /// engancha el controlador de las balsas.
+  bool Function(PieceRecord p)? onOar;
+
+  /// Para `--foto-balsa`: elegir la pieza, por qué no va donde se mira,
+  /// el clic del martillo y la balsa que hay.
+  void debugPick(String id) =>
+      selected.value = Pieces.all.indexWhere((p) => p.id == id);
+  String? get debugAim {
+    final a = _hammer.aim;
+    return !_hammer.live ? 'sin martillo' : a == null ? 'sin blanco' : a.why;
+  }
+
+  void debugClick() {
+    _hammer.primary();
+    _hammer.release();
+  }
+
+  BuildBase? get raftBase => _state.bases.values
+      .where((b) => RaftRules.isRaft(b.carrier))
+      .firstOrNull;
+  int get raftPieces =>
+      raftBase == null ? 0 : _state.piecesOf(raftBase!.id).length;
+  PieceRecord? get raftOar => raftBase == null
+      ? null
+      : _state
+          .piecesOf(raftBase!.id)
+          .where((p) => p.type == Pieces.espadilla)
+          .firstOrNull;
+
+  /// Lo que hacen las teclas llevando la espadilla (null: no la llevas).
+  String? helmHint;
+
+  /// Algo que viaja se movió: hay que volver a guardar.
+  void movedCarried() => _worldDirty = true;
+
   /// El altar de carreras (`carreras_tierra_agua.md` §5): abre las pistas
   /// cercanas y larga una carrera. Lo engancha la página.
   void Function(vm.Vector3 at)? onAltar;
@@ -1282,6 +1325,7 @@ class BuildingController implements ChestHost {
   /// (`recursos.md` §5.1): cofre, maceta y establo.
   Iterable<InteractOffer> interactOffers() sync* {
     if (active.value || panel.value != null || !camp.freeOnFoot) return;
+    if (helmHint != null) return;
     final base = _state.baseAt(_pos, extra: InteractPicker.maxRange);
     if (base == null) return;
     for (final p in _state.pieces.usable(base.id)) {
@@ -1362,6 +1406,8 @@ class BuildingController implements ChestHost {
       case PieceUse.anvil:
       case PieceUse.woodpile:
         return onStation?.call(p.id) ?? false;
+      case PieceUse.oar:
+        return onOar?.call(p) ?? false;
       default:
         return false;
     }
@@ -2140,6 +2186,7 @@ class BuildingController implements ChestHost {
   /// Sube la pieza (y su planta) a la capa que toca.
   /// El alto del terreno (sin la obra) en (x, z) del marco [f].
   double _terrainH(BaseFrame f, double x, double z) {
+    if (f.afloat) return 0;
     final d = f.toWorld(x, z).normalized();
     return f.toLocal(d * game.flightWorld.floorRadius(d)).h;
   }

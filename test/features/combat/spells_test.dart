@@ -46,7 +46,7 @@ SpellCast? castFor(SpellHand h, Mana m, SpellDef s, double seconds,
 void main() {
   group('catálogo y objetos (§17.5–17.6)', () {
     test('pocos activos (uno o dos por tipo) con receta; el resto espera', () {
-      expect(Spells.all, hasLength(13));
+      expect(Spells.all, hasLength(14));
       expect(Spells.active.map((s) => s.id).toSet(), Spells.activeIds);
       for (final k in SpellKind.values) {
         final n = Spells.active.where((s) => s.kind == k).length;

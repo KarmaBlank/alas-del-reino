@@ -496,26 +496,7 @@ class Ride {
       case BirdMode.escort:
         _escort(r, dt);
       case BirdMode.circling:
-        final up = b.anchor.normalized();
-        final rel = b.body.position - b.anchor;
-        rel.addScaled(up, -rel.dot(up));
-        // Base fija del círculo (no depende de lo que haga el viajero).
-        var e1 = up.cross(Vector3(0, 1, 0));
-        if (e1.length2 < 1e-6) e1 = up.cross(Vector3(1, 0, 0));
-        e1.normalize();
-        final e2 = up.cross(e1);
-        final angle = math.atan2(rel.dot(e2), rel.dot(e1)) + 0.6;
-        const radius = 10.0;
-        // Arriba del suelo al menos 15.
-        final r0 = math.max(
-          b.anchor.length,
-          pilot.world.surfaceRadius(up) + 15,
-        );
-        final center = up * r0;
-        final target =
-            center + (e1 * math.cos(angle) + e2 * math.sin(angle)) * radius;
-        final tangent = (e2 * math.cos(angle) - e1 * math.sin(angle)) * 8;
-        pilot.fly(b, dt, target: target, targetVelocity: tangent, maxSpeed: 14);
+        _circle(b, b.anchor, dt);
         if (b.timer > circleTime) {
           final dir = b.body.position.normalized();
           b
@@ -582,7 +563,53 @@ class Ride {
   static const restFade = 3.0;
 
   /// El nido queda entre estas distancias del inicio.
-  static const nestMin = 120.0, nestMax = 260.0;
+  static const nestMin = 300.0, nestMax = 700.0;
+
+  /// Puntos que se prueban para la cima del nido.
+  static const nestTries = 64;
+
+  /// Libre de rocas y árboles alrededor del nido (u).
+  static const nestClear = 6.0;
+
+  /// A esta distancia sus rocas ya están cargadas: ahí se corre al claro.
+  static const nestSettle = 100.0;
+  Vector3? _nestClean;
+
+  /// El claro más cercano a [nest] (hasta 40 u), en tierra; si no hay, el
+  /// mismo. Las rocas son de la semilla: siempre sale el mismo.
+  Vector3 _clearNest(Vector3 nest, double groundOffset) {
+    final world = pilot.world;
+    bool clear(Vector3 dir) =>
+        !world.isWater(dir) &&
+        world.obstaclePush(
+              dir * (world.surfaceRadius(dir) + 1),
+              nestClear,
+            ) ==
+            null;
+    final up = nest.normalized();
+    if (clear(up)) return nest;
+    var e1 = up.cross(Vector3(0, 1, 0));
+    if (e1.length2 < 1e-6) e1 = up.cross(Vector3(1, 0, 0));
+    e1.normalize();
+    final e2 = up.cross(e1);
+    for (var r = 5.0; r <= 40; r += 5) {
+      for (var k = 0; k < 12; k++) {
+        final a = k * math.pi / 6;
+        final dir = (nest + (e1 * math.cos(a) + e2 * math.sin(a)) * r)
+            .normalized();
+        if (clear(dir)) {
+          return dir * (world.surfaceRadius(dir) + groundOffset);
+        }
+      }
+    }
+    return nest;
+  }
+
+  /// Da vueltas sobre su cima los últimos [nestFly] s de cada
+  /// [nestCycle], a [nestHeight] u de alto, si no estás a [nestShy] u
+  /// (`doma_ganada.md` §5).
+  static const nestCycle = 60.0, nestFly = 25.0;
+  static const nestHeight = 30.0, nestShy = 40.0;
 
   /// Si el viajero puede darle las bayas ahora.
   bool canTame(RideState r) =>
@@ -591,6 +618,28 @@ class Ride {
       r.rider.isGrounded &&
       _flatDistance(r.rider.position, r.bird.body.position) <
           math.max(tameReach, mountReach(r.bird.genome));
+
+  /// Con las bayas se deja montar por primera vez (`doma_ganada.md` §5):
+  /// sigue siendo salvaje hasta que la aguantes.
+  bool tryWild(RideState r) {
+    if (!canTame(r)) return false;
+    _startMount(r);
+    return true;
+  }
+
+  /// Terminó la prueba: [tamed], es tuya y sigues volando; si no, te bajas
+  /// (rodando con [thrown]) y vuelve a su nido.
+  void endWild(RideState r, {required bool tamed, bool thrown = false}) {
+    if (r.status != BirdStatus.wild) return;
+    if (tamed) {
+      r.status = BirdStatus.tame;
+      return;
+    }
+    r.mountT = -1;
+    if (r.mounted) _dismount(r);
+    if (thrown) r.rider.tumble = walker.tuning.tumbleTime;
+    r.bird.timer = 0;
+  }
 
   /// Se deja domar: ya es tuya y espera donde está.
   void tame(RideState r) {
@@ -692,14 +741,26 @@ class Ride {
   /// La salvaje se queda en su nido (si la apartan, vuelve a él).
   void _stayAtNest(RideState r, double dt) {
     final b = r.bird;
-    final nest = r.nest;
+    var nest = r.nest;
     b.body.wingPhase += dt;
     if (nest == null) return;
+    b.timer += dt;
+    if (!identical(nest, _nestClean) &&
+        r.rider.position.distanceTo(nest) < nestSettle) {
+      nest = r.nest = _nestClean = _clearNest(nest, b.genome.groundOffset);
+    }
+    final away = r.rider.position.distanceTo(nest) > nestShy;
+    if (away && b.timer % nestCycle > nestCycle - nestFly) {
+      final up = nest.normalized();
+      _circle(b, nest + up * nestHeight, dt);
+      return;
+    }
     if (b.body.isGrounded && b.body.position.distanceTo(nest) < 1) return;
     _approach(b, nest, dt, face: null, maxSpeed: hopSpeed);
   }
 
-  /// El nido del ave salvaje: el punto más alto de 16 a 120–260 u de
+  /// El nido del ave salvaje: la cima más alta de 64 puntos de tierra a
+  /// 300–700 u de
   /// [start], elegidos con la [seed] del planeta (igual en toda PC).
   static Vector3 nestFor(
     FlightWorld world,
@@ -716,18 +777,40 @@ class Ride {
     final radius = world.surfaceRadius(up);
     Vector3? best;
     var bestH = double.negativeInfinity;
-    for (var i = 0; i < 16; i++) {
+    for (var i = 0; i < nestTries; i++) {
       final a = rng.nextDouble() * 2 * math.pi;
       final d = nestMin + rng.nextDouble() * (nestMax - nestMin);
       final dir = (up + (e1 * math.cos(a) + e2 * math.sin(a)) * (d / radius))
         ..normalize();
-      final h = world.surfaceRadius(dir);
+      // En el agua, solo si no hay tierra.
+      final h = world.surfaceRadius(dir) - (world.isWater(dir) ? 1e6 : 0);
       if (h > bestH) {
         bestH = h;
         best = dir;
       }
     }
-    return best! * (bestH + groundOffset);
+    // De ahí se sube hasta la cumbre: el más alto de la muestra suele
+    // quedar en una ladera.
+    var top = best!, h = world.surfaceRadius(top);
+    for (final step in const [24.0, 12.0, 6.0, 3.0]) {
+      for (var moved = true, n = 0; moved && n < 12; n++) {
+        moved = false;
+        for (var k = 0; k < 8; k++) {
+          final a = k * math.pi / 4;
+          final d = (top + (e1 * math.cos(a) + e2 * math.sin(a)) *
+              (step / radius))
+            ..normalize();
+          final far = d.angleTo(up) * radius;
+          if (far < nestMin || far > nestMax || world.isWater(d)) continue;
+          final r = world.surfaceRadius(d);
+          if (r <= h + 0.05) continue;
+          top = d;
+          h = r;
+          moved = true;
+        }
+      }
+    }
+    return top * (h + groundOffset);
   }
 
   /// Despega con un saltito (si estaba posada).
@@ -823,6 +906,30 @@ class Ride {
     if (b.body.position.distanceTo(point) < 0.4 && b.velocity.length < 2.5) {
       pilot.settle(b, face: face);
     }
+  }
+
+  /// Da vueltas de 10 u de radio alrededor de [anchor].
+  void _circle(BirdState b, Vector3 anchor, double dt) {
+    final up = anchor.normalized();
+    final rel = b.body.position - anchor;
+    rel.addScaled(up, -rel.dot(up));
+    // Base fija del círculo (no depende de lo que haga el viajero).
+    var e1 = up.cross(Vector3(0, 1, 0));
+    if (e1.length2 < 1e-6) e1 = up.cross(Vector3(1, 0, 0));
+    e1.normalize();
+    final e2 = up.cross(e1);
+    final angle = math.atan2(rel.dot(e2), rel.dot(e1)) + 0.6;
+    const radius = 10.0;
+    // Arriba del suelo al menos 15.
+    final r0 = math.max(
+      anchor.length,
+      pilot.world.surfaceRadius(up) + 15,
+    );
+    final center = up * r0;
+    final target =
+        center + (e1 * math.cos(angle) + e2 * math.sin(angle)) * radius;
+    final tangent = (e2 * math.cos(angle) - e1 * math.sin(angle)) * 8;
+    pilot.fly(b, dt, target: target, targetVelocity: tangent, maxSpeed: 14);
   }
 
   /// El ave atrapó al viajero en el aire: sigue volando, ya montada.

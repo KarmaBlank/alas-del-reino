@@ -185,6 +185,10 @@ class FollowCamera {
     _lookPitch = (_lookPitch + y * sensitivity).clamp(-1.45, 1.1);
   }
 
+  /// La vista gira [angle] con lo que te lleva (una balsa), con el signo de
+  /// `atan2(a×b·arriba, a·b)`.
+  void carry(double angle) => _pendingYaw += angle;
+
   /// Rueda: [steps] > 0 aleja, < 0 acerca (de 1,2 a 8 u). Pasado el
   /// acercamiento mínimo entra a primera persona; hacia atrás sale
   /// (`mount.md` §2).

@@ -421,6 +421,36 @@ class WorldGame {
   /// física (§12.6.3).
   void Function(double dt)? onColossusFrame;
 
+  /// Las balsas (`balsa_y_viento.md` §6): se mueven y llevan a quien va
+  /// encima antes de la física, como los titanes.
+  void Function(double dt)? onRaftFrame;
+
+  /// Quien lleva la espadilla: se queda con los controles de caminar.
+  FlightInput Function(FlightInput input)? helm;
+
+  /// La salvaje que aguantas encima (`doma_ganada.md`): recibe tus teclas
+  /// y devuelve por dónde corre ella (con [FlightInput.walk] puesto).
+  FlightInput Function(FlightInput input, double dt)? wildHelm;
+
+  /// El agarre en la prueba (null: la estamina de siempre): lo muestra el
+  /// arco de la derecha de la mira.
+  double? wildGrip;
+  bool wildSlipping = false;
+
+  /// Solo la vista gira [angle] (la salvaje dobla y tú con ella).
+  void turnView(double angle) => _followCamera.carry(angle);
+
+  /// La vista y el cuerpo giran [angle] con la cubierta.
+  void turnWithDeck(double angle) {
+    _followCamera.carry(angle);
+    for (final r in [_sim, _simPrev, _view]) {
+      final f = r.rider;
+      final up = f.position.normalized();
+      f.forward = f.forward * math.cos(angle) +
+          up.cross(f.forward) * math.sin(angle);
+    }
+  }
+
   /// El mapa, la cartografía y el catalejo (`mapa_y_marcas.md`), cada
   /// cuadro.
   void Function(double dt)? onMapFrame;
@@ -827,6 +857,17 @@ class WorldGame {
     final riding = _sim.mounted || _onCreature;
     if (!riding) {
       if (mountStaminaHud.value != null) mountStaminaHud.value = null;
+      return;
+    }
+    final grip = wildGrip;
+    if (grip != null) {
+      final hud = MountStaminaHud(
+        fraction: (grip * 200).round() / 200,
+        arcScale: 1,
+        buffed: false,
+        exhausted: wildSlipping,
+      );
+      if (hud != mountStaminaHud.value) mountStaminaHud.value = hud;
       return;
     }
     final s = mountStamina;
@@ -1434,6 +1475,27 @@ class WorldGame {
 
   /// Puede darle las bayas al ave salvaje ahora.
   bool get canTameBird => _simReady && _ride.canTame(_sim);
+
+  /// Se deja montar por primera vez (`doma_ganada.md` §5).
+  bool tryWildBird() => _simReady && _ride.tryWild(_sim);
+
+  /// Terminó la prueba con el ave del inicio.
+  void endWildBird({required bool tamed, bool thrown = false}) {
+    _ride.endWild(_sim, tamed: tamed, thrown: thrown);
+    _birdStatus = _sim.status;
+    _simPrev.setFrom(_sim);
+  }
+
+  /// Rueda por el suelo, sin daño (te tiró la salvaje).
+  void tumble() => _sim.rider.tumble = FlightTuning.traveler.tumbleTime;
+
+  /// Solo con `--prueba`: el ave del inicio, salvaje y en su nido.
+  vm.Vector3 debugWildBird() {
+    _birdStatus = _sim.status = BirdStatus.wild;
+    _toNest(_sim);
+    _simPrev.setFrom(_sim);
+    return _sim.nest!.clone();
+  }
 
   /// El ave salvaje se deja domar.
   void tameBird() {
@@ -2290,6 +2352,8 @@ class WorldGame {
     if (script != null) {
       final s = script(dt.clamp(0.0, _clock.maxFrame));
       if (s != null) input = s;
+      // Quien lee [lastInput] ve lo mismo que la física.
+      lastInput = input;
     }
     // Lo visual avanza con el tiempo real (salvo una pausa larga, que se
     // descarta igual que en el reloj de la física).
@@ -2297,6 +2361,10 @@ class WorldGame {
     if (mode.value == ViewMode.flight) {
       // Sin vida: no se controla mientras la pantalla se pone blanca.
       if (_deathT >= 0) input = FlightInput.none;
+      input = helm?.call(input) ?? input;
+      input = wildHelm?.call(input, step) ?? input;
+      // Corre ella sola: ni la cámara ni tus opciones de vuelo la llevan.
+      final wild = input.walk != null;
       if (input.action) _actionLatch = true;
       // En el suelo se camina en relación a la cámara (`mount.md` §3).
       final heading = _followCamera.heading;
@@ -2335,6 +2403,7 @@ class WorldGame {
         walk = heading * input.pitch + body.up.cross(heading) * input.turn;
         if (walk.length > 1) walk.normalize();
       }
+      if (wild) walk = input.walk;
       final drive = debugWalk;
       if (drive != null && (body.isGrounded || threads)) {
         walk = drive.clone();
@@ -2354,7 +2423,7 @@ class WorldGame {
               _deathT < 0);
       // Opciones de control (Esc): invertir arriba/abajo en el aire y
       // manejar el ave con la cámara (va hacia donde miras).
-      if (!body.isGrounded && !autopilot && !birdDemo) {
+      if (!body.isGrounded && !autopilot && !birdDemo && !wild) {
         var pitch = input.pitch;
         var turn = input.turn;
         if (FollowCamera.steerByCamera &&
@@ -2397,6 +2466,7 @@ class WorldGame {
       // (`colosales.md` §12.6.3).
       if (!lateColossus) {
         _guard('colosal', onColossusFrame, step);
+        _guard('balsas', onRaftFrame, step);
         _lap('colosal');
       }
       final steps = _clock.advance(dt * debugTimeScale);
@@ -2433,7 +2503,7 @@ class WorldGame {
             // en el agua o buceando, también (`pesca_y_cocina.md` §5.5); a
             // pie en tierra, corriendo, se desliza (`flight.md`
             // «Deslizarse con C»).
-            descend: crouchHeld &&
+            descend: input.descend || !wild && crouchHeld &&
                 (_onCreature ||
                     _sim.rider.inWater ||
                     _sim.rider.isDiving ||

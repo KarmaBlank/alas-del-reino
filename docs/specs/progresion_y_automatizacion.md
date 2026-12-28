@@ -475,13 +475,17 @@ todo, en vez de una función por idea.
   el hielo congela el agua un rato. Da igual quién lo cause: clima,
   hechizo, criatura o máquina.
 - **Balsa**: se arma con las piezas de construir sobre el agua; flota si
-  la madera aguanta el peso. La mueven la vela, el remo o una criatura.
+  la madera aguanta el peso. La mueven la vela o el remo. **Aprobada**:
+  `balsa_y_viento.md`.
+- Ya existe el **viaje rápido** (Y, `construccion.md` §A.7): entre fogatas
+  y santuarios despiertos, gasta cristales de viaje y lleva solo al
+  viajero. Lo que sigue es para llevar cosas y criaturas.
 - **Telares de paso** (teletransporte): un par de marcos construidos y
   unidos. Pasan personas, criaturas y cosas. Gastan energía según peso y
   distancia, y hay que ir a pie a poner el segundo: acortan un camino que
   ya hiciste, no lo reemplazan.
 - Las reglas se calculan solo cerca de los jugadores; lejos, por tasas.
-- Orden propuesto: viento y vela con la balsa; después los marcos.
+- Orden: viento y vela con la balsa (en marcha); los marcos, sin decidir.
 
 ## 7. Fases
 

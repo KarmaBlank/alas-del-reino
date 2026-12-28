@@ -1320,6 +1320,7 @@ proyectil o el anillo, y un estallido al llegar).
 | Puño de tierra (`tierra`) | daño | 25 | 0,5 s | onda al frente (cono 60°, 5 u), daño 8, **empuja** 3 u, quiebre ×3 |
 | Ola (`agua`) | daño | 15 | 0,3 s | proyectil, daño 8, **moja** y **apaga** la quemadura; sobre cargada: **Cortocircuito** |
 | Barrera (`barrera`) | defensa | 12/s | — | clic derecho mantenido (§17.4) |
+| Soplo (`soplo`) | movimiento | 15 | 0,1 s | cono de viento de 14 u: llena velas y empuja lo que flota, sin daño (`balsa_y_viento.md` §5); espera 0,8 s |
 
 - Los de daño **abren pelea** como un golpe (§2) y pasan por la
   **afinidad** de elementos (§7.4: fuego a planta pega más, a agua
@@ -1335,7 +1336,7 @@ proyectil o el anillo, y un estallido al llegar).
   anfitrión como cualquier golpe.
 - Recetas de pergaminos: hoja 4 + resina 1 + fuego: brasa (o pedernal 2)
   · hielo/agua: fibra 2 · rayo: pluma 2 · tierra: piedra 4 · movimiento:
-  pluma 1 · curar/aura/sanar/vigor: baya 4 · barrera: piedra 2. Se
+  pluma 1 · soplo: fibra 4 · curar/aura/sanar/vigor: baya 4 · barrera: piedra 2. Se
   aprenden al tener resina. Los pergaminos son de 1 por casilla.
 
 ### 17.6.1 Cómo quedó (parte 3)

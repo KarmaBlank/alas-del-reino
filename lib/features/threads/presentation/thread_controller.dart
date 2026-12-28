@@ -77,6 +77,10 @@ class ThreadController {
   static ThreadController? live;
   static bool debugHeld = false;
 
+  /// Otra cosa que la mano agarra (la espadilla de una balsa): su
+  /// dirección, o null.
+  vm.Vector3? Function()? holding;
+
   /// La tecla del gancho, mantenida (la pone la página cada cuadro).
   bool held = false;
   bool _was = false;
@@ -324,7 +328,7 @@ class ThreadController {
     final pulling = _state == _Hook.flying || _state == _Hook.held;
     game.traveler.threadPull = pulling
         ? ((_tip - rider.position)..normalize())
-        : null;
+        : holding?.call();
 
     final gliding = rider.gliding && game.onOwnFeet;
     if (gliding != _wasGliding) {

@@ -2663,7 +2663,8 @@ class WildController {
     }
     final rider = game.localState.rider;
     final dive = _diveHint.update(dt,
-        swimMount: game.onSwimMount,
+        // La salvaje que aguantas no la llevas tú (`doma_ganada.md`).
+        swimMount: game.onSwimMount && game.wildHelm == null,
         inWater: rider.inWater,
         diving: rider.isDiving);
     // El aviso de lo que se puede hacer (encima del de la fase 3).

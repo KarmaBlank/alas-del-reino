@@ -458,6 +458,7 @@ extension CreatureLink on CreatureController {
       if (l == null) {
         final sp = speciesByNumber(w.species);
         if (sp == null || _tamed.contains(w.key)) continue;
+        if (wildRide.key == w.key) continue; // la estás montando
         l = _live[w.key] = _makeLive(
           w.key,
           CreatureGenome(sp, w.seed),

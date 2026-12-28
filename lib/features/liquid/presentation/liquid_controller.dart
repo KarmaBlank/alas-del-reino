@@ -433,6 +433,9 @@ class LiquidController {
   vm.Vector3 Function(vm.Vector3 position)? naturalCurrent;
   RiverCurrent? _riverCurrent;
 
+  /// El viento de un Soplo sobre el agua (`balsa_y_viento.md` §5), o null.
+  vm.Vector3? Function(vm.Vector3 position)? blow;
+
   /// Los sueltos que están en el agua (por id), a paso fijo.
   final Map<int, FloatBody> _floats = {};
   late final FloatWater _floatWater = _LiquidFloatWater(this);
@@ -928,6 +931,7 @@ class _LiquidFloatWater implements FloatWater {
 
   @override
   vm.Vector3 current(vm.Vector3 p) {
+    if (c.blow?.call(p) case final b?) return b;
     final v = c.currentAt(p);
     if (v.length2 > 0) return v;
     return c.naturalCurrent?.call(p) ?? vm.Vector3.zero();

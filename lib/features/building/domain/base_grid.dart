@@ -64,6 +64,10 @@ class BaseFrame {
   /// en su lugar ([moveTo]) y quien los tenga ve el marco nuevo.
   final Vector3 center, up, east, north;
 
+  /// El de una balsa (`balsa_y_viento.md` §2): el suelo de la obra es la
+  /// cubierta, no el terreno ni el agua.
+  bool afloat = false;
+
   void _orient(Vector3 x) {
     east
       ..setFrom(x)

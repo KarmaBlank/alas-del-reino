@@ -32,6 +32,27 @@ RideState _near({double? birdZ}) {
   return RideState(rider: rider, bird: bird);
 }
 
+/// Con una roca de 3 u.
+class _RockWorld extends FakeWorld {
+  Vector3? rock;
+  @override
+  Vector3? obstaclePush(Vector3 p, double radius) {
+    final c = rock;
+    if (c == null || p.distanceTo(c) > radius + 3) return null;
+    return p.normalized();
+  }
+}
+
+/// Del tamaño del planeta: mar de un lado y lomas del otro.
+class _BigWorld extends FakeWorld {
+  static const r = 12500.0;
+  @override
+  bool isWater(Vector3 d) => d.x < 0;
+  @override
+  double surfaceRadius(Vector3 d) =>
+      isWater(d) ? r + 500 : r + 20 * (d.x * 300 % 1);
+}
+
 void _run(Ride ride, RideState r, double seconds,
     [FlightInput input = FlightInput.none]) {
   for (var i = 0; i < seconds * 120; i++) {
@@ -125,6 +146,66 @@ void main() {
     expect(a, b);
     expect(a, isNot(c));
     expect(a.length, closeTo(radius + 1 + 0.5, 1e-3));
+  });
+
+  test('el nido queda a 300–700 u, en la cima y nunca en el agua', () {
+    final world = _BigWorld();
+    final start = Vector3(0, _BigWorld.r, 0);
+    for (var s = 0; s < 10; s++) {
+      final d = Ride.nestFor(world, start, s, 0.5).distanceTo(start);
+      expect(d, inInclusiveRange(Ride.nestMin * 0.9, Ride.nestMax * 1.02));
+      expect(world.isWater(Ride.nestFor(world, start, s, 0.5).normalized()),
+          isFalse);
+    }
+  });
+
+  test('si la cima tiene una roca, el nido se corre al claro', () {
+    final world = _RockWorld();
+    final ride = Ride(world: world, genome: _genome);
+    final r = _near(birdZ: 20)..status = BirdStatus.wild;
+    r.nest = r.bird.body.position.clone();
+    world.rock = r.nest!.clone();
+    _run(ride, r, 15);
+    expect(r.nest!.distanceTo(world.rock!), greaterThan(Ride.nestClear));
+    expect(r.bird.body.position.distanceTo(r.nest!), lessThan(1.5));
+  });
+
+  test('en la prueba se monta pero no es tuya hasta el final', () {
+    final ride = Ride(world: FakeWorld(), genome: _genome);
+    final r = _near()..status = BirdStatus.wild;
+    r.nest = r.bird.body.position.clone();
+    expect(ride.tryWild(r), isTrue);
+    _run(ride, r, 1);
+    expect(r.mounted, isTrue);
+    expect(r.status, BirdStatus.wild);
+    ride.endWild(r, tamed: true);
+    expect(r.mounted, isTrue);
+    expect(r.status, BirdStatus.tame);
+  });
+
+  test('si te tira, ruedas y vuelve a su nido', () {
+    final ride = Ride(world: FakeWorld(), genome: _genome);
+    final r = _near()..status = BirdStatus.wild;
+    r.nest = r.bird.body.position.clone();
+    ride.tryWild(r);
+    _run(ride, r, 1);
+    ride.endWild(r, tamed: false, thrown: true);
+    expect(r.mounted, isFalse);
+    expect(r.rider.tumble, greaterThan(0));
+    expect(r.status, BirdStatus.wild);
+    _run(ride, r, 10);
+    expect(r.bird.body.position.distanceTo(r.nest!), lessThan(1.5));
+  });
+
+  test('de lejos se la ve dar vueltas sobre su cima', () {
+    final ride = Ride(world: FakeWorld(), genome: _genome);
+    final r = _near(birdZ: 100)..status = BirdStatus.wild;
+    r.nest = r.bird.body.position.clone();
+    final ground = r.nest!.length;
+    _run(ride, r, Ride.nestCycle - 5);
+    expect(r.bird.body.position.length - ground, greaterThan(15));
+    _run(ride, r, 25);
+    expect(r.bird.body.position.distanceTo(r.nest!), lessThan(1.5));
   });
 
   test('copiar conserva el estado y el nido', () {

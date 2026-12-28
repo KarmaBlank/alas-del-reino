@@ -99,6 +99,18 @@ class PlanetFlightWorld implements FlightWorld {
     return top;
   }
 
+  /// Si en [d] hay una balsa (`balsa_y_viento.md` §6): ahí manda su
+  /// cubierta aunque una cresta la pase. Lo pone el controlador.
+  bool Function(Vector3 unitDirection)? dryDeck;
+
+  /// El agua (o el suelo) sin nada encima al tiempo [t], sin las ondas de
+  /// las estelas: donde flota una balsa.
+  double waterRadius(Vector3 d, double t) {
+    final g = _natural(d, t: t);
+    final w = liquidSurface?.call(d);
+    return w != null && w > g ? w : g;
+  }
+
   /// Lo más alto de [deck] y [floors] en [d], o null.
   double? _raised(Vector3 d) {
     var top = deck?.call(d);
@@ -118,7 +130,10 @@ class PlanetFlightWorld implements FlightWorld {
   @override
   double surfaceRadius(Vector3 d) {
     final top = _raised(d);
-    if (top != null) return math.max(top, _ground(d));
+    if (top != null) {
+      if (dryDeck?.call(d) ?? false) return top;
+      return math.max(top, _ground(d));
+    }
     return _ground(d);
   }
 
@@ -150,7 +165,7 @@ class PlanetFlightWorld implements FlightWorld {
     return t[o + 3] = e;
   }
 
-  double _natural(Vector3 d) {
+  double _natural(Vector3 d, {double? t}) {
     final v = voxelGround?.call(d);
     final e = _elevation(d);
     final r = sampler.config.radius;
@@ -165,14 +180,14 @@ class PlanetFlightWorld implements FlightWorld {
     if (e > 0 || floor > r) return floor;
     // Lo que toca el agua la hace ondular (`water.md` §11): lo que flota
     // se mece al pasar el anillo.
-    final ripple = waves.ripples.active.isEmpty
+    final ripple = t != null || waves.ripples.active.isEmpty
         ? 0.0
         : waves.ripples.height(d * r, time);
     final swell = sampler.swell(d.x, d.y, d.z);
     if (swell <= 0) return r + ripple;
     // Sobre lo bajo se apaga con la hondura (`water.md` §17).
     final depth = -e * sampler.config.maxElevation;
-    final h = waves.surface(d * r, time,
+    final h = waves.surface(d * r, t ?? time,
         calm: swell * SeaWaves.shore(depth), open: SeaWaves.openAt(depth));
     return r + math.min(h, SeaWaves.shoreCap(depth)) + ripple;
   }
@@ -192,7 +207,10 @@ class PlanetFlightWorld implements FlightWorld {
 
   @override
   bool isWater(Vector3 d) {
-    if (_raised(d) case final top? when top > _ground(d)) return false;
+    if (_raised(d) case final top?
+        when top > _ground(d) || (dryDeck?.call(d) ?? false)) {
+      return false;
+    }
     if (liquidSurface?.call(d) != null) return true;
     final e = _elevation(d);
     final r = sampler.config.radius;

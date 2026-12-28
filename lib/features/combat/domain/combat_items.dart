@@ -41,6 +41,7 @@ abstract final class CombatItems {
     'pergamino_tierra',
     'pergamino_agua',
     'pergamino_barrera',
+    'pergamino_soplo',
   ];
 
   /// Lo que deja a veces una victoria (§8.5); la pluma es de la fase 8.
@@ -81,6 +82,7 @@ abstract final class CombatItems {
     ItemDef('pergamino_curar', 'Pergamino: Curar', ItemKind.material, stack: 1),
     ItemDef('pergamino_aura', 'Pergamino: Aura escudo', ItemKind.material, stack: 1),
     ItemDef('pergamino_sanar', 'Pergamino: Sanar criatura', ItemKind.material, stack: 1),
+    ItemDef('pergamino_soplo', 'Pergamino: Soplo', ItemKind.material, stack: 1),
     ItemDef('pergamino_vigor', 'Pergamino: Vigor', ItemKind.material, stack: 1),
     ItemDef('pergamino_fuego', 'Pergamino: Bola de fuego', ItemKind.material, stack: 1),
     ItemDef('pergamino_hielo', 'Pergamino: Lanza de hielo', ItemKind.material, stack: 1),
@@ -185,6 +187,13 @@ abstract final class CombatItems {
     Recipe(
       result: 'pergamino_impulso',
       ingredients: {Items.hoja: 4, Items.resina: 1, Items.pluma: 1},
+      learnedBy: {Items.resina},
+      group: RecipeGroup.tools,
+      station: Station.workbench,
+    ),
+    Recipe(
+      result: 'pergamino_soplo',
+      ingredients: {Items.hoja: 4, Items.resina: 1, Items.fibra: 4},
       learnedBy: {Items.resina},
       group: RecipeGroup.tools,
       station: Station.workbench,

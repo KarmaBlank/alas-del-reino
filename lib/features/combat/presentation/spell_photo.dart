@@ -32,6 +32,7 @@ abstract final class SpellPhoto {
     // En 1.ª persona el empujón se llevaba la cámara lejos de la onda.
     (spell: Spells.impulso, pitch: 0.35, third: true),
     (spell: Spells.fuego, pitch: 0.05, third: true),
+    (spell: Spells.soplo, pitch: 0.05, third: false),
   ];
 
   /// Tiempos de cada hechizo (s desde que empieza; el guion se detiene
@@ -52,7 +53,8 @@ abstract final class SpellPhoto {
     return [
       ('${id}_carga', chargeShot),
       ('${id}_disparo', castShot),
-      ('${id}_impacto', impactShot),
+      // El soplo no pega: se mira a medio camino.
+      ('${id}_impacto', s.spell == Spells.soplo ? 2.7 : impactShot),
     ];
   }
 

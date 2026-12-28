@@ -55,7 +55,8 @@ abstract final class Spells {
       rayo = 'rayo',
       tierra = 'tierra',
       agua = 'agua',
-      barrera = 'barrera';
+      barrera = 'barrera',
+      soplo = 'soplo';
 
   static const List<SpellDef> all = [
     SpellDef(impulso, 'Impulso', SpellKind.movement, 25, 0.2, cooldown: 3),
@@ -77,13 +78,17 @@ abstract final class Spells {
     SpellDef(agua, 'Ola', SpellKind.damage, 15, 0.3,
         element: CreatureElement.water, damage: 8),
     SpellDef(barrera, 'Barrera', SpellKind.defense, 12, 0),
+    // El viento de `balsa_y_viento.md` §5: sin daño.
+    SpellDef(soplo, 'Soplo', SpellKind.movement, 15, 0.1, cooldown: 0.8),
   ];
 
   static final Map<String, SpellDef> _byId = {for (final s in all) s.id: s};
 
   /// Los que se pueden aprender hoy (§17.8: pocos y bien hechos, uno o
   /// dos por tipo). El resto queda en el catálogo para más adelante.
-  static const activeIds = {impulso, curar, vigor, agua, rayo, barrera};
+  static const activeIds = {
+    impulso, curar, vigor, agua, rayo, barrera, soplo, //
+  };
 
   static final List<SpellDef> active = [
     for (final s in all)

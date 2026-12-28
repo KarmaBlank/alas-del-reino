@@ -48,6 +48,9 @@ import '../../trailer/presentation/trailer_capture.dart';
 import '../../trailer/presentation/trailer_director.dart';
 import '../../threads/domain/thread_powers.dart';
 import '../../threads/presentation/hilos_photo.dart';
+import '../../creatures/presentation/doma_ganada_photo.dart';
+import '../../raft/presentation/balsa_photo.dart';
+import '../../raft/presentation/raft_controller.dart';
 import '../../threads/presentation/thread_controller.dart';
 import '../../villages/presentation/arena_controller.dart';
 import '../../loop/presentation/loop_controller.dart';
@@ -534,6 +537,9 @@ class _WorldPageState extends State<WorldPage> {
     friends: () => _coop.friends,
   );
 
+  /// Las balsas y su viento (`balsa_y_viento.md`).
+  late final RaftController _rafts = RaftController(_game, _building, _coop);
+
   /// El mapa, la cartografía, las marcas y el catalejo
   /// (`mapa_y_marcas.md`).
   late final MapController _map = MapController(_game, _camp)
@@ -652,6 +658,8 @@ class _WorldPageState extends State<WorldPage> {
       NadoPhoto.dir != null ||
       CorrerPhoto.dir != null ||
       HilosPhoto.dir != null ||
+      BalsaPhoto.dir != null ||
+      DomaGanadaPhoto.dir != null ||
       BirdPhoto.dir != null ||
       TensionPhoto.dir != null ||
       VadeoPhoto.dir != null ||
@@ -1072,6 +1080,7 @@ class _WorldPageState extends State<WorldPage> {
     _bannerTimer?.cancel();
     _coop.view.removeListener(_onCoopChange);
     _threads.dispose();
+    _rafts.dispose();
     _wild.dispose();
     _liquid.dispose();
     _dig.dispose();
@@ -1214,6 +1223,8 @@ class _WorldPageState extends State<WorldPage> {
     // Las hojas que caen al agua las lleva la misma corriente que lo que
     // flota (`clima.md` §11.6, `water.md` §12.11).
     PlanetLeafWorld.current = (p) => _liquid.floatWater.current(p);
+    // El Soplo corre lo que flota (`balsa_y_viento.md` §5).
+    _liquid.blow = _rafts.currentAt;
     _creatures.hud; // criaturas y Códice (`criaturas.md`)
     _combat.hud; // peleas (`combate.md`), después de las criaturas
     _villages.hud; // aldeas y liga (`aldeas_y_liga.md`)
@@ -1222,9 +1233,14 @@ class _WorldPageState extends State<WorldPage> {
     // Dónde se construye en la obra del lomo de un titán (§11.3).
     BuildState.carrierGuard = TitanDeck.guard;
     // Lo del campamento no viaja: sobre un titán, solo el martillo.
-    _camp.placeBlocked = (_) => _game.flightWorld.deck != null;
+    _camp.placeBlocked =
+        (_) => _game.flightWorld.deck != null || _rafts.aboard;
     _villages.duels = _combat; // los duelos pelean de verdad (`combate.md`)
     _building.active; // bases y viaje (`construccion.md`)
+    _combat.onBlow = _rafts.blow;
+    _threads.holding = _rafts.holding;
+    _camp.handsBusy = () => _rafts.steering;
+    _camp.handGrip = _rafts.grip;
     // Granja (`granja.md`), después de la fauna y la construcción.
     _farm.rainAt = (p) =>
         _game.weather?.field.sample(p, _game.worldTime).rain ?? 0;
@@ -1980,6 +1996,13 @@ class _WorldPageState extends State<WorldPage> {
   /// lado, llamarla si está lejos; `mount.md` §5–7). true: la fase 3
   /// quedó esperando que se suelte (mantener E).
   bool _interact() {
+    // Con la espadilla en la mano, E la suelta (`balsa_y_viento.md` §4).
+    if (_rafts.steering) {
+      _rafts.release();
+      return true;
+    }
+    // Aguantando a la salvaje, E es soltarte (`doma_ganada.md` §2).
+    if (_creatures.wildRide.letGo()) return true;
     if (_villages.wantsE) {
       _villages.interact();
       return false;

@@ -851,6 +851,12 @@ class HandView {
   /// es hacia dónde va el cuerpo: las manos van con él, no con la vista.
   bool clothHeld = false;
   vm.Vector3? threadPull;
+
+  /// Lo que agarra la izquierda (mundo): el puño va justo ahí, no solo
+  /// hacia allá (la espadilla, `balsa_y_viento.md` §4).
+  vm.Vector3? gripAt;
+  final vm.Vector3 _gripPos = vm.Vector3.zero();
+  bool _gripping = false;
   final vm.Vector3 bodyFwd = vm.Vector3(0, 0, 1);
   double _clothK = 0, _pullK = 0;
   final vm.Vector3 _pullDir = vm.Vector3(0, 0, 1);
@@ -867,7 +873,11 @@ class HandView {
     _clothK = to(_clothK, clothHeld);
     final pull = threadPull;
     _pullK = to(_pullK, pull != null);
-    if (pull != null) _pullDir.setFrom(pull);
+    if (pull != null) {
+      _pullDir.setFrom(pull);
+      _gripping = gripAt != null;
+    }
+    if (gripAt case final g?) _gripPos.setFrom(g);
     // Una dirección del mundo en los ejes de la vista.
     vm.Vector3 view(vm.Vector3 w) =>
         vm.Vector3(w.dot(_r), w.dot(_u), w.dot(_f));
@@ -886,12 +896,25 @@ class HandView {
     if (_pullK > 0.004) {
       final k = _pullK * _pullK * (3 - 2 * _pullK);
       final d = view(_pullDir);
+      if (_gripping) {
+        final at = view(_gripPos - _eye);
+        // Las manos se dibujan con su propio campo de visión ([viewFov]):
+        // se deshace para que el puño caiga sobre lo del mundo.
+        at
+          ..x /= _stretch
+          ..y /= _stretch;
+        // Del hombro (abajo a la izquierda del ojo) al puño.
+        final shoulder = view(_eye.normalized() * -0.12)..x -= 0.12;
+        pose(1, at * 1.12, at - shoulder, k);
+      }
       // Casi al frente, inclinada hacia el ancla: siempre a la vista.
       final reach = vm.Vector3(d.x * 0.5 - 0.35, d.y * 0.5 - 0.28,
           math.max(0.55, d.z))
         ..normalize();
-      pose(1, reach * (0.27 * depth)..y -= hide,
+      if (!_gripping) {
+        pose(1, reach * (0.27 * depth)..y -= hide,
           vm.Vector3(d.x + 0.35, d.y + 0.45, math.max(0.4, d.z)), k);
+      }
     }
     if (_clothK > 0.004) {
       final k = _clothK * _clothK * (3 - 2 * _clothK);

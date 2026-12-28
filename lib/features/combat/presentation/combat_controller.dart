@@ -458,9 +458,10 @@ class CombatController implements DuelHost {
       );
       return true;
     }
-    game.tameBird();
-    creatures.say('¡El ave es tuya!', detail: 'E la monta · X la llama');
-    _watchBird();
+    // Ahora hay que aguantar su primer vuelo (`doma_ganada.md` §5).
+    creatures
+      ..onBirdTamed = _watchBird
+      ..wildRide.startBird();
     return true;
   }
 
@@ -478,7 +479,7 @@ class CombatController implements DuelHost {
 
   // ── Botones (los llama la página) ───────────────────────────────────
 
-  String? get _held => camp.inventory.slots[camp.selected.value]?.id;
+  String? get _held => camp.heldStack?.id;
 
   /// Lo que trabaja con el clic (llenar y echar el balde, regar, arar;
   /// `water.md` §12.4, `granja.md`): fuera de una pelea el clic es suyo,
@@ -3578,6 +3579,10 @@ class CombatController implements DuelHost {
     if (dmg > 0) game.hurtPlayer(dmg);
   }
 
+  /// El Soplo (`balsa_y_viento.md` §5): de dónde y hacia dónde. Lo
+  /// engancha quien mueve las balsas y lo que flota.
+  void Function(vm.Vector3 from, vm.Vector3 dir)? onBlow;
+
   /// Salió un hechizo (§17.6).
   void _cast(SpellCast c) {
     final s = c.spell;
@@ -3600,6 +3605,18 @@ class CombatController implements DuelHost {
         view.burst(_myPos, color, big: true);
         _windLeft = windWakeTime;
         _windEvery = 0;
+      case Spells.soplo:
+        final to = _aimDir();
+        onBlow?.call(eye, to);
+        // Vetas de aire que corren por el cono.
+        for (var i = 0; i < 14; i++) {
+          final a = i * 2.4, r = 0.5 * math.sqrt((i + 1) / 14);
+          final side = up.cross(to)..normalize();
+          final off = side * (math.cos(a) * r) + up * (math.sin(a) * r);
+          final d = (to + off * 0.6)..normalize();
+          view.rise(hand + off * 0.3 + d * (i % 4) * 0.8, d, color,
+              n: 1, spread: 0.05, speed: 10, life: 0.9, size: 0.045);
+        }
       case Spells.pasoFugaz:
         ok = _blink(up);
       case Spells.caidaLenta:
@@ -4089,6 +4106,7 @@ class CombatController implements DuelHost {
   // ── Montado (§9) ─────────────────────────────────────────────────────
 
   void _mountPress(MountMove move) {
+    if (creatures.wildRide.on) return; // solo te agarras
     final me = _mountPos;
     final look = _lookDir();
     final keys = <String>[];

@@ -150,6 +150,21 @@ class PartBatch {
     _put(_m, rgb, shade);
   }
 
+  /// Un paño de cuatro puntas ([a] [b] arriba, [c] [d] abajo) de grosor
+  /// [thick]: el tubo aplastado, un poco más grande para que no se vean
+  /// juntas (la vela de una balsa).
+  void panel(vm.Vector3 a, vm.Vector3 b, vm.Vector3 c, vm.Vector3 d,
+      double thick, int rgb) {
+    final x = (b - a + d - c) * 0.27, y = (c - a + d - b) * 0.27;
+    final n = x.cross(y);
+    if (n.length2 < 1e-14) return;
+    n.scale(thick / n.length);
+    final o = (a + b + c + d) * 0.25;
+    _m.setValues(x.x, x.y, x.z, 0, y.x, y.y, y.z, 0, n.x, n.y, n.z, 0, o.x,
+        o.y, o.z, 1);
+    _put(_m, rgb, 1);
+  }
+
   /// Una pieza estirada de [a] a [b] (la línea de pesca) con radio [rad].
   void stretch(vm.Vector3 a, vm.Vector3 b, double rad, int rgb) {
     final s = _m.storage;

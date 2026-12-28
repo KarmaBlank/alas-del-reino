@@ -552,6 +552,10 @@ afuera a la vez**. Detalle en `combate.md` §7.1, §12 y §14.
 
 ### 16.1 Salvaje, domada o descansando
 
+> 2026-12-28 (`doma_ganada.md` §5): el nido está en una cumbre a
+> 300–700 u y las 3 bayas solo la dejan montar; es tuya si aguantas su
+> primer vuelo (`Ride.tryWild` / `endWild`).
+
 `RideState.status` (`BirdStatus`):
 
 | Estado | Qué pasa |

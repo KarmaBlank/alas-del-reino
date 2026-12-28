@@ -1561,7 +1561,22 @@ class CampController implements InventoryUiModel {
 
   // ── Lo de la mano ──────────────────────────────────────────────────
 
-  ItemStack? get _inHand => inventory.slots[selected.value];
+  ItemStack? get _inHand {
+    final s = inventory.slots[selected.value];
+    if (s == null || !(handsBusy?.call() ?? false)) return s;
+    // Con la izquierda en la espadilla, la derecha solo lleva la varita o
+    // el bastón (`balsa_y_viento.md` §4).
+    return Weapons.of(s.id).isCaster ? s : null;
+  }
+
+  /// Lo que de verdad llevas en la mano.
+  ItemStack? get heldStack => _inHand;
+
+  /// Lo que agarra la izquierda, en el mundo (o null).
+  vm.Vector3? Function()? handGrip;
+
+  /// Las manos están en otra cosa (la espadilla de una balsa).
+  bool Function()? handsBusy;
   bool get _axeInHand => ToolPower.isAxe(_inHand?.id);
 
   /// Lo que vale un golpe con lo de la mano: el hierro, 1,6
@@ -3293,6 +3308,7 @@ class CampController implements InventoryUiModel {
       hands
         ..clothHeld = cloth
         ..threadPull = pull
+        ..gripAt = _onFoot ? handGrip?.call() : null
         ..bodyFwd.setFrom(rider.forward)
         ..rightItem = swim || cloth
             ? null

@@ -7,6 +7,7 @@ import '../../storage/domain/storage_category.dart';
 import 'base_grid.dart';
 import 'blueprints.dart';
 import 'build_state.dart';
+import '../../raft/domain/raft_rules.dart';
 import 'pieces.dart';
 import 'pillar_depth.dart';
 import 'plants.dart';
@@ -196,7 +197,7 @@ class BuildAuthority {
   /// Funda una obra en [at]. Devuelve su id, o null si no se puede (§4;
   /// sin fogata desde `construccion_v3.md` §6).
   int? _foundAt(Vector3 at, Object? up, String who,
-      void Function(Map<String, Object?>) emit) {
+      void Function(Map<String, Object?>) emit, {bool raft = false}) {
     if (state.foundProblem(at) != null) return null;
     final id = _newId();
     final seeds = <String, int>{};
@@ -212,7 +213,9 @@ class BuildAuthority {
       'b': id,
       'c': buildVecJson(at),
       'u': up ?? buildVecJson(at.normalized()),
-      'nombre': name,
+      if (raft) 'lomo': '${RaftRules.carrierPrefix}$id',
+      if (raft) 'e': buildVecJson(BaseFrame(at, at.normalized()).east),
+      'nombre': raft ? 'Balsa' : name,
       'j': who,
       'o': seeds,
     });
@@ -240,11 +243,14 @@ class BuildAuthority {
       if (state.foundProblem(at) != null) return;
       if (req['cofres'] is Map && (req['cofres'] as Map).isNotEmpty) return;
       final pending = <Map<String, Object?>>[];
-      final id = _foundAt(at, fb['u'], who, pending.add);
+      final raft = type == Pieces.balsaTroncos;
+      if (raft != (fb['balsa'] == true)) return;
+      final id = _foundAt(at, fb['u'], who, pending.add, raft: raft);
       if (id == null) return;
       // Se valida contra la base que nacería.
       final probe = BuildState()
-        ..bases[id] = BuildBase(id, at, buildVecFromJson(fb['u']), '');
+        ..bases[id] = BuildBase(id, at, buildVecFromJson(fb['u']), '',
+            carrier: raft ? '${RaftRules.carrierPrefix}$id' : null);
       if (probe.placementProblem(id, type, x, z, yaw, h: h, free: free) !=
           null) {
         return;
@@ -467,7 +473,9 @@ class BuildAuthority {
     // Sin piezas, la obra se va (la fogata ya no la sostiene, §6).
     final b = state.bases[p.base];
     // La obra del lomo es la plaza del titán: no se borra vacía.
-    if (b != null && b.carrier == null && state.countOf(b.id) <= 1) {
+    if (b != null &&
+        (b.carrier == null || RaftRules.isRaft(b.carrier)) &&
+        state.countOf(b.id) <= 1) {
       emit({'k': 'borrada', 'b': b.id});
     }
   }

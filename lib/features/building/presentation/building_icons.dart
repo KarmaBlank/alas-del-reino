@@ -1,5 +1,11 @@
-import 'package:flutter/widgets.dart';
+import 'dart:math' as math;
+import 'dart:ui' show Picture, PictureRecorder;
 
+import 'package:flutter/widgets.dart';
+import 'package:vector_math/vector_math.dart' as vm;
+
+import '../../raft/domain/sail_shape.dart';
+import '../data/piece_meshes.dart';
 import '../domain/building_items.dart';
 import '../../creatures/domain/gear.dart';
 import '../domain/pieces.dart';
@@ -370,9 +376,100 @@ class PieceIconPainter extends CustomPainter {
         _rect(c, 18, 26, 46, 54, _stone);
         _poly(c, const [Offset(32, 6), Offset(40, 18), Offset(32, 26),
             Offset(24, 18)], const Color(0xFF9FD8E8));
+      case Pieces.balsaTroncos || Pieces.mastilVela || Pieces.espadilla:
+        c.drawPicture(_meshIcons[id] ??= _meshIcon(id));
       default:
         _dot(c, const Offset(32, 32), 14, _stone);
     }
+  }
+
+  static final Map<String, Picture> _meshIcons = {};
+
+  /// La malla misma de la pieza en proyección ortográfica, de atrás para
+  /// adelante y con luz por cara: el ícono es la pieza, no un dibujo.
+  static Picture _meshIcon(String id) {
+    final m = PieceMeshes.model(id);
+    final tris = <(double, List<vm.Vector3>, int)>[];
+    void add(List<vm.Vector3> p, vm.Vector3 n, vm.Vector3 col) {
+      final light = 0.62 + 0.38 * n.dot(vm.Vector3(0.3, 0.8, 0.52)).abs();
+      int ch(double v) =>
+          (math.pow((v * light).clamp(0.0, 1.0), 1 / 2.2) * 255).round();
+      final q = [
+        for (final v in p)
+          vm.Vector3(
+            0.866 * v.x - 0.5 * v.z,
+            0.9 * v.y - 0.43 * (0.5 * v.x + 0.866 * v.z),
+            0.9 * (0.5 * v.x + 0.866 * v.z) + 0.43 * v.y,
+          ),
+      ];
+      tris.add((
+        (q[0].z + q[1].z + q[2].z) / 3,
+        q,
+        0xFF000000 | ch(col.x) << 16 | ch(col.y) << 8 | ch(col.z),
+      ));
+    }
+
+    for (var t = 0; t < m.indices.length; t += 3) {
+      final k = m.indices[t];
+      add([for (var j = 0; j < 3; j++) m.position(m.indices[t + j])],
+          m.normal(k),
+          vm.Vector3(m.colors[k * 4], m.colors[k * 4 + 1], m.colors[k * 4 + 2]));
+    }
+    // Lo que se mueve: la vela llena y el remo.
+    void quad(vm.Vector3 a, vm.Vector3 b, vm.Vector3 c, vm.Vector3 d,
+        vm.Vector3 col) {
+      final n = (b - a).cross(c - a)..normalize();
+      add([a, b, c], n, col);
+      add([b, d, c], n, col);
+    }
+
+    if (id == Pieces.mastilVela) {
+      const nx = SailShape.columns, ny = SailShape.rows;
+      vm.Vector3 at(int i, int j) =>
+          SailShape.point(i / nx * 2 - 1, j / ny, 1, 0.8, 0) / 1.5;
+      for (var j = 0; j < ny; j++) {
+        for (var i = 0; i < nx; i++) {
+          quad(at(i, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1),
+              vm.Vector3(0.84, 0.75, 0.57) * (i.isEven ? 1.0 : 0.88));
+        }
+      }
+    }
+    if (id == Pieces.espadilla) {
+      final wood = vm.Vector3(0.36, 0.2, 0.09);
+      vm.Vector3 p(double s, double w) => vm.Vector3(w, 0.15 - s * 0.27, s);
+      quad(p(-0.4, -0.018), p(-0.4, 0.018), p(0.62, -0.018), p(0.62, 0.018),
+          wood);
+      quad(p(0.62, -0.04), p(0.62, 0.04), p(0.95, -0.075), p(0.95, 0.075),
+          wood * 1.2);
+    }
+    tris.sort((a, b) => a.$1.compareTo(b.$1));
+    var x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (final (_, q, _) in tris) {
+      for (final v in q) {
+        x0 = math.min(x0, v.x);
+        x1 = math.max(x1, v.x);
+        y0 = math.min(y0, v.y);
+        y1 = math.max(y1, v.y);
+      }
+    }
+    final s = 56 / math.max(x1 - x0, y1 - y0);
+    Offset to(vm.Vector3 v) => Offset(
+        32 + (v.x - (x0 + x1) / 2) * s, 32 - (v.y - (y0 + y1) / 2) * s);
+    final rec = PictureRecorder();
+    final c = Canvas(rec);
+    for (final (_, q, rgb) in tris) {
+      final path = Path()..addPolygon([for (final v in q) to(v)], true);
+      c
+        ..drawPath(path, Paint()..color = Color(rgb))
+        // El borde del mismo color tapa la juntura entre triángulos.
+        ..drawPath(
+            path,
+            Paint()
+              ..color = Color(rgb)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 0.5);
+    }
+    return rec.endRecording();
   }
 
   /// El hueco de un marco (2b) sobre su pared: puerta o ventana.
