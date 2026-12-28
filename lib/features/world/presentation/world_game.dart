@@ -319,6 +319,10 @@ class WorldGame {
   /// cueva o un túnel. Lo pone el pico cada cuadro; sin sol ni cielo, la
   /// antorcha es la luz.
   double underground = 0;
+
+  /// Lo mismo bajo el techo de una mazmorra (`mazmorras.md` §2.2). Lo pone
+  /// el controlador de las mazmorras.
+  double dungeonDark = 0;
   double _cover = 0;
 
   /// Hondo en las cuevas de ruido (`cuevas_v2.md` §5): 0 cerca del suelo,
@@ -3429,7 +3433,8 @@ class WorldGame {
     final sunUp =
         _smooth01((day - 0.1) / 0.2) * (1 - under) * (1 - 0.9 * gloom);
     // Bajo techo de roca: sin sol y casi sin cielo (`picar.md` §13).
-    _cover += (underground - _cover) * rate * 0.6;
+    final covered = math.max(underground, dungeonDark);
+    _cover += (covered - _cover) * rate * 0.6;
     _sky.cover = _cover;
 
     // Con el sol fuerte, más exposición quemaba el pasto a un verde
@@ -3552,7 +3557,8 @@ class WorldGame {
             (1 - under) +
         UnderwaterLook.fogDensityAt(_underDepth) * under;
     // Hondo en la cueva: neblina casi negra que cierra la vista.
-    _deep += (deepCave - _deep) * rate;
+    // Dentro de una mazmorra también: sin cielo que lave la piedra.
+    _deep += (math.max(deepCave, dungeonDark * 0.8) - _deep) * rate;
     final deep = _deep < 1e-3 ? 0.0 : _deep;
     final open = (1 - cloud) * (1 - under) * (1 - deep);
     final fog = scene.fog;

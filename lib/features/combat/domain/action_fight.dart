@@ -196,6 +196,12 @@ class Fighter {
   /// garra llega igual y lo empuja.
   double get touchGap => radius + BodyContact.playerRadius + 0.05;
 
+  /// Lo mismo contra el jugador, que tiene su cuerpo real: la meta va más
+  /// cerca y la pantalla frena cuando lo que se ve lo toca
+  /// (`golpes_reales.md` §3.6).
+  double get playerTouchGap =>
+      radius * 0.4 + BodyContact.playerRadius + 0.05;
+
   /// Lo que alcanza su parte que golpea, desde su centro (§18.8).
   double get contactReach => radius + 0.45 * reach * lastMove.reach;
 
@@ -1194,7 +1200,9 @@ class ActionFight {
           // Va hacia la marca y frena a su alcance (§18.2, §18.6).
           final dir = w.aim - w.pos;
           final len = dir.length;
-          final gap = w.lunging ? w.touchGap : w.strikeGap;
+          final gap = !w.lunging
+              ? w.strikeGap
+              : (key!.startsWith('j:') ? w.playerTouchGap : w.touchGap);
           w.goal.setFrom(len > gap ? w.aim - dir / len * gap : w.pos);
           w.speed = w.lunging
               ? math.max(8, (len - gap) / w.lungeTime * 1.3)

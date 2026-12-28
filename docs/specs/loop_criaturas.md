@@ -652,7 +652,7 @@ viento).
   chico, 10–15 grande). El hacha saca astillas y el tronco muestra una
   muesca que crece del lado del golpe.
 - Al romperse, el árbol **se parte y cae con física** (cuerpo rígido a
-  paso fijo, cae hacia el lado opuesto a la muesca, rebota y rueda). La
+  paso fijo, cae hacia el lado más cortado, rebota y rueda). La
   copa se deshace en hojas que caen y vuelan con el viento.
 - El tronco caído se golpea y se parte en **troncos** → **madera**. De la
   copa salen **hojas** y **palos**.

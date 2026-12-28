@@ -90,6 +90,10 @@ void main() {
         ..normalize()
         ..scale(12500);
       expect(TravelRules.cost(a, far), 3);
+      // A un santuario, gratis; a una fogata, no.
+      expect(TravelRules.costTo(a, TravelSpot('s:1', 'S', far, shrine: true)),
+          0);
+      expect(TravelRules.costTo(a, TravelSpot('f:1', 'F', far)), 3);
     });
 
     test('destinos sin el lugar propio, del más cerca al más lejos', () {

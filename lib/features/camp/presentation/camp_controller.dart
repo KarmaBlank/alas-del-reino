@@ -1222,7 +1222,7 @@ class CampController implements InventoryUiModel {
   }
 
   void _syncNotches() {
-    final m = <int, ({ResourceNode node, double depth, double side, double height})>{};
+    final m = <int, ChoppedTree>{};
     for (final e in _world.hits.entries) {
       final n = _trees[e.key];
       if (n == null || n.kind != NodeKind.tree) continue;
@@ -1233,6 +1233,8 @@ class CampController implements InventoryUiModel {
         depth: e.value.depth(hitsFor(n)),
         side: e.value.side,
         height: e.value.height ?? n.hitHeight,
+        bites: e.value.bites(hitsFor(n), n.hitHeight),
+        hits: e.value.hits.length,
       );
     }
     _view!.syncNotches(m);
@@ -2248,8 +2250,7 @@ class CampController implements InventoryUiModel {
           _hitRock(t, n, out);
           return;
         }
-        // En un árbol, las astillas salen de la muesca, no de donde miras;
-        // con la hoja (§5.14), del punto donde entró el filo.
+        // En un árbol, las astillas salen de donde entró el filo (§5.14).
         final axis = n.base + n.up * (t.hitHeight ?? n.hitHeight);
         if (n.kind == NodeKind.tree && t.byBlade) {
           final side = t.point - axis;

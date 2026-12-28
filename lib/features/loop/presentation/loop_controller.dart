@@ -35,7 +35,7 @@ class LoopController {
       ?..startPoint = _raceStart
       ..onNoStart = () => _say(
           'Las carreras salen de los santuarios y de las pistas',
-          detail: 'Despierta un santuario (sus 3 aros) y cruza volando su '
+          detail: 'Despierta un santuario y cruza volando su '
               'rayo dorado');
     // Las carreras ya escuchan los eventos de la sala: se encadena.
     final previous = coop.onGame;
@@ -88,13 +88,7 @@ class LoopController {
 
   ShrineField _shrineField(int seed) {
     final world = game.flightWorld;
-    return ShrineField(
-      seed: seed,
-      seaRadius: world.seaRadius,
-      surfaceRadius: world.surfaceRadius,
-      seabed: world.floorRadius,
-      homeSpot: HomeShrine.of(world.sampler),
-    );
+    return shrineFieldOf(world.sampler);
   }
 
   /// El santuario más cercano a [p] en un mundo recién hecho, para el
@@ -120,8 +114,6 @@ class LoopController {
   // ── Santuarios ─────────────────────────────────────────────────────
 
   final Map<int, _ShrineView> _shrineViews = {};
-  final Map<int, LanternRules> _rules = {};
-  double _countdownAt = 0;
   PreprocessedMaterial? _beamDormant, _beamAwake;
   static final _stoneMat = PhysicallyBasedMaterial()
     ..baseColorFactor = vm.Vector4(0.78, 0.76, 0.72, 1)
@@ -195,7 +187,6 @@ class LoopController {
       game.flightWorld.floors.remove(('santuario', e.key));
     }
     _shrineViews.clear();
-    _rules.clear();
     for (final g in _trackGates.values) {
       game.scene.remove(g.node);
     }
@@ -293,57 +284,6 @@ class LoopController {
     root
       ..add(beamDormant)
       ..add(beamAwake);
-    // Los faroles son **aros de luz** (de vuelo, flotando) o **puertas
-    // de luz** (de tierra, paradas en el suelo): se entiende solo que hay
-    // que pasar por ellos. Azul pálido apagados, dorados encendidos (y se
-    // encogen mientras se acaba su tiempo). Todo va al marco del nodo por
-    // [ShrineFrame] (la matriz del motor, no `Quaternion.rotated`).
-    final lamps = <({Node off, Node on})>[];
-    for (final g in s.gates) {
-      final local = ShrineFrame.toLocal(g.center - s.position, up);
-      final turn = vm.Quaternion.fromTwoVectors(
-          vm.Vector3(0, 1, 0), ShrineFrame.toLocal(g.axis, up));
-      final tube = g.radius / 11;
-      final off = Node(
-        mesh: Mesh(
-            TorusGeometry(radius: g.radius, tubeRadius: tube,
-                radialSegments: 32, tubularSegments: 8),
-            _lampOff),
-      )
-        ..shadowCastingMode = ShadowCastingMode.off
-        ..position = local
-        ..rotation = turn;
-      final on = Node(
-        mesh: Mesh(
-            TorusGeometry(radius: g.radius, tubeRadius: tube * 1.4,
-                radialSegments: 32, tubularSegments: 8),
-            _lampOn),
-      )
-        ..shadowCastingMode = ShadowCastingMode.off
-        ..position = local
-        ..rotation = turn
-        ..visible = false;
-      detail
-        ..add(off)
-        ..add(on);
-      // Un hilo de luz baja del aro al suelo: se ve de lejos dónde está.
-      final floor = g.ground;
-      final gUp = g.center.normalized();
-      final bottom = g.center - gUp * g.radius;
-      final drop = floor == null ? 0.0 : (bottom - floor).dot(gUp);
-      if (floor != null && drop > 0.5) {
-        final mid = (bottom + floor) * 0.5;
-        detail.add(Node(
-          mesh: Mesh(CuboidGeometry(vm.Vector3(0.12, 1, 0.12)), _lampOff),
-        )
-          ..shadowCastingMode = ShadowCastingMode.off
-          ..position = ShrineFrame.toLocal(mid - s.position, up)
-          ..rotation = vm.Quaternion.fromTwoVectors(
-              vm.Vector3(0, 1, 0), ShrineFrame.toLocal(gUp, up))
-          ..scale = vm.Vector3(1, drop, 1));
-      }
-      lamps.add((off: off, on: on));
-    }
     // Los anillos de piedra: la silueta que se ve de lejos (fuera de
     // [detail]). Dos mallas por santuario, armadas una vez.
     final hang = Node(name: 'santuario-anillos')
@@ -353,7 +293,7 @@ class LoopController {
     ];
     rings.forEach(hang.add);
     root.add(hang);
-    final view = _ShrineView(s, root, beamDormant, beamAwake, lamps)
+    final view = _ShrineView(s, root, beamDormant, beamAwake)
       ..rings = rings
       ..calm = _progress.shrines.contains(s.id) ? 1 : 0
       ..detail = detail;
@@ -427,16 +367,6 @@ class LoopController {
     return Float32List.fromList(out);
   }
 
-  LanternRules _rulesOf(Shrine s) =>
-      _rules.putIfAbsent(
-          s.id, () => LanternRules(s.gates.length, window: s.window));
-
-  static String _gateWord(Shrine s) => switch (s.kind) {
-        ShrineKind.tierra => 'Puertas',
-        ShrineKind.agua => 'Aros de agua',
-        ShrineKind.vuelo => 'Aros',
-      };
-
   double _shrineStepAt = 0;
 
   void _stepShrines(vm.Vector3 pos, double now) {
@@ -476,32 +406,9 @@ class LoopController {
         _stepBeamGate(s, pos);
         continue;
       }
-      final rules = _rulesOf(s);
-      final from = _last;
-      for (var i = 0; i < s.gates.length; i++) {
-        if (from != null &&
-            !rules.isLit(i, now) &&
-            s.gates[i].crossed(from, pos, slack: s.slack)) {
-          _light(s, i, now, broadcast: true);
-        }
-        final lit = rules.isLit(i, now);
-        v.lamps[i].on
-          ..visible = lit
-          ..scale = vm.Vector3.all(0.35 + 0.65 * rules.remaining(i, now));
-        v.lamps[i].off.visible = !lit;
-      }
-      // Mientras haya alguno encendido: cuántos van y cuánto queda.
-      final lit = [
-        for (var i = 0; i < s.lanterns.length; i++)
-          if (rules.isLit(i, now)) i,
-      ];
-      if (lit.isNotEmpty && now >= _countdownAt) {
-        _countdownAt = now + 0.2;
-        final left = lit
-            .map((i) => rules.remaining(i, now) * rules.window)
-            .reduce(math.min);
-        _say('${_gateWord(s)} ${lit.length} de ${s.lanterns.length}',
-            detail: '¡Rápido! El primero se apaga en ${left.toStringAsFixed(1)} s');
+      // Llegar lo despierta (`santuarios_y_mazmorras.md` §2.1).
+      if (s.reached(_last ?? pos, pos, game.flightWorld.seaRadius)) {
+        _awaken(s.id, broadcast: true);
       }
     }
   }
@@ -528,22 +435,6 @@ class LoopController {
     r.startFromGate();
   }
 
-  void _light(Shrine s, int index, double now, {required bool broadcast}) {
-    final rules = _rulesOf(s);
-    if (broadcast) {
-      coop.session?.sendGame({'k': 'farol', 's': s.id, 'i': index});
-    }
-    final lit = [for (var i = 0; i < s.lanterns.length; i++) rules.isLit(i, now)];
-    final awake = rules.light(index, now);
-    if (awake) {
-      _awaken(s.id, broadcast: broadcast);
-    } else if (broadcast) {
-      final count = lit.where((x) => x).length + 1;
-      _say('${_gateWord(s)} $count de ${s.lanterns.length}',
-          detail: 'Pasa por los demás en ${rules.window.round()} s');
-    }
-  }
-
   void _save() {
     final seed = _seed;
     if (seed != null) _store.save(seed, _progress);
@@ -560,7 +451,7 @@ class LoopController {
     _healthBonus();
     // Lo que te llevas (`santuarios_y_mazmorras.md` §3.3).
     final (:title, :detail) =
-        ThreadPowers.words(ThreadPowers.gainOf(shrineCount));
+        ThreadPowers.wordsOf(shrineCount);
     _say(title, detail: detail, levelUp: true);
   }
 
@@ -725,13 +616,7 @@ class LoopController {
         // Una sala con la versión de antes: ya no hay plumas.
         return true;
       case 'farol':
-        final id = (d['s'] as num?)?.toInt();
-        final i = (d['i'] as num?)?.toInt();
-        final shrine = _shrineViews[id]?.shrine ??
-            (id == null ? null : _shrineById(id));
-        if (shrine != null && i != null && i < shrine.lanterns.length) {
-          _light(shrine, i, _now, broadcast: false);
-        }
+        // Una sala con la versión de antes: ya no hay aros.
         return true;
       case 'despierta':
         final id = (d['s'] as num?)?.toInt();
@@ -739,13 +624,6 @@ class LoopController {
         return true;
     }
     return false;
-  }
-
-  Shrine? _shrineById(int id) {
-    final x = ((id >> 16) & 0xff) - 128;
-    final y = ((id >> 8) & 0xff) - 128;
-    final z = (id & 0xff) - 128;
-    return _shrines?.at(x, y, z);
   }
 
   // ── Fundidos ───────────────────────────────────────────────────────
@@ -783,8 +661,7 @@ class LoopController {
 }
 
 class _ShrineView {
-  _ShrineView(this.shrine, this.root, this.beamDormant, this.beamAwake,
-      this.lamps);
+  _ShrineView(this.shrine, this.root, this.beamDormant, this.beamAwake);
   final Shrine shrine;
   final Node root, beamDormant, beamAwake;
   Node? detail;
@@ -793,14 +670,9 @@ class _ShrineView {
   /// Los anillos, cuánto han girado y cuánto se calmaron (1: despierto).
   List<Node> rings = const [];
   double angle = 0, calm = 0;
-  final List<({Node off, Node on})> lamps;
 
   void setAwake(bool awake) {
     beamDormant.visible = !awake;
     beamAwake.visible = awake;
-    for (final l in lamps) {
-      l.on.visible = awake;
-      l.off.visible = !awake;
-    }
   }
 }

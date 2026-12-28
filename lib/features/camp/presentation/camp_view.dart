@@ -24,11 +24,13 @@ import '../../resources/domain/notch_voxels.dart';
 import '../../resources/domain/pickup_feedback.dart';
 import '../../resources/domain/planted_trees.dart';
 import '../../resources/domain/resource_nodes.dart';
+import '../../resources/domain/tree_chop.dart';
 import '../../resources/domain/world_authority.dart';
 import '../../resources/domain/world_changes.dart';
 import '../../resources/presentation/particles.dart';
 import '../../scenery/data/rock_break.dart';
 import '../../scenery/presentation/scenery_renderer.dart';
+import '../../scenery/presentation/tree_cut_view.dart';
 import '../../sky/domain/cloud_field.dart';
 import '../../vegetation/domain/grass_wind.dart';
 import '../../world/domain/render_quality.dart';
@@ -37,6 +39,18 @@ import '../domain/local_lights.dart';
 import 'scenery_logs.dart';
 
 final _y = vm.Vector3(0, 1, 0);
+
+/// Un árbol a medio talar: la hondura, el lado y la altura de la grieta
+/// que se está golpeando (el dibujo de respaldo solo sabe de esa), las
+/// mordidas de todas y cuántos golpes lleva.
+typedef ChoppedTree = ({
+  ResourceNode node,
+  double depth,
+  double side,
+  double height,
+  List<ChopBite> bites,
+  int hits,
+});
 
 /// Gira +Y hacia [up] y luego [yaw] alrededor de [up].
 vm.Quaternion _orient(vm.Vector3 up, [double yaw = 0]) {
@@ -865,19 +879,21 @@ class CampView {
     if (cuts == null || l.short) return false;
     final tree = l.tree;
     if (!cuts.hasTop(tree)) {
-      // Recién talado (cae ahora): se parte la copia por la muesca.
+      // Recién talado (cae ahora): se parte la copia por la grieta.
       final fall = l.fall;
       if (fall == null || l.settled || _topFrom.containsKey(tree)) {
         return false;
       }
       final from = l.center - l.axis * (length / 2);
+      final up = l.axis.normalized();
       if (!cuts.fell(tree,
-          sideWorld: -fall,
+          sideWorld: fall,
           cutPoint: from,
-          radiusWorld: l.radius)) {
+          radiusWorld: l.radius,
+          bites: _bitesOf(up, l.bites))) {
         return false;
       }
-      _topFrom[tree] = (from, l.axis.normalized());
+      _topFrom[tree] = (from, up);
     }
     final origin = _topFrom[tree];
     if (origin == null) return false;
@@ -950,13 +966,19 @@ class CampView {
     }
   }
 
-  /// Muescas de los árboles golpeados: [depth] 0..1, del lado [side], a
-  /// [height] sobre la base (donde pegó el hacha, §5.13).
+  /// Las mordidas de un árbol con su arriba [up], para `TreeCutView`.
+  static List<CutBite> _bitesOf(vm.Vector3 up, List<ChopBite> bites) => [
+        for (final b in bites)
+          (side: dirAt(up, b.angle), height: b.height, depth: b.depth),
+      ];
+
+  /// Los árboles golpeados y sus grietas (`golpes_reales.md` §2), donde
+  /// entró el filo de cada golpe.
   void syncNotches(
-      Map<int, ({ResourceNode node, double depth, double side, double height})> m) {
-    // La muesca se talla en el mismo tronco (`recursos.md` §5.11): una
-    // cuña de madera clara que se abre con cada golpe. La cuña oscura y
-    // la franja de cubitos de antes solo quedan si no hay copia.
+      Map<int, ChoppedTree> m) {
+    // Las grietas se tallan en el mismo tronco (`recursos.md` §5.11). La
+    // cuña oscura y la franja de cubitos de antes solo quedan si no hay
+    // copia.
     final cuts = SceneryRenderer.current?.cuts;
     if (cuts != null) {
       for (final id in _notched.toList()) {
@@ -968,33 +990,31 @@ class CampView {
         if (_stumps.contains(id) || _topFrom.containsKey(id)) continue;
         cuts.forget(id);
       }
-      final rest = <int, ({ResourceNode node, double depth, double side, double height})>{};
+      final rest = <int, ChoppedTree>{};
       for (final e in m.entries) {
         final n = e.value.node;
-        final before = _notchDepth[e.key];
-        if (cuts.notch(e.key,
-            sideWorld: dirAt(n.up, e.value.side),
-            heightWorld: e.value.height,
-            depth01: e.value.depth,
+        final before = _notchHits[e.key];
+        if (cuts.notch(e.key, _bitesOf(n.up, e.value.bites),
             radiusWorld: n.trunkRadius * n.scale)) {
           _notched.add(e.key);
           // Lo que salta del corte: astillas claras.
-          if (before != null && e.value.depth > before) {
-            final dir = dirAt(n.up, e.value.side);
+          if (before != null && e.value.hits > before) {
+            final b = e.value.bites.last;
+            final dir = dirAt(n.up, b.angle);
             final r = n.trunkRadius * n.scale;
             particles.chips(
-                n.base + n.up * e.value.height + dir * r, dir, n.up,
+                n.base + n.up * b.height + dir * r, dir, n.up,
                 color: _woodLight.rgb,
                 count: 3,
                 speed: 0.6,
                 size: (0.3 * r / 0.009).clamp(1.0, 4.0));
           }
-          _notchDepth[e.key] = e.value.depth;
+          _notchHits[e.key] = e.value.hits;
         } else {
           rest[e.key] = e.value;
         }
       }
-      _notchDepth.removeWhere((id, _) => !m.containsKey(id));
+      _notchHits.removeWhere((id, _) => !m.containsKey(id));
       m = rest;
     }
     for (final id in _notches.ids.toList()) {
@@ -1065,9 +1085,9 @@ class CampView {
   /// Lascas vistas de cada piedra a medio picar.
   final Map<int, int> _chipped = {};
 
-  /// Árboles con la muesca en su propia malla, y la hondura vista.
+  /// Árboles con las grietas en su propia malla, y los golpes vistos.
   final Set<int> _notched = {};
-  final Map<int, double> _notchDepth = {};
+  final Map<int, int> _notchHits = {};
 
   // ── Franja de voxels del corte (`primera_persona.md` §5.3) ─────────
 
@@ -1084,7 +1104,7 @@ class CampView {
   /// clara un poco hundida, 2 madera oscura al ras del corte. Al subir de
   /// estado salta un cubito de astilla. Solo se rehace al cambiar la
   /// hondura (en cada golpe), no por cuadro.
-  void _syncBand(Map<int, ({ResourceNode node, double depth, double side, double height})> m) {
+  void _syncBand(Map<int, ChoppedTree> m) {
     for (final id in _bandDepth.keys.toList()) {
       if (m.containsKey(id)) continue;
       _bandDepth.remove(id);

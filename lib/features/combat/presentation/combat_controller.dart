@@ -34,6 +34,7 @@ import '../../mount/domain/ride.dart';
 import '../../flight/domain/flight_state.dart';
 import '../../world/presentation/world_game.dart';
 import '../data/combat_store.dart';
+import '../domain/real_blade.dart';
 import '../domain/action_fight.dart';
 import '../domain/bow.dart';
 import '../../player/presentation/hand_view.dart';
@@ -704,13 +705,7 @@ class CombatController implements DuelHost {
     if (pitch != null) game.look(0, (pitch - game.lookPitch) * 150);
     BowPhoto.tick(
       dt,
-      equip: (id) {
-        final inv = camp.inventory;
-        if (inv.count(id) == 0) inv.add(id, 1);
-        if (inv.count(CombatItems.flecha) == 0) inv.add(CombatItems.flecha, 20);
-        final slot = inv.bringToBar(id, swapWith: () => camp.selected.value);
-        if (slot != null) camp.select(slot);
-      },
+      equip: debugEquip,
       thirdPerson: (third) {
         if (third) {
           // Cerca, detrás del hombro: el arco se distingue.
@@ -2194,12 +2189,29 @@ class CombatController implements DuelHost {
     if (!ok) creatures.say(request.title, detail: 'Ahora no se puede: vuelve a intentarlo');
   }
 
+  /// Solo fotos: [id] en la mano (y flechas).
+  void debugEquip(String id) {
+    final inv = camp.inventory;
+    if (inv.count(id) == 0) inv.add(id, 1);
+    if (inv.count(CombatItems.flecha) == 0) inv.add(CombatItems.flecha, 20);
+    final slot = inv.bringToBar(id, swapWith: () => camp.selected.value);
+    if (slot != null) camp.select(slot);
+  }
+
+  /// Solo fotos: gana ya la pelea en la que estoy.
+  void debugWin() {
+    final f = _mine;
+    if (f != null) _finish(f, FightResult.victory);
+  }
+
   /// Abre un duelo con un equipo (§14, pregunta 8: tú también peleas).
+  /// [spots]: dónde aparece cada una (si no, a un costado del centro).
   bool openDuel({
     required String id,
     required vm.Vector3 center,
     required List<({int species, int level, int seed})> team,
     required void Function(bool won, Set<String> inside) onEnd,
+    List<vm.Vector3> spots = const [],
   }) {
     if (!_host || busy) return false;
     final (t, b) = _basis(center.normalized());
@@ -2208,7 +2220,9 @@ class CombatController implements DuelHost {
       final s = speciesByNumber(team[i].species);
       if (s == null) continue;
       final g = CreatureGenome(s, team[i].seed);
-      final at = center + t * (4.0 + i * 1.5) + b * (i * 1.5);
+      final at = i < spots.length
+          ? spots[i]
+          : center + t * (4.0 + i * 1.5) + b * (i * 1.5);
       final key = creatures.spawnTemporary('duelo:$id:$i', g, at);
       list.add((key, g, team[i].level));
     }
@@ -2261,6 +2275,7 @@ class CombatController implements DuelHost {
     if (game.planetSeed == null) return;
     _lastClock = _clock;
     _clock += dt;
+    _glowMarks();
     if (BowPhoto.on) _photoTick(dt);
     // Las fotos de flecha y hechizos (§18.32): en la pausa de cada
     // captura ni el guion ni el combate avanzan.
@@ -2592,12 +2607,19 @@ class CombatController implements DuelHost {
         _bowRelease = 1;
       }
     } else {
-      final s = melee.step(dt, attack: attack, block: _blockHeld && !_riding);
+      // Clavada, el arma casi no avanza; lo demás sigue.
+      final stuck = _clock < _stuckUntil;
+      final s = melee.step(
+        stuck ? dt * 0.06 : dt,
+        attack: attack,
+        block: _blockHeld && !_riding,
+      );
       if (s != null) {
         _swing(s);
       } else {
         _sweepBlade();
       }
+      _tickStep(dt);
     }
     // Tiempo bala al empezar a tensar o cargar cayendo (§17.10.2).
     final charging = bow.draw > 0 || spellHand.charging;
@@ -2667,13 +2689,22 @@ class CombatController implements DuelHost {
     final up = me.normalized();
     final move = vm.Vector3.zero();
     if (_clock < _shoveUntil) move.addScaled(_shoveVel, dt);
+    if (_stepLeft > 0) {
+      final d = math.min(_stepLeft, _stepSpeed * dt);
+      _stepLeft -= d;
+      _stepped += d;
+      move.addScaled(_stepDir, d);
+    }
     final spheres = <(vm.Vector3, double)>[];
     for (final c in _candidates(me + move, 4, tired: true)) {
-      spheres.add((c.center, c.radius));
-      if (_props.containsKey(c.key)) continue;
-      // Todo el cuerpo que se ve: cabeza, columna, patas y cola.
-      for (final (_, at, r) in creatures.partsOf(c.key) ??
-          const <(JointKind, vm.Vector3, double)>[]) {
+      final body = _props.containsKey(c.key) ? null : creatures.partsOf(c.key);
+      if (body == null || body.isEmpty) {
+        spheres.add((c.center, c.radius));
+        continue;
+      }
+      // Todo el cuerpo que se ve: cabeza, columna, patas y cola. La esfera
+      // gorda del centro no: dejaba 0,5 u de aire (`golpes_reales.md` §3).
+      for (final (_, at, r) in body) {
         spheres.add((at, r * BodyContact.visibleScale));
       }
     }
@@ -2793,11 +2824,122 @@ class CombatController implements DuelHost {
     final (h, t) = _bladeWorld(WeaponPose.of(melee));
     _cutHand = h;
     _cutTip = t;
+    final (g, p) = _realBlade(WeaponPose.of(melee));
+    _realGrip = g;
+    _realTip = p;
     _edgeGrip = _edgeTip = null;
     // El silbido siempre; el choque se suma si toca (§18.8).
     final sw = ImpactLayers.swish(s.kind, melee.weapon.kind);
     GameSounds.combat(SfxKind.swish, gain: sw.gain, pitch: sw.pitch);
     _sweepBlade();
+  }
+
+  // ── La hoja de verdad y el paso corto (`golpes_reales.md` §3) ───────
+
+  /// La hoja de verdad del paso anterior (mundo).
+  vm.Vector3? _realGrip, _realTip;
+  MeleePhase _phaseWas = MeleePhase.idle;
+  double _stepLeft = 0, _stepSpeed = 0;
+  vm.Vector3 _stepDir = vm.Vector3.zero();
+
+  /// Hasta cuándo la hoja está clavada (§3.3).
+  double _stuckUntil = 0;
+
+  /// Solo medidas: cada golpe mío y cada uno que recibo.
+  static List<String>? hitLog;
+  static void Function()? onHit;
+
+  /// Lo último que tocó la hoja (para las medidas): cuánto le faltaba o
+  /// sobraba hasta el cuerpo (u) y cuánto anduvo el paso corto.
+  ({double gap, double step})? debugContact;
+  double _stepped = 0;
+
+  /// El puño y la punta que se ven con la pose [p], en el mundo.
+  (vm.Vector3, vm.Vector3) _realBlade(WeaponPose p) {
+    final (h, t) =
+        HandView.bladeInEye(p, RealBlade.length(melee.weapon.id));
+    final eye = _eye, fwd = _lookDir();
+    final up = eye.normalized();
+    up
+      ..sub(fwd * up.dot(fwd))
+      ..normalize();
+    final right = up.cross(fwd);
+    vm.Vector3 world(vm.Vector3 v) =>
+        eye + right * v.x + up * v.y + fwd * v.z;
+    return (world(h), world(t));
+  }
+
+  /// Al levantar el arma mira qué hay delante y avanza lo que falta; lo
+  /// vuelve a mirar hasta tocar, porque la criatura se mueve.
+  void _tickStep(double dt) {
+    final phase = melee.phase;
+    final swinging =
+        phase == MeleePhase.windup ||
+        phase == MeleePhase.active && _cutTouched.isEmpty;
+    if (phase == MeleePhase.windup && _phaseWas != MeleePhase.windup) {
+      _stepped = 0;
+      _stepLook = 0;
+    }
+    _phaseWas = phase;
+    if (!swinging || _riding || melee.weapon.isBow) {
+      _stepLeft = 0;
+      return;
+    }
+    if (_stepLook-- <= 0) {
+      _stepLook = 3;
+      _aimStep();
+    }
+  }
+
+  /// Pasos fijos hasta volver a mirar.
+  int _stepLook = 0;
+
+  void _aimStep() {
+    _stepLeft = 0;
+    if (_airborne()) return;
+    final w = melee.weapon;
+    final most = SwingStep.most(w) - _stepped;
+    if (most <= 0) return;
+    final look = _lookDir(), up = _myPos.normalized();
+    final flat = look - up * look.dot(up);
+    if (flat.length2 < 1e-4) return;
+    flat.normalize();
+    // Lo que le queda por barrer a la hoja.
+    final windup = melee.phase == MeleePhase.windup;
+    final pose = Melee(w)
+      ..swing = melee.swing
+      ..charge = melee.charge
+      ..phase = MeleePhase.active;
+    final whole = pose.phaseDuration;
+    final t0 = windup ? 0.0 : melee.t;
+    final blade = [
+      for (var i = 0; i <= 6; i++)
+        _realBlade(WeaponPose.of(pose..t = t0 + (whole - t0) * i / 6)),
+    ];
+    double? need;
+    for (final c in _candidates(_eye, w.reach + 1.5)) {
+      final n = SwingStep.need(
+        blade: blade,
+        dir: flat,
+        parts: _partsOf(c.key, c.center, c.radius),
+        most: most,
+      );
+      if (n != null && (need == null || n < need)) need = n;
+    }
+    if (need == null || need < 0.02) return;
+    // No se tira por un borde: el piso de llegada, cerca del de ahora.
+    final here = game.flightWorld.surfaceRadius(up);
+    final there = game.flightWorld.surfaceRadius(
+      (_myPos + flat * need).normalized(),
+    );
+    if (here - there > 0.6) return;
+    _stepDir = flat;
+    _stepLeft = need;
+    // Llega con el arma ya en camino: al primer tercio del tajo.
+    final left = windup
+        ? melee.phaseDuration - melee.t + whole / 3
+        : (whole - melee.t) / 2;
+    _stepSpeed = math.min(12, need / math.max(0.03, left));
   }
 
   /// La hoja de la vista con la pose [p], en direcciones del mundo desde
@@ -2866,20 +3008,43 @@ class CombatController implements DuelHost {
         }
       }
     }
+    final (g1, p1) = _realBlade(pose);
     for (final c in _candidates(eye, reach + 1.5)) {
       if (_cutTouched.contains(c.key)) continue;
       // Contra las esferas de su cuerpo: cabeza, torso, patas, cola
-      // (§18.12).
-      final got = HitParts.sweep(
-        eye: eye,
-        hand0: _cutHand!,
-        tip0: _cutTip!,
-        hand1: h1,
-        tip1: t1,
-        reach: reach,
-        parts: _partsOf(c.key, c.center, c.radius),
-      );
+      // (§18.12). A pie pega la hoja que se ve (`golpes_reales.md` §3);
+      // desde la silla, la alargada de antes: la criatura queda abajo y no
+      // hay paso que dar.
+      final parts = _partsOf(c.key, c.center, c.radius);
+      final got = _riding
+          ? HitParts.sweep(
+              eye: eye,
+              hand0: _cutHand!,
+              tip0: _cutTip!,
+              hand1: h1,
+              tip1: t1,
+              reach: reach,
+              parts: parts,
+            )
+          : RealBlade.sweep(
+              a0: _realGrip!,
+              b0: _realTip!,
+              a1: g1,
+              b1: p1,
+              parts: parts,
+            );
       if (got == null) continue;
+      if (!_riding) {
+        var gap = double.infinity;
+        for (final q in parts) {
+          gap = math.min(gap, got.at.distanceTo(q.center) - q.radius);
+        }
+        debugContact = (gap: gap, step: _stepped);
+        hitLog?.add('${melee.swing.name}: hoja a ${gap.toStringAsFixed(3)} u, '
+            'paso ${_stepped.toStringAsFixed(2)} u, ${got.part.name}');
+        _stepLeft = 0;
+        onHit?.call();
+      }
       _contact(
         s,
         hit.scaled(got.part.damage, got.part.poise),
@@ -2897,6 +3062,8 @@ class CombatController implements DuelHost {
     }
     _cutHand = h1;
     _cutTip = t1;
+    _realGrip = g1;
+    _realTip = p1;
     if (ending) _cut = null;
   }
 
@@ -2923,6 +3090,49 @@ class CombatController implements DuelHost {
     ];
   }
 
+  /// Las marcas de luz donde entró la hoja (`golpes_reales.md` §3.5): van
+  /// pegadas a la parte tocada y se apagan solas. Sin sangre.
+  final List<({String key, int part, vm.Vector3 off, double until, double big})>
+  _marks = [];
+  static const markTime = 2.5;
+
+  void _mark(String key, vm.Vector3 at, bool heavy) {
+    final parts = creatures.partsOf(key);
+    if (parts == null || parts.isEmpty) return;
+    var best = 0;
+    for (var i = 1; i < parts.length; i++) {
+      final a = parts[i], b = parts[best];
+      if (at.distanceTo(a.$2) - a.$3 < at.distanceTo(b.$2) - b.$3) best = i;
+    }
+    // En la piel, no adentro.
+    final p = parts[best];
+    final out = at - p.$2;
+    if (out.length2 > 1e-8) out.normalize();
+    if (_marks.length >= 8) _marks.removeAt(0);
+    _marks.add((
+      key: key,
+      part: best,
+      off: out * p.$3,
+      until: _clock + markTime,
+      big: heavy ? 1.5 : 1,
+    ));
+  }
+
+  void _glowMarks() {
+    if (_marks.isEmpty) return;
+    _marks.removeWhere((m) => _clock > m.until);
+    for (final m in _marks) {
+      final parts = creatures.partsOf(m.key);
+      if (parts == null || m.part >= parts.length) continue;
+      final k = (m.until - _clock) / markTime;
+      view.glow(
+        parts[m.part].$2 + m.off,
+        vm.Vector3(1.3, 1.05, 0.55) * k,
+        0.035 * m.big,
+      );
+    }
+  }
+
   /// El próximo número de daño mío sale grande: tocó la cabeza (§18.12).
   double _headPopUntil = -1;
 
@@ -2947,8 +3157,10 @@ class CombatController implements DuelHost {
       center - eye,
       HitFeedback.recoil(s.kind),
       warm: s.heavy,
+      at: at,
     );
     final mat = _materialOf(key);
+    _mark(key, at, s.heavy);
     view.burst(at, _sparkColor(mat, s.heavy),
         big: s.heavy || part == BodyPart.head,
         scale: FightZoneView.hitScale,
@@ -2967,7 +3179,14 @@ class CombatController implements DuelHost {
     // El bastón o la varita que conecta devuelve maná (§17.8).
     if (w.isCaster) mana.onHit();
     // Parón, temblor y sonido según el material (§4.6).
-    game.slowTime(HitFeedback.hitStop(s.kind, charge: s.charge), 0.05);
+    // La hoja se frena donde toca (`golpes_reales.md` §3.3) en vez de
+    // congelar el mundo; montado, como antes.
+    final stop = HitFeedback.hitStop(s.kind, charge: s.charge);
+    if (_riding) {
+      game.slowTime(stop, 0.05);
+    } else {
+      _stuckUntil = _clock + stop;
+    }
     _bounce = 1;
     final (yaw, pitch) = HitFeedback.kick(s.kind);
     _kick(yaw, pitch);
@@ -4390,8 +4609,13 @@ class CombatController implements DuelHost {
       // y su salto no cae encima.
       if (x.wild) {
         final extra = _longer(key, x);
-        _keepOff(d.goal, (x.lunging ? x.touchGap : x.minGap) + extra,
-            from: x.pos);
+        _keepOff(
+          d.goal,
+          x.lunging && !x.rhythm
+              ? _reachToMe(key, x) + BodyContact.playerRadius + 0.05
+              : (x.lunging ? x.touchGap : x.minGap) + extra,
+          from: x.pos,
+        );
       }
       d.dash = x.lunging;
       d
@@ -4433,6 +4657,43 @@ class CombatController implements DuelHost {
       c.normalized(),
     );
     return math.max(0.0, e - x.radius);
+  }
+
+  /// Cuánto sale su cuerpo real hacia mí desde su centro (u): al lanzarse
+  /// frena cuando la parte que se ve me toca (`golpes_reales.md` §3.6).
+  double _reachToMe(String key, Fighter x) {
+    final c = creatures.centerOf(key);
+    final parts = creatures.partsOf(key);
+    if (c == null || parts == null) return x.radius;
+    final up = _myPos.normalized();
+    final to = _myPos - c;
+    to.sub(up * to.dot(up));
+    if (to.length2 < 1e-6) return x.radius;
+    to.normalize();
+    var far = 0.0;
+    for (final (_, at, r) in parts) {
+      far = math.max(far, (at - c).dot(to) + r);
+    }
+    return far;
+  }
+
+  /// Hasta dónde llega una garra o un hocico fuera de sus esferas (u).
+  static const clawReach = 0.4;
+
+  /// Lo que hay entre mi cuerpo y lo más cercano de [key] que se ve (u).
+  double _gapToMe(String key, vm.Vector3 center, double radius) {
+    var gap = double.infinity;
+    // Contra mi cuerpo parado, de los pies a los ojos.
+    final feet = _myPos, up = feet.normalized();
+    for (final q in _partsOf(key, center, radius)) {
+      final k = (q.center - feet).dot(up).clamp(
+        -BodyContact.below,
+        BodyContact.above,
+      );
+      final d = q.center.distanceTo(feet + up * k.toDouble());
+      gap = math.min(gap, d - q.radius);
+    }
+    return gap - BodyContact.playerRadius;
   }
 
   /// Corre [goal] para que quede a ≥ [gap] de mí sobre el suelo. Con
@@ -4744,6 +5005,14 @@ class CombatController implements DuelHost {
         final c = fwd.normalized().dot(to.normalized());
         hit = c >= math.cos(m.arcDeg / 2 * math.pi / 180);
       }
+    }
+    // Pega la parte que se ve: si no llegó a mi cuerpo, falló.
+    if (k != null && !technique && !w.rhythm) {
+      final gap = _gapToMe(k, wpos, w.radius);
+      final near = hit;
+      hit = hit && gap <= clawReach;
+      hitLog?.add('me ataca: a ${gap.toStringAsFixed(2)} u de mi cuerpo, '
+          'antes $near, ahora $hit');
     }
     if (!hit) {
       logR(RhythmResult.missed);

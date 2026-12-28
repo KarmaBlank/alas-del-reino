@@ -56,7 +56,7 @@ El mapa de la región que da un santuario menor muestra el **terreno**, no
 
 | Lugar | Qué haces | Qué te llevas |
 |---|---|---|
-| Santuario | sus 3 puertas, como antes | un **poder** permanente o su mejora (§3.3) |
+| Santuario | llegar (§2.1) | un **poder** permanente o su mejora (§3.3) |
 | Mazmorra chica (cada ~3 000 u, ~90 por mundo) | 2–4 salas, 5–10 min | equipo, material raro o un huevo |
 | Mazmorra grande (una por continente) | 5–8 salas, usar tus poderes, vencer al guardián | un objeto o una criatura que no sale en otra parte |
 
@@ -76,28 +76,38 @@ Las plumas se quitan: ya no aparecen ni se cuentan. Las que alguien juntó
 siguen guardadas y su efecto en las voladoras se queda. El viaje rápido
 sigue en todos.
 
-### 2.1 Llegar y ya (dueño, 2026-12-28; por programar)
+### 2.1 Llegar y ya (hecho, 2026-12-28)
 
 El dueño: «que simplemente los santuarios aparezcan en lugares de interés
 […] cuando llegamos obtenemos la recompensa», y del tope: «ya alcanzaste tu
 máximo poder, ahora cada santuario solo te desbloqueará un punto de viaje
 rápido». Se descartó un reto por santuario: repetido en ~850 lugares cansa.
 
-- **Sin aros, tiempo ni contador.** Llegar al pedestal lo despierta. En coop
-  basta que llegue uno y vale para todos los conectados.
-- **Dónde**: lugares que llaman la atención (cima, isla, orilla de lago,
-  borde de barranco), no el punto más llano. El del inicio no se mueve.
+- **Sin aros, tiempo ni contador.** Llegar a 5,5 u del pedestal lo
+  despierta (`Shrine.reached`), a pie, montado o volando. Los de agua, desde
+  arriba: basta nadar hasta su luz. En coop basta que llegue uno y vale para
+  todos los conectados.
+- **Dónde** (`ShrineField`): de 42 lugares por celda se juzgan 16 y gana el
+  que más llama la atención: **cima**, **orilla** o isla, **borde** de una
+  bajada, o **llano** si no hay nada de eso. La semilla dice qué prefiere
+  cada celda. Bajo el pedestal, pendiente ≤ 0,45. El del inicio no se mueve y
+  no tiene otro a menos de 500 u.
 - **Los primeros 12 dan poder**: 7 de planear y gancho (§3.3) y 5 de +10 de
-  vida. Tope +50; antes no había, y con todos eran más de 8 000.
-- **Al llegar al 12** el juego lo dice una vez: ya tienes todo tu poder,
-  desde ahora cada santuario es un punto de viaje.
-- **Del 13 en adelante**: viaje rápido gratis. El teletransporte que
-  construya el jugador (borrador, `progresion_y_automatizacion.md` §6.3)
-  cuesta recursos y energía, pero va donde uno quiera.
+  vida. Tope +50; antes no había, y con todos pasaba de 8 000.
+- **Al llegar al 12** el juego lo dice una vez. Del 13 en adelante cada uno
+  es un punto de viaje.
+- **Viajar a un santuario es gratis**; a una fogata cuesta cristales
+  (`construccion.md` §A.7). El teletransporte que construya el jugador
+  (borrador, `progresion_y_automatizacion.md` §6.3) cuesta recursos y
+  energía, pero va donde uno quiera.
+- Los mundos de antes conservan cuántos despertaste; los santuarios pueden
+  estar en otro punto de su celda.
 
-Medido (semillas 42, 7 y 1234): 848, 883 y 855 santuarios sin contar los de
-agua. Del inicio al más cercano que falta, en línea recta: el 7.º a
-4 633–6 010 u (18–24 min corriendo) y el 12.º a 8 276–11 606 (33–46).
+Medido (semillas 42, 7 y 1234): 988, 993 y 988 santuarios sin los de agua;
+un tercio en cimas, 30 % en orillas, un cuarto en bordes y 10 % en llanos.
+Yendo siempre al más cercano que falta, en línea recta, el 7.º queda a
+5 013–6 052 u (20–24 min corriendo) y el 12.º a 9 210–10 763 (37–43).
+Elegir el lugar cuesta 0,6–0,8 ms por celda, una sola vez.
 
 ## 3. Los poderes: hilos del telar
 
@@ -189,7 +199,8 @@ traen.
 | 5 | tela 3: baja 0,75, hasta 10,5 |
 | 6 | gancho 3: 80 u, 19 u/s |
 | 7 | gancho 4: 100 u, 21 u/s |
-| 8 en adelante | +10 de vida cada uno |
+| 8 al 12 | +10 de vida cada uno |
+| 13 en adelante | punto de viaje rápido |
 
 Al ganarlo, el juego dice qué es y con qué tecla. Con `--prueba` están
 todos. En coop, el despertar vale para todos los de la sala, como antes, y

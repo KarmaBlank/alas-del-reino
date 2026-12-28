@@ -1553,14 +1553,7 @@ class BuildingController implements ChestHost {
       _awakeReadAt = _clock;
       _awake = ProgressStore().load(seed).shrines;
     }
-    final field = _shrines ??= ShrineField(
-      seed: seed,
-      seaRadius: game.flightWorld.seaRadius,
-      surfaceRadius: game.flightWorld.surfaceRadius,
-      // Los de agua también: se puede viajar a ellos (`coop_loop.md` §4.3).
-      seabed: game.flightWorld.floorRadius,
-      homeSpot: HomeShrine.of(game.flightWorld.sampler),
-    );
+    final field = _shrines ??= shrineFieldOf(game.flightWorld.sampler);
     return [
       for (final id in _awake)
         if (field.at(((id >> 16) & 255) - 128, ((id >> 8) & 255) - 128,
@@ -1582,7 +1575,7 @@ class BuildingController implements ChestHost {
     ];
     return [
       for (final s in TravelRules.destinations(from, spots))
-        (s, TravelRules.cost(from, s.position)),
+        (s, TravelRules.costTo(from, s)),
     ];
   }
 
@@ -1625,7 +1618,7 @@ class BuildingController implements ChestHost {
       camp.say('Necesitas $cost ${cost == 1 ? 'cristal' : 'cristales'} de viaje');
       return;
     }
-    camp.spend({TravelRules.crystal: cost});
+    if (cost > 0) camp.spend({TravelRules.crystal: cost});
     closePanel();
     _travelDest = to;
     _travelT = 0;

@@ -16,7 +16,11 @@ import 'fire_view.dart';
 /// prende y se apaga (`f8fuego`); el invitado solo lo aplica y le pide
 /// prender (`f8prende`). Se guarda con el mundo y viaja en `f3mundo`.
 class FireController {
+  /// El de la partida que se ve (para las fotos).
+  static FireController? live;
+
   FireController(this.game, this.camp) {
+    live = this;
     game.scene.add(view.root);
     camp.frameHooks.add(_frame);
     final prev = camp.coop.onGame;
@@ -159,10 +163,18 @@ class FireController {
   /// La lluvia donde cae algo.
   double rainNear(vm.Vector3 p) => rainAt?.call(p) ?? 0;
 
+  /// Quien se prende antes que el suelo (los braseros de un templo,
+  /// `mazmorras.md` §2) y las llamas fijas que prenden flechas.
+  final List<bool Function(vm.Vector3 p)> igniters = [];
+  Iterable<vm.Vector3> Function()? extraSources;
+
   /// Prende el suelo en [p] (una flecha encendida que cae). true si
   /// prendió algo. El invitado se lo pide al anfitrión y dice que sí si
   /// aquí hay qué arda.
   bool ignite(vm.Vector3 p) {
+    for (final f in igniters) {
+      if (f(p)) return true;
+    }
     final f = _field;
     if (f == null) return false;
     final s = camp.coop.session;
@@ -229,6 +241,11 @@ class FireController {
       if (c.type != Items.fogata) continue;
       if (c.position.distanceToSquared(p) > r * r) continue;
       out.add((center: c.position + c.up * 0.1, radius: _fogata));
+    }
+    for (final s in extraSources?.call() ?? const <vm.Vector3>[]) {
+      if (s.distanceToSquared(p) <= r * r) {
+        out.add((center: s, radius: _fogata));
+      }
     }
     final f = _field;
     if (f != null) {

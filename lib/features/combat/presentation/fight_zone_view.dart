@@ -317,6 +317,18 @@ class FightZoneView {
     }
   }
 
+  /// Un punto de luz quieto por este cuadro (la marca de un golpe).
+  void glow(vm.Vector3 at, vm.Vector3 color, double size) {
+    final s = _take();
+    s.pos.setFrom(at);
+    s.vel.setZero();
+    s
+      ..life = 0.03
+      ..age = 0
+      ..size = size
+      ..color.setFrom(color);
+  }
+
   /// El estallido de un golpe tuyo cuerpo a cuerpo (§18.16): a 1/3 del
   /// tamaño y más breve; de cerca tapaba media pantalla.
   static const hitScale = 1 / 3, hitLife = 0.6;

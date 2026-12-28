@@ -6,6 +6,7 @@ import '../../inventory/domain/item_catalog.dart';
 import 'chopping.dart';
 import 'planted_trees.dart';
 import 'resource_nodes.dart';
+import 'tree_chop.dart';
 import 'world_changes.dart';
 
 /// Dos ejes de lado fijos para un "arriba" (los mismos en todas las PCs):
@@ -208,15 +209,10 @@ class WorldAuthority {
       return;
     }
     if (!world.treeStanding(id, now)) return;
-    // Donde pegó la hoja (§5.13), acotado. Cerca de la muesca abierta la
-    // ahonda; claramente en otro lado abre una nueva ahí.
+    // Donde pegó la hoja (§5.13), acotado.
     final hitY = req['y'] is num
         ? ChopTuning.cutAt(_d(req['y']), height)
         : null;
-    final h0 = world.hits[id];
-    final h = h0 == null || h0.startsNew(hitY, now) ? null : h0;
-    final prev = h?.damage ?? 0.0;
-    final sides = [...?h?.sides, angle];
     emit({
       'k': 'golpe',
       'n': id,
@@ -224,14 +220,16 @@ class WorldAuthority {
       'd': dmg,
       'y': ?hitY,
     });
-    final need = ChopTuning.hitsToFell(radius);
-    if (prev + dmg < need) return;
-
-    // ¡Cae! Del lado opuesto a la muesca.
-    final side = HitState(sides: sides).side;
+    // Cae cuando la madera que queda en la grieta golpeada no lo sostiene
+    // (`golpes_reales.md` §2), hacia el lado más cortado. Lo decide el
+    // anfitrión y viaja en la caída: la misma dirección en todas las PCs.
+    final h = (world.hits[id]?.copy() ?? TreeHits())
+      ..hit(angle, dmg, now, height: hitY);
+    final cut = h.active!;
+    if (cut.left(ChopTuning.hitsToFell(radius)) > 0) return;
     _fellTree(id, node, now, emit,
-        fall: dirAt(up, fallAngle(side, id)),
-        cut: h?.height ?? hitY ?? ResourceNode.cutHeight(height));
+        fall: dirAt(up, fallAngle(cut.side, id)),
+        cut: cut.height ?? hitY ?? ResourceNode.cutHeight(height));
   }
 
   /// El suelo picado bajo el tronco del árbol de pie (`recursos.md`

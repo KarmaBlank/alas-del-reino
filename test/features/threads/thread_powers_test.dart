@@ -13,8 +13,19 @@ void main() {
     expect(const ThreadPowers(2).hook, 1);
   });
 
-  test('cada santuario da algo y nada baja', () {
-    for (var n = 1; n < 20; n++) {
+  test('con 12 ya está todo: los demás son puntos de viaje', () {
+    expect(ThreadPowers.needed, 12);
+    expect(const ThreadPowers(12).bonusLife, 50);
+    expect(const ThreadPowers(850).bonusLife, 50);
+    expect(const ThreadPowers(850).hook, const ThreadPowers(12).hook);
+    expect(ThreadPowers.gainOf(12), ThreadGain.life);
+    expect(ThreadPowers.gainOf(13), ThreadGain.travel);
+    expect(ThreadPowers.wordsOf(12).title, 'Alcanzaste tu máximo poder');
+    expect(ThreadPowers.wordsOf(13).title, 'Nuevo punto de viaje rápido');
+  });
+
+  test('cada uno de los 12 da algo y nada baja', () {
+    for (var n = 1; n <= ThreadPowers.needed; n++) {
       final a = ThreadPowers(n - 1), b = ThreadPowers(n);
       final more =
           (b.glide - a.glide) +

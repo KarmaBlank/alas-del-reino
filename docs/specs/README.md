@@ -24,7 +24,7 @@ Cada sistema se describe aquí **antes** de programarse (ver `CLAUDE.md`).
 | [coop.md](coop.md) | Coop por internet (WebRTC + Firestore para presentarse) | Aprobado |
 | [distribution.md](distribution.md) | Instalador, actualizaciones y notas del parche | Aprobado |
 | [render_quality.md](render_quality.md) | Calidad gráfica (resolución automática) | Implementado |
-| [santuarios_y_mazmorras.md](santuarios_y_mazmorras.md) | Santuarios que dan poderes (planear, gancho) en vez de plumas; mazmorras | Fase A hecha (2026-12-28); B–D en borrador |
+| [santuarios_y_mazmorras.md](santuarios_y_mazmorras.md) | Santuarios que dan poderes (planear, gancho) en vez de plumas; mazmorras | Fases A y B hechas (2026-12-28; la B, en [mazmorras.md](mazmorras.md)); C–D en borrador |
 | [coop_loop.md](coop_loop.md) | Loop jugable en coop (carreras aéreas, plumas, santuarios) | Aprobado (fase 1 en curso) · carreras aéreas en pausa (dueño 2026-12-11) |
 | [loop_criaturas.md](loop_criaturas.md) | Rediseño del loop: Códice de 151 criaturas domables, zonas de pelea «Por fases» (Ecos) en coop, monturas con estamina y hambre, noche y reaparición, crafteo, bases, caza, cocina, pesca, aldeas y liga, carreras, música (paraguas con fases) | Aprobado (fase 0 hecha, falta probarla) |
 | [recursos.md](recursos.md) | Fase 3: recursos, inventario, barra, crafteo y UI; tala estilo Valheim, fogata, antorcha, lecho, dormir, noche con luces locales, reaparición, guardado y coop | Aprobado (en curso) |
@@ -58,7 +58,8 @@ Cada sistema se describe aquí **antes** de programarse (ver `CLAUDE.md`).
 | [fuego.md](fuego.md) | Fuego que se propaga por celdas (pasto verde poco, seco mucho, árboles largo; no cruza agua, la lluvia lo frena, no entra en bases, deja quemado que se recupera) y flechas con física que se clavan en madera, se rompen en piedra y se prenden al pasar por fuego | Aprobado (2026-12-09, pedido del dueño) |
 | [doma_ganada.md](doma_ganada.md) | La doma se gana: a la salvaje que se monta hay que aguantarla encima; el ave del inicio vive en una cima y pide su primer vuelo | Aprobado (2026-12-28), fase 1 |
 | [progreso_doma.md](progreso_doma.md) | Qué hace falta para cada tamaño de montura: riendas, comida y distancia; cuatro clases por mundo y una prueba por linaje de ave | Aprobado (dueño, 2026-12-28) |
-| [golpes_reales.md](golpes_reales.md) | Tala alrededor del tronco con la grieta donde entra el filo, y combate con la hoja que se ve | Borrador (2026-12-28), espera al dueño |
+| [golpes_reales.md](golpes_reales.md) | Tala alrededor del tronco con la grieta donde entra el filo, y combate con la hoja que se ve | Aprobado y hecho (2026-12-28) |
+| [mazmorras.md](mazmorras.md) | El templo antiguo: foso, guardia, fuego y tesoro; uno cada 3 000 u por todo el planeta | Aprobado y hecho (2026-12-28) |
 | [balsa_y_viento.md](balsa_y_viento.md) | Balsa que se arma con el martillo y flota con las olas, remo, vela con el viento del clima y el hechizo Soplo | Aprobado (2026-12-28, pedido del dueño) |
 | [mapa_y_marcas.md](mapa_y_marcas.md) | Minimapa limpio (sin marcas del juego), cartografía que se revela donde estuviste y más desde lo alto, mapa grande en M, marcas del jugador con 6 íconos y haz de luz, catalejo crafteable que hace zoom y marca a lo lejos | Aprobado (2026-12-09, pedido del dueño) |
 | [estaciones.md](estaciones.md) | Estaciones de crafteo bien hechas (mesa de trabajo, horno y fundición, telar, yunque, mesa de cantero) con cola de pedidos por estación (sueltos y permanentes), tiempo por unidad, materiales de los cofres de la base, quien atiende (viajero o ayudante de la granja), barra, fuego y chispas; metal: lingotes de cobre y de hierro, hacha y pico de hierro | Aprobado (2026-12-10, pedido del dueño) |

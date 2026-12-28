@@ -815,7 +815,8 @@ Texto de v1 sin cambios (sus números siguen mandando). Las referencias a
   - las fogatas del mundo (de cualquiera de la sala), con el nombre de
     su base si tienen;
   - los santuarios que despertaste.
-- **Costo**: `max(1, ⌈distancia sobre la superficie / 10 000 u⌉)`
+- **A un santuario es gratis** (dueño, 2026-12-28).
+- **Costo de ir a una fogata**: `max(1, ⌈distancia sobre la superficie / 10 000 u⌉)`
   cristales de viaje (`TravelRules.cost`).
 - **No se puede**:
   - montado en una carrera;

@@ -27,7 +27,7 @@ void main() {
         homeSpot: at,
       );
       final first = field.near(start, 300).firstWhere((x) => x.position == at);
-      expect(first.kind, ShrineKind.tierra);
+      expect(first.kind, ShrineKind.llano);
       // Se encuentra por su id (coop y guardado).
       final c = ShrineField.homeCell;
       expect(first.id, ShrineField.idOf(c, c, c));

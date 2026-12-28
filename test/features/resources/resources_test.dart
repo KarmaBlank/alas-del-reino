@@ -50,7 +50,7 @@ void main() {
       expect(ChopTuning.hitsToFell(0.3), 8);
     });
 
-    test('cae al lado opuesto de la muesca y deja tocón y sueltos', () {
+    test('cae hacia el lado cortado y deja tocón y sueltos', () {
       final w = WorldChanges();
       final a = WorldAuthority(w);
       final tree = _tree();
@@ -64,7 +64,7 @@ void main() {
       expect(w.presenceOf(tree.id, 11).show, NodeShow.stump);
       final log = w.logs.values.single;
       final notch = dirAt(tree.up, 0);
-      expect(log.fall!.dot(notch), lessThan(-0.9));
+      expect(log.fall!.dot(notch), greaterThan(0.9));
       expect(w.drops.values.map((d) => d.item),
           containsAll([Items.hoja, Items.palo]));
     });

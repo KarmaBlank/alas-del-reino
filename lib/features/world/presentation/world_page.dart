@@ -52,6 +52,8 @@ import '../../creatures/presentation/doma_ganada_photo.dart';
 import '../../raft/presentation/balsa_photo.dart';
 import '../../raft/presentation/raft_controller.dart';
 import '../../threads/presentation/thread_controller.dart';
+import '../../dungeons/presentation/dungeon_controller.dart';
+import '../../dungeons/presentation/templo_photo.dart';
 import '../../villages/presentation/arena_controller.dart';
 import '../../loop/presentation/loop_controller.dart';
 import '../../loop/presentation/loop_hud.dart';
@@ -83,6 +85,7 @@ import '../../creatures/presentation/codex_hints_view.dart';
 import '../../creatures/presentation/codice_photo.dart';
 import '../../creatures/presentation/taming_view.dart';
 import '../../creatures/presentation/creature_controller.dart';
+import '../../combat/presentation/golpe_photo.dart';
 import '../../combat/presentation/arrow_photo.dart';
 import '../../combat/presentation/bow_photo.dart';
 import '../../combat/presentation/spell_photo.dart';
@@ -415,6 +418,16 @@ class _WorldPageState extends State<WorldPage> {
   );
 
   /// Arenas de duelos junto a las aldeas (`carreras_tierra_agua.md` §6).
+  late final DungeonController _dungeons = DungeonController(
+    game: _game,
+    coop: _coop,
+    camp: _camp,
+    villages: _villages,
+    creatures: _creatures,
+    combat: _combat,
+    fire: _fire,
+    dig: _dig,
+  );
   late final ArenaController _arenas =
       ArenaController(_game, _villages, say: (t) => _camp.say(t));
   final FocusNode _focus = FocusNode();
@@ -659,6 +672,8 @@ class _WorldPageState extends State<WorldPage> {
       NadoPhoto.dir != null ||
       CorrerPhoto.dir != null ||
       HilosPhoto.dir != null ||
+      TemploPhoto.dir != null ||
+      GolpePhoto.dir != null ||
       BalsaPhoto.dir != null ||
       DomaGanadaPhoto.dir != null ||
       BirdPhoto.dir != null ||
@@ -1094,6 +1109,7 @@ class _WorldPageState extends State<WorldPage> {
     _menu.dispose();
     _combat.dispose();
     _creatures.dispose();
+    _dungeons.dispose();
     _arenas.dispose();
     _villages.dispose();
     _colossus.dispose();
@@ -1230,6 +1246,7 @@ class _WorldPageState extends State<WorldPage> {
     _combat.hud; // peleas (`combate.md`), después de las criaturas
     _villages.hud; // aldeas y liga (`aldeas_y_liga.md`)
     _arenas.wantsE; // arenas junto a las aldeas, después de ellas
+    _dungeons.wantsE; // los templos (`mazmorras.md`), después de las peleas
     _colossus.walker; // la tortuga colosal (`colosales.md` §7)
     // Dónde se construye en la obra del lomo de un titán (§11.3).
     BuildState.carrierGuard = TitanDeck.guard;
@@ -2014,6 +2031,10 @@ class _WorldPageState extends State<WorldPage> {
     // bajarse (`carreras_tierra_agua.md` §3).
     if (_tracks.wantsE) {
       _tracks.interact();
+      return false;
+    }
+    if (_dungeons.wantsE) {
+      _dungeons.interact();
       return false;
     }
     if (_arenas.wantsE) {

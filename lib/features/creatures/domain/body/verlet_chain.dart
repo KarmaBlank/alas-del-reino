@@ -318,6 +318,18 @@ class VerletChain {
     _rootPrev[2] += dz;
   }
 
+  /// Corre el eslabón [i] en [by] (u); lo que sobra vuelve como velocidad.
+  void push(int i, Vector3 by) {
+    final k = i * 3;
+    pos[k] += by.x;
+    pos[k + 1] += by.y;
+    pos[k + 2] += by.z;
+    // Que quede corrido, no lanzado: la mitad pasa a velocidad en un paso.
+    prev[k] += by.x * 0.9;
+    prev[k + 1] += by.y * 0.9;
+    prev[k + 2] += by.z * 0.9;
+  }
+
   /// Mueve la raíz (eslabón 0) a [p]; su velocidad sale de la diferencia.
   void setRoot(double x, double y, double z) {
     pos[0] = x;

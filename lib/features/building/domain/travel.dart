@@ -31,6 +31,11 @@ abstract final class TravelRules {
     return math.acos(cos) * (ra + rb) / 2;
   }
 
+  /// Cristales para ir de [from] a [spot]: a un santuario, gratis; a una
+  /// fogata, lo que cueste el camino.
+  static int costTo(Vector3 from, TravelSpot spot) =>
+      spot.shrine ? 0 : cost(from, spot.position);
+
   /// Cristales para ir de [from] a [to]: uno por cada 10 000 u, mínimo 1.
   static int cost(Vector3 from, Vector3 to) =>
       math.max(1, (surfaceDistance(from, to) / perCrystal).ceil());

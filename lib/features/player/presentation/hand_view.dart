@@ -1274,7 +1274,7 @@ class HandView {
   // La vista adelanta la mano en los tajos (§18.24) para que la hoja
   // cruce la pantalla; el cuerpo no tiene ese brazo: al frente, a lo más
   // [bodyReachZ].
-  static const bodyReachZ = 0.1;
+  static const bodyReachZ = 0.2;
 
   /// Lo más que se aparta la mano del cuerpo a los lados o en alto.
   static const bodyReach = 0.1;
@@ -1287,6 +1287,13 @@ class HandView {
       );
 
   static (vm.Vector3, vm.Vector3) bladeInView(WeaponPose w) {
+    final (hand, tip) = bladeInEye(w, viewBlade);
+    return (hand..normalize(), tip..normalize());
+  }
+
+  /// La hoja de verdad (`golpes_reales.md` §3.1): el puño y la punta de un
+  /// arma de [length] u, en u desde el ojo (ejes de la cámara).
+  static (vm.Vector3, vm.Vector3) bladeInEye(WeaponPose w, double length) {
     final hand = vm.Vector3(
       holdX + w.x * depth,
       holdY + w.y * depth,
@@ -1294,8 +1301,7 @@ class HandView {
     );
     final dir = vm.Vector3(0, -1, 0)
       ..applyQuaternion(weaponArm(w) * _itemInFist);
-    final tip = hand + dir * viewBlade;
-    return (hand..normalize(), tip..normalize());
+    return (hand, hand + dir * length);
   }
 
   /// Cuánto le falta al codo (la manga, −Z del brazo) para quedar en su

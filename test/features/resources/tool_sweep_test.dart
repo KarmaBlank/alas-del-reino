@@ -6,6 +6,7 @@ import 'package:alas_del_reino/features/resources/domain/drop_fall.dart';
 import 'package:alas_del_reino/features/resources/domain/chopping.dart';
 import 'package:alas_del_reino/features/resources/domain/drop_magnet.dart';
 import 'package:alas_del_reino/features/resources/domain/resource_nodes.dart';
+import 'package:alas_del_reino/features/resources/domain/tree_chop.dart';
 import 'package:alas_del_reino/features/resources/domain/world_authority.dart';
 import 'package:alas_del_reino/features/resources/domain/world_changes.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -197,12 +198,12 @@ void main() {
     });
 
     test('la muesca curada empieza otra vez donde pegue el nuevo golpe', () {
-      final hs = HitState()..hit(0, 1, 0, height: 0.3);
+      final hs = TreeHits()..hit(0, 1, 0, height: 0.3);
       hs.hit(0, 1, 1, height: 0.22);
       expect(hs.height, 0.3);
       hs.hit(0, 1, 1 + ChopTuning.notchHeal + 1, height: 0.12);
       expect(hs.height, 0.12);
-      expect(HitState.fromJson(hs.toJson()).height, 0.12);
+      expect(TreeHits.fromJson(hs.toJson()).height, 0.12);
     });
 
     /// Tala [tree] pegando siempre a [y]; devuelve el mundo.
@@ -230,7 +231,7 @@ void main() {
           closeTo(0.08, 1e-4));
     });
 
-    test('pegar claramente en otro lado abre una muesca nueva ahí', () {
+    test('pegar claramente a otra altura abre otra grieta y la primera sigue', () {
       final w = WorldChanges();
       final a = WorldAuthority(w);
       final need = ChopTuning.hitsToFell(0.1);
@@ -247,17 +248,17 @@ void main() {
         play(0.1);
       }
       expect(w.hits[tree.id]!.height, closeTo(0.1, 1e-9));
-      // …un golpe arriba (lejos) empieza de cero ahí, no lo voltea.
+      // …un golpe arriba (lejos) abre otra ahí, no lo voltea.
       play(0.1 + ChopTuning.newNotchGap + 0.1);
       expect(w.felled, isEmpty);
       final h = w.hits[tree.id]!;
       expect(h.height, closeTo(0.32, 1e-9));
       expect(h.damage, 1);
-      // Y se termina en la muesca nueva.
-      for (var i = 0; i < need - 1; i++) {
-        play(0.3);
-      }
-      expect(w.felled[tree.id]!.cutHeight, closeTo(0.32, 1e-9));
+      expect(h.cuts, hasLength(2));
+      expect(h.cuts.first.damage, need - 1);
+      // La de abajo no se borró: un golpe más ahí y cae.
+      play(0.1);
+      expect(w.felled[tree.id]!.cutHeight, closeTo(0.1, 1e-9));
     });
 
     test('mirando desde los ojos: arriba pega alto, abajo al pie', () {

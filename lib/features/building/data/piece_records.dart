@@ -359,13 +359,27 @@ abstract final class PieceRecords {
       obstacle(c, vertical ? f.up : x, radius, half);
     }
 
+    // Las escaleras, por lugar: entre dos pegadas no hay baranda (una
+    // escalinata ancha atrapaba al que subía por la junta).
+    String spot(double x, double z, double h) =>
+        '${(x * 20).round()} ${(z * 20).round()} ${(h * 20).round()}';
+    final stairs = {
+      for (final p in pieces)
+        if (p.def.walk == WalkShape.stair) spot(p.x, p.z, p.h),
+    };
     for (final p in pieces) {
       final d = p.def;
       // Las escaleras chocan por el costado y por detrás, bajo la rampa
       // (§7.1). Los pisos altos y techos, por abajo, los cuida
       // `WalkSurfaces.headroom` (unas varas aquí empujaban de costado a
       // las monturas que pasaban por debajo).
-      if (d.walk == WalkShape.stair) _stairSides(out, f, p);
+      if (d.walk == WalkShape.stair) {
+        const c = BaseRules.cell;
+        final x = math.cos(p.yaw), z = math.sin(p.yaw);
+        bool open(double s) =>
+            !stairs.contains(spot(p.x + x * s * c, p.z + z * s * c, p.h));
+        _stairSides(out, f, p, left: open(-1), right: open(1));
+      }
       if (!d.solid) continue;
       k = d.scale;
       final from = out.length;
@@ -663,13 +677,19 @@ abstract final class PieceRecords {
   /// u por fuera del borde: las patas de una montura más ancha que la
   /// escalera (radio 0,36) no las tocan al subir (§7.3); el que viene de
   /// costado por el suelo, sí, y no se resbala hasta el pie de la rampa.
-  static void _stairSides(List<double> out, BaseFrame f, PieceRecord p) {
+  static void _stairSides(
+    List<double> out,
+    BaseFrame f,
+    PieceRecord p, {
+    bool left = true,
+    bool right = true,
+  }) {
     const half = BaseRules.cell / 2, r = 0.06, c = BaseRules.cell;
     const level = BaseRules.wallHeight;
     // Donde la rampa (`WalkSurfaces`) pasa de un escalón (0,22) menos 0,05.
     const from = (0.17 - 0.01) / level * c - half;
     const end = half - r, rim = half + 0.075;
-    for (final side in [-1.0, 1.0]) {
+    for (final side in [if (left) -1.0, if (right) 1.0]) {
       final x = side * rim;
       for (final y in [0.02, 0.2]) {
         _segment(out, f, p, x, from, x, end, y, r);

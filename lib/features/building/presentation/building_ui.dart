@@ -498,13 +498,14 @@ class _TravelPanel extends StatelessWidget {
                             '${spot.name}  ·  ${(c.distanceTo(spot) / 1000).toStringAsFixed(1)} km',
                             style: UiText.body(k)),
                       ),
-                      Text('$cost',
+                      Text(cost == 0 ? 'gratis' : '$cost ',
                           style: UiText.body(k,
                                   color: have >= cost
                                       ? UiColors.ink
                                       : UiColors.ember)
                               .copyWith(fontWeight: FontWeight.w700)),
-                      ItemIcon(TravelRules.crystal, size: 20 * k),
+                      if (cost > 0)
+                        ItemIcon(TravelRules.crystal, size: 20 * k),
                     ]),
                   ),
                 ),

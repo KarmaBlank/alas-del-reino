@@ -91,3 +91,20 @@ abstract final class HomeShrine {
     return best;
   }
 }
+
+/// Los santuarios del planeta (`santuarios_y_mazmorras.md` §2.1). Salen del
+/// terreno de la semilla y no del que se pisa: así cavar, regar o construir
+/// al lado no mueve un santuario, y todos los ven en el mismo lugar.
+ShrineField shrineFieldOf(TerrainSampler s) => ShrineField(
+      seed: s.config.seed,
+      seaRadius: s.config.radius,
+      surfaceRadius: (d) => s.surfaceRadius(d.x, d.y, d.z),
+      seabed: (d) =>
+          s.config.radius + s.elevation(d.x, d.y, d.z) * s.config.maxElevation,
+      drowned: (d) {
+        final lake = s.lakeLevel(d.x, d.y, d.z);
+        return lake != null &&
+            s.surfaceRadius(d.x, d.y, d.z) < s.config.radius + lake + 0.3;
+      },
+      homeSpot: HomeShrine.of(s),
+    );

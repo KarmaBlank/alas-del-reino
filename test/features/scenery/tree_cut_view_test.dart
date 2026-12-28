@@ -46,9 +46,8 @@ void main() {
             p.lod0, vm.Matrix3.identity(), vm.Matrix3.identity());
         double? bad, good;
         for (final y in [0.02, 0.05, 0.1, 0.12, 0.15, 0.2, 0.3]) {
-          final b = TreeCutter.bite(
-              TreeCutter.split(m, y, p.trunkRadius).band, y, p.trunkRadius,
-              side);
+          final b = TreeTrunk(TreeCutter.split(m, y, p.trunkRadius).band)
+              .bite(y, p.trunkRadius, side, 0.3);
           if (b == null) {
             bad ??= y;
           } else {
@@ -109,19 +108,13 @@ void main() {
             final r = p.trunkRadius * sc;
             for (final y in [0.02, 0.05, 0.1, 0.12, 0.15, 0.2, 0.3]) {
               total++;
-              final s = TreeCutter.split(m, y, r);
-              final b = TreeCutter.bite(
-                  s.band, y, r, vm.Vector3(1, 0, 0.3)..normalize());
+              final t = TreeTrunk(TreeCutter.split(m, y, r).band);
+              final b = t.bite(y, r, vm.Vector3(1, 0, 0.3)..normalize(), 1);
               if (b == null) {
                 fails++;
                 continue;
               }
-              final n = TreeNotch(
-                  center: b.center,
-                  side: b.side,
-                  radius: b.radius,
-                  depth: 0.85 * b.radius);
-              final f = TreeCutter.fell(TreeCutter.notch(s.band, n), n);
+              final f = t.fell([b], y);
               expect(f.stump.isEmpty || f.wood.isEmpty, isFalse,
                   reason: '${k.name} $seed v$v y$y');
             }
@@ -153,11 +146,11 @@ void main() {
             final r = p.trunkRadius * sc;
             for (var i = 1; i <= 10; i++) {
               final y = ChopTuning.cutAt(0.05 * i, p.height * sc);
-              final s = TreeCutter.split(m, y, r);
+              final t = TreeTrunk(TreeCutter.split(m, y, r).band);
               for (var a = 0; a < 4; a++) {
                 totals[k] = (totals[k] ?? 0) + 1;
-                final b = TreeCutter.bite(s.band, y, r,
-                    vm.Vector3(math.cos(a * 1.6), 0, math.sin(a * 1.6)));
+                final b = t.bite(y, r,
+                    vm.Vector3(math.cos(a * 1.6), 0, math.sin(a * 1.6)), 0.5);
                 if (b == null) fails[k] = (fails[k] ?? 0) + 1;
               }
             }
@@ -198,8 +191,7 @@ void main() {
     );
     for (final d in [0.25, 0.5, 0.75]) {
       expect(
-          view.notch(id,
-              sideWorld: side, heightWorld: y, depth01: d, radiusWorld: r),
+          view.notch(id, [(side: side, height: y, depth: d)], radiusWorld: r),
           isTrue,
           reason: 'golpe a ${d * 4}/4: la copia muerde (sin cubitos)');
       await settle(view);
@@ -219,8 +211,8 @@ void main() {
     final (:view, :live) = make();
     final rev = view.revision;
     // Primer golpe: el reparto va al isolate.
-    view.notch(id,
-        sideWorld: side, heightWorld: bad, depth01: 0.3, radiusWorld: radius);
+    view.notch(id, [(side: side, height: bad, depth: 0.3)],
+        radiusWorld: radius);
     await settle(view);
     expect(view.ids, isNot(contains(id)), reason: 'la copia se soltó');
     expect(view.hides(id), isFalse,
@@ -231,10 +223,7 @@ void main() {
 
     // Más golpes a la misma altura: ni copia ni reparto nuevo.
     expect(
-        view.notch(id,
-            sideWorld: side,
-            heightWorld: bad,
-            depth01: 0.8,
+        view.notch(id, [(side: side, height: bad, depth: 0.8)],
             radiusWorld: radius),
         isFalse);
     expect(view.ids, isEmpty);
@@ -269,10 +258,7 @@ void main() {
       () async {
     final (:view, :live) = make();
     expect(
-        view.notch(id,
-            sideWorld: side,
-            heightWorld: good,
-            depth01: 0.3,
+        view.notch(id, [(side: side, height: good, depth: 0.3)],
             radiusWorld: radius),
         isTrue);
     await settle(view);

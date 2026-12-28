@@ -107,7 +107,36 @@ class FolkHouse {
     this.otherDoors = const [],
     this.approach = const [],
     this.grand,
+    this.apron = 1,
+    this.below = 2,
   });
+
+  /// Una sala de un templo (`mazmorras.md` §1): se pisa, choca y tapa la
+  /// lluvia como una casa, sin puerta de hoja, lecho ni dueño. [apron]: lo
+  /// que sale su escalinata; [below]: lo que baja del piso.
+  const FolkHouse.hall({
+    required this.width,
+    required this.depth,
+    required this.wallTop,
+    this.apron = 0,
+    this.below = 2,
+  })  : style = FolkStyle.stone,
+        floors = 1,
+        door = -1,
+        otherDoors = const [],
+        approach = const [],
+        grand = 'templo',
+        bed = (x: 0, z: 0, h: 0, yaw: 0),
+        stand = (x: 0, z: 0, h: 0),
+        threshold = (x: 0, z: 0, h: 0),
+        outside = (x: 0, z: 0, h: 0);
+
+  /// Lo que se sale de la huella por el frente y el fondo, y lo que se pisa
+  /// por debajo del piso (u).
+  final double apron, below;
+
+  /// Una sala sin puerta de hoja ni lecho ([FolkHouse.hall]).
+  bool get bare => door < 0;
 
   final FolkStyle style;
 

@@ -1230,6 +1230,9 @@ class FlightPhysics {
     s.bank += (input.turn * t.bankMax - s.bank) * _ease(4, dt);
   }
 
+  /// Con qué rapidez resbala de un borde quien quedó apoyado en él (u/s).
+  static const lipSlide = 0.8;
+
   /// Mueve al que cae o planea, choca y aterriza.
   void _fallMove(FlightState s, FlightInput input, double dt) {
     final t = tuning;
@@ -1245,7 +1248,21 @@ class FlightPhysics {
     final push = world.obstaclePush(s.position, t.bodyRadius);
     if (push != null) {
       s.position = s.position + push;
-      if (push.normalized().dot(up) > 0.6) s.climb = math.max(s.climb, 0);
+      final top = push.normalized().dot(up);
+      if (top > 0.6) s.climb = math.max(s.climb, 0);
+      // En el labio de un borde no se queda colgado: resbala hacia afuera
+      // y deja de empujar contra él (`mazmorras.md` §2.3).
+      if (t.footMomentum && !s.gliding && top < 0.95) {
+        final side = push - up * push.dot(up);
+        if (side.length2 > 1e-12 && (top > 0.6 || s.climb < -0.5)) {
+          side.normalize();
+          if (top > 0.6) s.position.addScaled(side, lipSlide * dt);
+          final against = -s.forward.dot(side);
+          if (against > 0) {
+            s.speed *= math.exp(-12 * against * against * dt);
+          }
+        }
+      }
     }
 
     // De clavado al agua (`water.md` §6): entra con toda la velocidad.

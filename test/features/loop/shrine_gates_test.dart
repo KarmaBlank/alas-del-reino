@@ -18,16 +18,6 @@ double _hills(Vector3 d) =>
 double _rough(Vector3 d) =>
     _sea + 60 + 45 * math.sin(d.x * 900) * math.cos(d.z * 850);
 
-/// Puntos del anillo de [g].
-Iterable<Vector3> _ring(ShrineGate g) sync* {
-  final a = g.axis.cross(Vector3(0.31, 0.77, 0.56))..normalize();
-  final b = g.axis.cross(a)..normalize();
-  for (var i = 0; i < 24; i++) {
-    final t = i / 24 * 2 * math.pi;
-    yield g.center + (a * math.cos(t) + b * math.sin(t)) * g.radius;
-  }
-}
-
 void main() {
   test('ShrineFrame coincide con la matriz del motor (no con rotated)', () {
     final rng = math.Random(3);
@@ -76,118 +66,64 @@ void main() {
     });
   });
 
-  group('Santuarios (coop_loop.md §4.1)', () {
+  group('Santuarios: llegar y ya (santuarios_y_mazmorras.md §2.1)', () {
     final home = Vector3(0.2, 1, 0.1)..normalize();
-    final hills = ShrineField(
-      seed: 7,
-      seaRadius: _sea,
-      surfaceRadius: _hills,
-      home: home,
-    );
-    final rough = ShrineField(
-      seed: 7,
-      seaRadius: _sea,
-      surfaceRadius: _rough,
-      home: home,
-    );
+    ShrineField make(double Function(Vector3) g) =>
+        ShrineField(seed: 7, seaRadius: _sea, surfaceRadius: g);
+    final hills = make(_hills), rough = make(_rough);
     final all = [
       ...hills.near(home * _sea, 9000),
       ...rough.near(home * _sea, 9000),
     ];
-    double Function(Vector3) groundOf(Shrine s) =>
-        hills.near(s.position, 1).any((t) => t.id == s.id) ? _hills : _rough;
 
-    test('siempre 3, y ninguno se mete en el suelo', () {
+    test('hay de sobra, sobre el suelo y de varias clases', () {
       expect(all.length, greaterThan(20));
-      for (final s in all) {
-        final ground = groundOf(s);
-        expect(s.gates.length, 3);
-        for (final g in s.gates) {
-          final sink = s.kind == ShrineKind.tierra
-              ? ShrineField.gateSink + 0.1
-              : -1.0; // los de vuelo: al menos 1 u sobre el suelo
-          for (final p in _ring(g)) {
-            final top = ground(p.normalized());
-            expect(
-              p.length,
-              greaterThan(top - sink),
-              reason: '${s.kind} ${s.id}',
-            );
-          }
-        }
+      expect({for (final s in all) s.kind}.length, greaterThan(1));
+      for (final s in hills.near(home * _sea, 9000)) {
+        expect(s.position.length, closeTo(_hills(s.position.normalized()), 1));
       }
     });
 
-    test('cerca del inicio son de tierra; hay de las dos clases', () {
-      final near = hills.near(home * _sea, 2000);
-      expect(near, isNotEmpty);
-      for (final s in near) {
-        expect(s.kind, ShrineKind.tierra);
-      }
-      final kinds = {for (final s in hills.near(home * _sea, 9000)) s.kind};
-      expect(kinds, {ShrineKind.vuelo, ShrineKind.tierra});
-    });
-
-    test('a pie: dar la vuelta corriendo pasa las 3 puertas a tiempo', () {
-      for (final s in all.where((s) => s.kind == ShrineKind.tierra)) {
-        final ground = groundOf(s);
+    test('las cimas son lo más alto de alrededor', () {
+      final tops = all.where((s) => s.kind == ShrineKind.cima);
+      expect(tops, isNotEmpty);
+      for (final s in tops) {
+        final g = hills.near(s.position, 1).isNotEmpty ? _hills : _rough;
         final up = s.position.normalized();
-        final c0 = s.gates[0].ground! - s.position;
-        final x = (c0 - up * c0.dot(up))..normalize();
-        final y = up.cross(x)..normalize();
-        final lit = LanternRules(3, window: s.window);
-        const speed = 4.2, dt = 1 / 60.0;
-        var t = 0.0;
-        Vector3? last;
-        var awake = false;
-        // Arranca justo antes de la primera puerta y da una vuelta.
-        for (var a = -0.1; a < 2 * math.pi && !awake; t += dt) {
-          a += speed * dt / ShrineField.groundRing;
-          final flat =
-              (x * math.cos(a) + y * math.sin(a)) * ShrineField.groundRing;
-          final d = (s.position + flat).normalized();
-          final p = d * (ground(d) + 0.15);
-          if (last != null) {
-            for (var i = 0; i < 3; i++) {
-              if (s.gates[i].crossed(last, p, slack: s.slack)) {
-                awake = lit.light(i, t) || awake;
-              }
-            }
-          }
-          last = p;
+        final a = up.cross(Vector3(0.3, 1, 0.2)).normalized();
+        final b = up.cross(a);
+        var lower = 0;
+        for (var k = 0; k < 16; k++) {
+          final t = k / 16 * 2 * math.pi;
+          final d = (s.position + (a * math.cos(t) + b * math.sin(t)) * 140)
+              .normalized();
+          if (g(d) < s.position.length) lower++;
         }
-        expect(awake, isTrue, reason: 'santuario ${s.id}');
-        expect(t, lessThan(s.window));
+        expect(lower, greaterThanOrEqualTo(12), reason: '${s.id}');
       }
     });
 
-    test('volando por el centro de cada aro cuenta', () {
-      for (final s in all.where((s) => s.kind == ShrineKind.vuelo)) {
-        for (final g in s.gates) {
-          final a = g.center - g.axis * 3, b = g.center + g.axis * 3;
-          expect(g.crossed(a, b, slack: s.slack), isTrue);
-          // Pasando por arriba, no.
-          final over = g.center.normalized() * (g.radius + 3);
-          expect(g.crossed(a + over, b + over, slack: s.slack), isFalse);
-        }
-        expect(s.window, 8);
-      }
+    test('llegar despierta: a pie, volando rápido y no de lejos', () {
+      final s = all.firstWhere((s) => s.kind != ShrineKind.agua);
+      final up = s.position.normalized();
+      final a = up.cross(Vector3(1, 0, 0)).normalized();
+      Vector3 at(double x, [double h = 0.3]) => s.position + a * x + up * h;
+      expect(s.reached(at(8), at(7), _sea), isFalse);
+      expect(s.reached(at(6), at(5.2), _sea), isTrue);
+      // Quieto encima.
+      expect(s.reached(at(0, 1), at(0, 1), _sea), isTrue);
+      // En un cuadro lento pasa de largo: cuenta igual.
+      expect(s.reached(at(-20), at(20), _sea), isTrue);
+      expect(s.reached(at(-20, 12), at(20, 12), _sea), isFalse);
     });
 
     test('misma semilla, mismos santuarios', () {
-      final again = ShrineField(
-        seed: 7,
-        seaRadius: _sea,
-        surfaceRadius: _hills,
-        home: home,
-      );
+      final again = make(_hills);
       for (final s in hills.near(home * _sea, 6000)) {
         final t = again.near(s.position, 1).single;
         expect(t.id, s.id);
         expect(t.kind, s.kind);
-        for (var i = 0; i < 3; i++) {
-          expect(t.gates[i].center, s.gates[i].center);
-        }
+        expect(t.position, s.position);
       }
     });
   });
@@ -196,9 +132,8 @@ void main() {
     final up = Vector3(0.3, 0.8, 0.5)..normalize();
     final s = Shrine(
       id: 1,
-      kind: ShrineKind.tierra,
+      kind: ShrineKind.llano,
       position: up * (_sea + 20),
-      gates: [],
     );
     final (a, b) = (
       up.cross(Vector3(1, 0, 0)).normalized(),
@@ -249,7 +184,6 @@ void main() {
       seaRadius: _sea,
       surfaceRadius: surface,
       seabed: bed,
-      home: home,
     );
     final water = field
         .near(home * _sea, 7000)
@@ -273,7 +207,6 @@ void main() {
         seed: 3,
         seaRadius: _sea,
         surfaceRadius: surface,
-        home: home,
       );
       expect(
         dry.near(home * _sea, 7000).where((s) => s.kind == ShrineKind.agua),
@@ -281,48 +214,15 @@ void main() {
       );
     });
 
-    test('los aros asoman del agua y el fondo queda debajo', () {
+    test('se llega nadando por arriba o buceando, no volando alto', () {
       for (final s in water) {
-        expect(s.gates.length, 3);
-        for (final g in s.gates) {
-          final up = g.center.normalized();
-          expect((g.center + up * g.radius).length, greaterThan(_sea + 1));
-          for (final p in _ring(g)) {
-            expect(p.length, greaterThan(bed(p.normalized()) + 0.9));
-          }
-        }
-        expect(s.window, 32);
-      }
-    });
-
-    test('nadando por arriba o buceando por abajo pasa a tiempo', () {
-      for (final depth in [0.1, 2.6]) {
-        for (final s in water) {
-          final up = s.position.normalized();
-          final c0 = s.gates[0].center - up * _sea;
-          final x = (c0 - up * c0.dot(up))..normalize();
-          final y = up.cross(x)..normalize();
-          final lit = LanternRules(3, window: s.window);
-          const speed = 4.2 * 0.55, dt = 1 / 30.0;
-          var t = 0.0, awake = false;
-          Vector3? last;
-          for (var a = -0.1; a < 2 * math.pi && !awake; t += dt) {
-            a += speed * dt / ShrineField.waterRing;
-            final flat =
-                (x * math.cos(a) + y * math.sin(a)) * ShrineField.waterRing;
-            final p = (up * _sea + flat).normalized() * (_sea - depth);
-            if (last != null) {
-              for (var i = 0; i < 3; i++) {
-                if (s.gates[i].crossed(last, p, slack: s.slack)) {
-                  awake = lit.light(i, t) || awake;
-                }
-              }
-            }
-            last = p;
-          }
-          expect(awake, isTrue, reason: 'hondo $depth, santuario ${s.id}');
-          expect(t, lessThan(s.window));
-        }
+        final up = s.position.normalized();
+        final a = up.cross(Vector3(1, 0, 0)).normalized();
+        bool pass(double h) => s.reached(up * (_sea + h) - a * 9,
+            up * (_sea + h) + a * 9, _sea);
+        expect(pass(-0.1), isTrue);
+        expect(pass(-4), isTrue);
+        expect(pass(20), isFalse);
       }
     });
   });

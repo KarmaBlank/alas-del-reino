@@ -81,7 +81,7 @@ void main() {
       closest = closest < w.pos.distanceTo(me) ? closest : w.pos.distanceTo(me);
       if (w.state == BrainState.recover) kinds.add(w.lastMove.kind);
     }
-    expect(closest, greaterThanOrEqualTo(w.touchGap - 0.05));
+    expect(closest, greaterThanOrEqualTo(w.playerTouchGap - 0.05));
     expect(closest, lessThanOrEqualTo(w.contactReach));
     expect(kinds, containsAll([WildMoveKind.bite, WildMoveKind.sweep, WildMoveKind.lunge]));
   });

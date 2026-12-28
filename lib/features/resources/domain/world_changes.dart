@@ -7,6 +7,7 @@ import 'chopping.dart';
 import 'falling_log.dart';
 import 'planted_trees.dart';
 import 'resource_nodes.dart';
+import 'tree_chop.dart';
 
 /// Un árbol derribado: lo que queda (tocón) y lo que hace falta para el
 /// rebrote (§5.6).
@@ -55,6 +56,7 @@ class LogRecord {
     this.settled = false,
     this.fall,
     this.touched = 0,
+    this.bites = const [],
     HitState? hits,
   }) : hits = hits ?? HitState();
 
@@ -68,6 +70,10 @@ class LogRecord {
 
   /// Hacia dónde cae (solo el tronco entero recién derribado, de pie).
   final Vector3? fall;
+
+  /// Las mordidas con que cayó, con la del último golpe (para partir la
+  /// malla del árbol). No se guardan: solo sirven mientras cae.
+  final List<ChopBite> bites;
   final HitState hits;
 
   /// La última vez que alguien lo tocó (nació, un hachazo, un empujón):
@@ -106,7 +112,7 @@ class PlacedRecord {
 /// ([WorldAuthority]) y los demás los aplican con [apply] en el orden en
 /// que llegan.
 class WorldChanges implements NodeStateView {
-  final Map<int, HitState> hits = {};
+  final Map<int, TreeHits> hits = {};
   final Map<int, double> taken = {};
   /// Cuándo se sacudió cada arbusto (§5.7): sus bayas y sus ramas vuelven
   /// a [ChopTuning.smallRegrow] de esa hora. Se guarda con la clave
@@ -290,11 +296,11 @@ class WorldChanges implements NodeStateView {
     switch (c['k']) {
       case 'golpe':
         final n = _int(c['n']);
-        (hits[n] ??= HitState()).hit(_d(c['a']), _d(c['d']), now,
+        (hits[n] ??= TreeHits()).hit(_d(c['a']), _d(c['d']), now,
             height: (c['y'] as num?)?.toDouble());
       case 'caida':
         final n = _int(c['n']);
-        hits.remove(n);
+        final chopped = hits.remove(n);
         felled[n] = Felled(
           time: now,
           base: _v(c['b']),
@@ -315,6 +321,9 @@ class WorldChanges implements NodeStateView {
           short: false,
           fall: _v(c['fd']),
           touched: now,
+          bites: chopped?.bites(ChopTuning.hitsToFell(_d(c['r'])),
+                  felled[n]!.cutHeight) ??
+              const [],
         );
         _bump(l);
       case 'quemado':
@@ -558,7 +567,7 @@ class WorldChanges implements NodeStateView {
     nextId = math.max(1, _int(m['next']));
     for (final e in ((m['golpes'] as Map?) ?? const {}).entries) {
       hits[int.parse(e.key as String)] =
-          HitState.fromJson((e.value as Map).cast());
+          TreeHits.fromJson((e.value as Map).cast());
     }
     for (final e in ((m['picadas'] as Map?) ?? const {}).entries) {
       chipped[int.parse(e.key as String)] =

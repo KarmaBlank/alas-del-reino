@@ -53,8 +53,8 @@ class TreeCutView {
 
   final Map<int, _Cut> _cuts = {};
 
-  /// Árboles cuyo fuste no se pudo morder a esa altura ([TreeCutter.bite]
-  /// da null, ~1 de cada 5 golpes de pino a 0,1–0,15 u): se sueltan y no
+  /// Árboles cuyo tronco no se pudo morder a esa altura ([TreeTrunk.bite]
+  /// da null: ahí no hay tronco): se sueltan y no
   /// se vuelven a repartir con cada golpe a la misma altura.
   final Map<int, double> _noBite = {};
 
@@ -78,16 +78,14 @@ class TreeCutView {
     return c != null && c.felled && (c.below != null || c.stumpCut != null);
   }
 
-  /// Muesca de [depth01] (0..1 de los golpes) en el árbol [id], del lado
-  /// [sideWorld] (horizontal, unitario), a [heightWorld] sobre su pie, con
-  /// un tronco de [radiusWorld]. False si no hay copia (lejos, no
-  /// cargado): entonces no se ve muesca. El primer golpe reparte el árbol
-  /// en un isolate: la muesca se ve uno o dos cuadros después.
-  bool notch(int id,
-      {required vm.Vector3 sideWorld,
-      required double heightWorld,
-      required double depth01,
-      required double radiusWorld}) {
+  /// Talla en el árbol [id] las mordidas [bites] (`golpes_reales.md` §2),
+  /// todas las que lleva, en un tronco de [radiusWorld]. La última es la
+  /// del último golpe. False si no hay copia (lejos, no cargado): entonces
+  /// no se ven. El primer golpe reparte el árbol en un isolate: la grieta
+  /// se ve uno o dos cuadros después.
+  bool notch(int id, List<CutBite> bites, {required double radiusWorld}) {
+    if (bites.isEmpty) return false;
+    final heightWorld = bites.last.height;
     var c = _cuts[id];
     if (c != null && c.felled) return true;
     if (c == null) {
@@ -111,18 +109,15 @@ class TreeCutView {
         if (_cuts[id] != cut || cut.split != null) return;
         _adopt(cut, s);
         final w = cut.want;
-        if (w != null && cut.notched == null) _giveUp(id, w.height);
+        if (w != null && cut.notches == null) {
+          _giveUp(id, w.bites.last.height);
+        }
       });
     }
-    c.want = (
-      side: sideWorld.clone(),
-      height: heightWorld,
-      depth: depth01,
-      radius: radiusWorld,
-    );
+    c.want = (bites: bites, radius: radiusWorld);
     if (c.split == null) return true;
     if (_applyNotch(c)) return true;
-    if (c.notched == null) _giveUp(id, heightWorld);
+    if (c.notches == null) _giveUp(id, heightWorld);
     return false;
   }
 
@@ -142,6 +137,7 @@ class TreeCutView {
     c
       ..mesh = s.mesh
       ..split = s.split
+      ..trunk = s.trunk
       ..leafCenter = s.leafCenter
       ..leafRadius = s.leafRadius
       ..below = _piece(s.split.below, c.record, 'tala-abajo')
@@ -156,52 +152,53 @@ class TreeCutView {
 
   bool _applyNotch(_Cut c) {
     final w = c.want!;
-    var s = c.split!;
-    // Otro golpe muy lejos de la franja: se reparte de nuevo (raro).
-    if (!s.covers(w.height, w.radius)) {
+    // Fuera de la franja (raro: cubre todo lo que alcanza el hacha): se
+    // reparte de nuevo.
+    var y0 = double.infinity, y1 = -double.infinity;
+    for (final b in w.bites) {
+      y0 = math.min(y0, b.height);
+      y1 = math.max(y1, b.height);
+    }
+    final s = c.split!;
+    if (!s.covers(y0) || !s.covers(y1)) {
       for (final p in [c.below, c.aboveWood, c.leaves]) {
         p?.dispose(root);
       }
-      _adopt(c, _splitUpright(c.mesh!, w.height, w.radius));
+      _adopt(
+          c,
+          _splitUpright(
+              c.mesh!, math.min(y0, s.y), math.max(y1, s.top), w.radius));
       return c.band != null;
     }
-    final local = vm.Vector3(w.side.dot(c.x), 0, w.side.dot(c.z));
-    if (local.length2 < 1e-8) return false;
-    local.normalize();
-    // Solo se rehace con un golpe nuevo (cambió la hondura o el lado).
-    final key = (w.depth * 1000).round() * 4000 +
-        ((local.x + 1) * 999).round();
-    if (c.notchKey == key && c.band != null) return true;
-    // El fuste de verdad y el lado entre dos raíces (`recursos.md` §5.11),
-    // mirando solo la franja (da lo mismo que el árbol entero: test).
-    s = c.split!;
-    final bite = TreeCutter.bite(s.band, w.height, w.radius, local);
-    if (bite == null) return false;
-    final r = bite.radius;
-    final n = TreeNotch(
-      center: bite.center,
-      side: bite.side,
-      radius: r,
-      // Siempre se ve (aun con el primer golpe) y nunca corta del todo.
-      depth: (0.18 + 0.67 * w.depth.clamp(0.0, 1.0)) * r,
-    );
+    // Solo se rehace con un golpe nuevo.
+    if (c.band != null && listEquals(c.carved, w.bites)) return true;
+    final notches = <TreeNotch>[];
+    for (final b in w.bites) {
+      final local = vm.Vector3(b.side.dot(c.x), 0, b.side.dot(c.z));
+      if (local.length2 < 1e-8) continue;
+      final n =
+          c.trunk!.bite(b.height, w.radius, local.normalized(), b.depth);
+      if (n != null) notches.add(n);
+    }
+    if (notches.isEmpty) return false;
     c
-      ..notch = n
-      ..notchKey = key
-      ..notched = TreeCutter.notch(s.band, n);
+      ..carved = w.bites
+      ..notches = notches;
     c.band?.dispose(root);
-    c.band = _piece(c.notched!, c.record, 'tala-franja');
+    c.band = _piece(c.trunk!.carve(notches), c.record, 'tala-franja');
     return true;
   }
 
-  /// El último golpe: el árbol muescado se parte en tocón y lo de arriba
-  /// (si no tenía muesca a la vista, se le hace una honda del lado
-  /// [sideWorld]). False si no hay copia. Solo se corta la franja; las
-  /// piezas quietas pasan a moverse sin rehacerse.
+  /// El último golpe: el árbol se parte por [cutPoint] en tocón y lo de
+  /// arriba, con las mordidas [bites] (la del último golpe incluida). Sin
+  /// ninguna, se le hace una honda del lado [sideWorld]. False si no hay
+  /// copia. Solo se corta la franja; las piezas quietas pasan a moverse sin
+  /// rehacerse.
   bool fell(int id,
       {required vm.Vector3 sideWorld,
       required vm.Vector3 cutPoint,
-      required double radiusWorld}) {
+      required double radiusWorld,
+      List<CutBite> bites = const []}) {
     final c0 = _cuts[id];
     if (c0 != null && c0.felled) return true;
     final r = c0?.record ?? _recordOf(id);
@@ -209,15 +206,10 @@ class TreeCutView {
     final origin = vm.Vector3(r[12], r[13], r[14]);
     final up = vm.Vector3(r[4], r[5], r[6]).normalized();
     final height = (cutPoint - origin).dot(up);
-    if (c0 == null || c0.notch == null) {
-      if (!notch(id,
-          sideWorld: sideWorld,
-          heightWorld: height,
-          depth01: 1,
-          radiusWorld: radiusWorld)) {
-        return false;
-      }
-    }
+    final last = bites.isNotEmpty
+        ? bites
+        : c0?.want?.bites ?? [(side: sideWorld, height: height, depth: 1.0)];
+    if (!notch(id, last, radiusWorld: radiusWorld)) return false;
     final c = _cuts[id]!;
     // Talado de un golpe, antes de que llegue el reparto: se hace aquí.
     if (c.split == null) {
@@ -227,13 +219,16 @@ class TreeCutView {
         return false;
       }
       _adopt(c, _splitUpright(
-          TreeCutter.uprightTree(src, c.linear, c.basis), height, radiusWorld));
+          TreeCutter.uprightTree(src, c.linear, c.basis),
+          math.min(height, _axeLow),
+          math.max(height, _axeHigh),
+          radiusWorld));
     }
-    if (c.notched == null) {
+    if (c.notches == null) {
       _giveUp(id, height);
       return false;
     }
-    final parts = TreeCutter.fell(c.notched!, c.notch!);
+    final parts = c.trunk!.fell(c.notches!, height);
     c.band?.dispose(root);
     c
       ..band = null
@@ -317,10 +312,10 @@ class TreeCutView {
     return (center: pose.transformed3(c.leafCenter), radius: c.leafRadius);
   }
 
-  /// Hacia dónde mira la muesca del árbol [id] (en el mundo), o null.
+  /// Hacia dónde mira la última mordida del árbol [id] (en el mundo), o null.
   vm.Vector3? notchSide(int id) {
     final c = _cuts[id];
-    final n = c?.notch;
+    final n = c?.notches?.last;
     if (c == null || n == null) return null;
     return (c.x * n.side.x + c.z * n.side.z)..normalize();
   }
@@ -381,11 +376,17 @@ class TreeCutView {
   }
 }
 
+/// Una mordida pedida: de qué lado del eje entró el filo (en el mundo,
+/// horizontal, unitario), a qué altura sobre el pie y con qué hondura
+/// (0..1).
+typedef CutBite = ({vm.Vector3 side, double height, double depth});
+
 /// Lo que arma el isolate del primer golpe: la malla en el marco derecho,
-/// su reparto y el centro y radio medio de las hojas.
+/// su reparto, la franja lista para cortarla y el centro y radio medio de las hojas.
 typedef _Split = ({
   MeshArrays mesh,
   TreeSplit split,
+  TreeTrunk trunk,
   vm.Vector3 leafCenter,
   double leafRadius,
 });
@@ -398,11 +399,19 @@ _Split _splitTree(
           double y,
           double radius,
         }) job) =>
-    _splitUpright(TreeCutter.uprightTree(job.variant, job.linear, job.basis),
-        job.y, job.radius);
+    _splitUpright(
+        TreeCutter.uprightTree(job.variant, job.linear, job.basis),
+        math.min(job.y, _axeLow),
+        math.max(job.y, _axeHigh),
+        job.radius);
 
-_Split _splitUpright(MeshArrays mesh, double y, double radius) {
-  final split = TreeCutter.split(mesh, y, radius);
+/// Entre qué alturas (u sobre el pie) corta el hacha (`ChopTuning.cutMin` y
+/// `cutMax`): la franja las cubre todas de una vez, para que abrir otra
+/// grieta no reparta el árbol de nuevo.
+const _axeLow = 0.05, _axeHigh = 0.5;
+
+_Split _splitUpright(MeshArrays mesh, double y, double top, double radius) {
+  final split = TreeCutter.split(mesh, y, radius, top: top);
   final l = split.leaves;
   final center = vm.Vector3.zero();
   for (var i = 0; i < l.vertexCount; i++) {
@@ -416,6 +425,7 @@ _Split _splitUpright(MeshArrays mesh, double y, double radius) {
   return (
     mesh: mesh,
     split: split,
+    trunk: TreeTrunk(split.band),
     leafCenter: center,
     leafRadius: l.vertexCount == 0 ? 0.0 : s / l.vertexCount,
   );
@@ -459,16 +469,17 @@ class _Cut {
   /// Llegan del isolate.
   MeshArrays? mesh;
   TreeSplit? split;
+  TreeTrunk? trunk;
 
-  /// El último golpe pedido (se aplica al llegar el reparto).
-  ({vm.Vector3 side, double height, double depth, double radius})? want;
+  /// Lo último pedido (se aplica al llegar el reparto).
+  ({List<CutBite> bites, double radius})? want;
 
-  TreeNotch? notch;
-  int notchKey = -1;
-  MeshArrays? notched;
+  /// Las mordidas talladas en [band].
+  List<CutBite>? carved;
+  List<TreeNotch>? notches;
   bool felled = false;
 
-  /// De pie: [band] (la franja con la cuña) y las piezas quietas; talado:
+  /// De pie: [band] (la franja con las grietas) y las piezas quietas; talado:
   /// tocón = [below] + [stumpCut], arriba = [aboveWood] + [woodCut] y
   /// [leaves].
   CutPiece? band, below, aboveWood, leaves, stumpCut, woodCut;

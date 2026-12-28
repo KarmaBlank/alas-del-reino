@@ -1,9 +1,7 @@
-import 'dart:math' as math;
-
 import '../../flight/domain/grapple.dart';
 
 /// Lo que se gana al despertar un santuario.
-enum ThreadGain { glide, hook, glideUp, hookUp, life }
+enum ThreadGain { glide, hook, glideUp, hookUp, life, travel }
 
 /// Los hilos del telar (`santuarios_y_mazmorras.md` §3): los poderes del
 /// viajero salen de **cuántos santuarios despertó**, sin importar cuáles.
@@ -28,9 +26,29 @@ class ThreadPowers {
   /// Vida de más por cada santuario después de [order].
   static const lifeStep = 10.0;
 
+  /// Cuántos dan vida. Con el planeta entero (~850) la vida no tenía tope.
+  static const lifeShrines = 5;
+
+  /// Con cuántos santuarios ya tienes todo tu poder: los demás son puntos
+  /// de viaje (§2.1).
+  static final needed = order.length + lifeShrines;
+
   /// Lo que da el santuario número [n] (desde 1).
-  static ThreadGain gainOf(int n) =>
-      n <= order.length ? order[n - 1] : ThreadGain.life;
+  static ThreadGain gainOf(int n) => n <= order.length
+      ? order[n - 1]
+      : n <= needed
+      ? ThreadGain.life
+      : ThreadGain.travel;
+
+  /// Lo que se dice al despertar el número [n].
+  static ({String title, String detail}) wordsOf(int n) => n == needed
+      ? (
+          title: 'Alcanzaste tu máximo poder',
+          detail:
+              '+${lifeStep.round()} de vida. Desde ahora cada santuario es un '
+              'punto de viaje rápido gratis (Y)',
+        )
+      : words(gainOf(n));
 
   int _count(ThreadGain a, ThreadGain b) => [
     for (final g in order.take(shrines))
@@ -44,7 +62,8 @@ class ThreadPowers {
   GlideLevel? get glideLevel => FootGlide.level(glide);
   HookLevel? get hookLevel => GrappleTuning.level(hook);
 
-  double get bonusLife => lifeStep * math.max(0, shrines - order.length);
+  double get bonusLife =>
+      lifeStep * (shrines - order.length).clamp(0, lifeShrines);
 
   /// Todo lo que hay, para `--prueba`.
   static final full = ThreadPowers(order.length);
@@ -72,6 +91,10 @@ class ThreadPowers {
     ThreadGain.life => (
       title: 'Eres más fuerte',
       detail: '+${lifeStep.round()} de vida',
+    ),
+    ThreadGain.travel => (
+      title: 'Nuevo punto de viaje rápido',
+      detail: 'Llega gratis desde otro santuario o una fogata, con Y',
     ),
   };
 }

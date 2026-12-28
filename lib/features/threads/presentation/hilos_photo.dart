@@ -253,22 +253,40 @@ class HilosPhoto {
       await _shot(name);
     }
     final c = ShrineField.homeCell;
-    final field = ShrineField(
-      seed: s.config.seed,
-      seaRadius: _w.seaRadius,
-      surfaceRadius: _w.surfaceRadius,
-      homeSpot: at,
-    );
-    for (final g in field.at(c, c, c)!.gates) {
-      for (final k in [-1.2, 0.0, 1.2]) {
-        _me.position.setFrom(g.center + g.axis * k);
-        await _wait(60);
-      }
+    final field = shrineFieldOf(s);
+    // Llegar lo despierta: camina los últimos 9 u.
+    for (var k = 9.0; k > 4; k -= 0.5) {
+      _place(field.at(c, c, c)!.position + to * k, 0, -to);
+      await _wait(60);
     }
     await _shot('santuario_4_despierta');
     _place(at + to * 55, 0, -to);
     await _game(4);
     await _shot('santuario_5_despierto');
+    // Uno de cada clase de lugar, los más cercanos (§2.1).
+    final near = field.near(start, 9000)
+      ..sort((a, b) => a.position
+          .distanceToSquared(start)
+          .compareTo(b.position.distanceToSquared(start)));
+    for (final kind in [
+      ShrineKind.cima,
+      ShrineKind.orilla,
+      ShrineKind.borde,
+    ]) {
+      final one = near.where((x) => x.kind == kind).firstOrNull;
+      if (one == null) {
+        _log('Sin santuario de ${kind.name} a 9 000 u.');
+        continue;
+      }
+      final u = one.position.normalized();
+      final away = _tangentTo(u, start - one.position);
+      _aim = () => one.position + u * 16;
+      for (final far in [260.0, 60.0]) {
+        _place(one.position + away * far, 0, -away);
+        await _game(far > 100 ? 8 : 4);
+        await _shot('lugar_${kind.name}_${far.round()}');
+      }
+    }
     _aim = null;
   }
 

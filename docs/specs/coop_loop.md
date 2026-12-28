@@ -98,7 +98,10 @@ Una sesión típica (20–40 min, 2–4 jugadores):
 > ya no aparecen; un santuario da poderes del viajero. Se quitaron el
 > letrero «Santuario dormido», su marca en el radar y la explicación al
 > acercarse. Lo de abajo sobre plumas queda como historia; siguen valiendo
-> las 3 puertas, los tiempos y el guardado.
+> el guardado.
+> Ya **no hay aros ni puertas**: llegar lo despierta
+> (`santuarios_y_mazmorras.md` §2.1). De §4.1 y §4.3 solo siguen vigentes
+> el pedestal y el fondo de los de agua.
 
 ## 2. Plumas de luz (lo que se junta)
 

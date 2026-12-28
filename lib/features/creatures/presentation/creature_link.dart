@@ -356,10 +356,16 @@ extension CreatureLink on CreatureController {
   /// Un golpe le llega (`combate.md` §4.6.1): la cabeza retrocede [peak]
   /// × su tamaño hacia [dir] (resorte) y la malla destella ([warm]: rojo
   /// cálido, el fuerte).
-  void hitReaction(String key, vm.Vector3 dir, double peak, {bool warm = false}) {
+  void hitReaction(
+    String key,
+    vm.Vector3 dir,
+    double peak, {
+    bool warm = false,
+    vm.Vector3? at,
+  }) {
     final l = _find(key);
     if (l == null) return;
-    l.body.recoil(dir, peak * l.genome.size);
+    l.body.recoil(dir, peak * l.genome.size, at: at);
     l
       ..flashTime = warm ? 0.1 : 0.08
       ..flashLeft = l.flashTime

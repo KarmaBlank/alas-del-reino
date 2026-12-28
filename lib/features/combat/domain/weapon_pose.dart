@@ -178,7 +178,12 @@ class WeaponPose {
   static WeaponPose _active(SwingKind k, double p) {
     final (from, to) = _arc(k);
     final pose = from.lerp(to, _sweep(p));
-    if (k != SwingKind.light3) return pose;
+    // El brazo se estira a mitad del tajo (`golpes_reales.md` §3.2): sin
+    // esto la hoja que se ve no pasaba de 0,34 u del ojo y no llegaba a
+    // ningún cuerpo.
+    if (k != SwingKind.light3) {
+      return pose.nudged(dz: slashReach * math.sin(math.pi * p.clamp(0.0, 1.0)));
+    }
     final e = _smooth(p * 3);
     return WeaponPose(
       x: pose.x,
@@ -190,6 +195,9 @@ class WeaponPose {
       extend: from.extend + (to.extend - from.extend) * e,
     );
   }
+
+  /// Cuánto se estira el brazo a mitad de un tajo.
+  static const slashReach = 0.26;
 
   static const _block = WeaponPose(x: -0.04, y: 0.06, z: 0.02, roll: 1.25);
 

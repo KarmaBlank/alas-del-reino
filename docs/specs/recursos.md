@@ -341,24 +341,23 @@ cuelga de la mano derecha. Todo es fórmula, sin animaciones grabadas:
   y 2.
 - Sin hacha, golpear un árbol con la mano no hace nada (aviso «Necesitas
   un hacha»). Las matas de fibra sí se toman a mano.
-- **Muesca**: guarda el lado de cada golpe (ángulo alrededor del tronco,
-  desde donde está el jugador). Se dibuja como una **cuña oscura** en el
-  tronco a la altura del golpe (0,25 × alto del viajero sobre el suelo,
-  a escala), centrada en el promedio de los lados golpeados y con
-  hondura `golpes / golpes_para_derribar` del radio. Malla pequeña
-  aparte, sin tocar la del árbol.
+- **Grietas**: cada golpe quita madera por donde entró el filo, a su
+  altura; hay hasta 4 por árbol y ninguna borra a otra
+  (`golpes_reales.md` §2). Lejos, sin copia tallada, se dibuja una cuña
+  oscura con la grieta del último golpe.
 - **Astillas**: 6–10 partículas por golpe (§5.7), del color de la
   madera, salen del lado del golpe.
 - **El árbol tiembla** con cada golpe: la copa se mece con un resorte
   (amplitud 1,5°, más en el último tercio) por encima del viento.
-- Si nadie lo golpea en **60 s**, la muesca se cierra (vuelve a 0 con
+- Si nadie lo golpea en **60 s**, las grietas se cierran (vuelven a 0 con
   fundido), como en Valheim.
 
 ### 5.4 La caída (física a paso fijo)
 
 - Al llegar a los golpes, el árbol se separa: queda el **tocón** (alto
   = altura del golpe) y el resto pasa a ser un **tronco con copa** que
-  cae **hacia el lado opuesto a la muesca** (con ±10° al azar por la
+  cae **hacia el lado más cortado** (`golpes_reales.md` §2; hasta el
+  2026-12-28, al opuesto; con ±10° al azar por la
   semilla del árbol, el mismo en todas las PCs).
 - **Fase 1, bisagra** (sin rebotes): gira alrededor del borde del tocón
   con `θ¨ = (3g / 2L)·sin θ` (barra que cae), empujón inicial de 0,15
@@ -535,34 +534,23 @@ el arco blanco del tajo tapaba la vista de cerca. Ahora:
 1. **La muesca se talla en la malla del árbol.** Al primer golpe, el
    árbol de la escenografía se esconde y en su lugar se dibuja una
    copia de la misma malla (mismo modelo, misma escala y giro, sin
-   mecerse) a la que se le quita una cuña del lado del golpe, a la
-   altura del corte (`TreeCutter.notch`, `scenery/data/tree_cut.dart`).
+   mecerse) a la que se le quita una cuña por golpe, donde entró el
+   filo (`TreeTrunk.carve`, `scenery/data/tree_cut.dart`).
    La copia se ve igual que el árbol de pie (2026-12-17; el dueño lo vio
    «plano» al golpear). La matriz de la copia es el marco, sin escala:
    `uprightTree` pasa al marco la normal del plano que llevan en la UV
    las hojas sueltas y las frondas, y hornea en el ancho de las matas
    que miran a la cámara la escala que el shader sacaba de la matriz.
    Antes salían 13 % más chicas y con la luz del plano sin girar.
-   La cuña tiene cara de arriba inclinada y cara de abajo casi plana; las
-   dos caras se tapan con madera clara y cálida (0,93; 0,72; 0,42: en la sombra azulada
-   del sombreado sigue tibia), nunca roja ni
-   negra. Su hondura va de 0,18 del radio (primer golpe, ya se ve) a
-   0,85 (último, nunca corta del todo), y solo se rehace con un golpe
-   nuevo. La cuña solo muerde **el fuste**: las piezas de la malla que
-   rodean el eje a la altura del corte (sin huecos de más de 100° a su
-   alrededor, sin llegar al eje ni abrirse a más de 1,8 radios). Su radio
-   es la mediana del corte del fuste (una raíz soldada no lo engorda). La
-   V se abre **entre dos raíces**: en el hueco más ancho del lado de los
-   golpes (a menos de 90°), para que ninguna aleta la tape. El corte del fuste es convexo, así que la V (dos caras
-   claras que se juntan en el fondo) nunca sale del contorno del tronco.
-   Las raíces abiertas son aletas aparte que entran al tronco: no se
-   cortan con tapas; solo se les quita lo que queda dentro del tronco
-   (0,95 radios) y de la cuña, que no se ve de afuera. Vale para las 10
-   variantes de árbol (las pruebas lo revisan en todas). Saltan astillas
-   claras (partículas que se apagan solas). Curada (60 s sin golpes) vuelve el
-   árbol de la escenografía.
+   La madera a la vista es clara y cálida (0,93; 0,72; 0,42: en la sombra
+   azulada del sombreado sigue tibia), nunca roja ni negra, y solo se
+   rehace con un golpe nuevo. La forma de la cuña, su hondura y cómo se
+   cortan las raíces están en `golpes_reales.md` §2.2 (hasta el 2026-12-28
+   había una sola cuña, solo en el fuste y corrida a un hueco entre
+   raíces). Saltan astillas claras (partículas que se apagan solas).
+   Curada (60 s sin golpes) vuelve el árbol de la escenografía.
 2. **Cae el mismo árbol.** En el último golpe la copia se parte en el
-   vértice de la muesca (`TreeCutter.fell`): el tocón queda en su lugar,
+   altura de la grieta (`TreeTrunk.fell`): el tocón queda en su lugar,
    con el corte tapado en madera clara y un anillo, y lo de arriba
    (tronco **y copa**) es la pieza que cae. Esa pieza sigue la pose del
    tronco que simula `FallingLog` (§5.4: bisagra en la base, cuerpo
@@ -654,8 +642,8 @@ Ahora (`TreeCutView`, `TreeCutter.split`):
   - madera de abajo;
   - madera de arriba;
   - hojas con las ramitas sueltas;
-  - la **franja** del corte, ±4 radios del tronco, con 16–100
-    triángulos.
+  - la **franja** del corte: los tramos de corteza que cruzan lo que
+    alcanza el hacha (0,05–0,5 u, ±2 radios).
 - **Hasta que llega el reparto** (uno o dos cuadros), la escenografía
   sigue dibujando el árbol.
 - **Cada golpe:** se muerde y se corta **solo la franja**.
@@ -666,7 +654,9 @@ Ahora (`TreeCutView`, `TreeCutter.split`):
 - **Test** (`tree_cut_test`): la franja da los mismos triángulos que el
   árbol entero en la muesca, el tocón, la madera y las hojas.
 
-Medido en la CPU (roble; pino entre paréntesis), en el hilo del juego:
+Medido en la CPU (roble; pino entre paréntesis), en el hilo del juego.
+Es lo del 2026-12-17, con una sola cuña; lo de hoy, en
+`golpes_reales.md` §2.3:
 
 | | Antes | Ahora |
 |---|---|---|
@@ -689,7 +679,8 @@ podía talar.
   (tocón), en todas sus capas y distancias.
 - **Sin repetir el reparto:** se recuerda la altura que falló, y otro
   golpe a menos de 0,02 u de ella no vuelve a repartir el árbol.
-- **El respaldo del eje:** casi todas las fallas venían de `trunkAt`. La
+- **El respaldo del eje** (ya no existe: `TreeTrunk` busca el tramo del
+  tronco a cada altura): casi todas las fallas venían de `trunkAt`. La
   corteza de una rama baja le corría el centro 0,1–0,17 u del eje (pino),
   y la cuña no encontraba fuste. Si el fuste hallado no da corte, `bite`
   prueba en el eje del árbol con el radio nominal.
@@ -792,11 +783,12 @@ copa se leía como un rombo plano gris verdoso, no como una V de madera.
   En la sombra solo las alumbra el relleno (`scenery.fmat`): cielo azul
   arriba (0,35/0,45/0,75) y rebote oliva abajo (0,3/0,32/0,16). Eso las
   dejaba casi del mismo tono y grises.
-- **Los tonos de la V** (color del vértice, `TreeCutter.notch`):
+- **Los tonos de la V** (color del vértice, `TreeNotch.tone`; los costados
+  de la cuña, × 0,86):
   - Cada cara con su tono. La de arriba mira al suelo y va × **0,74**
     (`upperTone`). La de abajo mira al cielo y va entera.
   - Oclusión hacia la arista del fondo: `1 − 0,42·(1 − s)²`. `s` es la
-    distancia a la arista sobre la más lejana de esa cara. Queda × 0,58
+    distancia a la arista sobre la del borde de la boca. Queda × 0,58
     en el fondo y nada en el borde (`creaseDark`).
   - La tapa va en abanico desde su centro, para que el degradé no
     dependa de qué vértice abre el abanico.
@@ -811,7 +803,7 @@ copa se leía como un rombo plano gris verdoso, no como una V de madera.
     | de abajo (cielo) | (0,20, 0,20, 0,20): gris | (0,48, 0,32, 0,21): ocre |
     | de arriba (rebote) | (0,17, 0,14, 0,04) | (0,45, 0,27, 0,06) × 0,74 |
 - **Dónde va la marca:** las dos caras de la V, la cara del tocón y la de
-  la madera al partir (`TreeCutter.fell`), y las tapas del tronco y del
+  la madera al partir (`TreeTrunk.fell`), y las tapas del tronco y del
   tocón genéricos (`SceneryLogs`, §5.11.5).
 - **Costo:**
   - CPU: `notch` pasa de 0,88 a 0,94 ms por golpe (10 árboles, 30
@@ -820,7 +812,7 @@ copa se leía como un rombo plano gris verdoso, no como una V de madera.
 - **Tests** (`tree_cut_test`):
   - «la V se lee por sus tonos»: arriba/abajo = 0,74 ± 0,02, y borde/fondo
     > 1,4 sin el tono de la cara.
-  - «la cuña…»: la madera a la vista es tibia, R > G > B y R > 0,38.
+  - «la mordida…»: la madera a la vista es tibia, R > G > B y R > 0,38.
 - **En el juego** (`--foto-tala`, release, mismo pino antes y después):
   - A la sombra de la copa, la V era un rombo plano gris verdoso. Ahora
     son dos caras: la de arriba castaña y la de abajo clara y tibia, con
@@ -949,18 +941,16 @@ a originar desde donde le está pegando el hacha.»
   que generar el quiebre del tronco»; en 3.ª persona el rayo de la
   cámara, atrás y arriba, caía casi siempre al pie del tronco y el corte
   quedaba donde siempre). Sin mira (F3), la cintura (0,2 u).
-- **La muesca nace donde pegó la hoja**: el primer golpe de una muesca
-  nueva fija su altura sobre la base del árbol, acotada a
-  `ChopTuning.cutAt`: entre **0,05 u** (`cutMin`) y el menor de
-  **0,5 u** (`cutMax`) y el **40 %** del árbol. Los golpes siguientes a
-  menos de **0,12 u** (`ChopTuning.newNotchGap`) ahondan esa misma
-  muesca. Un golpe **claramente en otro lado** (a más de 0,12 u) abre
-  una **muesca nueva ahí**: los golpes de la de antes dejan de contar
-  (`HitState.startsNew`, igual en el anfitrión y al aplicar). Si se cura
+- **La grieta nace donde pegó la hoja**: su primer golpe fija su altura
+  sobre la base del árbol, acotada a `ChopTuning.cutAt`: entre **0,05 u**
+  (`cutMin`) y el menor de **0,5 u** (`cutMax`) y el **40 %** del árbol.
+  Los golpes a menos de **0,12 u** (`ChopTuning.newNotchGap`) la
+  ensanchan; más lejos abren **otra**, y las dos quedan
+  (`golpes_reales.md` §2; antes la primera dejaba de contar). Si se curan
   (60 s sin golpes), la próxima nace donde pegue el nuevo golpe. En una pendiente
   el árbol de más abajo se corta más arriba de su base, a la altura del
   tajo.
-- **El árbol se parte justo en la muesca**: el tocón mide su altura y
+- **El árbol se parte justo en la grieta que lo tira**: el tocón mide su altura y
   el tronco que cae va de la muesca hacia arriba (al fin del fuste,
   §5.11.2). Pegar alto deja un tocón alto y un tronco más corto; pegar
   bajo, al revés. El cambio `caida` lleva `ch` (altura del corte) y
@@ -970,7 +960,7 @@ a originar desde donde le está pegando el hacha.»
   altura quedó la muesca y a cuál se partió.
 - **Coop y guardado**: el pedido `golpe` lleva `y` (altura del golpe
   sobre la base); el anfitrión la acota y la manda en el cambio
-  `golpe`; `HitState.height` la guarda (`y` en el JSON) y `Felled`
+  `golpe`; `TreeHits` guarda todos los golpes (`g` en el JSON) y `Felled`
   guarda `ch`. Un pedido o un mundo viejo sin `y` usa la altura de
   siempre (`ResourceNode.cutHeight`).
 - **Registro**: cada tajo que conecta escribe en la consola
@@ -996,12 +986,9 @@ animación y se barre a paso fijo (`ChopBlade`,
 - **El lado** (corregido el 2026-12-13, pedido del dueño): el filo barre
   de derecha a izquierda y la derecha es `arriba × adelante`, como la
   cámara. La hoja la tenía espejada y la muesca salía del lado izquierdo.
-- **La muesca, en el punto donde entró el filo**: el tallado (§5.11) la
-  pone lo más cerca posible del contacto. Usa un hueco entre raíces con
-  25° de aire a cada lado o, si no hay, el medio de un hueco de 45° o más.
-  Antes buscaba el hueco más ancho a menos de 90°, y la muesca se iba casi
-  detrás del tronco. En los árboles de prueba, la distancia media entre la
-  muesca y el contacto pasó de 37–50° a 13–36°.
+- **La grieta, en el punto donde entró el filo**, aunque sea una raíz
+  (`golpes_reales.md` §2.2). Hasta el 2026-12-28 se corría a un hueco entre
+  raíces, a 13–36° de media del contacto.
 
 ### 5.15 El cuerpo contra los troncos caídos y la leña (2026-12-13, pedido del dueño)
 
@@ -1807,8 +1794,8 @@ abierto.
   suelo), herramientas de a 1, id desconocido se conserva.
 - Recetas: ingredientes, conocer al recoger, fogata cerca o no,
   fabricar varias, lo que no cabe cae al suelo.
-- Tala: golpes por tamaño, muesca y su promedio de lados, la muesca se
-  cierra a los 60 s, dirección de caída opuesta a la muesca, bisagra
+- Tala: golpes por tamaño, grietas y su madera quitada, las grietas se
+  cierran a los 60 s, dirección de caída hacia el lado cortado, bisagra
   que termina en el suelo, cápsula que se duerme, partir en troncos y
   madera, rebrote a los 2 días y crecimiento, tocón roto no vuelve.
 - Reaparición de nodos por tiempo.

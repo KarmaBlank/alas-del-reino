@@ -534,8 +534,7 @@ class TalaPhoto {
     final t = _tree!;
     final r = t.trunkRadius * t.scale;
     final cut = t.base + t.up * _cutY;
-    // De frente a la V (la muesca va entre dos raíces, `recursos.md`
-    // §5.11), un poco desde arriba.
+    // De frente a la última mordida, un poco desde arriba.
     final side = SceneryRenderer.current?.cuts.notchSide(t.id) ?? -_toward!;
     _eye = cut + side * (r + 0.4) + t.up * 0.12;
     _look = cut + side * (r * 0.3);
@@ -554,15 +553,15 @@ class TalaPhoto {
     _look = cut;
   }
 
-  /// De costado y lejos, para que quepa el árbol que cae (cae hacia
-  /// [_toward], lejos del viajero).
+  /// De costado y lejos, para que quepa el árbol que cae (cae hacia el
+  /// lado cortado, o sea hacia el viajero: contra [_toward]).
   void _sideView() {
     final t = _tree!;
     _eye = t.base +
         _side * (t.height * 1.1 + 1) +
-        t.up * (t.height * 0.45) -
+        t.up * (t.height * 0.45) +
         _toward! * (t.height * 0.15);
-    _look = t.base + _toward! * (t.height * 0.4) + t.up * (t.height * 0.25);
+    _look = t.base - _toward! * (t.height * 0.4) + t.up * (t.height * 0.25);
   }
 
   /// Lo que soltó el árbol, de cerca y un poco desde arriba (para ver
@@ -574,8 +573,8 @@ class TalaPhoto {
         if (d.position.distanceTo(t.base) < t.height * 1.3) d.position,
     ];
     if (near.isEmpty) {
-      _eye = t.base - _toward! * 0.9 + _side * 1.1 + t.up * 1.4;
-      _look = t.base + _toward! * (t.height * 0.55);
+      _eye = t.base + _toward! * 0.9 + _side * 1.1 + t.up * 1.4;
+      _look = t.base - _toward! * (t.height * 0.55);
       return;
     }
     final mid = near.fold(vm.Vector3.zero(), (s, p) => s + p) /

@@ -111,6 +111,29 @@ class FolkTowns {
     _roofs.removeWhere((b) => identical(b.village, t.village));
   }
 
+  // ── Piezas sueltas que se mueven (`mazmorras.md` §2) ───────────────
+
+  /// Pone [b] con el marco que tenga ahora (una losa que baja); [solid]:
+  /// si choca. False si la vista aún no está.
+  bool putLoose(Object key, FolkBuilt b, {required bool solid}) {
+    final view = _view;
+    if (view == null) return false;
+    final r = b.records(
+        fadeStart: nearReach, fadeEnd: nearReach + 40, lit: false);
+    view.put(key, r.records, r.count, born: view.clock - 10, near: true);
+    if (solid) {
+      game.flightWorld.obstacles.put(key, b.solids((x, z) => -1e3));
+    } else {
+      game.flightWorld.obstacles.remove(key);
+    }
+    return true;
+  }
+
+  void removeLoose(Object key) {
+    _view?.remove(key);
+    game.flightWorld.obstacles.remove(key);
+  }
+
   static Object _townKey(_Town t) => ('aldea-lejos', t.village.id);
   static Object _key(FolkBuilt b) => ('casa-aldea', b.village.id, b.index);
   static Object _leafKey(FolkBuilt b) => ('hoja-aldea', b.village.id, b.index);
@@ -193,7 +216,12 @@ class FolkTowns {
   }
 
   /// Un tono parejo por casa (0,94..1,06): no salen todas iguales.
-  static double _tone(FolkBuilt b) => 0.94 + 0.12 * ((b.index * 0.618034) % 1.0);
+  /// Las mazmorras, de piedra vieja y oscura (`mazmorras.md` §2.2).
+  static double _tone(FolkBuilt b) => (b.plan.house?.bare ?? false)
+      ? ruinTone
+      : 0.94 + 0.12 * ((b.index * 0.618034) % 1.0);
+
+  static const ruinTone = 0.5;
 
   // ── Casas unidas (`construccion_v3.md` §10) ────────────────────────
 
@@ -398,10 +426,24 @@ class FolkTowns {
     final mounted = state.mounted;
     final body = mounted ? state.bird.body : state.rider;
     final at = body.position;
-    FolkBuilt? inside;
-    for (final b in _solid) {
-      if (b.over(at, margin: 0.3)) {
+    // Las salas de un templo se tocan: en el borde se pisan las dos.
+    final insides = [
+      for (final b in _solid)
+        if (b.over(at, margin: 0.3)) b,
+    ];
+    // Donde se pisan dos, manda la que tiene la escalera de mano al alcance.
+    var inside = insides.firstOrNull;
+    if (!mounted && insides.length > 1) {
+      for (final b in insides) {
+        final l = b.base.frame.toLocal(at);
+        if (b.walk.ladderAt(l.x, l.z, l.h - TravelerBody.feetBelowCenter) ==
+            null) {
+          continue;
+        }
         inside = b;
+        insides
+          ..remove(b)
+          ..insert(0, b);
         break;
       }
     }
@@ -422,7 +464,7 @@ class FolkTowns {
     final ladder = mounted ? null : w.ladderAt(me.x, me.z, feet);
     double? climbed;
     if (ladder != null) {
-      final input = game.lastInput, walk = input.walk;
+      final input = game.lastInput, walk = game.debugWalk ?? input.walk;
       final toward = f.east * ladder.fx + f.north * ladder.fz;
       climbed = WalkSurfaces.climb(
           ladder,
@@ -441,12 +483,36 @@ class FolkTowns {
         rider.climb = math.min(rider.climb, 0);
       }
     }
+    // En un templo cuentan todas sus salas: la guardia de la de al lado
+    // no se cae al terreno.
+    final next = inside.house?.bare ?? false
+        ? [
+            for (final b in _solid)
+              if (!identical(b, inside) && identical(b.village, inside.village))
+                b,
+          ]
+        : insides.length > 1
+            ? insides.sublist(1)
+            : const <FolkBuilt>[];
+    final nextFeet = [
+      for (final b in next)
+        // Desde el foso, las salas de al lado se miran a su piso (§16.4).
+        math.max(b.base.frame.toLocal(at).h - (me.h - feet), 0.1),
+    ];
     floors[_floorKey] = (d) {
       final l = f.toLocal(d * r);
       var top = w.floorAt(l.x, l.z, feet);
       if (climbed != null && (top == null || climbed > top)) top = climbed;
-      if (top == null) return null;
-      return f.toWorld(l.x, l.z, top).length;
+      var out = top == null ? null : f.toWorld(l.x, l.z, top).length;
+      for (var i = 0; i < next.length; i++) {
+        final g = next[i].base.frame;
+        final q = g.toLocal(d * r);
+        final t = next[i].walk.floorAt(q.x, q.z, nextFeet[i]);
+        if (t == null) continue;
+        final h = g.toWorld(q.x, q.z, t).length;
+        if (out == null || h > out) out = h;
+      }
+      return out;
     };
   }
 

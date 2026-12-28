@@ -51,7 +51,7 @@ class FolkBuilt {
           (id: p.id, x: p.x, z: p.z, h: p.h, yaw: p.yaw, shape: p.def.walk),
     ]);
     doors = [
-      if (hs != null)
+      if (hs != null && !hs.bare)
         for (final i in [hs.door, ...hs.otherDoors])
           FolkDoor(pieces[i],
               base.frame.toWorld(pieces[i].x, pieces[i].z, pieces[i].h + 0.2)),
@@ -120,7 +120,7 @@ class FolkBuilt {
     bool fused = false,
   }) {
     final hs = plan.house;
-    final n = pieces.length + (hs == null ? 0 : 1);
+    final n = pieces.length + (hs == null || hs.bare ? 0 : 1);
     final out = Float32List(n * recordStride);
     var k = 0;
     void add(Float32List r) {
@@ -141,7 +141,7 @@ class FolkBuilt {
       r[22] = t;
       add(r);
     }
-    if (hs != null) add(bedRecord(base, hs));
+    if (hs != null && !hs.bare) add(bedRecord(base, hs));
     return (records: out, count: k);
   }
 
@@ -293,8 +293,8 @@ class FolkBuilt {
     if (hs == null) return false;
     final l = base.frame.toLocal(p);
     return l.x.abs() < hs.halfWidth + margin &&
-        l.z.abs() < hs.halfDepth + margin + 1.0 &&
-        l.h > -2 &&
+        l.z.abs() < hs.halfDepth + margin + hs.apron &&
+        l.h > -hs.below &&
         l.h < hs.wallTop + 1;
   }
 }

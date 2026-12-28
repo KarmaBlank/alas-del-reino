@@ -59,8 +59,8 @@ abstract final class ChopTuning {
   /// Lo más bajo y lo más alto que corta el hacha (u sobre la base).
   static const cutMin = 0.05, cutMax = 0.5;
 
-  /// Un golpe a más de esto (u) de la muesca abierta abre una nueva ahí
-  /// (§5.13): la de antes deja de contar.
+  /// Un golpe a más de esto (u) de las grietas abiertas abre otra ahí; más
+  /// cerca, ensancha la que hay (`golpes_reales.md` §2).
   static const newNotchGap = 0.12;
 
   /// El sacudón de un tronco golpeado: dura [joltTime] s.
@@ -101,8 +101,9 @@ abstract final class RockTuning {
       (damage * stages / need).floor().clamp(0, stages - 1);
 }
 
-/// Los golpes que lleva un árbol (o un tronco o un tocón): cuánto daño,
-/// desde qué lados y cuándo fue el último.
+/// Los golpes que lleva un tronco, un tocón o una piedra: cuánto daño,
+/// desde qué lados y cuándo fue el último. Los árboles en pie llevan
+/// además sus grietas (`TreeHits`).
 class HitState {
   HitState(
       {this.damage = 0, List<double>? sides, this.lastHit = 0, this.height})
@@ -110,8 +111,8 @@ class HitState {
 
   double damage;
 
-  /// Altura de la muesca sobre la base (§5.13): la del primer golpe de
-  /// una muesca nueva. Null: la de siempre (`ResourceNode.cutHeight`).
+  /// Altura de la grieta de un árbol sobre la base (§5.13). Null: la de
+  /// siempre (`ResourceNode.cutHeight`).
   double? height;
 
   /// Ángulo de cada golpe alrededor del tronco (rad).
@@ -135,26 +136,13 @@ class HitState {
   /// La muesca ya se cerró (nadie la golpeó en [ChopTuning.notchHeal]).
   bool healed(double now) => now - lastHit > ChopTuning.notchHeal;
 
-  /// Un golpe a [height] empieza una muesca nueva: la de antes se curó, o
-  /// pega claramente en otro lado del fuste (a más de
-  /// [ChopTuning.newNotchGap], §5.13).
-  bool startsNew(double? height, double now, {bool heals = true}) =>
-      (heals && healed(now)) ||
-      (height != null &&
-          this.height != null &&
-          (height - this.height!).abs() > ChopTuning.newNotchGap);
-
   /// [heals]: false en una piedra (sus lascas no se curan, §5.12).
   void hit(double angle, double amount, double now,
       {bool heals = true, double? height}) {
-    if (startsNew(height, now, heals: heals)) {
+    if (heals && healed(now)) {
       damage = 0;
       sides.clear();
-      this.height = null;
     }
-    // La muesca nace donde pegó el primer golpe y ahí se queda: los
-    // siguientes cerca la ahondan.
-    if (damage == 0 && sides.isEmpty) this.height = height;
     damage += amount;
     sides.add(angle);
     if (sides.length > 16) sides.removeAt(0);
@@ -179,11 +167,11 @@ class HitState {
       );
 }
 
-/// Hacia dónde cae un árbol (§5.4): al lado opuesto de la muesca, con
-/// ±10° que salen del id (los mismos en todas las PCs).
-double fallAngle(double notchSide, int nodeId) {
+/// Hacia dónde cae un árbol (`golpes_reales.md` §2): al lado más cortado,
+/// con ±10° que salen del id (los mismos en todas las PCs).
+double fallAngle(double cutSide, int nodeId) {
   final jitter = (((nodeId * 2654435761) >> 7) % 2001 - 1000) / 1000;
-  return notchSide + math.pi + jitter * 10 * math.pi / 180;
+  return cutSide + jitter * 10 * math.pi / 180;
 }
 
 /// Cuánto sueltan las cosas (§5.4–5.7). [roll] es un número fijo por nodo

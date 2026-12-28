@@ -291,14 +291,7 @@ class MusicController {
     final biome = world.sampler.sample(dir.x, dir.y, dir.z).biome;
     final cfg = game.config;
     if (cfg != null) {
-      _shrines ??= ShrineField(
-        seed: cfg.seed,
-        seaRadius: world.seaRadius,
-        surfaceRadius: world.surfaceRadius,
-        // Los de agua también (`coop_loop.md` §4.3).
-        seabed: world.floorRadius,
-        homeSpot: HomeShrine.of(world.sampler),
-      );
+      _shrines ??= shrineFieldOf(world.sampler);
     }
     final shrines = _shrines;
     final forest = biome == Biome.forest ||

@@ -449,11 +449,26 @@ class CreatureBody {
   /// Un golpe recibido (`combate.md` §4.6.1): un resorte crítico empuja
   /// la cabeza [peak] u (pico) hacia [dir] y la columna la sigue; la
   /// cabeza además se alza.
-  void recoil(Vector3 dir, double peak) {
+  /// Con [at], el golpe entra ahí (`golpes_reales.md` §3.5): el eslabón
+  /// de la columna más cercano sale empujado y la cabeza acusa menos.
+  void recoil(Vector3 dir, double peak, {Vector3? at}) {
     final up = ground.normal;
     final t = dir - up * dir.dot(up);
     if (t.length2 < 1e-10 || peak <= 0) return;
     t.normalize();
+    if (at != null) {
+      var best = 0;
+      for (var i = 1; i < spine.count; i++) {
+        if (spine.point(i).distanceToSquared(at) <
+            spine.point(best).distanceToSquared(at)) {
+          best = i;
+        }
+      }
+      if (best > 0) {
+        spine.push(best, t * (peak * 0.35));
+        peak *= 0.5;
+      }
+    }
     // Para un resorte crítico el pico es v0 / (ω·e).
     _recoilVel.addScaled(t, peak * recoilOmega * math.e);
     _recoilLift = math.min(

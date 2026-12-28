@@ -2564,6 +2564,14 @@ class CreatureController {
     }
   }
 
+  /// Un huevo de regalo (el cofre de un templo, `mazmorras.md` §4): va
+  /// encima aunque ya lleves el máximo.
+  void giveEgg(CreatureEgg egg) {
+    eggs.carried.add(egg);
+    codex.markSeen(egg.species);
+    _saveNow();
+  }
+
   bool _takeEgg(EggNest n) {
     final sp = n.egg.def;
     if (!eggs.take(n)) {
@@ -3196,6 +3204,8 @@ class CreatureController {
     final held = wildRide._pal;
     for (final l in [..._live.values, ?held]) {
       if (l.leaving || l.fade < 0.5) continue;
+      // Las de un duelo no se doman: sin pista encima.
+      if (l.key.startsWith('duelo:')) continue;
       final d = l.body.center.distanceTo(me);
       final subdued = _subdued(l);
       // Cerca y en calma, aunque aún no confíe: la pista (§6.1.1).

@@ -1,3 +1,4 @@
+import 'features/dungeons/presentation/templo_photo.dart';
 import 'features/scenery/data/plant_generator.dart' show PlantKind;
 import 'features/scenery/presentation/scenery_renderer.dart';
 import 'features/world/presentation/toma_fija.dart';
@@ -70,6 +71,7 @@ import 'features/camp/presentation/tala_photo.dart';
 import 'features/guide/presentation/muneco_photo.dart';
 import 'features/colossi/presentation/colossus_controller.dart';
 import 'features/colossi/presentation/colossus_view.dart';
+import 'features/combat/presentation/golpe_photo.dart';
 import 'features/combat/presentation/arrow_photo.dart';
 import 'features/combat/presentation/bow_photo.dart';
 import 'features/combat/presentation/spell_photo.dart';
@@ -532,6 +534,20 @@ Future<void> _main(List<String> args) async {
     HilosPhoto.dir = args[hilos + 1];
     TestMode.on = true;
     HilosPhoto.start();
+  }
+  // `--foto-templo <carpeta>`: recorre el templo más cercano
+  // (`mazmorras.md`).
+  final golpe = args.indexOf('--foto-golpe');
+  if (golpe >= 0 && golpe + 1 < args.length) {
+    GolpePhoto.dir = args[golpe + 1];
+    TestMode.on = true;
+    GolpePhoto.start();
+  }
+  final templo = args.indexOf('--foto-templo');
+  if (templo >= 0 && templo + 1 < args.length) {
+    TemploPhoto.dir = args[templo + 1];
+    TestMode.on = true;
+    TemploPhoto.start();
   }
   // `--foto-balsa <carpeta>`: armar una balsa, remar, izar la vela y
   // soplar (`balsa_y_viento.md` §9).
