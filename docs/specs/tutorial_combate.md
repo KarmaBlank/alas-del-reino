@@ -203,7 +203,7 @@ no avance.
 
 | Paso | Título | Texto |
 |---|---|---|
-| 1 | Elige tu estilo | Sigue la marca ⟡ de la brújula hasta el claro de práctica (su estandarte se ve de lejos). En el armero hay cuatro estilos: toma uno, los otros se fabrican después. |
+| 1 | Elige tu estilo | Este es el claro de práctica. En el armero hay cuatro estilos: toma uno, los otros se fabrican después. |
 | 2 | Pégale al muñeco · Acierta a la diana | Tres golpes a un muñeco de paja: clic, clic, clic es el combo. · La diana está en el pecho del muñeco del brazo rojo. Acierta tres veces. |
 | 3 | Golpe fuerte · Tiro a tope · Hechizo cargado | Mantén el clic para cargar, suéltalo y dale a un muñeco de paja. · Tensa del todo antes de soltar y acierta a la diana. |
 | 4 | Pega 3 veces a la diana · esquiva el brazo cuando brille | La diana está en el pecho del muñeco del brazo rojo. Cuando el brazo se alza y brilla, esquiva hacia cualquier lado. Si te pega, no pasa nada: vuelve a intentarlo. |
@@ -254,13 +254,12 @@ la mesa (§17.2)» durante 6 s y se esconde.
 
 ## 6. Cómo encaja en la guía (`guia.md` §2)
 
-- El circuito es **el paso 2 de la guía** (`combate`), justo después de
-  `camina`. La tarjeta muestra los subpasos de §4 en su lugar y, al
-  terminar o saltar, sigue con `santuario`.
-- Se marca hecho si terminaste los 6 subpasos, si lo saltaste con F2, o
-  si es un guardado viejo con la guía terminada.
-- F2 sigue ocultando la tarjeta. Durante el circuito, F2 además lo da
-  por saltado, y lo dice: «Circuito saltado · el claro sigue ahí».
+- **Desde el 2026-12-28 no es un paso de la guía** (`guia.md` §2.2): el
+  circuito aparece al acercarte al armero (< 9 u), se esconde al alejarte
+  y sigue donde iba cuando vuelves. No frena los tres pasos del inicio.
+- La primera arma que consigues sale con su aviso y recuerda el claro.
+- F2 durante el circuito lo da por saltado, y lo dice: «Circuito saltado
+  · el claro sigue ahí». Ya no oculta la guía.
 
 ## 7. Estado y guardado
 

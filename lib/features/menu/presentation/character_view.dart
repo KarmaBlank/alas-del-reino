@@ -395,6 +395,9 @@ class _BagItem extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
                 Text(slot.label, style: UiText.detail(k)),
+                // Lo que hace, antes de ponértelo.
+                for (final line in CharacterSheet.effects(slot, id))
+                  Text(line, style: UiText.detail(k)),
               ],
             ),
           ),

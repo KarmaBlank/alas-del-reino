@@ -39,11 +39,19 @@ class FlightState {
     this.hop = false,
     this.sliding = false,
     this.wingsShut = false,
+    this.gliding = false,
+    this.hooked = false,
+    this.fling = false,
   }) : drift = drift ?? Vector3.zero();
 
   /// Planeando montada, cerró las alas con Espacio y cae (`criaturas.md`
   /// §20.4); Espacio otra vez las abre. Se apaga al tocar el suelo.
   bool wingsShut;
+
+  /// A pie (`santuarios_y_mazmorras.md` §3): [gliding] planea con la tela
+  /// de luz; [hooked] cuelga del gancho; [fling] va por el aire con el
+  /// impulso que traía al soltarlo o al dejar el planeo.
+  bool gliding, hooked, fling;
 
   /// Deslizándose agachado a pie (`flight.md` «Deslizarse con C»).
   bool sliding;
@@ -168,6 +176,9 @@ class FlightState {
     hop = o.hop;
     sliding = o.sliding;
     wingsShut = o.wingsShut;
+    gliding = o.gliding;
+    hooked = o.hooked;
+    fling = o.fling;
   }
 
   /// Este estado pasa a ser el punto [t] (0..1) entre [a] y [b]: lo que se

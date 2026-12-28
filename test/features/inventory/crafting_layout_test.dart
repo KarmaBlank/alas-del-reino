@@ -37,6 +37,8 @@ class _Model implements InventoryUiModel {
   @override
   bool nearWorkbench() => false;
   @override
+  ({String? armor, String? trinket}) get worn => (armor: null, trinket: null);
+  @override
   void craft(Recipe r) {}
   @override
   void select(int slot) {}

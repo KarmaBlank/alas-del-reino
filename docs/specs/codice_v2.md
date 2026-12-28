@@ -90,7 +90,8 @@ próximo hito con su premio; en cada ficha vista, sus tareas con ✓ / ○ y
 
 ## 3. Pistas cercanas
 
-Cuando la guía termina (o si ya estaba terminada), la tarjeta de arriba
+Cuando terminan los tres pasos del inicio (`guia.md` §2; o si ya lo
+estaban) y no hay un aviso de primera vez a la vista, la tarjeta de arriba
 a la derecha pasa a ser **«Pistas»**: hasta **3 objetivos suaves** cerca
 del jugador. Nada obligatorio, no se cumplen ni se tachan: se renuevan.
 
@@ -102,8 +103,8 @@ del jugador. Nada obligatorio, no se cumplen ni se tachan: se renuevan.
 - **Tarea pendiente**: de una especie ya vista o tuya, la tarea más
   fácil que falte («Dale pescado a la Nutria»; «Mira al Búho de
   noche»).
-- **Lugar**: el santuario o la aldea sin visitar más cercano («Un
-  santuario dormido al norte, ~700 u»).
+- **Lugar**: la aldea sin visitar más cercana. Los santuarios no
+  (2026-12-28): se descubren mirando (`santuarios_y_mazmorras.md` §1).
 - Con el hito de 130 puntos, una de las 3 es el legendario más cercano.
 - Se recalculan cada 5 s fuera del cuadro (un `Timer` de 1 s, como la
   guía), o enseguida al cumplir una tarea, y solo cambia el

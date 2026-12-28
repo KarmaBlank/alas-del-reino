@@ -24,6 +24,7 @@ import 'core/perf/mem_log.dart';
 import 'core/perf/slow_zone.dart';
 import 'core/workers/worker_pool.dart';
 import 'core/session/test_sandbox.dart';
+import 'features/guide/presentation/guide_photo.dart';
 import 'features/inventory/presentation/recipe_photo.dart';
 import 'features/stations/presentation/tiers_photo.dart';
 import 'features/building/presentation/gear_photo.dart';
@@ -57,6 +58,7 @@ import 'features/fishing/presentation/nado_photo.dart';
 import 'features/flight/presentation/vadeo_photo.dart';
 import 'features/fishing/presentation/tension_photo.dart';
 import 'features/cooking/presentation/cocina_photo.dart';
+import 'features/threads/presentation/hilos_photo.dart';
 import 'features/flight/presentation/correr_photo.dart';
 import 'features/mount/presentation/bird_photo.dart';
 import 'features/camp/presentation/filo_photo.dart';
@@ -522,6 +524,12 @@ Future<void> _main(List<String> args) async {
   }
   // `--foto-correr <carpeta>`: arrancar, girar, saltar, frenar y rodar a
   // pie con inercia (`flight.md` «Momentum a pie»).
+  final hilos = args.indexOf('--foto-hilos');
+  if (hilos >= 0 && hilos + 1 < args.length) {
+    HilosPhoto.dir = args[hilos + 1];
+    TestMode.on = true;
+    HilosPhoto.start();
+  }
   final correr = args.indexOf('--foto-correr');
   if (correr >= 0 && correr + 1 < args.length) {
     CorrerPhoto.dir = args[correr + 1];
@@ -552,6 +560,13 @@ Future<void> _main(List<String> args) async {
     CodicePhoto.dir = args[codiceShot + 1];
     TestMode.on = true;
     CodicePhoto.start();
+  }
+  // `--foto-guia <carpeta>`: el inicio y los avisos de primera vez
+  // (`guia.md` §5).
+  final guideShot = args.indexOf('--foto-guia');
+  if (guideShot >= 0 && guideShot + 1 < args.length) {
+    GuidePhoto.dir = args[guideShot + 1];
+    GuidePhoto.start();
   }
   // `--foto-recetas <carpeta>`: la mochila con la lista de recetas, sin
   // buscar y buscando (`inventario.md` §2.1).

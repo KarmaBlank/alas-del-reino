@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+
 import '../../../core/save/save_paths.dart';
 
 /// Lo que juntó cada jugador, por planeta (`coop_loop.md` §2), en
@@ -31,8 +32,12 @@ class ProgressStore {
   PlanetProgress load(int seed) {
     final m = _readAll()['$seed'];
     if (m is! Map) return PlanetProgress();
-    Set<int> ints(Object? v) =>
-        v is List ? {for (final x in v) if (x is num) x.toInt()} : <int>{};
+    Set<int> ints(Object? v) => v is List
+        ? {
+            for (final x in v)
+              if (x is num) x.toInt(),
+          }
+        : <int>{};
     return PlanetProgress(
       feathers: ints(m['plumas']),
       shrines: ints(m['santuarios']),
@@ -58,8 +63,8 @@ class ProgressStore {
 
 class PlanetProgress {
   PlanetProgress({Set<int>? feathers, Set<int>? shrines, this.bonus = 0})
-      : feathers = feathers ?? {},
-        shrines = shrines ?? {};
+    : feathers = feathers ?? {},
+      shrines = shrines ?? {};
 
   /// Las plumas tomadas (por su número).
   final Set<int> feathers;

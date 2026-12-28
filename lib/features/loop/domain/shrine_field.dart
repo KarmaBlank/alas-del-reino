@@ -136,6 +136,21 @@ abstract final class ShrineFrame {
   static Vector3 toWorld(Vector3 l, Vector3 up) => _m(up).transformed(l);
 }
 
+/// Los anillos de piedra que flotan sobre cada santuario
+/// (`santuarios_y_mazmorras.md` §1.1): su silueta se ve desde lejos.
+abstract final class ShrineRings {
+  /// Alto del centro sobre el pie, y radio y grosor de cada anillo (u).
+  static const height = 40.0;
+  static const outer = 24.0, outerThick = 3.6, outerBlocks = 19;
+  static const inner = 15.0, innerThick = 2.3, innerBlocks = 13;
+
+  /// Lo que giran dormidos (rad/s); despiertos se acuestan y giran más.
+  static const spin = 0.10, awakeSpin = 0.32;
+
+  /// Inclinación de cada uno dormido (rad): cruzados como un astrolabio.
+  static const outerTilt = 1.15, innerTilt = -0.75;
+}
+
 /// Los santuarios del planeta, por semilla. El mundo se parte en cubos de
 /// [cell] u (≈1,5 km); en cada cubo que corta la superficie hay uno:
 ///
@@ -156,12 +171,18 @@ class ShrineField {
     this.lanternCount = 3,
     this.lanternRing = 24,
     this.seabed,
+    this.homeSpot,
     Vector3? home,
   }) : home = (home ?? TerrainSampler.startDirection).normalized();
 
   /// El fondo del mar (`FlightWorld.floorRadius`): con él hay santuarios
   /// de agua en la costa; sin él, no.
   final double Function(Vector3 unitDirection)? seabed;
+
+  /// El pie del santuario del inicio (`HomeShrine.of`), o null: uno más,
+  /// fuera de las celdas, con una celda que el planeta no usa.
+  final Vector3? homeSpot;
+  static const homeCell = 127;
 
   final int seed;
   final double seaRadius;
@@ -217,11 +238,19 @@ class ShrineField {
         }
       }
     }
+    if (homeSpot case final h? when h.distanceToSquared(p) <= r2) {
+      final s = at(homeCell, homeCell, homeCell);
+      if (s != null) out.add(s);
+    }
     return out;
   }
 
   Shrine? at(int x, int y, int z) {
     final id = idOf(x, y, z);
+    if (x == homeCell && y == homeCell && z == homeCell) {
+      return _cache.putIfAbsent(
+          id, () => homeSpot == null ? null : _groundAt(id, homeSpot!));
+    }
     return _cache.putIfAbsent(id, () => _build(x, y, z, id));
   }
 
@@ -352,31 +381,41 @@ class ShrineField {
   Shrine? _groundShrine(int id, List<Vector3> spots) {
     Vector3? best;
     var bestSlope = maxSlope;
-    const steps = 12;
-    final stepLength = 2 * math.pi * groundRing / steps;
     for (final p in spots) {
       if (p.length < seaRadius + 3) continue;
-      final up = p.normalized();
-      final (side, other) = _tangents(up);
-      var worst = 0.0;
-      var prev = p.length;
-      var ok = true;
-      for (var i = 0; i <= steps && ok; i++) {
-        final a = i / steps * 2 * math.pi;
-        final q = p + (side * math.cos(a) + other * math.sin(a)) * groundRing;
-        final g = surfaceRadius(q.normalized());
-        if (g < seaRadius + 2) ok = false;
-        final from = i == 0 ? p.length : prev;
-        final run = i == 0 ? groundRing : stepLength;
-        worst = math.max(worst, (g - from).abs() / run);
-        prev = g;
-      }
-      if (ok && worst < bestSlope) {
+      final worst = ringSlope(p, surfaceRadius,
+          (d) => surfaceRadius(d) < seaRadius + 2);
+      if (worst != null && worst < bestSlope) {
         bestSlope = worst;
         best = p;
       }
     }
-    if (best == null) return null;
+    return best == null ? null : _groundAt(id, best);
+  }
+
+  /// La pendiente más fuerte de ir de [p] al círculo de las puertas y
+  /// recorrerlo, o null si toca el agua ([wet]).
+  static double? ringSlope(Vector3 p, double Function(Vector3 dir) surface,
+      bool Function(Vector3 dir) wet) {
+    const steps = 12;
+    final (side, other) = _tangents(p.normalized());
+    var worst = 0.0;
+    var prev = p.length;
+    for (var i = 0; i <= steps; i++) {
+      final a = i / steps * 2 * math.pi;
+      final d = (p + (side * math.cos(a) + other * math.sin(a)) * groundRing)
+          .normalized();
+      if (wet(d)) return null;
+      final g = surface(d);
+      final from = i == 0 ? p.length : prev;
+      final run = i == 0 ? groundRing : 2 * math.pi * groundRing / steps;
+      worst = math.max(worst, (g - from).abs() / run);
+      prev = g;
+    }
+    return worst;
+  }
+
+  Shrine _groundAt(int id, Vector3 best) {
     final up = best.normalized();
     final (side, other) = _tangents(up);
     final gates = <ShrineGate>[];

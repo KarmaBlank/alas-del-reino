@@ -179,6 +179,30 @@ class TerrainRenderer {
     }
   }
 
+  /// Los parches que un isolate está armando.
+  Iterable<PatchKey> _jobKeys = const [];
+
+  /// Si el terreno que se ve ya va con los trozos de ahora en [chunk]: ni
+  /// un parche que lo toca espera a rehacerse. Hasta entonces, el suelo de
+  /// un trozo soltado sigue abierto y su malla no puede irse
+  /// (`cuevas_v2.md` §13.12).
+  bool sinkApplied(int chunk) => sinkDone(chunk,
+      dirty: _dirty.where(_shown.contains),
+      job: _building ? _jobKeys : const []);
+
+  /// La cuenta de [sinkApplied]: [dirty] esperan a rehacerse y [job] se
+  /// están armando.
+  @visibleForTesting
+  static bool sinkDone(int chunk,
+      {required Iterable<PatchKey> dirty, required Iterable<PatchKey> job}) {
+    final one = {chunk};
+    bool touches(PatchKey k) => patchTouches(k, one);
+    if (dirty.any(touches)) return false;
+    // También el que se arma con los trozos de ahora: hasta que entra se ve
+    // el de antes.
+    return !job.any(touches);
+  }
+
   /// Lo que se armó en un isolate con los trozos [used] y entra ahora: si
   /// los trozos cambiaron mientras tanto, [setSinks] no lo vio (no estaba
   /// en la caché) y quedaría con el suelo sin hundir hasta el próximo
@@ -243,6 +267,7 @@ class TerrainRenderer {
     if (keys.isEmpty) return;
     _building = true;
     final used = _sinks;
+    _jobKeys = keys;
     try {
       final built = await WorkerPool.shared.run(
           _buildPatches, (config: config, keys: keys, sinks: used));
@@ -491,6 +516,7 @@ class TerrainRenderer {
     try {
       final job =
           (config: config, keys: missing.take(_batch).toList(), sinks: _sinks);
+      _jobKeys = job.keys;
       final built = await WorkerPool.shared.run(_buildPatches, job);
       for (var i = 0; i < job.keys.length; i++) {
         _admit(job.keys[i], built[i]);

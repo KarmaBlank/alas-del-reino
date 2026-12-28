@@ -28,7 +28,6 @@ import '../../../app/app_version.dart';
 import '../../coop/presentation/coop_controller.dart';
 import '../../mount/domain/bird_genome.dart';
 import '../../mount/domain/mount_stamina.dart';
-import '../../mount/domain/ride.dart' show BirdStatus;
 import '../../coop/presentation/coop_panels.dart';
 import '../../map/domain/map_marks.dart';
 import '../../map/presentation/map_controller.dart';
@@ -47,6 +46,9 @@ import '../../weather/presentation/leaf_drift_renderer.dart';
 import '../../sky/presentation/sky_photo.dart';
 import '../../trailer/presentation/trailer_capture.dart';
 import '../../trailer/presentation/trailer_director.dart';
+import '../../threads/domain/thread_powers.dart';
+import '../../threads/presentation/hilos_photo.dart';
+import '../../threads/presentation/thread_controller.dart';
 import '../../villages/presentation/arena_controller.dart';
 import '../../loop/presentation/loop_controller.dart';
 import '../../loop/presentation/loop_hud.dart';
@@ -116,6 +118,8 @@ import '../../building/presentation/building_controller.dart';
 import '../../building/presentation/build_catalog.dart';
 import '../../building/presentation/building_ui.dart';
 import '../../stations/presentation/station_controller.dart';
+import '../../guide/domain/first_tips.dart';
+import '../../stations/domain/station_state.dart';
 import '../../stations/domain/tool_tiers.dart';
 import '../../stations/presentation/tiers_photo.dart';
 import '../../building/presentation/gear_photo.dart';
@@ -130,7 +134,6 @@ import '../../farm/presentation/farm_controller.dart';
 import '../../fire/presentation/fire_controller.dart';
 import '../../scenery/presentation/obstacle_debug_view.dart';
 import '../../farm/presentation/farm_ui.dart';
-import '../../creatures/domain/codex.dart';
 import '../../creatures/domain/codex_research.dart';
 import '../../creatures/domain/codex_hints.dart';
 import '../../creatures/domain/creature_family.dart' show speciesByNumber;
@@ -139,6 +142,7 @@ import '../../creatures/domain/planet_diary.dart';
 import '../../map/domain/map_grid.dart' show MapGrid;
 import '../../guide/domain/guide.dart';
 import '../../guide/presentation/guide_controller.dart';
+import '../../guide/presentation/guide_photo.dart';
 import '../../guide/presentation/muneco_photo.dart';
 import '../../guide/presentation/guide_views.dart';
 import '../../guide/presentation/practice_controller.dart';
@@ -293,7 +297,7 @@ class _WorldPageState extends State<WorldPage> {
         ? null
         : _game.localState.active.position,
     enabled: () =>
-        (_guide.finished && !_guide.hidden) || CodicePhoto.dir != null,
+        _guide.idle || CodicePhoto.dir != null,
     places: _hintPlaces,
     legends: _hintLegends,
     seed: () => _game.planetSeed,
@@ -334,12 +338,9 @@ class _WorldPageState extends State<WorldPage> {
     );
   }
 
-  /// Santuarios dormidos y aldeas sin visitar a ≤ 3000 u (§3).
+  /// Aldeas sin visitar a ≤ 3000 u (§3).
   List<HintPlace> _hintPlaces(vm.Vector3 me) {
-    final out = <HintPlace>[
-      for (final at in _loop.dormantShrinesNear(me, 3000))
-        (text: 'Un santuario dormido', at: at),
-    ];
+    final out = <HintPlace>[];
     final world = _villages.world, config = _game.config;
     if (world != null && config != null) {
       final r = config.radius;
@@ -477,31 +478,56 @@ class _WorldPageState extends State<WorldPage> {
       final s = _game.localState;
       return s.mounted ? null : s.rider.position;
     },
-    flying: () {
-      final s = _game.localState;
-      return s.mounted && !s.bird.body.isGrounded;
-    },
-    // Montado en una criatura (`guia.md` §2, paso «Móntala»).
-    ridingCreature: () => _game.onCreature,
-    snapshot: (walked, flown) {
+    snapshot: (walked) {
       final inv = _camp.inventory;
+      if (_camp.open.value) _bagOpened = true;
       return GuideSnapshot(
         walked: walked,
-        flownSeconds: flown,
-        birdTamed: _game.birdStatus != BirdStatus.wild,
-        feathers: _loop.featherCount,
-        shrines: _loop.shrineCount,
-        wood: inv.count(Items.madera),
-        stone: inv.count(Items.piedra),
-        hasCampfireItem: inv.count(Items.fogata) > 0,
-        campfirePlaced: _camp.placed.any((p) => p.type == Items.fogata),
-        hasAxe: inv.count(Items.hacha) > 0,
-        seen: _creatures.codex.countAtLeast(CodexLevel.seen),
+        items: inv.slots.fold(0, (n, s) => n + (s?.count ?? 0)),
+        bagOpened: _bagOpened,
+        settled: inv.count(Items.hacha) > 0 ||
+            inv.count(Items.fogata) > 0 ||
+            _camp.placed.any((p) => p.type == Items.fogata),
+      );
+    },
+    facts: () {
+      if (_game.planetLoading || _showStart) return null;
+      final s = _game.localState, inv = _camp.inventory;
+      final hour = _game.hour.value;
+      return TipFacts(
+        has: (id) => inv.count(id) > 0,
+        held: inv.slots[_camp.selected.value]?.id,
+        fighting: _combat.busy,
+        health: _game.health.fraction,
         bonded: _creatures.codex.bondedSpecies,
+        riding: _game.onCreature,
+        flying: s.mounted && !s.bird.body.isGrounded,
+        powers: _loop.powers,
+        night: hour >= 19.5 || hour < 5,
         bases: _building.baseCount,
+        stations: _stationCount(),
+        villages: _villages.progress.visited.length,
       );
     },
   );
+
+  /// Ya abrió la mochila en esta sesión (paso 2 del inicio).
+  bool _bagOpened = false;
+
+  /// Cuántas estaciones hay puestas; se recuenta solo si cambió la obra.
+  int _stationCount() {
+    final b = _building.state;
+    if (b.revision != _stationsAt) {
+      _stationsAt = b.revision;
+      _stationsSeen = [
+        for (final id in b.pieces.keys)
+          if (StationState.stationOf(b, id) != null) id,
+      ].length;
+    }
+    return _stationsSeen;
+  }
+
+  int _stationsAt = -1, _stationsSeen = 0;
 
   /// El claro de práctica y su armero (`tutorial_combate.md`).
   late final PracticeController _practice = PracticeController(
@@ -509,6 +535,16 @@ class _WorldPageState extends State<WorldPage> {
     combat: _combat,
     camp: _camp,
     guide: _guide,
+  );
+
+  /// El gancho y el planeo del viajero (`santuarios_y_mazmorras.md` §3).
+  late final ThreadController _threads = ThreadController(
+    _game,
+    powers: () => TestMode.on ? ThreadPowers.full : _loop.powers,
+    groundHit: _dig.raycastFar,
+    prey: _creatures.hookPrey,
+    hands: () => _camp.hands,
+    friends: () => _coop.friends,
   );
 
   /// El mapa, la cartografía, las marcas y el catalejo
@@ -627,6 +663,7 @@ class _WorldPageState extends State<WorldPage> {
       ParejaPhoto.dir != null ||
       NadoPhoto.dir != null ||
       CorrerPhoto.dir != null ||
+      HilosPhoto.dir != null ||
       BirdPhoto.dir != null ||
       TensionPhoto.dir != null ||
       VadeoPhoto.dir != null ||
@@ -638,6 +675,7 @@ class _WorldPageState extends State<WorldPage> {
       LakePhoto.dir != null ||
       StationController.photoDir != null ||
       RecipePhoto.dir != null ||
+      GuidePhoto.dir != null ||
       TiersPhoto.dir != null ||
       FaunaPhoto.on != null ||
       PulidoPhoto.on != null ||
@@ -1017,6 +1055,12 @@ class _WorldPageState extends State<WorldPage> {
         TypingGuard.typingIn(except: _focus) == null;
     _game.crouchHeld =
         free && HeldKeys.isPressed(LogicalKeyboardKey.keyC);
+    _threads.held = free &&
+        !_building.building &&
+        !_ctrlDown &&
+        (HeldKeys.isPressed(LogicalKeyboardKey.keyZ) ||
+            _mouse.sideButton ||
+            _pad.hook);
     final bond = free && HeldKeys.isPressed(LogicalKeyboardKey.keyH);
     if (bond != _bondPolled) {
       _bondPolled = bond;
@@ -1039,6 +1083,7 @@ class _WorldPageState extends State<WorldPage> {
     _mouse.release();
     _bannerTimer?.cancel();
     _coop.view.removeListener(_onCoopChange);
+    _threads.dispose();
     _wild.dispose();
     _liquid.dispose();
     _dig.dispose();
@@ -1258,6 +1303,7 @@ class _WorldPageState extends State<WorldPage> {
     }
     // Tierra sobre arena o nieve: una capa ancha y baja que cubre la
     // celda (`granja.md` §4.2).
+    _camp.frameHooks.add(_threads.frame);
     _farm.addSoil = (at) => _dig.addAt(at, DigMaterial.soil,
         radius: FarmController.soilRadius, amount: FarmController.soilAmount);
     // El pico cambia el suelo: la granja vuelve a medir sus celdas; la
@@ -1384,9 +1430,14 @@ class _WorldPageState extends State<WorldPage> {
           ..._practice.radarBlips(),
           ..._hints.radarBlips(),
         ];
-    // El viajero nuevo aparece mirando al claro (`tutorial_combate.md`
-    // §2.1); la marca ◇ sobre la pieza va en [PracticeMarks].
-    _game.spawnLookAt = _practice.spawnLookAt;
+    // El viajero nuevo aparece mirando al santuario más cercano; nadie le
+    // dice que vaya (`santuarios_y_mazmorras.md` §1.1).
+    _game.spawnLookAt =
+        (at) => _guide.starting ? _loop.firstShrine(at) : null;
+    _camp.wornGear = () => (
+      armor: _combat.equipment.armor,
+      trinket: _combat.equipment.trinket,
+    );
     // Sin manos en la pantalla de inicio (el juego corre detrás, pero no
     // estás jugando) ni en la vista de obra (cámara libre, B):
     // `primera_persona.md` §4.
@@ -2382,7 +2433,7 @@ class _WorldPageState extends State<WorldPage> {
                 child: IgnorePointer(
                   child: PracticeMarks(
                     game: _game,
-                    goals: _practice.goals,
+                    goals: () => _practice.goals(),
                     // Arriba de la barra y del equipo, sin tocarlos.
                     bottomReserve: 18 + _barsHeight + 12,
                   ),

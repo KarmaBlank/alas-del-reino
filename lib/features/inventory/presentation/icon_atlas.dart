@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
@@ -16,6 +18,8 @@ import '../../stations/domain/metal_items.dart';
 import '../../map/domain/map_items.dart';
 import '../../resources/domain/planted_trees.dart';
 import '../domain/item_catalog.dart';
+import '../../../core/workers/worker_pool.dart';
+import '../domain/item_icon_sdf.dart';
 
 /// Íconos de los objetos (`recursos.md` §8.4): se dibujan **una vez** al
 /// iniciar, de forma procedural (trazo de tinta + acuarela plana), en un
@@ -45,6 +49,11 @@ class IconAtlas {
 
   static Future<IconAtlas> _build() async {
     final ids = [...Items.all.map((d) => d.id), '?'];
+    // Los de fórmula (`iconografia.md` §3.4), en otro hilo.
+    final raster = await WorkerPool.heavy.run(ItemIconSdf.rasterAll, 64);
+    final byFormula = {
+      for (final e in raster.entries) e.key: await _decode(e.value),
+    };
     final rec = ui.PictureRecorder();
     final canvas = Canvas(rec);
     final cells = <String, int>{};
@@ -52,15 +61,34 @@ class IconAtlas {
       cells[ids[i]] = i;
       canvas.save();
       canvas.translate((i % 16) * cell, (i ~/ 16) * cell);
-      _draw(canvas, ids[i]);
+      if (byFormula[ids[i]] case final img?) {
+        canvas.drawImage(img, Offset.zero, Paint());
+      } else {
+        _draw(canvas, ids[i]);
+      }
       canvas.restore();
     }
     final rows = (ids.length / 16).ceil();
     final img = await rec
         .endRecording()
         .toImage((16 * cell).toInt(), (rows * cell).toInt());
+    for (final i in byFormula.values) {
+      i.dispose();
+    }
     return IconAtlas._(img, cells);
   }
+
+  static Future<ui.Image> _decode(Uint8List rgba) {
+    final done = Completer<ui.Image>();
+    ui.decodeImageFromPixels(
+        rgba, 64, 64, ui.PixelFormat.rgba8888, done.complete);
+    return done.future;
+  }
+
+  /// Los objetos que salieron sin dibujo propio (con su inicial): un test
+  /// pide que no quede ninguno.
+  @visibleForTesting
+  static final withoutIcon = <String>{};
 
   // ── Dibujos ────────────────────────────────────────────────────────
 
@@ -629,6 +657,7 @@ class IconAtlas {
       default:
         // Sin dibujo propio: una mancha del color de su nombre con su
         // inicial (nunca «?», que parece un error).
+        if (id != '?') withoutIcon.add(id);
         final name = Items.of(id).name;
         final hue = (name.codeUnits.fold<int>(0, (a, b) => a * 31 + b) % 360)
             .toDouble();

@@ -15,6 +15,11 @@ const List<(String, List<(String, String)>)> controlSections = [
         'agacharte (más lento; en pasto alto o arbustos no te ven)',
       ),
       ('Cayendo: W / S', 'picada / abrirse y frenar'),
+      ('En el aire: mantener Espacio', 'planear (hilo de Viento)'),
+      (
+        'Mantener Z o el botón lateral',
+        'gancho a donde miras; a tu criatura: montarla (hilo de Amarre)',
+      ),
       ('E', 'montar el ave (de frente, junto a ella)'),
       ('X', 'silbar: viene tu criatura (sin ella afuera, el ave)'),
     ],

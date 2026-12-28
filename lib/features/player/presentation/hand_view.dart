@@ -845,6 +845,82 @@ class HandView {
   /// Cuánto está arriba el escudo (suavizado, 0–1).
   double _shieldUp = 0;
 
+  /// Los hilos (`santuarios_y_mazmorras.md` §3): [clothHeld] con las dos
+  /// manos en alto sosteniendo la tela de luz; [threadPull] (mundo,
+  /// unitario) la izquierda estirada hacia donde tira el gancho. [bodyFwd]
+  /// es hacia dónde va el cuerpo: las manos van con él, no con la vista.
+  bool clothHeld = false;
+  vm.Vector3? threadPull;
+  final vm.Vector3 bodyFwd = vm.Vector3(0, 0, 1);
+  double _clothK = 0, _pullK = 0;
+  final vm.Vector3 _pullDir = vm.Vector3(0, 0, 1);
+
+  /// Dónde está el puño [hand] (0 derecha, 1 izquierda) en el mundo; vale
+  /// tras [update] con la 1.ª persona a la vista.
+  vm.Vector3 fistAt(int hand) =>
+      _arms[hand].globalTransform.getTranslation();
+
+  /// Las manos de los hilos, encima de la pose de siempre.
+  void _threadHands(double dt, double hide) {
+    double to(double now, bool on) =>
+        now + ((on ? 1.0 : 0.0) - now) * (1 - math.exp(-11 * dt));
+    _clothK = to(_clothK, clothHeld);
+    final pull = threadPull;
+    _pullK = to(_pullK, pull != null);
+    if (pull != null) _pullDir.setFrom(pull);
+    // Una dirección del mundo en los ejes de la vista.
+    vm.Vector3 view(vm.Vector3 w) =>
+        vm.Vector3(w.dot(_r), w.dot(_u), w.dot(_f));
+    void pose(int i, vm.Vector3 at, vm.Vector3 fore, double k) {
+      final arm = _arms[i];
+      final low = at.clone()..y = -0.3 * depth;
+      final from = arm.visible ? arm.position.clone() : low;
+      final turn = _fromYZ(vm.Vector3(i == 0 ? -0.4 : 0.4, 0.3, -0.9), fore);
+      final was = arm.visible ? arm.rotation.clone() : turn;
+      arm
+        ..visible = true
+        ..position = from + (at - from) * k
+        ..rotation = _slerpish(was, turn, k);
+    }
+
+    if (_pullK > 0.004) {
+      final k = _pullK * _pullK * (3 - 2 * _pullK);
+      final d = view(_pullDir);
+      // Casi al frente, inclinada hacia el ancla: siempre a la vista.
+      final reach = vm.Vector3(d.x * 0.5 - 0.35, d.y * 0.5 - 0.28,
+          math.max(0.55, d.z))
+        ..normalize();
+      pose(1, reach * (0.27 * depth)..y -= hide,
+          vm.Vector3(d.x + 0.35, d.y + 0.45, math.max(0.4, d.z)), k);
+    }
+    if (_clothK > 0.004) {
+      final k = _clothK * _clothK * (3 - 2 * _clothK);
+      final up = _eye.normalized();
+      final fwd = bodyFwd - up * bodyFwd.dot(up);
+      if (fwd.length2 < 1e-6) return;
+      fwd.normalize();
+      final side = up.cross(fwd);
+      for (var i = 0; i < 2; i++) {
+        final s = i == 0 ? 1.0 : -1.0;
+        final sag = 0.004 * math.sin(_spellT * 3 + i * 1.3);
+        final at = fwd * 0.27 + up * (0.15 + sag) + side * (0.215 * s);
+        // El antebrazo sube hacia la tela, un poco hacia adentro.
+        final fore = up * 0.9 + fwd * 0.55 - side * (0.05 * s);
+        pose(i, view(at) * depth, view(fore), k);
+      }
+    }
+  }
+
+  static vm.Quaternion _slerpish(vm.Quaternion a, vm.Quaternion b, double t) {
+    final s = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w < 0 ? -1.0 : 1.0;
+    return vm.Quaternion(
+      a.x + (b.x * s - a.x) * t,
+      a.y + (b.y * s - a.y) * t,
+      a.z + (b.z * s - a.z) * t,
+      a.w + (b.w * s - a.w) * t,
+    )..normalize();
+  }
+
   /// Mostrar la mano derecha aunque vaya vacía (al recoger).
   bool rightBare = false;
 
@@ -1522,6 +1598,7 @@ class HandView {
       flameAt.setValues(0, -flameOffset, 0);
       _items[1].globalTransform.transform3(flameAt);
     }
+    _threadHands(dt, hide);
     _fistPose(grabReach, grabClose);
     // La izquierda que lanza va abierta (la palma con la luz); los dedos
     // se abren más al cargar y al sostener la Barrera.

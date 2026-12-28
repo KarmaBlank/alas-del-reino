@@ -403,6 +403,14 @@ class TravelerModel {
   /// torso adelante y la raíz más baja. Lo pone el juego cada cuadro.
   double crouch = 0;
 
+  /// Los hilos (`santuarios_y_mazmorras.md` §3): brazos arriba sosteniendo
+  /// la tela, y el izquierdo hacia donde tira el gancho.
+  double _cloth = 0, _hang = 0;
+
+  /// Hacia dónde tira el hilo (mundo, unitario); null sin gancho. Lo pone
+  /// el telar cada cuadro.
+  vm.Vector3? threadPull;
+
   /// Deslizándose (`flight.md` «Deslizarse con C»): cuerpo bajo y echado
   /// atrás, una pierna adelante. Mientras, no se dibuja agachado.
   double _slide = 0, _crouchShown = 0;
@@ -474,7 +482,10 @@ class TravelerModel {
         cur + (target - cur) * (1 - math.exp(-rate * dt));
     // Paracaidista solo si ya cayó más de 3 u; si no, caída normal.
     _fallPose.update(s, riding: riding);
-    final skydiving = _fallPose.skydiving;
+    final threads = s.gliding || s.hooked || s.fling;
+    final skydiving = _fallPose.skydiving && !threads;
+    _cloth = ease(_cloth, s.gliding && !riding ? 1 : 0, 9);
+    _hang = ease(_hang, threadPull != null && !riding ? 1 : 0, 14);
     // Al tocar el suelo después de caer, las rodillas absorben el golpe
     // (más fuerte cuanto más rápido bajaba).
     if (_wasFalling && s.isGrounded && !riding) {
@@ -659,8 +670,34 @@ class TravelerModel {
       swing = _mix(swing, i == 0 ? -0.5 : 0.25, _slide);
       elbowFwd = _mix(elbowFwd, 0.3, _slide);
 
+      // La tela: brazos en alto, abiertos, y se mecen con el aire.
+      abduct = _mix(abduct, 0.35, _cloth);
+      swing = _mix(swing, -2.75 + 0.05 * math.sin(_clock * 3 + i), _cloth);
+      elbowUp = _mix(elbowUp, 0.0, _cloth);
+      elbowFwd = _mix(elbowFwd, 0.25, _cloth);
+
       _shoulders[i].rotation = vm.Quaternion.axisAngle(_z, side * abduct) *
           vm.Quaternion.axisAngle(_x, swing);
+      // El brazo izquierdo apunta por el hilo (en el marco del tronco).
+      final pull = threadPull;
+      if (i == 0 && pull != null && _hang > 0.001) {
+        final m = root.globalTransform;
+        double along(int c) =>
+            (pull.x * m[c] + pull.y * m[c + 1] + pull.z * m[c + 2]) /
+            TravelerBody.scale;
+        // El brazo cuelga por −Y: ese eje va a la dirección del hilo.
+        final aim = vm.Vector3(along(0), along(4), along(8));
+        if (aim.length2 > 1e-6) {
+          final c = vm.Vector3(0, -1, 0).cross(aim..normalize());
+          final q = vm.Quaternion(c.x, c.y, c.z, 1 - aim.y);
+          if (q.length2 > 1e-6) {
+            _shoulders[i].rotation = _nlerp(
+                _shoulders[i].rotation, q..normalize(), _hang);
+          }
+        }
+        elbowFwd = _mix(elbowFwd, 0.05, _hang);
+        elbowUp = _mix(elbowUp, 0.0, _hang);
+      }
       _elbows[i].rotation = vm.Quaternion.axisAngle(_z, side * elbowUp) *
           vm.Quaternion.axisAngle(_x, -elbowFwd);
 

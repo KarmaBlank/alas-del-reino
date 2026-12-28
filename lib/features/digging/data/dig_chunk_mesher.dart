@@ -871,12 +871,22 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
   // los vértices de las 4 celdas de alrededor, de frente al aire.
   final idx = <int>[];
   final nacc = List<Vector3>.generate(vc, (_) => Vector3.zero());
-  void quad(int a, int b2, int c, int d, Vector3 out) {
+  Vector3 pointAt(int p, int q, int l) => dirs[q * np + p] * (lo + l * layer);
+
+  // Hacia dónde mira cada cuadro sale de la rejilla (de qué lado está la
+  // roca y si (p, q, l) es derecha o zurda en esta cara), no de la normal
+  // de su primer triángulo: en el borde de un hoyo el cuadro se dobla, esa
+  // normal salía al revés y las dos caras quedaban de espaldas; el motor no
+  // las dibuja y se veía a través del suelo (`picar.md` §5.2).
+  final o0 = pointAt(0, 0, 0);
+  final right = (pointAt(1, 0, 0) - o0)
+          .cross(pointAt(0, 1, 0) - o0)
+          .dot(pointAt(0, 0, 1) - o0) >
+      0;
+  void quad(int a, int b2, int c, int d, bool flip) {
     if (a < 0 || b2 < 0 || c < 0 || d < 0) return;
     // Todo sobre la línea del borde: un cuadro sin área (volteado al azar).
     if (snappedV[a] + snappedV[b2] + snappedV[c] + snappedV[d] == 4) return;
-    final n1 = (world[b2] - world[a]).cross(world[c] - world[a]);
-    final flip = n1.dot(out) < 0;
     final tris = flip ? [a, c, b2, a, d, c] : [a, b2, c, a, c, d];
     for (var t = 0; t < 6; t += 3) {
       final x = world[tris[t]], y = world[tris[t + 1]], z = world[tris[t + 2]];
@@ -890,7 +900,7 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
       // borde de un trozo es la normal del suelo natural igual).
       if (snappedV[tris[t]] + snappedV[tris[t + 1]] + snappedV[tris[t + 2]] >
               0 &&
-          (fn.dot(out) <= 0 || fn.dot(x) <= 0)) {
+          fn.dot(x) <= 0) {
         if (fn.length2 > 1e-14) {
           idx.addAll([tris[t], tris[t + 2], tris[t + 1]]);
         }
@@ -902,8 +912,6 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
       }
     }
   }
-
-  Vector3 pointAt(int p, int q, int l) => dirs[q * np + p] * (lo + l * layer);
 
   // Las aristas propias: capas 1..64 (la 0 y la 65 son de las vecinas);
   // con faldón, también la primera fila de la vecina de ese lado.
@@ -919,32 +927,26 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
         // Radial: (p, q, l)–(p, q, l+1).
         final f1 = f[fi(p, q, l + 1)];
         if ((f0 > 0) != (f1 > 0)) {
-          final out = f0 > 0
-              ? pointAt(p, q, l + 1) - pointAt(p, q, l)
-              : pointAt(p, q, l) - pointAt(p, q, l + 1);
           quad(vIndex[ci(p - 1, q - 1, l)], vIndex[ci(p, q - 1, l)],
-              vIndex[ci(p, q, l)], vIndex[ci(p - 1, q, l)], out);
+              vIndex[ci(p, q, l)], vIndex[ci(p - 1, q, l)],
+              (f0 > 0) != right);
         }
         // A lo largo de p: (p, q, l)–(p+1, q, l).
         if (p + 1 < np) {
           final f2 = f[fi(p + 1, q, l)];
           if ((f0 > 0) != (f2 > 0)) {
-            final out = f0 > 0
-                ? pointAt(p + 1, q, l) - pointAt(p, q, l)
-                : pointAt(p, q, l) - pointAt(p + 1, q, l);
             quad(vIndex[ci(p, q - 1, l - 1)], vIndex[ci(p, q, l - 1)],
-                vIndex[ci(p, q, l)], vIndex[ci(p, q - 1, l)], out);
+                vIndex[ci(p, q, l)], vIndex[ci(p, q - 1, l)],
+                (f0 > 0) != right);
           }
         }
         // A lo largo de q: (p, q, l)–(p, q+1, l).
         if (q + 1 < np) {
           final f2 = f[fi(p, q + 1, l)];
           if ((f0 > 0) != (f2 > 0)) {
-            final out = f0 > 0
-                ? pointAt(p, q + 1, l) - pointAt(p, q, l)
-                : pointAt(p, q, l) - pointAt(p, q + 1, l);
             quad(vIndex[ci(p - 1, q, l - 1)], vIndex[ci(p, q, l - 1)],
-                vIndex[ci(p, q, l)], vIndex[ci(p - 1, q, l)], out);
+                vIndex[ci(p, q, l)], vIndex[ci(p - 1, q, l)],
+                (f0 > 0) == right);
           }
         }
       }
@@ -1037,13 +1039,74 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
     }
     spots = own;
   }
+  final hem = _hem(idx, snappedV, world, origin, pos, nor, col, uv, st);
   return DigChunkMesh(
-      key, origin, pos, nor, col, uv, Uint32List.fromList(idx),
+      key, origin, hem.pos, hem.nor, hem.col, hem.uv, Uint32List.fromList(idx),
       touches: touches,
       buildUs: watch.elapsedMicroseconds,
       spots: spots,
       links: links,
       water: water);
+}
+
+/// Cuánto baja la falda del borde de los trozos (u) en una malla de
+/// resolución [stride] (`cuevas_v2.md` §13.12): de más lejos, el terreno de
+/// al lado es más grueso y se separa más.
+double digHemDepth(int stride) => 0.4 * stride;
+
+/// Cuelga una falda de las aristas sueltas del borde con el terreno (sus
+/// dos vértices llevados a la línea del borde, [snapped]): el terreno de
+/// alturas de al lado es más grueso, no pasa por los mismos puntos y,
+/// mirando de costado, por esa rendija se veía por debajo del suelo.
+/// Agrega sus triángulos a [idx] y devuelve los vértices con los suyos.
+({Float32List pos, Float32List nor, Float32List col, Float32List uv}) _hem(
+    List<int> idx,
+    Uint8List snapped,
+    List<Vector3> world,
+    Vector3 origin,
+    Float32List pos,
+    Float32List nor,
+    Float32List col,
+    Float32List uv,
+    int stride) {
+  final edges = <(int, int)>{};
+  for (var t = 0; t < idx.length; t += 3) {
+    for (var q = 0; q < 3; q++) {
+      final a = idx[t + q], b = idx[t + (q + 1) % 3];
+      if (snapped[a] == 0 || snapped[b] == 0) continue;
+      // La misma arista al revés: la comparten dos triángulos.
+      if (!edges.remove((b, a))) edges.add((a, b));
+    }
+  }
+  if (edges.isEmpty) return (pos: pos, nor: nor, col: col, uv: uv);
+  final low = <int, int>{};
+  for (final (a, b) in edges) {
+    low[a] ??= snapped.length + low.length;
+    low[b] ??= snapped.length + low.length;
+  }
+  Float32List grow(Float32List a, int n) {
+    final b = Float32List(a.length + low.length * n)..setAll(0, a);
+    for (final e in low.entries) {
+      for (var c = 0; c < n; c++) {
+        b[e.value * n + c] = a[e.key * n + c];
+      }
+    }
+    return b;
+  }
+
+  final p = grow(pos, 3);
+  final depth = digHemDepth(stride);
+  for (final e in low.entries) {
+    final w = world[e.key] * (1 - depth / world[e.key].length);
+    p
+      ..[e.value * 3] = w.x - origin.x
+      ..[e.value * 3 + 1] = w.y - origin.y
+      ..[e.value * 3 + 2] = w.z - origin.z;
+  }
+  for (final (a, b) in edges) {
+    idx.addAll([a, low[a]!, b, b, low[a]!, low[b]!]);
+  }
+  return (pos: p, nor: grow(nor, 3), col: grow(col, 4), uv: grow(uv, 2));
 }
 
 /// Cuánto se corre al azar la pared de una cueva de ruido en cada punto

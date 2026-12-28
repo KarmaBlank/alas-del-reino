@@ -32,6 +32,7 @@ import 'instance_layer.dart';
 import 'rock_break_view.dart';
 import 'tree_cut_view.dart';
 import '../../guide/data/practice_site.dart';
+import '../../loop/data/home_shrine.dart';
 import '../domain/scenery_keepout.dart';
 
 /// Escenografía v2 alrededor de la cámara (`scenery_v2.md`): árboles,
@@ -639,6 +640,7 @@ class SceneryRenderer {
           // y los asentamientos (`aldeas_y_liga.md` §14.10).
           keepouts: [
             ...PracticeSite.keepoutsFor(config),
+            ...HomeShrine.keepoutsFor(config),
             ...SceneryClearings.all,
           ],
           pieces: [for (final p in pieces) (key: p.key, near: p.near)],

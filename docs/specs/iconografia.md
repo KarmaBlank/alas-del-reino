@@ -134,6 +134,40 @@ tienen ninguna marca. Cada estado lleva su ícono al lado.
   puntos de tangencia están a l·cos α de la punta, girados ±α del eje:
   (±l·cos α·sen α, 8,6 − l·cos²α). Color #4A9BF0.
 
+### 3.4 Objetos de la mochila (2026-12-28, pedido del dueño)
+
+33 objetos no tenían dibujo y mostraban su inicial. Salen del mismo
+sistema (`inventory/domain/item_icon_sdf.dart`), sin halo porque van
+sobre papel, y se rasterizan una vez a 64 px en otro isolate al armar el
+atlas. Fuente de verdad: los parámetros en ese archivo. Formas nuevas:
+
+- **Caja** `box(c, a, b)` y **hoja** `leaf(A, B, w)`: intersección de dos
+  círculos de radio r = (h² + w²)/(2w), con h = |AB|/2, que pasan por A
+  y B. De ella salen plumas, orejas, brotes y el ojo.
+- **Chaleco** (las tres armaduras) = `redondeo(box((0; −0,6), 6,9, 8),
+  1,6) − circle((0; 10,4), 4) − circle((±11,4; 2,6), 4,6)`. Corteza:
+  cuatro vetas; cuero: costura y cinturón; escamas: arcos de paso 4,6 en
+  filas cada 3,6 corridas media escama.
+- **Manto** = trapecio ∪ tres hojas. **Colmillo** = `circle((−0,8; 3,2),
+  8,4) − circle((−3,6; 6,6), 8)`, cortado en y = 3,2.
+- **Montón** (tierra, arena, nieve, barro, arcilla): tres círculos sobre
+  un piso recto; cambia el color. **Bolsa** (cemento, harina): caja ∪
+  cuello. **Bloques** (sillar, ladrillo, adobe): cajas redondeadas.
+- **Cabeza** de animal de frente: elipse, orejas en hoja, hocico y dos
+  puntos por ojo; cambian colores, orejas y cuernos (cápsulas que se
+  afinan). La gallina va de perfil.
+- Las líneas finas son segmentos con distancia + 0,35 (contorno de 1,0).
+
+Hoja: `docs/art/iconos/objetos.png`. Un test pide que ningún objeto
+quede sin dibujo.
+
+**En duda (dueño, 2026-12-28):** «estás creando dibujos como tal». Es
+cierto: son fórmulas, pero qué figura va y dónde se eligió a mano.
+Alternativa propuesta, sin aprobar: que el ícono sea el **modelo 3D del
+objeto**, siempre con el mismo ángulo y la misma luz. De 202 objetos, 43
+tienen modelo; faltan 159 (82 materiales, 55 comidas y 22 herramientas y
+equipo).
+
 ## 4. Hoja para aprobar
 
 `docs/art/iconos/hud_iconos.png`: lado a lado, la versión anterior
@@ -171,7 +205,7 @@ El rayo de bordes rectos, al lado del anterior y del escudo:
   - **Vacía:** sin fondo, solo un borde tenue (`inkFaint`, 0,8 px). La
     armadura y el complemento muestran su ícono en variante papel, de
     22 px; la mano, su inicial. Los dos van al 30 % de opacidad. El
-    tooltip dice «Armadura: vacía. Equipá en Esc → Personaje» (igual con
+    tooltip dice «Armadura: vacía. Equípala en Esc → Personaje» (igual con
     Mano y Complemento).
   - **Llena:** papel sólido (`paperSolid`), el objeto a color (28 px),
     borde de tinta (`inkSoft`, 1,2 px) y un punto de oro de 6 px arriba a

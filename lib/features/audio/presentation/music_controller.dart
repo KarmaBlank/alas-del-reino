@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../loop/data/home_shrine.dart';
 import '../../loop/domain/shrine_field.dart';
 import '../../world/data/planet_flight_world.dart';
 import '../../planet/domain/biome.dart';
@@ -296,6 +297,7 @@ class MusicController {
         surfaceRadius: world.surfaceRadius,
         // Los de agua también (`coop_loop.md` §4.3).
         seabed: world.floorRadius,
+        homeSpot: HomeShrine.of(world.sampler),
       );
     }
     final shrines = _shrines;

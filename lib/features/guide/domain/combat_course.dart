@@ -280,8 +280,7 @@ class CombatCourse {
     return switch (step) {
       CourseStep.pick => (
           title: 'Elige tu estilo',
-          body: 'Sigue la marca ⟡ de la brújula hasta el claro de práctica '
-              '(su estandarte se ve de lejos). En el armero hay cuatro '
+          body: 'Este es el claro de práctica. En el armero hay cuatro '
               'estilos: toma uno, los otros se fabrican después.',
           keys: 'E en el armero · 1–4 elegir',
         ),

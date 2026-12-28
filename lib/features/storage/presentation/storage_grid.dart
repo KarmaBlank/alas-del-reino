@@ -5,6 +5,7 @@ import '../../../core/ui/ui_tokens.dart';
 import '../../inventory/domain/inventory.dart';
 import '../../inventory/domain/item_catalog.dart';
 import '../../inventory/presentation/icon_atlas.dart';
+import '../../menu/domain/character_sheet.dart';
 import '../domain/storage_category.dart';
 
 /// Filtro, búsqueda y orden de una grilla (`inventario.md` §2–§3). Vive
@@ -315,11 +316,20 @@ class StorageToolbar extends StatelessWidget {
 }
 
 /// La ficha de lo que está bajo el mouse o el foco (§1): nombre,
-/// categoría y cuántas hay en total. Una sola línea, sin fundido cruzado:
+/// categoría y cuántas hay en total; debajo, para qué sirve si es arma,
+/// equipo o herramienta. Alto fijo y sin fundido cruzado:
 /// al pasar rápido de una casilla a otra dos fichas no se enciman.
 class StorageTip extends StatelessWidget {
-  const StorageTip({super.key, required this.inv, required this.index});
+  const StorageTip({
+    super.key,
+    required this.inv,
+    required this.index,
+    this.worn = (armor: null, trinket: null),
+  });
   final Inventory inv;
+
+  /// Lo que llevas puesto, para comparar.
+  final ({String? armor, String? trinket}) worn;
   final int? index;
 
   @override
@@ -328,26 +338,43 @@ class StorageTip extends StatelessWidget {
     final i = index;
     final s = i == null || i < 0 || i >= inv.size ? null : inv.slots[i];
     return SizedBox(
-      height: 26 * k,
+      height: 48 * k,
       child: s == null
           ? const SizedBox.shrink()
-          : Text.rich(
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              TextSpan(
-                children: [
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text.rich(
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   TextSpan(
-                    text: Items.of(s.id).name,
-                    style: UiText.body(k).copyWith(fontWeight: FontWeight.w700),
+                    children: [
+                      TextSpan(
+                        text: Items.of(s.id).name,
+                        style: UiText.body(
+                          k,
+                        ).copyWith(fontWeight: FontWeight.w700),
+                      ),
+                      TextSpan(
+                        text:
+                            '  ·  ${StorageCategory.of(s.id).label}'
+                            '  ·  ${inv.count(s.id)} en total',
+                        style: UiText.detail(k),
+                      ),
+                    ],
                   ),
-                  TextSpan(
-                    text:
-                        '  ·  ${StorageCategory.of(s.id).label}'
-                        '  ·  ${inv.count(s.id)} en total',
-                    style: UiText.detail(k),
-                  ),
-                ],
-              ),
+                ),
+                Text(
+                  CharacterSheet.itemLines(
+                    s.id,
+                    armor: worn.armor,
+                    trinket: worn.trinket,
+                  ).join('  ·  '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: UiText.detail(k),
+                ),
+              ],
             ),
     );
   }

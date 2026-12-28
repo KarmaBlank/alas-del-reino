@@ -37,7 +37,17 @@ class HealthTuning {
 class Health {
   Health({this.tuning = const HealthTuning()}) : value = tuning.max;
 
-  final HealthTuning tuning;
+  HealthTuning tuning;
+
+  /// Vida de más por los santuarios (`santuarios_y_mazmorras.md` §3.3): al
+  /// ganarla se llena esa parte.
+  set bonus(double extra) {
+    final most = const HealthTuning().max + extra;
+    if (most == tuning.max) return;
+    final gain = most - tuning.max;
+    tuning = HealthTuning(max: most);
+    value = (value + math.max(0, gain)).clamp(0.0, most);
+  }
 
   /// Vida actual, de 0 a [HealthTuning.max].
   double value;

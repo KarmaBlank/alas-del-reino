@@ -86,6 +86,14 @@ void main() {
         2, key.u0 + key.size / 2, key.v0 + key.size / 2);
     final m = buildTerrainPatch(sampler, key, 64, sinkChunks: {chunk});
     expect(m.sharedIndices, isFalse);
-    expect(m.indices.length, lessThan(terrainPatchIndices(64).length));
+    // Sin contar la falda de lo hundido (`cuevas_v2.md` §13.12), cuyos
+    // vértices van al final.
+    const own = 65 * 65 + 4 * 64;
+    var ground = 0;
+    for (var t = 0; t < m.indices.length; t += 3) {
+      if (m.indices.sublist(t, t + 3).every((v) => v < own)) ground += 3;
+    }
+    expect(ground, lessThan(terrainPatchIndices(64).length));
+    expect(m.indices.length, greaterThan(ground));
   });
 }

@@ -139,13 +139,6 @@ class PracticeController {
   /// toldo del armero y la cabeza del muñeco.
   static const rackTop = 1.35, dummyTop = 0.95;
 
-  /// Hacia dónde mira el viajero nuevo al aparecer (§2.1): al armero,
-  /// mientras el circuito no termine (null: como siempre).
-  vm.Vector3? spawnLookAt() {
-    if (!guide.course.active || game.planetSeed == null) return null;
-    return PracticeSite.of(game.flightWorld.sampler).rack;
-  }
-
   static vm.Vector3 _nearer(vm.Vector3 me, vm.Vector3 a, vm.Vector3 b) =>
       me.distanceTo(a) <= me.distanceTo(b) ? a : b;
 
@@ -212,6 +205,10 @@ class PracticeController {
       _seed = seed;
       _place(null);
     }
+    final r = rackAt, me = _me;
+    guide.approachClearing(
+      r == null || me == null ? null : me.distanceTo(r),
+    );
     if (_layout != null || seed == null) return;
     // Del terreno y la semilla, el mismo que despeja la escenografía
     // (también en `--prueba`: queda a 12–24 u del inicio).

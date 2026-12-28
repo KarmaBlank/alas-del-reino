@@ -41,6 +41,15 @@ class MouseCapture {
     return (left: api.down(0x01), right: api.down(0x02));
   }
 
+  /// Alguno de los dos botones del costado (el gancho).
+  bool get sideButton {
+    final api = _api;
+    if (api == null || !captured || api.ownWindowCenter() == null) {
+      return false;
+    }
+    return api.down(0x05) || api.down(0x06);
+  }
+
   /// Movimiento desde el último cuadro, en píxeles (x a la derecha, y hacia
   /// abajo). (0, 0) si no está capturado o la ventana no está al frente.
   (double, double) take() {

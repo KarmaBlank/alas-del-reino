@@ -1,6 +1,8 @@
+import '../../combat/domain/bow_tiers.dart';
 import '../../combat/domain/combat_items.dart';
 import '../../combat/domain/equipment.dart';
 import '../../combat/domain/weapons.dart';
+import '../../stations/domain/tool_tiers.dart';
 
 /// Las dos ranuras de la pantalla de personaje (`ui.md` §13.7,
 /// `combate.md` §6). La mano es la barra: aquí no va.
@@ -78,6 +80,14 @@ abstract final class CharacterSheet {
   /// la barra; null: nada), con los números de [Weapons] (`combate.md`
   /// §4.5). Lo que no es arma pega como los puños.
   static List<String> handLines(String? id) {
+    // El arco no golpea: dice cuánto pesa su flecha y qué tan lejos sale.
+    if (BowTiers.of(id) case final b?) {
+      return [
+        'Arco · Daño de la flecha ×${_num(b.damage)}',
+        'Velocidad de la flecha: ${_num(b.minSpeed)} a '
+            '${_num(b.maxSpeed)} según cuánto tensas',
+      ];
+    }
     final w = Weapons.of(id);
     if (identical(w, Weapons.fists)) {
       return [
@@ -88,6 +98,56 @@ abstract final class CharacterSheet {
     return [
       '${kindLabel(w.kind)} · Daño ${_num(w.damage)}',
       'Velocidad ×${_num(w.speed)} · Alcance ${_num(w.reach)}',
+    ];
+  }
+
+  /// Lo que hace una herramienta por su tier (`ToolTiers`).
+  static List<String> _toolLines(ToolTier t) => switch (t.kind) {
+    ToolKind.axe => [
+      'Tala ×${_num(ToolTiers.power(t.id))}',
+    ],
+    ToolKind.pick => [
+      'Pica ×${_num(ToolTiers.power(t.id))} · '
+          '${switch (t.tier) {
+            >= ToolTiers.iron => 'Rompe todo, hasta el cristal',
+            ToolTiers.copper => 'Rompe hasta el hierro',
+            _ => 'Rompe piedra, cobre y carbón',
+          }}',
+    ],
+    ToolKind.hoe => [
+      'Ara ${switch (ToolTiers.hoeStamp(t.id, (0, 0)).length) {
+        1 => '1 casilla',
+        final n => '$n casillas',
+      }} por clic',
+    ],
+    ToolKind.can => [
+      'Riega ${ToolTiers.canSide(t.id)}×${ToolTiers.canSide(t.id)} · '
+          '${ToolTiers.canCharges(t.id)} cargas',
+    ],
+  };
+
+  /// Para qué sirve [id], en líneas cortas con sus números: la ficha de
+  /// la mochila y el detalle de la receta (`inventario.md` §1). Vacío si
+  /// no es equipo, arma ni herramienta. Con [armor] y [trinket] puestos,
+  /// dice contra qué se compara.
+  static List<String> itemLines(String id, {String? armor, String? trinket}) {
+    final slot = slotOf(id);
+    if (slot != null) {
+      final worn = slot == GearSlot.armor ? armor : trinket;
+      return [
+        ...effects(slot, id),
+        if (worn == id)
+          'Lo llevas puesto'
+        else if (worn != null)
+          'Llevas ${name(worn)}: ${effects(slot, worn).join(', ').toLowerCase()}'
+        else
+          'Se pone en Esc → Personaje',
+      ];
+    }
+    final tool = ToolTiers.of(id);
+    return [
+      if (tool != null) ..._toolLines(tool),
+      if (!identical(Weapons.of(id), Weapons.fists)) ...handLines(id),
     ];
   }
 

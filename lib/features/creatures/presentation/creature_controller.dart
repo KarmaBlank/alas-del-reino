@@ -8,6 +8,7 @@ import '../../../core/perf/sub_laps.dart';
 import '../../flight/domain/flight_state.dart';
 import '../../interaction/domain/interact_target.dart';
 import '../../planet/domain/water_ripples.dart';
+import '../../threads/domain/hook_prey.dart';
 import '../../mount/domain/ride.dart';
 import '../../mount/domain/mount_stamina.dart';
 import '../domain/companion_boosts.dart';
@@ -2231,6 +2232,23 @@ class CreatureController {
   /// Solo `--foto-doma`: el cuerpo de la compañera de afuera.
   CreatureBody? get debugCompanion =>
       _companion?.leaving == false ? _companion?.body : null;
+
+  /// Tu criatura como blanco del gancho (`santuarios_y_mazmorras.md`
+  /// §3.2), si se monta: dónde está su cuerpo, a cuánto se llega y qué
+  /// pasa al llegar.
+  HookPrey? hookPrey() {
+    final c = _companion;
+    if (c == null || _riding || c.leaving || !c.genome.rideable) return null;
+    if (c.genome.species.mount == MountKind.air || game.birdBusy) return null;
+    final widest = [for (final r in c.body.spine.radii) r].reduce(math.max);
+    return HookPrey(
+      spheres: [for (final (_, p, r) in c.body.hitSpheres()) (p, r)],
+      at: () => c.body.center,
+      arrive: widest + 0.7,
+      valid: () => identical(c, _companion) && !c.leaving && !_riding,
+      mount: () => _mount(c),
+    );
+  }
 
   /// Solo con `--prueba`: monta a la compañera de afuera (como E a su
   /// lado).

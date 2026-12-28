@@ -9,6 +9,7 @@ import '../../scenery/data/plant_generator.dart';
 import '../../scenery/data/scenery_objects.dart';
 import '../domain/resource_nodes.dart';
 import '../../guide/data/practice_site.dart';
+import '../../loop/data/home_shrine.dart';
 import '../../scenery/domain/scenery_keepout.dart';
 
 /// Árboles y arbustos de la escenografía v2 como nodos de recursos
@@ -83,6 +84,7 @@ class SceneryTreeSource implements ResourceNodeSource {
     // El claro de práctica y los asentamientos (`aldeas_y_liga.md` §14.10).
     final keepouts = [
       ...PracticeSite.keepoutsOf(sampler),
+            ...HomeShrine.keepoutsOf(sampler),
       ...SceneryClearings.all,
     ];
     unawaited(WorkerPool.shared.run(

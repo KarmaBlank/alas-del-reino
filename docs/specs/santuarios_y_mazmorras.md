@@ -1,0 +1,206 @@
+# Santuarios y mazmorras: razones para explorar
+
+Estado: **fase A aprobada y hecha** (2026-12-28, pedido directo del dueño:
+«que termines todo lo primero, que se pueda jugar, publicar y todo»). Las
+demás fases (§5) siguen en **Borrador**: no se programan sin su sí.
+
+## 1. Qué resuelve
+
+Pedido del dueño (2026-12-28): «reevaluemos su propósito. ¿Plumas para
+qué? Eso es de cuando el juego solo tenía aves […] pudieran ser un punto de
+interés de exploración o de alguna mejora permanente para el jugador, pero
+que se note […] como las torres del Breath of the Wild, o algún tipo de
+poder. Aparte faltan las dungeons […] Si no, me quedo donde salí y hago
+todo donde salí y nunca me muevo».
+
+Lo que da hoy un santuario (`loop_controller.dart`): 5 plumas, y el primer
+nivel pide 10; solo mejoran a las voladoras; un punto de viaje que con el
+primero no lleva a ningún lado; y un aviso de carrera, con las carreras en
+pausa. Nada de eso se nota.
+
+Regla nueva: **cada lugar al que vale la pena ir da algo que no se consigue
+en casa y que cambia lo que puedes hacer.**
+
+**Nada se marca** (dueño, 2026-12-28): «nada me lo tiene que marcar el
+juego. Tiene que ser algo visual, algo que porque el jugador iba por ahí y
+digo, oh, me interesa esto». Sin ◇, sin metros, sin etiquetas flotantes,
+sin tarea en la guía. La misma idea de `mapa_y_marcas.md` §1.
+
+### 1.1 Cómo llama la atención cada lugar
+
+- **De lejos (> 800 u), la silueta**: algo que la naturaleza no hace,
+  recortado contra el cielo. Santuario: anillos de piedra que flotan y
+  giran despacio. Mazmorra: una puerta enorme en una ladera, un árbol
+  hueco, una torre hundida.
+- **A media distancia (200–800 u), algo que se mueve o cambia**: luz que
+  sale de una grieta, aves que dan vueltas, de noche un brillo.
+- **De cerca (< 200 u), un rastro**: piedras talladas en el pasto, un
+  camino roto, un sonido que crece.
+- **Desde cada lugar se alcanza a ver otro**: al salir, lo que queda
+  enfrente es la próxima curiosidad.
+- **El inicio**: apareces mirando hacia el primer santuario, a ~1 min, y
+  nadie te dice que vayas.
+
+Se comprueba con fotos sin interfaz desde 200, 800 y 1 500 u: si no se
+nota sin que nadie lo señale, no está listo.
+
+Qué se quita de lo actual: el paso 3 de la guía y su ◇ (`guia.md` §2), y
+el letrero «Santuario dormido · N u · pasa por sus 3 puertas».
+
+El mapa de la región que da un santuario menor muestra el **terreno**, no
+íconos de lugares.
+
+## 2. Los tres lugares
+
+| Lugar | Qué haces | Qué te llevas |
+|---|---|---|
+| Santuario | sus 3 puertas, como antes | un **poder** permanente o su mejora (§3.3) |
+| Mazmorra chica (cada ~3 000 u, ~90 por mundo) | 2–4 salas, 5–10 min | equipo, material raro o un huevo |
+| Mazmorra grande (una por continente) | 5–8 salas, usar tus poderes, vencer al guardián | un objeto o una criatura que no sale en otra parte |
+
+**Cuántas (corregido el 2026-12-28).** El borrador decía 3 mazmorras por
+mundo; el dueño: «¿no crees que es muy poco para un mundo completo?». Lo
+es. El planeta mide 78 540 u de vuelta (5,2 h corriendo a 4,2 u/s, ~1 h
+volando a 22 u/s) y tiene ~830 millones de u² de tierra (41–43 % en las
+semillas 42, 7 y 1234). Con 3 quedaban a ~16 600 u una de otra: más de una
+hora corriendo. Regla: **se reparten por distancia, no por cuenta**, a
+~3 000 u (~12 min corriendo, ~2 volando).
+
+Que no se repitan es la condición: salen de la semilla combinando salas,
+tema según el bioma y qué poder piden. Si dos seguidas se sienten iguales,
+faltan salas, no mazmorras.
+
+Las plumas se quitan: ya no aparecen ni se cuentan. Las que alguien juntó
+siguen guardadas y su efecto en las voladoras se queda. El viaje rápido
+sigue en todos.
+
+## 3. Los poderes: hilos del telar
+
+No están en un lugar fijo: el santuario al que llegues te da el siguiente
+que te falta, vayas para donde vayas.
+
+Son del viajero, sirven con cualquier criatura y sin ella, y cada uno abre
+lugares que antes no se alcanzaban.
+
+| # | Hilo | Qué hace | Qué abre |
+|---|---|---|---|
+| 1 | Viento | **planeas tú**, sin criatura: en el aire, mantén Espacio y se teje una tela de luz entre tus manos | cruzar valles y barrancos, islas |
+| 2 | Amarre | lanzas un hilo a una roca o un árbol y **te jala** | paredes, bocas de cueva, copas |
+| 3 | Marea | buceas sin que se acabe el aire | fondo del mar, cuevas inundadas |
+| 4 | Eco | un pulso que muestra criaturas, menas y cofres cerca | lo escondido |
+| 5 | Lazo | tu criatura llega adonde estés, también en el aire | caer y montar al vuelo |
+
+El de Viento es siempre el primero, en el santuario del inicio
+(`HomeShrine`): uno más, a 150–315 u de donde apareces, en llano, sin
+cerros que tapen sus anillos y con la escenografía despejada alrededor.
+Medido: 165, 195, 285, 165 y 181 u en las semillas 42, 7, 1234, 99 y 2026
+(39–68 s corriendo). Antes el más cercano quedaba a 3–4 min.
+
+- **Se quitó «romper roca»** (dueño: «con el pico puedo destruir todo,
+  básicamente»): el pico ya lo hace.
+- **Planear no reemplaza a una voladora**: solo baja, no sube ni acelera.
+  Sirve desde el primer minuto, cuando no tienes criatura, y después para
+  saltar de la montura en el aire. No cansa a nadie y evita el daño por
+  caída.
+
+### 3.1 Planear (hilo de Viento)
+
+Fuente: `flight/domain/grapple.dart` (`FootGlide`), `threads/`.
+
+- En el aire, a ≥ 0,6 u del suelo, **apretar y mantener Espacio** abre la
+  tela; soltarlo la cierra.
+- Solo baja. W acelera, S frena (3 u/s) sin darse vuelta, y se gira hacia
+  donde miras a 2,2 rad/s. Si vienes más rápido (del gancho o de la
+  montura), lo que sobra se pierde despacio (0,35 1/s).
+- Una térmica sube, al 80 % de lo que sube a un ave.
+- Con la tela no hay daño por caída. Sirve al bajarse de la montura en el
+  aire.
+- **Cómo se ve**: 19 hilos de adelante atrás y 8 de lado a lado
+  (`WindCloth`) sobre un arco parabólico; el aire la infla y una onda la
+  recorre. Se teje en ~0,35 s. Está en el mundo, encima y un poco adelante
+  del viajero: la misma en 1.ª y 3.ª persona, y cuatro hilos la amarran a
+  cada mano.
+
+### 3.2 Gancho (hilo de Amarre)
+
+El dueño: «una forma de movimiento en base al momentum […] que sea
+smooth» y «te puedas tirar el gancho hacia la criatura y de una vez
+montarte […] tanto en el aire como en el suelo».
+
+- **Mantener Z** (o un botón del costado del ratón, o LB en el control)
+  lo tira hacia donde miras; la punta va a 90 u/s. Soltar la tecla lo
+  suelta. Sin blanco, el hilo sale y vuelve.
+- Se prende del suelo, roca, árboles y obras; al agua, no.
+- **El impulso se respeta**: jala con 34 u/s² hasta la rapidez de su
+  nivel, nunca frena a quien ya va más rápido y entra en 0,16 s para no
+  dar un golpe seco. Se siente el 55 % de la gravedad y WASD empuja de
+  lado (11 u/s²), así que se columpia. Tope 26 u/s.
+- El hilo no se estira: lo que te aleja se vuelve columpio. A menos de
+  12 u se come la velocidad de lado (de 0,6 a 2,4 1/s); sin eso daba
+  vueltas al ancla sin llegar.
+- A 0,9 u del ancla suelta y da un saltito (3,6 u/s) para quedar encima
+  del borde. Espacio suelta sumando 3 u/s hacia arriba.
+- **Al soltarlo sales volando**: 0,06 1/s de arrastre y algo de control.
+  Se junta con planear. De la caída se perdonan 4 u.
+- **A tu criatura** (o tu ave): si se monta, el gancho te lleva y la
+  montas de una, desde el suelo o el aire. Apuntarle tiene ayuda, más de
+  lejos. Si está en la mira y se le ve alguna parte, manda ella aunque el rayo
+  toque el pasto justo antes.
+- **Costo**: el rayo se mide solo al tirar, no cada cuadro. El hilo y la
+  tela son un solo dibujo (`PartBatch`).
+
+### 3.3 El orden y las mejoras
+
+Lo que tienes sale de **cuántos santuarios despertaste** (`ThreadPowers`),
+no de cuáles: no hay nada nuevo que guardar y los mundos de antes ya lo
+traen.
+
+| Santuario | Da |
+|---|---|
+| 1 | planear: baja 1,3 u/s, hasta 7,5 u/s |
+| 2 | gancho: 45 u, jala a 15 u/s |
+| 3 | tela 2: baja 1,0, hasta 9 |
+| 4 | gancho 2: 60 u, 17 u/s |
+| 5 | tela 3: baja 0,75, hasta 10,5 |
+| 6 | gancho 3: 80 u, 19 u/s |
+| 7 | gancho 4: 100 u, 21 u/s |
+| 8 en adelante | +10 de vida cada uno |
+
+Al ganarlo, el juego dice qué es y con qué tecla. Con `--prueba` están
+todos. En coop, el despertar vale para todos los de la sala, como antes, y
+planeando o colgado viaja en dos bits de la foto del jugador.
+
+### 3.4 La silueta
+
+Dos anillos de bloques de piedra (radios 24 y 15 u, a 40 u del pie; con la mitad se
+veían como un punto desde el inicio) que
+giran cruzados y despacio; al despertar se acuestan y giran más rápido.
+Bloques, huecos y tonos salen de fórmulas (`ShrineRingMesh`). Son dos
+mallas compartidas entre todos los santuarios.
+
+## 4. Mazmorras
+
+- **El pico no se la salta.** Sus paredes, puertas y pisos son de piedra
+  antigua: el pico rebota, con chispa y sonido propios. La tierra de
+  alrededor sí se pica, así que puedes llegar cavando hasta la pared, pero
+  no atravesarla.
+
+- Bajo tierra, con la boca visible de lejos. Aprovechan las cavernas
+  (`cuevas_v3.md`) y las piezas de construcción, no otro sistema.
+- Salas armadas por la semilla: entrada, 3–5 salas (una usa un poder, una
+  es de pelea, una de camino) y el guardián.
+- Tienen que ser físicas: abrir, empujar, prender, planear. Sin menús.
+- En coop entran todos y el botín es para cada uno.
+
+## 5. Fases
+
+- **A (hecha)**: la silueta que se ve de lejos y sin marcas, el santuario
+  del inicio, planear, el gancho y sus mejoras, y se quitan las plumas.
+  Queda pendiente que un santuario revele el terreno en el mapa.
+- **B**: una mazmorra chica bien pulida; cuando guste, las salas para
+  repartirlas por el mundo.
+- **C**: los otros tres hilos (Marea, Eco, Lazo), de a uno.
+- **D**: las mazmorras grandes, una por continente.
+
+Cada fase abre su detalle (números, presupuesto en ms, guardado y coop)
+antes de programarse.

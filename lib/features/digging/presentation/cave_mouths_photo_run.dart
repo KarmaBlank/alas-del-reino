@@ -71,6 +71,25 @@ class _MouthsPhotoRun {
           return;
         }
         _next();
+        c._holeWatch = null;
+      case 2 when _dig:
+        _stepDig(t);
+      case 2 when _HoleWatch.wanted:
+        // 4 idas y vueltas bajas frente a la boca, hasta más allá de donde
+        // se suelta (`cuevas_v2.md` §13.12).
+        const far = 320.0, speed = 45.0;
+        final s = t * speed, leg = s % (2 * far);
+        if (s > 8 * far) {
+          _lines.add('       ${c.sectionBuilds} secciones malladas');
+          _end();
+          return;
+        }
+        final a = _plan.first.stand, look = _plan.first.look;
+        final up = look.normalized();
+        final out = a - look;
+        final dir = (out - up * out.dot(up))..normalize();
+        final d = leg < far ? far - leg : leg - far;
+        _put(look + dir * (d + 8));
       case 2:
         if (_shot >= _plan.length) {
           _end();
@@ -117,6 +136,66 @@ class _MouthsPhotoRun {
           _shotWait = 0;
           _shotQuiet = 0;
         }
+    }
+  }
+
+  /// `ALAS_FOTO_PICAR=1`: pica el suelo del inicio en ángulo, un golpe cada
+  /// 0,45 s, y saca el hoyo de cerca (`picar.md` §5.2).
+  static final _dig = Platform.environment['ALAS_FOTO_PICAR'] == '1';
+  static const _blows = 16, _views = 4;
+  vm.Vector3? _digAt;
+  int _hit = 0, _view = -1;
+  bool _said = false;
+
+  void _stepDig(double t) {
+    final up = (_digAt ?? c._me).normalized();
+    final (e1, e2) = CavernDecor.axes(up);
+    final at = _digAt ??= () {
+      // Al lado del viajero, para que no caiga adentro.
+      final d = (c._me + e1 * 2.2).normalized();
+      return d * c._baseAtDir(d);
+    }();
+    vm.Vector3 eyeAt(double a, double high) =>
+        at + (e1 * math.cos(a) + e2 * math.sin(a)) * 0.8 + up * high;
+    c.game.weather?.force(0, c.game.worldTime - 60);
+    if (_view < 0) {
+      _eye = eyeAt(0.6, 1.3);
+      _look = at;
+      if (_hit < _blows && t > 3 + _hit * 0.45) {
+        final a = _hit * 2.4, r = 0.09 * math.sqrt(_hit.toDouble());
+        final aim = at + (e1 * math.cos(a) + e2 * math.sin(a)) * r * 1.6;
+        final look = (aim - up * 0.2 - _eye!)..normalize();
+        for (var s = 0.0; s < 4; s += 0.03) {
+          final p = _eye! + look * s;
+          if (c._density(p) <= 0) continue;
+          c.carveAt(p + look * 0.08);
+          break;
+        }
+        _hit++;
+      }
+      if (t > 3 + _blows * 0.45 + 2) {
+        _view = 0;
+        _at = _clock;
+      }
+      return;
+    }
+    if (_view >= _views) {
+      _lines.add('       $_hit golpes; un golpe se ve en '
+          '${c.dugMs.toStringAsFixed(0)} ms, el peor '
+          '${c.dugWorstMs.toStringAsFixed(0)} ms');
+      _end();
+      return;
+    }
+    _eye = eyeAt(_view * math.pi / 2 + 0.6, _view.isEven ? 1.1 : 0.7);
+    _look = at - up * 0.15;
+    if (!_said && t > 2) {
+      _said = true;
+      _write('estado.txt', 'hoyo_${_view + 1}');
+    }
+    if (t > 5) {
+      _view++;
+      _said = false;
+      _at = _clock;
     }
   }
 
@@ -339,6 +418,7 @@ class _MouthsPhotoRun {
   }
 
   void _end() {
+    _lines.add(c._holeWatch?.report ?? '');
     _write('foto_bocas.txt', 'Foto de las bocas y barrancos\n${_lines.join('\n')}\n');
     _eye = _look = null;
     c.game.followOverride(null, null, 0);

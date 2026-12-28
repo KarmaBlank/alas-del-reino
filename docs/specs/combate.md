@@ -282,10 +282,15 @@ Tres golpes encadenados. Cada uno tiene **preparación**, **golpe**
 | Caña de pesca | 3 | 1,0 | 1,6 u | 90° | 1 | 25 % |
 | Hacha de piedra | 7 | 0,9 | 1,5 u | 90° | 2 | 25 % |
 | Pico de piedra | 7 | 0,85 | 1,5 u | 70° | 2,5 | 25 % |
+| Hacha de roca · cobre · hierro | 7,5 · 8 · 8,5 | 0,9 | 1,5 u | 90° | 2 | 25 % |
+| Pico de cobre · hierro | 7,5 · 8 | 0,85 | 1,5 u | 70° | 2,5 | 25 % |
 | **Espada de madera dura** | **8** | **1,0** | **1,8 u** | **100°** | **1,5** | **20 %** |
 | **Lanza de hueso** | **9** | **0,9** | **2,4 u** | **40°** | **1,5** | **25 %** |
 | **Maza de piedra** | **11** | **0,75** | **1,6 u** | **90°** | **3** | **20 %** |
 
+- Las hachas y picos de metal (2026-12-28) no tenían perfil y pegaban
+  como la mano vacía (3). Suben con su tier sin alcanzar a la espada:
+  daño × velocidad ≤ 7,65 contra 8.
 - «Bloqueo» = el daño que pasa al bloquear. Velocidad > 1 es más
   rápido. Alcance desde los ojos (primera persona) o el pecho (tercera).
 - **Daño a una criatura** = `max(1, round(base × golpe × (1 −

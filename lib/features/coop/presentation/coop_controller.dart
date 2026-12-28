@@ -87,6 +87,10 @@ class CoopController {
   /// De quién es el mundo cargado: el de un amigo no se guarda (§9).
   final WorldGate gate = WorldGate();
   final Map<int, RemoteAvatar> _avatars = {};
+
+  /// Los amigos que se ven ahora, por su número en la sala.
+  Iterable<(int, RemoteAvatar)> get friends =>
+      _avatars.entries.map((e) => (e.key, e.value));
   final Stopwatch _clock = Stopwatch()..start();
   double _lastViewUpdate = 0;
 

@@ -22,6 +22,7 @@ import '../../interaction/domain/interact_target.dart';
 import '../../inventory/domain/inventory.dart';
 import '../../inventory/domain/item_catalog.dart';
 import '../../inventory/domain/recipes.dart';
+import '../../loop/data/home_shrine.dart';
 import '../../loop/data/progress_store.dart';
 import '../../mount/data/mesh_arrays.dart' as mount;
 import '../../mount/domain/mount_stamina.dart';
@@ -1512,6 +1513,7 @@ class BuildingController implements ChestHost {
       surfaceRadius: game.flightWorld.surfaceRadius,
       // Los de agua también: se puede viajar a ellos (`coop_loop.md` §4.3).
       seabed: game.flightWorld.floorRadius,
+      homeSpot: HomeShrine.of(game.flightWorld.sampler),
     );
     return [
       for (final id in _awake)

@@ -5,6 +5,7 @@ import 'package:vector_math/vector_math.dart' as vm;
 
 import '../data/guide_store.dart';
 import '../domain/combat_course.dart';
+import '../domain/first_tips.dart';
 import '../domain/guide.dart';
 
 /// Qué ve la tarjeta: el paso (o null si no hay que mostrar nada).
@@ -27,9 +28,8 @@ typedef GuideView = ({
 class GuideController {
   GuideController({
     required this.riderPosition,
-    required this.flying,
     required this.snapshot,
-    this.ridingCreature,
+    required this.facts,
   }) {
     // Partida nueva: primero el mensaje de inicio (`loop_criaturas.md`
     // §3), 12 s o hasta que camines.
@@ -42,14 +42,11 @@ class GuideController {
   /// Dónde está el viajero a pie (null: montado o sin mundo).
   final vm.Vector3? Function() riderPosition;
 
-  /// Si va montado en el ave y en el aire.
-  final bool Function() flying;
+  /// El resto de lo que cuenta para los pasos (inventario).
+  final GuideSnapshot Function(double walked) snapshot;
 
-  /// Si va montado en una criatura (no el ave).
-  final bool Function()? ridingCreature;
-
-  /// El resto de lo que cuenta (plumas, inventario, Códice, bases).
-  final GuideSnapshot Function(double walked, double flown) snapshot;
+  /// Lo que miran los avisos de primera vez (null: aún no hay partida).
+  final TipFacts? Function() facts;
 
   final Guide _guide = GuideStore.load();
   final ValueNotifier<GuideView?> view = ValueNotifier(null);
@@ -58,7 +55,7 @@ class GuideController {
   Timer? _timer;
   final vm.Vector3 _last = vm.Vector3.zero();
   bool _hasLast = false;
-  double _walked = 0, _flown = 0, _ridden = 0;
+  double _walked = 0;
   double _doneFor = 0;
 
   /// Cuánto le queda al mensaje de inicio (`loop_criaturas.md` §3).
@@ -71,22 +68,33 @@ class GuideController {
 
   bool get hidden => _guide.hidden;
 
-  /// Ya terminó los 13 pasos (las pistas del Códice toman su lugar,
-  /// `codice_v2.md` §3).
-  bool get finished => _guide.finished;
+  /// Ya terminó el inicio y no hay tarjeta: las pistas del Códice toman su
+  /// lugar (`codice_v2.md` §3).
+  bool get idle => _guide.finished && !_guide.hidden && view.value == null;
+
+  /// Aún está en los pasos del inicio.
+  bool get starting => !_guide.finished;
 
   /// El circuito de combate (`tutorial_combate.md`): el armero y el claro
   /// le cuentan lo que haces.
   CombatCourse get course => _guide.course;
 
-  /// Se está en el circuito (paso 2 de la guía).
+  /// Se está en el circuito (en el claro y sin terminarlo).
   bool get inCourse => _guide.inCourse;
+
+  /// El claro dice a cuánto está el armero.
+  void approachClearing(double? distance) {
+    if (_guide.approach(distance)) _publish();
+  }
+
+  /// Ya se avisó que el circuito terminó.
+  late bool _courseTold = course.over;
 
   /// Resaltar las barras de vida, estamina y maná (último subpaso, §4).
   final ValueNotifier<bool> highlightBars = ValueNotifier(false);
 
   void toggleHidden() {
-    // Durante el circuito, F2 además lo salta y lo dice (§6).
+    // Durante el circuito, F2 lo salta y lo dice (§6).
     if (_guide.inCourse) {
       course.skip();
       _showNote((
@@ -94,8 +102,7 @@ class GuideController {
         body: 'El claro sigue ahí.',
         keys: '',
       ), 3);
-      _guide.hidden = true;
-      _guide.update(_snap());
+      _courseTold = true;
       GuideStore.save(_guide);
       _publish();
       return;
@@ -111,10 +118,8 @@ class GuideController {
   /// Para las fotos (`--prueba`): la guía en el circuito, en el paso
   /// [step] con [style].
   void photoCourse(CourseStep step, CourseStyle style) {
-    final i = _guide.steps.indexWhere((s) => s.id == Guide.combat);
-    if (i < 0) return;
     _guide
-      ..index = i
+      ..nearClearing = true
       ..hidden = false;
     _welcomeFor = 0;
     _guide.course
@@ -129,7 +134,8 @@ class GuideController {
   /// El circuito avanzó (o se eligió arma): guardar y mostrar. Si
   /// terminó, el aviso de §4 durante 6 s.
   void courseChanged() {
-    if (course.done && _note == null && _guide.current?.id == Guide.combat) {
+    if (course.done && !_courseTold) {
+      _courseTold = true;
       _showNote((
         title: '¡Listo para pelear!',
         body: 'Los otros estilos se fabrican en la mesa.',
@@ -146,7 +152,7 @@ class GuideController {
     _noteFor = seconds;
   }
 
-  GuideSnapshot _snap() => snapshot(_walked, _flown).withRidden(_ridden);
+  GuideSnapshot _snap() => snapshot(_walked);
 
   void toggleControls() => controlsOpen.value = !controlsOpen.value;
 
@@ -158,6 +164,10 @@ class GuideController {
 
   void _tick() {
     const dt = 0.25;
+    // Cargando el mundo o en la pantalla de inicio nada corre: la
+    // bienvenida gastaba sus 12 s detrás de la carga.
+    final f = facts();
+    if (f == null) return;
     final p = riderPosition();
     if (p != null && p.x.isFinite && p.y.isFinite && p.z.isFinite) {
       if (_hasLast) {
@@ -170,8 +180,6 @@ class GuideController {
     } else {
       _hasLast = false;
     }
-    if (flying()) _flown += dt;
-    if (ridingCreature?.call() ?? false) _ridden += dt;
 
     if (_noteFor > 0) {
       _noteFor -= dt;
@@ -191,15 +199,26 @@ class GuideController {
     if (_doneFor > 0) {
       _doneFor -= dt;
       if (_doneFor <= 0) _publish();
-      return;
-    }
-    if (_guide.finished) return;
-    if (_guide.update(_snap())) {
+    } else if (!_guide.finished && _guide.update(_snap())) {
       GuideStore.save(_guide);
-      if (_guide.finished) _doneFor = 6;
+      if (_guide.finished) _doneFor = doneTime;
+      _publish();
+    }
+    // Los avisos de primera vez, cuando no hay otra tarjeta en su lugar.
+    if (_guide.tips.update(
+          f,
+          dt,
+          blocked:
+              _welcomeFor > 0 || _doneFor > 0 || _note != null || inCourse,
+          silent: _guide.hidden,
+        )) {
+      GuideStore.save(_guide);
       _publish();
     }
   }
+
+  /// Cuánto se ve el cierre del inicio (s).
+  static const doneTime = 8.0;
 
   void _publish() {
     final n = _guide.steps.length;
@@ -222,8 +241,8 @@ class GuideController {
         number: 0,
         total: n,
         title: 'Este mundo es tuyo. Explora libremente.',
-        body: 'Nada es obligatorio. La guía te enseña lo básico; '
-            'después, el Códice te da pistas de qué buscar.',
+        body: 'Tres cosas rápidas para empezar. Lo demás te lo explico '
+            'cuando lo hagas por primera vez.',
         keys: 'WASD caminar · ratón mirar · F1 controles',
         done: true,
         header: 'Worldloom',
@@ -233,11 +252,11 @@ class GuideController {
       view.value = (
         number: n,
         total: n,
-        title: '¡Listo! Ya sabes lo básico',
+        title: '¡Listo! Lo demás te lo explico cuando lo hagas',
         body:
-            'Explora, completa el Códice y despierta santuarios. '
-            'F1: todos los controles.',
-        keys: '',
+            'Tu meta es llenar el Códice: encuentra las criaturas de este '
+            'mundo y dómalas. Consigue mejores herramientas y haz tu base.',
+        keys: 'J Códice · F1 todos los controles',
         done: true,
         header: null,
         progress: null,
@@ -247,7 +266,7 @@ class GuideController {
       if (_guide.inCourse) {
         final c = course.card();
         view.value = (
-          number: _guide.index + 1,
+          number: 0,
           total: n,
           title: c.title,
           body: c.body,
@@ -256,6 +275,19 @@ class GuideController {
           header: 'Combate · ${course.step.index + 1} de '
               '${CourseStep.values.length}',
           progress: course.progress(),
+        );
+        return;
+      }
+      if (_guide.tips.current case final t?) {
+        view.value = (
+          number: 0,
+          total: 0,
+          title: t.title,
+          body: t.body,
+          keys: t.keys,
+          done: true,
+          header: 'Primera vez',
+          progress: null,
         );
         return;
       }

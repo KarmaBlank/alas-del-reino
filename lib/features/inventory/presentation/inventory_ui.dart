@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import '../../../core/ui/ui_components.dart';
 import '../../../core/ui/ui_tokens.dart';
+import '../../menu/domain/character_sheet.dart';
 import '../../storage/domain/storage_category.dart';
 import '../../storage/presentation/storage_grid.dart';
 import '../domain/inventory.dart';
@@ -41,6 +42,9 @@ abstract interface class InventoryUiModel {
 
   /// Junto a una mesa de trabajo (`construccion.md` §4).
   bool nearWorkbench();
+
+  /// Lo que llevas puesto, para comparar en la ficha (§1).
+  ({String? armor, String? trinket}) get worn;
   void craft(Recipe r);
   void select(int slot);
   void moveSlot(int from, int to);
@@ -615,7 +619,11 @@ class _InventoryPanelState extends State<InventoryPanel> {
         ),
         ValueListenableBuilder<int?>(
           valueListenable: _tip,
-          builder: (context, i, _) => StorageTip(inv: inv, index: i ?? _focus),
+          builder: (context, i, _) => StorageTip(
+            inv: inv,
+            index: i ?? _focus,
+            worn: m.worn,
+          ),
         ),
       ],
     );
@@ -755,6 +763,13 @@ class _InventoryPanelState extends State<InventoryPanel> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(Items.of(r.result).name, style: UiText.subtitle(k)),
+          // Para qué sirve, antes de gastar los materiales (§1).
+          for (final line in CharacterSheet.itemLines(
+            r.result,
+            armor: m.worn.armor,
+            trinket: m.worn.trinket,
+          ))
+            Text(line, style: UiText.detail(k)),
           SizedBox(height: UiSpace.xs * k),
           for (final e in r.ingredients.entries)
             Padding(

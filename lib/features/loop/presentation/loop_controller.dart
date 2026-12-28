@@ -4,15 +4,16 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
-import '../../../app/render_layers.dart';
 import '../../coop/presentation/coop_controller.dart';
 import '../../planet/domain/world_atlas.dart';
 import '../../race/presentation/race_controller.dart';
 import '../../scenery/domain/scenery_obstacles.dart';
 import '../../world/presentation/world_game.dart';
+import '../data/home_shrine.dart';
+import '../data/shrine_ring_mesh.dart';
 import '../data/progress_store.dart';
+import '../../threads/domain/thread_powers.dart';
 import '../domain/beam_gate.dart';
-import '../domain/feather_field.dart';
 import '../domain/flight_progress.dart';
 import '../domain/shrine_field.dart';
 import '../domain/track_air_gate.dart';
@@ -36,8 +37,6 @@ class LoopController {
           'Las carreras salen de los santuarios y de las pistas',
           detail: 'Despierta un santuario (sus 3 aros) y cruza volando su '
               'rayo dorado');
-    // El santuario dormido más cercano, en el radar (dorado).
-    coop.extraBlips = _radarShrine;
     // Las carreras ya escuchan los eventos de la sala: se encadena.
     final previous = coop.onGame;
     coop.onGame = (from, data) {
@@ -66,7 +65,6 @@ class LoopController {
   double get _now => _clock.elapsedMicroseconds / 1e6;
 
   int? _seed;
-  FeatherField? _feathers;
   ShrineField? _shrines;
   PlanetProgress _progress = PlanetProgress();
   FlightProgress get flight => FlightProgress(_progress.total);
@@ -79,38 +77,44 @@ class LoopController {
   int get featherCount => _progress.feathers.length;
   int get shrineCount => _progress.shrines.length;
 
-  /// Los santuarios dormidos a menos de [reach] de [p] (para las pistas
-  /// del Códice, `codice_v2.md` §3).
-  List<vm.Vector3> dormantShrinesNear(vm.Vector3 p, double reach) => [
-        for (final s in _shrines?.near(p, reach) ?? const <Shrine>[])
-          if (!_progress.shrines.contains(s.id)) s.position,
-      ];
+  /// Los hilos que ya tienes (`santuarios_y_mazmorras.md` §3).
+  ThreadPowers get powers => ThreadPowers(shrineCount);
+
+  ShrineField _shrineField(int seed) {
+    final world = game.flightWorld;
+    return ShrineField(
+      seed: seed,
+      seaRadius: world.seaRadius,
+      surfaceRadius: world.surfaceRadius,
+      seabed: world.floorRadius,
+      homeSpot: HomeShrine.of(world.sampler),
+    );
+  }
+
+  /// El santuario más cercano a [p] en un mundo recién hecho, para el
+  /// viajero que aparece (`guia.md` §2): se llama al cargar el planeta,
+  /// antes de que este controlador lo conozca.
+  vm.Vector3? firstShrine(vm.Vector3 p) {
+    final seed = game.planetSeed;
+    if (seed == null) return null;
+    vm.Vector3? best;
+    for (final s in _shrineField(seed).near(p, 3000)) {
+      if (best == null || s.position.distanceTo(p) < best.distanceTo(p)) {
+        best = s.position;
+      }
+    }
+    return best;
+  }
 
   vm.Vector3? _last;
-  double _scanAt = -1, _shrineScanAt = -1;
+  double _shrineScanAt = -1;
 
-  // ── Plumas ─────────────────────────────────────────────────────────
-
-  final Map<int, ({FeatherSpot spot, Node node})> _shown = {};
   final Map<Node, ({double start, bool grow, bool remove})> _fades = {};
   static const _fadeTime = 0.6;
-  static const _showRadius = 420.0;
-  static const _pickRadius = 4.5;
-
-  static final _featherMat = PhysicallyBasedMaterial()
-    ..baseColorFactor = vm.Vector4(1, 0.85, 0.4, 1)
-    ..emissiveFactor = vm.Vector4(1.0, 0.75, 0.25, 1)
-    ..roughnessFactor = 0.4;
-  static final _flashMat = PhysicallyBasedMaterial()
-    ..baseColorFactor = vm.Vector4(1, 0.95, 0.75, 1)
-    ..emissiveFactor = vm.Vector4(1.0, 0.9, 0.55, 1)
-    ..roughnessFactor = 1;
-
   // ── Santuarios ─────────────────────────────────────────────────────
 
   final Map<int, _ShrineView> _shrineViews = {};
   final Map<int, LanternRules> _rules = {};
-  final Set<int> _explained = {};
   double _countdownAt = 0;
   PreprocessedMaterial? _beamDormant, _beamAwake;
   static final _stoneMat = PhysicallyBasedMaterial()
@@ -138,7 +142,6 @@ class LoopController {
   double _trackScanAt = -1;
 
   void dispose() {
-    coop.extraBlips = null;
     race
       ?..startPoint = null
       ..onNoStart = null;
@@ -160,10 +163,6 @@ class LoopController {
     final body = game.localState.active;
     final pos = body.position.clone();
 
-    if (now >= _scanAt) {
-      _scanAt = now + 0.4;
-      _scanFeathers(pos);
-    }
     if (now >= _shrineScanAt) {
       _shrineScanAt = now + 1.0;
       _scanShrines(pos);
@@ -177,8 +176,6 @@ class LoopController {
       }
       _stepTrackGates(pos);
     }
-    _pickFeathers(pos);
-    _animateFeathers(now);
     _stepShrines(pos, now);
     _stepFades(now);
     if (hud.value != null && now > _hudUntil) hud.value = null;
@@ -186,10 +183,6 @@ class LoopController {
   }
 
   void _loadPlanet(int seed) {
-    for (final v in _shown.values) {
-      game.scene.remove(v.node);
-    }
-    _shown.clear();
     for (final e in _shrineViews.entries) {
       game.scene.remove(e.value.root);
       game.flightWorld.obstacles.remove(('santuario', e.key));
@@ -203,25 +196,15 @@ class LoopController {
     _trackGates.clear();
     _trackUsed.clear();
     _seed = seed;
-    final world = game.flightWorld;
-    final clouds = game.cloudField;
-    _feathers = FeatherField(
-      seed: seed,
-      seaRadius: world.seaRadius,
-      surfaceRadius: world.surfaceRadius,
-      cloudBottom: clouds?.innerRadius,
-      cloudTop: clouds?.outerRadius,
-    );
-    _shrines = ShrineField(
-      seed: seed,
-      seaRadius: world.seaRadius,
-      surfaceRadius: world.surfaceRadius,
-      seabed: world.floorRadius,
-    );
+    _shrines = _shrineField(seed);
     _progress = _store.load(seed);
     _applyLevel();
+    _healthBonus();
     _last = null;
   }
+
+  /// La vida de más de los santuarios que siguen a los hilos (§3.3).
+  void _healthBonus() => game.health.bonus = powers.bonusLife.toDouble();
 
   void _applyLevel() {
     final f = flight;
@@ -232,108 +215,7 @@ class LoopController {
 
   void _say(String line, {String? detail, bool levelUp = false}) {
     hud.value = (line: line, detail: detail, levelUp: levelUp);
-    _hudUntil = _now + (levelUp ? 5 : 3);
-  }
-
-  String get _countLine {
-    final f = flight;
-    final next = f.toNext;
-    return next == 0
-        ? 'Plumas ${_progress.total} · brisa ${f.level} (máxima)'
-        : 'Plumas ${_progress.total} · brisa ${f.level} · faltan $next';
-  }
-
-  // ── Plumas ─────────────────────────────────────────────────────────
-
-  void _scanFeathers(vm.Vector3 pos) {
-    final field = _feathers;
-    if (field == null) return;
-    final want = <int, FeatherSpot>{
-      for (final f in field.near(pos, _showRadius))
-        if (!_progress.feathers.contains(f.id)) f.id: f,
-    };
-    for (final id in _shown.keys.toList()) {
-      if (!want.containsKey(id)) {
-        _fadeOut(_shown.remove(id)!.node, remove: true);
-      }
-    }
-    for (final e in want.entries) {
-      if (_shown.containsKey(e.key)) continue;
-      final node = Node(
-        name: 'pluma',
-        mesh: Mesh(SphereGeometry(radius: 0.55, segments: 4, rings: 2),
-            _featherMat),
-      )
-        ..shadowCastingMode = ShadowCastingMode.off
-        // Fuera del reflejo del agua: una esfera chica por pluma era un
-        // dibujo más por pluma en la captura (`rendimiento.md` §4.6).
-        ..layers = RenderLayers.clouds
-        ..position = e.value.position;
-      game.scene.add(node);
-      _fadeIn(node);
-      _shown[e.key] = (spot: e.value, node: node);
-    }
-  }
-
-  void _animateFeathers(double now) {
-    for (final v in _shown.values) {
-      final up = v.spot.position.normalized();
-      final i = v.spot.id % 97;
-      v.node
-        ..position = v.spot.position + up * (0.35 * math.sin(now * 1.8 + i))
-        ..rotation = vm.Quaternion.axisAngle(up, now * 1.4 + i) *
-            vm.Quaternion.fromTwoVectors(vm.Vector3(0, 1, 0), up);
-    }
-  }
-
-  void _pickFeathers(vm.Vector3 pos) {
-    final from = _last ?? pos;
-    for (final id in _shown.keys.toList()) {
-      final v = _shown[id]!;
-      // Todo el tramo del cuadro: a toda velocidad se saltan metros.
-      if (_segmentDistance(v.spot.position, from, pos) > _pickRadius) continue;
-      _shown.remove(id);
-      _fadeOut(v.node, remove: true);
-      _flash(v.spot.position);
-      final before = flight.level;
-      _progress.feathers.add(id);
-      _save();
-      coop.session?.sendGame({
-        'k': 'pluma',
-        'p': [v.spot.position.x, v.spot.position.y, v.spot.position.z],
-      });
-      final after = flight.level;
-      if (after > before) {
-        _applyLevel();
-        _say('¡Brisa $after!',
-            detail: !hasFlyer()
-                ? 'Se guarda para cuando tengas una voladora'
-                : after == 2
-                ? 'El impulso (Shift) de tus voladoras rinde más'
-                : 'Más impulso para tus voladoras',
-            levelUp: true);
-      } else {
-        _say(_countLine);
-      }
-    }
-  }
-
-  void _flash(vm.Vector3 at) {
-    final node = Node(
-      name: 'pluma-destello',
-      mesh: Mesh(SphereGeometry(radius: 1.6, segments: 8, rings: 5), _flashMat),
-    )
-      ..shadowCastingMode = ShadowCastingMode.off
-      ..layers = RenderLayers.clouds
-      ..position = at;
-    game.scene.add(node);
-    _fadeIn(node);
-    Future.delayed(const Duration(milliseconds: 250), () => _fadeOut(node, remove: true));
-  }
-
-  void _save() {
-    final seed = _seed;
-    if (seed != null) _store.save(seed, _progress);
+    _hudUntil = _now + (levelUp ? 9 : 3);
   }
 
   // ── Santuarios ─────────────────────────────────────────────────────
@@ -456,10 +338,64 @@ class LoopController {
       }
       lamps.add((off: off, on: on));
     }
+    // Los anillos de piedra: la silueta que se ve de lejos (fuera de
+    // [detail]). Dos mallas por santuario, armadas una vez.
+    final hang = Node(name: 'santuario-anillos')
+      ..position = vm.Vector3(0, ShrineRings.height, 0);
+    final rings = [
+      for (final g in _ringGeometry) Node(mesh: Mesh(g, _ringMat)),
+    ];
+    rings.forEach(hang.add);
+    root.add(hang);
     final view = _ShrineView(s, root, beamDormant, beamAwake, lamps)
+      ..rings = rings
+      ..calm = _progress.shrines.contains(s.id) ? 1 : 0
       ..detail = detail;
     view.setAwake(_progress.shrines.contains(s.id));
     return view;
+  }
+
+  static final _ringMat = PhysicallyBasedMaterial()
+    ..vertexColorWeight = 1
+    ..roughnessFactor = 0.95;
+  static final List<Geometry> _ringGeometry = [
+    for (final m in [
+      ShrineRingMesh.build(ShrineRings.outer, ShrineRings.outerBlocks,
+          ShrineRings.outerThick, 3),
+      ShrineRingMesh.build(ShrineRings.inner, ShrineRings.innerBlocks,
+          ShrineRings.innerThick, 8),
+    ])
+      MeshGeometry.fromArrays(
+        positions: m.positions,
+        normals: m.normals,
+        colors: m.colors,
+        indices: m.indices,
+        retainCpuData: false,
+      ),
+  ];
+
+  /// Dormidos giran cruzados y despacio; al despertar se acuestan y giran
+  /// juntos.
+  void _turnRings(_ShrineView v, double dt) {
+    if (v.rings.isEmpty) return;
+    final awake = _progress.shrines.contains(v.shrine.id);
+    v.calm += ((awake ? 1.0 : 0.0) - v.calm) * (1 - math.exp(-1.1 * dt));
+    final spin = ShrineRings.spin +
+        (ShrineRings.awakeSpin - ShrineRings.spin) * v.calm;
+    v.angle += spin * dt;
+    final (y, x, z) =
+        (vm.Vector3(0, 1, 0), vm.Vector3(1, 0, 0), vm.Vector3(0, 0, 1));
+    vm.Quaternion q(vm.Vector3 a, double r) => vm.Quaternion.axisAngle(a, r);
+    final lean = 1 - v.calm * 0.94;
+    // El eje inclinado da la vuelta despacio y el anillo gira sobre él.
+    v.rings[0].rotation = q(y, v.angle * 0.6) *
+        q(x, ShrineRings.outerTilt * lean) *
+        q(y, v.angle);
+    v.rings[1].rotation = q(y, -v.angle * 0.8) *
+        q(z, ShrineRings.innerTilt * lean) *
+        q(y, -v.angle * 1.7);
+    v.rings[0].parent?.position =
+        vm.Vector3(0, ShrineRings.height + 0.5 * math.sin(v.angle * 3), 0);
   }
 
   /// Hasta dónde se dibuja el santuario entero (más lejos, solo la luz).
@@ -512,6 +448,7 @@ class LoopController {
     }
     for (final v in _shrineViews.values) {
       final s = v.shrine;
+      _turnRings(v, (now - last).clamp(0.0, 0.1));
       final near = s.position.distanceToSquared(pos) < detailRange * detailRange;
       // Fundido de escala al cruzar el borde (nada aparece de golpe).
       final step = (now - last).clamp(0.0, 0.1) / _fadeTime;
@@ -560,22 +497,6 @@ class LoopController {
         _say('${_gateWord(s)} ${lit.length} de ${s.lanterns.length}',
             detail: '¡Rápido! El primero se apaga en ${left.toStringAsFixed(1)} s');
       }
-      // La primera vez que te acercas a uno dormido, se explica.
-      if (!_explained.contains(s.id) && s.position.distanceTo(pos) < 450) {
-        _explained.add(s.id);
-        _say('Santuario dormido',
-            detail: switch (s.kind) {
-              ShrineKind.tierra =>
-                'Pasa por sus 3 puertas de luz, a pie o en montura, en '
-                    'menos de ${s.window.round()} s para despertarlo',
-              ShrineKind.agua =>
-                'Nada o bucea por sus 3 aros de agua en menos de '
-                    '${s.window.round()} s para despertarlo',
-              ShrineKind.vuelo => 'Vuela por sus 3 aros de luz en menos de '
-                  '${s.window.round()} s para despertarlo',
-            },
-            levelUp: true);
-      }
     }
   }
 
@@ -617,6 +538,11 @@ class LoopController {
     }
   }
 
+  void _save() {
+    final seed = _seed;
+    if (seed != null) _store.save(seed, _progress);
+  }
+
   void _awaken(int id, {required bool broadcast}) {
     if (_progress.shrines.contains(id)) return;
     _progress.shrines.add(id);
@@ -624,25 +550,12 @@ class LoopController {
     _save();
     _shrineViews[id]?.setAwake(true);
     if (broadcast) coop.session?.sendGame({'k': 'despierta', 's': id});
-    final before = flight.level;
     _applyLevel();
-    _say('¡Santuario despierto! +5 plumas',
-        detail: flight.level > before
-            ? 'Brisa ${flight.level} para tus voladoras'
-            : 'Su circuito queda abierto: cruza su rayo volando para correr',
-        levelUp: true);
-  }
-
-  /// Plumas de regalo (premio, `codice_v2.md` §2): suben la brisa de tus
-  /// voladoras como las de un santuario (`fauna_por_planeta.md` §5).
-  void grantFeathers(int n, String why) {
-    _progress.bonus += n;
-    _save();
-    final before = flight.level;
-    _applyLevel();
-    _say('$why: +$n plumas para tus voladoras',
-        detail: flight.level > before ? 'Brisa ${flight.level}' : null,
-        levelUp: flight.level > before);
+    _healthBonus();
+    // Lo que te llevas (`santuarios_y_mazmorras.md` §3.3).
+    final (:title, :detail) =
+        ThreadPowers.words(ThreadPowers.gainOf(shrineCount));
+    _say(title, detail: detail, levelUp: true);
   }
 
   /// La salida del santuario despierto más cercano (a menos de
@@ -680,70 +593,11 @@ class LoopController {
     return null;
   }
 
-  /// Para el radar: el santuario dormido más cercano de los cargados
-  /// (se ven hasta 2,5 km; lejos va pegado al borde con su distancia).
-  List<({int id, String name, vm.Vector3 at})> _radarShrine() {
-    final pos = game.localState.active.position;
-    Shrine? best;
-    var bestD = double.infinity;
-    for (final v in _shrineViews.values) {
-      if (_progress.shrines.contains(v.shrine.id)) continue;
-      final d = v.shrine.position.distanceToSquared(pos);
-      if (d < bestD) {
-        bestD = d;
-        best = v.shrine;
-      }
-    }
-    if (best == null) return const [];
-    return [(id: -1, name: 'Santuario', at: best.position)];
-  }
-
   // ── Marcas en pantalla ─────────────────────────────────────────────
 
   List<NameTag> _tags() {
     final pos = game.localState.active.position;
     final out = <NameTag>[];
-    _ShrineView? nearest;
-    var best = double.infinity;
-    for (final v in _shrineViews.values) {
-      final d = v.shrine.position.distanceTo(pos);
-      if (d < best) {
-        best = d;
-        nearest = v;
-      }
-    }
-    if (nearest != null && best < 1800) {
-      final s = nearest.shrine;
-      final awake = _progress.shrines.contains(s.id);
-      final up = s.position.normalized();
-      final String name;
-      if (awake) {
-        name = best < raceReach
-            ? 'Santuario despierto · cruza su rayo volando: carrera'
-            : 'Santuario despierto · ${best.round()} u';
-      } else if (best < 120) {
-        final rules = _rulesOf(s);
-        final lit = [
-          for (var i = 0; i < s.lanterns.length; i++)
-            if (rules.isLit(i, _now)) i,
-        ].length;
-        name = switch (s.kind) {
-          ShrineKind.tierra =>
-            'Puertas $lit/${s.gates.length} · pasa a pie o en montura',
-          ShrineKind.agua =>
-            'Aros de agua $lit/${s.gates.length} · nada o bucea por ellos',
-          ShrineKind.vuelo =>
-            'Aros $lit/${s.gates.length} · vuela a través de ellos',
-        };
-      } else {
-        name = 'Santuario dormido · ${best.round()} u · pasa por sus 3 '
-            '${_gateWord(s).toLowerCase()}';
-      }
-      final tagBase = s.kind == ShrineKind.agua
-          ? up * math.max(s.position.length, game.flightWorld.seaRadius)
-          : s.position;
-      out.add((at: tagBase + up * 8, name: name, far: 0.0));
-    }
     // El arco de vuelo más cercano (§3.2).
     ShrineGate? gate;
     var gateD = double.infinity;
@@ -862,11 +716,7 @@ class LoopController {
   bool _onGame(int from, Map<String, Object?> d) {
     switch (d['k']) {
       case 'pluma':
-        final p = d['p'];
-        if (p is List && p.length == 3) {
-          _flash(vm.Vector3((p[0] as num).toDouble(), (p[1] as num).toDouble(),
-              (p[2] as num).toDouble()));
-        }
+        // Una sala con la versión de antes: ya no hay plumas.
         return true;
       case 'farol':
         final id = (d['s'] as num?)?.toInt();
@@ -924,12 +774,6 @@ class LoopController {
     }
   }
 
-  static double _segmentDistance(vm.Vector3 p, vm.Vector3 a, vm.Vector3 b) {
-    final ab = b - a;
-    final len2 = ab.length2;
-    final t = len2 < 1e-9 ? 0.0 : ((p - a).dot(ab) / len2).clamp(0.0, 1.0);
-    return (a + ab * t).distanceTo(p);
-  }
 }
 
 class _ShrineView {
@@ -939,6 +783,10 @@ class _ShrineView {
   final Node root, beamDormant, beamAwake;
   Node? detail;
   double detailK = 0;
+
+  /// Los anillos, cuánto han girado y cuánto se calmaron (1: despierto).
+  List<Node> rings = const [];
+  double angle = 0, calm = 0;
   final List<({Node off, Node on})> lamps;
 
   void setAwake(bool awake) {

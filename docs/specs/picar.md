@@ -391,6 +391,33 @@ se re-malla desde la densidad modificada:
   menos de 90 u y se suelta a 120 u (el parche deja de estar hundido).
 - El pasto v2 sobre los trozos re-mallados se esconde.
 
+### 5.2 Que no se vea a través del hoyo (2026-12-28)
+
+El dueño: «picas suelo […] en los vértices del hoyo, a veces hay un hueco
+que es transparente y deja ver todo lo que hay por detrás».
+
+- **La causa.** Hacia dónde miraba cada cuadro se decidía por la normal de
+  su primer triángulo. En el borde de un hoyo el cuadro se dobla, esa
+  normal salía al revés y sus dos caras quedaban de espaldas: el motor no
+  las dibuja. Ahora sale de la rejilla: de qué lado está la roca y si
+  (p, q, l) es derecha o zurda en esa cara del planeta.
+- **Todo el golpe junto.** Las secciones de un golpe (sus trozos y los
+  vecinos) se mallaban de a 2 y un trozo podía mostrar el hoyo antes que el
+  de al lado. Ahora van en un solo trabajo y cambian en el mismo cuadro
+  (`DigController._dugJob`).
+
+| 120 hoyos de 1–14 golpes en ángulo, 3 semillas | Antes | Ahora |
+|---|---|---|
+| Aristas con una cara al revés | 1 262 | 0 |
+| Rayos desde los ojos que atraviesan la roca (de 35 878) | 108 | 0 |
+
+En el juego (`--foto-cueva` con `ALAS_FOTO_BOCAS=1 ALAS_FOTO_PICAR=1`, 16
+golpes): un golpe se ve en 11 ms, el peor en 18 ms, a 60 FPS.
+
+Prueba: `caras_picado_test`. Las de antes solo miraban que cada triángulo
+existiera, no hacia dónde miraba. Queda un detalle de color: alguna cara
+justo bajo el borde sale del verde del pasto.
+
 ## 6. Física
 
 - `PlanetFlightWorld.voxelGround` da el suelo en las direcciones de los

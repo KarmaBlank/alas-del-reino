@@ -5,6 +5,7 @@ import 'package:alas_del_reino/features/combat/domain/weapons.dart';
 import 'package:alas_del_reino/features/inventory/domain/inventory.dart';
 import 'package:alas_del_reino/features/menu/domain/character_sheet.dart';
 import 'package:alas_del_reino/features/menu/presentation/character_view.dart';
+import 'package:alas_del_reino/features/stations/domain/tool_tiers.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -82,6 +83,41 @@ void main() {
         CharacterSheet.handLines(CombatItems.colmillo).first,
         'No es un arma: pegas con los puños',
       );
+    });
+  });
+
+  group('Para qué sirve (inventario.md §1)', () {
+    test('toda herramienta y arma con perfil dice algo con números', () {
+      for (final id in [
+        for (final t in ToolTiers.all) t.id,
+        for (final w in Weapons.all) w.id,
+      ]) {
+        final lines = CharacterSheet.itemLines(id);
+        expect(lines, isNotEmpty, reason: id);
+        expect(lines.join(' '), isNot(contains('Daño 0')), reason: id);
+      }
+      expect(CharacterSheet.itemLines('madera'), isEmpty);
+    });
+
+    test('compara con lo que llevas puesto', () {
+      final l = CharacterSheet.itemLines(
+        CombatItems.cotaCuero,
+        armor: CombatItems.petoCorteza,
+      );
+      expect(l.first, 'Resta 25 % del daño');
+      expect(l.last, contains('15 %'));
+    });
+
+    test('hachas y picos de metal pegan más que la mano, menos que la '
+        'espada', () {
+      final sword = Weapons.of(CombatItems.espada);
+      for (final t in ToolTiers.all) {
+        if (t.kind != ToolKind.axe && t.kind != ToolKind.pick) continue;
+        final w = Weapons.of(t.id);
+        expect(w.choppingTool, isTrue, reason: t.id);
+        expect(w.damage, greaterThan(Weapons.fists.damage), reason: t.id);
+        expect(w.damage * w.speed, lessThan(sword.damage * sword.speed));
+      }
     });
   });
 

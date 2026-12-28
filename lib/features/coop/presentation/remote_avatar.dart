@@ -2,6 +2,7 @@ import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../combat/domain/gear_look.dart';
+import '../../flight/domain/flight_state.dart';
 import '../../flight/presentation/traveler_model.dart';
 import '../../mount/presentation/bird_model.dart';
 import '../domain/remote_player.dart';
@@ -34,6 +35,14 @@ class RemoteAvatar {
   static const fadeTime = 0.5;
   static const farDistance = 2000.0;
 
+  /// Su viajero y su estado, si se le ve entero (la tela del planeo,
+  /// `santuarios_y_mazmorras.md` §3.1).
+  (FlightState, TravelerModel)? get figure =>
+      _appear > 0.999 && !leaving && _rider != null
+          ? (_rider!, _traveler)
+          : null;
+  FlightState? _rider;
+
   double _appear = 0;
   bool leaving = false;
 
@@ -62,6 +71,7 @@ class RemoteAvatar {
     if (!visible || !p.hasState) return;
 
     final riding = s.mounted || s.mounting;
+    _rider = s.rider;
     _traveler.setGear(GearLook.of(p.armor, p.trinket));
     _traveler.update(s.rider, dt,
         riding: riding, birdSpeed: s.bird.body.speed.abs());

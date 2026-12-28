@@ -478,6 +478,9 @@ class CampController implements InventoryUiModel {
   /// Las manos a la vista en 1.ª persona (`primera_persona.md` §4).
   HandView? _hands;
 
+  /// Las manos de la 1.ª persona (el gancho y la tela salen de ellas).
+  HandView? get hands => _hands;
+
   /// La mano se estira hacia algo (acariciar una criatura,
   /// `criaturas.md` §17.10.5): en 1.ª persona, el gesto de agarrar.
   void handTouch() {
@@ -3282,8 +3285,16 @@ class CampController implements InventoryUiModel {
     if (hands != null) {
       final speed = rider.speed.abs();
       if (_onFoot) _handGait += dt * 2 * math.pi * (0.6 + 0.5 * speed);
+      // Con la tela, las dos manos; con el gancho, la izquierda
+      // (`santuarios_y_mazmorras.md` §3).
+      final cloth = _onFoot && rider.gliding;
+      final pull = _onFoot ? game.traveler.threadPull : null;
+      final busy = cloth || pull != null;
       hands
-        ..rightItem = swim
+        ..clothHeld = cloth
+        ..threadPull = pull
+        ..bodyFwd.setFrom(rider.forward)
+        ..rightItem = swim || cloth
             ? null
             : axe
             ? view.handAxe
@@ -3298,7 +3309,7 @@ class CampController implements InventoryUiModel {
         ..hangTilt = BowPhoto.pourTilt ?? _bucket.tilt
         // La luz del mundo: de noche los brazos se oscurecen con él (§4).
         ..light = 0.92 - (_torchOn ? 0.3 : 0.55) * _night
-        ..leftItem = swim
+        ..leftItem = swim || busy
             ? null
             : _torchOn
             ? view.handTorch
@@ -3308,7 +3319,7 @@ class CampController implements InventoryUiModel {
                 WeaponKind.caster => (view..tintOrb(spellColor)).handOrb,
                 _ => null,
               }
-        ..offHand = switch (kind) {
+        ..offHand = busy ? OffHand.free : switch (kind) {
           WeaponKind.shield => OffHand.shield,
           WeaponKind.twoHand => OffHand.twoHand,
           WeaponKind.bow => OffHand.bow,
@@ -3342,7 +3353,7 @@ class CampController implements InventoryUiModel {
     // La antorcha alumbra con una luz de verdad (§9.2, `_updateLights`).
     _torchFlameAt = !_torchOn
         ? null
-        : first && hands != null
+        : first && hands != null && hands.leftItem != null
             ? hands.flameAt
             : view.torchFlameAnchor.globalTransform.getTranslation();
     // Plato para ver de noche (fase 8): el charco pegado al suelo, sin
@@ -4013,6 +4024,13 @@ class CampController implements InventoryUiModel {
 
   @override
   List<Recipe> get knownRecipes => _crafting.knownRecipes;
+
+  /// Lo pone el mundo: el equipo es del combate.
+  ({String? armor, String? trinket}) Function()? wornGear;
+
+  @override
+  ({String? armor, String? trinket}) get worn =>
+      wornGear?.call() ?? (armor: null, trinket: null);
 
   /// Luces que alejan a las nocturnas (`combate.md` §9): fogatas a 8 u y
   /// tu antorcha encendida a 5 u.

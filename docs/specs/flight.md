@@ -262,6 +262,9 @@ corriendo montado por una ladera de 35° subía 0,26 u en vez de 1,54.
 Cuesta abajo no resta. Pruebas en `slope_jump_test.dart`
 (`criaturas.md` §4.3.2).
 
+> Planear a pie y el gancho del viajero (2026-12-28) viven en la misma
+> física: `santuarios_y_mazmorras.md` §3.1 y §3.2.
+
 ## Deslizarse con C (2026-12-09, pedido del dueño)
 
 «Si vas corriendo y te agachas con la C, que te empieces a deslizar… si

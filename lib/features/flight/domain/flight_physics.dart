@@ -4,6 +4,7 @@ import 'package:vector_math/vector_math.dart';
 
 import 'flight_abilities.dart';
 import 'foot_momentum.dart';
+import 'grapple.dart';
 import 'flight_input.dart';
 import 'flight_state.dart';
 import 'flight_world.dart';
@@ -364,6 +365,17 @@ class FlightPhysics {
   /// que deja el suelo cae: caída libre, picada o planeo corto.
   final bool canFly;
 
+  /// El hilo prendido del viajero a pie, o null (lo pone la vista del
+  /// gancho). Se quita solo al llegar o al soltarse con Espacio.
+  GrappleLine? grapple;
+
+  /// Llegó al ancla en este paso (la vista monta o suena); la lee y la
+  /// apaga quien la use.
+  bool grappleArrived = false;
+
+  /// El hilo de Viento del viajero (planear), o null si no lo tiene.
+  GlideLevel? footGlide;
+
   /// Avanza [s] un paso de [dt] segundos (lo modifica en el lugar).
   void step(FlightState s, FlightInput input, double dt) {
     final pressed = input.action && !s.actionHeld;
@@ -386,6 +398,18 @@ class FlightPhysics {
       return;
     }
     if (!s.isGrounded) _floatSurface = null;
+    if (s.mode != MotionMode.falling) {
+      s
+        ..gliding = false
+        ..fling = false;
+    }
+    final line = canFly ? null : grapple;
+    if (line == null || s.isDiving) {
+      s.hooked = false;
+    } else {
+      _swing(s, line, input, pressed, dt);
+      return;
+    }
     switch (s.mode) {
       case MotionMode.grounded:
         _ground(s, input, pressed, dt);
@@ -424,6 +448,171 @@ class FlightPhysics {
     s
       ..mode = MotionMode.airborne
       ..speed = 0;
+  }
+
+  /// Pone la velocidad [v] (mundo) en el estado: lo horizontal manda hacia
+  /// dónde mira el cuerpo.
+  void _setVelocity(FlightState s, Vector3 v) {
+    final up = s.up;
+    s.climb = v.dot(up);
+    final flat = v - up * s.climb;
+    final h = flat.length;
+    if (h > 0.05) s.forward = flat / h;
+    s
+      ..speed = h
+      ..drift.setZero();
+  }
+
+  /// Suelta el gancho conservando todo el impulso.
+  void releaseGrapple(FlightState s) {
+    grapple = null;
+    if (!s.hooked) return;
+    s
+      ..hooked = false
+      ..fling = s.isFalling
+      ..hop = s.isFalling;
+  }
+
+  /// Colgado del gancho (`santuarios_y_mazmorras.md` §3.2).
+  void _swing(FlightState s, GrappleLine line, FlightInput input,
+      bool pressed, double dt) {
+    final t = tuning;
+    if (!s.hooked) {
+      final v = s.velocity;
+      if (s.isGrounded) v.addScaled(s.up, math.max(0.0, 1.6 - v.dot(s.up)));
+      s
+        ..mode = MotionMode.falling
+        ..hooked = true
+        ..gliding = false
+        ..sliding = false
+        ..inWater = false
+        ..afloat = false
+        ..lift = 0
+        ..flapPower = 0
+        ..tumble = 0;
+      _setVelocity(s, v);
+    }
+    final v = line.swing(
+        s.position, s.velocity, s.up, input.walk, t.gravity, dt);
+    if (pressed) {
+      v.addScaled(s.up, GrappleTuning.jumpOff);
+      _setVelocity(s, v);
+      releaseGrapple(s);
+      _reproject(s);
+      return;
+    }
+    var next = s.position + v * dt;
+    final push = world.obstaclePush(next, t.bodyRadius);
+    if (push != null) {
+      next = next + push;
+      final n = push.normalized();
+      final into = v.dot(n);
+      if (into < 0) v.addScaled(n, -into);
+    }
+    final dir = next.normalized();
+    final floor = world.surfaceRadius(dir) + t.groundOffset;
+    final under = floor - next.length;
+    if (under > 0) {
+      if (under > 0.45) {
+        // Una pared: no se sube de golpe; se trepa pegado a ella.
+        final up = s.up;
+        final rise = math.max(v.dot(up), math.min(v.length, 6.0));
+        next = s.position + up * (rise * dt);
+        v.setFrom(up * rise);
+      } else {
+        next = dir * floor;
+        final down = v.dot(dir);
+        if (down < 0) v.addScaled(dir, -down);
+      }
+    }
+    s.position = next;
+    _setVelocity(s, v);
+    s
+      ..updraft = 0
+      ..wingPhase += dt * 1.5
+      ..pitchAngle += (0 - s.pitchAngle) * _ease(6, dt)
+      ..bank += (0 - s.bank) * _ease(4, dt);
+    if (line.anchor().distanceTo(s.position) < line.arrive) {
+      s.climb = math.max(s.climb * 0.5, GrappleTuning.mantle);
+      s.speed = math.min(s.speed, 5);
+      releaseGrapple(s);
+      grappleArrived = true;
+    }
+    _reproject(s);
+  }
+
+  /// La tela de luz abierta (§3.1): Espacio apretado en el aire la abre y
+  /// soltarlo la cierra.
+  void _stepFootGlide(FlightState s, FlightInput input, bool pressed) {
+    if (footGlide == null || !tuning.footMomentum) {
+      s.gliding = false;
+      return;
+    }
+    if (s.gliding && !input.action) {
+      s
+        ..gliding = false
+        ..fling = true
+        ..hop = true;
+    } else if (!s.gliding && pressed) {
+      final below = s.position.length -
+          world.surfaceRadius(s.position.normalized()) -
+          tuning.groundOffset;
+      if (below >= FootGlide.openHeight) s.gliding = true;
+    }
+  }
+
+  void _glideOnFoot(FlightState s, FlightInput input, double dt) {
+    final level = footGlide!;
+    s
+      ..updraft = FootGlide.thermal * world.updraft(s.position)
+      ..hop = false;
+    final sinkTo = -level.sink + s.updraft;
+    if (s.climb > sinkTo + 0.2 && s.updraft <= 0) {
+      // Venía subiendo: sigue su arco y se acomoda sin tirón.
+      s.climb = math.max(sinkTo, s.climb - tuning.gravity * 0.8 * dt);
+    } else {
+      s.climb += (sinkTo - s.climb) * _ease(FootGlide.catchRate, dt);
+    }
+    var turned = 0.0;
+    final w = input.walk;
+    final ahead = input.pitch;
+    if (w != null) {
+      final flat = w - s.up * w.dot(s.up);
+      // Con S se frena sin darse vuelta.
+      if (flat.length > 0.05 && ahead > -0.3) {
+        final d = flat.normalized();
+        final angle =
+            math.atan2(s.forward.cross(d).dot(s.up), s.forward.dot(d));
+        turned = angle.clamp(
+            -FootGlide.turnRate * dt, FootGlide.turnRate * dt);
+        _yaw(s, turned);
+      }
+    }
+    final target = ahead > 0.3
+        ? level.fast
+        : (ahead < -0.3 ? FootGlide.slow : level.cruise);
+    final rate = s.speed > target && ahead > -0.3
+        ? FootGlide.carryRate
+        : FootGlide.speedRate;
+    s.speed += (target - s.speed) * _ease(rate, dt);
+    s.drift.scale(math.exp(-3 * dt));
+    final lean = (turned / (FootGlide.turnRate * dt)).clamp(-1.0, 1.0);
+    s.bank += (lean * 0.35 - s.bank) * _ease(4, dt);
+    s.pitchAngle += (0 - s.pitchAngle) * _ease(4, dt);
+  }
+
+  /// Volando con el impulso del gancho: casi no se frena y WASD lo dirige
+  /// un poco, sin regalar rapidez.
+  void _flingControl(FlightState s, Vector3? walk, double dt) {
+    if (walk == null) return;
+    final up = s.up;
+    final v = s.forward * s.speed + s.drift;
+    final most = math.max(v.length, tuning.runSpeed);
+    v.addScaled(walk - up * walk.dot(up), GrappleTuning.airControl * dt);
+    if (v.length > most) v.scale(most / v.length);
+    final climb = s.climb;
+    _setVelocity(s, v);
+    s.climb = climb;
   }
 
   /// Altura sobre lo que hay debajo (suelo o agua). El techo de las alas
@@ -925,14 +1114,27 @@ class FlightPhysics {
   /// saltar del ave y se apaga de a poco.
   void _fall(FlightState s, FlightInput input, bool pressed, double dt) {
     final t = tuning;
-    final up = s.up;
     final gliding = t.glideSink > 0 && !s.hop && !s.wingsShut;
-    _yaw(
-      s,
-      input.turn *
-          (gliding && t.glideTurnRate > 0 ? t.glideTurnRate : t.fallTurnRate) *
-          dt,
-    );
+    _stepFootGlide(s, input, pressed);
+    if (s.gliding) {
+      _glideOnFoot(s, input, dt);
+      _fallMove(s, input, dt);
+      return;
+    }
+    if (s.fling) {
+      s.hop = true;
+      _flingControl(s, input.walk, dt);
+    }
+    if (!s.fling) {
+      _yaw(
+        s,
+        input.turn *
+            (gliding && t.glideTurnRate > 0
+                ? t.glideTurnRate
+                : t.fallTurnRate) *
+            dt,
+      );
+    }
 
     // W solo es picada en una caída de verdad: al saltar caminando con W
     // apretada se iba de cabeza (y la cámara miraba al suelo). Un salto o
@@ -940,7 +1142,7 @@ class FlightPhysics {
     final falling = -s.climb > t.diveFromSink;
     // Con alas (§17.13): pasada la bajada de un salto, planea hasta el
     // suelo (`hop` se apaga al empezar a caer de verdad y no vuelve).
-    if (falling) s.hop = false;
+    if (falling && !s.fling) s.hop = false;
     final wings = t.glideSink > 0;
     // Espacio en el aire (§20.4): planeando, cierra las alas y cae; con al
     // menos [glideOpenHeight] debajo, las abre (también recién saltada).
@@ -961,7 +1163,7 @@ class FlightPhysics {
     final glide = wings && !s.hop && !s.wingsShut;
     // Con alas, S pica y W levanta la nariz (las teclas del aire,
     // `flight.md`); a pie y sin alas, W es la picada de siempre.
-    final dive = glide ? input.pitch < -0.3 : falling && input.pitch > 0.3;
+    final dive = glide ? input.pitch < -0.3 : falling && !s.fling && input.pitch > 0.3;
     final brake = glide ? input.pitch > 0.3 : falling && input.pitch < -0.3;
     s.updraft = 0;
     if (glide) {
@@ -1012,7 +1214,9 @@ class FlightPhysics {
       s.speed += (target - s.speed) * _ease(dive ? 0.8 : 1.5, dt);
     } else {
       s.speed += -s.speed *
-          (dive ? 0.15 : (hop ? FootMomentum.hopDrag : t.fallDrag)) *
+          (dive ? 0.15 : (s.fling
+                  ? GrappleTuning.flingDrag
+                  : (hop ? FootMomentum.hopDrag : t.fallDrag))) *
           dt;
     }
     if (t.footMomentum) {
@@ -1022,6 +1226,14 @@ class FlightPhysics {
         ? (dive ? -0.5 : (brake ? 0.15 : -0.08))
         : (dive ? -1.3 : (brake ? 0.1 : -0.05));
     s.pitchAngle += (pitchTarget - s.pitchAngle) * _ease(3, dt);
+    _fallMove(s, input, dt);
+    s.bank += (input.turn * t.bankMax - s.bank) * _ease(4, dt);
+  }
+
+  /// Mueve al que cae o planea, choca y aterriza.
+  void _fallMove(FlightState s, FlightInput input, double dt) {
+    final t = tuning;
+    final up = s.up;
     s.lift = 0;
 
     s.position = s.position +
@@ -1068,7 +1280,11 @@ class FlightPhysics {
         // Con inercia, las piernas absorben y se sigue: se conserva lo
         // ganado (hasta 1,6 × correr) menos lo que cuesta el golpe.
         ..speed = t.footMomentum
-            ? s.speed.clamp(0.0, t.runSpeed * FootMomentum.landCarry) *
+            ? s.speed.clamp(
+                    0.0,
+                    s.fling || s.gliding
+                        ? GrappleTuning.flingLand
+                        : t.runSpeed * FootMomentum.landCarry) *
                 (water ? 1.0 : FootMomentum.landKeep(impact))
             : s.speed.clamp(0.0, t.runSpeed)
         ..lift = 0
@@ -1079,7 +1295,6 @@ class FlightPhysics {
     }
 
     _reproject(s);
-    s.bank += (input.turn * t.bankMax - s.bank) * _ease(4, dt);
     s.wingPhase += dt * 1.5;
   }
 

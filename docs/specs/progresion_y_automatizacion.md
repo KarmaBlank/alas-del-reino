@@ -412,6 +412,57 @@ noche. Solo encienden y apagan; no hay lógica.
 pieza**, con un flood fill por componentes conexos (como la luz de
 `cuevas-v3`). Por frame solo se lee un bit por mecanismo.
 
+### 6.1 Dos caminos (BORRADOR, 2026-12-28: falta el sí del dueño)
+
+El dueño: «podrían haber dos tipos de jugadores. Unos muy técnicos, que
+utilizarían energía, cables, tuberías, redes, distintas transportadoras
+[…] tipo Satisfactory o Factorio […] y otros utilizarían las criaturas
+tipo Palworld». La energía deja de ser un complemento y pasa a ser un
+camino completo:
+
+- **Técnico:** rápido y constante; cuesta metal, planear y energía.
+  Taladro en la veta viva → cinta → separador → horno → cofre.
+- **Criaturas:** barato y listo desde el inicio, más lento; comen y
+  descansan.
+- **Se mezclan:** los dos usan los mismos cofres y estaciones (§4.2).
+- Lo que se transporta se ve encima de la cinta o de quien lo carga.
+- Con poca energía todo va más lento, no se apaga de golpe.
+- Los tiers 4 y 5 siguen sin automatizarse (§2).
+
+- **Lógica simple** (propuesta): sensores (cofre lleno, noche, poca
+  energía) unidos por cable a una máquina, para prenderla o apagarla.
+
+Si se aprueba, reemplaza lo de §6 («sin puertas lógicas», «no hay
+lógica», una sola cinta), que es lo aprobado el 2026-12-14. Falta
+definir el tope de máquinas por base con su costo medido en ms.
+
+Del crafteo, el mismo día: «algo bonito, no engorroso, intuitivo e
+inmersivo […] como la construcción». Propuesta: la primera vez se hace
+con las manos en la estación (meter, sacar, martillar) sin castigo por
+fallar; después se encarga en serie.
+
+### 6.2 De dónde sale y cómo llega (BORRADOR, 2026-12-28)
+
+El dueño: «¿de dónde sale la energía? ¿De dónde están los recursos? […]
+me gusta una zona y quiero vivir en esa zona, pero los recursos están muy
+lejos. ¿Cómo transporto esas cosas […] de manera automática hacia mi base
+[…]? O que se transporte a mi base en el titán. Y el titán se mueve».
+
+- **Materiales**: las vetas vivas de §5, escasas y repartidas: ninguna
+  zona las tiene todas.
+- **Energía**: del lugar (río, sol, viento, tormenta, criatura de rayo),
+  con un tope por fuente.
+- **Puesto**: obra chica junto a una veta que saca, funde y guarda.
+- **Transporte**: cinta o tubería (corto), riel con vagones (mucha carga
+  por tierra), barco (mucha, lento), voladora con ruta (poca, cruza
+  montañas). Entre bases, lo mismo.
+- **Base en un titán domado** (`colosales.md`: 3 u/s, va adonde se le
+  pide y se queda quieto al llegar): le marcas paradas junto a una torre
+  de carga; o las voladoras lo alcanzan donde esté.
+- Lejos se calcula por tasas (§4.4); cerca se ve la carga viajar.
+- Si algo falla no se pierde nada: se frena y se ve dónde.
+- Orden propuesto: una veta, un puesto y una voladora; después el titán.
+
 ## 7. Fases
 
 | Fase | Contenido | Depende de |

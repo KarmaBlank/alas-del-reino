@@ -1155,3 +1155,60 @@ guardados (salen de la semilla); lo picado y construido no se toca.
 
 Prueba: `cuevas_paredes_test`. Fotos: `--foto-cueva` con
 `ALAS_FOTO_BOCAS=1 ALAS_FOTO_PARED=1` (el barranco y la boca más empinados).
+
+### 13.12 Sin huecos entre la malla y el terreno (2026-12-28)
+
+El dueño vio «algún vértice que queda como un hueco»: por ahí se veía a
+través del suelo. Regla: **en todo momento, cada pedazo de suelo lo tapa el
+terreno de alturas o la malla de voxels, o los dos; nunca ninguno.** Se
+rompía de dos maneras:
+
+- **En el relevo.** Al soltar un trozo su malla se iba enseguida, pero el
+  terreno de abajo se cierra recién cuando un isolate rehace el parche (de a
+  2). Y al llegar, el terreno se hundía con la malla nueva todavía calada
+  por el fundido de 0,5 s. Ahora:
+  - Un trozo soltado se sigue dibujando (`_closing`) hasta que ningún
+    parche que lo toca espera ni se está armando
+    (`TerrainRenderer.sinkApplied`). Si vuelve a hacer falta antes, sigue
+    con lo que tenía.
+  - El terreno se hunde cuando la malla nueva terminó de entrar. Lo ya
+    hundido no se vuelve a levantar porque una sección se rehaga.
+  - Lo recién picado (menos de 4 s) entra sin fundido: repite el suelo que
+    había, y el hoyo tiene que verse ya.
+- **En el borde, de costado.** El terreno es más grueso que la malla y entre
+  sus puntos no pasan por la misma altura. Los dos bordes llevan una falda
+  hacia abajo: la malla, de 0,4 u × resolución (`digHemDepth`); el terreno,
+  alrededor de lo hundido, de 0,1 + 0,25 × celda, a lo sumo 3 u
+  (`sinkRimDepth`).
+
+Medido con rayos a 9° y 26° que cruzan el borde de un bloque de 3 × 3
+trozos (semilla 42, ~10 000–18 000 por caso), los que no tocan ninguna cara
+de frente:
+
+| Malla / parche | Llano antes | Ladera antes | Ahora |
+|---|---|---|---|
+| Entera, nivel 7 | 0 | 0 | 0 |
+| Media, nivel 7 | 1 | 14 | 0 |
+| Cuarta, nivel 6 | 95 | 73 | 0 |
+
+Queda una grieta de menos de 0,05 u en alguna esquina entre dos trozos en
+cuarta resolución (2 de 3 283 rayos en otra muestra): esa malla se usa desde
+80 u, donde es menos de un píxel. La prueba cuenta los huecos de 0,05 u o
+más.
+
+El relevo, medido en el juego (semilla 42, 4 idas y vueltas a 45 u/s frente
+a una boca, ~3 355 cuadros, calidad media):
+
+| | Antes | Ahora |
+|---|---|---|
+| Tiempo con algún trozo abierto y sin malla entera | 21,6 s | 0 s |
+| Trozos así a la vez, a lo sumo | 728 | 0 |
+| Secciones malladas | 6 008 | 6 082 |
+
+De cerca (malla entera) la rendija del borde no existía: lo que se veía ahí
+era el relevo.
+
+Prueba: `costura_terreno_test`. En el juego, `--foto-cueva` con
+`ALAS_FOTO_BOCAS=1 ALAS_FOTO_HUECOS=1` vuela un minuto ida y vuelta frente
+a una boca y cuenta los trozos abiertos sin malla en `foto_bocas.txt`
+(`ALAS_RELEVO_VIEJO=1`: sin el arreglo del relevo).

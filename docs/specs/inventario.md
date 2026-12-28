@@ -18,7 +18,11 @@ De la pestaña Inventario de Ecos (`inventory_tab.dart`, solo lectura):
 
 - **Grilla de casillas cuadradas** con el ícono grande, el número abajo a
   la derecha y el borde que se ilumina al pasar el mouse.
-- **Ficha al pasar el mouse**: nombre, tipo y para qué sirve.
+- **Ficha al pasar el mouse**: nombre, tipo y para qué sirve. Una segunda
+  línea dice el efecto con números en armas, armaduras, complementos y
+  herramientas (2026-12-28, pedido del dueño), y qué llevas puesto en esa
+  ranura para comparar. La misma línea sale en el detalle de la receta,
+  antes de fabricar. Los textos salen de `CharacterSheet.itemLines`.
 - **Buscador** que ignora mayúsculas y tildes; todas las palabras tienen
   que aparecer (`foldSearch`).
 - **Ordenar** con las claves como píldoras; la última usada lleva el borde

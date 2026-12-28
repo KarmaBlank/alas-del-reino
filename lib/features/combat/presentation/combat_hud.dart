@@ -356,7 +356,7 @@ class GearSlotsView extends StatelessWidget {
   static Widget _slot(String? id, String label, double k, [HudIcon? icon]) {
     final full = id != null;
     return Tooltip(
-      message: full ? label : '$label: vacía. Equipá en Esc → Personaje',
+      message: full ? label : '$label: vacía. Equípala en Esc → Personaje',
       child: SizedBox(
         width: 32 * k,
         height: 32 * k,

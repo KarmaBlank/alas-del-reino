@@ -65,6 +65,7 @@ part 'cave_v2_photo_run.dart';
 part 'cavern_photo_run.dart';
 part 'dig_probe_run.dart';
 part 'hole_camera_photo_run.dart';
+part 'hole_watch.dart';
 
 /// Lo que devuelve [DigController.raycast]: el punto de la superficie que
 /// miras y si es suelo de agua.
@@ -355,6 +356,8 @@ class DigController {
     _stepFades(dt);
     _stepBatches();
     _stepSinks();
+    _stepClosing();
+    if (cavePhotoDir != null) (_holeWatch ??= _HoleWatch(this)).tick(dt);
     _stepWater();
     lap('fundidos');
     _updateHoles();
@@ -401,6 +404,7 @@ class DigController {
   void _loadPlanet(int seed) {
     _ghosts.clear();
     _dugAt.clear();
+    _dugNear.clear();
     _sinksDirty = false;
     _waitBatch.clear();
     _urgentBatches.clear();
@@ -440,6 +444,8 @@ class DigController {
     _placeCore();
     _loadWater();
     _chunks.clear();
+    _closing.clear();
+    _sunkNow = {};
     _wanted.clear();
     _damage.clear();
     _bank.clear();
@@ -856,6 +862,35 @@ class DigController {
         return (point: hit, wet: _b.at(f.face, f.u, f.v).wet);
       }
       prevT = t;
+    }
+    return null;
+  }
+
+  /// Como [raycast] pero para lejos (el gancho): el paso crece con lo que
+  /// falta para el suelo. Devuelve la distancia, o null si no toca nada.
+  double? raycastFar(vm.Vector3 from, vm.Vector3 dir, double start,
+      double reach) {
+    if (_seed == null) return null;
+    final p = vm.Vector3.zero();
+    var t = start, prev = start;
+    while (t <= reach) {
+      p
+        ..setFrom(from)
+        ..addScaled(dir, t);
+      final air = -_density(p);
+      if (air < 0) {
+        var a = prev, b = t;
+        for (var k = 0; k < 8; k++) {
+          final m = (a + b) / 2;
+          p
+            ..setFrom(from)
+            ..addScaled(dir, m);
+          _density(p) > 0 ? b = m : a = m;
+        }
+        return b;
+      }
+      prev = t;
+      t += (air * 0.4).clamp(0.08, 1.5);
     }
     return null;
   }
@@ -1310,7 +1345,11 @@ class DigController {
     // Si todo lo que muestra esta operación ya está armado, no hay trozo
     // nuevo que pedir: la cuenta entera (todas las cuevas y lo puesto)
     // espera a su turno de cada 0,5 s (`rendimiento.md` §10.8).
-    if (!ops.shownFor(op).every(_chunks.containsKey)) _desiredNow = true;
+    final shown = ops.shownFor(op);
+    for (final k in shown) {
+      _dugNear[k] = _clock;
+    }
+    if (!shown.every(_chunks.containsKey)) _desiredNow = true;
     _grassAround(op);
     for (final f in groundListeners) {
       f(op);
@@ -1953,10 +1992,44 @@ class DigController {
 
   /// Los trozos con operaciones listos (todas sus secciones malladas): bajo
   /// ellos se hunde el terreno de alturas.
-  Set<int> _meshedChunks() => {
+  ///
+  /// Una malla nueva que todavía entra calada (fundido) no tapa: hasta que
+  /// termina, el terreno sigue debajo. Lo ya hundido queda hundido
+  /// (`cuevas_v2.md` §13.12).
+  Set<int> _meshedChunks() => _sunkNow = {
         for (final e in _chunks.entries)
-          if (_chunkReady(e.value)) e.key,
+          if (_chunkReady(e.value) &&
+              (_sunkNow.contains(e.key) || !_chunkFading(e.value)))
+            e.key,
       };
+  Set<int> _sunkNow = {};
+
+  bool _chunkFading(_Chunk c) =>
+      !_HoleWatch.old &&
+      _fadingIn.isNotEmpty &&
+      c.secs.any((k) => _fadingIn.containsKey(_secs[k]?.node));
+
+  /// Los trozos soltados que se siguen dibujando hasta que el terreno
+  /// vuelve a cerrar su suelo ([TerrainRenderer.sinkApplied]): si la malla
+  /// se iba antes, por un momento se veía a través del suelo.
+  final Map<int, _Chunk> _closing = {};
+  _HoleWatch? _holeWatch;
+
+  void _stepClosing() {
+    if (_closing.isEmpty) return;
+    final terrain = game.terrain;
+    for (final k in _closing.keys.toList()) {
+      if (terrain != null && !terrain.sinkApplied(k) && !_HoleWatch.old) {
+        continue;
+      }
+      for (final key in _closing.remove(k)!.secs) {
+        final sec = _secs[key];
+        if (sec == null) continue;
+        sec.byOps = false;
+        _maybeDrop(key, sec);
+      }
+    }
+  }
 
   bool _chunkReady(_Chunk c) =>
       c.secs.isNotEmpty && c.secs.every((k) => _secs[k]?.built ?? false);
@@ -2170,7 +2243,7 @@ class DigController {
     final dist = <double>[];
     for (final e in _secs.entries) {
       final c = e.value;
-      if (!c.stale || c.building) continue;
+      if (!c.stale || c.building || _justDug(e.key, c)) continue;
       final d = (c.center ??= _sectionCenter(e.key)).distanceToSquared(me);
       if (pick.length < batch) {
         pick.add(e);
@@ -2186,10 +2259,17 @@ class DigController {
         dist[worst] = d;
       }
     }
+    // Lo recién picado va primero, y entero.
+    final dug = _dugJob() ?? const [];
+    if (dug.isNotEmpty) {
+      pick
+        ..clear()
+        ..addAll(dug);
+    }
     if (pick.isEmpty) return;
     // Las de las columnas picadas, de a 2 (que se vea el picado enseguida);
     // las de las cuevas, de a [batch].
-    if (pick.any((e) => e.value.byOps)) {
+    if (dug.isEmpty && pick.any((e) => e.value.byOps)) {
       final ordered = [
         for (var i = 0; i < pick.length; i++) (pick[i], dist[i]),
       ]..sort((x, y) => x.$2.compareTo(y.$2));
@@ -2234,9 +2314,14 @@ class DigController {
           ),
       ],
     );
+    final asked = Stopwatch()..start();
     DigWorkers.instance.run(buildDigChunks, job).then((meshes) {
       _building--;
       if (seed != _seed) return;
+      if (dug.isNotEmpty) {
+        dugMs = asked.elapsedMicroseconds / 1000;
+        dugWorstMs = math.max(dugWorstMs, dugMs);
+      }
       for (final m in meshes) {
         final c = _secs[m.chunk];
         if (c == null) continue;
@@ -2251,6 +2336,7 @@ class DigController {
         // cola con presupuesto por cuadro ([_showQueued]): subir muchas
         // mallas juntas trababa el cuadro.
         if (m.isEmpty ||
+            dug.isNotEmpty ||
             (c.byOps && !_allNatural(VoxelGrid.chunkOfSection(m.chunk)))) {
           _show(m.chunk, c, m);
         } else {
@@ -2384,18 +2470,13 @@ class DigController {
     var changed = false;
     for (final k in keep) {
       if (_chunks.containsKey(k)) continue;
-      _chunks[k] = _Chunk();
+      // Si se estaba yendo, vuelve con lo que ya tenía.
+      _chunks[k] = (_closing.remove(k) ?? _Chunk())..mark();
       changed = true;
     }
     for (final k in _chunks.keys.toList()) {
       if (keep.contains(k)) continue;
-      final c = _chunks.remove(k)!;
-      for (final key in c.secs) {
-        final sec = _secs[key];
-        if (sec == null) continue;
-        sec.byOps = false;
-        _maybeDrop(key, sec);
-      }
+      _closing[k] = _chunks.remove(k)!;
       changed = true;
     }
     if (changed) {
@@ -2918,8 +2999,12 @@ class DigController {
       root.add(node);
       // Que el recorte de la cáscara la vea el próximo cuadro.
       _culledCount = -1;
+      final dug = _dugAt[VoxelGrid.chunkOfSection(key)];
       if (old != null) {
         _detach(old);
+      } else if (c.byOps && dug != null && _clock - dug < quietToBatch) {
+        // Recién picado: la malla repite el suelo que había y entra ya (el
+        // terreno se hunde enseguida, y calada se vería a través).
       } else {
         _fadeIn(node, material);
       }
@@ -3070,6 +3155,43 @@ class DigController {
 
   /// Cuándo se picó cada trozo por última vez (reloj de [_clock]).
   final Map<int, double> _dugAt = {};
+
+  /// Lo mismo, con los vecinos que se muestran por ese golpe: todos cambian
+  /// en el mismo cuadro ([_dugJob]).
+  final Map<int, double> _dugNear = {};
+
+  /// Si la sección [key] es de un trozo recién picado o de su vecino.
+  bool _justDug(int key, _Section c) {
+    if (!c.byOps || _dugNear.isEmpty) return false;
+    final at = _dugNear[VoxelGrid.chunkOfSection(key)];
+    return at != null && _clock - at < quietToBatch;
+  }
+
+  /// Las secciones pendientes de lo recién picado, todas juntas en un solo
+  /// trabajo (`picar.md` §5.2): de a 2, un trozo mostraba el hoyo antes que
+  /// su vecino y por la costura se veía a través. Vacía si no hay; null si
+  /// falta esperar (una se está mallando o un trozo no sabe su rango).
+  List<MapEntry<int, _Section>>? _dugJob() {
+    if (_dugNear.isEmpty) return const [];
+    _dugNear.removeWhere((_, at) => _clock - at >= quietToBatch);
+    final out = <MapEntry<int, _Section>>[];
+    for (final k in _dugNear.keys) {
+      final c = _chunks[k];
+      if (c == null) continue;
+      if (c.dirty) return null;
+      for (final key in c.secs) {
+        final sec = _secs[key];
+        if (sec == null) continue;
+        if (sec.building) return null;
+        if (sec.stale) out.add(MapEntry(key, sec));
+      }
+    }
+    return out;
+  }
+
+  /// Lo que tardó el último golpe en verse (ms, desde que se pidió su
+  /// malla), y el peor.
+  double dugMs = 0, dugWorstMs = 0;
 
   /// Lo picado que espera a que su trozo se aquiete para entrar a un lote.
   final Set<int> _waitBatch = {};
@@ -3340,6 +3462,8 @@ class DigController {
       final geo = node.mesh?.primitives.first.geometry;
       if (geo == null || node.parent == null) {
         _fadingIn.remove(node);
+        // La reemplazó otra malla, que entró entera: ya tapa.
+        _sinksDirty = true;
         continue;
       }
       final m = t >= 1 ? null : at(t);
@@ -3349,7 +3473,11 @@ class DigController {
         _fadeStage.remove(node);
         final key = _fadeKey.remove(node);
         final sec = key == null ? null : _secs[key];
-        if (sec != null && identical(sec.node, node)) _joinBatch(key!, sec);
+        if (sec != null && identical(sec.node, node)) {
+          _joinBatch(key!, sec);
+          // Ya tapa: el terreno puede hundirse.
+          if (sec.byOps) _sinksDirty = true;
+        }
       } else {
         // Cambiar la malla solo al pasar de escalón (8 en 0,5 s).
         if (_fadeStage[node] != m.hashCode) {

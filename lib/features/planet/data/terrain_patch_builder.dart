@@ -254,6 +254,14 @@ MeshArrays buildTerrainPatch(TerrainSampler sampler, PatchKey key, int res,
     }
   }
 
+  if (anySunk) {
+    final rim = sinkRim(res, (i, j) => sunk[(j + 1) * side + i + 1] == 1);
+    if (rim.isNotEmpty) {
+      return _withRim(positions, normals, colors, uvs, indices, rim,
+          sinkRimDepth(step * radius));
+    }
+  }
+
   return MeshArrays(
     positions: positions,
     normals: normals,
@@ -261,6 +269,89 @@ MeshArrays buildTerrainPatch(TerrainSampler sampler, PatchKey key, int res,
     indices: indices,
     uvs: uvs,
     sharedIndices: !anySunk,
+  );
+}
+
+/// Cuánto baja la falda del borde de lo hundido con celdas de [cell] u: lo
+/// que puede separarse el suelo de esa resolución del de los trozos de
+/// voxels (`cuevas_v2.md` §13.12).
+double sinkRimDepth(double cell) => math.min(3.0, 0.1 + 0.25 * cell);
+
+/// Las aristas (de a pares de vértices) donde termina lo dibujado junto a
+/// los triángulos que se sacan por tocar un vértice hundido, en el orden
+/// del triángulo que sí se dibuja.
+List<int> sinkRim(int res, bool Function(int i, int j) sunk) {
+  final out = <int>[];
+  int v(int i, int j) => j * (res + 1) + i;
+  bool low(int i, int j) =>
+      i >= 0 && j >= 0 && i < res && j < res &&
+      (sunk(i, j) || sunk(i + 1, j) || sunk(i, j + 1));
+  bool high(int i, int j) =>
+      i >= 0 && j >= 0 && i < res && j < res &&
+      (sunk(i + 1, j) || sunk(i + 1, j + 1) || sunk(i, j + 1));
+  for (var j = 0; j < res; j++) {
+    for (var i = 0; i < res; i++) {
+      final a = low(i, j), b = high(i, j);
+      if (!a) {
+        if (high(i, j - 1)) out.addAll([v(i, j), v(i + 1, j)]);
+        if (b) out.addAll([v(i + 1, j), v(i, j + 1)]);
+        if (high(i - 1, j)) out.addAll([v(i, j + 1), v(i, j)]);
+      }
+      if (!b) {
+        if (low(i + 1, j)) out.addAll([v(i + 1, j), v(i + 1, j + 1)]);
+        if (low(i, j + 1)) out.addAll([v(i + 1, j + 1), v(i, j + 1)]);
+        if (a) out.addAll([v(i, j + 1), v(i + 1, j)]);
+      }
+    }
+  }
+  return out;
+}
+
+/// La malla con una falda de [depth] u colgando de las aristas [rim]: sin
+/// ella, mirando de costado se veía por debajo del suelo.
+MeshArrays _withRim(Float32List positions, Float32List normals,
+    Float32List colors, Float32List? uvs, Uint32List indices, List<int> rim,
+    double depth) {
+  final first = positions.length ~/ 3;
+  final low = <int, int>{};
+  for (final v in rim) {
+    low[v] ??= first + low.length;
+  }
+  Float32List grow(Float32List a, int n) {
+    final b = Float32List(a.length + low.length * n)..setAll(0, a);
+    for (final e in low.entries) {
+      for (var c = 0; c < n; c++) {
+        b[e.value * n + c] = a[e.key * n + c];
+      }
+    }
+    return b;
+  }
+
+  final pos = grow(positions, 3);
+  for (final e in low.values) {
+    final x = pos[e * 3], y = pos[e * 3 + 1], z = pos[e * 3 + 2];
+    final k = 1 - depth / math.sqrt(x * x + y * y + z * z);
+    pos
+      ..[e * 3] = x * k
+      ..[e * 3 + 1] = y * k
+      ..[e * 3 + 2] = z * k;
+  }
+  final idx = Uint32List(indices.length + rim.length * 3)..setAll(0, indices);
+  var n = indices.length;
+  for (var k = 0; k < rim.length; k += 2) {
+    final a = rim[k], b = rim[k + 1], la = low[a]!, lb = low[b]!;
+    // De cara a lo hundido.
+    for (final v in [a, la, b, b, la, lb]) {
+      idx[n++] = v;
+    }
+  }
+  return MeshArrays(
+    positions: pos,
+    normals: grow(normals, 3),
+    colors: grow(colors, 4),
+    indices: idx,
+    uvs: uvs == null ? null : grow(uvs, 2),
+    sharedIndices: false,
   );
 }
 

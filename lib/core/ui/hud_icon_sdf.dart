@@ -247,13 +247,14 @@ int _shade(int argb, double k) {
 
 /// Color de un punto (ARGB; alfa 0 si no hay nada), en la grilla con y
 /// hacia arriba.
-int hudIconSample(List<HudIconLayer> layers, double x, double y) {
+int hudIconSample(List<HudIconLayer> layers, double x, double y,
+    {double halo = hudIconHalo}) {
   const half = hudIconStroke / 2;
   var d = double.infinity;
   for (final l in layers) {
     d = math.min(d, l.sdf(x, y));
   }
-  if (d >= half + hudIconHalo) return 0;
+  if (d >= half + halo) return 0;
   var color = HudIconPalette.paper; // el halo
   for (final l in layers) {
     final ld = l.sdf(x, y);
@@ -288,8 +289,13 @@ int _mix(int a, int b, double t) {
 /// Rasteriza [icon] a [size] × [size] px, RGBA con alfa **premultiplicado**
 /// (el formato de `decodeImageFromPixels`), con [ss] × [ss] muestras por
 /// píxel para el borde.
-Uint8List rasterHudIcon(HudIcon icon, int size, {bool mono = false, int ss = 4}) {
-  final layers = hudIconLayers(icon, mono: mono);
+Uint8List rasterHudIcon(HudIcon icon, int size,
+        {bool mono = false, int ss = 4}) =>
+    rasterIconLayers(hudIconLayers(icon, mono: mono), size, ss: ss);
+
+/// Lo mismo para cualquier lista de capas (los íconos de equipo).
+Uint8List rasterIconLayers(List<HudIconLayer> layers, int size,
+    {int ss = 4, double halo = hudIconHalo}) {
   final out = Uint8List(size * size * 4);
   final k = 24 / size;
   for (var py = 0; py < size; py++) {
@@ -299,7 +305,7 @@ Uint8List rasterHudIcon(HudIcon icon, int size, {bool mono = false, int ss = 4})
         for (var i = 0; i < ss; i++) {
           final gx = (px + (i + 0.5) / ss) * k - 12;
           final gy = 12 - (py + (j + 0.5) / ss) * k;
-          final c = hudIconSample(layers, gx, gy);
+          final c = hudIconSample(layers, gx, gy, halo: halo);
           if (c == 0) continue;
           r += (c >> 16) & 0xFF;
           g += (c >> 8) & 0xFF;

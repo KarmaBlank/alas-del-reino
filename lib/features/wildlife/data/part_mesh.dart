@@ -8,6 +8,24 @@ import '../../mount/data/mesh_arrays.dart';
 /// elipsoide facetado de radio 1, blanco (el color va por instancia).
 /// Cada pieza de cada animal es una instancia escalada de esta malla.
 abstract final class PartMesh {
+  /// Un tubo abierto de radio 1 entre y = −1 y 1, sin luz propia: los
+  /// hilos (`santuarios_y_mazmorras.md` §3) se unen sin puntas.
+  static MeshArrays tube({int sides = 6}) {
+    final m = MeshArrays();
+    final white = Vector3.all(1);
+    Vector3 at(int i, double y) {
+      final a = 2 * math.pi * i / sides;
+      return Vector3(math.cos(a), y, math.sin(a));
+    }
+
+    for (var i = 0; i < sides; i++) {
+      m
+        ..tri(at(i, -1), at(i, 1), at(i + 1, 1), white, white, white)
+        ..tri(at(i, -1), at(i + 1, 1), at(i + 1, -1), white, white, white);
+    }
+    return m;
+  }
+
   /// 8 lados × 5 anillos: ~64 triángulos, caras planas (facetado).
   static MeshArrays ellipsoid({int sides = 8, int rings = 5}) {
     final m = MeshArrays();

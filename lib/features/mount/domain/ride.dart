@@ -349,6 +349,16 @@ class Ride {
     _sitOnSaddle(r);
   }
 
+  /// Llega con el gancho al ave (`santuarios_y_mazmorras.md` §3.2): la
+  /// monta de una, posada o volando.
+  void hookMount(RideState r) {
+    if (r.bird.body.isGrounded) {
+      mountNow(r);
+    } else {
+      _catch(r);
+    }
+  }
+
   void _startMount(RideState r) {
     final body = r.bird.body;
     final rel = r.rider.position - body.position;

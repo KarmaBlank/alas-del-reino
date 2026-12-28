@@ -457,7 +457,10 @@ void main() {
         final len = p.length;
         final f = VoxelGrid.faceUv(p / len);
         expect(f.face, face);
-        expect(len, closeTo(base.radiusAt(f.face, f.u, f.v), 0.08));
+        final ground = base.radiusAt(f.face, f.u, f.v);
+        // Lo de abajo de la falda del borde (`cuevas_v2.md` §13.12).
+        if ((len - ground + digHemDepth(1)).abs() < 3e-3) continue;
+        expect(len, closeTo(ground, 0.08));
       }
       // Un hoyo en el centro baja vértices.
       final i = VoxelGrid.ciOf(chunk) * VoxelGrid.chunk + 8;
@@ -488,6 +491,8 @@ void main() {
                 flat.positions[k + 2]);
         final ff = VoxelGrid.faceUv(p.normalized());
         if ((ff.u - uEdge).abs() > 1e-9) continue;
+        final h = p.length - base.radiusAt(ff.face, ff.u, ff.v);
+        if ((h + digHemDepth(1)).abs() < 3e-3) continue;
         onEdge++;
         expect(p.length, closeTo(base.radiusAt(ff.face, ff.u, ff.v), 2e-3));
       }
@@ -506,6 +511,14 @@ void main() {
             cc = at(dug.indices[t + 2]);
         final nrm = (b - a).cross(cc - a);
         if (nrm.length < 1e-9 || a.distanceTo(c) < 1) continue;
+        // La falda del borde es vertical (`cuevas_v2.md` §13.12).
+        bool hem(Vector3 p) {
+          final g = VoxelGrid.faceUv(p.normalized());
+          final h = p.length - base.radiusAt(g.face, g.u, g.v);
+          return (h + digHemDepth(1)).abs() < 3e-3;
+        }
+
+        if (hem(a) || hem(b) || hem(cc)) continue;
         expect(nrm.normalized().dot(a.normalized()), greaterThan(0.3));
       }
       expect(dug.uvs.length, dug.positions.length ~/ 3 * 2);

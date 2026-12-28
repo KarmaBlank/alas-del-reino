@@ -1,58 +1,29 @@
 import 'combat_course.dart';
+import 'first_tips.dart';
 
-/// Lo que la guía necesita saber del juego para ver si cumpliste un paso
-/// (`guia.md` §2). Lo arma la presentación; aquí no se toca el mundo.
+/// Lo que el inicio necesita saber del juego para ver si cumpliste un
+/// paso (`guia.md` §2). Lo arma la presentación; aquí no se toca el mundo.
 class GuideSnapshot {
   const GuideSnapshot({
     this.walked = 0,
-    this.flownSeconds = 0,
-    this.riddenSeconds = 0,
-    this.birdTamed = false,
-    this.feathers = 0,
-    this.shrines = 0,
-    this.wood = 0,
-    this.stone = 0,
-    this.hasCampfireItem = false,
-    this.campfirePlaced = false,
-    this.hasAxe = false,
-    this.seen = 0,
-    this.bonded = 0,
-    this.bases = 0,
+    this.items = 0,
+    this.bagOpened = false,
+    this.settled = false,
   });
 
-  /// Unidades caminadas a pie, segundos en el aire montado en el ave y
-  /// segundos montado en una criatura.
-  final double walked, flownSeconds, riddenSeconds;
-  final int feathers, shrines, wood, stone, seen, bonded, bases;
-  final bool hasCampfireItem, campfirePlaced;
+  /// Unidades caminadas a pie.
+  final double walked;
 
-  /// Hay un hacha en la mochila (`guia.md` §2, paso «Haz un hacha»).
-  final bool hasAxe;
+  /// Cuántos objetos llevas y si ya abriste la mochila.
+  final int items;
+  final bool bagOpened;
 
-  /// El ave del nido ya es tuya (`mount.md` §16).
-  final bool birdTamed;
-
-  /// La misma, con los segundos montado en una criatura.
-  GuideSnapshot withRidden(double seconds) => GuideSnapshot(
-    walked: walked,
-    flownSeconds: flownSeconds,
-    riddenSeconds: seconds,
-    birdTamed: birdTamed,
-    feathers: feathers,
-    shrines: shrines,
-    wood: wood,
-    stone: stone,
-    hasCampfireItem: hasCampfireItem,
-    campfirePlaced: campfirePlaced,
-    hasAxe: hasAxe,
-    seen: seen,
-    bonded: bonded,
-    bases: bases,
-  );
+  /// Ya hizo una herramienta o una fogata: sabe recoger y fabricar.
+  final bool settled;
 }
 
-/// Un paso de «Primeros pasos»: qué hacer, con qué teclas y cuándo se da
-/// por hecho. [id] es lo que se guarda (el orden puede cambiar).
+/// Un paso del inicio: qué hacer, con qué teclas y cuándo se da por
+/// hecho. [id] es lo que se guarda (el orden puede cambiar).
 class GuideStep {
   const GuideStep(this.id, this.title, this.body, this.keys, this.done);
 
@@ -60,115 +31,23 @@ class GuideStep {
   final bool Function(GuideSnapshot s) done;
 }
 
-/// Los pasos de `guia.md` §2, en orden. Desde 2026-12-07 se empieza sin
-/// ave: primero lo que se hace a pie y con la montura de cerca del
-/// inicio; el ave del nido y el vuelo vienen después.
+/// Los dos pasos rápidos de `guia.md` §2 (dueño, 2026-12-28). Lo demás
+/// lo dicen los avisos de primera vez (`first_tips.dart`).
 final List<GuideStep> guideSteps = [
   GuideStep(
     'camina',
     'Camina y mira',
-    'Da unos pasos por el mundo. Ojo: las caídas altas lastiman. Si te '
-        'quedas sin vida vuelves a la fogata que fijaste (R junto a ella).',
+    'Da unos pasos por el mundo. Ojo: las caídas altas lastiman.',
     'WASD caminar · Shift correr · Espacio saltar · clic: mirar con el mouse',
     (s) => s.walked >= 15,
   ),
-  // El circuito de combate (`tutorial_combate.md` §6): sus subpasos los
-  // lleva [Guide.course]; la tarjeta los muestra en su lugar.
   GuideStep(
-    Guide.combat,
-    'Aprende a pelear',
-    'Sigue la marca ⟡ en la brújula hasta el claro de práctica.',
-    'E en el armero',
-    (s) => false,
-  ),
-  GuideStep(
-    'santuario',
-    'Despierta un santuario',
-    'Busca el rayo de luz (el punto dorado del radar). Los de cerca del '
-        'inicio tienen 3 puertas de luz en el suelo: pásalas todas, a pie, '
-        'antes de que se apaguen.',
-    'Corre por las 3 puertas en 24 s · Shift correr',
-    (s) => s.shrines >= 1,
-  ),
-  GuideStep(
-    'criatura',
-    'Encuentra una criatura',
-    'Cerca del inicio anda una criatura que se puede montar. Acércate '
-        'hasta verla bien: queda en tu Códice.',
-    'J abre el Códice',
-    (s) => s.seen >= 1,
-  ),
-  GuideStep(
-    'vinculo',
-    'Dómala',
-    'Dale la comida que le gusta hasta 3 corazones (el Códice dice cuál), '
-        'o gánale una pelea: rendida, se deja. Luego mantén H.',
-    'Comida en la mano: dásela o lánzala · Mantén H domarla · X llamarla',
-    (s) => s.bonded >= 1,
-  ),
-  GuideStep(
-    'montar',
-    'Móntala',
-    'Súbete a tu criatura y recorre un poco el mundo con ella.',
-    'E montarla y bajarte · WASD · Shift correr',
-    (s) => s.riddenSeconds >= 3 || s.flownSeconds >= 4,
-  ),
-  // Sin hacha no sale madera (`recursos.md` §5.10): primero se arma.
-  GuideStep(
-    'hacha',
-    'Haz un hacha',
-    'Junta 3 palos (ramas del suelo), 2 fibras (hierba alta) y 2 '
-        'pedernales (salen entre los guijarros). Arma el hacha en el '
-        'inventario.',
-    'E recoger · Mantén E arrancar hierba · Tab inventario',
-    (s) =>
-        s.hasAxe || s.wood >= 3 || s.hasCampfireItem || s.campfirePlaced,
-  ),
-  GuideStep(
-    'materiales',
-    'Tala un árbol y junta piedra',
-    'Con el hacha en la mano, golpea el tronco de un árbol hasta que '
-        'caiga; parte el tronco en leña. Recoge guijarros para la piedra.',
-    'Clic: golpear con el hacha · E recoger · 1–8 elegir en la barra',
-    (s) =>
-        (s.wood >= 3 && s.stone >= 5) || s.hasCampfireItem || s.campfirePlaced,
-  ),
-  GuideStep(
-    'fogata',
-    'Arma y pon una fogata',
-    'Abre el inventario y arma una fogata (5 piedras y 3 maderas). '
-        'Ponla con la fogata en la mano y fíjala: ahí reapareces.',
-    'Tab inventario · 1–8 elegir en la barra · clic poner · R fijar reaparición',
-    (s) => s.campfirePlaced,
-  ),
-  GuideStep(
-    'ave',
-    'Doma el ave de su nido',
-    'En lo alto, cerca del inicio, hay un ave posada en su nido. Junta 3 '
-        'bayas de los arbustos y llévaselas.',
-    'E recoger bayas · E junto al ave: darle las bayas',
-    (s) => s.birdTamed || s.flownSeconds >= 4,
-  ),
-  GuideStep(
-    'volar',
-    'Monta el ave y vuela',
-    'Acércate a tu ave (o llámala) y súbete.',
-    'E montar o llamarla · Espacio aletear · W/S subir y bajar · Shift impulso',
-    (s) => s.flownSeconds >= 4,
-  ),
-  GuideStep(
-    'plumas',
-    'Junta plumas doradas',
-    'Pasa por las plumas que brillan. Cada pluma sube la brisa de tus voladoras.',
-    'Pasa por encima · el contador sale arriba al centro',
-    (s) => s.feathers >= 3,
-  ),
-  GuideStep(
-    'base',
-    'Funda tu base',
-    'Junto a tu fogata, entra a construir y funda tu base.',
-    'B construir · clic fundar · 1–9 piezas · R girar · B salir',
-    (s) => s.bases >= 1,
+    'recoge',
+    'Recoge y abre tu mochila',
+    'Junta ramas, piedras y hierba del suelo. Cada cosa nueva te enseña '
+        'qué puedes hacer con ella: míralo en la mochila.',
+    'E recoger · mantén E arrancar hierba · Tab mochila y recetas',
+    (s) => (s.items >= 3 && s.bagOpened) || s.settled,
   ),
 ];
 
@@ -179,22 +58,45 @@ class Guide {
     this.hidden = false,
     List<GuideStep>? steps,
     CombatCourse? course,
+    FirstTips? tips,
   }) : steps = steps ?? guideSteps,
-       course = course ?? CombatCourse();
+       course = course ?? CombatCourse(),
+       tips = tips ?? FirstTips();
 
   final List<GuideStep> steps;
   int index;
   bool hidden;
 
-  /// El circuito de combate (`tutorial_combate.md`), que es el paso
-  /// [combat] de la guía.
+  /// El circuito de combate (`tutorial_combate.md`): no es un paso, sale
+  /// al acercarte al claro (`guia.md` §2.2).
   final CombatCourse course;
 
-  /// Id del paso del circuito.
-  static const combat = 'combate';
+  /// Los avisos de primera vez (`guia.md` §2.1).
+  final FirstTips tips;
+
+  /// Estás en el claro de práctica (lo dice [PracticeController]).
+  bool nearClearing = false;
 
   /// Se está en el circuito ahora.
-  bool get inCourse => current?.id == combat && course.active;
+  bool get inCourse => nearClearing && course.active;
+
+  /// A cuánto del armero aparece el circuito (u) y a cuánto se esconde:
+  /// antes de elegir arma y después (los muñecos y la línea de tiro).
+  static const courseNear = 9.0, courseFar = 14.0, courseFarArmed = 35.0;
+
+  /// Entra o sale del claro con histéresis; [distance] al armero (null:
+  /// sin claro o montado). Devuelve si cambió.
+  bool approach(double? distance) {
+    final limit = !nearClearing
+        ? courseNear
+        : course.style == null
+        ? courseFar
+        : courseFarArmed;
+    final near = distance != null && distance < limit;
+    if (near == nearClearing) return false;
+    nearClearing = near;
+    return true;
+  }
 
   bool get finished => index >= steps.length;
   GuideStep? get current => finished ? null : steps[index];
@@ -203,16 +105,11 @@ class Guide {
   /// el paso.
   bool update(GuideSnapshot s) {
     final from = index;
-    while (!finished && _done(steps[index], s)) {
+    while (!finished && steps[index].done(s)) {
       index++;
     }
     return index != from;
   }
-
-  /// El circuito se cumple terminándolo o saltándolo; un guardado viejo
-  /// no lo fuerza (§6).
-  bool _done(GuideStep st, GuideSnapshot s) =>
-      st.id == combat ? course.over || course.legacy : st.done(s);
 
   /// Se guarda el **id** del paso (el orden cambió el 2026-12-07).
   Map<String, Object?> toJson() => {
@@ -220,6 +117,7 @@ class Guide {
     'id': current?.id ?? fin,
     'oculta': hidden,
     'combate': course.toJson(),
+    'avisos': tips.seen.toList(),
   };
 
   /// Id guardado cuando la guía terminó.
@@ -236,8 +134,12 @@ class Guide {
       if (id == fin) {
         index = guideSteps.length;
       } else {
-        final i = guideSteps.indexWhere((s) => s.id == id);
-        index = i < 0 ? 0 : i;
+        // Los 13 pasos de antes del 2026-12-28 (`guia.md` §2): el circuito
+        // iba segundo; los que ya no existen venían al final.
+        final i = guideSteps.indexWhere(
+          (s) => s.id == (id == 'combate' ? 'recoge' : id),
+        );
+        index = i < 0 ? guideSteps.length : i;
       }
     } else {
       // Guardado viejo (solo el número, con el orden de antes): si la había
@@ -246,16 +148,21 @@ class Guide {
       final old = (j['paso'] as num?)?.toInt() ?? 0;
       index = old >= legacyLength ? guideSteps.length : 0;
     }
-    // Sin `combate`: si aún no pasó del circuito, lo hace entero; si no,
-    // es un guardado viejo (`tutorial_combate.md` §5).
+    // Sin `combate`: si aún no pasó del principio, el circuito entero; si
+    // no, es un guardado viejo (`tutorial_combate.md` §5).
     final c = j['combate'];
-    final atStart = index <= guideSteps.indexWhere((s) => s.id == combat);
+    final seen = j['avisos'];
     return Guide(
       index: index,
       hidden: hidden,
       course: CombatCourse.fromJson(
         c is Map<String, Object?> ? c : null,
-        fresh: atStart,
+        fresh: index <= 1,
+      ),
+      // Sin `avisos`: lo que ya tiene cuenta como visto.
+      tips: FirstTips(
+        seen: seen is List ? {...seen.whereType<String>()} : null,
+        prime: seen is! List,
       ),
     );
   }

@@ -20,6 +20,7 @@ import '../../flight/domain/flight_abilities.dart';
 import '../../flight/domain/flight_input.dart';
 import '../../flight/domain/fixed_step.dart';
 import '../../flight/domain/flight_physics.dart';
+import '../../flight/domain/grapple.dart';
 import '../../sky/domain/cloud_veil.dart';
 import '../../sky/domain/night_look.dart';
 import '../../sky/domain/air_haze.dart';
@@ -435,7 +436,8 @@ class WorldGame {
   /// Hacia dónde mira el viajero al aparecer sin fogata ni cama (null: de
   /// lado al sol, como siempre): el claro de práctica mientras dure el
   /// circuito (`tutorial_combate.md` §2.1).
-  vm.Vector3? Function()? spawnLookAt;
+  /// Recibe dónde aparece: aún no hay viajero ([localState]).
+  vm.Vector3? Function(vm.Vector3 at)? spawnLookAt;
 
   /// El viajero (para las poses de talar y la antorcha) y la cámara.
   TravelerModel get traveler => _traveler;
@@ -1310,6 +1312,39 @@ class WorldGame {
   /// Llama al ave (X): viene rapidito a donde estás (`mount.md` §15).
   void callBird() => _callLatch = true;
 
+  /// El hilo de Viento del viajero (planear a pie), o null si no lo tiene
+  /// (`santuarios_y_mazmorras.md` §3.1); lo pone el telar.
+  GlideLevel? footGlide;
+
+  /// Prende el gancho del viajero (§3.2): la física lo jala desde el
+  /// próximo paso.
+  void hookOn(GrappleLine line) => _ride.walker
+    ..grappleArrived = false
+    ..grapple = line;
+
+  /// Suelta el gancho conservando el impulso.
+  void hookOff() => _ride.walker.releaseGrapple(_sim.rider);
+
+  /// El hilo prendido ahora (null: ninguno).
+  GrappleLine? get hookLine => _ride.walker.grapple;
+
+  /// Si llegó al ancla desde la última vez que se preguntó.
+  bool takeHookArrival() {
+    final was = _ride.walker.grappleArrived;
+    _ride.walker.grappleArrived = false;
+    return was;
+  }
+
+  /// Va a pie (ni en el ave ni en una criatura) y puede usar los hilos.
+  bool get onOwnFeet =>
+      !_sim.mounted && !_sim.mounting && !_onCreature && _deathT < 0;
+
+  /// Llega con el gancho al ave: la monta de una.
+  void hookMountBird() {
+    _ride.hookMount(_sim);
+    _simPrev.setFrom(_sim);
+  }
+
   /// Montado en una criatura de tierra o agua (`criaturas.md` §7.3): el
   /// viajero usa los números de la montura (null: vuelve a pie).
   void setCreatureMount(FlightTuning? tuning, {FlightAbilities? wings}) {
@@ -1787,13 +1822,21 @@ class WorldGame {
       // duele y la cuenta vuelve a empezar.
       safe: _sim.mounted ||
           _onCreature ||
+          rider.gliding ||
+          rider.hooked ||
           rider.mode == MotionMode.airborne ||
           rider.mode == MotionMode.diving ||
           rider.inWater,
     );
     if (drop > 0) lastFallDrop = drop;
     if (drop > 0 && _deathT < 0) {
-      final fall = Health.fallDamage(drop, health.tuning) * fallScale;
+      // Salir volando del gancho te sube: esa parte no cuenta.
+      final fall = Health.fallDamage(
+              rider.fling
+                  ? math.max(0, drop - GrappleTuning.fallForgive)
+                  : drop,
+              health.tuning) *
+          fallScale;
       // 1 % por metro (§14.1): 100 m matan aun sano.
       if (health.hurt(fall)) {
         _deathT = 0;
@@ -2285,8 +2328,15 @@ class WorldGame {
         walk = look * input.pitch + up.cross(heading) * input.turn;
         if (walk.length > 1) walk.normalize();
       }
+      // Por el aire con los hilos (`santuarios_y_mazmorras.md` §3): WASD
+      // dirige el planeo, el columpio y el impulso.
+      final threads = body.isFalling && onOwnFeet;
+      if (threads && heading.length2 > 0.5 && !autopilot && !birdDemo) {
+        walk = heading * input.pitch + body.up.cross(heading) * input.turn;
+        if (walk.length > 1) walk.normalize();
+      }
       final drive = debugWalk;
-      if (drive != null && body.isGrounded) {
+      if (drive != null && (body.isGrounded || threads)) {
         walk = drive.clone();
         input = FlightInput(
           turn: input.turn,
@@ -2321,7 +2371,8 @@ class WorldGame {
           // Mirar abajo pica, mirar arriba sube.
           pitch = (pitch - _followCamera.lookPitch * 2.5).clamp(-1.0, 1.0);
         }
-        if (invertFlight) pitch = -pitch;
+        // Planeando a pie, W es hacia adelante como al caminar.
+        if (invertFlight && !body.gliding) pitch = -pitch;
         input = FlightInput(
           turn: turn,
           pitch: pitch,
@@ -2349,6 +2400,7 @@ class WorldGame {
         _lap('colosal');
       }
       final steps = _clock.advance(dt * debugTimeScale);
+      _ride.walker.footGlide = footGlide;
       for (var i = 0; i < steps; i++) {
         _simPrev.setFrom(_sim);
         if (_callLatch) {
@@ -2366,6 +2418,7 @@ class WorldGame {
         _runningOnFoot = boost &&
             !_sim.mounted &&
             !_onCreature &&
+            _sim.rider.isGrounded &&
             walk != null &&
             walk.length2 > 0.04;
         _ride.step(
@@ -3127,7 +3180,7 @@ class WorldGame {
       final look = spot.$2 - dir * spot.$2.dot(dir);
       if (look.length2 > 1e-8) forward = look.normalized();
     } else if (!birdGallery) {
-      final at = spawnLookAt?.call();
+      final at = spawnLookAt?.call(dir * _world.surfaceRadius(dir));
       if (at != null) {
         final to = at.normalized() - dir;
         final look = to - dir * to.dot(dir);

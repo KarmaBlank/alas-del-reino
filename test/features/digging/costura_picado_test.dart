@@ -83,12 +83,15 @@ void main() {
     // malla toca el parche.
     bool onBorder(Vector3 p) {
       final f = VoxelGrid.faceUv(p.normalized());
-      if ((p.length - base.radiusAt(f.face, f.u, f.v)).abs() > 3e-3) {
-        return false;
-      }
+      final h = p.length - base.radiusAt(f.face, f.u, f.v);
+      // Lo de abajo de la falda (`cuevas_v2.md` §13.12) cuelga justo en la
+      // línea del borde.
+      final hem = (h + digHemDepth(1)).abs() < 3e-3;
+      if (h.abs() > 3e-3 && !hem) return false;
+      final w = hem ? 0.02 : 0.5;
       final (i, j) = colOf(p);
-      for (final di in [-0.5, 0.0, 0.5]) {
-        for (final dj in [-0.5, 0.0, 0.5]) {
+      for (final di in [-w, 0.0, w]) {
+        for (final dj in [-w, 0.0, w]) {
           if (!inSet(i + di, j + dj)) return true;
         }
       }

@@ -111,6 +111,9 @@ class GamepadInput {
 
   double _axis(GamepadAxis a) => _axes[a] ?? 0;
 
+  /// LB mantenido: el gancho (`santuarios_y_mazmorras.md` §3.2).
+  bool get hook => _held.contains(GamepadButton.leftBumper);
+
   /// La entrada del teclado más la del control.
   FlightInput merge(FlightInput keys) {
     if (_axes.isEmpty && _held.isEmpty) return keys;

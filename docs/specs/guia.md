@@ -16,51 +16,67 @@ tiene dos partes:
 2. **Controles (F1)**: un panel con todas las teclas por secciones. Se
    abre y se cierra con F1, y también se cierra con Esc.
 
-## 2. Pasos
+## 2. El inicio: dos cosas rápidas
 
-Antes del paso 1, en una partida nueva, la tarjeta muestra el mensaje de
-inicio de `loop_criaturas.md` §3: «Este mundo es tuyo. Explora
-libremente.» con las teclas básicas, 12 s o hasta que camines 2 u
-(`codice_v2.md` §5b). Al terminar la guía, la tarjeta pasa a ser las
-pistas del Códice (`codice_v2.md` §3).
+**Rehecha el 2026-12-28 a pedido del dueño:** «que te enseñe rapidito 2,
+3 cosas, pero que mientras tú vayas haciendo, cuando agarres por primera
+vez un hacha, una espada, te lo vaya diciendo». Antes eran 13 pasos en
+fila; lo que enseñaban está ahora en los avisos de §2.1.
 
-Los pasos se cumplen en orden. Si ya cumpliste uno (por ejemplo, ya
-tienes criaturas de otra partida), la guía lo salta sola.
+En una partida nueva sale primero el mensaje de inicio de
+`loop_criaturas.md` §3 (12 s o hasta que camines 2 u) y luego:
 
-**Desde el 2026-12-07 se empieza sin ave** (`mount.md` §16: el ave
-nace salvaje en su nido y se doma con 3 bayas; a 40–110 u del inicio
-anda una montura de tierra o agua, `combate.md` §14.3). Primero va lo
-que se hace a pie y con esa montura; el ave y el vuelo, después.
-
-| # | Paso | Se cumple cuando |
+| # | Paso (id) | Se cumple cuando |
 |---|---|---|
-| 1 | Camina y mira (WASD, clic para el mouse). Dice también: «Ojo: las caídas altas lastiman. Si te quedas sin vida vuelves a la fogata que fijaste» (2026-12-13, `loop_criaturas.md` §14.1) | caminaste 15 u a pie |
-| 2 | Aprende a pelear: el circuito del claro de práctica (`tutorial_combate.md`; la tarjeta muestra sus 6 subpasos) | lo terminaste o lo saltaste (F2), o es un guardado de antes del circuito |
-| 3 | Despierta un santuario (corre por sus 3 puertas de luz; los de cerca del inicio son de tierra, `coop_loop.md` §4.1) | 1 santuario despierto |
-| 4 | Encuentra una criatura (la montura de cerca del inicio; J abre el Códice) | 1 especie vista |
-| 5 | Dómala (su comida favorita hasta 3 corazones, o rendida tras una pelea; luego mantén H, `criaturas.md` §17) | 1 especie vinculada |
-| 6 | Móntala (E) | 3 s montado en una criatura, o ya volaste |
-| 7 | Haz un hacha: palos (E), fibra de la hierba alta (mantén E) y pedernal entre los guijarros; ármala en el inventario (3 palos, 2 pedernales, 2 fibras) | tienes un hacha, o ya juntaste madera o tienes la fogata |
-| 7b | Tala un árbol y junta piedra (hacha en la mano, clic al tronco; E recoge guijarros) | 3 de madera y 5 de piedra, o ya tienes la fogata |
-| 8 | Arma y pon una fogata (Tab inventario, clic para ponerla); R mirándola la fija como tu reaparición (`recursos.md` §9.4) | hay una fogata puesta |
-| 9 | Doma el ave de su nido (3 bayas, E junto a ella) | el ave es tuya, o ya volaste |
-| 10 | Monta el ave y vuela (E, Espacio aletea) | 4 s en el aire montado |
-| 11 | Junta plumas doradas (vuela a través de ellas) | 3 plumas |
-| 12 | Funda tu base (B junto a la fogata) | 1 base |
+| 1 | Camina y mira (`camina`) | caminaste 15 u a pie |
+| 2 | Recoge y mira tu mochila (`recoge`): E recoge, recoger enseña recetas, Tab las muestra | tuviste 3 objetos y abriste la mochila |
 
-- Cada paso tiene un **id** (`camina`, `combate`, `santuario`, `criatura`,
-  `vinculo`, `montar`, `hacha`, `materiales`, `fogata`, `ave`, `volar`, `plumas`,
-  `base`) y se guarda el id, no el número, así el orden puede cambiar.
-- Un guardado viejo (solo el número, orden de 9 pasos): si estaba
-  terminada sigue terminada; si no, vuelve al paso 1 y salta solo lo ya
-  hecho.
-- El circuito (`combate`, desde el 2026-12-07) guarda en `guia.json`,
-  bajo `combate`, su subpaso, el estilo elegido y si usó el cambio
-  (`tutorial_combate.md` §7). Sin `combate`: si la guía iba por
-  `camina`, hace el circuito; si iba más adelante, es un guardado viejo
-  y el paso queda hecho.
+- **Nadie manda al santuario** (dueño, 2026-12-28: «nada me lo tiene que
+  marcar el juego»). Era el paso 3, con una marca ◇; se quitó. El viajero
+  nuevo aparece mirando hacia el del inicio
+  (`santuarios_y_mazmorras.md` §3) y va si le llama la atención.
+  `LoopController.firstShrine` se llama al cargar el planeta, cuando
+  todavía no hay viajero: no puede mirar `localState`.
+- Nada de la guía corre mientras carga el mundo ni en la pantalla de
+  inicio (la bienvenida gastaba sus 12 s detrás de la carga).
+- Al terminar: «¡Listo! Lo demás te lo explico cuando lo hagas», con la
+  meta del juego (el Códice, J). Dura 8 s. Después, las pistas del Códice
+  (`codice_v2.md` §3).
+- Se guarda el **id** del paso. Un guardado de los 13 pasos que iba por
+  uno que ya no existe (también `santuario`) queda con el inicio terminado; `combate` pasa a
+  `recoge`.
 
-Al terminar dice «¡Listo! Ya sabes lo básico» 6 s y se esconde.
+### 2.1 Avisos de primera vez
+
+Una tarjeta en el mismo lugar, con el encabezado «Primera vez», cuando
+agarras o haces algo por primera vez. Cada uno sale **una sola vez**.
+
+- **Un objeto** avisa al llevarlo en la mano, o 5 s después de tenerlo en
+  la mochila si no lo tomaste.
+- **Un hecho** (domar, montar, volar, fundar…) avisa al ocurrir.
+- **De a uno**: 10 s cada uno y 3 s de pausa entre dos. En una pelea solo
+  salen los de pelear; los demás esperan.
+- No salen durante el mensaje de inicio ni en el circuito del claro.
+- Con la tarjeta oculta (F2) no salen y cuentan como vistos: al volver a
+  mostrarla no llega una fila de avisos viejos.
+- Lo que ya tenías al cargar una partida anterior cuenta como visto.
+- El orden de la lista es la prioridad cuando hay varios pendientes.
+- Se guardan en `guia.json`, `avisos` (lista de ids).
+- Un aviso tiene título, una o dos frases cortas (≤ 170 letras) y las
+  teclas. Nada de paneles que tapen el mundo.
+
+La lista completa está en `guide/domain/first_tips.dart`: pelea, poca
+vida, armas, arco, hechizos, armadura, complemento, hacha, pico, caña,
+azada, regadera, martillo, fogata, menas, lingotes, comida cruda, bayas
+(el ave del nido), criatura domada, montar, volar, planear, gancho, noche, base,
+estación (ayudantes y pedidos) y aldea.
+
+### 2.2 El claro de práctica
+
+Ya no es un paso: el circuito (`tutorial_combate.md`) empieza **cuando te
+acercas** al armero (< 9 u) y se guarda solo al alejarte (> 14 u antes de
+elegir arma, > 35 u después). Al volver sigue donde iba. F2 dentro del
+circuito lo salta, sin ocultar la guía.
 
 ## 3. Reglas
 
@@ -121,9 +137,17 @@ cambia también aquí (`lib/features/guide/domain/controls.dart`).
 
 - `lib/features/guide/domain/guide.dart`: pasos y avance (Dart puro,
   con tests).
+- `lib/features/guide/domain/first_tips.dart`: los avisos de primera vez
+  y su cola (Dart puro, con tests).
 - `lib/features/guide/domain/controls.dart`: la lista de controles.
 - `lib/features/guide/data/guide_store.dart`: guardar el progreso.
 - `lib/features/guide/presentation/`: controlador, tarjeta y panel.
+- `--foto-guia <carpeta>` (`guide_photo.dart`): una partida nueva de
+  verdad, con cada paso, la primera hacha y la primera espada. Va sin
+  `--prueba` (que regala las herramientas y taparía los avisos), con
+  `APPDATA` en una carpeta vacía y `WORLDLOOM_PRUEBA=1`; sin eso no corre,
+  para no tocar una partida real. **Pasarla antes de entregar**: es la
+  única que prueba que un jugador nuevo puede entrar.
 
 ## 6. Modo de prueba (`--prueba`)
 

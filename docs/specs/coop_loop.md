@@ -94,6 +94,12 @@ Una sesión típica (20–40 min, 2–4 jugadores):
    impulso. Así llegan a santuarios más altos y lejanos, y el loop vuelve
    a empezar.
 
+> **Cambiado el 2026-12-28** (`santuarios_y_mazmorras.md`): las plumas
+> ya no aparecen; un santuario da poderes del viajero. Se quitaron el
+> letrero «Santuario dormido», su marca en el radar y la explicación al
+> acercarse. Lo de abajo sobre plumas queda como historia; siguen valiendo
+> las 3 puertas, los tiempos y el guardado.
+
 ## 2. Plumas de luz (lo que se junta)
 
 - Motas brillantes que flotan en lugares lindos: cimas, bajo puentes de
