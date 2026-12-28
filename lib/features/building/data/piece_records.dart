@@ -543,12 +543,22 @@ abstract final class PieceRecords {
       if (walk != null &&
           groundAt != null &&
           d.snap == Snap.edge &&
+          !BuildGrid.isBeam(d) &&
+          !_tallGables.contains(d.id) &&
           (!WallJoints.stacks(d.id) || d.use == PieceUse.door)) {
         _skirt(out, from, f, p, walk, groundAt);
       }
     }
     return Float32List.fromList(out);
   }
+
+  /// Los hastiales de 45°: como las paredes y las vigas, sin nada debajo se
+  /// pasa (§2.4 de v3: tapaban la puerta de abajo).
+  static const _tallGables = {
+    Pieces.hastial45,
+    Pieces.hastial45Ladrillo,
+    Pieces.hastialCumbrera45,
+  };
 
   /// Lo que solo chocan las criaturas (`criaturas.md` §4.7.5): los pisos
   /// altos (más de medio nivel sobre la base) y los faldones de techo,

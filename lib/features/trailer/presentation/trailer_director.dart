@@ -234,7 +234,7 @@ class TrailerDirector {
   FlightInput? _load() {
     // Un momento para que todo arranque (la guía, el ave, el kit).
     if (_t < 2) return const FlightInput();
-    _game.setQualityMode(QualityMode.high);
+    _game.setQualityMode(WorldGame.measureQuality ?? QualityMode.high);
     final w = _game.flightWorld;
     final s = w.sampler;
     final r = _game.localState.rider;

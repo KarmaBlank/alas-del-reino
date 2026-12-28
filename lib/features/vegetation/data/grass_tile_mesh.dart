@@ -10,9 +10,11 @@ import 'grass_patch_builder.dart' show grassDensity;
 ///
 /// - position: (a, tipo, b): raíz en cuadros de la tesela (0..2); tipo 0
 ///   brizna, 1 centro de flor, 2 pétalo.
-/// - normal: (ángulo, lado, al azar para la densidad); lado −1 / +1 base,
-///   0 punta.
-/// - uv: (0 base / 1 punta, rango).
+/// - normal: (ángulo, lado, al azar para la densidad); lado −1 / +1, en
+///   la base y en la punta (las dos de la punta coinciden, salvo que el
+///   shader le dé un píxel de ancho).
+/// - uv: (0 base / 1 punta, rango). Con [buildGrassTileMesh] `rows` > 1 hay
+///   filas intermedias, para que la hoja se pueda curvar.
 /// - uv1: (alto al azar, ancho al azar).
 /// - tangent: (inclinación, separación de la raíz, alto de la brizna al
 ///   azar, color de la flor).
@@ -42,9 +44,11 @@ const grassFlowerShare = 0.1;
 /// Las tres versiones (completa, media, rala) salen de la misma lista de
 /// matas, así una mata es la misma en las tres y no salta al cambiar.
 /// [quadSize]: lado de un cuadro del terreno en u (para la densidad).
+/// [rows]: en cuántos tramos va cada hoja a lo largo (1 = recta).
 GrassTileMesh buildGrassTileMesh({
   required double quadSize,
   double maxRank = 1,
+  int rows = 1,
 }) {
   final area = (2 * quadSize) * (2 * quadSize);
   final count = (area * grassDensity).round();
@@ -102,7 +106,9 @@ GrassTileMesh buildGrassTileMesh({
 
     for (final bl in blades) {
       final v0 = vertices;
-      for (final side in [-1.0, 1.0, 0.0]) {
+      for (final (side, tip) in [
+        for (var r = 0; r <= rows; r++) ...[(-1.0, r / rows), (1.0, r / rows)],
+      ]) {
         vertex(
           a,
           0,
@@ -110,7 +116,7 @@ GrassTileMesh buildGrassTileMesh({
           angle: bl.angle,
           side: side,
           keep: keep,
-          tip: side == 0 ? 1 : 0,
+          tip: tip,
           rank: rank,
           tall: tall,
           width: bl.width,
@@ -120,8 +126,13 @@ GrassTileMesh buildGrassTileMesh({
           flower: 0,
         );
       }
-      // Los dos lados como triángulos de frente.
-      idx.addAll([v0, v0 + 1, v0 + 2, v0 + 1, v0, v0 + 2]);
+      // Los dos lados como triángulos de frente: a una cara de atrás el
+      // motor le quita el sol y la mitad de las hojas salía oscura.
+      for (var r = 0; r < rows; r++) {
+        final v = v0 + r * 2;
+        idx.addAll([v, v + 1, v + 3, v, v + 3, v + 2]);
+        idx.addAll([v + 1, v, v + 3, v + 3, v, v + 2]);
+      }
     }
 
     // Flores mezcladas, pocas: un centro y 5 pétalos en copa. La malla

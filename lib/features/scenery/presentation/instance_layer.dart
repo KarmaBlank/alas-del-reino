@@ -4,6 +4,7 @@ import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../../app/render_layers.dart';
+import '../../planet/presentation/terrain_look.dart';
 import '../data/scenery_records.dart';
 import '../domain/scenery_presence.dart';
 
@@ -50,6 +51,7 @@ class InstanceLayer {
     this.shadowProxy = false,
     bool cullInstances = true,
     double boundsPad = 0,
+    (double, double)? lodBand,
   }) : _prototypes = meshes.length,
        root = Node(name: name) {
     for (var lod = 0; lod < 3; lod++) {
@@ -88,6 +90,7 @@ class InstanceLayer {
           // mueve (la obra del lomo, `colosales.md` §11.3).
           cullInstances: cullInstances,
         );
+        if (lodBand != null) mesh.range = lodRange(material, lod, lodBand);
         final node = Node(name: '$name-lod$lod')
           ..addComponent(InstancedMeshComponent(mesh))
           ..shadowCastingMode = lod == 2
@@ -254,6 +257,18 @@ class _Entry {
 }
 
 /// Las instancias de una malla y de qué parche es cada una.
+/// Entre qué distancias pinta algo el nivel [lod] con la banda [band]
+/// (`lod_band` de `scenery.fmat`): el detallado, hasta que termina; el
+/// simple, desde que empieza. Fuera de ahí el shader da cobertura 0 y no
+/// se manda a dibujar (`rendimiento.md` §10.8). Medio metro de margen.
+InstanceRange? lodRange(
+        PreprocessedMaterial material, int lod, (double, double) band) =>
+    switch (lod) {
+      0 => InstanceRange(eyeOf(material), max: band.$2 + 0.5),
+      1 => InstanceRange(eyeOf(material), min: band.$1 - 0.5),
+      _ => null,
+    };
+
 class _Slots {
   _Slots(this.mesh, this.node, this.parent, this.lod);
 

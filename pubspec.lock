@@ -163,10 +163,9 @@ packages:
   flutter_scene:
     dependency: "direct main"
     description:
-      name: flutter_scene
-      sha256: "12637c038aa46e10fcf4ff4b0d80f6b2f8ed98b25a74bbb6658bd646543b8609"
-      url: "https://pub.dev"
-    source: hosted
+      path: "third_party/flutter_scene"
+      relative: true
+    source: path
     version: "0.24.6"
   flutter_test:
     dependency: "direct dev"

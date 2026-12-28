@@ -83,7 +83,9 @@ Uri? _packageRoot(String name) {
   final json = jsonDecode(config.readAsStringSync()) as Map<String, Object?>;
   for (final p in (json['packages']! as List).cast<Map<String, Object?>>()) {
     if (p['name'] == name) {
-      final root = Uri.parse(p['rootUri']! as String);
+      // Relativo a ese archivo si es la copia propia (`third_party/`).
+      final root =
+          config.absolute.uri.resolve(p['rootUri']! as String);
       return root.path.endsWith('/') ? root : Uri.parse('$root/');
     }
   }

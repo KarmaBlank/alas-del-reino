@@ -1491,3 +1491,637 @@ a lado.
 ninguna tuvo de dónde sacar. El margen para la máquina recomendada
 viene de la opción: con Corta el render baja ~0,4 ms. Lo próximo con
 más ahorro es juntar parches del terreno (§9.8.1, ~1,1 ms).
+
+### 9.9 Lo que sirve de nueve videos de técnicas (Borrador, 2026-12-26)
+
+El dueño pasó nueve videos de cómo lo resuelven otros juegos. Se
+contrastaron con el código. **Hoy el cuadro lo gasta la CPU armando
+dibujos** (440–475 por cuadro, ~17 µs cada uno, §9.8), no la GPU: lo que
+no baja dibujos ni cuentas por cuadro no sube los FPS, aunque embellezca.
+
+| Video | Ya lo hacemos | Lo que falta |
+|---|---|---|
+| No Man's Sky, terreno | Niveles, fundido con punteado, trozos sin vecinos | Juntar parches vecinos en un dibujo (§9.8.1) |
+| Minecraft, mundo | Semilla, trozos, temperatura y humedad | Nada |
+| Factorio, cintas | Cultivos y estaciones por tiempo, no por cuadro | La base lejana pierde su producción |
+| Rain World, criaturas | Lejos solo piensan, a 1 Hz, sin cuerpo | Nada: esconder las de atrás se midió y no rinde (§9.7.1) |
+| Spore, animación | Patas con apoyo calculado, paso según el largo | Pasos por grupos con seis o más patas |
+| Ghost of Tsushima, pasto | Viento en la GPU, ralo de lejos, recorte por tesela | Matas que comparten rumbo; brizna curva de cerca |
+| Sea of Thieves, mar | Ocho olas con punta, dos colores, tormenta | Espuma donde el agua se junta |
+| Teardown, romper | Huecos en el terreno, árboles que caen | Derrumbe de casas: decidido que no (`construccion_v3.md`) |
+| Cajas de golpe | Arranque, golpe y recuperación | Cajas a favor del jugador; verlas en pantalla |
+
+**Orden propuesto**
+
+1. **FPS: juntar parches del terreno.** Hecho (§9.10): 37 dibujos y
+   0,27 ms menos. La estimación de ~1,1 ms era alta: todo el terreno
+   cuesta 0,73 ms.
+2. **FPS: el mismo camino con los demás dibujos repetidos.** Contar primero
+   cuáles son por tipo.
+3. **Vista: el sol a través de las copas** (`vegetacion_matematica.md`
+   §3.17). Sin dibujos nuevos.
+4. **Vista: matas de pasto con rumbo propio** y brizna curva en el anillo
+   de cerca. El pasto entero cuesta ~0 ms hoy; hay margen.
+5. **Vista: espuma donde el agua se junta** (el jacobiano de las olas).
+6. **Juego: cajas a favor del jugador** y `--choques` con las de combate.
+7. **Juego: la base lejana produce** por tiempo transcurrido.
+
+**Nubes (el texto de Tears of the Kingdom).** Las nuestras son un solo
+volumen de verdad, que se atraviesa volando; allá son una capa lejana más
+objetos cercanos. Los objetos ya se probaron y el dueño los descartó
+(`clouds.md` §8.2). El clima por región, con temperatura, altura y hora,
+también está (`clima.md`). Sirve una idea:
+
+- **Preparar antes de llegar:** cargar lo de adelante según el rumbo del
+  vuelo, no solo por distancia. Ayudaría con el terreno que tarda en
+  afinarse tras un salto largo.
+
+### 9.10 El terreno lejano en un dibujo (Implementado, 2026-12-26: el dueño eligió «primero los FPS»)
+
+**De dónde sale.** Al ras hay ~50 parches y ~25 a la vista. De esos, 13
+son de los cinco niveles toscos: todos con 64 celdas por lado, ~140 kB
+cada uno.
+
+- **Juntar de a cuatro hermanos no rinde** (simulado en 150 lugares): 25
+  a la vista → 22. Alrededor de la cámara casi nunca quedan los cuatro
+  hermanos en el mismo nivel.
+- **Juntar todos los lejanos en uno**, sí: `FarTerrainGroup`.
+
+**Cómo.**
+
+- Los vértices empacados de los parches a tres niveles o más del más fino
+  se copian seguidos en un buffer del pool, 6 parches por cuadro. Los
+  índices se comparten: los de un parche, repetidos hasta 40.
+- El grupo se dibuja en el color, la profundidad y el reflejo. Los sueltos
+  quedan solo para la sombra (`primitive.visible = false`): las sombras
+  guardadas no se rehacen.
+- Si cambia algo lejano, el grupo se deshace, el cambio se funde suelto
+  como siempre (§7.3) y al terminar se vuelve a juntar. Si cambia solo lo
+  de cerca, el grupo sigue.
+- En lo hondo de una cueva y con un parche hundido por el picado, van
+  sueltos.
+- **Memoria:** hasta ~6 MB del grupo, ~4,5 MB de índices y la copia de los
+  vértices lejanos en la CPU (~140 kB por parche guardado).
+- **Apagarlo:** `ALAS_TERRENO_JUNTO=0`, o el turno `terreno-junto` de
+  `ALAS_RAMAS`.
+
+**Medido** (`--medir --calidad media`, RTX 5070, turnos de 1 s con y sin en
+el mismo vuelo):
+
+| Qué | ms | Dibujos | Turnos |
+|---|---|---|---|
+| Todo el terreno, antes | 0,73 | 67 | 74 |
+| Lo que ahorra el grupo | **0,27** | **37** | 74 |
+| Escenografía | 1,47 | 43 | 13 |
+| De ella, los árboles lejanos (8 mallas) | 0,66 | 27 | 37 |
+| Mar | 0,43 | – | 12 |
+| Casas de aldea | 0,28 | 16 | 13 |
+
+- Los de 12–13 turnos son aproximados: en esa corrida las criaturas
+  dieron −0,33 ms, así que el ruido es de ese tamaño. En ella el grupo dio
+  0,03 ms; con 74 turnos, 0,27.
+- **Fotos** del horizonte a 90 u y a 25 u, con y sin: se distinguen lo
+  mismo que dos fotos con el grupo prendido (viento, agua y nubes).
+
+**Probado y descartado: plantas sin recorte por instancia.** Así usan los
+datos que ya están en la GPU en vez de copiar las visibles en cada pase.
+Cuesta 0,12 ms **más** (37 turnos).
+
+## 10. Optimización completa: cómo funciona por dentro y plan (etapas 0 a 3 hechas, 2026-12-27)
+
+Pedido del dueño: entender todo por debajo antes de optimizar, y usar las
+técnicas de los videos (§9.9). Aprobó las etapas 0, 1 y 2 el 2026-12-27:
+resultado en §10.7. **La 5 pide su visto bueno con fotos.**
+
+### 10.1 Cuánto falta
+
+`--medir --calidad media` a 1080p, 70 s de día y 70 de noche, d3989d21,
+Ryzen 5 5600 y RTX 5070. La 1060 y el Ryzen 2600 son **estimados** (§5 y
+×1,47): no se midió en una PC así.
+
+| | Esta PC, media | p95 | Recomendada, media | p95 | Tope |
+|---|---|---|---|---|---|
+| CPU (lógica + render) | 9,8 ms | 18,4 | 14,4 | 27,1 | 16,7 |
+| GPU | 3,1 ms | 5,5 | 11,9 | 21,4 | 16,7 |
+
+- En el procesador recomendado, ~32 % de los cuadros no llegaría a 60 FPS.
+- **Fallan las dos partes en los picos, no el promedio.** §9.9 decía «la
+  CPU, no la GPU»: vale para la RTX 5070, no para la 1060.
+- **Meta en esta PC:** CPU p95 ≤ 11,3 ms (−39 %) y GPU p95 ≤ 4,3 ms
+  (−22 %).
+
+### 10.2 En qué se va la CPU
+
+| Parte | Media (ms) | En el 5 % más lento |
+|---|---|---|
+| Pase de color | 1,82 | 4,34 |
+| Pase de profundidad | 1,31 | 3,17 |
+| Reflejo del agua | 1,03 | 1,91 |
+| Sombras | 0,40 | 0,79 |
+| Render fuera de todo pase | 1,74 | 3,27 |
+| Lógica: recursos (picar, caza, granja) | 0,97 | 2,67 |
+| Lógica: criaturas | 0,54 | 1,19 |
+| Lógica: pasto | 0,26 | 0,78 |
+| Dibujos por cuadro | 251 | 361 |
+
+**Fuera de los pases**, el motor recorre todos los nodos (también los
+escondidos), rehace los datos de instancias que cambiaron (~970 por
+cuadro; `hojas`, `peleas`, `aldeas` y `bajo-el-agua` cambian en el 100 %
+de los cuadros), sube huesos, ajusta el plano cercano y recorta la escena
+dos veces porque el agua lee su color.
+
+**Perfil por función** (build profile, muestreador de la VM, 40 s de día y
+35 de noche, el mismo vuelo). 1 % ≈ 0,17 ms; el pase de color da lo mismo
+que la medición de arriba (1,8 ms), así que la escala es buena.
+
+| Función | Día (ms) |
+|---|---|
+| **`Node.scenePrePass`: recorrer todos los nodos** | **1,68** (2,1 de noche) |
+| — de eso, solo caminar el árbol | 0,72 |
+| — revisar mallas e instancias que no cambiaron | 0,66 |
+| — volver a esconder lo ya escondido y ticks vacíos | 0,28 |
+| Luces del cuadro (`_prepareFrameLighting`) | 0,33 |
+| Criaturas | 0,66 |
+| Caza y fauna (`WildController`) | 0,49 |
+| Granja / picado | 0,27 / 0,17 |
+| Teclas: `GetAsyncKeyState`, sondeado dos veces | 0,09 |
+
+- **El recorrido explica casi todo lo de fuera de los pases** y cuesta casi
+  lo mismo que el pase de color. No depende de lo que se ve ni de lo que
+  cambia: es el caso trivial más grande que hay.
+- Un fork ajeno de flutter_scene ya lo resolvió visitando solo los nodos
+  que cambian (valentingrigorean/flutter_scene#41): sirve de referencia.
+- El tiempo fuera del cuadro del perfil incluye la espera del hilo: no se
+  usa para sacar conclusiones.
+
+### 10.3 Lo que se comprobó en el código
+
+1. **El fundido del terreno rehace las sombras guardadas.**
+   `_stepFade` cambia el material del parche en hasta 7 escalones y al
+   final. La firma de sombras fijas de flutter_scene incluye el material:
+   cada cambio invalida las cuatro cascadas, aunque la sombra sea igual.
+2. **Un espejo apagado sigue montado.** `_reflector.enabled = false` no lo
+   saca de la escena, y con uno montado el motor no recorta las sombras
+   por lo que se ve.
+3. **La profundidad y las sombras suben datos del pase en cada dibujo.**
+   El de color ya no. flutter_scene 0.25 lo corrige.
+4. **Casas y obras:** una malla instanciada por trozo, con una sola
+   instancia. Mismo material y otra geometría: nunca se juntan.
+5. **Impostores:** ~20 000 instancias en 8 mallas siempre visibles, también
+   las de detrás de la cámara.
+6. **Terreno tras un salto largo:** un solo trabajo a la vez, de 2 parches,
+   y no se muestra nada hasta tener todos. No explica por sí solo los 29 s.
+7. **Trabajo sin uso:** el pasto v1 se arma en la carga; `elevation()` y
+   `swell()` calculan temperatura y humedad que no usan.
+8. **A 30 FPS** salen la mitad de algunos efectos de pelea
+   (`_clock % X < 1/60`): va contra la regla del dueño.
+9. **La calidad no toca** sombras, cascadas, nubes ni pasto: solo escala,
+   SSAO, espejo y rayos.
+
+### 10.4 Las técnicas de los videos, puestas donde duele
+
+La idea común es el **caso trivial**: si nada cambió, no se hace nada.
+
+| Técnica | Dónde se aplica aquí |
+|---|---|
+| Factorio: lo quieto duerme | Piezas de obra, estaciones, bayas y secciones de picado: solo lo activo, no todo cada cuadro |
+| Minecraft: solo trozos cambiados | Sombras del terreno; instancias; mostrar cada región al llegar |
+| No Man's Sky: juntar lo lejano | Casas por aldea; impostores por sector |
+| Ghost of Tsushima: los datos viven en la GPU | No volver a subir lo que no cambió |
+| Sea of Thieves: el mar paga lo justo | Desmontar el espejo sin mar; un solo recorte |
+| Teardown: solo lo que se mueve | Troncos, sueltos y piezas quietas |
+| TotK: preparar antes de llegar | Terreno según el rumbo de vuelo |
+| Rain World, Spore | Ya aplicadas; sin costo que bajar |
+
+### 10.5 Etapas
+
+Cada una se mide con A/B en la misma partida y fotos lado a lado. Se queda
+solo si baja algo medido. Todo cambio de detalle, con fundido.
+
+| Etapa | Qué | Cambia lo que se ve | Esfuerzo |
+|---|---|---|---|
+| 0 | Medir lo ciego: pasos fuera de los pases, nodos, GPU por pase, a pie, cueva, base grande y a 30 FPS | No | Chico |
+| 1 | Casos triviales: puntos 1, 2, 7 y 8 de §10.3; piezas, bayas y estaciones quietas | No (el 8 corrige) | Chico |
+| 2 | Motor: copia propia de flutter_scene 0.24.6. Primero, no visitar nodos sin cambios (hasta ~1,7–2,1 ms); después, los datos del pase una vez y un solo recorte | No | Medio |
+| 3 | Menos dibujos: casas y obras juntas, impostores por sector, la superficie no se manda bajo tierra | No, con fundido | Medio |
+| 4 | Picos de lógica: picado, caza y terreno tras un salto | Aparece antes | Medio |
+| 5 | GPU para la 1060: nubes más baratas y sombras según la calidad | Puede: pide su visto bueno con fotos | Medio |
+| 6 | Memoria: 3–3,5 GB contra 2 de meta. El pool libre a 32 MB ahorra ~0,4 GB, pero una corrida se cerró sola: hay que saber por qué | No | Medio |
+
+**Por qué una copia propia y no pasar ya a 0.25:** la 0.25 invierte un eje
+del mundo. Hay ~780 productos cruz en `lib` (tope, no todos cambian), más
+mallas, agua y nubes. La copia toca pocos
+archivos del motor (nodos, profundidad y sombras). La 0.25 queda
+para después, como trabajo aparte.
+
+**Lo que no se promete:** la suma de las etapas no está medida. Tras la 0 se
+pone un número a cada una y se reordenan.
+
+### 10.6 Descartado
+
+- **Vulkan en Windows:** sigue en borrador (flutter/flutter#189586).
+- **Dibujos indirectos, cómputo y texturas en arreglo:** no están en esta
+  versión sobre GLES.
+- **Mundo cúbico:** el terreno entero cuesta 0,4–0,7 ms.
+- Lo ya medido sin ganancia: §9.7.1, §9.7.2, §9.8.1, §9.8.3 y §9.10.
+
+### 10.7 Etapas 0, 1 y 2: hechas (2026-12-27)
+
+**En corto:** el dibujo baja ~7 % volando y 1–3 % a pie. Se ve igual. Es
+**menos de lo previsto** (hasta 1,7–2,1 ms) y no alcanza la meta.
+
+**Etapa 0, lo que no se sabía.**
+- **A pie pesa más que volando:** 430–480 dibujos por cuadro contra 257, y
+  lógica + render p95 de 19–20 ms al talar y picar, contra 16,7.
+- De 5 081 nodos, 3 137 están escondidos y se mueven ~890 por cuadro. Las
+  criaturas son 3 511 nodos, solo 132 con malla.
+- A 30 FPS (`ALAS_FPS=30`) no pasa de 21 ms (tope 33,3).
+- Sin medir: cueva, base grande, GPU por pase y una GTX 1060 real.
+
+**Etapa 1.**
+- La sombra guardada ya no se rehace al fundir el terreno, y un espejo
+  apagado no quita el recorte de sombras.
+- El pasto v1 no se arma en la carga: 1,4–1,6 s → 0,7 s.
+- `elevation()` y `swell()` sin temperatura ni humedad: ~10 % más baratas
+  e idénticas en 180 000 puntos de 3 semillas.
+- Los efectos de pelea salen igual a 30 que a 144 FPS.
+- Las piezas, bayas y estaciones quietas **no se tocaron**.
+
+**Etapa 2.** Copia del motor en `third_party/flutter_scene` (ver su
+`WORLDLOOM.md`). El recorrido entra a 726 nodos por cuadro en vez de 4 006.
+El «solo recorte» de la escena no se hizo.
+
+| Render, media (ms) | Antes | Ahora |
+|---|---|---|
+| Volando (2 corridas c/u) | 6,38 / 6,08 | 5,80 / 5,78 |
+| — fuera de los pases | 1,65 / 1,56 | 1,23 / 1,25 |
+| — 5 % más lento | 13,8 / 13,2 | 12,9 / 12,5 |
+| Caminar\* | 8,34 / 8,29 | 8,12 / 8,05 |
+| Talar\* | 8,82 / 8,90 | 8,58 / 8,74 |
+| Picar\* | 9,32 / 9,35 | 9,12 / 9,09 |
+| Martillo\* | 7,34 / 7,45 | 7,21 / 7,30 |
+| Quieto\* | 6,48 / 6,52 | 6,29 / 6,41 |
+
+\* El mismo juego con el motor original y con la copia. A pie, el p95 de
+lógica + render no cambia de forma clara.
+
+**Trampa de medición:** comparar dos versiones que cargan a distinta
+velocidad compara mundos distintos (hora, titán). Así parecía que caminar
+empeoraba 0,5 ms. Para medir el motor hay que cambiar solo el motor.
+
+**Cómo se comprobó que no cambia nada.**
+- `test/engine/pre_pass_dirty_test.dart`: cambios al azar contra el
+  recorrido entero. Falla si se quita un aviso a propósito.
+- En el juego, `ALAS_AUDITA=archivo` repite el recorrido entero en cada
+  cuadro: cero diferencias en ~21 000 cuadros, volando y a pie.
+- Tomas a paso fijo: aldea, lago, prado, vuelo, tala y obra se ven igual.
+  Las de titán cambian de lugar y hora con la carga: no sirven para
+  comparar.
+- Interruptores para A/B: `ALAS_RECORRIDO=1`, `ALAS_RECEPTORES=0` y
+  `ALAS_FASE=caminar`.
+
+**Qué sigue.** El 80 % del render está en los pases y crece con los
+dibujos. La etapa 3 (menos dibujos) va primero, medida a pie; después la 4.
+
+### 10.8 Cada cosa con su número y solo se revisa ella (2026-12-27)
+
+Pedido del dueño: la lógica de los videos. 0 es nada, otro número es algo,
+y cada cosa se revisa sola, sin mirar a sus vecinas.
+
+**En corto:** la lógica baja 8–17 % a pie. El dibujo solo baja cerca de las
+aldeas (0,2–1,4 ms). Se ve igual.
+
+**Qué lleva número ahora.**
+- **Terreno cavado** (`OpCells`): cada celda de 0,75 u guarda solo los
+  golpes que la tocan; 0 es terreno intacto. Con 400 golpes, preguntar por
+  un punto baja de 5,36 a 0,25 µs. Da lo mismo bit a bit.
+- **Trozos cavados:** cada uno tiene su número de cambio y un golpe rehace
+  solo los que toca.
+- **Altura del terreno:** el mismo punto se calcula una vez, no una por
+  pregunta (manos, cuerpo, cámara).
+- **Luces** (motor): cada celda de la vista es un número con un bit por luz.
+- **Cajas de lo que se dibuja** (motor): si algo se mueve se corrige su
+  caja y las que la contienen, no todas.
+- **Nivel de detalle** (`InstanceRange`): cada cosa mira su distancia; si
+  el shader la pintaría en cero, no se manda.
+- **Aldea lejana:** más allá de la banda de detalle (61 u desde la casa más
+  cercana) y antes del fundido de salida, la aldea va en pocas mallas. La
+  altura sobre el pie de cada casa va en la UV, para el mismo sombreado. Es
+  un cambio en el mismo cuadro, sin fundido, porque pinta lo mismo.
+
+| A pie, media (ms) | Lógica antes | Lógica ahora | Dibujo antes | Dibujo ahora |
+|---|---|---|---|---|
+| Caminar | 3,33 / 3,39 | 2,94 / 3,04 | 7,48 / 7,71 | 7,11 / 7,64 |
+| Talar | 3,57 / 3,54 | 3,26 / 3,35 | 7,99 / 7,97 | 7,81 / 8,16 |
+| Picar | 3,82 / 3,77 | 3,24 / 3,46 | 8,97 / 9,02 | 8,86 / 9,34 |
+| Martillo | 2,97 / 3,05 | 2,51 / 2,60 | 7,22 / 7,35 | 6,78 / 7,38 |
+| Quieto | 2,68 / 2,83 | 2,30 / 2,27 | 6,23 / 6,40 | 6,39 / 6,58 |
+
+Dos corridas de cada versión, sin la aldea junta. El dibujo no cambia de
+forma clara.
+
+| Cámara a… de una aldea de 10 casas | Nada | Con distancia | Además junta |
+|---|---|---|---|
+| 12 u | 7,22 ms · 577 | 6,96 · 547 | 6,95 · 547 |
+| 46 u | 6,99 · 542 | 6,80 · 515 | 6,77 · 516 |
+| 110 u | 7,17 · 559 | 6,00 · 433 | 5,81 · 410 |
+| 180 u | 5,76 · 422 | 5,65 · 416 | 5,53 · 393 |
+| 300 u | 5,98 · 424 | 5,89 · 415 | 5,66 · 392 |
+
+Medianas de render y dibujos, alternando los modos cada 20 cuadros en la
+misma partida (`ALAS_ALDEA_AB=1` con `--foto-pueblo`).
+
+| Volando, una corrida de cada una | Antes | Ahora |
+|---|---|---|
+| Lógica, media / p95 | 2,93 / 6,82 ms | 2,65 / 6,38 |
+| Render, media / 5 % más lento | 5,96 / 12,40 ms | 5,55 / 11,50 |
+| Dibujos | 263 | 243 |
+
+**Cómo se comprobó.** `op_cells_test`, `far_town_test` y, en `test/engine/`,
+`bvh_partial_refit_test`, `froxel_mask_test` e `instance_range_test`: todos
+contra la cuenta entera. En las fotos de las cinco distancias, la diferencia
+entre modos es menor que la de dos tomas del mismo modo.
+
+**Qué sigue.** §10.9.
+
+### 10.9 ¿Es la técnica más barata? Minecraft y No Man's Sky (análisis, 2026-12-27)
+
+**En corto:** la técnica es la adecuada. Lo que sobra es dibujar la misma
+escena varias veces.
+
+- **Terreno:** No Man's Sky parte de voxels que se vuelven malla;
+  Minecraft, de bloques en secciones de 16. Aquí, alturas donde nadie cavó
+  y voxels solo en cuevas y picado. El terreno entero cuesta 0,6–0,7 ms:
+  pasarlo a cubos no ahorra casi nada.
+- **GTX 1060:** la de 3 GB es el mínimo de No Man's Sky en Steam. Aquí
+  sigue siendo una estimación (§10.1).
+- **Límite del motor:** `flutter_gpu` no manda varios dibujos distintos en
+  una orden. Hay que juntar mallas a mano (§9.10, §10.8).
+
+| Pasada, volando (§10.8, ahora) | Media | 5 % más lento |
+|---|---|---|
+| Color | 1,65 ms | 3,73 |
+| Profundidad | 1,14 ms | 2,72 |
+| Reflejo del agua | 0,89 ms | 1,46 |
+| Sombras | 0,37 ms | 0,51 |
+
+**Orden.** Cada paso se queda solo si baja algo medido:
+
+1. Profundidad: que salga de la pasada de color (§10.10).
+2. Reflejo: solo lo que se nota.
+3. Vegetación por sector.
+4. GPU (etapa 5), con fotos y el sí del dueño.
+
+### 10.10 Una sola pasada: la profundidad sale del color (Aprobado por el dueño 2026-12-27; activo en obra)
+
+**El problema.** La escena opaca se manda dos veces: a la profundidad y al
+color. La primera cuesta 1,14 ms de media y 2,72 en el 5 % más lento.
+
+**Quién la lee.** Las nubes, los rayos de sol y el agua, los tres
+**después** de pintar lo opaco. Necesitan todo lo visible: sacar objetos
+dejaría nubes pintadas encima de ellos. La sombra ambiental (SSAO) la
+necesita **antes** del color, pero solo se usa en calidad Alta.
+
+**La idea.** En Automática (cuando no es Alta), Media y Baja, la pasada de
+color escribe también la distancia de cada píxel y la de profundidad no se
+hace. En Alta sigue como hoy.
+
+**Lo que hay que resolver primero.**
+- Que `flutter_gpu` escriba dos imágenes en una pasada en GLES. Tiene la
+  lista de imágenes de color; no se probó.
+- Los bordes suavizados: la distancia no se puede promediar entre dos
+  objetos, y hoy la profundidad va sin suavizar.
+- El agua lee la profundidad en medio de la pasada de color: hay que
+  cerrarla antes, como ya se hace con el color que refracta.
+- Más datos por píxel en la GPU: medirlo, que la 1060 es la justa.
+
+**Se queda si** baja el render medido y las fotos de nubes, agua y rayos
+son iguales. Si no, se descarta y sigue el reflejo.
+
+**La prueba (2026-12-27).** Escribir dos imágenes a la vez no se puede: el
+backend GLES de Impeller solo adjunta `kColor0`. Pero la pasada de color ya
+deja su profundidad en una textura, y con una muestra por píxel se puede
+leer: un dibujo de pantalla completa la pasa a distancia
+(`SceneDepthReuse`). Con MSAA no: queda en un renderbuffer que el
+backend no resuelve. El juego usa MSAA hoy, así que pide pasar a FXAA.
+
+| Cámara quieta, render · dibujos | Hoy (MSAA) | FXAA | FXAA y una pasada |
+|---|---|---|---|
+| 60 u (bajo el agua) | 4,69 ms · 353 | 4,75 · 354 | 3,72 · 255 |
+| 100 u | 6,30 · 408 | 6,32 · 406 | 5,04 · 282 |
+| 150 u (bajo el agua) | 3,98 · 235 | 4,10 · 237 | 3,15 · 154 |
+| 210 u | 4,85 · 352 | 4,89 · 353 | 3,96 · 256 |
+| 280 u | 7,57 · 331 | 7,40 · 331 | 5,91 · 237 |
+| 360 u | 9,32 · 334 | 9,13 · 334 | 7,21 · 237 |
+| 470 u | 5,19 · 304 | 5,44 · 305 | 4,10 · 221 |
+| 600 u | 11,23 · 677 | 11,02 · 682 | 8,77 · 412 |
+
+Es tiempo de CPU, en la PC del dueño, una corrida
+(`ALAS_ALDEA_AB=una`). En las fotos, nubes, agua y rayos iguales.
+
+**En movimiento (calidad Media).**
+
+| | Dos pasadas | Una |
+|---|---|---|
+| Volando, render medio (2 corridas cada una) | 5,44 y 5,55 ms | 4,69 y 4,47 |
+| Volando, cuadros lentos | 10,98 y 10,34 ms | 8,12 y 8,02 |
+| Volando, dibujos | 225 | 160 |
+| A pie, por turnos (149) | | −0,97 ms, −90 dibujos |
+
+**Bordes.** Cuánto va y vuelve cada píxel de un cuadro al siguiente
+(`|f(t−1) − 2f(t) + f(t+1)|`), 180 cuadros por toma. Las tomas no salen
+calcadas (los animales caminan distinto).
+
+| Píxeles que saltan | MSAA: algo / mucho | FXAA: algo / mucho |
+|---|---|---|
+| Prado, a ras del pasto | 3,51 % / 0,41 % | 4,39 % / 0,27 % |
+| Aldea desde el aire | 10,96 % / 2,89 % | 9,32 % / 1,73 % |
+| Vuelo alto | 1,67 % / 0,72 % | 1,66 % / 0,68 % |
+
+Lo grueso queda bien. **Lo que mide menos de un píxel se corta en puntos**:
+puntas del pasto, pasto lejano, rayas de los techos. FXAA no puede recuperar
+lo que no se pintó. Arreglo por probar: que ninguna hoja se dibuje más angosta
+que un píxel.
+
+**Activo** en Automática (si no es Alta), Media y Baja; `ALAS_UNA=0` vuelve a
+lo de antes. **Falta:** GPU y una GTX 1060.
+
+### 10.11 No dibujar lo tapado (Aprobado por el dueño 2026-12-27; hecho afuera, cuevas pendiente)
+
+Pedido del dueño: usar cómo dibujan Minecraft y No Man's Sky.
+
+**El hueco.** La escena descarta lo que cae fuera de la cámara, pero dibuja
+lo que está detrás de una loma o de la roca.
+
+**Lo que hacen otros.**
+- **Minecraft** (tomcc.github.io, 2014): cada trozo de 16³ guarda 15 bits,
+  por qué pares de caras se ve a través. Se avanza desde la cámara solo por
+  donde hay paso. Quita 50–99 % de la geometría. Sufre con barrancos y
+  cuevas enormes.
+- **Rayos contra la altura** (app.cinevva.com, 2026): si el terreno pasa por
+  encima del rayo a un objeto, está tapado.
+- **No Man's Sky** 5.0: malla con menos vértices y plantas en la GPU. No
+  dice cómo descarta. `flutter_gpu` no tiene cómputo ni dibujo indirecto.
+
+**Cuánto hay** (`ALAS_TAPADO=<archivo>`, cada 5 s, calidad media):
+
+| A pie, 29 cuentas | En la vista | Tapados |
+|---|---|---|
+| Aldeas y sus casas | 18,8 | 15,7 |
+| Escenografía | 32,2 | 6,6 |
+| Terreno | 35,3 | 5,7 |
+| Criaturas | 30,8 | 5,3 |
+| Santuarios y plumas | 4,9 | 3,1 |
+| **Total** | **165,3** | **37,3 (23 %)** |
+
+- De las plantas sueltas en la vista, 59 % está tapado.
+- Volando, ~8 % sin contar criaturas ni titanes (esa corrida las contaba
+  mal).
+- Se cuentan nodos, no pasadas: cada uno se manda a profundidad y a color.
+- **Ganancia estimada, sin medir:** a ~17 µs por dibujo y dos pasadas,
+  ~1,2 ms a pie.
+
+**Diseño.**
+1. **Afuera, un horizonte por cámara.** Alrededor de la cámara, por
+   dirección, la pendiente más alta del terreno a cada distancia. Preguntar
+   si algo está tapado es leer su casilla. Se rehace al moverse, repartido
+   en cuadros.
+2. **Siempre a favor de dibujar:** se compara la parte más alta y los
+   costados del objeto, con margen. En duda, se dibuja.
+3. **Solo color, profundidad y reflejo propio.** Las sombras no: algo tapado
+   puede dar una sombra que se ve.
+4. **Nada aparece de golpe:** se dibuja otra vez antes de asomar, con margen
+   por la velocidad de la cámara.
+5. **Con huecos no se confía:** donde alguien cavó o hay una boca de cueva,
+   el terreno de la fórmula no tapa.
+6. **Cuevas, después:** el algoritmo de Minecraft sobre las secciones de
+   picado, y la superficie fuera cuando no se ve ninguna boca.
+
+**Pruebas.** Contra el rayo entero en puntos al azar: jamás tapado algo que
+el rayo ve. Fotos iguales al caminar por lomas. Se queda si baja el render.
+
+**Hecho, afuera (2026-12-27).** El horizonte de un terreno de alturas es el
+método publicado para este caso (BYU, «horizon occlusion culling»). El de la
+GPU (Hi-Z) pide cómputo o dibujo indirecto, y la visibilidad precalculada no
+sirve en un mundo de semilla que se cava.
+
+- `terrain_horizon.dart`: 256 direcciones × 37 distancias (8 a ~470 u); cada
+  casilla, la pendiente que tapa hasta ahí. ~13 ms en un hilo propio (PC del
+  dueño); preguntar por una caja, ~0,12 µs.
+- Vale para todo ojo a menos de `slack` (0,6 u quieto, ~1,2 u al andar), y se
+  pide otro a mitad de camino, adelantado hacia donde va la cámara. Con 4,5 u
+  atrapaba 28 % de lo tapado en el estudio; con 1 u, ~50 %. Con 512
+  direcciones, solo ~3 puntos más.
+- El terreno dibujado baja de la fórmula: menos que el margen hasta ~470 u;
+  más allá, junto a un acantilado, ~20 u. Por eso no tapa más lejos.
+- Motor (`Occlusion`): cada dibujo o instancia pregunta una vez por horizonte
+  y guarda la respuesta. Solo color y profundidad de la pantalla; sombras y
+  reflejos no.
+- No tapa: lo cavado y las cuevas, con la cámara bajo tierra o a más de 60 u,
+  tras un salto largo hasta que el terreno se afina, ni lo que no tiene caja
+  (las criaturas con huesos).
+- `ALAS_TAPAR=0` lo apaga; `ALAS_RAMAS=tapado` lo compara por turnos;
+  `ALAS_ALDEA_AB=tapado` con `--foto-pueblo`, fotos y tiempos en 8 lugares.
+
+| Con la cámara quieta, a ras del suelo | Todo | Sin lo tapado |
+|---|---|---|
+| 60 u de la aldea (bajo el agua; 150 u también) | 5,60 ms · 471 dibujos | 4,64 ms · 352 |
+| 100 u | 7,26 ms · 520 | 6,27 ms · 406 |
+| 150 u | 4,93 ms · 347 | 4,04 ms · 236 |
+| 210 a 600 u (sin loma delante) | igual | igual |
+
+- **A pie** (89 turnos por corrida, mediana): −0,22 y −0,17 ms, −19 y −18
+  dibujos. Mucho menos que los ~1,2 ms estimados: la estimación contaba las
+  criaturas y suponía atrapar todo; atrapa ~35 % de los nodos tapados.
+- Fotos: con y sin difieren lo mismo que dos fotos seguidas con el cambio.
+- Prueba: 1720 de 3840 cajas al azar tapadas, ninguna a la vista de un rayo.
+
+### 10.12 Bases grandes, automatización y urdimbre (1 a 3 hechos; 4, 5 y urdimbre en Borrador, 2026-12-27)
+
+**La pregunta del dueño.** Qué más mejorar en el dibujo y la lógica, pensando
+en construcciones, automatización y la urdimbre
+([progresion_y_automatizacion.md](progresion_y_automatizacion.md) §6).
+
+**Medido** (dominio compilado, PC del dueño, sin el juego abierto; µs):
+
+| | 1 obra de 500 | 1 de 2000 | 5 de 2000 | 10 de 2000 |
+|---|---|---|---|---|
+| En qué obra estoy (`baseAt`) | 5 | 16 | 69 | 132 |
+| Cofres de al lado (`chestsFor`) | 32 | 142 | 189 | 255 |
+| Rearmar los suelos de una obra | 406 | 1392 | 1466 | 1516 |
+| Huella de todas las obras | 5 | 20 | 341 | 1321 |
+| Repaso de qué unir (cada 0,1 s) | 25 | 100 | 501 | 974 |
+
+El límite es 2000 piezas por obra. Es solo el cálculo; el dibujo de una base
+grande dentro del juego sigue sin medir.
+
+**Lo que se encontró en el código.**
+
+1. **Un solo contador para todo.** `BuildState.revision` sube al poner una
+   pared y también cuando un cofre recibe un objeto (`est_empieza`,
+   `est_hecho`, `ayuda`). Con cada subida se rearman los suelos y los techos
+   de lluvia de la obra, y se repasan las piezas de todas. Una fábrica mueve
+   objetos todo el tiempo: pagaría eso en cada uno.
+2. **No hay lista de piezas por obra.** `piecesOf` recorre las piezas de todo
+   el mundo, y `baseAt` se llama varias veces por cuadro.
+3. **La estación que espera pregunta en cada cuadro.** Con alguien
+   atendiendo y sin materiales, busca sus cofres por cada pedido. Con 20
+   esperando en una obra de 2000, ~2,8 ms por cuadro (20 × 142 µs, calculado).
+4. **La malla unida se corta por cantidad, no por lugar.** Cambiar una pieza
+   vuelve a unir y subir la obra entera, y un trozo puede cruzar toda la
+   base: casi nunca queda fuera de vista ni tapado.
+5. **Lejos no se produce por tasas** (fase B2, pendiente).
+
+**Propuesta, en orden.**
+
+| | Cambio | Regla | Se ve distinto |
+|---|---|---|---|
+| 1 | Un número por obra para piezas, otro para puertas y otro por cofre | Solo se rearma lo que cambió | No |
+| 2 | Lista de piezas y de usos por obra, al día al poner y quitar | Nadie recorre el mundo | No |
+| 3 | La estación duerme hasta que cambie uno de sus cofres, pedidos o ayudantes | Lo quieto cuesta cero | No |
+| 4 | Malla unida por celdas de la obra (~8 u) | Se rehace solo la celda tocada; las tapadas no se dibujan | No |
+| 5 | Producción lejana por tasas | Al volver, una cuenta | Sí: la base rinde sin ti |
+
+**La urdimbre, con las mismas reglas.**
+
+- Cada tubo guarda el **número de su red**; la red guarda encendida o no.
+  Encender cambia un dato, tenga 10 tubos o 10 000. Un prototipo numeró
+  10 000 tubos en ~2 ms, y eso solo pasa al poner o quitar uno.
+- Sin señales que avancen tubo por tubo, no hay relojes ni cascadas: es lo
+  que hace pesada a una redstone grande.
+- Un mecanismo no pregunta: su red le avisa al cambiar.
+- Lo que se mueve (fuelle, puerta, cinta) va aparte de la malla unida, en
+  instancias: la fase del giro la calcula la GPU con la hora.
+- La cinta guarda la distancia entre objetos, no la posición de cada uno.
+- En coop viaja «esta red se encendió», no el estado de cada tubo.
+
+**Orden:** 1 a 3 antes de empezar la urdimbre; 4 antes de las bases grandes;
+5 con la fase B2. Cada paso con prueba de resultado idéntico.
+
+**Hecho: 1, 2 y 3** (aprobados por el dueño, 2026-12-27).
+
+- `ChangeStamp`: número creciente que no se repite; igual número, nada cambió.
+  `PieceMap` guarda las piezas de cada obra, sus usos y su número;
+  `BuildState.layoutRev` y `solidRevOf` no se mueven con los cofres
+  (`piece_map.dart`, `build_state.dart`).
+- `BuildingController` rearma suelos, techos de lluvia y uniones solo de la
+  obra que cambió; la interfaz sigue mirando `revision`.
+- `StationQueue.asleep` / `sleep`: sin nada que hacer, la estación guarda los
+  números de su cola, su obra y sus cofres, y no vuelve a preguntar hasta que
+  uno cambie.
+
+| µs (dominio compilado, sin el juego) | Antes | Ahora |
+|---|---|---|
+| 20 hornos esperando, 1 obra de 2000 (por cuadro) | 2863 | 2,2 |
+| 20 hornos esperando, 10 obras de 2000 (por cuadro) | 5553 | 2,4 |
+| `baseAt`, 1 obra de 2000 | 22,9 | 17,1 |
+| `baseAt`, 10 obras de 2000 | 170 | 15,6 |
+| `hasUse`, 1 / 10 obras | 39,5 / 172 | 0,0 |
+
+Prueba de resultado idéntico: 4000 pasos al azar, durmiendo y preguntando
+siempre, dan los mismos cambios (`puestos_test.dart`; `piece_map_test.dart`).
+Falta medir una base grande dentro del juego.
+
+**Encontrado y sin arreglar:** guardar el mundo lo convierte entero a texto en
+el hilo principal: ~4 ms con 2000 piezas y ~43 ms con 10 obras de 2000, hasta
+una vez cada 20 s si algo cambió.

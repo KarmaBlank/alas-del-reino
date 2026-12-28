@@ -173,8 +173,8 @@ bool _buildV2(MeshBuilder b, String id, {int joints = 0}) {
       _v3Ridge(b, v3Rise45, tiles: true);
     case Pieces.hastial45:
       PieceMeshes._planks(b, -_half + 0.02, _half - 0.02, 0.0, _h2, seed: 13);
-      PieceMeshes._post(b, -_half, 0, _h2);
-      PieceMeshes._post(b, _half, 0, _h2);
+      PieceMeshes._post(b, -_half, 0, _h2, bottom: 0);
+      PieceMeshes._post(b, _half, 0, _h2, bottom: 0);
       _v3GableTri(b, v3Rise45 - 0.05, PieceMeshes._wood, SurfaceMark.bark);
     case Pieces.hastialCumbrera45:
       // Tablas hasta el caballete de los faldones vecinos y un pico al
@@ -182,16 +182,16 @@ bool _buildV2(MeshBuilder b, String id, {int joints = 0}) {
       const r = v3Rise45 - 0.05;
       PieceMeshes._planks(b, -_half + 0.02, _half - 0.02, 0.0, _h2 + r,
           seed: 19);
-      PieceMeshes._post(b, -_half, 0, _h2 + r);
-      PieceMeshes._post(b, _half, 0, _h2 + r);
+      PieceMeshes._post(b, -_half, 0, _h2 + r, bottom: 0);
+      PieceMeshes._post(b, _half, 0, _h2 + r, bottom: 0);
       _v3PeakTri(b, _h2 + r, _half * v3Rise45 / (_c2 + _v3Over),
           PieceMeshes._wood, SurfaceMark.bark);
     case Pieces.paredDiagonal:
       // A lo largo de x, de esquina a esquina de la celda (√2 celdas).
       const l = _v3Diag / 2;
       PieceMeshes._planks(b, -l + 0.02, l - 0.02, 0.0, _h2, seed: 17);
-      PieceMeshes._post(b, -l, 0, _h2);
-      PieceMeshes._post(b, l, 0, _h2);
+      PieceMeshes._post(b, -l, 0, _h2, bottom: 0);
+      PieceMeshes._post(b, l, 0, _h2, bottom: 0);
     case Pieces.paredDiagonalPiedra:
       _v3StoneRun(b, _v3Diag, _h2);
     case Pieces.hastial45Ladrillo:
@@ -342,6 +342,10 @@ void _v2AdobeWall(
   double t = 0.04,
   int seed = 0,
 }) {
+  // El alma, de punta a punta: los paños tallados no llegan al borde y
+  // entre dos paredes seguidas se veía para afuera.
+  PieceMeshes.box(b, Vector3(x0, y0, -t * 0.7), Vector3(x1, y1, t * 0.7),
+      _adobe * 0.8, SurfaceMark.stone);
   final rows = math.max(1, ((y1 - y0) / 0.14).round());
   final dy = (y1 - y0) / rows;
   for (var k = 0; k < rows; k++) {
@@ -948,6 +952,7 @@ double _v2RoofY(double z) {
 void _v2TileRoof(MeshBuilder b) {
   const over = 0.07, rows = 5;
   const z0 = -_half - over, z1 = _half;
+  _v3Lining(b, _v2RoofY, z0, z1, _tile * 0.6);
   for (var l = 0; l < rows; l++) {
     final za = z0 + (z1 - z0) * l / rows - 0.015,
         zb = z0 + (z1 - z0) * (l + 1) / rows;
@@ -984,6 +989,7 @@ void _v2TileRoof(MeshBuilder b) {
 void _v2BoardRoof(MeshBuilder b) {
   const over = 0.07, n = 6;
   const z0 = -_half - over, z1 = _half;
+  _v3Lining(b, _v2RoofY, z0, z1, PieceMeshes._woodDark);
   for (var k = 0; k < n; k++) {
     final xa = -_half - 0.02 + (_c2 + 0.04) * k / n,
         xb = xa + (_c2 + 0.04) / n - 0.005;
@@ -1626,10 +1632,28 @@ double Function(double z) _v3Slope(double rise) {
   return (z) => _h2 - 0.02 + rise * (z - z0) / (_half - z0);
 }
 
+/// El forro de un techo, de borde a borde bajo sus tejas o tablas: por
+/// las juntas entraban rayas de cielo.
+void _v3Lining(MeshBuilder b, double Function(double z) y, double z0,
+    double z1, Vector3 color) {
+  PieceMeshes._slab(
+    b,
+    [
+      Vector3(-_half, y(z0) - 0.01, z0),
+      Vector3(_half, y(z0) - 0.01, z0),
+      Vector3(_half, y(z1) - 0.01, z1),
+      Vector3(-_half, y(z1) - 0.01, z1),
+    ],
+    0.006,
+    color,
+  );
+}
+
 /// Hileras de tejas con canales sobre la superficie [y] (de −z a +z).
 void _v3Tiles(MeshBuilder b, double Function(double z) y,
     {double z0 = -_half - _v3Over, double z1 = _half, int seed = 0}) {
   const rows = 5, n = 4;
+  _v3Lining(b, y, z0, z1, _tile * 0.6);
   for (var l = 0; l < rows; l++) {
     final za = z0 + (z1 - z0) * l / rows - 0.015,
         zb = z0 + (z1 - z0) * (l + 1) / rows;
@@ -1657,6 +1681,7 @@ void _v3Tiles(MeshBuilder b, double Function(double z) y,
 void _v3Boards(MeshBuilder b, double Function(double z) y,
     {double z0 = -_half - _v3Over, double z1 = _half, int seed = 0}) {
   const n = 6;
+  _v3Lining(b, y, z0, z1, PieceMeshes._woodDark);
   for (var k = 0; k < n; k++) {
     final xa = -_half - 0.02 + (_c2 + 0.04) * k / n,
         xb = xa + (_c2 + 0.04) / n - 0.005;
@@ -2118,6 +2143,17 @@ void _v3RoofCorner(MeshBuilder b, double rise,
   final lo = outer ? c0 : -_half;
   const rows = 5, n = 4, gap = 0.004;
   for (final alongZ in [true, false]) {
+    // El forro de su triángulo.
+    Vector3 u(double s, double w) => alongZ
+        ? Vector3(w, y(s) - 0.01, s)
+        : Vector3(s, y(s) - 0.01, w);
+    PieceMeshes._slab(
+        b,
+        outer
+            ? [u(lo, lo), u(lo, _half), u(_half, _half), u(_half, _half - gap)]
+            : [u(lo, lo), u(lo, lo + gap), u(_half, _half), u(_half, lo)],
+        0.006,
+        tiles ? _tile * 0.6 : PieceMeshes._woodDark);
     for (var l = 0; l < rows; l++) {
       final sa = lo + (_half - lo) * l / rows - (l == 0 ? 0 : 0.012);
       final sb = lo + (_half - lo) * (l + 1) / rows;

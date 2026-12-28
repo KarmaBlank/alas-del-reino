@@ -6,6 +6,7 @@ import '../../building/domain/base_grid.dart';
 import '../../building/domain/blueprints.dart';
 import '../../building/domain/build_grid.dart';
 import '../../building/domain/pieces.dart';
+import '../../building/domain/town_houses.dart';
 import 'culture.dart';
 import 'village.dart';
 
@@ -102,12 +103,26 @@ class FolkHouse {
     required this.threshold,
     required this.outside,
     required this.wallTop,
+    this.depth = FolkHouses.depth,
+    this.otherDoors = const [],
+    this.approach = const [],
+    this.grand,
   });
 
   final FolkStyle style;
 
-  /// Celdas de ancho (el fondo es siempre [FolkHouses.depth]) y pisos.
-  final int width, floors;
+  /// Celdas de ancho y de fondo, y pisos.
+  final int width, floors, depth;
+
+  /// Las demás puertas de la casa (índices en las piezas del plano).
+  final List<int> otherDoors;
+
+  /// Por dónde se pasa del umbral a [outside] (cruzar un patio).
+  final List<FolkSpot> approach;
+
+  /// Una casa con carácter (§17): el plano de `TownHouses`; su techo, su
+  /// piso y su lluvia se leen de las piezas. null: una casa común.
+  final String? grand;
 
   /// Índice de la puerta en las piezas del plano.
   final int door;
@@ -128,7 +143,7 @@ class FolkHouse {
 
   /// Medio ancho y medio fondo de la huella (u).
   double get halfWidth => width * FolkHouses.c / 2;
-  double get halfDepth => FolkHouses.depth * FolkHouses.c / 2;
+  double get halfDepth => depth * FolkHouses.c / 2;
 }
 
 /// Las casas de aldea hechas con piezas de construcción (`aldeas_y_liga.md`
@@ -399,6 +414,164 @@ abstract final class FolkHouses {
       pieces: List.unmodifiable(seat.pieces),
       building: building,
       house: house,
+    );
+  }
+
+  // ── Casas con carácter (§17) ───────────────────────────────────────
+
+  static const farm = 'casa_granja',
+      inn = 'posada',
+      sage = 'casa_sabio',
+      forge = 'herreria';
+
+  /// De cada una: su puerta principal, dónde se queda el dueño y el
+  /// centro del lecho, en celdas del plano y pisos.
+  static const _grand = <String, ({
+    String door,
+    double x,
+    double z,
+    double bedX,
+    double bedZ,
+    int bedLevel,
+    int floors,
+    FolkStyle style,
+  })>{
+    farm: (door: Pieces.marcoPuertaPiedra, x: 2.5, z: 3.2, bedX: 4.3,
+        bedZ: 5.6, bedLevel: 0, floors: 2, style: FolkStyle.wood),
+    inn: (door: Pieces.marcoPuertaPiedra, x: 3.5, z: 2.2, bedX: 1.0,
+        bedZ: 4.5, bedLevel: 1, floors: 3, style: FolkStyle.stone),
+    sage: (door: Pieces.puertaRedonda, x: 5.5, z: 2.2, bedX: 4.0,
+        bedZ: 4.6, bedLevel: 0, floors: 4, style: FolkStyle.adobe),
+    forge: (door: Pieces.marcoPuertaLadrillo, x: 3.6, z: 3.2, bedX: 5.2,
+        bedZ: 5.6, bedLevel: 0, floors: 1, style: FolkStyle.brick),
+  };
+
+  static Blueprint grandPlan(String id) =>
+      TownHouses.all.firstWhere((b) => b.id == id);
+
+  /// Lo que en el patio va en el suelo y no a la altura del piso (§17.4).
+  static const _yard = {
+    Pieces.vallaTablas,
+    Pieces.maceta,
+    Pieces.farol,
+    Pieces.banco,
+    Pieces.lenera,
+  };
+
+  /// Arma la casa [id] de `TownHouses` con el centro de su huella en
+  /// (u, v) mirando a [yaw]. null si la ladera pide pilares o más cimiento
+  /// del que hay: en una aldea estas casas van donde el suelo acompaña.
+  static FolkPlan? grand({
+    required String id,
+    required double u,
+    required double v,
+    required double yaw,
+    required double Function(double u, double v) heightAt,
+  }) {
+    final bp = grandPlan(id);
+    final kit = _grand[id]!;
+    final w = bp.width, d = bp.depth;
+    final ox = -w * c / 2, oz = -d * c / 2;
+    final probe = FolkPlan(u: u, v: v, yaw: yaw, h0: 0, pieces: const []);
+    double ground(double x, double z) {
+      final (pu, pv) = probe.uvOf(x, z);
+      return heightAt(pu, pv);
+    }
+
+    var top = -double.infinity, low = double.infinity;
+    for (var j = 0; j <= 2 * d; j++) {
+      for (var i = 0; i <= 2 * w; i++) {
+        final g = ground(ox + i * c / 2, oz + j * c / 2);
+        top = math.max(top, g);
+        low = math.min(low, g);
+      }
+    }
+    if (top - low > PlanSeat.tallFooting) return null;
+    final h0 = top + 0.02;
+    final seat = PlanSeat.seat(bp, 0, ox, oz, (x, z) => ground(x, z) - h0);
+    if (seat.why != null || seat.level != 0) return null;
+
+    // Las celdas con piso: lo demás de la huella es patio.
+    final n = seat.pieces.length - seat.foundations;
+    (int, int) cellOf(double x, double z) =>
+        (((x - ox) / c).floor(), ((z - oz) / c).floor());
+    final floored = <(int, int)>{
+      for (final p in seat.pieces.take(n))
+        if (Pieces.of(p.type) case final def?
+            when def.snap == Snap.cell && !def.isPath && p.h.abs() < 0.06)
+          cellOf(p.x, p.z),
+    };
+    final pieces = [
+      for (final (i, p) in seat.pieces.indexed)
+        if (i < n &&
+            p.h.abs() < 0.06 &&
+            _yard.contains(p.type) &&
+            !floored.contains(cellOf(p.x, p.z)))
+          (
+            type: p.type,
+            x: p.x,
+            z: p.z,
+            h: [
+                  for (final k in const [-0.5, 0.0, 0.5])
+                    ground(p.x + math.cos(p.yaw) * c * k,
+                        p.z + math.sin(p.yaw) * c * k),
+                ].reduce(math.min) -
+                h0 -
+                0.03,
+            yaw: p.yaw,
+          )
+        else
+          p,
+    ];
+    final doors = [
+      for (final (i, p) in bp.pieces.indexed)
+        if (Pieces.of(p.type)!.use == PieceUse.door) i,
+    ];
+    final main = doors.firstWhere((i) =>
+        bp.pieces[i].type == kit.door && bp.pieces[i].h.abs() < 0.06);
+    final door = pieces[main];
+    final stairs = seat.pieces
+        .skip(n)
+        .where((p) =>
+            (p.type == PlanSeat.stoneStep || p.type == PlanSeat.woodStep) &&
+            (p.x - door.x).abs() < 0.1 &&
+            p.z < door.z)
+        .length;
+    // Al pie de la entrada y, si queda un patio delante, hasta la calle.
+    final footZ = door.z - (stairs > 0 ? (stairs + 0.3) * c : 0.65 * c);
+    final outZ = math.min(footZ, oz - 0.4 * c);
+    FolkSpot at(double z) => (x: door.x, z: z, h: ground(door.x, z) - h0);
+    var peak = 0.0;
+    for (final p in bp.pieces) {
+      final def = Pieces.of(p.type)!;
+      peak = math.max(peak, p.h + def.height);
+    }
+    return FolkPlan(
+      u: u,
+      v: v,
+      yaw: yaw,
+      h0: h0,
+      pieces: List.unmodifiable(pieces),
+      house: FolkHouse(
+        style: kit.style,
+        width: w,
+        depth: d,
+        floors: kit.floors,
+        grand: id,
+        door: main,
+        otherDoors: [for (final i in doors) if (i != main) i],
+        bed: (
+          x: ox + kit.bedX * c,
+          z: oz + kit.bedZ * c,
+          h: kit.bedLevel * l,
+          yaw: 0.0,
+        ),
+        stand: (x: ox + kit.x * c, z: oz + kit.z * c, h: 0.0),
+        threshold: (x: door.x, z: door.z, h: 0.0),
+        approach: [if (outZ < footZ - 0.1) at(footZ)],
+        outside: at(outZ),
+        wallTop: peak,
+      ),
     );
   }
 

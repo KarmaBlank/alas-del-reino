@@ -2,6 +2,9 @@ import 'dart:io';
 
 import 'package:flutter_scene/scene.dart';
 
+import '../../planet/presentation/planet_renderer.dart';
+import '../../villages/presentation/folk_towns.dart';
+
 /// `ALAS_RAMAS=a,b,c` con `--medir` (`rendimiento.md` §4.9): cuánto cuesta
 /// dibujar cada rama de la escena (`rama` o `rama/hijo`). Esconde una por turno, [window] s, entre
 /// turnos con todo a la vista, y compara cada uno con sus dos vecinos: el
@@ -22,6 +25,8 @@ class BranchCost {
   /// se lee es el del cuadro anterior.
   static const window = 1.0, settle = 0.2;
 
+  final bool _once = SceneDepthReuse.enabled;
+
   int _turn = -1;
   final List<({String? name, List<double> render, List<double> draws})>
       _turns = [];
@@ -36,9 +41,30 @@ class BranchCost {
         n.visible = true;
       }
       _hidden.clear();
+      TerrainRenderer.groupFar = true;
+      InstanceRange.enabled = true;
+      FolkTowns.joinFar = true;
+      Occlusion.enabled = true;
+      SceneDepthReuse.enabled = _once;
       final name = turn.isOdd ? names[(turn ~/ 2) % names.length] : null;
       _turns.add((name: name, render: [], draws: []));
-      if (name != null) {
+      if (name == 'terreno-junto') {
+        // No esconde nada: dibuja el terreno lejano suelto (§9.10). Lo que
+        // «se ahorra» sale negativo: es lo que el grupo ahorra.
+        TerrainRenderer.groupFar = false;
+      } else if (name == 'aldea-junta') {
+        FolkTowns.joinFar = false;
+      } else if (name == 'tapado') {
+        // Dibuja también lo tapado (§10.11). Negativo: lo que ahorra.
+        Occlusion.enabled = false;
+      } else if (name == 'una') {
+        // La profundidad sale del color (§10.10). Positivo: lo que ahorra.
+        SceneDepthReuse.enabled = !_once;
+      } else if (name == 'niveles') {
+        // Tampoco esconde: manda a dibujar los niveles que el shader pinta
+        // en cero (§10.8). Negativo: lo que ahorra saltárselos.
+        InstanceRange.enabled = false;
+      } else if (name != null) {
         final [top, ...rest] = name.split('/');
         for (final n in scene.root.children) {
           if (n.name != top) continue;

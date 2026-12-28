@@ -139,15 +139,42 @@ void main() {
     }
   });
 
+  test('la hoja con tramos es la misma, partida en tres', () {
+    final straight = buildGrassTileMesh(quadSize: 0.6);
+    final curved = buildGrassTileMesh(quadSize: 0.6, rows: 3);
+    // Los extremos de cada hoja (raíz, ángulo, lado y tirada) no cambian.
+    Set<String> ends(GrassTileMesh m) => {
+          for (var k = 0; k < m.vertexCount; k++)
+            if (m.uvs[k * 2] == 0 || m.uvs[k * 2] == 1)
+              [
+                m.positions[k * 3], m.positions[k * 3 + 2], //
+                m.normals[k * 3], m.normals[k * 3 + 1], m.uvs[k * 2],
+              ].join(','),
+        };
+    expect(ends(curved), ends(straight));
+    // Por cada hoja: cuatro vértices y cuatro triángulos más por lado.
+    final blades = [
+      for (var k = 0; k < straight.vertexCount; k++)
+        if (straight.positions[k * 3 + 1] == 0) k,
+    ].length ~/ 4;
+    expect(curved.vertexCount - straight.vertexCount, blades * 4);
+    expect(curved.indices.length - straight.indices.length, blades * 24);
+    expect(curved.indices.reduce((a, b) => a > b ? a : b),
+        curved.vertexCount - 1);
+  });
+
   test('los anillos cambian con margen (sin ir y venir en el borde)', () {
     const rings = GrassRings();
-    expect(rings.ringFor(10, -1), 0);
-    expect(rings.ringFor(16.1, 0), 0); // se queda (margen)
-    expect(rings.ringFor(16.1, 1), 1); // no vuelve hasta bajar más
-    expect(rings.ringFor(15.6, 1), 0);
-    expect(rings.ringFor(40, 1), 2);
-    expect(rings.ringFor(52.2, 2), 2);
+    expect(rings.ringFor(5, -1), 0);
+    expect(rings.ringFor(8.1, 0), 0);
+    expect(rings.ringFor(8.1, 1), 1);
+    expect(rings.ringFor(10, -1), 1);
+    expect(rings.ringFor(16.1, 1), 1); // se queda (margen)
+    expect(rings.ringFor(16.1, 2), 2); // no vuelve hasta bajar más
+    expect(rings.ringFor(15.6, 2), 1);
+    expect(rings.ringFor(40, 2), 3);
+    expect(rings.ringFor(52.2, 3), 3);
     expect(rings.ringFor(52.2, -1), -1);
-    expect(rings.ringFor(60, 2), -1);
+    expect(rings.ringFor(60, 3), -1);
   });
 }

@@ -17,6 +17,7 @@ import '../../combat/domain/weapon_pose.dart';
 import '../../combat/domain/weapons.dart';
 import '../../combat/presentation/body_weapon.dart';
 import '../../combat/presentation/bow_photo.dart';
+import '../../coop/domain/world_owner.dart';
 import '../../coop/presentation/coop_controller.dart';
 import '../../digging/domain/dig_ops.dart';
 import '../../flight/domain/flight_input.dart';
@@ -37,6 +38,7 @@ import '../../player/presentation/held_food.dart';
 import '../../resources/data/scenery_tree_source.dart';
 import '../../resources/data/cave_glow.dart';
 import '../../resources/data/small_node_field.dart';
+import '../../resources/domain/chop_aim.dart';
 import '../../resources/domain/chop_swing.dart';
 import '../../resources/domain/tool_blade.dart';
 import '../../resources/domain/tool_sweep.dart';
@@ -209,6 +211,9 @@ class CampController implements InventoryUiModel {
     game
       ..onCampFrame = _frame
       ..spawnSpot = _spawnSpot;
+    _owner = WorldOwner(coop.gate, () {
+      if (_seed != null) _saveWorld();
+    });
     final previous = coop.onGame;
     coop.onGame = (from, data) {
       if (!_onGame(from, data)) previous?.call(from, data);
@@ -551,6 +556,19 @@ class CampController implements InventoryUiModel {
 
   /// El sacudón de cada tronco golpeado: cuándo y hacia dónde (§5.17.1).
   final Map<int, ({double at, vm.Vector3 dir})> _logJolt = {};
+
+  /// Los árboles en pie que tiemblan por un golpe (§5.18.3).
+  final Map<int, ({double at, vm.Vector3 dir})> _treeJolt = {};
+
+  void _shiverTrees() {
+    if (_treeJolt.isEmpty) return;
+    final cuts = SceneryRenderer.current?.cuts;
+    _treeJolt.removeWhere((id, j) {
+      final done = _age - j.at >= ChopTuning.joltTime;
+      cuts?.lean(id, j.dir, done ? 0 : ChopTuning.shiver(_age - j.at));
+      return done;
+    });
+  }
   double _logAcc = 0;
 
   /// Los troncos que empujó el viajero (§5.15): al quedar quietos, quien
@@ -766,6 +784,7 @@ class CampController implements InventoryUiModel {
   void _loadPlanet(int seed) {
     if (_seed != null) _saveWorld();
     _seed = seed;
+    _owner.loaded(seed);
     _detachTools();
     _view?.dispose();
     _view = CampView(game.scene, game.flightWorld.surfaceRadius);
@@ -790,11 +809,12 @@ class CampController implements InventoryUiModel {
     SceneryRenderer.berryPresence = _berryPresence;
     _resetWorld();
     final d = _store.loadWorld(seed);
-    if (d != null && coop.session == null) {
+    final mine = _owner.mine && coop.session == null;
+    if (d != null && mine) {
       _world.loadJson(d);
       _age = (d['edad'] as num?)?.toDouble() ?? 0;
     }
-    _loadExtras(coop.session == null ? d : null);
+    _loadExtras(mine ? d : null);
     _respawn = RespawnBook.fromJson(_store.loadRespawn(seed));
     _usedFires = RespawnBook.fromJson(
         _store.readJson(['mundos', '$seed', 'fogatas_usadas.json'])?['puntos']);
@@ -823,10 +843,15 @@ class CampController implements InventoryUiModel {
     if (_worldDirty) _saveWorld();
   }
 
+  /// Si este mundo es del jugador (`coop.md` §9).
+  late final WorldOwner _owner;
+
   void _saveWorld() {
     final seed = _seed;
     _worldDirty = false;
-    if (seed == null || !_authorityHere || TestMode.on) return;
+    if (seed == null || !_authorityHere || !_owner.mine || TestMode.on) {
+      return;
+    }
     _store.saveWorld(
         seed, {..._world.toJson(_age), 'edad': _age, ..._extrasJson()});
   }
@@ -892,6 +917,7 @@ class CampController implements InventoryUiModel {
     }
     if (_playerDirty) _savePlayer();
     if (_worldDirty) _saveWorld();
+    _owner.dispose();
     _detachTools();
     _planted?.dispose();
     _view?.dispose();
@@ -1421,6 +1447,11 @@ class CampController implements InventoryUiModel {
   /// del tronco medido de costado (lo alto del punto no cuenta).
   double _reachFor(_Target t) {
     final n = t.node;
+    // Con el hacha, el aviso sale solo si el filo llega (§5.18).
+    if (_axeInHand) {
+      final bark = _barkOf(t);
+      if (bark != null && ChopAim.step(_bodyEye, bark, _up) == null) return -9;
+    }
     // Una piedra (§5.12): su radio es de 0,8 a 1,2 veces su ancho; el
     // alcance se mide desde su cara, no desde su eje.
     if (t.kind == _TargetKind.node && n?.kind == NodeKind.rock) {
@@ -1588,6 +1619,7 @@ class CampController implements InventoryUiModel {
           _target?.point ?? _pos + aim.forward * (ChopBlade.outer * 0.8));
       _swingTarget = _target;
       _torsoBase = null;
+      _swingBark = null;
       _planStepIn();
       return;
     }
@@ -1608,6 +1640,36 @@ class CampController implements InventoryUiModel {
   /// en el cuadro en que el filo toca (0: nada).
   static double photoHoldOnHit = 0;
   double _swingHold = 0;
+
+  /// Lo que tocó el último tajo, para medir el filo dibujado (§5.18).
+  ({vm.Vector3 a, vm.Vector3 b, double radius})? _hitWood;
+
+  /// A cuánto de la corteza está el filo que se ve en 1.ª persona (u).
+  double? get edgeGap {
+    final e = _hands?.axeEdgeWorld(), w = _hitWood;
+    if (e == null || w == null) return null;
+    final (x, y, _) = ChopBlade.closestSegments(e.$1, e.$2, w.a, w.b);
+    return x.distanceTo(y) - w.radius;
+  }
+
+  /// Hay un tajo en curso.
+  bool get swinging => _swingT >= 0;
+
+  /// El tronco caído más cercano a [p] (a ≤ [range] u), quieto.
+  ({vm.Vector3 at, vm.Vector3 axis, double radius})? nearestLog(
+      vm.Vector3 p, double range) {
+    ({vm.Vector3 at, vm.Vector3 axis, double radius})? best;
+    var bestD = range;
+    for (final l in _world.logs.values) {
+      final s = _sims[l.id];
+      final c = s?.center ?? l.center;
+      final d = c.distanceTo(p);
+      if (d > bestD) continue;
+      bestD = d;
+      best = (at: c, axis: (s?.axis ?? l.axis).normalized(), radius: l.radius);
+    }
+    return best;
+  }
 
   /// Dónde tocó el filo en el último tajo que conectó (para las fotos).
   static vm.Vector3? lastFiloHit;
@@ -1652,6 +1714,7 @@ class CampController implements InventoryUiModel {
         _swingHitAt = at;
         _swingHold = photoHoldOnHit;
         lastFiloHit = target.point.clone();
+        _hitWood = _woodOf(target);
         _hit(target);
         game.cameraKick(-0.035, 0.02);
       }
@@ -1696,12 +1759,9 @@ class CampController implements InventoryUiModel {
         _swingLanded = true;
       } else if (t != null &&
           t.same(_target) &&
-          (_hitByAim(t) || (_axeInHand && ChopTuning.axeByAim(_chopKind(t))))) {
-        // Lo que el aviso ofrece («Clic Talar», «Partir tronco») recibe
-        // el golpe aunque la hoja que se ve no lo haya barrido
-        // (`recursos.md` §5.17.1): el filo de la mano casi nunca cruzaba
-        // un tronco tirado en el suelo y los clics no sumaban (dueño,
-        // 2026-12-18).
+          _hitByAim(t)) {
+        // Solo lo chico del suelo. A un tronco se le pega con el filo o
+        // no se le pega (`recursos.md` §5.18).
         _swingLanded = true;
         _hit(t);
       }
@@ -1747,16 +1807,17 @@ class CampController implements InventoryUiModel {
       height: _bladeHeight,
     );
     final s0 = ChopSwing.sweepAt(t0), s1 = ChopSwing.sweepAt(t1);
-    // El filo de verdad del hacha en la mano, pose por pose (§5.17); sin
-    // modelo (tests), la hoja ideal alrededor del eje.
-    final n = ChopBlade.stepsFor(s0, s1);
+    // El filo del hacha que se ve, pose por pose (§5.18), guiado hacia la
+    // corteza que apuntas.
+    final n = ChopBlade.stepsFor(s0, s1) * 3;
+    final frame = _viewFrame();
+    final shift = _chopShift(frame);
     final path = [
       for (var i = 0; i <= n; i++)
         (
           k: i / n,
           sweep: s0 + (s1 - s0) * i / n,
-          seg: _filoAt(t0 + (t1 - t0) * i / n) ??
-              blade.segment(s0 + (s1 - s0) * i / n),
+          seg: _edgeAt(t0 + (t1 - t0) * i / n, frame, shift),
         ),
     ];
     BladeHit? best;
@@ -1785,6 +1846,8 @@ class CampController implements InventoryUiModel {
       }
     });
     _smallGrid.near(_pos, r, (n) {
+      // Con un tronco en la mira, la hierba alta no se roba el golpe.
+      if (shift != null) return;
       if (n.kind != NodeKind.tallGrass || !_small.containsKey(n.id)) return;
       if (_world.presenceOf(n.id, _age).show != NodeShow.present) return;
       offer(
@@ -1861,9 +1924,6 @@ class CampController implements InventoryUiModel {
       _filoBottom = vm.Vector3(0.035, -0.094, 0);
   static const _filoEdge = 0.02;
 
-  /// Lo más que se acerca el viajero solo para que el filo llegue (u).
-  static const stepInMax = 0.45;
-
   /// Dónde está el filo del hacha a los [time] s del tajo (§5.17, dueño
   /// 2026-12-15: «todavía está por aproximación… el filo no toca el
   /// tronco»): pone el brazo y el torso del modelo como los pone la
@@ -1901,25 +1961,138 @@ class CampController implements InventoryUiModel {
       ? null
       : _filoAt(_swingLanded && _swingTool == null ? _swingHitAt : _swingT);
 
-  /// Si lo que apuntas es un tronco en pie apenas fuera del alcance del
-  /// filo, el viajero da un paso corto hacia él en la carga (≤
-  /// [stepInMax]); si está más lejos, el tajo pasa de largo (§5.17).
+  /// El tronco de [t] como segmento con radio, si es de talar: un árbol en
+  /// pie (hasta donde corta el hacha), un tocón o un tronco caído.
+  ({vm.Vector3 a, vm.Vector3 b, double radius})? _woodOf(_Target t) {
+    switch (_chopKind(t)) {
+      case ChopAimKind.tree:
+        final n = t.node!;
+        final up = n.up.normalized();
+        // Entre lo más bajo y lo más alto que alcanza el hacha (§5.13).
+        final feet = _pos - _up * TravelerBody.feetBelowCenter;
+        final rel = (n.base - feet).dot(_up), along = up.dot(_up);
+        double at(double h) =>
+            ((h - rel) / math.max(0.2, along)).clamp(0.0, n.height).toDouble();
+        return (
+          a: n.base + up * at(ToolSweep.minHeight),
+          b: n.base + up * at(ToolSweep.maxHeight),
+          radius: n.trunkRadius * n.scale,
+        );
+      case ChopAimKind.stump:
+        final f = t.felled!;
+        return (a: f.base, b: f.base + f.up * f.cutHeight, radius: f.radius);
+      case ChopAimKind.log:
+        final l = t.log!;
+        final s = _sims[l.id];
+        final c = s?.center ?? l.center;
+        final half = (s?.axis ?? l.axis).normalized() * (l.length / 2);
+        return (a: c - half, b: c + half, radius: l.radius);
+      case ChopAimKind.other:
+        return null;
+    }
+  }
+
+  vm.Vector3 get _bodyEye => _pos + _up * TravelerBody.eyeAboveCenter();
+
+  /// El punto de la corteza de [t] al que va el filo (§5.18).
+  vm.Vector3? _barkOf(_Target t) {
+    final w = _woodOf(t);
+    if (w == null) return null;
+    return ChopAim.bark(w.a, w.b, w.radius, t.point, _bodyEye);
+  }
+
+  /// El paso corto hacia lo que apuntas, para que el filo llegue (§5.18).
   void _planStepIn() {
     _stepIn = null;
-    final n = _swingTarget?.node;
-    if (n == null || n.kind != NodeKind.tree) return;
-    if (!_world.treeStanding(n.id, _age)) return;
-    final f = _filoAt(ChopSwing.impactAt);
-    if (f == null) return;
-    final up = _up;
-    vm.Vector3 flat(vm.Vector3 v) => v - up * v.dot(up);
-    final mid = (f.$1 + f.$2)..scale(0.5);
-    final reach = flat(mid - _pos).length;
-    final to = flat(n.base - _pos);
-    final gap = to.length - n.trunkRadius * n.scale;
-    final need = gap - reach + 0.04;
-    if (need <= 0 || need > stepInMax) return;
-    _stepIn = to.normalized() * need;
+    _aimFrom = null;
+    final t = _swingTarget;
+    final bark = t == null ? null : _barkOf(t);
+    if (bark == null) return;
+    final s = ChopAim.step(_bodyEye, bark, _up);
+    if (s == null || s == 0) return;
+    final to = bark - _pos;
+    to.sub(_up * to.dot(_up));
+    if (to.length2 < 1e-10) return;
+    _stepIn = to.normalized() * s;
+  }
+
+  /// Los ejes de la vista (derecha, arriba, adelante) y el ojo: los de la
+  /// cámara en 1.ª persona; en 3.ª, los del cuerpo hacia donde miras.
+  (vm.Vector3, vm.Vector3, vm.Vector3, vm.Vector3) _viewFrame() {
+    final m = game.cameraNode.globalTransform;
+    final first = game.firstPersonAmount > 0.5;
+    var f = vm.Vector3(m[8], m[9], m[10]);
+    if (cameraFacing || f.length2 < 1e-12) f = _fwd.clone();
+    f.normalize();
+    var u = first ? vm.Vector3(m[4], m[5], m[6]) : _up.clone();
+    u.sub(f * u.dot(f));
+    if (u.length2 < 1e-8) u = _fwd - f * _fwd.dot(f);
+    u.normalize();
+    final r = u.cross(f)..normalize();
+    return (r, u, f, first ? game.cameraPosition.clone() : _bodyEye);
+  }
+
+  /// Dónde estaba el blanco en la vista al empezar a guiar el tajo.
+  vm.Vector3? _aimFrom;
+
+  /// Cuánto se guía la mano para que el filo pase por la corteza que
+  /// apuntas (ejes de la cámara, §5.18). Null sin nada que talar.
+  vm.Vector3? _chopShift(
+      (vm.Vector3, vm.Vector3, vm.Vector3, vm.Vector3) frame) {
+    final t = _swingTarget;
+    if (t == null || _swingTool != null || _swingT < 0) return null;
+    // Lo tocado manda: el filo se queda clavado ahí.
+    final bark = _swingBark ??= _barkOf(t);
+    if (bark == null) return null;
+    final (r, u, f, eye) = frame;
+    final v = bark - eye;
+    final d = v.length;
+    if (d > ChopAim.reach) v.scale(ChopAim.reach / d);
+    final at = vm.Vector3(v.dot(r), v.dot(u), v.dot(f));
+    // Hasta el fin de la carga la mano sigue al blanco; después, solo un
+    // poco: si giras mucho, el filo pasa de largo.
+    final from = _aimFrom;
+    if (_swingT <= ChopSwing.cutFrom || from == null) {
+      _aimFrom = at.clone();
+    } else {
+      final dx = at.x - from.x, dy = at.y - from.y;
+      final off = math.sqrt(dx * dx + dy * dy);
+      if (off > ChopAim.follow) {
+        final k = ChopAim.follow / off;
+        at
+          ..x = from.x + dx * k
+          ..y = from.y + dy * k;
+      }
+    }
+    final k = HandView.viewStretch(game.fovY);
+    ChopSwing.pose(ChopSwing.impactAt, false, _aimPose);
+    final (a, b) = HandView.axeEdge(_aimPose, overhead: _chopDown);
+    return vm.Vector3(at.x / k - (a.x + b.x) / 2, at.y / k - (a.y + b.y) / 2,
+        at.z - (a.z + b.z) / 2);
+  }
+
+  final ChopPose _aimPose = ChopPose();
+
+  /// A un tronco caído se le pega de arriba abajo, como partiendo leña: de
+  /// lado, el filo lo encontraba lejos de donde apuntas (§5.18.2).
+  bool get _chopDown => _swingTarget?.kind == _TargetKind.log;
+
+  /// La corteza a la que va este tajo, fija desde que termina la carga.
+  vm.Vector3? _swingBark;
+
+  /// El filo que se ve, a los [time] s del tajo, en el mundo (§5.18).
+  (vm.Vector3, vm.Vector3) _edgeAt(
+      double time,
+      (vm.Vector3, vm.Vector3, vm.Vector3, vm.Vector3) frame,
+      vm.Vector3? shift) {
+    ChopSwing.pose(time, false, _filoPose);
+    final (a, b) = HandView.axeEdge(_filoPose,
+        shift: shift,
+        stretch: HandView.viewStretch(game.fovY),
+        overhead: _chopDown);
+    final (r, u, f, eye) = frame;
+    vm.Vector3 w(vm.Vector3 p) => eye + r * p.x + u * p.y + f * p.z;
+    return (w(a), w(b));
   }
 
   /// El lado del golpe alrededor del tronco (§5.14): donde entró el filo
@@ -2072,6 +2245,7 @@ class CampController implements InventoryUiModel {
             color: n.kind == NodeKind.tree ? null : vm.Vector3(0.35, 0.5, 0.22));
         if (n.kind == NodeKind.tree) {
           _chopSound(n.id, hitsFor(n));
+          _treeJolt[n.id] = (at: _age, dir: -out);
           // La copa acusa el golpe: caen 4–8 hojas, el doble en el último
           // tercio de los golpes (`primera_persona.md` §5.2).
           final depth = _world.hits[n.id]?.depth(hitsFor(n)) ?? 0;
@@ -2463,7 +2637,7 @@ class CampController implements InventoryUiModel {
     if (seed == null) return;
     if (_respawn.isCurrent(p.id, _world.placed.containsKey)) return;
     _respawn.set(RespawnSpot(p.id, p.type, p.position, p.up));
-    _store.saveRespawn(seed, _respawn.toJson());
+    if (_owner.mine) _store.saveRespawn(seed, _respawn.toJson());
     _toast(p.type == Items.fogata
         ? 'Reaparecerás aquí  ·  si te quedas sin vida vuelves a esta fogata'
         : 'Reaparecerás aquí');
@@ -2611,7 +2785,7 @@ class CampController implements InventoryUiModel {
       if (cur?.placeId == p.id) return;
       _usedFires.set(RespawnSpot(p.id, p.type, p.position, p.up));
       final seed = _seed;
-      if (seed != null) {
+      if (seed != null && _owner.mine) {
         _store.writeJson(['mundos', '$seed', 'fogatas_usadas.json'],
             {'version': 1, 'puntos': _usedFires.toJson()});
       }
@@ -2694,6 +2868,7 @@ class CampController implements InventoryUiModel {
       }
     }
 
+    _shiverTrees();
     _logJolt.removeWhere(
         (id, j) => _age - j.at > ChopTuning.joltTime || !_world.logs.containsKey(id));
     for (final l in _world.logs.values) {
@@ -3119,7 +3294,7 @@ class CampController implements InventoryUiModel {
                         kind != WeaponKind.bow
                     ? view.heldView(_inHand!.id)
                     : null)
-        ..overhead = tool?.overhead ?? false
+        ..overhead = tool?.overhead ?? (axe && _swingT >= 0 && _chopDown)
         ..hangTilt = BowPhoto.pourTilt ?? _bucket.tilt
         // La luz del mundo: de noche los brazos se oscurecen con él (§4).
         ..light = 0.92 - (_torchOn ? 0.3 : 0.55) * _night
@@ -3156,8 +3331,12 @@ class CampController implements InventoryUiModel {
             swingT: BowPhoto.swingT ?? _swingT,
             swingHit: _swingLanded,
             swingHitAt: _swingHitAt,
+            chopShift: axe && _swingT >= 0 ? _chopShift(_viewFrame()) : null,
             fovY: game.fovY);
-      game.handsTucked = hands.tuckAway(_handSolid) < 1;
+      // En el tajo, el hacha va en su lugar de verdad: encogida hacia los
+      // ojos no llegaría a la corteza (§5.18). En pantalla se ve igual.
+      game.handsTucked =
+          !(axe && _swingT >= 0) && _tuckHands(hands) < 1;
     }
 
     // La antorcha alumbra con una luz de verdad (§9.2, `_updateLights`).
@@ -3176,27 +3355,33 @@ class CampController implements InventoryUiModel {
         _night, dt);
   }
 
-  /// Si [p] está dentro de algo sólido para las manos de 1.ª persona
-  /// (`combate.md` §18.27): bajo el suelo (o el agua) o en una piedra,
-  /// tronco, pared o coloso. Sin suelo ni nada a ~1 u de los ojos (en
+  /// Encoge las manos de 1.ª persona para que no entren en el mundo
+  /// (`combate.md` §18.27): el suelo (o el agua), una piedra, un tronco,
+  /// una pared o un coloso. Sin suelo ni nada a ~1 u de los ojos (en
   /// vuelo) ni se mira.
-  bool _handSolid(vm.Vector3 p) {
+  double _tuckHands(HandView hands) {
     final world = game.flightWorld;
     final eye = game.cameraPosition;
-    if (!identical(_solidEye, eye) || _solidEyeAt != eye) {
-      _solidEye = eye;
-      _solidEyeAt.setFrom(eye);
-      _solidNear = eye.length - world.surfaceRadius(eye.normalized()) < 1.2 ||
-          world.obstaclePush(eye, 1.2) != null;
-    }
-    if (!_solidNear) return false;
-    return p.length < world.surfaceRadius(p.normalized()) + 0.01 ||
-        world.obstaclePush(p, 0.01) != null;
+    final nearGround = _aboveGround(eye) < 1.2;
+    // Bajo tierra las paredes no se ven desde el ojo con una esfera grande:
+    // ahí se mira punto por punto.
+    final nearSolid = (game.cameraBuried?.call() ?? false) ||
+        world.obstaclePush(eye, 1.2) != null;
+    if (!nearGround && !nearSolid) return hands.tuckAway((_) => false);
+    return hands.tuckAway(
+      nearSolid ? _handSolid : (_) => false,
+      ground: _aboveHand,
+    );
   }
 
-  Object? _solidEye;
-  final vm.Vector3 _solidEyeAt = vm.Vector3.zero();
-  bool _solidNear = false;
+  double _aboveGround(vm.Vector3 p) {
+    final len = p.length;
+    return len - game.flightWorld.surfaceRadius(p / len);
+  }
+
+  double _aboveHand(vm.Vector3 p) => _aboveGround(p) - 0.01;
+
+  bool _handSolid(vm.Vector3 p) => game.flightWorld.obstaclePush(p, 0.01) != null;
 
   double _torchGait = 0, _torchSway = 0;
 

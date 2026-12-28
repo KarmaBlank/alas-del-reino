@@ -19,13 +19,6 @@ void _play(WorldAuthority a, Map<String, Object?> req, double t) {
 /// pino en 2 de 4). Cada clic que el aviso ofrece suma un golpe: aquí,
 /// los golpes que manda el tajo, con y sin la altura de la hoja.
 void main() {
-  test('el hacha pega por la mira a lo que se tala, y a nada más', () {
-    expect(ChopTuning.axeByAim(ChopAimKind.tree), isTrue);
-    expect(ChopTuning.axeByAim(ChopAimKind.stump), isTrue);
-    expect(ChopTuning.axeByAim(ChopAimKind.log), isTrue);
-    expect(ChopTuning.axeByAim(ChopAimKind.other), isFalse);
-  });
-
   test('el tronco golpeado se sacude y vuelve a su lugar', () {
     expect(ChopTuning.jolt(0), 0);
     expect(ChopTuning.jolt(ChopTuning.joltTime), 0);

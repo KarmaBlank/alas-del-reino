@@ -13,6 +13,18 @@ import '../../scenery/data/scenery_records.dart';
 import '../domain/folk_house.dart';
 import '../domain/village.dart';
 
+/// Una puerta de una casa de aldea: su pieza, su umbral en el mundo y
+/// cuánto está abierta.
+class FolkDoor {
+  FolkDoor(this.piece, this.at);
+  final PieceRecord piece;
+  final Vector3 at;
+
+  /// Cuánto está abierta la hoja (0..1) y si el viajero choca con ella.
+  double open = 0;
+  bool solidOpen = false;
+}
+
 /// Un plano de piezas de una aldea, listo para dibujar, chocar y pisar
 /// (`aldeas_y_liga.md` §16.4, §16.7). Sin motor gráfico.
 class FolkBuilt {
@@ -33,14 +45,25 @@ class FolkBuilt {
         ),
     ];
     final hs = plan.house;
-    door = hs == null ? null : pieces[hs.door];
     walk = WalkSurfaces([
       for (final p in pieces)
         if (p.def.walk != WalkShape.none && !p.def.isPath)
           (id: p.id, x: p.x, z: p.z, h: p.h, yaw: p.yaw, shape: p.def.walk),
     ]);
-    final d = door;
-    doorAt = d == null ? null : base.frame.toWorld(d.x, d.z, d.h + 0.2);
+    doors = [
+      if (hs != null)
+        for (final i in [hs.door, ...hs.otherDoors])
+          FolkDoor(pieces[i],
+              base.frame.toWorld(pieces[i].x, pieces[i].z, pieces[i].h + 0.2)),
+    ];
+    if (hs?.grand != null) {
+      const c = FolkHouses.c;
+      for (final p in pieces) {
+        if (p.def.snap == Snap.cell && p.h < 0.06) {
+          _ground.add(((p.x / c * 2).round(), (p.z / c * 2).round()));
+        }
+      }
+    }
     var reach = 0.0;
     for (final p in pieces) {
       reach = math.max(reach, math.sqrt(p.x * p.x + p.z * p.z));
@@ -63,9 +86,12 @@ class FolkBuilt {
   final BuildBase base;
   late final List<PieceRecord> pieces;
 
-  /// La puerta (null: no es casa) y su umbral en el mundo.
-  late final PieceRecord? door;
-  late final Vector3? doorAt;
+  /// Sus puertas (la principal, primera; ninguna si no es casa).
+  late final List<FolkDoor> doors;
+
+  /// Casa con carácter (§17): el centro de cada celda que tapa a ras del
+  /// suelo, en medias celdas.
+  final Set<(int, int)> _ground = {};
   late final WalkSurfaces walk;
 
   /// Radio que envuelve todas sus piezas (u).
@@ -73,14 +99,10 @@ class FolkBuilt {
 
   FolkHouse? get house => plan.house;
 
-  /// Cuánto está abierta la hoja (0..1) y si el viajero choca con ella.
-  double open = 0;
-  bool solidOpen = false;
-
-  /// Lo que choca (§16.4), con la hoja abierta o cerrada.
+  /// Lo que choca (§16.4), con cada hoja abierta o cerrada.
   Float32List solids(double Function(double x, double z) groundAt) =>
       PieceRecords.solids(base, pieces,
-          open: {if (solidOpen && door != null) door!.id},
+          open: {for (final d in doors) if (d.solidOpen) d.piece.id},
           groundAt: groundAt);
 
   /// Registros de todas las piezas (menos la hoja) y el lecho, con el
@@ -111,6 +133,7 @@ class FolkBuilt {
     for (final p in pieces) {
       if (fused && fuses(p)) continue;
       final r = PieceRecords.pieceRecord(base, p);
+      if (covered(p)) r[23] = 0;
       final glow = p.def.use == PieceUse.lantern && lit;
       final t = glow ? 1.5 : tone;
       r[20] = t;
@@ -126,6 +149,13 @@ class FolkBuilt {
   /// todo menos los faroles (cambian de luz de noche).
   static bool fuses(PieceRecord p) => p.def.use != PieceUse.lantern;
 
+  /// Si un techo o un piso alto tapa a [p]: ahí no crece musgo.
+  bool covered(PieceRecord p) {
+    if (p.def.snap != Snap.cell) return false;
+    final top = walk.floorAt(p.x, p.z, double.infinity);
+    return top != null && top > p.h + 0.3;
+  }
+
   /// Las piezas de la malla unida, en el marco de la casa, con el tono
   /// [tone] horneado.
   List<FusePart> fuseParts({double tone = 1}) {
@@ -136,7 +166,7 @@ class FolkBuilt {
         if (fuses(p))
           FusePart(p.type, p.mask,
               Float32List.fromList(PieceRecords.matrix(local, p).storage),
-              tint: tone),
+              tint: tone, covered: covered(p)),
     ];
   }
 
@@ -151,9 +181,18 @@ class FolkBuilt {
     );
   }
 
-  /// La hoja de la puerta, girada según [open] (§16.3).
-  Float32List leafRecord({required double fadeStart, required double fadeEnd}) {
-    final d = door!;
+  /// Las hojas de las puertas, giradas según lo abiertas que están (§16.3).
+  Float32List leafRecords(
+      {required double fadeStart, required double fadeEnd}) {
+    final out = Float32List(doors.length * recordStride);
+    for (final (i, d) in doors.indexed) {
+      out.setAll(i * recordStride, _leaf(d, fadeStart, fadeEnd));
+    }
+    return out;
+  }
+
+  Float32List _leaf(FolkDoor door, double fadeStart, double fadeEnd) {
+    final d = door.piece, open = door.open;
     final ease = open * open * (3 - 2 * open);
     final m = PieceRecords.matrix(base, d, scale: d.def.scale)
       ..multiply(PieceMeshes.leafPoseAt(d.type, ease * PieceMeshes.leafOpen));
@@ -198,6 +237,10 @@ class FolkBuilt {
     final hs = plan.house;
     if (hs == null) return false;
     final l = base.frame.toLocal(p);
+    if (hs.grand != null) {
+      final roof = walk.roofSpan(l.x, l.z);
+      return roof != null && l.h > roof.under && l.h < roof.top + 0.05;
+    }
     if (l.h < hs.wallTop - 0.04 || l.h > hs.wallTop + FolkHouses.roofRise) {
       return false;
     }
@@ -213,6 +256,10 @@ class FolkBuilt {
     final hs = plan.house;
     if (hs == null) return null;
     final l = base.frame.toLocal(dir * base.center.length);
+    if (hs.grand != null) {
+      final top = walk.floorAt(l.x, l.z, double.infinity);
+      return top == null ? null : base.frame.toWorld(l.x, l.z, top).length;
+    }
     if (l.x.abs() > hs.halfWidth + 0.1 || l.z.abs() > hs.halfDepth + 0.15) {
       return null;
     }
@@ -227,6 +274,14 @@ class FolkBuilt {
     final hs = plan.house;
     if (hs == null) return false;
     final l = base.frame.toLocal(p);
+    if (hs.grand != null) {
+      // Las celdas con piso o camino: en el patio y el huerto hay pasto.
+      if (l.h.abs() >= 3) return false;
+      const c = FolkHouses.c, half = c / 2 + 0.2;
+      return _ground.any((k) =>
+          (l.x - k.$1 * c / 2).abs() < half &&
+          (l.z - k.$2 * c / 2).abs() < half);
+    }
     return l.x.abs() < hs.halfWidth + 0.25 &&
         l.z.abs() < hs.halfDepth + 0.25 &&
         l.h.abs() < 3;
@@ -242,4 +297,21 @@ class FolkBuilt {
         l.h > -2 &&
         l.h < hs.wallTop + 1;
   }
+}
+
+/// Del marco de una casa al de su aldea (los dos ortonormales, por
+/// columnas), con cuentas de 64 bits: a 12 500 u del centro del planeta las
+/// de 32 se corren milímetros.
+Float32List houseToTown(Matrix4 town, Matrix4 house) {
+  final t = town.storage, h = house.storage, out = Float32List(16);
+  for (var c = 0; c < 4; c++) {
+    final x = h[c * 4] - (c == 3 ? t[12] : 0),
+        y = h[c * 4 + 1] - (c == 3 ? t[13] : 0),
+        z = h[c * 4 + 2] - (c == 3 ? t[14] : 0);
+    for (var r = 0; r < 3; r++) {
+      out[c * 4 + r] = t[r * 4] * x + t[r * 4 + 1] * y + t[r * 4 + 2] * z;
+    }
+  }
+  out[15] = 1;
+  return out;
 }

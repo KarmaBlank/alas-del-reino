@@ -50,7 +50,7 @@ abstract final class PenRules {
 
   /// Los corrales de [base].
   static Iterable<PieceRecord> of(BuildState b, int base) =>
-      b.piecesOf(base).where((p) => p.def.use == PieceUse.pen);
+      b.pieces.withUse(base, PieceUse.pen);
 }
 
 /// Crianza como Minecraft (`granja.md` §7).

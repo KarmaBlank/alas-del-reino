@@ -122,18 +122,7 @@ class PooledGeometry extends UnskinnedGeometry {
           destinationOffsetInBytes: indexAt);
     }
     buffer.flush(offsetInBytes: 0, lengthInBytes: indexAt + indexBytes);
-    g.setVertices(
-        gpu.BufferView(buffer, offsetInBytes: 0, lengthInBytes: vertexBytes),
-        n);
-    g.setVertexLayout(VertexLayoutDescriptor(
-        buffers: [layout, instanceSlot]));
-    g.setDepthOnlyVertex(
-      _depthShader ??= baseShaderLibrary['UnskinnedDepthVertex']!,
-      positionStream: VertexBufferDescriptor(
-        strideInBytes: stride,
-        attributes: [layout.attributes.first],
-      ),
-    );
+    g._setPacked(vertexBytes, stride, layout);
     if (own != null) {
       g.setIndices(
           gpu.BufferView(buffer,
@@ -142,10 +131,28 @@ class PooledGeometry extends UnskinnedGeometry {
     } else {
       g.setIndices(sharedIndices!, sharedType);
     }
-    final center = (bounds.min + bounds.max) * 0.5;
-    g.setLocalBounds(
-        bounds, vm.Sphere.centerRadius(center, (bounds.max - center).length));
+    g._setBox(bounds);
     return g;
+  }
+
+  void _setPacked(int vertexBytes, int stride, VertexBufferDescriptor layout) {
+    setVertices(
+        gpu.BufferView(_buffer!, offsetInBytes: 0, lengthInBytes: vertexBytes),
+        vertexBytes ~/ stride);
+    setVertexLayout(VertexLayoutDescriptor(buffers: [layout, instanceSlot]));
+    setDepthOnlyVertex(
+      _depthShader ??= baseShaderLibrary['UnskinnedDepthVertex']!,
+      positionStream: VertexBufferDescriptor(
+        strideInBytes: stride,
+        attributes: [layout.attributes.first],
+      ),
+    );
+  }
+
+  void _setBox(vm.Aabb3 bounds) {
+    final center = (bounds.min + bounds.max) * 0.5;
+    setLocalBounds(
+        bounds, vm.Sphere.centerRadius(center, (bounds.max - center).length));
   }
 
   static gpu.Shader? _depthShader;
@@ -264,4 +271,43 @@ class PooledGeometry extends UnskinnedGeometry {
     final g = node?.mesh?.primitives.firstOrNull?.geometry;
     if (g is PooledGeometry) g.release();
   }
+}
+
+/// Una malla de vértices empacados que se escribe de a trozos, en varios
+/// cuadros (`rendimiento.md` §9.10): [add] cada trozo y [finish] al final.
+/// Hasta entonces nadie la dibuja.
+class PackedAssembly {
+  PackedAssembly(this._vertexBytes, {String site = 'pool'}) {
+    final (buffer, cap) = PooledGeometry.pool.acquire(_vertexBytes);
+    _geometry = PooledGeometry._(buffer, cap);
+    MemLog.upload(site, _vertexBytes ~/ 4, 0, vertexBytes: 4);
+  }
+
+  final int _vertexBytes;
+  late final PooledGeometry _geometry;
+  int _at = 0;
+
+  void add(Float32List vertices) {
+    _geometry._buffer!.overwrite(ByteData.sublistView(vertices),
+        destinationOffsetInBytes: _at);
+    _at += vertices.lengthInBytes;
+  }
+
+  PooledGeometry finish({
+    required int stride,
+    required VertexBufferDescriptor layout,
+    required gpu.BufferView indices,
+    required gpu.IndexType indexType,
+    required vm.Aabb3 bounds,
+  }) {
+    assert(_at == _vertexBytes);
+    _geometry._buffer!.flush(offsetInBytes: 0, lengthInBytes: _vertexBytes);
+    return _geometry
+      .._setPacked(_vertexBytes, stride, layout)
+      ..setIndices(indices, indexType)
+      .._setBox(bounds);
+  }
+
+  /// La deja a medias: su buffer vuelve al pool.
+  void cancel() => _geometry.release();
 }

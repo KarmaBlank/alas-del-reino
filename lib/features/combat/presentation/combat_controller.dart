@@ -275,6 +275,7 @@ class CombatController implements DuelHost {
 
   /// El empujón del escudo al hacer parry (1 → 0).
   double _shove = 0;
+  double _lastClock = 0;
   double _clock = 0, _hudAcc = 0, _netAcc = 0, _farAcc = 0;
   double _mountDodge = 0, _blockKick = 0;
 
@@ -2245,6 +2246,7 @@ class CombatController implements DuelHost {
 
   void _frame(double dt) {
     if (game.planetSeed == null) return;
+    _lastClock = _clock;
     _clock += dt;
     if (BowPhoto.on) _photoTick(dt);
     // Las fotos de flecha y hechizos (§18.32): en la pausa de cada
@@ -3526,7 +3528,7 @@ class CombatController implements DuelHost {
         r.climb = -Spells.slowFallSpeed;
       }
       game.fallScale = 0;
-      if (_clock % 0.15 < dt) {
+      if (_every(0.15)) {
         view.trail(r.position, vm.Vector3(1.4, 1.7, 2.0), size: 0.06);
       }
     }
@@ -4462,19 +4464,19 @@ class CombatController implements DuelHost {
         case WildTell.lowerHead:
           d.gesture = BodyGesture.eat;
           // Raspa el suelo: polvo a los pies.
-          if (_clock % 0.18 < 1 / 60) {
+          if (_every(0.18)) {
             view.burst(w.pos + up * 0.1, vm.Vector3(0.55, 0.42, 0.3));
           }
       }
     }
     // El brillo en la cabeza: crece y pulsa a 6 Hz (§18.6).
-    if (head != null && _clock % 0.05 < 1 / 60) {
+    if (head != null && _every(0.05)) {
       final pulse = 0.85 + 0.15 * math.sin(_clock * 2 * math.pi * 6);
       // Chico (§18.8): antes llegaba a 0,26 u y se amontonaba en nubes.
       view.trail(head, color * (0.6 + 0.5 * p), size: (0.05 + 0.08 * p) * pulse);
     }
     // Embestida y salto: destellos en el suelo hacia donde va a caer.
-    if (!w.technique && w.move.dash > 0 && _clock % 0.05 < 1 / 60) {
+    if (!w.technique && w.move.dash > 0 && _every(0.05)) {
       final to = w.aim - w.pos;
       to.sub(up * to.dot(up));
       final len = math.min(to.length, w.move.dash);
@@ -4488,6 +4490,11 @@ class CombatController implements DuelHost {
       }
     }
   }
+
+  /// Una vez cada [period] s, igual a 30 que a 144 FPS: si en este cuadro
+  /// el reloj cruzó un múltiplo.
+  bool _every(double period) =>
+      (_clock / period).floor() != (_lastClock / period).floor();
 
   static vm.Vector3 _moveColor(WildMoveKind k) => switch (k) {
     // Ámbar: el blanco casi puro se leía como nubes blancas (§18.8).

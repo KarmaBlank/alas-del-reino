@@ -10,6 +10,7 @@ import 'base_grid.dart';
 import 'blueprints.dart';
 import 'build_grid.dart';
 import 'build_support.dart';
+import 'piece_map.dart';
 import 'pieces.dart';
 import 'pillar_depth.dart';
 import 'plants.dart';
@@ -177,7 +178,7 @@ class BuildEffect {
 /// [apply] en el orden en que llegan. Dart puro.
 class BuildState {
   final Map<int, BuildBase> bases = {};
-  final Map<int, PieceRecord> pieces = {};
+  final PieceMap pieces = PieceMap();
   final Map<int, Inventory> chests = {};
 
   /// Nivel y tipo de cada cofre (`inventario.md` §6). Uno sin meta es
@@ -186,7 +187,12 @@ class BuildState {
   final Map<int, PotState> pots = {};
 
   /// Las puertas abiertas (`construccion.md` §7.3); las demás, cerradas.
-  final Set<int> openDoors = {};
+  late final Set<int> openDoors = DoorSet((id) {
+    final p = pieces[id];
+    if (p != null) _doorsRev = _doorRev[p.base] = ChangeStamp.next();
+  });
+  final Map<int, int> _doorRev = {};
+  int _doorsRev = 0;
 
   /// Andamios de planos proyectados (`construccion.md` §9.2).
   final Map<int, Scaffold> scaffolds = {};
@@ -197,8 +203,24 @@ class BuildState {
   int nextId = 1;
   int seq = 0;
 
-  /// Sube con cada cambio (la vista se rearma solo entonces).
+  /// Sube con cada cambio, también lo que entra o sale de un cofre (los
+  /// paneles se rearman entonces). Lo construido mira [layoutRev].
   int revision = 0;
+
+  int _basesRev = 0;
+
+  /// La marca del último cambio en lo construido: obras, piezas y puertas.
+  /// Un cofre que recibe algo no la mueve (`rendimiento.md` §10.12).
+  int get layoutRev =>
+      math.max(_basesRev, math.max(pieces.revision, _doorsRev));
+
+  /// La marca de lo que choca en [base]: sus piezas y sus puertas.
+  int solidRevOf(int base) =>
+      math.max(pieces.revOf(base), _doorRev[base] ?? 0);
+
+  /// Los cofres al lado de cada estación, con la marca de las piezas de su
+  /// obra (los arma `PostRules.chestsFor`).
+  final Map<int, (int, List<int>)> nearChests = {};
 
   static const undoKeep = 20;
   static const chestSlots = 24;
@@ -232,8 +254,7 @@ class BuildState {
 
   // ── Preguntas ──────────────────────────────────────────────────────
 
-  Iterable<PieceRecord> piecesOf(int base) =>
-      pieces.values.where((p) => p.base == base);
+  Iterable<PieceRecord> piecesOf(int base) => pieces.of(base);
 
   /// Las piezas de [base] que caen en la caja de (x0, z0) a (x1, z1) vista
   /// desde arriba, todos los niveles (la caja arrastrada,
@@ -248,27 +269,21 @@ class BuildState {
     };
   }
 
-  int countOf(int base) {
-    var n = 0;
-    for (final p in pieces.values) {
-      if (p.base == base) n++;
-    }
-    return n;
-  }
+  int countOf(int base) => pieces.countOf(base);
 
   /// Hasta dónde llega [base] desde su centro (u): su pieza más lejana
-  /// (0 sin piezas). Se guarda por [revision].
+  /// (0 sin piezas). Se guarda hasta que cambien sus piezas.
   double extentOf(int base) {
-    if (_extentRev != revision) {
-      _extent.clear();
-      _extentRev = revision;
-    }
-    return _extent[base] ??= piecesOf(base).fold<double>(
+    final rev = pieces.revOf(base);
+    final c = _extent[base];
+    if (c != null && c.$1 == rev) return c.$2;
+    final e = piecesOf(base).fold<double>(
         0, (m, p) => math.max(m, math.sqrt(p.x * p.x + p.z * p.z + p.h * p.h)));
+    _extent[base] = (rev, e);
+    return e;
   }
 
-  final Map<int, double> _extent = {};
-  int _extentRev = -1;
+  final Map<int, (int, double)> _extent = {};
 
   /// Lo que abarca [base] (u desde su centro): sus piezas y
   /// [BaseRules.reach] alrededor (`construccion_v3.md` §6). Para lo que
@@ -313,12 +328,11 @@ class BuildState {
   bool inside(Vector3 p) => baseAt(p) != null;
 
   bool hasUse(int base, PieceUse use) =>
-      piecesOf(base).any((p) => p.def.use == use);
+      pieces.withUse(base, use).isNotEmpty;
 
   /// Los cofres de [base], del más viejo al más nuevo.
   List<(int, Inventory)> chestsOf(int base) => [
-        for (final p in piecesOf(base).toList()
-          ..sort((a, b) => a.id.compareTo(b.id)))
+        for (final p in pieces.withUse(base, PieceUse.chest))
           if (chests[p.id] case final c?) (p.id, c),
       ];
 
@@ -327,10 +341,8 @@ class BuildState {
 
   /// Los cofres de [base] para apilar (`inventario.md` §7).
   List<PlacedChest> placedChestsOf(int base) => [
-        for (final p in piecesOf(base).toList()
-          ..sort((a, b) => a.id.compareTo(b.id)))
-          if (p.def.use == PieceUse.chest)
-            (id: p.id, x: p.x, z: p.z, h: p.h, yaw: p.yaw),
+        for (final p in pieces.withUse(base, PieceUse.chest))
+          (id: p.id, x: p.x, z: p.z, h: p.h, yaw: p.yaw),
       ];
 
   /// Dónde queda un cofre puesto en (x, z) de [base]: sobre la columna
@@ -368,10 +380,11 @@ class BuildState {
     final g = supportGround?.call(base);
     if (g == null) return null;
     final c = _support[base];
-    if (c != null && c.$1 == revision) return c.$2;
+    final rev = pieces.revOf(base);
+    if (c != null && c.$1 == rev) return c.$2;
     if (c == null) {
       final s = BuildSupport(piecesOf(base), g);
-      _support[base] = (revision, s);
+      _support[base] = (rev, s);
       return s;
     }
     // Al día con lo que cambió, sin recalcular todo (§4).
@@ -383,7 +396,7 @@ class BuildState {
     for (final p in now.values) {
       s.add(p);
     }
-    _support[base] = (revision, s);
+    _support[base] = (rev, s);
     return s;
   }
 
@@ -500,7 +513,13 @@ class BuildState {
     var p = place;
     for (var k = 0; k < 2; k++) {
       final slot = p.slot;
-      if (slot == null || !piecesOf(base).any((q) => q.slot == slot)) break;
+      if (slot == null) break;
+      // A mano, la viga que mira una pared sigue yendo encima de ella,
+      // aunque su lugar sea otro.
+      final wall = BuildGrid.isBeam(def)
+          ? slot.substring(0, slot.length - 2)
+          : null;
+      if (!piecesOf(base).any((q) => q.slot == slot || q.slot == wall)) break;
       if (def.snap == Snap.edge ||
           def.walk == WalkShape.block ||
           def.walk == WalkShape.halfBlock) {
@@ -695,6 +714,7 @@ class BuildState {
             campfire: (c['f'] as num?)?.toInt(),
             carrier: c['lomo'] as String?,
             east: c['e'] == null ? null : _v(c['e']));
+        _basesRev = ChangeStamp.next();
         _bump(id);
         gain(c['o']);
       case 'construida':
@@ -757,11 +777,9 @@ class BuildState {
       case 'borrada':
         final id = _int(c['b']);
         bases.remove(id);
+        _basesRev = ChangeStamp.next();
         scaffolds.removeWhere((_, sc) => sc.base == id);
-        final gone = [
-          for (final p in pieces.values)
-            if (p.base == id) p.id,
-        ];
+        final gone = [for (final p in piecesOf(id)) p.id];
         for (final g in gone) {
           pieces.remove(g);
           chests.remove(g);
@@ -986,6 +1004,7 @@ class BuildState {
     final blocksBack = _int(json['v']) < 3;
     final m = migrate(json);
     bases.clear();
+    _basesRev = ChangeStamp.next();
     pieces.clear();
     chests.clear();
     chestMeta.clear();

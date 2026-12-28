@@ -3,10 +3,13 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/scheduler.dart';
+import 'package:flutter_scene/scene.dart'
+    show AntiAliasingMode, InstanceRange, Occlusion, SceneDepthReuse;
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../flight/domain/flight_state.dart';
 import '../../player/domain/traveler_body.dart';
+import '../../trailer/presentation/trailer_capture.dart';
 import '../../weather/domain/rain_shelter.dart';
 import '../../weather/presentation/shelter_uniforms.dart';
 import '../../world/presentation/world_game.dart';
@@ -46,7 +49,27 @@ class PuebloPhoto {
   /// en 3.ª persona; de día.
   static final _rain = Platform.environment['ALAS_FOTO_LLUVIA'] == '1';
 
-  static List<String> get _shots => _rain ? _rainShots : _townShots;
+  static List<String> get _shots => _rain
+      ? _rainShots
+      : _grand
+      ? _grandShots
+      : _townShots;
+
+  /// `ALAS_FOTO_CASAS=1` (§17.6): las casas con carácter de un pueblo, por
+  /// fuera y por dentro.
+  static final _grand = Platform.environment['ALAS_FOTO_CASAS'] == '1';
+  static const _grandShots = [
+    'pueblo_lejos',
+    'plaza',
+    'fuera_posada',
+    'dentro_posada',
+    'fuera_herreria',
+    'dentro_herreria',
+    'fuera_casa_sabio',
+    'dentro_casa_sabio',
+    'fuera_casa_granja',
+    'dentro_casa_granja',
+  ];
 
   static const _rainShots = [
     'lluvia_aire_libre',
@@ -91,6 +114,7 @@ class PuebloPhoto {
         if (t < 16) return;
         _next();
       default:
+        if (_ab) return _compare();
         final shot = _step - 2;
         if (shot >= _shots.length) return _finish();
         final name = _shots[shot];
@@ -105,6 +129,110 @@ class PuebloPhoto {
         if (t > wait) _say(name);
         if (t > wait + 1.6) _next();
     }
+  }
+
+  // ── `ALAS_ALDEA_AB=1` (`rendimiento.md` §10.8) ──────────────────────
+  // La cámara quieta a varias distancias de la plaza; por cuadros se
+  // alternan los modos (nada, sin niveles en cero, además la aldea junta)
+  // y se saca la misma vista con cada uno. Las guarda en la
+  // misma carpeta.
+  // Con `ALAS_ALDEA_AB=tapado` (§10.11), a la altura de los ojos, alrededor
+  // de la aldea, con y sin lo que tapa el terreno.
+  static final _abWhat = Platform.environment['ALAS_ALDEA_AB'];
+  static final _ab = _abWhat == '1' || _hiding;
+  static final _hiding = _abWhat == 'tapado' || _once;
+
+  /// `una` (§10.10): los mismos lugares, con la profundidad del color.
+  static final _once = _abWhat == 'una';
+  static final _abAt = _hiding
+      ? const [60.0, 100.0, 150.0, 210.0, 280.0, 360.0, 470.0, 600.0]
+      : const [12.0, 46.0, 110.0, 180.0, 300.0];
+  static final _modes = _once
+      ? const ['hoy', 'fxaa', 'una']
+      : _hiding
+      ? const ['todo', 'tapado', 'tapado']
+      : const ['nada', 'niveles', 'junta'];
+  int _abFrame = 0;
+  final Set<int> _abSaid = {};
+  final List<List<double>> _abMs = [[], [], []], _abDraws = [[], [], []];
+
+  void _mode(int k) {
+    if (_once) {
+      game.scene.antiAliasingMode =
+          k > 0 ? AntiAliasingMode.fxaa : AntiAliasingMode.auto;
+      SceneDepthReuse.enabled = k > 1;
+      if (_abSaid.add(k)) {
+        _log('${_modes[k]}: bordes ${game.scene.effectiveAntiAliasingMode.name}');
+      }
+      return;
+    }
+    if (_hiding) {
+      Occlusion.enabled = k > 0;
+      return;
+    }
+    InstanceRange.enabled = k > 0;
+    FolkTowns.joinFar = k > 1;
+  }
+
+  void _compare() {
+    final k = _step - 2;
+    if (k >= _abAt.length) {
+      if (!TrailerCapture.idle) return;
+      _mode(2);
+      return _finish();
+    }
+    if (_abFrame == 0) {
+      final v = _village!;
+      final (e1, e2) = v.basis;
+      final up = v.direction;
+      final center = up * (game.config!.radius + v.ground);
+      _eye = center +
+          (e1 * 0.8 + e2 * 0.6).normalized() * _abAt[k] +
+          up * (4 + _abAt[k] * 0.3);
+      _look = center + up * 1.5;
+      if (_hiding) {
+        final t = k * 0.8;
+        final d = ((e1 * math.cos(t) + e2 * math.sin(t)) * _abAt[k] + center)
+          ..normalize();
+        _eye = d * (game.flightWorld.floorRadius(d) + 1.2);
+        _standAt(_eye! - (_look! - _eye!).normalized() * 3);
+      }
+    }
+    final f = _abFrame++ - 200;
+    if (f < 0) return;
+    // De a 20 cuadros por modo; los 4 primeros no cuentan.
+    if (f < 600) {
+      final turn = (f ~/ 20) % 3;
+      if (f % 20 == 0) _mode(turn);
+      if (f % 20 >= 4) {
+        _abMs[turn].add(game.lastLaps['render'] ?? 0);
+        _abDraws[turn].add(game.lastLaps['#draws'] ?? 0);
+      }
+      return;
+    }
+    // Las fotos: sin nada, juntas y sin nada otra vez (lo que cambia solo).
+    final g = f - 600;
+    final shot = g ~/ 6;
+    if (shot < 4) {
+      const order = [0, 2, 1, 0];
+      if (g % 6 == 0) _mode(order[shot]);
+      if (g % 6 == 4) {
+        TrailerCapture.grab(
+            name: '${_abAt[k].round()}_$shot${_modes[order[shot]]}');
+      }
+      return;
+    }
+    double mid(List<double> v) => ([...v]..sort())[v.length ~/ 2];
+    _log('${_abAt[k].round()} u · ${[
+      for (var m = 0; m < 3; m++)
+        '${_modes[m]} ${mid(_abMs[m]).toStringAsFixed(2)} ms '
+            '${mid(_abDraws[m]).round()} dibujos',
+    ].join(' · ')}');
+    for (final l in [..._abMs, ..._abDraws]) {
+      l.clear();
+    }
+    _abFrame = 0;
+    _next();
   }
 
   void _next() {
@@ -137,6 +265,12 @@ class PuebloPhoto {
             v.plans.where((p) => p.house != null).length >= 4)
           (math.acos(v.direction.dot(me).clamp(-1.0, 1.0)) * r, v),
     ]..sort((a, b) => a.$1.compareTo(b.$1));
+    if (_grand) {
+      int kinds(Village v) =>
+          {for (final p in v.plans) ?p.house?.grand}.length;
+      final most = near.fold(0, (n, e) => math.max(n, kinds(e.$2)));
+      near.removeWhere((e) => kinds(e.$2) < most);
+    }
     final pool = near.take(8).toList()
       ..sort((a, b) => rank(a.$2).compareTo(rank(b.$2)));
     if (pool.isEmpty) {
@@ -190,6 +324,9 @@ class PuebloPhoto {
     final f = plan.frame(v, r);
     final hs = plan.house!;
     vm.Vector3 world(double x, double z, double h) => f.toWorld(x, z, h);
+    if (name.startsWith('fuera_') || name.startsWith('dentro_')) {
+      return _grandShot(name, v, r);
+    }
     switch (name) {
       case 'lluvia_aire_libre':
         // Afuera, frente a la casa (la lluvia al aire, para comparar).
@@ -285,6 +422,29 @@ class PuebloPhoto {
     }
   }
 
+  void _grandShot(String name, Village v, double r) {
+    final cut = name.indexOf('_');
+    final id = name.substring(cut + 1);
+    final plan = v.plans.where((p) => p.house?.grand == id).firstOrNull;
+    if (plan == null) {
+      _log('$name: este pueblo no tiene');
+      return;
+    }
+    FolkTowns.doorTime = 0.45;
+    final f = plan.frame(v, r), hs = plan.house!;
+    final t = hs.threshold, o = hs.outside;
+    if (name.startsWith('fuera')) {
+      _standAt(f.toWorld(o.x, o.z - 0.8, o.h));
+      final d = hs.halfDepth + 2.7;
+      _eye = f.toWorld(-hs.halfWidth * 0.75, -d, 1.9);
+      _look = f.toWorld(0, 0, hs.wallTop * 0.42);
+    } else {
+      _standAt(f.toWorld(t.x, t.z + 0.35, 0));
+      _eye = f.toWorld(t.x, t.z + 0.65, 0.45);
+      _look = f.toWorld(hs.bed.x, hs.bed.z, 0.32);
+    }
+  }
+
   void _standAt(vm.Vector3 p) {
     final d = p.normalized();
     final floor = math.max(p.length, game.flightWorld.floorRadius(d));
@@ -306,6 +466,7 @@ class PuebloPhoto {
         '${ShelterUniforms.takeCost()}${_rainLine()}');
     _ms.clear();
     _fps.clear();
+    if (_grand) TrailerCapture.grab(name: name);
     _write('estado.txt', name);
   }
 

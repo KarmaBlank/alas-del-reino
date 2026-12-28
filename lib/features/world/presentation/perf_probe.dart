@@ -26,6 +26,8 @@ import '../../resources/domain/resource_nodes.dart';
 import '../../scenery/presentation/scenery_renderer.dart';
 import '../../inventory/domain/inventory.dart';
 import '../../inventory/domain/item_catalog.dart';
+import 'branch_cost.dart';
+import 'node_census.dart';
 import 'world_game.dart';
 
 /// `--prueba-rendimiento <carpeta> [--minutos N]` (`rendimiento.md` §9.3):
@@ -51,9 +53,72 @@ abstract final class PerfProbe {
   /// Segundos de cada fase.
   static const phaseSec = 40.0;
 
-  static const _phases = ['quieto', 'caminar', 'hacha', 'pico', 'martillo'];
+  static final _phases = [
+    // `ALAS_FASE=caminar`: solo esa, para un A/B corto.
+    if (Platform.environment['ALAS_FASE'] case final only?)
+      only
+    else ...['quieto', 'caminar', 'hacha', 'pico', 'martillo'],
+  ];
 
   static final StringBuffer _log = StringBuffer();
+
+  // ── CPU por fase (`rendimiento.md` §10, etapa 0) ────────────────────
+  static final Map<String, List<List<double>>> _phaseMs = {};
+
+  /// Tick, render y dibujos de un cuadro, a la fase en curso. Los primeros
+  /// 5 s de cada fase no cuentan (el cambio de herramienta y de sitio).
+  static void _phaseSample(Map<String, double> l, double dt, double hour) {
+    if (_t < 60 || _t % phaseSec < 5) return;
+    final t = l['tick'], r = l['render'];
+    if (t == null || r == null) return;
+    final night = hour < 6 || hour > 19;
+    final v = _phaseMs[
+            '${night ? 'noche' : 'día'} ${_phases[_phase % _phases.length]}'] ??=
+        [[], [], [], []];
+    v[0].add(t);
+    v[1].add(r);
+    v[2].add(l['#draws'] ?? 0);
+    v[3].add(dt * 1000);
+  }
+
+  static double _branchClock = 0;
+
+  static void _writePhases() {
+    if (BranchCost.instance?.toJson() case final cost?) {
+      File('$dir${_sep}ramas.json').writeAsStringSync('$cost');
+    }
+    final out = StringBuffer(
+        'fase;cuadros;tick_m;tick95;render_m;render95;suma95;draws;hueco95\n');
+    double mean(List<double> v) => v.reduce((a, b) => a + b) / v.length;
+    double p95(List<double> v) =>
+        ([...v]..sort())[(v.length * 0.95).floor().clamp(0, v.length - 1)];
+    for (final e in _phaseMs.entries) {
+      final [t, r, d, g] = e.value;
+      final sum = [for (var i = 0; i < t.length; i++) t[i] + r[i]];
+      out.writeln([
+        e.key,
+        t.length,
+        for (final x in [mean(t), p95(t), mean(r), p95(r), p95(sum), mean(d), p95(g)])
+          x.toStringAsFixed(2),
+      ].join(';'));
+    }
+    File('$dir${_sep}fases.csv').writeAsStringSync('$out');
+  }
+
+  static void _nodesLine(WorldGame game) {
+    final c = NodeCensus()..step(game.scene);
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      final n = c.step(game.scene);
+      if (n == null) return;
+      final rows = n.entries.toList()
+        ..sort((a, b) =>
+            (b.value['nodos'] ?? 0).compareTo(a.value['nodos'] ?? 0));
+      File('$dir${_sep}nodos.txt').writeAsStringSync(
+          'fase=${_phases[math.max(0, _phase) % _phases.length]} '
+          '${rows.map((e) => '${e.key}:${e.value}').join(' ')}\n',
+          mode: FileMode.append);
+    });
+  }
   static String get _sep => Platform.pathSeparator;
 
   static void _line(String s) {
@@ -249,6 +314,11 @@ abstract final class PerfProbe {
         () => gameFrames == 0 ? 0 : (gameSum / gameFrames * 10).round());
     game.scriptInput = (dt) {
       final l = game.lastLaps;
+      _phaseSample(l, dt, game.hour.value);
+      // `ALAS_RAMAS` a pie: lo que cuesta cada rama (§10.8).
+      _branchClock += dt;
+      BranchCost.instance?.frame(
+          game.scene, _branchClock, l['render'] ?? 0, l['#draws'] ?? 0);
       if (l['tick'] case final t?) {
         gameSum += t + (l['render'] ?? 0);
         gameFrames++;
@@ -385,6 +455,7 @@ abstract final class PerfProbe {
       final mb = MemLog.privateBytes() >> 20;
       windows.add((fps, mb));
       if (_breakdownOn) unawaited(_captureBreakdown(game, watch));
+      _nodesLine(game);
       // Qué se dibuja, por rama de la escena: mallas, en la vista, con
       // sombra e instancias (para el culling, §9.7).
       try {
@@ -414,6 +485,7 @@ abstract final class PerfProbe {
     }
     SchedulerBinding.instance.removeTimingsCallback(onTimings);
     game.scriptInput = null;
+    _writePhases();
 
     // El veredicto: sin el primer minuto (se acomoda).
     final rest = windows.skip(2).toList();

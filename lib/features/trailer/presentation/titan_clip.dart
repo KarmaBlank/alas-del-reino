@@ -7,6 +7,7 @@ import '../../building/domain/build_materials.dart';
 import '../../building/domain/pieces.dart';
 import '../../building/presentation/building_controller.dart';
 import '../../camp/presentation/camp_controller.dart';
+import '../../camp/presentation/camp_view.dart';
 import '../../colossi/domain/colossus_collider.dart';
 import '../../colossi/domain/colossus_kinds.dart';
 import '../../colossi/domain/colossus_pathfinder.dart';
@@ -22,6 +23,7 @@ import '../../interaction/presentation/target_outline.dart';
 import '../../inventory/domain/item_catalog.dart';
 import '../../mount/domain/ride.dart';
 import '../../inventory/domain/inventory.dart';
+import '../../player/presentation/hand_view.dart';
 import '../../planet/domain/biome.dart';
 import '../../planet/domain/world_atlas.dart';
 import '../../resources/data/scenery_tree_source.dart';
@@ -30,6 +32,7 @@ import '../../scenery/data/scenery_placement.dart' show canopyCover;
 import '../../scenery/presentation/scenery_renderer.dart';
 import '../../sky/domain/day_cycle.dart';
 import '../../villages/presentation/village_controller.dart';
+import '../../weather/presentation/weather_rig.dart';
 import '../../wildlife/domain/game_animals.dart';
 import '../../wildlife/presentation/fauna_photo.dart';
 import '../../wildlife/presentation/wild_controller.dart';
@@ -103,7 +106,19 @@ class TitanClip {
   static bool get _tall => TrailerCapture.vertical;
   List<String> get _list => wanted.isEmpty ? all.keys.toList() : wanted;
   String get name => _list[_index];
-  double get seconds => all[name]!;
+  double get seconds => (_tall ? _tallSeconds[name] : null) ?? all[name]!;
+
+  /// En vertical, con un segundo de más a cada lado de lo que se usa.
+  static const _tallSeconds = {
+    'mirar': 8.0,
+    'vuelo': 8.0,
+    'casa': 7.0,
+    'aldea': 8.5,
+    'mar': 7.5,
+    'cielo': 6.0,
+    'amanecer': 8.0,
+    'cierre': 9.0,
+  };
   FlightState get _r => game.localState.rider;
   double get _sea => game.flightWorld.seaRadius;
 
@@ -189,7 +204,17 @@ class TitanClip {
         ..firstPersonView = false;
       camp.hideHands = () => true;
       TargetOutline.hidden = true;
+      HandView.shotShift = !_tall
+          ? 0
+          : name == 'tala'
+          ? 0.5
+          : 0.4;
       game.weather?.force(0, game.worldTime - 60);
+      // El amanecer aclara parejo: sin luciérnagas (su luz late sobre el
+      // pasto pegado a la cámara) y sin nubes (con las horas corriendo en
+      // 8 s, sus sombras lo barrerían).
+      CampView.noFlies = name == 'amanecer';
+      WeatherRig.photoCoverage = name == 'amanecer' ? 0 : null;
     }
     final flies = const {
       'cabeza',
@@ -218,7 +243,9 @@ class TitanClip {
             _cycle.secondsForLocalHour(up, game.worldTime, 6),
           ),
         );
-        final d = _tall ? [660.0, 800.0] : [400.0, 480.0, 560.0];
+        final d = _tall
+            ? [600.0, 660.0, 720.0]
+            : [400.0, 480.0, 560.0];
         final turn = [for (var a = 0.0; a < 6.2; a += 0.35) a];
         if (!_groundSpot(d, turn, dawn, clearAt: _hourAt(up, -15, 2, 9))) {
           return false;
@@ -343,7 +370,7 @@ class TitanClip {
             _to = _flat(up, to);
           }
         }
-        _spot = c + fwd * (_tall ? 80.0 : 0.0) - _to * (_tall ? 880.0 : 620.0);
+        _spot = c + fwd * (_tall ? 235.0 : 0.0) - _to * (_tall ? 760.0 : 620.0);
         _hour(_h0);
       default:
         if (!_setupNew()) return false;
@@ -451,7 +478,7 @@ class TitanClip {
         final titan = _titan!.center;
         final high = math.max(
           _ground(up) + (_tall ? 55 : 32),
-          titan.length + _kind!.height * (_tall ? 0.35 : 0.08),
+          titan.length + _kind!.height * (_tall ? 0.2 : 0.08),
         );
         // En horizontal, más bajo (desde arriba, la explanada del lomo se
         // veía como un corte) y con el ave cruzando en una curva.
@@ -462,10 +489,10 @@ class TitanClip {
         final to = _flat(up, _to + up.cross(_flat(up, _to)) * sweep);
         _fly(at, to, dt, t);
         final ahead = _flat(up, _to), side = up.cross(ahead)..normalize();
-        final eye = at - ahead * (_tall ? 13 : 9) + up * 2.2 + side * 1.2;
+        final eye = at - ahead * (_tall ? 13 : 9) + up * (_tall ? 3.4 : 2.2) + side * 1.2;
         game.followOverride(
           eye,
-          (ahead + up * (_tall ? -0.10 : 0.06))..normalize(),
+          (ahead + up * (_tall ? 0.03 : 0.06))..normalize(),
           1,
         );
       default:
@@ -480,7 +507,7 @@ class TitanClip {
     _hold(_spot, _to);
     final up = _spot.normalized();
     // En vertical no cabe entero: del hombro a la cabeza.
-    final ahead = _tall && name == 'suelo' ? 165.0 : 0.0;
+    final ahead = !_tall ? 0.0 : name == 'suelo' ? 165.0 : 30.0;
     final c = _titan!.center + _titan!.forward * ahead;
     final to = _flat(up, c - _spot);
     final side = to.cross(up)..normalize();
@@ -734,7 +761,7 @@ class TitanClip {
           ].reduce((a, b) => a + b);
           final grass = switch (world.sampler.sample(up.x, up.y, up.z).biome) {
             Biome.meadow || Biome.dryGrass || Biome.forest => 0,
-            _ => 3,
+            _ => _tall ? 15 : 3,
           };
           final near = marks.any(
             (l) =>
@@ -753,7 +780,14 @@ class TitanClip {
               (clearAt == null
                   ? 0
                   : 5 * _cloudy(s, clearAt) + 2 * _cloudy(s, clearAt + 1)) +
-              (toward == null ? 0 : 6 * (1 - to.dot(toward)));
+              (toward == null ? 0 : _tall
+                  // Nunca hacia la luna (opuesta al alba): su halo lo cruzaba.
+                  ? 12 * math.max(0, -to.dot(toward))
+                  : 6 * (1 - to.dot(toward))) +
+              (!_tall
+                  ? 0
+                  : 2 * cover +
+                        (name == 'amanecer' ? 2.5 * (1 - math.cos(a)) : 0));
           if (score < best) {
             best = score;
             _spot = s;

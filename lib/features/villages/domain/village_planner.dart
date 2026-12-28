@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:vector_math/vector_math.dart';
 
 import '../../building/domain/base_grid.dart';
+import '../../building/domain/blueprints.dart';
 import '../../creatures/domain/creature_family.dart';
 import '../../planet/domain/planet_config.dart';
 import '../../planet/domain/terrain_sampler.dart';
@@ -1296,8 +1297,11 @@ class VillagePlanner {
     // generador, para no correr lo que sigue.
     final extras = <FolkPlan>[];
     final extra = math.Random(seed * 6131 + id * 271 + 5);
-    bool inBuilding(double u, double v, double m) {
-      for (final b in buildings) {
+    /// El edificio que tapa (u, v) con [m] de margen, o null.
+    Building? buildingAt(double u, double v, double m,
+        {Set<Building>? skip, List<Building>? among}) {
+      for (final b in among ?? buildings) {
+        if (skip != null && skip.contains(b)) continue;
         // Una casa de piezas: su huella y la escalera delante de la puerta.
         if (planOf[b] case final p?) {
           final hs = p.house!;
@@ -1305,12 +1309,12 @@ class VillagePlanner {
           final sn = math.sin(p.yaw), cs = math.cos(p.yaw);
           final x = du * sn - dv * cs, z = -du * cs - dv * sn;
           if (x.abs() < hs.halfWidth + m && z.abs() < hs.halfDepth + m) {
-            return true;
+            return b;
           }
           if ((x - hs.threshold.x).abs() < cell / 2 + m &&
               z < 0 &&
               z > hs.outside.z - m) {
-            return true;
+            return b;
           }
           continue;
         }
@@ -1320,11 +1324,14 @@ class VillagePlanner {
         if (a > -b.depth / 2 - m &&
             a < b.depth / 2 + m &&
             c.abs() < b.width / 2 + m) {
-          return true;
+          return b;
         }
       }
-      return false;
+      return null;
     }
+
+    bool inBuilding(double u, double v, double m) =>
+        buildingAt(u, v, m) != null;
 
     bool onStreet(double u, double v, double m) {
       final r = streetW / 2 + m;
@@ -1335,6 +1342,143 @@ class VillagePlanner {
         }
       }
       return false;
+    }
+
+    // ── Casas con carácter (§17.4): ocupan el lugar de una casa común (y
+    // de la que quede debajo), con su frente en la misma línea.
+    final taste = math.Random(seed * 8053 + id * 389 + 11);
+    bool grandAt(Building old, String gid) {
+      const c = FolkHouses.c;
+      final bp = FolkHouses.grandPlan(gid);
+      final w = bp.width * c, d = bp.depth * c;
+      final cy = math.cos(old.yaw), sy = math.sin(old.yaw);
+      (double, Set<Building>, double, double, double)? best;
+      final span = math.sqrt(w * w + d * d) / 2 + 1.5;
+      final near = [
+        for (final b in buildings)
+          if (math.sqrt((b.u - old.u) * (b.u - old.u) +
+                  (b.v - old.v) * (b.v - old.v)) <
+              span + 4 * c + d / 2 + math.sqrt(b.width * b.width + b.depth * b.depth))
+            b,
+      ];
+      final road = <(double, double)>[
+        for (final line in streets)
+          for (var i = 0; i + 1 < line.length; i += 3)
+            if ((line[i] - old.u).abs() < span + 4 * c + d &&
+                (line[i + 1] - old.v).abs() < span + 4 * c + d)
+              (line[i], line[i + 1]),
+      ];
+      final half2 = streetW * streetW / 4;
+      for (var t = 0; t < 9; t++) {
+        // Corrida a lo largo del frente: 0, 1, −1, 2, −2… celdas.
+        final slide = (t.isOdd ? 1 : -1) * ((t + 1) ~/ 2) * c;
+        final back = old.depth / 2 - d / 2;
+        final cu = old.u + cy * back - sy * slide;
+        final cv = old.v + sy * back + cy * slide;
+        final gone = <Building>{old};
+        var ok = true;
+        // Primero lo barato de descartar: agua o demasiado desnivel.
+        var lo = double.infinity, hi = -double.infinity;
+        for (final a in const [-0.5, 0.0, 0.5]) {
+          for (final s in const [-0.5, 0.0, 0.5]) {
+            final p = at(cu + cy * a * d - sy * s * w, cv + sy * a * d + cy * s * w);
+            if (wet(p)) ok = false;
+            final g = ground(p);
+            lo = math.min(lo, g);
+            hi = math.max(hi, g);
+          }
+        }
+        if (!ok || hi - lo > PlanSeat.tallFooting) continue;
+        // La huella con un paso alrededor; adelante, además, la entrada.
+        for (var a = -d / 2 - 0.4; ok && a <= d / 2 + 1.0; a += 0.35) {
+          for (var s = -w / 2 - 0.4; ok && s <= w / 2 + 0.4; s += 0.35) {
+            final pu = cu + cy * a - sy * s, pv = cv + sy * a + cy * s;
+            final inside = a <= d / 2;
+            if (inside &&
+                (pu * pu + pv * pv < (plazaR + 0.3) * (plazaR + 0.3) ||
+                    road.any((q) =>
+                        (pu - q.$1) * (pu - q.$1) + (pv - q.$2) * (pv - q.$2) <
+                        half2))) {
+              ok = false;
+            } else if (buildingAt(pu, pv, 0.1, skip: gone, among: near) case final b?) {
+              final plain =
+                  b.kind == BuildingKind.house && planOf[b]?.house?.grand == null;
+              if (plain && gone.length < 3) {
+                gone.add(b);
+              } else {
+                ok = false;
+              }
+            }
+          }
+        }
+        if (!ok) continue;
+        final cost = gone.length + 0.01 * t;
+        if (best == null || cost < best.$1) best = (cost, gone, cu, cv, lo);
+        if (gone.length == 1) break;
+      }
+      if (best == null) return false;
+      final (_, gone, cu, cv, lo) = best;
+      // Que siga habiendo casas comunes: la aldea no se vacía.
+      final plainLeft = buildings
+          .where((b) => b.kind == BuildingKind.house && !gone.contains(b))
+          .length;
+      if (plainLeft < (hamlet ? 2 : 4)) return false;
+      final plan = FolkHouses.grand(
+          id: gid, u: cu, v: cv, yaw: old.yaw, heightAt: h);
+      if (plan == null) return false;
+      final top = plan.house!.wallTop;
+      final b = Building(
+        kind: old.kind,
+        u: cu,
+        v: cv,
+        yaw: old.yaw,
+        width: w,
+        depth: d,
+        // El humo sale de «alto + 0,35 del fondo»: la boca de la chimenea.
+        height: top - d * 0.35,
+        base: lo - 0.4 * k,
+        floor: plan.h0,
+        windows: old.windows,
+        color: old.color,
+        door: plan.h0,
+      );
+      circles.removeWhere((q) => gone.any((g) => g.u == q.$1 && g.v == q.$2));
+      for (var a = -d / 2 + c; a < d / 2; a += 2 * c) {
+        for (var s = -w / 2 + c; s < w / 2; s += 2 * c) {
+          circles.add((cu + cy * a - sy * s, cv + sy * a + cy * s, c * 1.4));
+        }
+      }
+      buildings[buildings.indexOf(old)] = b;
+      buildings.removeWhere(gone.contains);
+      planOf[b] = plan;
+      return true;
+    }
+
+    if (!ruin) {
+      // Las de la plaza, en la casa común más cercana al centro donde
+      // entren; la granja, en la más lejana. La del sabio, en su lugar.
+      void settle(String gid, {bool far = false}) {
+        final spots = [
+          for (final b in buildings)
+            if (b.kind == BuildingKind.house && planOf[b]?.house?.grand == null)
+              b,
+        ]..sort((a, b) => (far ? -1 : 1) *
+            (a.u * a.u + a.v * a.v).compareTo(b.u * b.u + b.v * b.v));
+        for (final b in spots.take(8)) {
+          if (grandAt(b, gid)) return;
+        }
+      }
+
+      if (hamlet) {
+        if (taste.nextDouble() < 0.6) settle(FolkHouses.farm, far: true);
+      } else {
+        final wise =
+            buildings.where((b) => b.kind == BuildingKind.sage).firstOrNull;
+        if (wise != null) grandAt(wise, FolkHouses.sage);
+        settle(FolkHouses.inn);
+        settle(FolkHouses.forge);
+        settle(FolkHouses.farm, far: true);
+      }
     }
 
     if (hamlet || town || metro) {
@@ -1435,6 +1579,9 @@ class VillagePlanner {
     final people = <Villager>[];
     Vector3 point(double u, double v) => Vector3(u, v, h(u, v));
     Vector3 door(Building b) {
+      if (planOf[b] case final p? when p.house != null) {
+        return p.villagePoint(p.house!.outside);
+      }
       final off = b.kind == BuildingKind.stadium
           ? 3.3 * k
           : b.depth / 2 + 0.18 * k;
@@ -1469,6 +1616,7 @@ class VillagePlanner {
       }
       final thr = plan.villagePoint(hs.threshold);
       final out = plan.villagePoint(hs.outside);
+      final way = [for (final p in hs.approach) plan.villagePoint(p)];
       Float32List join(List<Vector3> head, Float32List mid, List<Vector3> tail) {
         final r = Float32List((head.length + tail.length) * 3 + mid.length);
         var o = 0;
@@ -1488,9 +1636,9 @@ class VillagePlanner {
       }
 
       return [
-        join([home, thr], leg(out, work), const []),
+        join([home, thr, ...way], leg(out, work), const []),
         leg(work, plaza),
-        join(const [], leg(plaza, out), [thr, home]),
+        join(const [], leg(plaza, out), [...way.reversed, thr, home]),
       ];
     }
 

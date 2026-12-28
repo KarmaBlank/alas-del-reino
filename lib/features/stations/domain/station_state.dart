@@ -103,7 +103,25 @@ abstract final class PostRules {
   /// del más viejo al más nuevo (lo de antes).
   static List<(int, Inventory)> chestsFor(BuildState build, int id) {
     final p = build.pieces[id];
-    if (p == null) return const [];
+    if (p == null) {
+      build.nearChests.remove(id);
+      return const [];
+    }
+    // Cuáles son solo cambia si cambian las piezas de la obra.
+    final rev = build.pieces.revOf(p.base);
+    if (build.nearChests[id] case (final r, final ids)? when r == rev) {
+      return [
+        for (final cid in ids)
+          if (build.chests[cid] case final c?) (cid, c),
+      ];
+    }
+    final out = _chestsFor(build, p, id);
+    build.nearChests[id] = (rev, [for (final (cid, _) in out) cid]);
+    return out;
+  }
+
+  static List<(int, Inventory)> _chestsFor(
+      BuildState build, PieceRecord p, int id) {
     final all = build.chestsOf(p.base);
     final at = StationState.positionOf(build, id);
     if (at == null) return all;
@@ -201,6 +219,16 @@ class StationUnit {
   }
 }
 
+/// Lo que una estación dormida miró: su cola, su calor, las piezas de la
+/// obra y cada cofre de al lado con su número.
+class _Asleep {
+  const _Asleep(this.queue, this.heat, this.pieces, this.chests);
+
+  final int queue, pieces;
+  final double heat;
+  final List<(int, Inventory, int)> chests;
+}
+
 /// La cola de una estación (la pieza [id] de la obra).
 class StationQueue {
   StationQueue(this.id);
@@ -230,6 +258,44 @@ class StationQueue {
   /// Las criaturas de fuego que atienden un horno: su llama calienta
   /// (§4.1). No se guarda: lo manda quien atiende, como [workers].
   final Set<String> flames = {};
+
+  /// Sube con cada cambio de esta cola.
+  int revision = 0;
+
+  /// Lo que miró la última vez que no pudo empezar nada; null: despierta.
+  _Asleep? _asleep;
+
+  /// Nada de lo que miró al dormirse cambió: preguntar otra vez daría lo
+  /// mismo (`rendimiento.md` §10.12).
+  bool asleep(BuildState build) {
+    final a = _asleep;
+    if (a == null) return false;
+    if (a.queue != revision || a.heat != heat) return _wake();
+    final p = build.pieces[id];
+    if (p == null || build.pieces.revOf(p.base) != a.pieces) return _wake();
+    for (final (cid, chest, rev) in a.chests) {
+      if (chest.revision != rev || !identical(build.chests[cid], chest)) {
+        return _wake();
+      }
+    }
+    return true;
+  }
+
+  bool _wake() {
+    _asleep = null;
+    return false;
+  }
+
+  /// No hay nada que empezar: a dormir hasta que cambie la cola, el calor,
+  /// las piezas de la obra o lo que hay en los cofres de al lado.
+  void sleep(BuildState build) {
+    final p = build.pieces[id];
+    if (p == null) return;
+    _asleep = _Asleep(revision, heat, build.pieces.revOf(p.base), [
+      for (final (cid, c) in PostRules.chestsFor(build, id))
+        (cid, c, c.revision),
+    ]);
+  }
 
   /// Con un hacha que todavía sirve.
   bool get hasAxe => axe != null && axeLeft > 0;
@@ -611,6 +677,7 @@ class StationState {
         }
         if (c['j'] == me) add(fx.gained, _items(c['o']));
     }
+    queues[id]?.revision++;
     revision++;
     return fx;
   }

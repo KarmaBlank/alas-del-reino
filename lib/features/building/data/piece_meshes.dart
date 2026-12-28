@@ -161,6 +161,9 @@ abstract final class PieceMeshes {
       _woodDark,
       SurfaceMark.bark,
     );
+    // El forro: entre tabla y tabla no se ve para el otro lado.
+    box(b, Vector3(-half, 0.006, -half), Vector3(half, 0.014, half),
+        _woodDark * 0.8, SurfaceMark.bark);
     const n = 5;
     for (var k = 0; k < n; k++) {
       final z0 = -half + k * _c / n + 0.003, z1 = z0 + _c / n - 0.006;
@@ -239,6 +242,9 @@ abstract final class PieceMeshes {
   }) {
     const rows = 5;
     final dy = (y1 - y0) / rows;
+    // El forro: por las juntas no se ve para el otro lado.
+    box(b, Vector3(x0, y0, -0.004), Vector3(x1, y1, 0.004), _woodDark * 0.8,
+        SurfaceMark.bark);
     for (var k = 0; k < rows; k++) {
       final ya = y0 + k * dy, yb = ya + dy - 0.005;
       final off = (k.isEven ? 0.003 : -0.003);

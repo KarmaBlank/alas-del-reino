@@ -245,14 +245,14 @@ class TerrainSampler {
   /// del mar el oleaje se va apagando, como en el agua baja de verdad.
   double swell(double x, double y, double z) {
     final r = config.radius;
-    final broad = _broadHeight(climate(x, y, z), x * r, y * r, z * r);
+    final broad = _broadHeight(climate(x, y, z, shapeOnly: true), x * r, y * r, z * r);
     return 1 - _smoothstep(-2.2, -0.14, broad);
   }
 
   /// Altura normalizada en el punto (x, y, z) de la esfera unitaria: 1 es
   /// [PlanetConfig.maxElevation] sobre el mar.
   double elevation(double x, double y, double z) =>
-      _height(climate(x, y, z), x, y, z) / config.maxElevation;
+      _height(climate(x, y, z, shapeOnly: true), x, y, z) / config.maxElevation;
 
   /// Altura sobre el nivel del mar, en unidades del mundo. Sin [relief]
   /// no suma lomas ni montículos (lo que usa el atlas para colocar).

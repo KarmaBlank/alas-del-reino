@@ -123,6 +123,10 @@ class HandView {
   final vm.Vector3 _viewStretch = vm.Vector3.all(1);
   double _stretch = 1, _tuck = 1;
 
+  /// Las tomas verticales (`trailer.md` §6.2.1) la corren hacia el centro,
+  /// en partes de [holdZ]: en 9:16 la herramienta quedaba fuera del cuadro.
+  static double shotShift = 0;
+
   /// Cuánto está encogida la vista hacia los ojos (1: nada), §18.27.
   double get tuck => _tuck;
 
@@ -151,7 +155,8 @@ class HandView {
   /// quede dentro de algo sólido ([solid]: suelo, paredes, piedras), §18.27.
   /// En pantalla se ve igual (cada punto sigue en su rayo); solo queda más
   /// cerca que el mundo. Se llama después de [update]. Devuelve el factor.
-  double tuckAway(bool Function(vm.Vector3 p) solid) {
+  double tuckAway(bool Function(vm.Vector3 p) solid,
+      {double Function(vm.Vector3 p)? ground}) {
     _tuck = 1;
     if (_shown < 0.002) return 1;
     final pts = _tuckPoints..clear();
@@ -184,7 +189,7 @@ class HandView {
       }
     }
     if (pts.isEmpty) return 1;
-    _tuck = ViewTuck.solve(_eye, pts, solid);
+    _tuck = ViewTuck.solve(_eye, pts, solid, ground: ground);
     if (_tuck < 1) {
       _viewStretch.setValues(_stretch * _tuck, _stretch * _tuck, _tuck);
       _view.mutateLocalTransform(_setView);
@@ -1067,6 +1072,60 @@ class HandView {
         : turn * q;
   }
 
+  /// El filo del hacha en su malla (`ResourceMeshes.axe`), de arriba a
+  /// abajo de la cabeza.
+  static final vm.Vector3 _filoTop = vm.Vector3(0.035, -0.053, 0),
+      _filoBottom = vm.Vector3(0.03, -0.092, 0);
+
+  /// El cabeceo y el giro del golpe con la pose [p]: de lado o, con
+  /// [overhead], de arriba abajo.
+  static (double, double) _chopTurn(ChopPose p, bool overhead) => overhead
+      ? ((p.sweep - ChopSwing.guard) * 0.9, ChopSwing.guard * 0.8)
+      : (0, p.sweep * 0.8);
+
+  /// El puño derecho en el golpe, sin vaivén (ejes de la cámara).
+  static vm.Vector3 _chopFist(ChopPose p, bool overhead) {
+    const reach = 0.14 * depth, g = ChopSwing.guard * 0.8;
+    final (pitch, yaw) = _chopTurn(p, overhead);
+    final cp = math.cos(pitch);
+    return vm.Vector3(
+        holdX + (math.sin(yaw) * cp - math.sin(g)) * reach,
+        holdY + 0.04 * p.raise + math.sin(pitch) * reach,
+        holdZ + (math.cos(yaw) * cp - math.cos(g)) * reach);
+  }
+
+  /// Dónde está el filo del hacha que se ve con la pose [p] (ejes de la
+  /// cámara: derecha, arriba, adelante; `recursos.md` §5.18). [shift]: lo
+  /// que se guía la mano hacia el blanco; [stretch]: [viewStretch]. La
+  /// misma cuenta que dibuja [update]: con esto pega el tajo.
+  static (vm.Vector3, vm.Vector3) axeEdge(ChopPose p,
+      {vm.Vector3? shift, double stretch = 1, bool overhead = false}) {
+    final fist = _chopFist(p, overhead);
+    final (pitch, yaw) = _chopTurn(p, overhead);
+    if (shift != null) fist.addScaled(shift, p.raise);
+    final q =
+        swingArm(p.raise, pitch, yaw, overhead: overhead, tool: true) *
+            _toolInFist;
+    vm.Vector3 at(vm.Vector3 v) {
+      final e = vm.Vector3(v.x * viewItemScale.x, v.y * viewItemScale.y,
+          v.z * viewItemScale.z)
+        ..scale(TravelerBody.scale * handScale)
+        ..applyQuaternion(q)
+        ..add(fist);
+      return vm.Vector3(e.x * stretch, e.y * stretch, e.z);
+    }
+
+    return (at(_filoTop), at(_filoBottom));
+  }
+
+  /// El filo dibujado ahora, leído de los nodos (en el mundo), para medir.
+  (vm.Vector3, vm.Vector3)? axeEdgeWorld() {
+    if (_shown < 0.5 || _shownRight?.name != 'hacha-vista') return null;
+    final g = _shownRight!.globalTransform;
+    return (g.transformed3(_filoTop.clone()),
+        g.transformed3(_filoBottom.clone()));
+  }
+
   /// La herramienta de trabajo dentro del puño (para tests).
   @visibleForTesting
   static vm.Quaternion get toolInFist => _toolInFist;
@@ -1205,6 +1264,7 @@ class HandView {
     double swingT = -1,
     bool swingHit = false,
     double swingHitAt = ChopSwing.impactAt,
+    vm.Vector3? chopShift,
     double fovY = designFov,
   }) {
     // Cámara: derecha, arriba, adelante (el motor mira por −Z de la
@@ -1291,6 +1351,13 @@ class HandView {
     _m3.setValues(_r.x, _r.y, _r.z, _u.x, _u.y, _u.z, _f.x, _f.y, _f.z);
     _camRot.setFromRotation(_m3);
     final eye = _eye..setValues(cam[12], cam[13], cam[14]);
+    if (shotShift != 0) {
+      // En el tajo, más: que el golpe no salga por el borde.
+      final chop = swingT < 0
+          ? 0.0
+          : math.sin(math.pi * math.min(1, swingT / ChopSwing.duration));
+      eye.addScaled(_r, -(shotShift + 0.3 * chop) * holdZ);
+    }
     final k = _stretch = viewStretch(fovY);
     // Se posa a tamaño completo; [tuckAway] la encoge después (§18.27).
     _tuck = 1;
@@ -1318,7 +1385,11 @@ class HandView {
       final raise = active ? _chop.raise : 0.0;
       // De arriba abajo: el barrido se vuelve cabeceo (la carga, arriba).
       final pitch = overhead ? (sweep - ChopSwing.guard) * 0.9 : 0.0;
-      final yaw = (overhead ? ChopSwing.guard : sweep) * 0.8 + sway.lagYaw;
+      // En el tajo guiado (§5.18) el vaivén se apaga: el filo va adonde
+      // dice [axeEdge].
+      final calm = active && chopShift != null ? 1 - raise : 1.0;
+      final yaw =
+          (overhead ? ChopSwing.guard : sweep) * 0.8 + sway.lagYaw * calm;
       // Hombro (en el espacio de la cámara: x derecha, y arriba, z
       // adelante) y la mano a 0,14 u de él, girada por el barrido: en
       // guardia queda en [holdX], [holdY], [holdZ].
@@ -1329,14 +1400,15 @@ class HandView {
           holdZ - math.cos(ChopSwing.guard * 0.8) * reach);
       final cp = math.cos(pitch);
       _local.setValues(
-          _pivot.x + math.sin(yaw) * reach * cp + sway.x * depth,
+          _pivot.x + math.sin(yaw) * reach * cp + sway.x * depth * calm,
           _pivot.y +
               math.sin(pitch) * reach +
-              sway.y * depth -
+              sway.y * depth * calm -
               hide -
-              0.1 * depth * sway.lower +
-              sway.lagPitch * 0.1 * depth,
-          _pivot.z + math.cos(yaw) * reach * cp + sway.z * depth);
+              0.1 * depth * sway.lower * calm +
+              sway.lagPitch * 0.1 * depth * calm,
+          _pivot.z + math.cos(yaw) * reach * cp + sway.z * depth * calm);
+      if (active && chopShift != null) _local.addScaled(chopShift, raise);
       // Con un arma (sin tajo de herramienta) la mano sigue la pose del
       // combate: se suma a la guardia (`combate.md` §4.6).
       final w = weapon;

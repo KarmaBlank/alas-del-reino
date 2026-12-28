@@ -13,7 +13,8 @@ import 'wall_hole_meshes.dart';
 /// un pilar), su matriz en el marco de la obra (16 números por columnas) y
 /// el tinte que se hornea en el color.
 class FusePart {
-  FusePart(this.type, this.mask, this.matrix, {this.tint = 1, this.joints = 0});
+  FusePart(this.type, this.mask, this.matrix,
+      {this.tint = 1, this.joints = 0, this.covered = false});
 
   final String type;
   final int mask;
@@ -26,7 +27,10 @@ class FusePart {
 
   /// Con musgo (`PieceDef.stone`): va en la malla de piedra, que lleva el
   /// musgo de instancia.
-  bool get stone => Pieces.of(type)?.stone ?? false;
+  bool get stone => !covered && (Pieces.of(type)?.stone ?? false);
+
+  /// Bajo techo: sin musgo (el piso de una casa salía verde).
+  final bool covered;
 }
 
 /// Un trozo de malla unida: piedra (lleva el musgo de instancia) o no.
@@ -103,6 +107,43 @@ abstract final class ObraMeshes {
     }
 
     return FusedObra(group(true), group(false));
+  }
+
+  /// Una aldea lejana en pocas mallas (`rendimiento.md` §10.8): los trozos
+  /// de lejos de cada casa, llevados por su matriz [toTown] (casa → aldea,
+  /// 16 números por columnas). La UV de lejos no se usa en las casas: su x
+  /// guarda la altura sobre el pie de la casa, que el shader oscurece.
+  static List<FusedChunk> joinTown(
+      List<({List<FusedChunk> far, Float32List toTown})> houses) {
+    final out = <FusedChunk>[];
+    for (final stone in [true, false]) {
+      var chunk = <(FusePart, MeshArrays)>[];
+      var n = 0;
+      void close() {
+        if (chunk.isEmpty) return;
+        final mesh = join(chunk);
+        var v = 0;
+        for (final (_, m) in chunk) {
+          for (var k = 0; k < m.vertexCount; k++, v++) {
+            mesh.uvs[v * 2] = math.max(0.0, m.positions[k * 3 + 1]);
+          }
+        }
+        out.add((mesh: mesh, stone: stone));
+        chunk = [];
+        n = 0;
+      }
+
+      for (final h in houses) {
+        for (final c in h.far) {
+          if (c.stone != stone) continue;
+          if (n + c.mesh.vertexCount > chunkVertices) close();
+          chunk.add((FusePart('', 0, h.toTown), c.mesh));
+          n += c.mesh.vertexCount;
+        }
+      }
+      close();
+    }
+    return out;
   }
 
   /// Junta las mallas [parts], cada una llevada por la matriz de su

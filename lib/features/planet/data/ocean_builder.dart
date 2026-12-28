@@ -75,7 +75,10 @@ OceanArrays buildOceanCap({
 
   final indices = Uint32List(rings * segments * 6);
   var k = 0;
-  for (var i = 0; i < rings; i++) {
+  // De afuera hacia adentro: el agua es transparente y no escribe
+  // profundidad, así que manda el orden. Al revés, el horizonte se pintaba
+  // encima de las olas cercanas más altas que el ojo (`water.md` §19).
+  for (var i = rings - 1; i >= 0; i--) {
     for (var j = 0; j < segments; j++) {
       final j1 = (j + 1) % segments;
       final v00 = i * segments + j, v01 = i * segments + j1;

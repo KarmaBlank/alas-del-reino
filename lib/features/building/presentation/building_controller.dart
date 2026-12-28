@@ -39,6 +39,7 @@ import '../data/obra_fuse_worker.dart';
 import '../data/obra_laps.dart';
 import '../data/obra_mesh.dart';
 import '../data/obra_probe.dart';
+import '../domain/town_houses.dart';
 import '../data/plan_meshes.dart';
 import '../data/piece_records.dart';
 import '../domain/base_grid.dart';
@@ -68,6 +69,7 @@ import '../../../core/perf/mem_log.dart';
 
 part 'build_hammer.dart';
 part 'obra_probe_run.dart';
+part 'town_probe_run.dart';
 
 /// Qué panel de la fase 9 está abierto.
 enum BuildPanel {
@@ -135,7 +137,7 @@ class BuildingController implements ChestHost {
       }
       _view = v;
       game.shareSceneryLook(v.material);
-      _shownRev = -1;
+      _shownRev = _shownLayout = -1;
     }));
   }
 
@@ -275,7 +277,7 @@ class BuildingController implements ChestHost {
     if (v == null || _clock - _vanesAt < 0.2) return;
     _vanesAt = _clock;
     final cam = game.cameraPosition;
-    for (final s in _shown.values) {
+    for (final s in _alive) {
       if (s.piece.type != Pieces.veletaCobre || s.dying >= 0) continue;
       final b = _state.bases[s.base];
       if (b == null || b.center.distanceTo(cam) > 60 + _state.radiusOf(b.id)) {
@@ -300,7 +302,7 @@ class BuildingController implements ChestHost {
     _clearView();
     _state = BuildState();
     _authority = _newAuthority();
-    _shownRev = -1;
+    _shownRev = _shownLayout = -1;
     revision.value++;
   }
 
@@ -518,6 +520,10 @@ class BuildingController implements ChestHost {
 
   /// `--prueba-obra`: arma la obra de prueba, la recorre y saca las vistas.
   static bool probe = false;
+
+  /// `--prueba-casas <carpeta>`: en vez de la obra de prueba, arma las
+  /// casas de [TownHouses] y las fotografía (`aldeas_y_liga.md` §17.6).
+  static bool townProbe = false;
 
   /// Carpeta de `prueba_obra.txt` y de las vistas (null: donde se abrió).
   static String? probeDir;
@@ -1016,11 +1022,8 @@ class BuildingController implements ChestHost {
     if (use == null) return false;
     final b = _state.baseAt(_pos);
     if (b == null) return false;
-    for (final p in _state.piecesOf(b.id)) {
-      if (p.def.use == use &&
-          b.frame.toWorld(p.x, p.z, p.h).distanceTo(_pos) < 3) {
-        return true;
-      }
+    for (final p in _state.pieces.withUse(b.id, use)) {
+      if (b.frame.toWorld(p.x, p.z, p.h).distanceTo(_pos) < 3) return true;
     }
     return false;
   }
@@ -1046,9 +1049,11 @@ class BuildingController implements ChestHost {
       floors.remove(_floorKey);
       return;
     }
-    if (_walk == null || _walkBase != b.id || _walkRev != _state.revision) {
+    if (_walk == null ||
+        _walkBase != b.id ||
+        _walkRev != _state.pieces.revOf(b.id)) {
       _walkBase = b.id;
-      _walkRev = _state.revision;
+      _walkRev = _state.pieces.revOf(b.id);
       _walk = WalkSurfaces([
         for (final p in _state.piecesOf(b.id))
           if (p.def.walk != WalkShape.none && !p.def.isPath)
@@ -1108,9 +1113,11 @@ class BuildingController implements ChestHost {
       roofs.remove(_rainKey);
       return;
     }
-    if (_rainWalk == null || _rainBase != b.id || _rainRev != _state.revision) {
+    if (_rainWalk == null ||
+        _rainBase != b.id ||
+        _rainRev != _state.pieces.revOf(b.id)) {
       _rainBase = b.id;
-      _rainRev = _state.revision;
+      _rainRev = _state.pieces.revOf(b.id);
       _rainWalk = WalkSurfaces([
         for (final p in _state.piecesOf(b.id))
           if (p.def.walk != WalkShape.none && !p.def.isPath)
@@ -1176,9 +1183,7 @@ class BuildingController implements ChestHost {
       var best = 0.6;
       final fwd = game.localState.rider.forward;
       final probe = _pos + fwd * 0.15;
-      for (final p in _state.piecesOf(base.id)) {
-        final u = p.def.use;
-        if (u == PieceUse.none) continue;
+      for (final p in _state.pieces.usable(base.id)) {
         final at = base.frame.toWorld(p.x, p.z, p.h);
         final d = at.distanceTo(probe) - p.def.radius;
         if (d < best) {
@@ -1278,8 +1283,7 @@ class BuildingController implements ChestHost {
     if (active.value || panel.value != null || !camp.freeOnFoot) return;
     final base = _state.baseAt(_pos, extra: InteractPicker.maxRange);
     if (base == null) return;
-    for (final p in _state.piecesOf(base.id)) {
-      if (p.def.use == PieceUse.none) continue;
+    for (final p in _state.pieces.usable(base.id)) {
       final label = _promptFor(p);
       if (label == null || !label.startsWith('E  ')) continue;
       final at = base.frame.toWorld(p.x, p.z, p.h);
@@ -1795,11 +1799,9 @@ class BuildingController implements ChestHost {
     if (b == null || !_state.hasUse(b.id, PieceUse.stable)) {
       // Por defecto, la del primer establo.
       PieceRecord? first;
-      for (final p in _state.pieces.values) {
-        if (p.def.use == PieceUse.stable &&
-            (first == null || p.id < first.id)) {
-          first = p;
-        }
+      for (final o in _state.bases.keys) {
+        final p = _state.pieces.withUse(o, PieceUse.stable).firstOrNull;
+        if (p != null && (first == null || p.id < first.id)) first = p;
       }
       b = first == null ? null : _state.bases[first.base];
     }
@@ -1809,12 +1811,8 @@ class BuildingController implements ChestHost {
   vm.Vector3? _stablePosition() {
     final b = _myStableBase;
     if (b == null) return null;
-    for (final p in _state.piecesOf(b.id)) {
-      if (p.def.use == PieceUse.stable) {
-        return b.frame.toWorld(p.x, p.z, p.h);
-      }
-    }
-    return null;
+    final p = _state.pieces.withUse(b.id, PieceUse.stable).firstOrNull;
+    return p == null ? null : b.frame.toWorld(p.x, p.z, p.h);
   }
 
   void _updateHelp() {
@@ -1871,7 +1869,17 @@ class BuildingController implements ChestHost {
   // ── Mostrar (§11) ──────────────────────────────────────────────────
 
   final Map<int, _Shown> _shown = {};
-  int _shownRev = -1;
+  int _shownRev = -1, _shownLayout = -1;
+
+  /// Las que entran o salen con su animación (lo demás está quieto).
+  final Set<int> _moving = {};
+
+  /// Las que cambian solas: veletas, macetas y faroles.
+  final List<_Shown> _alive = [];
+
+  /// Hay que mirar qué unir: algo cambió desde el último repaso.
+  bool _bakeDirty = true;
+  final Set<int> _bakeSelected = {};
   final Map<int, bool> _baseNear = {};
   double _plantT = 0;
   bool _nightLit = false;
@@ -1883,6 +1891,9 @@ class BuildingController implements ChestHost {
       v?.remove(-id);
     }
     _shown.clear();
+    _moving.clear();
+    _alive.clear();
+    _bakeDirty = true;
     for (final id in v?.fusedBases.toList() ?? const <int>[]) {
       v?.dropFused(id);
     }
@@ -1906,7 +1917,11 @@ class BuildingController implements ChestHost {
     final v = _view;
     if (v == null) return;
     final cam = game.cameraPosition;
-    var changed = _state.revision != _shownRev;
+    // Un cofre que recibe algo no toca lo construido (`rendimiento.md`
+    // §10.12): solo avisa a quien escucha.
+    var changed = _state.layoutRev != _shownLayout;
+    final told = _state.revision != _shownRev;
+    _shownRev = _state.revision;
     // Las obras cuyas piezas hay que volver a poner (corrida 16: antes,
     // todas las de todas las obras en cada cambio).
     final dirty = <int>{};
@@ -1928,7 +1943,8 @@ class BuildingController implements ChestHost {
     }
 
     if (changed) {
-      _shownRev = _state.revision;
+      _shownLayout = _state.layoutRev;
+      _bakeDirty = true;
       // Polvo: como mucho 12 nubes por cambio (un plano entero no echa
       // 130 de golpe).
       var dust = 12;
@@ -1943,6 +1959,7 @@ class BuildingController implements ChestHost {
           _shown[p.id] = _Shown(p.base, p, v.clock)
             ..grow = fresh ? 0 : 1
             ..shadow = _baseNear[p.base] ?? false;
+          if (fresh) _moving.add(p.id);
           if (fresh && dust > 0) {
             final b = _state.bases[p.base];
             if (b != null) {
@@ -1956,6 +1973,7 @@ class BuildingController implements ChestHost {
       for (final e in _shown.entries) {
         if (!_state.pieces.containsKey(e.key) && e.value.dying < 0) {
           e.value.dying = 0;
+          _moving.add(e.key);
           final b = _state.bases[e.value.base];
           final p = e.value.piece;
           if (b != null && dust > 0) {
@@ -2022,28 +2040,40 @@ class BuildingController implements ChestHost {
           _baked.remove(id);
         }
       }
-      // Quien escucha la revisión (paneles, huertas…) corre aquí.
-      ObraLaps.time('revisión', () => revision.value++);
+      _alive
+        ..clear()
+        ..addAll(_shown.values.where((s) =>
+            s.piece.type == Pieces.veletaCobre ||
+            s.piece.def.use == PieceUse.pot ||
+            s.piece.def.use == PieceUse.lantern));
     }
+    // Quien escucha la revisión (paneles, huertas…) corre aquí.
+    if (changed || told) ObraLaps.time('revisión', () => revision.value++);
 
     // Animaciones de entrada y salida, pieza por pieza.
     final anim = Stopwatch()..start();
     final gone = <int>[];
-    for (final e in _shown.entries) {
-      final s = e.value;
-      if (s.dying >= 0) {
+    if (_moving.isNotEmpty) _bakeDirty = true;
+    for (final id in _moving.toList()) {
+      final s = _shown[id];
+      if (s == null) {
+        _moving.remove(id);
+      } else if (s.dying >= 0) {
         s.dying += dt / 0.35;
         if (s.dying >= 1) {
-          gone.add(e.key);
+          gone.add(id);
         } else {
           _put(v, s);
         }
       } else if (s.grow < 1) {
         s.grow = math.min(1, s.grow + dt / 0.4);
         _put(v, s);
+      } else {
+        _moving.remove(id);
       }
     }
     for (final id in gone) {
+      _moving.remove(id);
       _shown.remove(id);
       v.remove(id);
       v.remove(-id);
@@ -2063,7 +2093,15 @@ class BuildingController implements ChestHost {
     _bakeT -= dt;
     if (_bakeT <= 0) {
       _bakeT = 0.1;
-      ObraLaps.time('hornear (pedir)', () => _bakeTick(v));
+      final picked = _hammer.selected;
+      if (picked.length != _bakeSelected.length ||
+          !_bakeSelected.containsAll(picked)) {
+        _bakeDirty = true;
+        _bakeSelected
+          ..clear()
+          ..addAll(picked);
+      }
+      if (_bakeDirty) ObraLaps.time('hornear (pedir)', () => _bakeTick(v));
     }
 
     // Plantas que crecen y faroles de noche, cada 1 s.
@@ -2073,7 +2111,7 @@ class BuildingController implements ChestHost {
       final night = Night.isNight(_cycle, _up, game.worldTime);
       final relight = night != _nightLit;
       _nightLit = night;
-      for (final s in _shown.values) {
+      for (final s in _alive) {
         if (s.dying >= 0) continue;
         if (s.piece.def.use == PieceUse.pot) {
           final g = _state.pots[s.piece.id]?.growth(_age) ?? -1;
@@ -2086,18 +2124,14 @@ class BuildingController implements ChestHost {
     }
   }
 
-  /// Huella de lo que choca de cada obra: sus piezas (la misma instancia
-  /// si no cambió) y sus puertas abiertas.
+  /// La marca de lo que choca de cada obra (sus piezas y sus puertas) la
+  /// última vez que se armó.
   final Map<int, int> _solidSig = {};
 
   bool _solidsChanged(int base) {
-    var h = 17;
-    for (final p in _state.piecesOf(base)) {
-      h = (h * 31 + identityHashCode(p)) & 0x3fffffff;
-      if (_state.openDoors.contains(p.id)) h = (h * 31 + 1) & 0x3fffffff;
-    }
-    if (_solidSig[base] == h) return false;
-    _solidSig[base] = h;
+    final rev = _state.solidRevOf(base);
+    if (_solidSig[base] == rev) return false;
+    _solidSig[base] = rev;
     return true;
   }
 
@@ -2151,12 +2185,18 @@ class BuildingController implements ChestHost {
   }
 
   void _bakeTick(BuildingView v) {
+    // Hasta que algo cambie no hay que mirar otra vez; lo que queda a
+    // medias (en el isolate, o esperando sus 0,3 s) lo vuelve a pedir.
+    _bakeDirty = false;
     final want = <int, Map<int, PieceRecord>>{};
     for (final s in _shown.values) {
       if (_bakeable(s)) (want[s.base] ??= {})[s.piece.id] = s.piece;
     }
     for (final base in {...want.keys, ..._baked.keys}) {
-      if (_baking.contains(base)) continue;
+      if (_baking.contains(base)) {
+        _bakeDirty = true;
+        continue;
+      }
       final w = want[base] ?? const <int, PieceRecord>{};
       final have = _baked[base] ?? const <int, PieceRecord>{};
       var same = w.length == have.length;
@@ -2174,6 +2214,7 @@ class BuildingController implements ChestHost {
         _bakeWanted.remove(base);
         continue;
       }
+      _bakeDirty = true;
       final since = _bakeWanted[base] ??= _clock;
       if (!urgent && _clock - since < 0.3) continue;
       _bakeWanted.remove(base);

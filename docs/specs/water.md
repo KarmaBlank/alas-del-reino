@@ -1134,3 +1134,83 @@ sol encima.
   usa 2.
 - Costo: una o dos búsquedas de ruido por píxel de agua (como el
   terreno).
+
+## 19. Olas de mar abierto (Aprobado e implementado, 2026-12-26)
+
+Pedido del dueño: en mar abierto, olas como las de Sea of Thieves. El mar
+abierto era casi plano; la costa y los lagos le gustan como están.
+
+### 19.1 Qué pasaba (calculado, 30 lugares del planeta)
+
+- **El corrimiento horizontal iba al revés.** Una ola de Gerstner junta el
+  agua en la cresta (queda afilada) y la separa en el valle. El signo de
+  `slide` en `water.fmat` hacía lo contrario: en las crestas el agua se
+  separaba × 1,19 y en los valles se juntaba × 0,82.
+- Las olas cortas (7–17 u) medían 0,05 a 0,11 u. Pendiente media, 0,06.
+- Las ocho iban en direcciones cruzadas: nunca se veía un frente que rueda.
+
+### 19.2 Las olas
+
+- **Ocho ondas**, como antes, en **dos familias** de cuatro alrededor de
+  dos direcciones casi cruzadas (sobre una esfera, una sola se apaga donde
+  apunta hacia arriba). Los largos no cambian (61 a 6,8 u).
+- **Alturas en mar abierto**: 0,15 / 0,25 / 0,55 / 0,60 / 0,46 / 0,32 /
+  0,19 / 0,11 u. El peso va en las de 13–31 u. La primera receta lo ponía
+  en las de 43–61 u: con la misma altura, en las fotos eran lomas suaves
+  (13° en las caras más empinadas, contra 19° ahora).
+- **Tormenta**: × 3,2 las largas a × 1,2 las cortas.
+- **Corrimiento** hacia la cresta repartido según la altura, con suma 1,3.
+  Pasa de 1, pero al ir en direcciones distintas la ola no se dobla (el
+  agua se junta como mucho hasta 0,23; doblarse sería 0).
+
+| | Antes | Ahora | Antes, tormenta | Ahora, tormenta |
+|---|---|---|---|---|
+| Altura típica, valle a cresta | 1,3 u | 3,0 u | 3,1 u | 5,5 u |
+| Lo más que sube | 1,2 u | 2,6 u | 2,4 u | 4,9 u |
+| Pendiente media | 0,06 | 0,18 | 0,10 | 0,28 |
+
+- **Dónde**: `SeaWaves.openAt`, de 5 a 14 u de hondura (casi la mitad del
+  mar del planeta tiene más de 14). En lagos y ríos no cambia nada. La
+  costa sigue con sus alturas, ahora con las crestas al derecho y en las
+  dos familias: mezclar dos juegos de direcciones obligaba a calcular 16
+  ondas. `shore` y `shoreCap` (§17) siguen igual.
+- **Cálculo por píxel**: la ola se calcula donde nació el agua (`wave_at`),
+  no donde quedó, y una vez en vez de dos (`Surface` se la deja a
+  `Composite`).
+
+### 19.3 Lo que se ve
+
+- **Espuma** donde el agua se junta (jacobiano de 0,68 a 0,48), rota en
+  encaje. Las vetas de §15, en mar abierto, casi solo en la cresta.
+- **Cresta turquesa** hasta 62 % (antes 40 %).
+- **Orden de dibujo**: el casquete va de afuera hacia adentro. El agua es
+  transparente y no escribe profundidad; al revés, el horizonte se pintaba
+  encima de las olas cercanas más altas que el ojo y salían como siluetas
+  negras.
+- **Nubes reflejadas**: el piso propio del espejo de nubes baja 85 % en mar
+  abierto. Con olas salían manchas grises planas, y en tormenta el mar
+  entero quedaba blanco. Lagos y costa, igual.
+
+### 19.4 Flotar
+
+- `SeaWaves.surface` busca de dónde vino el agua de cada punto en cinco
+  vueltas: coincide con el dibujo a < 0,02 u, en calma y con tormenta
+  (`storm_sea_test.dart`).
+- **La ola lleva al que nada** (`FlightPhysics`): el resorte solo se
+  atrasaba más de 0,4 u (más que la altura del viajero) y la cabeza
+  quedaba bajo cada cresta. Ahora se mueve < 0,01 u respecto del agua, a
+  60 y a 30 FPS, quieto o rápido (`open_sea_float_test.dart`). Las monturas
+  de agua ya iban pegadas a la superficie.
+
+### 19.5 Costo y herramientas
+
+- **Costo** (RTX 5070, calidad media, el mar llenando la pantalla, turnos
+  de 3 s, 49 pares en 7 corridas): −0,02 ± 0,07 ms de GPU por cuadro. No
+  se nota. Sin medir en una GTX 1060.
+- `--olas N`: 0 el mar de antes, 1 crestas al derecho, 2 olas, 3 todo.
+- `--foto-olas <carpeta>` (con `WL_CLIMA=tormenta`, el temporal).
+
+### 19.6 Fuera de este trabajo
+
+Barcos, olas que rompen en tubo y olas distintas según el viento del
+momento.

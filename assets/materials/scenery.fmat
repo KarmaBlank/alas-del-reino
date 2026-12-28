@@ -108,6 +108,9 @@ material {
     // 1: las hojas de plano pintan su normal como color (`--normales-copa`).
     { type: float, name: debug_normals, default: 0.0 },
     { type: float, name: toon_bands, default: 0.0 },
+    // El sol a través de las copas facetadas (`vegetacion_matematica.md`
+    // §3.17): 1 = la cara a contraluz se enciende; 0 = opaca, como antes.
+    { type: float, name: leaf_glow, default: 1.0 },
   ],
   instance_attributes: [
     { type: vec4, name: fade },
@@ -228,6 +231,9 @@ vertex {
     leaf_uv = vertex.uv;
     card_n = vec3(0.0);
     base_h = max(vertex.position.y, 0.0) * length(vertex.model_transform[1].xyz);
+    // Una aldea lejana en una sola malla (nivel 1,25; `rendimiento.md`
+    // §10.8): la altura sobre el pie de cada casa viene horneada en la UV.
+    if (f.w > 1.1 && f.w < 1.4) base_h = vertex.uv.x;
     if (vertex.color.a > 0.845 && vertex.color.a < 0.875) {
       // Mata del roble que mira a la cámara (`vegetacion_matematica.md`
       // §3.10): la posición es su centro; la UV entera, el ancho (×16) y
@@ -576,6 +582,9 @@ fragment {
   // 1 mientras se pinta una hoja de plano del roble (§26.5): luz envuelta
   // en degradé sobre la normal de la envolvente (no las dos bandas).
   float g_card = 0.0;
+  // Cuánto sol atraviesa esta placa facetada hacia quien mira (§3.17): 0 si
+  // se ve la cara que da al sol. Lo llena `Surface`.
+  float g_through = 0.0;
   // 1 en las frondas del pino WW (marca 0,842; §3.15): luz toon de corte
   // duro siempre.
   float g_frond = 0.0;
@@ -805,6 +814,15 @@ fragment {
       if (facet_leaf) {
         vec3 face = dot(flat_n, n) < 0.0 ? -flat_n : flat_n;
         n = normalize(n + face);
+        // §3.17: [flat_n] mira a la cámara. Si le da la espalda al sol, la
+        // luz entra por el otro lado y sale hacia quien mira. Más en las
+        // placas de afuera y arriba (`leaf_uv.y`, el peso del vaivén): las
+        // de adentro quedan oscuras delante de las encendidas.
+        vec3 sun_t = normalize(material_params.sun_dir);
+        float behind = smoothstep(-0.05, 0.75, -dot(flat_n, sun_t));
+        g_through = behind * mix(0.25, 1.0, smoothstep(0.3, 0.8, leaf_uv.y)) *
+            (0.4 + 0.6 * LcThrough(normalize(v), sun_t)) *
+            material_params.leaf_glow;
       }
       g_leaf = 1.0;
       albedo = LeafTone(vc.rgb, n);
@@ -1060,6 +1078,15 @@ fragment {
     LightTerms terms;
     terms.diffuse = material.base_color.rgb * (1.0 / 3.14159265) *
         light.color * k;
+    // §3.17: la placa se da sombra a sí misma, así que su sombra no apaga
+    // del todo la luz que la atraviesa; la de una nube o un titán, sí.
+    // Sin `cone_attenuation`: en el sol, el motor pasa ahí cuánto lo mira
+    // la cara, y vale 0 justo en las que dan la espalda.
+    if (g_through > 0.0) {
+      terms.diffuse += material.base_color.rgb * (1.0 / 3.14159265) *
+          LcLime(light.color) * (1.5 * g_through * mix(0.6, 1.0, light.shadow) *
+          (1.0 - Shade()) * material_params.cel_gain);
+    }
     terms.specular = vec3(0.0);
     return terms;
   }

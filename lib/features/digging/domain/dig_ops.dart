@@ -280,7 +280,34 @@ class DigOps {
   final List<({int start, Map<int, List<int>> chunks})> _naturalParts = [];
 
   /// Sube con cada cambio (para cachés).
-  int version = 0;
+  int get version => _version;
+  int _version = 0;
+
+  /// Qué trozos tocó cada una de las últimas [_logMax] versiones; null:
+  /// todos.
+  final List<Set<int>?> _log = [];
+  static const _logMax = 64;
+
+  void _bump(Set<int>? chunks) {
+    _version++;
+    _log.add(chunks);
+    if (_log.length > _logMax) _log.removeAt(0);
+  }
+
+  /// Los trozos que cambiaron desde la versión [since]: así quien guarda
+  /// algo por trozo rehace solo esos y no los demás (`rendimiento.md`
+  /// §10.8). null: todos.
+  Set<int>? changedSince(int since) {
+    final n = _version - since;
+    if (n < 0 || n > _log.length) return null;
+    final out = <int>{};
+    for (var i = _log.length - n; i < _log.length; i++) {
+      final c = _log[i];
+      if (c == null) return null;
+      out.addAll(c);
+    }
+    return out;
+  }
 
   /// Las numeradas, en orden.
   List<DigOp> get done => List.unmodifiable(_done);
@@ -339,7 +366,7 @@ class DigOps {
     } else if (_natural.isNotEmpty) {
       _naturalParts.add((start: 0, chunks: indexByChunk(_natural)));
     }
-    version++;
+    _bump(null);
     return changed;
   }
 
@@ -464,20 +491,21 @@ class DigOps {
 
   // ── Agregar ───────────────────────────────────────────────────────
 
-  void _append(DigOp op) {
+  Set<int> _append(DigOp op) {
     final i = _done.length;
     _done.add(op);
     if (_bareLive) _bareAdd(op);
-    for (final k in touched(op)) {
+    final at = touched(op);
+    for (final k in at) {
       (_byChunk[k] ??= []).add(i);
     }
+    return at;
   }
 
   /// Jugando solo o siendo el anfitrión: la agrega numerada y devuelve su
   /// índice.
   int push(DigOp op) {
-    _append(op);
-    version++;
+    _bump(_append(op));
     return _done.length - 1;
   }
 
@@ -485,7 +513,7 @@ class DigOps {
   void pushPending(String id, DigOp op) {
     _pending.add((id, op));
     if (_bareLive) _bareAdd(op);
-    version++;
+    _bump(touched(op));
   }
 
   /// Llegó la operación numerada [n] (con el [id] de quien la pidió, si
@@ -497,6 +525,7 @@ class DigOps {
     _early[n] = op;
     if (id != null) _earlyIds[n] = id;
     final added = <DigOp>[];
+    final at = <int>{};
     while (_early.containsKey(_done.length)) {
       final k = _done.length;
       final o = _early.remove(k)!;
@@ -505,13 +534,14 @@ class DigOps {
         _pending.removeWhere((p) {
           if (p.$1 != pid) return false;
           if (_bareLive) _bareRemove(p.$2);
+          at.addAll(touched(p.$2));
           return true;
         });
       }
-      _append(o);
+      at.addAll(_append(o));
       added.add(o);
     }
-    if (added.isNotEmpty) version++;
+    if (added.isNotEmpty) _bump(at);
     return added;
   }
 
@@ -526,7 +556,7 @@ class DigOps {
     _naturalSet.clear();
     _open.clear();
     _naturalParts.clear();
-    version++;
+    _bump(null);
   }
 
   // ── Densidad ──────────────────────────────────────────────────────
@@ -969,7 +999,7 @@ class DigOps {
         if (op != null) _append(op);
       }
     }
-    version++;
+    _bump(null);
   }
 
   /// La v1 de cubitos (`{"v":1,"c":[clave, material, …]}`) como

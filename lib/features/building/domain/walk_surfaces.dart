@@ -181,6 +181,23 @@ class WalkSurfaces {
     return best;
   }
 
+  /// El techo sobre (x, z): de la cara de abajo del faldón más bajo a lo
+  /// más alto de la columna, o null si ahí no hay techo.
+  ({double under, double top})? roofSpan(double x, double z) {
+    final list = _cells[_key((x / _c).floor(), (z / _c).floor())];
+    if (list == null) return null;
+    double? under;
+    var top = 0.0;
+    for (final p in list) {
+      if (!p.shape.isRoof) continue;
+      final t = topOf(p, x, z);
+      if (t == null) continue;
+      if (under == null || t - 0.09 * _k < under) under = t - 0.09 * _k;
+      top = math.max(top, t);
+    }
+    return under == null ? null : (under: under, top: top);
+  }
+
   /// Lo que mide el cuerpo del viajero de los pies a la cabeza, para
   /// golpearse con un piso de arriba (§7.1).
   static const head = 0.45;

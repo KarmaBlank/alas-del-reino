@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show Size;
 
@@ -40,6 +41,8 @@ import '../../flight/presentation/thermal_renderer.dart';
 import '../../flight/presentation/wind_lines.dart';
 import '../domain/render_quality.dart';
 import 'branch_cost.dart';
+import 'hidden_census.dart';
+import 'node_census.dart';
 import 'perf_measurement.dart';
 import '../../planet/domain/planet_config.dart';
 import '../../planet/domain/terrain_sampler.dart';
@@ -47,6 +50,7 @@ import '../../planet/data/atlas_loader.dart';
 import '../../planet/presentation/landmark_renderer.dart';
 import '../../planet/presentation/ocean_renderer.dart';
 import '../../planet/presentation/planet_renderer.dart';
+import '../../planet/presentation/terrain_occlusion.dart';
 import '../data/planet_flight_world.dart';
 import '../../sky/domain/cloud_field.dart';
 import '../../sky/domain/day_cycle.dart';
@@ -61,6 +65,7 @@ import '../../sky/presentation/sky_photo.dart';
 import '../../weather/presentation/leaf_drift_renderer.dart';
 import '../../scenery/presentation/scenery_renderer.dart';
 import '../../sky/domain/cloud_wake.dart';
+import '../../trailer/presentation/trailer_capture.dart';
 import '../../vegetation/domain/grass_burial.dart';
 import '../../vegetation/domain/grass_trail.dart';
 import '../../vegetation/presentation/grass_tiles_renderer.dart';
@@ -178,6 +183,9 @@ class WorldGame {
   /// dibujan con la variante liviana y no la precompilan al abrir
   /// (`rendimiento.md` §7.0: ~1/3 menos de carga).
   bool _fullTierWarm = false;
+
+  /// `ALAS_UNA=0`: la escena dos veces y con MSAA, para comparar (§10.10).
+  static final bool oneScenePass = Platform.environment['ALAS_UNA'] != '0';
   bool _warmingFull = false;
 
   /// Al pasar a Alta en plena partida: compila la variante completa de a
@@ -861,6 +869,7 @@ class WorldGame {
   /// la página. Se llama después de soltar los sistemas.
   void dispose() {
     _disposed = true;
+    _occlusion?.dispose();
     _ocean?.dispose();
     _grassTiles?.dispose();
     _grass?.dispose();
@@ -872,6 +881,39 @@ class WorldGame {
     CloudRenderer.titanShadow = null;
     TitanGroundShadow.clear();
     titanShade = 0;
+  }
+
+  // ── Lo que tapa el terreno (`rendimiento.md` §10.11) ───────────────
+
+  TerrainOcclusion? _occlusion;
+  double _settledClock = 0;
+  vm.Vector3? _settledAt;
+
+  void _hideBehindTerrain(double dt) {
+    final terrain = _terrain, config = _config;
+    if (terrain == null || config == null) return;
+    var o = _occlusion;
+    if (o == null || !identical(o.config, config)) {
+      o?.dispose();
+      o = _occlusion = TerrainOcclusion(config);
+      _settledAt = null;
+    }
+    final eye = _cameraPosition;
+    // Tras un salto largo el terreno tarda en afinarse: mientras tanto no
+    // tapa nada, porque se dibuja otra forma.
+    _settledClock += dt;
+    if (_settledClock > 0.5) {
+      _settledClock = 0;
+      if (terrain.settledAt(eye)) _settledAt = eye.clone();
+    }
+    final above = eye.length - _world.floorRadius(eye.normalized());
+    final near = _settledAt;
+    o.frame(eye, dt, terrain.sinks,
+        trust: near != null &&
+            near.distanceToSquared(eye) < 150 * 150 &&
+            underground == 0 &&
+            above > 0 &&
+            above < TerrainOcclusion.maxHeight);
   }
 
   /// Ya se soltó: la carga que siga en vuelo no arma nada más.
@@ -1019,11 +1061,11 @@ class WorldGame {
     warmUpExtras.addAll(_weather!.warmUpNodes);
     _ocean!.setClouds(_cloudField!);
     terrain.setClouds(_cloudField!);
-    _grass = await GrassRenderer.create(config)
-      ..setClouds(_cloudField!);
+    // La hierba vieja no se arma en la carga: solo si se pide
+    // ([_loadOldGrass], `rendimiento.md` §10).
+    _grass = null;
     _loadStep('mar y nubes');
     loadStage.value = 'Sembrando el pasto…';
-    await _grass!.load(_cameraPosition);
     _grassTiles = await GrassTilesRenderer.create(config)
       ..setClouds(_cloudField!);
     await _grassTiles!.load(_flight.position);
@@ -1834,7 +1876,12 @@ class WorldGame {
   }
 
   /// Un paso de simulación; lo llama la vista en cada cuadro.
+  /// Lo que pidió el jugador en el último cuadro (para las escaleras de
+  /// mano de las casas de aldea).
+  FlightInput lastInput = const FlightInput();
+
   void tick(double dt, FlightInput input) {
+    lastInput = input;
     _countFrame(dt);
     final hitch = hitchLog;
     if (hitch != null) {
@@ -1865,11 +1912,21 @@ class WorldGame {
         _memRender[1]++;
       }
     }
+    HiddenCensus.frame(scene, _world, dt, autopilot ? 'vuelo' : 'pie',
+        '${_occlusion?.state} techo=${underground.toStringAsFixed(2)}');
     if (measureQuality case final q? when autopilot) {
       final m = _measure ??= PerfMeasurement(q, loadTimes: loadTimes);
       if ((_autoClock / 5).floor() != (_censusAt / 5).floor()) {
         _censusAt = _autoClock;
         m.addCensus(_census());
+        _nodeCensusPending = true;
+      }
+      if (_nodeCensusPending) {
+        final n = _nodeCensus.step(scene);
+        if (n != null) {
+          _nodeCensusPending = false;
+          m.addNodes(n);
+        }
       }
       SubLaps.sink ??= (name, ms) =>
           _frameLaps[name] = (_frameLaps[name] ?? 0) + ms;
@@ -1891,6 +1948,11 @@ class WorldGame {
       if (scene.renderStats.latest case final r?) {
         _frameLaps['render'] = r.cpuMicros / 1000;
         _frameLaps['#draws'] = r.counters.draws.toDouble();
+        // Nodos en que entró el recorrido previo (§10, etapa 2).
+        // ignore: invalid_use_of_internal_member
+        final visits = Node.debugPrePassVisits;
+        _frameLaps['#nodos'] = (visits - _visitsSeen).toDouble();
+        _visitsSeen = visits;
         _frameLaps['#binds'] = r.counters.pipelineBinds.toDouble();
         _frameLaps['#builds'] = r.counters.pipelineBuilds.toDouble();
         for (final v in r.views) {
@@ -1983,6 +2045,9 @@ class WorldGame {
 
   double _worstTick = 0; // TEMPORAL
   double _censusAt = 0;
+  final _nodeCensus = NodeCensus();
+  bool _nodeCensusPending = false;
+  int _visitsSeen = 0;
   int _pacedSeen = 0;
 
   /// Mallas visibles por rama de la escena (para `--medir`): cuántas,
@@ -2517,6 +2582,7 @@ class WorldGame {
       bounceColor: _bounceColor,
       time: _time,
     );
+    _hideBehindTerrain(dt);
     // Cáusticas y luz de agua en el fondo con la cámara abajo (`water.md`
     // §6.2): solo si cambió.
     final terrainMat = _terrain?.material;
@@ -2825,8 +2891,6 @@ class WorldGame {
   vm.Vector3? _lastGrassPlayer;
 
   void _updateGrass(double dt) {
-    final grass = _grass;
-    if (grass == null) return;
     // Hacia dónde va (para tener lista la hierba donde va a llegar).
     final last = _lastGrassPlayer ?? _flight.position;
     final velocity = dt > 0
@@ -2839,11 +2903,13 @@ class WorldGame {
     // La hierba vieja (v1, tecla de prueba) entra a la escena solo cuando
     // se pide: si estaba siempre, su shader se compilaba al cargar
     // (3,4 s en ANGLE, `rendimiento.md` §7) para nada.
-    if (v1 && !_grassV1InScene) {
+    if (v1 && _grass == null) unawaited(_loadOldGrass());
+    final grass = _grass;
+    if (v1 && grass != null && !_grassV1InScene) {
       _grassV1InScene = true;
       scene.add(grass.root);
     }
-    grass.root.visible = v1;
+    grass?.root.visible = v1;
     tiles?.root.visible = flying && grassV2.value;
     if (!flying) return;
     // Volando a ras (< 3 u), el aire de las alas aplasta la hierba.
@@ -2856,7 +2922,15 @@ class WorldGame {
     _grassTrail.record(_flight.position, _time,
         touching: _flight.isGrounded || altitude < 0.15);
     if (tiles != null && grassV2.value) {
+      // El alto de verdad de la imagen: la captura va a tamaño completo.
+      final rows = TrailerCapture.on
+          ? TrailerCapture.height.toDouble()
+          : PlatformDispatcher.instance.views.first.physicalSize.height *
+              renderScale.value;
       tiles.update(
+        pixel: SceneDepthReuse.enabled && rows > 0
+            ? 2 * math.tan(_followCamera.fovY / 2) / rows
+            : 0,
         trail: _grassTrail.active(_time),
         camera: _cameraPosition,
         player: _flight.position,
@@ -2875,7 +2949,7 @@ class WorldGame {
       );
       return;
     }
-    grass.update(
+    grass?.update(
       trail: _grassTrail.active(_time),
       velocity: velocity,
       camera: _cameraPosition,
@@ -2890,6 +2964,21 @@ class WorldGame {
       bounceColor: _bounceColor,
       dt: dt,
     );
+  }
+
+  bool _oldGrassLoading = false;
+
+  Future<void> _loadOldGrass() async {
+    final config = _config, clouds = _cloudField;
+    if (_oldGrassLoading || config == null || clouds == null) return;
+    _oldGrassLoading = true;
+    final g = await GrassRenderer.create(config)
+      ..setClouds(clouds);
+    await g.load(_cameraPosition);
+    _oldGrassLoading = false;
+    // Cambió de planeta o salió mientras se armaba.
+    if (_disposed || !identical(_config, config)) return g.dispose();
+    _grass = g;
   }
 
   void _countFrame(double dt) {
@@ -3124,6 +3213,13 @@ class WorldGame {
     final q = qualityMode.value;
     final ao = flying && q == QualityMode.high && _fullTierWarm;
     final rays = flying && q != QualityMode.low;
+    // Fuera de Alta nadie lee la profundidad antes del color: sale de esa
+    // pasada y la escena se dibuja una vez (`rendimiento.md` §10.10). Con
+    // MSAA no se puede leer.
+    SceneDepthReuse.enabled = oneScenePass && q != QualityMode.high;
+    scene.antiAliasingMode = SceneDepthReuse.enabled
+        ? AntiAliasingMode.fxaa
+        : AntiAliasingMode.auto;
     // Ojo: EnvironmentSettings también lleva el cielo. Si no se pasan,
     // asignarlo borra el skybox (fondo negro).
     scene.environmentSettings = EnvironmentSettings(

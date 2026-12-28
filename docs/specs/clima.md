@@ -262,7 +262,7 @@ lleva su porqué.
   existían 8 y bajar cambiaría el mar de calma que el dueño aprobó).
   `SeaWaves.storm` (0..1, el `waves` del clima) las crece: la más larga
   ×2,6 y la más corta ×1, como un mar de verdad (las largas crecen más).
-  Altura máxima: 1,0 u en calma, 2,05 u con tormenta (~6 viajeros).
+  Altura máxima: 1,0 u en calma, 2,05 u con tormenta (~6 viajeros). En mar abierto, más: `water.md` §19.
   `OceanRenderer.setWeather` pone las mismas amplitudes en `wave_par`:
   lo que se ve y lo que flota coinciden. Las crestas blancas que ya
   había salen solas con las olas altas.

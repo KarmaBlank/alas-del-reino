@@ -366,6 +366,17 @@ void main() {
       expect(found, greaterThan(0), reason: 'agua baja con oleaje');
     });
 
+    test('el mar se dibuja de lejos a cerca (water.md §19)', () {
+      const segments = 16;
+      final m = buildOceanCap(radius: 1000, rings: 12, segments: segments);
+      int ring(int tri) => m.indices[tri * 3] ~/ segments;
+      final count = m.indices.length ~/ 3;
+      for (var t = 1; t < count; t++) {
+        expect(ring(t), lessThanOrEqualTo(ring(t - 1) + 1));
+      }
+      expect(ring(0), greaterThan(ring(count - 1)));
+    });
+
     test('el casquete del mar calcula su oleaje rápido', () {
       final cap = buildOceanCap(radius: config.radius);
       final frame = Matrix4.identity()

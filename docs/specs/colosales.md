@@ -408,6 +408,27 @@ tiene plaza, así que solo ella lleva pueblo.
   recorren su ciclo y vuelven al mismo lugar a los 40 s.
 - Los choques: chocan contra una casa, no contra el medio de una calle.
 
+### 10.4 El campamento del lomo (estilo aprobado con imágenes, 2026-12-27)
+
+Reemplaza a las casas de caja de §10.1 y a sus mallas y choques de §10.2.
+Es `TownHouses.titanCamp` (`campamento_lomo`, 11 × 5 celdas, 186 piezas):
+plataformas de madera sobre pilotes a tres alturas, un puente, un refugio,
+una casa de troncos y una vigía con techo de paja, hecho con piezas del
+jugador (`aldeas_y_liga.md` §17).
+
+- **En el centro de la plaza**, en el marco del cuerpo: se mueve con el
+  titán sin temblar. Pocas mallas unidas (3 de lo sólido y 1 de los faroles,
+  que de noche brillan) y 2 de la gente; lo sólido da sombra, si no parecía
+  flotar. Mismo fundido de §10.2.
+- **Se sube**: pisos, escaleras, golpe de cabeza y lluvia salen de las
+  piezas (`WalkSurfaces`), como en las obras. En el campamento el titán
+  lleva al viajero hasta 5,5 u sobre la plaza (afuera, 3).
+- **Choques por pieza**, calculados una vez y llevados por la pose; los
+  vanos de sus puertas no llevan hoja y quedan libres.
+- **La gente**: el tendero en la plataforma baja, junto al refugio; la
+  maestra en la alta; tres vecinos van y vienen por la plaza, al frente.
+- La cámara no se mete en los techos.
+
 ## 11. Los titanes: verlos, domarlos, vivir encima y guiarlos (Aprobado, 2026-12-08)
 
 Pedido del dueño (2026-12-08), que cuenta como aprobado: «los demás

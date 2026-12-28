@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:alas_del_reino/features/building/domain/build_state.dart';
 import 'package:alas_del_reino/features/creatures/domain/creature_family.dart';
 import 'package:alas_del_reino/features/farm/domain/craft_trips.dart';
@@ -89,6 +91,60 @@ class _Post {
 }
 
 void main() {
+  group('las estaciones que duermen (`rendimiento.md` §10.12)', () {
+    test('hacen lo mismo que si preguntaran en cada paso', () {
+      // Dos mundos iguales con lo mismo al azar: en uno nadie duerme.
+      final a = _Post(tools: true), b = _Post(tools: true);
+      final r = math.Random(11);
+      const items = ['madera', 'mena_hierro', 'carbon', 'palo', 'hacha_piedra'];
+      var slept = 0, changes = 0;
+      for (var k = 0; k < 4000; k++) {
+        final roll = r.nextInt(100), station = 20 + r.nextInt(3);
+        final chest = 30 + r.nextInt(3), n = 1 + r.nextInt(4);
+        final item = items[r.nextInt(items.length)];
+        final who = ['h:1', 'c:7', 'h:2'][r.nextInt(3)];
+        final on = r.nextBool();
+        for (final p in [a, b]) {
+          if (roll < 6) {
+            p.order(station, station == _lenera ? 'lena' : 'lingote_hierro',
+                n: n, keep: on ? n : null);
+          } else if (roll < 12) {
+            p.ask(CraftTrips.attend(station, who, on, fire: who == 'c:7')
+              ..['j'] = '0');
+          } else if (roll < 18) {
+            on
+                ? p.build.chests[chest]?.add(item, n)
+                : p.build.chests[chest]?.remove(item, n);
+          } else if (roll == 18) {
+            final c = p.build.chests[chest];
+            if (c != null) {
+              p.build.chests[chest] = ChestRules.resize(c, c.size + 1);
+            }
+          } else if (roll == 19 && k > 3000) {
+            p.build.pieces.remove(_cofreHerr);
+            p.build.chests.remove(_cofreHerr);
+          }
+        }
+        for (final q in b.state.queues.values) {
+          q.revision++;
+        }
+        slept += a.state.queues.values.where((q) => q.asleep(a.build)).length;
+        final ca = a.host.tick(0.5), cb = b.host.tick(0.5);
+        expect('$ca', '$cb', reason: 'paso $k');
+        changes += ca.length;
+        for (final c in ca) {
+          a.state.apply(c, a.build, me: '0');
+        }
+        for (final c in cb) {
+          b.state.apply(c, b.build, me: '0');
+        }
+      }
+      expect(changes, greaterThan(50));
+      expect(slept, greaterThan(500));
+      expect('${a.state.toJson()}', '${b.state.toJson()}');
+    });
+  });
+
   group('logística agnóstica (§4.2)', () {
     test('la estación solo conoce los cofres a ≤ 8 u, del más cercano', () {
       final p = _Post();

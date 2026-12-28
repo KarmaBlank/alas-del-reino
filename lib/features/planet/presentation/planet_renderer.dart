@@ -16,6 +16,7 @@ import '../../digging/domain/voxel_grid.dart';
 import '../../scenery/data/scenery_placement.dart' show canopyCover;
 import '../data/terrain_patch_builder.dart';
 import '../data/terrain_vertex_pack.dart';
+import 'far_terrain_group.dart';
 import 'terrain_look.dart';
 import '../domain/planet_config.dart';
 import '../domain/terrain_lod.dart';
@@ -40,7 +41,67 @@ class TerrainRenderer {
         splitFactor: 2.2 / (1 << mergeLevels),
         maxElevation: config.maxElevation,
         merge: mergeLevels,
-      );
+      ) {
+    final full = config.patchResolution << mergeLevels;
+    _group = FarTerrainGroup(
+        root, _material, _packedLayout, _lod.resolution(0, full));
+  }
+
+  // ── El terreno lejano en un dibujo (`rendimiento.md` §9.10) ─────────
+
+  late final FarTerrainGroup _group;
+
+  /// Lo que hace falta para juntar cada parche lejano de la caché.
+  final Map<PatchKey, FarPatch> _far = {};
+
+  /// Lo lejano que se ve cambió: hay que juntarlo otra vez.
+  bool _groupStale = true;
+
+  /// Hondo en una cueva se descarta parche por parche ([cullOutside]).
+  bool _inCave = false;
+
+  /// Apagado, cada parche lejano se dibuja suelto (para medir: el turno
+  /// `terreno-junto` de `ALAS_RAMAS`, o `ALAS_TERRENO_JUNTO=0`).
+  static bool groupFar = Platform.environment['ALAS_TERRENO_JUNTO'] != '0';
+
+  /// Pone en la caché el parche [k] recién armado.
+  void _admit(PatchKey k, _Built built) {
+    if (_group.contains(k)) _group.clear();
+    if (_far.remove(k) != null) _groupStale = true;
+    final node = _cache[k] = _patchNode(built);
+    final packed = built.packed;
+    // Los tres niveles finos cambian seguido al caminar y son los que
+    // proyectan sombra: van sueltos.
+    if (packed == null ||
+        built.indices != null ||
+        built.res != _group.res ||
+        _lod.maxLevel - k.level < 3) {
+      return;
+    }
+    final b = built.box;
+    _far[k] = (
+      node: node,
+      packed: packed,
+      box: vm.Aabb3.minMax(
+          vm.Vector3(b[0], b[1], b[2]), vm.Vector3(b[3], b[4], b[5])),
+    );
+    _groupStale = true;
+  }
+
+  void _updateGroup() {
+    if (_groupStale && _fadeIn.isEmpty && _fadeOut.isEmpty) {
+      _groupStale = false;
+      _group
+        ..clear()
+        ..gather({
+          for (final k in _shown)
+            k: ?_far[k],
+        });
+    }
+    _group
+      ..step()
+      ..show(groupFar && !_inCave);
+  }
 
   /// Cada parche dibujado junta 4^[mergeLevels] del árbol original
   /// (`rendimiento.md` §7 y §4.5): cada nivel menos con el doble de
@@ -85,6 +146,7 @@ class TerrainRenderer {
 
   /// Trozos de voxels: bajo ellos el terreno se hunde.
   Set<int> _sinks = const {};
+  Set<int> get sinks => _sinks;
 
   /// Parches que hay que rehacer con los trozos nuevos.
   final Set<PatchKey> _dirty = {};
@@ -189,11 +251,10 @@ class TerrainRenderer {
         final old = _cache[keys[i]];
         // Desalojado o ya oculto mientras se armaba: no vuelve a la caché.
         if (old == null || !_shown.contains(keys[i])) continue;
-        final node = _patchNode(built[i]);
-        _cache[keys[i]] = node;
+        _admit(keys[i], built[i]);
         root.remove(old);
         PooledGeometry.releaseOf(old);
-        root.add(node);
+        root.add(_cache[keys[i]]!);
       }
       _checkSinks(keys, used);
       rebuiltPatches += keys.length;
@@ -254,7 +315,7 @@ class TerrainRenderer {
     ]);
     for (var c = 0; c < chunks.length; c++) {
       for (var i = 0; i < chunks[c].length; i++) {
-        _cache[chunks[c][i]] = _patchNode(built[c][i]);
+        _admit(chunks[c][i], built[c][i]);
       }
       _checkSinks(chunks[c], used);
     }
@@ -330,6 +391,11 @@ class TerrainRenderer {
   void _discard(PatchKey k) {
     final n = _cache.remove(k);
     if (n == null) return;
+    if (_group.contains(k)) {
+      _group.clear();
+      _groupStale = true;
+    }
+    _far.remove(k);
     // Si se estaba yendo, el fundido termina ya: sin él quedaría un
     // hueco en lo que el que entra todavía no cubre.
     if (_fadeOut.contains(n)) _finishFade();
@@ -388,6 +454,7 @@ class TerrainRenderer {
       time: time,
     );
     _stepFade(dt);
+    _updateGroup();
     _sinceCheck += dt;
     if (_building) return;
     if (_dirty.isNotEmpty) {
@@ -426,7 +493,7 @@ class TerrainRenderer {
           (config: config, keys: missing.take(_batch).toList(), sinks: _sinks);
       final built = await WorkerPool.shared.run(_buildPatches, job);
       for (var i = 0; i < job.keys.length; i++) {
-        _cache[job.keys[i]] = _patchNode(built[i]);
+        _admit(job.keys[i], built[i]);
       }
       _checkSinks(job.keys, job.sinks);
     } finally {
@@ -439,7 +506,10 @@ class TerrainRenderer {
   /// radio [radius] alrededor de [center], los parches enteros fuera de
   /// ella no se ven y no se mandan a dibujar. Con null, todos.
   void cullOutside(vm.Vector3? center, double radius) {
+    _inCave = center != null;
+    _group.show(groupFar && !_inCave);
     for (final n in root.children) {
+      if (identical(n, _group.node)) continue;
       var show = true;
       final b = center == null ? null : n.combinedWorldBounds;
       if (b != null) {
@@ -454,6 +524,13 @@ class TerrainRenderer {
     _evict(wanted);
     if (setEquals(wanted, _shown)) return;
     _finishFade();
+    // Si cambia algo de lo lejano, se funde suelto y después se vuelve a
+    // juntar. Al caminar casi siempre cambia solo lo de cerca.
+    if (_shown.difference(wanted).any(_far.containsKey) ||
+        wanted.difference(_shown).any(_far.containsKey)) {
+      _group.clear();
+      _groupStale = true;
+    }
     final out = [for (final k in _shown.difference(wanted)) _cache[k]!];
     for (final k in wanted.difference(_shown)) {
       final n = _cache[k]!;

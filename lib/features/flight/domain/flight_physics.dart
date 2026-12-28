@@ -385,6 +385,7 @@ class FlightPhysics {
       _devFly(s, input, dt);
       return;
     }
+    if (!s.isGrounded) _floatSurface = null;
     switch (s.mode) {
       case MotionMode.grounded:
         _ground(s, input, pressed, dt);
@@ -651,7 +652,15 @@ class FlightPhysics {
         final float = surface + t.groundOffset - t.swimDepth;
         // Las monturas siguen flotando con el agua sobre su altura de nado.
         s.afloat = t.freeSwim ? s.stance == WaterStance.swim : float > floor;
-        final cur = moved.length;
+        // La ola lleva al que flota: el resorte solo no alcanza las de mar
+        // abierto y la cabeza quedaba bajo cada cresta (`water.md` §19).
+        final last = _floatSurface;
+        final carry = s.afloat && last != null && identical(_floating, s)
+            ? (surface - last).clamp(-1.0, 1.0)
+            : 0.0;
+        _floatSurface = s.afloat ? surface : null;
+        _floating = s;
+        final cur = moved.length + carry;
         final want = s.afloat ? math.max(floor, float) : floor;
         s.position = dir * math.max(floor, cur + (want - cur) * _ease(8, dt));
       } else {
@@ -1073,6 +1082,10 @@ class FlightPhysics {
     s.bank += (input.turn * t.bankMax - s.bank) * _ease(4, dt);
     s.wingPhase += dt * 1.5;
   }
+
+  /// La altura del agua en el paso anterior del que flota ([_floating]).
+  double? _floatSurface;
+  FlightState? _floating;
 
   /// Bajo el agua: como volar, pero el agua frena, empuja hacia arriba y
   /// tiene más inercia. Espacio da brazadas para tomar velocidad; si sales

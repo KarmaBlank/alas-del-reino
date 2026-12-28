@@ -204,6 +204,10 @@ Pedido del dueño (2026-12-18), aprobado por el orquestador:
   celda, para la pared diagonal.
 - **Capas de una celda**: piso, techo, escalera, cimiento (piso de
   cimiento). La capa `block` queda solo para leer lo guardado.
+- **La viga tiene su lugar en el borde**, aparte del de la pared
+  (2026-12-28): un plano puede llevar la faja de vigas entre dos pisos y
+  la pared de arriba en el mismo borde. A mano, mirar una pared con la
+  viga en la mano la sigue poniendo encima.
 - **Ocupado → arriba** (v2 §3) sigue para paredes y vigas: mirar la cara
   de arriba de una pared pone la de encima.
 - **Fantasma por apoyo** (§4): el color va de verde (bien apoyada) a

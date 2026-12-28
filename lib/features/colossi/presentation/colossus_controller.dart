@@ -16,9 +16,11 @@ import '../../scenery/data/scenery_placement.dart';
 import '../../coop/domain/radar.dart';
 import '../../sky/presentation/cloud_renderer.dart';
 import '../../sky/presentation/cloud_shadow_params.dart';
-import '../../villages/data/village_mesh_builder.dart';
+import '../../trailer/presentation/trailer_capture.dart';
 import '../../villages/domain/village.dart';
 import '../../villages/domain/village_planner.dart';
+import '../../flight/domain/flight_state.dart';
+import '../../player/domain/traveler_body.dart';
 import '../../world/presentation/world_game.dart';
 import '../data/colossus_mesh.dart';
 import '../data/deck_probe.dart';
@@ -269,6 +271,8 @@ class ColossusController {
     _riteOf = null;
     _closePanel();
     game.flightWorld.deck = null;
+    game.flightWorld.floors.remove(_campKey);
+    game.rainRoofs.remove(_campKey);
   }
 
   /// Si esta máquina simula los titanes: sola o anfitriona (§11.5).
@@ -399,6 +403,7 @@ class ColossusController {
     _cloudShadow(camera);
     _hearRumors(me);
     _ride(riding, me);
+    _campFloors(riding);
     _carryBird(riding);
     game.onDecksMoved?.call(_deckMotion);
     _stepQuake(dt);
@@ -429,7 +434,13 @@ class ColossusController {
         obstacles.put(key, Float32List.fromList(out));
       }
       // La cámara no se mete en el caparazón (§9.1), vayas encima o no.
-      game.flightWorld.cameraSolids[key] = l.collider.insideShell;
+      game.flightWorld.cameraSolids[key] = town == null
+          ? l.collider.insideShell
+          : (p) {
+              final pose = l.collider.pose;
+              return l.collider.insideShell(p) ||
+                  (pose != null && town.inRoof(pose, p));
+            };
       // Las criaturas pisan el lomo aunque el viajero no vaya encima
       // (§12.6.4).
       game.flightWorld.decks[key] = l.collider.deckRadius;
@@ -455,10 +466,46 @@ class ColossusController {
     // Solo si va pisándolo (no volando alto encima).
     final local = l.collider.pose!.toLocal(me);
     final h = l.collider.deckHeight(local.x, local.z);
-    if (h == null || local.y - h > 3) return;
+    // En el campamento (§10.4) los pisos llegan más alto.
+    final camp = l.town?.holds(l.collider.pose!, me) ?? false;
+    if (h == null || local.y - h > (camp ? 5.5 : 3)) return;
     final delta = l.collider.carry(me, from) - me;
     if (delta.length2 > 1e-10 && delta.length < 5) game.carry(delta);
     _keepOnDeck(l);
+  }
+
+  static const _campKey = ('coloso', 'campamento');
+
+  /// Los pisos, escaleras y techos del campamento del lomo (§10.4), como
+  /// los de una obra: se suben, tapan la cabeza y no dejan pasar la lluvia.
+  void _campFloors(_Live? l) {
+    final world = game.flightWorld, state = game.localState;
+    final body = state.mounted ? state.bird.body : state.rider;
+    final town = l?.town, pose = l?.collider.pose;
+    if (town == null || pose == null || !town.holds(pose, body.position)) {
+      world.floors.remove(_campKey);
+      game.rainRoofs.remove(_campKey);
+      return;
+    }
+    vm.Vector3 local() => l!.collider.pose!.toLocal(body.position);
+    final at = local();
+    final feet = at.y -
+        town.town.deck -
+        (state.mounted
+            ? state.bird.genome.groundOffset
+            : TravelerBody.feetBelowCenter);
+    if (!state.mounted && state.rider.mode != MotionMode.grounded) {
+      final most = ColossusTown.walkway.headroom(at.x, at.z, feet);
+      if (most != null && feet > most) {
+        game.carry(-body.position.normalized() * (feet - most));
+        state.rider.climb = math.min(state.rider.climb, 0);
+      }
+    }
+    final r = body.position.length;
+    world.floors[_campKey] =
+        (d) => town.floorRadius(l!.collider.pose!, d, r, feet);
+    game.rainRoofs[_campKey] =
+        (d) => town.floorRadius(l!.collider.pose!, d, r, double.infinity);
   }
 
   /// `--sin-sombra-nubes`: sin la sombra en las nubes (para comparar
@@ -785,8 +832,8 @@ class ColossusController {
   Future<void> _addTown(_Live l, int seed) async {
     final town = ColossusTown.of(l.kind, seed);
     if (town == null) return;
-    final meshes = await _townMeshAsync(l.kind, seed);
-    if (meshes == null || _seed != seed || !_live.contains(l)) return;
+    final meshes = await _townMeshAsync();
+    if (_seed != seed || !_live.contains(l)) return;
     final view = ColossusTownView(town, meshes);
     game.scene.add(view.root);
     l.town = view;
@@ -1260,11 +1307,24 @@ class ColossusController {
   static bool planetPhotos = false;
 
   /// Las vistas: nombre, especie y qué hacer.
-  static List<(String, ColossusKind, String)> get _photos => sunPhotos
+  static List<(String, ColossusKind, String)> get _photos => campPhotos
+      ? _campPhotos
+      : sunPhotos
       ? _sunPhotos
       : planetPhotos
       ? _planetPhotos()
       : _classicPhotos;
+
+  /// `ALAS_FOTO_TITAN=campamento` (§10.4): el campamento del lomo de cerca.
+  static final bool campPhotos =
+      Platform.environment['ALAS_FOTO_TITAN'] == 'campamento';
+
+  static const _campPhotos = [
+    ('campamento_frente', ColossusKind.tortuga, 'camp0'),
+    ('campamento_lado', ColossusKind.tortuga, 'camp1'),
+    ('campamento_arriba', ColossusKind.tortuga, 'camp2'),
+    ('campamento_lejos', ColossusKind.tortuga, 'camp3'),
+  ];
 
   /// `--foto-titan-sol` (§12.7): la Manta delante del sol, desde su sombra
   /// en el suelo, y su sombra proyectada vista de costado.
@@ -1534,6 +1594,7 @@ class ColossusController {
   }
 
   void _photoWrite(String text) {
+    if (campPhotos && text != 'fin') TrailerCapture.grab(name: text);
     final dir = photoDir;
     if (dir == null) return;
     try {
@@ -1581,12 +1642,18 @@ class ColossusController {
         what == 'atras' ||
         what == 'lado' ||
         what == 'aldea' ||
+        what.startsWith('camp') ||
         what == 'lejos2') {
       final pose = l.collider.pose!;
       // Lomo: junto a la piedra mirando adelante; borde: al 85 % del
       // ancho, mirando afuera.
-      final x = what == 'borde' ? k.shellW * 0.8 * k.scale : 4.0;
-      final z = what == 'borde' ? 0.0 : k.stone.z;
+      final camp = what.startsWith('camp');
+      final x = what == 'borde' ? k.shellW * 0.8 * k.scale : camp ? 1.5 : 4.0;
+      final z = what == 'borde'
+          ? 0.0
+          : camp
+          ? -4.2
+          : k.stone.z;
       final h = l.collider.deckHeight(x, z) ?? k.plazaY * k.scale;
       final spot = pose.toWorld(vm.Vector3(x, h + 0.2, z));
       final look = switch (what) {
@@ -1603,7 +1670,7 @@ class ColossusController {
       game.carryBird(delta + pose.right * -8);
       _solid(l, true);
       // De día donde está el titán (las del planeta, §7).
-      if (planetPhotos) game.setHour(11);
+      if (planetPhotos || campPhotos) game.setHour(10.5);
     }
     // Media mañana: el sol a media altura, detrás del titán (§12.7). El
     // viajero va a pie a su sombra: lo lejano del viajero es la malla
@@ -1679,6 +1746,20 @@ class ColossusController {
           return aim + side * (dist * 0.7) + up * (dist * 0.7 + lift);
         }();
         game.followOverride(eye, (aim - eye)..normalize(), 1);
+      case 'camp0' || 'camp1' || 'camp2' || 'camp3':
+        final pose = l.collider.pose;
+        if (pose == null) return;
+        final y = l.town?.town.deck ?? l.kind.plazaY * l.kind.scale;
+        final (e, a) = switch (_photoWhat) {
+          'camp0' => (vm.Vector3(-3.6, 2.4, -4.8), vm.Vector3(0.3, 1.3, 0)),
+          'camp1' => (vm.Vector3(5.2, 2.2, -4.4), vm.Vector3(0.8, 1.5, 0)),
+          // En la plataforma alta, a la altura de los ojos.
+          'camp2' => (vm.Vector3(1.25, 1.95, -0.2), vm.Vector3(3.4, 1.8, -0.1)),
+          _ => (vm.Vector3(-26, 13, -30), vm.Vector3(0, 1, 0)),
+        };
+        final eye = pose.toWorld(e + vm.Vector3(0, y, 0));
+        final to = pose.toWorld(a + vm.Vector3(0, y, 0));
+        game.followOverride(eye, (to - eye)..normalize(), 1);
       case 'aldea':
         // La aldea del lomo desde arriba y atrás, de tres cuartos (el
         // agua alrededor en cuadro).
@@ -2417,10 +2498,7 @@ ColossusMeshData _meshJob((_Forms, ColossusKind) a) {
   return ColossusMeshData.build(a.$2);
 }
 
-VillageMeshes? _townMeshJob((_Forms, ColossusKind, int) a) {
-  TitanForms.active = a.$1;
-  return ColossusTownMesh.build(a.$2, a.$3);
-}
+ColossusTownMeshes _townMeshJob(int _) => ColossusTownMesh.build();
 
 Future<ColossusRoute?> _solve(
   TerrainCostMap map,
@@ -2431,9 +2509,5 @@ Future<ColossusMeshData> _meshAsync(ColossusKind kind) {
   return WorkerPool.heavy.run(_meshJob, (TitanForms.active, kind));
 }
 
-Future<VillageMeshes?> _townMeshAsync(ColossusKind kind, int seed) {
-  return WorkerPool.heavy.run(
-    _townMeshJob,
-    (TitanForms.active, kind, seed),
-  );
-}
+Future<ColossusTownMeshes> _townMeshAsync() =>
+    WorkerPool.heavy.run(_townMeshJob, 0);

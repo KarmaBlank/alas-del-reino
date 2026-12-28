@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:vector_math/vector_math.dart';
 
@@ -127,9 +128,31 @@ class PlanetFlightWorld implements FlightWorld {
     return w != null && w > g ? w : g;
   }
 
+  // La altura natural de los últimos puntos preguntados, cada uno en su
+  // casilla numerada (`rendimiento.md` §10.8): el mismo punto se pregunta
+  // varias veces por cuadro (suelo, ¿es agua?, fondo) y siempre da lo mismo.
+  static const _slots = 1 << 11;
+  final Float64List _slotAt = Float64List(_slots * 4)
+    ..fillRange(0, _slots * 4, double.nan);
+
+  double _elevation(Vector3 d) {
+    final x = d.x, y = d.y, z = d.z;
+    final h = ((x * 0x1fffffff).toInt() * 73856093) ^
+        ((y * 0x1fffffff).toInt() * 19349663) ^
+        ((z * 0x1fffffff).toInt() * 83492791);
+    final o = ((h ^ (h >> 15)) & (_slots - 1)) * 4;
+    final t = _slotAt;
+    if (t[o] == x && t[o + 1] == y && t[o + 2] == z) return t[o + 3];
+    final e = sampler.elevation(x, y, z);
+    t[o] = x;
+    t[o + 1] = y;
+    t[o + 2] = z;
+    return t[o + 3] = e;
+  }
+
   double _natural(Vector3 d) {
     final v = voxelGround?.call(d);
-    final e = sampler.elevation(d.x, d.y, d.z);
+    final e = _elevation(d);
     final r = sampler.config.radius;
     // El fondo: lo picado o puesto, o el terreno natural.
     final floor = v ?? r + e * sampler.config.maxElevation;
@@ -149,7 +172,8 @@ class PlanetFlightWorld implements FlightWorld {
     if (swell <= 0) return r + ripple;
     // Sobre lo bajo se apaga con la hondura (`water.md` §17).
     final depth = -e * sampler.config.maxElevation;
-    final h = waves.height(d * r, time) * swell * SeaWaves.shore(depth);
+    final h = waves.surface(d * r, time,
+        calm: swell * SeaWaves.shore(depth), open: SeaWaves.openAt(depth));
     return r + math.min(h, SeaWaves.shoreCap(depth)) + ripple;
   }
 
@@ -157,20 +181,20 @@ class PlanetFlightWorld implements FlightWorld {
   double floorRadius(Vector3 d) =>
       voxelGround?.call(d) ??
       sampler.config.radius +
-          sampler.elevation(d.x, d.y, d.z) * sampler.config.maxElevation;
+          _elevation(d) * sampler.config.maxElevation;
 
   /// El suelo para quien tiene los pies a [feet] ([voxelGroundFor]);
   /// NaN si su sección aún no tiene malla.
   double floorRadiusFor(Vector3 d, double feet) =>
       voxelGroundFor?.call(d, feet) ??
       sampler.config.radius +
-          sampler.elevation(d.x, d.y, d.z) * sampler.config.maxElevation;
+          _elevation(d) * sampler.config.maxElevation;
 
   @override
   bool isWater(Vector3 d) {
     if (_raised(d) case final top? when top > _ground(d)) return false;
     if (liquidSurface?.call(d) != null) return true;
-    final e = sampler.elevation(d.x, d.y, d.z);
+    final e = _elevation(d);
     final r = sampler.config.radius;
     final v = voxelGround?.call(d);
     final floor = v ?? r + e * sampler.config.maxElevation;

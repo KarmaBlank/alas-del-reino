@@ -96,7 +96,7 @@ class ObraFuseWorker {
   SendPort? _port;
   final ReceivePort _replies = ReceivePort();
   final Map<int, Completer<PackedObra>> _waiting = {};
-  final List<(int, List<FusePart>)> _early = [];
+  final List<Object> _early = [];
   int _next = 0;
 
   static ObraFuseWorker? _live;
@@ -108,9 +108,7 @@ class ObraFuseWorker {
     _replies.listen((msg) {
       if (msg is SendPort) {
         _port = msg;
-        for (final (id, parts) in _early) {
-          msg.send((id, parts));
-        }
+        _early.forEach(msg.send);
         _early.clear();
       } else if (msg is (int, PackedObra)) {
         _waiting.remove(msg.$1)?.complete(msg.$2);
@@ -121,27 +119,63 @@ class ObraFuseWorker {
     Isolate.spawn(_main, _replies.sendPort, debugName: 'horneado de obras');
   }
 
-  /// Une [parts] en el hilo.
-  Future<PackedObra> fuse(List<FusePart> parts) {
+  void _send(Object m) {
+    final port = _port;
+    port == null ? _early.add(m) : port.send(m);
+  }
+
+  /// Une [parts] en el hilo. Con [house] (aldea, casa), el hilo guarda la
+  /// malla de lejos para juntar la aldea con [fuseTown].
+  Future<PackedObra> fuse(List<FusePart> parts, {(int, int)? house}) {
     final id = _next++;
     final done = _waiting[id] = Completer<PackedObra>();
-    final port = _port;
-    if (port == null) {
-      _early.add((id, parts));
-    } else {
-      port.send((id, parts));
-    }
+    _send((id, parts, house));
     return done.future;
   }
+
+  /// Junta las casas ya unidas de la aldea [town], cada una con su matriz
+  /// casa → aldea, y suelta lo guardado. Solo trae `far`.
+  Future<PackedObra> fuseTown(int town, Map<int, Float32List> toTown) {
+    final id = _next++;
+    final done = _waiting[id] = Completer<PackedObra>();
+    _send((id, town, toTown));
+    return done.future;
+  }
+
+  /// La aldea [town] se fue: suelta lo guardado.
+  void forgetTown(int town) => _send(town);
 }
 
 void _main(SendPort reply) {
   final inbox = ReceivePort();
   reply.send(inbox.sendPort);
+  final towns = <int, Map<int, List<FusedChunk>>>{};
   inbox.listen((m) {
-    final (id, parts) = m as (int, List<FusePart>);
+    if (m is int) {
+      towns.remove(m);
+      return;
+    }
+    final id = (m is (int, int, Map<int, Float32List>))
+        ? m.$1
+        : (m as (int, List<FusePart>, (int, int)?)).$1;
     try {
-      reply.send((id, PackedObra.of(ObraMeshes.fuse(parts))));
+      if (m is (int, int, Map<int, Float32List>)) {
+        final far = towns.remove(m.$2)!;
+        reply.send((
+          id,
+          PackedObra.of(FusedObra(
+              const [],
+              ObraMeshes.joinTown([
+                for (final e in m.$3.entries)
+                  (far: far[e.key]!, toTown: e.value),
+              ])))
+        ));
+        return;
+      }
+      final (_, parts, house) = m as (int, List<FusePart>, (int, int)?);
+      final f = ObraMeshes.fuse(parts);
+      if (house != null) (towns[house.$1] ??= {})[house.$2] = f.far;
+      reply.send((id, PackedObra.of(f)));
     } catch (e) {
       // Una obra que falla no tumba el hilo: se avisa y sigue.
       reply.send((id, '$e'));

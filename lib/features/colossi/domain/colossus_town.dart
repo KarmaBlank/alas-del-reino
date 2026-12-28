@@ -2,22 +2,30 @@ import 'dart:math' as math;
 
 import 'package:vector_math/vector_math.dart';
 
+import '../../building/domain/base_grid.dart';
+import '../../building/domain/blueprints.dart';
+import '../../building/domain/build_grid.dart';
+import '../../building/domain/pieces.dart';
+import '../../building/domain/town_houses.dart';
+import '../../building/domain/walk_surfaces.dart';
 import '../../villages/domain/culture.dart';
 import '../../villages/domain/village.dart';
 import 'colossus_collider.dart';
 import 'colossus_kinds.dart';
 
 /// Dónde está un vecino del pueblo en un momento: en el marco del cuerpo
-/// ([x], [z] sobre la plaza, con el centro en el origen), hacia dónde
+/// ([x], [z] sobre la plaza, con el centro en el origen; [y] sobre el
+/// piso de la plaza), hacia dónde
 /// mira (radianes en el plano, 0 = +x, π/2 = +z) y si camina.
 class TownPose {
-  double x = 0, z = 0, heading = 0;
+  double x = 0, y = 0, z = 0, heading = 0;
   bool moving = false;
 }
 
-/// El pueblo del lomo de un colosal (`colosales.md` §10): una aldea chica
-/// en el centro de su plaza, con tienda, gremio, casas y su gente. Dart
-/// puro; función de la especie y de la semilla del mundo.
+/// El pueblo del lomo de un colosal (`colosales.md` §10.4): un campamento
+/// de piezas del jugador ([TownHouses.titanCamp]) en el centro de su
+/// plaza, con su tendero, su maestra y sus vecinos. Dart puro; función de
+/// la especie y de la semilla del mundo.
 ///
 /// Se describe con los tipos de las aldeas ([Village], [Building],
 /// [Villager]) en un plano tangente al polo +Y: el punto (u, v) del plano
@@ -42,10 +50,36 @@ class ColossusTown {
   /// plaza y vuelve (§10.1).
   static const cycle = 40.0, stay = 12.0, walk = 8.0;
 
-  /// Anillos de la tienda y el gremio, y de las casas (u).
-  static const ring0 = 2.8;
-  static const rings = [4.2, 5.6];
-  static const houseCount = 8;
+  /// El plano del campamento y sus piezas en el marco del cuerpo: el
+  /// centro de la huella en el origen y h sobre el piso de la plaza.
+  static final Blueprint plan = TownHouses.titanCamp();
+  static final List<PlanPiece> camp = [
+    for (final p in plan.pieces)
+      (
+        type: p.type,
+        x: p.x - plan.width * _c / 2,
+        z: p.z - plan.depth * _c / 2,
+        h: p.h,
+        yaw: p.yaw,
+      ),
+  ];
+
+  /// Lo que se pisa del campamento.
+  static final WalkSurfaces walkway = WalkSurfaces([
+    for (final (i, p) in camp.indexed)
+      if (Pieces.of(p.type) case final d?
+          when d.walk != WalkShape.none && !d.isPath)
+        (id: i, x: p.x, z: p.z, h: p.h, yaw: p.yaw, shape: d.walk),
+  ]);
+
+  static const _c = BaseRules.cell;
+
+  /// Medio ancho y medio fondo de la huella (u).
+  static final double halfX = plan.width * _c / 2, halfZ = plan.depth * _c / 2;
+
+  /// Dónde atienden, en celdas del plano y piso: el tendero en la
+  /// plataforma baja, junto al refugio; la maestra en la alta.
+  static const _posts = [(2.9, 1.6, 1), (10.1, 2.2, 2)];
 
   /// Id de la aldea del lomo (lejos de los de `VillagePlanner`).
   static int idOf(ColossusKind kind) => 900000 + kind.index;
@@ -59,80 +93,27 @@ class ColossusTown {
     final c = Culture.of(culture);
     final names = NameGen(c, seed * 61 + kind.index * 7 + 1);
     final buildings = <Building>[];
-
-    Building at(
-      BuildingKind k,
-      double angle,
-      double r,
-      double w,
-      double d,
-      double h, {
-      int color = 0,
-    }) {
-      final u = math.cos(angle) * r, v = math.sin(angle) * r;
-      return Building(
-        kind: k,
-        u: u,
-        v: v,
-        yaw: math.atan2(-v, -u), // mira a la plaza
-        width: w,
-        depth: d,
-        height: h,
-        base: deck - 0.15,
-        floor: deck + 0.02,
-        windows: 1 + rng.nextInt(3),
-        color: color,
-      );
+    final posts = <Vector3>[];
+    for (final (i, (cx, cz, level)) in _posts.indexed) {
+      final x = cx * _c - halfX, z = cz * _c - halfZ;
+      final h = deck + level * BuildGrid.level + 0.02;
+      posts.add(Vector3(-z, -x, h));
+      // Solo dice qué hay ahí (tienda, gremio): se dibuja [camp].
+      buildings.add(Building(
+        kind: i == 0 ? BuildingKind.market : BuildingKind.sage,
+        u: -z,
+        v: -x,
+        yaw: 0,
+        width: 2 * _c,
+        depth: 2 * _c,
+        height: BuildGrid.level,
+        base: deck,
+        floor: h,
+        windows: 0,
+        color: i == 0 ? c.cloth[0] : c.trim,
+      ));
     }
-
-    double size(double a, double b) => a + rng.nextDouble() * (b - a);
-    final a0 = rng.nextDouble() * 2 * math.pi;
-    buildings
-      ..add(
-        at(BuildingKind.market, a0, ring0, 0.85, 0.7, 0.55, color: c.cloth[0]),
-      )
-      ..add(
-        at(
-          BuildingKind.sage,
-          a0 + math.pi,
-          ring0,
-          0.85,
-          0.75,
-          0.6,
-          color: c.trim,
-        ),
-      );
-    for (var i = 0; i < houseCount; i++) {
-      final r = rings[i % 2];
-      // Repartidas y alternadas entre anillos, un poco al azar.
-      final a =
-          a0 +
-          (i + 0.5) / houseCount * 2 * math.pi +
-          (rng.nextDouble() - 0.5) * 0.25;
-      buildings.add(
-        at(
-          BuildingKind.house,
-          a,
-          r,
-          size(0.6, 1.0),
-          size(0.55, 0.85),
-          size(0.45, 0.65),
-        ),
-      );
-    }
-    var reach = 2.0;
-    for (final b in buildings) {
-      reach = math.max(reach, math.sqrt(b.u * b.u + b.v * b.v) + b.width);
-    }
-
-    Vector3 door(Building b) {
-      final off = b.depth / 2 + 0.18;
-      return Vector3(
-        b.u + math.cos(b.yaw) * off,
-        b.v + math.sin(b.yaw) * off,
-        deck + 0.02,
-      );
-    }
+    const reach = 7.0;
 
     final people = <Villager>[];
     final legs = <(Vector2, Vector2)?>[];
@@ -157,14 +138,16 @@ class ColossusTown {
       (0, VillagerRole.trader),
       (1, VillagerRole.sage),
     ]) {
-      final d = door(buildings[i]);
-      people.add(person(i, role, d, d));
+      people.add(person(i, role, posts[i], posts[i]));
       legs.add(null);
     }
+    // Los vecinos, por la plaza delante del campamento.
     for (var i = 0; i < 3; i++) {
-      final home = door(buildings[2 + i * 3]);
-      final a = rng.nextDouble() * 2 * math.pi;
-      final spot = Vector3(math.cos(a) * 0.9, math.sin(a) * 0.9, deck + 0.02);
+      Vector3 at(double x, double z) => Vector3(-z, -x, deck + 0.02);
+      final x = -1.4 + 1.8 * i + (rng.nextDouble() - 0.5) * 0.5;
+      final home = at(x, -halfZ - 0.7);
+      final spot = at(x + (rng.nextDouble() - 0.5) * 1.6,
+          -halfZ - 2.4 - rng.nextDouble() * 0.8);
       people.add(person(2 + i, VillagerRole.neighbor, home, spot));
       legs.add((body(home), body(spot)));
     }
@@ -199,11 +182,12 @@ class ColossusTown {
     final leg = _legs[i];
     if (leg == null) {
       final d = toBody(p.home.x, p.home.y, 0);
-      // Mira hacia afuera de su puerta (a la plaza).
+      // Mira al frente del campamento.
       out
         ..x = d.x
+        ..y = p.home.z - deck
         ..z = d.z
-        ..heading = math.atan2(-d.z, -d.x)
+        ..heading = -math.pi / 2
         ..moving = false;
       return;
     }
@@ -227,21 +211,23 @@ class ColossusTown {
     }
     final s = f * f * (3 - 2 * f); // arranca y frena suave
     out
+      ..y = 0.02
       ..x = from.x + (to.x - from.x) * s
       ..z = from.y + (to.y - from.y) * s
       ..heading = math.atan2(to.y - from.y, to.x - from.x);
   }
 
-  /// Lo sólido del pueblo en el marco del cuerpo: (centro al ras del
-  /// piso, radio, alto). Cada casa es un elipsoide parado; la pieza de la
-  /// plaza, uno chico (§10.2).
-  List<({Vector3 center, double radius, double height})> get solids => [
-    for (final b in village.buildings)
-      (
-        center: toBody(b.u, b.v, deck),
-        radius: math.sqrt(b.width * b.width + b.depth * b.depth) / 2 * 0.9,
-        height: b.height + 0.1,
-      ),
-    (center: Vector3(0, deck, 0), radius: 0.35, height: 0.6),
-  ];
+  /// Si (x, z, h) del campamento cae sobre él (con [margin]).
+  static bool over(double x, double z, double h, {double margin = 0}) =>
+      x.abs() < halfX + margin &&
+      z.abs() < halfZ + margin &&
+      h > -1 &&
+      h < 6;
+
+  /// Si el punto cae dentro de un techo (la cámara no lo atraviesa).
+  static bool inRoof(double x, double z, double h) {
+    if (!over(x, z, h)) return false;
+    final r = walkway.roofSpan(x, z);
+    return r != null && h > r.under && h < r.top + 0.05;
+  }
 }

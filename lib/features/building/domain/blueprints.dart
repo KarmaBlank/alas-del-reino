@@ -491,7 +491,11 @@ class PlanSeat {
     // [maxSteps]), cada uno con su cimiento si le queda hueco debajo.
     final step = bp.earthy ? woodStep : stoneStep;
     for (final e in doorsOf(out.sublist(0, base), w, d, ox, oz, floor)) {
-      if (floor - groundAt(e.cx, e.cz) <= doorStep) continue;
+      // En ladera, el suelo al pie de la hoja puede quedar más abajo que el
+      // del medio de la celda de afuera.
+      final low = math.min(groundAt(e.cx, e.cz),
+          groundAt(e.cx - e.nx * c * 0.4, e.cz - e.nz * c * 0.4));
+      if (floor - low <= doorStep) continue;
       // La escalera sube hacia la puerta (−n): +x 3π/2, −x π/2, +z 0, −z π.
       final yaw = e.nx < -0.5
           ? 3 * math.pi / 2
@@ -708,37 +712,53 @@ class PlanSeat {
 
   /// Las puertas (y arcos) al nivel [floor] en el borde de la huella
   /// [w] × [d] con esquina en (ox, oz): dónde están, hacia dónde da
-  /// afuera (nx, nz) y el centro de la celda de afuera (cx, cz).
+  /// afuera (nx, nz) y el centro de la celda de afuera (cx, cz). También
+  /// las que dan a un patio del plano: con piso de un lado y nada (o un
+  /// camino) del otro.
   static List<PlanDoor> doorsOf(List<PlanPiece> pieces, int w, int d,
       double ox, double oz, double floor) {
     const c = BaseRules.cell;
     final out = <PlanDoor>[];
+    // Las celdas ocupadas a ras del piso (los caminos no cuentan).
+    final floored = <(int, int)>{
+      for (final p in pieces)
+        if (Pieces.of(p.type) case final d?
+            when d.snap == Snap.cell &&
+                !d.isPath &&
+                d.layer != CellLayer.roof &&
+                (p.h - floor).abs() < 0.06)
+          (((p.x - ox) / c).floor(), ((p.z - oz) / c).floor()),
+    };
     for (final p in pieces) {
       if (!_doors.contains(p.type) || (p.h - floor).abs() > 0.06) continue;
       final fx = (p.x - ox) / c, fz = (p.z - oz) / c;
       if ((fx - fx.round()).abs() < 1e-6) {
         final i = fx.round(), j = fz.floor();
-        if (i > 0 && i < w) continue;
-        final nx = i <= 0 ? -1.0 : 1.0;
+        final before = floored.contains((i - 1, j));
+        if (i > 0 && i < w && before == floored.contains((i, j))) continue;
+        final low = i <= 0 || i < w && !before;
+        final nx = low ? -1.0 : 1.0;
         out.add((
           x: p.x,
           z: p.z,
           nx: nx,
           nz: 0.0,
-          cx: ox + (i <= 0 ? i - 0.5 : i + 0.5) * c,
+          cx: ox + (low ? i - 0.5 : i + 0.5) * c,
           cz: oz + (j + 0.5) * c,
         ));
       } else {
         final i = fx.floor(), j = fz.round();
-        if (j > 0 && j < d) continue;
-        final nz = j <= 0 ? -1.0 : 1.0;
+        final before = floored.contains((i, j - 1));
+        if (j > 0 && j < d && before == floored.contains((i, j))) continue;
+        final low = j <= 0 || j < d && !before;
+        final nz = low ? -1.0 : 1.0;
         out.add((
           x: p.x,
           z: p.z,
           nx: 0.0,
           nz: nz,
           cx: ox + (i + 0.5) * c,
-          cz: oz + (j <= 0 ? j - 0.5 : j + 0.5) * c,
+          cz: oz + (low ? j - 0.5 : j + 0.5) * c,
         ));
       }
     }

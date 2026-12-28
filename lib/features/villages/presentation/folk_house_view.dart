@@ -46,7 +46,9 @@ class FolkHouseView {
       _pair(_mount(ResourceMeshes.bed())),
     ];
     final layer = InstanceLayer(material, meshes,
-        name: 'casas-aldea', shadowLods: const {0});
+        name: 'casas-aldea',
+        shadowLods: const {0},
+        lodBand: (nearFadeStart, nearFadeEnd));
     return FolkHouseView._(scene, material, layer);
   }
 
@@ -140,6 +142,11 @@ class FolkHouseView {
 
   /// Sube un trozo (lo llama la aldea cada cuadro).
   void pumpFused() {
+    for (final t in _townsFar.values) {
+      if (t.ready) continue;
+      t.nodes.add(_node(t.mesh, t.mesh.meshes.far[t.nodes.length], 1.25));
+      return;
+    }
     if (_incoming.isEmpty) return;
     final key = _incoming.keys.first;
     final f = _incoming[key]!;
@@ -156,10 +163,46 @@ class FolkHouseView {
     }
   }
 
-  Node _node(_FusedHouse h, PackedChunk c, int lod) {
+  // ── Aldeas lejanas en pocas mallas (`rendimiento.md` §10.8) ────────
+
+  final Map<Object, _FarTown> _townsFar = {};
+
+  bool hasTown(Object key) => _townsFar[key]?.ready ?? false;
+
+  /// Deja lista la malla [m] de la aldea entera (marco [frame]); se sube de
+  /// a un trozo por cuadro y no se ve hasta [showTown].
+  void putTown(Object key, vm.Matrix4 frame, PackedObra m,
+          {required double fadeStart, required double fadeEnd}) =>
+      _townsFar[key] =
+          _FarTown(_FusedHouse(frame, m, -1e3, fadeStart, fadeEnd, false, () {}));
+
+  /// Cambia entre la malla de la aldea y las de lejos de [houses], en el
+  /// mismo cuadro. Las dos pintan lo mismo: no hay fundido que hacer.
+  void showTown(Object key, bool on, Iterable<Object> houses) {
+    final t = _townsFar[key];
+    if (t == null || t.on == on) return;
+    t.on = on;
+    for (final n in t.nodes) {
+      on ? layer.root.add(n) : layer.root.remove(n);
+    }
+    for (final h in houses) {
+      for (final n in _fused[h]?.lod1 ?? const <Node>[]) {
+        n.visible = !on;
+      }
+    }
+  }
+
+  void dropTown(Object key) {
+    final t = _townsFar.remove(key);
+    if (t == null || !t.on) return;
+    t.nodes.forEach(layer.root.remove);
+  }
+
+  Node _node(_FusedHouse h, PackedChunk c, double lod) {
     final mesh = InstancedMesh(
         geometry: fusedGeometry(c),
-        material: material);
+        material: material)
+      ..range = lodRange(material, lod.round(), (nearFadeStart, nearFadeEnd));
     final r = PieceRecords.record(h.frame, 0, moss: c.stone ? 0.35 : 0);
     final attrs = Float32List(recordAttributesLength);
     for (var i = 0; i < recordAttributesLength; i++) {
@@ -168,7 +211,7 @@ class FolkHouseView {
     attrs[0] = h.born;
     attrs[1] = h.fadeStart;
     attrs[2] = h.fadeEnd;
-    attrs[3] = lod.toDouble();
+    attrs[3] = lod;
     mesh
       ..addInstance(h.frame)
       ..setInstanceAttributes(0, attrs);
@@ -214,6 +257,14 @@ class FolkHouseView {
     _incoming.remove(key);
     _detach(_fused.remove(key));
   }
+}
+
+class _FarTown {
+  _FarTown(this.mesh);
+  final _FusedHouse mesh;
+  final List<Node> nodes = [];
+  bool on = false;
+  bool get ready => nodes.length == mesh.meshes.far.length;
 }
 
 class _FusedHouse {

@@ -192,6 +192,12 @@ titanes, construcción, mostrar más del juego».
 - **Otros titanes**: `--titanes-semilla 28` da las formas nuevas (caminante
   del bosque, raya, caracola); sin ella salen la tortuga y la ballena.
 - En las tomas no se dibuja el aro del objetivo (`recursos.md` §5.1).
+- **En vertical** (`--vertical`, 9:16) cada toma tiene su encuadre: el titán
+  casi de frente y más lejos (entra entero, con la cabeza), el ave al centro,
+  la cabaña y el titán apilados con el viajero delante, y la mano corrida al
+  centro (`HandView.shotShift`). Lo importante deja libres el 15 % de abajo y
+  la franja derecha, donde YouTube pone el título y los botones. Dura un
+  segundo de más a cada lado.
 
 ## 7. v2: el lago con la montaña (2026-12-10, pedido del dueño)
 

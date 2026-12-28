@@ -101,6 +101,10 @@ class PerfMeasurement {
           },
       };
 
+  /// Nodos por rama (etapa 0 de §10): el último censo de [NodeCensus].
+  Map<String, Map<String, int>> nodes = {};
+  void addNodes(Map<String, Map<String, int>> now) => nodes = now;
+
   /// Suma un censo: se queda con el máximo de cada número.
   void addCensus(Map<String, Map<String, int>> now) {
     _censusCount++;
@@ -134,6 +138,7 @@ class PerfMeasurement {
       // dibujos pone cada sistema (`rendimiento.md` §4.4).
       'mallas': census,
       'mallas_media': censusMean,
+      'nodos': nodes,
       'ramas': ?BranchCost.instance?.toJson(),
     });
     if (BranchCost.instance != null) churn.write();

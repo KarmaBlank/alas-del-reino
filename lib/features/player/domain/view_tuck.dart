@@ -18,13 +18,25 @@ abstract final class ViewTuck {
   /// El factor (de [minimum] a 1) para que ningún punto de [points] (en el
   /// mundo, sin encoger) quede dentro de algo sólido ([solid]) al
   /// encogerlo hacia [eye]. 1 si nada toca.
+  ///
+  /// [ground], si viene, da el alto del suelo bajo un punto como un número
+  /// (cuánto está el punto por encima; negativo: enterrado) y se pide una
+  /// sola vez por punto y una para el ojo: entre los dos el suelo va
+  /// derecho. La búsqueda lee esos números en vez de volver a calcular la
+  /// montaña en cada paso (`rendimiento.md` §10.8).
   static double solve(
     Vector3 eye,
     List<Vector3> points,
-    bool Function(Vector3 p) solid,
-  ) {
+    bool Function(Vector3 p) solid, {
+    double Function(Vector3 p)? ground,
+  }) {
     final p = Vector3.zero();
+    final atEye = ground?.call(eye) ?? 0;
+    final above = [if (ground != null) for (final q in points) ground(q)];
     bool clear(double s) {
+      for (var i = 0; i < above.length; i++) {
+        if (atEye + (above[i] - atEye) * s < 0) return false;
+      }
       for (final q in points) {
         p
           ..setFrom(q)

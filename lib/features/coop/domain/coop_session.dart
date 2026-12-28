@@ -11,8 +11,9 @@ import 'remote_player.dart';
 
 /// Versión del protocolo: quien trae otra recibe «Tu juego es de otra
 /// versión». La 2: las obras v3 y las monturas que vuelan (hasta la
-/// v0.5.6 era la 1).
-const wireVersion = 2;
+/// v0.5.6 era la 1). La 3: aldeas con otras casas y olas de mar abierto
+/// (hasta la v0.6.1 era la 2): con la misma semilla, otro mundo.
+const wireVersion = 3;
 
 /// Jugadores por sala, contando al anfitrión (`coop.md` §11).
 const maxPlayers = 4;

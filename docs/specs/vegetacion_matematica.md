@@ -1227,6 +1227,31 @@ tarjetas junto al abedul de bolas: «¿no íbamos a unificar el estilo?».
 que en el render aislado con el que se aprobó el pino oscuro. El color base baja
 a cerca de la mitad: oscuro (0,028, 0,09, 0,05), claro (0,085, 0,215, 0,095).
 
+### 3.17 El sol a través de las copas — Implementado (2026-12-26, aprobado por el dueño)
+
+Es la etapa 1 de `bajo_el_arbol.md`. La placa facetada (marca 0,92) era
+opaca: mirada desde abajo solo mostraba su lado en sombra.
+
+- **Cuándo se enciende:** la cara que se ve le da la espalda al sol. Se usa
+  la normal de la faceta, no la de la copa.
+- **Cuánto:** más si se mira hacia el sol (`LcThrough`, la misma cuenta del
+  pasto) y más en las piezas de afuera y arriba (el peso del vaivén,
+  uv.y). Las de adentro quedan oscuras delante de las encendidas.
+- **Color:** el de la pieza por la luz lima (`LcLime`).
+- **Sombra:** la placa se da sombra a sí misma, así que su sombra quita
+  como mucho el 40 %. La nube y el titán la apagan entera.
+- **Interruptor:** `leaf_glow`, encendido (1). `--sin-sol-hojas` lo apaga.
+- **Foto:** `--foto-copa <carpeta>`, cada vista sin y con.
+- **De lejos:** `impostor.fmat` hace la misma cuenta, solo en las copas
+  facetadas. Su imagen guarda la normal de la copa y no la de cada placa,
+  así que lleva un peso fijo (`kThrough` 0,6). Medido a contraluz en las
+  hojas en sombra del mismo árbol: el verde sube ×1,30 tanto en plena
+  mezcla como ya casi solo con la imagen.
+- **Costo:** sin diferencia medible. Con la copa llenando la pantalla
+  (1264×681, RTX 5070), prendida y apagada 7 veces cada una: 1,31 ± 0,17 ms
+  de GPU con la luz y 1,34 ± 0,20 sin ella (uso × reloj, llevado a
+  2500 MHz). Sin dibujos nuevos. No se midió en una GTX 1060.
+
 ## 4. Presupuesto y parámetros por calidad — Borrador
 
 **Piso del dueño:** GTX 1060, 8 GB, 1080p, calidad **Media**, 60 FPS. La

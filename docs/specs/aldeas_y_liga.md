@@ -947,3 +947,89 @@ Busca el pueblo más cercano con casas y saca: el pueblo de lejos, la
 plaza, una puerta abriéndose, el interior en 1.ª y en 3.ª persona y un
 aldeano entrando a su casa al anochecer. Anota FPS y raster en
 `medidas.txt`.
+
+## 17. Casas con carácter (estilo aprobado por el dueño con imágenes, 2026-12-27; falta medir el costo)
+
+Pedido: las casas de las aldeas y de los titanes «son muy simples y se ven
+muy feas comparado con lo que puede llegar a construir un jugador».
+
+### 17.1 Las casas (`TownHouses`, `building/domain/town_houses.dart`, Dart puro)
+
+Solo piezas de `Pieces.all`, puestas en la grilla como las pondría un
+jugador: cada casa es un `Blueprint` que se puede copiar.
+
+| Plano | Celdas | Piezas | Qué la distingue |
+|---|---|---|---|
+| `casa_granja` | 8 × 6 | 127 | L, ala de dos pisos, chimenea, huerto cercado |
+| `posada` | 8 × 5 | 227 | galería con postes, piso alto volado, dos frentes altos, altillo |
+| `casa_sabio` | 7 × 5 | 206 | torre de 4 pisos con balcón y aguja, casa de tierra al pie |
+| `herreria` | 6 × 7 | 101 | taller abierto con fragua, vivienda de ladrillo |
+
+El campamento del lomo del titán está en `colosales.md` §10.4.
+
+### 17.2 Formas
+
+- **Techo a 45°**: con caballete en x sobre un fondo de d celdas, la fila r
+  (0 en el alero) va en el nivel `n + r` y su simétrica mira al revés. Con
+  d impar, la del medio es cumbrera, en el nivel `n + d~/2 − 1` (nace
+  donde termina la última fila).
+- **Techo cruzado** de 2 celdas (los frentes): el faldón de la fila del
+  frente gira 90° y en la fila siguiente va la esquina interior, que es el
+  mayor de los dos planos: así los dos techos se cortan sin hueco.
+- **Aguja** de n × n (n par): la vuelta r lleva cuatro esquinas exteriores
+  y faldones entre ellas, en el nivel `n0 + r`.
+- **Capas**: base de piedra, piso alto de otro material con vigas y postes
+  de tronco a la vista, techo con alero y chimenea por fuera.
+
+### 17.3 Reglas
+
+- Ninguna pieza va donde ya hay otra (las vigas aparte).
+- Todas se sostienen (`BuildSupport`) en plano y en pendientes de hasta
+  0,25; los techos anchos llevan pies derechos adentro.
+- `PlanSeat.doorsOf` da también las puertas que miran a un **patio** del
+  plano (con piso de un lado y nada, o un camino, del otro): en ladera
+  llevan su escalinata.
+
+### 17.4 En las aldeas
+
+- **Dónde** (`VillagePlanner`, después de colocar todo lo demás y con su
+  propio azar: nada más se mueve): en pueblos, ciudades y aldeas, la posada
+  y la herrería ocupan el lugar de la casa común más cercana a la plaza
+  donde entren, la casa del sabio el de la suya y la granja el de la casa
+  más lejana. En un caserío, solo la granja (60 %). En las ruinas, ninguna.
+- **Cómo entran**: el frente queda en la línea de la casa que reemplazan;
+  se prueban hasta 4 celdas a cada lado. No pisan calle, plaza, agua ni otro
+  edificio; pueden llevarse hasta 2 casas comunes que queden debajo, si
+  siguen quedando 4 o más (2 en un caserío). Si la ladera pide pilares o más
+  de 1 u de cimiento, no se ponen ahí.
+- **Se leen de las piezas** (`FolkHouse.grand`): techo para la cámara, techo
+  para la lluvia, pasto escondido (solo bajo piso y camino: en el patio y el
+  huerto hay pasto), y pisos altos. La escalera de mano de la torre se trepa
+  como en las obras.
+- **Todas las puertas tienen hoja** y se abren al acercarse, no solo la
+  principal. El dueño y la rutina usan la principal, y cruzan el patio por
+  `FolkHouse.approach`.
+- Vallas, macetas, faroles y bancos del patio apoyan en el suelo.
+- Vigas y hastiales de 45° no bajan su choque hasta el suelo: antes tapaban
+  la puerta de abajo (también en las obras del jugador).
+- Presupuesto: 60 FPS con el pueblo entero a la vista; la malla unida y el
+  nivel simple son los de §16.7.
+
+### 17.5 Pruebas (`test/features/building/town_houses_test.dart`)
+
+Piezas del catálogo y dentro de la huella; ninguna repetida; ninguna suelta
+en pendientes 0, 0,08, 0,15 y 0,25; escalones en las puertas de patio.
+
+`grand_house_test.dart`: en llano y en tres laderas se entra caminando a
+cada una, se llega al lugar del dueño, se sale, y la hoja cerrada no se
+atraviesa; en el mundo de la semilla 42 hay de las cuatro y ninguna pisa a
+otra casa. `town_houses_build_test.dart`: el jugador puede construirlas
+enteras, pieza por pieza.
+
+### 17.6 Verlas en el juego
+
+- `--prueba-casas <carpeta>`: arma las cinco en el terreno de verdad con las
+  reglas del jugador; lo construido y los FPS van a `casas.txt`.
+- `--foto-pueblo <carpeta>` con `ALAS_FOTO_CASAS=1`: las de un pueblo, por
+  fuera y por dentro. `ALAS_SIN_HUD=1` saca el HUD y las manos.
+- `--foto-titanes <carpeta>` con `ALAS_FOTO_TITAN=campamento`: el del lomo.

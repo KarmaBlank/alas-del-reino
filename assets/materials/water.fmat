@@ -72,6 +72,10 @@ material {
     // Clima (`clima.md` §10.5): x = oleaje de tormenta (0..1), y = lluvia
     // (0..1). Las amplitudes de las ondas ya vienen crecidas en wave_par.
     { type: vec4, name: sea_weather, default: [0, 0, 0, 0] },
+    // Forma de las olas (`water.md` §19, `SeaWaves`): x corrimiento por
+    // altura en mar abierto, y el de cada onda en la costa, z 1 con olas de mar
+    // abierto, w 1 con su espuma.
+    { type: vec4, name: wave_shape, default: [0, 0.075, 0, 0] },
     // Lo que toca el agua (`water.md` §11, `WaterRipples`): por anillo
     // (x, y, z, edad; edad < 0 = vacío) y su fuerza en ripple_str (de a 4;
     // +2 si levanta gotas).
@@ -117,25 +121,31 @@ material {
     { type: float, name: seabed_depth },
     // El fondo sin recortar: negativo en tierra (`water.md` §16).
     { type: float, name: land_depth },
+    // De dónde salió esta agua (antes de correrse con la ola): ahí se
+    // calcula la ola en cada píxel (`water.md` §19).
+    { type: vec3, name: wave_at },
+    // Cuánto es mar abierto (0 costa, 1 desde 14 u de hondura).
+    { type: float, name: open_mix },
   ],
 }
 
 vertex {
   // Una onda: dir.xyz = hacia dónde viaja, dir.w = número de onda k.
-  // par.x = amplitud, par.y = rapidez angular, par.z = fase.
-  // Además de subir y bajar, el agua se corre un poco hacia la cresta
-  // (ola de Gerstner): las crestas quedan afiladas y los valles anchos,
-  // como en el mar de verdad, en vez de una ondulación de sábana.
+  // par.x = altura en la costa, par.w = en mar abierto, par.y = rapidez
+  // angular, par.z = fase.
+  // Además de subir y bajar, el agua se corre hacia la cresta (ola de
+  // Gerstner): crestas afiladas y valles anchos, como en el mar de verdad.
   void AddWave(highp vec3 p, vec3 up, highp vec4 dir, highp vec4 par,
-               inout highp float h, inout highp vec3 grad,
+               float open, inout highp float h, inout highp vec3 grad,
                inout highp vec3 slide) {
     highp float a = dir.w * dot(dir.xyz, p) - par.y * material_params.time + par.z;
-    h += par.x * sin(a);
-    grad += par.x * dir.w * cos(a) * dir.xyz;
-    vec3 along = dir.xyz - up * dot(dir.xyz, up);
-    // Cuánto se corre: repartido para que la suma de todas no pase de
-    // 0,6 (más de 1 haría que la ola se doble sobre sí misma).
-    slide -= along * (0.075 / dir.w) * cos(a);
+    float amp = mix(par.x, par.w, open);
+    float pull = mix(material_params.wave_shape.y / dir.w,
+                     par.w * material_params.wave_shape.x, open);
+    float c = cos(a);
+    h += amp * sin(a);
+    grad += amp * dir.w * c * dir.xyz;
+    slide += (dir.xyz - up * dot(dir.xyz, up)) * (pull * c);
   }
 
   // Ola que rompe en la orilla (`clima.md` §10.5): en lo bajo (fondo de
@@ -154,14 +164,16 @@ vertex {
     highp float h = 0.0;
     highp vec3 grad = vec3(0.0);
     highp vec3 slide = vec3(0.0);
-    AddWave(p, up, material_params.wave_dir0, material_params.wave_par0, h, grad, slide);
-    AddWave(p, up, material_params.wave_dir1, material_params.wave_par1, h, grad, slide);
-    AddWave(p, up, material_params.wave_dir2, material_params.wave_par2, h, grad, slide);
-    AddWave(p, up, material_params.wave_dir3, material_params.wave_par3, h, grad, slide);
-    AddWave(p, up, material_params.wave_dir4, material_params.wave_par4, h, grad, slide);
-    AddWave(p, up, material_params.wave_dir5, material_params.wave_par5, h, grad, slide);
-    AddWave(p, up, material_params.wave_dir6, material_params.wave_par6, h, grad, slide);
-    AddWave(p, up, material_params.wave_dir7, material_params.wave_par7, h, grad, slide);
+    float bed = max(seabed, 0.0);
+    float open = smoothstep(5.0, 14.0, bed) * material_params.wave_shape.z;
+    AddWave(p, up, material_params.wave_dir0, material_params.wave_par0, open, h, grad, slide);
+    AddWave(p, up, material_params.wave_dir1, material_params.wave_par1, open, h, grad, slide);
+    AddWave(p, up, material_params.wave_dir2, material_params.wave_par2, open, h, grad, slide);
+    AddWave(p, up, material_params.wave_dir3, material_params.wave_par3, open, h, grad, slide);
+    AddWave(p, up, material_params.wave_dir4, material_params.wave_par4, open, h, grad, slide);
+    AddWave(p, up, material_params.wave_dir5, material_params.wave_par5, open, h, grad, slide);
+    AddWave(p, up, material_params.wave_dir6, material_params.wave_par6, open, h, grad, slide);
+    AddWave(p, up, material_params.wave_dir7, material_params.wave_par7, open, h, grad, slide);
     // En lagos y cerca de la costa la marejada se apaga; también lejos de
     // la cámara (ahí la malla es tosca y las olas se veían dentadas).
     // Sobre lo bajo las olas se apagan con la hondura (`water.md` §17,
@@ -169,7 +181,6 @@ vertex {
     // además, la cresta no pasa la mitad de la hondura (`shoreCap`). Si
     // no, el agua subía sobre las playas a ras del mar y se veía gente
     // parada en ella.
-    float bed = max(seabed, 0.0);
     float shore = smoothstep(0.0, 3.0, bed);
     float calm = swell * shore *
         (1.0 - smoothstep(70.0, 260.0, distance(p, material_params.camera_pos)));
@@ -187,17 +198,31 @@ vertex {
     swell_amount = swell * shore;
     seabed_depth = bed;
     land_depth = seabed;
+    wave_at = p;
+    open_mix = open;
     vertex.world_position = p + up * h + slide;
     vertex.world_normal = normalize(up - (grad - up * dot(grad, up)));
   }
 }
 
 fragment {
-  void AddWave(highp vec3 p, highp vec4 dir, highp vec4 par,
-               inout highp float h, inout highp vec3 grad) {
+  // La marejada en este píxel, calculada una vez por `Surface` y usada
+  // también por `Composite`.
+  float swell_h = 0.0;      // altura, sin apagar
+  float swell_tight = 1.0;  // cuánto se junta el agua (< 1 en la cresta)
+
+  // [m]: cuánto se junta en cada eje del plano ([e1], [e2]) y cruzado.
+  void AddWave(highp vec3 p, vec3 e1, vec3 e2, highp vec4 dir, highp vec4 par,
+               inout highp float h, inout highp vec3 grad, inout vec3 m) {
     highp float a = dir.w * dot(dir.xyz, p) - par.y * material_params.time + par.z;
-    h += par.x * sin(a);
-    grad += par.x * dir.w * cos(a) * dir.xyz;
+    float amp = mix(par.x, par.w, open_mix);
+    float pull = mix(material_params.wave_shape.y,
+                     par.w * material_params.wave_shape.x * dir.w, open_mix);
+    float s = sin(a);
+    h += amp * s;
+    grad += amp * dir.w * cos(a) * dir.xyz;
+    vec2 d = vec2(dot(dir.xyz, e1), dot(dir.xyz, e2));
+    m += (pull * s) * vec3(d.x * d.x, d.y * d.y, d.x * d.y);
   }
 
   // Una onda corta de "picado": solo existe en el dibujo (es muy fina para
@@ -212,46 +237,42 @@ fragment {
     grad += fade * amp * k * cos(a) * dir;
   }
 
-  // Altura de la marejada en este punto (sin el picado), ya apagada en
-  // lagos y cerca de la costa.
-  float SwellHeight(highp vec3 p) {
-    highp float h = 0.0;
-    highp vec3 grad = vec3(0.0);
-    AddWave(p, material_params.wave_dir0, material_params.wave_par0, h, grad);
-    AddWave(p, material_params.wave_dir1, material_params.wave_par1, h, grad);
-    AddWave(p, material_params.wave_dir2, material_params.wave_par2, h, grad);
-    AddWave(p, material_params.wave_dir3, material_params.wave_par3, h, grad);
-    AddWave(p, material_params.wave_dir4, material_params.wave_par4, h, grad);
-    AddWave(p, material_params.wave_dir5, material_params.wave_par5, h, grad);
-    AddWave(p, material_params.wave_dir6, material_params.wave_par6, h, grad);
-    AddWave(p, material_params.wave_dir7, material_params.wave_par7, h, grad);
-    return h * swell_amount;
-  }
-
   // Normal de la marejada más el picado. Todo en coordenadas del mundo: así
   // no hay costuras (una textura de ondas se corta en las caras del cubo).
   vec3 WaterNormal(highp vec3 p, vec3 up, float dist) {
     highp float h = 0.0;
     highp vec3 grad = vec3(0.0);
-    AddWave(p, material_params.wave_dir0, material_params.wave_par0, h, grad);
-    AddWave(p, material_params.wave_dir1, material_params.wave_par1, h, grad);
-    AddWave(p, material_params.wave_dir2, material_params.wave_par2, h, grad);
-    AddWave(p, material_params.wave_dir3, material_params.wave_par3, h, grad);
-    AddWave(p, material_params.wave_dir4, material_params.wave_par4, h, grad);
-    AddWave(p, material_params.wave_dir5, material_params.wave_par5, h, grad);
-    AddWave(p, material_params.wave_dir6, material_params.wave_par6, h, grad);
-    AddWave(p, material_params.wave_dir7, material_params.wave_par7, h, grad);
+    vec3 e1 = normalize(cross(up, abs(up.y) < 0.9 ? vec3(0.0, 1.0, 0.0)
+                                                  : vec3(1.0, 0.0, 0.0)));
+    vec3 e2 = cross(up, e1);
+    vec3 out_dir = up;
+    vec3 m = vec3(0.0);
+    AddWave(wave_at, e1, e2, material_params.wave_dir0, material_params.wave_par0, h, grad, m);
+    AddWave(wave_at, e1, e2, material_params.wave_dir1, material_params.wave_par1, h, grad, m);
+    AddWave(wave_at, e1, e2, material_params.wave_dir2, material_params.wave_par2, h, grad, m);
+    AddWave(wave_at, e1, e2, material_params.wave_dir3, material_params.wave_par3, h, grad, m);
+    AddWave(wave_at, e1, e2, material_params.wave_dir4, material_params.wave_par4, h, grad, m);
+    AddWave(wave_at, e1, e2, material_params.wave_dir5, material_params.wave_par5, h, grad, m);
+    AddWave(wave_at, e1, e2, material_params.wave_dir6, material_params.wave_par6, h, grad, m);
+    AddWave(wave_at, e1, e2, material_params.wave_dir7, material_params.wave_par7, h, grad, m);
     // Lejos, plana (como en el vértice): refleja el cielo parejo. En mar
     // abierto la pendiente pesa × 1,6 en el dibujo (`water.md` §15): las
     // olas largas son suaves y no se leían; la física no cambia.
-    grad *= swell_amount * (1.0 + 0.6 * smoothstep(0.0, 0.12, swell_amount)) *
-        (1.0 - smoothstep(70.0, 260.0, dist));
+    // Las de mar abierto ya son empinadas: sin ese aumento.
+    float keep = swell_amount * (1.0 - smoothstep(70.0, 260.0, dist));
+    grad *= keep * (1.0 + 0.6 * smoothstep(0.0, 0.12, swell_amount) *
+        (1.0 - open_mix));
+    m *= keep;
+    swell_h = h;
+    swell_tight = (1.0 - m.x) * (1.0 - m.y) - m.z * m.z;
+    // Donde el agua se junta (la cresta) la misma pendiente se empina.
+    up *= mix(1.0, clamp(1.0 - m.x - m.y, 0.3, 1.6), open_mix);
     // Solo tres ondas suaves de detalle, largas y bajitas: el agua se ve
     // limpia y lisa (estilo dibujado), no cuadriculada por mil ondas finas.
     AddChop(p, normalize(vec3(0.3, 0.9, -0.2)), 5.3, 0.045, 2.2, 0.0, dist, grad);
     AddChop(p, normalize(vec3(-0.7, 0.1, 0.7)), 3.7, 0.03, 2.7, 1.3, dist, grad);
     AddChop(p, normalize(vec3(0.5, -0.6, -0.6)), 2.6, 0.02, 3.3, 2.9, dist, grad);
-    return normalize(up - (grad - up * dot(grad, up)));
+    return normalize(up - (grad - out_dir * dot(grad, out_dir)));
   }
 
   // Gotas de lluvia en el agua (`clima.md` §10.6): anillos que nacen y se
@@ -743,6 +764,9 @@ fragment {
     float from_below = 1.0 - smoothstep(cloud_base - 25.0, cloud_base, cam_h);
     float cloud_mirror = clouds.a * (0.22 + 0.5 * (1.0 - ndv)) *
         (1.0 - see * 0.6) * from_below *
+        // El mar movido no es espejo: salían manchas grises planas que
+        // borraban las olas (`water.md` §19).
+        (1.0 - 0.85 * open_mix) *
         (1.0 - smoothstep(250.0, 700.0, dist));
 
     // Brillo del sol en las olas: un reflejo fino y fuerte, más un halo
@@ -801,17 +825,26 @@ fragment {
 
     // Espuma en las crestas: donde la ola está más alta aparecen manchas
     // blancas que se deshacen y se mueven con el agua.
-    float crest_h = SwellHeight(wp);
+    float crest_h = swell_h * swell_amount;
     // De lejos se apagan: si no, desde la órbita salen como puntitos.
     // Solo en la puntita de las olas más altas, y rota en manchas chicas
     // que se mueven rápido (antes salían parches demasiado grandes).
-    float whitecap = smoothstep(0.55, 0.78, crest_h) *
+    // En mar abierto, por altura saldría en toda la cresta: ahí va donde
+    // el agua se junta más (`water.md` §19).
+    float pinch = (1.0 - smoothstep(0.48, 0.68, swell_tight)) *
+        material_params.wave_shape.w;
+    float whitecap = mix(smoothstep(0.55, 0.78, crest_h), pinch, open_mix) *
         (1.0 - smoothstep(120.0, 300.0, dist));
     // Manchas con ruido (con senos multiplicados salía una cuadrícula).
-    highp vec3 cap_p = wp * 1.7 + vec3(0.0, material_params.time * 0.9, 0.0);
+    highp vec3 cap_p = wp * mix(1.7, 3.2, open_mix) + vec3(0.0, material_params.time * 0.9, 0.0);
     float breakup2 = CloudNoise(cap_p) * 0.65 +
         CloudNoise(cap_p * 2.3 + vec3(5.2)) * 0.35;
-    float caps = whitecap * smoothstep(0.55, 0.7, breakup2 + whitecap * 0.2);
+    // En mar abierto, encaje: llena en lo más junto, rota hacia los bordes.
+    float caps = mix(
+        whitecap * smoothstep(0.55, 0.7, breakup2 + whitecap * 0.2),
+        smoothstep(0.7 - 0.24 * whitecap, 0.8 - 0.24 * whitecap, breakup2) *
+            smoothstep(0.0, 0.25, whitecap),
+        open_mix);
     foam = max(foam, caps * 0.8);
 
     // Oleaje como líquido (§15, la hoja de cuadros del dueño): solo en el
@@ -819,10 +852,15 @@ fragment {
     // hacia el sol), el valle queda azul hondo, y hay espuma en vetas
     // estiradas con la ola: más y más anchas en la cresta, se deshacen
     // al bajar. El color y los reflejos de siempre no cambian en calma.
-    float amp = material_params.wave_par0.x + material_params.wave_par1.x +
-        material_params.wave_par2.x + material_params.wave_par3.x +
-        material_params.wave_par4.x + material_params.wave_par5.x +
-        material_params.wave_par6.x + material_params.wave_par7.x;
+    float amp = mix(material_params.wave_par0.x + material_params.wave_par1.x +
+            material_params.wave_par2.x + material_params.wave_par3.x +
+            material_params.wave_par4.x + material_params.wave_par5.x +
+            material_params.wave_par6.x + material_params.wave_par7.x,
+        material_params.wave_par0.w + material_params.wave_par1.w +
+            material_params.wave_par2.w + material_params.wave_par3.w +
+            material_params.wave_par4.w + material_params.wave_par5.w +
+            material_params.wave_par6.w + material_params.wave_par7.w,
+        open_mix);
     // Casi todo el mar cerca de la costa tiene poco oleaje (`swell` <
     // 0,3): con llegar a 0,12 ya va entero (las olas son chicas, pero el
     // dibujo es el mismo). Lagos y ríos (`swell` 0): la versión calma,
@@ -842,7 +880,8 @@ fragment {
     below *= mix(1.0, shade, sea);
     float toward_sun = pow(max(dot(-v, sun), 0.0), 2.0);
     vec3 glow = vec3(0.12, 0.62, 0.56) * light * (0.45 + 0.55 * toward_sun);
-    below = mix(below, glow, smoothstep(0.62, 1.0, crest01) * 0.4 * sea);
+    below = mix(below, glow, smoothstep(0.62, 1.0, crest01) *
+        mix(0.4, 0.62, open_mix) * sea);
     // Ejes en el plano tangente bajo la cámara (uno por cuadro): la
     // dirección de la primera marejada proyectada ahí. Con la tangente de
     // cada punto, dot(posición, tangente) da 0 y no salía nada; con ejes
@@ -874,7 +913,9 @@ fragment {
     float streak_band = 0.01 + 0.03 * far_dense;
     float streak = smoothstep(thr, thr + streak_band, ridge) * cut *
         (1.0 - smoothstep(90.0, 200.0, dist)) *
-        mix(0.35, 1.0, on_crest) * mix(0.35, 1.0, open_sea);
+        // En mar abierto, casi solo en la cresta (`water.md` §19).
+        mix(mix(0.35, 0.08, open_mix * material_params.wave_shape.w), 1.0,
+            on_crest) * mix(0.35, 1.0, open_sea);
     foam = max(foam, streak * 0.7);
 
     vec3 color = (below + sss) * (1.0 - kf) + reflection + vec3(glint) +

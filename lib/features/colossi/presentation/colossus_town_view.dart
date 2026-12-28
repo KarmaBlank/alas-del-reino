@@ -7,25 +7,29 @@ import '../../../app/render_layers.dart';
 import '../../interaction/domain/interact_target.dart';
 import '../../scenery/domain/scenery_obstacles.dart';
 import '../../villages/data/person_mesh.dart';
-import '../../villages/data/village_mesh_builder.dart';
+import '../../villages/data/village_mesh_builder.dart' show VillageMesh;
 import '../../villages/domain/village.dart';
+import '../data/colossus_town_mesh.dart';
+import '../../scenery/data/mesh_arrays.dart';
 import '../domain/colossus_collider.dart';
 import '../domain/colossus_town.dart';
 
 /// El pueblo del lomo dibujado (`colosales.md` §10.2): un nodo con la
-/// pose del colosal y, adentro, la plaza (lo sólido, las ventanas y la
-/// gente instanciada). ≤ 4 dibujos, sin sombra.
+/// pose del colosal y, adentro, la plaza (el campamento, sus faroles y la
+/// gente instanciada). Pocos dibujos; solo el campamento da sombra.
 class ColossusTownView {
-  ColossusTownView(this.town, VillageMeshes meshes) {
+  ColossusTownView(this.town, ColossusTownMeshes meshes) {
     _plaza.position = vm.Vector3(0, town.deck, 0);
     for (final (m, mat) in [
-      (meshes.solid, _solid),
-      (meshes.windows, _windows),
+      for (final m in meshes.solid) (m, _solid),
+      for (final m in meshes.lamps) (m, _windows),
     ]) {
       if (m.indices.isEmpty) continue;
       _plaza.add(
-        Node(name: 'pueblo-malla', mesh: Mesh(_geo(m), mat))
-          ..shadowCastingMode = ShadowCastingMode.off
+        Node(name: 'pueblo-malla', mesh: Mesh(_geoOf(m), mat))
+          ..shadowCastingMode = identical(mat, _solid)
+              ? ShadowCastingMode.on
+              : ShadowCastingMode.off
           ..layers = RenderLayers.clouds,
       );
     }
@@ -102,6 +106,16 @@ class ColossusTownView {
     ),
   );
 
+  static MeshGeometry _geoOf(MeshArrays m) => MeshGeometry.fromMeshData(
+    MeshData.build(
+      positions: m.positions,
+      normals: m.normals,
+      colors: m.colors,
+      texCoords: m.uvs,
+      indices: m.indices,
+    ),
+  );
+
   static InstancedMesh _people(VillageMesh m) => InstancedMesh(
     geometry: _geo(m),
     material: PhysicallyBasedMaterial()
@@ -168,7 +182,7 @@ class ColossusTownView {
     final kp = _peopleFade * _peopleFade * (3 - 2 * _peopleFade);
     for (var i = 0; i < _mats.length; i++) {
       town.pose(i, _clock, _pose);
-      final at = _at[i]..setValues(_pose.x, 0.02, _pose.z);
+      final at = _at[i]..setValues(_pose.x, _pose.y, _pose.z);
       final mat = _mats[i];
       if (kp <= 0) {
         mat.setZero();
@@ -239,17 +253,46 @@ class ColossusTownView {
     }
   }
 
-  /// Lo sólido del pueblo en el mundo (§10.2), para sumar a las formas
+  /// Lo sólido del campamento en el mundo (§10.4), para sumar a las formas
   /// del colosal.
   void obstacles(ColossusPose pose, List<double> out) {
-    for (final s in town.solids) {
-      Obstacle(
-        pose.toWorld(s.center),
-        pose.up,
-        s.radius,
-        squash: s.height / s.radius,
-      ).writeTo(out);
+    final s = ColossusTownMesh.solids;
+    final o = pose.origin, x = pose.right, y = pose.up, z = pose.forward;
+    for (var i = 0; i < s.length; i += Obstacle.stride) {
+      final a = s[i], b = s[i + 1] + town.deck, c = s[i + 2];
+      final d = s[i + 3], e = s[i + 4], f = s[i + 5];
+      out
+        ..add(o.x + x.x * a + y.x * b + z.x * c)
+        ..add(o.y + x.y * a + y.y * b + z.y * c)
+        ..add(o.z + x.z * a + y.z * b + z.z * c)
+        ..add(x.x * d + y.x * e + z.x * f)
+        ..add(x.y * d + y.y * e + z.y * f)
+        ..add(x.z * d + y.z * e + z.z * f)
+        ..add(s[i + 6])
+        ..add(s[i + 7])
+        ..add(s[i + 8]);
     }
+  }
+
+  /// Si [p] (mundo) está sobre el campamento, y si cae en un techo.
+  bool holds(ColossusPose pose, vm.Vector3 p) {
+    final l = pose.toLocal(p);
+    return ColossusTown.over(l.x, l.z, l.y - town.deck, margin: 0.3);
+  }
+
+  bool inRoof(ColossusPose pose, vm.Vector3 p) {
+    final l = pose.toLocal(p);
+    return ColossusTown.inRoof(l.x, l.z, l.y - town.deck);
+  }
+
+  /// El alto (radio del mundo) de lo que se pisa en la dirección [d], para
+  /// unos pies a [feet] del piso de la plaza; null si no hay nada.
+  double? floorRadius(ColossusPose pose, vm.Vector3 d, double r, double feet) {
+    final l = pose.toLocal(d * r);
+    final top = ColossusTown.walkway.floorAt(l.x, l.z, feet);
+    return top == null
+        ? null
+        : pose.toWorld(vm.Vector3(l.x, town.deck + top, l.z)).length;
   }
 
   void dispose() {

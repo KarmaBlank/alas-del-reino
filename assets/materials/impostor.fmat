@@ -76,6 +76,9 @@ material {
     // Entrada (sale el árbol simple) y salida a lo lejos (u).
     { type: vec2, name: near_band, default: [110, 125] },
     { type: vec2, name: far_band, default: [820, 900] },
+    // El sol a través de las copas facetadas (`vegetacion_matematica.md`
+    // §3.17), como en `scenery.fmat`: el relevo a 80–92 u no salta.
+    { type: float, name: leaf_glow, default: 1.0 },
     // Lado de una vista en el atlas (uv).
     { type: vec2, name: frame_uv, default: [0.05, 0.05] },
     // §24.1: el mismo viento que la malla (`scenery.fmat`), para que la
@@ -570,6 +573,19 @@ fragment {
     sum_n += vec4((tn.rgb * 2.0 - 1.0) * k, tn.a * k);
   }
 
+  // Cuánto sol atraviesa la copa hacia quien mira (§3.17). Lo llena
+  // `Surface`.
+  float g_through = 0.0;
+
+  // Las mismas cuentas que `LcThrough` y `LcLime` (`tool/luz_comun.glsl`).
+  float ThroughSun(vec3 to_frag, vec3 sun) {
+    float k = max(dot(to_frag, sun), 0.0);
+    return k * k * k;
+  }
+  vec3 LimeSun(vec3 sun_color) {
+    return sun_color * vec3(0.85, 1.0, 0.42);
+  }
+
   void Surface(inout MaterialInputs material) {
     // Derivadas antes del `discard` (después este driver da 0): nivel del
     // mip con la vista principal.
@@ -636,6 +652,17 @@ fragment {
     float shade = CloudShadow(GetWorldPosition());
     material.base_color = vec4(albedo * (1.0 - 0.5 * shade), 1.0);
     material.normal = n;
+    // §3.17: solo las copas facetadas (marca 0,92; las frondas del pino,
+    // 0,842). La imagen guarda la normal de la copa, no la de cada placa:
+    // [kThrough] es el promedio de lo que da la malla, medido en el relevo.
+    if (leaf) {
+      const float kThrough = 0.6;
+      vec3 sun_t = normalize(material_params.sun_dir);
+      g_through = smoothstep(0.87, 0.91, tn.a) *
+          smoothstep(-0.05, 0.75, -dot(n, sun_t)) * kThrough *
+          (0.4 + 0.6 * ThroughSun(normalize(v), sun_t)) *
+          material_params.leaf_glow;
+    }
     // Sombras de color: donde no da el sol, un relleno azul del cielo.
     vec3 sun = normalize(material_params.sun_dir);
     float lit = max(dot(n, sun), 0.0) * (1.0 - shade);
@@ -755,6 +782,11 @@ fragment {
     LightTerms terms;
     terms.diffuse = material.base_color.rgb * (1.0 / 3.14159265) *
         light.color * k;
+    if (g_through > 0.0) {
+      terms.diffuse += material.base_color.rgb * (1.0 / 3.14159265) *
+          LimeSun(light.color) * (1.5 * g_through * mix(0.6, 1.0, light.shadow) *
+          (1.0 - CloudShadow(GetWorldPosition())) * material_params.cel_gain);
+    }
     terms.specular = vec3(0.0);
     return terms;
   }

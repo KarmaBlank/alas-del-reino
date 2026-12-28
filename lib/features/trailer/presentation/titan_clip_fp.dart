@@ -13,8 +13,9 @@ extension _FirstPersonShots on TitanClip {
       case 'mirar':
         if (!_stillTitan()) return false;
         if (!_groundSpot(
-          const [250, 270, 290],
-          const [0.55, 0.75, 0.95],
+          // En vertical, casi de frente: entra entero y con la cabeza.
+          TitanClip._tall ? const [530, 560, 590, 620] : const [250, 270, 290],
+          TitanClip._tall ? const [-0.6, -0.45, -0.3, 0.3, 0.45, 0.6] : const [0.55, 0.75, 0.95],
           null,
         )) {
           return false;
@@ -124,8 +125,10 @@ extension _FirstPersonShots on TitanClip {
       case 'casa':
         if (!_stillTitan()) return false;
         if (!_groundSpot(
-          const [420, 480, 540],
-          const [0.8, 1.0, 1.15, 1.3],
+          TitanClip._tall ? const [800, 850, 900] : const [420, 480, 540],
+          TitanClip._tall
+              ? const [-0.6, -0.45, -0.3, 0.3, 0.45, 0.6]
+              : const [0.8, 1.0, 1.15, 1.3],
           null,
         )) {
           return false;
@@ -249,11 +252,14 @@ extension _FirstPersonShots on TitanClip {
         _walk = hold || t > seconds - 1.2 ? null : _to * 0.42;
         final me = _r.position, up = me.normalized(), w = _titan!;
         final k = TitanClip._smooth((t - 1.2) / 2.8);
-        final low = _to - up * 0.28;
+        final low = _to - up * (TitanClip._tall ? 0.55 : 0.28);
         final high =
             (w.center +
-                    w.forward * (_kind!.shellL * _kind!.scale * 0.9) +
-                    up * (_kind!.height * 0.24) -
+                    w.forward *
+                        (_kind!.shellL *
+                            _kind!.scale *
+                            (TitanClip._tall ? 0.5 : 0.9)) +
+                    up * (_kind!.height * (TitanClip._tall ? 0.36 : 0.24)) -
                     me)
                 .normalized();
         final sway = up.cross(_to) * (0.03 * math.sin(t * 0.9));
@@ -303,16 +309,28 @@ extension _FirstPersonShots on TitanClip {
         _see(look + _spot.normalized() * 0.25 - game.cameraPosition, 0.07);
       case 'aldea':
         final city = _aim!.length;
-        final p = _spot + _to * (6.5 * t);
+        final p = _spot + _to * ((TitanClip._tall ? 5 : 6.5) * t);
         final up = p.normalized();
         final at = up * (city + 15 - 0.7 * t + 0.4 * math.sin(t * 0.9));
         _fly(at, TitanClip._flat(up, _to), dt, t);
         final side = up.cross(_to)..normalize();
-        final eye = at - _to * 5.2 + up * 1.9 + side * 1.6;
-        game.followOverride(eye, (_aim! + up * 1.5 - eye)..normalize(), 1);
+        final eye = TitanClip._tall
+            ? at - _to * 8.5 + up * 3 + side * 0.2
+            : at - _to * 5.2 + up * 1.9 + side * 1.6;
+        game.followOverride(eye, (_aim! + up * 1.5 + _to * (TitanClip._tall ? 24 : 0) - eye)
+            ..normalize(), 1);
       case 'casa':
         _hold(_spot, _to);
         final up = _spot.normalized(), side = up.cross(_to)..normalize();
+        if (TitanClip._tall) {
+          // En altura: el viajero, la cabaña y el titán detrás del techo.
+          final eye = _dry(
+            _spot - _to * (5.4 - 0.12 * t) + side * _camSide + up * 0.95,
+          );
+          final to = TitanClip._flat(up, _aim! + _to * 3 - eye);
+          game.followOverride(eye, (to + up * 0.2)..normalize(), 1);
+          return;
+        }
         final eye = _dry(
           _aim! -
               _to * (4.6 - 0.12 * t) +
@@ -335,10 +353,14 @@ extension _FirstPersonShots on TitanClip {
         final at = up * (_sea + 9 + 1.2 * math.sin(t * 0.8));
         _fly(at, TitanClip._flat(up, go), dt, t);
         final to = TitanClip._flat(up, _titan!.center - at);
+        final side = up.cross(to)..normalize(), tall = TitanClip._tall;
         final eye =
-            at - to * 8.5 + up * 1.6 + (up.cross(to)..normalize()) * 2.2;
-        final top = math.atan2(_top() * 0.24, (_titan!.center - at).length);
-        game.followOverride(eye, (to + up * math.tan(top))..normalize(), 1);
+            at - to * (tall ? 12 : 8.5) + up * (tall ? 2.2 : 1.6) +
+            side * (tall ? -0.4 : 2.2);
+        final top = math.atan2(_top() * (tall ? 0.18 : 0.24), (_titan!.center - at).length);
+        game.followOverride(eye, (to + up * math.tan(top) + side * (tall ? 0.08 : 0))..normalize(),
+          1,
+        );
       case 'vuelo':
         final w = _titan!, k = _kind!, s = k.scale;
         final pose = ColossusPose.of(w);
@@ -348,7 +370,10 @@ extension _FirstPersonShots on TitanClip {
           vm.Vector3(
             k.shellW * s * (0.55 - 0.4 * TitanClip._smooth(u)),
             k.topY * s + 42 - 14 * TitanClip._smooth(u) + 2 * math.sin(t * 0.7),
-            -k.shellL * s - 120 + 28 * t,
+            // En vertical, de más lejos (que se lea la forma) hasta el lomo.
+            TitanClip._tall
+                ? -k.shellL * s * (1 - 0.8 * u) - 300 * (1 - u)
+                : -k.shellL * s - 120 + 28 * t,
           ),
         );
         final up = at.normalized();
@@ -370,10 +395,15 @@ extension _FirstPersonShots on TitanClip {
     // Por el lado sin rocas ni árboles entre la cámara y la casa.
     final up = _spot.normalized(), side = up.cross(_to)..normalize();
     var best = 1 << 20;
-    for (final s in const [1.7, -1.7, 0.9, -0.9, 2.6, -2.6, 3.6, -3.6]) {
+    final tall = TitanClip._tall;
+    for (final s in tall
+        ? const [0.6, -0.6, 0.9, -0.9]
+        : const [1.7, -1.7, 0.9, -0.9, 2.6, -2.6, 3.6, -3.6]) {
       var hits = 0;
       for (var i = 6; i <= 16; i++) {
-        final p = _aim! + (_to * -4.6 + side * s) * (i / 16) + up * 0.35;
+        final p = tall
+            ? _spot + _to * (-5.4 * i / 16) + side * s + up * 0.95
+            : _aim! + (_to * -4.6 + side * s) * (i / 16) + up * 0.35;
         if (game.flightWorld.obstaclePush(p, 0.45) != null) hits++;
       }
       if (hits < best) {

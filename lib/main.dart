@@ -3,8 +3,12 @@ import 'features/scenery/presentation/scenery_renderer.dart';
 import 'features/world/presentation/toma_fija.dart';
 
 import 'dart:async' show unawaited;
-import 'dart:io' show exit;
+import 'dart:io' show File, FileMode, Platform, exit;
 
+// ignore: implementation_imports
+import 'package:flutter_scene/src/render/shadow_receiver_culling.dart'
+    show debugDisableShadowReceiverCulling;
+import 'package:flutter_scene/scene.dart' show Node, Scene;
 import 'package:flutter/widgets.dart';
 
 import 'app/app.dart';
@@ -39,6 +43,9 @@ import 'features/stations/presentation/station_controller.dart';
 import 'features/digging/presentation/dig_controller.dart';
 import 'features/farm/presentation/recruit_probe.dart';
 import 'features/stations/presentation/posts_probe.dart';
+import 'features/camp/presentation/copa_photo.dart';
+import 'features/planet/presentation/olas_photo.dart';
+import 'features/planet/domain/sea_waves.dart';
 import 'features/camp/presentation/pareja_photo.dart';
 import 'features/camp/presentation/bosque_photo.dart';
 import 'features/camp/presentation/flora_photo.dart';
@@ -53,6 +60,7 @@ import 'features/cooking/presentation/cocina_photo.dart';
 import 'features/flight/presentation/correr_photo.dart';
 import 'features/mount/presentation/bird_photo.dart';
 import 'features/camp/presentation/filo_photo.dart';
+import 'features/camp/presentation/hacha_photo.dart';
 import 'features/camp/presentation/tala_photo.dart';
 import 'features/guide/presentation/muneco_photo.dart';
 import 'features/colossi/presentation/colossus_controller.dart';
@@ -165,6 +173,9 @@ Future<void> _main(List<String> args) async {
   final titans = args.indexOf('--foto-titanes');
   if (titans >= 0 && titans + 1 < args.length) {
     ColossusController.photoDir = args[titans + 1];
+    if (ColossusController.campPhotos) {
+      TrailerCapture.dir = ColossusController.photoDir;
+    }
     ColossusController.crossPhoto = args.contains('--foto-titan-cruza');
     ColossusController.planetPhotos =
         args.contains('--foto-titanes-planeta') ||
@@ -248,6 +259,14 @@ Future<void> _main(List<String> args) async {
     TestMode.on = true;
     FiloPhoto.start();
   }
+  // `--foto-hacha <carpeta>`: el filo que se ve en 1.ª persona contra la
+  // corteza (`recursos.md` §5.18).
+  final hacha = args.indexOf('--foto-hacha');
+  if (hacha >= 0 && hacha + 1 < args.length) {
+    HachaPhoto.dir = args[hacha + 1];
+    TestMode.on = true;
+    HachaPhoto.start();
+  }
   // `--foto-dev <carpeta>`: la pantalla de mundos y el panel de
   // herramientas de desarrollo (`herramientas_dev.md` §7).
   final devPhoto = args.indexOf('--foto-dev');
@@ -309,6 +328,27 @@ Future<void> _main(List<String> args) async {
     ParejaPhoto.dir = args[pareja + 1];
     TestMode.on = true;
     ParejaPhoto.start();
+  }
+  // `--foto-copa <carpeta>`: el sol a través de una copa, mirando desde
+  // abajo (`vegetacion_matematica.md` §3.17).
+  final copa = args.indexOf('--foto-copa');
+  if (copa >= 0 && copa + 1 < args.length) {
+    CopaPhoto.dir = args[copa + 1];
+    TestMode.on = true;
+    CopaPhoto.start();
+  }
+  // `--olas N`: hasta qué etapa van las olas (`water.md` §19).
+  final sea = args.indexOf('--olas');
+  if (sea >= 0 && sea + 1 < args.length) {
+    SeaWaves.stage = int.tryParse(args[sea + 1]) ?? SeaWaves.stage;
+  }
+  // `--foto-olas <carpeta>`: el mar abierto, etapa por etapa, desde los
+  // mismos lugares (`water.md` §19.3).
+  final olas = args.indexOf('--foto-olas');
+  if (olas >= 0 && olas + 1 < args.length) {
+    OlasPhoto.dir = args[olas + 1];
+    TestMode.on = true;
+    OlasPhoto.start();
   }
   // `--foto-doma <carpeta>`: patos junto al viajero y una acuática domada
   // de punta a punta, nadando (`criaturas.md` §6.1.1).
@@ -582,6 +622,15 @@ Future<void> _main(List<String> args) async {
     }
     TestMode.on = true;
   }
+  // `--prueba-casas <carpeta>`: arma las casas de `aldeas_y_liga.md` §17
+  // en el terreno y las fotografía de los dos lados.
+  final town = args.indexOf('--prueba-casas');
+  if (town >= 0 && town + 1 < args.length) {
+    BuildingController.probe = true;
+    BuildingController.townProbe = true;
+    BuildingController.probeDir = args[town + 1];
+    TestMode.on = true;
+  }
   // `--foto-casas <carpeta>`: 3 casas en ladera de frente y de lado, con
   // FPS (`aldeas_y_liga.md` §14.11).
   final casas = args.indexOf('--foto-casas');
@@ -594,6 +643,11 @@ Future<void> _main(List<String> args) async {
   final pueblo = args.indexOf('--foto-pueblo');
   if (pueblo >= 0 && pueblo + 1 < args.length) {
     PuebloPhoto.dir = args[pueblo + 1];
+    // Las fotos de la comparación (§10.8), sin el director del tráiler.
+    if (Platform.environment['ALAS_ALDEA_AB'] != null ||
+        Platform.environment['ALAS_FOTO_CASAS'] == '1') {
+      TrailerCapture.dir = PuebloPhoto.dir;
+    }
     TestMode.on = true;
   }
   // `--prueba-recluta <carpeta>`: invita a un aldeano a la base de punta a
@@ -823,6 +877,26 @@ Future<void> _main(List<String> args) async {
     WorldGame.autopilot = true;
     WorldGame.measureQuality ??= QualityMode.high;
   }
+  // `ALAS_RECORRIDO=1`: el motor recorre todos los nodos, como el original,
+  // para comparar (`rendimiento.md` §10, etapa 2).
+  Node.debugFullPrePass = Platform.environment['ALAS_RECORRIDO'] == '1';
+  // `ALAS_RECEPTORES=0`: las sombras sin recortar por lo que se ve.
+  debugDisableShadowReceiverCulling =
+      Platform.environment['ALAS_RECEPTORES'] == '0';
+  // `ALAS_AUDITA=archivo`: en cada cuadro repite el recorrido entero y anota
+  // lo que el corto no vio (una vez por nodo).
+  if (Platform.environment['ALAS_AUDITA'] case final path?) {
+    final seen = <String>{};
+    final out = File(path)..writeAsStringSync('audita\n');
+    Scene.debugOnPrePassMiss = (node, what) {
+      if (seen.length < 300 && seen.add(node)) {
+        out.writeAsStringSync('$node | $what\n', mode: FileMode.append);
+      }
+    };
+  }
+  // `--sin-sol-hojas`: copas opacas, para medir cuánto cuesta el sol que
+  // las atraviesa (`vegetacion_matematica.md` §3.17).
+  if (args.contains('--sin-sol-hojas')) SceneryRenderer.leafGlow = 0;
   // `--toma-bosque` (con `--medir`): la cámara quieta en el bosque más
   // tupido, para medir dos ramas en la misma toma (`scenery_v2.md` §26.5).
   if (args.contains('--toma-bosque')) {

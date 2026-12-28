@@ -41,6 +41,12 @@ dependencies:
   flutter_webrtc: ^1.7.0
   gamepads: ^0.1.15
 
+# La copia propia del motor (`docs/specs/rendimiento.md` §10,
+# `third_party/flutter_scene/WORLDLOOM.md`).
+dependency_overrides:
+  flutter_scene:
+    path: third_party/flutter_scene
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

@@ -1180,6 +1180,83 @@ no existe».
   - el respaldo pega solo a lo de talar;
   - el sacudón se nota y vuelve.
 
+### 5.18 El hacha que ves es la que pega (**Aprobado**, 2026-12-27)
+
+Pedido del dueño: que se sienta «que le estoy pegando al árbol y no solo
+por cercanía». Aprobado el mismo día («Hazla de una vez»).
+
+#### 5.18.1 Qué pasa hoy (leído en el código)
+
+- **Hay dos hachas.** En 1.ª persona se ve la de `HandView`, pegada a la
+  cámara. El contacto se calcula con la del cuerpo (`_filoAt`, §5.17), que
+  en esa vista no se ve.
+- **Hay un golpe por cercanía** (`ChopTuning.axeByAim`, §5.17.1): si el
+  filo no tocó nada, a los 0,33 s pega a lo que ofrece el aviso. Ese golpe
+  no tiene punto de contacto: la muesca sale del lado del viajero.
+- **El alcance no es el del filo.** El aviso ofrece un árbol hasta a 1,0 u
+  del pecho y un tronco o tocón hasta a 0,55 u. El paso corto suma 0,45 u,
+  y solo hacia árboles en pie.
+
+#### 5.18.2 Reglas
+
+1. **Una sola hacha.** El contacto sale del filo que se dibuja en 1.ª
+   persona (`HandView.axeEdge`), una función pura del tiempo del tajo, el
+   ojo y la mirada: la usan igual el dibujo y el golpe. En 3.ª persona el
+   golpe es el mismo y el brazo del cuerpo solo lo acompaña.
+2. **El tajo va a lo que apuntas.** Al hacer clic se fija el punto de la
+   corteza que cruza la mira. Durante la carga (0–0,25 s), el giro y la
+   altura del brazo se corrigen para que el filo pase por ese punto. Vale
+   para árboles en pie, tocones y troncos caídos. A los caídos se les pega
+   de arriba abajo: de lado, el filo los tocaba en el borde de la vista.
+3. **Sin contacto no hay golpe.** Se quita `axeByAim` para el hacha.
+4. **Cada clic que el aviso ofrece pega** (sigue la promesa de §5.17.1).
+   El aviso y el tajo preguntan a la misma función si el filo llega, con
+   el paso corto incluido, que ahora vale también para tocones y troncos.
+   Si no llega, no hay aviso de talar. El paso es de hasta 0,5 u (y 0,15 u
+   hacia atrás si estás pegado).
+5. **Lo que está en medio recibe el golpe**: gana lo primero que toca. La
+   hierba alta no cuenta si apuntas a un tronco.
+6. **Si te alejas o giras** durante el tajo, el filo pasa de largo y suena
+   al aire. Durante el corte la mano sigue al blanco hasta 0,3 u.
+7. **Todo sale del punto de contacto**: muesca, astillas, sonido y el
+   lugar donde el hacha se frena.
+8. **Paso fijo de 1/60 s**, como hoy: el resultado es el mismo a 30 y a
+   60 FPS.
+
+#### 5.18.3 Lo que se siente
+
+- El filo queda **clavado 0,05 s** en la corteza y rebota. Solo se detiene
+  el hacha: ni el mundo, ni la cámara, ni los controles. El tajo sigue
+  durando 0,65 s.
+- El árbol entero **tiembla** 0,28 s, hacia el lado contrario del golpe:
+  se inclina hasta ~1,2° desde la base. Es solo de dibujo y no rehace
+  mallas (`TreeCutView.lean`).
+- Al aire: el silbido, sin sacudida ni astillas (como hoy).
+
+#### 5.18.4 Etapas, cada una con fotos de antes y ahora
+
+| Etapa | Qué | Se acepta si |
+|---|---|---|
+| 0 | Medir hoy: a cuánto de la corteza queda el filo que se ve | tabla por especie, distancia y altura |
+| 1 | Filo de la 1.ª persona como el que pega, y tajo dirigido | en el cuadro del contacto, filo a ≤ 0,02 u de la corteza |
+| 2 | Quitar el golpe por cercanía; aviso y tajo con el mismo alcance | todo clic con aviso pega; sin aviso, ninguno a árbol, tocón o tronco |
+| 3 | Pausa del filo y temblor del tronco | video corto para el dueño |
+
+- **Pruebas**: las 5 especies, tocones y troncos caídos; de cerca, al
+  límite y pasado el límite; mirando alto, medio y bajo; en pendiente; a
+  30 y 60 FPS.
+- **Costo**: ≤ 0,05 ms de CPU por cuadro, y solo mientras dura el tajo.
+- **Coop**: el pedido `golpe` no cambia; ya lleva lado y altura.
+
+- **Herramienta**: `--foto-hacha <carpeta>`. Medido en el juego
+  (2026-12-27): 13 de 13 clics con aviso pegaron, de lejos ninguno, y el
+  filo dibujado quedó entre 0,009 y 0,015 u de la corteza.
+
+#### 5.18.5 Fuera de este trabajo
+
+El pico (`picar.md`) y los golpes a animales con el hacha, que hoy usan
+otras reglas. El pico se propone después, con lo aprendido aquí.
+
 ## 6. Objetos sueltos (en el suelo)
 
 - Lo que suelta un árbol, lo que no cabe en la mochila y lo que tiras

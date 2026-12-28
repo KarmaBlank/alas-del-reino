@@ -116,6 +116,8 @@ class StationAuthority {
         continue;
       }
       q.woodpile = StationState.stationOf(build, q.id) == Station.woodpile;
+      if (q.unit == null && q.asleep(build)) continue;
+      final before = out.length;
       // La gente de la leñera necesita hacha: la toma del mejor cofre de
       // al lado (`progresion_y_automatizacion.md` §4.1).
       if (q.woodpile &&
@@ -151,6 +153,7 @@ class StationAuthority {
         }));
         break;
       }
+      if (out.length == before) q.sleep(build);
     }
     return out;
   }

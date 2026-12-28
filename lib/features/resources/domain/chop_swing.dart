@@ -25,6 +25,9 @@ abstract final class ChopSwing {
   /// fin del tajo que sigue de largo. Solo ahí puede tocar algo.
   static const cutFrom = _loadEnd, cutTo = _slashEnd;
 
+  /// Cuánto queda el filo clavado en lo que tocó (s, `recursos.md` §5.18).
+  static const stuck = 0.05;
+
   /// Hacia atrás a la derecha en la carga (70°).
   static const back = 70 * math.pi / 180;
 
@@ -63,7 +66,9 @@ abstract final class ChopSwing {
       // Se clava donde tocó y rebota un 15 % hacia atrás antes de volver
       // a la guardia.
       final at = sweepAt(hitAt.clamp(_loadEnd, _slashEnd).toDouble());
-      final k = (t - hitAt) / (duration - hitAt);
+      // El filo queda clavado [stuck] s antes de rebotar (§5.18.3).
+      final from = math.min(hitAt + stuck, duration - 0.05);
+      final k = math.max(0.0, (t - from) / (duration - from));
       final s = _smooth(k);
       sweep = at * (1 - s) +
           guard * s +

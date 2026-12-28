@@ -17,6 +17,7 @@ import '../../audio/presentation/game_sounds.dart';
 import '../../camp/data/camp_store.dart';
 import '../../camp/presentation/camp_controller.dart';
 import '../../combat/presentation/combat_controller.dart';
+import '../../coop/domain/world_owner.dart';
 import '../../coop/presentation/coop_controller.dart';
 import '../../creatures/presentation/creature_controller.dart';
 import '../../flight/domain/flight_state.dart';
@@ -51,6 +52,7 @@ import '../domain/cave_ramp.dart';
 import '../domain/cave_world_v3.dart';
 import '../domain/cavern_decor.dart';
 import '../domain/dig_caves.dart';
+import '../domain/op_cells.dart';
 import '../domain/dig_materials.dart';
 import '../domain/dig_ops.dart';
 import '../domain/dig_ores.dart';
@@ -164,6 +166,9 @@ class DigController {
     camp.frameHooks.add(_frame);
     camp.frameHookNames[_frame] = 'picar';
     SceneryRenderer.groundCut = _cut;
+    _owner = WorldOwner(coop.gate, () {
+      if (_dirty) _save();
+    });
     final prevGame = coop.onGame;
     coop.onGame = (from, data) {
       if (!_onGame(from, data)) prevGame?.call(from, data);
@@ -402,6 +407,7 @@ class DigController {
     _batchQuietAt.clear();
     if (_seed != null && _dirty) _save();
     _seed = seed;
+    _owner.loaded(seed);
     _base = DigBase(game.flightWorld.sampler);
     _ops = DigOps(_radius);
     for (final c in _secs.values) {
@@ -441,6 +447,7 @@ class DigController {
     _level = null;
     _groundCache.clear();
     _opsCache.clear();
+    _opsCacheVersion = -1;
     _onlyBuriedCache.clear();
     _allNaturalCache.clear();
     _grassCuts.clear();
@@ -455,7 +462,7 @@ class DigController {
     _desiredAt = -10;
     // En coop, el invitado espera las operaciones del anfitrión.
     final s = coop.session;
-    if (s == null || s.isHost) {
+    if (_owner.mine && (s == null || s.isHost)) {
       final d = _store.readJson(['mundos', '$seed', 'terreno.json']);
       if (d != null) {
         ops.loadJson(d);
@@ -477,9 +484,12 @@ class DigController {
     _grassOf = null;
   }
 
+  /// Si este mundo es del jugador (`coop.md` §9).
+  late final WorldOwner _owner;
+
   void _save() {
     final seed = _seed, o = _ops;
-    if (seed == null || o == null) return;
+    if (seed == null || o == null || !_owner.mine) return;
     final s = coop.session;
     if (s != null && !s.isHost) return; // guarda quien manda
     _dirty = false;
@@ -488,6 +498,7 @@ class DigController {
 
   void dispose() {
     if (_dirty) _save();
+    _owner.dispose();
     camp.frameHooks.remove(_frame);
     game.warmUpExtras.removeWhere(caverns.warmNodes.contains);
     if (identical(SceneryRenderer.groundCut, _cut)) {
@@ -552,19 +563,34 @@ class DigController {
   // ── Densidad ───────────────────────────────────────────────────────
 
   /// Las operaciones del trozo [chunk] (caché por versión).
-  final Map<int, List<DigOp>> _opsCache = {};
+  final Map<int, OpCells> _opsCache = {};
   int _opsCacheVersion = -1;
 
-  List<DigOp> _opsOf(int chunk) {
+  List<DigOp> _opsOf(int chunk) => _digCells(chunk).all;
+
+  /// Lo mismo, repartido en celdas: para preguntar por un punto
+  /// (`rendimiento.md` §10.8). Un golpe rehace solo los trozos que toca.
+  OpCells _digCells(int chunk) {
     final o = ops;
     if (o.version != _opsCacheVersion) {
+      final changed =
+          _opsCacheVersion < 0 ? null : o.changedSince(_opsCacheVersion);
       _opsCacheVersion = o.version;
-      _opsCache.clear();
+      // El pasto también depende de qué recorta el shader.
       _grassCuts.clear();
-      _onlyBuriedCache.clear();
-      _allNaturalCache.clear();
+      if (changed == null) {
+        _opsCache.clear();
+        _onlyBuriedCache.clear();
+        _allNaturalCache.clear();
+      } else {
+        for (final k in changed) {
+          _opsCache.remove(k);
+          _onlyBuriedCache.remove(k);
+          _allNaturalCache.remove(k);
+        }
+      }
     }
-    return _opsCache[chunk] ??= o.opsFor(chunk);
+    return _opsCache[chunk] ??= OpCells(o.opsFor(chunk));
   }
 
   /// Las cuevas de ruido de esta semilla (`cuevas_v2.md` §3), o las v3
@@ -674,7 +700,8 @@ class DigController {
     final len = p.length;
     final f = VoxelGrid.faceUv(p / len);
     final br = _b.radiusAt(f.face, f.u, f.v);
-    final list = _opsOf(VoxelGrid.chunkAtUv(f.face, f.u, f.v));
+    final list = _digCells(VoxelGrid.chunkAtUv(f.face, f.u, f.v))
+        .at(p.x, p.y, p.z);
     if (list.isEmpty && br - len < _caveCeiling) return br - len;
     return DigOps.densityWith(br, p.x, p.y, p.z, list, caves: _field);
   }
@@ -694,7 +721,7 @@ class DigController {
     final f = VoxelGrid.faceUv(p / len);
     final g = _b.at(f.face, f.u, f.v);
     final chunk = VoxelGrid.chunkAtUv(f.face, f.u, f.v);
-    final list = _opsOf(chunk);
+    final list = _digCells(chunk).at(p.x, p.y, p.z);
     final (:m, :added, dug: _) = DigOps.materialWith(
         p.x,
         p.y,
@@ -715,13 +742,17 @@ class DigController {
   double surfaceAt(vm.Vector3 d) {
     final f = VoxelGrid.faceUv(d);
     final base = _b.radiusAt(f.face, f.u, f.v);
-    final list = _opsOf(VoxelGrid.chunkAtUv(f.face, f.u, f.v));
-    if (list.isEmpty) return base;
-    double dens(double r) => DigOps.densityWith(
-        base, d.x * r, d.y * r, d.z * r, list,
-        caves: _field);
+    final cells = _digCells(VoxelGrid.chunkAtUv(f.face, f.u, f.v));
+    if (cells.all.isEmpty) return base;
+    double dens(double r) => _densityIn(cells, base, d, r);
     return DigOps.surfaceBelow(dens, base + 3.6, base - maxDepth - 0.6) ??
         base;
+  }
+
+  /// La densidad en [d] a radio [r], con las operaciones de su celda.
+  double _densityIn(OpCells cells, double base, vm.Vector3 d, double r) {
+    final x = d.x * r, y = d.y * r, z = d.z * r;
+    return DigOps.densityWith(base, x, y, z, cells.at(x, y, z), caves: _field);
   }
 
   static const _rainKey = 'picado';
@@ -1276,7 +1307,10 @@ class DigController {
       _dugAt[k] = _clock;
     }
     _groundCache.clear();
-    _desiredNow = true;
+    // Si todo lo que muestra esta operación ya está armado, no hay trozo
+    // nuevo que pedir: la cuenta entera (todas las cuevas y lo puesto)
+    // espera a su turno de cada 0,5 s (`rendimiento.md` §10.8).
+    if (!ops.shownFor(op).every(_chunks.containsKey)) _desiredNow = true;
     _grassAround(op);
     for (final f in groundListeners) {
       f(op);
@@ -1400,7 +1434,7 @@ class DigController {
   }
 
   ({double base, Biome biome, LinearColor color, List<DigOp> ops})
-      _cellNature(int cell) {
+      _cellNature(int cell, vm.Vector3 p) {
     final col = VoxelGrid.columnOf(cell);
     final face = VoxelGrid.faceOfColumn(col);
     final u = VoxelGrid.edge(VoxelGrid.iOf(col)) + VoxelGrid.cellSize / 2;
@@ -1410,15 +1444,15 @@ class DigController {
       base: g.radius,
       biome: g.biome,
       color: g.color,
-      ops: _opsOf(VoxelGrid.chunkOfColumn(col)),
+      ops: _digCells(VoxelGrid.chunkOfColumn(col)).at(p.x, p.y, p.z),
     );
   }
 
   DigMaterial? _cellEdit(int cell) {
     if (ops.isEmpty) return null;
-    final n = _cellNature(cell);
-    if (n.ops.isEmpty) return null;
     final p = _cellCenter(cell);
+    final n = _cellNature(cell, p);
+    if (n.ops.isEmpty) return null;
     if (!n.ops.any((o) => o.weight(p.x, p.y, p.z) > 0)) return null;
     final len = p.length;
     final natural = n.base - len > 0;
@@ -1438,8 +1472,8 @@ class DigController {
 
   /// De qué es la celda de 0,15 u [cell] ahora (aire si está cavada).
   DigMaterial materialAt(int cell) {
-    final n = _cellNature(cell);
     final p = _cellCenter(cell);
+    final n = _cellNature(cell, p);
     final len = p.length;
     final f = n.ops.isEmpty
         ? n.base - len
@@ -3508,7 +3542,7 @@ class DigController {
     var near = nearMe && _inCaveLayer(me);
     final f = VoxelGrid.faceUv(d);
     final chunk = VoxelGrid.chunkAtUv(f.face, f.u, f.v);
-    final list = _opsOf(chunk);
+    final cells = _digCells(chunk), list = cells.all;
     if (!near && list.isEmpty) return buriedHere ? feet : null;
     for (final op in near ? const <DigOp>[] : list) {
       final (:along, :lat2) = DigOps.offAxis(op.x, op.y, op.z, d);
@@ -3541,9 +3575,7 @@ class DigController {
     );
     if (_groundCache.containsKey(key)) return _groundCache[key];
     if (_groundCache.length > 4096) _groundCache.clear();
-    double dens(double r) => DigOps.densityWith(
-        base, d.x * r, d.y * r, d.z * r, list,
-        caves: _field);
+    double dens(double r) => _densityIn(cells, base, d, r);
     final floor = base - maxDepth - 0.6;
     final out = buriedHere
         ? DigOps.tunnelGround(dens, feet, floor, inRock: _densityAt(me) > 0)
@@ -3568,7 +3600,7 @@ class DigController {
     if (o == null || (!_v3 && (o.isEmpty || _chunks.isEmpty))) return null;
     final f = VoxelGrid.faceUv(d);
     final chunk = VoxelGrid.chunkAtUv(f.face, f.u, f.v);
-    final list = _opsOf(chunk);
+    final cells = _digCells(chunk), list = cells.all;
     final base = _b.radiusAt(f.face, f.u, f.v);
     // Con los pies en la capa de las cuevas de ruido, el suelo es el de la
     // cueva aunque el trozo no tenga operaciones (como [_ground] con el
@@ -3613,9 +3645,7 @@ class DigController {
     );
     if (_groundCache.containsKey(key)) return _groundCache[key];
     if (_groundCache.length > 4096) _groundCache.clear();
-    double dens(double r) => DigOps.densityWith(
-        base, d.x * r, d.y * r, d.z * r, list,
-        caves: _field);
+    double dens(double r) => _densityIn(cells, base, d, r);
     final out = DigOps.surfaceBelow(dens, from, base - maxDepth - 0.6);
     _groundCache[key] = out;
     return out;
@@ -3632,7 +3662,8 @@ class DigController {
     final len = p.length;
     final f = VoxelGrid.faceUv(p / len);
     final base = _b.radiusAt(f.face, f.u, f.v);
-    final list = _opsOf(VoxelGrid.chunkAtUv(f.face, f.u, f.v));
+    final list = _digCells(VoxelGrid.chunkAtUv(f.face, f.u, f.v))
+        .at(p.x, p.y, p.z);
     return DigOps.densityWith(base, p.x, p.y, p.z, list, caves: _field);
   }
 

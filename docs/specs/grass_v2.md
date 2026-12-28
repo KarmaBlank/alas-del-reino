@@ -104,8 +104,9 @@ las dos (por defecto, la nueva).
   (`grass_tiles.fmat`) sobre el mismo triángulo que el terreno (probado:
   a menos de 1 cm de sus vértices). Cada tesela gira o se refleja según su
   posición: no se nota la repetición.
-- **Anillos** (centro de la tesela al viajero): completa < 16 u, media
-  < 36 u, rala < 52 u, con 0,6 u de histéresis. Cada rango de matas se
+- **Anillos** (centro de la tesela al viajero): completa < 16 u (partida
+  en dos desde 2026-12-27: con hojas de 7 tramos < 8 u y de 3 hasta 16 u,
+  «Hojas curvas y matas»), media < 36 u, rala < 52 u, con 0,6 u de histéresis. Cada rango de matas se
   desvanece (encogiéndose a la raíz) antes del borde donde la tesela pasa
   a una versión sin ellas: 8–15 u las de rango alto, 15–35 u las medias,
   35–50,5 u las bajas. Lejos, las briznas se ensanchan (hasta ×2,5) para
@@ -204,3 +205,58 @@ Van en `grass_tiles.fmat`, sin cambiar la malla.
   - Cuadro p95: 17,7 ms en los dos.
   - La diferencia (+0,13 ms de media) está dentro del ruido entre
     corridas de la misma compilación (~0,7 ms).
+
+## Puntas de menos de un píxel (2026-12-27)
+
+**Problema.** La hoja era un triángulo que terminaba en ancho cero. Con la
+pasada única (`rendimiento.md` §10.10) el suavizado es FXAA, que no ve lo que
+mide menos de un píxel: la punta quedaba en puntitos amarillos.
+
+**Solución** (`grass_tiles.fmat`, uniforme `thin`; solo con la pasada única,
+en Alta con MSAA vale 0 y no hace nada):
+
+- La hoja es una tira de cuatro lados o más: la punta tiene dos vértices.
+- Ancho mínimo: `min_w = ½ · px · k · d / √(1 − a²)`, con `px` lo que mide un
+  píxel a 1 u, `d` la distancia, `a` cuánto apunta el ancho de la hoja hacia
+  la cámara (de canto se ensancha más, con tope) y `k` = 0,7 píxeles.
+- Lo que era más angosto que eso, `lost = min_w / half_w`, se acorta
+  (× 0,25) y se funde con el tono del prado (× 0,8): es la cobertura que MSAA
+  promediaba. Sin el fundido, el prado lejano se llenaba de puntas claras.
+- `px` sale del alto real de la imagen: en las capturas es 1080, no la
+  ventana.
+
+**Descartado:** ensanchar la hoja sin darle dos vértices a la punta (el final
+seguía por debajo del píxel); ancho mínimo de 1 píxel entero (hojas romas); y
+una sola cara vista de los dos lados: el motor le quita el sol a la cara de
+atrás y el pasto salía oscuro. Cada hoja lleva sus dos caras de frente.
+
+`ALAS_PASTO_PX=ancho,fundido,corte` para comparar.
+
+## Hojas curvas y matas (aprobado por el dueño, 2026-12-27)
+
+Lo que faltaba de la técnica de Ghost of Tsushima.
+
+**Curva.** La hoja va en tramos (`buildGrassTileMesh`, `rows`): 7 a menos de
+8 u, 3 hasta 16 u, 1 más lejos. Con `t` de 0 (raíz) a 1 (punta) y `c` cuánto
+se curva:
+
+- alto: `0,94 h · mix(t, t(2 − t), 0,35 c)`;
+- caída: `lean · mix(t, t², 0,6 c)`, con `lean` 15 % mayor;
+- ancho: entre el triángulo de siempre y `half_w (1 − t²)`: guarda cuerpo
+  hasta más arriba;
+- el viento, el rastro y la nieve la doblan con `mix(t, t², 0,5 c)`.
+
+`c` baja de 1 a 0 entre 8 y 14 u, antes de que la tesela pase a la versión de
+un tramo: con `c` = 0 todo es lineal en `t` y la hoja es la recta de siempre,
+así el cambio no se ve. Con 3 tramos de cerca se notaba una esquina en cada
+unión; por eso son 7 ahí.
+
+**Matas.** El suelo se parte en manchones de ~0,6 u de borde irregular
+(`floor(1,6 p + 0,45 sin(2,7 p.yzx))`). Cada uno saca un ángulo de su número y
+sus hojas se tumban hacia ahí (peso 0,6, junto al viento 0,75 y el abanico de
+la mata 0,45).
+
+`ALAS_PASTO_FORMA=curva,mata` (0–1 cada una) para comparar.
+
+**Pruebas:** `grass_tile_test.dart` (la hoja con tramos tiene los mismos
+extremos; anillos con margen).

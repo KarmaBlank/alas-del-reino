@@ -37,6 +37,9 @@ class _ObraProbeRun {
   double _clock = 0, _at = 0;
   int _phase = 0;
   int _view = -1;
+
+  /// `--prueba-casas`: lo suyo ([_TownProbe]).
+  final _TownNotes _town = _TownNotes();
   bool _shot = false;
   int? _base;
   vm.Vector3? _eye, _look;
@@ -152,6 +155,10 @@ class _ObraProbeRun {
 
   void tick(double dt) {
     _clock += dt;
+    if (BuildingController.townProbe) {
+      _townTick();
+      return;
+    }
     _gapSample();
     switch (_phase) {
       case 0:

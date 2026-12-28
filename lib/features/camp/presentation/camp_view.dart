@@ -308,6 +308,9 @@ class CampView {
   /// Para medir (`cuevas_v2.md` §12): sin halos; sin las luces de las
   /// plantas (`ALAS_SIN_LUZ_HONGOS=1`).
   static bool debugNoHalos = false;
+
+  /// Sin luciérnagas (tomas en las que su parpadeo sobre el pasto molesta).
+  static bool noFlies = false;
   static bool debugNoGlowLights =
       Platform.environment['ALAS_SIN_LUZ_HONGOS'] == '1';
 
@@ -572,7 +575,7 @@ class CampView {
   int _haloFrame = 0;
 
   void _updateFlies(double dt, vm.Vector3 traveler, double k, int maxSwarms) {
-    if (k < 0.02 || maxSwarms == 0) {
+    if (k < 0.02 || maxSwarms == 0 || noFlies) {
       if (_flies.node.visible) {
         _flies.node.visible = false;
         _flyHalos.node.visible = false;

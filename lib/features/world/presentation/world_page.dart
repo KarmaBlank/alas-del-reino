@@ -51,6 +51,9 @@ import '../../villages/presentation/arena_controller.dart';
 import '../../loop/presentation/loop_controller.dart';
 import '../../loop/presentation/loop_hud.dart';
 import '../../camp/presentation/camp_controller.dart';
+import '../../camp/presentation/hacha_photo.dart';
+import '../../camp/presentation/copa_photo.dart';
+import '../../planet/presentation/olas_photo.dart';
 import '../../camp/presentation/bosque_photo.dart';
 import '../../camp/presentation/pareja_photo.dart';
 import '../../camp/presentation/flora_photo.dart';
@@ -645,6 +648,9 @@ class _WorldPageState extends State<WorldPage> {
       PostsProbe.dir != null ||
       CasasPhoto.dir != null ||
       PuebloPhoto.dir != null ||
+      CopaPhoto.dir != null ||
+      OlasPhoto.dir != null ||
+      HachaPhoto.dir != null ||
       DigController.cavePhotoDir != null ||
       CoopController.autoCreate ||
       CoopController.autoJoin != null ||
@@ -654,7 +660,8 @@ class _WorldPageState extends State<WorldPage> {
   // Las fotos de titanes por planeta, también sin paneles
   // (`fauna_por_planeta.md` §7.1).
   List<Widget> _trailerScene(List<Widget> all) =>
-      TrailerDirector.on || ColossusController.planetPhotos
+      TrailerDirector.on || ColossusController.planetPhotos ||
+              CopaPhoto.dir != null || OlasPhoto.dir != null
           ? all.take(1).toList()
           : all;
 
@@ -1078,6 +1085,9 @@ class _WorldPageState extends State<WorldPage> {
   bool _generating = false;
   Object? _error;
 
+  /// `ALAS_SIN_HUD=1`: sin HUD ni manos, para las fotos de prueba.
+  static final _noHud = Platform.environment['ALAS_SIN_HUD'] == '1';
+
   @override
   void initState() {
     super.initState();
@@ -1100,7 +1110,10 @@ class _WorldPageState extends State<WorldPage> {
         QualityMode.parse(CameraSettingsStore.loadQuality()));
     WorldGame.preferredBird = CameraSettingsStore.loadBird();
     WorldGame.invertFlight = CameraSettingsStore.loadFlag('invertir_vuelo');
-    WorldGame.fpsLimit = CameraSettingsStore.loadFpsLimit();
+    // `ALAS_FPS=30`: el tope de una prueba, sin tocar lo guardado.
+    WorldGame.fpsLimit =
+        double.tryParse(Platform.environment['ALAS_FPS'] ?? '') ??
+            CameraSettingsStore.loadFpsLimit();
     DrawDistance.current =
         DrawDistance.parse(CameraSettingsStore.loadDrawDistance());
     DevTools.enabled = CameraSettingsStore.loadFlag('herramientas_dev');
@@ -1380,7 +1393,9 @@ class _WorldPageState extends State<WorldPage> {
     _camp.hideHands = () =>
         _showStart ||
         _building.active.value ||
+        _noHud ||
         ColossusController.planetPhotos;
+    if (_noHud && _camp.hudVisible.value) _camp.toggleHud();
     _guide.view; // primeros pasos (`guia.md`)
     _map.isOpen.addListener(_onMapOpen); // el mapa (`mapa_y_marcas.md`)
     _start();

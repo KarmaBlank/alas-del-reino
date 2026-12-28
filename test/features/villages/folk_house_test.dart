@@ -304,7 +304,10 @@ void main() {
         houses += plans.length;
         twoStory += plans.where((p) => p.house!.floors == 2).length;
         for (final p in plans) {
-          expect(v.buildings[p.building].kind, BuildingKind.house);
+          expect(v.buildings[p.building].kind,
+              p.house!.grand == FolkHouses.sage
+                  ? BuildingKind.sage
+                  : BuildingKind.house);
         }
         // Las huellas (con la escalera de entrada) no se cruzan.
         for (var i = 0; i < plans.length; i++) {

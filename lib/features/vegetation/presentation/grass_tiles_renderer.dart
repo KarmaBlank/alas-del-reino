@@ -17,8 +17,8 @@ import '../data/grass_tile_manager.dart';
 import 'grass_ring_component.dart';
 
 /// Hierba v2 (`grass_v2.md`): una malla de tesela para todo el planeta,
-/// dibujada en tres anillos alrededor del viajero (completa, media y
-/// rala), cada uno una sola malla de instancias ([GrassRingComponent]).
+/// dibujada en cuatro anillos alrededor del viajero (completa de cerca,
+/// completa, media y rala), cada uno una sola malla de instancias ([GrassRingComponent]).
 ///
 /// Al moverse solo cambia qué teselas hay en cada anillo (operaciones de
 /// O(1)); nada se arma ni se sube en el hilo principal. Las teselas nuevas
@@ -33,6 +33,7 @@ class GrassTilesRenderer {
       ..setVec3('wind', CloudField.wind)
       ..setFloat('ground_radius', config.radius)
       ..setFloat('far_end', grassTileRings.far - 1.5)
+      ..setVec4('shape', vm.Vector4(shapeBow, shapeClump, 0, 0))
       // Prueba del pasto WW (§3.15 de vegetacion_matematica.md).
       ..setFloat('pasto_ww',
           Platform.environment['ALAS_PASTO_WW'] == '1' ? 1 : 0);
@@ -45,8 +46,16 @@ class GrassTilesRenderer {
       material,
       manager,
       [
-        for (final rank in [1.0, 0.45, 0.2])
-          _Ring(_geometry(buildGrassTileMesh(quadSize: quadSize, maxRank: rank)),
+        // Los tramos que curvan la hoja, solo donde la esquina entre uno y
+        // otro se vería: a más de 8 u con tres se aparta de la curva menos
+        // de medio píxel
+        // (`grass_v2.md`, «Hojas curvas y matas»).
+        for (final (rank, rows) in [
+          (1.0, 7), (1.0, 3), (0.45, 1), (0.2, 1), //
+        ])
+          _Ring(
+              _geometry(buildGrassTileMesh(
+                  quadSize: quadSize, maxRank: rank, rows: rows)),
               material),
       ],
     );
@@ -233,6 +242,28 @@ class GrassTilesRenderer {
     _material.parameters.setVec4('snow', vm.Vector4(cover, line, 0, 0));
   }
 
+  /// Cuánto se curva la hoja de cerca y cuánto comparte rumbo cada mata
+  /// (`grass_v2.md`, «Hojas curvas y matas»). `ALAS_PASTO_FORMA=curva,mata`
+  /// para comparar.
+  static final double shapeBow = _env('ALAS_PASTO_FORMA', 0, 1),
+      shapeClump = _env('ALAS_PASTO_FORMA', 1, 1);
+
+  /// El ancho mínimo de una hoja en píxeles, y cuánto se funde con el prado
+  /// y se acorta lo más angosto (`grass_v2.md`, «Puntas de menos de un
+  /// píxel»). `ALAS_PASTO_PX=ancho,fundido,corte` para comparar.
+  static final double thinWidth = _env('ALAS_PASTO_PX', 0, 0.7),
+      thinBlend = _env('ALAS_PASTO_PX', 1, 0.8),
+      thinShort = _env('ALAS_PASTO_PX', 2, 0.25);
+
+  static double _env(String name, int i, double normal) {
+    final v = Platform.environment[name]?.split(',');
+    return v == null || v.length <= i
+        ? normal
+        : double.tryParse(v[i]) ?? normal;
+  }
+
+  /// [pixel]: lo que mide un píxel a 1 u de la cámara (0: con MSAA no hace
+  /// falta).
   void update({
     required vm.Vector3 camera,
     required vm.Vector3 player,
@@ -247,6 +278,7 @@ class GrassTilesRenderer {
     required vm.Vector3 bounceColor,
     required List<vm.Vector4> trail,
     required double dt,
+    double pixel = 0,
   }) {
     _grow += dt;
     _stepHidden();
@@ -273,6 +305,7 @@ class GrassTilesRenderer {
       ..setFloat('time', time)
       ..setFloat('grow_clock', _grow)
       ..setVec3('camera', camera)
+      ..setVec4('thin', vm.Vector4(pixel, thinWidth, thinBlend, thinShort))
       ..setVec3('player', player)
       ..setFloat('wing', wing)
       ..setFloat('reach', reach)

@@ -132,6 +132,7 @@ class GrassTileGrid {
 /// rala no tiene ya se desvanecieron en el shader: el cambio no se ve.
 class GrassRings {
   const GrassRings({
+    this.near = 8,
     this.full = 16,
     this.mid = 36,
     this.far = 52,
@@ -139,22 +140,24 @@ class GrassRings {
   });
 
   /// Hasta dónde va cada versión (centro de la tesela al viajero, u).
-  final double full, mid, far;
+  final double near, full, mid, far;
 
   /// Histéresis: se pasa a la más densa al bajar de `límite - margen/2` y a
   /// la más rala al pasar `límite + margen/2`.
   final double margin;
 
-  /// 0 completa, 1 media, 2 rala, -1 fuera. [current]: el anillo que tiene
+  /// 0 completa de cerca (hojas en más tramos), 1 completa, 2 media,
+  /// 3 rala, -1 fuera. [current]: el anillo que tiene
   /// ahora (para la histéresis).
   int ringFor(double distance, int current) {
     double edge(double limit, int ring) =>
         current >= 0 && current <= ring
             ? limit + margin / 2
             : limit - margin / 2;
-    if (distance < edge(full, 0)) return 0;
-    if (distance < edge(mid, 1)) return 1;
-    if (distance < edge(far, 2)) return 2;
+    if (distance < edge(near, 0)) return 0;
+    if (distance < edge(full, 1)) return 1;
+    if (distance < edge(mid, 2)) return 2;
+    if (distance < edge(far, 3)) return 3;
     return -1;
   }
 }

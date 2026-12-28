@@ -12,6 +12,7 @@ void setTerrainLook(
   vm.Vector3? bounceColor,
   double? time,
 }) {
+  eyeOf(material).setFrom(camera);
   final p = material.parameters
     ..setVec3('camera', camera)
     ..setVec3('pattern_origin', patternOriginOf(camera));
@@ -21,6 +22,14 @@ void setTerrainLook(
   if (rimColor != null) p.setVec3('rim_color', rimColor);
   if (bounceColor != null) p.setVec3('bounce_color', bounceColor);
 }
+
+final Expando<vm.Vector3> _eyes = Expando();
+
+/// La cámara con la que [material] mide su fundido por distancia (el mismo
+/// vector siempre, al día; NaN hasta la primera vez): con ella el motor se
+/// salta lo que el shader pintaría en cero (`rendimiento.md` §10.8).
+vm.Vector3 eyeOf(PreprocessedMaterial material) =>
+    _eyes[material] ??= vm.Vector3.all(double.nan);
 
 /// Origen del moteado del pasto (`pattern_origin`): la cámara redondeada
 /// a 64 u. Lo que se mande al shader en coordenadas del moteado (las

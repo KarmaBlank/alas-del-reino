@@ -43,15 +43,7 @@ class OceanRenderer {
   }) async {
     final material = await loadFmatMaterial('assets/materials/water.fmat');
     material.parameters.setVec3('sun_dir', sunDirection.normalized());
-    for (var i = 0; i < SeaWaves.count; i++) {
-      final w = waves.waves[i];
-      material.parameters
-        ..setVec4(
-          'wave_dir$i',
-          vm.Vector4(w.direction.x, w.direction.y, w.direction.z, w.k),
-        )
-        ..setVec4('wave_par$i', vm.Vector4(w.amplitude, w.omega, w.phase, 0));
-    }
+    _pushWaves(material, waves);
 
     final m = buildOceanCap(radius: config.radius, rings: 220);
     final geometry = MeshGeometry.fromMeshData(
@@ -102,6 +94,27 @@ class OceanRenderer {
       geometry,
       m.positions,
     ).._splashMaterial = splashMaterial;
+  }
+
+  /// Las ondas al material: `wave_par` lleva la altura en la costa (x) y en
+  /// mar abierto (w); `wave_shape`, el corrimiento y qué etapa de
+  /// `water.md` §19 se dibuja.
+  static void _pushWaves(PreprocessedMaterial material, SeaWaves waves) {
+    for (var i = 0; i < SeaWaves.count; i++) {
+      final w = waves.waves[i], d = w.direction;
+      material.parameters
+        ..setVec4('wave_dir$i', vm.Vector4(d.x, d.y, d.z, w.k))
+        ..setVec4(
+          'wave_par$i',
+          vm.Vector4(waves.amplitudeOf(i), w.omega, w.phase,
+              waves.openAmplitudeOf(i)),
+        );
+    }
+    material.parameters.setVec4(
+      'wave_shape',
+      vm.Vector4(waves.openSlide, waves.coastSlide,
+          SeaWaves.stage >= 2 ? 1 : 0, SeaWaves.stage >= 3 ? 1 : 0),
+    );
   }
 
   /// Gotas de los chapuzones (`splash.fmat`): 24 anillos × 20 gotas, una
@@ -364,18 +377,16 @@ class OceanRenderer {
   SeaWaves get waves => _waves;
 
   double _storm = 0, _rain = 0;
+  int _stage = SeaWaves.stage;
 
   /// El clima sobre el mar (`clima.md` §10.5): [storm] crece las olas
   /// (lo mismo en [waves], para que flotar coincida) y [rain] 0..1.
   void setWeather({required double storm, double rain = 0}) {
-    if ((storm - _storm).abs() > 0.002) {
+    if ((storm - _storm).abs() > 0.002 || _stage != SeaWaves.stage) {
+      _stage = SeaWaves.stage;
       _storm = storm;
       _waves.storm = storm;
-      for (var i = 0; i < SeaWaves.count; i++) {
-        final w = _waves.waves[i];
-        _material.parameters.setVec4('wave_par$i',
-            vm.Vector4(_waves.amplitudeOf(i), w.omega, w.phase, 0));
-      }
+      _pushWaves(_material, _waves);
     }
     _rain = rain;
     _material.parameters.setVec4('sea_weather', vm.Vector4(_storm, _rain, 0, 0));

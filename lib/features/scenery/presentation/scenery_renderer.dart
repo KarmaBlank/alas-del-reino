@@ -201,6 +201,11 @@ class SceneryRenderer {
       ? vm.Vector2(-2, -1)
       : (high ? vm.Vector2(10, 18) : vm.Vector2(6, 12));
 
+  /// El sol a través de las copas facetadas (`vegetacion_matematica.md`
+  /// §3.17, aprobado por el dueño el 2026-12-26). `--foto-copa` lo apaga
+  /// para la foto del «antes» y `--sin-sol-hojas` para medir su costo.
+  static double leafGlow = 1;
+
   /// `--facing-copa`: en vez de la normal, cuánto mira de frente (gris).
   static bool debugFacing = false;
 
@@ -269,6 +274,7 @@ class SceneryRenderer {
       reflectLods: const {1},
       // Media mata (§3.10 de vegetacion_matematica.md).
       boundsPad: 2,
+      lodBand: (treeLodStart, treeLodEnd),
     );
     // El arbusto redondo de rosetas (§3.14 de vegetacion_matematica.md)
     // va en su capa: dos niveles y el atlas de rosetas. Las demás matas,
@@ -289,6 +295,7 @@ class SceneryRenderer {
       name: 'rosettes',
       firstPrototype: treePrototypeCount,
       boundsPad: 0.5,
+      lodBand: (bushLodStart, bushLodEnd),
     );
     // La fruta de las matas de bayas, aparte (`recursos.md` §5.7.1): con el
     // material de las matas (el mismo viento) y un prototipo por mata; las
@@ -518,6 +525,9 @@ class SceneryRenderer {
       // tira una excepción por cuadro y el juego quedaba a 2 FPS.
       if (m.parameters.hasParameter('leaf_band')) {
         m.parameters.setVec2('leaf_band', leafBand);
+      }
+      if (m.parameters.hasParameter('leaf_glow')) {
+        m.parameters.setFloat('leaf_glow', leafGlow);
       }
       // La distancia de dibujado (`rendimiento.md` §9.8, etapa C).
       if (m.parameters.hasParameter('out_scale')) {

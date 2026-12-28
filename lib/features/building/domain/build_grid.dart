@@ -63,9 +63,20 @@ abstract final class BuildGrid {
       case Snap.cell:
       case Snap.edge:
         final s = GridSnap.snap(def, x, z, yaw).slot;
-        return s == null ? null : '$s:$lvl';
+        if (s == null) return null;
+        // La viga tiene su lugar en el borde, aparte del de la pared
+        // (`construccion_v3.md` §3): la faja que separa dos pisos.
+        return isBeam(def) ? '$s:$lvl:v' : '$s:$lvl';
     }
   }
+
+  /// Las vigas de borde: derechas y diagonales.
+  static bool isBeam(PieceDef def) =>
+      def.snap == Snap.edge &&
+      (def.id == Pieces.vigaMadera ||
+          def.id == Pieces.vigaTroncos ||
+          def.id == Pieces.vigaDiagonal ||
+          def.id == Pieces.vigaDiagonal45);
 
   /// La clave del lugar de una pieza ya puesta (de su alto): para las de
   /// v1, el nivel sale de `h` (estaban a ras del suelo: nivel 0).

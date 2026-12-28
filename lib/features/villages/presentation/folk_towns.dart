@@ -4,10 +4,12 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../../core/display/draw_distance.dart';
 import '../../building/data/obra_laps.dart';
 import '../../building/data/obra_fuse_worker.dart';
 
 import '../../building/domain/base_grid.dart';
+import '../../building/domain/walk_surfaces.dart';
 import '../../camp/domain/local_lights.dart';
 import '../../flight/domain/flight_state.dart';
 import '../../player/domain/traveler_body.dart';
@@ -96,6 +98,8 @@ class FolkTowns {
   void drop(int villageId) {
     final t = _towns.remove(villageId);
     if (t == null) return;
+    ObraFuseWorker.instance.forgetTown(villageId);
+    _view?.dropTown(_townKey(t));
     _pending.removeWhere((e) => identical(e.$1, t));
     _fuseQueue.removeWhere((e) => identical(e.$1, t));
     for (final b in t.built) {
@@ -107,6 +111,7 @@ class FolkTowns {
     _roofs.removeWhere((b) => identical(b.village, t.village));
   }
 
+  static Object _townKey(_Town t) => ('aldea-lejos', t.village.id);
   static Object _key(FolkBuilt b) => ('casa-aldea', b.village.id, b.index);
   static Object _leafKey(FolkBuilt b) => ('hoja-aldea', b.village.id, b.index);
   static Object _solidKey(FolkBuilt b) =>
@@ -157,8 +162,9 @@ class FolkTowns {
       _scan(view, cam, me);
       _hookGrass();
     }
+    _farTowns(view, cam);
     _doors(view, dt, me, walkers);
-    _floors();
+    _floors(dt);
   }
 
   void _put(FolkHouseView view, _Town t, FolkBuilt b, vm.Vector3 cam,
@@ -179,9 +185,9 @@ class FolkTowns {
         fused: fused);
     view.put(_key(b), r.records, r.count, born: born, near: near);
     if (!fused && _fuseAsked.add(b)) _fuseQueue.add((t, b));
-    if (b.door != null) {
+    if (b.doors.isNotEmpty) {
       view.put(_leafKey(b),
-          b.leafRecord(fadeStart: fadeStart, fadeEnd: fadeEnd), 1,
+          b.leafRecords(fadeStart: fadeStart, fadeEnd: fadeEnd), b.doors.length,
           born: born, near: near);
     }
   }
@@ -207,7 +213,9 @@ class FolkTowns {
         continue;
       }
       _fusing++;
-      ObraFuseWorker.instance.fuse(b.fuseParts(tone: _tone(b))).then((m) {
+      ObraFuseWorker.instance
+          .fuse(b.fuseParts(tone: _tone(b)), house: (t.village.id, b.index))
+          .then((m) {
         _fusing--;
         ObraLaps.add('#aldea horneado llega', 1);
         final v = _view;
@@ -234,6 +242,50 @@ class FolkTowns {
     }
   }
 
+  // ── La aldea lejana, una sola cosa (`rendimiento.md` §10.8) ────────
+
+  /// Para comparar (`ALAS_RAMAS=aldea-junta`): cada casa por separado.
+  static bool joinFar = true;
+
+  /// Si toda la aldea está más allá de la banda de detalle y antes del
+  /// fundido de salida, cada casa se ve entera con su malla simple: se
+  /// dibuja la aldea junta. Una distancia por aldea y cuadro.
+  void _farTowns(FolkHouseView view, vm.Vector3 cam) {
+    for (final t in _towns.values) {
+      if (t.built.length < 2) continue;
+      if (!t.joinAsked) {
+        if (t.loaded < t.built.length ||
+            !t.built.every((b) => view.hasFused(_key(b)))) {
+          continue;
+        }
+        t.joinAsked = true;
+        _joinTown(view, t);
+        continue;
+      }
+      if (!view.hasTown(_townKey(t))) continue;
+      final d = t.center.distanceTo(cam);
+      final fade = math.max(0.0, t.reach - 200) * math.min(1, DrawDistance.scale);
+      final on = joinFar &&
+          d - t.radius > FolkHouseView.nearFadeEnd + 1 &&
+          d + t.radius < fade - 1 &&
+          // El último en nacer ya terminó de aparecer.
+          view.clock - t.born.reduce(math.max) > 0.6;
+      view.showTown(_townKey(t), on, t.built.map(_key));
+    }
+  }
+
+  void _joinTown(FolkHouseView view, _Town t) {
+    final frame = t.built.first.frameMatrix;
+    ObraFuseWorker.instance.fuseTown(t.village.id, {
+      for (final b in t.built) b.index: houseToTown(frame, b.frameMatrix),
+    }).then((m) {
+      if (_disposed || !identical(_towns[t.village.id], t)) return;
+      final fadeEnd = t.reach;
+      view.putTown(_townKey(t), frame, m,
+          fadeStart: math.max(0.0, fadeEnd - 200), fadeEnd: fadeEnd);
+    }, onError: (Object e) => debugPrint('aldea unida: $e'));
+  }
+
   void _scan(FolkHouseView view, vm.Vector3 cam, vm.Vector3 me) {
     _roofs.clear();
     for (final t in _towns.values) {
@@ -244,7 +296,7 @@ class FolkTowns {
         if (near != was) {
           t.near[b.index] = near;
           view.setNear(_key(b), near);
-          if (b.door != null) view.setNear(_leafKey(b), near);
+          if (b.doors.isNotEmpty) view.setNear(_leafKey(b), near);
         }
         // Choques (§16.4): las piezas cercanas al viajero.
         final dm = b.base.center.distanceTo(me) - b.reach;
@@ -299,43 +351,48 @@ class FolkTowns {
     const reach2 = FolkHouses.doorReach * FolkHouses.doorReach;
     for (final t in _towns.values) {
       for (final b in t.built.take(t.loaded)) {
-        final at = b.doorAt;
-        if (at == null) continue;
-        if (at.distanceToSquared(me) > doorReach * doorReach &&
-            b.open == 0) {
+        if (b.doors.isEmpty) continue;
+        if (b.doors.first.at.distanceToSquared(me) > doorReach * doorReach &&
+            b.doors.every((d) => d.open == 0)) {
           continue;
         }
-        var want = at.distanceToSquared(me) < reach2;
-        if (!want) {
-          for (final p in walkers) {
-            if (p.distanceToSquared(at) < reach2) {
-              want = true;
-              break;
+        var moved = false, hit = false;
+        for (final d in b.doors) {
+          var want = d.at.distanceToSquared(me) < reach2;
+          if (!want) {
+            for (final p in walkers) {
+              if (p.distanceToSquared(d.at) < reach2) {
+                want = true;
+                break;
+              }
             }
           }
+          if (d.open == (want ? 1.0 : 0.0)) continue;
+          moved = true;
+          final step = dt / doorTime;
+          d.open = want
+              ? math.min(1.0, d.open + step)
+              : math.max(0.0, d.open - step);
+          // Choca la hoja mientras no esté casi abierta.
+          final open = d.open > 0.6;
+          if (open != d.solidOpen) {
+            d.solidOpen = open;
+            hit = true;
+          }
         }
-        final target = want ? 1.0 : 0.0;
-        if (b.open == target) continue;
-        final step = dt / doorTime;
-        b.open = want
-            ? math.min(1.0, b.open + step)
-            : math.max(0.0, b.open - step);
+        if (!moved) continue;
         final fadeEnd = t.reach, fadeStart = math.max(0.0, t.reach - 200);
         view.put(_leafKey(b),
-            b.leafRecord(fadeStart: fadeStart, fadeEnd: fadeEnd), 1,
+            b.leafRecords(fadeStart: fadeStart, fadeEnd: fadeEnd),
+            b.doors.length,
             born: t.born[b.index], near: t.near[b.index]);
-        // Choca la hoja mientras no esté casi abierta.
-        final open = b.open > 0.6;
-        if (open != b.solidOpen) {
-          b.solidOpen = open;
-          if (_solid.contains(b)) _putSolid(b);
-        }
+        if (hit && _solid.contains(b)) _putSolid(b);
       }
     }
   }
 
   /// El piso de la casa donde está el viajero (§16.4), como las obras.
-  void _floors() {
+  void _floors(double dt) {
     final floors = game.flightWorld.floors;
     final state = game.localState;
     final mounted = state.mounted;
@@ -360,9 +417,24 @@ class FolkTowns {
             ? state.bird.genome.groundOffset
             : TravelerBody.feetBelowCenter);
     final r = at.length;
+    // La escalera de mano de la torre (§17.4): como en las obras (§7.2 de
+    // `construccion.md`), adelante sube y atrás baja.
+    final ladder = mounted ? null : w.ladderAt(me.x, me.z, feet);
+    double? climbed;
+    if (ladder != null) {
+      final input = game.lastInput, walk = input.walk;
+      final toward = f.east * ladder.fx + f.north * ladder.fz;
+      climbed = WalkSurfaces.climb(
+          ladder,
+          feet,
+          walk != null && walk.length2 > 0.01
+              ? walk.dot(toward).clamp(-1.0, 1.0)
+              : input.pitch,
+          dt);
+    }
     // Saltando bajo el techo, la cabeza da contra él y se vuelve a caer.
     final rider = state.rider;
-    if (!mounted && rider.mode != MotionMode.grounded) {
+    if (!mounted && rider.mode != MotionMode.grounded && climbed == null) {
       final most = w.headroom(me.x, me.z, feet);
       if (most != null && feet > most) {
         game.carry(-at.normalized() * (feet - most));
@@ -371,7 +443,8 @@ class FolkTowns {
     }
     floors[_floorKey] = (d) {
       final l = f.toLocal(d * r);
-      final top = w.floorAt(l.x, l.z, feet);
+      var top = w.floorAt(l.x, l.z, feet);
+      if (climbed != null && (top == null || climbed > top)) top = climbed;
       if (top == null) return null;
       return f.toWorld(l.x, l.z, top).length;
     };
@@ -446,7 +519,22 @@ class FolkTowns {
 class _Town {
   _Town(this.village, this.built, this.reach)
       : near = List.filled(built.length, false),
-        born = List.filled(built.length, 0);
+        born = List.filled(built.length, 0) {
+    center = vm.Vector3.zero();
+    for (final b in built) {
+      center.add(b.base.center);
+    }
+    if (built.isNotEmpty) center.scale(1 / built.length);
+    for (final b in built) {
+      radius = math.max(radius, b.base.center.distanceTo(center));
+    }
+  }
+
+  /// El medio de las casas y lo que se aparta el centro de la más lejana
+  /// (el fundido de cada una se mide desde su centro).
+  late final vm.Vector3 center;
+  double radius = 0;
+  bool joinAsked = false;
   final Village village;
   final List<FolkBuilt> built;
   final double reach;

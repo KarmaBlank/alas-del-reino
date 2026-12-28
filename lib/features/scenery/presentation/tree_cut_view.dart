@@ -247,6 +247,26 @@ class TreeCutView {
     return true;
   }
 
+  /// Inclina [angle] rad hacia [dir] el árbol en pie golpeado [id], desde
+  /// su base (`recursos.md` §5.18.3; 0: derecho). Solo mueve las piezas.
+  void lean(int id, vm.Vector3 dir, double angle) {
+    final c = _cuts[id];
+    if (c == null || c.felled || c.split == null) return;
+    var m = c.frame;
+    if (angle != 0) {
+      final base = c.frame.getTranslation();
+      final axis = c.frame.getColumn(1).xyz.cross(dir);
+      if (axis.length2 < 1e-8) return;
+      m = vm.Matrix4.compose(base,
+          vm.Quaternion.axisAngle(axis.normalized(), angle), vm.Vector3.all(1))
+        ..multiply(vm.Matrix4.translation(-base))
+        ..multiply(c.frame);
+    }
+    for (final p in [c.band, c.below, c.aboveWood, c.leaves]) {
+      p?.place(m);
+    }
+  }
+
   /// Lo de arriba del árbol [id]: la base de su corte va de donde estaba
   /// ([from], en el mundo, con su arriba [fromUp]) a [to] con el eje [axis].
   ///

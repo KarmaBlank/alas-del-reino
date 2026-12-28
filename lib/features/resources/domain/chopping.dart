@@ -63,14 +63,12 @@ abstract final class ChopTuning {
   /// (§5.13): la de antes deja de contar.
   static const newNotchGap = 0.12;
 
-  /// El tajo que la hoja no barrió igual pega a lo que apuntas si es de
-  /// talar (§5.17.1): un árbol en pie, un tocón o un tronco caído. El
-  /// aviso ya dice que está al alcance; si el clic no sumara, el hacha
-  /// parece dibujada y nada más.
-  static bool axeByAim(ChopAimKind kind) => kind != ChopAimKind.other;
-
   /// El sacudón de un tronco golpeado: dura [joltTime] s.
   static const joltTime = 0.28;
+
+  /// Cuánto se inclina el árbol en pie (rad) a los [t] s del golpe: el
+  /// mismo vaivén, muy chico (la copa se mueve ~0,1 u; §5.18.3).
+  static double shiver(double t) => jolt(t) * 0.09;
 
   /// Cuánto se corre el tronco (en radios) a los [t] s del golpe: un
   /// empujón del 35 % que rebota y se apaga.
