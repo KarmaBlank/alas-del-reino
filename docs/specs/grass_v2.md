@@ -260,3 +260,10 @@ la mata 0,45).
 
 **Pruebas:** `grass_tile_test.dart` (la hoja con tramos tiene los mismos
 extremos; anillos con margen).
+
+**Medido (2026-12-28, PC del dueño, calidad media, a 60 FPS):** a pie, igual
+que antes: el armado más el dibujo por cuadro (p95) da 15,4 / 15,9 / 16,9 ms
+al caminar, talar y picar (antes 15,2 / 16,2 / 16,8). Uso de la GPU 25 % a
+2095 MHz (antes 21 % a 1900): incluye también las casas nuevas. Titileo en la
+toma del prado, píxeles que saltan más de 24 / 60 niveles: 3,88 % / 0,21 %
+(pasto anterior 4,39 % / 0,27 %). Falta medir en una GTX 1060.

@@ -1940,7 +1940,7 @@ calcadas (los animales caminan distinto).
 
 Lo grueso queda bien. **Lo que mide menos de un píxel se corta en puntos**:
 puntas del pasto, pasto lejano, rayas de los techos. FXAA no puede recuperar
-lo que no se pintó. Arreglo por probar: que ninguna hoja se dibuje más angosta
+lo que no se pintó. Arreglo (hecho en `grass_v2.md`, con sus números): que ninguna hoja se dibuje más angosta
 que un píxel.
 
 **Activo** en Automática (si no es Alta), Media y Baja; `ALAS_UNA=0` vuelve a
