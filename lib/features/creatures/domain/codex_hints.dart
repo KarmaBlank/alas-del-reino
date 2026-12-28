@@ -9,16 +9,13 @@ import 'creature_family.dart';
 import 'spawn_table.dart';
 
 /// De qué habla una pista (`codice_v2.md` §3).
-enum HintKind { species, task, place, legend }
+enum HintKind { species, task, legend }
 
-/// Una pista suave del Códice: una línea y, si la hay, dónde.
+/// Una pista suave del Códice: una línea. No marca ningún lugar.
 class CodexHint {
-  const CodexHint(this.kind, this.text, [this.at]);
+  const CodexHint(this.kind, this.text);
   final HintKind kind;
   final String text;
-
-  /// El punto al que apunta (para la marca del minimapa) o null.
-  final Vector3? at;
 
   @override
   bool operator ==(Object other) =>
@@ -28,8 +25,7 @@ class CodexHint {
   int get hashCode => Object.hash(kind, text);
 }
 
-/// Un lugar que se puede sugerir: santuario dormido, aldea sin visitar o
-/// la morada de un legendario.
+/// La morada de un legendario.
 typedef HintPlace = ({String text, Vector3 at});
 
 /// Las pistas cercanas (`codice_v2.md` §3). Lógica pura y determinista:
@@ -115,10 +111,8 @@ abstract final class CodexHints {
         if (!any) continue;
         return CodexHint(
           HintKind.species,
-          'Una especie sin ver vive en ${Codex.habitatLabel(h)}, '
-          '${_bearingNames[b]} (${distanceLabel(d)})'
+          'Te falta ver una especie que vive en ${Codex.habitatLabel(h)}'
           '${night ? ' · sale de noche' : ''}',
-          p,
         );
       }
     }
@@ -156,14 +150,10 @@ abstract final class CodexHints {
       final e = codex.entry(s.number);
       for (final t in order) {
         if (!ts.contains(t) || e.done(t)) continue;
-        final at = e.firstSeenAt;
         out.add(
           CodexHint(
             HintKind.task,
             '${s.name}: ${CodexResearch.label(s, t).toLowerCase()}',
-            t == CodexTask.sight && at != null && at.length == 3
-                ? Vector3(at[0], at[1], at[2])
-                : null,
           ),
         );
         return;
@@ -215,20 +205,18 @@ abstract final class CodexHints {
     return CodexHint(
       kind,
       '${best.text} ${bearingName(me, best.at)} (${distanceLabel(bd)})',
-      best.at,
     );
   }
 
   /// Las 3 pistas (§3): una especie sin ver, una tarea, y el legendario
-  /// (con su hito) o un lugar; si falta alguna, se completa con otra
-  /// tarea o el lugar. Nunca dos iguales.
+  /// (con su hito); si falta alguna, se completa con otra tarea. Nunca
+  /// dos iguales, y ningún lugar sin visitar.
   static List<CodexHint> pick({
     required Vector3 me,
     required Codex codex,
     required Iterable<int> mine,
     required Habitat? Function(Vector3 p) habitatAt,
     required CultureId? Function(Vector3 p) cultureAt,
-    List<HintPlace> places = const [],
     List<HintPlace> legends = const [],
   }) {
     final species = unseenSpecies(
@@ -241,12 +229,10 @@ abstract final class CodexHints {
     final legend = codex.hasReward(ResearchReward.legendHint)
         ? nearestPlace(me, legends, HintKind.legend)
         : null;
-    final place = nearestPlace(me, places, HintKind.place);
     final order = [
       species,
       if (tasks.isNotEmpty) tasks.first,
-      legend ?? place,
-      if (legend != null) place,
+      legend,
       ...tasks.skip(1),
     ];
     final out = <CodexHint>[];

@@ -81,7 +81,6 @@ class CodexHintsCard extends StatelessWidget {
   static String _icon(HintKind k) => switch (k) {
     HintKind.species => '?',
     HintKind.task => '○',
-    HintKind.place => '◇',
     HintKind.legend => '✦',
   };
 }

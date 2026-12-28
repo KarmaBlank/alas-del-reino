@@ -463,6 +463,26 @@ lejos. ¿Cómo transporto esas cosas […] de manera automática hacia mi base
 - Si algo falla no se pierde nada: se frena y se ve dónde.
 - Orden propuesto: una veta, un puesto y una voladora; después el titán.
 
+### 6.3 Que el mundo reaccione (BORRADOR, 2026-12-28)
+
+El dueño pregunta por «teletransportes que transporten objetos […] o
+entidades», «barcos, balsas» y «la magia […] puede generar viento»: qué
+creatividad puede tener un jugador. Propuesta: pocas reglas que valen para
+todo, en vez de una función por idea.
+
+- **Reglas**: el viento empuja lo liviano y las velas; el fuego quema y
+  hace subir el aire; el agua moja, apaga y arrastra; el rayo da energía;
+  el hielo congela el agua un rato. Da igual quién lo cause: clima,
+  hechizo, criatura o máquina.
+- **Balsa**: se arma con las piezas de construir sobre el agua; flota si
+  la madera aguanta el peso. La mueven la vela, el remo o una criatura.
+- **Telares de paso** (teletransporte): un par de marcos construidos y
+  unidos. Pasan personas, criaturas y cosas. Gastan energía según peso y
+  distancia, y hay que ir a pie a poner el segundo: acortan un camino que
+  ya hiciste, no lo reemplazan.
+- Las reglas se calculan solo cerca de los jugadores; lejos, por tasas.
+- Orden propuesto: viento y vela con la balsa; después los marcos.
+
 ## 7. Fases
 
 | Fase | Contenido | Depende de |

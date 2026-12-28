@@ -247,9 +247,8 @@ ve en el mundo; el texto solo debe decir lo que puedes hacer.
 4. **Nada de repetir.** Un aviso de arriba (zona B) con el mismo texto
    no vuelve a salir hasta **6 s** después de la última vez que se
    pidió: si sigues haciendo clic en lo mismo, sigue callado.
-5. **Las marcas del mundo no tapan el centro.** Las metas ◇ del claro
-   de práctica se atenúan (hasta 25 %) cerca del centro de la pantalla
-   y a menos de 4 m, donde manda el aviso de la E.
+5. **Sin marcas de lugares en el mundo** (dueño, 2026-12-28): ni metas ◇,
+   ni nombres de pueblos, ni distancias.
 
 **Cómo se aplica** (`lib/features/interaction/domain/notice_rules.dart`,
 Dart puro, con tests):

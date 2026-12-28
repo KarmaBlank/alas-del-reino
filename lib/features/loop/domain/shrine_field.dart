@@ -220,6 +220,10 @@ class ShrineField {
   static int idOf(int x, int y, int z) =>
       ((x + 128) << 16) | ((y + 128) << 8) | (z + 128);
 
+  /// El santuario de este [id] ([idOf] al revés), o null si no existe.
+  Shrine? byId(int id) =>
+      at((id >> 16) - 128, ((id >> 8) & 255) - 128, (id & 255) - 128);
+
   /// Los santuarios a menos de [radius] de [p].
   List<Shrine> near(Vector3 p, double radius) {
     final out = <Shrine>[];

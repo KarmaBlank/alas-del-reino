@@ -28,7 +28,7 @@ void main() {
     );
   });
 
-  test('especie sin ver: apunta al hábitat donde falta alguna', () {
+  test('especie sin ver: dice el hábitat, nunca dónde', () {
     final c = Codex();
     // Todo lo del bosque ya visto: la que falta vive en el pantano.
     for (final s in codexSpecies) {
@@ -43,8 +43,8 @@ void main() {
     expect(h, isNotNull);
     expect(h!.kind, HintKind.species);
     expect(h.text, contains(Codex.habitatLabel(Habitat.wetland)));
-    expect(h.text, contains('al norte'));
-    expect(h.at!.y, greaterThan(300));
+    expect(h.text, isNot(contains('al norte')));
+    expect(h.text, isNot(matches(RegExp(r'\d+ u'))));
   });
 
   test('sin nada por ver no hay pista de especie', () {
@@ -98,7 +98,6 @@ void main() {
     for (final s in live.take(4)) {
       c.markSeen(s.number, at: [radius, 0, 0]);
     }
-    final places = [(text: 'Un santuario dormido', at: Vector3(0, radius, 0))];
     final legends = [(text: 'Un legendario vive', at: Vector3(0, -radius, 0))];
     List<CodexHint> pick() => CodexHints.pick(
       me: me,
@@ -106,14 +105,12 @@ void main() {
       mine: const [],
       habitatAt: world,
       cultureAt: noCulture,
-      places: places,
       legends: legends,
     );
     final a = pick();
     expect(a.length, 3);
     expect(a.toSet().length, 3);
     expect(a.map((h) => h.kind), isNot(contains(HintKind.legend)));
-    expect(a.map((h) => h.kind), contains(HintKind.place));
     expect(pick(), a, reason: 'determinista');
     c.claimed.add(130);
     final b = pick();

@@ -77,6 +77,12 @@ class LoopController {
   int get featherCount => _progress.feathers.length;
   int get shrineCount => _progress.shrines.length;
 
+  /// Los pies de los santuarios que despertaste (`mapa_y_marcas.md` §5.3).
+  List<vm.Vector3> awakeShrines() => [
+    for (final id in _progress.shrines)
+      ?_shrines?.byId(id)?.position,
+  ];
+
   /// Los hilos que ya tienes (`santuarios_y_mazmorras.md` §3).
   ThreadPowers get powers => ThreadPowers(shrineCount);
 

@@ -16,7 +16,6 @@ class CodexHintsController {
     required this.creatures,
     required this.me,
     required this.enabled,
-    required this.places,
     required this.legends,
     required this.seed,
   }) {
@@ -30,9 +29,6 @@ class CodexHintsController {
 
   /// Si toca mostrarlas (la guía terminó y no está oculta).
   final bool Function() enabled;
-
-  /// Santuarios dormidos y aldeas sin visitar cerca de un punto.
-  final List<HintPlace> Function(vm.Vector3 me) places;
 
   /// Las moradas de los legendarios sin vencer.
   final List<HintPlace> Function() legends;
@@ -81,7 +77,6 @@ class CodexHintsController {
       mine: [for (final c in creatures.party.party) c.species.number],
       habitatAt: world.habitatAt,
       cultureAt: world.cultureAt,
-      places: places(p),
       legends: legends(),
     );
     final old = view.value;
@@ -112,21 +107,6 @@ class CodexHintsController {
       _surveyTick();
     }
   }
-
-  /// La marca del minimapa (§3): un rombo en la primera pista con lugar.
-  List<({int id, String name, vm.Vector3 at})> radarBlips() {
-    final v = view.value;
-    if (v == null) return const [];
-    for (final h in v) {
-      final at = h.at;
-      if (at != null) return [(id: radarId, name: 'Pista', at: at)];
-    }
-    return const [];
-  }
-
-  /// El rombo del minimapa (el mismo del claro de práctica, que nunca
-  /// está a la vez: la guía ya terminó).
-  static const radarId = -2;
 
   void dispose() {
     _timer?.cancel();

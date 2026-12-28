@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../world/presentation/world_game.dart';
 import '../../creatures/domain/planet_codex.dart';
@@ -274,13 +273,8 @@ class CoopController {
     }
   }
 
-  /// Otras marcas del radar (santuarios, `coop_loop.md` §6), también
-  /// jugando solo. Usan id negativo (color propio en el radar).
-  List<({int id, String name, vm.Vector3 at})> Function()? extraBlips;
-
   void _updateRadar(CoopSession? s) {
-    final extra = extraBlips?.call() ?? const [];
-    if (s == null && extra.isEmpty) {
+    if (s == null) {
       if (radar.value.isNotEmpty) radar.value = const [];
       return;
     }
@@ -288,11 +282,9 @@ class CoopController {
       me: game.localState.active.position,
       heading: game.cameraHeading,
       others: [
-        if (s != null)
-          for (final p in s.players.values)
-            if (p.hasState)
-              (id: p.id, name: p.name, at: p.view.active.position),
-        ...extra,
+        for (final p in s.players.values)
+          if (p.hasState)
+            (id: p.id, name: p.name, at: p.view.active.position),
       ],
     );
   }

@@ -63,6 +63,12 @@ línea de tiro que se despeja (desde ahí el arco tira a ≥ 8 u).
 
 ### 2.1 Encontrar el claro (prueba del dueño, 2026-12-07)
 
+> **2026-12-28, dueño: «Sí, quítalos».** El juego no marca nada: se quitó
+> el rombo ◇ con nombre y metros (armero y muñecos) y el del minimapa. El
+> claro se encuentra por su estandarte y por el toldo del armero, y la
+> tarjeta dice qué hacer en cada paso. Lo que sigue sobre marcas
+> (`PracticeMarks`, `goals`, `radarBlips`) queda solo como historia.
+
 El dueño dio una vuelta completa desde el inicio y no vio el claro:
 «cerca del inicio» no basta para un jugador nuevo.
 

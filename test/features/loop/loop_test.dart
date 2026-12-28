@@ -66,6 +66,7 @@ void main() {
       final list = shrines.near(Vector3(0, sea, 0), 4000);
       expect(list, isNotEmpty);
       for (final s in list) {
+        expect(shrines.byId(s.id), same(s));
         // Los de vuelo, a más de 6 u sobre el mar; los de tierra, a más
         // de 3 (`coop_loop.md` §4.1).
         expect(

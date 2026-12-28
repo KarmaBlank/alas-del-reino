@@ -517,11 +517,9 @@ del atlas (en orden de semilla):
   de un pueblo a ≤ 1600 u y la de una ciudad o ruina a ≤ 2000 u (se
   suelta pasado 2300 u). Con la escala de §14.10, una casa de ~2 u mide
   ~1,5 px a esa distancia. El humo es el LOD lejano.
-- **Brújula**: los 2 asentamientos o ruinas más cercanos a ≤ 3000 u
-  tienen su marca con nombre y tipo («Rennota · pueblo») y la distancia
-  que pone la brújula, para todos los jugadores.
-- **Marcas**: los 3 asentamientos más cercanos entre 60 y 1200 u
-  muestran «pueblo · 800 u» (o su nombre si ya fuiste) arriba del humo.
+- **Sin marcas** (dueño, 2026-12-28): ni la brújula ni la pantalla dicen
+  dónde hay un pueblo, cómo se llama ni a cuánto está. Se ve por el humo,
+  las luces y las torres.
 - **Llegar**: a ≤ 60 u por primera vez, aviso «Llegaste a Tirvanel ·
   pueblo de Roqueños» y se guarda en `VillageProgress.visited`.
 

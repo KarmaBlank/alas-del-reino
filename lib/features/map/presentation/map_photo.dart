@@ -10,6 +10,7 @@ import '../../flight/presentation/follow_camera.dart';
 import '../../inventory/domain/inventory.dart';
 import '../domain/map_items.dart';
 import '../domain/map_marks.dart';
+import '../domain/map_places.dart';
 import 'map_controller.dart';
 
 /// `--foto-mapa <carpeta>` (`mapa_y_marcas.md` §9): con `--prueba`, el
@@ -126,6 +127,13 @@ class MapPhoto {
         map.clickAt(at1, 0.0001);
         map.icon.value = MarkIcon.bandera;
         map.clickAt(p.toSphere(-400, 500), 0.0001);
+        // Lugares de ejemplo donde ya entraste (§5.3).
+        map.places = [
+          MapPlace(MapPlaceKind.ciudad, p.toSphere(700, 750), 'Rennota'),
+          MapPlace(MapPlaceKind.pueblo, p.toSphere(-800, -300), 'Tirvanel'),
+          MapPlace(MapPlaceKind.ruina, p.toSphere(600, -700), 'Ruinas de Oru'),
+          MapPlace(MapPlaceKind.santuario, p.toSphere(100, -350)),
+        ];
         next();
       case 4:
         if (since < 3) return true;

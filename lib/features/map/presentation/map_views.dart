@@ -10,6 +10,7 @@ import '../../../core/ui/ui_tokens.dart';
 import '../../coop/domain/radar.dart';
 import '../../coop/presentation/coop_radar.dart';
 import '../domain/map_marks.dart';
+import '../domain/map_places.dart';
 import '../domain/map_projection.dart';
 import 'map_controller.dart';
 
@@ -115,6 +116,93 @@ void paintMarkIcon(Canvas canvas, MarkIcon icon, Offset c, double s) {
   canvas
     ..drawPath(p, fill)
     ..drawPath(p, ink);
+}
+
+/// Los lugares importantes donde ya entraste (§5.3): signo de tinta, sin
+/// color para no confundirlo con tus marcas, y su nombre si cabe sin
+/// tapar otro (primero los más importantes).
+void paintPlaces(
+  Canvas canvas,
+  Size size,
+  List<MapPlace> places,
+  MapProjection view,
+  double pxPerU,
+  double k,
+) {
+  final c = size.center(Offset.zero);
+  final taken = <Rect>[];
+  final names = <(String, Offset)>[];
+  for (final place in places) {
+    final q = view.toPlane(place.dir);
+    final p = c + Offset(q.x * pxPerU, -q.y * pxPerU);
+    if (!(Offset.zero & size).inflate(20).contains(p)) continue;
+    _paintPlace(canvas, place.kind, p, 7 * k);
+    taken.add(Rect.fromCircle(center: p, radius: 8 * k));
+    if (place.name.isNotEmpty) names.add((place.name, p));
+  }
+  for (final (name, p) in names) {
+    final tp = TextPainter(
+      text: TextSpan(
+        text: name,
+        style: TextStyle(
+          color: UiColors.ink,
+          fontSize: UiFontSize.tiny * k,
+          fontWeight: FontWeight.w700,
+          shadows: const [Shadow(blurRadius: 3, color: UiColors.paperSolid)],
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final at = p + Offset(-tp.width / 2, 9 * k);
+    final box = at & tp.size;
+    if (!taken.any(box.overlaps)) {
+      tp.paint(canvas, at);
+      taken.add(box);
+    }
+    tp.dispose();
+  }
+}
+
+/// Ciudad: tres torres; pueblo: una casa; ruina: dos columnas rotas;
+/// santuario: sus dos anillos.
+void _paintPlace(Canvas canvas, MapPlaceKind kind, Offset c, double s) {
+  final paper = Paint()..color = UiColors.paperSolid;
+  final ink = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = math.max(1.0, s * 0.2)
+    ..strokeJoin = StrokeJoin.round
+    ..color = UiColors.ink;
+  void shape(List<(double, double)> pts) {
+    final p = Path()
+      ..addPolygon([for (final (x, y) in pts) c + Offset(x * s, y * s)], true);
+    canvas
+      ..drawPath(p, paper)
+      ..drawPath(p, ink);
+  }
+
+  void house(double x, double w, double top) => shape([
+    (x - w, 0.8),
+    (x - w, top + w),
+    (x, top),
+    (x + w, top + w),
+    (x + w, 0.8),
+  ]);
+  switch (kind) {
+    case MapPlaceKind.ciudad:
+      house(-0.75, 0.35, -0.5);
+      house(0.75, 0.35, -0.5);
+      house(0, 0.42, -1.2);
+    case MapPlaceKind.pueblo:
+      house(0, 0.8, -0.9);
+    case MapPlaceKind.ruina:
+      shape([(-0.8, 0.8), (-0.8, -0.9), (-0.2, -0.4), (-0.2, 0.8)]);
+      shape([(0.2, 0.8), (0.2, 0.2), (0.8, -0.2), (0.8, 0.8)]);
+    case MapPlaceKind.santuario:
+      canvas
+        ..drawCircle(c, s, paper)
+        ..drawCircle(c, s, ink)
+        ..drawCircle(c, s * 0.5, ink);
+  }
 }
 
 /// La flecha del viajero (arriba = hacia donde miras).
@@ -246,7 +334,7 @@ class _MiniPainter extends CustomPainter {
       paintMarkIcon(canvas, m.icon, c + v, s);
     }
 
-    // Los demás (coop) y la meta del tutorial: un punto o un ◇, sin texto.
+    // Los demás (coop): un punto, sin texto.
     final stroke = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.2
@@ -254,18 +342,7 @@ class _MiniPainter extends CustomPainter {
     for (final b in others.value) {
       final p = c + Offset(b.x * inner, -b.y * inner);
       final color = CoopRadar.colorOf(b.id);
-      if (b.id == -2) {
-        final s = (b.edge ? 5 : 6) * k;
-        final d = Path()
-          ..moveTo(p.dx, p.dy - s)
-          ..lineTo(p.dx + s * 0.75, p.dy)
-          ..lineTo(p.dx, p.dy + s)
-          ..lineTo(p.dx - s * 0.75, p.dy)
-          ..close();
-        canvas
-          ..drawPath(d, Paint()..color = color)
-          ..drawPath(d, stroke);
-      } else if (b.id >= 0) {
+      if (b.id >= 0) {
         canvas
           ..drawCircle(p, (b.edge ? 3.5 : 4.5) * k, Paint()..color = color)
           ..drawCircle(p, (b.edge ? 3.5 : 4.5) * k, stroke);
@@ -496,6 +573,9 @@ class _BigPainter extends CustomPainter {
       ..translate(c.dx, c.dy);
     if (img != null) paintMapImage(canvas, img, view, pxPerU, map.planetRadius);
     canvas.restore();
+
+    // Donde ya entraste, en tinta y debajo de tus marcas (§5.3).
+    paintPlaces(canvas, size, map.places, view, pxPerU, k);
 
     // Las marcas.
     for (final m in map.marks.all) {

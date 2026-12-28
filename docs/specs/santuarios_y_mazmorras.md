@@ -45,7 +45,9 @@ Se comprueba con fotos sin interfaz desde 200, 800 y 1 500 u: si no se
 nota sin que nadie lo señale, no está listo.
 
 Qué se quita de lo actual: el paso 3 de la guía y su ◇ (`guia.md` §2), y
-el letrero «Santuario dormido · N u · pasa por sus 3 puertas».
+el letrero «Santuario dormido · N u · pasa por sus 3 puertas». Desde el
+2026-12-28 (dueño: «Sí, quítalos»), tampoco hay letreros sobre los pueblos
+(«caserío · 950 u») ni rombo del armero.
 
 El mapa de la región que da un santuario menor muestra el **terreno**, no
 íconos de lugares.

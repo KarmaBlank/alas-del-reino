@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../camp/presentation/camp_controller.dart';
-import '../../coop/domain/radar.dart';
 import '../../combat/domain/combat_items.dart';
 import '../../combat/presentation/combat_controller.dart';
 import '../../interaction/domain/interact_target.dart';
@@ -14,7 +13,6 @@ import '../data/practice_site.dart';
 import '../domain/combat_course.dart';
 import '../domain/practice_clearing.dart';
 import 'guide_controller.dart';
-import 'practice_marks.dart';
 
 /// El claro de práctica y su armero (`tutorial_combate.md` §2 y §5): lo
 /// busca cuando hay mundo, pone las piezas, abre la tira de estilos con
@@ -49,14 +47,6 @@ class PracticeController {
   ClearingLayout? _layout;
   int? _seed;
 
-  /// Las piezas con los pies en el suelo (para las marcas).
-  ({
-    vm.Vector3 rack,
-    vm.Vector3 dummyA,
-    vm.Vector3 dummyB,
-    vm.Vector3 arm,
-  })? _pieces;
-
   /// Dónde está el armero (null mientras se busca el claro).
   vm.Vector3? get rackAt => _layout?.rack;
 
@@ -82,65 +72,6 @@ class PracticeController {
       },
     );
   }
-
-  /// Para la brújula (el radar): el claro mientras dura el circuito
-  /// (`tutorial_combate.md` §2.1), con su distancia en el borde si está
-  /// lejos. Id −2: su color propio.
-  List<({int id, String name, vm.Vector3 at})> radarBlips() {
-    final r = rackAt;
-    if (r == null || !guide.inCourse) return const [];
-    return [(id: radarId, name: 'Claro de práctica', at: r)];
-  }
-
-  static const radarId = -2;
-
-  /// Las metas ◇ en pantalla sobre la pieza del subpaso (§2.1): el
-  /// armero hasta que eliges estilo, el muñeco de paja para pegar y el de
-  /// brazo (con la diana en el pecho) para la diana, esquivar y
-  /// defenderte. Siempre a la
-  /// vista ([PracticeMarks]), a cualquier distancia, con los metros que
-  /// faltan; adentro del claro la brújula ya no guía, esta marca sí.
-  List<PracticeGoal> goals() {
-    final s = game.localState;
-    final me = s.mounted ? s.bird.body.position : s.rider.position;
-    final p = _pieces;
-    if (p == null || !guide.inCourse) return const [];
-    final c = guide.course;
-    final melee = c.style?.melee ?? true;
-    final List<(vm.Vector3, String, double)> marks = switch (c.step) {
-      CourseStep.pick => [(p.rack, 'Armero · E elegir estilo', rackTop)],
-      CourseStep.attack => melee
-          ? [(_nearer(me, p.dummyA, p.dummyB), 'Muñeco de paja · clic, clic, clic', dummyTop)]
-          : [(p.arm, 'Diana · 3 aciertos', dummyTop)],
-      CourseStep.heavy => melee
-          ? [(_nearer(me, p.dummyA, p.dummyB), 'Muñeco de paja · mantén clic y suelta', dummyTop)]
-          : [(p.arm, 'Diana · carga a tope', dummyTop)],
-      CourseStep.dodge => [(p.arm, 'Diana · pega y esquiva cuando brille', dummyTop)],
-      CourseStep.defend => switch (c.style) {
-          CourseStyle.bow => [(p.arm, 'Diana · desde 8 u', dummyTop)],
-          CourseStyle.staff => [
-              (p.arm, 'Diana · hechizos cargados · clic derecho Barrera', dummyTop),
-            ],
-          _ => [(p.arm, 'Brazo · clic derecho bloquea', dummyTop)],
-        },
-      CourseStep.bars => const [],
-    };
-    return [
-      for (final (at, name, top) in marks)
-        (
-          at: at + at.normalized() * top,
-          name: name,
-          meters: me.distanceTo(at) * Radar.metersPerUnit,
-        ),
-    ];
-  }
-
-  /// Cuánto sobre los pies de cada pieza flota su marca (u): sobre el
-  /// toldo del armero y la cabeza del muñeco.
-  static const rackTop = 1.35, dummyTop = 0.95;
-
-  static vm.Vector3 _nearer(vm.Vector3 me, vm.Vector3 a, vm.Vector3 b) =>
-      me.distanceTo(a) <= me.distanceTo(b) ? a : b;
 
   /// Esc cierra la tira.
   bool close() {
@@ -223,7 +154,6 @@ class PracticeController {
   /// Pone (o quita) las piezas, cada una con los pies en el suelo.
   void _place(ClearingLayout? l) {
     _layout = l;
-    _pieces = null;
     if (l == null) {
       combat.clearing(null);
       combat.view.rack(null);
@@ -240,7 +170,6 @@ class PracticeController {
       dummyB: ground(l.dummyB),
       arm: ground(l.armDummy),
     );
-    _pieces = p;
     combat.clearing((
       dummyA: p.dummyA,
       dummyB: p.dummyB,

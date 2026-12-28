@@ -95,30 +95,28 @@ estaban) y no hay un aviso de primera vez a la vista, la tarjeta de arriba
 a la derecha pasa a ser **«Pistas»**: hasta **3 objetivos suaves** cerca
 del jugador. Nada obligatorio, no se cumplen ni se tachan: se renuevan.
 
-- **Especie sin ver**: «Una especie sin ver vive en el pantano, al este
-  (~900 u)». Se buscan puntos alrededor (8 rumbos × 3 distancias,
+- **No señalan lugares** (dueño, 2026-12-28): ni pueblos sin visitar, ni
+  rumbo ni distancia de una especie, ni rombo en el minimapa. La excepción
+  es el legendario, que es el premio del hito de 130 puntos.
+- **Especie sin ver**: «Te falta ver una especie que vive en el pantano».
+  Se buscan puntos alrededor (8 rumbos × 3 distancias,
   400–1500 u) con un hábitat y un continente donde
   `SpawnTable.candidates` tenga alguna especie que no viste; la más
   cercana.
 - **Tarea pendiente**: de una especie ya vista o tuya, la tarea más
   fácil que falte («Dale pescado a la Nutria»; «Mira al Búho de
   noche»).
-- **Lugar**: la aldea sin visitar más cercana. Los santuarios no
-  (2026-12-28): se descubren mirando (`santuarios_y_mazmorras.md` §1).
 - Con el hito de 130 puntos, una de las 3 es el legendario más cercano.
 - Se recalculan cada 5 s fuera del cuadro (un `Timer` de 1 s, como la
   guía), o enseguida al cumplir una tarea, y solo cambia el
   `ValueNotifier` si cambia el texto. **Nada se rearma por cuadro.**
-- Lugares: santuarios dormidos y aldeas, pueblos o ciudades sin visitar
-  a ≤ 3000 u. Legendarios: los no vencidos, en todo el planeta.
+- Legendarios: los no vencidos, en todo el planeta.
 - Tareas: de las tuyas (grupo) primero, en este orden: favorita,
   montarla, pelear, verla; si no, de las vistas sin estudiar, la que
   viste por primera vez más cerca: verla, favorita, vincularla.
-- Rumbos: 8 (norte = +Y del planeta, como el mapa); distancias
-  redondeadas a la centena.
+- Rumbos (solo del legendario): 8 (norte = +Y del planeta, como el mapa);
+  distancias redondeadas a la centena.
 - **F2** las oculta, igual que la guía (el mismo «oculta» guardado).
-- Una marca opcional en el minimapa para la primera pista (un rombo, como
-  el santuario); el mapa grande no cambia.
 
 ## 4. Diario del planeta
 

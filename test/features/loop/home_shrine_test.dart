@@ -32,6 +32,7 @@ void main() {
       final c = ShrineField.homeCell;
       expect(first.id, ShrineField.idOf(c, c, c));
       expect(field.at(c, c, c), same(first));
+      expect(field.byId(first.id), same(first));
 
       final up = start.normalized();
       final eye = start + up * 0.3;

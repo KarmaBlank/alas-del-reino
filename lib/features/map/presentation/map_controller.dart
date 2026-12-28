@@ -15,6 +15,7 @@ import '../data/map_store.dart';
 import '../domain/map_grid.dart';
 import '../domain/map_items.dart';
 import '../domain/map_marks.dart';
+import '../domain/map_places.dart';
 import '../domain/map_projection.dart';
 import '../domain/spy_ray.dart';
 import 'mark_beams.dart';
@@ -55,6 +56,11 @@ class MapController extends ChangeNotifier {
   void Function(String text)? say;
 
   final MapMarks marks = MapMarks();
+
+  /// Los lugares importantes donde ya entraste (§5.3): los da la página y
+  /// se piden al abrir el mapa.
+  List<MapPlace> Function()? placesSource;
+  List<MapPlace> places = const [];
 
   /// Cambia cuando se pone, quita o alterna una marca.
   final ValueNotifier<int> marksVersion = ValueNotifier(0);
@@ -258,6 +264,7 @@ class MapController extends ChangeNotifier {
     if (isOpen.value) return;
     stopSpy();
     bigCenter = me.normalized();
+    places = placesSource?.call() ?? const [];
     isOpen.value = true;
     _bigWant++;
   }

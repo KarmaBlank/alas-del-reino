@@ -44,17 +44,8 @@ visible**.
 
 **El alcance** es de 600 u (~5 km) del centro al borde, igual que antes.
 
-**Tutorial**: mientras un paso de la guía de combate está activo, su
-meta sale en el minimapa como un **◇ naranja temporal**. Es la única
-marca que pone el juego, y se va al terminar el paso.
-
-**En pantalla**, la marca de la meta del tutorial (`PracticeMarks`) se
-vuelve discreta:
-
-- solo un ◇ chico, sin texto, mientras está en el tercio central de la
-  pantalla;
-- el nombre y la distancia aparecen solo cuando la marca queda pegada a
-  un borde, porque la meta está fuera de la vista.
+**Tutorial**: no marca nada, ni en el minimapa ni en pantalla (dueño,
+2026-12-28; antes, un ◇ en la meta de cada paso).
 
 **Los titanes** dejan de salir en la brújula. Los rumores de los
 aldeanos (`colosales.md` §11.8.1) se quedan como frase («dicen que…»),
@@ -189,6 +180,24 @@ de los santuarios (`beam.fmat`).
 - Las marcas del catalejo nacen **con haz** y las del mapa **sin haz**;
   en el mapa se cambia con clic derecho.
 - **Costo**: 1 dibujo por haz visible, con ≤ 60.
+
+### 5.3. Donde ya entraste (dueño, 2026-12-28)
+
+> «El mapa, aquí hay la opción de poner marcadores. […] Lo único que
+> quedaría marcado serían los lugares de interés más importantes al
+> momento de entrar, no desde antes.»
+
+- El **mapa grande** anota solo los lugares importantes, y recién **al
+  entrar**: ciudades, pueblos, aldeas de la liga y ruinas al llegar
+  (≤ 60 u), y los santuarios al despertarlos. Sale de lo que la partida ya
+  guarda, así que un mundo viejo los muestra también.
+- Los caseríos y campamentos no: si te interesan, los marcas tú.
+- Van en **tinta, sin color**, para no confundirlos con tus marcas: tres
+  torres (ciudad), una casa (pueblo), dos columnas rotas (ruina) y dos
+  anillos (santuario). Con su nombre si cabe sin tapar otro.
+- **Nunca** en el minimapa ni en el mundo. El aviso de llegada dice
+  «quedó en tu mapa (M)».
+- `MapPlaces` (`lib/features/map/domain/map_places.dart`), Dart puro.
 
 ## 6. Catalejo
 

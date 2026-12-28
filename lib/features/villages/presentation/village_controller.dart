@@ -37,6 +37,7 @@ import '../domain/league.dart';
 import '../domain/legendaries.dart';
 import '../domain/recruit.dart';
 import '../domain/routine.dart';
+import '../../map/domain/map_places.dart';
 import '../domain/village.dart';
 import '../domain/village_planner.dart';
 import '../domain/village_progress.dart';
@@ -963,33 +964,6 @@ class VillageController {
     return dry;
   }
 
-  // ── En la brújula (§14.5) ──────────────────────────────────────────
-
-  /// Hasta dónde marca la brújula un asentamiento (u).
-  static const compassReach = 3000.0;
-
-  /// Los 2 asentamientos (o ruinas) más cercanos a ≤ [compassReach], con
-  /// su nombre: para la brújula de todos los jugadores.
-  List<({int id, String name, vm.Vector3 at})> radarBlips() {
-    final world = _world, config = game.config;
-    if (world == null || config == null) return const [];
-    final r = config.radius;
-    final near = <(double, Village)>[];
-    for (final v in world.near(_me, compassReach, r)) {
-      if (v.kind == VillageKind.camp) continue;
-      near.add((_distanceTo(v), v));
-    }
-    near.sort((a, b) => a.$1.compareTo(b.$1));
-    return [
-      for (final (_, v) in near.take(2))
-        (
-          id: -1000 - v.id,
-          name: v.kind == VillageKind.village ? v.name : '${v.name} · ${v.kindLabel}',
-          at: v.direction * (r + v.ground),
-        ),
-    ];
-  }
-
   // ── Llegar a un lugar (§14.5) ──────────────────────────────────────
 
   void _scanArrival(VillageWorld world) {
@@ -1008,7 +982,8 @@ class VillageController {
       } else {
         _notice('Llegaste a ${v.name}',
             detail: '${v.kindLabel[0].toUpperCase()}${v.kindLabel.substring(1)} '
-                '${folk.ofThem}',
+                '${folk.ofThem}'
+                '${MapPlaces.kindOf(v.kind) != null ? ' · quedó en tu mapa (M)' : ''}',
             secs: 5);
       }
       return;
@@ -1866,39 +1841,10 @@ class VillageController {
   // ── Marcas en pantalla (§11) ───────────────────────────────────────
 
   List<NameTag> _tags() {
-    final world = _world;
-    if (world == null) return const [];
+    if (_world == null) return const [];
+    // Sin nombres ni distancias de lugares: el pueblo llama por su humo,
+    // sus luces y sus torres (`santuarios_y_mazmorras.md` §1).
     final out = <NameTag>[];
-    final r = game.config!.radius;
-    for (final id in _activeVillages) {
-      final v = world.village(id);
-      if (v.kind == VillageKind.camp) continue;
-      final d = _distanceTo(v);
-      if (d > 60 || d < 4) continue;
-      final up = v.direction;
-      out.add((
-        at: up * (r + v.ground + 2.2 * v.scale),
-        name: v.kind == VillageKind.village ? v.name : '${v.name} · ${v.kindLabel}',
-        far: (d / 60).clamp(0.0, 1.0),
-      ));
-    }
-    // Lo que se ve volando: los 3 más cercanos entre 60 y 1200 u (§14.5).
-    final far = <(double, Village)>[];
-    for (final v in world.near(_me, 1200, r)) {
-      if (v.kind == VillageKind.camp) continue;
-      final d = _distanceTo(v);
-      if (d > 60 && d <= 1200) far.add((d, v));
-    }
-    far.sort((a, b) => a.$1.compareTo(b.$1));
-    for (final (d, v) in far.take(3)) {
-      final label = _progress.visited.contains(v.id) ? v.name : v.kindLabel;
-      final lift = v.kind == VillageKind.ruin ? 14.0 : 16.0;
-      out.add((
-        at: v.direction * (r + v.ground + lift),
-        name: '$label · ${(d / 50).round() * 50} u',
-        far: (d / 1200).clamp(0.0, 1.0),
-      ));
-    }
     for (final s in _people) {
       if (s.fade < 0.9 || s.distance > 25) continue;
       final p = s.person;

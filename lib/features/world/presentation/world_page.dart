@@ -137,6 +137,7 @@ import '../../farm/presentation/farm_ui.dart';
 import '../../creatures/domain/codex_research.dart';
 import '../../creatures/domain/codex_hints.dart';
 import '../../creatures/domain/creature_family.dart' show speciesByNumber;
+import '../../map/domain/map_places.dart';
 import '../../villages/domain/village.dart' show Village, VillageKind;
 import '../../creatures/domain/planet_diary.dart';
 import '../../map/domain/map_grid.dart' show MapGrid;
@@ -146,7 +147,6 @@ import '../../guide/presentation/guide_photo.dart';
 import '../../guide/presentation/muneco_photo.dart';
 import '../../guide/presentation/guide_views.dart';
 import '../../guide/presentation/practice_controller.dart';
-import '../../guide/presentation/practice_marks.dart';
 import '../../interaction/domain/aim_dot.dart';
 import '../../interaction/presentation/aim_dot_view.dart';
 import '../../interaction/presentation/bird_offer.dart';
@@ -298,7 +298,6 @@ class _WorldPageState extends State<WorldPage> {
         : _game.localState.active.position,
     enabled: () =>
         _guide.idle || CodicePhoto.dir != null,
-    places: _hintPlaces,
     legends: _hintLegends,
     seed: () => _game.planetSeed,
   );
@@ -338,25 +337,13 @@ class _WorldPageState extends State<WorldPage> {
     );
   }
 
-  /// Aldeas sin visitar a ≤ 3000 u (§3).
-  List<HintPlace> _hintPlaces(vm.Vector3 me) {
-    final out = <HintPlace>[];
-    final world = _villages.world, config = _game.config;
-    if (world != null && config != null) {
-      final r = config.radius;
-      for (final v in world.near(me, 3000, r)) {
-        if (v.kind == VillageKind.camp ||
-            _villages.progress.visited.contains(v.id)) {
-          continue;
-        }
-        out.add((
-          text: 'Un ${v.kindLabel} sin visitar',
-          at: v.direction * (r + v.ground),
-        ));
-      }
-    }
-    return out;
-  }
+  /// Lo que el mapa grande anota solo: donde ya entraste
+  /// (`mapa_y_marcas.md` §5.3).
+  List<MapPlace> _mapPlaces() => MapPlaces.of(
+    villages: _villages.world?.villages ?? const [],
+    visited: _villages.progress.visited,
+    shrines: _loop.awakeShrines(),
+  );
 
   /// Las moradas de los legendarios sin vencer (con su hito, §2).
   List<HintPlace> _hintLegends() {
@@ -550,7 +537,8 @@ class _WorldPageState extends State<WorldPage> {
   /// El mapa, la cartografía, las marcas y el catalejo
   /// (`mapa_y_marcas.md`).
   late final MapController _map = MapController(_game, _camp)
-    ..say = _camp.say;
+    ..say = _camp.say
+    ..placesSource = _mapPlaces;
 
   /// El control (Xbox, PlayStation…), junto con el teclado.
   late final GamepadInput _pad = GamepadInput(onAction: _onPad);
@@ -1419,17 +1407,9 @@ class _WorldPageState extends State<WorldPage> {
       () => birdOffers(_game, feed: _combat.feedBird),
       _practice.interactOffers,
     ]);
-    // El claro de práctica en la brújula, junto al santuario
-    // (`tutorial_combate.md` §2.1).
     // El minimapa no marca nada que no hayas marcado tú
-    // (`mapa_y_marcas.md` §2): ni santuarios, ni titanes, ni aldeas;
-    // solo la meta del tutorial mientras su paso está activo.
-    // Y, con la guía terminada, la primera pista del Códice
-    // (`codice_v2.md` §3).
-    _coop.extraBlips = () => [
-          ..._practice.radarBlips(),
-          ..._hints.radarBlips(),
-        ];
+    // (`mapa_y_marcas.md` §2): ni santuarios, ni titanes, ni aldeas,
+    // ni el claro de práctica.
     // El viajero nuevo aparece mirando al santuario más cercano; nadie le
     // dice que vaya (`santuarios_y_mazmorras.md` §1.1).
     _game.spawnLookAt =
@@ -2425,18 +2405,6 @@ class _WorldPageState extends State<WorldPage> {
                 child: TameIntroCard(
                   show: _creatures.tameIntro,
                   onClose: _creatures.closeTameIntro,
-                ),
-              ),
-            // La meta del claro de práctica, siempre a la vista (§2.1).
-            if (mode == ViewMode.flight)
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: PracticeMarks(
-                    game: _game,
-                    goals: () => _practice.goals(),
-                    // Arriba de la barra y del equipo, sin tocarlos.
-                    bottomReserve: 18 + _barsHeight + 12,
-                  ),
                 ),
               ),
             // El punto de mira (`recursos.md` §5.1.1): lo que se elige
