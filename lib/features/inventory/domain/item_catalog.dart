@@ -1,3 +1,4 @@
+import '../../creatures/domain/mount_class.dart';
 import '../../building/domain/build_materials.dart';
 import '../../building/domain/building_items.dart';
 import '../../combat/domain/combat_items.dart';
@@ -120,6 +121,7 @@ abstract final class Items {
     ...MapItems.all,
     // Menas, lingotes, tela y herramientas de hierro (`estaciones.md` §2).
     ...MetalItems.all,
+    ...Reins.items,
     // La harina, para el pan y el pastel (`fauna_por_planeta.md` §4).
     const ItemDef(Dishes.harina, 'Harina', ItemKind.material, stack: 30),
     for (final d in Dishes.all) ...[

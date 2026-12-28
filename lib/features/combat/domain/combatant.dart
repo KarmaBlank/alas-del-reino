@@ -63,9 +63,6 @@ class Combatant {
     );
   }
 
-  /// Nivel de una salvaje (§6.1): 2–6 según la semilla.
-  static int wildLevel(int seed) => 2 + (seed.abs() % 5);
-
   final String id;
   final Side side;
   final int species, seed, level;

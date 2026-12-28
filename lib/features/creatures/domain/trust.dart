@@ -102,7 +102,7 @@ abstract final class TrustRules {
 
   /// La favorita: un corazón (§17.2; antes 25).
   static const favoriteGain = 20.0;
-  static const otherFoodGain = 5.0;
+  static const otherFoodGain = 5.0, halfGain = 10.0;
   static const foodCooldown = 10.0;
 
   /// Si llegó a 2 corazones, la próxima vez empieza en 1 (§17.1).
@@ -215,12 +215,14 @@ abstract final class TrustRules {
     Food favorite, {
     bool calmWindow = false,
     bool? loved,
+    double? gives,
   }) {
     if (s._foodCooldown > 0) return 0;
     // [loved]: la comida que pide (`TameDiet.taste`, §17.12); si no, la
     // del tipo favorito.
     final gain =
-        ((loved ?? given == favorite) ? favoriteGain : otherFoodGain) *
+        (gives ??
+            ((loved ?? given == favorite) ? favoriteGain : otherFoodGain)) *
         (calmWindow ? 4 : 1);
     _add(s, gain);
     s._foodCooldown = foodCooldown;

@@ -471,6 +471,9 @@ class WorldGame {
 
   /// El viajero (para las poses de talar y la antorcha) y la cámara.
   TravelerModel get traveler => _traveler;
+
+  /// Lo alto de la cabeza del ave, en el mundo.
+  vm.Vector3 birdHeadTop(vm.Vector3 up) => _bird.headTop(up);
   Node get cameraNode => _followCamera.node;
 
   /// Cámara libre de la fase 9: mezcla [amount] (0..1) hacia [eye] mirando
@@ -1487,7 +1490,14 @@ class WorldGame {
   }
 
   /// Rueda por el suelo, sin daño (te tiró la salvaje).
-  void tumble() => _sim.rider.tumble = FlightTuning.traveler.tumbleTime;
+  void tumble() {
+    _sim.rider.tumble = FlightTuning.traveler.tumbleTime;
+    _softFall = 3;
+  }
+
+  /// Segundos en que caer no duele: te tiró una salvaje, y desde el lomo
+  /// de una gigante hay 2 u hasta el suelo.
+  double _softFall = 0;
 
   /// Solo con `--prueba`: el ave del inicio, salvaje y en su nido.
   vm.Vector3 debugWildBird() {
@@ -1876,6 +1886,7 @@ class WorldGame {
   /// la altura caída a pie, desde lo más alto de la caída.
   void _stepHealth(double dt) {
     final rider = _sim.rider;
+    if (_softFall > 0) _softFall -= dt;
     final drop = fallMeter.step(
       radius: rider.position.length,
       falling: rider.isFalling,
@@ -1883,6 +1894,7 @@ class WorldGame {
       // Montado (ave o criatura), planeando, buceando o en el agua: no
       // duele y la cuenta vuelve a empezar.
       safe: _sim.mounted ||
+          _softFall > 0 ||
           _onCreature ||
           rider.gliding ||
           rider.hooked ||

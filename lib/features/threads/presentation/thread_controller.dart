@@ -184,7 +184,7 @@ class ThreadController {
           ? (_at!() - me).normalized()
           : ((eye + dir * reach) - me).normalized(),
     );
-    _tip.setFrom(_hand());
+    _tip.setFrom(handAt());
     _state = _Hook.flying;
     _t = 0;
     aimMicros = watch.elapsedMicroseconds;
@@ -257,7 +257,7 @@ class ThreadController {
   }
 
   void _fly(double dt, bool on, HookLevel? level) {
-    final from = _hand();
+    final from = handAt();
     final gone = _t * GrappleTuning.throwSpeed;
     final at = _at;
     if (at != null && (_valid?.call() ?? true)) {
@@ -314,7 +314,7 @@ class ThreadController {
   // ── Cómo se ve ─────────────────────────────────────────────────────
 
   /// La mano [i] (0 derecha, 1 izquierda) de la vista que se está usando.
-  vm.Vector3 _hand([int i = 1]) {
+  vm.Vector3 handAt([int i = 1]) {
     final h = hands();
     if (h != null && h.showing) return h.fistAt(i);
     // En el cuerpo, 0 es la izquierda de la pantalla.
@@ -351,7 +351,7 @@ class ThreadController {
 
     _batch.begin();
     if (_state != _Hook.idle) _drawLine(eye);
-    if (_cloth > 0.001) _drawCloth(eye, rider, _cloth, _hand);
+    if (_cloth > 0.001) _drawCloth(eye, rider, _cloth, handAt);
     for (final (id, who) in friends?.call() ?? const <(int, RemoteAvatar)>[]) {
       final figure = who.figure;
       final on = figure != null && figure.$1.gliding;
@@ -377,7 +377,7 @@ class ThreadController {
 
   /// El hilo: onda que viaja mientras vuela y se tensa al prender.
   void _drawLine(vm.Vector3 eye) {
-    final from = _hand();
+    final from = handAt();
     final to = _tip.clone();
     if (_state == _Hook.back) {
       final k = (_t / backTime).clamp(0.0, 1.0);

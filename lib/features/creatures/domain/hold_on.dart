@@ -17,6 +17,15 @@ enum Buck {
   final double x, y;
 }
 
+/// Cómo tira cada quien (`progreso_doma.md` §7): cuánto dura el tirón y
+/// el descanso, y qué parte de los tirones son «frena» (null: los tres por
+/// igual).
+class BuckStyle {
+  const BuckStyle({this.pull = 1, this.rest = 1, this.stops});
+  final double pull, rest;
+  final double? stops;
+}
+
 /// En qué va el tirón.
 enum BuckPhase { rest, tell, pull }
 
@@ -27,7 +36,12 @@ enum HoldResult { going, tamed, thrown }
 /// avisa y te inclinas con ella. Dart puro, a paso fijo, y la misma
 /// semilla da los mismos tirones.
 class HoldOn {
-  HoldOn({required int seed, double difficulty = 0})
+  HoldOn({
+    required int seed,
+    double difficulty = 0,
+    this.style = const BuckStyle(),
+    this.missing = 0,
+  })
     : difficulty = difficulty.clamp(0.0, 1.0),
       _rng = math.Random(seed ^ 0x40a1) {
     _left = firstRest;
@@ -45,6 +59,14 @@ class HoldOn {
   static const _step = 1 / 60;
 
   final double difficulty;
+  final BuckStyle style;
+
+  /// Clases que les faltan a tus riendas (`progreso_doma.md` §3): se te
+  /// resbalan las manos y no se llega nunca.
+  final int missing;
+
+  /// Lo que se va solo por segundo con 1, 2 o 3 clases de menos.
+  static const drains = [0.0, 0.12, 0.25, 0.5];
   final math.Random _rng;
 
   /// 1 bien agarrado, 0 te tira.
@@ -111,9 +133,10 @@ class HoldOn {
         grip -=
             (m < 0 ? slipWrong : slip) * (1 + 0.3 * difficulty) * _step;
       }
-    } else {
+    } else if (missing == 0) {
       grip += regrip * _step;
     }
+    if (missing > 0) grip -= drains[missing.clamp(0, 3)] * _step;
     grip = grip.clamp(0.0, 1.0);
     calm = (calm + (slipping ? -rile : 1 / needed) * _step).clamp(0.0, 1.0);
   }
@@ -126,19 +149,33 @@ class HoldOn {
         _left += tellTime;
       case BuckPhase.tell:
         phase = BuckPhase.pull;
-        _left += pullTime;
+        _left += pullTime * style.pull;
       case BuckPhase.pull:
         phase = BuckPhase.rest;
         buck = null;
         bucks++;
-        _left += (0.9 + 0.7 * _rng.nextDouble()) * (1 - 0.3 * difficulty);
+        _left += (0.9 + 0.7 * _rng.nextDouble()) * (1 - 0.3 * difficulty) * style.rest;
     }
   }
 
   /// Los tres por tandas barajadas: en cada tanda salen todos, y nunca dos
   /// iguales seguidos. Siempre hay que mirarla.
   final List<Buck> _bag = [];
+  int _stops = 0;
   Buck _draw() {
+    final share = style.stops;
+    if (share != null) {
+      // Nunca tres «frena» seguidos; los lados, uno y otro barajados.
+      if (_stops < 2 && _rng.nextDouble() < share) {
+        _stops++;
+        return Buck.stop;
+      }
+      _stops = 0;
+      if (_bag.isEmpty) {
+        _bag.addAll([Buck.left, Buck.right]..shuffle(_rng));
+      }
+      return _bag.removeLast();
+    }
     if (_bag.isEmpty) {
       _bag.addAll(Buck.values.toList()..shuffle(_rng));
       if (_bag.last == _last) _bag.insert(0, _bag.removeLast());

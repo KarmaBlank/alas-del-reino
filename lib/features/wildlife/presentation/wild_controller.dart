@@ -187,7 +187,7 @@ class WildController {
   /// Dar comida a una criatura salvaje cerca (fase 5,
   /// `CreatureController.offerFood`): devuelve true si alguna la comió.
   /// Lo conecta la página.
-  bool Function(Food food, String item)? offerToCreature;
+  bool Function(Food? food, String item)? offerToCreature;
 
   final WildState state = WildState();
   final MealBuffs buffs = MealBuffs();
@@ -455,6 +455,11 @@ class WildController {
     final dish = Dishes.ofItem(hand.id);
     if (dish != null) {
       if (camp.inventory.count(hand.id) <= 0) return true;
+      // A la salvaje que miras (`progreso_doma.md` §4).
+      if (offerToCreature?.call(null, hand.id) ?? false) {
+        camp.spend({hand.id: 1});
+        return true;
+      }
       final (def, grade) = dish;
       final riding = game.localState.mounted || game.onCreature;
       final pal = game.companionAt;

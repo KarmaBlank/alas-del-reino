@@ -15,6 +15,7 @@ class WildRun {
     required Vector3 forward,
     this.swims = false,
     this.takeOffAt,
+    this.top = 25,
     int seed = 0,
   }) : home = position.clone(),
        heading = forward.clone(),
@@ -34,7 +35,11 @@ class WildRun {
   /// Con cuánta calma despega (null: no vuela).
   final double? takeOffAt;
 
-  static const range = 30.0, top = 25.0, ahead = 5.0;
+  static const range = 30.0, ahead = 5.0;
+
+  /// Hasta qué alto sube volando (u). Quien la lleva lo baja si hay
+  /// nubes: dentro no se ve hacia dónde tira.
+  double top;
 
   /// Lo más que tarda en bajar a tirarte (s, §2).
   static const landTime = 15.0;
@@ -100,7 +105,7 @@ class WildRun {
           : 0.0;
       return FlightInput(
         turn: (yaw / 2.0).clamp(-1.0, 1.0),
-        pitch: pull == Buck.stop && altitude > 6 ? -0.8 : climb,
+        pitch: pull == Buck.stop && altitude > math.min(6, top * 0.4) ? -0.8 : climb,
         action: altitude < top && pull != Buck.stop && _t % 0.7 < 0.1,
         walk: Vector3.zero(),
       );

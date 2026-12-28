@@ -89,7 +89,8 @@ montura de tierra o de agua → **volar**, el premio grande.
   sobre su cima** 25 s de cada 60, a 30 u de alto: se la ve de
   lejos.
 - En el nido, 3 bayas la dejan **montar por primera vez** y despega.
-  Mismas reglas de §2 con dificultad 0,4. Si fallas, te deja en el suelo
+  Mismas reglas de §2, y cada linaje vuela a su manera
+  (`progreso_doma.md` §7). Pide **riendas de cobre**. Si fallas, te deja en el suelo
   y vuelve a su nido; hay que darle bayas otra vez.
 - Las partidas que ya tenían ave no cambian.
 

@@ -876,7 +876,8 @@ Estados: **acercarse → preparar → golpe → reponerse → rondar**.
 ### 8.4 Stats y daño entre criaturas (de v1)
 
 - Stats de `Combatant.fromGenome` sin cambios (aguante máx., fuerza,
-  defensa, rapidez). Nivel de una salvaje: 2–6 por la semilla.
+  defensa, rapidez). Nivel de una salvaje: por la semilla, la
+  distancia al inicio y su clase (`progreso_doma.md` §5).
 - Daño: `max(1, round(fuerza × poder × mult × (1 − defensa%)))`.
   `mult`: afinidad, reacción, agua, **tambaleada ×1,5**, **expuesta
   ×1,3** (solo golpes del jugador), complemento.

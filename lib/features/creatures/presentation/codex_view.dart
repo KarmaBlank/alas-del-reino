@@ -227,6 +227,7 @@ class CodexView extends StatelessWidget {
     final details = <String>[
       // Si se monta, apenas la viste (§19.4).
       if (!unknown) Codex.rideLabel(s),
+      if (!unknown) ?Codex.needsLabel(s),
       if (level.index >= CodexLevel.known.index) ...[
         s.elements.map(_element).join(' / '),
         // Conocerla ya dice qué le encanta (§17.10.4); la rara, el

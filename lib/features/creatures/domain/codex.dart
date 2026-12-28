@@ -1,5 +1,7 @@
 import 'codex_research.dart';
 import 'creature_family.dart';
+import 'mount_class.dart';
+import 'tame_diet.dart';
 
 /// Nivel de una entrada del Códice (§8.1). Nunca baja.
 enum CodexLevel { unknown, seen, known, bonded }
@@ -218,6 +220,18 @@ class Codex {
   /// «✓ Se monta: tierra · planea» o «No se monta».
   static String rideLabel(SpeciesDef s) =>
       s.rideable ? '✓ Se monta: ${s.ways.label}' : 'No se monta';
+
+  /// Qué pide para dejarse montar (`progreso_doma.md` §1), o null.
+  static String? needsLabel(SpeciesDef s) {
+    final c = MountClass.of(s);
+    if (c == null) return null;
+    final reins = Reins.needed(s);
+    final needs = [
+      if (reins > 0) Reins.nameOf(reins),
+      ?TameDiet.mealFor(s),
+    ];
+    return needs.isEmpty ? c.label : '${c.label}: pide ${needs.join(' y ')}';
+  }
 
   /// La comida, en palabras del jugador (§17.10.4).
   static String foodLabel(Food f) => switch (f) {

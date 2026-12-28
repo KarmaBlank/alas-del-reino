@@ -11,6 +11,8 @@ import '../../planet/domain/water_ripples.dart';
 import '../../threads/domain/hook_prey.dart';
 import '../../mount/domain/ride.dart';
 import '../../mount/domain/mount_stamina.dart';
+import '../../mount/domain/bird_genome.dart';
+import '../domain/mount_class.dart';
 import '../domain/companion_boosts.dart';
 import '../domain/gear.dart';
 import '../../planet/domain/world_atlas.dart';
@@ -50,6 +52,7 @@ import '../domain/summon_spot.dart';
 import '../../player/domain/traveler_body.dart';
 import '../domain/sight_line.dart';
 import '../domain/hostile_mark.dart';
+import 'reins_view.dart';
 import 'hostile_mark_view.dart';
 import '../domain/tame_diet.dart';
 import '../domain/trust.dart';
@@ -333,6 +336,15 @@ class CreatureController {
   /// El ave del inicio pasó a ser tuya (lo guarda el combate).
   void Function()? onBirdTamed;
 
+  /// Te soltó por falta de riendas (`progreso_doma.md` §3).
+  void Function()? onBirdSlip;
+
+  /// Cuántas hay de un objeto en tu mochila (la pone la página).
+  int Function(String id)? carried;
+
+  /// Dónde está tu mano (0 derecha, 1 izquierda) en la vista de ahora.
+  vm.Vector3 Function(int hand)? handAt;
+
   /// Cuándo comió la compañera por última vez (§17.4).
   double _palFedAt = -1e9;
 
@@ -371,6 +383,7 @@ class CreatureController {
     _live.clear();
     _companion?.model?.dispose();
     _nestView.dispose();
+    wildRide._reins?.hide();
     _hostileView.root.parent?.remove(_hostileView.root);
     game
       ..onCreatureFrame = null
@@ -1113,17 +1126,19 @@ class CreatureController {
   /// lanzada a < 8 u. Para que el inventario de la fase 3 la llame al usar
   /// una baya, una fruta o un pez. Devuelve si alguna la comió. Con
   /// [item] (el objeto de la mano) las raras piden el suyo (§17.12).
-  bool offerFood(Food food, [String? item]) {
+  /// Un plato va solo a la salvaje que miras: es para ella y no para ti.
+  bool offerFood(Food? food, [String? item]) {
     final me = game.localState.rider.position;
     final wilds = [
       for (final l in _live.values)
-        if (!l.leaving) l,
+        if (!l.leaving && (food != null || _lookingAt(l))) l,
     ];
     // La compañera de afuera, si está más cerca (§17.4); montado es la
     // montura y la salvaje va primero (§17.10.4).
     final pal = _companion;
     final mine = party.out;
-    final palOut = pal != null && mine != null && !pal.leaving;
+    final palOut =
+        food != null && pal != null && mine != null && !pal.leaving;
     final pick = FoodClick.target(
       [for (final l in wilds) _gapTo(l, me)],
       companionDistance: palOut ? pal.body.center.distanceTo(me) : null,
@@ -1155,39 +1170,57 @@ class CreatureController {
     final s = best.genome.species;
     final taste = item == null
         ? (food == s.favorite ? Taste.loved : Taste.liked)
-        : TameDiet.taste(s, item);
+        : TameDiet.taste(s, item, grown: best.genome.growth >= 1);
     if (taste == Taste.refused) {
       // La rara la huele y no la quiere: no suma ni gasta (§17.12).
       best.body.lookTarget = me;
       _say('${s.name} la huele y no la quiere', detail: TameDiet.hint(s));
       return false;
     }
+    if (taste == Taste.small) {
+      best.body.lookTarget = me;
+      _say('A ${s.name} le queda chica', detail: 'Quiere un plato cocinado');
+      return false;
+    }
     final gain = TrustRules.feed(
       best.trust,
-      food,
+      food ?? s.favorite,
       s.favorite,
       calmWindow: best.brain.state == BrainState.calm,
-      loved: taste == Taste.loved,
+      gives: switch (taste) {
+        Taste.loved => TrustRules.favoriteGain,
+        Taste.half => TrustRules.halfGain,
+        _ => TrustRules.otherFoodGain,
+      },
     );
     if (gain <= 0) return false;
     best.brain.state = BrainState.graze;
     best.body
       ..gesture = BodyGesture.eat
       ..lookTarget = me;
-    final fav = taste == Taste.loved;
+    final fav = item == null
+        ? taste == Taste.loved
+        : TameDiet.isFavorite(s, item);
+    final happy = fav || taste == Taste.loved;
     // «¡Le encanta!» grande sobre ella (§17.10.4).
-    if (fav) best.lovedUntil = _clock + 1.8;
+    if (happy) best.lovedUntil = _clock + 1.8;
     _introDone();
     if (codex.markKnown(s.number, sawEating: fav) || fav) _saveNow();
     final h = best.trust.hearts;
     _say(
-      fav ? '¡A ${s.name} le encanta!' : '${s.name} lo come',
+      happy ? '¡A ${s.name} le encanta!' : '${s.name} lo come',
       detail: best.trust.ready
           ? '${'♥' * h} · ${wildRide._wants(best) ? 'E: súbete y aguanta' : 'Mantén H para domarla'}'
-          : '${'♥' * h}${'♡' * (Hearts.max - h)} · Te sigue',
+          : '${'♥' * h}${'♡' * (Hearts.max - h)} · '
+                '${taste == Taste.half ? 'Un plato mejor la convence antes' : 'Te sigue'}',
     );
     if (fav) researchTask(s.number, CodexTask.favorite);
     return true;
+  }
+
+  bool _lookingAt(_Live l) {
+    final d = l.body.center - game.cameraPosition;
+    return d.length2 < 1e-9 || d.normalized().dot(game.cameraLook) > 0.7;
   }
 
   /// X: silbido, la compañera viene corriendo (§7.2) y el ave viene
@@ -1580,6 +1613,7 @@ class CreatureController {
       final start = game.startPoint;
       if (start != null) {
         _starterDone = true;
+        pop.table.start = start;
         _starter = pop.table.starterMount(
           start,
           world.habitatAt,
@@ -3214,7 +3248,9 @@ class CreatureController {
     final s = l.genome.species;
     final wet = s.aquatic || game.localState.rider.inWater;
     final known = codex.entry(s.number).favoriteKnown;
-    final food = known
+    final food = known && TameDiet.mealFor(s) != null
+        ? TameDiet.mealFor(s)!
+        : known
         ? TameDiet.favoriteLabel(s).toLowerCase()
         : TameDiet.isRare(s)
             ? 'su comida (pista en el Códice)'

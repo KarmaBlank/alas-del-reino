@@ -3146,6 +3146,9 @@ vean**. Todo con los tokens y componentes de `ui.md` (R1–R11).
 
 ### 17.12 Domar con su comida (2026-12-13, pedido y aprobado por el dueño)
 
+> 2026-12-28 (`progreso_doma.md` §4): las grandes y gigantes que no son
+> raras piden platos cocinados.
+
 Regla del juego: inmersivo y cozy. Se doma **con la comida en la mano**,
 acercándote despacio (agachado suma, §6.1), con el clic de §17.10.4:
 nada de menú.

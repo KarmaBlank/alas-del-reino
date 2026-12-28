@@ -26,6 +26,8 @@ abstract final class ItemIconSdf {
     'lana', 'leche', 'trufa', 'lazo_ganado',
     'animal_gallina', 'animal_oveja', 'animal_cabra', 'animal_cerdo',
     'animal_uro', 'animal_ciervo',
+    // Riendas (`progreso_doma.md` §3).
+    'riendas_fibra', 'riendas_cobre', 'riendas_hierro',
   ];
 
   /// Todos rasterizados a [size] px (para correr en otro isolate).
@@ -344,6 +346,32 @@ abstract final class ItemIconSdf {
             0xFFDDB873,
           ),
           HudIconLayer((x, y) => sdCircle(x, y, 2.4, -3.4, 2.6), knot),
+        ];
+      case 'riendas_fibra' || 'riendas_cobre' || 'riendas_hierro':
+        final (strap, ring) = switch (id) {
+          'riendas_fibra' => (0xFFC9B26A, 0xFF9C8A4E),
+          'riendas_cobre' => (0xFF7A4E2E, 0xFFD08A4A),
+          _ => (0xFF4A3A30, 0xFFAEB8C2),
+        };
+        // Las dos correas (media elipse abierta abajo), el bocado y las
+        // argollas en las puntas.
+        double loop(double x, double y) => math.max(
+          sdEllipse(x, y, 0, 0.6, 6.4, 7.6, 0).abs() - 1.15,
+          -(y + 4.6),
+        );
+        return [
+          HudIconLayer(loop, strap),
+          HudIconLayer(
+            (x, y) => sdTaperedSegment(x, y, -4.6, -5.4, 4.6, -5.4, 1.0, 1.0),
+            ring,
+          ),
+          HudIconLayer(
+            (x, y) => math.min(
+              sdCircle(x, y, -5.8, -5.4, 2.3).abs() - 0.95,
+              sdCircle(x, y, 5.8, -5.4, 2.3).abs() - 0.95,
+            ),
+            ring,
+          ),
         ];
       case 'ojo_halcon':
         // Hoja horizontal, iris y pupila; la ceja del halcón encima.

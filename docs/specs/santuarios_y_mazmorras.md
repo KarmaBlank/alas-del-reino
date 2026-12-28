@@ -76,6 +76,29 @@ Las plumas se quitan: ya no aparecen ni se cuentan. Las que alguien juntó
 siguen guardadas y su efecto en las voladoras se queda. El viaje rápido
 sigue en todos.
 
+### 2.1 Llegar y ya (dueño, 2026-12-28; por programar)
+
+El dueño: «que simplemente los santuarios aparezcan en lugares de interés
+[…] cuando llegamos obtenemos la recompensa», y del tope: «ya alcanzaste tu
+máximo poder, ahora cada santuario solo te desbloqueará un punto de viaje
+rápido». Se descartó un reto por santuario: repetido en ~850 lugares cansa.
+
+- **Sin aros, tiempo ni contador.** Llegar al pedestal lo despierta. En coop
+  basta que llegue uno y vale para todos los conectados.
+- **Dónde**: lugares que llaman la atención (cima, isla, orilla de lago,
+  borde de barranco), no el punto más llano. El del inicio no se mueve.
+- **Los primeros 12 dan poder**: 7 de planear y gancho (§3.3) y 5 de +10 de
+  vida. Tope +50; antes no había, y con todos eran más de 8 000.
+- **Al llegar al 12** el juego lo dice una vez: ya tienes todo tu poder,
+  desde ahora cada santuario es un punto de viaje.
+- **Del 13 en adelante**: viaje rápido gratis. El teletransporte que
+  construya el jugador (borrador, `progresion_y_automatizacion.md` §6.3)
+  cuesta recursos y energía, pero va donde uno quiera.
+
+Medido (semillas 42, 7 y 1234): 848, 883 y 855 santuarios sin contar los de
+agua. Del inicio al más cercano que falta, en línea recta: el 7.º a
+4 633–6 010 u (18–24 min corriendo) y el 12.º a 8 276–11 606 (33–46).
+
 ## 3. Los poderes: hilos del telar
 
 No están en un lugar fijo: el santuario al que llegues te da el siguiente

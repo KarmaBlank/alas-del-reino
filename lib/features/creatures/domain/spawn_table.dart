@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:vector_math/vector_math.dart';
 
 import '../../villages/domain/culture.dart';
+import 'mount_class.dart';
+import 'tame_diet.dart';
 import 'creature_family.dart';
 import 'creature_flight.dart';
 import 'creature_genome.dart';
@@ -38,9 +40,13 @@ class SpawnPlan {
 
 /// Aparición determinista por celdas (`criaturas.md` §5.1).
 class SpawnTable {
-  SpawnTable(this.planetSeed);
+  SpawnTable(this.planetSeed, {this.start});
 
   final int planetSeed;
+
+  /// El inicio del mundo: cerca, las grandes son raras
+  /// (`progreso_doma.md` §5). Null: el mismo reparto en todas partes.
+  Vector3? start;
 
   static const cellSize = 256.0;
   /// 7 ranuras (antes 6) y 25 % vacías (antes 35 %): ~5,3 criaturas por
@@ -167,25 +173,28 @@ class SpawnTable {
     if (near != null && !near(pos)) return null;
     final habitat = habitatAt(pos);
     if (habitat == null) return null;
+    final far = start?.distanceTo(pos) ?? double.infinity;
     var options = candidates(habitat, phase, cultureAt?.call(pos));
     // La ranura de la orilla (§5.1.1): en humedal o bahía es una montura
     // de agua que se doma con peces. Mismo azar: solo filtra la lista.
     if (slot == shoreSlot) {
       final shore = [
         for (final o in options)
-          if (isShoreMount(o.$1, habitat)) o,
+          if (isShoreMount(o.$1, habitat) &&
+              MountClass.weightAt(o.$1, far) == 1)
+            o,
       ];
       if (shore.isNotEmpty) options = shore;
     }
     if (options.isEmpty) return null;
     var total = 0.0;
     for (final o in options) {
-      total += o.$2;
+      total += o.$2 * MountClass.weightAt(o.$1, far);
     }
     var pick = r.nextDouble() * total;
     var species = options.last.$1;
     for (final o in options) {
-      pick -= o.$2;
+      pick -= o.$2 * MountClass.weightAt(o.$1, far);
       if (pick <= 0) {
         species = o.$1;
         break;
@@ -209,9 +218,10 @@ class SpawnTable {
   static const starterMin = 40.0, starterMax = 110.0;
 
   /// La primera montura asegurada (`combate.md` §14.3): cerca de [start],
-  /// la especie montable de tierra o agua que más aparece en ese lugar
-  /// (bioma y cultura). Siempre la misma con la misma semilla. Null si
-  /// cerca no vive ninguna montable.
+  /// la **chica de tierra** que más aparece en ese lugar (bioma y
+  /// cultura); si ahí no vive ninguna, la más chica del mundo
+  /// (`progreso_doma.md` §5). Siempre la misma con la misma semilla. Null
+  /// si cerca no hay tierra donde ponerla.
   SpawnPlan? starterMount(
     Vector3 start,
     Habitat? Function(Vector3 p) habitatAt, {
@@ -224,14 +234,20 @@ class SpawnTable {
     e1.normalize();
     final e2 = up.cross(e1);
     final radius = start.length;
-    for (var i = 0; i < 16; i++) {
+    SpawnPlan? spare;
+    for (var i = 0; i < 48; i++) {
+      if (i >= 16 && spare != null) break;
       final a = r.nextDouble() * 2 * math.pi;
       final d = starterMin + r.nextDouble() * (starterMax - starterMin);
       final pos = (up + (e1 * math.cos(a) + e2 * math.sin(a)) * (d / radius))
         ..normalize()
         ..scale(radius);
       final habitat = habitatAt(pos);
-      if (habitat == null) continue;
+      if (habitat == null ||
+          habitat == Habitat.bay ||
+          habitat == Habitat.shallowSea) {
+        continue;
+      }
       SpeciesDef? best;
       var bestW = 0.0;
       for (final (sp, w) in candidates(
@@ -239,23 +255,39 @@ class SpawnTable {
         DayPhase.day,
         cultureAt?.call(pos),
       )) {
-        if (!sp.rideable || sp.mount == MountKind.air) continue;
+        if (!isStarter(sp)) continue;
         if (w > bestW) {
           best = sp;
           bestW = w;
         }
       }
-      if (best == null) continue;
-      return SpawnPlan(
+      SpawnPlan plan(SpeciesDef s) => SpawnPlan(
         id: starterId,
-        species: best,
+        species: s,
         seed: mixSeed(planetSeed, 0x5eed) & 0x7fffffff,
         position: pos,
         groupSize: 1,
       );
+      if (best != null) return plan(best);
+      if (spare == null) {
+        final all = [
+          for (final s in codexSpecies)
+            if (isStarter(s)) s,
+        ]..sort((a, b) => (a.minSize + a.maxSize).compareTo(b.minSize + b.maxSize));
+        if (all.isNotEmpty) spare = plan(all.first);
+      }
     }
-    return null;
+    return spare;
   }
+
+  /// Puede ser la montura del inicio: chica, de tierra y que no pida
+  /// riendas ni una comida rara.
+  static bool isStarter(SpeciesDef s) =>
+      s.implemented &&
+      s.mount == MountKind.land &&
+      MountClass.of(s) == MountClass.small &&
+      Reins.needed(s) == 0 &&
+      !TameDiet.isRare(s);
 
   /// La salvaje de práctica de `--prueba` (`combate.md` §4.8): la de
   /// tierra que más sale en [habitat]; si no hay, la primera de tierra.

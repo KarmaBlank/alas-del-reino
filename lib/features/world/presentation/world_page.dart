@@ -271,6 +271,7 @@ class _WorldPageState extends State<WorldPage> {
 
   /// Criaturas, doma y Códice (`criaturas.md`): J, H, V y X.
   late final CreatureController _creatures = CreatureController(_game)
+    ..carried = ((id) => _camp.inventory.count(id))
     ..onMagic = _creatureMagic
     // Acariciar: la mano se estira (`criaturas.md` §17.10.5).
     ..onPet = _camp.handTouch
@@ -1308,6 +1309,8 @@ class _WorldPageState extends State<WorldPage> {
     // Tierra sobre arena o nieve: una capa ancha y baja que cubre la
     // celda (`granja.md` §4.2).
     _camp.frameHooks.add(_threads.frame);
+    _creatures.handAt = _threads.handAt;
+    _camp.frameHooks.add(_creatures.wildRide.drawReins);
     _farm.addSoil = (at) => _dig.addAt(at, DigMaterial.soil,
         radius: FarmController.soilRadius, amount: FarmController.soilAmount);
     // El pico cambia el suelo: la granja vuelve a medir sus celdas; la

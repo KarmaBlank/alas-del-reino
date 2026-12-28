@@ -214,9 +214,18 @@ final List<FirstTip> firstTips = [
     'bayas',
     'Bayas',
     'Sobre una cumbre, no muy lejos del inicio, da vueltas un ave. Súbele '
-        '3 bayas a su nido y aguanta su primer vuelo: con ella se vuela.',
+        '3 bayas a su nido, con riendas de cobre, y aguanta su primer vuelo.',
     'E junto al ave: darle las bayas',
     items: ['baya'],
+  ),
+  const FirstTip(
+    'riendas',
+    'Tus primeras riendas',
+    'Con ellas en la mochila aguantas criaturas más grandes. Las de fibra '
+        'sirven para las medianas, las de cobre para las grandes y el ave, y '
+        'las de hierro para las gigantes.',
+    'J libro: qué pide cada una',
+    items: ['riendas_fibra', 'riendas_cobre', 'riendas_hierro'],
   ),
   FirstTip(
     'domada',

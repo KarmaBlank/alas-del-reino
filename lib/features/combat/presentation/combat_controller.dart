@@ -14,6 +14,7 @@ import '../../flight/presentation/follow_camera.dart';
 import '../../camp/presentation/camp_controller.dart';
 import '../../cooking/domain/cooking.dart';
 import '../../coop/presentation/coop_controller.dart';
+import '../../creatures/domain/mount_class.dart';
 import '../../creatures/domain/body/creature_body.dart';
 import '../../creatures/domain/codex_research.dart';
 import '../../stations/domain/tool_tiers.dart';
@@ -449,6 +450,13 @@ class CombatController implements DuelHost {
   }
 
   /// E con el ave salvaje al lado: 3 bayas y es tuya (`mount.md` §16).
+  /// El nivel de una salvaje según dónde está (`progreso_doma.md` §5).
+  int _wildLevel(CreatureGenome g, vm.Vector3 at) => WildLevel.of(
+    g.seed,
+    g.species,
+    game.startPoint?.distanceTo(at) ?? 0,
+  );
+
   bool feedBird() {
     if (!game.canTameBird) return false;
     if (!camp.inventory.remove(Items.baya, Ride.tameBerries)) {
@@ -461,6 +469,9 @@ class CombatController implements DuelHost {
     // Ahora hay que aguantar su primer vuelo (`doma_ganada.md` §5).
     creatures
       ..onBirdTamed = _watchBird
+      // Sin riendas no fue culpa tuya: te quedas con las bayas.
+      ..onBirdSlip = (() =>
+          camp.inventory.add(Items.baya, Ride.tameBerries))
       ..wildRide.startBird();
     return true;
   }
@@ -1854,7 +1865,7 @@ class CombatController implements DuelHost {
               relief: equipment.postureRelief,
             );
             parried = r == GuardResult.parried;
-            final lv = g == null ? 3 : Combatant.wildLevel(g.seed);
+            final lv = g == null ? 3 : _wildLevel(g, p);
             dmg = melee.damageThrough(
               r,
               ActionFight.playerDamage(lv, 1) * (1 - equipment.damageReduction),
@@ -1978,7 +1989,8 @@ class CombatController implements DuelHost {
       final k = wildKeys[i];
       final g = team?[i].$2 ?? creatures.genomeOf(k);
       if (g == null) continue;
-      final lv = team?[i].$3 ?? Combatant.wildLevel(g.seed);
+      final lv =
+          team?[i].$3 ?? _wildLevel(g, creatures.centerOf(k) ?? center);
       final c = Combatant.fromGenome(k, Side.wild, g, level: lv);
       _prepare(c, z);
       // En el aire, las de alas vuelan a su rapidez (§18.19).

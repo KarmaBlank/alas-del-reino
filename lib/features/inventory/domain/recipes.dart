@@ -1,3 +1,4 @@
+import '../../creatures/domain/mount_class.dart';
 import '../../building/domain/build_materials.dart';
 import '../../building/domain/building_items.dart';
 import '../../combat/domain/combat_items.dart';
@@ -108,6 +109,7 @@ abstract final class Recipes {
     ...MapItems.recipes,
     // Metal y tela (`estaciones.md` §2): en el horno, el telar y el yunque.
     ...MetalItems.recipes,
+    ...Reins.recipes,
   ];
 
   static Recipe? byId(String id) {

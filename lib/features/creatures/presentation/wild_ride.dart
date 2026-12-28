@@ -30,7 +30,43 @@ class WildRide {
   /// Solo fotos viejas: con 3 corazones y H ya es tuya, sin prueba.
   static bool off = false;
 
-  static const _birdDifficulty = 0.4;
+  /// Cómo vuela cada linaje en su prueba (`progreso_doma.md` §7).
+  static ({double difficulty, BuckStyle style, double top}) flightOf(
+    BirdLineage l,
+  ) => switch (l) {
+    BirdLineage.hamsa => (
+      difficulty: 0.2,
+      style: const BuckStyle(stops: 0.12),
+      top: 7,
+    ),
+    BirdLineage.phoenix => (
+      difficulty: 0.35,
+      style: const BuckStyle(pull: 1.4, rest: 1.3),
+      top: 25,
+    ),
+    BirdLineage.adarna => (
+      difficulty: 0.45,
+      style: const BuckStyle(pull: 0.65, rest: 0.6),
+      top: 20,
+    ),
+    BirdLineage.garuda => (
+      difficulty: 0.6,
+      style: const BuckStyle(stops: 0.5),
+      top: 35,
+    ),
+  };
+
+  /// Las riendas que llevas (0–3) y las que pide la de ahora.
+  int _have = 0;
+
+  /// Lo más alto que sube esta (u), sin contar las nubes.
+  double _top = 25;
+  ReinsView? _reins;
+
+  int _missing(int need) {
+    _have = Reins.best(_c.carried ?? (_) => 0);
+    return Reins.missing(_have, need);
+  }
 
   /// Se gana montándola: con 3 corazones, adulta y montable. La vencida
   /// no: ya te la ganaste (§1).
@@ -92,6 +128,7 @@ class WildRide {
           picky: TameDiet.isRare(l.genome.species),
           flies: MountTuning.flies(l.genome.species),
         ),
+        missing: _missing(Reins.needed(l.genome.species)),
       ),
       swims: l.genome.species.mount == MountKind.water,
       takeOffAt: MountTuning.flies(l.genome.species) ? 0.4 : null,
@@ -107,9 +144,16 @@ class WildRide {
       _c.party.outIndex = null;
     }
     _bird = true;
-    final seed = _c.game.localState.bird.genome.seed;
+    final genome = _c.game.localState.bird.genome, seed = genome.seed;
+    final f = flightOf(genome.lineage);
     _begin(
-      HoldOn(seed: seed, difficulty: _birdDifficulty),
+      HoldOn(
+        seed: seed,
+        difficulty: f.difficulty,
+        style: f.style,
+        missing: _missing(Reins.forBird),
+      ),
+      top: f.top,
       takeOffAt: 0,
       seed: seed,
     );
@@ -119,6 +163,7 @@ class WildRide {
     HoldOn hold, {
     bool swims = false,
     double? takeOffAt,
+    double top = 25,
     required int seed,
   }) {
     final r = _c.game.localState.rider;
@@ -130,8 +175,10 @@ class WildRide {
       forward: f.length2 < 1e-8 ? r.forward : (f..normalize()),
       swims: swims,
       takeOffAt: takeOffAt,
+      top: top,
       seed: seed,
     );
+    _top = top;
     _was = null;
     _phase = BuckPhase.rest;
     _c.game
@@ -171,6 +218,11 @@ class WildRide {
       return !wet && (w.surfaceRadius(d) - r0).abs() < WildRun.ahead;
     }
 
+    // Bajo las nubes siempre que el suelo lo deje.
+    final clouds = game.cloudField;
+    if (clouds != null) {
+      run.top = math.min(_top, math.max(5, clouds.innerRadius - 8 - r0));
+    }
     final out = run.step(
       dt,
       input,
@@ -206,7 +258,9 @@ class WildRide {
     if (h.phase != _phase) {
       _phase = h.phase;
       final b = h.buck;
-      if (_phase == BuckPhase.tell && b != null && _taught.add(b)) {
+      if (_phase == BuckPhase.tell &&
+          b != null &&
+          (_taught.add(b) || _c.game.cloudInside > 0.05)) {
         _c._say(switch (b) {
           Buck.left => 'Dobla a la izquierda: inclínate con A',
           Buck.right => 'Dobla a la derecha: inclínate con D',
@@ -223,6 +277,64 @@ class WildRide {
     } else if (run.thrown) {
       _finish(tamed: false, thrown: !_letGo);
     }
+  }
+
+  /// La mano [i] (0 izquierda, 1 derecha). En primera persona no se ven
+  /// montado: las riendas entran por abajo de la vista, por encima del
+  /// cuello, como si las sostuvieras.
+  vm.Vector3 _reinHand(int i) {
+    final game = _c.game;
+    if (game.firstPersonAmount > 0.5) {
+      final m = game.cameraNode.globalTransform;
+      vm.Vector3 axis(int c) =>
+          vm.Vector3(m[c], m[c + 1], m[c + 2])..normalize();
+      final up = game.localState.rider.position.normalized();
+      final look = axis(8);
+      final right = up.cross(look)..normalize();
+      return game.cameraPosition +
+          look * 0.42 -
+          axis(4) * 0.27 +
+          right * (i == 0 ? -0.13 : 0.13);
+    }
+    return _c.handAt?.call(1 - i) ?? game.localState.rider.position;
+  }
+
+  /// Las riendas en tus manos, ya dibujado el cuadro.
+  void drawReins(double dt) {
+    final h = _run?.hold;
+    if (!on || h == null || _have == 0) {
+      _reins?.hide();
+      return;
+    }
+    final game = _c.game, l = _pal;
+    final up = game.localState.rider.position.normalized();
+    final vm.Vector3 head, fwd;
+    double wide;
+    if (l != null) {
+      final f = l.shown;
+      head = vm.Vector3(f[0], f[1], f[2]);
+      fwd = l.body.forward;
+      wide = l.body.headRadius * 0.9;
+    } else {
+      final b = game.localState.bird.body;
+      fwd = b.forward;
+      head = game.birdHeadTop(up) - up * 0.12;
+      wide = 0.07;
+    }
+    final side = up.cross(fwd);
+    if (side.length2 < 1e-9) return;
+    side
+      ..normalize()
+      ..scale(wide);
+    (_reins ??= ReinsView(game.scene)).show(
+      level: _have,
+      hand: _reinHand,
+      eye: game.cameraPosition,
+      head: head,
+      side: side,
+      up: up,
+      taut: h.phase == BuckPhase.pull ? 1 : 0.35,
+    );
   }
 
   bool _letGo = false;
@@ -243,6 +355,8 @@ class WildRide {
 
   void _finish({required bool tamed, bool thrown = false, bool quiet = false}) {
     final game = _c.game, l = _pal, bird = _bird;
+    // Se te resbalaron por falta de riendas: no fue culpa tuya (§3).
+    final slipped = thrown && (_run?.hold.missing ?? 0) > 0;
     _run = null;
     _pal = null;
     _bird = false;
@@ -259,8 +373,11 @@ class WildRide {
       } else if (!quiet) {
         _c._say(
           thrown ? 'Te tiró' : 'Te soltaste',
-          detail: 'Vuelve a su nido: llévale otras ${Ride.tameBerries} bayas',
+          detail: slipped
+              ? _slipped
+              : 'Vuelve a su nido: llévale otras ${Ride.tameBerries} bayas',
         );
+        if (slipped) _c.onBirdSlip?.call();
       }
       return;
     }
@@ -273,7 +390,7 @@ class WildRide {
     if (identical(_c._companion, l)) _c._companion = null;
     l
       ..net = _guest as _NetTarget?
-      ..trust.value = TrustRules.tameAt - Hearts.each
+      ..trust.value = TrustRules.tameAt - (slipped ? 0 : Hearts.each)
       ..trust.follow = 0
       ..brain.state = BrainState.flee;
     if (_c._live.containsKey(l.key)) {
@@ -289,9 +406,12 @@ class WildRide {
     }
     _c._say(
       thrown ? '${l.genome.species.name} te tiró' : 'Te soltaste',
-      detail: 'Dale de comer y prueba otra vez',
+      detail: slipped ? _slipped : 'Dale de comer y prueba otra vez',
     );
   }
+
+  static const _slipped =
+      'Se te resbalan las manos: con mejores riendas la aguantas';
 
   /// La aguantaste: es tuya y sigues montado.
   void _keep(_Live l) {

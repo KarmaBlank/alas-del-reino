@@ -1,3 +1,4 @@
+import '../../cooking/domain/cooking.dart';
 import 'creature_family.dart';
 import 'tame_diet.dart';
 import 'trust.dart';
@@ -17,7 +18,11 @@ abstract final class FoodClick {
   /// Si el clic es para dar de comer y no de la pelea: comida en la mano
   /// y sin pelea en curso ([inFight]). Montado o nadando da igual.
   static bool feeds(String? held, {required bool inFight}) =>
-      !inFight && of(held) != null;
+      !inFight && (of(held) != null || isDish(held));
+
+  /// Un plato (`progreso_doma.md` §4).
+  static bool isDish(String? held) =>
+      held != null && Dishes.ofItem(held) != null;
 
   /// A quién va la comida: el índice en [wildGaps] (distancia de cada
   /// salvaje a ti, del borde del cuerpo) de la más cercana a menos de

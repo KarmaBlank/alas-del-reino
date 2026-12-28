@@ -6,7 +6,9 @@ import '../../building/domain/plants.dart';
 import '../../farm/domain/farm_items.dart';
 import '../../fishing/domain/fish_catalog.dart';
 import '../../inventory/domain/item_catalog.dart';
+import '../../cooking/domain/cooking.dart';
 import 'creature_family.dart';
+import 'mount_class.dart';
 
 /// Lo que pide una especie rara: un objeto concreto y su pista.
 class Craving {
@@ -24,6 +26,13 @@ class Craving {
 enum Taste {
   /// La que pide (la rara) o la de su tipo favorito (la común): +20.
   loved,
+
+  /// A medias, +10: la favorita cruda de una grande o un plato cualquiera
+  /// de una gigante (`progreso_doma.md` §4).
+  half,
+
+  /// Le queda chica: la gigante quiere un plato. No suma ni gasta.
+  small,
 
   /// Otra comida (solo las comunes): +5.
   liked,
@@ -92,13 +101,41 @@ abstract final class TameDiet {
   static bool isRare(SpeciesDef s) => cravings.containsKey(s.number);
 
   /// Cómo le cae [item] a [s].
-  static Taste taste(SpeciesDef s, String item) {
+  /// [grown]: adulta (la cría come como una chica).
+  static Taste taste(SpeciesDef s, String item, {bool grown = true}) {
     final c = cravings[s.number];
     if (c != null) return item == c.item ? Taste.loved : Taste.refused;
+    final size = grown ? MountClass.of(s) : null;
+    final dish = Dishes.ofItem(item)?.$2;
+    if (dish != null) {
+      if (dish == DishGrade.burnt || dish == DishGrade.raw) {
+        return size == MountClass.giant ? Taste.small : Taste.liked;
+      }
+      return size == MountClass.giant && dish != DishGrade.fine
+          ? Taste.half
+          : Taste.loved;
+    }
     final f = foodOf(item);
     if (f == null) return Taste.refused;
-    return f == s.favorite ? Taste.loved : Taste.liked;
+    if (size == MountClass.giant) return Taste.small;
+    if (f != s.favorite) return Taste.liked;
+    return size == MountClass.large ? Taste.half : Taste.loved;
   }
+
+  /// Si [item] es de lo que más le gusta, aunque le sume poco.
+  static bool isFavorite(SpeciesDef s, String item) {
+    final c = cravings[s.number];
+    return c != null ? item == c.item : foodOf(item) == s.favorite;
+  }
+
+  /// Lo que hay que llevarle para que se deje montar (null: su comida).
+  static String? mealFor(SpeciesDef s) => isRare(s)
+      ? null
+      : switch (MountClass.of(s)) {
+          MountClass.large => 'un plato cocinado',
+          MountClass.giant => 'un plato en su punto',
+          _ => null,
+        };
 
   /// La pista de la ficha antes de conocerla: «Le gustan …».
   static String hint(SpeciesDef s) {
