@@ -37,6 +37,17 @@ class ShadowCascadeCacheEntry {
 
   /// Whether the tile has ever been rendered with the current parameters.
   bool hasContent = false;
+
+  /// The static content plus the dynamic casters of the last frame that drew
+  /// them (Worldloom, far cascades only; see [DirectionalShadowCache.schedule]).
+  gpu.Texture? full;
+
+  /// Whether [full] holds a complete tile rendered with [matrix].
+  bool fullReady = false;
+
+  /// The camera [full] was rendered for (its casters are receiver-culled).
+  final Vector3 fullEye = Vector3.zero();
+  final Vector3 fullForward = Vector3.zero();
 }
 
 /// A static tile the shadow pass must (re)render this frame.
@@ -66,6 +77,11 @@ class ShadowCachePlan {
 
   /// The cache that made this plan (owns the shared tile depth).
   final DirectionalShadowCache cache;
+
+  /// Per cascade: true to redraw its dynamic casters into
+  /// [ShadowCascadeCacheEntry.full], false to reuse that tile, null for a
+  /// cascade whose dynamic casters draw into the atlas every frame.
+  List<bool?> fullDue = const [];
 }
 
 /// Cross-frame cache for the directional light's cascaded shadow tiles.
@@ -134,7 +150,10 @@ class DirectionalShadowCache {
     if (paramsChanged) {
       if (resolution != _resolution) {
         for (final entry in _entries) {
-          entry.tile = null;
+          entry
+            ..tile = null
+            ..full = null
+            ..fullReady = false;
         }
         tileDepth = null;
       }
@@ -198,6 +217,7 @@ class DirectionalShadowCache {
         entry.renderedSignature = staticSignature;
         entry.direction.setFrom(dir);
         entry.hasContent = true;
+        entry.fullReady = false;
         refreshes.add(ShadowTileRefresh(i, entry));
       }
       effective.add(
@@ -211,5 +231,54 @@ class DirectionalShadowCache {
       );
     }
     return ShadowCachePlan(effective, refreshes, _entries, this);
+  }
+
+  /// The first cascade whose dynamic casters may wait a frame.
+  static const int firstFarCascade = 2;
+
+  /// How far the view may turn or move before a far tile stops being
+  /// reusable: its casters were culled for the older view.
+  static final double _reuseTurnCos = math.cos(2 * math.pi / 180.0);
+  static const double _reuseMove = 1.0;
+
+  /// Whether content made for one view still serves another a frame later.
+  static bool viewStillServes(
+    Vector3 oldEye,
+    Vector3 oldForward,
+    Vector3 eye,
+    Vector3 forward,
+  ) =>
+      oldForward.dot(forward) >= _reuseTurnCos &&
+      oldEye.distanceToSquared(eye) <= _reuseMove * _reuseMove;
+
+  /// Spreads the dynamic casters of the far cascades over two frames
+  /// (Worldloom): each far cascade redraws every other frame and is replayed
+  /// in between. [slot] counts frames. With [reflecting], both far cascades
+  /// take the odd frames because the planar capture takes the even ones.
+  void schedule(
+    ShadowCachePlan plan, {
+    required int slot,
+    required bool reflecting,
+    required Vector3 eye,
+    required Vector3 forward,
+  }) {
+    plan.fullDue = [
+      for (var c = 0; c < _entries.length; c++)
+        c < firstFarCascade
+            ? null
+            : !_entries[c].fullReady ||
+                  slot.isOdd == (reflecting || c.isOdd) ||
+                  !viewStillServes(
+                    _entries[c].fullEye,
+                    _entries[c].fullForward,
+                    eye,
+                    forward,
+                  ),
+    ];
+    for (var c = 0; c < _entries.length; c++) {
+      if (plan.fullDue[c] != true) continue;
+      _entries[c].fullEye.setFrom(eye);
+      _entries[c].fullForward.setFrom(forward);
+    }
   }
 }

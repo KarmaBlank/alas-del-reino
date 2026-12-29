@@ -111,6 +111,17 @@ class InstancedMesh implements MeshDrawSource {
 
   /// Replaces the transform of the instance at [index].
   void setInstanceTransform(int index, Matrix4 transform) {
+    // Worldloom: pools rewrite their parked instances every frame, which
+    // would send the whole mesh again for nothing.
+    final now = _instances[index].storage, next = transform.storage;
+    var same = true;
+    for (var i = 0; i < 16; i++) {
+      if (now[i] != next[i]) {
+        same = false;
+        break;
+      }
+    }
+    if (same) return;
     _instances[index].setFrom(transform);
     _windingFlipped[index] = transform.determinant() < 0;
     _boundsDirty = true;
@@ -141,7 +152,14 @@ class InstancedMesh implements MeshDrawSource {
 
   /// Replaces the color multiplier of the instance at [index].
   void setInstanceColor(int index, Vector4 color) {
-    _colors[index].setFrom(color);
+    final now = _colors[index];
+    if (now.x == color.x &&
+        now.y == color.y &&
+        now.z == color.z &&
+        now.w == color.w) {
+      return;
+    }
+    now.setFrom(color);
     _changed();
   }
 
@@ -347,16 +365,32 @@ class InstancedMesh implements MeshDrawSource {
   Aabb3? _computeAggregateBounds() {
     final base = geometry.localBounds;
     if (base == null || _instances.isEmpty) return null;
-    Aabb3? result;
-    for (final transform in _instances) {
-      final transformed = Aabb3.copy(base)..transform(transform);
-      if (result == null) {
-        result = transformed;
-      } else {
-        result.hull(transformed);
-      }
+    // Worldloom: in plain numbers, and without the instances parked at a zero
+    // matrix, which stretched the box to the origin.
+    final cx = (base.min.x + base.max.x) * 0.5;
+    final cy = (base.min.y + base.max.y) * 0.5;
+    final cz = (base.min.z + base.max.z) * 0.5;
+    final hx = base.max.x - cx, hy = base.max.y - cy, hz = base.max.z - cz;
+    var x0 = double.infinity, y0 = double.infinity, z0 = double.infinity;
+    var x1 = -double.infinity, y1 = -double.infinity, z1 = -double.infinity;
+    for (var i = 0; i < _instances.length; i++) {
+      final m = _instances[i].storage;
+      if (m[15] == 0) continue;
+      final x = m[0] * cx + m[4] * cy + m[8] * cz + m[12];
+      final y = m[1] * cx + m[5] * cy + m[9] * cz + m[13];
+      final z = m[2] * cx + m[6] * cy + m[10] * cz + m[14];
+      final ex = m[0].abs() * hx + m[4].abs() * hy + m[8].abs() * hz;
+      final ey = m[1].abs() * hx + m[5].abs() * hy + m[9].abs() * hz;
+      final ez = m[2].abs() * hx + m[6].abs() * hy + m[10].abs() * hz;
+      if (x - ex < x0) x0 = x - ex;
+      if (y - ey < y0) y0 = y - ey;
+      if (z - ez < z0) z0 = z - ez;
+      if (x + ex > x1) x1 = x + ex;
+      if (y + ey > y1) y1 = y + ey;
+      if (z + ez > z1) z1 = z + ez;
     }
-    return result;
+    if (x0 == double.infinity) return Aabb3();
+    return Aabb3.minMax(Vector3(x0, y0, z0), Vector3(x1, y1, z1));
   }
 }
 

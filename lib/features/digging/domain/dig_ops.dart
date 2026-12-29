@@ -484,6 +484,13 @@ class DigOps {
     ];
   }
 
+  /// Si el trozo [chunk] tiene alguna operación (numerada o pendiente),
+  /// sin armar el conjunto entero ([chunks]: ~6 ms tras cada golpe).
+  bool hasOps(int chunk) =>
+      _byChunk.containsKey(chunk) ||
+      _naturalParts.any((p) => p.chunks.containsKey(chunk)) ||
+      _pending.any((p) => touched(p.$2).contains(chunk));
+
   /// Trozos con alguna operación (numerada o pendiente).
   ///
   /// Se arma una vez por [version] (eran 2–4 ms por llamada).

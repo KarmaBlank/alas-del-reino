@@ -71,7 +71,7 @@ abstract final class PerfProbe {
     else ...['quieto', 'caminar', 'hacha', 'pico', 'martillo'],
   ];
 
-  static final StringBuffer _log = StringBuffer();
+  static final StringBuffer _log = StringBuffer(), _hitchLines = StringBuffer();
 
   // ── CPU por fase (`rendimiento.md` §10, etapa 0) ────────────────────
   static final Map<String, List<List<double>>> _phaseMs = {};
@@ -145,6 +145,14 @@ abstract final class PerfProbe {
       final rows = n.entries.toList()
         ..sort((a, b) =>
             (b.value['nodos'] ?? 0).compareTo(a.value['nodos'] ?? 0));
+      final sent = InstancedMeshComponent.uploads ??= {};
+      final most = sent.entries.toList()
+        ..sort((a, b) => b.value.compareTo(a.value));
+      File('$dir${_sep}subidas.txt').writeAsStringSync(
+          'fase=${_phases[math.max(0, _phase) % _phases.length]}\n'
+          '${most.take(60).map((e) => '${e.value} ${e.key}').join('\n')}\n',
+          mode: FileMode.append);
+      sent.clear();
       File('$dir${_sep}nodos.txt').writeAsStringSync(
           'fase=${_phases[math.max(0, _phase) % _phases.length]} '
           '${rows.map((e) => '${e.key}:${e.value}').join(' ')}\n',
@@ -403,11 +411,12 @@ abstract final class PerfProbe {
     WorldGame.hitchLog = (line) {
       try {
         final now = clock.elapsedMilliseconds / 1000;
-        hitches.writeAsStringSync(
+        // En memoria hasta el final: escribir al disco en cada cuadro lento
+        // hacía otro (`rendimiento.md` §10.14).
+        _hitchLines.write(
             't=${(clock.elapsedMilliseconds / 60000).toStringAsFixed(2)}min '
             'fase=${_phases[math.max(0, _phase) % _phases.length]} $line '
-            'gcViejoHace=${gcLast < 0 ? '-' : (now - gcLast).toStringAsFixed(1)}s\n',
-            mode: FileMode.append);
+            'gcViejoHace=${gcLast < 0 ? '-' : (now - gcLast).toStringAsFixed(1)}s\n');
       } catch (_) {}
     };
 
@@ -442,7 +451,7 @@ abstract final class PerfProbe {
       for (final f in t) {
         final pf = prevTiming;
         prevTiming = f;
-        if (pf != null && f.totalSpan.inMilliseconds > 250) {
+        if (pf != null && f.totalSpan.inMilliseconds > WorldGame.hitchOver * 1000) {
           int us(FrameTiming x, FramePhase p) => x.timestampInMicroseconds(p);
           WorldGame.hitchLog?.call('fases '
               'rasterAnteriorTermina=${((us(pf, FramePhase.rasterFinish) - us(f, FramePhase.vsyncStart)) / 1000).round()} '
@@ -464,7 +473,7 @@ abstract final class PerfProbe {
         // Un cuadro lento según Flutter: cuánto fue del hilo de la UI
         // (build: el tick, el render de flutter_scene y lo de Dart) y
         // cuánto del de raster (el driver GL, las subidas a la GPU).
-        if (f.totalSpan.inMilliseconds > 250) {
+        if (f.totalSpan.inMilliseconds > WorldGame.hitchOver * 1000) {
           WorldGame.hitchLog?.call('flutter total=${f.totalSpan.inMilliseconds}ms '
               'build=${f.buildDuration.inMilliseconds} '
               'raster=${f.rasterDuration.inMilliseconds} '
@@ -542,6 +551,7 @@ abstract final class PerfProbe {
     _line('Memoria: tercio del medio ${mid.toStringAsFixed(0)} MB, último '
         '${last.toStringAsFixed(0)} MB, sube ${growth.toStringAsFixed(0)} '
         '(tope $maxGrowthMb): ${memOk ? 'bien' : 'MAL'}');
+    hitches.writeAsStringSync(_hitchLines.toString());
     _line(fpsOk && memOk ? 'PASA' : 'FALLA');
     exit(fpsOk && memOk ? 0 : 1);
   }

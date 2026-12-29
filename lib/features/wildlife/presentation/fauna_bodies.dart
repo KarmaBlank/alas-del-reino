@@ -4,10 +4,12 @@ import 'dart:typed_data';
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../planet/domain/view_cone.dart';
 import '../../creatures/data/creature_world_adapter.dart';
 import '../../creatures/domain/body/creature_body.dart';
 import '../../creatures/domain/creature_genome.dart';
 import '../../creatures/domain/creature_lod.dart';
+import '../../creatures/presentation/creature_crowd.dart';
 import '../../creatures/presentation/creature_model.dart';
 import '../../flight/domain/flight_world.dart';
 import '../domain/fauna_bridge.dart';
@@ -68,7 +70,10 @@ class FaunaBodies {
   int get count => _bodies.length;
 
   /// Un paso: crea, mueve y quita cuerpos según [animals] y la cámara.
-  void update(double dt, Iterable<FaunaInput> animals, vm.Vector3 eye) {
+  /// Los que [view] no ve no mueven sus huesos (sí su cuerpo y sus cajas
+  /// de golpe).
+  void update(double dt, Iterable<FaunaInput> animals, vm.Vector3 eye,
+      [ViewCone? view]) {
     // Los más cercanos con cuerpo posible.
     final near = <(double, FaunaInput)>[];
     for (final a in animals) {
@@ -98,7 +103,7 @@ class FaunaBodies {
       if (b.shorn != a.shorn) _dress(b, a.shorn);
       final shadow = d < shadowReach && shadows < maxShadows;
       if (shadow) shadows++;
-      _step(b, a, dt, d, shadow);
+      _step(b, a, dt, d, shadow, view);
     }
     // Los que salen: fundido y fuera.
     final gone = <int>[];
@@ -165,6 +170,7 @@ class FaunaBodies {
           if ((b.leaving && b.fade <= 0) || b.shorn != shorn) return;
           final c = g.palette.marks;
           final model = CreatureModel(
+            crowd: CreatureCrowd.of(scene),
             data,
             glowColor: vm.Vector3(
               ((c >> 16) & 255) / 255,
@@ -185,7 +191,8 @@ class FaunaBodies {
   /// Desde esta rapidez (u/s) se posa en cada cuadro, interpolado.
   static const movingSpeed = 0.8;
 
-  void _step(_Body b, FaunaInput a, double dt, double dist, bool shadow) {
+  void _step(_Body b, FaunaInput a, double dt, double dist, bool shadow,
+      ViewCone? view) {
     final body = b.body;
     FaunaBridge.drive(a, body);
     final hz = dist < shadowReach ? 60.0 : (dist < 22 ? 30.0 : 15.0);
@@ -206,13 +213,19 @@ class FaunaBodies {
     // movimiento, en cada cuadro e interpolados: si no, huyendo saltaban
     // ~0,4 u por pose (`criaturas.md` §5.2.4).
     final moving = a.speed > movingSpeed;
-    if (b.fade <= 0 || (hz < 60 && !moving && steps == 0 && b.posed)) return;
+    if (b.fade <= 0 || (hz < 60 && !moving && steps == 0 && b.posed && !b.stale)) {
+      return;
+    }
     b.posed = true;
     model.castShadow = shadow;
     body.interpolatedFrames(
       hz < 60 && !moving ? 1 : b.clock.alpha,
       b.shown_,
     );
+    // Fuera de la vista y sin sombra que asome: los huesos esperan.
+    b.stale = !shadow &&
+        (view?.hides(body.center, body.genome.size * 3) ?? false);
+    if (b.stale) return;
     // Al morir se desvanece como el dibujo simple.
     final k = b.fade * a.fade * (a.dead ? (1 - a.dyingT / 3).clamp(0.0, 1.0) : 1);
     model.pose(b.shown_, k * k * (3 - 2 * k), body.center);
@@ -231,6 +244,9 @@ class _Body {
   CreatureModel? model;
   double fade = 0;
   bool leaving = false, posed = false, shorn = false;
+
+  /// Los huesos del dibujo quedaron atrás (no se veía).
+  bool stale = false;
 
   /// Cuánto se ve el cuerpo (0–1).
   double get shown => fade;

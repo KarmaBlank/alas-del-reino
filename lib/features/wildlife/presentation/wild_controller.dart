@@ -328,6 +328,7 @@ class WildController {
           if (!l.leaving) FaunaBridge.fromAgent(l.agent, l.input),
       ],
       game.cameraPosition,
+      game.viewCone,
     );
     _draw();
     _updateHud(dt);

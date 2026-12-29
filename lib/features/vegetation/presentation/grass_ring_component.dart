@@ -133,6 +133,7 @@ class _GrassItem extends RenderItem {
     for (final c in _cuts) {
       if (c.fits(_planes, store.version)) {
         visibleInstanceIndices = c.slots;
+        currentCut = c;
         return c.slots.isNotEmpty;
       }
     }
@@ -142,6 +143,8 @@ class _GrassItem extends RenderItem {
       ..version = store.version
       ..planes = Float64List.fromList(_planes);
     store.visible(_planes, c.slots);
+    c.uploaded = -1;
+    currentCut = c;
     visibleInstanceIndices = c.slots;
     return c.slots.isNotEmpty;
   }
@@ -169,10 +172,10 @@ class _GrassItem extends RenderItem {
   }
 }
 
-class _Cut {
-  int version = -1;
+/// El del motor, para que las dos pasadas también compartan lo subido.
+class _Cut extends InstanceCut {
   Float64List planes = Float64List(0);
-  final List<int> slots = [];
+  List<int> get slots => indices;
 
   bool fits(Float64List p, int v) {
     if (v != version || p.length != planes.length) return false;

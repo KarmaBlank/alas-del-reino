@@ -21,6 +21,11 @@ abstract interface class LiquidTerrain {
   /// [column], o null si la columna es seca.
   int? sourceTop(int column);
 
+  /// La primera capa del agua natural de [column] (la de su lecho, con el
+  /// margen de un canal): más abajo es roca o una cueva, no lago
+  /// (`water.md` §22).
+  int sourceBottom(int column);
+
   /// Si el agua que descansa sobre la celda [cell] se escurre: es la capa
   /// natural de arriba de una columna sin picar y de tierra, pasto, arena,
   /// nieve o barro (la piedra no).
@@ -135,7 +140,9 @@ class LiquidSim {
   /// Si la celda está bajo el agua natural (mar, río, lago).
   bool isSource(int cell) {
     final st = terrain.sourceTop(VoxelGrid.columnOf(cell));
-    return st != null && VoxelGrid.layerOf(cell) <= st;
+    if (st == null) return false;
+    final l = VoxelGrid.layerOf(cell);
+    return l <= st && l >= terrain.sourceBottom(VoxelGrid.columnOf(cell));
   }
 
   /// Si el agua de la celda está cayendo (aire o agua sin llenar abajo).
@@ -483,7 +490,9 @@ class LiquidSim {
       final s = sideOf(c, k);
       if (s == null) continue;
       final st = terrain.sourceTop(VoxelGrid.columnOf(s));
-      if (st != null && layer <= st) {
+      if (st != null &&
+          layer <= st &&
+          layer >= terrain.sourceBottom(VoxelGrid.columnOf(s))) {
         if (a == 0 && _level.length >= maxCells) break;
         fed = true;
         if (a < full) {

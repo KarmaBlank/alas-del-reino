@@ -59,6 +59,7 @@ import '../domain/trust.dart';
 import '../../audio/domain/sfx_rules.dart' show SfxEvent, SfxKind;
 import '../../audio/presentation/game_sounds.dart';
 import 'air_bubble_view.dart';
+import 'creature_crowd.dart';
 import 'creature_model.dart';
 import 'egg_nest_view.dart';
 import '../../../core/input/held_keys.dart';
@@ -117,6 +118,9 @@ class _Live {
 
   /// Ya se posó al menos una vez (las lejanas se posan solo al dar paso).
   bool posed = false;
+
+  /// Los huesos del dibujo quedaron atrás (no se veía).
+  bool stale = false;
 
   /// Solo fotos: quieta, de pie, mirando adelante (sin cerebro). Con
   /// [walk] > 0 camina derecho a esa rapidez (u/s).
@@ -1787,6 +1791,7 @@ class CreatureController {
     CreatureMeshData.ofAsync(genome, reduced).then((data) {
       if (live.leaving && live.fade <= 0) return;
       final model = CreatureModel(
+        crowd: CreatureCrowd.of(game.scene),
         data,
         glowColor: vm.Vector3(
           ((glow >> 16) & 255) / 255,
@@ -2002,6 +2007,7 @@ class CreatureController {
           l.hop > 0 ||
           isCompanion ||
           !l.posed ||
+          l.stale ||
           l.body.velocity.length2 > 4;
       if (visible && (everyFrame || steps > 0)) {
         if (!everyFrame) alpha = 1;
@@ -2011,7 +2017,12 @@ class CreatureController {
         if (l.hop > 0) _hopOffset(l, dt);
         if (isCompanion && _riding) _seatRider(l, dt);
         final ease = l.fade * l.fade * (3 - 2 * l.fade);
-        model.pose(l.shown, ease, center);
+        // Fuera de la vista y sin sombra que asome, los huesos esperan
+        // (`rendimiento.md` §10.15); el cuerpo y sus golpes siguen.
+        l.stale = !isCompanion &&
+            !l.lod.shadow &&
+            (game.viewCone?.hides(center, l.body.genome.size * 3) ?? false);
+        if (!l.stale) model.pose(l.shown, ease, center);
       }
     }
   }

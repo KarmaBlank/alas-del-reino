@@ -230,6 +230,7 @@ class ShadowPass extends RenderGraphPass {
     final plan = _cachePlan;
     if (plan != null) {
       _renderStaticTiles(context, plan);
+      _renderFullTiles(context, plan);
     }
 
     final layout = _layout;
@@ -308,22 +309,17 @@ class ShadowPass extends RenderGraphPass {
     for (var c = 0; c < _cascades.length; c++) {
       final tile = layout.cascadeTiles[c];
       if (plan != null) {
-        _encodeTileCopy(renderPass, tile, plan.entries[c].tile!);
-        renderPass.setViewport(_viewport(tile));
-        final encoder = ShadowEncoder(
-          renderPass,
-          context.transientsBuffer,
-          _cascades[c].lightSpaceMatrix,
-          _casterCameraPosition,
-          _casterFaces,
-          filter: ShadowCasterFilter.dynamicOnly,
-          casterChannelMask: _casterChannelMask,
-          receiverPlanes: _receiverPlanesFor(c),
-        );
-        for (final item in _renderScene.items) {
-          encoder.submit(item);
+        final entry = plan.entries[c];
+        if (c < plan.fullDue.length &&
+            plan.fullDue[c] != null &&
+            entry.full != null) {
+          // Static and dynamic casters together, from this frame or the last.
+          _encodeTileCopy(renderPass, tile, entry.full!);
+          continue;
         }
-        encoder.flush();
+        _encodeTileCopy(renderPass, tile, entry.tile!);
+        renderPass.setViewport(_viewport(tile));
+        _encodeDynamic(context, renderPass, c, _cascades[c].lightSpaceMatrix);
       } else {
         renderTile(
           tile,
@@ -461,6 +457,72 @@ class ShadowPass extends RenderGraphPass {
       // A sliced warm-up skipped some of its casters, so render it again on
       // the next frame rather than reuse it.
       if (deferredPipelineBuilds > deferred) entry.hasContent = false;
+    }
+  }
+
+  void _encodeDynamic(
+    RenderGraphContext context,
+    gpu.RenderPass renderPass,
+    int c,
+    Matrix4 matrix,
+  ) {
+    final encoder = ShadowEncoder(
+      renderPass,
+      context.transientsBuffer,
+      matrix,
+      _casterCameraPosition,
+      _casterFaces,
+      filter: ShadowCasterFilter.dynamicOnly,
+      casterChannelMask: _casterChannelMask,
+      receiverPlanes: _receiverPlanesFor(c),
+    );
+    for (final item in _renderScene.items) {
+      encoder.submit(item);
+    }
+    encoder.flush();
+  }
+
+  /// Redraws the far cascades that are due this frame into their persistent
+  /// full tiles (static copy plus dynamic casters). The atlas replays them
+  /// this frame and the next.
+  void _renderFullTiles(RenderGraphContext context, ShadowCachePlan plan) {
+    for (var c = 0; c < plan.fullDue.length; c++) {
+      if (plan.fullDue[c] != true) continue;
+      final entry = plan.entries[c];
+      final size = _layout.cascadeResolution;
+      entry.full ??= gpu.gpuContext.createTexture(
+        gpu.StorageMode.devicePrivate,
+        size,
+        size,
+        format: gpu.PixelFormat.r32Float,
+      );
+      final depth = plan.cache.tileDepth ??= gpu.gpuContext.createTexture(
+        gpu.StorageMode.deviceTransient,
+        size,
+        size,
+        format: gpu.gpuContext.defaultDepthStencilFormat,
+        enableRenderTargetUsage: true,
+        enableShaderReadUsage: false,
+      );
+      final commandBuffer = gpu.gpuContext.createCommandBuffer();
+      final renderPass = commandBuffer.createRenderPass(
+        gpu.RenderTarget.singleColor(
+          gpu.ColorAttachment(
+            texture: entry.full!,
+            clearValue: Vector4(1.0, 1.0, 1.0, 1.0),
+          ),
+          depthStencilAttachment: gpu.DepthStencilAttachment(
+            texture: depth,
+            depthClearValue: 1.0,
+          ),
+        ),
+      );
+      final deferred = deferredPipelineBuilds;
+      _encodeTileCopy(renderPass, ShadowAtlasTile(0, 0, size), entry.tile!);
+      renderPass.setViewport(_viewport(ShadowAtlasTile(0, 0, size)));
+      _encodeDynamic(context, renderPass, c, entry.matrix);
+      rendererSubmissions.submit(commandBuffer);
+      entry.fullReady = deferredPipelineBuilds == deferred;
     }
   }
 

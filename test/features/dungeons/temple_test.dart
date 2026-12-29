@@ -59,6 +59,33 @@ void main() {
     expect(same, lessThan(8));
   });
 
+  test('buscar un templo en pasos da lo mismo que de una vez', () {
+    const r = 12500.0;
+    // Un suelo barato con lomas: solo importa que las cuentas coincidan.
+    double g(Vector3 d) =>
+        r + 6 + 5 * math.sin(d.x * 70) * math.cos(d.z * 60 + d.y * 40);
+    DungeonField field() => DungeonField(seed: 7, seaRadius: r, ground: g);
+    final whole = field(), steps = field();
+    var found = 0, longest = 0;
+    for (final (x, y, z) in whole.cellsNear(Vector3(0, r, 0), 6000)) {
+      final a = whole.at(x, y, z);
+      var n = 0;
+      for (final _ in steps.search(x, y, z)) {
+        n++;
+        expect(steps.known(x, y, z), isFalse);
+      }
+      longest = math.max(longest, n);
+      expect(steps.known(x, y, z), isTrue);
+      final b = steps.at(x, y, z);
+      expect(b?.center, a?.center);
+      expect((b?.yaw, b?.floor, b?.steps, b?.skirt),
+          (a?.yaw, a?.floor, a?.steps, a?.skirt));
+      if (a != null) found++;
+    }
+    expect(found, greaterThan(0));
+    expect(longest, greaterThan(20));
+  });
+
   test('las losas abren con lo suyo, en cualquier orden', () {
     final s = TempleState();
     expect(s.open(TempleRoom.guardia), isFalse);

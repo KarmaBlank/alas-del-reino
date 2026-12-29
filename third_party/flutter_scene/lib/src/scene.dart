@@ -1451,6 +1451,18 @@ base class Scene implements SceneGraph {
         _PlanarCaptureResources.new,
       );
       final texture = resources.acquire(width, height);
+      // The surface projects its own position through the capture's camera,
+      // so last frame's capture stays in place for this frame's view.
+      final last = resources.frame;
+      if (alternateFarWork &&
+          last != null &&
+          _alternateSlot.isOdd &&
+          resources.serves(texture, plane, lead.layerMask, camera)) {
+        for (final member in members) {
+          member.internalDistributeFrame(last);
+        }
+        return;
+      }
       final reflectedCamera = PlanarReflectionCamera(
         source: camera,
         plane: plane,
@@ -1472,6 +1484,7 @@ base class Scene implements SceneGraph {
         texture: texture,
         viewProjection: reflectedCamera.getViewTransform(captureSize),
       );
+      resources.remember(frame, plane, lead.layerMask, camera);
       for (final member in members) {
         member.internalDistributeFrame(frame);
       }
@@ -2091,6 +2104,18 @@ base class Scene implements SceneGraph {
   // first frame any visible caster is `shadowStatic` and dropped when none
   // are (or the light stops casting). See DirectionalShadowCache.
   DirectionalShadowCache? _directionalShadowCache;
+
+  /// Spreads the far shadow cascades and the planar reflection over two
+  /// frames instead of redrawing all of them in each one (Worldloom).
+  static bool alternateFarWork = true;
+
+  /// Worldloom: whether passes that look from the same place reuse one cull
+  /// and one upload of the instances. For comparing.
+  static bool get shareCuts => CullViews.share;
+  static set shareCuts(bool on) => CullViews.share = on;
+
+  // Frames of the capturing view, for [alternateFarWork].
+  int _alternateSlot = 0;
 
   @override
   void add(Node child) {
@@ -2769,6 +2794,7 @@ base class Scene implements SceneGraph {
     uniformTransients.beginFrame();
     instanceTransients.beginFrame();
     beginRetainedInstanceFrame();
+    CullViews.beginFrame();
     // Scenes painting in one display frame pace together, so one does not
     // count another's work this frame as a frame behind and starve.
     final scheduler = SchedulerBinding.instance;
@@ -4227,6 +4253,7 @@ base class Scene implements SceneGraph {
             : identical(cascades, groupCascades))
         ? groupShared?.shadows
         : null;
+    if (capturePlanarReflections) _alternateSlot++;
     ShadowCachePlan? shadowCachePlan;
     var effectiveCascades = cascades;
     if (groupShadows != null && groupShadows.planned) {
@@ -4250,6 +4277,15 @@ base class Scene implements SceneGraph {
               staticSignature: staticShadowSignature,
             );
         effectiveCascades = shadowCachePlan.cascades;
+        if (alternateFarWork) {
+          _directionalShadowCache!.schedule(
+            shadowCachePlan,
+            slot: _alternateSlot,
+            reflecting: renderScene.hasActivePlanarReflector,
+            eye: camera.position,
+            forward: camera.forward,
+          );
+        }
       } else {
         _directionalShadowCache = null;
       }
@@ -5384,6 +5420,47 @@ class _PlanarCaptureResources {
   gpu.Texture? _texture;
   int _width = 0;
   int _height = 0;
+
+  // The last capture and what it was made for (Worldloom: reused for one
+  // frame, see Scene.alternateFarWork).
+  PlanarReflectionFrame? frame;
+  final Vector3 _normal = Vector3.zero();
+  double _constant = 0;
+  final Vector3 _eye = Vector3.zero();
+  final Vector3 _forward = Vector3.zero();
+  int _layerMask = 0;
+
+  void remember(
+    PlanarReflectionFrame made,
+    Plane plane,
+    int layerMask,
+    Camera camera,
+  ) {
+    frame = made;
+    _normal.setFrom(plane.normal);
+    _constant = plane.constant;
+    _eye.setFrom(camera.position);
+    _forward.setFrom(camera.forward);
+    _layerMask = layerMask;
+  }
+
+  bool serves(gpu.Texture texture, Plane plane, int layerMask, Camera camera) {
+    final eye = camera.position;
+    // The same mirror: a plane that follows the player on the sphere turns a
+    // hair per frame, another lake is at another height.
+    final height = plane.normal.dot(eye) + plane.constant;
+    final before = _normal.dot(eye) + _constant;
+    return identical(frame?.texture, texture) &&
+        _layerMask == layerMask &&
+        _normal.dot(plane.normal) > 0.999999 &&
+        (height - before).abs() < 0.02 &&
+        DirectionalShadowCache.viewStillServes(
+          _eye,
+          _forward,
+          eye,
+          camera.forward,
+        );
+  }
 
   // The group's capture target at the requested size, reallocated when the
   // size changes (the old texture is released to finalizers; any in-flight

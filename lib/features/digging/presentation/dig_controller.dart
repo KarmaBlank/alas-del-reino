@@ -241,11 +241,17 @@ class DigController {
   /// Re-malla estos trozos aunque no tengan operaciones (el agua de
   /// celdas, `water.md` §12.5); se sueltan si nadie los pide en 5 s.
   void wantChunks(Iterable<int> chunks) {
+    Set<int>? fresh;
     for (final k in chunks) {
       // Solo los nuevos corren: el agua renueva los suyos a cada rato.
-      if (!_wanted.containsKey(k) && !_chunks.containsKey(k)) _desiredNow = true;
+      if (!_wanted.containsKey(k) &&
+          !_chunks.containsKey(k) &&
+          _chunkCenter(k).distanceTo(_me) < _drawRange) {
+        (fresh ??= {}).add(k);
+      }
       _wanted[k] = _clock;
     }
+    if (fresh != null) _addChunks(fresh);
   }
 
   final Node root = Node(name: 'picar');
@@ -524,6 +530,9 @@ class DigController {
     if (identical(game.flightWorld.voxelGroundFor, _groundForFn)) {
       game.flightWorld.voxelGroundFor = null;
     }
+    if (identical(game.flightWorld.underBed, _underBedFn)) {
+      game.flightWorld.underBed = null;
+    }
     if (identical(game.flightWorld.voxelPush, _pushFn)) {
       game.flightWorld.voxelPush = null;
     }
@@ -536,6 +545,7 @@ class DigController {
   late final double? Function(vm.Vector3) _groundFn = _ground;
   late final double? Function(vm.Vector3, double) _groundForFn = _groundFor;
   late final vm.Vector3? Function(vm.Vector3, double) _pushFn = _push;
+  late final bool Function(vm.Vector3) _underBedFn = _underBed;
 
   void _hookWorld() {
     final w = game.flightWorld;
@@ -545,6 +555,7 @@ class DigController {
       w.voxelGroundFor = _groundForFn;
       w.cameraSolids[_rainKey] = _camSolidFn;
       w.voxelPush = _pushFn;
+      w.underBed = _underBedFn;
     }
     game.rainRoofs[_rainKey] = _rainRoofFn;
     game.cameraBuried = _buriedFn;
@@ -860,8 +871,7 @@ class DigController {
           }
         }
         final hit = from + dir * b;
-        final f = VoxelGrid.faceUv(hit.normalized());
-        return (point: hit, wet: _b.at(f.face, f.u, f.v).wet);
+        return (point: hit, wet: _wetWhy(hit) != null);
       }
       prevT = t;
     }
@@ -915,10 +925,6 @@ class DigController {
     final hit =
         raycast(eye, look, eye.distanceTo(_me) + TravelerBody.reach + 0.35);
     if (hit == null) return false;
-    if (hit.wet) {
-      camp.say('Aquí hay agua');
-      return true;
-    }
     digAt(hit.point + look * 0.08, at: hit.point);
     return true;
   }
@@ -938,8 +944,8 @@ class DigController {
     final g = _b.at(f.face, f.u, f.v);
     final from = at ?? center;
     final up = center / len;
-    if (g.wet) {
-      if (toInventory) camp.say('Aquí hay agua');
+    if (_wetWhy(center, DigOps.carveRadius) case final why?) {
+      if (toInventory) camp.say(why);
       return null;
     }
     // Hondura máxima (§3.1): el fondo no pasa de 2,1 u bajo el suelo
@@ -1013,7 +1019,7 @@ class DigController {
     final len = center.length;
     final f = VoxelGrid.faceUv(center / len);
     final g = _b.at(f.face, f.u, f.v);
-    if (g.wet || len - g.radius > 3) return false;
+    if (_wetWhy(center) != null || len - g.radius > 3) return false;
     // No encima de ti.
     if (center.distanceTo(_me) < DigOps.pickRadius + 0.15) return false;
     // Huerta u otro que no deja (el aviso lo da quien llama).
@@ -1037,8 +1043,8 @@ class DigController {
     final len = center.length;
     final f = VoxelGrid.faceUv(center / len);
     final g = _b.at(f.face, f.u, f.v);
-    if (g.wet) {
-      camp.say('Aquí hay agua');
+    if (_wetWhy(center, DigOps.flatRadius) case final why?) {
+      camp.say(why);
       return null;
     }
     final why = _guarded(center, DigOps.flatRadius);
@@ -1260,8 +1266,8 @@ class DigController {
     final hit = _aim(look);
     // Sin suelo a tu alcance, el clic queda para lo demás.
     if (hit == null) return false;
-    if (hit.wet) {
-      camp.say('Aquí hay agua');
+    if (_wetWhy(hit.point) case final why?) {
+      camp.say(why);
       return true;
     }
     final why = _guarded(hit.point - look * 0.05, DigOps.pickRadius);
@@ -1351,7 +1357,10 @@ class DigController {
     for (final k in shown) {
       _dugNear[k] = _clock;
     }
-    if (!shown.every(_chunks.containsKey)) _desiredNow = true;
+    if (!shown.every(_chunks.containsKey)) {
+      final near = vm.Vector3(op.x, op.y, op.z).distanceTo(_me) <= _drawRange;
+      if (near) _addChunks(shown);
+    }
     _grassAround(op);
     for (final f in groundListeners) {
       f(op);
@@ -1764,19 +1773,25 @@ class DigController {
 
   /// Con la cáscara puesta, lo que queda entero más allá de ella no se ve:
   /// esas secciones no se dibujan (eran la mitad de los draws caminando
-  /// por la caverna, `cuevas_v2.md` §5). Se rehace si la cámara se movió
-  /// medio metro o la cáscara cambió.
+  /// por la caverna, `cuevas_v2.md` §5). Se rehace si la cámara se movió,
+  /// giró o la cáscara cambió. Sin cáscara alcanza con 0,5 u o 0,07 rad:
+  /// lo que entra por el borde en ese rato son 0,07 + 0,5/5,2 = 0,17 rad,
+  /// dentro de [coneMargin] (más cerca de 5,2 u se dibuja siempre).
   void _cullBehindShell(bool on) {
     final cam = game.cameraPosition;
     final look = game.cameraLook;
     if (on == _culledOn &&
         _culledAt != null &&
-        _culledAt!.distanceToSquared(cam) < 0.04 &&
-        _culledLook.dot(look) > 0.9995 &&
-        _secs.length == _culledCount &&
-        showCount == _culledShows) {
+        _culledAt!.distanceToSquared(cam) < (on ? 0.04 : 0.25) &&
+        _culledLook.dot(look) > (on ? 0.9995 : 0.9976) &&
+        ((_secs.length == _culledCount && showCount == _culledShows) ||
+            // Lo que llega nace a la vista: arriba del suelo, esconder lo
+            // que sobra puede esperar (corriendo llega algo casi en cada
+            // cuadro, y se miraban todas; `rendimiento.md` §10.17).
+            (!on && _clock - _culledClock < sweepEvery))) {
       return;
     }
+    _culledClock = _clock;
     _culledShows = showCount;
     _culledOn = on;
     _culledAt = cam.clone();
@@ -1947,6 +1962,10 @@ class DigController {
   int _culledShows = -1;
 
   vm.Vector3? _culledAt;
+  double _culledClock = -1;
+
+  /// Cada cuánto (s) se vuelven a recortar todas porque llegó una.
+  static const sweepEvery = 0.15;
   bool _culledOn = false;
   int _culledCount = -1;
 
@@ -2267,9 +2286,13 @@ class DigController {
     const batch = 6;
     final pick = <MapEntry<int, _Section>>[];
     final dist = <double>[];
-    for (final e in _secs.entries) {
+    final look = _Section.pending;
+    _Section.pending = false;
+    for (final e in look ? _secs.entries : const <MapEntry<int, _Section>>[]) {
       final c = e.value;
-      if (!c.stale || c.building || _justDug(e.key, c)) continue;
+      if (!c.stale) continue;
+      _Section.pending = true;
+      if (c.building || _justDug(e.key, c)) continue;
       final d = (c.center ??= _sectionCenter(e.key)).distanceToSquared(me);
       if (pick.length < batch) {
         pick.add(e);
@@ -2394,6 +2417,60 @@ class DigController {
   /// vacías (para medir, `cuevas_v2.md` §12).
   int sectionRebuilds = 0, sectionEmpty = 0;
 
+  /// Agrega ya los trozos [need] (el jugador picó o puso algo ahí) sin
+  /// rehacer la cuenta entera, que tardaba 7–8 ms en un cuadro: solo ellos,
+  /// las esquinas en L que forman con los que ya están y los bordes de sus
+  /// vecinos. La cuenta sigue después, en pasos (`rendimiento.md` §10.15).
+  void _addChunks(Set<int> need) {
+    // Lo mostrado a dos trozos a la redonda alcanza para las esquinas.
+    final local = {...need};
+    const last = VoxelGrid.chunks - 1;
+    Iterable<int> around(int k, int reach) sync* {
+      final face = VoxelGrid.faceOfChunk(k);
+      final a = VoxelGrid.ciOf(k), b = VoxelGrid.cjOf(k);
+      for (var x = math.max(0, a - reach); x <= math.min(last, a + reach); x++) {
+        for (var y = math.max(0, b - reach);
+            y <= math.min(last, b + reach);
+            y++) {
+          yield VoxelGrid.chunkKey(face, x, y);
+        }
+      }
+    }
+
+    for (final k in need) {
+      local.addAll(around(k, 2).where(_chunks.containsKey));
+    }
+    for (final _ in _fillSteps(local)) {}
+    final fresh = [
+      for (final k in local)
+        if (!_chunks.containsKey(k)) k,
+    ];
+    if (fresh.isEmpty) return;
+    for (final k in fresh) {
+      _chunks[k] = (_closing.remove(k) ?? _Chunk())..mark();
+    }
+    _refreshSides({for (final k in fresh) ...around(k, 1)});
+    // La que iba a medias no los conoce: empieza de nuevo.
+    _desiredRun = null;
+    _desiredAt = -10;
+  }
+
+  /// Cambiaron los vecinos de [keys]: sus bordes se rehacen.
+  void _refreshSides(Iterable<int> keys) {
+    for (final k in keys) {
+      final c = _chunks[k];
+      if (c == null) continue;
+      final sides = _sides(k);
+      if (c.sides == sides) continue;
+      c.sides = sides;
+      for (final key in c.secs) {
+        _secs[key]?.mark();
+      }
+    }
+    if (_trial != 'sinhundir') game.terrain?.setSinks(_meshedChunks());
+    _groundCache.clear();
+  }
+
   void _stepDesired() {
     final now = _desiredNow;
     if (now) {
@@ -2480,10 +2557,6 @@ class DigController {
     // caché se vaciaba a cada rato.
     if (_shownCache.length > 32768) _shownCache.clear();
     yield 'pedidas';
-    // Una vez: [DigOps.chunks] arma el conjunto entero en cada llamada
-    // (con la red, ~6000 trozos por cada trozo mostrado: 50–80 ms).
-    final withOps = ops.chunks;
-    yield 'indice';
     // Lo que se queda: lo deseado y lo que todavía no se suelta por
     // distancia. Las esquinas en L se rellenan sobre ese conjunto y no al
     // revés: si un trozo se quedaba por ser la diagonal de otros, un
@@ -2492,7 +2565,7 @@ class DigController {
     final held = <int>{};
     for (final k in _chunks.keys.toList()) {
       if ((++n & 15) == 0) yield 'quedan';
-      if (want.contains(k) || !withOps.contains(k)) continue;
+      if (want.contains(k) || !ops.hasOps(k)) continue;
       final at = _chunks[k]!.center ??= _chunkCenter(k);
       final dist = at.distanceTo(me);
       if (dist < caveDrawRange + 15 ||
@@ -2524,17 +2597,7 @@ class DigController {
     }
     if (changed) {
       // Cambian los vecinos: los bordes se rehacen.
-      for (final e in _chunks.entries) {
-        final c = e.value;
-        final sides = _sides(e.key);
-        if (c.sides == sides) continue;
-        c.sides = sides;
-        for (final key in c.secs) {
-          _secs[key]?.mark();
-        }
-      }
-      if (_trial != 'sinhundir') game.terrain?.setSinks(_meshedChunks());
-      _groundCache.clear();
+      _refreshSides(_chunks.keys);
     }
   }
 
@@ -3831,6 +3894,38 @@ class DigController {
   }
 
   /// Si [p] está bajo tierra: más de 0,3 u bajo el suelo natural.
+  /// Si el viajero va por debajo del lecho del lago que hay en [d]
+  /// (`water.md` §22). Solo cerca de él: lejos, el lago es un lago.
+  bool _underBed(vm.Vector3 d) {
+    final me = _me;
+    final (:along, :lat2) = DigOps.offAxis(me.x, me.y, me.z, d);
+    if (along <= 0 || lat2 > underBedReach * underBedReach) return false;
+    return me.length < _baseAtDir(d) - lakeRoof / 2;
+  }
+
+  /// Hasta dónde a los lados del viajero vale [_underBed] (u): su paso, su
+  /// criatura y la cámara.
+  static const underBedReach = 6.0;
+
+  /// El techo de roca que queda siempre entre una cueva y el lago de
+  /// arriba (u, `water.md` §22): el pico no lo pasa.
+  static const lakeRoof = 2.0;
+
+  /// Por qué no se puede tocar [p], o null. Bajo un lago se pica como en
+  /// cualquier cueva hasta [lakeRoof] del lecho; bajo el mar y los ríos,
+  /// nada (su superficie se dibuja también bajo tierra, `water.md` §16).
+  String? _wetWhy(vm.Vector3 p, [double radius = 0]) {
+    final len = p.length, d = p / len;
+    final f = VoxelGrid.faceUv(d);
+    final g = _b.at(f.face, f.u, f.v);
+    if (!g.wet) return null;
+    final deep = g.radius - len;
+    if (g.radius <= _radius + lakeRoof || deep < 1) return 'Aquí hay agua';
+    return deep - radius < lakeRoof
+        ? 'Arriba hay un lago: este techo no se pica'
+        : null;
+  }
+
   bool _underground(vm.Vector3 p) {
     final len = p.length;
     return len - TravelerBody.feetBelowCenter < _baseAtDir(p / len) - 0.3;
@@ -3980,7 +4075,22 @@ class _Batch {
 
 class _Section {
   Node? node;
-  bool stale = true, building = false, built = false;
+  _Section() {
+    pending = true;
+  }
+
+  /// Si alguna puede estar pendiente: sin ninguna no se recorren todas en
+  /// cada cuadro (`rendimiento.md` §10.17).
+  static bool pending = true;
+
+  bool _stale = true;
+  bool get stale => _stale;
+  set stale(bool on) {
+    _stale = on;
+    if (on) pending = true;
+  }
+
+  bool building = false, built = false;
   bool byOps = false, byCave = false;
 
   /// De picado, pero solo de las cuevas generadas (bocas, barrancos,

@@ -43,6 +43,17 @@ void main() {
     expect(pool.queued, 0);
   });
 
+  test('lo urgente pasa delante de los que esperan', () async {
+    final done = <String>[];
+    final f = [
+      for (var i = 0; i < 12; i++)
+        pool.run(_later, i).then((_) => done.add('$i')),
+      pool.run(_later, 99, first: true).then((_) => done.add('urgente')),
+    ];
+    await Future.wait(f);
+    expect(done.indexOf('urgente'), lessThan(6));
+  });
+
   test('lo que no se puede mandar falla sin trabar el pool', () async {
     final port = ReceivePort();
     await expectLater(pool.run((int x) => port.hashCode + x, 1), throwsA(anything));

@@ -14,6 +14,9 @@ class ToyTerrain implements LiquidTerrain {
   int topOf(int col) => wet[col]?.$1 ?? top;
 
   @override
+  int sourceBottom(int column) => -100000;
+
+  @override
   bool ready(int cell) => true;
 
   @override

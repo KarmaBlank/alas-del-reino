@@ -2063,6 +2063,33 @@ base class SceneEncoder {
         return;
       }
     }
+    final cut = item?.currentCut;
+    if (cut != null &&
+        sortBackToFrontFrom == null &&
+        instanceIndices != null &&
+        identical(instanceIndices, item!.visibleInstanceIndices) &&
+        packedWorldData != null &&
+        packedWorldWindingFlipped != null) {
+      bindCutInstances(
+        _renderPass,
+        cut,
+        packedWorldData: packedWorldData,
+        packedWindingFlipped: packedWorldWindingFlipped,
+        indices: instanceIndices,
+        attributeFloats: attributeFloats,
+        sourceAttributeFloats: attributeFloats,
+        slot: geometry.vertexStreamCount,
+        draw: (flipped, count) {
+          _setWindingOrder(
+            flipped
+                ? gpu.WindingOrder.counterClockwise
+                : gpu.WindingOrder.clockwise,
+          );
+          _drawGeometry(geometry, material, instanceCount: count);
+        },
+      );
+      return;
+    }
     final packWatch = profileRendering ? (Stopwatch()..start()) : null;
     final packed =
         sortBackToFrontFrom == null &&

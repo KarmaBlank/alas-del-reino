@@ -56,6 +56,12 @@ class PlanetFlightWorld implements FlightWorld {
   /// la del viajero. NaN: ahí no hay malla todavía.
   double? Function(Vector3 unitDirection, double feet)? voxelGroundFor;
 
+  /// Si el viajero va por una cueva o un túnel debajo del lecho en esa
+  /// dirección (`water.md` §22): el agua de arriba no es suya. Sin esto,
+  /// al pasar bajo un lago el juego lo creía nadando y lo subía de golpe a
+  /// la superficie. Lo pone el controlador del picado.
+  bool Function(Vector3 unitDirection)? underBed;
+
   /// Las paredes de lo picado (`picar.md` §6): cuánto mover una esfera
   /// para sacarla de la roca de un túnel, o null. Lo pone el controlador
   /// del picado. Sin esto un túnel no tenía paredes: el viajero subía
@@ -176,7 +182,9 @@ class PlanetFlightWorld implements FlightWorld {
     // primero: cerca de un túnel o de un hoyo junto a la orilla el agua
     // desaparecía y lo que nadaba se caía al fondo y volvía a subir.
     final lake = sampler.lakeLevel(d.x, d.y, d.z);
-    if (lake != null && floor < r + lake) return r + lake;
+    if (lake != null && floor < r + lake) {
+      return underBed?.call(d) ?? false ? floor : r + lake;
+    }
     if (e > 0 || floor > r) return floor;
     // Lo que toca el agua la hace ondular (`water.md` §11): lo que flota
     // se mece al pasar el anillo.
@@ -218,7 +226,9 @@ class PlanetFlightWorld implements FlightWorld {
     final floor = v ?? r + e * sampler.config.maxElevation;
     // Lo mismo que [_natural]: agua donde su nivel queda sobre el fondo.
     final lake = sampler.lakeLevel(d.x, d.y, d.z);
-    if (lake != null && floor < r + lake) return true;
+    if (lake != null && floor < r + lake) {
+      return !(underBed?.call(d) ?? false);
+    }
     return e <= 0 && floor <= r;
   }
 

@@ -98,6 +98,14 @@ class PlanetLiquidTerrain implements LiquidTerrain {
     return (p >> 26) & 1 == 1 ? _source(p) : null;
   }
 
+  /// Cuánto por debajo del lecho sigue contando como agua (capas, 1,5 u):
+  /// un canal cavado en la orilla más hondo que el lecho de al lado se
+  /// llena igual.
+  static const bedMargin = 10;
+
+  @override
+  int sourceBottom(int column) => naturalTop(column) - bedMargin;
+
   @override
   bool soaks(int cell) {
     if (edit(cell) != null) return false;

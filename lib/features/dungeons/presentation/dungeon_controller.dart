@@ -124,7 +124,9 @@ class DungeonController {
     if (config == null || towns == null) return;
     if (config.seed != _seed) _load(config.seed);
     _clock += dt;
-    if (_clock >= _scanAt) {
+    if (_searching != null) {
+      _search();
+    } else if (_clock >= _scanAt) {
       _scanAt = _clock + 0.5;
       _scan(config.radius);
     }
@@ -148,6 +150,7 @@ class DungeonController {
       _close(id);
     }
     _seed = seed;
+    _searching = null;
     _cleared = _store.load(seed);
     final sampler = game.flightWorld.sampler;
     final towns = villages.world!, r = game.config!.radius;
@@ -165,13 +168,27 @@ class DungeonController {
     );
   }
 
-  /// De a una celda por vuelta: buscar lugar cuesta unos milisegundos.
+  /// La celda que se está buscando ([DungeonField.search]).
+  Iterator<void>? _searching;
+
+  /// Lo que gasta por cuadro la búsqueda (µs).
+  static const searchBudgetUs = 500;
+
+  void _search() {
+    final sw = Stopwatch()..start();
+    while (_searching!.moveNext()) {
+      if (sw.elapsedMicroseconds > searchBudgetUs) return;
+    }
+    _searching = null;
+    _scanAt = _clock;
+  }
+
+  /// De a una celda por vuelta, y repartida en cuadros.
   void _scan(double radius) {
     final me = _me, field = _field!;
     for (final (x, y, z) in field.cellsNear(me, seeRange)) {
       if (!field.known(x, y, z)) {
-        field.at(x, y, z);
-        _scanAt = _clock + 0.05;
+        _searching = field.search(x, y, z).iterator;
         return;
       }
     }

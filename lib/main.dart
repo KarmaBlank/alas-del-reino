@@ -967,6 +967,11 @@ Future<void> _main(List<String> args) async {
     WorldGame.autopilot = true;
     WorldGame.measureQuality ??= QualityMode.high;
   }
+  // `ALAS_ALTERNAR=0`: reflejo y sombras lejanas en todos los cuadros
+  // (`rendimiento.md` §10.15).
+  Scene.alternateFarWork = Platform.environment['ALAS_ALTERNAR'] != '0';
+  // `ALAS_COMPARTIR=0`: cada pasada recorta y sube lo suyo (§10.17).
+  Scene.shareCuts = Platform.environment['ALAS_COMPARTIR'] != '0';
   // `ALAS_RECORRIDO=1`: el motor recorre todos los nodos, como el original,
   // para comparar (`rendimiento.md` §10, etapa 2).
   Node.debugFullPrePass = Platform.environment['ALAS_RECORRIDO'] == '1';

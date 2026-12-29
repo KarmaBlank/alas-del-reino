@@ -1,4 +1,7 @@
+import 'dart:ui' show PointerDeviceKind;
+
 import 'package:alas_del_reino/core/ui/ui_tokens.dart';
+import 'package:alas_del_reino/features/inventory/domain/item_catalog.dart';
 import 'package:alas_del_reino/features/inventory/domain/inventory.dart';
 import 'package:alas_del_reino/features/inventory/domain/recipes.dart';
 import 'package:alas_del_reino/features/inventory/presentation/inventory_ui.dart';
@@ -99,6 +102,43 @@ void main() {
       final rows = list.height / row;
       expect(rows, inInclusiveRange(9.5, 13), reason: 'filas: $rows (fila $row, lista ${list.height}, k $k)');
       expect(find.byType(HintedScrollList), findsOneWidget);
+    });
+  }
+
+  // La ficha con un texto largo ensanchaba el panel: se corría la casilla
+  // de debajo del mouse, la ficha cambiaba y el panel parpadeaba.
+  for (final height in const [720.0, 1080.0]) {
+    testWidgets('$height: el panel no se mueve al pasar por los objetos',
+        (t) async {
+      t.view.physicalSize = Size(height * 16 / 9, height);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final model = _Model();
+      final inv = model.inventory;
+      await t.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: InventoryPanel(model: model, commands: const Stream.empty()),
+          ),
+        ),
+      );
+      await t.pump(const Duration(seconds: 1));
+      Rect panel() => t.getRect(find.byKey(const ValueKey('crafteo')));
+      final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      final before = panel();
+      final title = t.getRect(find.text('Mochila'));
+      final at = title.bottomLeft + Offset(20 * height / 1080, 0);
+      // Todos los objetos del juego, de a uno, en la casilla tocada.
+      for (final id in Items.all.map((i) => i.id)) {
+        inv.slots[0] = ItemStack(id, 1);
+        model.revision.value++;
+        await mouse.moveTo(at);
+        await t.pump();
+        expect(panel(), before, reason: id);
+      }
+      expect(t.takeException(), isNull);
     });
   }
 }

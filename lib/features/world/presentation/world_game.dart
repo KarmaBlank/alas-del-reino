@@ -45,6 +45,7 @@ import 'branch_cost.dart';
 import 'hidden_census.dart';
 import 'node_census.dart';
 import 'perf_measurement.dart';
+import '../../planet/domain/view_cone.dart';
 import '../../planet/domain/planet_config.dart';
 import '../../planet/domain/terrain_sampler.dart';
 import '../../planet/data/atlas_loader.dart';
@@ -791,6 +792,9 @@ class WorldGame {
   /// Invitado al entrar: la hora del anfitrión, de una vez.
   void setWorldTime(double value) => _time = value;
   vm.Vector3 get cameraPosition => _cameraPosition;
+
+  /// Lo que la cámara puede ver en este cuadro (`rendimiento.md` §10.15).
+  ViewCone? viewCone;
 
   /// Hacia dónde mira la cámara en el plano del suelo (radar, `coop.md`
   /// §6.1).
@@ -2011,7 +2015,7 @@ class WorldGame {
       // Las partes finas del picado y las cuevas (`SubLaps`) también.
       SubLaps.sink ??=
           (name, ms) => _frameLaps[name] = (_frameLaps[name] ?? 0) + ms;
-      if (dt > 0.25) _logHitch(hitch, dt);
+      if (dt > hitchOver) _logHitch(hitch, dt);
     }
     if (_config == null) return;
     final sw = Stopwatch()..start(); // TEMPORAL
@@ -2148,6 +2152,11 @@ class WorldGame {
   /// de 250 ms, una línea con lo que lo llenó (el tick anterior por
   /// partes, su render, los pipelines que compiló y lo de fuera).
   static void Function(String line)? hitchLog;
+
+  /// Desde cuánto se anota un cuadro (s): 0,25, o los ms de `ALAS_TIRON`
+  /// (`rendimiento.md` §10.14: las caídas de 60 a 40 FPS duran 25 ms).
+  static final hitchOver =
+      (double.tryParse(Platform.environment['ALAS_TIRON'] ?? '') ?? 250) / 1000;
   final Map<String, double> _hitchPrev = {};
   double _hitchPrevTick = 0;
 
@@ -2617,6 +2626,13 @@ class WorldGame {
         state.body.wingPhase += step * 5;
         model.update(state, step);
       }
+      final view = cameraNode.globalTransform;
+      viewCone = ViewCone(
+        _cameraPosition,
+        vm.Vector3(view[8], view[9], view[10]),
+        // La media diagonal, con lugar para una pantalla ultraancha.
+        math.atan(math.tan(_followCamera.fovY / 2) * 2.7),
+      );
       _lap('camara');
       _guard('frame', onFrame, step);
       _guard('carreras', onRaceFrame, step);

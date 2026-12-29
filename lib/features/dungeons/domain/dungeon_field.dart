@@ -59,8 +59,13 @@ class DungeonField {
   static int idOf(int x, int y, int z) =>
       ((x + 128) << 16) | ((y + 128) << 8) | (z + 128);
 
-  DungeonSite? at(int x, int y, int z) =>
-      _cache.putIfAbsent(idOf(x, y, z), () => _build(x, y, z));
+  DungeonSite? at(int x, int y, int z) {
+    final id = idOf(x, y, z);
+    if (!_cache.containsKey(id)) {
+      for (final _ in search(x, y, z)) {}
+    }
+    return _cache[id];
+  }
 
   /// Las celdas a menos de [radius] de [p] que tocan la superficie.
   Iterable<(int, int, int)> cellsNear(Vector3 p, double radius) sync* {
@@ -85,10 +90,16 @@ class DungeonField {
         s,
   ];
 
-  DungeonSite? _build(int x, int y, int z) {
+  /// Lo mismo que [at], en pasos cortos (unas pocas alturas del suelo cada
+  /// uno): buscar lugar de una vez costaba 20 a 39 ms en un cuadro
+  /// (`rendimiento.md` §10.15). El resultado queda guardado al terminar.
+  Iterable<void> search(int x, int y, int z) sync* {
     final id = idOf(x, y, z);
     final mid = Vector3(x + 0.5, y + 0.5, z + 0.5) * cell;
-    if ((mid.length - seaRadius).abs() > cell) return null;
+    if ((mid.length - seaRadius).abs() > cell) {
+      _cache[id] = null;
+      return;
+    }
     final rng = math.Random((seed * 73856093) ^ (id * 19349663));
     for (var i = 0; i < tries; i++) {
       final d = (mid +
@@ -102,17 +113,22 @@ class DungeonField {
           (p.z / cell).floor() != z) {
         continue;
       }
+      yield null;
       if (ground(d) < seaRadius + 2) continue;
       if (avoid?.call(d) ?? false) continue;
-      final s = _fit(id, d, rng.nextInt(4));
-      if (s != null) return s;
+      final fit = _Fit();
+      yield* _fit(id, d, rng.nextInt(4), fit);
+      if (fit.best case final s?) {
+        _cache[id] = s;
+        return;
+      }
     }
-    return null;
+    _cache[id] = null;
   }
 
   /// El templo en [d], con el frente hacia el lado donde menos escalones
-  /// hacen falta; null si el suelo no da.
-  DungeonSite? _fit(int id, Vector3 d, int turn) {
+  /// hacen falta, en [fit]; nada si el suelo no da.
+  Iterable<void> _fit(int id, Vector3 d, int turn, _Fit fit) sync* {
     final helper = d.y.abs() < 0.9 ? Vector3(0, 1, 0) : Vector3(1, 0, 0);
     final e1 = d.cross(helper)..normalize();
     final e2 = d.cross(e1)..normalize();
@@ -124,6 +140,7 @@ class DungeonField {
       final cs = math.cos(yaw), sn = math.sin(yaw);
       var lo = double.infinity, hi = -double.infinity;
       for (var a = -6; a <= 6; a++) {
+        yield null;
         for (var b = -2; b <= 2; b++) {
           final f = a / 6 * (TemplePlan.halfDepth + 1);
           final s = b / 2 * (TemplePlan.halfWidth + 1);
@@ -140,7 +157,7 @@ class DungeonField {
       final steps = ((floor - front) / l).ceil();
       if (steps < 1 || steps > 9) continue;
       if (best != null && best.steps <= steps) continue;
-      best = DungeonSite(
+      fit.best = best = DungeonSite(
         id: id,
         center: d,
         yaw: yaw,
@@ -151,6 +168,10 @@ class DungeonField {
             1,
       );
     }
-    return best;
   }
+}
+
+/// Lo que encontró una búsqueda en pasos.
+class _Fit {
+  DungeonSite? best;
 }

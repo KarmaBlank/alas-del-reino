@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../camp/domain/local_lights.dart';
 import '../../flight/domain/flight_state.dart';
 import '../../flight/domain/flight_world.dart';
 import '../../world/presentation/world_game.dart';
@@ -96,6 +97,10 @@ class FaunaPhoto {
     if (!game.loadTimes.containsKey('shaders')) return true;
     _clock += dt;
     _hookCamera(game);
+    if (fires && !_lit) {
+      _lit = true;
+      wild.camp.lightHooks.add(_askFires);
+    }
     if ((trot || flee) && _phase >= 1 && _phase <= 2) return _trot(wild, dt);
     final w = game.flightWorld;
     final r = game.localState.rider;
@@ -147,6 +152,29 @@ class FaunaPhoto {
         _phase = 9;
     }
     return true;
+  }
+
+  /// `ALAS_FOTO_FUEGOS=1`: doce luces de fogata alrededor (el tope de
+  /// Alta), para ver que cada animal recibe las suyas (`rendimiento.md`
+  /// §10.17).
+  static final bool fires = Platform.environment['ALAS_FOTO_FUEGOS'] == '1';
+  bool _lit = false;
+
+  void _askFires(LocalLightPicker lights) {
+    final spot = _spot, dir = _dir;
+    if (spot == null || dir == null) return;
+    final up = spot.normalized(), side = up.cross(dir)..normalize();
+    for (var i = 0; i < LocalLightPicker.maxLights; i++) {
+      final a = i * 2.4, r = 0.9 + i * 0.35;
+      lights.ask('foto-fuego-$i')
+        ..position.setFrom(spot +
+            dir * (0.6 + r * math.cos(a)) +
+            side * (r * math.sin(a)) +
+            up * 0.35)
+        ..range = 2.2
+        ..color.setValues(1, i.isEven ? 0.55 : 0.8, 0.25)
+        ..intensity = 1.2;
+    }
   }
 
   vm.Vector3? _pos;

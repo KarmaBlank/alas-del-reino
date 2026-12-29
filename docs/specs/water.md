@@ -1238,3 +1238,27 @@ guarda dónde hay agua en bloques del casquete y, antes de cada cuadro, mira
 si alguno queda a la vista y no tapado por una loma. Si no, el reflejo no se
 dibuja (`rendimiento.md` §10.13). En duda, se ve. `ALAS_REFLEJO=1` lo deja
 siempre, para comparar.
+
+## 22. El agua de un lago termina en su lecho (2026-12-29)
+
+El dueño: «¿qué pasa si la cueva pasa por debajo de un lago o río y pico hacia
+arriba?». Medido en tres semillas: ~90 % de los lagos (372 de 414 en la 42)
+tienen una cueva debajo, con unos 30 u de roca en medio. Bajo los ríos y la
+orilla del mar no hay ninguna.
+
+El lago contaba como agua en toda su vertical, sin mirar la roca de en medio:
+
+- **Caminar por esa cueva** subía al viajero de golpe a la superficie del
+  lago. `PlanetFlightWorld.underBed`: cerca del viajero (6 u) y con él bajo el
+  lecho, ese lago no es agua para él.
+- **Un hueco junto a esa vertical** se llenaba de agua salida de la roca.
+  `LiquidTerrain.sourceBottom`: la fuente llega hasta el lecho y 1,5 u más
+  (un canal en la orilla se llena igual).
+- **No se podía picar nada** ahí («Aquí hay agua»). Ahora se pica como en
+  cualquier cueva, salvo los últimos 2 u de techo (`lakeRoof`): «Arriba hay
+  un lago: este techo no se pica». Bajo el mar y los ríos, como antes.
+
+- **Por decidir (dueño):** que romper ese techo deje caer el lago a la cueva.
+  El agua de celdas todavía no conoce las cuevas naturales.
+- **Falta:** ~0,2 % de los puntos de lago tienen una entrada de cueva abierta
+  en el lecho mismo.

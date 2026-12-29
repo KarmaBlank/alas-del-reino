@@ -273,6 +273,10 @@ void main() {
     final buried = c.ops.firstWhere((op) => !c.open.contains(op));
     final k = o.touched(buried).first;
     expect(o.chunks, contains(k));
+    // Preguntar por uno da lo mismo que armar el conjunto entero.
+    for (final x in [...o.chunks, for (var i = 1; i < 400; i++) k + i]) {
+      expect(o.hasOps(x), o.chunks.contains(x));
+    }
     expect(o.opsFor(k), contains(buried));
     // El guardado no las lleva; cargar no las borra.
     final j = o.toJson();

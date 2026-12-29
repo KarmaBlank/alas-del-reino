@@ -239,6 +239,8 @@ class LoopController {
     }
   }
 
+  static Geometry? _pillar;
+
   _ShrineView? _buildShrine(Shrine s) {
     final dormant = _beamDormant, awake = _beamAwake;
     if (dormant == null || awake == null) return null;
@@ -260,7 +262,9 @@ class LoopController {
     for (var k = 0; k < 6; k++) {
       final a = k / 6 * 2 * math.pi;
       detail.add(Node(
-        mesh: Mesh(CuboidGeometry(vm.Vector3(0.45, 2.4, 0.45)), _stoneMat),
+        // La misma geometría en todas: el motor las junta en un dibujo.
+        mesh: Mesh(_pillar ??= CuboidGeometry(vm.Vector3(0.45, 2.4, 0.45)),
+            _stoneMat),
       )..position = vm.Vector3(math.cos(a) * 2.6, 1.9, math.sin(a) * 2.6));
     }
     final beamDormant = Node(

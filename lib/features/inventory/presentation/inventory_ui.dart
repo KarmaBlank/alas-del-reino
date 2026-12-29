@@ -619,10 +619,15 @@ class _InventoryPanelState extends State<InventoryPanel> {
         ),
         ValueListenableBuilder<int?>(
           valueListenable: _tip,
-          builder: (context, i, _) => StorageTip(
-            inv: inv,
-            index: i ?? _focus,
-            worn: m.worn,
+          // Con el ancho de la grilla: un texto largo ensanchaba el panel,
+          // corría la casilla de debajo del mouse y todo parpadeaba.
+          builder: (context, i, _) => SizedBox(
+            width: (slot + 5 * k) * _cols,
+            child: StorageTip(
+              inv: inv,
+              index: i ?? _focus,
+              worn: m.worn,
+            ),
           ),
         ),
       ],

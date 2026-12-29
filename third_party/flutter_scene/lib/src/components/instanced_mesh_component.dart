@@ -20,6 +20,10 @@ class InstancedMeshComponent extends Component {
   /// The instanced mesh this component draws.
   final InstancedMesh instancedMesh;
 
+  /// Worldloom: with a map here, counts instance uploads by node (only a
+  /// measuring run sets it).
+  static Map<String, int>? uploads;
+
   RenderItem? _renderItem;
   int _worldTransformVersion = -1;
   int _instanceRevision = -1;
@@ -134,6 +138,12 @@ class InstancedMeshComponent extends Component {
       item.instanceBounds = instancedMesh.aggregateBounds;
     }
     if (boundsChangedByInput) {
+      final log = uploads;
+      if (log != null) {
+        final key = '${node.parent?.name}/${node.name}'
+            '#${instancedMesh.instances.length}';
+        log[key] = (log[key] ?? 0) + 1;
+      }
       item.refreshInstanceData();
     }
 

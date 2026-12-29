@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_scene/src/gpu/gpu.dart' as gpu;
 import 'package:flutter_scene/src/render/frame_transients.dart';
+import 'package:flutter_scene/src/render/render_scene.dart' show CullViews, InstanceCut;
 import 'package:vector_math/vector_math.dart';
 
 /// Reusable storage for instance data copied into transient GPU buffers.
@@ -957,6 +958,57 @@ void bindInstanceTransforms(
 void bindInstanceData(gpu.RenderPass pass, Float32List packed, {int slot = 1}) {
   if (packed.isEmpty) return;
   pass.bindVertexBuffer(instanceTransients.emplaceTyped(packed), slot: slot);
+}
+
+/// Worldloom: binds the full records of [cut]'s visible instances, uploading
+/// them only the first time a pass of this frame asks. [draw] runs once per
+/// winding group with its instance count.
+void bindCutInstances(
+  gpu.RenderPass pass,
+  InstanceCut cut, {
+  required Float32List packedWorldData,
+  required Uint8List packedWindingFlipped,
+  required List<int> indices,
+  required int attributeFloats,
+  required int sourceAttributeFloats,
+  required int slot,
+  required void Function(bool flipped, int count) draw,
+}) {
+  final floats = kInstanceRecordFloats + attributeFloats;
+  if (!cut.serves(indices.length, floats)) {
+    final scratch = transientInstancePackingScratch;
+    final packed = packInstanceDataBatches(
+      scratch.singleCachedBatch(
+        packedWorldData: packedWorldData,
+        packedWindingFlipped: packedWindingFlipped,
+        indices: indices,
+        attributeFloats: sourceAttributeFloats,
+      ),
+      attributeFloats: attributeFloats,
+      scratch: scratch,
+    );
+    scratch.releaseSingleBatch();
+    cut
+      ..uploaded = indices.length
+      ..uploadedFrame = CullViews.frame
+      ..recordFloats = floats
+      ..ccwCount = packed.ccwCount
+      ..cwCount = packed.cwCount
+      ..ccw = packed.ccwCount == 0
+          ? null
+          : instanceTransients.emplaceTyped(packed.ccw)
+      ..cw = packed.cwCount == 0
+          ? null
+          : instanceTransients.emplaceTyped(packed.cw);
+  }
+  if (cut.ccwCount > 0) {
+    pass.bindVertexBuffer(cut.ccw!, slot: slot);
+    draw(false, cut.ccwCount);
+  }
+  if (cut.cwCount > 0) {
+    pass.bindVertexBuffer(cut.cw!, slot: slot);
+    draw(true, cut.cwCount);
+  }
 }
 
 // Device-resident copies of cached instance records, keyed by the cached

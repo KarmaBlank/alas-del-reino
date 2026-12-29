@@ -1749,8 +1749,11 @@ base class Node implements SceneGraph {
         instancedMeshComponent.hideRenderItem();
       }
     }
+    final all = toggled || debugFullPrePass;
     for (var i = 0; i < children.length; i++) {
       final child = children[i];
+      // A clean child would return at once; most of a big parent's are.
+      if (!all && !child._prePassDirty) continue;
       child.scenePrePass(deltaSeconds, _effectiveVisible, toggled);
       if (child._prePassDirty) again = true;
       if (i < children.length && identical(children[i], child)) continue;

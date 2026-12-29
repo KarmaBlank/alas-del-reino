@@ -27,9 +27,9 @@ import '../../../core/workers/worker_pool.dart';
 /// El terreno del planeta como un árbol de parches con nivel de detalle:
 /// finos alrededor de la cámara, toscos lejos.
 ///
-/// Cuando la cámara se mueve, pide a un isolate los parches que faltan y,
-/// solo cuando están todos, cambia los que se ven de una vez (así nunca
-/// aparecen huecos).
+/// Cuando la cámara se mueve, pide a un isolate los parches que faltan y
+/// cambia cada zona cuando sus parches están todos ([readyCover]): nunca
+/// aparecen huecos.
 ///
 /// Se dibuja con `assets/materials/terrain.fmat` (facetado), que necesita
 /// saber dónde está la cámara: [update] se lo pasa cada cuadro.
@@ -482,11 +482,12 @@ class TerrainRenderer {
     _updateGroup();
     _sinceCheck += dt;
     if (_building) return;
-    if (_dirty.isNotEmpty) {
+    // Rehacer lo picado no puede dejar sin turno al suelo que falta.
+    if (_dirty.isNotEmpty && !_coarse && _sinceCheck < 0.6) {
       _rebuildDirty();
       return;
     }
-    if (_sinceCheck < 0.2) return;
+    if (_sinceCheck < 0.2 && !_coarse) return;
     _sinceCheck = 0;
     _refresh(camera);
   }
@@ -503,29 +504,81 @@ class TerrainRenderer {
     final wanted = _lod.leaves(camera, detail: detail);
     final missing = wanted.where((k) => !_cache.containsKey(k)).toList();
     if (missing.isEmpty) {
+      _coarse = false;
       _show(wanted);
       return true;
     }
-    // Los más cercanos primero.
-    missing.sort(
-      (a, b) => (a.centerDirection * config.radius)
-          .distanceTo(camera)
-          .compareTo((b.centerDirection * config.radius).distanceTo(camera)),
-    );
+    final base = _coarseUnder(wanted, camera);
+    _coarse = base != null;
+    if (missing.length > _batch &&
+        _shown.isNotEmpty &&
+        (_coarse || (_fadeIn.isEmpty && _fadeOut.isEmpty))) {
+      _show(readyCover(wanted, _shown, _cache.containsKey), keep: wanted);
+    }
+    // Los más cercanos primero; si el suelo que se pisa es el tosco de
+    // lejos, antes los que hacen falta para cambiarlo.
+    final far = {
+      for (final k in missing)
+        k: (k.centerDirection * config.radius).distanceTo(camera) +
+            (base == null || _under(k, base) ? 0 : 1e9),
+    };
+    missing.sort((a, b) => far[a]!.compareTo(far[b]!));
     _building = true;
     try {
-      final job =
-          (config: config, keys: missing.take(_batch).toList(), sinks: _sinks);
-      _jobKeys = job.keys;
-      final built = await WorkerPool.shared.run(_buildPatches, job);
-      for (var i = 0; i < job.keys.length; i++) {
-        _admit(job.keys[i], built[i]);
-      }
-      _checkSinks(job.keys, job.sinks);
+      final used = _sinks;
+      final keys = missing.take(_coarse ? _batch * 8 : _batch).toList();
+      _jobKeys = keys;
+      final jobs = _coarse ? [for (final k in keys) [k]] : [keys];
+      // Cada uno entra apenas está: en cuadros distintos, sin tirón.
+      await Future.wait([
+        for (final part in jobs)
+          WorkerPool.shared
+              .run(_buildPatches, (config: config, keys: part, sinks: used),
+                  first: _coarse)
+              .then((built) {
+            for (var i = 0; i < part.length; i++) {
+              _admit(part[i], built[i]);
+            }
+          }),
+      ]);
+      _checkSinks(keys, used);
     } finally {
       _building = false;
     }
     return false;
+  }
+
+  /// Tras un salto lejos, el suelo que se pisa es un parche tosco: su malla
+  /// puede quedar bajo el agua y parece que no hubiera suelo.
+  bool _coarse = false;
+
+  static bool _under(PatchKey k, PatchKey base) {
+    PatchKey? p = k;
+    while (p != null && p.level > base.level) {
+      p = p.parent;
+    }
+    return p == base;
+  }
+
+  /// El parche que se ve bajo [camera], si es 2 niveles o más tosco que el
+  /// que toca en [wanted].
+  PatchKey? _coarseUnder(Set<PatchKey> wanted, vm.Vector3 camera) {
+    final dir = camera.normalized();
+    PatchKey? here;
+    var best = -2.0;
+    for (final k in wanted) {
+      if (k.level < _lod.maxLevel - 1) continue;
+      final c = k.centerDirection.dot(dir);
+      if (c > best) {
+        best = c;
+        here = k;
+      }
+    }
+    if (here == null) return null;
+    for (var p = here.parent; p != null; p = p.parent) {
+      if (_shown.contains(p)) return here.level - p.level >= 2 ? p : null;
+    }
+    return null;
   }
 
   /// Hondo en la cueva (`cuevas_v2.md` §13.9): con la cáscara oscura de
@@ -546,8 +599,9 @@ class TerrainRenderer {
     }
   }
 
-  void _show(Set<PatchKey> wanted) {
-    _evict(wanted);
+  /// [keep]: los que se van a mostrar después (no se sueltan).
+  void _show(Set<PatchKey> wanted, {Set<PatchKey>? keep}) {
+    _evict(keep == null ? wanted : wanted.union(keep));
     if (setEquals(wanted, _shown)) return;
     _finishFade();
     // Si cambia algo de lo lejano, se funde suelto y después se vuelve a

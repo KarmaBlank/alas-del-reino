@@ -335,9 +335,14 @@ FrameTransients createFrameTransients(
   GpuSubmissionTracker tracker, {
   int? alignment,
   bool vertexData = false,
+  bool holdForFrame = false,
 }) => kImmediateGpuExecution
     ? ImmediatePoolTransients(tracker, vertexData: vertexData)
-    : TransientArena(tracker, alignment: alignment);
+    : TransientArena(
+        tracker,
+        alignment: alignment,
+        holdForFrame: holdForFrame,
+      );
 
 /// A completion-aware bump allocator for per-frame transient GPU data.
 ///
@@ -363,6 +368,7 @@ class TransientArena implements FrameTransients {
     this._tracker, {
     int? alignment,
     this.blockLengthInBytes = kDefaultBlockLengthInBytes,
+    this.holdForFrame = false,
   }) : _alignmentOverride = alignment {
     _tracker.addBeforeSubmitListener(_onBeforeSubmit);
   }
@@ -374,6 +380,12 @@ class TransientArena implements FrameTransients {
 
   final GpuSubmissionTracker _tracker;
   final int blockLengthInBytes;
+
+  /// Worldloom: whether a view stays valid for every submission of the frame
+  /// that emplaced it, not only the next one. Blocks are then recycled from
+  /// the last submission of that frame on.
+  final bool holdForFrame;
+  final List<_TransientBlock> _held = [];
 
   /// Emplacement alignment. When null, the GPU context's minimum uniform
   /// alignment is used (resolved lazily; the context itself initializes on
@@ -397,7 +409,7 @@ class TransientArena implements FrameTransients {
 
   /// Total pooled blocks (open + sealed). For tests.
   @visibleForTesting
-  int get blockCount => _open.length + _sealed.length;
+  int get blockCount => _open.length + _sealed.length + _held.length;
 
   /// Device buffers every [TransientArena] has created. For tests that
   /// check steady-state rendering allocates nothing.
@@ -414,6 +426,11 @@ class TransientArena implements FrameTransients {
       _seal(block, _tracker.latestSubmission);
     }
     _open.clear();
+    for (final block in _held) {
+      block.stamp = _tracker.latestSubmission;
+      _sealed.add(block);
+    }
+    _held.clear();
     _frame++;
     final completed = _tracker.completedThrough;
     _sealed.removeWhere((block) => block.retireIfIdle(completed, _frame));
@@ -566,7 +583,7 @@ class TransientArena implements FrameTransients {
     }
     block.stamp = stamp;
     block.cursor = 0;
-    _sealed.add(block);
+    (holdForFrame ? _held : _sealed).add(block);
   }
 }
 
@@ -682,4 +699,6 @@ final FrameTransients instanceTransients = createFrameTransients(
   rendererSubmissions,
   alignment: 16,
   vertexData: true,
+  // The color pass draws from what the depth prepass uploaded.
+  holdForFrame: true,
 );

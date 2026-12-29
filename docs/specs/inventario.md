@@ -84,6 +84,11 @@ de cada estación.
   Filas compactas (ícono 28, nombre en una línea) y todo por `UiScale`.
   Prueba: `test/features/inventory/crafting_layout_test.dart` (720p,
   1080p y 1440p).
+- **El panel no cambia de tamaño** al pasar por los objetos: la ficha mide
+  lo que la grilla y su texto baja a dos líneas. Antes un texto largo (un
+  arma, una armadura) ensanchaba el panel, corría la casilla de debajo del
+  mouse, la ficha cambiaba y todo parpadeaba (2026-12-29). Lo prueba el mismo
+  archivo, con todos los objetos del juego.
 - Código: `inventory/domain/recipe_search.dart` (`RecipeSearch`, Dart
   puro, usa `StorageQuery.fold`), `inventory/presentation/recipe_list.dart`
   (`RecipeSearchField`, `HintedScrollList`), `core/ui/typing_guard.dart`;

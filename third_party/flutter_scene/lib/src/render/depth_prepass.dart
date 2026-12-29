@@ -789,6 +789,37 @@ class _DepthPrepassEncoder {
           return;
         }
       }
+      final cut = item.currentCut;
+      if (depthVertex == null &&
+          cut != null &&
+          visible != null &&
+          packedWorldData != null &&
+          packedWinding != null) {
+        bindCutInstances(
+          _renderPass,
+          cut,
+          packedWorldData: packedWorldData,
+          packedWindingFlipped: packedWinding,
+          indices: visible,
+          attributeFloats: attributeFloats,
+          sourceAttributeFloats: item.instanceAttributeFloats,
+          slot: instanceSlot,
+          draw: (flipped, count) {
+            _renderPass.setWindingOrder(
+              flipped
+                  ? gpu.WindingOrder.counterClockwise
+                  : gpu.WindingOrder.clockwise,
+            );
+            drawOrRejectPipeline(
+              _renderPass,
+              geometry,
+              _boundPipeline,
+              instanceCount: count,
+            );
+          },
+        );
+        return;
+      }
       final cached = packedWorldData == null || packedWinding == null
           ? null
           : transientInstancePackingScratch.singleCachedBatch(

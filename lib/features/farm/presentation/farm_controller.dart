@@ -435,9 +435,21 @@ class FarmController {
       _anchor = null;
       return;
     }
-    final hit = _rayGround();
     final tool = _tool;
     final handId = camp.inHand?.id;
+    // Sin nada de la huerta en la mano ni una base al alcance, no hay qué
+    // apuntar: el rayo cuesta hasta 5 ms mirando a lo lejos
+    // (`rendimiento.md` §10.14).
+    if (tool == null &&
+        _anchor == null &&
+        (handId == null || !_farmHand(handId)) &&
+        build().baseAt(_pos) == null &&
+        build().baseAt(_pos + _cameraForward() * PlotRules.reach) == null) {
+      _setHint(null);
+      _view?.showCells(const [], 0);
+      return;
+    }
+    final hit = _rayGround();
     if (tool == null && handId != null && _aimHand(handId, hit)) return;
     // Un árbol plantado que aún crece, mirado con la regadera (§5.16).
     if (tool == _Tool.can && hit != null && !hit.water) {
@@ -595,6 +607,13 @@ class FarmController {
 
   /// Avisos de lo que no es de la huerta: dardo, jaula, animal cargado o
   /// comida que atrae. true si ya puso el aviso.
+  /// Lo que se apunta sin ser herramienta de la huerta ([_aimHand]).
+  static bool _farmHand(String id) =>
+      id == FarmItems.dardo ||
+      id == FarmItems.jaula ||
+      id == LiquidItems.balde ||
+      FarmAnimals.ofItem(id) != null;
+
   bool _aimHand(String id, ({vm.Vector3 at, bool water})? hit) {
     if (id == FarmItems.dardo) {
       _setHint('Clic  Lanzar dardo de sueño  ·  ${camp.inventory.count(id)}');
@@ -1565,7 +1584,7 @@ class FarmController {
     _wild?.draw(b, cam, shownOf: skin.shownOf, inputs: inputs);
     _pens?.draw(b, build(), cam, _age, shownOf: skin.shownOf, inputs: inputs);
     _drawCaught(b, cam, shownOf: skin.shownOf, inputs: inputs);
-    skin.update(dt, inputs, cam);
+    skin.update(dt, inputs, cam, game.viewCone);
     for (final d in _darts) {
       b.stick(d.position - d.direction * 0.09, d.position, 0.004, 0x8a6a44);
       b.ball(d.position - d.direction * 0.09, 0.008, 0xe9e2d0);

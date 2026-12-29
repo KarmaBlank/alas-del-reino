@@ -73,10 +73,11 @@ final class WorkerPool {
     _pump();
   }
 
-  /// Corre `fn(arg)` en un isolate del pool.
-  Future<R> run<Q, R>(FutureOr<R> Function(Q) fn, Q arg) {
+  /// Corre `fn(arg)` en un isolate del pool. [first]: pasa delante de los
+  /// que esperan (el suelo que se pisa, tras un salto lejos).
+  Future<R> run<Q, R>(FutureOr<R> Function(Q) fn, Q arg, {bool first = false}) {
     final p = _Pending(_Job<Q, R>(fn, arg));
-    _queue.add(p);
+    first ? _queue.addFirst(p) : _queue.add(p);
     unawaited(start());
     _pump();
     return p.done.future.then((v) => v as R);

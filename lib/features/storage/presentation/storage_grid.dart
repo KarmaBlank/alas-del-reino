@@ -338,7 +338,7 @@ class StorageTip extends StatelessWidget {
     final i = index;
     final s = i == null || i < 0 || i >= inv.size ? null : inv.slots[i];
     return SizedBox(
-      height: 48 * k,
+      height: 68 * k,
       child: s == null
           ? const SizedBox.shrink()
           : Column(
@@ -370,7 +370,7 @@ class StorageTip extends StatelessWidget {
                     armor: worn.armor,
                     trinket: worn.trinket,
                   ).join('  ·  '),
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: UiText.detail(k),
                 ),

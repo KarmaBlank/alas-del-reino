@@ -2157,3 +2157,181 @@ terreno abierto y `--toma-bosque` es quieta.
   cargando (679 cuadros).
 - **Falta:** la meta de 11,3 ms de día. Pesa más el dibujo (9,1 ms de
   media) que la lógica (4,8).
+
+### 10.14 Las caídas y el techo de FPS (2026-12-29)
+
+El dueño: «que las cosas no hagan que hayan caídas de FPS» y «el juego debería
+de ir a muchísimos mayores FPS». Las fases: `bosque-correr, hacha, pico,
+martillo`, release, en esta PC (Ryzen 5 5600, RTX 5070, monitores de 60 Hz).
+
+- **Umbral de tirones:** `ALAS_TIRON` (ms) dice desde cuándo se anota un cuadro
+  en `tirones.txt`; con 20 salen las caídas de 60 a 40 FPS. Se guardan en
+  memoria y se escriben al final: escribir en cada tirón creaba otro.
+- **Falsa alarma:** el cuadro de ~14 s del arranque es la prueba buscando el
+  bosque más tupido (`TomaFija._choose`). En una partida no existe.
+- **Techo real.** Con el tope de 60 Hz los FPS no dicen nada; lo dice lógica +
+  dibujo, que van uno detrás del otro en el mismo hilo:
+
+  | Alta | lógica | dibujo | suma | techo |
+  |---|---|---|---|---|
+  | caminar (noche) | 2,6 ms | 8,0 | 10,6 | ~94 FPS |
+  | correr por el bosque (noche) | 4,5 | 10,5 | 14,9 | ~67 |
+  | picar (día) | 4,3 | 10,3 | 14,6 | ~68 |
+
+  Es una cuenta: sin VSync no se midió.
+- **La granja** medía con un rayo la parcela de delante aunque no hubiera base
+  ni herramienta en la mano (hasta 5 ms). Ahora no.
+- **Limpieza de memoria:** `DartPerformanceMode.latency` no la frena (sigue a
+  ~4 por segundo, y los tiempos son iguales). Se probó y se quitó.
+- **Mallas que se mandaban enteras cada cuadro** (`subidas.txt` de la prueba:
+  cuántas veces y de quién): humo de aldeas (90), hojas al viento (128), motas
+  (28), partículas (hasta 600) y animales. En `instanced_mesh.dart` y
+  `render_scene.dart`:
+  - escribir lo mismo en una instancia ya no la marca como cambiada (las
+    apagadas se reescribían en cero);
+  - las apagadas no estiran la caja de la malla hasta el centro del planeta;
+  - la caja, los datos y el recorte por planos van en números sueltos, sin
+    matrices ni vectores de paso. `test/engine/instance_bounds_test.dart` los
+    compara con la cuenta directa.
+- **Medido (Media, release, una corrida; antes = media de tres):**
+
+  | Dibujo, media | antes | ahora |
+  |---|---|---|
+  | talar (noche) | 8,41 ms | 8,18 |
+  | picar (noche) | 9,37 | 8,97 |
+  | picar (día) | 10,11 | 9,85 |
+  | martillo (día) | 9,84 | 9,59 |
+
+  Un 3 % menos de dibujo en las cuatro. La lógica no cambia (3,8–4,6 ms,
+  dentro de lo que varía sola) y los FPS con tope siguen en 60.
+- **Conclusión:** los arreglos chicos ya rinden poco. Para pasar claramente de
+  100 FPS hay que mandar menos dibujos por cuadro (260–450 hoy) y sacar la
+  lógica del hilo que dibuja. Lo segundo es un cambio grande: spec aparte y el
+  sí del dueño.
+- **Falta:** picos al picar (`picar:trozos`, `picar:deseados`), sombras de los
+  árboles (se redibujan cada cuadro) y el reflejo del mar.
+
+### 10.15 Un cuadro sí y otro no: reflejo y sombras lejanas (2026-12-29)
+
+El dueño: «necesito que de primero ataquemos el tema del rendimiento por
+completo». En el perfil de §10.14 el reflejo del agua es el 17 % del dibujo y
+las sombras el 19 %, y las dos se rehacían enteras en cada cuadro.
+
+- **Reflejo.** La captura se hace en los cuadros pares. En los impares se usa la
+  anterior: el agua busca cada punto con la cámara de esa captura
+  (`PlanarUv`), así que el reflejo queda en su lugar aunque la vista gire.
+- **Sombras lejanas.** Las cascadas 2 y 3 guardan su mosaico completo (lo quieto
+  y lo que se mueve) y se rehacen cuadro por medio. Las dos cercanas, las que se
+  ven de cerca, siguen en todos los cuadros.
+- **Reparto.** Con reflejo: reflejo en los pares y cascadas 2 y 3 en los
+  impares. Sin reflejo: la 2 en los pares y la 3 en los impares. Así ningún
+  cuadro carga con todo.
+- **Cuándo no se espera.** Se rehace en el mismo cuadro si la vista giró más de
+  2° o se movió más de 1 u desde que se hizo, si cambió el espejo (otro lago,
+  otra altura, otro tamaño) o si se rehizo lo quieto de esa cascada.
+- **Memoria.** Dos texturas más de 2048² (32 MB de video).
+- **Comparar:** `ALAS_ALTERNAR=0` lo apaga.
+- **Lugar de las mazmorras.** Al entrar a una zona nueva se buscaba dónde cabe
+  cada templo de una sola vez (salía como `aldeas`: 10 a 39 ms, varios cuadros
+  seguidos). `DungeonField.search` lo hace en pasos, con 0,5 ms por cuadro, y da
+  el mismo lugar.
+- **Picar en un trozo nuevo.** Rehacía en ese cuadro la cuenta de todos los
+  trozos (7–8 ms). Ahora agrega solo los que faltan (`_addChunks`) y la cuenta
+  sigue en pasos. Tampoco se arma el conjunto de trozos con operaciones tras
+  cada golpe (~6 ms): se pregunta por cada uno (`DigOps.hasOps`).
+- **Animales que nadie ve.** Los huesos de los que quedan fuera de la pantalla,
+  del reflejo y sin sombra no se mueven (`ViewCone`). Su cuerpo, su cabeza y sus
+  cajas de golpe siguen igual. La compañera y la montura, siempre.
+- **Huesos.** Se multiplican directo en los datos que van a la GPU, sin una
+  matriz nueva por hueso.
+
+- **Suelo que no aparecía** (lo vio el dueño en la prueba, que salta a un
+  bosque lejano y sale corriendo). El terreno cambiaba solo cuando estaban
+  *todos* los parches que faltaban; moviéndose siempre falta alguno y se seguía
+  viendo el tosco de lejos, que queda bajo el agua. Además, rehacer lo picado
+  tenía siempre el turno. Ahora cada zona cambia cuando la suya está lista
+  (`readyCover`), y si el suelo que se pisa es 2 niveles o más tosco de lo que
+  toca, sus parches van primero, de a 16 repartidos en 4 isolates, delante de los
+  árboles y piedras que hacen cola y sin esperar los 0,2 s entre revisiones.
+
+### 10.16 La lógica en otro hilo (Aprobado por el dueño, 2026-12-29)
+
+El dueño: «tenemos que separar procesos, optimizar recursos, pero el juego se ve
+bien, y así tiene que ver si no es exigente». Todo lo de esta sección y la
+siguiente deja la imagen igual.
+
+Hoy lógica y dibujo van uno detrás del otro en el hilo de Dart que dibuja:
+~4–5 ms de lógica y ~8–10 ms de dibujo (§10.14). En otro hilo, la lógica
+correría a la vez y el cuadro costaría lo que cueste el más largo.
+
+- **El límite.** Los hilos de Dart (isolates) no comparten objetos: cada dato
+  que cruza se copia. Jugador, criaturas, picado, bases y agua se leen entre sí
+  en el mismo cuadro, así que partir todo a la vez es reescribir el juego.
+- **Lo que se puede sacar por partes**, porque casi no lee nada ajeno: el agua
+  de celdas, las cintas y la energía (una foto de números cada paso) y la
+  cabeza de los animales lejanos.
+- **Lo que gana.** Como mucho la lógica entera: de ~14 ms a ~10. El dibujo es el
+  doble de caro, así que va primero.
+- **Orden:** 1) bajar el dibujo (§10.15 y menos dibujos por cuadro); 2) agua,
+  cintas y energía a un hilo cuando una base grande lo pida, midiendo antes;
+  3) lo demás, solo si con eso no alcanza.
+
+### 10.17 Alta a 120 FPS (en curso, 2026-12-29)
+
+El dueño: «mi PC tendría que ir en alto a 120 FPS». Son 8,3 ms por cuadro en un
+Ryzen 5 5600 y una RTX 5070, corriendo por el bosque denso de día, sin tocar
+cómo se ve.
+
+**Punto de partida** (release, 1080p): lógica 4,5 ms + dibujo 9,7 ms = 14,1 ms,
+393 draws, GPU al 42 %. El límite es un solo núcleo, no la GPU. Media: 4,8 + 8,1
+con 264 draws. La diferencia es la pasada de profundidad que piden la sombra de
+contacto y el antialias de Alta (§10.10): repite lo opaco.
+
+- **Un solo recorte por vista.** Profundidad y color miran desde la misma
+  cámara, y cada una recorría todas las instancias y subía sus datos.
+  `CullViews` numera las vistas del cuadro por sus planos; si dos pasadas tienen
+  el mismo número, la segunda usa la lista de la primera (`InstanceCut`) y lo que
+  ya se subió. Los bloques de instancias duran todo el cuadro
+  (`TransientArena.holdForFrame`). Si algo se mueve en medio, se recorta de
+  nuevo. El pasto ya lo hacía con el recorte; ahora también con la subida.
+- **Secciones de cueva a la vista.** Arriba del suelo se recalculan cada 0,5 u o
+  0,07 rad en vez de 0,2 u o 0,03: lo que puede entrar por el borde en ese rato
+  sigue dentro del margen del cono. Y sin ninguna pendiente no se recorren todas
+  para buscar cuál mallar.
+- **Todas las criaturas en una malla** (`CreatureCrowd`). Cada cuerpo era un
+  dibujo por pasada (39 en color, 39 en profundidad y 39 en sombra en el bosque),
+  con un nodo por hueso y su textura de huesos. Ahora los vértices van seguidos
+  en un buffer y los huesos en una sola tabla: un dibujo por pasada. Los mismos
+  vértices, los mismos huesos y el mismo material: la imagen no cambia.
+  - Cada una toma un tramo de vértices, índices y huesos (`SpanAllocator`) y lo
+    devuelve al irse o tras 240 cuadros escondida. Un índice libre apunta al
+    vértice 0: no dibuja.
+  - La que no se ve tiene sus huesos en cero. La sombra usa otra tabla, con solo
+    las que la dan.
+  - Lo que brilla y la que tiene un tinte propio (el destello de un golpe, el
+    relleno del agua) se dibujan aparte mientras dura.
+  - Las luces locales se reparten por dibujo: la manada recibe las de todas. No
+    se pierde ninguna: el juego enciende a lo sumo 12 (`LocalLightPicker`) y el
+    motor admite 16 por malla; lejos de su alcance cada una vale 0.
+- **Una sola búsqueda por cámara.** Profundidad, color y las dos que solo miran
+  qué materiales hay recorrían el árbol de lo visible cada una. La primera guarda
+  la lista en su `CullViews`; si el árbol cambia, no vale.
+- **Recorte de cuevas al llegar trozos.** Corriendo llega uno casi en cada cuadro
+  y se volvían a mirar todos. Arriba del suelo, a lo sumo cada 0,15 s: lo nuevo
+  nace a la vista, así que esperar no esconde nada.
+- **Santuario:** los pilares comparten geometría y el motor los junta.
+- **Preparar los nodos:** los hijos que no cambiaron se saltan sin llamarlos.
+- **Comparar:** `ALAS_COMPARTIR=0` deja cada pasada por su cuenta;
+  `ALAS_MANADA=0`, cada criatura en su dibujo.
+
+**Medido** (release, 30 s por tanda, dos de cada una, intercaladas): compartir el
+recorte bajó el dibujo de 9,74 a 9,09 ms (−7 %). La manada, de 8,94 a 8,33 ms
+(−7 %) y de 376 a 299 draws; la lógica no cambió fuera del ruido (4,73 y
+4,92 ms). Mismas fotos con y sin manada, de día y de noche: iguales, con su
+sombra. Con recorte y búsqueda compartidos, contra cada pasada por su cuenta: de
+9,15 a 8,16 ms (−11 %). Lógica, 4,63 ms.
+
+**Total ≈ 12,8 ms** (14,1 al empezar): ~78 cuadros por segundo de un solo núcleo.
+Fotos con todos los ahorros y sin ninguno, de día y de noche con 12 luces de
+fogata (`ALAS_FOTO_FUEGOS=1`): iguales.
+Faltan ~4,5 ms para los 8,3.

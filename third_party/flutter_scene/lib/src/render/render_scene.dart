@@ -270,7 +270,55 @@ class RenderItem implements DrawOwner {
   /// Indices accepted by the current view, or null when every instance passes.
   List<int>? visibleInstanceIndices;
 
-  final List<int> _visibleInstanceScratch = [];
+  final List<int> _loose = [];
+  late List<int> _visibleInstanceScratch = _loose;
+
+  // Worldloom: the last two cuts of this frame. The depth prepass and the
+  // color pass look from the same camera and asked for the same one twice.
+  int _dataVersion = 0;
+  int _nextCut = 0;
+  InstanceCut? _cutA, _cutB;
+
+  /// The cut [visibleInstanceIndices] came from, or null when it was not
+  /// computed instance by instance.
+  @internal
+  InstanceCut? currentCut;
+
+  // Loads the cut of [view] if this frame already made it.
+  bool _reuseCut(int view) {
+    for (final c in [_cutA, _cutB]) {
+      if (c == null || c.view != view || c.version != _dataVersion) continue;
+      currentCut = c;
+      _visibleInstanceScratch = c.indices;
+      visibleInstanceIndices = c.all ? null : c.indices;
+      return true;
+    }
+    return false;
+  }
+
+  List<int> _startCut(int view) {
+    final InstanceCut c;
+    if (_nextCut == 0) {
+      c = _cutA ??= InstanceCut();
+      _nextCut = 1;
+    } else {
+      c = _cutB ??= InstanceCut();
+      _nextCut = 0;
+    }
+    currentCut = c
+      ..view = view
+      ..version = _dataVersion
+      ..uploaded = -1;
+    return _visibleInstanceScratch = c.indices..clear();
+  }
+
+  // Closes the cut and publishes it.
+  bool _endCut(int total) {
+    final c = currentCut!;
+    c.all = c.indices.length == total;
+    visibleInstanceIndices = c.all ? null : c.indices;
+    return c.indices.isNotEmpty;
+  }
 
   /// Packed world-space instance AABBs, six floats per instance.
   Float32List? _instanceWorldBounds;
@@ -293,6 +341,7 @@ class RenderItem implements DrawOwner {
   void refreshInstanceData() {
     _depthFitInstanceBounds = null;
     _hiddenVersion = -1;
+    _dataVersion++;
     final instances = instanceTransforms;
     final bounds = geometry.localBounds;
     final colors = instanceColors;
@@ -322,26 +371,51 @@ class RenderItem implements DrawOwner {
         ? instanceWorldWindingFlipped!
         : Uint8List(instances.length);
     final retainedWinding = instanceWindingFlipped;
+    // Worldloom: most layers hang from a node that never moved, and the boxes
+    // and records are written in plain numbers.
+    final placed = !worldTransform.isIdentity();
+    var cx = 0.0, cy = 0.0, cz = 0.0, hx = 0.0, hy = 0.0, hz = 0.0;
+    if (packedBounds != null) {
+      final lo = bounds!.min, hi = bounds.max;
+      cx = (lo.x + hi.x) * 0.5;
+      cy = (lo.y + hi.y) * 0.5;
+      cz = (lo.z + hi.z) * 0.5;
+      hx = hi.x - cx;
+      hy = hi.y - cy;
+      hz = hi.z - cz;
+    }
     for (var i = 0; i < instances.length; i++) {
-      _instanceWorldScratch
-        ..setFrom(worldTransform)
-        ..multiply(instances[i]);
+      if (placed) {
+        _instanceWorldScratch
+          ..setFrom(worldTransform)
+          ..multiply(instances[i]);
+      }
+      final m = placed ? _instanceWorldScratch.storage : instances[i].storage;
       if (packedBounds != null) {
-        _instanceAabbScratch
-          ..copyFrom(bounds!)
-          ..transform(_instanceWorldScratch);
+        final x = m[0] * cx + m[4] * cy + m[8] * cz + m[12];
+        final y = m[1] * cx + m[5] * cy + m[9] * cz + m[13];
+        final z = m[2] * cx + m[6] * cy + m[10] * cz + m[14];
+        final ex = m[0].abs() * hx + m[4].abs() * hy + m[8].abs() * hz;
+        final ey = m[1].abs() * hx + m[5].abs() * hy + m[9].abs() * hz;
+        final ez = m[2].abs() * hx + m[6].abs() * hy + m[10].abs() * hz;
         final offset = i * 6;
-        packedBounds[offset] = _instanceAabbScratch.min.x;
-        packedBounds[offset + 1] = _instanceAabbScratch.min.y;
-        packedBounds[offset + 2] = _instanceAabbScratch.min.z;
-        packedBounds[offset + 3] = _instanceAabbScratch.max.x;
-        packedBounds[offset + 4] = _instanceAabbScratch.max.y;
-        packedBounds[offset + 5] = _instanceAabbScratch.max.z;
+        packedBounds[offset] = x - ex;
+        packedBounds[offset + 1] = y - ey;
+        packedBounds[offset + 2] = z - ez;
+        packedBounds[offset + 3] = x + ex;
+        packedBounds[offset + 4] = y + ey;
+        packedBounds[offset + 5] = z + ez;
       }
       if (packedData != null) {
         final offset = i * recordFloats;
-        packedData.setAll(offset, _instanceWorldScratch.storage);
-        packedData.setAll(offset + 16, colors![i].storage);
+        for (var k = 0; k < 16; k++) {
+          packedData[offset + k] = m[k];
+        }
+        final color = colors![i].storage;
+        packedData[offset + 16] = color[0];
+        packedData[offset + 17] = color[1];
+        packedData[offset + 18] = color[2];
+        packedData[offset + 19] = color[3];
         if (attributeFloats > 0) {
           packedData.setRange(
             offset + 20,
@@ -371,6 +445,7 @@ class RenderItem implements DrawOwner {
         instances == null ||
         bounds == null) {
       visibleInstanceIndices = null;
+      currentCut = null;
       return true;
     }
     if (range != null) {
@@ -394,6 +469,7 @@ class RenderItem implements DrawOwner {
       }
       if (insideAdditionalPlanes) {
         visibleInstanceIndices = null;
+        currentCut = null;
         return true;
       }
     }
@@ -403,30 +479,17 @@ class RenderItem implements DrawOwner {
     }
     final instanceWorldBounds = _instanceWorldBounds!;
 
-    final visible = _visibleInstanceScratch..clear();
+    final view = CullViews.of(frustum, additionalPlanes);
+    if (_reuseCut(view.id)) return currentCut!.indices.isNotEmpty;
+    final planes = view.planes;
+    final planeFloats = planes.length;
+    final visible = _startCut(view.id);
     for (var i = 0; i < instances.length; i++) {
-      final offset = i * 6;
-      if (_outsidePlane(instanceWorldBounds, offset, frustum.plane0) ||
-          _outsidePlane(instanceWorldBounds, offset, frustum.plane1) ||
-          _outsidePlane(instanceWorldBounds, offset, frustum.plane2) ||
-          _outsidePlane(instanceWorldBounds, offset, frustum.plane3) ||
-          _outsidePlane(instanceWorldBounds, offset, frustum.plane4) ||
-          _outsidePlane(instanceWorldBounds, offset, frustum.plane5)) {
-        continue;
+      if (!_outsideAny(instanceWorldBounds, i * 6, planes, planeFloats)) {
+        visible.add(i);
       }
-      var outside = false;
-      for (final plane in additionalPlanes) {
-        if (_outsidePlane(instanceWorldBounds, offset, plane)) {
-          outside = true;
-          break;
-        }
-      }
-      if (!outside) visible.add(i);
     }
-    visibleInstanceIndices = visible.length == instances.length
-        ? null
-        : visible;
-    return visible.isNotEmpty;
+    return _endCut(instances.length);
   }
 
   // Worldloom: [cullVisibleInstances] for a mesh with an [InstanceRange]:
@@ -441,12 +504,16 @@ class RenderItem implements DrawOwner {
         (cullInstances && _instanceWorldBounds?.length != instances.length * 6)) {
       refreshInstanceData();
     }
+    final view = CullViews.of(frustum, additionalPlanes);
+    if (_reuseCut(view.id)) return currentCut!.indices.isNotEmpty;
     final data = instanceWorldData;
     final boxes = cullInstances ? _instanceWorldBounds : null;
     final stride = data == null ? 0 : data.length ~/ instances.length;
     final ex = range.eye.x, ey = range.eye.y, ez = range.eye.z;
     final min2 = range.min * range.min, max2 = range.max * range.max;
-    final visible = _visibleInstanceScratch..clear();
+    final planes = view.planes;
+    final planeFloats = planes.length;
+    final visible = _startCut(view.id);
     for (var i = 0; i < instances.length; i++) {
       if (data != null) {
         final o = i * stride;
@@ -455,31 +522,12 @@ class RenderItem implements DrawOwner {
         final d2 = x * x + y * y + z * z;
         if (d2 < min2 || d2 > max2) continue;
       }
-      if (boxes != null) {
-        final offset = i * 6;
-        if (_outsidePlane(boxes, offset, frustum.plane0) ||
-            _outsidePlane(boxes, offset, frustum.plane1) ||
-            _outsidePlane(boxes, offset, frustum.plane2) ||
-            _outsidePlane(boxes, offset, frustum.plane3) ||
-            _outsidePlane(boxes, offset, frustum.plane4) ||
-            _outsidePlane(boxes, offset, frustum.plane5)) {
-          continue;
-        }
-        var outside = false;
-        for (final plane in additionalPlanes) {
-          if (_outsidePlane(boxes, offset, plane)) {
-            outside = true;
-            break;
-          }
-        }
-        if (outside) continue;
+      if (boxes != null && _outsideAny(boxes, i * 6, planes, planeFloats)) {
+        continue;
       }
       visible.add(i);
     }
-    visibleInstanceIndices = visible.length == instances.length
-        ? null
-        : visible;
-    return visible.isNotEmpty;
+    return _endCut(instances.length);
   }
 
   // Worldloom: what [Occlusion] last answered, and for which version. One
@@ -537,6 +585,8 @@ class RenderItem implements DrawOwner {
     final bits = _hiddenInstances;
     if (bits == null) return true;
     final from = visibleInstanceIndices;
+    // Without a cut of its own, never over one another pass may reuse.
+    if (currentCut == null) _visibleInstanceScratch = _loose;
     final kept = _visibleInstanceScratch;
     if (from == null) {
       kept.clear();
@@ -592,17 +642,12 @@ class RenderItem implements DrawOwner {
       return whole;
     }
     final packed = _packedInstanceBounds(instances, localBounds);
+    final planeFloats = _loadPlanes(frustum, const []);
+    final planes = _cullPlanes;
     var nearest = double.infinity;
     for (var i = 0; i < instances.length; i++) {
       final offset = i * 6;
-      if (_outsidePlane(packed, offset, frustum.plane0) ||
-          _outsidePlane(packed, offset, frustum.plane1) ||
-          _outsidePlane(packed, offset, frustum.plane2) ||
-          _outsidePlane(packed, offset, frustum.plane3) ||
-          _outsidePlane(packed, offset, frustum.plane4) ||
-          _outsidePlane(packed, offset, frustum.plane5)) {
-        continue;
-      }
+      if (_outsideAny(packed, offset, planes, planeFloats)) continue;
       final bound = aabbDepthLowerBound(
         packed[offset],
         packed[offset + 1],
@@ -703,12 +748,48 @@ class RenderItem implements DrawOwner {
     return nearest.isFinite ? nearest : null;
   }
 
-  static bool _outsidePlane(Float32List bounds, int offset, Plane plane) {
-    final normal = plane.normal;
-    final x = bounds[offset + (normal.x < 0 ? 0 : 3)];
-    final y = bounds[offset + (normal.y < 0 ? 1 : 4)];
-    final z = bounds[offset + (normal.z < 0 ? 2 : 5)];
-    return normal.x * x + normal.y * y + normal.z * z + plane.constant < 0;
+  // Worldloom: the planes of one cull as plain numbers (normal, constant), so
+  // the loop over thousands of instances touches no vector object.
+  static Float64List _cullPlanes = Float64List(64);
+
+  // Fills [_cullPlanes] and returns how many numbers it holds.
+  static int _loadPlanes(Frustum frustum, List<Plane> additionalPlanes) {
+    final n = 24 + additionalPlanes.length * 4;
+    if (_cullPlanes.length < n) _cullPlanes = Float64List(n);
+    final out = _cullPlanes;
+    void put(int at, Plane plane) {
+      final normal = plane.normal;
+      out[at] = normal.x;
+      out[at + 1] = normal.y;
+      out[at + 2] = normal.z;
+      out[at + 3] = plane.constant;
+    }
+
+    put(0, frustum.plane0);
+    put(4, frustum.plane1);
+    put(8, frustum.plane2);
+    put(12, frustum.plane3);
+    put(16, frustum.plane4);
+    put(20, frustum.plane5);
+    for (var i = 0; i < additionalPlanes.length; i++) {
+      put(24 + i * 4, additionalPlanes[i]);
+    }
+    return n;
+  }
+
+  // Whether the box at [o] is wholly behind one of the planes.
+  static bool _outsideAny(Float32List b, int o, Float64List planes, int n) {
+    for (var k = 0; k < n; k += 4) {
+      final x = planes[k], y = planes[k + 1], z = planes[k + 2];
+      if (x * b[x < 0 ? o : o + 3] +
+              y * b[y < 0 ? o + 1 : o + 4] +
+              z * b[z < 0 ? o + 2 : o + 5] +
+              planes[k + 3] <
+          0) {
+        return true;
+      }
+    }
+    return false;
   }
 
   static bool _insidePlane(Aabb3 bounds, Plane plane) {
@@ -1062,6 +1143,9 @@ class RenderScene {
   Camera? get listenerCamera => primaryCamera ?? _lastViewCamera;
 
   Bvh _bvh = Bvh.build([]);
+
+  // Worldloom: changes with the tree, so a list of an older one is not used.
+  int _bvhVersion = 0;
   int _structureRevision = 0;
   int _staticShadowRevision = 0;
 
@@ -1146,7 +1230,9 @@ class RenderScene {
         }
       }
       _bvh = Bvh.build(bounded);
+      _bvhVersion++;
     } else if (_boundsDirty) {
+      _bvhVersion++;
       _boundsDirty = false;
       _bvh.refit(_moved);
     }
@@ -1166,11 +1252,30 @@ class RenderScene {
     void Function(RenderItem) visit, {
     List<Plane> additionalPlanes = const [],
   }) {
-    final visited = _bvh.query(
-      frustum,
-      visit,
-      additionalPlanes: additionalPlanes,
-    );
+    // Worldloom: the prepass, the color pass and the ones that only look for
+    // a kind of material share a camera, so the first one's search serves all.
+    int visited;
+    if (CullViews.share) {
+      final view = CullViews.of(frustum, additionalPlanes);
+      if (!identical(view.scene, this) || view.version != _bvhVersion) {
+        view.seen.clear();
+        _bvh.query(frustum, view.seen.add, additionalPlanes: additionalPlanes);
+        view
+          ..scene = this
+          ..version = _bvhVersion;
+      }
+      final seen = view.seen;
+      visited = seen.length;
+      for (var i = 0; i < visited; i++) {
+        visit(seen[i]);
+      }
+    } else {
+      visited = _bvh.query(
+        frustum,
+        visit,
+        additionalPlanes: additionalPlanes,
+      );
+    }
     for (final item in _alwaysVisible) {
       visit(item);
     }
@@ -1321,4 +1426,90 @@ extension on Aabb3 {
         forward.z,
         cosHalfAngle,
       );
+}
+
+/// Worldloom: the views culled this frame, numbered. Two passes that look
+/// from the same place get the same number, so what one cut the other reuses.
+@internal
+class CullViews {
+  CullViews._(this.id, this.planes);
+
+  /// Never repeated, so a cut of an older frame matches no view.
+  final int id;
+
+  /// Normal and constant of each plane, in a row.
+  final Float64List planes;
+
+  /// What the tree of [scene] at [version] holds inside [planes].
+  final List<RenderItem> seen = [];
+  RenderScene? scene;
+  int version = -1;
+
+  /// The frame uploads belong to; none is valid in the next.
+  static int frame = 0;
+  static int _lastId = 0;
+  static final List<CullViews> _views = [];
+  static Frustum? _frustum;
+  static List<Plane>? _extra;
+  static CullViews? _current;
+
+  /// Forgets the views: the camera, the draw distances and what is hidden
+  /// may change from here on.
+  static void beginFrame() {
+    frame++;
+    _views.clear();
+    _frustum = null;
+    _extra = null;
+    _current = null;
+  }
+
+  /// For comparing: every pass cuts for itself.
+  static bool share = true;
+
+  static CullViews of(Frustum frustum, List<Plane> extra) {
+    if (identical(frustum, _frustum) && identical(extra, _extra)) {
+      return _current!;
+    }
+    final n = RenderItem._loadPlanes(frustum, extra);
+    final loaded = RenderItem._cullPlanes;
+    _frustum = frustum;
+    _extra = extra;
+    if (share) {
+      for (final v in _views) {
+        if (v.planes.length != n) continue;
+        var same = true;
+        for (var i = 0; same && i < n; i++) {
+          same = v.planes[i] == loaded[i];
+        }
+        if (same) return _current = v;
+      }
+    }
+    final v = CullViews._(++_lastId, Float64List(n)..setRange(0, n, loaded));
+    _views.add(v);
+    return _current = v;
+  }
+}
+
+/// Worldloom: which instances of an item one view sees, and the device copy
+/// of their records if a pass of this frame already uploaded it.
+@internal
+class InstanceCut {
+  int view = -1;
+  int version = -1;
+  bool all = false;
+  final List<int> indices = [];
+
+  /// How many instances [ccw] and [cw] hold together, or -1 with no upload.
+  int uploaded = -1;
+  int uploadedFrame = -1;
+  int recordFloats = 0;
+  int ccwCount = 0, cwCount = 0;
+  gpu.BufferView? ccw, cw;
+
+  /// Whether the upload serves a draw of [count] records of [floats].
+  bool serves(int count, int floats) =>
+      uploaded == count &&
+      recordFloats == floats &&
+      uploadedFrame == CullViews.frame &&
+      CullViews.share;
 }

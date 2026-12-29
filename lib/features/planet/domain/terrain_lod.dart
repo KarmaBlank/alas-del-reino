@@ -43,6 +43,9 @@ class PatchKey {
   double get u0 => -1 + x * size;
   double get v0 => -1 + y * size;
 
+  PatchKey? get parent =>
+      level == 0 ? null : PatchKey(face, level - 1, x >> 1, y >> 1);
+
   List<PatchKey> get children => [
     for (var j = 0; j < 2; j++)
       for (var i = 0; i < 2; i++)
@@ -74,6 +77,57 @@ class PatchKey {
 
   @override
   String toString() => 'PatchKey($face, L$level, $x, $y)';
+}
+
+/// Lo que ya se puede mostrar de [wanted] sin esperar a que estén todos
+/// (`rendimiento.md` §10.15): cada zona cambia cuando sus parches están
+/// [ready]; las demás siguen con lo de ahora ([shown]). Cubre siempre todo,
+/// sin huecos ni parches encimados, si [shown] también lo hace.
+Set<PatchKey> readyCover(
+  Set<PatchKey> wanted,
+  Set<PatchKey> shown,
+  bool Function(PatchKey) ready,
+) {
+  Set<PatchKey> above(Set<PatchKey> leaves) {
+    final out = <PatchKey>{};
+    for (final k in leaves) {
+      for (var p = k.parent; p != null && out.add(p); p = p.parent) {}
+    }
+    return out;
+  }
+
+  final split = above(shown);
+  void keep(PatchKey k, List<PatchKey> out) {
+    if (shown.contains(k)) {
+      out.add(k);
+    } else {
+      for (final c in k.children) {
+        keep(c, out);
+      }
+    }
+  }
+
+  List<PatchKey>? visit(PatchKey k) {
+    if (wanted.contains(k)) {
+      if (ready(k)) return [k];
+      if (!shown.contains(k) && !split.contains(k)) return null;
+      final out = <PatchKey>[];
+      keep(k, out);
+      return out;
+    }
+    final out = <PatchKey>[];
+    for (final c in k.children) {
+      final part = visit(c);
+      if (part == null) return shown.contains(k) ? [k] : null;
+      out.addAll(part);
+    }
+    return out;
+  }
+
+  return {
+    for (var face = 0; face < cubeFaces.length; face++)
+      ...?visit(PatchKey(face, 0, 0, 0)),
+  };
 }
 
 /// Decide qué parches mostrar: finos cerca de la cámara, toscos lejos.

@@ -147,13 +147,36 @@ base class Skin {
       // The shader applies this matrix directly, so the mesh node's own
       // transform must not be applied again -- SkinnedGeometry.bind
       // passes an identity model transform.
-      final Matrix4 matrix =
-          joint.globalTransform * inverseBindMatrices[jointIndex];
-      final floatOffset = jointIndex * 16;
-      jointMatrixFloats.setRange(floatOffset, floatOffset + 16, matrix.storage);
+      _multiplyInto(
+        jointMatrixFloats,
+        jointIndex * 16,
+        joint.globalTransform.storage,
+        inverseBindMatrices[jointIndex].storage,
+      );
     }
     _uploadPending = true;
     return texture;
+  }
+
+  // out[at..at+16] = a * b, column-major, without a matrix per joint
+  // (Worldloom: dozens of creatures with dozens of joints each frame).
+  static void _multiplyInto(
+    Float32List out,
+    int at,
+    Float32List a,
+    Float32List b,
+  ) {
+    final a0 = a[0], a1 = a[1], a2 = a[2], a3 = a[3];
+    final a4 = a[4], a5 = a[5], a6 = a[6], a7 = a[7];
+    final a8 = a[8], a9 = a[9], a10 = a[10], a11 = a[11];
+    final a12 = a[12], a13 = a[13], a14 = a[14], a15 = a[15];
+    for (var c = 0; c < 16; c += 4) {
+      final x = b[c], y = b[c + 1], z = b[c + 2], w = b[c + 3];
+      out[at + c] = a0 * x + a4 * y + a8 * z + a12 * w;
+      out[at + c + 1] = a1 * x + a5 * y + a9 * z + a13 * w;
+      out[at + c + 2] = a2 * x + a6 * y + a10 * z + a14 * w;
+      out[at + c + 3] = a3 * x + a7 * y + a11 * z + a15 * w;
+    }
   }
 
   /// Uploads the matrices the last [getJointsTexture] computed, if they are
