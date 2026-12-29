@@ -18,6 +18,7 @@ import '../../building/domain/pieces.dart';
 import '../../building/presentation/building_controller.dart';
 import '../../camp/presentation/camp_controller.dart';
 import '../../digging/domain/dig_materials.dart';
+import '../../digging/presentation/dig_controller.dart';
 import '../../flight/domain/flight_input.dart';
 import '../../flight/domain/flight_state.dart';
 import '../../flight/presentation/follow_camera.dart';
@@ -28,6 +29,7 @@ import '../../inventory/domain/inventory.dart';
 import '../../inventory/domain/item_catalog.dart';
 import 'branch_cost.dart';
 import 'node_census.dart';
+import 'toma_fija.dart';
 import 'world_game.dart';
 
 /// `--prueba-rendimiento <carpeta> [--minutos N]` (`rendimiento.md` §9.3):
@@ -51,12 +53,21 @@ abstract final class PerfProbe {
   static const maxGrowthMb = 150;
 
   /// Segundos de cada fase.
-  static const phaseSec = 40.0;
+  static final phaseSec =
+      double.tryParse(Platform.environment['ALAS_FASE_S'] ?? '') ?? 40.0;
+
+  /// Lo que se acomoda al empezar y no cuenta (s).
+  static final _warm = Platform.environment['ALAS_FASE_S'] == null ? 60 : phaseSec;
+
+  /// Cada parte de la lógica y del render por fase: suma, peor y cuántas.
+  static final Map<String, Map<String, List<double>>> _phaseLaps = {};
 
   static final _phases = [
-    // `ALAS_FASE=caminar`: solo esa, para un A/B corto.
+    // `ALAS_FASE=caminar`: solo esa (o varias con comas), para un A/B
+    // corto. `bosque-quieto`, `bosque-caminar` y `bosque-correr` empiezan
+    // cada vez en el bosque más tupido (`rendimiento.md` §10.13).
     if (Platform.environment['ALAS_FASE'] case final only?)
-      only
+      ...only.split(',')
     else ...['quieto', 'caminar', 'hacha', 'pico', 'martillo'],
   ];
 
@@ -68,13 +79,20 @@ abstract final class PerfProbe {
   /// Tick, render y dibujos de un cuadro, a la fase en curso. Los primeros
   /// 5 s de cada fase no cuentan (el cambio de herramienta y de sitio).
   static void _phaseSample(Map<String, double> l, double dt, double hour) {
-    if (_t < 60 || _t % phaseSec < 5) return;
+    if (_t < _warm || _t % phaseSec < 5) return;
     final t = l['tick'], r = l['render'];
     if (t == null || r == null) return;
     final night = hour < 6 || hour > 19;
     final v = _phaseMs[
             '${night ? 'noche' : 'día'} ${_phases[_phase % _phases.length]}'] ??=
         [[], [], [], []];
+    final laps = _phaseLaps[_phases[_phase % _phases.length]] ??= {};
+    l.forEach((k, x) {
+      final s = laps[k] ??= [0, 0, 0];
+      s[0] += x;
+      s[1] = math.max(s[1], x);
+      s[2]++;
+    });
     v[0].add(t);
     v[1].add(r);
     v[2].add(l['#draws'] ?? 0);
@@ -102,6 +120,20 @@ abstract final class PerfProbe {
           x.toStringAsFixed(2),
       ].join(';'));
     }
+    final parts = StringBuffer('fase;parte;media;peor\n');
+    for (final e in _phaseLaps.entries) {
+      final rows = e.value.entries.toList()
+        ..sort((a, b) => b.value[0].compareTo(a.value[0]));
+      for (final r in rows) {
+        parts.writeln('${e.key};${r.key};'
+            '${(r.value[0] / r.value[2]).toStringAsFixed(3)};'
+            '${r.value[1].toStringAsFixed(2)}');
+      }
+    }
+    File('$dir${_sep}secciones.txt').writeAsStringSync(
+        [for (final e in DigController.tally.entries) '${e.key}: ${e.value}']
+            .join('\n'));
+    File('$dir${_sep}partes.csv').writeAsStringSync('$parts');
     File('$dir${_sep}fases.csv').writeAsStringSync('$out');
   }
 
@@ -340,7 +372,11 @@ abstract final class PerfProbe {
     MemLog.size('colaTrozosPeorMs', () => WorkerPool.shared.maxWaitMs);
     MemLog.size('colaLenta250', () => WorkerPool.heavy.waitsOver250);
     MemLog.size('colaLentaPeorMs', () => WorkerPool.heavy.maxWaitMs);
-    unawaited(StallWatch.start('$dir${_sep}parado.txt'));
+    // Recorre todos los hilos de Windows 20 veces por segundo: gasta casi
+    // un núcleo, así que solo se prende a pedido (`rendimiento.md` §10.13).
+    if (Platform.environment['ALAS_VIGIA'] == '1') {
+      unawaited(StallWatch.start('$dir${_sep}parado.txt'));
+    }
     final gcFile = File('$dir${_sep}gc.txt');
     var gcLast = -1.0;
     var gcBatch = 0;
@@ -519,6 +555,7 @@ abstract final class PerfProbe {
     if (phase != _phase) {
       _phase = phase;
       final name = _phases[phase % _phases.length];
+      if (name.startsWith('bosque-')) TomaFija.stand(game);
       // Cada vuelta entera, 3 h más: pasa por el día y la noche.
       if (phase > 0 && phase % _phases.length == 0) game.advanceHours(3);
       final tool = switch (name) {
@@ -591,7 +628,10 @@ abstract final class PerfProbe {
       }
     }
     return switch (name) {
-      'quieto' || 'hacha' => const FlightInput(),
+      'quieto' || 'hacha' || 'bosque-quieto' => const FlightInput(),
+      // En círculo, para no salirse del bosque.
+      'bosque-caminar' => const FlightInput(turn: 0.25, pitch: 1),
+      'bosque-correr' => const FlightInput(turn: 0.25, pitch: 1, boost: true),
       'caminar' => const FlightInput(turn: 0.25, pitch: 1),
       // Con herramienta: paso lento y giro suave, para dar con árboles,
       // roca y suelo distintos.

@@ -124,14 +124,68 @@ void main() {
       );
     });
 
-    test('un salto en el llano no duele', () {
-      final m = FallMeter();
-      final heights = [0.0, 0.1, 0.18, 0.22, 0.2, 0.12, 0.02];
-      for (final h in heights) {
-        m.step(radius: 100 + h, falling: true, landed: false);
+    // Con el salto de verdad: antes la prueba usaba uno inventado de 2 m
+    // y no vio que el del juego sube 6 (2026-12-28).
+    test('un salto de verdad no duele, a cualquier rapidez de cuadro', () {
+      for (final hz in [30.0, 60.0, 120.0]) {
+        final j = _jump(hz: hz);
+        expect(j.rise * HealthTuning.metersPerUnit, greaterThan(3.5),
+            reason: 'si el salto fuera chico, esto no prueba nada');
+        expect(Health.fallDamage(j.drop), 0);
       }
-      final d = m.step(radius: 100, falling: false, landed: true);
-      expect(Health.fallDamage(d), 0);
+    });
+
+    test('saltar desde un acantilado duele lo que mide, no el salto', () {
+      final j = _jump(cliff: 30 / HealthTuning.metersPerUnit);
+      expect(Health.fallDamage(j.drop), closeTo(30, 1.5));
+    });
+
+    test('una subida ajena al salto sí cuenta desde lo más alto', () {
+      final m = FallMeter();
+      for (final h in [0.0, 3.0, 6.0]) {
+        m.step(radius: 100 + h, falling: true, landed: false, jumped: true);
+      }
+      expect(m.step(radius: 100, falling: false, landed: true),
+          closeTo(6 - FallMeter.jumpMost, 1e-9));
     });
   });
+}
+
+/// Salta con la física del juego en el llano; [cliff]: el suelo se va
+/// esas u hacia abajo al despegar. Lo que contó y lo que subió (u).
+({double drop, double rise}) _jump({double hz = 120, double cliff = 0}) {
+  final world = _Ledge();
+  final physics = FlightPhysics(
+      world: world, tuning: FlightTuning.traveler, canFly: false);
+  final s = FlightState(
+    position: Vector3(0, _r + FlightTuning.traveler.groundOffset, 0),
+    forward: Vector3(1, 0, 0),
+    mode: MotionMode.grounded,
+  );
+  final meter = FallMeter();
+  final from = s.position.length;
+  var drop = 0.0, high = from;
+  for (var i = 0; i < 10 * hz; i++) {
+    physics.step(s, FlightInput(action: i > 2 && i < 6), 1 / hz);
+    if (s.isFalling) world.down = cliff;
+    high = high > s.position.length ? high : s.position.length;
+    final d = meter.step(
+      radius: s.position.length,
+      falling: s.isFalling,
+      landed: s.impact > 0,
+      jumped: s.hop,
+    );
+    if (d > 0) drop = d;
+    if (s.impact > 0) break;
+    s.impact = 0;
+  }
+  return (drop: drop, rise: high - from);
+}
+
+class _Ledge extends _Plain {
+  double down = 0;
+  @override
+  double surfaceRadius(Vector3 d) => _r - down;
+  @override
+  double floorRadius(Vector3 d) => _r - down;
 }

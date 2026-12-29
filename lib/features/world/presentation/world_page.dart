@@ -120,6 +120,7 @@ import '../../audio/presentation/game_sounds.dart';
 import '../../audio/presentation/music_controller.dart';
 import '../../building/domain/build_state.dart';
 import '../../creatures/domain/gear.dart' show GearBody, GearItems;
+import '../../building/presentation/postes_photo.dart';
 import '../../building/presentation/building_controller.dart';
 import '../../building/presentation/build_catalog.dart';
 import '../../building/presentation/building_ui.dart';
@@ -716,6 +717,7 @@ class _WorldPageState extends State<WorldPage> {
       TemploPhoto.dir != null ||
       GolpePhoto.dir != null ||
       BalsaPhoto.dir != null ||
+      PostesPhoto.dir != null ||
       DomaGanadaPhoto.dir != null ||
       BirdPhoto.dir != null ||
       TensionPhoto.dir != null ||

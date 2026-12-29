@@ -270,7 +270,9 @@ class BuildAuthority {
     // Apoyo (`construccion_v3.md` §4). Deshacer no lo mira: vuelve a
     // dejar lo que había.
     if (undo == null &&
-        state.supportProblem(base, type, x, z, yaw, h, free: free) != null) {
+        state.supportProblem(base, type, x, z, yaw, h,
+                free: free, mask: _maskOf(req)) !=
+            null) {
       return;
     }
     if (!_paid(def, req, base)) return;
@@ -409,6 +411,16 @@ class BuildAuthority {
     }
   }
 
+  /// La máscara de lo que se pide construir: la pendiente de un andamio
+  /// lleva la suya (§5 v3).
+  int _maskOf(Map<String, Object?> req) {
+    final ref = req['a'];
+    final m = ref is List && ref.length == 2
+        ? state.scaffolds[_int(ref[0])]?.masks[_int(ref[1])] ?? 0
+        : _int(req['m'] ?? 0);
+    return PieceMasks.valid(req['o'] as String? ?? '', m) ? m : 0;
+  }
+
   void _emitBuilt(Map<String, Object?> req, String who,
       void Function(Map<String, Object?>) emit,
       {required int? undo,
@@ -424,11 +436,7 @@ class BuildAuthority {
     final stack = Pieces.of(req['o'] as String? ?? '')?.use == PieceUse.chest
         ? state.chestStackAt(base, x, z)
         : null;
-    // La pendiente de un andamio lleva sus huecos (§5 v3).
-    final ref = req['a'];
-    final mask = ref is List && ref.length == 2
-        ? state.scaffolds[_int(ref[0])]?.masks[_int(ref[1])] ?? 0
-        : _int(req['m'] ?? 0);
+    final mask = _maskOf(req);
     emit({
       'k': 'construida',
       'i': _newId(),

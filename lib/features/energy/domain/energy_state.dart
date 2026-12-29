@@ -52,8 +52,9 @@ class EnergyNet {
       supply <= 0 ? 0 : (demand <= supply ? 1 : supply / demand);
 }
 
-/// Lo que un cambio hace en mi mochila.
-typedef EnergyEffect = ({int gained, int spent});
+/// Lo que un cambio hace en mi mochila: hilos y cristales (± los que
+/// vuelven o se ponen).
+typedef EnergyEffect = ({int gained, int spent, int crystals});
 
 /// Los hilos de un mundo (`energia_y_maquinas.md` §4, §5, §9). Como
 /// `StationState`: cada PC tiene su copia, decide el anfitrión
@@ -64,6 +65,9 @@ class EnergyState {
 
   /// Los segundos de fuego que le quedan a cada caldera.
   final Map<int, double> fires = {};
+
+  /// Las máquinas forzadas y quién puso el cristal (§5.1).
+  final Map<int, String> forced = {};
 
   /// Sube al atar y desatar.
   int revision = 0;
@@ -143,7 +147,7 @@ class EnergyState {
           supply += supplyOf(id, role);
           free += supplyOf(id, role);
         } else if (working(id, role)) {
-          demand += EnergyRules.demandOf(role);
+          demand += demandOf(id, role);
         }
       }
       n
@@ -155,6 +159,25 @@ class EnergyState {
 
   /// La fuerza que le llega a la pieza [id] (0 sin hilo).
   double forceOf(int id) => netOf(id)?.force ?? 0;
+
+  /// Lo que pide la pieza [id] trabajando.
+  double demandOf(int id, EnergyRole role) =>
+      EnergyRules.demandOf(role) *
+      (forced.containsKey(id) ? EnergyRules.forcedDemand : 1);
+
+  /// Lo que le faltaría a su red si se fuerza la pieza [id] (≤ 0: alcanza).
+  double missingIfForced(int id, EnergyRole role, {required bool working}) {
+    final n = netOf(id);
+    if (n == null) return 0;
+    final base = EnergyRules.demandOf(role);
+    return n.missing +
+        base * EnergyRules.forcedDemand -
+        (working ? demandOf(id, role) : 0);
+  }
+
+  /// A qué velocidad trabaja: su fuerza, el doble si está forzada.
+  double speedOf(int id) =>
+      forceOf(id) * (forced.containsKey(id) ? EnergyRules.forcedSpeed : 1);
 
   /// Pasan [dt] s de fuego. Cada PC lo cuenta igual; el anfitrión manda
   /// cuánto queda con cada combustible que entra.
@@ -183,11 +206,11 @@ class EnergyState {
             build.bases[pb.base]?.carrier != null)) {
       return 'Eso se mueve: el hilo se cortaría';
     }
-    if (spanOf(build, a, b)! > EnergyRules.maxSpan) {
+    if (spanOf(build, a, b)! > EnergyRules.spanOf(pa.type, pb.type)) {
       return 'Muy lejos: pon un poste en el camino';
     }
-    for (final (id, r, p) in [(a, ra, pa), (b, rb, pb)]) {
-      if (tiesOf(id) >= EnergyRules.maxTies(r)) {
+    for (final (id, p) in [(a, pa), (b, pb)]) {
+      if (tiesOf(id) >= EnergyRules.maxTies(p.type)) {
         return '${p.def.name}: no le caben más hilos';
       }
     }
@@ -203,7 +226,7 @@ class EnergyState {
 
   EnergyEffect apply(Map<String, Object?> c, BuildState build,
       {required String me}) {
-    const nothing = (gained: 0, spent: 0);
+    const nothing = (gained: 0, spent: 0, crystals: 0);
     final s = (c['s'] as num?)?.toInt();
     if (s != null) {
       if (s <= seq) return nothing;
@@ -215,12 +238,12 @@ class EnergyState {
         if (l == null) return nothing;
         links[l.key] = l;
         revision++;
-        return (gained: 0, spent: l.who == me ? l.cost : 0);
+        return (gained: 0, spent: l.who == me ? l.cost : 0, crystals: 0);
       case 'ene_suelta':
         final l = EnergyLink.fromJson(c['l']);
         if (l == null || links.remove(l.key) == null) return nothing;
         revision++;
-        return (gained: c['j'] == me ? l.cost : 0, spent: 0);
+        return (gained: c['j'] == me ? l.cost : 0, spent: 0, crystals: 0);
       case 'ene_quema':
         final id = (c['i'] as num?)?.toInt(), t = (c['t'] as num?)?.toDouble();
         if (id == null || t == null) return nothing;
@@ -231,6 +254,14 @@ class EnergyState {
           from.remove(c['o'] as String, (c['n'] as num?)?.toInt() ?? 1);
           build.revision++;
         }
+      case 'ene_fuerza':
+        final id = (c['i'] as num?)?.toInt();
+        if (id == null || forced.containsKey(id)) return nothing;
+        forced[id] = '${c['j']}';
+        return (gained: 0, spent: 0, crystals: c['j'] == me ? -1 : 0);
+      case 'ene_afloja':
+        if (forced.remove((c['i'] as num?)?.toInt()) == null) return nothing;
+        return (gained: 0, spent: 0, crystals: c['j'] == me ? 1 : 0);
       case 'ene_apaga':
         fires.remove((c['i'] as num?)?.toInt());
       case 'ene_saca':
@@ -248,6 +279,10 @@ class EnergyState {
         'v': 1,
         'seq': seq,
         'hilos': [for (final l in links.values) l.toJson()],
+        if (forced.isNotEmpty)
+          'forzadas': [
+            for (final e in forced.entries) [e.key, e.value],
+          ],
         'fuegos': [
           for (final e in fires.entries) [e.key, e.value.roundToDouble()],
         ],
@@ -256,6 +291,10 @@ class EnergyState {
   void loadJson(Map<String, Object?> m) {
     links.clear();
     fires.clear();
+    forced.clear();
+    for (final e in (m['forzadas'] as List?) ?? const []) {
+      if (e case [final num id, final String who]) forced[id.toInt()] = who;
+    }
     for (final e in (m['fuegos'] as List?) ?? const []) {
       if (e case [final num id, final num t]) fires[id.toInt()] = t.toDouble();
     }
@@ -289,6 +328,7 @@ class EnergyAuthority {
   /// Atar o, si ya están unidas, desatar.
   List<Map<String, Object?>> handle(Map<String, Object?> req) {
     if (req['k'] == 'ene_echa') return _load(req);
+    if (req['k'] == 'ene_forzar') return _force(req);
     if (req['k'] != 'ene_hilo') return const [];
     final a = (req['a'] as num?)?.toInt(), b = (req['b'] as num?)?.toInt();
     final who = '${req['j'] ?? ''}';
@@ -302,6 +342,21 @@ class EnergyAuthority {
     if (((req['n'] as num?)?.toInt() ?? 0) < cost) return const [];
     final (x, y) = EnergyState.keyOf(a, b);
     return [_stamp({'k': 'ene_ata', 'l': [x, y, cost, who]})];
+  }
+
+  /// Engastar el cristal o, si ya tiene, sacarlo (§5.1).
+  List<Map<String, Object?>> _force(Map<String, Object?> req) {
+    final id = (req['i'] as num?)?.toInt(), who = '${req['j'] ?? ''}';
+    if (id == null) return const [];
+    if (state.forced.containsKey(id)) {
+      return [_stamp({'k': 'ene_afloja', 'i': id, 'j': who})];
+    }
+    final p = build.pieces[id];
+    if (p == null || !EnergyRules.canForce(EnergyRules.roleOf(p.type))) {
+      return const [];
+    }
+    if (state.tiesOf(id) == 0 || ((req['n'] as num?) ?? 0) < 1) return const [];
+    return [_stamp({'k': 'ene_fuerza', 'i': id, 'j': who})];
   }
 
   /// Echar a mano hasta [EnergyRules.handful] de un combustible.
@@ -394,6 +449,13 @@ class EnergyAuthority {
             'l': l.toJson(),
             'j': here(l.who) ? l.who : host,
           }),
+      for (final e in state.forced.entries)
+        if (!build.pieces.containsKey(e.key))
+          _stamp({
+            'k': 'ene_afloja',
+            'i': e.key,
+            'j': here(e.value) ? e.value : host,
+          }),
     ];
   }
 
@@ -436,7 +498,8 @@ class EnergyAuthority {
         if (build.pieces[id]?.type != Pieces.taladro) continue;
         final ore = oreOf(id);
         if (ore == null) continue;
-        var k = (progress[id] ?? 0) + dt * f / EnergyRules.drillSeconds;
+        var k = (progress[id] ?? 0) +
+            dt * state.speedOf(id) / EnergyRules.drillSeconds;
         if (k >= 1) {
           final onBelt = belts?.has(id) ?? false;
           final chest = onBelt ? null : chestFor(id, ore);

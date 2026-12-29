@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -9,6 +10,7 @@ import '../data/ocean_builder.dart';
 import '../domain/planet_config.dart';
 import '../domain/sea_waves.dart';
 import '../domain/terrain_sampler.dart';
+import '../domain/water_sight.dart';
 import '../domain/water_ripples.dart';
 import '../../sky/domain/cloud_field.dart';
 import '../../sky/presentation/cloud_shadow_params.dart';
@@ -230,6 +232,8 @@ class OceanRenderer {
     vm.Vector3? cloudShade,
     vm.Vector3? skyZenith,
     vm.Vector3? skyHorizon,
+    vm.Vector3? forward,
+    double halfView = math.pi,
   }) {
     if (skyZenith != null) _material.parameters.setVec3('sky_zenith', skyZenith);
     if (skyHorizon != null) {
@@ -253,9 +257,11 @@ class OceanRenderer {
     // Sin agua en todo el casquete (tierra adentro) no se captura el
     // reflejo: era un pase entero de la escena para nada
     // (`rendimiento.md` §7.1).
-    _reflector.enabled = !underwater && _waterInView;
 
     _altitude = camera.length - _config.radius;
+    // Tampoco si toda el agua queda fuera de la vista o tras una loma.
+    _reflector.enabled =
+        !underwater && _waterInView(camera, forward, halfView);
     final up = camera.normalized();
     final frame = _frameAt(up);
     root.localTransform = frame;
@@ -275,13 +281,22 @@ class OceanRenderer {
     final config = _config;
     final positions = _positions;
     final storage = List<double>.of(frame.storage);
-    final (swell, seabed, wetArc) = await WorkerPool.heavy.run((Object? _) {
+    final (swell, seabed, wetArc, sight) =
+        await WorkerPool.heavy.run((Object? _) {
       final sampler = TerrainSampler(config);
       final seabed = oceanFloorDepth(sampler, positions, storage);
+      final swell = oceanSwell(sampler, positions, storage);
       return (
-        oceanSwell(sampler, positions, storage),
+        swell,
         seabed,
         nearestWaterArc(positions, seabed, config.radius),
+        WaterSight.of(
+          positions: positions,
+          seabed: seabed,
+          swell: swell,
+          frame: storage,
+          radius: config.radius,
+        ),
       );
     }, null);
     _computing = false;
@@ -292,6 +307,7 @@ class OceanRenderer {
     _capFrame = frame;
     _capCenter = foot;
     _wetArc = wetArc;
+    _sight = sight;
   }
 
   /// Distancia (sobre la superficie) del agua más cercana al centro del
@@ -299,14 +315,24 @@ class OceanRenderer {
   double _wetArc = 0;
   double _altitude = 0;
 
+  /// Dónde hay agua, por bloques (`rendimiento.md` §10.13).
+  WaterSight? _sight;
+
   /// Hay agua antes del horizonte (con margen por lo que asoma).
-  bool get _waterInView {
+  bool _waterInView(vm.Vector3 eye, vm.Vector3? forward, double half) {
     final r = _config.radius;
     final horizon = r * math.acos(r / (r + math.max(0.0, _altitude) + 1)) +
         _recenterDistance +
         400;
-    return _wetArc < horizon;
+    if (_wetArc >= horizon) return false;
+    final sight = _sight;
+    if (sight == null || forward == null || _sightOff) return true;
+    final o = Occlusion.forEye(eye, primaryView: true);
+    return sight.sees(eye, forward, half, horizon, hides: o?.hides);
   }
+
+  /// `ALAS_REFLEJO=1`: refleja siempre que haya agua cerca, para comparar.
+  static final _sightOff = Platform.environment['ALAS_REFLEJO'] == '1';
 
   /// Para la medición y las pruebas.
   bool get reflecting => _reflector.enabled;

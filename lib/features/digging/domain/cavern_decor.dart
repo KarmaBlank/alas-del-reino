@@ -41,7 +41,7 @@ class CavernDecor {
   static const poolLevel = 0.1;
 
   /// El disco de la poza llega a esto × donde el agua toca la roca: la
-  /// orilla se funde antes (`cave_pool.fmat`) y el corte con la piedra
+  /// orilla se funde antes (`lake.fmat`) y el corte con la piedra
   /// queda casi transparente (con 1,04 se leía un disco recortado).
   static const poolReach = 1.1;
 

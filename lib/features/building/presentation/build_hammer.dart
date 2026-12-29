@@ -139,14 +139,16 @@ class _Hammer {
     if (!live) {
       if (aim != null || painting) {
         aim = null;
-        painting = false;
+        release();
         view.showGhost(null, null, false);
         _showPlan(view, null);
         _showCopyBox(view);
       }
       return;
     }
-    aim = _aimNow();
+    _paintT -= dt;
+    final dragged = painting && _dragging();
+    aim = dragged ? _dragFrameAim() : _aimNow();
     final a = aim;
     _showPlan(view, a);
     _showCopyBox(view);
@@ -159,7 +161,7 @@ class _Hammer {
     } else {
       final rec = _record(a);
       view.showGhost(def.id, PieceRecords.matrix(_frameBase(a), rec), a.ok,
-          weak: a.weak);
+          weak: a.weak, mask: rec.mask);
     }
     c.hint.value = _hint(a);
     _showHoleCell(view, a);
@@ -177,11 +179,124 @@ class _Hammer {
       }
     }
     // Pintar: el clic mantenido pone en cada lugar nuevo.
-    _paintT -= dt;
-    if (painting && a != null && a.ok && a.key != _lastKey && _paintT <= 0) {
+    if (painting && !dragged && a != null && a.ok && a.key != _lastKey && _paintT <= 0) {
       _place(a, quiet: true);
     }
   }
+
+  // ── Seguir construyendo (`construccion_v3.md` §13) ─────────────────
+
+  /// El arrastre en curso, con su obra y cuántas lleva puestas.
+  ({BuildDrag drag, BuildBase base})? _drag;
+  int _dragCount = 0;
+
+  /// La pieza que fundó una obra: el arrastre empieza cuando ya está.
+  vm.Vector3? _dragSeed;
+
+  /// Hasta dónde llega un arrastre desde los ojos, a pie.
+  static const dragReach = 10.0;
+
+  /// Si el clic mantenido va por la línea o el plano de la pieza puesta.
+  bool _dragging() {
+    if (plan != null || !grid) return false;
+    if (_drag case final d?) return d.drag.def.id == def.id;
+    final seed = _dragSeed;
+    if (seed == null) return false;
+    for (final b in c._state.bases.values) {
+      if (b.center.distanceTo(seed) > 0.05) continue;
+      for (final p in c._state.piecesOf(b.id)) {
+        if (p.type == def.id) _startDrag(b, _placeOf(p));
+      }
+    }
+    return true;
+  }
+
+  Placement _placeOf(PieceRecord p) => (
+        x: p.x,
+        z: p.z,
+        h: p.h,
+        yaw: p.yaw,
+        level: p.level,
+        slot: p.slot,
+        free: p.free,
+      );
+
+  ((double, double, double), (double, double, double)) _lookIn(BaseFrame f) {
+    final e = f.toLocal(c.game.cameraPosition), d = c._cameraForward();
+    return ((e.x, e.h, e.z), (d.dot(f.east), d.dot(f.up), d.dot(f.north)));
+  }
+
+  void _startDrag(BuildBase b, Placement at) {
+    final (eye, dir) = _lookIn(b.frame);
+    final d = BuildDrag.start(def, at, eye, dir);
+    _dragSeed = null;
+    _drag = d == null ? null : (drag: d, base: b);
+  }
+
+  /// La casilla que sigue: la pone si ya toca y se puede; si no, su
+  /// fantasma dice por qué se detuvo. null: ya está donde se mira.
+  _HammerAim? _dragFrameAim() {
+    final d = _drag;
+    if (d == null) return null;
+    final b = d.base, f = b.frame;
+    final (eye, dir) = _lookIn(f);
+    for (var k = 0; k < BuildDrag.most; k++) {
+      final place = d.drag.next(eye, dir);
+      if (place == null) return null;
+      final at = f.toWorld(place.x, place.z, place.h);
+      if (at.distanceTo(c.game.cameraPosition) >
+          (c.active.value ? freeCamReach : dragReach)) {
+        return null;
+      }
+      final ground = _groundH(f, place.x, place.z);
+      // Bajo tierra se termina.
+      if (d.drag.buried(place, ground)) return null;
+      // Lo que ya está puesto se pasa de largo, sin pagarlo.
+      if (c._state.piecesOf(b.id).any((p) => p.slot == place.slot)) {
+        d.drag.advance(place);
+        continue;
+      }
+      var why = c._state.placementProblem(
+              b.id, def.id, place.x, place.z, place.yaw, h: place.h) ??
+          c.siteGuard?.call(def, at);
+      final support = c._state.supportValue(b.id, _dragRecord(b, place, ground));
+      if (support != null && support <= BuildSupport.eps) {
+        why ??= BuildState.noSupport;
+      }
+      if (why == null &&
+          BuildState.planPayment(
+                  def.cost, c.inventory, c._state.chestsOf(b.id)) ==
+              null) {
+        why = 'Te faltan materiales';
+      }
+      final a = _HammerAim(
+        base: b,
+        frame: f,
+        place: place,
+        why: why,
+        tilt: null,
+        piece: null,
+        foundAt: null,
+        weak: support != null && BuildState.weakSupport(def.id, support),
+      );
+      if (why == null && _paintT <= 0) {
+        _place(a, quiet: true);
+        d.drag.advance(place);
+        _dragCount++;
+      }
+      return a;
+    }
+    return null;
+  }
+
+  PieceRecord _dragRecord(BuildBase b, Placement p, double ground) =>
+      PieceRecord(id: -1, base: b.id, type: def.id, x: p.x, z: p.z, h: p.h,
+          yaw: p.yaw, author: '', born: 0, mask: _depthMask(p, ground));
+
+  /// Lo que baja un poste o cimiento puesto a mano (0: otra pieza).
+  int _depthMask(Placement p, double ground) => PillarDepth.applies(def.id)
+      ? PillarDepth.maskAt(def.id, p.h - ground)
+      : 0;
 
   /// El fantasma del plano (§9.2, §13): el cuerpo se arma una vez por
   /// plano y giro y se mueve; lo variable (caminos, cimiento, cajas de
@@ -322,6 +437,9 @@ class _Hammer {
         born: 0,
         free: a.place.free,
         tilt: a.tilt,
+        mask: PillarDepth.applies(def.id)
+            ? _depthMask(a.place, _groundH(a.frame, a.place.x, a.place.z))
+            : 0,
       );
 
   String _hint(_HammerAim? a) {
@@ -338,6 +456,11 @@ class _Hammer {
     }
     if (_corner != null) {
       return 'Ctrl+C  Otra esquina: guarda el plano  ·  Clic der.  Cancelar';
+    }
+    if (painting && _drag != null) {
+      final n = _dragCount + 1;
+      return '${a?.why ?? 'Arrastra la mirada para seguir'}  ·  '
+          '$n ${n == 1 ? 'puesta' : 'puestas'}  ·  Suelta para terminar';
     }
     final pd = a?.pending;
     if (pd != null) {
@@ -371,9 +494,19 @@ class _Hammer {
         : '';
     // B a la vista (pedido del dueño, 2026-12-18): cerca de una fogata.
     final free = c.fireNear != null ? '  ·  B  Cámara libre' : '';
-    return '$gives$what$off$wall  ·  Q  Piezas  ·  R  Girar  ·  $mode$undo'
+    final turn = grid && BuildDrag.isPost(def)
+        ? (_under ? 'R  Poner encima' : 'R  Poner debajo')
+        : 'R  Girar';
+    final hold = grid && BuildDrag.works(def)
+        ? '  ·  Mantén y arrastra  Seguir'
+        : '';
+    return '$gives$what$hold$off$wall  ·  Q  Piezas  ·  $turn  ·  $mode$undo'
         '  ·  V  Elegir$free';
   }
+
+  /// Un poste que va debajo del piso que se mira (R).
+  bool get _under =>
+      grid && BuildDrag.isPost(def) && GridSnap.quarter(rotate).isOdd;
 
   // ── Apuntar ───────────────────────────────────────────────────────
 
@@ -492,7 +625,8 @@ class _Hammer {
       const cell = BuildGrid.cell;
       final (w, d) = bp.sizeTurned(planTurn);
       return _aimPlan(bp, base, frame, ((p.x / cell).floor() - w ~/ 2) * cell,
-          ((p.z / cell).floor() - d ~/ 2) * cell, at);
+          ((p.z / cell).floor() - d ~/ 2) * cell, at,
+          on: pieceFirst ? p.level : null);
     }
     var place = BuildGrid.place(def, aimed, rotate,
         grid: grid, groundAt: groundAt);
@@ -502,6 +636,19 @@ class _Hammer {
       place = BuildGrid.place(
           def, (x: next?.$1 ?? l.x, h: 0, z: next?.$2 ?? l.z, nx: nx, ny: 0, nz: nz, ground: true), 0,
           grid: true, groundAt: groundAt);
+    }
+    // Un poste no se gira: R lo pasa debajo del piso que se mira (§13).
+    if (_under && pieceFirst && ny > 0.5 && hitP!.def.snap == Snap.cell) {
+      place = (
+        x: place.x,
+        z: place.z,
+        h: place.h - BuildGrid.level,
+        yaw: place.yaw,
+        level: place.level - 1,
+        slot: BuildGrid.slotOf(
+            def, place.x, place.z, place.yaw, place.level - 1),
+        free: false,
+      );
     }
     // Ocupado (con grilla): prueba arriba (mirar una pared la apila).
     if (base != null && !logs) place = c._state.freeAbove(base.id, def, place);
@@ -552,7 +699,8 @@ class _Hammer {
         base?.id,
         PieceRecord(id: -1, base: base?.id ?? -1, type: def.id, x: place.x,
             z: place.z, h: place.h, yaw: place.yaw, author: '', born: 0,
-            free: place.free),
+            free: place.free,
+            mask: _depthMask(place, groundAt(place.x, place.z))),
         ground: groundAt);
     if (support != null && support <= BuildSupport.eps) {
       why ??= BuildState.noSupport;
@@ -665,9 +813,10 @@ class _Hammer {
   }
 
   /// Con un plano: dónde cae entero con la esquina en (ox, oz), asentado
-  /// en el terreno y probado contra lo que hay (§9.2).
+  /// en el terreno y probado contra lo que hay (§9.2). [on]: el nivel de
+  /// la pieza que se mira (una copia se puede poner encima).
   _HammerAim _aimPlan(Blueprint bp, BuildBase? base, BaseFrame frame,
-      double ox, double oz, vm.Vector3 at) {
+      double ox, double oz, vm.Vector3 at, {int? on}) {
     const cell = BuildGrid.cell;
     final (w, d) = bp.sizeTurned(planTurn);
     // Fuera de toda obra el marco sigue al punto: se rehace cada 0,2 u.
@@ -675,12 +824,34 @@ class _Hammer {
         ? '${base.id}:$ox:$oz'
         : '${(at.x / 0.2).round()}:${(at.y / 0.2).round()}:'
             '${(at.z / 0.2).round()}';
-    final key = '${bp.id}:$planTurn:$where:${c._state.seq}:'
+    final key = '${bp.id}:$planTurn:$where:$on:${c._state.seq}:'
         '${c._state.scaffolds.length}';
     if (key != _fitKey || _fit == null) {
       _fitKey = key;
       double groundAt(double x, double z) => _groundH(frame, x, z);
-      final seat = PlanSeat.seat(bp, planTurn, ox, oz, groundAt);
+      final there = base == null
+          ? const <PieceRecord>[]
+          : c._state.piecesOf(base.id).toList();
+      List<({int index, String why})> clashesOf(PlanSeat s) => base == null
+          ? const []
+          : c._state.planClashes(base.id, s.pieces);
+      PlanSeat? pick;
+      if (bp.exact) {
+        // Igual al original: en el nivel del suelo (o de lo que se mira) o
+        // el de arriba, el primero que se apoya y no choca.
+        final first =
+            on ?? PlanSeat.exactLevel(bp, planTurn, ox, oz, groundAt);
+        for (final level in [first, first + 1]) {
+          final s = PlanSeat.exact(bp, planTurn, ox, oz, level, groundAt);
+          pick ??= s;
+          if (PlanSeat.holds(s, groundAt, existing: there) &&
+              clashesOf(s).isEmpty) {
+            pick = s;
+            break;
+          }
+        }
+      }
+      final seat = pick ?? PlanSeat.seat(bp, planTurn, ox, oz, groundAt);
       // ¿Alguna celda de la huella sobre el agua?
       final world = c.game.flightWorld;
       var wet = false;
@@ -692,9 +863,12 @@ class _Hammer {
       }
       // Apoyo (`construccion_v3.md` §4): el plano entero, con lo que ya
       // hay en la obra; lo que quedaría en el aire no se proyecta.
-      final looseRecs = PlanSeat.looseOf(seat, groundAt,
-          base: base?.id ?? -1,
-          existing: base == null ? const [] : c._state.piecesOf(base.id));
+      // Una copia solo tiene que apoyarse en algo (§7).
+      final looseRecs =
+          bp.exact && PlanSeat.holds(seat, groundAt, existing: there)
+              ? const <PieceRecord>[]
+              : PlanSeat.looseOf(seat, groundAt,
+                  base: base?.id ?? -1, existing: there);
       final loose = looseRecs.length;
       // Para el diagnóstico de la prueba: cada suelta con el suelo del
       // juego y el del terreno sin voxels (`TerrainSampler`).
@@ -717,9 +891,7 @@ class _Hammer {
         loose: loose,
         looseWhat: looseWhat,
         seat: seat,
-        clashes: base == null
-            ? const <({int index, String why})>[]
-            : c._state.planClashes(base.id, seat.pieces),
+        clashes: clashesOf(seat),
         ox: ox,
         oz: oz,
         w: w,
@@ -738,6 +910,9 @@ class _Hammer {
       why ??= c._state.foundProblem(fit.at);
     }
     why ??= fit.seat.why;
+    if (why == null && bp.exact && fit.loose > 0) {
+      why = 'Sin apoyo: tiene que tocar el suelo u otra pieza';
+    }
     if (why == null && fit.loose > 0) {
       why = fit.loose == 1
           ? 'Sin apoyo: 1 pieza quedaría en el aire'
@@ -808,6 +983,7 @@ class _Hammer {
     if (!live) return false;
     if (selecting && plan == null) return _selectClick();
     final a = aim;
+    release();
     painting = true;
     _paintT = 0;
     if (a == null) {
@@ -815,6 +991,17 @@ class _Hammer {
       return true;
     }
     if (!a.ok) {
+      // Clic en una igual ya puesta: se sigue desde ella.
+      final b = a.base;
+      if (grid && b != null && plan == null && a.pending == null &&
+          BuildDrag.works(def)) {
+        for (final p in c._state.piecesOf(b.id)) {
+          if (p.type == def.id && p.slot != null && p.slot == a.place.slot) {
+            _startDrag(b, _placeOf(p));
+            return true;
+          }
+        }
+      }
       c.camp.say(a.why ?? 'Aquí no se puede');
       return true;
     }
@@ -822,8 +1009,13 @@ class _Hammer {
       _project(a);
     } else if (a.pending != null) {
       _buildPending(a);
-    } else {
-      _place(a);
+    } else if (_place(a) && grid && !a.place.free && BuildDrag.works(def)) {
+      // Mantener el clic sigue la obra desde esta pieza.
+      if (a.base case final b?) {
+        _startDrag(b, a.place);
+      } else {
+        _dragSeed = a.foundAt;
+      }
     }
     return true;
   }
@@ -1126,15 +1318,20 @@ class _Hammer {
     return true;
   }
 
-  void release() => painting = false;
+  void release() {
+    painting = false;
+    _drag = null;
+    _dragSeed = null;
+    _dragCount = 0;
+  }
 
-  void _place(_HammerAim a, {bool quiet = false}) {
+  bool _place(_HammerAim a, {bool quiet = false}) {
     final b = a.base;
     final plan = BuildState.planPayment(def.cost, c.inventory,
         b == null ? const [] : c._state.chestsOf(b.id));
     if (plan == null) {
       if (!quiet) c.camp.say('Te faltan materiales');
-      return;
+      return false;
     }
     _lastKey = a.key;
     _paintT = paintGap;
@@ -1153,10 +1350,10 @@ class _Hammer {
       'z': a.place.z,
       'h': a.place.h,
       'g': a.place.yaw,
-      // El pilar baja justo hasta el terreno (§2.1 v3).
+      // El último tramo de un poste toca el terreno (§2.1 v3).
       if (PillarDepth.applies(def.id))
-        'm': PillarDepth.maskFor(
-            a.place.h - _groundH(a.frame, a.place.x, a.place.z)),
+        'm': _depthMask(
+            a.place, _groundH(a.frame, a.place.x, a.place.z)),
       if (a.place.free) 'l': true,
       if (a.tilt != null) 'n': [a.tilt!.$1, a.tilt!.$2],
       'reemplaza': ?replace?.id,
@@ -1164,6 +1361,7 @@ class _Hammer {
       'cofres': {for (final e in plan.chests.entries) '${e.key}': e.value},
     });
     c.game.cameraKick(0.002, -0.012);
+    return true;
   }
 
   // ── Selección (`construccion_v3.md` §7) ────────────────────────────

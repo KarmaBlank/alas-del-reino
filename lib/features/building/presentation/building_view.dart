@@ -366,6 +366,7 @@ class BuildingView {
 
   Node? _ghost, _box;
   String? _ghostType;
+  int _ghostMask = 0;
   bool? _ghostOk;
   bool _ghostWeak = false;
   final Map<String, MeshGeometry> _ghostGeo = {}, _boxGeo = {};
@@ -416,7 +417,9 @@ class BuildingView {
 
   /// Muestra el fantasma de [type] con la matriz [m] (null: lo esconde).
   /// [weak]: se puede, pero al borde del voladizo (ámbar).
-  void showGhost(String? type, vm.Matrix4? m, bool ok, {bool weak = false}) {
+  /// [mask]: lo que baja un poste.
+  void showGhost(String? type, vm.Matrix4? m, bool ok,
+      {bool weak = false, int mask = 0}) {
     weak = weak && ok;
     if (type == null || m == null) {
       if (_ghost != null) root.remove(_ghost!);
@@ -427,15 +430,17 @@ class BuildingView {
     }
     if (_ghost == null ||
         _ghostType != type ||
+        _ghostMask != mask ||
         _ghostOk != ok ||
         _ghostWeak != weak) {
       if (_ghost != null) root.remove(_ghost!);
       if (_box != null) root.remove(_box!);
       // Alfa pareja (el alfa del vértice es la marca de superficie).
       final geo = _ghostGeo.putIfAbsent(
-          type,
-          () => MeshGeometry.fromMeshData(
-              _data(PlanMeshes.opaque(PieceMeshes.build(type)))));
+          mask == 0 ? type : '$type:$mask',
+          () => MeshGeometry.fromMeshData(_data(PlanMeshes.opaque(mask == 0
+              ? PieceMeshes.build(type)
+              : WallHoleMeshes.build(type, mask)))));
       _ghost = Node(
           name: 'fantasma',
           mesh: Mesh(
@@ -469,6 +474,7 @@ class BuildingView {
         ..add(_ghost!)
         ..add(_box!);
       _ghostType = type;
+      _ghostMask = mask;
       _ghostOk = ok;
       _ghostWeak = weak;
     }

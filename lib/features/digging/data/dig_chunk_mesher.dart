@@ -143,7 +143,7 @@ class DigChunkMesh {
 }
 
 /// La superficie del agua de los acuíferos en una sección (`cuevas_v2.md`
-/// §8), para `cave_pool.fmat`: posiciones relativas a [origin]; uv = el
+/// §8), para `lake.fmat`: posiciones relativas a [origin]; uv = el
 /// punto en el plano (u, cada 512 u vuelve a 0); color: r = 125 (sin
 /// orilla: el disco de la poza mide 1000 u), g y b = 100 (sin cascada), a
 /// = 0,3 hondo, 1 donde hay roca a menos de 0,6 u debajo (más claro).
@@ -187,6 +187,12 @@ DigWater? _waterOf(CaveField field, Float64List f, Float64List b,
             f[((i + 1) * np + q + p0) * np + p + p0] * t;
       }
 
+      // Un túnel que cortó el lecho: sin agua colgando sobre él.
+      final bed = l - CaveField.lakeDepth - 0.5;
+      if (bed >= lo && at(l) <= 0 && at(bed) <= 0) {
+        level[q * n + p] = double.nan;
+        continue;
+      }
       if (at(l) <= 0) {
         wet[q * n + p] = 1;
         any = true;
@@ -212,7 +218,10 @@ DigWater? _waterOf(CaveField field, Float64List f, Float64List b,
     nor.addAll([d.x, d.y, d.z]);
     col.addAll([125, 100, 100, rho[k]]);
     final arc = field.sea * math.pi / 4;
-    uv.addAll([((uP(p + p0) + 1) * arc) % 512, ((vP(q + p0) + 1) * arc) % 512]);
+    uv.addAll([
+      ((uP(p + p0) + 1) * arc) % 512 / caveWaterSpan,
+      ((vP(q + p0) + 1) * arc) % 512 / caveWaterSpan,
+    ]);
     return vix[k] = pos.length ~/ 3 - 1;
   }
 
@@ -257,16 +266,62 @@ typedef DigChunkJob = ({
 List<DigChunkMesh> buildDigChunks(DigChunkJob job) {
   final base = DigBase.shared(job.config);
   final field = job.caves ? caveFieldOf(job.config, base) : null;
-  // Las secciones de un trabajo están juntas: sus cajas de luz se pisan
-  // casi enteras. La densidad natural de cada celda, una vez por trabajo.
-  return withLightCells(() => _buildAll(job, base, field));
+  // Las secciones vecinas pisan sus cajas de luz casi enteras (2,4 u de
+  // sección contra 24 u de margen): la densidad natural de cada celda
+  // queda guardada en este hilo de un trabajo al otro
+  // (`rendimiento.md` §10.13). Solo depende de la semilla.
+  final last = _keptCells;
+  final cells = last != null &&
+          identical(last.base, base) &&
+          identical(last.field, field)
+      ? last
+      : _keptCells = LightCells(base, field);
+  return withLightCells(() => _buildAll(job, base, field), cells);
+}
+
+LightCells? _keptCells;
+
+/// La densidad natural (suelo, densidad) de las celdas de la rejilla de
+/// luz ya muestreadas (§13.1), en una tabla de tamaño fijo: 64³ celdas
+/// (128 u de lado sin pisarse); otra celda en el mismo lugar la reemplaza.
+class LightCells {
+  LightCells([this.base, this.field]);
+
+  final DigBase? base;
+  final CaveField? field;
+
+  final Int64List _keys = Int64List(1 << 18);
+  final Float64List _values = Float64List(2 << 18);
+
+  static int _slot(int i, int j, int k) =>
+      (i & 63) | (j & 63) << 6 | (k & 63) << 12;
+
+  static int _key(int i, int j, int k) =>
+      ((i + 32768) << 32) | ((j + 32768) << 16) | (k + 32768);
+
+  /// El lugar de la celda si está guardada, o −1.
+  int find(int i, int j, int k) {
+    final s = _slot(i, j, k);
+    return _keys[s] == _key(i, j, k) ? s : -1;
+  }
+
+  double groundAt(int s) => _values[s * 2];
+  double densityAt(int s) => _values[s * 2 + 1];
+
+  int put(int i, int j, int k, (double, double) v) {
+    final s = _slot(i, j, k);
+    _keys[s] = _key(i, j, k);
+    _values[s * 2] = v.$1;
+    _values[s * 2 + 1] = v.$2;
+    return s;
+  }
 }
 
 /// Corre [f] con la densidad de las celdas de luz guardada entre
 /// secciones (un trabajo de mallado).
-T withLightCells<T>(T Function() f) {
+T withLightCells<T>(T Function() f, [LightCells? cells]) {
   final old = _lightCells;
-  _lightCells = old ?? {};
+  _lightCells = cells ?? old ?? LightCells();
   try {
     return f();
   } finally {
@@ -274,9 +329,7 @@ T withLightCells<T>(T Function() f) {
   }
 }
 
-/// La densidad natural (suelo, densidad) de las celdas de la rejilla de
-/// luz ya muestreadas en este trabajo (§13.1).
-Map<int, (double, double)>? _lightCells;
+LightCells? _lightCells;
 
 List<DigChunkMesh> _buildAll(DigChunkJob job, DigBase base, CaveField? field) {
   return [
@@ -1177,7 +1230,6 @@ bool digBakeLight = true;
     }
   }
   final d = Vector3.zero();
-  var lastBr = 0.0;
   // El suelo natural y la densidad sin lo picado (las cuevas de ruido).
   // [fine]: con el campo suavizado (la pared de verdad, para poner los
   // hongos); si no, el aproximado de la rejilla de luz.
@@ -1198,24 +1250,31 @@ bool digBakeLight = true;
   }
 
   // En el centro de una celda, con la de este trabajo si ya se muestreó.
-  (double, double) cellNatural(int gi, int gj, int gk) {
-    final cache = _lightCells;
-    final key = ((gi + 32768) << 32) | ((gj + 32768) << 16) | (gk + 32768);
-    final hit = cache?[key];
-    if (hit != null) return hit;
-    final v = natural((gi + 0.5) * CaveLight.cell, (gj + 0.5) * CaveLight.cell,
-        (gk + 0.5) * CaveLight.cell);
-    cache?[key] = v;
-    return v;
+  // Devuelve su lugar en la tabla (un entero: sin basura por celda).
+  final cells = _lightCells ?? LightCells();
+  int cellNatural(int gi, int gj, int gk) {
+    final hit = cells.find(gi, gj, gk);
+    if (hit >= 0) return hit;
+    return cells.put(
+        gi,
+        gj,
+        gk,
+        natural((gi + 0.5) * CaveLight.cell, (gj + 0.5) * CaveLight.cell,
+            (gk + 0.5) * CaveLight.cell));
   }
 
-  double density(double x, double y, double z) {
-    final (gi, gj, gk) = CaveLight.cellOf(x, y, z);
-    final (br, v0) = cellNatural(gi, gj, gk);
-    lastBr = br;
-    if (ops.isEmpty) return v0;
+  int cellAt(int gi, int gj, int gk) {
+    final s = cellNatural(gi, gj, gk);
+    var v = cells.densityAt(s);
+    // Roca maciza y sin nada picado: ni la raíz.
+    if (ops.isEmpty && v > 0) return 0;
+    final x = (gi + 0.5) * CaveLight.cell,
+        y = (gj + 0.5) * CaveLight.cell,
+        z = (gk + 0.5) * CaveLight.cell;
     final r = math.sqrt(x * x + y * y + z * z);
-    return DigOps.applyAll(v0, x, y, z, r, ops);
+    if (ops.isNotEmpty) v = DigOps.applyAll(v, x, y, z, r, ops);
+    if (v > 0) return 0;
+    return r > cells.groundAt(s) ? 2 : 1;
   }
 
   final own = <double>[];
@@ -1235,11 +1294,13 @@ bool digBakeLight = true;
           if (!maybeFloor && !maybeCeiling) continue;
           // De las cuevas de ruido, sin lo picado (picar no los mueve).
           final cx = l.cx(i), cy = l.cy(j), cz = l.cz(k);
-          final (br, nat) = cellNatural(gi, gj, gk);
-          if (nat > 0) continue;
+          final s = cellNatural(gi, gj, gk);
+          final br = cells.groundAt(s);
+          if (cells.densityAt(s) > 0) continue;
           final len = math.sqrt(cx * cx + cy * cy + cz * cz);
           if (br - len < CaveField.top + 1) continue;
-          bool rockAt((int, int, int) c) => cellNatural(c.$1, c.$2, c.$3).$2 > 0;
+          bool rockAt((int, int, int) c) =>
+              cells.densityAt(cellNatural(c.$1, c.$2, c.$3)) > 0;
           final below = CaveLight.below(gi, gj, gk);
           final above = CaveLight.above(gi, gj, gk);
           final rockBelow = rockAt(below), rockAbove = rockAt(above);
@@ -1306,9 +1367,7 @@ bool digBakeLight = true;
   }
 
   final light = CaveLight.bake(x0, y0, z0, x1, y1, z1,
-      density: density,
-      open: (x, y, z) => math.sqrt(x * x + y * y + z * z) > lastBr,
-      emitters: emitters);
+      cellAt: cellAt, emitters: emitters);
   return (light, own.isEmpty ? null : Float32List.fromList(own));
 }
 

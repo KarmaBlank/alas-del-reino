@@ -423,9 +423,9 @@ class BuildState {
   /// con el terreno de [ground].
   String? supportProblem(int? base, String type, double x, double z,
       double yaw, double h,
-      {bool free = false, SupportGround? ground}) {
+      {bool free = false, SupportGround? ground, int mask = 0}) {
     final rec = PieceRecord(id: -1, base: base ?? -1, type: type, x: x, z: z,
-        h: h, yaw: yaw, author: '', born: 0, free: free);
+        h: h, yaw: yaw, author: '', born: 0, free: free, mask: mask);
     final v = supportValue(base, rec, ground: ground);
     return v == null || v > BuildSupport.eps ? null : noSupport;
   }

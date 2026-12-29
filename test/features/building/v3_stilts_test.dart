@@ -81,14 +81,10 @@ void main() {
       // Nada en el mismo lugar y nada en el aire.
       noClash(s.pieces);
       expect(PlanSeat.looseOf(s, g), isEmpty);
-      // La copia no lleva ni cimientos, ni pilares ni vigas del asiento.
+      // La copia es igual: con sus cimientos, pilares y vigas.
       final copy = Blueprint.fromPieces(
           'c', 'Copia', [for (final p in s.pieces) (p, 0)])!;
-      expect(copy.pieces.length, cabin.pieces.length);
-      // Pegada en un llano: ni pilares.
-      final flat = PlanSeat.seat(copy, 0, 0, 0, (x, z) => 0);
-      expect(flat.pieces.where((p) => PlanSeat.stiltTypes.contains(p.type)),
-          isEmpty);
+      expect(copy.pieces.length, s.pieces.length);
     }
   });
 

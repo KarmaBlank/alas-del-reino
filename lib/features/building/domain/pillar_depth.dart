@@ -26,6 +26,25 @@ abstract final class PillarDepth {
   /// los pilares de antes, que bajan [max]).
   static int maskFor(double gap) => 1 + (gap.clamp(0.0, max) / step).round();
 
+  /// Los postes que se apilan de a tramos: el pilar y el pilote.
+  static bool post(String type) =>
+      type == Pieces.pilarPiedra || type == Pieces.piloteTronco;
+
+  /// La máscara de una pieza puesta a mano a [gap] del terreno. Un poste
+  /// mide un piso (`construccion_v3.md` §2.1): solo baja lo que le falta
+  /// para tocar el suelo si es menos de otro piso; más arriba no se estira
+  /// (va otro tramo debajo).
+  static int maskAt(String type, double gap) =>
+      post(type) && gap > BuildGrid.level ? maskFor(0) : maskFor(gap);
+
+  /// La de una copia ([PlanSeat.exact]) cuyo original bajaba [was]
+  /// (la máscara, 0 si no se midió): llega al suelo si alcanza con lo que
+  /// medía o con menos de un piso; si no, queda del largo del original.
+  static int maskCopy(double gap, int was) {
+    final long = depthOf(was);
+    return maskFor(gap <= long || gap <= BuildGrid.level ? gap : long);
+  }
+
   /// Lo que baja bajo el pie, en u del mundo.
   static double depthOf(int mask) => mask <= 0 ? max : (mask - 1) * step;
 

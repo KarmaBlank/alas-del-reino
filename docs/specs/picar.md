@@ -830,12 +830,13 @@ La sala del fondo de cada cueva (§13) es una **caverna**:
   (~0,44 × el ancho; el borde se funde con la roca). Con 0,22 llenaba
   dos tercios del piso y desde la orilla de la sala no se la veía
   entera. Agua clara y casi incolora como la del
-  resto del juego, pero con luz propia (`cave_pool.fmat`, sin
+  resto del juego. (Desde 2026-12-29 es la misma de los lagos,
+  `water.md` §20; lo que sigue describe la anterior, con luz propia, sin
   iluminación: la de `liquid.fmat` es lit y en la cueva sin sol se veía
   como un disco azul marino): turquesa suave al medio y clara en la
   orilla, transparente de frente y reflejo de la luz violeta de canto,
   ondas finas, cáusticas que tiemblan, destellos chicos, anillos que
-  salen del pie de la cascada y su espuma.
+  salen del pie de la cascada y su espuma.)
 - **Cascada.** Toda sala con poza tiene una cascada que **cae a plomo
   desde una grieta del techo** (nace 0,3 u adentro de la roca) hasta la
   poza, a 0,36 × el ancho del eje (adentro de la poza, cerca de su
@@ -920,7 +921,7 @@ La sala del fondo de cada cueva (§13) es una **caverna**:
   enfrente y no el techo. Aprobada así con `cueva_v26` (2026-12-12).
 - **La orilla de la poza** (2026-12-12, tras v0.5.1: «se ve como un
   disco recortado»): el disco llega a 1,1 × donde el agua toca la roca
-  (`CavernDecor.poolReach`) y `cave_pool.fmat` lo adelgaza hasta nada
+  (`CavernDecor.poolReach`) y `lake.fmat` lo adelgaza hasta nada
   en una franja de 0,3 del radio que termina en 0,77–0,91 del radio,
   según una orilla torcida (tres senos de 3, 5 y 11 vueltas con fase por
   sala): el corte con la piedra queda casi transparente y lo poco hondo,
@@ -971,7 +972,7 @@ La sala del fondo de cada cueva (§13) es una **caverna**:
 - **Código.** `digging/domain/cavern_decor.dart` (poza, cascada y
   flores de una sala), `digging/data/cavern_meshes.dart` (las mallas),
   `digging/presentation/cavern_view.dart` (dibujo, fundido y luz),
-  `assets/materials/cave_pool.fmat` (el agua), `resources/data/
+  `assets/materials/lake.fmat` (el agua, `CaveWater`), `resources/data/
   cave_glow.dart` (las flores como plantas de luz) y `DigCaves._hallFit`
   (el tamaño de la sala).
 - **Pruebas** (`test/features/digging/cavernas_test.dart`): igual por

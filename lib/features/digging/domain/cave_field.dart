@@ -6,7 +6,12 @@ import 'package:vector_math/vector_math.dart';
 
 import '../../planet/domain/terrain_lod.dart' show cubeFaces;
 import 'cave_world_v3.dart';
+import 'rock_shape.dart';
 import 'voxel_grid.dart';
+
+/// Lo que mide una vuelta de uv del agua de las cuevas (u): la de un lago
+/// de 30 u de radio (`lake.fmat` lleva los rizos por el disco entero).
+const caveWaterSpan = 60.0;
 
 /// Las cuevas v2 (`cuevas_v2.md` §3): queso, espagueti y fideos como un
 /// campo 3D que sale solo de la semilla. Dart puro: lo mismo en el hilo
@@ -418,21 +423,68 @@ class CaveField {
     final depth = ground - len;
     final tp = depth < topFull ? topAt(x, y, z, ground) : top;
     if (_mask(depth, ground, tp) <= 0) return -maxAir * 2;
-    final (i, wx) = spline(x / step);
-    final (j, wy) = spline(y / step);
-    final (k, wz) = spline(z / step);
+    final ws = _w;
+    final i = spline(x / step, ws, 0);
+    final j = spline(y / step, ws, 3);
+    final k = spline(z / step, ws, 6);
     final t = _tmp..fillRange(0, raw, 0);
     for (var c = 0; c < 27; c++) {
       final di = c % 3, dj = (c ~/ 3) % 3, dk = c ~/ 9;
-      final w = wx[di] * wy[dj] * wz[dk];
+      final w = ws[di] * ws[3 + dj] * ws[6 + dk];
       if (w == 0) continue;
       final v = _corner(i + di - 1, j + dj - 1, k + dk - 1);
       for (var r = 0; r < raw; r++) {
         t[r] += v[r] * w;
       }
     }
-    return dammed(airFrom(t, 0, depth, ground, tp), x, y, z, len);
+    var a = airFrom(t, 0, depth, ground, tp);
+    if (RockShape.on && a > 0 && a < RockShape.cavern) {
+      // Lo mismo que [CaveLattice.air], bit a bit.
+      slope(ws, x / step - i, y / step - j, z / step - k, x / len, y / len,
+          z / len);
+      for (var c = 0; c < 27; c++) {
+        final v = _corner(i + c % 3 - 1, j + (c ~/ 3) % 3 - 1, k + c ~/ 9 - 1);
+        final w = _up[c];
+        for (var r = 0; r < raw; r++) {
+          t[r] += v[r] * w;
+        }
+      }
+      a = rocky(a, airFrom(t, 0, depth, ground, tp), x, y, z);
+    }
+    return dammed(a, x, y, z, len);
   }
+
+  /// Lo que se suma a cada vértice de la mezcla de [spline] para tener los
+  /// valores un paso (0,6 u) más arriba, a primer orden.
+  final Float64List _up = Float64List(27);
+  Float64List get up => _up;
+  final Float64List _dw = Float64List(9);
+
+  void slope(Float64List ws, double fx, double fy, double fz, double ux,
+      double uy, double uz) {
+    void axis(double f, int o) {
+      final t = f + 0.5;
+      _dw[o] = t - 1;
+      _dw[o + 1] = 1 - 2 * t;
+      _dw[o + 2] = t;
+    }
+
+    axis(fx, 0);
+    axis(fy, 3);
+    axis(fz, 6);
+    for (var c = 0; c < 27; c++) {
+      final a = c % 3, b = 3 + (c ~/ 3) % 3, e = 6 + c ~/ 9;
+      _up[c] = ux * _dw[a] * ws[b] * ws[e] +
+          uy * ws[a] * _dw[b] * ws[e] +
+          uz * ws[a] * ws[b] * _dw[e];
+    }
+  }
+
+  /// [air] con la roca quebrada ([RockShape]); [above], el hueco 0,6 u más
+  /// arriba.
+  static double rocky(double air, double above, double x, double y, double z) =>
+      air -
+      RockShape.cavern * RockShape.wall(air, above) * RockShape.at(x, y, z);
 
   /// El hueco aproximado en (x, y, z), con el vértice de la rejilla más
   /// cercano (sin el suavizado de 27 ni el caché): para la rejilla de luz
@@ -472,6 +524,11 @@ class CaveField {
   /// alto en [damWidth] u de cada lado del borde (si no, el agua de la
   /// alta quedaría colgando sobre el hueco de la baja).
   static const damWidth = 1.5;
+
+  /// El lecho de un lago (2026-12-29, «hay agua en el techo»): bajo el
+  /// nivel, [lakeDepth] u de agua y [lakeBed] u de roca. El agua se vadea
+  /// y nunca queda sobre un túnel; más abajo la cueva sigue, seca.
+  static const lakeDepth = 0.35, lakeBed = 2.0;
 
   /// Hasta dónde, fuera del dique, el aire se recorta a la distancia a él
   /// (u): más allá el hueco del ruido casi nunca pasa de esto.
@@ -575,11 +632,17 @@ class CaveField {
     return _qLevel;
   }
 
-  /// [air] con el dique del acuífero: roca bajo su tope (con 0,5 u de
+  /// [air] con el lecho del lago ([lakeDepth]) y el dique del acuífero:
+  /// roca bajo su tope (con 0,5 u de
   /// margen) cerca del borde entre dos celdas de nivel distinto.
   double dammed(double air, double x, double y, double z, double len) {
     if (air <= 0) return air;
     _aquifer(x, y, z, len);
+    if (_qLevel.isFinite) {
+      // El lecho, como distancia con signo (negativa adentro).
+      final top = _qLevel - lakeDepth;
+      air = math.min(air, math.max(len - top, top - lakeBed - len));
+    }
     if (_qEdge == double.negativeInfinity) return air;
     final top = _qDam + 0.5;
     if (len - top >= damReach) return air;
@@ -591,12 +654,19 @@ class CaveField {
 
   /// El vértice del medio y los 3 pesos del B-spline cuadrático en [f] (en
   /// pasos de la rejilla): vértices medio − 1, medio y medio + 1.
-  static (int, List<double>) spline(double f) {
+  /// Los pesos quedan en [w] desde [o]: una lista nueva por eje y por punto
+  /// era basura que frenaba a todos los hilos (`rendimiento.md` §10.13).
+  static int spline(double f, Float64List w, int o) {
     final i = f.round();
     final t = f - i + 0.5;
     final u = 1 - t;
-    return (i, [0.5 * u * u, 0.5 + t * u, 0.5 * t * t]);
+    w[o] = 0.5 * u * u;
+    w[o + 1] = 0.5 + t * u;
+    w[o + 2] = 0.5 * t * t;
+    return i;
   }
+
+  final Float64List _w = Float64List(9);
 
   /// Si la cueva abrió la superficie en la columna de (x, y, z): hay aire
   /// entre el suelo natural ([ground], un radio) y 1 u por debajo (una
@@ -670,6 +740,7 @@ class CaveLattice {
   final int i0, j0, k0, ni, nj, nk;
   late final Float64List values;
   final Float64List _t = Float64List(CaveField.raw);
+  final Float64List _w = Float64List(9);
 
   int _at(int i, int j, int k) => ((k * nj + j) * ni + i) * CaveField.raw;
 
@@ -682,9 +753,10 @@ class CaveLattice {
     final tp =
         depth < CaveField.topFull ? field.topAt(x, y, z, ground) : CaveField.top;
     if (!field.possible(depth, ground, tp)) return -CaveField.maxAir * 2;
-    final (i, wx) = CaveField.spline(x / CaveField.step);
-    final (j, wy) = CaveField.spline(y / CaveField.step);
-    final (k, wz) = CaveField.spline(z / CaveField.step);
+    final ws = _w;
+    final i = CaveField.spline(x / CaveField.step, ws, 0);
+    final j = CaveField.spline(y / CaveField.step, ws, 3);
+    final k = CaveField.spline(z / CaveField.step, ws, 6);
     final a = (i - 1 - i0).clamp(0, ni - 3),
         b = (j - 1 - j0).clamp(0, nj - 3),
         c0 = (k - 1 - k0).clamp(0, nk - 3);
@@ -692,14 +764,28 @@ class CaveLattice {
     final v = values;
     for (var c = 0; c < 27; c++) {
       final di = c % 3, dj = (c ~/ 3) % 3, dk = c ~/ 9;
-      final w = wx[di] * wy[dj] * wz[dk];
+      final w = ws[di] * ws[3 + dj] * ws[6 + dk];
       if (w == 0) continue;
       final o = _at(a + di, b + dj, c0 + dk);
       for (var r = 0; r < CaveField.raw; r++) {
         t[r] += v[o + r] * w;
       }
     }
-    return field.dammed(
-        field.airFrom(t, 0, depth, ground, tp), x, y, z, len);
+    var air = field.airFrom(t, 0, depth, ground, tp);
+    if (RockShape.on && air > 0 && air < RockShape.cavern) {
+      field.slope(ws, x / CaveField.step - i, y / CaveField.step - j,
+          z / CaveField.step - k, x / len, y / len, z / len);
+      final up = field.up;
+      for (var c = 0; c < 27; c++) {
+        final o = _at(a + c % 3, b + (c ~/ 3) % 3, c0 + c ~/ 9);
+        final w = up[c];
+        for (var r = 0; r < CaveField.raw; r++) {
+          t[r] += v[o + r] * w;
+        }
+      }
+      air = CaveField.rocky(
+          air, field.airFrom(t, 0, depth, ground, tp), x, y, z);
+    }
+    return field.dammed(air, x, y, z, len);
   }
 }

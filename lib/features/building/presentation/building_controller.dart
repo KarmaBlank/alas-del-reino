@@ -45,6 +45,7 @@ import '../data/plan_meshes.dart';
 import '../data/piece_records.dart';
 import '../domain/base_grid.dart';
 import '../domain/blueprints.dart';
+import '../domain/build_drag.dart';
 import '../domain/build_fire.dart';
 import '../domain/wall_joints.dart';
 import '../domain/build_authority.dart';
@@ -1326,6 +1327,19 @@ class BuildingController implements ChestHost {
     _hammer.primary();
     _hammer.release();
   }
+
+  /// Para `--foto-postes`: elegir y copiar la obra entera [base].
+  void debugCopy(int base) {
+    _hammer.selected
+      ..clear()
+      ..addAll([for (final p in _state.piecesOf(base)) p.id]);
+    _hammer.copySelection();
+    _hammer.selected.clear();
+  }
+
+  bool debugBuildAll() =>
+      _state.scaffolds.isNotEmpty &&
+      _hammer.buildAll(only: _state.scaffolds.values.last);
 
   BuildBase? get raftBase => _state.bases.values
       .where((b) => RaftRules.isRaft(b.carrier))

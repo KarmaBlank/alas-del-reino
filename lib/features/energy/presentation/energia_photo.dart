@@ -190,12 +190,17 @@ class EnergiaPhoto {
     await _tie(kiln, frame);
     _log('Hilos: ${_energy.state.links.length} tramos, gasté '
         '${before - camp.inventory.count(EnergyItems.hilo)}.');
-    StationController.live?.requestFromHelper(
-        {'k': 'est_pedir', 'i': kiln, 'r': 'lingote_cobre', 'n': 1, 'm': 50});
+    if (Platform.environment['WL_FORZAR'] != '1') {
+      StationController.live?.requestFromHelper(
+          {'k': 'est_pedir', 'i': kiln, 'r': 'lingote_cobre', 'n': 1, 'm': 50});
+    }
     camp.selected.value = (slot + 1) % 8;
     await _game(3);
     _report(mill, post, drillA, kiln);
 
+    if (Platform.environment['WL_FORZAR'] == '1') {
+      return _forced(frame, out, drillA, kiln, chest, post, slot);
+    }
     final mid = frame.toWorld(at(1, 0).$1, at(1, 0).$2);
     final sideways = frame.up.cross(out);
     _energy
@@ -252,6 +257,114 @@ class EnergiaPhoto {
   }
 
   vm.Vector3? _hold;
+
+  /// `WL_FORZAR=1`: el cristal en el taladro y el horno con la E de verdad,
+  /// y una línea de postes de hierro (§5.1, §5.2).
+  Future<void> _forced(BaseFrame f, vm.Vector3 out, int drill, int kiln,
+      int chest, int post, int slot) async {
+    final camp = CampController.live!, build = BuildingController.live!;
+    final side = f.up.cross(out), box = build.state.chests[chest]!;
+    int gems() => camp.inventory.count('cristal');
+    int ore() => box.count('mena_cobre');
+    final inv = camp.inventory;
+    final free = inv.slots.indexWhere((s) => s?.id == 'cristal');
+    if (free < 0) camp.receive({'cristal': 3});
+    await _game(0.3);
+    final gem = inv.slots.indexWhere((s) => s?.id == 'cristal');
+    var before = ore();
+    await _game(24);
+    _log('Sin forzar, 24 s: +${ore() - before} de mena. '
+        '${_energy.statusOf(drill)}.');
+    camp.selected.value = gem;
+    if (gem >= 8 || camp.heldStack?.id != 'cristal') {
+      _log('El cristal quedó en la casilla $gem: lo cambio de lugar.');
+      final a = inv.slots[0];
+      inv.slots[0] = inv.slots[gem];
+      inv.slots[gem] = a;
+      camp.selected.value = 1;
+      await _game(0.2);
+      camp.selected.value = 0;
+    }
+    await _game(0.4);
+    final had = gems();
+    await _tie(drill, f);
+    _log('Cristales $had → ${gems()}. ${_energy.statusOf(drill)}.');
+    await _game(1);
+    final d = _foot(drill);
+    _cam(d + side * 1.7 + out * 1.5 + f.up * 1.2, d + f.up * 0.9);
+    await _game(1.5);
+    await _shot('f1_taladro');
+    before = ore();
+    await _game(24);
+    _log('Forzado y sin pulsos de sobra, 24 s: +${ore() - before}. '
+        '${_energy.statusOf(post)}.');
+    // Dos calderas con fuego al poste: ahora alcanza.
+    _eye = _look = null;
+    _stand(_foot(post) + side * 5, out);
+    await _game(1.2);
+    final hot = build.placeForPhoto(
+        [(Pieces.caldera, 0, 0, 0), (Pieces.caldera, 1.8, 0, 0)])!;
+    for (final p in build.state.piecesOf(hot).toList()) {
+      _energy.debugLink(p.id, post);
+      _energy.state.fires[p.id] = 290;
+    }
+    await _game(1);
+    before = ore();
+    await _game(24);
+    _log('Forzado y alcanza, 24 s: +${ore() - before}. '
+        '${_energy.statusOf(drill)}. ${_energy.statusOf(post)}.');
+    StationController.live?.requestFromHelper(
+        {'k': 'est_pedir', 'i': kiln, 'r': 'lingote_cobre', 'n': 1, 'm': 50});
+    await _game(1.5);
+    camp.selected.value = 0;
+    await _tie(kiln, f);
+    _log('${_energy.statusOf(kiln)}. Velocidad '
+        '${StationController.live!.state.queues[kiln]!.speed}. '
+        'Cristales ${gems()}.');
+    final k = _foot(kiln);
+    _cam(k + side * -1.4 + out * 1.9 + f.up * 1.1, k + f.up * 0.6);
+    await _game(1.5);
+    await _shot('f2_horno');
+    _eye = _look = null;
+    await _tie(kiln, f);
+    _log('Sacado del horno: cristales ${gems()}; ${_energy.statusOf(kiln)}.');
+
+    // Postes de hierro: dos, a 28 u, y el de madera al lado del primero.
+    final from = _me.position.clone();
+    _stand(from + side * 14, out);
+    await _game(1.5);
+    final base = build.placeForPhoto([
+      (Pieces.posteHierro, 0, 0, 0.3),
+      (Pieces.posteHilo, 1.6, 0, 0),
+      (Pieces.posteHierro, 0, -28, 0.3),
+    ])!;
+    final [a, w, b] = [for (final p in build.state.piecesOf(base)) p.id];
+    camp.receive({EnergyItems.hilo: 20});
+    final reel = inv.slots.indexWhere((s) => s?.id == EnergyItems.hilo);
+    camp.selected.value = reel;
+    await _game(0.6);
+    final g = build.state.bases[base]!.frame;
+    await _tie(a, g);
+    await _tie(b, g);
+    await _tie(b, g);
+    _log('${_energy.statusOf(a)}. ${_energy.statusOf(w)}.');
+    final pa = _foot(a), pb = _foot(b);
+    final along = (pb - pa).normalized(), off = g.up.cross(along);
+    _cam(pa - along * 4 + off * 3 + g.up * 1.4, pa + along * 8 + g.up * 2);
+    await _game(1.5);
+    await _shot('f3_postes');
+    _cam(pa - along * 1.8 + off * 1.6 + g.up * 2.6, pa + g.up * 1.8);
+    await _game(1);
+    await _shot('f4_hierro');
+    await _fps('Con los postes');
+    game.setHour(22.5);
+    _cam(d + side * 1.7 + out * 1.5 + f.up * 1.2, d + f.up * 0.9);
+    await _game(2);
+    await _shot('f5_noche');
+    await _fps('Taladro forzado de noche');
+    final n = math.max(1, _energy.frames);
+    _log('Costo de la energía: medio ${(_energy.totalUs / n).round()} µs.');
+  }
 
   /// Con el martillo de verdad: apuntar, ver el fantasma y clic.
   Future<void> _byHammer(LivingVein v, vm.Vector3 out) async {

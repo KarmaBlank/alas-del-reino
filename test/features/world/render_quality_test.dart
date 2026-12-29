@@ -18,11 +18,38 @@ void main() {
     expect(q.scale, 1.0);
   });
 
-  test('a 10 FPS baja escalón por escalón hasta el mínimo', () {
+  /// Una PC: los ms de procesador y los de tarjeta a resolución nativa
+  /// (25 % fijo, `rendimiento.md` §5). La escala más baja que tocó.
+  double play(AutoQuality q, double cpu, double gpu, double seconds) {
+    var least = q.scale;
+    for (var t = 0.0; t < seconds; t += 0.5) {
+      final s = q.scale;
+      final ms = [cpu, gpu * (0.75 * s * s + 0.25), 16.67]
+          .reduce((a, b) => a > b ? a : b);
+      q.sample(1000 / ms, 0.5);
+      if (q.scale < least) least = q.scale;
+    }
+    return least;
+  }
+
+  test('si el límite es la tarjeta, baja escalón por escalón', () {
     final q = AutoQuality();
     run(q, 60, 6);
-    run(q, 10, 60);
+    play(q, 8, 70, 60);
     expect(q.scale, QualityLevels.scales.last);
+  });
+
+  test('si el límite es el procesador, no se queda borroso', () {
+    final q = AutoQuality();
+    run(q, 60, 6);
+    // 45 FPS en el bosque, con la tarjeta de sobra.
+    expect(play(q, 22, 6, 120), 0.85, reason: 'nunca más de un escalón');
+    var blurry = 0.0;
+    for (var t = 0.0; t < 300; t += 0.5) {
+      q.sample(45, 0.5);
+      if (q.scale < 1) blurry += 0.5;
+    }
+    expect(blurry / 300, lessThan(0.06));
   });
 
   test('un bajón corto no cambia la calidad', () {

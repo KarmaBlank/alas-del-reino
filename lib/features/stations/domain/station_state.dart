@@ -260,7 +260,7 @@ class StationQueue {
   final Set<String> flames = {};
 
   /// La fuerza que le llega por el hilo (0–1, `energia_y_maquinas.md`
-  /// §5): atiende como un viajero. No se guarda: la pone la red.
+  /// §5; hasta 2 si está forzada, §5.1): atiende como un viajero. No se guarda: la pone la red.
   double power = 0;
 
   /// Sube con cada cambio de esta cola.
@@ -317,7 +317,8 @@ class StationQueue {
       }
       s += StationRules.speedOf(w);
     }
-    return math.min(s, StationRules.maxSpeed);
+    // Forzada ([power] > 1) el tope sube lo mismo (§5.1).
+    return math.min(s, StationRules.maxSpeed + math.max(0, power - 1));
   }
 
   StationOrder? orderById(int id) {

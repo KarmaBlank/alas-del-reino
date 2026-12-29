@@ -2125,3 +2125,35 @@ Falta medir una base grande dentro del juego.
 **Encontrado y sin arreglar:** guardar el mundo lo convierte entero a texto en
 el hilo principal: ~4 ms con 2000 piezas y ~43 ms con 10 obras de 2000, hasta
 una vez cada 20 s si algo cambió.
+
+### 10.13 Correr por el bosque denso (2026-12-28)
+
+El dueño (RTX 5070, Ryzen 5 5600, Automática): «caminar y correr por el
+bosque denso baja a 45 fps». Nunca se había medido: la prueba caminaba por
+terreno abierto y `--toma-bosque` es quieta.
+
+- **Medir:** `ALAS_FASE=bosque-quieto,bosque-caminar,bosque-correr` con
+  `--prueba-rendimiento`: 40 s de cada una en el bosque más tupido.
+  `fases.csv` separa lógica (tick), dibujo (render) y cantidad de dibujos.
+- **Leer:** quieto lento = dibujo; solo lento al moverse = lo que se
+  calcula al avanzar.
+- **Meta:** p95 de lógica + dibujo ≤ 11,3 ms en esta PC (§10.1).
+- **Qué era:** la basura de las cuevas que se arman al avanzar. Todos los
+  isolates comparten memoria, así que la limpieza de los trabajadores frena
+  también el dibujo; sin armar cuevas, correr bajaba a 15 ms.
+- **Qué se hizo:** la luz de cueva por casillas (`LightCells`), el ruido y
+  las caras sin listas nuevas por vóxel, una rejilla de obstáculos, carga
+  por bloques y no dibujar el reflejo si no se ve agua (`water_sight.dart`).
+- **Medido (2026-12-29, RTX 5070, Media, release, tope 60):**
+
+  | Bosque más tupido | lógica + dibujo p95, antes | ahora | FPS |
+  |---|---|---|---|
+  | quieto, recién llegado (noche) | — | 11,6 ms | 60,7 |
+  | correr (día) | 22–25 ms | 19,5 ms | 62,0 |
+  | quieto después de correr (día) | 14–16 ms | 18,4 ms | 60,1 |
+
+  95 % de los cuadros en 16,7 ms; el peor, 50 ms. «Quieto» no se compara
+  derecho: esta vez se midió apenas se deja de correr, con el mundo todavía
+  cargando (679 cuadros).
+- **Falta:** la meta de 11,3 ms de día. Pesa más el dibujo (9,1 ms de
+  media) que la lógica (4,8).

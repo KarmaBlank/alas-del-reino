@@ -79,12 +79,114 @@ Vector3? _push(Vector3 p, double r, double cx, double cy, double cz,
   return Vector3(lx * k + ux * pa, ly * k + uy * pa, lz * k + uz * pa);
 }
 
+/// Las formas de un parche por casillas (`rendimiento.md` §10.13): cada
+/// casilla del plano del parche guarda, en orden, las que pueden tocar una
+/// esfera de hasta [maxProbe] u ahí. Preguntar mira una casilla, no las
+/// cientos de formas de un bosque; el resultado es el mismo.
+class _ObstacleGrid {
+  factory _ObstacleGrid(Float32List f, Vector3 center) {
+    final up = center.length2 < 1e-9 ? Vector3(0, 1, 0) : center.normalized();
+    final a = (up.y.abs() < 0.9 ? Vector3(0, 1, 0) : Vector3(1, 0, 0))
+        .cross(up)
+      ..normalize();
+    final b = up.cross(a);
+    final n = f.length ~/ Obstacle.stride;
+    // La huella de cada forma: nunca más chica que lo que toca.
+    final box = Float64List(n * 4);
+    var u0 = double.infinity, v0 = double.infinity;
+    var u1 = -double.infinity, v1 = -double.infinity;
+    for (var k = 0; k < n; k++) {
+      final i = k * Obstacle.stride;
+      final side = f[i + 6] + maxProbe, ball = side + f[i + 7];
+      final squash = f[i + 8];
+      final along = squash < 0 ? ball : math.min(ball, ball * squash);
+      double half(Vector3 e) {
+        if (squash < 0) return ball + _slack;
+        final lean =
+            (f[i + 3] * e.x + f[i + 4] * e.y + f[i + 5] * e.z).abs();
+        return math.min(ball, side + lean * along) + _slack;
+      }
+
+      final u = f[i] * a.x + f[i + 1] * a.y + f[i + 2] * a.z;
+      final v = f[i] * b.x + f[i + 1] * b.y + f[i + 2] * b.z;
+      final hu = half(a), hv = half(b);
+      box
+        ..[k * 4] = u - hu
+        ..[k * 4 + 1] = u + hu
+        ..[k * 4 + 2] = v - hv
+        ..[k * 4 + 3] = v + hv;
+      u0 = math.min(u0, u - hu);
+      u1 = math.max(u1, u + hu);
+      v0 = math.min(v0, v - hv);
+      v1 = math.max(v1, v + hv);
+    }
+    final cols = ((u1 - u0) / cell).floor() + 1;
+    final rows = ((v1 - v0) / cell).floor() + 1;
+    final start = Int32List(cols * rows + 1);
+    void each(void Function(int cell, int k) put) {
+      for (var k = 0; k < n; k++) {
+        final i0 = ((box[k * 4] - u0) / cell).floor();
+        final i1 = ((box[k * 4 + 1] - u0) / cell).floor();
+        final j0 = ((box[k * 4 + 2] - v0) / cell).floor();
+        final j1 = ((box[k * 4 + 3] - v0) / cell).floor();
+        for (var j = j0; j <= j1; j++) {
+          for (var i = i0; i <= i1; i++) {
+            put(j * cols + i, k);
+          }
+        }
+      }
+    }
+
+    each((c, _) => start[c + 1]++);
+    for (var c = 0; c < cols * rows; c++) {
+      start[c + 1] += start[c];
+    }
+    final at = Int32List.fromList(start);
+    final items = Int32List(start.last);
+    each((c, k) => items[at[c]++] = k * Obstacle.stride);
+    return _ObstacleGrid._(a, b, u0, v0, cols, rows, start, items);
+  }
+
+  _ObstacleGrid._(this._a, this._b, this._u0, this._v0, this._cols, this._rows,
+      this.start, this.items);
+
+  static const cell = 2.0, maxProbe = 1.3, _slack = 0.01;
+
+  final Vector3 _a, _b;
+  final double _u0, _v0;
+  final int _cols, _rows;
+
+  /// Dónde empieza cada casilla en [items] (el lugar de la forma en los
+  /// datos del parche, de menor a mayor).
+  final Int32List start, items;
+
+  /// La casilla de [p], o -1 si ahí no hay nada.
+  int cellOf(Vector3 p) {
+    final i = ((p.x * _a.x + p.y * _a.y + p.z * _a.z - _u0) / cell).floor();
+    final j = ((p.x * _b.x + p.y * _b.y + p.z * _b.z - _v0) / cell).floor();
+    return i < 0 || j < 0 || i >= _cols || j >= _rows ? -1 : j * _cols + i;
+  }
+}
+
+class _Patch {
+  _Patch(this.center, this.reach, this.data, this.ids);
+  final Vector3 center;
+  final double reach;
+  final Float32List data;
+  final Int64List? ids;
+
+  /// Se arma la primera vez que algo pregunta cerca: la mayoría de los
+  /// parches cargados nunca se tocan.
+  late final _ObstacleGrid grid = _ObstacleGrid(data, center);
+}
+
 /// Todas las formas sólidas cargadas, por parche. La escenografía agrega
 /// las de los parches cercanos y las quita cuando los olvida.
 class SceneryObstacles {
-  final Map<Object,
-          ({Vector3 center, double reach, Float32List data, Int64List? ids})>
-      _patches = {};
+  final Map<Object, _Patch> _patches = {};
+
+  /// Para comparar con la cuenta entera (pruebas).
+  bool useGrid = true;
 
   /// Las piedras picadas (`recursos.md` §5.12), por id: los planos de los
   /// cortes del pico (se suman a los de su variante; el choque sigue a lo
@@ -128,7 +230,7 @@ class SceneryObstacles {
           data[i + 6] + data[i + 7];
       reach = math.max(reach, d);
     }
-    _patches[key] = (center: center, reach: reach, data: data, ids: ids);
+    _patches[key] = _Patch(center, reach, data, ids);
   }
 
   void remove(Object key) => _patches.remove(key);
@@ -161,6 +263,30 @@ class SceneryObstacles {
         final d = patch.reach + r;
         if (patch.center.distanceToSquared(at) > d * d) continue;
         final f = patch.data;
+        if (useGrid && r <= _ObstacleGrid.maxProbe) {
+          final g = patch.grid;
+          var c = g.cellOf(at);
+          if (c < 0) continue;
+          var k = g.start[c], end = g.start[c + 1];
+          while (k < end) {
+            final i = g.items[k++];
+            final s = _push(at, r, f[i], f[i + 1], f[i + 2], f[i + 3], f[i + 4],
+                f[i + 5], f[i + 6], f[i + 7], f[i + 8], rockHulls,
+                _cutsOf(patch.ids, f, i));
+            if (s == null) continue;
+            at = at + s;
+            step = (step ?? Vector3.zero())..add(s);
+            // Se movió: sigue desde la forma que viene, en su casilla nueva.
+            c = g.cellOf(at);
+            if (c < 0) break;
+            k = g.start[c];
+            end = g.start[c + 1];
+            while (k < end && g.items[k] <= i) {
+              k++;
+            }
+          }
+          continue;
+        }
         for (var i = 0; i + Obstacle.stride <= f.length; i += Obstacle.stride) {
           final s = _push(at, r, f[i], f[i + 1], f[i + 2], f[i + 3], f[i + 4],
               f[i + 5], f[i + 6], f[i + 7], f[i + 8], rockHulls,

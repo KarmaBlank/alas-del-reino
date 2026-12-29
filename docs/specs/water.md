@@ -1214,3 +1214,27 @@ abierto era casi plano; la costa y los lagos le gustan como están.
 
 Barcos, olas que rompen en tubo y olas distintas según el viento del
 momento.
+
+## 20. Una sola agua en todo el juego (2026-12-29, pedido del dueño)
+
+«Solo tiene que haber un agua en todo el juego.» La de las cuevas tenía
+material propio (`cave_pool.fmat`: turquesa, con luz violeta, cáusticas y
+destellos) y se veía distinta de la de arriba.
+
+- **Cuevas.** Las pozas y los lagos de cueva usan `lake.fmat`, el
+  material de los lagos: mismo color propio, rizos, anillos de lo que la
+  toca y reflejo según el ángulo (`CaveWater`, uno para todas las
+  cuevas). Lo único que cambia es lo que hay alrededor: refleja la roca
+  en penumbra en lugar del cielo, sin sol, nubes ni espejo plano.
+  `cave_pool.fmat` se borró.
+- **La que mueve el jugador** (`liquid.fmat`: balde, canales, cascadas)
+  era gris azulada y casi transparente: ahora lleva el turquesa de los
+  lagos. Sigue siendo otro material porque lleva corriente y espuma.
+
+## 21. El reflejo solo si se ve agua (2026-12-29)
+
+El reflejo del mar dibuja la escena otra vez. `WaterSight` (Dart puro)
+guarda dónde hay agua en bloques del casquete y, antes de cada cuadro, mira
+si alguno queda a la vista y no tapado por una loma. Si no, el reflejo no se
+dibuja (`rendimiento.md` §10.13). En duda, se ve. `ALAS_REFLEJO=1` lo deja
+siempre, para comparar.

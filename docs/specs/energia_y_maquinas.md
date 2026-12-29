@@ -1,6 +1,8 @@
 # Energía y máquinas
 
 **Estado:** Aprobado (dueño, 2026-12-28: «Energía y máquinas»). Etapa 1.
+§5.1 y §5.2: aprobado (dueño, 2026-12-28: «Sí, sigue», a la pregunta «¿Sigo
+con forzar las máquinas y el poste de hierro?»).
 Detalla `progresion_y_automatizacion.md` §5, §6.1 y §6.2 (energía). Donde
 difieran, manda este. Lo de §6.3 (telares de paso) **no** está aprobado.
 
@@ -67,7 +69,7 @@ Todo va redondeado a medio pulso.
 - Con el hilo en la mano, **E** en un poste, fuente o máquina ata la
   punta. El hilo cuelga de tu mano mientras caminas. **E** en el
   siguiente la ata ahí. Atar a algo ya unido lo desata y devuelve el hilo.
-- **E** al primero otra vez, guardar el hilo o alejarse más de 24 u
+- **E** al primero otra vez, guardar el hilo o alejarse más de 36 u
   suelta la punta sin gastar.
 - Un tramo mide 18 u como mucho y cuesta 1 hilo cada 6 u.
 - Cada poste aguanta 6 hilos; lo demás, 4. Por el hilo pasan los pulsos
@@ -95,6 +97,33 @@ Todo va redondeado a medio pulso.
   1 × fuerza) y suma con quien la atienda, hasta el tope de siempre (2).
   El horno sigue quemando combustible: por eso vale una veta de carbón.
   La leñera no se conecta: leñar es de criaturas y gente.
+
+### 5.1 Forzar una máquina
+
+Para quien quiere exprimir un sitio: una veta admite solo tres taladros.
+
+- Con un **cristal** en la mano, **E** en un taladro o una estación con
+  hilo lo engasta: «Forzar: doble de rápido, usa 6 pulsos». Otra vez **E**
+  con un cristal en la mano y vuelve el que estaba puesto.
+- Forzada va al **doble** y pide el **triple**. Un taladro: 10 por minuto
+  por 6 pulsos. Una estación: velocidad 2 por 3 pulsos; con quien la
+  atienda llega a 3 en vez de 2.
+- Conviene cuando falta lugar o veta y sobra energía. Si la red no alcanza,
+  frena a todos por igual, como siempre, y la forzada puede quedar más
+  lenta que antes. Por eso avisa antes: «Forzar: usa 6 pulsos y a tu red le
+  faltarían 3,5».
+- El cristal no se gasta. Desarmar la máquina lo devuelve a quien lo puso,
+  o al anfitrión. El corazón de una torre no se fuerza.
+- Se ve: el cristal flota encima de la máquina y late, saltan chispas y la
+  barrena golpea al doble y más agudo.
+
+### 5.2 Poste de hierro
+
+- 3 lingotes de hierro y 1 de cobre. Mide casi el doble que el de madera.
+- Aguanta **10 hilos** (el de madera, 6) y un tramo que empiece o termine
+  en él llega a **30 u** (los demás, 18). Tira más tenso: cuelga 5 % de lo
+  que mide.
+- Cuesta el mismo hilo por u. La punta que llevas se suelta a las 36 u.
 
 ## 6. Vetas vivas
 
@@ -132,8 +161,8 @@ Todo va redondeado a medio pulso.
 
 ## 9. Guardado y coop
 
-- `energia.json` del mundo: los hilos (par de piezas) y el fuego que le
-  queda a cada caldera. Las redes se
+- `energia.json` del mundo: los hilos (par de piezas), el fuego que le
+  queda a cada caldera y las máquinas forzadas. Las redes se
   arman al cargar; el avance de un taladro no se guarda. Se guarda sin
   esperar al disco (esperarlo costaba un cuadro de 7 ms).
 - Decide el anfitrión: el invitado pide atar y desatar, y recibe los
@@ -153,9 +182,8 @@ Todo va redondeado a medio pulso.
 
 ## 11. Después (no en esta etapa)
 
-Las cintas ya tienen su spec (`cintas.md`). Lo próximo: forzar una máquina (doble de
-rápido por el triple de pulsos), poste de hierro (10 hilos, 30 u), solar
-junto con batería. Que los ríos y las crestas muestren su fuerza en el
+Las cintas ya tienen su spec (`cintas.md`). Lo próximo: solar junto
+con batería. Que los ríos y las crestas muestren su fuerza en el
 mundo (vetas de corriente, pasto más tumbado). Además: separador, fuelle, aspersor, bomba,
 puertas, elevador, palancas y sensores; llevar carga entre obras; titán.
 Cada una pide su parte aquí antes de programarse.

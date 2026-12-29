@@ -9,6 +9,7 @@ import '../../camp/domain/local_lights.dart';
 import '../data/cavern_meshes.dart';
 import '../domain/cavern_decor.dart';
 import '../domain/dig_ops.dart';
+import 'cave_water.dart';
 
 /// La poza, la cascada y la luz de las cavernas (`picar.md` §15.3). Las
 /// salas salen de las cuevas cercanas ([DigOps.natural]); se arman a
@@ -16,13 +17,7 @@ import '../domain/dig_ops.dart';
 /// jugador pica la sala, el agua se encoge en [fadeTime] s y no vuelve.
 class CavernView {
   CavernView() {
-    // Agua clara con luz propia (`cave_pool.fmat`): la de `liquid.fmat`
-    // es lit y en la cueva sin sol se veía azul marino.
-    loadFmatMaterial('assets/materials/cave_pool.fmat').then((m) {
-      m.parameters.setVec3('glow', vm.Vector3(0.55, 0.5, 1));
-      _pool = m;
-      _warm('caverna-poza-calentar', m);
-    });
+    water.load().then((_) => _warm('caverna-poza-calentar', water.material!));
     loadFmatMaterial('assets/materials/waterfall.fmat').then((m) {
       // En la cueva no hay sol: luz azul tenue de arriba.
       m.parameters
@@ -99,7 +94,10 @@ class CavernView {
   static const lightRange = 25.0;
 
   final Node root = Node(name: 'cavernas');
-  PreprocessedMaterial? _pool, _fall, _beam;
+
+  /// El agua de todas las cuevas (`water.md` §20).
+  final CaveWater water = CaveWater();
+  PreprocessedMaterial? _fall, _beam;
   final Map<vm.Vector3, _Beam> _beams = {};
   double _day = 1;
 
@@ -119,11 +117,8 @@ class CavernView {
     _clock += dt;
     _day = day;
     _updateBeams(dt, camera);
-    final pool = _pool, fall = _fall;
+    final pool = water.material, fall = _fall;
     if (pool == null || fall == null) return;
-    pool.parameters
-      ..setFloat('time', _clock % 1000)
-      ..setVec3('camera', camera);
     fall.parameters
       ..setFloat('time', _clock % 1000)
       ..setVec3('sun_dir', camera.normalized());

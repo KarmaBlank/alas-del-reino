@@ -8,6 +8,7 @@ import '../domain/cave_geology.dart';
 import '../domain/cave_network.dart';
 import '../domain/cave_surface.dart';
 import '../domain/cave_world_v3.dart';
+import '../domain/rock_shape.dart';
 import '../domain/voxel_grid.dart';
 import 'dig_base.dart';
 
@@ -21,12 +22,16 @@ final bool cavesV3 = Platform.environment['ALAS_CUEVAS_V3'] == '1';
 /// `cuevas_v2.md` §13.11, para comparar.
 final bool _banded = Platform.environment['ALAS_BOCAS_ALTAS'] != '1';
 
+/// `ALAS_ROCA=0`: sin la forma de roca ([RockShape]), para comparar.
+final bool _noRock = Platform.environment['ALAS_ROCA'] == '0';
+
 /// El campo de cuevas de [config] para este isolate ([CaveField.of]), con
 /// las cuevas v3 enganchadas si el interruptor está prendido. [base]: el
 /// suelo natural del picado (el agua cuenta como el mar, como en
 /// `buildDigCaves`: ninguna galería pasa bajo un lago).
 CaveField caveFieldOf(PlanetConfig config, DigBase base) {
   final f = CaveField.of(config.seed, config.radius);
+  if (_noRock) RockShape.on = false;
   if (_banded) {
     f.groundAt ??= (x, y, z) {
       final uv = VoxelGrid.faceUv(Vector3(x, y, z).normalized());

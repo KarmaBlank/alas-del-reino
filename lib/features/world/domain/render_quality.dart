@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 /// Calidad gráfica (`render_quality.md`): resolución interna del 3D y
 /// pasos de las nubes. Dart puro.
 enum QualityMode {
@@ -52,6 +54,13 @@ class AutoQuality {
   double _noRaise = 0;
   double _sinceRaise = 1e9;
 
+  /// ¿Sirvió bajar? (`render_quality.md` §2.1). Los FPS antes de bajar,
+  /// los medidos después y cuánto se esperó.
+  static const gain = 1.06, verifyFor = 1.5, holdFirst = 20.0, holdMost = 120.0;
+  double _before = 0, _lowSum = 0, _after = 0, _afterTime = 0;
+  bool _checking = false;
+  double _noLower = 0, _hold = holdFirst;
+
   int get level => _level;
   double get scale => QualityLevels.scales[_level];
 
@@ -61,19 +70,44 @@ class AutoQuality {
     _time += dt;
     _cooldown -= dt;
     _noRaise -= dt;
+    _noLower -= dt;
     _sinceRaise += dt;
     if (loading || _time < warmup) {
       _low = 0;
+      _lowSum = 0;
       _high = 0;
+      _checking = false;
       return false;
     }
+    // Con la escala nueva ya asentada: si los FPS no subieron, el límite es
+    // el procesador y dibujar menos píxeles solo desenfoca. Se deshace.
+    if (_checking && _cooldown <= 0) {
+      _after += fps * dt;
+      _afterTime += dt;
+      if (_afterTime < verifyFor) return false;
+      _checking = false;
+      if (_after / _afterTime < _before * gain) {
+        _level--;
+        _noLower = _hold;
+        _hold = math.min(holdMost, _hold * 2);
+        _reset(2.5);
+        return true;
+      }
+      _hold = holdFirst;
+    }
+    _lowSum = fps < lowFps ? _lowSum + fps * dt : 0;
     _low = fps < lowFps ? _low + dt : 0;
     _high = fps > highFps ? _high + dt : 0;
     if (_low >= 1.5 &&
         _cooldown <= 0 &&
+        _noLower <= 0 &&
         _level < QualityLevels.scales.length - 1) {
       if (_sinceRaise < 8) _noRaise = 90;
       _level++;
+      _before = _lowSum / _low;
+      _after = 0;
+      _afterTime = 0;
+      _checking = true;
       _reset(2.5);
       return true;
     }
@@ -88,6 +122,7 @@ class AutoQuality {
 
   void _reset(double cooldown) {
     _low = 0;
+    _lowSum = 0;
     _high = 0;
     _cooldown = cooldown;
   }

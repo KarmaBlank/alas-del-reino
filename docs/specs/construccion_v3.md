@@ -116,6 +116,14 @@ Medidas en celdas (0,7 u) y niveles (0,735 u).
   (máscara de la pieza, de a 0,02 u, hasta 2 niveles + 0,2), con la basa
   medio hundida en el suelo. Lo mide quien lo pone (el martillo o el
   asiento del plano) y viaja con la pieza (coop y guardado).
+- **Un poste mide un piso** (dueño, 2026-12-29: «es que está un poco raro»
+  que se estirara solo). El pilar y el pilote puestos a mano o pegados son
+  tramos fijos de un nivel: el último baja lo que le falte para tocar el
+  suelo, y solo si es **menos de otro piso**; más arriba no se estira, va
+  otro tramo debajo (`PillarDepth.maskAt`). Cada tramo se quita por
+  separado. Una copia conserva el largo del original (`maskCopy`). Los ya
+  puestos no cambian, ni los pilares que pone el asiento de los planos
+  del juego.
 
 ### 2.2 Materiales del kit
 
@@ -237,6 +245,9 @@ las piezas (no se guarda); el mismo resultado en todas las máquinas.
   costado (un piso que sale de otro piso) pierde 1/voladizo del material.
   Cada pieza tiene el mejor apoyo que le llega. Con la madera
   (voladizo 3) un balcón sale 3 celdas de su pared; con la piedra, 1.
+- **Un poste cuelga** del poste o el piso de encima perdiendo 0,02, como
+  hacia arriba: así se baja por un acantilado tramo a tramo. Un poste toca
+  el terreno solo si lo que baja llega (§2.1).
 - **Poner**: el fantasma calcula el apoyo que tendría; con 0, rojo
   («Sin apoyo: pon un pilar o una pared debajo»).
 - **Quitar**: si al quitar una pieza alguna otra queda sin apoyo, no se
@@ -415,14 +426,17 @@ guardar planos piden una fogata a menos de 40 u (§7.1):
     Desde un bloque, el doble clic elige lo que se apoya en su columna.
   - Lo elegido se ve con tinte claro y azulado (el color del registro de
     instancia, como las faroles) y una caja dorada por pieza (hasta 300).
-  - **El cimiento no viaja:** al copiar, mover o guardar una selección
-    (`Blueprint.fromPieces`) quedan afuera los cimientos de celda y los
-    bloques de relleno que tienen una pieza de celda encima, en su
-    columna, y el escalón de entrada (una escalera que arranca bajo el
-    piso más bajo) (`Blueprint.footingsOf`). Al pegar, el asiento del
-    plano los vuelve a hacer a la medida del terreno nuevo. El Ctrl+C por
-    esquinas de v2 (`Blueprint.capture`) los deja afuera igual y toma el
-    nivel de lo que queda.
+  - **La copia es igual al original** (dueño, 2026-12-29: «que no
+    rellene», «que tenga un soporte en algo y ya»): copiar, mover o
+    guardar lleva todas las piezas elegidas (`Blueprint.exact`) y al pegar
+    no se agrega ninguna (`PlanSeat.exact`). Va en el nivel que tomaría a
+    mano su pieza más baja, o encima de la pieza que se mira. Se puede
+    poner si alguna pieza suya toca el terreno u otra pieza
+    (`PlanSeat.holds`) y no choca con lo que hay. Los pilares, pilotes y
+    cimientos que ya traía bajan hasta el suelo nuevo, como puestos a
+    mano. Antes el cimiento se quitaba al copiar y el asiento lo rehacía
+    en piedra: una base sobre postes volvía rellena. Los planos del juego
+    siguen con su asiento (§8).
   - Ctrl+C con selección deja la copia en la mano y la guarda para
     Ctrl+V; sin selección sigue el Ctrl+C por esquinas de v2. M copia y
     desarma lo elegido (de arriba hacia abajo, en hasta 6 vueltas por si
@@ -502,7 +516,7 @@ lejos. La lista de controles (guía) tiene V, M, Ctrl+C/V y Ctrl+S.
 
 ## 8. Plantillas (planos del juego y pueblos)
 
-- **El asiento** (de un plano, una copia o una casa de aldea): cimiento
+- **El asiento** (de un plano del juego o una casa de aldea): cimiento
   de celda hasta el terreno mientras no asome más de 1,0 u; más alto,
   **pilares de piedra con vigas** (§11, 5a). La entrada baja en
   **escalinata de sillar** hasta el suelo (las casas de tierra, escalera
@@ -1018,6 +1032,28 @@ FPS y memoria medidos, commit en la rama `obra-v3`.
      roca, no un anillo de zona.
 6. **Sin zonas.** Fuera el borde y el tope de obras; la fogata solo
    reaparición.
+
+## 13. Seguir construyendo con el clic mantenido
+
+Dueño, 2026-12-29: «es eso de mantener el ir construyendo… 10 de 10».
+`BuildDrag` (`domain/build_drag.dart`, Dart puro):
+
+- La pieza puesta con el clic marca una línea o un plano; arrastrar la
+  mirada sin soltar pone las siguientes, pegadas y sin saltos. Un poste
+  sigue en su **vertical** (arriba o abajo); una pared, en su **plano**
+  (a lo largo y en alto); una viga, a lo largo; un piso, techo o bloque,
+  en su **nivel**, también sobre el vacío.
+- Cuenta lo que se movió la mirada desde el clic: un clic corto pone una.
+- Cada pieza paga lo suyo y cumple las reglas de siempre (apoyo, lugar,
+  materiales). Donde no se puede, se detiene y la barra dice por qué; lo
+  que ya hay se pasa de largo. Un poste que baja
+  termina en el tramo que toca el suelo. Se corta bajo tierra y a 10 u de los ojos
+  (30 u con la cámara libre). Hasta 10 piezas por segundo.
+- Clic en una pieza igual ya puesta: se sigue desde ella.
+- Con un poste en la mano, **R** lo pone debajo del piso que se mira (un
+  poste no se gira).
+- Vallas y caminos siguen pintándose sobre el terreno, como antes; las
+  puertas, muebles y máquinas van de a una donde se mira.
 
 ## 12. Preguntas abiertas (con la recomendación que se implementa)
 

@@ -44,7 +44,9 @@ class CaveLight {
   /// Hornea la luz para la caja (x0..x1, y0..y1, z0..z1) más el margen.
   ///
   /// [density] (> 0 roca) en un punto; [open]: si un punto de aire está
-  /// a cielo abierto (sobre el suelo natural). [sources]: las celdas que
+  /// a cielo abierto (sobre el suelo natural). En vez de las dos, [cellAt]:
+  /// la celda del mundo es roca (0), aire (1) o cielo abierto (2); con
+  /// enteros no deja basura (`rendimiento.md` §10.13). [sources]: las celdas que
   /// emiten luz de bloque (índices del mundo), de [emitters] si viene
   /// (recibe la luz ya con el aire puesto).
   static CaveLight bake(
@@ -54,8 +56,9 @@ class CaveLight {
     double x1,
     double y1,
     double z1, {
-    required double Function(double x, double y, double z) density,
-    required bool Function(double x, double y, double z) open,
+    double Function(double x, double y, double z)? density,
+    bool Function(double x, double y, double z)? open,
+    int Function(int gi, int gj, int gk)? cellAt,
     List<(int, int, int)> Function(CaveLight light)? emitters,
   }) {
     final gx0 = (x0 / cell).floor() - margin,
@@ -71,11 +74,19 @@ class CaveLight {
       for (var j = 0; j < ny; j++) {
         final y = l.cy(j);
         for (var i = 0; i < nx; i++) {
-          final x = l.cx(i);
-          if (density(x, y, z) > 0) continue;
           final n = l.index(i, j, k);
+          final bool sky;
+          if (cellAt != null) {
+            final c = cellAt(gx0 + i, gy0 + j, gz0 + k);
+            if (c == 0) continue;
+            sky = c == 2;
+          } else {
+            final x = l.cx(i);
+            if (density!(x, y, z) > 0) continue;
+            sky = open!(x, y, z);
+          }
           l.air[n] = 1;
-          if (open(x, y, z)) {
+          if (sky) {
             l.sky[n] = full;
             queue.add(n);
           }
@@ -122,19 +133,19 @@ class CaveLight {
       }
       final next = v[n] - fall;
       if (next <= 0) continue;
-      void to(int m) {
-        if (m != downN && air[m] == 1 && v[m] < next) {
-          v[m] = next;
-          queue.add(m);
-        }
-      }
+      if (i > 0) _to(v, queue, n - 1, downN, next);
+      if (i < nx - 1) _to(v, queue, n + 1, downN, next);
+      if (j > 0) _to(v, queue, n - nx, downN, next);
+      if (j < ny - 1) _to(v, queue, n + nx, downN, next);
+      if (k > 0) _to(v, queue, n - plane, downN, next);
+      if (k < nz - 1) _to(v, queue, n + plane, downN, next);
+    }
+  }
 
-      if (i > 0) to(n - 1);
-      if (i < nx - 1) to(n + 1);
-      if (j > 0) to(n - nx);
-      if (j < ny - 1) to(n + nx);
-      if (k > 0) to(n - plane);
-      if (k < nz - 1) to(n + plane);
+  void _to(Uint8List v, ListQueue<int> queue, int m, int downN, int next) {
+    if (m != downN && air[m] == 1 && v[m] < next) {
+      v[m] = next;
+      queue.add(m);
     }
   }
 
@@ -147,20 +158,19 @@ class CaveLight {
       if (air[n] == 1) continue;
       final i = n % nx, j = (n ~/ nx) % ny, k = n ~/ plane;
       var best = 0;
-      void see(int m) {
-        if (air[m] == 1 && v[m] > best) best = v[m];
-      }
-
-      if (i > 0) see(n - 1);
-      if (i < nx - 1) see(n + 1);
-      if (j > 0) see(n - nx);
-      if (j < ny - 1) see(n + nx);
-      if (k > 0) see(n - plane);
-      if (k < nz - 1) see(n + plane);
+      if (i > 0) best = _best(v, n - 1, best);
+      if (i < nx - 1) best = _best(v, n + 1, best);
+      if (j > 0) best = _best(v, n - nx, best);
+      if (j < ny - 1) best = _best(v, n + nx, best);
+      if (k > 0) best = _best(v, n - plane, best);
+      if (k < nz - 1) best = _best(v, n + plane, best);
       out[n] = best;
     }
     v.setAll(0, out);
   }
+
+  int _best(Uint8List v, int m, int best) =>
+      air[m] == 1 && v[m] > best ? v[m] : best;
 
   /// Trilineal de [v] (o del aire si [v] es null) en (x, y, z).
   double sample(double x, double y, double z, [Uint8List? v]) {

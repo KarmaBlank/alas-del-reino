@@ -186,98 +186,114 @@ void main() {
     expect(BuildSupport.isFill(Pieces.bloqueTierra), isTrue);
     expect(BuildSupport.isFill(Pieces.suelo), isFalse);
   });
-  test('copiar y pegar en otra loma: el cimiento se vuelve a asentar', () {
-    // Una fila de 5 celdas de piso con paredes, puesta en una loma que
-    // baja hacia +x.
-    final house = Blueprint('h', 'H', 5, 2, [
-      for (var i = 0; i < 5; i++) ...[
-        pp(Pieces.suelo, (i + 0.5) * c, 0.5 * c, 0),
-        pp(Pieces.paredPiedra, (i + 0.5) * c, c, 0),
-      ],
-    ]);
-    double slopeA(double x, double z) => -x * 0.12;
-    final a = PlanSeat.seat(house, 0, 0, 0, slopeA);
-    expect(a.why, isNull);
-    final feet = [
-      for (final p in a.pieces)
-        if (p.type == Pieces.cimientoPiedra) p,
-    ];
-    expect(feet, isNotEmpty);
-    // Lo copiado (con un bloque viejo de relleno bajo un piso) no lleva
-    // cimientos.
-    final built = [
-      for (final p in a.pieces) (p, 0),
-      (pp(Pieces.bloquePiedra, 0.5 * c, 0.5 * c, a.level * l - 2 * l), 0),
-    ];
-    final copy = Blueprint.fromPieces('c', 'Copia', built)!;
-    expect(copy.pieces.where((p) =>
-        p.type == Pieces.cimientoPiedra || p.type == Pieces.bloquePiedra),
-        isEmpty);
-    expect(copy.pieces.length, house.pieces.length);
-    expect(copy.pieces.map((p) => p.h).reduce(math.min), closeTo(0, 1e-9));
-    // Pegada en una loma que baja al revés y más: cada cimiento llega
-    // justo al terreno nuevo.
-    double slopeB(double x, double z) => 0.3 + x * 0.2;
-    final b = PlanSeat.seat(copy, 0, 0, 0, slopeB);
-    expect(b.why, isNull);
-    var n = 0;
-    for (final (k, p) in b.pieces.indexed) {
-      // Cimiento o, en una loma alta, pilar (§8): llega justo al terreno.
-      if (!PillarDepth.applies(p.type)) continue;
-      n++;
-      final want = math.max(0.0, p.h - slopeB(p.x, p.z));
-      expect(PillarDepth.depthOf(b.masks[k]!), closeTo(want, 0.011));
-    }
-    expect(n, greaterThan(0));
-    // Y el apoyo los toma como en el suelo: nada queda en el aire.
-    final loose = PlanSeat.looseOf(b, slopeB);
-    expect(loose, isEmpty);
-  });
-  test('el escalón de entrada tampoco viaja; Ctrl+C por esquinas igual', () {
-    final cabin = Blueprints.of('cabana')!;
-    double slope(double x, double z) => -x / c * 0.25 - z / c * 0.2;
-    final a = PlanSeat.seat(cabin, 0, 0, 0, slope);
-    expect(a.why, isNull);
-    final floor = a.level * l;
-    bool stepOrFoot(PlanPiece p) =>
-        p.type == Pieces.cimientoPiedra ||
-        (p.type == PlanSeat.stoneStep && p.h < floor - 1e-3);
-    expect(a.pieces.where(stepOrFoot), isNotEmpty);
-    expect(a.pieces.any((p) => p.type == PlanSeat.stoneStep && p.h < floor),
-        isTrue, reason: 'la cabaña en la loma lleva escalón');
-    // Por selección: lo de la casa y nada más.
-    final copy = Blueprint.fromPieces(
-        'c', 'Copia', [for (final p in a.pieces) (p, 0)])!;
-    expect(copy.pieces.length, cabin.pieces.length);
-    expect(copy.pieces.map((p) => p.h).reduce(math.min), closeTo(0, 1e-9));
-    // Pegada en otra loma: el asiento rehace cimiento y escalón, sin
-    // dos piezas en el mismo lugar.
-    double other(double x, double z) => 0.2 + x / c * 0.18;
-    final b = PlanSeat.seat(copy, 0, 0, 0, other);
-    expect(b.why, isNull);
-    expect(b.pieces.any((p) =>
-        p.type == PlanSeat.stoneStep && p.h < b.level * l - 1e-3), isTrue);
-    final r = _slots(b.pieces);
-    expect(r.length, b.pieces.length);
-    // Por esquinas (v2): la caja entera, con el escalón adentro.
-    final cap = Blueprint.capture('k', 'K', a.pieces,
-        i0: -2, j0: -2, i1: cabin.width + 1, j1: cabin.depth + 1,
-        lo: a.pieces.map((p) => p.h).reduce(math.min),
-        hi: a.pieces.map((p) => p.h).reduce(math.max))!;
-    expect(cap.pieces.where((p) => p.type == Pieces.cimientoPiedra), isEmpty);
-    expect(cap.pieces.length, cabin.pieces.length);
-    expect(cap.pieces.map((p) => p.h).reduce(math.min), closeTo(0, 1e-9));
-  });
-}
+  // Un piso de 3 × 3 en el aire sobre pilotes en las esquinas.
+  final onPosts = <PlanPiece>[
+    for (var i = 0; i < 3; i++)
+      for (var j = 0; j < 3; j++)
+        pp(Pieces.suelo, (i + 0.5) * c, (j + 0.5) * c, l),
+    for (final i in [0, 3])
+      for (final j in [0, 3]) pp(Pieces.piloteTronco, i * c, j * c, 0),
+  ];
 
-/// Las casillas de [pieces] (dos piezas en la misma, choque).
-Set<String> _slots(List<PlanPiece> pieces) {
-  var id = 0;
-  return {
-    for (final p in pieces)
-      PieceRecord(id: id++, base: 1, type: p.type, x: p.x, z: p.z, h: p.h,
-              yaw: p.yaw, author: '', born: 0)
-          .slot ??
-          'libre$id',
-  };
+  // Igual hasta la décima de milímetro (el redondeo de la suma).
+  (String, int, int, int) near(PlanPiece p) => (
+        p.type,
+        (p.x * 1e4).round(),
+        (p.z * 1e4).round(),
+        (p.h * 1e4).round()
+      );
+
+  test('pegar no agrega nada: el piso sobre postes queda igual', () {
+    final sel = Blueprint.fromPieces(
+        'c', 'Copia', [for (final p in onPosts) (p, 0)])!;
+    final box = Blueprint.capture('k', 'K', onPosts,
+        i0: 0, j0: 0, i1: 2, j1: 2, lo: 0, hi: l)!;
+    // También guardado y vuelto a leer.
+    for (final copy in [sel, box, Blueprint.fromJson(sel.toJson())!]) {
+      expect(copy.exact, isTrue);
+      for (final g in [
+        (double x, double z) => 0.0,
+        (double x, double z) => 0.3,
+        (double x, double z) => 0.3 - x * 0.15,
+      ]) {
+        final level = PlanSeat.exactLevel(copy, 0, 0, 0, g);
+        expect(level, 0, reason: 'la misma altura que el original');
+        final s = PlanSeat.exact(copy, 0, 0, 0, level, g);
+        expect(s.why, isNull);
+        expect(s.foundations, 0);
+        expect(s.pieces.map(near), onPosts.map(near));
+            
+        expect(PlanSeat.holds(s, g), isTrue);
+        for (final (k, p) in s.pieces.indexed) {
+          if (!PillarDepth.applies(p.type)) continue;
+          expect(PillarDepth.depthOf(s.masks[k]!),
+              closeTo(math.max(0.0, p.h - g(p.x, p.z)), 0.011));
+        }
+      }
+    }
+  });
+
+  test('basta con apoyarse en algo: el suelo u otra pieza', () {
+    double g(double x, double z) => 0;
+    final slab = Blueprint.fromPieces('s', 'S', [
+      (pp(Pieces.suelo, 0.5 * c, 0.5 * c, 0), 0),
+      (pp(Pieces.suelo, 9.5 * c, 0.5 * c, 0), 0),
+    ])!;
+    // En el aire no; con una sola punta en una loma, sí.
+    final up = PlanSeat.exact(slab, 0, 0, 0, 3, g);
+    expect(PlanSeat.holds(up, g), isFalse);
+    expect(PlanSeat.holds(up, (x, z) => x < c ? 3 * l : 0), isTrue);
+    // Encima de una pared que ya está.
+    final wall = [
+      for (var k = 0; k < 3; k++)
+        PieceRecord(id: k + 1, base: 1, type: Pieces.pared, x: 0.5 * c, z: 0,
+            h: k * l, yaw: 0, author: '', born: 0),
+    ];
+    expect(PlanSeat.holds(up, g, existing: wall), isTrue);
+  });
+
+  test('postes apilados: solo el de abajo baja hasta el suelo', () {
+    final two = Blueprint.fromPieces('s', 'S', [
+      (pp(Pieces.piloteTronco, 0, 0, 0), 0),
+      (pp(Pieces.piloteTronco, 0, 0, l), 0),
+    ])!;
+    final s = PlanSeat.exact(two, 0, 0, 0, 0, (x, z) => -0.5);
+    expect(PillarDepth.depthOf(s.masks[0]!), closeTo(0.5, 0.011));
+    expect(PillarDepth.depthOf(s.masks[1]!), 0);
+  });
+
+  test('la copia proyectada se construye de una, entera', () {
+    final host = BuildState();
+    final auth = BuildAuthority(host);
+    final at = Vector3(4000, 11000, 5000).normalized() * 12500.0;
+    final copy = Blueprint.fromPieces(
+        'c', 'Copia', [for (final p in onPosts) (p, 0)])!;
+    final s = PlanSeat.exact(copy, 0, 0, 0, 0, (x, z) => -0.4);
+    void run(Map<String, Object?> req) {
+      for (final ch in auth.handle({...req, 'j': '1'}, 100)) {
+        host.apply(ch, me: '1');
+      }
+    }
+
+    run({
+      'k': 'proyectar',
+      'fb': {'c': buildVecJson(at), 'u': buildVecJson(at.normalized())},
+      'nombre': 'Copia',
+      'p': [
+        for (final (i, p) in s.pieces.indexed)
+          Scaffold.row(p, s.masks[i] ?? 0),
+      ],
+    });
+    final sc = host.scaffolds.values.single;
+    run({
+      'k': 'construir_todo',
+      'i': sc.id,
+      'x': sc.pending.keys.toList(),
+      'inv': Blueprint.costOf(sc.pending.values),
+      'cofres': const <String, Object>{},
+    });
+    expect(
+        [for (final p in host.pieces.values) p.type]..sort(),
+        [for (final p in onPosts) p.type]..sort());
+  });
 }

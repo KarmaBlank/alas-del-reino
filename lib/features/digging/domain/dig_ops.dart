@@ -5,6 +5,7 @@ import 'package:vector_math/vector_math.dart';
 
 import 'dig_materials.dart';
 import 'cave_field.dart';
+import 'rock_shape.dart';
 import 'voxel_grid.dart';
 
 /// Qué hace una operación (`picar.md` §2). El índice es el código que se
@@ -125,6 +126,10 @@ class DigOp {
     return s * s;
   }
 
+  /// Desde este radio un [carve] es de una cueva de la semilla (el pico
+  /// saca 0,25 u).
+  static const naturalRadius = 1.0;
+
   /// Aplica la operación a la densidad [f] en el punto (px, py, pz) a
   /// distancia [len] del centro del planeta.
   double apply(double f, double px, double py, double pz, double len) {
@@ -136,8 +141,16 @@ class DigOp {
       final d2 = dx * dx + dy * dy + dz * dz;
       final reach = radius + VoxelGrid.layer;
       if (d2 >= reach * reach) return f;
-      if (!flattened) return math.min(f, math.sqrt(d2) - radius);
-      return math.min(f, carveDistance(px, py, pz));
+      final d = flattened ? carveDistance(px, py, pz) : math.sqrt(d2) - radius;
+      // Las cuevas (no un golpe de pico, ni los barrancos y las bocas a
+      // cielo abierto, con fuerza) van con forma de roca.
+      if (radius < naturalRadius || amount != 0 || !RockShape.on) {
+        return math.min(f, d);
+      }
+      if (flattened) {
+        return math.min(f, RockShape.hall(d, px, py, pz, len, x, y, z, rise));
+      }
+      return RockShape.carve(f, px, py, pz, x, y, z, radius);
     }
     final w = weight(px, py, pz);
     if (w == 0) return f;

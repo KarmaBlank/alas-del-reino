@@ -65,6 +65,29 @@ void main() {
     expect(borders, greaterThan(5));
   });
 
+  test('el lecho: bajo el nivel hay roca, nunca un hueco con agua en el '
+      'techo', () {
+    final r = math.Random(7);
+    var lakes = 0, open = 0;
+    for (var k = 0; k < 4000; k++) {
+      final d = Vector3(r.nextDouble() - 0.5, r.nextDouble() - 0.5,
+              r.nextDouble() - 0.5)
+          .normalized();
+      final l = field.waterLevel(d.x * sea, d.y * sea, d.z * sea);
+      if (!l.isFinite) continue;
+      lakes++;
+      double air(double q) => field.air(d.x * q, d.y * q, d.z * q, l + 40);
+      const top = CaveField.lakeDepth, end = top + CaveField.lakeBed;
+      for (var h = top + 0.05; h < end; h += 0.1) {
+        expect(air(l - h), lessThan(0), reason: 'a ${h.toStringAsFixed(2)} u');
+      }
+      // Más abajo la cueva sigue.
+      if (air(l - end - 3) > 0) open++;
+    }
+    expect(lakes, greaterThan(1000));
+    expect(open, greaterThan(20));
+  });
+
   test('la superficie de un lago: horizontal al nivel, sobre hueco, y '
       'cada sección pone la suya', () {
     final base = DigBase.of(config);

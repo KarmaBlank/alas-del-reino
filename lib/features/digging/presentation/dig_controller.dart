@@ -442,7 +442,6 @@ class DigController {
     _netPending.clear();
     _netPrefetchAt = -10;
     _placeCore();
-    _loadWater();
     _chunks.clear();
     _closing.clear();
     _sunkNow = {};
@@ -2212,6 +2211,30 @@ class DigController {
     }
   }
 
+  /// Desde dónde (u) los trabajos van de a uno.
+  static const farJobs = 60.0;
+
+  /// Trabajos de mallado a la vez. `ALAS_PICADO=0` los detiene, para medir
+  /// cuánto frenan (`rendimiento.md` §10.13).
+  static final jobLimit =
+      int.tryParse(Platform.environment['ALAS_PICADO'] ?? '') ?? 2;
+
+  /// Qué secciones se mandan a armar, para medir (`rendimiento.md` §10.13):
+  /// tipo, distancia y si ya estaba armada.
+  static final Map<String, int> tally = {};
+
+  void _tally(int key, _Section c) {
+    if (SubLaps.sink == null) return;
+    final d = (c.center ??= _sectionCenter(key)).distanceTo(_me);
+    final k = VoxelGrid.chunkOfSection(key);
+    final kind = c.byOps
+        ? (_onlyBuried(k) ? 'enterrada' : (_allNatural(k) ? 'boca' : 'picada'))
+        : 'cueva';
+    final far = d < 40 ? '<40' : (d < 90 ? '<90' : '>90');
+    final name = '$kind$far${c.built ? ' otra vez' : ''} x${_strideOf(key, c)}';
+    tally[name] = (tally[name] ?? 0) + 1;
+  }
+
   void _syncChunks() {
     // Con la foto de la cueva, cada parte por separado (¿qué tarda?).
     final sw = cavePhotoDir == null && SubLaps.sink == null
@@ -2236,7 +2259,7 @@ class DigController {
     // Hasta 2 trabajos a la vez; cada uno con las secciones pendientes más
     // cercanas (sin ordenar todas: pueden ser cientos).
     final terrain = game.terrain, config = game.config;
-    if (terrain == null || config == null || _building >= 2) return;
+    if (terrain == null || config == null || _building >= jobLimit) return;
     // Primero las de adelante: la distancia se mide desde donde estará el
     // viajero en [leadTime] s (volando a 25 u/s bajo tierra, las de atrás
     // se llevaban la mitad de los trabajos).
@@ -2270,6 +2293,13 @@ class DigController {
         ..addAll(dug);
     }
     if (pick.isEmpty) return;
+    // Lo lejano, de a un trabajo: con dos hilos a la vez corriendo por el
+    // bosque el cuadro entero iba más lento (`rendimiento.md` §10.13).
+    if (dug.isEmpty &&
+        _building > 0 &&
+        dist.reduce(math.min) > farJobs * farJobs) {
+      return;
+    }
     // Las de las columnas picadas, de a 2 (que se vea el picado enseguida);
     // las de las cuevas, de a [batch].
     if (dug.isEmpty && pick.any((e) => e.value.byOps)) {
@@ -2282,6 +2312,7 @@ class DigController {
     }
     final revs = <int, int>{};
     for (final e in pick) {
+      _tally(e.key, e.value);
       e.value.building = true;
       e.value.stale = false;
       revs[e.key] = e.value.rev;
@@ -2411,6 +2442,10 @@ class DigController {
       return dx * dx + dy * dy + dz * dz <= range * range;
     }
 
+    // Lo lejano entra y sale por bloques enteros ([farBlock]).
+    bool blockWithin(double x, double y, double z, double range) =>
+        _block2(x, mx) + _block2(y, my) + _block2(z, mz) <= range * range;
+
     var n = 0;
     for (final r in _caveRegions.toList()) {
       final c = _caves[r];
@@ -2419,7 +2454,10 @@ class DigController {
         if ((++n & 31) == 0) yield 'cuevas';
         // Primero lo barato: buscar la operación en un conjunto saca el
         // hash de sus 8 campos.
-        if (!within(op, openDrawRange)) continue;
+        if (!blockWithin(op.x, op.y, op.z, openDrawRange) &&
+            !within(op, caveDrawRange)) {
+          continue;
+        }
         if (!within(op, caveDrawRange) &&
             op.kind != DigOpKind.window &&
             !c.open.contains(op)) {
@@ -2455,11 +2493,13 @@ class DigController {
     for (final k in _chunks.keys.toList()) {
       if ((++n & 15) == 0) yield 'quedan';
       if (want.contains(k) || !withOps.contains(k)) continue;
-      final dist = (_chunks[k]!.center ??= _chunkCenter(k)).distanceTo(me);
+      final at = _chunks[k]!.center ??= _chunkCenter(k);
+      final dist = at.distanceTo(me);
       if (dist < caveDrawRange + 15 ||
           (!_onlyBuried(k) &&
               (dist < _dropRange ||
-                  (dist < openDropRange && _allNatural(k))))) {
+                  (blockWithin(at.x, at.y, at.z, openDropRange) &&
+                      _allNatural(k))))) {
         held.add(k);
       }
     }
@@ -2493,9 +2533,21 @@ class DigController {
           _secs[key]?.mark();
         }
       }
-      game.terrain?.setSinks(_meshedChunks());
+      if (_trial != 'sinhundir') game.terrain?.setSinks(_meshedChunks());
       _groundCache.clear();
     }
+  }
+
+  /// Lado del bloque (u) con que entran y salen las bocas y barrancos
+  /// lejanos. De a un trozo (2,4 u), cada uno que llegaba o se iba en el
+  /// borde cambiaba los lados de sus vecinos y los rehacía: corriendo,
+  /// 1 200 re-malladas en 90 s a más de 90 u (`rendimiento.md` §10.13).
+  static const farBlock = 24.0;
+
+  /// La distancia² en un eje de [me] al centro del bloque de [x].
+  static double _block2(double x, double me) {
+    final d = ((x / farBlock).floorToDouble() + 0.5) * farBlock - me;
+    return d * d;
   }
 
   // ── Cuevas de ruido: secciones alrededor del viajero (`cuevas_v2.md` §5)
@@ -2958,7 +3010,15 @@ class DigController {
   final Map<String, double> applyLaps = {};
   bool _inFrame = false;
 
+  /// `ALAS_CUEVAS=oculto`: arma las mallas y no las muestra; `sinhundir`:
+  /// las muestra sin rehacer el suelo. Para medir qué frena.
+  static final _trial = Platform.environment['ALAS_CUEVAS'];
+
   void _showNow(int key, _Section c, DigChunkMesh m) {
+    if (_trial == 'oculto') {
+      c.built = true;
+      return;
+    }
     final material = game.terrain?.material;
     if (material == null) {
       c.stale = true;
@@ -3040,15 +3100,13 @@ class DigController {
 
   void _stepSinks() {
     if (!_sinksDirty || _clock - _sinksAt < 0.5) return;
+    if (_trial == 'sinhundir') return;
     _sinksDirty = false;
     _sinksAt = _clock;
     game.terrain?.setSinks(_meshedChunks());
   }
 
   // ── Lagos de los acuíferos (`cuevas_v2.md` §8) ──────────────────────
-
-  PreprocessedMaterial? _waterMat;
-  bool _waterLoading = false;
 
   /// Cuántas secciones tienen lago (para medir).
   int get waterCount => _secs.values.where((s) => s.water != null).length;
@@ -3058,9 +3116,8 @@ class DigController {
     c.water = null;
     if (old != null) _detach(old);
     if (w == null) return;
-    final mat = _waterMat;
+    final mat = caverns.water.material;
     if (mat == null) {
-      _loadWater();
       // Vuelve a mallarse cuando esté el material.
       c.stale = true;
       return;
@@ -3086,23 +3143,9 @@ class DigController {
     _culledCount = -1;
   }
 
-  Future<void> _loadWater() async {
-    if (_waterLoading) return;
-    _waterLoading = true;
-    final m = await loadFmatMaterial('assets/materials/cave_pool.fmat');
-    m.parameters
-      ..setVec3('glow', vm.Vector3(0.55, 0.5, 1))
-      ..setFloat('fade', 1);
-    _waterMat = m;
-  }
-
-  void _stepWater() {
-    final m = _waterMat;
-    if (m == null) return;
-    m.parameters
-      ..setFloat('time', _clock % 1000)
-      ..setVec3('camera', game.cameraPosition);
-  }
+  /// El agua de las cuevas (`water.md` §20): la misma de los lagos.
+  void _stepWater() =>
+      caverns.water.step(_clock, game.cameraPosition, game.rippleUniforms);
 
   // ── Lotes de secciones de cueva (`cuevas_v2.md` §5) ─────────────────
 
@@ -3261,6 +3304,8 @@ class DigController {
     return out;
   }
 
+  double _pendingAt = -1;
+
   /// Lotes deshechos por el picado (para medir).
   int lotesDeshechos = 0;
 
@@ -3310,6 +3355,9 @@ class DigController {
     // Los lotes con secciones por mallar o mallándose (una vez por
     // llamada, solo si hace falta).
     Set<(int, int, int, int)>? pending;
+    // Recorre todas las secciones: no en cada cuadro.
+    final look = _clock - _pendingAt >= 0.15;
+    if (look) _pendingAt = _clock;
     for (final bk in _dirtyBatches.toList()) {
       final quiet = _batchQuietAt[bk];
       if (quiet != null) {
@@ -3318,7 +3366,7 @@ class DigController {
           // [batchSettle] se renovaba sin fin: ningún lote se armaba y
           // se dibujaban 50–90 sueltas. Si ya no le falta ninguna, se
           // arma ahora (la de 4 s del picado del jugador, no).
-          if (quiet - _clock > batchSettle) continue;
+          if (!look || quiet - _clock > batchSettle) continue;
           pending ??= _pendingBatches();
           if (pending.contains(bk)) continue;
         }

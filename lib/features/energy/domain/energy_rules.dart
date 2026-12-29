@@ -28,7 +28,17 @@ abstract final class EnergyRules {
 
   /// Un tramo de hilo: lo más largo (u), cuántas u rinde un hilo y a cuánto
   /// se suelta la punta que llevas.
-  static const maxSpan = 18.0, perThread = 6.0, dropSpan = 24.0;
+  static const maxSpan = 18.0, perThread = 6.0, dropSpan = 36.0;
+
+  /// El tramo más largo si una punta va a un poste de hierro (§5.2).
+  static const ironSpan = 30.0;
+
+  /// Una máquina forzada (§5.1): cuánto más rápido va y cuánto más pide.
+  static const forcedSpeed = 2.0, forcedDemand = 3.0;
+  static const forceItem = 'cristal';
+
+  static bool canForce(EnergyRole? r) =>
+      r == EnergyRole.drill || r == EnergyRole.station;
 
   /// Hasta dónde se ata con la mano (u).
   static const tieReach = 3.0;
@@ -51,7 +61,7 @@ abstract final class EnergyRules {
         Pieces.corazonTorre => EnergyRole.tower,
         Pieces.molino => EnergyRole.mill,
         Pieces.ruedaAgua => EnergyRole.wheel,
-        Pieces.posteHilo => EnergyRole.post,
+        Pieces.posteHilo || Pieces.posteHierro => EnergyRole.post,
         Pieces.taladro => EnergyRole.drill,
         _ => switch (StationRules.ofPiece(type)) {
             null || Station.woodpile => null,
@@ -62,8 +72,16 @@ abstract final class EnergyRules {
   static bool isSource(EnergyRole? r) =>
       r == EnergyRole.boiler || r == EnergyRole.mill || r == EnergyRole.wheel;
 
-  /// Cuántos hilos aguanta.
-  static int maxTies(EnergyRole r) => r == EnergyRole.post ? 6 : 4;
+  /// Cuántos hilos aguanta una pieza.
+  static int maxTies(String type) => type == Pieces.posteHierro
+      ? 10
+      : roleOf(type) == EnergyRole.post
+          ? 6
+          : 4;
+
+  /// Lo más que mide un tramo entre dos piezas.
+  static double spanOf(String a, String b) =>
+      a == Pieces.posteHierro || b == Pieces.posteHierro ? ironSpan : maxSpan;
 
   /// Lo que pide trabajando (pulsos).
   static double demandOf(EnergyRole r) => switch (r) {
@@ -99,6 +117,8 @@ abstract final class EnergyRules {
   static double wheelOutput(double speed) =>
       _half(wheelMax * (speed / 0.9).clamp(0.0, 1.0));
 
-  /// Cuánto cuelga en el medio un tramo de [length] u.
-  static double sagOf(double length) => 0.05 * length + 0.0035 * length * length;
+  /// Cuánto cuelga en el medio un tramo de [length] u; [tight]: de un
+  /// poste de hierro.
+  static double sagOf(double length, {bool tight = false}) =>
+      0.05 * length + (tight ? 0 : 0.0035 * length * length);
 }

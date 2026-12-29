@@ -44,6 +44,7 @@ abstract final class EnergyMounts {
         Pieces.molino => 1.5,
         Pieces.ruedaAgua => 0.86,
         Pieces.posteHilo => 1.5,
+        Pieces.posteHierro => 2.4,
         Pieces.taladro => 0.9,
         _ => (Pieces.of(type)?.modelHeight ?? 0.3) + 0.02,
       };
@@ -216,6 +217,44 @@ void _enPost(MeshBuilder b) {
         PieceMeshes._woodDark, SurfaceMark.plain);
   }
   _enBobbin(b, Vector3(0, 1.5, 0));
+}
+
+/// El poste de hierro (§5.2): zócalo de piedra, cuatro montantes que se
+/// cierran hacia arriba, aros de cobre y dos crucetas cruzadas.
+void _enIronPost(MeshBuilder b) {
+  // Hierro negro de forja: el gris azulado de las herramientas, a este
+  // tamaño, se veía azul.
+  final iron = Vector3(0.17, 0.165, 0.165), copper = PieceMeshes._copper;
+  PieceMeshes._cylinder(b, 0.17, 0.14, -PieceMeshes.skirt, 0.1, 8,
+      PieceMeshes._stone * 0.9, SurfaceMark.stone);
+  // Medio ancho a una altura: se cierra de 0,1 a 0,022.
+  double half(double y) => 0.1 - 0.078 * (y / 2.2);
+  Vector3 leg(int k, double y) {
+    final a = math.pi / 4 + k * math.pi / 2, r = half(y) * math.sqrt2;
+    return Vector3(math.cos(a) * r, y, math.sin(a) * r);
+  }
+
+  const rows = 5;
+  for (var k = 0; k < 4; k++) {
+    _stBar(b, leg(k, 0.06), leg(k, 2.2), 0.016, iron, SurfaceMark.plain);
+    // Las riostras suben en zigzag, cada cara a contramano de la de al lado.
+    for (var i = 0; i < rows; i++) {
+      final y0 = 0.1 + i * 0.4, y1 = y0 + 0.4;
+      final flip = (i + k).isEven;
+      _stBar(b, leg(flip ? k : k + 1, y0), leg(flip ? k + 1 : k, y1), 0.007,
+          iron * 0.85, SurfaceMark.plain);
+    }
+  }
+  for (final y in const [0.72, 1.5, 2.16]) {
+    final r = half(y) * math.sqrt2 + 0.012;
+    PieceMeshes._cylinder(b, r, r, y, y + 0.035, 8, copper, SurfaceMark.plain);
+  }
+  PieceMeshes.box(b, Vector3(-0.24, 2.04, -0.014), Vector3(0.24, 2.07, 0.014),
+      iron, SurfaceMark.plain);
+  PieceMeshes.box(b, Vector3(-0.014, 2.0, -0.24), Vector3(0.014, 2.03, 0.24),
+      iron, SurfaceMark.plain);
+  PieceMeshes._cylinder(b, 0.02, 0.016, 2.19, 2.36, 6, iron, SurfaceMark.plain);
+  _enBobbin(b, Vector3(0, 2.4, 0));
 }
 
 /// Las patas de la rueda de agua: bajan hasta el fondo.

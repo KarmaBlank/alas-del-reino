@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:vector_math/vector_math.dart';
 
+import '../domain/cave_field.dart' show caveWaterSpan;
 import '../domain/cavern_decor.dart';
 
 /// Una malla suelta (arreglos planos, sin motor): colores de a 4.
@@ -33,7 +34,7 @@ abstract final class CavernMeshes {
   static const poolSides = 32, poolRings = 4;
 
   /// La poza: un disco de [poolSides] lados y [poolRings] anillos para
-  /// `cave_pool.fmat`. uv = el punto en el plano de la poza (u); color: r
+  /// `lake.fmat`. uv = el punto en el plano de la poza (÷ [caveWaterSpan]); color: r
   /// = radio / 8, g y b = el pie de la cascada en el plano (/ 8 × ½ + ½),
   /// a = distancia al centro / radio (0 al medio, 1 en la orilla).
   static CavernMesh pool(CavernDecor d) {
@@ -57,7 +58,7 @@ abstract final class CavernMeshes {
         fz / 16 + 0.5,
         math.sqrt(x * x + z * z) / p.radius,
       ]);
-      uv.addAll([x, z]);
+      uv.addAll([x / caveWaterSpan, z / caveWaterSpan]);
     }
 
     vertex(0, 0);

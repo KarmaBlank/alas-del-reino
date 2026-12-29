@@ -16,7 +16,12 @@ typedef PlanPiece = ({String type, double x, double z, double h, double yaw});
 /// ([Blueprint.capture]). Dart puro.
 class Blueprint {
   const Blueprint(this.id, this.name, this.width, this.depth, this.pieces,
-      {this.masks = const {}});
+      {this.masks = const {}, this.exact = false});
+
+  /// Un plano del jugador (copiado o guardado): se pone igual que el
+  /// original, sin cimiento ni nada que no tuviera
+  /// (`construccion_v3.md` §7, [PlanSeat.exact]).
+  final bool exact;
 
   /// Los huecos de las paredes editables (`construccion_v3.md` §5): índice
   /// en [pieces] → máscara. [placed] y el asiento conservan el orden.
@@ -100,6 +105,7 @@ class Blueprint {
       ((m['d'] as num?) ?? 1).toInt(),
       out,
       masks: masks,
+      exact: true,
     );
   }
 
@@ -123,18 +129,12 @@ class Blueprint {
     final ia = math.min(i0, i1), ib = math.max(i0, i1);
     final ja = math.min(j0, j1), jb = math.max(j0, j1);
     final x0 = ia * c, z0 = ja * c;
-    // Lo de la caja, sin el cimiento ni el escalón de entrada: el asiento
-    // los rehace donde se pegue (§7 v3).
+    // Lo de la caja, entero: la copia es igual al original (§7 v3).
     final all = pieces.toList();
-    final inside = [
+    final keep = [
       for (final (k, p) in all.indexed)
         if (_inBox(p, i0, j0, i1, j1) && p.h >= lo - 0.3 && p.h <= hi + 0.3)
           k,
-    ];
-    final drop = footingsOf([for (final k in inside) all[k]]);
-    final keep = [
-      for (final (n, k) in inside.indexed)
-        if (!drop.contains(n)) k,
     ];
     if (keep.isEmpty) return null;
     final bottom = keep.map((k) => all[k].h).reduce(math.min);
@@ -155,7 +155,8 @@ class Blueprint {
       if (out.length >= maxPieces) break;
     }
     if (out.isEmpty) return null;
-    return Blueprint(id, name, ib - ia + 1, jb - ja + 1, out, masks: kept);
+    return Blueprint(id, name, ib - ia + 1, jb - ja + 1, out,
+        masks: kept, exact: true);
   }
 
   /// Un plano con las piezas elegidas [picked] (pieza y máscara de
@@ -163,13 +164,6 @@ class Blueprint {
   /// más baja y al nivel de la más baja. null si no hay piezas.
   static Blueprint? fromPieces(
       String id, String name, List<(PlanPiece, int)> picked) {
-    // El cimiento no viaja: el asiento lo vuelve a hacer a la medida del
-    // terreno nuevo (`construccion_v3.md` §7).
-    final drop = footingsOf([for (final (p, _) in picked) p]);
-    picked = [
-      for (final (k, e) in picked.indexed)
-        if (!drop.contains(k)) e,
-    ];
     if (picked.isEmpty) return null;
     const c = BaseRules.cell, e = 1e-4;
     var minX = double.infinity, minZ = double.infinity;
@@ -198,7 +192,7 @@ class Blueprint {
         yaw: p.yaw,
       ));
     }
-    return Blueprint(id, name, w, d, out, masks: masks);
+    return Blueprint(id, name, w, d, out, masks: masks, exact: true);
   }
 
   /// Los índices de [pieces] que son cimiento de lo de arriba: los
@@ -206,7 +200,8 @@ class Blueprint {
   /// con una pieza de celda que no es relleno encima, en su columna, y el
   /// escalón de entrada (una escalera bajo el piso más bajo) y los
   /// pilares de piedra bajo el piso más bajo. Los pone el asiento de cada
-  /// plano; una copia no los lleva.
+  /// plano del juego. Lo usa el paso de los mundos con bloques
+  /// (`BuildState`); una copia sí los lleva.
   static Set<int> footingsOf(List<PlanPiece> pieces) {
     const c = BaseRules.cell;
     (int, int) col(PlanPiece p) => ((p.x / c).floor(), (p.z / c).floor());
@@ -407,6 +402,64 @@ class PlanSeat {
       for (final r in recs)
         if (!sup.supported(r.id)) r,
     ];
+  }
+
+  /// Una copia o un plano propio ([Blueprint.exact]) en el nivel [level]:
+  /// las piezas del original y nada más (`construccion_v3.md` §7). Solo
+  /// los pilares, pilotes y cimientos que ya traía bajan hasta el terreno,
+  /// como puestos a mano; uno parado sobre otro no baja (se encimarían).
+  static PlanSeat exact(Blueprint bp, int quarter, double ox, double oz,
+      int level, double Function(double x, double z) groundAt) {
+    final out = [
+      for (final p in bp.placed(ox, oz, level * BuildGrid.level, quarter))
+        Pieces.of(p.type)!.isPath
+            ? (type: p.type, x: p.x, z: p.z, h: groundAt(p.x, p.z), yaw: p.yaw)
+            : p,
+    ];
+    (int, int, int) spot(double x, double z, double h) => (
+          (x * 100).round(),
+          (z * 100).round(),
+          (h / BuildGrid.level).round()
+        );
+    final deep = {
+      for (final p in out)
+        if (PillarDepth.applies(p.type)) spot(p.x, p.z, p.h),
+    };
+    return PlanSeat(level, out, 0, null, masks: {
+      for (final (i, p) in out.indexed)
+        if (PillarDepth.applies(p.type))
+          i: deep.contains(spot(p.x, p.z, p.h - BuildGrid.level))
+              ? PillarDepth.maskFor(0)
+              : PillarDepth.maskCopy(
+                  p.h - groundAt(p.x, p.z), bp.masks[i] ?? 0),
+    });
+  }
+
+  /// El nivel para poner la copia [bp] en el terreno: el mismo que tomaría
+  /// su pieza más baja puesta a mano en el punto más alto que pisa.
+  static int exactLevel(Blueprint bp, int quarter, double ox, double oz,
+      double Function(double x, double z) groundAt) {
+    var top = -double.infinity;
+    for (final p in bp.placed(ox, oz, 0, quarter)) {
+      if (p.h > 0.3 || Pieces.of(p.type)!.isPath) continue;
+      top = math.max(top, groundAt(p.x, p.z));
+    }
+    return BuildGrid.groundLevel(top.isFinite ? top : 0);
+  }
+
+  /// Si la copia puesta en [seat] se apoya en algo: una pieza suya toca el
+  /// terreno o lo que ya hay ([existing]). Con eso basta.
+  static bool holds(
+      PlanSeat seat, double Function(double x, double z) groundAt,
+      {Iterable<PieceRecord> existing = const []}) {
+    var id = -1;
+    final recs = [
+      for (final (i, p) in seat.pieces.indexed)
+        PieceRecord(id: id--, base: -1, type: p.type, x: p.x, z: p.z,
+            h: p.h, yaw: p.yaw, author: '', born: 0, mask: seat.masks[i] ?? 0),
+    ];
+    final sup = BuildSupport([...existing, ...recs], groundAt);
+    return recs.any((r) => sup.supported(r.id));
   }
 
   /// Asienta [bp] girado [quarter] con la esquina en (ox, oz). [groundAt]

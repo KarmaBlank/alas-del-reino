@@ -112,13 +112,13 @@ class EnergyView {
   /// Un hilo que cuelga de [a] a [b] y lleva [flow] (0–1) de energía; las
   /// cuentas corren de [a] a [b] según [phase] (u recorridas).
   void thread(vm.Vector3 a, vm.Vector3 b, vm.Vector3 up, vm.Vector3 eye,
-      double flow, double phase, {double sway = 0}) {
+      double flow, double phase, {double sway = 0, bool tight = false}) {
     if (segments + perLink > maxSegments) return;
     segments += perLink;
     final d = b - a;
     final len = d.length;
     if (len < 0.02) return;
-    final sag = EnergyRules.sagOf(len);
+    final sag = EnergyRules.sagOf(len, tight: tight);
     final side = d.cross(up);
     if (side.length2 > 1e-9) side.normalize();
     vm.Vector3 at(double t, [vm.Vector3? into]) {
@@ -153,6 +153,30 @@ class EnergyView {
       final h = 0.8 / len;
       final ahead = (at(math.min(1, t + h)) - p)..normalize();
       _beads.stretch(p - ahead * (r * 1.6), p + ahead * (r * 1.6), r, _bead);
+    }
+  }
+
+  /// El cristal de una máquina forzada (§5.1): late según [k] (0–1) y tres
+  /// chispas le dan vueltas.
+  void gem(vm.Vector3 at, vm.Vector3 side, vm.Vector3 up, double clock,
+      double k, double show) {
+    final beat = 1 + (0.06 + 0.14 * k) * math.sin(clock * (3 + 4 * k));
+    final p = at + up * (0.02 * math.sin(clock * 1.7));
+    final r = 0.066 * show, h = 0.15 * show;
+    if (r < 0.002) return;
+    _beads
+      ..stretch(p - up * h, p + up * h, r, _mix(0x2f8fb0, 0x46d4f2, k))
+      ..stretch(p - up * (h * 0.6), p + up * (h * 0.6), r * 1.08 * beat,
+          _mix(0x58a8c0, 0xc8f8ff, k));
+    final f = side.cross(up);
+    for (var i = 0; i < 3; i++) {
+      final a = clock * (1.2 + 3 * k) + i * 2 * math.pi / 3;
+      final q = p +
+          side * (0.15 * show * math.cos(a)) +
+          f * (0.15 * show * math.sin(a)) +
+          up * (0.05 * show * math.sin(a * 2 + i));
+      final s = 0.013 * show * (0.4 + 0.6 * k);
+      _beads.stretch(q - up * s, q + up * s, s, 0xc8f8ff);
     }
   }
 

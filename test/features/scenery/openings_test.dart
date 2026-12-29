@@ -12,6 +12,7 @@ import 'package:alas_del_reino/features/planet/domain/planet_config.dart';
 import 'package:alas_del_reino/features/planet/domain/surface_openings.dart';
 import 'package:alas_del_reino/features/planet/domain/terrain_lod.dart';
 import 'package:alas_del_reino/features/planet/domain/terrain_sampler.dart';
+import 'package:alas_del_reino/features/resources/data/small_node_field.dart';
 import 'package:alas_del_reino/features/scenery/data/plant_generator.dart';
 import 'package:alas_del_reino/features/scenery/data/scenery_objects.dart';
 import 'package:alas_del_reino/features/scenery/data/scenery_placement.dart';
@@ -161,6 +162,44 @@ void main() {
     expect(overAir, greaterThan(0));
   });
 
+  test('ni mata, ni rama, ni guijarro que se recoge sobre una boca', () {
+    final small = SmallNodeField(sampler);
+    var kept = 0, all = 0, hanging = 0;
+    final keys = <int>{
+      for (final m in mouths)
+        ...small.chunkKeysAround(m * sea, CaveWorldV3.mouthRadius + 3),
+    };
+    for (final k in keys) {
+      kept += small.buildNow(k, openings: openings).length;
+      final raw = small.buildNow(k, openings: _None());
+      all += raw.length;
+      for (final n in raw) {
+        final d = n.base.normalized();
+        if (openings.openAt(d.x, d.y, d.z, ground(d))) hanging++;
+      }
+      for (final n in small.buildNow(k, openings: openings)) {
+        final d = n.base.normalized();
+        expect(openings.openAt(d.x, d.y, d.z, ground(d)), isFalse,
+            reason: '${n.kind.name} sobre una boca');
+      }
+    }
+    // ignore: avoid_print
+    print('$all cosas en ${keys.length} trozos: $hanging colgaban; quedan $kept');
+    expect(hanging, greaterThan(0));
+    expect(all - kept, greaterThanOrEqualTo(hanging));
+  });
+
+  test('un hueco que empieza en la tesela de al lado apaga el borde', () {
+    // Llano: el hueco empieza 0,1 u más allá del borde a = 2.
+    final origin = Vector3(0, sea, 0);
+    final mask = grassOpenMask(_Beyond(2.1), origin, Vector3(1, 0, 0),
+        Vector3(0, 0, 1), Vector3(0, 1, 0), List.filled(9, 0.0));
+    for (var cj = 0; cj < 4; cj++) {
+      expect(mask & (1 << (cj * 4 + 3)), isNot(0), reason: 'borde, fila $cj');
+      expect(mask & (1 << (cj * 4)), 0, reason: 'lejos, fila $cj');
+    }
+  });
+
   test('la densidad y la máscara van juntas sin perderse', () {
     final v = Float32List(1)..[0] = packGrassDensity(0.73, 0xFFFE);
     expect(v[0].floor(), 0xFFFE);
@@ -173,4 +212,14 @@ class _None implements SurfaceOpenings {
   bool anyNear(double x, double y, double z, double reach) => false;
   @override
   bool openAt(double x, double y, double z, double ground) => false;
+}
+
+/// Todo abierto desde x = [from] (u) en adelante.
+class _Beyond implements SurfaceOpenings {
+  _Beyond(this.from);
+  final double from;
+  @override
+  bool anyNear(double x, double y, double z, double reach) => true;
+  @override
+  bool openAt(double x, double y, double z, double ground) => x >= from;
 }

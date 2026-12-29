@@ -385,6 +385,7 @@ class PieceIconPainter extends CustomPainter {
             Pieces.molino ||
             Pieces.ruedaAgua ||
             Pieces.posteHilo ||
+            Pieces.posteHierro ||
             Pieces.taladro:
         c.drawPicture(_meshIcons[id] ??= _meshIcon(id));
       default:

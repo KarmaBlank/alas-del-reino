@@ -287,6 +287,9 @@ abstract final class Pieces {
   static const molino = 'molino';
   static const ruedaAgua = 'rueda_agua';
   static const posteHilo = 'poste_hilo';
+
+  /// Aguanta más hilos y llega más lejos (§5.2).
+  static const posteHierro = 'poste_hierro';
   static const taladro = 'taladro';
 
   /// Dobla, junta y reparte cintas (`cintas.md` §4).
@@ -1342,6 +1345,15 @@ abstract final class Pieces {
       {'madera': 2, 'lingote_cobre': 1},
       radius: 0.05,
       height: 1.52,
+      categoryOverride: PieceCategory.energy,
+    ),
+    PieceDef(
+      posteHierro,
+      'Poste de hierro',
+      Snap.free,
+      {'lingote_hierro': 3, 'lingote_cobre': 1},
+      radius: 0.07,
+      height: 2.42,
       categoryOverride: PieceCategory.energy,
     ),
     PieceDef(

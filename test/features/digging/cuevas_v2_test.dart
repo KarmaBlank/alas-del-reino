@@ -498,8 +498,9 @@ void main() {
               ) +
               m2.origin;
           final gp = ground(p.normalized());
-          // Con el corrimiento de la pared (§7), hasta ~0,1 u más.
-          expect(field.density(p.x, p.y, p.z, gp).abs(), lessThan(0.7));
+          // Con el corrimiento de la pared (§7), hasta ~0,1 u más; y con
+          // los cantos de la roca (§14), otro tanto.
+          expect(field.density(p.x, p.y, p.z, gp).abs(), lessThan(0.85));
         }
       }
     }

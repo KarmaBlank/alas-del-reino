@@ -65,6 +65,10 @@ class _Spot {
   bool wants = false;
   double wantsAt = -1;
 
+  /// El cristal de forzar (§5.1): cuánto se ve y cuánto late (0–1).
+  double gem = 0, glow = 0;
+  bool get iron => piece.type == Pieces.posteHierro;
+
   /// La barrena: cuánto avanzó en su golpe (s) y cuándo suena.
   double stroke = 0;
 
@@ -98,7 +102,8 @@ class EnergyController {
     building.siteHint = siteHint;
     camp.lightHooks.add(_lights);
     building.offerBlocked = (p) =>
-        _holding && EnergyRules.roleOf(p.type) == EnergyRole.station;
+        EnergyRules.roleOf(p.type) == EnergyRole.station &&
+        (_holding || (_forcing && _state.tiesOf(p.id) > 0));
     camp.offerSources.add(_offers);
     final tags = game.villageTags;
     game.villageTags = () => [...?tags?.call(), ..._tags()];
@@ -264,7 +269,7 @@ class EnergyController {
             : _spots[id]?.output ?? 0, working: _working);
     _order();
     for (final q in stations.state.queues.values) {
-      q.power = _state.forceOf(q.id);
+      q.power = _state.speedOf(q.id);
     }
   }
 
@@ -407,7 +412,10 @@ class EnergyController {
   String? siteHint(PieceDef def, vm.Vector3 at) {
     final role = EnergyRules.roleOf(def.id);
     if (role == null) return null;
-    if (role == EnergyRole.post) return 'Hasta ${EnergyRules.maxTies(role)} hilos';
+    if (role == EnergyRole.post) {
+      final far = EnergyRules.spanOf(def.id, def.id).round();
+      return 'Hasta ${EnergyRules.maxTies(def.id)} hilos de $far u';
+    }
     if (!EnergyRules.isSource(role)) {
       return 'Usa ${_pulses(EnergyRules.demandOf(role))}';
     }
@@ -509,11 +517,12 @@ class EnergyController {
   int? get carrying => _from;
 
   bool get _holding => camp.heldStack?.id == EnergyItems.hilo;
+  bool get _forcing => camp.heldStack?.id == EnergyRules.forceItem;
 
   Iterable<InteractOffer> _offers() sync* {
     if (!camp.freeOnFoot) return;
     if (!_holding) {
-      yield* _fuelOffers();
+      yield* _forcing ? _forceOffers() : _fuelOffers();
       return;
     }
     final pos = game.localState.rider.position;
@@ -531,6 +540,61 @@ class EnergyController {
         act: () => tieAt(s.id),
       );
     }
+  }
+
+  /// Con un cristal en la mano: forzar una máquina (§5.1).
+  Iterable<InteractOffer> _forceOffers() sync* {
+    final pos = game.localState.rider.position;
+    for (final s in _spots.values) {
+      if (!EnergyRules.canForce(s.role) ||
+          s.foot.distanceToSquared(pos) > 36) {
+        continue;
+      }
+      final tied = _state.tiesOf(s.id) > 0, on = _state.forced.containsKey(s.id);
+      // Una estación sin hilo se abre como siempre.
+      if (!tied && !on && s.role == EnergyRole.station) continue;
+      final use = EnergyRules.demandOf(s.role) * EnergyRules.forcedDemand;
+      yield InteractOffer(
+        key: ('forzar', s.id),
+        point: _nearestOn(s),
+        radius: math.max(0.18, s.piece.def.radius),
+        reach: EnergyRules.tieReach,
+        label: on
+            ? 'E  Sacar el cristal'
+            : tied
+                ? 'E  ${_forceLabel(s, use)}'
+                : 'Para forzarla, átale un hilo',
+        name: s.piece.def.name,
+        act: () => force(s.id),
+      );
+    }
+  }
+
+  /// Sin energía de sobra forzar frena a toda la red: se avisa antes.
+  String _forceLabel(_Spot s, double use) {
+    final gap = _state.missingIfForced(s.id, s.role,
+        working: _working(s.id, s.role));
+    return gap > 0
+        ? 'Forzar: usa ${_pulses(use)} y a tu red le faltarían ${_n(gap)}'
+        : 'Forzar: doble de rápido, usa ${_pulses(use)}';
+  }
+
+  /// Ata [a] con [b] sin hilo ni mano (solo las tomas de prueba).
+  void debugLink(int a, int b) =>
+      _request({'k': 'ene_hilo', 'a': a, 'b': b, 'n': 99});
+
+  /// Engasta o saca el cristal de la máquina [id].
+  bool force(int id) {
+    final on = _state.forced.containsKey(id);
+    if (!on && _state.tiesOf(id) == 0) return true;
+    _request({
+      'k': 'ene_forzar',
+      'i': id,
+      'n': camp.inventory.count(EnergyRules.forceItem),
+    });
+    GameSounds.combat(SfxKind.clang, gain: 0.45, pitch: on ? 0.8 : 1.6);
+    if (!on) GameSounds.combat(SfxKind.spellZap, gain: 0.35, pitch: 1.3);
+    return true;
   }
 
   /// Con algo que arde en la mano: echarlo a la caldera.
@@ -665,6 +729,8 @@ class EnergyController {
       final fx = _state.apply(c, build, me: me);
       if (fx.spent > 0) camp.spend({EnergyItems.hilo: fx.spent});
       if (fx.gained > 0) camp.receive({EnergyItems.hilo: fx.gained});
+      if (fx.crystals < 0) camp.spend({EnergyRules.forceItem: 1});
+      if (fx.crystals > 0) camp.receive({EnergyRules.forceItem: 1});
       if (c['k'] == 'ene_quema') {
         if (c['c'] != null) {
           building.chestsChanged();
@@ -773,7 +839,8 @@ class EnergyController {
       final wind = game.weather?.windGustAt(p.tie, game.worldTime) ?? 0;
       view.thread(p.tie, q.tie, p.base.up, cam, flow, _phase,
           sway: (0.02 + 0.12 * wind) *
-              math.sin(_clock * 1.7 + (l.a % 17)));
+              math.sin(_clock * 1.7 + (l.a % 17)),
+          tight: a.iron || b.iron);
     }
     _flow.removeWhere((k, _) => !_state.links.containsKey(k));
     _drawHeld(view, cam);
@@ -796,10 +863,29 @@ class EnergyController {
       if (s != null && _holding) camp.say('El hilo no da más: se soltó');
       return;
     }
-    view.thread(s.tie, hand, s.base.up, cam, 0.0001, 0);
+    view.thread(s.tie, hand, s.base.up, cam, 0.0001, 0, tight: s.iron);
+  }
+
+  /// El cristal que late sobre una máquina forzada.
+  void _drawGem(EnergyView view, _Spot s, vm.Vector3 cam, double dt) {
+    final on = _state.forced.containsKey(s.id);
+    s.gem = (s.gem + (on ? dt : -dt) * 3).clamp(0.0, 1.0);
+    final far = s.foot.distanceTo(cam);
+    if (s.gem <= 0 || far > 90) return;
+    final works = _working(s.id, s.role) ? _state.forceOf(s.id) : 0.0;
+    s.glow += (works - s.glow) * (1 - math.exp(-dt * 3));
+    final up = s.base.up;
+    final at = s.tie + up * 0.3;
+    view.gem(at, s.base.frame.direction(s.piece.yaw), up, _clock, s.glow,
+        s.gem * s.gem * (3 - 2 * s.gem) * ((90 - far) / 15).clamp(0.0, 1.0));
+    if (far < 25 && _rng.nextDouble() < dt * 5 * s.glow) {
+      view.particles.chips(at - up * 0.12, up, up,
+          color: vm.Vector3(0.6, 0.95, 1), count: 2, speed: 0.6, size: 0.7);
+    }
   }
 
   void _drawSpot(EnergyView view, _Spot s, vm.Vector3 cam, double dt) {
+    if (EnergyRules.canForce(s.role)) _drawGem(view, s, cam, dt);
     if (s.role == EnergyRole.post ||
         s.role == EnergyRole.station ||
         s.role == EnergyRole.tower) {
@@ -942,7 +1028,7 @@ class EnergyController {
     final v = _veinOf(s);
     final works =
         _state.forceOf(s.id) > 0 && v != null && _working(s.id, s.role);
-    final want = works ? _state.forceOf(s.id) : 0.0;
+    final want = works ? _state.speedOf(s.id) : 0.0;
     s.rate += (want - s.rate) * (1 - math.exp(-dt * 2.5));
     s.spin = (s.spin + 14 * s.rate * dt) % (2 * math.pi);
     // Hacia la roca; sin veta, hacia su frente.
@@ -970,7 +1056,8 @@ class EnergyController {
       if (far < 14) {
         final t0 = _dw.elapsedMicroseconds;
         GameSounds.play(SfxEvent(SfxKind.hitHard,
-            gain: 0.22 * (1 - far / 14), pitch: 0.62));
+            gain: 0.22 * (1 - far / 14),
+            pitch: _state.forced.containsKey(s.id) ? 0.8 : 0.62));
         _lap('d.sonido', _dw, t0);
       }
     }
@@ -1026,7 +1113,7 @@ class EnergyController {
   static String _pulses(double v) => '${_n(v)} ${v == 1 ? 'pulso' : 'pulsos'}';
 
   String _tiesText(int id) =>
-      '${_state.tiesOf(id)} de ${EnergyRules.maxTies(_spots[id]!.role)} hilos';
+      '${_state.tiesOf(id)} de ${EnergyRules.maxTies(_spots[id]!.piece.type)} hilos';
 
   /// «genera 10 · usa 8 · sobran 2».
   static String netText(EnergyNet n) {
@@ -1048,7 +1135,9 @@ class EnergyController {
 
   String _whatOf(_Spot s) {
     final id = s.id, net = _state.netOf(id);
-    final use = _pulses(EnergyRules.demandOf(s.role));
+    final hard = _state.forced.containsKey(id);
+    final use =
+        '${_pulses(_state.demandOf(id, s.role))}${hard ? ' con el cristal' : ''}';
     // Lo mismo para toda máquina: primero el hilo, después los pulsos.
     String? short() => net == null
         ? 'sin hilo (usa $use)'
@@ -1105,8 +1194,13 @@ class EnergyController {
               ? 'cofre lleno'
               : 'falta un cofre al lado o una cinta';
         }
-        final rate = 60 / EnergyRules.drillSeconds * (net?.force ?? 0);
-        return short() ?? 'usa $use · ${_n(rate)} de ${v.kind.label} por minuto';
+        final rate = 60 / EnergyRules.drillSeconds * _state.speedOf(id);
+        final slow = short(), out = '${_n(rate)} de ${v.kind.label} por minuto';
+        return slow == null
+            ? 'usa $use · $out'
+            : rate > 0
+                ? '$slow · $out'
+                : slow;
     }
   }
 

@@ -118,16 +118,27 @@ class FallMeter {
   /// no está cayendo).
   double? top;
 
+  /// Lo que subió por su propio salto (u): esa parte no cuenta. Se mide
+  /// desde donde despegó, hasta [jumpMost].
+  double _from = 0;
+  bool _jumped = false;
+
+  /// Lo más que sube un salto a pie (u): 0,73 en el llano; corriendo
+  /// cuesta arriba, más (`flight.md`).
+  static const jumpMost = 2.0;
+
   /// Un paso, ya movido. [radius]: distancia al centro del planeta;
   /// [falling]: en caída libre a pie (o saltando); [landed]: tocó tierra
   /// en este paso (la física deja `impact` > 0, nunca al caer al agua);
-  /// [safe]: montado, planeando, buceando o en el agua. Devuelve lo que
+  /// [safe]: montado, planeando, buceando o en el agua; [jumped]: esta
+  /// caída la empezó un salto (solo se mira al despegar). Devuelve lo que
   /// cayó (u) si aterrizó en este paso; si no, 0.
   double step({
     required double radius,
     required bool falling,
     required bool landed,
     bool safe = false,
+    bool jumped = false,
   }) {
     if (safe) {
       top = null;
@@ -136,10 +147,16 @@ class FallMeter {
     if (landed) {
       final from = top;
       top = null;
-      return from == null ? 0 : math.max(0.0, from - radius);
+      if (from == null) return 0;
+      final rise = _jumped ? math.min(jumpMost, from - _from) : 0.0;
+      return math.max(0.0, from - rise - radius);
     }
     if (falling) {
       final t = top;
+      if (t == null) {
+        _from = radius;
+        _jumped = jumped;
+      }
       top = t == null ? radius : math.max(t, radius);
       return 0;
     }

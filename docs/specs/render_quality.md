@@ -32,6 +32,11 @@ costo depende de **cuántos píxeles** se dibujan.
   - Si pasa 12 s seguido por encima de 58,5, sube uno; si esa subida lo
     hace caer en menos de 8 s, no vuelve a probar en 90 s (sin sube y
     baja).
+  - **Si bajar no sirvió, se deshace** (2026-12-28, dueño: en su PC el
+    bosque iba a 45 FPS en Automática). Con la escala nueva asentada (2,5 s)
+    compara 1,5 s con los FPS de antes: si no subieron un 6 %, el límite es
+    el procesador, y dibujar menos píxeles solo desenfoca. Vuelve al
+    escalón anterior y no baja en 20 s (40, 80… hasta 120 si se repite).
 - El panel muestra el modo y la resolución actual («Automática
   (resolución 70 %)»).
 

@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:vector_math/vector_math.dart';
 
@@ -121,6 +122,10 @@ abstract final class VoxelGrid {
 
   /// La cara y las coordenadas (u, v) de la dirección [d]: la inversa de
   /// [direction] (Newton sobre la proyección, 3 pasos bastan).
+  ///
+  /// Sin crear vectores: se llama miles de veces por sección mallada y la
+  /// basura frena a todos los hilos (`rendimiento.md` §10.13). Los puntos
+  /// intermedios pasan por float32 ([_uvTmp]), como en un [Vector3].
   static ({int face, double u, double v}) faceUv(Vector3 d) {
     final ax = d.x.abs(), ay = d.y.abs(), az = d.z.abs();
     final int face;
@@ -134,26 +139,48 @@ abstract final class VoxelGrid {
     final f = cubeFaces[face];
     final dn = d.dot(f.n);
     // Primera aproximación: proyección gnomónica.
-    var u = (d.dot(f.a) / dn).clamp(-1.0, 1.0);
-    var v = (d.dot(f.b) / dn).clamp(-1.0, 1.0);
+    final da = d.dot(f.a), db = d.dot(f.b);
+    var u = _unit(da / dn), v = _unit(db / dn);
     const h = 1e-6;
     for (var k = 0; k < 4; k++) {
-      final p = direction(face, u, v);
-      final eu = p.dot(f.a) - d.dot(f.a), ev = p.dot(f.b) - d.dot(f.b);
+      _project(f, u, v);
+      final pa = _uvTmp[0], pb = _uvTmp[1];
+      final eu = pa - da, ev = pb - db;
       if (eu.abs() < 1e-12 && ev.abs() < 1e-12) break;
-      final pu = direction(face, u + h, v), pv = direction(face, u, v + h);
-      final a11 = (pu.dot(f.a) - p.dot(f.a)) / h;
-      final a21 = (pu.dot(f.b) - p.dot(f.b)) / h;
-      final a12 = (pv.dot(f.a) - p.dot(f.a)) / h;
-      final a22 = (pv.dot(f.b) - p.dot(f.b)) / h;
+      _project(f, u + h, v);
+      final a11 = (_uvTmp[0] - pa) / h;
+      final a21 = (_uvTmp[1] - pb) / h;
+      _project(f, u, v + h);
+      final a12 = (_uvTmp[0] - pa) / h;
+      final a22 = (_uvTmp[1] - pb) / h;
       final det = a11 * a22 - a12 * a21;
       if (det.abs() < 1e-15) break;
       u -= (eu * a22 - ev * a12) / det;
       v -= (ev * a11 - eu * a21) / det;
-      u = u.clamp(-1.0, 1.0);
-      v = v.clamp(-1.0, 1.0);
+      u = _unit(u);
+      v = _unit(v);
     }
     return (face: face, u: u, v: v);
+  }
+
+  static double _unit(double x) => x < -1.0 ? -1.0 : (x > 1.0 ? 1.0 : x);
+
+  /// Lo que deja [_project]: la parte en `a` y en `b`.
+  static final Float64List _uvTmp = Float64List(2);
+  static final Float32List _uvDir = Float32List(3);
+
+  /// La dirección de (u, v) ([direction]), proyectada en los ejes de [f].
+  static void _project(CubeFace f, double u, double v) {
+    final x = f.n.x + u * f.a.x + v * f.b.x;
+    final y = f.n.y + u * f.a.y + v * f.b.y;
+    final z = f.n.z + u * f.a.z + v * f.b.z;
+    final x2 = x * x, y2 = y * y, z2 = z * z;
+    _uvDir[0] = x * math.sqrt(1 - y2 / 2 - z2 / 2 + y2 * z2 / 3);
+    _uvDir[1] = y * math.sqrt(1 - z2 / 2 - x2 / 2 + z2 * x2 / 3);
+    _uvDir[2] = z * math.sqrt(1 - x2 / 2 - y2 / 2 + x2 * y2 / 3);
+    final px = _uvDir[0], py = _uvDir[1], pz = _uvDir[2];
+    _uvTmp[0] = px * f.a.x + py * f.a.y + pz * f.a.z;
+    _uvTmp[1] = px * f.b.x + py * f.b.y + pz * f.b.z;
   }
 
   /// La columna de la dirección [d].

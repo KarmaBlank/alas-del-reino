@@ -1895,6 +1895,8 @@ class WorldGame {
       radius: rider.position.length,
       falling: rider.isFalling,
       landed: rider.impact > 0,
+      // El salto propio no cuenta: subía 6 m y dolía cada vez.
+      jumped: rider.hop,
       // Montado (ave o criatura), planeando, buceando o en el agua: no
       // duele y la cuenta vuelve a empezar.
       safe: _sim.mounted ||
@@ -2812,6 +2814,7 @@ class WorldGame {
     if (_ocean != null && _ocean!.root.visible != sea) {
       _ocean!.root.visible = sea;
     }
+    final look = cameraNode.globalTransform;
     _ocean?.update(
       _time,
       _cameraPosition,
@@ -2822,6 +2825,9 @@ class WorldGame {
       cloudShade: _sky.skyBottom * 0.75,
       skyZenith: _sky.skyZenith,
       skyHorizon: _sky.skyHorizon,
+      forward: vm.Vector3(look[8], look[9], look[10])..normalize(),
+      // La media diagonal, con lugar para una pantalla ultraancha.
+      halfView: math.atan(math.tan(_followCamera.fovY / 2) * 2.7),
     );
     _lap('cielo+mar');
     _updateClouds();

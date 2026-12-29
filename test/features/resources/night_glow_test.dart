@@ -2,6 +2,7 @@ import 'package:alas_del_reino/features/digging/domain/dig_ops.dart';
 import 'package:alas_del_reino/features/planet/domain/biome.dart';
 import 'package:alas_del_reino/features/resources/data/cave_glow.dart';
 import 'package:alas_del_reino/features/planet/domain/planet_config.dart';
+import 'package:alas_del_reino/features/planet/domain/surface_openings.dart';
 import 'package:alas_del_reino/features/planet/domain/terrain_sampler.dart';
 import 'package:alas_del_reino/features/resources/data/glow_meshes.dart';
 import 'package:alas_del_reino/features/resources/data/small_node_field.dart';
@@ -56,7 +57,7 @@ void main() {
     test('solo en bosque, pantano u orilla, y la especie del lugar', () {
       var count = 0;
       for (final key in keys) {
-        for (final n in field.buildNow(key)) {
+        for (final n in field.buildNow(key, openings: const _None())) {
           if (n.kind != NodeKind.glowPlant) continue;
           count++;
           final d = n.base.normalized();
@@ -78,7 +79,8 @@ void main() {
     test('las mismas en cualquier PC (misma semilla, mismo id)', () {
       final other = SmallNodeField(TerrainSampler(const PlanetConfig(seed: 42)));
       for (final key in keys.take(12)) {
-        final a = field.buildNow(key), b = other.buildNow(key);
+        final a = field.buildNow(key, openings: const _None()),
+            b = other.buildNow(key, openings: const _None());
         expect([for (final n in a) (n.id, n.kind, n.species)],
             [for (final n in b) (n.id, n.kind, n.species)]);
       }
@@ -203,4 +205,13 @@ void main() {
       }
     });
   });
+}
+
+/// Sin cuevas: aquí se mira el reparto, no las bocas.
+class _None implements SurfaceOpenings {
+  const _None();
+  @override
+  bool anyNear(double x, double y, double z, double reach) => false;
+  @override
+  bool openAt(double x, double y, double z, double ground) => false;
 }

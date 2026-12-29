@@ -780,8 +780,12 @@ viento).
   y el «sano deja 1» de la mañana del 16). Se mide la **altura que
   caíste a pie**: desde el punto más alto de la caída hasta donde
   aterrizas (en u, × 8,5 m por u, la escala del viajero de `coop.md`):
-  - hasta **3,5 m** (0,41 u): nada. Es la franja de los saltos y los
-    escalones: saltar no duele;
+  - hasta **3,5 m** (0,41 u): nada. Es la franja de los escalones;
+  - **saltar no duele**: lo que subes con tu propio salto no cuenta, la
+    altura se mide desde donde despegaste (`FallMeter`, hasta 2 u). El
+    salto sube ~0,73 u (6 m) y cada uno quitaba 6 de vida (dueño,
+    2026-12-28: «al saltar me baja la vida»). Saltar desde un acantilado
+    duele lo que mide el acantilado;
   - más alto: cada metro quita **1 %** de la vida máxima (25 m quitan
     25; 60 m, 60). No hay escalón: a 4 m ya quita 4;
   - **100 m** (11,8 u) o más quitan el 100 %: matan aunque estuvieras
@@ -795,7 +799,7 @@ viento).
   - **No duele**: caer al agua (amortigua: cualquier agua, también la
     baja), montado en el ave o en una criatura, en vuelo o planeando
     con las alas de luz. Abrir las alas o montar a medio caer **vuelve
-    a empezar la cuenta** desde ahí; un salto nunca pasa de 3,5 m.
+    a empezar la cuenta** desde ahí.
   - Lo cuenta `FallMeter` (`player/domain/health.dart`), Dart puro, un
     paso fijo de la física a la vez (`_stepHealth`): no depende de los
     FPS.

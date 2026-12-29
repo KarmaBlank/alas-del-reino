@@ -159,6 +159,8 @@ bool _buildV2(MeshBuilder b, String id, {int joints = 0}) {
       _enMill(b);
     case Pieces.ruedaAgua:
       _enWheelStand(b);
+    case Pieces.posteHierro:
+      _enIronPost(b);
     case Pieces.posteHilo:
       _enPost(b);
     case Pieces.taladro:
@@ -1385,16 +1387,20 @@ MeshArrays v3PillarModel(double depth) {
 void _v3Pillar(MeshBuilder b, [double depth = v3Sink]) {
   const w = 0.058;
   // La basa: piedra tosca medio hundida (0,04) en el terreno.
-  final foot = -depth;
-  PieceMeshes._rough(
-    b,
-    Vector3(-w - 0.03, foot - 0.04, -w - 0.03),
-    Vector3(w + 0.03, foot + 0.04, w + 0.03),
-    _footStone * 0.8,
-    SurfaceMark.stone,
-    901,
-    jitter: 0.08,
-  );
+  // Un tramo que no toca el suelo (sobre otro o colgado) no la lleva.
+  final stands = depth > 0;
+  final foot = stands ? -depth : -0.04;
+  if (stands) {
+    PieceMeshes._rough(
+      b,
+      Vector3(-w - 0.03, foot - 0.04, -w - 0.03),
+      Vector3(w + 0.03, foot + 0.04, w + 0.03),
+      _footStone * 0.8,
+      SurfaceMark.stone,
+      901,
+      jitter: 0.08,
+    );
+  }
   // El fuste: sillares de la piedra del cimiento (gris tibio, no yeso;
   // corrida 13), cada uno con su tono, sobre el mortero oscuro.
   PieceMeshes.box(
@@ -1438,16 +1444,20 @@ MeshArrays v3LogPileModel(double depth) {
 /// Un tronco redondo parado sobre una piedra tosca medio hundida, del
 /// terreno al piso: el pilar de una casa de madera en la loma.
 void _v3LogPile(MeshBuilder b, [double depth = v3Sink]) {
-  final foot = -depth;
-  PieceMeshes._rough(
-    b,
-    Vector3(-0.1, foot - 0.04, -0.1),
-    Vector3(0.1, foot + 0.05, 0.1),
-    _footStone * 0.78,
-    SurfaceMark.stone,
-    931,
-    jitter: 0.14,
-  );
+  // Un tramo sobre otro o colgado: el tronco solo, de tope a tope.
+  final stands = depth > 0;
+  final foot = stands ? -depth : -0.05;
+  if (stands) {
+    PieceMeshes._rough(
+      b,
+      Vector3(-0.1, foot - 0.04, -0.1),
+      Vector3(0.1, foot + 0.05, 0.1),
+      _footStone * 0.78,
+      SurfaceMark.stone,
+      931,
+      jitter: 0.14,
+    );
+  }
   // El tronco: el de la pared, parado (de y a lo largo de su eje).
   // Grueso y de 10 caras: con 0,048 y 8 se leía como un listón cuadrado
   // (corrida 14).
@@ -1481,6 +1491,18 @@ void _v3LogPile(MeshBuilder b, [double depth = v3Sink]) {
       cut,
       SurfaceMark.plain,
     );
+    // Y el corte de abajo, que se ve cuando cuelga.
+    if (!stands) {
+      PieceMeshes._triOut(
+        b,
+        Vector3(0, 0, 0),
+        Vector3(math.cos(a0) * r, 0, math.sin(a0) * r),
+        Vector3(math.cos(a1) * r, 0, math.sin(a1) * r),
+        Vector3(0, r, 0),
+        cut * 0.8,
+        SurfaceMark.plain,
+      );
+    }
   }
 }
 

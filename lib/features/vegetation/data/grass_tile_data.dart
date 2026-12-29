@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:vector_math/vector_math.dart' show Matrix4, Vector3;
@@ -107,7 +106,9 @@ double packGrassDensity(double density, int mask) =>
 /// (el dueño vio un piso de pasto colgado sobre una grieta, 2026-12-17):
 /// 4 × 4 celdas de medio cuadro, bit `cj * 4 + ci`.
 ///
-/// Mira 9 × 9 puntos (cada cuarto de cuadro, ~0,3 u) sobre el mismo
+/// Mira 13 × 13 puntos (cada cuarto de cuadro, ~0,3 u; una celda más
+/// allá de cada borde: el hueco puede empezar en la tesela de al lado y
+/// quedaba una franja de pasto colgada, 2026-12-28) sobre el mismo
 /// suelo de facetas que dibuja el shader; una celda se apaga si alguno de
 /// sus puntos (bordes incluidos) está abierto, y también sus vecinas
 /// (una brizna junto al borde de la celda puede caer en la grieta entre
@@ -115,40 +116,41 @@ double packGrassDensity(double density, int mask) =>
 int grassOpenMask(SurfaceOpenings openings, Vector3 origin, Vector3 along,
     Vector3 across, Vector3 up, List<double> h) {
   final center = origin + along + across + up * h[4];
-  final reach = (along + across).length * 1.2;
+  final reach = (along + across).length * 1.8;
   if (!openings.anyNear(center.x, center.y, center.z, reach)) return 0;
-  final open = List<bool>.filled(81, false);
+  // Los puntos −2..10 (0..8 son los de la tesela) y las celdas −1..4.
+  const side = 13;
+  final open = List<bool>.filled(side * side, false);
   var any = false;
-  for (var sj = 0; sj <= 8; sj++) {
-    for (var si = 0; si <= 8; si++) {
-      final a = si / 4, b = sj / 4;
+  for (var sj = 0; sj < side; sj++) {
+    for (var si = 0; si < side; si++) {
+      final a = (si - 2) / 4, b = (sj - 2) / 4;
       final p = grassGroundAt(origin, along, across, up, h, a, b);
       final o = openings.openAt(p.x, p.y, p.z, p.length);
-      open[sj * 9 + si] = o;
+      open[sj * side + si] = o;
       any |= o;
     }
   }
   if (!any) return 0;
-  final cells = List<bool>.filled(16, false);
-  for (var cj = 0; cj < 4; cj++) {
-    for (var ci = 0; ci < 4; ci++) {
+  final cells = List<bool>.filled(36, false);
+  for (var cj = 0; cj < 6; cj++) {
+    for (var ci = 0; ci < 6; ci++) {
       var hit = false;
       for (var dj = 0; dj <= 2 && !hit; dj++) {
         for (var di = 0; di <= 2 && !hit; di++) {
-          hit = open[(cj * 2 + dj) * 9 + ci * 2 + di];
+          hit = open[(cj * 2 + dj) * side + ci * 2 + di];
         }
       }
-      cells[cj * 4 + ci] = hit;
+      cells[cj * 6 + ci] = hit;
     }
   }
   var mask = 0;
   for (var cj = 0; cj < 4; cj++) {
     for (var ci = 0; ci < 4; ci++) {
       var hit = false;
-      for (var dj = -1; dj <= 1 && !hit; dj++) {
-        for (var di = -1; di <= 1 && !hit; di++) {
-          final x = ci + di, y = cj + dj;
-          hit = x >= 0 && x < 4 && y >= 0 && y < 4 && cells[y * 4 + x];
+      for (var dj = 0; dj <= 2 && !hit; dj++) {
+        for (var di = 0; di <= 2 && !hit; di++) {
+          hit = cells[(cj + dj) * 6 + ci + di];
         }
       }
       if (hit) mask |= 1 << (cj * 4 + ci);
@@ -162,7 +164,7 @@ int grassOpenMask(SurfaceOpenings openings, Vector3 origin, Vector3 along,
 /// (i, j+1)), con [h] las 9 alturas respecto del origen.
 Vector3 grassGroundAt(Vector3 origin, Vector3 along, Vector3 across,
     Vector3 up, List<double> h, double a, double b) {
-  final i = math.min(a.floor(), 1), j = math.min(b.floor(), 1);
+  final i = a.floor().clamp(0, 1), j = b.floor().clamp(0, 1);
   final fa = a - i, fb = b - j;
   final h00 = h[j * 3 + i], h10 = h[j * 3 + i + 1];
   final h01 = h[(j + 1) * 3 + i], h11 = h[(j + 1) * 3 + i + 1];

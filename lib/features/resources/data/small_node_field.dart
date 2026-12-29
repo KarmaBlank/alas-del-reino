@@ -4,7 +4,9 @@ import 'dart:math' as math;
 import 'package:vector_math/vector_math.dart';
 
 import '../../../core/workers/worker_pool.dart';
+import '../../digging/data/cave_surface_openings.dart';
 import '../../planet/domain/biome.dart';
+import '../../planet/domain/surface_openings.dart';
 import '../../planet/domain/terrain_sampler.dart';
 import '../domain/night_glow.dart';
 import '../domain/resource_nodes.dart';
@@ -95,16 +97,16 @@ class SmallNodeField implements ResourceNodeSource {
     if (_pending.contains(key)) return;
     _pending.add(key);
     final job = (sampler: sampler, key: key, cells: _cells);
-    unawaited(WorkerPool.shared.run(_buildChunk, job).then((list) {
+    unawaited(WorkerPool.shared.run(_buildChunkJob, job).then((list) {
       _pending.remove(key);
       _chunks[key] = list;
       revision++;
     }, onError: (_) => _pending.remove(key)));
   }
 
-  /// Arma un trozo ya (pruebas).
-  List<ResourceNode> buildNow(int key) =>
-      _buildChunk((sampler: sampler, key: key, cells: _cells));
+  /// Arma un trozo ya (pruebas), con las bocas de [openings].
+  List<ResourceNode> buildNow(int key, {SurfaceOpenings? openings}) =>
+      _buildChunk((sampler: sampler, key: key, cells: _cells), openings);
 
   static int chunkKeyAt(Vector3 p, double radius) {
     final n = _cellsFor(radius);
@@ -170,8 +172,39 @@ const _odds = <Biome, (double, double, double)>{
   Biome.snow: (0.0, 0.04, 0.0),
 };
 
-List<ResourceNode> _buildChunk(
-    ({TerrainSampler sampler, int key, int cells}) job) {
+typedef _ChunkJob = ({TerrainSampler sampler, int key, int cells});
+
+List<ResourceNode> _buildChunkJob(_ChunkJob job) => _buildChunk(job);
+
+/// Media huella (u) de lo chico del suelo, con margen para el borde
+/// redondeado de la roca.
+const _footprint = 0.4;
+
+/// Si algo puesto en [base] quedaría sobre el hueco de una cueva: el
+/// centro y 8 puntos de su huella (`recursos.md` §2).
+bool _overOpening(SurfaceOpenings open, TerrainSampler s, Vector3 base) {
+  if (!open.anyNear(base.x, base.y, base.z, _footprint)) return false;
+  final up = base.normalized();
+  final x = up.cross(up.y.abs() < 0.9 ? Vector3(0, 1, 0) : Vector3(1, 0, 0))
+    ..normalize();
+  final z = up.cross(x);
+  for (var k = 0; k <= 8; k++) {
+    final a = k * math.pi / 4;
+    final d = k == 8
+        ? up
+        : (base + (x * math.cos(a) + z * math.sin(a)) * _footprint)
+      ..normalize();
+    final g = s.config.radius +
+        s.sample(d.x, d.y, d.z).elevation * s.config.maxElevation;
+    if (open.openAt(d.x, d.y, d.z, g)) return true;
+  }
+  return false;
+}
+
+List<ResourceNode> _buildChunk(_ChunkJob job, [SurfaceOpenings? openings]) {
+  // Nada sobre las bocas de las cuevas, como la escenografía y el pasto
+  // (el dueño vio matas colgando del borde, 2026-12-28).
+  final open = openings ?? caveOpeningsOf(job.sampler.config);
   final s = job.sampler;
   final face = job.key >> 24;
   final ci = (job.key >> 12) & 0xFFF, cj = job.key & 0xFFF;
@@ -209,6 +242,7 @@ List<ResourceNode> _buildChunk(
         final odds = shore ? GlowPlants.shoreOdds : (GlowPlants.odds[t.biome] ?? 0.0);
         if (glow >= odds) continue;
         final g = GlowPlants.speciesFor(t.biome, pick, shore: shore);
+        if (_overOpening(open, s, dir * (r + t.elevation * top))) continue;
         out.add(ResourceNode(
           id: NodeIds.pack(face, SmallNodeField.level, i, j, 0, NodeKind.glowPlant.index),
           kind: NodeKind.glowPlant,
@@ -221,6 +255,7 @@ List<ResourceNode> _buildChunk(
         continue;
       }
       final base = dir * (r + t.elevation * top);
+      if (_overOpening(open, s, base)) continue;
       out.add(ResourceNode(
         id: NodeIds.pack(face, SmallNodeField.level, i, j, 0, kind.index),
         kind: kind,

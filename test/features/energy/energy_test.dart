@@ -40,12 +40,16 @@ class _Side {
   final BuildState build;
   final EnergyState state;
   late final EnergyAuthority auth;
-  int purse = 0;
+  int purse = 0, crystals = 0;
+
+  void force(int id, {int have = 1}) =>
+      run(auth.handle({'k': 'ene_forzar', 'i': id, 'j': '0', 'n': have}));
 
   void run(List<Map<String, Object?>> changes) {
     for (final c in changes) {
       final fx = state.apply(c, build, me: '0');
       purse += fx.gained - fx.spent;
+      crystals += fx.crystals;
     }
   }
 
@@ -214,6 +218,105 @@ void main() {
       run(a.tick(1));
     }
     expect(s.build.chests[_chest]!.count('lingote_cobre'), 2);
+  });
+
+  group('forzar', () {
+    _Side forced() {
+      final s = _line()
+        ..tie(_mill, _post)
+        ..tie(_post, _drill)
+        ..tie(_drill, _kiln);
+      return s..force(_drill);
+    }
+
+    test('el doble de rápido por el triple de pulsos', () {
+      final s = forced();
+      expect(s.crystals, -1);
+      s.measure(working: true);
+      expect(s.state.netOf(_drill)!.demand, 6 + 1);
+      // Sin que falte: 10 por minuto en vez de 5.
+      s.state.links.remove(EnergyState.keyOf(_drill, _kiln));
+      s.state.revision++;
+      s.measure();
+      expect(s.state.speedOf(_drill), 2);
+      for (var i = 0; i < 60 * 60; i++) {
+        s.run(s.auth.drill(1 / 60, (_) => 'mena_cobre'));
+      }
+      expect(s.build.chests[_chest]!.count('mena_cobre'), inInclusiveRange(9, 10));
+    });
+
+    test('si no alcanza, frena a todos por igual', () {
+      final s = forced()..force(_kiln);
+      s.measure(mill: 4.5);
+      expect(s.state.netOf(_kiln)!.demand, 9);
+      expect(s.state.forceOf(_kiln), 0.5);
+      expect(s.state.speedOf(_drill), 1);
+    });
+
+    test('avisa cuánto le faltaría a la red', () {
+      final s = _line()
+        ..tie(_mill, _post)
+        ..tie(_post, _drill)
+        ..tie(_drill, _kiln)
+        ..measure(mill: 4.5); // piden 3
+      double gap(bool w) => s.state
+          .missingIfForced(_drill, EnergyRole.drill, working: w);
+      expect(gap(true), 2.5);
+      s.measure(mill: 7);
+      expect(gap(true), 0);
+      s.measure(mill: 7, working: false);
+      expect(gap(false), -1);
+    });
+
+    test('una estación forzada pasa del tope de siempre', () {
+      final q = StationQueue(_kiln)..power = 2;
+      expect(q.speed, 2);
+      q.workers.addAll(['p0', 'p1', 'p2']);
+      expect(q.speed, 3);
+      q.power = 1;
+      expect(q.speed, 2);
+    });
+
+    test('otra vez saca el cristal; sin hilo, sin cristal o en un poste no', () {
+      final s = forced()..force(_drill);
+      expect(s.crystals, 0);
+      expect(s.state.forced, isEmpty);
+      s
+        ..force(_kiln, have: 0)
+        ..force(_post)
+        ..force(_mill);
+      final alone = _line()..force(_drill);
+      expect([...s.state.forced.keys, ...alone.state.forced.keys], isEmpty);
+    });
+
+    test('desarmar devuelve el cristal; se guarda y se carga', () {
+      final s = forced();
+      final back = EnergyState()..loadJson(s.state.toJson());
+      expect(back.forced, {_drill: '0'});
+      s.build.pieces.remove(_drill);
+      s.run(s.auth.prune((_) => true));
+      expect(s.crystals, 0);
+      expect(s.state.forced, isEmpty);
+    });
+  });
+
+  test('el poste de hierro aguanta 10 hilos y llega a 30 u', () {
+    final s = _Side(_world());
+    _put(s.build, 1, Pieces.posteHierro, 0);
+    _put(s.build, 2, Pieces.posteHilo, 29);
+    _put(s.build, 3, Pieces.posteHilo, -31);
+    _put(s.build, 4, Pieces.posteHilo, 29, z: 19);
+    s.tie(1, 2);
+    expect(s.purse, -5);
+    expect(s.state.tieProblem(s.build, 1, 3), contains('lejos'));
+    expect(s.state.tieProblem(s.build, 2, 4), contains('lejos'));
+    for (var i = 0; i < 12; i++) {
+      _put(s.build, 100 + i, Pieces.posteHilo, i * 1.0, z: 3);
+      s.tie(1, 100 + i);
+    }
+    expect(s.state.tiesOf(1), 10);
+    // Tenso: a 30 u no toca el suelo.
+    expect(EnergyRules.sagOf(30, tight: true), lessThan(1.6));
   });
 
   test('desarmar una pieza devuelve sus hilos', () {

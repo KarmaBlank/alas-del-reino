@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'base_grid.dart';
 import 'build_state.dart';
 import 'pieces.dart';
+import 'pillar_depth.dart';
 
 /// El alto del terreno en (x, z) del marco de la base.
 typedef SupportGround = double Function(double x, double z);
@@ -262,7 +263,10 @@ class BuildSupport {
     final up = (aTop && !b.flat && y == b.bottom) ||
         (!a.flat && y == a.top && b.flat && y == b.bottom) ||
         // Un piso sobre una viga (la viga cuelga bajo su pie).
-        (a.beam && b.flat && !b.beam && y == b.bottom);
+        (a.beam && b.flat && !b.beam && y == b.bottom) ||
+        // Un poste que cuelga de lo que tiene encima (bajar por un
+        // acantilado, tramo a tramo).
+        (b.post && y == b.top);
     return up ? upLoss : 1 / b.reach;
   }
 }
@@ -270,7 +274,7 @@ class BuildSupport {
 /// Una pieza de grilla vista por el apoyo.
 class _Node {
   _Node(this.id, this.bottom, this.top, this.flat, this.reach, this.points,
-      this.grounded, {this.beam = false, this.fill = false, this.column});
+      this.grounded, {this.beam = false, this.fill = false, this.post = false, this.column});
 
   final int id;
 
@@ -287,6 +291,9 @@ class _Node {
 
   /// Viga: plana, pero lo que se apoya encima sube sin perder (§4).
   final bool beam;
+
+  /// Poste o pilar: se cuelga de su tope sin perder como de costado.
+  final bool post;
 
   /// Bloque de relleno ([BuildSupport.isFill]).
   final bool fill;
@@ -350,9 +357,13 @@ class _Node {
         for (final (a, b) in corners) key(a, b, top),
     ];
     // Toca el terreno en alguna esquina o en el centro.
-    final reach = BuildSupport.sinks(d)
-        ? 2 * BaseRules.wallHeight + BuildSupport.groundGap
-        : BuildSupport.groundGap;
+    // Un poste o un cimiento, hasta donde baja de verdad.
+    final reach = !BuildSupport.sinks(d)
+        ? BuildSupport.groundGap
+        : BuildSupport.groundGap +
+            (p.mask > 0 && PillarDepth.applies(d.id)
+                ? math.min(PillarDepth.depthOf(p.mask), 2 * BaseRules.wallHeight)
+                : 2 * BaseRules.wallHeight);
     // El pie que se dibuja: el de un techo, un nivel arriba.
     final foot = p.h + (roof ? BaseRules.wallHeight : 0);
     var grounded = foot - groundAt(p.x, p.z) < reach;
@@ -365,6 +376,7 @@ class _Node {
         grounded,
         beam: BuildSupport.beam(d.id),
         fill: BuildSupport.isFill(d.id),
+        post: kind == 'v' && !flat,
         column: square ? key(i, j, 0) : null);
   }
 }

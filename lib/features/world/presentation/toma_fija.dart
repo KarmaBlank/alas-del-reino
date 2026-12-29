@@ -30,6 +30,27 @@ class TomaFija {
   }
 
   vm.Vector3? _eye, _look;
+
+  static TomaFija? _spot;
+
+  /// Para al viajero en el bosque más tupido, mirándolo, y lo deja libre
+  /// (las fases `bosque-*` de la prueba de rendimiento).
+  static void stand(WorldGame game) {
+    final config = game.config;
+    if (config == null) return;
+    final t = _spot ??= TomaFija._();
+    if (t._eye == null) t._choose(game, config);
+    final rider = game.localState.rider;
+    final up = t._eye!.normalized();
+    rider.position.setFrom(up *
+        (game.flightWorld.sampler.surfaceRadius(up.x, up.y, up.z) + 0.12));
+    final to = t._look! - rider.position;
+    rider
+      ..forward = (to - up * to.dot(up)).normalized()
+      ..speed = 0
+      ..mode = MotionMode.grounded;
+    t._aimAt(game, t._look!);
+  }
   void Function(double)? _hook;
 
   void _tick() {

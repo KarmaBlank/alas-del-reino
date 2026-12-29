@@ -493,14 +493,19 @@ alcanza para lagos y evita agua colgando entre dos capas.
   que pasaba paralela la cruzaba). La celda vecina del otro lado de una
   arista del cubo se busca por la dirección 3D (antes, un índice fuera de
   la cara daba un nivel inventado y un dique de un solo lado).
+- **Lecho** (2026-12-29; el dueño vio «agua en el techo»). El nivel es de
+  toda la columna y el agua no llena nada: en un túnel que pasaba por
+  debajo se veía la superficie del lago por encima de la cabeza. Ahora,
+  bajo el nivel, el campo deja 0,35 u de agua (`lakeDepth`, se vadea) y
+  2 u de roca (`lakeBed`), como distancia con signo; más abajo la cueva
+  sigue, seca. Donde un túnel de las redes corta el lecho no hay agua.
 - **La superficie** (`DigWater`, `_waterOf` en el isolate): un cuadro por
   celda de la sección cuyas 4 esquinas comparten nivel, con el nivel en
   las capas de la sección, más de 16 u (`aquiferDry`) bajo el suelo y
-  aire en alguna esquina. Se dibuja con `cave_pool.fmat` (el agua de las
-  pozas de §15.3: `glow` 0,55; 0,5; 1) en un nodo `lago-cueva` por
+  aire en alguna esquina. Se dibuja con el agua de los lagos
+  (`lake.fmat`, `water.md` §20) en un nodo `lago-cueva` por
   sección, que se esconde con la sección (cono, alcance, oclusión).
-- **Nadable** (siguiente paso): `DigController.caveWaterLevelAt(p)` a
-  `inWater` y a la vista bajo el agua.
+- **No se nada:** con el lecho, ningún lago de cueva pasa de la rodilla.
 
 ## 9. Menas (parte 2)
 
@@ -1212,3 +1217,38 @@ Prueba: `costura_terreno_test`. En el juego, `--foto-cueva` con
 `ALAS_FOTO_BOCAS=1 ALAS_FOTO_HUECOS=1` vuela un minuto ida y vuelta frente
 a una boca y cuenta los trozos abiertos sin malla en `foto_bocas.txt`
 (`ALAS_RELEVO_VIEJO=1`: sin el arreglo del relevo).
+
+## 14. Paredes con forma de roca (2026-12-29)
+
+El dueño: «parece que un gusano pasó por ahí… que parezcan cuevas». Visto
+con el banco de fotos sin juego (`build/banco/foto_cueva.dart`, 1–5 s por
+toma): los túneles de las redes son esferas en fila y se ven sus anillos, y
+las cuevas de ruido tienen paredes lisas como de barro. Las cuevas v3 no
+sirven de reemplazo: con `ALAS_CUEVAS_V3=1` la boca sale tapada y la bajada
+muestra el vacío.
+
+`RockShape` (`domain/rock_shape.dart`, Dart puro). Solo **agrega** roca, así
+que ningún índice, dique ni lecho cambia, y vale igual para la malla, la
+física y todas las máquinas:
+
+- **Bloques** (`at`): Voronoi con un punto al azar por casilla de 2,3 u de
+  ancho y 1,3 de alto (aplastada en lo vertical). Cada bloque sobresale lo
+  suyo, con la cara inclinada; la junta es de 0,14 casillas y se lee el
+  canto. Con capas de ruido suave (primera vuelta) seguía pareciendo barro.
+- **Cuevas de ruido**: hasta 0,75 u, entero en paredes y techo y un 10 % en
+  el piso. El piso se reconoce porque el hueco crece hacia arriba: la
+  derivada sale de los mismos 27 vértices del B-spline (`CaveField.slope`),
+  sin tomar muestras nuevas.
+- **Túneles**: bloques 1,9 veces más chicos, hasta 0,42 × el radio, desde
+  media pared para arriba, con las esferas seguidas fundidas (0,45 u). El
+  piso queda tal cual: las bajadas se suben caminando.
+- **Salas**: en las paredes altas y el techo (abajo van la poza y las
+  flores).
+- **No la llevan** el pico del jugador, los barrancos ni las bocas a cielo
+  abierto.
+
+**Costo** (banco, 128 secciones): 649 ms con roca y 643 sin; misma basura
+(~1,7 MB por sección). `ALAS_ROCA=0` la apaga para comparar.
+
+En un mundo ya empezado las paredes cambian: algo puesto contra la pared
+puede quedar con roca encima; se pica.

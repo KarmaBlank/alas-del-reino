@@ -45,6 +45,7 @@ import 'features/creatures/presentation/monturas_photo.dart';
 import 'features/creatures/domain/creature_family.dart' show GlidePart;
 import 'features/creatures/presentation/vuelo_photo.dart';
 import 'features/creatures/presentation/rider_photo.dart';
+import 'features/building/presentation/postes_photo.dart';
 import 'features/building/presentation/building_controller.dart';
 import 'features/stations/presentation/station_controller.dart';
 import 'features/digging/presentation/dig_controller.dart';
@@ -553,6 +554,14 @@ Future<void> _main(List<String> args) async {
     EnergiaPhoto.dir = args[energia + 1];
     TestMode.on = true;
     EnergiaPhoto.start();
+  }
+  // `--foto-postes <carpeta>`: postes y piso arrastrados con el martillo
+  // en una ladera brava, y la copia pegada (`construccion_v3.md` §13).
+  final postes = args.indexOf('--foto-postes');
+  if (postes >= 0 && postes + 1 < args.length) {
+    PostesPhoto.dir = args[postes + 1];
+    TestMode.on = true;
+    PostesPhoto.start();
   }
   // `--foto-obra-grande <carpeta>`: una torre del hilo de punta a punta
   // (`obras_grandes.md` §8).

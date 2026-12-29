@@ -67,6 +67,10 @@ sea ~3,2 u de lado):
 - **Matas de pasto alto**: prado 0,25 por celda (agrupadas con el mismo
   ruido de bosquecillos, al revés: donde no hay árboles), pastizal
   0,35, bosque 0,05, nada en tundra y roca.
+- **Nada sobre el hueco de una cueva** (2026-12-28, el dueño vio matas
+  colgando del borde): matas, guijarros, ramas y plantas de luz preguntan
+  por las bocas y barrancos (`SurfaceOpenings`, `cuevas_v3.md` §5.2) en su
+  centro y 8 puntos a 0,4 u. Eran lo único del suelo que no preguntaba.
 
 **Reaparecen** (chill: el mundo no se agota):
 

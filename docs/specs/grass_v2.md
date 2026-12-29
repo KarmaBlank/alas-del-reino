@@ -45,7 +45,9 @@ versión cercana y lejana. Son muchas piezas móviles:
      (`hc.y`; la densidad queda en la fracción, en pasos de 1/256). El
      shader no dibuja briznas ni flores cuya raíz caiga en una celda
      apagada.
-   - **Cómo se arma:** mira 9 × 9 puntos (cada ~0,3 u) sobre el mismo
+   - **Cómo se arma:** mira 13 × 13 puntos (cada ~0,3 u, hasta una celda
+     más allá de la tesela: si el hueco empezaba en la de al lado, quedaba
+     una franja colgada, 2026-12-28) sobre el mismo
      suelo de facetas que dibuja el shader (`grassGroundAt`) con
      `SurfaceOpenings.openAt`. Apaga cada celda con un punto abierto, y
      también sus vecinas: una brizna entre dos puntos puede caer en la
