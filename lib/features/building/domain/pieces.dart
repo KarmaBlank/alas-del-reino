@@ -289,6 +289,10 @@ abstract final class Pieces {
   static const posteHilo = 'poste_hilo';
   static const taladro = 'taladro';
 
+  /// El corazón de una torre del hilo (`obras_grandes.md`): lo pone el
+  /// mundo, no está en el martillo.
+  static const corazonTorre = 'corazon_torre';
+
   // Construcción v3 (`construccion_v3.md` §2.1): cimientos que se hunden
   // en el terreno y la viga de madera.
   static const pilarPiedra = 'pilar_piedra';
@@ -1346,16 +1350,28 @@ abstract final class Pieces {
       height: 0.92,
       categoryOverride: PieceCategory.energy,
     ),
+    PieceDef(
+      corazonTorre,
+      'Corazón de la torre',
+      Snap.free,
+      {},
+      radius: 0.3,
+      height: 1,
+      categoryOverride: PieceCategory.energy,
+    ),
   ];
 
   static final Map<String, PieceDef> _byId = {for (final p in all) p.id: p};
 
   static PieceDef? of(String id) => _byId[id];
 
+  /// ¿La puede poner el jugador? Los corazones los pone el mundo.
+  static bool placeable(String id) => id != corazonTorre;
+
   /// Las piezas de una pestaña del catálogo, en orden.
   static List<PieceDef> inCategory(PieceCategory c) => [
     for (final p in all)
-      if (p.category == c) p,
+      if (p.category == c && placeable(p.id)) p,
   ];
 
   /// Índice estable del tipo (su malla en la capa instanciada).

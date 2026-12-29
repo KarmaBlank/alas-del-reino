@@ -465,7 +465,10 @@ class BuildAuthority {
       'k': 'desarmada',
       'i': id,
       'j': who,
-      'o': p.def.cost,
+      // Lo que subió solo en una obra grande no costó entero.
+      'o': p.author == BuildState.worksAuthor
+          ? const <String, int>{}
+          : p.def.cost,
       'e': undo == null ? _newId() : 0,
       if (undo != null) 'u': true,
       'pop': ?undo,

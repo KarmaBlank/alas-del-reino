@@ -2142,6 +2142,7 @@ class FarmController {
     var dr = double.infinity, da = double.infinity;
     for (final b in build().bases.values) {
       final x = b.center.distanceTo(_pos);
+      if (build().isWork(b.id)) continue; // una torre no es tu base
       if (x < da) {
         da = x;
         any = b;
@@ -2227,7 +2228,7 @@ class FarmController {
     var d = StableHelp.awakeReach;
     for (final b in build().bases.values) {
       final x = b.center.distanceTo(_pos);
-      if (x < d) {
+      if (x < d && !build().isWork(b.id)) {
         d = x;
         best = b;
       }

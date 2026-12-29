@@ -138,6 +138,10 @@ class EnergyState {
           final s = supplyOf(id, role);
           supply += s;
           free += s;
+        } else if (role == EnergyRole.tower && supplyOf(id, role) > 0) {
+          // La torre terminada es una fuente más (`obras_grandes.md` §5).
+          supply += supplyOf(id, role);
+          free += supplyOf(id, role);
         } else if (working(id, role)) {
           demand += EnergyRules.demandOf(role);
         }

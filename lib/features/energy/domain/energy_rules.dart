@@ -5,7 +5,7 @@ import '../../inventory/domain/recipes.dart';
 import '../../stations/domain/station_state.dart';
 
 /// Qué papel juega una pieza en la red (`energia_y_maquinas.md` §3–§5).
-enum EnergyRole { boiler, mill, wheel, post, drill, station }
+enum EnergyRole { boiler, mill, wheel, post, drill, station, tower }
 
 /// Los números de la energía (`energia_y_maquinas.md`). Dart puro.
 abstract final class EnergyRules {
@@ -48,6 +48,7 @@ abstract final class EnergyRules {
 
   static EnergyRole? roleOf(String type) => switch (type) {
         Pieces.caldera => EnergyRole.boiler,
+        Pieces.corazonTorre => EnergyRole.tower,
         Pieces.molino => EnergyRole.mill,
         Pieces.ruedaAgua => EnergyRole.wheel,
         Pieces.posteHilo => EnergyRole.post,
@@ -68,6 +69,8 @@ abstract final class EnergyRules {
   static double demandOf(EnergyRole r) => switch (r) {
         EnergyRole.drill => 2,
         EnergyRole.station => 1,
+        // Mientras sube (`obras_grandes.md` §3).
+        EnergyRole.tower => 6,
         _ => 0,
       };
 

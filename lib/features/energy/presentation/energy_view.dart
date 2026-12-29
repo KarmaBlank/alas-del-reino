@@ -25,10 +25,9 @@ class EnergyView {
       _parts[p] = _Pool(_geoOf(energyPart(p)), lit, shadow: true);
       scene.add(_parts[p]!.node);
     }
-    final glow = UnlitMaterial()..vertexColorWeight = 1;
-    _threads = PartBatch(_soft(PartMesh.tube()), glow, shadow: false);
-    _beads = PartBatch(
-        _soft(PartMesh.ellipsoid(sides: 6, rings: 4)), glow, shadow: false);
+    final (tube, bead) = glowParts();
+    _threads = tube;
+    _beads = bead;
     scene
       ..add(_threads.node)
       ..add(_beads.node)
@@ -65,6 +64,16 @@ class EnergyView {
         indices: m.indices,
         retainCpuData: false,
       );
+
+  /// Tubos y cuentas de luz, sin agregar a la escena.
+  static (PartBatch, PartBatch) glowParts() {
+    final glow = UnlitMaterial()..vertexColorWeight = 1;
+    return (
+      PartBatch(_soft(PartMesh.tube()), glow, shadow: false),
+      PartBatch(_soft(PartMesh.ellipsoid(sides: 6, rings: 4)), glow,
+          shadow: false),
+    );
+  }
 
   static MeshGeometry _soft(soft.MeshArrays m) => MeshGeometry.fromArrays(
         positions: m.positions,

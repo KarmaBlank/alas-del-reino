@@ -113,6 +113,15 @@ class EnergyController {
 
   static EnergyController? live;
 
+  /// Lo que dicen las obras grandes de sus corazones (`obras_grandes.md`).
+  ({
+    double Function(int id) gives,
+    bool Function(int id) wants,
+    String Function(int id) says,
+  })? tower;
+
+  bool get holdingThread => _holding;
+
   final WorldGame game;
   final CoopController coop;
   final CampController camp;
@@ -242,7 +251,9 @@ class EnergyController {
       if (EnergyRules.isSource(s.role)) s.output = _outputOf(s);
     }
     _state.measure(build,
-        supplyOf: (id, _) => _spots[id]?.output ?? 0, working: _working);
+        supplyOf: (id, role) => role == EnergyRole.tower
+            ? tower?.gives(id) ?? 0
+            : _spots[id]?.output ?? 0, working: _working);
     _order();
     for (final q in stations.state.queues.values) {
       q.power = _state.forceOf(q.id);
@@ -250,6 +261,7 @@ class EnergyController {
   }
 
   bool _working(int id, EnergyRole role) {
+    if (role == EnergyRole.tower) return tower?.wants(id) ?? false;
     if (role == EnergyRole.drill) {
       final ore = _oreOf(id);
       return ore != null && _authority!.chestFor(id, ore) != null;
@@ -463,7 +475,10 @@ class EnergyController {
     }
     final queue = [
       for (final id in next.keys)
-        if (EnergyRules.isSource(_spots[id]?.role)) id,
+        if (EnergyRules.isSource(_spots[id]?.role) ||
+            (_spots[id]?.role == EnergyRole.tower &&
+                (tower?.gives(id) ?? 0) > 0))
+          id,
     ];
     for (final id in queue) {
       _steps[id] = 0;
@@ -777,7 +792,11 @@ class EnergyController {
   }
 
   void _drawSpot(EnergyView view, _Spot s, vm.Vector3 cam, double dt) {
-    if (s.role == EnergyRole.post || s.role == EnergyRole.station) return;
+    if (s.role == EnergyRole.post ||
+        s.role == EnergyRole.station ||
+        s.role == EnergyRole.tower) {
+      return;
+    }
     if (s.role == EnergyRole.boiler) return _drawBoiler(view, s, cam, dt);
     final far = s.foot.distanceTo(cam);
     if (far > PieceRecords.fadeOutEnd) return;
@@ -1041,6 +1060,8 @@ class EnergyController {
         return secs >= 90
             ? '$out · fuego para ${(secs / 60).round()} min'
             : '$out · fuego para ${secs.round()} s';
+      case EnergyRole.tower:
+        return tower?.says(id) ?? '';
       case EnergyRole.mill:
         return s.buried
             ? 'aquí no hay viento'

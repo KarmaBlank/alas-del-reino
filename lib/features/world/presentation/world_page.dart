@@ -125,6 +125,8 @@ import '../../building/presentation/build_catalog.dart';
 import '../../building/presentation/building_ui.dart';
 import '../../energy/presentation/energia_photo.dart';
 import '../../energy/presentation/energy_controller.dart';
+import '../../works/presentation/obra_photo.dart';
+import '../../works/presentation/works_controller.dart';
 import '../../stations/presentation/station_controller.dart';
 import '../../guide/domain/first_tips.dart';
 import '../../stations/domain/station_state.dart';
@@ -564,6 +566,16 @@ class _WorldPageState extends State<WorldPage> {
     handAt: () => _threads.handAt(0),
   );
 
+  /// Las torres del hilo (`obras_grandes.md`).
+  late final WorksController _works = WorksController(
+    game: _game,
+    coop: _coop,
+    camp: _camp,
+    building: _building,
+    villages: _villages,
+    energy: _energy,
+  );
+
   /// Las balsas y su viento (`balsa_y_viento.md`).
   late final RaftController _rafts = RaftController(_game, _building, _coop);
 
@@ -686,6 +698,7 @@ class _WorldPageState extends State<WorldPage> {
       CorrerPhoto.dir != null ||
       HilosPhoto.dir != null ||
       EnergiaPhoto.dir != null ||
+      ObraPhoto.dir != null ||
       TemploPhoto.dir != null ||
       GolpePhoto.dir != null ||
       BalsaPhoto.dir != null ||
@@ -1133,6 +1146,7 @@ class _WorldPageState extends State<WorldPage> {
     if (identical(BuildingOverlay.stationPanel, _stationPanel)) {
       BuildingOverlay.stationPanel = null;
     }
+    _works.dispose();
     _energy.dispose();
     _stations.dispose();
     _building.dispose();
@@ -1263,6 +1277,7 @@ class _WorldPageState extends State<WorldPage> {
     _arenas.wantsE; // arenas junto a las aldeas, después de ellas
     _dungeons.wantsE; // los templos (`mazmorras.md`), después de las peleas
     _energy.state; // la energía (`energia_y_maquinas.md`)
+    _works.state; // las obras grandes, después de la energía
     _colossus.walker; // la tortuga colosal (`colosales.md` §7)
     // Dónde se construye en la obra del lomo de un titán (§11.3).
     BuildState.carrierGuard = TitanDeck.guard;

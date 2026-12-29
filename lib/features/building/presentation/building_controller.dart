@@ -303,6 +303,11 @@ class BuildingController implements ChestHost {
   void _resetState() {
     _clearView();
     _state = BuildState();
+    // Los andamios del otro mundo se rearman aunque coincidan.
+    _scaffoldSeen
+      ..clear()
+      ..[-1] = 0;
+    _scaffoldShown.updateAll((_, _) => -1);
     _authority = _newAuthority();
     _shownRev = _shownLayout = -1;
     revision.value++;
@@ -807,6 +812,7 @@ class BuildingController implements ChestHost {
     if (index < 0 || index >= Pieces.all.length) return;
     // El altar de carreras, en pausa (dueño 2026-12-11).
     if (Paused.races && Pieces.all[index].id == Pieces.altar) return;
+    if (!Pieces.placeable(Pieces.all[index].id)) return;
     selected.value = index;
     _hammer.rotate = 0;
     _hammer.plan = null;
@@ -863,32 +869,56 @@ class BuildingController implements ChestHost {
     }
   }
 
-  final Map<int, int> _scaffoldShown = {};
+  final Map<(int, int), int> _scaffoldShown = {};
+  final Map<int, int> _scaffoldSeen = {};
 
   /// Los andamios como mallas unidas azules (se rearman al cambiar).
   void _syncScaffolds() {
     final v = _view;
     if (v == null) return;
-    for (final id in _scaffoldShown.keys.toList()) {
-      if (!_state.scaffolds.containsKey(id)) {
-        _scaffoldShown.remove(id);
-        v.setPlanMesh(('andamio', id), null);
+    final all = _state.scaffolds;
+    if (all.length == _scaffoldSeen.length &&
+        all.values.every((s) => _scaffoldSeen[s.id] == s.pending.length)) {
+      return;
+    }
+    _scaffoldSeen
+      ..clear()
+      ..addAll({
+        for (final s in all.values)
+          if (_state.bases.containsKey(s.base)) s.id: s.pending.length,
+      });
+    // Por grupos de piezas: subir una rehace su grupo, no el andamio
+    // entero (`obras_grandes.md` §6: una torre tiene casi 300 pendientes).
+    final want = <(int, int), int>{};
+    for (final sc in _state.scaffolds.values) {
+      if (!_state.bases.containsKey(sc.base)) continue;
+      for (final i in sc.pending.keys) {
+        final k = (sc.id, i ~/ _scaffoldGroup);
+        want[k] = (want[k] ?? 0) + 1;
       }
     }
-    for (final sc in _state.scaffolds.values) {
-      if (_scaffoldShown[sc.id] == sc.pending.length) continue;
-      final b = _state.bases[sc.base];
-      if (b == null) continue;
-      _scaffoldShown[sc.id] = sc.pending.length;
+    for (final k in _scaffoldShown.keys.toList()) {
+      if (want.containsKey(k)) continue;
+      _scaffoldShown.remove(k);
+      v.setPlanMesh(('andamio', k), null);
+    }
+    for (final MapEntry(key: k, value: n) in want.entries) {
+      if (_scaffoldShown[k] == n) continue;
+      final sc = _state.scaffolds[k.$1]!;
+      final b = _state.bases[sc.base]!;
+      _scaffoldShown[k] = n;
       v.setPlanMesh(
-        ('andamio', sc.id),
+        ('andamio', k),
         PlanMeshes.merge([
-          for (final p in sc.pending.values)
-            (p.type, PieceRecords.matrix(b, _Hammer._planRecord(b.id, p))),
+          for (final MapEntry(key: i, value: p) in sc.pending.entries)
+            if (i ~/ _scaffoldGroup == k.$2)
+              (p.type, PieceRecords.matrix(b, _Hammer._planRecord(b.id, p))),
         ]),
       );
     }
   }
+
+  static const _scaffoldGroup = 32;
 
   void nextPage() {
     final pages = (Pieces.all.length / pageSize).ceil();
@@ -2549,6 +2579,66 @@ class BuildingController implements ChestHost {
   }
 
   // ── Pedidos y cambios (§12) ────────────────────────────────────────
+
+  // ── Obras grandes (`obras_grandes.md`): solo el anfitrión ──────────
+
+  /// Hace [req] a nombre de la obra. Lo que cambió, vacío si no se pudo.
+  List<Map<String, Object?>> _asWork(Map<String, Object?> req) {
+    final s = coop.session;
+    if (s != null && !s.isHost) return const [];
+    final changes =
+        _authority.handle({...req, 'j': BuildState.worksAuthor}, _age);
+    if (changes.isEmpty) return changes;
+    _applyAll(changes);
+    s?.sendGame({'k': 'f9cambios', 'c': changes});
+    return changes;
+  }
+
+  /// Funda una obra en [at] con [piece] en el medio, a [h] del suelo.
+  ({int base, int piece})? foundWork(vm.Vector3 at, String piece, double h) {
+    final got = _asWork({
+      'k': 'proyectar',
+      'fb': {'c': buildVecJson(at), 'u': buildVecJson(at.normalized())},
+      'nombre': 'Torre del hilo',
+      'p': [
+        [piece, 0.0, 0.0, h, 0.0],
+      ],
+    });
+    final plan = got.where((c) => c['k'] == 'proyectado').firstOrNull;
+    if (plan == null) return null;
+    final base = (plan['b'] as num).toInt();
+    if (!raiseWork((plan['i'] as num).toInt(), 0)) return null;
+    return (base: base, piece: _state.piecesOf(base).first.id);
+  }
+
+  bool projectWork(int base, String name, List<List<Object>> rows) =>
+      _asWork({'k': 'proyectar', 'b': base, 'nombre': name, 'p': rows})
+          .isNotEmpty;
+
+  /// Sube la pieza [index] del andamio [scaffold]: la pagó la obra.
+  bool raiseWork(int scaffold, int index) {
+    final sc = _state.scaffolds[scaffold];
+    final p = sc?.pending[index];
+    if (sc == null || p == null) return false;
+    return _asWork({
+      'k': 'construir',
+      'b': sc.base,
+      'o': p.type,
+      'x': p.x,
+      'z': p.z,
+      'h': p.h,
+      'g': p.yaw,
+      'a': [scaffold, index],
+      'inv': p.type == Pieces.corazonTorre
+          ? const <String, int>{}
+          : Pieces.of(p.type)!.cost,
+      'cofres': const <String, Object>{},
+    }).isNotEmpty;
+  }
+
+  /// Saca del andamio una pieza que no entra.
+  void dropWork(int scaffold, int index) =>
+      _asWork({'k': 'quitar_pendiente', 'i': scaffold, 'x': index});
 
   void _request(Map<String, Object?> req) {
     final r = {...req, 'j': _me};

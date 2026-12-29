@@ -11,6 +11,7 @@ import 'package:alas_del_reino/features/inventory/domain/item_catalog.dart';
 import 'package:alas_del_reino/features/inventory/domain/recipes.dart';
 import 'package:alas_del_reino/features/stations/domain/station_authority.dart';
 import 'package:alas_del_reino/features/stations/domain/station_state.dart';
+import 'package:alas_del_reino/features/works/domain/works_state.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vector_math/vector_math.dart';
 
@@ -120,6 +121,24 @@ void main() {
         2, Vector3(0, 12500, 3), Vector3(0, 1, 0), 'Lomo', carrier: 'titan');
     _put(s.build, 50, Pieces.posteHilo, 0, base: 2);
     expect(s.state.tieProblem(s.build, _mill, 50), contains('se mueve'));
+  });
+
+  test('la torre pide 6 pulsos mientras sube y terminada da 12', () {
+    final b = _world();
+    _put(b, _mill, Pieces.molino, 0);
+    _put(b, _drill, Pieces.corazonTorre, 6);
+    final s = _Side(b)..tie(_mill, _drill);
+    void measure(double tower, {bool rising = true}) => s.state.measure(b,
+        supplyOf: (_, r) => r == EnergyRole.tower ? tower : 3,
+        working: (_, _) => rising);
+    measure(0);
+    expect(s.state.netOf(_drill)!.demand, WorksRules.demand);
+    expect(s.state.forceOf(_drill), 0.5);
+    measure(0, rising: false);
+    expect(s.state.netOf(_drill)!.demand, 0);
+    measure(WorksRules.output);
+    expect(s.state.netOf(_drill)!.supply, 15);
+    expect(s.state.netOf(_drill)!.demand, 0);
   });
 
   test('poca energía frena en proporción y nunca corta', () {

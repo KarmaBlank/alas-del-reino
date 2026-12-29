@@ -39,6 +39,7 @@ abstract final class EnergyMounts {
 
   /// Dónde se ata el hilo (alto, modelo).
   static double tie(String type) => switch (type) {
+        Pieces.corazonTorre => 0.72,
         Pieces.caldera => 0.5,
         Pieces.molino => 1.5,
         Pieces.ruedaAgua => 0.86,
@@ -155,6 +156,35 @@ void _enBoiler(MeshBuilder b) {
   _stBar(b, Vector3(m - 0.06, 0.5, 0), Vector3(m + 0.08, 0.5, 0), 0.014,
       PieceMeshes._iron, SurfaceMark.plain);
   _enBobbin(b, Vector3(m + 0.08, 0.5, 0));
+}
+
+/// El corazón de una torre: pedestal hondo de sillar, cuatro costillas de
+/// piedra que se abren y sostienen la luz, y el aro de cobre del hilo.
+void _enHeart(MeshBuilder b) {
+  final stone = PieceMeshes._stone;
+  void drum(double r0, double r1, double y0, double y1, double shade) =>
+      PieceMeshes._cylinder(
+          b, r0, r1, y0, y1, 8, stone * shade, SurfaceMark.stone);
+  drum(0.3, 0.3, -PieceMeshes.skirt * 4, 0.04, 0.72);
+  drum(0.3, 0.24, 0.04, 0.12, 0.86);
+  drum(0.17, 0.13, 0.12, 0.5, 0.94);
+  drum(0.13, 0.21, 0.5, 0.62, 0.86);
+  PieceMeshes._cylinder(
+      b, 0.215, 0.215, 0.62, 0.66, 12, PieceMeshes._copper, SurfaceMark.plain);
+  for (var i = 0; i < 4; i++) {
+    final a = i * math.pi / 2 + math.pi / 4;
+    final d = Vector3(math.cos(a), 0, math.sin(a));
+    var p = d * 0.17 + Vector3(0, 0.64, 0);
+    // Un arco que sale y vuelve: cinco tramos de un seno.
+    for (var k = 1; k <= 5; k++) {
+      final t = k / 5;
+      final q = d * (0.17 + 0.09 * math.sin(math.pi * t) - 0.05 * t) +
+          Vector3(0, 0.64 + 0.36 * t, 0);
+      _stBar(b, p, q, 0.032 - 0.014 * t, stone * (0.9 + 0.1 * t),
+          SurfaceMark.stone);
+      p = q;
+    }
+  }
 }
 
 void _enPost(MeshBuilder b) {

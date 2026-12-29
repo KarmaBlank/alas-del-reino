@@ -7,14 +7,18 @@ import '../../../core/save/save_paths.dart';
 /// `mundos\<semilla>\energia.json`. Escritura atómica; si algo falla,
 /// sigue sin quejarse.
 class EnergyStore {
-  EnergyStore({Directory? root}) : _override = root;
+  EnergyStore({Directory? root, this.name = 'energia.json'})
+      : _override = root;
+
+  /// El archivo dentro de la carpeta del mundo.
+  final String name;
 
   final Directory? _override;
 
   File? _file(int seed) {
     final base = _override?.path ?? SavePaths.world;
     if (base == null) return null;
-    return File([base, 'mundos', '$seed', 'energia.json']
+    return File([base, 'mundos', '$seed', name]
         .join(Platform.pathSeparator));
   }
 

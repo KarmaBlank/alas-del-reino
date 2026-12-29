@@ -274,6 +274,10 @@ class BuildState {
 
   int countOf(int base) => pieces.countOf(base);
 
+  /// ¿Es una obra grande (la fundó el mundo) y no una base de alguien?
+  bool isWork(int base) =>
+      piecesOf(base).any((p) => p.type == Pieces.corazonTorre);
+
   /// Hasta dónde llega [base] desde su centro (u): su pieza más lejana
   /// (0 sin piezas). Se guarda hasta que cambien sus piezas.
   double extentOf(int base) {
@@ -373,7 +377,15 @@ class BuildState {
   /// suelo sobre la huerta ni se desarma un corral con animales,
   /// `construccion.md` §16). No se guardan: las engancha quien las tiene.
   String? Function(int base, PieceDef def, double x, double z)? placeGuard;
-  String? Function(PieceRecord piece)? dismantleGuard;
+  String? Function(PieceRecord piece)? get dismantleGuard => _whyKeep;
+  set dismantleGuard(String? Function(PieceRecord piece)? f) => _keep = f;
+  String? Function(PieceRecord piece)? _keep;
+  String? _whyKeep(PieceRecord p) => p.type == Pieces.corazonTorre
+      ? 'El corazón de la torre no se mueve'
+      : _keep?.call(p);
+
+  /// Quien firma las piezas de las obras grandes (`obras_grandes.md`).
+  static const worksAuthor = 'obra';
 
   /// El terreno de cada obra, en su marco (`construccion_v3.md` §4). Sin
   /// él (pruebas viejas, obras sin terreno) no se mira el apoyo.
@@ -757,7 +769,10 @@ class BuildState {
         if (p.def.use == PieceUse.pot) pots[p.id] = PotState();
         _takeFromChests(c['cofres']);
         spend(c['inv']);
-        _log(c, () => UndoEntry(_int(c['e']), true, p));
+        // Lo que sube solo en una obra grande no lo deshace nadie.
+        if (c['j'] != worksAuthor) {
+          _log(c, () => UndoEntry(_int(c['e']), true, p));
+        }
         // Una pendiente de un andamio que se construyó sale de él.
         final a = c['a'];
         if (a is List && a.length == 2) {
