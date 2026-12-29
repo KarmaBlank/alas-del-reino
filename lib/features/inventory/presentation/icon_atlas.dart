@@ -17,6 +17,7 @@ import '../../liquid/domain/liquid_items.dart';
 import '../../stations/domain/metal_items.dart';
 import '../../map/domain/map_items.dart';
 import '../../resources/domain/planted_trees.dart';
+import '../../energy/domain/energy_items.dart';
 import '../domain/item_catalog.dart';
 import '../../../core/workers/worker_pool.dart';
 import '../domain/item_icon_sdf.dart';
@@ -621,6 +622,22 @@ class IconAtlas {
           c.drawPath(p, Paint()..color = const Color(0xFFCDB57E)..style = PaintingStyle.stroke..strokeWidth = 6);
           c.drawPath(p, Paint()..color = _ink..style = PaintingStyle.stroke..strokeWidth = 2);
         }
+      case EnergyItems.hilo:
+        // Una madeja: la curva de un nudo de toro (11 vueltas en 2 giros).
+        final skein = Path();
+        for (var k = 0; k <= 220; k++) {
+          final t = k / 220 * 4 * math.pi, r = 17 + 5 * math.cos(5.5 * t);
+          final x = 32 + r * math.cos(t), y = 32 + r * 0.82 * math.sin(t);
+          k == 0 ? skein.moveTo(x, y) : skein.lineTo(x, y);
+        }
+        Paint line(Color col, double w) => Paint()
+          ..color = col
+          ..style = PaintingStyle.stroke
+          ..strokeJoin = StrokeJoin.round
+          ..strokeWidth = w;
+        c.drawPath(skein, line(_ink, 6.4));
+        c.drawPath(skein, line(const Color(0xFFF0B03A), 3.6));
+        c.drawPath(skein, line(const Color(0xFFFFEDB0), 1.2));
       case Items.baya:
         for (final o in const [Offset(24, 38), Offset(40, 40), Offset(32, 26)]) {
           _shape(c, _circle(o, 10, 8), const Color(0xFFC0304A), shade: const Color(0xFF962238));

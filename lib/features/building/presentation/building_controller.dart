@@ -406,11 +406,15 @@ class BuildingController implements ChestHost {
   /// `--foto-estaciones` (`estaciones.md` §6): jugando solo, funda una
   /// base al pie del viajero y pone las piezas [items] (tipo, x, z, giro)
   /// sobre el suelo, sin pagar. Devuelve la base, o null.
-  int? placeForPhoto(List<(String, double, double, double)> items) {
+  /// Con [onWater], sobre el agua, como apunta el martillo.
+  int? placeForPhoto(List<(String, double, double, double)> items,
+      {bool onWater = false}) {
     if (coop.session != null) return null;
     final w = game.flightWorld;
     final dir = _pos.normalized();
-    final center = dir * w.floorRadius(dir);
+    double foot(vm.Vector3 d) =>
+        onWater ? w.surfaceRadius(d) : w.floorRadius(d);
+    final center = dir * foot(dir);
     var seq = _state.seq;
     final base = _state.nextId;
     final changes = <Map<String, Object?>>[
@@ -435,7 +439,7 @@ class BuildingController implements ChestHost {
         'o': type,
         'x': x,
         'z': z,
-        'h': (d * w.floorRadius(d) - center).dot(dir),
+        'h': (d * foot(d) - center).dot(dir),
         'g': yaw,
         'l': true,
         's': ++seq,
@@ -1323,6 +1327,28 @@ class BuildingController implements ChestHost {
 
   /// Los muebles con uso que la E puede tomar como objetivo único
   /// (`recursos.md` §5.1): cofre, maceta y establo.
+  /// Por qué el lugar no sirve para una pieza (una rueda fuera del río, un
+  /// taladro sin veta), y qué piezas ceden la E (`energia_y_maquinas.md`).
+  String? Function(PieceDef def, vm.Vector3 at)? siteGuard;
+  bool Function(PieceRecord p)? offerBlocked;
+
+  /// Lo que daría la pieza ahí («Aquí genera 6 pulsos»), o null.
+  String? Function(PieceDef def, vm.Vector3 at)? siteHint;
+
+  /// Lo que muestra el martillo ahora: la pieza y dónde caería.
+  ({PieceDef def, vm.Vector3 at, BaseFrame frame, double yaw})? get ghost {
+    final a = _hammer.live && !_hammer.hideGhost ? _hammer.aim : null;
+    if (a == null || a.plan != null || a.pending != null || _hammer.selecting) {
+      return null;
+    }
+    return (
+      def: _hammer.def,
+      at: a.frame.toWorld(a.place.x, a.place.z, a.place.h),
+      frame: a.frame,
+      yaw: a.place.yaw,
+    );
+  }
+
   Iterable<InteractOffer> interactOffers() sync* {
     if (active.value || panel.value != null || !camp.freeOnFoot) return;
     if (helmHint != null) return;
@@ -1331,6 +1357,7 @@ class BuildingController implements ChestHost {
     for (final p in _state.pieces.usable(base.id)) {
       final label = _promptFor(p);
       if (label == null || !label.startsWith('E  ')) continue;
+      if (offerBlocked?.call(p) ?? false) continue;
       final at = base.frame.toWorld(p.x, p.z, p.h);
       final r = p.def.radius;
       yield InteractOffer(

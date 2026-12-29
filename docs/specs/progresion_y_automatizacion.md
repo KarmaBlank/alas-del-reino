@@ -370,6 +370,10 @@ La mina espera a las vetas vivas (fase C).
 
 ## 6. La urdimbre: energía mágica (estilo TotK, no redstone)
 
+> Aprobado el 2026-12-28 (§6.1 y la energía de §6.2). Los números y la
+> primera etapa están en `energia_y_maquinas.md`, que manda sobre esto.
+> §6.3 sigue sin aprobar.
+
 **Qué es.** El hilo del telar que corre bajo el mundo. Se mueve como la
 electricidad de TotK: **por contacto entre piezas conductoras**. Una
 pieza encendida enciende a sus vecinas conductoras, sin puertas lógicas

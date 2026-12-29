@@ -1529,6 +1529,9 @@ class CampController implements InventoryUiModel {
   /// El objetivo de ahora (con contorno) y si está a su alcance.
   InteractOffer? _focus;
 
+  /// Lo que dice el objetivo de ahora (para las pruebas).
+  String? get debugFocusLabel => _focus?.label;
+
   /// Si [_pick] ofrece lo propio (recoger, sentarse…): no nadando.
   bool _pickOwn = true;
   bool _focusInReach = false;

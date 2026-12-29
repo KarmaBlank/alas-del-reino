@@ -360,6 +360,10 @@ class _Hammer {
     final what = a == null
         ? 'Apunta donde construir'
         : (a.why ?? 'Clic  Colocar $name');
+    final site = a == null || a.why != null || c.siteHint == null
+        ? null
+        : c.siteHint!(def, a.frame.toWorld(a.place.x, a.place.z, a.place.h));
+    final gives = site == null ? '' : '$site  ·  ';
     final undo = c._state.undoTarget() == null ? '' : '  ·  Ctrl+Z  Deshacer';
     final off = a?.piece != null ? '  ·  Clic der.  Desarmar' : '';
     final wall = a?.piece != null && WallHoles.canHole(a!.piece!.type)
@@ -367,7 +371,7 @@ class _Hammer {
         : '';
     // B a la vista (pedido del dueño, 2026-12-18): cerca de una fogata.
     final free = c.fireNear != null ? '  ·  B  Cámara libre' : '';
-    return '$what$off$wall  ·  Q  Piezas  ·  R  Girar  ·  $mode$undo'
+    return '$gives$what$off$wall  ·  Q  Piezas  ·  R  Girar  ·  $mode$undo'
         '  ·  V  Elegir$free';
   }
 
@@ -541,6 +545,7 @@ class _Hammer {
           base.id, def.id, place.x, place.z, place.yaw,
           h: place.h, free: place.free, replacing: reemplaza?.id);
     }
+    why ??= c.siteGuard?.call(def, frame.toWorld(place.x, place.z, place.h));
     // Apoyo (`construccion_v3.md` §4): lo que flota va rojo; al borde del
     // voladizo, ámbar.
     final support = c._state.supportValue(

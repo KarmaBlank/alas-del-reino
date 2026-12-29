@@ -148,6 +148,17 @@ bool _buildV2(MeshBuilder b, String id, {int joints = 0}) {
       _stAnvil(b);
     case Pieces.lenera:
       _stWoodpile(b);
+    // La energía (`energia_y_maquinas.md` §8).
+    case Pieces.caldera:
+      _enBoiler(b);
+    case Pieces.molino:
+      _enMill(b);
+    case Pieces.ruedaAgua:
+      _enWheelStand(b);
+    case Pieces.posteHilo:
+      _enPost(b);
+    case Pieces.taladro:
+      _enDrillStand(b);
     case Pieces.banco:
       _v2Bench(b);
     case Pieces.mesaComer:

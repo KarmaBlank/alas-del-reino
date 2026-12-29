@@ -28,6 +28,7 @@ class StationController {
   StationController(this.game, this.coop, this.camp, this.building,
       {StationStore? store})
       : _store = store ?? StationStore() {
+    live = this;
     building.onStation = _open;
     building.afterFrame.add(_frame);
     _owner = WorldOwner(coop.gate, () {
@@ -39,6 +40,8 @@ class StationController {
     };
     building.panel.addListener(_panelChanged);
   }
+
+  static StationController? live;
 
   final WorldGame game;
   final CoopController coop;

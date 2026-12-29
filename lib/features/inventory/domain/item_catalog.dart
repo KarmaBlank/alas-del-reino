@@ -11,6 +11,7 @@ import '../../fishing/domain/fish_catalog.dart';
 import '../../liquid/domain/liquid_items.dart';
 import '../../map/domain/map_items.dart';
 import '../../resources/domain/planted_trees.dart';
+import '../../energy/domain/energy_items.dart';
 import '../../stations/domain/metal_items.dart';
 
 /// Qué tipo de objeto es (`recursos.md` §4.1).
@@ -121,6 +122,8 @@ abstract final class Items {
     ...MapItems.all,
     // Menas, lingotes, tela y herramientas de hierro (`estaciones.md` §2).
     ...MetalItems.all,
+    // El hilo de la energía (`energia_y_maquinas.md` §4).
+    ...EnergyItems.all,
     ...Reins.items,
     // La harina, para el pan y el pastel (`fauna_por_planeta.md` §4).
     const ItemDef(Dishes.harina, 'Harina', ItemKind.material, stack: 30),

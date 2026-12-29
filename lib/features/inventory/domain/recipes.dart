@@ -9,6 +9,7 @@ import '../../farm/domain/farm_items.dart';
 import '../../fishing/domain/fish_catalog.dart';
 import '../../liquid/domain/liquid_items.dart';
 import '../../map/domain/map_items.dart';
+import '../../energy/domain/energy_items.dart';
 import '../../stations/domain/metal_items.dart';
 import 'inventory.dart';
 import 'item_catalog.dart';
@@ -109,6 +110,7 @@ abstract final class Recipes {
     ...MapItems.recipes,
     // Metal y tela (`estaciones.md` §2): en el horno, el telar y el yunque.
     ...MetalItems.recipes,
+    ...EnergyItems.recipes,
     ...Reins.recipes,
   ];
 

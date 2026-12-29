@@ -1,4 +1,5 @@
 import 'features/dungeons/presentation/templo_photo.dart';
+import 'features/energy/presentation/energia_photo.dart';
 import 'features/scenery/data/plant_generator.dart' show PlantKind;
 import 'features/scenery/presentation/scenery_renderer.dart';
 import 'features/world/presentation/toma_fija.dart';
@@ -542,6 +543,14 @@ Future<void> _main(List<String> args) async {
     GolpePhoto.dir = args[golpe + 1];
     TestMode.on = true;
     GolpePhoto.start();
+  }
+  // `--foto-energia <carpeta>`: molino, hilo, taladro y horno sobre una veta
+  // (`energia_y_maquinas.md` §12).
+  final energia = args.indexOf('--foto-energia');
+  if (energia >= 0 && energia + 1 < args.length) {
+    EnergiaPhoto.dir = args[energia + 1];
+    TestMode.on = true;
+    EnergiaPhoto.start();
   }
   final templo = args.indexOf('--foto-templo');
   if (templo >= 0 && templo + 1 < args.length) {

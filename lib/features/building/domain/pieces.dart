@@ -56,7 +56,10 @@ enum PieceCategory {
   foundations('Cimientos y vigas'),
 
   /// Lo que flota (`balsa_y_viento.md` §2).
-  raft('Balsa');
+  raft('Balsa'),
+
+  /// Fuentes, hilo y máquinas (`energia_y_maquinas.md`).
+  energy('Energía');
 
   const PieceCategory(this.label);
   final String label;
@@ -278,6 +281,13 @@ abstract final class Pieces {
   /// Las piezas de cobre (`estaciones.md` §2.2, `construccion.md` §5.4).
   static const farolCobre = 'farol_cobre';
   static const veletaCobre = 'veleta_cobre';
+
+  /// La energía (`energia_y_maquinas.md`).
+  static const caldera = 'caldera';
+  static const molino = 'molino';
+  static const ruedaAgua = 'rueda_agua';
+  static const posteHilo = 'poste_hilo';
+  static const taladro = 'taladro';
 
   // Construcción v3 (`construccion_v3.md` §2.1): cimientos que se hunden
   // en el terreno y la viga de madera.
@@ -1289,6 +1299,52 @@ abstract final class Pieces {
       use: PieceUse.oar,
       solid: false,
       categoryOverride: PieceCategory.raft,
+    ),
+    // La energía (`energia_y_maquinas.md` §3–§7).
+    PieceDef(
+      caldera,
+      'Caldera',
+      Snap.free,
+      {'piedra': 12, 'lingote_cobre': 2},
+      radius: 0.3,
+      height: 0.98,
+      categoryOverride: PieceCategory.energy,
+    ),
+    PieceDef(
+      molino,
+      'Molino de viento',
+      Snap.free,
+      {'madera': 14, 'piedra': 8, 'tela': 4, 'lingote_cobre': 2},
+      radius: 0.34,
+      height: 2.3,
+      categoryOverride: PieceCategory.energy,
+    ),
+    PieceDef(
+      ruedaAgua,
+      'Rueda de agua',
+      Snap.free,
+      {'madera': 14, 'cuerda': 2, 'lingote_cobre': 2},
+      radius: 0.3,
+      height: 0.86,
+      categoryOverride: PieceCategory.energy,
+    ),
+    PieceDef(
+      posteHilo,
+      'Poste de hilo',
+      Snap.free,
+      {'madera': 2, 'lingote_cobre': 1},
+      radius: 0.05,
+      height: 1.52,
+      categoryOverride: PieceCategory.energy,
+    ),
+    PieceDef(
+      taladro,
+      'Taladro',
+      Snap.free,
+      {'madera': 6, 'lingote_hierro': 3, 'lingote_cobre': 2},
+      radius: 0.26,
+      height: 0.92,
+      categoryOverride: PieceCategory.energy,
     ),
   ];
 

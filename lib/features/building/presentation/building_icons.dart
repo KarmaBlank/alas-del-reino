@@ -376,7 +376,14 @@ class PieceIconPainter extends CustomPainter {
         _rect(c, 18, 26, 46, 54, _stone);
         _poly(c, const [Offset(32, 6), Offset(40, 18), Offset(32, 26),
             Offset(24, 18)], const Color(0xFF9FD8E8));
-      case Pieces.balsaTroncos || Pieces.mastilVela || Pieces.espadilla:
+      case Pieces.balsaTroncos ||
+            Pieces.mastilVela ||
+            Pieces.espadilla ||
+            Pieces.caldera ||
+            Pieces.molino ||
+            Pieces.ruedaAgua ||
+            Pieces.posteHilo ||
+            Pieces.taladro:
         c.drawPicture(_meshIcons[id] ??= _meshIcon(id));
       default:
         _dot(c, const Offset(32, 32), 14, _stone);
@@ -423,6 +430,30 @@ class PieceIconPainter extends CustomPainter {
       add([b, d, c], n, col);
     }
 
+    // Las partes que giran, en su lugar.
+    void moving(EnergyPart part, double y, double z) {
+      final a = energyPart(part);
+      for (var t = 0; t < a.indices.length; t += 3) {
+        final k = a.indices[t];
+        add([
+          for (var j = 0; j < 3; j++)
+            a.position(a.indices[t + j]) + vm.Vector3(0, y, z),
+        ], a.normal(k),
+            vm.Vector3(a.colors[k * 4], a.colors[k * 4 + 1], a.colors[k * 4 + 2]));
+      }
+    }
+
+    if (id == Pieces.molino) {
+      moving(EnergyPart.cap, EnergyMounts.millAxle, 0);
+      moving(EnergyPart.sails, EnergyMounts.millAxle, EnergyMounts.millNose);
+    }
+    if (id == Pieces.ruedaAgua) {
+      moving(EnergyPart.wheel, EnergyMounts.wheelAxle, 0);
+    }
+    if (id == Pieces.taladro) {
+      moving(EnergyPart.head, EnergyMounts.drillHead, 0);
+      moving(EnergyPart.bit, EnergyMounts.drillHead, 0.6);
+    }
     if (id == Pieces.mastilVela) {
       const nx = SailShape.columns, ny = SailShape.rows;
       vm.Vector3 at(int i, int j) =>

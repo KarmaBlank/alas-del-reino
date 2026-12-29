@@ -9,6 +9,7 @@ import '../domain/pieces.dart';
 import '../domain/wall_joints.dart';
 import 'wall_hole_meshes.dart';
 
+part 'piece_meshes_energy.dart';
 part 'piece_meshes_stations.dart';
 part 'piece_meshes_v2.dart';
 

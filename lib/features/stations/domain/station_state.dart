@@ -259,6 +259,10 @@ class StationQueue {
   /// (§4.1). No se guarda: lo manda quien atiende, como [workers].
   final Set<String> flames = {};
 
+  /// La fuerza que le llega por el hilo (0–1, `energia_y_maquinas.md`
+  /// §5): atiende como un viajero. No se guarda: la pone la red.
+  double power = 0;
+
   /// Sube con cada cambio de esta cola.
   int revision = 0;
 
@@ -304,7 +308,7 @@ class StationQueue {
 
   /// Qué tan rápido avanza (0: nadie atiende).
   double get speed {
-    var s = 0.0;
+    var s = woodpile ? 0.0 : power * StationRules.playerSpeed;
     for (final w in workers) {
       // En la leñera la gente necesita hacha y rinde según su tier.
       if (woodpile && StationRules.isPerson(w)) {

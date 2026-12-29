@@ -135,7 +135,7 @@ class StationAuthority {
         if (u.left <= 0) out.add(_stamp(_done(q, u)));
         continue;
       }
-      if (q.workers.isEmpty) continue;
+      if (q.workers.isEmpty && (q.power <= 0 || q.woodpile)) continue;
       for (final o in q.orders) {
         final plan = StationState.planUnit(build, q, o);
         if (plan == null) continue;
