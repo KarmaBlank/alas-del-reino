@@ -153,7 +153,7 @@ Todo va redondeado a medio pulso.
 
 ## 11. Después (no en esta etapa)
 
-Lo próximo: cintas con la carga a la vista, forzar una máquina (doble de
+Las cintas ya tienen su spec (`cintas.md`). Lo próximo: forzar una máquina (doble de
 rápido por el triple de pulsos), poste de hierro (10 hilos, 30 u), solar
 junto con batería. Que los ríos y las crestas muestren su fuerza en el
 mundo (vetas de corriente, pasto más tumbado). Además: separador, fuelle, aspersor, bomba,

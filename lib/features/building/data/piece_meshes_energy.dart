@@ -187,6 +187,22 @@ void _enHeart(MeshBuilder b) {
   }
 }
 
+/// El rodillo de las cintas (`cintas.md` §4): un disco de madera que asoma
+/// apenas sobre la banda, su eje de cobre y tres patas abiertas.
+void _enRoller(MeshBuilder b) {
+  final wood = Vector3(0.5, 0.31, 0.16);
+  PieceMeshes._cylinder(b, 0.17, 0.17, 0.31, 0.365, 14, wood, SurfaceMark.bark);
+  PieceMeshes._cylinder(
+      b, 0.05, 0.05, 0.365, 0.43, 10, PieceMeshes._copper, SurfaceMark.plain);
+  for (var i = 0; i < 3; i++) {
+    final a = i * 2 * math.pi / 3 + math.pi / 6;
+    final d = Vector3(math.cos(a), 0, math.sin(a));
+    _stBar(b, d * 0.09 + Vector3(0, 0.32, 0),
+        d * 0.18 + Vector3(0, -PieceMeshes.skirt, 0), 0.02, wood * 0.8,
+        SurfaceMark.bark);
+  }
+}
+
 void _enPost(MeshBuilder b) {
   PieceMeshes._cylinder(b, 0.07, 0.055, -PieceMeshes.skirt, 0.07, 6,
       PieceMeshes._stone * 0.9, SurfaceMark.stone);

@@ -779,12 +779,15 @@ class DigController {
   /// [cameraClearance]): la densidad completa (lo picado y las cuevas de
   /// ruido), la misma de la física. Arriba del suelo natural, nada (lo
   /// puesto encima lo frenan los obstáculos).
-  bool cameraSolidAt(vm.Vector3 p) {
+  bool cameraSolidAt(vm.Vector3 p) => solidAt(p, clearance: cameraClearance);
+
+  /// Si [p] está dentro de la tierra o la roca, o a menos de [clearance].
+  bool solidAt(vm.Vector3 p, {double clearance = 0}) {
     if (_seed == null) return false;
     final len = p.length;
     if (len < 1) return false;
     if (len > _baseAtDir(p / len) + 4) return false;
-    return _density(p) > -cameraClearance;
+    return _density(p) > -clearance;
   }
   late final double? Function(vm.Vector3) _rainRoofFn = _rainRoof;
 

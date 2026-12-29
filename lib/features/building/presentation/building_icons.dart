@@ -381,6 +381,7 @@ class PieceIconPainter extends CustomPainter {
             Pieces.espadilla ||
             Pieces.caldera ||
             Pieces.corazonTorre ||
+            Pieces.rodillo ||
             Pieces.molino ||
             Pieces.ruedaAgua ||
             Pieces.posteHilo ||

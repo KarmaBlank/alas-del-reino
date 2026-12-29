@@ -289,6 +289,9 @@ abstract final class Pieces {
   static const posteHilo = 'poste_hilo';
   static const taladro = 'taladro';
 
+  /// Dobla, junta y reparte cintas (`cintas.md` §4).
+  static const rodillo = 'rodillo';
+
   /// El corazón de una torre del hilo (`obras_grandes.md`): lo pone el
   /// mundo, no está en el martillo.
   static const corazonTorre = 'corazon_torre';
@@ -1348,6 +1351,15 @@ abstract final class Pieces {
       {'madera': 6, 'lingote_hierro': 3, 'lingote_cobre': 2},
       radius: 0.26,
       height: 0.92,
+      categoryOverride: PieceCategory.energy,
+    ),
+    PieceDef(
+      rodillo,
+      'Rodillo',
+      Snap.free,
+      {'madera': 2},
+      radius: 0.17,
+      height: 0.43,
       categoryOverride: PieceCategory.energy,
     ),
     PieceDef(

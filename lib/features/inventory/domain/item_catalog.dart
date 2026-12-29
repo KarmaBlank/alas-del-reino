@@ -1,3 +1,4 @@
+import '../../belts/domain/belt_rules.dart';
 import '../../creatures/domain/mount_class.dart';
 import '../../building/domain/build_materials.dart';
 import '../../building/domain/building_items.dart';
@@ -124,6 +125,8 @@ abstract final class Items {
     ...MetalItems.all,
     // El hilo de la energía (`energia_y_maquinas.md` §4).
     ...EnergyItems.all,
+    // La cinta que lleva cosas (`cintas.md`).
+    ...BeltItems.all,
     ...Reins.items,
     // La harina, para el pan y el pastel (`fauna_por_planeta.md` §4).
     const ItemDef(Dishes.harina, 'Harina', ItemKind.material, stack: 30),

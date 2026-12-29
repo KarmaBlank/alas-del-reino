@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 
+import '../../belts/domain/belt_rules.dart';
 import '../../cooking/domain/cooking.dart';
 import '../../fishing/domain/fish_catalog.dart';
 import '../../building/domain/build_materials.dart';
@@ -638,6 +639,25 @@ class IconAtlas {
         c.drawPath(skein, line(_ink, 6.4));
         c.drawPath(skein, line(const Color(0xFFF0B03A), 3.6));
         c.drawPath(skein, line(const Color(0xFFFFEDB0), 1.2));
+      case BeltItems.cinta:
+        // Un rollo de banda: la espiral de Arquímedes r = 5 + 1,5·θ.
+        final roll = Path();
+        for (var k = 0; k <= 160; k++) {
+          final t = k / 160 * 5 * math.pi, r = 5 + 1.2 * t;
+          final x = 30 + r * math.cos(t), y = 32 + r * math.sin(t);
+          k == 0 ? roll.moveTo(x, y) : roll.lineTo(x, y);
+        }
+        // La punta suelta sale por la tangente.
+        roll.moveTo(30, 32 + 5 + 1.2 * 4.5 * math.pi);
+        roll.lineTo(58, 32 + 5 + 1.2 * 4.5 * math.pi);
+        Paint band(Color col, double w) => Paint()
+          ..color = col
+          ..style = PaintingStyle.stroke
+          ..strokeJoin = StrokeJoin.round
+          ..strokeWidth = w;
+        c.drawPath(roll, band(_ink, 6.6));
+        c.drawPath(roll, band(const Color(0xFFB8463A), 4.2));
+        c.drawPath(roll, band(const Color(0xFFF0B03A), 1.1));
       case Items.baya:
         for (final o in const [Offset(24, 38), Offset(40, 40), Offset(32, 26)]) {
           _shape(c, _circle(o, 10, 8), const Color(0xFFC0304A), shade: const Color(0xFF962238));

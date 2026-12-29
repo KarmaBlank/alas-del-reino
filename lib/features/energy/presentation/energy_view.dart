@@ -5,7 +5,7 @@ import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../../app/render_layers.dart';
 import '../../building/data/piece_meshes.dart';
-import '../../mount/data/mesh_arrays.dart' as soft;
+import '../../mount/data/mesh_arrays.dart' as meshes;
 import '../../resources/presentation/particles.dart';
 import '../../wildlife/data/part_mesh.dart';
 import '../../wildlife/presentation/wild_view.dart';
@@ -69,13 +69,13 @@ class EnergyView {
   static (PartBatch, PartBatch) glowParts() {
     final glow = UnlitMaterial()..vertexColorWeight = 1;
     return (
-      PartBatch(_soft(PartMesh.tube()), glow, shadow: false),
-      PartBatch(_soft(PartMesh.ellipsoid(sides: 6, rings: 4)), glow,
+      PartBatch(soft(PartMesh.tube()), glow, shadow: false),
+      PartBatch(soft(PartMesh.ellipsoid(sides: 6, rings: 4)), glow,
           shadow: false),
     );
   }
 
-  static MeshGeometry _soft(soft.MeshArrays m) => MeshGeometry.fromArrays(
+  static MeshGeometry soft(meshes.MeshArrays m) => MeshGeometry.fromArrays(
         positions: m.positions,
         normals: m.normals,
         colors: m.colors,
@@ -208,9 +208,9 @@ class EnergyView {
       ..position = v.position
       ..rotation = vm.Quaternion.fromTwoVectors(vm.Vector3(0, 1, 0), up) *
           vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), v.yaw);
-    final rock = _rocks[v.shape] ??= _soft(VeinMesh.rock(v.shape));
+    final rock = _rocks[v.shape] ??= soft(VeinMesh.rock(v.shape));
     final ore =
-        _ores[(v.shape, v.kind)] ??= _soft(VeinMesh.ore(v.shape, v.kind));
+        _ores[(v.shape, v.kind)] ??= soft(VeinMesh.ore(v.shape, v.kind));
     final mat = _oreMats[v.kind] ??= () {
       final c = VeinMesh.colorOf(v.kind);
       final g = switch (v.kind) {

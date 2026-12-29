@@ -397,6 +397,19 @@ class EnergyAuthority {
     ];
   }
 
+  /// Las cintas que salen de un taladro (`cintas.md` §6): si tiene una,
+  /// todo va por ahí.
+  ({
+    bool Function(int id) has,
+    bool Function(int id, String item) free,
+    void Function(int id, String item) put,
+  })? belts;
+
+  /// ¿Tiene dónde dejar una de [item]?
+  bool canDrop(int id, String item) => (belts?.has(id) ?? false)
+      ? belts!.free(id, item)
+      : chestFor(id, item) != null;
+
   /// El cofre donde el taladro [id] deja una unidad de [item], o null.
   int? chestFor(int id, String item) {
     final p = build.pieces[id];
@@ -425,8 +438,12 @@ class EnergyAuthority {
         if (ore == null) continue;
         var k = (progress[id] ?? 0) + dt * f / EnergyRules.drillSeconds;
         if (k >= 1) {
-          final chest = chestFor(id, ore);
-          if (chest == null) {
+          final onBelt = belts?.has(id) ?? false;
+          final chest = onBelt ? null : chestFor(id, ore);
+          if (onBelt && belts!.free(id, ore)) {
+            k -= 1;
+            belts!.put(id, ore);
+          } else if (chest == null) {
             k = 1; // lista, esperando lugar
           } else {
             k -= 1;

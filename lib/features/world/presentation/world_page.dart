@@ -124,6 +124,8 @@ import '../../building/presentation/building_controller.dart';
 import '../../building/presentation/build_catalog.dart';
 import '../../building/presentation/building_ui.dart';
 import '../../energy/presentation/energia_photo.dart';
+import '../../belts/presentation/belts_controller.dart';
+import '../../belts/presentation/cintas_photo.dart';
 import '../../energy/presentation/energy_controller.dart';
 import '../../works/presentation/obra_photo.dart';
 import '../../works/presentation/works_controller.dart';
@@ -566,6 +568,17 @@ class _WorldPageState extends State<WorldPage> {
     handAt: () => _threads.handAt(0),
   );
 
+  /// Las cintas con su carga (`cintas.md`).
+  late final BeltsController _belts = BeltsController(
+    game: _game,
+    coop: _coop,
+    camp: _camp,
+    building: _building,
+    energy: _energy,
+    handAt: () => _threads.handAt(0),
+    rockAt: (p) => _dig.solidAt(p),
+  );
+
   /// Las torres del hilo (`obras_grandes.md`).
   late final WorksController _works = WorksController(
     game: _game,
@@ -699,6 +712,7 @@ class _WorldPageState extends State<WorldPage> {
       HilosPhoto.dir != null ||
       EnergiaPhoto.dir != null ||
       ObraPhoto.dir != null ||
+      CintasPhoto.dir != null ||
       TemploPhoto.dir != null ||
       GolpePhoto.dir != null ||
       BalsaPhoto.dir != null ||
@@ -1147,6 +1161,7 @@ class _WorldPageState extends State<WorldPage> {
       BuildingOverlay.stationPanel = null;
     }
     _works.dispose();
+    _belts.dispose();
     _energy.dispose();
     _stations.dispose();
     _building.dispose();
@@ -1277,6 +1292,7 @@ class _WorldPageState extends State<WorldPage> {
     _arenas.wantsE; // arenas junto a las aldeas, después de ellas
     _dungeons.wantsE; // los templos (`mazmorras.md`), después de las peleas
     _energy.state; // la energía (`energia_y_maquinas.md`)
+    _belts.state; // las cintas, después de la energía
     _works.state; // las obras grandes, después de la energía
     _colossus.walker; // la tortuga colosal (`colosales.md` §7)
     // Dónde se construye en la obra del lomo de un titán (§11.3).

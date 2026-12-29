@@ -1,3 +1,4 @@
+import '../../belts/domain/belt_rules.dart';
 import '../../creatures/domain/mount_class.dart';
 import '../../building/domain/build_materials.dart';
 import '../../building/domain/building_items.dart';
@@ -111,6 +112,7 @@ abstract final class Recipes {
     // Metal y tela (`estaciones.md` §2): en el horno, el telar y el yunque.
     ...MetalItems.recipes,
     ...EnergyItems.recipes,
+    ...BeltItems.recipes,
     ...Reins.recipes,
   ];
 

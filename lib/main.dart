@@ -1,3 +1,4 @@
+import 'features/belts/presentation/cintas_photo.dart';
 import 'features/dungeons/presentation/templo_photo.dart';
 import 'features/energy/presentation/energia_photo.dart';
 import 'features/works/presentation/obra_photo.dart';
@@ -560,6 +561,14 @@ Future<void> _main(List<String> args) async {
     ObraPhoto.dir = args[obraGrande + 1];
     TestMode.on = true;
     ObraPhoto.start();
+  }
+  // `--foto-cintas <carpeta>`: una línea de cintas tendida a mano
+  // (`cintas.md` §10).
+  final cintas = args.indexOf('--foto-cintas');
+  if (cintas >= 0 && cintas + 1 < args.length) {
+    CintasPhoto.dir = args[cintas + 1];
+    TestMode.on = true;
+    CintasPhoto.start();
   }
   final templo = args.indexOf('--foto-templo');
   if (templo >= 0 && templo + 1 < args.length) {

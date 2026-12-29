@@ -122,6 +122,13 @@ class EnergyController {
 
   bool get holdingThread => _holding;
 
+  /// Las cintas de los taladros (`cintas.md` §6); las pone su controlador.
+  ({
+    bool Function(int id) has,
+    bool Function(int id, String item) free,
+    void Function(int id, String item) put,
+  })? belts;
+
   final WorldGame game;
   final CoopController coop;
   final CampController camp;
@@ -169,6 +176,7 @@ class EnergyController {
       _buildSeen = build;
       _authority = EnergyAuthority(_state, build, host: me);
       _layout = -1;
+      _authority!.belts = belts;
     }
     _clock += dt;
     _watchSession();
@@ -186,7 +194,7 @@ class EnergyController {
     _lap('red', sw, at);
     at = sw.elapsedMicroseconds;
     if (_decides) {
-      final a = _authority!;
+      final a = _authority!..belts = belts;
       _run([
         ...a.prune(_here),
         ...a.drill(dt, _oreOf),
@@ -264,7 +272,7 @@ class EnergyController {
     if (role == EnergyRole.tower) return tower?.wants(id) ?? false;
     if (role == EnergyRole.drill) {
       final ore = _oreOf(id);
-      return ore != null && _authority!.chestFor(id, ore) != null;
+      return ore != null && _authority!.canDrop(id, ore);
     }
     final q = stations.state.queues[id];
     if (q == null) return false;
@@ -1088,13 +1096,14 @@ class EnergyController {
       case EnergyRole.drill:
         final v = _veinOf(s);
         if (v == null) return 'sin veta';
-        if (net != null && _authority?.chestFor(id, v.kind.item) == null) {
+        if (net != null && !(_authority?.canDrop(id, v.kind.item) ?? true)) {
+          if (_authority?.belts?.has(id) ?? false) return 'su cinta está llena';
           return build.chests.keys.any((c) =>
                   (StationState.positionOf(build, c)?.distanceTo(s.foot) ??
                       1e9) <=
                   PostRules.reach)
               ? 'cofre lleno'
-              : 'falta un cofre al lado';
+              : 'falta un cofre al lado o una cinta';
         }
         final rate = 60 / EnergyRules.drillSeconds * (net?.force ?? 0);
         return short() ?? 'usa $use · ${_n(rate)} de ${v.kind.label} por minuto';
