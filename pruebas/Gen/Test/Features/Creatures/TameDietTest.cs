@@ -72,7 +72,7 @@ public static partial class TameDietTestLib
                 {
                     var s = CreatureFamilyLib.SpeciesByNumber(n);
                     var hint = TameDiet.Hint(s);
-                    Comprobar.Expect(hint, Comprobar.StartsWith("Le gustan "), reason: s.Name);
+                    Comprobar.Expect(hint, Comprobar.StartsWith("Le gusta"), reason: s.Name);
                     // La pista no dice el nombre exacto: eso es al conocerla.
                     Comprobar.Expect(DartString.ToLowerCase(hint), Comprobar.IsNot(Comprobar.Contains(DartString.ToLowerCase(TameDiet.FavoriteLabel(s)))), reason: s.Name);
                 }

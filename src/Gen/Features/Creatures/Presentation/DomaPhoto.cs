@@ -791,6 +791,8 @@ public partial class DomaPhoto
         }
         rider.Speed = speed;
         rider.Mode = MotionMode.Grounded;
+        rider.InWater = true;
+        rider.Afloat = true;
     }
 
     /// <summary>Nada hacia [target] a [speed] u/s (en planta), sobre el agua.</summary>
@@ -835,7 +837,10 @@ public partial class DomaPhoto
     public Vector3 _onWater(FlightWorld w, Vector3 p)
     {
         var d = p.Normalized();
-        return d * (w.SurfaceRadius(d) + 0.12);
+        // Hundido hasta el pecho, como nadando de verdad: antes quedaba de pie
+        // sobre el agua.
+        var t = FlightTuning.Traveler;
+        return d * (w.SurfaceRadius(d) + t.GroundOffset - t.SwimDepth);
     }
 
     /// <summary>El punto de agua con ≥ [depth] u de hondo más cerca de [from].</summary>
