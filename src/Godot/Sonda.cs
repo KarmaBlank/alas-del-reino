@@ -1,0 +1,172 @@
+#nullable disable
+namespace Worldloom.Dibujo;
+
+using Godot;
+using RS = Godot.RenderingServer;
+
+/// <summary>
+/// Para probar sin nadie delante: saca fotos a los segundos que diga
+/// `WL_FOTOS` («20=C:/a.png;40=C:/b.png»), anota cuánto tarda cada cuadro y
+/// cierra al terminar. Con un modo de fotos del juego (`--foto-… <carpeta>`)
+/// guarda también cada toma que el juego anuncia en `estado.txt`.
+/// </summary>
+sealed class Sonda
+{
+    readonly List<(double At, string Path)> _shots = [];
+    string _dir, _told, _saved;
+    double _toldAt, _lookAt;
+    readonly List<double> _frames = [], _cpu = [], _gpu = [];
+    double _t, _lastCpu;
+    public static bool On { get; private set; }
+    /// <summary>Escribe un aviso una sola vez.</summary>
+    public static void Say(string s) { if (_noted.TryAdd(s, true)) GD.Print(s); }
+
+    public static Sonda FromEnvironment()
+    {
+        var s = System.Environment.GetEnvironmentVariable("WL_FOTOS");
+        var args = OS.GetCmdlineUserArgs();
+        string dir = null;
+        for (var i = 0; i + 1 < args.Length; i++)
+            if ((args[i].StartsWith("--foto-") || args[i].StartsWith("--video-") || args[i].StartsWith("--prueba-")) && System.IO.Directory.Exists(args[i + 1])) dir = args[i + 1];
+        if (string.IsNullOrEmpty(s) && dir == null) return null;
+        var p = new Sonda { _dir = dir };
+        On = true;
+        if (string.IsNullOrEmpty(s)) return p;
+        foreach (var x in s.Split(';'))
+            p._shots.Add((double.Parse(x[..x.IndexOf('=')], System.Globalization.CultureInfo.InvariantCulture), x[(x.IndexOf('=') + 1)..]));
+        return p;
+    }
+
+    // `WL_TECLAS="24=W:4;30=Tab:0.1;33=clic:0.1;35=mouse:300,0;36=toca640,300:0.1;
+    // 37=escribe:hola;38=eje1,-1:3;40=boton0:0.1"`: aprieta, hace clic, mueve el
+    // mouse, escribe o usa el mando a esos segundos, como si viniera de Windows.
+    readonly List<(double At, InputEvent What)> _hands = Hands();
+
+    static void Act(InputEvent e)
+    {
+        var fake = Core.Input.WinInput.Fake;
+        void Press(int vk, bool down) { if (down) fake.Add(vk); else fake.Remove(vk); }
+        if (e is InputEventMouseMotion m) { Core.Input.WinInput.FakeCursor.X += (int)m.Relative.X; Core.Input.WinInput.FakeCursor.Y += (int)m.Relative.Y; }
+        if (e is InputEventMouseButton b) Press(1, b.Pressed);
+        if (e is InputEventKey k)
+            Press(k.Keycode switch { Key.Shift => 0xA0, Key.Ctrl => 0xA2, Key.Tab => 9, Key.Escape => 27, Key.Enter => 13, >= Key.F1 and <= Key.F12 => 0x70 + (int)(k.Keycode - Key.F1), _ => (int)k.Keycode }, k.Pressed);
+        Input.ParseInputEvent(e);
+    }
+
+    static List<(double, InputEvent)> Hands()
+    {
+        var to = new List<(double, InputEvent)>();
+        double N(string x) => double.Parse(x, System.Globalization.CultureInfo.InvariantCulture);
+        foreach (var x in (System.Environment.GetEnvironmentVariable("WL_TECLAS") ?? "").Split(';', System.StringSplitOptions.RemoveEmptyEntries))
+        {
+            var at = N(x[..x.IndexOf('=')]);
+            var (what, how) = (x[(x.IndexOf('=') + 1)..x.IndexOf(':')], x[(x.IndexOf(':') + 1)..]);
+            if (what == "mouse")
+            {
+                var d = how.Split(',');
+                for (var i = 0; i < 10; i++) to.Add((at + i * 0.02, new InputEventMouseMotion { Position = new(640, 360), Relative = new((float)N(d[0]) / 10, (float)N(d[1]) / 10) }));
+                continue;
+            }
+            if (what == "escribe")
+            {
+                for (var i = 0; i < how.Length; i++)
+                    foreach (var down in new[] { true, false })
+                        to.Add((at + i * 0.1 + (down ? 0 : 0.05), new InputEventKey { Keycode = (Key)char.ToUpperInvariant(how[i]), Unicode = down ? how[i] : 0, Pressed = down }));
+                continue;
+            }
+            if (what.StartsWith("toca"))
+            {
+                // «toca640,300:0.1»: un clic en ese punto, con el cursor suelto.
+                var d = what[4..].Split(','); Vector2 q = new((float)N(d[0]), (float)N(d[1]));
+                to.Add((at - 0.05, new InputEventMouseMotion { Position = q }));
+                foreach (var down in new[] { true, false }) to.Add((down ? at : at + N(how), new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down, Position = q }));
+                continue;
+            }
+            if (what.StartsWith("eje"))
+            {
+                // «eje1,-1:3»: la palanca del mando.
+                var d = what[3..].Split(',');
+                foreach (var down in new[] { true, false }) to.Add((down ? at : at + N(how), new InputEventJoypadMotion { Axis = (JoyAxis)(int)N(d[0]), AxisValue = down ? (float)N(d[1]) : 0 }));
+                continue;
+            }
+            if (what.StartsWith("boton"))
+            {
+                foreach (var down in new[] { true, false }) to.Add((down ? at : at + N(how), new InputEventJoypadButton { ButtonIndex = (JoyButton)(int)N(what[5..]), Pressed = down }));
+                continue;
+            }
+            foreach (var down in new[] { true, false })
+                to.Add((down ? at : at + N(how), what == "clic" ? new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down, Position = new(640, 360) }
+                    : new InputEventKey { Keycode = System.Enum.Parse<Key>(what), PhysicalKeycode = System.Enum.Parse<Key>(what), Pressed = down }));
+        }
+        if (to.Count > 0) Core.Input.WinInput.Fake = [];
+        to.Sort((a, b) => a.Item1.CompareTo(b.Item1));
+        return to;
+    }
+
+    public void Frame(Juego g, double dt, double cpuMs, double gpuMs)
+    {
+        _t += dt;
+        while (_hands.Count > 0 && _t >= _hands[0].At) { Act(_hands[0].What); _hands.RemoveAt(0); }
+        _frames.Add(dt * 1000);
+        if (dt > 0.04 && _t > 15) GD.Print($"tirón {Time.GetTicksMsec() / 1000.0:0.0}s: {dt * 1000:0} ms, el juego en el anterior {_lastCpu:0} ms");
+        _lastCpu = cpuMs;
+        _cpu.Add(cpuMs);
+        _gpu.Add(gpuMs);
+        if (_dir != null) Told(g);
+        if (_shots.Count == 0 || _t < _shots[0].At) return;
+        var (_, path) = _shots[0];
+        _shots.RemoveAt(0);
+        using var i = g.GetViewport().GetTexture().GetImage();
+        i.SavePng(path);
+        GD.Print($"foto {path} t={_t:0.0} cuadros={_frames.Count} media={Mean(_frames):0.0}ms p99={P(_frames, .99):0.0}ms " +
+            $"cpu={Mean(_cpu):0.0}ms gpu={Mean(_gpu):0.0}ms dibujos={RS.GetRenderingInfo(RS.RenderingInfo.TotalDrawCallsInFrame)} " +
+            $"triangulos={RS.GetRenderingInfo(RS.RenderingInfo.TotalPrimitivesInFrame)} copias={Copias.Drawn} video={RS.GetRenderingInfo(RS.RenderingInfo.VideoMemUsed) / 1048576}MB");
+        if (SceneView.Shown is { } c && c.Camera is { } m)
+            GD.Print($"  ojo {m.Position} mira {m.Forward} arriba {m.Up} exposicion {c.Exposure} sol {c.DirectionalLight?.Direction} {c.DirectionalLight?.Color} x{c.DirectionalLight?.Intensity} " +
+                $"cielo {c.Skybox?.Source?.ZenithColor} niebla {c.Fog.Color} {c.Fog.Density} max {c.Fog.MaxOpacity} ambiente {c.EnvironmentIntensity} sh0 {c.SkyEnvironment?.Terms[0]} pasos {string.Join(",", System.Linq.Enumerable.Select(c.Passes, x => x.GetType().Name + x.Enabled))}");
+        _frames.Clear(); _cpu.Clear(); _gpu.Clear();
+        if (_shots.Count == 0) D.Exit(0);
+    }
+
+    /// <summary>Guarda la toma que el juego acaba de anunciar.</summary>
+    void Told(Juego g)
+    {
+        if (_t >= _lookAt)
+        {
+            _lookAt = _t + 0.05;
+            string now = null;
+            if (!System.IO.File.Exists(System.IO.Path.Combine(_dir, "estado.txt"))) return;
+            try { now = System.IO.File.ReadAllText(System.IO.Path.Combine(_dir, "estado.txt")).Trim(); } catch (System.IO.IOException) { }
+            if (!string.IsNullOrEmpty(now) && now != _told) (_told, _toldAt) = (now, _t + 0.1);
+        }
+        if (_told == "fin" && _t > _toldAt + 1) { D.Exit(0); return; }
+        if (_told == null || _told == _saved || _told == "fin" || _t < _toldAt) return;
+        _saved = _told;
+        using var i = g.GetViewport().GetTexture().GetImage();
+        i.SavePng(System.IO.Path.Combine(_dir, _told.Split('\n')[0] + ".png"));
+        if (SceneView.Shown is not { } c) return;
+        GD.Print($"toma {_told.Split('\n')[0]}: exposicion {c.Exposure:0.000} ambiente {c.EnvironmentIntensity:0.000} sol {c.DirectionalLight?.Color} x{c.DirectionalLight?.Intensity:0.00} " +
+            $"cuadro {Mean(Last(_frames)):0.0} cpu {Mean(Last(_cpu)):0.0} gpu {Mean(Last(_gpu)):0.0} ms, dibujos {RS.GetRenderingInfo(RS.RenderingInfo.TotalDrawCallsInFrame)}, triángulos {RS.GetRenderingInfo(RS.RenderingInfo.TotalPrimitivesInFrame)}");
+        foreach (var p in c.Passes)
+            if (p is CloudPass k) GD.Print($"  nubes {k.Enabled}: " + string.Join(" ", System.Linq.Enumerable.Select(k.Info, x => x.ToString("0.###"))));
+    }
+
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> _noted = new();
+    [System.ThreadStatic] static bool _noting;
+    /// <summary>Anota cada error distinto donde nace, aunque alguien lo atrape.</summary>
+    public static void Note(System.Exception e)
+    {
+        if (_noting) return;
+        _noting = true;
+        var at = new System.Diagnostics.StackTrace(2, true);
+        var s = $"{e.GetType().Name}: {e.Message}";
+        for (var i = 0; i < System.Math.Min(at.FrameCount, 9); i++)
+            if (at.GetFrame(i) is { } f && f.GetMethod() is { } m) s += $"\n    {m.DeclaringType?.Name}.{m.Name} {System.IO.Path.GetFileName(f.GetFileName())}:{f.GetFileLineNumber()}";
+        if (_noted.TryAdd(s, true)) System.Console.WriteLine("ERROR " + s);
+        _noting = false;
+    }
+
+    static List<double> Last(List<double> l) => l.GetRange(System.Math.Max(0, l.Count - 90), System.Math.Min(90, l.Count));
+    static double Mean(List<double> l) { double s = 0; foreach (var x in l) s += x; return l.Count == 0 ? 0 : s / l.Count; }
+    static double P(List<double> l, double p) { if (l.Count == 0) return 0; var c = new List<double>(l); c.Sort(); return c[(int)((c.Count - 1) * p)]; }
+}

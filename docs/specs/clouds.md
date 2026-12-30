@@ -1,0 +1,465 @@
+# Spec: Nubes volumétricas
+
+Estado: **Aprobado** (2026-12-02, con las propuestas de abajo).
+
+Código previsto: `src/Features/Sky/{domain,presentation}/`,
+`assets/materials/clouds.gdshader`.
+
+## 1. Objetivo
+
+Nubes con volumen de verdad: se puede volar hacia ellas, **atravesarlas**
+y verlas desde adentro. El jugador **las aparta** al pasar (deja un hueco
+que se cierra solo). Hacen **sombra** en el suelo y el agua, y **se
+reflejan** en el agua.
+
+## 2. Forma
+
+- Una capa de nubes entre 40 y 70 u sobre el mar (alcanzable desde el
+  nivel 3 de alas, techo 36+, y con corrientes ascendentes).
+- Densidad 3D determinista por semilla: ruido de formas grandes (cúmulos)
+  menos ruido de detalle (bordes deshilachados), con un mapa de cobertura
+  que se mueve con el viento (~3,4 u/s; a 1 u/s no se notaba que
+  pasaban ni sus sombras).
+- Facetado no: las nubes son suaves, contrastan con el terreno.
+
+## 3. Cómo se dibujan
+
+- **Raymarching** en un shader: por cada píxel se avanza por la capa de
+  nubes acumulando densidad y luz (dispersión hacia el sol más
+  brillante, *silver lining*).
+- A **media o cuarta resolución** y luego escalado, con pasos limitados
+  (≤ 48 por píxel) y ruido de inicio para evitar bandas.
+- Respeta la profundidad de la escena: una montaña tapa la nube.
+- Lejos se aplanan en una capa más barata.
+
+## 4. Interacción con el jugador
+
+- Al estar dentro: niebla blanca alrededor, sonido amortiguado (cuando
+  haya audio) y gotitas en la cámara.
+- **Apartar**: el shader recibe las últimas ~16 posiciones del jugador.
+  Cerca de ellas la densidad se resta (un túnel con la forma del paso),
+  y el hueco se cierra en ~6 s. Es solo visual: no se comparte en
+  multijugador (cada uno ve sus propios huecos y los de los demás
+  jugadores cercanos).
+- Las nubes no frenan el vuelo. Por decidir: dar un poco de carga de
+  aleteo al cruzarlas.
+
+### 4.1 Estelas de todo lo que vuela (2026-12-05, manda sobre lo de arriba)
+
+Pedido del dueño: «si paso una nube, ¡pum!, hacia arriba; y si salto
+del ave y caigo, también tengo que abrirla»; «que todos en el online
+vean cómo los demás deforman las nubes», y lo mismo para aves salvajes,
+la base voladora o lo que vuele.
+
+- **Empujadores** (`CloudWakes`, `sky/domain/CloudWake.cs`): todo lo
+  que cruza la capa deja una estela, cada uno con su **tamaño** (1 = el
+  viajero solo):
+
+  | Empujador | Tamaño |
+  |---|---|
+  | viajero solo, a pie o cayendo | 0,8 |
+  | ave, sola o con el jugador encima | 1,2 |
+  | ave salvaje (cuando exista) | según su tamaño |
+  | base voladora, colosal | 3–6 |
+
+  Montado se anota solo el ave.
+- **Online**: cada PC dibuja las estelas a partir de las posiciones que
+  ya recibe de los demás (jugadores y sus aves). No se manda nada nuevo
+  por la red. Como todos ven a los demás en el mismo lugar, ven los
+  mismos huecos. El coop entrega esas posiciones con el enganche
+  `WorldGame.cloudMovers`.
+- **Forma**: cada estela tiene hasta 6 puntos fijos más la cabeza, que
+  va pegada al cuerpo. El hueco es un **tubo** entre puntos
+  consecutivos (cápsulas), sin cuentas sueltas a alta velocidad.
+  - Se fija un punto cada `heal / 5` s: así el más viejo ya se cerró
+    cuando sale de la lista y nada reaparece de golpe.
+  - Los puntos se guardan **en el espacio del viento**: el hueco viaja
+    con la nube en lugar de deslizarse por ella.
+- **¡Pum!**:
+  - en el primer 1,6 s el hueco es hasta 1,5 veces más grande y su
+    centro sube un poco: la nube se abre de golpe hacia arriba;
+  - después se va cerrando en 8 s (radio `6,5 · tamaño · √fuerza`);
+  - la nube apartada se amontona en el **borde** del hueco (más
+    densidad en un anillo).
+- **Rendimiento**: el shader recibe hasta **12 tubos**, los más cercanos
+  a la cámara, y una esfera que los envuelve a todos. Los pasos del rayo
+  fuera de esa esfera no miran los tubos: casi todos los píxeles no pagan
+  nada.
+
+## 5. Sombras y reflejos
+
+> 2026-12-04: la sombra en el suelo la dibuja solo cada material
+> (`CloudShadow`), no el pase de nubes: dependía de la altura de la cámara
+> (ver `lighting.md`, «Una sola sombra de nubes»).
+
+- **Sombra**: los materiales de terreno, agua y hierba preguntan "¿hay
+  nube entre este punto y el sol?" con una versión barata de la misma
+  densidad (una sola muestra en la capa). Sombras suaves que se mueven
+  con el viento.
+- **Reflejo en el agua**: la captura del reflejo plano incluye las nubes
+  (o, si sale caro, el agua lee las nubes directo con un rayo reflejado
+  de pocos pasos).
+
+## 6. Rendimiento
+
+Dentro de 3 ms de GPU. Si no se alcanza: bajar la resolución del
+raymarching, los pasos, o dibujar las nubes lejanas como capa plana.
+Primero un **prototipo medido** antes de pulir.
+
+## 7. Decisiones del dueño
+
+1. Capa entre 40 y 70 u.
+2. Cielo medio cubierto.
+
+## 8. Implementado (2026-12-03; manda sobre los números de arriba)
+
+Referencia del dueño: un video de nubes volumétricas (cúmulos en torres
+separadas, tipo coliflor, que se atraviesan). Estilo general:
+Ghibli / Breath of the Wild / Europa.
+
+- **Dibujo**: `assets/materials/clouds.gdshader` sobre una esfera de radio 3
+  pegada a la cámara, en su propia capa (el espejo del agua no la ve).
+  Cada píxel recorre su rayo por la capa (cáscara entre mar + 50 y
+  mar + 170), cortado por la profundidad de la escena y por la esfera del
+  mar. Recorre **los dos tramos** del rayo: mirando al horizonte desde
+  dentro o encima de la capa, el rayo sale por abajo y vuelve a entrar más
+  lejos (si no, se ve una línea recta).
+- **Pasos**: hasta 112, de 0,8 u cerca a 28 u lejos (crecen 4,5 % con la
+  distancia); a la mitad dentro de la nube a menos de 250 u; ×2,5 en aire
+  limpio. Desfase por píxel fijo (ruido de gradiente intercalado).
+  - 2026-12-05: si un paso largo de aire limpio cae dentro de una mancha,
+    el rayo vuelve atrás el 95 % de ese paso y recorre el tramo con
+    pasos finos. Desde lo alto se saltaba pedazos de nube y quedaban
+    huecos de borde duro.
+  - 2026-12-05: el pase de nubes se dibuja **después del agua**
+    (`renderOrder = 100`). Si no, mirando desde arriba de la capa el mar
+    se pintaba encima de la nube y esta solo quedaba sobre la tierra
+    (parecía transparente y la tierra «color nube»).
+- **Forma** (igual en `CloudField` de Dart):
+  - Manchas de ruido de 220 u, cobertura 0,45, orilla de 0,2: torres
+    separadas con cielo entre ellas.
+  - Cada mancha es un **domo**: más alto en el centro, con la cima
+    redondeada antes del tope de la capa (nunca cortada plana); panza curva que
+    sube hacia la orilla (no hay una base plana común).
+  - Bolitas de 28 u con huecos por dentro (un racimo de nubecitas) y
+    **coliflor** de 7 u tallada en las orillas.
+- **Nivel de detalle**: de 150 a 500 u se apagan la coliflor y la octava
+  fina, y las orillas se suavizan; de 150 u a 1200 u se adelgazan y toman
+  el color del horizonte. Lejos los pasos son largos: con orillas filosas
+  se veían píxeles sueltos.
+- **Luz**: dos miradas cortas hacia el sol (3 y 8 u, reusando la mancha
+  del punto) y una larga de cobertura (30 u); luz que rebota dentro (la
+  nube no queda negra por dentro); bordes más oscuros que el corazón;
+  base gris azulada, cimas con todo el cielo; brillo plateado a
+  contraluz. De noche las alumbra la luna.
+- **Atravesarlas**: dentro, solo un velo blanco suave (0,002 + 0,01 por
+  escalón); lo demás lo dibuja el pase. El viajero abre un hueco de 6,5 u
+  que se cierra en 8 s.
+- **Sombra en el suelo**: en el mismo shader (fuerza 0,45).
+- **Reflejo en el agua**: el espejo de la escena no captura las nubes
+  (van pegadas a la cámara), así que `water.gdshader` sigue el rayo reflejado
+  hasta **dos alturas** de la capa (22 % y 48 %) y mira si ahí está el
+  **domo** de una nube (la forma de `Cumulus`, sin bolitas). Se apaga
+  cerca del horizonte (ahí mandan las montañas del espejo) y a lo lejos.
+  - 2026-12-05: con el Fresnel de verdad, una nube a 30° sobre el
+    horizonte se reflejaba al 5 % y el dueño no la veía. Las nubes tienen
+    un **piso propio** en el agua: 22 % + 50 % × (1 − cos del ángulo),
+    menos donde el agua deja ver el fondo. Ese piso solo vale con la
+    cámara **debajo de la capa** y a menos de 250–700 u del agua: desde
+    arriba (primera persona, campo de visión amplio) quedaban manchas
+    blancas planas en el mar, cortadas por la costa, sin su nube. La
+    orilla del domo es más blanda y el reflejo se apaga a 400–1200 u.
+- **Rendimiento medido**: 60 FPS en release con nubes a la vista.
+
+### 8.1 Nubes baratas (2026-12-06, el dueño aprobó; manda sobre lo de arriba)
+
+Medido en la RTX 5070 en Media, las nubes eran 1–3,5 ms de 2–5 ms de
+GPU: una GTX 1060 no llegaba a 60 (`docs/perf/2026-12-06-gpu-por-sistema.md`).
+El dueño pidió los trucos de los juegos grandes (su referencia: las nubes
+de Zelda TotK, que se ven muy bien sin costar mucho): **lo bonito está en
+el color** (sol dorado, sombra azul, borde plateado) y eso no se toca;
+lo que se abarata es el cálculo del volumen.
+
+1. **Sombra propia con una mirada**: una a 5 u con la forma (antes dos,
+   a 3 y 8 u) más la larga de cobertura a 30 u, con el mismo peso total.
+2. **Corte temprano**: cuando a la nube le falta menos del 6 % para ser
+   opaca, lo que falta se pinta con la luz de ese paso y el rayo termina.
+3. **Media resolución** (`CloudPass`, `shaders/clouds_raymarch.frag` y
+   `clouds_composite.frag`): el mismo rayo corre en un pase de pantalla
+   sobre una textura de la mitad de ancho y alto (la cuarta parte de
+   los píxeles), después de la escena. Se pega encima con un reescalado
+   **bilateral**: cada píxel pesa los 4 texeles de nube más cercanos
+   según cuánto se parece su profundidad, así el borde de una montaña
+   delante de una nube queda nítido.
+   - El material `clouds.gdshader` queda de **respaldo** (si el pase no
+     carga, se dibuja como antes). Densidad y luz deben ser iguales en
+     los dos y en `CloudField`.
+   - Pendiente si hace falta: repartir el rayo entre cuadros (como
+     Horizon Zero Dawn: 1 de cada 16 píxeles por cuadro, el resto
+     reusado del anterior).
+   - Los shaders del pase se compilan en GLSL ES **3.00**
+     (`glesLanguageVersion: 300` en `hook/build.dart`), el mismo dialecto
+     que el vértice de pantalla del motor: con el de por omisión (1.00)
+     OpenGL no enlaza el programa y el dibujo falla. Si el pase falla
+     igual, se apaga solo, vuelve la esfera y deja el error en
+     `nubes_error.txt` (las nubes nunca tumban el juego).
+   - **F9** alterna media resolución / completas para comparar
+     (quitada en §14).
+4. **Medido** (RTX 5070, Media, ms de GPU media por cuadro; reportes
+   `docs/perf/2026-12-06-media-nubes-paso1.md` y `-paso2.md`):
+
+   | Escenario | v0.2.2 | Pasos 1–2 | + media resolución |
+   |---|---|---|---|
+   | día, subida a nubes | 5,38 | 4,36 | 3,08 |
+   | noche, subida a nubes | 3,44 | 2,84 | 1,55 |
+   | día, vuelo bajo | 2,94 | 3,15 | 2,37 |
+   | noche, vuelo bajo | 2,16 | 2,38 | 1,60 |
+
+   El pase cuesta 0,07–0,11 ms de CPU por cuadro. Defectos que vio el
+   dueño: granulado en el borde (el ruido que reparte los pasos del rayo,
+   a 2×2 píxeles) y un «slime» que se mueve dentro al acercarse. Siguiente
+   paso: §8.2 (Borrador).
+
+### 8.2 Bollos probados y descartados; rayos de sol entre nubes (2026-12-06, manda sobre lo de arriba)
+
+Pedido del dueño: nubes como las de Tears of the Kingdom, sin perder
+visibilidad ni tener cortes, y rayos de sol que pasen entre ellas.
+
+**Lo que se probó.** Una reconstrucción del render de TotK
+(KingRenderingSharp) dice que sus nubes no son volumen: son geometría
+con máscaras, ruido que se desplaza, una paleta de 4 colores y un
+fundido por distancia. Con esa idea se armó un prototipo de **bollos**:
+- cuadrados que miran a la cámara, en una red fija del mundo;
+- la densidad la ponía el mismo `CloudField`.
+
+**Por qué se descartó** (dueño, 2026-12-06):
+- de lado se veían como imágenes cuadradas y cortadas;
+- se movían demasiado y no se veían naturales;
+- al cruzarlas aparecía una «esfera» vacía alrededor de la cámara.
+
+Se volvió al rayo de §8.1. El código del prototipo no queda en el repo.
+
+**Sin rastro** (dueño, 2026-12-06; manda sobre §4 y §4.1). Las nubes se
+cruzan sin que nada se abra ni se mueva: «que se note que estoy adentro,
+sin que reaccione». `WorldGame` ya no anota estelas y le pasa al shader
+cero tubos. La niebla de adentro usa la densidad sin huecos.
+`CloudWakes` (dominio y pruebas) queda por si se retoma.
+
+**Rayos de sol entre las nubes** (`SunShaftPass`,
+`sky/presentation/SunShaftPass.cs`; shaders `sun_shafts_*.frag` en
+el paquete `clouds`). Son tres pasos; los dos primeros van a **un cuarto
+de resolución**:
+
+1. **Máscara** (`sun_shafts_mask.frag`): cuánta luz deja pasar cada
+   dirección.
+   - Solo el cielo abierto da luz: lo opaco (árboles, lomas, titanes) la
+     tapa, así que también salen rayos entre las copas. Cielo abierto es
+     profundidad de 3000 a 3800 u (fundido) como el sol del pase de nubes;
+     antes lo era desde 600–1500 u, y un titán del cielo a esa distancia
+     (`colosales.md` §12.3) contaba como cielo: el resplandor del sol
+     salía encima de su cuerpo (dueño, 2026-12-18).
+   - Estando bajo la sombra de un titán, la fuerza baja con ella
+     (`CloudRenderer.titanShade`, `colosales.md` §12.3).
+   - La capa se mira con `coverageAt` en 4 puntos del tramo dentro de la
+     capa (los primeros 700 u). Es la misma cuenta de las sombras en el
+     suelo, así que los rayos salen de los huecos que se ven.
+   - La luz se refuerza cerca del sol: `0,35·μ³² + 1·μ¹⁶⁰` (2026-12-07: con μ⁸ el cielo despejado alrededor del sol se volvía un velo lechoso sobre el pasto al mirar al sol).
+2. **Desenfoque radial** (`sun_shafts_blur.frag`): 24 muestras hacia el
+   sol en pantalla.
+   - Largo 0,85 del camino y caída 0,965 por muestra.
+   - Desfase fijo por píxel, sin chisporroteo.
+   - Se apaga de espaldas al sol o con el sol muy fuera de cuadro.
+3. **Suma dorada** (`sun_shafts_composite.frag`): solo aclara.
+   - Fuerza `0,6 × día`; en la suma se desvanecen con la profundidad (nada a menos de 40 u, todo desde 450 u) para no dejar velo sobre el pasto y lo cercano.
+   - Color del sol × (1; 0,88; 0,62).
+
+**Cuándo se apaga:** de noche (sol bajo el horizonte), en calidad Baja
+(pasos de nube ×2) o con las nubes ocultas (`WL_SIN=nubes`). Si falla al
+dibujar, se apaga solo y escribe `rayos_error.txt`.
+
+**Presupuesto:** ≤ 0,3 ms en una GTX 1060. Pendiente de medir.
+`scene.godRays` del motor sigue para colinas y hojas.
+
+F9 vuelve a ser rayo ½ / rayo completo, como en §8.1.
+
+## 9. Hilos de viento (implementado 2026-12-03)
+
+Soplos blancos cortos y curvos que pasan cerca del viajero a favor del
+viento (el mismo de las nubes), al estilo de las películas de Ghibli.
+Sutiles: 8 como máximo, tramo de ~0,6 u (a la escala del viajero, que
+mide ~0,2), 22 % de opacidad, más gruesos al medio y afinados en las
+puntas. Recorren un camino de 2,4 u que se abre en arco hacia un lado
+(uno sí y otro no, a cada lado) y riza un poco de alto; aparecen y se
+borran suave en los extremos del camino y de su vida. Cada uno vive
+2,6–4,4 s (avanza ~0,8 u/s) y descansa 0,5–4 s; nacen hasta 2,5 u
+del lado de donde viene el viento y a los costados, entre 0,1 y 0,7 u sobre el viajero, y renacen
+si quedan a más de 7 u. Se borran de cerca (< 1,2 u, no tapan la
+cámara) y de lejos (6–10 u: nada de hilos de un píxel cruzando el pasto).
+Se ven de día, cerca del suelo (se apagan entre 6 y 26 u de altura) y se
+apagan al ir rápido (ahí están las rayitas de velocidad). Antes
+(2026-12-03) medían ~2 u y casi rectos sobre 6 u: a la escala del
+viajero se veían como rayas blancas largas que cruzaban el pasto
+(2026-12-08). Las ráfagas de tormenta (`clima.md` §10.9) no se dibujan
+con esto: empujan sin dibujo propio. Código: `sky/domain/WindWisps.cs`,
+`sky/presentation/WindWispsRenderer.cs`, `wind_wisps.gdshader`.
+
+**Con las brisas (2026-12-09, `audio.md` §9.5)**: los hilos nacen sobre
+todo cuando pasa una brisa (`sky/domain/Breeze.cs`, cada 16–56 s,
+de 4–8 s): ahí descansan solo 0,2–1,2 s y se ven ~2 por segundo. En
+calma, cada vez que a un hilo le tocaba nacer solo nace con 6 % de
+probabilidad (si no, vuelve a probar en 1–3 s): queda uno suelto cada
+varios segundos. Así lo que se ve y el viento que se oye llegan juntos.
+
+**Que se vean (2026-12-13, `clima.md` §11.7)**: en calma, 7,5 % (antes
+6 %: uno cada ~3 s); alfa 0,32 (antes 0,22), ancho ×1,3 y se borran
+entre 8 y 14 u (antes 6–10). Siguen cortos y curvos, sin cruzar el
+pasto como rayas.
+
+## 10. Look acuarela (2026-12-03)
+
+Para que las nubes peguen con la pradera pintada:
+- La luz del sol dentro de la nube nunca baja del 42 % de una
+  transmisión suave (`max(exp(-d), 0,42·exp(-0,2·d))`): panzas claras,
+  sin núcleos grises duros.
+- El ambiente de abajo se tiñe de lavanda (cielo bajo × (0,82; 0,86;
+  1,05)) y el de arriba es el cielo alto × 1,2.
+- El oscurecimiento por densidad ("pliegues") se limita al 25 %.
+
+
+## 11. Sombra del titán del cielo (2026-12-08, el dueño aprobó: «Sí, pásala»)
+
+- El titán del cielo más cercano (a ≤ 4 km de la cámara) oscurece las
+  nubes que tiene debajo (`colosales.md` §12.4): una elipse suave con la
+  forma de su cuerpo y aletas vista desde el sol (centro, medio ancho y
+  eje en `titan_shadow` / `titan_axis`; eje.w = 0 sin titán).
+- En esas nubes apaga el 72 % del sol y enfría su cielo (× (0,8; 0,88;
+  1,04)): la sombra es azul, no gris, y el sol dorado sigue en las demás
+  (la regla de §10 y de las nubes de TotK). Penumbra que se abre con la
+  distancia bajo el titán.
+- Va en `clouds_raymarch.frag` y en `clouds.gdshader` (la misma cuenta,
+  `TitanShade`).
+- **Costo**: ~20 operaciones por muestra de nube, solo donde hay nube; sin
+  rayos nuevos ni texturas. A 60 FPS en la PC de pruebas con y sin
+  sombra; falta medirlo con `--medir` en una GTX 1060.
+- `--sin-sombra-nubes` la apaga (opción de prueba, para comparar).
+
+## 12. Capa alta, entre los titanes (2026-12-09, pedido del dueño; Borrador hasta que vea las fotos)
+
+Pedido: «agrega un nivel más de nubes a la altura de los titanes, más o
+menos en medio de los titanes». Los titanes del cielo vuelan con el
+suelo del cuerpo a ~450 u (`colosales.md`); la capa de §8 queda debajo.
+
+- **Forma** (`HighClouds` en `sky/domain/CloudField.cs`, `HighDensity`
+  en `shaders/clouds_raymarch.frag`; la misma cuenta):
+  - Rala a cada altura: cobertura 0,42 con orilla de 0,1 (la baja: 0,45
+    y 0,2), manchas de 340 u, bolitas de 40 u, siempre algo blanda
+    (lod 0,5: sin la octava fina ni la coliflor). Hay alguna nube en ~18 %
+    de las columnas del cielo (la baja, ~16 %), pero a una altura dada
+    solo en 3–5 %: repartidas en alto.
+    - 2026-12-09, primera prueba (201fcaf): con 0,3 y orilla de 0,2 el
+      ruido (que casi no pasa de 0,75) solo cruzaba el umbral en el 7 %
+      del cielo y ninguna mancha tenía corazón: no se veía ninguna nube.
+  - Cada mancha **flota a su altura**: base entre 360 y 510 u (ruido de
+    900 u), domo de 80 u. Unas quedan enteras bajo el titán, otras
+    enteras encima y otras lo cruzan: el titán pasa entre nubes.
+  - Cáscara de 350 a 600 u. Corre con el viento 1,35 veces más rápido que
+    la baja (se nota que está más lejos).
+  - Sigue al clima a la mitad: `coverageFor(baja) = 0,42 + (baja − 0,45)
+    × 0,5`, entre 0,25 y 0,65.
+- **Luz**: la misma receta que la baja (`CloudLit`: sol dorado, sombra
+  lavanda, cimas con el cielo, borde plateado y la sombra del titán de
+  §11). Una mirada al sol a 8 u con la forma y una larga con la cobertura.
+  Neblina desde 450 u hasta 2400 u (más tarde que la baja: está más alta).
+- **Orden**: con la cámara bajo el tope de la capa baja, la alta va
+  detrás; más arriba, delante. Si la de delante ya tapa (≥ 98 %), la otra
+  no se recorre.
+- **Pasos**: hasta 64; 6–70 u en aire limpio, 2–12 u dentro de una
+  mancha, con la vuelta atrás de §8 al caer en una. Desde el suelo, el
+  rayo solo la alcanza mirando a más de ~10° sobre el horizonte (a 2400 u
+  se apaga).
+- **Dentro**: el velo blanco de la cámara (`_cloudInside`) toma la mayor
+  de las dos densidades.
+- **Falta**: no hace sombra en el suelo (`CloudShadow` de los materiales)
+  ni pasa por la máscara de los rayos de sol; el respaldo `clouds.gdshader`
+  no la tiene (la regla del dueño: ese archivo no se toca sin medir).
+- `--sin-capa-alta` la apaga (para comparar con el mismo juego).
+- **Presupuesto**: la capa baja medida en §8.1 más ≤ 0,5 ms de GPU con la
+  capa alta a la vista desde el lomo de la Manta (GTX 1060, Media).
+  **Sin medir todavía**.
+
+## 13. Nubes que chocan con un cerro (2026-12-09, pedido del dueño; Borrador hasta que vea las fotos)
+
+Pedido: «las nubes que van a chocar con una montaña no deberían
+desaparecer: deberían deformarse un poco para pasar, o solo atravesarla».
+
+**Por qué se apagaban.** El rayo de la nube termina en lo primero sólido
+(la profundidad de la escena, §3). Una nube que entra en un cerro queda
+recortada por la ladera: lo que está dentro de la roca no se dibuja y,
+mientras avanza, parece que el cerro se la come. No había un fundido ni
+una densidad que cayera a cero: era el corte duro contra el suelo.
+
+**Ahora** (`Contact` y el manto en `clouds_raymarch.frag`):
+1. **Borde suave**: en los últimos `w = 3 + 0,03·t` u (hasta 30 u) antes
+   de lo sólido, la nube se desvanece en vez de cortarse en seco.
+2. **Manto en la ladera**: donde lo sólido cae dentro de la capa, la nube
+   que queda en la ladera y la de `w` u más adentro se pintan sobre la
+   ladera como un manto (opacidad `1 − e^(−densidad·w·0,5)`, con la
+   misma luz). Así la nube que entra en el cerro lo envuelve y sale del
+   otro lado; no desaparece.
+   - Solo a más de 15–40 u de la cámara: el ave y el viajero dentro de
+     una nube no quedan cubiertos de blanco.
+   - Cuesta dos densidades y una mirada al sol, solo en los píxeles de
+     cerro dentro de la capa.
+3. La capa alta tiene el borde suave (los titanes la cruzan), sin manto.
+- `--nubes-corte-duro` vuelve al corte de antes (para comparar).
+- **Falta**: una deformación de verdad (la nube que sube por la ladera)
+  necesitaría la altura del terreno dentro del shader; con el manto se ve
+  que la nube rodea el cerro sin ese costo.
+
+### 13.1 Fotos y medida
+
+- `--foto-nubes <carpeta>` (con `--prueba`; `sky/presentation/CloudPhoto.cs`):
+  busca a menos de 3 km del inicio una cima entre 60 y 165 u sobre el
+  mar, la que tenga más nube cruzándola en los próximos 20–36 s (si
+  ninguna, la más alta), y pone la cámara de costado al viento, a 150 u.
+  Saca `monte_0`, `monte_1`, `monte_2` (a los 22, 28 y 34 s: el terreno
+  de allá tiene tiempo de cargar), `monte_lejos` (330 u) y `capa_alta`
+  (desde la cima, mirando arriba). Anota en `medidas.txt` cuántas cimas
+  vio, el cerro elegido y los ms de raster de cada vista. (201fcaf
+  buscaba a 1000 u entre 80 y 160 u y no encontró ninguna.)
+- La capa alta desde el lomo de la Manta: `--foto-titanes` (`colosales.md`
+  §12.7) con y sin `--sin-capa-alta`.
+
+## 14. Un solo render y subir sin cortes (2026-12-13, pedido del dueño; Borrador hasta que vea las fotos)
+
+El dueño: las nubes «se cortan, desaparecen y reaparecen por partes» al
+subir volando; el render actual le gusta («así debería quedar»): dejar
+solo ese y quitar el otro.
+
+- **Un solo render**: el pase de media resolución (`CloudPass`,
+  `shaders/clouds_raymarch.frag` + `clouds_composite.frag`). Se quitaron
+  la esfera con `assets/materials/clouds.gdshader` (el respaldo de §8.1) y la
+  tecla **F9** que alternaba entre los dos (también de la guía de
+  controles). Lo que §§8.1–13 dicen de `clouds.gdshader` queda como historia.
+  Si el pase no carga o falla al dibujar: **sin nubes** y el error en
+  `nubes_error.txt` (las nubes nunca tumban el juego). Decisión mía con
+  el dueño durmiendo: preferí eso a mantener un segundo render que se ve
+  distinto.
+- **Velo dentro de la nube** (`CloudVeil`, dominio): la neblina blanca
+  que tapa el paisaje con la cámara dentro de una nube entraba y salía en
+  ~0,2 s y era espesa (0,012: a 300 u un gris plano). Cruzando bollos con
+  huecos, la densidad en la cámara va y viene, y la vista entera se
+  apagaba y volvía por partes. Ahora ritmo 1,5/s (~0,7 s) y densidad
+  0,0015 + 0,0035 × nube: el volumen lo pone el pase de nubes; el velo
+  solo suaviza.
+- **Medida** (`WL_CIELO=vuelo` con `--foto-cielo`: sube 12 u/s y avanza
+  10 u/s desde el suelo hasta encima de la capa, una foto cada 0,6 s;
+  `WL_CIELO=subida` hace 24 fotos quietas a alturas fijas). En la subida
+  recta de las fotos no apareció un corte de golpe ni antes ni después:
+  la diferencia entre fotos seguidas es pareja (la mayor, al salir de la
+  capa, es el paisaje que aparece). Lo que el dueño vio por partes encaja
+  con el velo rápido al cruzar bollos y con el cambio de render; si
+  vuelve a verse, falta capturarlo en vuelo libre con el ave.
+- Raster de nubes: 1,31 ms antes, 1,43 ms después (p95 1,85 → 2,0; ruido
+  de medida, no cambió el shader del vuelo). Fotos:
+  `side-session-notes/…/noche_botw/vuelo_antes|vuelo_despues`.

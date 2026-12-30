@@ -1,0 +1,10 @@
+.godot/
+bin/
+obj/
+.dart_tool/
+.prueba/
+override.cfg
+dist/
+tools/dart2cs.exe
+tools/local.sh
+.pantalla.lock

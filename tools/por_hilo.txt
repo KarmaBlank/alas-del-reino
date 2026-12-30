@@ -1,0 +1,48 @@
+# Datos de trabajo que cada hilo tiene por su cuenta (en Dart cada isolate
+# tenía los suyos). archivo de src/Gen: nombres
+Engine/VectorMath/Matrix4: _decomposeV _decomposeM _decomposeR
+Engine/VectorMath64/Matrix4: _decomposeV _decomposeM _decomposeR
+Engine/VectorMath/Aabb3: *
+Engine/VectorMath64/Aabb3: *
+Engine/VectorMath/Obb3: *
+Engine/VectorMath64/Obb3: *
+Features/Building/Data/ObraLaps: _ms
+Features/Building/Data/PlanMeshes: _pieces
+Features/Colossi/Domain/TitanForms: Active _classic _cache
+Features/Creatures/Domain/Body/CreatureBody: _uncrossed
+Features/Creatures/Domain/CodexResearch: _eggLine _codexGen _cache
+Features/Creatures/Domain/Eggs: _hatchable _hatchGen
+Features/Creatures/Domain/MountClass: _of _generation
+Features/Creatures/Domain/PlanetCodex: _active _generation _cache
+Features/Creatures/Domain/SpawnTable: _codexGen
+Features/Digging/Data/CaveV3Switch: _surface
+Features/Digging/Data/DigBase: _shared
+Features/Digging/Data/DigChunkMesher: _seenRoom _stack _densityRoom _vertexRoom _latticeRoom _keptCells _lightCells
+Features/Digging/Domain/CaveField: _last
+Features/Digging/Domain/CaveNetwork: MouthMiss
+Features/Digging/Domain/RockShape: _x _y _z _v _fine
+Features/Digging/Domain/VoxelGrid: _uvTmp _uvDir
+Features/Guide/Data/PracticeSite: _memo _keep
+Features/Loop/Data/HomeShrine: _memo _keep
+Features/Planet/Domain/WorldAtlas: _lastAtlas _lastLive _lives _path
+Features/Resources/Data/CaveGlow: _memo
+Features/Scenery/Data/PlantGenerator: _oakTrunks
+Features/Scenery/Data/RockVariants: _bottoms _shapes
+Features/Scenery/Data/SceneryObjects: _stemShares
+Features/Scenery/Domain/SceneryKeepout: _all _by
+Features/Vegetation/Domain/GrassWind: _w _side
+Features/Villages/Domain/Folk: _cache
+Features/Planet/Data/TerrainPatchBuilder: _wholeIndices _fields _geologies
+Features/Building/Data/PieceMeshesEnergy: _enParts
+Features/Building/Data/WallHoleMeshes: _bases
+Features/Colossi/Domain/ColossusWalker: _rests
+Features/Farm/Domain/FarmAnimals: _names
+Features/Inventory/Domain/ItemCatalog: _planetItems
+Features/Wildlife/Domain/AnimalHitbox: _local
+Features/Wildlife/Domain/FaunaSpecies: _cache _shorn
+Features/Planet/Domain/Worldgen/BiomeTable: _d2
+Features/Scenery/Data/SceneryPlacement: _noisePoint
+Features/Wildlife/Domain/FaunaBridge: _d
+Features/Creatures/Domain/SpawnTable: _candidates
+Engine/VectorMath/Ray: _e1 _e2 _s
+Engine/VectorMath64/Ray: _e1 _e2 _s

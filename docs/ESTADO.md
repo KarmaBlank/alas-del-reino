@@ -1,0 +1,117 @@
+# Dónde quedamos
+
+Última actualización: 2026-12-30. El plan completo está en
+[specs/migracion_godot.md](specs/migracion_godot.md).
+
+**La v0.18.0, ya en Godot, está publicada (2026-12-30)** en las releases de
+GitHub; quien tiene la v0.17.0 se actualiza desde el juego. El código de Godot
+está en la rama `godot` de ese mismo repo; `main` sigue siendo el de Flutter.
+
+## Etapas
+
+| # | Etapa | Estado |
+|---|---|---|
+| 1 | Traductor de Dart a C# y pruebas de reglas | Hecha. Todo compila y la suite pasa |
+| 2 | Caminar por el planeta: terreno, cielo, cámara, viajero | Hecha |
+| 3 | Todo lo visual | Hecha. Comparado foto a foto con el de Flutter: mar, bosque, aldeas, mazmorra, cintas, fauna, cuevas |
+| 4 | Todo lo jugable | Hecha: es el mismo código, traducido, con las mismas pruebas |
+| 5 | Interfaz, sonido, mandos | Hecha |
+| 6 | Coop, partidas viejas, instalador, actualizador | WebRTC propio (`nativo/webrtc`), instalador con `tools/exportar.sh X.Y.Z` |
+| 7 | Comparación completa y cambio de juego | Ver «Medidas» |
+
+## Medidas
+
+RTX 5070, 1264×681, calidad alta, sin VSync (2026-12-30):
+
+| Lugar | Un cuadro | CPU | GPU |
+|---|---|---|---|
+| Mar | 3,3–3,9 ms | | |
+| Pradera (exe exportado, 1280×720) | 6,4 ms | 4,8 ms | 3,3 ms |
+| Bosque | 5,9–7,4 ms | 3,1–3,7 ms | ~3,7 ms |
+| Mazmorra | 7,9 ms | 5,6 ms | |
+| Cintas | 8,0 ms | 5,4 ms | 4,8 ms |
+
+Manda la CPU: media y baja dan casi lo mismo que alta. Cargar un mundo tarda
+11–13 s. **Falta medir en una GTX 1060**, que es la meta.
+
+Probado con el exe exportado: online por internet como invitado y como
+anfitrión; las partidas de la v0.17.0 abren sin perder nada; actualización
+silenciosa encima de la v0.17.0 (11 s, abre sola); sonido grabado; cerrar con
+la X; teclado, mouse, menús, buscador y mando con entradas simuladas
+(`WL_TECLAS`). Sin probar: un mando físico y el teclado real a través de
+Windows (las entradas simuladas entran justo después de esas llamadas).
+
+## Probar sin manos
+
+`tools/jugar.sh` abre el juego en el monitor 2, en silencio. Variables:
+
+- `WL_EXE=dist/juego/alas_del_reino.exe`: el exportado en vez del proyecto.
+- `WL_FOTOS="24=a.png;30=b.png"`: fotos a esos segundos; la última cierra.
+  Guardar una foto traba un cuadro ~140 ms: no es un tirón del juego.
+- `WL_TECLAS="20=clic:0.1;24=W:4;30=toca640,300:0.1;33=escribe:hola;`
+  `36=eje1,-1:3;40=boton0:0.1"`: teclas, clics, texto y mando. Ver `Sonda.cs`.
+- `WL_SONIDO=archivo`: graba lo que sonaría.
+
+La salida dice «tirón» si un cuadro pasa de 40 ms.
+
+Las clases escritas a mano que definen `Equals` tienen que definir también
+`==`: el código traducido compara con `==`, como en Dart. Sin eso, las teclas
+de un toque (M, J…) no hacían nada.
+
+Abierto: con `ALAS_CUEVAS_V3=1` (cuevas experimentales, apagadas en el juego)
+el motor avisa «Uniforms were never supplied for set (3)» al bajar volando.
+
+Pruebas (v0.18.0): 4188 bien, 8 mal, 4 saltadas. De las 8, cinco son límites
+de tiempo con 8 en paralelo; a solas quedan dos por poco (armar la red de
+cuevas 36 ms de 30; geología 3,13 µs de 3). Dos buscan la versión en la carpeta
+de Flutter y una es algo que solo existe en Dart (mandar entre isolates).
+
+## Aprovechar Godot
+
+El dueño, 2026-12-30: con un motor hecho para videojuegos «aquí podemos
+utilizar todas las técnicas», y el juego «no debería de ser muy demandante ni
+de CPU ni de GPU». Primero queda igual al de Flutter; después se acelera, un
+cambio a la vez, medido y sin que cambie cómo se ve:
+
+- Que la GPU elija qué pasto y árboles dibujar (hoy lo hace la CPU).
+- Mallas más simples a lo lejos, siempre con fundido.
+- Que Godot descarte lo que tapan los cerros.
+- Repartir más trabajo entre los núcleos.
+
+## Qué hay que saber del juego de Flutter
+
+- La fuente que lee el traductor es `../wl-obra` (rama `obra-v3`, commit
+  `6ccb7e2a`): la v0.17.0 publicada más el arreglo de los animales que
+  flotaban.
+- Hay cuatro arreglos de la doma en la rama `doma-online` (`../wl-doma`), sin
+  mezclar: criaturas que desaparecían, corazones, minijuego de aguantar y
+  quedarse trabado en un hoyo. El del hoyo profundo no está comprobado. Al
+  mezclarlos se vuelve a traducir y se traen sus specs.
+
+## Pendientes que vienen de Flutter
+
+Aprobado y pospuesto: vaciar un lago hacia una cueva.
+
+Esperan respuesta del dueño: simplificar el inventario; teletransportes y
+marcos de viaje para objetos; que el fuego levante aire y el hielo congele el
+agua; pesca con propósito; niveles de progreso y peligro; titán como base
+móvil; segunda fase de la doma ganada.
+
+## Riesgos anotados
+
+- En Dart, `sublistView` y `.buffer` comparten memoria; aquí hay sitios donde
+  se copia (51 usos por revisar).
+- Los isolates de Dart no comparten nada; aquí son hilos y comparten lo
+  estático. Las cachés que cada hilo necesita propias están en
+  `tools/por_hilo.txt`; un choque entre hilos se arregla ahí.
+- `Object.hash` no da los mismos números que en Dart.
+- La vista del motor viejo es zurda: la cámara de Godot va con la base
+  espejada, y con eso cambia qué cara del triángulo es la de afuera.
+
+`historial/` guarda el tablero y las medidas viejas de Flutter.
+
+## Pedidos para después de migrar
+
+Movimiento de criaturas, «absorber», qué se monta, nubes como humo, clima que
+se ve venir, inventario por mundo y menú principal: borrador en `docs/specs/despues_de_migrar.md`. No se programan hasta
+que el dueño los apruebe.

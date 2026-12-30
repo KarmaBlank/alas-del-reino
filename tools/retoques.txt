@@ -1,0 +1,199 @@
+lib/features/scenery/data/bush_geometry.dart
+final d = (Matrix3.rotationY(turn) * d0)..normalize();
+---
+final Vector3 d = Matrix3.rotationY(turn).transformed(d0)..normalize();
+====
+lib/features/scenery/data/leaf_atlas.dart
+final p = tilt * m.position(i);
+---
+final Vector3 p = tilt.transformed(m.position(i));
+====
+lib/features/scenery/data/plant_generator.dart
+final d = (turn * d0)..normalize();
+---
+final Vector3 d = turn.transformed(d0)..normalize();
+====
+lib/features/scenery/data/tree_geometry.dart
+final d = (turn * d0)..normalize();
+---
+final Vector3 d = turn.transformed(d0)..normalize();
+====
+lib/features/scenery/data/leaf_atlas.dart
+    final tilt = single
+---
+    final Matrix3 tilt = single
+====
+lib/features/scenery/data/leaf_atlas.dart
+final nn = tilt * m.normal(i);
+---
+final Vector3 nn = tilt.transformed(m.normal(i));
+====
+lib/features/scenery/data/plant_generator.dart
+yaw * Vector3(v.x * size.x, v.y * size.y, v.z * size.z) * 1.18,
+---
+yaw.transformed(Vector3(v.x * size.x, v.y * size.y, v.z * size.z)) * 1.18,
+====
+test/features/loop/home_shrine_test.dart
+double ground(d) => s.surfaceRadius(d.x, d.y, d.z);
+---
+double ground(Vector3 d) => s.surfaceRadius(d.x, d.y, d.z);
+====
+test/features/scenery/tree_cut_test.dart
+final lin = Matrix3.rotationY(0.7) *
+---
+final Matrix3 lin = Matrix3.rotationY(0.7) *
+====
+test/features/colossi/colossus_plan_test.dart
+double dist(v) =>
+---
+double dist(Vector3 v) =>
+====
+test/features/loop/home_shrine_test.dart
+import 'package:flutter_test/flutter_test.dart';
+---
+import 'package:flutter_test/flutter_test.dart';
+import 'package:vector_math/vector_math.dart' show Vector3;
+====
+test/features/colossi/colossus_plan_test.dart
+import 'package:flutter_test/flutter_test.dart';
+---
+import 'package:flutter_test/flutter_test.dart';
+import 'package:vector_math/vector_math.dart' show Vector3;
+====
+lib/features/energy/presentation/energy_view.dart
+static MeshGeometry _geoOf(dynamic m)
+---
+static MeshGeometry _geoOf(plain.MeshArrays m)
+====
+lib/features/raft/presentation/balsa_photo.dart
+import 'raft_controller.dart';
+---
+import 'raft_controller.dart';
+import 'package:vector_math/vector_math_64.dart' as v64;
+====
+lib/features/raft/presentation/balsa_photo.dart
+vm.Vector3 v(dynamic p) => vm.Vector3(
+        p.x as double, p.y as double, p.z as double);
+---
+vm.Vector3 v(v64.Vector3 p) => vm.Vector3(p.x, p.y, p.z);
+====
+lib/features/planet/presentation/ocean_renderer.dart
+final storage = List<double>.of(frame.storage);
+---
+final storage = [for (final x in frame.storage) x];
+====
+lib/features/scenery/presentation/scenery_renderer.dart
+  static bool _same(List<num>? a, List<num> b) {
+---
+  static bool _sameBytes(Uint8List? a, Uint8List b) {
+    if (a == null || a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  static bool _same(Float32List? a, Float32List b) {
+====
+lib/features/scenery/presentation/scenery_renderer.dart
+if (_same(_sigCut[k], c)) continue;
+---
+if (_sameBytes(_sigCut[k], c)) continue;
+====
+lib/features/energy/presentation/energy_view.dart
+import '../data/vein_mesh.dart';
+---
+import '../data/vein_mesh.dart';
+import '../../scenery/data/mesh_arrays.dart' as plain;
+====
+lib/features/digging/presentation/dig_controller.dart
+final bk = c.batchKey = _batchOf(key, c);
+---
+final bk = _batchOf(key, c);
+    c.batchKey = bk;
+====
+lib/features/inventory/presentation/icon_atlas.dart
+ui.PixelFormat.rgba8888, done.complete);
+---
+ui.PixelFormat.rgba8888, (im) => done.complete(im));
+====
+lib/features/inventory/presentation/inventory_ui.dart
+child: DragTarget<int>(
+          onAcceptWithDetails: (d) {
+            m.moveSlot(d.data, i);
+---
+child: DragTarget<Object>(
+          onAcceptWithDetails: (d) {
+            m.moveSlot(d.data as int, i);
+====
+test/features/worlds/migration_copy_test.dart
+(j['mundos'] as List).single['carpeta']
+---
+((j['mundos'] as List).single as Map)['carpeta']
+====
+lib/features/map/data/map_painter.dart
+out.send((m.$1, grid.toJson()));
+---
+out.send((m.$1, grid.toJson() as Object?));
+====
+lib/features/map/data/map_painter.dart
+out.send((m.$1, TransferableTypedData.fromList([px])));
+---
+out.send((m.$1, TransferableTypedData.fromList([px]) as Object?));
+====
+lib/features/colossi/domain/colossus_walker.dart
+    }
+    _placeFeetAtStart();
+    _pose(0);
+  }
+---
+    }
+    // En C# el padre va antes que los datos del que flota: ese se para solo.
+    if (this is! ColossusFloater) {
+      _placeFeetAtStart();
+      _pose(0);
+    }
+  }
+====
+lib/features/colossi/domain/colossus_walker.dart
+    this.flyHeight = skyHeight,
+  });
+---
+    this.flyHeight = skyHeight,
+  }) {
+    _placeFeetAtStart();
+    _pose(0);
+  }
+====
+
+lib/features/building/data/obra_fuse_worker.dart
+        final far = towns.remove(m.$2)!;
+---
+        final far = towns.remove(m.$2);
+        if (far == null) throw StateError('aldea sin casas');
+====
+test/features/update/release_info_test.dart
+ReleaseInfo.tryFromJson(release(body: null))
+---
+ReleaseInfo.tryFromJson(release()..['body'] = null)
+====
+
+lib/features/building/data/obra_fuse_worker.dart
+    final f = bytes.buffer.asFloat32List(0, floats);
+---
+    // En C# una vista es una copia: se llena aparte y se pasan sus bytes.
+    final f = Float32List(floats);
+====
+lib/features/building/data/obra_fuse_worker.dart
+    final idx = bytes.buffer.asUint16List(floats * 4, n);
+    for (var k = 0; k < n; k++) {
+      idx[k] = m.indices[k];
+    }
+---
+    final idx = Uint16List(n);
+    for (var k = 0; k < n; k++) {
+      idx[k] = m.indices[k];
+    }
+    bytes.setRange(0, floats * 4, f.buffer.asUint8List());
+    bytes.setRange(floats * 4, floats * 4 + n * 2, idx.buffer.asUint8List());
+====

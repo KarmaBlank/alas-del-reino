@@ -1,0 +1,49 @@
+// Rayos de sol en el aire (`Rayos.cs`): cada capa mira un punto de la
+// mirada y suma si ahí llega el sol.
+shader_type spatial;
+render_mode blend_add, depth_draw_never, depth_test_disabled, cull_disabled, fog_disabled, ambient_light_disabled, specular_disabled;
+
+#include "motor.gdshaderinc"
+
+uniform sampler2D fondo : hint_depth_texture, filter_nearest, repeat_disable;
+uniform vec3 color;
+uniform float bias;    // cuánto se junta hacia el sol
+uniform float reach;   // hasta dónde
+uniform float layers;
+uniform vec4 splits = vec4(22.0, 47.0, 85.0, 220.0); // hasta dónde llega cada mapa de sombra
+varying flat float v_layer;
+varying vec3 v_glow;
+
+void vertex() {
+  POSITION = vec4(VERTEX.xy, 1.0, 1.0);
+  v_layer = VERTEX.z;
+}
+
+void fragment() {
+  vec4 p = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, texture(fondo, SCREEN_UV).r, 1.0);
+  vec3 end = p.xyz / p.w;
+  float len = length(end);
+  vec3 ray = end / max(len, 1e-4);
+  float c = dot(mat3(INV_VIEW_MATRIX) * ray, -normalize(wl_sun_direction.xyz));
+  float phase = (1.0 - bias * bias) /
+      (4.0 * 3.14159265 * pow(max(1.0 + bias * bias - 2.0 * bias * c, 1e-4), 1.5));
+  v_glow = color * phase / layers;
+  // Lejos del sol no se nota: se ahorra mirar la sombra.
+  if (max(v_glow.r, max(v_glow.g, v_glow.b)) * layers < 0.004) discard;
+  float noise = fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715))));
+  float at = min(len, reach) * (v_layer + noise) / layers;
+  // El margen de Flutter: 0,0015 del hondo de su cascada (14 radios). Bajo
+  // un techo cercano el aire se ve parejo, sin rayas.
+  float box = at < splits.x ? splits.x : (at < splits.y ? splits.y : (at < splits.z ? splits.z : splits.w));
+  vec3 to_sun = normalize(mat3(VIEW_MATRIX) * -wl_sun_direction.xyz);
+  LIGHT_VERTEX = ray * at + to_sun * (0.021 * 1.5 * box);
+  ALBEDO = vec3(1.0);
+  ROUGHNESS = 1.0;
+  SPECULAR = 0.0;
+  NORMAL = normalize(mat3(VIEW_MATRIX) * -wl_sun_direction.xyz);
+  ALPHA = 1.0;
+}
+
+void light() {
+  if (LIGHT_IS_DIRECTIONAL) SPECULAR_LIGHT += v_glow * ATTENUATION;
+}

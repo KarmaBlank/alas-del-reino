@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <StartupObject>Worldloom.Pruebas.Runner</StartupObject>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Optimize>true</Optimize>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <NoWarn>$(NoWarn);CS0162;CS0164;CS0168;CS0219;CS0660;CS0661;CS0108;CS0114;CS0649;CS0169;CS1591;CS8981;CS4014;CS1998;CS1717;CS0472;CS0665;CS0252;CS0253;CS0184;CS0183;CS1718</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../src/**/*.cs" Exclude="../src/Godot/**/*.cs" />
+    <Compile Include="*.cs" />
+    <Compile Include="Gen/**/*.cs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,2089 @@
+
+=== dart:ui/geometry.dart  (23 archivos)
+  [Offset]
+    751  # class Offset extends OffsetBase
+    703  Offset(double dx, double dy)
+    7  get double get distance
+    72  get double get dx
+    81  get double get dy
+    25  static get Offset get zero
+  [RRect]
+    16  # class RRect extends _RRectLike<RRect>
+    32  RRect.fromRectAndRadius(Rect rect, Radius radius)
+  [Radius]
+    17  # class Radius
+    34  Radius.circular(double radius)
+  [Rect]
+    41  # class Rect
+    2  Rect inflate(double delta)
+    20  Rect.fromCenter({required Offset center, required double width, required double height})
+    10  Rect.fromCircle({required Offset center, required double radius})
+    8  Rect.fromLTRB(double left, double top, double right, double bottom)
+    36  Rect.fromLTWH(double left, double top, double width, double height)
+    3  bool contains(Offset offset)
+    1  bool overlaps(Rect other)
+    4  get Offset get center
+    1  get double get bottom
+    5  get double get height
+    10  get double get left
+    1  get double get right
+    1  get double get shortestSide
+    9  get double get top
+    7  get double get width
+  [Size]
+    36  # class Size extends OffsetBase
+    9  Offset center(Offset origin)
+    8  Size(double width, double height)
+    8  Size.square(double dimension)
+    17  get double get height
+    1  get double get longestSide
+    6  get double get shortestSide
+    12  get double get width
+    2  static get Size get infinite
+  [_RRectLike]
+    1  T inflate(double delta)
+    1  T shift(Offset offset)
+
+=== dart:ui/painting.dart  (31 archivos)
+  []
+    3  static void decodeImageFromPixels(Uint8List pixels, int width, int height, PixelFormat format, void Function(Image) callback, {int? rowBytes, int? targetWidth, int? targetHeight, bool allowUpscaling = true, TargetPixelFormat targetFormat = TargetPixelFormat.dontCare})
+  [BlurStyle]
+    2  # enum BlurStyle
+    2  static get BlurStyle get normal
+  [Canvas]
+    52  # abstract class Canvas
+    2  Canvas(PictureRecorder recorder, [Rect? cullRect])
+    2  void clipPath(Path path, {bool doAntiAlias = true})
+    4  void clipRRect(RRect rrect, {bool doAntiAlias = true})
+    2  void clipRect(Rect rect, {ClipOp clipOp = ClipOp.intersect, bool doAntiAlias = true})
+    4  void drawArc(Rect rect, double startAngle, double sweepAngle, bool useCenter, Paint paint)
+    42  void drawCircle(Offset c, double radius, Paint paint)
+    1  void drawImage(Image image, Offset offset, Paint paint)
+    3  void drawImageRect(Image image, Rect src, Rect dst, Paint paint)
+    43  void drawLine(Offset p1, Offset p2, Paint paint)
+    42  void drawPath(Path path, Paint paint)
+    1  void drawPicture(Picture picture)
+    30  void drawRRect(RRect rrect, Paint paint)
+    8  void drawRect(Rect rect, Paint paint)
+    17  void restore()
+    2  void rotate(double radians)
+    15  void save()
+    2  void saveLayer(Rect? bounds, Paint paint)
+    5  void scale(double sx, [double? sy])
+    8  void translate(double dx, double dy)
+  [Clip]
+    3  # enum Clip
+    2  static get Clip get antiAlias
+    1  static get Clip get none
+  [Color]
+    433  # class Color
+    35  Color withValues({double? alpha, double? red, double? green, double? blue, ColorSpace? colorSpace})
+    364  Color(int value)
+    18  Color.fromARGB(int a, int r, int g, int b)
+    34  Color.fromRGBO(int r, int g, int b, double opacity)
+    8  static Color? lerp(Color? x, Color? y, double t)
+  [FilterQuality]
+    3  # enum FilterQuality
+    3  static get FilterQuality get medium
+  [Gradient]
+    2  # base class Gradient extends Shader
+    2  Gradient.linear(Offset from, Offset to, List<Color> colors, [List<double>? colorStops, TileMode tileMode = TileMode.clamp, Float64List? matrix4])
+    2  Gradient.radial(Offset center, double radius, List<Color> colors, [List<double>? colorStops, TileMode tileMode = TileMode.clamp, Float64List? matrix4, Offset? focal, double focalRadius = 0.0])
+  [Image]
+    7  # class Image
+    1  Future<ByteData?> toByteData({ImageByteFormat format = ImageByteFormat.rawRgba})
+    1  get int get height
+    2  get int get width
+    4  void dispose()
+  [ImageByteFormat]
+    1  # enum ImageByteFormat
+    1  static get ImageByteFormat get png
+  [MaskFilter]
+    2  # class MaskFilter
+    4  MaskFilter.blur(BlurStyle _style, double _sigma)
+  [Paint]
+    121  # final class Paint
+    115  Paint()
+    108  set set color(Color value)
+    3  set set filterQuality(FilterQuality value)
+    1  set set isAntiAlias(bool value)
+    2  set set maskFilter(MaskFilter? value)
+    4  set set shader(Shader? value)
+    8  set set strokeCap(StrokeCap value)
+    10  set set strokeJoin(StrokeJoin value)
+    63  set set strokeWidth(double value)
+    34  set set style(PaintingStyle value)
+  [PaintingStyle]
+    34  # enum PaintingStyle
+    34  static get PaintingStyle get stroke
+  [Path]
+    28  # abstract class Path
+    25  Path()
+    1  set set fillType(PathFillType value)
+    3  void addOval(Rect oval)
+    3  void addPolygon(List<Offset> points, bool close)
+    1  void addRect(Rect rect)
+    15  void close()
+    2  void cubicTo(double x1, double y1, double x2, double y2, double x3, double y3)
+    36  void lineTo(double x, double y)
+    21  void moveTo(double x, double y)
+    8  void quadraticBezierTo(double x1, double y1, double x2, double y2)
+  [PathFillType]
+    1  # enum PathFillType
+    1  static get PathFillType get evenOdd
+  [Picture]
+    2  # abstract class Picture
+    1  Future<Image> toImage(int width, int height)
+  [PictureRecorder]
+    2  # abstract class PictureRecorder
+    2  Picture endRecording()
+    2  PictureRecorder()
+  [PixelFormat]
+    3  # enum PixelFormat
+    3  static get PixelFormat get rgba8888
+  [Shadow]
+    10  # class Shadow
+    10  Shadow({Color color = const Color(_kColorDefault), Offset offset = Offset.zero, double blurRadius = 0.0})
+  [StrokeCap]
+    8  # enum StrokeCap
+    8  static get StrokeCap get round
+  [StrokeJoin]
+    10  # enum StrokeJoin
+    10  static get StrokeJoin get round
+
+=== dart:ui/platform_dispatcher.dart  (38 archivos)
+  []
+    34  typedef VoidCallback = void Function()
+  [AppLifecycleState]
+    2  # enum AppLifecycleState
+    1  static get AppLifecycleState get resumed
+  [DartPerformanceMode]
+    2  # enum DartPerformanceMode
+    1  static get DartPerformanceMode get balanced
+    1  static get DartPerformanceMode get latency
+  [FramePhase]
+    10  # enum FramePhase
+    1  static get FramePhase get buildStart
+    1  static get FramePhase get rasterFinish
+    1  static get FramePhase get rasterStart
+    6  static get FramePhase get vsyncStart
+  [FrameTiming]
+    22  # class FrameTiming
+    13  get Duration get buildDuration
+    23  get Duration get rasterDuration
+    5  get Duration get totalSpan
+    2  get Duration get vsyncOverhead
+    4  int timestampInMicroseconds(FramePhase phase)
+  [PlatformDispatcher]
+    5  # class PlatformDispatcher
+    3  get Iterable<FlutterView> get views
+    5  static get PlatformDispatcher get instance
+    2  void requestDartPerformanceMode(DartPerformanceMode mode)
+
+=== dart:ui/pointer.dart  (1 archivos: lib/features/inventory/presentation/recipe_list.dart)
+  [PointerDeviceKind]
+    4  # enum PointerDeviceKind
+    1  static get PointerDeviceKind get mouse
+    1  static get PointerDeviceKind get stylus
+    1  static get PointerDeviceKind get touch
+    1  static get PointerDeviceKind get trackpad
+
+=== dart:ui/text.dart  (27 archivos)
+  [FontFeature]
+    2  # class FontFeature
+    4  FontFeature.tabularFigures()
+  [FontStyle]
+    2  # enum FontStyle
+    2  static get FontStyle get italic
+  [FontWeight]
+    61  # class FontWeight
+    2  static get FontWeight get bold
+    1  static get FontWeight get normal
+    7  static get FontWeight get w500
+    2  static get FontWeight get w600
+    39  static get FontWeight get w700
+    8  static get FontWeight get w800
+    1  static get FontWeight get w900
+  [TextAlign]
+    11  # enum TextAlign
+    11  static get TextAlign get center
+  [TextBaseline]
+    4  # enum TextBaseline
+    4  static get TextBaseline get alphabetic
+  [TextDirection]
+    13  # enum TextDirection
+    13  static get TextDirection get ltr
+
+=== dart:ui/window.dart  (7 archivos)
+  [Brightness]
+    3  # enum Brightness
+    1  static get Brightness get dark
+    2  static get Brightness get light
+  [FlutterView]
+    4  get Size get physicalSize
+    3  get double get devicePixelRatio
+
+=== package:characters/src/extensions.dart  (1 archivos: lib/features/inventory/presentation/icon_atlas.dart)
+  [ext StringCharacters]
+    1  get Characters get characters
+
+=== package:flutter/src/animation/animation.dart  (1 archivos: lib/features/building/presentation/building_ui.dart)
+  [Animation]
+    1  # abstract class Animation<T> extends Listenable implements ValueListenable<T>
+    2  get AnimationStatus get status
+  [AnimationStatus]
+    2  # enum AnimationStatus
+    1  static get AnimationStatus get dismissed
+    1  static get AnimationStatus get reverse
+
+=== package:flutter/src/animation/animation_controller.dart  (3 archivos: lib/features/combat/presentation/combat_hud.dart, lib/features/world/presentation/key_notice.dart, lib/features/world/presentation/world_page.dart)
+  [AnimationController]
+    10  # class AnimationController extends Animation<double> with AnimationEagerListenerMixin, AnimationLocalListenersMixin, AnimationLocalStatusListenersMixin
+    5  AnimationController({double? value, Duration? duration, Duration? reverseDuration, String? debugLabel, double lowerBound = 0.0, double upperBound = 1.0, AnimationBehavior animationBehavior = AnimationBehavior.normal, required TickerProvider vsync})
+    4  TickerFuture forward({double? from})
+    1  TickerFuture repeat({double? min, double? max, bool reverse = false, Duration? period, int? count})
+    3  get bool get isAnimating
+    7  get double get value
+    1  set set duration(Duration? value)
+    1  set set value(double newValue)
+    5  void dispose()
+    1  void stop({bool canceled = true})
+
+=== package:flutter/src/animation/animations.dart  (1 archivos: lib/features/world/presentation/world_page.dart)
+  [AlwaysStoppedAnimation]
+    1  # class AlwaysStoppedAnimation<T> extends Animation<T>
+    1  AlwaysStoppedAnimation<T>(T value)
+
+=== package:flutter/src/animation/curves.dart  (4 archivos)
+  [Curves]
+    7  # abstract final class Curves
+    2  static get Cubic get easeIn
+    1  static get Cubic get easeInCubic
+    3  static get Cubic get easeOut
+    1  static get Cubic get easeOutCubic
+  [Interval]
+    4  # class Interval extends Curve
+    4  Interval(double begin, double end, {Curve curve = Curves.linear})
+
+=== package:flutter/src/animation/tween.dart  (2 archivos: lib/core/ui/ui_components.dart, lib/features/combat/presentation/combat_hud.dart)
+  [Tween]
+    2  # class Tween<T extends Object?> extends Animatable<T>
+    2  Tween<T>({T? begin, T? end})
+
+=== package:flutter/src/foundation/basic_types.dart  (5 archivos)
+  []
+    13  typedef ValueChanged<in T> = void Function(T)
+
+=== package:flutter/src/foundation/collections.dart  (6 archivos)
+  []
+    3  static bool listEquals<T>(List<T>? a, List<T>? b)
+    7  static bool setEquals<T>(Set<T>? a, Set<T>? b)
+
+=== package:flutter/src/foundation/constants.dart  (1 archivos: lib/features/update/presentation/update_corner.dart)
+  []
+    1  static get bool get kReleaseMode
+
+=== package:flutter/src/foundation/isolates.dart  (4 archivos)
+  []
+    4  static Future<R> compute<M, R>(FutureOr<R> Function(M) callback, M message, {String? debugLabel})
+
+=== package:flutter/src/foundation/key.dart  (22 archivos)
+  [ValueKey]
+    46  # class ValueKey<T> extends LocalKey
+    46  ValueKey<T>(T value)
+
+=== package:flutter/src/foundation/print.dart  (6 archivos)
+  []
+    10  static get void Function(String?, {int? wrapWidth}) get debugPrint
+
+=== package:flutter/src/gestures/events.dart  (5 archivos)
+  []
+    1  static get int get kMiddleMouseButton
+    6  static get int get kPrimaryMouseButton
+    9  static get int get kSecondaryMouseButton
+  [PointerDownEvent]
+    1  # class PointerDownEvent extends PointerEvent with _PointerEventDescription, _CopyPointerDownEvent
+  [PointerEvent]
+    3  get Offset get delta
+    3  get Offset get localPosition
+    13  get int get buttons
+  [PointerMoveEvent]
+    1  # class PointerMoveEvent extends PointerEvent with _PointerEventDescription, _CopyPointerMoveEvent
+  [PointerScrollEvent]
+    3  # class PointerScrollEvent extends PointerSignalEvent with _PointerEventDescription, _CopyPointerScrollEvent
+    5  get Offset get scrollDelta
+  [PointerUpEvent]
+    1  # class PointerUpEvent extends PointerEvent with _PointerEventDescription, _CopyPointerUpEvent
+
+=== package:flutter/src/gestures/tap.dart  (1 archivos: lib/core/ui/ui_components.dart)
+  []
+    1  typedef GestureTapDownCallback = void Function(TapDownDetails)
+    1  typedef GestureTapUpCallback = void Function(TapUpDetails)
+
+=== package:flutter/src/painting/alignment.dart  (17 archivos)
+  [Alignment]
+    29  # class Alignment extends AlignmentGeometry
+    6  Alignment(double x, double y)
+    3  static get Alignment get bottomCenter
+    6  static get Alignment get center
+    6  static get Alignment get centerLeft
+    2  static get Alignment get centerRight
+    3  static get Alignment get topCenter
+    1  static get Alignment get topLeft
+    2  static get Alignment get topRight
+
+=== package:flutter/src/painting/border_radius.dart  (20 archivos)
+  [BorderRadius]
+    57  # class BorderRadius extends BorderRadiusGeometry
+    114  BorderRadius.circular(double radius)
+
+=== package:flutter/src/painting/borders.dart  (2 archivos: lib/core/ui/ui_components.dart, lib/features/update/presentation/update_corner.dart)
+  [BorderSide]
+    7  # class BorderSide with Diagnosticable
+    7  BorderSide({Color color = const Color(0xFF000000), double width = 1.0, BorderStyle style = BorderStyle.solid, double strokeAlign = strokeAlignInside})
+
+=== package:flutter/src/painting/box_border.dart  (21 archivos)
+  [Border]
+    50  # class Border extends BoxBorder
+    1  Border({BorderSide top = BorderSide.none, BorderSide right = BorderSide.none, BorderSide bottom = BorderSide.none, BorderSide left = BorderSide.none})
+    98  Border.all({Color color = const Color(0xFF000000), double width = 1.0, BorderStyle style = BorderStyle.solid, double strokeAlign = BorderSide.strokeAlignInside})
+  [BoxShape]
+    10  # enum BoxShape
+    10  static get BoxShape get circle
+
+=== package:flutter/src/painting/box_decoration.dart  (24 archivos)
+  [BoxDecoration]
+    61  # class BoxDecoration extends Decoration
+    60  BoxDecoration({Color? color, DecorationImage? image, BoxBorder? border, BorderRadiusGeometry? borderRadius, List<BoxShadow>? boxShadow, Gradient? gradient, BlendMode? backgroundBlendMode, BoxShape shape = BoxShape.rectangle})
+
+=== package:flutter/src/painting/box_shadow.dart  (3 archivos: lib/core/ui/ui_components.dart, lib/core/ui/ui_tokens.dart, lib/features/map/presentation/map_views.dart)
+  [BoxShadow]
+    5  # class BoxShadow extends Shadow
+    4  BoxShadow({Color color = const Color(_kColorDefault), Offset offset = Offset.zero, double blurRadius = 0.0, double spreadRadius = 0.0, BlurStyle blurStyle = BlurStyle.normal})
+
+=== package:flutter/src/painting/colors.dart  (1 archivos: lib/features/inventory/presentation/icon_atlas.dart)
+  [HSLColor]
+    2  # class HSLColor
+    2  Color toColor()
+    4  HSLColor.fromAHSL(double alpha, double hue, double saturation, double lightness)
+
+=== package:flutter/src/painting/edge_insets.dart  (31 archivos)
+  [EdgeInsets]
+    126  # class EdgeInsets extends EdgeInsetsGeometry
+    64  EdgeInsets.all(double value)
+    22  EdgeInsets.fromLTRB(double left, double top, double right, double bottom)
+    94  EdgeInsets.only({double left = 0.0, double top = 0.0, double right = 0.0, double bottom = 0.0})
+    68  EdgeInsets.symmetric({double vertical = 0.0, double horizontal = 0.0})
+    2  static get EdgeInsets get zero
+  [EdgeInsetsGeometry]
+    1  # abstract class EdgeInsetsGeometry
+
+=== package:flutter/src/painting/gradient.dart  (4 archivos)
+  [LinearGradient]
+    1  # class LinearGradient extends Gradient
+    1  LinearGradient({AlignmentGeometry begin = Alignment.centerLeft, AlignmentGeometry end = Alignment.centerRight, required List<Color> colors, List<double>? stops, TileMode tileMode = TileMode.clamp, GradientTransform? transform})
+  [RadialGradient]
+    3  # class RadialGradient extends Gradient
+    3  RadialGradient({AlignmentGeometry center = Alignment.center, double radius = 0.5, required List<Color> colors, List<double>? stops, TileMode tileMode = TileMode.clamp, AlignmentGeometry? focal, double focalRadius = 0.0, GradientTransform? transform})
+    2  Shader createShader(Rect rect, {TextDirection? textDirection})
+
+=== package:flutter/src/painting/rounded_rectangle_border.dart  (2 archivos: lib/core/ui/ui_components.dart, lib/features/update/presentation/update_corner.dart)
+  [RoundedRectangleBorder]
+    3  # class RoundedRectangleBorder extends OutlinedBorder with _RRectLikeBorder
+    3  RoundedRectangleBorder({BorderSide side = BorderSide.none, BorderRadiusGeometry borderRadius = BorderRadius.zero})
+
+=== package:flutter/src/painting/text_painter.dart  (11 archivos)
+  [TextOverflow]
+    8  # enum TextOverflow
+    8  static get TextOverflow get ellipsis
+  [TextPainter]
+    14  # class TextPainter
+    13  TextPainter({InlineSpan? text, TextAlign textAlign = TextAlign.start, TextDirection? textDirection, double textScaleFactor = 1.0, TextScaler textScaler = const _UnspecifiedTextScaler(), int? maxLines, String? ellipsis, Locale? locale, StrutStyle? strutStyle, TextWidthBasis textWidthBasis = TextWidthBasis.parent, TextHeightBehavior? textHeightBehavior, Hyphens hyphens = Hyphens.manual})
+    1  get Size get size
+    10  get double get height
+    11  get double get width
+    2  void dispose()
+    13  void layout({double minWidth = 0.0, double maxWidth = double.infinity})
+    13  void paint(Canvas canvas, Offset offset)
+
+=== package:flutter/src/painting/text_span.dart  (7 archivos)
+  [TextSpan]
+    22  # class TextSpan extends InlineSpan implements HitTestTarget, MouseTrackerAnnotation
+    22  TextSpan({String? text, List<InlineSpan>? children, TextStyle? style, GestureRecognizer? recognizer, MouseCursor? mouseCursor, void Function(PointerEnterEvent)? onEnter, void Function(PointerExitEvent)? onExit, String? semanticsLabel, String? semanticsIdentifier, Locale? locale, bool? spellOut})
+
+=== package:flutter/src/painting/text_style.dart  (28 archivos)
+  [TextStyle]
+    42  # class TextStyle with Diagnosticable
+    68  TextStyle copyWith({bool? inherit, Color? color, Color? backgroundColor, double? fontSize, FontWeight? fontWeight, FontStyle? fontStyle, double? letterSpacing, double? wordSpacing, TextBaseline? textBaseline, double? height, TextLeadingDistribution? leadingDistribution, Locale? locale, Paint? foreground, Paint? background, List<Shadow>? shadows, List<FontFeature>? fontFeatures, List<FontVariation>? fontVariations, TextDecoration? decoration, Color? decorationColor, TextDecorationStyle? decorationStyle, double? decorationThickness, String? debugLabel, String? fontFamily, List<String>? fontFamilyFallback, String? package, TextOverflow? overflow})
+    30  TextStyle({bool inherit = true, Color? color, Color? backgroundColor, double? fontSize, FontWeight? fontWeight, FontStyle? fontStyle, double? letterSpacing, double? wordSpacing, TextBaseline? textBaseline, double? height, TextLeadingDistribution? leadingDistribution, Locale? locale, Paint? foreground, Paint? background, List<Shadow>? shadows, List<FontFeature>? fontFeatures, List<FontVariation>? fontVariations, TextDecoration? decoration, Color? decorationColor, TextDecorationStyle? decorationStyle, double? decorationThickness, String? debugLabel, String? fontFamily, List<String>? fontFamilyFallback, String? package, TextOverflow? overflow})
+
+=== package:flutter/src/rendering/box.dart  (10 archivos)
+  [BoxConstraints]
+    10  # class BoxConstraints extends Constraints
+    10  BoxConstraints({double minWidth = 0.0, double maxWidth = double.infinity, double minHeight = 0.0, double maxHeight = double.infinity})
+    2  get double get maxHeight
+    3  get double get maxWidth
+
+=== package:flutter/src/rendering/custom_paint.dart  (11 archivos)
+  [CustomPainter]
+    18  # abstract class CustomPainter extends Listenable
+
+=== package:flutter/src/rendering/flex.dart  (30 archivos)
+  [CrossAxisAlignment]
+    89  # enum CrossAxisAlignment
+    4  static get CrossAxisAlignment get baseline
+    1  static get CrossAxisAlignment get center
+    4  static get CrossAxisAlignment get end
+    71  static get CrossAxisAlignment get start
+    9  static get CrossAxisAlignment get stretch
+  [MainAxisAlignment]
+    1  # enum MainAxisAlignment
+    1  static get MainAxisAlignment get spaceEvenly
+  [MainAxisSize]
+    110  # enum MainAxisSize
+    110  static get MainAxisSize get min
+
+=== package:flutter/src/rendering/proxy_box.dart  (3 archivos: lib/features/trailer/presentation/trailer_capture.dart, lib/features/world/presentation/quality_picker.dart, lib/features/world/presentation/world_page.dart)
+  [HitTestBehavior]
+    2  # enum HitTestBehavior
+    2  static get HitTestBehavior get opaque
+  [RenderRepaintBoundary]
+    1  # class RenderRepaintBoundary extends RenderProxyBox
+    1  Image toImageSync({double pixelRatio = 1.0})
+
+=== package:flutter/src/rendering/sliver_grid.dart  (1 archivos: lib/features/devtools/presentation/dev_tools_panel.dart)
+  [SliverGridDelegateWithMaxCrossAxisExtent]
+    1  # class SliverGridDelegateWithMaxCrossAxisExtent extends SliverGridDelegate
+    1  SliverGridDelegateWithMaxCrossAxisExtent({required double maxCrossAxisExtent, double mainAxisSpacing = 0.0, double crossAxisSpacing = 0.0, double childAspectRatio = 1.0, double? mainAxisExtent})
+
+=== package:flutter/src/rendering/stack.dart  (1 archivos: lib/app/app.dart)
+  [StackFit]
+    1  # enum StackFit
+    1  static get StackFit get expand
+
+=== package:flutter/src/rendering/wrap.dart  (4 archivos)
+  [WrapCrossAlignment]
+    4  # enum WrapCrossAlignment
+    4  static get WrapCrossAlignment get center
+
+=== package:flutter/src/scheduler/binding.dart  (24 archivos)
+  [SchedulerBinding]
+    35  # mixin SchedulerBinding on BindingBase
+    3  get Future<void> get endOfFrame
+    1  get bool get hasScheduledFrame
+    35  static get SchedulerBinding get instance
+    7  void addPostFrameCallback(void Function(Duration) callback, {String debugLabel = 'callback'})
+    19  void addTimingsCallback(void Function(List<FrameTiming>) callback)
+    5  void removeTimingsCallback(void Function(List<FrameTiming>) callback)
+    3  void scheduleFrame()
+
+=== package:flutter/src/scheduler/ticker.dart  (3 archivos: lib/app/loading_screen.dart, lib/features/combat/presentation/combat_hud.dart, lib/features/interaction/presentation/aim_dot_view.dart)
+  [Ticker]
+    3  # class Ticker
+    4  TickerFuture start()
+    2  get bool get isActive
+    3  void dispose()
+    2  void stop({bool canceled = false})
+
+=== package:flutter/src/services/asset_bundle.dart  (1 archivos: lib/features/update/presentation/update_corner.dart)
+  []
+    2  static get AssetBundle get rootBundle
+  [AssetBundle]
+    1  Future<String> loadString(String key, {bool cache = true})
+
+=== package:flutter/src/services/asset_manifest.dart  (1 archivos: lib/features/update/presentation/update_corner.dart)
+  [AssetManifest]
+    1  # abstract class AssetManifest
+    1  List<String> listAssets()
+    1  static Future<AssetManifest> loadFromAssetBundle(AssetBundle bundle)
+
+=== package:flutter/src/services/clipboard.dart  (1 archivos: lib/features/coop/presentation/coop_panels.dart)
+  [Clipboard]
+    1  # abstract final class Clipboard
+    1  static Future<void> setData(ClipboardData data)
+  [ClipboardData]
+    1  # class ClipboardData
+    1  ClipboardData({required String text})
+
+=== package:flutter/src/services/hardware_keyboard.dart  (12 archivos)
+  [HardwareKeyboard]
+    17  # class HardwareKeyboard
+    3  get Set<LogicalKeyboardKey> get logicalKeysPressed
+    1  get bool get isAltPressed
+    3  get bool get isControlPressed
+    7  get bool get isShiftPressed
+    17  static get HardwareKeyboard get instance
+    2  void addHandler(bool Function(KeyEvent) handler)
+    1  void removeHandler(bool Function(KeyEvent) handler)
+  [KeyDownEvent]
+    15  # class KeyDownEvent extends KeyEvent
+    1  KeyDownEvent({required PhysicalKeyboardKey physicalKey, required LogicalKeyboardKey logicalKey, String? character, required Duration timeStamp, bool synthesized = false, KeyEventDeviceType deviceType = ui.KeyEventDeviceType.keyboard})
+  [KeyEvent]
+    5  # abstract class KeyEvent with Diagnosticable
+    28  get LogicalKeyboardKey get logicalKey
+  [KeyUpEvent]
+    11  # class KeyUpEvent extends KeyEvent
+    1  KeyUpEvent({required PhysicalKeyboardKey physicalKey, required LogicalKeyboardKey logicalKey, required Duration timeStamp, bool synthesized = false, KeyEventDeviceType deviceType = ui.KeyEventDeviceType.keyboard})
+
+=== package:flutter/src/services/keyboard_key.g.dart  (14 archivos)
+  [LogicalKeyboardKey]
+    283  # class LogicalKeyboardKey extends KeyboardKey
+    3  LogicalKeyboardKey(int keyId)
+    1  get String get keyLabel
+    8  get int get keyId
+    1  static get LogicalKeyboardKey get altLeft
+    1  static get LogicalKeyboardKey get altRight
+    6  static get LogicalKeyboardKey get arrowDown
+    8  static get LogicalKeyboardKey get arrowLeft
+    6  static get LogicalKeyboardKey get arrowRight
+    7  static get LogicalKeyboardKey get arrowUp
+    1  static get LogicalKeyboardKey get backspace
+    5  static get LogicalKeyboardKey get controlLeft
+    4  static get LogicalKeyboardKey get controlRight
+    2  static get LogicalKeyboardKey get delete
+    1  static get LogicalKeyboardKey get digit0
+    3  static get LogicalKeyboardKey get digit1
+    3  static get LogicalKeyboardKey get digit2
+    3  static get LogicalKeyboardKey get digit3
+    3  static get LogicalKeyboardKey get digit4
+    3  static get LogicalKeyboardKey get digit5
+    2  static get LogicalKeyboardKey get digit6
+    1  static get LogicalKeyboardKey get digit7
+    1  static get LogicalKeyboardKey get digit8
+    1  static get LogicalKeyboardKey get digit9
+    8  static get LogicalKeyboardKey get enter
+    24  static get LogicalKeyboardKey get escape
+    3  static get LogicalKeyboardKey get f1
+    1  static get LogicalKeyboardKey get f10
+    2  static get LogicalKeyboardKey get f11
+    3  static get LogicalKeyboardKey get f12
+    1  static get LogicalKeyboardKey get f2
+    1  static get LogicalKeyboardKey get f3
+    1  static get LogicalKeyboardKey get f4
+    1  static get LogicalKeyboardKey get f6
+    1  static get LogicalKeyboardKey get f7
+    1  static get LogicalKeyboardKey get f8
+    1  static get LogicalKeyboardKey get f9
+    4  static get LogicalKeyboardKey get keyA
+    3  static get LogicalKeyboardKey get keyB
+    12  static get LogicalKeyboardKey get keyC
+    3  static get LogicalKeyboardKey get keyD
+    6  static get LogicalKeyboardKey get keyE
+    6  static get LogicalKeyboardKey get keyF
+    4  static get LogicalKeyboardKey get keyG
+    4  static get LogicalKeyboardKey get keyH
+    1  static get LogicalKeyboardKey get keyJ
+    2  static get LogicalKeyboardKey get keyK
+    2  static get LogicalKeyboardKey get keyL
+    4  static get LogicalKeyboardKey get keyM
+    1  static get LogicalKeyboardKey get keyN
+    1  static get LogicalKeyboardKey get keyP
+    5  static get LogicalKeyboardKey get keyQ
+    8  static get LogicalKeyboardKey get keyR
+    7  static get LogicalKeyboardKey get keyS
+    3  static get LogicalKeyboardKey get keyT
+    1  static get LogicalKeyboardKey get keyU
+    11  static get LogicalKeyboardKey get keyV
+    4  static get LogicalKeyboardKey get keyW
+    4  static get LogicalKeyboardKey get keyX
+    2  static get LogicalKeyboardKey get keyY
+    3  static get LogicalKeyboardKey get keyZ
+    2  static get LogicalKeyboardKey get numpadDivide
+    6  static get LogicalKeyboardKey get numpadEnter
+    5  static get LogicalKeyboardKey get shiftLeft
+    5  static get LogicalKeyboardKey get shiftRight
+    2  static get LogicalKeyboardKey get slash
+    6  static get LogicalKeyboardKey get space
+    6  static get LogicalKeyboardKey get tab
+  [PhysicalKeyboardKey]
+    1  # class PhysicalKeyboardKey extends KeyboardKey
+    1  PhysicalKeyboardKey(int usbHidUsage)
+
+=== package:flutter/src/services/message_codec.dart  (1 archivos: lib/app/native_loading.dart)
+  [MissingPluginException]
+    1  # class MissingPluginException implements Exception
+  [PlatformException]
+    1  # class PlatformException implements Exception
+
+=== package:flutter/src/services/mouse_cursor.dart  (7 archivos)
+  [MouseCursor]
+    3  # abstract class MouseCursor with Diagnosticable
+    3  static get MouseCursor get defer
+  [SystemMouseCursors]
+    9  # abstract final class SystemMouseCursors
+    7  static get SystemMouseCursor get click
+    2  static get SystemMouseCursor get none
+
+=== package:flutter/src/services/platform_channel.dart  (2 archivos: lib/app/native_loading.dart, lib/core/display/display_controller.dart)
+  [MethodChannel]
+    4  # class MethodChannel
+    2  Future<T?> invokeMethod<T>(String method, [dynamic arguments])
+    2  MethodChannel(String name, [MethodCodec codec = const StandardMethodCodec(), BinaryMessenger? binaryMessenger])
+
+=== package:flutter/src/services/text_formatter.dart  (1 archivos: lib/features/worlds/presentation/worlds_panel.dart)
+  [FilteringTextInputFormatter]
+    1  # class FilteringTextInputFormatter extends TextInputFormatter
+    1  static get TextInputFormatter get digitsOnly
+
+=== package:flutter/src/services/text_input.dart  (3 archivos: lib/features/coop/presentation/coop_panels.dart, lib/features/inventory/presentation/recipe_list.dart, lib/features/worlds/presentation/worlds_panel.dart)
+  [TextCapitalization]
+    1  # enum TextCapitalization
+    1  static get TextCapitalization get characters
+  [TextEditingValue]
+    1  # class TextEditingValue
+    1  get String get text
+  [TextInputType]
+    1  # class TextInputType
+    1  static get TextInputType get number
+
+=== package:flutter/src/widgets/animated_size.dart  (1 archivos: lib/features/guide/presentation/guide_views.dart)
+  [AnimatedSize]
+    1  # class AnimatedSize extends StatefulWidget
+    1  AnimatedSize({Key? key, Widget? child, AlignmentGeometry alignment = Alignment.center, Curve curve = Curves.linear, required Duration duration, Duration? reverseDuration, Clip clipBehavior = Clip.hardEdge, void Function()? onEnd})
+
+=== package:flutter/src/widgets/animated_switcher.dart  (19 archivos)
+  [AnimatedSwitcher]
+    27  # class AnimatedSwitcher extends StatefulWidget
+    27  AnimatedSwitcher({Key? key, Widget? child, required Duration duration, Duration? reverseDuration, Curve switchInCurve = Curves.linear, Curve switchOutCurve = Curves.linear, Widget Function(Widget, Animation<double>) transitionBuilder = AnimatedSwitcher.defaultTransitionBuilder, Widget Function(Widget?, List<Widget>) layoutBuilder = AnimatedSwitcher.defaultLayoutBuilder})
+
+=== package:flutter/src/widgets/app_lifecycle_listener.dart  (1 archivos: lib/features/menu/presentation/window_focus.dart)
+  [AppLifecycleListener]
+    2  # class AppLifecycleListener with WidgetsBindingObserver, Diagnosticable
+    1  AppLifecycleListener({WidgetsBinding? binding, void Function()? onResume, void Function()? onInactive, void Function()? onHide, void Function()? onShow, void Function()? onPause, void Function()? onRestart, void Function()? onDetach, Future<AppExitResponse> Function()? onExitRequested, void Function(AppLifecycleState)? onStateChange})
+    1  void dispose()
+
+=== package:flutter/src/widgets/basic.dart  (43 archivos)
+  [AbsorbPointer]
+    1  # class AbsorbPointer extends SingleChildRenderObjectWidget
+    1  AbsorbPointer({Key? key, bool absorbing = true, Widget? child})
+  [Align]
+    13  # class Align extends SingleChildRenderObjectWidget
+    13  Align({Key? key, AlignmentGeometry alignment = Alignment.center, double? widthFactor, double? heightFactor, Widget? child})
+  [Builder]
+    2  # class Builder extends StatelessWidget
+    2  Builder({Key? key, required Widget Function(BuildContext) builder})
+  [Center]
+    33  # class Center extends Align
+    33  Center({Key? key, double? widthFactor, double? heightFactor, Widget? child})
+  [ClipRRect]
+    2  # class ClipRRect extends SingleChildRenderObjectWidget
+    2  ClipRRect({Key? key, BorderRadiusGeometry borderRadius = BorderRadius.zero, CustomClipper<RRect>? clipper, Clip clipBehavior = Clip.antiAlias, Widget? child})
+  [ColoredBox]
+    14  # class ColoredBox extends SingleChildRenderObjectWidget
+    14  ColoredBox({required Color color, bool isAntiAlias = true, Widget? child, Key? key})
+  [Column]
+    103  # class Column extends Flex
+    103  Column({Key? key, MainAxisAlignment mainAxisAlignment = MainAxisAlignment.start, MainAxisSize mainAxisSize = MainAxisSize.max, CrossAxisAlignment crossAxisAlignment = CrossAxisAlignment.center, TextDirection? textDirection, VerticalDirection verticalDirection = VerticalDirection.down, TextBaseline? textBaseline, double spacing = 0.0, List<Widget> children = const <Widget>[]})
+  [ConstrainedBox]
+    6  # class ConstrainedBox extends SingleChildRenderObjectWidget
+    6  ConstrainedBox({Key? key, required BoxConstraints constraints, Widget? child})
+  [CustomPaint]
+    19  # class CustomPaint extends SingleChildRenderObjectWidget
+    19  CustomPaint({Key? key, CustomPainter? painter, CustomPainter? foregroundPainter, Size size = Size.zero, bool isComplex = false, bool willChange = false, Widget? child})
+  [ExcludeSemantics]
+    1  # class ExcludeSemantics extends SingleChildRenderObjectWidget
+    1  ExcludeSemantics({Key? key, bool excluding = true, Widget? child})
+  [Expanded]
+    36  # class Expanded extends Flexible
+    36  Expanded({Key? key, int flex = 1, required Widget child})
+  [FittedBox]
+    1  # class FittedBox extends SingleChildRenderObjectWidget
+    1  FittedBox({Key? key, BoxFit fit = BoxFit.contain, AlignmentGeometry alignment = Alignment.center, Clip clipBehavior = Clip.none, Widget? child})
+  [Flexible]
+    8  # class Flexible extends ParentDataWidget<FlexParentData>
+    8  Flexible({Key? key, int flex = 1, FlexFit fit = FlexFit.loose, required Widget child})
+  [FractionallySizedBox]
+    3  # class FractionallySizedBox extends SingleChildRenderObjectWidget
+    3  FractionallySizedBox({Key? key, AlignmentGeometry alignment = Alignment.center, double? widthFactor, double? heightFactor, Widget? child})
+  [IgnorePointer]
+    32  # class IgnorePointer extends SingleChildRenderObjectWidget
+    32  IgnorePointer({Key? key, bool ignoring = true, Widget? child})
+  [IntrinsicHeight]
+    1  # class IntrinsicHeight extends SingleChildRenderObjectWidget
+    1  IntrinsicHeight({Key? key, Widget? child})
+  [KeyedSubtree]
+    2  # class KeyedSubtree extends StatelessWidget
+    2  KeyedSubtree({Key? key, required Widget child})
+  [Listener]
+    6  # class Listener extends SingleChildRenderObjectWidget
+    6  Listener({Key? key, void Function(PointerDownEvent)? onPointerDown, void Function(PointerMoveEvent)? onPointerMove, void Function(PointerUpEvent)? onPointerUp, void Function(PointerHoverEvent)? onPointerHover, void Function(PointerCancelEvent)? onPointerCancel, void Function(PointerPanZoomStartEvent)? onPointerPanZoomStart, void Function(PointerPanZoomUpdateEvent)? onPointerPanZoomUpdate, void Function(PointerPanZoomEndEvent)? onPointerPanZoomEnd, void Function(PointerSignalEvent)? onPointerSignal, HitTestBehavior behavior = HitTestBehavior.deferToChild, Widget? child})
+  [MouseRegion]
+    11  # class MouseRegion extends SingleChildRenderObjectWidget
+    11  MouseRegion({Key? key, void Function(PointerEnterEvent)? onEnter, void Function(PointerExitEvent)? onExit, void Function(PointerHoverEvent)? onHover, MouseCursor cursor = MouseCursor.defer, bool opaque = true, HitTestBehavior? hitTestBehavior, Widget? child})
+  [Opacity]
+    15  # class Opacity extends SingleChildRenderObjectWidget
+    15  Opacity({Key? key, required double opacity, bool alwaysIncludeSemantics = false, Widget? child})
+  [Padding]
+    60  # class Padding extends SingleChildRenderObjectWidget
+    60  Padding({Key? key, required EdgeInsetsGeometry padding, Widget? child})
+  [Positioned]
+    72  # class Positioned extends ParentDataWidget<StackParentData>
+    33  Positioned({Key? key, double? left, double? top, double? right, double? bottom, double? width, double? height, required Widget child})
+    78  Positioned.fill({Key? key, double? left = 0.0, double? top = 0.0, double? right = 0.0, double? bottom = 0.0, required Widget child})
+  [RepaintBoundary]
+    10  # class RepaintBoundary extends SingleChildRenderObjectWidget
+    10  RepaintBoundary({Key? key, Widget? child})
+  [Row]
+    70  # class Row extends Flex
+    70  Row({Key? key, MainAxisAlignment mainAxisAlignment = MainAxisAlignment.start, MainAxisSize mainAxisSize = MainAxisSize.max, CrossAxisAlignment crossAxisAlignment = CrossAxisAlignment.center, TextDirection? textDirection, VerticalDirection verticalDirection = VerticalDirection.down, TextBaseline? textBaseline, double spacing = 0.0, List<Widget> children = const <Widget>[]})
+  [Semantics]
+    2  # class Semantics extends _SemanticsBase
+    2  Semantics({Key? key, Widget? child, bool container = false, bool explicitChildNodes = false, bool excludeSemantics = false, bool blockUserActions = false, bool? enabled, bool? checked, bool? mixed, bool? selected, bool? toggled, bool? button, bool? slider, bool? keyboardKey, bool? link, Uri? linkUrl, bool? header, int? headingLevel, bool? textField, bool? readOnly, bool? focusable, bool? focused, AccessibilityFocusBlockType? accessibilityFocusBlockType, bool? inMutuallyExclusiveGroup, bool? obscured, bool? multiline, bool? scopesRoute, bool? namesRoute, bool? hidden, bool? image, bool? liveRegion, bool? expanded, bool? isRequired, int? maxValueLength, int? currentValueLength, String? identifier, Object? traversalParentIdentifier, Object? traversalChildIdentifier, String? label, AttributedString? attributedLabel, String? value, AttributedString? attributedValue, String? increasedValue, AttributedString? attributedIncreasedValue, String? decreasedValue, AttributedString? attributedDecreasedValue, String? hint, AttributedString? attributedHint, String? tooltip, String? onTapHint, String? onLongPressHint, TextDirection? textDirection, SemanticsSortKey? sortKey, SemanticsTag? tagForChildren, void Function()? onTap, void Function()? onLongPress, void Function()? onScrollLeft, void Function()? onScrollRight, void Function()? onScrollUp, void Function()? onScrollDown, void Function()? onIncrease, void Function()? onDecrease, void Function()? onCopy, void Function()? onCut, void Function()? onPaste, void Function()? onDismiss, void Function(bool)? onMoveCursorForwardByCharacter, void Function(bool)? onMoveCursorBackwardByCharacter, void Function(TextSelection)? onSetSelection, void Function(String)? onSetText, void Function()? onDidGainAccessibilityFocus, void Function()? onDidLoseAccessibilityFocus, void Function()? onFocus, void Function()? onExpand, void Function()? onCollapse, Map<CustomSemanticsAction, void Function()>? customSemanticsActions, SemanticsRole? role, Set<String>? controlsNodes, SemanticsValidationResult validationResult = SemanticsValidationResult.none, SemanticsHitTestBehavior? hitTestBehavior, SemanticsInputType? inputType, Locale? localeForSubtree, String? minValue, String? maxValue})
+  [SizedBox]
+    327  # class SizedBox extends SingleChildRenderObjectWidget
+    271  SizedBox({Key? key, double? width, double? height, Widget? child})
+    2  SizedBox.expand({Key? key, Widget? child})
+    104  SizedBox.shrink({Key? key, Widget? child})
+    4  SizedBox.square({Key? key, Widget? child, double? dimension})
+  [Stack]
+    27  # class Stack extends MultiChildRenderObjectWidget
+    27  Stack({Key? key, AlignmentGeometry alignment = AlignmentDirectional.topStart, TextDirection? textDirection, StackFit fit = StackFit.loose, Clip clipBehavior = Clip.hardEdge, List<Widget> children = const <Widget>[]})
+  [Transform]
+    7  # class Transform extends SingleChildRenderObjectWidget
+    4  Transform.rotate({Key? key, required double angle, Offset? origin, AlignmentGeometry? alignment = Alignment.center, bool transformHitTests = true, FilterQuality? filterQuality, Widget? child})
+    4  Transform.scale({Key? key, double? scale, double? scaleX, double? scaleY, Offset? origin, AlignmentGeometry? alignment = Alignment.center, bool transformHitTests = true, FilterQuality? filterQuality, Widget? child})
+    6  Transform.translate({Key? key, required Offset offset, bool transformHitTests = true, FilterQuality? filterQuality, Widget? child})
+  [Wrap]
+    31  # class Wrap extends MultiChildRenderObjectWidget
+    31  Wrap({Key? key, Axis direction = Axis.horizontal, WrapAlignment alignment = WrapAlignment.start, double spacing = 0.0, WrapAlignment runAlignment = WrapAlignment.start, double runSpacing = 0.0, WrapCrossAlignment crossAxisAlignment = WrapCrossAlignment.start, TextDirection? textDirection, VerticalDirection verticalDirection = VerticalDirection.down, Clip clipBehavior = Clip.none, List<Widget> children = const <Widget>[]})
+
+=== package:flutter/src/widgets/binding.dart  (3 archivos: lib/features/inventory/presentation/recipe_list.dart, lib/features/world/presentation/world_page.dart, lib/main.dart)
+  []
+    1  static void runApp(Widget app)
+  [WidgetsBinding]
+    3  # mixin WidgetsBinding on BindingBase, ServicesBinding, SchedulerBinding, GestureBinding, RendererBinding, SemanticsBinding
+    3  static get WidgetsBinding get instance
+  [WidgetsFlutterBinding]
+    1  # class WidgetsFlutterBinding extends BindingBase with GestureBinding, SchedulerBinding, ServicesBinding, PaintingBinding, SemanticsBinding, RendererBinding, WidgetsBinding
+    1  static WidgetsBinding ensureInitialized()
+
+=== package:flutter/src/widgets/container.dart  (20 archivos)
+  [Container]
+    45  # class Container extends StatelessWidget
+    45  Container({Key? key, AlignmentGeometry? alignment, EdgeInsetsGeometry? padding, Color? color, bool isAntiAlias = true, Decoration? decoration, Decoration? foregroundDecoration, double? width, double? height, BoxConstraints? constraints, EdgeInsetsGeometry? margin, Matrix4? transform, AlignmentGeometry? transformAlignment, Widget? child, Clip clipBehavior = Clip.none})
+  [DecoratedBox]
+    8  # class DecoratedBox extends SingleChildRenderObjectWidget
+    8  DecoratedBox({Key? key, required Decoration decoration, DecorationPosition position = DecorationPosition.background, Widget? child})
+
+=== package:flutter/src/widgets/drag_target.dart  (2 archivos: lib/features/inventory/presentation/inventory_ui.dart, lib/features/menu/presentation/character_view.dart)
+  [DragTarget]
+    2  # class DragTarget<T extends Object> extends StatefulWidget
+    2  DragTarget<T>({Key? key, required Widget Function(BuildContext, List<T?>, List<dynamic>) builder, bool Function(T?)? onWillAccept, bool Function(DragTargetDetails<T>)? onWillAcceptWithDetails, void Function(T)? onAccept, void Function(DragTargetDetails<T>)? onAcceptWithDetails, void Function(T?)? onLeave, void Function(DragTargetDetails<T>)? onMove, HitTestBehavior hitTestBehavior = HitTestBehavior.translucent})
+  [DragTargetDetails]
+    3  get T get data
+  [Draggable]
+    2  # class Draggable<T extends Object> extends StatefulWidget
+    2  Draggable<T>({Key? key, required Widget child, required Widget feedback, T? data, Axis? axis, Widget? childWhenDragging, Offset feedbackOffset = Offset.zero, Offset Function(Draggable<Object>, BuildContext, Offset) dragAnchorStrategy = childDragAnchorStrategy, Axis? affinity, int? maxSimultaneousDrags, void Function()? onDragStarted, void Function(DragUpdateDetails)? onDragUpdate, void Function(Velocity, Offset)? onDraggableCanceled, void Function(DraggableDetails)? onDragEnd, void Function()? onDragCompleted, bool ignoringFeedbackSemantics = true, bool ignoringFeedbackPointer = true, bool rootOverlay = false, HitTestBehavior hitTestBehavior = HitTestBehavior.deferToChild, bool Function(int)? allowedButtonsFilter})
+  [DraggableDetails]
+    1  get bool get wasAccepted
+
+=== package:flutter/src/widgets/editable_text.dart  (8 archivos)
+  [EditableText]
+    2  # class EditableText extends StatefulWidget
+  [TextEditingController]
+    15  # class TextEditingController extends ValueNotifier<TextEditingValue>
+    9  TextEditingController({String? text})
+    17  get String get text
+    4  set set text(String newText)
+    5  void clear()
+
+=== package:flutter/src/widgets/focus_manager.dart  (6 archivos)
+  [FocusManager]
+    1  # class FocusManager with DiagnosticableTreeMixin, ChangeNotifier
+    1  get FocusNode? get primaryFocus
+    1  static get FocusManager get instance
+  [FocusNode]
+    13  # class FocusNode with DiagnosticableTreeMixin, ChangeNotifier
+    3  FocusNode({String? debugLabel, KeyEventResult Function(FocusNode, RawKeyEvent)? onKey, KeyEventResult Function(FocusNode, KeyEvent)? onKeyEvent, bool skipTraversal = false, bool canRequestFocus = true, bool descendantsAreFocusable = true, bool descendantsAreTraversable = true})
+    1  get BuildContext? get context
+    1  get bool get hasFocus
+    3  void dispose()
+    4  void requestFocus([FocusNode? node])
+    3  void unfocus({UnfocusDisposition disposition = UnfocusDisposition.scope})
+  [KeyEventResult]
+    80  # enum KeyEventResult
+    69  static get KeyEventResult get handled
+    8  static get KeyEventResult get ignored
+
+=== package:flutter/src/widgets/focus_scope.dart  (3 archivos: lib/features/inventory/presentation/recipe_list.dart, lib/features/voxels/presentation/voxel_lab_page.dart, lib/features/world/presentation/world_page.dart)
+  [ExcludeFocus]
+    1  # class ExcludeFocus extends StatelessWidget
+    1  ExcludeFocus({Key? key, bool excluding = true, required Widget child})
+  [Focus]
+    3  # class Focus extends StatefulWidget
+    3  Focus({Key? key, required Widget child, FocusNode? focusNode, FocusNode? parentNode, bool autofocus = false, void Function(bool)? onFocusChange, KeyEventResult Function(FocusNode, KeyEvent)? onKeyEvent, KeyEventResult Function(FocusNode, RawKeyEvent)? onKey, bool? canRequestFocus, bool? skipTraversal, bool? descendantsAreFocusable, bool? descendantsAreTraversable, bool includeSemantics = true, String? debugLabel})
+
+=== package:flutter/src/widgets/framework.dart  (45 archivos)
+  []
+    1  typedef IndexedWidgetBuilder = Widget Function(BuildContext, int)
+  [BuildContext]
+    144  # abstract class BuildContext
+    1  RenderObject? findRenderObject()
+    1  T? findAncestorWidgetOfExactType<T extends Widget>()
+    1  get Size? get size
+    1  get Widget get widget
+    1  get bool get mounted
+  [GlobalKey]
+    4  # abstract class GlobalKey<T extends State<StatefulWidget>> extends Key
+    2  GlobalKey<T>({String? debugLabel})
+    2  get BuildContext? get currentContext
+  [State]
+    48  # abstract class State<T extends StatefulWidget> with Diagnosticable
+    6  get BuildContext get context
+    101  get T get widget
+    19  get bool get mounted
+    11  void dispose()
+    11  void initState()
+    77  void setState(void Function() fn)
+  [StatefulWidget]
+    24  # abstract class StatefulWidget extends Widget
+  [StatelessWidget]
+    104  # abstract class StatelessWidget extends Widget
+  [Widget]
+    215  # abstract class Widget extends DiagnosticableTree
+
+=== package:flutter/src/widgets/gesture_detector.dart  (10 archivos)
+  [GestureDetector]
+    25  # class GestureDetector extends StatelessWidget
+    25  GestureDetector({Key? key, Widget? child, void Function(TapDownDetails)? onTapDown, void Function(TapUpDetails)? onTapUp, void Function()? onTap, void Function(TapMoveDetails)? onTapMove, void Function()? onTapCancel, void Function()? onSecondaryTap, void Function(TapDownDetails)? onSecondaryTapDown, void Function(TapUpDetails)? onSecondaryTapUp, void Function()? onSecondaryTapCancel, void Function(TapDownDetails)? onTertiaryTapDown, void Function(TapUpDetails)? onTertiaryTapUp, void Function()? onTertiaryTapCancel, void Function(TapDownDetails)? onDoubleTapDown, void Function()? onDoubleTap, void Function()? onDoubleTapCancel, void Function(LongPressDownDetails)? onLongPressDown, void Function()? onLongPressCancel, void Function()? onLongPress, void Function(LongPressStartDetails)? onLongPressStart, void Function(LongPressMoveUpdateDetails)? onLongPressMoveUpdate, void Function()? onLongPressUp, void Function(LongPressEndDetails)? onLongPressEnd, void Function(LongPressDownDetails)? onSecondaryLongPressDown, void Function()? onSecondaryLongPressCancel, void Function()? onSecondaryLongPress, void Function(LongPressStartDetails)? onSecondaryLongPressStart, void Function(LongPressMoveUpdateDetails)? onSecondaryLongPressMoveUpdate, void Function()? onSecondaryLongPressUp, void Function(LongPressEndDetails)? onSecondaryLongPressEnd, void Function(LongPressDownDetails)? onTertiaryLongPressDown, void Function()? onTertiaryLongPressCancel, void Function()? onTertiaryLongPress, void Function(LongPressStartDetails)? onTertiaryLongPressStart, void Function(LongPressMoveUpdateDetails)? onTertiaryLongPressMoveUpdate, void Function()? onTertiaryLongPressUp, void Function(LongPressEndDetails)? onTertiaryLongPressEnd, void Function(DragDownDetails)? onVerticalDragDown, void Function(DragStartDetails)? onVerticalDragStart, void Function(DragUpdateDetails)? onVerticalDragUpdate, void Function(DragEndDetails)? onVerticalDragEnd, void Function()? onVerticalDragCancel, void Function(DragDownDetails)? onHorizontalDragDown, void Function(DragStartDetails)? onHorizontalDragStart, void Function(DragUpdateDetails)? onHorizontalDragUpdate, void Function(DragEndDetails)? onHorizontalDragEnd, void Function()? onHorizontalDragCancel, void Function(ForcePressDetails)? onForcePressStart, void Function(ForcePressDetails)? onForcePressPeak, void Function(ForcePressDetails)? onForcePressUpdate, void Function(ForcePressDetails)? onForcePressEnd, void Function(DragDownDetails)? onPanDown, void Function(DragStartDetails)? onPanStart, void Function(DragUpdateDetails)? onPanUpdate, void Function(DragEndDetails)? onPanEnd, void Function()? onPanCancel, void Function(ScaleStartDetails)? onScaleStart, void Function(ScaleUpdateDetails)? onScaleUpdate, void Function(ScaleEndDetails)? onScaleEnd, HitTestBehavior? behavior, bool excludeFromSemantics = false, DragStartBehavior dragStartBehavior = DragStartBehavior.start, bool trackpadScrollCausesScale = false, Offset trackpadScrollToScaleFactor = kDefaultTrackpadScrollToScaleFactor, Set<PointerDeviceKind>? supportedDevices})
+
+=== package:flutter/src/widgets/icon.dart  (8 archivos)
+  [Icon]
+    12  # class Icon extends StatelessWidget
+    12  Icon(IconData? icon, {Key? key, double? size, double? fill, double? weight, double? grade, double? opticalSize, Color? color, List<Shadow>? shadows, String? semanticLabel, TextDirection? textDirection, bool? applyTextScaling, BlendMode? blendMode, FontWeight? fontWeight})
+
+=== package:flutter/src/widgets/icon_theme_data.dart  (1 archivos: lib/core/ui/ui_components.dart)
+  [IconThemeData]
+    1  # class IconThemeData with Diagnosticable
+    1  IconThemeData({double? size, double? fill, double? weight, double? grade, double? opticalSize, Color? color, double? opacity, List<Shadow>? shadows, bool? applyTextScaling})
+
+=== package:flutter/src/widgets/implicit_animations.dart  (12 archivos)
+  [AnimatedAlign]
+    1  # class AnimatedAlign extends ImplicitlyAnimatedWidget
+    1  AnimatedAlign({Key? key, required AlignmentGeometry alignment, Widget? child, double? heightFactor, double? widthFactor, Curve curve = Curves.linear, required Duration duration, void Function()? onEnd})
+  [AnimatedContainer]
+    9  # class AnimatedContainer extends ImplicitlyAnimatedWidget
+    9  AnimatedContainer({Key? key, AlignmentGeometry? alignment, EdgeInsetsGeometry? padding, Color? color, Decoration? decoration, Decoration? foregroundDecoration, double? width, double? height, BoxConstraints? constraints, EdgeInsetsGeometry? margin, Matrix4? transform, AlignmentGeometry? transformAlignment, Widget? child, Clip clipBehavior = Clip.none, Curve curve = Curves.linear, required Duration duration, void Function()? onEnd})
+  [AnimatedOpacity]
+    9  # class AnimatedOpacity extends ImplicitlyAnimatedWidget
+    9  AnimatedOpacity({Key? key, Widget? child, required double opacity, Curve curve = Curves.linear, required Duration duration, void Function()? onEnd, bool alwaysIncludeSemantics = false})
+  [AnimatedScale]
+    1  # class AnimatedScale extends ImplicitlyAnimatedWidget
+    1  AnimatedScale({Key? key, Widget? child, required double scale, Alignment alignment = Alignment.center, FilterQuality? filterQuality, Curve curve = Curves.linear, required Duration duration, void Function()? onEnd})
+
+=== package:flutter/src/widgets/layout_builder.dart  (3 archivos: lib/features/creatures/presentation/creature_menu_view.dart, lib/features/map/presentation/map_views.dart, lib/features/world/presentation/world_page.dart)
+  [LayoutBuilder]
+    3  # class LayoutBuilder extends ConstrainedLayoutBuilder<BoxConstraints>
+    3  LayoutBuilder({Key? key, required Widget Function(BuildContext, BoxConstraints) builder})
+
+=== package:flutter/src/widgets/media_query.dart  (3 archivos: lib/core/ui/hud_icon_image.dart, lib/core/ui/ui_tokens.dart, lib/features/combat/presentation/combat_hud.dart)
+  [MediaQuery]
+    3  # class MediaQuery extends InheritedModel<_MediaQueryAspect>
+    1  static Size sizeOf(BuildContext context)
+    2  static double? maybeDevicePixelRatioOf(BuildContext context)
+
+=== package:flutter/src/widgets/navigator.dart  (3 archivos: lib/features/update/presentation/update_corner.dart, lib/features/voxels/presentation/voxel_lab_page.dart, lib/features/world/presentation/world_page.dart)
+  [Navigator]
+    4  # class Navigator extends StatefulWidget
+    4  static NavigatorState of(BuildContext context, {bool rootNavigator = false})
+  [NavigatorState]
+    1  Future<T?> push<T extends Object?>(Route<T> route)
+    1  bool canPop()
+    2  void pop<T extends Object?>([T? result])
+
+=== package:flutter/src/widgets/notification_listener.dart  (1 archivos: lib/features/inventory/presentation/recipe_list.dart)
+  [NotificationListener]
+    2  # class NotificationListener<T extends Notification> extends ProxyWidget
+    2  NotificationListener<T>({Key? key, required Widget child, bool Function(T)? onNotification})
+
+=== package:flutter/src/widgets/scroll_configuration.dart  (1 archivos: lib/features/inventory/presentation/recipe_list.dart)
+  [ScrollBehavior]
+    1  ScrollBehavior copyWith({bool? scrollbars, bool? overscroll, Set<PointerDeviceKind>? dragDevices, MultitouchDragStrategy? multitouchDragStrategy, Set<LogicalKeyboardKey>? pointerAxisModifiers, ScrollPhysics? physics, TargetPlatform? platform, ScrollViewKeyboardDismissBehavior? keyboardDismissBehavior})
+  [ScrollConfiguration]
+    2  # class ScrollConfiguration extends InheritedWidget
+    1  ScrollConfiguration({Key? key, required ScrollBehavior behavior, required Widget child})
+    1  static ScrollBehavior of(BuildContext context)
+
+=== package:flutter/src/widgets/scroll_controller.dart  (1 archivos: lib/features/inventory/presentation/recipe_list.dart)
+  [ScrollController]
+    2  # class ScrollController extends ChangeNotifier
+    1  ScrollController({double initialScrollOffset = 0.0, bool keepScrollOffset = true, String? debugLabel, void Function(ScrollPosition)? onAttach, void Function(ScrollPosition)? onDetach})
+    1  void dispose()
+
+=== package:flutter/src/widgets/scroll_metrics.dart  (1 archivos: lib/features/inventory/presentation/recipe_list.dart)
+  [ScrollMetrics]
+    1  # mixin ScrollMetrics on Object
+    1  get double get maxScrollExtent
+    1  get double get minScrollExtent
+    2  get double get pixels
+
+=== package:flutter/src/widgets/scroll_notification.dart  (1 archivos: lib/features/inventory/presentation/recipe_list.dart)
+  [ScrollNotification]
+    1  # abstract class ScrollNotification extends LayoutChangedNotification with ViewportNotificationMixin
+    1  get ScrollMetrics get metrics
+
+=== package:flutter/src/widgets/scroll_position.dart  (1 archivos: lib/features/inventory/presentation/recipe_list.dart)
+  [ScrollMetricsNotification]
+    1  # class ScrollMetricsNotification extends Notification with ViewportNotificationMixin
+    1  get ScrollMetrics get metrics
+
+=== package:flutter/src/widgets/scroll_view.dart  (5 archivos)
+  [GridView]
+    1  # class GridView extends BoxScrollView
+    2  GridView.builder({Key? key, Axis scrollDirection = Axis.vertical, bool reverse = false, ScrollController? controller, bool? primary, ScrollPhysics? physics, bool shrinkWrap = false, EdgeInsetsGeometry? padding, required SliverGridDelegate gridDelegate, required Widget? Function(BuildContext, int) itemBuilder, int? Function(Key)? findChildIndexCallback, int? itemCount, bool addAutomaticKeepAlives = true, bool addRepaintBoundaries = true, bool addSemanticIndexes = true, double? cacheExtent, ScrollCacheExtent? scrollCacheExtent, int? semanticChildCount, DragStartBehavior dragStartBehavior = DragStartBehavior.start, ScrollViewKeyboardDismissBehavior? keyboardDismissBehavior, String? restorationId, Clip clipBehavior = Clip.hardEdge, HitTestBehavior hitTestBehavior = HitTestBehavior.opaque})
+  [ListView]
+    6  # class ListView extends BoxScrollView
+    5  ListView({Key? key, Axis scrollDirection = Axis.vertical, bool reverse = false, ScrollController? controller, bool? primary, ScrollPhysics? physics, bool shrinkWrap = false, EdgeInsetsGeometry? padding, double? itemExtent, double? Function(int, SliverLayoutDimensions)? itemExtentBuilder, Widget? prototypeItem, bool addAutomaticKeepAlives = true, bool addRepaintBoundaries = true, bool addSemanticIndexes = true, double? cacheExtent, ScrollCacheExtent? scrollCacheExtent, List<Widget> children = const <Widget>[], int? semanticChildCount, DragStartBehavior dragStartBehavior = DragStartBehavior.start, ScrollViewKeyboardDismissBehavior? keyboardDismissBehavior, String? restorationId, Clip clipBehavior = Clip.hardEdge, HitTestBehavior hitTestBehavior = HitTestBehavior.opaque})
+    2  ListView.builder({Key? key, Axis scrollDirection = Axis.vertical, bool reverse = false, ScrollController? controller, bool? primary, ScrollPhysics? physics, bool shrinkWrap = false, EdgeInsetsGeometry? padding, double? itemExtent, double? Function(int, SliverLayoutDimensions)? itemExtentBuilder, Widget? prototypeItem, required Widget? Function(BuildContext, int) itemBuilder, int? Function(Key)? findChildIndexCallback, int? itemCount, bool addAutomaticKeepAlives = true, bool addRepaintBoundaries = true, bool addSemanticIndexes = true, double? cacheExtent, ScrollCacheExtent? scrollCacheExtent, int? semanticChildCount, DragStartBehavior dragStartBehavior = DragStartBehavior.start, ScrollViewKeyboardDismissBehavior? keyboardDismissBehavior, String? restorationId, Clip clipBehavior = Clip.hardEdge, HitTestBehavior hitTestBehavior = HitTestBehavior.opaque})
+
+=== package:flutter/src/widgets/scrollbar.dart  (1 archivos: lib/features/inventory/presentation/recipe_list.dart)
+  [RawScrollbar]
+    1  # class RawScrollbar extends StatefulWidget
+    1  RawScrollbar({Key? key, required Widget child, ScrollController? controller, bool? thumbVisibility, OutlinedBorder? shape, Radius? radius, double? thickness, Color? thumbColor, double minThumbLength = _kMinThumbExtent, double? minOverscrollLength, bool? trackVisibility, Radius? trackRadius, Color? trackColor, Color? trackBorderColor, Duration fadeDuration = _kScrollbarFadeDuration, Duration timeToFade = _kScrollbarTimeToFade, Duration pressDuration = Duration.zero, bool Function(ScrollNotification) notificationPredicate = defaultScrollNotificationPredicate, bool? interactive, ScrollbarOrientation? scrollbarOrientation, double mainAxisMargin = 0.0, double crossAxisMargin = 0.0, EdgeInsetsGeometry? padding, WidgetStateProperty<MouseCursor?>? mouseCursor})
+
+=== package:flutter/src/widgets/single_child_scroll_view.dart  (9 archivos)
+  [SingleChildScrollView]
+    11  # class SingleChildScrollView extends StatelessWidget
+    11  SingleChildScrollView({Key? key, Axis scrollDirection = Axis.vertical, bool reverse = false, EdgeInsetsGeometry? padding, bool? primary, ScrollPhysics? physics, ScrollController? controller, Widget? child, DragStartBehavior dragStartBehavior = DragStartBehavior.start, Clip clipBehavior = Clip.hardEdge, HitTestBehavior hitTestBehavior = HitTestBehavior.opaque, String? restorationId, ScrollViewKeyboardDismissBehavior? keyboardDismissBehavior})
+
+=== package:flutter/src/widgets/spacer.dart  (3 archivos: lib/features/building/presentation/build_catalog.dart, lib/features/devtools/presentation/dev_tools_panel.dart, lib/features/stations/presentation/station_panel.dart)
+  [Spacer]
+    3  # class Spacer extends StatelessWidget
+    3  Spacer({Key? key, int flex = 1})
+
+=== package:flutter/src/widgets/text.dart  (32 archivos)
+  [DefaultTextStyle]
+    1  # class DefaultTextStyle extends InheritedTheme
+    1  DefaultTextStyle({Key? key, required TextStyle style, TextAlign? textAlign, bool softWrap = true, TextOverflow overflow = TextOverflow.clip, int? maxLines, TextWidthBasis textWidthBasis = TextWidthBasis.parent, TextHeightBehavior? textHeightBehavior, required Widget child})
+  [Text]
+    312  # class Text extends StatelessWidget
+    309  Text(String data, {Key? key, TextStyle? style, StrutStyle? strutStyle, TextAlign? textAlign, TextDirection? textDirection, Locale? locale, bool? softWrap, TextOverflow? overflow, double? textScaleFactor, TextScaler? textScaler, int? maxLines, String? semanticsLabel, String? semanticsIdentifier, TextWidthBasis? textWidthBasis, TextHeightBehavior? textHeightBehavior, Hyphens? hyphens, Color? selectionColor})
+    6  Text.rich(InlineSpan textSpan, {Key? key, TextStyle? style, StrutStyle? strutStyle, TextAlign? textAlign, TextDirection? textDirection, Locale? locale, bool? softWrap, TextOverflow? overflow, double? textScaleFactor, TextScaler? textScaler, int? maxLines, String? semanticsLabel, String? semanticsIdentifier, TextWidthBasis? textWidthBasis, TextHeightBehavior? textHeightBehavior, Hyphens? hyphens, Color? selectionColor})
+
+=== package:flutter/src/widgets/ticker_provider.dart  (5 archivos)
+  [SingleTickerProviderStateMixin]
+    6  # mixin SingleTickerProviderStateMixin<T extends StatefulWidget> on State<T> implements TickerProvider
+    3  Ticker createTicker(void Function(Duration) onTick)
+    6  void dispose()
+
+=== package:flutter/src/widgets/transitions.dart  (12 archivos)
+  [AnimatedBuilder]
+    7  # class AnimatedBuilder extends ListenableBuilder
+    7  AnimatedBuilder({Key? key, required Listenable animation, required Widget Function(BuildContext, Widget?) builder, Widget? child})
+  [FadeTransition]
+    1  # class FadeTransition extends SingleChildRenderObjectWidget
+    1  FadeTransition({Key? key, required Animation<double> opacity, bool alwaysIncludeSemantics = false, Widget? child})
+  [ListenableBuilder]
+    16  # class ListenableBuilder extends AnimatedWidget
+    16  ListenableBuilder({Key? key, required Listenable listenable, required Widget Function(BuildContext, Widget?) builder, Widget? child})
+
+=== package:flutter/src/widgets/tween_animation_builder.dart  (2 archivos: lib/core/ui/ui_components.dart, lib/features/combat/presentation/combat_hud.dart)
+  [TweenAnimationBuilder]
+    2  # class TweenAnimationBuilder<T extends Object?> extends ImplicitlyAnimatedWidget
+    2  TweenAnimationBuilder<T>({Key? key, required Tween<T> tween, required Duration duration, Curve curve = Curves.linear, required Widget Function(BuildContext, T, Widget?) builder, void Function()? onEnd, Widget? child})
+
+=== package:flutter/src/widgets/value_listenable_builder.dart  (27 archivos)
+  [ValueListenableBuilder]
+    60  # class ValueListenableBuilder<T> extends StatefulWidget
+    60  ValueListenableBuilder<T>({Key? key, required ValueListenable<T> valueListenable, required Widget Function(BuildContext, T, Widget?) builder, Widget? child})
+
+=== package:flutter/src/widgets/view.dart  (2 archivos: lib/features/trailer/presentation/trailer_capture.dart, lib/features/world/presentation/world_page.dart)
+  [View]
+    3  # class View extends StatefulWidget
+    3  static FlutterView of(BuildContext context)
+
+=== package:flutter/src/widgets/widget_state.dart  (1 archivos: lib/core/ui/ui_components.dart)
+  [WidgetState]
+    2  # enum WidgetState with WidgetStatesConstraint
+    2  static get WidgetState get selected
+  [WidgetStateProperty]
+    2  # abstract class WidgetStateProperty<T>
+    2  static WidgetStateProperty<T> resolveWith<T>(T Function(Set<WidgetState>) callback)
+
+=== package:flutter_scene/src/ambient_occlusion.dart  (2 archivos: lib/features/voxels/presentation/voxel_lab_page.dart, lib/features/world/presentation/world_game.dart)
+  [AmbientOcclusionMethod]
+    2  # enum AmbientOcclusionMethod
+    2  static get AmbientOcclusionMethod get groundTruth
+
+=== package:flutter_scene/src/camera.dart  (5 archivos)
+  [Camera]
+    1  Frustum getFrustum(Size dimensions)
+    2  get Vector3 get position
+  [PerspectiveProjection]
+    4  # class PerspectiveProjection extends CameraProjection
+    3  PerspectiveProjection({double fovRadiansY = 45 * degrees2Radians, double near = 0.1, double far = 1000.0})
+    5  get double get fovRadiansY
+    1  set set fovRadiansY(double value)
+    1  set set near(double value)
+
+=== package:flutter_scene/src/camera_controllers/orbit_camera_controller.dart  (1 archivos: lib/features/world/presentation/world_game.dart)
+  [OrbitCameraController]
+    2  # class OrbitCameraController extends CameraController
+    1  OrbitCameraController({Vector3? target, double distance = 6.0, double azimuth = 0.0, double polar = 0.3, double minDistance = 0.1, double maxDistance = double.infinity, double minPolar = -_polarLimit, double maxPolar = _polarLimit, double rotateSpeed = math.pi, double dollySpeed = 0.15, double panSpeed = 1.0, double scrollSensitivity = 1 / 120, double smoothing = 0.12})
+
+=== package:flutter_scene/src/components/camera_component.dart  (3 archivos: lib/features/flight/presentation/follow_camera.dart, lib/features/voxels/presentation/voxel_lab_page.dart, lib/features/world/presentation/world_game.dart)
+  [CameraComponent]
+    6  # class CameraComponent extends Component
+    3  CameraComponent({CameraProjection? projection, bool activateOnMount = false})
+    3  void makeActive()
+
+=== package:flutter_scene/src/components/component.dart  (3 archivos: lib/features/planet/presentation/landmark_renderer.dart, lib/features/planet/presentation/ocean_renderer.dart, lib/features/vegetation/presentation/grass_ring_component.dart)
+  [Component]
+    9  get Node get node
+    3  get bool get enabled
+    3  set set enabled(bool value)
+
+=== package:flutter_scene/src/components/instanced_mesh_component.dart  (30 archivos)
+  [InstancedMeshComponent]
+    33  # class InstancedMeshComponent extends Component
+    25  InstancedMeshComponent(InstancedMesh instancedMesh)
+    5  get InstancedMesh get instancedMesh
+    1  static get Map<String, int>? get uploads
+    1  static set set uploads(Map<String, int>? value)
+
+=== package:flutter_scene/src/components/planar_reflector_component.dart  (2 archivos: lib/features/planet/presentation/landmark_renderer.dart, lib/features/planet/presentation/ocean_renderer.dart)
+  [PlanarReflectorComponent]
+    4  # class PlanarReflectorComponent extends Component
+    2  PlanarReflectorComponent({double resolutionScale = 0.5, int layerMask = kRenderLayerAll, int reflectionGroupId = -1, double clipBias = 1e-3, Vector3? localNormal})
+
+=== package:flutter_scene/src/components/point_light_component.dart  (1 archivos: lib/features/camp/presentation/camp_view.dart)
+  [PointLightComponent]
+    1  # class PointLightComponent extends Component
+    1  PointLightComponent(PointLight light)
+
+=== package:flutter_scene/src/environment_settings.dart  (2 archivos: lib/features/voxels/presentation/voxel_lab_page.dart, lib/features/world/presentation/world_game.dart)
+  [EnvironmentSettings]
+    2  # class EnvironmentSettings
+    2  EnvironmentSettings({EnvironmentMap? environment, Matrix3? environmentTransform, Skybox? skybox, SkyEnvironment? skyEnvironment, SunLight? sunLight, ToneMappingMode toneMapping = ToneMappingMode.pbrNeutral, double agxWhite = 16.29, double agxContrast = 1.25, double environmentIntensity = 1.0, double exposure = 1.0, bool colorGradingEnabled = false, double brightness = 1.0, double contrast = 1.0, double saturation = 1.0, double temperature = 0.0, double tint = 0.0, Vector3? lift, Vector3? gamma, Vector3? gain, ColorLut? colorGradingLut, double colorGradingLutBlend = 1.0, bool bloomEnabled = false, double bloomThreshold = 1.0, double bloomIntensity = 0.15, double bloomScatter = 0.7, bool lensFlareEnabled = false, double lensFlareIntensity = 1.0, int lensFlareGhostCount = 4, double lensFlareGhostSpacing = 0.3, double lensFlareHaloRadius = 0.35, double lensFlareHaloIntensity = 1.0, double lensFlareChromaticAberration = 0.005, bool vignetteEnabled = false, double vignetteIntensity = 0.5, double vignetteRadius = 0.75, double vignetteSmoothness = 0.5, bool chromaticAberrationEnabled = false, double chromaticAberrationIntensity = 0.2, bool filmGrainEnabled = false, double filmGrainIntensity = 0.3, bool ambientOcclusionEnabled = false, AmbientOcclusionMethod ambientOcclusionMethod = AmbientOcclusionMethod.obscurance, double ambientOcclusionRadius = 0.33, double ambientOcclusionIntensity = 1.0, double ambientOcclusionBias = 0.07, double ambientOcclusionPower = 1.5, double ambientOcclusionDetail = 0.5, double ambientOcclusionHorizonAngle = 0.06, double ambientOcclusionDirectLightAffect = 0.0, double ambientOcclusionMultiBounce = 0.0, int ambientOcclusionSampleCount = 16, int ambientOcclusionSliceCount = 3, int ambientOcclusionStepsPerSlice = 3, bool ambientOcclusionVisibilityBitmask = false, double ambientOcclusionThickness = 0.5, double ambientOcclusionThicknessHeuristic = 0.004, bool ambientOcclusionBentNormals = false, double ambientOcclusionIndirectLight = 0.0, bool ambientOcclusionHalfResolution = true, bool ambientOcclusionDepthMipChain = false, SpecularAmbientOcclusionMode ambientOcclusionSpecularMode = SpecularAmbientOcclusionMode.none, bool screenSpaceReflectionsEnabled = false, double screenSpaceReflectionsIntensity = 1.0, double screenSpaceReflectionsMaxDistance = 24.4, double screenSpaceReflectionsThickness = 0.46, double screenSpaceReflectionsStride = 9.0, int screenSpaceReflectionsMaxSteps = 90, double screenSpaceReflectionsBlur = 0.3, double screenSpaceReflectionsDistanceFadeStart = 0.0, double screenSpaceReflectionsResolutionScale = 1.0, bool globalIlluminationEnabled = false, IrradianceVolumeMode globalIlluminationVolumeMode = IrradianceVolumeMode.followCamera, Vector3? globalIlluminationResolution, Vector3? globalIlluminationExtents, double globalIlluminationIntensity = 1.0, double globalIlluminationHysteresis = 0.95, double globalIlluminationShadowBias = 0.3, double globalIlluminationVisibility = 0.7, double globalIlluminationVisibilityBias = 0.08, int globalIlluminationProbeUpdateBudget = 0, IrradianceInjectionResolution globalIlluminationInjectionResolution = IrradianceInjectionResolution.eighth, double globalIlluminationFireflyClamp = 8.0, double globalIlluminationEmissiveBoost = 1.0, bool globalIlluminationUpdateWhenIdleOnly = false, bool globalIlluminationBakeOnly = false, bool fogEnabled = false, FogMode fogMode = FogMode.exponential, Vector3? fogColor, double fogSkyColorInfluence = 0.0, double fogDensity = 0.02, double fogStart = 0.0, double fogEnd = 200.0, double fogMaxOpacity = 1.0, double fogCutoffDistance = 0.0, double fogHeight = 0.0, double fogHeightFalloff = 0.0, double fogSunInScatter = 0.0, double fogSunInScatterExponent = 8.0, bool godRaysEnabled = false, double godRaysIntensity = 1.0, double godRaysDensity = 0.5, double godRaysAnisotropy = 0.7, int godRaysStepCount = 24, double godRaysMaxDistance = 200.0, double godRaysJitter = 1.0, Vector3? godRaysColor, bool depthOfFieldEnabled = false, double depthOfFieldFocusDistance = 10.0, double depthOfFieldFStop = 2.8, double depthOfFieldFocalLength = 0.0, double depthOfFieldSensorHeight = 0.024, double depthOfFieldBlurScale = 1.0, double depthOfFieldMaxForegroundBlur = 24.0, double depthOfFieldMaxBackgroundBlur = 32.0, int depthOfFieldBladeCount = 0, double depthOfFieldBladeRotation = 0.0, double depthOfFieldBladeCurvature = 0.0, DepthOfFieldQuality depthOfFieldQuality = DepthOfFieldQuality.medium, bool autoExposureEnabled = false, double autoExposureStrength = 0.55, double autoExposureCompensation = 0.0, double autoExposureMinEv = -4.0, double autoExposureMaxEv = 4.0, double autoExposureSpeedUp = 3.0, double autoExposureSpeedDown = 1.0, double temporalAntiAliasingMinimumCurrentWeight = 0.15, double temporalAntiAliasingVarianceGamma = 1.2, double temporalAntiAliasingSharpness = 0.15, int temporalAntiAliasingJitterSequenceLength = 11, double temporalAntiAliasingJitterScale = 0.46, bool temporalAntiAliasingObjectMotion = false, bool temporalAntiAliasingSkinnedMotion = false, double smaaThreshold = 0.1, int smaaMaxSearchSteps = 16, int smaaMaxDiagonalSearchSteps = 8, double smaaCornerRounding = 25.0})
+
+=== package:flutter_scene/src/fmat/material_registry.dart  (24 archivos)
+  []
+    33  static Future<PreprocessedMaterial> loadFmatMaterial(String sourcePath, {String? package, String? bundleName, AssetBundle? bundle, PreprocessedMaterial Function({required Shader fragmentShader, required Map<String, Object?> metadata, Map<String, Shader>? vertexShaders})? factory})
+
+=== package:flutter_scene/src/fog.dart  (2 archivos: lib/features/voxels/presentation/voxel_lab_page.dart, lib/features/world/presentation/world_game.dart)
+  [Fog]
+    2  get Vector3 get color
+    1  get double get density
+    1  get double get skyColorInfluence
+    1  get double get start
+    1  get double get sunInScatter
+    1  get double get sunInScatterExponent
+    1  set set density(double value)
+    1  set set skyColorInfluence(double value)
+    1  set set start(double value)
+    1  set set sunInScatter(double value)
+    1  set set sunInScatterExponent(double value)
+  [FogMode]
+    2  # enum FogMode
+    2  static get FogMode get exponential
+
+=== package:flutter_scene/src/generated_assets/generated_asset_lookup.dart  (2 archivos: lib/features/sky/presentation/cloud_pass.dart, lib/features/sky/presentation/sun_shaft_pass.dart)
+  []
+    2  static Future<String> resolveShaderBundleKey(String bundleName, {String? package, AssetBundle? bundle})
+
+=== package:flutter_scene/src/geometry/geometry.dart  (18 archivos)
+  [Geometry]
+    13  # abstract class Geometry
+    2  get Aabb3? get localBounds
+    1  get bool get sourceWindingFlipped
+    4  void setCustomAttribute(String name, Float32List data, {required int components})
+    1  void setDepthOnlyVertex(Shader? shader, {VertexBufferDescriptor? positionStream})
+    5  void setIndices(BufferView indices, IndexType indexType)
+    3  void setLocalBounds(Aabb3? aabb, Sphere? sphere)
+    1  void setVertexLayout(VertexLayoutDescriptor? layout, {bool bindsModelTransform = true})
+    3  void setVertices(BufferView vertices, int vertexCount)
+    4  void uploadVertexData(TypedData vertices, int vertexCount, TypedData? indices, {IndexType indexType = gpu.IndexType.int16})
+  [SkinnedGeometry]
+    8  # class SkinnedGeometry extends Geometry
+    5  SkinnedGeometry()
+  [UnskinnedGeometry]
+    1  # class UnskinnedGeometry extends Geometry
+
+=== package:flutter_scene/src/geometry/mesh_data.dart  (27 archivos)
+  [MeshData]
+    64  # class MeshData
+    62  MeshData.build({required Float32List positions, Float32List? normals, Float32List? texCoords, Float32List? texCoords1, Float32List? colors, Float32List? tangents, List<int>? indices, PrimitiveType primitiveType = gpu.PrimitiveType.triangle, Map<String, MeshAttributeData> customAttributes = const {}})
+    1  get Float32List get positions
+    1  get Float32List? get colors
+    1  get Float32List? get normals
+    1  get Float32List? get texCoords
+    1  get List<int>? get indices
+    1  get int get vertexCount
+
+=== package:flutter_scene/src/geometry/mesh_geometry.dart  (54 archivos)
+  [MeshGeometry]
+    122  # class MeshGeometry extends UnskinnedGeometry
+    82  MeshGeometry.fromArrays({required Float32List positions, Float32List? normals, Float32List? texCoords, Float32List? texCoords1, Float32List? colors, Float32List? tangents, List<int>? indices, PrimitiveType primitiveType = gpu.PrimitiveType.triangle, Aabb3? bounds, GeometryStorage storage = GeometryStorage.fixed, GeometryBufferArena? bufferArena, bool retainCpuData = true})
+    62  MeshGeometry.fromMeshData(MeshData data, {GeometryStorage storage = GeometryStorage.fixed, GeometryBufferArena? bufferArena, bool retainCpuData = true})
+
+=== package:flutter_scene/src/geometry/primitives.dart  (14 archivos)
+  []
+    1  static ({Float32List? colors, List<int> indices, Float32List? normals, Float32List positions, Float32List? texCoords}) buildCapsuleArrays({required double radius, required double height, required int radialSegments, required int capRings})
+    1  static ({Float32List? colors, List<int> indices, Float32List? normals, Float32List positions, Float32List? texCoords}) buildCuboidArrays(Vector3 extents, {bool debugColors = false})
+    1  static ({Float32List? colors, List<int> indices, Float32List? normals, Float32List positions, Float32List? texCoords}) buildSphereArrays({required double radius, required int segments, required int rings})
+    1  static ({Float32List? colors, List<int> indices, Float32List? normals, Float32List positions, Float32List? texCoords}) buildTorusArrays({required double radius, required double tubeRadius, required int radialSegments, required int tubularSegments})
+    3  typedef PrimitiveArrays = ({Float32List? colors, List<int> indices, Float32List? normals, Float32List positions, Float32List? texCoords})
+  [CapsuleGeometry]
+    3  # class CapsuleGeometry extends MeshGeometry
+    3  CapsuleGeometry({double radius = 0.5, double height = 1.0, int radialSegments = 32, int capRings = 8})
+  [CuboidGeometry]
+    10  # class CuboidGeometry extends MeshGeometry
+    10  CuboidGeometry(Vector3 extents, {bool debugColors = false})
+  [CylinderGeometry]
+    8  # class CylinderGeometry extends MeshGeometry
+    8  CylinderGeometry({double bottomRadius = 0.5, double topRadius = 0.5, double height = 1.0, int radialSegments = 32, int heightSegments = 1, bool bottomCap = true, bool topCap = true})
+  [SphereGeometry]
+    21  # class SphereGeometry extends MeshGeometry
+    21  SphereGeometry({double radius = 0.5, int segments = 32, int rings = 16})
+  [TorusGeometry]
+    4  # class TorusGeometry extends MeshGeometry
+    4  TorusGeometry({double radius = 0.5, double tubeRadius = 0.2, int radialSegments = 32, int tubularSegments = 16})
+
+=== package:flutter_scene/src/geometry/vertex_layout.dart  (3 archivos: lib/core/gpu/pooled_geometry.dart, lib/features/planet/presentation/far_terrain_group.dart, lib/features/planet/presentation/planet_renderer.dart)
+  [VertexAttributeDescriptor]
+    8  # class VertexAttributeDescriptor
+    8  VertexAttributeDescriptor({required String name, required VertexFormat format, int offsetInBytes = 0})
+  [VertexBufferDescriptor]
+    7  # class VertexBufferDescriptor
+    3  VertexBufferDescriptor({required int strideInBytes, required List<VertexAttributeDescriptor> attributes, VertexStepMode stepMode = gpu.VertexStepMode.vertex})
+    1  get List<VertexAttributeDescriptor> get attributes
+  [VertexLayoutDescriptor]
+    1  # class VertexLayoutDescriptor
+    1  VertexLayoutDescriptor({required List<VertexBufferDescriptor> buffers})
+
+=== package:flutter_scene/src/god_rays.dart  (1 archivos: lib/features/world/presentation/world_game.dart)
+  [GodRaysSettings]
+    2  get Vector3 get color
+    1  get double get intensity
+    1  set set intensity(double value)
+
+=== package:flutter_scene/src/gpu/render_pass_compat.dart  (2 archivos: lib/features/sky/presentation/cloud_pass.dart, lib/features/sky/presentation/sun_shaft_pass.dart)
+  []
+    3  static void bindVertexBufferCompat(RenderPass pass, BufferView bufferView, int vertexCount, {int slot = 0})
+    3  static void drawCompat(RenderPass pass, int vertexCount, {int instanceCount = 1})
+
+=== package:flutter_scene/src/gpu/stub/formats.dart  (12 archivos)
+  [IndexType]
+    24  # enum IndexType
+    7  static get IndexType get int16
+    11  static get IndexType get int32
+  [MinMagFilter]
+    8  # enum MinMagFilter
+    2  static get MinMagFilter get linear
+    6  static get MinMagFilter get nearest
+  [PixelFormat]
+    3  # enum PixelFormat
+    2  static get PixelFormat get r16g16b16a16Float
+    1  static get PixelFormat get r32g32b32a32Float
+  [SamplerAddressMode]
+    10  # enum SamplerAddressMode
+    10  static get SamplerAddressMode get clampToEdge
+  [StorageMode]
+    7  # enum StorageMode
+    2  static get StorageMode get devicePrivate
+    5  static get StorageMode get hostVisible
+
+=== package:flutter_scene/src/gpu/stub/shader_library.dart  (2 archivos: lib/features/sky/presentation/cloud_pass.dart, lib/features/sky/presentation/sun_shaft_pass.dart)
+  []
+    2  static Future<ShaderLibrary?> loadShaderLibraryAsync(String assetName)
+
+=== package:flutter_scene/src/gpu/stub/shim_stubs.dart  (7 archivos)
+  []
+    12  static get GpuContext get gpuContext
+  [BufferView]
+    18  # class BufferView
+    10  BufferView(DeviceBuffer buffer, {required int offsetInBytes, required int lengthInBytes})
+    1  get DeviceBuffer get buffer
+  [ColorAttachment]
+    4  # base class ColorAttachment
+    4  ColorAttachment({LoadAction loadAction = LoadAction.clear, StoreAction storeAction = StoreAction.store, Object? clearValue, required Texture texture, int mipLevel = 0, int slice = 0, Texture? resolveTexture})
+  [CommandBuffer]
+    4  RenderPass createRenderPass(RenderTarget renderTarget)
+  [DeviceBuffer]
+    4  # base class DeviceBuffer
+    7  bool overwrite(ByteData sourceBytes, {int destinationOffsetInBytes = 0})
+    5  void flush({int offsetInBytes = 0, int lengthInBytes = -1})
+  [GpuContext]
+    3  CommandBuffer createCommandBuffer()
+    4  DeviceBuffer createDeviceBuffer(StorageMode storageMode, int sizeInBytes)
+    2  DeviceBuffer createDeviceBufferWithCopy(ByteData data)
+    3  Texture createTexture(StorageMode storageMode, int width, int height, {PixelFormat format = PixelFormat.r8g8b8a8UNormInt, int sampleCount = 1, TextureType? textureType, bool enableRenderTargetUsage = true, bool enableShaderReadUsage = true, bool enableShaderWriteUsage = false, int mipLevelCount = 1})
+  [RenderPass]
+    3  void bindPipeline(RenderPipeline pipeline)
+    3  void bindTexture(UniformSlot slot, Texture texture, {SamplerOptions? sampler})
+    6  void bindUniform(UniformSlot slot, BufferView bufferView)
+    4  void setColorBlendEnable(bool enable, {int colorAttachmentIndex = 0})
+  [RenderTarget]
+    4  # base class RenderTarget
+    8  RenderTarget.singleColor(ColorAttachment colorAttachment, {DepthStencilAttachment? depthStencilAttachment})
+  [SamplerOptions]
+    6  # base class SamplerOptions
+    3  SamplerOptions({MinMagFilter minFilter = MinMagFilter.nearest, MinMagFilter magFilter = MinMagFilter.nearest, MipFilter mipFilter = MipFilter.nearest, SamplerAddressMode widthAddressMode = SamplerAddressMode.clampToEdge, SamplerAddressMode heightAddressMode = SamplerAddressMode.clampToEdge, int maxAnisotropy = 1})
+  [Shader]
+    6  # base class Shader
+    9  UniformSlot getUniformSlot(String uniformName)
+  [Texture]
+    11  # base class Texture
+    2  get int get height
+    2  get int get width
+    2  void overwrite(ByteData sourceBytes, {int mipLevel = 0, int slice = 0})
+  [UniformSlot]
+    3  # base class UniformSlot
+  [VertexFormat]
+    8  # enum VertexFormat
+    1  static get VertexFormat get float32x2
+    2  static get VertexFormat get float32x3
+    5  static get VertexFormat get float32x4
+  [VertexStepMode]
+    1  # enum VertexStepMode
+    1  static get VertexStepMode get instance
+
+=== package:flutter_scene/src/instanced_mesh.dart  (29 archivos)
+  [InstanceRange]
+    6  # class InstanceRange
+    2  InstanceRange(Vector3 eye, {double min = 0, double max = double.infinity})
+    3  static set set enabled(bool value)
+  [InstancedMesh]
+    67  # class InstancedMesh implements MeshDrawSource
+    36  InstancedMesh({required Geometry geometry, required Material material, bool cullInstances = false, bool sortTransparentInstances = true})
+    1  get Aabb3? get aggregateBounds
+    2  get Geometry get geometry
+    1  get List<Matrix4> get instances
+    1  get Material get material
+    10  get int get instanceCount
+    2  get int get revision
+    46  int addInstance(Matrix4 transform, {Vector4? color})
+    2  set set range(InstanceRange? value)
+    16  void clearInstances()
+    6  void removeInstanceAt(int index)
+    4  void setInstanceAttributes(int index, Float32List packed)
+    29  void setInstanceColor(int index, Vector4 color)
+    62  void setInstanceTransform(int index, Matrix4 transform)
+    12  void updateInstanceTransforms(void Function(List<Matrix4>) update, {bool recomputeWinding = true})
+
+=== package:flutter_scene/src/light.dart  (62 archivos)
+  [DirectionalLight]
+    3  # class DirectionalLight
+    2  DirectionalLight({Vector3? direction, Vector3? color, double intensity = 3.0, int priority = 0, bool castsShadow = false, bool cacheStaticShadows = true, double shadowFadeRange = 2.0, double shadowSoftness = 0.08, int shadowCascadeCount = 4, double shadowMaxDistance = 150.0, double shadowCascadeSplitLambda = 0.6, double? firstCascadeFarBound, double cascadeOverlap = 0.0, int shadowMapResolution = 1024, double shadowDepthBias = 0.02, double shadowNormalBias = 0.02, double shadowAmbientStrength = 0.0, DirectionalShadowFilter shadowFilter = DirectionalShadowFilter.rotatedPoisson, ShadowCasterFaces shadowCasterFaces = ShadowCasterFaces.front, bool contactShadows = false, double contactShadowDistance = 0.3, double angularRadius = 0.005, int channelMask = 0xFF, int shadowCasterChannelMask = 0xFF})
+    1  get bool get castsShadow
+    4  set set castsShadow(bool value)
+    2  set set color(Vector3 value)
+    2  set set direction(Vector3 value)
+    2  set set intensity(double value)
+  [DirectionalShadowFilter]
+    1  # enum DirectionalShadowFilter
+    1  static get DirectionalShadowFilter get bilinearPcf
+  [PointLight]
+    2  # class PointLight
+    1  PointLight({Vector3? color, double intensity = 1.0, double range = 0.0, double falloffExponent = 2.0, double radius = 0.0, bool castsShadow = false, int shadowMapResolution = 512, double shadowNear = 0.1, double shadowDepthBias = 0.0, double shadowNormalBias = 0.1, double shadowSoftness = 1.0, ShadowCasterFaces shadowCasterFaces = ShadowCasterFaces.front, int channelMask = 0xFF, int shadowCasterChannelMask = 0xFF})
+    1  set set color(Vector3 value)
+    1  set set intensity(double value)
+    1  set set range(double value)
+  [ShadowCastingMode]
+    134  # enum ShadowCastingMode
+    118  static get ShadowCastingMode get off
+    14  static get ShadowCastingMode get on
+    2  static get ShadowCastingMode get shadowsOnly
+
+=== package:flutter_scene/src/material/instance_attributes.dart  (1 archivos: lib/features/vegetation/presentation/grass_ring_component.dart)
+  [InstanceAttributeSchema]
+    1  get int get floatCount
+
+=== package:flutter_scene/src/material/material.dart  (17 archivos)
+  [Material]
+    32  # abstract class Material
+    1  get InstanceAttributeSchema? get instanceAttributes
+    1  get bool get drawsNothing
+    1  set set doubleSided(bool value)
+
+=== package:flutter_scene/src/material/material_parameters.dart  (32 archivos)
+  [MaterialParameters]
+    12  bool hasParameter(String name)
+    1  double getFloat(String name)
+    2  void copyStateFrom(MaterialParameters other)
+    80  void setFloat(String name, double value)
+    4  void setTexture(String name, Texture texture, {SamplerOptions? sampler})
+    8  void setVec2(String name, Vector2 value)
+    67  void setVec3(String name, Vector3 value)
+    55  void setVec4(String name, Vector4 value)
+
+=== package:flutter_scene/src/material/physically_based_material.dart  (42 archivos)
+  [AlphaMode]
+    49  # enum AlphaMode
+    48  static get AlphaMode get blend
+    1  static get AlphaMode get opaque
+  [PhysicallyBasedMaterial]
+    81  # class PhysicallyBasedMaterial extends Material
+    57  PhysicallyBasedMaterial({TextureSource? baseColorTexture, TextureSource? metallicRoughnessTexture, TextureSource? normalTexture, TextureSource? emissiveTexture, TextureSource? occlusionTexture, EnvironmentMap? environment})
+    1  get AlphaMode get alphaMode
+    3  get Vector4 get baseColorFactor
+    2  set set alphaMode(AlphaMode value)
+    59  set set baseColorFactor(Vector4 value)
+    37  set set emissiveFactor(Vector4 value)
+    1  set set emissiveTexture(TextureSource? value)
+    12  set set metallicFactor(double value)
+    57  set set roughnessFactor(double value)
+    32  set set vertexColorWeight(double value)
+
+=== package:flutter_scene/src/material/preprocessed_material.dart  (37 archivos)
+  [PreprocessedMaterial]
+    72  # class PreprocessedMaterial extends Material implements HotReloadableFmat
+    97  get MaterialParameters get parameters
+
+=== package:flutter_scene/src/material/unlit_material.dart  (21 archivos)
+  [UnlitMaterial]
+    77  # class UnlitMaterial extends Material
+    56  UnlitMaterial({TextureSource? colorTexture})
+    11  get Vector4 get baseColorFactor
+    46  set set alphaMode(AlphaMode value)
+    58  set set baseColorFactor(Vector4 value)
+    7  set set vertexColorWeight(double value)
+
+=== package:flutter_scene/src/mesh.dart  (50 archivos)
+  [Mesh]
+    131  # base class Mesh
+    124  Mesh(Geometry geometry, Material material)
+    2  Mesh.primitives({required List<MeshPrimitive> primitives})
+    2  get Aabb3? get localBounds
+    16  get List<MeshPrimitive> get primitives
+  [MeshPrimitive]
+    1  # base class MeshPrimitive implements MeshDrawSource
+    1  MeshPrimitive(Geometry _geometry, Material _material)
+    5  get Geometry get geometry
+    7  get Material get material
+    2  set set material(Material value)
+    1  set set visible(bool value)
+
+=== package:flutter_scene/src/node.dart  (99 archivos)
+  [Node]
+    578  # base class Node implements SceneGraph
+    1  Iterable<T> getComponents<T>()
+    246  Node({String name = '', Matrix4? localTransform, Mesh? mesh})
+    5  T? getComponent<T>()
+    3  bool isVisibleTo(Camera camera, Size dimensions)
+    2  get Aabb3? get combinedWorldBounds
+    1  get DebugView? get effectiveDebugView
+    35  get List<Node> get children
+    73  get Matrix4 get globalTransform
+    8  get Matrix4 get localTransform
+    21  get Mesh? get mesh
+    44  get Node? get parent
+    17  get Quaternion get rotation
+    2  get RenderScene? get internalRenderScene
+    2  get ShadowCastingMode get shadowCastingMode
+    1  get Skin? get skin
+    29  get String get name
+    10  get Vector3 get position
+    1  get bool get frustumCulled
+    68  get bool get visible
+    1  get double get renderOrder
+    2  get int get layers
+    1  get int get lightChannelMask
+    1  get int get worldTransformVersion
+    89  set set layers(int value)
+    33  set set localTransform(Matrix4 value)
+    15  set set mesh(Mesh? value)
+    112  set set position(Vector3 value)
+    115  set set rotation(Quaternion value)
+    68  set set scale(Vector3 value)
+    119  set set shadowCastingMode(ShadowCastingMode value)
+    2  set set shadowStatic(bool value)
+    6  set set skin(Skin? value)
+    204  set set visible(bool value)
+    1  static get int get debugPrePassVisits
+    1  static get int get debugViewOverrideCount
+    1  static set set debugFullPrePass(bool value)
+    227  void add(Node child)
+    2  void addAll(Iterable<Node> children)
+    33  void addComponent(Component component)
+    2  void lookAtFrom(Vector3 eye, Vector3 target, {Vector3? up})
+    2  void mutateLocalTransform(void Function(Matrix4) edit)
+    91  void remove(Node child)
+
+=== package:flutter_scene/src/noise/fast_noise_lite.dart  (8 archivos)
+  [DomainWarpType]
+    2  # enum DomainWarpType
+    2  static get DomainWarpType get openSimplex2
+  [FastNoiseLite]
+    49  # class FastNoiseLite
+    21  FastNoiseLite({int seed = 1337})
+    11  double getNoise2(double x, double y)
+    35  double getNoise3(double x, double y, double z)
+    2  set set domainWarpAmp(double value)
+    2  set set domainWarpType(DomainWarpType value)
+    7  set set fractalType(FractalType value)
+    21  set set frequency(double value)
+    16  set set noiseType(NoiseType value)
+    6  set set octaves(int value)
+    2  void domainWarp3Into(double x, double y, double z, Float64List out)
+  [FractalType]
+    8  # enum FractalType
+    4  static get FractalType get fbm
+    2  static get FractalType get none
+    2  static get FractalType get ridged
+  [NoiseType]
+    16  # enum NoiseType
+    16  static get NoiseType get openSimplex2
+
+=== package:flutter_scene/src/post_process/post_process.dart  (1 archivos: lib/features/world/presentation/world_game.dart)
+  [BloomSettings]
+    2  get LensFlareSettings get lensFlare
+    1  get double get intensity
+    1  set set intensity(double value)
+  [ColorGradingSettings]
+    1  get Vector3 get gain
+    1  get double get temperature
+    1  set set temperature(double value)
+  [LensFlareSettings]
+    1  get double get intensity
+    1  set set intensity(double value)
+  [PostProcessSettings]
+    4  get BloomSettings get bloom
+    3  get ColorGradingSettings get colorGrading
+    2  get VignetteSettings get vignette
+  [VignetteSettings]
+    1  get double get intensity
+    1  set set intensity(double value)
+
+=== package:flutter_scene/src/render/bvh.dart  (1 archivos: lib/features/vegetation/presentation/grass_ring_component.dart)
+  []
+    1  static double aabbDepthLowerBound(double minX, double minY, double minZ, double maxX, double maxY, double maxZ, double ex, double ey, double ez, double fx, double fy, double fz, double cosHalfAngle)
+
+=== package:flutter_scene/src/render/custom_render_pass.dart  (3 archivos: lib/features/sky/presentation/cloud_pass.dart, lib/features/sky/presentation/cloud_renderer.dart, lib/features/sky/presentation/sun_shaft_pass.dart)
+  [CustomRenderPass]
+    2  # abstract class CustomRenderPass
+    4  set set enabled(bool value)
+  [RenderInput]
+    4  # enum RenderInput
+    2  static get RenderInput get depth
+  [RenderPassContext]
+    5  # class RenderPassContext
+    2  get ByteData get cameraInfo
+    4  get Size get dimensions
+    2  get Texture? get sceneDepthLinear
+    2  void applyShader(Shader fragmentShader, {Map<String, Texture> textures = const {}, Map<String, SamplerOptions> samplers = const {}, Map<String, ByteData> uniforms = const {}, bool frameInfo = false})
+  [RenderStage]
+    4  # enum RenderStage
+    2  static get RenderStage get afterScene
+
+=== package:flutter_scene/src/render/depth_prepass.dart  (3 archivos: lib/features/villages/presentation/pueblo_photo.dart, lib/features/world/presentation/branch_cost.dart, lib/features/world/presentation/world_game.dart)
+  [SceneDepthReuse]
+    7  # abstract final class SceneDepthReuse
+    3  static get bool get enabled
+    4  static set set enabled(bool value)
+
+=== package:flutter_scene/src/render/draw_census.dart  (2 archivos: lib/features/world/presentation/perf_probe.dart, lib/main.dart)
+  [DrawCensus]
+    3  # abstract final class DrawCensus
+    1  static String take()
+    1  static get bool get on
+    1  static set set on(bool value)
+
+=== package:flutter_scene/src/render/draw_recorder.dart  (1 archivos: lib/features/world/presentation/perf_probe.dart)
+  [DrawPhase]
+    3  # enum DrawPhase
+    1  static get DrawPhase get opaque
+    1  static get DrawPhase get shadow
+    1  static get DrawPhase get translucent
+
+=== package:flutter_scene/src/render/frame_transients.dart  (3 archivos: lib/features/sky/presentation/cloud_pass.dart, lib/features/sky/presentation/sun_shaft_pass.dart, lib/features/vegetation/presentation/grass_ring_component.dart)
+  []
+    2  static get FrameTransients get instanceTransients
+    6  static get FrameTransients get uniformTransients
+    3  static get GpuSubmissionTracker get rendererSubmissions
+  [FrameTransients]
+    2  BufferView emplaceTyped(TypedData data)
+  [GpuSubmissionTracker]
+    3  void submit(CommandBuffer commandBuffer)
+  [TransientWriter]
+    6  BufferView emplace(ByteData bytes)
+
+=== package:flutter_scene/src/render/occlusion.dart  (4 archivos)
+  [Occlusion]
+    8  # abstract class Occlusion
+    1  bool hides(double x0, double y0, double z0, double x1, double y1, double z1)
+    1  static Occlusion? forEye(Vector3 eye, {required bool primaryView})
+    1  static get Occlusion? get active
+    2  static set set active(Occlusion? value)
+    3  static set set enabled(bool value)
+
+=== package:flutter_scene/src/render/render_graph_capture.dart  (1 archivos: lib/features/world/presentation/perf_probe.dart)
+  [CapturedDraw]
+    2  get DrawPhase get phase
+    2  get String? get nodePath
+    2  get int get instanceCount
+    2  get int get vertexCount
+  [CapturedPass]
+    1  get List<CapturedDraw> get draws
+    1  get String get name
+    1  get int get cpuMicros
+  [RenderGraphCaptureRequest]
+    1  # class RenderGraphCaptureRequest
+    1  RenderGraphCaptureRequest({bool captureImages = true, int? thumbnailMaxDim = 256, bool fullResolution = false, Set<String>? onlyKeys})
+  [RenderGraphCaptureResult]
+    1  get List<CapturedPass> get passes
+
+=== package:flutter_scene/src/render/render_layers.dart  (3 archivos: lib/features/planet/presentation/landmark_renderer.dart, lib/features/planet/presentation/ocean_renderer.dart, lib/features/scenery/presentation/instance_layer.dart)
+  []
+    2  static get int get kRenderLayerAll
+    1  static get int get kRenderLayerDefault
+
+=== package:flutter_scene/src/render/render_scene.dart  (1 archivos: lib/features/vegetation/presentation/grass_ring_component.dart)
+  [CullViews]
+    1  # class CullViews
+    1  static get int get frame
+  [InstanceCut]
+    1  # class InstanceCut
+    1  get List<int> get indices
+    1  get int get version
+    1  set set ccw(BufferView? value)
+    1  set set ccwCount(int value)
+    1  set set cw(BufferView? value)
+    1  set set cwCount(int value)
+    1  set set recordFloats(int value)
+    2  set set uploaded(int value)
+    1  set set uploadedFrame(int value)
+    1  set set version(int value)
+  [RenderItem]
+    1  # class RenderItem implements DrawOwner
+    1  bool refreshWorldBounds()
+    1  get List<int>? get visibleInstanceIndices
+    2  get Material get material
+    1  get bool get visible
+    1  get int get instanceAttributeFloats
+    1  set set cullInstances(bool value)
+    2  set set currentCut(InstanceCut? value)
+    1  set set debugView(DebugView? value)
+    1  set set frustumCulled(bool value)
+    1  set set instanceAttributeData(Float32List? value)
+    1  set set instanceAttributeFloats(int value)
+    1  set set instanceBounds(Aabb3? value)
+    1  set set instanceColors(List<Vector4>? value)
+    1  set set instanceTransforms(List<Matrix4>? value)
+    1  set set instanceWorldData(Float32List? value)
+    1  set set instanceWorldWindingFlipped(Uint8List? value)
+    1  set set layers(int value)
+    1  set set lightChannelMask(int value)
+    1  set set renderOrder(double value)
+    1  set set shadowCastingMode(ShadowCastingMode value)
+    1  set set sourceNode(Object? value)
+    2  set set visible(bool value)
+    2  set set visibleInstanceIndices(List<int>? value)
+  [RenderScene]
+    1  void add(RenderItem item)
+    1  void remove(RenderItem item)
+
+=== package:flutter_scene/src/render/render_stats.dart  (2 archivos: lib/features/digging/presentation/cave_v2_photo_run.dart, lib/features/world/presentation/world_game.dart)
+  [RenderCounters]
+    1  get int get culled
+    5  get int get draws
+    1  get int get instances
+    1  get int get pipelineBinds
+    3  get int get pipelineBuilds
+    1  get int get submitted
+  [RenderFrameStats]
+    3  get List<RenderViewStats> get views
+    10  get RenderCounters get counters
+    4  get int get cpuMicros
+    1  get int get pipelineCacheSize
+  [RenderPassStats]
+    2  get RenderCounters get counters
+    5  get String get name
+    3  get int get cpuMicros
+  [RenderStats]
+    10  get RenderFrameStats? get latest
+  [RenderViewStats]
+    3  get List<RenderPassStats> get passes
+
+=== package:flutter_scene/src/render/shadow_receiver_culling.dart  (1 archivos: lib/main.dart)
+  []
+    1  static set set debugDisableShadowReceiverCulling(bool value)
+
+=== package:flutter_scene/src/render_view.dart  (1 archivos: lib/features/world/presentation/world_game.dart)
+  [RenderView]
+    3  # class RenderView
+    3  RenderView({required Camera camera, RenderTexture? target, Rect? viewport, int layerMask = kRenderLayerAll, int order = 0, AntiAliasingMode? antiAliasingMode, double? renderScale, FilterQuality? filterQuality, List<Plane> cullingPlanes = const [], Frustum? cullingFrustum, ExternalRenderTarget? externalTarget})
+
+=== package:flutter_scene/src/scene.dart  (53 archivos)
+  [AntiAliasingMode]
+    4  # enum AntiAliasingMode
+    2  static get AntiAliasingMode get auto
+    2  static get AntiAliasingMode get fxaa
+  [Scene]
+    47  # base class Scene implements SceneGraph
+    1  Future<RenderGraphCaptureResult> captureRenderGraph({int viewIndex = 0, RenderGraphCaptureRequest request = const RenderGraphCaptureRequest(), Duration timeout = const Duration(seconds: 5)})
+    3  Future<void> warmUp(List<RenderView> views, {bool includeOffscreen = false, Duration? sliceBudget, bool allShadingTiers = false, List<Node> extraNodes = const []})
+    2  Scene()
+    2  bool removeRenderPass(CustomRenderPass pass)
+    1  get AntiAliasingMode get effectiveAntiAliasingMode
+    5  get Camera? get camera
+    1  get DirectionalLight? get directionalLight
+    1  get Fog get fog
+    1  get GodRaysSettings get godRays
+    2  get Matrix3 get environmentTransform
+    9  get Node get root
+    1  get PostProcessSettings get postProcess
+    10  get RenderStats get renderStats
+    2  get SkyEnvironment? get skyEnvironment
+    2  get Skybox? get skybox
+    2  get double get environmentIntensity
+    2  get double get exposure
+    1  get int get pacedFrameCount
+    2  set set antiAliasingMode(AntiAliasingMode value)
+    2  set set directionalLight(DirectionalLight? value)
+    1  set set environmentIntensity(double value)
+    2  set set environmentSettings(EnvironmentSettings value)
+    1  set set environmentTransform(Matrix3 value)
+    1  set set exposure(double value)
+    1  set set maxGpuFramesInFlight(int value)
+    1  set set onFrameView(void Function(Frustum)? value)
+    2  set set skyEnvironment(SkyEnvironment? value)
+    2  set set skybox(Skybox? value)
+    1  static Future<void> initializeStaticResources()
+    1  static set set alternateFarWork(bool value)
+    1  static set set debugAllowRenderGraphCapture(bool value)
+    1  static set set debugOnPrePassMiss(void Function(String, String)? value)
+    1  static set set deviceBudget(int vertices)
+    1  static set set shareCuts(bool on)
+    78  void add(Node child)
+    2  void addRenderPass(CustomRenderPass pass)
+    54  void remove(Node child)
+
+=== package:flutter_scene/src/scene_encoder.dart  (2 archivos: lib/features/sky/presentation/cloud_pass.dart, lib/features/sky/presentation/sun_shaft_pass.dart)
+  []
+    3  static RenderPipeline resolvePipeline(Shader vertexShader, Shader fragmentShader, {VertexLayoutDescriptor? vertexLayout, String Function()? debugContext})
+
+=== package:flutter_scene/src/shaders.dart  (3 archivos: lib/core/gpu/pooled_geometry.dart, lib/features/sky/presentation/cloud_pass.dart, lib/features/sky/presentation/sun_shaft_pass.dart)
+  []
+    4  static get ShaderLibrary get baseShaderLibrary
+
+=== package:flutter_scene/src/skin.dart  (6 archivos)
+  [Skin]
+    8  # base class Skin
+    4  Skin()
+    6  get List<Matrix4> get inverseBindMatrices
+    5  get List<Node?> get joints
+
+=== package:flutter_scene/src/sky_environment.dart  (2 archivos: lib/features/voxels/presentation/voxel_lab_page.dart, lib/features/world/presentation/sky_rig.dart)
+  [SkyEnvironment]
+    2  # class SkyEnvironment
+    2  SkyEnvironment(ShaderSkySource source, {SkyEnvironmentRefresh refresh = SkyEnvironmentRefresh.manual, Duration interval = const Duration(seconds: 1), int faceResolution = 128, int equirectWidth = 512})
+  [SkyEnvironmentRefresh]
+    1  # enum SkyEnvironmentRefresh
+    1  static get SkyEnvironmentRefresh get interval
+
+=== package:flutter_scene/src/sky_sources.dart  (2 archivos: lib/features/voxels/presentation/voxel_lab_page.dart, lib/features/world/presentation/sky_rig.dart)
+  [GradientSkySource]
+    3  # class GradientSkySource extends ShaderSkySource implements SunSky
+    2  GradientSkySource({Vector3? zenithColor, Vector3? horizonColor, Vector3? groundColor, Vector3? sunDirection, Vector3? sunColor, double sunSharpness = 400.0})
+    1  set set groundColor(Vector3 value)
+    1  set set horizonColor(Vector3 value)
+    1  set set sunColor(Vector3 value)
+    1  set set sunDirection(Vector3 value)
+    1  set set zenithColor(Vector3 value)
+
+=== package:flutter_scene/src/skybox.dart  (2 archivos: lib/features/voxels/presentation/voxel_lab_page.dart, lib/features/world/presentation/sky_rig.dart)
+  [Skybox]
+    2  # class Skybox
+    2  Skybox(SkySource source, {double intensity = 1.0})
+
+=== package:flutter_scene/src/texture/data_texture.dart  (1 archivos: lib/features/weather/presentation/shelter_uniforms.dart)
+  [DataTextureFormat]
+    1  # enum DataTextureFormat
+    1  static get DataTextureFormat get r8
+
+=== package:flutter_scene/src/texture/mipmap.dart  (3 archivos: lib/features/flight/presentation/traveler_model.dart, lib/features/scenery/presentation/impostor_layer.dart, lib/features/scenery/presentation/scenery_renderer.dart)
+  [TextureContent]
+    5  # enum TextureContent
+    5  static get TextureContent get data
+
+=== package:flutter_scene/src/texture/texture2d.dart  (4 archivos)
+  [Texture2D]
+    8  # class Texture2D implements TextureSource
+    4  get SamplerOptions get sampledSampler
+    5  get Texture get gpuTexture
+    1  static Texture2D fromData(TypedData data, int width, int height, {DataTextureFormat format = DataTextureFormat.rgba8, TextureSampling? sampling})
+    5  static Texture2D fromPixels(Uint8List pixels, int width, int height, {TextureContent content = TextureContent.color, TextureSampling sampling = const TextureSampling()})
+  [TextureSampling]
+    4  # class TextureSampling
+    4  TextureSampling({bool mipmaps = true, int? maxMipmapLevels, MinMagFilter minFilter = gpu.MinMagFilter.linear, MinMagFilter magFilter = gpu.MinMagFilter.linear, MipFilter mipFilter = gpu.MipFilter.linear, int maxAnisotropy = defaultMaxAnisotropy, SamplerAddressMode addressMode = gpu.SamplerAddressMode.repeat})
+
+=== package:flutter_scene/src/tone_mapping.dart  (2 archivos: lib/features/voxels/presentation/voxel_lab_page.dart, lib/features/world/presentation/world_game.dart)
+  [ToneMappingMode]
+    2  # enum ToneMappingMode
+    2  static get ToneMappingMode get aces
+
+=== package:flutter_scene/src/widgets/camera_controls.dart  (1 archivos: lib/features/world/presentation/world_page.dart)
+  [CameraControls]
+    1  # class CameraControls extends StatefulWidget
+    1  CameraControls({Key? key, required CameraController controller, bool enabled = true, bool autofocus = true, required Widget child})
+
+=== package:flutter_scene/src/widgets/scene_view.dart  (2 archivos: lib/features/voxels/presentation/voxel_lab_page.dart, lib/features/world/presentation/world_page.dart)
+  [SceneView]
+    2  # class SceneView extends StatefulWidget
+    2  SceneView(Scene scene, {Key? key, Camera? camera, Camera Function(Duration)? cameraBuilder, List<RenderView> Function(Duration)? viewsBuilder, bool autoTick = true, double? pixelRatio, void Function(Duration, double)? onTick, Clock? clock, double? maxFrameRate, ResourceGroup? loading, Widget Function(BuildContext, double)? loadingBuilder, Widget Function(BuildContext, Object, void Function())? errorBuilder, Duration revealMinDuration = Duration.zero, bool warmUp = false, bool warmUpAllShadingTiers = false, List<Node> warmUpExtraNodes = const [], bool debugWidgetInput = false, List<Widget> children = const []})
+
+=== package:flutter_webrtc/src/native/factory_impl.dart  (1 archivos: lib/features/coop/data/webrtc_transport.dart)
+  []
+    2  static Future<RTCPeerConnection> createPeerConnection(Map<String, dynamic> configuration, [Map<String, dynamic> constraints = const {}])
+
+=== package:gamepads/src/api/gamepad_axis.dart  (1 archivos: lib/features/flight/presentation/gamepad_input.dart)
+  [GamepadAxis]
+    8  # enum GamepadAxis
+    1  static get GamepadAxis get leftStickX
+    1  static get GamepadAxis get leftStickY
+    1  static get GamepadAxis get rightStickX
+    1  static get GamepadAxis get rightStickY
+    2  static get GamepadAxis get rightTrigger
+
+=== package:gamepads/src/api/gamepad_button.dart  (1 archivos: lib/features/flight/presentation/gamepad_input.dart)
+  [GamepadButton]
+    21  # enum GamepadButton
+    2  static get GamepadButton get a
+    2  static get GamepadButton get b
+    1  static get GamepadButton get back
+    1  static get GamepadButton get dpadDown
+    1  static get GamepadButton get dpadLeft
+    1  static get GamepadButton get dpadRight
+    1  static get GamepadButton get dpadUp
+    2  static get GamepadButton get leftBumper
+    1  static get GamepadButton get leftTrigger
+    1  static get GamepadButton get rightBumper
+    2  static get GamepadButton get rightTrigger
+    1  static get GamepadButton get start
+    2  static get GamepadButton get x
+    1  static get GamepadButton get y
+
+=== package:gamepads/src/api/normalized_gamepad_event.dart  (1 archivos: lib/features/flight/presentation/gamepad_input.dart)
+  [NormalizedGamepadEvent]
+    1  # class NormalizedGamepadEvent
+    1  get GamepadAxis? get axis
+    1  get GamepadButton? get button
+    2  get double get value
+
+=== package:gamepads/src/gamepads.dart  (1 archivos: lib/features/flight/presentation/gamepad_input.dart)
+  [Gamepads]
+    3  # class Gamepads
+    1  static Future<List<GamepadController>> list()
+    1  static get Stream<GamepadConnectionEvent> get connectionEvents
+    1  static get Stream<NormalizedGamepadEvent> get normalizedEvents
+
+=== package:gamepads_platform_interface/api/gamepad_connection_event.dart  (1 archivos: lib/features/flight/presentation/gamepad_input.dart)
+  [GamepadConnectionEvent]
+    1  get GamepadConnectionEventType get type
+    1  get String get name
+  [GamepadConnectionEventType]
+    1  # enum GamepadConnectionEventType
+    1  static get GamepadConnectionEventType get connected
+
+=== package:gamepads_platform_interface/api/gamepad_controller.dart  (1 archivos: lib/features/flight/presentation/gamepad_input.dart)
+  [GamepadController]
+    1  get String get name
+
+=== package:listen/src/listen.dart  (99 archivos)
+  [ChangeNotifier]
+    5  # mixin class ChangeNotifier implements Listenable
+    20  void addListener(void Function() listener)
+    32  void dispose()
+    10  void notifyListeners()
+    15  void removeListener(void Function() listener)
+  [Listenable]
+    22  # abstract class Listenable
+    32  Listenable.merge(Iterable<Listenable?> listenables)
+    1  void addListener(void Function() listener)
+    1  void removeListener(void Function() listener)
+  [ValueListenable]
+    25  # abstract class ValueListenable<T> extends Listenable
+    10  get T get value
+  [ValueNotifier]
+    191  # class ValueNotifier<T> extends ChangeNotifier implements ValueListenable<T>
+    87  ValueNotifier<T>(T _value)
+    366  get T get value
+    201  set set value(T newValue)
+
+=== package:material_ui/src/action_chip.dart  (1 archivos: lib/features/world/presentation/world_page.dart)
+  [ActionChip]
+    1  # class ActionChip extends StatelessWidget implements ChipAttributes, TappableChipAttributes, DisabledChipAttributes
+    1  ActionChip({Key? key, Widget? avatar, required Widget label, TextStyle? labelStyle, EdgeInsetsGeometry? labelPadding, void Function()? onPressed, double? pressElevation, String? tooltip, BorderSide? side, OutlinedBorder? shape, Clip clipBehavior = Clip.none, FocusNode? focusNode, bool autofocus = false, WidgetStateProperty<Color?>? color, Color? backgroundColor, Color? disabledColor, EdgeInsetsGeometry? padding, VisualDensity? visualDensity, MaterialTapTargetSize? materialTapTargetSize, double? elevation, Color? shadowColor, Color? surfaceTintColor, IconThemeData? iconTheme, BoxConstraints? avatarBoxConstraints, ChipAnimationStyle? chipAnimationStyle, MouseCursor? mouseCursor})
+
+=== package:material_ui/src/app.dart  (1 archivos: lib/app/app.dart)
+  [MaterialApp]
+    1  # class MaterialApp extends StatefulWidget
+    1  MaterialApp({Key? key, GlobalKey<NavigatorState>? navigatorKey, GlobalKey<ScaffoldMessengerState>? scaffoldMessengerKey, Widget? home, Map<String, Widget Function(BuildContext)> routes = const <String, WidgetBuilder>{}, String? initialRoute, Route<dynamic>? Function(RouteSettings)? onGenerateRoute, List<Route<dynamic>> Function(String)? onGenerateInitialRoutes, Route<dynamic>? Function(RouteSettings)? onUnknownRoute, bool Function(NavigationNotification)? onNavigationNotification, List<NavigatorObserver> navigatorObservers = const <NavigatorObserver>[], Widget Function(BuildContext, Widget?)? builder, String? title = '', String Function(BuildContext)? onGenerateTitle, Color? color, ThemeData? theme, ThemeData? darkTheme, ThemeData? highContrastTheme, ThemeData? highContrastDarkTheme, ThemeMode? themeMode = ThemeMode.system, Duration themeAnimationDuration = kThemeAnimationDuration, Curve themeAnimationCurve = Curves.linear, Locale? locale, Iterable<LocalizationsDelegate<dynamic>>? localizationsDelegates, Locale? Function(List<Locale>?, Iterable<Locale>)? localeListResolutionCallback, Locale? Function(Locale?, Iterable<Locale>)? localeResolutionCallback, Iterable<Locale> supportedLocales = const <Locale>[Locale('en', 'US')], bool debugShowMaterialGrid = false, bool showPerformanceOverlay = false, bool checkerboardRasterCacheImages = false, bool checkerboardOffscreenLayers = false, bool showSemanticsDebugger = false, bool debugShowCheckedModeBanner = true, Map<ShortcutActivator, Intent>? shortcuts, Map<Type, Action<Intent>>? actions, String? restorationScopeId, ScrollBehavior? scrollBehavior, bool useInheritedMediaQuery = false, AnimationStyle? themeAnimationStyle})
+
+=== package:material_ui/src/card.dart  (1 archivos: lib/features/worlds/presentation/worlds_panel.dart)
+  [Card]
+    1  # class Card extends StatelessWidget
+    1  Card({Key? key, Color? color, Color? shadowColor, Color? surfaceTintColor, double? elevation, ShapeBorder? shape, bool borderOnForeground = true, EdgeInsetsGeometry? margin, Clip? clipBehavior, Widget? child, bool semanticContainer = true})
+
+=== package:material_ui/src/choice_chip.dart  (2 archivos: lib/features/devtools/presentation/dev_tools_panel.dart, lib/features/world/presentation/world_page.dart)
+  [ChoiceChip]
+    2  # class ChoiceChip extends StatelessWidget implements ChipAttributes, SelectableChipAttributes, CheckmarkableChipAttributes, DisabledChipAttributes
+    2  ChoiceChip({Key? key, Widget? avatar, required Widget label, TextStyle? labelStyle, EdgeInsetsGeometry? labelPadding, void Function(bool)? onSelected, double? pressElevation, required bool selected, Color? selectedColor, Color? disabledColor, String? tooltip, BorderSide? side, OutlinedBorder? shape, Clip clipBehavior = Clip.none, FocusNode? focusNode, bool autofocus = false, WidgetStateProperty<Color?>? color, Color? backgroundColor, EdgeInsetsGeometry? padding, VisualDensity? visualDensity, MaterialTapTargetSize? materialTapTargetSize, double? elevation, Color? shadowColor, Color? surfaceTintColor, IconThemeData? iconTheme, Color? selectedShadowColor, bool? showCheckmark, Color? checkmarkColor, ShapeBorder avatarBorder = const CircleBorder(), BoxConstraints? avatarBoxConstraints, ChipAnimationStyle? chipAnimationStyle, MouseCursor? mouseCursor})
+
+=== package:material_ui/src/color_scheme.dart  (1 archivos: lib/core/ui/ui_components.dart)
+  [ColorScheme]
+    1  # class ColorScheme with Diagnosticable
+    1  ColorScheme copyWith({Brightness? brightness, Color? primary, Color? onPrimary, Color? primaryContainer, Color? onPrimaryContainer, Color? primaryFixed, Color? primaryFixedDim, Color? onPrimaryFixed, Color? onPrimaryFixedVariant, Color? secondary, Color? onSecondary, Color? secondaryContainer, Color? onSecondaryContainer, Color? secondaryFixed, Color? secondaryFixedDim, Color? onSecondaryFixed, Color? onSecondaryFixedVariant, Color? tertiary, Color? onTertiary, Color? tertiaryContainer, Color? onTertiaryContainer, Color? tertiaryFixed, Color? tertiaryFixedDim, Color? onTertiaryFixed, Color? onTertiaryFixedVariant, Color? error, Color? onError, Color? errorContainer, Color? onErrorContainer, Color? surface, Color? onSurface, Color? surfaceDim, Color? surfaceBright, Color? surfaceContainerLowest, Color? surfaceContainerLow, Color? surfaceContainer, Color? surfaceContainerHigh, Color? surfaceContainerHighest, Color? onSurfaceVariant, Color? outline, Color? outlineVariant, Color? shadow, Color? scrim, Color? inverseSurface, Color? onInverseSurface, Color? inversePrimary, Color? surfaceTint, Color? background, Color? onBackground, Color? surfaceVariant})
+    2  ColorScheme.fromSeed({required Color seedColor, Brightness brightness = Brightness.light, DynamicSchemeVariant dynamicSchemeVariant = DynamicSchemeVariant.tonalSpot, double contrastLevel = 0.0, Color? primary, Color? onPrimary, Color? primaryContainer, Color? onPrimaryContainer, Color? primaryFixed, Color? primaryFixedDim, Color? onPrimaryFixed, Color? onPrimaryFixedVariant, Color? secondary, Color? onSecondary, Color? secondaryContainer, Color? onSecondaryContainer, Color? secondaryFixed, Color? secondaryFixedDim, Color? onSecondaryFixed, Color? onSecondaryFixedVariant, Color? tertiary, Color? onTertiary, Color? tertiaryContainer, Color? onTertiaryContainer, Color? tertiaryFixed, Color? tertiaryFixedDim, Color? onTertiaryFixed, Color? onTertiaryFixedVariant, Color? error, Color? onError, Color? errorContainer, Color? onErrorContainer, Color? outline, Color? outlineVariant, Color? surface, Color? onSurface, Color? surfaceDim, Color? surfaceBright, Color? surfaceContainerLowest, Color? surfaceContainerLow, Color? surfaceContainer, Color? surfaceContainerHigh, Color? surfaceContainerHighest, Color? onSurfaceVariant, Color? inverseSurface, Color? onInverseSurface, Color? inversePrimary, Color? shadow, Color? scrim, Color? surfaceTint, Color? background, Color? onBackground, Color? surfaceVariant})
+
+=== package:material_ui/src/colors.dart  (8 archivos)
+  [Colors]
+    35  # abstract final class Colors
+    5  static get Color get black
+    2  static get Color get black54
+    1  static get Color get black87
+    6  static get Color get transparent
+    13  static get Color get white
+    2  static get Color get white38
+    6  static get Color get white70
+
+=== package:material_ui/src/dialog.dart  (1 archivos: lib/features/update/presentation/update_corner.dart)
+  []
+    1  static Future<T?> showDialog<T>({required BuildContext context, required Widget Function(BuildContext) builder, bool barrierDismissible = true, Color? barrierColor, String? barrierLabel, bool useSafeArea = true, bool useRootNavigator = true, RouteSettings? routeSettings, Offset? anchorPoint, TraversalEdgeBehavior? traversalEdgeBehavior, bool fullscreenDialog = false, bool? requestFocus, AnimationStyle? animationStyle})
+  [Dialog]
+    1  # class Dialog extends StatelessWidget
+    1  Dialog({Key? key, Color? backgroundColor, double? elevation, Color? shadowColor, Color? surfaceTintColor, Duration insetAnimationDuration = const Duration(milliseconds: 100), Curve insetAnimationCurve = Curves.decelerate, EdgeInsets? insetPadding, Clip? clipBehavior, ShapeBorder? shape, AlignmentGeometry? alignment, Widget? child, SemanticsRole semanticsRole = SemanticsRole.dialog, BoxConstraints? constraints})
+
+=== package:material_ui/src/divider.dart  (1 archivos: lib/features/devtools/presentation/dev_tools_panel.dart)
+  [Divider]
+    5  # class Divider extends StatelessWidget
+    5  Divider({Key? key, double? height, double? thickness, double? indent, double? endIndent, Color? color, BorderRadiusGeometry? radius})
+
+=== package:material_ui/src/filled_button.dart  (5 archivos)
+  [FilledButton]
+    8  # class FilledButton extends ButtonStyleButton
+    4  FilledButton({Key? key, required void Function()? onPressed, void Function()? onLongPress, void Function(bool)? onHover, void Function(bool)? onFocusChange, ButtonStyle? style, FocusNode? focusNode, bool autofocus = false, Clip? clipBehavior = Clip.none, WidgetStatesController? statesController, required Widget? child})
+    4  FilledButton.tonal({Key? key, required void Function()? onPressed, void Function()? onLongPress, void Function(bool)? onHover, void Function(bool)? onFocusChange, ButtonStyle? style, FocusNode? focusNode, bool autofocus = false, Clip? clipBehavior = Clip.none, WidgetStatesController? statesController, required Widget? child})
+    2  FilledButton.tonalIcon({Key? key, required void Function()? onPressed, void Function()? onLongPress, void Function(bool)? onHover, void Function(bool)? onFocusChange, ButtonStyle? style, FocusNode? focusNode, bool autofocus = false, Clip? clipBehavior = Clip.none, WidgetStatesController? statesController, Widget? icon, required Widget label, IconAlignment? iconAlignment})
+    1  static ButtonStyle styleFrom({Color? foregroundColor, Color? backgroundColor, Color? disabledForegroundColor, Color? disabledBackgroundColor, Color? shadowColor, Color? surfaceTintColor, Color? iconColor, double? iconSize, IconAlignment? iconAlignment, Color? disabledIconColor, Color? overlayColor, double? elevation, TextStyle? textStyle, EdgeInsetsGeometry? padding, Size? minimumSize, Size? fixedSize, Size? maximumSize, BorderSide? side, OutlinedBorder? shape, MouseCursor? enabledMouseCursor, MouseCursor? disabledMouseCursor, VisualDensity? visualDensity, MaterialTapTargetSize? tapTargetSize, Duration? animationDuration, bool? enableFeedback, AlignmentGeometry? alignment, InteractiveInkFeatureFactory? splashFactory, Widget Function(BuildContext, Set<WidgetState>, Widget?)? backgroundBuilder, Widget Function(BuildContext, Set<WidgetState>, Widget?)? foregroundBuilder})
+
+=== package:material_ui/src/filled_button_theme.dart  (1 archivos: lib/core/ui/ui_components.dart)
+  [FilledButtonThemeData]
+    1  # class FilledButtonThemeData with Diagnosticable
+    1  FilledButtonThemeData({ButtonStyle? style})
+
+=== package:material_ui/src/icon_button.dart  (4 archivos)
+  [IconButton]
+    4  # class IconButton extends StatelessWidget
+    4  IconButton({Key? key, double? iconSize, VisualDensity? visualDensity, EdgeInsetsGeometry? padding, AlignmentGeometry? alignment, double? splashRadius, Color? color, Color? focusColor, Color? hoverColor, Color? highlightColor, Color? splashColor, Color? disabledColor, required void Function()? onPressed, void Function(bool)? onHover, void Function()? onLongPress, MouseCursor? mouseCursor, FocusNode? focusNode, bool autofocus = false, String? tooltip, bool? enableFeedback, BoxConstraints? constraints, ButtonStyle? style, bool? isSelected, Widget? selectedIcon, WidgetStatesController? statesController, required Widget icon})
+
+=== package:material_ui/src/icons.dart  (8 archivos)
+  [Icons]
+    12  # abstract final class Icons
+    1  static get IconData get auto_awesome
+    1  static get IconData get casino_outlined
+    2  static get IconData get close
+    1  static get IconData get copy
+    2  static get IconData get navigation
+    1  static get IconData get public
+    4  static get IconData get search
+
+=== package:material_ui/src/ink_well.dart  (1 archivos: lib/features/devtools/presentation/dev_tools_panel.dart)
+  [InkWell]
+    1  # class InkWell extends InkResponse
+    1  InkWell({Key? key, Widget? child, void Function()? onTap, void Function()? onDoubleTap, void Function()? onLongPress, void Function()? onLongPressUp, void Function(TapDownDetails)? onTapDown, void Function(TapUpDetails)? onTapUp, void Function()? onTapCancel, void Function()? onSecondaryTap, void Function(TapUpDetails)? onSecondaryTapUp, void Function(TapDownDetails)? onSecondaryTapDown, void Function()? onSecondaryTapCancel, void Function(TapUpDetails)? onTertiaryTapUp, void Function(TapDownDetails)? onTertiaryTapDown, void Function()? onTertiaryTapCancel, void Function(bool)? onHighlightChanged, void Function(bool)? onHover, MouseCursor? mouseCursor, Color? focusColor, Color? hoverColor, Color? highlightColor, WidgetStateProperty<Color?>? overlayColor, Color? splashColor, InteractiveInkFeatureFactory? splashFactory, double? radius, BorderRadius? borderRadius, ShapeBorder? customBorder, bool enableFeedback = true, bool excludeFromSemantics = false, FocusNode? focusNode, bool canRequestFocus = true, void Function(bool)? onFocusChange, bool autofocus = false, WidgetStatesController? statesController, Duration? hoverDuration})
+
+=== package:material_ui/src/input_border.dart  (1 archivos: lib/core/ui/ui_components.dart)
+  [OutlineInputBorder]
+    3  # class OutlineInputBorder extends InputBorder
+    3  OutlineInputBorder({BorderSide borderSide = const BorderSide(), BorderRadius borderRadius = const BorderRadius.all(Radius.circular(4.0)), double gapPadding = 4.0})
+
+=== package:material_ui/src/input_decorator.dart  (6 archivos)
+  [InputDecoration]
+    8  # class InputDecoration
+    8  InputDecoration({Widget? icon, Color? iconColor, Widget? label, String? labelText, TextStyle? labelStyle, TextStyle? floatingLabelStyle, TextDirection? labelTextDirection, Widget? helper, String? helperText, TextStyle? helperStyle, int? helperMaxLines, String? hintText, Widget? hint, TextStyle? hintStyle, TextDirection? hintTextDirection, int? hintMaxLines, Duration? hintFadeDuration, bool maintainHintHeight = true, bool maintainHintSize = true, bool maintainLabelSize = false, Widget? error, String? errorText, TextStyle? errorStyle, int? errorMaxLines, FloatingLabelBehavior? floatingLabelBehavior, FloatingLabelAlignment? floatingLabelAlignment, bool? isCollapsed, bool? isDense, EdgeInsetsGeometry? contentPadding, Widget? prefixIcon, BoxConstraints? prefixIconConstraints, Widget? prefix, String? prefixText, TextStyle? prefixStyle, Color? prefixIconColor, Widget? suffixIcon, Widget? suffix, String? suffixText, TextStyle? suffixStyle, Color? suffixIconColor, BoxConstraints? suffixIconConstraints, Widget? counter, String? counterText, TextStyle? counterStyle, bool? filled, Color? fillColor, Color? focusColor, Color? hoverColor, InputBorder? errorBorder, InputBorder? focusedBorder, InputBorder? focusedErrorBorder, InputBorder? disabledBorder, InputBorder? enabledBorder, InputBorder? border, bool enabled = true, String? semanticCounterText, bool? alignLabelWithHint, BoxConstraints? constraints, VisualDensity? visualDensity, EdgeInsetsGeometry? supportingTextPadding})
+  [InputDecorationTheme]
+    1  # class InputDecorationTheme extends InheritedTheme with Diagnosticable
+    1  InputDecorationTheme({Key? key, TextStyle? labelStyle, TextStyle? floatingLabelStyle, TextStyle? helperStyle, int? helperMaxLines, TextStyle? hintStyle, Duration? hintFadeDuration, int? hintMaxLines, TextStyle? errorStyle, int? errorMaxLines, FloatingLabelBehavior? floatingLabelBehavior, FloatingLabelAlignment? floatingLabelAlignment, bool? isDense, EdgeInsetsGeometry? contentPadding, bool? isCollapsed, Color? iconColor, TextStyle? prefixStyle, Color? prefixIconColor, BoxConstraints? prefixIconConstraints, TextStyle? suffixStyle, Color? suffixIconColor, BoxConstraints? suffixIconConstraints, TextStyle? counterStyle, bool? filled, Color? fillColor, BorderSide? activeIndicatorBorder, BorderSide? outlineBorder, Color? focusColor, Color? hoverColor, InputBorder? errorBorder, InputBorder? focusedBorder, InputBorder? focusedErrorBorder, InputBorder? disabledBorder, InputBorder? enabledBorder, InputBorder? border, bool? alignLabelWithHint, BoxConstraints? constraints, VisualDensity? visualDensity, InputDecorationThemeData? data, Widget? child})
+
+=== package:material_ui/src/list_tile.dart  (1 archivos: lib/features/worlds/presentation/worlds_panel.dart)
+  [ListTile]
+    1  # class ListTile extends StatelessWidget
+    1  ListTile({Key? key, Widget? leading, Widget? title, Widget? subtitle, Widget? trailing, bool? isThreeLine, bool? dense, VisualDensity? visualDensity, ShapeBorder? shape, ListTileStyle? style, Color? selectedColor, Color? iconColor, Color? textColor, TextStyle? titleTextStyle, TextStyle? subtitleTextStyle, TextStyle? leadingAndTrailingTextStyle, EdgeInsetsGeometry? contentPadding, bool enabled = true, void Function()? onTap, void Function()? onLongPress, void Function(bool)? onFocusChange, MouseCursor? mouseCursor, bool selected = false, Color? focusColor, Color? hoverColor, Color? splashColor, FocusNode? focusNode, bool autofocus = false, Color? tileColor, Color? selectedTileColor, bool? enableFeedback, double? horizontalTitleGap, double? minVerticalPadding, double? minLeadingWidth, double? minTileHeight, ListTileTitleAlignment? titleAlignment, bool internalAddSemanticForOnTap = true, WidgetStatesController? statesController})
+
+=== package:material_ui/src/material.dart  (4 archivos)
+  [Material]
+    4  # class Material extends StatefulWidget
+    4  Material({Key? key, MaterialType type = MaterialType.canvas, double elevation = 0.0, Color? color, Color? shadowColor, Color? surfaceTintColor, TextStyle? textStyle, BorderRadiusGeometry? borderRadius, ShapeBorder? shape, bool borderOnForeground = true, Clip clipBehavior = Clip.none, Duration animationDuration = kThemeChangeDuration, Widget? child, bool animateColor = false})
+  [MaterialType]
+    3  # enum MaterialType
+    3  static get MaterialType get transparency
+
+=== package:material_ui/src/outlined_button.dart  (3 archivos: lib/core/ui/ui_components.dart, lib/features/coop/presentation/coop_panels.dart, lib/features/devtools/presentation/dev_tools_panel.dart)
+  [OutlinedButton]
+    7  # class OutlinedButton extends ButtonStyleButton
+    6  OutlinedButton({Key? key, required void Function()? onPressed, void Function()? onLongPress, void Function(bool)? onHover, void Function(bool)? onFocusChange, ButtonStyle? style, FocusNode? focusNode, bool autofocus = false, Clip? clipBehavior, WidgetStatesController? statesController, required Widget? child})
+    1  static ButtonStyle styleFrom({Color? foregroundColor, Color? backgroundColor, Color? disabledForegroundColor, Color? disabledBackgroundColor, Color? shadowColor, Color? surfaceTintColor, Color? iconColor, double? iconSize, IconAlignment? iconAlignment, Color? disabledIconColor, Color? overlayColor, double? elevation, TextStyle? textStyle, EdgeInsetsGeometry? padding, Size? minimumSize, Size? fixedSize, Size? maximumSize, BorderSide? side, OutlinedBorder? shape, MouseCursor? enabledMouseCursor, MouseCursor? disabledMouseCursor, VisualDensity? visualDensity, MaterialTapTargetSize? tapTargetSize, Duration? animationDuration, bool? enableFeedback, AlignmentGeometry? alignment, InteractiveInkFeatureFactory? splashFactory, Widget Function(BuildContext, Set<WidgetState>, Widget?)? backgroundBuilder, Widget Function(BuildContext, Set<WidgetState>, Widget?)? foregroundBuilder})
+
+=== package:material_ui/src/outlined_button_theme.dart  (1 archivos: lib/core/ui/ui_components.dart)
+  [OutlinedButtonThemeData]
+    1  # class OutlinedButtonThemeData with Diagnosticable
+    1  OutlinedButtonThemeData({ButtonStyle? style})
+
+=== package:material_ui/src/page.dart  (1 archivos: lib/features/world/presentation/world_page.dart)
+  [MaterialPageRoute]
+    1  # class MaterialPageRoute<T> extends PageRoute<T> with MaterialRouteTransitionMixin<T>
+    1  MaterialPageRoute<T>({required Widget Function(BuildContext) builder, RouteSettings? settings, bool? requestFocus, bool maintainState = true, bool fullscreenDialog = false, bool allowSnapshotting = true, bool includeRouteSemantics = true, bool barrierDismissible = false, TraversalEdgeBehavior? traversalEdgeBehavior, TraversalEdgeBehavior? directionalTraversalEdgeBehavior})
+
+=== package:material_ui/src/progress_indicator.dart  (3 archivos: lib/features/coop/presentation/coop_panels.dart, lib/features/update/presentation/update_corner.dart, lib/features/world/presentation/world_page.dart)
+  [CircularProgressIndicator]
+    3  # class CircularProgressIndicator extends ProgressIndicator
+    3  CircularProgressIndicator({Key? key, double? value, Color? backgroundColor, Color? color, Animation<Color?>? valueColor, double? strokeWidth, double? strokeAlign, String? semanticsLabel, String? semanticsValue, StrokeCap? strokeCap, BoxConstraints? constraints, double? trackGap, bool? year2023, EdgeInsetsGeometry? padding, AnimationController? controller})
+  [LinearProgressIndicator]
+    2  # class LinearProgressIndicator extends ProgressIndicator
+    2  LinearProgressIndicator({Key? key, double? value, Color? backgroundColor, Color? color, Animation<Color?>? valueColor, double? minHeight, String? semanticsLabel, String? semanticsValue, BorderRadiusGeometry? borderRadius, Color? stopIndicatorColor, double? stopIndicatorRadius, double? trackGap, bool? year2023, AnimationController? controller})
+
+=== package:material_ui/src/progress_indicator_theme.dart  (1 archivos: lib/core/ui/ui_components.dart)
+  [ProgressIndicatorThemeData]
+    1  # class ProgressIndicatorThemeData with Diagnosticable
+    1  ProgressIndicatorThemeData({Color? color, Color? linearTrackColor, double? linearMinHeight, Color? circularTrackColor, Color? refreshBackgroundColor, BorderRadiusGeometry? borderRadius, Color? stopIndicatorColor, double? stopIndicatorRadius, double? strokeWidth, double? strokeAlign, StrokeCap? strokeCap, BoxConstraints? constraints, double? trackGap, EdgeInsetsGeometry? circularTrackPadding, bool? year2023, AnimationController? controller})
+
+=== package:material_ui/src/scaffold.dart  (2 archivos: lib/app/app.dart, lib/features/world/presentation/world_page.dart)
+  [Scaffold]
+    2  # class Scaffold extends StatefulWidget
+    2  Scaffold({Key? key, PreferredSizeWidget? appBar, Widget? body, Widget? floatingActionButton, FloatingActionButtonLocation? floatingActionButtonLocation, FloatingActionButtonAnimator? floatingActionButtonAnimator, List<Widget>? persistentFooterButtons, AlignmentDirectional persistentFooterAlignment = AlignmentDirectional.centerEnd, BoxDecoration? persistentFooterDecoration, Widget? drawer, void Function(bool)? onDrawerChanged, Widget? endDrawer, void Function(bool)? onEndDrawerChanged, Widget? bottomNavigationBar, Widget? bottomSheet, Color? backgroundColor, bool? resizeToAvoidBottomInset, bool primary = true, DragStartBehavior drawerDragStartBehavior = DragStartBehavior.start, bool extendBody = false, bool drawerBarrierDismissible = true, bool extendBodyBehindAppBar = false, Color? drawerScrimColor, Widget? Function(BuildContext, Animation<double>) bottomSheetScrimBuilder = _defaultBottomSheetScrimBuilder, double? drawerEdgeDragWidth, bool drawerEnableOpenDragGesture = true, bool endDrawerEnableOpenDragGesture = true, String? restorationId})
+
+=== package:material_ui/src/segmented_button.dart  (1 archivos: lib/features/devtools/presentation/dev_tools_panel.dart)
+  [ButtonSegment]
+    3  # class ButtonSegment<T>
+    3  ButtonSegment<T>({required T value, Widget? icon, Widget? label, String? tooltip, bool enabled = true})
+  [SegmentedButton]
+    1  # class SegmentedButton<T> extends StatefulWidget
+    1  SegmentedButton<T>({Key? key, required List<ButtonSegment<T>> segments, required Set<T> selected, void Function(Set<T>)? onSelectionChanged, bool multiSelectionEnabled = false, bool emptySelectionAllowed = false, EdgeInsets? expandedInsets, ButtonStyle? style, bool showSelectedIcon = true, Widget? selectedIcon, Axis direction = Axis.horizontal})
+
+=== package:material_ui/src/selectable_text.dart  (1 archivos: lib/features/coop/presentation/coop_panels.dart)
+  [SelectableText]
+    1  # class SelectableText extends StatefulWidget
+    1  SelectableText(String data, {Key? key, FocusNode? focusNode, TextStyle? style, StrutStyle? strutStyle, TextAlign? textAlign, TextDirection? textDirection, double? textScaleFactor, TextScaler? textScaler, bool showCursor = false, bool autofocus = false, ToolbarOptions? toolbarOptions, int? minLines, int? maxLines, double cursorWidth = 2.0, double? cursorHeight, Radius? cursorRadius, Color? cursorColor, Color? selectionColor, BoxHeightStyle? selectionHeightStyle, BoxWidthStyle? selectionWidthStyle, DragStartBehavior dragStartBehavior = DragStartBehavior.start, bool enableInteractiveSelection = true, TextSelectionControls? selectionControls, void Function()? onTap, ScrollPhysics? scrollPhysics, ScrollBehavior? scrollBehavior, String? semanticsLabel, TextHeightBehavior? textHeightBehavior, TextWidthBasis? textWidthBasis, void Function(TextSelection, SelectionChangedCause?)? onSelectionChanged, Widget Function(BuildContext, EditableTextState)? contextMenuBuilder = _defaultContextMenuBuilder, TextMagnifierConfiguration? magnifierConfiguration})
+
+=== package:material_ui/src/slider.dart  (3 archivos: lib/features/devtools/presentation/dev_tools_panel.dart, lib/features/menu/presentation/pause_menu_view.dart, lib/features/world/presentation/world_page.dart)
+  [Slider]
+    4  # class Slider extends StatefulWidget
+    4  Slider({Key? key, required double value, double? secondaryTrackValue, required void Function(double)? onChanged, void Function(double)? onChangeStart, void Function(double)? onChangeEnd, double min = 0.0, double max = 1.0, int? divisions, String? label, Color? activeColor, Color? inactiveColor, Color? secondaryActiveColor, Color? thumbColor, WidgetStateProperty<Color?>? overlayColor, MouseCursor? mouseCursor, String Function(double)? semanticFormatterCallback, FocusNode? focusNode, bool autofocus = false, SliderInteraction? allowedInteraction, EdgeInsetsGeometry? padding, ShowValueIndicator? showValueIndicator, bool? year2023})
+
+=== package:material_ui/src/slider_theme.dart  (1 archivos: lib/core/ui/ui_components.dart)
+  [SliderThemeData]
+    1  # class SliderThemeData with Diagnosticable
+    1  SliderThemeData({double? trackHeight, Color? activeTrackColor, Color? inactiveTrackColor, Color? secondaryActiveTrackColor, Color? disabledActiveTrackColor, Color? disabledInactiveTrackColor, Color? disabledSecondaryActiveTrackColor, Color? activeTickMarkColor, Color? inactiveTickMarkColor, Color? disabledActiveTickMarkColor, Color? disabledInactiveTickMarkColor, Color? thumbColor, Color? overlappingShapeStrokeColor, Color? disabledThumbColor, Color? overlayColor, Color? valueIndicatorColor, Color? valueIndicatorStrokeColor, SliderComponentShape? overlayShape, SliderTickMarkShape? tickMarkShape, SliderComponentShape? thumbShape, SliderTrackShape? trackShape, SliderComponentShape? valueIndicatorShape, RangeSliderTickMarkShape? rangeTickMarkShape, RangeSliderThumbShape? rangeThumbShape, RangeSliderTrackShape? rangeTrackShape, RangeSliderValueIndicatorShape? rangeValueIndicatorShape, ShowValueIndicator? showValueIndicator, TextStyle? valueIndicatorTextStyle, double? minThumbSeparation, Thumb? Function(TextDirection, RangeValues, double, Size, Size, double)? thumbSelector, WidgetStateProperty<MouseCursor?>? mouseCursor, SliderInteraction? allowedInteraction, EdgeInsetsGeometry? padding, WidgetStateProperty<Size?>? thumbSize, double? trackGap, bool? year2023})
+
+=== package:material_ui/src/switch.dart  (1 archivos: lib/features/menu/presentation/pause_menu_view.dart)
+  [Switch]
+    1  # class Switch extends StatelessWidget
+    1  Switch({Key? key, required bool value, required void Function(bool)? onChanged, Color? activeColor, Color? activeThumbColor, Color? activeTrackColor, Color? inactiveThumbColor, Color? inactiveTrackColor, ImageProvider<Object>? activeThumbImage, void Function(Object, StackTrace?)? onActiveThumbImageError, ImageProvider<Object>? inactiveThumbImage, void Function(Object, StackTrace?)? onInactiveThumbImageError, WidgetStateProperty<Color?>? thumbColor, WidgetStateProperty<Color?>? trackColor, WidgetStateProperty<Color?>? trackOutlineColor, WidgetStateProperty<double?>? trackOutlineWidth, WidgetStateProperty<Icon?>? thumbIcon, MaterialTapTargetSize? materialTapTargetSize, DragStartBehavior dragStartBehavior = DragStartBehavior.start, MouseCursor? mouseCursor, Color? focusColor, Color? hoverColor, WidgetStateProperty<Color?>? overlayColor, double? splashRadius, FocusNode? focusNode, void Function(bool)? onFocusChange, bool autofocus = false, EdgeInsetsGeometry? padding})
+
+=== package:material_ui/src/switch_list_tile.dart  (1 archivos: lib/features/devtools/presentation/dev_tools_panel.dart)
+  [SwitchListTile]
+    1  # class SwitchListTile extends StatelessWidget
+    1  SwitchListTile({Key? key, required bool value, required void Function(bool)? onChanged, Color? activeColor, Color? activeThumbColor, Color? activeTrackColor, Color? inactiveThumbColor, Color? inactiveTrackColor, ImageProvider<Object>? activeThumbImage, void Function(Object, StackTrace?)? onActiveThumbImageError, ImageProvider<Object>? inactiveThumbImage, void Function(Object, StackTrace?)? onInactiveThumbImageError, WidgetStateProperty<Color?>? thumbColor, WidgetStateProperty<Color?>? trackColor, WidgetStateProperty<Color?>? trackOutlineColor, WidgetStateProperty<Icon?>? thumbIcon, MaterialTapTargetSize? materialTapTargetSize, DragStartBehavior dragStartBehavior = DragStartBehavior.start, MouseCursor? mouseCursor, WidgetStateProperty<Color?>? overlayColor, double? splashRadius, FocusNode? focusNode, WidgetStatesController? statesController, void Function(bool)? onFocusChange, bool autofocus = false, Color? tileColor, Widget? title, Widget? subtitle, bool? isThreeLine, bool? dense, EdgeInsetsGeometry? contentPadding, Widget? secondary, bool selected = false, ListTileControlAffinity? controlAffinity, ShapeBorder? shape, Color? selectedTileColor, VisualDensity? visualDensity, bool? enableFeedback, double? horizontalTitleGap, double? minVerticalPadding, double? minLeadingWidth, double? minTileHeight, Color? hoverColor, bool internalAddSemanticForOnTap = false})
+
+=== package:material_ui/src/switch_theme.dart  (1 archivos: lib/core/ui/ui_components.dart)
+  [SwitchThemeData]
+    1  # class SwitchThemeData with Diagnosticable
+    1  SwitchThemeData({WidgetStateProperty<Color?>? thumbColor, WidgetStateProperty<Color?>? trackColor, WidgetStateProperty<Color?>? trackOutlineColor, WidgetStateProperty<double?>? trackOutlineWidth, MaterialTapTargetSize? materialTapTargetSize, WidgetStateProperty<MouseCursor?>? mouseCursor, WidgetStateProperty<Color?>? overlayColor, double? splashRadius, WidgetStateProperty<Icon?>? thumbIcon, EdgeInsetsGeometry? padding})
+
+=== package:material_ui/src/text_button.dart  (6 archivos)
+  [TextButton]
+    14  # class TextButton extends ButtonStyleButton
+    13  TextButton({Key? key, required void Function()? onPressed, void Function()? onLongPress, void Function(bool)? onHover, void Function(bool)? onFocusChange, ButtonStyle? style, FocusNode? focusNode, bool autofocus = false, Clip? clipBehavior, WidgetStatesController? statesController, bool? isSemanticButton = true, required Widget child})
+    1  static ButtonStyle styleFrom({Color? foregroundColor, Color? backgroundColor, Color? disabledForegroundColor, Color? disabledBackgroundColor, Color? shadowColor, Color? surfaceTintColor, Color? iconColor, double? iconSize, IconAlignment? iconAlignment, Color? disabledIconColor, Color? overlayColor, double? elevation, TextStyle? textStyle, EdgeInsetsGeometry? padding, Size? minimumSize, Size? fixedSize, Size? maximumSize, BorderSide? side, OutlinedBorder? shape, MouseCursor? enabledMouseCursor, MouseCursor? disabledMouseCursor, VisualDensity? visualDensity, MaterialTapTargetSize? tapTargetSize, Duration? animationDuration, bool? enableFeedback, AlignmentGeometry? alignment, InteractiveInkFeatureFactory? splashFactory, Widget Function(BuildContext, Set<WidgetState>, Widget?)? backgroundBuilder, Widget Function(BuildContext, Set<WidgetState>, Widget?)? foregroundBuilder})
+
+=== package:material_ui/src/text_button_theme.dart  (1 archivos: lib/core/ui/ui_components.dart)
+  [TextButtonThemeData]
+    1  # class TextButtonThemeData with Diagnosticable
+    1  TextButtonThemeData({ButtonStyle? style})
+
+=== package:material_ui/src/text_field.dart  (5 archivos)
+  [TextField]
+    8  # class TextField extends StatefulWidget
+    8  TextField({Key? key, Object groupId = EditableText, TextEditingController? controller, FocusNode? focusNode, UndoHistoryController? undoController, InputDecoration? decoration = const InputDecoration(), TextInputType? keyboardType, TextInputAction? textInputAction, TextCapitalization textCapitalization = TextCapitalization.none, TextStyle? style, StrutStyle? strutStyle, TextAlign textAlign = TextAlign.start, TextAlignVertical? textAlignVertical, TextDirection? textDirection, bool readOnly = false, ToolbarOptions? toolbarOptions, bool? showCursor, bool autofocus = false, WidgetStatesController? statesController, String obscuringCharacter = '•', bool obscureText = false, bool? autocorrect, SmartDashesType? smartDashesType, SmartQuotesType? smartQuotesType, bool enableSuggestions = true, int? maxLines = 1, int? minLines, bool expands = false, int? maxLength, MaxLengthEnforcement? maxLengthEnforcement, void Function(String)? onChanged, void Function()? onEditingComplete, void Function(String)? onSubmitted, void Function(String, Map<String, dynamic>)? onAppPrivateCommand, List<TextInputFormatter>? inputFormatters, bool? enabled, bool? ignorePointers, double cursorWidth = 2.0, double? cursorHeight, Radius? cursorRadius, bool? cursorOpacityAnimates, Color? cursorColor, Color? cursorErrorColor, BoxHeightStyle? selectionHeightStyle, BoxWidthStyle? selectionWidthStyle, Brightness? keyboardAppearance, EdgeInsets scrollPadding = const EdgeInsets.all(20.0), DragStartBehavior dragStartBehavior = DragStartBehavior.start, bool? enableInteractiveSelection, bool? selectAllOnFocus, TextSelectionControls? selectionControls, void Function()? onTap, bool onTapAlwaysCalled = false, void Function(PointerDownEvent)? onTapOutside, void Function(PointerUpEvent)? onTapUpOutside, MouseCursor? mouseCursor, Widget? Function(BuildContext, {required int currentLength, required bool isFocused, required int? maxLength})? buildCounter, ScrollController? scrollController, ScrollPhysics? scrollPhysics, Iterable<String>? autofillHints = const <String>[], ContentInsertionConfiguration? contentInsertionConfiguration, Clip clipBehavior = Clip.hardEdge, String? restorationId, bool scribbleEnabled = true, bool stylusHandwritingEnabled = EditableText.defaultStylusHandwritingEnabled, bool enableIMEPersonalizedLearning = true, bool? enableInlinePrediction, Widget Function(BuildContext, EditableTextState)? contextMenuBuilder = _defaultContextMenuBuilder, bool canRequestFocus = true, SpellCheckConfiguration? spellCheckConfiguration, TextMagnifierConfiguration? magnifierConfiguration, List<Locale>? hintLocales})
+
+=== package:material_ui/src/text_theme.dart  (4 archivos)
+  [TextTheme]
+    1  TextTheme copyWith({TextStyle? displayLarge, TextStyle? displayMedium, TextStyle? displaySmall, TextStyle? headlineLarge, TextStyle? headlineMedium, TextStyle? headlineSmall, TextStyle? titleLarge, TextStyle? titleMedium, TextStyle? titleSmall, TextStyle? bodyLarge, TextStyle? bodyMedium, TextStyle? bodySmall, TextStyle? labelLarge, TextStyle? labelMedium, TextStyle? labelSmall})
+    10  get TextStyle? get bodySmall
+    1  get TextStyle? get labelSmall
+    2  get TextStyle? get titleMedium
+
+=== package:material_ui/src/theme.dart  (4 archivos)
+  [Theme]
+    6  # class Theme extends StatelessWidget
+    1  Theme({Key? key, required ThemeData data, required Widget child})
+    5  static ThemeData of(BuildContext context)
+
+=== package:material_ui/src/theme_data.dart  (6 archivos)
+  [ThemeData]
+    3  # class ThemeData with Diagnosticable
+    1  ThemeData copyWith({Iterable<Adaptation<Object>>? adaptations, bool? applyElevationOverlayColor, NoDefaultCupertinoThemeData? cupertinoOverrideTheme, Iterable<ThemeExtension<dynamic>>? extensions, Object? inputDecorationTheme, MaterialTapTargetSize? materialTapTargetSize, PageTransitionsTheme? pageTransitionsTheme, TargetPlatform? platform, ScrollbarThemeData? scrollbarTheme, InteractiveInkFeatureFactory? splashFactory, VisualDensity? visualDensity, ColorScheme? colorScheme, Brightness? brightness, Color? canvasColor, Color? cardColor, Color? disabledColor, Color? dividerColor, Color? focusColor, Color? highlightColor, Color? hintColor, Color? hoverColor, Color? primaryColor, Color? primaryColorDark, Color? primaryColorLight, Color? scaffoldBackgroundColor, Color? secondaryHeaderColor, Color? shadowColor, Color? splashColor, Color? unselectedWidgetColor, IconThemeData? iconTheme, IconThemeData? primaryIconTheme, TextTheme? primaryTextTheme, TextTheme? textTheme, Typography? typography, ActionIconThemeData? actionIconTheme, Object? appBarTheme, BadgeThemeData? badgeTheme, MaterialBannerThemeData? bannerTheme, BottomAppBarThemeData? bottomAppBarTheme, BottomNavigationBarThemeData? bottomNavigationBarTheme, BottomSheetThemeData? bottomSheetTheme, ButtonThemeData? buttonTheme, CardThemeData? cardTheme, CarouselViewThemeData? carouselViewTheme, CheckboxThemeData? checkboxTheme, ChipThemeData? chipTheme, DataTableThemeData? dataTableTheme, DatePickerThemeData? datePickerTheme, DialogThemeData? dialogTheme, DividerThemeData? dividerTheme, DrawerThemeData? drawerTheme, DropdownMenuThemeData? dropdownMenuTheme, ElevatedButtonThemeData? elevatedButtonTheme, ExpansionTileThemeData? expansionTileTheme, FilledButtonThemeData? filledButtonTheme, FloatingActionButtonThemeData? floatingActionButtonTheme, IconButtonThemeData? iconButtonTheme, ListTileThemeData? listTileTheme, MenuBarThemeData? menuBarTheme, MenuButtonThemeData? menuButtonTheme, MenuThemeData? menuTheme, NavigationBarThemeData? navigationBarTheme, NavigationDrawerThemeData? navigationDrawerTheme, NavigationRailThemeData? navigationRailTheme, OutlinedButtonThemeData? outlinedButtonTheme, PopupMenuThemeData? popupMenuTheme, ProgressIndicatorThemeData? progressIndicatorTheme, RadioThemeData? radioTheme, SearchBarThemeData? searchBarTheme, SearchViewThemeData? searchViewTheme, SegmentedButtonThemeData? segmentedButtonTheme, SliderThemeData? sliderTheme, SnackBarThemeData? snackBarTheme, SwitchThemeData? switchTheme, TabBarThemeData? tabBarTheme, TextButtonThemeData? textButtonTheme, TextSelectionThemeData? textSelectionTheme, TimePickerThemeData? timePickerTheme, ToggleButtonsThemeData? toggleButtonsTheme, TooltipThemeData? tooltipTheme, bool? useMaterial3, ButtonBarThemeData? buttonBarTheme, Color? dialogBackgroundColor, Color? indicatorColor})
+    2  ThemeData({Iterable<Adaptation<Object>>? adaptations, bool? applyElevationOverlayColor, NoDefaultCupertinoThemeData? cupertinoOverrideTheme, Iterable<ThemeExtension<dynamic>>? extensions, Object? inputDecorationTheme, MaterialTapTargetSize? materialTapTargetSize, PageTransitionsTheme? pageTransitionsTheme, TargetPlatform? platform, ScrollbarThemeData? scrollbarTheme, InteractiveInkFeatureFactory? splashFactory, bool? useMaterial3, bool? useSystemColors, VisualDensity? visualDensity, ColorScheme? colorScheme, Brightness? brightness, Color? colorSchemeSeed, double? contrastLevel, Color? canvasColor, Color? cardColor, Color? disabledColor, Color? dividerColor, Color? focusColor, Color? highlightColor, Color? hintColor, Color? hoverColor, Color? primaryColor, Color? primaryColorDark, Color? primaryColorLight, MaterialColor? primarySwatch, Color? scaffoldBackgroundColor, Color? secondaryHeaderColor, Color? shadowColor, Color? splashColor, Color? unselectedWidgetColor, String? fontFamily, List<String>? fontFamilyFallback, String? package, IconThemeData? iconTheme, IconThemeData? primaryIconTheme, TextTheme? primaryTextTheme, TextTheme? textTheme, Typography? typography, ActionIconThemeData? actionIconTheme, Object? appBarTheme, BadgeThemeData? badgeTheme, MaterialBannerThemeData? bannerTheme, BottomAppBarThemeData? bottomAppBarTheme, BottomNavigationBarThemeData? bottomNavigationBarTheme, BottomSheetThemeData? bottomSheetTheme, ButtonThemeData? buttonTheme, CardThemeData? cardTheme, CarouselViewThemeData? carouselViewTheme, CheckboxThemeData? checkboxTheme, ChipThemeData? chipTheme, DataTableThemeData? dataTableTheme, DatePickerThemeData? datePickerTheme, DialogThemeData? dialogTheme, DividerThemeData? dividerTheme, DrawerThemeData? drawerTheme, DropdownMenuThemeData? dropdownMenuTheme, ElevatedButtonThemeData? elevatedButtonTheme, ExpansionTileThemeData? expansionTileTheme, FilledButtonThemeData? filledButtonTheme, FloatingActionButtonThemeData? floatingActionButtonTheme, IconButtonThemeData? iconButtonTheme, ListTileThemeData? listTileTheme, MenuBarThemeData? menuBarTheme, MenuButtonThemeData? menuButtonTheme, MenuThemeData? menuTheme, NavigationBarThemeData? navigationBarTheme, NavigationDrawerThemeData? navigationDrawerTheme, NavigationRailThemeData? navigationRailTheme, OutlinedButtonThemeData? outlinedButtonTheme, PopupMenuThemeData? popupMenuTheme, ProgressIndicatorThemeData? progressIndicatorTheme, RadioThemeData? radioTheme, SearchBarThemeData? searchBarTheme, SearchViewThemeData? searchViewTheme, SegmentedButtonThemeData? segmentedButtonTheme, SliderThemeData? sliderTheme, SnackBarThemeData? snackBarTheme, SwitchThemeData? switchTheme, TabBarThemeData? tabBarTheme, TextButtonThemeData? textButtonTheme, TextSelectionThemeData? textSelectionTheme, TimePickerThemeData? timePickerTheme, ToggleButtonsThemeData? toggleButtonsTheme, TooltipThemeData? tooltipTheme, ButtonBarThemeData? buttonBarTheme, Color? dialogBackgroundColor, Color? indicatorColor})
+    12  get TextTheme get textTheme
+  [VisualDensity]
+    3  # class VisualDensity with Diagnosticable
+    3  static get VisualDensity get compact
+
+=== package:material_ui/src/tooltip.dart  (2 archivos: lib/features/combat/presentation/combat_hud.dart, lib/features/devtools/presentation/dev_tools_panel.dart)
+  [Tooltip]
+    2  # class Tooltip extends StatefulWidget
+    2  Tooltip({Key? key, String? message, InlineSpan? richMessage, double? height, BoxConstraints? constraints, EdgeInsetsGeometry? padding, EdgeInsetsGeometry? margin, double? verticalOffset, bool? preferBelow, bool? excludeFromSemantics, Decoration? decoration, TextStyle? textStyle, TextAlign? textAlign, Duration? waitDuration, Duration? showDuration, Duration? exitDuration, bool enableTapToDismiss = true, TooltipTriggerMode? triggerMode, bool? enableFeedback, void Function()? onTriggered, MouseCursor? mouseCursor, bool? ignorePointer, bool? showOnFocus, Offset Function(TooltipPositionContext)? positionDelegate, Widget? child})
+
+=== package:webrtc_interface/src/enums.dart  (1 archivos: lib/features/coop/data/webrtc_transport.dart)
+  [RTCDataChannelState]
+    4  # enum RTCDataChannelState
+    1  static get RTCDataChannelState get RTCDataChannelClosed
+    3  static get RTCDataChannelState get RTCDataChannelOpen
+  [RTCPeerConnectionState]
+    2  # enum RTCPeerConnectionState
+    1  static get RTCPeerConnectionState get RTCPeerConnectionStateClosed
+    1  static get RTCPeerConnectionState get RTCPeerConnectionStateFailed
+
+=== package:webrtc_interface/src/rtc_data_channel.dart  (1 archivos: lib/features/coop/data/webrtc_transport.dart)
+  [RTCDataChannel]
+    1  # abstract class RTCDataChannel
+    1  Future<void> close()
+    2  Future<void> send(RTCDataChannelMessage message)
+    2  get RTCDataChannelState? get state
+    1  get int? get bufferedAmount
+    1  set set onDataChannelState(dynamic Function(RTCDataChannelState)? value)
+    2  set set onMessage(dynamic Function(RTCDataChannelMessage)? value)
+  [RTCDataChannelInit]
+    2  # class RTCDataChannelInit
+    2  RTCDataChannelInit()
+    2  set set id(int value)
+    1  set set maxRetransmits(int value)
+    2  set set negotiated(bool value)
+    2  set set ordered(bool value)
+  [RTCDataChannelMessage]
+    2  # class RTCDataChannelMessage
+    1  RTCDataChannelMessage(String text)
+    2  RTCDataChannelMessage.fromBinary(Uint8List binary)
+    1  get String get text
+    1  get Uint8List get binary
+    2  get bool get isBinary
+
+=== package:webrtc_interface/src/rtc_ice_candidate.dart  (1 archivos: lib/features/coop/data/webrtc_transport.dart)
+  [RTCIceCandidate]
+    2  # class RTCIceCandidate
+    1  RTCIceCandidate(String? candidate, String? sdpMid, int? sdpMLineIndex, {String? usernameFragment})
+    2  dynamic toMap()
+    2  get String? get candidate
+
+=== package:webrtc_interface/src/rtc_peerconnection.dart  (1 archivos: lib/features/coop/data/webrtc_transport.dart)
+  [RTCPeerConnection]
+    2  # abstract class RTCPeerConnection
+    2  Future<RTCDataChannel> createDataChannel(String label, RTCDataChannelInit dataChannelDict)
+    1  Future<RTCSessionDescription> createAnswer([Map<String, dynamic> constraints])
+    1  Future<RTCSessionDescription> createOffer([Map<String, dynamic> constraints])
+    2  Future<void> addCandidate(RTCIceCandidate candidate)
+    1  Future<void> close()
+    1  Future<void> dispose()
+    2  Future<void> setLocalDescription(RTCSessionDescription description)
+    2  Future<void> setRemoteDescription(RTCSessionDescription description)
+    1  set set onConnectionState(dynamic Function(RTCPeerConnectionState)? value)
+    2  set set onIceCandidate(dynamic Function(RTCIceCandidate)? value)
+
+=== package:webrtc_interface/src/rtc_session_description.dart  (1 archivos: lib/features/coop/data/webrtc_transport.dart)
+  [RTCSessionDescription]
+    2  # class RTCSessionDescription
+    2  RTCSessionDescription(String? sdp, String? type)
+    2  get String? get sdp
+    2  get String? get type

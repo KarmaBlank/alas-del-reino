@@ -1,0 +1,10 @@
+config_version=5
+[application]
+config/name="Ver shaders"
+config/features=PackedStringArray("4.8", "Forward Plus")
+[audio]
+driver/driver="Dummy"
+[display]
+window/size/no_focus=true
+window/size/viewport_width=320
+window/size/viewport_height=180
