@@ -226,7 +226,7 @@ public static partial class SfxTestLib
             });
             Comprobar.Test("el mezclador los suma con el volumen de ambiente", () =>
             {
-                var m = new MusicMixer(new DartMap<string, System.Func<Piece>> { { "a", MusicTheme.Day.Piece } });
+                var m = new MusicMixer();
                 m.Volume = 0.0;
                 m.Sfx.Play(new SfxEvent(SfxKind.Step, gain: 1.2));
                 short[] @out = new short[2L * 2048L];
@@ -254,27 +254,6 @@ public static partial class SfxTestLib
                     Comprobar.Expect(life, Comprobar.InInclusiveRange(2.6, 4.4));
                 }
                 Comprobar.Expect(w.TakeBirths(), Comprobar.IsEmpty);
-            });
-        });
-        Comprobar.Group("música más sutil", () =>
-        {
-            Comprobar.Test("más baja y con silencios más largos", () =>
-            {
-                Comprobar.Expect((20L * System.Math.Log(SynthLib.MusicTargetRms)) / D.Ln10, Comprobar.CloseTo(-27L, 0.1));
-                var gaps = new DartMap<MusicTheme, (double, double)>
-                {
-                    { MusicTheme.Day, (14.0, 30.0) },
-                    { MusicTheme.Night, (20.0, 40.0) },
-                    { MusicTheme.Flight, (8.0, 18.0) },
-                    { MusicTheme.Forest, (16.0, 34.0) },
-                    { MusicTheme.Shrine, (7.0, 16.0) },
-                };
-                foreach (var e in gaps.Entries)
-                {
-                    var p = ((MusicTheme)(object)e.Key).Piece();
-                    Comprobar.Expect((p.GapMin, p.GapMax), (((double, double))(object)e.Value), reason: ((MusicTheme)(object)e.Key).EnumName);
-                    Comprobar.Expect((p.StartMin, p.StartMax), (4.0, 9.0), reason: ((MusicTheme)(object)e.Key).EnumName);
-                }
             });
         });
     }

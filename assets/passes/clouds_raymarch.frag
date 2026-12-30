@@ -10,6 +10,8 @@
 uniform highp sampler2D input_depth;
 // El clima alrededor (`WeatherMap`, §15): cuán cargado está, ahora y después.
 uniform sampler2D weather_map;
+// Los bollos de la prueba (`CloudPuffs`, §16): un cubo que se repite.
+uniform sampler3D cloud_puffs;
 
 // Igual que el `PostCameraInfo` del motor.
 uniform PostCameraInfo {
@@ -290,59 +292,93 @@ float BodyShape(highp vec3 q, float lod, float charge) {
 float PaintedOf(float charge) {
   return cl.sky_fx.w * (1.0 - smoothstep(0.35, 0.6, charge));
 }
-highp vec3 Hash3(highp vec3 p);
-// Un bollo redondo por celda, corrido al azar: 1 en el centro, 0 lejos.
-float Puff(highp vec3 p) {
-  highp vec3 b = floor(p - 0.5);
-  float near = 4.0;
-  for (int k = 0; k < 8; k++) {
-    highp vec3 c = b + vec3(k & 1, (k >> 1) & 1, k >> 2);
-    vec3 r = Hash3(c);
-    vec3 d = c + 0.25 + 0.5 * r - p;
-    near = min(near, dot(d, d));
-  }
-  return 1.0 - sqrt(near);
+// Un bollo por celda, corrido y de tamaño al azar (parejos parecían
+// palomitas): 1 en el centro, 0 lejos. Ya calculados (`CloudPuffs`).
+float Puff(highp vec3 p) { return textureLod(cloud_puffs, p / 16.0, 0.0).r; }
+// El ruido de siempre, también ya calculado, y tres de una vez para torcer.
+float SoftNoise(highp vec3 p) { return textureLod(cloud_puffs, p / 32.0, 0.0).g; }
+vec3 SoftSwirl(highp vec3 p) {
+  return vec3(SoftNoise(p), SoftNoise(p + vec3(9.3, 4.1, 17.7)), SoftNoise(p + vec3(21.9, 13.3, 6.7))) - 0.5;
 }
-// Bollos grandes, medianos y chicos; los chicos solo cerca. Lo de adentro
-// queda liso: el detalle vive en la orilla. Promedio ~0,5.
-// Lo último que midió [Puffs]: la luz lo usa para redondear cada bollo.
+// La torre: domos anchos que no cambian con la altura; unos suben mucho más
+// que otros. Es la silueta de la nube.
+float Tower(highp vec3 q, highp vec3 up, float size) {
+  highp vec3 flat_ = q - up * (dot(q, up) - cl.shell.z);
+  float d = Puff(flat_ / size);
+  return sqrt(clamp(d * 1.35, 0.0, 1.0));
+}
+// Lo último que midió [Heap]: la luz lo usa para redondear las masas grandes.
 float g_puffs = 0.5;
-float Puffs(highp vec3 q, float size, float lod) {
+// Qué tan adentro de la nube quedó ese punto (sin cortar: negativo, afuera).
+// La sombra sale de aquí, continua: con la densidad cortada se veía una trama.
+float g_depth = 0.0;
+// Cuánta nube hay encima de esa panza (0 fina, 1 torre entera).
+float g_thick = 0.0;
+// La nube pintada: base casi plana, torres de domos enormes y bollos chicos
+// solo arriba y en la orilla (§16). [t] 0 base, 1 tope.
+float Heap(highp vec3 q, highp vec3 up, float c, float t, float size, float lod, float charge) {
+  // Más arriba que la torre más alta posible: nada que calcular.
+  g_puffs = 0.5;
+  g_depth = -0.5;
+  if (t < 0.02) { g_depth = 0.0; return 0.0; }
+  if (t > smoothstep(0.02, 0.55, c + 0.24 * smoothstep(0.0, 0.3, c)) * 0.92 + 0.45) return 0.0;
+  float peak = Tower(q, up, size * 1.9);
+  // Los domos también redondean la planta: desde abajo no es una tira.
+  // Con el cielo más cubierto se abren claros entre torre y torre: si no,
+  // la mancha se cierra en una sábana sin forma.
+  float open = smoothstep(0.08, 0.3, charge);
+  c += (peak - mix(0.6, 0.86, open)) * mix(0.6, 1.9, open) * smoothstep(0.0, 0.3, c);
+  float body = smoothstep(0.02, 0.55, c);
+  float top = body * (0.2 + 0.72 * peak);
+  g_depth = top - t;
+  g_thick = top;
+  if (g_depth < -0.45) return 0.0;
+  // Que los bollos no queden como bolas de billar: el aire los tuerce un poco.
+  if (lod < 0.9) q += SoftSwirl(q / (size * 0.8)) * (size * 0.22);
   float big = Puff(q / size);
-  // Hacia el sol bastan los grandes: la sombra va en manchas anchas.
-  float mid = lod > 0.995 ? 0.45 : Puff(q / (size * 0.42) + vec3(5.1));
-  // Para la luz solo los grandes: pocas manchas de sombra, no un moteado.
-  g_puffs = 0.5 + (big * 0.85 + mid * 0.15 - 0.47) * 1.5;
-  float s = big * 0.7 + mid * 0.24;
-  s += lod < 0.9 ? mix(Puff(q / (size * 0.18) + vec3(9.4)) * 0.06, 0.03, lod) : 0.03;
-  return 0.5 + (s - 0.47) * 1.5;
+  // Los bollos crecen con la altura: la base queda tranquila.
+  float up_t = smoothstep(0.05, 0.5, t);
+  float grow = mix(0.35, 1.0, up_t);
+  g_depth += (big - 0.4) * 0.46 * grow;
+  g_puffs = clamp(0.3 * peak + 0.6 * big + 0.24, 0.0, 1.0);
+  if (g_depth < -0.26) return 0.0;
+  // Los medianos y chicos solo donde pueden mover la orilla o la sombra.
+  if (g_depth < 0.45) {
+    float mid = Puff(q / (size * 0.46) + vec3(5.1));
+    g_puffs = clamp(g_puffs + 0.6 * mid - 0.24, 0.0, 1.0);
+    g_depth += (mid - 0.4) * 0.42 * up_t * grow;
+    if (lod < 0.9 && abs(g_depth) < 0.2) {
+      g_depth += (Puff(q / (size * 0.17) + vec3(9.4)) - 0.4) * 0.1 * up_t * grow * (1.0 - lod);
+    }
+  }
+  float top_edge = g_depth;
+  float base_edge = (t - 0.07) * 1.4 + (g_puffs - 0.62) * 0.9 + (body - 1.0) * 0.25;
+  // La panza entra de a poco: vista casi de canto, un borde duro deja dientes.
+  float k = lod > 0.99 ? 1.7 : mix(5.0, 3.0, lod);
+  return clamp(min(top_edge * k, base_edge * min(k, 2.0)), 0.0, 1.0) *
+         smoothstep(0.0, 0.4, c) *
+         smoothstep(1.0, 0.94, t);
 }
-// Domo de base casi plana y cima de bollos, con la orilla definida (blanda,
-// pero no deshecha) y sin huecos adentro.
-float Heap(float c, float t, float puffs, float lod) {
-  // Los bollos también empujan la orilla de la mancha: visto desde abajo el
-  // contorno es redondo, no el del ruido.
-  c = clamp(c + (puffs - 0.5) * 0.45 * smoothstep(0.08, 0.45, c), 0.0, 1.0);
-  float top_edge = c * 0.98 - 0.12 - t + (puffs - 0.5) * 0.5;
-  // La panza también es de bollos, más chatos: vista desde abajo no es una losa.
-  float base_edge = (t - 0.13 - (1.0 - c) * 0.38) * 1.3 + (puffs - 0.5) * 0.62;
-  return clamp(min(top_edge, base_edge) * mix(5.0, 3.0, lod), 0.0, 1.0) *
-         smoothstep(1.0, 0.92, t) * clamp(c * 5.0, 0.0, 1.0);
+// La orilla se deshace en hebras de humo (la de §15, más corta): el cuerpo
+// es de Ghibli y el borde, blando.
+float Wisps(highp vec3 q, float d, float near) {
+  if (d <= 0.0 || d >= 0.98 || near < 0.01) return d;
+  float a = abs(SoftNoise(q / 13.0 + vec3(3.1)) * 2.0 - 1.0);
+  float b = abs(SoftNoise(q / 5.0 + vec3(8.7)) * 2.0 - 1.0);
+  float edge = 1.0 - d;
+  return clamp(d - (a * 0.65 + b * 0.35) * 0.85 * near * edge, 0.0, 1.0);
 }
-// Si ni el bollo más salido llega hasta aquí, no se cuentan bollos.
-bool HeapEmpty(float c, float t) {
-  return c * 1.2 + 0.25 < t || (t - 0.13 - (1.0 - c) * 0.3) * 1.3 + 0.42 < 0.0;
-}
-const float kPuffLow = 46.0;
-const float kPuffHigh = 62.0;
+const float kPuffLow = 58.0;
+const float kPuffHigh = 70.0;
 
 float LightDensity(highp vec3 p, float cover, vec2 layer, float charge) {
   float t = LayerT(length(p) - cl.shell.z, layer);
+  g_depth = -1.0;
   if (cover <= 0.01 || t <= 0.0 || t >= 1.0) return 0.0;
-  if (PaintedOf(charge) > 0.5) {
-    return HeapEmpty(cover, t) ? 0.0 : Heap(cover, t, Puffs(Drift(p), kPuffLow, 1.0), 0.6);
-  }
-  return Cumulus(cover, t, BodyShape(Drift(p), 1.0, charge), 0.0);
+  // Donde el aire se va cargando, las dos formas se funden.
+  float w = PaintedOf(charge);
+  float d = w > 0.0 ? Heap(Drift(p), normalize(p), cover, t, kPuffLow, 1.0, charge) : 0.0;
+  return w >= 1.0 ? d : mix(Cumulus(cover, t, BodyShape(Drift(p), 1.0, charge), 0.0), d, w);
 }
 
 // Tres ruidos de una vez, para torcer el espacio.
@@ -375,9 +411,10 @@ float Density(highp vec3 p, float h, out float cover, float lod, float charge) {
   if (t <= 0.0 || t >= 1.0) return 0.0;
   cover = Patch(q, CoverOf(charge));
   if (cover <= 0.01) return 0.0;
-  if (PaintedOf(charge) > 0.5) {
-    return HeapEmpty(cover, t) ? 0.0 : Heap(cover, t, Puffs(q, kPuffLow, min(lod, 0.99)), lod);
-  }
+  float painted = PaintedOf(charge);
+  float heap = painted > 0.0
+      ? Wisps(q, Heap(q, normalize(p), cover, t, kPuffLow, min(lod, 0.98), charge), 1.0 - 0.45 * lod) : 0.0;
+  if (painted >= 1.0) return heap;
   float near = 1.0 - lod;
   if (near > 0.01) q += Swirl(q / 34.0) * (20.0 * near);
   // Un poco más llena: lo que se llevan las hebras vuelve por el cuerpo.
@@ -391,7 +428,7 @@ float Density(highp vec3 p, float h, out float cover, float lod, float charge) {
     float edge = 1.0 - d;
     d = clamp(d - strands * near * 1.0 * edge * edge, 0.0, 1.0);
   }
-  return d;
+  return mix(d, heap, painted);
 }
 
 // --- Capa alta (`clouds.md` §12; igual que `HighClouds` en Dart) -------
@@ -430,8 +467,21 @@ float HighDensity(highp vec3 p, float h, out float cover, float lod, float charg
   if (cover <= 0.01) return 0.0;
   float t = HighT(q, h);
   if (t <= 0.0 || t >= 1.0) return 0.0;
-  if (PaintedOf(charge) > 0.5) {
-    return HeapEmpty(cover, t) ? 0.0 : Heap(cover, t, Puffs(q, kPuffHigh, min(lod, 0.99)), lod);
+  float painted = PaintedOf(charge);
+  float heap = 0.0;
+  if (painted > 0.0) {
+    // Se ven enteras y contra el cielo: con la orilla de las bajas parecían un
+    // líquido (el dueño, 2026-12-30). Se adelgazan despacio hacia afuera y el
+    // aire las deshila, a cualquier distancia.
+    float d = Heap(q, normalize(p), cover, t, kPuffHigh, min(lod, 0.98), charge);
+    float body = min(d, smoothstep(0.0, 0.85, cover));
+    float a = abs(SoftNoise(q / 34.0 + vec3(3.1)) * 2.0 - 1.0);
+    float b = abs(SoftNoise(q / 13.0 + vec3(8.7)) * 2.0 - 1.0);
+    body = clamp(body - (a * 0.6 + b * 0.4) * 0.9 * (1.0 - body), 0.0, 1.0);
+    // Adentro, masas anchas: con el sol bajo los bollos parecían burbujas.
+    g_puffs = mix(g_puffs, 0.72, 0.6);
+    heap = body * body * 0.32;
+    if (painted >= 1.0) return heap;
   }
   float l = max(lod, kHighLod);
   q += Swirl(q / 52.0) * 30.0;
@@ -440,7 +490,7 @@ float HighDensity(highp vec3 p, float h, out float cover, float lod, float charg
     float edge = 1.0 - d;
     d = clamp(d - abs(Noise(q / 16.0 + vec3(3.1)) * 2.0 - 1.0) * 0.7 * edge * edge, 0.0, 1.0);
   }
-  return d;
+  return mix(d, heap, painted);
 }
 
 // La luz de la capa baja y de la alta (la misma receta: sol dorado,
@@ -470,21 +520,32 @@ vec3 CloudLit(float d, float hf, float optical, float titan, float sun_up,
 // La luz de la prueba (§16): lo que mira al sol es lo más blanco del cuadro y
 // la sombra, pocas manchas grandes y claras que viran a turquesa. Todo con
 // degradé: ni tonos planos ni contornos.
-vec3 PaintedLit(float puffs, float optical, float hf, float titan, float sun_up, float phase) {
-  // El bollo se redondea solo: lo salido, claro; los pliegues, con sombra.
-  float round_ = smoothstep(0.1, 0.9, puffs);
-  // Ni la orilla más fina llega al sol entero: si no, brillaba como contorno.
-  float open = exp(-max(optical, 0.45) * 0.55) * (1.0 - 0.72 * titan);
-  float day = smoothstep(0.1, 0.78, open) * mix(0.8, 1.0, round_);
-  vec3 cool = mix(cl.sky_bottom.xyz, cl.sky_top.xyz, 0.25) * vec3(1.35, 1.12, 1.05) +
-      vec3(0.2, 0.2, 0.21) * sun_up;
-  cool *= mix(0.88, 1.1, round_);
-  // Con el sol bajo la sombra es honda y violeta: el contraste del atardecer.
+vec3 PaintedLit(float puffs, float depth, float hf, float titan, float sun_up, float phase) {
+  // La masa grande se redondea sola: lo salido, claro; los pliegues, sombra.
+  float round_ = smoothstep(0.36, 0.95, puffs);
+  // Hacia el sol: afuera de la nube, luz; cuanto más adentro, más sombra.
+  float shade = smoothstep(-0.16, 0.24, depth);
+  float day = (1.0 - 0.92 * shade) * mix(0.62, 1.0, round_) * (1.0 - 0.72 * titan);
+  // Sol bajo: la sombra toma el azul violeta de lo alto del cielo.
   float low = clamp(1.0 - cl.sun_color.z / max(cl.sun_color.x, 1e-3), 0.0, 1.0);
-  cool *= mix(vec3(1.0), vec3(0.4, 0.42, 0.74), smoothstep(0.32, 0.65, low));
-  vec3 warm = (cl.sun_color.xyz * 0.55 + 0.45 * dot(cl.sun_color.xyz, vec3(0.33))) *
+  low = smoothstep(0.32, 0.65, low);
+  vec3 cool = mix(cl.sky_bottom.xyz, cl.sky_top.xyz, 0.25) * vec3(1.35, 1.12, 1.05);
+  float grey = dot(cool, vec3(0.3, 0.5, 0.2));
+  cool = mix(cool, grey * vec3(0.6, 0.54, 0.74), low) +
+      vec3(0.1, 0.105, 0.115) * (sun_up * (1.0 - 0.75 * low));
+  // La panza, vista desde abajo, con más relieve: si no, es una losa lisa.
+  float belly = 1.0 - smoothstep(0.0, 0.35, hf);
+  cool *= mix(0.76 - 0.2 * belly, 1.12 + 0.06 * belly, round_);
+  // Donde la nube es gruesa pasa menos luz: la orilla queda clara y el medio, sombra.
+  cool *= 1.0 + belly * mix(0.14, -0.34, smoothstep(0.2, 0.85, g_thick));
+  vec3 warm = mix(vec3(dot(cl.sun_color.xyz, vec3(0.33))), cl.sun_color.xyz, mix(0.55, 0.95, low)) *
+      mix(vec3(1.0), vec3(1.2, 1.12, 0.66), low) *
       (sun_up * (1.55 + 0.35 * phase));
-  return cool * (0.86 + 0.2 * hf) + warm * day;
+  // Y lo que da al sol se dora, con degradé hacia adentro.
+  vec3 gold = cl.sun_color.xyz * (sun_up * low * (0.5 + phase) * (1.0 - shade) * (1.0 - shade));
+  return cool * (0.86 + 0.2 * hf) + warm * (day * (1.0 - 0.2 * low)) + gold * vec3(1.7, 1.5, 0.75) +
+      // El sol bajo también enciende la panza, del lado de donde viene.
+      cl.sun_color.xyz * vec3(1.0, 0.92, 0.55) * (belly * low * sun_up * (0.1 + 0.22 * phase) * (1.0 - 0.6 * smoothstep(0.2, 0.85, g_thick)));
 }
 
 // Borde suave donde la nube toca algo sólido (`clouds.md` §13): se
@@ -561,6 +622,7 @@ vec4 MarchHigh(highp vec3 cam, highp vec3 dir, highp float scene_t,
   highp float last_step = 0.0;
   bool was_coarse = false;
   highp float fine_until = -1.0;
+  bool inside = false;
   for (int i = 0; i < 64; i++) {
     if (t >= seg.y && t < seg2.x) t = seg2.x;
     if (t >= end) break;
@@ -577,11 +639,33 @@ vec4 MarchHigh(highp vec3 cam, highp vec3 dir, highp float scene_t,
       was_coarse = false;
       continue;
     }
+    // La prueba (§16): al entrar en la nube se busca la orilla exacta. Si no,
+    // píxeles vecinos la tocaban a distinta hondura y se veía una trama.
+    if (d <= 0.0) inside = false;
+    else if (!inside && cl.sky_fx.w > 0.5) {
+      inside = true;
+      if (last_step > 0.8) {
+        highp float lo = t - last_step, hi = t;
+        for (int k = 0; k < 4; k++) {
+          highp float m = 0.5 * (lo + hi);
+          highp vec3 pm = cam + dir * m;
+          float cm;
+          if (HighDensity(pm, length(pm) - cl.shell.z, cm, lod, charge) > 0.0) hi = m; else lo = m;
+        }
+        t = hi;
+        last_step = 0.0;
+        continue;
+      }
+    }
     bool fine = cover > 0.01 || t < fine_until;
     highp float step = fine ? clamp(0.008 * t + 2.0, 2.0, 12.0)
                             : clamp(0.03 * t + 6.0, 6.0, 70.0);
     was_coarse = !fine;
     step *= max(cl.scales.z, 1.0);
+    // Lejos de la orilla se avanza más: al tocarla, se busca hacia atrás.
+    if (cl.sky_fx.w > 0.5 && d <= 0.0 && cover > 0.01 && PaintedOf(charge) >= 1.0) {
+      step *= 1.0 + clamp((-g_depth - 0.24) * 6.0, 0.0, 1.3);
+    }
     if (d > 0.0) {
       d *= Contact(scene_t, t);
       // Lejos se adelgazan y toman el color del horizonte, como las de
@@ -602,17 +686,17 @@ vec4 MarchHigh(highp vec3 cam, highp vec3 dir, highp float scene_t,
       float c3 = cover * smoothstep(cover + 0.12, cover - 0.08, t3);
       float optical = d2 * 4.8 + c3 * 1.2;
       float painted = PaintedOf(charge);
-      if (painted > 0.5) {
+      vec3 lit = painted < 1.0
+          ? CloudLit(d, hf, optical, TitanShade(p, sun), sun_up, phase) : vec3(0.0);
+      if (painted > 0.0) {
         highp vec3 s4 = p + sun * 26.0;
         highp vec3 q4 = HighDrift(s4);
         float t4 = HighT(q4, length(s4) - cl.shell.z);
-        optical = c3 * 1.1 + ((t4 <= 0.0 || t4 >= 1.0) ? 0.0
-            : 2.6 * Heap(cover, t4, Puffs(q4, kPuffHigh, 1.0), 0.8));
+        g_depth = -1.0;
+        if (t4 > 0.0 && t4 < 1.0) Heap(q4, normalize(s4), cover, t4, kPuffHigh, 1.0, charge);
+        lit = mix(lit, PaintedLit(puffs, g_depth, hf, TitanShade(p, sun), sun_up, phase), painted);
       }
-      vec3 lit = (painted > 0.5
-          ? PaintedLit(puffs, optical, hf, TitanShade(p, sun), sun_up, phase)
-          : CloudLit(d, hf, optical, TitanShade(p, sun), sun_up, phase)) *
-          (LightOf(charge) / cl.layer.w);
+      lit *= LightOf(charge) / cl.layer.w;
       float a = 1.0 - exp(-d * step * 0.35);
       lit = mix(lit, cl.sky_bottom.xyz * 1.25, haze * 0.85);
       if (transmit * (1.0 - a) < 0.06) {
@@ -699,6 +783,7 @@ void main() {
     highp float last_step = 0.0;
     bool was_coarse = false;
     highp float fine_until = -1.0;
+    bool inside = false;
     for (int i = 0; i < kSteps; i++) {
       // Bajo la capa entre los dos tramos no hay nube: se salta.
       if (t >= seg.y && t < seg2.x) t = seg2.x;
@@ -724,6 +809,24 @@ void main() {
         was_coarse = false;
         continue;
       }
+    // La prueba (§16): al entrar en la nube se busca la orilla exacta. Si no,
+    // píxeles vecinos la tocaban a distinta hondura y se veía una trama.
+    if (d <= 0.0) inside = false;
+    else if (!inside && cl.sky_fx.w > 0.5) {
+      inside = true;
+      if (last_step > 0.8) {
+        highp float lo = t - last_step, hi = t;
+        for (int k = 0; k < 4; k++) {
+          highp float m = 0.5 * (lo + hi);
+          highp vec3 pm = cam + dir * m;
+          float cm;
+          if (Density(pm, length(pm) - cl.shell.z, cm, lod, charge) > 0.0) hi = m; else lo = m;
+        }
+        t = hi;
+        last_step = 0.0;
+        continue;
+      }
+    }
       // En aire limpio (fuera de toda mancha) pasos largos; dentro de una
       // mancha, finos: así cada píxel encuentra la orilla de la nube en el
       // mismo lugar. Con pasos largos la orilla salía dentada (granitos).
@@ -735,6 +838,9 @@ void main() {
       // Calidad baja: menos muestras por píxel (misma niebla total,
       // porque la opacidad de cada paso usa su largo).
       step *= max(cl.scales.z, 1.0);
+      if (cl.sky_fx.w > 0.5 && d <= 0.0 && cover > 0.01 && PaintedOf(charge) >= 1.0) {
+        step *= 1.0 + clamp((-g_depth - 0.24) * 6.0, 0.0, 1.3);
+      }
       if (d > 0.0) {
         float rim;
         d *= Carve(p, rim) * (1.0 + 0.8 * rim);
@@ -754,7 +860,7 @@ void main() {
         // forma (a 3 y 8 u); una a 5 u con el mismo peso total se ve
         // casi igual y cuesta un tercio menos (`clouds.md` §6).
         float painted = PaintedOf(charge);
-        highp vec3 s2 = p + sun * (painted > 0.5 ? 18.0 : mix(5.0, 40.0, TowerOf(charge)));
+        highp vec3 s2 = p + sun * (mix(mix(5.0, 40.0, TowerOf(charge)), 18.0, painted));
         highp vec3 s3 = p + sun * mix(30.0, 120.0, TowerOf(charge));
         float d2 = LightDensity(s2, cover, layer, charge);
         float t3 = LayerT(length(s3) - cl.shell.z, layer);
@@ -763,9 +869,9 @@ void main() {
         // se notan los contornos; por los huecos entra el sol.
         float optical = d2 * 4.8 + c3 * 1.2;
         float titan = TitanShade(p, sun);
-        vec3 lit = (painted > 0.5
-            ? PaintedLit(puffs, d2 * 2.6 + c3 * 1.1, hf, titan, sun_up, phase)
-            : CloudLit(d, hf, optical, titan, sun_up, phase)) *
+        vec3 lit = painted > 0.0 ? PaintedLit(puffs, g_depth, hf, titan, sun_up, phase) : vec3(0.0);
+        if (painted < 1.0) lit = mix(CloudLit(d, hf, optical, titan, sun_up, phase), lit, painted);
+        lit *=
             (LightOf(charge) / cl.layer.w) * Belly(charge, (h - bottom) / 620.0);
         lit += vec3(0.75, 0.85, 1.0) * (2.2 * Flash(Drift(p), StormOf(charge)));
         float a = 1.0 - exp(-d * step * 0.35);
@@ -816,9 +922,9 @@ void main() {
             float t3 = LayerT(length(s3) - cl.shell.z, layer);
             float c3 = cs * smoothstep(cs + 0.12, cs - 0.08, t3);
             float optical = LightDensity(ps + sun * 5.0, cs, layer, charge) * 4.8 + c3 * 1.2;
-            vec3 lit = (PaintedOf(charge) > 0.5
-                ? PaintedLit(0.5, optical * 0.6, hf, TitanShade(ps, sun), sun_up, phase)
-                : CloudLit(dw, hf, optical, TitanShade(ps, sun), sun_up, phase)) * (LightOf(charge) / cl.layer.w);
+            vec3 lit = mix(CloudLit(dw, hf, optical, TitanShade(ps, sun), sun_up, phase),
+                PaintedLit(0.5, g_depth, hf, TitanShade(ps, sun), sun_up, phase), PaintedOf(charge)) *
+                (LightOf(charge) / cl.layer.w);
             lit = mix(lit, cl.sky_bottom.xyz * 1.25, haze * 0.85);
             color += transmit * a * lit;
             transmit *= 1.0 - a;

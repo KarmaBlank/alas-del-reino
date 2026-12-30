@@ -19,7 +19,6 @@ global using Worldloom.Engine.VectorMath64;
 global using Worldloom.Features.Audio.Data;
 global using Worldloom.Features.Audio.Domain;
 global using Worldloom.Features.Audio.Domain.Music;
-global using Worldloom.Features.Audio.Domain.Music.Pieces;
 global using Worldloom.Features.Audio.Presentation;
 global using Worldloom.Features.Belts.Domain;
 global using Worldloom.Features.Belts.Presentation;

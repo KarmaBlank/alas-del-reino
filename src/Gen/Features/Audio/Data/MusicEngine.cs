@@ -47,6 +47,13 @@ public static partial class MusicEngineLib
         }
     }
 
+    /// <summary>El tema de ese nombre (null: silencio).</summary>
+    static MusicTheme ThemeOf(string name)
+    {
+        foreach (var t in MusicTheme.Values) if (t.EnumName == name) return t;
+        return null;
+    }
+
     /// <summary>
     /// Los mensajes comunes a las dos salidas (volumen, ambiente, efectos,
     /// tema).
@@ -80,7 +87,7 @@ public static partial class MusicEngineLib
         }
         if (m.ContainsKey("play"))
         {
-            mixer.Play((string)m["play"], fadeIn: ((D.NumOrNull(m["in"])) is { } t1_ ? t1_ : default(double?)) ?? 3.0, fadeOut: ((D.NumOrNull(m["out"])) is { } t2_ ? t2_ : default(double?)) ?? 3.0);
+            mixer.Play(ThemeOf(m["play"] as string), fadeIn: ((D.NumOrNull(m["in"])) is { } t1_ ? t1_ : default(double?)) ?? 3.0, fadeOut: ((D.NumOrNull(m["out"])) is { } t2_ ? t2_ : default(double?)) ?? 3.0);
         }
     }
 
@@ -88,8 +95,9 @@ public static partial class MusicEngineLib
     public static void _captureMain(DartSendPort reply)
     {
         var rx = new DartReceivePort();
-        var mixer = new MusicMixer(MusicDirectorLib.MusicThemes);
-        mixer.WarmUp();
+        // En un video corto la música empieza enseguida, siempre la misma.
+        var mixer = new MusicMixer();
+        mixer.Music.Rest(1);
         reply.Send(rx.SendPort);
         var rec = new WavRecorder(inRate: SynthLib.MusicRate);
         bool recording = false;
@@ -159,7 +167,8 @@ public static partial class MusicEngineLib
         var rx = new DartReceivePort();
         reply.Send(rx.SendPort);
         // Sin tema de pelea (§8.8.4): en la pelea el director manda silencio.
-        var mixer = new MusicMixer(MusicDirectorLib.MusicThemes);
+        // Cada vez que se abre el juego, otra música (§12).
+        var mixer = new MusicMixer(System.Environment.TickCount & 0xffffff);
         DartTimer timer = default;
         rx.Listen((object m) =>
         {
@@ -184,9 +193,6 @@ public static partial class MusicEngineLib
                 @out.Submit();
             }
         }
-        // Arma todas las piezas y mide su ganancia antes de empezar a sonar
-        // (unos segundos de silencio al cargar): después nada traba el bombeo.
-        mixer.WarmUp();
         timer = DartTimer.Periodic(new DartDuration(milliseconds: 10L), (DartTimer _1) => { pump(); });
     }
 }

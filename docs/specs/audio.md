@@ -57,6 +57,10 @@ Mezcla en el hilo de audio; actualizar los volúmenes ≤ 0,2 ms por cuadro.
 
 ## 8. Música sintetizada (fase 13, 2026-12-06)
 
+> **Las piezas escritas (§8.2, §8.8.2 a §8.8.4 y §10.7) se reemplazaron por
+> §12** (2026-12-30): la música se compone sola. Siguen valiendo la salida, el
+> hilo aparte, la prioridad de los lugares, la pelea sin música y el piano.
+
 > **Cambio de rumbo del dueño (2026-12-06, después de v0.2.2):** la
 > música **no se llena de cosas de Ecos del Tiempo** ni suena a 8 bits.
 > Tiene que ser como la de los Zelda recientes: **piano sutil, más
@@ -751,3 +755,67 @@ pasan de −30 dBFS; dos chapuzones del mismo cuerpo no se pisan (0,6 s); caer d
 entrar nadando y que salir; el grito contesta con retraso y de lejos se
 oye apagado; el pan sigue el lado de la mirada; la pesca avisa el lance
 y el corcho una vez por cambio.
+
+## 12. Música que se compone sola (2026-12-30)
+
+Estado: **pedido por el dueño** (2026-12-30: tonalidades a lo Kevin Penkin sin
+copiarle, «algún tipo de algoritmo matemático que simule esa música ambiental. Y
+que no sea la misma, pues que vaya cambiando de poquito. De repente no hay
+música, como en el Minecraft»). **Falta que la escuche.** Código:
+`src/Features/Audio/Domain/Soundscape.cs`.
+
+### 12.1 Qué se busca
+
+Texturas largas que se mueven despacio, armonía abierta y algo misteriosa,
+voces, vidrio y unas pocas notas de piano en un espacio enorme. Se toma el
+**cómo**, nunca una melodía: no hay ninguna nota escrita ni copiada.
+
+### 12.2 Cómo se compone
+
+- **Pasajes y silencio**: un pasaje dura 80 a 170 s y después hay **90 a 260 s
+  sin música**. Al entrar al mundo, 8 a 20 s de silencio; tras una pelea, 25.
+- **El acorde** tiene cuatro voces y cambia cada 8 a 23 s: se mueven **una o dos,
+  un solo paso** de la escala; las demás siguen sonando. Nunca quedan dos a medio
+  tono ni se cruzan.
+- **El motivo**: 3 a 5 notas que caminan por la escala. Vuelve cada tanto y **en
+  cada vuelta cambia una sola nota**. Lo dice el piano, el vidrio o los dos.
+- **Las capas** entran y salen a su hora dentro del pasaje.
+- **La tonalidad** camina por quintas de un pasaje al siguiente.
+- Cada vez que se abre el juego la semilla es otra. Con la misma semilla sale
+  la misma música (pruebas y video).
+
+### 12.3 Lugares
+
+Los de §8.2, pero ya no son piezas: son un **carácter** (`Mood`) hacia el que la
+música se desliza en unos segundos, sin cortar lo que suena.
+
+| | Escala | Manda | Cambia de acorde |
+|---|---|---|---|
+| Día | lidia | cuerdas y piano | ~12 s |
+| Noche | eólica, grave | coro y bajo | ~15 s |
+| Vuelo alto | lidia, aguda y brillante | cuerdas | ~10 s |
+| Bosque | dórica | vidrio y piano | ~13 s |
+| Santuario | lidia con séptima menor | coro y vidrio | ~17 s |
+
+### 12.4 Instrumentos (todo por fórmula)
+
+- **Cuerdas**: 8 armónicos, dos músicos apenas desafinados, uno a cada lado, y
+  cada voz respira a su ritmo. Una nota extra muy arriba, casi aire.
+- **Coro**: 12 armónicos pesados por los formantes de una vocal que va de «u» a
+  «a», con vibrato que aparece de a poco.
+- **Vidrio**: parciales que no son múltiplos exactos, como una copa.
+- **Piano**: el de §8.8.5. **Bajo**: casi un seno.
+- **Ecos** que cruzan de un oído al otro y una **nave** (`Hall`) de ocho líneas
+  con ~6 s de cola.
+
+### 12.5 Nivel y costo
+
+Entre −25 y −28,5 dBFS en los cinco lugares (la meta de §10.7, −27). Corre en el
+hilo del sonido, a ~2,5 % de un núcleo; en silencio, nada.
+
+### 12.6 Pruebas
+
+`MusicTest`: duración de pasajes y silencios, que no se repita, que cambie de a
+una o dos voces y de a una nota, nivel, picos y saltos, que cambiar de lugar no
+corte, la pelea y la velocidad. `WL_MUSICA=carpeta Pruebas.exe MusicaMuestra` deja
+un `.wav` de cada lugar para escucharlos.

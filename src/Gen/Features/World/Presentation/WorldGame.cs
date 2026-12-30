@@ -3455,7 +3455,17 @@ public partial class WorldGame
         clouds.ShaftScale = (_weather is { } t135_ ? ((double?)t135_.ShaftScale) : default(double?)) ?? 1.0;
         clouds.TitanShade = TitanShade * ((TitanHazeStage >= 2) ? 1.0 : 0.9);
         // Densidad donde está la cámara.
-        _cloudInside = (((ViewMode)(object)Mode.Value) == ViewMode.Flight) ? System.Math.Max(@field.Density(_cameraPosition, _time), @field.High.Density(_cameraPosition, _time)) : 0.0;
+        _cloudInside = (((ViewMode)(object)Mode.Value) == ViewMode.Flight) ? _cloudAt(@field, _cameraPosition) : 0.0;
+    }
+
+    /// <summary>Cuánta nube hay en [p]: la pintada (`clouds.md` §16) y, donde el aire está cargado, la de humo.</summary>
+    double _cloudAt(CloudField field, Vector3 p)
+    {
+        double charge = _weather is { } w ? w.Around.ChargeAt(p, _time) : 0;
+        double share = CloudRenderer.Painted ? global::Worldloom.Features.Sky.Domain.PaintedClouds.Share(charge) : 0;
+        double painted = share <= 0 ? 0 : System.Math.Max(global::Worldloom.Features.Sky.Domain.PaintedClouds.Low(field, p, _time, charge), global::Worldloom.Features.Sky.Domain.PaintedClouds.High(field.High, p, _time, charge));
+        double smoke = share >= 1 ? 0 : System.Math.Max(field.Density(p, _time), field.High.Density(p, _time));
+        return smoke + (painted - smoke) * share;
     }
 
     /// <summary>

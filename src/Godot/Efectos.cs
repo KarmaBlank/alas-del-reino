@@ -20,7 +20,7 @@ public sealed class Pase
     /// <summary>Un juego de números por cada uso en el mismo cuadro.</summary>
     readonly List<Rid[]> _numbers = [];
     int _use;
-    static Rid _linear, _nearest;
+    static Rid _linear, _nearest, _tile;
 
     const string Vertex = "#version 450\nlayout(location = 0) out vec2 v_uv;\nvoid main() {\n" +
         "  v_uv = vec2((gl_VertexIndex << 1) & 2, gl_VertexIndex & 2);\n  gl_Position = vec4(v_uv * 2.0 - 1.0, 0.0, 1.0);\n}\n";
@@ -30,7 +30,7 @@ public sealed class Pase
         (_rd, _name) = (rd, name);
         var code = FileAccess.GetFileAsString($"res://assets/passes/{name}.frag");
         var slot = 0;
-        code = Regex.Replace(code, @"^uniform (?:highp )?(sampler2D(?:MS)?) (\w+);", m =>
+        code = Regex.Replace(code, @"^uniform (?:highp )?(sampler2D(?:MS)?|sampler3D) (\w+);", m =>
         { _images.Add(m.Groups[2].Value); return $"layout(set = 0, binding = {slot++}) uniform {m.Groups[1].Value} {m.Groups[2].Value};"; }, RegexOptions.Multiline);
         slot = 0;
         code = Regex.Replace(code, @"^uniform (\w+) \{", m =>
@@ -44,6 +44,11 @@ public sealed class Pase
         {
             _linear = rd.SamplerCreate(new RDSamplerState { MinFilter = RD.SamplerFilter.Linear, MagFilter = RD.SamplerFilter.Linear });
             _nearest = rd.SamplerCreate(new RDSamplerState());
+            _tile = rd.SamplerCreate(new RDSamplerState
+            {
+                MinFilter = RD.SamplerFilter.Linear, MagFilter = RD.SamplerFilter.Linear,
+                RepeatU = RD.SamplerRepeatMode.Repeat, RepeatV = RD.SamplerRepeatMode.Repeat, RepeatW = RD.SamplerRepeatMode.Repeat,
+            });
         }
     }
 
@@ -83,7 +88,7 @@ public sealed class Pase
             for (var i = 0; i < _images.Count; i++)
             {
                 var u = new RDUniform { UniformType = RD.UniformType.SamplerWithTexture, Binding = i };
-                u.AddId(_images[i] is "input_depth" or "cloud_color" ? _nearest : _linear);
+                u.AddId(_images[i] is "input_depth" or "cloud_color" ? _nearest : _images[i] == "cloud_puffs" ? _tile : _linear);
                 u.AddId(images[i]);
                 sets.Add(u);
             }
@@ -239,6 +244,20 @@ public partial class Efectos : CompositorEffect
     }
     int _weatherSize;
 
+    Rid _puffs;
+
+    /// <summary>Los bollos de las nubes pintadas, subidos una vez. Sin la prueba, un cubo vacío de un punto.</summary>
+    Rid Puffs()
+    {
+        if (_puffs.IsValid) return _puffs;
+        var on = Features.Sky.Presentation.CloudRenderer.Painted;
+        var n = on ? (uint)Features.Sky.Domain.CloudPuffs.Size : 1;
+        return _puffs = _rd.TextureCreate(new RDTextureFormat
+        {
+            TextureType = RD.TextureType.Type3D, Width = n, Height = n, Depth = n, Format = RD.DataFormat.R8G8Unorm, UsageBits = RD.TextureUsageBits.SamplingBit | RD.TextureUsageBits.CanUpdateBit,
+        }, new RDTextureView(), [on ? Features.Sky.Domain.CloudPuffs.Data : new byte[2]]);
+    }
+
     static Vector2I Part(Vector2I s, double k) => new(System.Math.Max(1, (int)(s.X * k)), System.Math.Max(1, (int)(s.Y * k)));
 
     public override void _RenderCallback(int effectCallbackType, RenderData data)
@@ -259,7 +278,7 @@ public partial class Efectos : CompositorEffect
         {
             var half = Part(size, t.CloudScale);
             var cloud = Image("nubes", half);
-            Pass("clouds_raymarch").Draw(cloud, [depth, Weather(t)], camera, t.Clouds);
+            Pass("clouds_raymarch").Draw(cloud, [depth, Weather(t), Puffs()], camera, t.Clouds);
             if (Stage == "nubes") { Pass("copia").Draw(screen, [cloud]); return; }
             if (Stage == "fondo") { Pass("copia").Draw(screen, [depth]); return; }
             Pass("clouds_composite").Draw(color, [screen, depth, cloud], [half.X, half.Y, 1f / half.X, 1f / half.Y]);

@@ -16,8 +16,8 @@ public partial class CloudRenderer
 {
     /// <summary>`--sin-capa-alta`: sin la capa alta de nubes (§12; para comparar).</summary>
     public static bool HighLayer = true;
-    /// <summary>`WL_NUBES=pintadas`: la prueba de `clouds.md` §16. Apagada, todo como siempre.</summary>
-    public static bool Painted = System.Environment.GetEnvironmentVariable("WL_NUBES") == "pintadas";
+    /// <summary>Las nubes pintadas (`clouds.md` §16). `WL_NUBES=humo` vuelve a las de §15, para comparar.</summary>
+    public static bool Painted = System.Environment.GetEnvironmentVariable("WL_NUBES") != "humo";
     /// <summary>
     /// `--nubes-corte-duro`: la nube se corta contra las montañas como antes,
     /// sin borde suave ni manto en la ladera (§13; para comparar).
@@ -73,6 +73,7 @@ public partial class CloudRenderer
 
     public static async Task<CloudRenderer> Create(CloudField @field)
     {
+        if (Painted) global::Worldloom.Features.Sky.Domain.CloudPuffs.Prepare();
         var pass = await CloudPass.Load();
         var shafts = await SunShaftPass.Load();
         var renderer = new CloudRenderer(default(CloudRenderer.CtorPrivate), @field, pass, shafts);
@@ -107,7 +108,7 @@ public partial class CloudRenderer
     public void _putHigh()
     {
         var high = _field.High;
-        _putInfo(41L, Vector4.Create(high.SeaRadius + HighClouds.Bottom, high.SeaRadius + HighClouds.Top + (Painted ? 70.0 : 0.0), HighClouds.BaseLow, HighLayer ? high.Coverage : 0.0));
+        _putInfo(41L, Vector4.Create(high.SeaRadius + HighClouds.Bottom, high.SeaRadius + (Painted ? global::Worldloom.Features.Sky.Domain.PaintedClouds.HighTop : HighClouds.Top), HighClouds.BaseLow, HighLayer ? high.Coverage : 0.0));
         _putInfo(42L, Vector4.Create(HighClouds.CoverageScale, HighClouds.ShapeScale, HighClouds.WindScale, SoftContact ? 1.0 : 0.0));
     }
 

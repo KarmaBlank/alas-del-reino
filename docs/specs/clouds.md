@@ -519,35 +519,60 @@ despejado 3,4–3,9; tormenta a la vista 3,7–4,6; debajo de ella 4,1–4,8. So
 la Sonda, que dice menos de lo real (`rendimiento.md` §10.23). Falta medirlo
 en una GTX 1060.
 
-## 16. Prueba: cúmulos pintados
+## 16. Cúmulos pintados (estilo Ghibli)
 
-Estado: **Borrador** (el dueño, 2026-12-30: «las nubes no se parecen a las de
-Ghibli… pegan al canto de que sean muy realistas en lugar de más
-estilizadas»; «sí, haz la prueba»). Apagada: se prende con
-`WL_NUBES=pintadas`. Las de §15 siguen siendo las del juego hasta que él elija.
+Estado: **Aprobado** (el dueño, 2026-12-30: «si no, las dejamos como estudio
+Ghibli, mientras no cuesten más, y ya», con el atardecer menos rosa). Son las
+nubes del juego; `WL_NUBES=humo` muestra las de §15 para comparar.
 
-Medido contra *El castillo vagabundo* (fotogramas 30, 35, 49 y 50), brillo HSV
-de la nube de día:
+La forma de Ghibli con las orillas que se deshacen de *Breath of the Wild*.
+Siempre con volumen y degradé: **sin tonos planos, contornos ni pinceladas**, ya
+descartados. De su devolución: los bordes que se desvanecen, sí; los bordes muy
+definidos («como un líquido»), no.
 
-| | Película | §15 |
+### 16.1 Forma
+
+- **Torres** (`Tower`): domos de ~110 u que no cambian con la altura, unos mucho
+  más altos que otros. Es la silueta.
+- **Bollos** de tres tamaños encima (58, 27 y 10 u; la capa alta, 70, 32 y 12, y
+  el doble de alta). Cada uno con su radio, de 0,62 a 1,2: parejos parecían
+  palomitas. Los chicos, solo cerca de la orilla.
+- **Base casi plana**, que entra de a poco para que vista de canto no tenga
+  dientes.
+- **Orillas de humo** (`Wisps`): hebras de 13 y 5 u que comen el borde. La capa
+  alta, hebras de 34 y 13 u, y más transparente.
+- **Con el cielo más cubierto se abren claros** entre torre y torre: si no, la
+  mancha se cierra en una sábana sin forma.
+
+### 16.2 Luz
+
+- La sombra sale de cuán adentro de la nube queda un punto corrido hacia el sol
+  (`g_depth`, continuo). Con la densidad cortada se veía una trama.
+- De día, casi blanco al sol y sombra clara turquesa en manchas grandes.
+- **La panza**: clara en la orilla y en sombra donde la nube es gruesa.
+- **Atardecer**: sombra violeta azulada, borde crema y dorado, y la panza se
+  enciende del lado del sol. Nada rosa.
+
+### 16.3 Clima
+
+**La tormenta sigue siendo la de §15.** Donde el aire se va cargando (0,35 a 0,6)
+las dos formas se funden: nunca cambia de golpe.
+
+### 16.4 Cómo se dibuja sin que cueste más
+
+- Los bollos y el ruido se calculan **una vez** (`CloudPuffs`: cubo de 128³ con
+  dos números por punto, 4 MB, se repite sin costura) y la placa los lee.
+  Calculados en cada paso sumaban 1,4 ms.
+- Al entrar a una nube se busca el borde exacto partiendo el paso en cuatro; con
+  eso los pasos lejos de la orilla son más largos.
+- `PaintedClouds` hace la misma cuenta en C# para la niebla al volar adentro: si
+  cambia `Heap`, cambia ahí.
+
+**Medido** (2026-12-30, RTX 5070, 1080p Alta, `--gpu-profile`, cuadro de placa):
+
+| | Estas | Las de §15 |
 |---|---|---|
-| Luz | 93–97 | 82 |
-| Medio | 89–95 | 75 |
-| Sombra | 74–87 | 64 |
+| Pradera, 11 h | 5,09 ms | 4,98 ms |
+| Pradera, 17:36 | 6,50 ms | 6,91 ms |
 
-Qué cambia, siempre con volumen y degradé (**sin tonos planos, contornos ni
-pinceladas**, ya descartados):
-
-- **Forma**: domos de base casi plana hechos de bollos redondos de tres
-  tamaños (46, 19 y 8 u; la capa alta, 62, 26 y 11, y el doble de alta). Sin
-  huecos adentro ni hebras: el detalle queda en la orilla.
-- **Luz**: lo que da al sol, casi blanco; la sombra, clara y turquesa, en
-  manchas grandes (se mira hacia el sol más lejos y sin los bollos chicos).
-- **La tormenta no cambia** (donde el aire está cargado sigue §15).
-- `CloudField` (la niebla al volar adentro) sigue con la forma de §15: si se
-  aprueba, hay que igualarla.
-
-**Medido** (2026-12-30, RTX 5070, 1080p Alta, `--gpu-profile`, pradera a las 11):
-cuadro de placa 5,35 ms contra 5,40 de §15; pasada de nubes y efectos 1,62
-contra 1,82. Brillo de la nube antes de abaratarla: luz 94, medio 88, sombra
-82 (§15 en la misma foto: 82, 76, 71). Falta medir en una placa chica.
+Falta medir en una placa chica.

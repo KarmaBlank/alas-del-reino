@@ -18,19 +18,6 @@ public sealed partial class MusicTheme : DartEnum
     public static readonly DartList<MusicTheme> Values = DartList<MusicTheme>.Unmodifiable(new MusicTheme[] { Day, Night, Flight, Forest, Shrine });
 
     private MusicTheme(string enumName, long enumIndex) : base(enumName, enumIndex) { }
-
-    /// <summary>La pieza propia de cada tema.</summary>
-    public System.Func<global::Worldloom.Features.Audio.Domain.Music.Piece> Piece
-    {
-        get => ((System.Func<global::Worldloom.Features.Audio.Domain.Music.Piece>)(this switch
-        {
-            var c1_ when c1_ == MusicTheme.Day => DayLib.DayPiece,
-            var c2_ when c2_ == MusicTheme.Night => NightLib.NightPiece,
-            var c3_ when c3_ == MusicTheme.Flight => FlightLib.FlightPiece,
-            var c4_ when c4_ == MusicTheme.Forest => ForestLib.ForestPiece,
-            var c5_ when c5_ == MusicTheme.Shrine => ShrineLib.ShrinePiece,
-        }));
-    }
 }
 
 /// <summary>Lo que el director mira del juego.</summary>
@@ -150,20 +137,5 @@ public partial class MusicDirector
         _current = want;
         _pending = null;
         return (FadeIn: afterFight ? AfterFightFadeIn : 3.0, FadeOut: 3.0, Theme: want);
-    }
-}
-public static partial class MusicDirectorLib
-{
-
-    /// <summary>Todas las piezas por nombre de tema (lo que arma el mezclador).</summary>
-    public static DartMap<string, System.Func<Piece>> MusicThemes
-    {
-        get => D.Build(new DartMap<string, System.Func<Piece>>(), l6_ =>
-        {
-            foreach (var t in MusicTheme.Values)
-            {
-                l6_[t.EnumName] = t.Piece;
-            }
-        });
     }
 }

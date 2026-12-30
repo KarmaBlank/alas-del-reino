@@ -211,7 +211,7 @@ public static partial class AmbientTestLib
             });
             Comprobar.Test("el volumen en 0 calla el ambiente; la música no lo apaga", () =>
             {
-                var m = new MusicMixer(new DartMap<string, System.Func<Piece>> { { "a", MusicTheme.Day.Piece } });
+                var m = new MusicMixer();
                 m.Ambient.Target = new AmbientLevels(wind: 1.0);
                 short[] @out = new short[2L * 2048L];
                 m.Volume = 0.0;

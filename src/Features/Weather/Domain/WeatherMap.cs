@@ -53,6 +53,9 @@ public sealed class WeatherMap
     /// <summary>Los dos cuadros intercalados (ahora, después), fila por fila.</summary>
     public float[] Cells { get; private set; } = new float[Size * Size * 2];
 
+    /// <summary>Cuán cargado está el aire en [p] a la hora [t] (0–1).</summary>
+    public double ChargeAt(Vector3 p, double t) => _intensity(p, t);
+
     /// <summary>
     /// Avanza hasta la hora [t] con la cámara en [eye]. [again]: algo cambió de
     /// golpe (se forzó un clima): se mide todo ya.
