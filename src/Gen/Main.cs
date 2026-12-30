@@ -1048,7 +1048,12 @@ public static partial class MainLib
         }
         // `--toma-bosque` (con `--medir`): la cámara quieta en el bosque más
         // tupido, para medir dos ramas en la misma toma (`scenery_v2.md` §26.5).
-        if (args.Contains("--toma-bosque"))
+        long lap = args.IndexOf("--toma-corriendo");
+        if (lap >= 0 && lap + 1 < args.Length)
+        {
+            TomaFija.Run = args[lap + 1];
+        }
+        if (args.Contains("--toma-bosque") || TomaFija.Run is not null)
         {
             TomaFija.On = true;
             TomaFija.Start();

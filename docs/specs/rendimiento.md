@@ -2570,7 +2570,7 @@ igual en dos corridas: la diferencia media entre fotos tiene que dar ~0,1 de 255
 7. Quince materiales tenían un `discard` que nunca se cumplía. Sin efecto
    medible en los FPS; se quitó igual.
 
-**Descartado:** el hilo de dibujo aparte de Godot
+**Descartado entonces (hoy va, §10.23):** el hilo de dibujo aparte de Godot
 (`driver/threads/thread_model=2`). Es experimental, daba 5 % y lanzaba errores
 internos. Tampoco vale simplificar el viento ni la luz del pasto: no se nota.
 
@@ -2624,7 +2624,33 @@ Exportado, corriendo, tramos de 5 s entre los 15 y los 30 s (FPS):
 |---|---|---|---|---|---|
 | 142–144 | 138–143 | 139–140 | 161–183 | 155–174 | 191–211 |
 
-El primer tramo, con el mundo todavía armándose, baja (118–155). Queda algún
+Esa medida tenía un error: la cámara estaba quieta y a 1,7 u del suelo, y el
+viajero mide 0,2. Corriendo de verdad (`--toma-corriendo bosque|prado`) daba
+bastante menos. Lo que lo arregló:
+
+5. **El dibujo va en su propio hilo** (`driver/threads/thread_model=2`): el juego
+   ya no espera a Godot, de 3,6 ms a 0,1. En la migración se había descartado
+   porque daba 5 % y lanzaba errores; eran nuestros. Una imagen recién mandada no
+   se suelta hasta 8 cuadros después (`Sueltas`), y lo dibujado aparte (íconos)
+   se lee cuando de verdad está. `--render-thread safe` vuelve al de antes.
+6. **El pasto se elige también por lo tupido del suelo** (`GrassRingComponent.Thins`):
+   en el bosque crece el 30 % de las matas y la placa calculaba todas. De 760 mil
+   a 254 mil triángulos, con las mismas briznas.
+7. **Los rayos de sol miran la sombra según cuánto brillan**: 4 veces donde son
+   fuertes, 1 donde casi no se ven. De 0,99 a 0,52 ms, misma foto.
+
+Exportado, 1080p, Alta, corriendo, tramos de 5 s entre los 15 y los 30 s:
+
+| | Bosque | Prado | Bosque, tormenta |
+|---|---|---|---|
+| Antes de 5–7 | 110–136 FPS | 126–156 | 85–105 |
+| Con todo | 165–171 | 220–235 | 167–172 |
+| Peor 1 % de los cuadros | 6,7–9,7 ms | 5,0–6,9 | 6,9–7,6 |
+
+**No sirvió:** quitar la pasada previa de profundidad (de 6,4 a 10,2 ms) ni
+simplificar el color del pasto (no cambia nada: lo caro es armar las briznas).
+
+Con el mundo quieto y a 1,7 u, el primer tramo, con el mundo todavía armándose, baja (118–155). Queda algún
 cuadro suelto de 35 a 112 ms. **Sin medir en una GTX 1060.**
 
 **Descartado:** ordenar los triángulos del suelo en franjas (no ganó nada) y

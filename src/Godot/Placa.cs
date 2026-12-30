@@ -149,7 +149,7 @@ public sealed class Imagen : EnPlaca
         var f = t.Format == PixelFormat.R8UNormInt ? Godot.Image.Format.R8
             : t.Format == PixelFormat.R16g16b16a16Float ? Godot.Image.Format.Rgbah
             : t.Format == PixelFormat.R32g32b32a32Float ? Godot.Image.Format.Rgbaf : Godot.Image.Format.Rgba8;
-        using var img = Godot.Image.CreateFromData((int)t.Width, (int)t.Height, false, f, t.Data);
+        var img = Sueltas.Sent(Godot.Image.CreateFromData((int)t.Width, (int)t.Height, false, f, t.Data));
         if (t.Mipmaps) img.GenerateMipmaps();
         if (Rid.IsValid && _w == t.Width && _h == t.Height) RS.Texture2DUpdate(Rid, img, 0);
         else

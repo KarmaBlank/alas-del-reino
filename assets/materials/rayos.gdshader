@@ -20,6 +20,7 @@ void vertex() {
 }
 
 const float WIDE = 0.9;  // fuerza del lóbulo ancho
+const float GRAIN = 0.012; // lo más que suma una sola mirada, si hay de sobra
 const float AIR = 30.0;   // cuánto aire hace falta para que se note (u)
 
 // Cuánta luz manda el aire hacia quien mira (Henyey-Greenstein).
@@ -39,11 +40,14 @@ void fragment() {
   // Lo que brilla es el aire que hay en medio: delante de algo cercano casi
   // no hay. Sin esto el sol se veía a través de lo sólido.
   phase *= 1.0 - exp(-len / AIR);
-  v_glow = color * phase / layers;
-  // Lejos del sol no se nota: se ahorra mirar la sombra.
-  if (max(v_glow.r, max(v_glow.g, v_glow.b)) * layers < 0.004) discard;
+  // Lejos del sol no se nota: se ahorra mirar la sombra. Y donde brilla poco
+  // alcanzan menos miradas: el grano de cada una nunca pasa de GRAIN.
+  float all = max(color.r, max(color.g, color.b)) * phase;
+  float looks = clamp(ceil(all / GRAIN), 1.0, layers);
+  if (all < 0.004 || v_layer >= looks) discard;
+  v_glow = color * phase / looks;
   float noise = fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715))));
-  float at = min(len, reach) * (v_layer + noise) / layers;
+  float at = min(len, reach) * (v_layer + noise) / looks;
   // El margen de Flutter: 0,0015 del hondo de su cascada (14 radios). Bajo
   // un techo cercano el aire se ve parejo, sin rayas.
   float box = at < splits.x ? splits.x : (at < splits.y ? splits.y : (at < splits.z ? splits.z : splits.w));

@@ -24,7 +24,7 @@ public partial class Contacto : CompositorEffect
     public Contacto()
     {
         EffectCallbackType = EffectCallbackTypeEnum.PreOpaque;
-        using var i = Image.CreateEmpty(1, 1, false, Image.Format.Rgba8);
+        var i = Sueltas.Sent(Image.CreateEmpty(1, 1, false, Image.Format.Rgba8));
         i.Fill(Colors.White);
         _none = ImageTexture.CreateFromImage(i);
         RS.GlobalShaderParameterAdd("wl_ao", RS.GlobalShaderParameterType.Sampler2D, _none.GetRid());

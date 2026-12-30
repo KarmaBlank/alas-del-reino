@@ -23,6 +23,8 @@ project/assembly_name="Worldloom"
 [rendering]
 
 renderer/rendering_method="forward_plus"
+; El dibujo va en su propio hilo: el juego no lo espera (rendimiento.md §10.23).
+driver/threads/thread_model=2
 ; La cámara va en espejo y esa cuenta borraba sombras según hacia dónde se mira (lighting.md).
 lights_and_shadows/tighter_shadow_caster_culling=false
 environment/defaults/default_clear_color=Color(0, 0, 0, 1)

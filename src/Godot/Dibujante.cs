@@ -568,7 +568,7 @@ public sealed class Dibujante
         if (n > 0 || _lightImage == null)
         {
             var bytes = System.Runtime.InteropServices.MemoryMarshal.AsBytes<float>(_lights).ToArray();
-            using var i = Image.CreateFromData(3, MostLights, false, Image.Format.Rgbaf, bytes);
+            var i = Sueltas.Sent(Image.CreateFromData(3, MostLights, false, Image.Format.Rgbaf, bytes));
             if (_lightImage != null) _lightImage.Update(i);
             else RS.GlobalShaderParameterSet("wl_lights", (_lightImage = ImageTexture.CreateFromImage(i)).GetRid());
         }

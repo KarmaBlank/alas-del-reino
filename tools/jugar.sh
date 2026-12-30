@@ -22,7 +22,7 @@ export WL_MUDO=1 WORLDLOOM_PRUEBA=1 APPDATA="$(cygpath -w "$PWD/.prueba")"
 if [ -n "$WL_EXE" ]; then
   # El .exe no escribe en la consola: su registro se muestra al final.
   LOG=$(cygpath -w "$PWD/.prueba/registro.txt"); rm -f .prueba/registro.txt
-  timeout "$T" nice -n 5 "$WL_EXE" --log-file "$LOG" --position -1700,120 --resolution ${WL_TAM:-1280x720} -- --prueba "$@" 2>&1
+  timeout "$T" nice -n 5 "$WL_EXE" $WL_GODOT --log-file "$LOG" --position -1700,120 --resolution ${WL_TAM:-1280x720} -- --prueba "$@" 2>&1
   cat .prueba/registro.txt
 else
   timeout "$T" nice -n 5 "$GD" $WL_GODOT --path . --position -1700,120 --resolution ${WL_TAM:-1280x720} -- --prueba "$@" 2>&1

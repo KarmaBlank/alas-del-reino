@@ -101,6 +101,7 @@ public partial class Juego : Godot.Node
         _clock += delta;
         try
         {
+            Sueltas.Sweep();
             Sonda.Lap();
             SceneView.Tick(delta);
             Sonda.Lap("juego");

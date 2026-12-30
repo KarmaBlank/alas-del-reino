@@ -18,6 +18,17 @@ public partial class TomaFija
     public Vector3 _eye;
     public Vector3 _look;
     public System.Action<double> _hook;
+    /// <summary>
+    /// `--toma-corriendo bosque|prado` (`rendimiento.md` §10.23): da vueltas de
+    /// [Ring] u de radio a paso de carrera, con los ojos donde los tiene el
+    /// viajero. No choca con nada: siempre es el mismo camino.
+    /// </summary>
+    public static string Run;
+    const double Ring = 30, Pace = 6, Eyes = 0.2;
+    // `WL_CARRERA_QUIETA=1`: la misma vista sin avanzar, para comparar costos.
+    static readonly bool Still = System.Environment.GetEnvironmentVariable("WL_CARRERA_QUIETA") == "1";
+    double _way;
+    Vector3 _center;
 
     public struct CtorPrivate { }
     public TomaFija(CtorPrivate _)
@@ -76,6 +87,12 @@ public partial class TomaFija
         if (_eye is null)
         {
             _choose(game, config);
+            _center = (Run == "prado") ? game.LocalState.Rider.Position.Clone() : _look.Clone();
+        }
+        if (Run is not null)
+        {
+            _lap(game);
+            return;
         }
         var eye = _eye;
         var look = _look;
@@ -96,6 +113,36 @@ public partial class TomaFija
         rider.Speed = 0.0;
         rider.Mode = MotionMode.Grounded;
         _aimAt(game, look);
+    }
+
+    /// <summary>La vuelta: la cámara avanza en cada cuadro y el viajero va debajo.</summary>
+    void _lap(WorldGame game)
+    {
+        var up = _center.Normalized();
+        var a = up.Cross(Vector3.Create(1.0, 0.0, 0.0)).Normalized();
+        var b = up.Cross(a);
+        Vector3 At(double way, double lift)
+        {
+            double t = way / Ring;
+            var d = (_center + (((a * System.Math.Cos(t)) + (b * System.Math.Sin(t))) * Ring)).Normalized();
+            return d * (game.FlightWorld.Sampler.SurfaceRadius(d.X, d.Y, d.Z) + lift);
+        }
+        if ((_hook is null) || (!D.Identical(game.OnBuildFrame, _hook)))
+        {
+            System.Action<double> previous = game.OnBuildFrame;
+            _hook = (double dt) =>
+            {
+                if (previous is { } t2_) t2_(dt);
+                _way += Still ? 0 : System.Math.Min(dt, 0.1) * Pace;
+                var eye = At(_way, Eyes);
+                game.FollowOverride(eye, (At(_way + 4, Eyes) - eye).Normalized(), 1.0);
+            };
+            game.OnBuildFrame = _hook;
+        }
+        var rider = game.LocalState.Rider;
+        rider.Position.SetFrom(At(_way, 0.12));
+        rider.Speed = 0.0;
+        rider.Mode = MotionMode.Grounded;
     }
 
     /// <summary>

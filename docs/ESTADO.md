@@ -20,11 +20,17 @@ El dueño aprobó todo lo que quedaba pendiente. Va hecho:
 | El invitado tiene su mochila, equipo y criaturas por cada mundo de un amigo. Falta verlo entre dos copias | `coop.md` §9.2 |
 | Se monta toda criatura de 1,1 o más con dónde sentarse: unas 44 por mundo. Falta verlas montadas | `criaturas.md` §19.4 |
 | Domar es apoyar la mano y la criatura se queda a tu lado; V la despide y la llama, y va y viene con su cuerpo. Falta verlo | `criaturas.md` §7.1.1 y §17.3 |
+| Nubes como humo; cada nube usa el clima de su lugar y la tormenta se ve venir | `clouds.md` §15, `clima.md` |
+| Animales: pies que no resbalan, uniones, manadas, beber y acechar | `fauna_por_planeta.md` §8.6, `criaturas.md` |
+| Domar con la mano, despedir y llamar con su cuerpo; monturas según el cuerpo | `criaturas.md` §7.1.1, §17.3 y §19.4 |
+| El inventario del invitado es de cada mundo | `coop.md` §9.2 |
+| Opciones gráficas avanzadas y «Buscar lo mejor para esta PC» | `opciones_graficas.md` |
+| Meta del dueño: 144 FPS en Alta a 1080p en su PC | `rendimiento.md` §10.23 |
 
-Sigue: animales, nubes como
-humo y tormenta a lo lejos
-(`despues_de_migrar.md`) y una prueba chica de
-vóxeles en la placa.
+Sigue: **cuevas naturales** (`cuevas_v3.md`): están programadas detrás de
+`ALAS_CUEVAS_V3=1` y en Godot cargan y corren, pero falta mirarlas con luz,
+mejorar las bocas y decidir si reemplazan a las de hoy. Con ellas va la prueba
+chica de vóxeles en la placa.
 
 ## La v0.19.0 (2026-12-30)
 

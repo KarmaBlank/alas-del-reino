@@ -8,15 +8,20 @@ namespace Worldloom.Features.Vegetation.Presentation;
 /// Cada mata desaparece a una distancia según su rango, pero la placa la
 /// calcula igual aunque mida cero. Por eso el anillo se dibuja en [Cuts]
 /// partes, cada una con la malla sin las matas de rango más alto: a cada
-/// tesela le toca la que tiene justo las que a esa distancia se ven.
+/// tesela le toca la que tiene justo las que a esa distancia se ven. Lo mismo
+/// con lo ralo del suelo: donde crece la mitad de las matas va la malla sin
+/// las que ahí no crecen ([Thins]).
 /// </summary>
 public sealed class GrassRingComponent : InstancedMeshComponent
 {
     /// <summary>En cuántas partes se dibuja un anillo.</summary>
     public const int Cuts = 12;
+    /// <summary>En cuántas mallas según lo tupido del suelo.</summary>
+    public const int Thins = 6;
+    const int Parts = Cuts * Thins;
 
     public readonly GrassRingStore Store;
-    readonly GrassCutComponent[] _others = new GrassCutComponent[Cuts - 1];
+    readonly GrassCutComponent[] _others = new GrassCutComponent[Parts - 1];
     /// <summary>Hasta qué rango trae matas cada parte, de más a menos.</summary>
     readonly float[] _ranks = new float[Cuts];
 
@@ -24,16 +29,14 @@ public sealed class GrassRingComponent : InstancedMeshComponent
         : this(store, geometry, material, OneSided(geometry.Indices)) { }
 
     GrassRingComponent(GrassRingStore store, MeshGeometry geometry, Material material, int[] faces)
-        : base(new InstancedMesh(geometry: Part(geometry, faces, 1), material: material))
+        : base(new InstancedMesh(geometry: Part(geometry, faces, 1, 1), material: material))
     {
         Store = store;
         var top = 0f;
         for (var i = 1; i < geometry.TexCoords.Length; i += 2) top = System.Math.Max(top, geometry.TexCoords[i]);
-        for (var c = 0; c < Cuts; c++)
-        {
-            _ranks[c] = c == 0 ? 1 : top * (Cuts - c) / Cuts;
-            if (c > 0) _others[c - 1] = new GrassCutComponent(this, c, new InstancedMesh(geometry: Part(geometry, faces, _ranks[c]), material: material));
-        }
+        for (var c = 0; c < Cuts; c++) _ranks[c] = c == 0 ? 1 : top * (Cuts - c) / Cuts;
+        for (var c = 1; c < Parts; c++)
+            _others[c - 1] = new GrassCutComponent(this, c, new InstancedMesh(geometry: Part(geometry, faces, _ranks[c % Cuts], Grows(c / Cuts)), material: material));
     }
 
     /// <summary>
@@ -54,8 +57,18 @@ public sealed class GrassRingComponent : InstancedMeshComponent
         return [.. to];
     }
 
-    /// <summary>La malla con solo las matas de rango hasta [rank].</summary>
-    static MeshGeometry Part(MeshGeometry g, int[] faces, float rank)
+    /// <summary>Hasta qué densidad del suelo sirve la malla número [thin].</summary>
+    static float Grows(int thin) => (Thins - thin) / (float)Thins;
+
+    /// <summary>
+    /// Qué malla le toca a un suelo de esta [density]: la más chica que trae
+    /// todas las matas que ahí crecen.
+    /// </summary>
+    public static int ThinFor(double density) =>
+        System.Math.Clamp((int)System.Math.Floor((1 - density) * Thins + 1e-6), 0, Thins - 1);
+
+    /// <summary>La malla con las matas de rango hasta [rank] que crecen con densidad [grows].</summary>
+    static MeshGeometry Part(MeshGeometry g, int[] faces, float rank, float grows)
     {
         var to = new List<int>(faces.Length);
         var place = new Dictionary<int, int>();
@@ -63,7 +76,7 @@ public sealed class GrassRingComponent : InstancedMeshComponent
         for (var i = 0; i < faces.Length; i++)
         {
             var v = faces[i];
-            if (g.TexCoords[v * 2 + 1] > rank) continue;
+            if (g.TexCoords[v * 2 + 1] > rank || g.Normals[v * 3 + 2] > grows) continue;
             if (!place.TryGetValue(v, out var at)) { place[v] = at = from.Count; from.Add(v); }
             to.Add(at);
         }
@@ -124,10 +137,10 @@ public sealed class GrassRingComponent : InstancedMeshComponent
     long _version = -1;
     (float X, float Y, float Z) _player;
     double _reach;
-    readonly List<int>[] _chosen = [.. System.Linq.Enumerable.Select(System.Linq.Enumerable.Range(0, Cuts), _ => new List<int>())];
+    readonly List<int>[] _chosen = [.. System.Linq.Enumerable.Select(System.Linq.Enumerable.Range(0, Parts), _ => new List<int>())];
     /// <summary>Sube cada vez que se vuelve a repartir.</summary>
     long _turn;
-    readonly long[] _written = new long[Cuts];
+    readonly long[] _written = new long[Parts];
 
     /// <summary>Qué teselas se ven, y con cuál de las partes.</summary>
     void Choose(double[] planes)
@@ -151,7 +164,9 @@ public sealed class GrassRingComponent : InstancedMeshComponent
             if (rank < 0) continue;
             var cut = 0;
             while (cut + 1 < Cuts && _ranks[cut + 1] >= rank) cut++;
-            _chosen[cut].Add(_seen[i]);
+            // La densidad va en la fracción; la parte entera es lo abierto por las cuevas.
+            var density = r[29] - System.Math.Floor(r[29]);
+            _chosen[cut + Cuts * ThinFor(density)].Add(_seen[i]);
         }
     }
 

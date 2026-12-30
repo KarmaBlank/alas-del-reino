@@ -446,7 +446,7 @@ sealed class Tinta : EnPlaca
     {
         if (i.Drawn is Tinta t) return t.Rid;
         if (i.Pixels == null || i.Width == 0) return default;
-        using var img = Godot.Image.CreateFromData((int)i.Width, (int)i.Height, false, Godot.Image.Format.Rgba8, i.Pixels);
+        var img = Sueltas.Sent(Godot.Image.CreateFromData((int)i.Width, (int)i.Height, false, Godot.Image.Format.Rgba8, i.Pixels));
         i.Drawn = t = new Tinta { Rid = RS.Texture2DCreate(img) };
         return t.Rid;
     }
@@ -707,10 +707,19 @@ public sealed class Imprenta : PaintEngine
         var top = new Layer { Traces = picture.Traces, Version = 1 };
         var l = new Lienzo(canvas);
         l.Draw(top, 1);
-        await Juego.One.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-        using var img = RS.Texture2DGet(RS.ViewportGetTexture(view));
+        // El hilo que dibuja va un cuadro o dos detrás: se espera a que haya algo.
+        Godot.Image img = null;
+        for (var i = 0; i < 30; i++)
+        {
+            await Juego.One.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            if (i == 0) continue;
+            img?.Dispose();
+            img = RS.Texture2DGet(RS.ViewportGetTexture(view));
+            if (!img.IsInvisible()) break;
+        }
         img.Convert(Godot.Image.Format.Rgba8);
         var data = img.GetData();
+        img.Dispose();
         RS.FreeRid(view);
         RS.FreeRid(canvas);
         System.GC.KeepAlive(top);
