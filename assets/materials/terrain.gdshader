@@ -161,7 +161,7 @@ void Vertex(inout Vtx vx, inout VertexInputs vertex) {
     float b = c - a * 4096.0;
     vertex.normal = n;
     vertex.world_normal = normalize(mat3(vertex.model_transform) * n);
-    vertex.color = vec4(vec3(r, g, b) / 4095.0, a);
+    vertex.color = vec4(vec3(r, g, b) / 4095.0, a / 1000.0);
   }
   vx.relative_position = vertex.world_position - u_camera;
   vx.pattern_position = vertex.world_position - u_pattern_origin;
@@ -929,7 +929,12 @@ LightTerms Light(inout Pix pix, MaterialInputs material, LightContext light) {
     local.diffuse = material.base_color.rgb * (1.0 / 3.14159265) *
         light.color * light.distance_attenuation *
         clamp((local_ndl + 0.3) / 1.3, 0.0, 1.0);
-    local.specular = vec3(0.0);
+    // La fogata y la antorcha se ven en el charco (`clima.md` §10.6):
+    // un camino de luz que las ondas parten.
+    vec3 toward_eye = normalize(u_camera - pix.world_position);
+    float mirror = max(dot(reflect(-toward_eye, material.normal), light.light_vector), 0.0);
+    local.specular = light.color * light.distance_attenuation *
+        (pix.puddle_amount * (0.5 * pow(mirror, 90.0) + 0.06 * pow(mirror, 12.0)));
     return local;
   }
   // Terreno: con la normal de cada faceta, las bandas salían como
@@ -1035,6 +1040,14 @@ vec4 Composite(inout Pix pix, MaterialInputs material, LightingResult r) {
   // Destello del sol en los charcos.
   if (pix.puddle_amount > 0.0) {
     vec3 rd = reflect(-to_eye, material.normal);
+    // El cielo entero en el agua quieta: de frente algo, de canto casi
+    // todo. El reflejo del motor va atenuado como relleno y el charco se
+    // leía como una mancha oscura.
+    float facing = clamp(dot(to_eye, material.normal), 0.0, 1.0);
+    vec3 above = normalize(wl_env_transform * rd);
+    above.y = abs(above.y);
+    color = mix(color, SkyRadiance(above, 0.0) * 0.9,
+                pix.puddle_amount * mix(0.22, 0.9, pow(1.0 - facing, 2.5)));
     float glint = pow(max(dot(rd, normalize(u_sun_dir)), 0.0), 600.0);
     color += wl_sun_light.rgb * glint * 4.0 * pix.puddle_amount;
   }

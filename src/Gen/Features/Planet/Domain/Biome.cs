@@ -82,6 +82,11 @@ public static partial class BiomePalette
     public static readonly LinearColor Plateau = new LinearColor(0.42, 0.30, 0.14);
     public static readonly LinearColor Hills = new LinearColor(0.2, 0.4, 0.07);
     public static readonly LinearColor Rock = new LinearColor(0.17, 0.155, 0.14);
+    /// <summary>
+    /// Tierra ocre: lo que asoma donde la ladera pierde el pasto, antes de la
+    /// roca (`iluminacion.md` §10).
+    /// </summary>
+    public static readonly LinearColor Soil = new LinearColor(0.27, 0.155, 0.07);
     public static readonly LinearColor Cliffs = new LinearColor(0.30, 0.27, 0.22);
     public static readonly LinearColor Snow = new LinearColor(0.87, 0.91, 0.95);
     public static readonly LinearColor Water = new LinearColor(0.02, 0.13, 0.26);

@@ -26,8 +26,8 @@ public partial class SkyRig
     // Paletas del cielo (lineales).
     // De día, como la referencia del dueño: arriba azul turquesa, el
     // horizonte casi blanco verdoso-cian (aire lleno de luz).
-    public static readonly SkyPalette _day = new SkyPalette(zenith: Vector3.Create(0.03, 0.24, 0.58), horizon: Vector3.Create(0.4, 0.7, 0.8), ground: Vector3.Create(0.4, 0.55, 0.52));
-    public static readonly SkyPalette _golden = new SkyPalette(zenith: Vector3.Create(0.16, 0.22, 0.48), horizon: Vector3.Create(0.95, 0.55, 0.32), ground: Vector3.Create(0.55, 0.40, 0.36));
+    public static readonly SkyPalette _day = new SkyPalette(zenith: Vector3.Create(0.012, 0.2, 0.56), horizon: Vector3.Create(0.26, 0.6, 0.8), ground: Vector3.Create(0.4, 0.55, 0.52));
+    public static readonly SkyPalette _golden = new SkyPalette(zenith: Vector3.Create(0.08, 0.16, 0.42), horizon: Vector3.Create(0.95, 0.46, 0.2), ground: Vector3.Create(0.55, 0.40, 0.36));
     // Noche verde azulada (`lighting.md`, «Noche como BotW»), no negra: el
     // cielo más claro que el suelo y el paisaje se lee.
     public static readonly SkyPalette _night = new SkyPalette(zenith: NightLook.SkyZenith, horizon: NightLook.SkyHorizon, ground: NightLook.SkyGround);
@@ -52,6 +52,8 @@ public partial class SkyRig
     /// atardecer, como la referencia del dueño.
     /// </summary>
     public double GoldenHour = 0.0;
+    /// <summary>Cuánto del sol asoma sobre el horizonte (0 puesto).</summary>
+    public double SunOut = 1.0;
     /// <summary>
     /// Cuánto alumbra la luna (0 de día y en el crepúsculo, 1 con el sol
     /// bien bajo el horizonte). `lighting.md`, «Noche con luna».
@@ -104,7 +106,9 @@ public partial class SkyRig
     /// </summary>
     public Vector3 GlowColor
     {
-        get => (Daylight > 0.02) ? SunColor * Daylight : MoonColor * (0.25 * Moonlight);
+        // Con el cielo tapado no hay contraluz: sin esto el prado seguía
+        // encendido en lima debajo de una tormenta (`iluminacion.md` §10).
+        get => ((Daylight > 0.02) ? SunColor * (Daylight * SunOut * (1L - 0.35 * GoldenHour)) : MoonColor * (0.25 * Moonlight)) * (1L - 0.92 * D.Clamp((double)Gloom, 0.0, 1.0));
     }
 
     /// <summary>
@@ -121,6 +125,7 @@ public partial class SkyRig
         _sky.SunDirection = toSky.Transformed(SunDirection);
         double elevation = SunDirection.Dot(up);
         Daylight = _smoothstep(-0.12, 0.15, elevation);
+        SunOut = _smoothstep(-0.03, 0.12, elevation);
         double grey = D.Clamp((double)Gloom, 0.0, 1.0);
         double golden = (1L - _smoothstep(0.0, 0.35, elevation)) * (1L - 0.8 * grey);
         GoldenHour = golden * Daylight;
@@ -162,7 +167,7 @@ public partial class SkyRig
             // marcadas; el cielo solo rellena.
             // Se apaga del todo antes de pasarle la luz a la luna (si no,
             // la luz saltaba de 0,1 a 0,45 al cambiar de dirección).
-            o3_.Intensity = 5.8 * Daylight * _smoothstep(0.02, 0.1, Daylight) * (1L - 0.72 * grey) * (1L - Cover);
+            o3_.Intensity = 5.8 * Daylight * _smoothstep(0.02, 0.1, Daylight) * (1L - 0.86 * grey) * (1L - 0.3 * golden) * (1L - Cover);
             o3_.Color = SunColor;
             // La sombra entra y sale con la luz, nunca de golpe.
             o3_.ShadowStrength = _smoothstep(0.03, 0.25, Daylight);

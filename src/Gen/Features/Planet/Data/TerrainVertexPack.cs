@@ -16,7 +16,8 @@ namespace Worldloom.Features.Planet.Data;
 ///   enteros en el GLSL de GLES):
 ///   - la normal en octaedro, 12 + 12 bits;
 ///   - el rojo y el verde, 12 + 12 bits;
-///   - el azul (12 bits), el alfa (1 bit: 0 = hundido bajo lo picado) y
+///   - el azul (12 bits), el alfa (0 a 1000: 0 = hundido bajo lo
+///     picado; de 1 a 0,85, la máscara de los charcos, `clima.md` §10.6) y
 ///     la marca [marker]: con ella el shader reconoce lo empacado (una
 ///     normal de verdad mide 1; esto, más de un millón) y las demás mallas
 ///     con `terrain.fmat` (rocas, el picado) siguen igual;
@@ -32,6 +33,8 @@ public static partial class TerrainVertexPack
     /// <summary>Suma al tercer entero: lo empacado mide más de esto.</summary>
     public const double Marker = 1048576.0;
     public const double _q = 4095.0;
+    /// <summary>Pasos del alfa: caben sin pasar de 24 bits (con la marca, 5,1 M).</summary>
+    public const double AlphaSteps = 1000.0;
 
     /// <summary>
     /// Empaca [positions] (3 por vértice), [normals] (3, unitarias),
@@ -50,7 +53,7 @@ public static partial class TerrainVertexPack
             var (eu, ev) = OctEncode((double)normals[v * 3], (double)normals[v * 3 + 1], (double)normals[v * 3 + 2]);
             @out[o + 3] = (float)(_q12(eu * 0.5 + 0.5) * 4096L + _q12(ev * 0.5 + 0.5));
             @out[o + 4] = (float)(_q12((double)colors[v * 4]) * 4096L + _q12((double)colors[v * 4 + 1]));
-            @out[o + 5] = (float)(Marker + (((double)colors[v * 4 + 3] > 0.5) ? 4096L : 0L) + _q12((double)colors[v * 4 + 2]));
+            @out[o + 5] = (float)(Marker + D.RoundToDouble(D.Clamp((double)colors[v * 4 + 3], 0.0, 1.0) * AlphaSteps) * 4096L + _q12((double)colors[v * 4 + 2]));
             if (uvs is not null)
             {
                 @out[o + 6] = (float)((double)uvs[v * 2]);
@@ -112,6 +115,6 @@ public static partial class TerrainVertexPack
         double g = b - r * 4096L;
         double al = System.Math.Floor((double)(c / 4096L));
         double bl = c - al * 4096L;
-        return (Color: DartList<double>.Of(new double[] { r / _q, g / _q, bl / _q, al }), Normal: DartList<double>.Of(new double[] { x / l, y / l, z / l }));
+        return (Color: DartList<double>.Of(new double[] { r / _q, g / _q, bl / _q, al / AlphaSteps }), Normal: DartList<double>.Of(new double[] { x / l, y / l, z / l }));
     }
 }

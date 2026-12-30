@@ -498,15 +498,29 @@ public partial class TerrainSampler
             double rockB = m.RockB;
             // Acantilados: costa alta y poco erosionada.
             double cliff = _smoothstep(-0.25, -0.55, c.Erosion) * _smoothstep(0.12, 0.0, c.Continentalness) * _smoothstep(1.0, 4.0, h);
-            color = color.Lerp(BiomePalette.Cliffs, cliff);
             // Lo empinado es roca desnuda (desde ~30°, del todo a ~45°): en las
             // paredes de las montañas no crece pasto ni se queda la nieve.
             double slope = (broad > 3L) ? _slope(x, y, z, broad) : 0.0;
+            // El acantilado es la pared; lo plano de arriba es tierra con
+            // pasto, no piedra clara (`iluminacion.md` §10).
+            if (cliff > 0L)
+            {
+                double wall = _smoothstep(0.35, 0.8, slope);
+                var top = color.Lerp(BiomePalette.Soil, 0.5 + 0.25 * grain);
+                color = color.Lerp(top.Lerp(BiomePalette.Cliffs, wall), cliff);
+            }
             if (broad > 3L)
             {
                 double steep = _smoothstep(0.55, 1.0, slope);
                 var rock = StrataRock(h, grain);
-                color = color.Lerp(new LinearColor(rock.R * rockR, rock.G * rockG, rock.B * rockB), steep);
+                // Entre el pasto y la roca hay tierra (`iluminacion.md` §10):
+                // sin ella, el piso de un bosque en ladera era gris cemento.
+                // Donde ya no crece nada (roca, nieve), sigue la roca.
+                double green = _smoothstep(0.02, 0.09, land.Color.G - land.Color.B);
+                double bare = _smoothstep(0.85, 1.2, slope);
+                var soil = BiomePalette.Soil.Lerp(land.Color, 0.15).Scale(1L + 0.18 * grain);
+                var under = soil.Lerp(new LinearColor(rock.R * rockR, rock.G * rockG, rock.B * rockB), 1L - green * (1L - bare));
+                color = color.Lerp(under, steep);
             }
             // Nieve en las cimas: más baja donde hace frío. Se queda en lo poco
             // empinado (hasta ~40°); en las paredes queda la roca.

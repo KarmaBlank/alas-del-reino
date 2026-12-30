@@ -86,10 +86,17 @@ public partial class TomaFija
         }
         if (_eye is null)
         {
-            _choose(game, config);
+            if (Run == "charco")
+            {
+                _puddle(game, config);
+            }
+            else
+            {
+                _choose(game, config);
+            }
             _center = (Run == "prado") ? game.LocalState.Rider.Position.Clone() : _look.Clone();
         }
-        if (Run is not null)
+        if (Run is not null && Run != "charco")
         {
             _lap(game);
             return;
@@ -113,6 +120,50 @@ public partial class TomaFija
         rider.Speed = 0.0;
         rider.Mode = MotionMode.Grounded;
         _aimAt(game, look);
+    }
+
+    /// <summary>
+    /// `--toma-corriendo charco`: quieto a la orilla del mejor charco a menos
+    /// de 90 u, a la altura de los ojos (`clima.md` §10.6).
+    /// </summary>
+    void _puddle(WorldGame game, PlanetConfig config)
+    {
+        var sampler = game.FlightWorld.Sampler;
+        var from = game.LocalState.Rider.Position.Clone();
+        var up = from.Normalized();
+        var a = up.Cross(Vector3.Create(1.0, 0.0, 0.0)).Normalized();
+        var b = up.Cross(a);
+        const double cell = 1.0;
+        double Height(Vector3 p)
+        {
+            var d = p.Normalized();
+            return sampler.SurfaceRadius(d.X, d.Y, d.Z);
+        }
+        Vector3 At(double x, double y) => from + (a * x) + (b * y);
+        double most = -1, bx = 0, by = 0;
+        for (double y = -90; y <= 90; y += 1.5)
+        {
+            for (double x = -90; x <= 90; x += 1.5)
+            {
+                double h = Height(At(x, y));
+                double e = Height(At(x + cell, y)), w = Height(At(x - cell, y));
+                double n = Height(At(x, y + cell)), s = Height(At(x, y - cell));
+                double gx = (e - w) / (2 * cell), gy = (n - s) / (2 * cell);
+                var p = At(x, y).Normalized() * h;
+                double mask = Puddles.Mask((e + w + n + s) / 4 - h, cell, 1 / System.Math.Sqrt(1 + gx * gx + gy * gy), h - config.Radius, p.X, p.Y, p.Z, config.Seed);
+                if (mask > most)
+                {
+                    (most, bx, by) = (mask, x, y);
+                }
+            }
+        }
+        System.Console.WriteLine($"[charco] máscara {most:0.00} a {System.Math.Sqrt(bx * bx + by * by):0} u");
+        _look = At(bx, by).Normalized() * Height(At(bx, by));
+        // `WL_CHARCO=lejos,alto`: desde dónde se mira (u).
+        var place = (System.Environment.GetEnvironmentVariable("WL_CHARCO") ?? "1.8,0.45").Split(',');
+        double Read(int i) => double.Parse(place[i], System.Globalization.CultureInfo.InvariantCulture);
+        var stand = At(bx + Read(0), by);
+        _eye = stand.Normalized() * (Height(stand) + Read(1));
     }
 
     /// <summary>La vuelta: la cámara avanza en cada cuadro y el viajero va debajo.</summary>

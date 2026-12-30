@@ -3855,7 +3855,7 @@ public partial class WorldGame
         // Con la luna ya alta, la mitad (`lighting.md`, «Noche más oscura»,
         // segunda vuelta): la luz de la luna casi no movía el prado; lo
         // aclaraban la exposición y el relleno del cielo.
-        double exposure = (0.72 + 0.3 * golden + 0.2 * night) * NightLook.ExposureScale(_sky.Moonlight, keep: NightExposure) * (1L - UnderwaterLook.DimAt(_underDepth) * under) * (1L + 0.35 * _cover);
+        double exposure = (0.72 + 0.04 * golden + 0.2 * night) * (1L - 0.16 * gloom * day) * NightLook.ExposureScale(_sky.Moonlight, keep: NightExposure) * (1L - UnderwaterLook.DimAt(_underDepth) * under) * (1L + 0.35 * _cover);
         if (_differs(Scene.Exposure, exposure))
         {
             Scene.Exposure = exposure;
@@ -3915,7 +3915,7 @@ public partial class WorldGame
         // hacia lo hondo (`water.md` §6.2).
         // En la sombra de un titán del cielo, el aire no está al sol (el
         // cuerpo no va en el mapa de sombras; `colosales.md` §12.3).
-        double raysIntensity = (0.35 + 0.25 * golden) * sunUp * (1L - ((TitanHazeStage >= 2) ? 1.0 : 0.9) * TitanShade) + UnderwaterLook.RaysAt(_underDepth) * under * _smooth01((day - 0.1) / 0.2);
+        double raysIntensity = (0.35 + 0.08 * golden) * sunUp * (1L - ((TitanHazeStage >= 2) ? 1.0 : 0.9) * TitanShade) + UnderwaterLook.RaysAt(_underDepth) * under * _smooth01((day - 0.1) / 0.2);
         if (_differs(rays.Intensity, raysIntensity))
         {
             rays.Intensity = raysIntensity;
@@ -3948,7 +3948,7 @@ public partial class WorldGame
         // neblina con la altura de la cámara y mirando hacia arriba (`lighting.md`,
         // «Neblina que baja con la altura»).
         double thin = flying ? _airThin() : 1.0;
-        double density = ((0.0007 + 0.0005 * golden + 0.0016 * rain + NightLook.HazeDensity * _sky.Moonlight) * thin * (1L - cloud) + CloudVeil.Density(_cloudFog) * cloud) * (1L - under) + UnderwaterLook.FogDensityAt(_underDepth) * under;
+        double density = ((0.0007 + 0.0002 * golden + 0.0016 * rain + NightLook.HazeDensity * _sky.Moonlight) * thin * (1L - cloud) + CloudVeil.Density(_cloudFog) * cloud) * (1L - under) + UnderwaterLook.FogDensityAt(_underDepth) * under;
         // Hondo en la cueva: neblina casi negra que cierra la vista.
         // Dentro de una mazmorra también: sin cielo que lave la piedra.
         _deep += (System.Math.Max(DeepCave, DungeonDark * 0.8) - _deep) * rate;
@@ -3988,7 +3988,7 @@ public partial class WorldGame
         // A la sombra de un titán del cielo, el aire de delante no recibe sol:
         // sin brillo (si no, el cuerpo se lavaba de gris a contraluz;
         // `colosales.md` §12.3).
-        double scatter = (0.34 + 0.3 * golden) * open * (1L - 0.8 * gloom) * thin * (1L - ((TitanHazeStage >= 1) ? TitanShade : 0.0));
+        double scatter = (0.34 + 0.06 * golden) * open * (1L - 0.8 * gloom) * thin * (1L - ((TitanHazeStage >= 1) ? TitanShade : 0.0));
         if (_differs(fog.SunInScatter, scatter))
         {
             fog.SunInScatter = scatter;

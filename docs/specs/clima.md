@@ -298,6 +298,13 @@ lleva su porqué.
   del cielo (rugosidad 0,05), destello del sol, y **ondas de gotas**
   (anillos analíticos por celdas de 0,35 u) mientras llueve, hasta 25 u.
   Se apagan de 60 a 120 u.
+- **La máscara en el vértice compacto** (2026-12-30): `TerrainVertexPack`
+  guardaba el alfa en 1 bit y la máscara se perdía: no se dibujaba ningún
+  charco. Ahora va en 1 000 pasos dentro del mismo número (nada de memoria).
+- **Reflejo** (2026-12-30): el cielo entero (`SkyRadiance`) con más fuerza de
+  canto (22 % de frente, 90 % de canto), y el camino de luz de la fogata y la
+  antorcha. Antes se leían como manchas oscuras. Toma:
+  `--toma-corriendo charco` (`WL_CHARCO=lejos,alto`).
 - El mojado es el del clima donde está la cámara (§10.1): sube en ~1 min
   de lluvia y se seca con `exp(−t / 8 min)`. Los charcos no se ven
   llenarse en vivo: aparecen con el mojado y se secan de a poco.

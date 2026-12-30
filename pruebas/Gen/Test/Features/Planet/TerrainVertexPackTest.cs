@@ -68,7 +68,8 @@ public static partial class TerrainVertexPackTestLib
                 {
                     worstColor = System.Math.Max(worstColor, System.Math.Abs((u.Color[c] - D.Clamp((double)(double)col[v * 4 + c], 0.0, 1.0))));
                 }
-                Comprobar.Expect(u.Color[3], ((double)col[v * 4 + 3] > 0.5) ? 1L : 0L);
+                // Entero, no 0 o 1: ahí viaja la máscara de los charcos.
+                Comprobar.Expect(System.Math.Abs(u.Color[3] - (double)col[v * 4 + 3]) < 0.0006, true);
             }
             D.Print(($"peor normal {D.ToStringAsFixed(worstDeg, 3L)}°, " + $"peor color {D.ToStringAsFixed(worstColor, 5L)}"));
             Comprobar.Expect(worstDeg, Comprobar.LessThan(0.1));

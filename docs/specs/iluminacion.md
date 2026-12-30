@@ -235,3 +235,29 @@ tinte frío del cel: una ladera mojada y nublada salía azul marino, casi negra.
 De día, lo poco saturado (< 0,2 entero, 0,64 nada) lleva el 75 % de su
 sombra a un gris apenas frío, 1,7 veces más claro. Lo verde, lo iluminado, la
 noche y las cuevas no cambian.
+
+## 10. Ánimo de *El castillo vagabundo* (2026-12-30, pedido del dueño)
+
+Comparado con los fotogramas que publica el estudio (9, 35, 37, 48 y 49 de
+día; 10 y 32 al atardecer; 11 nublado). HSV, medianas del cuadro entero; las
+imágenes no se guardan en el repo.
+
+| | Película | Juego antes | Ahora |
+|---|---|---|---|
+| Azul del cielo de día (tono, saturación) | 196–200°, 54–82 | 200°, 43 | 201°, 59 |
+| Brillo medio al atardecer | 32–45 | 71 | 63 |
+| Piso del bosque | tierra ocre | gris cemento | tierra ocre y hierba dorada |
+
+- **Tierra** (`BiomePalette.Soil`): entre el pasto y la roca de una ladera hay
+  tierra. El color de acantilado es solo de la pared (pendiente 0,35 a 0,8); lo
+  plano de arriba es pasto con tierra. Solo color: ni alturas ni biomas.
+- **Cielo de día**: cenit (0,012; 0,2; 0,56), horizonte (0,26; 0,6; 0,8).
+- **Atardecer**: cenit (0,08; 0,16; 0,42), horizonte (0,95; 0,46; 0,2); menos
+  exposición, rayos y neblina dorada, sol ×0,7: contraste en vez de lavado.
+- **Tormenta**: el sol baja 86 % (antes 72) y la exposición 16 %. El
+  **contraluz del pasto y de las hojas** (`SkyRig.GlowColor`) se apaga con el
+  cielo tapado y con el sol puesto: seguía encendido en lima.
+- Costo: ninguno por cuadro (son números).
+- **Las nubes no se tocaron.** Medido en la misma vista: luz 82 contra 93–97 y
+  sombra 64 contra 74–87; más grises y con más grano que las de la película.
+  Cambiarlas lo decide el dueño.
