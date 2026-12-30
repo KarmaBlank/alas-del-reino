@@ -18,7 +18,7 @@ public static class Hilos
         var level = config.MaxLevel - 2;
         var keys = new List<PatchKey>();
         for (var f = 0; f < 6; f++) for (var i = 0; i < 12; i++) keys.Add(new(f, level, (1L << (int)level) * (i + 1) / 14, (1L << (int)level) * (i % 5 + 1) / 7));
-        (float[] Box, uint[] Indices, MeshData Mesh, float[] Packed, long Res) One(PatchKey k) =>
+        (float[] Box, uint[] Indices, MeshData Mesh, float[] Packed, long Res, (float[] At, uint[] Tri) Shade) One(PatchKey k) =>
             PlanetRendererLib._buildPatches((config, DartList<PatchKey>.Of([k]), new DartSet<long>()))[0];
         One(keys[3]);
         var before = Compartido.Photo(("config", config));

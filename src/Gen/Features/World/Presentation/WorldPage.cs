@@ -1,5 +1,7 @@
 // Traducido de features/world/presentation/world_page.dart.
 #nullable disable
+using Worldloom.Features.Graphics.Domain;
+using Worldloom.Features.Graphics.Presentation;
 namespace Worldloom.Features.World.Presentation;
 using Inventory = global::Worldloom.Features.Inventory.Domain.Inventory;
 using Worlds = global::Worldloom.Features.Worlds.Presentation.Worlds;
@@ -729,7 +731,7 @@ public partial class WorldPageState : State<WorldPage>
         }
         // Menú principal o de pausa abierto (`ui.md` §13.2): Start/B cierra o
         // vuelve, la cruceta elige y A entra.
-        if (_menu.Open || _showStart || _friends || _askLeave)
+        if (_menu.Open || _showStart || _friends || _askLeave || _bench.Open)
         {
             LogicalKeyboardKey key = ((LogicalKeyboardKey)(action switch
             {
@@ -741,7 +743,11 @@ public partial class WorldPageState : State<WorldPage>
                 var c33_ when (c33_ == PadAction.Interact || c33_ == PadAction.Confirm) => LogicalKeyboardKey.Enter,
                 _ => null,
             }));
-            if ((key is not null) && (_showStart || _friends || _askLeave))
+            if ((key is not null) && _bench.Open)
+            {
+                _bench.Key(key);
+            }
+            else if ((key is not null) && (_showStart || _friends || _askLeave))
             {
                 _coverKey(key);
             }
@@ -885,10 +891,20 @@ public partial class WorldPageState : State<WorldPage>
         return (TrailerDirector.On || ColossusController.PlanetPhotos || (CopaPhoto.Dir is not null) || (OlasPhoto.Dir is not null)) ? all.Take(1L).ToList() : all;
     }
 
+    /// <summary>La medición de gráficos (`opciones_graficas.md` §4).</summary>
+    GraphicsBench _benchNow;
+    GraphicsBench _bench => _benchNow ??= new GraphicsBench(_game);
+
+    void _searchGraphics(double fps)
+    {
+        _menu.Close();
+        _bench.Start(fps);
+    }
+
     /// <summary>Las Opciones de la pausa, también en el menú principal.</summary>
     public global::Worldloom.Interfaz.Widget _optionsBody()
     {
-        return new Options(menu: _menu, graphics: new GraphicsHooks(quality: _game.QualityMode, renderScale: _game.RenderScale, setQuality: _game.SetQualityMode), guideHidden: () => _guide.Hidden, onToggleGuide: () =>
+        return new Options(menu: _menu, graphics: new GraphicsHooks(quality: _game.QualityMode, renderScale: _game.RenderScale, setQuality: m => _game.SetQualityMode(m), setOptions: _game.SetGraphics), guideHidden: () => _guide.Hidden, onToggleGuide: () =>
         {
             _guide.ToggleHidden();
             _hints.Refresh();
@@ -1182,6 +1198,20 @@ public partial class WorldPageState : State<WorldPage>
         _game.EndStroll();
         SetState(() => { _showStart = false; });
         _focus.RequestFocus();
+        _offerSearch();
+    }
+
+    /// <summary>
+    /// La primera vez, sin nada elegido, cuenta que se puede buscar lo mejor
+    /// para esta PC (`opciones_graficas.md` §4.7). No la corre sola.
+    /// </summary>
+    void _offerSearch()
+    {
+        if (CameraSettingsStore.LoadQuality() is not null || CameraSettingsStore.LoadFlag("graficos_ofrecido")) return;
+        CameraSettingsStore.SaveFlag("graficos_ofrecido", true);
+        _bannerTimer?.Cancel();
+        SetState(() => _banner = "Esc › Opciones › Gráficos busca lo mejor para tu PC");
+        _bannerTimer = new DartTimer(new DartDuration(seconds: 10L), () => { if (Mounted) SetState(() => _banner = null); });
     }
 
     /// <summary>[change] con la pantalla en negro (`menu_principal.md` §3).</summary>
@@ -1620,12 +1650,30 @@ public partial class WorldPageState : State<WorldPage>
             }
         });
         // `--calidad` manda al arrancar; después, los botones de Esc.
-        _game.SetQualityMode(WorldGame.MeasureQuality ?? QualityMode.Parse(CameraSettingsStore.LoadQuality()));
+        DrawDistance.Current = DrawDistance.Parse(CameraSettingsStore.LoadDrawDistance());
+        var mode = WorldGame.MeasureQuality ?? QualityMode.Parse(CameraSettingsStore.LoadQuality());
+        if (mode == QualityMode.Custom)
+        {
+            _game.SetGraphics((CameraSettingsStore.LoadGraphics() ?? GraphicsOptions.High) with { Distance = (int)DrawDistance.Current.Index });
+        }
+        else
+        {
+            _game.SetQualityMode(mode);
+        }
+        GraphicsOptions.VSync = !CameraSettingsStore.LoadFlag("sin_sincronia");
+        _bench.AddListener(() =>
+        {
+            if (Mounted)
+            {
+                SetState(() =>
+                {
+                });
+            }
+        });
         WorldGame.PreferredBird = CameraSettingsStore.LoadBird();
         WorldGame.InvertFlight = CameraSettingsStore.LoadFlag("invertir_vuelo");
         // `ALAS_FPS=30`: el tope de una prueba, sin tocar lo guardado.
         WorldGame.FpsLimit = DartDouble.TryParse(DartPlatform.Environment["ALAS_FPS"] ?? "") ?? CameraSettingsStore.LoadFpsLimit();
-        DrawDistance.Current = DrawDistance.Parse(CameraSettingsStore.LoadDrawDistance());
         DevTools.Enabled = CameraSettingsStore.LoadFlag("herramientas_dev");
         FollowCamera.InvertY = CameraSettingsStore.LoadFlag("invertir_camara");
         FollowCamera.SteerByCamera = CameraSettingsStore.LoadFlag("ave_con_camara");
@@ -2181,6 +2229,15 @@ public partial class WorldPageState : State<WorldPage>
                 return KeyEventResult.Handled;
             }
             return KeyEventResult.Ignored;
+        }
+        // La medición de gráficos se queda con las teclas.
+        if (_bench.Open && (!(@event is KeyUpEvent)))
+        {
+            if (@event is KeyDownEvent)
+            {
+                _bench.Key(((KeyDownEvent)@event).LogicalKey);
+            }
+            return KeyEventResult.Handled;
         }
         // El menú principal y lo que se abre sobre la pausa, igual.
         if ((_showStart || _friends || _askLeave) && (!(@event is KeyUpEvent)))
@@ -2974,7 +3031,7 @@ public partial class WorldPageState : State<WorldPage>
                         _camp.Wheel(dy / 100L);
                     }
                 }
-            }, child: new MouseRegion(cursor: (_mouse.Captured || TrailerDirector.On) ? (MouseCursor)(SystemMouseCursors.None) : (MouseCursor)(MouseCursor.Defer), child: new CameraControls(controller: _game.Orbit, enabled: mode == ViewMode.Planet, child: new ValueListenableBuilder<double>(valueListenable: _game.RenderScale, builder: (BuildContext context3, double scale, global::Worldloom.Interfaz.Widget _1) => TrailerCapture.Frame(context3, new SceneView(_game.Scene, pixelRatio: TrailerCapture.PixelRatio(context3) ?? (View.Of(context3).DevicePixelRatio * scale), maxFrameRate: _away ? (double?)(WindowFocus.AwayFrameRate) : (double?)(WorldGame.FpsLimit), onTick: (DartDuration _1, double dt) =>
+            }, child: new MouseRegion(cursor: (_mouse.Captured || TrailerDirector.On) ? (MouseCursor)(SystemMouseCursors.None) : (MouseCursor)(MouseCursor.Defer), child: new CameraControls(controller: _game.Orbit, enabled: mode == ViewMode.Planet, child: new ValueListenableBuilder<double>(valueListenable: _game.RenderScale, builder: (BuildContext context3, double scale, global::Worldloom.Interfaz.Widget _1) => TrailerCapture.Frame(context3, new SceneView(_game.Scene, pixelRatio: TrailerCapture.PixelRatio(context3) ?? (View.Of(context3).DevicePixelRatio * scale), maxFrameRate: _away ? (double?)(WindowFocus.AwayFrameRate) : GraphicsOptions.Unlocked ? (double?)null : (double?)(WorldGame.FpsLimit), onTick: (DartDuration _1, double dt) =>
             {
                 // Solo pruebas: un cuadro lento a propósito.
                 if (WorldGame.SlowFrameMs > 0)
@@ -3009,6 +3066,7 @@ public partial class WorldPageState : State<WorldPage>
                 {
                     return;
                 }
+                _bench.Tick(dt);
                 dt = _window.Step(dt);
                 if (!away)
                 {
@@ -3017,7 +3075,7 @@ public partial class WorldPageState : State<WorldPage>
                     _pollHolds();
                 }
                 var (px, py) = away ? (0.0, 0.0) : _pad.Look(dt, FollowCamera.Sensitivity);
-                if (away)
+                if (away || _bench.Open)
                 {
                     // Sin mirar ni apuntar (el mando sigue leyendo).
                 }
@@ -3036,7 +3094,7 @@ public partial class WorldPageState : State<WorldPage>
                 }
                 // Con el inicio abierto se escribe el nombre: las
                 // teclas no mueven al viajero.
-                _game.Tick(dt, (_showStart || _friends || away) ? FlightInput.None : _wild.FilterInput(_building.FilterInput(_camp.FilterInput(_pad.Merge(FlightKeyboard.Read())))));
+                _game.Tick(dt, (_showStart || _friends || away || _bench.Open) ? FlightInput.None : _wild.FilterInput(_building.FilterInput(_camp.FilterInput(_pad.Merge(FlightKeyboard.Read())))));
                 if (!away)
                 {
                     _padCamp();
@@ -3241,9 +3299,13 @@ public partial class WorldPageState : State<WorldPage>
             {
                 l102_.Add(new Positioned(default(Positioned.CtorFill), child: new MapScreen(map: _map, onClose: _map.Close)));
             }
+            if (_bench.Open)
+            {
+                l102_.Add(new Positioned(default(Positioned.CtorFill), child: new IgnorePointer(child: new GraphicsBenchView(_bench))));
+            }
             if ((mode == ViewMode.Flight) && (!_showStart))
             {
-                l102_.Add(new Positioned(default(Positioned.CtorFill), child: new PauseMenuView(menu: _menu, onChoose: (a0) => _onMenuChoice(a0), inRoom: () => _coop.InRoom, updates: _updates, graphics: new GraphicsHooks(quality: _game.QualityMode, renderScale: _game.RenderScale, setQuality: _game.SetQualityMode), guideHidden: () => _guide.Hidden, onToggleGuide: () =>
+                l102_.Add(new Positioned(default(Positioned.CtorFill), child: new PauseMenuView(menu: _menu, onChoose: (a0) => _onMenuChoice(a0), inRoom: () => _coop.InRoom, updates: _updates, graphics: new GraphicsHooks(quality: _game.QualityMode, renderScale: _game.RenderScale, setQuality: m => _game.SetQualityMode(m), setOptions: _game.SetGraphics, search: _searchGraphics), guideHidden: () => _guide.Hidden, onToggleGuide: () =>
                 {
                     _guide.ToggleHidden();
                     _hints.Refresh();

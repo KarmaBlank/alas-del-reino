@@ -94,7 +94,11 @@ public sealed class PooledGeometry : UnskinnedGeometry
 
     public static void ReleaseOf(Node node)
     {
-        if (node?.Mesh is { } m && m.Primitives.Length > 0 && m.Primitives[0].Geometry is PooledGeometry g) g.Release();
+        if (node?.Mesh is { } m && m.Primitives.Length > 0 && m.Primitives[0].Geometry is PooledGeometry g)
+        {
+            (g.Shade as PooledGeometry)?.Release();
+            g.Release();
+        }
     }
 }
 

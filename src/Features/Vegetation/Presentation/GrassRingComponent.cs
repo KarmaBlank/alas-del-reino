@@ -13,7 +13,7 @@ namespace Worldloom.Features.Vegetation.Presentation;
 public sealed class GrassRingComponent : InstancedMeshComponent
 {
     /// <summary>En cuántas partes se dibuja un anillo.</summary>
-    public const int Cuts = 5;
+    public const int Cuts = 12;
 
     public readonly GrassRingStore Store;
     readonly GrassCutComponent[] _others = new GrassCutComponent[Cuts - 1];

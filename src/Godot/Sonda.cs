@@ -24,6 +24,7 @@ sealed class Sonda
     // `WL_PARTES=6`: cada 6 s, cuánto tardan los cuadros y en qué se les va (ms de media).
     static readonly double _splitEvery = double.TryParse(System.Environment.GetEnvironmentVariable("WL_PARTES"), out var every) ? every : 0;
     static readonly bool _splits = _splitEvery > 0;
+    public static bool Splits => _splits;
     readonly List<double> _span = [];
     double _spanLeft = _splitEvery;
     static readonly Dictionary<string, double> _parts = [];

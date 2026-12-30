@@ -366,7 +366,7 @@ public partial class GrassTilesRenderer
         // La distancia de dibujado (`rendimiento.md` §9.8, etapa C) estira
         // los fundidos del shader y los anillos por igual: con Media (1) no
         // cambia nada.
-        double scale = DrawDistance.Scale;
+        double scale = DrawDistance.Scale * global::Worldloom.Features.Graphics.Domain.GraphicsOptions.Current.GrassReach;
         double reach = (1L - _smooth(22.0, 36.0, above)) * (1L - buried) * scale;
         double touch = (wing > 0L) ? 1.9 : 0.5;
         foreach (var t in trail)

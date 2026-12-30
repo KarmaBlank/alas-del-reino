@@ -146,6 +146,8 @@ public sealed class Dibujante
     sealed class Pieza
     {
         public Rid[] Items = [];
+        // La que hace la sombra en su lugar, si tiene.
+        public Rid[] Stand = [];
         public Motor.Mesh Mesh;
         public bool Shown;
         public Skin Skin;
@@ -186,10 +188,7 @@ public sealed class Dibujante
         SunLight = light;
         RS.LightDirectionalSetShadowMode(light, RS.LightDirectionalShadowMode.Parallel4Splits);
         RS.LightDirectionalSetBlendSplits(light, true);
-        RS.DirectionalShadowAtlasSetSize(4096, false);
-        var soft = (System.Environment.GetEnvironmentVariable("WL_BORDE") ?? "3,2").Split(',');
-        RS.DirectionalSoftShadowFilterSetQuality((RS.ShadowQuality)int.Parse(soft[0]));
-        RS.LightSetParam(light, RS.LightParam.ShadowBlur, float.Parse(soft[1], System.Globalization.CultureInfo.InvariantCulture));
+        PutShadows();
 
         _skyMesh = RS.MeshCreate();
         using var a = new Godot.Collections.Array();
@@ -210,6 +209,19 @@ public sealed class Dibujante
         RS.ViewportAttachCamera(viewport, _camera);
     }
     readonly Rid SunLight;
+    int _shadows = -1;
+
+    // Sombras Bajas, Medias o Altas (`opciones_graficas.md` §2).
+    void PutShadows()
+    {
+        var level = Features.Graphics.Domain.GraphicsOptions.Current.Shadows;
+        if (level == _shadows) return;
+        _shadows = level;
+        RS.DirectionalShadowAtlasSetSize(level == 0 ? 2048 : 4096, false);
+        var soft = (System.Environment.GetEnvironmentVariable("WL_BORDE") ?? (level == 0 ? "1,1.5" : level == 1 ? "2,2" : "3,2")).Split(',');
+        RS.DirectionalSoftShadowFilterSetQuality((RS.ShadowQuality)int.Parse(soft[0]));
+        RS.LightSetParam(SunLight, RS.LightParam.ShadowBlur, float.Parse(soft[1], System.Globalization.CultureInfo.InvariantCulture));
+    }
     readonly Godot.Shader _skyShader;
 
     // ── Los números de todo el juego ───────────────────────────────────
@@ -296,6 +308,7 @@ public sealed class Dibujante
 
     public void Draw(Motor.Scene s, Vector2 size, float scale, double dt)
     {
+        PutShadows();
         Sonda.Lap();
         EnPlaca.Sweep();
         RS.ViewportSetDisable3D(_viewport, s?.Camera == null);
@@ -386,6 +399,7 @@ public sealed class Dibujante
         if (n.Drawn is not Pieza { Shown: true } p) return;
         p.Shown = false;
         foreach (var r in p.Items) RS.InstanceSetVisible(r, false);
+        foreach (var r in p.Stand) if (r.IsValid) RS.InstanceSetVisible(r, false);
         foreach (var c in n.Children) Hide(c);
     }
 
@@ -395,6 +409,8 @@ public sealed class Dibujante
         if (p.Mesh != n.Mesh || p.Items.Length != count)
         {
             foreach (var r in p.Items) RS.FreeRid(r);
+            foreach (var r in p.Stand) if (r.IsValid) RS.FreeRid(r);
+            p.Stand = count == 0 ? [] : new Rid[count];
             p.Mesh = n.Mesh;
             p.Items = count == 0 ? [] : new Rid[count];
             for (var i = 0; i < count; i++) p.Items[i] = RS.InstanceCreate2(default, Scenario);
@@ -418,11 +434,27 @@ public sealed class Dibujante
             RS.InstanceSetIgnoreCulling(r, !n.FrustumCulled);
             var cast = g.Visible ? (RS.ShadowCastingSetting)n.ShadowCastingMode.Index
                 : n.ShadowCastingMode == ShadowCastingMode.Off ? RS.ShadowCastingSetting.Off : RS.ShadowCastingSetting.ShadowsOnly;
+            if (g.Geometry.Shade != null) StandIn(p, i, g, n, at, ref cast);
             RS.InstanceGeometrySetCastShadowsSetting(r, p.Casts[i] = cast);
-            RS.InstanceSetVisible(r, g.Visible || n.ShadowCastingMode != ShadowCastingMode.Off);
+            RS.InstanceSetVisible(r, g.Visible || cast != RS.ShadowCastingSetting.Off);
             if (n.RenderOrder != 0) RS.InstanceSetPivotData(r, (float)n.RenderOrder * 20000, true);
             if (p.Skeleton.IsValid) RS.InstanceAttachSkeleton(r, p.Skeleton);
         }
+    }
+
+    // La sombra de una malla pesada la hace su malla liviana. Mientras se
+    // funde con otra, la hace ella misma, a puntos.
+    void StandIn(Pieza p, int i, MeshPrimitive g, Node n, Transform3D at, ref RS.ShadowCastingSetting cast)
+    {
+        var use = g.Material.PlainShade && cast != RS.ShadowCastingSetting.Off;
+        if (use && !p.Stand[i].IsValid)
+        {
+            var s = p.Stand[i] = RS.InstanceCreate2(Malla.Of(g.Geometry.Shade).Rid, Scenario);
+            RS.InstanceSetTransform(s, at);
+            RS.InstanceGeometrySetCastShadowsSetting(s, RS.ShadowCastingSetting.ShadowsOnly);
+        }
+        if (p.Stand[i].IsValid) RS.InstanceSetVisible(p.Stand[i], use);
+        if (use) cast = RS.ShadowCastingSetting.Off;
     }
 
     const float SwayRoom = 4;
@@ -457,6 +489,7 @@ public sealed class Dibujante
             p.Shades = shades;
             for (var i = 0; i < p.Casts.Length; i++)
             {
+                if (p.Stand[i].IsValid && n.Mesh.Primitives[i].Material.PlainShade) RS.InstanceSetVisible(p.Stand[i], shades);
                 if (p.Casts[i] == RS.ShadowCastingSetting.Off || Sonda.Hides(Copias.Name(n.Mesh.Primitives[i].Material))) continue;
                 if (p.Casts[i] == RS.ShadowCastingSetting.ShadowsOnly) RS.InstanceSetVisible(p.Items[i], shades);
                 else RS.InstanceGeometrySetCastShadowsSetting(p.Items[i], shades ? p.Casts[i] : RS.ShadowCastingSetting.Off);
@@ -501,6 +534,7 @@ public sealed class Dibujante
         if (n.Drawn is Pieza p)
         {
             foreach (var r in p.Items) RS.FreeRid(r);
+            foreach (var r in p.Stand) if (r.IsValid) RS.FreeRid(r);
             if (p.Skeleton.IsValid) RS.FreeRid(p.Skeleton);
             n.Drawn = null;
             _skinned.Remove(n);

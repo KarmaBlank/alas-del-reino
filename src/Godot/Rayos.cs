@@ -11,7 +11,8 @@ using RS = Godot.RenderingServer;
 /// </summary>
 public sealed class Rayos
 {
-    const int Layers = 8;
+    // Con 4 y el ruido de siempre sale la misma imagen que con 8, a la mitad.
+    const int Layers = 4;
     readonly Rid _mesh, _material, _item;
     readonly Godot.Shader _shader;
     bool _on = true;

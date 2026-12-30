@@ -1449,7 +1449,7 @@ public partial class CampController : InventoryUiModel
         }
         view.SwayGrass(Game.CameraPosition, Game.WorldTime);
         view.Update(dt, Game.CameraPosition, _night, torchAt: _torchFlameAt, torchUp: _up, torchLean: _fwd * (-0.05));
-        view.UpdateNight(dt, _pos, _night, quality: ((QualityMode)(object)Game.QualityMode.Value));
+        view.UpdateNight(dt, _pos, _night, quality: Game.LightTier);
         if (_lilies is { } t53_) t53_.Update(dt, Game.CameraPosition, _pos, (Vector3 p) => Game.WaterRipples.Height(p, Game.WorldTime));
         _updateLights(dt);
         SubLaps.Mark("recursos:vista");
@@ -4393,7 +4393,7 @@ public partial class CampController : InventoryUiModel
             return;
         }
         var cam = Game.CameraPosition;
-        var quality = ((QualityMode)(object)Game.QualityMode.Value);
+        var quality = Game.LightTier;
         _lightPicker.Limit = LegacyLights ? LocalLightPicker.DefaultLimit : LightsFor(quality);
         // En la cueva, la antorcha y la fogata alumbran como de noche (§9.2).
         double dark = LegacyLights ? _night : Darkness;

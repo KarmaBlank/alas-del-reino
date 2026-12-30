@@ -25,6 +25,7 @@ Cada sistema se describe aquí **antes** de programarse (ver `CLAUDE.md`).
 | [coop.md](coop.md) | Coop por internet (WebRTC + Firestore para presentarse) | Aprobado |
 | [distribution.md](distribution.md) | Instalador, actualizaciones y notas del parche | Aprobado |
 | [render_quality.md](render_quality.md) | Calidad gráfica (resolución automática) | Implementado |
+| [opciones_graficas.md](opciones_graficas.md) | Opciones gráficas avanzadas y «Buscar lo mejor para esta PC» | Aprobado (2026-12-30, implementado) |
 | [santuarios_y_mazmorras.md](santuarios_y_mazmorras.md) | Santuarios que dan poderes (planear, gancho) en vez de plumas; mazmorras | Fases A y B hechas (2026-12-28; la B, en [mazmorras.md](mazmorras.md)); C–D en borrador |
 | [coop_loop.md](coop_loop.md) | Loop jugable en coop (carreras aéreas, plumas, santuarios) | Aprobado · carreras quitadas (2026-12-30) |
 | [loop_criaturas.md](loop_criaturas.md) | Rediseño del loop: Códice de 151 criaturas domables, zonas de pelea «Por fases» (Ecos) en coop, monturas con estamina y hambre, noche y reaparición, crafteo, bases, caza, cocina, pesca, aldeas y liga, carreras, música (paraguas con fases) | Aprobado (fase 0 hecha, falta probarla) |

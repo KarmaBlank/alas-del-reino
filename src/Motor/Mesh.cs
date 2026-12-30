@@ -25,6 +25,12 @@ public abstract class Geometry
     public int[] Indices;
     public int VertexCount;
 
+    /// <summary>
+    /// La malla liviana que hace sombra en lugar de esta (`rendimiento.md`
+    /// §10.23). Solo vale con un material que lo permita ([Material.PlainShade]).
+    /// </summary>
+    public Geometry Shade;
+
     /// <summary>Lo que el dibujante guarda de esta malla.</summary>
     public System.IDisposable Drawn;
     /// <summary>Sube cuando los datos cambian.</summary>

@@ -60,6 +60,7 @@ public partial class QualityButtonState : State<QualityButton>
 
     public override global::Worldloom.Interfaz.Widget Build(BuildContext context)
     {
+        double k = UiScale.Of(context);
         bool on = ((QualityButton)(object)Widget).Selected;
         return new MouseRegion(cursor: SystemMouseCursors.Click, onEnter: (PointerEnterEvent _1) => { SetState(() => { _hover = true; }); }, onExit: (PointerExitEvent _1) => { SetState(() => { _hover = false; }); }, child: new Listener(behavior: HitTestBehavior.Opaque, onPointerDown: (PointerDownEvent _1) =>
         {
@@ -67,6 +68,6 @@ public partial class QualityButtonState : State<QualityButton>
             {
                 ((QualityButton)(object)Widget).OnPick(((QualityButton)(object)Widget).Mode);
             }
-        }, child: new Semantics(button: true, selected: on, label: $"Calidad {((QualityButton)(object)Widget).Mode.Label}", child: new AnimatedContainer(duration: UiMotion.Quick, padding: new EdgeInsets(default(EdgeInsets.CtorSymmetric), horizontal: 10.0, vertical: 4.0), decoration: new BoxDecoration(color: on ? UiColors.Gold.WithValues(alpha: 0.28) : _hover ? UiColors.Ink.WithValues(alpha: 0.08) : Colors.Transparent, borderRadius: new BorderRadius(default(BorderRadius.CtorCircular), 12.0), border: Border.All(color: on ? UiColors.Gold : UiColors.InkMuted, width: on ? 1.5 : 1.0)), child: new Text(on ? $"✓ {((QualityButton)(object)Widget).Mode.Label}" : ((QualityButton)(object)Widget).Mode.Label, style: new TextStyle(fontSize: UiFontSize.Tiny, color: UiColors.Ink))))));
+        }, child: new Semantics(button: true, selected: on, label: $"Calidad {((QualityButton)(object)Widget).Mode.Label}", child: new AnimatedContainer(duration: UiMotion.Quick, padding: new EdgeInsets(default(EdgeInsets.CtorSymmetric), horizontal: 10.0 * k, vertical: 4.0 * k), decoration: new BoxDecoration(color: on ? UiColors.Gold.WithValues(alpha: 0.28) : _hover ? UiColors.Ink.WithValues(alpha: 0.08) : Colors.Transparent, borderRadius: new BorderRadius(default(BorderRadius.CtorCircular), 12.0 * k), border: Border.All(color: on ? UiColors.Gold : UiColors.InkMuted, width: (on ? 1.5 : 1.0) * k)), child: new Text(on ? $"✓ {((QualityButton)(object)Widget).Mode.Label}" : ((QualityButton)(object)Widget).Mode.Label, style: new TextStyle(fontSize: UiFontSize.Tiny * k, color: UiColors.Ink))))));
     }
 }

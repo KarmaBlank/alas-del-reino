@@ -24,6 +24,9 @@ public abstract class Material
     }
     public void Taken() => _queued = false;
 
+    /// <summary>La sombra es la forma y nada más: puede hacerla otra malla más liviana.</summary>
+    public bool PlainShade;
+
     /// <summary>Cuántos números propios lleva cada copia.</summary>
     public virtual int InstanceFloats => 0;
     public InstanceAttributeSchema InstanceAttributes => InstanceFloats == 0 ? null : new(InstanceFloats);

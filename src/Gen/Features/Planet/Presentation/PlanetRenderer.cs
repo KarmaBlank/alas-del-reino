@@ -29,7 +29,7 @@ public partial class TerrainRenderer
     /// escena, reflejo) y en Windows (GLES) cada dibujo cuesta CPU del hilo
     /// principal. Con 3 (antes 2) se ven ~12 parches en vez de ~75.
     /// </summary>
-    public const long MergeLevels = 3;
+    public const long MergeLevels = 2;
     /// <summary>
     /// Para medir (la foto de las cuevas, `cuevas_v2.md` §12): parches
     /// rehechos por cambiar los hundidos ([setSinks]) y lo que costó
@@ -48,13 +48,13 @@ public partial class TerrainRenderer
     /// (`rendimiento.md` §7.2). 32 son ~256 MB; lo tirado se rehace en el
     /// isolate si se vuelve.
     /// </summary>
-    public const long _maxSpare = 32;
+    public const long _maxSpare = 96;
     /// <summary>
     /// Cuántos se sueltan como mucho por revisión (5 por segundo): de a
     /// poco, sin tirones.
     /// </summary>
     public static readonly long _evictStep = D.Shr(40L, (2 * (MergeLevels - 2)));
-    public static readonly long _batch = (MergeLevels >= 2) ? 2L : D.Shr(24L, (2 * MergeLevels));
+    public static readonly long _batch = (MergeLevels >= 2) ? 6L : D.Shr(24L, (2 * MergeLevels));
     /// <summary>
     /// El stream del vértice compacto ([TerrainVertexPack]): posición, y
     /// lo empacado en las entradas `normal` y `texture_coords` del shader.
@@ -123,13 +123,14 @@ public partial class TerrainRenderer
     {
         this.Config = config;
         this._material = _material;
+        _material.PlainShade = true;
         this._lod = new TerrainLod(radius: config.Radius, maxLevel: config.MaxLevel - MergeLevels, splitFactor: 2.2 / (D.Shl(1L, MergeLevels)), maxElevation: config.MaxElevation, merge: MergeLevels);
         long full = D.Shl(Config.PatchResolution, MergeLevels);
         _group = new FarTerrainGroup(Root, _material, _packedLayout, _lod.Resolution(0L, full));
     }
 
     /// <summary>Pone en la caché el parche [k] recién armado.</summary>
-    public void _admit(PatchKey k, (float[] Box, uint[] Indices, MeshData Mesh, float[] Packed, long Res) built)
+    public void _admit(PatchKey k, (float[] Box, uint[] Indices, MeshData Mesh, float[] Packed, long Res, (float[] At, uint[] Tri) Shade) built)
     {
         if (_group.Contains(k))
         {
@@ -389,7 +390,7 @@ public partial class TerrainRenderer
         _jobKeys = keys;
         try
         {
-            var built = await WorkerPool.Shared.Run<(PlanetConfig Config, DartList<PatchKey> Keys, DartSet<long> Sinks), DartList<(float[] Box, uint[] Indices, MeshData Mesh, float[] Packed, long Res)>>((a0) => PlanetRendererLib._buildPatches(a0), (Config: Config, Keys: keys, Sinks: used));
+            var built = await WorkerPool.Shared.Run<(PlanetConfig Config, DartList<PatchKey> Keys, DartSet<long> Sinks), DartList<(float[] Box, uint[] Indices, MeshData Mesh, float[] Packed, long Res, (float[] At, uint[] Tri) Shade)>>((a0) => PlanetRendererLib._buildPatches(a0), (Config: Config, Keys: keys, Sinks: used));
             var sw = new DartStopwatch();
             sw.Start();
             for (long i = 0; i < keys.Length; i++)
@@ -443,11 +444,11 @@ public partial class TerrainRenderer
             }
         }).Where((DartList<PatchKey> c) => c.IsNotEmpty).ToList();
         var used = _sinks;
-        var built = await DartFuture.Wait(D.Build(new DartList<Task<DartList<(float[] Box, uint[] Indices, MeshData Mesh, float[] Packed, long Res)>>>(), l9_ =>
+        var built = await DartFuture.Wait(D.Build(new DartList<Task<DartList<(float[] Box, uint[] Indices, MeshData Mesh, float[] Packed, long Res, (float[] At, uint[] Tri) Shade)>>>(), l9_ =>
         {
             foreach (var keys in chunks)
             {
-                l9_.Add(IsolatesLib.Compute<(PlanetConfig Config, DartList<PatchKey> Keys, DartSet<long> Sinks), DartList<(float[] Box, uint[] Indices, MeshData Mesh, float[] Packed, long Res)>>((a0) => PlanetRendererLib._buildPatches(a0), (Config: Config, Keys: keys, Sinks: used)));
+                l9_.Add(IsolatesLib.Compute<(PlanetConfig Config, DartList<PatchKey> Keys, DartSet<long> Sinks), DartList<(float[] Box, uint[] Indices, MeshData Mesh, float[] Packed, long Res, (float[] At, uint[] Tri) Shade)>>((a0) => PlanetRendererLib._buildPatches(a0), (Config: Config, Keys: keys, Sinks: used)));
             }
         }));
         for (long c = 0; c < chunks.Length; c++)
@@ -467,7 +468,7 @@ public partial class TerrainRenderer
     /// El parche, en un buffer del pool (`rendimiento.md` §7.2): rehacer
     /// el terreno al llegar cuevas reusa buffers en vez de pedir nuevos.
     /// </summary>
-    public Node _patchNode((float[] Box, uint[] Indices, MeshData Mesh, float[] Packed, long Res) built)
+    public Node _patchNode((float[] Box, uint[] Indices, MeshData Mesh, float[] Packed, long Res, (float[] At, uint[] Tri) Shade) built)
     {
         float[] packed = built.Packed;
         if (packed is not null)
@@ -475,7 +476,12 @@ public partial class TerrainRenderer
             float[] b = built.Box;
             var box = new Aabb3(default(Aabb3.CtorMinMax), Vector3.Create((double)b[0], (double)b[1], (double)b[2]), Vector3.Create((double)b[3], (double)b[4], (double)b[5]));
             (IndexType Type, BufferView View)? shared = (built.Indices is null) ? ((IndexType Type, BufferView View)?)(_sharedIndices(built.Res)) : ((IndexType Type, BufferView View)?)(null);
-            return _patchNodeOf(PooledGeometry.BuildPacked(vertices: packed, stride: TerrainVertexPack.BytesPerVertex, layout: _packedLayout, indices: built.Indices, sharedIndices: (shared is { } t10_ ? t10_.View : default(BufferView)), sharedType: (shared is { } t11_ ? t11_.Type : default(IndexType)) ?? IndexType.Int32, bounds: box, site: "parche"));
+            var patch = PooledGeometry.BuildPacked(vertices: packed, stride: TerrainVertexPack.BytesPerVertex, layout: _packedLayout, indices: built.Indices, sharedIndices: (shared is { } t10_ ? t10_.View : default(BufferView)), sharedType: (shared is { } t11_ ? t11_.Type : default(IndexType)) ?? IndexType.Int32, bounds: box, site: "parche");
+            if (built.Shade.At != null)
+            {
+                patch.Shade = PooledGeometry.Build(positions: built.Shade.At, indices: D.Wide(built.Shade.Tri), site: "parche");
+            }
+            return _patchNodeOf(patch);
         }
         var data = built.Mesh;
         var idx = data.Indices;
@@ -651,7 +657,7 @@ public partial class TerrainRenderer
             {
                 foreach (var part in jobs)
                 {
-                    l16_.Add(WorkerPool.Shared.Run<(PlanetConfig Config, DartList<PatchKey> Keys, DartSet<long> Sinks), DartList<(float[] Box, uint[] Indices, MeshData Mesh, float[] Packed, long Res)>>((a0) => PlanetRendererLib._buildPatches(a0), (Config: Config, Keys: part, Sinks: used), first: _coarse).Then((DartList<(float[] Box, uint[] Indices, MeshData Mesh, float[] Packed, long Res)> built) =>
+                    l16_.Add(WorkerPool.Shared.Run<(PlanetConfig Config, DartList<PatchKey> Keys, DartSet<long> Sinks), DartList<(float[] Box, uint[] Indices, MeshData Mesh, float[] Packed, long Res, (float[] At, uint[] Tri) Shade)>>((a0) => PlanetRendererLib._buildPatches(a0), (Config: Config, Keys: part, Sinks: used), first: _coarse).Then((DartList<(float[] Box, uint[] Indices, MeshData Mesh, float[] Packed, long Res, (float[] At, uint[] Tri) Shade)> built) =>
                     {
                         for (long i = 0; i < part.Length; i++)
                         {
@@ -912,6 +918,7 @@ public static partial class PlanetRendererLib
     /// La foto de la etapa 1 de `cuevas_v3.md` (§8): estratos y fracturas
     /// pintados en el suelo.
     /// </summary>
+    public static readonly bool _shade = DartPlatform.Environment["WL_SOMBRA_FINA"] != "1";
     public static readonly bool _geologyPhoto = DartPlatform.Environment["ALAS_GEOLOGIA"] == "1";
     /// <summary>
     /// Los anillos de resolución (`rendimiento.md` §7.3): con
@@ -921,12 +928,12 @@ public static partial class PlanetRendererLib
     public static readonly bool _rings = DartPlatform.Environment["ALAS_TERRENO_ANILLOS"] != "0";
 
     // Corre en un isolate: genera los parches y los empaqueta para la GPU.
-    public static DartList<(float[] Box, uint[] Indices, MeshData Mesh, float[] Packed, long Res)> _buildPatches((PlanetConfig Config, DartList<PatchKey> Keys, DartSet<long> Sinks) job)
+    public static DartList<(float[] Box, uint[] Indices, MeshData Mesh, float[] Packed, long Res, (float[] At, uint[] Tri) Shade)> _buildPatches((PlanetConfig Config, DartList<PatchKey> Keys, DartSet<long> Sinks) job)
     {
         var sampler = new TerrainSampler(job.Config);
         var lod = new TerrainLod(radius: job.Config.Radius, maxLevel: job.Config.MaxLevel - TerrainRenderer.MergeLevels);
         long full = D.Shl(job.Config.PatchResolution, TerrainRenderer.MergeLevels);
-        return D.Build(new DartList<(float[] Box, uint[] Indices, MeshData Mesh, float[] Packed, long Res)>(), l20_ =>
+        return D.Build(new DartList<(float[] Box, uint[] Indices, MeshData Mesh, float[] Packed, long Res, (float[] At, uint[] Tri) Shade)>(), l20_ =>
         {
             foreach (var k in job.Keys)
             {
@@ -944,15 +951,16 @@ public static partial class PlanetRendererLib
         return SceneryPlacementLib.CanopyCover(p, s.Biome, height);
     }
 
-    public static (float[] Box, uint[] Indices, MeshData Mesh, float[] Packed, long Res) _built(MeshArraysOfTerrainPatchBuilder m, long res)
+    public static (float[] Box, uint[] Indices, MeshData Mesh, float[] Packed, long Res, (float[] At, uint[] Tri) Shade) _built(MeshArraysOfTerrainPatchBuilder m, long res)
     {
         var box = PooledGeometry.BoundsOf(m.Positions);
         float[] b = DartTyped.Float32ListFromList(DartList<double>.Of(new double[] { box.Min.X, box.Min.Y, box.Min.Z, box.Max.X, box.Max.Y, box.Max.Z }));
         if (!PlanetRendererLib._compact)
         {
-            return (Box: b, Indices: (uint[])(null), Mesh: PlanetRendererLib._pack(m), Packed: (float[])(null), Res: res);
+            return (Box: b, Indices: (uint[])(null), Mesh: PlanetRendererLib._pack(m), Packed: (float[])(null), Res: res, Shade: default);
         }
-        return (Box: b, Indices: m.SharedIndices ? (uint[])(null) : (uint[])(m.Indices), Mesh: (MeshData)(null), Packed: TerrainVertexPack.Pack(m.Positions, m.Normals, m.Colors, m.Uvs), Res: res);
+        return (Box: b, Indices: m.SharedIndices ? (uint[])(null) : (uint[])(m.Indices), Mesh: (MeshData)(null), Packed: TerrainVertexPack.Pack(m.Positions, m.Normals, m.Colors, m.Uvs), Res: res,
+            Shade: _shade && res >= 128 ? Worldloom.Features.Planet.Data.TerrainShade.Of(m.Positions, m.Indices, (int)res, m.SharedIndices) : default);
     }
 
     public static MeshData _pack(MeshArraysOfTerrainPatchBuilder m)

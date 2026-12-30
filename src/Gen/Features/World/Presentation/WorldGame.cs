@@ -769,7 +769,23 @@ public partial class WorldGame
         return scene;
     }
 
-    public void SetQualityMode(global::Worldloom.Features.World.Domain.QualityMode m)
+    /// <summary>Opciones avanzadas (`opciones_graficas.md`): si no son las de un perfil, Personalizada.</summary>
+    public void SetGraphics(global::Worldloom.Features.Graphics.Domain.GraphicsOptions o)
+    {
+        global::Worldloom.Features.Graphics.Domain.GraphicsOptions.Current = o;
+        SetQualityMode(global::Worldloom.Features.World.Domain.QualityMode.Parse(o.Profile), o.Distance);
+    }
+
+    /// <summary>Qué tantas luces a la vez.</summary>
+    public global::Worldloom.Features.World.Domain.QualityMode LightTier => global::Worldloom.Features.Graphics.Domain.GraphicsOptions.Current.Lights switch
+    {
+        0 => global::Worldloom.Features.World.Domain.QualityMode.Low, 1 => global::Worldloom.Features.World.Domain.QualityMode.Medium, _ => global::Worldloom.Features.World.Domain.QualityMode.High,
+    };
+
+    /// <summary>La cámara gira sola (la medición de gráficos).</summary>
+    public void Turn(double angle) => _followCamera?.Carry(angle);
+
+    public void SetQualityMode(global::Worldloom.Features.World.Domain.QualityMode m, int? distance = null)
     {
         // `--medir`: la calidad la fija la medición (sin la automática). Con
         // `--calidad` sola, esa es la de arranque y los botones de los ajustes
@@ -778,19 +794,26 @@ public partial class WorldGame
         {
             m = q;
         }
-        bool changed = ((global::Worldloom.Features.World.Domain.QualityMode)(object)QualityMode.Value) != m;
+        var last = _look;
+        if (m != global::Worldloom.Features.World.Domain.QualityMode.Custom)
+        {
+            global::Worldloom.Features.Graphics.Domain.GraphicsOptions.Current = global::Worldloom.Features.Graphics.Domain.GraphicsOptions.Of(m.EnumName) with { Distance = distance ?? (int)DrawDistance.Current.Index };
+        }
+        if (distance is { } far) DrawDistance.Current = DrawDistance.Values[far];
+        var options = _look = global::Worldloom.Features.Graphics.Domain.GraphicsOptions.Current;
+        bool changed = ((global::Worldloom.Features.World.Domain.QualityMode)(object)QualityMode.Value) != m || last != options;
         QualityMode.Value = m;
         // Hojas sueltas del roble (`vegetacion_matematica.md` §4): más lejos
         // solo en Alta.
-        SceneryRenderer.LeafBand = SceneryRenderer.LeafBandFor(high: m == global::Worldloom.Features.World.Domain.QualityMode.High);
+        SceneryRenderer.LeafBand = SceneryRenderer.LeafBandFor(high: options.FineEdges);
         _autoQuality = new AutoQuality();
-        _applyScale(QualityLevels.ScaleFor(m));
+        _applyScale(options.Scale / 100.0);
         // Los efectos caros dependen del modo (no de la escala automática:
         // rearmarlos en pleno vuelo puede compilar shaders).
         if (changed && (_config is not null))
         {
             _setUpLook(((ViewMode)(object)Mode.Value));
-            if (m == global::Worldloom.Features.World.Domain.QualityMode.High)
+            if (options.Contact)
             {
                 _warmFullTier();
             }
@@ -847,8 +870,12 @@ public partial class WorldGame
         scale *= RenderScaleFactor;
         RenderScale.Value = scale;
         if (_leaves is { } t4_) t4_.Low = scale <= 0.6;
-        if (_clouds is { } t5_) t5_.StepScale = QualityLevels.CloudStepFor(scale);
+        if (_clouds is { } t5_) t5_.StepScale = _cloudStep;
     }
+
+    global::Worldloom.Features.Graphics.Domain.GraphicsOptions _look;
+    /// <summary>En Automática, según la resolución; si no, lo elegido.</summary>
+    double _cloudStep => ((global::Worldloom.Features.World.Domain.QualityMode)(object)QualityMode.Value) == global::Worldloom.Features.World.Domain.QualityMode.Auto ? QualityLevels.CloudStepFor(D.R(RenderScale.Value)) : global::Worldloom.Features.Graphics.Domain.GraphicsOptions.Current.CloudStep;
 
     public LeafDriftRenderer Leaves
     {
@@ -1650,7 +1677,7 @@ public partial class WorldGame
         _ocean = await OceanRenderer.Create(config, world.Waves, sunDirection: _sky.SunDirection);
         _cloudField = new global::Worldloom.Features.Sky.Domain.CloudField(seaRadius: config.Radius, seed: config.Seed);
         var o34_ = await CloudRenderer.Create(_cloudField);
-        o34_.StepScale = QualityLevels.CloudStepFor(D.R(RenderScale.Value));
+        o34_.StepScale = _cloudStep;
         _clouds = o34_;
         var oldWeather = _weather;
         if (oldWeather is not null)
@@ -1768,7 +1795,7 @@ public partial class WorldGame
             return;
         }
         // La variante completa (con AO) solo si se abre en Alta.
-        bool full = ((global::Worldloom.Features.World.Domain.QualityMode)(object)QualityMode.Value) == global::Worldloom.Features.World.Domain.QualityMode.High;
+        bool full = global::Worldloom.Features.Graphics.Domain.GraphicsOptions.Current.Contact;
         _fullTierWarm = full;
         _setUpLook(ViewMode.Flight);
         // El motor salta lo oculto al precompilar: lo que solo aparece al
@@ -3244,10 +3271,10 @@ public partial class WorldGame
         }
         SubLaps.Mark("escenario:resto");
         // El espejo de los lagos: fuera de Calidad Baja (`water.md` §14).
-        if (_landmarks is { } t99_) t99_.MirrorAllowed = (((global::Worldloom.Features.World.Domain.QualityMode)(object)QualityMode.Value) != global::Worldloom.Features.World.Domain.QualityMode.Low) && (!LakeMirrorOff);
+        if (_landmarks is { } t99_) t99_.MirrorAllowed = global::Worldloom.Features.Graphics.Domain.GraphicsOptions.Current.Mirrors && (!LakeMirrorOff);
         // El mar y los lagos al nivel del mar con los árboles de la orilla y
         // el piso del Fresnel (§14.5); Baja queda como antes.
-        bool seaMirror = (((global::Worldloom.Features.World.Domain.QualityMode)(object)QualityMode.Value) != global::Worldloom.Features.World.Domain.QualityMode.Low) && (!SeaMirrorOld);
+        bool seaMirror = global::Worldloom.Features.Graphics.Domain.GraphicsOptions.Current.Mirrors && (!SeaMirrorOld);
         if (_scenery is { } t100_) t100_.ReflectNearTrees = seaMirror;
         if (_ocean is { } t101_) t101_.MirrorFloor = seaMirror;
         if (_landmarks is { } t102_) t102_.Update(camera: _cameraPosition, dt: step, time: _time, sunDirection: (_sky.Daylight > 0.02) ? _sky.SunDirection : -_sky.SunDirection, daylight: _sky.Daylight, skyZenith: _sky.SkyZenith, skyHorizon: _sky.SkyHorizon, fillColor: _fillColor, rimColor: _sky.SkyHorizon * (0.2 + 0.8 * _sky.Daylight), bounceColor: _bounceColor, sunColor: _sky.GlowColor, cloudLit: (_sky.SunColor * (0.9 * _sky.Daylight)) + (_sky.SkyTop * 0.35), cloudShade: _sky.SkyBottom * 0.75, wind: (_weather is { } t103_ ? ((double?)t103_.Now.Wind) : default(double?)) ?? 0.0);
@@ -3771,13 +3798,13 @@ public partial class WorldGame
         bool flying = m == ViewMode.Flight;
         // La oclusión ambiental obliga a un pase de profundidad extra (todos
         // los objetos otra vez, ~3,5 ms de CPU en la medición): solo en Alta.
-        var q = ((global::Worldloom.Features.World.Domain.QualityMode)(object)QualityMode.Value);
-        bool ao = flying && (q == global::Worldloom.Features.World.Domain.QualityMode.High) && _fullTierWarm;
-        bool rays = flying && (q != global::Worldloom.Features.World.Domain.QualityMode.Low);
+        var o = global::Worldloom.Features.Graphics.Domain.GraphicsOptions.Current;
+        bool ao = flying && o.Contact && _fullTierWarm;
+        bool rays = flying && o.SunRays;
         // Fuera de Alta nadie lee la profundidad antes del color: sale de esa
         // pasada y la escena se dibuja una vez (`rendimiento.md` §10.10). Con
         // MSAA no se puede leer.
-        SceneDepthReuse.Enabled = OneScenePass && (q != global::Worldloom.Features.World.Domain.QualityMode.High);
+        SceneDepthReuse.Enabled = OneScenePass && (!o.FineEdges);
         Scene.AntiAliasingMode = SceneDepthReuse.Enabled ? AntiAliasingMode.Fxaa : AntiAliasingMode.Auto;
         // Ojo: EnvironmentSettings también lleva el cielo. Si no se pasan,
         // asignarlo borra el skybox (fondo negro).

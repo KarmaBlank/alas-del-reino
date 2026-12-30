@@ -38,6 +38,12 @@ public partial class Juego : Godot.Node
         Input.JoyConnectionChanged += Ventana.Plugged;
         RS.ViewportSetMsaa2D(_view, RS.ViewportMsaa.Msaa4X);
         RS.ViewportSetMeasureRenderTime(_view, true);
+        // Con `WL_PARTES`: cuánto tarda Godot en dibujar, entero (armar, grabar y entregar).
+        if (Sonda.Splits)
+        {
+            RS.FramePreDraw += () => Sonda.Lap();
+            RS.FramePostDraw += () => Sonda.Lap("Godot, entero");
+        }
         _drawer = new Dibujante(_view);
         var layer = new CanvasLayer();
         AddChild(layer);
@@ -107,6 +113,7 @@ public partial class Juego : Godot.Node
             var aa = SceneView.Shown?.AntiAliasingMode;
             RS.ViewportSetMsaa3D(_view, System.Environment.GetEnvironmentVariable("WL_AA") == "0" ? RS.ViewportMsaa.Disabled : aa == AntiAliasingMode.Auto || aa == AntiAliasingMode.Msaa ? RS.ViewportMsaa.Msaa4X : RS.ViewportMsaa.Disabled);
             Engine.MaxFps = (int)(SceneView.MaxFrameRate ?? 0);
+            PutSync();
             _drawer.Draw(SceneView.Shown, size, scale, delta);
             Sonda.Lap();
             _paper.Draw(Ui.Picture, Ui.PixelRatio);
@@ -117,6 +124,20 @@ public partial class Juego : Godot.Node
         var gpu = _drawer.GpuMs * 1000;
         SchedulerBinding.Instance.Report(new FrameTiming((long)start, (long)start, (long)end, (long)end, (long)(end + gpu)));
         _probe?.Frame(this, delta, (end - start) / 1000, gpu / 1000, _drawer.ArmMs);
+    }
+
+    // Al cambiar, y no cada cuadro: rehace la cadena de imágenes. Las
+    // pruebas la fijan con `--disable-vsync`.
+    bool? _sync;
+    void PutSync()
+    {
+        var on = Features.Graphics.Domain.GraphicsOptions.VSync && !Features.Graphics.Domain.GraphicsOptions.Unlocked;
+        if (_sync == on) return;
+        if (_sync is null && DisplayServer.WindowGetVsyncMode() == DisplayServer.VSyncMode.Disabled) { _sync = on; return; }
+        _sync = on;
+        var hz = DisplayServer.ScreenGetRefreshRate();
+        if (hz > 0) Features.Graphics.Domain.GraphicsOptions.ScreenHz = hz;
+        DisplayServer.WindowSetVsyncMode(on ? DisplayServer.VSyncMode.Enabled : DisplayServer.VSyncMode.Disabled);
     }
 
     public override void _Input(InputEvent e)

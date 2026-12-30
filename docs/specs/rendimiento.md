@@ -2587,3 +2587,46 @@ tramos de 5 s, RTX 5070 y Ryzen 5600):
 | Placa (ms) | 4,3, 4,1 y 3,9 | 4,1, 3,7 y 3,5 | 2,6, 2,5 y 2,5 |
 
 Memoria en juego: 1,6 GB en uso, 2,5 GB reservados. **Sin medir en una GTX 1060.**
+
+### 10.23 144 FPS en Alta a 1080p en la PC del dueño (2026-12-30)
+
+Meta pedida por el dueño: 144 FPS a 1920 × 1080 en Alta, 6,9 ms por cuadro.
+
+**Corrección:** «placa» de la Sonda dice menos de lo real, porque no cuenta todas
+las pasadas. Para la placa valen el tiempo de cuadro y `WL_GODOT=--gpu-profile`.
+Las cifras de placa de §10.22 son las de la Sonda.
+
+**Qué sobraba:** triángulos del suelo que no se ven. A 960 × 540 el bosque
+seguía costando 4,9 de los 7 ms: la mayor parte no son píxeles.
+
+1. **La sombra del suelo se hace con otra malla** (`TerrainShade`): 1 triángulo de
+   cada 16, nunca por encima del suelo de verdad y con los hoyos tal cual. Godot
+   dibuja cuatro capas de sombra y el suelo entraba entero en las cuatro.
+2. **Parches de 4 × 4 y no de 8 × 8** (`MergeLevels` 2): se descarta mejor lo que
+   no se ve. La foto del suelo es idéntica.
+3. **Rayos de sol en 4 capas y no 8** (`Rayos.Layers`): misma foto.
+4. **El pasto se descarta en 12 partes y no 5** (`GrassRingComponent.Cuts`).
+
+Bosque quieto, 1080p, Alta, mediana de la placa (`--gpu-profile`, ms):
+
+| | Total | Profundidad | Sombras | Opaco | Rayos |
+|---|---|---|---|---|---|
+| Antes | 8,57 | 1,37 | 1,58 | 3,51 | 1,76 |
+| Con 1 | 7,82 | 1,38 | 0,64 | 3,56 | 1,77 |
+| Con 1, 3 y 4 | 7,00 | 1,30 | 0,63 | 3,32 | 1,00 |
+| Con todo | 6,66 | 1,07 | 0,62 | 3,11 | 1,02 |
+
+Triángulos por cuadro: de 27,8 a 14,4 millones.
+
+Exportado, corriendo, tramos de 5 s entre los 15 y los 30 s (FPS):
+
+| Bosque | Bosque, tormenta | Bosque, tarde | Prado | Prado, lluvia | Prado, noche |
+|---|---|---|---|---|---|
+| 142–144 | 138–143 | 139–140 | 161–183 | 155–174 | 191–211 |
+
+El primer tramo, con el mundo todavía armándose, baja (118–155). Queda algún
+cuadro suelto de 35 a 112 ms. **Sin medir en una GTX 1060.**
+
+**Descartado:** ordenar los triángulos del suelo en franjas (no ganó nada) y
+sombras con menos muestras (gana 0,8 ms, pero se ve grano: es la opción «Medias»
+de [opciones_graficas.md](opciones_graficas.md)).

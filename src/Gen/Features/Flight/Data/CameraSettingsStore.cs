@@ -1,5 +1,6 @@
 // Traducido de features/flight/data/camera_settings_store.dart.
 #nullable disable
+using Worldloom.Features.Graphics.Domain;
 namespace Worldloom.Features.Flight.Data;
 
 
@@ -91,6 +92,16 @@ public partial class CameraSettingsStore
     public static void SaveQuality(string value)
     {
         _write("calidad", value);
+    }
+
+    /// <summary>Opciones avanzadas (`opciones_graficas.md`); null si nunca se tocaron.</summary>
+    public static GraphicsOptions LoadGraphics() => _read()["graficos"] is { } m && D.IsMap(m) ? GraphicsOptions.FromMap(D.AsMap<string, object>(m), GraphicsOptions.High) : null;
+
+    public static void SaveGraphics(GraphicsOptions o)
+    {
+        _write("graficos", o.ToMap());
+        SaveQuality(o.Profile);
+        SaveDrawDistance(DrawDistance.Values[o.Distance].EnumName);
     }
 
     /// <summary>Tope de FPS (`render_quality.md` §4): 30, 60 o null (sin tope).</summary>

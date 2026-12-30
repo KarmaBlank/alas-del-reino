@@ -515,5 +515,6 @@ Para las fotos: `WL_TORMENTA=distancia,rumbo` pone una tormenta ahí.
 ### 15.4 Costo
 
 Alta, 1280 × 720, RTX 5070, el cuadro entero de la placa: antes 3,3–3,8 ms;
-despejado 3,4–3,9; tormenta a la vista 3,7–4,6; debajo de ella 4,1–4,8. Falta medirlo
+despejado 3,4–3,9; tormenta a la vista 3,7–4,6; debajo de ella 4,1–4,8. Son números de
+la Sonda, que dice menos de lo real (`rendimiento.md` §10.23). Falta medirlo
 en una GTX 1060.

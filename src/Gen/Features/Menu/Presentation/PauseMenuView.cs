@@ -1,5 +1,7 @@
 // Traducido de features/menu/presentation/pause_menu_view.dart.
 #nullable disable
+using Worldloom.Features.Graphics.Domain;
+using Worldloom.Features.Graphics.Presentation;
 namespace Worldloom.Features.Menu.Presentation;
 
 
@@ -9,12 +11,17 @@ public partial class GraphicsHooks
     public readonly ValueListenable<QualityMode> Quality;
     public readonly ValueListenable<double> RenderScale;
     public readonly System.Action<QualityMode> SetQuality;
+    public readonly System.Action<GraphicsOptions> SetOptions;
+    /// <summary>Buscar lo mejor para esta PC a tantos FPS; null fuera de un mundo.</summary>
+    public readonly System.Action<double> Search;
 
-    public GraphicsHooks(ValueListenable<QualityMode> quality, ValueListenable<double> renderScale, System.Action<QualityMode> setQuality)
+    public GraphicsHooks(ValueListenable<QualityMode> quality, ValueListenable<double> renderScale, System.Action<QualityMode> setQuality, System.Action<GraphicsOptions> setOptions = null, System.Action<double> search = null)
     {
         this.Quality = quality;
         this.RenderScale = renderScale;
         this.SetQuality = setQuality;
+        this.SetOptions = setOptions;
+        this.Search = search;
     }
 }
 
@@ -337,7 +344,28 @@ public partial class OptionsState : State<Options>
                     CameraSettingsStore.SaveQuality(m.EnumName);
                     g.SetQuality(m);
                 }),
+                new AdvancedGraphics(o =>
+                {
+                    g.SetOptions?.Invoke(o);
+                    CameraSettingsStore.SaveGraphics(o);
+                    _changed();
+                }),
             }))),
+            _label(k, "Buscar lo mejor para esta PC", (g.Search is null) ? "Se hace dentro de un mundo." : "Mide donde estás y baja solo lo que haga falta. Tarda menos de un minuto."),
+            new SizedBox(height: UiSpace.Xs * k),
+            new Wrap(spacing: UiSpace.Sm * k, children: D.Build(new DartList<global::Worldloom.Interfaz.Widget>(), found =>
+            {
+                if (g.Search is null) return;
+                foreach (var fps in new[] { 60, 120, 144 })
+                {
+                    found.Add(new UiChip(label: $"A {fps} FPS", selected: false, onTap: () => { g.Search(fps); }));
+                }
+            })),
+            _switch(k, "Sincronía vertical (sin cortes en la imagen; no pasa de los Hz del monitor)", GraphicsOptions.VSync, (bool v) =>
+            {
+                GraphicsOptions.VSync = v;
+                CameraSettingsStore.SaveFlag("sin_sincronia", !v);
+            }),
             _label(k, "Límite de FPS"),
             new SizedBox(height: UiSpace.Xs * k),
             new Wrap(spacing: UiSpace.Sm * k, children: D.Build(new DartList<global::Worldloom.Interfaz.Widget>(), l24_ =>
@@ -345,6 +373,8 @@ public partial class OptionsState : State<Options>
                 foreach (var it25_ in DartList<(string, double?)>.Of(new (string, double?)[]
                 {
                     ("Sin límite", (double?)(null)),
+                    ("144", 144.0),
+                    ("120", 120.0),
                     ("60", 60.0),
                     ("30", 30.0),
                 }))
@@ -368,6 +398,7 @@ public partial class OptionsState : State<Options>
                     l26_.Add(new UiChip(label: d.Label, selected: DrawDistance.Current == d, onTap: () =>
                     {
                         DrawDistance.Current = d;
+                        GraphicsOptions.Current = GraphicsOptions.Current with { Distance = (int)d.Index };
                         CameraSettingsStore.SaveDrawDistance(d.EnumName);
                         _changed();
                     }));

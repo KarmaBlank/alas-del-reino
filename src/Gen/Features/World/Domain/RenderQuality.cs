@@ -14,6 +14,9 @@ public sealed partial class QualityMode : DartEnum
     public static readonly QualityMode Medium = new("medium", 2, "Media");
     public static readonly QualityMode Low = new("low", 3, "Baja");
 
+    /// <summary>Queda marcada sola al tocar una opción avanzada (`opciones_graficas.md`).</summary>
+    public static readonly QualityMode Custom = new("custom", 4, "Personalizada");
+
     public static readonly DartList<QualityMode> Values = DartList<QualityMode>.Unmodifiable(new QualityMode[] { Auto, High, Medium, Low });
     public readonly string Label;
 
@@ -24,6 +27,7 @@ public sealed partial class QualityMode : DartEnum
 
     public static QualityMode Parse(string s)
     {
+        if (s == Custom.EnumName) return Custom;
         return Values.FirstWhere((QualityMode m) => m.EnumName == s, orElse: () => QualityMode.Auto);
     }
 }
@@ -43,6 +47,7 @@ public static partial class QualityLevels
             var c1_ when (c1_ == QualityMode.High || c1_ == QualityMode.Auto) => 1.0,
             var c2_ when c2_ == QualityMode.Medium => 0.7,
             var c3_ when c3_ == QualityMode.Low => 0.5,
+            _ => global::Worldloom.Features.Graphics.Domain.GraphicsOptions.Current.Scale / 100.0,
         }));
     }
 
