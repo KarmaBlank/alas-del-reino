@@ -24,9 +24,9 @@ public static class Sala
         var link = new WebRtcTransport(new FirestoreRestSignaling(projectId: FirebaseConfig.ProjectId, apiKey: FirebaseConfig.ApiKey));
         var clock = Stopwatch.StartNew();
         var s = make
-            ? await CoopSession.Host(link, name: "Prueba", birdSeed: 1365, planetSeed: long.Parse(a[2]), worldTime: () => 300 + clock.Elapsed.TotalSeconds)
+            ? await CoopSession.Host(link, name: "Prueba", birdSeed: 1365, planetSeed: long.Parse(a[2]), worldTime: () => 300 + clock.Elapsed.TotalSeconds, worldId: Worldloom.Features.Worlds.Domain.WorldIdentity.New())
             : await CoopSession.Join(link, a[1], name: "Prueba", birdSeed: 1365);
-        System.Console.WriteLine($"SALA {s.Code} semilla {s.PlanetSeed} yo {s.LocalId}");
+        System.Console.WriteLine($"SALA {s.Code} semilla {s.PlanetSeed} mundo {s.WorldId} yo {s.LocalId}");
         var kinds = new SortedDictionary<string, int>();
         s.OnGame = (from, d) => { var k = $"{d["t"] ?? d["k"] ?? string.Join("+", d.Keys)}"; kinds[k] = kinds.GetValueOrDefault(k) + 1; };
         string closed = null; s.OnClosed = r => closed = r;

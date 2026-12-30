@@ -17,10 +17,11 @@ El dueño aprobó todo lo que quedaba pendiente. Va hecho:
 | Fuera las carreras, las teclas de prueba y los textos viejos; F1 abre lo que estás haciendo | `textos_viejos.md`, `guia.md` §4 |
 | La sombra ya no desaparece según hacia dónde miras | `lighting.md` |
 | Primera persona con cuerpo: pecho, piernas y pies al mirar abajo, y brazos que salen de los hombros | `primera_persona_v2.md` |
+| El invitado tiene su mochila, equipo y criaturas por cada mundo de un amigo. Falta verlo entre dos copias | `coop.md` §9.2 |
 
 Sigue: animales, nubes como
-humo y tormenta a lo lejos, captura sin «absorber», monturas por tamaño,
-inventario del invitado por mundo (`despues_de_migrar.md`) y una prueba chica de
+humo y tormenta a lo lejos, captura sin «absorber», monturas por tamaño
+(`despues_de_migrar.md`) y una prueba chica de
 vóxeles en la placa.
 
 ## La v0.19.0 (2026-12-30)

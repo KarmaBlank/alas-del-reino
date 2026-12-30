@@ -1221,10 +1221,10 @@ public partial class WorldPageState : State<WorldPage>
     {
         _saveAll();
         await _coop.Leave();
-        if (_coop.Gate.IsGuestWorld((_game.Config is { } c ? ((long?)c.Seed) : default(long?))))
+        if (Worlds.Visiting is not null)
         {
             // El planeta cargado es el de otro: se vuelve al propio.
-            await Worlds.Open(Worlds.Current.Id, again: true, toMenu: true);
+            await CoopController.GoHome(toMenu: true);
             return;
         }
         _setCaptured(false);
@@ -1630,6 +1630,12 @@ public partial class WorldPageState : State<WorldPage>
         FollowCamera.InvertY = CameraSettingsStore.LoadFlag("invertir_camara");
         FollowCamera.SteerByCamera = CameraSettingsStore.LoadFlag("ave_con_camara");
         _coop.View.AddListener(_onCoopChange);
+        _coop.SaveAll = _saveAll;
+        if (_showStart && (_coop.View.Value.Notice is not null))
+        {
+            // Volvió porque la sala se cerró durante la carga: el motivo a la vista.
+            _main.Do(() => { _main.State.Choose(MainEntry.Friends); });
+        }
         _pad.Connected.AddListener(_onPadConnected);
         var o62_ = _window;
         o62_.Start();
@@ -1972,7 +1978,13 @@ public partial class WorldPageState : State<WorldPage>
         {
             await _game.Init();
             // La semilla del mundo elegido (`mundos.md` §4).
-            await _game.LoadPlanet(new PlanetConfig(seed: Worlds.Current.Seed));
+            // De visita, el del amigo con su Códice (`coop.md` §9.2).
+            var visit = Worlds.Visiting;
+            if (visit is not null)
+            {
+                _game.NextCodexMode = visit.Codex;
+            }
+            await _game.LoadPlanet(new PlanetConfig(seed: visit?.Seed ?? Worlds.Current.Seed));
             if (WorldGame.LoadOnly)
             {
                 // `--solo-carga`: anota cuánto tardó cada etapa y se cierra.
@@ -1987,6 +1999,10 @@ public partial class WorldPageState : State<WorldPage>
             if (_showStart)
             {
                 _game.BeginStroll();
+            }
+            if ((visit is not null) && (!await _coop.Arrive()))
+            {
+                return;
             }
             // Cargó: la ventana del juego aparece y la de carga se funde
             // (`rendimiento.md` §7.0.1).

@@ -134,8 +134,8 @@ va por el mundo».
 
 - Mundo nuevo: ya es así. Cada mundo guarda su mochila, recetas, equipo y
   criaturas en su carpeta (`mundos.md` §2), y uno nuevo arranca vacío.
-- **Falta el mundo de un amigo**: hoy el invitado entra con lo del mundo que
-  tenía abierto. Debe tener su propio guardado para ese mundo: la primera vez
+- **Hecho el 2026-12-30** (`coop.md` §9.2). El mundo de un amigo: el invitado
+  entraba con lo del mundo que tenía abierto. Ahora tiene su propio guardado para ese mundo: la primera vez
   llega sin nada, y al volver encuentra lo que dejó. Se guarda en la PC del
   invitado, por mundo del anfitrión (hace falta un identificador del mundo en
   el saludo: el código de la sala cambia cada vez).

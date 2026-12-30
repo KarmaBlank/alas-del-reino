@@ -11,43 +11,19 @@ namespace Worldloom.Features.Coop.Domain;
 public partial class WorldGate
 {
     public long? _guestSeed;
-    public (long?, DartMap<WorldOwner, bool>)? _before;
     public readonly DartList<WorldOwner> _owners = new DartList<WorldOwner>();
 
     /// <summary>
-    /// Antes de entrar a la sala de otro, con el mundo propio todavía
-    /// entero: cada parte guarda lo suyo y desde ahí no escribe más.
+    /// La partida que se monta es una visita al mundo de otro (`coop.md`
+    /// §9.2). Si ya hubiera partes con lo propio, lo guardan y no escriben más.
     /// </summary>
     public void EnterAsGuest(long seed)
     {
-        _before = (_guestSeed, D.Build(new DartMap<WorldOwner, bool>(), l1_ =>
-        {
-            foreach (var o in _owners)
-            {
-                l1_[o] = o._mine;
-            }
-        }));
         foreach (var o in _owners)
         {
             o._lend();
         }
         _guestSeed = seed;
-    }
-
-    /// <summary>
-    /// No se llegó a entrar y sigue cargado el mundo de antes: vuelve a ser
-    /// de quien era.
-    /// </summary>
-    public void Cancel()
-    {
-        (long?, DartMap<WorldOwner, bool>)? b = _before;
-        if (b is null)
-        {
-            return;
-        }
-        _before = null;
-        _guestSeed = b.Value.Item1;
-        b.Value.Item2.ForEach((WorldOwner o, bool mine) => { o._mine = mine; });
     }
 
     /// <summary>Si el mundo de semilla [seed] es el de la sala a la que se entró.</summary>
@@ -69,6 +45,8 @@ public partial class WorldOwner
     {
         this._gate = _gate;
         this._save = _save;
+        // Una parte que nace estando de visita no es propia.
+        _mine = _gate._guestSeed is null;
         _gate._owners.Add(this);
     }
 

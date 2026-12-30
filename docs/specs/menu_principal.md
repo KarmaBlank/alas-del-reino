@@ -65,7 +65,7 @@ principal»). La propuesta salió de `despues_de_migrar.md` §7. Toca
 
 - La pausa ofrece **«Guardar y salir al menú»**: guarda todo, sale de la sala
   y vuelve al menú sin cerrar ni recargar. Si estaba de invitado en el mundo
-  de otro, recarga el suyo.
+  de otro, recarga el suyo, con todo como lo dejó (`coop.md` §9.2).
 - El anfitrión de una sala recibe antes un aviso: la sala se cierra para
   todos.
 - **«Salir»** solo está en el menú principal. Desmonta la partida (cada

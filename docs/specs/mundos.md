@@ -24,6 +24,8 @@ propia carpeta.
   - progreso, aldeas, guía y carreras;
   - las carpetas `mundos\<semilla>\` (cambios, terreno, bases, granja,
     agua, fauna, titanes, mapa, estaciones).
+- El identificador del mundo para el coop va en `identidad.json`
+  (`coop.md` §9.2).
 - Lo de la máquina queda en la raíz y es igual para todos los mundos:
   - `ajustes.json`;
   - `coop*.json`;
@@ -42,6 +44,8 @@ propia carpeta.
     con el **Códice clásico** (`fauna_por_planeta.md` §6).
 - Los mundos nuevos guardan en `partidas\<id>\`, con la misma forma por
   dentro.
+- Lo que uno tiene en el mundo de un amigo va en `visitas\<identificador>\`,
+  también con la misma forma (`coop.md` §9.2). No sale en la lista de mundos.
 - **La migración no mueve, copia ni borra nada.** Si no existe
   `mundos.json`, lo crea con «Mi primer mundo» apuntando a la raíz.
   - Correrla otra vez no cambia nada: es idempotente.
@@ -93,10 +97,10 @@ propia carpeta.
 
 ## 6. Coop
 
-- El anfitrión manda la semilla de **su** mundo, como antes.
-- El invitado carga esa semilla con su propio guardado del mundo en que
-  esté. Las cosas por semilla no se mezclan: van en `mundos\<semilla>\` y
-  las claves `"<semilla>"`.
+- El anfitrión manda la semilla y el identificador de **su** mundo.
+- El invitado carga esa semilla con **su guardado de ese mundo**, no con el del
+  mundo que tenía abierto (`coop.md` §9.2). `Worlds.Visiting` dice que se está
+  de visita; `Worlds.Current` sigue siendo el mundo propio, al que se vuelve.
 
 ## 7. Fuera por ahora
 

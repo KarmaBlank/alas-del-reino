@@ -49,22 +49,15 @@ public static partial class WorldOwnerTestLib
             save();
             Comprobar.Expect(disk, DartList<string>.Of(new string[] { "mío", "mío, más tarde" }));
         });
-        Comprobar.Test("si no se llega a entrar, se sigue guardando", () =>
+        Comprobar.Test("montada de visita, ninguna parte escribe ni antes de cargar el planeta", () =>
         {
+            gate = new WorldGate();
             gate.EnterAsGuest(7L);
-            gate.Cancel();
+            owner = new WorldOwner(gate, save);
             save();
-            Comprobar.Expect(disk, DartList<string>.Of(new string[] { "mío", "mío" }));
-        });
-        Comprobar.Test("fallar al entrar a otra sala no hace propio el mundo de un amigo", () =>
-        {
-            gate.EnterAsGuest(7L);
             owner.Loaded(7L);
-            world = "del amigo";
-            gate.EnterAsGuest(9L);
-            gate.Cancel();
             save();
-            Comprobar.Expect(disk, DartList<string>.Of(new string[] { "mío" }));
+            Comprobar.Expect(disk, Comprobar.IsEmpty);
             Comprobar.Expect(gate.IsGuestWorld(7L), Comprobar.IsTrue);
         });
     }
