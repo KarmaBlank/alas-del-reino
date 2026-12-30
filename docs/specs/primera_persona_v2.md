@@ -47,6 +47,23 @@ por etapa a `primera_persona.md` §4.
 3. Armas, arco, escudo, caña y antorcha.
 4. Montado, nadando y planeando.
 
+**Hecho (v0.20.0).** Las cuatro. Lo que se decidió al hacerlo:
+
+- El cuerpo va 0,09 u atrás de los ojos: con menos, el pecho tapa los pies.
+- Mirando a los pies el cuerpo se alinea antes: el giro de la cabeza sola baja
+  de 50° a 12°, si no el codo queda delante de los ojos (`OwnBody.Limit`).
+- La mano que no lleva nada cuelga del cuerpo y se mueve con el paso; la que
+  lleva algo la pone la vista y el brazo la une al hombro (`HandView.Reach`).
+- Si la mano va más lejos de lo que da el brazo, los huesos se estiran con el
+  codo doblado, y el brazo entra por la esquina en vez de por el centro.
+- Nadando, cayendo y montado el cuerpo cuelga de los ojos y no de los pies.
+- El propio cuerpo no da sombra ni se refleja: eso lo hace el entero, con cabeza.
+- Para comparar: `--sin-cuerpo` (la de antes) y `--primera` (montado, con
+  `--foto-montura-quieta`).
+- **Costo**: calidad alta, 1280×720, claro del inicio, mirando abajo: 7,0–7,1 ms
+  por cuadro con cuerpo, 7,0–7,3 sin; la placa, 3,8 ms en los dos.
+- Falta ver en pantalla: planeando con la tela.
+
 Costo previsto: el viajero ya se dibuja en 3.ª persona, así que se cambia un
 dibujo por otro. Se mide en cada etapa. Si una etapa se ve peor que hoy, no
 entra.

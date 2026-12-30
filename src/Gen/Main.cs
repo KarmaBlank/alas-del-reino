@@ -333,6 +333,7 @@ public static partial class MainLib
         long quieta = args.IndexOf("--foto-montura-quieta");
         if (quieta >= 0 && quieta + 1 < args.Length)
         {
+            RiderPhoto.Own = args.Contains("--primera");
             DomaPhoto.Dir = args[quieta + 1];
             // La de tierra primero: después de guardar una de agua, V no la sacaba.
             long only = args.IndexOf("--jinete");
@@ -1032,6 +1033,12 @@ public static partial class MainLib
                     @out.WriteAsStringSync($"{node} | {what}\n", mode: DartFileMode.Append);
                 }
             };
+        }
+        // `--sin-cuerpo`: la 1.ª persona de antes (`primera_persona_v2.md`).
+        if (args.Contains("--sin-cuerpo"))
+        {
+            WorldGame.BodyInView = false;
+            HandView.HangFromEyes = true;
         }
         // `--sin-sol-hojas`: copas opacas, para medir cuánto cuesta el sol que
         // las atraviesa (`vegetacion_matematica.md` §3.17).

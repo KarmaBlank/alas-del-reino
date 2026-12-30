@@ -156,6 +156,48 @@ public partial class TravelerModel
     public double _walkAmt = 0.0;
     public double _runAmt = 0.0;
 
+    /// <summary>
+    /// La cámara va en su cabeza (`primera_persona_v2.md`): se ve el cuerpo sin
+    /// cabeza ni brazos (los brazos los pone la vista, hasta sus manos) y la
+    /// sombra sigue siendo la del cuerpo entero.
+    /// </summary>
+    public bool OwnEyes = false;
+    /// <summary>Hacia dónde mira la cámara (mundo), con [OwnEyes].</summary>
+    public readonly Vector3 LookAt = Vector3.Create(0.0, 0.0, 1.0);
+    /// <summary>
+    /// Los ojos van adelante del cuello: el cuerpo se dibuja esto más atrás (u)
+    /// para que el pecho no tape al mirar abajo.
+    /// </summary>
+    public const double EyesAhead = 0.09;
+    readonly OwnBody _own = new();
+    double _eyesK = 0.0, _turnStep = 0.0;
+    Node _whole, _headless;
+    readonly Node[] _ownArms = new Node[2];
+    /// <summary>
+    /// Los ojos (mundo), con [OwnEyes]: acostado (nadando, cayendo) el cuerpo
+    /// cuelga de ellos y no de los pies.
+    /// </summary>
+    public readonly Vector3 EyeAt = new Vector3(default(Vector3.CtorZero));
+    /// <summary>
+    /// Qué brazos (0 y 1, como [Shoulders]) pone la vista porque llevan algo;
+    /// los otros cuelgan del cuerpo y se mueven con él.
+    /// </summary>
+    public readonly bool[] ArmTaken = new bool[2];
+
+    /// <summary>El cuerpo entero o el que ve su propia cámara.</summary>
+    void _showOwn()
+    {
+        // Hecho una bolita daría vueltas delante de los ojos.
+        bool shown = OwnEyes && _tuck < 0.25;
+        _headless.Visible = shown;
+        for (var i = 0; i < 2; i++) _ownArms[i].Visible = shown && !ArmTaken[i];
+        _whole.ShadowCastingMode = OwnEyes ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
+        // Lo que llevan las manos y las hombreras es de los brazos.
+        foreach (var e in _elbows) e.Visible = !OwnEyes;
+        foreach (var p in _pauldrons) p.Visible = _gear.Pauldrons && !OwnEyes;
+        _pendant.Visible = _gear.Pendant && !OwnEyes;
+    }
+
     public TravelerModel()
     {
         PhysicallyBasedMaterial mat(double r, double g, double b)
@@ -377,11 +419,40 @@ public partial class TravelerModel
         glow.EmissiveFactor = Vector4.Create(0.12, 0.12, 0.12, 1.0);
         glow.EmissiveTexture = Texture2D.FromPixels(texels, 8L, 1L, content: TextureContent.Data, sampling: new TextureSampling(mipmaps: false, minFilter: MinMagFilter.Nearest, magFilter: MinMagFilter.Nearest, addressMode: SamplerAddressMode.ClampToEdge));
         glow.RoughnessFactor = 0.85;
-        Root.Add(D.Also(new Node(name: "traveler-skin"), o26_ =>
+        Root.Add(_whole = D.Also(new Node(name: "traveler-skin"), o26_ =>
         {
             o26_.Mesh = new Mesh(_skinned(pieces, bones, palette), glow);
             o26_.Skin = bones;
         }));
+        // Lo que ve su propia cámara: el tronco con las piernas, y cada brazo
+        // aparte (−1: la cabeza y la bufanda, que no se ven).
+        long part(Node j)
+        {
+            for (; j is not null; j = j.Parent)
+            {
+                if (j == _head) return -1;
+                if (_shoulders.IndexOf(j) is >= 0 and var arm) return 1 + arm;
+            }
+            return 0;
+        }
+        // La mano libre, con la piel de las que lleva la vista. Solo aquí: el
+        // color del personaje para los demás no cambia.
+        var mine = DartList<PhysicallyBasedMaterial>.Of(palette);
+        mine[mine.IndexOf(skin)] = mat(HandView._skinColor.X, HandView._skinColor.Y, HandView._skinColor.Z);
+        for (long which = 0; which < 3; which++)
+        {
+            var kept = new DartList<(Node, (float[] Colors, DartList<long> Indices, float[] Normals, float[] Positions, float[] TexCoords), long, long)>();
+            foreach (var piece in pieces) if (part(joints[piece.Item3]) == which && piece.Item4 != palette.IndexOf(scarf)) kept.Add(piece);
+            var o = new Node(name: "traveler-propio");
+            o.Mesh = new Mesh(_skinned(kept, bones, mine), glow);
+            o.Skin = bones;
+            o.ShadowCastingMode = ShadowCastingMode.Off;
+            // El reflejo del agua muestra a los de afuera, no a este.
+            o.Layers = RenderLayers.Clouds;
+            o.Visible = false;
+            Root.Add(o);
+            if (which == 0) _headless = o; else _ownArms[which - 1] = o;
+        }
         // Lo puesto no da sombra (como antes).
         void quiet(Node n)
         {
@@ -495,11 +566,11 @@ public partial class TravelerModel
         _shell.Visible = g.Tone is not null;
         foreach (var p in _pauldrons)
         {
-            p.Visible = g.Pauldrons;
+            p.Visible = g.Pauldrons && !OwnEyes;
         }
         _belt.Visible = g.Belt;
         _cape.Visible = g.Cape;
-        _pendant.Visible = g.Pendant;
+        _pendant.Visible = g.Pendant && !OwnEyes;
     }
 
     /// <summary>Lo puesto que se ve ahora (para las pruebas).</summary>
@@ -579,6 +650,7 @@ public partial class TravelerModel
     public void Update(FlightState s, double dt, bool riding = false, double birdSpeed = 0.0)
     {
         _clock += dt;
+        _showOwn();
         bool falling = s.IsFalling && (!riding);
         double ease(double cur, double target, double rate)
         {
@@ -607,6 +679,21 @@ public partial class TravelerModel
         double yawRate = 0.0;
         var flat = _fwd - (upV * _fwd.Dot(upV));
         var want = s.Forward - (upV * s.Forward.Dot(upV));
+        bool backing = false;
+        if (OwnEyes && onFoot && s.Dodge <= 0L && !s.Sliding)
+        {
+            // El cuerpo sigue a la vista: la cabeza gira sola hasta 50°.
+            var look = LookAt - (upV * LookAt.Dot(upV));
+            if (look.Length2 > 1e-8 && flat.Length2 > 1e-8)
+            {
+                look.Normalize();
+                var across = upV.Cross(look);
+                double yaw(Vector3 v) => System.Math.Atan2(v.Dot(across), v.Dot(look));
+                double h = _own.Heading(yaw(flat), 0.0, (System.Math.Abs(s.Speed) > 0.15 && want.Length2 > 1e-8) ? yaw((s.Speed < 0L) ? -want : want) : (double?)null, -LookAt.Dot(upV));
+                want = (look * System.Math.Cos(h)) + (across * System.Math.Sin(h));
+                backing = _own.Back;
+            }
+        }
         if ((!onFoot) || flat.Length2 < 1e-8 || want.Length2 < 1e-8 || dt <= 0L)
         {
             _fwd.SetFrom(s.Forward);
@@ -616,7 +703,7 @@ public partial class TravelerModel
             flat.Normalize();
             want.Normalize();
             double angle = System.Math.Atan2(flat.Cross(want).Dot(upV), flat.Dot(want));
-            double turn = angle * (1L - System.Math.Exp((-((s.Dodge > 0L) ? 30L : 14L)) * dt));
+            double turn = angle * (1L - System.Math.Exp((-((s.Dodge > 0L) ? 30L : (OwnEyes && _own.Stepping) ? 7L : 14L)) * dt));
             yawRate = turn / dt;
             var side = upV.Cross(flat);
             _fwd.SetFrom((flat * System.Math.Cos(turn)) + (side * System.Math.Sin(turn)));
@@ -627,9 +714,11 @@ public partial class TravelerModel
         // caminando, 2,1 corriendo): correr alarga la zancada (`Gait`).
         if (onFoot)
         {
-            _gait += dt * 2L * System.Math.PI * GaitOfGait.Cycles(speedAbs);
+            _gait += (backing ? -dt : dt) * 2L * System.Math.PI * GaitOfGait.Cycles(speedAbs);
         }
-        _walkAmt = ease(_walkAmt, onFoot ? D.Clamp((double)(speedAbs / 2.2), 0.0, 1.0) : 0.0, 12.0);
+        // Girar en el lugar son dos pasos cortos, no un trompo.
+        _turnStep = ease(_turnStep, (OwnEyes && onFoot && _own.Stepping) ? 0.55 : 0.0, 12.0);
+        _walkAmt = ease(_walkAmt, onFoot ? System.Math.Max(D.Clamp((double)(speedAbs / 2.2), 0.0, 1.0), _turnStep) : 0.0, 12.0);
         _runAmt = ease(_runAmt, onFoot ? D.Clamp((double)((speedAbs - 2.2) / 2L), 0.0, 1.0) : 0.0, 8.0);
         // Se inclina hacia dentro de la curva y hacia adelante al arrancar.
         _turnLean = ease(_turnLean, onFoot ? D.Clamp((double)(yawRate * 0.05 * (0.3 + _runAmt)), -0.3, 0.3) : 0.0, 10.0);
@@ -687,6 +776,9 @@ public partial class TravelerModel
         // Deslizando, echado atrás.
         lean -= 0.55 * _slide;
         lean += _accLean;
+        // Con los ojos adentro, la vista no se inclina: el pecho tampoco tanto.
+        _eyesK = OwnEyes ? 1.0 : 0.0;
+        if (OwnEyes && (onFoot || riding) && !rolling && s.Tumble <= 0L) lean *= _mix(0.35, 1.0, System.Math.Max(_swim, _under));
         _place(s, riding ? s.PitchAngle - lean : -lean, riding);
         // ── Extremidades ───────────────────────────────────────────────────
         // Caminar/correr: zancada desde la fase de pasos de la física.
@@ -892,7 +984,7 @@ public partial class TravelerModel
         // desde los pies (`primera_persona.md` §2): la raíz sube para que no
         // se hundan; montado no sube (la pelvis queda en la montura).
         const double k = 1.8;
-        var p = s.Position + (up * (bob - 0.035 * _ride - 0.025 * _land - 0.05 * _crouchShown - 0.07 * _slide)) + (u * TravelerBody.RootLift(_ride));
+        var p = s.Position + (up * (bob - 0.035 * _ride - 0.025 * _land - 0.05 * _crouchShown - 0.07 * _slide)) + (u * TravelerBody.RootLift(_ride)) - (heading * (EyesAhead * _eyesK));
         // Hecha bolita: el centro de la bolita apoyado en el suelo y el cuerpo
         // girando alrededor de él (no de la pelvis, `RollPose`).
         double ball = _tuck * (1L - _fall) * (1L - _ride);
@@ -901,6 +993,14 @@ public partial class TravelerModel
             var center = s.Position + (up * (RollPose.Radius - TravelerBody.FeetBelowCenter));
             var rooted = center - (((u * RollPose.CenterUp) + (fwd * RollPose.CenterFwd)) * k);
             p = p + ((rooted - p) * ball);
+        }
+        // Acostado, la cabeza está donde los ojos: el cuerpo queda atrás de la
+        // vista y no delante.
+        double flat = OwnEyes ? System.Math.Max(System.Math.Max(_swim, _under), System.Math.Max(_fall, _ride)) : 0.0;
+        if (flat > 0.001)
+        {
+            var head = p + (u * (0.122 * k));
+            p = p + ((EyeAt - (fwd * EyesAhead) - head) * flat);
         }
         Root.LocalTransform = Matrix4.Create(r.X * k, r.Y * k, r.Z * k, 0.0, u.X * k, u.Y * k, u.Z * k, 0.0, fwd.X * k, fwd.Y * k, fwd.Z * k, 0.0, p.X, p.Y, p.Z, 1.0);
     }

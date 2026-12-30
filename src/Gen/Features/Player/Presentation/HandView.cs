@@ -680,6 +680,79 @@ public partial class HandView
     public bool _smallFist = false;
     public readonly Vector3 _hangUp = new Vector3(default(Vector3.CtorZero));
 
+    /// <summary>
+    /// Los brazos que unen cada mano con su hombro (`primera_persona_v2.md` §3):
+    /// de la muñeca al codo y del codo al hombro. Con [HangFromEyes], la manga
+    /// suelta de antes (fotos lado a lado).
+    /// </summary>
+    readonly DartList<Node> _sleeves = new DartList<Node>(), _lower = new DartList<Node>(), _upper = new DartList<Node>();
+    public static bool HangFromEyes = false;
+    /// <summary>Largo de cada hueso (u) mientras la mano no quede más lejos.</summary>
+    public const double Bone = ArmIk.Upper * TravelerBody.Scale;
+    /// <summary>De la mano a la muñeca (u de la vista).</summary>
+    const double Wrist = 0.02;
+
+    /// <summary>
+    /// Une las manos con los hombros de [body]. Después de [TuckAway]: la vista
+    /// ya está en su lugar. El codo sale por fórmula, abajo y afuera del cuerpo.
+    /// </summary>
+    public void Reach(TravelerModel body)
+    {
+        var from = body.Shoulders;
+        var frame = body.Torso.GlobalTransform;
+        for (long i = 0; i < 2; i++)
+        {
+            bool on = _arms[i].Visible && !HangFromEyes;
+            _lower[i].Visible = _upper[i].Visible = on;
+            body.ArmTaken[1 - i] = _arms[i].Visible;
+            _sleeves[i].Visible = !on;
+            if (!on)
+            {
+                continue;
+            }
+            var arm = _arms[i];
+            var wrist = arm.Position + arm.Rotation.AsRotationMatrix().Transformed(Vector3.Create(0.0, 0.0, -Wrist));
+            var at = _toView(from[1 - i].GlobalTransform.GetTranslation());
+            // En el tronco: abajo, afuera y atrás. En pantalla la derecha es +X,
+            // que en el cuerpo es el hombro 1.
+            var pole = _axisToView(frame, Vector3.Create((i == 0) ? 0.85 : -0.85, -0.8, -0.2));
+            var elbow = OwnBody.Elbow(at, wrist, pole, Bone);
+            var back = arm.Rotation.AsRotationMatrix().Transformed(Vector3.Create(0.0, 1.0, 0.0));
+            _bone(_lower[i], wrist, elbow, back);
+            _bone(_upper[i], elbow, at, back);
+        }
+    }
+
+    /// <summary>Un punto del mundo en los ejes de la vista (los de las manos).</summary>
+    Vector3 _toView(Vector3 world)
+    {
+        var d = world - _eye;
+        return Vector3.Create(d.Dot(_r) / _viewStretch.X, d.Dot(_u) / _viewStretch.Y, d.Dot(_f) / _viewStretch.Z);
+    }
+
+    Vector3 _axisToView(Matrix4 frame, Vector3 v)
+    {
+        var w = Vector3.Create(
+            frame[0L] * v.X + frame[4L] * v.Y + frame[8L] * v.Z,
+            frame[1L] * v.X + frame[5L] * v.Y + frame[9L] * v.Z,
+            frame[2L] * v.X + frame[6L] * v.Y + frame[10L] * v.Z);
+        return Vector3.Create(w.Dot(_r), w.Dot(_u), w.Dot(_f)).Normalized();
+    }
+
+    /// <summary>Pone un hueso de [a] a [b] (la malla mide 1 hacia −Z).</summary>
+    static void _bone(Node n, Vector3 a, Vector3 b, Vector3 up)
+    {
+        var way = a - b;
+        double length = way.Length;
+        if (length < 1e-6)
+        {
+            return;
+        }
+        n.Position = a;
+        n.Rotation = _fromYZ(up, way / length);
+        n.Scale = Vector3.Create(HandScale * TravelerBody.Scale, HandScale * TravelerBody.Scale, length);
+    }
+
     public HandView(Node parent)
     {
         var skin = _material(_skinColor, 0.85);
@@ -706,6 +779,8 @@ public partial class HandView
         // de abajo a la izquierda hasta la empuñadura, cerca del centro
         // (§18.26); con lo demás la manga extra queda fuera de cuadro.
         var longArmGeo = baked(HandMesh.Forearm(_v3(_leatherColor), _v3(_strapColor), _v3(_sleeveColor), length: BowSleeve));
+        var lowerGeo = baked(HandMesh.LowerArm(_v3(_leatherColor), _v3(_strapColor), _v3(_sleeveColor)));
+        var upperGeo = baked(HandMesh.UpperArm(_v3(_sleeveColor)));
         for (long i = 0; i < 2; i++)
         {
             var arm = new Node(name: (i == 0) ? "mano-der" : "mano-izq");
@@ -722,7 +797,15 @@ public partial class HandView
             fist.Add(D.Also(part(fistGeo, _baked), o18_ => { o18_.Scale = Vector3.All(s); }));
             fist.Add(thumb);
             _fists.Add(fist);
-            arm.Add(D.Also(part((i == 0) ? armGeo : longArmGeo, _baked), o19_ => { o19_.Scale = Vector3.All(s); }));
+            arm.Add(D.Also(part((i == 0) ? armGeo : longArmGeo, _baked), o19_ =>
+            {
+                o19_.Scale = Vector3.All(s);
+                _sleeves.Add(o19_);
+            }));
+            _lower.Add(part(lowerGeo, _baked));
+            _upper.Add(part(upperGeo, _baked));
+            _view.Add(_lower[i]);
+            _view.Add(_upper[i]);
             arm.Add(fist);
             var item = new Node(name: "objeto");
             arm.Add(item);
@@ -1734,6 +1817,10 @@ public partial class HandView
                 {
                     a.Visible = false;
                 }
+            }
+            for (long i = 0; i < 2; i++)
+            {
+                _lower[i].Visible = _upper[i].Visible = false;
             }
             return;
         }

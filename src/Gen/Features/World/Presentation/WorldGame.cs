@@ -2466,6 +2466,9 @@ public partial class WorldGame
     /// encima de la cabeza y la cresta del ave: en algunas aves tapaban
     /// toda la vista (pedido del dueño, 2026-12-05).
     /// </summary>
+    /// <summary>`--sin-cuerpo`: la 1.ª persona de antes, para fotos lado a lado.</summary>
+    public static bool BodyInView = true;
+
     public Vector3 _eyes(FlightState rider)
     {
         var up = rider.Up;
@@ -3080,10 +3083,15 @@ public partial class WorldGame
                 o86_.FirstPerson = fp.Value;
                 o86_.Facing = false;
             }
-            _followCamera.Update(_flight, step, size: _view.Mounted ? 2.5 * _view.Bird.Genome.Size : _onCreature ? System.Math.Max(TravelerBody.CameraSize, CreatureCameraSize) : TravelerBody.CameraSize, head: _eyes(rider), freeLook: !_view.Mounted, onFoot: !_view.Mounted);
-            // En primera persona el cuerpo del viajero se esconde (la cámara va
-            // en su cabeza); el ave se sigue viendo por delante.
-            _traveler.Root.Visible = _followCamera.FirstPersonAmount < 0.5 && (Stroll is null);
+            var eyes = _eyes(rider);
+            _followCamera.Update(_flight, step, size: _view.Mounted ? 2.5 * _view.Bird.Genome.Size : _onCreature ? System.Math.Max(TravelerBody.CameraSize, CreatureCameraSize) : TravelerBody.CameraSize, head: eyes, freeLook: !_view.Mounted, onFoot: !_view.Mounted);
+            // En primera persona la cámara va en la cabeza del viajero: su
+            // cabeza y los brazos, no: se ve el cuerpo hasta los pies
+            // (`primera_persona_v2.md`).
+            _traveler.OwnEyes = _followCamera.FirstPersonAmount >= 0.5;
+            _traveler.LookAt.SetFrom(_followCamera.View);
+            _traveler.EyeAt.SetFrom(eyes);
+            _traveler.Root.Visible = ((!_traveler.OwnEyes) || BodyInView) && (Stroll is null);
             _traveler.Crouch = Crouch.Amount;
             _traveler.Update(rider, step, riding: riding || _onCreature, birdSpeed: _onCreature ? System.Math.Abs(rider.Speed) : System.Math.Abs(_view.Bird.Body.Speed));
             // Cada mano del crol que entra al agua salpica (`pesca_y_cocina.md`

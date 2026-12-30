@@ -1,0 +1,79 @@
+#nullable disable
+namespace Worldloom.Features.Player.Domain;
+
+/// <summary>
+/// El cuerpo propio en 1.ª persona (`primera_persona_v2.md` §3): hacia dónde
+/// mira mientras la vista gira, y dónde queda el codo de cada brazo.
+/// Los rumbos son ángulos (rad) alrededor del arriba.
+/// </summary>
+public sealed class OwnBody
+{
+    /// <summary>Hasta aquí gira solo la cabeza.</summary>
+    public const double HeadTurn = 50 * System.Math.PI / 180;
+    /// <summary>
+    /// Y mirando derecho abajo, hasta aquí: nadie se mira los pies de costado,
+    /// y con el cuerpo girado el codo quedaba delante de los ojos.
+    /// </summary>
+    public const double HeadTurnDown = 12 * System.Math.PI / 180;
+
+    /// <summary>Cuánto gira sola la cabeza mirando [down] hacia abajo (0 al frente, 1 a los pies).</summary>
+    public static double Limit(double down)
+    {
+        var t = System.Math.Clamp((down - 0.3) / 0.45, 0, 1);
+        return HeadTurn + (HeadTurnDown - HeadTurn) * t * t * (3 - 2 * t);
+    }
+    /// <summary>Al dar el paso, se para cuando le falta esto para la vista.</summary>
+    public const double Settled = 4 * System.Math.PI / 180;
+    /// <summary>Más de costado que esto, camina hacia atrás (y no de lado).</summary>
+    public const double Backing = 100 * System.Math.PI / 180, BackingOut = 80 * System.Math.PI / 180;
+
+    /// <summary>Cuánto más largo que la mitad del camino es cada hueso estirado: el codo queda doblado y el brazo entra por la esquina.</summary>
+    public const double Slack = 1.22;
+
+    /// <summary>Está dando el paso para alcanzar la vista.</summary>
+    public bool Stepping { get; private set; }
+    /// <summary>Camina hacia atrás: las piernas van al revés.</summary>
+    public bool Back { get; private set; }
+
+    public static double Wrap(double a) => System.Math.IEEERemainder(a, 2 * System.Math.PI);
+
+    /// <summary>
+    /// El rumbo que quiere el cuerpo. [body]: el que lleva; [view]: el de la
+    /// vista; [move]: hacia dónde camina (null, quieto); [down]: cuánto mira
+    /// hacia abajo (0–1).
+    /// </summary>
+    public double Heading(double body, double view, double? move, double down = 0)
+    {
+        var limit = Limit(down);
+        if (move is { } m)
+        {
+            Stepping = false;
+            var a = Wrap(m - view);
+            Back = System.Math.Abs(a) > (Back ? BackingOut : Backing);
+            if (Back) a = Wrap(a + System.Math.PI);
+            return view + System.Math.Clamp(a, -limit, limit);
+        }
+        Back = false;
+        var off = System.Math.Abs(Wrap(view - body));
+        Stepping = off > limit || Stepping && off > Settled;
+        return Stepping ? view : body;
+    }
+
+    /// <summary>
+    /// El codo entre [shoulder] y [wrist], hacia [pole]. Los dos huesos miden
+    /// lo mismo; si la mano queda más lejos que [bones] cada uno, se estiran
+    /// lo justo, y el codo sigue apenas doblado.
+    /// </summary>
+    public static Vector3 Elbow(Vector3 shoulder, Vector3 wrist, Vector3 pole, double bones)
+    {
+        var way = wrist - shoulder;
+        var half = way.Length / 2;
+        if (half < 1e-9) return shoulder + pole.Normalized() * bones;
+        way.Normalize();
+        var side = pole - way * pole.Dot(way);
+        if (side.Length2 < 1e-10) side = System.Math.Abs(way.Y) < 0.9 ? Vector3.Create(0, -1, 0) - way * -way.Y : Vector3.Create(1, 0, 0) - way * way.X;
+        side.Normalize();
+        var bone = System.Math.Max(bones, half * Slack);
+        return shoulder + way * half + side * System.Math.Sqrt(bone * bone - half * half);
+    }
+}

@@ -16,8 +16,9 @@ El dueño aprobó todo lo que quedaba pendiente. Va hecho:
 | Colores como en Flutter; referencia fija: *El castillo vagabundo* | `iluminacion.md` §8 |
 | Fuera las carreras, las teclas de prueba y los textos viejos; F1 abre lo que estás haciendo | `textos_viejos.md`, `guia.md` §4 |
 | La sombra ya no desaparece según hacia dónde miras | `lighting.md` |
+| Primera persona con cuerpo: pecho, piernas y pies al mirar abajo, y brazos que salen de los hombros | `primera_persona_v2.md` |
 
-Sigue: primera persona con cuerpo (`primera_persona_v2.md`), animales, nubes como
+Sigue: animales, nubes como
 humo y tormenta a lo lejos, captura sin «absorber», monturas por tamaño,
 inventario del invitado por mundo (`despues_de_migrar.md`) y una prueba chica de
 vóxeles en la placa.
@@ -42,11 +43,9 @@ Cada punto está en su spec:
 | Titanes sin huecos entre sus partes | `colosales.md` §12.6.6 |
 | Ícono por fórmula | `iconografia.md` |
 
-Esperan al dueño: `primera_persona_v2.md`, `textos_viejos.md` y lo que queda de
+Lo que esperaba al dueño ya está aprobado; sigue arriba. Queda de
 `despues_de_migrar.md` (animales, captura, monturas, nubes y clima).
 
-Abierto: vio desaparecer una sombra al mirar hacia abajo. No se logró repetir
-(`lighting.md`, «Sombras quietas»).
 
 ## Etapas
 

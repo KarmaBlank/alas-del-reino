@@ -15,6 +15,9 @@ namespace Worldloom.Features.Creatures.Presentation;
 /// </summary>
 public partial class RiderPhoto
 {
+    /// <summary>`--primera`: montado se mira desde los ojos y no desde la cámara fija.</summary>
+    public static bool Own;
+    double _ownAt = 0.0;
     /// <summary>
     /// `--foto-montura-quieta`: en vez del recorrido, montada y sin tocar
     /// nada estos segundos (0: apagado), con fotos cada 30 s.
@@ -107,7 +110,15 @@ public partial class RiderPhoto
             _hook = (double dt2) =>
             {
                 if (previous is { } t1_) t1_(dt2);
-                if (_eye is not null)
+                if (Own && game.OnCreature)
+                {
+                    // Desde los ojos, bajando la vista de a poco hasta los pies.
+                    if (_ownAt == 0.0) game.FollowOverride(null, null, 0.0);
+                    _ownAt += dt2;
+                    game.FirstPersonView = true;
+                    game.Look(0.0, (game.LookPitch + D.Clamp((_ownAt - 6.0) * 0.13, 0.0, 1.3)) * 100L);
+                }
+                else if (_eye is not null)
                 {
                     game.FollowOverride(_eye, D.Also((_look - _eye), o2_ => { o2_.Normalize(); }), 1.0);
                 }

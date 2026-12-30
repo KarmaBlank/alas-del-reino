@@ -4316,6 +4316,8 @@ public partial class CampController : InventoryUiModel
             // En el tajo, el hacha va en su lugar de verdad: encogida hacia los
             // ojos no llegaría a la corteza (§5.18). En pantalla se ve igual.
             Game.HandsTucked = (!(axe && _swingT >= 0L)) && _tuckHands(hands) < 1L;
+            // Los brazos, de los hombros del cuerpo a las manos ya puestas.
+            hands.Reach(Game.Traveler);
         }
         // La antorcha alumbra con una luz de verdad (§9.2, `_updateLights`).
         _torchFlameAt = (!_torchOn) ? (Vector3)(null) : (Vector3)((first && (hands is not null) && (hands.LeftItem is not null)) ? hands.FlameAt : view.TorchFlameAnchor.GlobalTransform.GetTranslation());

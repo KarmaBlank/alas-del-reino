@@ -170,6 +170,29 @@ public static partial class HandMesh
     }
 
     /// <summary>
+    /// El brazo de la muñeca al codo, de largo 1 en −Z ([Bone] lo estira): el
+    /// brazal y la manga que se ensancha hacia el codo (`primera_persona_v2.md`).
+    /// </summary>
+    public static MeshArrays LowerArm(Vector3 leather, Vector3 strap, Vector3 sleeve)
+    {
+        var m = new MeshArrays();
+        Tube(m, 0.02, -0.3, 0.0092, 0.0104, leather);
+        Tube(m, -0.12, -0.17, 0.0108, 0.011, strap);
+        Tube(m, -0.27, -0.33, 0.0118, 0.0118, leather * 0.85);
+        Tube(m, -0.3, -1.0, 0.0112, 0.0132, sleeve);
+        return m;
+    }
+
+    /// <summary>El brazo del codo al hombro, de largo 1 en −Z, con el codo redondeado.</summary>
+    public static MeshArrays UpperArm(Vector3 sleeve)
+    {
+        var m = new MeshArrays();
+        Tube(m, 0.05, 0.0, 0.0085, 0.0132, sleeve);
+        Tube(m, 0.0, -1.0, 0.0132, 0.0155, sleeve);
+        return m;
+    }
+
+    /// <summary>
     /// [src] con la luz clave [toLight] (hacia la luz, en los ejes de la
     /// malla) horneada por cara sobre su color: el lado de la luz entero y
     /// el otro hasta [itemAmbient]. Las caras casi de frente a la luz

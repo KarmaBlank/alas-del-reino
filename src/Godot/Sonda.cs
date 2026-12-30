@@ -89,7 +89,7 @@ sealed class Sonda
         var fake = Core.Input.WinInput.Fake;
         void Press(int vk, bool down) { if (down) fake.Add(vk); else fake.Remove(vk); }
         if (e is InputEventMouseMotion m) { Core.Input.WinInput.FakeCursor.X += (int)m.Relative.X; Core.Input.WinInput.FakeCursor.Y += (int)m.Relative.Y; }
-        if (e is InputEventMouseButton b) Press(1, b.Pressed);
+        if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } b) Press(1, b.Pressed);
         if (e is InputEventKey k)
             Press(k.Keycode switch { Key.Shift => 0xA0, Key.Ctrl => 0xA2, Key.Tab => 9, Key.Escape => 27, Key.Enter => 13, >= Key.F1 and <= Key.F12 => 0x70 + (int)(k.Keycode - Key.F1), _ => (int)k.Keycode }, k.Pressed);
         Input.ParseInputEvent(e);
@@ -107,6 +107,15 @@ sealed class Sonda
             {
                 var d = how.Split(',');
                 for (var i = 0; i < 10; i++) to.Add((at + i * 0.02, new InputEventMouseMotion { Position = new(640, 360), Relative = new((float)N(d[0]) / 10, (float)N(d[1]) / 10) }));
+                continue;
+            }
+            if (what == "rueda")
+            {
+                // «rueda:5» aleja, «rueda:-5» acerca (montado, hasta la 1.ª persona).
+                var n = (int)N(how);
+                for (var i = 0; i < System.Math.Abs(n); i++)
+                    foreach (var down in new[] { true, false })
+                        to.Add((at + i * 0.05 + (down ? 0 : 0.02), new InputEventMouseButton { ButtonIndex = n < 0 ? MouseButton.WheelUp : MouseButton.WheelDown, Pressed = down, Factor = 1, Position = new(640, 360) }));
                 continue;
             }
             if (what == "escribe")

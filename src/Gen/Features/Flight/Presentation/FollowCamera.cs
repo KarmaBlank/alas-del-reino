@@ -669,6 +669,8 @@ public partial class FollowCamera
         _view.SetFrom(view);
         _up.SetFrom(up);
         Node.LookAtFrom(shown, shown + view, up: camUp);
+        // En 1.ª el propio cuerpo queda muy cerca del ojo: no se corta.
+        _projection.Near = (FirstPersonAmount > 0.5) ? 0.03 : 0.1;
         // Más rapidez, campo de visión más abierto: sensación de velocidad.
         double @base = _baseFov + (((FirstPersonFov * System.Math.PI) / 180L) - _baseFov) * FirstPersonAmount;
         // Apuntar con el arco cierra la vista hasta 20 % (`combate.md` §17.3,
