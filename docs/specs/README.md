@@ -21,6 +21,7 @@ Cada sistema se describe aquí **antes** de programarse (ver `CLAUDE.md`).
 | [vegetacion_matematica.md](vegetacion_matematica.md) | Vegetación por matemática y por etapas: hoja paramétrica, ramita y roseta, esqueleto por colonización y Leonardo, roble con matas de atlas (SDF, erosión, luz de copa), LOD e impostor, presupuesto por calidad (Media en GTX 1060), lo descartado; luego pino, arbusto, rocas y flores | Aprobado (hoja, ramita, esqueleto, roble en el juego) · Borrador (hojas sueltas, matas a la cámara, calidad, otras especies) |
 | [worldgen.md](worldgen.md) | Generador de mundo multi-ruido (cordilleras, valles, ríos, cuevas); parte 2: continentes con carácter y puntos de interés (agujas, arcos, cascadas, islas, cañones, lagos de montaña, volcanes) con API de consulta | Aprobado (parte 1: superficie implementada; parte 2, fase 4: implementada) |
 | [audio.md](audio.md) | Sonido ambiental (olas, viento, agua, vegetación), viento sintetizado con brisas, música de piano sutil y efectos (pasos, combate, ave, agua y pesca, §10) | Aprobado |
+| [personaje.md](personaje.md) | El cuerpo del viajero: una sola piel, cara y ropa | Aprobado (2026-12-30, implementado) |
 | [mount.md](mount.md) | Primera/tercera persona, caminar, ave montura, caída libre | Aprobado |
 | [coop.md](coop.md) | Coop por internet (WebRTC + Firestore para presentarse) | Aprobado |
 | [distribution.md](distribution.md) | Instalador, actualizaciones y notas del parche | Aprobado |

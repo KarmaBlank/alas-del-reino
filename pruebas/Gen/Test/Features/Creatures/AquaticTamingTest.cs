@@ -73,7 +73,7 @@ public static partial class AquaticTamingTestLib
                 Comprobar.Expect(TrustRules.BodyGap(pos, radii, Vector3.Create(0.0, 0.0, 3.0)), Comprobar.CloseTo(2L, 1e-9));
             });
         });
-        Comprobar.Test("el pato mide como uno real junto al viajero (~0,49 u)", () =>
+        Comprobar.Test("el pato mide la mitad del viajero (~0,49 u)", () =>
         {
             // Lo que se ve de pico a cola, con las piezas de su pose.
             var parts = DartList<PartPose>.Generate(AmbientRig.DuckParts, (long _1) => new PartPose());
@@ -89,8 +89,9 @@ public static partial class AquaticTamingTestLib
                 lo = System.Math.Min(lo, p.Z - p.Sz);
                 hi = System.Math.Max(hi, p.Z + p.Sz);
             }
-            // Un ánade real: 50–65 cm; el viajero ~1,7 m.
-            Comprobar.Expect((hi - lo) / 0.49, Comprobar.InInclusiveRange((double)50L / 170L, (double)65L / 170L));
+            // Más grande que uno real (0,34): la escala de toda la fauna
+            // desde la 0.20 (`fauna_por_planeta.md` §8.7).
+            Comprobar.Expect((hi - lo) / 0.49, Comprobar.InInclusiveRange(0.5, 0.6));
             var d = new Duck(id: 1L, home: Vector3.Create(0.0, 100.0, 0.0), seed: 1L);
             Comprobar.Expect(d.Length, Duck.Size);
         });

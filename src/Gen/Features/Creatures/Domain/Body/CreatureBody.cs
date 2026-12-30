@@ -4410,10 +4410,13 @@ public partial class CreatureBody
         }
     }
 
-    /// <summary>Radio del cráneo (u): la malla y los marcos usan el mismo.</summary>
+    /// <summary>
+    /// Radio del cráneo (u): la malla y los marcos usan el mismo. Un poco más
+    /// grande que lo natural (`criaturas.md` §4.6.2).
+    /// </summary>
     public double HeadRadius
     {
-        get => Spine.Radii[0] * 1.15 * Genome.HeadScale;
+        get => Spine.Radii[0] * 1.15 * Genome.HeadScale * 1.1;
     }
 
     /// <summary>
@@ -4744,7 +4747,8 @@ public partial class CreatureBody
         for (long i = 0; i < n; i++)
         {
             var p = Spine.Point(i);
-            double r = Spine.Radii[i];
+            // La cabeza se ve más grande que su eslabón: tampoco entra en la pared.
+            double r = i == 0 ? System.Math.Max(Spine.Radii[i], HeadRadius) : Spine.Radii[i];
             var push = q(p, r);
             double h = Spine.HeightAt(Ground, i);
             double rl = System.Math.Max(r, SolidFeet);

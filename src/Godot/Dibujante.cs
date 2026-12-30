@@ -506,6 +506,7 @@ public sealed class Dibujante
         {
             if (n.Drawn is not Pieza { Shown: true } p || p.Skin == null) continue;
             var count = p.Skin.WritePose(ref _pose);
+            var origin = new Vector3(p.Skin.Origin.X, p.Skin.Origin.Y, p.Skin.Origin.Z);
             if (!p.Skeleton.IsValid || p.Bones != count)
             {
                 if (!p.Skeleton.IsValid) p.Skeleton = RS.SkeletonCreate();
@@ -525,7 +526,11 @@ public sealed class Dibujante
             }
             // La caja: los huesos con margen para el cuerpo que los rodea.
             var pad = Vector3.One * ((hi - lo).Length() * 0.6f + 0.5f);
-            foreach (var r in p.Items) RS.InstanceSetCustomAabb(r, new Aabb(lo - pad, hi - lo + pad * 2));
+            foreach (var r in p.Items)
+            {
+                RS.InstanceSetTransform(r, new Transform3D(Basis.Identity, origin));
+                RS.InstanceSetCustomAabb(r, new Aabb(lo - pad - origin, hi - lo + pad * 2));
+            }
         }
     }
 

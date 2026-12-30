@@ -39,9 +39,10 @@ public partial class Duck
     /// Escala del pato (u): el cuerpo que se ve mide de pico a
     /// cola, ~1 × esto: un ánade real de ~58 cm junto al viajero de 0,49 u
     /// (~1,7 m; `pesca_y_cocina.md` §13.2). Antes 0,09 (~28 cm): medio
-    /// pato, «muy chiquitos».
+    /// pato, «muy chiquitos». Desde la 0.20, 0,27: la misma regla que el
+    /// resto de la fauna (`fauna_por_planeta.md` §8.7).
     /// </summary>
-    public const double Size = 0.17;
+    public const double Size = 0.27;
     public static readonly Vector3 _xAxis = Vector3.Create(1.0, 0.0, 0.0);
     public static readonly Vector3 _zAxis = Vector3.Create(0.0, 0.0, 1.0);
     public readonly long Id;
@@ -109,7 +110,7 @@ public partial class Duck
     public readonly Vector3 _tmp = new Vector3(default(Vector3.CtorZero));
     public readonly Vector3 _prev = new Vector3(default(Vector3.CtorZero));
 
-    public Duck(long id, Vector3 home, long seed, double length = 0.17)
+    public Duck(long id, Vector3 home, long seed, double length = Duck.Size)
     {
         this.Id = id;
         this.Home = home;

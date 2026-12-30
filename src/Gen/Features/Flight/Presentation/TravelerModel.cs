@@ -1,5 +1,6 @@
 // Traducido de features/flight/presentation/traveler_model.dart.
 #nullable disable
+using Worldloom.Features.Player.Data;
 namespace Worldloom.Features.Flight.Presentation;
 
 
@@ -208,7 +209,8 @@ public partial class TravelerModel
             o1_.RoughnessFactor = 0.85;
             return o1_;
         }
-        var skin = mat(0.96, 0.78, 0.62);
+        // La misma piel que las manos de la vista.
+        var skin = mat(HandView._skinColor.X, HandView._skinColor.Y, HandView._skinColor.Z);
         var hair = mat(0.42, 0.22, 0.12);
         var tunic = mat(0.16, 0.3, 0.58);
         var pants = mat(0.26, 0.24, 0.32);
@@ -241,38 +243,18 @@ public partial class TravelerModel
             arraysOf[mesh] = PrimitiveArraysLib.BuildCuboidArrays(Vector3.Create(x, y, z));
             return mesh;
         }
-        // Tronco: pelvis, pecho, bufanda.
+        // Las articulaciones: el cuerpo y la ropa van después, en una malla.
         var o2_ = new Node(name: "torso");
-        o2_.Add(D.Also(new Node(mesh: box(0.062, 0.03, 0.04, pants)), o3_ => { o3_.Position = Vector3.Create(0.0, -0.004, 0.0); }));
-        o2_.Add(D.Also(new Node(mesh: capsule(0.03, 0.04, tunic)), o4_ =>
-        {
-            o4_.Position = Vector3.Create(0.0, 0.045, 0.0);
-            o4_.Scale = Vector3.Create(1.1, 1.0, 0.8);
-        }));
-        o2_.Add(D.Also(new Node(mesh: torus(0.022, 0.008, 6L, 10L, scarf)), o5_ =>
-        {
-            o5_.Position = Vector3.Create(0.0, 0.086, 0.0);
-            o5_.Rotation = Quaternion.AxisAngle(Vector3.Create(1.0, 0.0, 0.0), System.Math.PI / 2L);
-        }));
         _torso = o2_;
-        // Cabeza, pelo y coleta.
         var o6_ = new Node(name: "head");
         o6_.Position = Vector3.Create(0.0, 0.098, 0.0);
         _head = o6_;
-        var o7_ = _head;
-        o7_.Add(D.Also(new Node(mesh: sphere(0.03, skin)), o8_ => { o8_.Position = Vector3.Create(0.0, 0.024, 0.0); }));
-        o7_.Add(D.Also(new Node(mesh: sphere(0.032, hair)), o9_ =>
-        {
-            o9_.Position = Vector3.Create(0.0, 0.03, -0.006);
-            o9_.Scale = Vector3.Create(1.0, 0.92, 1.0);
-        }));
         var parent = _head;
         var at = Vector3.Create(0.0, 0.045, -0.028);
         for (long k = 0; k < 3; k++)
         {
             var seg = new Node(name: $"tail{k}");
             seg.Position = at;
-            seg.Add(D.Also(new Node(mesh: capsule(0.011 - k * 0.002, 0.02, hair)), o10_ => { o10_.Position = Vector3.Create(0.0, -0.016, 0.0); }));
             parent.Add(seg);
             _ponytail.Add(seg);
             parent = seg;
@@ -284,22 +266,16 @@ public partial class TravelerModel
         {
             var shoulder = new Node();
             shoulder.Position = Vector3.Create(side * 0.04, 0.072, 0.0);
-            shoulder.Add(D.Also(new Node(mesh: capsule(0.011, 0.026, tunic)), o11_ => { o11_.Position = Vector3.Create(0.0, -0.022, 0.0); }));
             var elbow = new Node();
             elbow.Position = Vector3.Create(0.0, -0.044, 0.0);
-            elbow.Add(D.Also(new Node(mesh: capsule(0.0095, 0.026, skin)), o12_ => { o12_.Position = Vector3.Create(0.0, -0.02, 0.0); }));
-            elbow.Add(D.Also(new Node(mesh: sphere(0.011, skin)), o13_ => { o13_.Position = Vector3.Create(0.0, -0.044, 0.0); }));
             shoulder.Add(elbow);
             _torso.Add(shoulder);
             _shoulders.Add(shoulder);
             _elbows.Add(elbow);
             var hip = new Node();
             hip.Position = Vector3.Create(side * 0.019, -0.012, 0.0);
-            hip.Add(D.Also(new Node(mesh: capsule(0.014, 0.03, pants)), o14_ => { o14_.Position = Vector3.Create(0.0, -0.027, 0.0); }));
             var knee = new Node();
             knee.Position = Vector3.Create(0.0, -0.054, 0.0);
-            knee.Add(D.Also(new Node(mesh: capsule(0.012, 0.03, boots)), o15_ => { o15_.Position = Vector3.Create(0.0, -0.026, 0.0); }));
-            knee.Add(D.Also(new Node(mesh: box(0.024, 0.012, 0.04, boots)), o16_ => { o16_.Position = Vector3.Create(0.0, -0.054, 0.009); }));
             hip.Add(knee);
             _torso.Add(hip);
             _hips.Add(hip);
@@ -353,50 +329,23 @@ public partial class TravelerModel
         var o24_ = new Node(name: "traveler");
         o24_.Add(_torso);
         Root = o24_;
-        // Skinning (`rendimiento.md` §4.5): cada pieza del cuerpo se hornea
-        // en una sola malla, atada a su articulación (el nodo del que
-        // colgaba), que la animación sigue moviendo igual. 1 dibujo por pase
-        // en vez de ~20. Los colores planos de cada pieza van por vértice y
-        // su luz propia (12 % del color) en una paleta de 8 × 1.
-        var palette = DartList<PhysicallyBasedMaterial>.Of(new PhysicallyBasedMaterial[]
+        // Skinning (`rendimiento.md` §4.5): el cuerpo y la ropa son una sola
+        // malla que sigue a las articulaciones (`personaje.md` §«Una sola
+        // piel»): 1 dibujo por pase. Los colores van por vértice y su luz
+        // propia (12 % del color) en una paleta de 8 × 1.
+        var palette = DartList<PhysicallyBasedMaterial>.Of(new PhysicallyBasedMaterial[] { skin, hair, tunic, pants, boots, scarf });
+        // En el orden de [TravelerSkin].
+        var joints = new DartList<Node>();
+        joints.Add(_torso);
+        joints.Add(_head);
+        foreach (var t in _ponytail) joints.Add(t);
+        for (var i = 0; i < 2; i++)
         {
-            skin,
-            hair,
-            tunic,
-            pants,
-            boots,
-            scarf,
-        });
-        DartList<Node> joints = new DartList<Node>();
-        DartList<(Node, (float[] Colors, DartList<long> Indices, float[] Normals, float[] Positions, float[] TexCoords), long, long)> pieces = new DartList<(Node, (float[] Colors, DartList<long> Indices, float[] Normals, float[] Positions, float[] TexCoords), long, long)>();
-        void collect(Node n)
-        {
-            foreach (var c in D.Build(new DartList<Node>(), l25_ =>
-            {
-                l25_.AddAll(n.Children);
-            }))
-            {
-                var mesh = c.Mesh;
-                (float[] Colors, DartList<long> Indices, float[] Normals, float[] Positions, float[] TexCoords)? arrays = (mesh is null) ? ((float[] Colors, DartList<long> Indices, float[] Normals, float[] Positions, float[] TexCoords)?)(null) : ((float[] Colors, DartList<long> Indices, float[] Normals, float[] Positions, float[] TexCoords)?)(arraysOf.Get(mesh));
-                long color = (mesh is null) ? -1L : palette.IndexOf((PhysicallyBasedMaterial)((MeshPrimitive)(object)mesh.Primitives.First).Material);
-                if ((arrays is not null) && color >= 0 && c.Children.IsEmpty)
-                {
-                    long j = joints.IndexOf(n);
-                    if (j < 0)
-                    {
-                        j = joints.Length;
-                        joints.Add(n);
-                    }
-                    pieces.Add((c, arrays.Value, j, color));
-                    n.Remove(c);
-                }
-                else
-                {
-                    collect(c);
-                }
-            }
+            joints.Add(_shoulders[i]);
+            joints.Add(_elbows[i]);
+            joints.Add(_hips[i]);
+            joints.Add(_knees[i]);
         }
-        collect(Root);
         var bones = new Skin();
         foreach (var j in joints)
         {
@@ -421,30 +370,19 @@ public partial class TravelerModel
         glow.RoughnessFactor = 0.85;
         Root.Add(_whole = D.Also(new Node(name: "traveler-skin"), o26_ =>
         {
-            o26_.Mesh = new Mesh(_skinned(pieces, bones, palette), glow);
+            o26_.Mesh = new Mesh(_dress(palette, TravelerSkin.Part.Whole), glow);
             o26_.Skin = bones;
         }));
         // Lo que ve su propia cámara: el tronco con las piernas, y cada brazo
-        // aparte (−1: la cabeza y la bufanda, que no se ven).
-        long part(Node j)
-        {
-            for (; j is not null; j = j.Parent)
-            {
-                if (j == _head) return -1;
-                if (_shoulders.IndexOf(j) is >= 0 and var arm) return 1 + arm;
-            }
-            return 0;
-        }
+        // aparte (la cabeza y la bufanda no se ven).
         // La mano libre, con la piel de las que lleva la vista. Solo aquí: el
         // color del personaje para los demás no cambia.
         var mine = DartList<PhysicallyBasedMaterial>.Of(palette);
         mine[mine.IndexOf(skin)] = mat(HandView._skinColor.X, HandView._skinColor.Y, HandView._skinColor.Z);
         for (long which = 0; which < 3; which++)
         {
-            var kept = new DartList<(Node, (float[] Colors, DartList<long> Indices, float[] Normals, float[] Positions, float[] TexCoords), long, long)>();
-            foreach (var piece in pieces) if (part(joints[piece.Item3]) == which && piece.Item4 != palette.IndexOf(scarf)) kept.Add(piece);
             var o = new Node(name: "traveler-propio");
-            o.Mesh = new Mesh(_skinned(kept, bones, mine), glow);
+            o.Mesh = new Mesh(_dress(mine, TravelerSkin.Part.Body + (int)which), glow);
             o.Skin = bones;
             o.ShadowCastingMode = ShadowCastingMode.Off;
             // El reflejo del agua muestra a los de afuera, no a este.
@@ -474,72 +412,28 @@ public partial class TravelerModel
         return (c <= 0.0031308) ? c * 12.92 : 1.055 * D.Pow(c, 1L / 2.4) - 0.055;
     }
 
-    /// <summary>
-    /// Las piezas en una malla con skinning: cada vértice pasa al marco de
-    /// la raíz (el reposo de su articulación) y va entero a ella. Formato de
-    /// `SkinnedGeometry` (26 floats: posición, normal, uv, uv1, color,
-    /// tangente, articulaciones, pesos).
-    /// </summary>
-    public static SkinnedGeometry _skinned(DartList<(Node, (float[] Colors, DartList<long> Indices, float[] Normals, float[] Positions, float[] TexCoords), long, long)> pieces, Skin bones, DartList<PhysicallyBasedMaterial> palette)
+    // La misma ropa para todos (coop): se arma una vez por color y parte.
+    static readonly System.Collections.Generic.Dictionary<(TravelerSkin.Part, int), float[]> _sewn = [];
+
+    /// <summary>El cuerpo vestido, con los tonos de [palette].</summary>
+    static SkinnedGeometry _dress(DartList<PhysicallyBasedMaterial> palette, TravelerSkin.Part part)
     {
-        long count = 0;
-        foreach (var it27_ in pieces)
+        var tone = new System.Numerics.Vector3[palette.Length];
+        var hash = new System.HashCode();
+        for (var i = 0; i < tone.Length; i++)
         {
-            (float[] Colors, DartList<long> Indices, float[] Normals, float[] Positions, float[] TexCoords) a = it27_.Item2;
-            count += D.DivInt(a.Positions.Length, 3);
+            var c = palette[i].BaseColorFactor;
+            tone[i] = new((float)c.X, (float)c.Y, (float)c.Z);
+            hash.Add(tone[i]);
         }
-        float[] @out = new float[count * 26];
-        DartList<long> idx = new DartList<long>();
-        long @base = 0;
-        var v = new Vector3(default(Vector3.CtorZero));
-        foreach (var it28_ in pieces)
-        {
-            var node = it28_.Item1;
-            (float[] Colors, DartList<long> Indices, float[] Normals, float[] Positions, float[] TexCoords) a = it28_.Item2;
-            long j = it28_.Item3;
-            long color = it28_.Item4;
-            var m = Matrix4.Inverted(bones.InverseBindMatrices[j]);
-            m.Multiply(node.LocalTransform);
-            var normal = m.GetNormalMatrix();
-            var rgb = palette[color].BaseColorFactor;
-            long n = D.DivInt(a.Positions.Length, 3);
-            for (long k = 0; k < n; k++)
-            {
-                long o = (@base + k) * 26;
-                v.SetValues((double)a.Positions[k * 3], (double)a.Positions[k * 3 + 1], (double)a.Positions[k * 3 + 2]);
-                m.Transform3(v);
-                @out[o] = (float)(v.X);
-                @out[o + 1] = (float)(v.Y);
-                @out[o + 2] = (float)(v.Z);
-                float[] nn = a.Normals;
-                v.SetValues((double)nn[k * 3], (double)nn[k * 3 + 1], (double)nn[k * 3 + 2]);
-                normal.Transform(v);
-                v.Normalize();
-                @out[o + 3] = (float)(v.X);
-                @out[o + 4] = (float)(v.Y);
-                @out[o + 5] = (float)(v.Z);
-                @out[o + 6] = (float)((color + 0.5) / 8L);
-                @out[o + 7] = (float)(0.5);
-                @out[o + 10] = (float)(rgb.X);
-                @out[o + 11] = (float)(rgb.Y);
-                @out[o + 12] = (float)(rgb.Z);
-                @out[o + 13] = (float)(1.0);
-                @out[o + 14] = (float)(1.0);
-                // tangente cualquiera (sin mapas de normales)
-                @out[o + 17] = (float)(1.0);
-                @out[o + 18] = (float)((double)j);
-                @out[o + 22] = (float)(1.0);
-                // un solo peso
-            }
-            foreach (long i in a.Indices)
-            {
-                idx.Add(@base + i);
-            }
-            @base += n;
-        }
-        var o29_ = new SkinnedGeometry();
-        o29_.UploadVertexData(@out, count, (count < 65536) ? (System.Array)(DartTyped.Uint16ListFromList(idx)) : (System.Array)(DartTyped.Uint32ListFromList(idx)), indexType: (count < 65536) ? IndexType.Int16 : IndexType.Int32);
-        return o29_;
+        var key = (part, hash.ToHashCode());
+        if (!_sewn.TryGetValue(key, out var v)) _sewn[key] = v = TravelerSkin.Build(tone, part);
+        long n = v.Length / 26;
+        var idx = new uint[n];
+        for (uint i = 0; i < n; i++) idx[i] = i;
+        var g = new SkinnedGeometry();
+        g.UploadVertexData(v, n, idx, indexType: IndexType.Int32);
+        return g;
     }
 
     /// <summary>Lo puesto se ve encima de la ropa (`combate.md` §18.34).</summary>

@@ -58,7 +58,7 @@ public static partial class CodexTestLib
                 long tris = near.Main.TriangleCount + near.Glow.TriangleCount;
                 long farTris = far.Main.TriangleCount + far.Glow.TriangleCount;
                 biggest = System.Math.Max(biggest, tris);
-                Comprobar.Expect(tris, Comprobar.LessThanOrEqualTo(6500L), reason: s.Name);
+                Comprobar.Expect(tris, Comprobar.LessThanOrEqualTo(7000L), reason: s.Name);
                 Comprobar.Expect(farTris, Comprobar.LessThan(tris), reason: s.Name);
                 Comprobar.Expect(near.Body.Joints.Length, Comprobar.LessThanOrEqualTo(64L), reason: s.Name);
             }

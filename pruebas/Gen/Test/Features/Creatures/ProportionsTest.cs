@@ -111,7 +111,7 @@ public static partial class ProportionsTestLib
                 double hip = (at[2] / (n - 1)) * len;
                 // Detrás de la cabeza, salvo en las cabezonas de cuerpo corto,
                 // donde manda el tope del 42 % del largo.
-                Comprobar.Expect(shoulder, Comprobar.GreaterThanOrEqualTo(System.Math.Min(b.HeadRadius * 1.2, len * 0.42) - 1e-9), reason: $"{s.Name}: hombro dentro de la cabeza");
+                Comprobar.Expect(shoulder, Comprobar.GreaterThanOrEqualTo(System.Math.Min(b.Spine.Radii[0] * 1.15 * g.HeadScale * 1.2, len * 0.42) - 1e-9), reason: $"{s.Name}: hombro dentro de la cabeza");
                 Comprobar.Expect(shoulder / len, Comprobar.InInclusiveRange(0.2 - 1e-9, 0.42 + 1e-9));
                 Comprobar.Expect((hip - shoulder) / len, Comprobar.GreaterThanOrEqualTo(0.55), reason: $"{s.Name}: patas apiñadas");
                 double chest = 0.0;

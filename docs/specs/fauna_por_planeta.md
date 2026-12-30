@@ -932,3 +932,13 @@ Cada fase deja:
 - fotos junto al viajero.
 
 Las partidas viejas tienen que seguir cargando.
+
+### 8.7 Tamaños de los animales (2026-12-30, pedido del dueño)
+
+El dueño: «los patos son muy chiquitos, hay animales que son muy chiquitos para
+lo que deben de ser». El viajero mide 0,486 u (1,75 m). Alzada nueva, en u:
+uro 0,54, ciervo 0,40, jabalí 0,31, oveja 0,265, cerdo 0,26, cabra 0,25, zorro
+0,15, gallina 0,125, faisán 0,115, conejo 0,092. El pato mide 0,27 de largo. Los
+chicos van algo más grandes que en la realidad: así se ven entre el pasto.
+Las especies generadas también suben su mínimo: compañeras de 0,5 a 1,0 y fauna
+de 0,4 a 1,1. Prueba: `FaunaTamanosTest`.

@@ -1391,7 +1391,8 @@ sincroniza: cada máquina ve la suya.
   **Tamaño** (2026-12-09, «muy chiquitos»): escala **0,17**
   (`Duck.size`); el cuerpo que se ve mide ~0,17 u de pico a cola, un
   ánade real de ~58 cm junto al viajero de 0,49 u (~1,7 m). Antes 0,09
-  (~28 cm): medio pato. Los gorriones (0,04 u ≈ 14 cm) y
+  (~28 cm): medio pato. Desde la 0.20, **0,27**: más grande que uno real,
+  con la regla del resto de la fauna (`fauna_por_planeta.md` §8.7). Los gorriones (0,04 u ≈ 14 cm) y
   los peces que saltan (0,06–0,12 u ≈ 20–40 cm) ya iban a escala.
 - **Peces que saltan**: en agua dulce y bahía a 6–25 u del jugador, un
   salto cada 2–6 s (más seguido al amanecer y al atardecer). Arco de

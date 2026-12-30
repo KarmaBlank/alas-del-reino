@@ -58,21 +58,25 @@ public static partial class FaunaSpecies
         return (_shorn[kind] ??= _shape(kind, size: s.MinSize, shorn: true));
     }
 
-    /// <summary>Altura a la cruz (u) de cada animal: el viajero mide 0,486 u (1,75 m).</summary>
+    /// <summary>
+    /// Altura a la cruz (u): el viajero mide 0,486 u. Más grandes que los
+    /// reales, y más cuanto más chicos: a escala exacta se perdían en el pasto
+    /// (`fauna_por_planeta.md` §8.7).
+    /// </summary>
     public static double Withers(AnimalKind kind)
     {
         return ((double)(kind switch
         {
-            var c1_ when c1_ == AnimalKind.Deer => 0.33,
-            var c2_ when c2_ == AnimalKind.Aurochs => 0.44,
-            var c3_ when c3_ == AnimalKind.Sheep => 0.21,
-            var c4_ when c4_ == AnimalKind.Goat => 0.2,
-            var c5_ when c5_ == AnimalKind.Pig => 0.22,
-            var c6_ when c6_ == AnimalKind.Boar => 0.25,
-            var c7_ when c7_ == AnimalKind.Hen => 0.085,
-            var c8_ when c8_ == AnimalKind.Pheasant => 0.075,
-            var c9_ when c9_ == AnimalKind.Fox => 0.1,
-            var c10_ when c10_ == AnimalKind.Rabbit => 0.058,
+            var c1_ when c1_ == AnimalKind.Deer => 0.4,
+            var c2_ when c2_ == AnimalKind.Aurochs => 0.54,
+            var c3_ when c3_ == AnimalKind.Sheep => 0.265,
+            var c4_ when c4_ == AnimalKind.Goat => 0.25,
+            var c5_ when c5_ == AnimalKind.Pig => 0.26,
+            var c6_ when c6_ == AnimalKind.Boar => 0.31,
+            var c7_ when c7_ == AnimalKind.Hen => 0.125,
+            var c8_ when c8_ == AnimalKind.Pheasant => 0.115,
+            var c9_ when c9_ == AnimalKind.Fox => 0.15,
+            var c10_ when c10_ == AnimalKind.Rabbit => 0.092,
             _ => 0.0,
         }));
     }
@@ -126,16 +130,16 @@ public static partial class FaunaSpecies
             coat ??= CoatStyle.Short;
             snoutTip ??= SnoutTip.Plain;
             mane ??= ManeStyle.None;
-            return new SpeciesDef(number: FirstNumber + i, name: name, family: CreatureFamilyId.Moss, plan: bird ? BodyPlan.Biped : BodyPlan.Quadruped, elements: DartList<CreatureElement>.Unmodifiable(new CreatureElement[] { CreatureElement.Earth }), minSize: size, maxSize: size, spineProfile: profile, bodyLength: bodyLength, legLength: legs, legThickness: thickness, tailSegments: 4L, tailLength: tail, tailStiffness: 0.6, tailTip: tip, neckLength: neck, snout: snout, ears: ears, horns: horns, foot: foot ?? (bird ? FootStyle.Talon : FootStyle.Hoof), bounds: bounds, earSize: earSize, comb: comb, coat: coat, snoutTip: snoutTip, tusks: tusks, hump: hump, mane: mane, palette: new CreaturePalette(@base: colors.Item1, belly: colors.Item2, marks: colors.Item3, eye: 0x1a1410L));
+            return new SpeciesDef(number: FirstNumber + i, name: name, family: CreatureFamilyId.Moss, plan: bird ? BodyPlan.Biped : BodyPlan.Quadruped, elements: DartList<CreatureElement>.Unmodifiable(new CreatureElement[] { CreatureElement.Earth }), minSize: size, maxSize: size, spineProfile: profile, bodyLength: bodyLength, legLength: legs, legThickness: thickness, tailSegments: 4L, tailLength: tail, tailStiffness: tip == TailTip.Tuft ? 0.1 : 0.6, tailTip: tip, neckLength: neck, snout: snout, ears: ears, horns: horns, foot: foot ?? (bird ? FootStyle.Talon : FootStyle.Hoof), bounds: bounds, earSize: earSize, comb: comb, coat: coat, snoutTip: snoutTip, tusks: tusks, hump: hump, mane: mane, palette: new CreaturePalette(@base: colors.Item1, belly: colors.Item2, marks: colors.Item3, eye: 0x1a1410L));
         }
         return ((SpeciesDef)(kind switch
         {
             var c12_ when c12_ == AnimalKind.Deer => hoof("Ciervo", profile: DartList<double>.Unmodifiable(new double[] { 0.4, 0.72, 0.68, 0.3 }), legs: 0.95, neck: 0.45, snout: 0.4, horns: HornStyle.Antlers, tail: 0.2, colors: (0xa8703eL, 0xe9d3b0L, 0x4a3524L)),
-            var c13_ when c13_ == AnimalKind.Aurochs => hoof("Uro", profile: DartList<double>.Unmodifiable(new double[] { 0.7, 1.0, 0.9, 0.45 }), legs: 0.6, neck: 0.2, snout: 0.35, thickness: 0.13, tail: 0.6, tip: TailTip.Tuft, ears: EarStyle.Droopy, horns: HornStyle.Curved, colors: (0x6b4a33L, 0xcdb59aL, 0x3a2a1eL)),
-            var c14_ when c14_ == AnimalKind.Sheep => hoof("Oveja", profile: DartList<double>.Unmodifiable(new double[] { 0.45, 1.0, 1.0, 0.5 }), legs: 0.55, neck: 0.18, snout: 0.3, tail: 0.15, ears: EarStyle.Droopy, coat: shorn ? CoatStyle.Short : CoatStyle.Wool, hump: 0.0, colors: (0xefe8d6L, 0xf6f1e4L, 0x3b3330L)),
+            var c13_ when c13_ == AnimalKind.Aurochs => hoof("Uro", profile: DartList<double>.Unmodifiable(new double[] { 0.6, 0.9, 0.78, 0.52 }), bodyLength: 1.1, legs: 0.8, neck: 0.22, snout: 0.35, thickness: 0.11, tail: 1.15, tip: TailTip.Tuft, ears: EarStyle.Droopy, horns: HornStyle.Curved, colors: (0x6b4a33L, 0xcdb59aL, 0x3a2a1eL)),
+            var c14_ when c14_ == AnimalKind.Sheep => hoof("Oveja", profile: DartList<double>.Unmodifiable(new double[] { 0.42, 0.8, 0.82, 0.55 }), bodyLength: 0.9, legs: 0.58, neck: 0.18, snout: 0.3, tail: 0.15, ears: EarStyle.Droopy, coat: shorn ? CoatStyle.Short : CoatStyle.Wool, hump: 0.0, colors: (0xefe8d6L, 0xf6f1e4L, 0x3b3330L)),
             var c15_ when c15_ == AnimalKind.Goat => hoof("Cabra", profile: DartList<double>.Unmodifiable(new double[] { 0.4, 0.75, 0.7, 0.35 }), legs: 0.75, neck: 0.32, snout: 0.35, tail: 0.15, horns: HornStyle.Straight, colors: (0xd8cbb2L, 0xeee4d0L, 0x4a3f36L)),
-            var c16_ when c16_ == AnimalKind.Pig => hoof("Cerdo", profile: DartList<double>.Unmodifiable(new double[] { 0.5, 1.0, 1.0, 0.75 }), bodyLength: 0.8, legs: 0.3, neck: 0.05, snout: 0.25, thickness: 0.12, tail: 0.2, ears: EarStyle.Flop, snoutTip: SnoutTip.Disc, hump: 0.0, colors: (0xc98a76L, 0xe8a898L, 0x6e4a3aL)),
-            var c17_ when c17_ == AnimalKind.Boar => hoof("Jabalí", profile: DartList<double>.Unmodifiable(new double[] { 0.55, 1.0, 0.85, 0.6 }), bodyLength: 0.85, legs: 0.38, neck: 0.05, snout: 0.4, thickness: 0.12, tail: 0.2, ears: EarStyle.Round, snoutTip: SnoutTip.Disc, tusks: true, hump: 0.8, colors: (0x5b4636L, 0x7a6352L, 0x2e241cL)),
+            var c16_ when c16_ == AnimalKind.Pig => hoof("Cerdo", profile: DartList<double>.Unmodifiable(new double[] { 0.52, 0.74, 0.76, 0.6 }), bodyLength: 0.98, legs: 0.56, neck: 0.05, snout: 0.25, thickness: 0.12, tail: 0.2, ears: EarStyle.Flop, snoutTip: SnoutTip.Disc, hump: 0.0, colors: (0xc98a76L, 0xe8a898L, 0x6e4a3aL)),
+            var c17_ when c17_ == AnimalKind.Boar => hoof("Jabalí", profile: DartList<double>.Unmodifiable(new double[] { 0.5, 0.74, 0.6, 0.42 }), bodyLength: 1.05, legs: 0.66, neck: 0.08, snout: 0.45, thickness: 0.1, tail: 0.2, ears: EarStyle.Round, snoutTip: SnoutTip.Disc, tusks: true, hump: 0.45, colors: (0x5b4636L, 0x7a6352L, 0x2e241cL)),
             var c18_ when c18_ == AnimalKind.Hen => hoof("Gallina", bird: true, comb: true, profile: DartList<double>.Unmodifiable(new double[] { 0.36, 0.9, 0.85, 0.5 }), bodyLength: 1.25, legs: 0.9, neck: 0.35, snout: 0.0, thickness: 0.06, tail: 0.55, tip: TailTip.Fan, ears: EarStyle.None, colors: (0xf2ece0L, 0xfaf6eeL, 0xc9893aL)),
             var c19_ when c19_ == AnimalKind.Pheasant => hoof("Faisán", bird: true, profile: DartList<double>.Unmodifiable(new double[] { 0.34, 0.85, 0.75, 0.4 }), bodyLength: 1.3, legs: 0.85, neck: 0.38, snout: 0.0, thickness: 0.05, tail: 2.0, tip: TailTip.Fan, ears: EarStyle.None, colors: (0xb4552fL, 0xd9a070L, 0x2f6b55L)),
             var c20_ when c20_ == AnimalKind.Fox => hoof("Zorro", foot: FootStyle.Paw, profile: DartList<double>.Unmodifiable(new double[] { 0.4, 0.6, 0.55, 0.42 }), bodyLength: 1.1, legs: 0.62, neck: 0.22, snout: 0.5, thickness: 0.08, tail: 0.95, colors: (0xc8642aL, 0xf2e8d8L, 0x2e2420L)),

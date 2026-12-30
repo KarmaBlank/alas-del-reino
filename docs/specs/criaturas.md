@@ -940,6 +940,56 @@ sino la columna:
   eslabón (más llamadas de dibujo; se compensa bajando el detalle
   cercano a 8 criaturas).
 
+#### 4.6.1 Una sola piel (2026-12-30, pedido del dueño)
+
+El dueño: «las criaturas siguen pegando el cantazo horrible»; el terreno, el
+cielo y la luz se ven increíbles y los cuerpos estaban «muy por debajo». Eran
+tubos y bolas metidos unos en otros: se veía cada unión.
+
+- **Técnica** (`src/Core/Skin/OneSkin.cs`): cada parte es un volumen con su
+  distancia. Se funden con una unión suave, se saca la superficie con una
+  grilla (surface nets), se relaja y cada punto toma color y hasta cuatro
+  huesos según qué parte tiene cerca. 900 cuadros de cerca, 260 de lejos.
+- **Se sigue viendo facetado**: la normal es mezcla de la cara y la curva
+  (`Softness` 0,55).
+- **Color**: lomo más hondo, vientre claro, sombra propia en los pliegues y
+  manchas anchas de pincel. Lana con rulos de verdad; cerdas en el jabalí.
+- La usan criaturas, animales, aldeanos, el viajero (`personaje.md`) y los
+  titanes (`colosales.md` §12.6.7).
+- **Precisión**: con más de un hueso por vértice las matrices no pueden ir en
+  coordenadas del planeta: a 12 500 del centro, el redondeo de los pesos en la
+  placa rompía la piel en tiras. `Skin.WritePose` escribe las poses respecto de
+  la primera articulación (`Skin.Origin`) y el dibujo se traslada ahí.
+
+#### 4.6.2 Cara serena, de espíritu del bosque (2026-12-30, pedido del dueño)
+
+Primero pidió «más cute, no tan inquietante»; al ver los ojos grandes con
+brillos dijo: «no tiernos, tienen ojos como de anime… tienen que ser ojos
+místicos, como Princesa Mononoke». La película es referencia de ánimo: ninguna
+forma se copia.
+- Cabeza 10 % más grande que lo natural. Es una sola medida: la usan la malla,
+  los marcos, la caja de golpe y el choque con las paredes.
+- Hocico corto y relleno. Sin cachetes rosados.
+- **Ojo**: almendra chica (1,05 veces el radio de `EyeSpot`; en dos patas,
+  0,9), con el párpado de arriba más bajo y la punta de atrás más alta, borde
+  oscuro que se pierde en la piel y pupila chica. Sin blanco y sin brillos.
+  - Pezuña, aves y orejas que no son en punta: casi negro (30 % de su color).
+  - Orejas en punta (zorros, lobos, felinos): su color, apagado; si era muy
+    oscuro, ámbar.
+- Reemplaza al iris con párpado pesado de §4.5.3; el parpadeo no cambia.
+
+#### 4.6.3 Aletas, plumas, patas y cuernos (2026-12-30)
+
+`src/Features/Creatures/Data/CreatureFins.cs`: hojas curvas con grosor en vez de
+triángulos sueltos.
+- Aletas y alas de manta: una sola lámina curva que nace dentro del cuerpo.
+- Plumas en alas y colas de abanico; escamas apoyadas en la piel.
+- Patas de almohadilla y tres dedos redondos, sin garras. La caña de las aves y
+  las patas nacen bien adentro del muslo: al doblar no se ve el corte.
+- Cuernos curvos con anillos.
+- **Presupuesto**: nivel A, hasta 7 000 triángulos (antes 5 000), por las
+  plumas de las aladas.
+
 ### 4.7 Cómo pregunta por el suelo (sin conocer el mundo)
 
 Como la física de vuelo: a través de una interfaz chica,
@@ -1187,7 +1237,7 @@ Ahora, para las criaturas (salvajes y compañera):
 
 | Nivel | Distancia (cerca de la cámara) | Cuántas | Cuerpo | Dibujo |
 |---|---|---|---|---|
-| **A** | < 45 u | ≤ 12 | esqueleto completo, Verlet 60 Hz, IK con apoyos | malla completa (1 000–5 000 triángulos; hoy 1 000–3 000), proyecta sombra |
+| **A** | < 45 u | ≤ 12 | esqueleto completo, Verlet 60 Hz, IK con apoyos | malla completa (1 000–7 000 triángulos, §4.6.3), proyecta sombra |
 | **B** | 45–150 u | ≤ 24 | mitad de eslabones, Verlet 30 Hz, pies con el plano local (sin buscar apoyo) | malla media (~800), sin sombra |
 | **C** | 150–400 u | ≤ 40 | sin esqueleto: solo posición, rumbo y un vaivén con fórmula | silueta instanciada (~150), 1 llamada por especie |
 | **D** | > 400 u | — | solo el cerebro a 2 Hz (o nada si no hay jugador cerca) | no se dibuja |
@@ -2546,7 +2596,7 @@ de «física ≤ 0,5 ms» por este reparto (mismo total, más criaturas).
 
 | Parte | ms |
 |---|---|
-| Nivel A: 12 × ≤ 5 000 triángulos, skinning, con sombra | 0,35 |
+| Nivel A: 12 × ≤ 7 000 triángulos, skinning, con sombra | 0,35 |
 | Nivel B: 24 × ~800 | 0,15 |
 | Nivel C: ≤ 40 siluetas instanciadas | 0,05 |
 | Brillos (colas de farol, marcas) | 0,05 |

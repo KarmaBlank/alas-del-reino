@@ -1,5 +1,6 @@
 // Traducido de features/creatures/data/creature_mesh.dart.
 #nullable disable
+using Worldloom.Core.Skin;
 namespace Worldloom.Features.Creatures.Data;
 
 
@@ -15,6 +16,22 @@ public partial class SkinnedArrays
     public readonly DartList<double> _n = new DartList<double>();
     public readonly DartList<double> _c = new DartList<double>();
     public readonly DartList<long> _j = new DartList<long>();
+    /// <summary>
+    /// Los huesos de cada vértice cuando son más de uno (`criaturas.md`
+    /// §4.6.1). Vacía: todos siguen a uno solo.
+    /// </summary>
+    public readonly System.Collections.Generic.Dictionary<long, BoneMix> Mixes = [];
+    /// <summary>Los vértices que brillan: van a la segunda casilla de la paleta de luz.</summary>
+    public readonly System.Collections.Generic.HashSet<long> Lit = [];
+    /// <summary>Un triángulo con normal, color y huesos por punto.</summary>
+    public void Skinned(in System.Numerics.Vector3 p, in System.Numerics.Vector3 n, in System.Numerics.Vector3 c, in BoneMix m)
+    {
+        Mixes[_j.Length] = m;
+        _p.Add(p.X); _p.Add(p.Y); _p.Add(p.Z);
+        _n.Add(n.X); _n.Add(n.Y); _n.Add(n.Z);
+        _c.Add(c.X); _c.Add(c.Y); _c.Add(c.Z);
+        _j.Add(m.Main);
+    }
 
     public long VertexCount
     {
@@ -96,7 +113,8 @@ public partial class SkinnedArrays
             @out[o + 3] = (float)(_n[v * 3]);
             @out[o + 4] = (float)(_n[v * 3 + 1]);
             @out[o + 5] = (float)(_n[v * 3 + 2]);
-            // uv y uv1 en 0.
+            // La casilla de luz; uv1 en 0.
+            if (Lit.Count > 0) @out[o + 6] = Lit.Contains(v) ? 1.5f / 8 : 0.5f / 8;
             @out[o + 10] = (float)(_c[v * 3]);
             @out[o + 11] = (float)(_c[v * 3 + 1]);
             @out[o + 12] = (float)(_c[v * 3 + 2]);
@@ -104,6 +122,12 @@ public partial class SkinnedArrays
             @out[o + 14] = (float)(1.0);
             // tangente cualquiera (sin mapas de normales)
             @out[o + 17] = (float)(1.0);
+            if (Mixes.TryGetValue(v, out var m))
+            {
+                (@out[o + 18], @out[o + 19], @out[o + 20], @out[o + 21]) = (m.A, m.B, m.C, m.D);
+                (@out[o + 22], @out[o + 23], @out[o + 24], @out[o + 25]) = (m.Wa, m.Wb, m.Wc, m.Wd);
+                continue;
+            }
             @out[o + 18] = (float)((double)_j[v]);
             @out[o + 22] = (float)(1.0);
             // un solo peso
@@ -352,13 +376,7 @@ public partial class CreatureMesh
             }
             rings.Add(ring);
         }
-        for (long k = 0; k + 1 < rings.Length; k++)
-        {
-            _skinTube(rings[k], rings[k + 1]);
-        }
-        _cap(((CreatureMeshRing)(object)rings.Last).Pts, n - 1, _framePos(n - 1), back: true);
-        // El cuello cerrado: la cabeza nunca deja ver un hueco.
-        _cap(((CreatureMeshRing)(object)rings.First).Pts, 0L, _framePos(0L), color: ((Vector3)(object)((CreatureMeshRing)(object)rings.First).Cols.First));
+        _oneSkin(rings, joints, headJ, n);
         if (!Reduced)
         {
             switch (_cover)
@@ -437,66 +455,11 @@ public partial class CreatureMesh
                         }
                     }
                 });
-                var front = _framePos(0L);
-                var mid = _framePos(1L);
-                var back = _framePos(2L);
-                var prevInner = mid;
-                long prevJ = 1;
-                for (long k = 0; k < ids.Length; k++)
-                {
-                    var p = _framePos(ids[k]);
-                    double t0 = (double)k / ids.Length;
-                    double t1 = (double)(k + 1) / ids.Length;
-                    var c0 = _mixC(_base, _marks, t0 * 0.5);
-                    var c1 = _mixC(_base, _marks, t1 * 0.5);
-                    var u0 = _mixC(_belly, _base, t0 * 0.3);
-                    var u1 = _mixC(_belly, _base, t1 * 0.3);
-                    Main.Tri(front, prevInner, p, c0, c0, c1, 0L, prevJ, ids[k]);
-                    Main.Tri(front, p, prevInner, u0, u1, u0, 0L, ids[k], prevJ);
-                    Main.Tri(prevInner, back, p, c0, c0, c1, prevJ, 2L, ids[k]);
-                    Main.Tri(prevInner, p, back, u0, u1, u0, prevJ, ids[k], 2L);
-                    prevInner = p;
-                    prevJ = ids[k];
-                }
+                _mantaWing((int)side, ids);
             }
         }
-        // Aletas (peces y guardián): velas sobre el lomo con pliegue central.
-        if (sp.FinCount > 0)
-        {
-            // En mantas y serpientes el lomo es ancho: la vela, más baja y del
-            // color del cuerpo hacia las marcas (antes eran velas negras
-            // enormes, `fauna_por_planeta.md` §6).
-            bool broad = (sp.Plan == BodyPlan.Manta) || (sp.Plan == BodyPlan.Serpent);
-            double tall = broad ? 1.0 : 2.4;
-            Vector3 finC = broad ? _mixC(_mixC(_base, _marks, 0.3), _white, 0.2) : _marks;
-            var tipC = _mixC(finC, _white, 0.25);
-            for (long f = 0; f < sp.FinCount; f++)
-            {
-                long i = (sp.Plan == BodyPlan.Fish) ? ((f == 0) ? D.DivInt(n, 2) : n - 1) : 1 + (D.DivInt((f * (n - 2)), sp.FinCount));
-                long i1 = System.Math.Min(n - 1, i + 1);
-                double r = Body.Spine.Radii[i];
-                var a = _local(i, 0.0, r * 0.8, r * 0.6);
-                var b = _local(i, 0.0, r * 0.8, (-r) * 1.2);
-                var c = _local(i1, 0.0, r * tall, (-r) * 0.4);
-                var m = ((a + b) * 0.5) + _local(i, r * 0.05, 0.0, 0.0) - _framePos(i);
-                Main.Tri(a, m, c, finC, finC * 0.85, tipC, i, i, i1);
-                Main.Tri(a, c, m, finC * 0.8, tipC * 0.8, finC * 0.7, i, i1, i);
-                Main.Tri(m, b, c, finC * 0.85, finC, tipC, i, i, i1);
-                Main.Tri(m, c, b, finC * 0.7, tipC * 0.8, finC * 0.8, i, i1, i);
-            }
-            if (sp.Plan == BodyPlan.Fish)
-            {
-                // Cola de pez: dos lóbulos.
-                long last = n - 1;
-                double r = Body.Spine.Radii[last] * 3L;
-                var root = _local(last, 0.0, 0.0, 0.0);
-                var up = _local(last, 0.0, r, (-r) * 1.2);
-                var mid = _local(last, 0.0, 0.0, (-r) * 0.7);
-                var down = _local(last, 0.0, -r, (-r) * 1.2);
-                Main.Tri2(root, up, mid, _marks, last, last, last);
-                Main.Tri2(root, mid, down, _marks * 0.9, last, last, last);
-            }
-        }
+        if (sp.FinCount > 0) _fins(n);
+        _followSkin(Main, n);
     }
 
     /// <summary>
@@ -615,12 +578,17 @@ public partial class CreatureMesh
                     _thinTube(pts, radii, j, ivory, dark);
                     break;
                 case var c21_ when c21_ == HornStyle.Straight:
-                    _thinTube(DartList<Vector3>.Of(new Vector3[]
+                    // Se van para atrás en curva, con anillos marcados.
+                    var stem = new DartList<Vector3>();
+                    var thick = new DartList<double>();
+                    long rungs = Reduced ? 3L : 9L;
+                    for (long q = 0; q <= rungs; q++)
                     {
-                        p(r * 0.32, r * 0.7, r * 0.1),
-                        p(r * 0.42, r * 1.6, (-r) * 0.45),
-                        p(r * 0.5, r * 2.5, (-r) * 1.0),
-                    }), DartList<double>.Of(new double[] { r * 0.13, r * 0.08, r * 0.03 }), j, dark, ivory);
+                        double t = (double)q / rungs;
+                        stem.Add(p(r * (0.34 + 0.22 * t), r * (0.62 + 1.25 * t - 0.3 * t * t), r * (0.12 - 0.95 * t * t)));
+                        thick.Add(r * (0.19 - 0.15 * t) * (q % 2 == 1 && q < rungs ? 1.14 : 1.0));
+                    }
+                    _thinTube(stem, thick, j, dark, ivory);
                     break;
                 case var c22_ when c22_ == HornStyle.Antlers:
                     var antler = _mixC(_base, _white, 0.35);
@@ -751,15 +719,15 @@ public partial class CreatureMesh
             back.Normalize();
             for (long k = 0; k < ring.Pts.Length; k += 2L)
             {
-                if (ring.Ups[k] < 0.25)
+                if (ring.Ups[k] < 0.6)
                 {
                     continue;
                 }
                 var @base = ring.Pts[k];
                 var @out = (@base - ring.Center);
                 @out.Normalize();
-                double len = ring.Radius * 0.9;
-                double w = ring.Radius * 0.12;
+                double len = ring.Radius * 0.42;
+                double w = ring.Radius * 0.17;
                 var side = @out.Cross(back);
                 side.Normalize();
                 var peak = @base + (@out * len) + (back * len * 0.5);
@@ -939,9 +907,6 @@ public partial class CreatureMesh
             _flierWings(joints);
             return;
         }
-        var feather = _mixC(_base, _white, 0.35);
-        var tipC = _mixC(_marks, _white, 0.15);
-        double span = Body.WingSpan;
         foreach (long side in DartList<long>.Of(new long[] { -1L, 1L }))
         {
             var ids = D.Build(new DartList<long>(), l26_ =>
@@ -960,36 +925,7 @@ public partial class CreatureMesh
             }
             long root = ids[0];
             long elbow = ids[1];
-            // En el marco del ala: z a lo largo, x hacia el borde de atrás (con
-            // el lado, para que las dos alas queden iguales).
-            Vector3 at(long j, double z, double x)
-            {
-                return _local(j, x * side, 0.0, z);
-            }
-            double chord = span * 0.42;
-            var p0 = at(root, 0.0, 0.0);
-            var p1 = at(elbow, 0.0, 0.0);
-            var q0 = at(root, span * 0.05, chord * 0.7);
-            var q1 = at(elbow, 0.0, chord);
-            Main.Tri2(p0, p1, q1, feather, root, elbow, elbow);
-            Main.Tri2(p0, q1, q0, feather * 0.95, root, elbow, root);
-            // Plumas primarias: del codo hacia la punta, anchas y solapadas para
-            // que el ala se lea llena en la silueta (§6), no como varillas.
-            long count = Reduced ? 3L : 5L;
-            for (long f = 0; f < count; f++)
-            {
-                double t = (double)f / (count - 1);
-                double w = 1.4 / count;
-                double len = span * (0.6 - 0.22 * t);
-                double baseZ = span * 0.02;
-                var b0 = at(elbow, baseZ, chord * t * (1L - w));
-                var b1 = at(elbow, baseZ, chord * (t * (1L - w) + w));
-                var t0 = at(elbow, len, chord * (t * 1.1));
-                var t1 = at(elbow, len * 0.92, chord * (t * 1.1 + w * 1.1));
-                var c = _mixC(feather, tipC, 0.4 + 0.6 * t);
-                Main.Tri2(b0, t0, b1, c, elbow, elbow, elbow);
-                Main.Tri2(b1, t0, t1, c * 0.96, elbow, elbow, elbow);
-            }
+            _plumedWing((int)side, root, elbow);
         }
     }
 
@@ -1054,7 +990,7 @@ public partial class CreatureMesh
         double thin = 1L - 0.4 * neck * (1L - 0.8 * heavy);
         // El pesado, pecho ancho; el liviano, angosto.
         double width = (1L - (0.25 - 0.4 * heavy) * chest + 0.05 * rump) * thin;
-        double dy = r * (top * ((0.12 + 0.22 * hump) * bump(0.36, 0.16) + 0.07 * rump - 0.4 * neck) + low * (0.4 * neck * (1L - hump) - 0.35 * chest - 0.22 * hump * bump(0.28, 0.16) + 0.4 * flank));
+        double dy = r * (top * ((0.1 + 0.16 * hump) * bump(0.36, 0.2) + 0.07 * rump - 0.4 * neck) + low * (0.4 * neck * (1L - hump) - 0.2 * chest * (1L - heavy) - 0.06 * hump * bump(0.28, 0.16) + 0.26 * flank));
         return (width, dy);
     }
 
@@ -1093,17 +1029,6 @@ public partial class CreatureMesh
             cols.Add(_skinV(s, a.Ups[k], ((double)k / a.Pts.Length) * 2L * System.Math.PI));
         }
         return new CreatureMeshRing(pts, cols, a.Ups, a.Joint, c, (a.Radius + b.Radius) * 0.525);
-    }
-
-    public void _skinTube(CreatureMeshRing a, CreatureMeshRing b)
-    {
-        long na = a.Pts.Length;
-        for (long k = 0; k < na; k++)
-        {
-            long k1 = D.Mod((k + 1), na);
-            Main.Tri(a.Pts[k], a.Pts[k1], b.Pts[k], a.Cols[k], a.Cols[k1], b.Cols[k], a.Joint, a.Joint, b.Joint);
-            Main.Tri(a.Pts[k1], b.Pts[k1], b.Pts[k], a.Cols[k1], b.Cols[k1], b.Cols[k], a.Joint, b.Joint, b.Joint);
-        }
     }
 
     /// <summary>
@@ -1278,16 +1203,7 @@ public partial class CreatureMesh
                     continue;
                 }
                 side.Normalize();
-                double h = ring.Radius * 0.3;
-                var p = p0 + (@out * (h * 0.08));
-                var f = p - (toTail * h);
-                var b = p + (toTail * (h * 1.3)) + (@out * (h * 0.3));
-                var l = p + (side * (h * 0.8));
-                var r = p - (side * (h * 0.8));
-                var c = ring.Cols[k];
-                var edge = _mixC(c, _white, 0.18);
-                _triFacing(f, l, b, c * 0.92, c, edge, ring.Joint, @out);
-                _triFacing(f, b, r, c * 0.92, edge, c, ring.Joint, @out);
+                _scale(N(p0), N(@out), N(toTail), (float)(ring.Radius * 0.27), ring.Cols[k], ring.Joint);
             }
         }
     }
@@ -1416,76 +1332,16 @@ public partial class CreatureMesh
         bool bird = Body.Taloned;
         Vector3 skullR = graze ? Vector3.Create(r * 0.74, r * 0.8, r * 0.95) : Vector3.Create(r * 0.92, r * 0.86, r * 1.0);
         bool shrine = sp.Pattern == SkinPattern.ShrineMarks;
-        _ellipsoid(skullC, skullR, (Vector3 d) =>
-        {
-            var c = _skinV(0.02, d.Y, 0.0);
-            // Marca de santuario: la frente y el entrecejo.
-            return (shrine && d.Y > 0.35 && d.Z > 0.2) ? _mixC(c, _marks, 0.9) : c;
-        }, j, place: place, segs: Reduced ? 7L : 12L, rows: Reduced ? 4L : 7L);
-        // Hocico: anillos que se afinan hasta la nariz.
-        double snoutLen = graze ? System.Math.Max(r * 1.1, sp.Snout * s * 0.7) : System.Math.Max(r * 0.6, sp.Snout * s * 0.5);
-        long sides = Reduced ? 5L : 8L;
-        double zAt(double t)
-        {
-            return graze ? r * 0.45 + (r * 0.55 + snoutLen) * t : r * 0.7 + (r * 0.3 + snoutLen) * t;
-        }
-        DartList<Vector3> ring(double t)
-        {
-            // Cuña: nace del ancho del cráneo y se afina hasta el hocico; la
-            // frente sigue en línea (§6).
-            double w = graze ? r * (0.7 - 0.4 * t) : r * (0.55 - 0.25 * t);
-            double h = graze ? r * (0.72 - 0.42 * t) : r * (0.45 - 0.2 * t);
-            double y = graze ? (-r) * (0.05 + 0.4 * t) : (-r) * (0.05 + 0.12 * t);
-            return D.Build(new DartList<Vector3>(), l34_ =>
-            {
-                for (long k = 0; k < sides; k++)
-                {
-                    l34_.Add(_local(j, System.Math.Sin(((double)k / sides) * 2L * System.Math.PI) * w, y + System.Math.Cos(((double)k / sides) * 2L * System.Math.PI) * h, zAt(t)));
-                }
-            });
-        }
-        // El hocico del herbívoro, un tono más oscuro.
-        Vector3 snoutCol(long k)
-        {
-            var c = _skinV(0.0, System.Math.Cos(((double)k / sides) * 2L * System.Math.PI), 0.0);
-            return graze ? _mixC(c, _dark, 0.3) : c;
-        }
         if (bird)
         {
             _beak(j, r, place, skullC, skullR);
         }
         else
         {
-            long steps = Reduced ? 1L : 3L;
-            var prev = ring(0.0);
-            for (long q = 1; q <= steps; q++)
-            {
-                var next = ring((double)q / steps);
-                var axis = _local(j, 0.0, (-r) * 0.1, zAt((q - 0.5) / steps));
-                for (long k = 0; k < sides; k++)
-                {
-                    long k1 = D.Mod((k + 1), sides);
-                    var @out = ((prev[k] + prev[k1] + next[k] + next[k1]) * 0.25) - axis;
-                    _triFacing(prev[k], prev[k1], next[k1], snoutCol(k), snoutCol(k1), snoutCol(k1), j, @out);
-                    _triFacing(prev[k], next[k1], next[k], snoutCol(k), snoutCol(k1), snoutCol(k), j, @out);
-                }
-                prev = next;
-            }
-            double tipZ = zAt(1.0);
-            var tip = _local(j, 0.0, (-r) * 0.15, tipZ + r * 0.06);
-            var behind = _local(j, 0.0, (-r) * 0.15, tipZ - r * 0.2);
-            for (long k = 0; k < sides; k++)
-            {
-                long k1 = D.Mod((k + 1), sides);
-                _triFacing(prev[k], prev[k1], tip, snoutCol(k), snoutCol(k1), _belly, j, ((prev[k] + prev[k1] + tip) / 3.0) - behind);
-            }
+            double tipZ = _muzzle(r);
             if (sp.SnoutTip == SnoutTip.Disc)
             {
-                // Disco chato del cerdo (§6): un tronco corto y ancho, rosado, con
-                // la cara de adelante plana.
-                double rr = r * 0.34;
-                double y0 = (-r) * 0.42;
-                _frustum(_local(j, 0.0, y0, tipZ - r * 0.1), _local(j, 0.0, y0, tipZ + r * 0.06), rr * 0.9, rr, _mixC(_belly, Vector3.Create(0.9, 0.55, 0.55), 0.4), j);
+                _snoutDisc((int)j, r, tipZ);
             }
             if (sp.Tusks)
             {
@@ -1505,18 +1361,7 @@ public partial class CreatureMesh
             var noseCol = _mixC(_dark, _base, 0.15);
             if (sp.SnoutTip != SnoutTip.Disc)
             {
-                _ellipsoid(Vector3.Create(0.0, (-r) * 0.06, tipZ), Vector3.Create(r * 0.17, r * 0.11, r * 0.1), (Vector3 d) => _mixC(noseCol, _white, (d.Y > 0.6 && d.Z > 0.2) ? 0.25 : 0.0), j, place: place, segs: Reduced ? 4L : 6L, rows: Reduced ? 2L : 4L);
-            }
-            if (!Reduced)
-            {
-                // Boca: una línea oscura a cada lado, de la nariz a la mejilla.
-                foreach (double side in DartList<double>.Of(new double[] { -1.0, 1.0 }))
-                {
-                    var a = _local(j, side * r * 0.12, (-r) * 0.3, tipZ - r * 0.05);
-                    var b = _local(j, side * r * 0.47, (-r) * 0.33, r * 0.75);
-                    var c = _local(j, side * r * 0.47, (-r) * 0.26, r * 0.78);
-                    _triFacing(a, b, c, noseCol, noseCol, noseCol, j, _local(j, side, -0.2, 0.3) - _framePos(j));
-                }
+                _ellipsoid(Vector3.Create(0.0, graze ? (-r) * 0.27 : (-r) * 0.03, tipZ - r * 0.09), Vector3.Create(r * 0.18, r * 0.12, r * 0.12), (Vector3 d) => _mixC(noseCol, _white, (d.Y > 0.6 && d.Z > 0.2) ? 0.25 : 0.0), j, place: place, segs: Reduced ? 4L : 6L, rows: Reduced ? 2L : 4L);
             }
         }
         // Ojos sobre la superficie del cráneo: párpado, iris con degradé,
@@ -1534,33 +1379,7 @@ public partial class CreatureMesh
             {
                 ej = j;
             }
-            if (Reduced)
-            {
-                _diamond(place(spot.Center + (nL * (er * 0.5))), er * 0.7, _eye, ej);
-                continue;
-            }
-            // Cuenca hundida en el cráneo (§4.5.3): un aro oscuro que asoma
-            // 0,25 radios, apenas más ancho que el ojo.
-            _ellipsoid(onSkull - (nL * (er * CreatureBody.SocketSink)), Vector3.All(er * CreatureBody.SocketScale), (Vector3 _1) => _skinV(0.02, 0.5, 0.0) * 0.78, j, place: place, segs: 8L, rows: 4L);
-            var iris = spot.Center;
-            var irisLight = _mixC(_eye, _white, 0.3);
-            _ellipsoid(iris, Vector3.All(er), (Vector3 n) => _mixC(_eye * 0.75, irisLight, 0.5 - n.Y * 0.5), ej, place: place, segs: 8L, rows: 6L);
-            // Pupila y brillo hacia [gaze] (casi al frente): las dos miran
-            // al mismo lado, no cada una para afuera.
-            var gz = spot.Gaze;
-            // Pupila chata sobre el iris (no una bola que sale).
-            _ellipsoid(iris + (gz * (er * 0.78)), Vector3.Create(er * 0.42, er * 0.42, er * 0.24), (Vector3 _1) => _dark, ej, place: place, segs: 6L, rows: 4L);
-            var shine = iris + (gz * (er * 0.86)) + Vector3.Create(0.0, er * 0.3, 0.0);
-            _ellipsoid(shine, Vector3.All(er * 0.14), (Vector3 _1) => _white, ej, place: place, segs: 5L, rows: 3L);
-            // Párpado de arriba: una faceta de piel que tapa el tercio de
-            // arriba del globo (el ojo queda dentro de la cuenca, §4.5.3).
-            _ellipsoid(onSkull - (nL * (er * CreatureBody.LidSink)) + Vector3.Create(0.0, er * CreatureBody.LidRise, 0.0), Vector3.Create(er * 1.15, er * CreatureBody.LidHeight, er * 1.0), (Vector3 _1) => _skinV(0.02, 0.8, 0.0) * 0.9, j, place: place, segs: 6L, rows: 3L);
-            // Ceja: una cuña oscura que da mirada.
-            var brow = _skinV(0.02, 0.9, 0.0) * 0.6;
-            var b0 = onSkull + Vector3.Create((-side) * er * 0.9, er * 1.0, er * 0.6);
-            var b1 = onSkull + Vector3.Create(side * er * 1.1, er * 1.15, (-er) * 0.4);
-            var b2 = onSkull + Vector3.Create(0.0, er * 1.55, 0.0) + (nL * (er * 0.2));
-            _triFacing(place(b0), place(b1), place(b2), brow, brow, brow * 0.8, j, place(nL) - _framePos(j));
+            _eyeOn(onSkull, nL, spot.Gaze, er * (sp.Plan == BodyPlan.Biped ? 0.9 : 1.05), (int)j, (int)ej);
         }
         // Orejas con volumen: pirámides de tres caras, el interior claro.
         if (sp.Ears != EarStyle.None)
@@ -1582,7 +1401,6 @@ public partial class CreatureMesh
             Vector3 inner = shrine ? _marks : _mixC(_belly, _marks, 0.25);
             var outer = _skinV(0.02, 0.7, 0.0);
             var tipC = _mixC(outer, _marks, 0.6);
-            var fwdL = place(Vector3.Create(0.0, 0.0, 1.0)) - _framePos(j);
             foreach (double side in DartList<double>.Of(new double[] { -1.0, 1.0 }))
             {
                 var f = onSkull(side * 0.35, 0.9, 0.15);
@@ -1595,17 +1413,10 @@ public partial class CreatureMesh
                     var c41_ when c41_ == EarStyle.Flop => @base + Vector3.Create(side * h * 0.6, h * 0.3, h * 0.8),
                     _ => @base + Vector3.Create(side * h * 0.3, h, (-h) * 0.25),
                 }));
-                var pf = place(f);
-                var pb = place(b);
-                var po = place(o);
-                var pt = place(tipL);
-                var mid = place(@base);
                 // Cada oreja en su articulación (con resorte, `CreatureBody`).
                 long ej = Body.Joints.IndexWhere((JointDef q) => (q.Kind == JointKind.Ear) && (q.Side == D.ToInt(side)));
-                long ea = (ej < 0) ? j : ej;
-                _triFacing(pf, po, pt, inner, inner, _mixC(inner, tipC, 0.5), ea, ((pf + po + pt) / 3.0) - mid + fwdL);
-                _triFacing(pb, pf, pt, outer, outer, tipC, ea, ((pb + pf + pt) / 3.0) - mid);
-                _triFacing(po, pb, pt, outer * 0.9, outer * 0.9, tipC, ea, ((po + pb + pt) / 3.0) - mid);
+                _ear(place(@base), place(tipL), place(@base + Vector3.Create(side * 0.55, 0.0, 1.0)) - place(@base),
+                    h * (sp.Ears == EarStyle.Round ? 0.42 : sp.Ears == EarStyle.Pointed ? 0.24 : 0.3), (int)((ej < 0) ? j : ej), (int)j, inner, outer, tipC);
             }
         }
         // Bigotes: hilos finos desde el hocico.
@@ -1613,9 +1424,9 @@ public partial class CreatureMesh
         {
             double side = D.IsEven(w) ? -1.0 : 1.0;
             double row = (D.DivInt(w, 2)) * 0.15;
-            var a = _local(j, side * r * 0.3, (-r) * 0.05 - row * r, r + snoutLen * 0.7);
-            var b = _local(j, side * r * 0.3, (-row) * r, r + snoutLen * 0.75);
-            var c = _local(j, side * r * 1.6, (-r) * 0.3 - row * r, r + snoutLen * 0.2);
+            var a = _local(j, side * r * 0.3, (-r) * 0.05 - row * r, r + (_muzzle(r) - r) * 0.7);
+            var b = _local(j, side * r * 0.3, (-row) * r, r + (_muzzle(r) - r) * 0.75);
+            var c = _local(j, side * r * 1.6, (-r) * 0.3 - row * r, r + (_muzzle(r) - r) * 0.2);
             Main.Tri2(a, b, c, _belly, j, j, j);
         }
         // Marcas que brillan (zorros de farol, guardián): una gota en la
@@ -1642,9 +1453,6 @@ public partial class CreatureMesh
     public void _tails(DartList<JointDef> joints, long n)
     {
         var sp = Genome.Species;
-        long sides = Reduced ? 5L : 8L;
-        // Los de pezuña, cola lisa (solo la borla si la tiene, §6).
-        bool fur = (!Reduced) && (!Body.Hoofed) && (_cover == Cover.Leaves);
         for (long t = 0; t < sp.TailCount; t++)
         {
             var ids = D.Build(new DartList<long>(), l43_ =>
@@ -1666,71 +1474,12 @@ public partial class CreatureMesh
                 _fanTail(ids, n);
                 continue;
             }
-            var rings = DartList<CreatureMeshRing>.Of(new CreatureMeshRing[]
-            {
-                _tailRing(n - 1, Body.Spine.Radii[n - 1] * 0.55, sides, 0.0),
-            });
-            for (long k = 0; k < ids.Length; k++)
-            {
-                double f = (double)(k + 1) / ids.Length;
-                double r = Body.Tails[t].Radii[k + 1];
-                if ((sp.TailTip == TailTip.Tuft) && (k == (ids.Length - 1)))
-                {
-                    r *= 2.2;
-                }
-                if (sp.TailTip == TailTip.Lantern)
-                {
-                    r *= 1L + 0.9 * f;
-                }
-                // se abre
-                rings.Add(_tailRing(ids[k], r, sides, f));
-            }
-            for (long k = 0; k + 1 < rings.Length; k++)
-            {
-                _skinTube(rings[k], rings[k + 1]);
-            }
-            if (fur)
-            {
-                _furOn(rings, length: (sp.TailTip == TailTip.Tuft) ? 0.9 : 0.6, tip: _mixC(_base, _white, 0.25));
-            }
-            long last = D.L(ids.Last);
-            var end = ((CreatureMeshRing)(object)rings.Last);
-            var tip = _framePos(last);
+            _softTail(t, ids, n);
             if (sp.TailTip == TailTip.Lantern)
             {
                 // Farol de fuego frío: brilla.
-                _octa(Glow, tip, D.R(Body.Tails[t].Radii.First) * 0.6, _glowCol, last);
-                _cap(end.Pts, last, tip, back: true, into: Glow, color: _glowCol);
-                continue;
-            }
-            _cap(end.Pts, last, tip, back: true, color: ((Vector3)(object)end.Cols.First));
-            if ((sp.TailTip == TailTip.Tuft) && Body.Hoofed)
-            {
-                // Borla de pezuña: un mechón macizo y facetado que cae (§6).
-                var back = (_local(last, 0.0, 0.0, -1.0) - tip);
-                back.Normalize();
-                var hang = (_local(last, 0.0, -1.0, 0.0) - tip);
-                hang.Normalize();
-                var dir = (back + (hang * 0.6));
-                dir.Normalize();
-                _frustum(tip, tip + (dir * (end.Radius * 3.2)), end.Radius * 1.3, end.Radius * 0.35, _mixC(_marks, _dark, 0.3), last);
-            }
-            else if ((sp.TailTip == TailTip.Tuft) && (!Reduced))
-            {
-                // Borla: mechones claros que se abren hacia atrás.
-                var back = _local(last, 0.0, 0.0, -1.0) - tip;
-                var light = _mixC(_marks, _white, 0.3);
-                for (long q = 0; q < 8; q++)
-                {
-                    double a = ((double)q / 8) * 2L * System.Math.PI;
-                    var o0 = _local(last, System.Math.Sin(a), System.Math.Cos(a), 0.0) - tip;
-                    var o1 = _local(last, System.Math.Sin(a + 0.6), System.Math.Cos(a + 0.6), 0.0) - tip;
-                    double len = end.Radius * 1.4;
-                    var b0 = tip + (o0 * (end.Radius * 0.6));
-                    var b1 = tip + (o1 * (end.Radius * 0.6));
-                    var e = tip + (back * len) + (o0 * (len * 0.5));
-                    _triFacing(b0, b1, e, ((Vector3)(object)end.Cols.First), ((Vector3)(object)end.Cols.First), light, last, o0);
-                }
+                long last = D.L(ids.Last);
+                _octa(Glow, _framePos(last), D.R(Body.Tails[t].Radii.First) * 0.8, _glowCol, last);
             }
         }
     }
@@ -1787,42 +1536,17 @@ public partial class CreatureMesh
                 _hoofLeg(l, thigh, hip, knee, sock);
                 continue;
             }
-            var upper = _base;
-            var lower = _mixC(_base, sock, 0.6);
-            var kneeC = _mixC(upper, lower, 0.4);
-            // Muslo con músculo (abombado al medio) y canilla que se afina.
-            _limbTube(DartList<Vector3>.Of(new Vector3[] { _legRoot(l, hip), _mixC(hip, knee, 0.45), knee }), DartList<double>.Of(new double[] { w * 1.25, w * 1.3, w * 0.85 }), DartList<Vector3>.Of(new Vector3[] { upper, upper * 0.95, kneeC }), thigh, thigh);
-            _limbTube(DartList<Vector3>.Of(new Vector3[]
-            {
-                knee,
-                _mixC(knee, foot, 0.5),
-                foot + Vector3.Create(0.0, w * 0.35, 0.0),
-            }), DartList<double>.Of(new double[] { w * 0.8, w * 0.68, w * 0.55 }), DartList<Vector3>.Of(new Vector3[] { kneeC, lower, sock }), shin, shin);
-            // Rodilla: una bola que tapa la unión.
-            if (!Reduced)
-            {
-                _sphere(knee, w * 0.86, kneeC, shin);
-            }
-            // Pata: almohadilla chata y tres dedos con uñas claras.
-            var paw = foot + Vector3.Create(0.0, w * 0.4, w * 0.15);
-            _ellipsoid(paw, Vector3.Create(w * 0.9, w * 0.42, w * 1.0), (Vector3 d) => _mixC(sock, _dark, (d.Y < (-0.3)) ? 0.4 : 0.0), shin, segs: Reduced ? 5L : 8L, rows: Reduced ? 3L : 4L);
+            // Pata: almohadilla redonda y tres dedos gorditos, sin garras (§4.6.3).
+            var paw = foot + Vector3.Create(0.0, w * 0.5, w * 0.2);
+            Vector3 fluff = _mixC(sock, _belly, 0.35);
+            _ellipsoid(paw, Vector3.Create(w * 1.12, w * 0.55, w * 1.15), (Vector3 d) => _mixC(sock, fluff, System.Math.Clamp(d.Z, 0.0, 1.0)), shin, segs: Reduced ? 5L : 8L, rows: Reduced ? 3L : 4L);
             if (Reduced)
             {
                 continue;
             }
-            var claw = _mixC(_white, _belly, 0.4);
-            foreach (double x in DartList<double>.Of(new double[] { -0.55, 0.0, 0.55 }))
+            foreach (double x in new double[] { -0.62, 0.0, 0.62 })
             {
-                var toe = foot + Vector3.Create(x * w, w * 0.32, w * 0.95);
-                _sphere(toe, w * 0.34, sock, shin, segs: 6L, rows: 3L);
-                var c0 = toe + Vector3.Create((-w) * 0.12, (-w) * 0.05, w * 0.22);
-                var c1 = toe + Vector3.Create(w * 0.12, (-w) * 0.05, w * 0.22);
-                var c2 = toe + Vector3.Create(0.0, w * 0.12, w * 0.22);
-                var ct = toe + Vector3.Create(0.0, (-w) * 0.12, w * 0.55);
-                var cc = claw * 0.85;
-                _triFacing(c0, c1, ct, claw, claw, cc, shin, Vector3.Create(0.0, -1.0, 0.3));
-                _triFacing(c1, c2, ct, claw, claw, cc, shin, Vector3.Create(1.0, 1.0, 0.3));
-                _triFacing(c2, c0, ct, claw, claw, cc, shin, Vector3.Create(-1.0, 1.0, 0.3));
+                _sphere(foot + Vector3.Create(x * w, w * 0.38, w * (1.15 - 0.2 * System.Math.Abs(x))), w * 0.4, fluff, shin, segs: 7L, rows: 4L);
             }
         }
     }
@@ -1841,37 +1565,11 @@ public partial class CreatureMesh
         // Los pesados, patas gruesas (§6).
         double w = Genome.LegRadius * (1L + 0.6 * _heavy);
         bool front = (Body.Feet.Length == 4) && l < 2;
-        // Con lana, las patas finas y oscuras (§6).
-        Vector3 upper = _wool ? _mixC(_marks, _base, 0.25) : _base;
-        // Ave: el muslo y la pierna con plumas (del color del cuerpo).
         Vector3 lower = _wool ? _marks : (Body.Taloned ? _base : _mixC(_base, sock, 0.5));
-        var kneeC = _mixC(upper, lower, 0.4);
-        // Muslo: ancho arriba (el anca o la paleta), se afina a la rodilla.
-        // Nunca más de la mitad del torso ahí: si no, de lado el muslo es una
-        // plancha que tapa el vientre (§6).
-        double[] r = Body.Spine.Radii;
-        double torso = r[D.Clamp(D.Round(Body.LegAnchors[l]), 0L, r.Length - 1)];
-        double top = System.Math.Min(w * (front ? 1.55 : 1.9), torso * 0.5);
-        _limbTube(DartList<Vector3>.Of(new Vector3[] { _legRoot(l, hip) + Vector3.Create(0.0, w * 0.4, 0.0), _mixC(hip, knee, 0.4), knee }), DartList<double>.Of(new double[] { top, System.Math.Max(w * 0.8, top * 0.8), w * 0.8 }), DartList<Vector3>.Of(new Vector3[] { upper, upper * 0.97, kneeC }), thigh, thigh);
-        // Pierna (gaskin o antebrazo): del grosor de la rodilla al corvejón.
-        _limbTube(DartList<Vector3>.Of(new Vector3[] { knee, _mixC(knee, hock, 0.45), hock }), DartList<double>.Of(new double[] { w * 0.78, w * 0.62, w * 0.5 }), DartList<Vector3>.Of(new Vector3[] { kneeC, lower, lower }), shin, shin);
-        if (!Reduced)
-        {
-            _sphere(knee, w * 0.8, kneeC, shin, segs: 6L, rows: 3L);
-        }
-        // Corvejón: un nudo marcado.
-        _sphere(hock, w * 0.52, lower, cannon, segs: Reduced ? 5L : 6L, rows: 3L);
         if (Body.Taloned)
         {
             _birdFoot(hock, hoof, w, cannon);
             return;
-        }
-        // Caña fina hasta el menudillo, un poco sobre la pezuña.
-        var fet = hoof + Vector3.Create(0.0, w * 0.75, w * 0.05);
-        _limbTube(DartList<Vector3>.Of(new Vector3[] { hock, _mixC(hock, fet, 0.5), fet }), DartList<double>.Of(new double[] { w * 0.42, w * 0.36, w * 0.4 }), DartList<Vector3>.Of(new Vector3[] { lower, _mixC(lower, sock, 0.5), sock }), cannon, cannon);
-        if (!Reduced)
-        {
-            _sphere(fet, w * 0.44, sock, cannon, segs: 6L, rows: 3L);
         }
         // Pezuña: tronco de pirámide de 6 caras, más ancho abajo y adelante,
         // partida al medio (dos dedos) si no es reducida.
@@ -1892,14 +1590,15 @@ public partial class CreatureMesh
     public void _birdFoot(Vector3 hock, Vector3 foot, double w, long j)
     {
         var ankle = foot + Vector3.Create(0.0, w * 0.35, 0.0);
-        _limbTube(DartList<Vector3>.Of(new Vector3[] { hock, _mixC(hock, ankle, 0.5), ankle }), DartList<double>.Of(new double[] { w * 0.36, w * 0.3, w * 0.3 }), DartList<Vector3>.Of(new Vector3[] { _horny, _horny, _horny }), j, j);
+        // Nace dentro del muslo emplumado: no se ve el corte al doblar.
+        _limbTube(DartList<Vector3>.Of(new Vector3[] { hock + Vector3.Create(0.0, w * 0.9, 0.0), hock - Vector3.Create(0.0, w * 0.2, 0.0), _mixC(hock, ankle, 0.5), ankle, ankle - Vector3.Create(0.0, w * 0.25, 0.0) }), DartList<double>.Of(new double[] { w * 0.16, w * 0.33, w * 0.3, w * 0.3, w * 0.12 }), DartList<Vector3>.Of(new Vector3[] { _horny, _horny, _horny, _horny, _horny }), j, j);
         double toe = w * 5.5;
         var dark = _mixC(_horny, _dark, 0.3);
         foreach (double a in DartList<double>.Of(new double[] { -0.6, 0.0, 0.6, System.Math.PI }))
         {
             double len = (a == System.Math.PI) ? toe * 0.5 : toe;
             var tip = ankle + Vector3.Create(System.Math.Sin(a) * len, (-w) * 0.3, System.Math.Cos(a) * len);
-            _thinTube(DartList<Vector3>.Of(new Vector3[] { ankle, _mixC(ankle, tip, 0.5), tip }), DartList<double>.Of(new double[] { w * 0.22, w * 0.18, w * 0.08 }), j, _horny, dark);
+            _thinTube(DartList<Vector3>.Of(new Vector3[] { ankle + Vector3.Create(0.0, w * 0.3, 0.0), _mixC(ankle, tip, 0.5), tip }), DartList<double>.Of(new double[] { w * 0.22, w * 0.18, w * 0.08 }), j, _horny, dark);
         }
     }
 
@@ -1972,26 +1671,17 @@ public partial class CreatureMesh
         long count = Reduced ? 3L : 7L;
         double spread = (sp.TailLength > 0.6) ? 0.08 : 0.32;
         var dark = _mixC(_marks, _dark, 0.2);
+        var trail = sp.TailLength > 0.6;
+        long jt = D.L(ids.First);
+        // Nacen dentro de la grupa, para que la unión no se vea.
+        var root = @base - back * (Body.Spine.Radii[n - 1] * 0.5);
         for (long k = 0; k < count; k++)
         {
             double o = (count == 1) ? 0.0 : ((double)k / (count - 1)) * 2L - 1L;
-            double l = len * (1L - 0.25 * System.Math.Abs(o));
-            var tip = @base + (dir * l) + (perp * (o * l * spread));
-            var mid = _mixC(@base, tip, 0.55);
-            var wv = side * (l * ((sp.TailLength > 0.6) ? 0.07 : 0.14));
-            var pv = perp * (l * 0.1 * (1L - System.Math.Abs(o) * 0.5));
-            var a1 = mid + pv;
-            var a2 = mid - pv;
-            var c0 = _mixC(_base, _marks, 0.4);
-            var c1 = _mixC(_marks, dark, 0.5);
-            long jt = D.L(ids.First);
-            foreach (double s in DartList<double>.Of(new double[] { -1.0, 1.0 }))
-            {
-                var @out = side * s;
-                var off = wv * (0.04 * s);
-                _triFacing(@base + off, a1 + off, tip + off, c0, c0, c1, jt, @out);
-                _triFacing(@base + off, tip + off, a2 + off, c0, c1, c0, jt, @out);
-            }
+            double l = len * (1L - (trail ? 0.5 : 0.2) * System.Math.Abs(o));
+            var way = dir + perp * (o * spread * 1.6) + side * (o * (trail ? 0.16 : 0.3));
+            way.Normalize();
+            _plume(root, way, trail ? up : side, l, l * (trail ? 0.085 : 0.15), trail ? 0.22 : 0.3, _mixC(_base, _marks, 0.3), _mixC(_marks, dark, 0.5), jt);
         }
     }
 

@@ -37,15 +37,15 @@ public static partial class FaunaTamanosTestLib
     {
         Comprobar.Group("tamaños junto al viajero (fauna_por_planeta.md §8.2)", () =>
         {
-            Comprobar.Test("ciervo ~1,2 m a la cruz", () =>
+            Comprobar.Test("ciervo ~1,45 m a la cruz", () =>
             {
-                Comprobar.Expect(FaunaTamanosTestLib._withers(Animals.Deer), Comprobar.CloseTo(1.2, 0.08));
+                Comprobar.Expect(FaunaTamanosTestLib._withers(Animals.Deer), Comprobar.CloseTo(1.45, 0.1));
             });
-            Comprobar.Test("uro, oveja y cerdo en su proporción real", () =>
+            Comprobar.Test("uro, oveja y cerdo, en escala de cuento (§8.7)", () =>
             {
-                Comprobar.Expect(FaunaTamanosTestLib._withers(Animals.Aurochs), Comprobar.CloseTo(1.6, 0.12));
-                Comprobar.Expect(FaunaTamanosTestLib._withers(Animals.Sheep), Comprobar.CloseTo(0.8, 0.08));
-                Comprobar.Expect(FaunaTamanosTestLib._withers(Animals.Pig), Comprobar.CloseTo(0.85, 0.08));
+                Comprobar.Expect(FaunaTamanosTestLib._withers(Animals.Aurochs), Comprobar.CloseTo(1.95, 0.15));
+                Comprobar.Expect(FaunaTamanosTestLib._withers(Animals.Sheep), Comprobar.CloseTo(1.0, 0.1));
+                Comprobar.Expect(FaunaTamanosTestLib._withers(Animals.Pig), Comprobar.CloseTo(1.0, 0.1));
                 // El uro, el más alto; la oveja y el cerdo, más bajos que el ciervo.
                 Comprobar.Expect(FaunaTamanosTestLib._withers(Animals.Aurochs), Comprobar.GreaterThan(FaunaTamanosTestLib._withers(Animals.Deer)));
                 Comprobar.Expect(FaunaTamanosTestLib._withers(Animals.Sheep), Comprobar.LessThan(FaunaTamanosTestLib._withers(Animals.Deer)));

@@ -225,8 +225,8 @@ public static partial class PlanetSpecies
         double size = ((double)(niche.Role switch
         {
             var c10_ when c10_ == NicheRole.Mount => u(1.1, 1.9),
-            var c11_ when c11_ == NicheRole.Companion => u(0.3, 0.9),
-            var c12_ when c12_ == NicheRole.Fauna => u(0.15, 1.1),
+            var c11_ when c11_ == NicheRole.Companion => u(0.5, 1.0),
+            var c12_ when c12_ == NicheRole.Fauna => u(0.4, 1.1),
         })) * (cold ? (double)(1.12) : (double)(1L)) * ((plan == BodyPlan.Serpent) ? (double)(1.4) : (double)(1L));
         // Las acuáticas domables son nadadoras grandes, no peces (§6).
         double swimSize = swimmer ? System.Math.Max(size, u(0.9, 1.3)) : size;

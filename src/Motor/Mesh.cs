@@ -302,31 +302,40 @@ public class Skin
 
     /// <summary>
     /// La matriz de cada hueso en el mundo (12 números por hueso, por filas):
-    /// su lugar × el inverso de su pose de reposo.
+    /// su lugar × el inverso de su pose de reposo, medida desde [Origin].
     /// </summary>
     public virtual int WritePose(ref float[] rows)
     {
+        // Desde el primer hueso y no desde el centro del planeta (a 12 500 u):
+        // la placa redondea los pesos, y ese redondeo por 12 500 corría cada
+        // vértice con más de un hueso (`criaturas.md` §4.6.1).
+        Origin = default;
+        foreach (var j in Joints)
+            if (j != null) { var g = j.GlobalTransform.Storage; Origin = new(g[12], g[13], g[14]); break; }
         var n = (int)Joints.Length;
         if (rows == null || rows.Length < n * 12) rows = new float[n * 12];
         for (var j = 0; j < n; j++)
         {
             var node = Joints[j];
-            if (node == null) { WriteRows(Identity, Identity, rows, j * 12); continue; }
-            WriteRows(node.GlobalTransform.Storage, InverseBindMatrices[j].Storage, rows, j * 12);
+            if (node == null) { WriteRows(Identity, Identity, rows, j * 12, Origin); continue; }
+            WriteRows(node.GlobalTransform.Storage, InverseBindMatrices[j].Storage, rows, j * 12, Origin);
         }
         return n;
     }
 
+    /// <summary>Desde dónde están medidos los huesos de [WritePose].</summary>
+    public System.Numerics.Vector3 Origin;
+
     static readonly float[] Identity = Matrix4.Identity().Storage;
 
     /// <summary>a × b (por columnas) escrito por filas.</summary>
-    public static void WriteRows(float[] a, float[] b, float[] rows, int at)
+    public static void WriteRows(float[] a, float[] b, float[] rows, int at, System.Numerics.Vector3 from = default)
     {
         for (var c = 0; c < 4; c++)
         {
             float x = b[c * 4], y = b[c * 4 + 1], z = b[c * 4 + 2], w = b[c * 4 + 3];
             for (var r = 0; r < 3; r++)
-                rows[at + r * 4 + c] = a[r] * x + a[4 + r] * y + a[8 + r] * z + a[12 + r] * w;
+                rows[at + r * 4 + c] = a[r] * x + a[4 + r] * y + a[8 + r] * z + (a[12 + r] - from[r]) * w;
         }
     }
 }

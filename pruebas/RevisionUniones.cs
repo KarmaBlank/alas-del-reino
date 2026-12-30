@@ -24,6 +24,7 @@ public sealed class Uniones
     public readonly List<Enlace> Enlaces = [];
     readonly double[] _local, _at;
     readonly long[] _joint;
+    readonly (int J, double W, double X, double Y, double Z)[][] _links;
 
     public Uniones(CreatureGenome genome)
     {
@@ -31,14 +32,19 @@ public sealed class Uniones
         var p = Mesh.Main.Positions; _joint = [.. Mesh.Main.JointOfVertex]; var n = _joint.Length;
         _local = new double[n * 3]; _at = new double[n * 3];
         var rest = Mesh.RestFrames;
+        double Local(int v, int j, int k)
+        {
+            var o = j * 12; double dx = p[v * 3] - rest[o], dy = p[v * 3 + 1] - rest[o + 1], dz = p[v * 3 + 2] - rest[o + 2];
+            double ax = rest[o + 3 + k * 3], ay = rest[o + 4 + k * 3], az = rest[o + 5 + k * 3];
+            return (dx * ax + dy * ay + dz * az) / (ax * ax + ay * ay + az * az);
+        }
+        // Un punto de la piel sigue hasta a cuatro huesos (`criaturas.md` §4.6.1).
+        _links = new (int, double, double, double, double)[n][];
         for (var v = 0; v < n; v++)
         {
-            var o = _joint[v] * 12; double dx = p[v * 3] - rest[o], dy = p[v * 3 + 1] - rest[o + 1], dz = p[v * 3 + 2] - rest[o + 2];
-            for (var k = 0; k < 3; k++)
-            {
-                double ax = rest[o + 3 + k * 3], ay = rest[o + 4 + k * 3], az = rest[o + 5 + k * 3];
-                _local[v * 3 + k] = (dx * ax + dy * ay + dz * az) / (ax * ax + ay * ay + az * az);
-            }
+            for (var k = 0; k < 3; k++) _local[v * 3 + k] = Local(v, (int)_joint[v], k);
+            (int J, float W)[] bones = Mesh.Main.Mixes.TryGetValue(v, out var m) ? [(m.A, m.Wa), (m.B, m.Wb), (m.C, m.Wc), (m.D, m.Wd)] : [((int)_joint[v], 1f)];
+            _links[v] = System.Array.ConvertAll(System.Array.FindAll(bones, b => b.W > 0), b => (b.J, (double)b.W, Local(v, b.J, 0), Local(v, b.J, 1), Local(v, b.J, 2)));
         }
         // Partes: triángulos que comparten puntos.
         var id = new Dictionary<(long, long, long), int>(); var up = new List<int>(); var of = new int[n];
@@ -54,6 +60,11 @@ public sealed class Uniones
         {
             var vs = g.ToArray(); if (vs.Length < 24) continue; // Pintura plana (boca, vetas, uñas): no es una pieza cerrada.
             var j = Mesh.Body.Joints[_joint[vs.GroupBy(v => _joint[v]).OrderByDescending(x => x.Count()).First().First()]];
+// Hojas abiertas (los ojos al ras de la piel): no son piezas cerradas.
+            var edges = new Dictionary<(int, int), int>();
+            for (var t = 0; t < vs.Length; t += 3)
+                for (var e = 0; e < 3; e++) { int a = of[vs[t + e]], b = of[vs[t + (e + 1) % 3]]; var key = a < b ? (a, b) : (b, a); edges[key] = edges.GetValueOrDefault(key) + 1; }
+            if (edges.Values.Count(c => c == 1) * 12 > vs.Length) continue;
             Partes.Add(new Parte { V = vs, Name = $"{j.Kind.EnumName}{j.Chain}.{j.Index}/{vs.Length / 3}" });
         }
         Partes.Sort((a, b) => b.V.Length.CompareTo(a.V.Length));
@@ -70,8 +81,12 @@ public sealed class Uniones
     {
         for (var v = 0; v < _joint.Length; v++)
         {
-            var o = _joint[v] * 12;
-            for (var c = 0; c < 3; c++) _at[v * 3 + c] = f[o + c] + f[o + 3 + c] * _local[v * 3] + f[o + 6 + c] * _local[v * 3 + 1] + f[o + 9 + c] * _local[v * 3 + 2];
+            for (var c = 0; c < 3; c++)
+            {
+                double at = 0;
+                foreach (var b in _links[v]) { var o = b.J * 12; at += b.W * (f[o + c] + f[o + 3 + c] * b.X + f[o + 6 + c] * b.Y + f[o + 9 + c] * b.Z); }
+                _at[v * 3 + c] = at;
+            }
         }
         foreach (var q in Partes) for (var c = 0; c < 3; c++) { q.Lo[c] = q.V.Min(v => _at[v * 3 + c]); q.Hi[c] = q.V.Max(v => _at[v * 3 + c]); }
     }
