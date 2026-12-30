@@ -1040,6 +1040,66 @@ azar de las piedras y árboles del lomo. `Pruebas.exe --titanes` lo mide: antes,
 sobresale del torso y se veía el cielo como un aro: una cara va del borde hasta
 dentro del torso (`UnderRim`). Prueba: `TitanUnionesTest`.
 
+### 12.6.7 Titanes ancestrales (2026-12-30, pedido del dueño)
+
+Lo que dijo, en orden: los titanes caían en el «valle inquietante», «la ballena
+no parece ballena»; «místicos, como la princesa Mononoke»; «ojos como de anime…
+no»; y con la primera versión hecha, «todavía muy tiernos… tiene que ser algo
+más como princesa Mononoke, más **ancestral**». **Manda lo último**: dioses
+viejos del bosque, no mascotas. La película es referencia de ánimo, no de
+diseño: ninguna forma se copia.
+
+**Una sola piel** (`ColossusSkin.cs`, técnica en `criaturas.md` §4.6.1):
+torso, cuello, cabeza, cola y patas son volúmenes que se funden. 3 450 cuadros
+de cerca, 360 de lejos (tope por titán: 20 000 triángulos). Aletas, cola de ballena y ala de raya son hojas con
+grosor (`_blade`). El lomo caminable no cambia. Lo de antes se sigue calculando
+callado (`_quietly`) para gastar el mismo azar: las rocas y árboles del lomo
+quedan donde estaban en cada semilla.
+
+**Viejos** (`ColossusCharm.cs`, `ColossusOld.cs`):
+- Cabeza más chica y angosta, hocico largo que baja, quijada aparte, pómulos y
+  un ceño de piedra que deja el ojo hundido en una cuenca oscura.
+- La cara es una máscara de hueso gastado que se pierde hacia la nuca.
+- Ojos: una almendra chica y oscura con el color del titán adentro. Sin pupila,
+  sin blanco, sin brillos y sin luz propia (con luz, de día se quemaban a
+  blanco).
+- Melena de la nuca al pecho, más larga abajo, con mechones de musgo; barba que
+  nace del mentón. Cada mechón (`_lock`) es una hoja doblada que cae por su peso.
+- Cuernos de raíz y colmillos (`_horn`), curvos y gastados.
+- Matas de musgo y raíces finas que cuelgan de los flancos, de largo disparejo.
+  En los de tierra nada pasa del suelo.
+- Surcos de corteza en patas, cuello y flancos, hundidos en la malla y más
+  oscuros. Dedos como raíces.
+- Colores gastados (`Aged`): lo rojizo y lo rosado se van a corteza; entre el
+  canal más alto y el más bajo de la piel, 0,2 como mucho.
+
+**Místicos:** una marca fina de luz en la frente y de 3 a 7 lucecitas junto a la
+cabeza, claras y tenues (luna, luciérnaga). Los vértices que brillan usan la
+segunda casilla de una paleta de luz de 8 × 1: no suma llamadas de dibujo. El
+musgo crece en lo que mira al cielo, menos en la cara.
+
+**Cada especie, una silueta:**
+
+| Especie | Qué la distingue |
+|---|---|
+| Caparazón | tortuga con cuatro cuernos y barba, placas grandes con musgo |
+| Carga un bosque | ciervo de cornamenta ramificada con musgo y luces, melena clara hasta el pecho, prado en el lomo. Camina erguido: la cadera va 17 % más alta |
+| Serpiente de montaña | dragón de cuernos largos hacia atrás, bigotes y melena |
+| Excavador | jabalí que cava: dos pares de colmillos, melena oscura, manos grandes, lomo de barro seco |
+| Cangrejo isla | corona de púas, barba de algas y pinzas enormes. Ya no lleva una tortuga debajo |
+| Caracola | caracol de mar de pie ancho, antenas con luz. Tampoco lleva tortuga |
+| Ballena | frente enorme, garganta cenicienta con surcos, cuerpo que se afina, cola en dos lóbulos y una corriente de estrellas en el costado |
+| Raya | cuernitos enrollados, lunares de luz, luz en la punta de la cola |
+
+**Genes** (`_gene`, del nombre del titán, que sale de la semilla): tamaño,
+separación y altura de los ojos, largo del hocico, orejas, marca de la frente
+(gota y lunas, tres puntos, espiral, sol, helecho), pelaje (liso, lunares,
+franjas), ramas, cuántas luces y su tono. La misma semilla da el mismo titán en
+cualquier máquina.
+
+Se miran sin abrir el juego con `CuerposMuestra` (`WL_CUALES=titan7`) y
+`tools/cuerpos.py`.
+
 ### 12.7 Pruebas
 
 `--foto-titanes <carpeta>` (con `--prueba`): a los 25 s pasa solo por

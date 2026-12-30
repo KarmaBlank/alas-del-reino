@@ -13,8 +13,12 @@ public static partial class DeckProbeTestLib
     /// </summary>
     public static void MainOf()
     {
+        // Es larga: `WL_PARTE=1/4` hace solo un cuarto, para correrla en varios procesos.
+        var part = (System.Environment.GetEnvironmentVariable("WL_PARTE") ?? "0/1").Split('/');
+        var turn = 0;
         foreach (var kind in ColossusKind.Values)
         {
+            if (turn++ % int.Parse(part[1]) != int.Parse(part[0]) % int.Parse(part[1])) continue;
             Comprobar.Test($"{kind.Label}: 8 rumbos por el lomo sin caer ni atravesar", () =>
             {
                 var r = DeckProbe.Run(kind);

@@ -14,7 +14,7 @@ public partial class DeckProbe
 {
     public const double _r = 12500.0;
     /// <summary>Las partes de la malla que no se deben cruzar caminando.</summary>
-    public static readonly DartSet<string> Solid = DartSet<string>.Of(new string[] { "caparazón", "plaza", "cuerpo", "cabeza", "cola", "pata", "aleta", "borde", "cresta", "aguja", "roca", "pino" });
+    public static readonly DartSet<string> Solid = DartSet<string>.Of(new string[] { "caparazón", "plaza", "piel", "cuerpo", "cabeza", "cola", "pata", "aleta", "borde", "cresta", "aguja", "roca", "pino" });
     public static readonly DartList<(string, double, double)> Directions = DartList<(string, double, double)>.Unmodifiable(new (string, double, double)[]
     {
         ("adelante", 0.0, 1.0),

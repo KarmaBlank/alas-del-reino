@@ -60,9 +60,9 @@ public partial class ColossusMesh
         {
             _part("plaza", _plaza);
         }
-        _part("cuerpo", _body);
-        _part("cabeza", _neckAndHead);
-        _part("cola", _tail);
+        _part("cuerpo", () => _quietly(_body));
+        _part("cabeza", () => _quietly(_neckAndHead));
+        _part("cola", () => _quietly(_tail));
         for (long kLoop = 0; kLoop < 4; kLoop++)
         {
             long k = kLoop;
@@ -78,7 +78,7 @@ public partial class ColossusMesh
             }
             if (_st == TitanArchetype.SkyRay)
             {
-                _part("ala", () => { _rayWing(k); });
+                _part("ala", () => { _quietly(() => _rayWing(k)); _wingBlade(ColossusShape.Side(k)); });
                 continue;
             }
             _part(Kind.Fins ? "aleta" : "pata", () => { _leg(k); });
@@ -87,24 +87,24 @@ public partial class ColossusMesh
         {
             case var c1_ when c1_ == TitanArchetype.Conch:
                 _part("espiral", _spiral);
-                _part("manto", _mantle);
-                _part("tentáculos", _tentacles);
+                _part("manto", () => _quietly(_mantle));
+                _part("tentáculos", () => _quietly(_tentacles));
                 break;
             case var c2_ when c2_ == TitanArchetype.IslandCrab:
                 _part("caparazón", _carapace);
-                _part("patas", _crabLegs);
+                _part("patas", () => _quietly(_crabLegs));
                 break;
             case var c3_ when c3_ == TitanArchetype.CloudWhale:
-                _part("cola", _flukes);
+                _part("cola", _tailBlades);
                 break;
             case var c4_ when c4_ == TitanArchetype.MountainSerpent:
                 _part("crestas", _ridgeSpikes);
                 break;
             case var c5_ when c5_ == TitanArchetype.Digger:
-                _part("pala", _shovel);
+                _part("pala", () => _quietly(_shovel));
                 break;
             case var c6_ when c6_ == TitanArchetype.ForestBearer:
-                _part("astas", _antlers);
+                _part("astas", () => _quietly(_antlers));
                 break;
             default:
                 break;
@@ -116,6 +116,7 @@ public partial class ColossusMesh
         // Al final: el color de cada cara gasta azar, y lo del lomo (rocas,
         // árboles) tiene que caer donde siempre.
         _part("uniones", _joins);
+        _part("piel", _oneSkin);
     }
 
     /// <summary>
@@ -309,6 +310,12 @@ public partial class ColossusMesh
             _rock = g(_rock);
             _grass = g(_grass);
         }
+        // Colores de cosa vieja (§12.6.7): el rosado y el rojo se van a corteza.
+        _plate = Aged(_plate);
+        _groove = Aged(_groove);
+        _skin = Aged(_skin);
+        _belly = Aged(_belly);
+        _rock = Aged(_rock);
         // Los voladores del planeta: la panza clara, con el cielo (§7.1).
         if (f.Generated && (Kind.Realm == TitanRealm.Cielo))
         {
@@ -372,6 +379,7 @@ public partial class ColossusMesh
     /// <summary>Un triángulo con la cara hacia afuera de [inside].</summary>
     public void _t(Vector3 inside, Vector3 a, Vector3 b, Vector3 c, Vector3 col, long ja, long jb, long jc)
     {
+        if (_silent) return;
         var (ka, kb, kc) = (_jz(a, ja), _jz(b, jb), _jz(c, jc));
         var n = (b - a).Cross(c - a);
         if (n.Dot(((a + b + c) / 3.0) - inside) >= 0L)
@@ -542,7 +550,9 @@ public partial class ColossusMesh
                 // musgo: tapaba el dibujo y el lomo quedaba un plano gris claro.
                 double moss = ((Kind.Realm == TitanRealm.Cielo) || (_st == TitanArchetype.Digger)) ? 0.0 : D.Clamp((double)(top - 0.45 + _jit(0.25)), 0.0, 1.0);
                 col = (col * (1L - moss)) + (_moss * moss);
-                col = _tint(col, 0.07);
+                // El azar de siempre se gasta; el color sale de reglas (§12.6.7).
+                _tint(col, 0.07);
+                col = _backTone(r, rings, s, segs, (a + d) * 0.5);
                 if (r == 0)
                 {
                     _t(inside, a, c, d, col, 0L, 0L, 0L);
@@ -1046,36 +1056,8 @@ public partial class ColossusMesh
         return open;
     }
 
-    /// <summary>
-    /// Las uniones (§12.6.5): un tramo de piel de cada parte hasta dentro del
-    /// torso, y la boca del cuello cerrada dentro de la cabeza.
-    /// </summary>
-    void _joins()
-    {
-        _underRim();
-        const long body = ColossusShape.Body, nj = ColossusShape.NeckJ, hj = ColossusShape.HeadJ, tj = ColossusShape.TailJ;
-        void sleeve(Vector3 born, double r, Vector3 next, double r2, long joint, long bornJoint)
-        {
-            var root = Root(born, r);
-            if (!root.Moved) return;
-            _tube(DartList<Vector3>.Of(new Vector3[] { root.At, born, next }), DartList<double>.Of(new double[] { root.R, r, r2 }), DartList<long>.Of(new long[] { body, bornJoint, joint }), _skin, wrinkles: false);
-        }
-        double nw = _neckWide, neck = Kind.Dims.Neck;
-        sleeve(_on(nj, 0.0, -4.0, -30.0), 32 * nw, _on(nj, 0.0, 0.0, 0.0), 31 * nw, nj, body);
-        // Donde el cuello es más ancho que la cabeza, su boca quedaba abierta y
-        // se veía el cielo.
-        _tube(DartList<Vector3>.Of(new Vector3[] { _on(nj, 0.0, 0.0, neck * 0.9), _on(nj, 0.0, 0.0, neck), _on(hj, 0.0, 2.0, 0.3 * Kind.Dims.Head) }), DartList<double>.Of(new double[] { 23.6 * nw, 23 * nw, 0.5 }), DartList<long>.Of(new long[] { nj, hj, hj }), _skin, wrinkles: false);
-        sleeve(_on(tj, 0.0, 0.0, -20.0), 20 * _tailWide, _on(tj, 0.0, 0.0, 0.0), 19.5 * _tailWide, tj, body);
-        for (long k = 0; k < 4 && !Kind.Dims.Legless; k++)
-        {
-            if (_st == TitanArchetype.SkyRay || (_st == TitanArchetype.CloudWhale && ColossusShape.Front(k) <= 0)) continue;
-            long th = ColossusShape.Thigh(k);
-            var hip = _on(th, 0.0, 0.0, 0.0);
-            var up = (hip - _on(th + 1, 0.0, 0.0, 0.0)).Normalized();
-            if (Kind.Fins) sleeve(hip + (up * 14.0), 20, hip, 19, th, th);
-            else sleeve(hip + (up * 18.0), 30, hip, 29, th, th);
-        }
-    }
+    /// <summary>La unión del lomo con el torso (§12.6.5); el resto es una sola piel.</summary>
+    void _joins() => _underRim();
 
     /// <summary>De dónde nacía cada parte y con qué radio (para probar y medir).</summary>
     public DartList<(string Part, Vector3 At, double R)> Roots()
@@ -1338,7 +1320,7 @@ public partial class ColossusMesh
         var hip = _on(th, 0.0, 0.0, 0.0);
         var knee = _on(sh, 0.0, 0.0, 0.0);
         var foot = _on(sh, 0.0, Kind.Dims.Lower, 0.0);
-        _tube(DartList<Vector3>.Of(new Vector3[] { hip + ((hip - knee).Normalized() * 14.0), hip, knee }), DartList<double>.Of(new double[] { 20.0, 19.0, 16.0 }), DartList<long>.Of(new long[] { th, th, sh }), _skin);
+        _quietly(() => _tube(DartList<Vector3>.Of(new Vector3[] { hip + ((hip - knee).Normalized() * 14.0), hip, knee }), DartList<double>.Of(new double[] { 20.0, 19.0, 16.0 }), DartList<long>.Of(new long[] { th, th, sh }), _skin));
         var along = (foot - knee);
         along.Normalize();
         // Ancho hacia adelante (en reposo la pata baja y la paleta mira al
@@ -1380,13 +1362,16 @@ public partial class ColossusMesh
                 var d = p1 - p0;
                 double gap = System.Math.Max((top[q] - bot[q]).Length, (top[q + 1] - bot[q + 1]).Length) / (lines - 1);
                 double r = System.Math.Max(4.0, gap * 0.6);
-                if (d.Length < 1e-3)
+                if (d.Length < 1e-3 || _snail)
                 {
                     continue;
                 }
                 _prop((p0 + p1) * 0.5, d, r, d.Length / 2L, sh);
             }
         }
+        // La forma, con volumen; las tablas de antes solo gastan su azar.
+        if (!_snail) _paddle(knee, along, len, wide, (int)sh);
+        _silent = true;
         const double thick = 3.0;
         for (long q = 0; q < stations.Length - 1; q++)
         {
@@ -1412,10 +1397,13 @@ public partial class ColossusMesh
             _t(mid, d + t, c - t, d - t, rim, sh, sh, sh);
             _t(mid, d + t, c + t, c - t, rim, sh, sh, sh);
         }
+        _silent = false;
     }
 
     /// <summary>Una bola facetada que tapa la unión de dos tubos.</summary>
-    public void _knee(Vector3 c, double r, long joint)
+    public void _knee(Vector3 c, double r, long joint) => _ball(c, r, joint, _skin);
+
+    void _ball(Vector3 c, double r, long joint, Vector3 color)
     {
         long rings = Reduced ? 3L : 6L;
         long n = Reduced ? 6L : 12L;
@@ -1429,7 +1417,7 @@ public partial class ColossusMesh
         {
             for (long b = 0; b < n; b++)
             {
-                var col = _tint(_skin, 0.05);
+                var col = _tint(color, 0.05);
                 var p = at(a, b);
                 var q = at(a, b + 1);
                 var u = at(a + 1, b);
@@ -1453,6 +1441,8 @@ public partial class ColossusMesh
             _fin(leg);
             return;
         }
+        // Muslo, canilla y pie van en la piel (`_oneSkin`); aquí, las garras.
+        _silent = true;
         long th = ColossusShape.Thigh(leg);
         long sh = th + 1;
         var hip = _on(th, 0.0, 0.0, 0.0);
@@ -1515,6 +1505,7 @@ public partial class ColossusMesh
             _t(mid, ringTop[k], ringTop[k1], top, col, sh, sh, sh);
             _t(mid, ringBot[k1], ringBot[k], foot, _skin * 0.6, sh, sh, sh);
         }
+        _silent = true;
         if (Reduced)
         {
             return;
@@ -1573,6 +1564,7 @@ public partial class ColossusMesh
                 _t(@base - (d * 3.0), p[k], p[D.Mod((k + 1), 3)], tip, _bone, sh, sh, sh);
             }
         }
+        _silent = false;
     }
 
     /// <summary>
@@ -1581,6 +1573,7 @@ public partial class ColossusMesh
     /// </summary>
     public void _two(Vector3 a, Vector3 b, Vector3 c, Vector3 up, Vector3 top, Vector3 bottom, long ja, long jb, long jc)
     {
+        if (_silent) return;
         ja = _jz(a, ja);
         jb = _jz(b, jb);
         jc = _jz(c, jc);
@@ -1710,24 +1703,6 @@ public partial class ColossusMesh
         _two(root, ((Vector3)(object)pts.Last), ((Vector3)(object)pts.First), upv, top, under, 0L, 0L, 0L);
     }
 
-    /// <summary>La ballena: aleta de cola horizontal en V.</summary>
-    public void _flukes()
-    {
-        const long tj = 3;
-        double t = Kind.Dims.Tail;
-        double span = Kind.ShellW * 0.75;
-        var @base = _on(tj, 0.0, 0.0, t * 0.8);
-        var notch = _on(tj, 0.0, 0.0, t * 1.02);
-        var up = _axis(tj, 1L);
-        foreach (double sd in DartList<double>.Of(new double[] { -1.0, 1.0 }))
-        {
-            var tip = _on(tj, sd * span, 4.0, t * 1.2);
-            var lead = _on(tj, sd * span * 0.35, 0.0, t * 0.85);
-            _two(@base, lead, tip, up, _skin, _belly, tj, tj, tj);
-            _two(@base, tip, notch, up, _skin, _belly, tj, tj, tj);
-        }
-    }
-
     /// <summary>La serpiente: crestas en fila por el cuello y la cola.</summary>
     public void _ridgeSpikes()
     {
@@ -1777,9 +1752,7 @@ public partial class ColossusMesh
         // Labio de la pala (grosor al frente).
         var c2 = c + (up * (-5.0));
         var d2 = d + (up * (-5.0));
-        Arrays.Tri2(c, d, d2, _bone * 0.9, hj, hj, hj);
-        Arrays.Tri2(c, d2, c2, _bone * 0.9, hj, hj, hj);
-        if (Reduced)
+        if (Reduced || _silent)
         {
             return;
         }
@@ -1867,7 +1840,7 @@ public partial class ColossusMesh
             Vector3.Create(0.0, y + 4L, front + 48L),
             Vector3.Create(0.0, y + 2L, front + 62L),
         });
-        _tube(head, DartList<double>.Of(new double[] { 20.0, 17.0, 12.0, 4.0 }), DartList<long>.Of(new long[] { 0L, 0L, 0L, 0L }), flesh, wrinkles: !Reduced);
+        _quietly(() => _tube(head, DartList<double>.Of(new double[] { 20.0, 17.0, 12.0, 4.0 }), DartList<long>.Of(new long[] { 0L, 0L, 0L, 0L }), flesh, wrinkles: !Reduced));
         foreach (double sd in DartList<double>.Of(new double[] { -1.0, 1.0 }))
         {
             var stalk = DartList<Vector3>.Of(new Vector3[]
@@ -1877,12 +1850,7 @@ public partial class ColossusMesh
                 Vector3.Create(sd * 15L, y + 34L, front + 52L),
             });
             _tube(stalk, DartList<double>.Of(new double[] { 3.5, 2.6, 2.2 }), DartList<long>.Of(new long[] { 0L, 0L, 0L }), flesh, sides: 6L, wrinkles: false);
-            var eye = ((Vector3)(object)stalk.Last) + Vector3.Create(0.0, 3.0, 0.0);
-            _tube(DartList<Vector3>.Of(new Vector3[]
-            {
-                eye - Vector3.Create(0.0, 3.0, 0.0),
-                eye + Vector3.Create(0.0, 3.0, 0.0),
-            }), DartList<double>.Of(new double[] { 4.5, 4.5 }), DartList<long>.Of(new long[] { 0L, 0L }), _eye, sides: 6L, wrinkles: false);
+            _ball(((Vector3)(object)stalk.Last) + Vector3.Create(0.0, 4.0, 0.0), 7.5, 0L, _eye);
         }
     }
 
@@ -1945,7 +1913,7 @@ public partial class ColossusMesh
         get
         {
             var f = Kind.Form;
-            return _shiftHue(Vector3.Create(0.74, 0.4, 0.27), f.HueShift, D.Clamp((double)f.Saturation, 0.8, 1.2));
+            return Aged(_shiftHue(Vector3.Create(0.74, 0.4, 0.27), f.HueShift, D.Clamp((double)f.Saturation, 0.8, 1.2)));
         }
     }
 
@@ -2014,6 +1982,8 @@ public partial class ColossusMesh
             var c = (skirt[i] + skirt[D.Mod((i + 1), n)]) * 0.5;
             _t(Vector3.Create(0.0, yw + 20L, 0.0), skirt[i], skirt[D.Mod((i + 1), n)], Vector3.Create(c.X * 0.2, yw - 14L, c.Z * 0.2), shell * 0.55, 0L, 0L, 0L);
         }
+        // Los ojos en tallo de antes solo gastan su azar: la cara va en la piel.
+        _silent = true;
         // Ojos en tallo, al frente.
         double front = _crabRz * 0.96;
         foreach (double sd in DartList<double>.Of(new double[] { -1.0, 1.0 }))
@@ -2025,13 +1995,9 @@ public partial class ColossusMesh
                 Vector3.Create(sd * 24L, yw + 44L, front + 2L),
             });
             _tube(stalk, DartList<double>.Of(new double[] { 5.0, 4.0, 3.2 }), DartList<long>.Of(new long[] { 0L, 0L, 0L }), shell * 0.9, sides: 6L, wrinkles: false);
-            var eye = ((Vector3)(object)stalk.Last) + Vector3.Create(0.0, 4.0, 0.0);
-            _tube(DartList<Vector3>.Of(new Vector3[]
-            {
-                eye - Vector3.Create(0.0, 4.0, 0.0),
-                eye + Vector3.Create(0.0, 4.0, 0.0),
-            }), DartList<double>.Of(new double[] { 6.0, 6.0 }), DartList<long>.Of(new long[] { 0L, 0L }), _eye, sides: 6L, wrinkles: false);
+            _ball(((Vector3)(object)stalk.Last) + Vector3.Create(0.0, 4.0, 0.0), 7.5, 0L, _eye);
         }
+        _silent = false;
     }
 
     /// <summary>
@@ -2075,6 +2041,7 @@ public partial class ColossusMesh
                 var a = hand + Vector3.Create(0.0, lift * 0.4, 0.0);
                 var b = hand + (fwd * 55.0) + Vector3.Create(0.0, lift, 0.0) + (across * 8.0);
                 var c = hand + (fwd * 20.0) + Vector3.Create(0.0, lift * 1.4, 0.0) - (across * 10.0);
+                if (_silent) continue;
                 Arrays.Tri2(a, b, c, col, 0L, 0L, 0L);
                 Arrays.Tri2(a, c, hand - (across * 12.0), col, 0L, 0L, 0L);
             }
@@ -2096,6 +2063,8 @@ public partial class ColossusMeshData
     public readonly double[] Rest;
     /// <summary>Lo sólido de encima ([ColossusMesh.props]).</summary>
     public readonly float[] Props;
+    /// <summary>El color de sus marcas de luz.</summary>
+    public Vector3 Glow = Vector3.Create(0.4, 0.95, 0.85);
 
     public ColossusMeshData(float[] near, System.Array nearIdx, float[] far, System.Array farIdx, double[] rest, float[] props)
     {
@@ -2112,6 +2081,7 @@ public partial class ColossusMeshData
         kind ??= ColossusKind.Tortuga;
         var n = new ColossusMesh(kind: kind);
         var f = new ColossusMesh(reduced: true, kind: kind);
-        return new ColossusMeshData(n.Arrays.Interleaved(), n.Arrays.Indices(), f.Arrays.Interleaved(), f.Arrays.Indices(), n.Rest, DartTyped.Float32ListFromList(n.Props));
+        var g = n.Glow;
+        return new ColossusMeshData(n.Arrays.Interleaved(), n.Arrays.Indices(), f.Arrays.Interleaved(), f.Arrays.Indices(), n.Rest, DartTyped.Float32ListFromList(n.Props)) { Glow = Vector3.Create(g.X, g.Y, g.Z) };
     }
 }

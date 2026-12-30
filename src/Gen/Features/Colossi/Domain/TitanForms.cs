@@ -543,7 +543,8 @@ public static partial class TitanForms
                 // Patas de columna altas: el bosque va muy arriba, sobre un lomo
                 // alargado y chato (sin cúpula), con cuello y hombros.
                 leg = 1.75 * j(0.08);
-                hip = leg;
+                // Más alto que las patas dobladas: camina erguido, no agachado.
+                hip = leg * 1.17;
                 under = true;
                 neck = 1.7;
                 head = 1.2;

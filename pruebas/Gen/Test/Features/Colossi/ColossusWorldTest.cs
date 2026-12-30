@@ -229,9 +229,10 @@ public static partial class ColossusWorldTestLib
                     Comprobar.Expect(near.Arrays.TriangleCount, Comprobar.InInclusiveRange(k.Fins ? 3000L : 4000L, 20000L));
                     Comprobar.Expect(far.Arrays.TriangleCount, Comprobar.LessThan(2000L));
                     var p = near.Arrays.Positions;
+                    // Cuernos y lucecitas junto a la cabeza (§12.6.7).
                     for (long i = 1; i < p.Length; i += 3L)
                     {
-                        Comprobar.Expect(p[i], Comprobar.LessThan(k.TopY + 40L));
+                        Comprobar.Expect(p[i], Comprobar.LessThan(k.TopY + 90L));
                     }
                     Comprobar.Expect(ColossusKind.ByName(k.EnumName), k);
                 }

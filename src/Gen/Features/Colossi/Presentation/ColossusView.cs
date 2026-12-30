@@ -83,6 +83,20 @@ public partial class ColossusView
                 m.EmissiveFactor = Vector4.Create(skyFill.X, skyFill.Y, skyFill.Z, 1.0);
             }
         }
+        // Casilla 0: el relleno de siempre; casilla 1: su luz (§12.6.7).
+        foreach (var m in new[] { _nearMat, _farMat })
+        {
+            var base0 = m.EmissiveFactor;
+            byte[] texels = new byte[32];
+            for (var k = 0; k < 3; k++)
+            {
+                texels[k] = (byte)D.Round(TravelerModel._linearToSrgb(base0[k]) * 255);
+                texels[4 + k] = (byte)D.Round(TravelerModel._linearToSrgb(Data.Glow[k] * Data.Glow[k] * 0.4) * 255);
+            }
+            for (var i = 0; i < 8; i++) texels[i * 4 + 3] = 255;
+            m.EmissiveFactor = Vector4.Create(1.0, 1.0, 1.0, 1.0);
+            m.EmissiveTexture = Texture2D.FromPixels(texels, 8L, 1L, content: TextureContent.Data, sampling: new TextureSampling(mipmaps: false, minFilter: MinMagFilter.Nearest, magFilter: MinMagFilter.Nearest, addressMode: SamplerAddressMode.ClampToEdge));
+        }
         var skin = new Skin();
         for (long j = 0; j < (D.DivInt(Data.Rest.Length, 12)); j++)
         {
