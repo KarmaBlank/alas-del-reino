@@ -30,6 +30,10 @@ El dueño aprobó todo lo que quedaba pendiente. Va hecho:
 | Nubes estilo Ghibli (`clouds.md` §16) | Puestas; cuestan lo mismo que las anteriores (`WL_NUBES=humo` para comparar) |
 | Música que se compone sola (`audio.md` §12) | Hecha y aprobada; explicada en `docs/musica.md` |
 | Doma, monturas y llamar | Recorridas en juego (`--foto-doma`, `--foto-monturas`): bien. Anillos del agua más suaves, Códice sin nada encima |
+| Criaturas y animales de una sola piel, con cara serena y ojos de espíritu; los chicos, más grandes | `criaturas.md` §4.6.1 a §4.6.3, `fauna_por_planeta.md` §8.7 |
+| Titanes ancestrales, cada especie con su silueta | `colosales.md` §12.6.7 |
+| Personaje nuevo | `personaje.md` |
+| Árboles con hojas de cerca y sauce de varas | `vegetacion_matematica.md` §3.18 |
 | Meta del dueño: 144 FPS en Alta a 1080p en su PC | `rendimiento.md` §10.23 |
 
 Sigue: **cuevas naturales** (`cuevas_v3.md`): están programadas detrás de
