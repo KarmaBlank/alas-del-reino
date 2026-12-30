@@ -224,7 +224,7 @@ public partial class PlanetCodex
                 {
                     for (long i = 0; i < Species.Length && i < ns.Length; i++)
                     {
-                        if (_sameBiome(ns[i].Biome, b) && (ns[i].Role == role))
+                        if (_sameBiome(ns[i].Biome, b) && ((Species[i].Rideable ? NicheRole.Mount : ns[i].Role) == role))
                         {
                             l11_.Add(Species[i]);
                         }

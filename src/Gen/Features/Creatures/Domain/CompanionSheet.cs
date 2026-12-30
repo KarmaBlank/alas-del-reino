@@ -420,7 +420,7 @@ public partial class CompanionSheet
     {
         get => D.Build(new DartList<FieldAbility>(), l24_ =>
         {
-            if (((FieldAbility)(Species.AirStyle switch
+            if (((FieldAbility)(Species.Ways.Air switch
             {
                 var c26_ when c26_ == AirStyle.Fly && (Species.Mount != MountKind.Air) => new FieldAbility("Vuela con jinete", "Despega con un salto y Espacio; aletea para subir."),
                 var c27_ when c27_ == AirStyle.Glide => new FieldAbility("Planea con jinete", "Salta desde lo alto y planea; sube en las corrientes y con Shift."),

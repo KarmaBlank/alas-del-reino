@@ -32,6 +32,10 @@ Las que se montan (32 en cada uno de los 30 mundos medidos, de media) se
 ordenan por tamaño medio (empate: por número): **9 chicas, 11 medianas, 8
 grandes y 4 gigantes**.
 
+Las que se montan solo por su cuerpo (`criaturas.md` §19.4, unas 12 más por
+mundo) no ocupan puesto: toman la clase de las de su tamaño. Así las demás
+siguen pidiendo lo mismo.
+
 Por puesto y no por medida fija: con cortes fijos (1,3 / 1,6 / 1,9) había
 mundos con 7 gigantes y mundos con una. Así todos tienen la misma escalera.
 Los cortes reales, en 6 mundos: chica hasta 1,32–1,43; mediana hasta

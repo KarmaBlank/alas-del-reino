@@ -173,7 +173,8 @@ public partial class MountWays
         {
             var c1_ when c1_ == MountKind.None => new MountWays(),
             var c2_ when c2_ == MountKind.Air => new MountWays(water: true, air: AirStyle.Fly),
-            var c3_ when c3_ == MountKind.Land => new MountWays(ground: true, air: s.AirStyle),
+            // La alada que se monta por su cuerpo planea, como todas (§17.13).
+            var c3_ when c3_ == MountKind.Land => new MountWays(ground: true, air: (s.MountByBody && s.Wings && (s.AirStyle == AirStyle.None)) ? AirStyle.Glide : s.AirStyle),
             var c4_ when c4_ == MountKind.Water => new MountWays(water: true, air: s.AirStyle),
             var c5_ when c5_ == MountKind.Amphibious => new MountWays(ground: true, water: true, air: s.AirStyle),
         }));
@@ -476,7 +477,13 @@ public partial class SpeciesDef
     public readonly long GroupMin;
     public readonly long GroupMax;
     public readonly Food Favorite;
-    public readonly MountKind Mount;
+    public MountKind Mount { get; private set; }
+    /// <summary>
+    /// Se monta por la regla del cuerpo (`MountRule`) y no por su papel: en los
+    /// mundos que ya existían no se montaba. Dónde y cuánto sale, y la clase de
+    /// las otras, no cambian por ella.
+    /// </summary>
+    public bool MountByBody { get; private set; }
     public readonly DartList<Habitat> Habitats;
     /// <summary>Para las aves: índice del linaje en `BirdLineage` (usa ese genoma).</summary>
     public readonly long? BirdLineage;
@@ -577,6 +584,15 @@ public partial class SpeciesDef
         this.Comb = comb;
     }
 
+    /// <summary>La misma especie, que se monta por su cuerpo.</summary>
+    public SpeciesDef WithBodyMount(MountKind kind)
+    {
+        var s = (SpeciesDef)MemberwiseClone();
+        s.Mount = kind;
+        s.MountByBody = true;
+        return s;
+    }
+
     /// <summary>
     /// Por dónde se monta (§20.2).
     /// Vuela con jinete (`criaturas.md` §20.3): tiene alas de volador de
@@ -618,7 +634,7 @@ public static partial class CreatureFamilyLib
     public static readonly CreaturePalette _fireFox = new CreaturePalette(@base: 0xd9712cL, belly: 0xf4e2c4L, marks: 0xc0281eL, eye: 0xf6d24aL, glow: 0x7fd6ffL);
     public static readonly CreaturePalette _whiteFox = new CreaturePalette(@base: 0xeeeae2L, belly: 0xffffffL, marks: 0xd02a24L, eye: 0xe9a93aL, glow: 0xffd57aL);
     /// <summary>El Códice fijo de siempre (#001–#143): el del «modo clásico».</summary>
-    public static readonly DartList<SpeciesDef> ClassicSpecies = D.Build(new DartList<SpeciesDef>(), l13_ =>
+    public static readonly DartList<SpeciesDef> ClassicSpecies = MountRule.GrantAll(D.Build(new DartList<SpeciesDef>(), l13_ =>
     {
         l13_.Add(new SpeciesDef(number: 1L, name: "Pichón de brasa", mythIdea: "cría del fénix", family: CreatureFamilyId.Birds, plan: BodyPlan.Bird, elements: DartList<CreatureElement>.Of(new CreatureElement[] { CreatureElement.Fire }), minSize: 0.5, maxSize: 0.6, mount: MountKind.Air, habitats: DartList<Habitat>.Of(new Habitat[] { Habitat.Peaks }), favorite: Food.Fruit, birdLineage: 0L));
         l13_.Add(new SpeciesDef(number: 2L, name: "Fénix de cintas", mythIdea: "Fenghuang / Hō-ō", family: CreatureFamilyId.Birds, plan: BodyPlan.Bird, elements: DartList<CreatureElement>.Of(new CreatureElement[] { CreatureElement.Fire }), minSize: 0.65, maxSize: 1.15, mount: MountKind.Air, habitats: DartList<Habitat>.Of(new Habitat[] { Habitat.Peaks }), favorite: Food.Fruit, temperament: Temperament.Shy, birdLineage: 0L));
@@ -644,7 +660,7 @@ public static partial class CreatureFamilyLib
         l13_.Add(new SpeciesDef(number: 27L, name: "Guardián de la bahía", mythIdea: "guardián de agua (taniwha)", family: CreatureFamilyId.Reef, plan: BodyPlan.Serpent, elements: DartList<CreatureElement>.Of(new CreatureElement[] { CreatureElement.Water }), minSize: 3.2, maxSize: 3.8, spineCount: 18L, spineProfile: DartList<double>.Of(new double[] { 0.09, 0.1, 0.08, 0.03 }), bodyLength: 2.2, tailCount: 0L, finCount: 6L, neckLength: 0.1, snout: 0.6, ears: EarStyle.None, whiskers: 2L, palette: new CreaturePalette(@base: 0x1f5a5aL, belly: 0xc8e0c8L, marks: 0xe8d8a0L, eye: 0xff9a3aL, glow: 0x9affe0L), rarePalette: new CreaturePalette(@base: 0x5a1f2aL, belly: 0xe8c8c0L, marks: 0xf0c060L, eye: 0x9affe0L, glow: 0xffb070L), pattern: SkinPattern.ZigzagBands, temperament: Temperament.Territorial, active: ActiveTime.Always, favorite: Food.Fish, mount: MountKind.Water, habitats: DartList<Habitat>.Of(new Habitat[] { Habitat.Bay })));
         l13_.AddAll(CodexPhase10Lib.ReefRest);
         l13_.AddAll(CodexPhase10Lib.Phase10Families);
-    });
+    }));
 
     /// <summary>
     /// Las especies del Códice: las de la fase 5 (`implemented`) y las

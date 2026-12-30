@@ -76,6 +76,8 @@ llamarla la trae igual. Sin luz que entra al cuerpo.
 
 ## 3. Qué criaturas se montan
 
+**Hecho el 2026-12-30**: `criaturas.md` §19.4. Quedan unas 44 por mundo.
+
 Pedido: «hay criaturas que por su tamaño deberían de poder ser monturas».
 
 Hoy (`planet_species.dart`): primero se sortea el papel (20 % montura, 30 %

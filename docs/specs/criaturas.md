@@ -3511,6 +3511,29 @@ largo nuevo (altura de pie, paso, IK).
 
 ### 19.4 Cuáles se montan
 
+**Manda el cuerpo** (aprobado el 2026-12-30, `despues_de_migrar.md` §3;
+`creatures/domain/MountRule.cs`). Se monta toda especie que mida **1,1 o más**
+(el medio entre su tamaño menor y mayor) y tenga **dónde sentarse**: el lomo de
+una de cuatro o dos patas o de una manta, o el cuello de una serpiente. Los
+peces no, y las aves del jugador van aparte (`mount.md`).
+
+- **Por dónde**: la nadadora, por el agua; la de patas y aletas, por tierra y
+  agua; las demás, por tierra. La alada, además, planea (§17.13).
+- Vale para los planetas generados y para el Códice clásico. El papel de la
+  especie (montura, compañera, fauna) ya no lo decide.
+- **Los mundos que ya existían no cambian**: mismo cuerpo, nombre, color,
+  tamaño y aire; sale en los mismos sitios y con la misma frecuencia
+  (`SpeciesDef.MountByBody` las aparta del reparto). La de patas y aletas deja
+  de esquivar el agua, y así aparece también donde solo hay mar.
+- Quedan **unas 44 por mundo** (32 de antes y 12 nuevas de media, medido en 60
+  semillas). Las nuevas son casi todas de agua, de tundra o serpientes.
+- **Clase y riendas** (`progreso_doma.md` §2): la nueva toma la clase de las de
+  su tamaño y no ocupa puesto, así ninguna que ya tenías pasa a pedir más.
+- Como toda montura, la salvaje se gana subiéndose (`doma_ganada.md`). La que
+  ya era tuya se monta desde ahora.
+
+Cómo se dice, igual en todas partes (todo sale de `SpeciesDef.Rideable`):
+
 - **Códice:** cada ficha vista dice «⇧ Se monta: tierra» (aire, agua o
   anfibia) o «✕ No se monta», con forma y texto, no solo color (R5).
   Sale apenas la viste.

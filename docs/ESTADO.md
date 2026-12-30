@@ -18,9 +18,10 @@ El dueño aprobó todo lo que quedaba pendiente. Va hecho:
 | La sombra ya no desaparece según hacia dónde miras | `lighting.md` |
 | Primera persona con cuerpo: pecho, piernas y pies al mirar abajo, y brazos que salen de los hombros | `primera_persona_v2.md` |
 | El invitado tiene su mochila, equipo y criaturas por cada mundo de un amigo. Falta verlo entre dos copias | `coop.md` §9.2 |
+| Se monta toda criatura de 1,1 o más con dónde sentarse: unas 44 por mundo. Falta verlas montadas | `criaturas.md` §19.4 |
 
 Sigue: animales, nubes como
-humo y tormenta a lo lejos, captura sin «absorber», monturas por tamaño
+humo y tormenta a lo lejos, captura sin «absorber»
 (`despues_de_migrar.md`) y una prueba chica de
 vóxeles en la placa.
 

@@ -69,7 +69,9 @@ public sealed partial class MountClass : DartEnum
 
     /// <summary>
     /// Reparte las clases entre las que se montan de [species]. Las aves
-    /// del jugador no cuentan: tienen su propia prueba.
+    /// del jugador no cuentan: tienen su propia prueba. La que se monta por su
+    /// cuerpo no ocupa puesto: va a la clase de las de su tamaño, así ninguna
+    /// de las otras pasa a pedir más riendas.
     /// </summary>
     public static DartMap<long, MountClass> Rank(DartList<SpeciesDef> species)
     {
@@ -77,7 +79,7 @@ public sealed partial class MountClass : DartEnum
         {
             foreach (var s in species)
             {
-                if (s.Rideable && s.Implemented && (s.Mount != MountKind.Air))
+                if (s.Rideable && (!s.MountByBody) && s.Implemented && (s.Mount != MountKind.Air))
                 {
                     l1_.Add(s);
                 }
@@ -95,11 +97,25 @@ public sealed partial class MountClass : DartEnum
                 l2_.Add(D.Round((m.Length * u)));
             }
         });
+        MountClass at(long i) => (i < cut[0]) ? Small : (i < cut[1]) ? Medium : (i < cut[2]) ? Large : Giant;
         return D.Build(new DartMap<long, MountClass>(), l3_ =>
         {
             for (long i = 0; i < m.Length; i++)
             {
-                l3_[m[i].Number] = (i < cut[0]) ? Small : (i < cut[1]) ? Medium : (i < cut[2]) ? Large : Giant;
+                l3_[m[i].Number] = at(i);
+            }
+            foreach (var s in species)
+            {
+                if (!s.MountByBody)
+                {
+                    continue;
+                }
+                long smaller = 0;
+                while (smaller < m.Length && _size(m[smaller]) < _size(s))
+                {
+                    smaller++;
+                }
+                l3_[s.Number] = at(System.Math.Max(0L, smaller - 1));
             }
         });
     }
@@ -107,7 +123,7 @@ public sealed partial class MountClass : DartEnum
     /// <summary>Cuánto pesa en el reparto a [distance] u del inicio (§5).</summary>
     public static double WeightAt(SpeciesDef s, double distance)
     {
-        var c = Of(s);
+        var c = s.MountByBody ? null : Of(s);
         return ((c is null) || distance >= c.NearRadius) ? 1.0 : c.NearWeight;
     }
 }

@@ -264,6 +264,9 @@ public static partial class PlanetSpecies
         long region = RegionOf(b);
         var name = Phonotactics.Of(planetSeed, region).Name(r);
         var def = new SpeciesDef(number: slot, name: name, family: _family(b), plan: plan, elements: _elements(b, r), minSize: swimSize * 0.88, maxSize: swimSize * 1.12, spineCount: spineCount, spineProfile: profile, bodyLength: (plan == BodyPlan.Serpent) ? u(1.8, 2.6) : u(0.85, 1.3), legLength: legs, legThickness: hoof ? 0.05 + 0.04 * h : 0.06 + 0.08 * h, tailCount: 1L, tailSegments: (plan == BodyPlan.Serpent) ? 4L : 3 + r.NextInt(6L), tailLength: tailLength, tailStiffness: u(0.3, 0.8), tailTip: tip, neckLength: neck, snout: hoof ? u(0.35, 0.5) : u(0.15, 0.5), ears: ears, earSize: earSize, whiskers: (style.Whiskers && (!hoof)) ? 2 + r.NextInt(2L) : 0L, finCount: swimmer ? 2 + r.NextInt(3L) : 0L, palette: palette, pattern: pattern, temperament: Temperament.Values[r.NextInt(Temperament.Values.Length)], active: chance(0.25) ? ActiveTime.Night : ActiveTime.Day, group: (mount || chance(0.4)) ? GroupStyle.Pack : GroupStyle.Solitary, groupMin: mount ? 2L : 1L, groupMax: mount ? 4L : 3L, favorite: _food(b, r), mount: (!mount) ? MountKind.None : swimmer ? MountKind.Water : MountKind.Land, habitats: (swimmer && (plan == BodyPlan.Serpent)) ? DartList<Habitat>.Unmodifiable(new Habitat[] { Habitat.Bay, Habitat.ShallowSea }) : (chance(0.35) ? DartList<Habitat>.Of(new Habitat[] { b, _neighbor(b) }) : DartList<Habitat>.Of(new Habitat[] { b })), horns: horns, mane: mane, wings: wings, foot: hoof ? FootStyle.Hoof : FootStyle.Paw, coat: coat);
+        // Manda el cuerpo (`criaturas.md` §19.4): la grande con lomo se monta
+        // aunque su papel sea otro.
+        def = MountRule.Grant(def);
         return Copy(def, mythIdea: Describe(def, niche));
     }
 
@@ -273,7 +276,7 @@ public static partial class PlanetSpecies
     /// </summary>
     public static string Describe(SpeciesDef s, Niche n)
     {
-        string role = ((string)(n.Role switch
+        string role = s.Rideable ? "se monta" : ((string)(n.Role switch
         {
             var c21_ when c21_ == NicheRole.Mount => "se monta",
             var c22_ when c22_ == NicheRole.Companion => "te acompaña",
@@ -298,7 +301,8 @@ public static partial class PlanetSpecies
     /// <summary>Una copia de [s] con lo que cambie (los legendarios, §6).</summary>
     public static SpeciesDef Copy(SpeciesDef s, long? number = default, string mythIdea = null, double? minSize = default, double? maxSize = default, CreaturePalette palette = null, Temperament temperament = null, ActiveTime active = null, GroupStyle group = null, DartList<Habitat> habitats = null, bool? wings = default, AirStyle airStyle = null, GlidePart glidePart = null)
     {
-        return new SpeciesDef(number: number ?? s.Number, name: s.Name, family: s.Family, plan: s.Plan, elements: s.Elements, mythIdea: mythIdea ?? s.MythIdea, minSize: minSize ?? s.MinSize, maxSize: maxSize ?? s.MaxSize, spineCount: s.SpineCount, spineProfile: s.SpineProfile, bodyLength: s.BodyLength, legLength: s.LegLength, legThickness: s.LegThickness, tailCount: s.TailCount, tailSegments: s.TailSegments, tailLength: s.TailLength, tailStiffness: s.TailStiffness, tailTip: s.TailTip, neckLength: s.NeckLength, snout: s.Snout, ears: s.Ears, earSize: s.EarSize, whiskers: s.Whiskers, finCount: s.FinCount, palette: palette ?? s.Palette, pattern: s.Pattern, temperament: temperament ?? s.Temperament, active: active ?? s.Active, group: group ?? s.Group, groupMin: s.GroupMin, groupMax: s.GroupMax, favorite: s.Favorite, mount: s.Mount, habitats: habitats ?? s.Habitats, horns: s.Horns, mane: s.Mane, wings: wings ?? s.Wings, airStyle: airStyle ?? s.AirStyle, glidePart: glidePart ?? s.GlidePart, foot: s.Foot, coat: s.Coat);
+        var copy = new SpeciesDef(number: number ?? s.Number, name: s.Name, family: s.Family, plan: s.Plan, elements: s.Elements, mythIdea: mythIdea ?? s.MythIdea, minSize: minSize ?? s.MinSize, maxSize: maxSize ?? s.MaxSize, spineCount: s.SpineCount, spineProfile: s.SpineProfile, bodyLength: s.BodyLength, legLength: s.LegLength, legThickness: s.LegThickness, tailCount: s.TailCount, tailSegments: s.TailSegments, tailLength: s.TailLength, tailStiffness: s.TailStiffness, tailTip: s.TailTip, neckLength: s.NeckLength, snout: s.Snout, ears: s.Ears, earSize: s.EarSize, whiskers: s.Whiskers, finCount: s.FinCount, palette: palette ?? s.Palette, pattern: s.Pattern, temperament: temperament ?? s.Temperament, active: active ?? s.Active, group: group ?? s.Group, groupMin: s.GroupMin, groupMax: s.GroupMax, favorite: s.Favorite, mount: s.Mount, habitats: habitats ?? s.Habitats, horns: s.Horns, mane: s.Mane, wings: wings ?? s.Wings, airStyle: airStyle ?? s.AirStyle, glidePart: glidePart ?? s.GlidePart, foot: s.Foot, coat: s.Coat);
+        return s.MountByBody ? copy.WithBodyMount(s.Mount) : copy;
     }
 
     /// <summary>Un bioma vecino donde también se la ve.</summary>
