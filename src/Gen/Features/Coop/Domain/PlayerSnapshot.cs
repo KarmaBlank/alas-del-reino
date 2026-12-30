@@ -36,7 +36,9 @@ public static partial class PlayerSnapshot
         o += 4L;
         data.SetFloat64(o, time);
         o += 8L;
-        data.SetUint8(o, (s.Mounted ? 1L : 0L) | (s.Mounting ? 2L : 0L));
+        // Bit 3: el ave descansa y ya no se ve (una versión vieja no lo mira).
+        bool gone = (s.Bird is not null) && (s.Status == BirdStatus.Resting) && Ride.Fade(s) < 1.0;
+        data.SetUint8(o, (s.Mounted ? 1L : 0L) | (s.Mounting ? 2L : 0L) | (gone ? 4L : 0L));
         o += 1L;
         data.SetFloat32(o, s.MountT);
         o += 4L;
@@ -80,6 +82,7 @@ public static partial class PlayerSnapshot
         long flags = data.GetUint8(o);
         o += 1L;
         into.Mounted = (flags & 1) != 0;
+        into.Status = ((flags & 4) != 0) ? BirdStatus.Resting : BirdStatus.Tame;
         into.MountT = data.GetFloat32(o);
         o += 4L;
         if ((flags & 2) == 0)

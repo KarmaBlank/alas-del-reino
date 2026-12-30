@@ -67,7 +67,7 @@ título «Códice», pestañas `UiChip` arriba entre `[Q]` y `[E]`.
   una debajo de otra. El panel desplaza en vertical (nada se corta,
   `ui.md` R6).
 - Sin criaturas: cómo conseguir la primera (comida favorita hasta 3
-  corazones y mantener H, o vencer a una hostil y absorberla). El ave
+  corazones y mantener H, o vencer a una hostil y apoyarle la mano). El ave
   no entra aquí (tiene su propio equipo, `construccion.md` §13).
 
 ## 3. Progreso (`criaturas.md` §17.4–§17.5)

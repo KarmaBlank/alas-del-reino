@@ -64,6 +64,8 @@ la oveja, la cabra, el uro y el ciervo no llegan a tocar el cuerpo).
 
 ## 2. Guardar y atrapar: «absorber»
 
+**Hecho el 2026-12-30**: `criaturas.md` §7.1.1 y §17.3. Falta verlo jugando.
+
 Pedido: «esto de absorberlos… está medio raro».
 
 Hoy: rendida, se mantiene H y se vuelve luz que entra al pecho del

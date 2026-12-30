@@ -362,7 +362,7 @@ public static class CreatureLink
                     continue;
                 }
                 self.Party.OutIndex = i;
-                self._spawnCompanion(c);
+                self._spawnCompanion(c, SummonPath.Close);
                 return self._companion is not null;
             }
             return false;
@@ -393,15 +393,9 @@ public static class CreatureLink
                 {
                     self._dismount();
                 }
-                var cur = self._companion;
-                if (cur is not null)
-                {
-                    cur.Drive = null;
-                    cur.Leaving = true;
-                }
-                self._companion = null;
+                self._sayGoodbye();
                 self.Party.OutIndex = i;
-                self._spawnCompanion(c);
+                self._spawnCompanion(c, SummonPath.Close);
                 return (self._companion is null) ? (Companion)(null) : (Companion)(c);
             }
             return null;
@@ -630,7 +624,7 @@ public static class CreatureLink
                         continue;
                     }
                     var sp = CreatureFamilyLib.SpeciesByNumber(w.Species);
-                    if ((sp is null) || self._tamed.Contains(w.Key))
+                    if ((sp is null) || self._tamed.Contains(w.Key) || self._remoteCompanions.Values.Any((CreatureControllerLive r) => (r.Genome.Seed == w.Seed) && (r.Genome.Species == sp)))
                     {
                         continue;
                     }
@@ -830,7 +824,7 @@ public static class CreatureLink
                 return new CompanionSnapshot(species: 0L, seed: 0L, mode: 0L, dx: 0.0, dy: 0.0, dz: 0.0, heading: 0.0);
             }
             var rel = c.Body.Center - me;
-            return new CompanionSnapshot(species: c.Genome.Species.Number, seed: c.Genome.Seed, mode: self._riding ? 2L : 1L, dx: D.Clamp((double)rel.X, -7.9, 7.9), dy: D.Clamp((double)rel.Y, -7.9, 7.9), dz: D.Clamp((double)rel.Z, -7.9, 7.9), heading: CreatureLink._headingOf(c.Body.Center.Normalized(), c.Body.Forward), growth: c.Genome.Growth, hatched: c.Genome.RareOdds != CreatureGenomeLib.RareChance);
+            return new CompanionSnapshot(species: c.Genome.Species.Number, seed: c.Genome.Seed, mode: self._riding ? 2L : 1L, dx: rel.X, dy: rel.Y, dz: rel.Z, heading: CreatureLink._headingOf(c.Body.Center.Normalized(), c.Body.Forward), growth: c.Genome.Growth, hatched: c.Genome.RareOdds != CreatureGenomeLib.RareChance);
         }
 
         /// <summary>La compañera del jugador [id] (en [playerPos]).</summary>
@@ -839,7 +833,12 @@ public static class CreatureLink
             var l = self._remoteCompanions[id];
             if (s.Species == 0)
             {
-                if (l is { } t34_) t34_.Leaving = true;
+                // La despidió: aquí también se va con su cuerpo (§7.1.1).
+                if (l is not null)
+                {
+                    self._remoteCompanions.Remove(id);
+                    self._part(l, playerPos);
+                }
                 return;
             }
             var sp = CreatureFamilyLib.SpeciesByNumber(s.Species);
@@ -850,13 +849,16 @@ public static class CreatureLink
             var pos = playerPos + Vector3.Create(s.Dx, s.Dy, s.Dz);
             if ((l is null) || (l.Genome.Seed != s.Seed) || (l.Genome.Species != sp) || (l.Genome.Growth != s.Growth))
             {
-                if (l is { } t35_) t35_.Leaving = true;
                 if (l is not null)
                 {
-                    if (l.Model is { } t36_) t36_.Dispose();
-                    l.Model = null;
+                    self._remoteCompanions.Remove(id);
+                    self._part(l, playerPos);
                 }
-                l = self._remoteCompanions[id] = self._makeLive($"r:{id}", CreatureGenome.Create(sp, s.Seed, growth: s.Growth, rareOdds: s.Hatched ? Growth.RareChance : CreatureGenomeLib.RareChance), pos, reduced: false);
+                // La misma que se iba, o la salvaje que acaba de aceptar: sigue con su
+                // cuerpo, sin desaparecer ni salir otra.
+                l = self._takeBack(s.Seed, sp, s.Growth) ?? self._takeWild(s, sp, pos) ?? self._makeLive($"r:{id}", CreatureGenome.Create(sp, s.Seed, growth: s.Growth, rareOdds: s.Hatched ? Growth.RareChance : CreatureGenomeLib.RareChance), pos, reduced: false);
+                l.Remote = true;
+                self._remoteCompanions[id] = l;
             }
             var n = (l.Net ??= new NetTarget());
             n.Position.SetFrom(pos);
@@ -865,6 +867,24 @@ public static class CreatureLink
             n.BrainState = BrainStateOfCreatureBrain.Follow.Index;
             n.Received = self._clock;
             l.Leaving = false;
+        }
+
+        /// <summary>La salvaje que el dueño de [s] acaba de ganarse en [pos] (null: no está).</summary>
+        public CreatureControllerLive _takeWild(CompanionSnapshot s, SpeciesDef sp, Vector3 pos)
+        {
+            foreach (var e in self._live.Entries.ToList())
+            {
+                var l = e.Value;
+                if ((l.Parting is not null) || (l.Genome.Seed != s.Seed) || (l.Genome.Species != sp) || (l.Genome.Growth != s.Growth) || l.Body.Center.DistanceTo(pos) > 12L)
+                {
+                    continue;
+                }
+                self._live.Remove(e.Key);
+                l.Leaving = false;
+                l.CalmUntil = 0.0;
+                return l;
+            }
+            return null;
         }
 
         /// <summary>El jugador [id] se fue: su compañera también.</summary>

@@ -123,7 +123,7 @@ Junto al inicio, 2–4. Una gigante a 1500 u, 11–13. El tope es 20.
 
 ## 6. Vencer es la otra puerta
 
-La que vences se absorbe sin riendas ni plato, como siempre: ya te la
+La que vences acepta tu mano sin riendas ni plato, como siempre: ya te la
 ganaste. La frena su nivel (§5).
 
 La gigante recién tuya empieza en **nivel 1**, como todas: ser grande la

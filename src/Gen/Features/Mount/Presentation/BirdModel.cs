@@ -428,6 +428,12 @@ public partial class BirdModel
         }
     }
 
+    /// <summary>
+    /// Cuánto se ve (0–1): lejísimos, al irse a descansar o al volver, termina de
+    /// achicarse o de crecer.
+    /// </summary>
+    public double Shown = 1.0;
+
     public void _place(FlightState s, bool grounded)
     {
         var up = s.Up;
@@ -439,7 +445,7 @@ public partial class BirdModel
         var pitchedUp = (up * cp) - (s.Forward * sp);
         double cb = System.Math.Cos(s.Bank);
         double sb = System.Math.Sin(s.Bank);
-        double k = Genome.Size;
+        double k = Genome.Size * System.Math.Max(0.001, Shown);
         var r = ((right * cb) - (pitchedUp * sb)) * k;
         var u = ((pitchedUp * cb) + (right * sb)) * k;
         var f = fwd * k;

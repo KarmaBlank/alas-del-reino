@@ -78,8 +78,8 @@ public static partial class ControlsLib
         })),
         ("Criaturas", DartList<(string, string)>.Unmodifiable(new (string, string)[]
         {
-            ("Mantener H", "extender la mano (domar · absorber)"),
-            ("V", "llamar o guardar a la equipada"),
+            ("Mantener H", "apoyar la mano (domar a la que confía o se rindió)"),
+            ("V", "llamar o despedir a la equipada"),
             ("Esc → Equipo", "elegir cuál llevas equipada y ponerle cosas"),
             ("X", "silbar: viene tu criatura"),
             ("E", "montarla (mirándola y a su lado) · tomar o incubar un huevo"),
@@ -96,7 +96,7 @@ public static partial class ControlsLib
             ("Mantener clic derecho", "bloquear (justo a tiempo: parry)"),
             ("Ctrl", "esquivar"),
             ("Q", "soltar la habilidad de tu criatura (cargada)"),
-            ("V", "llamar o guardar · montado: cambiar de criatura"),
+            ("V", "llamar o despedir · montado: cambiar de criatura"),
             ("Montado: clic / clic derecho", "técnica básica / segunda"),
             ("Montado: Q · Ctrl", "técnica cargada · tu criatura esquiva"),
         })),

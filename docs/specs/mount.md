@@ -563,7 +563,7 @@ afuera a la vez**. Detalle en `combate.md` §7.1, §12 y §14.
 |---|---|
 | `wild` (partida nueva) | El ave está **posada en su nido**, un alto a 120–260 u del inicio (de la semilla del planeta). No te sigue, no viene con la X, no te atrapa al caer y no se monta. Si te acercas a **< 3 u** con **3 bayas**, la E la doma («E Dar bayas»): pasa a `tame`. Sin bayas: «Tiene hambre: tráele 3 bayas». |
 | `tame` | Como siempre (§15): se queda cerca, la X la llama, la montas. |
-| `resting` | Es tuya, pero hay una compañera afuera: **despega y se va** (vuelo hacia arriba y lejos, 3 s, y se desvanece). No responde a la E ni te atrapa al caer. La **X** (o equiparla, `criaturas.md` §7.4) guarda a la compañera y la trae: vuelve a `tame` y viene como al llamarla. |
+| `resting` | Es tuya, pero hay una compañera afuera: **despega y se va** (vuelo hacia arriba y lejos, 6 s, y se funde al final). También con V (`criaturas.md` §7.1.1). No responde a la E ni te atrapa al caer. La **X** (o equiparla, `criaturas.md` §7.4) guarda a la compañera y la trae: vuelve a `tame` y viene como al llamarla. |
 
 - **Al implementar** (2026-12-07): la **X** con una compañera afuera
   sigue llamando a la compañera (§7.2 de `criaturas.md`); al ave que

@@ -108,7 +108,7 @@ public partial class CodexView : StatelessWidget
                     }));
                 }
                 l4_.Add(("J", "cerrar"));
-                l4_.Add(("V", "sacar o guardar tu criatura"));
+                l4_.Add(("V", "llamar o despedir a tu criatura"));
                 l4_.Add(("X", "llamarla"));
             })),
         })));

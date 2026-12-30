@@ -74,9 +74,9 @@ public static partial class TamingTestLib
         });
         Comprobar.Group("Vínculo de la compañera (§17.3, §17.4)", () =>
         {
-            Comprobar.Test("absorbida empieza en 2 corazones; por comida, en 3", () =>
+            Comprobar.Test("rendida tras pelear empieza en 2 corazones; por comida, en 3", () =>
             {
-                Comprobar.Expect(Hearts.Of(BondRules.Absorbed), 2L);
+                Comprobar.Expect(Hearts.Of(BondRules.Yielded), 2L);
                 Comprobar.Expect(Hearts.Of(BondRules.Start), 3L);
             });
             Comprobar.Test("comida, pelea y tiempo suben el vínculo; nunca pasa de 100", () =>

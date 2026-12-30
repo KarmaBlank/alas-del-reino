@@ -175,7 +175,6 @@ public partial class WorldPageState : State<WorldPage>
             if (!_creaturesLateSet) { _creaturesLate = D.Also(new CreatureController(_game), o6_ =>
             {
                 o6_.Carried = ((string id) => _camp.Inventory.Count(id));
-                o6_.OnMagic = _creatureMagic;
                 o6_.OnPet = _camp.HandTouch;
                 o6_.OnResearch = _researchDone;
                 o6_.OnMilestone = _researchMilestone;
@@ -689,15 +688,6 @@ public partial class WorldPageState : State<WorldPage>
                 break;
             default: throw new DartStateError("switch");
         }
-    }
-
-    /// <summary>
-    /// La magia de guardar, domar o invocar (`criaturas.md` §7.1.1), con
-    /// las partículas de la fase 3.
-    /// </summary>
-    public void _creatureMagic(Vector3 body, double radius, Vector3 hand, bool absorb, long color)
-    {
-        if (_camp.CampView is { } t26_) t26_.Particles.Magic(body, radius, hand, absorb: absorb, color: color);
     }
 
     /// <summary>Cuántas estaciones hay puestas; se recuenta solo si cambió la obra.</summary>

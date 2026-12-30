@@ -117,8 +117,8 @@ public partial class WildRide
         {
             return;
         }
-        // Una sola afuera: la que tenías se guarda.
-        _c._retireCompanion();
+        // Una sola afuera: la que tenías se despide.
+        _c._sayGoodbye();
         _c.Party.OutIndex = null;
         _c._live.Remove(l.Key);
         _pal = l;
@@ -143,7 +143,7 @@ public partial class WildRide
         }
         if (_c._companion is not null)
         {
-            _c._retireCompanion();
+            _c._sayGoodbye();
             _c.Party.OutIndex = null;
         }
         _bird = true;
@@ -470,11 +470,10 @@ public partial class WildRide
         {
             // Sin lugar en el grupo: se va al establo.
             c._dismount();
-            c._magicOf(l, absorb: true);
-            c._retireCompanion();
+            c._sayGoodbye();
         }
         c._saveNow();
-        c._say($"¡{s.Name} es tuya!", detail: (milestone is not null) ? $"¡{milestone.Value} especies vinculadas en el Códice!" : (i >= 0) ? "Ahora la llevas tú · E baja · V la guarda" : "Tu grupo está lleno: te espera en el establo");
+        c._say($"¡{s.Name} es tuya!", detail: (milestone is not null) ? $"¡{milestone.Value} especies vinculadas en el Códice!" : (i >= 0) ? "Ahora la llevas tú · E baja · V la despide" : "Tu grupo está lleno: te espera en el establo");
         c.ResearchTask(s.Number, CodexTask.Bond);
     }
 

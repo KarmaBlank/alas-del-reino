@@ -16,7 +16,7 @@ según lo que es. Sin menús y sin repetir por repetir.
 | Montura de tierra, agua o anfibia | 3 corazones y **aguantar encima** | 1 |
 | Voladora que se monta | Lo mismo, y a mitad de la prueba **despega** | 1 |
 | Ave grande del inicio | Subir a su nido en lo alto, 3 bayas y **aguantar el primer vuelo** | 1 |
-| Agresiva | Vencerla y absorberla, como siempre (`criaturas.md` §17.3) | ya está |
+| Agresiva | Vencerla y apoyarle la mano, como siempre (`criaturas.md` §17.3) | ya está |
 | Que no se monta (y las crías) | 3 corazones y H, como siempre | 2 la cambia |
 
 Orden del juego: a pie y nadando → **balsa** (`balsa_y_viento.md`) →

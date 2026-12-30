@@ -25,6 +25,7 @@ public partial class RemoteAvatar
     public FlightState _rider;
     public double _appear = 0.0;
     public bool Leaving = false;
+    public double _birdShown = 1.0;
     public readonly Vector3 _lastRider = new Vector3(default(Vector3.CtorZero));
     public readonly Vector3 _lastBird = new Vector3(default(Vector3.CtorZero));
 
@@ -82,6 +83,11 @@ public partial class RemoteAvatar
         _rider = s.Rider;
         _traveler.SetGear(GearLook.Of(p.Armor, p.Trinket));
         _traveler.Update(s.Rider, dt, riding: riding, birdSpeed: System.Math.Abs(s.Bird.Body.Speed));
+        // Despidió a su ave: se funde a lo lejos, y vuelve igual.
+        double birdStep = dt / Ride.FadeTail;
+        _birdShown = D.Clamp(_birdShown + ((s.Status == BirdStatus.Resting) ? -birdStep : birdStep), 0.0, 1.0);
+        _bird.Shown = _birdShown;
+        _bird.Root.Visible = _birdShown > 0.0;
         _bird.Update(s.Bird, dt);
         _lastRider.SetFrom(s.Rider.Position);
         _lastBird.SetFrom(s.Bird.Body.Position);

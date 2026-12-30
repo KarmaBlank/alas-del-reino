@@ -100,9 +100,16 @@ public partial class CreatureControllerLive
     public double PetUntil = 0.0;
     /// <summary>
     /// Ventana de calma tras pelear (`criaturas.md` §6): hasta este reloj.
-    /// Mientras dura está rendida y se puede absorber (§17.3).
+    /// Mientras dura está rendida y acepta tu mano (§17.3).
     /// </summary>
     public double CalmUntil = 0.0;
+    /// <summary>Se está yendo con su cuerpo (§7.1.1). Null: no.</summary>
+    public Parting Parting;
+    /// <summary>La llamaste: viene hasta aquí antes de seguirte, y hasta qué reloj.</summary>
+    public Vector3 ArriveAt;
+    public double ArriveUntil = 0.0;
+    /// <summary>Es la compañera de otro jugador.</summary>
+    public bool Remote = false;
     /// <summary>Cuánto se ve su marca de «te puede atacar» (0..1, §5.2.3).</summary>
     public double Hostile = 0.0;
     /// <summary>
@@ -301,7 +308,6 @@ public partial class CreatureController
         set { _probeLate = value; _probeLateSet = true; }
     }
     /// <summary>El efecto de magia (`criaturas.md` §7.1.1), si el juego lo dibuja.</summary>
-    public System.Action<Vector3, double, Vector3, bool, long> OnMagic;
     /// <summary>El golpe montado en curso (`combate.md` §9.1).</summary>
     public global::Worldloom.Features.Creatures.Domain.MountStrike _strike;
     public double _pickupUntil = -1.0;
@@ -709,9 +715,9 @@ public partial class CreatureController
         var c = Equipped;
         if (c is not null)
         {
-            return new EquippedCreature(c.Name, c.Species.Palette.Base, _riding ? "cambiar" : pal ? "guardar" : "llamar");
+            return new EquippedCreature(c.Name, c.Species.Palette.Base, _riding ? "cambiar" : pal ? "despedir" : "llamar");
         }
-        return _birdWild ? null : new EquippedCreature(Game.BirdTitle, _birdColor(), Game.BirdBusy ? null : Game.BirdOut ? "guardar" : "llamar");
+        return _birdWild ? null : new EquippedCreature(Game.BirdTitle, _birdColor(), Game.BirdBusy ? null : Game.BirdOut ? "despedir" : "llamar");
     }
 
     /// <summary>El ave todavía no es tuya (`mount.md` §16).</summary>
@@ -753,22 +759,17 @@ public partial class CreatureController
         var c = _companion;
         if ((c is not null) && (!c.Leaving))
         {
-            _magicOf(c, absorb: true);
-            c.Leaving = true;
+            _sayGoodbye();
             Party.OutIndex = null;
             _saveNow();
             return;
         }
         if (Game.BirdOut)
         {
-            var bird = Game.LocalState.Bird;
-            var at = bird.Body.Position.Clone();
-            if (Game.StoreBird())
-            {
-                _magic(at, 0.6 * bird.Genome.Size, absorb: true, color: _birdColor());
-                Party.BirdLast = true;
-                _saveNow();
-            }
+            // Se va volando y se pierde a lo lejos.
+            Game.RestBird();
+            Party.BirdLast = true;
+            _saveNow();
             return;
         }
         _summonLast();
@@ -833,61 +834,170 @@ public partial class CreatureController
 
     public void _summonBird()
     {
-        var bird = Game.LocalState.Bird;
-        var need = SummonNeed.Bird(bird.Genome.Size);
-        var here = _medium();
-        var r = Game.LocalState.Rider;
-        if (here == SummonMedium.Air)
-        {
-            if (Game.SummonBird(r.Position, r.Forward, air: true))
-            {
-                _magic(r.Position, 0.6 * bird.Genome.Size, absorb: false, color: _birdColor());
-                Party.BirdLast = true;
-                _saveNow();
-            }
-            return;
-        }
-        var place = _summonPlace(need, "tu ave");
-        if (place is null)
+        // En el aire viene a atraparte; si no, tiene que caber donde se posa.
+        if ((_medium() != SummonMedium.Air) && (_summonPlace(SummonNeed.Bird(Game.LocalState.Bird.Genome.Size), "tu ave") is null))
         {
             return;
         }
-        if (!Game.SummonBird(place.Point, place.Forward))
-        {
-            return;
-        }
-        _magic(Game.LocalState.Bird.Body.Position, 0.6 * bird.Genome.Size, absorb: false, color: _birdColor());
+        Game.CallBird();
         Party.BirdLast = true;
         _saveNow();
     }
 
-    /// <summary>
-    /// Sale [c] en [place]: delante, apoyada en el suelo (o a media agua),
-    /// con el fundido de luz y la magia al revés.
-    /// </summary>
+    /// <summary>Llamas a [c]: viene hasta [place], delante de ti (§7.1.1).</summary>
     public void _summonCompanion(Companion c, SummonPlace place, SummonNeed need)
     {
-        _retireCompanion();
+        _sayGoodbye();
         var up = place.Point.Normalized();
-        Vector3 pos = (place.Medium == SummonMedium.Water) ? place.Point - (up * (0.5 * need.Height)) : place.Point.Clone();
-        var l = _makeLive("compañera", c.Genome, pos, reduced: false);
-        l.Brain.State = BrainStateOfCreatureBrain.Follow;
-        l.Body.LookTarget = Game.LocalState.Rider.Position.Clone();
-        _companion = l;
-        _magicOf(l, absorb: false);
+        _arrive(c, (place.Medium == SummonMedium.Water) ? place.Point - (up * (0.5 * need.Height)) : place.Point.Clone(), SummonPath.Far);
         _saveNow();
     }
 
-    public void _magic(Vector3 at, double radius, bool absorb, long color)
+    /// <summary>
+    /// Trae a [c] hasta [to] con su cuerpo (§7.1.1): si todavía se está yendo, da la
+    /// vuelta; si no, entra desde donde no la ves, a la distancia de [ring]. Sin
+    /// camino libre, aparece en su lugar con fundido.
+    /// </summary>
+    public void _arrive(Companion c, Vector3 to, double[] ring)
     {
-        var r = Game.LocalState.Rider;
-        var hand = r.Position + (r.Position.Normalized() * 0.12);
-        if (OnMagic is { } t22_) t22_(at, radius, hand, absorb, color);
+        var l = _takeBack(c.Genome.Seed, c.Species, c.Genome.Growth);
+        if (l is null)
+        {
+            bool flies = CompanionFlight.Flies(c.Species);
+            var from = SummonPath.From(to, Game.LocalState.Rider.Position, Game.CameraHeading, ring, _openFor(c.Genome, to, flies));
+            if (from is null)
+            {
+                l = _makeLive("compañera", c.Genome, to, reduced: false);
+                l.Body.LookTarget = Game.LocalState.Rider.Position.Clone();
+            }
+            else
+            {
+                var ground = _world.GroundPoint(from);
+                var up = ground.Normalized();
+                var g = _world.LocalGround(ground);
+                Vector3 pos = flies ? ground + (up * 4.0) : c.Species.Aquatic ? ground + (up * System.Math.Min(g.WaterHeight * 0.5, System.Math.Max(0.0, to.Length - ground.Length))) : ground;
+                l = _makeLive("compañera", c.Genome, pos, reduced: false, heading: Parting.Flat(to - pos, up));
+                l.Body.Airborne = flies;
+            }
+        }
+        l.ArriveAt = to.Clone();
+        l.ArriveUntil = _clock + SummonPath.MaxTime;
+        l.Brain.State = BrainStateOfCreatureBrain.Follow;
+        _companion = l;
     }
 
-    public void _magicOf(CreatureControllerLive l, bool absorb)
+    /// <summary>
+    /// La que se estaba yendo (la misma: [seed], especie y tamaño), otra vez con vida
+    /// normal. Null: ya no se ve.
+    /// </summary>
+    public CreatureControllerLive _takeBack(long seed, SpeciesDef species, double growth)
     {
-        _magic(l.Body.Center, 0.5 * System.Math.Max(l.Genome.SpineLength, l.Genome.Size), absorb: absorb, color: l.Genome.Species.Palette.Glow ?? l.Genome.Species.Palette.Base);
+        foreach (var e in _live.Entries.ToList())
+        {
+            var l = e.Value;
+            if ((l.Parting is null) || (l.Genome.Seed != seed) || (l.Genome.Species != species) || (l.Genome.Growth != growth))
+            {
+                continue;
+            }
+            _live.Remove(e.Key);
+            l.Parting = null;
+            l.Leaving = false;
+            return l;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Por dónde puede ir [g] cerca de [at] (§7.1.1): agua o suelo según su cuerpo, sin
+    /// barrancos ni nada sólido.
+    /// </summary>
+    public System.Func<Vector3, bool> _openFor(CreatureGenome g, Vector3 at, bool flies)
+    {
+        var world = _world;
+        double r = at.Length;
+        double wet = System.Math.Max(0.3, world.LocalGround(at).WaterHeight);
+        // Si ya flota (o es de los dos medios), el agua no la detiene.
+        bool both = g.Species.Mount == MountKind.Amphibious || wet > 1.0;
+        double half = 0.25 * g.Size;
+        return (Vector3 p) =>
+        {
+            var ground = world.GroundPoint(p);
+            double water = world.LocalGround(ground).WaterHeight;
+            var up = ground.Normalized();
+            if (flies)
+            {
+                return !_probe.Blocked(ground + (up * 4.0), half);
+            }
+            if (g.Species.Aquatic)
+            {
+                return water > 0.6 * g.Size;
+            }
+            if (!both && water > wet)
+            {
+                return false;
+            }
+            return System.Math.Abs(ground.Length + (both ? water : 0.0) - r) < 1.0 + 0.6 * (g.Size + p.DistanceTo(at)) && !_probe.Blocked(ground + (up * (half + 0.3)), half);
+        };
+    }
+
+    /// <summary>
+    /// La compañera de ahora se despide (§7.1.1): se va caminando, nadando o volando y
+    /// se funde con la distancia.
+    /// </summary>
+    public void _sayGoodbye()
+    {
+        var cur = _companion;
+        _companion = null;
+        if (cur is not null)
+        {
+            _part(cur, Game.LocalState.Rider.Position);
+        }
+    }
+
+    /// <summary>[l] se va, lejos de [from]. Queda entre las vivas hasta fundirse.</summary>
+    public void _part(CreatureControllerLive l, Vector3 from)
+    {
+        var b = l.Body;
+        l.Net = null;
+        l.Drive = null;
+        l.ArriveAt = null;
+        l.Leaving = true;
+        l.Unstuck.Reset();
+        b.Ridden = false;
+        b.Gliding = false;
+        b.FlapDrive = -1.0;
+        b.FaceTarget = null;
+        b.LookTarget = null;
+        b.AccelScale = 1.0;
+        b.Gesture = BodyGesture.Stand;
+        l.Parting = new Parting(Parting.WayOf(l.Genome.Species, b.Swimming), from, b.Center, l.Genome.Size);
+        _live[$"se-va-{_partings++}"] = l;
+    }
+
+    public long _partings = 0;
+
+    /// <summary>Un paso de la despedida, en cada cuadro.</summary>
+    public void _partTick(CreatureControllerLive l, double dt)
+    {
+        var p = l.Parting;
+        var b = l.Body;
+        l.BrainAcc = 0.0;
+        bool flies = p.Way == PartingWay.Fly;
+        p.Step(dt, b.Center, _openFor(l.Genome, b.Center, flies));
+        double speed = Parting.Speed(p.Way, l.Genome.Size, l.Brain.WalkSpeed, l.Brain.RunSpeed);
+        if (p.Heading is null)
+        {
+            b.DesiredVelocity.SetZero();
+            return;
+        }
+        b.DesiredVelocity.SetFrom(p.Heading * speed);
+        if (flies)
+        {
+            var up = b.Center.Normalized();
+            b.Airborne = true;
+            double alt = b.Center.Length - Game.FlightWorld.SurfaceRadius(up);
+            b.DesiredVelocity.AddScaled(up, speed * D.Clamp((Parting.FlyHeight - alt) / 6.0, -0.3, 0.7));
+        }
     }
 
     /// <summary>
@@ -1222,7 +1332,7 @@ public partial class CreatureController
     public void _mountInstead(long i)
     {
         var c = Party.Party[i];
-        _retireCompanion();
+        _sayGoodbye();
         Party.OutIndex = i;
         Party._last = i;
         Party.BirdLast = false;
@@ -1237,8 +1347,8 @@ public partial class CreatureController
     }
 
     /// <summary>
-    /// La compañera de ahora se va desvaneciendo (nada se quita de golpe)
-    /// mientras otra ocupa su lugar: pasa a la lista de las que se van.
+    /// La compañera de ahora se funde donde está mientras ella misma, rehecha
+    /// (creció o cambió de pelaje), ocupa su lugar.
     /// </summary>
     public void _retireCompanion()
     {
@@ -1458,7 +1568,7 @@ public partial class CreatureController
     {
         foreach (var l in _live.Values)
         {
-            if (l.Leaving)
+            if (l.Leaving && (l.Parting is null))
             {
                 continue;
             }
@@ -1725,7 +1835,7 @@ public partial class CreatureController
             c.Priority = priority;
             c.Cost = (l.Model is { } t49_ ? ((long?)t49_.DrawCost) : default(long?)) ?? ((l.Genome.Palette.Glow is not null) ? 2L : 1L);
             c.ShownNow = (l.Model is not null) && l.Fade > 0L;
-            if (l.Leaving)
+            if (l.Leaving && (l.Parting is null))
             {
                 // Se está yendo: cuenta si todavía se ve, pero no vuelve.
                 c.Priority = false;
@@ -1802,7 +1912,7 @@ public partial class CreatureController
         {
             var sp = TestKit.CompanionSpecies();
             Codex.MarkBonded(sp.Number);
-            Party.Add(new Companion(genome: CreatureGenome.Create(sp, TestKit.CompanionSeed), name: sp.Name, bond: BondRules.Absorbed));
+            Party.Add(new Companion(genome: CreatureGenome.Create(sp, TestKit.CompanionSeed), name: sp.Name, bond: BondRules.Yielded));
         }
         var e = _store.LoadEggs(seed);
         try
@@ -2092,8 +2202,9 @@ public partial class CreatureController
         l.Body.Solids = (hz >= 30L && (!l.Unstuck.Hopping)) ? (System.Func<Vector3, double, Vector3>)(_solidPush) : (System.Func<Vector3, double, Vector3>)(null);
         // Fundido de aparición, salida y presupuesto (§4.8): nada aparece ni
         // se va de golpe.
-        double target = (l.Leaving || (l.Model is null) || (!l.Lod.Draw)) ? 0.0 : 1.0;
-        l.Fade = D.Clamp((double)(l.Fade + (((target > l.Fade) ? dt : -dt) / FadeTime)), 0.0, 1.0);
+        // La que se despide se funde con la distancia (§7.1.1).
+        double target = ((l.Leaving && (l.Parting is null)) || (l.Model is null) || (!l.Lod.Draw)) ? 0.0 : l.Parting?.Shown ?? 1.0;
+        l.Fade = (target > l.Fade) ? System.Math.Min(target, l.Fade + (dt / FadeTime)) : System.Math.Max(target, l.Fade - (dt / FadeTime));
         // El suelo lo refresca el cuerpo al dar el paso (§4.7.1); congelada
         // (sin pasos), cada 2 s. Pies y estela, a 10 Hz.
         l.GroundAcc += dt;
@@ -2123,6 +2234,10 @@ public partial class CreatureController
             o55_.Gesture = BodyGesture.Stand;
             o55_.DesiredVelocity.SetFrom(l.Body.Forward * l.Walk);
         }
+        else if (l.Parting is not null)
+        {
+            _partTick(l, dt);
+        }
         else if (l.Drive is not null)
         {
             this._applyDrive(l);
@@ -2139,7 +2254,7 @@ public partial class CreatureController
         {
             this._applyNet(l, me);
             // La confianza es tuya: la llevas aquí aunque la mueva el anfitrión.
-            if ((!DartString.StartsWith(l.Key, "r:")) && l.BrainAcc >= (1L / brainHz))
+            if ((!l.Remote) && l.BrainAcc >= (1L / brainHz))
             {
                 double bdt = l.BrainAcc;
                 l.BrainAcc = 0.0;
@@ -2499,7 +2614,7 @@ public partial class CreatureController
     public void DevTame(SpeciesDef s)
     {
         Codex.MarkBonded(s.Number);
-        Party.Add(new Companion(genome: CreatureGenome.Create(s, 80000 + _devSpawns++), name: s.Name, bond: BondRules.Absorbed));
+        Party.Add(new Companion(genome: CreatureGenome.Create(s, 80000 + _devSpawns++), name: s.Name, bond: BondRules.Yielded));
         _pendingOut = Party.Party.Length - 1;
         _saveNow();
         _say($"{s.Name} es tu criatura");
@@ -2595,6 +2710,12 @@ public partial class CreatureController
         o68_.OutIndex = null;
         o68_.BirdLast = false;
         ToggleCompanion();
+        // Las fotos la quieren ya en su lugar, no viniendo.
+        if (_companion?.ArriveAt is { } at)
+        {
+            _companion.Body.Teleport(at);
+            _companion.ArriveAt = null;
+        }
     }
 
     /// <summary>Solo `--foto-doma`: el cuerpo de la montura de ahora.</summary>
@@ -2674,7 +2795,7 @@ public partial class CreatureController
         return TrustRules.BodyGap(l.Body.Spine.Pos, l.Body.Spine.Radii, me);
     }
 
-    /// <summary>Rendida tras perder la pelea: se puede absorber (§17.3).</summary>
+    /// <summary>Rendida tras perder la pelea: acepta tu mano (§17.3).</summary>
     public bool _subdued(CreatureControllerLive l)
     {
         return _clock < l.CalmUntil;
@@ -2740,17 +2861,44 @@ public partial class CreatureController
         _bondHeld = false;
         var s = best.Genome.Species;
         long? milestone = Codex.MarkBonded(s.Number);
-        // Absorbida tras pelear: 2 corazones; por comida, lo que tenía.
-        bool absorbed = _subdued(best) && (!best.Trust.Ready);
-        Party.Add(new Companion(genome: best.Genome, name: s.Name, bond: absorbed ? BondRules.Absorbed : System.Math.Max(BondRules.Start, best.Trust.Value)));
+        // Rendida tras pelear: 2 corazones; por comida, lo que tenía.
+        bool yielded = _subdued(best) && (!best.Trust.Ready);
+        var mineNow = new Companion(genome: best.Genome, name: s.Name, bond: yielded ? BondRules.Yielded : System.Math.Max(BondRules.Start, best.Trust.Value));
+        Party.Add(mineNow);
         _tamed.Add(best.Key);
         this._tellTame(best, TameMode.Mine);
-        // Se la absorbe con magia hacia tu pecho (§7.1.1).
-        _magicOf(best, absorb: true);
-        best.Leaving = true;
+        bool stays = _accept(best, Party.Party.IndexOf(mineNow));
         _saveNow();
-        _say(absorbed ? $"Absorbiste a {s.Name}" : $"{s.Name} es tu criatura", detail: (milestone is not null) ? $"¡{milestone.Value} especies vinculadas en el Códice!" : $"V la saca o la guarda · X la llama · {_rideNote(best)}");
+        _say($"{s.Name} es tu criatura", detail: (milestone is not null) ? $"¡{milestone.Value} especies vinculadas en el Códice!" : stays ? $"V la despide o la llama · {_rideNote(best)}" : (Party.Party.IndexOf(mineNow) < 0) ? "Tu grupo está lleno: te espera en el establo" : $"V la llama · {_rideNote(best)}");
         ResearchTask(s.Number, CodexTask.Bond);
+    }
+
+    /// <summary>
+    /// [l] acepta (§17.3): se levanta y se queda a tu lado con su mismo cuerpo, y la que
+    /// tenías afuera se despide. Si ahora no puede quedarse (no hay lugar en el grupo, vas
+    /// montado o la tuya está peleando), se va caminando. [i]: su puesto en el grupo.
+    /// </summary>
+    public bool _accept(CreatureControllerLive l, long i)
+    {
+        _live.RemoveWhere((string _1, CreatureControllerLive o) => D.Identical(o, l));
+        l.Net = null;
+        l.CalmUntil = 0.0;
+        l.Brain.Trail = null;
+        bool stays = i >= 0 && (!_riding) && (!Game.BirdBusy) && (!WildRide.On) && (_companion?.Drive is null);
+        if (!stays)
+        {
+            _part(l, Game.LocalState.Rider.Position);
+            return false;
+        }
+        _sayGoodbye();
+        Party.OutIndex = i;
+        Party._last = i;
+        Party.BirdLast = false;
+        l.Body.Gesture = BodyGesture.Stand;
+        l.Body.SurfaceSwim = true;
+        l.Brain.State = BrainStateOfCreatureBrain.Follow;
+        _companion = l;
+        return true;
     }
 
     /// <summary>Si se monta la recién domada (§19.4).</summary>
@@ -3118,7 +3266,11 @@ public partial class CreatureController
         }
     }
 
-    public void _spawnCompanion(Companion c)
+    /// <summary>
+    /// Sale [c] cerca de ti. [ring]: desde qué distancia viene (`SummonPath`); sin él, sale
+    /// a tu lado con fundido (al cargar la partida).
+    /// </summary>
+    public void _spawnCompanion(Companion c, double[] ring = null)
     {
         var me = Game.LocalState.Rider.Position;
         var spot = _groundNear(me, 2.0);
@@ -3131,6 +3283,11 @@ public partial class CreatureController
             return;
         }
         Vector3 pos = c.Species.Aquatic ? spot + (g.Normal * (g.WaterHeight * 0.5)) : spot;
+        if (ring is not null)
+        {
+            _arrive(c, pos, ring);
+            return;
+        }
         _companion = _makeLive("compañera", c.Genome, pos, reduced: false);
         _companion.Brain.State = BrainStateOfCreatureBrain.Follow;
     }
@@ -3149,8 +3306,7 @@ public partial class CreatureController
         // Te fuiste por donde no puede seguirte (§7.3.9): vuelve a descansar.
         if ((!l.Leaving) && _pickupUntil < 0L && CompanionReach.Rests(l.Genome.Species, overWater: Game.FlightWorld.IsWater(up), dist: b.Center.DistanceTo(me)))
         {
-            _magicOf(l, absorb: true);
-            l.Leaving = true;
+            _sayGoodbye();
             Party.OutIndex = null;
             _saveNow();
             return;
@@ -3173,8 +3329,14 @@ public partial class CreatureController
             side.Normalize();
             goal = me + (side * MountPickup.Gap(l.Genome.Size));
         }
+        else if ((l.ArriveAt is not null) && _clock < l.ArriveUntil && b.Center.DistanceTo(l.ArriveAt) > 1.0 + 0.5 * l.Genome.Size && me.DistanceTo(l.ArriveAt) < 8L)
+        {
+            // La llamaste: primero llega a su lugar, delante de ti (§7.1.1).
+            goal = l.ArriveAt.Clone();
+        }
         else
         {
+            l.ArriveAt = null;
             var (_, gap) = MountPickup.NearestLink(b.Spine.Pos, b.Spine.Radii, me);
             goal = FollowPost.Goal(me: me, up: up, velocity: a.Velocity, center: b.Center, gap: gap, dist: FollowPost.Distance(l.Genome.Size, 0.5 * b.Spine.RestLength)) ?? b.Center.Clone();
         }
