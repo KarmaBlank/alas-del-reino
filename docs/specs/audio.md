@@ -758,10 +758,10 @@ y el corcho una vez por cambio.
 
 ## 12. Música que se compone sola (2026-12-30)
 
-Estado: **pedido por el dueño** (2026-12-30: tonalidades a lo Kevin Penkin sin
+Estado: **Aprobado** por el dueño tras oír la muestra (2026-12-30: «10 de 10»). Pedido: (2026-12-30: tonalidades a lo Kevin Penkin sin
 copiarle, «algún tipo de algoritmo matemático que simule esa música ambiental. Y
 que no sea la misma, pues que vaya cambiando de poquito. De repente no hay
-música, como en el Minecraft»). **Falta que la escuche.** Código:
+música, como en el Minecraft»). Explicación sencilla: `docs/musica.md`. Código:
 `src/Features/Audio/Domain/Soundscape.cs`.
 
 ### 12.1 Qué se busca
