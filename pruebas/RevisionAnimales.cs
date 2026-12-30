@@ -23,46 +23,112 @@ public static class RevisionAnimales
         public Vector3 At(Vector3 p) { var d = p.Normalized(); d.Scale(FloorRadius(d)); return d; }
     }
 
-    static AnimalDef[] Todos => [Animals.Rabbit, Animals.Deer, Animals.Boar, Animals.Pheasant, Animals.Aurochs, Animals.Fox, Animals.Hen, Animals.Sheep, Animals.Goat, Animals.Pig];
+    public static AnimalDef[] Todos => [Animals.Rabbit, Animals.Deer, Animals.Boar, Animals.Pheasant, Animals.Aurochs, Animals.Fox, Animals.Hen, Animals.Sheep, Animals.Goat, Animals.Pig];
 
     public static int Run()
     {
         System.Console.OutputEncoding = System.Text.Encoding.UTF8;
-        System.Console.WriteLine("DIBUJO SIMPLE (lejos): por paso, cuánto se corre en el suelo el pie bajo / la zancada");
-        foreach (var d in Todos) System.Console.WriteLine($"  {d.Name,-17} caminando {Simple(d, d.WalkSpeed)}   huyendo {Simple(d, d.FleeSpeed)}");
+        if (System.Environment.GetEnvironmentVariable("TRAZA") is { } w) { Traza(Todos.First(d => d.Name.StartsWith(w))); return 0; }
+        if (System.Environment.GetEnvironmentVariable("COSTO") is not null) { Costo(); return 0; }
+        System.Console.WriteLine("DIBUJO SIMPLE (lejos): cuánto resbala el pie mientras toca el suelo / la zancada");
+        foreach (var d in Todos.Append(Animals.Crab))
+        {
+            string Row(double v) { var r = Simple(d, v); return $"resbala {100 * r.Slip,4:0.0} %, apoya {100 * r.Down,3:0} % del ciclo, pata hasta {r.Long:0.00}×, se hunde {100 * r.Under:0.0} %, {v / new AnimalAgent(id: 1L, def: d, home: Up * R, size: 1.0, seed: 1L).StrideAt(v):0.0} ciclos/s"; }
+            System.Console.WriteLine($"  {d.Name,-17} caminando {Row(d.WalkSpeed)} | huyendo {Row(d.FleeSpeed)}");
+        }
         System.Console.WriteLine("CUERPO FÍSICO (cerca)");
         foreach (var d in Todos)
         {
             System.Console.WriteLine($"  {d.Name,-17} camina: {Anda(d, d.WalkSpeed, 0)} | huye: {Anda(d, d.FleeSpeed, 0)}");
-            System.Console.WriteLine($"  {"",-17} parado 30 s, giro del cuerpo: llano {Parado(d, 0):0}°, ladera 14° {Parado(d, 0.25):0}°, 27° {Parado(d, 0.5):0}°");
+            var e = Arranca(d, 0); var l = Arranca(d, 0.3);
+            System.Console.WriteLine($"  {"",-17} arranque de golpe: llano hasta {e.Most:0.00}× ({100 * e.Over:0.0} % pasa de 1×), ladera 17° {l.Most:0.00}× ({100 * l.Over:0.0} %), {e.Early:0.0} pasos por pata en 0,5 s");
+            foreach (var g in new[] { BodyGesture.Eat, BodyGesture.Stand })
+                System.Console.WriteLine($"  {"",-17} {(g == BodyGesture.Eat ? "comiendo" : "de pie")} 20 s, giro del cuerpo: llano {Parado(d, 0, g):0.0}°, ladera 14° {Parado(d, 0.25, g):0.0}°, 27° {Parado(d, 0.5, g):0.0}°");
         }
-        Detalle();
         System.Console.WriteLine("CEREBRO de caza y granja, 10 min sin nadie cerca");
         foreach (var d in Todos) System.Console.WriteLine($"  {d.Name,-17} {Vida(d)}");
         System.Console.WriteLine($"CRIATURA paciendo: {Comer()}");
         return 0;
     }
 
-    /// <summary>Adelante (+) o atrás del mundo lo que corre el pie mientras está abajo.</summary>
-    static string Simple(AnimalDef def, double v)
+    /// <summary>
+    /// Todas las patas a lo largo de un ciclo, con la base inclinada como se
+    /// dibuja: lo que se corre el pie en el mundo mientras está en el suelo.
+    /// </summary>
+    public static (double Slip, double Down, double Long, double Under) Simple(AnimalDef def, double v)
     {
         var a = new AnimalAgent(id: 1L, def: def, home: Up * R, size: 1.0, seed: 1L);
         var parts = AnimalRig.Parts[def.Kind]; var pose = new DartList<PartPose>();
         for (var i = 0; i < parts.Length; i++) pose.Add(new PartPose());
-        var leg = Enumerable.Range(0, (int)parts.Length).First(i => parts[i].Role == PartRole.Leg);
-        double stride = a.StrideAt(v), slip = 0, last = double.NaN, high = double.NegativeInfinity, low = double.PositiveInfinity; const int n = 720;
-        var foot = new (double Y, double Z)[n + 1];
-        for (var i = 0; i <= n; i++)
+        double stride = a.StrideAt(v), slip = 0, down = 0, longest = 0, under = 0, len = def.Length; const int n = 1440; var legs = 0;
+        for (var leg = 0; leg < parts.Length; leg++)
         {
-            AnimalRig.Pose(def, len: def.Length, speed: v, gait: (double)i / n, headDown: 0.0, alertness: 0.0, t: 0.0, @out: pose);
-            var p = pose[leg]; // la punta de abajo del elipsoide
-            foot[i] = (p.Y - System.Math.Cos(p.Pitch) * p.Sy, p.Z - System.Math.Sin(p.Pitch) * p.Sy + stride * i / n);
-            low = System.Math.Min(low, foot[i].Y); high = System.Math.Max(high, foot[i].Y);
+            var d = parts[leg]; var side = d.Role == PartRole.LegSide; if (d.Role != PartRole.Leg && !side) continue;
+            legs++;
+            (double Y, double Along) Foot(double speed, double gait)
+            {
+                AnimalRig.Pose(def, len: len, speed: speed, gait: gait, headDown: 0.0, alertness: 0.0, t: 0.0, @out: pose);
+                var p = pose[leg]; if (side) { var s = d.Px >= 0 ? 1 : -1; return (p.Y + s * System.Math.Sin(p.Roll) * p.Sx, -(p.X + s * System.Math.Cos(p.Roll) * p.Sx)); }
+                double y = p.Y - System.Math.Cos(p.Pitch) * p.Sy, z = p.Z - System.Math.Sin(p.Pitch) * p.Sy; var k = AnimalRig.BodyTilt(def, speed: speed, gait: gait, turnRate: 0.0).Pitch;
+                longest = System.Math.Max(longest, p.Sy / (d.Ry * len));
+                return (y * System.Math.Cos(k) - z * System.Math.Sin(k), y * System.Math.Sin(k) + z * System.Math.Cos(k));
+            }
+            var ground = Foot(0, 0).Y; var tall = (side ? 0.35 : d.Ry - d.Oy) * len; (double Y, double Along)? before = null;
+            for (var i = 0; i <= n; i++)
+            {
+                var f = Foot(v, (double)i / n); f.Along += stride * i / n; under = System.Math.Max(under, (ground - f.Y) / tall);
+                if (f.Y > ground + 0.02 * tall) { before = null; continue; }
+                if (before is { } b) { slip += System.Math.Abs(f.Along - b.Along); down += 1.0 / n; }
+                before = f;
+            }
         }
-        // Abajo: la mitad del ciclo con el pie más cerca del suelo.
-        var cut = foot.Select(f => f.Y).OrderBy(y => y).ElementAt(n / 2);
-        for (var i = 1; i <= n; i++) if (foot[i].Y <= cut && foot[i - 1].Y <= cut) slip += foot[i].Z - foot[i - 1].Z;
-        return $"{100 * slip / stride,4:0} %";
+        return (slip / stride / legs, down / legs, longest, under);
+    }
+
+    /// <summary>De quieto a toda carrera en un paso: lo más que se aleja el pie de la cadera, en largos de pata.</summary>
+    public static (double Most, double Over, double Early) Arranca(AnimalDef def, double slope)
+    {
+        double most = 0, over = 0, all = 0, early = 0;
+        foreach (var hz in new[] { 60, 30 })
+        {
+            var g = new Ladera(slope); var at = g.At(Up * R); var h = Vector3.Create(0.0, 0.0, 1.0); var body = Cuerpo(def, g, at, h);
+            var input = new FaunaInput(1L, def.Kind); input.Position.SetFrom(at); input.Heading.SetFrom(h);
+            for (var i = 0; i < hz; i++) { FaunaBridge.Drive(input, body, dt: 1.0 / hz); body.Step(1.0 / hz); }
+            input.Speed = def.FleeSpeed; var first = body.Feet.Sum(f => f.Touchdowns);
+            for (var i = 0; i < 10 * hz; i++)
+            {
+                input.Position.AddScaled(h, def.FleeSpeed / hz); input.Position.SetFrom(g.At(input.Position)); FaunaBridge.Drive(input, body, dt: 1.0 / hz); body.Step(1.0 / hz);
+                if (hz == 60 && i == 30) early = (double)(body.Feet.Sum(f => f.Touchdowns) - first) / body.Feet.Length;
+                for (var k = 0; k < body.Feet.Length; k++)
+                {
+                    var f = body.Forward; var r = body._hip(k, body.Ground.Normal, f, new Vector3(default(Vector3.CtorZero))).DistanceTo(body.Feet[k].Position) / body.Genome.LegLength;
+                    most = System.Math.Max(most, r); all++; if (r > 1.0) over++;
+                }
+            }
+        }
+        return (most, over / all, early);
+    }
+
+    /// <summary>`COSTO=1`: µs por paso del cuerpo, del dibujo simple y del cerebro, promedio de las diez (lo mejor de siete vueltas).</summary>
+    static void Costo()
+    {
+        static double Best(System.Action run, int n) { var best = 1e9; for (var k = 0; k < 7; k++) { var w = System.Diagnostics.Stopwatch.StartNew(); run(); best = System.Math.Min(best, w.Elapsed.TotalMicroseconds / n); } return best; }
+        double walk = 0, eat = 0, flee = 0, pose = 0, brain = 0;
+        foreach (var d in Todos)
+        {
+            double Body(double v, BodyGesture gesture)
+            {
+                var g = new Ladera(0.1); var at = g.At(Up * R); var h = Vector3.Create(0.0, 0.0, 1.0); var body = Cuerpo(d, g, at, h); var input = new FaunaInput(1L, d.Kind) { Speed = v, Gesture = gesture };
+                input.Position.SetFrom(at); input.Heading.SetFrom(h);
+                return Best(() => { for (var i = 0; i < 2000; i++) { input.Position.AddScaled(h, v / 60); input.Position.SetFrom(g.At(input.Position)); FaunaBridge.Drive(input, body, dt: 1.0 / 60); body.Step(1.0 / 60); } }, 2000);
+            }
+            walk += Body(d.WalkSpeed, BodyGesture.Stand); flee += Body(d.FleeSpeed, BodyGesture.Stand); eat += Body(0, BodyGesture.Eat);
+            var parts = new DartList<PartPose>(); for (var i = 0; i < AnimalRig.Count(d.Kind); i++) parts.Add(new PartPose());
+            pose += Best(() => { for (var i = 0; i < 40000; i++) AnimalRig.Pose(d, len: d.Length, speed: d.WalkSpeed, gait: i * 0.013, headDown: 0.0, alertness: 0.0, t: i * 0.016, @out: parts); }, 40000);
+            var a = new AnimalAgent(id: 2L, def: d, home: Up * R, size: 1.0, seed: 7L); var flat = new Ladera(0);
+            brain += Best(() => { for (var i = 0; i < 40000; i++) a.Step(1.0 / 60, Up * -R, 0.0, flat); }, 40000);
+        }
+        System.Console.WriteLine($"cuerpo andando {walk / 10:0.00}, huyendo {flee / 10:0.00}, comiendo {eat / 10:0.00}; dibujo simple {pose / 10:0.000}; cerebro {brain / 10:0.000} µs");
     }
 
     static CreatureBody Cuerpo(AnimalDef def, Ladera g, Vector3 at, Vector3 heading)
@@ -100,7 +166,7 @@ public static class RevisionAnimales
                 var f = body.Feet[k]; samples++;
                 if (down[k] && !f.Swinging) slip += f.Planted.DistanceTo(before[k]);
                 before[k] = f.Planted.Clone(); down[k] = !f.Swinging;
-                var hip = body._hip(k, body.Ground.Normal, Frente(body), body.Ground.Normal.Cross(Frente(body)));
+                var hip = body._hip(k, body.Ground.Normal, body.Forward, new Vector3(default(Vector3.CtorZero)));
                 reach = System.Math.Max(reach, hip.DistanceTo(f.Position) / body.Genome.LegLength);
             }
         }
@@ -108,54 +174,38 @@ public static class RevisionAnimales
         return $"resbala {100 * slip / (v * (t1 - t0) * before.Length):0.0} %, pata hasta {reach:0.00}× su largo, {steps / (t1 - t0) / before.Length:0.0} pasos/s, atraso {worstLag / def.Length:0.0} cuerpos, saltos {jumps}, cabeza sube y baja {100 * (heads.Max() - heads.Min()) / FaunaSpecies.Withers(def.Kind):0} % de su altura";
     }
 
-    static double Parado(AnimalDef def, double slope)
+    /// <summary>Lo más que gira (°) en 20 s parado, en cuatro rumbos.</summary>
+    public static double Parado(AnimalDef def, double slope, BodyGesture gesture)
     {
         var worst = 0.0;
         for (var k = 0; k < 4; k++)
         {
             var g = new Ladera(slope); var at = g.At(Up * R); var h = Vector3.Create(System.Math.Sin(k * System.Math.PI / 4), 0.0, System.Math.Cos(k * System.Math.PI / 4));
             var body = Cuerpo(def, g, at, h); var input = new FaunaInput(1L, def.Kind);
-            input.Position.SetFrom(at); input.Heading.SetFrom(h); input.Gesture = BodyGesture.Eat;
-            Vector3 start = null; var total = 0.0;
-            for (var i = 0; i < 60 * 31; i++)
+            input.Position.SetFrom(at); input.Heading.SetFrom(h); input.Gesture = BodyGesture.Stand;
+            Vector3 start = null;
+            for (var i = 0; i < 60 * 21; i++)
             {
+                if (i == 60) { start = Frente(body); input.Gesture = gesture; }
                 FaunaBridge.Drive(input, body); body.Step(1.0 / 60);
-                if (i == 60) start = Frente(body);
-                if (i > 60) total = System.Math.Max(total, start.AngleTo(Frente(body)));
+                if (i > 60) worst = System.Math.Max(worst, start.AngleTo(Frente(body)));
             }
-            worst = System.Math.Max(worst, total);
         }
         return worst * 180 / System.Math.PI;
     }
 
-    /// <summary>Los dos casos raros, segundo a segundo.</summary>
-    static void Detalle()
+    static void Traza(AnimalDef def)
     {
-        foreach (var gesture in new[] { BodyGesture.Eat, BodyGesture.Stand })
+        var k = double.Parse(System.Environment.GetEnvironmentVariable("RUMBO") ?? "0") * System.Math.PI / 4;
+        var g = new Ladera(double.Parse(System.Environment.GetEnvironmentVariable("LADERA") ?? "0.25", System.Globalization.CultureInfo.InvariantCulture)); var at = g.At(Up * R); var h = Vector3.Create(System.Math.Sin(k), 0.0, System.Math.Cos(k)); var body = Cuerpo(def, g, at, h); var input = new FaunaInput(1L, def.Kind);
+        System.Console.WriteLine($"size {body.Genome.Size:0.000} leg {body.Genome.LegLength:0.000} stand {body._standHeight:0.000} rest {body.RestHeight:0.000}");
+        input.Position.SetFrom(at); input.Heading.SetFrom(h);
+        for (var i = 0; i < 1260; i++)
         {
-            var def = Animals.Deer; var g = new Ladera(0); var at = g.At(Up * R); var h = Vector3.Create(0.0, 0.0, 1.0); var row = new List<string>();
-            var body = Cuerpo(def, g, at, h); var input = new FaunaInput(1L, def.Kind); input.Position.SetFrom(at); input.Heading.SetFrom(h); input.Gesture = gesture;
-            for (var i = 0; i <= 60 * 30; i++)
-            {
-                FaunaBridge.Drive(input, body); body.Step(1.0 / 60);
-                var f = Frente(body); if (i % 150 == 0) row.Add($"{System.Math.Atan2(f.X, f.Z) * 180 / System.Math.PI:0}°({body.Center.DistanceTo(at):0.00}u)");
-            }
-            System.Console.WriteLine($"  ciervo quieto en llano, {gesture.EnumName}, rumbo cada 2,5 s: {string.Join(" ", row)}");
-        }
-        foreach (var def in new[] { Animals.Boar, Animals.Rabbit })
-        {
-            var g = new Ladera(0); var at = g.At(Up * R); var h = Vector3.Create(0.0, 0.0, 1.0); var body = Cuerpo(def, g, at, h);
-            var input = new FaunaInput(1L, def.Kind); input.Position.SetFrom(at); input.Heading.SetFrom(h); input.Speed = def.FleeSpeed; var over = 0; var hits = new List<string>();
-            for (var i = 0; i < 600; i++)
-            {
-                input.Position.AddScaled(h, def.FleeSpeed / 60); input.Position.SetFrom(g.At(input.Position)); FaunaBridge.Drive(input, body); body.Step(1.0 / 60);
-                for (var k = 0; k < body.Feet.Length; k++)
-                {
-                    var f = Frente(body); var r = body._hip(k, body.Ground.Normal, f, body.Ground.Normal.Cross(f)).DistanceTo(body.Feet[k].Position) / body.Genome.LegLength;
-                    if (r > 1.15) { over++; if (hits.Count < 8) hits.Add($"{i / 60.0:0.00}s pata {k} {r:0.0}×{(body.Feet[k].Swinging ? " aire" : " apoyada")}"); }
-                }
-            }
-            System.Console.WriteLine($"  {def.Name} huyendo: {over} de 2400 muestras con la pata a más de 1,15×: {string.Join("; ", hits)}");
+            if (i == 60) input.Gesture = BodyGesture.Eat;
+            FaunaBridge.Drive(input, body); body.Step(1.0 / 60);
+            if (i > 50 && i % 10 == 0 && i < 240) { var c = body.Center; var n = body.Ground.Normal; var f = Frente(body); var hd = body.Forward;
+                System.Console.WriteLine($"{i / 60.0:0.0} c({c.X:0.000},{c.Y - R:0.000},{c.Z:0.000}) h {body.Ground.HeightOf(c.X, c.Y, c.Z):0.000} n({n.X:0.00},{n.Y:0.00}) lomo [{string.Join(" ", Enumerable.Range(0, (int)body.Spine.Count).Select(q => { var p = body.Spine.Point(q); return $"{p.Dot(h):0.00},{p.Y - R:0.00}"; }))}] want {body.DesiredVelocity.Length:0.000} v {body.Velocity.Length:0.000} lomo {System.Math.Atan2(f.X, f.Z) * 57.3:0} frente {System.Math.Atan2(hd.X, hd.Z) * 57.3:0} pies {string.Join(" ", body.Feet.Select(q => $"{q.Planted.X:0.00},{q.Planted.Z:0.00}{(q.Swinging ? "*" : "")}{q.Touchdowns}"))}"); }
         }
     }
 
@@ -165,7 +215,7 @@ public static class RevisionAnimales
         var time = new Dictionary<string, double>(); var far = 0.0; var changes = 0; AnimalState last = a.State;
         for (var i = 0; i < 600 * 30; i++)
         {
-            a.Step(1.0 / 30, Up * -R, 0.0, g);
+            a.Step(1.0 / 30, Up * -R, 0.0, g, night: def.Activity == AnimalActivity.Night ? 1.0 : 0.0);
             time[a.State.EnumName] = time.GetValueOrDefault(a.State.EnumName) + 1.0 / 30;
             if (a.State != last) { changes++; last = a.State; }
             far = System.Math.Max(far, a.Position.DistanceTo(a.Home));

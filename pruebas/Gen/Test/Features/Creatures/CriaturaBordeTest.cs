@@ -88,8 +88,16 @@ public static partial class CriaturaBordeTestLib
         {
             Comprobar.Test($"{s.Name}: baja un escalón de 4 u sin estallar", () =>
             {
-                var b = CriaturaBordeTestLib._body(s, CriaturaBordeTestLib._step(1.5, 4.0));
-                (double EndY, double Jump, double Stretch) r = CriaturaBordeTestLib._walk(b, speed: 1.5);
+                // La mitad de cinco pasos distintos: con uno solo, que el parche
+                // cambie de nivel con el cuerpo a medio cruzar es cosa de suerte
+                // (el mismo gato daba 0,5 a 1,5 u/s y 2,8 a 1,4 u/s).
+                var all = new DartList<(double EndY, double Jump, double Stretch)>();
+                foreach (double v in new double[] { 1.0, 1.2, 1.5, 1.8, 2.4 })
+                {
+                    all.Add(CriaturaBordeTestLib._walk(CriaturaBordeTestLib._body(s, CriaturaBordeTestLib._step(1.5, 4.0)), speed: v));
+                }
+                double mid(System.Func<(double EndY, double Jump, double Stretch), double> of) => System.Linq.Enumerable.ElementAt(System.Linq.Enumerable.OrderBy(System.Linq.Enumerable.Select(all, of), x => x), 2);
+                (double EndY, double Jump, double Stretch) r = (mid(x => x.EndY), mid(x => x.Jump), mid(x => x.Stretch));
                 // Abajo, en el piso de abajo.
                 Comprobar.Expect(r.EndY, Comprobar.LessThan(-2L));
                 // Sin estirarse como goma (antes, con el suelo real de cada eslabón

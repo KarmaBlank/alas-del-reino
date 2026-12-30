@@ -1753,6 +1753,23 @@ public partial class CreatureMesh
     }
 
     // ── Patas ───────────────────────────────────────────────────────────
+    /// <summary>Hasta dónde del radio del torso nace el muslo (`criaturas.md` §5.2.8).</summary>
+    public const double LegRootAt = 0.3;
+
+    /// <summary>
+    /// Donde nace el muslo: dentro del torso. En la cadera, que en las de
+    /// garra queda en la piel, al inclinarse el cuerpo se abría un hueco.
+    /// </summary>
+    Vector3 _legRoot(long l, Vector3 hip)
+    {
+        double[] r = Body.Spine.Radii;
+        double at = Body.LegAnchors[l];
+        long i = D.Clamp(D.Floor(at), 0L, r.Length - 1);
+        double torso = r[i] + (r[System.Math.Min(i + 1, r.Length - 1)] - r[i]) * (at - i);
+        double most = torso * LegRootAt;
+        return Vector3.Create(D.Clamp(hip.X, -most, most), hip.Y, hip.Z);
+    }
+
     public void _legs(DartList<JointDef> joints)
     {
         var sock = _mixC(_base, _dark, 0.35);
@@ -1774,7 +1791,7 @@ public partial class CreatureMesh
             var lower = _mixC(_base, sock, 0.6);
             var kneeC = _mixC(upper, lower, 0.4);
             // Muslo con músculo (abombado al medio) y canilla que se afina.
-            _limbTube(DartList<Vector3>.Of(new Vector3[] { hip, _mixC(hip, knee, 0.45), knee }), DartList<double>.Of(new double[] { w * 1.25, w * 1.3, w * 0.85 }), DartList<Vector3>.Of(new Vector3[] { upper, upper * 0.95, kneeC }), thigh, thigh);
+            _limbTube(DartList<Vector3>.Of(new Vector3[] { _legRoot(l, hip), _mixC(hip, knee, 0.45), knee }), DartList<double>.Of(new double[] { w * 1.25, w * 1.3, w * 0.85 }), DartList<Vector3>.Of(new Vector3[] { upper, upper * 0.95, kneeC }), thigh, thigh);
             _limbTube(DartList<Vector3>.Of(new Vector3[]
             {
                 knee,
@@ -1835,7 +1852,7 @@ public partial class CreatureMesh
         double[] r = Body.Spine.Radii;
         double torso = r[D.Clamp(D.Round(Body.LegAnchors[l]), 0L, r.Length - 1)];
         double top = System.Math.Min(w * (front ? 1.55 : 1.9), torso * 0.5);
-        _limbTube(DartList<Vector3>.Of(new Vector3[] { hip + Vector3.Create(0.0, w * 0.4, 0.0), _mixC(hip, knee, 0.4), knee }), DartList<double>.Of(new double[] { top, System.Math.Max(w * 0.8, top * 0.8), w * 0.8 }), DartList<Vector3>.Of(new Vector3[] { upper, upper * 0.97, kneeC }), thigh, thigh);
+        _limbTube(DartList<Vector3>.Of(new Vector3[] { _legRoot(l, hip) + Vector3.Create(0.0, w * 0.4, 0.0), _mixC(hip, knee, 0.4), knee }), DartList<double>.Of(new double[] { top, System.Math.Max(w * 0.8, top * 0.8), w * 0.8 }), DartList<Vector3>.Of(new Vector3[] { upper, upper * 0.97, kneeC }), thigh, thigh);
         // Pierna (gaskin o antebrazo): del grosor de la rodilla al corvejón.
         _limbTube(DartList<Vector3>.Of(new Vector3[] { knee, _mixC(knee, hock, 0.45), hock }), DartList<double>.Of(new double[] { w * 0.78, w * 0.62, w * 0.5 }), DartList<Vector3>.Of(new Vector3[] { kneeC, lower, lower }), shin, shin);
         if (!Reduced)

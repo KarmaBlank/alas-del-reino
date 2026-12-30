@@ -18,8 +18,14 @@ public sealed partial class AnimalState : DartEnum
     public static readonly AnimalState Sleep = new("sleep", 5);
     public static readonly AnimalState Waking = new("waking", 6);
     public static readonly AnimalState Dying = new("dying", 7);
+    /// <summary>Bebe en la orilla (`fauna_por_planeta.md` §8.6).</summary>
+    public static readonly AnimalState Drink = new("drink", 8);
+    /// <summary>El zorro se acerca agachado a su presa.</summary>
+    public static readonly AnimalState Stalk = new("stalk", 9);
+    /// <summary>La corre un momento.</summary>
+    public static readonly AnimalState Chase = new("chase", 10);
 
-    public static readonly DartList<AnimalState> Values = DartList<AnimalState>.Unmodifiable(new AnimalState[] { Graze, Walk, Alert, Flee, Back, Sleep, Waking, Dying });
+    public static readonly DartList<AnimalState> Values = DartList<AnimalState>.Unmodifiable(new AnimalState[] { Graze, Walk, Alert, Flee, Back, Sleep, Waking, Dying, Drink, Stalk, Chase });
 
     private AnimalState(string enumName, long enumIndex) : base(enumName, enumIndex) { }
 }
@@ -206,6 +212,7 @@ public partial class AnimalAgent
         _stateT = 1L + _rand.NextDouble() * 4L;
         SleepThreshold = 0.35 + 0.3 * _rand.NextDouble();
         _idlePhase = _rand.NextDouble() * 20L;
+        _seedLife();
         var up = Home.Normalized();
         var t = up.Cross(Vector3.Create(0.0, 1.0, 0.0));
         if (t.Length2 < 1e-6)
@@ -232,17 +239,12 @@ public partial class AnimalAgent
     }
 
     /// <summary>
-    /// Lo que avanza en un ciclo de patas (u). Hasta 3 ciclos/s, 1,4
-    /// largos; más rápido, la zancada se alarga y el ritmo sube apenas
-    /// (potencia 0,32, como `StepPlanner.cyclesFor`): a ritmo fijo un conejo
-    /// huyendo daba 30 pasos por segundo y se veía como piezas sueltas.
+    /// Lo que avanza en un ciclo de patas (u): la zancada del cuerpo de
+    /// esqueleto con el largo de su pata (`fauna_por_planeta.md` §8.6). El
+    /// ritmo sube apenas con la rapidez: a zancada fija un conejo huyendo
+    /// daba 30 pasos por segundo y se veía como piezas sueltas.
     /// </summary>
-    public double StrideAt(double v)
-    {
-        double @base = Def.Length * Size * 1.4;
-        double f = v / @base;
-        return (f <= 3L) ? @base : v / (3L * D.Pow(f / 3L, 0.32));
-    }
+    public double StrideAt(double v) => AnimalRig.Stride(Def, Def.Length * Size, v);
 
     /// <summary>Lo atraen o lo durmieron: no le teme a nada.</summary>
     public bool Calm
@@ -272,6 +274,8 @@ public partial class AnimalAgent
             return true;
         }
         State = AnimalState.Flee;
+        _panicked = false;
+        Quarry = null;
         _stateT = 4.0;
         SleepK = System.Math.Min(SleepK, 0.3);
         return false;
@@ -293,7 +297,7 @@ public partial class AnimalAgent
     /// El ave ([bird] a [birdSpeed]) también asusta (§13.3); [mounted]:
     /// el jugador va en el ave y solo cuenta ella. [night]: 0 día, 1 noche.
     /// </summary>
-    public void Step(double dt, Vector3 player, double playerSpeed, AnimalGround g, Vector3 bird = null, double birdSpeed = 0.0, bool mounted = false, double night = 0.0, bool playerHidden = false)
+    public void Step(double dt, Vector3 player, double playerSpeed, AnimalGround g, Vector3 bird = null, double birdSpeed = 0.0, bool mounted = false, double night = 0.0, bool playerHidden = false, double worldAge = double.NaN)
     {
         Fade = System.Math.Min(1.0, Fade + (dt / 0.8));
         StartedFleeing = false;
@@ -344,10 +348,20 @@ public partial class AnimalAgent
             _panicIn -= dt;
             if (_panicIn < 0L)
             {
-                _threat.SetFrom(_panicFrom);
                 _flee(3.0);
+                _panicked = true;
             }
         }
+        // Huye de lo que lo asustó hasta que quien juega esté a la vista.
+        if (_panicked && ((State != AnimalState.Flee) || dist < range))
+        {
+            _panicked = false;
+        }
+        if (_panicked)
+        {
+            _threat.SetFrom(_panicFrom);
+        }
+        _stepLife(dt, worldAge, g, _groundT - dt <= 0);
         if (!_followLead(dt))
         {
             switch (State)
@@ -364,15 +378,15 @@ public partial class AnimalAgent
                     }
                     else if (_stateT <= 0L)
                     {
-                        _pickGoal();
-                        _enter(AnimalState.Walk, 8.0);
+                        _nextErrand(night);
                     }
                     break;
                 case var c4_ when c4_ == AnimalState.Walk:
-                    Speed = _ease(Speed, Def.WalkSpeed * Size, 4.0, dt);
-                    var o5_ = _want;
-                    o5_.SetFrom(_goal);
-                    o5_.Sub(Position);
+                    double left = _groundWay(_goal);
+                    // De espaldas a su meta gira casi en el sitio: con el arco
+                    // abierto se metía al agua al salir de la orilla.
+                    double facing = (left > 1e-6) ? D.Clamp((double)(_want.Dot(Heading) / left), 0.15, 1.0) : 1.0;
+                    Speed = _ease(Speed, Def.WalkSpeed * Size * facing, 4.0, dt);
                     if (dist < range)
                     {
                         _enter(AnimalState.Alert, 4.0);
@@ -381,9 +395,9 @@ public partial class AnimalAgent
                     {
                         _goToSleep();
                     }
-                    else if (_want.Length < 0.05 || _stateT <= 0L)
+                    else if (left < System.Math.Max(0.05, Speed * 0.25) || _stateT <= 0L)
                     {
-                        _enter(AnimalState.Graze, 2L + _rand.NextDouble() * 4L);
+                        _enter(AnimalState.Graze, _grazeTime());
                     }
                     else
                     {
@@ -441,14 +455,19 @@ public partial class AnimalAgent
                     }
                     else if (_want.Length < 0.6 || _stateT <= 0L)
                     {
-                        if (_hideAtHome)
+                        if ((!awake) && (Def.Activity == AnimalActivity.Day))
+                        {
+                            _enter(AnimalState.Sleep, 0.0);
+                        }
+                        else if (_hideAtHome && (!awake))
                         {
                             Hidden = true;
                             _enter(AnimalState.Graze, 99.0);
                         }
                         else
                         {
-                            _enter(AnimalState.Graze, 1L + _rand.NextDouble() * 3L);
+                            _hideAtHome = false;
+                            _enter(AnimalState.Graze, _grazeTime());
                         }
                     }
                     else
@@ -463,7 +482,7 @@ public partial class AnimalAgent
                         _enter(AnimalState.Waking, 0.5);
                         _wakeToFlee = true;
                     }
-                    else if (awake)
+                    else if (awake && _stateT <= 0L)
                     {
                         _enter(AnimalState.Waking, 1.0);
                         _wakeToFlee = false;
@@ -485,17 +504,32 @@ public partial class AnimalAgent
                     break;
                 case var c14_ when c14_ == AnimalState.Dying:
                     break;
+                case var c30_ when c30_ == AnimalState.Drink:
+                    Speed = _ease(Speed, 0.0, 12.0, dt);
+                    if (dist < range)
+                    {
+                        _enter(AnimalState.Alert, 4.0);
+                    }
+                    else if (_stateT <= 0L)
+                    {
+                        _pickGoal();
+                        _enter(AnimalState.Walk, 14.0);
+                    }
+                    break;
+                case var c31_ when (c31_ == AnimalState.Stalk) || (c31_ == AnimalState.Chase):
+                    _stepHunt(dt, dist < range);
+                    break;
                 default: throw new DartStateError("switch");
             }
         }
         _updateLook(dt, dist, range);
-        double targetHead = (((State == AnimalState.Graze) && _stateT > 0.5 && (!_glancing)) || (State == AnimalState.Sleep)) ? 1.0 : 0.0;
+        double targetHead = (((State == AnimalState.Graze) && _stateT > 0.5 && (!_glancing)) || (State == AnimalState.Sleep) || (State == AnimalState.Drink)) ? 1.0 : 0.0;
         HeadDown = _ease(HeadDown, targetHead, 3.0, dt);
         Alertness = _ease(Alertness, (State == AnimalState.Alert) ? 1.0 : 0.0, 6.0, dt);
         bool lying = State == AnimalState.Sleep;
         SleepK = _ease(SleepK, lying ? 1.0 : 0.0, ((State == AnimalState.Waking) && _wakeToFlee) ? 8.0 : 2.0, dt);
         // Se agacha si la amenaza se acerca (anticipa la huida).
-        double wantCrouch = (State == AnimalState.Alert) ? (D.Clamp((double)_closing, 0.0, 1.0) * 0.6 + (1L - D.Clamp((double)(dist / range), 0.0, 1.0)) * 0.4) : 0.0;
+        double wantCrouch = (State == AnimalState.Alert) ? (D.Clamp((double)_closing, 0.0, 1.0) * 0.6 + (1L - D.Clamp((double)(dist / range), 0.0, 1.0)) * 0.4) : ((State == AnimalState.Stalk) ? 0.8 : 0.0);
         Crouch = _ease(Crouch, wantCrouch, 6.0, dt);
         // Avanzar sobre la esfera; no entrar al agua.
         _from.SetFrom(Position);
@@ -509,18 +543,27 @@ public partial class AnimalAgent
         if (_groundT <= 0L)
         {
             // El agua, a 5 Hz cerca o huyendo; lejos y tranquilo, 2,5 Hz.
-            _groundT = (dist > 12L && (State != AnimalState.Flee)) ? 0.4 : 0.2;
+            _groundT = (dist > 12L && (State != AnimalState.Flee) && (!_toShore)) ? 0.4 : 0.2;
             var o15_ = _ahead;
             o15_.SetFrom(Position);
             o15_.AddScaled(Heading, 0.4);
             o15_.Normalize();
-            if (g.IsWater(_ahead) && (State != AnimalState.Dying))
+            // Parado no mira: quieto en la orilla se daba vuelta cada vez.
+            if (Speed > 0.02 && (State != AnimalState.Dying) && (State != AnimalState.Drink) && g.IsWater(_ahead))
             {
-                // Agua adelante: media vuelta.
-                Heading.Negate();
-                if (State == AnimalState.Walk)
+                if (_toShore && (State == AnimalState.Walk))
                 {
-                    _pickGoal();
+                    // Llegó a beber: se queda de este lado.
+                    _enter(AnimalState.Drink, 5.0 + 4.0 * _rand.NextDouble());
+                }
+                else
+                {
+                    // Agua adelante: media vuelta.
+                    Heading.Negate();
+                    if (State == AnimalState.Walk)
+                    {
+                        _pickGoal(alone: true);
+                    }
                 }
             }
         }
@@ -549,7 +592,7 @@ public partial class AnimalAgent
                 }
                 if ((State == AnimalState.Walk) || (State == AnimalState.Back))
                 {
-                    _pickGoal();
+                    _pickGoal(alone: true);
                 }
                 floor = _floorAt;
             }
@@ -568,7 +611,7 @@ public partial class AnimalAgent
             Heading.Negate();
             if ((State == AnimalState.Walk) || (State == AnimalState.Back))
             {
-                _pickGoal();
+                _pickGoal(alone: true);
             }
             floor = (_radius > 0L) ? _radius : Position.Length;
         }
@@ -696,6 +739,11 @@ public partial class AnimalAgent
             _hideAtHome = true;
             _enter(AnimalState.Back, 30.0);
         }
+        else if (Drowsy <= 0L && (Def.Activity == AnimalActivity.Day) && _groundWay(Home) > 1.5)
+        {
+            // De noche, a su casa antes de echarse.
+            _enter(AnimalState.Back, 30.0);
+        }
         else
         {
             _enter(AnimalState.Sleep, 0.0);
@@ -795,25 +843,25 @@ public partial class AnimalAgent
     {
         State = s;
         _stateT = t;
+        _toShore = false;
     }
 
-    public void _pickGoal()
+    /// <summary>
+    /// El próximo lugar donde comer: el sitio de su grupo en esta hora, y
+    /// cada uno un poco suelto; sin grupo (o [alone]), a ≤ 3 u de su casa.
+    /// </summary>
+    public void _pickGoal(bool alone = false)
     {
-        // Un punto a ≤ 3 u de la casa.
-        var up = Home.Normalized();
-        var t = up.Cross(Vector3.Create(0.0, 1.0, 0.0));
-        if (t.Length2 < 1e-6)
-        {
-            t = up.Cross(Vector3.Create(1.0, 0.0, 0.0));
-        }
-        t.Normalize();
-        var b = up.Cross(t);
         double a = _rand.NextDouble() * 2L * System.Math.PI;
-        double r = 3L * System.Math.Sqrt(_rand.NextDouble());
-        var o28_ = _goal;
-        o28_.SetFrom(Home);
-        o28_.AddScaled(t, System.Math.Cos(a) * r);
-        o28_.AddScaled(b, System.Math.Sin(a) * r);
+        double r = System.Math.Sqrt(_rand.NextDouble());
+        if (alone || Group < 0)
+        {
+            _around(Home, System.Math.Cos(a) * r * 3.0, System.Math.Sin(a) * r * 3.0, _goal);
+            return;
+        }
+        var (x, z) = FaunaLife.Spot(Group, _age, System.Math.Min(FaunaLife.SpotReach, Def.WalkSpeed * 12.0));
+        double loose = System.Math.Min(FaunaLife.Loose, Def.WalkSpeed * 2.5);
+        _around(Home, x + System.Math.Cos(a) * r * loose, z + System.Math.Sin(a) * r * loose, _goal);
     }
 
     public void _turnToward(Vector3 want, double rate, double dt)

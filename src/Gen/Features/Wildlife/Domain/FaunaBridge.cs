@@ -35,6 +35,11 @@ public partial class FaunaInput
     /// cuánto falta para asentar las patas quietas ([FaunaBridge.drive]).
     /// </summary>
     public double SettleIn = 0.0;
+    /// <summary>
+    /// Todavía va hacia su animal; al llegar con él parado se queda quieto
+    /// hasta alejarse más de [FaunaBridge.RestRoom] (§8.6).
+    /// </summary>
+    public bool Homing = true;
 
     public FaunaInput(long id, AnimalKind kind)
     {
@@ -92,6 +97,14 @@ public static partial class FaunaBridge
     public const double SlopeRoom = 1.0;
     /// <summary>Cuánto (s) puede pasarse de eso: bajar un escalón lleva un momento.</summary>
     public const double AstrayTime = 0.25;
+    /// <summary>Más lento que esto (u/s) el animal está parado (§8.6).</summary>
+    public const double RestSpeed = 0.05;
+    /// <summary>
+    /// Parado, lo que el cuerpo puede separarse (× su tamaño) sin volver, y a
+    /// cuánto deja de acercarse (parte de eso).
+    /// </summary>
+    public const double RestRoom = 0.5;
+    public const double RestReached = 0.4;
     /// <summary>Cada cuánto (s) se asientan las patas de uno quieto.</summary>
     public const double SettlePeriod = 0.5;
     [System.ThreadStatic] static Vector3 _dOwn; [System.ThreadStatic] static bool _dHas;
@@ -159,16 +172,20 @@ public static partial class FaunaBridge
         }
         v.SetFrom(a.Heading);
         v.Scale(a.Speed);
-        // Hacia el animal, a nivel y después subido en vertical al plano del
-        // suelo. Quitando lo que sobra por la normal del parche, muy inclinada
+        // Hacia el animal desde el punto del suelo que el cuerpo tiene debajo
+        // por la normal, que es como se para (§8.6): por la vertical, en una
+        // ladera quedaba siempre una diferencia y caminaba sin llegar. A nivel
+        // y después subido en vertical al plano del suelo. Quitando lo que sobra por la normal del parche, muy inclinada
         // junto a un borde, iba a un punto del costado del que nunca volvía
         // (§8.5).
         var o3_ = _d;
         o3_.SetFrom(a.Position);
         o3_.Sub(body.Center);
+        var n = body.Ground.Normal;
+        var c = body.Center;
+        o3_.AddScaled(n, body.Ground.HeightOf(c.X, c.Y, c.Z));
         _d.AddScaled(up, -_d.Dot(up));
         double level = _d.Length;
-        var n = body.Ground.Normal;
         double steep = n.Dot(up);
         if (steep > 0.3)
         {
@@ -186,6 +203,15 @@ public static partial class FaunaBridge
             // a paso», 0.5.4).
             body.StandAt(a.Position);
             body.Velocity.SetFrom(v);
+            return;
+        }
+        // Parado: lo que se corre el lomo al bajar la cabeza no es una orden
+        // de caminar (comiendo daba media vuelta).
+        double room = RestRoom * body.Genome.Size;
+        a.Homing = a.Speed > RestSpeed || level > (a.Homing ? room * RestReached : room);
+        if (!a.Homing)
+        {
+            v.SetZero();
             return;
         }
         v.AddScaled(_d, Pull);

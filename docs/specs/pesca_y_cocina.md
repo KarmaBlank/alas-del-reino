@@ -98,8 +98,9 @@ el alcance del golpe y la pose en la trampa, así que todo crece junto.
 
 ### 3.3 Comportamiento (fórmulas, sin física)
 
-- **Pasear**: camina hacia un punto al azar a ≤ 3 u de su casa, se
-  detiene a comer (baja la cabeza) 2–6 s, y elige otro.
+- **Pasear**: camina hasta un punto cerca del sitio de su manada (o a ≤ 3 u
+  de su casa si va solo), se detiene a comer (baja la cabeza) 6–14 s, y elige
+  otro. Manada, beber, descanso y acecho: `fauna_por_planeta.md` §8.6.
 - **Alerta**: si el jugador entra a la distancia de alerta, levanta la
   cabeza y lo mira 0,6 s; si sigue acercándose, **huye**.
 - **Huir**: corre alejándose del jugador (con un zigzag en el conejo)
@@ -107,8 +108,8 @@ el alcance del golpe y la pose en la trampa, así que todo crece junto.
   vivo, huye siempre.
 - El suelo se consulta a 5 Hz por animal (escalonado); entre consultas
   se interpola. Al agua no entran (salvo el cangrejo en la orilla).
-- **Animación**: patas que giran en la cadera con un seno según el paso,
-  salto del conejo, cabeceo del faisán al caminar, pinzas del cangrejo y
+- **Animación**: patas que siguen a su pie, quieto en el suelo mientras
+  apoya (`fauna_por_planeta.md` §8.6); salto del conejo, cabeceo del faisán al caminar, pinzas del cangrejo y
   caminar de lado. Al morir se tumba y se encoge en 1,2 s.
 - **Aparecer e irse**: escala de 0 a 1 en 0,8 s (nada de golpe).
 

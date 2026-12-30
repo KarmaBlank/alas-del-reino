@@ -890,7 +890,7 @@ public partial class WildController
                 continue;
             }
             var home = dir * w.FloorRadius(dir);
-            var a = new AnimalAgent(id: s.Id, def: s.Def, home: home, size: s.Size, seed: s.Seed, groundPhase: (D.Mod(active, 5)) * 0.04, group: Animals.Herds(s.Def) ? s.Group : -1L);
+            var a = new AnimalAgent(id: s.Id, def: s.Def, home: home, size: s.Size, seed: s.Seed, groundPhase: (D.Mod(active, 5)) * 0.04, group: s.Group);
             var l = new WildControllerLive(a, s);
             for (long i = 0; i < AnimalRig.Count(s.Def.Kind); i++)
             {
@@ -958,7 +958,11 @@ public partial class WildController
                 continue;
             }
             _updateSight(l, stepDt);
-            a.Step(stepDt, _pos, _speed, g, bird: bird.Position, birdSpeed: System.Math.Abs(bird.Speed), mounted: ride.Mounted, night: night, playerHidden: l.PlayerHidden);
+            a.Step(stepDt, _pos, _speed, g, bird: bird.Position, birdSpeed: System.Math.Abs(bird.Speed), mounted: ride.Mounted, night: night, playerHidden: l.PlayerHidden, worldAge: age);
+            if (a.WantsPrey)
+            {
+                a.Hunt(_preyFor(a));
+            }
             if (a.Dead && a.DyingT > 1.2)
             {
                 (gone ??= new DartList<long>()).Add(a.Id);
@@ -968,7 +972,7 @@ public partial class WildController
         foreach (var l in _live.Values)
         {
             var a = l.Agent;
-            if ((!a.StartedFleeing) || a.Group < 0)
+            if ((!a.StartedFleeing) || a.Group < 0 || (!Animals.Herds(a.Def)))
             {
                 continue;
             }
@@ -990,6 +994,30 @@ public partial class WildController
         {
             _live.Remove(id);
         }
+    }
+
+    /// <summary>
+    /// La presa más cercana del zorro [fox] (`fauna_por_planeta.md` §8.6);
+    /// se busca como mucho cada 10 s por zorro.
+    /// </summary>
+    AnimalAgent _preyFor(AnimalAgent fox)
+    {
+        AnimalAgent best = null;
+        double bd = DartDouble.Infinity;
+        foreach (var l in _live.Values)
+        {
+            if (l.Leaving || (!FaunaLife.IsPrey(fox, l.Agent)))
+            {
+                continue;
+            }
+            double d = l.Agent.Position.DistanceToSquared(fox.Position);
+            if (d < bd)
+            {
+                bd = d;
+                best = l.Agent;
+            }
+        }
+        return best;
     }
 
     public void _updateAmbient(double dt)
