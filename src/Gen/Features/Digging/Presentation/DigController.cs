@@ -1170,6 +1170,7 @@ public partial class DigController
         if (D.Identical(Game.FlightWorld.VoxelPush, _pushFn))
         {
             Game.FlightWorld.VoxelPush = null;
+            Game.FlightWorld.VoxelClimb = null;
         }
         Game.Scene.Remove(Root);
     }
@@ -1184,6 +1185,7 @@ public partial class DigController
             w.VoxelGroundFor = _groundForFn;
             w.CameraSolids[_rainKey] = _camSolidFn;
             w.VoxelPush = _pushFn;
+            w.VoxelClimb = _climb;
             w.UnderBed = _underBedFn;
         }
         Game.RainRoofs[_rainKey] = _rainRoofFn;
@@ -5361,6 +5363,16 @@ public partial class DigController
             return null;
         }
         return DigOps.WallPush(_densityAt, center, radius);
+    }
+
+    /// <summary>La pared picada junto a [center] que se puede trepar (§6).</summary>
+    public Vector3 _climb(Vector3 center, double radius)
+    {
+        if ((_ops is null) || (!_underground(center)))
+        {
+            return null;
+        }
+        return DigOps.ClimbWall(_densityAt, _desiredOps(), center, radius);
     }
 
     /// <summary>Las operaciones a menos de 150 u del viajero (se rehace cada 0,5 s).</summary>

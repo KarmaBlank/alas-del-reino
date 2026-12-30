@@ -150,6 +150,18 @@ public partial class DomaGanadaPhoto
         var small = pick((SpeciesDef s) => walks(s) && (MountClass.Of(s) == MountClass.Small));
         var winged = pick(MountTuning.Flies);
         var swimmer = pick((SpeciesDef s) => s.Mount == MountKind.Water);
+        // Con `ALAS_FOTO_DOMA=corta`: solo la que te tira y la de agua.
+        if (DartPlatform.Environment["ALAS_FOTO_DOMA"] == "corta")
+        {
+            CampController.Live.Inventory.Add(Reins.Hierro, 1L);
+            await _ride("tirado", small.Number, land, play: false);
+            var sea2 = _spot((Vector3 p) => _deep(p, 40.0), step: 40.0, most: 6000.0);
+            if (sea2 is not null)
+            {
+                await _ride("agua", swimmer.Number, sea2, shots: true);
+            }
+            return;
+        }
         await _food(giant, land);
         await _ride("gigante_sin", giant.Number, land, shots: true);
         CampController.Live.Inventory.Add(Reins.Hierro, 1L);
@@ -222,8 +234,8 @@ public partial class DomaGanadaPhoto
         var offers = Cc.InteractOffers().Where((InteractOffer o) => DartString.StartsWith($"{D.S(o.Key)}", "súb"));
         if (offers.IsEmpty)
         {
+            _log(($"{name} ({sp.Name}): no ofrece «Súbete» a " + $"{D.S((Cc.DebugWild(key) is { } t7_ ? D.ToStringAsFixed(t7_.Gap, 1L) : default(string)))} u: " + $"{Cc.DebugOffer(key)}."));
             Cc.DebugRemoveWild(key);
-            _log($"{name}: no ofrece «Súbete» ({D.S((Cc.DebugWild(key) is { } t7_ ? t7_.Gap : default(double?)))}).");
             return;
         }
         _ = ((InteractOffer)(object)offers.First).Act();
@@ -234,10 +246,30 @@ public partial class DomaGanadaPhoto
         await _game(1.2);
         _log($"{name}: vida al caer {D.Round((Game.Health.Fraction * 100L))} %.");
         await _shot($"{name}_fin");
-        if (!won)
+        if (won)
         {
-            Cc.DebugRemoveWild(key);
+            return;
         }
+        // Tras tirarte se queda cerca, con sus corazones, y se calma (§2).
+        foreach (double s in DartList<double>.Of(new double[] { 4.0, 9.0 }))
+        {
+            await _game(s);
+            (Vector3 Center, double Gap, bool Tamed, double Trust)? w2 = Cc.DebugWild(key);
+            _log(($"{name}: {D.Round(s)} s después " + $"{((w2 is null) ? "NO ESTÁ" : $"a {D.ToStringAsFixed(w2.Value.Gap, 1L)} u, confianza {D.ToStringAsFixed(w2.Value.Trust, 0L)}")}; " + "ofrece «Súbete»: " + $"{D.S(Cc.InteractOffers().Any((InteractOffer o) => DartString.StartsWith($"{D.S(o.Key)}", "súb")))}."));
+            // De frente a ella, para ver sus corazones y lo que dice encima.
+            if (w2 is not null)
+            {
+                var up2 = _me.Position.Normalized();
+                var to = w2.Value.Center - _me.Position;
+                var flat = (to - (up2 * to.Dot(up2)));
+                flat.Normalize();
+                Game.PhotoCam = (_me.Position - (flat * 1.5) + (up2 * 1.9), w2.Value.Center);
+                await _game(0.4);
+            }
+            await _shot($"{name}_luego_{D.Round(s)}");
+            Game.PhotoCam = null;
+        }
+        Cc.DebugRemoveWild(key);
     }
 
     public async Task _hold(string name, bool play, bool shots, bool eyes = false)
@@ -248,10 +280,17 @@ public partial class DomaGanadaPhoto
         double from = _clock;
         long n0 = _frames;
         long next = 0;
+        bool warned = false;
         while (Cc.WildRide.On && _clock - from < 45L)
         {
             var h = Cc.WildRide.Hold;
-            if (shots && next < 3 && ((h is { } t9_ ? t9_.Phase : default(BuckPhase)) == BuckPhase.Pull))
+            // El aviso, con el aro a medio cerrar y ya inclinado (§4).
+            if (shots && (!warned) && ((h is { } t9_ ? t9_.Phase : default(BuckPhase)) == BuckPhase.Tell) && h.Lead < 0.6)
+            {
+                warned = true;
+                await _shot($"{name}_aviso_{D.S((h.Buck is { } t10_ ? t10_.EnumName : default(string)))}");
+            }
+            if (shots && next < 3 && ((h is { } t11_ ? t11_.Phase : default(BuckPhase)) == BuckPhase.Pull))
             {
                 next++;
                 if ((next == 3) && (!eyes))
@@ -263,7 +302,7 @@ public partial class DomaGanadaPhoto
                     Game.FirstPersonView = true;
                 }
                 await _game((next == 3) ? 0.55 : 0.4);
-                var b = (h is { } t10_ ? t10_.Buck : default(Buck));
+                var b = (h is { } t12_ ? t12_.Buck : default(Buck));
                 await _shot($"{name}_{next}{((b is null) ? "" : $"_{b.EnumName}")}");
             }
             await _wait(4L);
@@ -300,24 +339,24 @@ public partial class DomaGanadaPhoto
         _put(nest + (_tangent(up) * 2.2));
         await _game(3.0);
         await _shot("ave_nido");
-        foreach (var it12_ in D.Build(new DartList<(bool, BirdLineage)>(), l11_ =>
+        foreach (var it14_ in D.Build(new DartList<(bool, BirdLineage)>(), l13_ =>
         {
-            l11_.Add((false, (BirdLineage)(null)));
+            l13_.Add((false, (BirdLineage)(null)));
             foreach (var l in BirdLineage.Values)
             {
-                l11_.Add((true, l));
+                l13_.Add((true, l));
             }
         }))
         {
-            bool play = it12_.Item1;
-            var lineage = it12_.Item2;
+            bool play = it14_.Item1;
+            var lineage = it14_.Item2;
             if (lineage is not null)
             {
-                var o13_ = Game;
-                o13_.SetBird(BirdGenomeLib.FirstSeedOf(lineage));
-                o13_.DebugWildBird();
+                var o15_ = Game;
+                o15_.SetBird(BirdGenomeLib.FirstSeedOf(lineage));
+                o15_.DebugWildBird();
             }
-            var tag = (lineage is { } t14_ ? t14_.EnumName : default(string)) ?? "tirado";
+            var tag = (lineage is { } t16_ ? t16_.EnumName : default(string)) ?? "tirado";
             // Espera a que vuelva y se pose (y a que el nido busque su claro).
             double from = _clock;
             while (_clock - from < 40L)
@@ -418,12 +457,12 @@ public partial class DomaGanadaPhoto
     public void _put(Vector3 near)
     {
         var d = near.Normalized();
-        var o15_ = _me;
-        o15_.Position.SetFrom(d * (_w.SurfaceRadius(d) + 0.12));
-        o15_.Forward = _tangent(d);
-        o15_.Speed = 0.0;
-        o15_.Climb = 0.0;
-        o15_.Mode = MotionMode.Grounded;
+        var o17_ = _me;
+        o17_.Position.SetFrom(d * (_w.SurfaceRadius(d) + 0.12));
+        o17_.Forward = _tangent(d);
+        o17_.Speed = 0.0;
+        o17_.Climb = 0.0;
+        o17_.Mode = MotionMode.Grounded;
     }
 
     public static Vector3 _tangent(Vector3 up)

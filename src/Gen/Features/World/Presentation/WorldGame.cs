@@ -358,12 +358,11 @@ public partial class WorldGame
     /// y devuelve por dónde corre ella (con [FlightInput.walk] puesto).
     /// </summary>
     public System.Func<FlightInput, double, FlightInput> WildHelm;
-    /// <summary>
-    /// El agarre en la prueba (null: la estamina de siempre): lo muestra el
-    /// arco de la derecha de la mira.
-    /// </summary>
+    /// <summary>El agarre en la prueba (null: la estamina de siempre).</summary>
     public double? WildGrip;
     public bool WildSlipping = false;
+    /// <summary>La tecla, el agarre y la calma de la prueba (null: ninguna).</summary>
+    public readonly ValueNotifier<global::Worldloom.Features.Creatures.Domain.WildCue> WildCue = new ValueNotifier<global::Worldloom.Features.Creatures.Domain.WildCue>(null);
     /// <summary>
     /// El mapa, la cartografía y el catalejo (`mapa_y_marcas.md`), cada
     /// cuadro.
@@ -1381,13 +1380,12 @@ public partial class WorldGame
             }
             return;
         }
-        double? grip = WildGrip;
-        if (grip is not null)
+        // Aguantando a una salvaje, el agarre va con su nombre en [wildCue].
+        if (WildGrip is not null)
         {
-            var hud2 = new global::Worldloom.Features.Mount.Domain.MountStaminaHud(fraction: (double)D.Round((grip.Value * 200L)) / 200, arcScale: 1.0, buffed: false, exhausted: WildSlipping);
-            if (!D.Eq(hud2, ((global::Worldloom.Features.Mount.Domain.MountStaminaHud)(object)MountStaminaHud.Value)))
+            if (((global::Worldloom.Features.Mount.Domain.MountStaminaHud)(object)MountStaminaHud.Value) is not null)
             {
-                MountStaminaHud.Value = hud2;
+                MountStaminaHud.Value = null;
             }
             return;
         }

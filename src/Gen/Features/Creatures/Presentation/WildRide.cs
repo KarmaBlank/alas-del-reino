@@ -20,8 +20,7 @@ public partial class WildRide
     public Vector3 _was;
     public BuckPhase _phase = BuckPhase.Rest;
     public object _guest;
-    /// <summary>Los tirones que ya se explicaron.</summary>
-    public readonly DartSet<Buck> _taught = new DartSet<Buck>();
+    public long _cleans = 0;
     /// <summary>Las riendas que llevas (0–3) y las que pide la de ahora.</summary>
     public long _have = 0;
     /// <summary>Lo más alto que sube esta (u), sin contar las nubes.</summary>
@@ -82,7 +81,7 @@ public partial class WildRide
     /// </summary>
     public bool _wants(CreatureControllerLive l)
     {
-        return (!Off) && l.Trust.Ready && (!_c._subdued(l)) && (!On) && (!_c._riding) && (!_c.Game.BirdBusy) && (l.Drive is null) && l.Genome.Rideable && (l.Genome.Species.Mount != MountKind.Air) && (MountTuning.ForGenome(l.Genome) is not null);
+        return (!Off) && l.Trust.Willing && (!_c._subdued(l)) && (!On) && (!_c._riding) && (!_c.Game.BirdBusy) && (l.Drive is null) && l.Genome.Rideable && (l.Genome.Species.Mount != MountKind.Air) && (MountTuning.ForGenome(l.Genome) is not null);
     }
 
     public IEnumerable<InteractOffer> _offers()
@@ -124,6 +123,7 @@ public partial class WildRide
         _c._live.Remove(l.Key);
         _pal = l;
         _guest = l.Net;
+        _c._tellTame(l, TameMode.Ride);
         var o7_ = l;
         o7_.Net = null;
         o7_.PetUntil = 0.0;
@@ -162,10 +162,12 @@ public partial class WildRide
         _top = top;
         _was = null;
         _phase = BuckPhase.Rest;
+        _cleans = 0L;
         var o9_ = _c.Game;
+        o9_.WildCue.Value = WildCue.Of(hold);
         o9_.WildHelm = _helm;
         o9_.WildGrip = 1.0;
-        _c._say("¡Aguanta!", detail: "Mira hacia dónde tira e inclínate con ella · E te suelta");
+        _c._say("¡Aguanta!", detail: (hold.Missing > 0) ? "Tus riendas son flojas para esta: con mejores la aguantas" : "Avisa antes de tirar: inclínate con ella · E te suelta");
     }
 
     public FlightInput _helm(FlightInput input, double dt)
@@ -241,27 +243,20 @@ public partial class WildRide
             return;
         }
         var h = run.Hold;
-        if (_pal is { } t11_) t11_.Trust.Value = TrustRules.TameAt + (100L - TrustRules.TameAt) * h.Calm;
-        var pal = _pal;
-        if ((pal is not null) && pal.Pulse.Update(pal.Trust.Hearts, _c._clock))
+        // La calma tiene su barra: los corazones que ganaste no se tocan.
+        var cue = WildCue.Of(h, dives: run.Swims || (s.Active.Mode == MotionMode.Airborne));
+        if (!D.Eq(((WildCue)(object)_c.Game.WildCue.Value), cue))
         {
+            _c.Game.WildCue.Value = cue;
+        }
+        if (h.Cleans > _cleans)
+        {
+            _cleans = h.Cleans;
             GameSounds.Play(new SfxEvent(SfxKind.HeartUp));
         }
         if (h.Phase != _phase)
         {
             _phase = h.Phase;
-            var b = h.Buck;
-            if ((_phase == BuckPhase.Tell) && (b is not null) && (_taught.Add(b) || _c.Game.CloudInside > 0.05))
-            {
-                _c._say(((string)(b switch
-                {
-                    var c12_ when c12_ == Buck.Left => "Dobla a la izquierda: inclínate con A",
-                    var c13_ when c13_ == Buck.Right => "Dobla a la derecha: inclínate con D",
-                    var c14_ when c14_ == Buck.Stop && run.Swims => "Se hunde: échate atrás con S",
-                    var c15_ when c15_ == Buck.Stop && (s.Active.Mode == MotionMode.Airborne) => "Pica: échate atrás con S",
-                    var c16_ when c16_ == Buck.Stop => "Frena y corcovea: échate atrás con S",
-                })));
-            }
             if (_phase == BuckPhase.Pull)
             {
                 GameSounds.Combat(SfxKind.Whoosh, gain: 1.0);
@@ -290,9 +285,9 @@ public partial class WildRide
             var m = game.CameraNode.GlobalTransform;
             Vector3 axis(long c)
             {
-                var o17_ = Vector3.Create(m[c], m[c + 1], m[c + 2]);
-                o17_.Normalize();
-                return o17_;
+                var o11_ = Vector3.Create(m[c], m[c + 1], m[c + 2]);
+                o11_.Normalize();
+                return o11_;
             }
             var up = game.LocalState.Rider.Position.Normalized();
             var look = axis(8L);
@@ -300,16 +295,16 @@ public partial class WildRide
             right.Normalize();
             return game.CameraPosition + (look * 0.42) - (axis(4L) * 0.27) + (right * ((i == 0) ? -0.13 : 0.13));
         }
-        return (_c.HandAt is { } t18_ ? t18_(1 - i) : default(Vector3)) ?? game.LocalState.Rider.Position;
+        return (_c.HandAt is { } t12_ ? t12_(1 - i) : default(Vector3)) ?? game.LocalState.Rider.Position;
     }
 
     /// <summary>Las riendas en tus manos, ya dibujado el cuadro.</summary>
     public void DrawReins(double dt)
     {
-        var h = (_run is { } t19_ ? t19_.Hold : default(HoldOn));
+        var h = (_run is { } t13_ ? t13_.Hold : default(HoldOn));
         if ((!On) || (h is null) || (_have == 0))
         {
-            if (_reins is { } t20_) t20_.Hide();
+            if (_reins is { } t14_) t14_.Hide();
             return;
         }
         var game = _c.Game;
@@ -348,7 +343,7 @@ public partial class WildRide
     /// </summary>
     public bool LetGo()
     {
-        var h = (_run is { } t21_ ? t21_.Hold : default(HoldOn));
+        var h = (_run is { } t15_ ? t15_.Hold : default(HoldOn));
         if ((!On) || (h is null))
         {
             return false;
@@ -372,13 +367,14 @@ public partial class WildRide
         var l = _pal;
         bool bird = _bird;
         // Se te resbalaron por falta de riendas: no fue culpa tuya (§3).
-        bool slipped = thrown && ((_run is { } t22_ ? ((long?)t22_.Hold.Missing) : default(long?)) ?? 0) > 0;
+        bool slipped = thrown && ((_run is { } t16_ ? ((long?)t16_.Hold.Missing) : default(long?)) ?? 0) > 0;
         _run = null;
         _pal = null;
         _bird = false;
         _letGo = false;
         game.WildHelm = null;
         game.WildGrip = null;
+        game.WildCue.Value = null;
         game.WildSlipping = false;
         if (bird)
         {
@@ -389,14 +385,14 @@ public partial class WildRide
             if (tamed)
             {
                 _c._say("¡El ave es tuya!", detail: "Ya vuelas tú · X la llama");
-                if (_c.OnBirdTamed is { } t23_) t23_();
+                if (_c.OnBirdTamed is { } t17_) t17_();
             }
             else if (!quiet)
             {
                 _c._say(thrown ? "Te tiró" : "Te soltaste", detail: slipped ? _slipped : $"Vuelve a su nido: llévale otras {Ride.TameBerries} bayas");
                 if (slipped)
                 {
-                    if (_c.OnBirdSlip is { } t24_) t24_();
+                    if (_c.OnBirdSlip is { } t18_) t18_();
                 }
             }
             return;
@@ -418,19 +414,27 @@ public partial class WildRide
         {
             _c._companion = null;
         }
+        // Se queda cerca, con los corazones que tenía: solo está alterada.
         l.Net = (NetTarget)_guest;
-        l.Trust.Value = TrustRules.TameAt - (slipped ? (double)(0L) : (double)(Hearts.Each));
-        l.Trust.Follow = 0.0;
-        l.Brain.State = BrainStateOfCreatureBrain.Flee;
-        if (_c._live.ContainsKey(l.Key))
+        l.Trust.Upset = quiet ? 0.0 : TrustRules.UpsetTime;
+        l.Trust.Follow = TrustRules.FollowTime;
+        l.BackOffUntil = _c._clock + 1.5;
+        l.Brain.State = BrainStateOfCreatureBrain.Graze;
+        var o19_ = l.Net;
+        if (o19_ != null)
         {
-            l.Leaving = true;
-            _c._live[$"{l.Key}-se-va"] = l;
+            o19_.Position.SetFrom(l.Body.Center);
+            o19_.Speed = 0.0;
+            o19_.Received = _c._clock;
         }
-        else
+        var twin = _c._live[l.Key];
+        if (twin is not null)
         {
-            _c._live[l.Key] = l;
+            twin.Leaving = true;
+            _c._live[$"{l.Key}-se-va"] = twin;
         }
+        _c._live[l.Key] = l;
+        _c._tellTame(l, TameMode.LetGo);
         if (quiet)
         {
             return;
@@ -440,7 +444,7 @@ public partial class WildRide
             game.Tumble();
             GameSounds.Combat(SfxKind.Thump, gain: 1.0);
         }
-        _c._say(thrown ? $"{l.Genome.Species.Name} te tiró" : "Te soltaste", detail: slipped ? _slipped : "Dale de comer y prueba otra vez");
+        _c._say(thrown ? $"{l.Genome.Species.Name} te tiró" : "Te soltaste", detail: slipped ? _slipped : "Sigue confiando en ti: espera a que se calme o dale de comer");
     }
 
     /// <summary>La aguantaste: es tuya y sigues montado.</summary>
@@ -452,6 +456,7 @@ public partial class WildRide
         var mine = new Companion(genome: l.Genome, name: s.Name, bond: BondRules.Start);
         c.Party.Add(mine);
         c._tamed.Add(l.Key);
+        c._tellTame(l, TameMode.Mine);
         l.Trust.Follow = 0.0;
         long i = c.Party.Party.IndexOf(mine);
         if (i >= 0)
@@ -476,11 +481,11 @@ public partial class WildRide
     /// <summary>Hacia dónde gira la cabeza al avisar y al tirar (§2).</summary>
     public Vector3 _gaze(Vector3 fwd, Vector3 up)
     {
-        return ((Vector3)((_run is { } t28_ ? t28_.Hold.Buck : default(Buck)) switch
+        return ((Vector3)((_run is { } t23_ ? t23_.Hold.Buck : default(Buck)) switch
         {
-            var c25_ when c25_ == Buck.Left => up.Cross(fwd) * (-6.0),
-            var c26_ when c26_ == Buck.Right => up.Cross(fwd) * 6.0,
-            var c27_ when c27_ == Buck.Stop => up * (-4.0),
+            var c20_ when c20_ == Buck.Left => up.Cross(fwd) * (-6.0),
+            var c21_ when c21_ == Buck.Right => up.Cross(fwd) * 6.0,
+            var c22_ when c22_ == Buck.Stop => up * (-4.0),
             null => new Vector3(default(Vector3.CtorZero)),
         }));
     }
@@ -488,19 +493,6 @@ public partial class WildRide
     /// <summary>Cuánto se inclina el viajero con tus teclas (rad).</summary>
     public double _lean
     {
-        get => 0.4 * ((_run is { } t29_ ? ((double?)t29_.Lean) : default(double?)) ?? 0L);
-    }
-
-    /// <summary>Los corazones del ave del inicio mientras se calma.</summary>
-    public (Vector3 At, double Far, long Hearts, string Hint, double Loved, double Progress, double Pulse, string Ride, long Which)? _birdHearts()
-    {
-        var h = (_run is { } t30_ ? t30_.Hold : default(HoldOn));
-        if ((!_bird) || (h is null))
-        {
-            return null;
-        }
-        var b = _c.Game.LocalState.Bird.Body;
-        double v = TrustRules.TameAt + (100L - TrustRules.TameAt) * h.Calm;
-        return (At: b.Position + (b.Up * 1.1) + (b.Forward * 0.8), Far: 0.0, Hearts: Hearts.Of(v), Hint: (string)(null), Loved: 0.0, Progress: Hearts.Progress(v), Pulse: 0.0, Ride: (string)(null), Which: -1L);
+        get => 0.4 * ((_run is { } t24_ ? ((double?)t24_.Lean) : default(double?)) ?? 0L);
     }
 }

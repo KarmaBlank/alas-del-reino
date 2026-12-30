@@ -1418,9 +1418,13 @@ Sigue §5 del paraguas al pie de la letra; aquí van los números.
 - **Canto** de la adarna o melodías que calman: **+1/s** a todas a < 20 u.
 - **Calma tras pelear** (fase 6): todo lo anterior ×4 durante 30 s.
 - **Sustos**: correr, volar o saltar a < 10 u: tímida **huye** y pierde
-  15; curiosa pierde 5; territorial **advierte**; dormilona nada.
-- **Alejarse**: a > 30 u baja **−0,5/s**, nunca por debajo de lo que
-  recuerda. Si llegó a ≥ 70, **recuerda 30**: la próxima vez empieza
+  15; curiosa pierde 5; territorial **advierte**; dormilona nada. Un
+  susto cuenta **una vez cada 4 s** (2026-12-29: restaba en cada tick y
+  correr medio segundo borraba 3 corazones) y se dice: «Se asustó:
+  corriste o saltaste cerca». La que te sigue o ya tiene 3 corazones no
+  se asusta de que corras.
+- **Alejarse**: a > 30 u baja **−0,5/s**, solo lo que lleva del corazón
+  a medias: los llenos no se pierden. Si llegó a ≥ 70, **recuerda 30**: la próxima vez empieza
   ahí (también si cambia de ciclo: el recuerdo va por su semilla).
 
 #### 6.1.1 Doma en el agua (2026-12-09, pedido del dueño)
@@ -2946,8 +2950,11 @@ de §6 (calma, sustos, recuerdo) sigue.
 - **Te empieza a seguir**: cada comida le da **45 s** de seguirte
   (`TrustState.follow`). Camina detrás de ti a 2,5 u + su tamaño, sale
   de su territorio contigo y no te advierte. Deja de seguirte si se
-  acaba el tiempo, si te alejas a > 30 u o si la asustas (tímida y
-  curiosa).
+  acaba el tiempo o si te alejas a > 30 u.
+- **No se va mientras te la ganas** (2026-12-29): con 1 corazón o
+  siguiéndote, y tú a menos de 60 u, no la quitan ni la hora ni el
+  cambio de grupo (`TrustRules.stays`). En una sala, tampoco si se la
+  está ganando otro (`doma_ganada.md` §6).
 - Con 3 corazones aparece **«Mantén H»**: el gesto de §6.3 (1,5 s, la
   mano y la cabeza) y es tuya. Empieza con el **vínculo** que tenía
   (≥ 60, 3 corazones).

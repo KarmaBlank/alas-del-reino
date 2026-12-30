@@ -379,7 +379,13 @@ vec3 Bump(vec3 n, vec3 v, float h, float strength) {
   vec3 r1 = cross(dpdy, n), r2 = cross(n, dpdx);
   float det = dot(dpdx, r1);
   vec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
-  return normalize(abs(det) * n - grad * strength);
+  vec3 bent = abs(det) * n - grad * strength;
+  // En el borde con lo que no es roca, el píxel vecino no pasó por aquí y
+  // las diferencias son basura: salían puntos negros. Se mira por los bits
+  // (cero, infinito o número inválido): la placa se salta `isnan`.
+  float len2 = dot(bent, bent);
+  uint bits = floatBitsToUint(len2);
+  return bits > 0x04000000u && bits < 0x7f000000u ? bent * inversesqrt(len2) : n;
 }
 
 // [layers]: cuánto se ven las vetas a lo largo del «arriba» (0 en la

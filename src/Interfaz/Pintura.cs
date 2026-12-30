@@ -366,6 +366,20 @@ public class Shadow(Color color = null, Offset offset = null, double blurRadius 
     public readonly Color Color = color ?? new Color(0xFF000000);
     public readonly Offset Offset = offset ?? Offset.Zero;
     public readonly double BlurRadius = blurRadius;
+
+    /// <summary>Si dos listas de sombras se ven igual.</summary>
+    internal static bool Same<T>(DartList<T> a, DartList<T> b) where T : Shadow
+    {
+        if (ReferenceEquals(a, b)) return true;
+        if (a == null || b == null || a.Length != b.Length) return false;
+        for (var i = 0; i < a.Length; i++)
+        {
+            Shadow x = a[i], y = b[i];
+            if (x.Color != y.Color || x.Offset != y.Offset || x.BlurRadius != y.BlurRadius ||
+                (x as BoxShadow)?.SpreadRadius != (y as BoxShadow)?.SpreadRadius) return false;
+        }
+        return true;
+    }
 }
 
 public class TextStyle(
@@ -539,6 +553,16 @@ public class BoxDecoration(
     public readonly DartList<BoxShadow> BoxShadow = boxShadow;
     public readonly PaintGradient Gradient = gradient;
     public readonly BoxShape Shape = shape ?? BoxShape.Rectangle;
+    /// <summary>Si se ven igual: al rehacer una pieza suele venir otra idéntica.</summary>
+    internal bool SameAs(BoxDecoration o)
+    {
+        if (ReferenceEquals(this, o)) return true;
+        return o != null && Color == o.Color && BorderRadius == o.BorderRadius && Shape == o.Shape && ReferenceEquals(Gradient, o.Gradient)
+            && Shadow.Same(BoxShadow, o.BoxShadow) && (ReferenceEquals(Border, o.Border) || Border != null && o.Border != null
+                && Side(Border.Top, o.Border.Top) && Side(Border.Right, o.Border.Right) && Side(Border.Bottom, o.Border.Bottom) && Side(Border.Left, o.Border.Left));
+        static bool Side(BorderSide a, BorderSide b) => a.Width == b.Width && a.Color == b.Color;
+    }
+
     public double CornerOf(Rect r) => Shape == BoxShape.Circle ? r.ShortestSide / 2 : BorderRadius?.Corner ?? 0;
 
     public static BoxDecoration Lerp(BoxDecoration a, BoxDecoration b, double t) => a == null || b == null ? b : new(

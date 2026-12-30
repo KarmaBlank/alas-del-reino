@@ -95,8 +95,11 @@ public partial class Juego : Godot.Node
         _clock += delta;
         try
         {
+            Sonda.Lap();
             SceneView.Tick(delta);
+            Sonda.Lap("juego");
             Ui.Frame(new DartDuration(microseconds: (long)(_clock * 1e6)));
+            Sonda.Lap("pantallas");
             var size = GetWindow().Size;
             var scale = (float)System.Math.Clamp((SceneView.PixelRatio ?? Ui.PixelRatio) / Ui.PixelRatio, 0.25, 2);
             RS.ViewportSetScaling3DScale(_view, scale);
@@ -105,13 +108,15 @@ public partial class Juego : Godot.Node
             RS.ViewportSetMsaa3D(_view, System.Environment.GetEnvironmentVariable("WL_AA") == "0" ? RS.ViewportMsaa.Disabled : aa == AntiAliasingMode.Auto || aa == AntiAliasingMode.Msaa ? RS.ViewportMsaa.Msaa4X : RS.ViewportMsaa.Disabled);
             Engine.MaxFps = (int)(SceneView.MaxFrameRate ?? 0);
             _drawer.Draw(SceneView.Shown, size, scale, delta);
+            Sonda.Lap();
             _paper.Draw(Ui.Picture, Ui.PixelRatio);
+            Sonda.Lap("dibujo: pantallas");
         }
         catch (System.Exception e) { GD.PrintErr(e); }
         var end = _watch.Elapsed.TotalMicroseconds;
-        var gpu = RS.ViewportGetMeasuredRenderTimeGpu(_view) * 1000;
+        var gpu = _drawer.GpuMs * 1000;
         SchedulerBinding.Instance.Report(new FrameTiming((long)start, (long)start, (long)end, (long)end, (long)(end + gpu)));
-        _probe?.Frame(this, delta, (end - start) / 1000, gpu / 1000);
+        _probe?.Frame(this, delta, (end - start) / 1000, gpu / 1000, _drawer.ArmMs);
     }
 
     public override void _Input(InputEvent e)

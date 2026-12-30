@@ -12,8 +12,7 @@ using RS = Godot.RenderingServer;
 /// </summary>
 public partial class Contacto : CompositorEffect
 {
-    internal Vista Eye;
-    double _strength;
+    internal Efectos From;
     RD _rd;
     readonly Dictionary<string, Pase> _passes = [];
     readonly Rid[] _images = new Rid[3];
@@ -34,7 +33,6 @@ public partial class Contacto : CompositorEffect
     /// <summary>Si va y con cuánta fuerza, para el cuadro que viene.</summary>
     public void Take(Motor.Scene s)
     {
-        _strength = s.AmbientOcclusionIntensity;
         if (Enabled != s.AmbientOcclusion) Enabled = s.AmbientOcclusion;
         var ready = Enabled && _shown != null;
         if (ready == _bound) return;
@@ -66,7 +64,7 @@ public partial class Contacto : CompositorEffect
 
     public override void _RenderCallback(int effectCallbackType, RenderData data)
     {
-        if (data.GetRenderSceneBuffers() is not RenderSceneBuffersRD b) return;
+        if (From.Now is not { } t || data.GetRenderSceneBuffers() is not RenderSceneBuffersRD b) return;
         _rd ??= RS.GetRenderingDevice();
         var full = b.GetInternalSize();
         var size = new Vector2I(System.Math.Max(1, full.X / 2), System.Math.Max(1, full.Y / 2));
@@ -75,10 +73,10 @@ public partial class Contacto : CompositorEffect
         foreach (var p in _passes.Values) p.NewFrame();
         const float radius = 0.33f;
         var many = b.GetMsaa3D() != RS.ViewportMsaa.Disabled;
-        Pass(many ? "contacto_fondo" : "contacto_fondo1").Draw(_images[0], [b.GetDepthLayer(0, many)], [Eye.Near, Eye.Far, 0, 0]);
+        Pass(many ? "contacto_fondo" : "contacto_fondo1").Draw(_images[0], [b.GetDepthLayer(0, many)], [t.Near, t.Far, 0, 0]);
         float w = size.X, h = size.Y;
-        Pass("contacto").Draw(_images[1], [_images[0]], [w, h, 1 / w, 1 / h, Eye.TanX, Eye.TanY, Eye.Near, Eye.Far,
-            radius, (float)_strength, 1.5f, h / (2 * Eye.TanY), 3, 3, 1, 0.004f]);
+        Pass("contacto").Draw(_images[1], [_images[0]], [w, h, 1 / w, 1 / h, t.TanX, t.TanY, t.Near, t.Far,
+            radius, (float)t.Contact, 1.5f, h / (2 * t.TanY), 3, 3, 1, 0.004f]);
         Pass("contacto_suave").Draw(_images[2], [_images[1], _images[0]], [1 / w, 1 / h, radius * 0.05f, 0, 1, 0, 0, 0]);
         Pass("contacto_suave").Draw(_images[1], [_images[2], _images[0]], [1 / w, 1 / h, radius * 0.05f, 1, 0, 1, 0, 0]);
     }

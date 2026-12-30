@@ -83,10 +83,10 @@ cambio a la vez, medido y sin que cambie cómo se ve:
 - La fuente que lee el traductor es `../wl-obra` (rama `obra-v3`, commit
   `6ccb7e2a`): la v0.17.0 publicada más el arreglo de los animales que
   flotaban.
-- Hay cuatro arreglos de la doma en la rama `doma-online` (`../wl-doma`), sin
-  mezclar: criaturas que desaparecían, corazones, minijuego de aguantar y
-  quedarse trabado en un hoyo. El del hoyo profundo no está comprobado. Al
-  mezclarlos se vuelve a traducir y se traen sus specs.
+- Los arreglos de la doma (sala, corazones, aguantar) y de quedarse trabado en
+  un hoyo salen de la rama `doma-online` (`../wl-doma`, commit `a43a0a9c`), que
+  parte de ese mismo commit. Ya están aquí y probados en el juego. Quien vuelva a
+  traducir esos archivos tiene que leerlos de ahí.
 
 ## Pendientes que vienen de Flutter
 

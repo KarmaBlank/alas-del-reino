@@ -539,11 +539,14 @@ public static class CreatureLink
             l.FlashWarm = warm;
         }
 
-        public void _applyNet(CreatureControllerLive l)
+        public void _applyNet(CreatureControllerLive l, Vector3 me)
         {
             var n = l.Net;
             var b = l.Body;
-            l.BrainAcc = 0.0;
+            if (n.BrainState < BrainStateOfCreatureBrain.Values.Length)
+            {
+                l.Brain.State = BrainStateOfCreatureBrain.Values[n.BrainState];
+            }
             var up = b.Center.Normalized();
             var (t, bi) = CreatureLink._basis(up);
             var dir = (t * System.Math.Cos(n.Heading)) + (bi * System.Math.Sin(n.Heading));
@@ -563,7 +566,12 @@ public static class CreatureLink
             var v = (dir * n.Speed) + (to * 2.0);
             b.DesiredVelocity.SetFrom(v);
             b.LookTarget = b.HeadPosition + (dir * 4.0);
-            b.Gesture = (n.BrainState == BrainStateOfCreatureBrain.Sleep.Index) ? BodyGesture.Sleep : BodyGesture.Stand;
+            b.Gesture = (self._clock < l.EatUntil) ? BodyGesture.Eat : (n.BrainState == BrainStateOfCreatureBrain.Sleep.Index) ? BodyGesture.Sleep : BodyGesture.Stand;
+            // Te mira al ganar un corazón, al comer y si la acaricias (§17.10.3).
+            if (self._clock < l.LookUntil || self._clock < l.EatUntil || self._clock < l.PetUntil)
+            {
+                b.LookTarget = me + (up * ((self._clock < l.PetUntil) ? 0.9 : 1.4));
+            }
         }
 
         /// <summary>
@@ -608,6 +616,7 @@ public static class CreatureLink
                 return;
             }
             var o = Vector3.Create(origin[0], origin[1], origin[2]);
+            var me = self.Game.LocalState.Rider.Position;
             foreach ((string Key, long Seed, long Species, WildCreatureState State) w in list)
             {
                 var s = w.State;
@@ -615,6 +624,11 @@ public static class CreatureLink
                 var l = self._live[w.Key];
                 if (l is null)
                 {
+                    // Las de junto a otro invitado lejano: no son para ti.
+                    if (pos.DistanceTo(me) > WildPopulation.DeactivateRadius)
+                    {
+                        continue;
+                    }
                     var sp = CreatureFamilyLib.SpeciesByNumber(w.Species);
                     if ((sp is null) || self._tamed.Contains(w.Key))
                     {
@@ -650,7 +664,144 @@ public static class CreatureLink
                 {
                     l.Leaving = true;
                 }
+                // Las de antes de entrar a la sala: mandan las del anfitrión.
+                if ((l.Net is null) && (l.PlanId is not null) && (l.Drive is null))
+                {
+                    l.Leaving = true;
+                }
             }
+        }
+
+        /// <summary>Le avisa al anfitrión lo que haces con [l] (si eres invitado).</summary>
+        public void _tellTame(CreatureControllerLive l, TameMode mode)
+        {
+            if (self.MirrorWilds)
+            {
+                if (self.OnTame is { } t22_) t22_(l.Key, mode, l.Body.Center);
+            }
+        }
+
+        /// <summary>
+        /// Invitado: cada medio segundo repite con cuáles está. Anfitrión: las
+        /// prestadas cuyo jinete ya no avisa vuelven.
+        /// </summary>
+        public void _tameNet(double dt)
+        {
+            self._tellAcc += dt;
+            if (self._tellAcc < 0.5)
+            {
+                return;
+            }
+            self._tellAcc = 0.0;
+            if (self.MirrorWilds)
+            {
+                var me = self.Game.LocalState.Rider.Position;
+                var held = self.WildRide._pal;
+                if (held is not null)
+                {
+                    self._tellTame(held, TameMode.Ride);
+                }
+                foreach (var l in self._live.Values)
+                {
+                    if (l.Leaving || (l.Net is null))
+                    {
+                        continue;
+                    }
+                    if (l.Trust.Following)
+                    {
+                        self._tellTame(l, TameMode.Follow);
+                    }
+                    else if (self._wooed(l, me))
+                    {
+                        self._tellTame(l, TameMode.Near);
+                    }
+                }
+                return;
+            }
+            foreach (var key in self._lent.Keys.ToList())
+            {
+                if (self._claims.Rider(key, self._clock) is null)
+                {
+                    self._giveBack(key, null);
+                }
+            }
+        }
+
+        /// <summary>Anfitrión: el aviso de un invitado sobre una salvaje.</summary>
+        public void GuestTame(long from, string key, TameMode mode, Vector3 at)
+        {
+            if (self.MirrorWilds || (self.WildRide.Key == key))
+            {
+                return;
+            }
+            if (!self._claims.Apply(from, key, mode, self._clock))
+            {
+                return;
+            }
+            var l = self._live[key];
+            switch (mode)
+            {
+                case var c23_ when (c23_ == TameMode.Near || c23_ == TameMode.Follow):
+                    break;
+                case var c24_ when c24_ == TameMode.Scare:
+                    if ((l is not null) && (l.Drive is null))
+                    {
+                        l.Brain.Trail = null;
+                        if (l.Genome.Temperament == Temperament.Shy)
+                        {
+                            l.Brain.State = BrainStateOfCreatureBrain.Flee;
+                        }
+                    }
+                    break;
+                case var c25_ when c25_ == TameMode.Ride:
+                    var lent = self._lent[key];
+                    if (lent is not null)
+                    {
+                        if (lent.Net is { } t26_) t26_.Position.SetFrom(at);
+                    }
+                    else if ((l is not null) && (l.Drive is null))
+                    {
+                        self._live.Remove(key);
+                        if (l.Model is { } t27_) t27_.Root.Visible = false;
+                        var o28_ = new NetTarget();
+                        o28_.Position.SetFrom(at);
+                        l.Net = o28_;
+                        self._lent[key] = l;
+                    }
+                    break;
+                case var c29_ when c29_ == TameMode.LetGo:
+                    self._giveBack(key, at);
+                    break;
+                case var c30_ when c30_ == TameMode.Mine:
+                    if (self._lent.Remove(key) is { } t32_ && t32_.Model is { } t31_) t31_.Dispose();
+                    if (l is { } t33_) t33_.Leaving = true;
+                    self._tamed.Add(key);
+                    self._saveNow();
+                    break;
+                default: throw new DartStateError("switch");
+            }
+        }
+
+        /// <summary>
+        /// La prestada [key] vuelve a ser de todos, en [at] (o donde se supo por
+        /// última vez).
+        /// </summary>
+        public void _giveBack(string key, Vector3 at)
+        {
+            var l = self._lent.Remove(key);
+            var world = self._world;
+            if ((l is null) || (world is null))
+            {
+                return;
+            }
+            var spot = at ?? l.Net.Position;
+            l.Net = null;
+            l.Leaving = false;
+            l.Fade = 0.0;
+            l.Brain.State = BrainStateOfCreatureBrain.Graze;
+            l.Body.Airborne = false;
+            l.Body.StandAt(l.Genome.Species.Aquatic ? spot : world.GroundPoint(spot));
+            self._live[key] = l;
         }
 
         /// <summary>
@@ -688,7 +839,7 @@ public static class CreatureLink
             var l = self._remoteCompanions[id];
             if (s.Species == 0)
             {
-                if (l is { } t22_) t22_.Leaving = true;
+                if (l is { } t34_) t34_.Leaving = true;
                 return;
             }
             var sp = CreatureFamilyLib.SpeciesByNumber(s.Species);
@@ -699,10 +850,10 @@ public static class CreatureLink
             var pos = playerPos + Vector3.Create(s.Dx, s.Dy, s.Dz);
             if ((l is null) || (l.Genome.Seed != s.Seed) || (l.Genome.Species != sp) || (l.Genome.Growth != s.Growth))
             {
-                if (l is { } t23_) t23_.Leaving = true;
+                if (l is { } t35_) t35_.Leaving = true;
                 if (l is not null)
                 {
-                    if (l.Model is { } t24_) t24_.Dispose();
+                    if (l.Model is { } t36_) t36_.Dispose();
                     l.Model = null;
                 }
                 l = self._remoteCompanions[id] = self._makeLive($"r:{id}", CreatureGenome.Create(sp, s.Seed, growth: s.Growth, rareOdds: s.Hatched ? Growth.RareChance : CreatureGenomeLib.RareChance), pos, reduced: false);
@@ -719,7 +870,7 @@ public static class CreatureLink
         /// <summary>El jugador [id] se fue: su compañera también.</summary>
         public void DropRemote(long id)
         {
-            if (self._remoteCompanions[id] is { } t25_) t25_.Leaving = true;
+            if (self._remoteCompanions[id] is { } t37_) t37_.Leaving = true;
         }
     }
 }

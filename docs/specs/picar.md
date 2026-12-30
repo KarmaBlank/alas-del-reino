@@ -503,13 +503,26 @@ justo bajo el borde sale del verde del pasto.
     sobre el cuerpo (2 radios arriba del centro): un techo de verdad. Si
     no, solo de lado.
   - Sube solo hasta 0,35 u sin saltar (el suelo se busca desde los pies
-    + 0,35); más alto, con el salto (~0,5 u). Un pozo más hondo es una
-    pared: se sale picando escalones, como en el resto del juego.
-  - Test (`salir_del_hoyo_test`): con los números del viajero a pie,
+    + 0,35); más alto, con el salto (~0,5 u); más hondo, trepando (abajo).
+  - Test (`SalirDelHoyoTest`): con los números del viajero a pie,
     cruza 20 hoyos al azar (pozos, zanjas, racimos y el hoyo propio,
     picado bajo sus pies) con W apretada, saltando si 0,2 s no avanza.
     Siempre sale y nunca pasa más de 0,3 s sin avanzar (el peor, 0,27
     s). La zanja que trababa va fija: sin el arreglo no sale en 12 s.
+- **Trepar lo picado** (2026-12-29; el dueño: «me quedé trabado en un
+  hoyo que hice»).
+  - En el aire y caminando contra una pared **picada** a menos de 0,12 u
+    del cuerpo, sube a 1,5 u/s mientras mantengas W: saltas hacia la
+    pared y trepas (`FlightPhysics._climbDug`, `DigOps.climbWall`).
+  - Solo con cielo encima: con más de 0,04 u de roca sobre la cabeza no
+    trepa, así que un túnel no se atraviesa. Las paredes de cueva
+    natural tampoco se trepan.
+  - Bajo un saliente chico se aparta 0,2 s de la pared y lo rodea. En un
+    hoyo muy enredado puede quedar un bolsillo con techo: ahí se pica.
+  - Test (`TreparHoyoTest`): pozos de 1 a 4 u a 30 y 120 FPS, y 24
+    hoyos al azar (como mucho 2 piden picar); sin saltos de posición, sin
+    cruzar el techo de un túnel y sin trepar si no caminas. Sin trepar,
+    fallan los tres primeros.
 - **La cámara en un hoyo** (2026-12-17; «la cámara dentro del terreno»).
   - **Causa.** Las paredes de lo picado empujan solo con los pies a más
     de 0,3 u bajo el suelo natural. En un hoyo bajo, en 1.ª persona, los

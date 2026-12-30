@@ -328,6 +328,8 @@ void Vertex(inout Vtx vx, inout VertexInputs vertex) {
       bend = vx.instance_moss.w * (1.0 - smoothstep(60.0, 100.0, d)) *
           (y * sqrt(y) * 0.0035 + 0.12 * y * y / (1.0 + y * y));
     }
+    // El pie y el tronco no se mecen: sin viento que calcular.
+    if (bend > 0.0 || (vertex.color.a > 0.8 && vertex.color.a < 0.97)) {
     vec3 side = vec3(sin(t) + 0.35 * sin(t * 2.3 + 1.0), 0.0,
                      0.6 * cos(t * 0.8 + phase * 3.0));
     // Viento del clima (`clima.md` §11.3.1): con más viento el vaivén
@@ -375,6 +377,7 @@ void Vertex(inout Vtx vx, inout VertexInputs vertex) {
       float amp = 0.05 * vx.instance_moss.w * (1.0 + 0.3 * base_w + 0.6 * g);
       vertex.world_position += (vertex.world_normal * 0.7 + ww * 0.5) *
           (flutter * amp);
+    }
     }
   }
   vx.relative_position = vertex.world_position - u_camera;

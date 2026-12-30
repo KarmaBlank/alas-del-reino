@@ -18,7 +18,7 @@ public sealed class Espejo : System.IDisposable
 
     public readonly Vista Eye = new();
     readonly PlanarReflectorComponent _c;
-    readonly Rid _viewport, _camera, _compositor;
+    readonly Rid _viewport, _camera, _compositor, _image;
     readonly uint _mark;
     Vector2I _size;
     bool _on = true;
@@ -32,6 +32,8 @@ public sealed class Espejo : System.IDisposable
         _compositor = RS.CompositorCreate();
         RS.CameraSetCompositor(_camera, _compositor);
         _viewport = RS.ViewportCreate();
+        // Se pide una vez: preguntarle a Godot en cada cuadro lo hace esperar.
+        _image = RS.ViewportGetTexture(_viewport);
         RS.ViewportSetScenario(_viewport, scenario);
         RS.ViewportAttachCamera(_viewport, _camera);
         RS.ViewportSetParentViewport(_viewport, parent);
@@ -69,7 +71,7 @@ public sealed class Espejo : System.IDisposable
         }
         RS.GlobalShaderParameterSet(_mark == First ? "wl_mirror_a" : "wl_mirror_b", new Vector4(n.X, n.Y, n.Z, d) / most);
         Vector3 x = Eye.Right / Eye.TanX, y = Eye.Up / Eye.TanY, z = Eye.Look, p = Eye.Position;
-        Tell(_c.Node, RS.ViewportGetTexture(_viewport), new Projection(
+        Tell(_c.Node, _image, new Projection(
             new Vector4(x.X, y.X, 0, z.X), new Vector4(x.Y, y.Y, 0, z.Y), new Vector4(x.Z, y.Z, 0, z.Z),
             new Vector4(-x.Dot(p), -y.Dot(p), 0, -z.Dot(p))), new Vector4(1, 0, 0, 0));
         return true;

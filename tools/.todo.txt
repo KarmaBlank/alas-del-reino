@@ -282,6 +282,8 @@ lib/features/creatures/domain/summon_spot.dart
 lib/features/creatures/domain/tame_diet.dart
 lib/features/creatures/domain/trust.dart
 lib/features/creatures/domain/wild_run.dart
+lib/features/creatures/domain/tame_claim.dart
+lib/features/creatures/domain/wild_cue.dart
 lib/features/creatures/presentation/air_bubble_view.dart
 lib/features/creatures/presentation/codex_hints_controller.dart
 lib/features/creatures/presentation/codex_hints_view.dart
@@ -307,6 +309,7 @@ lib/features/creatures/presentation/rider_photo.dart
 lib/features/creatures/presentation/taming_view.dart
 lib/features/creatures/presentation/vuelo_photo.dart
 lib/features/creatures/presentation/wild_ride.dart
+lib/features/creatures/presentation/wild_cue_view.dart
 lib/features/devtools/domain/dev_tools.dart
 lib/features/devtools/presentation/dev_tools_panel.dart
 lib/features/digging/data/cave_light.dart
@@ -1056,6 +1059,7 @@ test/features/creatures/uncrossed_knees_test.dart
 test/features/creatures/water_life_test.dart
 test/features/creatures/water_mount_test.dart
 test/features/creatures/wild_run_test.dart
+test/features/creatures/doma_en_sala_test.dart
 test/features/devtools/dev_tools_test.dart
 test/features/digging/acuiferos_test.dart
 test/features/digging/aplanar_test.dart
@@ -1097,6 +1101,7 @@ test/features/digging/salida_caminable_test.dart
 test/features/digging/salir_del_hoyo_test.dart
 test/features/digging/tunel_pared_test.dart
 test/features/digging/vadose_canyon_test.dart
+test/features/digging/trepar_hoyo_test.dart
 test/features/dungeons/ledge_test.dart
 test/features/dungeons/temple_test.dart
 test/features/energy/energy_test.dart

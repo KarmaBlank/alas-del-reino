@@ -364,6 +364,10 @@ public partial class DigOps
     /// </summary>
     public const long ShaderSlots = 16;
     public const double ShaderRange = 20.0;
+    /// <summary>Cuánta roca sobre la cabeza ya es techo (u): rozar un saliente no.</summary>
+    public const double ClimbRoof = 0.04;
+    /// <summary>A cuánto de la pared, además del cuerpo, llegan las manos (u).</summary>
+    public const double ClimbReach = 0.12;
     /// <summary>Cuántas veces se corrige el empuje de pared en un paso.</summary>
     public const long WallIterations = 3;
     /// <summary>Lo más que la pared mueve en un paso (u).</summary>
@@ -1222,6 +1226,53 @@ public partial class DigOps
             total.AddScaled(up, -down);
         }
         return (total.Length2 < 1e-12) ? (Vector3)(null) : (Vector3)(total);
+    }
+
+    /// <summary>
+    /// La pared picada que se puede trepar (`picar.md` §6): hacia dónde
+    /// mira, de lado y unitaria, o null. Tiene que haberla cavado alguno de
+    /// [ops] y haber aire sobre la cabeza: contra un techo no se sube.
+    /// </summary>
+    public static Vector3 ClimbWall(System.Func<Vector3, double> density, IEnumerable<DigOp> ops, Vector3 center, double radius)
+    {
+        bool dug = false;
+        foreach (var op in ops)
+        {
+            if ((op.Kind == DigOpKind.Add) || (op.Kind == DigOpKind.Window))
+            {
+                continue;
+            }
+            double dx = op.X - center.X;
+            double dy = op.Y - center.Y;
+            double dz = op.Z - center.Z;
+            double reach = op.Radius + radius + ClimbReach;
+            if (dx * dx + dy * dy + dz * dz < reach * reach)
+            {
+                dug = true;
+                break;
+            }
+        }
+        if (!dug)
+        {
+            return null;
+        }
+        var up = center.Normalized();
+        if (density(center + (up * (2L * radius))) > ClimbRoof)
+        {
+            return null;
+        }
+        var @out = WallPush(density, center, radius + ClimbReach);
+        if (@out is null)
+        {
+            return null;
+        }
+        @out.AddScaled(up, -@out.Dot(up));
+        if (@out.Length2 < 1e-8)
+        {
+            return null;
+        }
+        @out.Normalize();
+        return @out;
     }
 
     public static double? SurfaceBelow(System.Func<double, double> density, double from, double floor)

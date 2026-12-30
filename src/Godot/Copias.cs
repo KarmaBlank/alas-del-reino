@@ -10,22 +10,32 @@ using Material = Worldloom.Motor.Material;
 /// Muchas copias de una malla en un dibujo. Las que se recortan una por una
 /// se vuelven a elegir solo cuando la cámara se movió o giró lo suficiente:
 /// se eligen con holgura, así entre medio no falta ninguna. Las sombras van
-/// aparte, con lo que está cerca hacia todos lados.
+/// aparte, por parcelas de terreno: cada capa de sombra dibuja
+/// solo las que toca, y al caminar no se vuelve a enviar nada.
 /// </summary>
 public sealed class Copias : System.IDisposable
 {
-    const float ShadowReach = 235, ShadowStep = 12;
+    const float ShadowReach = 235, ShadowStep = 12, Plot = 64;
     const float Slack = 5, SlackAngle = 0.07f, Turn = 0.05f, Step = 4;
 
     readonly InstancedMeshComponent _c;
     readonly InstancedMesh _m;
     readonly Rid _multi, _inst;
-    Rid _shadeMulti, _shadeInst;
+    /// <summary>Las copias de un pedazo de terreno, para la sombra.</summary>
+    sealed class Parcela
+    {
+        public readonly List<int> Who = [];
+        public Vector3 Low = Vector3.Inf, High = -Vector3.Inf;
+        public Rid Multi, Inst;
+        public int Room;
+    }
+    readonly Dictionary<Vector3I, Parcela> _plots = [];
+    bool _plotted;
     long _revision = -1, _place = -1;
-    int _room, _shadeRoom, _layers = -1, _count = -1;
+    int _room, _layers = -1, _count = -1, _shadeCount;
     bool _shown = true;
     RS.ShadowCastingSetting _cast = (RS.ShadowCastingSetting)(-1);
-    float[] _buffer, _shade, _spheres;
+    float[] _buffer, _spheres;
     InstanceRange _range;
     Vector3 _rangeEye;
     Vector3 _cutAt = Vector3.Inf, _cutLook, _shadeAt = Vector3.Inf;
@@ -104,12 +114,12 @@ public sealed class Copias : System.IDisposable
     public void Update(Vista eye)
     {
         var node = _c.Node;
-        var shown = _c.Enabled && Dibujante.ShownInTree(node);
+        var shown = _c.Enabled && Dibujante.ShownInTree(node) && !Sonda.Hides(Name(_m.Material));
         if (shown != _shown)
         {
             _shown = shown;
             RS.InstanceSetVisible(_inst, shown);
-            if (_shadeInst.IsValid) RS.InstanceSetVisible(_shadeInst, shown);
+            foreach (var q in _plots.Values) if (q.Inst.IsValid) RS.InstanceSetVisible(q.Inst, shown);
         }
         if (!shown) return;
         if (node.WorldTransformVersion != _place)
@@ -117,7 +127,7 @@ public sealed class Copias : System.IDisposable
             _place = node.WorldTransformVersion;
             var t = Mates.At(node.GlobalTransform);
             RS.InstanceSetTransform(_inst, t);
-            if (_shadeInst.IsValid) RS.InstanceSetTransform(_shadeInst, t);
+            foreach (var q in _plots.Values) if (q.Inst.IsValid) RS.InstanceSetTransform(q.Inst, t);
             _cutAt = _shadeAt = Vector3.Inf;
         }
         if ((int)node.Layers != _layers) RS.InstanceSetLayerMask(_inst, (uint)(_layers = (int)node.Layers) & 0xFFFFF);
@@ -158,7 +168,7 @@ public sealed class Copias : System.IDisposable
             Drawn += all;
             return;
         }
-        if (fresh) Measure();
+        if (fresh) { Measure(); _plotted = false; }
         // Todo se compara en el lugar del nodo.
         var to = Mates.At(node.GlobalTransform).AffineInverse();
         var at = to * eye.Position;
@@ -195,23 +205,60 @@ public sealed class Copias : System.IDisposable
     void Shade(Vector3 at, int all, ShadowCastingMode casts)
     {
         _shadeAt = at;
-        if (!_shadeInst.IsValid)
+        if (!_plotted) Divide(all);
+        _shadeCount = 0;
+        List<Vector3I> empty = null;
+        foreach (var (where, q) in _plots)
         {
-            (_shadeMulti, _shadeInst) = Make(Dibujante.Scenario);
-            Freeze(_shadeMulti);
-            RS.InstanceGeometrySetCastShadowsSetting(_shadeInst, RS.ShadowCastingSetting.ShadowsOnly);
-            RS.InstanceSetTransform(_shadeInst, Mates.At(_c.Node.GlobalTransform));
-            _range = null;
-            PutRange();
+            var near = q.Who.Count > 0 && at.DistanceTo(at.Clamp(q.Low, q.High)) < ShadowReach;
+            if (!near)
+            {
+                Free(q);
+                if (q.Who.Count == 0) (empty ??= []).Add(where);
+                continue;
+            }
+            _shadeCount += q.Who.Count;
+            if (q.Room > 0) continue;
+            if (!q.Inst.IsValid)
+            {
+                (q.Multi, q.Inst) = Make(Dibujante.Scenario);
+                RS.InstanceGeometrySetCastShadowsSetting(q.Inst, RS.ShadowCastingSetting.ShadowsOnly);
+                RS.InstanceSetTransform(q.Inst, Mates.At(_c.Node.GlobalTransform));
+                Span(q.Inst);
+            }
+            Need(ref _shade, q.Who.Count);
+            for (var i = 0; i < q.Who.Count; i++) Write(q.Who[i], _shade, i);
+            Put(q.Multi, ref q.Room, _shade, q.Who.Count);
+            // Holgura para lo que se mece con el viento.
+            RS.MultimeshSetCustomAabb(q.Multi, new Aabb(q.Low, q.High - q.Low).Grow(2));
         }
-        Need(ref _shade, all);
-        var n = 0;
+        if (empty != null) foreach (var w in empty) _plots.Remove(w);
+    }
+    // De paso, para armar cada envío: se usa y se suelta en el mismo momento.
+    static float[] _shade;
+
+    /// <summary>Reparte las copias en sus parcelas.</summary>
+    void Divide(int all)
+    {
+        _plotted = true;
+        foreach (var q in _plots.Values) { q.Who.Clear(); (q.Low, q.High, q.Room) = (Vector3.Inf, -Vector3.Inf, 0); }
         for (var i = 0; i < all; i++)
         {
             var c = new Vector3(_spheres[i * 4], _spheres[i * 4 + 1], _spheres[i * 4 + 2]);
-            if (c.DistanceTo(at) < ShadowReach + _spheres[i * 4 + 3]) Write(i, _shade, n++);
+            var r = Vector3.One * _spheres[i * 4 + 3];
+            var where = new Vector3I(Mathf.FloorToInt(c.X / Plot), Mathf.FloorToInt(c.Y / Plot), Mathf.FloorToInt(c.Z / Plot));
+            if (!_plots.TryGetValue(where, out var q)) _plots[where] = q = new Parcela();
+            q.Who.Add(i);
+            (q.Low, q.High) = (q.Low.Min(c - r), q.High.Max(c + r));
         }
-        Put(_shadeMulti, ref _shadeRoom, _shade, n);
+    }
+
+    static void Free(Parcela q)
+    {
+        if (!q.Inst.IsValid) return;
+        RS.FreeRid(q.Inst);
+        RS.FreeRid(q.Multi);
+        (q.Inst, q.Multi, q.Room) = (default, default, 0);
     }
 
     static void Need(ref float[] a, int copies)
@@ -220,23 +267,41 @@ public sealed class Copias : System.IDisposable
         if (a == null || a.Length < n) a = new float[n + n / 4];
     }
 
+    /// <summary>Suma sus triángulos, a la vista y en sombra (para medir).</summary>
+    public void Tally(Dictionary<string, (long Seen, long Shade, int Groups)> to)
+    {
+        if (!_shown || _count <= 0) return;
+        var each = Triangles(_m.Geometry);
+        var key = $"{Name(_m.Material)} x{each}";
+        var was = to.GetValueOrDefault(key);
+        to[key] = (was.Seen + each * _count, was.Shade + each * _shadeCount, was.Groups + 1);
+    }
+    public static long Triangles(Motor.Geometry g) => (g.Drawn as Malla)?.Triangles ?? 0;
+    public static string Name(Material m) => (m as PreprocessedMaterial)?.Shader ?? m.GetType().Name;
+
     void PutRange()
     {
         if (_m.Range is not { } r) return;
         var e = Mates.V(r.Eye);
         if (ReferenceEquals(r, _range) && e == _rangeEye) return;
         (_range, _rangeEye) = (r, e);
-        var span = new Vector2((float)r.Min, (float)System.Math.Min(r.Max, 1e9));
-        foreach (var i in new[] { _inst, _shadeInst })
-        {
-            if (!i.IsValid) continue;
-            RS.InstanceGeometrySetShaderParameter(i, "instance_range", span);
-            RS.InstanceGeometrySetShaderParameter(i, "instance_eye", e);
-        }
+        Span(_inst);
+        foreach (var q in _plots.Values) if (q.Inst.IsValid) Span(q.Inst);
+    }
+
+    /// <summary>Entre qué distancias se ve.</summary>
+    void Span(Rid i)
+    {
+        if (_range is not { } r) return;
+        RS.InstanceGeometrySetShaderParameter(i, "instance_range", new Vector2((float)r.Min, (float)System.Math.Min(r.Max, 1e9)));
+        RS.InstanceGeometrySetShaderParameter(i, "instance_eye", _rangeEye);
     }
 
     public void Dispose()
     {
-        foreach (var r in new[] { _inst, _multi, _shadeInst, _shadeMulti }) if (r.IsValid) RS.FreeRid(r);
+        RS.FreeRid(_inst);
+        RS.FreeRid(_multi);
+        foreach (var q in _plots.Values) Free(q);
+        _plots.Clear();
     }
 }

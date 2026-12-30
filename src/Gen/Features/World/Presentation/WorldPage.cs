@@ -2999,6 +2999,10 @@ public partial class WorldPageState : State<WorldPage>
             {
                 l102_.Add(new Positioned(default(Positioned.CtorFill), child: new IgnorePointer(child: new StaminaArc(hud: _game.MountStaminaHud))));
             }
+            if (mode == ViewMode.Flight)
+            {
+                l102_.Add(new Positioned(default(Positioned.CtorFill), child: new IgnorePointer(child: new WildCueView(cue: _game.WildCue))));
+            }
             l102_.Add(new Positioned(default(Positioned.CtorFill), child: new IgnorePointer(child: new ValueListenableBuilder<double>(valueListenable: _game.Whiteout, builder: (BuildContext context3, double w, global::Worldloom.Interfaz.Widget _1) => (w <= 0L) ? (SingleChildRenderObjectWidget)(new SizedBox(default(SizedBox.CtorShrink))) : (SingleChildRenderObjectWidget)(new ColoredBox(color: new Color(default(Color.CtorFromRGBO), 255L, 252L, 244L, D.Clamp((double)w, 0.0, 1.0))))))));
             l102_.Add(new Positioned(right: 16.0, top: 16.0, child: new Row(mainAxisSize: MainAxisSize.Min, children: D.Build(new DartList<global::Worldloom.Interfaz.Widget>(), l104_ =>
             {

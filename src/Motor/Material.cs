@@ -119,6 +119,9 @@ public class MaterialParameters(PreprocessedMaterial owner)
     public double GetFloat(string name) =>
         _values.TryGetValue(name, out var v) ? v.X : owner.Info.Defaults[name] is { Length: > 0 } d ? d[0] : 0;
 
+    public (float X, float Y, float Z) Get3(string name) =>
+        _values.TryGetValue(name, out var v) ? (v.X, v.Y, v.Z) : owner.Info.Defaults[name] is { Length: > 2 } d ? (d[0], d[1], d[2]) : default;
+
     void Put(string name, int size, float x, float y, float z, float w)
     {
         if (!_values.TryGetValue(name, out var v))

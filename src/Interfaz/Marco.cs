@@ -427,8 +427,20 @@ public class RenderBox
         _given = c;
         _layout = false;
         var was = Size;
+        var spots = Spots();
         PerformLayout();
-        if (!was.Equals(Size)) MarkNeedsPaint();
+        if (was.Equals(Size) && spots == Spots()) return;
+        MarkNeedsPaint();
+        // Con dibujo propio, quien la contiene igual puede haber corrido lo demás.
+        if (Apart) Parent?.MarkAround();
+    }
+
+    /// <summary>Un número que cambia si algún hijo cambia de lugar.</summary>
+    double Spots()
+    {
+        var n = 0.0;
+        for (var i = 0; i < Kids.Count; i++) n += Kids[i].At.Dx * (i * 3 + 1) + Kids[i].At.Dy * (i * 5 + 2.5);
+        return n;
     }
 
     protected virtual void PerformLayout()
@@ -466,12 +478,36 @@ public class RenderBox
     public virtual bool OwnLayer => false;
     internal Layer Layer;
     bool _paint = true;
+    // Lo que cambia cuadro tras cuadro (una barra, un contador, un aro) pasa a
+    // tener su propio dibujo: si no, arrastra a rehacer la pantalla entera.
+    const int Restless = 5;
+    bool _alone;
+    int _streak;
+    long _changedAt;
+    bool Apart => _alone || OwnLayer;
 
     public void MarkNeedsPaint()
     {
+        if (!Apart && Parent != null && _changedAt != Ui.Count)
+        {
+            _streak = Ui.Count - _changedAt <= 3 ? _streak + 1 : 1;
+            _changedAt = Ui.Count;
+            if (_streak > Restless)
+            {
+                // Quien la contiene se pinta una vez más, para hacerle lugar.
+                Parent.MarkAround();
+                _alone = _paint = true;
+                return;
+            }
+        }
+        MarkAround();
+    }
+
+    void MarkAround()
+    {
         for (var b = this; b != null; b = b.Parent)
         {
-            if (b.OwnLayer || b.Parent == null)
+            if (b.Apart || b.Parent == null)
             {
                 if (!b._paint) { b._paint = true; Ui.NeedsPaint(b); }
                 else Ui.NeedsPaint(b);
@@ -500,7 +536,7 @@ public class RenderBox
     {
         var move = k.At.Dx != 0 || k.At.Dy != 0;
         if (move) { c.Save(); c.Translate(k.At.Dx, k.At.Dy); }
-        if (k.OwnLayer)
+        if (k.Apart)
         {
             k.Repaint();
             c.Part(k.Layer);
@@ -557,6 +593,8 @@ public static class Ui
     static Element _root;
     static Size _size = new(1920, 1080);
     static double _ratio = 1;
+    /// <summary>Cuántos cuadros van.</summary>
+    internal static long Count { get; private set; }
 
     public static Element Root => _root;
     public static Size Screen => _size;
@@ -587,6 +625,7 @@ public static class Ui
     /// <summary>Un cuadro: animaciones, piezas, medidas, dibujo y avisos.</summary>
     public static void Frame(DartDuration now)
     {
+        Count++;
         Ticker.TickAll(now);
         Build();
         if (_root?.Render is not { } top) return;

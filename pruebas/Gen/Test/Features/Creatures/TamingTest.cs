@@ -45,7 +45,7 @@ public static partial class TamingTestLib
                 TrustRules.Tick(s, Temperament.Curious, new TrustContext(distance: 4.0), TrustRules.FollowTime);
                 Comprobar.Expect(s.Following, Comprobar.IsFalse);
             });
-            Comprobar.Test("deja de seguirte lejos o si la asustas", () =>
+            Comprobar.Test("deja de seguirte lejos; que corras a su lado no la espanta", () =>
             {
                 var far = new TrustState();
                 TrustRules.Feed(far, Food.Fish, Food.Fish);
@@ -54,8 +54,8 @@ public static partial class TamingTestLib
                 var shy = new TrustState();
                 TrustRules.Feed(shy, Food.Fish, Food.Fish);
                 var r = TrustRules.Tick(shy, Temperament.Shy, new TrustContext(distance: 5.0, abrupt: true), 0.1);
-                Comprobar.Expect(r, TrustReaction.Flee);
-                Comprobar.Expect(shy.Following, Comprobar.IsFalse);
+                Comprobar.Expect(r, TrustReaction.None);
+                Comprobar.Expect(shy.Following, Comprobar.IsTrue);
             });
             Comprobar.Test("el cerebro sigue a quien le dio de comer, fuera de su terreno", () =>
             {

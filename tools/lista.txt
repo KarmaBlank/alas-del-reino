@@ -282,6 +282,8 @@ lib/features/creatures/domain/summon_spot.dart
 lib/features/creatures/domain/tame_diet.dart
 lib/features/creatures/domain/trust.dart
 lib/features/creatures/domain/wild_run.dart
+lib/features/creatures/domain/tame_claim.dart
+lib/features/creatures/domain/wild_cue.dart
 lib/features/creatures/presentation/air_bubble_view.dart
 lib/features/creatures/presentation/codex_hints_controller.dart
 lib/features/creatures/presentation/codex_hints_view.dart
@@ -307,6 +309,7 @@ lib/features/creatures/presentation/rider_photo.dart
 lib/features/creatures/presentation/taming_view.dart
 lib/features/creatures/presentation/vuelo_photo.dart
 lib/features/creatures/presentation/wild_ride.dart
+lib/features/creatures/presentation/wild_cue_view.dart
 lib/features/devtools/domain/dev_tools.dart
 lib/features/devtools/presentation/dev_tools_panel.dart
 lib/features/digging/data/cave_light.dart

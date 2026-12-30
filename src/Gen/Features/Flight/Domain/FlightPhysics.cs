@@ -487,6 +487,23 @@ public partial class FlightPhysics
     public static bool DevFly = false;
     /// <summary>Lo pone la vista con C mantenida (a pie, C no llega a [FlightInput]).</summary>
     public static bool DevFlyDown = false;
+    /// <summary>
+    /// Trepar lo picado (`picar.md` §6): a qué rapidez sube (u/s), cuánto
+    /// aprieta contra la pared y cuánto hay que ir hacia ella (coseno).
+    /// </summary>
+    public const double ClimbSpeed = 1.5;
+    /// <summary>
+    /// Trepar lo picado (`picar.md` §6): a qué rapidez sube (u/s), cuánto
+    /// aprieta contra la pared y cuánto hay que ir hacia ella (coseno).
+    /// </summary>
+    public const double ClimbPress = 0.9;
+    /// <summary>
+    /// Trepar lo picado (`picar.md` §6): a qué rapidez sube (u/s), cuánto
+    /// aprieta contra la pared y cuánto hay que ir hacia ella (coseno).
+    /// </summary>
+    public const double ClimbFacing = 0.35;
+    /// <summary>Cuánto se aparta de la pared al topar un saliente (s).</summary>
+    public const double ClimbAround = 0.2;
     /// <summary>Con qué rapidez resbala de un borde quien quedó apoyado en él (u/s).</summary>
     public const double LipSlide = 0.8;
     /// <summary>Frenado contra la orilla (1/s) cuando se va de frente.</summary>
@@ -556,6 +573,9 @@ public partial class FlightPhysics
     public bool GrappleArrived = false;
     /// <summary>El hilo de Viento del viajero (planear), o null si no lo tiene.</summary>
     public GlideLevel FootGlide;
+    public FlightState _climber;
+    public double _climbLen = 0.0;
+    public double _climbAway = 0.0;
     /// <summary>La altura del agua en el paso anterior del que flota ([_floating]).</summary>
     public double? _floatSurface;
     public FlightState _floating;
@@ -1448,6 +1468,12 @@ public partial class FlightPhysics
             _fallMove(s, input, dt);
             return;
         }
+        if (_climbDug(s, input, dt))
+        {
+            _fallMove(s, input, dt);
+            return;
+        }
+        _climber = null;
         if (s.Fling)
         {
             s.Hop = true;
@@ -1545,6 +1571,79 @@ public partial class FlightPhysics
         s.Bank += (input.Turn * t.BankMax - s.Bank) * _ease(4.0, dt);
     }
 
+    /// <summary>
+    /// En el aire y caminando contra una pared picada: la trepa. True si
+    /// este paso va trepando.
+    /// </summary>
+    public bool _climbDug(FlightState s, FlightInput input, double dt)
+    {
+        var w = World;
+        if ((!(w is DugWalls)) || (!Tuning.FootMomentum) || CanFly || s.Fling)
+        {
+            return false;
+        }
+        // Cayendo de verdad no alcanza a agarrarse.
+        if ((-s.Climb) > Tuning.DiveFromSink)
+        {
+            return false;
+        }
+        var up = s.Up;
+        Vector3 want = default;
+        var walk = input.Walk;
+        if (walk is not null)
+        {
+            want = walk - (up * walk.Dot(up));
+        }
+        else if (input.Pitch > 0.3)
+        {
+            want = s.Forward.Clone();
+        }
+        else
+        {
+            return false;
+        }
+        if (want.Length < 0.2)
+        {
+            return false;
+        }
+        want.Normalize();
+        var @out = ((DugWalls)w).DugWall(s.Position, Tuning.BodyRadius);
+        if ((@out is null) || (-want.Dot(@out)) < ClimbFacing)
+        {
+            return false;
+        }
+        double angle = System.Math.Atan2(s.Forward.Cross(want).Dot(up), s.Forward.Dot(want));
+        double most = Tuning.FaceTurnRate * dt;
+        _yaw(s, D.Clamp((double)angle, -most, most));
+        // Bajo un saliente chico no sube: se aparta un poco de la pared y lo
+        // rodea, en vez de quedarse colgado debajo.
+        double len = s.Position.Length;
+        if (D.Identical(_climber, s) && len - _climbLen < 0.3 * ClimbSpeed * dt)
+        {
+            _climbAway = ClimbAround;
+        }
+        else if (!D.Identical(_climber, s))
+        {
+            _climbAway = 0.0;
+        }
+        _climber = s;
+        _climbLen = len;
+        _climbAway = System.Math.Max(0.0, _climbAway - dt);
+        var o25_ = s;
+        o25_.Climb = System.Math.Max(ClimbSpeed, s.Climb - Tuning.Gravity * dt);
+        o25_.Speed = (_climbAway > 0L) ? 0.0 : ClimbPress;
+        o25_.Hop = true;
+        o25_.Updraft = 0.0;
+        o25_.PitchAngle += (0L - s.PitchAngle) * _ease(6.0, dt);
+        o25_.Bank += (0L - s.Bank) * _ease(4.0, dt);
+        if (_climbAway > 0L)
+        {
+            s.Position.AddScaled(@out, ClimbPress * dt);
+        }
+        s.Drift.Scale(System.Math.Exp((-8L) * dt));
+        return true;
+    }
+
     /// <summary>Mueve al que cae o planea, choca y aterriza.</summary>
     public void _fallMove(FlightState s, FlightInput input, double dt)
     {
@@ -1590,13 +1689,13 @@ public partial class FlightPhysics
         if (World.IsWater(dir) && s.Position.Length <= World.SurfaceRadius(dir) + t.GroundOffset && (-s.Climb) >= t.DiveMinSink)
         {
             double total = System.Math.Sqrt(s.Speed * s.Speed + s.Climb * s.Climb);
-            var o25_ = s;
-            o25_.Mode = MotionMode.Diving;
-            o25_.Position = dir * System.Math.Min(s.Position.Length, World.SurfaceRadius(dir) - 0.02);
-            o25_.PitchAngle = System.Math.Atan2(s.Climb, System.Math.Max(s.Speed, 0.1));
-            o25_.Speed = System.Math.Min(total, t.WaterMaxSpeed);
-            o25_.Lift = 0.0;
-            o25_.Updraft = 0.0;
+            var o26_ = s;
+            o26_.Mode = MotionMode.Diving;
+            o26_.Position = dir * System.Math.Min(s.Position.Length, World.SurfaceRadius(dir) - 0.02);
+            o26_.PitchAngle = System.Math.Atan2(s.Climb, System.Math.Max(s.Speed, 0.1));
+            o26_.Speed = System.Math.Min(total, t.WaterMaxSpeed);
+            o26_.Lift = 0.0;
+            o26_.Updraft = 0.0;
             _reproject(s);
             return;
         }
@@ -1605,21 +1704,21 @@ public partial class FlightPhysics
         {
             double impact = -s.Climb;
             bool water = World.IsWater(dir);
-            var o26_ = s;
-            o26_.Position = dir * minR;
-            o26_.Mode = MotionMode.Grounded;
-            o26_.Hop = false;
-            o26_.InWater = water;
+            var o27_ = s;
+            o27_.Position = dir * minR;
+            o27_.Mode = MotionMode.Grounded;
+            o27_.Hop = false;
+            o27_.InWater = water;
             // Caer al agua no golpea (§14.1).
-            o26_.Impact = water ? 0.0 : impact;
+            o27_.Impact = water ? 0.0 : impact;
             // Con inercia, las piernas absorben y se sigue: se conserva lo
             // ganado (hasta 1,6 × correr) menos lo que cuesta el golpe.
-            o26_.Speed = t.FootMomentum ? D.Clamp((double)s.Speed, 0.0, (s.Fling || s.Gliding) ? GrappleTuning.FlingLand : t.RunSpeed * FootMomentum.LandCarry) * (water ? 1.0 : FootMomentum.LandKeep(impact)) : D.Clamp((double)s.Speed, 0.0, t.RunSpeed);
-            o26_.Lift = 0.0;
-            o26_.Climb = 0.0;
-            o26_.Updraft = 0.0;
+            o27_.Speed = t.FootMomentum ? D.Clamp((double)s.Speed, 0.0, (s.Fling || s.Gliding) ? GrappleTuning.FlingLand : t.RunSpeed * FootMomentum.LandCarry) * (water ? 1.0 : FootMomentum.LandKeep(impact)) : D.Clamp((double)s.Speed, 0.0, t.RunSpeed);
+            o27_.Lift = 0.0;
+            o27_.Climb = 0.0;
+            o27_.Updraft = 0.0;
             // Caer fuerte no hace daño: rueda y se levanta.
-            o26_.Tumble = (impact > t.TumbleImpact) ? t.TumbleTime : 0.0;
+            o27_.Tumble = (impact > t.TumbleImpact) ? t.TumbleTime : 0.0;
         }
         _reproject(s);
         s.WingPhase += dt * 1.5;
@@ -1680,27 +1779,27 @@ public partial class FlightPhysics
                 double burst = System.Math.Max(0.0, s.Climb - glide);
                 if (!CanFly)
                 {
-                    var o27_ = s;
-                    o27_.Mode = MotionMode.Falling;
-                    o27_.Position = dir * (World.SurfaceRadius(dir) + t.GroundOffset);
+                    var o28_ = s;
+                    o28_.Mode = MotionMode.Falling;
+                    o28_.Position = dir * (World.SurfaceRadius(dir) + t.GroundOffset);
                     _reproject(s);
                     return;
                 }
-                var o28_ = s;
-                o28_.Mode = MotionMode.Airborne;
-                o28_.Position = dir * (World.SurfaceRadius(dir) + t.GroundOffset);
-                o28_.Speed = System.Math.Max(s.Speed, t.MinAirSpeed);
-                o28_.FlapPower = burst;
-                o28_.Lift = burst;
+                var o29_ = s;
+                o29_.Mode = MotionMode.Airborne;
+                o29_.Position = dir * (World.SurfaceRadius(dir) + t.GroundOffset);
+                o29_.Speed = System.Math.Max(s.Speed, t.MinAirSpeed);
+                o29_.FlapPower = burst;
+                o29_.Lift = burst;
             }
             else
             {
-                var o29_ = s;
-                o29_.Mode = MotionMode.Grounded;
-                o29_.InWater = World.IsWater(dir);
-                o29_.Position = dir * (World.SurfaceRadius(dir) + t.GroundOffset);
-                o29_.Speed = D.Clamp((double)s.Speed, 0.0, t.WalkSpeed);
-                o29_.Climb = 0.0;
+                var o30_ = s;
+                o30_.Mode = MotionMode.Grounded;
+                o30_.InWater = World.IsWater(dir);
+                o30_.Position = dir * (World.SurfaceRadius(dir) + t.GroundOffset);
+                o30_.Speed = D.Clamp((double)s.Speed, 0.0, t.WalkSpeed);
+                o30_.Climb = 0.0;
             }
         }
         _reproject(s);
@@ -1728,10 +1827,10 @@ public partial class FlightPhysics
             return World.SurfaceRadius(d) - World.FloorRadius(d);
         });
         var (depth, stance, held) = WadeRule.Step(s.WadeDepth, raw, s.Stance, s.StanceHeld, dt);
-        var o30_ = s;
-        o30_.WadeDepth = depth;
-        o30_.Stance = stance;
-        o30_.StanceHeld = held;
+        var o31_ = s;
+        o31_.WadeDepth = depth;
+        o31_.Stance = stance;
+        o31_.StanceHeld = held;
     }
 
     public void _swimFree(FlightState s, FlightInput input, double dt)
@@ -1765,7 +1864,7 @@ public partial class FlightPhysics
         {
             vel.Scale(t.WaterMaxSpeed / vel.Length);
         }
-        vel.Add(D.Also((want - vel), o31_ => { o31_.Scale(_ease(t.SwimResponse, dt)); }));
+        vel.Add(D.Also((want - vel), o32_ => { o32_.Scale(_ease(t.SwimResponse, dt)); }));
         s.Climb = vel.Dot(up);
         var flat = vel - (up * s.Climb);
         double h = flat.Length;
@@ -1806,20 +1905,20 @@ public partial class FlightPhysics
         if ((!water) || (s.Position.Length >= @float && s.Climb >= 0L))
         {
             double floorHere = World.FloorRadius(dir) + t.GroundOffset;
-            var o32_ = s;
-            o32_.Mode = MotionMode.Grounded;
-            o32_.InWater = water;
-            o32_.Afloat = water && @float > floorHere;
-            o32_.Position = dir * (water ? System.Math.Max(@float, floorHere) : surface + t.GroundOffset);
-            o32_.Speed = D.Clamp((double)s.Speed, -t.WalkSpeed, t.WalkSpeed);
-            o32_.Climb = 0.0;
+            var o33_ = s;
+            o33_.Mode = MotionMode.Grounded;
+            o33_.InWater = water;
+            o33_.Afloat = water && @float > floorHere;
+            o33_.Position = dir * (water ? System.Math.Max(@float, floorHere) : surface + t.GroundOffset);
+            o33_.Speed = D.Clamp((double)s.Speed, -t.WalkSpeed, t.WalkSpeed);
+            o33_.Climb = 0.0;
             if (s.Afloat)
             {
                 // Sale a la superficie nadando (§5.4.2).
-                var o33_ = s;
-                o33_.Stance = WaterStance.Swim;
-                o33_.StanceHeld = 0.0;
-                o33_.WadeDepth = surface - World.FloorRadius(dir);
+                var o34_ = s;
+                o34_.Stance = WaterStance.Swim;
+                o34_.StanceHeld = 0.0;
+                o34_.WadeDepth = surface - World.FloorRadius(dir);
             }
         }
         _reproject(s);
@@ -1925,9 +2024,9 @@ public partial class FlightPhysics
     public void _reproject(FlightState s)
     {
         var dir = s.Position.Normalized();
-        var o34_ = (s.Forward - (dir * s.Forward.Dot(dir)));
-        o34_.Normalize();
-        s.Forward = o34_;
+        var o35_ = (s.Forward - (dir * s.Forward.Dot(dir)));
+        o35_.Normalize();
+        s.Forward = o35_;
     }
 
     public static double _ease(double rate, double dt)

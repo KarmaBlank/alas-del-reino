@@ -269,3 +269,11 @@ al caminar, talar y picar (antes 15,2 / 16,2 / 16,8). Uso de la GPU 25 % a
 2095 MHz (antes 21 % a 1900): incluye también las casas nuevas. Titileo en la
 toma del prado, píxeles que saltan más de 24 / 60 niveles: 3,88 % / 0,21 %
 (pasto anterior 4,39 % / 0,27 %). Falta medir en una GTX 1060.
+
+## En Godot (2026-12-30)
+
+Cada hoja va una sola vez y se ve por los dos lados, con la normal que antes
+tenía el lado a la vista. Cada anillo se dibuja en 5 partes: la malla sin las
+matas de rango alto que, a esa distancia, `FadeLimit` ya dejó en cero. La foto es
+la misma. Detalle y medidas en `rendimiento.md` §10.22. Si cambia `FadeLimit`,
+hay que cambiar `GrassRingComponent.RankAt`, que es su inversa.

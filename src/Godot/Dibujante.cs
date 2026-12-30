@@ -97,6 +97,8 @@ public sealed class Dibujante
     readonly Contacto _contact;
     readonly Rayos _rays;
     readonly Dictionary<PlanarReflectorComponent, Espejo> _mirrors = [];
+    public double GpuMs => _effects.GpuMs;
+    public double ArmMs => _effects.ArmMs;
     public readonly Vista Eye = new();
     Motor.Scene _scene;
     double _skyClock = 1e9;
@@ -124,9 +126,9 @@ public sealed class Dibujante
         RS.EnvironmentSetAmbientLight(_environment, Colors.Black, RS.EnvironmentAmbientSource.Disabled);
         RS.EnvironmentSetTonemap(_environment, RS.EnvironmentToneMapper.Linear, 1, 1);
         RS.ScenarioSetEnvironment(Scenario, _environment);
-        _effects = new Efectos { Eye = Eye };
+        _effects = new Efectos(viewport) { Eye = Eye };
         var compositor = RS.CompositorCreate();
-        _contact = new Contacto { Eye = Eye };
+        _contact = new Contacto { From = _effects };
         RS.CompositorSetCompositorEffects(compositor, [_contact.GetRid(), _effects.GetRid()]);
         RS.CameraSetCompositor(_camera, compositor);
         RS.CameraSetCullMask(_camera, 0x3FFFF);
@@ -194,7 +196,7 @@ public sealed class Dibujante
         Global("wl_sun_light", sun?.Color ?? Vec3.All(0), 0, sun?.Intensity ?? 0);
         var dir = sun != null ? Mates.V(sun.Direction).Normalized() : Vector3.Down;
         RS.InstanceSetTransform(_sun, new Transform3D(Basis.LookingAt(dir, System.Math.Abs(dir.Y) > 0.99f ? Vector3.Right : Vector3.Up), Vector3.Zero));
-        RS.LightSetShadow(SunLight, sun?.CastsShadow ?? false);
+        RS.LightSetShadow(SunLight, (sun?.CastsShadow ?? false) && !Sonda.Hides("sombra"));
         if (sun != null)
         {
             RS.LightSetParam(SunLight, RS.LightParam.ShadowMaxDistance, (float)sun.ShadowMaxDistance);
@@ -247,6 +249,7 @@ public sealed class Dibujante
 
     public void Draw(Motor.Scene s, Vector2 size, float scale, double dt)
     {
+        Sonda.Lap();
         EnPlaca.Sweep();
         RS.ViewportSetDisable3D(_viewport, s?.Camera == null);
         if (s != _scene)
@@ -268,19 +271,25 @@ public sealed class Dibujante
         foreach (var g in s.Gone) if (g.Scene != s) Forget(g);
         s.Gone.Clear();
         (Copias.Drawn, Copias.Moved) = (0, 0);
+        Sonda.Lap("dibujo: ambiente");
         Sync(s.Root, true, false);
+        Sonda.Lap("dibujo: nodos");
         Skins();
+        Sonda.Lap("dibujo: huesos");
         Mirrors(s, size, scale);
+        Sonda.Lap("dibujo: espejos");
         foreach (var c in s.Render.Instanced)
         {
             c.Drawn ??= new Copias(c, Scenario);
             ((Copias)c.Drawn).Update(Eye);
         }
+        Sonda.Lap("dibujo: copias");
         Lights(s);
         Acabado.TakeDirty();
         _effects.Take(s);
         _contact.Take(s);
         _rays.Take(s);
+        Sonda.Lap("dibujo: materiales y luces");
         s.PacedFrameCount++;
     }
 
@@ -348,7 +357,7 @@ public sealed class Dibujante
             var r = p.Items[i];
             var g = n.Mesh.Primitives[i];
             RS.InstanceSetBase(r, Malla.Of(g.Geometry).Rid);
-            if (g.Material.DrawsNothing) { RS.InstanceSetVisible(r, false); continue; }
+            if (g.Material.DrawsNothing || Sonda.Hides(Copias.Name(g.Material))) { RS.InstanceSetVisible(r, false); continue; }
             RS.InstanceGeometrySetMaterialOverride(r, Acabado.Of(g.Material).Rid);
             RS.InstanceSetTransform(r, at);
             RS.InstanceSetLayerMask(r, (uint)n.Layers & 0xFFFFF);

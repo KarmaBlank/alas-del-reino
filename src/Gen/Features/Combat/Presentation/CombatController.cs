@@ -436,6 +436,14 @@ public partial class CombatController : DuelHost
             }
         };
         var o3_ = Creatures;
+        o3_.OnTame = ((string key, TameMode mode, Vector3 at) =>
+        {
+            var s = Coop.Session;
+            if ((s is not null) && (!s.IsHost))
+            {
+                s.SendGame(CombatNet.Tame(key, mode, DartList<double>.Of(new double[] { at.X, at.Y, at.Z })));
+            }
+        });
         o3_.OnWarn = _onWarn;
         o3_.ExtraTags = _tags;
         o3_.NoFights = _peaceful;
@@ -6292,6 +6300,7 @@ public partial class CombatController : DuelHost
         var s = Coop.Session;
         if ((s is null) || s.Players.IsEmpty)
         {
+            Creatures.Others.Clear();
             return;
         }
         _netAcc += dt;
@@ -6302,6 +6311,15 @@ public partial class CombatController : DuelHost
         _netAcc = 0.0;
         // Mi compañera, a 5 Hz.
         s.SendGame(CombatNet.Companion(Creatures.CompanionSnapshot()));
+        var o300_ = Creatures.Others;
+        o300_.Clear();
+        o300_.AddAll(D.Build(new DartMap<long, Vector3>(), l301_ =>
+        {
+            foreach (var e in s.Players.Entries)
+            {
+                l301_[D.L(e.Key)] = ((RemotePlayer)(object)e.Value).View.Rider.Position;
+            }
+        }));
         if (!s.IsHost)
         {
             return;
@@ -6314,18 +6332,31 @@ public partial class CombatController : DuelHost
             _farAcc = 0.0;
         }
         var me = _myPos;
-        var players = D.Build(new DartList<Vector3>(), l300_ =>
+        var players = D.Build(new DartList<Vector3>(), l302_ =>
         {
-            l300_.Add(me);
+            l302_.Add(me);
             foreach (var p in s.Players.Values)
             {
-                l300_.Add(p.View.Rider.Position);
+                l302_.Add(p.View.Rider.Position);
             }
         });
-        var list = Creatures.ExportWilds(me, players, far: far);
-        if (list.IsNotEmpty)
+        // Las posiciones viajan relativas y no pasan de 500 u: para el que
+        // anda lejos va otra lista, contada desde él.
+        var origins = DartList<Vector3>.Of(new Vector3[] { me });
+        foreach (var p in players.Skip(1L))
         {
-            s.SendGame(CombatNet.Wilds(DartList<double>.Of(new double[] { me.X, me.Y, me.Z }), list));
+            if (origins.Every((Vector3 o) => o.DistanceTo(p) > 250L))
+            {
+                origins.Add(p);
+            }
+        }
+        foreach (var o in origins)
+        {
+            var list = Creatures.ExportWilds(o, players, far: far);
+            if (list.IsNotEmpty)
+            {
+                s.SendGame(CombatNet.Wilds(DartList<double>.Of(new double[] { o.X, o.Y, o.Z }), list));
+            }
         }
     }
 
@@ -6364,7 +6395,7 @@ public partial class CombatController : DuelHost
         {
             return;
         }
-        var m = _chargeSender.Tick(dt, SpellHand.Charging ? (string)((_chosen is { } t301_ ? t301_.Id : default(string))) : (string)(null), SpellHand.Charge);
+        var m = _chargeSender.Tick(dt, SpellHand.Charging ? (string)((_chosen is { } t303_ ? t303_.Id : default(string))) : (string)(null), SpellHand.Charge);
         if (m is not null)
         {
             s.SendGame(m);
@@ -6418,11 +6449,11 @@ public partial class CombatController : DuelHost
         var who = $"{from}";
         Fight zoneFight()
         {
-            return _fights[((D.NumOrNull(d["z"])) is { } t302_ ? D.ToInt(t302_) : default(long?)) ?? (-1)];
+            return _fights[((D.NumOrNull(d["z"])) is { } t304_ ? D.ToInt(t304_) : default(long?)) ?? (-1)];
         }
         DartMap<string, object> map(string key)
         {
-            return ((D.AsMap<object, object>(d[key])) is { } t303_ ? t303_.Cast<string, object>() : default(DartMap<string, object>));
+            return ((D.AsMap<object, object>(d[key])) is { } t305_ ? t305_.Cast<string, object>() : default(DartMap<string, object>));
         }
         switch (((string)k))
         {
@@ -6453,7 +6484,7 @@ public partial class CombatController : DuelHost
                     p.Trinket = trinket;
                 }
                 break;
-            case var c304_ when ((c304_ == "f7flecha" || c304_ == "f7flechafin") || c304_ == "f7recoge"):
+            case var c306_ when ((c306_ == "f7flecha" || c306_ == "f7flechafin") || c306_ == "f7recoge"):
                 _arrowMessage(from, ((string)k), d);
                 break;
             case "f7salv":
@@ -6463,6 +6494,18 @@ public partial class CombatController : DuelHost
                 }
                 var (origin, list) = CombatNet.ReadWilds(d);
                 Creatures.ApplyWilds(origin, list);
+                break;
+            case "f7doma":
+                if (!s.IsHost)
+                {
+                    return true;
+                }
+                (DartList<double> At, string Key, TameMode Mode)? t = CombatNet.ReadTame(d);
+                if (t is null)
+                {
+                    return true;
+                }
+                Creatures.GuestTame(from, t.Value.Key, t.Value.Mode, Vector3.Create(t.Value.At[0], t.Value.At[1], t.Value.At[2]));
                 break;
             case "f7comp":
                 var p2 = s.Players[from];
@@ -6523,21 +6566,21 @@ public partial class CombatController : DuelHost
                 {
                     return true;
                 }
-                if (zoneFight() is { } t305_) t305_.FightValue.PlayerHit(who, (string)d["w"], PlayerHit.FromJson(map("h")));
+                if (zoneFight() is { } t307_) t307_.FightValue.PlayerHit(who, (string)d["w"], PlayerHit.FromJson(map("h")));
                 break;
             case "f6golpe":
                 if (!s.IsHost)
                 {
                     return true;
                 }
-                if (zoneFight() is { } t306_) t306_.FightValue.GuardOutcome(who, (string)d["w"], GuardResult.Values[D.ToInt((D.Num(d["r"])))]);
+                if (zoneFight() is { } t308_) t308_.FightValue.GuardOutcome(who, (string)d["w"], GuardResult.Values[D.ToInt((D.Num(d["r"])))]);
                 break;
             case "f6mont":
                 if (!s.IsHost)
                 {
                     return true;
                 }
-                if (zoneFight() is { } t307_) t307_.FightValue.MountHit(who, (string)d["w"], ((D.NumOrNull(d["p"])) is { } t308_ ? t308_ : default(double?)) ?? 1.0);
+                if (zoneFight() is { } t309_) t309_.FightValue.MountHit(who, (string)d["w"], ((D.NumOrNull(d["p"])) is { } t310_ ? t310_ : default(double?)) ?? 1.0);
                 break;
             case "f6hech":
                 _remoteSpell(who, d, zoneFight());
@@ -6547,14 +6590,14 @@ public partial class CombatController : DuelHost
                 {
                     return true;
                 }
-                if (zoneFight() is { } t309_) t309_.FightValue.ReleaseAbility(who, (string)d["w"]);
+                if (zoneFight() is { } t311_) t311_.FightValue.ReleaseAbility(who, (string)d["w"]);
                 break;
             case "f6mov":
                 if (!s.IsHost)
                 {
                     return true;
                 }
-                if (zoneFight() is { } t310_) t310_.FightValue.MountMove(who, MountMove.Values[D.ToInt((D.Num(d["m"])))], ((D.AsList<object>(d["t"])) ?? new DartList<object>()).Cast<string>());
+                if (zoneFight() is { } t312_) t312_.FightValue.MountMove(who, MountMove.Values[D.ToInt((D.Num(d["m"])))], ((D.AsList<object>(d["t"])) ?? new DartList<object>()).Cast<string>());
                 break;
             case "f6cria":
                 if (!s.IsHost)
@@ -6562,7 +6605,7 @@ public partial class CombatController : DuelHost
                     return true;
                 }
                 var c = map("c");
-                if (zoneFight() is { } t311_) t311_.FightValue.SwapCreature(who, (c is null) ? (Fighter)(null) : (Fighter)(Fighter.FromJson(c)), mounted: D.Eq(d["m"], true));
+                if (zoneFight() is { } t313_) t313_.FightValue.SwapCreature(who, (c is null) ? (Fighter)(null) : (Fighter)(Fighter.FromJson(c)), mounted: D.Eq(d["m"], true));
                 break;
             case "f6entra":
                 if (!s.IsHost)
@@ -6590,7 +6633,7 @@ public partial class CombatController : DuelHost
                 {
                     return true;
                 }
-                if (zoneFight() is { } t312_) t312_.FightValue.Leave(who);
+                if (zoneFight() is { } t314_) t314_.FightValue.Leave(who);
                 break;
             case "f6reto":
                 if (!s.IsHost)
@@ -6627,7 +6670,7 @@ public partial class CombatController : DuelHost
     // ── HUD ──────────────────────────────────────────────────────────────
     public bool _send(DartMap<string, object> m)
     {
-        if (Coop.Session is { } t313_) t313_.SendGame(m);
+        if (Coop.Session is { } t315_) t315_.SendGame(m);
         return true;
     }
 
@@ -6647,21 +6690,21 @@ public partial class CombatController : DuelHost
 
     public static string _statusText(Combatant c)
     {
-        return D.Build(new DartList<string>(), l314_ =>
+        return D.Build(new DartList<string>(), l316_ =>
         {
             foreach (var e in c.Statuses.Entries)
             {
                 if (((Status)(object)e.Key) != Status.Stun)
                 {
-                    l314_.Add($"{((string)(((Status)(object)e.Key) switch
+                    l316_.Add($"{((string)(((Status)(object)e.Key) switch
                     {
-                        var c315_ when c315_ == Status.Burn => "Quemadura",
-                        var c316_ when c316_ == Status.Wet => "Mojado",
-                        var c317_ when c317_ == Status.Charged => "Cargado",
-                        var c318_ when c318_ == Status.Spores => "Esporas",
-                        var c319_ when c319_ == Status.Mud => "Enlodado",
-                        var c320_ when c320_ == Status.Light => "Luz",
-                        var c321_ when c321_ == Status.Stun => "",
+                        var c317_ when c317_ == Status.Burn => "Quemadura",
+                        var c318_ when c318_ == Status.Wet => "Mojado",
+                        var c319_ when c319_ == Status.Charged => "Cargado",
+                        var c320_ when c320_ == Status.Spores => "Esporas",
+                        var c321_ when c321_ == Status.Mud => "Enlodado",
+                        var c322_ when c322_ == Status.Light => "Luz",
+                        var c323_ when c323_ == Status.Stun => "",
                     }))}{(Elements.Timed(((Status)(object)e.Key)) ? "" : $" {D.L(e.Value)}")}");
                 }
             }
@@ -6677,7 +6720,7 @@ public partial class CombatController : DuelHost
     {
         return new CombatUnit(name: f.C.Name, hp: _q(f.C.Hp / f.C.MaxHp), posture: f.Wild ? _q(f.Posture.Fraction, 20L) : 0.0, level: f.C.Level, broken: f.Broken > 0L, staggered: f.Stagger > 0L, tired: f.Tired, hit: ((long)(_dealt.Get(f.Id) switch
         {
-            var c322_ when c322_ is { } t323_ && t323_.Item1 is var d && t323_.Item2 is var at && (_clock - at < 1L) => d,
+            var c324_ when c324_ is { } t325_ && t325_.Item1 is var d && t325_.Item2 is var at && (_clock - at < 1L) => d,
             _ => 0L,
         })), onMe: f.Wild && _onMe(f) && (f.State == BrainState.Windup), statuses: _statusText(f.C));
     }
@@ -6702,7 +6745,7 @@ public partial class CombatController : DuelHost
         SpellDef chosen = caster ? (SpellDef)(_chosen) : (SpellDef)(null);
         string spellText = (!caster) ? "" : (chosen is null) ? "Sin hechizos" : (SpellHand.CooldownOf(chosen.Id) > 0L) ? $"{chosen.Name} · {D.Ceil(SpellHand.CooldownOf(chosen.Id))} s" : $"{chosen.Name} · {D.Round(chosen.Mana)}";
         bool ready = (chosen is not null) && Mana.Value + 1e-9 >= chosen.Mana && SpellHand.CooldownOf(chosen.Id) <= 0L;
-        bool glow = (HighlightBars is { } t325_ ? t325_() : default(bool?)) ?? false;
+        bool glow = (HighlightBars is { } t327_ ? t327_() : default(bool?)) ?? false;
         var nextBars = new PlayerBars(hp: _q(Game.Health.Fraction, 100L), stamina: _q(Melee.Stamina.Fraction, 100L), mana: (manaShown < 0L) ? -1.0 : _q(Mana.Fraction, 100L), exhausted: tiredOut, inFight: (f is not null) || _nearProp(10.0) || glow, highlight: glow, satiety: _q(Game.Hunger.Fraction, 100L));
         if (!D.Eq(((PlayerBars)(object)Bars.Value), nextBars))
         {
@@ -6747,12 +6790,12 @@ public partial class CombatController : DuelHost
             }
         }
         DartList<Technique> loadout = ridden ? mine.C.Loadout : new DartList<Technique>();
-        DartList<(string Key, string Label, double Ready)> mountSlots = (!ridden) ? new DartList<(string Key, string Label, double Ready)>() : MountControls.Slots(rider: _riderRanged ? (Weapons.Of(_held).IsBow ? "arco" : "hechizo") : (_riderMelee ? (string)("tajo") : (string)(null)), basic: (MountMoves.TechniqueFor(MountMove.Basic, loadout) is { } t326_ ? t326_.Name : default(string)), second: (MountMoves.TechniqueFor(MountMove.Second, loadout) is { } t327_ ? t327_.Name : default(string)), charged: (MountMoves.TechniqueFor(MountMove.Charged, loadout) is { } t328_ ? t328_.Name : default(string)), basicLeft: System.Math.Ceiling((double)(mine.BasicCd * 10L)) / 10L, basicFull: MountMoves.BasicCooldown / mine.Rel, secondLeft: System.Math.Ceiling((double)(mine.SecondCd * 10L)) / 10L, secondFull: MountMoves.SecondCooldown, charge: _q(mine.Charge, 20L));
-        var next = new CombatView(inFight: true, wild: D.Build(new DartList<CombatUnit>(), l329_ =>
+        DartList<(string Key, string Label, double Ready)> mountSlots = (!ridden) ? new DartList<(string Key, string Label, double Ready)>() : MountControls.Slots(rider: _riderRanged ? (Weapons.Of(_held).IsBow ? "arco" : "hechizo") : (_riderMelee ? (string)("tajo") : (string)(null)), basic: (MountMoves.TechniqueFor(MountMove.Basic, loadout) is { } t328_ ? t328_.Name : default(string)), second: (MountMoves.TechniqueFor(MountMove.Second, loadout) is { } t329_ ? t329_.Name : default(string)), charged: (MountMoves.TechniqueFor(MountMove.Charged, loadout) is { } t330_ ? t330_.Name : default(string)), basicLeft: System.Math.Ceiling((double)(mine.BasicCd * 10L)) / 10L, basicFull: MountMoves.BasicCooldown / mine.Rel, secondLeft: System.Math.Ceiling((double)(mine.SecondCd * 10L)) / 10L, secondFull: MountMoves.SecondCooldown, charge: _q(mine.Charge, 20L));
+        var next = new CombatView(inFight: true, wild: D.Build(new DartList<CombatUnit>(), l331_ =>
         {
             foreach (var w in b.Wild)
             {
-                l329_.Add(_unit(w));
+                l331_.Add(_unit(w));
             }
         }), mine: (mine is null) ? (CombatUnit)(null) : (CombatUnit)(_unit(mine)), charge: (mine is null) ? 0.0 : _q(mine.Charge, 20L), stamina: stamina, exhausted: tiredOut, draw: draw, heavy: heavy, arrows: quiver, hint: hint, log: new DartList<string>(), mana: manaShown, spell: spellText, spellReady: ready, hp: _q(Game.Health.Fraction, 40L), mount: mountSlots);
         if (!D.Eq(((CombatView)(object)Hud.Value), next))
@@ -6791,7 +6834,7 @@ public partial class CombatController : DuelHost
             t = up.Cross(Vector3.Create(1.0, 0.0, 0.0));
         }
         t.Normalize();
-        return (t, D.Also(up.Cross(t), o330_ => { o330_.Normalize(); }));
+        return (t, D.Also(up.Cross(t), o332_ => { o332_.Normalize(); }));
     }
 }
 

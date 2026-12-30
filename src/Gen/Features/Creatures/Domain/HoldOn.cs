@@ -77,11 +77,35 @@ public sealed partial class HoldResult : DartEnum
 public partial class HoldOn
 {
     public const double FirstRest = 1.5;
-    public const double TellTime = 0.55;
+    /// <summary>Cuánto avisa antes de tirar (s): lo de la fácil y lo de la difícil.</summary>
+    public const double TellTime = 1.25;
+    /// <summary>Cuánto avisa antes de tirar (s): lo de la fácil y lo de la difícil.</summary>
+    public const double TellHard = 0.85;
+    /// <summary>Cuánto avisa antes de tirar (s): lo de la fácil y lo de la difícil.</summary>
     public const double PullTime = 0.9;
+    /// <summary>
+    /// Los primeros [gentle] tirones enseñan: avisan [gentleTell] s y
+    /// resbalan a [gentleSlip].
+    /// </summary>
+    public const long Gentle = 2;
+    /// <summary>
+    /// Los primeros [gentle] tirones enseñan: avisan [gentleTell] s y
+    /// resbalan a [gentleSlip].
+    /// </summary>
+    public const double GentleTell = 1.8;
+    /// <summary>
+    /// Los primeros [gentle] tirones enseñan: avisan [gentleTell] s y
+    /// resbalan a [gentleSlip].
+    /// </summary>
+    public const double GentleSlip = 0.4;
     public const double Slip = 0.75;
     public const double SlipWrong = 1.1;
-    public const double Regrip = 0.1;
+    public const double Regrip = 0.07;
+    /// <summary>
+    /// Un tirón entero sin resbalar la calma esto de más: quien lee bien
+    /// termina antes.
+    /// </summary>
+    public const double CleanBonus = 0.03;
     /// <summary>Mal aguantada se alborota: lo que pierde de calma (por s).</summary>
     public const double Rile = 0.18;
     /// <summary>Coseno mínimo entre lo que te inclinas y lo que pide el tirón.</summary>
@@ -109,6 +133,13 @@ public partial class HoldOn
     public long Bucks = 0;
     public double _left = 0.0;
     public double _acc = 0.0;
+    /// <summary>Lo que duraba el aviso de ahora.</summary>
+    public double _tell = 1.0;
+    public bool _clean = true;
+    /// <summary>Tirones aguantados enteros.</summary>
+    public long Cleans = 0;
+    /// <summary>Inclinado como pide el tirón que avisa o que da.</summary>
+    public bool Leaning = false;
     /// <summary>En un tirón y mal aguantado (la cámara y el cuerpo lo muestran).</summary>
     public bool Slipping = false;
     /// <summary>
@@ -128,6 +159,12 @@ public partial class HoldOn
         _left = FirstRest;
     }
 
+    /// <summary>Lo que falta para que tire: 1 recién avisa, 0 ya tira.</summary>
+    public double Lead
+    {
+        get => (Phase == BuckPhase.Tell) ? D.Clamp((double)(_left / _tell), 0.0, 1.0) : 0.0;
+    }
+
     public HoldResult Result
     {
         get => (Grip <= 0L) ? HoldResult.Thrown : (Calm >= 1L) ? HoldResult.Tamed : HoldResult.Going;
@@ -136,7 +173,7 @@ public partial class HoldOn
     /// <summary>Segundos que hay que aguantar sin errores.</summary>
     public double Needed
     {
-        get => 9L + 6L * Difficulty;
+        get => 14L + 6L * Difficulty;
     }
 
     /// <summary>Qué tan difícil es una criatura (§2).</summary>
@@ -174,13 +211,15 @@ public partial class HoldOn
             _next();
         }
         Slipping = false;
+        Leaning = (Buck is not null) && Match(Buck, x, y) >= GoodLean;
         if (Phase == BuckPhase.Pull)
         {
             double m = Match(Buck, x, y);
             if (m < GoodLean)
             {
                 Slipping = true;
-                Grip -= ((m < 0L) ? SlipWrong : Slip) * (1L + 0.3 * Difficulty) * _step;
+                _clean = false;
+                Grip -= ((m < 0L) ? SlipWrong : Slip) * (1L + 0.3 * Difficulty) * ((Bucks < Gentle) ? (double)(GentleSlip) : (double)(1L)) * _step;
             }
         }
         else if (Missing == 0)
@@ -202,7 +241,9 @@ public partial class HoldOn
             case var c1_ when c1_ == BuckPhase.Rest:
                 Phase = BuckPhase.Tell;
                 Buck = _last = _draw();
-                _left += TellTime;
+                _clean = true;
+                _tell = (Bucks < Gentle) ? GentleTell : TellTime + (TellHard - TellTime) * Difficulty;
+                _left += _tell;
                 break;
             case var c2_ when c2_ == BuckPhase.Tell:
                 Phase = BuckPhase.Pull;
@@ -212,6 +253,14 @@ public partial class HoldOn
                 Phase = BuckPhase.Rest;
                 Buck = null;
                 Bucks++;
+                if (_clean)
+                {
+                    Cleans++;
+                    if (Grip > 0L)
+                    {
+                        Calm = System.Math.Min(1.0, Calm + CleanBonus);
+                    }
+                }
                 _left += (0.9 + 0.7 * _rng.NextDouble()) * (1L - 0.3 * Difficulty) * Style.Rest;
                 break;
             default: throw new DartStateError("switch");

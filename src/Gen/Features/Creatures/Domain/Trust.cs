@@ -54,6 +54,9 @@ public partial class TrustState
     public double Memory;
     public double _foodCooldown = 0.0;
     public double _petCooldown = 0.0;
+    public double _scareCooldown = 0.0;
+    /// <summary>Lo que le queda de alterada tras tirarte (s): no te deja subir.</summary>
+    public double Upset = 0.0;
     /// <summary>
     /// Segundos que aún te sigue tras darle de comer (`criaturas.md` §17.2).
     /// No se guarda: dura segundos.
@@ -75,6 +78,12 @@ public partial class TrustState
     public bool Ready
     {
         get => Value >= TrustRules.TameAt;
+    }
+
+    /// <summary>Se deja domar ahora: confía y no está alterada por tirarte.</summary>
+    public bool Willing
+    {
+        get => Ready && Upset <= 0L;
     }
 
     /// <summary>Corazones llenos (0–5) y lo que lleva del siguiente (0–1).</summary>
@@ -153,6 +162,16 @@ public static partial class TrustRules
     /// <summary>Si llegó a 2 corazones, la próxima vez empieza en 1 (§17.1).</summary>
     public const double RememberAt = 40.0;
     public const double Remembered = 20.0;
+    /// <summary>
+    /// Un susto cuenta una vez cada tanto (s). Antes restaba en cada tick:
+    /// correr medio segundo a su lado borraba tres corazones.
+    /// </summary>
+    public const double ScareCooldown = 4.0;
+    /// <summary>
+    /// Tras tirarte, lo que tarda en dejarte subir otra vez (s). Una comida
+    /// la calma ya (`doma_ganada.md` §2).
+    /// </summary>
+    public const double UpsetTime = 12.0;
     /// <summary>Se doma desde aquí: 3 corazones (§17.1; antes 100).</summary>
     public const double TameAt = 60.0;
     /// <summary>Segundos que te sigue cada comida (§17.2).</summary>
@@ -246,11 +265,16 @@ public static partial class TrustRules
     {
         s._foodCooldown = D.Clamp((double)(s._foodCooldown - dt), 0.0, FoodCooldown);
         s._petCooldown = D.Clamp((double)(s._petCooldown - dt), 0.0, PetCooldown);
+        s._scareCooldown = System.Math.Max(0.0, s._scareCooldown - dt);
+        s.Upset = System.Math.Max(0.0, s.Upset - dt);
         s.Follow = (c.Distance > ForgetRadius) ? 0.0 : System.Math.Max(0.0, s.Follow - dt);
         double mult = c.CalmWindow ? 4.0 : 1.0;
         var reaction = TrustReaction.None;
-        if (c.Abrupt && c.Distance < ScareRadius && (!c.CalmWindow))
+        // La que te sigue o ya confía no se asusta de que corras (§6.1).
+        bool scared = c.Abrupt && c.Distance < ScareRadius && (!c.CalmWindow) && (!s.Following) && (!s.Ready);
+        if (scared && s._scareCooldown <= 0L)
         {
+            s._scareCooldown = ScareCooldown;
             switch (t)
             {
                 case var c7_ when c7_ == Temperament.Shy:
@@ -271,7 +295,7 @@ public static partial class TrustRules
                 default: throw new DartStateError("switch");
             }
         }
-        else if (c.Crouched && c.Distance < CalmRadius && (!c.Behind))
+        else if ((!scared) && c.Crouched && c.Distance < CalmRadius && (!c.Behind))
         {
             bool tooClose = (t == Temperament.Shy) && c.Distance < ShyMinDistance;
             if (!tooClose)
@@ -285,9 +309,29 @@ public static partial class TrustRules
         }
         if (c.Distance > ForgetRadius)
         {
-            s.Value = D.Clamp((double)(s.Value - 0.5 * dt), s.Memory, 100.0);
+            Away(s, dt);
         }
         return reaction;
+    }
+
+    /// <summary>
+    /// Lejos se enfría lo que lleva del corazón a medias; los llenos no se
+    /// pierden por alejarse (§17.1).
+    /// </summary>
+    public static void Away(TrustState s, double dt)
+    {
+        double keep = System.Math.Max(s.Memory, s.Hearts * Hearts.Each);
+        s.Value = System.Math.Max(keep, s.Value - 0.5 * dt);
+    }
+
+    /// <summary>
+    /// La que alguien se está ganando no se va por la hora ni por el cambio
+    /// de grupo (§17.2): con un corazón o siguiéndote, mientras estés a
+    /// menos de dos veces [forgetRadius]; o [claimed] por otro de la sala.
+    /// </summary>
+    public static bool Stays(TrustState s, double distance, bool claimed = false)
+    {
+        return claimed || (s.Hearts >= 1 || s.Following) && distance < 2L * ForgetRadius;
     }
 
     /// <summary>
@@ -305,7 +349,9 @@ public static partial class TrustRules
         double gain = (gives ?? ((loved ?? (given == favorite)) ? FavoriteGain : OtherFoodGain)) * (calmWindow ? 4L : 1L);
         _add(s, gain);
         s._foodCooldown = FoodCooldown;
-        s.Follow = FollowTime;
+        var o11_ = s;
+        o11_.Follow = FollowTime;
+        o11_.Upset = 0.0;
         return gain;
     }
 

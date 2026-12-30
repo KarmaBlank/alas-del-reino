@@ -191,6 +191,7 @@ test/features/creatures/uncrossed_knees_test.dart
 test/features/creatures/water_life_test.dart
 test/features/creatures/water_mount_test.dart
 test/features/creatures/wild_run_test.dart
+test/features/creatures/doma_en_sala_test.dart
 test/features/devtools/dev_tools_test.dart
 test/features/digging/acuiferos_test.dart
 test/features/digging/aplanar_test.dart
@@ -232,6 +233,7 @@ test/features/digging/salida_caminable_test.dart
 test/features/digging/salir_del_hoyo_test.dart
 test/features/digging/tunel_pared_test.dart
 test/features/digging/vadose_canyon_test.dart
+test/features/digging/trepar_hoyo_test.dart
 test/features/dungeons/ledge_test.dart
 test/features/dungeons/temple_test.dart
 test/features/energy/energy_test.dart

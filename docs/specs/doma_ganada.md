@@ -23,8 +23,8 @@ Orden del juego: a pie y nadando → **balsa** (`balsa_y_viento.md`) →
 montura de tierra o de agua → **volar**, el premio grande.
 
 - La **vencida** no pide prueba: ya te la ganaste peleando.
-- Fallar **no quita nada** salvo un corazón: con una comida más lo
-  intentas otra vez.
+- Fallar **no quita nada**, tampoco corazones: queda cerca de ti y
+  alterada 12 s (con una comida, lista ya) y lo intentas otra vez.
 - Las que ya son tuyas en una partida guardada lo siguen siendo.
 
 ## 2. Aguantar encima (`HoldOn`, dominio, a 60 Hz fijos)
@@ -36,28 +36,34 @@ montura de tierra o de agua → **volar**, el premio grande.
   seguidas): dobla de golpe a la
   **izquierda**, a la **derecha** o **frena y corcovea** (la de agua se
   hunde, la que vuela pica).
-- Antes del tirón **avisa** 0,55 s: gira la cabeza hacia donde va a
-  doblar, o la baja si va a frenar.
+- Antes del tirón **avisa**: gira la cabeza hacia donde va a doblar, o
+  la baja si va a frenar. Los **dos primeros** enseñan: avisan más y
+  casi no resbalan. (2026-12-28, el dueño: «va muy rápido, no se
+  entiende qué hay que hacer»; antes avisaba 0,55 s.)
 - **Te inclinas** con ella: A o D hacia donde dobla, S si frena. Lo que
   cuenta es la dirección (coseno > 0,8 con la del tirón): apretar todo a
   la vez no sirve.
 
 | Número | Valor |
 |---|---|
+| Aviso | 1,25 s la fácil, 0,85 s la más difícil; los dos primeros, 1,8 s |
 | Entre tirones | 0,9–1,6 s, menos con la dificultad (hasta ×0,7) |
 | Tirón | 0,9 s |
-| Agarre que se va en un tirón mal aguantado | 0,75/s (hacia el otro lado, 1,1/s) × (1 + 0,3 × dificultad) |
-| Agarre que vuelve | 0,1/s fuera del tirón |
-| Se calma | 1 / (9 + 6 × dificultad) por segundo; mal aguantada se alborota: −0,18/s |
+| Agarre que se va en un tirón mal aguantado | 0,75/s (hacia el otro lado, 1,1/s) × (1 + 0,3 × dificultad); en los dos primeros, ×0,4 |
+| Agarre que vuelve | 0,07/s fuera del tirón |
+| Se calma | 1 / (14 + 6 × dificultad) por segundo, y +3 % por cada tirón aguantado entero; mal aguantada se alborota: −0,18/s |
 
 - Dificultad 0–1: `0,5 × (tamaño − 0,8) / 1,7`, +0,3 si es rara de comida
   (`criaturas.md` §17.12), +0,2 si vuela.
-- Sin tocar nada, te caes entre el segundo y el tercer tirón. Con un error de
-  vez en cuando, llegas.
+- Sin tocar nada, te caes a los 10–16 s, nunca en los dos primeros
+  tirones. Con un error de vez en cuando, llegas; aguantando bien, en
+  13 s la fácil y 17 s la más difícil.
 - **Llegar a la calma**: es tuya, sigues montado y puedes irte con ella.
   Vínculo inicial 3 corazones.
-- **Sin agarre**: te tira. Ruedas (0,9 s, sin daño), ella huye y pierde
-  un corazón. **E** es soltarte a propósito: igual, sin rodar.
+- **Sin agarre**: te tira. Ruedas (0,9 s, sin daño); ella se aparta un
+  poco y **se queda**: conserva sus corazones, te sigue 45 s y está
+  alterada 12 s (`TrustRules.upsetTime`; su etiqueta cuenta lo que
+  falta). **E** es soltarte a propósito: igual, sin rodar.
 - **En el aire no te suelta**: baja y te tira al llegar al suelo (o al
   agua); en pleno corcovo, igual. Nadie se cae desde el cielo por fallar.
 
@@ -72,11 +78,18 @@ montura de tierra o de agua → **volar**, el premio grande.
 
 ## 4. Lo que se ve
 
-- Un solo lenguaje: el arco de la derecha de la mira (el de la estamina)
-  muestra el **agarre**; los corazones de la salvaje siguen llenándose
-  de 3 a 5 mientras se calma.
-- La primera vez de cada tirón, una línea: «Dobla a la derecha:
-  inclínate con D». El viajero se inclina de verdad con tus teclas.
+- Los **corazones no se usan aquí**: son lo que ya te ganaste. Antes se
+  llenaban de 3 a 5 con la calma y volvían atrás («como que se
+  reinicia»). Mientras aguantas no salen.
+- Bajo la mira (`WildCueView`), en **cada** tirón y no solo el primero:
+  la **tecla** (A, D o S) con flechas hacia donde tira y un **aro que se
+  cierra**: al tocar la tecla, tira. Ámbar avisa, rojo tira, verde vas
+  bien. Debajo, qué hacer en una línea.
+- Dos barras con su nombre: «Tu agarre» y «Se calma». El arco de la
+  estamina no sale mientras tanto.
+- Con riendas flojas lo dice desde el principio, no al caerte.
+- El viajero se inclina de verdad con tus teclas, y ella gira la cabeza.
+  Un tirón entero bien aguantado suena.
 
 ## 5. El ave del inicio
 
@@ -98,8 +111,27 @@ montura de tierra o de agua → **volar**, el premio grande.
 
 - La prueba es de quien monta, y dura segundos: no se guarda. Solo se
   guarda el resultado, como cualquier domada.
-- Mientras un invitado la prueba, su copia de la salvaje no se dibuja
-  dos veces. Al domarla queda como cualquier domada.
+- **Confianza**: es de cada jugador con cada criatura y la lleva su PC,
+  también la del invitado (antes la del invitado no avanzaba: la movía
+  el anfitrión y nadie contaba). Se guarda por la clave de la criatura
+  (`TrustBook`, en memoria): si se va y vuelve a armarse, sigue igual.
+- **El invitado avisa** al anfitrión con `f7doma` {`w` clave, `m` qué,
+  `p` dónde}, cada 0,5 s y al momento en los cambios (`TameMode`):
+
+| Qué | Lo que hace el anfitrión |
+|---|---|
+| Se la está ganando (1 ♥ o más) | No se va por la hora ni por el grupo |
+| Le dio de comer | Lo sigue a él |
+| La asustó | La tímida huye |
+| La aguanta encima | La quita de la vista: los demás ven la montura de él |
+| Se cayó o se soltó | Vuelve, donde se soltó |
+| Es suya | Desaparece para todos y no vuelve a salir |
+
+- Un aviso vale **4 s** (`TameClaims`): si se corta la conexión, la
+  criatura vuelve. La monta uno solo: el primero.
+- El anfitrión puebla cerca de **todos** los jugadores, mueve de verdad
+  las que están a menos de 60 u de un invitado (30 Hz) y, si alguien
+  anda a más de 250 u, le manda su propia lista con origen en él.
 
 ## 7. Presupuesto
 
@@ -110,7 +142,11 @@ dibujo nuevo. Igual a 30 y a 60 FPS.
 
 `HoldOnTest.cs`: sin tocar nada te caes; aguantando bien llegas en el
 tiempo de la tabla; siempre la misma tecla o todas juntas no alcanza;
-reaccionar 0,35 s tarde sí; igual a 30 y 144 FPS; avisa antes de tirar.
+reaccionar 0,35 s tarde sí, y 0,9 s en la fácil; igual a 30 y 144 FPS;
+avisa con tiempo; los dos primeros tirones no tiran a nadie.
+`DomaEnSalaTest.cs`: un susto cuesta una vez; la confianza sigue tras
+irse la criatura; no se va mientras te la ganas; quién la sigue, quién la
+monta y cuándo vence; la tecla sale en cada tirón.
 `RideTest.cs`: el nido está en una cima a 300–700 u; el ave en prueba
 no es tuya hasta el final; al fallar vuelve al nido.
 
@@ -119,7 +155,10 @@ no es tuya hasta el final; al fallar vuelve al nido.
 `--foto-doma-ganada`, jugador automático que se inclina 0,3 s después de
 cada aviso: tierra 10,0 s, alada 13,1 s (sube a 27 u), agua 13,6 s, ave
 del inicio 12,0 s (sube a 37 u). Sin inclinarse: te tira a los 5,2 s
-(tierra) y 5,8 s (ave). 60 FPS en todas y ninguna quita vida. En 1000
-semillas simuladas, dejar una tecla apretada gana menos del 0,5 %.
+(tierra) y 5,8 s (ave). 60 FPS en todas y ninguna quita vida. Con los
+números de ahora, en 1000 semillas simuladas, dejar una tecla apretada
+gana menos del 1 %.
+
+Esos tiempos son de antes del 2026-12-29 (aviso de 0,55 s).
 
 Sin probar: en una sala con dos jugadores.

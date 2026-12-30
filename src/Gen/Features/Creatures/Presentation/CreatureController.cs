@@ -14,7 +14,9 @@ public partial class CreatureControllerLive
     public readonly CreatureBrain Brain;
     public readonly bool Reduced;
     public CreatureModel Model;
-    public readonly TrustState Trust = new TrustState();
+    public readonly TrustState Trust;
+    /// <summary>Hasta qué reloj come lo que le diste (la que manda el anfitrión).</summary>
+    public double EatUntil = 0.0;
     public double Fade = 0.0;
     public bool Leaving = false;
     /// <summary>La cámara se le metió en el cuerpo: no se dibuja (§4.8.1).</summary>
@@ -114,13 +116,14 @@ public partial class CreatureControllerLive
     /// </summary>
     public double StretchUntil = -1.0;
 
-    public CreatureControllerLive(string key, CreatureGenome genome, CreatureBody body, CreatureBrain brain, bool reduced, long? planId = default)
+    public CreatureControllerLive(string key, CreatureGenome genome, CreatureBody body, CreatureBrain brain, bool reduced, TrustState trust, long? planId = default)
     {
         this.Key = key;
         this.Genome = genome;
         this.Body = body;
         this.Brain = brain;
         this.Reduced = reduced;
+        this.Trust = trust;
         this.PlanId = planId;
     }
 }
@@ -160,6 +163,8 @@ public partial class CreatureController
     /// articulación.
     /// </summary>
     public const double CameraClip = 0.35;
+    /// <summary>Hasta dónde de un invitado se mueven de verdad las del anfitrión (u).</summary>
+    public const double GuestReach = 60.0;
     /// <summary>El de la partida que se ve (para `--foto-doma`).</summary>
     public static CreatureController Live;
     // ── Huevos y crías (§16.5) ──────────────────────────────────────────
@@ -235,6 +240,18 @@ public partial class CreatureController
     public System.Func<DartList<(Vector3 At, double Far, string Name)>> ExtraTags;
     /// <summary>Invitado en una sala: las salvajes las manda el anfitrión.</summary>
     public bool MirrorWilds = false;
+    /// <summary>
+    /// Dónde están los demás de la sala (lo pone el combate): el anfitrión
+    /// puebla y mueve también las de ellos.
+    /// </summary>
+    public readonly DartMap<long, Vector3> Others = new DartMap<long, Vector3>();
+    /// <summary>Lo que haces con una salvaje, para avisarle al anfitrión.</summary>
+    public System.Action<string, TameMode, Vector3> OnTame;
+    public readonly TameClaims _claims = new TameClaims();
+    public readonly TrustBook _book = new TrustBook();
+    /// <summary>Anfitrión: las que un invitado está aguantando encima (no se ven).</summary>
+    public readonly DartMap<string, CreatureControllerLive> _lent = new DartMap<string, CreatureControllerLive>();
+    public double _tellAcc = 0.0;
     public readonly DartMap<long, CreatureControllerLive> _remoteCompanions = new DartMap<long, CreatureControllerLive>();
     /// <summary>Montado en la compañera (tierra o agua, §7.3).</summary>
     public bool _riding = false;
@@ -1115,7 +1132,7 @@ public partial class CreatureController
         var me = Game.LocalState.Rider.Position;
         foreach (var l in _live.Values)
         {
-            if (l.Leaving || l.Fade < 0.5 || (l.Drive is not null) || (l.Net is not null))
+            if (l.Leaving || l.Fade < 0.5 || (l.Drive is not null))
             {
                 continue;
             }
@@ -1424,6 +1441,7 @@ public partial class CreatureController
         {
             return false;
         }
+        best.EatUntil = _clock + 1.5;
         best.Brain.State = BrainStateOfCreatureBrain.Graze;
         var o40_ = best.Body;
         o40_.Gesture = BodyGesture.Eat;
@@ -1651,6 +1669,7 @@ public partial class CreatureController
         if (_popAcc > 2L)
         {
             _popAcc = 0.0;
+            _book.Rest(2.0, (string k) => _live.ContainsKey(k) || (WildRide.Key == k));
             if (MirrorWilds)
             {
                 this._dropStaleNet();
@@ -1719,6 +1738,7 @@ public partial class CreatureController
             _dismount();
         }
         WildRide._frame();
+        this._tameNet(dt);
         if ((_companion is not null) && _companion.Leaving && _companion.Fade <= 0L)
         {
             if (_companion.Model is { } t47_) t47_.Dispose();
@@ -1837,17 +1857,26 @@ public partial class CreatureController
             if (l.Model is { } t50_) t50_.Dispose();
         }
         _live.Clear();
+        _book.Clear();
+        _claims.Clear();
+        foreach (var l in _lent.Values)
+        {
+            if (l.Model is { } t51_) t51_.Dispose();
+        }
+        _lent.Clear();
         _spawnQueue.Clear();
         // La de afuera era del mundo de antes: no pasa a este (§7.1.1).
         var old = _companion;
         WildRide._cancel();
+        _live.Clear();
+        // la que aguantabas volvió a las salvajes
         if (old is not null)
         {
             if (_riding)
             {
                 _dismount();
             }
-            if (old.Model is { } t51_) t51_.Dispose();
+            if (old.Model is { } t52_) t52_.Dispose();
             _companion = null;
         }
         _seed = seed;
@@ -1866,9 +1895,9 @@ public partial class CreatureController
         _pendingOut = p.OutIndex;
         p.OutIndex = null;
         Party = p;
-        var o52_ = _tamed;
-        o52_.Clear();
-        o52_.AddAll(t);
+        var o53_ = _tamed;
+        o53_.Clear();
+        o53_.AddAll(t);
         // `--prueba` (`guia.md` §6): una criatura domada, en memoria.
         if (TestMode.On && Party.Party.IsEmpty)
         {
@@ -1921,15 +1950,23 @@ public partial class CreatureController
                 _starter = pop.Table.StarterMount(start, world.HabitatAt, cultureAt: world.CultureAt);
             }
         }
-        var (added, leaving) = pop.Update(DartList<Vector3>.Of(new Vector3[] { me }), Game.WorldTime, phase, world.HabitatAt, cultureAt: world.CultureAt, starter: _starter);
-        foreach (long id in leaving)
+        var (added, leaving) = pop.Update(D.Build(new DartList<Vector3>(), l54_ =>
         {
-            foreach (var l in _live.Values)
+            l54_.Add(me);
+            l54_.AddAll(Others.Values);
+        }), Game.WorldTime, phase, world.HabitatAt, cultureAt: world.CultureAt, starter: _starter);
+        // Las que ya no tocan se van; la que alguien se está ganando, no: ni
+        // por la hora ni por el cambio de grupo (`criaturas.md` §17.2).
+        foreach (var l in _live.Values)
+        {
+            long? id = l.PlanId;
+            if ((id is null) || (l.Drive is not null) || pop.Active.ContainsKey(id.Value))
             {
-                if ((l.PlanId == id) && (l.Drive is null))
-                {
-                    l.Leaving = true;
-                }
+                continue;
+            }
+            if (!_wooed(l, me))
+            {
+                l.Leaving = true;
             }
         }
         if (leaving.IsNotEmpty)
@@ -1944,6 +1981,10 @@ public partial class CreatureController
             {
                 var key = $"{plan.Id}:{i}";
                 if (_tamed.Contains(key) || _live.ContainsKey(key))
+                {
+                    continue;
+                }
+                if (_lent.ContainsKey(key) || (WildRide.Key == key))
                 {
                     continue;
                 }
@@ -1975,6 +2016,10 @@ public partial class CreatureController
         {
             (CreatureGenome Genome, string Key, long PlanId, Vector3 Spot) q = _spawnQueue.RemoveAt(0L);
             if (_tamed.Contains(q.Key) || _live.ContainsKey(q.Key))
+            {
+                continue;
+            }
+            if (_lent.ContainsKey(q.Key) || (WildRide.Key == q.Key))
             {
                 continue;
             }
@@ -2055,7 +2100,7 @@ public partial class CreatureController
         brain.Avoid = _avoidFor(genome.Species);
         // La compañera nadadora sube a tu altura (§18.1).
         body.SurfaceSwim = key == CreatureLink.CompanionKey;
-        var live = new CreatureControllerLive(key: key, genome: genome, body: body, brain: brain, reduced: reduced, planId: planId);
+        var live = new CreatureControllerLive(key: key, genome: genome, body: body, brain: brain, reduced: reduced, planId: planId, trust: ((key == CreatureLink.CompanionKey) || DartString.StartsWith(key, "r:")) ? new TrustState() : _book.Of(key));
         // Cada una piensa y mira el suelo en un cuadro distinto (sin picos).
         double phase = (double)(genome.Seed & 1023) / 1024;
         live.BrainAcc = phase * 0.1;
@@ -2126,7 +2171,17 @@ public partial class CreatureController
         var center = l.Body.Center;
         double dist = l.Distance;
         bool isCompanion = D.Identical(l, _companion);
-        double hz = l.Lod.Hz;
+        // Anfitrión: la que está cerca de un invitado se mueve de verdad
+        // aunque tú estés lejos (él ve lo que simulas tú).
+        double guest = DartDouble.Infinity;
+        if ((!MirrorWilds) && (!isCompanion))
+        {
+            foreach (var p in Others.Values)
+            {
+                guest = System.Math.Min(guest, center.DistanceTo(p));
+            }
+        }
+        double hz = (guest < GuestReach) ? System.Math.Max(l.Lod.Hz, 30.0) : l.Lod.Hz;
         // Choca con lo sólido solo cerca (§4.7.2), y no saltando trabada.
         l.Body.Solids = (hz >= 30L && (!l.Unstuck.Hopping)) ? (System.Func<Vector3, double, Vector3>)(_solidPush) : (System.Func<Vector3, double, Vector3>)(null);
         // Fundido de aparición, salida y presupuesto (§4.8): nada aparece ni
@@ -2153,14 +2208,14 @@ public partial class CreatureController
         // Los ojos siguen al jugador si está cerca y no huye de él (§4.5.3).
         l.Body.GazeTarget = (dist < GazeReach && (l.Brain.State != BrainStateOfCreatureBrain.Flee)) ? (Vector3)(_gazeAt) : (Vector3)(null);
         // Cerebro a 10 Hz (lejos, a 1 Hz).
-        double brainHz = isCompanion ? 10.0 : CreatureLod.BrainHz(dist);
+        double brainHz = isCompanion ? 10.0 : CreatureLod.BrainHz(System.Math.Min(dist, guest));
         l.BrainAcc += dt;
         if (l.Hold)
         {
-            var o53_ = l.Body;
-            o53_.GazeTarget = null;
-            o53_.Gesture = BodyGesture.Stand;
-            o53_.DesiredVelocity.SetFrom(l.Body.Forward * l.Walk);
+            var o55_ = l.Body;
+            o55_.GazeTarget = null;
+            o55_.Gesture = BodyGesture.Stand;
+            o55_.DesiredVelocity.SetFrom(l.Body.Forward * l.Walk);
         }
         else if (l.Drive is not null)
         {
@@ -2176,7 +2231,18 @@ public partial class CreatureController
         }
         else if (l.Net is not null)
         {
-            this._applyNet(l);
+            this._applyNet(l, me);
+            // La confianza es tuya: la llevas aquí aunque la mueva el anfitrión.
+            if ((!DartString.StartsWith(l.Key, "r:")) && l.BrainAcc >= (1L / brainHz))
+            {
+                double bdt = l.BrainAcc;
+                l.BrainAcc = 0.0;
+                if (_wooTick(l, sighting, me, dist, bdt) != TrustReaction.None)
+                {
+                    this._tellTame(l, TameMode.Scare);
+                }
+                _codexTick(l, cam, me, bdt);
+            }
         }
         else if (l.BrainAcc >= (1L / brainHz))
         {
@@ -2188,42 +2254,27 @@ public partial class CreatureController
             }
             else
             {
-                var ctx = _trustContext(l, sighting, me);
-                var reaction = TrustRules.Tick(l.Trust, l.Genome.Temperament, ctx, bdt);
-                if (reaction == TrustReaction.Flee)
-                {
-                    l.Brain.State = BrainStateOfCreatureBrain.Flee;
-                }
-                // La curiosa asustada se aparta un poco (§17.10.3).
-                if (reaction == TrustReaction.BackOff)
-                {
-                    l.BackOffUntil = _clock + 1.2;
-                }
-                // Subió un corazón: salta con brillo, suena y te mira (§17.10.2–3).
-                if (l.Pulse.Update(l.Trust.Hearts, _clock) && dist < TrustRules.ShowRadius)
-                {
-                    l.LookUntil = _clock + 2.5;
-                    GameSounds.Play(new SfxEvent(SfxKind.HeartUp));
-                    _introDone();
-                }
-                // Le diste de comer: te sigue (§17.2).
-                l.Brain.Trail = l.Trust.Following ? (Vector3)(me) : (Vector3)(null);
+                _wooTick(l, sighting, me, dist, bdt);
+                // Le diste de comer: te sigue (§17.2); o al invitado que lo hizo.
+                var o56_ = l.Brain;
+                o56_.Trail = l.Trust.Following ? me : Others.GetN(_claims.Leader(l.Key, _clock));
+                o56_.Trusting = l.Trust.Ready;
                 // La acuática que confía sube cerca de la superficie, a tu
                 // alcance (§6.1.1); si no, sigue a media agua.
-                l.Body.SurfaceSwim = l.Trust.Following || l.Trust.Ready;
+                l.Body.SurfaceSwim = (l.Brain.Trail is not null) || l.Trust.Ready;
                 bool wasWarn = l.Brain.State == BrainStateOfCreatureBrain.Warn;
                 l.Brain.Decide(bdt, center, l.Body.Forward, DartList<PlayerSighting>.Of(new PlayerSighting[] { _seenBy(l, sighting, night) }), nightness: night, calmWindow: _clock < l.CalmUntil, peaceful: NoFights);
                 if ((!wasWarn) && (l.Brain.State == BrainStateOfCreatureBrain.Warn))
                 {
-                    if (OnWarn is { } t54_) t54_(l.Key);
+                    if (OnWarn is { } t57_) t57_(l.Key);
                 }
                 l.Body.DesiredVelocity.SetFrom(l.Brain.DesiredVelocity);
                 l.Body.LookTarget = l.Brain.LookAt;
                 _respond(l, me);
                 l.Body.Gesture = ((BodyGesture)(l.Brain.State switch
                 {
-                    var c55_ when c55_ == BrainStateOfCreatureBrain.Sleep => BodyGesture.Sleep,
-                    var c56_ when c56_ == BrainStateOfCreatureBrain.Warn => BodyGesture.Stand,
+                    var c58_ when c58_ == BrainStateOfCreatureBrain.Sleep => BodyGesture.Sleep,
+                    var c59_ when c59_ == BrainStateOfCreatureBrain.Warn => BodyGesture.Stand,
                     _ => l.Brain.Eating ? BodyGesture.Eat : BodyGesture.Stand,
                 }));
                 _codexTick(l, cam, me, bdt);
@@ -2232,8 +2283,8 @@ public partial class CreatureController
         // Montada: sigue al jinete en cada cuadro (no a 10 Hz).
         if (isCompanion && _riding && (l.Drive is null))
         {
-            if (_strike is { } t58_) t58_.Step(dt);
-            if ((_strike is { } t59_ ? ((bool?)t59_.Done) : default(bool?)) ?? false)
+            if (_strike is { } t61_) t61_.Step(dt);
+            if ((_strike is { } t62_ ? ((bool?)t62_.Done) : default(bool?)) ?? false)
             {
                 _strike = null;
             }
@@ -2310,7 +2361,7 @@ public partial class CreatureController
                 double ease = l.Fade * l.Fade * (3L - 2L * l.Fade);
                 // Fuera de la vista y sin sombra que asome, los huesos esperan
                 // (`rendimiento.md` §10.15); el cuerpo y sus golpes siguen.
-                l.Stale = (!isCompanion) && (!l.Lod.Shadow) && ((Game.ViewCone is { } t60_ ? t60_.Hides(center, l.Body.Genome.Size * 3L) : default(bool?)) ?? false);
+                l.Stale = (!isCompanion) && (!l.Lod.Shadow) && ((Game.ViewCone is { } t63_ ? t63_.Hides(center, l.Body.Genome.Size * 3L) : default(bool?)) ?? false);
                 if (!l.Stale)
                 {
                     model.Pose(l.Shown, ease, center);
@@ -2333,9 +2384,9 @@ public partial class CreatureController
         {
             fwd.Normalize();
         }
-        var o61_ = b.DesiredVelocity;
-        o61_.SetFrom(fwd * 3.0);
-        o61_.AddScaled(up, -3.0);
+        var o64_ = b.DesiredVelocity;
+        o64_.SetFrom(fwd * 3.0);
+        o64_.AddScaled(up, -3.0);
         b.LookTarget = null;
         b.FaceTarget = null;
         if (w is null)
@@ -2412,7 +2463,7 @@ public partial class CreatureController
         {
             return a;
         }
-        return (a is null) ? b : (D.Also(a, o62_ => { o62_.Add(b); }));
+        return (a is null) ? b : (D.Also(a, o65_ => { o65_.Add(b); }));
     }
 
     /// <summary>Si algo tapa la vista de [eye] al pecho del jugador en [me].</summary>
@@ -2421,6 +2472,44 @@ public partial class CreatureController
         var w = Game.FlightWorld;
         var chest = me + (me.Normalized() * 0.12);
         return SightLine.Hidden(eye, chest, surfaceRadius: w.SurfaceRadius, blocked: (Vector3 p) => w.ObstaclePush(p, SightLine.Probe) is not null);
+    }
+
+    /// <summary>Alguien se la está ganando: no se va mientras tanto.</summary>
+    public bool _wooed(CreatureControllerLive l, Vector3 me)
+    {
+        return TrustRules.Stays(l.Trust, distance: l.Body.Center.DistanceTo(me), claimed: _claims.Held(l.Key, _clock));
+    }
+
+    /// <summary>
+    /// Un tick de la confianza de [l] contigo (§6.1): sube, se asusta y se
+    /// nota. Igual si la salvaje la mueves tú o el anfitrión.
+    /// </summary>
+    public TrustReaction _wooTick(CreatureControllerLive l, PlayerSighting sighting, Vector3 me, double dist, double dt)
+    {
+        double before = l.Trust.Value;
+        var reaction = TrustRules.Tick(l.Trust, l.Genome.Temperament, _trustContext(l, sighting, me), dt);
+        if (reaction == TrustReaction.Flee)
+        {
+            l.Brain.State = BrainStateOfCreatureBrain.Flee;
+        }
+        // La curiosa asustada se aparta un poco (§17.10.3).
+        if (reaction == TrustReaction.BackOff)
+        {
+            l.BackOffUntil = _clock + 1.2;
+        }
+        // Lo que se pierde se dice (§17.1).
+        if (l.Trust.Value < before && (reaction != TrustReaction.None))
+        {
+            _say($"{l.Genome.Species.Name} se asustó", detail: "Corriste o saltaste cerca: acércate agachado (C)");
+        }
+        // Subió un corazón: salta con brillo, suena y te mira (§17.10.2–3).
+        if (l.Pulse.Update(l.Trust.Hearts, _clock) && dist < TrustRules.ShowRadius)
+        {
+            l.LookUntil = _clock + 2.5;
+            GameSounds.Play(new SfxEvent(SfxKind.HeartUp));
+            _introDone();
+        }
+        return reaction;
     }
 
     public TrustContext _trustContext(CreatureControllerLive l, PlayerSighting s, Vector3 me)
@@ -2477,7 +2566,7 @@ public partial class CreatureController
     {
         var s = l.Genome.Species;
         var e = Codex.Entry(s.Number);
-        if ((!e.Done(CodexTask.Sight)) && CodexResearch.SightCounts(s, habitat: (_world is { } t63_ ? t63_.HabitatAt(l.Body.Center) : default(Habitat)), nightness: _nightNow))
+        if ((!e.Done(CodexTask.Sight)) && CodexResearch.SightCounts(s, habitat: (_world is { } t66_ ? t66_.HabitatAt(l.Body.Center) : default(Habitat)), nightness: _nightNow))
         {
             ResearchTask(s.Number, CodexTask.Sight);
         }
@@ -2524,7 +2613,7 @@ public partial class CreatureController
     /// <summary>Solo fotos: el cuerpo de la salvaje [key] (null si ya no está).</summary>
     public CreatureBody DebugBody(string key)
     {
-        return (_live[key] is { } t64_ ? t64_.Body : default(CreatureBody));
+        return (_live[key] is { } t67_ ? t67_.Body : default(CreatureBody));
     }
 
     /// <summary>
@@ -2577,6 +2666,17 @@ public partial class CreatureController
         return (Center: l.Body.Center.Clone(), Gap: _gapTo(l, me), Tamed: _tamed.Contains(key), Trust: l.Trust.Value);
     }
 
+    /// <summary>Solo con `--prueba`: por qué la salvaje [key] ofrece o no «Súbete».</summary>
+    public string DebugOffer(string key)
+    {
+        var l = _live[key];
+        if (l is null)
+        {
+            return "no está";
+        }
+        return ($"confianza {D.ToStringAsFixed(l.Trust.Value, 0L)}, alterada " + $"{D.ToStringAsFixed(l.Trust.Upset, 1L)} s, fundido " + $"{D.ToStringAsFixed(l.Fade, 2L)}, se va {D.S(l.Leaving)}, montable " + $"{D.S(l.Genome.Rideable)}, quiere {D.S(WildRide._wants(l))}, estado " + $"{l.Brain.State.EnumName}, montado {D.S(_riding)}/{D.S(Game.LocalState.Mounted)}");
+    }
+
     /// <summary>
     /// Solo con `--prueba`: guarda la que está afuera y saca con V la
     /// compañera [i] (la recién domada), como el jugador.
@@ -2596,22 +2696,22 @@ public partial class CreatureController
         // no se elegía y V sacaba la última de antes (salía el Nuevefaroles
         // guardado en vez de la pedida, `criaturas.md` §4.3.2).
         Party.Choose(i, Terrain.ShallowWater);
-        var o65_ = Party;
-        o65_.OutIndex = null;
-        o65_.BirdLast = false;
+        var o68_ = Party;
+        o68_.OutIndex = null;
+        o68_.BirdLast = false;
         ToggleCompanion();
     }
 
     /// <summary>Solo `--foto-doma`: el cuerpo de la montura de ahora.</summary>
     public CreatureBody DebugRidden
     {
-        get => _riding ? (CreatureBody)((_companion is { } t66_ ? t66_.Body : default(CreatureBody))) : (CreatureBody)(null);
+        get => _riding ? (CreatureBody)((_companion is { } t69_ ? t69_.Body : default(CreatureBody))) : (CreatureBody)(null);
     }
 
     /// <summary>Solo `--foto-doma`: el cuerpo de la compañera de afuera.</summary>
     public CreatureBody DebugCompanion
     {
-        get => ((_companion is { } t68_ ? ((bool?)t68_.Leaving) : default(bool?)) == false) ? (CreatureBody)((_companion is { } t67_ ? t67_.Body : default(CreatureBody))) : (CreatureBody)(null);
+        get => ((_companion is { } t71_ ? ((bool?)t71_.Leaving) : default(bool?)) == false) ? (CreatureBody)((_companion is { } t70_ ? t70_.Body : default(CreatureBody))) : (CreatureBody)(null);
     }
 
     /// <summary>
@@ -2630,20 +2730,20 @@ public partial class CreatureController
         {
             return null;
         }
-        double widest = D.Build(new DartList<double>(), l69_ =>
+        double widest = D.Build(new DartList<double>(), l72_ =>
         {
             foreach (double r in c.Body.Spine.Radii)
             {
-                l69_.Add(r);
+                l72_.Add(r);
             }
         }).Reduce(System.Math.Max);
-        return new global::Worldloom.Features.Threads.Domain.HookPrey(spheres: D.Build(new DartList<(Vector3, double)>(), l70_ =>
+        return new global::Worldloom.Features.Threads.Domain.HookPrey(spheres: D.Build(new DartList<(Vector3, double)>(), l73_ =>
         {
-            foreach (var it71_ in c.Body.HitSpheres())
+            foreach (var it74_ in c.Body.HitSpheres())
             {
-                var p = it71_.Item2;
-                double r = it71_.Item3;
-                l70_.Add((p, r));
+                var p = it74_.Item2;
+                double r = it74_.Item3;
+                l73_.Add((p, r));
             }
         }), at: () => c.Body.Center, arrive: widest + 0.7, valid: () => D.Identical(c, _companion) && (!c.Leaving) && (!_riding), mount: () => { _mount(c); });
     }
@@ -2706,7 +2806,8 @@ public partial class CreatureController
         double bd = TrustRules.BondReach;
         foreach (var l in _live.Values)
         {
-            if (l.Leaving || (!(l.Trust.Ready || _subdued(l))))
+            // Alterada tampoco con H: si no, caerse la regalaba.
+            if (l.Leaving || (!(l.Trust.Willing || _subdued(l))))
             {
                 continue;
             }
@@ -2723,9 +2824,9 @@ public partial class CreatureController
             return;
         }
         // La criatura se acerca y baja la cabeza hacia la mano.
-        var o72_ = best.Body;
-        o72_.LookTarget = me;
-        o72_.Gesture = BodyGesture.Eat;
+        var o75_ = best.Body;
+        o75_.LookTarget = me;
+        o75_.Gesture = BodyGesture.Eat;
         best.Brain.State = BrainStateOfCreatureBrain.Calm;
         // La que se monta se gana aguantándola encima (`doma_ganada.md` §2).
         if (WildRide._wants(best))
@@ -2748,6 +2849,7 @@ public partial class CreatureController
         bool absorbed = _subdued(best) && (!best.Trust.Ready);
         Party.Add(new Companion(genome: best.Genome, name: s.Name, bond: absorbed ? BondRules.Absorbed : System.Math.Max(BondRules.Start, best.Trust.Value)));
         _tamed.Add(best.Key);
+        this._tellTame(best, TameMode.Mine);
         // Se la absorbe con magia hacia tu pecho (§7.1.1).
         _magicOf(best, absorb: true);
         best.Leaving = true;
@@ -2806,7 +2908,7 @@ public partial class CreatureController
 
     public void _refreshNests(Vector3 me)
     {
-        var atlas = (Game.Config is { } t73_ ? t73_.Atlas : default(WorldAtlas));
+        var atlas = (Game.Config is { } t76_ ? t76_.Atlas : default(WorldAtlas));
         var world = _world;
         long? seed = _seed;
         if ((atlas is null) || (world is null) || (seed is null))
@@ -2815,35 +2917,35 @@ public partial class CreatureController
             return;
         }
         var sites = atlas.SitesNear(me, EggNests.Reach + 200L, kinds: _nestKinds);
-        var found = EggNests.Near(planetSeed: seed.Value, sites: D.Build(new DartList<(Vector3 Direction, long Index, double Radius)>(), l74_ =>
+        var found = EggNests.Near(planetSeed: seed.Value, sites: D.Build(new DartList<(Vector3 Direction, long Index, double Radius)>(), l77_ =>
         {
             foreach (var s in sites)
             {
-                l74_.Add((Direction: s.Direction.Normalized(), Index: s.Id, Radius: s.Radius));
+                l77_.Add((Direction: s.Direction.Normalized(), Index: s.Id, Radius: s.Radius));
             }
         }), me: me, planetRadius: atlas.Radius, cycle: Eggs.Cycle, habitatAt: world.HabitatAt, cultureAt: world.CultureAt, taken: Eggs.Taken);
-        _nests = D.Build(new DartList<EggNest>(), l75_ =>
+        _nests = D.Build(new DartList<EggNest>(), l78_ =>
         {
             foreach (var n in found)
             {
                 if (_groundFor(n, atlas.Radius) is not null)
                 {
-                    l75_.Add(n);
+                    l78_.Add(n);
                 }
             }
         });
-        var keep = D.Build(new DartSet<long>(), l76_ =>
+        var keep = D.Build(new DartSet<long>(), l79_ =>
         {
             foreach (var n in _nests)
             {
-                l76_.Add(n.Id);
+                l79_.Add(n.Id);
             }
         });
         _nestGround.RemoveWhere((long id, (Vector3, Vector3) _1) => !keep.Contains(id));
         // Ver un huevo en su nido (`codice_v2.md` §1, tarea 5).
         foreach (var n in _nests)
         {
-            var at = (_nestGround.Get(n.Id) is { } t77_ ? t77_.Item1 : default(Vector3)) ?? (n.Direction * atlas.Radius);
+            var at = (_nestGround.Get(n.Id) is { } t80_ ? t80_.Item1 : default(Vector3)) ?? (n.Direction * atlas.Radius);
             if (at.DistanceTo(me) < 20L)
             {
                 ResearchTask(n.Egg.Def.Number, CodexTask.Egg);
@@ -2911,15 +3013,15 @@ public partial class CreatureController
             double h = _eggHeight(sp);
             yield return new InteractOffer(key: ("nido-huevo", n.Id), point: g.Value.Item1 + (g.Value.Item2 * (h * 0.6)), radius: h * 1.2, reach: 0.8, label: "E  Tomar el huevo", name: $"Huevo de {sp.Name}", act: () => _takeEgg(n));
         }
-        var fires = (Campfires is { } t78_ ? t78_() : default(IEnumerable<(long, Vector3)>));
+        var fires = (Campfires is { } t81_ ? t81_() : default(IEnumerable<(long, Vector3)>));
         if ((fires is null) || (Eggs.Carried.IsEmpty && Eggs.Incubating.IsEmpty))
         {
             yield break;
         }
-        foreach (var it79_ in fires)
+        foreach (var it82_ in fires)
         {
-            long id = it79_.Item1;
-            var at = it79_.Item2;
+            long id = it82_.Item1;
+            var at = it82_.Item2;
             if (at.DistanceTo(me) > CampfireReach)
             {
                 continue;
@@ -2954,13 +3056,13 @@ public partial class CreatureController
             _say($"Ya llevas {EggState.MaxCarried} huevos", detail: "Incúbalos en un nido incubador o junto a una fogata");
             return true;
         }
-        _nests = D.Build(new DartList<EggNest>(), l80_ =>
+        _nests = D.Build(new DartList<EggNest>(), l83_ =>
         {
             foreach (var o in _nests)
             {
                 if (o.Id != n.Id)
                 {
-                    l80_.Add(o);
+                    l83_.Add(o);
                 }
             }
         });
@@ -3019,10 +3121,10 @@ public partial class CreatureController
         if ((at is not null) && at.DistanceTo(me) < 60L && i >= 0 && (_companion is null) && (!_riding) && (_world is not null))
         {
             Party.OutIndex = i;
-            var o81_ = _makeLive("compañera", c.Genome, at, reduced: false);
-            o81_.Brain.State = BrainStateOfCreatureBrain.Follow;
-            o81_.Hop = HopTime;
-            _companion = o81_;
+            var o84_ = _makeLive("compañera", c.Genome, at, reduced: false);
+            o84_.Brain.State = BrainStateOfCreatureBrain.Follow;
+            o84_.Hop = HopTime;
+            _companion = o84_;
         }
         _saveNow();
         _say($"¡Nació una cría de {c.Species.Name}!", detail: (milestone is not null) ? $"¡{milestone.Value} especies vinculadas en el Códice!" : c.Genome.Rare ? "¡Es de la variante rara!" : "Ya está en tu grupo · crece contigo");
@@ -3114,9 +3216,9 @@ public partial class CreatureController
             {
                 var pos = live.Body.Center.Clone();
                 _retireCompanion();
-                var o82_ = _makeLive("compañera", c.Genome, pos, reduced: false);
-                o82_.Brain.State = BrainStateOfCreatureBrain.Follow;
-                _companion = o82_;
+                var o85_ = _makeLive("compañera", c.Genome, pos, reduced: false);
+                o85_.Brain.State = BrainStateOfCreatureBrain.Follow;
+                _companion = o85_;
             }
         }
         if (changed)
@@ -3224,15 +3326,15 @@ public partial class CreatureController
         // Cerca de lo sólido no salta (el salto no choca: caía dentro).
         switch (l.Unstuck.Step(dt, d, moving: (!swims) && speed > 0.05 && (!stopped)))
         {
-            case var c83_ when c83_ == UnstuckAction.Hop && (!b.SolidNear):
+            case var c86_ when c86_ == UnstuckAction.Hop && (!b.SolidNear):
                 l.Hop = HopTime;
                 break;
-            case var c84_ when (c84_ == UnstuckAction.Hop || c84_ == UnstuckAction.Reappear):
+            case var c87_ when (c87_ == UnstuckAction.Hop || c87_ == UnstuckAction.Reappear):
                 b.Teleport(_freeNear(l, me));
                 l.Route.Reset();
                 l.Fade = 0.0;
                 return;
-            case var c85_ when (c85_ == UnstuckAction.Detour || c85_ == UnstuckAction.None):
+            case var c88_ when (c88_ == UnstuckAction.Detour || c88_ == UnstuckAction.None):
                 break;
             default: throw new DartStateError("switch");
         }
@@ -3359,9 +3461,9 @@ public partial class CreatureController
     public void _carry(CreatureControllerLive l)
     {
         var b = l.Body;
-        var o86_ = Game;
-        o86_.CreatureTouchdowns = (b.Planner is { } t87_ ? ((long?)t87_.Touchdowns) : default(long?)) ?? 0;
-        o86_.CreatureSize = l.Genome.Size;
+        var o89_ = Game;
+        o89_.CreatureTouchdowns = (b.Planner is { } t90_ ? ((long?)t90_.Touchdowns) : default(long?)) ?? 0;
+        o89_.CreatureSize = l.Genome.Size;
         var a = Game.LocalState.Rider;
         var up = a.Position.Normalized();
         double seat = MountTuning.SaddleHeight(l.Genome);
@@ -3425,7 +3527,7 @@ public partial class CreatureController
         }
         // Pegando montada (`combate.md` §9.1): el cuerpo se adelanta y la
         // cabeza baja al golpe; el jinete va con el lomo.
-        (double Bob, double Dip, double Pitch, double Surge)? hit = (_strike is { } t88_ ? t88_.Pose(l.Genome.Size) : default((double Bob, double Dip, double Pitch, double Surge)?));
+        (double Bob, double Dip, double Pitch, double Surge)? hit = (_strike is { } t91_ ? t91_.Pose(l.Genome.Size) : default((double Bob, double Dip, double Pitch, double Surge)?));
         if (hit is not null)
         {
             err.AddScaled(fwd, hit.Value.Surge);
@@ -3526,7 +3628,7 @@ public partial class CreatureController
         Game.CreatureSeatBank = System.Math.Asin(D.Clamp((double)_seatUp.Dot(right), -1.0, 1.0));
         Game.CreatureSeatBank += WildRide._lean;
         // El golpe montado se siente en la silla (§9.1).
-        if ((_strike is { } t91_ ? t91_.Pose(l.Genome.Size) : default((double Bob, double Dip, double Pitch, double Surge)?)) is var s89_ && s89_ is { } t90_ && t90_ is var hit)
+        if ((_strike is { } t94_ ? t94_.Pose(l.Genome.Size) : default((double Bob, double Dip, double Pitch, double Surge)?)) is var s92_ && s92_ is { } t93_ && t93_ is var hit)
         {
             Game.CreatureSeatPitch -= hit.Pitch;
             Game.CreatureBob = hit.Bob;
@@ -3534,9 +3636,9 @@ public partial class CreatureController
         Game.CreatureGirth = b.SaddleGirth;
         Game.CreatureSection = b.RideSection;
         // Lo alto de la cabeza: en 1.ª la vista pasa por encima (§7.3.3).
-        var o92_ = (Game.CreatureHeadTop ??= new Vector3(default(Vector3.CtorZero)));
-        o92_.SetFrom(b.HeadPosition);
-        o92_.AddScaled(up, b.HeadRadius);
+        var o95_ = (Game.CreatureHeadTop ??= new Vector3(default(Vector3.CtorZero)));
+        o95_.SetFrom(b.HeadPosition);
+        o95_.AddScaled(up, b.HeadRadius);
     }
 
     /// <summary>El medio ancho de [l] para el camino (§7.2.3), caderas incluidas.</summary>
@@ -3616,23 +3718,15 @@ public partial class CreatureController
     public DartList<(Vector3 At, double Far, string Name)> _tags()
     {
         var me = Game.LocalState.Rider.Position;
-        var @out = D.Build(new DartList<(Vector3 At, double Far, string Name)>(), l93_ =>
+        var @out = D.Build(new DartList<(Vector3 At, double Far, string Name)>(), l96_ =>
         {
-            if ((ExtraTags is { } t94_ ? t94_() : default(DartList<(Vector3 At, double Far, string Name)>)) is { } s95_) l93_.AddAll(s95_);
+            if ((ExtraTags is { } t97_ ? t97_() : default(DartList<(Vector3 At, double Far, string Name)>)) is { } s98_) l96_.AddAll(s98_);
         });
         _hearts.Clear();
         // «E Montar» ya no flota sobre la compañera: va en el aviso del
         // objetivo único, bajo la mira (`recursos.md` §5.1).
-        if (WildRide._birdHearts() is var s96_ && s96_ is { } t97_ && t97_ is var h)
-        {
-            _hearts.Add(h);
-        }
-        var held = WildRide._pal;
-        foreach (var l in D.Build(new DartList<CreatureControllerLive>(), l98_ =>
-        {
-            l98_.AddAll(_live.Values);
-            if (held is { } t99_) l98_.Add(t99_);
-        }))
+        // La que aguantas encima tiene sus propias barras (`WildCueView`).
+        foreach (var l in _live.Values)
         {
             if (l.Leaving || l.Fade < 0.5)
             {
@@ -3658,8 +3752,8 @@ public partial class CreatureController
             double far = D.Clamp((double)(d / TrustRules.ShowRadius), 0.0, 1.0);
             // Corazones dibujados y grandes (§17.10.2), con lo que puedes hacer
             // en grande encima; rendida, «absorber» (§17.3).
-            string label = D.Identical(l, held) ? (string)(null) : (string)((subdued && (!l.Trust.Ready)) ? "✦ Mantén H: absorber" : (l.Trust.Ready ? (WildRide._wants(l) ? "E: súbete y aguanta" : "Mantén H") : (near ? (string)(_tameHint(l)) : (string)(null))));
-            _hearts.Add((At: top, Far: far, Hearts: l.Trust.Hearts, Hint: label, Loved: (_clock < l.LovedUntil) ? (l.LovedUntil - _clock) / 1.8 : 0.0, Progress: l.Trust.HeartProgress, Pulse: l.Pulse.T(_clock), Ride: D.Identical(l, held) ? (string)(null) : (string)(global::Worldloom.Features.Creatures.Domain.Codex.RideLabel(l.Genome.Species)), Which: l.Pulse.Which));
+            string label = (subdued && (!l.Trust.Ready)) ? "✦ Mantén H: absorber" : (l.Trust.Ready ? (l.Trust.Upset > 0L && l.Genome.Rideable) ? $"Alterada: espera {D.Ceil(l.Trust.Upset)} s o dale de comer" : (WildRide._wants(l) ? "E: súbete y aguanta" : "Mantén H") : (near ? (string)(_tameHint(l)) : (string)(null)));
+            _hearts.Add((At: top, Far: far, Hearts: l.Trust.Hearts, Hint: label, Loved: (_clock < l.LovedUntil) ? (l.LovedUntil - _clock) / 1.8 : 0.0, Progress: l.Trust.HeartProgress, Pulse: l.Pulse.T(_clock), Ride: global::Worldloom.Features.Creatures.Domain.Codex.RideLabel(l.Genome.Species), Which: l.Pulse.Which));
         }
         return @out;
     }

@@ -108,39 +108,91 @@ public sealed class Pase
 }
 
 /// <summary>
+/// Lo que los efectos necesitan de un cuadro, copiado: Godot dibuja en su
+/// hilo mientras el juego ya mueve el cuadro que sigue.
+/// </summary>
+sealed class Toma
+{
+    public float Near, Far, TanX, TanY;
+    public float[] Camera, Clouds, Shafts, ShaftBlur, ShaftMix, Final;
+    public double CloudScale, Contact;
+    public bool HasShafts, Fxaa;
+    public BloomNumbers Bloom;
+}
+
+/// <summary>Los números del brillo.</summary>
+readonly record struct BloomNumbers(bool On, double Threshold, double Scatter, float[] Flare);
+
+/// <summary>
 /// Lo que se hace con la imagen ya dibujada: nubes, rayos de sol, brillo y
 /// color final. Todo en la placa.
 /// </summary>
 public partial class Efectos : CompositorEffect
 {
     internal Vista Eye;
-    Motor.Scene _scene;
-    CloudPass _clouds;
-    SunShaftPass _shafts;
+    readonly System.Collections.Concurrent.ConcurrentQueue<Toma> _next = new();
+    /// <summary>Lo del cuadro que se está dibujando (solo en el hilo que dibuja).</summary>
+    internal Toma Now { get; private set; }
+    /// <summary>Cuánto tardó la placa en el último cuadro, y Godot en armarlo (ms).</summary>
+    public double GpuMs { get; private set; }
+    public double ArmMs { get; private set; }
+    readonly Rid _viewport;
+    readonly Callable _turn;
     readonly Dictionary<string, Pase> _passes = [];
     RD _rd;
     RenderSceneBuffersRD _buffers;
 
     static readonly string Stage = System.Environment.GetEnvironmentVariable("WL_PASO");
 
-    public Efectos()
+    public Efectos(Rid viewport)
     {
+        _viewport = viewport;
+        _turn = Callable.From(Turn);
         EffectCallbackType = EffectCallbackTypeEnum.PostTransparent;
         AccessResolvedColor = AccessResolvedDepth = true;
+    }
+
+    // Corre en el hilo que dibuja, en orden con lo demás que se le pide a Godot.
+    // Preguntarle el tiempo de la placa desde el juego lo haría esperar.
+    void Turn()
+    {
+        if (_next.TryDequeue(out var t)) Now = t;
+        GpuMs = RenderingServer.ViewportGetMeasuredRenderTimeGpu(_viewport);
+        ArmMs = RenderingServer.ViewportGetMeasuredRenderTimeCpu(_viewport) + RenderingServer.GetFrameSetupTimeCpu();
     }
 
     /// <summary>Los datos de este cuadro.</summary>
     public void Take(Motor.Scene s)
     {
-        _scene = s;
-        _clouds = null;
-        _shafts = null;
+        Vector3 r = Eye.Right, u = Eye.Up, f = Eye.Look, e = Eye.Position;
+        var post = s.PostProcess;
+        var g = post.ColorGrading;
+        var v = post.Vignette;
+        var b = post.Bloom;
+        var smooth = s.AntiAliasingMode == AntiAliasingMode.Fxaa;
+        var t = new Toma
+        {
+            Near = Eye.Near, Far = Eye.Far, TanX = Eye.TanX, TanY = Eye.TanY, Contact = s.AmbientOcclusionIntensity, Fxaa = smooth,
+            Camera = [Eye.TanX, Eye.TanY, Eye.Near, Eye.Far, r.X, r.Y, r.Z, 0, u.X, u.Y, u.Z, 0, f.X, f.Y, f.Z, 0, e.X, e.Y, e.Z, 1],
+            Bloom = new(b.Enabled, b.Threshold, b.Scatter, b.LensFlare is not { Enabled: true } l ? null :
+                [(float)l.Intensity * 4, l.GhostCount, (float)l.GhostSpacing, (float)l.ChromaticAberration, (float)l.HaloRadius, (float)l.HaloIntensity]),
+            Final = [
+                (float)s.Exposure, g.Enabled ? (float)g.Brightness : 1, g.Enabled ? (float)g.Contrast : 1, g.Enabled ? (float)g.Saturation : 1,
+                v.Enabled ? (float)v.Intensity : 0, (float)v.Radius, (float)v.Smoothness, smooth ? 1 : 0,
+                b.Enabled ? (float)b.Intensity : 0, 0, 0, 0,
+                .. g.Enabled
+                    ? (float[])[1 + (float)g.Temperature * 0.2f, 1 + (float)g.Tint * 0.2f, 1 - (float)g.Temperature * 0.2f, 0, .. Four(g.Lift), .. Four(g.Gamma), .. Four(g.Gain)]
+                    : [1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 0, 1, 1, 1, 0]],
+        };
         foreach (var p in s.Passes)
         {
             if (!p.Enabled) continue;
-            if (p is CloudPass c) _clouds = c;
-            if (p is SunShaftPass { Draws: true } h) _shafts = h;
+            if (p is CloudPass c) (t.Clouds, t.CloudScale) = ((float[])c.Info.Clone(), c.ResolutionScale);
+            if (p is SunShaftPass { Draws: true } h)
+                (t.Shafts, t.ShaftBlur, t.ShaftMix, t.HasShafts) = ((float[])h.Info.Clone(), (float[])h.BlurInfo.Clone(), (float[])h.Composite.Clone(), h.HasShafts);
         }
+        _next.Enqueue(t);
+        RenderingServer.CallOnRenderThread(_turn);
     }
 
     Pase Pass(string name)
@@ -164,7 +216,7 @@ public partial class Efectos : CompositorEffect
 
     public override void _RenderCallback(int effectCallbackType, RenderData data)
     {
-        if (_scene == null || data.GetRenderSceneBuffers() is not RenderSceneBuffersRD b) return;
+        if (Now is not { } t || data.GetRenderSceneBuffers() is not RenderSceneBuffersRD b) return;
         _rd ??= RenderingServer.GetRenderingDevice();
         _buffers = b;
         var size = b.GetInternalSize();
@@ -173,54 +225,44 @@ public partial class Efectos : CompositorEffect
         // El segundo dato, siempre: sin él, con suavizado de bordes Godot da
         // la imagen de las cuatro muestras y no se puede leer ni escribir.
         Rid screen = b.GetColorLayer(0, false), color = Image("a", size), spare = Image("b", size), depth = Image("profundidad", size, RD.DataFormat.R32Sfloat);
-        Pass("profundidad").Draw(depth, [b.GetDepthLayer(0, false)], [Eye.Near, Eye.Far, 0, 0]);
-        Vector3 r = Eye.Right, u = Eye.Up, f = Eye.Look, e = Eye.Position;
-        float[] camera = [Eye.TanX, Eye.TanY, Eye.Near, Eye.Far, r.X, r.Y, r.Z, 0, u.X, u.Y, u.Z, 0, f.X, f.Y, f.Z, 0, e.X, e.Y, e.Z, 1];
+        Pass("profundidad").Draw(depth, [b.GetDepthLayer(0, false)], [t.Near, t.Far, 0, 0]);
+        var camera = t.Camera;
 
-        if (_clouds != null)
+        if (t.Clouds != null)
         {
-            var half = Part(size, _clouds.ResolutionScale);
+            var half = Part(size, t.CloudScale);
             var cloud = Image("nubes", half);
-            Pass("clouds_raymarch").Draw(cloud, [depth], camera, _clouds.Info);
+            Pass("clouds_raymarch").Draw(cloud, [depth], camera, t.Clouds);
             if (Stage == "nubes") { Pass("copia").Draw(screen, [cloud]); return; }
             if (Stage == "fondo") { Pass("copia").Draw(screen, [depth]); return; }
             Pass("clouds_composite").Draw(color, [screen, depth, cloud], [half.X, half.Y, 1f / half.X, 1f / half.Y]);
         }
         else Pass("copia").Draw(color, [screen]);
-        if (_shafts != null)
+        if (t.Shafts != null)
         {
             var quarter = Part(size, SunShaftPass.ResolutionScale);
             Rid mask = Image("rayos", quarter), blur = Image("rayos2", quarter);
-            if (_shafts.HasShafts)
+            if (t.HasShafts)
             {
-                Pass("sun_shafts_mask").Draw(mask, [depth], camera, _shafts.Info);
-                Pass("sun_shafts_blur").Draw(blur, [mask], camera, _shafts.BlurInfo);
+                Pass("sun_shafts_mask").Draw(mask, [depth], camera, t.Shafts);
+                Pass("sun_shafts_blur").Draw(blur, [mask], camera, t.ShaftBlur);
             }
-            Pass("sun_shafts_composite").Draw(spare, [color, depth, blur], _shafts.Composite);
+            Pass("sun_shafts_composite").Draw(spare, [color, depth, blur], t.ShaftMix);
             (color, spare) = (spare, color);
         }
         // `WL_PASO`: ver la imagen tal como está antes de un paso (para buscar fallas).
         if (Stage == "crudo") return;
         if (Stage == "lineal") { Pass("copia").Draw(screen, [color]); return; }
-        var post = _scene.PostProcess;
-        var glow = post.Bloom.Enabled ? Bloom(color, size, post.Bloom) : color;
-        var g = post.ColorGrading;
-        var v = post.Vignette;
-        var smooth = _scene.AntiAliasingMode == AntiAliasingMode.Fxaa;
-        Pass("final").Draw(smooth ? spare : screen, [color, glow], [
-            (float)_scene.Exposure, g.Enabled ? (float)g.Brightness : 1, g.Enabled ? (float)g.Contrast : 1, g.Enabled ? (float)g.Saturation : 1,
-            v.Enabled ? (float)v.Intensity : 0, (float)v.Radius, (float)v.Smoothness, smooth ? 1 : 0,
-            post.Bloom.Enabled ? (float)post.Bloom.Intensity : 0, 0, 0, 0,
-            .. g.Enabled
-                ? (float[])[1 + (float)g.Temperature * 0.2f, 1 + (float)g.Tint * 0.2f, 1 - (float)g.Temperature * 0.2f, 0, .. Four(g.Lift), .. Four(g.Gamma), .. Four(g.Gain)]
-                : [1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 0, 1, 1, 1, 0]]);
+        var glow = t.Bloom.On ? Bloom(color, size, t.Bloom) : color;
+        var smooth = t.Fxaa;
+        Pass("final").Draw(smooth ? spare : screen, [color, glow], t.Final);
         if (smooth) Pass("bordes").Draw(screen, [spare], [1f / size.X, 1f / size.Y, 0, 0]);
     }
 
     static float[] Four(global::Worldloom.Engine.VectorMath.Vector3 v) => [(float)v.X, (float)v.Y, (float)v.Z, 0];
 
     /// <summary>Lo que brilla se desparrama: seis tamaños cada vez más chicos y de vuelta.</summary>
-    Rid Bloom(Rid color, Vector2I size, BloomSettings s)
+    Rid Bloom(Rid color, Vector2I size, BloomNumbers s)
     {
         const int levels = 6;
         var k = System.Math.Min(0.5, 256.0 / System.Math.Max(size.X, size.Y));
@@ -257,10 +299,9 @@ public partial class Efectos : CompositorEffect
             up[i] = Image("brilloSube" + i, sizes[i]);
             Pass("bloom_upsample").Draw(up[i], [up[i + 1], down[i]], [1f / sizes[i + 1].X, 1f / sizes[i + 1].Y, (float)(coarser * whole), (float)whole]);
         }
-        if (s.LensFlare is not { Enabled: true } l) return up[0];
+        if (s.Flare is not { } l) return up[0];
         var flare = Image("destello", sizes[0]);
-        Pass("lens_flare").Draw(flare, [up[2], up[0]], [(float)l.Intensity * (levels - 2), l.GhostCount, (float)l.GhostSpacing, (float)l.ChromaticAberration,
-            (float)l.HaloRadius, (float)l.HaloIntensity, sizes[0].X / (float)sizes[0].Y, 0]);
+        Pass("lens_flare").Draw(flare, [up[2], up[0]], [.. l, sizes[0].X / (float)sizes[0].Y, 0]);
         return flare;
     }
 }

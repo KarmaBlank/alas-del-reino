@@ -7,7 +7,7 @@ namespace Worldloom.Features.World.Data;
 /// Adaptador: responde a las preguntas del vuelo usando el terreno del
 /// planeta y sus corrientes de aire.
 /// </summary>
-public partial class PlanetFlightWorld : FlightWorld
+public partial class PlanetFlightWorld : FlightWorld, DugWalls
 {
     // La altura natural de los últimos puntos preguntados, cada uno en su
     // casilla numerada (`rendimiento.md` §10.8): el mismo punto se pregunta
@@ -68,6 +68,11 @@ public partial class PlanetFlightWorld : FlightWorld
     /// </summary>
     public System.Func<Vector3, double, Vector3> VoxelPush;
     /// <summary>
+    /// La pared picada que se puede trepar ([DugWalls]). Lo pone el
+    /// controlador del picado.
+    /// </summary>
+    public System.Func<Vector3, double, Vector3> VoxelClimb;
+    /// <summary>
     /// Agua de celdas (`water.md` §12.5): el radio de su superficie en esa
     /// dirección si es honda para nadar, o null. Lo pone el controlador del
     /// agua líquida.
@@ -102,6 +107,11 @@ public partial class PlanetFlightWorld : FlightWorld
         this.Sampler = sampler;
         this.Waves = waves ?? SeaWaves.Calm();
         this.Thermals = ThermalField.Generate(seed: sampler.Config.Seed, elevationAt: (Vector3 d) => sampler.Elevation(d.X, d.Y, d.Z), surfaceRadius: (Vector3 d) => sampler.SurfaceRadius(d.X, d.Y, d.Z));
+    }
+
+    public Vector3 DugWall(Vector3 position, double radius)
+    {
+        return (VoxelClimb is { } t2_ ? t2_(position, radius) : default(Vector3));
     }
 
     /// <summary>Si [p] queda dentro de alguno de [cameraSolids].</summary>
@@ -145,14 +155,14 @@ public partial class PlanetFlightWorld : FlightWorld
     public double WaterRadius(Vector3 d, double t)
     {
         double g = _natural(d, t: t);
-        double? w = (LiquidSurface is { } t2_ ? t2_(d) : default(double?));
+        double? w = (LiquidSurface is { } t3_ ? t3_(d) : default(double?));
         return ((w is not null) && w.Value > g) ? w.Value : g;
     }
 
     /// <summary>Lo más alto de [deck] y [floors] en [d], o null.</summary>
     public double? _raised(Vector3 d)
     {
-        double? top = (Deck is { } t3_ ? t3_(d) : default(double?));
+        double? top = (Deck is { } t4_ ? t4_(d) : default(double?));
         foreach (var f in Floors.Values)
         {
             double? h = f(d);
@@ -179,7 +189,7 @@ public partial class PlanetFlightWorld : FlightWorld
         double? top = _raised(d);
         if (top is not null)
         {
-            if ((DryDeck is { } t4_ ? t4_(d) : default(bool?)) ?? false)
+            if ((DryDeck is { } t5_ ? t5_(d) : default(bool?)) ?? false)
             {
                 return top.Value;
             }
@@ -191,7 +201,7 @@ public partial class PlanetFlightWorld : FlightWorld
     public double _ground(Vector3 d)
     {
         double g = _natural(d);
-        double? w = (LiquidSurface is { } t5_ ? t5_(d) : default(double?));
+        double? w = (LiquidSurface is { } t6_ ? t6_(d) : default(double?));
         return ((w is not null) && w.Value > g) ? w.Value : g;
     }
 
@@ -216,7 +226,7 @@ public partial class PlanetFlightWorld : FlightWorld
 
     public double _natural(Vector3 d, double? t = default)
     {
-        double? v = (VoxelGround is { } t6_ ? t6_(d) : default(double?));
+        double? v = (VoxelGround is { } t7_ ? t7_(d) : default(double?));
         double e = _elevation(d);
         double r = Sampler.Config.Radius;
         // El fondo: lo picado o puesto, o el terreno natural.
@@ -228,7 +238,7 @@ public partial class PlanetFlightWorld : FlightWorld
         double? lake = Sampler.LakeLevel(d.X, d.Y, d.Z);
         if ((lake is not null) && floor < r + lake.Value)
         {
-            return ((UnderBed is { } t7_ ? t7_(d) : default(bool?)) ?? false) ? floor : r + lake.Value;
+            return ((UnderBed is { } t8_ ? t8_(d) : default(bool?)) ?? false) ? floor : r + lake.Value;
         }
         if (e > 0L || floor > r)
         {
@@ -250,7 +260,7 @@ public partial class PlanetFlightWorld : FlightWorld
 
     public double FloorRadius(Vector3 d)
     {
-        return (VoxelGround is { } t8_ ? t8_(d) : default(double?)) ?? (Sampler.Config.Radius + _elevation(d) * Sampler.Config.MaxElevation);
+        return (VoxelGround is { } t9_ ? t9_(d) : default(double?)) ?? (Sampler.Config.Radius + _elevation(d) * Sampler.Config.MaxElevation);
     }
 
     /// <summary>
@@ -259,28 +269,28 @@ public partial class PlanetFlightWorld : FlightWorld
     /// </summary>
     public double FloorRadiusFor(Vector3 d, double feet)
     {
-        return (VoxelGroundFor is { } t9_ ? t9_(d, feet) : default(double?)) ?? (Sampler.Config.Radius + _elevation(d) * Sampler.Config.MaxElevation);
+        return (VoxelGroundFor is { } t10_ ? t10_(d, feet) : default(double?)) ?? (Sampler.Config.Radius + _elevation(d) * Sampler.Config.MaxElevation);
     }
 
     public bool IsWater(Vector3 d)
     {
-        if (_raised(d) is var s10_ && s10_ is { } t11_ && t11_ is var top && (top > _ground(d) || ((DryDeck is { } t12_ ? t12_(d) : default(bool?)) ?? false)))
+        if (_raised(d) is var s11_ && s11_ is { } t12_ && t12_ is var top && (top > _ground(d) || ((DryDeck is { } t13_ ? t13_(d) : default(bool?)) ?? false)))
         {
             return false;
         }
-        if ((LiquidSurface is { } t13_ ? t13_(d) : default(double?)) is not null)
+        if ((LiquidSurface is { } t14_ ? t14_(d) : default(double?)) is not null)
         {
             return true;
         }
         double e = _elevation(d);
         double r = Sampler.Config.Radius;
-        double? v = (VoxelGround is { } t14_ ? t14_(d) : default(double?));
+        double? v = (VoxelGround is { } t15_ ? t15_(d) : default(double?));
         double floor = v ?? (r + e * Sampler.Config.MaxElevation);
         // Lo mismo que [_natural]: agua donde su nivel queda sobre el fondo.
         double? lake = Sampler.LakeLevel(d.X, d.Y, d.Z);
         if ((lake is not null) && floor < r + lake.Value)
         {
-            return !((UnderBed is { } t15_ ? t15_(d) : default(bool?)) ?? false);
+            return !((UnderBed is { } t16_ ? t16_(d) : default(bool?)) ?? false);
         }
         return e <= 0L && floor <= r;
     }
@@ -295,8 +305,8 @@ public partial class PlanetFlightWorld : FlightWorld
         var total = Obstacles.Push(position, radius);
         foreach (var extra in DartList<Vector3>.Of(new Vector3[]
         {
-            (VoxelPush is { } t16_ ? t16_(position, radius) : default(Vector3)),
-            (MovablePush is { } t17_ ? t17_(position, radius) : default(Vector3)),
+            (VoxelPush is { } t17_ ? t17_(position, radius) : default(Vector3)),
+            (MovablePush is { } t18_ ? t18_(position, radius) : default(Vector3)),
         }))
         {
             if (extra is null)

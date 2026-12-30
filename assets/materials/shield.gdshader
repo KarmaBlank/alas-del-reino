@@ -120,7 +120,6 @@ void fragment() {
   pix.shield_local = v_shield_local;
   MaterialInputs material = InitMaterialInputs(pix.world_normal);
   Surface(pix, material);
-  if (pix.dead) discard;
   float a = material.base_color.a;
   vec4 color = ApplyFog(vec4(material.base_color.rgb * a, a), v_position, pix.camera_position.xyz);
   ALBEDO = color.rgb;

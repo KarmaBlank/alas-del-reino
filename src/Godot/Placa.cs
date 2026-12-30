@@ -38,6 +38,7 @@ public sealed class Malla : EnPlaca
 {
     int _version = -1;
     long _bytes;
+    public int Triangles { get; private set; }
 
     public static Malla Of(Geometry g)
     {
@@ -103,6 +104,8 @@ public sealed class Malla : EnPlaca
         }
         RS.MeshAddSurfaceFromArrays(Rid, RS.PrimitiveType.Triangles, a, null, null, (RS.ArrayFormat)flags);
         if (g.LocalBounds is { } b) RS.MeshSetCustomAabb(Rid, Mates.Box(b));
+        Triangles = (g.Indices?.Length ?? n) / 3;
+        if (g is Core.Gpu.PooledGeometry whole) whole.DropData();
         var bytes = n * 60L;
         if (_bytes == 0) System.GC.AddMemoryPressure(bytes);
         _bytes = bytes;

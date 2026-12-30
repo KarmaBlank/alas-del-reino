@@ -2,6 +2,7 @@
 # Abre el juego para probar: monitor 2, sin robar el foco, sin sonido y con un
 # guardado aparte (`.prueba/`). Fotos: WL_FOTOS="20=C:/a.png;30=C:/b.png".
 # `WL_EXE=dist/juego/alas_del_reino.exe` prueba el juego exportado.
+# `WL_GODOT=--gpu-profile` pasa opciones a Godot (esa cuenta en qué se va la placa).
 #   tools/jugar.sh <segundos máximos> [argumentos del juego…]
 cd "$(dirname "$0")/.."; . tools/env.sh
 # `tools/local.sh` (sin subir) puede poner el candado que comparten varias sesiones.
@@ -24,6 +25,6 @@ if [ -n "$WL_EXE" ]; then
   timeout "$T" nice -n 5 "$WL_EXE" --log-file "$LOG" --position -1700,120 --resolution ${WL_TAM:-1280x720} -- --prueba "$@" 2>&1
   cat .prueba/registro.txt
 else
-  timeout "$T" nice -n 5 "$GD" --path . --position -1700,120 --resolution ${WL_TAM:-1280x720} -- --prueba "$@" 2>&1
+  timeout "$T" nice -n 5 "$GD" $WL_GODOT --path . --position -1700,120 --resolution ${WL_TAM:-1280x720} -- --prueba "$@" 2>&1
 fi
 rm -f "$AT/override.cfg"

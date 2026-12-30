@@ -16,7 +16,7 @@
 //
 // Sale de `grass_tiles.fmat` con `tools/fmat2gd.py`.
 shader_type spatial;
-render_mode cull_back, world_vertex_coords, fog_disabled, ambient_light_disabled, specular_disabled;
+render_mode cull_disabled, world_vertex_coords, fog_disabled, ambient_light_disabled, specular_disabled;
 
 #include "motor.gdshaderinc"
 #include "motor_luz.gdshaderinc"
@@ -323,6 +323,17 @@ void Vertex(inout Vtx vx, inout VertexInputs vertex) {
     if (u_bare_count > 14.5) keep = min(keep, BareKeep(ground, u_bare14));
     if (u_bare_count > 15.5) keep = min(keep, BareKeep(ground, u_bare15));
     scale *= keep;
+  }
+  // Lo que no se ve (lejos, sin densidad, picado) queda en su raíz, sin área:
+  // sin calcularle el viento ni el color.
+  if (scale <= 0.0) {
+    vx.sway = 0.0;
+    vx.tip_v = 0.0;
+    vx.blade_normal = up;
+    vx.grass_color = vec3(0.0);
+    vertex.world_position = ground;
+    vertex.world_normal = up;
+    return;
   }
 
   // Dos tangentes del suelo y el viento "peinando" el prado.
@@ -883,12 +894,15 @@ vec4 Composite(inout Pix pix, MaterialInputs material, LightingResult r) {
   return vec4(color * r.alpha, r.alpha);
 }
 
+// Cada hoja va una sola vez y se ve igual por los dos lados: con la normal del
+// lado que antes quedaba a la vista (`GrassRingComponent.OneSided`).
+#define LADO (false == (determinant(mat3(MODEL_MATRIX)) < 0.0))
 void fragment() {
   Pix pix;
   pix.world_position = v_position;
-  pix.front_facing = (FRONT_FACING == (determinant(mat3(MODEL_MATRIX)) < 0.0));
+  pix.front_facing = LADO;
   pix.dead = false;
-  pix.world_normal = normalize(v_normal) * ((FRONT_FACING == (determinant(mat3(MODEL_MATRIX)) < 0.0)) ? 1.0 : -1.0);
+  pix.world_normal = normalize(v_normal) * (LADO ? 1.0 : -1.0);
   pix.frag_coord = FRAGCOORD;
   pix.camera_position = vec4(CAMERA_POSITION_WORLD, 1.0);
   pix.view_vector = pix.camera_position.xyz - v_position;
@@ -904,11 +918,10 @@ void fragment() {
   pix.sun_face = 1.0;
   MaterialInputs material = InitMaterialInputs(pix.world_normal);
   Surface(pix, material);
-  if (pix.dead) discard;
   IndirectTerms ind = IndirectLight(material, pix.world_normal, pix.view_direction, WL_AO);
   m_base_color = material.base_color;
   m_normal = material.normal;
-  m_side = (FRONT_FACING == (determinant(mat3(MODEL_MATRIX)) < 0.0)) ? 1.0 : -1.0;
+  m_side = LADO ? 1.0 : -1.0;
   m_emissive = material.emissive;
   m_surface = vec3(material.roughness, material.metallic, material.specular);
   m_indirect_diffuse = ind.diffuse;

@@ -10,7 +10,9 @@ namespace Worldloom.Features.Digging.Presentation;
 /// lo deja en el fondo y, con la cámara de siempre (sin forzarla), saca
 /// `hoyo_1p_pared` (de cara a la pared), `hoyo_1p_costado` (girado 90°) y
 /// `hoyo_3p` (en 3.ª persona). Escribe cada nombre en `estado.txt` para que
-/// un script de afuera saque la foto, y «fin» al final.
+/// un script de afuera saque la foto, y «fin» al final. Después ahonda el
+/// pozo a unos 2,4 u y sale con W y saltos, como el jugador: `hoyo_hondo`,
+/// `hoyo_trepa` y `hoyo_afuera`; lo que tardó va a `medidas.txt`.
 /// </summary>
 public partial class HolePhotoRun
 {
@@ -27,6 +29,9 @@ public partial class HolePhotoRun
     public Vector3 _center;
     public Vector3 _up;
     public Vector3 _ahead0;
+    public double _deep = 0.0;
+    public bool _shotClimb = false;
+    public bool _dropped = false;
 
     public HolePhotoRun(DigController c)
     {
@@ -126,9 +131,93 @@ public partial class HolePhotoRun
                 {
                     return;
                 }
+                // A lo ancho también, como quien se abre sitio: si no, se quedaba
+                // apoyado en el borde del primer pozo.
+                var side = _up.Cross(_ahead0);
+                side.Normalize();
+                for (long k = 0; k < 8; k++)
+                {
+                    var at = _center - (_up * (0.3 * k));
+                    foreach (var o in DartList<Vector3>.Of(new Vector3[]
+                    {
+                        new Vector3(default(Vector3.CtorZero)),
+                        _ahead0 * _ahead,
+                        side * _ahead,
+                        side * (-_ahead),
+                    }))
+                    {
+                        C._submit(DigOp.Dig(at + o));
+                    }
+                }
+                _next();
+                break;
+            case 9:
+                if (t < 3L)
+                {
+                    return;
+                }
+                // Al fondo, por si quedó sobre un escalón.
+                if (!_dropped)
+                {
+                    _dropped = true;
+                    C.Game.Carry(_center - (_up * 1.9) - rider.Position);
+                }
+                if (t < 5L)
+                {
+                    return;
+                }
+                _deep = _sunk;
+                _write("estado.txt", "hoyo_hondo");
+                _next();
+                break;
+            case 10:
+                if (t < 2L)
+                {
+                    return;
+                }
+                C.Game.ScriptInput = (double dt2) => new FlightInput(walk: _ahead0, action: (D.Mod(_clock, 0.5)) < 0.1);
+                _next();
+                break;
+            case 11:
+                if ((!_shotClimb) && _sunk < _deep * 0.6)
+                {
+                    _shotClimb = true;
+                    _write("estado.txt", "hoyo_trepa");
+                }
+                if (_sunk > 0.1 && t < 20L)
+                {
+                    return;
+                }
+                C.Game.ScriptInput = null;
+                _write("medidas.txt", ($"pozo de {D.ToStringAsFixed(_deep, 2L)} u: " + $"{((_sunk <= 0.1) ? $"salió en {D.ToStringAsFixed(t, 1L)} s" : $"NO SALIÓ ({D.ToStringAsFixed(_sunk, 2L)} u abajo)")}"));
+                _next();
+                break;
+            case 12:
+                if (t < 1L)
+                {
+                    return;
+                }
+                _write("estado.txt", "hoyo_afuera");
+                _next();
+                break;
+            case 13:
+                if (t < 2L)
+                {
+                    return;
+                }
                 _write("estado.txt", "fin");
                 _phase = 99L;
                 break;
+        }
+    }
+
+    /// <summary>Cuánto están los pies por debajo del suelo natural (u).</summary>
+    public double _sunk
+    {
+        get
+        {
+            var p = C.Game.LocalState.Rider.Position;
+            return C._baseAtDir(p.Normalized()) - (p.Length - 0.12);
         }
     }
 

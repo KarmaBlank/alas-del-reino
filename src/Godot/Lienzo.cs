@@ -277,6 +277,39 @@ sealed class Pluma(Rid root, List<Rid> items, List<object> keep, List<Layer> par
         if (area.Width <= 0 || area.Height <= 0) return;
         var k = System.Math.Min(ratio, (corner > 0 ? 512 : 128) / System.Math.Max(area.Width, area.Height));
         int w = System.Math.Max(2, (int)(area.Width * k)), h = System.Math.Max(2, (int)(area.Height * k));
+        var key = Key(area, corner, g, alpha, w, h);
+        if (!_shades.TryGetValue(key, out var i))
+        {
+            i = Shaded(area, corner, g, alpha, k, w, h);
+            // Lo que cambia siempre no puede llenar la memoria.
+            if ((_shadeBytes += w * h * 4) > 16 << 20) { _shades.Clear(); _shadeBytes = w * h * 4; }
+            _shades[key] = i;
+        }
+        keep.Add(i);
+        RS.CanvasItemAddTextureRectRegion(Ink(), R(area), Tinta.Of(i), new Rect2(0, 0, w, h));
+    }
+
+    // Los degradados ya calculados: el mismo se pide una y otra vez.
+    static readonly Dictionary<string, Image> _shades = [];
+    static int _shadeBytes;
+
+    /// <summary>Todo lo que decide cómo se ve un degradado, sin importar dónde está.</summary>
+    static string Key(Worldloom.Interfaz.Rect area, double corner, Gradient g, double alpha, int w, int h)
+    {
+        var b = new System.Text.StringBuilder(160);
+        void N(double x) => b.Append(System.Math.Round(x, 4).ToString(System.Globalization.CultureInfo.InvariantCulture)).Append(' ');
+        N(w); N(h); N(area.Width); N(area.Height); N(corner); N(alpha); N(g.Radius);
+        N(g.From.Dx - area.Left); N(g.From.Dy - area.Top);
+        if (g.To is not null) { N(g.To.Dx - area.Left); N(g.To.Dy - area.Top); }
+        b.Append('|');
+        foreach (var c in g.Colors) { N(c.R); N(c.G); N(c.B); N(c.A); }
+        b.Append('|');
+        if (g.Stops != null) foreach (var t in g.Stops) N(t);
+        return b.ToString();
+    }
+
+    static Image Shaded(Worldloom.Interfaz.Rect area, double corner, Gradient g, double alpha, double k, int w, int h)
+    {
         var px = new byte[w * h * 4];
         for (var y = 0; y < h; y++)
             for (var x = 0; x < w; x++)
@@ -293,9 +326,7 @@ sealed class Pluma(Rid root, List<Rid> items, List<object> keep, List<Layer> par
                 var o = (y * w + x) * 4;
                 (px[o], px[o + 1], px[o + 2], px[o + 3]) = (B(c.R), B(c.G), B(c.B), B(a));
             }
-        var i = new Image(w, h, px);
-        keep.Add(i);
-        RS.CanvasItemAddTextureRectRegion(Ink(), R(area), Tinta.Of(i), new Rect2(0, 0, w, h));
+        return new Image(w, h, px);
         static byte B(double x) => (byte)System.Math.Clamp(x * 255 + 0.5, 0, 255);
     }
 
@@ -350,6 +381,25 @@ sealed class Pluma(Rid root, List<Rid> items, List<object> keep, List<Layer> par
         RS.CanvasItemAddCircle(Ink(), ends[^1], w / 2, colors[^1], true);
     }
 
+    /// <summary>Los triángulos de un contorno sin entrantes (un disco), o null si los tiene.</summary>
+    static int[] Fan(Vector2[] p)
+    {
+        int side = 0, turns = 0;
+        for (var i = 0; i < p.Length; i++)
+        {
+            Vector2 a = p[i], b = p[(i + 1) % p.Length], c = p[(i + 2) % p.Length];
+            var z = System.Math.Sign((b - a).Cross(c - b));
+            if (z != 0 && side != 0 && z != side) return null;
+            if (z != 0) side = z;
+            // Una estrella gira siempre al mismo lado, pero da más de una vuelta.
+            if (a.X <= b.X != b.X <= c.X) turns++;
+        }
+        if (side == 0 || turns > 2) return null;
+        var t = new int[(p.Length - 2) * 3];
+        for (var i = 0; i < p.Length - 2; i++) (t[i * 3], t[i * 3 + 1], t[i * 3 + 2]) = (0, i + 1, i + 2);
+        return t;
+    }
+
     static void Fill(Rid to, Worldloom.Interfaz.Path path, Paint paint)
     {
         var all = new List<Vector2[]>();
@@ -362,7 +412,7 @@ sealed class Pluma(Rid root, List<Rid> items, List<object> keep, List<Layer> par
         }
         foreach (var p in all)
         {
-            var tris = Geometry2D.TriangulatePolygon(p);
+            var tris = paint.Shader is Gradient ? Geometry2D.TriangulatePolygon(p) : Fan(p) ?? Geometry2D.TriangulatePolygon(p);
             if (tris.Length == 0) continue;
             var colors = new Godot.Color[p.Length];
             for (var i = 0; i < p.Length; i++) colors[i] = paint.Shader is Gradient g ? C(g.At(p[i].X, p[i].Y)) : C(paint.Color);

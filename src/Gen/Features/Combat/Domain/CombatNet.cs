@@ -181,6 +181,36 @@ public static partial class CombatNet
         }));
     }
 
+    /// <summary>Lo que un invitado hace con una salvaje (`doma_ganada.md` §6).</summary>
+    public static DartMap<string, object> Tame(string key, TameMode mode, DartList<double> at)
+    {
+        return new DartMap<string, object> { { "k", "f7doma" }, { "w", key }, { "m", mode.Index }, { "p", at } };
+    }
+
+    /// <summary>null si el aviso no se entiende (otra versión).</summary>
+    public static (DartList<double> At, string Key, TameMode Mode)? ReadTame(DartMap<string, object> d)
+    {
+        var key = d["w"];
+        var mode = d["m"];
+        var at = d["p"];
+        if ((!(key is string)) || (!(D.IsNum(mode))) || (!(D.IsList(at))) || (D.AsList<object>(at).Length != 3))
+        {
+            return null;
+        }
+        long i = D.ToInt(D.Num(mode));
+        if (i < 0 || i >= TameMode.Values.Length || D.AsList<object>(at).Any((object v) => !(D.IsNum(v))))
+        {
+            return null;
+        }
+        return (At: D.Build(new DartList<double>(), l10_ =>
+        {
+            foreach (var v in D.AsList<object>(at))
+            {
+                l10_.Add((D.Num(v)));
+            }
+        }), Key: ((string)key), Mode: TameMode.Values[i]);
+    }
+
     /// <summary>La compañera de un jugador (12 bytes en base64).</summary>
     public static DartMap<string, object> Companion(CompanionSnapshot c)
     {

@@ -82,6 +82,9 @@ public sealed class PooledGeometry : UnskinnedGeometry
         return g.LocalBounds;
     }
 
+    /// <summary>Ya está en la placa y no cambia más: la copia de la memoria sobra.</summary>
+    internal void DropData() => (Positions, Normals, Colors, TexCoords, Extra, Indices) = (null, null, null, null, null, null);
+
     /// <summary>Suelta lo que la placa guarda. Después de esto no se puede dibujar.</summary>
     public void Release()
     {

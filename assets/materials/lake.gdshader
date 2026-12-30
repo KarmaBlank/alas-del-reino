@@ -500,7 +500,6 @@ void fragment() {
   pix.lake_uv = v_lake_uv;
   MaterialInputs material = InitMaterialInputs(pix.world_normal);
   Surface(pix, material);
-  if (pix.dead) discard;
   IndirectTerms ind = IndirectLight(material, pix.world_normal, pix.view_direction, WL_AO);
   m_base_color = material.base_color;
   m_normal = material.normal;

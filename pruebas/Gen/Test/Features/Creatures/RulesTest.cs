@@ -88,13 +88,14 @@ public static partial class RulesTestLib2
                 TrustRules.Tick(s, Temperament.Territorial, new TrustContext(distance: 5.0, crouched: true, calmWindow: true), 1.0);
                 Comprobar.Expect(s.Value, Comprobar.CloseTo(8L, 1e-9));
             });
-            Comprobar.Test("al alejarse baja, pero si llegó a 40 recuerda 20 (§17.1)", () =>
+            Comprobar.Test("al alejarse se enfría el corazón a medias, no los llenos (§17.1)", () =>
             {
-                var s = new TrustState(value: 30.0);
+                var s = new TrustState(value: 35.0);
                 TrustRules.Feed(s, Food.Fish, Food.Fish);
+                Comprobar.Expect(s.Value, 55L);
                 Comprobar.Expect(s.Memory, 20L);
                 TrustRules.Tick(s, Temperament.Curious, new TrustContext(distance: 99.0), 1000.0);
-                Comprobar.Expect(s.Value, 20L);
+                Comprobar.Expect(s.Value, 40L);
                 var j = TrustState.FromJson((D.AsMap<object, object>(D.JsonDecode(D.JsonEncode(s.ToJson())))).Cast<string, object>());
                 Comprobar.Expect(j.Memory, 20L);
             });

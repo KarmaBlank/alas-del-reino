@@ -282,7 +282,7 @@ public class DecoratedBox(Decoration decoration, Widget child = null, Key key = 
 {
     public override RenderBox CreateRender(BuildContext context) => new R { D = (BoxDecoration)decoration };
     public override void UpdateRender(BuildContext context, RenderBox b)
-    { var r = (R)b; if (!ReferenceEquals(r.D, decoration)) { r.D = (BoxDecoration)decoration; r.MarkNeedsPaint(); } }
+    { var r = (R)b; var d = (BoxDecoration)decoration; var same = r.D == null ? d == null : r.D.SameAs(d); r.D = d; if (!same) r.MarkNeedsPaint(); }
     sealed class R : RenderBox
     {
         public BoxDecoration D;
@@ -685,7 +685,7 @@ sealed class RenderText : RenderBox
             if (a[i].Text != b[i].Text) return false;
             if (ReferenceEquals(s, t)) continue;
             if (s.Color != t.Color || s.FontSize != t.FontSize || s.FontWeight != t.FontWeight || s.FontStyle != t.FontStyle ||
-                s.Height != t.Height || s.LetterSpacing != t.LetterSpacing || s.FontFamily != t.FontFamily || !ReferenceEquals(s.Shadows, t.Shadows)) return false;
+                s.Height != t.Height || s.LetterSpacing != t.LetterSpacing || s.FontFamily != t.FontFamily || !Shadow.Same(s.Shadows, t.Shadows)) return false;
         }
         return true;
     }

@@ -70,7 +70,8 @@ public static partial class HoldOnTestLib
                 {
                     var (h, t) = HoldOnTestLib._play(s, HoldOnTestLib._good, difficulty: d);
                     Comprobar.Expect(h.Result, HoldResult.Tamed);
-                    Comprobar.Expect(t, Comprobar.CloseTo(9L + 6L * d, 0.1));
+                    // Cada tirón limpio adelanta: menos que los 14 + 6·d de aguantar.
+                    Comprobar.Expect(t, Comprobar.InInclusiveRange(9L + 3L * d, 14L + 6L * d));
                 }
             }
         });
@@ -92,6 +93,72 @@ public static partial class HoldOnTestLib
                 Comprobar.Expect(HoldOnTestLib._play(s, HoldOnTestLib._late(0.35)).Item1.Result, HoldResult.Tamed);
                 Comprobar.Expect(HoldOnTestLib._play(s, HoldOnTestLib._late(0.7), difficulty: 1.0).Item1.Result, HoldResult.Tamed);
             }
+        });
+        Comprobar.Test("avisa con tiempo: se puede leer y reaccionar (antes 0,55 s)", () =>
+        {
+            foreach (double d in DartList<double>.Of(new double[] { 0.0, 0.5, 1.0 }))
+            {
+                var h = new HoldOn(seed: 7L, difficulty: d);
+                DartList<double> tells = new DartList<double>();
+                double told = 0.0;
+                while (h.Result == HoldResult.Going)
+                {
+                    var was = h.Phase;
+                    var (x, y) = HoldOnTestLib._good(h, 0.0);
+                    h.Step((double)1L / 60L, x, y);
+                    if (h.Phase == BuckPhase.Tell)
+                    {
+                        told += (double)1L / 60L;
+                    }
+                    if ((was == BuckPhase.Tell) && (h.Phase == BuckPhase.Pull))
+                    {
+                        tells.Add(told);
+                        told = 0.0;
+                    }
+                }
+                Comprobar.Expect(tells.Length, Comprobar.GreaterThan(2L));
+                Comprobar.Expect(tells.Take(2L), Comprobar.EveryElement(Comprobar.GreaterThan(1.7)));
+                Comprobar.Expect(tells, Comprobar.EveryElement(Comprobar.GreaterThan(0.8)));
+            }
+        });
+        Comprobar.Test("sin entender nada, los dos primeros tirones no te tiran", () =>
+        {
+            foreach (double d in DartList<double>.Of(new double[] { 0.0, 0.5, 1.0 }))
+            {
+                foreach (long s in seeds)
+                {
+                    var (h, _) = HoldOnTestLib._play(s, (HoldOn _1, double _2) => (0.0, 0.0), difficulty: d);
+                    Comprobar.Expect(h.Bucks, Comprobar.GreaterThanOrEqualTo(2L), reason: $"{s} {D.S(d)}");
+                }
+            }
+        });
+        Comprobar.Test("un principiante que tarda 0,9 s igual la calma si es fácil", () =>
+        {
+            foreach (long s in seeds)
+            {
+                Comprobar.Expect(HoldOnTestLib._play(s, HoldOnTestLib._late(0.9)).Item1.Result, HoldResult.Tamed, reason: $"{s}");
+            }
+        });
+        Comprobar.Test("el aro del aviso baja de 1 a 0 y dice si vas bien", () =>
+        {
+            var h = new HoldOn(seed: 3L);
+            while (h.Phase != BuckPhase.Tell)
+            {
+                h.Step((double)1L / 60L, 0.0, 0.0);
+            }
+            double last = h.Lead;
+            Comprobar.Expect(last, Comprobar.GreaterThan(0.95));
+            while (h.Phase == BuckPhase.Tell)
+            {
+                var (x, y) = HoldOnTestLib._good(h, 0.0);
+                h.Step((double)1L / 60L, x, y);
+                Comprobar.Expect(h.Lead, Comprobar.LessThanOrEqualTo(last));
+                last = h.Lead;
+            }
+            Comprobar.Expect(last, Comprobar.LessThan(0.05));
+            Comprobar.Expect(h.Leaning, Comprobar.IsTrue);
+            h.Step((double)1L / 60L, -h.Buck.X, -h.Buck.Y);
+            Comprobar.Expect(h.Leaning, Comprobar.IsFalse);
         });
         Comprobar.Test("igual a 30 y a 144 FPS", () =>
         {

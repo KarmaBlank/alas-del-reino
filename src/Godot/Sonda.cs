@@ -21,6 +21,48 @@ sealed class Sonda
     /// <summary>Escribe un aviso una sola vez.</summary>
     public static void Say(string s) { if (_noted.TryAdd(s, true)) GD.Print(s); }
 
+    // `WL_PARTES=6`: cada 6 s, cuánto tardan los cuadros y en qué se les va (ms de media).
+    static readonly double _splitEvery = double.TryParse(System.Environment.GetEnvironmentVariable("WL_PARTES"), out var every) ? every : 0;
+    static readonly bool _splits = _splitEvery > 0;
+    readonly List<double> _span = [];
+    double _spanLeft = _splitEvery;
+    static readonly Dictionary<string, double> _parts = [];
+    static long _lap;
+    /// <summary>Cierra el tramo que empezó en la marca anterior (sin nombre: solo empieza).</summary>
+    public static void Lap(string name = null)
+    {
+        if (!_splits) return;
+        var now = System.Diagnostics.Stopwatch.GetTimestamp();
+        if (name != null) Add(name, System.Diagnostics.Stopwatch.GetElapsedTime(_lap, now).TotalMilliseconds);
+        _lap = now;
+    }
+    static void Add(string name, double ms) => _parts[name] = _parts.GetValueOrDefault(name) + ms;
+
+    // `WL_TURNOS="22,3:nada;terrain;scenery+impostor;sombra"`: desde el segundo
+    // 22 esconde por turnos de 3 s cada tipo de cosa y dice cuánto tarda la
+    // placa sin ella (el primer segundo de cada turno no cuenta).
+    static readonly string[] _turns = System.Environment.GetEnvironmentVariable("WL_TURNOS")?.Split(':');
+    static HashSet<string> _hidden = [];
+    readonly List<(double Gpu, double All)> _turn = [];
+    int _turnNow = -1;
+    public static bool Hides(string name) => _hidden.Count > 0 && _hidden.Contains(name);
+    void Turns(double dt, double gpuMs)
+    {
+        if (_turns == null) return;
+        var when = _turns[0].Split(',');
+        double from = double.Parse(when[0], System.Globalization.CultureInfo.InvariantCulture), each = double.Parse(when[1], System.Globalization.CultureInfo.InvariantCulture);
+        if (_t < from) return;
+        var names = _turns[1].Split(';');
+        var now = (int)((_t - from) / each);
+        if (now == _turnNow) { if (_t - from - now * each > 1) _turn.Add((gpuMs, dt * 1000)); return; }
+        if (_turn.Count > 0)
+            GD.Print($"TURNO sin {names[_turnNow % names.Length],-24} placa {System.Linq.Enumerable.Average(_turn, x => x.Gpu):0.00} ms, cuadro {System.Linq.Enumerable.Average(_turn, x => x.All):0.00} ms, triángulos {RS.GetRenderingInfo(RS.RenderingInfo.TotalPrimitivesInFrame) / 1000}k");
+        _turn.Clear();
+        _hidden = [.. names[(_turnNow = now) % names.Length].Split('+')];
+        void Touch(Motor.Node n) { n.MarkChanged(); foreach (var k in n.Children) Touch(k); }
+        if (SceneView.Shown is { } c) Touch(c.Root);
+    }
+
     public static Sonda FromEnvironment()
     {
         var s = System.Environment.GetEnvironmentVariable("WL_FOTOS");
@@ -103,11 +145,30 @@ sealed class Sonda
         return to;
     }
 
-    public void Frame(Juego g, double dt, double cpuMs, double gpuMs)
+    public void Frame(Juego g, double dt, double cpuMs, double gpuMs, double armMs)
     {
         _t += dt;
         while (_hands.Count > 0 && _t >= _hands[0].At) { Act(_hands[0].What); _hands.RemoveAt(0); }
         _frames.Add(dt * 1000);
+        Turns(dt, gpuMs);
+        if (_splits)
+        {
+            Add("Godot arma el dibujo", armMs);
+            if (Features.Camp.Presentation.CampController.Live?.Game is { } w)
+                foreach (var e in w.LastLaps.Entries) if (!e.Key.StartsWith("pase")) Add("juego: " + e.Key, e.Value);
+            _span.Add(dt * 1000);
+            Add("(placa)", gpuMs);
+            if ((_spanLeft -= dt) <= 0)
+            {
+                _spanLeft = _splitEvery;
+                GD.Print($"PARTES t={_t:0} {1000 / Mean(_span):0} FPS media={Mean(_span):0.00} p95={P(_span, .95):0.0} p99={P(_span, .99):0.0} peor={P(_span, 1):0.0}");
+                foreach (var (k, v) in System.Linq.Enumerable.OrderByDescending(_parts, x => x.Value))
+                    if (v / _span.Count >= 0.04 && !k.Contains('#')) GD.Print($"  {v / _span.Count,6:0.00} {k}");
+                Tally();
+                _parts.Clear();
+                _span.Clear();
+            }
+        }
         if (dt > 0.04 && _t > 15) GD.Print($"tirón {Time.GetTicksMsec() / 1000.0:0.0}s: {dt * 1000:0} ms, el juego en el anterior {_lastCpu:0} ms");
         _lastCpu = cpuMs;
         _cpu.Add(cpuMs);
@@ -126,6 +187,31 @@ sealed class Sonda
                 $"cielo {c.Skybox?.Source?.ZenithColor} niebla {c.Fog.Color} {c.Fog.Density} max {c.Fog.MaxOpacity} ambiente {c.EnvironmentIntensity} sh0 {c.SkyEnvironment?.Terms[0]} pasos {string.Join(",", System.Linq.Enumerable.Select(c.Passes, x => x.GetType().Name + x.Enabled))}");
         _frames.Clear(); _cpu.Clear(); _gpu.Clear();
         if (_shots.Count == 0) D.Exit(0);
+    }
+
+    /// <summary>Quién pone los triángulos.</summary>
+    static void Tally()
+    {
+        if (SceneView.Shown is not { } c) return;
+        var all = new Dictionary<string, (long Seen, long Shade, int Groups)>();
+        foreach (var i in c.Render.Instanced) (i.Drawn as Copias)?.Tally(all);
+        void Walk(Motor.Node n)
+        {
+            if (!n.Visible) return;
+            if (n.Mesh != null)
+                foreach (var g in n.Mesh.Primitives)
+                {
+                    var key = "nodo " + Copias.Name(g.Material);
+                    var was = all.GetValueOrDefault(key);
+                    var t = Copias.Triangles(g.Geometry);
+                    all[key] = (was.Seen + (g.Visible ? t : 0), was.Shade + (n.ShadowCastingMode != Motor.ShadowCastingMode.Off ? t : 0), was.Groups + 1);
+                }
+            foreach (var k in n.Children) Walk(k);
+        }
+        Walk(c.Root);
+        GD.Print($"  triángulos en el cuadro: {RS.GetRenderingInfo(RS.RenderingInfo.TotalPrimitivesInFrame)}, dibujos {RS.GetRenderingInfo(RS.RenderingInfo.TotalDrawCallsInFrame)}");
+        foreach (var (k, v) in System.Linq.Enumerable.Take(System.Linq.Enumerable.OrderByDescending(all, x => x.Value.Seen + x.Value.Shade), 24))
+            GD.Print($"  {v.Seen / 1000,6}k a la vista {v.Shade / 1000,6}k en sombra  {v.Groups,4} grupos  {k}");
     }
 
     /// <summary>Guarda la toma que el juego acaba de anunciar.</summary>

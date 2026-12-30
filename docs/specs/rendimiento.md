@@ -2526,3 +2526,64 @@ números, bit por bit. Fotos desde los mismos puntos: aldea (6), animales (10) y
 bosque en Alta (8). El interior de la casa cambia de brillo según el
 instante de la toma, con la vista adaptándose: tres tomas de cada versión dan
 86,0 a 89,8 y 86,9 a 89,8.
+
+### 10.22 Godot: que mande la placa (2026-12-30)
+
+El dueño: «no debería de ser un juego muy demandante ni de CPU ni de GPU» y «se
+tienen que seguir viendo igual». Regla de trabajo: **medir quién gasta antes de
+tocar**, y comparar fotos del mismo instante. El bosque quieto de la prueba sale
+igual en dos corridas: la diferencia media entre fotos tiene que dar ~0,1 de 255.
+
+**Con qué se mide** (todo por `tools/jugar.sh`, ver `Sonda.cs`):
+
+- `WL_PARTES=10`: cada 10 s, FPS, percentiles, en qué se va el cuadro y cuántos
+  triángulos pone cada material, a la vista y en sombra.
+- `WL_TURNOS="22,3:nada;terrain;grass_tiles;sombra"`: en una misma partida apaga
+  por turnos cada tipo de cosa y dice cuánto dura el cuadro sin ella.
+- `WL_GODOT=--gpu-profile`: la placa por pasadas.
+
+**Lo que se encontró y se arregló:**
+
+1. **La interfaz se llevaba más de la mitad del cuadro** (5,1 de 9,2 ms). Al
+   cambiar un número se volvía a armar la pantalla entera. Tres causas:
+   - Una caja se daba por cambiada aunque su aspecto fuera el mismo. Ahora se
+     compara lo que se ve (`BoxDecoration.SameAs`, `Shadow.Same`).
+   - Lo que cambia más de 5 veces seguidas pasa a tener su propio dibujo
+     (`RenderBox.Apart`): ya no arrastra a lo demás.
+   - Los degradados y las sombras suaves se calculan una vez y se guardan
+     (`Pluma.Shade`, tope 16 MB). Solo la sombra del minimapa eran 1,9 ms.
+2. **Cada hoja de pasto iba dos veces**, una por lado, y la mitad se tiraba
+   siempre. Era por el motor de antes. Ahora va una vez, a dos caras
+   (`GrassRingComponent.OneSided`).
+3. **Las matas que ya no se ven se calculaban igual.** Cada mata desaparece a una
+   distancia según su rango; cada anillo se dibuja ahora en 5 partes con menos
+   matas y a cada tesela le toca la suya (`RankAt`, la vuelta de `FadeLimit`).
+   Con lo anterior: de 16,6 a 10,5 millones de triángulos por cuadro, foto igual.
+4. **Las sombras de los árboles iban enteras a las cuatro capas**, también las de
+   atrás. Van por parcelas de 64 u (`Copias.Parcela`): de 1,02 a 0,29 ms de placa,
+   y el peor cuadro, de 30 a 21 millones de triángulos. Al caminar ya no se
+   vuelven a enviar.
+5. **Los efectos leían datos del juego mientras se dibujaba.** Reciben una copia
+   por cuadro (`Efectos.Toma`).
+6. **Las mallas del suelo quedaban dos veces en memoria**: en la placa y en la
+   del juego. La del juego se suelta al subirlas (`PooledGeometry.DropData`).
+7. Quince materiales tenían un `discard` que nunca se cumplía. Sin efecto
+   medible en los FPS; se quitó igual.
+
+**Descartado:** el hilo de dibujo aparte de Godot
+(`driver/threads/thread_model=2`). Es experimental, daba 5 % y lanzaba errores
+internos. Tampoco vale simplificar el viento ni la luz del pasto: no se nota.
+
+**Lo que manda ahora** es la cantidad de triángulos, no los píxeles: por eso
+Media y Baja ganan poco. Para una GTX 1060 lo siguiente es ahí.
+
+**Medido** (exportado, 1080p, mundo generado, corriendo por el bosque, tres
+tramos de 5 s, RTX 5070 y Ryzen 5600):
+
+| | 0.18.0, Alta | 0.18.1, Alta | 0.18.1, Media |
+|---|---|---|---|
+| Promedio (ms) | 10,9, 9,8 y 9,4 | 7,0, 6,6 y 6,2 | 5,2, 5,2 y 5,0 |
+| Procesador (ms) | 8,7, 7,8 y 7,4 | 3,1, 3,3 y 2,9 | 2,6, 2,8 y 2,6 |
+| Placa (ms) | 4,3, 4,1 y 3,9 | 4,1, 3,7 y 3,5 | 2,6, 2,5 y 2,5 |
+
+Memoria en juego: 1,6 GB en uso, 2,5 GB reservados. **Sin medir en una GTX 1060.**

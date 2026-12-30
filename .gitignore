@@ -8,3 +8,4 @@ dist/
 tools/dart2cs.exe
 tools/local.sh
 .pantalla.lock
+memlog.txt

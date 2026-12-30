@@ -93,6 +93,8 @@ public partial class CreatureBrain
     /// nadie. Lo pone quien la maneja antes de [decide].
     /// </summary>
     public Vector3 Trail;
+    /// <summary>Ya confía en ti (3 corazones): que corras no la espanta (§17.2).</summary>
+    public bool Trusting = false;
     /// <summary>
     /// Lugares que evita al pasear (`criaturas.md` §18.2): el agua para las
     /// de tierra, la tierra para las acuáticas. null: ninguno.
@@ -220,7 +222,7 @@ public partial class CreatureBrain
         }
         // Fuera de su territorio no le importas (§5.2.1).
         bool mine = (near is not null) && InTerritory(near.Position);
-        bool abrupt = (near is not null) && ((near.Motion == PlayerMotion.Running) || (near.Motion == PlayerMotion.FlyingLow)) && nearD < ProvokeRange;
+        bool abrupt = (near is not null) && (this.Trail is null) && (!Trusting) && ((near.Motion == PlayerMotion.Running) || (near.Motion == PlayerMotion.FlyingLow)) && nearD < ProvokeRange;
         // Se salió de su territorio (siguiéndote o huyendo): vuelve a casa.
         // Si te sigue porque le diste de comer, no: va contigo (§17.2).
         var trail = this.Trail;
