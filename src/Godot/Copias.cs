@@ -30,6 +30,7 @@ public sealed class Copias : System.IDisposable
         public Vector3 Low = Vector3.Inf, High = -Vector3.Inf;
         public Rid Multi, Inst;
         public int Room;
+        public bool Shades = true;
     }
     readonly Dictionary<Vector3I, Parcela> _plots = [];
     bool _plotted;
@@ -121,7 +122,7 @@ public sealed class Copias : System.IDisposable
         {
             _shown = shown;
             RS.InstanceSetVisible(_inst, shown);
-            foreach (var q in _plots.Values) if (q.Inst.IsValid) RS.InstanceSetVisible(q.Inst, shown);
+            foreach (var q in _plots.Values) if (q.Inst.IsValid) RS.InstanceSetVisible(q.Inst, shown && q.Shades);
         }
         if (!shown) return;
         if (node.WorldTransformVersion != _place)
@@ -202,6 +203,15 @@ public sealed class Copias : System.IDisposable
         }
         Drawn += _count;
         if (casts != ShadowCastingMode.Off && at.DistanceTo(_shadeAt) > ShadowStep) Shade(at, all, casts);
+        // Las parcelas cuya sombra no puede caer en cuadro no se dibujan.
+        var turned = Mates.At(node.GlobalTransform);
+        foreach (var q in _plots.Values)
+        {
+            if (!q.Inst.IsValid) continue;
+            var box = turned * new Aabb(q.Low, q.High - q.Low).Grow(2);
+            var shades = eye.Shades(box.GetCenter(), box.Size / 2);
+            if (shades != q.Shades) RS.InstanceSetVisible(q.Inst, q.Shades = shades);
+        }
     }
 
     void Shade(Vector3 at, int all, ShadowCastingMode casts)
@@ -260,7 +270,7 @@ public sealed class Copias : System.IDisposable
         if (!q.Inst.IsValid) return;
         RS.FreeRid(q.Inst);
         RS.FreeRid(q.Multi);
-        (q.Inst, q.Multi, q.Room) = (default, default, 0);
+        (q.Inst, q.Multi, q.Room, q.Shades) = (default, default, 0, true);
     }
 
     static void Need(ref float[] a, int copies)

@@ -319,12 +319,8 @@ public partial class WorldGame
     public readonly ValueNotifier<(Vector3 BirdComing, Vector3 MountPrompt, DartList<(Vector3 At, double Far, string Name)> Tags)> Marks = new ValueNotifier<(Vector3 BirdComing, Vector3 MountPrompt, DartList<(Vector3 At, double Far, string Name)> Tags)>((BirdComing: (Vector3)(null), MountPrompt: (Vector3)(null), Tags: new DartList<(Vector3 At, double Far, string Name)>()));
     /// <summary>Cada cuadro, tras la física: [dt] del cuadro.</summary>
     public System.Action<double> OnFrame;
-    /// <summary>Carreras (`coop_loop.md` §3): su cuadro y sus marcas en pantalla.</summary>
-    public System.Action<double> OnRaceFrame;
-    public System.Func<DartList<(Vector3 At, double Far, string Name)>> RaceTags;
     /// <summary>Plumas y santuarios (`coop_loop.md` §2, §4): su cuadro y marcas.</summary>
     public System.Action<double> OnLoopFrame;
-    public System.Func<DartList<(Vector3 At, double Far, string Name)>> LoopTags;
     /// <summary>
     /// Recursos, fogatas y noche (`recursos.md`): su cuadro, tras las poses
     /// del viajero; y dónde reaparecer (dirección y hacia dónde mirar).
@@ -563,8 +559,8 @@ public partial class WorldGame
     /// ambiental). Dos pasadas: la primera espera los shaders que el motor
     /// carga a pedido y no compila nada (con una sola, el primer cuadro del
     /// juego tardaba 18 s).
-    /// Cosas que no están en la escena al cargar pero se verán después (el
-    /// escudo de las carreras): se precompilan igual, así no dan un tirón
+    /// Cosas que no están en la escena al cargar pero se verán después (la
+    /// burbuja de aire): se precompilan igual, así no dan un tirón
     /// la primera vez.
     /// </summary>
     public readonly DartList<Node> WarmUpExtras = new DartList<Node>();
@@ -2352,70 +2348,6 @@ public partial class WorldGame
     }
 
     /// <summary>
-    /// Carrera: el jugador montado en su ave, volando en [position] hacia
-    /// [forward] a la rapidez de crucero (línea de salida).
-    /// </summary>
-    public void PlaceForRace(Vector3 position, Vector3 forward)
-    {
-        if (_config is null)
-        {
-            return;
-        }
-        var up = position.Normalized();
-        var f = (forward - (up * forward.Dot(up))).Normalized();
-        // Montar primero (deja al ave posada) y después ponerla a volar.
-        _ride.MountNow(_sim);
-        var bird = _sim.Bird.Body;
-        bird.Position = position.Clone();
-        bird.Forward = f;
-        bird.Mode = MotionMode.Airborne;
-        bird.Speed = _ride.Flyer.Tuning.CruiseSpeed;
-        bird.PitchAngle = 0.0;
-        bird.Bank = 0.0;
-        bird.Climb = 0.0;
-        bird.InWater = false;
-        _sim.Bird.Velocity.SetFrom(f * bird.Speed);
-        var o56_ = _sim.Rider;
-        o56_.Position = _sim.Bird.Saddle;
-        o56_.Forward = f.Clone();
-        _simPrev.SetFrom(_sim);
-        _view.SetFrom(_sim);
-    }
-
-    /// <summary>Carrera: suma [dv] u/s a la rapidez del ave montada (aros, rebufo).</summary>
-    public void AddSpeed(double dv)
-    {
-        if (!_sim.Mounted)
-        {
-            return;
-        }
-        var body = _sim.Active;
-        if (body.IsGrounded)
-        {
-            return;
-        }
-        double max = _ride.Flyer.Tuning.MaxSpeed * 1.25;
-        body.Speed = System.Math.Min(body.Speed + dv, max);
-    }
-
-    /// <summary>
-    /// Carrera: corre al ave montada [delta] (empujones de viento), sin
-    /// salto en el dibujo.
-    /// </summary>
-    public void Nudge(Vector3 delta)
-    {
-        if (!_sim.Mounted)
-        {
-            return;
-        }
-        foreach (var r in DartList<RideState>.Of(new RideState[] { _sim, _simPrev, _view }))
-        {
-            r.Bird.Body.Position = r.Bird.Body.Position + delta;
-            r.Rider.Position = r.Rider.Position + delta;
-        }
-    }
-
-    /// <summary>
     /// Mueve al viajero (y al ave si va montado) [delta], sin salto en el
     /// dibujo: lo lleva el lomo de un colosal (`colosales.md` §9.1).
     /// </summary>
@@ -2464,7 +2396,7 @@ public partial class WorldGame
         }
     }
 
-    /// <summary>Carrera: gira el rumbo del ave montada [angle] rad (remolino).</summary>
+    /// <summary>Gira el rumbo del ave montada [angle] rad (remolino).</summary>
     public void TurnBy(double angle)
     {
         if (!_sim.Mounted)
@@ -3191,8 +3123,6 @@ public partial class WorldGame
             ViewCone = new global::Worldloom.Features.Planet.Domain.ViewCone(_cameraPosition, Vector3.Create(view[8L], view[9L], view[10L]), System.Math.Atan(System.Math.Tan(_followCamera.FovY / 2L) * 2.7));
             _lap("camara");
             _guard("frame", OnFrame, step);
-            _guard("carreras", OnRaceFrame, step);
-            _lap("carreras");
             _guard("plumas", OnLoopFrame, step);
             _lap("plumas");
             _guard("recursos", OnCampFrame, step);
@@ -3699,8 +3629,6 @@ public partial class WorldGame
         var tags = D.Build(new DartList<(Vector3 At, double Far, string Name)>(), l144_ =>
         {
             if ((NameTags is { } t145_ ? t145_() : default(DartList<(Vector3 At, double Far, string Name)>)) is { } s146_) l144_.AddAll(s146_);
-            if ((RaceTags is { } t147_ ? t147_() : default(DartList<(Vector3 At, double Far, string Name)>)) is { } s148_) l144_.AddAll(s148_);
-            if ((LoopTags is { } t149_ ? t149_() : default(DartList<(Vector3 At, double Far, string Name)>)) is { } s150_) l144_.AddAll(s150_);
             if ((CreatureTags is { } t151_ ? t151_() : default(DartList<(Vector3 At, double Far, string Name)>)) is { } s152_) l144_.AddAll(s152_);
             if ((VillageTags is { } t153_ ? t153_() : default(DartList<(Vector3 At, double Far, string Name)>)) is { } s154_) l144_.AddAll(s154_);
             if ((FarmTags is { } t155_ ? t155_() : default(DartList<(Vector3 At, double Far, string Name)>)) is { } s156_) l144_.AddAll(s156_);

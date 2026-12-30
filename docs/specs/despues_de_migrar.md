@@ -1,8 +1,6 @@
 # Spec: lo que cambia después de migrar
 
-Estado: **Borrador** (pedidos del dueño, 2026-12-30). Nada de esto se
-programa hasta que el juego en Godot sea igual al actual y él apruebe cada
-punto. Cuando se apruebe uno, pasa a su spec (`criaturas.md`, `clouds.md`,
+Estado: **Aprobado** (pedidos del dueño, 2026-12-30; «lo demás, dale»). Al programarse, cada punto pasa a su spec (`criaturas.md`, `clouds.md`,
 `clima.md`).
 
 ## 1. Movimiento de las criaturas

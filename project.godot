@@ -23,4 +23,6 @@ project/assembly_name="Worldloom"
 [rendering]
 
 renderer/rendering_method="forward_plus"
+; La cámara va en espejo y esa cuenta borraba sombras según hacia dónde se mira (lighting.md).
+lights_and_shadows/tighter_shadow_caster_culling=false
 environment/defaults/default_clear_color=Color(0, 0, 0, 1)

@@ -98,9 +98,14 @@ circuito lo salta, sin ocultar la guía.
 
 ## 4. Panel de controles (F1)
 
+**Desde el 2026-12-30** (`textos_viejos.md`) lo que estás haciendo sale primero y
+abierto (a pie, volando, construyendo, peleando); las demás secciones van
+plegadas debajo y se abren con un clic. Ya no hay sección Carreras ni teclas de
+prueba en la lista. Código: `ControlsPanel.cs`, con `ControlesTest.cs`.
+
 Secciones: A pie · Volando · Cámara · Recursos e inventario ·
 Herramientas · Granja · Criaturas · Pelea (tiempo real) · Construir
-(martillo) · Cofres y viaje · Pesca · Carreras · Otras · Control. Cada
+(martillo) · Cofres y viaje · Pesca · Otras · Control. Cada
 tecla de `recursos.md` §8.3, `picar.md`, `water.md` §12.4, `granja.md`,
 `criaturas.md`, `menu_criaturas.md`, `combate.md`, `construccion.md`,
 `inventario.md` y `coop_loop.md` aparece en su sección.
@@ -113,10 +118,7 @@ las teclas que atiende el código (`WorldPage.cs` y `hammerKey`), no
 de memoria.
 
 **C agacha** (pedido del dueño, 2026-12-07; `primera_persona.md` §10):
-mantener C agacha (A pie). Las carreras ya no van con C: se largan
-cruzando volando el rayo dorado de un santuario despierto (y la revancha,
-igual desde el podio); N abandona la carrera en curso o, si no hay,
-pide otro circuito (`coop_loop.md` §3.1).
+mantener C agacha (A pie). Las carreras se quitaron del juego (2026-12-30).
 
 **Montura de agua** (pedido del dueño, 2026-12-08: «no sé cómo
 conseguir una montura acuática»): la sección Criaturas suma la línea

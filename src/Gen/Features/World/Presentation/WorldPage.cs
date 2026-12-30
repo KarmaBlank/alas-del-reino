@@ -101,41 +101,13 @@ public partial class WorldPageState : State<WorldPage>
         }
         set { _updatesLate = value; _updatesLateSet = true; }
     }
-    /// <summary>Carreras aéreas (`coop_loop.md` §3): C arma una.</summary>
-    private RaceController _raceLate;
-    private bool _raceLateSet;
-    public RaceController _race
-    {
-        get
-        {
-            if (!_raceLateSet) { _raceLate = new RaceController(_game, _coop); _raceLateSet = true; }
-            return _raceLate;
-        }
-        set { _raceLate = value; _raceLateSet = true; }
-    }
-    /// <summary>
-    /// Pistas de tierra y agua, cristales y altar
-    /// (`carreras_tierra_agua.md`): se engancha a [_race].
-    /// </summary>
-    private TrackController _tracksLate;
-    private bool _tracksLateSet;
-    public TrackController _tracks
-    {
-        get
-        {
-            if (!_tracksLateSet) { _tracksLate = new TrackController(_game, _race, mountKind: () => _creatures.Riding ? (MountKind)((_creatures.Party.Out is { } t2_ ? t2_.Genome.Species.Mount : default(MountKind))) : (MountKind)(null), mountKey: () => _creatures.Riding ? $"c{D.S((_creatures.Party.Out is { } t3_ ? ((long?)t3_.Genome.Seed) : default(long?)))}" : "ave", say: (string t) => { _camp.Say(t); }); _tracksLateSet = true; }
-            return _tracksLate;
-        }
-        set { _tracksLate = value; _tracksLateSet = true; }
-    }
-    // Después de las carreras: encadena su escucha de eventos de la sala.
     private LoopController _loopLate;
     private bool _loopLateSet;
     public LoopController _loop
     {
         get
         {
-            if (!_loopLateSet) { _loopLate = D.Also(new LoopController(_game, _coop, race: _race), o4_ =>
+            if (!_loopLateSet) { _loopLate = D.Also(new LoopController(_game, _coop), o4_ =>
             {
                 o4_.HasFlyer = () => _creatures.HasBird || _creatures.Party.Party.Any((Companion c) => GearBody.Of(c.Species).Flies);
             }); _loopLateSet = true; }
@@ -263,7 +235,6 @@ public partial class WorldPageState : State<WorldPage>
         }
         set { _villagesLate = value; _villagesLateSet = true; }
     }
-    /// <summary>Arenas de duelos junto a las aldeas (`carreras_tierra_agua.md` §6).</summary>
     private DungeonController _dungeonsLate;
     private bool _dungeonsLateSet;
     public DungeonController _dungeons
@@ -274,17 +245,6 @@ public partial class WorldPageState : State<WorldPage>
             return _dungeonsLate;
         }
         set { _dungeonsLate = value; _dungeonsLateSet = true; }
-    }
-    private ArenaController _arenasLate;
-    private bool _arenasLateSet;
-    public ArenaController _arenas
-    {
-        get
-        {
-            if (!_arenasLateSet) { _arenasLate = new ArenaController(_game, _villages, say: (string t) => { _camp.Say(t); }); _arenasLateSet = true; }
-            return _arenasLate;
-        }
-        set { _arenasLate = value; _arenasLateSet = true; }
     }
     public readonly FocusNode _focus = new FocusNode();
     /// <summary>La tortuga colosal del continente de inicio (`colosales.md` §7).</summary>
@@ -804,25 +764,8 @@ public partial class WorldPageState : State<WorldPage>
                 }
                 break;
             case var c36_ when c36_ == PadAction.Power:
-                // Y: poder en carrera; si no, el inventario (`recursos.md` §8.3).
-                if (_race.Active)
-                {
-                    _race.UsePower();
-                }
-                else
-                {
-                    _toggleInventory();
-                }
-                break;
-            case var c37_ when c37_ == PadAction.Slap:
-                _race.Slap();
-                break;
-            case var c38_ when c38_ == PadAction.Race:
-                // View abandona; se larga cruzando el rayo (`coop_loop.md` §3.1).
-                _race.Abandon();
-                break;
-            case var c39_ when c39_ == PadAction.NewRace:
-                _race.NewRace();
+                // Y: el inventario (`recursos.md` §8.3).
+                _toggleInventory();
                 break;
             case var c40_ when c40_ == PadAction.Menu:
                 if (((ViewMode)(object)_game.Mode.Value) == ViewMode.Flight)
@@ -991,6 +934,19 @@ public partial class WorldPageState : State<WorldPage>
         f.Normalize();
         var d = (rider.Position + (f * ahead)).Normalized();
         return (d * _game.FlightWorld.SurfaceRadius(d), f);
+    }
+
+    /// <summary>Qué secciones de F1 van abiertas: las de lo que estás haciendo.</summary>
+    DartList<string> _doingNow()
+    {
+        var first = new DartList<string>();
+        if (((CombatView)(object)_combat.Hud.Value)?.InFight == true) first.Add("Pelea (tiempo real)");
+        if (_building.Building) first.Add("Construir (martillo)");
+        if (_game.LocalState.Mounted) first.Add("Volando");
+        else if (_creatures.Riding) first.Add("Criaturas");
+        else first.Add("A pie");
+        if (_pad.Connected.Value != null) first.Add("Control");
+        return first;
     }
 
     /// <summary>El botón «Equipo» de la mochila: la cierra y abre esa pantalla.</summary>
@@ -1329,7 +1285,6 @@ public partial class WorldPageState : State<WorldPage>
         _villages._save();
         _wild._save();
         _loop._save();
-        _tracks._save();
         D.Unawaited(SaveFence.Track(_map.Save()));
     }
 
@@ -1605,7 +1560,6 @@ public partial class WorldPageState : State<WorldPage>
         _combat.Dispose();
         _creatures.Dispose();
         _dungeons.Dispose();
-        _arenas.Dispose();
         _villages.Dispose();
         _colossus.Dispose();
         _map.IsOpen.RemoveListener(_onMapOpen);
@@ -1621,8 +1575,6 @@ public partial class WorldPageState : State<WorldPage>
         _stations.Dispose();
         _building.Dispose();
         _music.Dispose();
-        _tracks.Dispose();
-        _race.Dispose();
         _pad.Connected.RemoveListener(_onPadConnected);
         _window.Focused.RemoveListener(_onWindowFocus);
         _window.Dispose();
@@ -1682,10 +1634,6 @@ public partial class WorldPageState : State<WorldPage>
         var o62_ = _window;
         o62_.Start();
         o62_.Focused.AddListener(_onWindowFocus);
-        _ = _race.Hud;
-        // crea el controlador de carreras (se engancha al juego)
-        _ = _tracks.Crystals;
-        // pistas de tierra y agua, después de las carreras
         // Estaciones (`estaciones.md`): su panel y la luz del horno encendido.
         var stations = _stations;
         BuildingOverlay.StationPanel = () => (_stationPanel = () => new StationPanel(controller: stations))();
@@ -1732,7 +1680,6 @@ public partial class WorldPageState : State<WorldPage>
                 o69_.Intensity = 5L * rate;
             }
         });
-        _building.OnAltar = (Vector3 at) => { _tracks.OpenFromAltar(at); };
         _ = _loop.Hud;
         // plumas y santuarios (`coop_loop.md` §2, §4)
         _ = _camp.Revision;
@@ -1754,8 +1701,6 @@ public partial class WorldPageState : State<WorldPage>
         // peleas (`combate.md`), después de las criaturas
         _ = _villages.Hud;
         // aldeas y liga (`aldeas_y_liga.md`)
-        _ = _arenas.WantsE;
-        // arenas junto a las aldeas, después de ellas
         _ = _dungeons.WantsE;
         // los templos (`mazmorras.md`), después de las peleas
         _ = _energy.State;
@@ -1773,6 +1718,7 @@ public partial class WorldPageState : State<WorldPage>
         _villages.Duels = _combat;
         // los duelos pelean de verdad (`combate.md`)
         _ = _building.Active;
+        _guide.Doing = _doingNow;
         // bases y viaje (`construccion.md`)
         _combat.OnBlow = (a0, a1) => _rafts.Blow(a0, a1);
         _threads.Holding = _rafts.Holding;
@@ -2077,11 +2023,6 @@ public partial class WorldPageState : State<WorldPage>
             if (join is not null)
             {
                 await _coop.JoinRoom(join);
-            }
-            if (RaceController.AutoStart)
-            {
-                await DartFuture.Delayed(new DartDuration(seconds: 4L));
-                _race.Toggle();
             }
         }
         catch (System.Exception e)
@@ -2489,20 +2430,8 @@ public partial class WorldPageState : State<WorldPage>
         {
             return KeyEventResult.Handled;
         }
-        // Panel del altar de carreras: 1–3 eligen, Esc cierra
-        // (`carreras_tierra_agua.md` §5.1).
-        if (_tracks.AltarPick(_digits.IndexOf(key)) || ((key == LogicalKeyboardKey.Escape) && _tracks.CloseAltar()))
-        {
-            return KeyEventResult.Handled;
-        }
         // Panel del titán domado: 1–3 eligen, Esc cierra (`colosales.md` §11.4).
         if (_colossus.PanelPick(_digits.IndexOf(key)) || ((key == LogicalKeyboardKey.Escape) && _colossus.ClosePanel()))
-        {
-            return KeyEventResult.Handled;
-        }
-        // Junto a un poste de carrera: 1–6 ponen un cristal
-        // (`carreras_tierra_agua.md` §4).
-        if (_tracks.Equip(_digits.IndexOf(key)))
         {
             return KeyEventResult.Handled;
         }
@@ -2684,35 +2613,17 @@ public partial class WorldPageState : State<WorldPage>
             _game.NextBird();
             return KeyEventResult.Handled;
         }
-        if (key == LogicalKeyboardKey.KeyN)
-        {
-            // Corriendo, N abandona; si no, carrera nueva en otro circuito
-            // (desde el podio). Las carreras se largan cruzando el rayo de un
-            // santuario despierto (`coop_loop.md` §3.1).
-            if (_race.Abandon())
-            {
-                return KeyEventResult.Handled;
-            }
-            _race.NewRace(clean: _shiftDown);
-            return KeyEventResult.Handled;
-        }
         if (key == LogicalKeyboardKey.KeyQ)
         {
             // En una pelea, Q suelta la habilidad de tu criatura (`combate.md`).
-            if (!_combat.Ability())
-            {
-                _race.UsePower();
-            }
+            _combat.Ability();
             return KeyEventResult.Handled;
         }
         if (key == LogicalKeyboardKey.KeyF)
         {
             // Junto a un animal adulto del corral, mantener F lo faena
-            // (`fauna_por_planeta.md` §3); si no, lo de siempre.
-            if (!_farm.ButcherDown())
-            {
-                _race.Slap();
-            }
+            // (`fauna_por_planeta.md` §3).
+            _farm.ButcherDown();
             return KeyEventResult.Handled;
         }
         if ((key == LogicalKeyboardKey.ControlLeft) || (key == LogicalKeyboardKey.ControlRight))
@@ -2759,21 +2670,9 @@ public partial class WorldPageState : State<WorldPage>
             _villages.Interact();
             return false;
         }
-        // Junto a un poste o muelle de carrera, montado: la E larga antes que
-        // bajarse (`carreras_tierra_agua.md` §3).
-        if (_tracks.WantsE)
-        {
-            _tracks.Interact();
-            return false;
-        }
         if (_dungeons.WantsE)
         {
             _dungeons.Interact();
-            return false;
-        }
-        if (_arenas.WantsE)
-        {
-            _arenas.Interact();
             return false;
         }
         if (_creatures.Riding)
@@ -3222,14 +3121,12 @@ public partial class WorldPageState : State<WorldPage>
                 }
                 l104_.Add(new FpsBadge(fps: _game.Fps, worst: _game.WorstFrameMs));
             }))));
-            l102_.Add(new Positioned(default(Positioned.CtorFill), child: new IgnorePointer(child: new RaceHudView(hud: _race.Hud))));
             l102_.Add(new Positioned(left: 0.0, right: 0.0, top: 16.0, child: new IgnorePointer(child: new Center(child: new Column(mainAxisSize: MainAxisSize.Min, children: D.Build(new DartList<global::Worldloom.Interfaz.Widget>(), l105_ =>
             {
                 if ((_banner is not null) && (!_showStart))
                 {
                     l105_.Add(new Padding(padding: new EdgeInsets(default(EdgeInsets.CtorOnly), bottom: 8.0), child: new UiToast(_banner, accent: UiColors.Sky)));
                 }
-                l105_.Add(new RaceTopView(hud: _race.Hud));
                 l105_.Add(new CombatTimelineView(view: _combat.Hud));
                 l105_.Add(new SizedBox(height: 8.0));
                 if ((mode == ViewMode.Flight) && (!_showStart))
@@ -3273,7 +3170,6 @@ public partial class WorldPageState : State<WorldPage>
                 l107_.Add(new CombatBottomView(view: _combat.Hud));
                 l107_.Add(new SizedBox(height: 8.0));
                 l107_.Add(new VillagePanelView(controller: _villages));
-                l107_.Add(new AltarPanelView(panel: _tracks.Altar));
                 l107_.Add(new TitanPanelView(panel: _colossus.Panel));
                 l107_.Add(new SizedBox(height: 8.0));
                 l107_.Add(new CreatureHudView(hud: _creatures.Hud));
@@ -3309,7 +3205,7 @@ public partial class WorldPageState : State<WorldPage>
                         l108_.AddAll(DartList<global::Worldloom.Interfaz.Widget>.Of(new global::Worldloom.Interfaz.Widget[]
                         {
                             new SizedBox(height: 8.0),
-                            new CoopRoomPanel(coop: _coop, onOpenStart: () => { SetState(() => { _friends = true; }); }),
+                            new CoopRoomPanel(coop: _coop),
                         }));
                     }
                 }))));

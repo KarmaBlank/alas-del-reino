@@ -730,9 +730,21 @@ valles y la luna reflejada en el agua. Los números viven en
 ## Sombras quietas (2026-12-30, pedido del dueño)
 
 El sol gira seguido, no a saltos (antes todas las sombras se corrían juntas),
-y la sombra entra y sale con la luz del día en vez de aparecer. Pendiente:
-el dueño vio desaparecer una sombra al mirar abajo; `--foto-titan-pie
-<carpeta>` compara de frente y abajo desde el mismo punto y ahí no pasa.
+y la sombra entra y sale con la luz del día en vez de aparecer.
+
+**La sombra no depende de hacia dónde miras.** Godot descarta antes de dibujar
+los objetos cuya sombra «no puede» caer en lo que ve la cámara
+(`tighter_shadow_caster_culling`). Esa cuenta supone una cámara derecha y la
+nuestra va en espejo: sus planos quedaban al revés y, según el ángulo, borraba
+la sombra de un titán entero o la de árboles fuera de cuadro. Va **apagado** en
+`project.godot` y la cuenta la hacemos nosotros (`Vista.Shine` y
+`Vista.Shades`): el volumen de la vista, hasta donde hay sombras, alargado
+hacia el sol; lo que queda afuera no se dibuja en las capas de sombra. En el
+bosque tupido, en alta y a 1280×720: 30 millones de triángulos sin descarte
+(4,0 ms de placa), 25 con el nuestro (3,8 ms), 15 con el de Godot (3,3 ms, con
+sombras de menos). Se comprueba con `--foto-titan-pie <carpeta>`: mismo punto,
+mirando a 0, 20, 40, 60 y 80° hacia abajo; el suelo tiene que seguir en sombra
+en todas (con el descarte puesto, a 20° salía al sol).
 
 ## Rayos de sol (2026-12-30, pedido del dueño)
 

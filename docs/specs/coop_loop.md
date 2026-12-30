@@ -4,7 +4,11 @@ Estado: **Aprobado** (2026-12-05). El dueño aprobó todas las propuestas
 de §8 («Sí, apruebo»). Pedido original: «genera un loop jugable para
 jugar en coop» y «un modo de carreras aéreas».
 
-**Fase 1 en curso** (`src/Features/Race/`):
+> **Las carreras se quitaron del juego (2026-12-30, `textos_viejos.md`).** Todo lo
+> que este spec dice de ellas (circuitos, aros, rayo dorado, podio, N) es
+> historia. Sigue valiendo lo de santuarios, faroles y coop.
+
+**Fase 1, retirada**:
 - Hecho: circuito de 10 aros generado alrededor de donde estás (C),
   salida montada con cuenta regresiva y largada sincronizada en la sala
   (la da el anfitrión, con medio ping de corrección), aro siguiente

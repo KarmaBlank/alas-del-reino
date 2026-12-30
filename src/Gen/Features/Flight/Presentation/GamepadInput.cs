@@ -5,26 +5,23 @@ namespace Worldloom.Features.Flight.Presentation;
 
 /// <summary>
 /// Un botón del control que hace algo al apretarlo (no mientras se
-/// mantiene): montar, poderes, carrera, menú.
+/// mantiene): montar, inventario, menú.
 /// </summary>
 public sealed partial class PadAction : DartEnum
 {
     public static readonly PadAction Interact = new("interact", 0);
     public static readonly PadAction Power = new("power", 1);
-    public static readonly PadAction Slap = new("slap", 2);
-    public static readonly PadAction Race = new("race", 3);
-    public static readonly PadAction NewRace = new("newRace", 4);
-    public static readonly PadAction Menu = new("menu", 5);
-    public static readonly PadAction Dodge = new("dodge", 6);
+    public static readonly PadAction Menu = new("menu", 2);
+    public static readonly PadAction Dodge = new("dodge", 3);
     // Recursos e inventario (`recursos.md` §8.3).
-    public static readonly PadAction Up = new("up", 7);
-    public static readonly PadAction Down = new("down", 8);
-    public static readonly PadAction Left = new("left", 9);
-    public static readonly PadAction Right = new("right", 10);
-    public static readonly PadAction Confirm = new("confirm", 11);
-    public static readonly PadAction Cancel = new("cancel", 12);
+    public static readonly PadAction Up = new("up", 4);
+    public static readonly PadAction Down = new("down", 5);
+    public static readonly PadAction Left = new("left", 6);
+    public static readonly PadAction Right = new("right", 7);
+    public static readonly PadAction Confirm = new("confirm", 8);
+    public static readonly PadAction Cancel = new("cancel", 9);
 
-    public static readonly DartList<PadAction> Values = DartList<PadAction>.Unmodifiable(new PadAction[] { Interact, Power, Slap, Race, NewRace, Menu, Dodge, Up, Down, Left, Right, Confirm, Cancel });
+    public static readonly DartList<PadAction> Values = DartList<PadAction>.Unmodifiable(new PadAction[] { Interact, Power, Menu, Dodge, Up, Down, Left, Right, Confirm, Cancel });
 
     private PadAction(string enumName, long enumIndex) : base(enumName, enumIndex) { }
 }
@@ -36,10 +33,9 @@ public sealed partial class PadAction : DartEnum
 /// - Stick izquierdo: girar y subir/bajar (caminar en el suelo).
 /// - Stick derecho: la cámara.
 /// - A: aletear/saltar · B o gatillo derecho: impulso.
-/// - X: montar, bajarse o llamar al ave · Y: poder · LB: aletazo.
+/// - X: montar, bajarse o llamar al ave · Y: inventario.
 /// - LT: esquivar (`loop_criaturas.md` §14).
-/// - View/Back: carrera (en el podio, revancha) · RB: carrera nueva ·
-///   Start/Menú: el panel (como Esc).
+/// - Start/Menú: el panel (como Esc).
 ///
 /// Si el control no está o el complemento falla, no hace nada: el
 /// teclado sigue igual.
@@ -55,9 +51,6 @@ public partial class GamepadInput
     {
         { GamepadButton.X, PadAction.Interact },
         { GamepadButton.Y, PadAction.Power },
-        { GamepadButton.LeftBumper, PadAction.Slap },
-        { GamepadButton.Back, PadAction.Race },
-        { GamepadButton.RightBumper, PadAction.NewRace },
         { GamepadButton.Start, PadAction.Menu },
         { GamepadButton.LeftTrigger, PadAction.Dodge },
         { GamepadButton.DpadUp, PadAction.Up },

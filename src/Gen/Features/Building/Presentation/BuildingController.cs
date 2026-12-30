@@ -194,11 +194,6 @@ public partial class BuildingController : ChestHost
     /// <summary>Lo que hacen las teclas llevando la espadilla (null: no la llevas).</summary>
     public string HelmHint;
     /// <summary>
-    /// El altar de carreras (`carreras_tierra_agua.md` §5): abre las pistas
-    /// cercanas y larga una carrera. Lo engancha la página.
-    /// </summary>
-    public System.Action<Vector3> OnAltar;
-    /// <summary>
     /// Abre el panel de la estación [id] (`estaciones.md` §4); true si lo
     /// abrió. Lo engancha el controlador de las estaciones.
     /// </summary>
@@ -1174,8 +1169,8 @@ public partial class BuildingController : ChestHost
         {
             return;
         }
-        // El altar de carreras, en pausa (dueño 2026-12-11).
-        if (Paused.Races && (Pieces.All[index].Id == Pieces.Altar))
+        // Ya no hay carreras: el altar solo queda en obras viejas.
+        if ((Pieces.All[index].Id == Pieces.Altar))
         {
             return;
         }
@@ -1763,8 +1758,6 @@ public partial class BuildingController : ChestHost
                 return (OnStation is null) ? (string)(null) : (string)($"E  Usar {DartString.ToLowerCase(p.Def.Name)}");
             case var c81_ when c81_ == PieceUse.Nest:
                 return Creatures.IncubatorPrompt($"nido:{p.Id}");
-            case var c82_ when c82_ == PieceUse.Altar:
-                return (OnAltar is null) ? "Altar de carreras" : "E  Altar de carreras: abrir pistas y correr";
             case var c83_ when c83_ == PieceUse.Door:
                 return _state.OpenDoors.Contains(p.Id) ? "E  Cerrar la puerta" : "E  Abrir la puerta";
             case var c84_ when c84_ == PieceUse.Oar:
@@ -1959,15 +1952,6 @@ public partial class BuildingController : ChestHost
                     return false;
                 }
                 return Creatures.IncubateAt($"nido:{p.Id}", b.Frame.ToWorld(p.X, p.Z, p.H) + (b.Up * 0.15));
-            case var c96_ when c96_ == PieceUse.Altar:
-                var b2 = _state.Bases[p.Base];
-                System.Action<Vector3> open = OnAltar;
-                if ((b2 is null) || (open is null))
-                {
-                    return false;
-                }
-                open(b2.Frame.ToWorld(p.X, p.Z, p.H));
-                return true;
             case var c97_ when c97_ == PieceUse.Door:
                 _request(new DartMap<string, object> { { "k", "puerta" }, { "p", p.Id }, { "a", !_state.OpenDoors.Contains(p.Id) } });
                 return true;

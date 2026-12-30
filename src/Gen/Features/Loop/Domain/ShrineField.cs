@@ -23,50 +23,6 @@ public sealed partial class ShrineKind : DartEnum
 }
 
 /// <summary>
-/// El arco de salida de una pista: un anillo de [radius] u con
-/// centro [center] y eje [axis] (unitario, el sentido de paso).
-/// </summary>
-public partial class ShrineGate
-{
-    public readonly Vector3 Center;
-    public readonly Vector3 Axis;
-    public readonly double Radius;
-    /// <summary>El suelo bajo el aro (de ahí baja su hilo de luz).</summary>
-    public readonly Vector3 Ground;
-
-    public ShrineGate(Vector3 center, Vector3 axis, double radius, Vector3 ground = null)
-    {
-        this.Center = center;
-        this.Axis = axis;
-        this.Radius = radius;
-        this.Ground = ground;
-    }
-
-    /// <summary>
-    /// Si el tramo de [from] a [to] atraviesa el anillo: corta su plano a
-    /// menos de [radius] + [slack] del centro. Sirve igual a 300 u/s que
-    /// caminando (no depende de cuántos cuadros tarde).
-    /// </summary>
-    public bool Crossed(Vector3 from, Vector3 to, double slack = 1.0)
-    {
-        double a = (from - Center).Dot(Axis);
-        double b = (to - Center).Dot(Axis);
-        if (a == b)
-        {
-            return false;
-        }
-        if ((a > 0L && b > 0L) || (a < 0L && b < 0L))
-        {
-            return false;
-        }
-        double t = a / (a - b);
-        var hit = from + ((to - from) * t);
-        double reach = Radius + slack;
-        return hit.DistanceToSquared(Center) <= reach * reach;
-    }
-}
-
-/// <summary>
 /// Un santuario del planeta: un pedestal de piedra en un lugar que llama la
 /// atención. Llegar lo despierta.
 /// </summary>

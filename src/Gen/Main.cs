@@ -824,9 +824,7 @@ public static partial class MainLib
         // `--sin-mapa`: sin cartografía, minimapa ni haces (medir A/B,
         // `mapa_y_marcas.md` §8).
         MapController.Off = args.Contains("--sin-mapa");
-        // Carreras y liga en pausa (dueño 2026-12-11): `--con-carreras` y
-        // `--con-liga` las muestran para probar.
-        Paused.Races = !args.Contains("--con-carreras");
+        // La liga, en pausa (dueño 2026-12-11): `--con-liga` la muestra.
         Paused.League = !args.Contains("--con-liga");
         // `--foto-mapa <carpeta>`: minimapa, mapa grande, catalejo y haz
         // (`mapa_y_marcas.md` §9).
@@ -1051,8 +1049,6 @@ public static partial class MainLib
         WorldGame.BirdDemo = args.Contains("--prueba-ave");
         // TEMPORAL
         WorldGame.BirdGallery = args.Contains("--galeria-aves");
-        // TEMPORAL
-        RaceController.AutoStart = args.Contains("--prueba-carrera");
         // TEMPORAL
         long hour = args.IndexOf("--hora");
         if (hour >= 0 && hour + 1 < args.Length)

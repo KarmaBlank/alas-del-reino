@@ -5,12 +5,10 @@ namespace Worldloom.Features.Loop.Presentation;
 
 /// <summary>
 /// Plumas de luz, nivel de vuelo y santuarios dormidos
-/// (`coop_loop.md` §2, §4, §5). Se engancha al juego como las carreras.
+/// (`coop_loop.md` §2, §4, §5).
 /// </summary>
 public partial class LoopController
 {
-    /// <summary>Hasta dónde del santuario se puede largar su carrera.</summary>
-    public const double RaceReach = 120.0;
     public const double _fadeTime = 0.6;
     public static readonly PhysicallyBasedMaterial _stoneMat = D.Also(new PhysicallyBasedMaterial(), o1_ =>
     {
@@ -50,7 +48,6 @@ public partial class LoopController
     public const double DetailRange = 500.0;
     public readonly WorldGame Game;
     public readonly CoopController Coop;
-    public readonly RaceController Race;
     public readonly ProgressStore _store;
     /// <summary>Contador de plumas y avisos (null: escondido).</summary>
     public readonly ValueNotifier<(string Detail, bool LevelUp, string Line)?> Hud = new ValueNotifier<(string Detail, bool LevelUp, string Line)?>(null);
@@ -71,37 +68,16 @@ public partial class LoopController
     public readonly DartMap<long, ShrineView> _shrineViews = new DartMap<long, ShrineView>();
     public PreprocessedMaterial _beamDormant;
     public PreprocessedMaterial _beamAwake;
-    /// <summary>Los aros dorados de las pistas cercanas, por id de sitio.</summary>
-    public readonly DartMap<long, (ShrineGate Gate, Node Node)> _trackGates = new DartMap<long, (ShrineGate Gate, Node Node)>();
-    /// <summary>Arcos que ya largaron (se rearman al alejarte).</summary>
-    public readonly DartSet<long> _trackUsed = new DartSet<long>();
-    /// <summary>La salida que pidió el arco recién cruzado (la lee [_raceStart]).</summary>
-    public (Vector3 At, Vector3 Forward)? _gateStart;
-    public double _trackScanAt = -1.0;
     public double _shrineStepAt = 0.0;
-    /// <summary>Santuarios cuyo rayo ya largó (se rearman al alejarte).</summary>
-    public readonly DartSet<long> _gateUsed = new DartSet<long>();
 
-    public LoopController(WorldGame game, CoopController coop, RaceController race = null, ProgressStore store = null)
+    public LoopController(WorldGame game, CoopController coop, ProgressStore store = null)
     {
         this.Game = game;
         this.Coop = coop;
-        this.Race = race;
         this._store = store ?? new ProgressStore();
         var o7_ = Game;
         o7_.OnLoopFrame = _frame;
-        o7_.LoopTags = _tags;
-        // Las carreras salen de los santuarios despiertos (`coop_loop.md` §3.1).
-        var o8_ = Race;
-        if (o8_ != null)
-        {
-            o8_.StartPoint = _raceStart;
-            o8_.OnNoStart = () =>
-            {
-                _say("Las carreras salen de los santuarios y de las pistas", detail: ("Despierta un santuario y cruza volando su " + "rayo dorado"));
-            };
-        }
-        // Las carreras ya escuchan los eventos de la sala: se encadena.
+        // Si otro ya escucha los eventos de la sala, se encadena.
         System.Action<long, DartMap<string, object>> previous = Coop.OnGame;
         Coop.OnGame = (long from, DartMap<string, object> data) =>
         {
@@ -188,15 +164,8 @@ public partial class LoopController
 
     public void Dispose()
     {
-        var o14_ = Race;
-        if (o14_ != null)
-        {
-            o14_.StartPoint = null;
-            o14_.OnNoStart = null;
-        }
         var o15_ = Game;
         o15_.OnLoopFrame = null;
-        o15_.LoopTags = null;
         o15_.BoostScale = 1.0;
         o15_.TopSpeedScale = 1.0;
         Hud.Dispose();
@@ -222,17 +191,6 @@ public partial class LoopController
             _shrineScanAt = now + 1.0;
             _scanShrines(pos);
         }
-        // Los arcos de vuelo de las pistas, en pausa con las carreras (dueño
-        // 2026-12-11).
-        if (!Paused.Races)
-        {
-            if (now >= _trackScanAt)
-            {
-                _trackScanAt = now + 1.0;
-                _scanTrackGates(pos, now);
-            }
-            _stepTrackGates(pos);
-        }
         _stepShrines(pos, now);
         _stepFades(now);
         if (((((string Detail, bool LevelUp, string Line)?)(object)Hud.Value) is not null) && now > _hudUntil)
@@ -251,12 +209,6 @@ public partial class LoopController
             Game.FlightWorld.Floors.Remove(("santuario", D.L(e.Key)));
         }
         _shrineViews.Clear();
-        foreach ((ShrineGate Gate, Node Node) g in _trackGates.Values)
-        {
-            Game.Scene.Remove(g.Node);
-        }
-        _trackGates.Clear();
-        _trackUsed.Clear();
         _seed = seed;
         _shrines = _shrineField(seed);
         _progress = _store.Load(seed);
@@ -480,7 +432,6 @@ public partial class LoopController
             }
             if (_progress.Shrines.Contains(s.Id))
             {
-                _stepBeamGate(s, pos);
                 continue;
             }
             // Llegar lo despierta (`santuarios_y_mazmorras.md` §2.1).
@@ -489,39 +440,6 @@ public partial class LoopController
                 _awaken(s.Id, broadcast: true);
             }
         }
-    }
-
-    /// <summary>
-    /// Cruzar volando el rayo de un santuario despierto larga su carrera (o
-    /// la revancha desde el podio) (`coop_loop.md` §3.1, 2026-12-07).
-    /// </summary>
-    public void _stepBeamGate(Shrine s, Vector3 pos)
-    {
-        var r = Race;
-        var from = _last;
-        if ((r is null) || (from is null))
-        {
-            return;
-        }
-        if (_gateUsed.Contains(s.Id))
-        {
-            if (BeamGate.OffAxis(s.Position, pos) > BeamGate.Rearm)
-            {
-                _gateUsed.Remove(s.Id);
-            }
-            return;
-        }
-        var state = Game.LocalState;
-        if ((!state.Mounted) || state.Active.IsGrounded)
-        {
-            return;
-        }
-        if (!BeamGate.Crossed(s.Position, from, pos))
-        {
-            return;
-        }
-        _gateUsed.Add(s.Id);
-        r.StartFromGate();
     }
 
     public void _save()
@@ -556,193 +474,7 @@ public partial class LoopController
         _say(title, detail: detail, levelUp: true);
     }
 
-    /// <summary>
-    /// La salida del santuario despierto más cercano (a menos de
-    /// [raceReach]): 14 u sobre el pedestal, mirando hacia un rumbo que
-    /// sale de su semilla. Todos los jugadores arman el mismo circuito.
-    /// </summary>
-    public (Vector3 At, Vector3 Forward)? _raceStart()
-    {
-        (Vector3 At, Vector3 Forward)? forced = _gateStart;
-        if (forced is not null)
-        {
-            return forced.Value;
-        }
-        var pos = Game.LocalState.Active.Position;
-        foreach (var v in _shrineViews.Values)
-        {
-            var s = v.Shrine;
-            if (!_progress.Shrines.Contains(s.Id))
-            {
-                continue;
-            }
-            if (s.Position.DistanceTo(pos) > RaceReach)
-            {
-                continue;
-            }
-            var up = s.Position.Normalized();
-            Vector3 @ref = (System.Math.Abs(up.X) < 0.9) ? Vector3.Create(1.0, 0.0, 0.0) : Vector3.Create(0.0, 0.0, 1.0);
-            var a = up.Cross(@ref);
-            a.Normalize();
-            var b = up.Cross(a);
-            b.Normalize();
-            double angle = (D.Mod((s.Id * 0.6180339887), 1.0)) * 2L * System.Math.PI;
-            // En uno de agua el pedestal está en el fondo: se sale del mar.
-            Vector3 @base = (s.Kind == ShrineKind.Agua) ? up * System.Math.Max(s.Position.Length, Game.FlightWorld.SeaRadius) : s.Position;
-            return (At: @base + (up * 14.0), Forward: (a * System.Math.Cos(angle)) + (b * System.Math.Sin(angle)));
-        }
-        // Las pistas del atlas (`worldgen.md` §14): su arco de vuelo, si
-        // está cerca (N desde ahí).
-        foreach ((ShrineGate Gate, Node Node) g in _trackGates.Values)
-        {
-            if (g.Gate.Center.DistanceTo(pos) <= RaceReach)
-            {
-                return TrackAirGate.Start(g.Gate);
-            }
-        }
-        return null;
-    }
-
     // ── Marcas en pantalla ─────────────────────────────────────────────
-    public DartList<(Vector3 At, double Far, string Name)> _tags()
-    {
-        var pos = Game.LocalState.Active.Position;
-        DartList<(Vector3 At, double Far, string Name)> @out = new DartList<(Vector3 At, double Far, string Name)>();
-        // El arco de vuelo más cercano (§3.2).
-        ShrineGate gate = default;
-        double gateD = DartDouble.Infinity;
-        foreach ((ShrineGate Gate, Node Node) g in _trackGates.Values)
-        {
-            double d = g.Gate.Center.DistanceTo(pos);
-            if (d < gateD)
-            {
-                gateD = d;
-                gate = g.Gate;
-            }
-        }
-        if ((gate is not null) && gateD < 900L)
-        {
-            @out.Add((At: gate.Center + (gate.Center.Normalized() * (gate.Radius + 2L)), Far: 0.0, Name: (gateD < 200L) ? "Arco de vuelo · crúzalo volando en tu ave: carrera" : $"Arco de vuelo · {D.Round(gateD)} u"));
-        }
-        return @out;
-    }
-
-    /// <summary>
-    /// Cada 1 s: aparecen con fundido los arcos de las pistas a ≤
-    /// [TrackAirGate.showRange] u y se van los que quedaron lejos.
-    /// </summary>
-    public void _scanTrackGates(Vector3 pos, double now)
-    {
-        var atlas = (Game.Config is { } t28_ ? t28_.Atlas : default(WorldAtlas));
-        if (atlas is null)
-        {
-            return;
-        }
-        var sites = atlas.SitesNear(pos.Normalized(), TrackAirGate.ShowRange, kinds: DartSet<SiteKind>.Of(new SiteKind[] { SiteKind.Track }));
-        var seen = new DartSet<long>();
-        foreach (var site in sites)
-        {
-            seen.Add(site.Id);
-            if (_trackGates.ContainsKey(site.Id))
-            {
-                continue;
-            }
-            var gate = TrackAirGate.Of(site, Game.FlightWorld.SurfaceRadius);
-            var node = _trackGateNode(gate);
-            Game.Scene.Add(node);
-            node.Scale = Vector3.All(0.001);
-            _fades[node] = (Grow: true, Remove: false, Start: now);
-            _trackGates[site.Id] = (Gate: gate, Node: node);
-        }
-        foreach (long id in _trackGates.Keys.ToList())
-        {
-            if (seen.Contains(id))
-            {
-                continue;
-            }
-            (ShrineGate Gate, Node Node) g = _trackGates.RemoveOrNull(id).Value;
-            _fades[g.Node] = (Grow: false, Remove: true, Start: now);
-            _trackUsed.Remove(id);
-        }
-    }
-
-    /// <summary>
-    /// El aro dorado parado y un hilo de luz hasta el suelo. El nodo queda
-    /// sin giro en su centro: el aro y el hilo giran cada uno lo suyo.
-    /// </summary>
-    public Node _trackGateNode(ShrineGate g)
-    {
-        var up = g.Center.Normalized();
-        var root = new Node(name: "arco-de-vuelo");
-        root.Position = g.Center;
-        root.Add(D.Also(new Node(mesh: new Mesh(new TorusGeometry(radius: g.Radius, tubeRadius: g.Radius / 12L, radialSegments: 40L, tubularSegments: 8L), _lampOn)), o29_ =>
-        {
-            o29_.ShadowCastingMode = ShadowCastingMode.Off;
-            o29_.Rotation = Quaternion.FromTwoVectors(Vector3.Create(0.0, 1.0, 0.0), g.Axis);
-        }));
-        var floor = g.Ground;
-        if (floor is not null)
-        {
-            var bottom = g.Center - (up * g.Radius);
-            double drop = (bottom - floor).Dot(up);
-            if (drop > 0.5)
-            {
-                root.Add(D.Also(new Node(mesh: new Mesh(new CuboidGeometry(Vector3.Create(0.12, 1.0, 0.12)), _lampOff)), o30_ =>
-                {
-                    o30_.ShadowCastingMode = ShadowCastingMode.Off;
-                    o30_.Position = ((bottom + floor) * 0.5) - g.Center;
-                    o30_.Rotation = Quaternion.FromTwoVectors(Vector3.Create(0.0, 1.0, 0.0), up);
-                    o30_.Scale = Vector3.Create(1.0, drop, 1.0);
-                }));
-            }
-        }
-        return root;
-    }
-
-    /// <summary>
-    /// Cruzar volando un arco, montado en el ave, larga la carrera aérea de
-    /// esa pista (o, desde el podio, la revancha), como el rayo de un
-    /// santuario. Se rearma al alejarte [TrackAirGate.rearm] u.
-    /// </summary>
-    public void _stepTrackGates(Vector3 pos)
-    {
-        var r = Race;
-        var from = _last;
-        if ((r is null) || (from is null) || _trackGates.IsEmpty)
-        {
-            return;
-        }
-        var state = Game.LocalState;
-        bool flying = state.Mounted && (!state.Active.IsGrounded);
-        foreach (var e in _trackGates.Entries)
-        {
-            var g = (((ShrineGate Gate, Node Node))(object)e.Value).Gate;
-            if (_trackUsed.Contains(D.L(e.Key)))
-            {
-                if (g.Center.DistanceTo(pos) > TrackAirGate.Rearm + g.Radius)
-                {
-                    _trackUsed.Remove(D.L(e.Key));
-                }
-                continue;
-            }
-            if ((!flying) || (!g.Crossed(from, pos, slack: TrackAirGate.Slack)))
-            {
-                continue;
-            }
-            _trackUsed.Add(D.L(e.Key));
-            _gateStart = TrackAirGate.Start(g);
-            try
-            {
-                r.StartFromGate();
-            }
-            finally
-            {
-                _gateStart = null;
-            }
-            return;
-        }
-    }
-
     /// <summary>Devuelve true si el evento era de plumas o santuarios.</summary>
     public bool _onGame(long from, DartMap<string, object> d)
     {

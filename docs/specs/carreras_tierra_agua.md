@@ -5,7 +5,8 @@
 > los sitios del atlas quedan, sin dibujarse ni largarse
 > (`Paused.races`, `--con-carreras` para probar).
 
-Estado: **Aprobado** (2026-12-06, «sigue con todo lo que queda», con mis
+Estado: **Retirado** (2026-12-30: carreras y arenas se quitaron del juego,
+`textos_viejos.md`; queda como historia). Antes: **Aprobado** (2026-12-06, «sigue con todo lo que queda», con mis
 recomendaciones; tarea de la noche de la sesión principal). Baja a
 números `loop_criaturas.md` §12.1–12.2 y §19 (fase 12), sobre lo que ya
 corre de `coop_loop.md` §3 (carreras aéreas). Si algo choca, manda este

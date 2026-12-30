@@ -38,22 +38,6 @@ public static partial class ShrineGatesTestLib
                 Comprobar.Expect(ShrineFrame.ToWorld(Vector3.Create(0.0, 1.0, 0.0), up).DistanceTo(up), Comprobar.LessThan(1e-5));
             }
         });
-        Comprobar.Group("ShrineGate: pasar es cruzar el anillo", () =>
-        {
-            var g = new ShrineGate(Vector3.Create(0.0, 0.0, 0.0), Vector3.Create(1.0, 0.0, 0.0), 4.0);
-            Comprobar.Test("por el medio cuenta; por el costado o sin cruzar, no", () =>
-            {
-                Comprobar.Expect(g.Crossed(Vector3.Create(-1.0, 0.0, 0.0), Vector3.Create(1.0, 1.0, 0.0)), Comprobar.IsTrue);
-                Comprobar.Expect(g.Crossed(Vector3.Create(-1.0, 3.5, 0.0), Vector3.Create(0.5, 3.5, 0.0)), Comprobar.IsTrue);
-                Comprobar.Expect(g.Crossed(Vector3.Create(-1.0, 7.0, 0.0), Vector3.Create(1.0, 7.0, 0.0)), Comprobar.IsFalse);
-                Comprobar.Expect(g.Crossed(Vector3.Create(-3.0, 0.0, 0.0), Vector3.Create(-1.0, 0.0, 0.0)), Comprobar.IsFalse);
-                Comprobar.Expect(g.Crossed(Vector3.Create(0.0, -2.0, 1.0), Vector3.Create(0.0, 2.0, 1.0)), Comprobar.IsFalse);
-                // A 300 u/s (un tramo de 10 u por cuadro) también.
-                Comprobar.Expect(g.Crossed(Vector3.Create(-5.0, 1.0, 1.0), Vector3.Create(5.0, 1.0, 1.0)), Comprobar.IsTrue);
-                // Para un lado y para el otro.
-                Comprobar.Expect(g.Crossed(Vector3.Create(1.0, 0.0, 0.0), Vector3.Create(-1.0, 0.0, 0.0)), Comprobar.IsTrue);
-            });
-        });
         Comprobar.Group("Santuarios: llegar y ya (santuarios_y_mazmorras.md §2.1)", () =>
         {
             var home = Vector3.Create(0.2, 1.0, 0.1);

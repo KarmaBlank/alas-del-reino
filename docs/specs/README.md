@@ -26,7 +26,7 @@ Cada sistema se describe aquí **antes** de programarse (ver `CLAUDE.md`).
 | [distribution.md](distribution.md) | Instalador, actualizaciones y notas del parche | Aprobado |
 | [render_quality.md](render_quality.md) | Calidad gráfica (resolución automática) | Implementado |
 | [santuarios_y_mazmorras.md](santuarios_y_mazmorras.md) | Santuarios que dan poderes (planear, gancho) en vez de plumas; mazmorras | Fases A y B hechas (2026-12-28; la B, en [mazmorras.md](mazmorras.md)); C–D en borrador |
-| [coop_loop.md](coop_loop.md) | Loop jugable en coop (carreras aéreas, plumas, santuarios) | Aprobado (fase 1 en curso) · carreras aéreas en pausa (dueño 2026-12-11) |
+| [coop_loop.md](coop_loop.md) | Loop jugable en coop (carreras aéreas, plumas, santuarios) | Aprobado · carreras quitadas (2026-12-30) |
 | [loop_criaturas.md](loop_criaturas.md) | Rediseño del loop: Códice de 151 criaturas domables, zonas de pelea «Por fases» (Ecos) en coop, monturas con estamina y hambre, noche y reaparición, crafteo, bases, caza, cocina, pesca, aldeas y liga, carreras, música (paraguas con fases) | Aprobado (fase 0 hecha, falta probarla) |
 | [recursos.md](recursos.md) | Fase 3: recursos, inventario, barra, crafteo y UI; tala estilo Valheim, fogata, antorcha, lecho, dormir, noche con luces locales, reaparición, guardado y coop | Aprobado (en curso) |
 | [volver_a_la_fogata.md](volver_a_la_fogata.md) | Habilidad de todos: canalizar 3 s quieto y volver a la última fogata usada (o al inicio), espera de 4 min, coop | Aprobado (2026-12-16, pedido del dueño) |
@@ -69,8 +69,8 @@ Cada sistema se describe aquí **antes** de programarse (ver `CLAUDE.md`).
 | [estaciones.md](estaciones.md) | Estaciones de crafteo bien hechas (mesa de trabajo, horno y fundición, telar, yunque, mesa de cantero) con cola de pedidos por estación (sueltos y permanentes), tiempo por unidad, materiales de los cofres de la base, quien atiende (viajero o ayudante de la granja), barra, fuego y chispas; metal: lingotes de cobre y de hierro, hacha y pico de hierro | Aprobado (2026-12-10, pedido del dueño) |
 | [trailer.md](trailer.md) | Tráiler guionado `--video-trailer`: ~35 s sin cortes ni HUD, en Alta y despejado, con las mecánicas reales (orilla de un lago, timelapse de la noche, montar, subir hacia el titán sobre las nubes, soltarse, el ave te atrapa, bajar al lago y lanzar la caña); `estado.txt` «grabar»/«fin» para grabar con la barra de juegos | Aprobado (2026-12-10, pedido del dueño) |
 | [menu_principal.md](menu_principal.md) | El menú al abrir el juego, con un mundo generado de fondo: continuar, mundos, jugar con amigos, opciones y salir | Aprobado (2026-12-30, pedido del dueño) |
-| [primera_persona_v2.md](primera_persona_v2.md) | La 1.ª persona con el mismo cuerpo de la 3.ª: pies y pecho al mirar abajo, brazos que salen de los hombros | Borrador (2026-12-30) |
-| [textos_viejos.md](textos_viejos.md) | Lista de textos, botones y paneles viejos para que el dueño decida qué se quita | Borrador (2026-12-30) |
+| [primera_persona_v2.md](primera_persona_v2.md) | La 1.ª persona con el mismo cuerpo de la 3.ª: pies y pecho al mirar abajo, brazos que salen de los hombros | Aprobado, en curso (2026-12-30) |
+| [textos_viejos.md](textos_viejos.md) | Lista de textos, botones y paneles viejos que se quitaron | Hecho (2026-12-30) |
 
 ## Presupuesto de rendimiento (60 FPS = 16,6 ms por cuadro)
 

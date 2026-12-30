@@ -1,9 +1,9 @@
 # Spec: la primera persona con cuerpo
 
-Estado: **Borrador** (2026-12-30). Pedido del dueño: «sacar referencias de
+Estado: **Aprobado** (2026-12-30, «tu propuesta, perfecta, tal cual»). Pedido del dueño: «sacar referencias de
 otros juegos… cómo maneja el cuerpo, las manos que se ven en cámara, porque
-siento que lo estamos simulando medio raro». No se programa hasta que lo
-apruebe. Hoy vale `primera_persona.md` §4.
+siento que lo estamos simulando medio raro». Reemplaza etapa
+por etapa a `primera_persona.md` §4.
 
 ## 1. Cómo lo hacen los demás
 

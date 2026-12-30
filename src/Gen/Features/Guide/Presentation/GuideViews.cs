@@ -83,7 +83,7 @@ public partial class GuideStepCardState : State<GuideStepCard>
         {
             l4_.Add(new Text(v.Header ?? (v.Done ? "Primeros pasos" : $"Primeros pasos · {v.Number} de {v.Total}"), style: UiText.Label(k)));
             l4_.Add(new SizedBox(height: UiSpace.Xs * k));
-            l4_.Add(new Text(v.Title, style: UiText.Body(k).CopyWith(fontWeight: FontWeight.W700)));
+            if (DartString.IsNotEmpty(v.Title)) l4_.Add(new Text(v.Title, style: UiText.Body(k).CopyWith(fontWeight: FontWeight.W700)));
             if (v.Progress is not null)
             {
                 l4_.AddAll(DartList<global::Worldloom.Interfaz.Widget>.Of(new global::Worldloom.Interfaz.Widget[]
@@ -92,7 +92,7 @@ public partial class GuideStepCardState : State<GuideStepCard>
                     new Text(v.Progress, style: UiText.Body(k).CopyWith(fontWeight: FontWeight.W700, color: UiColors.Sky)),
                 }));
             }
-            l4_.Add(new AnimatedSize(duration: UiMotion.Change, curve: UiMotion.CurveIn, alignment: Alignment.TopLeft, child: _folded ? (SingleChildRenderObjectWidget)(new SizedBox(width: DartDouble.Infinity)) : (SingleChildRenderObjectWidget)(new Padding(padding: new EdgeInsets(default(EdgeInsets.CtorOnly), top: UiSpace.Xs * k), child: new Text(v.Body, style: UiText.Detail(k, color: UiColors.Ink))))));
+            l4_.Add(new AnimatedSize(duration: UiMotion.Change, curve: UiMotion.CurveIn, alignment: Alignment.TopLeft, child: _folded || !DartString.IsNotEmpty(v.Body) ? (SingleChildRenderObjectWidget)(new SizedBox(width: DartDouble.Infinity)) : (SingleChildRenderObjectWidget)(new Padding(padding: new EdgeInsets(default(EdgeInsets.CtorOnly), top: UiSpace.Xs * k), child: new Text(v.Body, style: UiText.Detail(k, color: UiColors.Ink))))));
             if (DartString.IsNotEmpty(v.Keys))
             {
                 l4_.AddAll(DartList<global::Worldloom.Interfaz.Widget>.Of(new global::Worldloom.Interfaz.Widget[]
@@ -128,51 +128,6 @@ public partial class SmallKeyHint : StatelessWidget
             new SizedBox(width: UiSpace.Xs * k),
             new Text(Action, style: UiText.Detail(k)),
         }));
-    }
-}
-
-/// <summary>
-/// El panel de controles (F1), con todas las teclas por secciones: cada
-/// tecla en su píldora y la acción al lado (`ui.md` §7, panel modal).
-/// </summary>
-public partial class ControlsPanel : StatelessWidget
-{
-    public readonly GuideController Guide;
-
-    public ControlsPanel(GuideController guide, Key key = null) : base(key: key)
-    {
-        this.Guide = guide;
-    }
-
-    public override Widget Build(BuildContext context)
-    {
-        double k = UiScale.Of(context);
-        return new ValueListenableBuilder<bool>(valueListenable: Guide.ControlsOpen, builder: (BuildContext _1, bool open, Widget _2) => new UiPanel(open: open, title: "Controles", closeHint: "F1 o Esc cerrar", onClose: () => Guide.CloseControls(), maxWidth: 1100.0, maxHeight: 760.0, child: new SingleChildScrollView(child: new Wrap(spacing: UiSpace.Xl * k, runSpacing: UiSpace.Lg * k, children: D.Build(new DartList<Widget>(), l5_ =>
-        {
-            foreach (var it6_ in ControlsLib.ControlSections)
-            {
-                var title = it6_.Item1;
-                var rows = it6_.Item2;
-                if (!(Paused.Races && (title == "Carreras")))
-                {
-                    l5_.Add(new SizedBox(width: 320L * k, child: new Column(crossAxisAlignment: CrossAxisAlignment.Start, children: D.Build(new DartList<Widget>(), l7_ =>
-                    {
-                        l7_.Add(new UiSectionTitle(title));
-                        foreach (var it8_ in rows)
-                        {
-                            var key = it8_.Item1;
-                            var what = it8_.Item2;
-                            l7_.Add(new Padding(padding: new EdgeInsets(default(EdgeInsets.CtorOnly), bottom: UiSpace.Xs * k), child: new Row(crossAxisAlignment: CrossAxisAlignment.Center, children: DartList<Widget>.Of(new Widget[]
-                            {
-                                new SizedBox(width: 128L * k, child: new Align(alignment: Alignment.CenterLeft, child: new UiKey(key))),
-                                new SizedBox(width: UiSpace.Sm * k),
-                                new Expanded(child: new Text(what, style: UiText.Detail(k, color: UiColors.Ink))),
-                            }))));
-                        }
-                    }))));
-                }
-            }
-        })))));
     }
 }
 

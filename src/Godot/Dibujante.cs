@@ -6,6 +6,7 @@ using RS = Godot.RenderingServer;
 using Node = Worldloom.Motor.Node;
 using Material = Worldloom.Motor.Material;
 using Skin = Worldloom.Motor.Skin;
+using Aabb3 = Worldloom.Engine.VectorMath.Aabb3;
 using Vec3 = Worldloom.Engine.VectorMath.Vector3;
 
 /// <summary>Desde dónde se mira en este cuadro.</summary>
@@ -82,6 +83,44 @@ public sealed class Vista
             if (Planes[i] * c.X + Planes[i + 1] * c.Y + Planes[i + 2] * c.Z + Planes[i + 3] < -r) return false;
         return true;
     }
+
+    // Los lados del volumen desde donde algo puede echar sombra en cuadro: el
+    // de la vista (hasta donde hay sombras) alargado hacia el sol.
+    readonly List<(Vector3 N, float D)> _shade = [];
+
+    /// <summary>Arma ese volumen para una luz que viaja en [light].</summary>
+    public void Shine(Vector3 light, float reach)
+    {
+        _shade.Clear();
+        System.Span<(Vector3 N, float D)> all = stackalloc (Vector3, float)[6];
+        for (var i = 0; i < 6; i++) all[i] = (new((float)Planes[i * 4], (float)Planes[i * 4 + 1], (float)Planes[i * 4 + 2]), (float)Planes[i * 4 + 3]);
+        all[1] = (-Look, Look.Dot(Position) + reach);
+        foreach (var a in all)
+        {
+            var along = a.N.Dot(light);
+            // Lo que ya está afuera de este lado y la luz no lo mete.
+            if (along <= 0) { _shade.Add(a); continue; }
+            // El lado que la luz sí cruza no descarta solo: su suma con uno que
+            // no cruza da el borde de la sombra, paralelo a la luz.
+            foreach (var b in all)
+            {
+                var other = b.N.Dot(light);
+                if (other >= 0) continue;
+                var k = -other / along;
+                var n = b.N + a.N * k;
+                var size = n.Length();
+                if (size > 1e-4f) _shade.Add((n / size, (b.D + a.D * k) / size));
+            }
+        }
+    }
+
+    /// <summary>La sombra de esa caja puede caer en lo que se ve.</summary>
+    public bool Shades(Vector3 mid, Vector3 half)
+    {
+        foreach (var (n, d) in _shade)
+            if (n.Dot(mid) + d < -(System.Math.Abs(n.X) * half.X + System.Math.Abs(n.Y) * half.Y + System.Math.Abs(n.Z) * half.Z)) return false;
+        return true;
+    }
 }
 
 /// <summary>
@@ -112,7 +151,14 @@ public sealed class Dibujante
         public Skin Skin;
         public Rid Skeleton;
         public int Bones;
+        // Para no dar sombra cuando no puede caer en cuadro.
+        public RS.ShadowCastingSetting[] Casts = [];
+        public Aabb3[] Bounds = [];
+        public Vector3 Mid, Half;
+        public bool Shades = true;
     }
+    // Las piezas quietas que dan sombra.
+    readonly HashSet<Node> _casters = [];
 
     public Dibujante(Rid viewport)
     {
@@ -279,6 +325,9 @@ public sealed class Dibujante
         Sonda.Lap("dibujo: huesos");
         Mirrors(s, size, scale);
         Sonda.Lap("dibujo: espejos");
+        if (s.DirectionalLight is { CastsShadow: true } sun) Eye.Shine(Mates.V(sun.Direction).Normalized(), (float)sun.ShadowMaxDistance);
+        Shade();
+        Sonda.Lap("dibujo: quién da sombra");
         foreach (var c in s.Render.Instanced)
         {
             c.Drawn ??= new Copias(c, Scenario);
@@ -353,6 +402,10 @@ public sealed class Dibujante
         if (count == 0) return;
         if (n.Skin != p.Skin) { p.Skin = n.Skin; if (n.Skin != null) _skinned.Add(n); else _skinned.Remove(n); }
         var at = n.Skin != null ? Transform3D.Identity : Mates.At(n.GlobalTransform);
+        if (p.Casts.Length != count) (p.Casts, p.Bounds) = (new RS.ShadowCastingSetting[count], new Aabb3[count]);
+        System.Array.Clear(p.Bounds);
+        p.Shades = true;
+        if (n.Skin == null && n.ShadowCastingMode != ShadowCastingMode.Off) _casters.Add(n); else _casters.Remove(n);
         for (var i = 0; i < count; i++)
         {
             var r = p.Items[i];
@@ -363,11 +416,51 @@ public sealed class Dibujante
             RS.InstanceSetTransform(r, at);
             RS.InstanceSetLayerMask(r, (uint)n.Layers & 0xFFFFF);
             RS.InstanceSetIgnoreCulling(r, !n.FrustumCulled);
-            RS.InstanceGeometrySetCastShadowsSetting(r, g.Visible ? (RS.ShadowCastingSetting)n.ShadowCastingMode.Index
-                : n.ShadowCastingMode == ShadowCastingMode.Off ? RS.ShadowCastingSetting.Off : RS.ShadowCastingSetting.ShadowsOnly);
+            var cast = g.Visible ? (RS.ShadowCastingSetting)n.ShadowCastingMode.Index
+                : n.ShadowCastingMode == ShadowCastingMode.Off ? RS.ShadowCastingSetting.Off : RS.ShadowCastingSetting.ShadowsOnly;
+            RS.InstanceGeometrySetCastShadowsSetting(r, p.Casts[i] = cast);
             RS.InstanceSetVisible(r, g.Visible || n.ShadowCastingMode != ShadowCastingMode.Off);
             if (n.RenderOrder != 0) RS.InstanceSetPivotData(r, (float)n.RenderOrder * 20000, true);
             if (p.Skeleton.IsValid) RS.InstanceAttachSkeleton(r, p.Skeleton);
+        }
+    }
+
+    const float SwayRoom = 4;
+
+    /// <summary>
+    /// Apaga la sombra de lo que no puede echarla en cuadro. La cuenta de
+    /// Godot para esto supone una cámara sin espejo y se comía sombras
+    /// (`lighting.md`, «La sombra no depende de hacia dónde miras»).
+    /// </summary>
+    void Shade()
+    {
+        foreach (var n in _casters)
+        {
+            if (n.Drawn is not Pieza { Shown: true } p) continue;
+            var known = true;
+            for (var i = 0; i < p.Bounds.Length; i++) known &= ReferenceEquals(p.Bounds[i], n.Mesh.Primitives[i].Geometry.LocalBounds) && p.Bounds[i] != null;
+            if (!known)
+            {
+                Vector3 lo = Vector3.Inf, hi = -Vector3.Inf;
+                var at = Mates.At(n.GlobalTransform);
+                known = true;
+                for (var i = 0; i < p.Bounds.Length; i++)
+                {
+                    if ((p.Bounds[i] = n.Mesh.Primitives[i].Geometry.LocalBounds) == null) { known = false; break; }
+                    var b = at * Mates.Box(p.Bounds[i]);
+                    (lo, hi) = (lo.Min(b.Position), hi.Max(b.End));
+                }
+                (p.Mid, p.Half) = known ? ((lo + hi) / 2, (hi - lo) / 2 + Vector3.One * SwayRoom) : default;
+            }
+            var shades = !known || Eye.Shades(p.Mid, p.Half);
+            if (shades == p.Shades) continue;
+            p.Shades = shades;
+            for (var i = 0; i < p.Casts.Length; i++)
+            {
+                if (p.Casts[i] == RS.ShadowCastingSetting.Off || Sonda.Hides(Copias.Name(n.Mesh.Primitives[i].Material))) continue;
+                if (p.Casts[i] == RS.ShadowCastingSetting.ShadowsOnly) RS.InstanceSetVisible(p.Items[i], shades);
+                else RS.InstanceGeometrySetCastShadowsSetting(p.Items[i], shades ? p.Casts[i] : RS.ShadowCastingSetting.Off);
+            }
         }
     }
 
@@ -411,6 +504,7 @@ public sealed class Dibujante
             if (p.Skeleton.IsValid) RS.FreeRid(p.Skeleton);
             n.Drawn = null;
             _skinned.Remove(n);
+            _casters.Remove(n);
         }
         n.Changed = n.ChangedBelow = true;
         foreach (var c in n.Children) if (c.Scene == null || c.Drawn != null) Forget(c);

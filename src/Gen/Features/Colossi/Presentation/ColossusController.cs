@@ -163,10 +163,12 @@ public partial class ColossusController
     Vector3 _footEye, _footSide;
     public static readonly DartList<(string, ColossusKind, string)> _footPhotos = DartList<(string, ColossusKind, string)>.Unmodifiable(new (string, ColossusKind, string)[]
     {
-        ("pie1_frente", ColossusKind.Tortuga, "pie0"),
-        ("pie2_abajo", ColossusKind.Tortuga, "pie60"),
-        ("pie3_frente", ColossusKind.Tortuga, "pie0"),
-        ("pie4_abajo", ColossusKind.Tortuga, "pie60"),
+        ("pie1_0", ColossusKind.Tortuga, "pie0"),
+        ("pie2_20", ColossusKind.Tortuga, "pie20"),
+        ("pie3_40", ColossusKind.Tortuga, "pie40"),
+        ("pie4_60", ColossusKind.Tortuga, "pie60"),
+        ("pie5_80", ColossusKind.Tortuga, "pie80"),
+        ("pie6_0", ColossusKind.Tortuga, "pie0"),
     });
     /// <summary>
     /// `--foto-titan-cruza` (§11.4): la tortuga de la aldea, domada, a mitad
@@ -2164,7 +2166,7 @@ public partial class ColossusController
                 var eye6 = pose2.ToWorld(Vector3.Create(110.0, y2 + 120L, -230.0));
                 Game.FollowOverride(eye6, D.Also((at3 - eye6), o62_ => { o62_.Normalize(); }), 1.0);
                 break;
-            case "pie0" or "pie60":
+            case var pie9 when pie9.StartsWith("pie"):
                 var shade = _footEye ?? TitanSunShadow.GroundPoint(c, Game.SunDirection, _shadowGround);
                 // Al borde del cuerpo, donde no haya lago.
                 for (var turn = 0.0; _footEye is null && turn < 6.3; turn += 0.4)

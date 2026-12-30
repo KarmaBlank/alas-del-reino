@@ -124,17 +124,16 @@ public partial class FriendsPanelState : State<FriendsPanel>
 
 /// <summary>
 /// La sala, con el mouse suelto (Esc): código para copiar, jugadores con
-/// su ping y salir. Fuera de una sala, un botón para abrir el inicio.
+/// su ping y salir. Fuera de una sala, solo el aviso si lo hay: para jugar con
+/// amigos están el menú principal y Esc (`textos_viejos.md`).
 /// </summary>
 public partial class CoopRoomPanel : StatelessWidget
 {
     public readonly CoopController Coop;
-    public readonly System.Action OnOpenStart;
 
-    public CoopRoomPanel(CoopController coop, System.Action onOpenStart, Key key = null) : base(key: key)
+    public CoopRoomPanel(CoopController coop, Key key = null) : base(key: key)
     {
         this.Coop = coop;
-        this.OnOpenStart = onOpenStart;
     }
 
     public override Widget Build(BuildContext context)
@@ -145,9 +144,9 @@ public partial class CoopRoomPanel : StatelessWidget
         return new ValueListenableBuilder<(string Busy, string Code, bool IsHost, string Notice, long? Ping, DartList<(string Name, long? Ping)> Players)>(valueListenable: Coop.View, builder: (BuildContext context2, (string Busy, string Code, bool IsHost, string Notice, long? Ping, DartList<(string Name, long? Ping)> Players) v, Widget _1) =>
         {
             var code = v.Code;
+            if (code is null && v.Notice is null) return new SizedBox(default(SizedBox.CtorShrink));
             return new UiPaperTheme(child: new UiCard(padding: new EdgeInsets(default(EdgeInsets.CtorAll), UiSpace.Md * k), child: new Column(crossAxisAlignment: CrossAxisAlignment.Start, mainAxisSize: MainAxisSize.Min, children: (code is null) ? D.Build(new DartList<Widget>(), l3_ =>
             {
-                l3_.Add(new TextButton(onPressed: OnOpenStart, child: new Text("Jugar con amigos")));
                 if (v.Notice is not null)
                 {
                     l3_.Add(new SizedBox(width: 260L * k, child: new Text(v.Notice, style: UiText.Detail(k, color: UiColors.Ember))));

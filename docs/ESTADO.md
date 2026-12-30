@@ -3,9 +3,24 @@
 Última actualización: 2026-12-30. El plan completo está en
 [specs/migracion_godot.md](specs/migracion_godot.md).
 
-**La v0.18.0, ya en Godot, está publicada (2026-12-30)** en las releases de
-GitHub; quien tiene la v0.17.0 se actualiza desde el juego. El código de Godot
+**La v0.19.0 está publicada (2026-12-30)** en las releases de GitHub; quien tiene
+la v0.17.0 o posterior se actualiza desde el juego. El código de Godot
 está en la rama `godot` de ese mismo repo; `main` sigue siendo el de Flutter.
+
+## Hacia la v0.20.0 (en curso)
+
+El dueño aprobó todo lo que quedaba pendiente. Va hecho:
+
+| Qué | Spec |
+|---|---|
+| Colores como en Flutter; referencia fija: *El castillo vagabundo* | `iluminacion.md` §8 |
+| Fuera las carreras, las teclas de prueba y los textos viejos; F1 abre lo que estás haciendo | `textos_viejos.md`, `guia.md` §4 |
+| La sombra ya no desaparece según hacia dónde miras | `lighting.md` |
+
+Sigue: primera persona con cuerpo (`primera_persona_v2.md`), animales, nubes como
+humo y tormenta a lo lejos, captura sin «absorber», monturas por tamaño,
+inventario del invitado por mundo (`despues_de_migrar.md`) y una prueba chica de
+vóxeles en la placa.
 
 ## La v0.19.0 (2026-12-30)
 

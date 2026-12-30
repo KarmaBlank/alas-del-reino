@@ -57,7 +57,8 @@ public partial class BuildCatalogState : State<BuildCatalog>
         {
             foreach (var p in Pieces.InCategory(((PieceCategory)tab)))
             {
-                if (!(Paused.Races && (p.Id == Pieces.Altar)))
+                // El altar de carreras solo queda para obras viejas que lo tengan.
+                if (p.Id != Pieces.Altar)
                 {
                     l2_.Add(p);
                 }

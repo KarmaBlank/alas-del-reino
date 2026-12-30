@@ -32,7 +32,6 @@ global using Worldloom.Test.Features.Menu;
 global using Worldloom.Test.Features.Mount;
 global using Worldloom.Test.Features.Planet;
 global using Worldloom.Test.Features.Player;
-global using Worldloom.Test.Features.Race;
 global using Worldloom.Test.Features.Raft;
 global using Worldloom.Test.Features.Resources;
 global using Worldloom.Test.Features.Scenery;

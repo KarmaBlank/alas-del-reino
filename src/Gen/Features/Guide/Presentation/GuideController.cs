@@ -31,6 +31,8 @@ public partial class GuideController
     public double _doneFor = 0.0;
     /// <summary>Cuánto le queda al mensaje de inicio (`loop_criaturas.md` §3).</summary>
     public double _welcomeFor = 0.0;
+    /// <summary>Las secciones de F1 de lo que estás haciendo (`guia.md` §4).</summary>
+    public System.Func<DartList<string>> Doing = () => DartList<string>.Of(["A pie"]);
     /// <summary>El aviso del circuito (terminado o saltado) y cuánto le queda.</summary>
     public (string Body, string Keys, string Title)? _note;
     public double _noteFor = 0.0;
@@ -285,7 +287,7 @@ public partial class GuideController
         }
         else if (_welcomeFor > 0L)
         {
-            View.Value = (Body: ("Tres cosas rápidas para empezar. Lo demás te lo explico " + "cuando lo hagas por primera vez."), Done: true, Header: "Worldloom", Keys: "WASD caminar · ratón mirar · F1 controles", Number: 0L, Progress: (string)(null), Title: "Este mundo es tuyo. Explora libremente.", Total: n);
+            View.Value = (Body: "", Done: true, Header: "Worldloom", Keys: "WASD caminar · ratón mirar · F1 controles", Number: 0L, Progress: (string)(null), Title: "", Total: n);
         }
         else if (_doneFor > 0L)
         {

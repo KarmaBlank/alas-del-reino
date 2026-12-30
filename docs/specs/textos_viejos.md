@@ -1,13 +1,17 @@
 # Lista: textos, botones y paneles que quedaron viejos
 
-Estado: **Borrador** (2026-12-30). El dueño pidió «quitar cosas que quedaron
-viejas, de textos y cosas así» y revisa esta lista **antes** de que se quite
-nada. Lo que ya se quitó por pedido suyo (avisos y corazones) está en `ui.md`
+Estado: **Aprobado y hecho** (2026-12-30, «lo demás, dale»). El dueño pidió
+«quitar cosas que quedaron viejas, de textos y cosas así». Lo que ya se quitó por pedido suyo (avisos y corazones) está en `ui.md`
 §12.1 y no se repite aquí.
 
 La columna «Se ve» dice si hoy llega a la pantalla de quien juega.
 
-## Propongo quitar
+Las carreras se borraron enteras (código, pruebas y teclas). Queda la pieza
+«altar» solo para dibujar obras viejas que la tengan (no se fabrica ni se usa) y
+los lugares del atlas donde había pistas y arenas, para que cada semilla siga
+dando el mismo planeta.
+
+## Se quitó
 
 | Qué | Dónde | Se ve | Por qué |
 |---|---|---|---|
@@ -18,9 +22,9 @@ La columna «Se ve» dice si hoy llega a la pantalla de quien juega.
 | «… (pronto)» junto a una habilidad | Menú de la criatura | Sí | Promete algo que no existe. Se muestra cuando ande |
 | Tarjeta «Jugar con amigos» fija a la derecha | Partida | Sí | Ya está en el menú principal y en Esc |
 
-## Propongo cambiar
+## Se cambió
 
-| Dice | Propongo | Dónde |
+| Decía | Ahora | Dónde |
 |---|---|---|
 | «Este mundo es tuyo. Explora libremente.» con una frase larga debajo | Solo las teclas, unos segundos, la primera vez en cada mundo | Tarjeta de arriba a la derecha |
 | Diez secciones de controles a la vez | Las de lo que estás haciendo primero, el resto plegado | F1 |

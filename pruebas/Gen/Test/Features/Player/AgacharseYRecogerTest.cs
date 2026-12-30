@@ -154,22 +154,5 @@ public static partial class AgacharseYRecogerTestLib
                 Comprobar.Expect(System.Math.Abs((PickupFlight.Duration - GrabGesture.CloseAt)), Comprobar.LessThan(0.05));
             });
         });
-        Comprobar.Group("BeamGate", () =>
-        {
-            var @base = Vector3.Create(0.0, 100.0, 0.0);
-            Comprobar.Test("cruzar el rayo volando lo larga; al lado o abajo, no", () =>
-            {
-                Comprobar.Expect(BeamGate.Crossed(@base, Vector3.Create(-10.0, 130.0, 0.0), Vector3.Create(10.0, 130.0, 0.0)), Comprobar.IsTrue);
-                Comprobar.Expect(BeamGate.Crossed(@base, Vector3.Create(-10.0, 130.0, 8.0), Vector3.Create(10.0, 130.0, 8.0)), Comprobar.IsFalse);
-                // Caminando junto al pedestal.
-                Comprobar.Expect(BeamGate.Crossed(@base, Vector3.Create(-2.0, 101.0, 0.0), Vector3.Create(2.0, 101.0, 0.0)), Comprobar.IsFalse);
-                // Más arriba del rayo.
-                Comprobar.Expect(BeamGate.Crossed(@base, Vector3.Create(-3.0, 260.0, 0.0), Vector3.Create(3.0, 260.0, 0.0)), Comprobar.IsFalse);
-            });
-            Comprobar.Test("distancia al eje para rearmarlo", () =>
-            {
-                Comprobar.Expect(BeamGate.OffAxis(@base, Vector3.Create(3.0, 150.0, 4.0)), Comprobar.CloseTo(5L, 1e-9));
-            });
-        });
     }
 }
