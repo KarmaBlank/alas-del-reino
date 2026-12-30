@@ -643,7 +643,7 @@ float ThroughSun(vec3 to_frag, vec3 sun) {
   return k * k * k;
 }
 vec3 LimeSun(vec3 sun_color) {
-  return sun_color * vec3(0.85, 1.0, 0.5);
+  return sun_color * vec3(0.85, 1.0, 0.42);
 }
 
 void Surface(inout Pix pix, inout MaterialInputs material) {
@@ -775,7 +775,7 @@ vec3 Watercolor(inout Pix pix, vec3 color, vec3 albedo, float lit) {
   const vec3 kLuma = vec3(0.299, 0.587, 0.114);
   float lum = dot(color, kLuma);
   float wet = wc.w * (1.0 - lit) * u_cel;
-  vec3 washed = mix(vec3(lum), color, 1.2) * (0.6 + albedo);
+  vec3 washed = mix(vec3(lum), color, 1.4) * (0.6 + albedo);
   washed *= lum / max(dot(washed, kLuma), 1e-4);
   color = mix(color, washed, wet * 0.6);
   return max(color, vec3(0.0));

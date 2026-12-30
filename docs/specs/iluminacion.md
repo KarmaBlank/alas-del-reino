@@ -107,7 +107,7 @@ La neblina del motor es un color plano más un brillo hacia el sol:
 
 - **Pasto**: ya se encendía mirando hacia el sol (`glow`, medido en el
   plano del suelo). Ahora la luz que atraviesa sale lima
-  (`LcLime = color_sol · (0,85; 1; 0,5)`) y con fuerza 1,0 (antes 0,9 y
+  (`LcLime = color_sol · (0,85; 1; 0,42)`) y con fuerza 1,0 (antes 0,9 y
   del color del sol).
 - **Hojas (follaje)**: antes `(cos θ)⁴ · 0,8` del color del sol; ahora
   `LcThrough = (cos θ)³` (más ancho) · `LcLime` · 1,0.
@@ -166,8 +166,7 @@ de la niebla y del tono del motor), `LcGrade`:
 
 - `l` = luminancia; `medio = smoothstep(0,03; 0,2; l) · (1 − smoothstep(0,45; 0,9; l))`;
   `verde = clamp((g − max(r, b)) / g · 2; 0; 1)`.
-- Saturación de los verdes medios: `mix(l, c, 1 + 0,03 · medio · verde)`
-  (era 0,15; §8).
+- Saturación de los verdes medios: `mix(l, c, 1 + 0,15 · medio · verde)`.
 - Levantamiento cálido de los medios tonos: `+ (0,012; 0,007; 0) · medio`.
 - El cielo, el agua y las nubes no pasan por aquí (no tienen esta luz).
 - Costo: ~12 operaciones por píxel.
@@ -199,27 +198,35 @@ de la niebla y del tono del motor), `LcGrade`:
   hora), cada una con su foto y su costo, aprobada por el dueño antes de
   seguir.
 
-## 8. Paleta del pasto (2026-12-30, pedido del dueño)
+## 8. Paleta del pasto (2026-12-30, decisión del dueño)
 
-Como *Breath of the Wild* y Ghibli, con **colores vivos**: verde claro al sol,
-más hondo en la base. Ni lavado ni fosforescente. La primera versión salió
-apagada (dueño, el mismo día: «el verde se ve muy washed out; tienen que ser
-colores vivos») y se subió. Se mide con las fotos: saturación
-(HSV) de los verdes, por tercios de brillo.
+**La de la versión de Flutter, tal cual.** Se probaron dos más apagadas,
+buscando los números de *Breath of the Wild*, y el dueño las descartó («se ve
+muy washed out; tienen que ser colores vivos»; «que es igual como lo teníamos
+antes en Flutter»).
+
+**Referencia fija para comparar color: *El castillo vagabundo*** (Studio
+Ghibli). Verdes medidos (tono, saturación y valor HSV; medianas por tercios de
+brillo) en los fotogramas que publica el estudio; las imágenes no se guardan
+en el repo:
 
 | | sombra | medio | luz |
 |---|---|---|---|
-| Referencias del dueño | 61–63 % | 49–65 % | 59–77 % |
-| Antes | 86–97 % | 80–99 % | 74–96 % |
-| Apagada (descartada) | 71 % | 63 % | 57 % |
-| Ahora, al sol (tono 77–85°) | 81 % | 72 % | 67 % |
+| Prado al sol (fotograma 9) | 74°, 50, 49 | 74°, 46, 63 | 70°, 39, 73 |
+| Prado al atardecer (32) | 86°, 58, 38 | 73°, 73, 45 | 69°, 73, 51 |
+| Prado con flores (37) | 86°, 59, 49 | 85°, 62, 70 | 77°, 46, 87 |
+| El juego, 16:30 | 69°, 92, 71 | 69°, 91, 78 | 67°, 81, 82 |
+| El juego, 11:00, nublado | 98°, 99, 39 | 91°, 97, 45 | 77°, 96, 56 |
+
+El tono al sol coincide; el juego es más saturado que la película y así lo
+quiere el dueño.
 
 - Los colores base viven solo en `BiomePalette` (`Biome.cs`): suelo, hojas de
   pasto, mapa y tapa verde de las rocas salen de ahí.
-- La gradación (`LcGrade`) satura los verdes +3 % (era +15 %) y
-  el lavado de la sombra ×1,2 (era ×1,4), igual en suelo, pasto y
-  árboles.
-- Hoja: base `tono × (0,27; 0,56; 0,85)`, punta `tono + (0,115; 0,235; 0,035)`.
+- Gradación (`LcGrade`) +15 % a los verdes medios; lavado de la sombra ×1,4.
+- Hoja: base `tono × (0,62; 0,72; 0,8)`, punta `tono + (0,46; 0,34; 0,02)`.
+- La hondura (`grass_v2.md`) y las manchas de viento (`clima.md` §11.8) son
+  luz, no paleta: se quedan.
 
 ## 9. Lo gris a la sombra conserva su color (2026-12-30)
 

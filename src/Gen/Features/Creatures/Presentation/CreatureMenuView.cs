@@ -201,7 +201,8 @@ public partial class CreatureMenuViewSheet : StatelessWidget
             l5_.Add(new UiSectionTitle("Fuera de la pelea"));
             foreach (var f in s.FieldAbilities)
             {
-                l5_.Add(_line($"{f.Name}: {f.What}{(f.Ready ? "" : " (pronto)")}", muted: !f.Ready));
+                // Lo que todavía no anda no se promete (`textos_viejos.md`).
+                if (f.Ready) l5_.Add(_line($"{f.Name}: {f.What}"));
             }
         }));
         return new LayoutBuilder(builder: (BuildContext context2, BoxConstraints c) =>

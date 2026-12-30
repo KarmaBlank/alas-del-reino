@@ -408,8 +408,8 @@ void Vertex(inout Vtx vx, inout VertexInputs vertex) {
     float w_t = mix(mix(half_w, min_w, tip),
                     max(half_w * (1.0 - tip * tip), min_w), 0.6 * bow);
     pos = spine + across * (side * w_t);
-    color = mix(tint * vec3(0.27, 0.56, 0.85),
-                tint + vec3(0.115, 0.235, 0.035) * (0.65 + 0.35 * clump), tip);
+    color = mix(tint * vec3(0.62, 0.72, 0.8),
+                tint + vec3(0.46, 0.34, 0.02) * (0.65 + 0.35 * clump), tip);
     // WW: punta lima clara y base verde honda (sin el pajizo).
     color = mix(color,
                 mix(tint * vec3(0.42, 0.58, 0.5),
@@ -417,7 +417,7 @@ void Vertex(inout Vtx vx, inout VertexInputs vertex) {
                 ww);
     // La parte de la hoja con menos de un píxel de ancho, hacia el tono
     // del prado: la cobertura que MSAA promediaba.
-    color = mix(color, tint * 0.8 + vec3(0.045, 0.09, 0.014),
+    color = mix(color, tint * 0.8 + vec3(0.16, 0.12, 0.01),
                 lost * thin.z * tip);
     // Redondeada: cada borde mira hacia su lado (`grass_v2.md`, «Hondura»).
     bend = normalize(up + out_dir * mix(0.4, 0.7, tip) + across * (side * 0.7 * bow));
@@ -713,7 +713,7 @@ float LcThrough(vec3 to_frag, vec3 sun) {
 
 // §4 La luz que atraviesa sale lima: el sol filtrado por la clorofila.
 vec3 LcLime(vec3 sun_color) {
-  return sun_color * vec3(0.85, 1.0, 0.5);
+  return sun_color * vec3(0.85, 1.0, 0.42);
 }
 
 // §1 El borde de pigmento de la acuarela, sin derivadas: donde la cara
@@ -731,14 +731,14 @@ vec3 LcTemperature(vec3 color, vec3 direct, vec3 albedo, vec3 sky,
   return color + direct * (vec3(0.16, 0.08, -0.02) * open) +
       albedo * sky * (0.28 * (1.0 - lit) * open);
 }
-// §7 Gradación final suave: los verdes medios un 3 % más saturados y
+// §7 Gradación final suave: los verdes medios un 15 % más saturados y
 // los medios tonos levantados apenas hacia lo cálido. Sobre el color
 // lineal antes de la niebla y del tono del motor.
 vec3 LcGrade(vec3 c) {
   float l = dot(c, vec3(0.299, 0.587, 0.114));
   float mid = smoothstep(0.03, 0.2, l) * (1.0 - smoothstep(0.45, 0.9, l));
   float green = clamp((c.g - max(c.r, c.b)) / max(c.g, 1e-3) * 2.0, 0.0, 1.0);
-  c = mix(vec3(l), c, 1.0 + 0.03 * mid * green);
+  c = mix(vec3(l), c, 1.0 + 0.15 * mid * green);
   c += vec3(0.012, 0.007, 0.0) * mid;
   return max(c, vec3(0.0));
 }
@@ -835,7 +835,7 @@ vec3 Watercolor(inout Pix pix, vec3 color, vec3 albedo, float lit) {
   float wet = wc.w * (1.0 - lit) * u_cel;
   // De noche no satura (el pasto brillaba lima): solo con luz de día.
   wet *= smoothstep(0.04, 0.18, lum);
-  vec3 washed = mix(vec3(lum), color, 1.2) * (0.6 + albedo);
+  vec3 washed = mix(vec3(lum), color, 1.4) * (0.6 + albedo);
   washed *= lum / max(dot(washed, kLuma), 1e-4);
   color = mix(color, washed, wet * 0.6);
   return max(color, vec3(0.0));

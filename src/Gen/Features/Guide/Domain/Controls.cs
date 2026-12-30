@@ -135,23 +135,12 @@ public static partial class ControlsLib
             ("Clic derecho", "soltar la línea"),
             ("E", "vaciar una trampa llena"),
         })),
-        ("Carreras", DartList<(string, string)>.Unmodifiable(new (string, string)[]
-        {
-            ("Cruzar el rayo", "de un santuario despierto, volando: carrera · revancha"),
-            ("N", "abandonar · otro circuito"),
-            ("Q", "usar poder"),
-            ("F", "aletazo"),
-        })),
         ("Otras", DartList<(string, string)>.Unmodifiable(new (string, string)[]
         {
             ("F1", "este panel"),
-            ("F2", "ocultar / mostrar «Primeros pasos»"),
-            ("F9", "herramientas de desarrollo"),
+            ("F2", "ocultar / mostrar la tarjeta de ayuda"),
             ("F10", "ocultar / mostrar el HUD"),
-            ("Shift+T", "adelantar una hora"),
-            ("Shift+R", "reaparecer"),
             ("P", "volver a la fogata (3 s quieto)"),
-            ("Shift+B", "otra ave"),
         })),
         ("Control", DartList<(string, string)>.Unmodifiable(new (string, string)[]
         {
@@ -160,9 +149,9 @@ public static partial class ControlsLib
             ("Gatillo der.", "usar lo de la mano · volando, impulso"),
             ("Gatillo izq.", "esquivar"),
             ("X", "interactuar · montar (mantener: arrancar)"),
-            ("Y · LB", "inventario (en carrera, poder) · aletazo"),
+            ("Y · LB", "inventario · aletazo"),
             ("Cruceta", "← → barra · ↑ antorcha"),
-            ("View · RB · Start", "abandonar · carrera nueva · ajustes"),
+            ("Start", "pausa"),
         })),
     });
 }
