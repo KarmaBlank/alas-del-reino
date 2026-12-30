@@ -108,8 +108,8 @@ public partial class CodexView : StatelessWidget
                     }));
                 }
                 l4_.Add(("J", "cerrar"));
-                l4_.Add(("V", "llamar o despedir a tu criatura"));
-                l4_.Add(("X", "llamarla"));
+                l4_.Add(("V", "llamar o despedir"));
+                l4_.Add(("X", "silbar: viene"));
             })),
         })));
     }
@@ -189,7 +189,14 @@ public partial class CodexView : StatelessWidget
             {
                 l7_.Add(TameDiet.Hint(s));
             }
-            l7_.AddAll(Codex.Hints(s));
+            foreach (var h in Codex.Hints(s))
+            {
+                // Con la ficha abierta «✓ Se monta…» ya salió arriba: queda dónde vive.
+                bool again = !unknown && h.StartsWith("Se monta:");
+                int at = h.IndexOf("vive en ");
+                if (!again) l7_.Add(h);
+                else if (at >= 0) l7_.Add($"V{h[(at + 1)..]}");
+            }
             if (e.RareSeen)
             {
                 l7_.Add("✦ viste la rara");

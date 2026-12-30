@@ -3201,6 +3201,17 @@ public partial class WorldPageState : State<WorldPage>
                 l105_.Add(new SizedBox(height: 8.0));
                 l105_.Add(new VillageNoticeView(controller: _villages));
             }))))));
+            // La esquina va debajo de los paneles: el Códice y la mochila la tapan.
+            if ((mode == ViewMode.Flight) && (!_showStart))
+            {
+                l102_.Add(new Positioned(right: 16.0, bottom: 16.0, child: new IgnorePointer(child: new Column(crossAxisAlignment: CrossAxisAlignment.End, children: DartList<global::Worldloom.Interfaz.Widget>.Of(new global::Worldloom.Interfaz.Widget[]
+                {
+                    new CombatMountView(view: _combat.Hud, gap: 8.0),
+                    new EquippedCreatureView(_creatures.EquippedNow),
+                    new SizedBox(height: 8.0),
+                    new MiniMap(map: _map, others: _coop.Radar),
+                })))));
+            }
             if ((mode == ViewMode.Flight) && (!_showStart))
             {
                 l102_.AddAll(DartList<global::Worldloom.Interfaz.Widget>.Of(new global::Worldloom.Interfaz.Widget[]
@@ -3286,16 +3297,6 @@ public partial class WorldPageState : State<WorldPage>
             if (_devTools && (!_showStart) && DevTools.Available(guest: _guest))
             {
                 l102_.Add(new Positioned(default(Positioned.CtorFill), child: new DevToolsPanel(key: new ValueKey<long>(_devTab), initialTab: _devTab, host: _devHost, onClose: () => { SetState(() => { _devTools = false; }); })));
-            }
-            if ((mode == ViewMode.Flight) && (!_showStart))
-            {
-                l102_.Add(new Positioned(right: 16.0, bottom: 16.0, child: new IgnorePointer(child: new Column(crossAxisAlignment: CrossAxisAlignment.End, children: DartList<global::Worldloom.Interfaz.Widget>.Of(new global::Worldloom.Interfaz.Widget[]
-                {
-                    new CombatMountView(view: _combat.Hud, gap: 8.0),
-                    new EquippedCreatureView(_creatures.EquippedNow),
-                    new SizedBox(height: 8.0),
-                    new MiniMap(map: _map, others: _coop.Radar),
-                })))));
             }
             if ((mode == ViewMode.Flight) && (!_showStart))
             {

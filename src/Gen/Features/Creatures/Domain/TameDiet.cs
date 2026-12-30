@@ -173,7 +173,7 @@ public static partial class TameDiet
         var c = Cravings[s.Number];
         if (c is not null)
         {
-            return $"Le gustan {c.Hint}";
+            return $"{(c.Hint.StartsWith("el ") ? "Le gusta" : "Le gustan")} {c.Hint}";
         }
         return $"Le gustan {_category(s.Favorite)}";
     }

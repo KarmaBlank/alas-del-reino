@@ -501,7 +501,8 @@ void Surface(inout Pix pix, inout MaterialInputs material) {
   AddTouch(u_ripple22, u_ripple_str5.z, p, up, grad, foam);
   AddTouch(u_ripple23, u_ripple_str5.w, p, up, grad, foam);
     float near = 1.0 - smoothstep(40.0, 60.0, length(pix.view_vector));
-    n = normalize(n - grad * near);
+    // Varios anillos juntos se suman: el tope suave deja ondas, no un disco.
+    n = normalize(n - grad * near * 0.45 / (1.0 + length(grad) * 4.5));
     pix.touch_foam = foam * near;
   }
   float rain = u_sea_weather.y;

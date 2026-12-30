@@ -27,6 +27,8 @@ El dueño aprobó todo lo que quedaba pendiente. Va hecho:
 | Opciones gráficas avanzadas y «Buscar lo mejor para esta PC» | `opciones_graficas.md` |
 | Color y ánimo comparados con *El castillo vagabundo*: tierra en el bosque, cielo más azul, atardecer con contraste, tormenta oscura | `iluminacion.md` §10 |
 | Los charcos se ven (no se dibujaba ninguno) y reflejan el cielo y las luces | `clima.md` §10.6 |
+| Nubes pintadas (`clouds.md` §16) | **Prueba apagada** (`WL_NUBES=pintadas`), mismo costo; espera que el dueño elija |
+| Doma, monturas y llamar | Recorridas en juego (`--foto-doma`, `--foto-monturas`): bien. Anillos del agua más suaves, Códice sin nada encima |
 | Meta del dueño: 144 FPS en Alta a 1080p en su PC | `rendimiento.md` §10.23 |
 
 Sigue: **cuevas naturales** (`cuevas_v3.md`): están programadas detrás de

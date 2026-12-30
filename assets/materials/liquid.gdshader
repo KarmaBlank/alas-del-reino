@@ -190,7 +190,8 @@ void Surface(inout Pix pix, inout MaterialInputs material) {
     AddTouch(u_ripple22, u_ripple_str5.z, p, up_t, grad, foam_t);
     AddTouch(u_ripple23, u_ripple_str5.w, p, up_t, grad, foam_t);
     float near = 1.0 - smoothstep(40.0, 60.0, dist);
-    n = normalize(n - grad * near);
+    // Varios anillos juntos se suman: el tope suave deja ondas, no un disco.
+    n = normalize(n - grad * near * 0.45 / (1.0 + length(grad) * 4.5));
     touch_foam = foam_t * near;
   }
   vec3 v = normalize(pix.camera_position.xyz - wp);

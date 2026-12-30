@@ -430,7 +430,9 @@ salir y lo que flota se mece. Barato: anillos analíticos, sin simular.
 ### 11.3 Dibujo
 
 - `water.gdshader`: los 24 anillos tuercen la normal (pendiente de la misma
-  onda que en Dart) y blanquean sus crestas fuertes; el chapuzón deja un
+  onda que en Dart, con tope suave de 0,1 al sumarse varios: sin él, el
+  agua quieta alrededor del jugador parecía un disco rayado, 2026-12-30) y
+  blanquean sus crestas fuertes; el chapuzón deja un
   disco de espuma que se deshace. Solo a menos de 60 u de la cámara
   (bucle de 24 con salida temprana fuera del anillo).
 - `splash.gdshader`: **gotas** de los anillos con gotas, 20 por anillo
