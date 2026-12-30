@@ -1213,6 +1213,8 @@ public partial class WorldGame
         _wingSound(step);
     }
 
+    public double PanTo(Vector3 p) => _panTo(p);
+
     /// <summary>De qué lado suena [p] (0 izquierda, 1 derecha).</summary>
     public double _panTo(Vector3 p)
     {

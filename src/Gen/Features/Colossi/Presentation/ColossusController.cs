@@ -215,10 +215,12 @@ public partial class ColossusController
     /// </summary>
     public readonly System.Func<DartList<ProtectedZone>> Keepouts;
     /// <summary>
-    /// El sonido de una pisada a [distance] u, de tamaño relativo [size]
-    /// (§9.5; lo hace la música: `GameSounds.colossusStep`).
+    /// Lo que se oye de un titán: pisadas, llamadas, crujidos y respiración
+    /// (`audio.md` §13; lo hace la música: `GameSounds.Titan`).
     /// </summary>
-    public readonly System.Action<double, double> Step;
+    public readonly System.Action<TitanNote> Voice;
+    readonly TitanVoices _voices = new();
+    readonly System.Collections.Generic.List<TitanNear> _hearing = [];
     /// <summary>
     /// Abre el panel de un aldeano del pueblo del lomo (§10.1; lo hacen las
     /// aldeas: `VillageController.talkTo`).
@@ -322,13 +324,13 @@ public partial class ColossusController
     /// </summary>
     public bool _guest = false;
 
-    public ColossusController(WorldGame game, System.Func<VillageWorld> villages, System.Action<Vector3, double> scare = null, System.Func<DartList<ProtectedZone>> keepouts = null, System.Action<double, double> step = null, System.Action<Village, Villager> talk = null, CoopController coop = null, System.Action<string> say = null, System.Action<string, Vector3, Vector3, Vector3> carried = null, System.Action<string, string, Vector3, Vector3, Vector3> foundBase = null, TitanStore store = null)
+    public ColossusController(WorldGame game, System.Func<VillageWorld> villages, System.Action<Vector3, double> scare = null, System.Func<DartList<ProtectedZone>> keepouts = null, System.Action<TitanNote> voice = null, System.Action<Village, Villager> talk = null, CoopController coop = null, System.Action<string> say = null, System.Action<string, Vector3, Vector3, Vector3> carried = null, System.Action<string, string, Vector3, Vector3, Vector3> foundBase = null, TitanStore store = null)
     {
         this.Game = game;
         this.Villages = villages;
         this.Scare = scare;
         this.Keepouts = keepouts;
-        this.Step = step;
+        this.Voice = voice;
         this.Talk = talk;
         this.Coop = coop;
         this.Say = say;
@@ -518,7 +520,7 @@ public partial class ColossusController
                     l2.View.Footfall(f);
                 }
                 if (Scare is { } t8_) t8_(f, ScareRadius * l2.Kind.Scale);
-                if (Step is { } t9_) t9_(f.DistanceTo(me), l2.Kind.Scale);
+                Voice?.Invoke(new TitanNote(TitanSay.Step, f.DistanceTo(me), Game.PanTo(f), l2.Kind.Scale, TitanVoices.VoiceOf(l2.Id), (int)l2.Kind.Realm.Index));
                 _shake(d, l2.Kind.Scale);
             }
             w.Footfalls.Clear();
@@ -548,6 +550,7 @@ public partial class ColossusController
                 }
             }
         }
+        _hear(dt, me);
         if (shadowOf is var s13_ && s13_ is { } t14_ && t14_ is var l)
         {
             // Proyectada por el sol; lo que tapa en la cámara apaga los rayos
@@ -936,6 +939,23 @@ public partial class ColossusController
             _quakeLeft = 0.6;
             _quakeT = 0.0;
         }
+    }
+
+    /// <summary>Llamadas, crujidos, respiración y presencia (`audio.md` §13).</summary>
+    void _hear(double dt, Vector3 me)
+    {
+        if (Voice is null) return;
+        _hearing.Clear();
+        foreach (var l in _live)
+        {
+            var c = l.Walker.Center;
+            var d = c.DistanceTo(me);
+            if (d > TitanNote.Reach(TitanSay.Call) * l.Kind.Scale) continue;
+            var head = c + l.Walker.Heading * ((l.Kind.ShellL + 90) * l.Kind.Scale);
+            _hearing.Add(new(l.Id, d, head.DistanceTo(me), Game.PanTo(head), l.Kind.Scale, (int)l.Kind.Realm.Index));
+        }
+        foreach (var n in _voices.Advance(dt, _hearing)) Voice(n);
+        GameSounds.TitanPresence(TitanVoices.Presence(_hearing));
     }
 
     public void _stepQuake(double dt)

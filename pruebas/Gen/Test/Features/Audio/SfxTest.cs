@@ -80,23 +80,6 @@ public static partial class SfxTestLib
                 }
             });
         });
-        Comprobar.Group("coloso", () =>
-        {
-            Comprobar.Test("más suave cuanto más lejos, se calla lejos y llega con retraso", () =>
-            {
-                var near = SfxRules.ColossusStep(10.0, 1.0);
-                var mid = SfxRules.ColossusStep(80.0, 1.0);
-                var far = SfxRules.ColossusStep(400.0, 1.0);
-                Comprobar.Expect(near.Gain, Comprobar.GreaterThan(mid.Gain));
-                Comprobar.Expect(mid.Gain, Comprobar.GreaterThan(far.Gain));
-                Comprobar.Expect(far.Bright, Comprobar.LessThan(near.Bright));
-                Comprobar.Expect(SfxRules.ColossusStep(700.0, 1.0), Comprobar.IsNull);
-                // Uno más grande se oye más lejos y más grave.
-                Comprobar.Expect(SfxRules.ColossusStep(700.0, 2.0), Comprobar.IsNotNull);
-                Comprobar.Expect(SfxRules.ColossusStep(50.0, 2.0).Pitch, Comprobar.LessThan(near.Pitch));
-                Comprobar.Expect(mid.Delay, Comprobar.CloseTo((double)80L / 340L, 1e-9));
-            });
-        });
         Comprobar.Group("mensajes", () =>
         {
             Comprobar.Test("ida y vuelta, y basura descartada", () =>
@@ -163,7 +146,7 @@ public static partial class SfxTestLib
                     new SfxEvent(SfxKind.Brush, gain: 0.9),
                     new SfxEvent(SfxKind.Whoosh, gain: 1.0, length: 3.0, pan: 0.15),
                     new SfxEvent(SfxKind.Pickup),
-                    SfxRules.ColossusStep(5.0, 2.0),
+                    new SfxEvent(SfxKind.Colossus),
                 }))
                 {
                     var (peak, rms, _) = play(e, seconds: 4.0);

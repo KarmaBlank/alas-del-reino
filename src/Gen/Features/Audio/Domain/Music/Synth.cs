@@ -33,6 +33,9 @@ public partial class MusicMixer
     public readonly AmbientSynth Ambient = new AmbientSynth();
     /// <summary>Los efectos (`audio.md` §10): con el volumen de Ambiente.</summary>
     public readonly SfxSynth Sfx = new SfxSynth();
+    /// <summary>Los titanes (`audio.md` §13), con su valle.</summary>
+    public readonly TitanSynth Titans = new TitanSynth();
+    double _hush;
     double[] _l = new double[0], _r = new double[0], _tl = new double[0], _tr = new double[0];
     /// <summary>Volumen general (0..1).</summary>
     public double Volume = 0.6;
@@ -73,7 +76,9 @@ public partial class MusicMixer
             for (var i = 0; i < n; i++)
             {
                 // Rampa dentro del bloque: sin escalones audibles.
-                var k = was + (Level - was) * i / n;
+                // Con un titán cerca la música se retira (§13.1).
+                _hush += (Titans.Presence - _hush) * 8e-6;
+                var k = (was + (Level - was) * i / n) * (1 - 0.66 * _hush);
                 l[i] = _tl[i] * k;
                 r[i] = _tr[i] * k;
             }
@@ -81,6 +86,7 @@ public partial class MusicMixer
         }
         Ambient.Render(l, r, frames);
         Sfx.Render(l, r, frames);
+        Titans.Render(l, r, n);
         for (var i = 0; i < n; i++)
         {
             @out[2 * i] = (short)System.Math.Round(Limit(l[i]) * 32767);

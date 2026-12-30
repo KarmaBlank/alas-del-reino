@@ -268,7 +268,7 @@ public partial class WorldPageState : State<WorldPage>
                 {
                     l7_.Add(new ProtectedZone(default(ProtectedZone.CtorAt), p.Position.Normalized(), ProtectedZones.Margin));
                 }
-            }), step: (double d, double s) => { GameSounds.ColossusStep(distance: d, size: s); }, talk: (Village v, Villager p) => { _villages.TalkTo(v, p); }, coop: _coop, say: (string t) => { _camp.Say(t); }, carried: (string k, Vector3 c, Vector3 u, Vector3 e) => { _building.MoveCarrier(k, c, u, e); }, foundBase: (string k, string n, Vector3 c, Vector3 u, Vector3 e) => { _building.FoundCarried(k, n, c, u, e); }); _colossusLateSet = true; }
+            }), voice: GameSounds.Titan, talk: (Village v, Villager p) => { _villages.TalkTo(v, p); }, coop: _coop, say: (string t) => { _camp.Say(t); }, carried: (string k, Vector3 c, Vector3 u, Vector3 e) => { _building.MoveCarrier(k, c, u, e); }, foundBase: (string k, string n, Vector3 c, Vector3 u, Vector3 e) => { _building.FoundCarried(k, n, c, u, e); }); _colossusLateSet = true; }
             return _colossusLate;
         }
         set { _colossusLate = value; _colossusLateSet = true; }

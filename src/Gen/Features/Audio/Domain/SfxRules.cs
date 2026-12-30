@@ -25,6 +25,7 @@ public sealed partial class SfxKind : DartEnum
     public static readonly SfxKind Brush = new("brush", 1);
     public static readonly SfxKind Whoosh = new("whoosh", 2);
     public static readonly SfxKind Pickup = new("pickup", 3);
+    // Los titanes ya tienen su propia voz (`TitanSynth`, §13).
     public static readonly SfxKind Colossus = new("colossus", 4);
     // Combate (§10.8.1): al final, los números viejos no cambian.
     public static readonly SfxKind Swish = new("swish", 5);
@@ -188,27 +189,6 @@ public static partial class SfxRules
     public static double Brush(bool tallPlants, global::Worldloom.Features.Audio.Domain.Surface surface)
     {
         return tallPlants ? 0.9 : ((surface == global::Worldloom.Features.Audio.Domain.Surface.Grass) ? 0.35 : 0.0);
-    }
-
-    /// <summary>
-    /// El ¡pum! de una pisada de coloso a [distance] u, de tamaño relativo
-    /// [size] (§10.6); null si está tan lejos que no se oye.
-    /// </summary>
-    public static SfxEvent ColossusStep(double distance, double size)
-    {
-        double s = (size <= 0L) ? 1.0 : size;
-        double d = System.Math.Abs(distance);
-        if (d > 600L * s)
-        {
-            return null;
-        }
-        double k = d / (40L * s);
-        double gain = System.Math.Min(1.5, s / (1L + k * k));
-        if (gain < 0.003)
-        {
-            return null;
-        }
-        return new SfxEvent(SfxKind.Colossus, gain: gain, pitch: 1L / D.Pow(s, 0.3), bright: D.Clamp((double)(1L - (d / (300L * s))), 0.0, 1.0), delay: d / 340L);
     }
 }
 

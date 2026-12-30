@@ -471,14 +471,7 @@ vez por recogida (lo que entra al inventario), no por objeto.
 
 ### 10.6 Colosos
 
-- API: `GameSounds.colossusStep(distance: d, size: s)` (u, y tamaño
-  relativo: 1 el coloso normal). La llama la sesión de colosos por cada
-  pisada; el temblor de cámara es aparte (fase 4).
-- Sonido: seno grave que cae de 55 a 32 Hz y se apaga en ~1 s, más un
-  retumbo de ruido grave de 1,5 s. Los grandes, más graves.
-- Por distancia: fuerza `s / (1 + (d / (40·s))²)`, se calla más allá de
-  `600·s` u; de lejos, más apagado (menos agudos); y llega con el
-  retraso del sonido (d / 340 s).
+Reemplazado por **§13, la voz de los titanes** (2026-12-30).
 
 ### 10.7 Música más sutil
 
@@ -819,3 +812,50 @@ hilo del sonido, a ~2,5 % de un núcleo; en silencio, nada.
 una o dos voces y de a una nota, nivel, picos y saltos, que cambiar de lugar no
 corte, la pelea y la velocidad. `WL_MUSICA=carpeta Pruebas.exe MusicaMuestra` deja
 un `.wav` de cada lugar para escucharlos.
+
+## 13. La voz de los titanes (2026-12-30)
+
+Estado: **Aprobado** (lo pidió el dueño: «que se escuchen sus pasos, de repente
+hagan algún tipo de sonido como con un poco de eco, que se note una vibra, más
+cosas por alrededor… tipo como Shadow of the Colossus»). Es referencia de ánimo:
+soledad, tamaño y silencio; ningún sonido ni melodía se copia. Reemplaza §10.6,
+que era un tono de 55 a 32 Hz (mudo en parlantes comunes) y a 150 u casi no
+sonaba. Código: `src/Features/Audio/Domain/TitanVoice.cs` (qué y cuándo) y
+`TitanSynth.cs` (cómo suena).
+
+### 13.1 Qué se oye
+
+| Sonido | Cuándo | Cómo |
+|---|---|---|
+| **Pisada** | cada pie que toca el suelo, hasta 1 600 u × tamaño | golpe grave que cae de 82 a 38 Hz con sus armónicos (se oye también en parlantes chicos), tierra que se aplasta y un retumbo de 2,5 s |
+| **Lo de alrededor** | con cada pisada a menos de 320 u × tamaño | piedritas que ruedan y hojas que tiemblan **donde está el jugador**, a los dos lados, un momento después del golpe |
+| **Llamada** | cada 50 a 120 s, hasta 3 200 u × tamaño | un canto grave de 5 a 8 s que sube y se apaga. Si hay otro titán al alcance, le contesta a los 7–11 s |
+| **Crujido** | a menos de 260 u, cada 6 a 16 s | corteza y piedra que se doblan: golpecitos irregulares por tres resonancias |
+| **Respiración** | a menos de 200 u de la cabeza, cada 8 a 13 s | aire que entra y sale, 4,5 s |
+| **Presencia** | a menos de 700 u | un aire muy bajo que respira, y la música se retira hasta quedar en un tercio |
+
+### 13.2 La voz de cada uno
+
+Sale de su nombre: altura, largo, cuánto raspa y si al final cae o sube una
+quinta. La semilla da siempre la misma voz. Los de tierra braman (46–62 Hz, con
+raspado), los de mar cantan más alto (70–95) y los de cielo más todavía
+(92–130), limpios.
+
+### 13.3 Distancia y eco
+
+- Fuerza `1 / (1 + (d / mitad)²)`: la mitad a 170 u × tamaño la pisada, 650 la
+  llamada, 90 la respiración y 110 el crujido.
+- El aire se come los agudos: pasabajos en `180 + 3 500·e^(−d/450)` Hz.
+- Llega tarde: `d / 200` s, hasta 3 s. Lejos se ve el pie y después se oye.
+- **El valle**: tres rebotes cada vez más oscuros (0,43, 0,81 y 1,37 s) que
+  cruzan de un oído al otro y entran a una nave de ~6 s (`Hall`). De cerca manda
+  el golpe; de lejos, el eco.
+
+### 13.4 Nivel, costo y pruebas
+
+Con el volumen de Ambiente. Pisada cerca, pico entre −12 y −4 dBFS; llamada entre
+−20 y −8. Sin titanes al alcance no calcula nada. `TitanVoiceTest`: más suave y
+más tarde lejos, eco que sigue sonando cuando el golpe terminó, energía entre 90
+y 400 Hz, voces distintas y repetibles, cadencia de llamadas y respuesta, niveles
+sin saturar y costo. `WL_TITANES=carpeta Pruebas.exe TitanVoice` deja un `.wav`
+de un paseo junto a uno.

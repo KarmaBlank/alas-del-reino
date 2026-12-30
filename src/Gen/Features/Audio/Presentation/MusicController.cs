@@ -94,6 +94,9 @@ public partial class MusicController
         if (_live is { } t5_) t5_._send(new DartMap<string, object> { { "sfx", e.ToList() } });
     }
 
+    /// <summary>Un mensaje para la voz de los titanes (§13).</summary>
+    public static void SendTitan(DartMap<string, object> m) => _live?._send(m);
+
     /// <summary>Volumen de la música (0..1; por defecto 0,6), guardado en ajustes.</summary>
     public static double Volume
     {

@@ -23,18 +23,19 @@ public static partial class GameSounds
     /// </summary>
     public static System.Func<Vector3, double, (double Base, double Gust)> WindAt;
 
-    /// <summary>
-    /// Una pisada de coloso a [distance] u del viajero (§10.6). [size]:
-    /// tamaño relativo (1 el coloso normal). Llamar una vez por pisada; el
-    /// sonido ya trae su retraso por distancia.
-    /// </summary>
-    public static void ColossusStep(double distance, double size = 1.0)
+    /// <summary>Un sonido de un titán (§13): ya trae su distancia y su retraso.</summary>
+    public static void Titan(TitanNote n)
     {
-        var e = SfxRules.ColossusStep(distance, size);
-        if (e is not null)
-        {
-            MusicController.PlaySfx(e);
-        }
+        if (n.Heard) MusicController.SendTitan(new DartMap<string, object> { { "titan", n.ToList() } });
+    }
+
+    static double _near = 0;
+    /// <summary>Cuánto pesa el titán más cercano (0..1, §13.1).</summary>
+    public static void TitanPresence(double k)
+    {
+        if (System.Math.Abs(k - _near) < 0.02 && (k > 0 || _near == 0)) return;
+        _near = k;
+        MusicController.SendTitan(new DartMap<string, object> { { "titanNear", k } });
     }
 
     /// <summary>
