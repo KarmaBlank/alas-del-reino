@@ -16,6 +16,7 @@ public static class Runner
         if (a.Length > 2 && a[0] == "--sala") { var r = 1; DartLoop.RunSync(async () => r = await Sala.Run(a)); return r; }
         if (a.Length > 0 && a[0] == "--hilos") return Hilos.Run();
         if (a.Length > 0 && a[0] == "--animales") return RevisionAnimales.Run();
+        if (a.Length > 0 && a[0] == "--uniones") return RevisionUniones.Run();
         if (a.Length > 0 && a[0] == "--troncos") return RevisionTroncos.Run();
         if (a.Length > 0 && a[0] == "--titanes") return RevisionTitanes.Run();
         if (a.Length > 1 && a[0] == "--icono") return IconoPlaneta.Run(a);

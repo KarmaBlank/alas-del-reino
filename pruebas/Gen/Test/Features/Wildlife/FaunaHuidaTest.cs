@@ -172,7 +172,8 @@ public static partial class FaunaHuidaTestLib
             {
                 var a = new AnimalAgent(id: 1L, def: d, home: Vector3.Create(0.0, 100.0, 0.0), size: 1.0, seed: 1L);
                 Comprobar.Expect(d.FleeSpeed / a.StrideAt(d.FleeSpeed), Comprobar.LessThan(6.5), reason: d.Name);
-                Comprobar.Expect(a.StrideAt(d.WalkSpeed * 0.3), Comprobar.CloseTo(d.Length * 1.4, 1e-9));
+                // La zancada sale de la rapidez, no es fija (§8.6).
+                Comprobar.Expect(a.StrideAt(d.FleeSpeed), Comprobar.GreaterThan(a.StrideAt(d.WalkSpeed)), reason: d.Name);
             }
         });
     }

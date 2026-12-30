@@ -20,7 +20,7 @@ public partial class FootState
     public double _arc = 0.1;
     public double _soft = 1.0;
     /// <summary>Segundos apoyado desde el último paso.</summary>
-    public double Resting = 0.0;
+    public double Resting = 1.0;
     /// <summary>Si el paso en curso es largo (trote o galope).</summary>
     public bool Climb = false;
     /// <summary>Apoyos desde que se armó (cada vez que el pie toca el suelo).</summary>
@@ -79,6 +79,7 @@ public partial class FootState
         _duration = System.Math.Max(0.05, duration);
         _arc = arc;
         _swinging = true;
+        Fresh = true;
     }
 
     /// <summary>Avanza el vuelo del pie; [up] es la normal del suelo.</summary>
@@ -116,6 +117,29 @@ public partial class FootState
         if (_swinging)
         {
             _swingPos.AddScaled(up, dh);
+        }
+    }
+
+    /// <summary>La velocidad del cuerpo con que se eligió [To] (`criaturas.md` §5.2.6).</summary>
+    public readonly Vector3 AimedAt = new Vector3(default(Vector3.CtorZero));
+    /// <summary>Acaba de despegar: falta anotar [AimedAt].</summary>
+    public bool Fresh = false;
+
+    /// <summary>Lo que le falta al vuelo (s).</summary>
+    public double Remaining => _swinging ? System.Math.Max(0.0, (1.0 - _t) * _duration) : 0.0;
+
+    /// <summary>En vuelo, no más lejos de su cadera [hip] que [reach] (`criaturas.md` §5.2.6).</summary>
+    public void Hold(Vector3 hip, double reach)
+    {
+        if (!_swinging)
+        {
+            return;
+        }
+        double far = _swingPos.DistanceTo(hip);
+        if (far > reach)
+        {
+            double k = reach / far;
+            _swingPos.SetValues(hip.X + (_swingPos.X - hip.X) * k, hip.Y + (_swingPos.Y - hip.Y) * k, hip.Z + (_swingPos.Z - hip.Z) * k);
         }
     }
 
@@ -223,9 +247,12 @@ public partial class StepPlanner
     /// 0,32 de la rapidez (al doble, × 1,25) y la rapidez sale de una
     /// zancada más larga con fase en el aire.
     /// </summary>
-    public double CyclesFor(double speed)
+    public double CyclesFor(double speed) => CyclesAt(speed, LegLength);
+
+    /// <summary>Lo mismo para una pata de [legLength], sin planificador (el dibujo simple).</summary>
+    public static double CyclesAt(double speed, double legLength)
     {
-        double r = System.Math.Abs(speed) / System.Math.Max(1e-6, LegLength);
+        double r = System.Math.Abs(speed) / System.Math.Max(1e-6, legLength);
         if (r <= TrotEdge)
         {
             return r / (0.45 + 0.25 * r);
@@ -234,26 +261,30 @@ public partial class StepPlanner
     }
 
     /// <summary>Lo que avanza cada pata en un ciclo (u): la zancada entera.</summary>
-    public double StrideFor(double speed)
+    public double StrideFor(double speed) => StrideAt(speed, LegLength);
+
+    public static double StrideAt(double speed, double legLength)
     {
-        double r = System.Math.Abs(speed) / System.Math.Max(1e-6, LegLength);
+        double r = System.Math.Abs(speed) / System.Math.Max(1e-6, legLength);
         if (r <= TrotEdge)
         {
-            return LegLength * (0.45 + 0.25 * r);
+            return legLength * (0.45 + 0.25 * r);
         }
-        return System.Math.Abs(speed) / CyclesFor(speed);
+        return System.Math.Abs(speed) / CyclesAt(speed, legLength);
     }
 
     /// <summary>
     /// Parte del ciclo con el pie apoyado: 0,65 al paso, 0,4 al galope, y
     /// nunca un apoyo más largo que [contactMax] (la pata no alcanza).
     /// </summary>
-    public double DutyFor(double speed)
+    public double DutyFor(double speed) => DutyAt(speed, LegLength);
+
+    public static double DutyAt(double speed, double legLength)
     {
-        double r = System.Math.Abs(speed) / System.Math.Max(1e-6, LegLength);
+        double r = System.Math.Abs(speed) / System.Math.Max(1e-6, legLength);
         double @base = (r <= TrotEdge) ? 0.65 : D.Clamp((double)(0.65 - 0.25 * ((r - TrotEdge) / (1.8 - TrotEdge))), 0.4, 0.65);
-        double d = StrideFor(speed);
-        return (d <= 0L) ? @base : System.Math.Min(@base, (ContactMax * LegLength) / d);
+        double d = StrideAt(speed, legLength);
+        return (d <= 0L) ? @base : System.Math.Min(@base, (ContactMax * legLength) / d);
     }
 
     /// <summary>

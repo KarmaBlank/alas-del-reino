@@ -87,6 +87,9 @@ public partial class CreatureBrain
     public readonly DartRandom _random;
     public BrainStateOfCreatureBrain State = BrainStateOfCreatureBrain.Graze;
     public double _timer = 0.0;
+    /// <summary>Pastando: cuánto falta para cambiar entre comer y mirar (§5.2.7).</summary>
+    public double _biteLeft = 0.0;
+    public bool _headDown = false;
     public readonly Vector3 _goal = new Vector3(default(Vector3.CtorZero));
     /// <summary>
     /// A quién sigue tras darle de comer (`criaturas.md` §17.2); null: a
@@ -305,16 +308,28 @@ public partial class CreatureBrain
         {
             case var c14_ when c14_ == BrainStateOfCreatureBrain.Graze:
             case var c15_ when c15_ == BrainStateOfCreatureBrain.Wander:
-                if (_timer <= 0L || position.DistanceTo(_goal) < 0.5 * Size + 0.3)
+                // Pasta un rato en un lugar y después camina hasta otro (§5.2.7).
+                if ((State == BrainStateOfCreatureBrain.Wander) && (_timer <= 0L || position.DistanceTo(_goal) < 0.5 * Size + 0.3))
+                {
+                    State = BrainStateOfCreatureBrain.Graze;
+                    _timer = 8L + _random.NextDouble() * 10L;
+                }
+                else if (_timer <= 0L)
                 {
                     _pickGoal();
-                    _timer = 4L + _random.NextDouble() * 8L;
-                    State = (_random.NextDouble() < 0.4) ? BrainStateOfCreatureBrain.Graze : BrainStateOfCreatureBrain.Wander;
+                    State = BrainStateOfCreatureBrain.Wander;
+                    _timer = 20.0;
                 }
                 var to = _goal - position;
-                if ((State == BrainStateOfCreatureBrain.Graze) && to.Length < 3L)
+                if (State == BrainStateOfCreatureBrain.Graze)
                 {
-                    Eating = _random.NextDouble() < 0.5;
+                    _biteLeft -= dt;
+                    if (_biteLeft <= 0L)
+                    {
+                        _headDown = !_headDown;
+                        _biteLeft = _headDown ? 4L + _random.NextDouble() * 5L : 1.5 + _random.NextDouble() * 2L;
+                    }
+                    Eating = _headDown;
                 }
                 else if (to.Length > 0.01)
                 {

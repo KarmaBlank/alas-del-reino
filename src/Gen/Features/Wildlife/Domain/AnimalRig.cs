@@ -1,5 +1,6 @@
 // Traducido de features/wildlife/domain/animal_rig.dart.
 #nullable disable
+using System.Linq;
 namespace Worldloom.Features.Wildlife.Domain;
 
 
@@ -106,7 +107,7 @@ public static partial class AnimalRig
         {
             l1_.Add(new PartDef(PartRole.Body, py: 0.3, rx: 0.2, ry: 0.2, rz: 0.3));
             l1_.Add(new PartDef(PartRole.Head, py: 0.4, pz: 0.2, oy: 0.1, oz: 0.12, rx: 0.13, ry: 0.13, rz: 0.16));
-            l1_.AddAll(_pair(new PartDef(PartRole.Ear, px: 0.0, py: 0.4, pz: 0.2, ox: 0.06, oy: 0.3, oz: 0.06, rx: 0.035, ry: 0.15, rz: 0.025, pitch: -0.3)));
+            l1_.AddAll(_pair(new PartDef(PartRole.Ear, px: 0.0, py: 0.4, pz: 0.2, ox: 0.055, oy: 0.28, oz: 0.07, rx: 0.035, ry: 0.17, rz: 0.025, pitch: -0.3)));
             l1_.Add(new PartDef(PartRole.Tail, py: 0.35, pz: -0.3, rx: 0.07, ry: 0.07, rz: 0.07, slot: 1L));
             l1_.AddAll(_pair(new PartDef(PartRole.Leg, px: 0.12, py: 0.25, pz: -0.12, oy: -0.12, oz: 0.04, rx: 0.06, ry: 0.11, rz: 0.14)));
             l1_.AddAll(_pair(new PartDef(PartRole.Leg, px: 0.08, py: 0.2, pz: 0.16, oy: -0.1, rx: 0.04, ry: 0.1, rz: 0.04, phase: 0.5)));
@@ -117,7 +118,7 @@ public static partial class AnimalRig
             l2_.Add(new PartDef(PartRole.Body, py: 0.56, rx: 0.13, ry: 0.12, rz: 0.32, slot: 1L));
             l2_.Add(new PartDef(PartRole.Head, py: 0.72, pz: 0.32, oy: 0.13, oz: 0.05, rx: 0.07, ry: 0.18, rz: 0.07, pitch: 0.35));
             l2_.Add(new PartDef(PartRole.Head, py: 0.72, pz: 0.32, oy: 0.3, oz: 0.14, rx: 0.07, ry: 0.08, rz: 0.15));
-            l2_.AddAll(_pair(new PartDef(PartRole.Ear, px: 0.0, py: 0.72, pz: 0.32, ox: 0.08, oy: 0.37, oz: 0.08, rx: 0.06, ry: 0.025, rz: 0.03)));
+            l2_.AddAll(_pair(new PartDef(PartRole.Ear, px: 0.0, py: 0.72, pz: 0.32, ox: 0.07, oy: 0.365, oz: 0.09, rx: 0.07, ry: 0.03, rz: 0.03)));
             l2_.AddAll(_pair(new PartDef(PartRole.Head, px: 0.0, py: 0.72, pz: 0.32, ox: 0.04, oy: 0.46, oz: 0.07, rx: 0.015, ry: 0.12, rz: 0.015, slot: 2L, roll: -0.4)));
             l2_.Add(new PartDef(PartRole.Tail, py: 0.68, pz: -0.4, oy: 0.02, rx: 0.04, ry: 0.06, rz: 0.04, slot: 1L));
             l2_.AddAll(_pair(new PartDef(PartRole.Leg, px: 0.1, py: 0.55, pz: 0.3, oy: -0.27, rx: 0.04, ry: 0.28, rz: 0.04)));
@@ -132,8 +133,8 @@ public static partial class AnimalRig
             l3_.AddAll(_pair(new PartDef(PartRole.Head, px: 0.0, py: 0.36, pz: 0.36, ox: 0.05, oy: -0.08, oz: 0.28, rx: 0.012, ry: 0.03, rz: 0.012, slot: 2L, pitch: -0.6)));
             l3_.AddAll(_pair(new PartDef(PartRole.Ear, px: 0.0, py: 0.36, pz: 0.36, ox: 0.08, oy: 0.1, oz: 0.06, rx: 0.04, ry: 0.06, rz: 0.02)));
             l3_.Add(new PartDef(PartRole.Tail, py: 0.4, pz: -0.42, oy: -0.04, rx: 0.015, ry: 0.05, rz: 0.015));
-            l3_.AddAll(_pair(new PartDef(PartRole.Leg, px: 0.11, py: 0.22, pz: 0.27, oy: -0.12, rx: 0.05, ry: 0.13, rz: 0.05)));
-            l3_.AddAll(_pair(new PartDef(PartRole.Leg, px: 0.11, py: 0.22, pz: -0.27, oy: -0.12, rx: 0.05, ry: 0.13, rz: 0.05, phase: 0.5)));
+            l3_.AddAll(_pair(new PartDef(PartRole.Leg, px: 0.11, py: 0.26, pz: 0.27, oy: -0.14, rx: 0.05, ry: 0.15, rz: 0.05)));
+            l3_.AddAll(_pair(new PartDef(PartRole.Leg, px: 0.11, py: 0.26, pz: -0.27, oy: -0.14, rx: 0.05, ry: 0.15, rz: 0.05, phase: 0.5)));
         }) },
         { AnimalKind.Pheasant, D.Build(new DartList<PartDef>(), l4_ =>
         {
@@ -166,8 +167,8 @@ public static partial class AnimalRig
             l7_.Add(new PartDef(PartRole.Head, py: 0.62, pz: 0.38, oy: -0.09, oz: 0.25, rx: 0.07, ry: 0.06, rz: 0.06, slot: 1L));
             l7_.AddAll(_pair(new PartDef(PartRole.Head, px: 0.0, py: 0.62, pz: 0.38, ox: 0.11, oy: 0.06, oz: 0.08, rx: 0.1, ry: 0.022, rz: 0.022, slot: 2L, roll: 0.5)));
             l7_.AddAll(_pair(new PartDef(PartRole.Ear, px: 0.0, py: 0.62, pz: 0.38, ox: 0.11, oy: -0.01, oz: 0.04, rx: 0.05, ry: 0.02, rz: 0.03)));
-            l7_.Add(new PartDef(PartRole.Tail, py: 0.62, pz: -0.42, oy: -0.12, rx: 0.015, ry: 0.14, rz: 0.015));
-            l7_.Add(new PartDef(PartRole.Tail, py: 0.62, pz: -0.42, oy: -0.27, rx: 0.03, ry: 0.04, rz: 0.03, slot: 2L));
+            l7_.Add(new PartDef(PartRole.Tail, py: 0.62, pz: -0.39, oy: -0.12, rx: 0.015, ry: 0.14, rz: 0.015));
+            l7_.Add(new PartDef(PartRole.Tail, py: 0.62, pz: -0.39, oy: -0.27, rx: 0.03, ry: 0.04, rz: 0.03, slot: 2L));
             l7_.AddAll(_pair(new PartDef(PartRole.Leg, px: 0.12, py: 0.42, pz: 0.27, oy: -0.2, rx: 0.05, ry: 0.21, rz: 0.05)));
             l7_.AddAll(_pair(new PartDef(PartRole.Leg, px: 0.12, py: 0.42, pz: -0.27, oy: -0.2, rx: 0.055, ry: 0.21, rz: 0.055, phase: 0.5)));
         }) },
@@ -274,6 +275,71 @@ public static partial class AnimalRig
         return walk + delta * runK;
     }
 
+    /// <summary>Desde esta parte de su paso las patas andan del todo; más lento, se juntan.</summary>
+    public const double FullGaitFrom = 0.2;
+    static readonly double[] _legs = AnimalKind.Values.Select(LegOf).ToArray();
+
+    /// <summary>
+    /// Largo de la pata más corta (× largo del animal): de ella salen la
+    /// zancada y el ritmo (`fauna_por_planeta.md` §8.6).
+    /// </summary>
+    public static double Leg(AnimalKind k) => _legs[k.Index];
+
+    static double LegOf(AnimalKind k)
+    {
+        double least = 0.15; // El cangrejo: lo que puede correr el pie de costado.
+        bool any = false;
+        foreach (var d in Parts[k])
+        {
+            if (d.Role == PartRole.Leg)
+            {
+                least = any ? System.Math.Min(least, d.Ry - d.Oy) : d.Ry - d.Oy;
+                any = true;
+            }
+        }
+        return least;
+    }
+
+    /// <summary>Lo que avanza en un ciclo de patas (u) un animal de largo [len].</summary>
+    public static double Stride(AnimalDef def, double len, double speed) => StepPlanner.StrideAt(speed, Leg(def.Kind) * len);
+
+    /// <summary>
+    /// El pie en el ciclo [u] (0 pisa, [duty] despega): cuánto está delante
+    /// de su lugar y qué parte del vuelo lleva (0 apoyado). Apoyado retrocede
+    /// justo lo que avanza el animal: no resbala.
+    /// </summary>
+    static (double Ahead, double Lift) FootAt(double u, double stride, double duty)
+    {
+        u -= System.Math.Floor(u);
+        if (u < duty)
+        {
+            return (stride * (duty * 0.5 - u), 0.0);
+        }
+        double s = (u - duty) / (1.0 - duty);
+        // Despega y pisa ya yendo hacia atrás, casi con el suelo.
+        return (stride * duty * (s * (s * (7.5 - 5.0 * s) - 1.5) - 0.5), System.Math.Sin(System.Math.PI * s));
+    }
+
+    /// <summary>El cabeceo del galope (+ nariz abajo), que el pie apoyado descuenta.</summary>
+    static double Rock(AnimalDef def, double runK, double gait) => (_quadruped(def.Kind) || (def.Kind == AnimalKind.Rabbit)) ? System.Math.Cos(2.0 * System.Math.PI * gait) * 0.12 * runK : 0.0;
+
+    /// <summary>Fase del paso de la pata [d] (0–1).</summary>
+    static double PhaseOf(AnimalKind kind, PartDef d, double runK)
+    {
+        if (_quadruped(kind))
+        {
+            return _legPhase(d, runK);
+        }
+        if (kind == AnimalKind.Rabbit)
+        {
+            // Un salto por ciclo: pisan las de delante y enseguida las de atrás,
+            // que empujan.
+            return (d.Pz > 0L) ? 0.15 : 0.0;
+        }
+        // El cangrejo, tres y tres.
+        return d.Phase + (((kind == AnimalKind.Crab) && d.Px < 0L) ? 0.5 : 0.0);
+    }
+
     /// <summary>
     /// Escribe la pose de cada pieza en [out] (tantas como [count]).
     /// [len] es el largo del animal (u), [gait] su paso y [t] el reloj (s).
@@ -287,7 +353,6 @@ public static partial class AnimalRig
         double runK = D.Clamp((double)((speed - def.WalkSpeed) / System.Math.Max(0.01, def.FleeSpeed - def.WalkSpeed)), 0.0, 1.0);
         bool quad = _quadruped(def.Kind);
         bool heavy = def.Kind == AnimalKind.Aurochs;
-        double amp = (0.45 * walkK + 0.35 * runK) * (heavy ? (double)(0.8) : (double)(1L));
         double cyc = 2L * System.Math.PI * gait;
         // Peso: el cuerpo sube y baja con cada paso (dos veces por ciclo al
         // caminar, una al galopar); el conejo y el zorro saltan al huir.
@@ -297,6 +362,35 @@ public static partial class AnimalRig
         double breath = 1L + 0.02 * System.Math.Sin(t * ((sleep > 0.5) ? 1.6 : 2.6 + 2L * runK));
         // Echado: el cuerpo baja hasta casi apoyar el vientre.
         double drop = sleep * 0.55 + crouch * 0.06;
+        // Las patas (`fauna_por_planeta.md` §8.6), en largos del animal.
+        double legLen = Leg(def.Kind);
+        double stride = Stride(def, len, speed) / len;
+        double duty = StepPlanner.DutyAt(speed, legLen * len);
+        double go = D.Clamp((double)(speed / (def.WalkSpeed * FullGaitFrom)), 0.0, 1.0) * (1L - sleep);
+        double arc = System.Math.Min(legLen * 0.2, legLen * 0.12 + stride * 0.1);
+        double rock = Rock(def, runK, gait);
+        double cr = System.Math.Cos(rock);
+        double sr = System.Math.Sin(rock);
+        double folded = 1L - 0.45 * sleep - 0.08 * crouch;
+        if (go > 0L)
+        {
+            // El cuerpo sube lo que lo dejan las patas: ninguna se estira.
+            double free = bounce * 1.6 + legLen * 0.15;
+            for (long i = 0; i < list.Length; i++)
+            {
+                var d = list[i];
+                if (d.Role != PartRole.Leg)
+                {
+                    continue;
+                }
+                var (ahead, up) = FootAt(gait + PhaseOf(def.Kind, d, runK) + duty * 0.5, stride, duty);
+                double down = (d.Ry - d.Oy) * folded;
+                double reach2 = down * down + d.Oz * d.Oz;
+                double dz = d.Oz + ahead * go - (d.Py * sr + d.Pz * (cr - 1L));
+                double room = (System.Math.Sqrt(System.Math.Max(0.0, reach2 - dz * dz)) - down + d.Py * (1L - cr) + d.Pz * sr) / cr;
+                bounce = System.Math.Min(bounce, room + free * up);
+            }
+        }
         double headPitch = headDown * 0.9 - alertness * 0.25 + sleep * 0.35;
         double bob = ((def.Kind == AnimalKind.Pheasant) || (def.Kind == AnimalKind.Hen)) ? System.Math.Sin(cyc) * 0.05 * walkK : 0.0;
         // Cabeceo al caminar (cuadrúpedos) y temblor de orejas a ratos.
@@ -339,22 +433,40 @@ public static partial class AnimalRig
                     turnsWithHead = true;
                     break;
                 case var c15_ when c15_ == PartRole.Leg:
-                    double ph = quad ? _legPhase(d, runK) : d.Phase;
-                    double a = cyc + ph * 2L * System.Math.PI;
-                    pitch += System.Math.Sin(a) * amp * (1L - sleep);
-                    // La pata se acorta al levantarse (rodilla), y se pliega echada.
-                    double lift = System.Math.Max(0.0, System.Math.Cos(a)) * amp * (1L - sleep);
-                    syk *= 1L - 0.25 * lift - 0.45 * sleep - 0.08 * crouch;
-                    oy *= 1L - 0.25 * lift - 0.45 * sleep - 0.08 * crouch;
-                    pitch += sleep * ((d.Pz > 0L) ? 1.3 : -1.3);
+                    // La cadera va con el cuerpo; el pie, donde le toca del paso.
+                    py -= drop * d.Py * 0.6;
+                    var (ahead, up) = FootAt(gait + PhaseOf(def.Kind, d, runK) + duty * 0.5, stride, duty);
+                    double down = (d.Ry - d.Oy) * folded;
+                    double footY = d.Py - drop * d.Py * 0.6 - down + up * arc * go;
+                    double footZ = d.Pz + d.Oz + ahead * go;
+                    // El cuerpo se dibuja inclinado; el pie no.
+                    double ty = footY * cr + footZ * sr - py;
+                    double tz = footZ * cr - footY * sr - d.Pz;
+                    double far = System.Math.Sqrt(ty * ty + tz * tz);
+                    double most = System.Math.Sqrt(down * down + d.Oz * d.Oz);
+                    // Nunca más larga que la pata: en el aire, el pie sube con ella.
+                    double tall = System.Math.Sqrt(System.Math.Max(0.0, System.Math.Min(far, most) * System.Math.Min(far, most) - d.Oz * d.Oz));
+                    double q = tall / (d.Ry - d.Oy);
+                    syk *= q;
+                    oy *= q;
+                    pitch += System.Math.Atan2(d.Oz, tall) - System.Math.Atan2(tz, -ty) + sleep * ((d.Pz > 0L) ? 1.3 : -1.3);
                     pivotPitch = pitch - d.Pitch;
-                    // Las patas siguen en el suelo; el salto del conejo y del zorro
-                    // sí las levanta (si no, el cuerpo subía sin ellas).
-                    py -= (hop ? (double)(0L) : (double)(bounce)) + drop * d.Py * 0.6;
                     break;
                 case var c16_ when c16_ == PartRole.LegSide:
-                    roll += System.Math.Sin(cyc + d.Phase * 2L * System.Math.PI) * amp * 0.6 * ((d.Px >= 0L) ? 1L : -1L);
+                    // El cangrejo va hacia su −x: el pie apoyado queda atrás (+x).
                     py -= bounce;
+                    double side = (d.Px >= 0L) ? 1.0 : -1.0;
+                    var (along, off) = FootAt(gait + PhaseOf(def.Kind, d, runK) + duty * 0.5, stride, duty);
+                    double tipX = ox + side * sx;
+                    double fx = tipX * System.Math.Cos(roll) - oy * System.Math.Sin(roll);
+                    double fy = tipX * System.Math.Sin(roll) + oy * System.Math.Cos(roll);
+                    double nxf = fx - (along + side * stride * duty * 0.5) * go;
+                    double nyf = fy + off * legLen * 0.5 * go;
+                    double k = System.Math.Min(1.0, System.Math.Sqrt((nxf * nxf + nyf * nyf) / (fx * fx + fy * fy)));
+                    roll += System.Math.Atan2(nyf * fx - nxf * fy, nxf * fx + nyf * fy);
+                    ox *= k;
+                    oy *= k;
+                    sx *= k;
                     break;
                 case var c17_ when c17_ == PartRole.Tail:
                     // Se mueve sola, se alza al huir y se recoge al dormir (+ alza la
@@ -425,8 +537,7 @@ public static partial class AnimalRig
     {
         double runK = D.Clamp((double)((speed - def.WalkSpeed) / System.Math.Max(0.01, def.FleeSpeed - def.WalkSpeed)), 0.0, 1.0);
         double lean = D.Clamp((double)(((turnRate * speed) / def.FleeSpeed) * 0.18), -0.35, 0.35);
-        double rock = (_quadruped(def.Kind) || (def.Kind == AnimalKind.Rabbit)) ? System.Math.Cos(2L * System.Math.PI * gait) * 0.12 * runK : 0.0;
-        return (Pitch: rock, Roll: lean);
+        return (Pitch: Rock(def, runK, gait), Roll: lean);
     }
 
     public static void TrophyFishPose(double len, double t, DartList<PartPose> @out)

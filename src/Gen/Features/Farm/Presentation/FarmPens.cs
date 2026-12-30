@@ -14,6 +14,8 @@ public partial class PenBody
     public double Px = 0.0;
     public double Pz = 0.0;
     public double Ph = 0.0;
+    /// <summary>Paso de las patas del dibujo simple: avanza con lo que camina.</summary>
+    public double Gait = 0.0;
     /// <summary>Fundido de entrada y salida (0..1) y si se va.</summary>
     public double Fade = 0.0;
     public bool Leaving = false;
@@ -119,6 +121,8 @@ public partial class FarmPens
                     b.Pz = b.Walker.Z;
                     b.Ph = b.Walker.Heading;
                     b.Walker.Advance(night);
+                    var walks = b.Animal.Species.Def;
+                    b.Gait += b.Walker.Speed * PenWalker.Step / AnimalRig.Stride(walks, walks.Length, b.Walker.Speed);
                     b.Fade = D.Clamp((double)(b.Fade + (((b.Leaving ? -1L : 1L) * PenWalker.Step) / 0.6)), 0.0, 1.0);
                 }
             }
@@ -187,7 +191,7 @@ public partial class FarmPens
                 }
                 var def = b.Animal.Species.Def;
                 double len = def.Length * b.Animal.Size(now);
-                AnimalRig.Pose(def, len: len, speed: w.Speed, gait: w.Speed / System.Math.Max(def.FleeSpeed, 0.1), headDown: (w.Move == PenMove.Graze) ? 1.0 : 0.2, alertness: 0.0, t: _clock + (D.Mod(b.Animal.Id, 97)), @out: b.Poses, sleep: w.SleepK);
+                AnimalRig.Pose(def, len: len, speed: w.Speed, gait: b.Gait, headDown: (w.Move == PenMove.Graze) ? 1.0 : 0.2, alertness: 0.0, t: _clock + (D.Mod(b.Animal.Id, 97)), @out: b.Poses, sleep: w.SleepK);
                 @out.Frame(at, f.Direction(piece.Yaw + heading));
                 long ready = ProductRules.Ready(b.Animal, now);
                 // La oveja se ve esquilada hasta que vuelve a tener lana (§8).

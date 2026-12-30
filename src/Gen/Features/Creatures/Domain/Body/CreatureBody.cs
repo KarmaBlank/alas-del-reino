@@ -2073,7 +2073,11 @@ public partial class CreatureBody
                 _pivotSpine(up, D.Clamp((double)(_yawStep * slow), -most, most));
             }
         }
+        bool turning = _yawStep != 0;
         _yawStep = 0.0;
+        // Corriendo baja lo justo para que la pata apoyada llegue (§5.2.6).
+        double crouch = ((Planner is null) || Ridden || Airborne || _swimming) ? 0.0 : System.Math.Max(0.0, _standHeight - RunStand * Genome.LegLength) * Planner.Fastness(sp2);
+        _runDip += (crouch - _runDip) * System.Math.Min(1.0, 10L * dt);
         var head = Spine.Point(0L);
         head.AddScaled(Velocity, dt);
         if (Airborne)
@@ -2095,7 +2099,7 @@ public partial class CreatureBody
                 var c13_ when (c13_ == BodyGesture.Sleep || c13_ == BodyGesture.Die) => 0.6,
                 _ => 0.0,
             }));
-            double targetH = ground0 + _standHeight * (1L - lower - Tiredness * 0.12 - ((_windup > 0L) ? (double)(0.04) : (double)(0L))) + Spine.Radii[0] * 0.5 - ((Gesture == BodyGesture.Eat) ? (double)(_standHeight * 0.55) : (double)(0L)) - _stepDip() - LandHead * _landDip * _standHeight;
+            double targetH = ground0 + _standHeight * (1L - lower - Tiredness * 0.12 - ((_windup > 0L) ? (double)(0.04) : (double)(0L))) + Spine.Radii[0] * 0.5 - ((Gesture == BodyGesture.Eat) ? (double)(_standHeight * 0.55) : (double)(0L)) - _stepDip() - LandHead * _landDip * _standHeight - _runDip;
             double h = Ground.HeightOf(head.X, head.Y, head.Z) - Spine.GroundFix[0];
             // Nadando: la cabeza afuera del agua, sin buscar el fondo (§18.2),
             // pero el cuello a lo más a [neckAfloat] sobre el lomo que flota
@@ -2109,7 +2113,14 @@ public partial class CreatureBody
             // el resorte la llevaba a 60 u/s y la columna estallaba
             // (2026-12-16). Así baja o sube a lo más [VerletChain.maxGroundLift].
             double most = VerletChain.MaxGroundLift * dt;
-            head.AddScaled(_swimming ? Ground.WaterUp : up, D.Clamp((double)((want2 - at) * System.Math.Min(1.0, 12L * dt)), -most, most));
+            double nod = D.Clamp((double)((want2 - at) * System.Math.Min(1.0, 12L * dt)), -most, most);
+            // Parada, la cabeza baja derecha y no por la normal: en una ladera
+            // se iba de costado (§4.5.8).
+            head.AddScaled((_swimming || _resting) ? Ground.WaterUp : up, _resting ? nod / System.Math.Max(0.5, up.Dot(Ground.WaterUp)) : nod);
+            if (_resting)
+            {
+                _reachAhead(dt, head, up);
+            }
             // Nunca dentro del suelo (al subir una loma corriendo, el resorte se
             // atrasa): tope duro en su radio (§4.7.1).
             double hh = Ground.HeightOf(head.X, head.Y, head.Z) - Spine.GroundFix[0];
@@ -2224,6 +2235,8 @@ public partial class CreatureBody
         {
             _supportSpine(dt, up);
         }
+        // Parada, el tronco se queda donde está (§4.5.8).
+        _holdStill(dt, turning, _legged && (!_isSwimmer) && (!Airborne) && (!_swimming) && (!Ridden) && DesiredVelocity.Length2 < 1e-8 && (face is null) && sp2 < SettleBelow && _leapT < 0L && this.Lift <= 0L && _landDip < 1e-3 && _absorb <= 0L && _recoil.Length2 == 0L && (_resting || (Gesture == BodyGesture.Eat) || Ground.Normal.Dot(Ground.WaterUp) < 0.998));
         // Nadando con patas (§7.3.8): el lomo derecho a ras del agua detrás
         // de la cabeza. Sin esto el cuello quedaba vertical (67–73°) y el
         // cuerpo colgaba como cadena bajo la cabeza.
@@ -2257,7 +2270,12 @@ public partial class CreatureBody
         }
         if ((!_isSwimmer) && (!Airborne))
         {
+            var was = _resting ? Center : null;
             _keepOutOfSolids(up);
+            if ((was is not null) && Center.DistanceToSquared(was) > 1e-10)
+            {
+                _resting = false;
+            }
         }
         // ── Colas ─────────────────────────────────────────────────────────
         var tailRoot = Spine.Point(Spine.Count - 1);
@@ -2353,6 +2371,10 @@ public partial class CreatureBody
             if (stepping)
             {
                 pl.Update(dt, Feet, ideal, sp2 * (1L - Tiredness * 0.3), up, pickTarget: ((FootQuery is null) || _swimming || Airborne) ? (System.Func<long, Vector3, Vector3>)(null) : (System.Func<long, Vector3, Vector3>)((long l, Vector3 p) => _footClear(l, FootQuery(p), up)), phased: (!_swimming) && (!Airborne), heightOf: (_swimming || Airborne) ? (System.Func<Vector3, double>)(null) : (System.Func<Vector3, double>)((Vector3 p) => Ground.HeightOf(p.X, p.Y, p.Z)));
+                if ((!_swimming) && (!Airborne))
+                {
+                    _keepLegsShort(pl, sp2, up, fwd);
+                }
             }
         }
         // También volando: solo saca del suelo lo que quedó adentro (una cola
@@ -2584,6 +2606,7 @@ public partial class CreatureBody
             f.Shift(delta);
         }
         Ground.Point.Add(delta);
+        _restAt.Add(delta);
         for (long o = 0; o + 2 < Frames.Length; o += 12L)
         {
             Frames[o] += delta.X;
@@ -2616,6 +2639,10 @@ public partial class CreatureBody
         {
             f.Shift(at(f.Planted));
         }
+        var rest = at(_restAt);
+        var restTip = _restAt + _restDir;
+        _restDir.SetFrom((restTip + at(restTip) - (_restAt + rest)).Normalized());
+        _restAt.Add(rest);
         // Gira con el lomo: el rumbo y sus referencias, también.
         var c = Center;
         var dc = at(c);
@@ -3212,6 +3239,205 @@ public partial class CreatureBody
         get => 0.18 * System.Math.Sin(System.Math.PI * (1L - _absorb)) * ((_absorb > 0L) ? 1L : 0L);
     }
 
+    /// <summary>Lo más alto que va el lomo corriendo (× la pata): deja lugar a medio apoyo adelante y atrás.</summary>
+    public const double RunStand = 0.88;
+    double _runDip = 0.0;
+    /// <summary>Parada: dónde quedó el tronco y hacia dónde (§4.5.8).</summary>
+    bool _resting = false;
+    /// <summary>Parada: cuánto del largo del cuello va estirado y qué tan rápido (1/s) se acomoda.</summary>
+    public const double NeckStretch = 1.0;
+    public const double NeckRate = 15.0;
+    /// <summary>Qué tan firme se queda en su sitio (1/s).</summary>
+    public const double RestHold = 40.0;
+    readonly Vector3 _restAt = new Vector3(default(Vector3.CtorZero));
+    readonly Vector3 _restDir = new Vector3(default(Vector3.CtorZero));
+
+    /// <summary>
+    /// Parada, la cabeza queda adelante del tronco lo que da el cuello a esa
+    /// altura (§4.5.8): si solo baja, la columna se amontona y se dobla debajo.
+    /// </summary>
+    void _reachAhead(double dt, Vector3 head, Vector3 up)
+    {
+        var ahead = _tangentKeep(_restDir, up);
+        if (ahead.Length2 < 1e-10)
+        {
+            return;
+        }
+        ahead.Normalize();
+        double neck = 0.0;
+        for (long i = 0; i < D.DivInt(Spine.Count, 2); i++)
+        {
+            neck += Spine.Lengths[i];
+        }
+        neck *= NeckStretch;
+        var d = head - Center;
+        double drop = System.Math.Min(System.Math.Abs(d.Dot(up)), 0.9 * neck);
+        if (Gesture != BodyGesture.Eat && drop < 0.4 * neck)
+        {
+            return;
+        }
+        double want = System.Math.Sqrt(neck * neck - drop * drop);
+        head.AddScaled(ahead, (want - d.Dot(ahead)) * (1L - System.Math.Exp((-NeckRate) * dt)));
+    }
+
+    /// <summary>
+    /// Quieta, el tronco se queda sobre sus patas (§4.5.8). La columna cuelga
+    /// de la cabeza: al bajarla a comer se llevaba el cuerpo adelante, y en una
+    /// ladera el anca se iba cuesta abajo. Se corrige la posición y la anterior,
+    /// sin meterle velocidad.
+    /// </summary>
+    void _holdStill(double dt, bool turning, bool still)
+    {
+        if (!still)
+        {
+            _resting = false;
+            return;
+        }
+        var level = Ground.WaterUp;
+        var c = Center;
+        var dir = _tangentKeep(Spine.Point(0L) - Spine.Point(Spine.Count - 1), level);
+        if (dir.Length2 < 1e-10)
+        {
+            return;
+        }
+        dir.Normalize();
+        var d = _tangentKeep(_restAt - c, level);
+        if ((!_resting) || d.Length > 0.6 * Genome.Size)
+        {
+            _resting = true;
+            _restAt.SetFrom(c);
+            _restDir.SetFrom(dir);
+            return;
+        }
+        if (turning)
+        {
+            // Gira en el lugar porque quiere: el sitio gira con ella.
+            _restDir.SetFrom(dir);
+        }
+        double k = 1L - System.Math.Exp((-RestHold) * dt);
+        double yaw = System.Math.Atan2(level.Dot(dir.Cross(_restDir)), dir.Dot(_restDir));
+        if (System.Math.Abs(yaw) > 1e-6)
+        {
+            _pivotSpine(level, yaw * k);
+        }
+        d.Scale(k);
+        Spine.Shift(d.X, d.Y, d.Z);
+        // Los eslabones, en el plano de pie de su rumbo: con la cabeza abajo la
+        // columna se dobla, y en una ladera se doblaba de costado hasta quedar
+        // atravesada.
+        var side = level.Cross(_restDir);
+        for (long i = 0; i < Spine.Count; i++)
+        {
+            long j = i * 3;
+            double off = ((Spine.Pos[j] - _restAt.X) * side.X + (Spine.Pos[j + 1] - _restAt.Y) * side.Y + (Spine.Pos[j + 2] - _restAt.Z) * side.Z);
+            Spine.Pos[j] -= side.X * off;
+            Spine.Pos[j + 1] -= side.Y * off;
+            Spine.Pos[j + 2] -= side.Z * off;
+            Spine.Prev[j] -= side.X * off;
+            Spine.Prev[j + 1] -= side.Y * off;
+            Spine.Prev[j + 2] -= side.Z * off;
+        }
+    }
+
+    /// <summary>El pie nunca más lejos de la cadera que esto (× la pata, §5.2.6).</summary>
+    public const double LegReach = 0.99;
+    /// <summary>Cuánto puede errar su lugar el que va a pisar antes de corregirse (× la pata).</summary>
+    public const double AimSlack = 0.2;
+
+    /// <summary>Arrancando, cuánto queda atrás el pie antes de despegar (× la pata).</summary>
+    public const double StartLag = 0.15;
+
+    /// <summary>Si ninguna de las que sostienen mientras vuela [l] está en el aire.</summary>
+    bool _clearToLift(StepPlanner pl, long l)
+    {
+        foreach (long b in pl.Blockers(l))
+        {
+            if (b < Feet.Length && Feet[b].Swinging)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// La pata no pasa de su largo (`criaturas.md` §5.2.6): la apoyada que se
+    /// estiró despega ahí mismo, la que vuela corrige dónde pisa si la rapidez
+    /// cambió, y la cadera la lleva.
+    /// </summary>
+    void _keepLegsShort(StepPlanner pl, double speed, Vector3 up, Vector3 fwd)
+    {
+        double reach = Genome.LegLength * LegReach;
+        double swing = pl.SwingTimeFor(speed);
+        // Arrancando, el paso dura lo que durará a la rapidez pedida: corto.
+        double quick = System.Math.Min(swing, pl.SwingTimeFor(System.Math.Max(speed, DesiredVelocity.Length)));
+        // Lo que dura un apoyo a esta rapidez: el que lleva más se quedó.
+        double stance = (speed > SettleBelow) ? (1.2 * pl.DutyFor(speed)) / pl.CyclesFor(speed) : double.PositiveInfinity;
+        Vector3 land(long l, double remaining)
+        {
+            var p = _ideal[l].Clone();
+            p.AddScaled(Velocity, remaining - swing);
+            return (FootQuery is null) ? p : _footClear(l, FootQuery(p), up);
+        }
+        for (long l = 0; l < Feet.Length; l++)
+        {
+            var f = Feet[l];
+            var hip = _hip(l, up, fwd, _sHip);
+            if (!f.Swinging)
+            {
+                // Arrancando, despega antes de estirarse si le toca: así no se
+                // juntan todas al final.
+                bool soon = f.Resting > stance && (hip - f.Planted).Dot(Velocity) > StartLag * Genome.LegLength * speed && _clearToLift(pl, l);
+                if (f.Planted.DistanceTo(hip) <= reach && !soon)
+                {
+                    continue;
+                }
+                var target = land(l, quick);
+                hip = _hip(l, up, fwd, _sHip);
+                // Donde el suelo cae más que la pata no hay un apoyo mejor.
+                double deep = (hip - target).Dot(up);
+                if (deep > reach)
+                {
+                    continue;
+                }
+                double step = target.DistanceTo(f.Planted);
+                f.Lift(target, quick, System.Math.Min(Genome.LegLength * 0.3, Genome.LegLength * 0.18 + step * 0.15), climb: true, soft: pl.SoftFor(step));
+            }
+            if (f.Fresh)
+            {
+                f.Fresh = false;
+                f.AimedAt.SetFrom(Velocity);
+            }
+            else if (f.Climb && f.AimedAt.DistanceTo(Velocity) * (f.Remaining + 0.05) > AimSlack * Genome.LegLength)
+            {
+                f.AimedAt.SetFrom(Velocity);
+                var target = land(l, f.Remaining);
+                hip = _hip(l, up, fwd, _sHip);
+                if ((hip - target).Dot(up) <= reach)
+                {
+                    f.To.SetFrom(target);
+                }
+            }
+            f.Hold(hip, reach);
+        }
+    }
+
+    readonly Vector3 _sAlong = new Vector3(default(Vector3.CtorZero));
+    readonly Vector3 _sHipSide = new Vector3(default(Vector3.CtorZero));
+    readonly Vector3 _sThighFwd = new Vector3(default(Vector3.CtorZero));
+
+    /// <summary>
+    /// El frente del muslo, sacado del costado de la cadera y no del rumbo:
+    /// corriendo el muslo va casi horizontal, paralelo al rumbo, y se
+    /// retorcía sobre sí mismo (§5.2.8).
+    /// </summary>
+    Vector3 _thighFront(Vector3 hip, Vector3 knee)
+    {
+        var bone = hip - knee;
+        _sHipSide.CrossInto(bone, _sThighFwd);
+        return (_sThighFwd.Length2 > 1e-14) ? _sThighFwd : _forward;
+    }
+
     public Vector3 _hip(long leg, Vector3 up, Vector3 fwd, Vector3 @out)
     {
         double at = _hipAt[leg];
@@ -3220,7 +3446,15 @@ public partial class CreatureBody
         double f = at - i;
         long o = i * 3;
         long q = k * 3;
-        up.CrossInto(fwd, _sRight);
+        // De costado al tramo de lomo del que cuelga, no al rumbo: girando, el
+        // anca va atrasada y la cadera se salía del cuerpo (§5.2.8).
+        var along = _sAlong;
+        along.SetValues(Spine.Pos[o] - Spine.Pos[q], Spine.Pos[o + 1] - Spine.Pos[q + 1], Spine.Pos[o + 2] - Spine.Pos[q + 2]);
+        up.CrossInto(along, _sRight);
+        if (_sRight.Length2 < 1e-12)
+        {
+            up.CrossInto(fwd, _sRight);
+        }
         _sRight.Normalize();
         var o27_ = @out;
         o27_.SetValues(Spine.Pos[o] + (Spine.Pos[q] - Spine.Pos[o]) * f, Spine.Pos[o + 1] + (Spine.Pos[q + 1] - Spine.Pos[o + 1]) * f, Spine.Pos[o + 2] + (Spine.Pos[q + 2] - Spine.Pos[o + 2]) * f);
@@ -3374,7 +3608,7 @@ public partial class CreatureBody
             double @base = frontH + (hindH - frontH) * t;
             // Peso: al arrancar el anca baja y el pecho sube; al frenar, al
             // revés (lo marca [_surge]).
-            double surge = (-_surge) * 0.09 * _standHeight * (2L * t - 1L) - _landDip * _standHeight;
+            double surge = (-_surge) * 0.09 * _standHeight * (2L * t - 1L) - _landDip * _standHeight - _runDip;
             // Nadando (§18.2): el lomo flota a ras del agua.
             double target = _swimming ? Ground.WaterHeight - Spine.Radii[i] * FloatSink : @base + System.Math.Max(_standHeight * (1L - lower(t) - Tiredness * 0.12) * (1L - (Hoofed ? 0.0 : 0.1) * t), _standMin * (1L - lower(t) - Tiredness * 0.12) + _standSag) + surge;
             long o = i * 3;
@@ -3539,6 +3773,20 @@ public partial class CreatureBody
         for (long l = 0; l < Feet.Length; l++)
         {
             var hip = _hip(l, up, _forward, _sHip);
+            // La cadera va con su tramo de lomo, inclinado en la curva (§5.2.8).
+            double lean2 = _bank * (0.5 + 0.5 * System.Math.Sin((System.Math.PI * _hipAt[l]) / System.Math.Max(1L, n - 1)));
+            _banked(up, right0, lean2).CrossInto(_sAlong, _sHipSide);
+            if (_sHipSide.Length2 > 1e-12)
+            {
+                _sHipSide.Normalize();
+                double wide = _side[l] * _hipWidth[l];
+                hip.AddScaled(_sRight, -wide);
+                hip.AddScaled(_sHipSide, wide);
+            }
+            else
+            {
+                _sHipSide.SetFrom(_sRight);
+            }
             var hoof = _sHoof;
             hoof.SetFrom(Feet[l].Position);
             var (su, sl, sc) = LegShares(ThreeBone);
@@ -3646,7 +3894,7 @@ public partial class CreatureBody
                     rise -= less;
                 }
             }
-            _boneFrame(@out, j++, hip, knee, _forward);
+            _boneFrame(@out, j++, hip, knee, _thighFront(hip, knee));
             _boneFrame(@out, j++, knee, foot, _forward);
             if (ThreeBone)
             {

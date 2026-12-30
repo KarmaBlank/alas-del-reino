@@ -67,7 +67,15 @@ public static partial class GuardianTestLib
             {
                 body.Step((double)1L / 60L);
             }
-            Comprobar.Expect(body.SettleFeet(), body.Feet.Length);
+            // La pata que quedó estirada ya buscó sola el suelo real
+            // (`criaturas.md` §5.2.6): se piden las que faltan.
+            long left = 0;
+            foreach (var f in body.Feet)
+            {
+                left += (System.Math.Abs(f.Planted.Y - 0.4) > 1e-6) ? 1L : 0L;
+            }
+            Comprobar.Expect(left, Comprobar.GreaterThan(0L));
+            Comprobar.Expect(body.SettleFeet(), left);
             body.Ground.Point.SetValues(0.0, 0.4, 0.0);
             for (long i = 0; i < 120; i++)
             {

@@ -833,8 +833,8 @@ caza y para la fauna de granja.
 - En el dibujo simple (de lejos), al saltar el cuerpo subía sin las patas.
   Ahora suben con él.
 - En el dibujo simple el ritmo de patas crece con la potencia 0,32 de la
-  rapidez desde 3 ciclos/s (`AnimalAgent.strideAt`); antes un conejo daba
-  30 ciclos/s.
+  rapidez (`AnimalAgent.StrideAt`; desde el 2026-12-30, con el largo de la
+  pata: §8.6); antes un conejo daba 30 ciclos/s.
 
 ### 8.5 Nadie camina en el aire (2026-12-29, dueño)
 
@@ -863,6 +863,55 @@ borde: se queda de su lado y sigue por él. El que llevas atado baja
 contigo.
 
 Prueba: `FaunaEnElAireTest.cs`.
+
+### 8.6 Animales v2: pies, quietud y vida (Aprobado, 2026-12-30, dueño)
+
+Sale de la revisión de `despues_de_migrar.md` §1. Se mide sin ventana con
+`Pruebas --animales`; lo prueba `pruebas/AnimalesV2Test.cs`.
+
+**Dibujo simple (`AnimalRig.Pose`).** El pie manda y la pata lo sigue:
+- Zancada, ritmo y parte apoyada salen de la rapidez y del largo de la pata
+  con las mismas fórmulas que el cuerpo de esqueleto (`StepPlanner.StrideAt`,
+  `CyclesAt`, `DutyAt`; `criaturas.md` §4.3.0), así de lejos y de cerca llevan
+  el mismo ritmo. Reemplaza a la zancada fija de 1,4 largos.
+- **Apoyado**, el pie retrocede bajo la cadera lo mismo que avanza el
+  animal: no resbala (meta < 5 % de la zancada). **En el aire** va hacia
+  adelante, levantado.
+- La pata se orienta y se acorta de la cadera al pie, y nunca pasa de su
+  largo: el cuerpo baja lo justo mientras apoya y sube cuando ninguna la
+  retiene. El cabeceo del galope no mueve el pie apoyado.
+- Al frenar, las patas vuelven a quedar derechas de a poco.
+- El cangrejo hace lo mismo de costado. Los del corral avanzan su paso con lo
+  que caminan (antes no movían las patas).
+
+**Quieto es quieto (`FaunaBridge.Drive`).** El cuerpo se compara con su animal
+por el punto del suelo que tiene debajo **siguiendo la normal**, no por la
+vertical: en una ladera la vertical daba siempre una diferencia y caminaba sin
+llegar nunca. Con el animal parado, lo que se mueve el lomo al bajar la cabeza
+no es una orden de caminar: vuelve a su sitio solo si se aleja más de medio
+largo, y para al llegar. Meta: < 5° de giro en 20 s, comiendo o de pie, en
+llano y en laderas de hasta 27°, en las diez especies.
+
+**Vida (`AnimalAgent`, `FaunaLife`).** Todo por semilla, sin azar nuevo por
+cuadro y sin mirar a los vecinos uno por uno:
+- **Estados que duran.** Come 6–14 s en un lugar y camina hasta llegar al
+  siguiente (tope 14 s).
+- **Manada.** Los de un grupo (`Group`) comparten un sitio de pasto que cambia
+  cada 50 s: un corrimiento sacado del grupo y de la hora del mundo, hasta 6 u
+  de su casa (menos si camina despacio). Cada uno busca a ≤ 1,2 u de su lugar
+  en él, así van juntos y sueltos. Sin grupo, a ≤ 3 u de su casa.
+- **Beber.** Cada 90–180 s busca la orilla: un sondeo de agua cada 0,2 s hasta
+  24, a 3, 6 y 9 u de su casa, una sola vez en su vida. Si hay, camina hasta
+  ella, baja la cabeza 5–9 s y vuelve. Sin agua a mano, no bebe. No entra al
+  agua.
+- **Noche.** Los de día vuelven a su casa si están lejos y se echan. Los de
+  siempre (conejo, jabalí) descansan echados a ratos de 20–40 s.
+- **Acecho.** De noche el zorro, cada 60–120 s, elige un conejo o faisán vivo a
+  ≤ 8 u. Se acerca agachado y lento; a 1,6 u la presa huye **de él** y la corre
+  hasta 3 s, siempre más lento que ella. Se cansa y vuelve. Nunca la alcanza,
+  no mata ni quita a nadie. Si ve a un jugador, lo deja y se pone alerta.
+- Parado no se da vuelta por tener agua adelante; caminando, sí.
+- Es de cada PC, como toda la fauna: en la sala solo viaja quién fue cazado.
 
 ## 9. Fases
 

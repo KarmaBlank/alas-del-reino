@@ -880,6 +880,19 @@ sino la columna:
   `pivotTop` × largo de pata por paso, porque girando en el lugar la
   cadera también se mueve.
 
+### 4.5.8 Quieta, el tronco no se mueve (Aprobado, 2026-12-30, dueño)
+
+- La columna cuelga de la cabeza. Al bajarla a comer se llevaba el tronco
+  hacia adelante (el ciervo, 0,17 u), y en una ladera el anca se iba cuesta
+  abajo sin que nadie girara.
+- Parada (sin que le pidan andar, sin jinete, en el suelo), el tronco vuelve a
+  donde quedó al detenerse: la cabeza baja **adelante** de las patas. Si gira
+  en el lugar porque mira algo, el sitio gira con ella.
+- Solo comiendo o en una ladera (o si ya estaba sujeta): de pie en llano no
+  hace falta. La cabeza baja se adelanta un cuello, y los eslabones se quedan
+  en el plano vertical del cuerpo.
+- Un golpe, un salto o algo sólido que la empuja lo suelta.
+
 ### 4.6 De los eslabones a la malla: *skinning*
 
 - Cada eslabón y hueso es una **articulación**. La malla se arma una sola
@@ -1396,6 +1409,47 @@ correr. Medido con cada animal corriendo en llano y en lomas:
 - Prueba (`FaunaHuidaTest.cs`): cada animal con cuerpo, a su rapidez de
   huida, a 60 y a 25 cuadros por segundo, en llano y en lomas. Ningún
   hueso de la pata se estira más de un 5 %.
+
+#### 5.2.6 La pata nunca pasa de su largo (Aprobado, 2026-12-30, dueño)
+
+El dibujo ya no estiraba los huesos (§5.2.5), pero el pie calculado sí quedaba
+más lejos que la pata (jabalí 9 % y conejo 15 % de las muestras al huir de
+golpe): se arrastraba detrás del cuerpo.
+- **Despega cuando se estira.** Un pie apoyado que llega al largo de la pata
+  se levanta ahí mismo, sin esperar su hora del ciclo: al arrancar salen pasos
+  cortos y rápidos, y la zancada crece con la rapidez.
+- **Pisa adelante aunque acelere.** El que va en el aire corrige dónde va a
+  pisar si la rapidez cambió desde que despegó.
+- **En el aire, la cadera lo lleva**: nunca más lejos que la pata.
+- **Corriendo el lomo baja** hasta 0,88 × la pata (los de pezuña van parados a
+  0,97 y no les quedaba lugar para el apoyo). Montada no: la silla no cambia.
+- Meta: 0 muestras por encima de 1,0 × el largo. Se mide y se prueba con
+  arranque instantáneo (`--animales`, `AnimalesV2Test.cs`).
+
+#### 5.2.7 Pacer con calma (Aprobado, 2026-12-30, dueño)
+
+- `CreatureBrain` sorteaba en cada decisión si comía: 5,3 cambios por segundo.
+- Ahora **pastar** es quedarse en un lugar 8–18 s; ahí come 4–9 s, levanta la
+  cabeza 1,5–3,5 s y repite. **Pasear** es ir hasta el punto elegido (tope
+  20 s). Al llegar, pasta.
+- Sale de su semilla. Lo que se manda en la sala (§9.1) no cambia.
+
+#### 5.2.8 Uniones de las patas (Aprobado, 2026-12-30, dueño)
+
+Se mide si las mallas de partes vecinas se siguen tocando (`--uniones`,
+`pruebas/RevisionUniones.cs`): quieta, comiendo, andando, corriendo, girando y
+al arrancar.
+- **La cadera va con su tramo de lomo**, no con el rumbo de la cabeza: en la
+  curva la pata de atrás quedaba en el aire al lado del anca. Se inclina con el
+  torso.
+- **El frente del muslo sale del costado de la cadera.** Se tomaba del rumbo, y
+  corriendo el muslo va casi paralelo a él: el hueso se retorcía sobre sí mismo
+  y su raíz se salía del cuerpo.
+- **La raíz del muslo nace dentro del torso** (a 0,3 de su radio). No agrega
+  triángulos y por fuera se ve igual.
+- Queda: en la curva más cerrada (correr y girar 2 rad/s a la vez) la pata de
+  atrás de afuera se separa un instante en unas pocas especies, y una pieza del
+  ala del toro alado.
 
 ## 6. Doma por vínculo
 

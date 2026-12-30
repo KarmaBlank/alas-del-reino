@@ -43,6 +43,25 @@ habían mejorado: **no, siguen igual** que en Flutter. Medido sin ventana con
   contagian el susto) y nadie caza a nadie.
 - Bien: caminando cerca, el pie apoyado no resbala nada.
 
+### Arreglado el 2026-12-30 (animales v2)
+
+Lo aprobó el dueño. Cómo: `fauna_por_planeta.md` §8.6 y `criaturas.md` §4.5.8
+y §5.2.6–8. Medido sin ventana; **falta verlo en el juego**.
+
+| Medida | Antes | Ahora |
+|---|---|---|
+| Resbalón del pie en el dibujo simple | 36–84 % | 0,6–3,8 % (cangrejo, 4,9 %) |
+| Giro en 20 s comiendo o de pie, llano y ladera | hasta 180° | 0,0° |
+| Pata más larga que su largo al huir de golpe | 4–37 % de las muestras | 0 |
+| Criatura que pace: cambios de cabeza por segundo | 5,3 | 0,3 |
+| Especies con alguna unión abierta (de 153) | 72 | 20 (19 solo en la curva más cerrada) |
+
+Los animales ahora van en manada, beben, descansan y el zorro acecha.
+Queda: la pata de atrás de afuera en la curva más cerrada, y en el dibujo
+simple las orejas del conejo al huir y dormir, la cabeza del ciervo dormido, una
+pata de cada lado del cangrejo y las piezas que ya nacían sueltas (las patas de
+la oveja, la cabra, el uro y el ciervo no llegan a tocar el cuerpo).
+
 ## 2. Guardar y atrapar: «absorber»
 
 Pedido: «esto de absorberlos… está medio raro».
