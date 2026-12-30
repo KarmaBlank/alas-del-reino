@@ -44,8 +44,7 @@ abstract final class DigLinks {
   static int of(Float64List f, int np, int p0, int p1, int q0, int q1,
       int l0, int l1) {
     final w = p1 - p0 + 1, h = q1 - q0 + 1, d = l1 - l0 + 1;
-    final seen = Uint8List(w * h * d);
-    final stack = Int32List(w * h * d);
+    final seen = _seen(w * h * d), stack = _stack;
     var links = 0;
     for (var start = 0; start < w * h * d; start++) {
       if (seen[start] != 0) continue;
@@ -66,20 +65,17 @@ abstract final class DigLinks {
         if (q == h - 1) sides |= 8;
         if (l == 0) sides |= 16;
         if (l == d - 1) sides |= 32;
-        void visit(int pp, int qq, int ll) {
-          final kk = (ll * h + qq) * w + pp;
-          if (seen[kk] != 0) return;
-          seen[kk] = 1;
-          if (f[((l0 + ll) * np + q0 + qq) * np + p0 + pp] > 0) return;
-          stack[top++] = kk;
+        // Las seis vecinas sin una función adentro: era un objeto por
+        // celda de aire (`rendimiento.md` §10.21).
+        final at = ((l0 + l) * np + q0 + q) * np + p0 + p;
+        if (p > 0) top = _visit(f, seen, stack, top, k - 1, at - 1);
+        if (p < w - 1) top = _visit(f, seen, stack, top, k + 1, at + 1);
+        if (q > 0) top = _visit(f, seen, stack, top, k - w, at - np);
+        if (q < h - 1) top = _visit(f, seen, stack, top, k + w, at + np);
+        if (l > 0) top = _visit(f, seen, stack, top, k - w * h, at - np * np);
+        if (l < d - 1) {
+          top = _visit(f, seen, stack, top, k + w * h, at + np * np);
         }
-
-        if (p > 0) visit(p - 1, q, l);
-        if (p < w - 1) visit(p + 1, q, l);
-        if (q > 0) visit(p, q - 1, l);
-        if (q < h - 1) visit(p, q + 1, l);
-        if (l > 0) visit(p, q, l - 1);
-        if (l < d - 1) visit(p, q, l + 1);
       }
       for (var a = 0; a < 6; a++) {
         if (sides & (1 << a) == 0) continue;
@@ -90,7 +86,48 @@ abstract final class DigLinks {
     }
     return links;
   }
+
+  /// Anota la celda [k] (el punto [at] de la rejilla) si es de aire y no
+  /// se vio; devuelve cuántas quedan por mirar.
+  @pragma('vm:prefer-inline')
+  static int _visit(Float64List f, Uint8List seen, Int32List stack, int top,
+      int k, int at) {
+    if (seen[k] != 0) return top;
+    seen[k] = 1;
+    if (f[at] > 0) return top;
+    stack[top] = k;
+    return top + 1;
+  }
+
+  static Uint8List _seenRoom = Uint8List(0);
+  static Int32List _stack = Int32List(0);
+
+  static Uint8List _seen(int n) {
+    if (_seenRoom.length < n) {
+      _seenRoom = Uint8List(n);
+      _stack = Int32List(n);
+    } else {
+      _seenRoom.fillRange(0, n, 0);
+    }
+    return _seenRoom;
+  }
 }
+
+/// Las rejillas grandes de una sección (cientos de KB), guardadas en este
+/// hilo de una a la otra: armarlas de nuevo cada vez llenaba la memoria y
+/// la limpieza frena a todos los hilos, también al que dibuja
+/// (`rendimiento.md` §10.21). Quien las pide escribe lo que usa.
+///
+/// Campos sueltos y no un mapa por tamaño: al sacar la lista de un mapa el
+/// compilador pierde su clase exacta y cada número leído es un objeto (de
+/// 0,8 a 3,2 MB por sección, medido).
+Float64List _densityRoom = Float64List(0);
+Int32List _vertexRoom = Int32List(0);
+Float64List _latticeRoom = Float64List(0);
+
+Float64List _latticeValues(int size) => _latticeRoom.length >= size
+    ? _latticeRoom
+    : _latticeRoom = Float64List(size);
 
 /// Lo que sube la malla re-mallada sobre el parche para no pelear en
 /// profundidad (`picar.md` §5). Los vértices del borde del conjunto (los
@@ -162,7 +199,7 @@ class DigWater {
 /// nivel en alguna esquina (las demás quedan dentro de la roca, que las
 /// tapa). [p0]..[p1]: las columnas propias (cada sección pone los cuadros
 /// de sus columnas hacia la siguiente).
-DigWater? _waterOf(CaveField field, Float64List f, Float64List b,
+DigWater? _waterOf(CaveField field, Float64List f, int layers, Float64List b,
     List<Vector3> dirs, int np, int p0, int p1, double lo, double layer,
     double lo0, double hi0, double Function(int) uP, double Function(int) vP) {
   final n = p1 - p0 + 2;
@@ -181,7 +218,7 @@ DigWater? _waterOf(CaveField field, Float64List f, Float64List b,
       }
       double at(double r) {
         final x = (r - lo) / layer;
-        final i = x.floor().clamp(0, f.length ~/ (np * np) - 2);
+        final i = math.min(layers - 2, math.max(0, x.floor()));
         final t = x - i;
         return f[(i * np + q + p0) * np + p + p0] * (1 - t) +
             f[((i + 1) * np + q + p0) * np + p + p0] * t;
@@ -308,11 +345,11 @@ class LightCells {
   double groundAt(int s) => _values[s * 2];
   double densityAt(int s) => _values[s * 2 + 1];
 
-  int put(int i, int j, int k, (double, double) v) {
+  int put(int i, int j, int k, double ground, double density) {
     final s = _slot(i, j, k);
     _keys[s] = _key(i, j, k);
-    _values[s * 2] = v.$1;
-    _values[s * 2 + 1] = v.$2;
+    _values[s * 2] = ground;
+    _values[s * 2 + 1] = density;
     return s;
   }
 }
@@ -585,10 +622,14 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
       }
     }
     lattice = CaveLattice(field, x0 - 0.1, y0 - 0.1, z0 - 0.1, x1 + 0.1,
-        y1 + 0.1, z1 + 0.1);
+        y1 + 0.1, z1 + 0.1,
+        room: _latticeValues);
   }
   final v3 = field?.v3 != null;
-  final f = Float64List(np * np * nl);
+  if (_densityRoom.length < np * np * nl) {
+    _densityRoom = Float64List(np * np * nl);
+  }
+  final f = _densityRoom;
   int fi(int p, int q, int l) => (l * np + q) * np + p;
   var pos0 = 0, neg0 = 0;
   for (var q = 0; q < np; q++) {
@@ -627,7 +668,7 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
   final ownLo = lo + (1 + pad) * layer, ownHi = ownLo + sl * layer;
   water = field == null || !caves
       ? null
-      : _waterOf(field, f, b, dirs, np, 1 + pad, pad + n, lo, layer, ownLo,
+      : _waterOf(field, f, nl, b, dirs, np, 1 + pad, pad + n, lo, layer, ownLo,
           ownHi, uP, vP);
   if (pos0 == 0) return empty(DigLinks.all);
   if (neg0 == 0) return empty();
@@ -638,7 +679,10 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
   // Un vértice por celda que cruza la superficie, en (p, q, l) fraccional.
   final nc = np - 1; // celdas: 0..16 (la k va del punto k al k+1)
   final ncl = nl - 1;
-  final vIndex = Int32List(nc * nc * ncl)..fillRange(0, nc * nc * ncl, -1);
+  if (_vertexRoom.length < nc * nc * ncl) {
+    _vertexRoom = Int32List(nc * nc * ncl);
+  }
+  final vIndex = _vertexRoom..fillRange(0, nc * nc * ncl, -1);
   int ci(int p, int q, int l) => (l * nc + q) * nc + p;
   final vp = <double>[]; // p, q, l fraccionales
   final vcell = <int>[]; // la celda (p, q) de cada vértice
@@ -772,6 +816,7 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
   final uEdge0 = VoxelGrid.edge(i0), uEdge1 = VoxelGrid.edge(i0 + full);
   final vEdge0 = VoxelGrid.edge(j0), vEdge1 = VoxelGrid.edge(j0 + full);
   var touches = 0;
+  final rgb = Float64List(3), shade = Float64List(3);
   for (var k = 0; k < vc; k++) {
     final fp = vp[k * 3], fq = vp[k * 3 + 1], fl = vp[k * 3 + 2];
     var u = uP(0) + fp * cs * st, v = vP(0) + fq * cs * st;
@@ -853,18 +898,20 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
     // Las vetas de la piedra (§14), en el punto de la superficie.
     final m = DigOres.refine(seed, m0, added, w.x, w.y, w.z, -above,
         cave: inCave ? 1 : 0);
-    var (cr, cg, cb) = _color(m, g.color, above, added, dug);
+    _color(m, g.color, above, added, dug, rgb);
     // En la pared de una cueva la mena asoma en puntos aislados (§15.3):
     // fuera de ellos, piedra.
     final speck = DigOres.wallSpeck(w.x, w.y, w.z);
     if (inCave && dug > 0 && m != m0 && !speck) {
-      (cr, cg, cb) = _color(m0, g.color, above, added, dug);
+      _color(m0, g.color, above, added, dug, rgb);
     }
+    var cr = rgb[0], cg = rgb[1], cb = rgb[2];
+    DigOres.wallShadeInto(w.x, w.y, w.z, shade);
+    final kr = shade[0], kg = shade[1], kb = shade[2];
     final ore = inCave && dug > 0 && m != m0 && speck;
     if (ore) oreV[k] = 1;
     // Y la piedra de la pared varía de tono: se lee como roca (§15.3).
     if (inCave && dug > 0 && m0 == DigMaterial.stone) {
-      final (kr, kg, kb) = DigOres.wallShade(w.x, w.y, w.z);
       // Más oscura y fría que la piedra de afuera: roca de cueva, no el
       // lila claro de antes (`cuevas_v2.md` §7).
       cr *= kr * caveRockShade.$1;
@@ -874,7 +921,6 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
     // A cielo abierto: gris tibio con estratos (bandas por la altura, que
     // ondulan con el tono de la pared).
     if (open && dug > 0 && m0 == DigMaterial.stone) {
-      final (kr, kg, kb) = DigOres.wallShade(w.x, w.y, w.z);
       final strata =
           0.88 + 0.12 * math.sin(r * (2 * math.pi / 1.7) + kr * 9.0);
       cr *= kr * openRockWarm.$1 * strata;
@@ -891,7 +937,6 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
     if (open) openV[k] = 1;
     {
       final (sr, sg, sb) = DigRules.color(DigMaterial.stone, g.color);
-      final (kr, kg, kb) = DigOres.wallShade(w.x, w.y, w.z);
       // A cielo abierto, gris tibio con estratos.
       final (wr, wg, wb) = open ? openRockWarm : (1.0, 1.0, 1.0);
       final strata = open
@@ -936,33 +981,52 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
           .cross(pointAt(0, 1, 0) - o0)
           .dot(pointAt(0, 0, 1) - o0) >
       0;
+  // Tres vectores para todos los triángulos (`rendimiento.md` §10.21).
+  final ea = Vector3.zero(), eb = Vector3.zero(), fn = Vector3.zero();
+  void tri(int a, int b, int c) {
+    final x = world[a];
+    ea
+      ..setFrom(world[b])
+      ..sub(x);
+    eb
+      ..setFrom(world[c])
+      ..sub(x);
+    ea.crossInto(eb, fn);
+    // En una pendiente la superficie cruza varias capas en la misma
+    // columna del borde: al llevarlas todas a la línea del borde y al
+    // suelo, sus triángulos se doblan y miran hacia abajo (negros, y
+    // oscurecían las normales de alrededor). Esos van dados vuelta, de
+    // cara al aire, y sin sumar a las normales: sin ellos quedaba una
+    // rendija junto al borde por donde se veía el parche hundido (el
+    // borde de un trozo es la normal del suelo natural igual).
+    if (snappedV[a] + snappedV[b] + snappedV[c] > 0 && fn.dot(x) <= 0) {
+      if (fn.length2 > 1e-14) {
+        idx
+          ..add(a)
+          ..add(c)
+          ..add(b);
+      }
+      return;
+    }
+    idx
+      ..add(a)
+      ..add(b)
+      ..add(c);
+    nacc[a].add(fn);
+    nacc[b].add(fn);
+    nacc[c].add(fn);
+  }
+
   void quad(int a, int b2, int c, int d, bool flip) {
     if (a < 0 || b2 < 0 || c < 0 || d < 0) return;
     // Todo sobre la línea del borde: un cuadro sin área (volteado al azar).
     if (snappedV[a] + snappedV[b2] + snappedV[c] + snappedV[d] == 4) return;
-    final tris = flip ? [a, c, b2, a, d, c] : [a, b2, c, a, c, d];
-    for (var t = 0; t < 6; t += 3) {
-      final x = world[tris[t]], y = world[tris[t + 1]], z = world[tris[t + 2]];
-      final fn = (y - x).cross(z - x);
-      // En una pendiente la superficie cruza varias capas en la misma
-      // columna del borde: al llevarlas todas a la línea del borde y al
-      // suelo, sus triángulos se doblan y miran hacia abajo (negros, y
-      // oscurecían las normales de alrededor). Esos van dados vuelta, de
-      // cara al aire, y sin sumar a las normales: sin ellos quedaba una
-      // rendija junto al borde por donde se veía el parche hundido (el
-      // borde de un trozo es la normal del suelo natural igual).
-      if (snappedV[tris[t]] + snappedV[tris[t + 1]] + snappedV[tris[t + 2]] >
-              0 &&
-          fn.dot(x) <= 0) {
-        if (fn.length2 > 1e-14) {
-          idx.addAll([tris[t], tris[t + 2], tris[t + 1]]);
-        }
-        continue;
-      }
-      idx.addAll([tris[t], tris[t + 1], tris[t + 2]]);
-      for (var s = 0; s < 3; s++) {
-        nacc[tris[t + s]].add(fn);
-      }
+    if (flip) {
+      tri(a, c, b2);
+      tri(a, d, c);
+    } else {
+      tri(a, b2, c);
+      tri(a, c, d);
     }
   }
 
@@ -1035,8 +1099,7 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
       final w = world[k];
       final len = w.length;
       final slope = (v.x * w.x + v.y * w.y + v.z * w.z) / len;
-      final t = (1 - ((slope - 0.6) / 0.2).clamp(0.0, 1.0)) *
-          ((below - from) / 1.0).clamp(0.0, 1.0);
+      final t = (1 - _unit((slope - 0.6) / 0.2)) * _unit(below - from);
       if (t > 0 && oreV[k] == 0) {
         for (var c = 0; c < 3; c++) {
           col[k * 4 + c] += (rockV[k * 3 + c] - col[k * 4 + c]) * t;
@@ -1049,7 +1112,7 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
     // el material de la capa) pasa a roca aunque sea poco empinada: si no,
     // la boca se leía como un cuenco blanco (§13.10).
     if (windowed && snowV[k] == 1 && oreV[k] == 0 && depthV[k] > rimFrom) {
-      final t = ((depthV[k] - rimFrom) / 1.0).clamp(0.0, 1.0);
+      final t = _unit(depthV[k] - rimFrom);
       for (var c = 0; c < 3; c++) {
         col[k * 4 + c] += (rockV[k * 3 + c] - col[k * 4 + c]) * t;
       }
@@ -1059,7 +1122,7 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
     // natural: de afuera se lee como boca negra, no como roca al sol
     // (§13.10).
     if (windowed && caveV[k] == 1 && oreV[k] == 0) {
-      final x = ((depthV[k] - mouthDarkFrom) / mouthDarkSpan).clamp(0.0, 1.0);
+      final x = _unit((depthV[k] - mouthDarkFrom) / mouthDarkSpan);
       final dark = 1 - mouthDarkest * x * x * (3 - 2 * x);
       for (var c = 0; c < 3; c++) {
         col[k * 4 + c] *= dark;
@@ -1078,16 +1141,17 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
     final (light, own) = _bakeLight(base, field, ops, dirs, np, ownLo, ownHi,
         seed, chunk, section);
     if (rock) {
+      final lit = Float64List(2);
       for (var k = 0; k < vc; k++) {
         if (col[k * 4 + 3] >= 0.8) continue;
         final w = world[k];
-        final (sl, bl) = light.vertex(
-            w.x, w.y, w.z, nor[k * 3], nor[k * 3 + 1], nor[k * 3 + 2]);
+        light.vertexInto(w.x, w.y, w.z, nor[k * 3], nor[k * 3 + 1],
+            nor[k * 3 + 2], lit);
         // uv.y entre 2 y 3: la marca de roca horneada (`terrain.fmat`; la
         // alfombra de copas va con 10 o más; las hojas, de 0 a 1).
         uv
-          ..[k * 2] = sl
-          ..[k * 2 + 1] = bakedMark + bl;
+          ..[k * 2] = lit[0]
+          ..[k * 2 + 1] = bakedMark + lit[1];
       }
     }
     spots = own;
@@ -1233,12 +1297,14 @@ bool digBakeLight = true;
   // El suelo natural y la densidad sin lo picado (las cuevas de ruido).
   // [fine]: con el campo suavizado (la pared de verdad, para poner los
   // hongos); si no, el aproximado de la rejilla de luz.
-  (double, double) natural(double x, double y, double z, {bool fine = false}) {
+  // Quedan en [nat]: el suelo y la densidad (sin un registro por celda).
+  final nat = Float64List(2), uvAt = Float64List(2);
+  void natural(double x, double y, double z, {bool fine = false}) {
     d.setValues(x, y, z);
     final r = d.length;
     d.scale(1 / r);
-    final f = VoxelGrid.faceUv(d);
-    final br = base.radiusAt(f.face, f.u, f.v);
+    final face = VoxelGrid.faceUvInto(d, uvAt);
+    final br = base.radiusAt(face, uvAt[0], uvAt[1]);
     var v = br - r;
     if (field != null &&
         v > CaveField.entranceTop &&
@@ -1246,7 +1312,8 @@ bool digBakeLight = true;
       v = math.min(v,
           -(fine ? field.air(x, y, z, br) : field.airCoarse(x, y, z, br)));
     }
-    return (br, v);
+    nat[0] = br;
+    nat[1] = v;
   }
 
   // En el centro de una celda, con la de este trabajo si ya se muestreó.
@@ -1255,12 +1322,9 @@ bool digBakeLight = true;
   int cellNatural(int gi, int gj, int gk) {
     final hit = cells.find(gi, gj, gk);
     if (hit >= 0) return hit;
-    return cells.put(
-        gi,
-        gj,
-        gk,
-        natural((gi + 0.5) * CaveLight.cell, (gj + 0.5) * CaveLight.cell,
-            (gk + 0.5) * CaveLight.cell));
+    natural((gi + 0.5) * CaveLight.cell, (gj + 0.5) * CaveLight.cell,
+        (gk + 0.5) * CaveLight.cell);
+    return cells.put(gi, gj, gk, nat[0], nat[1]);
   }
 
   int cellAt(int gi, int gj, int gk) {
@@ -1330,18 +1394,16 @@ bool digBakeLight = true;
           final sign = floor ? -1.0 : 1.0;
           var a = 0.0, b = CaveLight.cell * 1.2;
           // La celda es hueco en la aproximada; en la de verdad, también.
-          if (natural(cx, cy, cz, fine: true).$2 > 0) continue;
-          if (natural(cx + up.x * sign * b, cy + up.y * sign * b,
-                      cz + up.z * sign * b, fine: true)
-                  .$2 <=
-              0) {
-            continue;
-          }
+          natural(cx, cy, cz, fine: true);
+          if (nat[1] > 0) continue;
+          natural(cx + up.x * sign * b, cy + up.y * sign * b,
+              cz + up.z * sign * b, fine: true);
+          if (nat[1] <= 0) continue;
           for (var it = 0; it < 10; it++) {
             final m = (a + b) / 2;
-            final (_, v) = natural(cx + up.x * sign * m, cy + up.y * sign * m,
+            natural(cx + up.x * sign * m, cy + up.y * sign * m,
                 cz + up.z * sign * m, fine: true);
-            if (v > 0) {
+            if (nat[1] > 0) {
               b = m;
             } else {
               a = m;
@@ -1373,11 +1435,12 @@ bool digBakeLight = true;
 
 int _spotHash(int a, int b, int c, int d) {
   var h = 0x27D4EB2F ^ a;
-  for (final v in [b, c, d]) {
-    h = (h ^ v) * 0x9E3779B1 & 0x3FFFFFFF;
-    h ^= h >> 15;
-  }
-  return h;
+  h = (h ^ b) * 0x9E3779B1 & 0x3FFFFFFF;
+  h ^= h >> 15;
+  h = (h ^ c) * 0x9E3779B1 & 0x3FFFFFFF;
+  h ^= h >> 15;
+  h = (h ^ d) * 0x9E3779B1 & 0x3FFFFFFF;
+  return h ^ (h >> 15);
 }
 
 /// Pedazos de malla sueltos de menos de este número de triángulos que
@@ -1484,15 +1547,22 @@ const mouthDarkFrom = 2.0, mouthDarkSpan = 10.0, mouthDarkest = 0.8;
 /// El tono cálido de esa roca (gris tibio, no el azul de la cueva).
 const openRockWarm = (1.06, 1.0, 0.9);
 
-(double, double, double) _color(
-    DigMaterial m, LinearColor top, double above, bool added, double dug) {
+///
+/// Queda en [out].
+void _color(DigMaterial m, LinearColor top, double above, bool added,
+    double dug, Float64List out) {
   final (mr, mg, mb) = DigRules.color(m, top);
-  if (added && above > 0.03) return (mr, mg, mb);
-  final t = math.max(((-above - 0.05) / 0.1).clamp(0.0, 1.0),
-      (dug / 0.25).clamp(0.0, 1.0));
-  return (
-    top.r + (mr - top.r) * t,
-    top.g + (mg - top.g) * t,
-    top.b + (mb - top.b) * t,
-  );
+  if (added && above > 0.03) {
+    out[0] = mr;
+    out[1] = mg;
+    out[2] = mb;
+    return;
+  }
+  final t = math.max(_unit((-above - 0.05) / 0.1), _unit(dug / 0.25));
+  out[0] = top.r + (mr - top.r) * t;
+  out[1] = top.g + (mg - top.g) * t;
+  out[2] = top.b + (mb - top.b) * t;
 }
+
+/// Entre 0 y 1, sin `clamp` (deja basura, `rendimiento.md` §10.21).
+double _unit(double x) => x <= 0 ? 0.0 : (x > 1 ? 1.0 : x);

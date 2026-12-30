@@ -224,6 +224,13 @@ class GrassTilesRenderer {
 
   void dispose() => _manager.dispose();
 
+  /// Pide lo que se verá desde [view], para que esté al dibujar.
+  void lookAhead(vm.Frustum view) {
+    for (final r in _rings) {
+      r.component.lookAhead(view);
+    }
+  }
+
   void setClouds(CloudField field) => setCloudShadowParams(_material, field);
 
   /// El material del prado (el clima le pone el viento, `clima.md` §11.3).

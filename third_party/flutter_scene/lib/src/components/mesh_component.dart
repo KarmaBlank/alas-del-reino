@@ -5,6 +5,7 @@ import 'package:flutter_scene/src/material/material.dart';
 import 'package:flutter_scene/src/material/shadow_catcher_material.dart';
 import 'package:flutter_scene/src/mesh.dart';
 import 'package:flutter_scene/src/node.dart';
+import 'package:flutter_scene/src/render/draw_census.dart';
 import 'package:flutter_scene/src/render/render_scene.dart';
 
 /// An engine [Component] that draws a [Mesh].
@@ -261,6 +262,11 @@ class MeshComponent extends Component {
           item.primitiveCastsShadow == primitive.castsShadow &&
           item.highlightColor == node.highlightColor &&
           _boundsVersions[index] == item.geometry.localBoundsVersion;
+    }
+    if (DrawCensus.on) {
+      for (final item in _renderItems) {
+        item.tag ??= DrawCensus.nameOf(node);
+      }
     }
     if (staticStateUnchanged) {
       // Still since the last refresh, so last frame's motion is spent;

@@ -376,12 +376,14 @@ class WorldAtlas {
           }
         case LandmarkKind.waterfall:
           if (_dist(x, y, z, l.x, l.y, l.z) > l.radius + 20) continue;
-          final (side, _, _) = _toPath(l, x, y, z);
+          _toPath(l, x, y, z);
+          final side = _path[0];
           final w = l.a / 2;
           calm = math.max(calm, _smooth(w + 20, w + 6, side));
         case LandmarkKind.canyon:
           if (_dist(x, y, z, l.x, l.y, l.z) > l.radius) continue;
-          final (side, _, _) = _toPath(l, x, y, z);
+          _toPath(l, x, y, z);
+          final side = _path[0];
           calm = math.max(calm, 0.8 * _smooth(l.a / 2 + l.b * 0.8, l.a / 2, side));
         default:
           break;
@@ -476,7 +478,8 @@ class WorldAtlas {
           }
         case LandmarkKind.canyon:
           if (dist > l.radius) continue;
-          final (side, along, total) = _toPath(l, x, y, z);
+          _toPath(l, x, y, z);
+          final side = _path[0], along = _path[1], total = _path[2];
           final half = l.a / 2;
           final wallRun = l.b * 0.8;
           if (side >= half + wallRun) continue;
@@ -496,7 +499,8 @@ class WorldAtlas {
           if (carved < h) h = carved;
         case LandmarkKind.waterfall:
           if (dist > l.radius) continue;
-          final (side, along, _) = _toPath(l, x, y, z);
+          _toPath(l, x, y, z);
+          final side = _path[0], along = _path[1];
           final w = l.a / 2;
           if (side >= w + 20) continue;
           // Una canaleta para que el agua corra por dentro.
@@ -565,10 +569,11 @@ class WorldAtlas {
   double _outline(Landmark l, double x, double y, double z, double dist) {
     if (dist < 1e-9) return l.radius;
     // Ángulo en el plano tangente.
-    final (e1, e2) = _basis(l.x, l.y, l.z);
+    final e = _axes;
+    _basisInto(l.x, l.y, l.z, e);
     final dx = x - l.x, dy = y - l.y, dz = z - l.z;
-    final u = dx * e1[0] + dy * e1[1] + dz * e1[2];
-    final v = dx * e2[0] + dy * e2[1] + dz * e2[2];
+    final u = dx * e[0] + dy * e[1] + dz * e[2];
+    final v = dx * e[3] + dy * e[4] + dz * e[5];
     final th = math.atan2(v, u);
     return l.radius *
         (1 + 0.16 * math.sin(3 * th + l.b) + 0.09 * math.sin(5 * th + l.b * 2.3));
@@ -583,8 +588,8 @@ class WorldAtlas {
   }
 
   /// Distancia lateral a la polilínea, posición a lo largo y largo total
-  /// (todo en u).
-  (double, double, double) _toPath(Landmark l, double x, double y, double z) {
+  /// (todo en u). Los deja en [_path].
+  void _toPath(Landmark l, double x, double y, double z) {
     final p = l.path;
     final n = p.length ~/ 4;
     var best = double.infinity, bestAlong = 0.0, acc = 0.0;
@@ -596,7 +601,8 @@ class WorldAtlas {
       var t = len2 < 1e-18
           ? 0.0
           : ((x - ax) * sx + (y - ay) * sy + (z - az) * sz) / len2;
-      t = t.clamp(0.0, 1.0);
+      if (t < 0) t = 0;
+      if (t > 1) t = 1;
       final qx = ax + sx * t - x, qy = ay + sy * t - y, qz = az + sz * t - z;
       final d2 = qx * qx + qy * qy + qz * qz;
       final segLen = math.sqrt(len2) * radius;
@@ -606,10 +612,22 @@ class WorldAtlas {
       }
       acc += segLen;
     }
-    return (math.sqrt(best) * radius, bestAlong, acc);
+    _path[0] = math.sqrt(best) * radius;
+    _path[1] = bestAlong;
+    _path[2] = acc;
   }
 
+  /// De trabajo, uno por isolate: el terreno pregunta cientos de miles de
+  /// veces por segundo y no puede dejar objetos (`rendimiento.md` §10.21).
+  static final _axes = Float64List(6), _path = Float64List(3);
+
   static (List<double>, List<double>) _basis(double x, double y, double z) {
+    final e = Float64List(6);
+    _basisInto(x, y, z, e);
+    return (Float64List.sublistView(e, 0, 3), Float64List.sublistView(e, 3));
+  }
+
+  static void _basisInto(double x, double y, double z, Float64List out) {
     var ax = 0.0, ay = 1.0, az = 0.0;
     if (y.abs() > 0.9) {
       ax = 1;
@@ -620,10 +638,12 @@ class WorldAtlas {
     e1x /= l;
     e1y /= l;
     e1z /= l;
-    return (
-      [e1x, e1y, e1z],
-      [y * e1z - z * e1y, z * e1x - x * e1z, x * e1y - y * e1x],
-    );
+    out[0] = e1x;
+    out[1] = e1y;
+    out[2] = e1z;
+    out[3] = y * e1z - z * e1y;
+    out[4] = z * e1x - x * e1z;
+    out[5] = x * e1y - y * e1x;
   }
 
   /// Ancho de la franja en que un lago se funde con el terreno: el doble
@@ -631,7 +651,9 @@ class WorldAtlas {
   static double lakeBlend(Landmark l) => (l.radius * 2).clamp(40.0, 300.0);
 
   static double _smooth(double e0, double e1, double v) {
-    final t = ((v - e0) / (e1 - e0)).clamp(0.0, 1.0);
+    var t = (v - e0) / (e1 - e0);
+    if (t < 0) t = 0;
+    if (t > 1) t = 1;
     return t * t * (3 - 2 * t);
   }
 
@@ -666,8 +688,9 @@ class WorldAtlas {
       v = y / az;
     }
     const n = cellsPerFace;
-    final i = ((u + 1) * 0.5 * n).floor().clamp(0, n - 1);
-    final j = ((v + 1) * 0.5 * n).floor().clamp(0, n - 1);
+    var i = ((u + 1) * 0.5 * n).floor(), j = ((v + 1) * 0.5 * n).floor();
+    if (i > n - 1) i = n - 1;
+    if (j > n - 1) j = n - 1;
     return (face * n + i) * n + j;
   }
 

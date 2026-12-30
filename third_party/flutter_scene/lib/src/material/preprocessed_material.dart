@@ -211,11 +211,11 @@ class PreprocessedMaterial extends Material implements HotReloadableFmat {
     Vector3 forward,
   ) {
     final slot = shader.cachedUniformSlot(name);
-    final size = slot.sizeInBytes;
+    final size = slot.cachedSizeInBytes;
     if (size == null || size == 0) return;
     final data = ByteData(size);
     void put(String member, Vector3 v) {
-      final offset = slot.getMemberOffsetInBytes(member);
+      final offset = slot.cachedMemberOffset(member);
       if (offset == null || offset + 12 > size) return;
       data
         ..setFloat32(offset, v.x, Endian.little)

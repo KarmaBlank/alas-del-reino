@@ -681,6 +681,23 @@ flutter_windows.dll sin exportar EGL (no se le puede dar un blob cache).
 
 ## 7.1 Principios (pedido del dueño: «como Nintendo»)
 
+- **Primero la placa** (el dueño, 2026-12-29: «que sea más GPU que CPU
+  dependiente… una convención y un estándar»). Vale para lo nuevo y para lo
+  que se toque:
+  1. Los datos que no cambian se suben una vez y se quedan en la placa. En el
+     cuadro solo viaja lo que cambió.
+  2. Lo que se repite va instanciado; lo quieto con el mismo material, en una
+     malla. Se cuentan los dibujos, no los triángulos.
+  3. El movimiento que sale de una fórmula (viento, olas, fundidos, giros) va
+     en el shader con el reloj, no escribiendo matrices.
+  4. Descartar copia por copia lo hace la placa. La CPU descarta por capa o por
+     zona; uno por uno solo cuando la capa pasa el tope de vértices.
+  5. Lo que sí es de la CPU y no toca la placa va a otro núcleo (§10.18).
+  6. **Con tope.** La placa tampoco sobra: todo cambio mide las dos, y en una
+     GTX 1060 lo de más se paga. Mover trabajo que a la placa le cuesta más de
+     lo que ahorra no cumple la norma.
+  7. Límite de hoy: `flutter_gpu` no tiene cómputo ni dibujo indirecto, así
+     que la placa no arma sola la lista de lo que dibuja.
 - **No calcular lo que no se ve**: el reflejo plano solo cuando hay agua
   a la vista; nada de animar, simular ni dibujar fuera del frustum o tras
   el horizonte; las criaturas lejanas se simulan a baja frecuencia
@@ -2335,3 +2352,177 @@ sombra. Con recorte y búsqueda compartidos, contra cada pasada por su cuenta: d
 Fotos con todos los ahorros y sin ninguno, de día y de noche con 12 luces de
 fogata (`ALAS_FOTO_FUEGOS=1`): iguales.
 Faltan ~4,5 ms para los 8,3.
+
+### 10.18 El ayudante: otro núcleo dentro del mismo cuadro (2026-12-29)
+
+§10.16 daba por hecho que todo lo que cruza de hilo se copia y llega tarde. Hay
+otra forma: los dos hilos leen la misma memoria del sistema (`dart:ffi`). Medido
+en exe suelto: avisar cuesta ~1 µs y la ida y vuelta, 71 µs (p99 138). Sirve
+para adelantar cuentas del cuadro que se está armando, sin mover el juego de
+hilo.
+
+- **`SharedMemory`**: listas de números que se abren por dirección. Se liberan
+  solas. Leerlas cuesta lo mismo que una lista común (medido). Solo Windows de
+  64 bits; en otro lado son listas comunes y no se usa el ayudante.
+- **`FrameHelper` y `FrameLane`**: un isolate que vive toda la partida y un
+  trabajo repetido por cuadro, de a uno a la vez. `post` lo manda; `finish` lo
+  recoge.
+- **Nunca cambia la imagen.** El que dibuja usa lo adelantado solo si es para la
+  misma vista (los costados iguales número por número) y los mismos datos
+  (`version`). Si no está, espera a lo sumo 0,3 ms y si no llega hace él la misma
+  cuenta.
+- **Qué va ahí:** cuentas puras sobre números (qué se ve, juntar registros). Lo
+  que toca la GPU o los objetos del juego se queda donde está.
+- **Primera pieza, el pasto** (`GrassAhead`): qué teselas se ven y sus registros
+  juntos para la GPU. Era ~6 % del dibujo mirar y otro tanto juntar. Se pide al
+  conocerse la cámara (`Scene.onFrameView`), antes de los nodos, las luces y las
+  sombras. El plano cercano se ajusta después: no va en la cuenta, y lo que solo
+  él dejaría afuera no se ve.
+- **Medido el pasto** (release, 30 s por tanda, dos de cada una, intercaladas):
+  dibujo de 8,95 y 8,67 a 8,44 y 8,26 ms (−5 %). Mismas fotos.
+- **Segunda pieza, los trozos de cueva y picado que se muestran.** Llenar las
+  esquinas del conjunto era ~10 % de la lógica. No hace falta en el mismo
+  cuadro: va a `WorkerPool` (`DigController.cornersFor`) y la cuenta sigue al
+  volver. Si el conjunto es el de la vez pasada, no se hace. Lo que pide el
+  jugador (picar) se resuelve en el momento, como antes. Medido, dos tandas:
+  lógica de 5,31 y 5,15 a 4,99 y 5,08 ms (−4 %, cerca del ruido) y el pico de
+  las esquinas de ~3,2 a 1,3 ms.
+- **Comparar:** `ALAS_AYUDANTE=0`. En `partes.csv`, `#ayudante espera` (µs) y
+  `#ayudante hechas` (solo con `ALAS_CUADROS=1`).
+
+### 10.19 Cuánto cuesta un cuadro a 120 FPS
+
+Las pantallas del dueño son de 60 Hz. Con `ALAS_CUADRO_HZ=120` cada cuadro
+avanza 1/120 s: el juego se ve a media velocidad y cada cuadro cuesta lo que
+costaría a 120.
+
+| Corriendo por el bosque, Alta | a 60 | a 120 |
+|---|---|---|
+| Lógica (ms) | 5,2 | 3,0 |
+| Dibujo (ms) | 8,5 | 7,5 |
+
+Dos tandas de cada una. El tramo de bosque no es el mismo (a 120 se midió uno
+más largo, 325 dibujos contra 298): la lógica se compara bien; el dibujo, solo
+como orden de magnitud. No incluye el costo de la placa de video.
+
+- **Animales, granja y aldeas a 60 por segundo:** ya era así. Cuerpos
+  (`StepClock`), ganado (`FarmWild.step`) y criaturas dan pasos fijos y se
+  dibujan interpolados; las aldeas cuestan 0,05 ms. Bajar los agentes de la
+  caza ahorraría ~0,1 ms: no se hace.
+- **Lo que falta para 8,3 ms** está en el dibujo.
+- **Lo lejano que se mueve despacio** (`FarMotion`): el humo de las aldeas (90
+  bocanadas) y las motas de las corrientes se reescribían en cada cuadro. Ahora
+  solo si alguna columna queda frente a la cámara, y cuando avanzaría un quinto
+  de píxel en 4K. Las luces lejanas, de día, se escriben una vez.
+  `ALAS_LEJOS_SIEMPRE=1`: como antes. Medido a 120, dos tandas de cada una,
+  intercaladas: humo de ~1780 a 107 veces; motas, casi igual (había una
+  corriente cerca); lógica + dibujo de 9,27 y 9,57 a 9,01 y 8,83 ms. La
+  diferencia entre tandas iguales es de ~0,3 ms: la mejora es chica y su
+  tamaño exacto no se distingue. Las fotos del pueblo son iguales.
+
+### 10.20 Menos trabajo por dibujo (2026-12-29)
+
+El plan era pasar a otro núcleo qué se ve y el armado. El perfil a 120 lo
+corrigió: decidir qué se ve es ~10 % del dibujo, repartido entre cámara, sombras
+y reflejo. Lo que pesa son ~300 dibujos de 8 a 12 µs cada uno, lleven lo que
+lleven. Y la norma del dueño (§7.1, «primero la placa») manda quitar ese trabajo,
+no mudarlo.
+
+- **Contador.** `ALAS_DIBUJOS=1` escribe `dibujos.csv`: por pasada y rama,
+  dibujos, copias, vértices y microsegundos por cuadro. Armar los dibujos son
+  ~3,4 ms; árboles, matas y rocas 1,1, terreno 0,45, cuevas y picado 0,4.
+- **El material se ata una vez por tanda.** Profundidad y sombra volvían a mandar
+  los datos del material y de la cámara en cada dibujo. Valen mientras no cambie
+  el tipo de dibujo: el color ya lo hacía así. Además las luces ordenan antes que
+  la geometría, porque cambiar de luces vuelve a atar todo.
+- **Lo que no cambia se pregunta una vez:** tamaño y lugar de los datos de cada
+  shader y la disposición de los vértices. Las listas de lo que se ve se escriben
+  encima. Medido solo esto, cuatro tandas de cada una: 6,55 a 6,42 ms.
+- **La capa quieta se dibuja entera desde la placa.** Si lleva 8 cuadros sin
+  cambiar y no pasa 60 000 vértices, no se elige ni se sube nada: lo que cae
+  afuera lo recorta la placa y lo que está fuera de su distancia ya se encoge a
+  un punto en el shader. Corriendo no se distingue del ruido (6,33 y 6,04 contra
+  6,07 y 6,14 ms): las capas cambian con cada parche que llega y la sombra de los
+  árboles pasa el tope. La placa, 42–43 % contra 43–44 %. `ALAS_PLACA=0` la apaga.
+- `BindingSet` se descartó acá porque atar texturas pesa un 0,8 %. Era la cuenta
+  equivocada: lo caro es copiarlas en cada dibujo y borrarlas (§10.21).
+
+**Medido todo junto** (release, Alta, a 120, dos tandas de cada una,
+intercaladas, contra la versión de §10.19):
+
+| ms | Antes | Ahora |
+|---|---|---|
+| Lógica | 2,39 y 2,48 | 2,37 y 2,41 |
+| Dibujo | 6,24 y 6,41 | 5,87 y 5,88 |
+| Percentil 95 de la suma | 13,3 y 13,5 | 12,7 y 12,4 |
+
+El promedio llega a los 8,3 ms; los picos, no. La placa está al 43 % a 60 FPS:
+a 120 serían ~86 %, por cuenta y no medido (pantallas de 60 Hz).
+
+**Se ve igual.** Fotos con la versión anterior y la nueva desde los mismos
+puntos: aldea (6), animales (10) y bosque en Alta (8). Cambian hojas, nubes,
+animales y avisos en pantalla, que se mueven entre una toma y otra; sombras y
+profundidad, no.
+
+### 10.21 Los tirones: la basura de todos frena al que dibuja (2026-12-29)
+
+Pedido del dueño: «Ataca los tirones». Casi todos los picos caían en partes
+distintas cada vez, y eso no lo hace el código de esa parte: lo hace la limpieza
+de memoria. Todos los hilos de Dart comparten la memoria, así que lo que ensucia
+el que arma el terreno en otro núcleo también frena al que dibuja. Se arregla
+ensuciando menos.
+
+- **Terreno.** De ~5 KB a ~0,6 KB por punto del relieve
+  (`TerrainSampler`, `WorldAtlas`, `Continents`, `Puddles`, `domainWarp3Into`).
+- **Cuevas y suelo picado** (`dig_chunk_mesher.dart` y lo que lee). MB por
+  sección:
+
+| Sección | Antes | Ahora |
+|---|---|---|
+| Suelo | 1,01 | 0,34 |
+| Cueva, detalle 1 y 2 | 10,82 y 8,92 | 1,33 y 0,57 |
+| Boca de cueva, detalle 1 y 2 | 4,37 y 4,94 | 0,57 y 0,19 |
+| Picado | 2,13 | 1,15 |
+
+- **Qué ensucia en Dart compilado:** devolver registros u objetos, funciones
+  dentro de funciones que usan lo de afuera, `clamp`, escribir en `List<double>`,
+  `for (v in [a, b, c])`. No ensucia: `Float64List`, `if` en vez de `clamp`,
+  escribir en una lista que pasa quien llama. **Una lista numérica sacada de un
+  `Map` pierde su tipo exacto y cada número leído es un objeto** (de 0,8 a 3,2 MB
+  por sección): se guarda en un campo.
+- **Texturas en grupo** (`SharedBinds`, `EngineLightingUniforms`). Por cada
+  recurso atado suelto, Flutter GPU copia su descripción en cada dibujo, y al
+  limpiar borra todas las copias juntas. Las texturas de luz, sombra y reflejo
+  van ahora en un `BindingSet`, que no copia. Tres pares intercalados: dibujo de
+  5,42, 5,43 y 5,40 a 5,23, 5,30 y 5,32 ms. **Comparar:** `ALAS_GRUPO=0`.
+- **Descartado: pedirle a Dart baja latencia** (`DartPerformanceMode.latency`).
+  Flutter avisa en cada cuadro que hay un rato libre y Dart lo usa para limpiezas
+  grandes. Sin ese aviso el promedio baja (8,03 a 7,83 ms), pero la memoria sube
+  de 3,5 a 11 GB y los cuadros de más de 12 ms, de 235 a 560.
+- **Descartado: agrandar de entrada la memoria joven.** Ya estaba en su tope.
+- **El contador de FPS** mide tiempo real también con `ALAS_CUADRO_HZ`.
+
+**Cómo comparar.** `ALAS_CUADROS=1` escribe `cuadros.csv` con cada cuadro. Se
+comparan los primeros 1500: la versión nueva carga antes, su grabación llega a
+una parte más pesada y los archivos enteros no son el mismo recorrido.
+
+**Medido todo junto** (release, Alta, a 120, corriendo por el bosque, tres pares
+intercalados, 4500 cuadros de cada una):
+
+| | Antes | Ahora |
+|---|---|---|
+| Promedio (ms) | 9,71, 9,07 y 8,40 | 8,39, 7,76 y 8,12 |
+| Percentil 95 (ms) | 14,7, 14,9 y 12,7 | 12,1, 11,5 y 12,4 |
+| Cuadros de más de 12 ms | 573 | 225 |
+| Cuadros de más de 16,6 ms | 73 | 27 |
+| Cuadros con limpieza | 38 % | 24 % |
+
+Los picos no desaparecen: queda un 5 % de cuadros sobre 12 ms. Lo que sigue es
+la basura que queda (luz de lo picado, reparto de vegetación, música) y las
+limpiezas grandes, que frenan ~6 ms cada una.
+
+**Se ve igual.** La malla de cuevas y suelo picado y el relieve dan los mismos
+números, bit por bit. Fotos desde los mismos puntos: aldea (6), animales (10) y
+bosque en Alta (8). El interior de la casa cambia de brillo según el
+instante de la toma, con la vista adaptándose: tres tomas de cada versión dan
+86,0 a 89,8 y 86,9 a 89,8.

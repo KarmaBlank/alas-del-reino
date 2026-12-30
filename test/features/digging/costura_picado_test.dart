@@ -1,5 +1,7 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
+import 'package:alas_del_reino/core/workers/worker_pool.dart';
 import 'package:alas_del_reino/features/digging/data/dig_base.dart';
 import 'package:alas_del_reino/features/digging/data/dig_chunk_mesher.dart';
 import 'package:alas_del_reino/features/digging/domain/dig_ops.dart';
@@ -170,6 +172,21 @@ void main() {
     // Dos trozos que se tocan solo por la esquina no piden relleno.
     final diag = {k(20, 20), k(21, 21)};
     expect(DigController.fillCorners(diag), isFalse);
+  });
+
+  test('las esquinas de otro hilo son las mismas', () async {
+    final rnd = math.Random(5);
+    final some = {
+      for (var i = 0; i < 500; i++)
+        VoxelGrid.chunkKey(face, 40 + rnd.nextInt(30), 40 + rnd.nextInt(30)),
+    };
+    final want = {...some};
+    DigController.fillCorners(want);
+    final extra = await WorkerPool.shared
+        .run(DigController.cornersFor, Int64List.fromList(some.toList()));
+    expect(extra, isNotEmpty);
+    expect(some.intersection(extra.toSet()), isEmpty);
+    expect({...some, ...extra}, want);
   });
 
   test('un bloque de trozos que nadie quiere se suelta entero', () {

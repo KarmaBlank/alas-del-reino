@@ -172,24 +172,26 @@ class CaveLight {
   int _best(Uint8List v, int m, int best) =>
       air[m] == 1 && v[m] > best ? v[m] : best;
 
+  static int _in(int i, int most) => i < 0 ? 0 : (i > most ? most : i);
+  static double _unit(double x) => x <= 0 ? 0.0 : (x > 1 ? 1.0 : x);
+
   /// Trilineal de [v] (o del aire si [v] es null) en (x, y, z).
   double sample(double x, double y, double z, [Uint8List? v]) {
     final fx = x / cell - gx0 - 0.5,
         fy = y / cell - gy0 - 0.5,
         fz = z / cell - gz0 - 0.5;
-    final i = fx.floor().clamp(0, nx - 2),
-        j = fy.floor().clamp(0, ny - 2),
-        k = fz.floor().clamp(0, nz - 2);
-    final tx = (fx - i).clamp(0.0, 1.0),
-        ty = (fy - j).clamp(0.0, 1.0),
-        tz = (fz - k).clamp(0.0, 1.0);
+    final i = _in(fx.floor(), nx - 2),
+        j = _in(fy.floor(), ny - 2),
+        k = _in(fz.floor(), nz - 2);
+    final tx = _unit(fx - i), ty = _unit(fy - j), tz = _unit(fz - k);
     final a = v ?? air;
-    double at(int di, int dj, int dk) =>
-        a[index(i + di, j + dj, k + dk)].toDouble();
-    final c00 = at(0, 0, 0) + (at(1, 0, 0) - at(0, 0, 0)) * tx;
-    final c10 = at(0, 1, 0) + (at(1, 1, 0) - at(0, 1, 0)) * tx;
-    final c01 = at(0, 0, 1) + (at(1, 0, 1) - at(0, 0, 1)) * tx;
-    final c11 = at(0, 1, 1) + (at(1, 1, 1) - at(0, 1, 1)) * tx;
+    // La celda y sus vecinas: +1 en x, +nx en y, +plane en z. Sin una
+    // función adentro ni `clamp` (basura, `rendimiento.md` §10.21).
+    final o = index(i, j, k), p = o + nx, q = o + nx * ny, r = q + nx;
+    final c00 = a[o] + (a[o + 1] - a[o]) * tx;
+    final c10 = a[p] + (a[p + 1] - a[p]) * tx;
+    final c01 = a[q] + (a[q + 1] - a[q]) * tx;
+    final c11 = a[r] + (a[r + 1] - a[r]) * tx;
     final c0 = c00 + (c10 - c00) * ty, c1 = c01 + (c11 - c01) * ty;
     return c0 + (c1 - c0) * tz;
   }
@@ -199,17 +201,27 @@ class CaveLight {
   /// triángulo; empacados en un número no).
   (double, double) vertex(
       double x, double y, double z, double ux, double uy, double uz) {
-    final s = sample(x, y, z, sky).clamp(0.0, full.toDouble()) / full;
-    final b = sample(x, y, z, block).clamp(0.0, full.toDouble()) / full;
+    vertexInto(x, y, z, ux, uy, uz, _out);
+    return (_out[0], _out[1]);
+  }
+
+  static final Float64List _out = Float64List(2);
+
+  /// [vertex] en [out], sin crear nada.
+  void vertexInto(double x, double y, double z, double ux, double uy,
+      double uz, Float64List out) {
+    final s = _unit(sample(x, y, z, sky) / full);
+    final b = _unit(sample(x, y, z, block) / full);
     final ao = this.ao(x, y, z, ux, uy, uz);
-    return (s * ao, b * ao);
+    out[0] = s * ao;
+    out[1] = b * ao;
   }
 
   /// El AO del vértice: el aire de la rejilla [aoOffset] u afuera por la
   /// normal (de [aoFloor] en un rincón cerrado a 1 al aire).
   double ao(double x, double y, double z, double ux, double uy, double uz) {
-    final a = sample(x + ux * aoOffset, y + uy * aoOffset, z + uz * aoOffset)
-        .clamp(0.0, 1.0);
+    final a = _unit(
+        sample(x + ux * aoOffset, y + uy * aoOffset, z + uz * aoOffset));
     return aoFloor + (1 - aoFloor) * a;
   }
 

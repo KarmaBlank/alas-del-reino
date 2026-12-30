@@ -1,5 +1,6 @@
 library;
 
+import 'dart:io' as io;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -16,5 +17,6 @@ part 'encoded_image.dart';
 part 'host.dart';
 part 'present.dart';
 part 'shader_library_inline.dart';
+part 'shared_binds.dart';
 part 'surface.dart';
 part 'texture_arrays.dart';

@@ -17,13 +17,14 @@ import 'package:vector_math/vector_math.dart';
 
 import 'package:flutter_scene/src/camera.dart';
 import 'package:flutter_scene/src/geometry/geometry.dart'
-    show Geometry, bindUnskinnedFrameInfo;
+    show Geometry, UnskinnedGeometry, bindUnskinnedFrameInfo;
 import 'package:flutter_scene/src/material/material.dart'
     show Material, samplerOrPlaceholder;
 import 'package:flutter_scene/src/render/draw_recorder.dart';
 import 'package:flutter_scene/src/render/render_graph.dart';
 import 'package:flutter_scene/src/render/occlusion.dart';
 import 'package:flutter_scene/src/render/render_layers.dart';
+import 'package:flutter_scene/src/render/draw_census.dart';
 import 'package:flutter_scene/src/render/render_scene.dart';
 import 'package:flutter_scene/src/render/scene_pass.dart' show ScenePass;
 import 'package:flutter_scene/src/scene_encoder.dart'
@@ -470,6 +471,11 @@ class _DepthPrepassEncoder {
   int _frameInfoRank = 0;
   gpu.Shader? _infoShader;
 
+  // Worldloom: whose parameters are bound on the current pipeline. They hold
+  // until it changes, so a run of one material binds them once, as the color
+  // pass already did.
+  Material? _stageMaterial, _surfaceMaterial;
+
   /// The pipeline currently bound on the render pass, or null before the
   /// first draw. `clearBindings` leaves the pipeline in place, so
   /// consecutive objects that share one only bind it once.
@@ -529,6 +535,13 @@ class _DepthPrepassEncoder {
   }
 
   void _encode(RenderItem item, {List<InstanceDataBatch>? batches}) {
+    if (!DrawCensus.on) return _encodeDraw(item, batches: batches);
+    final since = DrawCensus.start();
+    _encodeDraw(item, batches: batches);
+    DrawCensus.end(since, 'profundidad', item, merged: batches?.length ?? 1);
+  }
+
+  void _encodeDraw(RenderItem item, {List<InstanceDataBatch>? batches}) {
     if (batches != null) {
       _encodeBody(item, batches: batches);
       return;
@@ -625,6 +638,8 @@ class _DepthPrepassEncoder {
       _renderPass.clearBindings();
       _renderPass.bindPipeline(pipeline);
       _boundPipeline = pipeline;
+      _stageMaterial = null;
+      _surfaceMaterial = null;
       _frameInfoShader = null;
       _infoShader = null;
     }
@@ -681,7 +696,10 @@ class _DepthPrepassEncoder {
         _transientsBuffer.emplace(scratchBytesOf(_depthInfo)),
       );
     }
-    if (surfaceShader != null) {
+    if (identical(_surfaceMaterial, item.material)) {
+      // Still bound.
+    } else if (surfaceShader != null) {
+      _surfaceMaterial = item.material;
       item.material.bindDepthSurface(
         _renderPass,
         fragmentShader,
@@ -909,8 +927,15 @@ class _DepthPrepassEncoder {
     final geometry = _drawGeometry!;
     final activeVertex = _drawVertex!;
     final materialVertex = _drawMaterialVertex;
-    if (_drawDepthPath) {
-      geometry.bindPositionStream(_renderPass);
+    // Worldloom: a mesh without skin or morphs binds only its buffers besides
+    // FrameInfo, which the run shares.
+    final plain = geometry is UnskinnedGeometry && geometry.morphTargets == null;
+    if (_drawDepthPath || plain) {
+      if (_drawDepthPath) {
+        geometry.bindPositionStream(_renderPass);
+      } else {
+        geometry.bindGeometryBuffers(_renderPass);
+      }
       final bias = item.material.depthBias;
       final layer = item.material.depthLayer;
       final rank = _raster.tieBreak && layer == 0
@@ -947,7 +972,9 @@ class _DepthPrepassEncoder {
     }
     // Feed the material's parameters to its vertex variant so the same
     // displacement runs here as in the color pass.
-    if (materialVertex != null) {
+    if (materialVertex != null &&
+        !identical(_stageMaterial, item.material)) {
+      _stageMaterial = item.material;
       item.material.bindVertexStage(
         _renderPass,
         materialVertex,

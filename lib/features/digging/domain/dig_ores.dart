@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'dig_materials.dart';
 
@@ -33,7 +34,12 @@ abstract final class DigOres {
     final pocket = pocketAt(seed, x, y, z, depth);
     if (pocket != null) return pocket;
     // 0 arriba, 1 en la roca dura (12 u).
-    final t = ((depth - minDepth) / 11.1).clamp(0.0, 1.0);
+    var t = (depth - minDepth) / 11.1;
+    if (t <= 0) {
+      t = 0;
+    } else if (t > 1) {
+      t = 1;
+    }
     final rich = t + cave * 0.5;
     // Cristal: racimos (manchas del ruido alto), más arriba que el hierro.
     if (depth >= crystalDepth) {
@@ -122,8 +128,6 @@ abstract final class DigOres {
     double depth,
   ) {
     final len = math.sqrt(x * x + y * y + z * z);
-    double depthOf(double cx, double cy, double cz) =>
-        depth + len - math.sqrt(cx * cx + cy * cy + cz * cz);
     const reach = pocketMaxRadius;
     final i0 = ((x - reach) / pocketCell).floor(),
         i1 = ((x + reach) / pocketCell).floor();
@@ -134,9 +138,21 @@ abstract final class DigOres {
     for (var i = i0; i <= i1; i++) {
       for (var j = j0; j <= j1; j++) {
         for (var k = k0; k <= k1; k++) {
-          for (final p in pocketsOf(seed, i, j, k, depthOf)) {
-            final dx = x - p.x, dy = y - p.y, dz = z - p.z;
-            if (dx * dx + dy * dy + dz * dz < p.r * p.r) return p.ore;
+          // Las de [pocketsOf], sin armar la lista: corre por vértice de
+          // cueva (`rendimiento.md` §10.21).
+          for (var n = 0; n < pocketsPerCell; n++) {
+            final s = seed + 7001 + n * 13;
+            final cx = (i + _hash(s, i, j, k)) * pocketCell;
+            final cy = (j + _hash(s + 1, i, j, k)) * pocketCell;
+            final cz = (k + _hash(s + 2, i, j, k)) * pocketCell;
+            final r = pocketMinRadius +
+                (pocketMaxRadius - pocketMinRadius) * _hash(s + 3, i, j, k);
+            final dx = x - cx, dy = y - cy, dz = z - cz;
+            if (dx * dx + dy * dy + dz * dz >= r * r) continue;
+            final ore = pocketOre(
+                depth + len - math.sqrt(cx * cx + cy * cy + cz * cz),
+                _hash(s + 4, i, j, k));
+            if (ore != null) return ore;
           }
         }
       }
@@ -149,14 +165,18 @@ abstract final class DigOres {
   static double _noise(int seed, double x, double y, double z) {
     final xi = x.floor(), yi = y.floor(), zi = z.floor();
     final fx = _fade(x - xi), fy = _fade(y - yi), fz = _fade(z - zi);
-    double c(int a, int b, int d) => _hash(seed, xi + a, yi + b, zi + d);
-    double lerp(double a, double b, double t) => a + (b - a) * t;
-    final x00 = lerp(c(0, 0, 0), c(1, 0, 0), fx);
-    final x10 = lerp(c(0, 1, 0), c(1, 1, 0), fx);
-    final x01 = lerp(c(0, 0, 1), c(1, 0, 1), fx);
-    final x11 = lerp(c(0, 1, 1), c(1, 1, 1), fx);
-    return lerp(lerp(x00, x10, fy), lerp(x01, x11, fy), fz);
+    final x00 = _lerp(
+        _hash(seed, xi, yi, zi), _hash(seed, xi + 1, yi, zi), fx);
+    final x10 = _lerp(
+        _hash(seed, xi, yi + 1, zi), _hash(seed, xi + 1, yi + 1, zi), fx);
+    final x01 = _lerp(
+        _hash(seed, xi, yi, zi + 1), _hash(seed, xi + 1, yi, zi + 1), fx);
+    final x11 = _lerp(_hash(seed, xi, yi + 1, zi + 1),
+        _hash(seed, xi + 1, yi + 1, zi + 1), fx);
+    return _lerp(_lerp(x00, x10, fy), _lerp(x01, x11, fy), fz);
   }
+
+  static double _lerp(double a, double b, double t) => a + (b - a) * t;
 
   static double _fade(double t) => t * t * (3 - 2 * t);
 
@@ -203,14 +223,27 @@ abstract final class DigOres {
   /// (× 0,75–1,25, un poco más tibia o más fría): se lee como roca
   /// tallada y no como un gris liso (`picar.md` §15.3).
   static (double, double, double) wallShade(double x, double y, double z) {
-    var h = 0x1B873593;
-    for (final v in [x, y, z]) {
-      h = (h ^ (v / 0.3).floor()) * 0x9E3779B1 & 0x3FFFFFFF;
-      h ^= h >> 15;
-    }
+    wallShadeInto(x, y, z, _shade);
+    return (_shade[0], _shade[1], _shade[2]);
+  }
+
+  static final Float64List _shade = Float64List(3);
+
+  static int _mix(int h, int v, int shift) {
+    h = (h ^ v) * 0x9E3779B1 & 0x3FFFFFFF;
+    return h ^ (h >> shift);
+  }
+
+  /// [wallShade] en [out], sin crear nada.
+  static void wallShadeInto(double x, double y, double z, Float64List out) {
+    var h = _mix(0x1B873593, (x / 0.3).floor(), 15);
+    h = _mix(h, (y / 0.3).floor(), 15);
+    h = _mix(h, (z / 0.3).floor(), 15);
     final k = 0.75 + 0.5 * ((h & 0xFFFF) / 0x10000);
     final warm = ((h >> 16) & 0xFF) / 255 - 0.5;
-    return (k * (1 + 0.08 * warm), k, k * (1 - 0.08 * warm));
+    out[0] = k * (1 + 0.08 * warm);
+    out[1] = k;
+    out[2] = k * (1 - 0.08 * warm);
   }
 
   /// Si el punto (x, y, z) de la pared de una cueva muestra la mena
@@ -220,21 +253,18 @@ abstract final class DigOres {
     final i = (x / cell).floor(),
         j = (y / cell).floor(),
         k = (z / cell).floor();
-    var h = 0x2545F491;
-    for (final v in [i, j, k]) {
-      h = (h ^ v) * 0x9E3779B1 & 0x3FFFFFFF;
-      h ^= h >> 13;
-    }
+    var h = _mix(_mix(_mix(0x2545F491, i, 13), j, 13), k, 13);
     if ((h & 0xFF) / 256 >= wallSpeckOdds) return false;
     // El lugar del punto: en el medio de la celda (0,35–0,65 de cada
     // lado), así dos puntos nunca quedan a menos de 0,7 u.
-    double at(int c, int bits) =>
-        (c + 0.35 + 0.3 * (bits & 0x3FF) / 1023) * cell;
-    final dx = x - at(i, h >> 8), dy = y - at(j, h >> 18);
+    final dx = x - _speckAt(i, h >> 8), dy = y - _speckAt(j, h >> 18);
     h = h * 0x85EBCA6B & 0x3FFFFFFF;
-    final dz = z - at(k, h >> 7);
+    final dz = z - _speckAt(k, h >> 7);
     return dx * dx + dy * dy + dz * dz < wallSpeckRadius * wallSpeckRadius;
   }
+
+  static double _speckAt(int c, int bits) =>
+      (c + 0.35 + 0.3 * (bits & 0x3FF) / 1023) * wallSpeckCell;
 
   /// Cuánto de la piedra es mena en una muestra (para pruebas y ajustes).
   static double share(

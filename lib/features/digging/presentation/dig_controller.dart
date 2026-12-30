@@ -40,6 +40,7 @@ import '../../stations/domain/tool_tiers.dart';
 import '../../weather/presentation/shelter_uniforms.dart';
 import '../../world/presentation/world_game.dart';
 import '../data/cave_v3_switch.dart';
+import '../../../core/workers/worker_pool.dart';
 import '../data/dig_workers.dart';
 import '../data/cavern_meshes.dart';
 import '../data/dig_base.dart';
@@ -2481,7 +2482,7 @@ class DigController {
     }
     final run = _desiredRun ??= () {
       _desiredAt = _clock;
-      return _desiredSteps().iterator;
+      return _desiredSteps(alone: now).iterator;
     }();
     final sw = Stopwatch()..start();
     // En `--medir`, cuánto se lleva cada paso: el que no se puede cortar
@@ -2496,6 +2497,7 @@ class DigController {
 
     while (run.moveNext()) {
       lap(run.current);
+      if (run.current == _waiting) return;
       if (!now && sw.elapsedMicroseconds > desiredBudgetUs) return;
     }
     lap('aplicar');
@@ -2504,10 +2506,19 @@ class DigController {
     lap('lod');
   }
 
+  /// El paso en que la cuenta espera a otro hilo: sigue el cuadro que viene.
+  static const _waiting = 'espera';
+
+  /// Las últimas esquinas y de qué trozos eran.
+  Set<int> _cornersOf = const {};
+  Int64List _corners = Int64List(0);
+
   /// La cuenta de los trozos deseados, en pasos cortos. No cambia nada
   /// hasta el último: si llega o se va una región a medias, se tira y se
   /// empieza de nuevo.
-  Iterable<String> _desiredSteps() sync* {
+  ///
+  /// [alone]: todo aquí, sin esperar a otro hilo (lo pidió el jugador).
+  Iterable<String> _desiredSteps({required bool alone}) sync* {
     final me = _me.clone();
     final want = <int>{};
     // Sin un Vector3 ni una búsqueda en el conjunto de las cuevas por
@@ -2579,8 +2590,32 @@ class DigController {
     yield 'quedan';
     // Lo mismo que [keepChunks], en pasos.
     final keep = {...want, ...held};
-    for (final _ in _fillSteps(keep)) {
-      yield 'esquinas';
+    if (alone) {
+      fillCorners(keep);
+    } else if (_cornersOf.length == keep.length && _cornersOf.containsAll(keep)) {
+      // Lo mismo que la vez pasada (quieto, o sin nada nuevo cerca).
+      keep.addAll(_corners);
+    } else {
+      // Mirar las esquinas de cientos de trozos era casi toda la cuenta:
+      // va a otro hilo (`rendimiento.md` §10.18). Si algo cambia mientras
+      // tanto, esta cuenta se tira entera como siempre.
+      Int64List? back;
+      var failed = false;
+      WorkerPool.shared
+          .run(cornersFor, Int64List.fromList(keep.toList()), first: true)
+          .then((r) => back = r, onError: (Object _) {
+        failed = true;
+      });
+      while (back == null && !failed) {
+        yield _waiting;
+      }
+      if (back case final corners?) {
+        _cornersOf = {...keep};
+        _corners = corners;
+        keep.addAll(corners);
+      } else {
+        fillCorners(keep);
+      }
     }
     yield 'esquinas';
     var changed = false;
@@ -2901,6 +2936,14 @@ class DigController {
     final before = chunks.length;
     for (final _ in _fillSteps(chunks)) {}
     return chunks.length > before;
+  }
+
+  /// Las que [fillCorners] agrega a [chunks], para otro hilo.
+  static Int64List cornersFor(Int64List chunks) {
+    final all = <int>{...chunks};
+    fillCorners(all);
+    // Un conjunto guarda el orden en que entraron: las nuevas van al final.
+    return Int64List.fromList(all.skip(chunks.length).toList());
   }
 
   /// [fillCorners] en pasos cortos. Uno que entra solo puede cerrar esquinas

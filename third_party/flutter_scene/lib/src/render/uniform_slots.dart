@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_scene/src/gpu/gpu.dart' as gpu;
 
 final Expando<Map<String, gpu.UniformSlot>> _slotsByShader = Expando(
@@ -23,5 +24,38 @@ extension CachedUniformSlots on gpu.Shader {
       _lastSlots = slots;
     }
     return slots[name] ??= getUniformSlot(name);
+  }
+}
+
+// Worldloom: what the shader answered about a slot, -1 for
+// "not there".
+class _SlotLayout {
+  int size = _unasked;
+  final Map<String, int> offsets = {};
+  static const _unasked = -2;
+}
+
+final Expando<_SlotLayout> _layouts = Expando('uniform layouts');
+
+/// Worldloom: a slot's size and member offsets never change once the shader is
+/// compiled, and asking crosses into native code with a string each time. The
+/// binds asked again on every draw. In debug a hot reload can change them, so
+/// there it always asks.
+extension CachedSlotLayout on gpu.UniformSlot {
+  /// [gpu.UniformSlot.sizeInBytes], asked once.
+  int? get cachedSizeInBytes {
+    if (kDebugMode) return sizeInBytes;
+    final layout = _layouts[this] ??= _SlotLayout();
+    if (layout.size == _SlotLayout._unasked) layout.size = sizeInBytes ?? -1;
+    return layout.size < 0 ? null : layout.size;
+  }
+
+  /// [gpu.UniformSlot.getMemberOffsetInBytes], asked once per member.
+  int? cachedMemberOffset(String member) {
+    if (kDebugMode) return getMemberOffsetInBytes(member);
+    final layout = _layouts[this] ??= _SlotLayout();
+    final offset = layout.offsets[member] ??=
+        getMemberOffsetInBytes(member) ?? -1;
+    return offset < 0 ? null : offset;
   }
 }

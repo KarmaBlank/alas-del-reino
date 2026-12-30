@@ -17,6 +17,12 @@ llevan la palabra «Worldloom».
 | `InstanceRange`: no se manda a dibujar la instancia que el material pinta en cero por su distancia | `instanced_mesh.dart`, `render/render_scene.dart`, `components/instanced_mesh_component.dart`, `scene.dart` |
 | `Occlusion`: color y profundidad de la pantalla se saltan lo que el juego da por tapado; una respuesta guardada por dibujo o instancia | `render/occlusion.dart`, `render/render_scene.dart`, `render/depth_prepass.dart`, `scene_encoder.dart`, `scene.dart` |
 | `SceneDepthReuse`: sin MSAA ni efectos que pidan la profundidad antes, no hay pasada previa; la distancia sale de la profundidad del color (el juego lo enciende fuera de Alta; `ALAS_UNA=0` lo apaga) | `render/depth_prepass.dart`, `render/scene_pass.dart`, `render/viewport_camera.dart`, `light.dart`, `scene.dart`, `shaders/flutter_scene_depth_to_linear.frag` |
+| No se repite por dibujo lo que no cambia: tamaño y posiciones de los datos de cada shader (se preguntan una vez), la disposición de los vértices con atributos propios, y las listas de lo que se ve (se escriben encima en vez de vaciarse) | `render/uniform_slots.dart`, `geometry/geometry.dart`, `render/render_scene.dart`, `render/bvh.dart`, `material/*` |
+| Profundidad y sombras atan los datos de un material una vez por tanda, como ya hacía el color; las luces ordenan antes que la geometría | `render/depth_prepass.dart`, `render/shadow_encoder.dart`, `scene_encoder.dart` |
+| Una capa de copias que lleva 8 cuadros quieta y no pasa `RenderItem.deviceBudget` vértices se dibuja entera desde la placa | `render/render_scene.dart` |
+| Las texturas de luz, sombra y reflejo se atan en grupo (`SharedBinds`): Flutter GPU copia la descripción de cada recurso suelto en cada dibujo (`ALAS_GRUPO=0` lo apaga) | `material/engine_lighting.dart`, `gpu/*/shared_binds.dart` |
+| `domainWarp3Into`: el ruido escribe en una lista del que llama, sin crear objetos | `noise/fast_noise_lite.dart` |
+| `DrawCensus`: cuánto cuesta dibujar cada rama (solo pruebas) | `render/draw_census.dart`, `components/*mesh_component.dart` |
 
 `Node.debugFullPrePass = true` vuelve al recorrido entero, para comparar.
 `InstanceRange.enabled = false` manda todos los niveles, para comparar.

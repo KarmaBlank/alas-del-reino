@@ -59,6 +59,9 @@ OpenGL ES). SDK en `C:\tools\flutter`.
   solo para señalización). No se implementa aún, pero no se toman
   decisiones que lo impidan (todo estado del mundo debe poder
   serializarse y reproducirse).
+- **Primero la placa.** Lo que se dibuja vive en la placa de video y ella
+  hace el trabajo; la CPU solo decide y avisa qué cambió. Reglas y topes en
+  `docs/specs/rendimiento.md` §7.1.
 - **Rendimiento: 60 FPS firmes, medidos en `flutter build windows
   --release`** (debug en Windows va a ~40 y engaña). El contador de FPS
   está arriba a la derecha del HUD. Cada spec visual declara su

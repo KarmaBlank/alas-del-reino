@@ -285,6 +285,115 @@ class FastNoiseLite {
     }
   }
 
+  /// [domainWarp3] sin crear objetos: deja el punto en los tres primeros
+  /// números de [out]. Worldloom: el terreno la llama cientos de miles de
+  /// veces por segundo.
+  void domainWarp3Into(double x, double y, double z, Float64List out) {
+    if (domainWarpFractalType != DomainWarpFractalType.none ||
+        domainWarpType != DomainWarpType.openSimplex2) {
+      final w = domainWarp3(x, y, z);
+      out[0] = w.x;
+      out[1] = w.y;
+      out[2] = w.z;
+      return;
+    }
+    // La misma cuenta que `_singleDomainWarpOpenSimplex2Gradient`, en el
+    // mismo orden: da los mismos bits.
+    final double warpAmp =
+        domainWarpAmp * _fractalBounding * 32.69428253173828125;
+    const double r3 = 2.0 / 3.0;
+    final double r = (x + y + z) * r3;
+    final double sx = (r - x) * frequency;
+    final double sy = (r - y) * frequency;
+    final double sz = (r - z) * frequency;
+
+    int seed = this.seed;
+    int i = _fastRound(sx);
+    int j = _fastRound(sy);
+    int k = _fastRound(sz);
+    double x0 = sx - i;
+    double y0 = sy - j;
+    double z0 = sz - k;
+
+    int xNSign = _i32((-x0 - 1.0).toInt() | 1);
+    int yNSign = _i32((-y0 - 1.0).toInt() | 1);
+    int zNSign = _i32((-z0 - 1.0).toInt() | 1);
+
+    double ax0 = xNSign * -x0;
+    double ay0 = yNSign * -y0;
+    double az0 = zNSign * -z0;
+
+    i = _mul32(i, _primeX);
+    j = _mul32(j, _primeY);
+    k = _mul32(k, _primeZ);
+
+    out[0] = 0;
+    out[1] = 0;
+    out[2] = 0;
+
+    double a = (0.6 - x0 * x0) - (y0 * y0 + z0 * z0);
+    for (int l = 0; ; l++) {
+      if (a > 0) {
+        _addGradCoordDual3(
+            seed, i, j, k, x0, y0, z0, (a * a) * (a * a), out);
+      }
+
+      double b = a;
+      int i1 = i;
+      int j1 = j;
+      int k1 = k;
+      double x1 = x0;
+      double y1 = y0;
+      double z1 = z0;
+
+      if (ax0 >= ay0 && ax0 >= az0) {
+        x1 += xNSign;
+        b = b + ax0 + ax0;
+        i1 = _i32(i1 - xNSign * _primeX);
+      } else if (ay0 > ax0 && ay0 >= az0) {
+        y1 += yNSign;
+        b = b + ay0 + ay0;
+        j1 = _i32(j1 - yNSign * _primeY);
+      } else {
+        z1 += zNSign;
+        b = b + az0 + az0;
+        k1 = _i32(k1 - zNSign * _primeZ);
+      }
+
+      if (b > 1) {
+        b -= 1;
+        _addGradCoordDual3(
+            seed, i1, j1, k1, x1, y1, z1, (b * b) * (b * b), out);
+      }
+
+      if (l == 1) break;
+
+      ax0 = 0.5 - ax0;
+      ay0 = 0.5 - ay0;
+      az0 = 0.5 - az0;
+
+      x0 = xNSign * ax0;
+      y0 = yNSign * ay0;
+      z0 = zNSign * az0;
+
+      a += (0.75 - ax0) - (ay0 + az0);
+
+      i = _i32(i + ((xNSign >> 1) & _primeX));
+      j = _i32(j + ((yNSign >> 1) & _primeY));
+      k = _i32(k + ((zNSign >> 1) & _primeZ));
+
+      xNSign = -xNSign;
+      yNSign = -yNSign;
+      zNSign = -zNSign;
+
+      seed = _i32(seed + 1293373);
+    }
+
+    out[0] = x + out[0] * warpAmp;
+    out[1] = y + out[1] * warpAmp;
+    out[2] = z + out[2] * warpAmp;
+  }
+
   double _genNoiseSingle2(int seed, double x, double y) {
     switch (noiseType) {
       case NoiseType.openSimplex2:
@@ -300,6 +409,9 @@ class FastNoiseLite {
     }
   }
 
+  // Worldloom: puesta en quien la llama, no deja un número en la memoria por
+  // octava.
+  @pragma('vm:prefer-inline')
   double _genNoiseSingle3(int seed, double x, double y, double z) {
     switch (noiseType) {
       case NoiseType.openSimplex2:
@@ -2220,6 +2332,32 @@ double _gradCoord3(
   final double ygo = _randVecs2D[index2 | 1];
 
   return (x: value * xgo, y: value * ygo);
+}
+
+/// [_gradCoordDual3] por [weight], sumado a los tres primeros de [sum].
+/// Worldloom: sin crear objetos.
+@pragma('vm:prefer-inline')
+void _addGradCoordDual3(
+  int seed,
+  int xPrimed,
+  int yPrimed,
+  int zPrimed,
+  double xd,
+  double yd,
+  double zd,
+  double weight,
+  Float64List sum,
+) {
+  final int hash = _hash3(seed, xPrimed, yPrimed, zPrimed);
+  final int index1 = hash & (63 << 2);
+  final int index2 = (hash >> 6) & (255 << 2);
+  final double value =
+      xd * _gradients3D[index1] +
+      yd * _gradients3D[index1 | 1] +
+      zd * _gradients3D[index1 | 2];
+  sum[0] += weight * (value * _randVecs3D[index2]);
+  sum[1] += weight * (value * _randVecs3D[index2 | 1]);
+  sum[2] += weight * (value * _randVecs3D[index2 | 2]);
 }
 
 ({double x, double y, double z}) _gradCoordDual3(

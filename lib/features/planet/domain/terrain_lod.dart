@@ -62,6 +62,20 @@ class PatchKey {
     );
   }
 
+  /// [direction] en un vector que ya existe (`rendimiento.md` §10.21).
+  void directionInto(double u, double v, Vector3 out) {
+    final f = cubeFaces[face];
+    final x = f.n.x + u * f.a.x + v * f.b.x;
+    final y = f.n.y + u * f.a.y + v * f.b.y;
+    final z = f.n.z + u * f.a.z + v * f.b.z;
+    final x2 = x * x, y2 = y * y, z2 = z * z;
+    out.setValues(
+      x * math.sqrt(1 - y2 / 2 - z2 / 2 + y2 * z2 / 3),
+      y * math.sqrt(1 - z2 / 2 - x2 / 2 + z2 * x2 / 3),
+      z * math.sqrt(1 - x2 / 2 - y2 / 2 + x2 * y2 / 3),
+    );
+  }
+
   Vector3 get centerDirection => direction(u0 + size / 2, v0 + size / 2);
 
   @override

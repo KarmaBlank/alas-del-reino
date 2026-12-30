@@ -6,6 +6,7 @@ import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../../app/render_layers.dart';
+import '../../../core/math/far_motion.dart';
 import '../../../core/perf/sub_laps.dart';
 import '../../../core/session/test_mode.dart';
 import '../../creatures/data/creature_mesh.dart';
@@ -787,6 +788,8 @@ class VillageController {
         made++;
       }
     }
+    _lightsOut = false;
+    _smokeAt = double.negativeInfinity;
     final zero = vm.Matrix4.zero();
     for (var i = 0; i < _chimneys.length; i++) {
       for (var k = 0; k < _puffsPer; k++) {
@@ -801,9 +804,29 @@ class VillageController {
     return t * t * (3 - 2 * t);
   }
 
+  /// Las luces lejanas ya están todas en cero.
+  bool _lightsOut = false;
+
+  /// Cuándo se dibujó el humo por última vez.
+  double _smokeAt = double.negativeInfinity;
+
   void _animateSmoke() {
     final puffs = _puffs, lights = _lights;
     if (puffs == null || lights == null || _chimneys.isEmpty) return;
+    // Solo las que quedan frente a la cámara, y no más seguido de lo que
+    // se nota a esa distancia (`rendimiento.md` §10.19).
+    final view = game.viewCone;
+    var wait = double.infinity;
+    for (final c in _chimneys) {
+      if (view != null && view.hides(c.middle, c.height * 0.9 + c.size)) {
+        continue;
+      }
+      final near = math.max(
+          0.0, c.middle.distanceTo(game.cameraPosition) - c.height * 0.9);
+      wait = math.min(wait, FarMotion.period(near, c.height / 9));
+    }
+    if (_clock - _smokeAt < wait && !FarMotion.always) return;
+    _smokeAt = _clock;
     final night = _nightness();
     // De día blanco cálido; de noche casi no se ve.
     final day = 1 - night * 0.8;
@@ -844,6 +867,9 @@ class VillageController {
         }
       }
     }, recomputeWinding: false);
+    // De día miden cero: se escriben una vez.
+    if (night <= 0 && _lightsOut) return;
+    _lightsOut = night <= 0;
     lights.updateInstanceTransforms((out) {
       for (var c = 0; c < _chimneys.length; c++) {
         final ch = _chimneys[c];
@@ -1919,8 +1945,12 @@ class _Stele {
 
 /// Una chimenea con su columna de humo y su luz lejana (§14.5).
 class _Chimney {
-  _Chimney(this.base, this.up, this.wind, this.height, this.size, this.seed);
+  _Chimney(this.base, this.up, this.wind, this.height, this.size, this.seed)
+      : middle = base + up * (height / 2);
   final vm.Vector3 base, up, wind;
+
+  /// El medio de la columna de humo.
+  final vm.Vector3 middle;
   final double height, size, seed;
 }
 

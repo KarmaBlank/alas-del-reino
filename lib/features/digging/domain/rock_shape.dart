@@ -67,9 +67,12 @@ abstract final class RockShape {
         v2 = v;
       }
     }
-    final s = ((math.sqrt(d2) - math.sqrt(d1)) / joint).clamp(0.0, 1.0);
-    return _v = (v1 * (0.5 + 0.5 * s) + v2 * (0.5 - 0.5 * s)).clamp(0.0, 1.0);
+    final s = _unit((math.sqrt(d2) - math.sqrt(d1)) / joint);
+    return _v = _unit(v1 * (0.5 + 0.5 * s) + v2 * (0.5 - 0.5 * s));
   }
+
+  /// Entre 0 y 1, sin `clamp` (deja basura, `rendimiento.md` §10.21).
+  static double _unit(double x) => x <= 0 ? 0.0 : (x > 1 ? 1.0 : x);
 
   static double _fine = 1;
   static const _radius = 12500.0;
@@ -79,7 +82,7 @@ abstract final class RockShape {
   /// nada en el piso (se camina).
   static double wall(double air, double up) {
     final f = ((up - air) / 0.6 - 0.25) / 0.45;
-    return 1 - 0.9 * f.clamp(0.0, 1.0);
+    return 1 - 0.9 * _unit(f);
   }
 
   /// Lo que se funden dos esferas seguidas de un túnel (sin sus anillos) y
@@ -97,7 +100,7 @@ abstract final class RockShape {
     if (d >= f + blend) return f;
     final v = (dx * cx + dy * cy + dz * cz) /
         math.sqrt(cx * cx + cy * cy + cz * cz);
-    final w = ((v / radius + 0.4) / 0.5).clamp(0.0, 1.0);
+    final w = _unit((v / radius + 0.4) / 0.5);
     // El piso, ni fundido: no se adelgaza sobre una caverna de abajo.
     if (w <= 0.01) return math.min(f, d);
     if (d > -tunnel * radius) {
@@ -114,7 +117,7 @@ abstract final class RockShape {
     if (d >= 0 || d < -cavern) return d;
     final v = (x * cx + y * cy + z * cz) / math.sqrt(cx * cx + cy * cy + cz * cz) -
         math.sqrt(cx * cx + cy * cy + cz * cz);
-    final w = (v / rise * 2.5).clamp(0.0, 1.0);
+    final w = _unit(v / rise * 2.5);
     return w == 0 ? d : d + cavern * 0.8 * w * at(x, y, z);
   }
 

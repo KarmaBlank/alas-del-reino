@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import '../../../core/workers/shared_memory.dart';
 import 'grass_tile_data.dart';
 
 /// Las teselas de un anillo de hierba, ya empaquetadas como las quiere la
@@ -23,9 +24,9 @@ class GrassRingStore {
   /// de la vista.
   static const boxCenter = (1.0, 0.25, 1.0), boxHalf = (2.0, 1.75, 2.0);
 
-  Float32List _records = Float32List(0);
-  Float32List _bounds = Float32List(0);
-  Uint8List _flipped = Uint8List(0);
+  Float32List _records = SharedMemory.floats(0);
+  Float32List _bounds = SharedMemory.floats(0);
+  Uint8List _flipped = SharedMemory.bytes(0);
 
   final List<int> ids = [];
 
@@ -52,6 +53,11 @@ class GrassRingStore {
   /// Las cajas en el mundo: 6 floats por tesela (mín. y máx.).
   Float32List get bounds => _bounds;
 
+  /// Los registros y las caras con el lugar de sobra, como están en la
+  /// memoria que lee el ayudante (`GrassAhead`).
+  Float32List get allRecords => _records;
+  Uint8List get allFlipped => _flipped;
+
   void _resized() {
     _recordsView = null;
     _flippedView = null;
@@ -61,9 +67,9 @@ class GrassRingStore {
   void _grow() {
     if (length * recordFloats < _records.length) return;
     final n = length == 0 ? 256 : length * 2;
-    _records = Float32List(n * recordFloats)..setAll(0, _records);
-    _bounds = Float32List(n * 6)..setAll(0, _bounds);
-    _flipped = Uint8List(n)..setAll(0, _flipped);
+    _records = SharedMemory.floats(n * recordFloats)..setAll(0, _records);
+    _bounds = SharedMemory.floats(n * 6)..setAll(0, _bounds);
+    _flipped = SharedMemory.bytes(n)..setAll(0, _flipped);
   }
 
   /// Pone la tesela [id] ([data] de [buildGrassTile]) con la matriz
@@ -132,9 +138,20 @@ class GrassRingStore {
   /// Junta en [out] las casillas que no quedan del todo detrás de algún
   /// plano ([planes]: normal y constante de cada uno, 4 números).
   void visible(Float64List planes, List<int> out) {
+    if (_seen.length < length) _seen = Int32List(length * 2);
+    final n = cut(_bounds, length, planes, _seen);
     out.clear();
-    final b = _bounds;
-    final n = length, p = planes.length;
+    for (var i = 0; i < n; i++) {
+      out.add(_seen[i]);
+    }
+  }
+
+  Int32List _seen = Int32List(0);
+
+  /// La cuenta de [visible] sobre [n] cajas; devuelve cuántas puso en [out].
+  static int cut(Float32List b, int n, Float64List planes, Int32List out) {
+    final p = planes.length;
+    var seen = 0;
     for (var i = 0; i < n; i++) {
       final o = i * 6;
       var inside = true;
@@ -149,7 +166,8 @@ class GrassRingStore {
           break;
         }
       }
-      if (inside) out.add(i);
+      if (inside) out[seen++] = i;
     }
+    return seen;
   }
 }

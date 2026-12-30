@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter_scene/noise.dart';
 
@@ -32,21 +33,13 @@ class TerrainSample {
 
 /// Los valores "climáticos" de un punto (`worldgen.md` §2).
 class Climate {
-  const Climate({
-    required this.continentalness,
-    required this.erosion,
-    required this.weirdness,
-    required this.temperature,
-    required this.humidity,
-  });
-
-  final double continentalness;
-  final double erosion;
+  double continentalness = 0;
+  double erosion = 0;
 
   /// Rareza: de aquí salen picos y valles; sus ceros son los cauces.
-  final double weirdness;
-  final double temperature;
-  final double humidity;
+  double weirdness = 0;
+  double temperature = 0;
+  double humidity = 0;
 
   /// Picos y valles: −1 en el fondo de un valle, 1 en una cresta.
   double get peaksValleys => 1 - (3 * weirdness.abs() - 2).abs();
@@ -147,16 +140,30 @@ class TerrainSampler {
   double _lastBroad = 0;
 
   /// Arreglo reutilizable para las curvas (evita crear uno por muestra).
-  final _axes = List<double>.filled(ClimateAxis.count, 0);
+  final _axes = Float64List(ClimateAxis.count);
+
+  /// Más de trabajo, por lo mismo: el terreno pide cientos de miles de
+  /// muestras por segundo, y la basura de un hilo frena también al que
+  /// dibuja (`rendimiento.md` §10.21). [_here] es el clima del punto que se
+  /// pide, [_beside] el de los vecinos de [_slope].
+  final _bent = Float64List(3);
+  final _here = Climate(), _beside = Climate();
 
   /// Los ruidos climáticos en la dirección (x, y, z) de la esfera unitaria.
   /// Con [shapeOnly] solo calcula lo que decide la altura (temperatura y
   /// humedad quedan en 0): sirve para medir pendientes más barato.
   Climate climate(double x, double y, double z, {bool shapeOnly = false}) {
+    final c = Climate();
+    _climateInto(c, x, y, z, shapeOnly);
+    return c;
+  }
+
+  void _climateInto(
+      Climate out, double x, double y, double z, bool shapeOnly) {
     final r = config.radius;
     final wx = x * r, wy = y * r, wz = z * r;
     // Deformar las coordenadas da costas con bahías y penínsulas.
-    final w = _warp.domainWarp3(wx, wy, wz);
+    _warp.domainWarp3Into(wx, wy, wz, _bent);
     // Los polos son más fríos: casquetes y bosques fríos hacia el norte y
     // el sur, praderas cálidas en el ecuador.
     final latitude = shapeOnly ? 0.0 : math.pow(y.abs(), 1.5).toDouble();
@@ -167,20 +174,27 @@ class TerrainSampler {
     if (m.erosionPull > 0) {
       erosion += (m.erosionTarget - erosion) * m.erosionPull;
     }
-    return Climate(
-      continentalness:
-          _continents.getNoise3(w.x, w.y, w.z) * 1.6 - 0.02 + m.continentalness,
-      erosion: erosion,
-      weirdness: _weirdness.getNoise3(wx, wy, wz) * 2.2,
-      temperature: shapeOnly
+    out
+      ..continentalness =
+          _continents.getNoise3(_bent[0], _bent[1], _bent[2]) * 1.6 -
+              0.02 +
+              m.continentalness
+      ..erosion = erosion
+      ..weirdness = _weirdness.getNoise3(wx, wy, wz) * 2.2
+      ..temperature = shapeOnly
           ? 0
           : _temperature.getNoise3(wx, wy, wz) * 0.7 +
                 0.35 -
                 latitude * 0.9 +
-                m.temperature,
-      humidity:
-          shapeOnly ? 0 : _humidity.getNoise3(wx, wy, wz) * 1.6 + m.humidity,
-    );
+                m.temperature
+      ..humidity =
+          shapeOnly ? 0 : _humidity.getNoise3(wx, wy, wz) * 1.6 + m.humidity;
+  }
+
+  /// Lo mismo, solo con lo que decide la altura, en [_here].
+  Climate _shapeHere(double x, double y, double z) {
+    _climateInto(_here, x, y, z, true);
+    return _here;
   }
 
   /// La forma grande del terreno (continentes, cordilleras, islas), sin
@@ -222,7 +236,7 @@ class TerrainSampler {
   /// (forma grande, ríos y lagos de llanura). Sobre ella se colocan los
   /// puntos de interés al armar el atlas (§12.1).
   double groundHeight(double x, double y, double z) =>
-      _height(climate(x, y, z, shapeOnly: true), x, y, z, relief: false);
+      _height(_shapeHere(x, y, z), x, y, z, relief: false);
 
   /// Relieve a escala del viajero, apagado en la costa (sin islotes). En
   /// terreno abrupto, más. Antes ±1 u en lomas de 110 u: los prados se
@@ -245,14 +259,14 @@ class TerrainSampler {
   /// del mar el oleaje se va apagando, como en el agua baja de verdad.
   double swell(double x, double y, double z) {
     final r = config.radius;
-    final broad = _broadHeight(climate(x, y, z, shapeOnly: true), x * r, y * r, z * r);
+    final broad = _broadHeight(_shapeHere(x, y, z), x * r, y * r, z * r);
     return 1 - _smoothstep(-2.2, -0.14, broad);
   }
 
   /// Altura normalizada en el punto (x, y, z) de la esfera unitaria: 1 es
   /// [PlanetConfig.maxElevation] sobre el mar.
   double elevation(double x, double y, double z) =>
-      _height(climate(x, y, z, shapeOnly: true), x, y, z) / config.maxElevation;
+      _height(_shapeHere(x, y, z), x, y, z) / config.maxElevation;
 
   /// Altura sobre el nivel del mar, en unidades del mundo. Sin [relief]
   /// no suma lomas ni montículos (lo que usa el atlas para colocar).
@@ -330,7 +344,9 @@ class TerrainSampler {
           detail += (lifted - detail) * _smoothstep(0, 14, shaped - base);
         }
         final calm = a.calm(x, y, z);
-        h = (shaped + detail * (1 - calm)).clamp(-top, top);
+        h = shaped + detail * (1 - calm);
+        if (h < -top) h = -top;
+        if (h > top) h = top;
       }
     }
     return h;
@@ -371,13 +387,10 @@ class TerrainSampler {
       final len = math.sqrt(px * px + py * py + pz * pz);
       final nx = px / len, ny = py / len, nz = pz / len;
       final r = config.radius;
-      final b = _broadHeight(
-        climate(nx, ny, nz, shapeOnly: true),
-        nx * r,
-        ny * r,
-        nz * r,
-      );
-      return atlas?.shape(nx, ny, nz, b) ?? b;
+      _climateInto(_beside, nx, ny, nz, true);
+      final b = _broadHeight(_beside, nx * r, ny * r, nz * r);
+      final a = atlas;
+      return a == null ? b : a.shape(nx, ny, nz, b);
     }
 
     final h1 = at(x + t1x * d, y + t1y * d, z + t1z * d);
@@ -387,14 +400,19 @@ class TerrainSampler {
   }
 
   TerrainSample sample(double x, double y, double z) {
-    final c = climate(x, y, z);
+    final c = _here;
+    _climateInto(c, x, y, z, false);
     final h = _height(c, x, y, z);
     // La forma grande con los puntos de interés: las paredes de una aguja
     // o de un cañón son roca.
-    final broad = atlas?.shape(x, y, z, _lastBroad) ?? _lastBroad;
+    final at = atlas;
+    final broad =
+        at == null ? _lastBroad : at.shape(x, y, z, _lastBroad);
     final r = config.radius;
     final grain = _detail.getNoise3(x * r, y * r, z * r);
-    final humidity = c.humidity.clamp(-1.0, 1.0);
+    var humidity = c.humidity;
+    if (humidity < -1) humidity = -1;
+    if (humidity > 1) humidity = 1;
     // La altura que "siente" el bioma se mueve con un ruido: así la línea
     // de nieve y los bordes entre biomas no salen como franjas rectas.
     final felt = math.max(h, 0) + _bands.getNoise3(x * r, y * r, z * r) * 14;
@@ -500,7 +518,9 @@ class TerrainSampler {
   static double _lerp(double a, double b, double t) => a + (b - a) * t;
 
   static double _smoothstep(double e0, double e1, double x) {
-    final t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
+    var t = (x - e0) / (e1 - e0);
+    if (t < 0) t = 0;
+    if (t > 1) t = 1;
     return t * t * (3 - 2 * t);
   }
 }

@@ -239,7 +239,14 @@ class CaveField {
   }
 
   static double _smooth(double e0, double e1, double x) {
-    final t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
+    // Sin `clamp`: devuelve un `num` y cada llamada dejaba basura
+    // (`rendimiento.md` §10.21).
+    var t = (x - e0) / (e1 - e0);
+    if (t <= 0) {
+      t = 0;
+    } else if (t > 1) {
+      t = 1;
+    }
     return t * t * (3 - 2 * t);
   }
 
@@ -569,58 +576,62 @@ class CaveField {
     _qx = dx;
     _qy = dy;
     _qz = dz;
-    final f = VoxelGrid.faceUv(Vector3(dx, dy, dz));
-    final cu = (f.u + 1) / 2 * _aquifers, cv = (f.v + 1) / 2 * _aquifers;
+    final face = VoxelGrid.faceUvInto(_qDir..setValues(dx, dy, dz), _qUv);
+    final u = _qUv[0], v = _qUv[1];
+    final cu = (u + 1) / 2 * _aquifers, cv = (v + 1) / 2 * _aquifers;
     final i = cu.floor(), j = cv.floor();
-    final level = _levelOf(f.face, i, j);
-    var dam = double.negativeInfinity;
+    final level = _levelOf(face, i, j);
+    _qLevel = level;
+    _qDam = double.negativeInfinity;
     // El borde de la celda, en u (aproximado: la celda mide ~aquiferCell).
     final du = (cu - i) * aquiferCell, dv = (cv - j) * aquiferCell;
     // La celda vecina, por la dirección 3D a una celda de distancia: en la
     // arista del cubo cae en la otra cara (antes se pedía un índice fuera
     // de la cara, un nivel inventado, y el dique quedaba de un solo lado:
     // una pared de grosor cero que la cámara y el mallado no veían).
-    final step = 2.0 / _aquifers;
-    final face = cubeFaces[f.face];
     // Lo que falta para salir de la franja del dique (u): la roca crece
     // desde 0 en su orilla, sin saltos (una pared que aparecía de golpe la
     // cámara la cruzaba al pasar paralela, `cuevas_v2.md` §7).
-    var edge = double.negativeInfinity;
-    void side(double into, int si, int sj) {
-      // Hasta [damReach] afuera de la franja: ahí el aire se recorta a la
-      // distancia a la pared (unión continua, sin escalón en la orilla).
-      if (into <= -damReach) return;
-      final ni = i + si, nj = j + sj;
-      if (ni >= 0 && nj >= 0 && ni < _aquifers && nj < _aquifers) {
-        final other = _levelOf(f.face, ni, nj);
-        if (other != level) {
-          dam = math.max(dam, math.max(other, level));
-          edge = math.max(edge, into);
-        }
-        return;
-      }
+    _qEdge = double.negativeInfinity;
+    _side(damWidth - du, -1, 0, face, u, v, i, j);
+    _side(damWidth - (aquiferCell - du), 1, 0, face, u, v, i, j);
+    _side(damWidth - dv, 0, -1, face, u, v, i, j);
+    _side(damWidth - (aquiferCell - dv), 0, 1, face, u, v, i, j);
+  }
+
+  final Vector3 _qDir = Vector3.zero();
+  final Float64List _qUv = Float64List(2);
+
+  /// Suma a [_qDam] y [_qEdge] el borde de la celda (i, j) hacia (si, sj),
+  /// a [into] u adentro de la franja del dique. Un método y no una función
+  /// dentro de [_aquifer]: lo que esa capturaba se guardaba en la memoria
+  /// en cada punto (`rendimiento.md` §10.21).
+  void _side(double into, int si, int sj, int face, double u, double v, int i,
+      int j) {
+    // Hasta [damReach] afuera de la franja: ahí el aire se recorta a la
+    // distancia a la pared (unión continua, sin escalón en la orilla).
+    if (into <= -damReach) return;
+    final ni = i + si, nj = j + sj;
+    final double other;
+    if (ni >= 0 && nj >= 0 && ni < _aquifers && nj < _aquifers) {
+      other = _levelOf(face, ni, nj);
+    } else {
+      final step = 2.0 / _aquifers;
+      final c = cubeFaces[face];
       final su = si.toDouble(), sv = sj.toDouble();
       final n = Vector3(
-        face.n.x + (f.u + su * step) * face.a.x + (f.v + sv * step) * face.b.x,
-        face.n.y + (f.u + su * step) * face.a.y + (f.v + sv * step) * face.b.y,
-        face.n.z + (f.u + su * step) * face.a.z + (f.v + sv * step) * face.b.z,
+        c.n.x + (u + su * step) * c.a.x + (v + sv * step) * c.b.x,
+        c.n.y + (u + su * step) * c.a.y + (v + sv * step) * c.b.y,
+        c.n.z + (u + su * step) * c.a.z + (v + sv * step) * c.b.z,
       )..normalize();
       final g = VoxelGrid.faceUv(n);
-      final other = _levelOf(g.face, ((g.u + 1) / 2 * _aquifers).floor(),
+      other = _levelOf(g.face, ((g.u + 1) / 2 * _aquifers).floor(),
           ((g.v + 1) / 2 * _aquifers).floor());
-      if (other != level) {
-        dam = math.max(dam, math.max(other, level));
-        edge = math.max(edge, into);
-      }
     }
-
-    side(damWidth - du, -1, 0);
-    side(damWidth - (aquiferCell - du), 1, 0);
-    side(damWidth - dv, 0, -1);
-    side(damWidth - (aquiferCell - dv), 0, 1);
-    _qLevel = level;
-    _qDam = dam;
-    _qEdge = edge;
+    if (other != _qLevel) {
+      _qDam = math.max(_qDam, math.max(other, _qLevel));
+      _qEdge = math.max(_qEdge, into);
+    }
   }
 
   /// El nivel del agua en la dirección de (x, y, z) (un radio; −∞ sin
@@ -713,7 +724,8 @@ class CaveField {
 /// valores cada uno.
 class CaveLattice {
   CaveLattice(this.field, double minX, double minY, double minZ, double maxX,
-      double maxY, double maxZ)
+      double maxY, double maxZ,
+      {Float64List Function(int size)? room})
       : i0 = (minX / CaveField.step).round() - 1,
         j0 = (minY / CaveField.step).round() - 1,
         k0 = (minZ / CaveField.step).round() - 1,
@@ -725,7 +737,9 @@ class CaveLattice {
       values = Float64List(0);
       return;
     }
-    values = Float64List(ni * nj * nk * CaveField.raw);
+    // [room]: la memoria ya reservada por quien arma muchas seguidas.
+    final size = ni * nj * nk * CaveField.raw;
+    values = room == null ? Float64List(size) : room(size);
     for (var k = 0; k < nk; k++) {
       for (var j = 0; j < nj; j++) {
         for (var i = 0; i < ni; i++) {
@@ -744,6 +758,8 @@ class CaveLattice {
 
   int _at(int i, int j, int k) => ((k * nj + j) * ni + i) * CaveField.raw;
 
+  static int _in(int i, int most) => i < 0 ? 0 : (i > most ? most : i);
+
   /// El hueco en (x, y, z) (dentro de la caja) con el suelo a [ground].
   double air(double x, double y, double z, double ground) {
     final w = field.v3;
@@ -757,9 +773,9 @@ class CaveLattice {
     final i = CaveField.spline(x / CaveField.step, ws, 0);
     final j = CaveField.spline(y / CaveField.step, ws, 3);
     final k = CaveField.spline(z / CaveField.step, ws, 6);
-    final a = (i - 1 - i0).clamp(0, ni - 3),
-        b = (j - 1 - j0).clamp(0, nj - 3),
-        c0 = (k - 1 - k0).clamp(0, nk - 3);
+    final a = _in(i - 1 - i0, ni - 3),
+        b = _in(j - 1 - j0, nj - 3),
+        c0 = _in(k - 1 - k0, nk - 3);
     final t = _t..fillRange(0, CaveField.raw, 0);
     final v = values;
     for (var c = 0; c < 27; c++) {

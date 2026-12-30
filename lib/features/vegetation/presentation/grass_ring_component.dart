@@ -8,9 +8,13 @@ import 'package:flutter_scene/scene.dart';
 // ignore: implementation_imports
 import 'package:flutter_scene/src/render/bvh.dart' show aabbDepthLowerBound;
 // ignore: implementation_imports
+import 'package:flutter_scene/src/render/frame_transients.dart';
+// ignore: implementation_imports
 import 'package:flutter_scene/src/render/render_scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../../core/workers/frame_helper.dart';
+import '../data/grass_ahead.dart';
 import '../data/grass_ring_store.dart';
 
 // Al subir de versión el motor hay que volver a mirar este archivo: reemplaza
@@ -38,6 +42,9 @@ class GrassRingComponent extends InstancedMeshComponent {
 
   final GrassRingStore store;
   _GrassItem? _item;
+
+  /// Pide al ayudante lo que se verá desde [view] (`rendimiento.md` §10.18).
+  void lookAhead(vm.Frustum view) => _item?.lookAhead(view);
 
   @override
   void onMount() {
@@ -110,11 +117,7 @@ class _GrassItem extends RenderItem {
   int _nextCut = 0;
   Float64List _planes = Float64List(24);
 
-  @override
-  bool cullVisibleInstances(
-      vm.Frustum frustum, List<vm.Plane> additionalPlanes) {
-    final n = 24 + additionalPlanes.length * 4;
-    if (_planes.length != n) _planes = Float64List(n);
+  void _load(vm.Frustum frustum, List<vm.Plane> additionalPlanes) {
     var at = 0;
     void put(vm.Plane p) {
       _planes[at++] = p.normal.x;
@@ -130,6 +133,23 @@ class _GrassItem extends RenderItem {
     put(frustum.plane4);
     put(frustum.plane5);
     additionalPlanes.forEach(put);
+  }
+
+  GrassAhead? _ahead;
+
+  void lookAhead(vm.Frustum view) {
+    if (!FrameHelper.shared.ready || !visible) return;
+    if (_planes.length != 24) _planes = Float64List(24);
+    _load(view, const []);
+    (_ahead ??= GrassAhead(store)).post(_planes);
+  }
+
+  @override
+  bool cullVisibleInstances(
+      vm.Frustum frustum, List<vm.Plane> additionalPlanes) {
+    final n = 24 + additionalPlanes.length * 4;
+    if (_planes.length != n) _planes = Float64List(n);
+    _load(frustum, additionalPlanes);
     for (final c in _cuts) {
       if (c.fits(_planes, store.version)) {
         visibleInstanceIndices = c.slots;
@@ -142,8 +162,24 @@ class _GrassItem extends RenderItem {
     c
       ..version = store.version
       ..planes = Float64List.fromList(_planes);
-    store.visible(_planes, c.slots);
-    c.uploaded = -1;
+    final ahead = _ahead;
+    if (additionalPlanes.isEmpty && ahead != null && ahead.take(_planes)) {
+      c.slots
+        ..clear()
+        ..addAll(ahead.slots);
+      final front = ahead.front, back = ahead.back;
+      c
+        ..uploaded = ahead.count
+        ..uploadedFrame = CullViews.frame
+        ..recordFloats = GrassRingStore.recordFloats
+        ..ccwCount = ahead.count - ahead.flippedCount
+        ..cwCount = ahead.flippedCount
+        ..ccw = front.isEmpty ? null : instanceTransients.emplaceTyped(front)
+        ..cw = back.isEmpty ? null : instanceTransients.emplaceTyped(back);
+    } else {
+      store.visible(_planes, c.slots);
+      c.uploaded = -1;
+    }
     currentCut = c;
     visibleInstanceIndices = c.slots;
     return c.slots.isNotEmpty;

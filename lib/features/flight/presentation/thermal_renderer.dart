@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../../core/math/far_motion.dart';
+import '../../planet/domain/view_cone.dart';
 import '../domain/thermal_field.dart';
 
 /// Hace visibles las corrientes ascendentes: una columna de luz muy tenue y
@@ -83,8 +85,9 @@ class ThermalRenderer {
   static const _reach = 700.0;
 
   /// Mueve las motas hacia arriba en bucle (solo las cercanas a
-  /// [camera]).
-  void update(double dt, vm.Vector3 camera) {
+  /// [camera]). Con [view], solo si alguna columna queda frente a la cámara
+  /// y no más seguido de lo que se nota (`rendimiento.md` §10.19).
+  void update(double dt, vm.Vector3 camera, [ViewCone? view]) {
     _time += dt;
     _sinceCheck += dt;
     if (_sinceCheck > 0.5) {
@@ -92,6 +95,11 @@ class ThermalRenderer {
       _pickNear(camera);
     }
     if (_near.isEmpty) return;
+    if (!_fresh && !FarMotion.always && _time - _movedAt < _wait(camera, view)) {
+      return;
+    }
+    _fresh = false;
+    _movedAt = _time;
     _motes.updateInstanceTransforms((list) {
       for (var i = 0; i < _near.length; i++) {
         final s = _near[i];
@@ -123,6 +131,28 @@ class ThermalRenderer {
     _sinceCheck = double.infinity;
   }
 
+  /// Las motas de [_near] se acaban de armar: hay que ponerlas en su lugar.
+  bool _fresh = true;
+
+  /// Cuándo se movieron por última vez.
+  double _movedAt = double.negativeInfinity;
+
+  /// Cuánto pueden esperar las motas; infinito si no se ve ninguna.
+  double _wait(vm.Vector3 camera, ViewCone? view) {
+    var wait = double.infinity;
+    // De a 14 por columna.
+    for (var i = 0; i < _near.length; i += 14) {
+      final t = _near[i].thermal;
+      final middle = t.direction * (t.baseRadius + t.height / 2);
+      final reach = t.height / 2 + t.radius;
+      if (view != null && view.hides(middle, reach)) continue;
+      final near = math.max(0.0, middle.distanceTo(camera) - reach);
+      // La más rápida: 1,2 × 0,08 de la altura por segundo.
+      wait = math.min(wait, FarMotion.period(near, t.height * 0.096));
+    }
+    return wait;
+  }
+
   void _pickNear(vm.Vector3 camera) {
     final near = <_MoteSeed>[];
     for (var i = 0; i < _columns.length; i++) {
@@ -133,6 +163,7 @@ class ThermalRenderer {
       if (close) near.addAll(_seeds.getRange(i * 14, i * 14 + 14));
     }
     if (near.length != _near.length) {
+      _fresh = true;
       _motes.clearInstances();
       // Siempre al menos una (sin motas a la vista, una en el origen de
       // tamaño cero): con cero instancias el motor no precompila su

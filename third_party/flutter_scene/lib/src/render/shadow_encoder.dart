@@ -1,10 +1,11 @@
 import 'package:flutter_scene/src/render/depth_raster.dart';
 import 'package:flutter_scene/src/geometry/geometry.dart'
-    show Geometry, bindUnskinnedFrameInfo;
+    show Geometry, UnskinnedGeometry, bindUnskinnedFrameInfo;
 import 'package:flutter_scene/src/geometry/vertex_layout.dart'
     show VertexLayoutDescriptor;
 import 'package:flutter_scene/src/gpu/gpu.dart' as gpu;
 import 'package:flutter_scene/src/light.dart' show ShadowCasterFaces;
+import 'package:flutter_scene/src/material/material.dart' show Material;
 import 'package:flutter_scene/src/render/draw_recorder.dart';
 import 'package:flutter_scene/src/render/instance_batching.dart';
 import 'package:flutter_scene/src/fmat/fmat_ast.dart' show DepthSurfaceKind;
@@ -13,6 +14,7 @@ import 'package:flutter_scene/src/render/instance_packing.dart';
 import 'package:flutter_scene/src/render/mesh_draw_selection.dart';
 import 'package:vector_math/vector_math.dart';
 
+import 'package:flutter_scene/src/render/draw_census.dart';
 import 'package:flutter_scene/src/render/render_scene.dart';
 import 'package:flutter_scene/src/scene_encoder.dart'
     show cachedRenderPipeline, drawOrRejectPipeline, tryResolvePipeline;
@@ -234,6 +236,13 @@ class ShadowEncoder {
   }
 
   void _encode(RenderItem item, {List<InstanceDataBatch>? batches}) {
+    if (!DrawCensus.on) return _encodeDraw(item, batches: batches);
+    final since = DrawCensus.start();
+    _encodeDraw(item, batches: batches);
+    DrawCensus.end(since, 'sombra', item, merged: batches?.length ?? 1);
+  }
+
+  void _encodeDraw(RenderItem item, {List<InstanceDataBatch>? batches}) {
     if (batches != null) {
       _encodeBody(item, batches: batches);
       return;
@@ -333,6 +342,8 @@ class ShadowEncoder {
       _renderPass.clearBindings();
       _renderPass.bindPipeline(pipeline);
       _boundPipeline = pipeline;
+      _stageMaterial = null;
+      _surfaceMaterial = null;
       _frameInfoShader = null;
     }
     _renderPass.setPrimitiveType(geometry.primitiveType);
@@ -522,6 +533,11 @@ class ShadowEncoder {
   gpu.Shader? _drawVertex;
   gpu.Shader? _drawMaterialVertex;
   gpu.Shader? _drawSurfaceShader;
+
+  // Worldloom: whose parameters are bound on the current pipeline. They hold
+  // until it changes, so a run of one material binds them once, as the color
+  // pass already did.
+  Material? _stageMaterial, _surfaceMaterial;
   bool _drawMasked = false;
   gpu.Shader? _drawFragment;
 
@@ -537,8 +553,14 @@ class ShadowEncoder {
     final surfaceShader = _drawSurfaceShader;
     final masked = _drawMasked;
     final fragmentShader = _drawFragment!;
-    if (_drawDepthPath) {
-      geometry.bindPositionStream(_renderPass);
+    // Worldloom: see the depth prepass.
+    final plain = geometry is UnskinnedGeometry && geometry.morphTargets == null;
+    if (_drawDepthPath || plain) {
+      if (_drawDepthPath) {
+        geometry.bindPositionStream(_renderPass);
+      } else {
+        geometry.bindGeometryBuffers(_renderPass);
+      }
       if (!identical(_frameInfoShader, activeVertex)) {
         _frameInfoShader = activeVertex;
         bindUnskinnedFrameInfo(
@@ -562,14 +584,19 @@ class ShadowEncoder {
         depthBias: 0.0,
       );
     }
-    if (materialVertex != null) {
+    if (materialVertex != null &&
+        !identical(_stageMaterial, item.material)) {
+      _stageMaterial = item.material;
       item.material.bindVertexStage(
         _renderPass,
         materialVertex,
         _transientsBuffer,
       );
     }
-    if (surfaceShader != null) {
+    if (identical(_surfaceMaterial, item.material)) {
+      // Still bound.
+    } else if (surfaceShader != null) {
+      _surfaceMaterial = item.material;
       item.material.bindDepthSurface(
         _renderPass,
         fragmentShader,

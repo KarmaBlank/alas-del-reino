@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter_scene/noise.dart';
 
@@ -240,13 +241,14 @@ class Continents {
     ];
     startId = start;
     _pushes = [for (final p in plates) ContinentPush.of[p.character]!];
-    _weights = List<double>.filled(n, 0);
+    _weights = Float64List(n);
   }
 
   late final List<Continent> plates;
   late final int startId;
   late final List<ContinentPush> _pushes;
-  late final List<double> _weights;
+  late final Float64List _weights;
+  final _bent = Float64List(3);
   final FastNoiseLite _warp;
 
   /// Qué tan suave es el borde: más alto, más angosto (~1500 u).
@@ -256,8 +258,8 @@ class Continents {
   /// y los deja en [out]. ~0,4 µs.
   void at(double x, double y, double z, ContinentMix out) {
     // Bordes ondulados: se tuerce la dirección antes de buscar la placa.
-    final w = _warp.domainWarp3(x, y, z);
-    final wx = w.x, wy = w.y, wz = w.z;
+    _warp.domainWarp3Into(x, y, z, _bent);
+    final wx = _bent[0], wy = _bent[1], wz = _bent[2];
     var maxDot = -2.0;
     for (var i = 0; i < plates.length; i++) {
       final p = plates[i];

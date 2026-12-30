@@ -14,6 +14,7 @@ part 'formats.dart';
 part 'present.dart';
 part 'shader_library.dart';
 part 'shader_library_inline.dart';
+part 'shared_binds.dart';
 part 'shim_stubs.dart';
 part 'surface.dart';
 part 'texture_arrays.dart';

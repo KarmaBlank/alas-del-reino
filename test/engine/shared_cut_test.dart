@@ -26,7 +26,14 @@ class _Geo implements Geometry {
 /// Worldloom (`rendimiento.md` §10.17): la pasada de profundidad y la de
 /// color comparten el recorte; ninguna otra vista lo ensucia.
 void main() {
-  tearDown(() => CullViews.share = true);
+  // Aquí se mira el recorte uno por uno; dibujar la capa entera es de
+  // `device_layer_test.dart`.
+  final budget = RenderItem.deviceBudget;
+  setUp(() => RenderItem.deviceBudget = 0);
+  tearDown(() {
+    CullViews.share = true;
+    RenderItem.deviceBudget = budget;
+  });
 
   Frustum look(math.Random r) {
     final eye = Vector3(r.nextDouble() * 40, 5, r.nextDouble() * 40);

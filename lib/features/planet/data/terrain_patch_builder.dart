@@ -95,9 +95,10 @@ MeshArrays buildTerrainPatch(TerrainSampler sampler, PatchKey key, int res,
   final colors = Float32List((vertexCount + 4 * res) * 4);
   final uvs = canopy == null ? null : Float32List((vertexCount + 4 * res) * 2);
 
+  final d = Vector3.zero(), at = Vector3.zero();
   for (var j = -1; j <= res + 1; j++) {
     for (var i = -1; i <= res + 1; i++) {
-      final d = key.direction(key.u0 + i * step, key.v0 + j * step);
+      key.directionInto(key.u0 + i * step, key.v0 + j * step, d);
       final inside = i >= 0 && j >= 0 && i <= res && j <= res;
       final double e;
       if (inside) {
@@ -123,7 +124,8 @@ MeshArrays buildTerrainPatch(TerrainSampler sampler, PatchKey key, int res,
           ..[c + 3] = 1;
         if (uvs != null) {
           final h = radius + e * maxElevation;
-          final cv = canopy!(Vector3(d.x * h, d.y * h, d.z * h), s, e * maxElevation);
+          final cv = canopy!(
+              at..setValues(d.x * h, d.y * h, d.z * h), s, e * maxElevation);
           final t = (j * (res + 1) + i) * 2;
           uvs
             ..[t] = cv.cover
@@ -374,19 +376,32 @@ List<int> _ring(int res) => [
 /// Sin [sunk] son iguales para todos los parches de esa resolución: el
 /// terreno comparte un solo buffer (`rendimiento.md` §7.4).
 Uint32List terrainPatchIndices(int res, {bool Function(int i, int j)? sunk}) {
+  if (sunk == null) return _wholeIndices[res] ??= _patchIndices(res, null);
+  return _patchIndices(res, sunk);
+}
+
+/// Los de los parches enteros, uno por resolución: se leen, no se tocan.
+final Map<int, Uint32List> _wholeIndices = {};
+
+Uint32List _patchIndices(int res, bool Function(int i, int j)? sunk) {
   bool s(int i, int j) => sunk != null && sunk(i, j);
-  final indices = <int>[];
+  final indices = Uint32List(res * res * 6 + res * 4 * 12);
+  var n = 0;
+  void tri(int a, int b, int c) {
+    indices[n++] = a;
+    indices[n++] = b;
+    indices[n++] = c;
+  }
+
   for (var j = 0; j < res; j++) {
     for (var i = 0; i < res; i++) {
       final v00 = j * (res + 1) + i;
       final v10 = v00 + 1;
       final v01 = v00 + res + 1;
       final v11 = v01 + 1;
-      if (!s(i, j) && !s(i + 1, j) && !s(i, j + 1)) {
-        indices.addAll([v00, v10, v01]);
-      }
+      if (!s(i, j) && !s(i + 1, j) && !s(i, j + 1)) tri(v00, v10, v01);
       if (!s(i + 1, j) && !s(i + 1, j + 1) && !s(i, j + 1)) {
-        indices.addAll([v10, v11, v01]);
+        tri(v10, v11, v01);
       }
     }
   }
@@ -396,9 +411,12 @@ Uint32List terrainPatchIndices(int res, {bool Function(int i, int j)? sunk}) {
     final a = ring[k], b = ring[(k + 1) % ring.length];
     final sa = vertexCount + k, sb = vertexCount + (k + 1) % ring.length;
     // Las dos caras de la pared, para que se vea desde cualquier lado.
-    indices.addAll([a, b, sa, b, sb, sa, a, sa, b, b, sa, sb]);
+    tri(a, b, sa);
+    tri(b, sb, sa);
+    tri(a, sa, b);
+    tri(b, sa, sb);
   }
-  return Uint32List.fromList(indices);
+  return n == indices.length ? indices : indices.sublist(0, n);
 }
 
 /// Si el vértice (u, v) y sus 8 vecinos a [step] caen en [chunks]: así

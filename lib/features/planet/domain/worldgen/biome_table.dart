@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import '../biome.dart';
 
@@ -124,8 +125,10 @@ abstract final class BiomeTable {
   /// Qué tan suave es el paso de un bioma a otro (más grande, más mezcla).
   static const _softness = 0.13;
 
+  static final _d2 = Float64List(land.length);
+
   static BiomeBlend pick(double temperature, double humidity, double altitude) {
-    final d2 = List<double>.filled(land.length, 0);
+    final d2 = _d2;
     var nearest = 0;
     for (var i = 0; i < land.length; i++) {
       final p = land[i];

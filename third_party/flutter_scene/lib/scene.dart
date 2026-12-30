@@ -250,6 +250,7 @@ export 'src/splats/splat_codec.dart' show SplatFormat;
 export 'src/splats/splat_data.dart' show SplatColorSpace, SplatData;
 export 'src/instanced_mesh.dart' show InstancedMesh, InstanceRange;
 export 'src/render/depth_prepass.dart' show SceneDepthReuse;
+export 'src/render/draw_census.dart' show DrawCensus;
 export 'src/render/occlusion.dart' show Occlusion;
 export 'src/light.dart'
     show

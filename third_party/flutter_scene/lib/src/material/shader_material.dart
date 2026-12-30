@@ -414,7 +414,7 @@ class ShaderMaterial extends Material {
     ByteData bytes,
     ShaderStage stage,
   ) {
-    final size = slot.sizeInBytes;
+    final size = slot.cachedSizeInBytes;
     if (size == null) {
       throw StateError(
         'ShaderMaterial: the ${stage.name} shader declares no uniform block '

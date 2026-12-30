@@ -12,7 +12,7 @@ import 'dart:io' show File, FileMode, Platform, exit;
 // ignore: implementation_imports
 import 'package:flutter_scene/src/render/shadow_receiver_culling.dart'
     show debugDisableShadowReceiverCulling;
-import 'package:flutter_scene/scene.dart' show Node, Scene;
+import 'package:flutter_scene/scene.dart' show DrawCensus, Node, Scene;
 import 'package:flutter/widgets.dart';
 
 import 'app/app.dart';
@@ -26,6 +26,7 @@ import 'core/session/paused_features.dart';
 import 'core/session/test_mode.dart';
 import 'core/perf/mem_log.dart';
 import 'core/perf/slow_zone.dart';
+import 'core/workers/frame_helper.dart';
 import 'core/workers/worker_pool.dart';
 import 'core/session/test_sandbox.dart';
 import 'features/guide/presentation/guide_photo.dart';
@@ -971,6 +972,12 @@ Future<void> _main(List<String> args) async {
   // (`rendimiento.md` §10.15).
   Scene.alternateFarWork = Platform.environment['ALAS_ALTERNAR'] != '0';
   // `ALAS_COMPARTIR=0`: cada pasada recorta y sube lo suyo (§10.17).
+  // `ALAS_PLACA=0`: nada se dibuja entero desde la placa (§10.20).
+  if (int.tryParse(Platform.environment['ALAS_PLACA'] ?? '') case final n?) {
+    Scene.deviceBudget = n;
+  }
+  // `ALAS_DIBUJOS=1`: cuánto cuesta dibujar cada rama (§10.20).
+  DrawCensus.on = Platform.environment['ALAS_DIBUJOS'] == '1';
   Scene.shareCuts = Platform.environment['ALAS_COMPARTIR'] != '0';
   // `ALAS_RECORRIDO=1`: el motor recorre todos los nodos, como el original,
   // para comparar (`rendimiento.md` §10, etapa 2).
@@ -1017,6 +1024,7 @@ Future<void> _main(List<String> args) async {
   // congela la UI (`rendimiento.md` §9.6.2).
   unawaited(WorkerPool.shared.start());
   unawaited(WorkerPool.heavy.start());
+  unawaited(FrameHelper.shared.start());
   DisplayController.live = DisplayController(
     load: CameraSettingsStore.loadDisplay,
     save: CameraSettingsStore.saveDisplay,

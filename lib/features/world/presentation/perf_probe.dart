@@ -8,6 +8,7 @@ import 'package:flutter_scene/scene.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../../core/perf/young_heap.dart';
 import '../../../core/display/draw_distance.dart';
 import '../../../core/perf/mem_log.dart';
 import '../../../core/perf/stall_watch.dart';
@@ -82,6 +83,16 @@ abstract final class PerfProbe {
     if (_t < _warm || _t % phaseSec < 5) return;
     final t = l['tick'], r = l['render'];
     if (t == null || r == null) return;
+    if (WorldGame.lapPasses) {
+      _rows.add({
+        ...l,
+        'hueco': _gapWatch.elapsedMicroseconds / 1000,
+        '#limpieza': YoungHeap.swept() ? 1 : 0,
+      });
+      _gapWatch
+        ..reset()
+        ..start();
+    }
     final night = hour < 6 || hour > 19;
     final v = _phaseMs[
             '${night ? 'noche' : 'día'} ${_phases[_phase % _phases.length]}'] ??=
@@ -99,9 +110,26 @@ abstract final class PerfProbe {
     v[3].add(dt * 1000);
   }
 
+  /// `ALAS_CUADROS=1`: todas las partes de cada cuadro, a `cuadros.csv`, para
+  /// ver qué tienen en común los lentos (`rendimiento.md` §10.21).
+  static final List<Map<String, double>> _rows = [];
+  static final Stopwatch _gapWatch = Stopwatch();
+
+  static void _writeRows() {
+    if (_rows.isEmpty) return;
+    final keys = {for (final r in _rows) ...r.keys}.toList()..sort();
+    final out = StringBuffer(keys.join(';'))..writeln();
+    for (final r in _rows) {
+      out.writeln([for (final k in keys) (r[k] ?? 0).toStringAsFixed(3)]
+          .join(';'));
+    }
+    File('$dir${_sep}cuadros.csv').writeAsStringSync('$out');
+  }
+
   static double _branchClock = 0;
 
   static void _writePhases() {
+    _writeRows();
     if (BranchCost.instance?.toJson() case final cost?) {
       File('$dir${_sep}ramas.json').writeAsStringSync('$cost');
     }
@@ -341,6 +369,7 @@ abstract final class PerfProbe {
   static Future<void> pageReady(WorldGame game) async {
     if (dir == null) return;
     Directory(dir!).createSync(recursive: true);
+    WorldGame.lapPasses = Platform.environment['ALAS_CUADROS'] == '1';
     _line('Prueba de rendimiento (rendimiento.md §9.3), ${DateTime.now()}');
     _line('$minutes min; fases de ${phaseSec.toStringAsFixed(0)} s: '
         '${_phases.join(', ')}; cada vuelta, +3 h de reloj');
@@ -513,6 +542,11 @@ abstract final class PerfProbe {
             '${c.map((e) => '${e.key}:${e.value['mallas'] ?? 0}/${e.value['vista'] ?? 0}/${e.value['sombra'] ?? 0}').join(' ')}\n',
             mode: FileMode.append);
       } catch (_) {}
+      if (DrawCensus.on) {
+        try {
+          File('$dir${_sep}dibujos.csv').writeAsStringSync(DrawCensus.take());
+        } catch (_) {}
+      }
       try {
         File('$dir${_sep}censo_lejos.txt').writeAsStringSync(
             't=${(watch.elapsedMilliseconds / 60000).toStringAsFixed(1)}min '

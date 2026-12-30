@@ -9,6 +9,7 @@ import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../../core/perf/mem_log.dart';
 import '../../../core/perf/sub_laps.dart';
+import '../../../core/workers/frame_helper.dart';
 import '../../cooking/domain/cooking.dart';
 import '../../coop/domain/world_clock_sync.dart';
 import '../../../core/session/test_mode.dart';
@@ -280,6 +281,7 @@ class WorldGame {
   /// Hierba v2 (`grass_v2.md`), en prueba al lado de la de siempre: la
   /// tecla G alterna entre las dos para compararlas.
   GrassTilesRenderer? _grassTiles;
+  int _helperWaited = 0, _helperTaken = 0;
 
   /// La hierba v2 (null hasta cargar): el picado esconde sus teselas
   /// sobre los trozos de voxels (`picar.md` §5).
@@ -1148,6 +1150,7 @@ class WorldGame {
       ..add(_ocean!.root)
       ..add(thermals.root)
       ..add(_grassTiles!.root)
+      ..onFrameView = ((view) => _grassTiles?.lookAhead(view))
       ..add(_scenery!.root);
     _clouds!.addTo(scene);
     _weather!.addTo(scene);
@@ -2007,9 +2010,18 @@ class WorldGame {
   /// mano de las casas de aldea).
   FlightInput lastInput = const FlightInput();
 
+  /// Solo pruebas (`ALAS_CUADRO_HZ=120`): cada cuadro avanza 1/120 s, para
+  /// medir cuánto cuesta uno a 120 FPS con una pantalla de 60 Hz (el juego
+  /// se ve a la mitad de su velocidad; `rendimiento.md` §10.19).
+  static final double? _measureHz =
+      double.tryParse(Platform.environment['ALAS_CUADRO_HZ'] ?? '');
+
   void tick(double dt, FlightInput input) {
-    lastInput = input;
+    // El contador, con lo que tardó de verdad: midiendo a 120 decía «120 FPS,
+    // peor 8 ms» en pleno parón.
     _countFrame(dt);
+    if (_measureHz case final hz? when hz > 0) dt = 1 / hz;
+    lastInput = input;
     final hitch = hitchLog;
     if (hitch != null) {
       // Las partes finas del picado y las cuevas (`SubLaps`) también.
@@ -2075,6 +2087,14 @@ class WorldGame {
       if (scene.renderStats.latest case final r?) {
         _frameLaps['render'] = r.cpuMicros / 1000;
         _frameLaps['#draws'] = r.counters.draws.toDouble();
+        // Lo que el hilo que dibuja esperó al ayudante (µs) y cuántas
+        // cuentas recogió hechas (`rendimiento.md` §10.18).
+        _frameLaps['#ayudante espera'] =
+            (FrameLane.waitedUs - _helperWaited).toDouble();
+        _frameLaps['#ayudante hechas'] =
+            (FrameLane.taken - _helperTaken).toDouble();
+        _helperWaited = FrameLane.waitedUs;
+        _helperTaken = FrameLane.taken;
         // Nodos en que entró el recorrido previo (§10, etapa 2).
         // ignore: invalid_use_of_internal_member
         final visits = Node.debugPrePassVisits;
@@ -2141,12 +2161,29 @@ class WorldGame {
       lastLaps['render'] = r.cpuMicros / 1000;
       lastLaps['#builds'] = r.counters.pipelineBuilds.toDouble();
       lastLaps['#draws'] = r.counters.draws.toDouble();
+      if (lapPasses) {
+        for (final v in r.views) {
+          for (final pass in v.passes) {
+            final k = 'pase ${pass.name}';
+            lastLaps[k] = (lastLaps[k] ?? 0) + pass.cpuMicros / 1000;
+          }
+        }
+        lastLaps['#ayudante espera'] =
+            (FrameLane.waitedUs - _helperWaited).toDouble();
+        lastLaps['#ayudante hechas'] =
+            (FrameLane.taken - _helperTaken).toDouble();
+        _helperWaited = FrameLane.waitedUs;
+        _helperTaken = FrameLane.taken;
+      }
     }
     _frameLaps.clear();
   }
 
   /// Las partes del último cuadro (ms; ver [lastLaps] arriba).
   final Map<String, double> lastLaps = {};
+
+  /// Solo pruebas: [lastLaps] trae también el dibujo por pasada.
+  static bool lapPasses = false;
 
   /// `--prueba-rendimiento` (`rendimiento.md` §9.3): cada cuadro de más
   /// de 250 ms, una línea con lo que lo llenó (el tick anterior por
@@ -2724,7 +2761,7 @@ class WorldGame {
       _underSurface = _world.surfaceRadius(dir);
     }
     _lap('agua');
-    _thermals?.update(step, _cameraPosition);
+    _thermals?.update(step, _cameraPosition, viewCone);
     // Estilo Ghibli / BotW: sombras rellenas de azul del cielo y borde de
     // luz en los contornos (de noche, la luna y casi nada de relleno).
     _lap('vuelo');

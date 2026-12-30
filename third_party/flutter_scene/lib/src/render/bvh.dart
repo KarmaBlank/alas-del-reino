@@ -43,9 +43,10 @@ class Bvh {
         maxZ = -double.infinity;
     for (var i = 0; i < n; i++) {
       final b = items[i].worldBounds!;
-      final cx = (b.min.x + b.max.x) * 0.5;
-      final cy = (b.min.y + b.max.y) * 0.5;
-      final cz = (b.min.z + b.max.z) * 0.5;
+      final lo = b.min.storage, hi = b.max.storage;
+      final cx = (lo[0] + hi[0]) * 0.5;
+      final cy = (lo[1] + hi[1]) * 0.5;
+      final cz = (lo[2] + hi[2]) * 0.5;
       centroids[i * 3] = cx;
       centroids[i * 3 + 1] = cy;
       centroids[i * 3 + 2] = cz;
@@ -114,13 +115,14 @@ class Bvh {
         final node = nodeCount++;
         item.bvhNode = node;
         final b = item.worldBounds!;
+        final lo3 = b.min.storage, hi3 = b.max.storage;
         final o = node * 6;
-        bounds[o] = b.min.x;
-        bounds[o + 1] = b.min.y;
-        bounds[o + 2] = b.min.z;
-        bounds[o + 3] = b.max.x;
-        bounds[o + 4] = b.max.y;
-        bounds[o + 5] = b.max.z;
+        bounds[o] = lo3[0];
+        bounds[o + 1] = lo3[1];
+        bounds[o + 2] = lo3[2];
+        bounds[o + 3] = hi3[0];
+        bounds[o + 4] = hi3[1];
+        bounds[o + 5] = hi3[2];
         children[node * 2] = ~leaf;
         return node;
       }

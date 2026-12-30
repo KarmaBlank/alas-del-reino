@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../../planet/domain/biome.dart';
 import '../../planet/domain/planet_config.dart';
 import '../../planet/domain/terrain_sampler.dart';
@@ -72,14 +74,20 @@ class DigBase {
   /// del vértice más cercano) y agua.
   ({double radius, LinearColor color, Biome biome, bool wet}) at(
       int face, double u, double v) {
-    final (a, s) = lattice.locate(u);
-    final (b, t) = lattice.locate(v);
+    // La celda y la fracción de [DigLattice.locate] y los pesos de
+    // [DigLattice.weights], sin sus registros: corre por vértice y por
+    // columna (`rendimiento.md` §10.21).
+    final x = (u + 1) / lattice.uvStep, y = (v + 1) / lattice.uvStep;
+    final a = _cell(x), b = _cell(y);
+    final s = x - a, t = y - b;
     final v00 = vertex(face, a, b), v10 = vertex(face, a + 1, b);
     final v01 = vertex(face, a, b + 1), v11 = vertex(face, a + 1, b + 1);
-    final (w00, w10, w01, w11) = DigLattice.weights(s, t);
+    final low = s + t <= 1;
+    final w00 = low ? 1 - s - t : 0.0, w10 = low ? s : 1 - t;
+    final w01 = low ? t : 1 - s, w11 = low ? 0.0 : s + t - 1;
     final r = DigLattice.interp(
         v00.radius, v10.radius, v01.radius, v11.radius, s, t);
-    LinearColor mix() => LinearColor(
+    final color = LinearColor(
           v00.color.r * w00 + v10.color.r * w10 + v01.color.r * w01 + v11.color.r * w11,
           v00.color.g * w00 + v10.color.g * w10 + v01.color.g * w01 + v11.color.g * w11,
           v00.color.b * w00 + v10.color.b * w10 + v01.color.b * w01 + v11.color.b * w11,
@@ -89,16 +97,20 @@ class DigBase {
         : (t < 0.5 ? v10 : v11);
     return (
       radius: r,
-      color: mix(),
+      color: color,
       biome: near.biome,
       wet: v00.wet || v10.wet || v01.wet || v11.wet,
     );
   }
 
+  int _cell(double x) =>
+      math.min(lattice.steps - 1, math.max(0, x.floor()));
+
   /// Solo el radio del suelo natural en (u, v).
   double radiusAt(int face, double u, double v) {
-    final (a, s) = lattice.locate(u);
-    final (b, t) = lattice.locate(v);
+    final x = (u + 1) / lattice.uvStep, y = (v + 1) / lattice.uvStep;
+    final a = _cell(x), b = _cell(y);
+    final s = x - a, t = y - b;
     return DigLattice.interp(
         vertex(face, a, b).radius,
         vertex(face, a + 1, b).radius,

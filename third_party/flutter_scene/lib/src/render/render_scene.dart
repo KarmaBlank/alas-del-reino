@@ -212,6 +212,9 @@ class RenderItem implements DrawOwner {
   /// The previous frame's world-space transform, for motion vector rendering.
   final Matrix4 previousWorldTransform = Matrix4.identity();
 
+  /// Worldloom: which branch it hangs from, while `DrawCensus` is on.
+  String? tag;
+
   /// Whether this item moved, deformed, or changed instances this frame.
   bool isMoving = false;
 
@@ -276,6 +279,46 @@ class RenderItem implements DrawOwner {
   // Worldloom: the last two cuts of this frame. The depth prepass and the
   // color pass look from the same camera and asked for the same one twice.
   int _dataVersion = 0;
+
+  /// Worldloom: up to how many vertices a layer that rests may cost to be
+  /// drawn whole from the copy the card keeps, instead of picking, packing and
+  /// uploading its visible instances every frame. What falls outside the view
+  /// the card clips, so the image is the same. 0 turns it off.
+  static int deviceBudget = 60000;
+
+  // Frames without changes before the card's copy pays for itself.
+  static const _restFrames = 8;
+  int _dataFrame = 0;
+  bool _mixedWinding = false;
+  bool _whole = false;
+  int _lastSeen = 0;
+
+  // Whether the layer is drawn whole. Not when blended: those are sorted one
+  // by one. An [InstanceRange] does not matter: its material folds what is out
+  // of range to a point in the vertex stage.
+  bool _restsOnDevice(List<Matrix4> instances) =>
+      deviceBudget > 0 &&
+      CullViews.frame - _dataFrame > _restFrames &&
+      !_mixedWinding &&
+      instanceWorldData != null &&
+      _instanceWorldBounds?.length == instances.length * 6 &&
+      instances.length * geometry.deviceVertexCount <= deviceBudget &&
+      material.isOpaque();
+
+  // Whether [planes] hold any instance; the one found last goes first.
+  bool _seesAny(Float64List planes, int count) {
+    final boxes = _instanceWorldBounds!;
+    if (_lastSeen < count &&
+        !_outsideAny(boxes, _lastSeen * 6, planes, planes.length)) {
+      return true;
+    }
+    for (var i = 0; i < count; i++) {
+      if (_outsideAny(boxes, i * 6, planes, planes.length)) continue;
+      _lastSeen = i;
+      return true;
+    }
+    return false;
+  }
   int _nextCut = 0;
   InstanceCut? _cutA, _cutB;
 
@@ -309,12 +352,14 @@ class RenderItem implements DrawOwner {
       ..view = view
       ..version = _dataVersion
       ..uploaded = -1;
-    return _visibleInstanceScratch = c.indices..clear();
+    return _visibleInstanceScratch = c.indices;
   }
 
-  // Closes the cut and publishes it.
-  bool _endCut(int total) {
+  // Closes the cut, [count] long, and publishes it. The list is written over
+  // and trimmed here: clearing it first gave its storage back every time.
+  bool _endCut(int count, int total) {
     final c = currentCut!;
+    if (c.indices.length > count) c.indices.length = count;
     c.all = c.indices.length == total;
     visibleInstanceIndices = c.all ? null : c.indices;
     return c.indices.isNotEmpty;
@@ -342,6 +387,7 @@ class RenderItem implements DrawOwner {
     _depthFitInstanceBounds = null;
     _hiddenVersion = -1;
     _dataVersion++;
+    _dataFrame = CullViews.frame;
     final instances = instanceTransforms;
     final bounds = geometry.localBounds;
     final colors = instanceColors;
@@ -374,6 +420,7 @@ class RenderItem implements DrawOwner {
     // Worldloom: most layers hang from a node that never moved, and the boxes
     // and records are written in plain numbers.
     final placed = !worldTransform.isIdentity();
+    var mixed = false;
     var cx = 0.0, cy = 0.0, cz = 0.0, hx = 0.0, hy = 0.0, hz = 0.0;
     if (packedBounds != null) {
       final lo = bounds!.min, hi = bounds.max;
@@ -428,7 +475,9 @@ class RenderItem implements DrawOwner {
       final instanceFlipped =
           retainedWinding?[i] ?? (instances[i].determinant() < 0);
       packedWinding[i] = windingFlipped != instanceFlipped ? 1 : 0;
+      mixed = mixed || packedWinding[i] != packedWinding[0];
     }
+    _mixedWinding = mixed;
     _instanceWorldBounds = packedBounds;
     if (packedData != null) invalidateRetainedInstanceData(packedData);
     instanceWorldData = packedData;
@@ -441,12 +490,20 @@ class RenderItem implements DrawOwner {
     final instances = instanceTransforms;
     final bounds = geometry.localBounds;
     final range = InstanceRange.enabled ? instanceRange : null;
+    _whole = false;
     if ((!cullInstances && range == null) ||
         instances == null ||
         bounds == null) {
       visibleInstanceIndices = null;
       currentCut = null;
       return true;
+    }
+    if (cullInstances && _restsOnDevice(instances)) {
+      _whole = true;
+      visibleInstanceIndices = null;
+      currentCut = null;
+      final view = CullViews.of(frustum, additionalPlanes);
+      return _seesAny(view.planes, instances.length);
     }
     if (range != null) {
       return _cullWithRange(range, instances, frustum, additionalPlanes);
@@ -484,12 +541,20 @@ class RenderItem implements DrawOwner {
     final planes = view.planes;
     final planeFloats = planes.length;
     final visible = _startCut(view.id);
+    var kept = 0;
+    final room = visible.length;
     for (var i = 0; i < instances.length; i++) {
-      if (!_outsideAny(instanceWorldBounds, i * 6, planes, planeFloats)) {
+      if (_outsideAny(instanceWorldBounds, i * 6, planes, planeFloats)) {
+        continue;
+      }
+      if (kept < room) {
+        visible[kept] = i;
+      } else {
         visible.add(i);
       }
+      kept++;
     }
-    return _endCut(instances.length);
+    return _endCut(kept, instances.length);
   }
 
   // Worldloom: [cullVisibleInstances] for a mesh with an [InstanceRange]:
@@ -514,6 +579,8 @@ class RenderItem implements DrawOwner {
     final planes = view.planes;
     final planeFloats = planes.length;
     final visible = _startCut(view.id);
+    var kept = 0;
+    final room = visible.length;
     for (var i = 0; i < instances.length; i++) {
       if (data != null) {
         final o = i * stride;
@@ -525,9 +592,14 @@ class RenderItem implements DrawOwner {
       if (boxes != null && _outsideAny(boxes, i * 6, planes, planeFloats)) {
         continue;
       }
-      visible.add(i);
+      if (kept < room) {
+        visible[kept] = i;
+      } else {
+        visible.add(i);
+      }
+      kept++;
     }
-    return _endCut(instances.length);
+    return _endCut(kept, instances.length);
   }
 
   // Worldloom: what [Occlusion] last answered, and for which version. One
@@ -544,12 +616,14 @@ class RenderItem implements DrawOwner {
   bool dropHidden(Occlusion occlusion) {
     final box = worldBounds;
     if (box == null || !frustumCulled) return true;
-    final lo = box.min, hi = box.max;
+    final lo = box.min.storage, hi = box.max.storage;
+    final loX = lo[0], loY = lo[1], loZ = lo[2];
+    final hiX = hi[0], hiY = hi[1], hiZ = hi[2];
     final boxes = cullInstances ? _instanceWorldBounds : null;
     final perInstance = boxes != null && instanceTransforms!.length > 1;
     final moved =
-        lo.x != _hiddenAtX || lo.y != _hiddenAtY || lo.z != _hiddenAtZ ||
-        hi.x != _hiddenToX || hi.y != _hiddenToY || hi.z != _hiddenToZ;
+        loX != _hiddenAtX || loY != _hiddenAtY || loZ != _hiddenAtZ ||
+        hiX != _hiddenToX || hiY != _hiddenToY || hiZ != _hiddenToZ;
     final count = perInstance ? boxes.length ~/ 6 : 1;
     if ((_hiddenVersion != occlusion.version || moved) &&
         // Out of budget: the last answer if it still holds, else draw.
@@ -558,12 +632,12 @@ class RenderItem implements DrawOwner {
             !occlusion.stillHolds(_hiddenVersion))) {
       if (!occlusion.granted) return true;
       _hiddenVersion = occlusion.version;
-      _hiddenAtX = lo.x;
-      _hiddenAtY = lo.y;
-      _hiddenAtZ = lo.z;
-      _hiddenToX = hi.x;
-      _hiddenToY = hi.y;
-      _hiddenToZ = hi.z;
+      _hiddenAtX = loX;
+      _hiddenAtY = loY;
+      _hiddenAtZ = loZ;
+      _hiddenToX = hiX;
+      _hiddenToY = hiY;
+      _hiddenToZ = hiZ;
       if (perInstance) {
         final bits = _hiddenInstances?.length == count
             ? _hiddenInstances!
@@ -578,21 +652,29 @@ class RenderItem implements DrawOwner {
         _hidden = all;
       } else {
         _hiddenInstances = null;
-        _hidden = occlusion.hides(lo.x, lo.y, lo.z, hi.x, hi.y, hi.z);
+        _hidden = occlusion.hides(loX, loY, loZ, hiX, hiY, hiZ);
       }
     }
     if (_hidden) return false;
     final bits = _hiddenInstances;
-    if (bits == null) return true;
+    if (bits == null || _whole) return true;
     final from = visibleInstanceIndices;
     // Without a cut of its own, never over one another pass may reuse.
     if (currentCut == null) _visibleInstanceScratch = _loose;
     final kept = _visibleInstanceScratch;
     if (from == null) {
-      kept.clear();
+      var n = 0;
+      final room = kept.length;
       for (var i = 0; i < bits.length; i++) {
-        if (bits[i] == 0) kept.add(i);
+        if (bits[i] != 0) continue;
+        if (n < room) {
+          kept[n] = i;
+        } else {
+          kept.add(i);
+        }
+        n++;
       }
+      if (kept.length > n) kept.length = n;
       if (kept.length != bits.length) visibleInstanceIndices = kept;
     } else {
       // The list the cull just filled, narrowed in place.
@@ -779,17 +861,30 @@ class RenderItem implements DrawOwner {
 
   // Whether the box at [o] is wholly behind one of the planes.
   static bool _outsideAny(Float32List b, int o, Float64List planes, int n) {
+    // Worldloom: neighbors usually fall outside the same plane, so the one
+    // that dropped the last box goes first.
+    final first = _dropped;
+    if (first < n && _outside(b, o, planes, first)) return true;
     for (var k = 0; k < n; k += 4) {
-      final x = planes[k], y = planes[k + 1], z = planes[k + 2];
-      if (x * b[x < 0 ? o : o + 3] +
-              y * b[y < 0 ? o + 1 : o + 4] +
-              z * b[z < 0 ? o + 2 : o + 5] +
-              planes[k + 3] <
-          0) {
+      if (k == first) continue;
+      if (_outside(b, o, planes, k)) {
+        _dropped = k;
         return true;
       }
     }
     return false;
+  }
+
+  static int _dropped = 0;
+
+  @pragma('vm:prefer-inline')
+  static bool _outside(Float32List b, int o, Float64List planes, int k) {
+    final x = planes[k], y = planes[k + 1], z = planes[k + 2];
+    return x * b[x < 0 ? o : o + 3] +
+            y * b[y < 0 ? o + 1 : o + 4] +
+            z * b[z < 0 ? o + 2 : o + 5] +
+            planes[k + 3] <
+        0;
   }
 
   static bool _insidePlane(Aabb3 bounds, Plane plane) {

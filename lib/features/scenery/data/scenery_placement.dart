@@ -519,10 +519,22 @@ const _rocks = <Biome, double>{
   return (cover: math.min(1.0, chance * reach), pine: pine);
 }
 
+/// De trabajo, uno por isolate (`rendimiento.md` §10.21).
+final Vector3 _noisePoint = Vector3.zero();
+
 /// Bosque cerrado, abierto y claros (`scenery_v2.md` §2): un ruido de
 /// ~300 u. En los prados, arboledas (manchas de árboles).
 double _forestDensity(Vector3 p, Biome biome) {
-  final n = _valueNoise(p / 300) * 0.7 + _valueNoise(p / 90 + Vector3.all(7)) * 0.3;
+  final q = _noisePoint;
+  q
+    ..setFrom(p)
+    ..scale(1.0 / 300);
+  final wide = _valueNoise(q);
+  q
+    ..setFrom(p)
+    ..scale(1.0 / 90);
+  q.setValues(q.x + 7, q.y + 7, q.z + 7);
+  final n = wide * 0.7 + _valueNoise(q) * 0.3;
   switch (biome) {
     case Biome.forest:
     case Biome.coldForest:

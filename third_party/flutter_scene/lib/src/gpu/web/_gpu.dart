@@ -17,6 +17,7 @@ import 'webgl/_webgl.dart' show createWebGlBackend;
 part 'backend.dart';
 part 'formats.dart';
 part 'host_buffer.dart';
+part 'shared_binds.dart';
 part 'surface_frame.dart';
 part 'types.dart';
 part 'vertex_layout.dart';

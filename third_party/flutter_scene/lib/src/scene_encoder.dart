@@ -32,6 +32,7 @@ import 'package:flutter_scene/src/render/render_scene.dart';
 import 'package:flutter_scene/src/render/render_profile.dart';
 import 'package:flutter_scene/src/render/render_stats.dart';
 import 'package:flutter_scene/src/render/viewport_camera.dart';
+import 'package:flutter_scene/src/render/draw_census.dart';
 import 'package:flutter_scene/src/render/frame_transients.dart';
 import 'package:flutter_scene/src/render/instance_batching.dart';
 import 'package:flutter_scene/src/shaders.dart';
@@ -2249,8 +2250,8 @@ base class SceneEncoder {
       if (byPipeline != 0) return byPipeline;
       final byMaterial = a.materialKey.compareTo(b.materialKey);
       if (byMaterial != 0) return byMaterial;
-      final byGeometry = a.geometryKey.compareTo(b.geometryKey);
-      if (byGeometry != 0) return byGeometry;
+      // Worldloom: lights before geometry. A change of lights binds the whole
+      // material again, and items with other lights never batch anyway.
       if (!froxelLighting) {
         final byLightOffset = a.item.lightListOffset.compareTo(
           b.item.lightListOffset,
@@ -2261,6 +2262,8 @@ base class SceneEncoder {
         );
         if (byLightCount != 0) return byLightCount;
       }
+      final byGeometry = a.geometryKey.compareTo(b.geometryKey);
+      if (byGeometry != 0) return byGeometry;
       final byChannels = a.item.lightChannelMask.compareTo(
         b.item.lightChannelMask,
       );
@@ -2352,6 +2355,22 @@ base class SceneEncoder {
   // Encodes the opaque records [index, end) (one batchable run) with
   // [pipeline] at cross-fade coverage [fade].
   void _encodeOpaqueRun(
+    int index,
+    int end,
+    gpu.RenderPipeline pipeline,
+    double fade,
+    BatchBreakReason batchBreak,
+  ) {
+    if (!DrawCensus.on) {
+      return _encodeOpaqueDraw(index, end, pipeline, fade, batchBreak);
+    }
+    final since = DrawCensus.start();
+    final item = _opaqueRecords[index].item;
+    _encodeOpaqueDraw(index, end, pipeline, fade, batchBreak);
+    DrawCensus.end(since, 'color', item, merged: end - index);
+  }
+
+  void _encodeOpaqueDraw(
     int index,
     int end,
     gpu.RenderPipeline pipeline,
@@ -2668,6 +2687,13 @@ base class SceneEncoder {
   /// its back faces and then its front faces, so its near side blends over its
   /// far side.
   void _encodeBlended(_TranslucentRecord record) {
+    if (!DrawCensus.on) return _encodeBlendedDraw(record);
+    final since = DrawCensus.start();
+    _encodeBlendedDraw(record);
+    DrawCensus.end(since, 'transparente', record.item);
+  }
+
+  void _encodeBlendedDraw(_TranslucentRecord record) {
     if (!record.material.doubleSided ||
         record.material.renderCullMode != gpu.CullMode.none) {
       _encodeBlendedFaces(record);

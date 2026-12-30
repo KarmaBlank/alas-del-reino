@@ -4,6 +4,7 @@ import 'package:flutter_scene/src/components/component.dart';
 import 'package:flutter_scene/src/light.dart' show ShadowCastingMode;
 import 'package:flutter_scene/src/instanced_mesh.dart';
 import 'package:flutter_scene/src/material/shadow_catcher_material.dart';
+import 'package:flutter_scene/src/render/draw_census.dart';
 import 'package:flutter_scene/src/render/render_scene.dart';
 
 /// An engine [Component] that draws an [InstancedMesh].
@@ -73,6 +74,7 @@ class InstancedMeshComponent extends Component {
   void refreshRenderItem() {
     final item = _renderItem;
     if (item == null) return;
+    if (DrawCensus.on) item.tag ??= DrawCensus.nameOf(node);
     instancedMesh.changeTold = false;
     item.debugView = Node.debugViewOverrideCount == 0
         ? null

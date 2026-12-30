@@ -822,7 +822,7 @@ abstract class Material {
       participatesInDebugViews &&
       fragmentShaderForLighting(
             lighting,
-          ).cachedUniformSlot('DebugViewInfo').sizeInBytes !=
+          ).cachedUniformSlot('DebugViewInfo').cachedSizeInBytes !=
           null;
 
   /// Per-frame engine inputs this material samples, produced only when a

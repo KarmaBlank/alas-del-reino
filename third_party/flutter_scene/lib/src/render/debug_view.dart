@@ -613,7 +613,7 @@ class DebugViewFrame {
   ) {
     final slot = shader.cachedUniformSlot('DebugViewInfo');
     // A shader built without the views declares no block.
-    if (slot.sizeInBytes == null) return;
+    if (slot.cachedSizeInBytes == null) return;
     pass.bindUniform(slot, transients.emplace(ByteData.sublistView(inactive)));
   }
 }

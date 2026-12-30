@@ -84,8 +84,12 @@ abstract final class VoxelGrid {
 
   /// El trozo que contiene el punto (u, v) de la cara [face].
   static int chunkAtUv(int face, double u, double v) {
-    final ci = (((u + 1) / 2) * chunks).floor().clamp(0, chunks - 1);
-    final cj = (((v + 1) / 2) * chunks).floor().clamp(0, chunks - 1);
+    var ci = (((u + 1) / 2) * chunks).floor();
+    var cj = (((v + 1) / 2) * chunks).floor();
+    if (ci < 0) ci = 0;
+    if (ci > chunks - 1) ci = chunks - 1;
+    if (cj < 0) cj = 0;
+    if (cj > chunks - 1) cj = chunks - 1;
     return chunkKey(face, ci, cj);
   }
 
@@ -127,6 +131,14 @@ abstract final class VoxelGrid {
   /// basura frena a todos los hilos (`rendimiento.md` §10.13). Los puntos
   /// intermedios pasan por float32 ([_uvTmp]), como en un [Vector3].
   static ({int face, double u, double v}) faceUv(Vector3 d) {
+    final face = faceUvInto(d, _uvOut);
+    return (face: face, u: _uvOut[0], v: _uvOut[1]);
+  }
+
+  static final Float64List _uvOut = Float64List(2);
+
+  /// [faceUv] sin crear nada: devuelve la cara y deja (u, v) en [out].
+  static int faceUvInto(Vector3 d, Float64List out) {
     final ax = d.x.abs(), ay = d.y.abs(), az = d.z.abs();
     final int face;
     if (ax >= ay && ax >= az) {
@@ -160,7 +172,9 @@ abstract final class VoxelGrid {
       u = _unit(u);
       v = _unit(v);
     }
-    return (face: face, u: u, v: v);
+    out[0] = u;
+    out[1] = v;
+    return face;
   }
 
   static double _unit(double x) => x < -1.0 ? -1.0 : (x > 1.0 ? 1.0 : x);

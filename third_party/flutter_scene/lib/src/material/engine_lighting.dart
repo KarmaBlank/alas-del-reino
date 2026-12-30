@@ -353,7 +353,7 @@ class EngineLightingUniforms {
       return;
     }
     final slot = shader.cachedUniformSlot('ViewInfo');
-    if (slot.sizeInBytes == null) return;
+    if (slot.cachedSizeInBytes == null) return;
     _viewInfoMemo[shader] = lighting;
     final forward = lighting.cameraForward;
     final info = Float32List(4);
@@ -517,12 +517,14 @@ class EngineLightingUniforms {
         }
         return true;
       }());
-      pass.bindTexture(
+      _putTexture(
+        pass,
         shader.cachedUniformSlot('prefiltered_radiance'),
         Material.getBlackPlaceholderTexture(),
-        sampler: _radianceSampler(false),
+        _radianceSampler(false),
       );
-      pass.bindUniform(
+      _putUniform(
+        pass,
         shader.cachedUniformSlot('RadianceLayoutInfo'),
         _layoutAtlas,
       );
@@ -532,17 +534,19 @@ class EngineLightingUniforms {
     // faces. The 2D mip equirect needs the linear mip filter too; the legacy
     // band atlas has a single level, where the mip filter is inert, and both
     // repeat horizontally (longitude wraps) and clamp vertically.
-    pass.bindTexture(
+    _putTexture(
+      pass,
       shader.cachedUniformSlot('prefiltered_radiance'),
       env.prefilteredRadiance,
-      sampler: cubeLayout ? _cubeSampler : _radianceSampler(mipLayout),
+      cubeLayout ? _cubeSampler : _radianceSampler(mipLayout),
     );
     // Only the 2D variants read the layout flag, to tell the mip equirect from
     // the legacy band atlas. The cube variant declares the block through the
     // shared include but never samples it, so it has no live binding to fill
     // and binding one anyway is rejected.
     if (!cubeLayout) {
-      pass.bindUniform(
+      _putUniform(
+        pass,
         shader.cachedUniformSlot('RadianceLayoutInfo'),
         mipLayout ? _layoutMip : _layoutAtlas,
       );
@@ -568,6 +572,125 @@ class EngineLightingUniforms {
     _texturesMemo.clear();
     _fogMemo.clear();
     _viewInfoMemo.clear();
+  }
+
+  // The engine samplers collected for one shader, then bound as one group.
+  // Which textures a shader gets repeats from frame to frame (only the
+  // rotating targets change), so the last few groups of each shader are kept.
+  static final List<gpu.UniformSlot> _pickedSlots = [];
+  static final List<gpu.Texture> _pickedTextures = [];
+  static final List<gpu.SamplerOptions> _pickedSamplers = [];
+  static bool _picking = false;
+  static gpu.UniformSlot? _pickedLayoutSlot;
+  static gpu.BufferView? _pickedLayout;
+
+  static const int _groupsPerShader = 6;
+  static final Map<gpu.Shader, List<gpu.SharedBinds>> _groups = {};
+
+  static void _pick(
+    gpu.UniformSlot slot,
+    gpu.Texture texture,
+    gpu.SamplerOptions sampler,
+  ) {
+    _pickedSlots.add(slot);
+    _pickedTextures.add(texture);
+    _pickedSamplers.add(sampler);
+  }
+
+  // Into the group being collected, or straight to the pass for the callers
+  // that bind a single sampler (skies, raw shaders).
+  static void _putTexture(
+    gpu.RenderPass pass,
+    gpu.UniformSlot slot,
+    gpu.Texture texture,
+    gpu.SamplerOptions sampler,
+  ) {
+    if (_picking) {
+      _pick(slot, texture, sampler);
+    } else {
+      pass.bindTexture(slot, texture, sampler: sampler);
+    }
+  }
+
+  static void _putUniform(
+    gpu.RenderPass pass,
+    gpu.UniformSlot slot,
+    gpu.BufferView view,
+  ) {
+    if (_picking) {
+      _pickedLayoutSlot = slot;
+      _pickedLayout = view;
+    } else {
+      pass.bindUniform(slot, view);
+    }
+  }
+
+  static int _bindsSinceSweep = 0;
+
+  // Groups hold their textures alive, so the ones nobody binds any more (an
+  // old window size, a shader out of sight) are let go.
+  static void _dropUnusedGroups() {
+    _bindsSinceSweep = 0;
+    _groups.removeWhere((_, groups) {
+      groups.removeWhere((group) => !group.recent);
+      for (final group in groups) {
+        group.recent = false;
+      }
+      return groups.isEmpty;
+    });
+  }
+
+  static void _bindPicked(gpu.RenderPass pass, gpu.Shader shader) {
+    _picking = false;
+    if (++_bindsSinceSweep >= 4096) _dropUnusedGroups();
+    final groups = _groups[shader] ??= [];
+    final layoutSlot = _pickedLayoutSlot;
+    final layout = _pickedLayout;
+    gpu.SharedBinds? found;
+    for (var i = 0; i < groups.length; i++) {
+      if (_matchesPicked(groups[i])) {
+        found = groups[i];
+        // Most recently used first; the last one is the one replaced.
+        for (var j = i; j > 0; j--) {
+          groups[j] = groups[j - 1];
+        }
+        groups[0] = found;
+        break;
+      }
+    }
+    if (found == null) {
+      found = gpu.SharedBinds(
+        List.of(_pickedSlots, growable: false),
+        List.of(_pickedTextures, growable: false),
+        List.of(_pickedSamplers, growable: false),
+        layoutSlot == null || layout == null ? const {} : {layoutSlot: layout},
+      );
+      if (groups.length == _groupsPerShader) groups.removeLast();
+      groups.insert(0, found);
+    }
+    found.bind(pass);
+    _pickedSlots.clear();
+    _pickedTextures.clear();
+    _pickedSamplers.clear();
+    _pickedLayoutSlot = null;
+    _pickedLayout = null;
+  }
+
+  static bool _matchesPicked(gpu.SharedBinds group) {
+    final slots = group.textureSlots;
+    final textures = group.textures;
+    final samplers = group.samplers;
+    if (slots.length != _pickedSlots.length) return false;
+    for (var i = 0; i < slots.length; i++) {
+      if (!identical(textures[i], _pickedTextures[i]) ||
+          !identical(slots[i], _pickedSlots[i]) ||
+          !identical(samplers[i], _pickedSamplers[i])) {
+        return false;
+      }
+    }
+    final slot = _pickedLayoutSlot;
+    if (slot == null) return group.uniforms.isEmpty;
+    return identical(group.uniforms[slot], _pickedLayout);
   }
 
   static bool _memoPassIs(gpu.RenderPass pass) {
@@ -601,23 +724,24 @@ class EngineLightingUniforms {
       }
     }
     _texturesMemo[shader] = (lighting, env);
+    _picking = true;
     if (bindEnvironment) {
       bindPrefilteredRadiance(pass, shader, env, cubeShader: cubeShader);
-      pass.bindTexture(
+      _pick(
         shader.cachedUniformSlot('brdf_lut'),
         Material.getBrdfLutTexture(),
-        sampler: _clampLinearSampler,
+        _clampLinearSampler,
       );
     }
     if (bindShadows) {
-      pass.bindTexture(
+      _pick(
         shader.cachedUniformSlot('shadow_map'),
         Material.whitePlaceholder(lighting.shadowMap),
         // The atlas is fp32. GLES devices may support rendering/sampling float
         // textures without GL_OES_texture_float_linear, making linear filtering
         // incomplete. The shader already performs PCF explicitly, so nearest is
         // the portable choice.
-        sampler: _nearestSampler,
+        _nearestSampler,
       );
     }
     // The environment's diffuse SH coefficients, or the irradiance field's
@@ -629,10 +753,10 @@ class EngineLightingUniforms {
     // diffuse ambient from the lightmap and declares no such sampler.
     if (bindDiffuseSh && bindEnvironment) {
       final field = lighting.irradianceField;
-      pass.bindTexture(
+      _pick(
         shader.cachedUniformSlot('irradiance_field'),
         field?.atlas ?? lighting.diffuseShTexture ?? env.diffuseShTexture,
-        sampler: field != null ? _clampLinearSampler : _nearestClampSampler,
+        field != null ? _clampLinearSampler : _nearestClampSampler,
       );
     }
     // The secondary cross-fade environment's radiance (the *_b samplers).
@@ -653,27 +777,28 @@ class EngineLightingUniforms {
     // packed data). White placeholders are bound when there are no lights or no
     // reached items; the shader never reads them because the per-object count is
     // 0.
-    pass.bindTexture(
+    _pick(
       shader.cachedUniformSlot('punctual_lights'),
       Material.whitePlaceholder(lighting.punctualParamsTexture),
-      sampler: _nearestClampSampler,
+      _nearestClampSampler,
     );
-    pass.bindTexture(
+    _pick(
       shader.cachedUniformSlot('punctual_index'),
       Material.whitePlaceholder(lighting.punctualIndexTexture),
-      sampler: _nearestClampSampler,
+      _nearestClampSampler,
     );
     // Screen-space ambient occlusion. Bilinear so a half-resolution
     // occlusion buffer upsamples smoothly; a white placeholder makes the
     // sample a no-op when occlusion is off. The shader gates it on
     // ssao_params.x regardless.
     if (bindSsao) {
-      pass.bindTexture(
+      _pick(
         shader.cachedUniformSlot('ssao_texture'),
         Material.whitePlaceholder(lighting.ssaoMap),
-        sampler: samplerOrPlaceholder(lighting.ssaoMap, _clampLinearSampler),
+        samplerOrPlaceholder(lighting.ssaoMap, _clampLinearSampler),
       );
     }
+    _bindPicked(pass, shader);
   }
 
   /// Binds the engine samplers a shadow-catcher fragment shader declares.
@@ -836,7 +961,7 @@ class EngineLightingUniforms {
     TransientWriter transientsBuffer,
   ) {
     final slot = shader.cachedUniformSlot('SceneInputInfo');
-    if (slot.sizeInBytes == null) return;
+    if (slot.cachedSizeInBytes == null) return;
 
     final info = _sceneInputInfoScratch..fillRange(0, 24, 0.0);
     info[0] = lighting.opaqueSceneColor != null ? 1.0 : 0.0;
@@ -892,10 +1017,11 @@ class EngineLightingUniforms {
     bool? cubeShader,
   }) {
     if (cubeShader != null && cubeShader != primary.usesCubeRadianceLayout) {
-      pass.bindTexture(
+      _putTexture(
+        pass,
         shader.cachedUniformSlot('prefiltered_radiance_b'),
         Material.getBlackPlaceholderTexture(),
-        sampler: _radianceSampler(false),
+        _radianceSampler(false),
       );
       return;
     }
@@ -912,10 +1038,11 @@ class EngineLightingUniforms {
       }
       return true;
     }());
-    pass.bindTexture(
+    _putTexture(
+      pass,
       shader.cachedUniformSlot('prefiltered_radiance_b'),
       source.prefilteredRadiance,
-      sampler: source.usesCubeRadianceLayout
+      source.usesCubeRadianceLayout
           ? _cubeSampler
           : _radianceSampler(source.usesMipRadianceLayout),
     );

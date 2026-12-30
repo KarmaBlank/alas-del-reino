@@ -140,6 +140,10 @@ abstract class Geometry {
   List<gpu.BufferView> _vertexStreams = const [];
   int _vertexCount = 0;
 
+  /// Worldloom: how many vertices one copy costs the card.
+  @internal
+  int get deviceVertexCount => _vertexCount;
+
   gpu.BufferView? _indices;
   gpu.IndexType _indexType = gpu.IndexType.int16;
   int _indexCount = 0;
@@ -373,6 +377,22 @@ abstract class Geometry {
     return _describedLayoutWith([for (final slot in slots) slot.buffer]);
   }
 
+  // Worldloom: the built-in layout with every custom stream. The passes ask
+  // for it several times per draw and it was spliced anew each time, so the
+  // layouts of two draws of one mesh were never the same object either.
+  VertexLayoutDescriptor? _plain;
+  bool _plainBuilt = false;
+  int _plainStreams = -1;
+
+  VertexLayoutDescriptor? _plainLayout() {
+    if (!_plainBuilt || _plainStreams != _vertexStreams.length) {
+      _plain = _describedLayoutWith(customAttributeBuffers);
+      _plainStreams = _vertexStreams.length;
+      _plainBuilt = true;
+    }
+    return _plain;
+  }
+
   /// The built-in layout with [customBuffers] appended to its vertex slots.
   /// Only called when [_resolvesCustomAttributes] is true.
   VertexLayoutDescriptor? _describedLayoutWith(
@@ -485,6 +505,7 @@ abstract class Geometry {
     );
     buffer.overwrite(bytes);
     _resolved.clear();
+    _plainBuilt = false;
     _customAttributes[name] = (
       format: _vertexFormatForComponents(components),
       view: gpu.BufferView(
@@ -1688,8 +1709,7 @@ class UnskinnedGeometry extends Geometry {
   }
 
   @override
-  VertexLayoutDescriptor? get defaultVertexLayout =>
-      _describedLayoutWith(customAttributeBuffers);
+  VertexLayoutDescriptor? get defaultVertexLayout => _plainLayout();
 
   @override
   bool get _resolvesCustomAttributes => true;
@@ -1794,8 +1814,7 @@ class SkinnedGeometry extends Geometry {
   String get materialVertexVariant => 'skinned';
 
   @override
-  VertexLayoutDescriptor? get defaultVertexLayout =>
-      _describedLayoutWith(customAttributeBuffers);
+  VertexLayoutDescriptor? get defaultVertexLayout => _plainLayout();
 
   @override
   bool get _resolvesCustomAttributes => true;

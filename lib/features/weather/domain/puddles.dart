@@ -63,14 +63,20 @@ abstract final class Puddles {
     fy = fy * fy * (3 - 2 * fy);
     fz = fz * fz * (3 - 2 * fz);
     final a = ix.toInt(), b = iy.toInt(), c = iz.toInt();
-    double h(int i, int j, int k) => _hash(a + i, b + j, c + k, seed);
-    double m(double p, double q, double t) => p + (q - p) * t;
-    final x00 = m(h(0, 0, 0), h(1, 0, 0), fx);
-    final x10 = m(h(0, 1, 0), h(1, 1, 0), fx);
-    final x01 = m(h(0, 0, 1), h(1, 0, 1), fx);
-    final x11 = m(h(0, 1, 1), h(1, 1, 1), fx);
-    return m(m(x00, x10, fy), m(x01, x11, fy), fz);
+    final x00 = _edge(a, b, c, seed, fx);
+    final x10 = _edge(a, b + 1, c, seed, fx);
+    final x01 = _edge(a, b, c + 1, seed, fx);
+    final x11 = _edge(a, b + 1, c + 1, seed, fx);
+    return _mix(_mix(x00, x10, fy), _mix(x01, x11, fy), fz);
   }
+
+  @pragma('vm:prefer-inline')
+  static double _mix(double p, double q, double t) => p + (q - p) * t;
+
+  /// Entre los dos números de la arista en x.
+  @pragma('vm:prefer-inline')
+  static double _edge(int a, int b, int c, int seed, double t) =>
+      _mix(_hash(a, b, c, seed), _hash(a + 1, b, c, seed), t);
 
   static double _hash(int x, int y, int z, int s) {
     var h = (x * 374761393 + y * 668265263 + z * 2147483647 + s * 1274126177) &
@@ -81,7 +87,9 @@ abstract final class Puddles {
   }
 
   static double _smooth(double e0, double e1, double x) {
-    final t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
+    var t = (x - e0) / (e1 - e0);
+    if (t < 0) t = 0;
+    if (t > 1) t = 1;
     return t * t * (3 - 2 * t);
   }
 }

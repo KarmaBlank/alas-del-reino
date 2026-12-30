@@ -1,3 +1,4 @@
+import 'package:flutter_scene/src/render/draw_census.dart';
 import 'dart:async' show Completer, FutureExtensions, Timer;
 import 'dart:developer';
 import 'dart:math' as math;
@@ -2114,6 +2115,14 @@ base class Scene implements SceneGraph {
   static bool get shareCuts => CullViews.share;
   static set shareCuts(bool on) => CullViews.share = on;
 
+  /// Worldloom: see [RenderItem.deviceBudget].
+  static set deviceBudget(int vertices) => RenderItem.deviceBudget = vertices;
+
+  /// Worldloom: called with the first view's frustum as soon as the frame's
+  /// camera is known, before any pass, so culling can start on another core.
+  /// The near and far planes may still change; the sides do not.
+  void Function(Frustum view)? onFrameView;
+
   // Frames of the capturing view, for [alternateFarWork].
   int _alternateSlot = 0;
 
@@ -2634,6 +2643,17 @@ base class Scene implements SceneGraph {
     // per-frame upload: on Vulkan each texture upload is a synchronous submit
     // that waits for the GPU backlog, which pacing exists to avoid.
     final holdFrame = pacingFrame && _canPresentHeldFrame(views, drawArea, dpr);
+
+    DrawCensus.frames++;
+    if (onFrameView case final tell? when !holdFrame) {
+      final view = views.first;
+      tell(
+        view.cullingFrustum ??
+            view.camera.getFrustum(
+              _viewDrawArea(drawArea, view.viewport).size,
+            ),
+      );
+    }
 
     _tickFrame();
 
