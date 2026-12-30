@@ -1823,13 +1823,15 @@ public partial class Grower
                 }
             }) : p.Coarse) : p.Fine;
             Vector3 at = (coarse && p.Curtain) ? p.At - Vector3.Create(0.0, local.Map((Vector3 v) => v.Y).Reduce(System.Math.Max) * 0.6, 0.0) : p.At;
-            TreeGeometryLib.AddFacetPiece(b, at, local, p.Curtain ? TreeGeometryLib.FacetBipyramidFaces : (coarse ? TreeGeometryLib.FacetAntiprismFaces : TreeGeometryLib.FacetIcoFaces), phase: p.Phase, weight: p.Weight, vertex: (Vector3 q, Vector3 own) =>
+            (Vector3, Vector3) look(Vector3 q, Vector3 own)
             {
                 var n = ((own * 0.4) + (crownNormal(q) * 0.6));
                 n.Normalize();
                 double under = 0.86 + 0.14 * (n.Y * 0.5 + 0.5);
                 return (n, p.Color * under);
-            });
+            }
+            if (!coarse && !p.Curtain) TreeGeometryLib.AddLeafyPiece(b, at, local, p.Phase, p.Weight, crownNormal(at), look);
+            else TreeGeometryLib.AddFacetPiece(b, at, local, p.Curtain ? TreeGeometryLib.FacetBipyramidFaces : TreeGeometryLib.FacetAntiprismFaces, p.Phase, p.Weight, look);
         }
         return b.Build();
     }
@@ -1843,6 +1845,11 @@ public partial class Grower
     /// </summary>
     public void _drawStrand(MeshBuilder b, Strand t, bool coarse, System.Func<Vector3, Vector3> crownNormal)
     {
+        if (!coarse)
+        {
+            TreeGeometryLib.AddWillowStrand(b, t.Top, t.Outward, t.Len, t.Width, t.Color, t.Phase, crownNormal);
+            return;
+        }
         long rings = coarse ? 2L : 4L;
         long sides = coarse ? 3L : 4L;
         var up = Vector3.Create(0.0, 1.0, 0.0);

@@ -1920,13 +1920,7 @@ public static partial class TreeGeometryLib
         }
         void draw(MeshBuilder b, FacetPiece p, bool coarse)
         {
-            TreeGeometryLib.AddFacetPiece(b, p.At, D.Build(new DartList<Vector3>(), l59_ =>
-            {
-                foreach (var v in coarse ? p.Coarse : p.Local)
-                {
-                    l59_.Add(v * p.Radius);
-                }
-            }), coarse ? TreeGeometryLib.FacetAntiprismFaces : TreeGeometryLib.FacetIcoFaces, phase: p.Phase, weight: p.Weight, vertex: (Vector3 q, Vector3 own) =>
+            (Vector3, Vector3) look(Vector3 q, Vector3 own)
             {
                 Vector3 mass = ((q - p.MassC).Length2 > 1e-12) ? (q - p.MassC).Normalized() : Vector3.Create(0.0, 1.0, 0.0);
                 var n = ((own * 0.35) + (mass * 0.45) + (crownNormal(q) * 0.2));
@@ -1935,7 +1929,13 @@ public static partial class TreeGeometryLib
                 double under = 0.86 + 0.14 * (n.Y * 0.5 + 0.5);
                 double inner = 0.85 + 0.15 * D.Clamp((double)((q - p.MassC).Length / p.MassR), 0.0, 1.0);
                 return (n, p.Color * (under * inner));
+            }
+            var shape = D.Build(new DartList<Vector3>(), l59_ =>
+            {
+                foreach (var v in coarse ? p.Coarse : p.Local) l59_.Add(v * p.Radius);
             });
+            if (coarse) TreeGeometryLib.AddFacetPiece(b, p.At, shape, TreeGeometryLib.FacetAntiprismFaces, p.Phase, p.Weight, look);
+            else TreeGeometryLib.AddLeafyPiece(b, p.At, shape, p.Phase, p.Weight, p.At - p.MassC, look);
         }
         TreeLod lod(bool near)
         {

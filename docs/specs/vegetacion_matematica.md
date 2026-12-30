@@ -1252,6 +1252,25 @@ opaca: mirada desde abajo solo mostraba su lado en sombra.
   de GPU con la luz y 1,34 ± 0,20 sin ella (uso × reloj, llevado a
   2500 MHz). Sin dibujos nuevos. No se midió en una GTX 1060.
 
+### 3.18 Hojas de cerca — En el juego (2026-12-30, pedido del dueño)
+
+El dueño: los árboles estaban «muy por debajo» del terreno, el cielo y la luz.
+De cerca cada pieza de la copa (§3.16) era un icosaedro grande y liso.
+
+- **Qué cambia** (`src/Features/Scenery/Data/LeafyPiece.cs`): cada pieza queda
+  como bulto más oscuro, un 16 % más chica, vestida con 34 hojas repartidas por
+  la esfera (ángulo áureo). La hoja nace de la piel, mira afuera, se dobla por
+  el nervio y su punta cae; raíz oscura, punta clara y tono propio. No se ponen
+  las que miran hacia adentro de la masa.
+- **Sauce**: cada tira ancha pasa a ser cuatro varas finas que caen con panza,
+  con nueve hojas largas cada una. El vaivén crece hacia abajo.
+- **No cambia**: esqueleto, tronco, tala, choque, huecos entre masas, colores,
+  pino, matas, el árbol de lejos ni el impostor. El cambio de detalle sigue con
+  fundido.
+- **Azar**: sale de la fase de la pieza; no gasta tiradas del generador, así que
+  cada árbol es el mismo de antes.
+- **Presupuesto de cerca**: ≤ 9 000 triángulos y ≤ 760 KB por variante.
+
 ## 4. Presupuesto y parámetros por calidad — Borrador
 
 **Piso del dueño:** GTX 1060, 8 GB, 1080p, calidad **Media**, 60 FPS. La

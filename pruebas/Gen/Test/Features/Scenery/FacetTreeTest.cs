@@ -30,17 +30,17 @@ public static partial class FacetTreeTestLib
                         Comprobar.Expect((double)m.Uvs[i * 2], Comprobar.InInclusiveRange(0.0, 1.0));
                         Comprobar.Expect((double)m.Uvs[i * 2 + 1], Comprobar.InInclusiveRange(0.0, 1.0));
                     }
-                    // Vértices compartidos: menos vértices que triángulos en la copa.
-                    Comprobar.Expect(seen.Length, Comprobar.LessThan(copa.Triangles));
+                    // Hojas de cerca (§3.18): 4 vértices por cada 2 triángulos.
+                    Comprobar.Expect(seen.Length, Comprobar.LessThan(copa.Triangles * 2 + 1));
                 }
-                // Más barato que el roble de planos de cerca (§3.16: 2 236–2 357
+                // El presupuesto de las hojas de cerca (§3.18); el de planos (§3.16: 2 236–2 357
                 // triángulos y 102–107 KB).
                 long bytes(MeshArraysOfMeshArrays m)
                 {
                     return m.VertexCount * 48 + m.Indices.Length * 4;
                 }
-                Comprobar.Expect(t.Lod0.Mesh.TriangleCount, Comprobar.LessThan(2236L));
-                Comprobar.Expect(bytes(t.Lod0.Mesh), Comprobar.LessThan(102L * 1024L));
+                Comprobar.Expect(t.Lod0.Mesh.TriangleCount, Comprobar.LessThan(9000L));
+                Comprobar.Expect(bytes(t.Lod0.Mesh), Comprobar.LessThan(760L * 1024L));
                 // El tronco es el del roble de planos: la tala corta lo mismo.
                 Comprobar.Expect(t.Lod0.Part("tocon").Triangles, Comprobar.GreaterThan(0L));
             });
@@ -94,7 +94,7 @@ public static partial class FacetTreeTestLib
                 {
                     return m.VertexCount * 48 + m.Indices.Length * 4;
                 }
-                Comprobar.Expect(f.Lod0.TriangleCount, Comprobar.LessThan(1176L * 1.5));
+                Comprobar.Expect(f.Lod0.TriangleCount, Comprobar.LessThan(9000L));
                 Comprobar.Expect(bytes(f.Lod1), Comprobar.LessThan(89L * 1024L));
             });
         }
@@ -126,7 +126,7 @@ public static partial class FacetTreeTestLib
                         Comprobar.Expect(leaves, Comprobar.GreaterThan(0L));
                     }
                     // Contra el de tarjetas (§3.16, el más grande de cada especie):
-                    // memoria ≤ 1,3× y LOD1 ≤ 1,8×.
+                    // LOD1 ≤ 1,8×; de cerca, el presupuesto de las hojas (§3.18).
                     long bytes(MeshArraysOfMeshArrays m)
                     {
                         return m.VertexCount * 48 + m.Indices.Length * 4;
@@ -137,7 +137,7 @@ public static partial class FacetTreeTestLib
                         var c4_ when c4_ == PlantKind.TallForest => (104L, 372L),
                         _ => (117L, 424L),
                     }));
-                    Comprobar.Expect(bytes(f.Lod0), Comprobar.LessThan(kb * 1024 * 1.3));
+                    Comprobar.Expect(bytes(f.Lod0), Comprobar.LessThan(760L * 1024L));
                     Comprobar.Expect(f.Lod1.TriangleCount, Comprobar.LessThan(tri1 * 1.8));
                 });
             }

@@ -38,7 +38,7 @@ public static partial class PlantsTestLib
                     {
                         // Los facetados (vegetacion_matematica.md §3.16): el sauce, con
                         // sus tiras, es el que más lleva (2 854–3 258 en el LOD0).
-                        Comprobar.Expect(p.Lod0.TriangleCount, Comprobar.LessThanOrEqualTo(3300L), reason: k.EnumName);
+                        Comprobar.Expect(p.Lod0.TriangleCount, Comprobar.LessThanOrEqualTo(9000L), reason: k.EnumName);
                         // El LOD1 facetado tiene más triángulos que el de tarjetas
                         // (sauce 619–648) pero pinta menos píxeles y sin recorte.
                         Comprobar.Expect(p.Lod1.TriangleCount, Comprobar.LessThanOrEqualTo((k == PlantKind.Pine) ? 400L : 700L), reason: k.EnumName);
