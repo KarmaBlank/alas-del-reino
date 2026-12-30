@@ -416,13 +416,13 @@ float Density(highp vec3 p, float h, out float cover, float lod, float charge) {
       ? Wisps(q, Heap(q, normalize(p), cover, t, kPuffLow, min(lod, 0.98), charge), 1.0 - 0.45 * lod) : 0.0;
   if (painted >= 1.0) return heap;
   float near = 1.0 - lod;
-  if (near > 0.01) q += Swirl(q / 34.0) * (20.0 * near);
+  if (near > 0.01) q += SoftSwirl(q / 34.0) * (20.0 * near);
   // Un poco más llena: lo que se llevan las hebras vuelve por el cuerpo.
   float shape = BodyShape(q, lod, charge) + 0.035 * near;
   float d = Cumulus(cover, t, shape, max(lod, 0.4));
   if (d > 0.0 && near > 0.01) {
-    float a = Noise(q / 11.0 + vec3(3.1));
-    float b = Noise(q / 4.0 + vec3(8.7));
+    float a = SoftNoise(q / 11.0 + vec3(3.1));
+    float b = SoftNoise(q / 4.0 + vec3(8.7));
     // La cresta del ruido (|2n−1|) son hebras, no bolitas.
     float strands = abs(a * 2.0 - 1.0) * 0.65 + abs(b * 2.0 - 1.0) * 0.35;
     float edge = 1.0 - d;
@@ -838,6 +838,9 @@ void main() {
       // Calidad baja: menos muestras por píxel (misma niebla total,
       // porque la opacidad de cada paso usa su largo).
       step *= max(cl.scales.z, 1.0);
+      // Los bultos de la torre son cinco veces los de siempre: ahí el paso
+      // fino sobraba (la orilla se busca aparte, exacta).
+      if (fine) step *= 1.0 + 1.2 * TowerOf(charge);
       if (cl.sky_fx.w > 0.5 && d <= 0.0 && cover > 0.01 && PaintedOf(charge) >= 1.0) {
         step *= 1.0 + clamp((-g_depth - 0.24) * 6.0, 0.0, 1.3);
       }

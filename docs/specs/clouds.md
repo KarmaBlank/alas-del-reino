@@ -576,3 +576,17 @@ las dos formas se funden: nunca cambia de golpe.
 | Pradera, 17:36 | 6,50 ms | 6,91 ms |
 
 Falta medir en una placa chica.
+
+### 16.9 La tormenta costaba tres veces más (2026-12-30)
+
+Corriendo bajo una tormenta, 1080p y Alta en la RTX 5070, las nubes gastaban
+4,8 a 5,8 ms contra 1,5 con cielo limpio, y el juego bajaba a 100–116 FPS.
+Dentro de la torre el rayo daba los pasos finos de las nubes de siempre, cuando
+sus bultos son cinco veces más grandes; y torcía el aire con ruido calculado en
+cada paso.
+
+- En la torre el paso fino es hasta 2,2 veces más largo (`TowerOf`); la orilla se
+  sigue buscando exacta, aparte.
+- El remolino y las hebras leen el mismo ruido ya calculado (`SoftNoise`).
+
+Quedó en 2,3 a 4,0 ms, con la misma foto.
