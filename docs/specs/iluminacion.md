@@ -107,7 +107,7 @@ La neblina del motor es un color plano más un brillo hacia el sol:
 
 - **Pasto**: ya se encendía mirando hacia el sol (`glow`, medido en el
   plano del suelo). Ahora la luz que atraviesa sale lima
-  (`LcLime = color_sol · (0,85; 1; 0,42)`) y con fuerza 1,0 (antes 0,9 y
+  (`LcLime = color_sol · (0,85; 1; 0,5)`) y con fuerza 1,0 (antes 0,9 y
   del color del sol).
 - **Hojas (follaje)**: antes `(cos θ)⁴ · 0,8` del color del sol; ahora
   `LcThrough = (cos θ)³` (más ancho) · `LcLime` · 1,0.
@@ -166,7 +166,8 @@ de la niebla y del tono del motor), `LcGrade`:
 
 - `l` = luminancia; `medio = smoothstep(0,03; 0,2; l) · (1 − smoothstep(0,45; 0,9; l))`;
   `verde = clamp((g − max(r, b)) / g · 2; 0; 1)`.
-- Saturación de los verdes medios: `mix(l, c, 1 + 0,15 · medio · verde)`.
+- Saturación de los verdes medios: `mix(l, c, 1 + 0,03 · medio · verde)`
+  (era 0,15; §8).
 - Levantamiento cálido de los medios tonos: `+ (0,012; 0,007; 0) · medio`.
 - El cielo, el agua y las nubes no pasan por aquí (no tienen esta luz).
 - Costo: ~12 operaciones por píxel.
@@ -197,3 +198,33 @@ de la niebla y del tono del motor), `LcGrade`:
   1060, presets Baja/Media/Alta y más capas (AO, rayos, gradación por
   hora), cada una con su foto y su costo, aprobada por el dueño antes de
   seguir.
+
+## 8. Paleta del pasto (2026-12-30, pedido del dueño)
+
+Como *Breath of the Wild* y Ghibli, con **colores vivos**: verde claro al sol,
+más hondo en la base. Ni lavado ni fosforescente. La primera versión salió
+apagada (dueño, el mismo día: «el verde se ve muy washed out; tienen que ser
+colores vivos») y se subió. Se mide con las fotos: saturación
+(HSV) de los verdes, por tercios de brillo.
+
+| | sombra | medio | luz |
+|---|---|---|---|
+| Referencias del dueño | 61–63 % | 49–65 % | 59–77 % |
+| Antes | 86–97 % | 80–99 % | 74–96 % |
+| Apagada (descartada) | 71 % | 63 % | 57 % |
+| Ahora, al sol (tono 77–85°) | 81 % | 72 % | 67 % |
+
+- Los colores base viven solo en `BiomePalette` (`Biome.cs`): suelo, hojas de
+  pasto, mapa y tapa verde de las rocas salen de ahí.
+- La gradación (`LcGrade`) satura los verdes +3 % (era +15 %) y
+  el lavado de la sombra ×1,2 (era ×1,4), igual en suelo, pasto y
+  árboles.
+- Hoja: base `tono × (0,27; 0,56; 0,85)`, punta `tono + (0,115; 0,235; 0,035)`.
+
+## 9. Lo gris a la sombra conserva su color (2026-12-30)
+
+La roca y la tierra peladas a la sombra reciben el relleno del cielo **y** el
+tinte frío del cel: una ladera mojada y nublada salía azul marino, casi negra.
+De día, lo poco saturado (< 0,2 entero, 0,64 nada) lleva el 75 % de su
+sombra a un gris apenas frío, 1,7 veces más claro. Lo verde, lo iluminado, la
+noche y las cuevas no cambian.

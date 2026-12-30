@@ -19,14 +19,26 @@ void vertex() {
   v_layer = VERTEX.z;
 }
 
+const float WIDE = 0.9;  // fuerza del lóbulo ancho
+const float AIR = 30.0;   // cuánto aire hace falta para que se note (u)
+
+// Cuánta luz manda el aire hacia quien mira (Henyey-Greenstein).
+float Lobe(float c, float g) {
+  return (1.0 - g * g) / (4.0 * 3.14159265 * pow(max(1.0 + g * g - 2.0 * g * c, 1e-4), 1.5));
+}
+
 void fragment() {
   vec4 p = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, texture(fondo, SCREEN_UV).r, 1.0);
   vec3 end = p.xyz / p.w;
   float len = length(end);
   vec3 ray = end / max(len, 1e-4);
   float c = dot(mat3(INV_VIEW_MATRIX) * ray, -normalize(wl_sun_direction.xyz));
-  float phase = (1.0 - bias * bias) /
-      (4.0 * 3.14159265 * pow(max(1.0 + bias * bias - 2.0 * bias * c, 1e-4), 1.5));
+  // Dos lóbulos: el resplandor junto al sol y uno ancho, que deja ver los
+  // haces entre los árboles aunque el sol no esté en la pantalla.
+  float phase = Lobe(c, bias) + WIDE * Lobe(c, 0.35);
+  // Lo que brilla es el aire que hay en medio: delante de algo cercano casi
+  // no hay. Sin esto el sol se veía a través de lo sólido.
+  phase *= 1.0 - exp(-len / AIR);
   v_glow = color * phase / layers;
   // Lejos del sol no se nota: se ahorra mirar la sombra.
   if (max(v_glow.r, max(v_glow.g, v_glow.b)) * layers < 0.004) discard;

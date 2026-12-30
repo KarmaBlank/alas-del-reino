@@ -114,6 +114,9 @@ public partial class PlanetFlightWorld : FlightWorld, DugWalls
         return (VoxelClimb is { } t2_ ? t2_(position, radius) : default(Vector3));
     }
 
+    /// <summary>Si [p] está dentro de la roca o la tierra, sin margen. Lo pone el picado.</summary>
+    public System.Func<Vector3, bool> RockAt;
+
     /// <summary>Si [p] queda dentro de alguno de [cameraSolids].</summary>
     public bool CameraSolid(Vector3 p)
     {

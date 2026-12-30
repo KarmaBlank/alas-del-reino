@@ -420,7 +420,7 @@ public partial class CombatController : DuelHost
             if (previous is { } t1_) t1_(dt);
             var sw = new DartStopwatch();
             sw.Start();
-            _frame(dt);
+            _frame(Game.Held(dt));
             long us = sw.ElapsedMicroseconds;
             if (us > WorstFrameUs)
             {
@@ -915,7 +915,6 @@ public partial class CombatController : DuelHost
             return;
         }
         _chased[key] = _clock;
-        _say("¡Te persigue!", detail: $"{((Creatures.GenomeOf(key) is { } t17_ ? t17_.Species.Name : default(string)) ?? "Una salvaje")} sale volando");
         _ambush(key);
     }
 
@@ -1850,7 +1849,6 @@ public partial class CombatController : DuelHost
         if (dodged)
         {
             _logLine("Esquivado");
-            _say("¡Esquivado!");
             _courseDid((CombatCourse c2) => c2.Arm(ArmOutcome.Dodged));
             return;
         }
@@ -4096,7 +4094,7 @@ public partial class CombatController : DuelHost
     public (ArrowSurface Surface, double T)? _arrowSolid(Vector3 from, Vector3 to)
     {
         (ArrowSurface Surface, double T)? water = _arrowCellWater(from, to);
-        (object Key, bool Rock, double T)? hit = Game.FlightWorld.Obstacles.FirstAlong(from, to, 0.01);
+        (object Key, bool Rock, double T)? hit = Game.FlightWorld.Obstacles.ArrowAlong(from, to, 0.01, Camp.TrunkShape);
         var k = (hit is { } t132_ ? t132_.Key : default(object));
         if ((hit is null) || ((k is (string, object)) && ((((string, object))k).Item1 == "coloso")))
         {

@@ -276,6 +276,9 @@ sealed class Pluma(Rid root, List<Rid> items, List<object> keep, List<Layer> par
     {
         if (area.Width <= 0 || area.Height <= 0) return;
         var k = System.Math.Min(ratio, (corner > 0 ? 512 : 128) / System.Math.Max(area.Width, area.Height));
+        // Uno redondo puede venir en unidades chicas y agrandado por el lienzo
+        // (el resplandor de la carga mide 2×2): con dos puntos salía un cuadro.
+        if (g.Radius > 0) k = System.Math.Max(k, 96 / System.Math.Max(area.Width, area.Height));
         int w = System.Math.Max(2, (int)(area.Width * k)), h = System.Math.Max(2, (int)(area.Height * k));
         var key = Key(area, corner, g, alpha, w, h);
         if (!_shades.TryGetValue(key, out var i))

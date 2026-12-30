@@ -58,6 +58,9 @@ orquestador, para «probar más fácil».
   jabalí, faisán, cangrejo, uro, zorro): «Aparecer» lo pone 4 u delante,
   libre.
 
+**Filtros** (2026-12-30, pedido del dueño): se montan, vuelan, nadan y terrestres, combinables con el
+buscador. **Volando**, Shift va más rápido y no gasta estamina.
+
 ## 4. Mundo
 
 - **Hora del día**: un deslizador de 0 a 24 h, en vivo.

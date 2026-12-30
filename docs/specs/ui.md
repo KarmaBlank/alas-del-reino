@@ -269,6 +269,20 @@ Dart puro, con tests):
   «acércate» (el filtro es la red, no la excusa): un aviso nuevo se
   escribe ya con su tecla o no se escribe.
 
+### 12.1 Menos avisos (2026-12-30, pedido del dueño)
+
+De arriba solo salen dos cosas: **por qué no se pudo** lo que intentaste y
+**algo grande que ganaste**. Lo que ya se ve en el mundo no se escribe.
+
+- Se quitaron: sale o vuelve tu ave o tu criatura, guardaste, montar (los
+  controles salen la primera vez por especie), saltaste, bajaste, ¡fiu!, te
+  recogió, se asustó, ya es adulta, volvió a descansar, viste o conoces una
+  especie (se anota sola en el Códice), tarea del Códice hecha, ñam, buenos
+  días, se apagó la antorcha, te persigue, esquivado y «+N cosa» repetido.
+- **Nada flota sobre las criaturas**: ni corazones ni texto. Los corazones
+  salen en el aviso al darle de comer, y lo que puedes hacer («Mantén H
+  Domar», «E Súbete», «E Acariciar»), bajo la mira.
+
 ## 13. Menú de pausa (Esc, 2026-12-09)
 
 Pedido del dueño: «El menú del ESC. Hay que cambiarlo ya a un juego
@@ -291,13 +305,16 @@ ajustes. Código: `src/Features/Menu/` (reglas en
 
 ### 13.2 Pantalla principal
 
+**Desde el 2026-12-30** la salida es «Salir al menú»: guarda y vuelve al menú
+principal sin cerrar el juego (`menu_principal.md`).
+
 Panel modal (`UiPanel`, ancho 460) con estas entradas, en orden:
 
 | Entrada | Qué hace |
 |---|---|
 | Continuar | cierra y vuelve a capturar el mouse (igual que Esc) |
 | Mapa | abre el mapa cartografiado (`mapa_y_marcas.md` §4); al cerrarlo se vuelve al juego. La vista del planeta queda en Mayús+M |
-| Personaje | pasa a Personaje (§13.7): armadura y complemento |
+| Equipo | pasa a Equipo (§13.7): lo tuyo y lo de tus criaturas |
 | Inventario | abre el inventario (Tab); al cerrarlo, se vuelve al juego |
 | Códice | abre el libro de la J |
 | Opciones | pasa a Opciones (§13.3) |
@@ -376,7 +393,12 @@ clics, abierto muestra todas las entradas, en sala dice que el mundo
 sigue, cada pestaña de Opciones trae lo suyo, y la tarjeta de primeros
 pasos mide 280 y se pliega a los 10 s.
 
-### 13.7 Personaje (2026-12-09)
+### 13.7 Equipo (antes Personaje, 2026-12-09)
+
+> Desde el 2026-12-30 se llama **Equipo** y tiene dos pestañas: **«Tú»**
+> (lo de este apartado) y **«Tus criaturas»** (§13.7.1). ← / → o un clic
+> cambian. También se abre con el botón **Equipo** de la mochila; de ahí,
+> Esc cierra en vez de ir a la principal.
 
 Pedido del dueño: «que haya una pantalla de personaje, donde te puedas
 equipar el complemento, la armadura. […] Son 2 ranuras, armadura y
@@ -386,8 +408,8 @@ números son los de `combate.md` §6; esta pantalla no agrega ninguno.
 Código: `menu/domain/CharacterSheet.cs` y
 `menu/presentation/CharacterView.cs`.
 
-- Es una pantalla del menú (ancho 820). Esc vuelve a la principal con
-  «Personaje» marcada. En solo el mundo sigue en pausa; en una sala no.
+- Es una pantalla del menú (ancho 860). Esc vuelve a la principal con
+  «Equipo» marcada. En solo el mundo sigue en pausa; en una sala no.
 - **A la izquierda**, el viajero dibujado en tinta (170 × 250 a
   1080 p): el torso y los brazos toman el tono de la armadura, el manto
   de plumas agrega la capa y el complemento es un dije de oro al
@@ -430,6 +452,22 @@ Código: `menu/domain/CharacterSheet.cs` y
   arrastrar a la ranura equivocada no hace nada; la mano: cómo pega un
   arma y lo demás, y clic en una casilla de la barra la elige).
 
+#### 13.7.1 Tus criaturas (2026-12-30)
+
+- **A la izquierda, todas** (ancho 270, con su propio desplazamiento: da
+  igual tener 3 o 40): tu ave, el grupo y, aparte, «En el establo». Cada
+  una con su color, su nombre y su nivel, o «Equipada» en verde. Clic la
+  muestra; no la equipa.
+- **A la derecha, la elegida**: nombre, qué hace y el botón **Equipar**
+  (`criaturas.md` §7.4). Montado, en su lugar dice «Bájate para cambiar».
+- Debajo, sus **4 ranuras** (silla, alforjas y 2 amuletos,
+  `fauna_por_planeta.md` §5) con el efecto y **Quitar**; las alforjas,
+  además, **Abrir**. Con cosas adentro no se quitan.
+- **«En la mochila»**, solo lo que le va y no lleva puesto. Clic se lo
+  pone (lo anterior vuelve a la mochila); al pasar el mouse, qué hace.
+- Código: `src/Features/Menu/Presentation/CreatureGearView.cs`; la lista
+  sale de `BuildingController.CreatureRows`.
+
 ### 13.8 Ventana sin foco (Alt+Tab, 2026-12-15)
 
 Pedido del dueño: con Alt+Tab el personaje seguía caminando solo y el
@@ -443,7 +481,7 @@ tecla que se suelta en otra ventana, así que para Flutter seguía apretada.
   - las teclas apretadas dejan de contar (`HeldKeys`, `core/input`) hasta
     su próximo evento: soltar, apretar o la repetición de una que de
     verdad se mantiene. Las leen el movimiento (`FlightKeyboard`), la
-    cámara libre de construcción y la rueda de compañeras (V);
+    cámara libre de construcción;
   - lo que se mantiene por eventos: vincular (H), la rueda (se cancela sin
     elegir), agacharse (C), interactuar (E) y faenar (F).
 - **En solo el mundo se detiene** (como con el menú, §13.1): ni física, ni
@@ -538,3 +576,13 @@ mouse se lee directo de Windows y por eso no tenía el problema.
 - Solo lo prende una tecla del jugador. Las fotos (`--foto`) ocultan el
   HUD por código y no lo muestran.
 - Código: `world/presentation/KeyNotice.cs`.
+
+## 14. La ventanita al pasar el mouse (2026-12-30, pedido del dueño)
+
+Una sola para todos los menús: `UiTip` (`src/Core/Ui/UiTip.cs`). Lo que explica
+una casilla vive ahí y no en un texto fijo del panel.
+
+- Va al lado de la casilla, hacia el centro de la pantalla, sin taparla ni
+  salirse (`UiTip.Place`, prueba `UiTipTest`). 270 de ancho a 1080p, papel
+  opaco. No recibe el mouse. Una a la vez.
+- Con teclado o mando, la del foco queda puesta; el mouse le gana.

@@ -8,12 +8,12 @@ public sealed partial class PauseEntry : DartEnum
 {
     public static readonly PauseEntry Resume = new("resume", 0, "Continuar");
     public static readonly PauseEntry Map = new("map", 1, "Mapa");
-    public static readonly PauseEntry Character = new("character", 2, "Personaje");
+    public static readonly PauseEntry Character = new("character", 2, "Equipo");
     public static readonly PauseEntry Inventory = new("inventory", 3, "Inventario");
     public static readonly PauseEntry Codex = new("codex", 4, "Códice");
     public static readonly PauseEntry Options = new("options", 5, "Opciones");
     public static readonly PauseEntry Friends = new("friends", 6, "Jugar con amigos");
-    public static readonly PauseEntry SaveQuit = new("saveQuit", 7, "Guardar y salir");
+    public static readonly PauseEntry SaveQuit = new("saveQuit", 7, "Guardar y salir al menú");
 
     public static readonly DartList<PauseEntry> Values = DartList<PauseEntry>.Unmodifiable(new PauseEntry[] { Resume, Map, Character, Inventory, Codex, Options, Friends, SaveQuit });
     public readonly string Label;
@@ -62,6 +62,10 @@ public partial class PauseMenu
     /// <summary>La entrada marcada en la principal (flechas y Enter).</summary>
     public long Selected = 0;
     public OptionsTab Tab = OptionsTab.Graphics;
+    /// <summary>En Equipo: «Tus criaturas» en vez de «Tú» (`ui.md` §13.7.1).</summary>
+    public bool Creatures = false;
+    /// <summary>Equipo se abrió desde la mochila: Esc cierra, no va a la principal.</summary>
+    public bool Direct = false;
 
     /// <summary>
     /// En solo el mundo se detiene con el menú abierto; en una sala del
@@ -82,6 +86,15 @@ public partial class PauseMenu
         Open = true;
         Screen = PauseScreen.Main;
         Selected = 0L;
+        Direct = false;
+    }
+
+    /// <summary>Directo a Equipo (el botón de la mochila).</summary>
+    public void ShowEquipment()
+    {
+        Show();
+        Screen = PauseScreen.Character;
+        Direct = true;
     }
 
     public void Close()
@@ -91,7 +104,7 @@ public partial class PauseMenu
     }
 
     /// <summary>
-    /// Esc: desde Opciones o Personaje vuelve a la principal (con esa
+    /// Esc: desde Opciones o Equipo vuelve a la principal (con esa
     /// entrada marcada); desde la principal cierra (= Continuar); cerrado,
     /// abre.
     /// </summary>
@@ -101,7 +114,7 @@ public partial class PauseMenu
         {
             Show();
         }
-        else if (Screen != PauseScreen.Main)
+        else if ((Screen != PauseScreen.Main) && (!Direct))
         {
             Selected = ((Screen == PauseScreen.Options) ? PauseEntry.Options : PauseEntry.Character).Index;
             Screen = PauseScreen.Main;
@@ -114,7 +127,7 @@ public partial class PauseMenu
 
     /// <summary>
     /// ↑ / ↓ en la principal (da la vuelta); ← / → cambian de pestaña en
-    /// Opciones.
+    /// Opciones y en Equipo.
     /// </summary>
     public void Move(long delta)
     {
@@ -132,12 +145,16 @@ public partial class PauseMenu
             long n = OptionsTab.Values.Length;
             Tab = OptionsTab.Values[D.Mod(((D.Mod((Tab.Index + delta), n)) + n), n)];
         }
+        else
+        {
+            Creatures = !Creatures;
+        }
     }
 
     /// <summary>
     /// Elegir una entrada (clic o Enter). Devuelve lo que la página debe
     /// hacer afuera del menú, o null si el menú lo resolvió solo (abrir
-    /// Opciones o Personaje). Toda entrada que sale al juego cierra el menú.
+    /// Opciones o Equipo). Toda entrada que sale al juego cierra el menú.
     /// </summary>
     public PauseEntry Choose(PauseEntry e)
     {
@@ -152,7 +169,7 @@ public partial class PauseMenu
             Screen = PauseScreen.Character;
             return null;
         }
-        // «Guardar y salir» deja el menú abierto hasta que el juego cierra.
+        // «Guardar y salir al menú» lo deja abierto: la página pregunta o funde.
         if (e != PauseEntry.SaveQuit)
         {
             Close();

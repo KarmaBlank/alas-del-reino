@@ -106,7 +106,7 @@ public static partial class TreparHoyoTestLib
     /// con [pickAt], desde ese segundo pica una vez por segundo hacia adelante
     /// y arriba (el pico lo tiene en la mano).
     /// </summary>
-    public static (double High, bool Out, double Time, double WorstStep) Escape(DartList<DigOp> ops, double angle = 0.0, double fps = 120.0, double seconds = 12.0, bool walks = true, bool turns = false, double pickAt = double.PositiveInfinity)
+    public static (double High, bool Out, double Time, double WorstStep) Escape(DartList<DigOp> ops, double angle = 0.0, double fps = 120.0, double seconds = 12.0, bool walks = true, bool turns = false, double pickAt = double.PositiveInfinity, bool holds = true)
     {
         var w = new PitWorld(ops);
         // De pie en el fondo.
@@ -129,7 +129,7 @@ public static partial class TreparHoyoTestLib
         var last = s.Position.Clone();
         while (t < seconds)
         {
-            p.Step(s, new FlightInput(walk: walks ? dir : new Vector3(default(Vector3.CtorZero)), action: jump > 0L), dt);
+            p.Step(s, new FlightInput(walk: walks ? dir : new Vector3(default(Vector3.CtorZero)), action: jump > 0L || (holds && !s.IsGrounded)), dt);
             t += dt;
             if (turns)
             {
@@ -237,6 +237,10 @@ public static partial class TreparHoyoTestLib
                 Comprobar.Expect(s.Position.Length, Comprobar.LessThan(TreparHoyoTestLib.Top - 2.4));
                 Comprobar.Expect(w.Density(s.Position), Comprobar.LessThan(0.05));
             }
+        });
+        Comprobar.Test("con solo caminar (sin el salto apretado) no se trepa", () =>
+        {
+            Comprobar.Expect(TreparHoyoTestLib.Escape(TreparHoyoTestLib.ShaftOf(3.0), holds: false, seconds: 6.0).Out, Comprobar.IsFalse);
         });
         Comprobar.Test("sin caminar contra la pared no se trepa", () =>
         {

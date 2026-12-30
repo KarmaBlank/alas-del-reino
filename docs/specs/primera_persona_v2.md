@@ -1,0 +1,52 @@
+# Spec: la primera persona con cuerpo
+
+Estado: **Borrador** (2026-12-30). Pedido del dueño: «sacar referencias de
+otros juegos… cómo maneja el cuerpo, las manos que se ven en cámara, porque
+siento que lo estamos simulando medio raro». No se programa hasta que lo
+apruebe. Hoy vale `primera_persona.md` §4.
+
+## 1. Cómo lo hacen los demás
+
+- **Brazos aparte de la cámara.** Dos brazos sueltos, con su propio campo de
+  visión y dibujados para no hundirse en las paredes. Encuadra muy bien; el
+  cuerpo no existe, la sombra es de otro modelo y lo que se ve no es lo que
+  pega. Es lo que tenemos.
+- **Cuerpo completo.** La cámara va en los ojos del mismo cuerpo que ven los
+  demás, sin la cabeza. Al mirar abajo se ven pecho, piernas y pies, y la
+  sombra es la tuya. Cuesta más: el arma puede quedar fuera de cuadro.
+- **Mezcla.** Cuerpo completo del pecho para abajo; los brazos son los del
+  cuerpo, pero la mano se corrige para que lo que llevas quede en cuadro.
+
+## 2. Por qué se siente raro el nuestro
+
+- Mirando abajo no hay nadie: ni cuerpo ni pies.
+- Las manos cuelgan de la cámara, no de unos hombros: giran con la vista como
+  si estuvieran pegadas a los lentes.
+- El campo de visión de las manos es otro: la herramienta se ve en un lugar y
+  pega en otro. Parte de eso ya se arregló por separado (hacha, pico, espada).
+- Va contra la regla «primera y tercera persona son lo mismo».
+
+## 3. Propuesta: la mezcla
+
+1. **Un solo cuerpo.** El viajero de 3.ª persona, sin cabeza para la cámara
+   propia (su sombra la conserva). Mirando abajo se ven pecho, piernas y pies
+   que pisan donde pisan.
+2. **Los brazos salen de los hombros.** La mano va donde manda el golpe y el
+   codo se resuelve por fórmula. La herramienta que se ve es la que pega, en
+   las dos vistas.
+3. **Encuadre.** En reposo la mano se acerca a la esquina de abajo a la
+   derecha, como ahora. Al golpear manda el golpe.
+4. **Contra una pared** el brazo se recoge; no se dibuja encima de todo.
+5. **El cuerpo gira después que la vista**: hasta 50° gira solo la cabeza;
+   más allá, los pies dan el paso.
+
+## 4. Etapas, cada una con foto al lado de la de hoy
+
+1. Cuerpo y pies al mirar abajo, con las manos de hoy.
+2. Brazos desde los hombros con las manos vacías, el hacha y el pico.
+3. Armas, arco, escudo, caña y antorcha.
+4. Montado, nadando y planeando.
+
+Costo previsto: el viajero ya se dibuja en 3.ª persona, así que se cambia un
+dibujo por otro. Se mide en cada etapa. Si una etapa se ve peor que hoy, no
+entra.

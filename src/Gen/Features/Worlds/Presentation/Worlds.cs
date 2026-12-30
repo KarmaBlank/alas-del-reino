@@ -30,6 +30,11 @@ public static partial class Worlds
     /// </summary>
     public static readonly DartList<System.Func<Task>> Resets = new DartList<System.Func<Task>>();
     public static bool _switching = false;
+    /// <summary>
+    /// La página que se monte abre en el menú principal aunque venga de un
+    /// cambio de mundo (`menu_principal.md` §4, §6).
+    /// </summary>
+    public static bool ToMenu = false;
     public static long _switches = 0;
 
     public static WorldList List
@@ -99,24 +104,18 @@ public static partial class Worlds
     /// otra vez, que lee cada guardado y carga el planeta con la semilla
     /// nueva.
     /// </summary>
-    public static async Task<bool> Open(string id)
+    public static async Task<bool> Open(string id, bool again = false, bool toMenu = false)
     {
         var next = _list.ById(id);
-        if ((id == _current.Id) || (next is null) || _switching)
+        if (((id == _current.Id) && (!again)) || (next is null) || _switching)
         {
             return false;
         }
         _switching = true;
         try
         {
-            NativeLoading.Again($"Guardando {_current.Name}…");
-            await _frames(2L);
-            // que la carga tape antes de soltar nada
-            Page.Value = null;
-            // desmonta: cada sistema guarda en su dispose
-            await _frames(2L);
-            NativeLoading.Stage($"Cerrando {_current.Name}…");
-            await SaveFence.Drain();
+            await _close();
+            ToMenu = toMenu;
             foreach (var reset in Resets)
             {
                 await reset();
@@ -135,6 +134,73 @@ public static partial class Worlds
         {
             _switching = false;
         }
+    }
+
+    /// <summary>Tapa con la carga, desmonta (cada sistema guarda al soltarse) y espera a que terminen de escribir.</summary>
+    public static async Task _close()
+    {
+        NativeLoading.Again($"Guardando {_current.Name}…");
+        await _frames(2L);
+        // que la carga tape antes de soltar nada
+        Page.Value = null;
+        await _frames(2L);
+        NativeLoading.Stage($"Cerrando {_current.Name}…");
+        await SaveFence.Drain();
+    }
+
+    /// <summary>
+    /// Cierra el juego guardando todo (`menu_principal.md` §6). Si ya estaba
+    /// cambiando de mundo o cerrando, cierra ya.
+    /// </summary>
+    public static async Task Quit()
+    {
+        if (_switching)
+        {
+            D.Exit(0L);
+            return;
+        }
+        _switching = true;
+        try
+        {
+            await _close();
+        }
+        finally
+        {
+            D.Exit(0L);
+        }
+    }
+
+    /// <summary>«Mi primer mundo» comparte carpeta con los ajustes: no se borra.</summary>
+    public static bool CanDelete(WorldEntry w)
+    {
+        return DartString.IsNotEmpty(w.Folder);
+    }
+
+    /// <summary>
+    /// Borra [id] (`menu_principal.md` §4): su carpeta va a la Papelera. Si es
+    /// el abierto, antes abre el más reciente de los otros y queda en el menú.
+    /// </summary>
+    public static async Task<bool> Delete(string id)
+    {
+        var w = _list.ById(id);
+        if ((w is null) || (!CanDelete(w)) || _switching)
+        {
+            return false;
+        }
+        if (id == _current.Id)
+        {
+            if (!await Open(System.Linq.Enumerable.First(_list.Sorted, (WorldEntry o) => o.Id != id).Id, toMenu: true))
+            {
+                return false;
+            }
+        }
+        if (!_store.Recycle(w))
+        {
+            return false;
+        }
+        _list.Worlds.Remove(w);
+        _store.Save(_list);
+        return true;
     }
 
     public static async Task _frames(long n)

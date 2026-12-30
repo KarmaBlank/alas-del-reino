@@ -826,6 +826,12 @@ copa se leía como un rombo plano gris verdoso, no como una V de madera.
     1,14 a 1,18 ms. Es ruido de la medida: no cuesta nada que se vea.
   - Fotos: carpeta de notas `v_madera/`.
 
+### 5.11.7 El tronco caído es el del árbol (2026-12-30, pedido del dueño)
+
+Al talar cae el mismo tronco que estaba en pie, sin ramas ni hojas: su largo,
+su grosor y su afinado (`TreeStem` lo mide de la malla; `LogShape`, por
+especie). Un árbol chico da un tronco chico.
+
 ### 5.12 Picar las piedras del mundo (2026-12-09, pedido del dueño)
 
 El dueño, tras 69beeb1: «no puedo picar las piedras que están en el
@@ -1317,6 +1323,9 @@ por encima y no los puedo agarrar.»
 - La E y el contorno también apuntan a donde se ve el objeto.
 - La posición guardada no cambia (la del anfitrión): el pedido
   `recoger` va por id y el anfitrión solo mira que exista.
+
+**Lo que sueltas se queda** (2026-12-30, pedido del dueño): cae 0,35 u adelante y el imán no lo toca hasta
+que te alejas 1 u de ahí (`OwnDrops`). Al volver, se recoge.
 
 ## 7. Crafteo, fogata, antorcha, lecho y colocar
 

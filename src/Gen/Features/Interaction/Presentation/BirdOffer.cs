@@ -35,7 +35,7 @@ public static partial class BirdOfferLib
             yield break;
         }
         // El juego ya publica «se puede montar» (`mount.md` §5) cada cuadro.
-        bool canMount = (((Vector3 BirdComing, DartList<(Vector3 At, double Far, long Hearts, string Hint, double Loved, double Progress, double Pulse, string Ride, long Which)> Hearts, Vector3 MountPrompt, DartList<(Vector3 At, double Far, string Name)> Tags))(object)game.Marks.Value).MountPrompt is not null;
+        bool canMount = (((Vector3 BirdComing, Vector3 MountPrompt, DartList<(Vector3 At, double Far, string Name)> Tags))(object)game.Marks.Value).MountPrompt is not null;
         yield return new InteractOffer(key: "ave", point: bird.Body.Position.Clone(), radius: 0.45 * size, reach: DartDouble.Infinity, shyNear: Ride.MountReach(bird.Genome) + bird.Genome.GroundOffset, label: canMount ? "E  Montar" : "E  Llamar al ave", name: "Ave", act: () =>
         {
             game.Interact(aimed: true);

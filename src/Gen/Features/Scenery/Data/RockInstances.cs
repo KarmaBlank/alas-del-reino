@@ -122,12 +122,12 @@ public static partial class RockInstancesLib
     }
 
     /// <summary>
-    /// El pasto de arriba: el color del suelo, algo más claro y lima (como
+    /// El pasto de arriba: el color del suelo, apenas más claro (como
     /// la punta del pasto al sol).
     /// </summary>
     public static Vector3 GrassCapColor(Vector3 ground)
     {
-        return Vector3.Create(ground.X * 1.05 + 0.05, ground.Y * 1.15 + 0.06, ground.Z * 0.9);
+        return Vector3.Create(ground.X * 0.95 + 0.03, ground.Y * 0.95 + 0.03, ground.Z * 1.1 + 0.015);
     }
 
     /// <summary>

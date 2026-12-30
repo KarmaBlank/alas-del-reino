@@ -117,6 +117,8 @@ public class DirectionalLight(
     public Vector3 Color = color ?? Vector3.Create(1, 1, 1);
     public double Intensity = intensity;
     public bool CastsShadow = castsShadow;
+    /// <summary>Cuánto oscurece la sombra (0 a 1).</summary>
+    public double ShadowStrength = 1.0;
     public readonly double ShadowFadeRange = shadowFadeRange, ShadowSoftness = shadowSoftness,
         ShadowMaxDistance = shadowMaxDistance, ShadowCascadeSplitLambda = shadowCascadeSplitLambda,
         ShadowDepthBias = shadowDepthBias, ShadowNormalBias = shadowNormalBias;

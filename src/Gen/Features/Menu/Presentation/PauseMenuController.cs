@@ -33,6 +33,16 @@ public partial class PauseMenuController : ChangeNotifier
         _do(() => { State.Tab = t; });
     }
 
+    public void PickCreatures(bool on)
+    {
+        _do(() => { State.Creatures = on; });
+    }
+
+    public void ShowEquipment()
+    {
+        _do(State.ShowEquipment);
+    }
+
     public void Back()
     {
         _do(() =>

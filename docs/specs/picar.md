@@ -535,6 +535,12 @@ justo bajo el borde sale del verde del pasto.
     de ~0,9 u bajo el viajero, lo deja en el fondo y, con la cámara de
     siempre, saca `hoyo_1p_pared`, `hoyo_1p_costado` y `hoyo_3p`.
 
+### 6.1 Trepar y ojos (2026-12-30, pedido del dueño)
+
+- Caminar contra la pared de un hoyo ya no trepa: hay que **mantener saltar**.
+- Los ojos se quedan a 0,13 u de la roca (`EyeRoom`): más cerca, el plano
+  cercano la cortaba y se veía a través.
+
 ## 7. El pico y el feedback
 
 - El pico es una `SwingTool` del campamento (el tajo de arriba abajo,
@@ -547,6 +553,12 @@ justo bajo el borde sale del verde del pasto.
   lugar (celdas de 0,2 u) y se olvidan a los 6 s.
 - Poner: la esfera va centrada en la superficie que miras; no si te
   toca. Fantasma a 15 Hz.
+
+### 7.1 Pega lo que toca la punta (2026-12-30, pedido del dueño)
+
+`PickSwing.Touch`: primero lo que está en la mira; si ahí hay aire, lo primero
+que roza la punta al bajar (de 0,7 rad sobre la mira a 0,6 bajo ella, 0,16 a
+cada lado). Los golpes en el mismo lugar (0,32 u) se suman durante 8 s.
 
 ## 8. Rendimiento (60 FPS en GTX 1060)
 

@@ -108,6 +108,8 @@ public partial class FollowCamera
     /// titán, `colosales.md` §9.1), además del suelo y los obstáculos.
     /// </summary>
     public System.Func<Vector3, bool> SolidAt;
+    /// <summary>Si un punto está dentro de la roca, sin margen (`picar.md` §6).</summary>
+    public System.Func<Vector3, bool> RockAt;
     /// <summary>
     /// El viajero bajo tierra (en un túnel o una cueva, `cuevas_v2.md` §7):
     /// la cámara no se sube al suelo de afuera (lo veía a través del techo);
@@ -592,7 +594,12 @@ public partial class FollowCamera
         // pies a más de 0,3 u bajo el suelo, así que en un hoyo bajo, en 1.ª
         // persona, los ojos llegaban a la pared y el plano cercano ancho la
         // cortaba (se veía dentro del terreno, `picar.md` §6).
-        _projection.Near = (TightNear || (World.ObstaclePush(eye, NearTightReach) is not null) || ((SolidAt is { } t4_ ? t4_(eye) : default(bool?)) ?? false)) ? NearTight : NearWide;
+        bool nearRock = (SolidAt is { } t4_ ? t4_(eye) : default(bool?)) ?? false;
+        if (nearRock && (RockAt is not null))
+        {
+            eye.Add(EyeRoom.Push(eye, -view, RockAt));
+        }
+        _projection.Near = (TightNear || (World.ObstaclePush(eye, NearTightReach) is not null) || nearRock) ? NearTight : NearWide;
         var shown = eye;
         double free = D.Clamp((double)OverrideAmount, 0.0, 1.0);
         var oEye = OverrideEye;

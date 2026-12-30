@@ -20,6 +20,31 @@ Pedido: «todavía están muy raros. Se ven muy raros».
   termina 103° más allá, el jabalí 45°, el cerdo 40°, el uro 34°, la oveja 32°
   y la cabra 24°. Es de lo primero que hay que arreglar.
 
+### Revisión del 2026-12-30 (v0.18.1)
+
+El dueño preguntó si las animaciones, la IA y el aspecto de los animales
+habían mejorado: **no, siguen igual** que en Flutter. Medido sin ventana con
+`Pruebas --animales` (caza y granja); faltan las fotos.
+
+- **De lejos (a más de 30 u, o pasados los 20 más cercanos)** se dibujan con
+  piezas simples y **mueven las patas al revés**: el pie se levanta cuando va
+  hacia atrás y baja cuando va hacia adelante (`AnimalRig.Pose`, `lift`). El
+  pie de abajo se corre por el suelo entre el 36 y el 84 % de la zancada (el
+  ciervo, 84 %).
+- **Comiendo se dan vuelta solos**, también en el llano: el ciervo da casi
+  media vuelta en pocos segundos. De pie no pasa. Bajar la cabeza corre el
+  centro del cuerpo, `FaunaBridge.Drive` lo quiere devolver y el cuerpo cree
+  que le piden caminar. En ladera pasa en las diez especies (57–180°).
+- **Al salir corriendo de golpe la pata se estira** más que su largo: jabalí,
+  9 % de las muestras; conejo, 15 % (arranque instantáneo, peor caso).
+- **Las criaturas que pacen** sortean en cada decisión si comen
+  (`CreatureBrain.Decide`): cambian 5,3 veces por segundo entre bajar y
+  levantar la cabeza.
+- **IA**: sin nadie cerca solo pasean y comen, a 3,4 u de su casa como mucho,
+  y cambian 12–14 veces por minuto. No buscan agua, no van en grupo (solo se
+  contagian el susto) y nadie caza a nadie.
+- Bien: caminando cerca, el pie apoyado no resbala nada.
+
 ## 2. Guardar y atrapar: «absorber»
 
 Pedido: «esto de absorberlos… está medio raro».
@@ -99,6 +124,9 @@ va por el mundo».
   el saludo: el código de la sala cambia cada vez).
 
 ## 7. Menú principal de videojuego
+
+**Aprobado el 2026-12-30.** Su spec es `menu_principal.md`; los textos viejos,
+`textos_viejos.md`.
 
 Pedido (2026-12-30): «un menú del juego cuando abrís tipo Minecraft… que se vea
 un mundo de fondo generado… cuando le des crear nuevo mundo no te cierre el

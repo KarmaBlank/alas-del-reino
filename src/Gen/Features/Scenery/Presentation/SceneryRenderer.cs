@@ -779,6 +779,13 @@ public partial class SceneryRenderer
             {
                 Obstacles.Remove(k);
             }
+            // Al volver, lo sólido vuelve: sin esto las piedras y los árboles
+            // de un parche ya puesto se atravesaban (`scenery.md` §6).
+            else if (SolidAgain(d, _solid.Contains(k), _built.Get(k).Value.Near))
+            {
+                _putSolids(k, _built.Get(k).Value.Data);
+                _solid.Add(k);
+            }
         }
         _trim();
     }
@@ -860,6 +867,9 @@ public partial class SceneryRenderer
             }
         }
     }
+
+    /// <summary>Si a un parche que ya se ve le falta poner sus formas sólidas.</summary>
+    public static bool SolidAgain(double d, bool solid, bool near) => near && !solid && d < _nearIn;
 
     public static PatchTier _tier(PatchTier current, double d)
     {

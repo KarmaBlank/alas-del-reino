@@ -72,6 +72,11 @@ public static partial class PracticeClearingTestLib
             var all = find(3L, surface: (Vector3 d) => (PracticeClearingTestLib._arc(start, d) > 1L && PracticeClearingTestLib._arc(start, d) < 5L) ? PracticeClearingTestLib._r + 4L : PracticeClearingTestLib._r);
             Comprobar.Expect(PracticeClearingTestLib._same(all.Center, first), Comprobar.IsTrue);
         });
+        Comprobar.Test("todo empinado: el más plano, nunca encima del jugador", () =>
+        {
+            var l = find(1L, surface: (Vector3 d) => PracticeClearingTestLib._r + 0.5 * PracticeClearingTestLib._arc(start, d));
+            Comprobar.Expect(PracticeClearingTestLib._arc(start, l.Center.Normalized()) > 11, Comprobar.IsTrue);
+        });
         Comprobar.Test("sin candidato bueno, el inicio", () =>
         {
             var l = find(1L, water: (Vector3 _1) => true);

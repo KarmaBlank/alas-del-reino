@@ -140,6 +140,7 @@ public partial class BeltsController
 
     public void _frame(double dt)
     {
+        dt = Game.Held(dt);
         long? seed = Game.PlanetSeed;
         if (seed is null)
         {

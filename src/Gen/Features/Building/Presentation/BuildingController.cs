@@ -10,12 +10,11 @@ public sealed partial class BuildPanel : DartEnum
 {
     public static readonly BuildPanel Chest = new("chest", 0);
     public static readonly BuildPanel Travel = new("travel", 1);
-    public static readonly BuildPanel Gear = new("gear", 2);
-    public static readonly BuildPanel Bags = new("bags", 3);
+    public static readonly BuildPanel Bags = new("bags", 2);
     /// <summary>El panel de una estación (`estaciones.md` §4).</summary>
-    public static readonly BuildPanel Station = new("station", 4);
+    public static readonly BuildPanel Station = new("station", 3);
 
-    public static readonly DartList<BuildPanel> Values = DartList<BuildPanel>.Unmodifiable(new BuildPanel[] { Chest, Travel, Gear, Bags, Station });
+    public static readonly DartList<BuildPanel> Values = DartList<BuildPanel>.Unmodifiable(new BuildPanel[] { Chest, Travel, Bags, Station });
 
     private BuildPanel(string enumName, long enumIndex) : base(enumName, enumIndex) { }
 }
@@ -240,7 +239,7 @@ public partial class BuildingController : ChestHost
     public double _awakeReadAt = -99.0;
     /// <summary>Bloquea el viaje (zona de pelea, carrera; fases 6 y 12).</summary>
     public System.Func<bool> TravelBlocked;
-    /// <summary>A quién le abrió G el equipo: null el ave; si no, la compañera.</summary>
+    /// <summary>De quién es el equipo que se mira: null el ave; si no, la compañera.</summary>
     public Companion _gearOf;
     /// <summary>
     /// Adónde va a trabajar cada compañera del establo (la huerta o el
@@ -1722,10 +1721,6 @@ public partial class BuildingController : ChestHost
         {
             text = "Y  Viaje rápido";
         }
-        if ((text is null) && NearCreature)
-        {
-            text = "G  Equipo de tu criatura";
-        }
         // Con el martillo en la mano, que se vea cómo abrir el modo obra
         // (`construccion_v3.md` §7.1; pedido del dueño, 2026-12-18).
         if ((text is null) && _hammer.Live)
@@ -2332,81 +2327,38 @@ public partial class BuildingController : ChestHost
         get => (_gearOf is { } t121_ ? t121_.Name : default(string)) ?? Game.BirdTitle;
     }
 
-    /// <summary>
-    /// A quién le abriría G el equipo ahora (§5): la montada; si no, la
-    /// más cercana a mano entre tu ave y tu compañera de afuera. `bird`:
-    /// es el ave; null: nadie cerca.
-    /// </summary>
-    public (bool Bird, Companion Pal)? _gearTarget()
+    /// <summary>De quién es el equipo que se ve en el menú (null: el ave).</summary>
+    public Companion GearOf
     {
-        var pal = Creatures.Party.Out;
-        (Vector3, double)? at = Creatures.CompanionAt;
-        if (Creatures.Riding && (pal is not null))
+        get => _gearOf;
+        set
         {
-            return (Bird: false, Pal: pal);
+            _gearOf = value;
+            Revision.Value++;
         }
-        var s = Game.LocalState;
-        bool hasBird = Creatures.HasBird;
-        if (s.Mounted && hasBird)
-        {
-            return (Bird: true, Pal: (Companion)(null));
-        }
-        double best = DartDouble.Infinity;
-        (bool Bird, Companion Pal)? @out = default;
-        if (hasBird)
-        {
-            double d = s.Bird.Body.Position.DistanceTo(_pos);
-            if (d < 2L + s.Bird.Genome.Size)
-            {
-                best = d;
-                @out = (Bird: true, Pal: (Companion)(null));
-            }
-        }
-        if ((pal is not null) && (at is not null))
-        {
-            double d = at.Value.Item1.DistanceTo(_pos);
-            if (d < 2L + 2L * at.Value.Item2 && d < best)
-            {
-                @out = (Bird: false, Pal: pal);
-            }
-        }
-        return @out;
-    }
-
-    /// <summary>Hay una criatura a mano para G.</summary>
-    public bool NearCreature
-    {
-        get => _gearTarget() is not null;
-    }
-
-    /// <summary>G: abre «Equipo de tu criatura» con la montada o la más cercana.</summary>
-    public void OpenGear()
-    {
-        if ((((BuildPanel)(object)Panel.Value) == BuildPanel.Gear) || (((BuildPanel)(object)Panel.Value) == BuildPanel.Bags))
-        {
-            ClosePanel();
-            return;
-        }
-        (bool Bird, Companion Pal)? t = _gearTarget();
-        if (t is null)
-        {
-            Camp.Say("Acércate a tu criatura");
-            return;
-        }
-        _gearOf = t.Value.Pal;
-        Panel.Value = BuildPanel.Gear;
-        Revision.Value++;
     }
 
     /// <summary>
-    /// Solo `--foto-equipo`: abre el equipo de [pal] (null: el ave) sin
-    /// mirar la distancia.
+    /// Todas tus criaturas para Equipo → «Tus criaturas» (`ui.md` §13.7.1): el
+    /// ave, el grupo y las del establo.
     /// </summary>
-    public void DebugOpenGear(Companion pal)
+    public DartList<CreatureRow> CreatureRows()
     {
-        _gearOf = pal;
-        Panel.Value = BuildPanel.Gear;
-        Revision.Value++;
+        var party = Creatures.Party;
+        var on = Creatures.Equipped;
+        var rows = new DartList<CreatureRow>();
+        if (Creatures.HasBird)
+        {
+            rows.Add(new CreatureRow(null, Game.BirdTitle, "Tu ave", "Tu ave: te lleva por el aire", Creatures._birdColor(), on is null, false));
+        }
+        foreach (bool resting in new[] { false, true })
+        {
+            foreach (var c in resting ? party.Stable : party.Party)
+            {
+                rows.Add(new CreatureRow(c, c.Name, $"Nivel {c.Level}", $"Nivel {c.Level} · {CompanionSheet.Of(c).Role}", c.Species.Palette.Base, D.Identical(c, on), resting));
+            }
+        }
+        return rows;
     }
 
     /// <summary>Cambió el equipo del panel: guarda al dueño que toque.</summary>

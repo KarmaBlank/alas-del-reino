@@ -208,6 +208,7 @@ public sealed class Dibujante
                 var cut = near * System.Math.Pow(far / near, p) * sun.ShadowCascadeSplitLambda + (near + (far - near) * p) * (1 - sun.ShadowCascadeSplitLambda);
                 RS.LightSetParam(SunLight, RS.LightParam.ShadowSplit1Offset + i - 1, (float)(cut / far));
             }
+            RS.LightSetParam(SunLight, RS.LightParam.ShadowOpacity, (float)sun.ShadowStrength);
             // El margen de verdad lo pone cada material (`WlShadowOffset`).
             RS.LightSetParam(SunLight, RS.LightParam.ShadowBias, 0.02f);
             RS.LightSetParam(SunLight, RS.LightParam.ShadowNormalBias, 0);

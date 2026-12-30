@@ -655,6 +655,14 @@ como un enjambre. Ahora, sutil y bonito:
   como mucho 28 (antes 120), a 0,25 u de una hoja como mucho 2 más (antes
   5) y separadas en promedio > 1,5 u del centro del grupo.
 
+### 11.8 Manchas de viento (2026-12-30, pedido del dueño)
+
+Manchas que cruzan el prado y tumban la hoja a su paso; la hoja tumbada
+muestra el dorso, más claro. Pasto, suelo, árboles y sus dibujos de lejos usan
+la misma cuenta (`viento.gdshaderinc`, igual a `WindWaves.ValueAt`): por donde
+pasa se mueve todo junto. Miden 11 u a favor del viento y 17 de costado, y se
+repiten cada 64. Prueba: `WindWavesTest`.
+
 ### 11.4 Rendimiento
 
 Por vértice de pasto y de planta: 4 frentes con un producto punto y un

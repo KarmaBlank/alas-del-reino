@@ -216,8 +216,10 @@ granja da los mejores efectos.
   - por tipo de cuerpo: arnés de vuelo para cualquier voladora, aletas
     para las acuáticas;
   - por especie: equipos raros del Códice.
-- La tecla G abre «Equipo de tu criatura» con la que tengas más cerca o
-  la que montas.
+- Se pone y se saca en **Equipo → «Tus criaturas»** (`ui.md` §13.7.1), a
+  cualquier distancia. La tecla G y su aviso se quitaron (dueño,
+  2026-12-30: «quítalo; tendría que ser un menú aparte, equipamiento tuyo
+  y equipamiento de las criaturas que tienes»).
 - **Plumas → «brisa».** Las plumas doradas suben el **vuelo de cualquier
   montura voladora**, no solo del ave: nivel 1–5, impulso y velocidad.
   - Si no tienes voladora, se guardan.
@@ -265,12 +267,8 @@ granja da los mejores efectos.
   código, pero no como objetos. Ahora son objetos y tienen receta.
 - **Las raras.** Se dan una vez, al estudiar la especie en el Códice
   (★).
-- **G.** Abre «Equipo de tu criatura · nombre» con la montada:
-  - el ave, si vas en ella;
-  - la compañera, si la montas.
-  - A pie, abre la más cercana entre tu ave y tu compañera de afuera.
-  - Sin ninguna cerca, dice «Acércate a tu criatura».
-  - Las alforjas abiertas dicen de quién son.
+- **Alforjas.** Se abren desde esa pantalla, como un cofre, y dicen de
+  quién son.
 - **Brisa.** `FlightProgress` sigue con los mismos umbrales (10, 30, 60,
   100 plumas). Cada nivel:
   - sube el impulso y su tope en el ave;
@@ -283,10 +281,8 @@ granja da los mejores efectos.
   - `FlightPhysics.glideScale`, sobre lo que cae planeando en vuelo y
     en las que planean;
   - `swimScale`, sobre el nado de la montada.
-- **HUD.** La píldora de la rueda es igual para todas:
-  - «Montas a Fénix carmesí»;
-  - «Afuera: X»;
-  - «Sin criatura» si no tienes ave.
+- **HUD.** El rótulo de la equipada es igual para todas (`criaturas.md`
+  §7.1).
 - **Pendiente (fuera de F2).** Hoy ninguna voladora del Códice se monta
   (`MountKind.air` no tiene física de montura), así que «cualquier
   voladora» es el ave y las de tierra con alas que planean. Cuando se

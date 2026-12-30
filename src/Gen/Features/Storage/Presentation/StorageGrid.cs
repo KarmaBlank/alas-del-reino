@@ -178,6 +178,8 @@ public partial class StorageGrid : StatelessWidget
     public readonly System.Action<long> OnTap;
     public readonly System.Action<long> OnSecondary;
     public readonly System.Action<long?> OnHover;
+    /// <summary>Lo que llevas puesto, para comparar en la ventanita.</summary>
+    public (string Armor, string Trinket) Worn;
 
     public StorageGrid(Inventory inv, StorageFilter filter, Key key = null, long from = 0, long columns = 8, double cell = 50.0, long? focus = default, long? held = default, System.Action<long> onTap = null, System.Action<long> onSecondary = null, System.Action<long?> onHover = null) : base(key: key)
     {
@@ -193,6 +195,11 @@ public partial class StorageGrid : StatelessWidget
         this.OnHover = onHover;
     }
 
+    Widget _tipped(long i, BuildContext context, Widget cell)
+    {
+        return (Inv.Slots[i] is null) ? cell : new UiTip(() => ItemCards.Item(Inv, i, Worn, null, context), cell);
+    }
+
     public override Widget Build(BuildContext context)
     {
         double k = UiScale.Of(context);
@@ -206,7 +213,7 @@ public partial class StorageGrid : StatelessWidget
         {
             foreach (long i in order)
             {
-                l3_.Add(new MouseRegion(onEnter: (PointerEnterEvent _1) => { if (OnHover is { } t4_) t4_(i); }, onExit: (PointerExitEvent _1) => { if (OnHover is { } t5_) t5_(null); }, child: new GestureDetector(onTap: (OnTap is null) ? (System.Action)(null) : (System.Action)(() => { OnTap(i); }), onSecondaryTap: (OnSecondary is null) ? (System.Action)(null) : (System.Action)(() => { OnSecondary(i); }), child: new StorageCell(key: new ValueKey<long>(i), stack: Inv.Slots[i], size: size, focused: i == Focus, held: i == Held))));
+                l3_.Add(new MouseRegion(onEnter: (PointerEnterEvent _1) => { if (OnHover is { } t4_) t4_(i); }, onExit: (PointerExitEvent _1) => { if (OnHover is { } t5_) t5_(null); }, child: new GestureDetector(onTap: (OnTap is null) ? (System.Action)(null) : (System.Action)(() => { OnTap(i); }), onSecondaryTap: (OnSecondary is null) ? (System.Action)(null) : (System.Action)(() => { OnSecondary(i); }), child: _tipped(i, context, new StorageCell(key: new ValueKey<long>(i), stack: Inv.Slots[i], size: size, focused: i == Focus, held: i == Held)))));
             }
             for (long b = 0; b < blanks; b++)
             {
@@ -254,15 +261,20 @@ public partial class StorageToolbar : StatelessWidget
                 }
             })));
             l6_.Add(new SizedBox(height: UiSpace.Sm * k));
-            l6_.Add(new SizedBox(width: DartDouble.Infinity, height: 38L * k, child: new UiPaperTheme(child: new TextField(controller: Filter.Search, focusNode: Filter.SearchFocus, style: UiText.Body(k), decoration: new InputDecoration(isDense: true, hintText: "Buscar…  ( / )", hintStyle: UiText.Detail(k), prefixIcon: new Icon(Icons.Search, size: 18L * k, color: UiColors.InkMuted), contentPadding: new EdgeInsets(default(EdgeInsets.CtorSymmetric), horizontal: UiSpace.Sm * k, vertical: UiSpace.Xs * k))))));
-            if (OnSort is not null)
+            var search = new SizedBox(width: DartDouble.Infinity, height: 38L * k, child: new UiPaperTheme(child: new TextField(controller: Filter.Search, focusNode: Filter.SearchFocus, style: UiText.Body(k), decoration: new InputDecoration(isDense: true, hintText: "Buscar…  ( / )", hintStyle: UiText.Detail(k), prefixIcon: new Icon(Icons.Search, size: 18L * k, color: UiColors.InkMuted), contentPadding: new EdgeInsets(default(EdgeInsets.CtorSymmetric), horizontal: UiSpace.Sm * k, vertical: UiSpace.Xs * k)))));
+            if (OnSort is null)
             {
-                l6_.AddAll(DartList<Widget>.Of(new Widget[]
+                l6_.Add(search);
+            }
+            else
+            {
+                // Buscar y ordenar, en una sola fila.
+                l6_.Add(new Row(children: DartList<Widget>.Of(new Widget[]
                 {
-                    new SizedBox(height: UiSpace.Sm * k),
-                    new Wrap(spacing: UiSpace.Xs * k, runSpacing: UiSpace.Xs * k, crossAxisAlignment: WrapCrossAlignment.Center, children: D.Build(new DartList<Widget>(), l8_ =>
+                    new Expanded(child: search),
+                    new SizedBox(width: UiSpace.Sm * k),
+                    new Wrap(spacing: UiSpace.Xs * k, crossAxisAlignment: WrapCrossAlignment.Center, children: D.Build(new DartList<Widget>(), l8_ =>
                     {
-                        l8_.Add(new Text("Ordenar", style: UiText.Detail(k)));
                         foreach (var s in StorageSort.Values)
                         {
                             l8_.Add(new UiChip(label: s.Label, selected: Filter.Sort == s, onTap: () =>
@@ -272,46 +284,8 @@ public partial class StorageToolbar : StatelessWidget
                             }));
                         }
                     })),
-                }));
+                })));
             }
         })));
-    }
-}
-
-/// <summary>
-/// La ficha de lo que está bajo el mouse o el foco (§1): nombre,
-/// categoría y cuántas hay en total; debajo, para qué sirve si es arma,
-/// equipo o herramienta. Alto fijo y sin fundido cruzado:
-/// al pasar rápido de una casilla a otra dos fichas no se enciman.
-/// </summary>
-public partial class StorageTip : StatelessWidget
-{
-    public readonly Inventory Inv;
-    /// <summary>Lo que llevas puesto, para comparar.</summary>
-    public readonly (string Armor, string Trinket) Worn;
-    public readonly long? Index;
-
-    public StorageTip(Inventory inv, long? index, Key key = null, (string Armor, string Trinket)? wornOrDefault = null) : base(key: key)
-    {
-        (string Armor, string Trinket) worn = wornOrDefault ?? (Armor: (string)(null), Trinket: (string)(null));
-        this.Inv = inv;
-        this.Index = index;
-        this.Worn = worn;
-    }
-
-    public override Widget Build(BuildContext context)
-    {
-        double k = UiScale.Of(context);
-        long? i = Index;
-        ItemStack s = ((i is null) || i.Value < 0 || i.Value >= Inv.Size) ? (ItemStack)(null) : (ItemStack)(Inv.Slots[i.Value]);
-        return new SizedBox(height: 68L * k, child: (s is null) ? (RenderObjectWidget)(new SizedBox(default(SizedBox.CtorShrink))) : (RenderObjectWidget)(new Column(crossAxisAlignment: CrossAxisAlignment.Start, children: DartList<Widget>.Of(new Widget[]
-        {
-            new Text(default(Text.CtorRich), new TextSpan(children: DartList<InlineSpan>.Of(new InlineSpan[]
-            {
-                new TextSpan(text: Items.Of(s.Id).Name, style: UiText.Body(k).CopyWith(fontWeight: FontWeight.W700)),
-                new TextSpan(text: ($"  ·  {StorageCategory.Of(s.Id).Label}" + $"  ·  {Inv.Count(s.Id)} en total"), style: UiText.Detail(k)),
-            })), maxLines: 1L, overflow: TextOverflow.Ellipsis),
-            new Text(CharacterSheet.ItemLines(s.Id, armor: Worn.Armor, trinket: Worn.Trinket).Join("  ·  "), maxLines: 2L, overflow: TextOverflow.Ellipsis, style: UiText.Detail(k)),
-        }))));
     }
 }

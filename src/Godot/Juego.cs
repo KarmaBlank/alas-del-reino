@@ -126,7 +126,7 @@ public partial class Juego : Godot.Node
 
     public override void _Notification(int what)
     {
-        if (what == NotificationWMCloseRequest) Leave(0);
+        if (what == NotificationWMCloseRequest) _ = Features.Worlds.Presentation.Worlds.Quit();
         if (what == NotificationApplicationFocusOut) { HardwareKeyboard.Instance.ReleaseAll(); AppLifecycleListener.Tell(AppLifecycleState.Inactive); }
         if (what == NotificationApplicationFocusIn) AppLifecycleListener.Tell(AppLifecycleState.Resumed);
     }

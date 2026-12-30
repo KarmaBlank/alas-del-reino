@@ -26,6 +26,8 @@ public partial class PauseMenuView : StatelessWidget
 {
     /// <summary>La pantalla de personaje (§13.7); null: la entrada no hace nada.</summary>
     public readonly CharacterHooks Character;
+    /// <summary>La pestaña «Tus criaturas» de Equipo (§13.7.1).</summary>
+    public readonly CreatureGearHooks Creatures;
     public readonly PauseMenuController Menu;
     /// <summary>
     /// Un ajuste cambió (p. ej. el tamaño de la interfaz: la página se
@@ -42,7 +44,7 @@ public partial class PauseMenuView : StatelessWidget
     public readonly System.Action OnShowControls;
     public readonly UpdateController Updates;
 
-    public PauseMenuView(PauseMenuController menu, System.Action<PauseEntry> onChoose, GraphicsHooks graphics, System.Func<bool> inRoom, System.Func<bool> guideHidden, System.Action onToggleGuide, System.Action onShowControls, Key key = null, System.Action onChanged = null, UpdateController updates = null, CharacterHooks character = null) : base(key: key)
+    public PauseMenuView(PauseMenuController menu, System.Action<PauseEntry> onChoose, GraphicsHooks graphics, System.Func<bool> inRoom, System.Func<bool> guideHidden, System.Action onToggleGuide, System.Action onShowControls, Key key = null, System.Action onChanged = null, UpdateController updates = null, CharacterHooks character = null, CreatureGearHooks creatures = null) : base(key: key)
     {
         this.Menu = menu;
         this.OnChoose = onChoose;
@@ -54,6 +56,7 @@ public partial class PauseMenuView : StatelessWidget
         this.OnChanged = onChanged;
         this.Updates = updates;
         this.Character = character;
+        this.Creatures = creatures;
     }
 
     public override Widget Build(BuildContext context)
@@ -64,7 +67,7 @@ public partial class PauseMenuView : StatelessWidget
             bool options = s.Screen == PauseScreen.Options;
             bool sheet = s.Screen == PauseScreen.Character;
             bool sub = options || sheet;
-            return new UiPaperTheme(child: new UiPanel(open: s.Open, title: options ? "Opciones" : sheet ? "Personaje" : InRoom() ? "Menú" : "En pausa", closeHint: sub ? "Esc volver" : "Esc continuar", onClose: sub ? (System.Action)(Menu.Back) : (System.Action)(Menu.Close), maxWidth: sheet ? 820.0 : options ? 760.0 : 460.0, maxHeight: sub ? 720.0 : 760.0, child: new AnimatedSwitcher(duration: UiMotion.Quick, child: (sheet && (Character is not null)) ? (Widget)(new CharacterView(key: new ValueKey<string>("personaje"), hooks: Character)) : (Widget)(options ? (Widget)(new Options(key: new ValueKey<string>("opciones"), menu: Menu, graphics: Graphics, guideHidden: GuideHidden, onToggleGuide: OnToggleGuide, onShowControls: OnShowControls, onChanged: OnChanged)) : (Widget)(new Main(key: new ValueKey<string>("principal"), menu: Menu, onChoose: OnChoose, inRoom: InRoom(), updates: Updates))))));
+            return new UiPaperTheme(child: new UiPanel(open: s.Open, title: options ? "Opciones" : sheet ? "Equipo" : InRoom() ? "Menú" : "En pausa", closeHint: s.Direct ? "Esc cerrar" : sub ? "Esc volver" : "Esc continuar", onClose: sub ? (System.Action)(Menu.Back) : (System.Action)(Menu.Close), maxWidth: sheet ? 860.0 : options ? 760.0 : 460.0, maxHeight: sub ? 720.0 : 760.0, child: new AnimatedSwitcher(duration: UiMotion.Quick, child: (sheet && (Character is not null)) ? (Widget)(new EquipmentView(Menu, Character, Creatures, key: new ValueKey<string>("equipo"))) : (Widget)(options ? (Widget)(new Options(key: new ValueKey<string>("opciones"), menu: Menu, graphics: Graphics, guideHidden: GuideHidden, onToggleGuide: OnToggleGuide, onShowControls: OnShowControls, onChanged: OnChanged)) : (Widget)(new Main(key: new ValueKey<string>("principal"), menu: Menu, onChoose: OnChoose, inRoom: InRoom(), updates: Updates))))));
         });
     }
 }

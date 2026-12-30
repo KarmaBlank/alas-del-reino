@@ -726,3 +726,16 @@ valles y la luna reflejada en el agua. Los números viven en
 - Raster en las fotos (release, 1264×681): 1,1–1,3 ms antes y después.
   Fotos: `side-session-notes/…/noche_botw/cielo_*`, `lagos_*` y
   `comparar_noche.png`.
+
+## Sombras quietas (2026-12-30, pedido del dueño)
+
+El sol gira seguido, no a saltos (antes todas las sombras se corrían juntas),
+y la sombra entra y sale con la luz del día en vez de aparecer. Pendiente:
+el dueño vio desaparecer una sombra al mirar abajo; `--foto-titan-pie
+<carpeta>` compara de frente y abajo desde el mismo punto y ahí no pasa.
+
+## Rayos de sol (2026-12-30, pedido del dueño)
+
+`rayos.gdshader`: además del resplandor cerrado, un lóbulo ancho para que se
+vean sin mirar el sol de frente. La niebla que los enciende crece con la
+distancia (30 u): lo cercano no se pone lechoso.

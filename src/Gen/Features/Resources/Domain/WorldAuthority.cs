@@ -329,6 +329,7 @@ public partial class WorldAuthority
             { "h", height },
             { "r", radius },
             { "p", pine },
+            { "sp", node["sp"] },
             { "ch", cut },
             { "l", _newId() },
             { "lc", WorldChangesLib.VecJson(center) },
@@ -564,7 +565,9 @@ public partial class WorldAuthority
                         { "c", WorldChangesLib.VecJson(center + (axis * ((i + 0.5) * piece - (log.Length / 2L)))) },
                         { "x", WorldChangesLib.VecJson(axis) },
                         { "ll", piece * 0.96 },
-                        { "r", log.Radius },
+                        // Cada corto con el grosor de su parte del tronco.
+                        { "r", log.Foot + (log.Top - log.Foot) * i / n },
+                        { "r2", log.Foot + (log.Top - log.Foot) * (i + 1) / n },
                     });
                 }
             }) },

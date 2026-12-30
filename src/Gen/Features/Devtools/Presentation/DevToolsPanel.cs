@@ -85,6 +85,7 @@ public partial class DevToolsPanelState : State<DevToolsPanel>
     public DevCategory _cat = DevCategory.All;
     public readonly TextEditingController _query = new TextEditingController();
     public readonly TextEditingController _creatureQuery = new TextEditingController();
+    public readonly HashSet<DevCreatureFilter> _filters = new HashSet<DevCreatureFilter>();
 
     public override void Dispose()
     {
@@ -160,18 +161,8 @@ public partial class DevToolsPanelState : State<DevToolsPanel>
 
     public global::Worldloom.Interfaz.Widget _creatures(double k)
     {
-        var q = DevTools.Fold(DartString.Trim(_creatureQuery.Text));
         var codex = PlanetCodex.Active;
-        var species = D.Build(new DartList<SpeciesDef>(), l5_ =>
-        {
-            foreach (var s in codex.Species)
-            {
-                if (DartString.IsEmpty(q) || DartString.Contains(DevTools.Fold(s.Name), q) || ($"{s.Number}" == q))
-                {
-                    l5_.Add(s);
-                }
-            }
-        });
+        var species = DevTools.CreatureSearch(codex.Species, _creatureQuery.Text, _filters);
         global::Worldloom.Interfaz.Widget row(string title, string sub, DartList<global::Worldloom.Interfaz.Widget> actions)
         {
             return new Padding(padding: new EdgeInsets(default(EdgeInsets.CtorSymmetric), vertical: 2L * k), child: new Row(children: D.Build(new DartList<global::Worldloom.Interfaz.Widget>(), l6_ =>
@@ -196,9 +187,17 @@ public partial class DevToolsPanelState : State<DevToolsPanel>
                 });
             }),
             new SizedBox(height: 6L * k),
+            new Wrap(spacing: 4L * k, runSpacing: 4L * k, children: D.Build(new DartList<global::Worldloom.Interfaz.Widget>(), l10_ =>
+            {
+                foreach (var f in DevCreatureFilter.Values)
+                {
+                    l10_.Add(new ChoiceChip(label: new Text(f.Label), selected: _filters.Contains(f), visualDensity: VisualDensity.Compact, onSelected: (bool _1) => { SetState(() => { if (!_filters.Remove(f)) _filters.Add(f); }); }));
+                }
+            })),
+            new SizedBox(height: 6L * k),
             new Expanded(child: new ListView(children: D.Build(new DartList<global::Worldloom.Interfaz.Widget>(), l8_ =>
             {
-                l8_.Add(new Text(($"Códice {(codex.IsClassic ? "clásico" : "del planeta")} · " + $"{codex.Species.Length} especies"), style: UiText.Detail(k)));
+                l8_.Add(new Text(($"Códice {(codex.IsClassic ? "clásico" : "del planeta")} · " + ((species.Length == codex.Species.Length) ? $"{codex.Species.Length} especies" : $"{species.Length} de {codex.Species.Length} especies")), style: UiText.Detail(k)));
                 foreach (var s in species)
                 {
                     l8_.Add(row($"#{DartString.PadLeft(D.S(s.Number), 3L, "0")} {s.Name}", D.Build(new DartList<string>(), l9_ =>
@@ -297,7 +296,7 @@ public partial class DevToolsPanelState : State<DevToolsPanel>
                 new OutlinedButton(onPressed: () => { _report(((DevToolsPanel)(object)Widget).Host.GoVillage(), "No hay aldeas"); }, child: new Text("Aldea")),
             })),
             new Divider(),
-            toggle("Volar libre", "Espacio sube · C baja · Shift rápido", DevTools.FreeFly, (bool v) => { DevTools.FreeFly = v; }),
+            toggle("Volar libre", "Espacio sube · C baja · Shift acelera", DevTools.FreeFly, (bool v) => { DevTools.FreeFly = v; }),
             toggle("Sin daño", "Nada te quita vida", DevTools.NoDamage, (bool v) => { DevTools.NoDamage = v; }),
             toggle("Recetas: todas", "Todas a la vista; no se aprenden", DevTools.AllRecipes, (bool v) => { DevTools.AllRecipes = v; }),
             new SizedBox(height: 6L * k),

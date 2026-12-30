@@ -520,6 +520,10 @@ public static class FmatTable
             InstanceFloats = 0, FullRow = 0, Transparent = false, Reflects = false,
             Defaults = new()
             {
+                ["wave_origin"] = [0f, 0f, 0f, 0f],
+                ["wave_axis"] = [1f, 0f, 0f, 0f],
+                ["wave_side"] = [0f, 0f, 1f, 0f],
+                ["wave_phase"] = [0f, 0f, 0f, 0f],
                 ["cel"] = [1.0f],
                 ["cel_soft"] = [0.04f],
                 ["cel_mid"] = [0.7f],

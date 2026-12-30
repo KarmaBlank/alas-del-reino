@@ -306,7 +306,7 @@ public partial class GearSlotsView : StatelessWidget
     public static Widget _slot(string id, string label, double k, HudIcon icon = null)
     {
         bool full = id is not null;
-        return new Tooltip(message: full ? label : $"{label}: vacía. Equípala en Esc → Personaje", child: new SizedBox(width: 32L * k, height: 32L * k, child: new Stack(children: D.Build(new DartList<Widget>(), l2_ =>
+        return new Tooltip(message: full ? label : $"{label}: vacía. Equípala en Esc → Equipo", child: new SizedBox(width: 32L * k, height: 32L * k, child: new Stack(children: D.Build(new DartList<Widget>(), l2_ =>
         {
             l2_.Add(new Positioned(default(Positioned.CtorFill), child: new DecoratedBox(decoration: new BoxDecoration(color: full ? (Color)(UiColors.PaperSolid) : (Color)(null), borderRadius: new BorderRadius(default(BorderRadius.CtorCircular), 6L * k), border: Border.All(color: full ? UiColors.InkSoft : UiColors.InkFaint, width: (full ? 1.2 : 0.8) * k)), child: new Center(child: full ? (Widget)(new ItemIcon(id, size: 28L * k)) : (Widget)(new Opacity(opacity: 0.3, child: (icon is not null) ? (StatelessWidget)(new HudIconView(icon, size: 22L * k, mono: true)) : (StatelessWidget)(new Text(DartString.At(label, 0L), style: UiText.Detail(k)))))))));
             if (full)
@@ -338,8 +338,12 @@ public partial class CombatCrossView : StatefulWidget
     public readonly ValueNotifier<long> HitMark;
     public readonly System.Func<bool> HitMarkFull;
 
-    public CombatCrossView(ValueNotifier<CombatView> view, ValueNotifier<long> flash, Key key = null, ValueNotifier<double> aim = null, ValueNotifier<long> hitMark = null, System.Func<bool> hitMarkFull = null, ValueNotifier<long> hurt = null, System.Func<double> hurtAngle = null) : base(key: key)
+    /// <summary>Con un menú delante: ni mira, ni flechas, ni resistencia (`combate.md` §17.3).</summary>
+    public readonly System.Func<bool> Covered;
+
+    public CombatCrossView(ValueNotifier<CombatView> view, ValueNotifier<long> flash, Key key = null, ValueNotifier<double> aim = null, ValueNotifier<long> hitMark = null, System.Func<bool> hitMarkFull = null, ValueNotifier<long> hurt = null, System.Func<double> hurtAngle = null, System.Func<bool> covered = null) : base(key: key)
     {
+        this.Covered = covered;
         this.View = view;
         this.Flash = flash;
         this.Aim = aim;
@@ -391,12 +395,23 @@ public partial class CombatCrossViewState : TickerState<CombatCrossView>
         set { _hurtLate = value; _hurtLateSet = true; }
     }
     public double _hurtAngle = DartDouble.Nan;
+    public Ticker _watch;
+    public bool _covered = false;
 
     public override void InitState()
     {
         base.InitState();
         ((CombatCrossView)(object)Widget).Flash.AddListener(_onFlash);
         if (((CombatCrossView)(object)Widget).HitMark is { } t3_) t3_.AddListener(_onMark);
+        _watch = CreateTicker((DartDuration _1) =>
+        {
+            bool c = (((CombatCrossView)(object)Widget).Covered is { } f) && f();
+            if (c != _covered)
+            {
+                SetState(() => { _covered = c; });
+            }
+        });
+        _watch.Start();
         if (((CombatCrossView)(object)Widget).Hurt is { } t4_) t4_.AddListener(_onHurt);
     }
 
@@ -411,6 +426,7 @@ public partial class CombatCrossViewState : TickerState<CombatCrossView>
         ((CombatCrossView)(object)Widget).Flash.RemoveListener(_onFlash);
         if (((CombatCrossView)(object)Widget).HitMark is { } t6_) t6_.RemoveListener(_onMark);
         if (((CombatCrossView)(object)Widget).Hurt is { } t7_) t7_.RemoveListener(_onHurt);
+        _watch.Dispose();
         _hurt.Dispose();
         _flash.Dispose();
         _mark.Dispose();
@@ -432,16 +448,19 @@ public partial class CombatCrossViewState : TickerState<CombatCrossView>
         double k = UiScale.Of(context);
         return new IgnorePointer(child: new Stack(children: D.Build(new DartList<global::Worldloom.Interfaz.Widget>(), l8_ =>
         {
-            l8_.Add(new Center(child: new Padding(padding: new EdgeInsets(default(EdgeInsets.CtorOnly), right: 190L * k, top: 6L * k), child: new ValueListenableBuilder<CombatView>(valueListenable: ((CombatCrossView)(object)Widget).View, builder: (BuildContext context2, CombatView v, global::Worldloom.Interfaz.Widget _1) => DartString.IsEmpty(((v is { } t9_ ? t9_.Spell : default(string)) ?? "")) ? (global::Worldloom.Interfaz.Widget)(new SizedBox(default(SizedBox.CtorShrink))) : (global::Worldloom.Interfaz.Widget)(new Text($"✦ {v.Spell}", style: UiText.Detail(k, color: v.SpellReady ? new Color(0xFFBFE0FFL) : Colors.White38).CopyWith(fontWeight: FontWeight.W700)))))));
-            if (((CombatCrossView)(object)Widget).Aim is var s10_ && s10_ is { } t11_ && t11_ is var aim)
+            if (!_covered)
             {
-                l8_.Add(new Center(child: new ValueListenableBuilder<double>(valueListenable: aim, builder: (BuildContext context2, double d, global::Worldloom.Interfaz.Widget _1) => (d < 0L) ? (SingleChildRenderObjectWidget)(new SizedBox(default(SizedBox.CtorShrink))) : (SingleChildRenderObjectWidget)(new CustomPaint(size: new Size(default(Size.CtorSquare), 64L * k), painter: new AimPainter(d, k))))));
+                l8_.Add(new Center(child: new Padding(padding: new EdgeInsets(default(EdgeInsets.CtorOnly), right: 190L * k, top: 6L * k), child: new ValueListenableBuilder<CombatView>(valueListenable: ((CombatCrossView)(object)Widget).View, builder: (BuildContext context2, CombatView v, global::Worldloom.Interfaz.Widget _1) => DartString.IsEmpty(((v is { } t9_ ? t9_.Spell : default(string)) ?? "")) ? (global::Worldloom.Interfaz.Widget)(new SizedBox(default(SizedBox.CtorShrink))) : (global::Worldloom.Interfaz.Widget)(new Text($"✦ {v.Spell}", style: UiText.Detail(k, color: v.SpellReady ? new Color(0xFFBFE0FFL) : Colors.White38).CopyWith(fontWeight: FontWeight.W700)))))));
+                if (((CombatCrossView)(object)Widget).Aim is var s10_ && s10_ is { } t11_ && t11_ is var aim)
+                {
+                    l8_.Add(new Center(child: new ValueListenableBuilder<double>(valueListenable: aim, builder: (BuildContext context2, double d, global::Worldloom.Interfaz.Widget _1) => (d < 0L) ? (SingleChildRenderObjectWidget)(new SizedBox(default(SizedBox.CtorShrink))) : (SingleChildRenderObjectWidget)(new CustomPaint(size: new Size(default(Size.CtorSquare), 64L * k), painter: new AimPainter(d, k))))));
+                }
+                if (((CombatCrossView)(object)Widget).HitMark is not null)
+                {
+                    l8_.Add(new Center(child: new AnimatedBuilder(animation: _mark, builder: (BuildContext context2, global::Worldloom.Interfaz.Widget _1) => (_mark.Value >= 1L) ? (SingleChildRenderObjectWidget)(new SizedBox(default(SizedBox.CtorShrink))) : (SingleChildRenderObjectWidget)(new CustomPaint(size: new Size(default(Size.CtorSquare), 30L * k), painter: new HitMarkPainter(1L - _mark.Value, ((((CombatCrossView)(object)Widget).HitMarkFull is { } t12_ ? t12_() : default(bool?)) ?? false) ? UiColors.Gold : Colors.White, k))))));
+                }
+                l8_.Add(new Center(child: new Padding(padding: new EdgeInsets(default(EdgeInsets.CtorOnly), left: 120L * k, top: 6L * k), child: new ValueListenableBuilder<CombatView>(valueListenable: ((CombatCrossView)(object)Widget).View, builder: (BuildContext context2, CombatView v, global::Worldloom.Interfaz.Widget _1) => (((v is { } t13_ ? ((long?)t13_.Arrows) : default(long?)) ?? (-1)) < 0) ? (global::Worldloom.Interfaz.Widget)(new SizedBox(default(SizedBox.CtorShrink))) : (global::Worldloom.Interfaz.Widget)(new Text($"\ud83c\udff9 {v.Arrows}", style: UiText.Detail(k, color: (v.Arrows < 5) ? UiColors.Ember : Colors.White).CopyWith(fontWeight: FontWeight.W700)))))));
             }
-            if (((CombatCrossView)(object)Widget).HitMark is not null)
-            {
-                l8_.Add(new Center(child: new AnimatedBuilder(animation: _mark, builder: (BuildContext context2, global::Worldloom.Interfaz.Widget _1) => (_mark.Value >= 1L) ? (SingleChildRenderObjectWidget)(new SizedBox(default(SizedBox.CtorShrink))) : (SingleChildRenderObjectWidget)(new CustomPaint(size: new Size(default(Size.CtorSquare), 30L * k), painter: new HitMarkPainter(1L - _mark.Value, ((((CombatCrossView)(object)Widget).HitMarkFull is { } t12_ ? t12_() : default(bool?)) ?? false) ? UiColors.Gold : Colors.White, k))))));
-            }
-            l8_.Add(new Center(child: new Padding(padding: new EdgeInsets(default(EdgeInsets.CtorOnly), left: 120L * k, top: 6L * k), child: new ValueListenableBuilder<CombatView>(valueListenable: ((CombatCrossView)(object)Widget).View, builder: (BuildContext context2, CombatView v, global::Worldloom.Interfaz.Widget _1) => (((v is { } t13_ ? ((long?)t13_.Arrows) : default(long?)) ?? (-1)) < 0) ? (global::Worldloom.Interfaz.Widget)(new SizedBox(default(SizedBox.CtorShrink))) : (global::Worldloom.Interfaz.Widget)(new Text($"\ud83c\udff9 {v.Arrows}", style: UiText.Detail(k, color: (v.Arrows < 5) ? UiColors.Ember : Colors.White).CopyWith(fontWeight: FontWeight.W700)))))));
             l8_.Add(new AnimatedBuilder(animation: _hurt, builder: (BuildContext context2, global::Worldloom.Interfaz.Widget _1) => (_hurt.Value >= 1L) ? (global::Worldloom.Interfaz.Widget)(new SizedBox(default(SizedBox.CtorShrink))) : (global::Worldloom.Interfaz.Widget)(new Positioned(default(Positioned.CtorFill), child: new CustomPaint(painter: new HurtPainter(1L - _hurt.Value, _hurtAngle))))));
             l8_.Add(new AnimatedBuilder(animation: _flash, builder: (BuildContext context2, global::Worldloom.Interfaz.Widget _1) =>
             {

@@ -156,6 +156,19 @@ public partial class ColossusController
         ("sol_agua_brillo", ColossusKind.Manta, "aguabrillo"),
     });
     /// <summary>
+    /// `--foto-titan-pie <carpeta>` (§12.7): a pie dentro de la sombra de uno
+    /// de tierra, de frente y mirando cada vez más abajo desde el mismo punto.
+    /// </summary>
+    public static bool FootPhotos = false;
+    Vector3 _footEye, _footSide;
+    public static readonly DartList<(string, ColossusKind, string)> _footPhotos = DartList<(string, ColossusKind, string)>.Unmodifiable(new (string, ColossusKind, string)[]
+    {
+        ("pie1_frente", ColossusKind.Tortuga, "pie0"),
+        ("pie2_abajo", ColossusKind.Tortuga, "pie60"),
+        ("pie3_frente", ColossusKind.Tortuga, "pie0"),
+        ("pie4_abajo", ColossusKind.Tortuga, "pie60"),
+    });
+    /// <summary>
     /// `--foto-titan-cruza` (§11.4): la tortuga de la aldea, domada, a mitad
     /// de un cruce de mar hacia otro continente.
     /// </summary>
@@ -1646,7 +1659,7 @@ public partial class ColossusController
     /// <summary>Las vistas: nombre, especie y qué hacer.</summary>
     public static DartList<(string, ColossusKind, string)> _photos
     {
-        get => CampPhotos ? _campPhotos : SunPhotos ? _sunPhotos : PlanetPhotos ? _planetPhotos() : _classicPhotos;
+        get => CampPhotos ? _campPhotos : FootPhotos ? _footPhotos : SunPhotos ? _sunPhotos : PlanetPhotos ? _planetPhotos() : _classicPhotos;
     }
 
     public static DartList<(string, ColossusKind, string)> _planetPhotos()
@@ -1759,7 +1772,7 @@ public partial class ColossusController
             }
             _photoWrite(_photos[_photo].Item1);
         }
-        else if (t > 7L)
+        else if (t > (FootPhotos ? 5.5 : 7))
         {
             _photo++;
             if (_photo >= _photos.Length)
@@ -1969,7 +1982,14 @@ public partial class ColossusController
         _photoOf = null;
         foreach (var l2 in _live)
         {
-            if (l2.Kind == kind)
+            bool dry = false;
+            if (FootPhotos)
+            {
+                var spot2 = TitanSunShadow.GroundPoint(l2.Walker.Center, Game.SunDirection, _shadowGround);
+                dry = l2.Kind.Realm != TitanRealm.Cielo;
+                if (_photo == 0) _photoNote($"  {l2.Id} {l2.Kind.EnumName} {l2.Kind.Realm}: suelo de su sombra a {Game.FlightWorld.FloorRadius(spot2) - _radius:0.0} u del mar");
+            }
+            if (FootPhotos ? dry : l2.Kind == kind)
             {
                 _photoOf = l2;
                 break;
@@ -2030,7 +2050,7 @@ public partial class ColossusController
         // Media mañana: el sol a media altura, detrás del titán (§12.7). El
         // viajero va a pie a su sombra: lo lejano del viajero es la malla
         // lejana del suelo, que no dibuja la sombra del titán.
-        if (SunPhotos)
+        if (SunPhotos || FootPhotos)
         {
             var c = w.Center;
             var under = c.Normalized();
@@ -2143,6 +2163,24 @@ public partial class ColossusController
                 var at3 = pose2.ToWorld(Vector3.Create(0.0, y2, 0.0));
                 var eye6 = pose2.ToWorld(Vector3.Create(110.0, y2 + 120L, -230.0));
                 Game.FollowOverride(eye6, D.Also((at3 - eye6), o62_ => { o62_.Normalize(); }), 1.0);
+                break;
+            case "pie0" or "pie60":
+                var shade = _footEye ?? TitanSunShadow.GroundPoint(c, Game.SunDirection, _shadowGround);
+                // Al borde del cuerpo, donde no haya lago.
+                for (var turn = 0.0; _footEye is null && turn < 6.3; turn += 0.4)
+                {
+                    var g9 = shade + ((w.Right * System.Math.Cos(turn)) + (w.Forward * System.Math.Sin(turn))) * (l.Kind.ShellW * l.Kind.Scale * 0.75 / _radius);
+                    g9.Normalize();
+                    if (Game.FlightWorld.IsWater(g9)) continue;
+                    shade = g9;
+                    break;
+                }
+                // Hacia el titán: con el sol bajo, su sombra cae lejos de él.
+                _footSide ??= ((c - shade * c.Dot(shade)) is { Length: > 1 } flat9) ? flat9.Normalized() : w.Right.Clone();
+                _footEye = shade;
+                var eyeF = shade * (_shadowGround(shade) + 0.44);
+                double down = double.Parse(_photos[_photo].Item3[3..]) * System.Math.PI / 180;
+                Game.FollowOverride(eyeF, (_footSide * System.Math.Cos(down)) - (shade * System.Math.Sin(down)), 1.0);
                 break;
             case "300":
                 var eye7 = c + (w.Right * 300.0) + (w.Forward * 120.0) + (up * 40.0);

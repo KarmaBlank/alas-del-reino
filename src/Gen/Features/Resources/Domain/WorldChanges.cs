@@ -54,7 +54,13 @@ public partial class LogRecord
     public Vector3 Center;
     public Vector3 Axis;
     public readonly double Length;
+    /// <summary>El radio medio: con él choca, rueda y se golpea.</summary>
     public readonly double Radius;
+    /// <summary>El radio en el corte y en la punta (`recursos.md` §5.11.7).</summary>
+    public readonly double Foot;
+    public readonly double Top;
+    /// <summary>La especie, para su corteza; −1 en los troncos de antes.</summary>
+    public readonly long Species;
     /// <summary>Corto: se deshace en madera; si no, se parte en troncos cortos.</summary>
     public readonly bool Short;
     public bool Settled;
@@ -73,7 +79,7 @@ public partial class LogRecord
     /// </summary>
     public double Touched;
 
-    public LogRecord(long id, long tree, Vector3 center, Vector3 axis, double length, double radius, bool @short, bool settled = false, Vector3 fall = null, double touched = 0.0, DartList<(double Angle, double Depth, double Height)> bites = null, HitState hits = null)
+    public LogRecord(long id, long tree, Vector3 center, Vector3 axis, double length, double radius, bool @short, bool settled = false, Vector3 fall = null, double touched = 0.0, DartList<(double Angle, double Depth, double Height)> bites = null, HitState hits = null, double? top = null, long species = -1)
     {
         bites ??= new DartList<(double Angle, double Depth, double Height)>();
         this.Id = id;
@@ -81,7 +87,10 @@ public partial class LogRecord
         this.Center = center;
         this.Axis = axis;
         this.Length = length;
-        this.Radius = radius;
+        this.Foot = radius;
+        this.Top = top ?? radius;
+        this.Radius = (Foot + Top) / 2L;
+        this.Species = species;
         this.Short = @short;
         this.Settled = settled;
         this.Fall = fall;
@@ -408,7 +417,9 @@ public partial class WorldChanges : NodeStateView
                 var chopped = Hits.Remove(n2);
                 Felled[n2] = new global::Worldloom.Features.Resources.Domain.Felled(time: now, @base: WorldChangesLib._v(c["b"]), up: WorldChangesLib._v(c["u"]), height: WorldChangesLib._d(c["h"]), radius: WorldChangesLib._d(c["r"]), pine: D.Eq(c["p"], true), cutHeight: ((D.NumOrNull(c["ch"])) is { } t10_ ? t10_ : default(double?)));
                 long l = WorldChangesLib._int(c["l"]);
-                Logs[l] = new LogRecord(id: l, tree: n2, center: WorldChangesLib._v(c["lc"]), axis: WorldChangesLib._v(c["la"]), length: WorldChangesLib._d(c["ll"]), radius: WorldChangesLib._d(c["r"]), @short: false, fall: WorldChangesLib._v(c["fd"]), touched: now, bites: (chopped is { } t11_ ? t11_.Bites(ChopTuning.HitsToFell(WorldChangesLib._d(c["r"])), Felled[n2].CutHeight) : default(DartList<(double Angle, double Depth, double Height)>)) ?? new DartList<(double Angle, double Depth, double Height)>());
+                long species = (c["sp"] is null) ? -1L : WorldChangesLib._int(c["sp"]);
+                var shape = LogShape.Of(species);
+                Logs[l] = new LogRecord(id: l, tree: n2, center: WorldChangesLib._v(c["lc"]), axis: WorldChangesLib._v(c["la"]), length: WorldChangesLib._d(c["ll"]), radius: WorldChangesLib._d(c["r"]) * shape.Foot, top: WorldChangesLib._d(c["r"]) * shape.Top, species: species, @short: false, fall: WorldChangesLib._v(c["fd"]), touched: now, bites: (chopped is { } t11_ ? t11_.Bites(ChopTuning.HitsToFell(WorldChangesLib._d(c["r"])), Felled[n2].CutHeight) : default(DartList<(double Angle, double Depth, double Height)>)) ?? new DartList<(double Angle, double Depth, double Height)>());
                 _bump(l);
                 break;
             case "quemado":
@@ -452,7 +463,7 @@ public partial class WorldChanges : NodeStateView
                 {
                     var m = D.AsMap<object, object>(p2);
                     long id3 = WorldChangesLib._int(m["l"]);
-                    Logs[id3] = new LogRecord(id: id3, tree: (old is { } t17_ ? ((long?)t17_.Tree) : default(long?)) ?? 0, center: WorldChangesLib._v(m["c"]), axis: WorldChangesLib._v(m["x"]), length: WorldChangesLib._d(m["ll"]), radius: (old is { } t18_ ? ((double?)t18_.Radius) : default(double?)) ?? WorldChangesLib._d(m["r"]), @short: true, touched: now);
+                    Logs[id3] = new LogRecord(id: id3, tree: (old is { } t17_ ? ((long?)t17_.Tree) : default(long?)) ?? 0, center: WorldChangesLib._v(m["c"]), axis: WorldChangesLib._v(m["x"]), length: WorldChangesLib._d(m["ll"]), radius: WorldChangesLib._d(m["r"]), top: D.NumOrNull(m["r2"]), species: (old is { } t18_ ? ((long?)t18_.Species) : default(long?)) ?? -1L, @short: true, touched: now);
                     _bump(id3);
                 }
                 break;
@@ -669,7 +680,9 @@ public partial class WorldChanges : NodeStateView
                         { "c", WorldChangesLib._j(l.Center) },
                         { "x", WorldChangesLib._j(l.Axis) },
                         { "ll", l.Length },
-                        { "r", l.Radius },
+                        { "r", l.Foot },
+                        { "r2", l.Top },
+                        { "sp", l.Species },
                         { "corto", l.Short },
                         { "g", l.Hits.ToJson() },
                         { "v", l.Touched },
@@ -762,7 +775,7 @@ public partial class WorldChanges : NodeStateView
             long id = WorldChangesLib._int(r["l"]);
             var center = WorldChangesLib._v(r["c"]);
             var axis = WorldChangesLib._v(r["x"]);
-            Logs[id] = new LogRecord(id: id, tree: WorldChangesLib._int(r["n"]), center: center, axis: axis, length: WorldChangesLib._d(r["ll"]), radius: WorldChangesLib._d(r["r"]), @short: D.Eq(r["corto"], true), settled: !FallingLog.TooSteep(center, axis), hits: HitState.FromJson(((D.AsMap<object, object>(r["g"])) ?? new DartMap<object, object>()).Cast<string, object>()), touched: ((D.NumOrNull(r["v"])) is { } t34_ ? t34_ : default(double?)) ?? loaded);
+            Logs[id] = new LogRecord(id: id, tree: WorldChangesLib._int(r["n"]), center: center, axis: axis, length: WorldChangesLib._d(r["ll"]), radius: WorldChangesLib._d(r["r"]), top: D.NumOrNull(r["r2"]), species: (r["sp"] is null) ? -1L : WorldChangesLib._int(r["sp"]), @short: D.Eq(r["corto"], true), settled: !FallingLog.TooSteep(center, axis), hits: HitState.FromJson(((D.AsMap<object, object>(r["g"])) ?? new DartMap<object, object>()).Cast<string, object>()), touched: ((D.NumOrNull(r["v"])) is { } t34_ ? t34_ : default(double?)) ?? loaded);
             _bump(id);
         }
         foreach (var d in (D.AsList<object>(m["sueltos"])) ?? new DartList<object>())

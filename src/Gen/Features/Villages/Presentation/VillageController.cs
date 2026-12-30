@@ -289,7 +289,7 @@ public partial class VillageController
 
     public long Day
     {
-        get => D.Floor(((Game.WorldTime / _cycle.DayLength) + (_cycle.StartHour / 24L)));
+        get => D.Floor(((Game.PlayTime / _cycle.DayLength) + (_cycle.StartHour / 24L)));
     }
 
     public double Hour

@@ -1031,6 +1031,15 @@ dentro del cuello, que cierran la cuña que se abría en la nuca.
 Antes era un solo tubo doblado, que al flexionar se aplastaba en la curva y
 la pata se veía plana.
 
+### 12.6.6 Uniones de cuello, patas y cola (2026-12-30, pedido del dueño)
+
+Cada parte nace dentro del cuerpo: una última pieza (`_joins`) cierra la raíz
+de cuello, patas, aletas y cola contra el torso. Va al final para no mover el
+azar de las piedras y árboles del lomo. `Pruebas.exe --titanes` lo mide: antes,
+1 079 uniones abiertas en 202 titanes. En los que no tienen caparazón, el lomo
+sobresale del torso y se veía el cielo como un aro: una cara va del borde hasta
+dentro del torso (`UnderRim`). Prueba: `TitanUnionesTest`.
+
 ### 12.7 Pruebas
 
 `--foto-titanes <carpeta>` (con `--prueba`): a los 25 s pasa solo por

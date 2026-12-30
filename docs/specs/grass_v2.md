@@ -277,3 +277,15 @@ tenía el lado a la vista. Cada anillo se dibuja en 5 partes: la malla sin las
 matas de rango alto que, a esa distancia, `FadeLimit` ya dejó en cero. La foto es
 la misma. Detalle y medidas en `rendimiento.md` §10.22. Si cambia `FadeLimit`,
 hay que cambiar `GrassRingComponent.RankAt`, que es su inversa.
+
+## Hondura (2026-12-30, pedido del dueño)
+
+Entre las matas no entra el cielo: la raíz queda en 0,42–0,56 de luz (más
+hondo donde la mata es tupida) y se abre hasta 1 al 80 % del alto. Cada borde
+de la hoja mira hacia su lado, así se lee redondeada. De 20 a 48 u se funde
+con el tono medio (0,86). Colores: `iluminacion.md` §8. Bajo una nube la luz
+viene de todo el cielo: la hondura se abre un 60 % y la hoja aclara un 45 %
+(si no, las raíces salían negras).
+
+Sobre tierra u hojarasca la hoja sigue siendo verde: con el color del suelo, en
+el bosque salía casi negra.

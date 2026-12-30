@@ -25,6 +25,28 @@ public sealed partial class DevCategory : DartEnum
 }
 
 /// <summary>
+/// Los filtros de la lista de criaturas (`herramientas_dev.md` §3): se
+/// pueden juntar varios y sale la que cumple todos.
+/// </summary>
+public sealed partial class DevCreatureFilter : DartEnum
+{
+    public static readonly DevCreatureFilter Rides = new("rides", 0, "Se montan", s => s.Rideable);
+    public static readonly DevCreatureFilter Flies = new("flies", 1, "Vuelan", s => s.Plan == BodyPlan.Bird || s.Ways.Flies || s.AirStyle == AirStyle.Fly);
+    public static readonly DevCreatureFilter Glides = new("glides", 2, "Planean", s => s.AirStyle == AirStyle.Glide);
+    public static readonly DevCreatureFilter Swims = new("swims", 3, "Nadan", s => s.Aquatic || s.Ways.Water);
+    public static readonly DevCreatureFilter Land = new("land", 4, "Terrestres", s => !s.Aquatic && s.LegCount > 0L && s.Plan != BodyPlan.Bird);
+    public static readonly DartList<DevCreatureFilter> Values = DartList<DevCreatureFilter>.Unmodifiable(new DevCreatureFilter[] { Rides, Flies, Glides, Swims, Land });
+    public readonly string Label;
+    public readonly System.Func<SpeciesDef, bool> Has;
+
+    public DevCreatureFilter(string enumName, long enumIndex, string label, System.Func<SpeciesDef, bool> has) : base(enumName, enumIndex)
+    {
+        this.Label = label;
+        this.Has = has;
+    }
+}
+
+/// <summary>
 /// Las herramientas de desarrollo (`herramientas_dev.md`, dueño
 /// 2026-12-15, tipo Too Many Items): se prenden en Ajustes y F9 abre el
 /// panel. Nada de esto se guarda como trampa: los interruptores viven en
@@ -143,6 +165,25 @@ public static partial class DevTools
                 }
             }
         });
+    }
+
+    /// <summary>Las especies que cumplen [query] (nombre o número) y todos los [filters].</summary>
+    public static DartList<SpeciesDef> CreatureSearch(IEnumerable<SpeciesDef> all, string query, ICollection<DevCreatureFilter> filters)
+    {
+        var q = Fold(DartString.Trim(query));
+        var found = new DartList<SpeciesDef>();
+        foreach (var s in all)
+        {
+            if (!DartString.IsEmpty(q) && !DartString.Contains(Fold(s.Name), q) && ($"{s.Number}" != q))
+            {
+                continue;
+            }
+            if (System.Linq.Enumerable.All(filters, f => f.Has(s)))
+            {
+                found.Add(s);
+            }
+        }
+        return found;
     }
 
     /// <summary>Cuánto da un clic: 1, o con Mayús el montón entero.</summary>

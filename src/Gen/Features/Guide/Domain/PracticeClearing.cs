@@ -117,13 +117,15 @@ public static partial class PracticeClearing
     /// El claro cerca de [start]: de los candidatos en tierra con
     /// pendiente &lt; 15° a [clearRadius], **el más plano a la vista** desde
     /// el inicio (sin una loma en medio); si ninguno está a la vista, el
-    /// más plano; si ninguno sirve, el inicio. A igual pendiente, el
+    /// más plano; si ninguno es tan plano, el más plano en tierra (en el
+    /// inicio, el jugador nacía dentro del armero); si todo es agua, el
+    /// inicio. A igual pendiente, el
     /// primero. La escenografía no pone nada en él (`SceneryKeepout`).
     /// [surface]: radio del suelo en una dirección; [water]: si es agua.
     /// </summary>
     public static ClearingLayout Find(Vector3 start, long seed, System.Func<Vector3, double> surface, System.Func<Vector3, bool> water)
     {
-        var ok = D.Build(new DartList<(Vector3, double)>(), l3_ =>
+        var dry = D.Build(new DartList<(Vector3, double)>(), l3_ =>
         {
             foreach (var dir2 in Candidates(start, seed))
             {
@@ -132,7 +134,8 @@ public static partial class PracticeClearing
                     l3_.Add((dir2, SlopeAt(dir2, surface)));
                 }
             }
-        }).Where(((Vector3, double) c) => c.Item2 <= MaxSlope).ToList();
+        });
+        var ok = dry.Where(((Vector3, double) c) => c.Item2 <= MaxSlope).ToList();
         Vector3 best(IEnumerable<(Vector3, double)> cs)
         {
             (Vector3, double)? b = default;
@@ -147,7 +150,7 @@ public static partial class PracticeClearing
             }
             return (b is { } t4_ ? t4_.Item1 : default(Vector3));
         }
-        var dir = best(ok.Where(((Vector3, double) c) => InSight(start, c.Item1, surface))) ?? best(ok);
+        var dir = best(ok.Where(((Vector3, double) c) => InSight(start, c.Item1, surface))) ?? best(ok) ?? best(dry);
         if (dir is not null)
         {
             return Layout(dir * surface(dir), start);

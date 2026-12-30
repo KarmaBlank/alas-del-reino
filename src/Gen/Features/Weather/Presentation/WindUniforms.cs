@@ -61,7 +61,7 @@ public partial class WindUniforms
         var ws = Waves.Side;
         WaveAxis.SetValues(wa.X, wa.Y, wa.Z, WindWaves.Amplitude(@base));
         WaveSide.SetValues(ws.X, ws.Y, ws.Z, 0.0);
-        WavePhase.SetValues(Waves.Phase1, Waves.Phase2, Waves.Phase3, 0.0);
+        WavePhase.SetValues(Waves.Along, Waves.Across, 0.0, 0.0);
         double tau = WindField.FrontTime(camera, time);
         double sideHere = camera.Dot(ax);
         var fronts = WindField.FrontsNear(camera, time, @base, radius: radius, seed: seed);
@@ -89,6 +89,14 @@ public partial class WindUniforms
             return;
         }
         _applied[m] = Version;
+        if (m.Parameters.HasParameter("wave_origin"))
+        {
+            // El suelo: solo la mancha que pasa.
+            m.Parameters.SetVec4("wave_origin", Origin);
+            m.Parameters.SetVec4("wave_axis", WaveAxis);
+            m.Parameters.SetVec4("wave_side", WaveSide);
+            m.Parameters.SetVec4("wave_phase", WavePhase);
+        }
         if (!m.Parameters.HasParameter("gust_axis"))
         {
             return;

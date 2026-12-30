@@ -15,11 +15,25 @@ namespace Worldloom.Features.Camp.Presentation;
 /// </summary>
 public partial class SceneryLogs
 {
-    public static readonly MeshData _data = ((System.Func<MeshData>)(() =>
+    /// <summary>Un cilindro por cada décimo de punta: 1,0 (parejo) a 0,2.</summary>
+    public const int Tapers = 9;
+    public static readonly MeshData[] _data = System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Select(System.Linq.Enumerable.Range(0, Tapers), i =>
     {
-        var m = SceneryLogsLib.LogMesh();
+        var m = SceneryLogsLib.LogMesh(1.0 - i * 0.1);
         return MeshData.Build(positions: m.Positions, normals: m.Normals, colors: m.Colors, texCoords: m.Uvs, indices: D.Wide(m.Indices));
-    }))();
+    }));
+
+    /// <summary>Cuánto se tiñe la corteza genérica para la de cada especie.</summary>
+    public static Vector3 BarkOf(long species)
+    {
+        var c = LogShape.Bark(species);
+        if (c is null)
+        {
+            return null;
+        }
+        c.Divide(SceneryLogsLib.LogBark);
+        return c;
+    }
     public readonly Node Parent;
     public readonly InstanceLayer _layer;
     public readonly DartSet<long> _ids = new DartSet<long>();
@@ -27,10 +41,7 @@ public partial class SceneryLogs
     public SceneryLogs(PreprocessedMaterial material, Node parent)
     {
         this.Parent = parent;
-        this._layer = new InstanceLayer(material, DartList<(MeshData Lod0, MeshData Lod1)?>.Of(new (MeshData Lod0, MeshData Lod1)?[]
-        {
-            (Lod0: _data, Lod1: _data),
-        }), name: "troncos", singleLod: true, shadowLods: DartSet<long>.Of(new long[] { 1L }));
+        this._layer = new InstanceLayer(material, DartList<(MeshData Lod0, MeshData Lod1)?>.Of(System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Select(_data, d => ((MeshData Lod0, MeshData Lod1)?)(d, d)))), name: "troncos", singleLod: true, shadowLods: DartSet<long>.Of(new long[] { 1L }));
         Parent.Add(_layer.Root);
     }
 
@@ -43,10 +54,12 @@ public partial class SceneryLogs
     /// Pone (o mueve) el [id] con la matriz [m]; [tone] tiñe la corteza (el
     /// tocón quemado).
     /// </summary>
-    public void Put(long id, Matrix4 m, Vector3 tone = null)
+    public void Put(long id, Matrix4 m, Vector3 tone = null, double taper = 1.0)
     {
         _ids.Add(id);
-        _layer.Put(id, SceneryLogsLib.LogRecordOf(m, tone: tone), DartTyped.Int64ListFromList(DartList<long>.Of(new long[] { id })), born: -1e6, tier: PatchTier.Detail);
+        var r = SceneryLogsLib.LogRecordOf(m, tone: tone);
+        r[28] = (float)D.Clamp(System.Math.Round((1.0 - taper) * 10), 0.0, Tapers - 1.0);
+        _layer.Put(id, r, DartTyped.Int64ListFromList(DartList<long>.Of(new long[] { id })), born: -1e6, tier: PatchTier.Detail);
     }
 
     public void Remove(long id)
@@ -100,9 +113,10 @@ public static partial class SceneryLogsLib
 
     /// <summary>
     /// Cilindro de 7 lados, largo 1 y radio 1 en el eje Y: lados de corteza
-    /// (facetados) y tapas de madera clara con color liso.
+    /// (facetados) y tapas de madera clara con color liso. [taper]: el
+    /// radio de la punta (y = 0,5) sobre el del pie.
     /// </summary>
-    public static MeshArraysOfMeshArrays LogMesh()
+    public static MeshArraysOfMeshArrays LogMesh(double taper = 1.0)
     {
         const long sides = 7;
         DartList<double> pos = new DartList<double>();
@@ -121,7 +135,8 @@ public static partial class SceneryLogsLib
         Vector3 rim(long k, double y)
         {
             double a = (k * 2 * System.Math.PI) / sides;
-            return Vector3.Create(System.Math.Cos(a), y, System.Math.Sin(a));
+            double k2 = (y > 0L) ? taper : 1.0;
+            return Vector3.Create(System.Math.Cos(a) * k2, y, System.Math.Sin(a) * k2);
         }
         for (long k = 0; k < sides; k++)
         {

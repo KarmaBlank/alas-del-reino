@@ -51,6 +51,9 @@ viejo sigue valiendo).
 
 ### 1.2 Aviso
 
+**Sin aviso desde el 2026-12-30** (`ui.md` §12.1): ver o conocer una especie se
+anota en silencio; solo se avisa lo que se gana.
+
 Al cumplir una tarea: «Códice · Zorrillo: le diste su favorita (+1)».
 Si con eso queda estudiada: «Zorrillo estudiada ★».
 

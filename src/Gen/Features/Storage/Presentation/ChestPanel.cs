@@ -48,16 +48,11 @@ public partial class ChestPanelOfChestPanel : StatelessWidget
                     _bagSide(context2, gridW, k),
                 })),
                 new SizedBox(height: UiSpace.Sm * k),
-                new StorageTip(inv: (Storage.Hover is not null) ? ((Storage.Hover.Value >= 1000) ? Storage.Host.Inventory : chest) : ((Storage.Side == 0) ? chest : Storage.Host.Inventory), index: (Storage.Hover is not null) ? D.Mod(Storage.Hover.Value, 1000) : Storage.Focus),
                 new UiKeyLegend(DartList<(string, string)>.Unmodifiable(new (string, string)[]
                 {
                     ("Clic", "pasar al otro lado"),
                     ("Tab", "cambiar de lado"),
-                    ("K", "depositar"),
-                    ("T", "tomar lo filtrado"),
                     ("R", "ordenar"),
-                    ("U", "mejorar"),
-                    ("/", "buscar"),
                 })),
             }))));
         });

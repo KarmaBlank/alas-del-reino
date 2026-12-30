@@ -68,6 +68,9 @@ Cada sistema se describe aquí **antes** de programarse (ver `CLAUDE.md`).
 | [mapa_y_marcas.md](mapa_y_marcas.md) | Minimapa limpio (sin marcas del juego), cartografía que se revela donde estuviste y más desde lo alto, mapa grande en M, marcas del jugador con 6 íconos y haz de luz, catalejo crafteable que hace zoom y marca a lo lejos | Aprobado (2026-12-09, pedido del dueño) |
 | [estaciones.md](estaciones.md) | Estaciones de crafteo bien hechas (mesa de trabajo, horno y fundición, telar, yunque, mesa de cantero) con cola de pedidos por estación (sueltos y permanentes), tiempo por unidad, materiales de los cofres de la base, quien atiende (viajero o ayudante de la granja), barra, fuego y chispas; metal: lingotes de cobre y de hierro, hacha y pico de hierro | Aprobado (2026-12-10, pedido del dueño) |
 | [trailer.md](trailer.md) | Tráiler guionado `--video-trailer`: ~35 s sin cortes ni HUD, en Alta y despejado, con las mecánicas reales (orilla de un lago, timelapse de la noche, montar, subir hacia el titán sobre las nubes, soltarse, el ave te atrapa, bajar al lago y lanzar la caña); `estado.txt` «grabar»/«fin» para grabar con la barra de juegos | Aprobado (2026-12-10, pedido del dueño) |
+| [menu_principal.md](menu_principal.md) | El menú al abrir el juego, con un mundo generado de fondo: continuar, mundos, jugar con amigos, opciones y salir | Aprobado (2026-12-30, pedido del dueño) |
+| [primera_persona_v2.md](primera_persona_v2.md) | La 1.ª persona con el mismo cuerpo de la 3.ª: pies y pecho al mirar abajo, brazos que salen de los hombros | Borrador (2026-12-30) |
+| [textos_viejos.md](textos_viejos.md) | Lista de textos, botones y paneles viejos para que el dueño decida qué se quita | Borrador (2026-12-30) |
 
 ## Presupuesto de rendimiento (60 FPS = 16,6 ms por cuadro)
 

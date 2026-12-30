@@ -14,8 +14,8 @@ Todo original: nada copiado de otros juegos. Visión:
 
 Este proyecto es la migración del juego de Flutter a **Godot 4.8 con C#
 (.NET 10)**. Plan y decisiones: `docs/specs/migracion_godot.md`. La regla de
-la migración: **exactamente el mismo juego** en mecánica, jugabilidad y
-aspecto. No se agrega, quita ni rediseña nada hasta terminarla.
+la migración fue **exactamente el mismo juego**. Terminó el 2026-12-30 con la
+v0.18.1: desde ahí el juego cambia aquí, y el de Flutter quedó atrás.
 
 ## Cómo se trabaja: SDD (Spec Driven Development)
 
@@ -43,7 +43,7 @@ aspecto. No se agrega, quita ni rediseña nada hasta terminarla.
 | Carpeta | Qué hay |
 |---|---|
 | `src/Features`, `src/Core`, `src/App` | Lo escrito a mano en C# |
-| `src/Gen/` | Lo traducido del Dart, con la misma estructura. **No se edita mientras dure la migración**: se vuelve a generar. Al terminar pasa a `src/` y ya es código normal |
+| `src/Gen/` | Lo que salió traducido del Dart, con la misma estructura. **Es código normal y se edita a mano** (el dueño dio por terminada la migración el 2026-12-30). No se vuelve a generar |
 | `src/Dart/` | Lo que C# no hace igual que Dart: azar, redondeos, mapas con orden |
 | `src/Motor/` | Escena propia (nodos, mallas, materiales, cámara), sin Godot |
 | `src/Interfaz/` | Interfaz propia (cajas, texto, gestos), sin Godot |
@@ -102,7 +102,6 @@ aspecto. No se agrega, quita ni rediseña nada hasta terminarla.
 
 - `. tools/env.sh`: pone el .NET 10 de `../dotnet-10` y `$GD`, el Godot de
   `../godot-4.8`.
-- `bash tools/ciclo.sh`: traduce de nuevo desde `../wl-obra` y compila (~2 min).
 - `dotnet build -c Release`: solo compila (~30 s).
 - `bash tools/build_pruebas.sh` y después, desde `../wl-obra` (leen archivos
   de ahí): `../worldloom-godot/pruebas/bin/Release/net10.0/Pruebas.exe <filtro> -j N`.

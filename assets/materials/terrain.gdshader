@@ -16,8 +16,13 @@ shader_type spatial;
 render_mode cull_back, world_vertex_coords, fog_disabled, ambient_light_disabled, specular_disabled;
 
 #include "motor.gdshaderinc"
+#include "viento.gdshaderinc"
 #include "motor_luz.gdshaderinc"
 
+uniform vec4 u_wave_origin = vec4(0.0);
+uniform vec4 u_wave_axis = vec4(1.0, 0.0, 0.0, 0.0);
+uniform vec4 u_wave_side = vec4(0.0, 0.0, 1.0, 0.0);
+uniform vec4 u_wave_phase = vec4(0.0);
 uniform float u_cel = 1.0;
 uniform float u_cel_soft = 0.04;
 uniform float u_cel_mid = 0.7;
@@ -354,6 +359,14 @@ vec3 Carpet(inout Pix pix, vec3 albedo, float dist) {
   carpet = mix(carpet, albedo * 0.86, u_cel_flat);
   // Lo lejano: el tono medio del manto (sin el moteado).
   carpet = mix(carpet, albedo * 0.86, 1.0 - coarse);
+  // La mancha de viento sigue por el suelo más allá de las briznas
+  // (`clima.md` §11.8); muy lejos se funde con el tono medio.
+  float gone = 1.0 - smoothstep(180.0, 420.0, dist);
+  if (gone > 0.0 && u_wave_axis.w > 0.0) {
+    vec3 rel = pix.world_position - u_wave_origin.xyz;
+    float wind = WindPatch(dot(rel, u_wave_axis.xyz), dot(rel, u_wave_side.xyz), u_wave_phase.xy);
+    carpet *= 1.0 + 0.3 * wind * u_wave_axis.w * gone;
+  }
   return mix(albedo, carpet, grassy);
 }
 
@@ -563,7 +576,7 @@ float LcThrough(vec3 to_frag, vec3 sun) {
 
 // §4 La luz que atraviesa sale lima: el sol filtrado por la clorofila.
 vec3 LcLime(vec3 sun_color) {
-  return sun_color * vec3(0.85, 1.0, 0.42);
+  return sun_color * vec3(0.85, 1.0, 0.5);
 }
 
 // §1 El borde de pigmento de la acuarela, sin derivadas: donde la cara
@@ -581,14 +594,14 @@ vec3 LcTemperature(vec3 color, vec3 direct, vec3 albedo, vec3 sky,
   return color + direct * (vec3(0.16, 0.08, -0.02) * open) +
       albedo * sky * (0.28 * (1.0 - lit) * open);
 }
-// §7 Gradación final suave: los verdes medios un 15 % más saturados y
+// §7 Gradación final suave: los verdes medios un 3 % más saturados y
 // los medios tonos levantados apenas hacia lo cálido. Sobre el color
 // lineal antes de la niebla y del tono del motor.
 vec3 LcGrade(vec3 c) {
   float l = dot(c, vec3(0.299, 0.587, 0.114));
   float mid = smoothstep(0.03, 0.2, l) * (1.0 - smoothstep(0.45, 0.9, l));
   float green = clamp((c.g - max(c.r, c.b)) / max(c.g, 1e-3) * 2.0, 0.0, 1.0);
-  c = mix(vec3(l), c, 1.0 + 0.15 * mid * green);
+  c = mix(vec3(l), c, 1.0 + 0.03 * mid * green);
   c += vec3(0.012, 0.007, 0.0) * mid;
   return max(c, vec3(0.0));
 }
@@ -896,7 +909,7 @@ vec3 Watercolor(inout Pix pix, vec3 color, vec3 albedo, float lit) {
   float wet = wc.w * (1.0 - lit) * u_cel;
   // De noche no satura (el pasto brillaba lima): solo con luz de día.
   wet *= smoothstep(0.04, 0.18, lum);
-  vec3 washed = mix(vec3(lum), color, 1.4) * (0.6 + albedo);
+  vec3 washed = mix(vec3(lum), color, 1.2) * (0.6 + albedo);
   washed *= lum / max(dot(washed, kLuma), 1e-4);
   color = mix(color, washed, wet * 0.6);
   return max(color, vec3(0.0));
@@ -996,6 +1009,16 @@ vec4 Composite(inout Pix pix, MaterialInputs material, LightingResult r) {
   // Contraste cálido / frío (`iluminacion.md` §5).
   color = LcTemperature(color, r.direct_diffuse, material.base_color.rgb,
                         u_fill_color, lit, 1.0 - pix.cave_amount);
+  // Lo gris (roca, tierra) a la sombra conserva su color: el relleno del
+  // cielo y el tinte frío se sumaban y una ladera mojada salía azul marino.
+  vec3 own = material.base_color.rgb;
+  float hi = max(own.r, max(own.g, own.b));
+  float grey = 1.0 - smoothstep(0.2, 0.64,
+      (hi - min(own.r, min(own.g, own.b))) / max(hi, 1e-3));
+  float by_day = smoothstep(0.08, 0.3, dot(u_fill_color, vec3(0.299, 0.587, 0.114)));
+  float calm = grey * (1.0 - lit) * by_day * (1.0 - pix.cave_amount) * u_cel;
+  color = mix(color, dot(color, vec3(0.299, 0.587, 0.114)) *
+      vec3(0.98, 1.0, 1.1) * 1.7, 0.75 * calm);
   // Brillo de contorno en las siluetas que reciben sol; más fuerte
   // mirando hacia el sol (contraluz dorado de BotW). Borde neto.
   vec3 to_eye = normalize(u_camera - pix.world_position);

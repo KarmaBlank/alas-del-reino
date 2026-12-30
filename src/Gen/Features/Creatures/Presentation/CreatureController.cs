@@ -206,10 +206,8 @@ public partial class CreatureController
     public double _nightNow = 0.0;
     /// <summary>El Códice abierto (tecla J) y su contenido.</summary>
     public readonly ValueNotifier<bool> CodexOpen = new ValueNotifier<bool>(false);
-    /// <summary>Rueda de compañeras (mantener V, §7.4) y quién está afuera (HUD).</summary>
-    public readonly CompanionWheel Wheel = new CompanionWheel();
-    public readonly ValueNotifier<global::Worldloom.Features.Creatures.Domain.WheelView> WheelView = new ValueNotifier<global::Worldloom.Features.Creatures.Domain.WheelView>(null);
-    public readonly ValueNotifier<WheelSlot> OutNow = new ValueNotifier<WheelSlot>(null);
+    /// <summary>La equipada y lo que hace V con ella (§7.4), para la esquina.</summary>
+    public readonly ValueNotifier<EquippedCreature> EquippedNow = new ValueNotifier<EquippedCreature>(null);
     public global::Worldloom.Features.Creatures.Domain.Codex Codex = new global::Worldloom.Features.Creatures.Domain.Codex();
     public CompanionParty Party = new CompanionParty();
     public readonly DartSet<string> _tamed = new DartSet<string>();
@@ -348,8 +346,6 @@ public partial class CreatureController
     public readonly Vector3 _seatUp = new Vector3(default(Vector3.CtorZero));
     // Sin basura por cuadro.
     public readonly Vector3 _seatFwd = new Vector3(default(Vector3.CtorZero));
-    /// <summary>Los corazones grandes del último [_tags] (`criaturas.md` §17.10.2).</summary>
-    public readonly DartList<(Vector3 At, double Far, long Hearts, string Hint, double Loved, double Progress, double Pulse, string Ride, long Which)> _hearts = new DartList<(Vector3 At, double Far, long Hearts, string Hint, double Loved, double Progress, double Pulse, string Ride, long Which)>();
 
     public CreatureController(WorldGame game, CreatureStore store = null)
     {
@@ -362,7 +358,6 @@ public partial class CreatureController
         o1_.OnCreatureFrame = _frame;
         o1_.OnDecksMoved = _decksMoved;
         o1_.CreatureTags = _tags;
-        o1_.HeartTags = _heartTags;
         o1_.CompanionAte = _ateDish;
     }
 
@@ -530,7 +525,6 @@ public partial class CreatureController
         o10_.OnCreatureFrame = null;
         o10_.OnDecksMoved = null;
         o10_.CreatureTags = null;
-        o10_.HeartTags = null;
     }
 
     /// <summary>
@@ -657,93 +651,67 @@ public partial class CreatureController
         }
     }
 
-    /// <summary>V bajó: un toque saca o guarda; mantenida abre la rueda.</summary>
+    /// <summary>V: llama o guarda a la equipada (§7.1.1).</summary>
     public void PressCompanionKey()
     {
         if (!WildRide.On)
         {
-            Wheel.Press();
+            ToggleCompanion();
         }
     }
 
-    /// <summary>V se soltó: sale la apuntada (o lo de siempre si fue un toque).</summary>
-    public void ReleaseCompanionKey()
+    /// <summary>
+    /// Equipa [c] (null: el ave) desde el menú (§7.4). Si había una afuera,
+    /// se guarda y sale la nueva; si no, queda lista para la V.
+    /// </summary>
+    public void EquipCreature(Companion c)
     {
-        var r = Wheel.Release();
-        WheelView.Value = null;
-        switch (r)
+        if ((EquipBlocked is not null) || ((c is null) && _birdWild) || D.Identical(c, Equipped))
         {
-            case var c13_ when c13_ is WheelTap:
-                ToggleCompanion();
-                break;
-            case var c15_ when c15_ is WheelPick t16_ && t16_.Slot is var slot:
-                _choose(slot);
-                break;
-            case var c17_ when c17_ is WheelCancel:
-                break;
-            default: throw new DartStateError("switch");
+            return;
         }
-    }
-
-    /// <summary>Ratón con la rueda abierta: apunta (true: la cámara no gira).</summary>
-    public bool WheelAim(double dx, double dy)
-    {
-        return Wheel.Aim(dx, dy);
-    }
-
-    /// <summary>1–5 con la rueda abierta.</summary>
-    public bool WheelNumber(long n)
-    {
-        return Wheel.PickNumber(n);
-    }
-
-    public void _wheelFrame(double dt)
-    {
-        // Sin el «soltar» (otra ventana al frente): se cierra sin elegir.
-        if (Wheel.Held && (!HeldKeys.IsPressed(LogicalKeyboardKey.KeyV)))
+        _pendingOut = null;
+        bool wasOut = ((_companion is not null) && (!_companion.Leaving)) || Game.BirdOut;
+        if (wasOut)
         {
-            Wheel.Cancel();
+            ToggleCompanion();
         }
-        Wheel.Step(dt, _wheelSlots);
-        WheelView.Value = Wheel.Open ? (global::Worldloom.Features.Creatures.Domain.WheelView)(Wheel.View) : (global::Worldloom.Features.Creatures.Domain.WheelView)(null);
-        var @out = _outSlot();
-        if (!D.Eq(((WheelSlot)(object)OutNow.Value), @out))
+        Party.Equip(c);
+        if (wasOut)
         {
-            OutNow.Value = @out;
+            _summonLast();
         }
+        EquippedNow.Value = _equippedNow();
+        _saveNow();
     }
 
-    /// <summary>El ave arriba y luego el grupo, en orden (§7.4).</summary>
-    public DartList<WheelSlot> _wheelSlots()
+    /// <summary>Por qué no se cambia de criatura ahora (null: se puede).</summary>
+    public string EquipBlocked
     {
-        var here = _terrainAt(Game.LocalState.Rider.Position);
-        long? @out = Party.OutIndex;
-        return D.Build(new DartList<WheelSlot>(), l19_ =>
-        {
-            l19_.Add(new WheelSlot(kind: WheelSlotKind.Bird, name: _birdWild ? "Ave salvaje" : "Tu ave", color: _birdColor(), @out: (@out is null) && (!_birdWild), available: !_birdWild, rideable: !_birdWild));
-            for (long i = 0; i < Party.Party.Length; i++)
-            {
-                l19_.Add(new WheelSlot(kind: WheelSlotKind.Companion, index: i, name: Party.Party[i].Name, color: Party.Party[i].Species.Palette.Base, available: CompanionParty.CanBeAt(Party.Party[i].Species, here), @out: @out == i, rideable: Party.Party[i].CanRide && (Party.Party[i].Species.Mount != MountKind.Air)));
-            }
-        });
+        get => (_riding || Game.BirdBusy || WildRide.On) ? "Bájate para cambiar" : null;
     }
 
-    /// <summary>Quién está afuera, para la esquina del HUD (null: el inicio).</summary>
-    public WheelSlot _outSlot()
+    /// <summary>La de afuera o, sin ninguna, la que V llamaría (null: el ave).</summary>
+    public Companion Equipped
     {
-        var c = _companion;
-        long? i = Party.OutIndex;
+        get => ((_companion is not null) && (!_companion.Leaving)) ? Party.Out : (Game.BirdOut || Game.BirdBusy) ? null : Party.Equipped;
+    }
+
+    /// <summary>La equipada y lo que hace V con ella.</summary>
+    public EquippedCreature _equippedNow()
+    {
         // La salvaje que aguantas encima (`doma_ganada.md`).
-        if (WildRide._pal is var s20_ && s20_ is { } t21_ && t21_ is var wild)
+        if (WildRide._pal is { } wild)
         {
-            return new WheelSlot(kind: WheelSlotKind.Companion, name: wild.Genome.Species.Name, color: wild.Genome.Species.Palette.Base, @out: true, rideable: true);
+            return new EquippedCreature(wild.Genome.Species.Name, wild.Genome.Species.Palette.Base, null);
         }
-        if ((c is null) || c.Leaving || (i is null) || i.Value >= Party.Party.Length)
+        bool pal = (_companion is not null) && (!_companion.Leaving);
+        var c = Equipped;
+        if (c is not null)
         {
-            return new WheelSlot(kind: WheelSlotKind.Bird, name: _birdWild ? "Sin criatura" : Game.BirdTitle, color: _birdColor(), @out: true, available: !_birdWild, rideable: Game.BirdBusy);
+            return new EquippedCreature(c.Name, c.Species.Palette.Base, _riding ? "cambiar" : pal ? "guardar" : "llamar");
         }
-        var p = Party.Party[i.Value];
-        return new WheelSlot(kind: WheelSlotKind.Companion, index: i.Value, name: p.Name, color: p.Species.Palette.Base, @out: true, rideable: _riding);
+        return _birdWild ? null : new EquippedCreature(Game.BirdTitle, _birdColor(), Game.BirdBusy ? null : Game.BirdOut ? "guardar" : "llamar");
     }
 
     /// <summary>El ave todavía no es tuya (`mount.md` §16).</summary>
@@ -763,70 +731,6 @@ public partial class CreatureController
         return ((D.Shl(ch(c.X), 16)) | (D.Shl(ch(c.Y), 8))) | ch(c.Z);
     }
 
-    /// <summary>Saca lo elegido en la rueda.</summary>
-    public void _choose(WheelSlot slot)
-    {
-        _pendingOut = null;
-        if (slot.Kind == WheelSlotKind.Bird)
-        {
-            if (_birdWild)
-            {
-                _say("Esa ave todavía es salvaje", detail: "Sube a su nido con 3 bayas y aguanta su vuelo");
-                return;
-            }
-            if (_riding)
-            {
-                _dismount();
-            }
-            var cur = _companion;
-            if ((cur is not null) && (!cur.Leaving))
-            {
-                cur.Leaving = true;
-                Party.OutIndex = null;
-            }
-            // Lejos, la llama (como la X); cerca ya está ahí, así que no.
-            var bird = Game.LocalState.Bird.Body.Position;
-            if ((Game.BirdStatus == BirdStatus.Resting) || bird.DistanceTo(Game.LocalState.Rider.Position) > 8L)
-            {
-                Game.CallBird();
-                // también vuelve de descansar
-            }
-            Party.BirdLast = true;
-            _say("Va tu ave", detail: "E la monta");
-            return;
-        }
-        long i = slot.Index;
-        if (i < 0 || i >= Party.Party.Length)
-        {
-            return;
-        }
-        if ((Party.OutIndex == i) && (_companion is not null) && (!_companion.Leaving))
-        {
-            return;
-            // ya está afuera
-        }
-        var c = Party.Party[i];
-        var here = _terrainAt(Game.LocalState.Rider.Position);
-        if (_riding)
-        {
-            var kind = c.Species.Mount;
-            if ((kind != MountKind.None) && (kind != MountKind.Air) && CompanionParty.CanBeAt(c.Species, here))
-            {
-                _mountInstead(i);
-                return;
-            }
-            _dismount();
-        }
-        _retireCompanion();
-        if (!Party.Choose(i, here))
-        {
-            Party.OutIndex = null;
-            _say($"{c.Species.Name} no puede estar aquí", detail: c.Species.Aquatic ? "Sácala en el agua" : "Sácala en tierra");
-            return;
-        }
-        _spawnCompanion(c);
-    }
-
     /// <summary>
     /// V (un toque): guarda la que está afuera (la compañera o el ave) o,
     /// sin ninguna afuera, invoca la última delante de ti (§7.1.1).
@@ -843,7 +747,7 @@ public partial class CreatureController
         }
         if (Game.BirdBusy)
         {
-            _say("Primero bájate", detail: "E baja · mantén V para cambiar");
+            _say("Primero bájate", detail: "E baja");
             return;
         }
         var c = _companion;
@@ -852,7 +756,6 @@ public partial class CreatureController
             _magicOf(c, absorb: true);
             c.Leaving = true;
             Party.OutIndex = null;
-            _say($"Guardaste a {c.Genome.Species.Name}");
             _saveNow();
             return;
         }
@@ -864,7 +767,6 @@ public partial class CreatureController
             {
                 _magic(at, 0.6 * bird.Genome.Size, absorb: true, color: _birdColor());
                 Party.BirdLast = true;
-                _say("Guardaste a tu ave");
                 _saveNow();
             }
             return;
@@ -956,7 +858,6 @@ public partial class CreatureController
         }
         _magic(Game.LocalState.Bird.Body.Position, 0.6 * bird.Genome.Size, absorb: false, color: _birdColor());
         Party.BirdLast = true;
-        _say("Sale tu ave", detail: "E la monta · V la guarda");
         _saveNow();
     }
 
@@ -974,7 +875,6 @@ public partial class CreatureController
         l.Body.LookTarget = Game.LocalState.Rider.Position.Clone();
         _companion = l;
         _magicOf(l, absorb: false);
-        _say($"{c.Name} sale", detail: "Te sigue · V la guarda · X la llama");
         _saveNow();
     }
 
@@ -1141,7 +1041,8 @@ public partial class CreatureController
                 continue;
             }
             // con 3 corazones, súbete
-            if ((!l.Trust.CanPet) || (l.Brain.State == BrainStateOfCreatureBrain.Flee))
+            bool tame = l.Trust.Ready || _subdued(l);
+            if ((!l.Trust.CanPet && !tame) || (l.Brain.State == BrainStateOfCreatureBrain.Flee))
             {
                 continue;
             }
@@ -1151,7 +1052,7 @@ public partial class CreatureController
             {
                 continue;
             }
-            yield return new InteractOffer(key: $"acariciar:{l.Key}", point: Vector3.Create(sp.Pos[i * 3], sp.Pos[i * 3 + 1], sp.Pos[i * 3 + 2]), radius: sp.Radii[i], reach: TrustRules.PetReach, label: "E  Acariciar", name: l.Genome.Species.Name, act: () => _pet(l));
+            yield return new InteractOffer(key: $"acariciar:{l.Key}", point: Vector3.Create(sp.Pos[i * 3], sp.Pos[i * 3 + 1], sp.Pos[i * 3 + 2]), radius: sp.Radii[i], reach: TrustRules.PetReach, label: tame ? "Mantén H  Domar" : "E  Acariciar", name: l.Genome.Species.Name, act: () => !tame && _pet(l));
         }
     }
 
@@ -1177,7 +1078,6 @@ public partial class CreatureController
             _saveNow();
         }
         long h = l.Trust.Hearts;
-        _say($"{s.Name} se deja acariciar", detail: $"{DartString.Repeat("♥", h)}{DartString.Repeat("♡", (Hearts.Max - h))}");
         return true;
     }
 
@@ -1224,9 +1124,12 @@ public partial class CreatureController
         _riding = true;
         c.Body.AccelScale = 6.0;
         c.Brain.State = BrainStateOfCreatureBrain.Follow;
-        _say($"Vas en {c.Genome.Species.Name}", detail: MountTuning.Flies(c.Genome.Species) ? "Salta y Espacio: vuela · E baja · V cambia de criatura" : MountTuning.Glides(c.Genome.Species) ? "Salta desde lo alto: planea · E baja · V cambia de criatura" : "E baja · V cambia de criatura");
+        // Los controles, solo la primera vez que montas cada especie.
+        if (_toldRide.Add(c.Genome.Species.Number)) _say($"Vas en {c.Genome.Species.Name}", detail: MountTuning.Flies(c.Genome.Species) ? "Salta y Espacio: vuela · E baja · V cambia de criatura" : MountTuning.Glides(c.Genome.Species) ? "Salta desde lo alto: planea · E baja · V cambia de criatura" : "E baja · V cambia de criatura");
         ResearchTask(c.Genome.Species.Number, CodexTask.Ride);
     }
+
+    readonly HashSet<long> _toldRide = new();
 
     public void _dismount()
     {
@@ -1257,7 +1160,6 @@ public partial class CreatureController
         var world = _world;
         if (flying)
         {
-            _say("Saltaste");
             return;
         }
         if ((c is not null) && (!c.Leaving) && (world is not null))
@@ -1273,7 +1175,6 @@ public partial class CreatureController
             side.Normalize();
             c.Body.Teleport(world.GroundPoint(me + (side * MountPickup.Aside(c.Genome.Size))));
         }
-        _say("Bajaste");
     }
 
     /// <summary>
@@ -1323,6 +1224,8 @@ public partial class CreatureController
         var c = Party.Party[i];
         _retireCompanion();
         Party.OutIndex = i;
+        Party._last = i;
+        Party.BirdLast = false;
         var me = Game.LocalState.Rider.Position;
         var spot = _world.GroundPoint(me);
         var g = _world.LocalGround(spot);
@@ -1489,7 +1392,6 @@ public partial class CreatureController
         {
             // Sin compañera afuera viene el ave (si es tuya, §7.1).
             Game.CallBird();
-            _say("¡Fiu!", detail: _birdWild ? (string)("Aún no tienes ave") : (string)(null));
             return;
         }
         var me = Game.LocalState.Rider.Position;
@@ -1507,10 +1409,8 @@ public partial class CreatureController
         {
             _pickupUntil = _clock + PickupTime;
             c.Body.AccelScale = 6.0;
-            _say("¡Fiu!", detail: "Viene a recogerte");
             return;
         }
-        _say("¡Fiu!");
     }
 
     /// <summary>La montura que llevas pega: arranca su animación (§9.1).</summary>
@@ -1545,7 +1445,6 @@ public partial class CreatureController
         }
         _pickupUntil = -1.0;
         _mount(c);
-        _say($"¡{c.Genome.Species.Name} te recogió!", detail: "E baja");
     }
 
     /// <summary>
@@ -1648,7 +1547,7 @@ public partial class CreatureController
         {
             TameIntro.Value = false;
         }
-        _wheelFrame(dt);
+        EquippedNow.Value = _equippedNow();
         _restoreOut();
         // Una sola afuera (`combate.md` §7.1): con una compañera afuera el
         // ave se va a descansar.
@@ -2162,7 +2061,14 @@ public partial class CreatureController
             motion = PlayerMotion.Running;
         }
         // Agachado en el pasto alto o un arbusto: no te ven (§5.2.1).
-        return new PlayerSighting(position: s.Rider.Position.Clone(), motion: motion, hidden: (!s.Mounted) && Game.HiddenInCover);
+        var seenAt = s.Rider.Position.Clone();
+        if (Game.Stroll is not null)
+        {
+            // En el menú principal no estás: ni te huyen ni te atacan
+            // (`menu_principal.md` §3).
+            seenAt.Scale(1.05);
+        }
+        return new PlayerSighting(position: seenAt, motion: motion, hidden: (!s.Mounted) && Game.HiddenInCover);
     }
 
     public void _tickLive(CreatureControllerLive l, double dt, Vector3 cam, Vector3 me, PlayerSighting sighting, double night)
@@ -2486,7 +2392,6 @@ public partial class CreatureController
     /// </summary>
     public TrustReaction _wooTick(CreatureControllerLive l, PlayerSighting sighting, Vector3 me, double dist, double dt)
     {
-        double before = l.Trust.Value;
         var reaction = TrustRules.Tick(l.Trust, l.Genome.Temperament, _trustContext(l, sighting, me), dt);
         if (reaction == TrustReaction.Flee)
         {
@@ -2496,11 +2401,6 @@ public partial class CreatureController
         if (reaction == TrustReaction.BackOff)
         {
             l.BackOffUntil = _clock + 1.2;
-        }
-        // Lo que se pierde se dice (§17.1).
-        if (l.Trust.Value < before && (reaction != TrustReaction.None))
-        {
-            _say($"{l.Genome.Species.Name} se asustó", detail: "Corriste o saltaste cerca: acércate agachado (C)");
         }
         // Subió un corazón: salta con brillo, suena y te mira (§17.10.2–3).
         if (l.Pulse.Update(l.Trust.Hearts, _clock) && dist < TrustRules.ShowRadius)
@@ -2532,11 +2432,7 @@ public partial class CreatureController
             l.SeenFor += dt;
             if (l.SeenFor >= 1L && Codex.MarkSeen(n, at: DartList<double>.Of(new double[] { l.Body.Center.X, l.Body.Center.Y, l.Body.Center.Z }), rare: l.Genome.Rare))
             {
-                // Aguantando a una salvaje, no tapa hacia dónde tira.
-                if (!WildRide.On)
-                {
-                    _say($"Códice: viste {l.Genome.Species.Name}", detail: $"#{_num(n)}");
-                }
+                // Se anota sin avisar: se ve en el Códice (`ui.md` §12.1).
                 _saveNow();
             }
             // Tareas de verla (§1): una vez por segundo de mirarla, no por cuadro.
@@ -2556,8 +2452,7 @@ public partial class CreatureController
         }
         if (l.Body.Center.DistanceTo(me) < global::Worldloom.Features.Creatures.Domain.Codex.KnownRadius && Codex.MarkKnown(n, sawEating: l.Brain.Eating))
         {
-            // Conocerla ya dice qué le encanta (§17.10.4).
-            _say($"Códice: conoces {l.Genome.Species.Name}", detail: ($"Le encanta: {TameDiet.FavoriteLabel(l.Genome.Species)} · " + $"{(l.Genome.Species.Rideable ? "Se monta" : "No se monta")}"));
+            // Se anota sin avisar: lo que le encanta queda en el Códice.
             _saveNow();
         }
     }
@@ -2876,7 +2771,7 @@ public partial class CreatureController
 
     public void _eggFrame(double dt, Vector3 me)
     {
-        double now = Game.WorldTime;
+        double now = Game.PlayTime;
         Eggs.EnterCycle(EggNests.CycleAt(now));
         _nestAcc += dt;
         if (_nestAcc > 2L)
@@ -3082,7 +2977,7 @@ public partial class CreatureController
         var e = Eggs.At(place);
         if (e is not null)
         {
-            long pct = D.Round((e.Progress(Game.WorldTime) * 100L));
+            long pct = D.Round((e.Progress(Game.PlayTime) * 100L));
             return $"Huevo de {e.Egg.Def.Name}  {pct} %";
         }
         if (Eggs.Carried.IsNotEmpty)
@@ -3095,7 +2990,7 @@ public partial class CreatureController
     /// <summary>E en un lugar de incubar: deja ahí el primer huevo que lleva.</summary>
     public bool IncubateAt(string place, Vector3 at)
     {
-        var e = Eggs.Incubate(place, Game.WorldTime, at);
+        var e = Eggs.Incubate(place, Game.PlayTime, at);
         if (e is null)
         {
             if (Eggs.Carried.IsEmpty)
@@ -3206,10 +3101,6 @@ public partial class CreatureController
                 ResearchTask(c.Species.Number, CodexTask.Bond);
                 _say($"{c.Name} creció: ahora es {c.Species.Name}", detail: c.CanRide ? (string)("Ya se puede montar") : (string)(null));
             }
-            else if (!c.IsYoung)
-            {
-                _say($"{c.Name} ya es adulta");
-            }
             // La que está afuera se rearma con el tamaño nuevo, con fundido.
             var live = _companion;
             if ((Party.OutIndex == i) && (live is not null) && (!live.Leaving) && (!_riding))
@@ -3242,7 +3133,6 @@ public partial class CreatureController
         Vector3 pos = c.Species.Aquatic ? spot + (g.Normal * (g.WaterHeight * 0.5)) : spot;
         _companion = _makeLive("compañera", c.Genome, pos, reduced: false);
         _companion.Brain.State = BrainStateOfCreatureBrain.Follow;
-        _say($"{c.Name} sale", detail: "Te sigue · X la llama");
     }
 
     /// <summary>La compañera va a un punto detrás y al costado del jugador (§7.2).</summary>
@@ -3262,7 +3152,6 @@ public partial class CreatureController
             _magicOf(l, absorb: true);
             l.Leaving = true;
             Party.OutIndex = null;
-            _say($"{l.Genome.Species.Name} volvió a descansar");
             _saveNow();
             return;
         }
@@ -3712,8 +3601,8 @@ public partial class CreatureController
     }
 
     /// <summary>
-    /// Círculo de confianza (§6.1): sobre las cercanas mientras vas con
-    /// calma, con «Mantén H» al llegar a 100.
+    /// Nada flota sobre las criaturas (dueño, 2026-12-30): lo que puedes hacer
+    /// va bajo la mira y los corazones, en el aviso al darle de comer.
     /// </summary>
     public DartList<(Vector3 At, double Far, string Name)> _tags()
     {
@@ -3722,59 +3611,7 @@ public partial class CreatureController
         {
             if ((ExtraTags is { } t97_ ? t97_() : default(DartList<(Vector3 At, double Far, string Name)>)) is { } s98_) l96_.AddAll(s98_);
         });
-        _hearts.Clear();
-        // «E Montar» ya no flota sobre la compañera: va en el aviso del
-        // objetivo único, bajo la mira (`recursos.md` §5.1).
-        // La que aguantas encima tiene sus propias barras (`WildCueView`).
-        foreach (var l in _live.Values)
-        {
-            if (l.Leaving || l.Fade < 0.5)
-            {
-                continue;
-            }
-            // Las de un duelo no se doman: sin pista encima.
-            if (DartString.StartsWith(l.Key, "duelo:"))
-            {
-                continue;
-            }
-            double d = l.Body.Center.DistanceTo(me);
-            bool subdued = _subdued(l);
-            // Cerca y en calma, aunque aún no confíe: la pista (§6.1.1).
-            bool near = _gapTo(l, me) < TrustRules.CalmRadius && (l.Brain.State != BrainStateOfCreatureBrain.Flee) && (l.Brain.State != BrainStateOfCreatureBrain.Warn);
-            if (d > TrustRules.ShowRadius || (l.Trust.Value <= 0L && (!subdued) && (!near)))
-            {
-                continue;
-            }
-            var up = l.Body.Center.Normalized();
-            var top = l.Body.HeadPosition + (up * (l.Genome.Size * 0.6 + 0.2));
-            // 0 cerca – 1 a 12 u (se apaga hasta 40 %). Antes iba la distancia
-            // en u: a > 1,7 u no se veía (§6.1.1).
-            double far = D.Clamp((double)(d / TrustRules.ShowRadius), 0.0, 1.0);
-            // Corazones dibujados y grandes (§17.10.2), con lo que puedes hacer
-            // en grande encima; rendida, «absorber» (§17.3).
-            string label = (subdued && (!l.Trust.Ready)) ? "✦ Mantén H: absorber" : (l.Trust.Ready ? (l.Trust.Upset > 0L && l.Genome.Rideable) ? $"Alterada: espera {D.Ceil(l.Trust.Upset)} s o dale de comer" : (WildRide._wants(l) ? "E: súbete y aguanta" : "Mantén H") : (near ? (string)(_tameHint(l)) : (string)(null)));
-            _hearts.Add((At: top, Far: far, Hearts: l.Trust.Hearts, Hint: label, Loved: (_clock < l.LovedUntil) ? (l.LovedUntil - _clock) / 1.8 : 0.0, Progress: l.Trust.HeartProgress, Pulse: l.Pulse.T(_clock), Ride: global::Worldloom.Features.Creatures.Domain.Codex.RideLabel(l.Genome.Species), Which: l.Pulse.Which));
-        }
         return @out;
-    }
-
-    public DartList<(Vector3 At, double Far, long Hearts, string Hint, double Loved, double Progress, double Pulse, string Ride, long Which)> _heartTags()
-    {
-        return DartList<(Vector3 At, double Far, long Hearts, string Hint, double Loved, double Progress, double Pulse, string Ride, long Which)>.Of(_hearts);
-    }
-
-    /// <summary>
-    /// Cómo se gana su confianza (§6.1.1): en el agua no hay agacharse.
-    /// La comida: la que le gusta si ya la sabes; la rara, «su comida» (la
-    /// pista está en el Códice, §17.12).
-    /// </summary>
-    public string _tameHint(CreatureControllerLive l)
-    {
-        var s = l.Genome.Species;
-        bool wet = s.Aquatic || Game.LocalState.Rider.InWater;
-        bool known = Codex.Entry(s.Number).FavoriteKnown;
-        string food = (known && (TameDiet.MealFor(s) is not null)) ? TameDiet.MealFor(s) : known ? DartString.ToLowerCase(TameDiet.FavoriteLabel(s)) : TameDiet.IsRare(s) ? "su comida (pista en el Códice)" : (wet ? "pez" : "bayas o pez");
-        return wet ? $"Nada despacio a su lado · {food} en la mano y clic" : $"Agáchate (C) cerca · {food} en la mano y clic";
     }
 
     public void _say(string line, string detail = null)

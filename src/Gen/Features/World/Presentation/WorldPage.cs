@@ -398,6 +398,12 @@ public partial class WorldPageState : State<WorldPage>
     }
     /// <summary>Ya abrió la mochila en esta sesión (paso 2 del inicio).</summary>
     public bool _bagOpened = false;
+
+    /// <summary>Con un menú delante, lo de la mira no se dibuja encima.</summary>
+    public bool _anyMenu()
+    {
+        return _menu.Open || ((bool)(object)_camp.Open.Value) || (((BuildPanel)(object)_building.Panel.Value) is not null) || _villages.PanelOpen || (_mouse.Available && (!_mouse.Captured));
+    }
     public long _stationsAt = -1;
     public long _stationsSeen = 0;
     /// <summary>El claro de práctica y su armero (`tutorial_combate.md`).</summary>
@@ -512,7 +518,23 @@ public partial class WorldPageState : State<WorldPage>
     /// La pantalla de inicio (jugar solo, crear sala, unirse) sobre el mundo.
     /// Tras un cambio de mundo no: ya eligió dónde jugar (`mundos.md` §8.1).
     /// </summary>
-    public bool _showStart = !(Worlds.Switches > 0 || WorldGame.Autopilot || WorldGame.BirdDemo || BowPhoto.On || (ArrowPhoto.Dir is not null) || (SpellPhoto.Dir is not null) || (ColossusController.PhotoDir is not null) || BuildingController.Probe || DigController.Probe || (RockPhoto.Dir is not null) || (TalaPhoto.Dir is not null) || (WorldPage.DevPhotoDir is not null) || (MunecoPhoto.Dir is not null) || (FiloPhoto.Dir is not null) || (DomaPhoto.Dir is not null) || (ComidaClicPhoto.On is not null) || (ManoPhoto.On is not null) || (CaidaPhoto.On is not null) || (MonturasPhoto.On is not null) || (SemillasPhoto.On is not null) || (PiedraPhoto.Dir is not null) || (FloraPhoto.Dir is not null) || (BosquePhoto.Dir is not null) || (ParejaPhoto.Dir is not null) || (NadoPhoto.Dir is not null) || (CorrerPhoto.Dir is not null) || (HilosPhoto.Dir is not null) || (EnergiaPhoto.Dir is not null) || (ObraPhoto.Dir is not null) || (CintasPhoto.Dir is not null) || (TemploPhoto.Dir is not null) || (GolpePhoto.Dir is not null) || (BalsaPhoto.Dir is not null) || (PostesPhoto.Dir is not null) || (DomaGanadaPhoto.Dir is not null) || (BirdPhoto.Dir is not null) || (TensionPhoto.Dir is not null) || (VadeoPhoto.Dir is not null) || (CocinaPhoto.On is not null) || (CloudPhoto.Dir is not null) || (WindPhoto.Dir is not null) || (SkyPhoto.Dir is not null) || (MapPhoto.Dir is not null) || (LakePhoto.Dir is not null) || (StationController.PhotoDir is not null) || (RecipePhoto.Dir is not null) || (GuidePhoto.Dir is not null) || (TiersPhoto.Dir is not null) || (FaunaPhoto.On is not null) || (PulidoPhoto.On is not null) || (GearPhoto.Dir is not null) || (CodicePhoto.Dir is not null) || (RecruitProbe.Dir is not null) || (PerfProbe.Dir is not null) || (PostsProbe.Dir is not null) || (CasasPhoto.Dir is not null) || (PuebloPhoto.Dir is not null) || (CopaPhoto.Dir is not null) || (OlasPhoto.Dir is not null) || (HachaPhoto.Dir is not null) || (DigController.CavePhotoDir is not null) || CoopController.AutoCreate || (CoopController.AutoJoin is not null) || TrailerDirector.On);
+    public bool _showStart = _askedMenu() || !(Worlds.Switches > 0 || WorldGame.Autopilot || WorldGame.BirdDemo || BowPhoto.On || (ArrowPhoto.Dir is not null) || (SpellPhoto.Dir is not null) || (ColossusController.PhotoDir is not null) || BuildingController.Probe || DigController.Probe || (RockPhoto.Dir is not null) || (TalaPhoto.Dir is not null) || (WorldPage.DevPhotoDir is not null) || (MunecoPhoto.Dir is not null) || (FiloPhoto.Dir is not null) || (DomaPhoto.Dir is not null) || (ComidaClicPhoto.On is not null) || (ManoPhoto.On is not null) || (CaidaPhoto.On is not null) || (MonturasPhoto.On is not null) || (SemillasPhoto.On is not null) || (PiedraPhoto.Dir is not null) || (FloraPhoto.Dir is not null) || (BosquePhoto.Dir is not null) || (ParejaPhoto.Dir is not null) || (NadoPhoto.Dir is not null) || (CorrerPhoto.Dir is not null) || (HilosPhoto.Dir is not null) || (EnergiaPhoto.Dir is not null) || (ObraPhoto.Dir is not null) || (CintasPhoto.Dir is not null) || (TemploPhoto.Dir is not null) || (GolpePhoto.Dir is not null) || (BalsaPhoto.Dir is not null) || (PostesPhoto.Dir is not null) || (DomaGanadaPhoto.Dir is not null) || (BirdPhoto.Dir is not null) || (TensionPhoto.Dir is not null) || (VadeoPhoto.Dir is not null) || (CocinaPhoto.On is not null) || (CloudPhoto.Dir is not null) || (WindPhoto.Dir is not null) || (SkyPhoto.Dir is not null) || (MapPhoto.Dir is not null) || (LakePhoto.Dir is not null) || (StationController.PhotoDir is not null) || (RecipePhoto.Dir is not null) || (GuidePhoto.Dir is not null) || (TiersPhoto.Dir is not null) || (FaunaPhoto.On is not null) || (PulidoPhoto.On is not null) || (GearPhoto.Dir is not null) || (CodicePhoto.Dir is not null) || (RecruitProbe.Dir is not null) || (PerfProbe.Dir is not null) || (PostsProbe.Dir is not null) || (CasasPhoto.Dir is not null) || (PuebloPhoto.Dir is not null) || (CopaPhoto.Dir is not null) || (OlasPhoto.Dir is not null) || (HachaPhoto.Dir is not null) || (DigController.CavePhotoDir is not null) || CoopController.AutoCreate || (CoopController.AutoJoin is not null) || TrailerDirector.On);
+    /// <summary>Si quien montó la página pidió abrir en el menú (una vez).</summary>
+    public static bool _askedMenu()
+    {
+        bool asked = Worlds.ToMenu;
+        Worlds.ToMenu = false;
+        return asked;
+    }
+
+    /// <summary>El menú principal (`menu_principal.md`).</summary>
+    public readonly MainMenuController _main = new MainMenuController();
+    /// <summary>«Jugar con amigos» abierto desde la pausa, sobre el juego.</summary>
+    public bool _friends = false;
+    /// <summary>El aviso al anfitrión antes de salir al menú.</summary>
+    public bool _askLeave = false;
+    /// <summary>El fundido a negro al entrar y salir del menú.</summary>
+    public bool _veil = false;
     /// <summary>El menú de pausa de Esc (`ui.md` §13).</summary>
     public readonly PauseMenuController _menu = new PauseMenuController();
     /// <summary>
@@ -593,12 +615,6 @@ public partial class WorldPageState : State<WorldPage>
     public void _releaseAll()
     {
         _creatures.SetBondHeld(false);
-        _creatures.ReleaseCompanionKey();
-        if (_creatures.Wheel.Held)
-        {
-            _creatures.Wheel.Cancel();
-            _creatures.WheelView.Value = null;
-        }
         _game.CrouchHeld = false;
         FlightPhysics.DevFlyDown = false;
         _camp.InteractUp();
@@ -619,7 +635,6 @@ public partial class WorldPageState : State<WorldPage>
     public void _researchDone((DartList<(long Points, ResearchReward Reward)> Milestones, SpeciesDef Species, bool Studied, CodexTask Task) d)
     {
         var s = d.Species;
-        _camp.Say($"Códice · {s.Name}: {CodexResearch.DoneLine(s, d.Task)} (+1)");
         if (d.Studied)
         {
             _camp.Say($"{s.Name} estudiada ★");
@@ -748,13 +763,13 @@ public partial class WorldPageState : State<WorldPage>
 
     public void _onPad(PadAction action)
     {
-        if ((!Mounted) || _showStart)
+        if (!Mounted)
         {
             return;
         }
-        // Menú de pausa abierto (`ui.md` §13.2): Start/B cierra o vuelve,
-        // la cruceta elige y A entra.
-        if (_menu.Open)
+        // Menú principal o de pausa abierto (`ui.md` §13.2): Start/B cierra o
+        // vuelve, la cruceta elige y A entra.
+        if (_menu.Open || _showStart || _friends || _askLeave)
         {
             LogicalKeyboardKey key = ((LogicalKeyboardKey)(action switch
             {
@@ -766,7 +781,11 @@ public partial class WorldPageState : State<WorldPage>
                 var c33_ when (c33_ == PadAction.Interact || c33_ == PadAction.Confirm) => LogicalKeyboardKey.Enter,
                 _ => null,
             }));
-            if (key is not null)
+            if ((key is not null) && (_showStart || _friends || _askLeave))
+            {
+                _coverKey(key);
+            }
+            else if (key is not null)
             {
                 _menuKey(key);
             }
@@ -907,7 +926,41 @@ public partial class WorldPageState : State<WorldPage>
     /// <summary>El tráiler (`trailer.md` §1): solo el mundo, sin HUD ni avisos.</summary>
     public DartList<global::Worldloom.Interfaz.Widget> _trailerScene(DartList<global::Worldloom.Interfaz.Widget> all)
     {
+        if (_showStart)
+        {
+            // En el menú principal, el mundo y el menú: nada del juego.
+            all = all.Take(1L).ToList();
+            all.Add(new Positioned(default(Positioned.CtorFill), child: new MainMenuView(menu: _main, coop: _coop, options: _menu, optionsBody: _optionsBody(), updates: _updates, beforeUpdate: _coop.Leave)));
+            all.Add(new Positioned(default(Positioned.CtorFill), child: new ControlsPanel(guide: _guide)));
+        }
+        else if (_friends)
+        {
+            all.Add(new Positioned(default(Positioned.CtorFill), child: new UiPaperTheme(child: new UiPanel(open: true, title: "Jugar con amigos", closeHint: "Esc volver", onClose: () => { SetState(() => { _friends = false; }); }, maxWidth: 460.0, child: new FriendsPanel(coop: _coop, onClose: () => { SetState(() => { _friends = false; }); })))));
+        }
+        all.Add(new Positioned(default(Positioned.CtorFill), child: new AskPanel(open: _askLeave, title: "¿Cerrar la sala?", text: "Eres el anfitrión: si sales, la sala se cierra para todos. Tu mundo queda guardado.", yes: "Guardar y salir", no: "Seguir jugando", onYes: () => { SetState(() => { _askLeave = false; }); D.Unawaited(_exitToMenu()); }, onNo: () => { SetState(() => { _askLeave = false; }); })));
+        all.Add(new Positioned(default(Positioned.CtorFill), child: new IgnorePointer(ignoring: !_veil, child: new AnimatedOpacity(opacity: _veil ? 1.0 : 0.0, duration: new DartDuration(milliseconds: 300L), child: new ColoredBox(color: new Color(0xFF000000L))))));
         return (TrailerDirector.On || ColossusController.PlanetPhotos || (CopaPhoto.Dir is not null) || (OlasPhoto.Dir is not null)) ? all.Take(1L).ToList() : all;
+    }
+
+    /// <summary>Las Opciones de la pausa, también en el menú principal.</summary>
+    public global::Worldloom.Interfaz.Widget _optionsBody()
+    {
+        return new Options(menu: _menu, graphics: new GraphicsHooks(quality: _game.QualityMode, renderScale: _game.RenderScale, setQuality: _game.SetQualityMode), guideHidden: () => _guide.Hidden, onToggleGuide: () =>
+        {
+            _guide.ToggleHidden();
+            _hints.Refresh();
+        }, onShowControls: () =>
+        {
+            if (!((bool)(object)_guide.ControlsOpen.Value))
+            {
+                _guide.ToggleControls();
+            }
+        }, onChanged: () =>
+        {
+            SetState(() =>
+            {
+            });
+        });
     }
 
     /// <summary>Invitado en una sala: sin herramientas de desarrollo (§1).</summary>
@@ -938,6 +991,24 @@ public partial class WorldPageState : State<WorldPage>
         f.Normalize();
         var d = (rider.Position + (f * ahead)).Normalized();
         return (d * _game.FlightWorld.SurfaceRadius(d), f);
+    }
+
+    /// <summary>El botón «Equipo» de la mochila: la cierra y abre esa pantalla.</summary>
+    public void _openEquipment()
+    {
+        _camp.CloseInventory();
+        _setCaptured(false);
+        _menu.ShowEquipment();
+        SetState(() =>
+        {
+        });
+    }
+
+    /// <summary>Las alforjas de la que se mira en Equipo: se abren como un cofre.</summary>
+    public void _openBags()
+    {
+        _menu.Close();
+        _building.OpenBags();
     }
 
     /// <summary>Abre el menú (Esc sin nada que cerrar): suelta el mouse.</summary>
@@ -976,12 +1047,17 @@ public partial class WorldPageState : State<WorldPage>
                 }
                 break;
             case var c54_ when c54_ == PauseEntry.Friends:
-                SetState(() => { _showStart = true; });
+                SetState(() => { _friends = true; });
                 break;
             case var c55_ when c55_ == PauseEntry.SaveQuit:
-                _camp.SaveNow();
-                await _coop.Leave();
-                D.Exit(0L);
+                if (_coop.InRoom && (!_guest))
+                {
+                    SetState(() => { _askLeave = true; });
+                }
+                else
+                {
+                    await _exitToMenu();
+                }
                 break;
             case var c56_ when (c56_ == PauseEntry.Options || c56_ == PauseEntry.Character):
                 break;
@@ -1035,6 +1111,33 @@ public partial class WorldPageState : State<WorldPage>
         });
     }
 
+    /// <summary>Teclas del menú principal, de amigos y del aviso al anfitrión.</summary>
+    public void _coverKey(LogicalKeyboardKey key)
+    {
+        if (_veil)
+        {
+            return;
+        }
+        if (_askLeave || _friends)
+        {
+            if (key == LogicalKeyboardKey.Escape)
+            {
+                SetState(() =>
+                {
+                    _askLeave = false;
+                    _friends = false;
+                });
+            }
+            return;
+        }
+        if (((bool)(object)_guide.ControlsOpen.Value))
+        {
+            _guide.ToggleControls();
+            return;
+        }
+        _main.Key(key, _menu);
+    }
+
     /// <summary>Teclas con el menú abierto: se queda con todas (§13.2).</summary>
     public void _menuKey(LogicalKeyboardKey key)
     {
@@ -1063,7 +1166,7 @@ public partial class WorldPageState : State<WorldPage>
         }
         else if ((key == LogicalKeyboardKey.ArrowLeft) || (key == LogicalKeyboardKey.ArrowRight))
         {
-            if (s.Screen == PauseScreen.Options)
+            if (s.Screen != PauseScreen.Main)
             {
                 _menu.Move((key == LogicalKeyboardKey.ArrowLeft) ? -1L : 1L);
             }
@@ -1081,7 +1184,7 @@ public partial class WorldPageState : State<WorldPage>
         }
         else if ((s.Screen == PauseScreen.Character) && _digits.Contains(key))
         {
-            // En Personaje, 1–8 cambian la mano como en el juego (§13.7).
+            // En Equipo, 1–8 cambian la mano como en el juego (§13.7).
             _camp.Select(_digits.IndexOf(key));
         }
     }
@@ -1120,8 +1223,114 @@ public partial class WorldPageState : State<WorldPage>
 
     public void _closeStart()
     {
+        _game.EndStroll();
         SetState(() => { _showStart = false; });
         _focus.RequestFocus();
+    }
+
+    /// <summary>[change] con la pantalla en negro (`menu_principal.md` §3).</summary>
+    public async Task _veiled(System.Action change)
+    {
+        if (_veil)
+        {
+            return;
+        }
+        SetState(() => { _veil = true; });
+        await DartFuture.Delayed(new DartDuration(milliseconds: 320L));
+        if (!Mounted)
+        {
+            return;
+        }
+        change();
+        await DartFuture.Delayed(new DartDuration(milliseconds: 120L));
+        if (Mounted)
+        {
+            SetState(() => { _veil = false; });
+        }
+    }
+
+    /// <summary>«Continuar»: del menú al juego, en el mundo abierto.</summary>
+    public void _play()
+    {
+        D.Unawaited(_veiled(() =>
+        {
+            _main.Do(_main.State.Reset);
+            _closeStart();
+            _setCaptured(true);
+        }));
+    }
+
+    /// <summary>«Guardar y salir al menú» (`menu_principal.md` §6).</summary>
+    public async Task _exitToMenu()
+    {
+        _saveAll();
+        await _coop.Leave();
+        if (_coop.Gate.IsGuestWorld((_game.Config is { } c ? ((long?)c.Seed) : default(long?))))
+        {
+            // El planeta cargado es el de otro: se vuelve al propio.
+            await Worlds.Open(Worlds.Current.Id, again: true, toMenu: true);
+            return;
+        }
+        _setCaptured(false);
+        await _veiled(() =>
+        {
+            _menu.Close();
+            _main.Do(_main.State.Reset);
+            _game.BeginStroll();
+            SetState(() =>
+            {
+                _askLeave = false;
+                _devTools = false;
+                _showStart = true;
+            });
+        });
+    }
+
+    /// <summary>Guarda ya lo pendiente de cada sistema, como al soltar la página.</summary>
+    public void _saveAll()
+    {
+        _camp.SaveNow();
+        _creatures._saveNow();
+        _combat._save();
+        if (_building._worldDirty)
+        {
+            _building._saveWorld();
+        }
+        if (_building._playerDirty)
+        {
+            _building._savePlayer();
+        }
+        if (_farm._dirty)
+        {
+            _farm._saveWorld();
+        }
+        if (_dig._dirty)
+        {
+            _dig._save();
+        }
+        if (_liquid._dirty)
+        {
+            _liquid._save();
+        }
+        if (_stations._dirty)
+        {
+            _stations._save();
+        }
+        if (_energy._dirty)
+        {
+            _energy._save();
+        }
+        if (_works._dirty)
+        {
+            _works._save();
+        }
+        _belts._save();
+        _colossus._saveBook();
+        _villages._save();
+        _wild._save();
+        _loop._save();
+        _tracks._save();
+        D.Unawaited(SaveFence.Track(_map.Save()));
     }
 
     /// <summary>
@@ -1392,6 +1601,7 @@ public partial class WorldPageState : State<WorldPage>
         _guide.Dispose();
         _hints.Dispose();
         _menu.Dispose();
+        _main.Dispose();
         _combat.Dispose();
         _creatures.Dispose();
         _dungeons.Dispose();
@@ -1428,6 +1638,8 @@ public partial class WorldPageState : State<WorldPage>
     public override void InitState()
     {
         base.InitState();
+        _main.OnContinue = _play;
+        _main.OnQuit = () => { D.Unawaited(Worlds.Quit()); };
         _idle.Start();
         if (CodicePhoto.Dir is not null)
         {
@@ -1564,6 +1776,7 @@ public partial class WorldPageState : State<WorldPage>
         // bases y viaje (`construccion.md`)
         _combat.OnBlow = (a0, a1) => _rafts.Blow(a0, a1);
         _threads.Holding = _rafts.Holding;
+        _camp.EquipmentAsked = _openEquipment;
         _camp.HandsBusy = () => _rafts.Steering;
         _camp.HandGrip = _rafts.Grip;
         // Granja (`granja.md`), después de la fauna y la construcción.
@@ -1825,6 +2038,10 @@ public partial class WorldPageState : State<WorldPage>
             {
                 SetState(() => { _ready = true; });
             }
+            if (_showStart)
+            {
+                _game.BeginStroll();
+            }
             // Cargó: la ventana del juego aparece y la de carga se funde
             // (`rendimiento.md` §7.0.1).
             await NativeLoading.Ready(loadTimes: _game.LoadTimes);
@@ -1906,13 +2123,13 @@ public partial class WorldPageState : State<WorldPage>
             Worlds.Create("Pradera nueva", 918273L);
             Worlds.Create("Islas del sur", 55501L);
         }
-        CoopStartPanel.OpenWorlds = true;
+        _main.Do(() => { _main.State.Choose(MainEntry.Worlds); });
         SetState(() => { _showStart = true; });
         _setCaptured(false);
         await wait(2.0);
         shot("mundos");
         await wait(2.5);
-        CoopStartPanel.OpenWorlds = false;
+        _main.Do(_main.State.Reset);
         SetState(() => { _showStart = false; });
         DevTools.Enabled = true;
         foreach (var it88_ in DartList<(long, string)>.Unmodifiable(new (long, string)[]
@@ -1968,10 +2185,6 @@ public partial class WorldPageState : State<WorldPage>
             {
                 _creatures.SetBondHeld(false);
             }
-            if (k == LogicalKeyboardKey.KeyV)
-            {
-                _creatures.ReleaseCompanionKey();
-            }
             if (k == LogicalKeyboardKey.KeyC)
             {
                 _game.CrouchHeld = false;
@@ -2002,7 +2215,6 @@ public partial class WorldPageState : State<WorldPage>
         var tracked = DartList<LogicalKeyboardKey>.Unmodifiable(new LogicalKeyboardKey[]
         {
             LogicalKeyboardKey.KeyH,
-            LogicalKeyboardKey.KeyV,
             LogicalKeyboardKey.KeyC,
             LogicalKeyboardKey.KeyE,
             LogicalKeyboardKey.KeyF,
@@ -2028,6 +2240,15 @@ public partial class WorldPageState : State<WorldPage>
                 return KeyEventResult.Handled;
             }
             return KeyEventResult.Ignored;
+        }
+        // El menú principal y lo que se abre sobre la pausa, igual.
+        if ((_showStart || _friends || _askLeave) && (!(@event is KeyUpEvent)))
+        {
+            if (@event is KeyDownEvent)
+            {
+                _coverKey(((KeyDownEvent)@event).LogicalKey);
+            }
+            return KeyEventResult.Handled;
         }
         // El menú de pausa abierto se queda con las teclas (`ui.md` §13.2);
         // las que se sueltan siguen de largo (no quedan apretadas).
@@ -2082,16 +2303,12 @@ public partial class WorldPageState : State<WorldPage>
             }
             return KeyEventResult.Handled;
         }
-        // V: un toque saca o guarda; mantenida, la rueda (`criaturas.md` §7.4).
+        // V: llama o guarda a la equipada (`criaturas.md` §7.1.1).
         if ((@event.LogicalKey == LogicalKeyboardKey.KeyV) && (!_showStart))
         {
             if (@event is KeyDownEvent)
             {
                 _creatures.PressCompanionKey();
-            }
-            if (@event is KeyUpEvent)
-            {
-                _creatures.ReleaseCompanionKey();
             }
             return KeyEventResult.Handled;
         }
@@ -2286,11 +2503,6 @@ public partial class WorldPageState : State<WorldPage>
         // Junto a un poste de carrera: 1–6 ponen un cristal
         // (`carreras_tierra_agua.md` §4).
         if (_tracks.Equip(_digits.IndexOf(key)))
-        {
-            return KeyEventResult.Handled;
-        }
-        // Rueda de compañeras abierta: 1–5 eligen.
-        if (_creatures.WheelNumber(_digits.IndexOf(key) + 1))
         {
             return KeyEventResult.Handled;
         }
@@ -2663,12 +2875,6 @@ public partial class WorldPageState : State<WorldPage>
             openPanel();
             return true;
         }
-        if ((key == LogicalKeyboardKey.KeyG) && b.NearCreature)
-        {
-            b.OpenGear();
-            openPanel();
-            return true;
-        }
         return false;
     }
 
@@ -2920,7 +3126,7 @@ public partial class WorldPageState : State<WorldPage>
                 {
                     _building.Look(dx + px, dy + py);
                 }
-                else if ((!_creatures.WheelAim(dx, dy)) && (!_wild.Steer(dx, dy)))
+                else if (!_wild.Steer(dx, dy))
                 {
                     // Peleando con un pez, el ratón jala
                     // (`pesca_y_cocina.md` §4.2.2).
@@ -2931,7 +3137,7 @@ public partial class WorldPageState : State<WorldPage>
                 }
                 // Con el inicio abierto se escribe el nombre: las
                 // teclas no mueven al viajero.
-                _game.Tick(dt, (_showStart || away) ? FlightInput.None : _wild.FilterInput(_building.FilterInput(_camp.FilterInput(_pad.Merge(FlightKeyboard.Read())))));
+                _game.Tick(dt, (_showStart || _friends || away) ? FlightInput.None : _wild.FilterInput(_building.FilterInput(_camp.FilterInput(_pad.Merge(FlightKeyboard.Read())))));
                 if (!away)
                 {
                     _padCamp();
@@ -2993,7 +3199,7 @@ public partial class WorldPageState : State<WorldPage>
             }
             if ((mode == ViewMode.Flight) && (!_showStart) && (!BowPhoto.On))
             {
-                l102_.Add(new Positioned(default(Positioned.CtorFill), child: new IgnorePointer(child: new AimDotView(visible: () => AimDot.Visible(inWorld: ((ViewMode)(object)_game.Mode.Value) == ViewMode.Flight, captured: _mouse.Captured, menuOpen: _menu.Open || ((bool)(object)_camp.Open.Value) || (((BuildPanel)(object)_building.Panel.Value) is not null) || _villages.PanelOpen, bowAiming: D.R(_combat.Aim.Value) >= 0L, frontView: _camp.CameraFacing), action: () => _camp.AimOnAction))));
+                l102_.Add(new Positioned(default(Positioned.CtorFill), child: new IgnorePointer(child: new AimDotView(visible: () => AimDot.Visible(inWorld: ((ViewMode)(object)_game.Mode.Value) == ViewMode.Flight, captured: _mouse.Captured, menuOpen: _anyMenu(), bowAiming: D.R(_combat.Aim.Value) >= 0L, frontView: _camp.CameraFacing), action: () => _camp.AimOnAction))));
             }
             if (mode == ViewMode.Flight)
             {
@@ -3056,14 +3262,7 @@ public partial class WorldPageState : State<WorldPage>
             }
             if ((mode == ViewMode.Flight) && (!_showStart))
             {
-                l102_.AddAll(DartList<global::Worldloom.Interfaz.Widget>.Of(new global::Worldloom.Interfaz.Widget[]
-                {
-                    new Positioned(default(Positioned.CtorFill), child: new IgnorePointer(child: new Center(child: new CompanionWheelView(view: _creatures.WheelView)))),
-                }));
-            }
-            if ((mode == ViewMode.Flight) && (!_showStart))
-            {
-                l102_.Add(new Positioned(default(Positioned.CtorFill), child: new CombatCrossView(view: _combat.Hud, flash: _combat.Flash, aim: _combat.Aim, hitMark: _combat.HitMark, hitMarkFull: () => _combat.HitMarkFull, hurt: _combat.Hurt, hurtAngle: () => _combat.HurtAngle)));
+                l102_.Add(new Positioned(default(Positioned.CtorFill), child: new CombatCrossView(view: _combat.Hud, flash: _combat.Flash, aim: _combat.Aim, hitMark: _combat.HitMark, hitMarkFull: () => _combat.HitMarkFull, hurt: _combat.Hurt, hurtAngle: () => _combat.HurtAngle, covered: _anyMenu)));
             }
             if ((mode == ViewMode.Flight) && (!_showStart))
             {
@@ -3110,7 +3309,7 @@ public partial class WorldPageState : State<WorldPage>
                         l108_.AddAll(DartList<global::Worldloom.Interfaz.Widget>.Of(new global::Worldloom.Interfaz.Widget[]
                         {
                             new SizedBox(height: 8.0),
-                            new CoopRoomPanel(coop: _coop, onOpenStart: () => { SetState(() => { _showStart = true; }); }),
+                            new CoopRoomPanel(coop: _coop, onOpenStart: () => { SetState(() => { _friends = true; }); }),
                         }));
                     }
                 }))));
@@ -3123,10 +3322,6 @@ public partial class WorldPageState : State<WorldPage>
             {
                 l102_.Add(new Positioned(left: 0.0, right: 0.0, bottom: 150.0, child: new RackStrip(practice: _practice)));
             }
-            if (_showStart && (mode == ViewMode.Flight))
-            {
-                l102_.Add(new Positioned(default(Positioned.CtorFill), child: new CoopStartPanel(coop: _coop, onClose: _closeStart)));
-            }
             l102_.Add(new Positioned(default(Positioned.CtorFill), child: new KeyNotice(controller: _notice)));
             if (_devTools && (!_showStart) && DevTools.Available(guest: _guest))
             {
@@ -3137,7 +3332,7 @@ public partial class WorldPageState : State<WorldPage>
                 l102_.Add(new Positioned(right: 16.0, bottom: 16.0, child: new IgnorePointer(child: new Column(crossAxisAlignment: CrossAxisAlignment.End, children: DartList<global::Worldloom.Interfaz.Widget>.Of(new global::Worldloom.Interfaz.Widget[]
                 {
                     new CombatMountView(view: _combat.Hud, gap: 8.0),
-                    new CompanionOutView(@out: _creatures.OutNow),
+                    new EquippedCreatureView(_creatures.EquippedNow),
                     new SizedBox(height: 8.0),
                     new MiniMap(map: _map, others: _coop.Radar),
                 })))));
@@ -3168,11 +3363,7 @@ public partial class WorldPageState : State<WorldPage>
                     SetState(() =>
                     {
                     });
-                }, character: new CharacterHooks(armor: () => _combat.Equipment.Armor, trinket: () => _combat.Equipment.Trinket, changed: _combat.Gear, count: _camp.Inventory.Count, wear: _combat.Wear, takeOff: (GearSlotOfCharacterSheet s) => _combat.TakeOffSlot(armor: s == GearSlotOfCharacterSheet.Armor), hand: new HandHooks(bar: () => _camp.Inventory.Slots.Take(_digits.Length).ToList(), selected: () => D.L(_camp.Selected.Value), select: _camp.Select, changed: Listenable.Merge(DartList<Listenable>.Of(new Listenable[] { _camp.Revision, _camp.Selected })))))));
-            }
-            if (_showStart && (mode == ViewMode.Flight))
-            {
-                l102_.Add(new Positioned(right: 16.0, bottom: 16.0, child: new UpdateCorner(beforeExit: _coop.Leave, controller: _updates)));
+                }, character: new CharacterHooks(armor: () => _combat.Equipment.Armor, trinket: () => _combat.Equipment.Trinket, changed: _combat.Gear, count: _camp.Inventory.Count, wear: _combat.Wear, takeOff: (GearSlotOfCharacterSheet s) => _combat.TakeOffSlot(armor: s == GearSlotOfCharacterSheet.Armor), hand: new HandHooks(bar: () => _camp.Inventory.Slots.Take(_digits.Length).ToList(), selected: () => D.L(_camp.Selected.Value), select: _camp.Select, changed: Listenable.Merge(DartList<Listenable>.Of(new Listenable[] { _camp.Revision, _camp.Selected })))), creatures: new CreatureGearHooks(Changed: Listenable.Merge(DartList<Listenable>.Of(new Listenable[] { _building.Revision, _camp.Revision, _creatures.EquippedNow })), Rows: _building.CreatureRows, Shown: () => _building.GearOf, Show: (Companion c) => { _building.GearOf = c; }, Gear: () => _building.ShownGear, Body: () => _building.ShownBody, Bag: () => _camp.Inventory, Put: _building.EquipFromSlot, TakeOff: _building.Unequip, OpenBags: _openBags, Equip: (Companion c) => { _creatures.EquipCreature(c); _building.Revision.Value++; }, Blocked: () => _creatures.EquipBlocked))));
             }
         })))));
     }
@@ -3485,7 +3676,7 @@ public partial class Marks : StatelessWidget
     public override Widget Build(BuildContext context)
     {
         var small = Theme.Of(context).TextTheme.BodySmall;
-        return new LayoutBuilder(builder: (BuildContext context2, BoxConstraints box) => new ValueListenableBuilder<(Vector3 BirdComing, DartList<(Vector3 At, double Far, long Hearts, string Hint, double Loved, double Progress, double Pulse, string Ride, long Which)> Hearts, Vector3 MountPrompt, DartList<(Vector3 At, double Far, string Name)> Tags)>(valueListenable: Game.Marks, builder: (BuildContext context3, (Vector3 BirdComing, DartList<(Vector3 At, double Far, long Hearts, string Hint, double Loved, double Progress, double Pulse, string Ride, long Which)> Hearts, Vector3 MountPrompt, DartList<(Vector3 At, double Far, string Name)> Tags) m, Widget _1) =>
+        return new LayoutBuilder(builder: (BuildContext context2, BoxConstraints box) => new ValueListenableBuilder<(Vector3 BirdComing, Vector3 MountPrompt, DartList<(Vector3 At, double Far, string Name)> Tags)>(valueListenable: Game.Marks, builder: (BuildContext context3, (Vector3 BirdComing, Vector3 MountPrompt, DartList<(Vector3 At, double Far, string Name)> Tags) m, Widget _1) =>
         {
             double w = box.MaxWidth;
             double h = box.MaxHeight;
@@ -3509,17 +3700,6 @@ public partial class Marks : StatelessWidget
                     double k = System.Math.Min(((w / 2L) - margin) / System.Math.Max(System.Math.Abs(ux), 1e-6), ((h / 2L) - margin) / System.Math.Max(System.Math.Abs(uy), 1e-6));
                     children.Add(new Positioned(left: (w / 2L) + ux * k - 18L, top: (h / 2L) + uy * k - 18L, width: 36.0, height: 36.0, child: new Transform(default(Transform.CtorRotate), angle: System.Math.Atan2(uy, ux) + (System.Math.PI / 2L), child: new Icon(Icons.Navigation, color: new Color(0xFFFFD27AL).WithValues(alpha: 0.85), size: 30.0))));
                 }
-            }
-            // Corazones grandes de las salvajes (`criaturas.md` §17.10.2);
-            // su texto (lo que puedes hacer) va justo debajo, en [m.tags].
-            foreach ((Vector3 At, double Far, long Hearts, string Hint, double Loved, double Progress, double Pulse, string Ride, long Which) tag in m.Hearts)
-            {
-                (bool Behind, double X, double Y) p = Game.Project(tag.At, w, h);
-                if (p.Behind)
-                {
-                    continue;
-                }
-                children.Add(new Positioned(left: p.X - 220L, bottom: h - p.Y + 6L, width: 440.0, child: new Center(child: new HeartRow(tag: tag))));
             }
             foreach ((Vector3 At, double Far, string Name) tag in m.Tags)
             {

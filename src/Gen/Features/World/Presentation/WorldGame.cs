@@ -316,7 +316,7 @@ public partial class WorldGame
     public BirdModel _birdModel;
     public long _birdSeed = 0;
     /// <summary>Marcas sobre la imagen; [project] las pasa a la pantalla.</summary>
-    public readonly ValueNotifier<(Vector3 BirdComing, DartList<(Vector3 At, double Far, long Hearts, string Hint, double Loved, double Progress, double Pulse, string Ride, long Which)> Hearts, Vector3 MountPrompt, DartList<(Vector3 At, double Far, string Name)> Tags)> Marks = new ValueNotifier<(Vector3 BirdComing, DartList<(Vector3 At, double Far, long Hearts, string Hint, double Loved, double Progress, double Pulse, string Ride, long Which)> Hearts, Vector3 MountPrompt, DartList<(Vector3 At, double Far, string Name)> Tags)>((BirdComing: (Vector3)(null), Hearts: new DartList<(Vector3 At, double Far, long Hearts, string Hint, double Loved, double Progress, double Pulse, string Ride, long Which)>(), MountPrompt: (Vector3)(null), Tags: new DartList<(Vector3 At, double Far, string Name)>()));
+    public readonly ValueNotifier<(Vector3 BirdComing, Vector3 MountPrompt, DartList<(Vector3 At, double Far, string Name)> Tags)> Marks = new ValueNotifier<(Vector3 BirdComing, Vector3 MountPrompt, DartList<(Vector3 At, double Far, string Name)> Tags)>((BirdComing: (Vector3)(null), MountPrompt: (Vector3)(null), Tags: new DartList<(Vector3 At, double Far, string Name)>()));
     /// <summary>Cada cuadro, tras la física: [dt] del cuadro.</summary>
     public System.Action<double> OnFrame;
     /// <summary>Carreras (`coop_loop.md` §3): su cuadro y sus marcas en pantalla.</summary>
@@ -337,8 +337,6 @@ public partial class WorldGame
     /// <summary>La música (`audio.md` §8), cada cuadro.</summary>
     public System.Action<double> OnMusicFrame;
     public System.Func<DartList<(Vector3 At, double Far, string Name)>> CreatureTags;
-    /// <summary>Corazones grandes de las salvajes (`criaturas.md` §17.10.2).</summary>
-    public System.Func<DartList<(Vector3 At, double Far, long Hearts, string Hint, double Loved, double Progress, double Pulse, string Ride, long Which)>> HeartTags;
     /// <summary>Aldeas, liga y legendarios (`aldeas_y_liga.md`): su cuadro y marcas.</summary>
     public System.Action<double> OnVillageFrame;
     /// <summary>
@@ -1283,6 +1281,70 @@ public partial class WorldGame
         get => _time;
     }
 
+    /// <summary>
+    /// El paseo de la cámara tras el menú principal (`menu_principal.md` §2);
+    /// null jugando.
+    /// </summary>
+    public global::Worldloom.Features.Menu.Domain.MenuStroll Stroll;
+    public double _strollT = 0.0;
+    public double _heldTime = 0.0;
+
+    /// <summary>La hora de la partida: detenida mientras se pasea la cámara.</summary>
+    public double PlayTime
+    {
+        get => (Stroll is null) ? _time : _heldTime;
+    }
+
+    /// <summary>
+    /// [dt] para lo que en el menú principal no avanza: casi nada (no 0, que
+    /// hay quien divide por él).
+    /// </summary>
+    public double Held(double dt)
+    {
+        return (Stroll is null) ? dt : 1e-6;
+    }
+
+    public void BeginStroll()
+    {
+        if ((_config is null) || (Stroll is not null))
+        {
+            return;
+        }
+        _heldTime = _time;
+        SetHour(global::Worldloom.Features.Menu.Domain.MenuStroll.Hour);
+        _strollT = 0.0;
+        Stroll = new global::Worldloom.Features.Menu.Domain.MenuStroll(_sim.Rider.Position, _world.SurfaceRadius, _world.IsWater, _strollTops(_sim.Rider.Position));
+    }
+
+    /// <summary>Lo que el paseo tiene que pasar por arriba: copas, troncos y casas.</summary>
+    System.Func<Vector3, double> _strollTops(Vector3 from)
+    {
+        var tall = new System.Collections.Generic.List<(Vector3 At, double Wide, double Top)>();
+        _world.Obstacles.ForEachNear(from, 100.0, o =>
+        {
+            var top = o.Center.Length + o.HalfLength + o.Radius * System.Math.Max(1.0, System.Math.Abs(o.Squash));
+            tall.Add((o.Center.Normalized(), o.Radius + 1.5, top));
+        });
+        return d =>
+        {
+            var best = 0.0;
+            foreach (var (at, wide, top) in tall) if (top > best && at.DistanceTo(d) * top < wide) best = top;
+            return best;
+        };
+    }
+
+    public void EndStroll()
+    {
+        if (Stroll is null)
+        {
+            return;
+        }
+        Stroll = null;
+        _time = _heldTime;
+        if (_weather is { } w) w.ApplyEnvironment(_time);
+        _followCamera.OverrideAmount = 0.0;
+    }
+
     /// <summary>Cuánto día hay (0 noche cerrada, 1 pleno día): para la música.</summary>
     public double Daylight
     {
@@ -1313,6 +1375,7 @@ public partial class WorldGame
     /// <summary>Invitado al entrar: la hora del anfitrión, de una vez.</summary>
     public void SetWorldTime(double value)
     {
+        _heldTime = value;
         _time = value;
     }
 
@@ -1520,6 +1583,8 @@ public partial class WorldGame
         var o20_ = _loadWatch;
         o20_.Reset();
         o20_.Start();
+        // Otro planeta (entrar a una sala desde el menú): el paseo era del viejo.
+        EndStroll();
         // Continentes y puntos de interés (`worldgen.md` §15): una vez por
         // semilla, en isolates, con caché en disco.
         if (config.Atlas is null)
@@ -2136,6 +2201,10 @@ public partial class WorldGame
     /// <summary>Un golpe de una criatura (`combate.md` §7, §9): sin vida, reaparece.</summary>
     public void HurtPlayer(double amount)
     {
+        if (Stroll is not null)
+        {
+            return;
+        }
         if (Health.Hurt(amount) && _deathT < 0L)
         {
             _deathT = 0.0;
@@ -2352,6 +2421,7 @@ public partial class WorldGame
     /// </summary>
     public void Carry(Vector3 delta)
     {
+        FallMeter.Carried(delta.Dot(_sim.Rider.Up));
         foreach (var r in DartList<RideState>.Of(new RideState[] { _sim, _simPrev, _view }))
         {
             r.Rider.Position = r.Rider.Position + delta;
@@ -2903,6 +2973,13 @@ public partial class WorldGame
         // Lo visual avanza con el tiempo real (salvo una pausa larga, que se
         // descarta igual que en el reloj de la física).
         double step = D.Clamp((double)dt, 0.0, _clock.MaxFrame);
+        if (Stroll is not null)
+        {
+            input = FlightInput.None;
+            _strollT += step;
+            var (strollEye, strollView) = Stroll.At(_strollT);
+            FollowOverride(strollEye, strollView, 1.0);
+        }
         if (((ViewMode)(object)Mode.Value) == ViewMode.Flight)
         {
             // Sin vida: no se controla mientras la pantalla se pone blanca.
@@ -3012,6 +3089,10 @@ public partial class WorldGame
                 _lap("colosal");
             }
             long steps = _clock.Advance(dt * DebugTimeScale);
+            if (Stroll is not null)
+            {
+                steps = 0L;
+            }
             _ride.Walker.FootGlide = FootGlide;
             for (long i = 0; i < steps; i++)
             {
@@ -3070,7 +3151,7 @@ public partial class WorldGame
             _followCamera.Update(_flight, step, size: _view.Mounted ? 2.5 * _view.Bird.Genome.Size : _onCreature ? System.Math.Max(TravelerBody.CameraSize, CreatureCameraSize) : TravelerBody.CameraSize, head: _eyes(rider), freeLook: !_view.Mounted, onFoot: !_view.Mounted);
             // En primera persona el cuerpo del viajero se esconde (la cámara va
             // en su cabeza); el ave se sigue viendo por delante.
-            _traveler.Root.Visible = _followCamera.FirstPersonAmount < 0.5;
+            _traveler.Root.Visible = _followCamera.FirstPersonAmount < 0.5 && (Stroll is null);
             _traveler.Crouch = Crouch.Amount;
             _traveler.Update(rider, step, riding: riding || _onCreature, birdSpeed: _onCreature ? System.Math.Abs(rider.Speed) : System.Math.Abs(_view.Bird.Body.Speed));
             // Cada mano del crol que entra al agua salpica (`pesca_y_cocina.md`
@@ -3092,7 +3173,7 @@ public partial class WorldGame
             // (`combate.md` §18.24): tapaba la 3.ª persona.
             if (!BirdGallery)
             {
-                _bird.Root.Visible = (!Ride.Hidden(_view)) && (!HideBird);
+                _bird.Root.Visible = (!Ride.Hidden(_view)) && (!HideBird) && (Stroll is null);
             }
             // Galería: las aves se muestran y se esconden cada 15 s, para medir
             // cuánto cuestan con la misma vista (`mount.md` §14.5).
@@ -3317,6 +3398,10 @@ public partial class WorldGame
         if (_grassTiles is var s117_ && s117_ is { } t118_ && t118_ is var g)
         {
             wind.ApplyTo(g.Material);
+        }
+        if (_terrain is { } land)
+        {
+            wind.ApplyTo(land.Material);
         }
         foreach (var m in (_scenery is { } t119_ ? t119_.Materials : default(IEnumerable<PreprocessedMaterial>)) ?? new DartList<PreprocessedMaterial>())
         {
@@ -3620,13 +3705,12 @@ public partial class WorldGame
             if ((VillageTags is { } t153_ ? t153_() : default(DartList<(Vector3 At, double Far, string Name)>)) is { } s154_) l144_.AddAll(s154_);
             if ((FarmTags is { } t155_ ? t155_() : default(DartList<(Vector3 At, double Far, string Name)>)) is { } s156_) l144_.AddAll(s156_);
         });
-        var hearts = (HeartTags is { } t157_ ? t157_() : default(DartList<(Vector3 At, double Far, long Hearts, string Hint, double Loved, double Progress, double Pulse, string Ride, long Which)>)) ?? new DartList<(Vector3 At, double Far, long Hearts, string Hint, double Loved, double Progress, double Pulse, string Ride, long Which)>();
-        (Vector3 BirdComing, DartList<(Vector3 At, double Far, long Hearts, string Hint, double Loved, double Progress, double Pulse, string Ride, long Which)> Hearts, Vector3 MountPrompt, DartList<(Vector3 At, double Far, string Name)> Tags) old = (((Vector3 BirdComing, DartList<(Vector3 At, double Far, long Hearts, string Hint, double Loved, double Progress, double Pulse, string Ride, long Which)> Hearts, Vector3 MountPrompt, DartList<(Vector3 At, double Far, string Name)> Tags))(object)Marks.Value);
-        if ((prompt is null) && (coming is null) && tags.IsEmpty && hearts.IsEmpty && (old.MountPrompt is null) && (old.BirdComing is null) && old.Tags.IsEmpty && old.Hearts.IsEmpty)
+        (Vector3 BirdComing, Vector3 MountPrompt, DartList<(Vector3 At, double Far, string Name)> Tags) old = (((Vector3 BirdComing, Vector3 MountPrompt, DartList<(Vector3 At, double Far, string Name)> Tags))(object)Marks.Value);
+        if ((prompt is null) && (coming is null) && tags.IsEmpty && (old.MountPrompt is null) && (old.BirdComing is null) && old.Tags.IsEmpty)
         {
             return;
         }
-        Marks.Value = (BirdComing: coming, Hearts: hearts, MountPrompt: prompt, Tags: tags);
+        Marks.Value = (BirdComing: coming, MountPrompt: prompt, Tags: tags);
     }
 
     public void _spawn()
@@ -3994,6 +4078,7 @@ public partial class WorldGame
         var o169_ = new FollowCamera(world: _world, far: 4000.0);
         // El caparazón de un titán tapa (`colosales.md` §9.1).
         o169_.SolidAt = ((Vector3 p) => _world.CameraSolid(p));
+        o169_.RockAt = ((Vector3 p) => (_world.RockAt is { } rock) && rock(p));
         // Bajo tierra la frena la cueva, no el suelo de afuera.
         o169_.Buried = () => (CameraBuried is { } t170_ ? t170_() : default(bool?)) ?? false;
         _followCamera = o169_;

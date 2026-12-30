@@ -336,6 +336,7 @@ public partial class LiquidController
     // ── Cuadro ─────────────────────────────────────────────────────────
     public void _frame(double dt)
     {
+        dt = Game.Held(dt);
         _clock += dt;
         long? seed = Game.PlanetSeed;
         if (seed is null)

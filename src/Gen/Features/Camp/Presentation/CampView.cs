@@ -1287,16 +1287,17 @@ public partial class CampView
 
     /// <summary>
     /// Pone el tronco [id] con su eje [axis] centrado en [center] (si no
-    /// se movió, no hace nada). Con [record] de un árbol que se acaba de
-    /// talar, lo que cae es **el mismo árbol** (`recursos.md` §5.11): su
+    /// se movió, no hace nada). Si es un árbol que se acaba de talar
+    /// ([falling]), lo que cae es **el mismo árbol** (`recursos.md` §5.11): su
     /// copia cortada sigue la pose del tronco y la copa se deshace al tocar
     /// el suelo; el tronco genérico solo queda para los ya caídos de antes.
     /// [fade]: el fundido de salida del que nadie tocó (1 entero … 0;
     /// `rendimiento.md` §9.6), en escala como el de entrada.
     /// </summary>
-    public void ShowLog(long id, Vector3 center, Vector3 axis, double length, double radius, LogRecord record = null, double fade = 1.0)
+    public void ShowLog(long id, Vector3 center, Vector3 axis, LogRecord log, bool falling = false, double fade = 1.0)
     {
-        if ((record is not null) && _treeTop(id, record, center, axis, length, fade: fade))
+        double length = log.Length;
+        if ((falling || _logTree.ContainsKey(id)) && _treeTop(id, log, center, axis, length, fade: fade))
         {
             _logRemove(id);
             _logPose[id] = (center.Clone(), axis.Clone());
@@ -1317,7 +1318,13 @@ public partial class CampView
             _logFade.RemoveOrNull(id);
         }
         double k = System.Math.Max(fade, 0.001);
-        var m = Matrix4.Compose(center, Quaternion.FromTwoVectors(CampViewLib._y, axis.Normalized()), Vector3.Create(radius * k, length * k, radius * k));
+        var m = Matrix4.Compose(center, Quaternion.FromTwoVectors(CampViewLib._y, axis.Normalized()), Vector3.Create(log.Foot * k, length * k, log.Foot * k));
+        if (_logsLit is { } lit)
+        {
+            _logRemove(id);
+            lit.Put(id, m, tone: SceneryLogs.BarkOf(log.Species), taper: log.Top / System.Math.Max(log.Foot, 1e-6));
+            return;
+        }
         _logPut(id, m);
     }
 
@@ -1356,7 +1363,7 @@ public partial class CampView
             }
             var from2 = l.Center - (l.Axis * (length / 2L));
             var up2 = l.Axis.Normalized();
-            if (!cuts.Fell(tree, sideWorld: fall, cutPoint: from2, radiusWorld: l.Radius, bites: _bitesOf(up2, l.Bites)))
+            if (!cuts.Fell(tree, sideWorld: fall, cutPoint: from2, radiusWorld: l.Foot / LogShape.Of(l.Species).Foot, bites: _bitesOf(up2, l.Bites), stem: length))
             {
                 return false;
             }
@@ -1394,11 +1401,14 @@ public partial class CampView
                     o49_.Leaves(crown.Value.Center, crown.Value.Radius * 0.7, up2, 14L);
                     o49_.Chips(crown.Value.Center, up2, up2, color: Vector3.Create(0.3, 0.5, 0.2), count: 24L, speed: 1.2, size: 3.5);
                 }
-                // Queda solo el tronco (§5.11.2): la copia del árbol (ramas y
-                // copa) se va y el tronco del largo del fuste sigue al cuerpo
-                // que cae.
-                cuts.DropTop(tree);
-                return false;
+                // Queda el mismo tronco sin ramas ni hojas (§5.11.7). Sin él (un
+                // fuste que no se dejó separar), el genérico de su medida.
+                if (!cuts.Strip(tree))
+                {
+                    cuts.DropTop(tree);
+                    return false;
+                }
+                cuts.PoseTop(tree, from, up, bottom, axis, fade: fade, fadeCenter: center);
             }
         }
         return true;

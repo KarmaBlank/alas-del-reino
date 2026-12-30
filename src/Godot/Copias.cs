@@ -17,6 +17,8 @@ public sealed class Copias : System.IDisposable
 {
     const float ShadowReach = 235, ShadowStep = 12, Plot = 64;
     const float Slack = 5, SlackAngle = 0.07f, Turn = 0.05f, Step = 4;
+    // Lo que está por asomar detrás de una loma se dibuja antes de que se vea.
+    const float Peek = 1.5f;
 
     readonly InstancedMeshComponent _c;
     readonly InstancedMesh _m;
@@ -175,7 +177,7 @@ public sealed class Copias : System.IDisposable
         // Lo que tapa una loma igual puede verse en el agua.
         var occluder = eye.Mirrored ? null : eye.Occluder;
         var hides = occluder?.Version ?? -1;
-        if (at.DistanceTo(_cutAt) > Step || eye.Mirrored != _mirrored || eye.Look.Dot(_cutLook) < System.MathF.Cos(Turn) || hides != _occluder && Engine.GetFramesDrawn() % 8 == GetHashCode() % 8)
+        if (at.DistanceTo(_cutAt) > Step || eye.Mirrored != _mirrored || eye.Look.Dot(_cutLook) < System.MathF.Cos(Turn) || hides != _occluder && Engine.GetFramesDrawn() % 4 == (GetHashCode() & 3))
         {
             (_cutAt, _cutLook, _occluder) = (at, eye.Look, hides);
             _mirrored = eye.Mirrored;
@@ -193,7 +195,7 @@ public sealed class Copias : System.IDisposable
                 if (far > max + Step * 2 + r || far < min - Step * 2 - r) continue;
                 var w = place * c;
                 if (!eye.Sees(w, r + Slack + SlackAngle * far)) continue;
-                if (occluder != null && occluder.Hides(w.X - r, w.Y - r, w.Z - r, w.X + r, w.Y + r, w.Z + r)) continue;
+                if (occluder != null && occluder.Hides(w.X - r - Peek, w.Y - r - Peek, w.Z - r - Peek, w.X + r + Peek, w.Y + r + Peek, w.Z + r + Peek)) continue;
                 Write(i, _buffer, _count++);
             }
             Put(_multi, ref _room, _buffer, _count);

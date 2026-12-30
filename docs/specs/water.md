@@ -1262,3 +1262,24 @@ El lago contaba como agua en toda su vertical, sin mirar la roca de en medio:
   El agua de celdas todavía no conoce las cuevas naturales.
 - **Falta:** ~0,2 % de los puntos de lago tienen una entrada de cueva abierta
   en el lecho mismo.
+
+## 23. Espuma y olas de orilla (2026-12-30, pedido del dueño)
+
+Fuera las líneas blancas planas: la espuma se decide como **cantidad** (0 a 1)
+y un solo encaje la dibuja.
+
+- **Encaje** (`Lace`): paredes entre burbujas de dos tamaños. Con cantidad 1
+  es una capa llena; al bajar se le abren agujeros hasta dejar hilos y se va.
+  De lejos (25 a 90 u), donde un agujero no llega a un píxel, su promedio.
+  En la orilla las burbujas son casi tres veces más chicas y tapan menos: a los
+  pies del viajero, las de mar abierto parecían placas blancas.
+- **Crestas**: hay espuma donde el agua se junta (el determinante de las ocho
+  olas, `TightAt`) y donde se juntó hace un momento: queda detrás de la ola.
+- **Orilla** (`ShorePhase`, `Breaker`, `Swash`): cada 4,5 s un frente camina
+  hacia la arena, sube de golpe adelante y baja largo; viene en tandas de
+  distinta fuerza. Una lámina sube a lo sumo 0,06 u por la arena (0,1 con
+  tormenta) y vuelve. Reemplaza el frente de `clima.md` §10.5.
+- En lagos y ríos, apenas un hilo contra lo que toca el agua.
+- **Los rizos** (tres ondas de 2,6 a 5,3 u) van torcidos y con fuerza por zonas,
+  y se apagan entre 8 y 26 largos: rectos, vistos desde lo alto, hacían una
+  trama de cuadros en los lagos.

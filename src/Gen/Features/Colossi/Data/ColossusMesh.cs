@@ -113,6 +113,9 @@ public partial class ColossusMesh
         {
             _shellLife();
         }
+        // Al final: el color de cada cara gasta azar, y lo del lomo (rocas,
+        // árboles) tiene que caer donde siempre.
+        _part("uniones", _joins);
     }
 
     /// <summary>
@@ -551,6 +554,7 @@ public partial class ColossusMesh
                 }
             }
         }
+        _rim = grid[rings];
         // Borde dentado (escudos marginales) y la cara de abajo del borde: solo
         // en el caparazón (§7.1; los otros lomos siguen en el cuerpo).
         if (!_shellBack)
@@ -572,8 +576,11 @@ public partial class ColossusMesh
             var inA = Vector3.Create(a.X * 0.82, _rimY + 14L, a.Z * 0.82);
             var inB = Vector3.Create(b.X * 0.82, _rimY + 14L, b.Z * 0.82);
             var under = _groove * 0.7;
-            _t(Vector3.Create(0.0, _topY, 0.0), a, inA, b, under, 0L, 0L, 0L);
-            _t(Vector3.Create(0.0, _topY, 0.0), b, inA, inB, under, 0L, 0L, 0L);
+            // Mira hacia abajo: medida desde la cima, en los anchos quedaba al
+            // revés y desde abajo se veía el cielo (§12.6.6).
+            var over = mid + Vector3.Create(0.0, 100.0, 0.0);
+            _t(over, a, inA, b, under, 0L, 0L, 0L);
+            _t(over, b, inA, inB, under, 0L, 0L, 0L);
         }
     }
 
@@ -950,6 +957,141 @@ public partial class ColossusMesh
     }
 
     // ── Cuerpo, cuello, cabeza y cola ───────────────────────────────────
+    /// <summary>El torso: centro y medios ejes (ancho, arriba, abajo, largo).</summary>
+    (Vector3 C, double X, double Up, double Down, double Z) _torso;
+
+    /// <summary>Qué tan adentro del torso está [p]: menos de 1, adentro.</summary>
+    public double InTorso(Vector3 p)
+    {
+        var d = p - _torso.C;
+        double x = d.X / (_torso.X * System.Math.Max(0.05, Kind.Form.WidthAt(p.Z))), y = d.Y / (d.Y > 0 ? _torso.Up : _torso.Down), z = d.Z / _torso.Z;
+        return System.Math.Sqrt(x * x + y * y + z * z);
+    }
+
+    /// <summary>
+    /// De dónde nace una parte que empieza en [p] con radio [r]: metida en el
+    /// torso hasta que su anillo entero queda adentro (§12.6.5). Si nacía en el
+    /// borde, al moverse se veía el cielo por la unión.
+    /// </summary>
+    public (Vector3 At, double R, bool Moved) Root(Vector3 p, double r)
+    {
+        var core = Vector3.Create(p.X * 0.3, _torso.C.Y, _torso.C.Z + D.Clamp(p.Z - _torso.C.Z, -_torso.Z * 0.55, _torso.Z * 0.55));
+        bool inside(Vector3 q, double w)
+        {
+            for (long k = 0; k < 8; k++)
+            {
+                double a = k * System.Math.PI / 4;
+                if (InTorso(q + Vector3.Create(System.Math.Cos(a) * w, System.Math.Sin(a) * w, 0.0)) > 0.96) return false;
+            }
+            return true;
+        }
+        for (double t = 0; t <= 1.0; t += 0.1)
+        {
+            var q = p + ((core - p) * t);
+            // Cuanto más adentro, más angosto: el torso de la raya es chato.
+            double w = r * (1 - 0.6 * t);
+            if (inside(q, w)) return (q, w, t > 0);
+        }
+        return (core, r * 0.25, true);
+    }
+
+    /// <summary>El borde del lomo, para cerrarlo por abajo.</summary>
+    DartList<Vector3> _rim;
+
+    /// <summary>
+    /// Sin caparazón, el lomo sobresale un poco del torso: entre los dos se
+    /// veía el cielo como un aro. Esta cara va del borde hasta dentro del torso.
+    /// </summary>
+    void _underRim()
+    {
+        if (_shellBack) return;
+        for (long s = 0; s < _rim.Length; s++)
+        {
+            Vector3 a = _rim[s], b = _rim[D.Mod(s + 1, _rim.Length)], inA = UnderRim(a), inB = UnderRim(b);
+            var col = _tint(_skin * 0.85, 0.05);
+            var over = ((a + b) * 0.5) + Vector3.Create(0.0, 100.0, 0.0);
+            _t(over, a, inA, b, col, 0L, 0L, 0L);
+            _t(over, b, inA, inB, col, 0L, 0L, 0L);
+        }
+    }
+
+    /// <summary>Hasta dónde entra en el torso la cara de abajo del borde [rim].</summary>
+    public Vector3 UnderRim(Vector3 rim) => Vector3.Create(rim.X * 0.8, _rimY - 3.0, rim.Z * 0.8);
+
+    /// <summary>El borde del lomo (para probar); vacío en los de caparazón, que tienen su cara propia.</summary>
+    public DartList<Vector3> Rim => _shellBack ? new DartList<Vector3>() : _rim;
+
+    /// <summary>
+    /// Cuántos rayos hacia arriba, por dentro del borde del lomo, llegan al
+    /// cielo sin chocar una cara que mire hacia abajo (para probar).
+    /// </summary>
+    public long SkyThroughRim()
+    {
+        var v = Arrays.Interleaved();
+        long open = 0;
+        for (long s = 0; s < _rim.Length; s += 2)
+            foreach (var k in new[] { 0.84, 0.9, 0.96 })
+            {
+                double x = _rim[s].X * k, z = _rim[s].Z * k;
+                var hit = false;
+                for (long t = 0; t + 77 < v.Length && !hit; t += 78)
+                {
+                    double ax = v[t] - x, az = v[t + 2] - z, bx = v[t + 26] - x, bz = v[t + 28] - z, cx = v[t + 52] - x, cz = v[t + 54] - z;
+                    double p = ax * bz - az * bx, q = bx * cz - bz * cx, w = cx * az - cz * ax;
+                    // Visto desde abajo da la vuelta en un solo sentido.
+                    hit = p >= 0 && q >= 0 && w >= 0 && p + q + w > 0;
+                }
+                if (!hit) open++;
+            }
+        return open;
+    }
+
+    /// <summary>
+    /// Las uniones (§12.6.5): un tramo de piel de cada parte hasta dentro del
+    /// torso, y la boca del cuello cerrada dentro de la cabeza.
+    /// </summary>
+    void _joins()
+    {
+        _underRim();
+        const long body = ColossusShape.Body, nj = ColossusShape.NeckJ, hj = ColossusShape.HeadJ, tj = ColossusShape.TailJ;
+        void sleeve(Vector3 born, double r, Vector3 next, double r2, long joint, long bornJoint)
+        {
+            var root = Root(born, r);
+            if (!root.Moved) return;
+            _tube(DartList<Vector3>.Of(new Vector3[] { root.At, born, next }), DartList<double>.Of(new double[] { root.R, r, r2 }), DartList<long>.Of(new long[] { body, bornJoint, joint }), _skin, wrinkles: false);
+        }
+        double nw = _neckWide, neck = Kind.Dims.Neck;
+        sleeve(_on(nj, 0.0, -4.0, -30.0), 32 * nw, _on(nj, 0.0, 0.0, 0.0), 31 * nw, nj, body);
+        // Donde el cuello es más ancho que la cabeza, su boca quedaba abierta y
+        // se veía el cielo.
+        _tube(DartList<Vector3>.Of(new Vector3[] { _on(nj, 0.0, 0.0, neck * 0.9), _on(nj, 0.0, 0.0, neck), _on(hj, 0.0, 2.0, 0.3 * Kind.Dims.Head) }), DartList<double>.Of(new double[] { 23.6 * nw, 23 * nw, 0.5 }), DartList<long>.Of(new long[] { nj, hj, hj }), _skin, wrinkles: false);
+        sleeve(_on(tj, 0.0, 0.0, -20.0), 20 * _tailWide, _on(tj, 0.0, 0.0, 0.0), 19.5 * _tailWide, tj, body);
+        for (long k = 0; k < 4 && !Kind.Dims.Legless; k++)
+        {
+            if (_st == TitanArchetype.SkyRay || (_st == TitanArchetype.CloudWhale && ColossusShape.Front(k) <= 0)) continue;
+            long th = ColossusShape.Thigh(k);
+            var hip = _on(th, 0.0, 0.0, 0.0);
+            var up = (hip - _on(th + 1, 0.0, 0.0, 0.0)).Normalized();
+            if (Kind.Fins) sleeve(hip + (up * 14.0), 20, hip, 19, th, th);
+            else sleeve(hip + (up * 18.0), 30, hip, 29, th, th);
+        }
+    }
+
+    /// <summary>De dónde nacía cada parte y con qué radio (para probar y medir).</summary>
+    public DartList<(string Part, Vector3 At, double R)> Roots()
+    {
+        var @out = new DartList<(string, Vector3, double)>();
+        @out.Add(("cuello", _on(ColossusShape.NeckJ, 0.0, -4.0, -30.0), 32 * _neckWide));
+        @out.Add(("cola", _on(ColossusShape.TailJ, 0.0, 0.0, -20.0), 20 * _tailWide));
+        for (long k = 0; k < 4 && !Kind.Dims.Legless; k++)
+        {
+            long th = ColossusShape.Thigh(k);
+            var hip = _on(th, 0.0, 0.0, 0.0);
+            @out.Add(("pata", hip + ((hip - _on(th + 1, 0.0, 0.0, 0.0)).Normalized() * 18.0), 30));
+        }
+        return @out;
+    }
+
     public void _body()
     {
         // La piel que asoma entre el caparazón y el peto.
@@ -989,6 +1131,7 @@ public partial class ColossusMesh
             }
             up = ry;
         }
+        _torso = (c, rx, up, ry, rz);
         var grid = DartList<DartList<Vector3>>.Generate(rings + 1, (long r) => DartList<Vector3>.Generate(segs, (long s) =>
         {
             double th = ((double)r / rings) * System.Math.PI;

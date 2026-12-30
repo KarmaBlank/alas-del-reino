@@ -252,7 +252,7 @@ public partial class TreeCutView
     /// copia. Solo se corta la franja; las piezas quietas pasan a moverse sin
     /// rehacerse.
     /// </summary>
-    public bool Fell(long id, Vector3 sideWorld, Vector3 cutPoint, double radiusWorld, DartList<(double Depth, double Height, Vector3 Side)> bites = null)
+    public bool Fell(long id, Vector3 sideWorld, Vector3 cutPoint, double radiusWorld, DartList<(double Depth, double Height, Vector3 Side)> bites = null, double stem = 0.0)
     {
         bites ??= new DartList<(double Depth, double Height, Vector3 Side)>();
         var c0 = _cuts[id];
@@ -303,6 +303,14 @@ public partial class TreeCutView
         foreach (var p in DartList<CutPiece>.Of(new CutPiece[] { c.Below, c.AboveWood, c.Leaves }))
         {
             if (p is { } t10_) t10_.SetValue(27L, 0.0);
+        }
+        // Mientras cae (más de medio segundo), otro hilo separa el tronco de
+        // sus ramas; [Strip] lo pone cuando la copa toca el suelo.
+        var whole = c.Mesh;
+        double low = System.Math.Max(height, TreeCutViewLib._axeHigh);
+        if ((whole is not null) && height + stem > low + 0.05)
+        {
+            c.Stem = Task.Run(() => TreeStem.Of(whole, low, height + stem, radiusWorld));
         }
         return true;
     }
@@ -368,6 +376,39 @@ public partial class TreeCutView
         }
         c.TopPose = delta;
         _placeTop(c);
+    }
+
+    /// <summary>
+    /// Lo de arriba del árbol [id] se queda en su tronco: sin hojas ni ramas
+    /// (`recursos.md` §5.11.7). False si no se pudo separar.
+    /// </summary>
+    public bool Strip(long id)
+    {
+        var c = _cuts[id];
+        if ((c is null) || (c.Stem is null) || (!HasTop(id)))
+        {
+            return false;
+        }
+        MeshArraysOfMeshArrays stem;
+        try
+        {
+            stem = c.Stem.Result;
+        }
+        catch (System.Exception)
+        {
+            return false;
+        }
+        if (stem.Indices.Length < 30)
+        {
+            return false;
+        }
+        if (c.Leaves is { } leaves) leaves.Dispose(Root);
+        if (c.AboveWood is { } wood) wood.Dispose(Root);
+        c.Leaves = null;
+        c.AboveWood = _piece(stem, c.Still, "tronco");
+        c.Stem = null;
+        _placeTop(c);
+        return true;
     }
 
     /// <summary>
@@ -561,6 +602,8 @@ public partial class Cut
     /// [leaves].
     /// </summary>
     public CutPiece WoodCut;
+    /// <summary>El tronco sin ramas ni hojas, que otro hilo arma mientras cae.</summary>
+    public Task<MeshArraysOfMeshArrays> Stem;
     public Vector3 LeafCenter = new Vector3(default(Vector3.CtorZero));
     public double LeafRadius = 0.0;
     public double LeafScale = 1.0;

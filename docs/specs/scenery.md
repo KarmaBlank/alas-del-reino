@@ -73,6 +73,10 @@ Revisa cada 0,3 s, 4 parches por tanda, caché de 40 cerca / 260 lejos.
   de 0,15): en el suelo se resbala por el costado; en el aire te saca, y
   si es desde arriba te posas, si es de frente o de lado frena.
 
+**Al volver, siguen sólidas** (2026-12-30, pedido del dueño): una zona que se apagaba al alejarse perdía
+sus cuerpos y no los recuperaba; se atravesaban las rocas. Prueba:
+`RocaCuerpoTest`.
+
 ## 7. Pendiente
 
 - Arbustos bajos y flores.

@@ -276,6 +276,29 @@ public static partial class RulesTestLib2
                 Comprobar.Expect(back.Party[3].Genome.Seed, 3L);
                 Comprobar.Expect(back.Stable[1].Name, "Zorro 5");
             });
+            Comprobar.Test("equipar: del grupo, del establo y el ave (§7.4)", () =>
+            {
+                var party = new CompanionParty();
+                for (long i = 0; i < 20; i++)
+                {
+                    party.Add(new Companion(genome: CreatureGenome.Create(CreatureFamilyLib.SpeciesByNumber(13L), i), name: $"Zorro {i}"));
+                }
+                party.Equip(party.Party[2]);
+                Comprobar.Expect(party.Equipped.Name, "Zorro 2");
+                Comprobar.Expect(party.Toggle().Name, "Zorro 2");
+                party.Equip(null);
+                party.OutIndex = null;
+                Comprobar.Expect(party.Equipped, Comprobar.IsNull);
+                // Lleno: la del establo cambia lugar con la equipada.
+                party.Equip(party.Party[2]);
+                party.Equip(party.Stable[15]);
+                Comprobar.Expect(party.Equipped.Name, "Zorro 19");
+                Comprobar.Expect(party.Party, Comprobar.HasLength(4L));
+                Comprobar.Expect(party.Stable, Comprobar.HasLength(16L));
+                Comprobar.Expect(party.Stable[15].Name, "Zorro 2");
+                var back = CompanionParty.FromJson((D.AsMap<object, object>(D.JsonDecode(D.JsonEncode(party.ToJson())))).Cast<string, object>());
+                Comprobar.Expect(back.Equipped.Name, "Zorro 19");
+            });
             Comprobar.Test("una acuática no sale en tierra seca", () =>
             {
                 Comprobar.Expect(CompanionParty.CanBeAt(CreatureFamilyLib.SpeciesByNumber(25L), Terrain.Dry), Comprobar.IsFalse);

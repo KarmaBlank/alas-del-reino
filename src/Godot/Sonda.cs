@@ -116,6 +116,13 @@ sealed class Sonda
                         to.Add((at + i * 0.1 + (down ? 0 : 0.05), new InputEventKey { Keycode = (Key)char.ToUpperInvariant(how[i]), Unicode = down ? how[i] : 0, Pressed = down }));
                 continue;
             }
+            if (what.StartsWith("mueve"))
+            {
+                // «mueve640,300:0»: solo pasa el mouse por ahí.
+                var d = what[5..].Split(',');
+                to.Add((at, new InputEventMouseMotion { Position = new((float)N(d[0]), (float)N(d[1])) }));
+                continue;
+            }
             if (what.StartsWith("toca"))
             {
                 // «toca640,300:0.1»: un clic en ese punto, con el cursor suelto.
@@ -145,9 +152,22 @@ sealed class Sonda
         return to;
     }
 
+    // `WL_RAFAGA="40,90,C:/x"`: desde el segundo 40, 90 cuadros seguidos a esa
+    // carpeta (la mitad de grandes), para buscar parpadeos con `tools/parpadeo.py`.
+    static readonly string[] _burst = System.Environment.GetEnvironmentVariable("WL_RAFAGA")?.Split(',');
+    int _burstAt;
+    void Burst(Juego g)
+    {
+        if (_burst == null || _t < double.Parse(_burst[0], System.Globalization.CultureInfo.InvariantCulture) || _burstAt >= int.Parse(_burst[1])) return;
+        var i = g.GetViewport().GetTexture().GetImage();
+        var path = System.IO.Path.Combine(_burst[2], $"{_burstAt++:000}.jpg");
+        System.Threading.Tasks.Task.Run(() => { i.Resize(i.GetWidth() / 2, i.GetHeight() / 2, Image.Interpolation.Bilinear); i.SaveJpg(path, 0.92f); i.Dispose(); });
+    }
+
     public void Frame(Juego g, double dt, double cpuMs, double gpuMs, double armMs)
     {
         _t += dt;
+        Burst(g);
         while (_hands.Count > 0 && _t >= _hands[0].At) { Act(_hands[0].What); _hands.RemoveAt(0); }
         _frames.Add(dt * 1000);
         Turns(dt, gpuMs);

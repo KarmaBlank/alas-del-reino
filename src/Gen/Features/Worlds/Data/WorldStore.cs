@@ -50,6 +50,40 @@ public partial class WorldStore
         return list;
     }
 
+    /// <summary>
+    /// Manda la carpeta de [w] a la Papelera de reciclaje (en las pruebas la
+    /// borra). True si ya no está. Solo carpetas de `partidas`: nunca la raíz.
+    /// </summary>
+    public bool Recycle(WorldEntry w)
+    {
+        var root = SavePaths.Root;
+        if ((root is null) || (!System.Text.RegularExpressions.Regex.IsMatch(w.Folder, "^m[0-9a-z_]+$")))
+        {
+            return false;
+        }
+        var path = System.IO.Path.Combine(root, "partidas", w.Folder);
+        if (!System.IO.Directory.Exists(path))
+        {
+            return true;
+        }
+        try
+        {
+            if (TestMode.On)
+            {
+                System.IO.Directory.Delete(path, true);
+            }
+            else
+            {
+                Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(path, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+            }
+        }
+        catch (System.Exception)
+        {
+            return false;
+        }
+        return !System.IO.Directory.Exists(path);
+    }
+
     /// <summary>Escribe la lista (atómico: a un temporal y luego se renombra).</summary>
     public void Save(WorldList list)
     {

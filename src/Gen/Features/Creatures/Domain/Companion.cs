@@ -386,9 +386,54 @@ public partial class CompanionParty
         return Out;
     }
 
+    /// <summary>La equipada (§7.4): la que V llama. null: el ave.</summary>
+    public Companion Equipped
+    {
+        get => Out ?? ((BirdLast || Party.IsEmpty) ? (Companion)(null) : Party[Last]);
+    }
+
     /// <summary>
-    /// Elige una de la rueda (mantener V). Devuelve false si no puede
-    /// estar ahí (en gris en la rueda, §7.4).
+    /// Equipa [c] (null: el ave). Una del establo entra al grupo; con el grupo
+    /// lleno, cambia lugar con la equipada, que va al establo.
+    /// </summary>
+    public void Equip(Companion c)
+    {
+        if (c is null)
+        {
+            BirdLast = true;
+            return;
+        }
+        long i = Party.IndexOf(c);
+        if (i < 0)
+        {
+            long s = Stable.IndexOf(c);
+            if (s < 0)
+            {
+                return;
+            }
+            if (Party.Length < Size)
+            {
+                Stable.RemoveAt(s);
+                Party.Add(c);
+                i = Party.Length - 1;
+            }
+            else
+            {
+                i = Last;
+                if (OutIndex == i)
+                {
+                    OutIndex = null;
+                }
+                Stable[s] = Party[i];
+                Party[i] = c;
+            }
+        }
+        _last = i;
+        BirdLast = false;
+    }
+
+    /// <summary>
+    /// Saca la [index] del grupo. Devuelve false si no puede estar ahí (§7.4).
     /// </summary>
     public bool Choose(long index, Terrain here)
     {

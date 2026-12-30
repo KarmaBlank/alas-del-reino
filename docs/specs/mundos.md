@@ -72,6 +72,9 @@ propia carpeta.
 
 ## 5. Pantalla «Mundos» (inicio)
 
+**Desde el 2026-12-30** la lista de mundos se abre desde el menú principal
+(`menu_principal.md`), no al arrancar.
+
 - El inicio (`coop.md` §7) tiene:
   - **«Continuar · <nombre>»**, que sigue en el mundo de ahora (antes decía
     «Jugar solo»);

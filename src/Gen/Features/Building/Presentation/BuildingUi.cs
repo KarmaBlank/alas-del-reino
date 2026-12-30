@@ -37,7 +37,6 @@ public partial class BuildingOverlay : StatelessWidget
                 var c1_ when c1_ == BuildPanel.Chest => new ChestPanelOfChestPanel(storage: c.Storage, refresh: new WhileOpen(Listenable.Merge(DartList<Listenable>.Of(new Listenable[] { c.Revision, c.Camp.Revision })), () => ((BuildPanel)(object)c.Panel.Value) == p), onClose: c.ClosePanel),
                 var c2_ when c2_ == BuildPanel.Bags => new ChestPanel(c),
                 var c3_ when c3_ == BuildPanel.Travel => new TravelPanel(c),
-                var c4_ when c4_ == BuildPanel.Gear => new GearPanel(c),
                 var c5_ when c5_ == BuildPanel.Station => (StationPanel is { } t6_ ? t6_() : default(Widget)) ?? new SizedBox(default(SizedBox.CtorShrink)),
             }))))))),
         }));
@@ -407,82 +406,6 @@ public partial class TravelPanel : StatelessWidget
                     })))));
                 }
             }))));
-        }))));
-    }
-}
-
-/// <summary>
-/// Equipo de tu criatura (`fauna_por_planeta.md` §5): silla, alforjas y
-/// dos amuletos de la que tienes a mano (ave, montura o compañera), y lo
-/// de la mochila que le va.
-/// </summary>
-public partial class GearPanel : StatelessWidget
-{
-    public readonly BuildingController C;
-
-    public GearPanel(BuildingController c)
-    {
-        this.C = c;
-    }
-
-    public override Widget Build(BuildContext context)
-    {
-        double k = InventoryUiLib.UiScaleOf(context);
-        var inv = C.Inventory;
-        var g = C.ShownGear;
-        var body = C.ShownBody;
-        var wearable = D.Build(new DartList<long>(), l16_ =>
-        {
-            for (long i = 0; i < inv.Size; i++)
-            {
-                if (inv.Slots[i] is var s17_ && s17_ is { } t18_ && t18_ is var s && ((GearItems.ById(s.Id) is { } t19_ ? t19_.Fits(body) : default(bool?)) ?? false))
-                {
-                    l16_.Add(i);
-                }
-            }
-        });
-        var cells = D.Build(new DartList<(GearSlot, long)>(), l20_ =>
-        {
-            l20_.Add((GearSlot.Saddle, 0L));
-            l20_.Add((GearSlot.Bags, 0L));
-            for (long i = 0; i < Gear.AmuletSlots; i++)
-            {
-                l20_.Add((GearSlot.Amulet, i));
-            }
-        });
-        return new BuildingUiSheet(title: $"Equipo de tu criatura · {C.ShownName}", c: C, child: new SizedBox(width: 480L * k, child: new Column(mainAxisSize: MainAxisSize.Min, children: D.Build(new DartList<Widget>(), l21_ =>
-        {
-            l21_.Add(new Row(mainAxisAlignment: MainAxisAlignment.SpaceEvenly, children: D.Build(new DartList<Widget>(), l22_ =>
-            {
-                foreach (var it23_ in cells)
-                {
-                    var s = it23_.Item1;
-                    long i = it23_.Item2;
-                    l22_.Add(new GestureDetector(onTap: () => { C.Unequip(s, i); }, child: new Column(mainAxisSize: MainAxisSize.Min, children: DartList<Widget>.Of(new Widget[]
-                    {
-                        new Cell((g.Worn(s, i) is null) ? (ItemStack)(null) : (ItemStack)(new ItemStack(g.Worn(s, i), 1L)), size: 60L * k),
-                        new SizedBox(height: 4L * k),
-                        new Text(((s == GearSlot.Saddle) && (!body.Rideable)) ? "No se monta" : (s == GearSlot.Amulet) ? $"{GearItems.Label(s)} {i + 1}" : GearItems.Label(s), style: UiText.Detail(k, color: UiColors.Ink)),
-                    }))));
-                }
-            })));
-            l21_.Add(new SizedBox(height: 8L * k));
-            l21_.Add(new Text(g.Describe(), textAlign: TextAlign.Center, style: UiText.Detail(k)));
-            l21_.Add(new SizedBox(height: 10L * k));
-            if (g.HasBags)
-            {
-                l21_.Add(new UiButton(label: "Abrir alforjas", onTap: C.OpenBags));
-            }
-            l21_.Add(new SizedBox(height: 10L * k));
-            l21_.Add(new Text(wearable.IsEmpty ? "Nada de tu mochila le va. Fabrica equipo en la mesa de trabajo." : "Clic para ponerlo (clic en un hueco lo quita):", style: UiText.Detail(k, color: UiColors.Ink)));
-            l21_.Add(new SizedBox(height: UiSpace.Sm * k));
-            l21_.Add(new Wrap(spacing: 4L * k, children: D.Build(new DartList<Widget>(), l24_ =>
-            {
-                foreach (long i in wearable)
-                {
-                    l24_.Add(new GestureDetector(onTap: () => { C.EquipFromSlot(i); }, child: new Cell(inv.Slots[i], size: 50L * k)));
-                }
-            })));
         }))));
     }
 }

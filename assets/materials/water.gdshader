@@ -105,6 +105,8 @@ varying vec4 wl_v3;
 #define v_land_depth wl_v2.w
 #define v_wave_at wl_v2.xyz
 #define v_open_mix wl_v3.x
+#define v_sea wl_v3.y
+#define v_run wl_v3.z
 
 // Lo que `fragment()` le pasa a `light()`.
 varying vec4 wl_f0;
@@ -132,6 +134,8 @@ struct Vtx {
   float land_depth;
   vec3 wave_at;
   float open_mix;
+  float sea;
+  float run;
   float swell;
   float seabed;
 };
@@ -154,14 +158,37 @@ void AddWaveV(vec3 p, vec3 up, vec4 dir, vec4 par,
   slide += (dir.xyz - up * dot(dir.xyz, up)) * (pull * c);
 }
 
-// Ola que rompe en la orilla (`clima.md` §10.5): en lo bajo (fondo de
-// ~0,3 a 2,6 u) un frente avanza hacia la costa (su fase sigue la
-// profundidad: a más tiempo, menos hondo), se empina y se deshace al
-// llegar a la arena. Sin simulación. 0..1.
-float Breaker(float depth, float time) {
-  float shoal = smoothstep(2.6, 0.9, depth) * smoothstep(0.05, 0.35, depth);
-  float crest = 0.5 + 0.5 * sin(depth * 6.9813 + time * 1.4);
-  return shoal * crest * crest * crest;
+// Olas de orilla (`water.md` §23). [P] cuenta frentes: crece con el tiempo y
+// con la hondura, así que cada frente (P entero) camina hacia la arena. La
+// línea va torcida por zonas: derecha, calcaba el fondo como una curva de
+// nivel. La usan el vértice (alto) y el píxel (espuma).
+float ShorePhase(vec3 p, float bed) {
+  float bend = sin(dot(p, vec3(0.11, 0.07, -0.09))) * 0.3 +
+      sin(dot(p, vec3(-0.19, 0.23, 0.14)) + 1.7) * 0.16 +
+      sin(dot(p, vec3(0.53, -0.37, 0.41)) + 4.1) * 0.05;
+  return bed / 0.9 + u_time / 4.5 + bend;
+}
+
+// Cada frente con su fuerza: vienen en tandas. 0,45..1.
+float ShoreForce(float phase) {
+  return 0.45 + 0.55 * fract(sin(floor(phase) * 12.9898) * 43758.5453);
+}
+
+// Alto del frente: sube de golpe adelante y baja largo por detrás. 0..1.
+float Breaker(vec3 p, float bed) {
+  float shoal = smoothstep(2.6, 0.9, bed) * smoothstep(0.05, 0.35, bed);
+  float phase = ShorePhase(p, bed);
+  float x = fract(phase);
+  return shoal * smoothstep(0.0, 0.14, x) * exp(-x * 4.5) * 1.7 *
+      ShoreForce(phase);
+}
+
+// La lámina que sube por la arena cuando llega un frente y vuelve. 0..1.
+float Swash(vec3 p) {
+  float phase = ShorePhase(p, 0.0);
+  float x = fract(phase);
+  return smoothstep(0.0, 0.3, x) * (1.0 - smoothstep(0.32, 1.0, x)) *
+      ShoreForce(phase);
 }
 
 void Vertex(inout Vtx vx, inout VertexInputs vertex) {
@@ -198,9 +225,14 @@ void Vertex(inout Vtx vx, inout VertexInputs vertex) {
   // Recortado a 0 como antes: en la costa el fondo va de 0 (no de −10)
   // a lo del agua, y la ola que rompe y el color quedan donde estaban.
   // La ola que rompe, nunca más alta que media hondura.
-  h += min(Breaker(bed, u_time) * smoothstep(0.0, 0.02, vx.swell) *
-      (1.0 - smoothstep(60.0, 180.0, distance(p, u_camera_pos))) *
-      (0.08 + 0.5 * u_sea_weather.x), 0.5 * bed);
+  vx.sea = smoothstep(0.0, 0.02, vx.swell) *
+      (1.0 - smoothstep(60.0, 180.0, distance(p, u_camera_pos)));
+  h += min(Breaker(p, bed) * vx.sea *
+      (0.11 + 0.5 * u_sea_weather.x), 0.5 * bed);
+  // La lámina sube a lo sumo 0,06 u (0,1 con tormenta): moja los pies.
+  vx.run = Swash(p) * vx.sea;
+  h += vx.run * (0.06 + 0.04 * u_sea_weather.x) *
+      (1.0 - smoothstep(0.0, 0.5, bed));
   vx.swell_amount = vx.swell * shore;
   vx.seabed_depth = bed;
   vx.land_depth = vx.seabed;
@@ -227,6 +259,8 @@ void vertex() {
   v_land_depth = vx.land_depth;
   v_wave_at = vx.wave_at;
   v_open_mix = vx.open_mix;
+  v_sea = vx.sea;
+  v_run = vx.run;
 }
 
 // ── Píxel ──
@@ -252,6 +286,8 @@ struct Pix {
   float land_depth;
   vec3 wave_at;
   float open_mix;
+  float sea;
+  float run;
   float swell_h;
   float swell_tight;
   float touch_foam;
@@ -280,11 +316,15 @@ void AddWave(inout Pix pix, vec3 p, vec3 e1, vec3 e2, vec4 dir, vec4 par,
 // que un píxel; si no, a lo lejos parpadea y hace rayas (moiré).
 void AddChop(vec3 p, vec3 dir, float wavelength, float amp,
              float speed, float phase, float dist, inout vec3 grad) {
-  float fade = 1.0 - smoothstep(wavelength * 12.0, wavelength * 40.0, dist);
+  float fade = 1.0 - smoothstep(wavelength * 8.0, wavelength * 26.0, dist);
   if (fade <= 0.0) return;
   float k = 6.2831853 / wavelength;
-  float a = k * dot(dir, p) - speed * u_time + phase;
-  grad += fade * amp * k * cos(a) * dir;
+  // Crestas torcidas y fuerza por zonas: tres ondas rectas, vistas desde lo
+  // alto, hacían una trama de cuadros en los lagos.
+  float bend = 1.7 * sin(k * 0.23 * dot(dir.zxy, p) + phase * 2.0);
+  float zone = 0.6 + 0.4 * sin(k * 0.13 * dot(dir.yzx, p) - phase);
+  float a = k * dot(dir, p) - speed * u_time + phase + bend;
+  grad += fade * zone * amp * k * cos(a) * dir;
 }
 
 // Normal de la marejada más el picado. Todo en coordenadas del mundo: así
@@ -639,6 +679,62 @@ vec4 CloudReflection(vec3 p, vec3 rd, vec3 up) {
   return vec4(color, amount);
 }
 
+// Cuánto se juntaba el agua de este punto hace [back] segundos. `wave_at`
+// es el agua misma (donde nació), así que la espuma que dejó una cresta
+// sigue ahí cuando la cresta ya pasó.
+float TightAt(Pix pix, vec3 e1, vec3 e2, float back) {
+  vec3 m = vec3(0.0);
+  vec4 dirs[8] = vec4[8](u_wave_dir0, u_wave_dir1, u_wave_dir2, u_wave_dir3,
+      u_wave_dir4, u_wave_dir5, u_wave_dir6, u_wave_dir7);
+  vec4 pars[8] = vec4[8](u_wave_par0, u_wave_par1, u_wave_par2, u_wave_par3,
+      u_wave_par4, u_wave_par5, u_wave_par6, u_wave_par7);
+  for (int i = 0; i < 8; i++) {
+    float s = sin(dirs[i].w * dot(dirs[i].xyz, pix.wave_at) -
+        pars[i].y * (u_time - back) + pars[i].z);
+    vec2 d = vec2(dot(dirs[i].xyz, e1), dot(dirs[i].xyz, e2));
+    m += (pars[i].w * u_wave_shape.x * dirs[i].w * s) *
+        vec3(d.x * d.x, d.y * d.y, d.x * d.y);
+  }
+  m *= pix.swell_amount;
+  return (1.0 - m.x) * (1.0 - m.y) - m.z * m.z;
+}
+
+// Distancia al centro de burbuja más cercano: 0 en el centro, ~1 en la
+// pared. Los centros se mecen despacio: la espuma está viva.
+float Bubbles(vec3 p) {
+  vec3 base = floor(p - 0.5);
+  float best = 4.0;
+  for (int i = 0; i < 8; i++) {
+    vec3 c = base + vec3(float(i & 1), float((i >> 1) & 1), float(i >> 2));
+    vec3 h = vec3(CloudHash(c), CloudHash(c + 17.3), CloudHash(c + 41.9));
+    vec3 q = c + 0.5 + 0.36 * sin(h * 6.2831853 + u_time * 0.35) - p;
+    best = min(best, dot(q, q));
+  }
+  return clamp(sqrt(best) * 1.25, 0.0, 1.0);
+}
+
+// Encaje de espuma: con [cover] 1 es una capa llena; al bajar se le abren
+// agujeros que crecen hasta dejar solo hilos, y se va. x: cuánto tapa, y:
+// qué tan gruesa. De lejos, donde un agujero mide menos que un píxel, su
+// promedio.
+// [open]: 1 en mar abierto (burbujas grandes), 0 en la orilla: ahí las ve uno
+// a los pies y del tamaño del viajero parecían placas.
+vec2 Lace(vec3 p, float cover, float dist, float open) {
+  if (cover < 0.01) return vec2(0.0);
+  float blur = mix(smoothstep(9.0, 40.0, dist), smoothstep(25.0, 90.0, dist), open);
+  float flat_foam = cover * cover * 0.8;
+  if (blur >= 1.0) return vec2(flat_foam, 0.5);
+  vec3 warp = vec3(CloudNoise(p * 0.9), CloudNoise(p * 0.9 + 9.1),
+                   CloudNoise(p * 0.9 + 23.7)) - 0.5;
+  float big = mix(6.5, 2.4, step(0.5, open)), small = mix(17.0, 6.7, step(0.5, open));
+  float web = Bubbles(p * big + warp * 1.4) * 0.62 +
+      Bubbles(p * small + warp * 2.0) * 0.38;
+  float th = mix(0.86, 0.06, mix(cover * 0.92, sqrt(cover), step(0.5, open)));
+  float f = smoothstep(th, th + 0.2, web) * smoothstep(0.0, 0.15, cover) *
+      mix(0.86, 1.0, open);
+  return vec2(mix(f, flat_foam, blur), clamp((web - th) * 2.2, 0.0, 1.0));
+}
+
 vec4 Composite(inout Pix pix, MaterialInputs material, LightingResult r) {
   vec3 n = material.normal;
   float dist = length(pix.view_vector);
@@ -773,8 +869,11 @@ vec4 Composite(inout Pix pix, MaterialInputs material, LightingResult r) {
   // El fondo se ve teñido de turquesa (estilo Nintendo), no arena
   // amarilla: el agua le quita rojo y le suma su color.
   // Teñido fuerte: la arena clara a través del agua la hacía blanquecina.
-  vec3 seabed = GetSceneColor(pix, shift) * vec3(0.32, 0.72, 0.7) +
-      u_shallow_color * light * 0.2;
+  // La lámina que sube por la arena casi no tiñe: solo la moja.
+  float film = (1.0 - smoothstep(0.02, 0.16, vertical)) * pix.sea;
+  vec3 seabed = GetSceneColor(pix, shift) *
+          mix(vec3(0.32, 0.72, 0.7), vec3(0.66, 0.74, 0.74), film) +
+      u_shallow_color * light * 0.2 * (1.0 - film);
   vec3 below = mix(water_color, seabed, see);
 
   vec4 planar = PlanarAt(pix, v, up, tilt);
@@ -840,35 +939,24 @@ vec4 Composite(inout Pix pix, MaterialInputs material, LightingResult r) {
   vec3 sss = u_shallow_color * 0.9 * crest * (0.25 + backlit) *
       sun_up * (1.0 - sh_glint);
 
-  // Espuma dibujada: una línea blanca pegada a la arena y, un poco más
-  // afuera, líneas que llegan a la orilla y se deshacen (como en los
-  // juegos de Nintendo). Bordes limpios, nada de ruido.
+  // Espuma (`water.md` §23): primero cuánta hay ([cover]) y al final un solo
+  // encaje la dibuja. Nada de líneas.
   vec3 wp = pix.world_position;
-  float wobble = sin(dot(wp, vec3(0.9, 0.7, 1.1)) + u_time * 0.8) *
-      sin(dot(wp, vec3(-0.6, 1.2, 0.5)) - u_time * 0.6);
-  float d = vertical + wobble * 0.025;
-  // Línea fina y suave; las "líneas que llegan" solo en el mar (en
-  // lagos y ríos, paralelas a la orilla, se veían como curvas de nivel:
-  // escalones y una película aceitosa).
-  float edge_line = (1.0 - smoothstep(0.02, 0.05, d)) * 0.6;
-  float band = fract(d * 3.0 - u_time * 0.35);
-  float rings = smoothstep(0.0, 0.05, band) * (1.0 - smoothstep(0.12, 0.17, band));
-  rings *= (1.0 - smoothstep(0.12, 0.33, d)) * pix.swell_amount;
-  float foam = max(edge_line, rings * 0.8);
-
-  // La cresta de la ola que rompe (la misma fase que el vértice): una
-  // franja blanca que avanza hacia la orilla y se deshace en la arena.
-  // Sutil con calma, ancha y blanca con tormenta.
   float storm_sea = u_sea_weather.x;
-  float b_shoal = smoothstep(2.6, 0.9, pix.seabed_depth) *
-      smoothstep(0.05, 0.35, pix.seabed_depth);
-  float b_crest = 0.5 + 0.5 * sin(pix.seabed_depth * 6.9813 +
-                                  u_time * 1.4 + wobble * 0.5);
-  float breaking = b_shoal * smoothstep(0.86 - 0.12 * storm_sea, 0.97, b_crest) *
-      smoothstep(0.0, 0.02, pix.swell_amount) * (0.3 + 0.7 * storm_sea) *
-      (1.0 - smoothstep(80.0, 220.0, dist));
-  foam = max(foam, breaking);
-  foam = max(foam, pix.touch_foam);
+  // Contra la arena, las rocas y lo que esté en el agua: un borde que
+  // respira con la lámina. En lagos y ríos, apenas un hilo.
+  float cover = mix((1.0 - smoothstep(0.01, 0.05, vertical)) * 0.4,
+      (1.0 - smoothstep(0.01, 0.07 + 0.07 * pix.run, vertical)) *
+          (0.34 + 0.3 * pix.run), pix.sea);
+  // Las olas de orilla: el frente llega lleno y deja un encaje que se
+  // deshace por detrás, también sobre la arena mojada.
+  float s_phase = ShorePhase(pix.wave_at, pix.seabed_depth);
+  float s_x = fract(s_phase);
+  float shore = smoothstep(2.4 + storm_sea, 0.5, pix.seabed_depth) *
+      smoothstep(0.0, 0.05, s_x) * exp(-s_x * mix(6.5, 3.0, storm_sea)) *
+      ShoreForce(s_phase) * mix(0.72, 1.25, storm_sea) * pix.sea;
+  cover = max(cover, shore);
+  cover = max(cover, pix.touch_foam);
 
   // Espuma en las crestas: donde la ola está más alta aparecen manchas
   // blancas que se deshacen y se mueven con el agua.
@@ -878,21 +966,22 @@ vec4 Composite(inout Pix pix, MaterialInputs material, LightingResult r) {
   // que se mueven rápido (antes salían parches demasiado grandes).
   // En mar abierto, por altura saldría en toda la cresta: ahí va donde
   // el agua se junta más (`water.md` §19).
-  float pinch = (1.0 - smoothstep(0.48, 0.68, pix.swell_tight)) *
-      u_wave_shape.w;
-  float whitecap = mix(smoothstep(0.55, 0.78, crest_h), pinch, pix.open_mix) *
-      (1.0 - smoothstep(120.0, 300.0, dist));
-  // Manchas con ruido (con senos multiplicados salía una cuadrícula).
-  vec3 cap_p = wp * mix(1.7, 3.2, pix.open_mix) + vec3(0.0, u_time * 0.9, 0.0);
-  float breakup2 = CloudNoise(cap_p) * 0.65 +
-      CloudNoise(cap_p * 2.3 + vec3(5.2)) * 0.35;
-  // En mar abierto, encaje: llena en lo más junto, rota hacia los bordes.
-  float caps = mix(
-      whitecap * smoothstep(0.55, 0.7, breakup2 + whitecap * 0.2),
-      smoothstep(0.7 - 0.24 * whitecap, 0.8 - 0.24 * whitecap, breakup2) *
-          smoothstep(0.0, 0.25, whitecap),
-      pix.open_mix);
-  foam = max(foam, caps * 0.8);
+  float cap_near = 1.0 - smoothstep(120.0, 300.0, dist);
+  float whitecap = smoothstep(0.55, 0.78, crest_h) * (1.0 - pix.open_mix);
+  if (pix.open_mix * cap_near > 0.01) {
+    // La cresta que rompe y lo que dejaron las de hace un rato.
+    vec3 e1 = normalize(cross(up, abs(up.y) < 0.9 ? vec3(0.0, 1.0, 0.0)
+                                                  : vec3(1.0, 0.0, 0.0)));
+    vec3 e2 = cross(up, e1);
+    float pinch = 1.0 - smoothstep(0.48, 0.7, pix.swell_tight);
+    pinch = max(pinch, 0.72 * (1.0 - smoothstep(0.46, 0.7, TightAt(pix, e1, e2, 0.5))));
+    pinch = max(pinch, 0.5 * (1.0 - smoothstep(0.44, 0.7, TightAt(pix, e1, e2, 1.1))));
+    pinch = max(pinch, 0.32 * (1.0 - smoothstep(0.42, 0.7, TightAt(pix, e1, e2, 1.9))));
+    // No todas rompen igual: por zonas.
+    whitecap = max(whitecap, pinch * pix.open_mix * u_wave_shape.w *
+        smoothstep(0.2, 0.65, CloudNoise(pix.wave_at * 0.13) + 0.2 * storm_sea));
+  }
+  cover = clamp(max(cover, whitecap * cap_near), 0.0, 1.0);
 
   // Oleaje como líquido (§15, la hoja de cuadros del dueño): solo en el
   // mar y cerca. La cresta se vuelve turquesa translúcida (más mirando
@@ -929,46 +1018,15 @@ vec4 Composite(inout Pix pix, MaterialInputs material, LightingResult r) {
   vec3 glow = vec3(0.12, 0.62, 0.56) * light * (0.45 + 0.55 * toward_sun);
   below = mix(below, glow, smoothstep(0.62, 1.0, crest01) *
       mix(0.4, 0.62, pix.open_mix) * sea);
-  // Ejes en el plano tangente bajo la cámara (uno por cuadro): la
-  // dirección de la primera marejada proyectada ahí. Con la tangente de
-  // cada punto, dot(posición, tangente) da 0 y no salía nada; con ejes
-  // fijos del mundo, en partes del planeta la ola apunta casi hacia
-  // arriba y las vetas salían como una red de rulos sin dirección.
-  vec3 cup = normalize(pix.camera_position.xyz);
-  vec3 wdir = u_wave_dir0.xyz - cup * dot(u_wave_dir0.xyz, cup);
-  wdir = dot(wdir, wdir) > 1e-6 ? normalize(wdir)
-                                : normalize(cross(cup, vec3(0.0, 0.0, 1.0)));
-  vec3 wside = cross(cup, wdir);
-  // Vetas como hilachas (2.ª vuelta, comparando con la hoja del dueño):
-  // muchas, chicas y quebradas por todo el mar. Ruido «en cresta» (1
-  // donde cruza 0,5) para que sean líneas finas, de frecuencia alta para
-  // que sean cortas (sin lazos grandes cerca), y cortado por otro ruido
-  // que las deja en pedazos. Lejos el umbral baja: más densas.
-  vec3 sp = vec3(dot(wp, wdir) * 0.6 - u_time * 0.3,
-                       dot(wp, wside) * 5.0, u_time * 0.07);
-  float sn = CloudNoise(sp) * 0.7 +
-      CloudNoise(sp * vec3(2.3, 2.1, 1.0) + vec3(3.7)) * 0.3;
-  float ridge = 1.0 - abs(sn - 0.5) * 2.0;
-  vec3 cut_p = vec3(dot(wp, wdir) * 1.6, dot(wp, wside) * 1.6,
-                          u_time * 0.15);
-  float cut = smoothstep(0.42, 0.6, CloudNoise(cut_p + vec3(7.1)));
-  float on_crest = smoothstep(0.4, 0.85, crest01);
-  float far_dense = smoothstep(8.0, 60.0, dist);
-  float thr = 0.955 - 0.06 * on_crest - 0.03 * storm_sea -
-      0.03 * far_dense + 0.025 * (1.0 - open_sea);
-  // La banda se ensancha con la distancia: lejos no titila.
-  float streak_band = 0.01 + 0.03 * far_dense;
-  float streak = smoothstep(thr, thr + streak_band, ridge) * cut *
-      (1.0 - smoothstep(90.0, 200.0, dist)) *
-      // En mar abierto, casi solo en la cresta (`water.md` §19).
-      mix(mix(0.35, 0.08, pix.open_mix * u_wave_shape.w), 1.0,
-          on_crest) * mix(0.35, 1.0, open_sea);
-  foam = max(foam, streak * 0.7);
+  // Bajo la espuma el agua va llena de aire: más clara y turquesa.
+  below = mix(below, u_shallow_color * light * 1.5, cover * 0.45);
+  vec2 lace = Lace(pix.wave_at, cover, dist, pix.open_mix);
 
   vec3 color = (below + sss) * (1.0 - kf) + reflection + vec3(glint) +
       moon_glint;
   color = mix(color, clouds.rgb, cloud_mirror);
-  color = mix(color, light * 0.95, foam * 0.85);
+  // Los hilos finos dejan ver el agua; lo grueso es blanco.
+  color = mix(color, light * mix(0.78, 0.97, lace.y), lace.x * 0.9);
   // Muy lejos, el mar se funde con el cielo del horizonte: sin la línea
   // oscura donde se junta con el cielo.
   float horizon = smoothstep(250.0, 1100.0, dist) *
@@ -996,6 +1054,8 @@ void fragment() {
   pix.land_depth = v_land_depth;
   pix.wave_at = v_wave_at;
   pix.open_mix = v_open_mix;
+  pix.sea = v_sea;
+  pix.run = v_run;
   pix.swell_h = 0.0;
   pix.swell_tight = 1.0;
   pix.touch_foam = 0.0;
@@ -1040,6 +1100,8 @@ void light() {
   pix.land_depth = v_land_depth;
   pix.wave_at = v_wave_at;
   pix.open_mix = v_open_mix;
+  pix.sea = v_sea;
+  pix.run = v_run;
   pix.swell_h = s_swell_h;
   pix.swell_tight = s_swell_tight;
   pix.touch_foam = s_touch_foam;

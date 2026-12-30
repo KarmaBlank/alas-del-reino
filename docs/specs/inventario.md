@@ -38,6 +38,13 @@ De la pestaña Inventario de Ecos (`inventory_tab.dart`, solo lectura):
 
 Todo en papel del «Cuaderno de viaje» (no los colores de Ecos).
 
+### 1.1 Sin texto al pie (2026-12-30, pedido del dueño)
+
+El pie del panel (la ficha y la lista de teclas) se quitó. Todo va en la
+ventanita (`ui.md` §14, `ItemCards`): nombre, categoría, cuántas hay, sus
+números y las dos teclas que no se adivinan. Vale igual en el cofre. El
+buscador y el orden comparten fila.
+
 ## 2. Categorías y filtro
 
 Cada objeto cae en **una** categoría (`StorageCategory.of`):
@@ -97,6 +104,18 @@ de cada estación.
   tildes, por ingrediente y por nombre, todas las palabras; las teclas
   no llegan al juego al escribir, Tab incluido; Esc limpia y suelta; la
   X; barra visible; rueda y arrastre).
+
+### 2.2 El crafteo es una cuadrícula (2026-12-30, pedido del dueño)
+
+- Seis íconos por fila en vez de una lista con nombres; las pestañas también
+  son íconos. El nombre, lo que lleva (lo que falta, en rojo) y dónde se hace
+  van en la ventanita.
+- **Primero lo que se puede hacer ya**, y lo demás apagado. El orden se calcula
+  al abrir, cambiar de pestaña o buscar, no al fabricar: nada salta bajo el
+  mouse.
+- **Clic fabrica una; mantener, varias** (cada 0,25 s). Ya no hay botón ni
+  ficha. Con flechas se recorre en las cuatro direcciones y Enter fabrica.
+- Reemplaza de §2.1 lo que habla de filas compactas y de la ficha.
 
 ## 3. Orden
 

@@ -42,6 +42,9 @@ public interface InventoryUiModel
     /// <summary>Lo que llevas puesto, para comparar en la ficha (§1).</summary>
     (string Armor, string Trinket) Worn { get; }
 
+    /// <summary>Pasar a Equipo: lo tuyo y lo de tus criaturas (`ui.md` §13.7).</summary>
+    void OpenEquipment();
+
     void Craft(Recipe r);
 
     void Select(long slot);
@@ -246,13 +249,20 @@ public partial class InventoryPanelState : State<InventoryPanel>
     public long _focus = 0;
     public long? _hover;
     public RecipeGroup _tab;
-    public Recipe _recipe;
+    /// <summary>Casillas de receta por fila.</summary>
+    public const long CraftCols = 6;
+    /// <summary>Se está moviendo el foco con teclas: su ventanita queda puesta.</summary>
+    public bool _keys;
+    /// <summary>
+    /// El orden del crafteo: primero lo que se puede hacer ya. Se calcula al
+    /// abrir, cambiar de pestaña o buscar, no al fabricar: nada salta bajo el
+    /// mouse (`inventario.md` §2.1).
+    /// </summary>
+    public DartList<Recipe> _order;
     public DartTimer _repeat;
     public DartStreamSubscription _sub;
     /// <summary>Filtro, buscador y orden de la mochila (`inventario.md` §2–§3).</summary>
     public readonly StorageFilter _filter = new StorageFilter();
-    /// <summary>Lo que está bajo el mouse, para la ficha.</summary>
-    public readonly ValueNotifier<long?> _tip = new ValueNotifier<long?>(null);
     /// <summary>
     /// El buscador de recetas (`inventario.md` §2.1): busca en todas las
     /// pestañas.
@@ -296,7 +306,6 @@ public partial class InventoryPanelState : State<InventoryPanel>
         _filter.Dispose();
         RecipePhoto.Typed.RemoveListener(_photoTyped);
         _recipeQuery.Dispose();
-        _tip.Dispose();
         base.Dispose();
     }
 
@@ -310,14 +319,25 @@ public partial class InventoryPanelState : State<InventoryPanel>
         get
         {
             var known = M.KnownRecipes;
-            // Con algo escrito se busca en todas las pestañas (`inventario.md` §2.1).
-            if (DartString.IsNotEmpty(DartString.Trim(_recipeQuery.Text)))
+            if (_order is not null && _order.Length > 0 && _orderOf == (known.Length, _tab, _recipeQuery.Text))
             {
-                return RecipeSearch.Filter(known, _recipeQuery.Text);
+                return _order;
             }
-            var tab = _tab;
-            return (tab is null) ? known : known.Where((Recipe r) => r.Group == tab).ToList();
+            _orderOf = (known.Length, _tab, _recipeQuery.Text);
+            // Con algo escrito se busca en todas las pestañas (`inventario.md` §2.1).
+            var list = DartString.IsNotEmpty(DartString.Trim(_recipeQuery.Text)) ? RecipeSearch.Filter(known, _recipeQuery.Text)
+                : (_tab is null) ? known : known.Where((Recipe r) => r.Group == _tab).ToList();
+            _order = new DartList<Recipe>();
+            _order.AddAll(System.Linq.Enumerable.OrderBy(list, _can, System.Collections.Generic.Comparer<bool>.Create((x, y) => y.CompareTo(x))));
+            return _order;
         }
+    }
+
+    (long, RecipeGroup, string) _orderOf;
+
+    public bool _can(Recipe r)
+    {
+        return Crafting.InTab(r) && Crafting.CanCraft(r, M.Inventory, nearCampfire: M.NearCampfire(), nearWorkbench: M.NearWorkbench());
     }
 
     public void _clickSlot(long i)
@@ -372,7 +392,7 @@ public partial class InventoryPanelState : State<InventoryPanel>
                 case var c6_ when c6_ == PanelCommand.Up:
                     if (inRecipes)
                     {
-                        _focus = 1000 + (D.Clamp((_focus - 1000 - 1), 0L, recipes.Length - 1));
+                        _focus = (_focus - 1000 >= CraftCols) ? _focus - CraftCols : _focus;
                     }
                     else if (pos >= _cols)
                     {
@@ -382,7 +402,7 @@ public partial class InventoryPanelState : State<InventoryPanel>
                 case var c7_ when c7_ == PanelCommand.Down:
                     if (inRecipes)
                     {
-                        _focus = 1000 + (D.Clamp((_focus - 1000 + 1), 0L, recipes.Length - 1));
+                        _focus = 1000 + (D.Clamp((_focus - 1000 + CraftCols), 0L, recipes.Length - 1));
                     }
                     else if (pos + _cols < count)
                     {
@@ -392,7 +412,7 @@ public partial class InventoryPanelState : State<InventoryPanel>
                 case var c8_ when c8_ == PanelCommand.Left:
                     if (inRecipes)
                     {
-                        _focus = _cols - 1;
+                        _focus = (D.Mod(_focus - 1000, CraftCols) > 0) ? _focus - 1 : _cols - 1;
                     }
                     else if ((D.Mod(pos, _cols)) > 0)
                     {
@@ -400,7 +420,11 @@ public partial class InventoryPanelState : State<InventoryPanel>
                     }
                     break;
                 case var c9_ when c9_ == PanelCommand.Right:
-                    if ((!inRecipes) && ((D.Mod(pos, _cols)) == (_cols - 1)) && recipes.IsNotEmpty)
+                    if (inRecipes)
+                    {
+                        _focus = 1000 + D.Clamp(_focus - 1000 + 1, 0L, recipes.Length - 1);
+                    }
+                    else if ((!inRecipes) && ((D.Mod(pos, _cols)) == (_cols - 1)) && recipes.IsNotEmpty)
                     {
                         _focus = 1000L;
                     }
@@ -415,7 +439,6 @@ public partial class InventoryPanelState : State<InventoryPanel>
                         if (recipes.IsNotEmpty)
                         {
                             var r = recipes[D.Clamp((_focus - 1000), 0L, recipes.Length - 1)];
-                            _recipe = r;
                             M.Craft(r);
                         }
                     }
@@ -450,10 +473,7 @@ public partial class InventoryPanelState : State<InventoryPanel>
                     break;
                 default: throw new DartStateError("switch");
             }
-            if (_focus >= 1000 && recipes.IsNotEmpty)
-            {
-                _recipe = recipes[D.Clamp((_focus - 1000), 0L, recipes.Length - 1)];
-            }
+            _keys = true;
         });
     }
 
@@ -498,14 +518,10 @@ public partial class InventoryPanelState : State<InventoryPanel>
             return new MouseRegion(onEnter: (PointerEnterEvent _1) =>
             {
                 _hover = i;
-                _tip.Value = i;
+                _keys = false;
             }, onExit: (PointerExitEvent _1) =>
             {
                 _hover = (_hover == i) ? (long?)(null) : (long?)(_hover);
-                if (((long?)(object)_tip.Value) == i)
-                {
-                    _tip.Value = null;
-                }
             }, child: new DragTarget<object>(onAcceptWithDetails: (DragTargetDetails<object> d) =>
             {
                 M.MoveSlot(D.Int(d.Data), i);
@@ -523,7 +539,7 @@ public partial class InventoryPanelState : State<InventoryPanel>
                 {
                     M.DropSlot(i);
                 }
-            }, child: view))))));
+            }, child: (_held is null) ? new UiTip(() => ItemCards.Item(inv, i, M.Worn, "Clic der.: partir · Q: tirar", Context), view, pinned: _keys && i == _focus) : view))))));
         }
         long rows = D.DivInt(inv.Size, _cols);
         // Con filtro, lo que coincide se junta al principio de la mochila y lo
@@ -544,7 +560,11 @@ public partial class InventoryPanelState : State<InventoryPanel>
         }
         return new Column(crossAxisAlignment: CrossAxisAlignment.Start, mainAxisSize: MainAxisSize.Min, children: D.Build(new DartList<global::Worldloom.Interfaz.Widget>(), l18_ =>
         {
-            l18_.Add(new Text("Mochila", style: UiText.Title(k)));
+            l18_.Add(new SizedBox(width: (slot + 5L * k) * _cols, child: new Row(children: DartList<global::Worldloom.Interfaz.Widget>.Of(new global::Worldloom.Interfaz.Widget[]
+            {
+                new Expanded(child: new Text("Mochila", style: UiText.Title(k))),
+                new UiButton(label: "Equipo", onTap: M.OpenEquipment),
+            }))));
             l18_.Add(new SizedBox(height: UiSpace.Sm * k));
             l18_.Add(new ListenableBuilder(listenable: _filter, builder: (BuildContext context, global::Worldloom.Interfaz.Widget _1) => new StorageToolbar(inv: inv, filter: _filter, from: Inventory.HotbarSize, width: (slot + 5L * k) * _cols, onSort: M.SortBag)));
             l18_.Add(new SizedBox(height: UiSpace.Sm * k));
@@ -565,18 +585,6 @@ public partial class InventoryPanelState : State<InventoryPanel>
                     }
                 }));
             }
-            l18_.Add(new SizedBox(height: UiSpace.Md * k));
-            l18_.Add(new SizedBox(width: (slot + 5L * k) * _cols, child: new UiKeyLegend(DartList<(string, string)>.Unmodifiable(new (string, string)[]
-            {
-                ("Clic", "tomar / soltar"),
-                ("Clic der.", "partir"),
-                ("Shift + clic", "barra ↔ mochila"),
-                ("Q", "tirar"),
-                ("R", "ordenar"),
-                ("/", "buscar"),
-                ("Tab", "cerrar"),
-            }))));
-            l18_.Add(new ValueListenableBuilder<long?>(valueListenable: _tip, builder: (BuildContext context, long? i, global::Worldloom.Interfaz.Widget _1) => new SizedBox(width: (slot + 5L * k) * _cols, child: new StorageTip(inv: inv, index: i ?? _focus, wornOrDefault: M.Worn))));
         }));
     }
 
@@ -592,7 +600,6 @@ public partial class InventoryPanelState : State<InventoryPanel>
             }
         }).ToList();
         groups.Sort((RecipeGroup a, RecipeGroup b) => D.Compare(a.Index, b.Index));
-        Recipe chosen = ((_recipe is not null) && recipes.Contains(_recipe)) ? (Recipe)(_recipe) : (Recipe)(null);
         bool searching = DartString.IsNotEmpty(DartString.Trim(_recipeQuery.Text));
         string groupName(RecipeGroup g)
         {
@@ -613,7 +620,7 @@ public partial class InventoryPanelState : State<InventoryPanel>
             l29_.Add(new SizedBox(height: UiSpace.Sm * k));
             l29_.Add(new Wrap(spacing: UiSpace.Sm * k, runSpacing: UiSpace.Xs * k, children: D.Build(new DartList<global::Worldloom.Interfaz.Widget>(), l30_ =>
             {
-                l30_.Add(_tabChip("Todo", (_tab is null) && (!searching), () =>
+                l30_.Add(_tabIcon("Todo", null, (_tab is null) && (!searching), () =>
                 {
                     SetState(() =>
                     {
@@ -623,7 +630,7 @@ public partial class InventoryPanelState : State<InventoryPanel>
                 }, k));
                 foreach (var g in groups)
                 {
-                    l30_.Add(_tabChip(groupName(g), (_tab == g) && (!searching), () =>
+                    l30_.Add(_tabIcon(groupName(g), known.FirstWhere((Recipe r) => r.Group == g).Result, (_tab == g) && (!searching), () =>
                     {
                         SetState(() =>
                         {
@@ -646,84 +653,46 @@ public partial class InventoryPanelState : State<InventoryPanel>
                     new SizedBox(height: UiSpace.Sm * k),
                 }));
             }
-            l29_.Add(new Expanded(child: new HintedScrollList(key: new ValueKey<string>("lista-recetas"), itemCount: recipes.Length, empty: known.IsEmpty ? (global::Worldloom.Interfaz.Widget)(new SizedBox(default(SizedBox.CtorShrink))) : (global::Worldloom.Interfaz.Widget)(new Text($"Ninguna receta coincide con «{DartString.Trim(_recipeQuery.Text)}».", style: UiText.Detail(k))), itemBuilder: (BuildContext context, long i) =>
+            double cell = 48L * k;
+            l29_.Add(new Expanded(child: new HintedScrollList(key: new ValueKey<string>("lista-recetas"), itemCount: D.DivInt(recipes.Length + CraftCols - 1, CraftCols), empty: known.IsEmpty ? (global::Worldloom.Interfaz.Widget)(new SizedBox(default(SizedBox.CtorShrink))) : (global::Worldloom.Interfaz.Widget)(new Text($"Ninguna receta coincide con «{DartString.Trim(_recipeQuery.Text)}».", style: UiText.Detail(k))), itemBuilder: (BuildContext context, long row) => new Row(children: D.Build(new DartList<global::Worldloom.Interfaz.Widget>(), l30_ =>
             {
-                var r = recipes[i];
-                bool ok = Crafting.InTab(r) && Crafting.CanCraft(r, M.Inventory, nearCampfire: M.NearCampfire(), nearWorkbench: M.NearWorkbench());
-                bool focused = _focus == (1000 + i);
-                // Filas compactas: 10–12 a la vista a 1080p (§2.1).
-                return new GestureDetector(key: new ValueKey<string>($"receta-{i}"), onTap: () =>
+                for (long i = row * CraftCols; i < System.Math.Min((row + 1) * CraftCols, recipes.Length); i++)
                 {
-                    SetState(() =>
-                    {
-                        _recipe = r;
-                        _focus = 1000 + i;
-                    });
-                }, child: new Container(margin: new EdgeInsets(default(EdgeInsets.CtorOnly), bottom: 2L * k), padding: new EdgeInsets(default(EdgeInsets.CtorSymmetric), horizontal: 5L * k, vertical: 3L * k), decoration: new BoxDecoration(borderRadius: new BorderRadius(default(BorderRadius.CtorCircular), UiRadius.Md * k), color: (r == chosen) ? UiColors.PaperDeep : Colors.Transparent, border: Border.All(color: (r == chosen) ? UiColors.Gold : focused ? UiColors.Ink : Colors.Transparent, width: 2L * k)), child: new Row(children: DartList<global::Worldloom.Interfaz.Widget>.Of(new global::Worldloom.Interfaz.Widget[]
-                {
-                    new ItemIcon(r.Result, size: 28L * k),
-                    new SizedBox(width: 8L * k),
-                    new Expanded(child: new Text(Items.Of(r.Result).Name, maxLines: 1L, overflow: TextOverflow.Ellipsis, style: UiText.Body(k, color: ok ? UiColors.Ink : UiColors.Missing))),
-                }))));
-            })));
-            if (chosen is not null)
-            {
-                l29_.AddAll(DartList<global::Worldloom.Interfaz.Widget>.Of(new global::Worldloom.Interfaz.Widget[]
-                {
-                    new SizedBox(height: UiSpace.Sm * k),
-                    _detail(chosen, k),
-                }));
-            }
+                    l30_.Add(new Padding(padding: new EdgeInsets(default(EdgeInsets.CtorAll), 2L * k), child: _recipeCell(recipes[i], i, cell)));
+                }
+            })))));
         })));
     }
 
-    public global::Worldloom.Interfaz.Widget _tabChip(string label, bool on, System.Action tap, double k)
+    /// <summary>
+    /// Una receta: su ícono, apagado si falta algo. Clic la fabrica y mantener
+    /// fabrica varias; lo que lleva va en su ventanita.
+    /// </summary>
+    public global::Worldloom.Interfaz.Widget _recipeCell(Recipe r, long i, double cell)
     {
-        return new UiChip(label: label, selected: on, onTap: tap);
-    }
-
-    public global::Worldloom.Interfaz.Widget _detail(Recipe r, double k)
-    {
-        var inv = M.Inventory;
-        bool near = M.NearCampfire();
-        bool bench = M.NearWorkbench();
-        // Lo de estación se encarga en ella (`estaciones.md` §2).
-        bool tab = Crafting.InTab(r);
-        bool atStation = tab && Crafting.AtStation(r, nearCampfire: near, nearWorkbench: bench);
-        bool ok = tab && Crafting.CanCraft(r, inv, nearCampfire: near, nearWorkbench: bench);
-        return new Container(padding: new EdgeInsets(default(EdgeInsets.CtorAll), UiSpace.Md * k), decoration: new BoxDecoration(color: UiColors.PaperDeep.WithValues(alpha: 0.5), borderRadius: new BorderRadius(default(BorderRadius.CtorCircular), UiRadius.Md * k), border: Border.All(color: UiColors.InkSoft, width: 1.2 * k)), child: new Column(crossAxisAlignment: CrossAxisAlignment.Start, children: D.Build(new DartList<global::Worldloom.Interfaz.Widget>(), l31_ =>
+        bool ok = _can(r);
+        return new UiTip(() => ItemCards.Craft(r, M, Context), key: new ValueKey<string>($"receta-{r.Result}-{i}"), pinned: _keys && _focus == 1000 + i, child: new GestureDetector(onTapDown: (TapDownDetails _1) =>
         {
-            l31_.Add(new Text(Items.Of(r.Result).Name, style: UiText.Subtitle(k)));
-            foreach (var line in CharacterSheet.ItemLines(r.Result, armor: M.Worn.Armor, trinket: M.Worn.Trinket))
+            SetState(() =>
             {
-                l31_.Add(new Text(line, style: UiText.Detail(k)));
+                _focus = 1000 + i;
+                _keys = false;
+            });
+            if (_can(r))
+            {
+                _startRepeat(r);
             }
-            l31_.Add(new SizedBox(height: UiSpace.Xs * k));
-            foreach (var e in r.Ingredients.Entries)
-            {
-                l31_.Add(new Padding(padding: new EdgeInsets(default(EdgeInsets.CtorSymmetric), vertical: 1.5 * k), child: new Row(children: DartList<global::Worldloom.Interfaz.Widget>.Of(new global::Worldloom.Interfaz.Widget[]
-                {
-                    new ItemIcon(((string)(object)e.Key), size: 24L * k),
-                    new SizedBox(width: 6L * k),
-                    new Text($"{Items.Of(((string)(object)e.Key)).Name}  {inv.Count(((string)(object)e.Key))} / {D.L(e.Value)}", style: UiText.Detail(k, color: (inv.Count(((string)(object)e.Key)) >= D.L(e.Value)) ? UiColors.Ink : UiColors.Ember)),
-                }))));
-            }
-            l31_.Add(new SizedBox(height: 4L * k));
-            l31_.Add(new Text(((string)((r.Station, atStation) switch
-            {
-                var c32_ when c32_.Item1 == StationOfRecipes.Hand => "Se hace a mano",
-                var c33_ when c33_.Item1 == StationOfRecipes.Campfire && c33_.Item2 == true => "Junto a la fogata",
-                var c34_ when c34_.Item1 == StationOfRecipes.Campfire && c34_.Item2 == false => "Necesitas estar junto a una fogata",
-                var c35_ when c35_.Item1 == StationOfRecipes.Workbench => "Se encarga en la mesa de trabajo",
-                var c36_ when c36_.Item1 == StationOfRecipes.Kiln => "Se encarga en el horno",
-                var c37_ when c37_.Item1 == StationOfRecipes.Mason => "Se encarga en la mesa de cantero",
-                var c38_ when c38_.Item1 == StationOfRecipes.Loom => "Se encarga en el telar",
-                var c39_ when c39_.Item1 == StationOfRecipes.Anvil => "Se encarga en el yunque",
-                var c40_ when c40_.Item1 == StationOfRecipes.Woodpile => "Sale de la leñera",
-            })), style: UiText.Detail(k, color: atStation ? UiColors.InkMuted : UiColors.Ember)));
-            l31_.Add(new SizedBox(height: UiSpace.Sm * k));
-            l31_.Add(new UiButton(label: "Fabricar (mantén para varias)", primary: true, enabled: ok, onTapDown: (TapDownDetails _1) => { _startRepeat(r); }, onTapUp: (TapUpDetails _1) => { if (_repeat is { } t41_) t41_.Cancel(); }, onTapCancel: () => { if (_repeat is { } t42_) t42_.Cancel(); }));
-        })));
+        }, onTapUp: (TapUpDetails _1) => { _repeat?.Cancel(); }, onTapCancel: () => { _repeat?.Cancel(); }, child: new InventoryUiSlot(stack: new ItemStack(r.Result, r.Count), size: cell, focused: _keys && _focus == 1000 + i, dim: !ok)));
+    }
+
+    /// <summary>Una pestaña del crafteo: un ícono, con su nombre en la ventanita.</summary>
+    public global::Worldloom.Interfaz.Widget _tabIcon(string label, string icon, bool on, System.Action tap, double k)
+    {
+        if (icon is null)
+        {
+            return new UiChip(label: label, selected: on, onTap: tap);
+        }
+        return new UiTip(() => ItemCards.Name(label, Context), new GestureDetector(onTap: tap, child: new Container(width: 32L * k, height: 32L * k, decoration: new BoxDecoration(color: on ? UiColors.Gold.WithValues(alpha: 0.3) : Colors.Transparent, borderRadius: new BorderRadius(default(BorderRadius.CtorCircular), UiRadius.Md * k), border: Border.All(color: on ? UiColors.Gold : UiColors.InkFaint, width: (on ? 2.0 : 1.2) * k)), child: new Center(child: new ItemIcon(icon, size: 24L * k)))));
     }
 }
 public static partial class InventoryUiLib

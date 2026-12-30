@@ -7,6 +7,32 @@
 GitHub; quien tiene la v0.17.0 se actualiza desde el juego. El código de Godot
 está en la rama `godot` de ese mismo repo; `main` sigue siendo el de Flutter.
 
+## La v0.19.0 (2026-12-30)
+
+Primera versión que cambia el juego desde la migración, todo pedido del dueño.
+Cada punto está en su spec:
+
+| Qué | Spec |
+|---|---|
+| Menú principal con un mundo de fondo | `menu_principal.md` |
+| Equipo: lo tuyo y lo de tus criaturas; V llama a la equipada (sin rueda ni tecla G) | `ui.md` §13.7.1, `criaturas.md` §7.4 |
+| Mochila y crafteo con ventanitas; menos avisos | `inventario.md` §1.1 y §2.2, `ui.md` §12.1 y §14 |
+| Paleta del pasto, hondura y manchas de viento | `iluminacion.md` §8, `grass_v2.md`, `clima.md` §11.8 |
+| Espuma y olas de orilla; rizado sin cuadrícula en los lagos | `water.md` §23 |
+| Roca gris a la sombra sin azul marino | `iluminacion.md` §9 |
+| El mundo nuevo no empieza dentro del armero | `tutorial_combate.md` §2 |
+| Rayos de sol y sombras quietas | `lighting.md` |
+| El tronco que cae es el del árbol; flechas clavadas | `recursos.md` §5.11.7, `combate.md` §18.30.1 |
+| Picar, trepar y no ver a través de la roca | `picar.md` §6.1 y §7.1 |
+| Titanes sin huecos entre sus partes | `colosales.md` §12.6.6 |
+| Ícono por fórmula | `iconografia.md` |
+
+Esperan al dueño: `primera_persona_v2.md`, `textos_viejos.md` y lo que queda de
+`despues_de_migrar.md` (animales, captura, monturas, nubes y clima).
+
+Abierto: vio desaparecer una sombra al mirar hacia abajo. No se logró repetir
+(`lighting.md`, «Sombras quietas»).
+
 ## Etapas
 
 | # | Etapa | Estado |
@@ -113,5 +139,5 @@ móvil; segunda fase de la doma ganada.
 ## Pedidos para después de migrar
 
 Movimiento de criaturas, «absorber», qué se monta, nubes como humo, clima que
-se ve venir, inventario por mundo y menú principal: borrador en `docs/specs/despues_de_migrar.md`. No se programan hasta
+se ve venir e inventario por mundo: borrador en `docs/specs/despues_de_migrar.md`. No se programan hasta
 que el dueño los apruebe.

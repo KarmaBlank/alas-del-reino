@@ -105,7 +105,7 @@ public partial class CoopController
         _set(busy: "Creando la sala…", notice: null);
         try
         {
-            var s = await CoopSession.Host(_transport(), name: _name, birdSeed: Game.BirdSeed, planetSeed: Game.Config.Seed, worldTime: () => Game.WorldTime);
+            var s = await CoopSession.Host(_transport(), name: _name, birdSeed: Game.BirdSeed, planetSeed: Game.Config.Seed, worldTime: () => Game.PlayTime);
             _attach(s);
         }
         catch (CoopException e)

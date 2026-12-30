@@ -205,7 +205,7 @@ El rayo de bordes rectos, al lado del anterior y del escudo:
   - **Vacía:** sin fondo, solo un borde tenue (`inkFaint`, 0,8 px). La
     armadura y el complemento muestran su ícono en variante papel, de
     22 px; la mano, su inicial. Los dos van al 30 % de opacidad. El
-    tooltip dice «Armadura: vacía. Equípala en Esc → Personaje» (igual con
+    tooltip dice «Armadura: vacía. Equípala en Esc → Equipo» (igual con
     Mano y Complemento).
   - **Llena:** papel sólido (`paperSolid`), el objeto a color (28 px),
     borde de tinta (`inkSoft`, 1,2 px) y un punto de oro de 6 px arriba a
@@ -240,3 +240,18 @@ El rayo de bordes rectos, al lado del anterior y del escudo:
   altura) y la punta abajo de todo;
 - los tokens `UiColors.stat*` coinciden con `HudIconPalette`;
 - las barras llevan su ícono (vida, estamina, maná).
+
+## Ícono del juego (2026-12-30, pedido del dueño)
+
+Sale entero de una fórmula, sin nada dibujado: `python tools/icono.py` escribe
+`assets/icono.png` e `instalador/icono.ico` (16 a 256 px).
+
+- **El planeta es un mundo del juego**: `Pruebas.exe --icono
+  tools/icono_planeta.txt <semilla> <giro>` guarda lo que da `TerrainSampler`
+  visto de frente (hoy, semilla 3 y giro 180°). Con más de 46 % de tierra
+  cerca, la puntada es de tierra y toma su color; si no, de mar.
+- **Tejido**: dos familias de hilos cruzadas a 24° que pasan una sobre otra
+  por turnos (`cos(π·v)`); se ve la que queda arriba.
+- **Los hilos de oro** usan la onda de la pantalla de carga
+  (`LoomAnimation.Y`, 2,1 vueltas): el telar que teje el mundo.
+- Más chico, menos hilos y más gruesos (23 a 256 px, 5 a 16 px).

@@ -15,6 +15,10 @@ public static class Runner
         if (a.Length > 0 && a[0] == "--rtc") { var r = 1; DartLoop.RunSync(async () => r = await Conexion.Run(a.Length > 1)); return r; }
         if (a.Length > 2 && a[0] == "--sala") { var r = 1; DartLoop.RunSync(async () => r = await Sala.Run(a)); return r; }
         if (a.Length > 0 && a[0] == "--hilos") return Hilos.Run();
+        if (a.Length > 0 && a[0] == "--animales") return RevisionAnimales.Run();
+        if (a.Length > 0 && a[0] == "--troncos") return RevisionTroncos.Run();
+        if (a.Length > 0 && a[0] == "--titanes") return RevisionTitanes.Run();
+        if (a.Length > 1 && a[0] == "--icono") return IconoPlaneta.Run(a);
         var jobs = 6; var filter = "";
         for (var i = 0; i < a.Length; i++) if (a[i] == "-j") jobs = int.Parse(a[++i]); else filter = a[i];
         var all = typeof(Runner).Assembly.GetTypes().Where(t => t.Name.EndsWith("TestLib") && t.GetMethod("MainOf") != null && t.FullName.Contains(filter, System.StringComparison.OrdinalIgnoreCase)).Select(t => t.FullName).ToList();

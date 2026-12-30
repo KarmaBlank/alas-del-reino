@@ -563,13 +563,13 @@ afuera a la vez**. Detalle en `combate.md` §7.1, §12 y §14.
 |---|---|
 | `wild` (partida nueva) | El ave está **posada en su nido**, un alto a 120–260 u del inicio (de la semilla del planeta). No te sigue, no viene con la X, no te atrapa al caer y no se monta. Si te acercas a **< 3 u** con **3 bayas**, la E la doma («E Dar bayas»): pasa a `tame`. Sin bayas: «Tiene hambre: tráele 3 bayas». |
 | `tame` | Como siempre (§15): se queda cerca, la X la llama, la montas. |
-| `resting` | Es tuya, pero hay una compañera afuera: **despega y se va** (vuelo hacia arriba y lejos, 3 s, y se desvanece). No responde a la E ni te atrapa al caer. La **X** (o elegirla en la rueda) guarda a la compañera y la trae: vuelve a `tame` y viene como al llamarla. |
+| `resting` | Es tuya, pero hay una compañera afuera: **despega y se va** (vuelo hacia arriba y lejos, 3 s, y se desvanece). No responde a la E ni te atrapa al caer. La **X** (o equiparla, `criaturas.md` §7.4) guarda a la compañera y la trae: vuelve a `tame` y viene como al llamarla. |
 
 - **Al implementar** (2026-12-07): la **X** con una compañera afuera
   sigue llamando a la compañera (§7.2 de `criaturas.md`); al ave que
-  descansa la trae **elegirla en la rueda** (guarda a la compañera), o
-  la X cuando no hay compañera afuera. En la rueda, la salvaje sale
-  como «Ave salvaje», no elegible. El nido es el punto más alto de 16
+  descansa la trae **equiparla** (guarda a la compañera), o
+  la X cuando no hay compañera afuera. La salvaje no
+  sale en Equipo. El nido es el punto más alto de 16
   elegidos con la semilla a 120–260 u del inicio del planeta
   (`Ride.nestFor`); al reaparecer la salvaje vuelve a su nido. Código:
   `RideState.status`, `Ride.canTame/tame/rest/hidden`,

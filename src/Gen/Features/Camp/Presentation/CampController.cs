@@ -426,6 +426,8 @@ public partial class CampController : InventoryUiModel
     public double _scanClock = -1.0;
     public readonly DartMap<long, ResourceNode> _small = new DartMap<long, ResourceNode>();
     public readonly DartMap<long, ResourceNode> _trees = new DartMap<long, ResourceNode>();
+    /// <summary>Cuánto del radio del árbol [id] se ve abajo y en la punta de su tronco (las flechas).</summary>
+    public (double Foot, double Top) TrunkShape(long id) => _trees[id] is { } n ? LogShape.Of(n.Species) : (0.85, 0.6);
     /// <summary>
     /// Lo mismo en rejillas de 4 u (y los tocones cercanos), para que la E
     /// mire solo lo que está cerca (§5.1). Se arman en `_scan`.
@@ -1352,7 +1354,8 @@ public partial class CampController : InventoryUiModel
         }
         var view = _view;
         _clock += dt;
-        _age += dt;
+        // En el menú principal la partida no avanza (`menu_principal.md` §3).
+        _age += Game.Held(dt);
         _watchSession();
         _cleanUp();
         var ride = Game.LocalState;
@@ -2148,7 +2151,6 @@ public partial class CampController : InventoryUiModel
                 // Lo crudo llena poco (`progresion_y_automatizacion.md` §3.1).
                 Game.Hunger.EatRaw();
                 _invChanged();
-                _toast($"Ñam: {hand.Def.Name}");
             }
             return;
         }
@@ -3589,7 +3591,6 @@ public partial class CampController : InventoryUiModel
         {
             _sleepT = -1.0;
             SleepFade.Value = 0.0;
-            _toast("Buenos días");
         }
     }
 
@@ -3807,10 +3808,10 @@ public partial class CampController : InventoryUiModel
             double k = WorldChanges.FadeOf(l.Touched, _age);
             if (s is null)
             {
-                view.ShowLog(l.Id, shown, l.Axis, l.Length, l.Radius, fade: k);
+                view.ShowLog(l.Id, shown, l.Axis, l, fade: k);
                 continue;
             }
-            view.ShowLog(l.Id, shown, s.Axis, l.Length, l.Radius, record: l, fade: k);
+            view.ShowLog(l.Id, shown, s.Axis, l, falling: true, fade: k);
             if (s.LandedNow)
             {
                 var tip = s.Center + (s.Axis * (l.Length / 2L));
@@ -3851,11 +3852,15 @@ public partial class CampController : InventoryUiModel
             foreach (var d in _world.Drops.Values)
             {
                 var at = view.DropShownAt(d.Id) ?? d.Position;
-                if (at.DistanceToSquared(_pos) > 1L)
+                if (at.DistanceToSquared(_pos) > 4L)
                 {
                     continue;
                 }
                 double dist = DropMagnet.Distance(at, _pos, _up);
+                if (_own.Holds(d.Id, d.Item, d.Position, dist, _clock))
+                {
+                    continue;
+                }
                 if (dist > DropMagnet.PullRadius)
                 {
                     continue;
@@ -4186,7 +4191,6 @@ public partial class CampController : InventoryUiModel
         {
             _torchOn = false;
             view.Particles.Steam(_pos + (_up * 0.15), _up);
-            _toast("Se apagó la antorcha");
         }
         bool axe = _axeInHand && _onFoot && (!swim);
         view.AxeInHand.Visible = axe && (!first);
@@ -4988,10 +4992,14 @@ public partial class CampController : InventoryUiModel
         }
     }
 
+    /// <summary>Lo que solté yo: el imán lo deja hasta que me aleje.</summary>
+    readonly OwnDrops _own = new();
+
     public void _dropAtFeet(string item, long count)
     {
-        var at = _pos + (_fwd * 0.2);
+        var at = _pos + (_fwd * 0.35);
         var d = at.Normalized();
+        _own.Shed(item, WorldChangesLib.VecFromJson(WorldChangesLib.VecJson(d * (Game.FlightWorld.SurfaceRadius(d) + 0.02))), _clock);
         _request(new DartMap<string, object>
         {
             { "k", "soltar" },
@@ -5138,6 +5146,14 @@ public partial class CampController : InventoryUiModel
         }
     }
 
+    /// <summary>La página abre Equipo (la mochila solo lo pide).</summary>
+    public System.Action EquipmentAsked;
+
+    public void OpenEquipment()
+    {
+        EquipmentAsked?.Invoke();
+    }
+
     public void CloseInventory()
     {
         Open.Value = false;
@@ -5251,7 +5267,6 @@ public partial class CampController : InventoryUiModel
         {
             return;
         }
-        _toast($"+{r.Count - left.Value} {Items.Of(r.Result).Name}");
         foreach (var x in _crafting.LearnFrom(r.Result))
         {
             _toast($"Receta nueva: {Items.Of(x.Result).Name}");

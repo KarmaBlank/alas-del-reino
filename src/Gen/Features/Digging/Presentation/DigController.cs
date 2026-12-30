@@ -462,7 +462,7 @@ public partial class DigController
     /// Golpes acumulados en la piedra por lugar (celdas de 0,2 u; se
     /// olvidan a los 6 s).
     /// </summary>
-    public readonly DartMap<(long, long, long), (double At, long Hits)> _damage = new DartMap<(long, long, long), (double At, long Hits)>();
+    public readonly DartMap<Vector3, (double At, long Hits)> _damage = new DartMap<Vector3, (double At, long Hits)>();
     public readonly DartRandom _rng = new DartRandom();
     /// <summary>
     /// Lo cortado que no se acabó de pagar en objetos (u³ por objeto) y el
@@ -1150,6 +1150,7 @@ public partial class DigController
         if (D.Identical(Game.FlightWorld.CameraSolids[_rainKey], _camSolidFn))
         {
             Game.FlightWorld.CameraSolids.Remove(_rainKey);
+            Game.FlightWorld.RockAt = null;
         }
         if (D.Identical(Game.CameraBuried, _buriedFn))
         {
@@ -1184,6 +1185,7 @@ public partial class DigController
             w.VoxelGround = _groundFn;
             w.VoxelGroundFor = _groundForFn;
             w.CameraSolids[_rainKey] = _camSolidFn;
+            w.RockAt = (Vector3 p) => SolidAt(p);
             w.VoxelPush = _pushFn;
             w.VoxelClimb = _climb;
             w.UnderBed = _underBedFn;
@@ -1648,12 +1650,12 @@ public partial class DigController
     // ── El pico ────────────────────────────────────────────────────────
     public bool _impact(Vector3 eye, Vector3 look)
     {
-        (Vector3 Point, bool Wet)? hit = Raycast(eye, look, eye.DistanceTo(_me) + TravelerBody.Reach + 0.35);
+        var hit = PickSwing.Touch(eye, look, eye.Normalized(), eye.DistanceTo(_me) + TravelerBody.Reach + 0.35, (Vector3 from, Vector3 way, double reach) => Raycast(from, way, reach) is { } h ? h.Point : null);
         if (hit is null)
         {
             return false;
         }
-        DigAt(hit.Value.Point + (look * 0.08), at: hit.Value.Point);
+        DigAt(hit + ((hit - eye).Normalized() * 0.08), at: hit);
         return true;
     }
 
@@ -1719,9 +1721,11 @@ public partial class DigController
         @out.Normalize();
         Particles.Chips(from, @out, up, color: tint, count: 6L, speed: 0.7);
         long need = ToolPower.HitsWith(tool, DigRules.Hits(m));
-        (long, long, long) key = (D.Floor((center.X / 0.2)), D.Floor((center.Y / 0.2)), D.Floor((center.Z / 0.2)));
-        (double At, long Hits)? prev = _damage.Get(key);
-        long hits = (((prev is not null) && _clock - prev.Value.At < 6L) ? prev.Value.Hits : 0L) + power;
+        // Los golpes se juntan por cercanía: por casilleros, un temblor de la
+        // mira cruzaba la raya y la piedra volvía a empezar.
+        _damage.RemoveWhere((Vector3 _1, (double At, long Hits) d) => _clock - d.At > PickSwing.Remember);
+        var key = PickSwing.Same(center, _damage.Keys) ?? center.Clone();
+        long hits = ((_damage.Get(key) is { } prev) ? prev.Hits : 0L) + power;
         if (hits < need)
         {
             _damage[key] = (At: _clock, Hits: hits);

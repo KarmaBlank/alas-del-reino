@@ -138,6 +138,9 @@ cualquier conexión.
 
 ## 7. Pantallas
 
+**Desde el 2026-12-30** «Jugar con amigos» está también en el menú principal
+(`menu_principal.md`).
+
 Al abrir el juego, una pantalla simple con el planeta de fondo:
 
 - **Continuar · <mundo>** (antes «Jugar solo»): sigue en el mundo de

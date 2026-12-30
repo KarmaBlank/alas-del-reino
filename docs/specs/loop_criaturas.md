@@ -327,9 +327,8 @@ sueltas). El menú lo lee de `CompanionSheet`.
     controles, las aldeas).
   - El Códice agrupa primero por **Se monta / No se monta / Fauna** y
     después por bioma («Se monta · Pradera»).
-  - El cartel de la rueda dice «Afuera: X» y, debajo y más chico, «se
-    monta» o «te acompaña» (en una línea no cabía junto a la barra a
-    720p).
+  - El rótulo de la esquina dice el nombre de la equipada y qué hace la V
+    (`criaturas.md` §7.1).
   - La ficha dice qué hace: «Se monta: te lleva y pelea contigo montada»
     o «Te acompaña: te sigue, pelea a tu lado y ayuda con su habilidad».
     Sus habilidades dicen «Se monta: tierra / agua / aire / agua y
@@ -815,6 +814,9 @@ viento).
 - **Se explica al empezar**: el primer paso de «Primeros pasos»
   (`guia.md`, «Camina y mira») dice que las caídas altas lastiman y que
   las fogatas fijan dónde vuelves (R junto a una).
+
+**Saltar sobre un titán no duele** (2026-12-30, pedido del dueño): lo que sube o baja el lomo no cuenta
+como caída (`FallMeter.Carried`). Prueba: `SaltoTitanTest`.
 
 ## 15. Coop: cómo se maneja todo
 

@@ -116,6 +116,15 @@ public static partial class MainLib
             WeatherRig.PhotoCoverage = 0.04;
             TestMode.On = true;
         }
+        // `--foto-titan-pie <carpeta>`: a pie en la sombra de uno de tierra.
+        long titanFoot = args.IndexOf("--foto-titan-pie");
+        if (titanFoot >= 0 && titanFoot + 1 < args.Length)
+        {
+            ColossusController.PhotoDir = args[titanFoot + 1];
+            ColossusController.FootPhotos = true;
+            WeatherRig.PhotoCoverage = 0.04;
+            TestMode.On = true;
+        }
         // `--sombra-titan-roja`: la sombra del titán en el suelo en rojo puro.
         TitanGroundShadow.DebugRed = args.Contains("--sombra-titan-roja");
         // `--sombra-titan-suave`: la sombra del suelo con el perfil de antes.

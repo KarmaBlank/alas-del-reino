@@ -22,32 +22,18 @@ namespace Worldloom.Features.Weather.Domain;
 /// </summary>
 public partial class WindWaves
 {
-    /// <summary>
-    /// Número de onda (rad/u) y pulsación (rad/s) de la ola principal: cada
-    /// ~21 u, corre a 5 u/s.
-    /// </summary>
-    public const double K1 = 0.3;
-    /// <summary>
-    /// Número de onda (rad/u) y pulsación (rad/s) de la ola principal: cada
-    /// ~21 u, corre a 5 u/s.
-    /// </summary>
-    public const double W1 = 1.5;
-    /// <summary>La marejada que la hace subir y bajar (cada ~110 u, más lenta).</summary>
-    public const double K2 = 0.057;
-    /// <summary>La marejada que la hace subir y bajar (cada ~110 u, más lenta).</summary>
-    public const double W2 = 0.45;
-    /// <summary>De costado: la ola no es una raya recta de lado a lado (cada ~80 u).</summary>
-    public const double K3 = 0.078;
+    /// <summary>A cuánto corren las manchas (u/s).</summary>
+    public const double Speed = 6.0;
+    /// <summary>Lo que mide un casillero a favor del viento y de costado (u).</summary>
+    public const double Long = 11.0, Wide = 17.0;
+    /// <summary>Cada cuántos casilleros se repite el dibujo.</summary>
+    public const double Period = 64.0;
     /// <summary>El rumbo del viento en el suelo de la cámara (unitario).</summary>
     public readonly Vector3 Axis = Vector3.Create(1.0, 0.0, 0.0);
     /// <summary>El costado (unitario, en el suelo).</summary>
     public readonly Vector3 Side = Vector3.Create(0.0, 0.0, 1.0);
-    /// <summary>Fases en la cámara (rad, ya en 0..2π): principal, marejada, costado.</summary>
-    public double Phase1 = 0.0;
-    /// <summary>Fases en la cámara (rad, ya en 0..2π): principal, marejada, costado.</summary>
-    public double Phase2 = 0.0;
-    /// <summary>Fases en la cámara (rad, ya en 0..2π): principal, marejada, costado.</summary>
-    public double Phase3 = 0.0;
+    /// <summary>El casillero de la cámara: a favor del viento y de costado.</summary>
+    public double Along = 0.0, Across = 0.0;
     // Lo andado a favor del viento y de costado (doble precisión).
     public double _along = 0.0;
     // Lo andado a favor del viento y de costado (doble precisión).
@@ -80,28 +66,45 @@ public partial class WindWaves
             }
         }
         _last = camera.Clone();
-        Phase1 = _wrap(K1 * _along - W1 * time);
-        Phase2 = _wrap(K2 * _along - W2 * time);
-        Phase3 = _wrap(K3 * _across);
+        Along = _wrap((_along - Speed * time) / Long);
+        Across = _wrap(_across / Wide);
     }
 
-    /// <summary>La ola (0..1) en [rel], la posición relativa a la cámara.</summary>
+    /// <summary>La mancha (0..1) en [rel], la posición relativa a la cámara.</summary>
     public double At(Vector3 rel)
     {
-        return ValueAt(rel.Dot(Axis), rel.Dot(Side), Phase1, Phase2, Phase3);
+        return ValueAt(rel.Dot(Axis), rel.Dot(Side), Along, Across);
     }
 
     /// <summary>
-    /// La misma cuenta que `BreezeWave` del shader: [along] y [across] en u
-    /// desde la cámara.
+    /// La misma cuenta que `WindPatch` de `viento.gdshaderinc`: [along] y
+    /// [across] en u desde la cámara, que está en el casillero ([x], [y]).
     /// </summary>
-    public static double ValueAt(double along, double across, double p1, double p2, double p3)
+    public static double ValueAt(double along, double across, double x, double y)
     {
-        double bend = System.Math.Sin(K3 * across + p3) * 1.6;
-        double band = System.Math.Sin(K1 * along + p1 + bend);
-        double crest = _smooth(-0.1, 1.0, band);
-        double swell = 0.5 + 0.5 * System.Math.Sin(K2 * along + p2 + 0.5 * bend);
-        return crest * crest * (0.35 + 0.65 * swell);
+        double q = across / Wide + y;
+        double p = along / Long + x + 0.35 * System.Math.Sin(q * System.Math.PI);
+        return _smooth(0.46, 0.74, 0.68 * _noise(p, q, Period) + 0.32 * _noise(p * 2L, q * 2L, Period * 2L));
+    }
+
+    public static double _noise(double x, double y, double period)
+    {
+        double i = System.Math.Floor(x), j = System.Math.Floor(y), f = x - i, g = y - j;
+        f = f * f * (3L - 2L * f);
+        g = g * g * (3L - 2L * g);
+        double low = _speck(i, j, period) * (1L - f) + _speck(i + 1L, j, period) * f;
+        double high = _speck(i, j + 1L, period) * (1L - f) + _speck(i + 1L, j + 1L, period) * f;
+        return low * (1L - g) + high * g;
+    }
+
+    public static double _speck(double i, double j, double period)
+    {
+        static double Part(double a) => a - System.Math.Floor(a);
+        i = D.Mod(i, period);
+        j = D.Mod(j, period);
+        double a = Part(i * 0.1031), b = Part(j * 0.1030), c = Part(i * 0.0973);
+        double k = a * (b + 33.33) + b * (c + 33.33) + c * (a + 33.33);
+        return Part((a + k + b + k) * (c + k));
     }
 
     /// <summary>
@@ -115,9 +118,7 @@ public partial class WindWaves
 
     public static double _wrap(double a)
     {
-        const double tau = 6.283185307179586;
-        double r = D.Mod(a, tau);
-        return (r < 0L) ? r + tau : r;
+        return D.Mod(a, Period);
     }
 
     public static double _smooth(double a, double b, double x)

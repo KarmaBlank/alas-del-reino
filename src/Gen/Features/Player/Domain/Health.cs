@@ -198,6 +198,16 @@ public partial class FallMeter
     public bool _jumped = false;
 
     /// <summary>
+    /// Lo que lo lleva (el lomo de un titán) subió [rise] u en pleno salto: la
+    /// caída se mide contra él, no contra el planeta.
+    /// </summary>
+    public void Carried(double rise)
+    {
+        if (Top is { } t) Top = t + rise;
+        _from += rise;
+    }
+
+    /// <summary>
     /// Un paso, ya movido. [radius]: distancia al centro del planeta;
     /// [falling]: en caída libre a pie (o saltando); [landed]: tocó tierra
     /// en este paso (la física deja `impact` &gt; 0, nunca al caer al agua);
@@ -230,6 +240,14 @@ public partial class FallMeter
             {
                 _from = radius;
                 _jumped = jumped;
+            }
+            else if (jumped && !_jumped)
+            {
+                // Saltó cuando ya se había despegado un pelo (el lomo de un
+                // titán que baja, el borde de un escalón): lo que suba desde
+                // aquí tampoco cuenta.
+                _from = radius;
+                _jumped = true;
             }
             Top = (t is null) ? radius : System.Math.Max(t.Value, radius);
             return 0.0;

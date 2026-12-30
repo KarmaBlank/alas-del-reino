@@ -1510,16 +1510,13 @@ lento). En la fase 6 su advertencia abre la zona de pelea.
 - Grupo de **4** además del ave (§5.1 del paraguas). Si el grupo está
   lleno, la nueva va al **establo** (hasta la fase 9, el establo es una
   lista en el inventario de criaturas).
-- **V** (un toque): saca o guarda la última; montado, cambia a la
-  siguiente montura. **Mantener V** (más de 0,22 s): la **rueda** de
-  §7.4. Al salir, **fundido de luz de 0,4 s** a 2 u del jugador (o
+- **V**: llama o guarda a la equipada (§7.4); montado, cambia a la
+  siguiente montura del grupo. Al salir, **fundido de luz de 0,4 s** a 2 u del jugador (o
   debajo de él, si la sacas montado). (Antes decía R; R quedó en el
   inventario y la tecla real es V desde la fase 5.)
-- **Quién está afuera**, siempre a la vista: abajo a la derecha, sobre
-  el radar, un rótulo con el icono de color y «Tu ave», «En tu ave»,
-  «Afuera: Nombre» o «Montas a Nombre», y «mantén V» para recordar la
-  rueda (pedido del dueño, 2026-12-06: «¿cómo elijo qué criatura tengo
-  afuera?»).
+- **La equipada**, siempre a la vista: abajo a la derecha, sobre el
+  radar, un rótulo con su color, su nombre y «V llamar», «V guardar» o
+  «V cambiar» (montado). Sin criaturas no hay rótulo.
 - **Una sola fuera a la vez, contando el ave** (2026-12-07,
   `combate.md` §7.1): sacar una compañera manda al ave a descansar y
   llamar al ave guarda a la compañera. Se empieza sin ninguna.
@@ -1535,7 +1532,7 @@ lento). En la fase 6 su advertencia abre la zona de pelea.
 > desarrollo), quedaba esperando. Al guardar la de afuera, la
 > pendiente salía sola. Ahora lo pendiente **se intenta una sola vez**,
 > al cargar: si ya hay una afuera, se olvida. También se olvida en
-> cuanto el jugador saca o guarda algo (V, la rueda). Al cargar otro
+> cuanto el jugador saca o guarda algo (V, Equipo). Al cargar otro
 > mundo, la de afuera del mundo de antes se quita (no pasa al nuevo).
 
 Pedido del dueño tras probar v0.4.0: «tiene que haber un botón para
@@ -1544,8 +1541,7 @@ cualquiera; solo puedo tener una afuera. Invocarla y desinvocarla.
 […] Si no la guardé, que haga lo que hace ahora».
 
 - **La tecla es la V de siempre** (un toque). No choca con F3 (la vista),
-  la rueda del ratón (la barra) ni la X (llamar). Mantener V sigue
-  abriendo la rueda (§7.4).
+  la rueda del ratón (la barra) ni la X (llamar).
   - **Con una afuera**, la guarda, sea la compañera o el ave. Sirve a
     cualquier distancia: es la tuya y la ves en el rótulo.
   - **Sin ninguna afuera**, invoca la última que estuvo afuera
@@ -1554,7 +1550,7 @@ cualquiera; solo puedo tener una afuera. Invocarla y desinvocarla.
     cambiando a la siguiente montura (§7.4). En el ave dice «Primero
     bájate».
   - Si no la guardas, todo sigue igual: te sigue (§7.2.1), la X la llama
-    y la rueda elige.
+    y Equipo elige (§7.4).
 - **Magia al guardar y al domar o absorber** (§6.3, §17.3): chispas
   claras del color de su brillo (del ave, su plumaje) salen de todo su
   cuerpo, de a poco, y vuelan a tu pecho achicándose. El cuerpo se va
@@ -2332,30 +2328,28 @@ Suelta no cambia nada (bajando un risco, seguir a los pies la frena).
 
 ### 7.4 Cambiar de montura sin bajarse
 
-- **La rueda** (mantener V, a pie o montado): el ave arriba y las
-  compañeras del grupo alrededor, en el sentido del reloj, cada una con
-  un **icono de color** (su lomo; el del ave, su plumaje), su nombre y
-  su número. El ratón apunta (zona muerta de 36 px; la cámara no gira
-  mientras está abierta) o **1–5** eligen; **al soltar V sale esa**.
-  Soltar en el centro no cambia nada. La que está afuera lleva el borde
-  dorado y la apuntada crece un poco. Aparece y se va con un fundido de
-  0,14 s. Dart puro en `CompanionWheel` (`domain/CompanionWheel.cs`).
-- Elegir **el ave**: guarda la compañera (bajándote si ibas montado) y,
-  si está a más de 8 u, la llama (como la E sin objetivo); cerca no,
-  porque la E la montaría.
-- Elegir **una compañera**: a pie, la de ahora se va con su fundido y
-  sale la elegida; montado, si la nueva es montura y puede estar ahí,
-  aparece **debajo** del jugador y la montas; si no, te bajas y sale a
-  tu lado.
+- **Se equipa desde el menú** (dueño, 2026-12-30: «imagínate que tienes
+  20 criaturas, ¿cómo escala eso? Probablemente sea mejor equiparte la
+  criatura desde ese menú»). La rueda de mantener V se quitó: no servía
+  con muchas. Ahora hay **una equipada**, que es la que V llama o
+  guarda, y se elige en Equipo → «Tus criaturas» (`ui.md` §13.7.1).
+- Equipar con otra afuera: la de afuera se guarda y sale la nueva. Sin
+  ninguna afuera, queda lista para la V.
+- Una del **establo** también se equipa: entra al grupo y, con el grupo
+  lleno, cambia lugar con la que estaba equipada
+  (`CompanionParty.Equip`).
+- Montado no se equipa: el menú dice «Bájate para cambiar». Montado, el
+  toque de **V** pasa a la siguiente del grupo que se monta y puede estar
+  ahí, y esa queda equipada.
 - La anterior nunca desaparece de golpe: se desvanece mientras la nueva
   aparece (`_retireCompanion`).
-- Al elegir montado, la actual se guarda y la nueva aparece **debajo**
+- Al cambiar montado, la actual se guarda y la nueva aparece **debajo**
   del jugador con un fundido de 0,4 s, a la velocidad de la anterior
   (limitada a la de la nueva).
 - Es lo que permite pasar de la terrestre a la acuática al llegar al
   agua (o al ave en un acantilado) sin hundirse.
-- Si la nueva no puede estar ahí (una acuática en tierra seca), la rueda
-  la muestra en gris.
+- Si la equipada no puede salir ahí (una acuática en tierra seca), V lo
+  dice y no sale.
 
 ### 7.5 Estamina, hambre y stats
 
@@ -2729,7 +2723,7 @@ Falta:
 - Dar comida (§6.1): la regla y `CreatureController.offerFood(Food)`
   están; falta que el inventario de la fase 3 la llame al usar una baya,
   fruta o pez cerca de una criatura.
-- Dibujo de cada entrada del Códice (§8.2) y la rueda de compañeras.
+- Dibujo de cada entrada del Códice (§8.2).
 - Medición en release con `--medir criaturas` (§12.3).
 
 ## 16. Fase 10: el resto del Códice, huevos y crías (2026-12-06)
@@ -3112,6 +3106,9 @@ vean**. Todo con los tokens y componentes de `ui.md` (R1–R11).
   (`'i'`).
 
 ### 17.10.2 Corazones grandes
+
+**Se quitaron del mundo el 2026-12-30** (pedido del dueño, `ui.md` §12.1): los
+corazones van en el aviso al darle de comer.
 
 - Sobre la cabeza de la salvaje, en vez del texto `♥♥♡♡♡`, van **5
   corazones dibujados** de 30 px a 1080p (× `UiScale`): llenos en rojo

@@ -19,6 +19,7 @@ shader_type spatial;
 render_mode cull_disabled, world_vertex_coords, fog_disabled, ambient_light_disabled, specular_disabled;
 
 #include "motor.gdshaderinc"
+#include "viento.gdshaderinc"
 #include "motor_luz.gdshaderinc"
 
 uniform float u_cel = 1.0;
@@ -110,6 +111,7 @@ varying vec4 wl_v3;
 #define v_sway wl_v1.w
 #define v_grass_color wl_v2.xyz
 #define v_blade_normal wl_v3.xyz
+#define v_ao wl_v3.w
 
 // Lo que `fragment()` le pasa a `light()`.
 varying vec4 wl_f0;
@@ -136,6 +138,7 @@ struct Vtx {
   float sway;
   vec3 grass_color;
   vec3 blade_normal;
+  float ao;
   vec4 instance_ha;
   vec4 instance_hb;
   vec4 instance_hc;
@@ -216,19 +219,10 @@ float GustAt(vec3 wp) {
   return g;
 }
 
-// Las olas de la brisa (`clima.md` §11.7): la misma cuenta que
-// `WindWaves.valueAt`, relativa a la cámara (`gust_origin`) con las
-// fases que acumula Dart. 0..1.
+// La mancha de viento que pasa por [wp] (`clima.md` §11.8). 0..1.
 float BreezeWave(vec3 wp) {
   vec3 rel = wp - u_gust_origin.xyz;
-  float along = dot(rel, u_wave_axis.xyz);
-  float across = dot(rel, u_wave_side.xyz);
-  vec4 ph = u_wave_phase;
-  float bend = sin(0.078 * across + ph.z) * 1.6;
-  float band = sin(0.3 * along + ph.x + bend);
-  float crest = smoothstep(-0.1, 1.0, band);
-  float swell = 0.5 + 0.5 * sin(0.057 * along + ph.y + 0.5 * bend);
-  return crest * crest * (0.35 + 0.65 * swell);
+  return WindPatch(dot(rel, u_wave_axis.xyz), dot(rel, u_wave_side.xyz), u_wave_phase.xy);
 }
 
 void Vertex(inout Vtx vx, inout VertexInputs vertex) {
@@ -330,6 +324,7 @@ void Vertex(inout Vtx vx, inout VertexInputs vertex) {
     vx.sway = 0.0;
     vx.tip_v = 0.0;
     vx.blade_normal = up;
+    vx.ao = 1.0;
     vx.grass_color = vec3(0.0);
     vertex.world_position = ground;
     vertex.world_normal = up;
@@ -347,6 +342,12 @@ void Vertex(inout Vtx vx, inout VertexInputs vertex) {
   float clump = Clumps(ground);
   vec3 tint = vertex.color.rgb *
       vec3(1.0 + 0.12 * clump, 1.0 + 0.06 * clump, 1.0 - 0.1 * clump);
+  // Sobre tierra u hojarasca (suelo oscuro que tira a rojo) la hoja sigue
+  // siendo verde: con el color del suelo salía casi negra en el bosque.
+  float bare = (1.0 - smoothstep(-0.25, 0.05,
+      (tint.g - max(tint.r, tint.b)) / max(tint.g, 1e-3))) *
+      (1.0 - smoothstep(0.3, 0.5, max(tint.r, tint.b)));
+  tint = mix(tint, vec3(0.095, 0.2, 0.055) * (1.0 + 0.15 * clump), 0.85 * bare);
   float blade_h = (0.14 + 0.2 * tall * tall) * hc.z * (1.0 + 0.3 * clump);
 
   vec3 pos;
@@ -407,8 +408,8 @@ void Vertex(inout Vtx vx, inout VertexInputs vertex) {
     float w_t = mix(mix(half_w, min_w, tip),
                     max(half_w * (1.0 - tip * tip), min_w), 0.6 * bow);
     pos = spine + across * (side * w_t);
-    color = mix(tint * vec3(0.62, 0.72, 0.8),
-                tint + vec3(0.46, 0.34, 0.02) * (0.65 + 0.35 * clump), tip);
+    color = mix(tint * vec3(0.27, 0.56, 0.85),
+                tint + vec3(0.115, 0.235, 0.035) * (0.65 + 0.35 * clump), tip);
     // WW: punta lima clara y base verde honda (sin el pajizo).
     color = mix(color,
                 mix(tint * vec3(0.42, 0.58, 0.5),
@@ -416,9 +417,10 @@ void Vertex(inout Vtx vx, inout VertexInputs vertex) {
                 ww);
     // La parte de la hoja con menos de un píxel de ancho, hacia el tono
     // del prado: la cobertura que MSAA promediaba.
-    color = mix(color, tint * 0.8 + vec3(0.16, 0.12, 0.01),
+    color = mix(color, tint * 0.8 + vec3(0.045, 0.09, 0.014),
                 lost * thin.z * tip);
-    bend = normalize(up + out_dir * mix(0.4, 0.7, tip));
+    // Redondeada: cada borde mira hacia su lado (`grass_v2.md`, «Hondura»).
+    bend = normalize(up + out_dir * mix(0.4, 0.7, tip) + across * (side * 0.7 * bow));
     squash_h = h;
   } else {
     // Flor: centro y pétalos en copa, sobre las briznas.
@@ -457,6 +459,12 @@ void Vertex(inout Vtx vx, inout VertexInputs vertex) {
     bend = up;
     squash_h = h;
   }
+  // Hondura: entre las matas no entra el cielo. La raíz queda en sombra y la
+  // luz se abre hacia la punta, más hondo donde la mata es tupida. Lejos se
+  // funde con el tono medio.
+  float deep = mix(0.42, 0.56, smoothstep(-0.5, 0.6, -clump));
+  vx.ao = mix(mix(deep, 1.0, smoothstep(0.0, 0.8, tip)), 0.86, smoothstep(20.0, 48.0, dist));
+  if (kind > 0.5) vx.ao = 1.0;
   // Encoge hacia la raíz (lejos, al aparecer, donde no crece).
   pos = ground + (pos - ground) * scale;
   vec3 wp = pos;
@@ -558,6 +566,7 @@ void vertex() {
   v_sway = vx.sway;
   v_grass_color = vx.grass_color;
   v_blade_normal = vx.blade_normal;
+  v_ao = vx.ao;
 }
 
 // ── Píxel ──
@@ -704,7 +713,7 @@ float LcThrough(vec3 to_frag, vec3 sun) {
 
 // §4 La luz que atraviesa sale lima: el sol filtrado por la clorofila.
 vec3 LcLime(vec3 sun_color) {
-  return sun_color * vec3(0.85, 1.0, 0.42);
+  return sun_color * vec3(0.85, 1.0, 0.5);
 }
 
 // §1 El borde de pigmento de la acuarela, sin derivadas: donde la cara
@@ -722,14 +731,14 @@ vec3 LcTemperature(vec3 color, vec3 direct, vec3 albedo, vec3 sky,
   return color + direct * (vec3(0.16, 0.08, -0.02) * open) +
       albedo * sky * (0.28 * (1.0 - lit) * open);
 }
-// §7 Gradación final suave: los verdes medios un 15 % más saturados y
+// §7 Gradación final suave: los verdes medios un 3 % más saturados y
 // los medios tonos levantados apenas hacia lo cálido. Sobre el color
 // lineal antes de la niebla y del tono del motor.
 vec3 LcGrade(vec3 c) {
   float l = dot(c, vec3(0.299, 0.587, 0.114));
   float mid = smoothstep(0.03, 0.2, l) * (1.0 - smoothstep(0.45, 0.9, l));
   float green = clamp((c.g - max(c.r, c.b)) / max(c.g, 1e-3) * 2.0, 0.0, 1.0);
-  c = mix(vec3(l), c, 1.0 + 0.15 * mid * green);
+  c = mix(vec3(l), c, 1.0 + 0.03 * mid * green);
   c += vec3(0.012, 0.007, 0.0) * mid;
   return max(c, vec3(0.0));
 }
@@ -742,10 +751,15 @@ float LcContact(float h, float reach) {
 
 void Surface(inout Pix pix, inout MaterialInputs material) {
   // Las puntas que dobla la ola se aclaran: se ve la ráfaga correr.
-  // (Más claras que antes, ×0,22: la ola se ve pasar de lejos, §11.7.)
-  vec3 albedo = pix.grass_color * (1.0 + 0.22 * pix.sway);
-  // Bajo las nubes, como el terreno.
+  // La mancha de viento: la hoja tumbada muestra el dorso, más claro y
+  // apenas plateado (`clima.md` §11.8).
+  // Bajo una nube la luz llega de todo el cielo y entra entre las matas: la
+  // hondura se abre (si no, las raíces salían negras).
   float shade = CloudShadow(pix.world_position);
+  vec3 albedo = pix.grass_color * mix(v_ao, 1.0, 0.6 * shade) * (1.0 + 0.45 * shade);
+  float turned = clamp(pix.sway, 0.0, 1.3);
+  albedo = mix(albedo, albedo * 1.35 + vec3(0.03, 0.07, 0.025), 0.62 * turned);
+  // Bajo las nubes, como el terreno.
   material.base_color = vec4(albedo * (1.0 - 0.5 * shade), 1.0);
   // Se ilumina como el prado (el "arriba" del suelo), no brizna a
   // brizna: así se ve como un manto, como en Breath of the Wild.
@@ -821,7 +835,7 @@ vec3 Watercolor(inout Pix pix, vec3 color, vec3 albedo, float lit) {
   float wet = wc.w * (1.0 - lit) * u_cel;
   // De noche no satura (el pasto brillaba lima): solo con luz de día.
   wet *= smoothstep(0.04, 0.18, lum);
-  vec3 washed = mix(vec3(lum), color, 1.4) * (0.6 + albedo);
+  vec3 washed = mix(vec3(lum), color, 1.2) * (0.6 + albedo);
   washed *= lum / max(dot(washed, kLuma), 1e-4);
   color = mix(color, washed, wet * 0.6);
   return max(color, vec3(0.0));

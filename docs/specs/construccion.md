@@ -845,9 +845,7 @@ Texto de v1 sin cambios (sus números siguen mandando). Las referencias a
 | Amuleto de aliento | resina 2, cristal 1, pluma 2 | Estamina máxima +20 % |
 | Amuleto de planeo | resina 2, cristal 1, hoja 6 | Cae 20 % más lento al planear |
 
-- Se equipa al ave con **G** (a pie, a menos de 2 u del ave). Se abre el
-  panel del ave con sus tres lugares; clic en un objeto del inventario
-  lo pone y clic en el lugar lo saca. Solo un amuleto a la vez.
+- Se equipa en **Equipo → «Tus criaturas»** (`ui.md` §13.7.1).
 - **Se ve puesto**:
   - la silla, sobre el lomo (en el punto de montar del ave);
   - las alforjas, a los lados;

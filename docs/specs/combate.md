@@ -726,7 +726,7 @@ girada en vertical». Eran dos fallas del dibujo, no de la física:
   el inventario.
 - **Mayús + clic** con una armadura o complemento puesto y la mano
   vacía: se lo quita (vuelve al inventario).
-- También se cambian en **Esc › Personaje** (`ui.md` §13.7): las 2
+- También se cambian en **Esc › Equipo** (`ui.md` §13.7): las 2
   ranuras con sus efectos; clic o arrastrar desde la mochila para
   ponerse y «Quitar» para sacarse una sola.
 - Se guarda en `combate.json` del jugador (§12) y viaja en la sala para
@@ -3032,6 +3032,12 @@ hacia arriba completamente, la línea sigue saliendo de frente».
   - la criatura delante del árbol se lleva la flecha;
   - se prende al pasar por fuego;
   - las clavadas se guardan y vuelven.
+
+### 18.30.1 Se clava en el tronco (2026-12-30, pedido del dueño)
+
+La flecha se clava en la madera: el tronco es un cono del pie a la copa
+(`TrunkHit.Along`) y la bola de hojas no la frena. Vale para el árbol en pie,
+el tocón y el tronco caído. Prueba: `FlechaTroncoTest`.
 
 ### 18.31 Hechizos que se leen de un vistazo (pedido del dueño, 2026-12-09)
 

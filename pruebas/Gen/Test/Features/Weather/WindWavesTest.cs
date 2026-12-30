@@ -14,31 +14,16 @@ public static partial class WindWavesTestLib
         // de aparición): ahí el viejo `dot(posición, rumbo)` daba ~0.
         var up = Vector3.Create(0.94, 0.34, 0.0).Normalized();
         var cam = up * radius;
-        Comprobar.Test("la ola corre a favor del viento a ~5 u/s", () =>
+        Comprobar.Test("la ola corre a favor del viento a 6 u/s", () =>
         {
             var w = new WindWaves();
             w.Advance(cam, 100.0, wind);
-            // La cresta más cercana delante de la cámara.
-            double crestAt(WindWaves w2)
-            {
-                double best = 0.0;
-                double at = 0.0;
-                for (double s = 0.0; s < 20L; s += 0.05)
-                {
-                    double v = WindWaves.ValueAt(s, 0.0, w2.Phase1, w2.Phase2, w2.Phase3);
-                    if (v > best)
-                    {
-                        best = v;
-                        at = s;
-                    }
-                }
-                return at;
-            }
-            double a = crestAt(w);
-            w.Advance(cam, 100.4, wind);
-            double b = crestAt(w);
-            double speed = (b - a) / 0.4;
-            Comprobar.Expect(speed, Comprobar.CloseTo(WindWaves.W1 / WindWaves.K1, 0.6));
+            var before = new double[60];
+            for (long i = 0; i < 60; i++) before[i] = w.At(w.Axis * (double)i);
+            // Medio segundo después, el mismo dibujo está 3 u más adelante.
+            w.Advance(cam, 100.5, wind);
+            for (long i = 0; i < 60; i++)
+                Comprobar.Expect(w.At(w.Axis * (i + WindWaves.Speed * 0.5)), Comprobar.CloseTo(before[i], 1e-6));
         });
         Comprobar.Test("cambia de un lugar a otro del prado (no todo a la vez)", () =>
         {
@@ -46,7 +31,7 @@ public static partial class WindWavesTestLib
             w.Advance(cam, 50.0, wind);
             var values = D.Build(new DartList<double>(), l1_ =>
             {
-                for (double s = 0.0; s < 30L; s += 1L)
+                for (double s = 0.0; s < 60L; s += 1L)
                 {
                     l1_.Add(w.At(w.Axis * s));
                 }

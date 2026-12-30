@@ -31,7 +31,9 @@ despacio, y te deja **elegir tu primer estilo**.
     la línea de los ojos (0,45 u sobre el suelo) al armero
     (`PracticeClearing.inSight`). Si ninguno está a la vista, el primero
     en tierra y plano.
-  - Si ninguno sirve, se usa el punto de inicio (siempre hay suelo ahí).
+  - Si ninguno es tan plano, el más plano en tierra: en el punto de inicio
+    el jugador nacía dentro del armero (2026-12-30). Solo si todo es agua, el
+    punto de inicio.
 - **Despejado**: la escenografía no pone árboles, arbustos ni piedras
   en el claro ni en la línea de tiro: una cápsula de **6 u** de radio
   del muñeco de brazo a la diana (`SceneryKeepout`, en

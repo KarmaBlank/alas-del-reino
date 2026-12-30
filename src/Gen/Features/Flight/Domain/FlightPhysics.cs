@@ -654,13 +654,21 @@ public partial class FlightPhysics
         s.Charges = D.Clamp((double)s.Charges, 0.0, (double)Abilities.FlapCharges);
     }
 
+    /// <summary>Volar libre (u/s): normal, con Shift y lo más que alcanza con Shift mantenido.</summary>
+    public const double DevSlow = 12, DevFast = 45, DevFastest = 220, DevRushTime = 3;
+    public double _devRush = 0;
+
     public void _devFly(FlightState s, FlightInput input, double dt)
     {
         var up = s.Position.Normalized();
         var move = (input.Walk is { } t8_ ? t8_.Clone() : default(Vector3)) ?? (s.Forward * input.Pitch);
         move.Sub(up * move.Dot(up));
         double rise = (input.Action ? 1.0 : 0.0) - (DevFlyDown ? 1.0 : 0.0);
-        double speed = input.Boost ? 16.0 : 6.0;
+        // Con Shift acelera mientras se mantiene: rápido para cruzar el mundo
+        // y sin perder el control al soltarlo (`herramientas_dev.md` §3).
+        bool goes = move.Length2 > 1e-6 || rise != 0;
+        _devRush = (input.Boost && goes) ? System.Math.Min(1.0, _devRush + dt / DevRushTime) : 0.0;
+        double speed = input.Boost ? DevFast + (DevFastest - DevFast) * _devRush * _devRush : DevSlow;
         s.Position.AddScaled(move, speed * dt);
         s.Position.AddScaled(up, rise * speed * dt);
         // Nunca bajo el suelo.
@@ -1572,13 +1580,14 @@ public partial class FlightPhysics
     }
 
     /// <summary>
-    /// En el aire y caminando contra una pared picada: la trepa. True si
+    /// Con el salto apretado y caminando contra una pared picada: la trepa.
+    /// Con solo caminar no: en una cueva cualquier saltito lo agarraba. True si
     /// este paso va trepando.
     /// </summary>
     public bool _climbDug(FlightState s, FlightInput input, double dt)
     {
         var w = World;
-        if ((!(w is DugWalls)) || (!Tuning.FootMomentum) || CanFly || s.Fling)
+        if ((!input.Action) || (!(w is DugWalls)) || (!Tuning.FootMomentum) || CanFly || s.Fling)
         {
             return false;
         }

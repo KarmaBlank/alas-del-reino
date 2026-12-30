@@ -5,8 +5,8 @@ namespace Worldloom.Features.Building.Presentation;
 
 /// <summary>
 /// `--foto-equipo &lt;carpeta&gt;` (`fauna_por_planeta.md` §5): con el mundo
-/// cargado, da equipo de todo tipo y abre «Equipo de tu criatura» con el
-/// ave y con la compañera de prueba. Anuncia cada vista en `estado.txt`
+/// cargado, da equipo de todo tipo y 18 criaturas, y abre Equipo (`ui.md` §13.7).
+/// Anuncia cada vista en `estado.txt`
 /// para la captura de afuera.
 /// </summary>
 public static partial class GearPhoto
@@ -66,28 +66,23 @@ public static partial class GearPhoto
                         { GearItems.CintaRoja, 1L },
                         { GearItems.YugoBronce, 1L },
                     });
-                    b.DebugOpenGear(null);
+                    // Muchas, para ver la lista y el establo.
+                    foreach (var sp in CreatureFamilyLib.ClassicSpecies.Where((SpeciesDef x) => x.Rideable || x.Wings).Take(18L))
+                    {
+                        cr.Party.Add(new Companion(genome: CreatureGenome.Create(sp, 7L), name: sp.Name));
+                    }
+                    camp.OpenEquipment();
                     break;
                 case 1:
-                    _write(d, "1_equipo_ave");
+                    _write(d, "1_equipo_tuyo");
                     break;
                 case 2:
-                    b.ClosePanel();
-                    var pal = cr.Party.Out ?? ((Companion)(object)cr.Party.Party.FirstOrNull);
-                    if (pal is null)
-                    {
-                        step = 4L;
-                        return;
-                    }
+                    var pal = ((Companion)(object)cr.Party.Party.FirstOrNull);
                     pal.Equip(GearItems.Cascabel);
-                    pal.Equip(GearItems.TesteraCorteza);
-                    b.DebugOpenGear(pal);
-                    break;
-                case 3:
-                    _write(d, "2_equipo_companera");
+                    pal.Equip(GearItems.Alforjas);
+                    b.GearOf = pal;
                     break;
                 default:
-                    b.ClosePanel();
                     _write(d, "fin");
                     t.Cancel();
                     break;

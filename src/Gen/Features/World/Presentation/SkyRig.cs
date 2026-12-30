@@ -31,8 +31,6 @@ public partial class SkyRig
     // Noche verde azulada (`lighting.md`, «Noche como BotW»), no negra: el
     // cielo más claro que el suelo y el paisaje se lee.
     public static readonly SkyPalette _night = new SkyPalette(zenith: NightLook.SkyZenith, horizon: NightLook.SkyHorizon, ground: NightLook.SkyGround);
-    public const double _sunStep = 0.004363323129985824;
-    public static readonly double _sunStepCos = System.Math.Cos(_sunStep);
     public readonly global::Worldloom.Motor.Scene Scene;
     public readonly DayCycle Cycle;
     /// <summary>Dirección hacia el sol ahora, en coordenadas del mundo.</summary>
@@ -77,7 +75,6 @@ public partial class SkyRig
     public double Cover = 0.0;
     public GradientSkySource _sky;
     public DirectionalLight _light;
-    public readonly Vector3 _lightDir = new Vector3(default(Vector3.CtorZero));
 
     public SkyRig(global::Worldloom.Motor.Scene scene, DayCycle cycle = null)
     {
@@ -86,7 +83,7 @@ public partial class SkyRig
         this.Cycle = cycle;
         SunDirection = Cycle.SunDirection(0.0);
         _sky = new GradientSkySource(sunDirection: SunDirection, zenithColor: _day.Zenith, horizonColor: _day.Horizon, groundColor: _day.Ground, sunColor: Vector3.Create(4.5, 3.9, 3.0), sunSharpness: 600.0);
-        _light = new DirectionalLight(direction: -SunDirection, intensity: 3.0, castsShadow: true, shadowMaxDistance: 220.0, shadowCascadeCount: 4L, shadowMapResolution: 2048L, shadowFilter: DirectionalShadowFilter.BilinearPcf, shadowSoftness: 0.16, shadowFadeRange: 30.0);
+        _light = new DirectionalLight(direction: -SunDirection, intensity: 3.0, castsShadow: true, shadowMaxDistance: 220.0, shadowCascadeCount: 4L, shadowMapResolution: 2048L, shadowFilter: DirectionalShadowFilter.BilinearPcf, shadowSoftness: 0.16, shadowFadeRange: 60.0);
         var o1_ = Scene;
         o1_.Skybox = new Skybox(_sky);
         // La luz ambiental se re-hornea cada medio segundo: el sol se mueve
@@ -158,14 +155,18 @@ public partial class SkyRig
                 SunColor = (SunColor * (1L - w)) + (Vector3.Create(0.92, 0.94, 1.0) * w);
             }
             var o3_ = _light;
-            o3_.Direction = _stepped(-SunDirection);
+            // Gira seguido: a saltos, todas las sombras se corrían juntas
+            // (`lighting.md`, «Sombras quietas»).
+            o3_.Direction = -SunDirection;
             // Sol fuerte (referencia del dueño): cimas brillantes y sombras
             // marcadas; el cielo solo rellena.
             // Se apaga del todo antes de pasarle la luz a la luna (si no,
             // la luz saltaba de 0,1 a 0,45 al cambiar de dirección).
             o3_.Intensity = 5.8 * Daylight * _smoothstep(0.02, 0.1, Daylight) * (1L - 0.72 * grey) * (1L - Cover);
             o3_.Color = SunColor;
-            o3_.CastsShadow = Daylight > 0.2;
+            // La sombra entra y sale con la luz, nunca de golpe.
+            o3_.ShadowStrength = _smoothstep(0.03, 0.25, Daylight);
+            o3_.CastsShadow = o3_.ShadowStrength > 0L;
         }
         else
         {
@@ -179,21 +180,6 @@ public partial class SkyRig
             o4_.Color = SunColor;
             o4_.CastsShadow = false;
         }
-    }
-
-    /// <summary>
-    /// La luz gira a pasos de [_sunStep] (`rendimiento.md` §7): con el sol
-    /// quieto entre pasos, la sombra del terreno (`shadowStatic`) se guarda
-    /// entre cuadros en vez de rehacerse en cada uno. Un cuarto de grado no
-    /// se nota.
-    /// </summary>
-    public Vector3 _stepped(Vector3 dir)
-    {
-        if (_lightDir.Dot(dir) < _sunStepCos)
-        {
-            _lightDir.SetFrom(dir);
-        }
-        return _lightDir;
     }
 
     public static double _smoothstep(double e0, double e1, double x)
