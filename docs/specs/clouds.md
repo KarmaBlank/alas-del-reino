@@ -463,3 +463,57 @@ solo ese y quitar el otro.
 - Raster de nubes: 1,31 ms antes, 1,43 ms después (p95 1,85 → 2,0; ruido
   de medida, no cambió el shader del vuelo). Fotos:
   `side-session-notes/…/noche_botw/vuelo_antes|vuelo_despues`.
+
+## 15. Humo, y cada nube con el clima de su lugar
+
+Estado: **Hecho** (pedido del dueño, 2026-12-30: «nubes más como humo… como
+las del Breath of the Wild»; «el cambio debería ser solo si está cambiando el
+clima… se tiene que ver cuando viene una tormenta a lo lejos»).
+
+### 15.1 Humo
+
+Las nubes tenían orillas redondas, como de masa. En `Density`, cerca:
+
+- el aire **tuerce** el espacio de la nube (`Swirl`, remolinos de 34 u, hasta
+  20 u);
+- las orillas se deshacen en **hebras** (cresta de dos ruidos, de 11 y 4 u) y
+  se transparentan; el corazón queda blando y lleno;
+- la receta del color (§8) no cambia. Sin contornos ni tonos planos.
+
+La capa alta lleva lo mismo, con remolinos de 52 u y hebras de 16 u.
+
+### 15.2 El mapa del clima (`WeatherMap`, dominio)
+
+- Antes todo el cielo se pintaba con el clima de donde estaba la cámara: por
+  eso las nubes cambiaban de golpe y una tormenta no se veía venir.
+- Ahora la placa recibe un cuadro de 40 × 40 puntos y 3800 u de medio lado
+  alrededor de la cámara, con cuán cargado está el aire en cada uno ahora y
+  dentro de 2 s, y mezcla los dos. La CPU arma el siguiente de a pocas filas
+  por cuadro. Sale de `WeatherState.IntensityAt`: misma semilla y hora, mismo
+  cielo para todos.
+- Cada muestra de nube saca de ahí su cobertura, base, tope y luz. Si el clima
+  no cambia, las nubes solo viajan con el viento.
+- Lo que se siente (lluvia, viento, luz gris, sombra en el suelo) sigue siendo
+  lo de donde está el jugador. La luz pasa de un clima a otro en ~4 s
+  (`WeatherTracker.Ease`, antes 1,5).
+
+### 15.3 La tormenta a lo lejos
+
+- Donde el aire está muy cargado la capa sube de 170 a **900 u**: una torre.
+  Con 380 u quedaba detrás de cualquier cerro.
+- Sus bultos son cinco veces los de siempre (los chicos, de lejos, eran
+  granos), su contorno se rompe en torres de ~300 u y la panza es oscura.
+- Se ve hasta 3600 u; las demás nubes se siguen apagando a 1200. El alcance
+  crece solo si hay algo cargado en el mapa.
+- Debajo cuelga la **cortina de lluvia**, en franjas que el viento inclina, y
+  adentro destellan relámpagos (función del lugar y del reloj).
+- Fuera de la capa de cada lugar el rayo va a pasos largos: el cascarón abarca
+  la capa más alta y la más baja que haya a la vista.
+
+Para las fotos: `WL_TORMENTA=distancia,rumbo` pone una tormenta ahí.
+
+### 15.4 Costo
+
+Alta, 1280 × 720, RTX 5070, el cuadro entero de la placa: antes 3,3–3,8 ms;
+despejado 3,4–3,9; tormenta a la vista 3,7–4,6; debajo de ella 4,1–4,8. Falta medirlo
+en una GTX 1060.

@@ -31,7 +31,7 @@ public partial class PlanetWeatherRegion : WeatherRegion
         {
             return hit.Value;
         }
-        if (_cache.Length > 256)
+        if (_cache.Length > 2048)
         {
             _cache.Clear();
         }

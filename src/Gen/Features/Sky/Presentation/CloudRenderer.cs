@@ -187,6 +187,22 @@ public partial class CloudRenderer
     /// Calidad (`render_quality.md`): pasos del rayo más largos (1 = los
     /// de siempre). Va en `scales.z`.
     /// </summary>
+    /// <summary>
+    /// Cada nube usa el clima de su lugar (`clouds.md` §15): el mapa, hasta
+    /// dónde llegan la capa y el dibujo, y la luz que ya trae el de aquí.
+    /// </summary>
+    public void SetWeather(global::Worldloom.Features.Weather.Domain.WeatherMap map, CloudField clear, double lowerBy, double lightHere)
+    {
+        if (_pass is null) return;
+        if (_pass.WeatherVersion != map.Version) (_pass.Weather, _pass.WeatherSize, _pass.WeatherVersion) = (map.Cells, global::Worldloom.Features.Weather.Domain.WeatherMap.Size, map.Version);
+        _putInfo3(44L, map.At, global::Worldloom.Features.Weather.Domain.WeatherMap.Half);
+        _putInfo3(45L, map.X, map.Blend);
+        _putInfo3(46L, map.Y, clear.Bottom);
+        _putInfo(47L, Vector4.Create(clear.Top, global::Worldloom.Features.Weather.Domain.CloudWeather.StormTop, lowerBy, lightHere));
+        _putInfo(0L, Vector4.Create(clear.SeaRadius + clear.Bottom - lowerBy * global::Worldloom.Features.Weather.Domain.CloudWeather.Lower(map.Peak), clear.SeaRadius + global::Worldloom.Features.Weather.Domain.CloudWeather.Top(clear.Top, map.Peak), clear.SeaRadius, clear.Coverage));
+        _pass.Info[9 * 4 + 1] = (float)global::Worldloom.Features.Weather.Domain.CloudWeather.Reach(map.Peak);
+    }
+
     public double StepScale
     {
         set

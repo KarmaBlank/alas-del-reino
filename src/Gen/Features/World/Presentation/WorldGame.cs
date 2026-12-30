@@ -3421,6 +3421,7 @@ public partial class WorldGame
             _cloudsShown = show;
             clouds.Visible = show;
         }
+        if (_weather is { } sky) clouds.SetWeather(sky.Around, sky.BaseClouds, global::Worldloom.Features.Weather.Presentation.WeatherRig.LowerBy, sky.CloudLight);
         clouds.Update(camera: _cameraPosition, time: _time, sunDirection: (_sky.Daylight > 0.02) ? _sky.SunDirection : -_sky.SunDirection, sunColor: ((_sky.Daylight > 0.02) ? _sky.SunColor * (0.15 + 0.85 * _sky.Daylight) : _sky.SunColor * (0.7 * _sky.Moonlight)) * ((_weather is { } t132_ ? ((double?)t132_.CloudLight) : default(double?)) ?? 1.0), skyTop: _sky.SkyTop + (_flashTint * (2.5 * ((_weather is { } t133_ ? ((double?)t133_.Flash) : default(double?)) ?? 0L))), skyBottom: _sky.SkyBottom + (_flashTint * (2.0 * ((_weather is { } t134_ ? ((double?)t134_.Flash) : default(double?)) ?? 0L))), wakes: new DartList<(Vector4 A, Vector4 B, double Size)>(), moonDirection: _sky.MoonDirection, moonGlow: _sky.MoonGlow);
         clouds.ShaftScale = (_weather is { } t135_ ? ((double?)t135_.ShaftScale) : default(double?)) ?? 1.0;
         clouds.TitanShade = TitanShade * ((TitanHazeStage >= 2) ? 1.0 : 0.9);

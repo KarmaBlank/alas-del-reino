@@ -108,6 +108,9 @@ public partial class WeatherRig
     /// <summary>La capa de nubes de cielo limpio (la de `clouds.md`).</summary>
     public readonly CloudField BaseClouds;
     public CloudField _lastClouds;
+    /// <summary>El clima alrededor, para que cada nube use el de su lugar (`clouds.md` §15).</summary>
+    public global::Worldloom.Features.Weather.Domain.WeatherMap Around;
+    WeatherOverride _mapped;
 
     public WeatherRig(TerrainSampler sampler, long seed, CloudField baseClouds)
     {
@@ -117,6 +120,7 @@ public partial class WeatherRig
         this.Field = new WeatherField(seed: seed, region: new PlanetWeatherRegion(sampler));
         this.State = new WeatherState(seed: seed);
         Tracker = new WeatherTracker(Field, State);
+        Around = new global::Worldloom.Features.Weather.Domain.WeatherMap((Vector3 p, double t) => State.IntensityAt(Field, p, t));
         Lightning = new LightningSchedule(new LightningField((Vector3 p, double t) => State.IntensityAt(Field, p, t)), BaseClouds.SeaRadius);
     }
 
@@ -204,6 +208,8 @@ public partial class WeatherRig
     {
         double altitude = camera.Length - BaseClouds.SeaRadius;
         var w = Tracker.Update(dt, camera, time, altitude: altitude);
+        Around.Update(camera, time, again: !ReferenceEquals(_mapped, State.Override));
+        _mapped = State.Override;
         double? @fixed = WindBaseOverride;
         Wind = (@fixed is null) ? WindField.Sample(w, camera, time, seed: Seed) : new WindSample(direction: WindField.Direction, @base: @fixed.Value, gust: WindField.GustAt(camera, time, @fixed.Value, seed: Seed));
         WindUniforms.Pack(camera, time, Wind.Base, seed: Seed);

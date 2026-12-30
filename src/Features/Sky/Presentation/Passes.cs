@@ -10,7 +10,11 @@ public sealed class CloudPass : CustomRenderPass
     public static Task<CloudPass> Load() => Task.FromResult(new CloudPass());
     public double ResolutionScale = 0.5;
     /// <summary>44 vec4 para el shader (`CloudInfo`).</summary>
-    public readonly float[] Info = new float[44 * 4];
+    public readonly float[] Info = new float[48 * 4];
+    /// <summary>El clima alrededor (`WeatherMap`): dos números por punto, y cuándo cambió.</summary>
+    public float[] Weather;
+    public int WeatherSize;
+    public long WeatherVersion;
     public override string Name => "clouds_half_res";
     public bool Failed = false;
 }

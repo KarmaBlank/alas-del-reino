@@ -116,6 +116,9 @@ sealed class Toma
     public float Near, Far, TanX, TanY;
     public float[] Camera, Clouds, Shafts, ShaftBlur, ShaftMix, Final;
     public double CloudScale, Contact;
+    public float[] Weather;
+    public int WeatherSize;
+    public long WeatherVersion;
     public bool HasShafts, Fxaa;
     public BloomNumbers Bloom;
 }
@@ -188,6 +191,7 @@ public partial class Efectos : CompositorEffect
         {
             if (!p.Enabled) continue;
             if (p is CloudPass c) (t.Clouds, t.CloudScale) = ((float[])c.Info.Clone(), c.ResolutionScale);
+            if (p is CloudPass w) (t.Weather, t.WeatherSize, t.WeatherVersion) = (w.Weather, w.WeatherSize, w.WeatherVersion);
             if (p is SunShaftPass { Draws: true } h)
                 (t.Shafts, t.ShaftBlur, t.ShaftMix, t.HasShafts) = ((float[])h.Info.Clone(), (float[])h.BlurInfo.Clone(), (float[])h.Composite.Clone(), h.HasShafts);
         }
@@ -212,6 +216,29 @@ public partial class Efectos : CompositorEffect
             RD.TextureSamples.Samples1, size, 1, 1, true, false);
     }
 
+    Rid _weather;
+    long _weatherVersion = -1;
+
+    /// <summary>El clima alrededor, en la placa: se sube solo cuando cambia.</summary>
+    Rid Weather(Toma t)
+    {
+        if (_weather.IsValid && (t.Weather == null || _weatherVersion == t.WeatherVersion)) return _weather;
+        var n = t.Weather == null ? 1 : t.WeatherSize;
+        var half = new System.Half[n * n * 2];
+        if (t.Weather != null) for (var i = 0; i < half.Length; i++) half[i] = (System.Half)t.Weather[i];
+        var data = System.Runtime.InteropServices.MemoryMarshal.AsBytes(System.MemoryExtensions.AsSpan(half)).ToArray();
+        _weatherVersion = t.Weather == null ? -1 : t.WeatherVersion;
+        if (_weather.IsValid && _weatherSize == n) { _rd.TextureUpdate(_weather, 0, data); return _weather; }
+        if (_weather.IsValid) _rd.FreeRid(_weather);
+        _weatherSize = n;
+        return _weather = _rd.TextureCreate(new RDTextureFormat
+        {
+            Width = (uint)n, Height = (uint)n, Format = RD.DataFormat.R16G16Sfloat,
+            UsageBits = RD.TextureUsageBits.SamplingBit | RD.TextureUsageBits.CanUpdateBit,
+        }, new RDTextureView(), [data]);
+    }
+    int _weatherSize;
+
     static Vector2I Part(Vector2I s, double k) => new(System.Math.Max(1, (int)(s.X * k)), System.Math.Max(1, (int)(s.Y * k)));
 
     public override void _RenderCallback(int effectCallbackType, RenderData data)
@@ -232,7 +259,7 @@ public partial class Efectos : CompositorEffect
         {
             var half = Part(size, t.CloudScale);
             var cloud = Image("nubes", half);
-            Pass("clouds_raymarch").Draw(cloud, [depth], camera, t.Clouds);
+            Pass("clouds_raymarch").Draw(cloud, [depth, Weather(t)], camera, t.Clouds);
             if (Stage == "nubes") { Pass("copia").Draw(screen, [cloud]); return; }
             if (Stage == "fondo") { Pass("copia").Draw(screen, [depth]); return; }
             Pass("clouds_composite").Draw(color, [screen, depth, cloud], [half.X, half.Y, 1f / half.X, 1f / half.Y]);

@@ -13,7 +13,7 @@ public partial class WeatherTracker
     /// <summary>Cada cuánto se mide el clima (s).</summary>
     public const double Interval = 0.5;
     /// <summary>Tiempo (s) en que lo que se ve alcanza a la medida nueva.</summary>
-    public const double Ease = 1.5;
+    public const double Ease = 4.0;
     public readonly WeatherField Field;
     public readonly WeatherState State;
     public WeatherSample _target = WeatherSample.Clear;
