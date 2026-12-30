@@ -33,7 +33,10 @@ public static partial class MountClassTestLib
         {
             for (long seed = 1; seed <= 30; seed++)
             {
-                var r = MountClass.Rank(PlanetCodex.Generate(seed * 101).Species);
+                // Las que se montan por su cuerpo no ocupan puesto (§2).
+                var all = PlanetCodex.Generate(seed * 101).Species;
+                var r = MountClass.Rank(all);
+                r.RemoveWhere((long n, MountClass _1) => all[(int)n - 1].MountByBody);
                 Comprobar.Expect(D.Build(new DartList<long>(), l3_ =>
                 {
                     foreach (var c in MountClass.Values)

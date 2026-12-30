@@ -103,7 +103,8 @@ public partial class SpawnTable
     /// </summary>
     public static bool IsShoreMount(SpeciesDef s, Habitat habitat)
     {
-        if (s.Favorite != Food.Fish)
+        // Lo que sale en cada orilla no cambia porque ahora se monten más.
+        if ((s.Favorite != Food.Fish) || s.MountByBody)
         {
             return false;
         }
@@ -174,7 +175,8 @@ public partial class SpawnTable
                 _ => 0.0,
             }));
             // Las grandes y montables son más raras.
-            double rarity = s.Rideable ? 0.35 : 1.0;
+            // (La que se monta por su cuerpo sale tanto como antes.)
+            double rarity = (s.Rideable && (!s.MountByBody)) ? 0.35 : 1.0;
             // En un planeta generado el bioma ya decide dónde vive; la cultura
             // solo pone los nombres (§6).
             double home = PlanetCodex.Active.IsClassic ? CreatureRegions.Weight(s.Family, culture) : 1.0;
@@ -344,7 +346,7 @@ public partial class SpawnTable
     /// </summary>
     public static bool IsStarter(SpeciesDef s)
     {
-        return s.Implemented && (s.Mount == MountKind.Land) && (MountClass.Of(s) == MountClass.Small) && (Reins.Needed(s) == 0) && (!TameDiet.IsRare(s));
+        return s.Implemented && (s.Mount == MountKind.Land) && (!s.MountByBody) && (MountClass.Of(s) == MountClass.Small) && (Reins.Needed(s) == 0) && (!TameDiet.IsRare(s));
     }
 
     /// <summary>

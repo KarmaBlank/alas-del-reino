@@ -64,6 +64,8 @@ la oveja, la cabra, el uro y el ciervo no llegan a tocar el cuerpo).
 
 ## 2. Guardar y atrapar: «absorber»
 
+**Hecho el 2026-12-30**: `criaturas.md` §7.1.1 y §17.3. Falta verlo jugando.
+
 Pedido: «esto de absorberlos… está medio raro».
 
 Hoy: rendida, se mantiene H y se vuelve luz que entra al pecho del
@@ -75,6 +77,8 @@ despedirla: se va caminando, nadando o volando y se funde con la distancia;
 llamarla la trae igual. Sin luz que entra al cuerpo.
 
 ## 3. Qué criaturas se montan
+
+**Hecho el 2026-12-30**: `criaturas.md` §19.4. Quedan unas 44 por mundo.
 
 Pedido: «hay criaturas que por su tamaño deberían de poder ser monturas».
 
@@ -134,8 +138,8 @@ va por el mundo».
 
 - Mundo nuevo: ya es así. Cada mundo guarda su mochila, recetas, equipo y
   criaturas en su carpeta (`mundos.md` §2), y uno nuevo arranca vacío.
-- **Falta el mundo de un amigo**: hoy el invitado entra con lo del mundo que
-  tenía abierto. Debe tener su propio guardado para ese mundo: la primera vez
+- **Hecho el 2026-12-30** (`coop.md` §9.2). El mundo de un amigo: el invitado
+  entraba con lo del mundo que tenía abierto. Ahora tiene su propio guardado para ese mundo: la primera vez
   llega sin nada, y al volver encuentra lo que dejó. Se guarda en la PC del
   invitado, por mundo del anfitrión (hace falta un identificador del mundo en
   el saludo: el código de la sala cambia cada vez).

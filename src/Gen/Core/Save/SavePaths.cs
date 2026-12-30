@@ -17,6 +17,8 @@ public static partial class SavePaths
 {
     /// <summary>La carpeta del mundo dentro de `partidas\` (null: la raíz).</summary>
     public static string _world;
+    /// <summary>De visita en el mundo de un amigo: su identificador (`coop.md` §9.2).</summary>
+    public static string _visit;
 
     public static string _sep
     {
@@ -50,6 +52,10 @@ public static partial class SavePaths
             {
                 return null;
             }
+            if (_visit is not null)
+            {
+                return $"{r}{_sep}visitas{_sep}{_visit}";
+            }
             var w = _world;
             return (w is null) ? r : $"{r}{_sep}partidas{_sep}{w}";
         }
@@ -64,7 +70,21 @@ public static partial class SavePaths
     /// <summary>Elige la carpeta del mundo (antes de cargar nada).</summary>
     public static void UseWorld(string folder)
     {
+        _visit = null;
         _world = ((folder is null) || DartString.IsEmpty(folder)) ? (string)(null) : (string)(folder);
+    }
+
+    /// <summary>
+    /// Lo mío en el mundo [worldId] de un amigo (`coop.md` §9.2). Llega por la
+    /// red: si no tiene la forma exacta no se usa en una ruta.
+    /// </summary>
+    public static void UseVisit(string worldId)
+    {
+        if (!global::Worldloom.Features.Worlds.Domain.WorldIdentity.IsValid(worldId))
+        {
+            throw new System.ArgumentException("Identificador de mundo no válido");
+        }
+        _visit = worldId;
     }
 
     /// <summary>`world` + [name] (null sin APPDATA).</summary>

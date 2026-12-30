@@ -157,7 +157,7 @@ public static partial class MountCameraTestLib
                 }
                 Comprobar.Expect(sizeOf("Elefante blanco"), Comprobar.GreaterThan(sizeOf("Onagro")));
             });
-            Comprobar.Test("en las serpientes de agua la cámara va cerca del jinete", () =>
+            Comprobar.Test("en las serpientes la cámara va cerca del jinete", () =>
             {
                 // Con la silla en el cuello (§7.3.6) la cola queda lejos y abajo:
                 // la cámara no se aleja a 7 u (antes ~5 × 1,3) y sigue afuera.

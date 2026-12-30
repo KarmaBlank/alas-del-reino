@@ -100,12 +100,12 @@ public partial class CompanionSnapshot
     public readonly long Seed;
     /// <summary>0 guardada, 1 siguiendo, 2 montada, 3 llamada.</summary>
     public readonly long Mode;
-    /// <summary>Posición relativa al jugador (u, ±8).</summary>
-    public readonly double Dx;
-    /// <summary>Posición relativa al jugador (u, ±8).</summary>
-    public readonly double Dy;
-    /// <summary>Posición relativa al jugador (u, ±8).</summary>
-    public readonly double Dz;
+    /// <summary>
+    /// Posición relativa al jugador (u): a ±8 con pasos de 0,06; más lejos (viene o
+    /// se quedó atrás), pasos dobles, hasta ±60. El byte del modo dice cuántas
+    /// veces se dobló.
+    /// </summary>
+    public readonly double Dx, Dy, Dz;
     public readonly double Heading;
 
     public CompanionSnapshot(long species, long seed, long mode, double dx, double dy, double dz, double heading, double growth = 1.0, bool hatched = false)
@@ -124,7 +124,9 @@ public partial class CompanionSnapshot
     public static CompanionSnapshot Decode(byte[] bytes)
     {
         var b = DartByteData.SublistView(bytes);
-        return new CompanionSnapshot(species: b.GetUint16(0L, DartEndian.Little), seed: b.GetUint32(2L, DartEndian.Little), mode: b.GetUint8(6L), dx: b.GetInt8(7L) * PosStep, dy: b.GetInt8(8L) * PosStep, dz: b.GetInt8(9L) * PosStep, heading: ((double)b.GetUint8(10L) / 256) * 2L * System.Math.PI - System.Math.PI, growth: ((double)((b.GetUint8(11L) & 0x1f) switch
+        long mode = b.GetUint8(6L);
+        double step = PosStep * (1L << (int)((mode >> 4) & 3));
+        return new CompanionSnapshot(species: b.GetUint16(0L, DartEndian.Little), seed: b.GetUint32(2L, DartEndian.Little), mode: mode & 15, dx: b.GetInt8(7L) * step, dy: b.GetInt8(8L) * step, dz: b.GetInt8(9L) * step, heading: ((double)b.GetUint8(10L) / 256) * 2L * System.Math.PI - System.Math.PI, growth: ((double)((b.GetUint8(11L) & 0x1f) switch
         {
             0 => 1.0,
             var g => (double)g / 20,
@@ -136,18 +138,25 @@ public partial class CompanionSnapshot
         var b = new DartByteData(ByteLength);
         b.SetUint16(0L, Species, DartEndian.Little);
         b.SetUint32(2L, Seed & 0xffffffffL, DartEndian.Little);
-        b.SetUint8(6L, Mode);
-        b.SetInt8(7L, _q(Dx));
-        b.SetInt8(8L, _q(Dy));
-        b.SetInt8(9L, _q(Dz));
+        double reach = System.Math.Max(System.Math.Abs(Dx), System.Math.Max(System.Math.Abs(Dy), System.Math.Abs(Dz)));
+        long doubled = 0;
+        while (doubled < 3 && reach > 127L * PosStep * (1L << (int)doubled))
+        {
+            doubled++;
+        }
+        double step = PosStep * (1L << (int)doubled);
+        b.SetUint8(6L, Mode | (doubled << 4));
+        b.SetInt8(7L, _q(Dx, step));
+        b.SetInt8(8L, _q(Dy, step));
+        b.SetInt8(9L, _q(Dz, step));
         b.SetUint8(10L, D.Round((((Heading + System.Math.PI) / (2L * System.Math.PI)) * 256L)) & 255);
         // Byte 11: 0 = adulta salvaje (lo que mandaban las versiones viejas).
         b.SetUint8(11L, (Hatched ? 0x80L : 0L) | ((Growth < 1L) ? D.Round((Growth * 20L)) & 0x1f : 0L));
         return b.Buffer.AsUint8List();
     }
 
-    public static long _q(double v)
+    public static long _q(double v, double step)
     {
-        return D.Clamp(D.Round((v / PosStep)), -128L, 127L);
+        return D.Clamp(D.Round((v / step)), -128L, 127L);
     }
 }

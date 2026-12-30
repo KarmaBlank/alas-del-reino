@@ -249,8 +249,8 @@ public static partial class BondRules
 {
     /// <summary>Domada por comida: el vínculo que tenía (al menos esto).</summary>
     public const double Start = 60.0;
-    /// <summary>Absorbida tras pelear: 2 corazones (§17.3).</summary>
-    public const double Absorbed = 40.0;
+    /// <summary>Rendida tras pelear: 2 corazones (§17.3).</summary>
+    public const double Yielded = 40.0;
     /// <summary>Salida de un huevo: te conoce desde que nació.</summary>
     public const double Hatched = 80.0;
     public const double FavoriteFood = 4.0;

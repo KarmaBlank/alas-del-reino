@@ -37,7 +37,7 @@ public partial class CreatureMenuPage : StatelessWidget
         double k = UiScale.Of(context);
         if (Sheets.IsEmpty)
         {
-            return new Padding(padding: new EdgeInsets(default(EdgeInsets.CtorSymmetric), vertical: UiSpace.Xl * k), child: new Text(("Todavía no tienes criaturas. Dale su comida favorita a una " + "salvaje hasta 3 corazones: si se monta, súbete y aguanta; si no, mantén H. O vence a una hostil y " + "mantén H para absorberla."), style: UiText.Body(k, color: UiColors.InkMuted)));
+            return new Padding(padding: new EdgeInsets(default(EdgeInsets.CtorSymmetric), vertical: UiSpace.Xl * k), child: new Text(("Todavía no tienes criaturas. Dale su comida favorita a una " + "salvaje hasta 3 corazones: si se monta, súbete y aguanta; si no, mantén H. O vence a una hostil y, " + "cuando se rinda, acércate y mantén H para apoyarle la mano."), style: UiText.Body(k, color: UiColors.InkMuted)));
         }
         long i = D.Clamp(Selected, 0L, Sheets.Length - 1);
         return new Column(crossAxisAlignment: CrossAxisAlignment.Start, mainAxisSize: MainAxisSize.Min, children: DartList<Widget>.Of(new Widget[]

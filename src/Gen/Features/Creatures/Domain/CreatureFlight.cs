@@ -132,11 +132,12 @@ public static partial class CompanionFlight
 
     /// <summary>
     /// Vuelan así las que tienen alas que sirven y no se montan (las
-    /// grandes que se montan, después).
+    /// grandes que se montan, después). La que se monta por su cuerpo ya
+    /// volaba a tu lado y lo sigue haciendo.
     /// </summary>
     public static bool Flies(SpeciesDef s)
     {
-        return CreatureFlight.CanFly(s) && (!s.Rideable);
+        return CreatureFlight.CanFly(s) && ((!s.Rideable) || s.MountByBody);
     }
 
     /// <summary>

@@ -1,6 +1,7 @@
 // Traducido de features/coop/presentation/coop_controller.dart.
 #nullable disable
 namespace Worldloom.Features.Coop.Presentation;
+using Worlds = global::Worldloom.Features.Worlds.Presentation.Worlds;
 
 
 /// <summary>
@@ -19,8 +20,15 @@ public partial class CoopController
     /// <summary>`--crear-sala` y `--unirse CÓDIGO`: entra sin pasar por el inicio.</summary>
     public static bool AutoCreate = false;
     public static string AutoJoin;
-    public static readonly string _lentNotice = ("Este mundo es de tu amigo: lo que cambies ya no " + "se guarda. El tuyo está intacto; vuelve a entrar para seguirlo.");
-    public static readonly object _keep = new object();
+    /// <summary>La sala que aceptó a este invitado mientras se monta su visita.</summary>
+    public static CoopSession _arriving;
+    /// <summary>Un aviso para la página que se monta después (la sala se cerró durante la carga).</summary>
+    public static string _carried;
+    /// <summary>Guarda ya todo lo del jugador; lo pone la página.</summary>
+    public System.Action SaveAll;
+    public static readonly string _lentNotice = ("Lo que cambies en este mundo ya no se guarda; tu mochila y tus " + "criaturas de aquí sí, para cuando vuelvas. El tuyo está intacto.");
+    /// <summary>En [_set]: dejar lo que había (null borra).</summary>
+    public const string _keep = "\0";
     public readonly WorldGame Game;
     public readonly ValueNotifier<(string Busy, string Code, bool IsHost, string Notice, long? Ping, DartList<(string Name, long? Ping)> Players)> View = new ValueNotifier<(string Busy, string Code, bool IsHost, string Notice, long? Ping, DartList<(string Name, long? Ping)> Players)>((Busy: (string)(null), Code: (string)(null), IsHost: false, Notice: (string)(null), Ping: (long?)(null), Players: new DartList<(string Name, long? Ping)>()));
     /// <summary>Los demás en el radar (`coop.md` §6.1); vacío fuera de una sala.</summary>
@@ -40,6 +48,15 @@ public partial class CoopController
     {
         this.Game = game;
         _name = _loadName();
+        if (Worlds.Visiting is { } visit)
+        {
+            Gate.EnterAsGuest(visit.Seed);
+        }
+        if (_carried is not null)
+        {
+            _set(notice: _carried);
+            _carried = null;
+        }
         Game.OnFrame = _frame;
         Game.OnBirdChanged = (long seed) => { if (_session is { } t2_) t2_.SetBird(seed); };
         Game.NameTags = _tags;
@@ -102,10 +119,20 @@ public partial class CoopController
         {
             return;
         }
+        if (Worlds.Visiting is not null)
+        {
+            _set(notice: "Este mundo es de tu amigo. Vuelve al tuyo para crear una sala.");
+            return;
+        }
+        if (Worlds.Identity is null)
+        {
+            _set(notice: "No se pudo guardar el identificador de este mundo: tus amigos no podrían encontrar lo suyo al volver. Revisa el espacio en el disco y abre el mundo otra vez.");
+            return;
+        }
         _set(busy: "Creando la sala…", notice: null);
         try
         {
-            var s = await CoopSession.Host(_transport(), name: _name, birdSeed: Game.BirdSeed, planetSeed: Game.Config.Seed, worldTime: () => Game.PlayTime);
+            var s = await CoopSession.Host(_transport(), name: _name, birdSeed: Game.BirdSeed, planetSeed: Game.Config.Seed, worldTime: () => Game.PlayTime, worldId: Worlds.Identity);
             _attach(s);
         }
         catch (CoopException e)
@@ -131,51 +158,76 @@ public partial class CoopController
             return;
         }
         _set(busy: $"Entrando a la sala {clean}…", notice: null);
-        long? seedBefore = (Game.Config is { } t5_ ? ((long?)t5_.Seed) : default(long?));
-        void undo()
-        {
-            if ((_session is null) && ((Game.Config is { } t6_ ? ((long?)t6_.Seed) : default(long?)) == seedBefore))
-            {
-                Gate.Cancel();
-            }
-        }
         try
         {
             var s = await CoopSession.Join(_transport(), clean, name: _name, birdSeed: Game.BirdSeed);
-            // Lo propio se guarda ahora y desde aquí no se escribe más.
-            Gate.EnterAsGuest(s.PlanetSeed);
-            // El planeta de la sala (la semilla del anfitrión).
-            if ((Game.Config.Seed != s.PlanetSeed) || (PlanetCodex.Active.Mode != s.CodexMode))
+            // Lo propio se guarda y se desmonta; la página nueva, con lo mío de
+            // ese mundo, termina de entrar en [Arrive] (`coop.md` §9.2).
+            _arriving = s;
+            if (!await Worlds.Visit(new WorldVisit(s.WorldId, s.PlanetSeed, s.CodexMode)))
             {
-                _set(busy: "Cargando el planeta de la sala…");
-                Game.NextCodexMode = s.CodexMode;
-                await Game.LoadPlanet(Game.Config.CopyWith(seed: s.PlanetSeed));
+                _arriving = null;
+                await s.Leave();
+                _set(busy: null, notice: "No se pudo entrar a la sala. Prueba de nuevo.");
             }
-            // Cada uno aparece al lado del anterior y con su propia ave.
-            Game.SpawnSlot = s.LocalId;
-            Game.Respawn();
-            Game.SetBird(WorldGame.PreferredBird ?? (s.PlanetSeed * 31 + 1 + 7 * s.LocalId));
-            var sync = new WorldClockSync();
-            double? time = s.WelcomeTime;
-            if (time is not null)
-            {
-                Game.SetWorldTime(time.Value);
-                sync.Receive(time.Value);
-            }
-            Game.ClockSync = sync;
-            s.OnClock = sync.Receive;
-            _attach(s);
         }
         catch (CoopException e)
         {
-            undo();
             _set(busy: null, notice: e.Message);
         }
         catch (System.Exception e)
         {
-            undo();
             _set(busy: null, notice: $"No se pudo entrar a la sala: {D.S(e)}");
         }
+    }
+
+    /// <summary>
+    /// Con el mundo del amigo ya cargado, entra a su sala. Si se cerró durante
+    /// la carga, vuelve al mundo propio con el motivo (false).
+    /// </summary>
+    public async Task<bool> Arrive()
+    {
+        var s = _arriving;
+        _arriving = null;
+        if ((s is null) || s.Closed)
+        {
+            _carried = "La sala se cerró mientras cargaba su mundo.";
+            await GoHome(toMenu: true);
+            return false;
+        }
+        // Cada uno aparece al lado del anterior y con su propia ave.
+        Game.SpawnSlot = s.LocalId;
+        Game.Respawn();
+        Game.SetBird(WorldGame.PreferredBird ?? (s.PlanetSeed * 31 + 1 + 7 * s.LocalId));
+        var sync = new WorldClockSync();
+        double? time = s.WelcomeTime;
+        if (time is not null)
+        {
+            Game.SetWorldTime(time.Value);
+            sync.Receive(time.Value);
+        }
+        Game.ClockSync = sync;
+        s.OnClock = sync.Receive;
+        _attach(s);
+        return true;
+    }
+
+    /// <summary>
+    /// De visita, al mundo propio: el cambio de mundo guarda lo mío de aquí.
+    /// </summary>
+    public static async Task GoHome(bool toMenu = false)
+    {
+        if (Worlds.Visiting is not null)
+        {
+            await Worlds.Open(Worlds.Current.Id, again: true, toMenu: toMenu);
+        }
+    }
+
+    /// <summary>«Salir de la sala»: el invitado vuelve a su mundo (`coop.md` §7).</summary>
+    public async Task LeaveRoom()
+    {
+        await Leave();
+        await GoHome();
     }
 
     public void _attach(CoopSession s)
@@ -189,7 +241,8 @@ public partial class CoopController
         o7_.OnClosed = (string reason) =>
         {
             _detach();
-            _set(notice: Gate.IsGuestWorld((Game.Config is { } t9_ ? ((long?)t9_.Seed) : default(long?))) ? $"{reason}. {_lentNotice}" : $"{reason}. Sigues jugando solo en el mismo mundo.");
+            if (SaveAll is { } save) save();
+            _set(notice: (Worlds.Visiting is not null) ? $"{reason}. {_lentNotice}" : $"{reason}. Sigues jugando solo en el mismo mundo.");
         };
         _set(busy: null);
         _publish();
@@ -204,7 +257,7 @@ public partial class CoopController
         }
         _detach();
         await s.Leave();
-        _set(notice: Gate.IsGuestWorld((Game.Config is { } t10_ ? ((long?)t10_.Seed) : default(long?))) ? (string)(_lentNotice) : (string)(null));
+        _set(notice: null);
     }
 
     public void _detach()
@@ -334,12 +387,10 @@ public partial class CoopController
         }));
     }
 
-    public void _set(object busy = null, object notice = null)
+    public void _set(string busy = _keep, string notice = _keep)
     {
-        busy ??= _keep;
-        notice ??= _keep;
         (string Busy, string Code, bool IsHost, string Notice, long? Ping, DartList<(string Name, long? Ping)> Players) v = (((string Busy, string Code, bool IsHost, string Notice, long? Ping, DartList<(string Name, long? Ping)> Players))(object)View.Value);
-        View.Value = (Busy: D.Identical(busy, _keep) ? v.Busy : (string)busy, Code: v.Code, IsHost: v.IsHost, Notice: D.Identical(notice, _keep) ? v.Notice : (string)notice, Ping: v.Ping, Players: v.Players);
+        View.Value = (Busy: (busy == _keep) ? v.Busy : busy, Code: v.Code, IsHost: v.IsHost, Notice: (notice == _keep) ? v.Notice : notice, Ping: v.Ping, Players: v.Players);
     }
 
     /// <summary>Al cerrar el juego: avisar y cerrar la sala.</summary>

@@ -1454,7 +1454,7 @@ al arrancar.
 ## 6. Doma por vínculo
 
 > **2026-12-07**: el cierre cambió a 3 corazones (60) y se suman los dos
-> caminos del dueño (comida y absorber tras la pelea). Ver §17.
+> caminos del dueño (comida y rendirse tras la pelea). Ver §17.
 
 Sigue §5 del paraguas al pie de la letra; aquí van los números.
 
@@ -1565,18 +1565,17 @@ lento). En la fase 6 su advertencia abre la zona de pelea.
   lleno, la nueva va al **establo** (hasta la fase 9, el establo es una
   lista en el inventario de criaturas).
 - **V**: llama o guarda a la equipada (§7.4); montado, cambia a la
-  siguiente montura del grupo. Al salir, **fundido de luz de 0,4 s** a 2 u del jugador (o
-  debajo de él, si la sacas montado). (Antes decía R; R quedó en el
+  siguiente montura del grupo. Cómo sale y cómo se va: §7.1.1. (Antes decía R; R quedó en el
   inventario y la tecla real es V desde la fase 5.)
 - **La equipada**, siempre a la vista: abajo a la derecha, sobre el
-  radar, un rótulo con su color, su nombre y «V llamar», «V guardar» o
+  radar, un rótulo con su color, su nombre y «V llamar», «V despedir» o
   «V cambiar» (montado). Sin criaturas no hay rótulo.
 - **Una sola fuera a la vez, contando el ave** (2026-12-07,
   `combate.md` §7.1): sacar una compañera manda al ave a descansar y
   llamar al ave guarda a la compañera. Se empieza sin ninguna.
 - El toque de **V** ahora guarda e invoca, también al ave: §7.1.1.
 
-#### 7.1.1 Guardar e invocar, con magia (2026-12-09)
+#### 7.1.1 Despedir y llamar, con su cuerpo (2026-12-30; la tecla, 2026-12-09)
 
 > **La guardada no vuelve a salir sola** (dueño, obra-v3, 2026-12-18:
 > «a veces la guardás y vuelve a salir sola»). La causa: la que estaba
@@ -1596,7 +1595,7 @@ cualquiera; solo puedo tener una afuera. Invocarla y desinvocarla.
 
 - **La tecla es la V de siempre** (un toque). No choca con F3 (la vista),
   la rueda del ratón (la barra) ni la X (llamar).
-  - **Con una afuera**, la guarda, sea la compañera o el ave. Sirve a
+  - **Con una afuera**, la despide, sea la compañera o el ave. Sirve a
     cualquier distancia: es la tuya y la ves en el rótulo.
   - **Sin ninguna afuera**, invoca la última que estuvo afuera
     (`CompanionParty.last`, o el ave si fue la última: `birdLast`).
@@ -1605,15 +1604,31 @@ cualquiera; solo puedo tener una afuera. Invocarla y desinvocarla.
     bájate».
   - Si no la guardas, todo sigue igual: te sigue (§7.2.1), la X la llama
     y Equipo elige (§7.4).
-- **Magia al guardar y al domar o absorber** (§6.3, §17.3): chispas
-  claras del color de su brillo (del ave, su plumaje) salen de todo su
-  cuerpo, de a poco, y vuelan a tu pecho achicándose. El cuerpo se va
-  con su fundido de siempre; el ave guardada se va al momento.
-  - **Al invocar, al revés**: salen de tu pecho y arman su cuerpo,
-    mientras ella aparece con el fundido de luz.
-  - Son 36–110 partículas brillantes del sistema de la fase 3
-    (`ParticleSystem.magic`, con tope de 300 vivas). Cuestan < 0,05 ms.
-- **Dónde sale** (`SummonSpot`, Dart puro; el mundo se pregunta por
+- **Guardarla es despedirla** (dueño, 2026-12-30: «esto de absorberlos… está
+  medio raro»; `Parting`, C# puro). Nada de luz que entra al cuerpo: se da
+  vuelta y se va **caminando, nadando o volando** (las de alas), lejos de ti, y
+  se funde con la distancia.
+  - Empieza a fundirse a 5 u + 2 × su tamaño de donde estaba y deja de verse 9 u
+    después. Encerrada, se funde igual entre los 7 y los 9 s.
+  - No entra al agua si es de tierra ni sale si es de agua, y rodea barrancos y
+    paredes; por donde va, sigue.
+  - Mientras se va ya no cuenta: ni pelea, ni se monta, ni se acaricia.
+  - Lo mismo cuando se va por otra: al cambiar de montura, al equipar otra desde
+    el menú, en la pelea o al quedar donde no puede seguirte (§7.3.9).
+- **Llamarla la trae igual** (`SummonPath`): entra a **14 u** de ti (o 10, o 7),
+  a un costado y detrás de lo que ves, desde donde tenga camino libre, y viene
+  corriendo, nadando o volando hasta su lugar.
+  - En la pelea entra a 7 u: no hay tiempo para más.
+  - Si todavía se estaba yendo, da la vuelta.
+  - Sin ningún camino libre (una cueva angosta), aparece en su lugar con fundido.
+  - Al cargar la partida, la que estaba afuera aparece a tu lado con fundido.
+- **El ave** hace lo mismo volando: se aleja 6 s (~150 u) y vuelve desde 70 u, por
+  detrás. Cayendo entra lanzada a 22 u y te atrapa en ~1 s.
+- **En la sala** los demás ven lo mismo: cada PC hace la despedida desde donde
+  estaba el dueño, y la posición de la que viene viaja hasta ±60 u (antes ±8). El
+  estado del jugador dice si su ave descansa; antes los demás la veían quieta
+  donde la guardó.
+- **Su lugar** (`SummonSpot`, Dart puro; el mundo se pregunta por
   `SummonProbe`):
   - **Delante**, en la dirección de la cámara, con el borde de su cuerpo
     a **0,9 u (~3 m)** de ti, mirando hacia adelante.
@@ -1626,9 +1641,8 @@ cualquiera; solo puedo tener una afuera. Invocarla y desinvocarla.
     un pedestal): las terrestres y las voladoras.
   - **En el agua**: solo las acuáticas (y las anfibias) y el ave, que
     queda flotando posada sobre el agua (`mount.md` §18.1).
-  - **En el aire** (cayendo o planeando): solo voladoras. El ave sale
-    debajo de ti y te atrapa al momento. Las compañeras, en el aire,
-    todavía no salen.
+  - **En el aire** (cayendo o planeando): solo el ave, que viene a
+    atraparte. Las compañeras, en el aire, todavía no salen.
   - Si no se puede: «Aquí no puede salir X».
 - **Se decide por lo que hay bajo el punto de aparición**, no por el
   planeta:
@@ -1664,6 +1678,8 @@ cualquiera; solo puedo tener una afuera. Invocarla y desinvocarla.
   - Si saltas o vuelas fuera del lomo, el titán ya no lleva a la
     compañera. Se queda donde estaba, y la X o la V la traen.
 - Tests:
+  - `DespedidaTest.cs`: se aleja y se funde, encerrada también, no pisa el
+    agua, de dónde entra la que llamas, el ave, y lo que viaja en la sala.
   - `SummonSpotTest.cs`: charco chico no, estanque sí, estanque
     poco hondo no, lomo sí, agua en el lomo sí, borde del lomo, hueco
     estrecho no, prueba alrededor, reglas por medio, el ave en agua y
@@ -2301,8 +2317,8 @@ Si fuera acuática y terrestre, sale del agua y me sigue».
   §7.3.6): agua, tierra o cualquiera.
 - Si estás sobre un medio que no es el suyo (sobre agua o sobre tierra,
   a pie, nadando o volando) y a más de **40 u** de ella
-  (`CompanionReach.restAfter`), se guarda sola, con la misma magia que
-  V, y avisa una vez: «X volvió a descansar».
+  (`CompanionReach.restAfter`), se va sola, con la misma despedida que
+  V.
 - Más cerca te espera en la orilla. Las de medio mixto te siguen
   siempre. Viniendo a recogerte (silbido) no se guarda.
 - Antes, pasando 150 u la compañera aparecía en el suelo junto a ti,
@@ -3008,17 +3024,22 @@ de §6 (calma, sustos, recuerdo) sigue.
   (≥ 60, 3 corazones).
 - Acercarse agachado y el canto siguen sumando (§6.1), más lento.
 
-### 17.3 Camino 2: por pelea (absorber)
+### 17.3 Camino 2: por pelea (se rinde)
 
 - Para las hostiles (las que te atacan, `combate.md` §2). Si la
   derrotas queda **cansada y rendida 30 s** (no muere; la calma de
   `combate.md` §8.5).
-- Rendida, a < 3 u, aparece **«Mantén H: absorber»**: 1,5 s con la mano
-  extendida; la criatura se deshace en luz y **entra en tu mano**. Es
-  tuya sin importar su confianza.
+- Rendida, te acercas y **le apoyas la mano** (a < 3 u, **«Mantén H»**,
+  1,5 s). Acepta, se levanta y **se queda a tu lado con su mismo cuerpo**; la que
+  tenías afuera se despide (§7.1.1). Es tuya sin importar su confianza.
+  (2026-12-30; antes se deshacía en luz y entraba en tu mano.)
+- Lo mismo con la que domas por comida y no se monta (§17.2).
+- Si no puede quedarse (grupo lleno, vas montado o la tuya está peleando), se va
+  caminando y te espera en el grupo o en el establo.
+- En la sala los demás ven levantarse a la misma, sin que desaparezca y salga otra.
 - Empieza con **2 corazones de vínculo (40)**: la peleaste, te respeta
   pero te conoce menos que la que alimentaste.
-- Si pasan los 30 s sin absorberla, se levanta y vuelve a ser salvaje
+- Si pasan los 30 s sin tu mano, se levanta y vuelve a ser salvaje
   (con la confianza que tenía).
 
 ### 17.4 Vínculo de la compañera
@@ -3118,13 +3139,13 @@ hace**, **para qué te sirve** y **cuándo se usa**:
   una partida vieja sin `bond` empieza en 3 corazones (60).
 - La confianza de las salvajes sigue siendo de cada jugador (§6.1). El
   tiempo de seguirte y la ventana de rendida no se guardan (duran
-  segundos); en la sala, quien absorbe primero se la queda, como en §5
+  segundos); en la sala, quien le da la mano primero se la queda, como en §5
   del paraguas.
 
 ### 17.11 Pruebas
 
 `TamingTest.cs`: tres favoritas domables; seguir 45 s y dejar de
-seguir lejos; rendida se absorbe sin confianza y empieza en 2
+seguir lejos; rendida acepta sin confianza y empieza en 2
 corazones; vínculo por comida, pelea y tiempo; mejoras con tope por
 corazones y puntos; equipo por casilla (silla solo en montables);
 `CompanionSheet` con habilidades y textos; ida y vuelta por JSON y
@@ -3510,6 +3531,29 @@ largo nuevo (altura de pie, paso, IK).
   (antes, media vuelta). Las serpientes siguen pudiendo enroscarse.
 
 ### 19.4 Cuáles se montan
+
+**Manda el cuerpo** (aprobado el 2026-12-30, `despues_de_migrar.md` §3;
+`creatures/domain/MountRule.cs`). Se monta toda especie que mida **1,1 o más**
+(el medio entre su tamaño menor y mayor) y tenga **dónde sentarse**: el lomo de
+una de cuatro o dos patas o de una manta, o el cuello de una serpiente. Los
+peces no, y las aves del jugador van aparte (`mount.md`).
+
+- **Por dónde**: la nadadora, por el agua; la de patas y aletas, por tierra y
+  agua; las demás, por tierra. La alada, además, planea (§17.13).
+- Vale para los planetas generados y para el Códice clásico. El papel de la
+  especie (montura, compañera, fauna) ya no lo decide.
+- **Los mundos que ya existían no cambian**: mismo cuerpo, nombre, color,
+  tamaño y aire; sale en los mismos sitios y con la misma frecuencia
+  (`SpeciesDef.MountByBody` las aparta del reparto). La de patas y aletas deja
+  de esquivar el agua, y así aparece también donde solo hay mar.
+- Quedan **unas 44 por mundo** (32 de antes y 12 nuevas de media, medido en 60
+  semillas). Las nuevas son casi todas de agua, de tundra o serpientes.
+- **Clase y riendas** (`progreso_doma.md` §2): la nueva toma la clase de las de
+  su tamaño y no ocupa puesto, así ninguna que ya tenías pasa a pedir más.
+- Como toda montura, la salvaje se gana subiéndose (`doma_ganada.md`). La que
+  ya era tuya se monta desde ahora.
+
+Cómo se dice, igual en todas partes (todo sale de `SpeciesDef.Rideable`):
 
 - **Códice:** cada ficha vista dice «⇧ Se monta: tierra» (aire, agua o
   anfibia) o «✕ No se monta», con forma y texto, no solo color (R5).

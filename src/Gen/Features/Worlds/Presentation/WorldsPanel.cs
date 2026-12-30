@@ -57,7 +57,7 @@ public partial class WorldsPanelState : State<WorldsPanel>
 
     public async Task _open(string id)
     {
-        if (id == Worlds.Current.Id)
+        if ((id == Worlds.Current.Id) && (Worlds.Visiting is null))
         {
             ((WorldsPanel)(object)Widget).OnPlay();
             return;

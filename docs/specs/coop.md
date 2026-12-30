@@ -25,6 +25,7 @@ semilla, nunca la malla**.
 | Dato | Quién lo manda | Cuándo |
 |---|---|---|
 | Semilla del planeta (`PlanetConfig.seed`) | anfitrión | al entrar |
+| Identificador del mundo (§9.2) | anfitrión | al entrar |
 | Hora del mundo | anfitrión | al entrar y cada 10 s (corrige la deriva) |
 | Semilla del ave de cada jugador | cada uno | al entrar y al cambiar de ave |
 | Nombre y color del jugador | cada uno | al entrar |
@@ -81,7 +82,7 @@ jugador. El anfitrión, con 3 invitados, sube unos 30 KB/s. Cabe en
 cualquier conexión.
 
 **Saludo**: `hola` (versión del protocolo, nombre, semilla del ave) →
-`bienvenido` (semilla del planeta, hora, jugadores presentes) o
+`bienvenido` (semilla del planeta, identificador del mundo, hora, jugadores presentes) o
 `rechazo` (sala llena o versión distinta: «Tu juego es de otra versión»).
 
 ## 5. Autoridad: cada uno manda en lo suyo
@@ -159,9 +160,12 @@ En el juego:
   información del viajero también sale solo con Esc (pedido del dueño).
   Fuera de una sala, ese panel ofrece **Jugar con amigos**, que vuelve a
   abrir el inicio;
-- si el anfitrión se va, los demás ven «El anfitrión cerró la sala» y
-  siguen jugando solos en el mismo mundo. La migración de anfitrión
-  queda para después.
+- **Salir de la sala** guarda lo del invitado y lo devuelve a su propio
+  mundo, con la carga a todo el ancho (`mundos.md` §8);
+- si el anfitrión se va o la sala se cae, los demás ven «El anfitrión cerró
+  la sala» y siguen jugando solos en ese mundo, sin que nadie los mueva de
+  donde estaban. En Esc tienen **Volver a mi mundo**. La migración de
+  anfitrión queda para después.
 
 ## 8. Ejecutable para jugar
 
@@ -186,14 +190,48 @@ Guarda solo el anfitrión, y el invitado **nunca escribe el mundo de su
 amigo sobre el suyo** (`WorldOwner.cs`), aunque tengan la misma semilla
 (el primer mundo de todos es la 42) y aunque ya haya salido de la sala:
 
-- Al entrar, cada parte guarda lo propio que estaba pendiente y deja de
-  escribir: recursos, obra, huerta, terreno, agua, estaciones, fauna y
-  puntos de reaparición.
-- Al salir se sigue jugando en ese mundo, con un aviso de que ya no se
-  guarda. Vuelve a escribir solo al cargar un mundo propio.
-- Si la entrada falla a mitad, el mundo de antes vuelve a ser suyo.
+- Al entrar se desmonta el mundo propio y cada parte guarda lo suyo, como al
+  cambiar de mundo. En el del amigo no se escriben recursos, obra, huerta,
+  terreno, agua, estaciones, fauna ni puntos de reaparición.
+- Si la sala se cae se sigue jugando en ese mundo, con un aviso de que ya no
+  se guarda. Vuelve a escribir solo al cargar un mundo propio.
 - La mochila, las criaturas y el mapa explorado son del jugador: se
-  guardan siempre.
+  guardan siempre, en lo suyo de **ese** mundo (§9.2).
+
+## 9.2 Lo del invitado va por mundo
+
+Aprobado por el dueño el 2026-12-30 («tu inventario va por el mundo»,
+`despues_de_migrar.md` §6).
+
+- **Identificador del mundo** (`worlds/domain/WorldIdentity.cs`): 32 letras
+  hexadecimales al azar. No sale del nombre, la fecha, la ruta ni la PC. Está
+  en `identidad.json`, dentro de la carpeta del mundo; el que no lo tiene lo
+  recibe al abrirse. Si no se puede leer o guardar, no se abre sala: con uno
+  distinto cada vez, los invitados no encontrarían lo suyo.
+- El anfitrión lo manda en `bienvenido` (`mundo`). El código de la sala
+  cambia cada vez; esto no.
+- **El invitado** guarda en su PC, en `visitas\<identificador>\`, con la misma
+  forma que un mundo: mochila, recetas, equipo, vida, criaturas, Códice, mapa,
+  guía y progreso. La primera vez llega sin nada; al volver encuentra lo que
+  dejó, aunque cambie el código o el nombre del mundo.
+- **Entrar** es un cambio de mundo (`Worlds.Visit`, `mundos.md` §8): primero
+  saluda y, si lo aceptan, se guarda y desmonta lo propio y se monta el juego
+  con la carpeta de la visita. Los dos guardados nunca están abiertos a la vez,
+  así que no se pueden mezclar. Si la sala se cierra durante la carga, vuelve a
+  su mundo, al menú, con el motivo.
+- **Si la sala se cae**, lo del invitado se guarda en ese momento y se sigue
+  guardando en la visita mientras juegue ahí.
+- Estando de visita no se puede abrir una sala: el mundo no es suyo.
+- **El identificador llega por la red**: antes de usarlo en una ruta tiene que
+  ser exactamente 32 caracteres de `0-9a-f`. Cualquier otra cosa cuenta como si
+  no hubiera llegado.
+- **Anfitrión de una versión anterior** (no manda identificador): no se entra y
+  se pide actualizar. Guardar por semilla mezclaría mundos de amigos distintos
+  (el primero de todos es la 42), y entrar sin guardar perdería lo juntado. El
+  mundo propio no se llega a tocar.
+- Un invitado de versión anterior sí entra: guarda a su manera, en su PC.
+- Lo que alguien juntó de invitado antes de esto queda en su propio mundo,
+  donde ya estaba.
 
 ## 9.1 Rendimiento
 

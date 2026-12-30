@@ -32,6 +32,10 @@ Las que se montan (32 en cada uno de los 30 mundos medidos, de media) se
 ordenan por tamaño medio (empate: por número): **9 chicas, 11 medianas, 8
 grandes y 4 gigantes**.
 
+Las que se montan solo por su cuerpo (`criaturas.md` §19.4, unas 12 más por
+mundo) no ocupan puesto: toman la clase de las de su tamaño. Así las demás
+siguen pidiendo lo mismo.
+
 Por puesto y no por medida fija: con cortes fijos (1,3 / 1,6 / 1,9) había
 mundos con 7 gigantes y mundos con una. Así todos tienen la misma escalera.
 Los cortes reales, en 6 mundos: chica hasta 1,32–1,43; mediana hasta
@@ -119,7 +123,7 @@ Junto al inicio, 2–4. Una gigante a 1500 u, 11–13. El tope es 20.
 
 ## 6. Vencer es la otra puerta
 
-La que vences se absorbe sin riendas ni plato, como siempre: ya te la
+La que vences acepta tu mano sin riendas ni plato, como siempre: ya te la
 ganaste. La frena su nivel (§5).
 
 La gigante recién tuya empieza en **nivel 1**, como todas: ser grande la

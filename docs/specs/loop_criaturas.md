@@ -311,7 +311,7 @@ salvaje de la misma especie más adelante (no se pierde nada).
   **corazoncito** (5 corazones; la favorita da uno). Con **3 corazones**
   la domas con «Mantén H».
 - **Por pelea** (hostiles): la derrotas, queda **cansada y rendida
-  30 s** (no muere) y la **absorbes** con «Mantén H».
+  30 s** (no muere), le apoyas la mano con «Mantén H» y se levanta a tu lado.
 
 Cada compañera tiene **nivel** (1–30), **vínculo** (5 corazones),
 **3 casillas de equipo** (silla, protección y amuleto, como las 3 del

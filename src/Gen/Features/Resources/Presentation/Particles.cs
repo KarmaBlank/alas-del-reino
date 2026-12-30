@@ -265,42 +265,6 @@ public partial class ParticleSystem
         }
     }
 
-    /// <summary>
-    /// Magia al guardar, domar o invocar una criatura (`criaturas.md`
-    /// §7.1.1): chispas que salen de todo su cuerpo ([body], [radius]) y
-    /// vuelan al pecho del jugador ([hand]), achicándose al llegar. Con
-    /// [absorb] en false, al revés: salen de la mano y forman el cuerpo.
-    /// [color]: 0xRRGGBB (se aclara hacia el blanco).
-    /// </summary>
-    public void Magic(Vector3 body, double radius, Vector3 hand, bool absorb = true, long color = 10479359)
-    {
-        long count = D.Round(D.Clamp((double)(36L + 30L * radius), 36L, 110L));
-        double r = (double)((D.Shr(color, 16)) & 0xff) / 255;
-        double g = (double)((D.Shr(color, 8)) & 0xff) / 255;
-        double b = (double)(color & 0xff) / 255;
-        for (long k = 0; k < count; k++)
-        {
-            double life = 0.55 + _rng.NextDouble() * 0.35;
-            var cloud = body + (_randUnit() * (radius * System.Math.Sqrt(_rng.NextDouble())));
-            Vector3 from = absorb ? cloud : hand + (_randUnit() * 0.04);
-            Vector3 to = absorb ? hand + (_randUnit() * 0.04) : cloud;
-            var p = _take(true);
-            p.Alive = true;
-            // Salen escalonadas: la nube se deshace (o se arma) de a poco.
-            p.Age = (-_rng.NextDouble()) * 0.25;
-            p.Life = life;
-            p.Size = 0.008 + _rng.NextDouble() * 0.01;
-            p.Gravity = 0.0;
-            p.Drag = 0.0;
-            p.Grow = absorb ? -0.7 : 0.6;
-            p.Spin = (_rng.NextDouble() - 0.5) * 6L;
-            p.Pos.SetFrom(from);
-            p.Vel.SetFrom(D.Also((to - from), o6_ => { o6_.Scale(1L / life); }));
-            double white = 0.35 + _rng.NextDouble() * 0.5;
-            p.Color.SetValues(r + (1L - r) * white, g + (1L - g) * white, b + (1L - b) * white, 0.9);
-        }
-    }
-
     public void Smoke(Vector3 at, Vector3 up)
     {
         var p = _take(true);

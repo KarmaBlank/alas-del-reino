@@ -29,6 +29,8 @@ public partial class RideState
     public bool Mounted = false;
     /// <summary>Salvaje, domada o descansando (`mount.md` §16).</summary>
     public BirdStatus Status = BirdStatus.Tame;
+    /// <summary>Segundos desde que volvió de descansar (para su fundido).</summary>
+    public double Entered = 1e9;
     /// <summary>El nido del ave salvaje (null: sin nido).</summary>
     public Vector3 Nest;
     /// <summary>Subiendo al lomo: de 0 a 1 en [Ride.mountTime] (−1: no).</summary>
@@ -70,6 +72,7 @@ public partial class RideState
         MountFrom.SetFrom(o.MountFrom);
         MountSide = o.MountSide;
         Status = o.Status;
+        Entered = o.Entered;
         Nest = o.Nest;
     }
 
@@ -165,8 +168,16 @@ public partial class Ride
     public const long TameBerries = 3;
     /// <summary>A esta distancia (sobre el suelo) aparece «E Dar bayas».</summary>
     public const double TameReach = 3.0;
-    /// <summary>Lo que tarda en irse a descansar antes de desaparecer.</summary>
-    public const double RestFade = 3.0;
+    /// <summary>
+    /// Lo que vuela al irse a descansar antes de dejar de verse (s, a ~150 u), y de
+    /// eso, lo que dura el fundido.
+    /// </summary>
+    public const double RestFade = 6.0, FadeTail = 1.5;
+    /// <summary>
+    /// Al volver de descansar entra detrás de la vista: a estas u de ti y a esta
+    /// altura; cayendo, de más cerca, para llegar a atraparte.
+    /// </summary>
+    public const double EnterDistance = 70.0, EnterHeight = 18.0, EnterFalling = 22.0;
     /// <summary>El nido queda entre estas distancias del inicio.</summary>
     public const double NestMin = 300.0;
     /// <summary>El nido queda entre estas distancias del inicio.</summary>
@@ -506,7 +517,7 @@ public partial class Ride
     /// X (o E sin poder montar): el ave viene rapidito a donde estás
     /// (`mount.md` §7, §15). Montado o subiendo, nada.
     /// </summary>
-    public void Call(RideState r)
+    public void Call(RideState r, Vector3 look = null)
     {
         var b = r.Bird;
         if (r.Status == BirdStatus.Wild)
@@ -515,7 +526,12 @@ public partial class Ride
         }
         if (r.Status == BirdStatus.Resting)
         {
-            // Vuelve de descansar (`mount.md` §16): entra desde lejos.
+            // Vuelve de descansar (`mount.md` §16): si todavía se veía, da la
+            // vuelta; si no, entra desde donde no la ves.
+            if (Hidden(r) && (!r.Mounted) && (!r.Mounting))
+            {
+                _enter(r, look ?? r.Rider.Forward);
+            }
             r.Status = BirdStatus.Tame;
             b.Mode = BirdMode.Waiting;
         }
@@ -552,12 +568,41 @@ public partial class Ride
         b.Timer = 0.0;
     }
 
+    /// <summary>La pone volando hacia ti, detrás de donde miras ([look]).</summary>
+    public void _enter(RideState r, Vector3 look)
+    {
+        var b = r.Bird;
+        var me = r.Rider.Position;
+        var up = me.Normalized();
+        var back = up * look.Dot(up) - look;
+        if (back.Length2 < 1e-6)
+        {
+            back = up.Cross(Vector3.Create(0.0, 1.0, 0.0));
+        }
+        back.Normalize();
+        bool falling = r.Rider.IsFalling;
+        var at = me + (back * (falling ? EnterFalling : EnterDistance));
+        var dir = at.Normalized();
+        double high = falling ? me.Length + 1L : System.Math.Max(Walker.World.SurfaceRadius(dir), me.Length) + EnterHeight;
+        b.Body.Position = dir * System.Math.Max(high, Walker.World.SurfaceRadius(dir) + 2L);
+        b.Body.Forward = -back;
+        // Cayendo entra lanzada: te alcanza en ~1 s.
+        b.Velocity.SetFrom(back * (falling ? -26.0 : -14.0));
+        if (falling)
+        {
+            b.Velocity.AddScaled(r.Rider.Velocity, 1.0);
+        }
+        b.Body.Mode = MotionMode.Airborne;
+        r.Entered = 0.0;
+    }
+
     /// <summary>El ave sin jinete: espera, viene, da vueltas o se posa.</summary>
     public void _flyAlone(RideState r, double dt)
     {
         var b = r.Bird;
         var rider = r.Rider;
         b.Timer += dt;
+        r.Entered += dt;
         double distance = rider.Position.DistanceTo(b.Body.Position);
         switch (b.Mode)
         {
@@ -779,13 +824,12 @@ public partial class Ride
         }
         b.Mode = BirdMode.Escort;
         b.Timer = 0.0;
-        b.Anchor.SetFrom(b.Body.Position + (away.Normalized() * 120.0) + (up * 60.0));
+        b.Anchor.SetFrom(b.Body.Position + (away.Normalized() * 220.0) + (up * 90.0));
     }
 
     /// <summary>
-    /// V: la guardas (`criaturas.md` §7.1.1). Se va al momento: el
-    /// efecto de absorción lo pone el juego. Montada, subiendo o salvaje,
-    /// nada (false).
+    /// La quita ya, sin despedida: solo fotos y pruebas (V es [Rest]). Montada,
+    /// subiendo o salvaje, nada (false).
     /// </summary>
     public bool Store(RideState r)
     {
@@ -802,8 +846,8 @@ public partial class Ride
     }
 
     /// <summary>
-    /// V: la invocas en [point] (el suelo o la superficie del agua bajo su
-    /// centro, de `SummonSpot`), mirando a [forward]. Sobre el agua queda
+    /// La pone ya en [point] (el suelo o la superficie del agua bajo su
+    /// centro), mirando a [forward]: solo fotos, pruebas y el tráiler (V es [Call]). Sobre el agua queda
     /// flotando posada (§18.1). En el aire ([air]) sale debajo de ti y te
     /// atrapa ([point] no se usa). Salvaje, montada o subiendo, nada (false).
     /// </summary>
@@ -845,10 +889,10 @@ public partial class Ride
         return (r.Status == BirdStatus.Resting) && r.Bird.Timer >= RestFade;
     }
 
-    /// <summary>Cuánto se ve (1 → 0 mientras se va a descansar).</summary>
+    /// <summary>Cuánto se ve: baja al final de irse a descansar y sube al volver.</summary>
     public static double Fade(RideState r)
     {
-        return (r.Status == BirdStatus.Resting) ? D.Clamp((double)(1L - (r.Bird.Timer / RestFade)), 0.0, 1.0) : 1.0;
+        return D.Clamp((r.Status == BirdStatus.Resting) ? (RestFade - r.Bird.Timer) / FadeTail : r.Entered / FadeTail, 0.0, 1.0);
     }
 
     public void _rest(RideState r, double dt)

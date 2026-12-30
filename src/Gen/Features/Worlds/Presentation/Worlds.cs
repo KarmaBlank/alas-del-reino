@@ -42,10 +42,20 @@ public static partial class Worlds
         get => _list;
     }
 
+    /// <summary>El mundo propio (de visita, al que se vuelve).</summary>
     public static WorldEntry Current
     {
         get => _current;
     }
+
+    /// <summary>El mundo de un amigo en el que se está (`coop.md` §9.2), o null.</summary>
+    public static WorldVisit Visiting { get; private set; }
+
+    /// <summary>
+    /// El identificador del mundo propio abierto, para el saludo del coop; null
+    /// de visita o si no se pudo guardar.
+    /// </summary>
+    public static string Identity { get; private set; }
 
     /// <summary>
     /// Elige el mundo de [args] (o el último) y apunta los guardados a su
@@ -58,9 +68,16 @@ public static partial class Worlds
         long i = args.IndexOf("--mundo");
         WorldEntry asked = (i >= 0 && i + 1 < args.Length) ? (WorldEntry)(_list.ById(args[i + 1])) : (WorldEntry)(null);
         _current = asked ?? _list.Last;
-        SavePaths.UseWorld(_current.Folder);
+        _useOwn(_current);
         _list.Played(_current.Id);
         _store.Save(_list);
+    }
+
+    public static void _useOwn(WorldEntry w)
+    {
+        Visiting = null;
+        SavePaths.UseWorld(w.Folder);
+        Identity = WorldIdentityStore.Ensure(SavePaths.World);
     }
 
     /// <summary>Crea un mundo nuevo (sin jugarlo todavía).</summary>
@@ -107,7 +124,44 @@ public static partial class Worlds
     public static async Task<bool> Open(string id, bool again = false, bool toMenu = false)
     {
         var next = _list.ById(id);
-        if (((id == _current.Id) && (!again)) || (next is null) || _switching)
+        if (((id == _current.Id) && (!again) && (Visiting is null)) || (next is null))
+        {
+            return false;
+        }
+        return await _swap(() =>
+        {
+            ToMenu = toMenu;
+            _current = next;
+            _useOwn(next);
+            _list.Played(next.Id);
+            _store.Save(_list);
+            return $"Despertando {next.Name}…";
+        });
+    }
+
+    /// <summary>
+    /// Entra de visita al mundo de un amigo (`coop.md` §9.2): lo propio se
+    /// guarda y se desmonta, y se monta el juego con lo mío de ese mundo.
+    /// </summary>
+    public static Task<bool> Visit(WorldVisit visit)
+    {
+        return _swap(() =>
+        {
+            ToMenu = false;
+            SavePaths.UseVisit(visit.Id);
+            Visiting = visit;
+            Identity = null;
+            return "Entrando al mundo de tu amigo…";
+        });
+    }
+
+    /// <summary>
+    /// Los pasos de un cambio (`mundos.md` §8.2); [enter] apunta los guardados
+    /// a la carpeta nueva y dice la etapa.
+    /// </summary>
+    public static async Task<bool> _swap(System.Func<string> enter)
+    {
+        if (_switching)
         {
             return false;
         }
@@ -115,17 +169,13 @@ public static partial class Worlds
         try
         {
             await _close();
-            ToMenu = toMenu;
             foreach (var reset in Resets)
             {
                 await reset();
             }
-            _current = next;
-            SavePaths.UseWorld(next.Folder);
-            _list.Played(next.Id);
-            _store.Save(_list);
+            var stage = enter();
             _switches++;
-            NativeLoading.Stage($"Despertando {next.Name}…");
+            NativeLoading.Stage(stage);
             await _frames(1L);
             Page.Value = _switches;
             return true;
@@ -139,12 +189,13 @@ public static partial class Worlds
     /// <summary>Tapa con la carga, desmonta (cada sistema guarda al soltarse) y espera a que terminen de escribir.</summary>
     public static async Task _close()
     {
-        NativeLoading.Again($"Guardando {_current.Name}…");
+        var name = (Visiting is null) ? _current.Name : "lo tuyo de este mundo";
+        NativeLoading.Again($"Guardando {name}…");
         await _frames(2L);
         // que la carga tape antes de soltar nada
         Page.Value = null;
         await _frames(2L);
-        NativeLoading.Stage($"Cerrando {_current.Name}…");
+        NativeLoading.Stage((Visiting is null) ? $"Cerrando {name}…" : "Cerrando este mundo…");
         await SaveFence.Drain();
     }
 

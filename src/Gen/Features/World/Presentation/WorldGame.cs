@@ -2144,7 +2144,7 @@ public partial class WorldGame
         get => _simReady && (_sim.Status == global::Worldloom.Features.Mount.Domain.BirdStatus.Tame) && (!BirdBusy);
     }
 
-    /// <summary>V: guarda el ave al momento (el efecto lo pone quien llama).</summary>
+    /// <summary>Solo fotos y pruebas: quita el ave ya. Con V se despide (`RestBird`).</summary>
     public bool StoreBird()
     {
         if ((!_simReady) || (!_ride.Store(_sim)))
@@ -2157,8 +2157,9 @@ public partial class WorldGame
     }
 
     /// <summary>
-    /// V: invoca el ave en [point] (suelo o agua) mirando a [forward]; en
-    /// el aire ([air]) sale debajo de ti y te atrapa.
+    /// Solo fotos, pruebas y el tráiler: pone el ave en [point] (suelo o agua)
+    /// mirando a [forward]; en el aire ([air]), debajo de ti y te atrapa. Con V viene
+    /// volando (`CallBird`).
     /// </summary>
     public bool SummonBird(Vector3 point, Vector3 forward, bool air = false)
     {
@@ -2171,7 +2172,7 @@ public partial class WorldGame
         return true;
     }
 
-    /// <summary>Salió una compañera: el ave se va a descansar.</summary>
+    /// <summary>La despides o salió una compañera: se va volando a descansar.</summary>
     public void RestBird()
     {
         if ((!_simReady) || (_sim.Status != global::Worldloom.Features.Mount.Domain.BirdStatus.Tame))
@@ -3061,7 +3062,7 @@ public partial class WorldGame
                 _simPrev.SetFrom(_sim);
                 if (_callLatch)
                 {
-                    _ride.Call(_sim);
+                    _ride.Call(_sim, CameraHeading);
                     _callLatch = false;
                     // Contesta con un grito (`audio.md` §10.9.1).
                     var at = _sim.Bird.Body.Position;
@@ -3135,6 +3136,7 @@ public partial class WorldGame
             var o88_ = _bird;
             o88_.Camera = _cameraPosition;
             o88_.Altitude = bp.Length - _world.SurfaceRadius(bd);
+            o88_.Shown = Ride.Fade(_view);
             o88_.Update(_view.Bird, step);
             // Con `--foto-arco`/`--foto-armas` el ave no sale en las fotos
             // (`combate.md` §18.24): tapaba la 3.ª persona.

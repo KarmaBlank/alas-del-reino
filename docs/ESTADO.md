@@ -17,10 +17,13 @@ El dueño aprobó todo lo que quedaba pendiente. Va hecho:
 | Fuera las carreras, las teclas de prueba y los textos viejos; F1 abre lo que estás haciendo | `textos_viejos.md`, `guia.md` §4 |
 | La sombra ya no desaparece según hacia dónde miras | `lighting.md` |
 | Primera persona con cuerpo: pecho, piernas y pies al mirar abajo, y brazos que salen de los hombros | `primera_persona_v2.md` |
+| El invitado tiene su mochila, equipo y criaturas por cada mundo de un amigo. Falta verlo entre dos copias | `coop.md` §9.2 |
+| Se monta toda criatura de 1,1 o más con dónde sentarse: unas 44 por mundo. Falta verlas montadas | `criaturas.md` §19.4 |
+| Domar es apoyar la mano y la criatura se queda a tu lado; V la despide y la llama, y va y viene con su cuerpo. Falta verlo | `criaturas.md` §7.1.1 y §17.3 |
 
 Sigue: animales, nubes como
-humo y tormenta a lo lejos, captura sin «absorber», monturas por tamaño,
-inventario del invitado por mundo (`despues_de_migrar.md`) y una prueba chica de
+humo y tormenta a lo lejos
+(`despues_de_migrar.md`) y una prueba chica de
 vóxeles en la placa.
 
 ## La v0.19.0 (2026-12-30)
@@ -152,6 +155,5 @@ móvil; segunda fase de la doma ganada.
 
 ## Pedidos para después de migrar
 
-Movimiento de criaturas, «absorber», qué se monta, nubes como humo, clima que
-se ve venir e inventario por mundo: borrador en `docs/specs/despues_de_migrar.md`. No se programan hasta
-que el dueño los apruebe.
+Movimiento de criaturas, nubes como humo y clima que se ve venir: en
+`docs/specs/despues_de_migrar.md`.

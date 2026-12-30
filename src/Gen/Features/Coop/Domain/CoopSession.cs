@@ -33,6 +33,11 @@ public partial class CoopSession
     /// `fauna_por_planeta.md` §6): con la semilla, el mismo Códice en todos.
     /// </summary>
     public global::Worldloom.Features.Creatures.Domain.CodexMode CodexMode = global::Worldloom.Features.Creatures.Domain.CodexMode.Planet;
+    /// <summary>
+    /// El identificador del mundo del anfitrión (`coop.md` §9.2): el invitado
+    /// guarda lo suyo por este. Siempre con la forma válida.
+    /// </summary>
+    public string WorldId;
     /// <summary>Los demás jugadores, por id.</summary>
     public readonly DartMap<long, RemotePlayer> Players = new DartMap<long, RemotePlayer>();
     /// <summary>Cambió la lista de jugadores o un nombre, ave o ping (para el HUD).</summary>
@@ -75,13 +80,20 @@ public partial class CoopSession
         this._transport = transport;
     }
 
-    /// <summary>Abre una sala con el planeta [planetSeed].</summary>
-    public static async Task<CoopSession> Host(CoopTransport transport, string name, long birdSeed, long planetSeed, System.Func<double> worldTime)
+    /// <summary>Si la sala ya se cerró (para quien todavía está cargando).</summary>
+    public bool Closed
+    {
+        get => _closed;
+    }
+
+    /// <summary>Abre una sala con el planeta [planetSeed] del mundo [worldId].</summary>
+    public static async Task<CoopSession> Host(CoopTransport transport, string name, long birdSeed, long planetSeed, System.Func<double> worldTime, string worldId)
     {
         CoopSession session = default;
         var code = await transport.Host((CoopLink link) => { session._accept(link); });
         var o1_ = new CoopSession(default(CoopSession.CtorPrivate), isHost: true, code: code, localName: name, birdSeed: birdSeed, transport: transport);
         o1_.PlanetSeed = planetSeed;
+        o1_.WorldId = worldId;
         o1_.WorldTime = worldTime;
         session = o1_;
         return session;
@@ -150,6 +162,13 @@ public partial class CoopSession
         {
             await session.Leave();
             throw;
+        }
+        if (session.WorldId is null)
+        {
+            // Sin saber qué mundo es, lo del invitado se perdería o se
+            // mezclaría con el de otro amigo (`coop.md` §9.2).
+            await session.Leave();
+            throw new CoopException(CoopSessionLib.NoWorldId);
         }
         return session;
     }
@@ -363,6 +382,7 @@ public partial class CoopSession
             { "t", "bienvenido" },
             { "id", id },
             { "semilla", PlanetSeed },
+            { "mundo", WorldId },
             { "codice", PlanetCodex.Active.IsClassic ? "clasico" : "planeta" },
             { "tiempo", (WorldTime is { } t12_ ? t12_() : default(double?)) ?? 0.0 },
             { "jugadores", D.Build(new DartList<DartMap<string, object>>(), l13_ =>
@@ -416,6 +436,7 @@ public partial class CoopSession
     {
         LocalId = _int(m["id"]);
         PlanetSeed = _int(m["semilla"]);
+        WorldId = global::Worldloom.Features.Worlds.Domain.WorldIdentity.IsValid(m["mundo"] as string) ? (string)m["mundo"] : null;
         // Un anfitrión de antes no lo manda: su Códice era el fijo.
         CodexMode = (D.Eq(m["codice"], "planeta")) ? global::Worldloom.Features.Creatures.Domain.CodexMode.Planet : global::Worldloom.Features.Creatures.Domain.CodexMode.Classic;
         var list = m["jugadores"];
@@ -574,4 +595,6 @@ public static partial class CoopSessionLib
     public const long WireVersion = 3;
     /// <summary>Jugadores por sala, contando al anfitrión (`coop.md` §11).</summary>
     public const long MaxPlayers = 4;
+    /// <summary>El anfitrión es de antes de que cada invitado guardara por mundo.</summary>
+    public const string NoWorldId = "El juego del anfitrión es de una versión anterior y no dice qué mundo es: lo que juntes ahí se perdería. Actualicen los dos a la última versión.";
 }

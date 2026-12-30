@@ -177,7 +177,8 @@ public partial class MountCamera
     {
         double rule = System.Math.Max(System.Math.Max(FootSize, (RearReach(b) + Margin) / Behind), FrameFor(b));
         var s = b.Genome.Species;
-        bool swimmer = s.Aquatic && (s.LegCount == 0);
-        return swimmer ? System.Math.Min(rule, SwimmerCap) : rule;
+        // Sin patas la silla va en el cuello o el lomo y la cola queda lejos,
+        // en el agua o en el suelo: la cámara no se aleja por ella.
+        return (s.LegCount == 0) ? System.Math.Min(rule, SwimmerCap) : rule;
     }
 }

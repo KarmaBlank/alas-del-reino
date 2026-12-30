@@ -151,6 +151,10 @@ public partial class CoopRoomPanel : StatelessWidget
                 {
                     l3_.Add(new SizedBox(width: 260L * k, child: new Text(v.Notice, style: UiText.Detail(k, color: UiColors.Ember))));
                 }
+                if (Worlds.Visiting is not null)
+                {
+                    l3_.Add(new TextButton(onPressed: () => { D.Unawaited(CoopController.GoHome()); }, child: new Text("Volver a mi mundo")));
+                }
             }) : D.Build(new DartList<Widget>(), l4_ =>
             {
                 l4_.Add(new Row(mainAxisSize: MainAxisSize.Min, children: DartList<Widget>.Of(new Widget[]
@@ -171,7 +175,7 @@ public partial class CoopRoomPanel : StatelessWidget
                     l4_.Add(new Text(($"{p.Name}" + $"{((v.IsHost && (p.Ping is not null)) ? $" · {D.S(p.Ping)} ms" : "")}"), style: UiText.Body(k)));
                 }
                 l4_.Add(new SizedBox(height: UiSpace.Xs * k));
-                l4_.Add(new TextButton(onPressed: () => Coop.Leave(), child: new Text("Salir de la sala")));
+                l4_.Add(new TextButton(onPressed: () => Coop.LeaveRoom(), child: new Text("Salir de la sala")));
             }))));
         });
     }

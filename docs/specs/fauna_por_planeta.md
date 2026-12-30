@@ -328,7 +328,8 @@ cuidado de animación.
   cultura.
 - El nombre de la especie sale de la semilla («Velkari», «Tomboa»).
 - Debajo va un descriptor por bioma, rasgo y rol: «de pradera, pelaje
-  denso · se monta» (o «· te acompaña», «· fauna»; 2026-12-15).
+  denso · se monta» (o «· te acompaña», «· fauna»; 2026-12-15). Dice «se
+  monta» toda la que se monta, sea cual sea su rol (`criaturas.md` §19.4).
 - Nunca se usa el nombre de un animal real para una especie inventada.
 
 **El Códice por planeta.**
@@ -538,7 +539,8 @@ criaturas en negro; la foto de lado va a la altura del lomo):
 
 **Generador** (`PlanetSpecies.make(semilla, ranura, nicho)`, Dart puro):
 - El nicho es bioma × reino (tierra, agua, aire) × rol (montura,
-  compañera, fauna).
+  compañera, fauna). El rol da el tamaño y la forma; **quién se monta lo decide
+  el cuerpo** que sale (`criaturas.md` §19.4).
 - El **gusto del planeta** (`PlanetFaunaStyle`, solo de la semilla) es lo
   que comparten todas sus especies:
   - 2–3 tonos base armónicos (análogos, a veces uno opuesto suave);
@@ -618,7 +620,8 @@ vacía.
 - En modo clásico, por familia y cultura, como siempre.
 - En un planeta generado, primero por rol y después por bioma
   (2026-12-15, dueño): «Se monta · Pradera», «Se monta · Bahía y mar»…
-  «No se monta · Pradera»… «Fauna · Bahía y mar».
+  «No se monta · Pradera»… «Fauna · Bahía y mar». En «Se monta» van todas
+  las que se montan, también las que lo son por su cuerpo.
 
 **Relleno del agua**: las acuáticas y las de patas que nadan suben el
 emisivo del cuerpo (0,03 → ~0,10, frío) con fundido de ~0,5 s.

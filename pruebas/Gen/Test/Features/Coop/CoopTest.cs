@@ -144,7 +144,7 @@ public static partial class CoopTestLib
             }
             Task<CoopSession> openHost(MemoryHub hub)
             {
-                return CoopSession.Host(hub.Transport(), name: "Anfitrión", birdSeed: 10L, planetSeed: 42L, worldTime: () => 500.0);
+                return CoopSession.Host(hub.Transport(), name: "Anfitrión", birdSeed: 10L, planetSeed: 42L, worldTime: () => 500.0, worldId: new string('a', 32));
             }
             Comprobar.Test("el invitado recibe planeta, hora y jugadores", async () =>
             {

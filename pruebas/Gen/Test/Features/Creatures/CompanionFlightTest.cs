@@ -18,7 +18,8 @@ public static partial class CompanionFlightTestLib
             Comprobar.Expect(CompanionFlight.Flies(pup), Comprobar.IsTrue);
             foreach (var s in CreatureFamilyLib.CodexSpecies)
             {
-                if (s.Rideable)
+                // (La que se monta por su cuerpo ya volaba a tu lado: sigue.)
+                if (s.Rideable && (!s.MountByBody))
                 {
                     Comprobar.Expect(CompanionFlight.Flies(s), Comprobar.IsFalse, reason: s.Name);
                 }
