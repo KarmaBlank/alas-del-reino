@@ -518,3 +518,36 @@ Alta, 1280 × 720, RTX 5070, el cuadro entero de la placa: antes 3,3–3,8 ms;
 despejado 3,4–3,9; tormenta a la vista 3,7–4,6; debajo de ella 4,1–4,8. Son números de
 la Sonda, que dice menos de lo real (`rendimiento.md` §10.23). Falta medirlo
 en una GTX 1060.
+
+## 16. Prueba: cúmulos pintados
+
+Estado: **Borrador** (el dueño, 2026-12-30: «las nubes no se parecen a las de
+Ghibli… pegan al canto de que sean muy realistas en lugar de más
+estilizadas»; «sí, haz la prueba»). Apagada: se prende con
+`WL_NUBES=pintadas`. Las de §15 siguen siendo las del juego hasta que él elija.
+
+Medido contra *El castillo vagabundo* (fotogramas 30, 35, 49 y 50), brillo HSV
+de la nube de día:
+
+| | Película | §15 |
+|---|---|---|
+| Luz | 93–97 | 82 |
+| Medio | 89–95 | 75 |
+| Sombra | 74–87 | 64 |
+
+Qué cambia, siempre con volumen y degradé (**sin tonos planos, contornos ni
+pinceladas**, ya descartados):
+
+- **Forma**: domos de base casi plana hechos de bollos redondos de tres
+  tamaños (46, 19 y 8 u; la capa alta, 62, 26 y 11, y el doble de alta). Sin
+  huecos adentro ni hebras: el detalle queda en la orilla.
+- **Luz**: lo que da al sol, casi blanco; la sombra, clara y turquesa, en
+  manchas grandes (se mira hacia el sol más lejos y sin los bollos chicos).
+- **La tormenta no cambia** (donde el aire está cargado sigue §15).
+- `CloudField` (la niebla al volar adentro) sigue con la forma de §15: si se
+  aprueba, hay que igualarla.
+
+**Medido** (2026-12-30, RTX 5070, 1080p Alta, `--gpu-profile`, pradera a las 11):
+cuadro de placa 5,35 ms contra 5,40 de §15; pasada de nubes y efectos 1,62
+contra 1,82. Brillo de la nube antes de abaratarla: luz 94, medio 88, sombra
+82 (§15 en la misma foto: 82, 76, 71). Falta medir en una placa chica.

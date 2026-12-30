@@ -301,8 +301,9 @@ lleva su porqué.
 - **La máscara en el vértice compacto** (2026-12-30): `TerrainVertexPack`
   guardaba el alfa en 1 bit y la máscara se perdía: no se dibujaba ningún
   charco. Ahora va en 1 000 pasos dentro del mismo número (nada de memoria).
-- **Reflejo** (2026-12-30): el cielo entero (`SkyRadiance`) con más fuerza de
-  canto (22 % de frente, 90 % de canto), y el camino de luz de la fogata y la
+- **Reflejo** (2026-12-30): el degradé del cielo, sin el sol (mientras llueve
+  está tapado; su destello vuelve al parar), con más fuerza de canto
+  (22 % de frente, 90 % de canto), y el camino de luz de la fogata y la
   antorcha. Antes se leían como manchas oscuras. Toma:
   `--toma-corriendo charco` (`WL_CHARCO=lejos,alto`).
 - El mojado es el del clima donde está la cámara (§10.1): sube en ~1 min

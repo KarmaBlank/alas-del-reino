@@ -933,8 +933,9 @@ LightTerms Light(inout Pix pix, MaterialInputs material, LightContext light) {
     // un camino de luz que las ondas parten.
     vec3 toward_eye = normalize(u_camera - pix.world_position);
     float mirror = max(dot(reflect(-toward_eye, material.normal), light.light_vector), 0.0);
-    local.specular = light.color * light.distance_attenuation *
-        (pix.puddle_amount * (0.5 * pow(mirror, 90.0) + 0.06 * pow(mirror, 12.0)));
+    vec3 glow = light.color * light.distance_attenuation;
+    glow /= max(1.0, max(glow.r, max(glow.g, glow.b)));
+    local.specular = glow * (pix.puddle_amount * (0.9 * pow(mirror, 90.0) + 0.12 * pow(mirror, 12.0)));
     return local;
   }
   // Terreno: con la normal de cada faceta, las bandas salían como
@@ -1046,10 +1047,13 @@ vec4 Composite(inout Pix pix, MaterialInputs material, LightingResult r) {
     float facing = clamp(dot(to_eye, material.normal), 0.0, 1.0);
     vec3 above = normalize(wl_env_transform * rd);
     above.y = abs(above.y);
-    color = mix(color, SkyRadiance(above, 0.0) * 0.9,
+    // Sin el sol del cielo en degradé: mientras llueve está tapado.
+    vec3 sky = mix(wl_sky_horizon.rgb, wl_sky_zenith.rgb, sqrt(above.y));
+    color = mix(color, sky * 0.9,
                 pix.puddle_amount * mix(0.22, 0.9, pow(1.0 - facing, 2.5)));
     float glint = pow(max(dot(rd, normalize(u_sun_dir)), 0.0), 600.0);
-    color += wl_sun_light.rgb * glint * 4.0 * pix.puddle_amount;
+    color += wl_sun_light.rgb * glint * 4.0 * pix.puddle_amount *
+        (1.0 - smoothstep(0.0, 0.25, u_weather_wet.y));
   }
   // Gradación final suave (`iluminacion.md` §7).
   color = LcGrade(color);
