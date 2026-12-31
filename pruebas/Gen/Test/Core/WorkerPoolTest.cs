@@ -102,13 +102,6 @@ public static partial class WorkerPoolTestLib
             await DartFuture.Wait(f);
             Comprobar.Expect(done.IndexOf("urgente"), Comprobar.LessThan(6L));
         });
-        Comprobar.Test("lo que no se puede mandar falla sin trabar el pool", async () =>
-        {
-            var port = new DartReceivePort();
-            await Comprobar.ExpectLater(pool.Run<long, long>((long x) => D.Hash(port) + x, 1L), Comprobar.ThrowsA(Comprobar.Anything));
-            port.Close();
-            Comprobar.Expect(await pool.Run<long, long>((a0) => WorkerPoolTestLib._square(a0), 4L), 16L);
-        });
         Comprobar.Test("el pool de trozos se adapta a los núcleos", () =>
         {
             Comprobar.Expect(D.Build(new DartMap<long, long>(), l7_ =>

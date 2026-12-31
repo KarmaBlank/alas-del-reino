@@ -7,12 +7,12 @@ public static partial class AppVersionTestLib
 
     public static void MainOf()
     {
-        Comprobar.Test("app_version.dart coincide con la línea version: del pubspec", () =>
+        Comprobar.Test("la versión del juego es la que lleva el .exe", () =>
         {
-            var pubspec = new DartFile("pubspec.yaml").ReadAsStringSync();
-            var m = new DartRegExp("^version:\\s*([^\\s+]+)", multiLine: true).FirstMatch(pubspec);
+            var preset = new DartFile("export_presets.cfg").ReadAsStringSync();
+            var m = new DartRegExp("^application/product_version=\"([^\"]+)\\.0\"", multiLine: true).FirstMatch(preset);
             Comprobar.Expect(m, Comprobar.IsNotNull);
-            Comprobar.Expect(AppVersionLib.AppVersion, m.Group(1L), reason: "Corre tool/release.ps1 (o actualiza lib/app/app_version.dart)");
+            Comprobar.Expect(AppVersionLib.AppVersion, m.Group(1L), reason: "Exporta con tools/exportar.sh, que cambia las dos");
             Comprobar.Expect(SemVer.TryParse(AppVersionLib.AppVersion), Comprobar.IsNotNull);
         });
     }

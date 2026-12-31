@@ -1202,8 +1202,9 @@ ni de `Isolate.run`. El trabajo va a `WorkerPool`
 carga y viven toda la partida. Solo se permiten donde corren una vez,
 en la pantalla de carga (el atlas, el terreno visible, los planes de
 aldeas, arenas y pistas, los recursos del escenario) o en herramientas
-aparte. `pruebas/Core/NoSpawnInGameTest.cs` revisa `src/` y falla con
-cualquier otro.
+aparte. `pruebas/Gen/Test/Core/NoSpawnInGameTest.cs` revisa `src/` y falla con
+cualquier otro archivo que no esté en su lista. Las pruebas corren desde la
+carpeta de este proyecto y no leen nada del juego viejo (2026-12-31).
 
 - **Dos pools,** para que lo lento no demore lo cercano:
   - `WorkerPool.shared` (4 isolates con 12 núcleos o más; si no, 2–3,
