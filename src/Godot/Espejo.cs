@@ -56,7 +56,8 @@ public sealed class Espejo : System.IDisposable
             if (!on) Tell(_c.Node, default, default, Vector4.Zero);
         }
         if (!on) return false;
-        var size = new Vector2I(System.Math.Max(1, (int)(screen.X * _c.ResolutionScale)), System.Math.Max(1, (int)(screen.Y * _c.ResolutionScale)));
+        var part = (float)(_c.ResolutionScale * Features.Graphics.Domain.GraphicsOptions.Current.MirrorScale);
+        var size = new Vector2I(System.Math.Max(1, (int)(screen.X * part)), System.Math.Max(1, (int)(screen.Y * part)));
         if (size != _size) { _size = size; RS.ViewportSetSize(_viewport, size.X, size.Y); }
         Eye.Mirror(eye, n, d);
         RS.CameraSetTransform(_camera, new Transform3D(new Basis(Eye.Right, Eye.Up, -Eye.Look), Eye.Position));

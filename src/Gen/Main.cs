@@ -225,6 +225,22 @@ public static partial class MainLib
             TestMode.On = true;
             PiedraPhoto.Start();
         }
+        // `--foto-doma-cuerpo <carpeta>`: la doma que se entiende por el cuerpo (`criaturas.md` §17.10.7).
+        long cuerpo = args.IndexOf("--foto-doma-cuerpo");
+        if (cuerpo >= 0 && cuerpo + 1 < args.Length)
+        {
+            CuerpoPhoto.Dir = args[cuerpo + 1];
+            TestMode.On = true;
+            CuerpoPhoto.Start();
+        }
+        // `--foto-orden <carpeta>`: mandar a tu criatura en la pelea (`combate.md` §7.3).
+        long orden = args.IndexOf("--foto-orden");
+        if (orden >= 0 && orden + 1 < args.Length)
+        {
+            OrdenPhoto.Dir = args[orden + 1];
+            TestMode.On = true;
+            OrdenPhoto.Start();
+        }
         // `--foto-arbusto <carpeta>`: golpea y corta un arbusto (§5.7.2).
         long arbusto = args.IndexOf("--foto-arbusto");
         if (arbusto >= 0 && arbusto + 1 < args.Length)
@@ -1103,6 +1119,10 @@ public static partial class MainLib
         D.Unawaited(WorkerPool.Shared.Start());
         D.Unawaited(WorkerPool.Heavy.Start());
         D.Unawaited(FrameHelper.Shared.Start());
+        // Las teclas que cambió el jugador (`ui.md` §13.10).
+        KeyMap.Load(CameraSettingsStore.LoadKeys());
+        KeyMap.Typing = () => TextField.AnyWriting;
+        if (!TestMode.On) KeyMap.Save = CameraSettingsStore.SaveKeys;
         var o13_ = new DisplayController(load: CameraSettingsStore.LoadDisplay, save: CameraSettingsStore.SaveDisplay);
         o13_.Start(test: TestMode.On);
         DisplayController.Live = o13_;

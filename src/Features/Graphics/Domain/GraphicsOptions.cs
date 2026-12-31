@@ -17,14 +17,15 @@ public sealed record GraphicsOptions
     /// <summary>Bordes suavizados al dibujar (si no, después, más barato).</summary>
     public bool FineEdges { get; init; } = true;
     public int Clouds { get; init; } = 2;
-    public bool Mirrors { get; init; } = true;
+    /// <summary>Reflejos del agua: 0 no, 1 bajos (sin los árboles de cerca), 2 medios, 3 altos.</summary>
+    public int Mirrors { get; init; } = 3;
     /// <summary>Hasta dónde llega el pasto.</summary>
     public int Grass { get; init; } = 2;
     /// <summary>Cuántas matas de pasto por metro, en % de lo de siempre (25 a 200).</summary>
     public int GrassDensity { get; init; } = 100;
     /// <summary>Luces de noche a la vez.</summary>
     public int Lights { get; init; } = 2;
-    /// <summary>Distancia de dibujado: 0 corta, 1 media, 2 larga, 3 mínima. No es del perfil.</summary>
+    /// <summary>Distancia de dibujado: el número en `DrawDistance.Values`. No es del perfil.</summary>
     public int Distance { get; init; } = 1;
 
     /// <summary>Las de ahora.</summary>
@@ -37,10 +38,10 @@ public sealed record GraphicsOptions
     public static bool Unlocked;
 
     public static readonly GraphicsOptions High = new();
-    public static readonly GraphicsOptions Medium = new() { Scale = 70, Shadows = 1, Contact = false, FineEdges = false, Clouds = 1, Lights = 1 };
+    public static readonly GraphicsOptions Medium = new() { Scale = 70, Shadows = 1, Contact = false, FineEdges = false, Clouds = 1, Mirrors = 2, Lights = 1 };
     public static readonly GraphicsOptions Low = new()
     {
-        Scale = 50, Shadows = 0, SunRays = false, Contact = false, FineEdges = false, Clouds = 0, Mirrors = false, Grass = 1, Lights = 0,
+        Scale = 50, Shadows = 0, SunRays = false, Contact = false, FineEdges = false, Clouds = 0, Mirrors = 0, Grass = 1, Lights = 0,
     };
     /// <summary>Automática: todo menos lo más caro; la resolución la mueve `AutoQuality`.</summary>
     public static readonly GraphicsOptions Auto = new() { Contact = false, FineEdges = false };
@@ -64,6 +65,8 @@ public sealed record GraphicsOptions
 
     /// <summary>Cuánto más allá siguen las matas ralas de lejos (`grass_v2.md`, «Hasta dónde se ve»).</summary>
     public double GrassFar => Grass switch { 0 or 1 => 1.0, _ => 1.7 };
+    /// <summary>Lado de la imagen del reflejo respecto de la entera.</summary>
+    public double MirrorScale => Mirrors switch { 1 => 0.4, 2 => 0.65, _ => 1.0 };
     /// <summary>Hasta dónde llega el pasto respecto de siempre.</summary>
     public double GrassReach => Grass switch { 0 => 0.55, 1 => 0.75, _ => 1.0 };
     /// <summary>Cuánto más largos son los pasos dentro de las nubes.</summary>
@@ -80,7 +83,7 @@ public sealed record GraphicsOptions
         m["contacto"] = Contact;
         m["bordes"] = FineEdges;
         m["nubes"] = (long)Clouds;
-        m["reflejos"] = Mirrors;
+        m["reflejos"] = (long)Mirrors;
         m["pasto"] = (long)Grass;
         m["densidadPasto"] = (long)GrassDensity;
         m["luces"] = (long)Lights;
@@ -97,8 +100,8 @@ public sealed record GraphicsOptions
         {
             Scale = N("resolucion", rest.Scale, 50, 100), Shadows = N("sombras", rest.Shadows, 0, 2), SunRays = B("rayos", rest.SunRays),
             Contact = B("contacto", rest.Contact), FineEdges = B("bordes", rest.FineEdges), Clouds = N("nubes", rest.Clouds, 0, 2),
-            Mirrors = B("reflejos", rest.Mirrors), Grass = N("pasto", rest.Grass, 0, 2), GrassDensity = N("densidadPasto", rest.GrassDensity, 25, 200),
-            Lights = N("luces", rest.Lights, 0, 2), Distance = N("distancia", rest.Distance, 0, 3),
+            Mirrors = m["reflejos"] is bool old ? (old ? 3 : 0) : N("reflejos", rest.Mirrors, 0, 3), Grass = N("pasto", rest.Grass, 0, 2), GrassDensity = N("densidadPasto", rest.GrassDensity, 25, 200),
+            Lights = N("luces", rest.Lights, 0, 2), Distance = N("distancia", rest.Distance, 0, 7),
         };
     }
 }

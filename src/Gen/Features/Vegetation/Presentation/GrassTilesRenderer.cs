@@ -142,7 +142,7 @@ public partial class GrassTilesRenderer
     double _denserAmount;
 
     /// <summary>La que eligió el jugador (1 = la de siempre).</summary>
-    static double Amount => (Forced ?? global::Worldloom.Features.Graphics.Domain.GraphicsOptions.Current.GrassDensity) / 100.0;
+    static double Amount => (Forced ?? global::Worldloom.Features.Graphics.Domain.GraphicsOptions.Current.GrassDensity) / 100.0 * DrawDistance.Lush;
     /// <summary>`WL_HIERBA=50,100,200`: va cambiando la densidad cada 5 s (fotos).</summary>
     static readonly string[] _forced = System.Environment.GetEnvironmentVariable("WL_HIERBA")?.Split(',');
     static readonly System.Diagnostics.Stopwatch _since = System.Diagnostics.Stopwatch.StartNew();

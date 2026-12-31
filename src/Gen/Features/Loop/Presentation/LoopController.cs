@@ -61,6 +61,8 @@ public partial class LoopController
     /// §5). Sin ella, la brisa se guarda para cuando la tengas.
     /// </summary>
     public System.Func<bool> HasFlyer = () => true;
+    /// <summary>Lo que te da un santuario, para mostrarlo al medio (`ui.md` §12.4).</summary>
+    public System.Action<Gift> OnGift;
     public Vector3 _last;
     public double _shrineScanAt = -1.0;
     public readonly DartMap<Node, (bool Grow, bool Remove, double Start)> _fades = new DartMap<Node, (bool Grow, bool Remove, double Start)>();
@@ -471,7 +473,9 @@ public partial class LoopController
         var r27_ = ThreadPowers.WordsOf(ShrineCount);
         var title = r27_.Title;
         var detail = r27_.Detail;
-        _say(title, detail: detail, levelUp: true);
+        var gain = ThreadPowers.GainOf(ShrineCount);
+        OnGift?.Invoke(new Gift(title, detail, Power: gain == ThreadGain.Life || gain == ThreadGain.Travel ? "vida"
+            : gain == ThreadGain.Glide || gain == ThreadGain.GlideUp ? CombatItems.Pluma : EnergyItems.Hilo));
     }
 
     // ── Marcas en pantalla ─────────────────────────────────────────────

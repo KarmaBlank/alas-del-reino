@@ -792,28 +792,30 @@ Su cerebro (`CompanionFightBrain`, §8.2):
   (**25 %**, más si su aguante está bajo).
 - Cansada (aguante 0): se sienta a un lado. La pelea sigue.
 
-### 7.3 La habilidad que tú sueltas (Q)
+### 7.3 Una tecla de órdenes (2026-12-31, reemplaza «la habilidad que tú sueltas»)
 
-- Tu criatura **carga una habilidad**: un arco de color alrededor de su
-  ícono, en el HUD.
-  - Se llena sola en **14 s**.
-  - **+8 %** por cada golpe suyo que conecta y **+5 %** por cada golpe
-    tuyo que conecta (pelear juntos la carga antes).
-  - **+15 %** por un parry tuyo.
-- **Q** con la carga llena: **suelta** su técnica más fuerte que sepa
-  (la embestida si la tiene; si no, la de área; si no, la segunda),
-  **contra la salvaje que miras** (o la más cercana a tu mira). Va
-  hacia ella y la lanza en **0,5 s**.
-- **Combo criatura + tú**:
-  - Si la salvaje estaba **tambaleada por ti** (parry, fuerte o flecha
-    a tope), la habilidad hace **×1,5** y la **quiebra**: tambaleada
-    **2,5 s**.
-  - Después de que la habilidad conecta, la salvaje queda **expuesta
-    3 s**: **tus** golpes hacen **×1,3** y suman el doble de postura.
-- Con la carga a medias, Q no hace nada (el ícono parpadea suave).
-- **Roles libres**: si no haces nada, ella pelea; si peleas tú, ella te
-  apoya y la carga sube; si te quedas atrás esquivando, ella se lleva
-  la atención (§8.1).
+El dueño: «no se entiende cuando peleas con tu criatura […] que haya un botón
+de darle órdenes rápidas». Ella pelea sola (§7.2) y suelta sola su habilidad;
+tú solo tienes **una tecla: Z, o el clic de la rueda**.
+
+- **Mirando a una salvaje: «¡a esa!»**. Va por ella **15 s** o hasta cansarla,
+  aunque tú pegues a otra. Si tiene la habilidad lista, la suelta ahí mismo. Sin
+  pelea abierta, la abre (hasta 14 u).
+- **Sin mirar a ninguna: «¡conmigo!»**. Vuelve a tu lado y no ataca **10 s**.
+  Otra vez, la suelta a pelear.
+- **Su habilidad**: su técnica más fuerte, y tarda 0,5 s. Se carga en **14 s**,
+  **+8 %** por golpe suyo que conecta, **+5 %** por golpe tuyo, **+15 %** por un
+  parry tuyo. La suelta **apenas tú tambaleas** a su blanco o, si no pasa,
+  después de esperarte **4 s**.
+- **Combo**: sobre una tambaleada por ti (parry, fuerte o flecha a tope) hace
+  **×1,5** y la **quiebra** 2,5 s. Al conectar, la deja **expuesta 3 s**: tus
+  golpes hacen ×1,3 y suman el doble de postura.
+- **En pantalla**, junto a su vida: la tecla con lo que haría ahora («¡A esa!»,
+  «¡Conmigo!», «¡A pelear!»), qué está haciendo y la barra de su habilidad.
+- **Montado**, Z sigue siendo la técnica cargada de la montura (§9).
+- En la sala la orden viaja al anfitrión (`f6hab`) y se guarda con el combatiente.
+- Código: `src/Features/Combat/Domain/PalOrders.cs`; pruebas `PalTest.cs`; foto
+  `--foto-orden`.
 
 ### 7.4 Elementos (de v1)
 
@@ -886,6 +888,7 @@ Estados: **acercarse → preparar → golpe → reponerse → rondar**.
 
 ### 8.5 Después
 
+- **Al subir de nivel se dice qué ganó** (`criaturas.md` §17.5).
 - **Experiencia** al ganar: la criatura que estuvo afuera gana `10 ×
   suma de niveles`; sube con `20 × nivel`; aprende técnicas en 5 y 10.
 - 1 de cada 3 victorias deja una **pluma** (aves) o una **escama**.

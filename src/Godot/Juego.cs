@@ -198,7 +198,7 @@ static class Ventana
         {
             case InputEventKey k:
             {
-                var key = KeyOf(k);
+                if (Core.Input.KeyMap.Event(KeyOf(k), k.Pressed) is not { } key) break;
                 var time = new DartDuration(milliseconds: (long)Time.GetTicksMsec());
                 var code = new PhysicalKeyboardKey((long)k.PhysicalKeycode);
                 var text = k.Unicode >= 32 && k.Unicode != 127 ? char.ConvertFromUtf32((int)k.Unicode) : null;

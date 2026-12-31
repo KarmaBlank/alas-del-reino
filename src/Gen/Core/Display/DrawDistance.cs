@@ -16,9 +16,15 @@ public sealed partial class DrawDistance : DartEnum
     /// <summary>Para PC justas. Va al final para no correr los números ya guardados.</summary>
     public static readonly DrawDistance Shortest = new("shortest", 3, "Mínima", 0.45);
 
-    public static readonly DartList<DrawDistance> Values = DartList<DrawDistance>.Unmodifiable(new DrawDistance[] { Short, Medium, Long, Shortest });
+    // Los pasos de entre medio (2026-12-31, «como en Minecraft»).
+    public static readonly DrawDistance Tiny = new("tiny", 4, "Mínima", 0.3);
+    public static readonly DrawDistance Near = new("near", 5, "Corta", 0.57);
+    public static readonly DrawDistance Steady = new("steady", 6, "Media", 0.85);
+    public static readonly DrawDistance Wide = new("wide", 7, "Larga", 1.2);
+
+    public static readonly DartList<DrawDistance> Values = DartList<DrawDistance>.Unmodifiable(new DrawDistance[] { Short, Medium, Long, Shortest, Tiny, Near, Steady, Wide });
     /// <summary>De la más corta a la más larga, para mostrarlas.</summary>
-    public static readonly DrawDistance[] Ordered = [Shortest, Short, Medium, Long];
+    public static readonly DrawDistance[] Ordered = [Tiny, Shortest, Near, Short, Steady, Medium, Wide, Long];
     /// <summary>La elegida (la carga el mundo al arrancar; Media si no hay).</summary>
     public static DrawDistance Current = DrawDistance.Medium;
     public readonly string Label;
@@ -36,6 +42,16 @@ public sealed partial class DrawDistance : DartEnum
     {
         get => Current.Factor;
     }
+
+    /// <summary>
+    /// Más corta que la de siempre, la neblina se cierra en la misma medida: al
+    /// borde de lo dibujado hay siempre la misma, y no se ve dónde termina.
+    /// </summary>
+    public static double Haze => 1 / System.Math.Min(1.0, Scale);
+    /// <summary>La parte de la hierba que queda: con poca distancia, también más rala.</summary>
+    public static double Lush => System.Math.Min(1.0, 0.45 + 0.55 * Scale);
+    /// <summary>Hasta dónde se ven los árboles, en metros (820 u, a 3,6 m por unidad).</summary>
+    public long Metres => D.Round(820 * Factor * 3.6 / 50) * 50;
 
     public static DrawDistance Parse(string name)
     {

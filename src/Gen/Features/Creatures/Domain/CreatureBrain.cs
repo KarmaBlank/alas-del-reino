@@ -119,10 +119,11 @@ public partial class CreatureBrain
         this._random = new DartRandom(seed);
     }
 
-    /// <summary>Distancia a la que sigue a [trail] (u).</summary>
+    /// <summary>Distancia a la que sigue a [trail] (u); null: la de siempre (§17.10.7).</summary>
+    public double? Closer;
     public double TrailGap
     {
-        get => 2.5 + Size;
+        get => Closer ?? 2.5 + Size;
     }
 
     public static double ViewRange(bool night)

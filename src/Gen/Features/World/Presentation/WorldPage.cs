@@ -177,9 +177,13 @@ public partial class WorldPageState : State<WorldPage>
             if (!_creaturesLateSet) { _creaturesLate = D.Also(new CreatureController(_game), o6_ =>
             {
                 o6_.Carried = ((string id) => _camp.Inventory.Count(id));
+                o6_.InHand = () => _camp.InHand?.Id;
                 o6_.OnPet = _camp.HandTouch;
+                o6_.FoodNode = _camp.LooseFood;
+                o6_.OnBite = _camp.CreatureBite;
                 o6_.OnResearch = _researchDone;
                 o6_.OnMilestone = _researchMilestone;
+                o6_.OnGift = g => _camp.Gifts.Give(g);
             }); _creaturesLateSet = true; }
             return _creaturesLate;
         }
@@ -603,8 +607,7 @@ public partial class WorldPageState : State<WorldPage>
             var p = GearItems.ForSpecies(s.Number);
             if (p is not null)
             {
-                _camp.Say($"Equipo raro: {p.Name}, solo para {s.Name}");
-                _camp.Receive(new DartMap<string, long> { { p.Id, 1L } });
+                _camp.Give(p.Name, $"Solo para {s.Name}: {p.Effect}", new DartMap<string, long> { { p.Id, 1L } });
             }
         }
     }
@@ -674,12 +677,10 @@ public partial class WorldPageState : State<WorldPage>
         switch (m.Reward)
         {
             case var c22_ when c22_ == ResearchReward.CopperPick:
-                _camp.Say($"{why} · {CodexResearch.RewardLabel(m.Reward)}");
-                _camp.Receive(new DartMap<string, long> { { ToolTiers.PicoCobre, 1L } });
+                _camp.Give(CodexResearch.RewardLabel(m.Reward), why, new DartMap<string, long> { { ToolTiers.PicoCobre, 1L } });
                 break;
             case var c23_ when c23_ == ResearchReward.IronFarmTools:
-                _camp.Say($"{why} · {CodexResearch.RewardLabel(m.Reward)}");
-                _camp.Receive(new DartMap<string, long> { { ToolTiers.AzadaHierro, 1L }, { ToolTiers.RegaderaHierro, 1L } });
+                _camp.Give(CodexResearch.RewardLabel(m.Reward), why, new DartMap<string, long> { { ToolTiers.AzadaHierro, 1L }, { ToolTiers.RegaderaHierro, 1L } });
                 break;
             case var c24_ when c24_ == ResearchReward.AmuletRecipes:
                 _camp.Say(why);
@@ -955,21 +956,17 @@ public partial class WorldPageState : State<WorldPage>
         return first;
     }
 
-    /// <summary>El botón «Equipo» de la mochila: la cierra y abre esa pantalla.</summary>
-    public void _openEquipment()
+    /// <summary>Lo tuyo puesto y tus criaturas, para la mochila (`inventario.md` §2.3).</summary>
+    WornHooks _wornLate;
+    WornHooks _wornHooks => _wornLate ??= new WornHooks(_combat.Gear, () => _combat.Equipment.Armor, () => _combat.Equipment.Trinket, _combat.Wear, armor => _combat.TakeOffSlot(armor: armor));
+    CreatureGearHooks _palLate;
+    CreatureGearHooks _palHooks => _palLate ??= new CreatureGearHooks(Changed: Listenable.Merge(DartList<Listenable>.Of(new Listenable[] { _building.Revision, _camp.Revision, _creatures.EquippedNow })), Rows: _building.CreatureRows, Show: c => { _building.GearOf = c; }, Gear: () => _building.ShownGear, Body: () => _building.ShownBody, Bird: () => _game.LocalState.Bird.Genome, Put: _building.EquipFromSlot, TakeOff: _building.Unequip, OpenBags: _openBags, Equip: c => { _creatures.EquipCreature(c); _building.Revision.Value++; }, Blocked: () => _creatures.EquipBlocked, Raise: (c, s) => { if (c.Raise(s)) { _creatures.SaveParty(); _building.Revision.Value++; } }, Coat: c => _creatures.Codex.HasReward(ResearchReward.RareCoat) && !c.Genome.Rare ? () => { _creatures.ToggleCoat(c); _building.Revision.Value++; } : null);
+
+    /// <summary>Las alforjas de la que va contigo: se abren como un cofre.</summary>
+    public void _openBags()
     {
         _camp.CloseInventory();
         _setCaptured(false);
-        _menu.ShowEquipment();
-        SetState(() =>
-        {
-        });
-    }
-
-    /// <summary>Las alforjas de la que se mira en Equipo: se abren como un cofre.</summary>
-    public void _openBags()
-    {
-        _menu.Close();
         _building.OpenBags();
     }
 
@@ -1021,7 +1018,7 @@ public partial class WorldPageState : State<WorldPage>
                     await _exitToMenu();
                 }
                 break;
-            case var c56_ when (c56_ == PauseEntry.Options || c56_ == PauseEntry.Character):
+            case var c56_ when c56_ == PauseEntry.Options:
                 break;
             default: throw new DartStateError("switch");
         }
@@ -1143,11 +1140,6 @@ public partial class WorldPageState : State<WorldPage>
                     _onMenuChoice(@out);
                 }
             }
-        }
-        else if ((s.Screen == PauseScreen.Character) && _digits.Contains(key))
-        {
-            // En Equipo, 1–8 cambian la mano como en el juego (§13.7).
-            _camp.Select(_digits.IndexOf(key));
         }
     }
 
@@ -1724,7 +1716,7 @@ public partial class WorldPageState : State<WorldPage>
                 o69_.Intensity = 5L * rate;
             }
         });
-        _ = _loop.Hud;
+        _loop.OnGift = g => _camp.Gifts.Give(g);
         // plumas y santuarios (`coop_loop.md` §2, §4)
         _ = _camp.Revision;
         // recursos e inventario (`recursos.md`)
@@ -1766,7 +1758,6 @@ public partial class WorldPageState : State<WorldPage>
         // bases y viaje (`construccion.md`)
         _combat.OnBlow = (a0, a1) => _rafts.Blow(a0, a1);
         _threads.Holding = _rafts.Holding;
-        _camp.EquipmentAsked = _openEquipment;
         _camp.HandsBusy = () => _rafts.Steering;
         _camp.HandGrip = _rafts.Grip;
         // Granja (`granja.md`), después de la fauna y la construcción.
@@ -2432,8 +2423,7 @@ public partial class WorldPageState : State<WorldPage>
             return KeyEventResult.Handled;
         }
         // Libro de la J abierto (`menu_criaturas.md` §1): Q y E pasan
-        // página, ← y → eligen criatura, ↑ y ↓ la mejora, Enter la sube y
-        // Esc cierra.
+        // página y Esc cierra.
         if (((bool)(object)_creatures.CodexOpen.Value))
         {
             if (key == LogicalKeyboardKey.Escape)
@@ -2444,26 +2434,6 @@ public partial class WorldPageState : State<WorldPage>
             if ((key == LogicalKeyboardKey.KeyQ) || (key == LogicalKeyboardKey.KeyE))
             {
                 _creatures.TurnPage((key == LogicalKeyboardKey.KeyQ) ? -1L : 1L);
-                return KeyEventResult.Handled;
-            }
-            if ((key == LogicalKeyboardKey.ArrowLeft) || (key == LogicalKeyboardKey.ArrowRight))
-            {
-                _creatures.PickCreature((key == LogicalKeyboardKey.ArrowLeft) ? -1L : 1L);
-                return KeyEventResult.Handled;
-            }
-            if ((key == LogicalKeyboardKey.ArrowUp) || (key == LogicalKeyboardKey.ArrowDown))
-            {
-                _creatures.PickUpgrade((key == LogicalKeyboardKey.ArrowUp) ? -1L : 1L);
-                return KeyEventResult.Handled;
-            }
-            if ((key == LogicalKeyboardKey.Enter) || (key == LogicalKeyboardKey.NumpadEnter))
-            {
-                _creatures.RaiseSelected();
-                return KeyEventResult.Handled;
-            }
-            // T: pelaje raro de la elegida (`codice_v2.md` §2).
-            if ((key == LogicalKeyboardKey.KeyT) && _creatures.ToggleCoat())
-            {
                 return KeyEventResult.Handled;
             }
         }
@@ -2683,7 +2653,7 @@ public partial class WorldPageState : State<WorldPage>
         }
         if (key == LogicalKeyboardKey.KeyZ && (!_ctrlDown))
         {
-            // En una pelea, Z suelta la habilidad de tu criatura (`combate.md`).
+            // Z: la orden a tu criatura (`combate.md` §7.3).
             _combat.Ability();
             return KeyEventResult.Handled;
         }
@@ -2980,6 +2950,10 @@ public partial class WorldPageState : State<WorldPage>
                         {
                             _rightPress();
                         }
+                        if ((e.Buttons & EventsLib.KMiddleMouseButton) != 0)
+                        {
+                            _combat.Ability();
+                        }
                     }
                     else
                     {
@@ -3164,6 +3138,11 @@ public partial class WorldPageState : State<WorldPage>
             }
             if (mode == ViewMode.Flight)
             {
+                l102_.Add(new Positioned(default(Positioned.CtorFill), child: new IgnorePointer(child: new FeedCard(_creatures))));
+                l102_.Add(new Positioned(default(Positioned.CtorFill), child: new IgnorePointer(child: new GiftView(_camp.Gifts))));
+            }
+            if (mode == ViewMode.Flight)
+            {
                 l102_.Add(new Positioned(default(Positioned.CtorFill), child: new TameIntroCard(show: _creatures.TameIntro, onClose: () => _creatures.CloseTameIntro())));
             }
             if ((mode == ViewMode.Flight) && (!_showStart) && (!BowPhoto.On))
@@ -3235,7 +3214,7 @@ public partial class WorldPageState : State<WorldPage>
                     new Positioned(right: 16.0, top: 0.0, bottom: 0.0, child: new IgnorePointer(child: new Center(child: new BuildCostView(_building)))),
                     new Positioned(default(Positioned.CtorFill), child: new BuildingOverlay(controller: _building)),
                     new Positioned(default(Positioned.CtorFill), child: new BuildCatalog(controller: _building, onClose: () => { _setCaptured(true); })),
-                    new Positioned(default(Positioned.CtorFill), child: new ValueListenableBuilder<bool>(valueListenable: _camp.Open, builder: (BuildContext context3, bool open, global::Worldloom.Interfaz.Widget _1) => new AnimatedSwitcher(duration: UiMotion.Quick, child: open ? (global::Worldloom.Interfaz.Widget)(new InventoryPanel(model: _camp, commands: _panel.Stream)) : (global::Worldloom.Interfaz.Widget)(new SizedBox(default(SizedBox.CtorShrink)))))),
+                    new Positioned(default(Positioned.CtorFill), child: new ValueListenableBuilder<bool>(valueListenable: _camp.Open, builder: (BuildContext context3, bool open, global::Worldloom.Interfaz.Widget _1) => new AnimatedSwitcher(duration: UiMotion.Quick, child: open ? (global::Worldloom.Interfaz.Widget)(new InventoryPanel(model: _camp, commands: _panel.Stream, you: _wornHooks, pals: _palHooks)) : (global::Worldloom.Interfaz.Widget)(new SizedBox(default(SizedBox.CtorShrink)))))),
                     new Positioned(default(Positioned.CtorFill), child: new IgnorePointer(child: new ValueListenableBuilder<double>(valueListenable: _camp.SleepFade, builder: (BuildContext context3, double f, global::Worldloom.Interfaz.Widget _1) => (f <= 0L) ? (SingleChildRenderObjectWidget)(new SizedBox(default(SizedBox.CtorShrink))) : (SingleChildRenderObjectWidget)(new ColoredBox(color: new Color(default(Color.CtorFromRGBO), 8L, 10L, 24L, D.Clamp((double)f, 0.0, 1.0))))))),
                 }));
             }
@@ -3269,7 +3248,7 @@ public partial class WorldPageState : State<WorldPage>
                 }
             }))))));
             l102_.Add(new Positioned(left: 16.0, top: 0.0, bottom: 0.0, child: new IgnorePointer(child: new Center(child: new CombatLogView(view: _combat.Hud)))));
-            l102_.Add(new Positioned(default(Positioned.CtorFill), child: new IgnorePointer(child: new CodexView(controller: _creatures, trinket: () => _combat.Equipment.Trinket, diary: _diary))));
+            l102_.Add(new Positioned(default(Positioned.CtorFill), child: new IgnorePointer(child: new CodexView(controller: _creatures, diary: _diary))));
             if ((mode == ViewMode.Flight) && (!_showStart) && (!BowPhoto.On))
             {
                 l102_.Add(new Positioned(right: 16.0, top: 56.0, child: new Column(crossAxisAlignment: CrossAxisAlignment.End, children: D.Build(new DartList<global::Worldloom.Interfaz.Widget>(), l108_ =>
@@ -3335,7 +3314,7 @@ public partial class WorldPageState : State<WorldPage>
                     SetState(() =>
                     {
                     });
-                }, character: new CharacterHooks(armor: () => _combat.Equipment.Armor, trinket: () => _combat.Equipment.Trinket, changed: _combat.Gear, count: _camp.Inventory.Count, wear: _combat.Wear, takeOff: (GearSlotOfCharacterSheet s) => _combat.TakeOffSlot(armor: s == GearSlotOfCharacterSheet.Armor), hand: new HandHooks(bar: () => _camp.Inventory.Slots.Take(_digits.Length).ToList(), selected: () => D.L(_camp.Selected.Value), select: _camp.Select, changed: Listenable.Merge(DartList<Listenable>.Of(new Listenable[] { _camp.Revision, _camp.Selected })))), creatures: new CreatureGearHooks(Changed: Listenable.Merge(DartList<Listenable>.Of(new Listenable[] { _building.Revision, _camp.Revision, _creatures.EquippedNow })), Rows: _building.CreatureRows, Shown: () => _building.GearOf, Show: (Companion c) => { _building.GearOf = c; }, Gear: () => _building.ShownGear, Body: () => _building.ShownBody, Bag: () => _camp.Inventory, Put: _building.EquipFromSlot, TakeOff: _building.Unequip, OpenBags: _openBags, Equip: (Companion c) => { _creatures.EquipCreature(c); _building.Revision.Value++; }, Blocked: () => _creatures.EquipBlocked))));
+                })));
             }
         })))));
     }

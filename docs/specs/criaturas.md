@@ -3090,7 +3090,7 @@ de §6 (calma, sustos, recuerdo) sigue.
   tenías afuera se despide (§7.1.1). Es tuya sin importar su confianza.
   (2026-12-30; antes se deshacía en luz y entraba en tu mano.)
 - Lo mismo con la que domas por comida y no se monta (§17.2).
-- Si no puede quedarse (grupo lleno, vas montado o la tuya está peleando), se va
+- Si no puede quedarse (vas montado o la tuya está peleando; ver §17.10.9), se va
   caminando y te espera en el grupo o en el establo.
 - En la sala los demás ven levantarse a la misma, sin que desaparezca y salga otra.
 - Empieza con **2 corazones de vínculo (40)**: la peleaste, te respeta
@@ -3114,6 +3114,13 @@ de §6 (calma, sustos, recuerdo) sigue.
 - Aprende técnicas en los niveles **5** (área) y **10** (embestida)
   (`Techniques.known`). La ficha dice cuál viene y en qué nivel.
 - Cada nivel desde el 2 da **1 punto de mejora**.
+- **Para qué sirve** (2026-12-31): cada nivel sube su vida (+6), su fuerza (+2),
+  su defensa y su rapidez al atacar (`Combatant.FromGenome`), y las salvajes de
+  más lejos son de más nivel. Al subir, ella se alegra y un aviso dice qué ganó;
+  antes no se decía nada.
+- Las mejoras (§17.6) y el equipo ahora **también cuentan en la pelea**
+  (`PalStats.Of`): antes solo se leían al montar.
+- Todo se ve en la mochila, apartado «Criaturas» (`inventario.md` §2.4).
 
 ### 17.6 Mejoras (lo que se le sube)
 
@@ -3413,6 +3420,22 @@ criatura, cómo la puede domar, cómo la puede montar». Sin textos nuevos:
    la que no, baja la cabeza para tu mano.
 4. **Subirse es la prueba** de `doma_ganada.md`. Si te faltan riendas, las manos se
    te resbalan.
+
+### 17.10.8 Dar de comer se ve (2026-12-31, pedido del dueño)
+
+La comida **sale de tu mano** en arco (0,45 s), ella la toma (0,85 s), le da
+**tres mordiscos** con migas y sonido, y se achica con cada uno. Al terminar
+(2,15 s) se llenan los corazones, **en una tarjeta de la pantalla** y no sobre
+ella (`ui.md` §12.1), y se pone contenta. Reglas: `FeedGesture.cs`.
+
+### 17.10.9 El momento en que se une a ti (2026-12-31, pedido del dueño)
+
+- Mientras recibes su cabeza **está quieta**: la animación manda y su cerebro
+  espera. Antes los dos se peleaban la mirada y temblaba.
+- **Siempre se queda contigo.** Con el grupo lleno (4), la que tenías le deja su
+  lugar y va al establo; antes la nueva se iba caminando y desaparecía. Solo se
+  va si vas montado o la tuya está peleando.
+- Medido con `--foto-doma-cuerpo`: 0 cambios de sentido de la cabeza en 1 s.
 
 ### 17.10.6 Pruebas y fotos
 

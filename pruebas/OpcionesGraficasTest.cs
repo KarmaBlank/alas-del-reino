@@ -31,7 +31,7 @@ public static class OpcionesGraficasTestLib
         });
         Comprobar.Test("Lo guardado vuelve igual, y lo roto sale del perfil", () =>
         {
-            var o = GraphicsOptions.Medium with { Scale = 85, Clouds = 0, Mirrors = false, GrassDensity = 150, Distance = 2 };
+            var o = GraphicsOptions.Medium with { Scale = 85, Clouds = 0, Mirrors = 1, GrassDensity = 150, Distance = 7 };
             Comprobar.Expect(GraphicsOptions.FromMap(D.AsMap<string, object>(D.JsonDecode(D.JsonEncode(o.ToMap()))), GraphicsOptions.High), o);
             var bad = new DartMap<string, object>();
             bad["resolucion"] = 900L;

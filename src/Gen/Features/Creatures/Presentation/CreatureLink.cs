@@ -560,12 +560,13 @@ public static class CreatureLink
             var v = (dir * n.Speed) + (to * 2.0);
             b.DesiredVelocity.SetFrom(v);
             b.LookTarget = b.HeadPosition + (dir * 4.0);
-            b.Gesture = (self._clock < l.EatUntil) ? BodyGesture.Eat : (n.BrainState == BrainStateOfCreatureBrain.Sleep.Index) ? BodyGesture.Sleep : BodyGesture.Stand;
+            b.Gesture = (n.BrainState == BrainStateOfCreatureBrain.Sleep.Index) ? BodyGesture.Sleep : BodyGesture.Stand;
             // Te mira al ganar un corazón, al comer y si la acaricias (§17.10.3).
             if (self._clock < l.LookUntil || self._clock < l.EatUntil || self._clock < l.PetUntil)
             {
                 b.LookTarget = me + (up * ((self._clock < l.PetUntil) ? 0.9 : 1.4));
             }
+            self._feedPose(l);
         }
 
         /// <summary>

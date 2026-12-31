@@ -391,7 +391,6 @@ public partial class MonturasPhoto
                 }
                 game.CrouchHeld = false;
                 cc.ToggleCodex();
-                cc.TurnPage(1L);
                 _next(5L);
                 break;
             case 5:

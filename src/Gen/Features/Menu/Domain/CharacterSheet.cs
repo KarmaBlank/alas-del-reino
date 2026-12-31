@@ -213,7 +213,7 @@ public static partial class CharacterSheet
                     }
                     else
                     {
-                        l20_.Add("Se pone en Esc → Equipo");
+                        l20_.Add("Se pone en la mochila: Ctrl+clic");
                     }
                 }
             });

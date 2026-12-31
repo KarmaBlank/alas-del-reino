@@ -643,6 +643,9 @@ public class TextField(
     readonly System.Action<string> _changed = onChanged, _done = onSubmitted;
     readonly DartList<TextInputFormatter> _filters = inputFormatters;
     public override State CreateState() => new S();
+    static readonly HashSet<S> Typing = [];
+    /// <summary>Si se está escribiendo en algún cuadro.</summary>
+    public static bool AnyWriting { get { foreach (var s in Typing) if (s.Writing) return true; return false; } }
     sealed class S : TickerState<TextField>
     {
         TextEditingController _own;
@@ -657,11 +660,13 @@ public class TextField(
         {
             C.AddListener(Again);
             F.AddListener(Focused);
+            Typing.Add(this);
             _blink = CreateTicker(t => { var l = t.InMilliseconds / 500 % 2 == 0; if (l != _lit) { _lit = l; Again(); } });
             if (Widget._auto) F.RequestFocus();
         }
         void Focused() { if (F.HasFocus) _blink.Start(); else _blink.Stop(); _all = false; Again(); }
-        public override void Dispose() { C.RemoveListener(Again); F.RemoveListener(Focused); base.Dispose(); }
+        public override void Dispose() { Typing.Remove(this); C.RemoveListener(Again); F.RemoveListener(Focused); base.Dispose(); }
+        internal bool Writing => F.HasFocus;
 
         void Type(string add)
         {

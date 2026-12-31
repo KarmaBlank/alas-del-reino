@@ -242,6 +242,7 @@ public partial class Fighter
         f.Vigor = ((D.NumOrNull(j["vg"])) is { } t13_ ? t13_ : default(double?)) ?? 0.0;
         f.BoostNext = j["bn"] is not null;
         f.Charge = ((D.NumOrNull(j["ch"])) is { } t14_ ? t14_ : default(double?)) ?? 0.0;
+        f.ReadOrders(j);
         f.ChargeRate = ((D.NumOrNull(j["cr"])) is { } t15_ ? t15_ : default(double?)) ?? 1.0;
         f.Aim.SetValues((D.Num(am[0])), (D.Num(am[1])), (D.Num(am[2])));
         var hm = D.AsList<object>(j["hm"]);
@@ -426,6 +427,7 @@ public partial class Fighter
             }
             l17_["ch"] = Charge;
             l17_["cr"] = ChargeRate;
+            WriteOrders(l17_);
             l17_["tm"] = D.Build(new DartMap<string, double>(), l18_ =>
             {
                 foreach (var e in Timed.Entries)
@@ -1910,6 +1912,11 @@ public partial class ActionFight
     // ── Cerebro de la compañera (§7.2) ───────────────────────────────────
     public string _partyTarget(Fighter f)
     {
+        // La que le mandaste, antes que ninguna (§7.3).
+        if (f.Ordered is not null)
+        {
+            return f.Ordered;
+        }
         var p = Players[f.Owner];
         if ((p is not null) && (p.LastHit is not null) && p.SinceHit < 3L)
         {
@@ -1961,6 +1968,10 @@ public partial class ActionFight
             }
             return;
         }
+        if (_orders(f, dt))
+        {
+            return;
+        }
         if (f.State == BrainState.Evade)
         {
             if (f.Timer >= 0.9)
@@ -2001,6 +2012,10 @@ public partial class ActionFight
         }
         f.Look.SetFrom(t.Pos);
         double dist = t.Pos.DistanceTo(f.Pos);
+        if ((f.State != BrainState.Windup) && _ownAbility(f, t, dist))
+        {
+            return;
+        }
         var loadout = f.C.Loadout;
         var second = MountMoves.TechniqueFor(global::Worldloom.Features.Combat.Domain.MountMove.Second, loadout);
         bool useSecond = (second is not null) && f.SecondCd <= 0L;

@@ -551,6 +551,17 @@ public partial class CampController : InventoryUiModel
         }
     }
 
+    /// <summary>Lo de [id] suelto, para dárselo a una criatura (`criaturas.md` §17.10.8).</summary>
+    public Node LooseFood(string id) => _view?.BodyItem(id)?.Mesh is { } mesh ? new Node(name: $"bocado-{id}", mesh: mesh) { ShadowCastingMode = ShadowCastingMode.Off } : null;
+
+    /// <summary>Un mordisco de una criatura en [mouth]: migas y ruido.</summary>
+    public void CreatureBite(Vector3 mouth, Vector3 fwd, string id, int bite)
+    {
+        MusicController.PlaySfx(new SfxEvent(SfxKind.Bite, gain: 0.9, pitch: 0.78 + 0.06 * bite, bright: 0.8));
+        MusicController.PlaySfx(new SfxEvent(SfxKind.Bite, gain: 0.4, pitch: 0.6, bright: 0.2, delay: 0.17));
+        if (id is not null) _view?.Particles.Chips(mouth, fwd, _up, color: _crumbs(id), count: 7L, speed: 0.35, size: 0.8);
+    }
+
     readonly System.Collections.Generic.Dictionary<string, Vector3> _crumbColors = [];
     /// <summary>El color medio de la malla del objeto.</summary>
     Vector3 _crumbs(string id)
@@ -1521,6 +1532,7 @@ public partial class CampController : InventoryUiModel
         _updateRecall(dt);
         _updatePrompt();
         _updateToasts();
+        Gifts.Step(dt, wait: ((bool)(object)Open.Value));
         if (LootFeed.Entries.IsNotEmpty)
         {
             LootFeed.Step(_clock);
@@ -4720,6 +4732,16 @@ public partial class CampController : InventoryUiModel
         }
     }
 
+    /// <summary>Lo que te dan, al medio (`ui.md` §12.4).</summary>
+    public readonly Gifts Gifts = new();
+
+    /// <summary>Te dan [items]: van a la mochila y se ven al medio.</summary>
+    public void Give(string title, string detail, DartMap<string, long> items)
+    {
+        Receive(items);
+        Gifts.Give(new Gift(title, detail, items));
+    }
+
     public void _toast(string text)
     {
         if (!_said.Admit(text, _clock))
@@ -5274,14 +5296,6 @@ public partial class CampController : InventoryUiModel
         {
             _standUp();
         }
-    }
-
-    /// <summary>La página abre Equipo (la mochila solo lo pide).</summary>
-    public System.Action EquipmentAsked;
-
-    public void OpenEquipment()
-    {
-        EquipmentAsked?.Invoke();
     }
 
     public void CloseInventory()

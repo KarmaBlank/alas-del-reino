@@ -31,10 +31,6 @@ public partial class GraphicsHooks
 /// </summary>
 public partial class PauseMenuView : StatelessWidget
 {
-    /// <summary>La pantalla de personaje (§13.7); null: la entrada no hace nada.</summary>
-    public readonly CharacterHooks Character;
-    /// <summary>La pestaña «Tus criaturas» de Equipo (§13.7.1).</summary>
-    public readonly CreatureGearHooks Creatures;
     public readonly PauseMenuController Menu;
     /// <summary>
     /// Un ajuste cambió (p. ej. el tamaño de la interfaz: la página se
@@ -51,7 +47,7 @@ public partial class PauseMenuView : StatelessWidget
     public readonly System.Action OnShowControls;
     public readonly UpdateController Updates;
 
-    public PauseMenuView(PauseMenuController menu, System.Action<PauseEntry> onChoose, GraphicsHooks graphics, System.Func<bool> inRoom, System.Func<bool> guideHidden, System.Action onToggleGuide, System.Action onShowControls, Key key = null, System.Action onChanged = null, UpdateController updates = null, CharacterHooks character = null, CreatureGearHooks creatures = null) : base(key: key)
+    public PauseMenuView(PauseMenuController menu, System.Action<PauseEntry> onChoose, GraphicsHooks graphics, System.Func<bool> inRoom, System.Func<bool> guideHidden, System.Action onToggleGuide, System.Action onShowControls, Key key = null, System.Action onChanged = null, UpdateController updates = null) : base(key: key)
     {
         this.Menu = menu;
         this.OnChoose = onChoose;
@@ -62,8 +58,6 @@ public partial class PauseMenuView : StatelessWidget
         this.OnShowControls = onShowControls;
         this.OnChanged = onChanged;
         this.Updates = updates;
-        this.Character = character;
-        this.Creatures = creatures;
     }
 
     public override Widget Build(BuildContext context)
@@ -72,9 +66,7 @@ public partial class PauseMenuView : StatelessWidget
         {
             var s = Menu.State;
             bool options = s.Screen == PauseScreen.Options;
-            bool sheet = s.Screen == PauseScreen.Character;
-            bool sub = options || sheet;
-            return new UiPaperTheme(child: new UiPanel(open: s.Open, title: options ? "Opciones" : sheet ? "Equipo" : InRoom() ? "Menú" : "En pausa", closeHint: s.Direct ? "Esc cerrar" : sub ? "Esc volver" : "Esc continuar", onClose: sub ? (System.Action)(Menu.Back) : (System.Action)(Menu.Close), maxWidth: sheet ? 860.0 : options ? 760.0 : 460.0, maxHeight: sub ? 720.0 : 760.0, child: new AnimatedSwitcher(duration: UiMotion.Quick, child: (sheet && (Character is not null)) ? (Widget)(new EquipmentView(Menu, Character, Creatures, key: new ValueKey<string>("equipo"))) : (Widget)(options ? (Widget)(new Options(key: new ValueKey<string>("opciones"), menu: Menu, graphics: Graphics, guideHidden: GuideHidden, onToggleGuide: OnToggleGuide, onShowControls: OnShowControls, onChanged: OnChanged)) : (Widget)(new Main(key: new ValueKey<string>("principal"), menu: Menu, onChoose: OnChoose, inRoom: InRoom(), updates: Updates))))));
+            return new UiPaperTheme(child: new UiPanel(open: s.Open, title: options ? "Opciones" : InRoom() ? "Menú" : "En pausa", closeHint: options ? "Esc volver" : "Esc continuar", onClose: options ? (System.Action)(Menu.Back) : (System.Action)(Menu.Close), maxWidth: options ? 760.0 : 460.0, maxHeight: options ? 720.0 : 760.0, child: new AnimatedSwitcher(duration: UiMotion.Quick, child: (Widget)(options ? (Widget)(new Options(key: new ValueKey<string>("opciones"), menu: Menu, graphics: Graphics, guideHidden: GuideHidden, onToggleGuide: OnToggleGuide, onShowControls: OnShowControls, onChanged: OnChanged)) : (Widget)(new Main(key: new ValueKey<string>("principal"), menu: Menu, onChoose: OnChoose, inRoom: InRoom(), updates: Updates))))));
         });
     }
 }
@@ -335,6 +327,16 @@ public partial class OptionsState : State<Options>
         return DartList<global::Worldloom.Interfaz.Widget>.Of(new global::Worldloom.Interfaz.Widget[]
         {
             new UiSectionTitle("Gráficos"),
+            _label(k, "Buscar lo mejor para esta PC", (g.Search is null) ? "Se hace dentro de un mundo." : "Mide donde estás y baja solo lo que haga falta. Tarda menos de un minuto."),
+            new SizedBox(height: UiSpace.Xs * k),
+            new Wrap(spacing: UiSpace.Sm * k, children: D.Build(new DartList<global::Worldloom.Interfaz.Widget>(), found =>
+            {
+                if (g.Search is null) return;
+                foreach (var fps in new[] { 60, 120, 144 })
+                {
+                    found.Add(new UiButton(label: $"A {fps} FPS", onTap: () => { g.Search(fps); }));
+                }
+            })),
             new ListenableBuilder(listenable: Listenable.Merge(DartList<Listenable>.Of(new Listenable[] { g.Quality, g.RenderScale })), builder: (BuildContext context, global::Worldloom.Interfaz.Widget _1) => new Column(crossAxisAlignment: CrossAxisAlignment.Start, children: DartList<global::Worldloom.Interfaz.Widget>.Of(new global::Worldloom.Interfaz.Widget[]
             {
                 _label(k, ($"Calidad · {((QualityMode)(object)g.Quality.Value).Label}" + $" (resolución {D.Round((D.R(g.RenderScale.Value) * 100L))} %)"), (WorldGame.Autopilot && (WorldGame.MeasureQuality is not null)) ? "Fijada por la medición (--medir)." : "Automática baja la resolución si no llega a 60 FPS."),
@@ -351,16 +353,6 @@ public partial class OptionsState : State<Options>
                     _changed();
                 }),
             }))),
-            _label(k, "Buscar lo mejor para esta PC", (g.Search is null) ? "Se hace dentro de un mundo." : "Mide donde estás y baja solo lo que haga falta. Tarda menos de un minuto."),
-            new SizedBox(height: UiSpace.Xs * k),
-            new Wrap(spacing: UiSpace.Sm * k, children: D.Build(new DartList<global::Worldloom.Interfaz.Widget>(), found =>
-            {
-                if (g.Search is null) return;
-                foreach (var fps in new[] { 60, 120, 144 })
-                {
-                    found.Add(new UiChip(label: $"A {fps} FPS", selected: false, onTap: () => { g.Search(fps); }));
-                }
-            })),
             _switch(k, "Sincronía vertical (sin cortes en la imagen; no pasa de los Hz del monitor)", GraphicsOptions.VSync, (bool v) =>
             {
                 GraphicsOptions.VSync = v;
@@ -389,21 +381,13 @@ public partial class OptionsState : State<Options>
                     }));
                 }
             })),
-            _label(k, "Distancia de dibujado", "Más corta, más FPS. Lo lejano aparece y se va con fundido."),
-            new SizedBox(height: UiSpace.Xs * k),
-            new Wrap(spacing: UiSpace.Sm * k, children: D.Build(new DartList<global::Worldloom.Interfaz.Widget>(), l26_ =>
+            _label(k, $"Distancia de dibujado · {DrawDistance.Current.Label.ToLowerInvariant()}, árboles hasta {DrawDistance.Current.Metres} m", "Más corta, más FPS: la neblina se acerca y la hierba ralea. Montañas y titanes se ven igual."),
+            _slider(value: System.Array.IndexOf(DrawDistance.Ordered, DrawDistance.Current), min: 0, max: DrawDistance.Ordered.Length - 1, onChanged: (double v) =>
             {
-                foreach (var d in DrawDistance.Ordered)
-                {
-                    l26_.Add(new UiChip(label: d.Label, selected: DrawDistance.Current == d, onTap: () =>
-                    {
-                        DrawDistance.Current = d;
-                        GraphicsOptions.Current = GraphicsOptions.Current with { Distance = (int)d.Index };
-                        CameraSettingsStore.SaveDrawDistance(d.EnumName);
-                        _changed();
-                    }));
-                }
-            })),
+                var d = DrawDistance.Ordered[D.Round(v)];
+                DrawDistance.Current = d;
+                GraphicsOptions.Current = GraphicsOptions.Current with { Distance = (int)d.Index };
+            }, onEnd: (double _1) => { CameraSettingsStore.SaveDrawDistance(DrawDistance.Current.EnumName); }),
             _label(k, ("Campo de visión en primera persona · " + $"{D.Round(FollowCamera.FirstPersonFov)}°")),
             _slider(value: FollowCamera.FirstPersonFov, min: 40.0, max: 100.0, onChanged: (double v) => { FollowCamera.FirstPersonFov = v; }, onEnd: CameraSettingsStore.SaveFirstPersonFov),
         });
@@ -464,6 +448,7 @@ public partial class OptionsState : State<Options>
                 }
                 CameraSettingsStore.SaveFlag("herramientas_dev", v);
             }),
+            new KeyBindings(),
             new SizedBox(height: UiSpace.Sm * k),
             new Wrap(spacing: UiSpace.Sm * k, runSpacing: UiSpace.Xs * k, children: DartList<global::Worldloom.Interfaz.Widget>.Of(new global::Worldloom.Interfaz.Widget[]
             {

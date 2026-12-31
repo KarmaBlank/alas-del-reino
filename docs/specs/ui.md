@@ -293,6 +293,20 @@ De arriba solo salen dos cosas: **por qué no se pudo** lo que intentaste y
   salen en el aviso al darle de comer, y lo que puedes hacer («Mantén H
   Domar», «E Súbete», «E Acariciar»), bajo la mira.
 
+### 12.4 Lo que te dan, al medio (2026-12-31, pedido del dueño)
+
+El dueño: «cuando te acercas a un santuario no se entiende qué te dieron […] me
+gustaría esa visual en medio de la pantalla, por cada cosa que te dan».
+
+- Sale **grande y un poco arriba de la mira**: el dibujo con rayos de luz que
+  giran lento, el nombre y, debajo, para qué sirve. 3,6 s; entra y se va con
+  fundido.
+- Para: el poder de un santuario, el cofre, el tesoro y el huevo de una mazmorra,
+  los premios del Códice y el equipo raro, una criatura nueva y cada nivel suyo.
+- **De a uno.** Si llegan varios, hacen fila; con la mochila abierta, esperan.
+- Lo que recoges o fabricas tú sigue a la izquierda, chico (`LootFeedView`).
+- Código: `Gifts.cs` y `GiftView.cs`.
+
 ## 13. Menú de pausa (Esc, 2026-12-09)
 
 Pedido del dueño: «El menú del ESC. Hay que cambiarlo ya a un juego
@@ -324,7 +338,6 @@ Panel modal (`UiPanel`, ancho 460) con estas entradas, en orden:
 |---|---|
 | Continuar | cierra y vuelve a capturar el mouse (igual que Esc) |
 | Mapa | abre el mapa cartografiado (`mapa_y_marcas.md` §4); al cerrarlo se vuelve al juego. La vista del planeta queda en Mayús+M |
-| Equipo | pasa a Equipo (§13.7): lo tuyo y lo de tus criaturas |
 | Inventario | abre el inventario (Tab); al cerrarlo, se vuelve al juego |
 | Códice | abre el libro de la J |
 | Opciones | pasa a Opciones (§13.3) |
@@ -403,80 +416,11 @@ clics, abierto muestra todas las entradas, en sala dice que el mundo
 sigue, cada pestaña de Opciones trae lo suyo, y la tarjeta de primeros
 pasos mide 280 y se pliega a los 10 s.
 
-### 13.7 Equipo (antes Personaje, 2026-12-09)
+### 13.7 Equipo
 
-> Desde el 2026-12-30 se llama **Equipo** y tiene dos pestañas: **«Tú»**
-> (lo de este apartado) y **«Tus criaturas»** (§13.7.1). ← / → o un clic
-> cambian. También se abre con el botón **Equipo** de la mochila; de ahí,
-> Esc cierra en vez de ir a la principal.
-
-Pedido del dueño: «que haya una pantalla de personaje, donde te puedas
-equipar el complemento, la armadura. […] Son 2 ranuras, armadura y
-complemento.» La mano no es una tercera ranura: es la barra, y aquí
-solo se ve y se elige (abajo). Las reglas y los
-números son los de `combate.md` §6; esta pantalla no agrega ninguno.
-Código: `menu/domain/CharacterSheet.cs` y
-`menu/presentation/CharacterView.cs`.
-
-- Es una pantalla del menú (ancho 860). Esc vuelve a la principal con
-  «Equipo» marcada. En solo el mundo sigue en pausa; en una sala no.
-- **A la izquierda**, el viajero dibujado en tinta (170 × 250 a
-  1080 p): el torso y los brazos toman el tono de la armadura, el manto
-  de plumas agrega la capa y el complemento es un dije de oro al
-  cuello. Es una silueta y no una vista 3D: no cuesta nada y se lee
-  igual. Cambia con fundido.
-- **A la derecha, las 2 ranuras**: Armadura y Complemento. Cada una
-  muestra el ícono, el nombre (o «Nada puesto») y sus efectos en verde
-  musgo, uno por línea. Los textos se arman con los números de
-  `Equipment` (resta al daño, caminar, caídas, cuerpo a cuerpo,
-  postura, vida, habilidad, arco), así que nunca se desfasan. Lo puesto
-  tiene el botón **Quitar**, que lo devuelve a la mochila.
-- **Mano** (2026-12-10), debajo de las ranuras: «Mano · casilla N de
-  la barra», el nombre de lo elegido (o «Nada: los puños») y cómo pega,
-  en verde musgo, con los números de `Weapons` (`combate.md` §4.5):
-  cómo se lleva (a una mano, con escudo, a dos manos, arco, hechizos),
-  daño, velocidad y alcance. Lo que no es arma dice «No es un arma:
-  pegas con los puños». Debajo, las **8 casillas de la barra** (44 px,
-  número arriba a la izquierda, la elegida con borde de oro y número en
-  negrita): **clic** o **1–8** eligen otra, igual que en el juego
-  (`CampController.select`). No mueve objetos: para eso, el inventario.
-- **Abajo, «En la mochila»**: las armaduras y complementos que tienes,
-  armaduras primero. **Clic** se lo pone en su ranura (lo anterior
-  vuelve a la mochila). También se **arrastra** a la ranura; la ranura
-  que lo acepta se marca de oro y la otra no lo recibe. Sin nada, dice
-  dónde se fabrican.
-- **En plena pelea** no se cambia: lo dice el aviso de siempre («No en
-  plena pelea · Cámbiate al terminar», `combate.md` §6).
-- **Guardado y coop**: lo puesto se guarda en `combate.json`
-  (`Equipment.toJson`, serializable). Desde el 2026-12-10 **se ve sobre
-  el viajero** en 3.ª persona y **viaja en la sala**: `GearLook.of`
-  (`combat/domain/GearLook.cs`) arma el peto o la cota con el tono de
-  la armadura, hombreras, cinturón, la capa del manto de plumas y el
-  dije del complemento; en coop va el mensaje `f7equipo` al cambiar y
-  cada 4 s, y cada avatar remoto se viste igual (`combate.md` §18.34).
-  La figura de esta pantalla usa tonos de la misma familia
-  (`TravelerFigure.tint`).
-- Pruebas: `pruebas/Features/Menu/CharacterTest.cs` (ranura de cada
-  objeto, los textos de los efectos, la mochila en orden, quitar una
-  ranura deja la otra; en la vista, clic pone, Quitar devuelve y
-  arrastrar a la ranura equivocada no hace nada; la mano: cómo pega un
-  arma y lo demás, y clic en una casilla de la barra la elige).
-
-#### 13.7.1 Tus criaturas (2026-12-30)
-
-- **A la izquierda, todas** (ancho 270, con su propio desplazamiento: da
-  igual tener 3 o 40): tu ave, el grupo y, aparte, «En el establo». Cada
-  una con su color, su nombre y su nivel, o «Equipada» en verde. Clic la
-  muestra; no la equipa.
-- **A la derecha, la elegida**: nombre, qué hace y el botón **Equipar**
-  (`criaturas.md` §7.4). Montado, en su lugar dice «Bájate para cambiar».
-- Debajo, sus **4 ranuras** (silla, alforjas y 2 amuletos,
-  `fauna_por_planeta.md` §5) con el efecto y **Quitar**; las alforjas,
-  además, **Abrir**. Con cosas adentro no se quitan.
-- **«En la mochila»**, solo lo que le va y no lleva puesto. Clic se lo
-  pone (lo anterior vuelve a la mochila); al pasar el mouse, qué hace.
-- Código: `src/Features/Menu/Presentation/CreatureGearView.cs`; la lista
-  sale de `BuildingController.CreatureRows`.
+Desde el 2026-12-31 está en la mochila (`inventario.md` §2.3 y §2.4), no en este
+menú. Lo puesto se ve sobre el viajero y viaja en la sala (`GearLook.cs`,
+`combate.md` §18.34).
 
 ### 13.8 Ventana sin foco (Alt+Tab, 2026-12-15)
 
@@ -586,6 +530,19 @@ mouse se lee directo de Windows y por eso no tenía el problema.
 - Solo lo prende una tecla del jugador. Las fotos (`--foto`) ocultan el
   HUD por código y no lo muestran.
 - Código: `world/presentation/KeyNotice.cs`.
+
+### 13.10 Cambiar teclas (2026-12-31, pedido del dueño)
+
+- Esc → Opciones → Controles → «Cambiar teclas»: clic en una acción y se aprieta
+  la nueva. Esc la deja como estaba. «Volver a las teclas de siempre».
+- **Es un intercambio**: si la nueva ya era de otra acción, esa se queda con la
+  que se soltó, y lo dice. Nunca hay una acción sin tecla.
+- No se usan Esc, Intro ni los números (salir, aceptar y la barra).
+- Escribiendo en un cuadro, y las letras con Ctrl (Ctrl+C), van tal cual.
+- Los avisos, el panel F1 y las pistas muestran la tecla nueva.
+- Se guarda en `ajustes.json`, clave `teclas`.
+- Código: `KeyMap.cs`. Se traduce en la entrada (eventos de `Juego.cs` y lectura
+  de `WinKeys.cs`); el resto del juego sigue preguntando por la de siempre.
 
 ## 14. La ventanita al pasar el mouse (2026-12-30, pedido del dueño)
 

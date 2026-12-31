@@ -44,7 +44,7 @@ public sealed class WinKeys
         var down = new DartSet<LogicalKeyboardKey>();
         if (!WinInput.OwnWindow(out _)) return down;
         foreach (var (key, vk) in Table)
-            if (WinInput.Down((int)vk)) down.Add(key);
+            if (WinInput.Down((int)vk)) down.Add(KeyMap.To(key));
         return down;
     }
 }

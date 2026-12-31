@@ -528,7 +528,7 @@ public partial class DungeonController
             _store.Save(_seed.Value, _cleared);
             GameSounds.Combat(SfxKind.SpellHeal, gain: 0.6, pitch: 1.4);
             var r2 = new DartRandom((n.Id * 7907) ^ _seed.Value);
-            Camp.Receive(new DartMap<string, long> { { "cristal", 1 + r2.NextInt(2L) }, { "carbon", 4 + r2.NextInt(5L) } });
+            Camp.Give("Cofre de la mazmorra", null, new DartMap<string, long> { { "cristal", 1 + r2.NextInt(2L) }, { "carbon", 4 + r2.NextInt(5L) } });
             return;
         }
         _done(t, "cofre");
@@ -543,10 +543,10 @@ public partial class DungeonController
         {
             var egg = new CreatureEgg(kinds[r.NextInt(kinds.Length)].Number, r.NextInt(D.Shl(1L, 31)));
             Creatures.GiveEgg(egg);
-            Camp.Say($"Un huevo de {egg.Def.Name}");
+            Camp.Gifts.Give(new Gift($"Un huevo de {egg.Def.Name}", "Incúbalo en un nido o junto a una fogata", Pal: CreatureGenome.Create(egg.Def, egg.Seed)));
         }
         double far = (Game.StartPoint is { } t20_ ? t20_.DistanceTo(t.Origin) : default(double?)) ?? 0.0;
-        Camp.Receive(new DartMap<string, long>
+        Camp.Give("El tesoro de la mazmorra", null, new DartMap<string, long>
         {
             { "cristal", 4 + r.NextInt(3L) },
             { (far > 4000L) ? "lingote_hierro" : "lingote_cobre", 3 + r.NextInt(3L) },

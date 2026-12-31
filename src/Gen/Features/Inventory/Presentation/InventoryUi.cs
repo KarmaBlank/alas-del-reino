@@ -42,9 +42,6 @@ public interface InventoryUiModel
     /// <summary>Lo que llevas puesto, para comparar en la ficha (§1).</summary>
     (string Armor, string Trinket) Worn { get; }
 
-    /// <summary>Pasar a Equipo: lo tuyo y lo de tus criaturas (`ui.md` §13.7).</summary>
-    void OpenEquipment();
-
     void Craft(Recipe r);
 
     void Select(long slot);
@@ -226,8 +223,14 @@ public partial class InventoryPanel : StatefulWidget
     /// <summary>Órdenes del control o del teclado (cruceta, A, X…).</summary>
     public readonly DartStream<PanelCommand> Commands;
 
-    public InventoryPanel(InventoryUiModel model, DartStream<PanelCommand> commands, Key key = null) : base(key: key)
+    /// <summary>Lo puesto y tus criaturas, a la izquierda (`inventario.md` §2.3).</summary>
+    public readonly WornHooks You;
+    public readonly CreatureGearHooks Pals;
+
+    public InventoryPanel(InventoryUiModel model, DartStream<PanelCommand> commands, WornHooks you, CreatureGearHooks pals, Key key = null) : base(key: key)
     {
+        this.You = you;
+        this.Pals = pals;
         this.Model = model;
         this.Commands = commands;
     }
@@ -343,7 +346,12 @@ public partial class InventoryPanelState : State<InventoryPanel>
     public void _clickSlot(long i)
     {
         bool shift = HardwareKeyboard.Instance.IsShiftPressed;
-        if (shift)
+        var panel = (InventoryPanel)(object)Widget;
+        if (HardwareKeyboard.Instance.IsControlPressed && WornColumn.Swap(panel.You, panel.Pals, M.Inventory, i))
+        {
+            _held = null;
+        }
+        else if (shift)
         {
             M.QuickMoveSlot(i);
             _held = null;
@@ -369,6 +377,10 @@ public partial class InventoryPanelState : State<InventoryPanel>
 
     public void _command(PanelCommand c)
     {
+        if (Creatures)
+        {
+            return;
+        }
         if (!Mounted)
         {
             return;
@@ -495,16 +507,39 @@ public partial class InventoryPanelState : State<InventoryPanel>
     public override global::Worldloom.Interfaz.Widget Build(BuildContext context)
     {
         double k = InventoryUiLib.UiScaleOf(context);
-        return new RepaintBoundary(child: new ValueListenableBuilder<long>(valueListenable: M.Revision, builder: (BuildContext context2, long _1, global::Worldloom.Interfaz.Widget _2) => new ColoredBox(color: UiColors.Scrim, child: new Center(child: new UiEnter(child: new Container(padding: new EdgeInsets(default(EdgeInsets.CtorAll), UiSpace.Xl * k), decoration: new BoxDecoration(color: UiColors.PaperSolid, borderRadius: new BorderRadius(default(BorderRadius.CtorCircular), UiRadius.Lg * k), border: Border.All(color: UiColors.InkSoft, width: 1.6 * k), boxShadow: UiShadows.Card(k)), child: new Stack(children: DartList<global::Worldloom.Interfaz.Widget>.Of(new global::Worldloom.Interfaz.Widget[]
+        return new RepaintBoundary(child: new ValueListenableBuilder<long>(valueListenable: M.Revision, builder: (BuildContext context2, long _1, global::Worldloom.Interfaz.Widget _2) => new ColoredBox(color: UiColors.Scrim, child: new Center(child: new UiEnter(child: new Container(padding: new EdgeInsets(default(EdgeInsets.CtorAll), UiSpace.Xl * k), decoration: new BoxDecoration(color: UiColors.PaperSolid, borderRadius: new BorderRadius(default(BorderRadius.CtorCircular), UiRadius.Lg * k), border: Border.All(color: UiColors.InkSoft, width: 1.6 * k), boxShadow: UiShadows.Card(k)), child: _pages(k)))))));
+    }
+
+    /// <summary>El apartado «Criaturas» en vez de la mochila (`inventario.md` §2.4). Se recuerda al cerrar.</summary>
+    public static bool Creatures;
+
+    /// <summary>Las dos pestañas, y la elegida debajo.</summary>
+    global::Worldloom.Interfaz.Widget _pages(double k)
+    {
+        global::Worldloom.Interfaz.Widget tab(string label, bool on) => new Padding(padding: new EdgeInsets(default(EdgeInsets.CtorOnly), right: UiSpace.Sm * k), child: new UiChip(label: label, selected: Creatures == on, onTap: () => SetState(() => { Creatures = on; _held = null; })));
+        var pals = ((InventoryPanel)(object)Widget).Pals;
+        return new Column(crossAxisAlignment: CrossAxisAlignment.Start, mainAxisSize: MainAxisSize.Min, children: DartList<global::Worldloom.Interfaz.Widget>.Of(new global::Worldloom.Interfaz.Widget[]
+        {
+            new Row(mainAxisSize: MainAxisSize.Min, children: DartList<global::Worldloom.Interfaz.Widget>.Of(new[] { tab("Mochila", false), tab("Criaturas", true) })),
+            new SizedBox(height: UiSpace.Md * k),
+            Creatures ? new SizedBox(width: 1000.0 * k, height: 600.0 * k, child: new PalsPage(pals)) : _bagPage(k),
+        }));
+    }
+
+    global::Worldloom.Interfaz.Widget _bagPage(double k)
+    {
+        return new Stack(children: DartList<global::Worldloom.Interfaz.Widget>.Of(new global::Worldloom.Interfaz.Widget[]
         {
             new Row(mainAxisSize: MainAxisSize.Min, crossAxisAlignment: CrossAxisAlignment.Start, children: DartList<global::Worldloom.Interfaz.Widget>.Of(new global::Worldloom.Interfaz.Widget[]
             {
+                new WornColumn(((InventoryPanel)(object)Widget).You, ((InventoryPanel)(object)Widget).Pals, M.Inventory),
+                new SizedBox(width: UiSpace.Xl * k),
                 _grid(k),
                 new SizedBox(width: UiSpace.Xl * k),
                 new SizedBox(width: CraftingWidth * k),
             })),
             new Positioned(top: 0.0, bottom: 0.0, right: 0.0, width: CraftingWidth * k, child: _crafting(k)),
-        }))))))));
+        }));
     }
 
     public global::Worldloom.Interfaz.Widget _grid(double k)
@@ -522,9 +557,16 @@ public partial class InventoryPanelState : State<InventoryPanel>
             }, onExit: (PointerExitEvent _1) =>
             {
                 _hover = (_hover == i) ? (long?)(null) : (long?)(_hover);
-            }, child: new DragTarget<object>(onAcceptWithDetails: (DragTargetDetails<object> d) =>
+            }, child: new DragTarget<object>(onWillAcceptWithDetails: d => d.Data is long or WornDrag, onAcceptWithDetails: (DragTargetDetails<object> d) =>
             {
-                M.MoveSlot(D.Int(d.Data), i);
+                if (d.Data is WornDrag worn)
+                {
+                    worn.Off();
+                }
+                else
+                {
+                    M.MoveSlot(D.Int(d.Data), i);
+                }
                 SetState(() => { _held = null; });
             }, builder: (BuildContext context, DartList<object> cand, DartList<object> _1) => new Listener(onPointerDown: (PointerDownEvent e) =>
             {
@@ -539,7 +581,7 @@ public partial class InventoryPanelState : State<InventoryPanel>
                 {
                     M.DropSlot(i);
                 }
-            }, child: (_held is null) ? new UiTip(() => ItemCards.Item(inv, i, M.Worn, "Clic der.: partir · Q: tirar", Context), view, pinned: _keys && i == _focus) : view))))));
+            }, child: (_held is null) ? new UiTip(() => ItemCards.Item(inv, i, M.Worn, Equipment.IsGear(s.Id) || GearItems.ById(s.Id) is not null ? "Ctrl+clic: poner · Q: tirar" : "Clic der.: partir · Q: tirar", Context), view, pinned: _keys && i == _focus) : view))))));
         }
         long rows = D.DivInt(inv.Size, _cols);
         // Con filtro, lo que coincide se junta al principio de la mochila y lo
@@ -563,7 +605,6 @@ public partial class InventoryPanelState : State<InventoryPanel>
             l18_.Add(new SizedBox(width: (slot + 5L * k) * _cols, child: new Row(children: DartList<global::Worldloom.Interfaz.Widget>.Of(new global::Worldloom.Interfaz.Widget[]
             {
                 new Expanded(child: new Text("Mochila", style: UiText.Title(k))),
-                new UiButton(label: "Equipo", onTap: M.OpenEquipment),
             }))));
             l18_.Add(new SizedBox(height: UiSpace.Sm * k));
             l18_.Add(new ListenableBuilder(listenable: _filter, builder: (BuildContext context, global::Worldloom.Interfaz.Widget _1) => new StorageToolbar(inv: inv, filter: _filter, from: Inventory.HotbarSize, width: (slot + 5L * k) * _cols, onSort: M.SortBag)));

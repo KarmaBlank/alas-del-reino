@@ -803,6 +803,32 @@ public partial class CreatureBody
     /// (§17.10.5).
     /// </summary>
     public double Pleased = 0.0;
+    /// <summary>
+    /// Lo que dice con el cuerpo (§17.10.7). Las orejas: hacia adelante (−) o atrás
+    /// (+). Agachada para que subas, y con la cabeza baja para tu mano (0–1: a dónde va).
+    /// </summary>
+    public double EarMood = 0.0;
+    public double Kneel = 0.0;
+    public double Bow = 0.0;
+    /// <summary>El tirón del mordisco (0–1).</summary>
+    public double Chew = 0.0;
+    /// <summary>Contenta (s que le quedan): mueve la cola y cabecea.</summary>
+    public double Joy = 0.0;
+    public double _kneel, _bow;
+    double _joy, _joyT;
+
+    void _stepTalk(double dt)
+    {
+        double k = 1 - System.Math.Exp(-3 * dt);
+        _kneel += ((Ridden ? 0 : Kneel) - _kneel) * k;
+        _bow += (Bow - _bow) * k;
+        Joy = System.Math.Max(0, Joy - dt);
+        _joy += ((Joy > 0 ? 1 : 0) - _joy) * (1 - System.Math.Exp(-6 * dt));
+        _joyT += dt;
+    }
+
+    /// <summary>Cuánto baja el cuerpo al agacharse, en partes de su alto de pie.</summary>
+    double _kneelBy => BodyTalk.KneelDepth * _kneel;
     public double _blinkIn = 1.5;
     public double _blinkT = -1.0;
     public double _eyeYaw = 0.0;
@@ -2082,6 +2108,7 @@ public partial class CreatureBody
         // Corriendo baja lo justo para que la pata apoyada llegue (§5.2.6).
         double crouch = ((Planner is null) || Ridden || Airborne || _swimming) ? 0.0 : System.Math.Max(0.0, _standHeight - RunStand * Genome.LegLength) * Planner.Fastness(sp2);
         _runDip += (crouch - _runDip) * System.Math.Min(1.0, 10L * dt);
+        _stepTalk(dt);
         var head = Spine.Point(0L);
         head.AddScaled(Velocity, dt);
         if (Airborne)
@@ -2103,7 +2130,7 @@ public partial class CreatureBody
                 var c13_ when (c13_ == BodyGesture.Sleep || c13_ == BodyGesture.Die) => 0.6,
                 _ => 0.0,
             }));
-            double targetH = ground0 + _standHeight * (1L - lower - Tiredness * 0.12 - ((_windup > 0L) ? (double)(0.04) : (double)(0L))) + Spine.Radii[0] * 0.5 - ((Gesture == BodyGesture.Eat) ? (double)(_standHeight * 0.55) : (double)(0L)) - _stepDip() - LandHead * _landDip * _standHeight - _runDip;
+            double targetH = ground0 + _standHeight * (1L - lower - _kneelBy - 0.3 * _bow - Tiredness * 0.12 - ((_windup > 0L) ? (double)(0.04) : (double)(0L))) + Spine.Radii[0] * 0.5 - ((Gesture == BodyGesture.Eat) ? (double)(_standHeight * 0.55) : (double)(0L)) - _stepDip() - LandHead * _landDip * _standHeight - _runDip;
             double h = Ground.HeightOf(head.X, head.Y, head.Z) - Spine.GroundFix[0];
             // Nadando: la cabeza afuera del agua, sin buscar el fondo (§18.2),
             // pero el cuello a lo más a [neckAfloat] sobre el lomo que flota
@@ -2287,6 +2314,12 @@ public partial class CreatureBody
         hipDir.Normalize();
         _turnToward(_tailDir, hipDir, 3L * dt);
         var tailDir = _tailDir;
+        if (_joy > 0.01)
+        {
+            // Contenta mueve la cola de lado a lado; las grandes, más lento.
+            var across = up.Cross(tailDir);
+            tailDir = (tailDir + (across * (0.75 * _joy * System.Math.Sin(_joyT * 13 / System.Math.Sqrt(System.Math.Max(0.5, Genome.Size)))))).Normalized();
+        }
         foreach (var t in Tails)
         {
             t.SetRoot(tailRoot.X, tailRoot.Y, tailRoot.Z);
@@ -2429,6 +2462,9 @@ public partial class CreatureBody
                 pitch = -EatPitch;
             }
             pitch -= 0.35 * Tiredness;
+            // Contenta cabecea; ofreciéndote la cabeza, la baja.
+            pitch += 0.35 * Chew;
+            pitch += 0.3 * _joy * System.Math.Sin(_joyT * 11) - 0.45 * _bow;
         }
         // El golpe alza la cabeza un momento (sin esperar a la meta).
         double lift = _recoilLift;
@@ -2518,7 +2554,7 @@ public partial class CreatureBody
         {
             double side = (e == 0) ? -1.0 : 1.0;
             // Hacia atrás: con la rapidez (viento) y con el tirón al arrancar.
-            double backWant = D.Clamp((double)(0.25 * System.Math.Min(1.0, Speed / System.Math.Max(0.5, Genome.Size)) + 0.04 * fwdAcc), -0.3, 0.7);
+            double backWant = D.Clamp((double)(0.25 * System.Math.Min(1.0, Speed / System.Math.Max(0.5, Genome.Size)) + 0.04 * fwdAcc + EarMood), -0.4, 0.75);
             // Hacia afuera: la de afuera de la curva se abre.
             double outWant = D.Clamp((double)((-side) * _bank * 1.5), -0.4, 0.4);
             const double k = 90.0;
@@ -3615,7 +3651,7 @@ public partial class CreatureBody
             // revés (lo marca [_surge]).
             double surge = (-_surge) * 0.09 * _standHeight * (2L * t - 1L) - _landDip * _standHeight - _runDip;
             // Nadando (§18.2): el lomo flota a ras del agua.
-            double target = _swimming ? Ground.WaterHeight - Spine.Radii[i] * FloatSink : @base + System.Math.Max(_standHeight * (1L - lower(t) - Tiredness * 0.12) * (1L - (Hoofed ? 0.0 : 0.1) * t), _standMin * (1L - lower(t) - Tiredness * 0.12) + _standSag) + surge;
+            double target = _swimming ? Ground.WaterHeight - Spine.Radii[i] * FloatSink : @base + System.Math.Max(_standHeight * (1L - lower(t) - _kneelBy - Tiredness * 0.12) * (1L - (Hoofed ? 0.0 : 0.1) * t), _standMin * (1L - lower(t) - _kneelBy - Tiredness * 0.12) + _standSag) + surge;
             long o = i * 3;
             double h = Spine.HeightAt(Ground, i);
             // El vientre dibujado nunca dentro del suelo (§4.7.1).

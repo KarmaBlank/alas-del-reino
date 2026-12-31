@@ -75,6 +75,9 @@ public partial class CombatView
     /// <summary>Flechas que llevas, con el arco en la mano (−1 sin arco, §17.3).</summary>
     public readonly long Arrows;
     public readonly string Hint;
+    /// <summary>Qué hace tu criatura, y si miras a una para mandarla (§7.3).</summary>
+    public readonly PalDuty Duty;
+    public readonly bool Aiming;
     public readonly DartList<string> Log;
     /// <summary>Tu maná (0–1; −1 no se muestra, §17.5).</summary>
     public readonly double Mana;
@@ -85,7 +88,7 @@ public partial class CombatView
     public readonly string Spell;
     public readonly bool SpellReady;
 
-    public CombatView(bool inFight = false, DartList<CombatUnit> wild = null, CombatUnit mine = null, double charge = 0.0, double stamina = 1.0, bool exhausted = false, long arrows = -1, double draw = 0.0, double heavy = 0.0, string hint = "", DartList<string> log = null, double mana = -1.0, string spell = "", bool spellReady = true, double hp = 1.0, DartList<(string Key, string Label, double Ready)> mount = null)
+    public CombatView(bool inFight = false, DartList<CombatUnit> wild = null, CombatUnit mine = null, double charge = 0.0, double stamina = 1.0, bool exhausted = false, long arrows = -1, double draw = 0.0, double heavy = 0.0, string hint = "", PalDuty duty = PalDuty.Alone, bool aiming = false, DartList<string> log = null, double mana = -1.0, string spell = "", bool spellReady = true, double hp = 1.0, DartList<(string Key, string Label, double Ready)> mount = null)
     {
         wild ??= new DartList<CombatUnit>();
         log ??= new DartList<string>();
@@ -100,6 +103,8 @@ public partial class CombatView
         this.Draw = draw;
         this.Heavy = heavy;
         this.Hint = hint;
+        this.Duty = duty;
+        this.Aiming = aiming;
         this.Log = log;
         this.Mana = mana;
         this.Spell = spell;
@@ -110,7 +115,7 @@ public partial class CombatView
 
     public override bool Equals(object other)
     {
-        return (other is CombatView) && (((CombatView)other).InFight == InFight) && (D.Eq(((CombatView)other).Mine, Mine)) && (((CombatView)other).Charge == Charge) && (((CombatView)other).Stamina == Stamina) && (((CombatView)other).Exhausted == Exhausted) && (((CombatView)other).Arrows == Arrows) && (((CombatView)other).Draw == Draw) && (((CombatView)other).Heavy == Heavy) && (((CombatView)other).Hint == Hint) && (((CombatView)other).Mana == Mana) && (((CombatView)other).Hp == Hp) && (((CombatView)other).Spell == Spell) && (((CombatView)other).SpellReady == SpellReady) && _same<CombatUnit>(((CombatView)other).Wild, Wild) && _same<(string Key, string Label, double Ready)>(((CombatView)other).Mount, Mount) && _same<string>(((CombatView)other).Log, Log);
+        return (other is CombatView) && (((CombatView)other).InFight == InFight) && (D.Eq(((CombatView)other).Mine, Mine)) && (((CombatView)other).Charge == Charge) && (((CombatView)other).Stamina == Stamina) && (((CombatView)other).Exhausted == Exhausted) && (((CombatView)other).Arrows == Arrows) && (((CombatView)other).Draw == Draw) && (((CombatView)other).Heavy == Heavy) && (((CombatView)other).Hint == Hint) && (((CombatView)other).Duty == Duty) && (((CombatView)other).Aiming == Aiming) && (((CombatView)other).Mana == Mana) && (((CombatView)other).Hp == Hp) && (((CombatView)other).Spell == Spell) && (((CombatView)other).SpellReady == SpellReady) && _same<CombatUnit>(((CombatView)other).Wild, Wild) && _same<(string Key, string Label, double Ready)>(((CombatView)other).Mount, Mount) && _same<string>(((CombatView)other).Log, Log);
     }
 
     public static bool _same<T>(DartList<T> a, DartList<T> b)
@@ -306,7 +311,7 @@ public partial class GearSlotsView : StatelessWidget
     public static Widget _slot(string id, string label, double k, HudIcon icon = null)
     {
         bool full = id is not null;
-        return new Tooltip(message: full ? label : $"{label}: vacía. Equípala en Esc → Equipo", child: new SizedBox(width: 32L * k, height: 32L * k, child: new Stack(children: D.Build(new DartList<Widget>(), l2_ =>
+        return new Tooltip(message: full ? label : $"{label}: vacía. Equípala en la mochila (Tab)", child: new SizedBox(width: 32L * k, height: 32L * k, child: new Stack(children: D.Build(new DartList<Widget>(), l2_ =>
         {
             l2_.Add(new Positioned(default(Positioned.CtorFill), child: new DecoratedBox(decoration: new BoxDecoration(color: full ? (Color)(UiColors.PaperSolid) : (Color)(null), borderRadius: new BorderRadius(default(BorderRadius.CtorCircular), 6L * k), border: Border.All(color: full ? UiColors.InkSoft : UiColors.InkFaint, width: (full ? 1.2 : 0.8) * k)), child: new Center(child: full ? (Widget)(new ItemIcon(id, size: 28L * k)) : (Widget)(new Opacity(opacity: 0.3, child: (icon is not null) ? (StatelessWidget)(new HudIconView(icon, size: 22L * k, mono: true)) : (StatelessWidget)(new Text(DartString.At(label, 0L), style: UiText.Detail(k)))))))));
             if (full)
@@ -1173,9 +1178,10 @@ public static partial class CombatHudLib
                     new SizedBox(width: UiSpace.Md * k),
                     new UiKey("Z"),
                     new SizedBox(width: UiSpace.Xs * k),
-                    new SizedBox(width: 90L * k, child: new Column(crossAxisAlignment: CrossAxisAlignment.Start, mainAxisSize: MainAxisSize.Min, children: DartList<Widget>.Of(new Widget[]
+                    new SizedBox(width: 150L * k, child: new Column(crossAxisAlignment: CrossAxisAlignment.Start, mainAxisSize: MainAxisSize.Min, children: DartList<Widget>.Of(new Widget[]
                     {
-                        new Text(ready ? "¡Habilidad lista!" : "Habilidad", style: UiText.Detail(k, color: ready ? UiColors.GoldInk : UiColors.InkMuted)),
+                        new Text(v.Aiming ? "¡A esa!" : v.Duty == PalDuty.Heel ? "¡A pelear!" : "¡Conmigo!", style: UiText.Body(k)),
+                        new Text(v.Duty == PalDuty.Heel ? "A tu lado" : v.Duty == PalDuty.Sent ? "Va por la que dijiste" : "Pelea sola", style: UiText.Detail(k)),
                         new SizedBox(height: 2L * k),
                         CombatHudLib._bar(v.Charge, ready ? UiColors.Gold : UiColors.GoldInk, k),
                     }))),

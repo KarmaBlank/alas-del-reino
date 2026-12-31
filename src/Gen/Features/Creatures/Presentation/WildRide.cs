@@ -293,10 +293,14 @@ public partial class WildRide
             var look = axis(8L);
             var right = up.Cross(look);
             right.Normalize();
-            return game.CameraPosition + (look * 0.42) - (axis(4L) * 0.27) + (right * ((i == 0) ? -0.13 : 0.13));
+            // Flojas para ella: se te escurren hacia adelante (§17.10.7).
+            double slide = _slide(i);
+            return game.CameraPosition + (look * (0.42 + 0.16 * slide)) - (axis(4L) * (0.27 - 0.05 * slide)) + (right * ((i == 0) ? -0.13 : 0.13));
         }
         return (_c.HandAt is { } t12_ ? t12_(1 - i) : default(Vector3)) ?? game.LocalState.Rider.Position;
     }
+
+    double _slide(long i) => _run is null ? 0 : BodyTalk.Slide(_c._clock + i * 0.45, _run.Hold.Missing);
 
     /// <summary>Las riendas en tus manos, ya dibujado el cuadro.</summary>
     public void DrawReins(double dt)
@@ -334,7 +338,7 @@ public partial class WildRide
         }
         side.Normalize();
         side.Scale(wide);
-        (_reins ??= new ReinsView(game.Scene)).Show(level: _have, hand: _reinHand, eye: game.CameraPosition, head: head, side: side, up: up, taut: (h.Phase == BuckPhase.Pull) ? 1.0 : 0.35);
+        (_reins ??= new ReinsView(game.Scene)).Show(level: _have, hand: _reinHand, eye: game.CameraPosition, head: head, side: side, up: up, taut: ((h.Phase == BuckPhase.Pull) ? 1.0 : 0.35) * (1 - 0.8 * _slide(0)));
     }
 
     /// <summary>
@@ -458,22 +462,12 @@ public partial class WildRide
         c._tamed.Add(l.Key);
         c._tellTame(l, TameMode.Mine);
         l.Trust.Follow = 0.0;
-        long i = c.Party.Party.IndexOf(mine);
-        if (i >= 0)
-        {
-            if (!c.Party.Choose(i, c._terrainAt(l.Body.Center)))
-            {
-                c.Party.OutIndex = i;
-            }
-        }
-        else
-        {
-            // Sin lugar en el grupo: se va al establo.
-            c._dismount();
-            c._sayGoodbye();
-        }
+        // Con el grupo lleno le deja el lugar la última que llevabas (§17.10.9).
+        c.Party.OutIndex = null;
+        c.Party.Equip(mine);
+        c.Party.OutIndex = c.Party.Last;
         c._saveNow();
-        c._say($"¡{s.Name} es tuya!", detail: (milestone is not null) ? $"¡{milestone.Value} especies vinculadas en el Códice!" : (i >= 0) ? "Ahora la llevas tú · E baja · V la despide" : "Tu grupo está lleno: te espera en el establo");
+        c._say($"¡{s.Name} es tuya!", detail: (milestone is not null) ? $"¡{milestone.Value} especies vinculadas en el Códice!" : "Ahora la llevas tú · E baja · Tab: todas tus criaturas");
         c.ResearchTask(s.Number, CodexTask.Bond);
     }
 

@@ -407,6 +407,24 @@ public partial class BuildState
         return ExtentOf(@base) + BaseRules.Reach;
     }
 
+    /// <summary>Una obra sin piezas ni andamios (sin contar [except]). La del lomo de un titán se queda.</summary>
+    public bool IsEmptyBase(long id, long except = -1)
+    {
+        var b = Bases[id];
+        if ((b is null) || ((b.Carrier is not null) && (!RaftRules.IsRaft(b.Carrier))) || CountOf(id) > 0)
+        {
+            return false;
+        }
+        foreach (var sc in Scaffolds.Values)
+        {
+            if (sc.Base == id && sc.Id != except)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /// <summary>
     /// La obra que tiene una pieza a menos de [BaseRules.reach] + [extra] de
     /// [p] (la de la pieza más cercana si hay dos), o null (§6: sin zonas).
@@ -1576,6 +1594,14 @@ public partial class BuildState
             }
             Scaffolds[sc.Id] = sc;
             _bump(sc.Id);
+        }
+        // Las obras vacías que dejaron los andamios quitados antes del 2026-12-31.
+        foreach (long id in Bases.Keys.ToList())
+        {
+            if (IsEmptyBase(id))
+            {
+                Bases.Remove(id);
+            }
         }
         foreach (var u in (D.AsList<object>(m["deshacer"])) ?? new DartList<object>())
         {

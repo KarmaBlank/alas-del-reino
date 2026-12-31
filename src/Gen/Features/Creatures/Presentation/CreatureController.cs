@@ -96,7 +96,6 @@ public partial class CreatureControllerLive
     public readonly HeartPulse Pulse = new HeartPulse();
     public double LookUntil = 0.0;
     public double BackOffUntil = 0.0;
-    public double LovedUntil = 0.0;
     public double PetUntil = 0.0;
     /// <summary>
     /// Ventana de calma tras pelear (`criaturas.md` §6): hasta este reloj.
@@ -279,6 +278,8 @@ public partial class CreatureController
     public System.Action OnBirdSlip;
     /// <summary>Cuántas hay de un objeto en tu mochila (la pone la página).</summary>
     public System.Func<string, long> Carried;
+    /// <summary>Lo que llevas en la mano (`criaturas.md` §17.10.7): la salvaje lo mira.</summary>
+    public System.Func<string> InHand;
     /// <summary>Dónde está tu mano (0 derecha, 1 izquierda) en la vista de ahora.</summary>
     public System.Func<long, Vector3> HandAt;
     /// <summary>Cuándo comió la compañera por última vez (§17.4).</summary>
@@ -288,14 +289,7 @@ public partial class CreatureController
     /// Página del libro: 0 Tus criaturas, 1 Códice, 2 Diario del planeta
     /// (`codice_v2.md` §4).
     /// </summary>
-    public readonly ValueNotifier<long> CodexPage = new ValueNotifier<long>(0L);
-    public bool _pageChosen = false;
-    /// <summary>La criatura elegida en «Tus criaturas».</summary>
-    public readonly ValueNotifier<long> MenuIndex = new ValueNotifier<long>(0L);
-    /// <summary>La mejora elegida (↑ / ↓) en la ficha (`menu_criaturas.md` §4).</summary>
-    public readonly ValueNotifier<long> MenuRow = new ValueNotifier<long>(0L);
-    /// <summary>Sube cuando cambia una ficha (una mejora subida): el libro se rearma.</summary>
-    public readonly ValueNotifier<long> MenuTick = new ValueNotifier<long>(0L);
+    public readonly ValueNotifier<long> CodexPage = new ValueNotifier<long>(1L);
     private FlightSummonProbe _probeLate;
     private bool _probeLateSet;
     public FlightSummonProbe _probe
@@ -534,94 +528,26 @@ public partial class CreatureController
     }
 
     /// <summary>
-    /// J: abre o cierra el libro (`menu_criaturas.md` §1). La primera vez
-    /// abre en «Tus criaturas» si ya tienes alguna; después, en la última
-    /// página que miraste.
+    /// J: abre o cierra el libro (`menu_criaturas.md` §1), en la última página
+    /// que miraste. Tus criaturas están en la mochila (`inventario.md` §2.4).
     /// </summary>
     public void ToggleCodex()
     {
-        if ((!((bool)(object)CodexOpen.Value)) && (!_pageChosen))
-        {
-            CodexPage.Value = Party.Party.IsEmpty ? 1L : 0L;
-        }
         CodexOpen.Value = !((bool)(object)CodexOpen.Value);
     }
 
     /// <summary>Q / E con el libro abierto: página anterior o siguiente.</summary>
     public void TurnPage(long delta)
     {
-        _pageChosen = true;
-        CodexPage.Value = D.Clamp((D.L(CodexPage.Value) + delta), 0L, 2L);
+        CodexPage.Value = D.Clamp((D.L(CodexPage.Value) + delta), 1L, 2L);
     }
 
-    /// <summary>← / → con el libro abierto: criatura anterior o siguiente.</summary>
-    public void PickCreature(long delta)
+    /// <summary>Pone o quita el pelaje raro (premio del Códice, `codice_v2.md` §2).</summary>
+    public void ToggleCoat(Companion c)
     {
-        long n = Party.Party.Length;
-        if ((n == 0) || (D.L(CodexPage.Value) != 0))
-        {
-            return;
-        }
-        MenuIndex.Value = D.Mod((D.L(MenuIndex.Value) + delta), n);
-    }
-
-    /// <summary>↑ / ↓ con el libro abierto: mejora anterior o siguiente.</summary>
-    public void PickUpgrade(long delta)
-    {
-        if (D.L(CodexPage.Value) != 0)
-        {
-            return;
-        }
-        long n = CreatureStat.Values.Length;
-        MenuRow.Value = D.Mod((D.L(MenuRow.Value) + delta), n);
-    }
-
-    /// <summary>
-    /// Enter con el libro abierto: sube un rango la mejora elegida de la
-    /// criatura elegida (`criaturas.md` §17.6). Devuelve si se pudo.
-    /// </summary>
-    public bool RaiseSelected()
-    {
-        if ((D.L(CodexPage.Value) != 0) || Party.Party.IsEmpty)
-        {
-            return false;
-        }
-        var c = Party.Party[D.Clamp(D.L(MenuIndex.Value), 0L, Party.Party.Length - 1)];
-        bool ok = c.Raise(CreatureStat.Values[D.L(MenuRow.Value)]);
-        if (ok)
-        {
-            MenuTick.Value++;
-            _saveNow();
-        }
-        return ok;
-    }
-
-    /// <summary>
-    /// T con el libro abierto en «Tus criaturas»: pone o quita el pelaje
-    /// raro a la elegida (premio del Códice, `codice_v2.md` §2). Devuelve
-    /// si el libro usó la tecla.
-    /// </summary>
-    public bool ToggleCoat()
-    {
-        if ((!((bool)(object)CodexOpen.Value)) || (D.L(CodexPage.Value) != 0) || Party.Party.IsEmpty)
-        {
-            return false;
-        }
-        long i = D.Clamp(D.L(MenuIndex.Value), 0L, Party.Party.Length - 1);
-        var c = Party.Party[i];
-        if (!Codex.HasReward(ResearchReward.RareCoat))
-        {
-            _say("El pelaje raro se gana en el Códice", detail: "Investiga especies: hito de 45 puntos");
-            return true;
-        }
-        if (c.Genome.Rare)
-        {
-            _say($"{c.Name} ya es de la variante rara");
-            return true;
-        }
         c.Coat = !c.Coat;
         var live = _companion;
-        if ((Party.OutIndex == i) && (live is not null) && (!live.Leaving) && (!_riding))
+        if (D.Identical(Party.Out, c) && (live is not null) && (!live.Leaving) && (!_riding))
         {
             var pos = live.Body.Center.Clone();
             _retireCompanion();
@@ -629,22 +555,7 @@ public partial class CreatureController
             o11_.Brain.State = BrainStateOfCreatureBrain.Follow;
             _companion = o11_;
         }
-        MenuTick.Value++;
         _saveNow();
-        _say(c.Coat ? $"{c.Name} luce el pelaje raro" : $"{c.Name} vuelve a su pelaje");
-        return true;
-    }
-
-    /// <summary>Las fichas del grupo para el menú (`criaturas.md` §17.9).</summary>
-    public DartList<CompanionSheet> Sheets()
-    {
-        return D.Build(new DartList<CompanionSheet>(), l12_ =>
-        {
-            foreach (var c in Party.Party)
-            {
-                l12_.Add(CompanionSheet.Of(c));
-            }
-        });
     }
 
     /// <summary>H (mantener): extiende la mano para vincularse (§6.3).</summary>
@@ -1191,6 +1102,56 @@ public partial class CreatureController
         return true;
     }
 
+    public FoodMood _moodOf(CreatureControllerLive l)
+    {
+        return BodyTalk.MoodFor(l.Genome.Species, InHand?.Invoke(), grown: l.Genome.Growth >= 1L);
+    }
+
+    /// <summary>
+    /// Lo que dice con el cuerpo (§17.10.7): sigue tu comida con la cabeza y las
+    /// orejas, o le da la espalda a la que no quiere; con la confianza llena baja el
+    /// lomo si se monta, o la cabeza si no.
+    /// </summary>
+    public void _bodyTalk(CreatureControllerLive l, Vector3 me)
+    {
+        var b = l.Body;
+        var state = l.Brain.State;
+        bool awake = state != BrainStateOfCreatureBrain.Flee && state != BrainStateOfCreatureBrain.Sleep && state != BrainStateOfCreatureBrain.Warn && l.Drive is null;
+        double dist = b.Center.DistanceTo(me);
+        var mood = awake && dist < BodyTalk.Notice && _clock >= l.EatUntil ? _moodOf(l) : FoodMood.None;
+        b.EarMood = BodyTalk.Ears(mood);
+        var up = me.Normalized();
+        if (mood == FoodMood.Refuses)
+        {
+            // Mira a otro lado: el que ya tenía más a mano.
+            var to = me - b.Center;
+            to.Sub(up * to.Dot(up));
+            var side = up.Cross(to).Normalized();
+            b.LookTarget = b.HeadPosition + (side * (side.Dot(b.Forward) < 0 ? -4.0 : 4.0)) - (to.Normalized() * 1.5);
+        }
+        else if (mood != FoodMood.None)
+        {
+            b.LookTarget = me + (up * 0.25);
+        }
+        bool offers = awake && l.Trust.Willing && _gapTo(l, me) < BodyTalk.Offer && b.DesiredVelocity.Length2 < 0.04 && !_riding;
+        bool ride = offers && WildRide._wants(l);
+        b.Kneel = ride ? 1.0 : 0.0;
+        b.Bow = offers && !ride ? 1.0 : 0.0;
+        b.FaceTarget = null;
+        if (ride && l.Net is null)
+        {
+            // Te da el flanco, para que el lomo quede a mano.
+            var to = me - b.Center;
+            to.Sub(up * to.Dot(up));
+            if (to.Length2 > 1e-6 && System.Math.Abs(to.Normalized().Dot(b.Forward)) > 0.45)
+            {
+                var side = up.Cross(to).Normalized();
+                b.FaceTarget = b.Center + (side * (side.Dot(b.Forward) < 0 ? -10.0 : 10.0));
+            }
+        }
+        if (offers) b.LookTarget = me + (up * 0.25);
+    }
+
     /// <summary>
     /// Lo que responde a la doma (§17.10.3): asustada se aparta; al ganar
     /// un corazón te mira; acariciada, quieta, con la cabeza hacia tu mano.
@@ -1400,6 +1361,7 @@ public partial class CreatureController
         CreatureControllerLive best = ((pick is null) || pick.Value < 0) ? (CreatureControllerLive)(null) : (CreatureControllerLive)(wilds[pick.Value]);
         if ((pick == (-1)) && palOut)
         {
+            double bond = mine.Bond;
             double gain2 = BondRules.Feed(mine, food, sinceLast: _clock - _palFedAt);
             if (gain2 <= 0L)
             {
@@ -1411,10 +1373,7 @@ public partial class CreatureController
             {
                 Game.MountStamina.Eat();
             }
-            var o36_ = pal.Body;
-            o36_.Gesture = BodyGesture.Eat;
-            o36_.LookTarget = me;
-            _say((food == mine.Species.Favorite) ? $"¡A {mine.Name} le encanta!" : $"{mine.Name} lo come", detail: $"Vínculo {mine.HeartsLabel}");
+            _feed(pal, _riding ? null : item, mine.Name, bond, mine.Bond, food == mine.Species.Favorite, "Vínculo");
             _saveNow();
             if (food == mine.Species.Favorite)
             {
@@ -1441,6 +1400,7 @@ public partial class CreatureController
             _say($"A {s.Name} le queda chica", detail: "Quiere un plato cocinado");
             return false;
         }
+        double had = best.Trust.Value;
         double gain = TrustRules.Feed(best.Trust, food ?? s.Favorite, s.Favorite, calmWindow: best.Brain.State == BrainStateOfCreatureBrain.Calm, gives: ((double)(taste switch
         {
             var c37_ when c37_ == Taste.Loved => TrustRules.FavoriteGain,
@@ -1451,25 +1411,15 @@ public partial class CreatureController
         {
             return false;
         }
-        best.EatUntil = _clock + 1.5;
         best.Brain.State = BrainStateOfCreatureBrain.Graze;
-        var o40_ = best.Body;
-        o40_.Gesture = BodyGesture.Eat;
-        o40_.LookTarget = me;
         bool fav = (item is null) ? taste == Taste.Loved : TameDiet.IsFavorite(s, item);
         bool happy = fav || (taste == Taste.Loved);
-        // «¡Le encanta!» grande sobre ella (§17.10.4).
-        if (happy)
-        {
-            best.LovedUntil = _clock + 1.8;
-        }
         _introDone();
         if (Codex.MarkKnown(s.Number, sawEating: fav) || fav)
         {
             _saveNow();
         }
-        long h = best.Trust.Hearts;
-        _say(happy ? $"¡A {s.Name} le encanta!" : $"{s.Name} lo come", detail: best.Trust.Ready ? $"{DartString.Repeat("♥", h)} · {(WildRide._wants(best) ? "E: súbete y aguanta" : "Mantén H para domarla")}" : ($"{DartString.Repeat("♥", h)}{DartString.Repeat("♡", (Hearts.Max - h))} · " + $"{((taste == Taste.Half) ? "Un plato mejor la convence antes" : "Te sigue")}"));
+        _feed(best, item ?? InHand?.Invoke(), s.Name, had, best.Trust.Value, happy, best.Trust.Ready ? (WildRide._wants(best) ? "E  Súbete y aguanta" : "Mantén H para domarla") : (taste == Taste.Half) ? "Un plato mejor la convence antes" : "Te sigue");
         if (fav)
         {
             ResearchTask(s.Number, CodexTask.Favorite);
@@ -1481,6 +1431,43 @@ public partial class CreatureController
     {
         var d = l.Body.Center - Game.CameraPosition;
         return d.Length2 < 1e-9 || d.Normalized().Dot(Game.CameraLook) > 0.7;
+    }
+
+    /// <summary>Lo que ganas con ella, al medio de la pantalla (`ui.md` §12.4).</summary>
+    public System.Action<Gift> OnGift;
+    void _gift(CreatureGenome g, string title, string detail) => OnGift?.Invoke(new Gift(title, detail, Pal: g));
+
+    /// <summary>Subió de nivel: se alegra y te dice qué ganó (`criaturas.md` §17.5).</summary>
+    public void LeveledUp(Companion c, string gained)
+    {
+        _gift(c.Genome, $"¡{c.Name} subió a nivel {c.Level}!", gained);
+        if (D.Identical(Party.Out, c) && _companion is { Leaving: false } l)
+        {
+            l.Body.Joy = BodyTalk.JoyLoved;
+        }
+    }
+
+    /// <summary>La salvaje que miras a menos de [reach] u, para mandarle a la tuya (null: ninguna).</summary>
+    public string WildAimed(double reach)
+    {
+        string best = null;
+        double most = 0.0;
+        foreach (var (key, l) in _live)
+        {
+            var d = l.Body.Center - Game.CameraPosition;
+            double far = d.Length;
+            if (l.Leaving || far > reach || far < 1e-6)
+            {
+                continue;
+            }
+            // Cuánto se sale la mira de su cuerpo, visto desde aquí.
+            double dot = d.Dot(Game.CameraLook) / far;
+            if (dot > System.Math.Cos(System.Math.Atan(0.8 * l.Genome.Size / far) + 0.05) && dot > most)
+            {
+                (best, most) = (key, dot);
+            }
+        }
+        return best;
     }
 
     /// <summary>
@@ -1623,6 +1610,7 @@ public partial class CreatureController
             _load(seed.Value);
         }
         _clock += dt;
+        _stepFeeding(dt);
         if (_dueOnLoad.IsNotEmpty && _clock >= _dueAt)
         {
             var due = _dueOnLoad;
@@ -2225,6 +2213,11 @@ public partial class CreatureController
         // Cerebro a 10 Hz (lejos, a 1 Hz).
         double brainHz = isCompanion ? 10.0 : CreatureLod.BrainHz(System.Math.Min(dist, guest));
         l.BrainAcc += dt;
+        if (isCompanion || l.Drive is not null)
+        {
+            // Ya es tuya, o pelea: no ofrece nada (§17.10.7).
+            (l.Body.Kneel, l.Body.Bow, l.Body.EarMood) = (0.0, 0.0, 0.0);
+        }
         if (l.Hold)
         {
             var o55_ = l.Body;
@@ -2235,6 +2228,17 @@ public partial class CreatureController
         else if (l.Parting is not null)
         {
             _partTick(l, dt);
+        }
+        else if (D.Identical(l, _joining))
+        {
+            // Recibe tu mano: su cerebro no decide nada, o la cabeza iba y venía.
+            l.BrainAcc = 0.0;
+            l.Brain.State = BrainStateOfCreatureBrain.Calm;
+            var o58_ = l.Body;
+            o58_.DesiredVelocity.SetZero();
+            o58_.Gesture = BodyGesture.Stand;
+            (o58_.Kneel, o58_.Bow, o58_.EarMood) = (0.0, 1.0, 0.0);
+            o58_.LookTarget = me;
         }
         else if (l.Drive is not null)
         {
@@ -2260,6 +2264,7 @@ public partial class CreatureController
                 {
                     this._tellTame(l, TameMode.Scare);
                 }
+                _bodyTalk(l, me);
                 _codexTick(l, cam, me, bdt);
             }
         }
@@ -2276,7 +2281,9 @@ public partial class CreatureController
                 _wooTick(l, sighting, me, dist, bdt);
                 // Le diste de comer: te sigue (§17.2); o al invitado que lo hizo.
                 var o56_ = l.Brain;
-                o56_.Trail = l.Trust.Following ? me : Others.GetN(_claims.Leader(l.Key, _clock));
+                bool comes = BodyTalk.Comes(_moodOf(l), dist, sighting.Motion, o56_.State);
+                o56_.Trail = (l.Trust.Following || comes) ? me : Others.GetN(_claims.Leader(l.Key, _clock));
+                o56_.Closer = BodyTalk.Gap(l.Genome.Size, l.Trust.Hearts, l.Genome.Temperament == Temperament.Shy);
                 o56_.Trusting = l.Trust.Ready;
                 // La acuática que confía sube cerca de la superficie, a tu
                 // alcance (§6.1.1); si no, sigue a media agua.
@@ -2289,6 +2296,7 @@ public partial class CreatureController
                 }
                 l.Body.DesiredVelocity.SetFrom(l.Brain.DesiredVelocity);
                 l.Body.LookTarget = l.Brain.LookAt;
+                _bodyTalk(l, me);
                 _respond(l, me);
                 l.Body.Gesture = ((BodyGesture)(l.Brain.State switch
                 {
@@ -2296,6 +2304,7 @@ public partial class CreatureController
                     var c59_ when c59_ == BrainStateOfCreatureBrain.Warn => BodyGesture.Stand,
                     _ => l.Brain.Eating ? BodyGesture.Eat : BodyGesture.Stand,
                 }));
+                _feedPose(l);
                 _codexTick(l, cam, me, bdt);
             }
         }
@@ -2517,7 +2526,8 @@ public partial class CreatureController
             l.BackOffUntil = _clock + 1.2;
         }
         // Subió un corazón: salta con brillo, suena y te mira (§17.10.2–3).
-        if (l.Pulse.Update(l.Trust.Hearts, _clock) && dist < TrustRules.ShowRadius)
+        // Si está comiendo, cuando traga.
+        if (_clock >= l.EatUntil && l.Pulse.Update(l.Trust.Hearts, _clock) && dist < TrustRules.ShowRadius)
         {
             l.LookUntil = _clock + 2.5;
             GameSounds.Play(new SfxEvent(SfxKind.HeartUp));
@@ -2788,6 +2798,9 @@ public partial class CreatureController
         }
     }
 
+    /// <summary>La que está recibiendo tu mano ahora (§17.10.9).</summary>
+    public CreatureControllerLive _joining;
+
     /// <summary>De [me] al borde del cuerpo de [l], en 3D (§6.1.1).</summary>
     public double _gapTo(CreatureControllerLive l, Vector3 me)
     {
@@ -2814,6 +2827,7 @@ public partial class CreatureController
         }
         if (!_bondHeld)
         {
+            _joining = null;
             return;
         }
         CreatureControllerLive best = default;
@@ -2836,13 +2850,9 @@ public partial class CreatureController
         if (best is null)
         {
             _bondTime = 0.0;
+            _joining = null;
             return;
         }
-        // La criatura se acerca y baja la cabeza hacia la mano.
-        var o75_ = best.Body;
-        o75_.LookTarget = me;
-        o75_.Gesture = BodyGesture.Eat;
-        best.Brain.State = BrainStateOfCreatureBrain.Calm;
         // La que se monta se gana aguantándola encima (`doma_ganada.md` §2).
         if (WildRide._wants(best))
         {
@@ -2851,6 +2861,12 @@ public partial class CreatureController
             WildRide._start(best);
             return;
         }
+        // Baja la cabeza hacia tu mano y se queda quieta (§17.10.9).
+        if (!D.Identical(_joining, best))
+        {
+            _joining = best;
+            OnPet?.Invoke();
+        }
         _bondTime += dt;
         if (_bondTime < 1.5)
         {
@@ -2858,6 +2874,7 @@ public partial class CreatureController
         }
         _bondTime = 0.0;
         _bondHeld = false;
+        _joining = null;
         var s = best.Genome.Species;
         long? milestone = Codex.MarkBonded(s.Number);
         // Rendida tras pelear: 2 corazones; por comida, lo que tenía.
@@ -2866,34 +2883,36 @@ public partial class CreatureController
         Party.Add(mineNow);
         _tamed.Add(best.Key);
         this._tellTame(best, TameMode.Mine);
-        bool stays = _accept(best, Party.Party.IndexOf(mineNow));
+        bool stays = _accept(best, mineNow);
         _saveNow();
-        _say($"{s.Name} es tu criatura", detail: (milestone is not null) ? $"¡{milestone.Value} especies vinculadas en el Códice!" : stays ? $"V la despide o la llama · {_rideNote(best)}" : (Party.Party.IndexOf(mineNow) < 0) ? "Tu grupo está lleno: te espera en el establo" : $"V la llama · {_rideNote(best)}");
+        _gift(mineNow.Genome, $"{s.Name} es tu criatura", (milestone is not null) ? $"¡{milestone.Value} especies vinculadas en el Códice!" : $"{(stays ? "V la despide o la llama" : "V la llama")} · Tab: todas tus criaturas");
         ResearchTask(s.Number, CodexTask.Bond);
     }
 
     /// <summary>
     /// [l] acepta (§17.3): se levanta y se queda a tu lado con su mismo cuerpo, y la que
     /// tenías afuera se despide. Si ahora no puede quedarse (no hay lugar en el grupo, vas
-    /// montado o la tuya está peleando), se va caminando. [i]: su puesto en el grupo.
+    /// montado o la tuya está peleando), se va caminando.
     /// </summary>
-    public bool _accept(CreatureControllerLive l, long i)
+    public bool _accept(CreatureControllerLive l, Companion mine)
     {
         _live.RemoveWhere((string _1, CreatureControllerLive o) => D.Identical(o, l));
         l.Net = null;
         l.CalmUntil = 0.0;
         l.Brain.Trail = null;
-        bool stays = i >= 0 && (!_riding) && (!Game.BirdBusy) && (!WildRide.On) && (_companion?.Drive is null);
+        bool stays = (!_riding) && (!Game.BirdBusy) && (!WildRide.On) && (_companion?.Drive is null);
         if (!stays)
         {
             _part(l, Game.LocalState.Rider.Position);
             return false;
         }
         _sayGoodbye();
-        Party.OutIndex = i;
-        Party._last = i;
-        Party.BirdLast = false;
+        Party.OutIndex = null;
+        // Con el grupo lleno le deja el lugar la que tenías (§17.10.9).
+        Party.Equip(mine);
+        Party.OutIndex = Party.Last;
         l.Body.Gesture = BodyGesture.Stand;
+        l.Body.Joy = BodyTalk.JoyLoved;
         l.Body.SurfaceSwim = true;
         l.Brain.State = BrainStateOfCreatureBrain.Follow;
         _companion = l;
@@ -3249,7 +3268,7 @@ public partial class CreatureController
             }
             // La que está afuera se rearma con el tamaño nuevo, con fundido.
             var live = _companion;
-            if ((Party.OutIndex == i) && (live is not null) && (!live.Leaving) && (!_riding))
+            if (D.Identical(Party.Out, c) && (live is not null) && (!live.Leaving) && (!_riding))
             {
                 var pos = live.Body.Center.Clone();
                 _retireCompanion();

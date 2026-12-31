@@ -221,6 +221,16 @@ Pedido del dueño (2026-12-18), aprobado por el orquestador:
 - **Fantasma**: verde si se puede; rojo si no (ocupado, faltan materiales,
   agua), con el porqué. No hay otro color.
 
+### 3.2 La caja es la de lo que se ve (dueño, 2026-12-31)
+
+- La caja que se apunta empieza y termina donde el modelo. La cumbrera ocupa
+  solo su lomo (la de 45° tenía 0,84 u vacías debajo) y el establo y el corral,
+  que son abiertos, se apuntan por su malla: se mira y se construye a través.
+- Al quitar un andamio (Supr, o su última pendiente), si su obra no tiene
+  piezas ni otro andamio, la obra se va con él. Antes quedaba vacía y, a menos
+  de 8 u, imponía su grilla a la pared siguiente. Las que ya quedaron en un
+  mundo guardado se quitan al abrirlo.
+
 ## 4. Apoyo — quitado (dueño, 2026-12-30)
 
 **No hay soportes como en Valheim** (dueño: «no soportes como valheim no eso

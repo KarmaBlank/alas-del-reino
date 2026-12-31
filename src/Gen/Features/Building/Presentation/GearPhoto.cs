@@ -59,6 +59,7 @@ public static partial class GearPhoto
                     o1_.Equip(GearItems.AmuletoAliento, GearBody.Bird);
                     camp.Receive(new DartMap<string, long>
                     {
+                        { "peto_corteza", 1L },
                         { GearItems.ArnesVuelo, 1L },
                         { GearItems.Aletas, 1L },
                         { GearItems.SillaCuero, 1L },
@@ -71,7 +72,7 @@ public static partial class GearPhoto
                     {
                         cr.Party.Add(new Companion(genome: CreatureGenome.Create(sp, 7L), name: sp.Name));
                     }
-                    camp.OpenEquipment();
+                    if (!camp.Open.Value) camp.ToggleInventory();
                     break;
                 case 1:
                     _write(d, "1_equipo_tuyo");
@@ -80,7 +81,27 @@ public static partial class GearPhoto
                     var pal = ((Companion)(object)cr.Party.Party.FirstOrNull);
                     pal.Equip(GearItems.Cascabel);
                     pal.Equip(GearItems.Alforjas);
-                    b.GearOf = pal;
+                    cr.EquipCreature(pal);
+                    pal.GainXp(150);
+                    InventoryPanelState.Creatures = true;
+                    camp.Revision.Value++;
+                    break;
+                case 3:
+                    _write(d, "2_otra_contigo");
+                    break;
+                case 4:
+                    InventoryPanelState.Creatures = false;
+                    camp.ToggleInventory();
+                    cr.LeveledUp(cr.Party.Party.First, "+24 de vida · +8 de fuerza · aprendió Ráfaga");
+                    break;
+                case 5:
+                    _write(d, "3_nivel");
+                    break;
+                case 6:
+                    camp.Give("El tesoro de la mazmorra", null, new DartMap<string, long> { { "cristal", 5L }, { "lingote_hierro", 4L } });
+                    break;
+                case 7:
+                    _write(d, "4_tesoro");
                     break;
                 default:
                     _write(d, "fin");

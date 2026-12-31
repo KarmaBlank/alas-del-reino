@@ -45,8 +45,12 @@ public partial class UiKey : StatelessWidget
 {
     public readonly string Label;
 
-    public UiKey(string label, Key key = null) : base(key: key)
+    /// <summary>Tal cual, sin pasar por las teclas del jugador (las del mando).</summary>
+    public readonly bool Raw;
+
+    public UiKey(string label, Key key = null, bool raw = false) : base(key: key)
     {
+        this.Raw = raw;
         this.Label = label;
     }
 
@@ -58,7 +62,7 @@ public partial class UiKey : StatelessWidget
         return new Container(constraints: new BoxConstraints(minWidth: 26L * k, minHeight: 26L * k), padding: new EdgeInsets(default(EdgeInsets.CtorSymmetric), horizontal: 7L * k, vertical: 3L * k), decoration: new BoxDecoration(color: UiColors.PaperSolid, borderRadius: new BorderRadius(default(BorderRadius.CtorCircular), UiRadius.Sm * k), border: Border.All(color: UiColors.Ink, width: 1.4 * k), boxShadow: DartList<BoxShadow>.Of(new BoxShadow[]
         {
             new BoxShadow(color: UiColors.InkSoft, offset: new Offset(0.0, 2L * k)),
-        })), child: new Align(widthFactor: 1.0, heightFactor: 1.0, child: new Text(Label, style: UiText.Key(k))));
+        })), child: new Align(widthFactor: 1.0, heightFactor: 1.0, child: new Text(Raw ? Label : KeyMap.Label(Label), style: UiText.Key(k))));
     }
 }
 
@@ -111,7 +115,7 @@ public partial class UiPrompt : StatelessWidget
                 children.Add(new SizedBox(width: UiSpace.Lg * k));
             }
             (string Key, string Text) p = parts[i];
-            children.Add((p.Key is null) ? (StatelessWidget)(new global::Worldloom.Interfaz.Text(p.Text, style: UiText.Body(k))) : (StatelessWidget)(new UiKeyHint(keyLabel: p.Key, action: p.Text)));
+            children.Add((p.Key is null) ? (StatelessWidget)(new global::Worldloom.Interfaz.Text(KeyMap.InText(p.Text), style: UiText.Body(k))) : (StatelessWidget)(new UiKeyHint(keyLabel: p.Key, action: p.Text)));
         }
         return new UiCard(padding: new EdgeInsets(default(EdgeInsets.CtorSymmetric), horizontal: UiSpace.Md * k, vertical: UiSpace.Xs * k + 1L), child: new Row(mainAxisSize: MainAxisSize.Min, children: children));
     }
@@ -140,7 +144,7 @@ public partial class UiToast : StatelessWidget
         return new UiCard(padding: EdgeInsets.Zero, child: new IntrinsicHeight(child: new Row(mainAxisSize: MainAxisSize.Min, children: DartList<Widget>.Of(new Widget[]
         {
             new Container(width: 4L * k, margin: new EdgeInsets(default(EdgeInsets.CtorSymmetric), vertical: UiSpace.Xs * k), decoration: new BoxDecoration(color: Accent, borderRadius: new BorderRadius(default(BorderRadius.CtorCircular), 2L * k))),
-            new Padding(padding: new EdgeInsets(default(EdgeInsets.CtorFromLTRB), UiSpace.Sm * k, UiSpace.Xs * k, UiSpace.Md * k, UiSpace.Xs * k), child: new global::Worldloom.Interfaz.Text(Text, style: UiText.Body(k))),
+            new Padding(padding: new EdgeInsets(default(EdgeInsets.CtorFromLTRB), UiSpace.Sm * k, UiSpace.Xs * k, UiSpace.Md * k, UiSpace.Xs * k), child: new global::Worldloom.Interfaz.Text(KeyMap.InText(Text), style: UiText.Body(k))),
         }))));
     }
 }
@@ -204,7 +208,7 @@ public partial class UiSectionTitle : StatelessWidget
     public override Widget Build(BuildContext context)
     {
         double k = UiScale.Of(context);
-        return new Container(padding: new EdgeInsets(default(EdgeInsets.CtorOnly), bottom: UiSpace.Xs * k), margin: new EdgeInsets(default(EdgeInsets.CtorOnly), bottom: UiSpace.Sm * k), decoration: new BoxDecoration(border: new Border(bottom: new BorderSide(color: UiColors.InkFaint, width: 1L * k))), child: new global::Worldloom.Interfaz.Text(Text, style: UiText.Subtitle(k, color: UiColors.GoldInk)));
+        return new Container(padding: new EdgeInsets(default(EdgeInsets.CtorOnly), bottom: UiSpace.Xs * k), margin: new EdgeInsets(default(EdgeInsets.CtorOnly), bottom: UiSpace.Sm * k), decoration: new BoxDecoration(border: new Border(bottom: new BorderSide(color: UiColors.InkFaint, width: 1L * k))), child: new global::Worldloom.Interfaz.Text(KeyMap.InText(Text), style: UiText.Subtitle(k, color: UiColors.GoldInk)));
     }
 }
 

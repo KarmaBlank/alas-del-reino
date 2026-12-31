@@ -221,6 +221,10 @@ public static partial class PieceRecords
         {
             return null;
         }
+        if (IsHollow(p.Def))
+        {
+            return _meshHit(p.Def, os, ds, axes, maxT);
+        }
         return (t0, D.Also((axes[axis] * sign), o11_ => { o11_.Normalize(); }));
     }
 
@@ -279,6 +283,42 @@ public static partial class PieceRecords
         return @out;
     }
 
+    /// <summary>El establo y el corral son abiertos: se mira a través de ellos (§3.1).</summary>
+    public static bool IsHollow(PieceDef d) => d.Id == Pieces.Establo || d.Id == Pieces.Corral;
+
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, MeshArraysOfMeshArrays> _hollow = new();
+
+    /// <summary>El rayo ([o], [d] en los ejes de la pieza) contra su malla: solo lo que se ve.</summary>
+    static (double, Vector3)? _meshHit(PieceDef def, DartList<double> o, DartList<double> d, DartList<Vector3> axes, double maxT)
+    {
+        var m = _hollow.GetOrAdd(def.Id, PieceMeshes.Build);
+        double best = maxT, nx = 0, ny = 0, nz = 0;
+        bool any = false;
+        double ox = o[0], oy = o[1], oz = o[2], dx = d[0], dy = d[1], dz = d[2];
+        for (int i = 0; i + 2 < m.Indices.Length; i += 3)
+        {
+            int a = (int)m.Indices[i] * 3, b = (int)m.Indices[i + 1] * 3, c = (int)m.Indices[i + 2] * 3;
+            var p = m.Positions;
+            double ax = p[a], ay = p[a + 1], az = p[a + 2];
+            double ux = p[b] - ax, uy = p[b + 1] - ay, uz = p[b + 2] - az;
+            double vx = p[c] - ax, vy = p[c + 1] - ay, vz = p[c + 2] - az;
+            double kx = uy * vz - uz * vy, ky = uz * vx - ux * vz, kz = ux * vy - uy * vx;
+            double den = kx * dx + ky * dy + kz * dz;
+            if (System.Math.Abs(den) < 1e-12) continue;
+            double t = (kx * (ax - ox) + ky * (ay - oy) + kz * (az - oz)) / den;
+            if (t <= 0 || t >= best) continue;
+            double qx = ox + dx * t - ax, qy = oy + dy * t - ay, qz = oz + dz * t - az;
+            double kk = kx * kx + ky * ky + kz * kz;
+            // Coordenadas dentro del triángulo.
+            double u = ((qy * vz - qz * vy) * kx + (qz * vx - qx * vz) * ky + (qx * vy - qy * vx) * kz) / kk;
+            double w = ((uy * qz - uz * qy) * kx + (uz * qx - ux * qz) * ky + (ux * qy - uy * qx) * kz) / kk;
+            if (u < 0 || w < 0 || u + w > 1) continue;
+            double s = den > 0 ? -1 : 1;
+            (best, nx, ny, nz, any) = (t, kx * s, ky * s, kz * s, true);
+        }
+        return any ? (best, ((axes[0] * nx) + (axes[1] * ny) + (axes[2] * nz)).Normalized()) : null;
+    }
+
     /// <summary>
     /// La caja de apuntar de [d] en el marco de la pieza (§2): de
     /// (lo) a (hi).
@@ -297,7 +337,14 @@ public static partial class PieceRecords
         if (d.Layer == CellLayer.Roof)
         {
             // Los de 45° y las cumbreras son más altos (`construccion_v3.md`).
-            return (Vector3.Create((-c) / 2L, l - 0.04, ((-c) / 2L) - 0.07), Vector3.Create(c / 2L, l + System.Math.Max(0.3, d.ModelHeight), c / 2L));
+            // La cumbrera es solo el lomo: su caja empieza donde empieza ella.
+            double low = d.Id switch
+            {
+                Pieces.CumbreraTablas or Pieces.CumbreraTejas => 0.2,
+                Pieces.Cumbrera45Tablas or Pieces.Cumbrera45Tejas => 0.43,
+                _ => -0.04,
+            };
+            return (Vector3.Create((-c) / 2L, l + low, ((-c) / 2L) - 0.07), Vector3.Create(c / 2L, l + System.Math.Max(0.3, d.ModelHeight), c / 2L));
         }
         if (d.IsPath)
         {

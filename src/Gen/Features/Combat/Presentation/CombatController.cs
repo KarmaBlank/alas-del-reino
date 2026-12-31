@@ -837,43 +837,65 @@ public partial class CombatController : DuelHost
     }
 
     /// <summary>
-    /// Q: suelta la habilidad de tu criatura (o la cargada de la montura).
-    /// Devuelve true si es del combate.
+    /// Z o el clic de la rueda (`combate.md` §7.3): la orden a tu criatura. A la
+    /// que miras, «¡a esa!»; sin mirar a ninguna, «¡conmigo!». Montado, la
+    /// técnica cargada de la montura.
     /// </summary>
     public bool Ability()
     {
         var f = _mine;
-        if (f is null)
-        {
-            return false;
-        }
         if (_riding)
         {
+            if (f is null)
+            {
+                return false;
+            }
             _mountPress(MountMove.Charged);
             return true;
         }
-        var c = f.FightValue.CreatureOf(_me);
-        if (c is null)
+        if (Creatures.Party.Out is not { } pal)
         {
-            Creatures.Say("No tienes criatura afuera", detail: "V la saca");
+            Creatures.Say("No tienes criatura afuera", detail: "V la llama");
             return true;
         }
-        if (c.Charge < 1L)
+        string target = null;
+        if (f is null)
         {
-            Creatures.Say("Todavía cargando", detail: "Pelea a su lado: carga antes");
-            return true;
-        }
-        var target = _aimedFighter(f);
-        if (f.Host)
-        {
-            f.FightValue.ReleaseAbility(_me, target);
+            // Sin pelea: mandarla la abre.
+            if (Creatures.WildAimed(OrderReach) is not { } key)
+            {
+                Creatures.Say("Mira a una salvaje para mandarla", detail: $"{pal.Name} pelea sola a tu lado");
+                return true;
+            }
+            _openByHit(key);
+            f = _mine;
+            if (f is null)
+            {
+                return true;
+            }
+            target = _aimedFighter(f);
         }
         else
         {
-            if (Coop.Session is { } t16_) t16_.SendGame(CombatNet.Ability(f.Zone.Id, target));
+            target = _aimedFighter(f, OrderCone);
         }
+        var duty = f.FightValue.Order(_me, target);
+        if (duty is null)
+        {
+            Creatures.Say($"{pal.Name} está cansada", detail: "Se repone al terminar la pelea");
+            return true;
+        }
+        if (!f.Host)
+        {
+            Coop.Session?.SendGame(CombatNet.Ability(f.Zone.Id, target));
+        }
+        GameSounds.Combat(SfxKind.HeartUp, gain: 0.5);
+        Creatures.Say(duty == PalDuty.Sent ? $"¡{pal.Name}, a esa!" : duty == PalDuty.Heel ? $"¡{pal.Name}, conmigo!" : $"¡{pal.Name}, a pelear!");
         return true;
     }
+
+    /// <summary>Hasta dónde la mandas sin pelea abierta (u), y qué tan derecho hay que mirarla en una.</summary>
+    const double OrderReach = 14.0, OrderCone = 0.93;
 
     /// <summary>
     /// Puede esquivar (§4.7): montado siempre (la de la montura); a pie,
@@ -2263,7 +2285,7 @@ public partial class CombatController : DuelHost
         if ((c is not null) && Creatures.HasFighter)
         {
             var o72_ = new Fighter(_combatantOf(c), size: c.Genome.Size, owner: _me);
-            o72_.ChargeRate = Equipment.AbilityFactor;
+            o72_.ChargeRate = Equipment.AbilityFactor * CompanionBoosts.Of(c).AbilityCharge;
             o72_.RunSpeed = Creatures.RunSpeedOf(CreatureLink.CompanionKey);
             return o72_;
         }
@@ -2291,7 +2313,7 @@ public partial class CombatController : DuelHost
 
     public Combatant _combatantOf(Companion c)
     {
-        var k = Combatant.FromGenome($"p:{_me}:{c.Genome.Seed}", Side.Party, c.Genome, level: c.Level, owner: _me, name: c.Name);
+        var k = PalStats.Of(c, id: $"p:{_me}:{c.Genome.Seed}", owner: _me);
         double? hp = _hp.Get(c.Genome.Seed);
         if (hp is not null)
         {
@@ -2603,12 +2625,12 @@ public partial class CombatController : DuelHost
     }
 
     /// <summary>La salvaje de mi pelea que miro (o null: la primera en pie).</summary>
-    public string _aimedFighter(Fight f)
+    public string _aimedFighter(Fight f, double cone = -2.0)
     {
         var cam = Game.CameraPosition;
         var dir = _lookDir();
         string best = default;
-        double bestDot = -2.0;
+        double bestDot = cone;
         foreach (var w in f.FightValue.Wild)
         {
             if (w.Tired)
@@ -2707,8 +2729,13 @@ public partial class CombatController : DuelHost
             var comp = Creatures.CompanionOut;
             if ((comp is not null) && (mine is not null) && (mine.C.Species != 0))
             {
+                long had = comp.Level;
                 comp.GainXp(10 * b.WildLevels);
                 Creatures.SaveParty();
+                if (comp.Level > had)
+                {
+                    Creatures.LeveledUp(comp, PalStats.Gained(comp, had));
+                }
                 // Ganar con ella a tu lado (`codice_v2.md` §1, tarea 6).
                 Creatures.ResearchTask(comp.Species.Number, CodexTask.Fight);
             }
@@ -6584,7 +6611,7 @@ public partial class CombatController : DuelHost
                 {
                     return true;
                 }
-                if (zoneFight() is { } t311_) t311_.FightValue.ReleaseAbility(who, (string)d["w"]);
+                if (zoneFight() is { } t311_) t311_.FightValue.Order(who, (string)d["w"]);
                 break;
             case "f6mov":
                 if (!s.IsHost)
@@ -6791,7 +6818,7 @@ public partial class CombatController : DuelHost
             {
                 l331_.Add(_unit(w));
             }
-        }), mine: (mine is null) ? (CombatUnit)(null) : (CombatUnit)(_unit(mine)), charge: (mine is null) ? 0.0 : _q(mine.Charge, 20L), stamina: stamina, exhausted: tiredOut, draw: draw, heavy: heavy, arrows: quiver, hint: hint, log: new DartList<string>(), mana: manaShown, spell: spellText, spellReady: ready, hp: _q(Game.Health.Fraction, 40L), mount: mountSlots);
+        }), mine: (mine is null) ? (CombatUnit)(null) : (CombatUnit)(_unit(mine)), charge: (mine is null) ? 0.0 : _q(mine.Charge, 20L), stamina: stamina, exhausted: tiredOut, draw: draw, heavy: heavy, arrows: quiver, hint: hint, duty: mine?.Duty ?? PalDuty.Alone, aiming: mine is not null && !ridden && _aimedFighter(f, OrderCone) is not null, log: new DartList<string>(), mana: manaShown, spell: spellText, spellReady: ready, hp: _q(Game.Health.Fraction, 40L), mount: mountSlots);
         if (!D.Eq(((CombatView)(object)Hud.Value), next))
         {
             Hud.Value = next;

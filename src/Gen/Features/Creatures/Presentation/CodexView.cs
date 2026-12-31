@@ -45,13 +45,10 @@ public partial class CodexView : StatelessWidget
     /// con esa página abierta.
     /// </summary>
     public readonly System.Func<(long ExploredCells, DartList<string> LegendHomes, long LegendsDefeated, long LegendsSeen, long LegendsTotal, string Name, DartSet<long> Possible, long Seed, long ShrinesAwake, double SurveyProgress, long TotalCells, long VillagesTotal, long VillagesVisited)> Diary;
-    /// <summary>El complemento que lleva el jugador (`combate.md` §6.2).</summary>
-    public readonly System.Func<string> Trinket;
 
-    public CodexView(CreatureController controller, Key key = null, System.Func<string> trinket = null, System.Func<(long ExploredCells, DartList<string> LegendHomes, long LegendsDefeated, long LegendsSeen, long LegendsTotal, string Name, DartSet<long> Possible, long Seed, long ShrinesAwake, double SurveyProgress, long TotalCells, long VillagesTotal, long VillagesVisited)> diary = null) : base(key: key)
+    public CodexView(CreatureController controller, Key key = null, System.Func<(long ExploredCells, DartList<string> LegendHomes, long LegendsDefeated, long LegendsSeen, long LegendsTotal, string Name, DartSet<long> Possible, long Seed, long ShrinesAwake, double SurveyProgress, long TotalCells, long VillagesTotal, long VillagesVisited)> diary = null) : base(key: key)
     {
         this.Controller = controller;
-        this.Trinket = trinket;
         this.Diary = diary;
     }
 
@@ -61,9 +58,6 @@ public partial class CodexView : StatelessWidget
         {
             Controller.CodexOpen,
             Controller.CodexPage,
-            Controller.MenuIndex,
-            Controller.MenuRow,
-            Controller.MenuTick,
             Controller.Research,
         })), builder: (BuildContext context2, Widget _1) => new AnimatedSwitcher(duration: UiMotion.Quick, child: ((bool)(object)Controller.CodexOpen.Value) ? (Widget)(new UiEnter(child: _book(context2))) : (Widget)(new SizedBox(default(SizedBox.CtorShrink)))));
     }
@@ -78,8 +72,6 @@ public partial class CodexView : StatelessWidget
             {
                 l2_.Add(new UiKey("Q"));
                 l2_.Add(new SizedBox(width: UiSpace.Sm * k));
-                l2_.Add(new UiChip(label: "Tus criaturas", selected: page == 0));
-                l2_.Add(new SizedBox(width: UiSpace.Sm * k));
                 l2_.Add(new UiChip(label: "Códice", selected: page == 1));
                 l2_.Add(new SizedBox(width: UiSpace.Sm * k));
                 if (Diary is not null)
@@ -93,23 +85,12 @@ public partial class CodexView : StatelessWidget
                 l2_.Add(new UiKey("E"));
             })),
             new SizedBox(height: UiSpace.Md * k),
-            new Flexible(child: new AnimatedSwitcher(duration: UiMotion.Change, child: (page == 0) ? (StatelessWidget)(new CreatureMenuPage(key: new ValueKey<string>("criaturas"), sheets: Controller.Sheets(), selected: D.L(Controller.MenuIndex.Value), @out: Controller.Party.OutIndex, row: D.L(Controller.MenuRow.Value), stable: Controller.Party.Stable.Length, trinket: (Trinket is { } t3_ ? t3_() : default(string)))) : (StatelessWidget)(((page == 2) && (Diary is not null)) ? (StatelessWidget)(new PlanetDiaryPage(key: new ValueKey<string>("diario"), data: Diary(), codex: Controller.Codex)) : (StatelessWidget)(new KeyedSubtree(key: new ValueKey<string>("codice"), child: _codexPage(k)))))),
+            new Flexible(child: new AnimatedSwitcher(duration: UiMotion.Change, child: (StatelessWidget)(((page == 2) && (Diary is not null)) ? (StatelessWidget)(new PlanetDiaryPage(key: new ValueKey<string>("diario"), data: Diary(), codex: Controller.Codex)) : (StatelessWidget)(new KeyedSubtree(key: new ValueKey<string>("codice"), child: _codexPage(k)))))),
             new SizedBox(height: UiSpace.Sm * k),
             new UiKeyLegend(D.Build(new DartList<(string, string)>(), l4_ =>
             {
                 l4_.Add(("Q E", "página"));
-                if (page == 0)
-                {
-                    l4_.AddAll(DartList<(string, string)>.Of(new (string, string)[]
-                    {
-                        ("← →", "criatura"),
-                        ("↑ ↓", "mejora"),
-                        ("Enter", "subir"),
-                    }));
-                }
                 l4_.Add(("J", "cerrar"));
-                l4_.Add(("V", "llamar o despedir"));
-                l4_.Add(("X", "silbar: viene"));
             })),
         })));
     }

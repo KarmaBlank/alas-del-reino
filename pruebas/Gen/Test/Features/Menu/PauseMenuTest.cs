@@ -15,7 +15,6 @@ public static partial class PauseMenuTestLib
                 {
                     "Continuar",
                     "Mapa",
-                    "Equipo",
                     "Inventario",
                     "Códice",
                     "Opciones",
@@ -97,31 +96,6 @@ public static partial class PauseMenuTestLib
                 m.Show();
                 Comprobar.Expect(m.Choose(PauseEntry.SaveQuit), PauseEntry.SaveQuit);
                 Comprobar.Expect(m.Open, Comprobar.IsTrue);
-            });
-            Comprobar.Test("Equipo es una pantalla del menú; Esc vuelve con ella marcada", () =>
-            {
-                var m = new PauseMenu();
-                m.Show();
-                Comprobar.Expect(m.Choose(PauseEntry.Character), Comprobar.IsNull);
-                Comprobar.Expect(m.Open, Comprobar.IsTrue);
-                Comprobar.Expect(m.Screen, PauseScreen.Character);
-                m.Move(1L);
-                // las flechas cambian de pestaña: tú y tus criaturas
-                Comprobar.Expect(m.Creatures, Comprobar.IsTrue);
-                Comprobar.Expect(m.Tab, OptionsTab.Graphics);
-                m.Escape();
-                Comprobar.Expect(m.Screen, PauseScreen.Main);
-                Comprobar.Expect(m.Current, PauseEntry.Character);
-            });
-            Comprobar.Test("Equipo abierto desde la mochila: Esc cierra", () =>
-            {
-                var m = new PauseMenu();
-                m.ShowEquipment();
-                Comprobar.Expect(m.Screen, PauseScreen.Character);
-                m.Escape();
-                Comprobar.Expect(m.Open, Comprobar.IsFalse);
-                m.Escape();
-                Comprobar.Expect(m.Screen, PauseScreen.Main);
             });
         });
     }

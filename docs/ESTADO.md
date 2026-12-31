@@ -1,6 +1,6 @@
 # Dónde quedamos
 
-Última actualización: 2026-12-30. El plan completo está en
+Última actualización: 2026-12-31. El plan completo está en
 [specs/migracion_godot.md](specs/migracion_godot.md).
 
 **La v0.20.1 está publicada (2026-12-30)** en las releases de GitHub; quien tiene
@@ -39,12 +39,17 @@ Lo que el dueño encontró jugando la 0.20.0. Cada punto en su spec:
 - Con la grilla, tras borrar piezas, la nueva a veces salía más arriba y en rojo
   («como que sigue algo ahí»). El rojo era la regla de apoyo, quitada; en las
   pruebas el lugar borrado queda libre. Falta que el dueño lo confirme jugando.
-- La criatura muestra con el cuerpo cómo se la captura, se la doma y se la monta
-  (`criaturas.md` §17.10.7, aprobado).
-- Lo que recibes (santuarios y demás), en grande al medio de la pantalla.
-- Reasignar teclas en opciones.
-- Distancia de dibujado por chunks con la niebla tapando el borde y la hierba que se
-  ralea a lo lejos; reflejos en niveles. En una GTX 1060 va a 30–40 FPS: meta, 60.
+- **Hecho**: la criatura muestra con el cuerpo cómo se la doma; dar de comer se ve; al
+  unirse no tiembla ni desaparece (`criaturas.md` §17.10.7 a §17.10.9).
+- **Hecho**: lo puesto y tus criaturas en la mochila, con arrastrar y Ctrl+clic, y un
+  apartado con su nivel (`inventario.md` §2.3 y §2.4).
+- **Hecho**: tu criatura pelea sola y una tecla le da órdenes (`combate.md` §7.3); los
+  puntos de nivel y su equipo ahora cuentan en la pelea.
+- **Hecho**: lo que te dan, en grande y al medio (`ui.md` §12.4).
+- **Hecho**: cambiar teclas (`ui.md` §13.10).
+- **Hecho**: distancia de dibujado de ocho pasos con neblina y hierba que ralea, y
+  reflejos en niveles (`opciones_graficas.md` §2.1 y §2.2). Falta medirlo en una
+  GTX 1060: iba a 30–40 FPS y la meta es 60.
 
 Falta su sí a `cuevas_v3.md`.
 

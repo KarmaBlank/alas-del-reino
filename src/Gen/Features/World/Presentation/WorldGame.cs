@@ -3317,11 +3317,11 @@ public partial class WorldGame
         }
         SubLaps.Mark("escenario:resto");
         // El espejo de los lagos: fuera de Calidad Baja (`water.md` §14).
-        if (_landmarks is { } t99_) t99_.MirrorAllowed = global::Worldloom.Features.Graphics.Domain.GraphicsOptions.Current.Mirrors && (!LakeMirrorOff);
+        if (_landmarks is { } t99_) t99_.MirrorAllowed = global::Worldloom.Features.Graphics.Domain.GraphicsOptions.Current.Mirrors > 0 && (!LakeMirrorOff);
         // El mar y los lagos al nivel del mar con los árboles de la orilla y
         // el piso del Fresnel (§14.5); Baja queda como antes.
-        bool seaMirror = global::Worldloom.Features.Graphics.Domain.GraphicsOptions.Current.Mirrors && (!SeaMirrorOld);
-        if (_scenery is { } t100_) t100_.ReflectNearTrees = seaMirror;
+        bool seaMirror = global::Worldloom.Features.Graphics.Domain.GraphicsOptions.Current.Mirrors > 0 && (!SeaMirrorOld);
+        if (_scenery is { } t100_) t100_.ReflectNearTrees = seaMirror && global::Worldloom.Features.Graphics.Domain.GraphicsOptions.Current.Mirrors >= 2;
         if (_ocean is { } t101_) t101_.MirrorFloor = seaMirror;
         if (_landmarks is { } t102_) t102_.Update(camera: _cameraPosition, dt: step, time: _time, sunDirection: (_sky.Daylight > 0.02) ? _sky.SunDirection : -_sky.SunDirection, daylight: _sky.Daylight, skyZenith: _sky.SkyZenith, skyHorizon: _sky.SkyHorizon, fillColor: _fillColor, rimColor: _sky.SkyHorizon * (0.2 + 0.8 * _sky.Daylight), bounceColor: _bounceColor, sunColor: _sky.GlowColor, cloudLit: (_sky.SunColor * (0.9 * _sky.Daylight)) + (_sky.SkyTop * 0.35), cloudShade: _sky.SkyBottom * 0.75, wind: (_weather is { } t103_ ? ((double?)t103_.Now.Wind) : default(double?)) ?? 0.0);
         SubLaps.Mark("escenario:hitos");
@@ -4012,7 +4012,7 @@ public partial class WorldGame
         // neblina con la altura de la cámara y mirando hacia arriba (`lighting.md`,
         // «Neblina que baja con la altura»).
         double thin = flying ? _airThin() : 1.0;
-        double density = ((0.0007 + 0.0002 * golden + 0.0016 * rain + NightLook.HazeDensity * _sky.Moonlight) * thin * (1L - cloud) + CloudVeil.Density(_cloudFog) * cloud) * (1L - under) + UnderwaterLook.FogDensityAt(_underDepth) * under;
+        double density = (((0.0007 + 0.0002 * golden) * DrawDistance.Haze + 0.0016 * rain + NightLook.HazeDensity * _sky.Moonlight) * thin * (1L - cloud) + CloudVeil.Density(_cloudFog) * cloud) * (1L - under) + UnderwaterLook.FogDensityAt(_underDepth) * under;
         // Hondo en la cueva: neblina casi negra que cierra la vista.
         // Dentro de una mazmorra también: sin cielo que lave la piedra.
         _deep += (System.Math.Max(DeepCave, DungeonDark * 0.8) - _deep) * rate;

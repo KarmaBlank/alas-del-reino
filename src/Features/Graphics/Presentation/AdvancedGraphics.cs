@@ -30,7 +30,7 @@ public sealed class AdvancedGraphics(System.Action<GraphicsOptions> set) : State
                 Row("Sombra de contacto", "La sombra suave donde las cosas se tocan.", YesNo, o.Contact ? 1 : 0, i => o with { Contact = i == 1 });
                 Row("Bordes", "Rápidos: pueden verse un poco dentados o borrosos.", ["Rápidos", "Finos"], o.FineEdges ? 1 : 0, i => o with { FineEdges = i == 1 });
                 Row("Nubes", "Bajas: menos detalle dentro de la nube.", Levels, o.Clouds, i => o with { Clouds = i });
-                Row("Reflejos en el agua", "Los árboles y las montañas en los lagos y el mar.", YesNo, o.Mirrors ? 1 : 0, i => o with { Mirrors = i == 1 });
+                Row("Reflejos en el agua", "Bajos: más borrosos y sin los árboles de la orilla.", ["No", "Bajos", "Medios", "Altos"], o.Mirrors, i => o with { Mirrors = i });
                 Row("Pasto", "Hasta dónde llega el pasto alto.", ["Cerca", "Medio", "Lejos"], o.Grass, i => o with { Grass = i });
                 Row("Densidad de la hierba", "Cuánta hierba crece. Más hierba, prado más cerrado y menos FPS.", ["25 %", "50 %", "100 %", "150 %", "200 %"], System.Array.IndexOf(Densities, o.GrassDensity), i => o with { GrassDensity = Densities[i] });
                 Row("Luces de noche", "Cuántas antorchas y fogatas alumbran a la vez.", ["Pocas", "Medias", "Muchas"], o.Lights, i => o with { Lights = i });

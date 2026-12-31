@@ -98,7 +98,7 @@ public partial class GuideStepCardState : State<GuideStepCard>
                 l4_.AddAll(DartList<global::Worldloom.Interfaz.Widget>.Of(new global::Worldloom.Interfaz.Widget[]
                 {
                     new SizedBox(height: UiSpace.Xs * k),
-                    new Text(v.Keys, style: UiText.Detail(k, color: UiColors.Sky)),
+                    new Text(KeyMap.Label(v.Keys), style: UiText.Detail(k, color: UiColors.Sky)),
                 }));
             }
             l4_.Add(new SizedBox(height: UiSpace.Xs * k));

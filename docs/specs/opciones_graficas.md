@@ -16,12 +16,11 @@ automática), que sigue valiendo.
 
 ## 2. Qué ve el jugador (Esc → Gráficos)
 
-1. **Calidad**: Automática · Alta · Media · Baja · Personalizada.
-   Personalizada no se elige: queda marcada sola al tocar una avanzada.
-2. **Buscar lo mejor para esta PC** (§4), con la meta de FPS al lado: 60 · 120 ·
+1. **Buscar lo mejor para esta PC** (§4), **lo primero de todo** (dueño, 2026-12-31), con la meta de FPS al lado: 60 · 120 ·
    144.
-3. Límite de FPS, sincronía vertical, distancia de dibujado (mínima ×0,45 · corta
-   ×0,7 · media · larga ×1,4), campo de visión.
+2. **Calidad**: Automática · Alta · Media · Baja · Personalizada.
+   Personalizada no se elige: queda marcada sola al tocar una avanzada.
+3. Límite de FPS, sincronía vertical, distancia de dibujado (§2.1), campo de visión.
 4. **Avanzadas**, plegadas:
 
 | Opción | Valores | Baja | Media | Alta |
@@ -32,7 +31,7 @@ automática), que sigue valiendo.
 | Sombra de contacto | No · Sí | No | No | Sí |
 | Bordes | Rápido · Fino | Rápido | Rápido | Fino |
 | Nubes | Bajas · Medias · Altas | Bajas | Medias | Altas |
-| Reflejos en el agua | No · Sí | No | Sí | Sí |
+| Reflejos en el agua | No · Bajos · Medios · Altos | No | Medios | Altos |
 | Pasto (hasta dónde llega) | Cerca · Medio · Lejos | Medio | Lejos | Lejos |
 | Densidad de la hierba | 25, 50, 100, 150 o 200 % | 100 | 100 | 100 |
 | Luces de noche | Pocas · Medias · Muchas | Pocas | Medias | Muchas |
@@ -43,6 +42,22 @@ automática), que sigue valiendo.
 - Cada fila dice debajo qué se pierde al bajarla. Nada de jerga.
 - Se aplica al momento, sin reiniciar. Se guarda en `ajustes.json`, clave
   `graficos`; lo que falte sale del perfil.
+
+### 2.1 Distancia de dibujado (2026-12-31, pedido del dueño: «como en Minecraft»)
+
+- Una barra de ocho pasos: ×0,3 · 0,45 · 0,57 · 0,7 · 0,85 · **1** · 1,2 · 1,4.
+  Dice hasta cuántos metros se ven los árboles. La de siempre es ×1.
+- **Más corta, la neblina se acerca igual**: su densidad de día se divide por el
+  paso, así en el borde de lo dibujado hay siempre la misma y no se ve dónde
+  termina.
+- **La hierba también ralea**: queda `0,45 + 0,55 × paso` de la densidad elegida.
+- De ×1 para arriba no cambian ni la neblina ni la hierba.
+- Montañas, titanes y el suelo se dibujan siempre.
+
+### 2.2 Reflejos
+
+El lado de la imagen del reflejo: Bajos 40 %, Medios 65 %, Altos 100 % (los de
+siempre). Bajos, además, sin los árboles de la orilla.
 
 ## 3. Reglas
 
@@ -61,7 +76,7 @@ automática), que sigue valiendo.
    resto queda para lo que pese más que ese lugar.
 4. Mientras no llega, baja **un** escalón, en este orden (de lo que menos se
    nota a lo que más): sombra de contacto → sombras medias → nubes medias →
-   bordes → rayos de sol → resolución 85 → pasto medio → reflejos → sombras bajas
+   bordes → rayos de sol → resolución 85 → pasto medio → reflejos bajos → sin reflejos → sombras bajas
    → resolución 70 → nubes bajas → resolución 60 → hierba al 50 %
    → pasto cerca → resolución 50 →
    distancia corta → mínima.

@@ -62,6 +62,10 @@ public partial class CameraSettingsStore
         }
     }
 
+    /// <summary>Las teclas cambiadas (`KeyMap.Text`).</summary>
+    public static string LoadKeys() => _read()["teclas"] as string;
+    public static void SaveKeys(string value) => _write("teclas", value);
+
     public static double? LoadSensitivity()
     {
         return ((D.NumOrNull(_read()["sensibilidad_camara"])) is { } t1_ ? t1_ : default(double?));

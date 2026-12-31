@@ -299,7 +299,6 @@ public partial class DomaClaraPhoto
                 }
                 _log(($"Corriendo hacia ella: a {D.ToStringAsFixed(wild.Value.Gap, 1L)} u 1,6 s " + $"después (confianza {D.ToStringAsFixed(wild.Value.Trust, 1L)})."));
                 cc.ToggleCodex();
-                cc.TurnPage(1L);
                 _phase = 12L;
                 _at = _clock;
                 break;

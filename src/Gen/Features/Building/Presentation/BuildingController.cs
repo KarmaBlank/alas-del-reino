@@ -2320,15 +2320,11 @@ public partial class BuildingController : ChestHost
     public Companion GearOf
     {
         get => _gearOf;
-        set
-        {
-            _gearOf = value;
-            Revision.Value++;
-        }
+        set => _gearOf = value;
     }
 
     /// <summary>
-    /// Todas tus criaturas para Equipo → «Tus criaturas» (`ui.md` §13.7.1): el
+    /// Todas tus criaturas para la mochila (`inventario.md` §2.3): el
     /// ave, el grupo y las del establo.
     /// </summary>
     public DartList<CreatureRow> CreatureRows()
@@ -2338,13 +2334,13 @@ public partial class BuildingController : ChestHost
         var rows = new DartList<CreatureRow>();
         if (Creatures.HasBird)
         {
-            rows.Add(new CreatureRow(null, Game.BirdTitle, "Tu ave", "Tu ave: te lleva por el aire", Creatures._birdColor(), on is null, false));
+            rows.Add(new CreatureRow(null, Game.BirdTitle, "Tu ave: te lleva por el aire", Creatures._birdColor(), on is null));
         }
-        foreach (bool resting in new[] { false, true })
+        foreach (var group in new[] { party.Party, party.Stable })
         {
-            foreach (var c in resting ? party.Stable : party.Party)
+            foreach (var c in group)
             {
-                rows.Add(new CreatureRow(c, c.Name, $"Nivel {c.Level}", $"Nivel {c.Level} · {CompanionSheet.Of(c).Role}", c.Species.Palette.Base, D.Identical(c, on), resting));
+                rows.Add(new CreatureRow(c, c.Name, $"Nivel {c.Level} · {CompanionSheet.Of(c).Role}", c.Species.Palette.Base, D.Identical(c, on)));
             }
         }
         return rows;

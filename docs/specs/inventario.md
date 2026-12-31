@@ -117,6 +117,37 @@ de cada estación.
   ficha. Con flechas se recorre en las cuatro direcciones y Enter fabrica.
 - Reemplaza de §2.1 lo que habla de filas compactas y de la ficha.
 
+### 2.3 Lo puesto y tus criaturas, a la izquierda (2026-12-31, pedido del dueño)
+
+El dueño: «debería ser en el menú de inventario, así como en Minecraft tienes tu
+equipamiento, y tiene que estar tu criatura por ahí fácilmente para swapearla […]
+arrastrando. O con Ctrl+clic». La pantalla Equipo del menú de Esc ya no existe.
+
+- **Puesto**: tu armadura y tu complemento.
+- **Va contigo**: la criatura que V llama, con su retrato, y sus 4 lugares
+  (montura, alforjas y 2 amuletos). Clic en las alforjas las abre.
+- **Tus criaturas**: todas las demás (ave, grupo y establo).
+- **Arrastrar** pone y quita: del bolso a su lugar, de su lugar al bolso, y una
+  criatura sobre la que va contigo las cambia. **Ctrl+clic** hace lo mismo solo.
+- Un lugar vacío muestra apagado qué va ahí; el que recibe, se marca de oro.
+- El **retrato** es la malla de esa criatura pintada una vez en otro hilo
+  (`Portrait.cs`, 160 px); mientras tanto, un punto de su color.
+- Código: `WornColumn.cs`. Foto: `--foto-equipo`.
+
+### 2.4 El apartado «Criaturas» (2026-12-31, pedido del dueño)
+
+El dueño: «que haya otro apartado de criaturas para ver bien su nivel, que al
+final ¿de qué sirve que suban de nivel?». Dos pestañas arriba: **Mochila** y
+**Criaturas**. Reemplaza la página «Tus criaturas» del libro de la J.
+
+- A la izquierda, todas con su retrato y su nivel. Clic la muestra.
+- A la derecha: corazones, «Que vaya contigo», la barra de nivel, y **vida,
+  fuerza, defensa y rapidez con lo que serán en el nivel siguiente** (54 → 60).
+  Son los mismos números con que entra a pelear (`PalStats`).
+- Con puntos libres, un botón «+5 %» en cada uno que puede subir.
+- Sus ataques y en qué nivel aprende los que faltan.
+- Código: `PalsPage.cs`.
+
 ## 3. Orden
 
 `StorageSort` (píldoras **Ordenar**, o **R** repite la última):

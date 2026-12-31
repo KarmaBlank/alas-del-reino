@@ -68,6 +68,7 @@ public partial class BuildAuthority
                     return @out;
                 }
                 emit(new DartMap<string, object> { { "k", "andamio" }, { "i", BuildAuthorityLib._int(req["i"]) }, { "j", who } });
+                _dropEmpty(State.Scaffolds[BuildAuthorityLib._int(req["i"])], emit);
                 break;
             case "quitar_pendiente":
                 var sc = State.Scaffolds[BuildAuthorityLib._int(req["i"])];
@@ -82,6 +83,10 @@ public partial class BuildAuthority
                     { "x", BuildAuthorityLib._int(req["x"]) },
                     { "j", who },
                 });
+                if (sc.Pending.Length <= 1)
+                {
+                    _dropEmpty(sc, emit);
+                }
                 break;
             case "construir_todo":
                 _buildAll(req, who, emit);
@@ -673,6 +678,18 @@ public partial class BuildAuthority
             }
             if (undo is { } t22_) l16_["pop"] = t22_;
         }));
+    }
+
+    /// <summary>
+    /// Se va el andamio [sc]: si su obra no tiene nada más, se va con él. Vacía,
+    /// seguiría imponiendo su grilla a lo que se ponga cerca (`construccion_v3.md` §9).
+    /// </summary>
+    public void _dropEmpty(ScaffoldOfBlueprints sc, System.Action<DartMap<string, object>> emit)
+    {
+        if (State.IsEmptyBase(sc.Base, except: sc.Id))
+        {
+            emit(new DartMap<string, object> { { "k", "borrada" }, { "b", sc.Base } });
+        }
     }
 
     public void _dismantle(long id, string who, System.Action<DartMap<string, object>> emit, long? undo)

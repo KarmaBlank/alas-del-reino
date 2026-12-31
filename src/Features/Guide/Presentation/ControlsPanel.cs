@@ -58,7 +58,7 @@ public class ControlsList(DartList<string> first, Key key = null) : StatefulWidg
                     {
                         col.Add(new Padding(padding: new EdgeInsets(default(EdgeInsets.CtorOnly), bottom: UiSpace.Xs * k), child: new Row(crossAxisAlignment: CrossAxisAlignment.Center, children: DartList<Widget>.Of(new Widget[]
                         {
-                            new SizedBox(width: 128 * k, child: new Align(alignment: Alignment.CenterLeft, child: new UiKey(keys))),
+                            new SizedBox(width: 128 * k, child: new Align(alignment: Alignment.CenterLeft, child: new UiKey(keys, raw: title == "Control"))),
                             new SizedBox(width: UiSpace.Sm * k),
                             new Expanded(child: new Text(what, style: UiText.Detail(k, color: UiColors.Ink))),
                         }))));

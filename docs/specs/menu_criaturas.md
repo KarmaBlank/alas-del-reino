@@ -10,6 +10,9 @@ mejoras, equipo, habilidades) los define la fase 5 en `criaturas.md`
 Estilo: `ui.md` (sistema «Cuaderno de viaje»). Datos: `criaturas.md`
 §7–§8 y §17, `combate.md` §6–§9.
 
+> **Desde el 2026-12-31** «Tus criaturas» es un apartado de la mochila
+> (`inventario.md` §2.4); la J queda para el Códice y el Diario.
+
 ## 1. Dónde vive y con qué tecla
 
 **Recomendación (implementada): una pestaña dentro del libro de la J**,
