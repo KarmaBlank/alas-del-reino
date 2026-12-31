@@ -116,7 +116,7 @@ public sealed class TitanSynth
         double level = 0;
         for (var i = 0; i < n; i++)
         {
-            double dryL = 0, dryR = 0, sendAll = 0;
+            double dryL = 0, dryR = 0, sendAll = 0, sendTaps = 0;
             for (var k = _voices.Count - 1; k >= 0; k--)
             {
                 var v = _voices[k];
@@ -137,11 +137,14 @@ public sealed class TitanSynth
                 double dry = x * (1 - 0.6 * wet), pan = v.Note.Pan;
                 dryL += dry * M.Sqrt(1 - pan) * 1.414 + aroundL;
                 dryR += dry * M.Sqrt(pan) * 1.414 + aroundR;
-                sendAll += x * wet + (aroundL + aroundR) * 0.12;
+                var send = x * wet;
+                sendAll += send + (aroundL + aroundR) * 0.12;
+                // Los pasos se repiten: con los tres rebotes cada uno suena a loop. Dejan cola, casi sin rebote.
+                sendTaps += v.Note.Say == TitanSay.Step ? send * 0.15 : send;
             }
 
             // El valle: cada rebote más oscuro y del otro lado.
-            _ring[_at] = sendAll;
+            _ring[_at] = sendTaps;
             double eL = 0, eR = 0;
             for (var k = 0; k < 3; k++)
             {

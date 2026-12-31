@@ -829,9 +829,9 @@ sonaba. Código: `src/Features/Audio/Domain/TitanVoice.cs` (qué y cuándo) y
 |---|---|---|
 | **Pisada** | cada pie que toca el suelo, hasta 1 600 u × tamaño | golpe grave que cae de 82 a 38 Hz con sus armónicos (se oye también en parlantes chicos), tierra que se aplasta y un retumbo de 2,5 s |
 | **Lo de alrededor** | con cada pisada a menos de 320 u × tamaño | piedritas que ruedan y hojas que tiemblan **donde está el jugador**, a los dos lados, un momento después del golpe |
-| **Llamada** | cada 50 a 120 s, hasta 3 200 u × tamaño | un canto grave de 5 a 8 s que sube y se apaga. Si hay otro titán al alcance, le contesta a los 7–11 s |
-| **Crujido** | a menos de 260 u, cada 6 a 16 s | corteza y piedra que se doblan: golpecitos irregulares por tres resonancias |
-| **Respiración** | a menos de 200 u de la cabeza, cada 8 a 13 s | aire que entra y sale, 4,5 s |
+| **Llamada** | una cada 2,5 a 5 min entre todos los titanes, hasta 3 200 u × tamaño | un canto grave de 5 a 8 s que sube y se apaga. Si hay otro titán al alcance, 6 de cada 10 veces le contesta a los 7–11 s; una respuesta no pide otra (antes sí: dos titanes juntos llamaban 132 veces en 20 min) |
+| **Crujido** | a menos de 260 u, cada 12 a 30 s | corteza y piedra que se doblan: golpecitos irregulares por tres resonancias |
+| **Respiración** | a menos de 200 u de la cabeza, cada 10 a 18 s | aire que entra y sale, 4,5 s |
 | **Presencia** | a menos de 700 u | un aire muy bajo que respira, y la música se retira hasta quedar en un tercio |
 
 ### 13.2 La voz de cada uno
@@ -849,7 +849,8 @@ raspado), los de mar cantan más alto (70–95) y los de cielo más todavía
 - Llega tarde: `d / 200` s, hasta 3 s. Lejos se ve el pie y después se oye.
 - **El valle**: tres rebotes cada vez más oscuros (0,43, 0,81 y 1,37 s) que
   cruzan de un oído al otro y entran a una nave de ~6 s (`Hall`). De cerca manda
-  el golpe; de lejos, el eco.
+  el golpe; de lejos, el eco. Las pisadas mandan a los rebotes solo el 15 %: dejan
+  cola, pero no tres copias de cada paso, que repetidas cansan.
 
 ### 13.4 Nivel, costo y pruebas
 

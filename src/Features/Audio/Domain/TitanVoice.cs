@@ -49,18 +49,18 @@ public readonly record struct TitanNote(TitanSay Say, double Distance, double Pa
 public readonly record struct TitanNear(string Name, double Distance, double HeadDistance, double Pan, double Size, int Realm);
 
 /// <summary>
-/// Cuándo habla cada titán (§13.1): llamadas espaciadas, una respuesta si hay
-/// otro al alcance, crujidos y respiración de cerca. Las pisadas las avisa él.
+/// Cuándo habla cada titán (§13.1): una llamada, a veces una respuesta de otro
+/// al alcance, y después un silencio largo de todos; crujidos y respiración de cerca. Las pisadas las avisa él.
 /// </summary>
 public sealed class TitanVoices(int seed = 5)
 {
-    /// <summary>Segundos entre dos llamadas del mismo titán, y de la primera desde que está al alcance.</summary>
-    public const double CallMin = 50, CallMax = 120, FirstMin = 8, FirstMax = 25;
+    /// <summary>Segundos de silencio de todos después de una llamada, y hasta la primera desde que está al alcance.</summary>
+    public const double CallMin = 150, CallMax = 300, FirstMin = 8, FirstMax = 25;
 
-    sealed class Clock { public double Call, Creak, Breath; public bool Heard; }
+    sealed class Clock { public double Call, Creak, Breath; public bool Heard, Reply; }
     readonly Dictionary<string, Clock> _clocks = [];
     readonly System.Random _rng = new(seed);
-    double _quiet;
+    double _calm;
 
     double Between(double a, double b) => a + (b - a) * _rng.NextDouble();
 
@@ -84,12 +84,12 @@ public sealed class TitanVoices(int seed = 5)
     public List<TitanNote> Advance(double dt, IReadOnlyList<TitanNear> all)
     {
         var said = new List<TitanNote>();
-        _quiet -= dt;
+        _calm -= dt;
         foreach (var t in all)
         {
             if (!_clocks.TryGetValue(t.Name, out var c)) _clocks[t.Name] = c = new();
             TitanNote Note(TitanSay s, double d) => new(s, d, t.Pan, t.Size, VoiceOf(t.Name), t.Realm);
-            if (!Note(TitanSay.Call, t.Distance).Heard) { c.Heard = false; continue; }
+            if (!Note(TitanSay.Call, t.Distance).Heard) { c.Heard = c.Reply = false; continue; }
             if (!c.Heard)
             {
                 c.Heard = true;
@@ -97,22 +97,26 @@ public sealed class TitanVoices(int seed = 5)
             }
             if ((c.Call -= dt) <= 0)
             {
-                // Dos no hablan encima: el segundo espera a que se apague el eco.
-                if (_quiet > 0) c.Call = _quiet + Between(0.5, 3);
+                // El silencio es de todos: solo lo rompe quien contesta.
+                if (_calm > 0 && !c.Reply) c.Call = _calm + Between(0, 30);
                 else
                 {
                     said.Add(Note(TitanSay.Call, t.HeadDistance));
+                    var reply = c.Reply;
+                    c.Reply = false;
                     c.Call = Between(CallMin, CallMax);
-                    _quiet = 7;
-                    // El que esté al alcance y lleve más rato callado le contesta.
+                    // Una respuesta no pide otra, y no siempre contestan.
+                    if (reply) continue;
+                    _calm = Between(CallMin, CallMax);
+                    if (_rng.NextDouble() > 0.6) continue;
                     Clock other = null;
                     foreach (var o in all)
                         if (o.Name != t.Name && _clocks.TryGetValue(o.Name, out var k) && k.Heard && (other is null || k.Call < other.Call)) other = k;
-                    if (other is not null) other.Call = Between(7, 11);
+                    if (other is not null) { other.Call = Between(7, 11); other.Reply = true; }
                 }
             }
-            if (Note(TitanSay.Creak, t.Distance) is { Heard: true } creak && (c.Creak -= dt) <= 0) { said.Add(creak); c.Creak = Between(6, 16); }
-            if (Note(TitanSay.Breath, t.HeadDistance) is { Heard: true } breath && (c.Breath -= dt) <= 0) { said.Add(breath); c.Breath = Between(8, 13); }
+            if (Note(TitanSay.Creak, t.Distance) is { Heard: true } creak && (c.Creak -= dt) <= 0) { said.Add(creak); c.Creak = Between(12, 30); }
+            if (Note(TitanSay.Breath, t.HeadDistance) is { Heard: true } breath && (c.Breath -= dt) <= 0) { said.Add(breath); c.Breath = Between(10, 18); }
         }
         return said;
     }
