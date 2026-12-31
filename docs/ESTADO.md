@@ -3,9 +3,25 @@
 Última actualización: 2026-12-31. El plan completo está en
 [specs/migracion_godot.md](specs/migracion_godot.md).
 
-**La v0.20.1 está publicada (2026-12-30)** en las releases de GitHub; quien tiene
+**La v0.21.0 está publicada (2026-12-31)** en las releases de GitHub; quien tiene
 la v0.17.0 o posterior se actualiza desde el juego. El código de Godot
 está en la rama `godot` de ese mismo repo; `main` sigue siendo el de Flutter.
+
+## Sigue: la v0.22.0 (sin publicar)
+
+Pedido del dueño (2026-12-31): revisar que todas las mecánicas funcionen de verdad.
+
+| Qué | Spec |
+|---|---|
+| Cuevitas que se abren en cavernas enormes; de todas se sale caminando | `cuevas_v2.md` §15 |
+| El lago de una cueva es la misma agua: aspecto, espejo y físicas (nadar, bucear) | `water.md` §20 |
+| Hoyos angostos o desparejos: el cuerpo ya no queda colgado ni atravesado | `picar.md` §6.2 |
+| Sin pasos 1, 2, 3 ni avisos arriba: tutorial mínimo; los aldeanos aconsejan | `guia.md` |
+
+Las cuevas cambian de lugar en los mundos que ya existen; lo construido se queda.
+
+De un hoyo hondo se sale poniendo material bajo los pies al saltar; trepar se quitó
+(`picar.md` §6.3).
 
 ## La v0.20.1 (2026-12-30)
 
@@ -51,7 +67,7 @@ Lo que el dueño encontró jugando la 0.20.0. Cada punto en su spec:
   reflejos en niveles (`opciones_graficas.md` §2.1 y §2.2). Falta medirlo en una
   GTX 1060: iba a 30–40 FPS y la meta es 60.
 
-Falta su sí a `cuevas_v3.md`.
+`cuevas_v3.md` queda sin uso: la reemplaza `cuevas_v2.md` §15.
 
 ## La v0.20.0 (2026-12-30)
 

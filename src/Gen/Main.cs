@@ -250,6 +250,14 @@ public static partial class MainLib
             ArbustoPhoto.Start();
         }
         // `--foto-recoger <carpeta>`: recoge tres guijarros (antes y después).
+        // `--prueba-romper <carpeta>`: lo roto y lo recogido se va de verdad (`recursos.md` §5.25).
+        long romper = args.IndexOf("--prueba-romper");
+        if (romper >= 0 && romper + 1 < args.Length)
+        {
+            RomperProbe.Dir = args[romper + 1];
+            TestMode.On = true;
+            RomperProbe.Start();
+        }
         long recoger = args.IndexOf("--foto-recoger");
         if (recoger >= 0 && recoger + 1 < args.Length)
         {

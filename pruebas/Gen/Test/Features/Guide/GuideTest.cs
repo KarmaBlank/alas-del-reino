@@ -58,17 +58,14 @@ public static partial class GuideTestLib
             // Montado o sin claro: afuera.
             Comprobar.Expect(g.Approach(null), Comprobar.IsTrue);
         });
-        Comprobar.Test("se guarda por id, con los avisos vistos", () =>
+        Comprobar.Test("se guarda por id", () =>
         {
             var g = new Guide(index: 1L, hidden: true);
             g.Course.Pick(CourseStyle.Bow);
-            g.Tips.Seen.Add("hacha");
             var back = Guide.FromJson(g.ToJson());
             Comprobar.Expect(back.Current.Id, "recoge");
             Comprobar.Expect(back.Hidden, Comprobar.IsTrue);
             Comprobar.Expect(back.Course.Style, CourseStyle.Bow);
-            Comprobar.Expect(back.Tips.Seen, DartSet<string>.Of(new string[] { "hacha" }));
-            Comprobar.Expect(back.Tips.Prime, Comprobar.IsFalse);
             var done = new Guide(index: GuideLib.GuideSteps.Length);
             Comprobar.Expect(Guide.FromJson(done.ToJson()).Finished, Comprobar.IsTrue);
         });
@@ -82,7 +79,6 @@ public static partial class GuideTestLib
             }
             Comprobar.Expect(Guide.FromJson(new DartMap<string, object> { { "id", "santuario" } }).Course.Legacy, Comprobar.IsTrue);
             Comprobar.Expect(Guide.FromJson(new DartMap<string, object> { { "id", "camina" } }).Course.Legacy, Comprobar.IsFalse);
-            Comprobar.Expect(Guide.FromJson(new DartMap<string, object> { { "id", "volar" } }).Tips.Prime, Comprobar.IsTrue);
             // Más viejo aún (solo el número).
             Comprobar.Expect(Guide.FromJson(new DartMap<string, object> { { "paso", 9L } }).Finished, Comprobar.IsTrue);
             Comprobar.Expect(Guide.FromJson(new DartMap<string, object> { { "paso", 4L } }).Index, 0L);

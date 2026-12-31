@@ -160,10 +160,10 @@ public static partial class DigCaves
     public const double SeaGap = 1.5;
     /// <summary>
     /// Regiones con red (las demás quedan sin red: mar, costa o nada). Desde
-    /// v2.1 la red es lo menor: las bocas grandes y los barrancos ([bigOf])
-    /// son la entrada de siempre.
+    /// v2.1 la red es lo menor, y desde las grutas (`cuevas_v2.md` §15), una
+    /// de cada ocho: los túneles redondos son la excepción.
     /// </summary>
-    public const double NetworkChance = 0.5;
+    public const double NetworkChance = 0.12;
     /// <summary>
     /// Enlaces con la región vecina (por borde, en la misma cara): la
     /// probabilidad, la hondura del punto de encuentro bajo el suelo y el
@@ -239,39 +239,6 @@ public static partial class DigCaves
     /// cascada). La de las salas y los túneles de siempre es 0.
     /// </summary>
     public const double Passage = 1.0;
-    /// <summary>
-    /// Lo más lejos del centro de una entrada (u, en el plano) donde se
-    /// busca el piso del hoyo, y cada cuánto.
-    /// </summary>
-    public const double RimSearch = 8.0;
-    /// <summary>
-    /// Lo más lejos del centro de una entrada (u, en el plano) donde se
-    /// busca el piso del hoyo, y cada cuánto.
-    /// </summary>
-    public const double RimSearchStep = 2.0;
-    /// <summary>Lo más hondo que se busca el piso del hoyo bajo el suelo.</summary>
-    public const double RimDeepest = 45.0;
-    /// <summary>
-    /// Un hoyo menos hondo que esto (u) no lleva rampa: se sale de un
-    /// salto o por su borde.
-    /// </summary>
-    public const double RimMinDepth = 1.0;
-    /// <summary>
-    /// Radio de la hélice de la rampa de una entrada: por fuera del disco
-    /// donde el ruido abre el suelo ([CaveField.entranceRadius]), así sube
-    /// por la roca y sale al pasto junto al hoyo.
-    /// </summary>
-    public const double RimHelix = 13.0;
-    /// <summary>
-    /// Rampas por entrada, como mucho, y cuánto (u) tienen que diferir los
-    /// pisos para llevar cada uno la suya.
-    /// </summary>
-    public const long RimMost = 3;
-    /// <summary>
-    /// Rampas por entrada, como mucho, y cuánto (u) tienen que diferir los
-    /// pisos para llevar cada uno la suya.
-    /// </summary>
-    public const double RimLevels = 2.0;
     /// <summary>Radio del túnel de la bajada (entra una montura).</summary>
     public const double DescentRadius = 1.5;
     /// <summary>
@@ -423,11 +390,11 @@ public static partial class DigCaves
     /// La red de túneles de §16 de la región (sin las bocas grandes ni los
     /// barrancos de [bigOf]).
     /// </summary>
-    public static DigCave NetworkOf(long seed, (long, long, long) region, System.Func<Vector3, double> ground, double sea, CaveField @field = null)
+    public static DigCave NetworkOf(long seed, (long, long, long) region, System.Func<Vector3, double> ground, double sea, CaveField @field = null, double chance = NetworkChance)
     {
         var (face, a, b) = region;
         var rnd = new Rand(seed, face, a, b);
-        if (rnd.Next() > NetworkChance)
+        if (rnd.Next() > chance)
         {
             return null;
         }
@@ -840,13 +807,22 @@ public static partial class DigCaves
                     continue;
                 }
                 var c = d * g;
-                openings.Add(c);
-                windows.Add(DigOp.Window(c, @field.MouthRadius + 1L));
-                // En v3 la bajada es parte de la red (`cuevas_v3.md` §5.2).
                 if (@field.V3 is null)
                 {
-                    rimFloors.AddAll(_rimRamps(rims, c, @field));
+                    // La gruta (`cuevas_v2.md` §15): su garganta se malla desde el
+                    // pasto hasta que tiene roca encima.
+                    var cave = @field.GrottoOf(s);
+                    if (cave is null) continue;
+                    openings.Add(c);
+                    foreach (var q in cave.Windows)
+                    {
+                        var qd = q.Normalized();
+                        windows.Add(DigOp.Window(qd * ground(qd), @field.MouthRadius + 1L));
+                    }
+                    continue;
                 }
+                openings.Add(c);
+                windows.Add(DigOp.Window(c, @field.MouthRadius + 1L));
             }
         }
         return D.Let<(DartList<DigOp>, DartList<DigOp>, DartList<DigOp>, DartList<Vector3>, DartList<Vector3>, DartList<(double Depth, Vector3 From, Vector3 To, double Width)>, DartList<Vector3>), (DartList<DigOp> Bridges, DartList<Vector3> Descents, DartList<DigOp> Halls, DartList<Vector3> Openings, DartList<DigOp> Ops, DartList<(double Depth, Vector3 From, Vector3 To, double Width)> Ravines, DartList<Vector3> RimFloors)>((D.Build(new DartList<DigOp>(), l24_ =>
@@ -859,122 +835,6 @@ public static partial class DigCaves
             l24_.AddAll(rims.Ops);
             l24_.AddAll(windows);
         }), (@field is null) ? new DartList<DigOp>() : BridgesOf(rims.Ops, @field, ground), net.Halls, openings, rimFloors, ravines, descents), static r_ => (Bridges: r_.Item2, Descents: r_.Item7, Halls: r_.Item3, Openings: r_.Item4, Ops: r_.Item1, Ravines: r_.Item6, RimFloors: r_.Item5));
-    }
-
-    /// <summary>
-    /// La rampa caminable de la entrada de ruido en [c] (`cuevas_v2.md`
-    /// §4.1, §13.7; 2026-12-16: el hoyo tenía la forma que diera el ruido,
-    /// a menudo un pozo, y quien caía no salía caminando). En cada columna
-    /// abierta al cielo, el primer piso bajo el aire (donde cae quien cae);
-    /// del más hondo, una rampa que va a nivel hasta [rimHelix] y sube en
-    /// hélice a [rampGrade] hasta el pasto. Devuelve el centro de la primera
-    /// esfera de cada una (vacío si la entrada no abre el suelo).
-    /// </summary>
-    public static DartList<Vector3> _rimRamps(Net rn, Vector3 c, CaveField @field)
-    {
-        var up = c.Normalized();
-        var (e1, e2) = CavernDecor.Axes(up);
-        double g0 = rn.Ground(up);
-        // El primer piso bajo el aire de cada columna abierta al cielo.
-        DartList<(Vector3, double, double)> found = new DartList<(Vector3, double, double)>();
-        long n = D.ToInt((double)RimSearch / RimSearchStep);
-        for (long i = -n; i <= n; i++)
-        {
-            for (long j = -n; j <= n; j++)
-            {
-                double dx = i * RimSearchStep;
-                double dy = j * RimSearchStep;
-                if (dx * dx + dy * dy > RimSearch * RimSearch)
-                {
-                    continue;
-                }
-                var d = ((up * g0) + (e1 * dx) + (e2 * dy)).Normalized();
-                double g = rn.Ground(d);
-                double dens(double len)
-                {
-                    return DigOps.DensityWith(g, d.X * len, d.Y * len, d.Z * len, new DartList<DigOp>(), caves: @field);
-                }
-                if (dens(g - 0.5) >= 0L)
-                {
-                    continue;
-                }
-                for (double len = g - 1L; len > g - RimDeepest; len -= 0.5)
-                {
-                    if (dens(len) > 0L)
-                    {
-                        if (g - len > RimMinDepth)
-                        {
-                            found.Add((d, len + 0.25, g - len));
-                        }
-                        break;
-                    }
-                }
-            }
-        }
-        // Una rampa por piso: del más hondo, y otra para cada piso que quede
-        // a más de [rimLevels] de los que ya tienen (hasta [rimMost]).
-        found.Sort(((Vector3, double, double) x, (Vector3, double, double) y) => D.Compare(y.Item3, x.Item3));
-        DartList<Vector3> floors = new DartList<Vector3>();
-        DartList<double> levels = new DartList<double>();
-        foreach (var it25_ in found)
-        {
-            var d = it25_.Item1;
-            double floor = it25_.Item2;
-            if (floors.Length >= RimMost)
-            {
-                break;
-            }
-            if (levels.Any((double l) => System.Math.Abs((l - floor)) < RimLevels))
-            {
-                continue;
-            }
-            levels.Add(floor);
-            floors.Add(_rimRamp(rn, c, d, floor));
-        }
-        return floors;
-    }
-
-    /// <summary>
-    /// La rampa desde el piso a [bestFloor] (un radio) en la dirección
-    /// [bestDir], de la entrada en [c]. Devuelve el centro de su primera
-    /// esfera.
-    /// </summary>
-    public static Vector3 _rimRamp(Net rn, Vector3 c, Vector3 bestDir, double bestFloor)
-    {
-        var up = c.Normalized();
-        var (e1, e2) = CavernDecor.Axes(up);
-        double g0 = rn.Ground(up);
-        const double rr = 1.2;
-        const double rise = 1.02;
-        const double arc = 0.48;
-        var f = bestDir * (bestFloor + rise);
-        rn.Ops.Add(rn.Sphere(f, rr));
-        // A nivel, del piso al radio de la hélice.
-        var fl = rn.Flat(f - (up * g0), up);
-        double ang0 = (fl.Length < 1e-6) ? 0.0 : System.Math.Atan2(fl.Dot(e2), fl.Dot(e1));
-        Vector3 at(double ang2, double rho, double floor2)
-        {
-            return ((up * floor2) + (((e1 * System.Math.Cos(ang2)) + (e2 * System.Math.Sin(ang2))) * rho)).Normalized();
-        }
-        for (double rho = fl.Length + arc; rho < RimHelix; rho += arc)
-        {
-            rn.Ops.Add(rn.Sphere(at(ang0, rho, bestFloor) * (bestFloor + rise), rr));
-        }
-        // La hélice hasta el pasto.
-        double floor = bestFloor;
-        double ang = ang0;
-        for (long k = 0; k < 3000; k++)
-        {
-            var d = at(ang, RimHelix, floor);
-            rn.Ops.Add(rn.Sphere(d * (floor + rise), rr));
-            if (floor >= rn.Ground(d) - 0.2)
-            {
-                break;
-            }
-            floor += RampGrade * arc;
-            ang += arc / RimHelix;
-        }
-        return f;
     }
 
     /// <summary>

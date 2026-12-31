@@ -423,8 +423,9 @@ de lluvia» de los juegos).
   tangente con origen en la cámara. Cada columna guarda en **un byte** el
   alto de lo sólido más alto que tiene encima, relativo a la cámara, en
   ±4 u (~3 cm por paso; 0 = nada). Lo que pasa de +4 tapa toda la caja.
-- Se arma **de a 3 filas por cuadro** (48 columnas; un mapa nuevo cada 6
-  cuadros, ~0,1 s); si la cámara salta más de 3 u, entero de una vez.
+- Se arma **al paso de la cámara**: un mapa nuevo cada 0,4 u de andar, entre 0,05 y
+  0,5 s; si la cámara salta más de 3 u, entero de una vez. (Hasta el 2026-12-31, 3
+  filas por cuadro: a 200 FPS costaba 1,2 ms de cada cuadro; ahora, unos 0,2.)
   Solo mientras llueve o nieva. Al terminar, los techos que quedan **sobre
   la cámara** se ensanchan una columna: el fundido cae afuera del alero o
   de la boca, no adentro (el suelo no se ensancha: en una ladera taparía

@@ -517,7 +517,9 @@ public partial class FarmController
             _speed += (v - _speed) * (1L - System.Math.Exp((-8L) * dt));
         }
         bool mounted = Game.LocalState.Mounted;
+        if (_wild is not null) _wild.Behind ??= Game.BehindRock;
         if (_wild is { } t30_) t30_.Update(dt, _pos, _speed, mounted ? (string)(null) : (string)((Camp.InHand is { } t31_ ? t31_.Id : default(string))), Camp.NightFactor);
+        SubLaps.Mark("granja:animales");
         _updateDarts(dt);
         _hookBuild();
         if (_pens is { } t32_) t32_.Update(dt, _state, Build(), _pos, Camp.NightFactor);
@@ -558,7 +560,9 @@ public partial class FarmController
         if (_view is { } t34_) t34_.Update(dt);
         _sync(dt);
         _hookGrass();
+        SubLaps.Mark("granja:resto");
         _drawBodies(dt);
+        SubLaps.Mark("granja:cuerpos");
         if (_dirty && _authorityHere && _clock - _saveAt > 20L)
         {
             _saveAt = _clock;
@@ -1855,7 +1859,6 @@ public partial class FarmController
         }
         _can = _canMax;
         _savePlayer();
-        Camp.Say("Regadera llena");
     }
 
     public void _dust(BuildBase b, DartList<(long, long)> cells)
@@ -2134,6 +2137,8 @@ public partial class FarmController
         if (_wild is { } t117_) t117_.Draw(b, cam, shownOf: skin.ShownOf, inputs: inputs);
         if (_pens is { } t118_) t118_.Draw(b, Build(), cam, _age, shownOf: skin.ShownOf, inputs: inputs);
         _drawCaught(b, cam, shownOf: skin.ShownOf, inputs: inputs);
+        inputs.RemoveWhere(x => Game.BehindRock(x.Position));
+        skin.Roofed = Game.Underground > 0.5 && Game.CaveDepth > 2.5;
         skin.Update(dt, inputs, cam, Game.ViewCone);
         foreach (var d in _darts)
         {
@@ -3589,10 +3594,6 @@ public partial class FarmController
             long g = D.Whole(c["g"]);
             if (_wild is { } t175_) t175_.Remove(g);
             _asked.Remove(g);
-            if (D.Eq(c["j"], _me))
-            {
-                Camp.Say("¡Al corral!");
-            }
         }
         if (fx.Spent.IsNotEmpty)
         {

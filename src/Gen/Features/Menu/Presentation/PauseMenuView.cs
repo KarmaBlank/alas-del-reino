@@ -42,19 +42,15 @@ public partial class PauseMenuView : StatelessWidget
     public readonly GraphicsHooks Graphics;
     /// <summary>En una sala del coop el mundo no se detiene (§13.1).</summary>
     public readonly System.Func<bool> InRoom;
-    public readonly System.Func<bool> GuideHidden;
-    public readonly System.Action OnToggleGuide;
     public readonly System.Action OnShowControls;
     public readonly UpdateController Updates;
 
-    public PauseMenuView(PauseMenuController menu, System.Action<PauseEntry> onChoose, GraphicsHooks graphics, System.Func<bool> inRoom, System.Func<bool> guideHidden, System.Action onToggleGuide, System.Action onShowControls, Key key = null, System.Action onChanged = null, UpdateController updates = null) : base(key: key)
+    public PauseMenuView(PauseMenuController menu, System.Action<PauseEntry> onChoose, GraphicsHooks graphics, System.Func<bool> inRoom, System.Action onShowControls, Key key = null, System.Action onChanged = null, UpdateController updates = null) : base(key: key)
     {
         this.Menu = menu;
         this.OnChoose = onChoose;
         this.Graphics = graphics;
         this.InRoom = inRoom;
-        this.GuideHidden = guideHidden;
-        this.OnToggleGuide = onToggleGuide;
         this.OnShowControls = onShowControls;
         this.OnChanged = onChanged;
         this.Updates = updates;
@@ -66,7 +62,7 @@ public partial class PauseMenuView : StatelessWidget
         {
             var s = Menu.State;
             bool options = s.Screen == PauseScreen.Options;
-            return new UiPaperTheme(child: new UiPanel(open: s.Open, title: options ? "Opciones" : InRoom() ? "Menú" : "En pausa", closeHint: options ? "Esc volver" : "Esc continuar", onClose: options ? (System.Action)(Menu.Back) : (System.Action)(Menu.Close), maxWidth: options ? 760.0 : 460.0, maxHeight: options ? 720.0 : 760.0, child: new AnimatedSwitcher(duration: UiMotion.Quick, child: (Widget)(options ? (Widget)(new Options(key: new ValueKey<string>("opciones"), menu: Menu, graphics: Graphics, guideHidden: GuideHidden, onToggleGuide: OnToggleGuide, onShowControls: OnShowControls, onChanged: OnChanged)) : (Widget)(new Main(key: new ValueKey<string>("principal"), menu: Menu, onChoose: OnChoose, inRoom: InRoom(), updates: Updates))))));
+            return new UiPaperTheme(child: new UiPanel(open: s.Open, title: options ? "Opciones" : InRoom() ? "Menú" : "En pausa", closeHint: options ? "Esc volver" : "Esc continuar", onClose: options ? (System.Action)(Menu.Back) : (System.Action)(Menu.Close), maxWidth: options ? 760.0 : 460.0, maxHeight: options ? 720.0 : 760.0, child: new AnimatedSwitcher(duration: UiMotion.Quick, child: (Widget)(options ? (Widget)(new Options(key: new ValueKey<string>("opciones"), menu: Menu, graphics: Graphics, onShowControls: OnShowControls, onChanged: OnChanged)) : (Widget)(new Main(key: new ValueKey<string>("principal"), menu: Menu, onChoose: OnChoose, inRoom: InRoom(), updates: Updates))))));
         });
     }
 }
@@ -197,16 +193,12 @@ public partial class Options : StatefulWidget
     public readonly PauseMenuController Menu;
     public readonly System.Action OnChanged;
     public readonly GraphicsHooks Graphics;
-    public readonly System.Func<bool> GuideHidden;
-    public readonly System.Action OnToggleGuide;
     public readonly System.Action OnShowControls;
 
-    public Options(PauseMenuController menu, GraphicsHooks graphics, System.Func<bool> guideHidden, System.Action onToggleGuide, System.Action onShowControls, Key key = null, System.Action onChanged = null) : base(key: key)
+    public Options(PauseMenuController menu, GraphicsHooks graphics, System.Action onShowControls, Key key = null, System.Action onChanged = null) : base(key: key)
     {
         this.Menu = menu;
         this.Graphics = graphics;
-        this.GuideHidden = guideHidden;
-        this.OnToggleGuide = onToggleGuide;
         this.OnShowControls = onShowControls;
         this.OnChanged = onChanged;
     }
@@ -472,7 +464,6 @@ public partial class OptionsState : State<Options>
             new UiSectionTitle("Accesibilidad"),
             _label(k, $"Tamaño de la interfaz · {D.Round((UiScale.User * 100L))} %", "Agranda o achica textos, barras y paneles."),
             _slider(value: UiScale.User, min: UiScale.UserMin, max: UiScale.UserMax, onChanged: (double v) => { UiScale.User = (double)D.Round((v * 20L)) / 20; }, onEnd: (double _1) => { CameraSettingsStore.SaveNumber("tamano_interfaz", UiScale.User); }),
-            _switch(k, "Mostrar la tarjeta de primeros pasos (F2)", !((Options)(object)Widget).GuideHidden(), (bool _1) => { ((Options)(object)Widget).OnToggleGuide(); }),
         });
     }
 

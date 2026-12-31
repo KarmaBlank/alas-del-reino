@@ -531,23 +531,30 @@ public partial class WildController
         }
         _updateMeals(dt);
         _updateBreath(dt);
+        SubLaps.Mark("caza:antes");
         _updateAnimals(dt);
+        SubLaps.Mark("caza:animales");
         _updateAmbient(dt);
+        SubLaps.Mark("caza:ambiente");
         _updateFishing(dt);
         _updateSchools(dt);
         _updateUnderwater(dt);
         _findHandFish();
+        SubLaps.Mark("caza:agua");
+        if (_bodies is not null) _bodies.Roofed = Game.Underground > 0.5 && Game.CaveDepth > 2.5;
         if (_bodies is { } t13_) t13_.Update(dt, D.Build(new DartList<FaunaInput>(), l14_ =>
         {
             foreach (var l in _live.Values)
             {
-                if (!l.Leaving)
+                if (!l.Leaving && !Game.BehindRock(l.Agent.Position))
                 {
                     l14_.Add(FaunaBridge.FromAgent(l.Agent, l.Input));
                 }
             }
         }), Game.CameraPosition, Game.ViewCone);
+        SubLaps.Mark("caza:cuerpos");
         _draw();
+        SubLaps.Mark("caza:dibujo");
         _updateHud(dt);
         Cooking.Frame(dt);
         if (_dirty && _authorityHere && _clock - _saveAt > 20L)
@@ -691,7 +698,6 @@ public partial class WildController
                 Camp.Spend(new DartMap<string, long> { { hand.Id, 1L } });
                 var got = who.Eat(def, grade: grade, creature: true);
                 string name = riding ? (Game.OnCreature ? (Game.CompanionName ?? "Tu criatura") : "Tu ave") : (Game.CompanionName ?? "Tu criatura");
-                Camp.Say($"{name} come {DartString.ToLowerCase(Items.Of(hand.Id).Name)}");
                 foreach (var e in got)
                 {
                     Camp.Say(_effectLine(e.Kind, e.Amount * Dishes.Factor(grade)));
@@ -720,7 +726,6 @@ public partial class WildController
             // Lo cocinado llena más (`progresion_y_automatizacion.md` §3.1).
             // Con cultivos llena más (`fauna_por_planeta.md` §4).
             Game.Hunger.EatDish(Dishes.Fill(def, grade));
-            Camp.Say($"Ñam: {Items.Of(hand.Id).Name}");
             foreach (var e in def.Player)
             {
                 Camp.Say(_effectName(e.Kind));
@@ -957,7 +962,14 @@ public partial class WildController
                 l.Stepped = false;
                 continue;
             }
-            double stepDt = l.Pending;
+            // Tras la roca: uno de cada 8 cuadros, sin acumular.
+            bool behind = Game.BehindRock(a.Position);
+            if (behind && D.Mod(_frameNo + a.Id, 8) != 0)
+            {
+                l.Stepped = false;
+                continue;
+            }
+            double stepDt = behind ? System.Math.Min(l.Pending, 0.04) : l.Pending;
             l.Pending = 0.0;
             if (l.Frozen)
             {
@@ -1137,7 +1149,6 @@ public partial class WildController
             State.Kill(a.Id, until);
             _dirty = true;
             var loot = Animals.LootOf(a.Def, _rand.NextDouble());
-            Camp.Say($"{a.Def.Name}: {_lootText(loot)}");
             // Cae donde murió, no a la mochila ni a los pies del jugador.
             Camp.DropLoot(loot, a.Position, seed: a.Id);
             if (Coop.Session is { } t43_) t43_.SendGame(new DartMap<string, object> { { "k", "f8caza" }, { "i", a.Id }, { "h", until } });
@@ -1172,7 +1183,6 @@ public partial class WildController
         if (since is null)
         {
             State.SetTrap(p.Id, age);
-            Camp.Say("Trampa lista");
             return;
         }
         bool nearBase = _nearBase(p.Position);
@@ -1183,7 +1193,6 @@ public partial class WildController
         }
         var def = TrapRule.CatchOf(p.Id, since.Value, _habitatAt(p.Position));
         var loot = Animals.LootOf(def, _rand.NextDouble());
-        Camp.Say($"{def.Name} en la trampa: {_lootText(loot)}");
         Camp.Receive(loot);
         State.SetTrap(p.Id, age);
         _dirty = true;
@@ -2813,7 +2822,6 @@ public partial class WildController
         State.Kill(f.Id, until);
         _dirty = true;
         Camp.Receive(new DartMap<string, long> { { s.Def.ItemId, 1L } });
-        Camp.Say($"¡Agarraste {DartString.ToLowerCase(s.Def.Name)}!");
         if (Coop.Session is { } t110_) t110_.SendGame(new DartMap<string, object> { { "k", "f8caza" }, { "i", f.Id }, { "h", until } });
         _handFish = null;
         return true;

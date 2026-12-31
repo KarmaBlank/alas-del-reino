@@ -5,6 +5,11 @@ de la fase 6, que lo aprueba en su nombre: «cuando se aparece… que
 elija de primera y ya está… facilito»). Depende de
 `combate.md` (§4, §17, §18) y de `guia.md` §2.
 
+> **2026-12-31, dueño: «quita todos esos pasos 1, 2 y 3 de la derecha».** El
+> claro, el armero y los muñecos siguen; **la tarjeta con los pasos ya no se
+> muestra**. Lo que sigue sobre la tarjeta, sus textos y su contador queda como
+> historia; por dentro el circuito aún cuenta los golpes.
+
 ## 1. Qué resuelve
 
 Hoy nadie te enseña a pelear: la guía (`guia.md`) solo dice las teclas.

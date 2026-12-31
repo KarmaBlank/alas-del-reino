@@ -78,18 +78,15 @@ public partial class Guide
     /// al acercarte al claro (`guia.md` §2.2).
     /// </summary>
     public readonly CombatCourse Course;
-    /// <summary>Los avisos de primera vez (`guia.md` §2.1).</summary>
-    public readonly FirstTips Tips;
     /// <summary>Estás en el claro de práctica (lo dice [PracticeController]).</summary>
     public bool NearClearing = false;
 
-    public Guide(long index = 0, bool hidden = false, DartList<GuideStep> steps = null, CombatCourse course = null, FirstTips tips = null)
+    public Guide(long index = 0, bool hidden = false, DartList<GuideStep> steps = null, CombatCourse course = null)
     {
         this.Index = index;
         this.Hidden = hidden;
         this.Steps = steps ?? GuideLib.GuideSteps;
         this.Course = course ?? new CombatCourse();
-        this.Tips = tips ?? new FirstTips();
     }
 
     /// <summary>Se está en el circuito ahora.</summary>
@@ -147,7 +144,6 @@ public partial class Guide
             { "id", (Current is { } t1_ ? t1_.Id : default(string)) ?? Fin },
             { "oculta", Hidden },
             { "combate", Course.ToJson() },
-            { "avisos", Tips.Seen.ToList() },
         };
     }
 
@@ -181,18 +177,14 @@ public partial class Guide
         // Sin `combate`: si aún no pasó del principio, el circuito entero; si
         // no, es un guardado viejo (`tutorial_combate.md` §5).
         var c = j["combate"];
-        var seen = j["avisos"];
-        return new Guide(index: index, hidden: hidden, course: CombatCourse.FromJson((D.IsMap(c)) ? (DartMap<string, object>)(D.AsMap<string, object>(c)) : (DartMap<string, object>)(null), fresh: index <= 1), tips: new FirstTips(seen: (D.IsList(seen)) ? (DartSet<string>)(D.Build(new DartSet<string>(), l3_ =>
-        {
-            l3_.AddAll(D.WhereType<string>(D.AsList<object>(seen)));
-        })) : (DartSet<string>)(null), prime: !(D.IsList(seen))));
+        return new Guide(index: index, hidden: hidden, course: CombatCourse.FromJson((D.IsMap(c)) ? (DartMap<string, object>)(D.AsMap<string, object>(c)) : (DartMap<string, object>)(null), fresh: index <= 1));
     }
 }
 public static partial class GuideLib
 {
     /// <summary>
-    /// Los dos pasos rápidos de `guia.md` §2 (dueño, 2026-12-28). Lo demás
-    /// lo dicen los avisos de primera vez (`first_tips.dart`).
+    /// Los dos pasos rápidos de `guia.md` §2 (dueño, 2026-12-28). Ya no se
+    /// muestran (2026-12-31): solo dicen si el jugador recién empieza.
     /// </summary>
     public static readonly DartList<GuideStep> GuideSteps = DartList<GuideStep>.Of(new GuideStep[]
     {

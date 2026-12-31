@@ -637,6 +637,10 @@ public partial class CampView
         poolMat.BaseColorFactor = Vector4.Create(1.0, 1.0, 1.0, 1.0);
         _pools = new Layer(_poolGeo(), poolMat);
         _buildGlow();
+        // Las plantas de luz las refleja el lago de su cueva (`water.md` §20).
+        foreach (var l in _glowBody.Values) l.Node.Layers = RenderLayers.Caves;
+        foreach (var l in _glowTop.Values) l.Node.Layers = RenderLayers.Caves;
+        _glowHalos.Node.Layers = _cavePools.Node.Layers = RenderLayers.Caves;
         foreach (var l in D.Build(new DartList<Layer>(), l21_ =>
         {
             l21_.AddAll(_glowBody.Values);

@@ -2,6 +2,8 @@
 #nullable disable
 namespace Worldloom.Test.Features.Digging;
 
+using System.Linq;
+
 public static partial class CuevasBocaOscuraTestLib
 {
 
@@ -24,7 +26,7 @@ public static partial class CuevasBocaOscuraTestLib
                 var start = PracticeSite.StartOf(s);
                 var @base = DigBase.Of(config);
                 double sea = config.Radius;
-                var @field = new CaveField(seed, sea);
+                var @field = CaveV3SwitchLib.CaveFieldOf(config, @base);
                 double ground(Vector3 d)
                 {
                     (long Face, double U, double V) f2 = VoxelGrid.FaceUv(d);
@@ -47,7 +49,14 @@ public static partial class CuevasBocaOscuraTestLib
                         {
                             continue;
                         }
-                        if (System.Math.Abs((o.Center.DistanceTo(start) - at)) > 15L)
+                        // La más cercana a esa distancia: cuáles caben cambia con la forma.
+                        // La de la boca, no las que siguen por la garganta.
+                        if (ground(o.Center.Normalized()) - o.Center.Length > 2.5) continue;
+                        // Un barranco también abre ventanas: acá, solo las cuevas con garganta.
+                        var on = o.Center * (sea / o.Center.Length);
+                        if (!@field.EntrancesNear(on.X, on.Y, on.Z, 30.0).Any(x => @field.GrottoOf(x) is not null)) continue;
+                        double off = System.Math.Abs(o.Center.DistanceTo(start) - at);
+                        if (off > 400 || (window is not null && off >= System.Math.Abs(window.Center.DistanceTo(start) - at)))
                         {
                             continue;
                         }
@@ -58,7 +67,23 @@ public static partial class CuevasBocaOscuraTestLib
                 Comprobar.Expect(window, Comprobar.IsNotNull);
                 var w = window;
                 (long Face, double U, double V) f = VoxelGrid.FaceUv(w.Center.Normalized());
-                long k = VoxelGrid.ChunkAtUv(f.Face, f.U, f.V);
+                // Los trozos del primer tercio de la garganta de esa boca.
+                var chunks = new System.Collections.Generic.HashSet<long>();
+                var mouth = w.Center * (sea / w.Center.Length);
+                var g0 = @field.EntrancesNear(mouth.X, mouth.Y, mouth.Z, 30.0).Select(@field.GrottoOf).Where(x => x is not null).OrderBy(x => x.Path[0].DistanceTo(w.Center)).First();
+                foreach (var p in g0.Path.Take(g0.Path.Length / 3))
+                {
+                    var up = p.Normalized();
+                    var (e1, e2) = CavernDecor.Axes(up);
+                    for (int i = -1; i <= 1; i++)
+                    {
+                        for (int j = -1; j <= 1; j++)
+                        {
+                            var q = VoxelGrid.FaceUv((p + (e1 * (i * 2.0)) + (e2 * (j * 2.0))).Normalized());
+                            chunks.Add(VoxelGrid.ChunkAtUv(q.Face, q.U, q.V));
+                        }
+                    }
+                }
                 var mine = D.Build(new DartList<DigOp>(), l2_ =>
                 {
                     foreach (var o in ops)
@@ -69,11 +94,10 @@ public static partial class CuevasBocaOscuraTestLib
                         }
                     }
                 });
-                (double Hi, double Lo) range = DigChunkMesherLib.DigRangeOf(@base, k, mine);
                 long n = 0;
                 double light = 0.0;
                 long white = 0;
-                foreach (long sct in DigChunkMesherLib.SectionsBetween(sea, range.Lo, range.Hi))
+                foreach (var (k, sct) in chunks.SelectMany(k => { var range = DigChunkMesherLib.DigRangeOf(@base, k, mine); return DigChunkMesherLib.SectionsBetween(sea, range.Lo, range.Hi).ToList().Select(x => (k, x)); }))
                 {
                     var m = DigChunkMesherLib.BuildDigSection(@base, @field, VoxelGrid.SectionKey(k, sct), mine, 15L);
                     for (long v = 0; v < (D.DivInt(m.Positions.Length, 3)); v++)
@@ -81,7 +105,8 @@ public static partial class CuevasBocaOscuraTestLib
                         var p = Vector3.Create((double)m.Positions[v * 3], (double)m.Positions[v * 3 + 1], (double)m.Positions[v * 3 + 2]) + m.Origin;
                         var d = p.Normalized();
                         (long Face, double U, double V) g = VoxelGrid.FaceUv(d);
-                        if (@base.RadiusAt(g.Face, g.U, g.V) - p.Length < 1.5)
+                        // Más hondo no se ve desde afuera (`DigChunkMesher`, «back»).
+                        if (@base.RadiusAt(g.Face, g.U, g.V) - p.Length is < 1.5 or > 9)
                         {
                             continue;
                         }
@@ -99,7 +124,7 @@ public static partial class CuevasBocaOscuraTestLib
                 }
                 Comprobar.Expect(n, Comprobar.GreaterThan(50L));
                 D.Print(($"semilla {seed}: {n} vértices bajo 1,5 u, luz media " + $"{D.ToStringAsFixed((light / n), 3L)}, {white} claros"));
-                Comprobar.Expect(light / n, Comprobar.LessThan(0.06));
+                Comprobar.Expect(light / n, Comprobar.LessThan(0.15), reason: "una garganta en rampa, no un pozo: la entrada recibe algo de luz");
                 Comprobar.Expect((double)white / n, Comprobar.LessThan(0.02));
             });
         }

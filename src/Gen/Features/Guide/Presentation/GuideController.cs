@@ -13,13 +13,11 @@ public partial class GuideController
     public const double WelcomeTime = 12.0;
     /// <summary>El de la partida (para las fotos con `--prueba`).</summary>
     public static GuideController Live;
-    /// <summary>Cuánto se ve el cierre del inicio (s).</summary>
-    public const double DoneTime = 8.0;
     /// <summary>Dónde está el viajero a pie (null: montado o sin mundo).</summary>
     public readonly System.Func<Vector3> RiderPosition;
     /// <summary>El resto de lo que cuenta para los pasos (inventario).</summary>
     public readonly System.Func<double, GuideSnapshot> Snapshot;
-    /// <summary>Lo que miran los avisos de primera vez (null: aún no hay partida).</summary>
+    /// <summary>Lo que mira el consejo (null: aún no hay partida).</summary>
     public readonly System.Func<TipFacts> Facts;
     public readonly Guide _guide = GuideStore.Load();
     public readonly ValueNotifier<(string Body, bool Done, string Header, string Keys, long Number, string Progress, string Title, long Total)?> View = new ValueNotifier<(string Body, bool Done, string Header, string Keys, long Number, string Progress, string Title, long Total)?>(null);
@@ -28,14 +26,10 @@ public partial class GuideController
     public readonly Vector3 _last = new Vector3(default(Vector3.CtorZero));
     public bool _hasLast = false;
     public double _walked = 0.0;
-    public double _doneFor = 0.0;
     /// <summary>Cuánto le queda al mensaje de inicio (`loop_criaturas.md` §3).</summary>
     public double _welcomeFor = 0.0;
     /// <summary>Las secciones de F1 de lo que estás haciendo (`guia.md` §4).</summary>
     public System.Func<DartList<string>> Doing = () => DartList<string>.Of(["A pie"]);
-    /// <summary>El aviso del circuito (terminado o saltado) y cuánto le queda.</summary>
-    public (string Body, string Keys, string Title)? _note;
-    public double _noteFor = 0.0;
     /// <summary>Ya se avisó que el circuito terminó.</summary>
     private bool _courseToldLate;
     private bool _courseToldLateSet;
@@ -58,27 +52,13 @@ public partial class GuideController
         this.Facts = facts;
         // Partida nueva: primero el mensaje de inicio (`loop_criaturas.md`
         // §3), 12 s o hasta que camines.
-        if ((_guide.Index == 0) && (!_guide.Hidden))
+        if (_guide.Index == 0)
         {
             _welcomeFor = WelcomeTime;
         }
         Live = this;
         _publish();
         _timer = DartTimer.Periodic(new DartDuration(milliseconds: 250L), (DartTimer _1) => { _tick(); });
-    }
-
-    public bool Hidden
-    {
-        get => _guide.Hidden;
-    }
-
-    /// <summary>
-    /// Ya terminó el inicio y no hay tarjeta: las pistas del Códice toman su
-    /// lugar (`codice_v2.md` §3).
-    /// </summary>
-    public bool Idle
-    {
-        get => _guide.Finished && (!_guide.Hidden) && ((((string Body, bool Done, string Header, string Keys, long Number, string Progress, string Title, long Total)?)(object)View.Value) is null);
     }
 
     /// <summary>Aún está en los pasos del inicio.</summary>
@@ -111,23 +91,6 @@ public partial class GuideController
         }
     }
 
-    public void ToggleHidden()
-    {
-        // Durante el circuito, F2 lo salta y lo dice (§6).
-        if (_guide.InCourse)
-        {
-            Course.Skip();
-            _showNote((Body: "El claro sigue ahí.", Keys: "", Title: "Circuito saltado"), 3.0);
-            _courseTold = true;
-            GuideStore.Save(_guide);
-            _publish();
-            return;
-        }
-        _guide.Hidden = !_guide.Hidden;
-        GuideStore.Save(_guide);
-        _publish();
-    }
-
     /// <summary>
     /// Para las fotos (`--prueba`): la guía en el circuito, en el paso
     /// [step] con [style].
@@ -156,17 +119,10 @@ public partial class GuideController
         if (Course.Done && (!_courseTold))
         {
             _courseTold = true;
-            _showNote((Body: "Los otros estilos se fabrican en la mesa.", Keys: "", Title: "¡Listo para pelear!"), 6.0);
         }
         _guide.Update(_snap());
         GuideStore.Save(_guide);
         _publish();
-    }
-
-    public void _showNote((string Body, string Keys, string Title) c, double seconds)
-    {
-        _note = c;
-        _noteFor = seconds;
     }
 
     public GuideSnapshot _snap()
@@ -218,15 +174,6 @@ public partial class GuideController
         {
             _hasLast = false;
         }
-        if (_noteFor > 0L)
-        {
-            _noteFor -= dt;
-            if (_noteFor <= 0L)
-            {
-                _note = null;
-                _publish();
-            }
-        }
         if (_guide.InCourse && Course.Tick(dt))
         {
             CourseChanged();
@@ -248,68 +195,26 @@ public partial class GuideController
                 _publish();
             }
         }
-        if (_doneFor > 0L)
-        {
-            _doneFor -= dt;
-            if (_doneFor <= 0L)
-            {
-                _publish();
-            }
-        }
-        else if ((!_guide.Finished) && _guide.Update(_snap()))
-        {
-            GuideStore.Save(_guide);
-            if (_guide.Finished)
-            {
-                _doneFor = DoneTime;
-            }
-            _publish();
-        }
-        // Los avisos de primera vez, cuando no hay otra tarjeta en su lugar.
-        if (_guide.Tips.Update(f, dt, blocked: _welcomeFor > 0L || _doneFor > 0L || (_note is not null) || InCourse, silent: _guide.Hidden))
+        if ((!_guide.Finished) && _guide.Update(_snap()))
         {
             GuideStore.Save(_guide);
             _publish();
         }
     }
 
+    /// <summary>
+    /// Solo la bienvenida (`guia.md` §2): ni pasos, ni avisos de primera vez,
+    /// ni el circuito. Lo demás se pide ([AskAdvice]).
+    /// </summary>
     public void _publish()
     {
-        long n = _guide.Steps.Length;
-        (string Body, string Keys, string Title)? note = _note;
-        if (note is not null)
-        {
-            View.Value = (Body: note.Value.Body, Done: true, Header: "Combate", Keys: note.Value.Keys, Number: 0L, Progress: (string)(null), Title: note.Value.Title, Total: 0L);
-        }
-        else if (_guide.Hidden)
-        {
-            View.Value = null;
-        }
-        else if (_welcomeFor > 0L)
-        {
-            View.Value = (Body: "", Done: true, Header: "Worldloom", Keys: "WASD caminar · ratón mirar · F1 controles", Number: 0L, Progress: (string)(null), Title: "", Total: n);
-        }
-        else if (_doneFor > 0L)
-        {
-            View.Value = (Body: ("Tu meta es llenar el Códice: encuentra las criaturas de este " + "mundo y dómalas. Consigue mejores herramientas y haz tu base."), Done: true, Header: (string)(null), Keys: "J Códice · F1 todos los controles", Number: n, Progress: (string)(null), Title: "¡Listo! Lo demás te lo explico cuando lo hagas", Total: n);
-        }
-        else
-        {
-            var s = _guide.Current;
-            if (_guide.InCourse)
-            {
-                (string Body, string Keys, string Title) c = Course.Card();
-                View.Value = (Body: c.Body, Done: false, Header: ($"Combate · {Course.Step.Index + 1} de " + $"{CourseStep.Values.Length}"), Keys: c.Keys, Number: 0L, Progress: Course.Progress(), Title: c.Title, Total: n);
-                return;
-            }
-            if (_guide.Tips.Current is var s3_ && s3_ is { } t4_ && t4_ is var t)
-            {
-                View.Value = (Body: t.Body, Done: true, Header: "Primera vez", Keys: t.Keys, Number: 0L, Progress: (string)(null), Title: t.Title, Total: 0L);
-                return;
-            }
-            View.Value = (s is null) ? ((string Body, bool Done, string Header, string Keys, long Number, string Progress, string Title, long Total)?)(null) : ((string Body, bool Done, string Header, string Keys, long Number, string Progress, string Title, long Total)?)((Body: s.Body, Done: false, Header: (string)(null), Keys: s.Keys, Number: _guide.Index + 1, Progress: (string)(null), Title: s.Title, Total: n));
-        }
+        View.Value = _welcomeFor > 0L
+            ? (Body: "", Done: true, Header: "Worldloom", Keys: "WASD caminar · ratón mirar · E recoger · F1 controles", Number: 0L, Progress: null, Title: "", Total: 0L)
+            : null;
     }
+
+    /// <summary>El consejo de ahora (null: cargando).</summary>
+    public string AskAdvice() => Facts() is { } f ? Advice.For(f) : null;
 
     public void Dispose()
     {

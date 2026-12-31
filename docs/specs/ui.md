@@ -289,6 +289,10 @@ De arriba solo salen dos cosas: **por qué no se pudo** lo que intentaste y
   recogió, se asustó, ya es adulta, volvió a descansar, viste o conoces una
   especie (se anota sola en el Códice), tarea del Códice hecha, ñam, buenos
   días, se apagó la antorcha, te persigue, esquivado y «+N cosa» repetido.
+- **Segunda pasada (2026-12-31)**: también se quitaron qué comiste, qué come tu
+  criatura, qué soltó un animal o una trampa (sale a la izquierda con lo recogido),
+  ponerte o quitarte equipo, regadera llena, trampa lista, llegaste, al corral,
+  especie estudiada y la guardia duerme.
 - **Nada flota sobre las criaturas**: ni corazones ni texto. Los corazones
   salen en el aviso al darle de comer, y lo que puedes hacer («Mantén H
   Domar», «E Súbete», «E Acariciar»), bajo la mira.
@@ -398,13 +402,10 @@ Pestañas (`UiChip`, ← y → las cambian). Todo se guarda al soltar en
   F4** (tecla de desarrollo), arriba a la izquierda. F4 otra vez los
   esconde. Nunca aparecen al apretar Esc.
 
-### 13.5 Tarjeta de primeros pasos y del circuito
+### 13.5 Sin tarjetas a la derecha (2026-12-31, dueño)
 
-- Más chica: **280** de ancho a 1080 p (antes 340), título en cuerpo y
-  texto en detalle.
-- Al llegar un paso o subpaso (otro título) se ve entera; a los
-  **10 s** se pliega a rótulo, título y teclas, con un `AnimatedSize`.
-- **F2** la oculta (y lo dice al pie); también Opciones › Accesibilidad.
+Se quitaron la de primeros pasos, los avisos de primera vez, las pistas del
+Códice y la del circuito. Solo queda la bienvenida (`guia.md` §2).
 
 ### 13.6 Pruebas
 
@@ -413,8 +414,7 @@ orden, la pausa solo en solo, Esc abre, vuelve y cierra, las flechas
 dan la vuelta y qué entradas cierran el menú.
 `pruebas/Features/Menu/PauseMenuViewTest.cs`: cerrado no responde a
 clics, abierto muestra todas las entradas, en sala dice que el mundo
-sigue, cada pestaña de Opciones trae lo suyo, y la tarjeta de primeros
-pasos mide 280 y se pliega a los 10 s.
+sigue, y cada pestaña de Opciones trae lo suyo.
 
 ### 13.7 Equipo
 

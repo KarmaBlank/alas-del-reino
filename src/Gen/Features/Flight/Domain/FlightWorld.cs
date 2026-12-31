@@ -4,21 +4,6 @@ namespace Worldloom.Features.Flight.Domain;
 
 
 /// <summary>
-/// Las paredes picadas que se pueden trepar (`picar.md` §6). Aparte de
-/// [FlightWorld]: solo el mundo del juego las tiene.
-/// </summary>
-public interface DugWalls
-{
-
-    /// <summary>
-    /// Hacia dónde mira (de lado, unitario) la pared picada que toca una
-    /// esfera de radio [radius] en [position], o null si no hay, si no la
-    /// picó nadie o si arriba hay techo.
-    /// </summary>
-    Vector3 DugWall(Vector3 position, double radius);
-}
-
-/// <summary>
 /// Lo que el vuelo necesita saber del mundo. La física no conoce el ruido
 /// ni las mallas: solo hace estas preguntas.
 /// </summary>
@@ -39,6 +24,12 @@ public interface FlightWorld
     /// (el fondo del mar). En tierra firme es igual a [surfaceRadius].
     /// </summary>
     double FloorRadius(Vector3 unitDirection);
+
+    /// <summary>
+    /// Dónde apoya un cuerpo de radio [radius] con los pies a [feet]
+    /// (`picar.md` §6.2) y si está sobre algo desparejo (picado o de cueva).
+    /// </summary>
+    (double Radius, bool Rough) Stand(Vector3 unitDirection, double feet, double radius) => (SurfaceRadius(unitDirection), false);
 
     /// <summary>Si en esa dirección la superficie es agua.</summary>
     bool IsWater(Vector3 unitDirection);

@@ -56,7 +56,8 @@ public partial class CaveField
     /// </summary>
     public const double RegionWave = 300.0;
     public const double SpaghettiWave = 40.0;
-    public const double NoodleWave = 14.0;
+    /// <summary>Ondas (u) del serpenteo de las grutas y de los nichos de sus cavernas (§15).</summary>
+    public const double SwayWave = 24.0, LobeWave = 9.0;
     /// <summary>
     /// Aplastado vertical: la frecuencia radial se multiplica por esto. El
     /// queso, parejo (v2.1: cavernas de hasta 25–30 u de alto; lo de «más
@@ -142,11 +143,6 @@ public partial class CaveField
     /// espagueti, de 3 a 6 u de ancho (v2.1).
     /// </summary>
     public const double SpaghettiWidth = 0.165;
-    /// <summary>
-    /// Grosor del espagueti y de los fideos (en valor de ruido): el
-    /// espagueti, de 3 a 6 u de ancho (v2.1).
-    /// </summary>
-    public const double NoodleWidth = 0.11;
     /// <summary>Lo más hueco que cuenta [air] (u): más adentro no importa.</summary>
     public const double MaxAir = 6.0;
     /// <summary>
@@ -197,42 +193,13 @@ public partial class CaveField
     public const double EntranceGround = 14.0;
     public const double EntranceBand = 4.0;
     public const double EntranceBandOut = 7.0;
-    /// <summary>
-    /// El lado de una celda de acuífero en el plano (u): cada una tiene su
-    /// nivel de agua, o ninguno.
-    /// </summary>
-    public const double AquiferCell = 64.0;
-    /// <summary>Qué parte de las celdas tiene agua.</summary>
-    public const double AquiferOdds = 0.55;
-    /// <summary>El nivel, entre [aquiferLow] y [aquiferHigh] u del mar.</summary>
-    public const double AquiferLow = -40.0;
-    /// <summary>El nivel, entre [aquiferLow] y [aquiferHigh] u del mar.</summary>
-    public const double AquiferHigh = 25.0;
     /// <summary>Sin agua a menos de [aquiferDry] u bajo el suelo (ni en las bocas).</summary>
     public const double AquiferDry = 16.0;
     /// <summary>
-    /// El dique entre dos celdas de nivel distinto: roca hasta el nivel más
-    /// alto en [damWidth] u de cada lado del borde (si no, el agua de la
-    /// alta quedaría colgando sobre el hueco de la baja).
-    /// </summary>
-    public const double DamWidth = 1.5;
-    /// <summary>
-    /// El lecho de un lago (2026-12-29, «hay agua en el techo»): bajo el
-    /// nivel, [lakeDepth] u de agua y [lakeBed] u de roca. El agua se vadea
-    /// y nunca queda sobre un túnel; más abajo la cueva sigue, seca.
-    /// </summary>
-    public const double LakeDepth = 0.35;
-    /// <summary>
-    /// El lecho de un lago (2026-12-29, «hay agua en el techo»): bajo el
-    /// nivel, [lakeDepth] u de agua y [lakeBed] u de roca. El agua se vadea
-    /// y nunca queda sobre un túnel; más abajo la cueva sigue, seca.
+    /// La roca (u) bajo el lecho de un lago (2026-12-29, «hay agua en el
+    /// techo»): el agua nunca queda sobre un túnel.
     /// </summary>
     public const double LakeBed = 2.0;
-    /// <summary>
-    /// Hasta dónde, fuera del dique, el aire se recorta a la distancia a él
-    /// (u): más allá el hueco del ruido casi nunca pasa de esto.
-    /// </summary>
-    public const double DamReach = 6.0;
     /// <summary>Las honduras (u bajo el suelo) que mira [openAt].</summary>
     public static readonly DartList<double> OpenDepths = DartList<double>.Unmodifiable(new double[] { 0.15, 0.5, 1.0 });
     public readonly long Seed;
@@ -274,7 +241,6 @@ public partial class CaveField
     /// entradas abren en toda su columna.
     /// </summary>
     public System.Func<double, double, double, double> GroundAt;
-    public readonly DartMap<Vector3, double> _siteGround = new DartMap<Vector3, double>();
     // ── Un punto (física) ──────────────────────────────────────────────
     public readonly DartMap<long, double[]> _cache = new DartMap<long, double[]>();
     public readonly double[] _tmp = new double[Raw];
@@ -285,25 +251,11 @@ public partial class CaveField
     public readonly double[] _up = new double[27L];
     public readonly double[] _dw = new double[9L];
     public readonly double[] _coarse = new double[Raw];
-    private long _aquifersLate;
-    private bool _aquifersLateSet;
-    public long _aquifers
-    {
-        get
-        {
-            if (!_aquifersLateSet) { _aquifersLate = D.Round((((System.Math.PI / 2L) * Sea) / AquiferCell)); _aquifersLateSet = true; }
-            return _aquifersLate;
-        }
-        set { _aquifersLate = value; _aquifersLateSet = true; }
-    }
     public double _qx = DartDouble.Nan;
     public double _qy = 0.0;
     public double _qz = 0.0;
     public double _qLevel = 0.0;
-    public double _qDam = 0.0;
-    public double _qEdge = 0.0;
-    public readonly Vector3 _qDir = new Vector3(default(Vector3.CtorZero));
-    public readonly double[] _qUv = new double[2L];
+    public double _qBed = 0.0;
     public readonly double[] _w = new double[9L];
 
     public CaveField(long seed, double sea)
@@ -324,9 +276,9 @@ public partial class CaveField
         _spA = n(3L, SpaghettiWave);
         _spB = n(4L, SpaghettiWave);
         _spW = n(5L, 60.0);
-        _noA = n(6L, NoodleWave);
-        _noB = n(7L, NoodleWave);
-        _noGate = n(8L, 90.0);
+        _noA = n(6L, SwayWave);
+        _noB = n(7L, SwayWave);
+        _noGate = n(8L, LobeWave);
         _rough = n(9L, RoughWave);
         _layer = n(10L, LayerWave);
         _pillar = n(11L, PillarWave);
@@ -446,20 +398,123 @@ public partial class CaveField
         double sb = v[o + 3];
         double spaghetti = (sw - System.Math.Sqrt(sa * sa + sb * sb)) * (SpaghettiWave / _grad1);
         double a = System.Math.Max(cheese, spaghetti);
-        // Fideos, solo en algunas zonas.
-        double noodle = (-MaxAir) * 2L;
-        double g = v[o + 7];
-        if (g > 0.05)
-        {
-            double nw = NoodleWidth * _smooth(0.05, 0.35, g);
-            double na = v[o + 5];
-            double nb = v[o + 6];
-            noodle = (nw - System.Math.Sqrt(na * na + nb * nb)) * (NoodleWave / _grad1);
-            a = System.Math.Max(a, noodle);
-        }
-        LastTerm = (a <= 0L) ? 0L : (a == cheese) ? 1L : (a == spaghetti) ? 2L : 3L;
+        LastTerm = (a <= 0L) ? 0L : (a == cheese) ? 1L : 2L;
         a = System.Math.Min(a + RoughAmp * v[o + 8], MaxAir);
         return a - (1L - mask) * MaxAir * 2L;
+    }
+
+    readonly System.Collections.Generic.Dictionary<Vector3, Grotto> _grottos = new();
+    readonly System.Collections.Generic.Dictionary<long, Grotto[]> _grottoCells = new();
+    long _grottoKey = long.MinValue;
+    Grotto[] _grottoHere = [];
+
+    /// <summary>La gruta de la entrada en [site] (`cuevas_v2.md` §15), o null si ahí no cabe.</summary>
+    public Grotto GrottoOf(Vector3 site)
+    {
+        if (site is null || GroundAt is null || V3 is not null) return null;
+        if (_grottos.TryGetValue(site, out var hit)) return hit;
+        if (_grottos.Count > 2048) _grottos.Clear();
+        var g = _alone(site);
+        if (g is not null)
+        {
+            // De dos que se pisan queda la de la boca con menor X.
+            const int most = 3;
+            long ci = D.Floor(site.X / EntranceCell), cj = D.Floor(site.Y / EntranceCell), ck = D.Floor(site.Z / EntranceCell);
+            for (int a = -most; a <= most && g is not null; a++)
+                for (int b = -most; b <= most && g is not null; b++)
+                    for (int e = -most; e <= most; e++)
+                    {
+                        var other = EntranceSite(ci + a, cj + b, ck + e);
+                        if (other is null || other.X >= site.X || other.DistanceTo(site) > GrottoApart || _alone(other) is not { } o || !g.Clashes(o)) continue;
+                        g = null;
+                        break;
+                    }
+        }
+        return _grottos[site] = g;
+    }
+
+    readonly System.Collections.Generic.Dictionary<Vector3, Grotto> _alones = new();
+
+    /// <summary>La que cabría en [site] si no hubiera otra cerca.</summary>
+    Grotto _alone(Vector3 site)
+    {
+        if (_alones.TryGetValue(site, out var hit)) return hit;
+        if (_alones.Count > 4096) _alones.Clear();
+        return _alones[site] = Grotto.Of(site, Seed, Sea, GroundAt);
+    }
+
+    /// <summary>Entre bocas más lejos que esto no se pisan (u).</summary>
+    const double GrottoApart = 260.0;
+
+    /// <summary>Lo más lejos que llega una gruta de su boca (u).</summary>
+    public const double GrottoReach = 175.0;
+    const double GrottoCell = 24.0;
+
+    /// <summary>Las grutas que pueden tocar la celda de 24 u de (x, y, z).</summary>
+    public Grotto[] GrottosAt(double x, double y, double z)
+    {
+        if (GroundAt is null || V3 is not null) return [];
+        double len = System.Math.Sqrt(x * x + y * y + z * z), k = Sea / len / GrottoCell;
+        long i = D.Floor(x * k), j = D.Floor(y * k), m = D.Floor(z * k), key = _key(i, j, m);
+        if (key == _grottoKey) return _grottoHere;
+        if (!_grottoCells.TryGetValue(key, out var here))
+        {
+            if (_grottoCells.Count > 8192) _grottoCells.Clear();
+            var c = Vector3.Create((i + 0.5) * GrottoCell, (j + 0.5) * GrottoCell, (m + 0.5) * GrottoCell);
+            var d = c.Normalized();
+            var found = new System.Collections.Generic.List<Grotto>();
+            int most = (int)System.Math.Ceiling(GrottoReach / EntranceCell);
+            long ci = D.Floor(c.X / EntranceCell), cj = D.Floor(c.Y / EntranceCell), ck = D.Floor(c.Z / EntranceCell);
+            for (int a = -most; a <= most; a++)
+                for (int b = -most; b <= most; b++)
+                    for (int e = -most; e <= most; e++)
+                    {
+                        var site = EntranceSite(ci + a, cj + b, ck + e);
+                        if (site is null || site.DistanceTo(c) > GrottoReach + GrottoCell) continue;
+                        var gr = GrottoOf(site);
+                        // La mitad de la diagonal de la celda.
+                        if (gr is not null && gr.Near(d.X, d.Y, d.Z, GrottoCell * 0.87)) found.Add(gr);
+                    }
+            _grottoCells[key] = here = found.ToArray();
+        }
+        _grottoKey = key;
+        return _grottoHere = here;
+    }
+
+    /// <summary>El camino de [g] de la boca a la caverna, con su serpenteo (un punto cada ~2–4 u).</summary>
+    public Vector3[] PathOf(Grotto g)
+    {
+        var path = new Vector3[g.Path.Length];
+        for (int n = 0; n < path.Length; n++)
+        {
+            var q = g.Path[n];
+            for (int t = 0; t < 8; t++)
+            {
+                double[] v = _corner(D.Round(q.X / Step), D.Round(q.Y / Step), D.Round(q.Z / Step));
+                q = (q + g.Swayed(g.Path[n], q, v[5], v[6])) * 0.5;
+            }
+            path[n] = q;
+        }
+        return path;
+    }
+
+    /// <summary>
+    /// El hueco [air] del ruido unido al de las grutas (§15), con los valores
+    /// crudos [v] ya interpolados.
+    /// </summary>
+    public double WithGrottos(double air, double[] v, double x, double y, double z)
+    {
+        var here = GrottosAt(x, y, z);
+        if (here.Length == 0) return air;
+        double len = System.Math.Sqrt(x * x + y * y + z * z), ux = x / len, uy = y / len, uz = z / len;
+        foreach (var g in here)
+        {
+            if (!g.Near(ux, uy, uz)) continue;
+            var (a, slab) = g.Air(ux, uy, uz, len, v[5], v[6], v[7], RoughAmp * v[8]);
+            if (a > air) LastTerm = a > 0 ? 3L : LastTerm;
+            air = System.Math.Min(Grotto.Join(air, a), slab);
+        }
+        return System.Math.Min(air, MaxAir);
     }
 
     /// <summary>
@@ -513,7 +568,7 @@ public partial class CaveField
     /// </summary>
     public bool Possible(double depth, double ground, double t = 14.0)
     {
-        return (V3 is not null) ? depth > CaveWorldV3.Top && depth < CaveWorldV3.Bottom : _mask(depth, ground, t) > 0L;
+        return (V3 is not null) ? depth > CaveWorldV3.Top && depth < CaveWorldV3.Bottom : _mask(depth, ground) > 0L || (depth > t && depth < Bottom);
     }
 
     /// <summary>
@@ -628,48 +683,11 @@ public partial class CaveField
             // Junto a una boca (§5.2) el campo se lee hasta sobre el suelo.
             return w.MouthsNear(x, y, z, CaveWorldV3.MouthRadius).IsEmpty ? CaveWorldV3.Top : EntranceTop;
         }
-        double t = Top;
-        if (ground < Sea + EntranceGround)
-        {
-            return t;
-        }
+        if (ground < Sea + EntranceGround * 0.5) return Top;
         double len = System.Math.Sqrt(x * x + y * y + z * z);
-        double k = Sea / len;
-        double px = x * k;
-        double py = y * k;
-        double pz = z * k;
-        foreach (var s in EntrancesNear(x, y, z))
-        {
-            double dx = s.X - px;
-            double dy = s.Y - py;
-            double dz = s.Z - pz;
-            double d = System.Math.Sqrt(dx * dx + dy * dy + dz * dz);
-            double w2 = 1L - _smooth(EntranceRadius * EntranceCore, EntranceRadius, d);
-            t = System.Math.Min(t, Top + (EntranceTop - Top) * (w2 * _band(s, ground)));
-        }
-        return t;
-    }
-
-    /// <summary>
-    /// Cuánto (1 a 0) abre la entrada [s] una columna con el suelo a
-    /// [ground]: entera a menos de [entranceBand] u de alto de su sitio, nada
-    /// a [entranceBandOut] (`cuevas_v2.md` §13.11). En un acantilado, el
-    /// disco de [entranceRadius] u abarca toda la pared, y sin esto la boca
-    /// la rajaba de arriba abajo.
-    /// </summary>
-    public double _band(Vector3 s, double ground)
-    {
-        System.Func<double, double, double, double> at = GroundAt;
-        if (at is null)
-        {
-            return 1.0;
-        }
-        if (_siteGround.Length > 4096)
-        {
-            _siteGround.Clear();
-        }
-        double g = _siteGround.PutIfAbsent(s, () => at(s.X, s.Y, s.Z));
-        return 1L - _smooth(EntranceBand, EntranceBandOut, System.Math.Abs((ground - g)));
+        foreach (var g in GrottosAt(x, y, z))
+            if (g.Opens(x / len, y / len, z / len)) return EntranceTop;
+        return Top;
     }
 
     public static long _key(long i, long j, long k)
@@ -710,7 +728,7 @@ public partial class CaveField
         double len = System.Math.Sqrt(x * x + y * y + z * z);
         double depth = ground - len;
         double tp = (depth < TopFull) ? TopAt(x, y, z, ground) : Top;
-        if (_mask(depth, ground, tp) <= 0L)
+        if (!Possible(depth, ground, tp))
         {
             return (-MaxAir) * 2L;
         }
@@ -736,7 +754,7 @@ public partial class CaveField
                 t[r] += v[r] * w2;
             }
         }
-        double a = AirFrom(t, 0L, depth, ground, tp);
+        double a = WithGrottos(AirFrom(t, 0L, depth, ground), t, x, y, z);
         if (RockShape.On && a > 0L && a < RockShape.Cavern)
         {
             // Lo mismo que [CaveLattice.air], bit a bit.
@@ -750,7 +768,7 @@ public partial class CaveField
                     t[r] += v[r] * w2;
                 }
             }
-            a = Rocky(a, AirFrom(t, 0L, depth, ground, tp), x, y, z);
+            a = Rocky(a, WithGrottos(AirFrom(t, 0L, depth, ground), t, x * (1 + Step / len), y * (1 + Step / len), z * (1 + Step / len)), x, y, z);
         }
         return Dammed(a, x, y, z, len);
     }
@@ -806,116 +824,27 @@ public partial class CaveField
         double len = System.Math.Sqrt(x * x + y * y + z * z);
         double depth = ground - len;
         double tp = (depth < TopFull) ? TopAt(x, y, z, ground) : Top;
-        if (_mask(depth, ground, tp) <= 0L)
+        if (!Possible(depth, ground, tp))
         {
             return (-MaxAir) * 2L;
         }
         double[] t = _coarse;
         Sample(D.Round((x / Step)) * Step, D.Round((y / Step)) * Step, D.Round((z / Step)) * Step, t, 0L);
-        return Dammed(AirFrom(t, 0L, depth, ground, tp), x, y, z, len);
+        return Dammed(WithGrottos(AirFrom(t, 0L, depth, ground), t, x, y, z), x, y, z, len);
     }
 
-    /// <summary>El nivel de la celda (i, j) de la cara [face] (un radio), o −∞.</summary>
-    public double _levelOf(long face, long i, long j)
+    /// <summary>El nivel y el lecho del lago en la dirección de (x, y, z); el último se recuerda.</summary>
+    public void _lake(double x, double y, double z, double len)
     {
-        if (i < 0 || j < 0 || i >= _aquifers || j >= _aquifers)
+        double dx = x / len, dy = y / len, dz = z / len;
+        // Con tolerancia: x / |p| cambia en el último bit de capa a capa.
+        if (System.Math.Abs(dx - _qx) < 1e-9 && System.Math.Abs(dy - _qy) < 1e-9 && System.Math.Abs(dz - _qz) < 1e-9) return;
+        (_qx, _qy, _qz) = (dx, dy, dz);
+        _qLevel = _qBed = DartDouble.NegativeInfinity;
+        foreach (var g in GrottosAt(x, y, z))
         {
-            return DartDouble.NegativeInfinity;
-        }
-        long h = ((((Seed * 0x2545F491) ^ (face * 0x6C8E9CF5)) ^ (i * 0x45D9F3B)) ^ (j * 0x119DE1F3)) & 0x7FFFFFFF;
-        h = (((D.Shr(h, 16)) ^ h) * 0x45D9F3B) & 0x7FFFFFFF;
-        h = (((D.Shr(h, 16)) ^ h) * 0x45D9F3B) & 0x7FFFFFFF;
-        h = (D.Shr(h, 16)) ^ h;
-        double a = (double)(h & 0x7FFF) / 0x7FFF;
-        double b = (double)((D.Shr(h, 15)) & 0x7FFF) / 0x7FFF;
-        if (a >= AquiferOdds)
-        {
-            return DartDouble.NegativeInfinity;
-        }
-        return Sea + AquiferLow + (AquiferHigh - AquiferLow) * b;
-    }
-
-    /// <summary>
-    /// El nivel y el dique de la dirección de (x, y, z) (el último se
-    /// recuerda: al mallar se pregunta capa por capa en la misma columna).
-    /// </summary>
-    public void _aquifer(double x, double y, double z, double len)
-    {
-        double dx = x / len;
-        double dy = y / len;
-        double dz = z / len;
-        // Con tolerancia: x / |p| cambia en el último bit de capa a capa (dos
-        // columnas vecinas difieren en ~1e-5).
-        if (System.Math.Abs((dx - _qx)) < 1e-9 && System.Math.Abs((dy - _qy)) < 1e-9 && System.Math.Abs((dz - _qz)) < 1e-9)
-        {
-            return;
-        }
-        _qx = dx;
-        _qy = dy;
-        _qz = dz;
-        long face = VoxelGrid.FaceUvInto(D.Also(_qDir, o2_ => { o2_.SetValues(dx, dy, dz); }), _qUv);
-        double u = _qUv[0];
-        double v = _qUv[1];
-        double cu = ((u + 1L) / 2L) * _aquifers;
-        double cv = ((v + 1L) / 2L) * _aquifers;
-        long i = D.Floor(cu);
-        long j = D.Floor(cv);
-        double level = _levelOf(face, i, j);
-        _qLevel = level;
-        _qDam = DartDouble.NegativeInfinity;
-        // El borde de la celda, en u (aproximado: la celda mide ~aquiferCell).
-        double du = (cu - i) * AquiferCell;
-        double dv = (cv - j) * AquiferCell;
-        // La celda vecina, por la dirección 3D a una celda de distancia: en la
-        // arista del cubo cae en la otra cara (antes se pedía un índice fuera
-        // de la cara, un nivel inventado, y el dique quedaba de un solo lado:
-        // una pared de grosor cero que la cámara y el mallado no veían).
-        // Lo que falta para salir de la franja del dique (u): la roca crece
-        // desde 0 en su orilla, sin saltos (una pared que aparecía de golpe la
-        // cámara la cruzaba al pasar paralela, `cuevas_v2.md` §7).
-        _qEdge = DartDouble.NegativeInfinity;
-        _side(DamWidth - du, -1L, 0L, face, u, v, i, j);
-        _side(DamWidth - (AquiferCell - du), 1L, 0L, face, u, v, i, j);
-        _side(DamWidth - dv, 0L, -1L, face, u, v, i, j);
-        _side(DamWidth - (AquiferCell - dv), 0L, 1L, face, u, v, i, j);
-    }
-
-    /// <summary>
-    /// Suma a [_qDam] y [_qEdge] el borde de la celda (i, j) hacia (si, sj),
-    /// a [into] u adentro de la franja del dique. Un método y no una función
-    /// dentro de [_aquifer]: lo que esa capturaba se guardaba en la memoria
-    /// en cada punto (`rendimiento.md` §10.21).
-    /// </summary>
-    public void _side(double into, long si, long sj, long face, double u, double v, long i, long j)
-    {
-        // Hasta [damReach] afuera de la franja: ahí el aire se recorta a la
-        // distancia a la pared (unión continua, sin escalón en la orilla).
-        if (into <= (-DamReach))
-        {
-            return;
-        }
-        long ni = i + si;
-        long nj = j + sj;
-        double other = default;
-        if (ni >= 0 && nj >= 0 && ni < _aquifers && nj < _aquifers)
-        {
-            other = _levelOf(face, ni, nj);
-        }
-        else
-        {
-            double step = 2.0 / _aquifers;
-            (Vector3 A, Vector3 B, Vector3 N) c = TerrainLodLib.CubeFaces[face];
-            double su = (double)si;
-            double sv = (double)sj;
-            var n = Vector3.Create(c.N.X + (u + su * step) * c.A.X + (v + sv * step) * c.B.X, c.N.Y + (u + su * step) * c.A.Y + (v + sv * step) * c.B.Y, c.N.Z + (u + su * step) * c.A.Z + (v + sv * step) * c.B.Z);
-            n.Normalize();
-            (long Face, double U, double V) g = VoxelGrid.FaceUv(n);
-            other = _levelOf(g.Face, D.Floor((((g.U + 1L) / 2L) * _aquifers)), D.Floor((((g.V + 1L) / 2L) * _aquifers)));
-        }
-        if (other != _qLevel)
-        {
-            _qDam = System.Math.Max(_qDam, System.Math.Max(other, _qLevel));
-            _qEdge = System.Math.Max(_qEdge, into);
+            var (level, bed) = g.Lake(dx, dy, dz);
+            if (bed > _qBed) (_qLevel, _qBed) = (level, bed);
         }
     }
 
@@ -927,9 +856,12 @@ public partial class CaveField
     public double WaterLevel(double x, double y, double z)
     {
         double len = System.Math.Sqrt(x * x + y * y + z * z);
-        _aquifer(x, y, z, len);
+        _lake(x, y, z, len);
         return _qLevel;
     }
+
+    /// <summary>El lecho del lago de la última dirección pedida a [WaterLevel].</summary>
+    public double LastBed => _qBed;
 
     /// <summary>
     /// [air] con el lecho del lago ([lakeDepth]) y el dique del acuífero:
@@ -942,26 +874,9 @@ public partial class CaveField
         {
             return air;
         }
-        _aquifer(x, y, z, len);
-        if (double.IsFinite(_qLevel))
-        {
-            // El lecho, como distancia con signo (negativa adentro).
-            double top2 = _qLevel - LakeDepth;
-            air = System.Math.Min(air, System.Math.Max(len - top2, top2 - LakeBed - len));
-        }
-        if (_qEdge == DartDouble.NegativeInfinity)
-        {
-            return air;
-        }
-        double top = _qDam + 0.5;
-        if (len - top >= DamReach)
-        {
-            return air;
-        }
-        // La pared como distancia con signo (> 0 adentro): por arriba o por el
-        // costado, lo que más cerca quede de salir. El aire nunca pasa de lo
-        // que falta para llegar a ella.
-        return System.Math.Min(air, -System.Math.Min(top - len, _qEdge));
+        _lake(x, y, z, len);
+        // El lecho, como distancia con signo (negativa adentro).
+        return _qBed < 0L ? air : System.Math.Min(air, System.Math.Max(len - _qBed, _qBed - LakeBed - len));
     }
 
     /// <summary>
@@ -1138,7 +1053,7 @@ public partial class CaveLattice
                 t[r] += v[o + r] * w2;
             }
         }
-        double air = Field.AirFrom(t, 0L, depth, ground, tp);
+        double air = Field.WithGrottos(Field.AirFrom(t, 0L, depth, ground), t, x, y, z);
         if (RockShape.On && air > 0L && air < RockShape.Cavern)
         {
             Field.Slope(ws, (x / CaveField.Step) - i, (y / CaveField.Step) - j, (z / CaveField.Step) - k, x / len, y / len, z / len);
@@ -1152,7 +1067,7 @@ public partial class CaveLattice
                     t[r] += v[o + r] * w2;
                 }
             }
-            air = CaveField.Rocky(air, Field.AirFrom(t, 0L, depth, ground, tp), x, y, z);
+            air = CaveField.Rocky(air, Field.WithGrottos(Field.AirFrom(t, 0L, depth, ground), t, x * (1 + CaveField.Step / len), y * (1 + CaveField.Step / len), z * (1 + CaveField.Step / len)), x, y, z);
         }
         return Field.Dammed(air, x, y, z, len);
     }

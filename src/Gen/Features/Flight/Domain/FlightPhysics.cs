@@ -487,23 +487,6 @@ public partial class FlightPhysics
     public static bool DevFly = false;
     /// <summary>Lo pone la vista con C mantenida (a pie, C no llega a [FlightInput]).</summary>
     public static bool DevFlyDown = false;
-    /// <summary>
-    /// Trepar lo picado (`picar.md` §6): a qué rapidez sube (u/s), cuánto
-    /// aprieta contra la pared y cuánto hay que ir hacia ella (coseno).
-    /// </summary>
-    public const double ClimbSpeed = 1.5;
-    /// <summary>
-    /// Trepar lo picado (`picar.md` §6): a qué rapidez sube (u/s), cuánto
-    /// aprieta contra la pared y cuánto hay que ir hacia ella (coseno).
-    /// </summary>
-    public const double ClimbPress = 0.9;
-    /// <summary>
-    /// Trepar lo picado (`picar.md` §6): a qué rapidez sube (u/s), cuánto
-    /// aprieta contra la pared y cuánto hay que ir hacia ella (coseno).
-    /// </summary>
-    public const double ClimbFacing = 0.35;
-    /// <summary>Cuánto se aparta de la pared al topar un saliente (s).</summary>
-    public const double ClimbAround = 0.2;
     /// <summary>Con qué rapidez resbala de un borde quien quedó apoyado en él (u/s).</summary>
     public const double LipSlide = 0.8;
     /// <summary>
@@ -581,9 +564,6 @@ public partial class FlightPhysics
     public bool GrappleArrived = false;
     /// <summary>El hilo de Viento del viajero (planear), o null si no lo tiene.</summary>
     public GlideLevel FootGlide;
-    public FlightState _climber;
-    public double _climbLen = 0.0;
-    public double _climbAway = 0.0;
     /// <summary>La altura del agua en el paso anterior del que flota ([_floating]).</summary>
     public double? _floatSurface;
     public FlightState _floating;
@@ -1149,7 +1129,8 @@ public partial class FlightPhysics
             moved = _keepIn(s, moved, dt, _wadeable, WallBrake);
         }
         var dir = moved.Normalized();
-        double surface = World.SurfaceRadius(dir);
+        var stand = World.Stand(dir, moved.Length - t.GroundOffset, t.BodyRadius);
+        double surface = stand.Radius;
         s.Charges += t.GroundRecharge * dt;
         s.PitchAngle += (0L - s.PitchAngle) * _ease(6.0, dt);
         s.Bank += (0L - s.Bank) * _ease(6.0, dt);
@@ -1191,7 +1172,8 @@ public partial class FlightPhysics
             }
             else
             {
-                s.Position = dir * (surface + t.GroundOffset);
+                double high = surface + t.GroundOffset;
+                s.Position = dir * (stand.Rough ? Worldloom.Features.Digging.Domain.DugFooting.Ease(moved.Length, high, dt) : high);
             }
             if (mom)
             {
@@ -1450,7 +1432,9 @@ public partial class FlightPhysics
             return;
         }
         // Aterrizar al tocar suelo o agua.
-        double minR = World.SurfaceRadius(dir) + t.GroundOffset;
+        // Quien trepa a pie toca el suelo con su centro: apoyado en el canto con el
+        // costado se soltaba de la pared (`picar.md` §6.2).
+        double minR = (t.FootMomentum && input.Action ? World.SurfaceRadius(dir) : World.Stand(dir, s.Position.Length - t.GroundOffset, t.BodyRadius).Radius) + t.GroundOffset;
         if (t.HoverOverWater && World.IsWater(dir) && s.Position.Length <= minR + SkimHeight)
         {
             // El ave no se posa en el agua: la roza planeando (`mount.md` §18.2).
@@ -1499,12 +1483,6 @@ public partial class FlightPhysics
             _fallMove(s, input, dt);
             return;
         }
-        if (_climbDug(s, input, dt))
-        {
-            _fallMove(s, input, dt);
-            return;
-        }
-        _climber = null;
         if (s.Fling)
         {
             s.Hop = true;
@@ -1602,80 +1580,6 @@ public partial class FlightPhysics
         s.Bank += (input.Turn * t.BankMax - s.Bank) * _ease(4.0, dt);
     }
 
-    /// <summary>
-    /// Con el salto apretado y caminando contra una pared picada: la trepa.
-    /// Con solo caminar no: en una cueva cualquier saltito lo agarraba. True si
-    /// este paso va trepando.
-    /// </summary>
-    public bool _climbDug(FlightState s, FlightInput input, double dt)
-    {
-        var w = World;
-        if ((!input.Action) || (!(w is DugWalls)) || (!Tuning.FootMomentum) || CanFly || s.Fling)
-        {
-            return false;
-        }
-        // Cayendo de verdad no alcanza a agarrarse.
-        if ((-s.Climb) > Tuning.DiveFromSink)
-        {
-            return false;
-        }
-        var up = s.Up;
-        Vector3 want = default;
-        var walk = input.Walk;
-        if (walk is not null)
-        {
-            want = walk - (up * walk.Dot(up));
-        }
-        else if (input.Pitch > 0.3)
-        {
-            want = s.Forward.Clone();
-        }
-        else
-        {
-            return false;
-        }
-        if (want.Length < 0.2)
-        {
-            return false;
-        }
-        want.Normalize();
-        var @out = ((DugWalls)w).DugWall(s.Position, Tuning.BodyRadius);
-        if ((@out is null) || (-want.Dot(@out)) < ClimbFacing)
-        {
-            return false;
-        }
-        double angle = System.Math.Atan2(s.Forward.Cross(want).Dot(up), s.Forward.Dot(want));
-        double most = Tuning.FaceTurnRate * dt;
-        _yaw(s, D.Clamp((double)angle, -most, most));
-        // Bajo un saliente chico no sube: se aparta un poco de la pared y lo
-        // rodea, en vez de quedarse colgado debajo.
-        double len = s.Position.Length;
-        if (D.Identical(_climber, s) && len - _climbLen < 0.3 * ClimbSpeed * dt)
-        {
-            _climbAway = ClimbAround;
-        }
-        else if (!D.Identical(_climber, s))
-        {
-            _climbAway = 0.0;
-        }
-        _climber = s;
-        _climbLen = len;
-        _climbAway = System.Math.Max(0.0, _climbAway - dt);
-        var o25_ = s;
-        o25_.Climb = System.Math.Max(ClimbSpeed, s.Climb - Tuning.Gravity * dt);
-        o25_.Speed = (_climbAway > 0L) ? 0.0 : ClimbPress;
-        o25_.Hop = true;
-        o25_.Updraft = 0.0;
-        o25_.PitchAngle += (0L - s.PitchAngle) * _ease(6.0, dt);
-        o25_.Bank += (0L - s.Bank) * _ease(4.0, dt);
-        if (_climbAway > 0L)
-        {
-            s.Position.AddScaled(@out, ClimbPress * dt);
-        }
-        s.Drift.Scale(System.Math.Exp((-8L) * dt));
-        return true;
-    }
-
     /// <summary>Mueve al que cae o planea, choca y aterriza.</summary>
     public void _fallMove(FlightState s, FlightInput input, double dt)
     {
@@ -1738,7 +1642,9 @@ public partial class FlightPhysics
             _reproject(s);
             return;
         }
-        double minR = World.SurfaceRadius(dir) + t.GroundOffset;
+        // Quien trepa a pie toca el suelo con su centro: apoyado en el canto con el
+        // costado se soltaba de la pared (`picar.md` §6.2).
+        double minR = (t.FootMomentum && input.Action ? World.SurfaceRadius(dir) : World.Stand(dir, s.Position.Length - t.GroundOffset, t.BodyRadius).Radius) + t.GroundOffset;
         if (s.Position.Length <= minR)
         {
             double impact = -s.Climb;

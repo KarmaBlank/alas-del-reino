@@ -101,33 +101,7 @@ public partial class GuideStepCardState : State<GuideStepCard>
                     new Text(KeyMap.Label(v.Keys), style: UiText.Detail(k, color: UiColors.Sky)),
                 }));
             }
-            l4_.Add(new SizedBox(height: UiSpace.Xs * k));
-            l4_.Add(new SmallKeyHint("F2", "ocultar"));
         })));
-    }
-}
-
-/// <summary>Pista de tecla al pie de una tarjeta: píldora y texto en detalle.</summary>
-public partial class SmallKeyHint : StatelessWidget
-{
-    public readonly string KeyLabel;
-    public readonly string Action;
-
-    public SmallKeyHint(string keyLabel, string action)
-    {
-        this.KeyLabel = keyLabel;
-        this.Action = action;
-    }
-
-    public override Widget Build(BuildContext context)
-    {
-        double k = UiScale.Of(context);
-        return new Row(mainAxisSize: MainAxisSize.Min, children: DartList<Widget>.Of(new Widget[]
-        {
-            new UiKey(KeyLabel),
-            new SizedBox(width: UiSpace.Xs * k),
-            new Text(Action, style: UiText.Detail(k)),
-        }));
     }
 }
 

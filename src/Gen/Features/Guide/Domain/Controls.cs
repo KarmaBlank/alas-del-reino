@@ -139,7 +139,6 @@ public static partial class ControlsLib
         ("Otras", DartList<(string, string)>.Unmodifiable(new (string, string)[]
         {
             ("F1", "este panel"),
-            ("F2", "ocultar / mostrar la tarjeta de ayuda"),
             ("F10", "ocultar / mostrar el HUD"),
             ("P", "volver a la fogata (3 s quieto)"),
         })),

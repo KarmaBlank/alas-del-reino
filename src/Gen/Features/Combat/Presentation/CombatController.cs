@@ -2072,7 +2072,6 @@ public partial class CombatController : DuelHost
             return false;
         }
         Camp.Inventory.Add(old, 1L);
-        Creatures.Say($"Te quitaste: {_name(old)}");
         _save();
         _syncGear();
         return true;
@@ -2089,7 +2088,6 @@ public partial class CombatController : DuelHost
         {
             Camp.Inventory.Add(old, 1L);
         }
-        Creatures.Say($"Te pusiste: {_name(id)}");
         _save();
         _syncGear();
     }
@@ -2102,7 +2100,6 @@ public partial class CombatController : DuelHost
             return;
         }
         Camp.Inventory.Add(old, 1L);
-        Creatures.Say($"Te quitaste: {_name(old)}");
         _save();
         _syncGear();
     }

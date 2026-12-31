@@ -17,7 +17,7 @@ public static partial class PastoEntradaTestLib
         var config = new PlanetConfig(seed: 42L);
         var @base = DigBase.Of(config);
         double sea = config.Radius;
-        var @field = new CaveField(42L, sea);
+        var @field = CaveV3SwitchLib.CaveFieldOf(config, @base);
         double ground(Vector3 d)
         {
             (long Face, double U, double V) f = VoxelGrid.FaceUv(d);

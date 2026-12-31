@@ -1971,3 +1971,11 @@ La hoja del hacha y del pico, la azada y la regadera llevan en la mano el color 
 su material, el mismo de su ícono (`ToolTiers.MetalOf`): cobre y hierro; las de
 piedra y pedernal, como siempre. Fotos: `--foto-tiers` con
 `WL_MANO=pico_cobre,hacha_hierro`.
+
+### 5.25 Lo roto se va de verdad (2026-12-31, dueño)
+
+«Que de verdad cuando algo se destruye, de verdad se destruye.» `--prueba-romper
+<carpeta>` rompe o recoge lo más cercano de cada clase y escribe BIEN o MAL en
+`romper.txt`: que no quede en el mundo, ni a la vista, ni como choque; que lo que
+soltó se recoja; y que al irse lejos y volver no reaparezca.
+

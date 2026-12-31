@@ -3,7 +3,7 @@
 namespace Worldloom.Test.Features.Digging;
 
 
-public partial class PitWorld : FlightWorld, DugWalls
+public partial class PitWorld : FlightWorld
 {
     public readonly DartList<DigOp> Ops;
     public FlightState Me;
@@ -61,6 +61,8 @@ public partial class PitWorld : FlightWorld, DugWalls
         return _ground(d);
     }
 
+    public (double Radius, bool Rough) Stand(Vector3 d, double feet, double radius) => (DugFooting.Stand(_ground, d, feet, radius), true);
+
     public double FloorRadius(Vector3 d)
     {
         return _ground(d);
@@ -79,11 +81,6 @@ public partial class PitWorld : FlightWorld, DugWalls
     public Vector3 ObstaclePush(Vector3 p, double r)
     {
         return _underground(p) ? (Vector3)(DigOps.WallPush(Density, p, r)) : (Vector3)(null);
-    }
-
-    public Vector3 DugWall(Vector3 p, double r)
-    {
-        return _underground(p) ? (Vector3)(DigOps.ClimbWall(Density, Ops, p, r)) : (Vector3)(null);
     }
 }
 public static partial class TreparHoyoTestLib
@@ -106,7 +103,7 @@ public static partial class TreparHoyoTestLib
     /// con [pickAt], desde ese segundo pica una vez por segundo hacia adelante
     /// y arriba (el pico lo tiene en la mano).
     /// </summary>
-    public static (double High, bool Out, double Time, double WorstStep) Escape(DartList<DigOp> ops, double angle = 0.0, double fps = 120.0, double seconds = 12.0, bool walks = true, bool turns = false, double pickAt = double.PositiveInfinity, bool holds = true)
+    public static (double High, bool Out, double Time, double WorstStep) Escape(DartList<DigOp> ops, double angle = 0.0, double fps = 120.0, double seconds = 12.0, bool walks = true, bool turns = false, double pickAt = double.PositiveInfinity, bool holds = true, bool stairs = false)
     {
         var w = new PitWorld(ops);
         // De pie en el fondo.
@@ -124,6 +121,7 @@ public static partial class TreparHoyoTestLib
         double t = 0.0;
         double jump = 0.0;
         double wait = 0.0;
+        int strike = 0;
         double worst = 0.0;
         double high = 0.0;
         var last = s.Position.Clone();
@@ -139,7 +137,26 @@ public static partial class TreparHoyoTestLib
             if (t > pickAt)
             {
                 pickAt += 1L;
-                ops.Add(DigOp.Carve(s.Position + (dir * 0.25) + (s.Up * 0.3)));
+                if (stairs)
+                {
+                    // Como una persona: frente a los pies, al pecho y sobre la cabeza.
+                    pickAt -= 0.5;
+                    double pitch = new[] { -0.2, 0.35, 1.0 }[strike++ % 3];
+                    var eye = s.Position + (s.Up * 0.225);
+                    var look = (dir * System.Math.Cos(pitch)) + (s.Up * System.Math.Sin(pitch));
+                    for (double a = 0.0; a < 1.2; a += 0.03)
+                    {
+                        if (w.Density(eye + (look * a)) > 0L)
+                        {
+                            ops.Add(DigOp.Carve(eye + (look * (a + 0.08))));
+                            break;
+                        }
+                    }
+                }
+                else
+                {
+                    ops.Add(DigOp.Carve(s.Position + (dir * 0.25) + (s.Up * 0.3)));
+                }
             }
             if (jump > 0L)
             {
@@ -173,78 +190,80 @@ public static partial class TreparHoyoTestLib
         });
     }
 
+    /// <summary>
+    /// Salta y pone material bajo los pies hasta salir (`picar.md` §6.3), y sale
+    /// caminando hacia [angle]. Cuenta los montones.
+    /// </summary>
+    public static (bool Out, double Time, int Used, double WorstStep, double Stuck) Rise(DartList<DigOp> ops, double angle, double fps, double seconds = 40)
+    {
+        var w = new PitWorld(ops);
+        var up = At(0.0, 0.0, 1.0);
+        double r = Top + 0.5;
+        while (w.Density(up * (r - 0.02)) <= 0) r -= 0.02;
+        var dir = Vector3.Create(System.Math.Cos(angle), 0.0, System.Math.Sin(angle));
+        var s = new FlightState(position: up * (r + TravelerBody.FeetBelowCenter), forward: dir.Clone());
+        w.Me = s;
+        var p = new FlightPhysics(world: w, abilities: BirdLib.WalkerAbilities, canFly: false, tuning: FlightTuning.Traveler);
+        double stood = 0, dt = 1 / fps, jump = 0, worst = 0, stuck = 0, grounded = 0;
+        int used = 0;
+        bool placed = false;
+        for (double t = 0; t < seconds; t += dt)
+        {
+            double feet = s.Position.Length - TravelerBody.FeetBelowCenter;
+            if (s.IsGrounded) stood = feet;
+            bool near = stood > Top - 0.4;
+            grounded = s.IsGrounded ? grounded + dt : 0;
+            if (jump <= 0 && grounded > 0.1 && (!near || grounded > 0.6)) (jump, placed) = (0.08, false);
+            var before = s.Position.Clone();
+            p.Step(s, new FlightInput(walk: near ? dir : new Vector3(default(Vector3.CtorZero)), action: jump > 0), dt);
+            jump -= dt;
+            worst = System.Math.Max(worst, s.Position.DistanceTo(before));
+            stuck = System.Math.Max(stuck, w.Density(s.Position));
+            feet = s.Position.Length - TravelerBody.FeetBelowCenter;
+            if (!s.IsGrounded && !placed && !near && s.Climb <= 0.4 && DigOps.Pillar(w.Density, s.Up * feet, DigMaterial.Soil) is { } op)
+            {
+                ops.Add(op);
+                (placed, used) = (true, used + 1);
+            }
+            if (s.IsGrounded && feet > Top - 0.05 && s.Position.X * s.Position.X + s.Position.Z * s.Position.Z > 0.36) return (true, t, used, worst, stuck);
+        }
+        return (false, seconds, used, worst, stuck);
+    }
+
     public static void MainOf()
     {
-        foreach (double fps in DartList<double>.Of(new double[] { 30.0, 120.0 }))
+        foreach (double fps in new[] { 30.0, 120.0 })
         {
-            Comprobar.Test($"de un pozo de 1 a 4 u se sale trepando ({D.S(fps)} FPS)", () =>
+            Comprobar.Test($"saltando y poniendo material se sale de cualquier hondura ({fps:0} FPS)", () =>
             {
-                foreach (double deep in DartList<double>.Of(new double[] { 0.6, 1.0, 1.6, 2.5, 4.0 }))
-                {
-                    foreach (double angle in DartList<double>.Of(new double[] { 0.0, 1.1, 2.6, 4.4 }))
-                    {
-                        (double High, bool Out, double Time, double WorstStep) r = TreparHoyoTestLib.Escape(TreparHoyoTestLib.ShaftOf(deep), angle: angle, fps: fps);
-                        Comprobar.Expect(r.Out, Comprobar.IsTrue, reason: $"hondo {D.S(deep)}, hacia {D.S(angle)}");
-                    }
-                }
+                foreach (double radius in new[] { 0.25, 0.35, 0.8 })
+                    foreach (double deep in new[] { 0.6, 1.0, 1.6, 2.5, 4.0 })
+                        foreach (double angle in new[] { 0.0, 1.1, 2.6, 4.4 })
+                        {
+                            var r = Rise(ShaftOf(deep, radius), angle, fps);
+                            string how = $"hondo {deep:0.0}, ancho {radius:0.00}, hacia {angle:0.0}: {r.Time:0.0} s, {r.Used} montones, paso {r.WorstStep:0.00}, dentro {r.Stuck:0.00}";
+                            if (angle == 0 || !r.Out) D.Print(how);
+                            Comprobar.Expect(r.Out, Comprobar.IsTrue, reason: how);
+                            Comprobar.Expect(r.WorstStep, Comprobar.LessThan(0.36), reason: how);
+                            Comprobar.Expect(r.Stuck, Comprobar.LessThan(0.05), reason: how);
+                        }
             });
         }
-        Comprobar.Test("de hoyos hondos al azar: casi todos trepando; el resto, picando", () =>
+        Comprobar.Test("y de 24 hoyos enredados al azar", () =>
         {
             var rng = new DartRandom(65L);
-            long picked = 0;
-            for (long h = 0; h < 24; h++)
+            for (int h = 0; h < 24; h++)
             {
                 double deep = 0.8 + rng.NextDouble() * 2.5;
-                var ops = TreparHoyoTestLib.ShaftOf(deep);
-                for (long k = 0; k < 14; k++)
-                {
-                    ops.Add(DigOp.Carve(TreparHoyoTestLib.At(rng.NextDouble() * 1.6 - 0.8, rng.NextDouble() * 1.6 - 0.8, TreparHoyoTestLib.Top - rng.NextDouble() * deep)));
-                }
-                // Los más enredados tienen bolsillos con techo: ahí hay que picar.
-                (double High, bool Out, double Time, double WorstStep) r = TreparHoyoTestLib.Escape(ops, angle: rng.NextDouble() * 6.28, seconds: 40.0, turns: true, pickAt: 20.0);
-                if (r.Time > 20L)
-                {
-                    picked++;
-                }
-                Comprobar.Expect(r.Out, Comprobar.IsTrue, reason: $"hoyo {h}, hondo {D.S(deep)}");
-            }
-            Comprobar.Expect(picked, Comprobar.LessThanOrEqualTo(2L));
-        });
-        Comprobar.Test("trepar no teletransporta", () =>
-        {
-            (double High, bool Out, double Time, double WorstStep) r = TreparHoyoTestLib.Escape(TreparHoyoTestLib.ShaftOf(3.0));
-            Comprobar.Expect(r.WorstStep, Comprobar.LessThan(0.36));
-            Comprobar.Expect(r.High, Comprobar.LessThan(1L));
-        });
-        Comprobar.Test("en un túnel con techo no se atraviesa la roca", () =>
-        {
-            // Un túnel a 3,5 u bajo el suelo: contra la pared, saltando 8 s.
-            var ops = D.Build(new DartList<DigOp>(), l4_ =>
-            {
-                for (long k = -6; k <= 6; k++)
-                {
-                    l4_.Add(DigOp.Carve(TreparHoyoTestLib.At(0.0, k * 0.5, TreparHoyoTestLib.Top - 3.5), radius: 1.0));
-                }
-            });
-            var w = new PitWorld(ops);
-            var s = new FlightState(position: TreparHoyoTestLib.At(0.0, 0.0, TreparHoyoTestLib.Top - 4.4 + TravelerBody.FeetBelowCenter), forward: Vector3.Create(1.0, 0.0, 0.0));
-            w.Me = s;
-            var p = new FlightPhysics(world: w, abilities: BirdLib.WalkerAbilities, canFly: false, tuning: FlightTuning.Traveler);
-            for (long i = 0; i < 960; i++)
-            {
-                p.Step(s, new FlightInput(walk: Vector3.Create(1.0, 0.0, 0.0), action: (D.Mod(i, 60)) < 12), (double)1L / 120L);
-                Comprobar.Expect(s.Position.Length, Comprobar.LessThan(TreparHoyoTestLib.Top - 2.4));
-                Comprobar.Expect(w.Density(s.Position), Comprobar.LessThan(0.05));
+                var ops = ShaftOf(deep);
+                for (int k = 0; k < 14; k++) ops.Add(DigOp.Carve(At(rng.NextDouble() * 1.6 - 0.8, rng.NextDouble() * 1.6 - 0.8, Top - rng.NextDouble() * deep)));
+                var r = Rise(ops, rng.NextDouble() * 6.28, 120);
+                Comprobar.Expect(r.Out, Comprobar.IsTrue, reason: $"hoyo {h}, hondo {deep:0.0}, {r.Used} montones");
             }
         });
-        Comprobar.Test("con solo caminar (sin el salto apretado) no se trepa", () =>
+        Comprobar.Test("empujar la pared saltando ya no trepa", () =>
         {
-            Comprobar.Expect(TreparHoyoTestLib.Escape(TreparHoyoTestLib.ShaftOf(3.0), holds: false, seconds: 6.0).Out, Comprobar.IsFalse);
-        });
-        Comprobar.Test("sin caminar contra la pared no se trepa", () =>
-        {
-            Comprobar.Expect(TreparHoyoTestLib.Escape(TreparHoyoTestLib.ShaftOf(1.6), walks: false, seconds: 4.0).Out, Comprobar.IsFalse);
+            Comprobar.Expect(Escape(ShaftOf(3.0), seconds: 8.0).Out, Comprobar.IsFalse);
         });
     }
 }

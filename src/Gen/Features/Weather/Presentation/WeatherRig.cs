@@ -217,7 +217,7 @@ public partial class WeatherRig
         // El mapa de techos solo mientras cae algo (§10.11).
         if ((!hidden) && System.Math.Max(w.Rain, w.Snow) > 0.01 && (!_noRoofs))
         {
-            ShelterUniforms.Update(camera, roofAt);
+            ShelterUniforms.Update(camera, roofAt, dt);
         }
         if (_rain is { } t3_) t3_.Update(shelter: _noRoofs ? (global::Worldloom.Features.Weather.Presentation.ShelterUniforms)(null) : (global::Worldloom.Features.Weather.Presentation.ShelterUniforms)(ShelterUniforms), dt: dt, time: time, camera: camera, rain: w.Rain, snow: w.Snow, wind: System.Math.Max(w.Wind, Wind.Strength), color: ((light ?? _grey) * 0.9) + (_grey * 0.15), hidden: hidden);
         _updateLightning(dt, camera, time, altitude, w);

@@ -7,7 +7,7 @@ namespace Worldloom.Features.World.Data;
 /// Adaptador: responde a las preguntas del vuelo usando el terreno del
 /// planeta y sus corrientes de aire.
 /// </summary>
-public partial class PlanetFlightWorld : FlightWorld, DugWalls
+public partial class PlanetFlightWorld : FlightWorld
 {
     // La altura natural de los últimos puntos preguntados, cada uno en su
     // casilla numerada (`rendimiento.md` §10.8): el mismo punto se pregunta
@@ -61,17 +61,18 @@ public partial class PlanetFlightWorld : FlightWorld, DugWalls
     /// </summary>
     public System.Func<Vector3, bool> UnderBed;
     /// <summary>
+    /// El lago de la cueva donde va el viajero (`water.md` §20): nivel y lecho en
+    /// esa dirección, o null. Es agua como la de arriba: se vadea, se nada y se
+    /// bucea. Lo pone el controlador del picado.
+    /// </summary>
+    public System.Func<Vector3, (double Level, double Bed)?> CaveLake;
+    /// <summary>
     /// Las paredes de lo picado (`picar.md` §6): cuánto mover una esfera
     /// para sacarla de la roca de un túnel, o null. Lo pone el controlador
     /// del picado. Sin esto un túnel no tenía paredes: el viajero subía
     /// por la curva del piso hasta salir del túnel.
     /// </summary>
     public System.Func<Vector3, double, Vector3> VoxelPush;
-    /// <summary>
-    /// La pared picada que se puede trepar ([DugWalls]). Lo pone el
-    /// controlador del picado.
-    /// </summary>
-    public System.Func<Vector3, double, Vector3> VoxelClimb;
     /// <summary>
     /// Agua de celdas (`water.md` §12.5): el radio de su superficie en esa
     /// dirección si es honda para nadar, o null. Lo pone el controlador del
@@ -107,11 +108,6 @@ public partial class PlanetFlightWorld : FlightWorld, DugWalls
         this.Sampler = sampler;
         this.Waves = waves ?? SeaWaves.Calm();
         this.Thermals = ThermalField.Generate(seed: sampler.Config.Seed, elevationAt: (Vector3 d) => sampler.Elevation(d.X, d.Y, d.Z), surfaceRadius: (Vector3 d) => sampler.SurfaceRadius(d.X, d.Y, d.Z));
-    }
-
-    public Vector3 DugWall(Vector3 position, double radius)
-    {
-        return (VoxelClimb is { } t2_ ? t2_(position, radius) : default(Vector3));
     }
 
     /// <summary>Si [p] está dentro de la roca o la tierra, sin margen. Lo pone el picado.</summary>
@@ -157,6 +153,7 @@ public partial class PlanetFlightWorld : FlightWorld, DugWalls
     /// </summary>
     public double WaterRadius(Vector3 d, double t)
     {
+        if (CaveLake?.Invoke(d) is { } cave) return System.Math.Max(cave.Level, _caveFloor(d, cave));
         double g = _natural(d, t: t);
         double? w = (LiquidSurface is { } t3_ ? t3_(d) : default(double?));
         return ((w is not null) && w.Value > g) ? w.Value : g;
@@ -201,8 +198,23 @@ public partial class PlanetFlightWorld : FlightWorld, DugWalls
         return _ground(d);
     }
 
+    public (double Radius, bool Rough) Stand(Vector3 d, double feet, double radius)
+    {
+        double at = SurfaceRadius(d);
+        bool rough = VoxelGround?.Invoke(d) is not null;
+        // En agua, sobre una pieza o en suelo sin tocar manda la altura de siempre.
+        if (!rough || _raised(d) is not null || IsWater(d)) return (at, false);
+        return (Worldloom.Features.Digging.Domain.DugFooting.Stand(SurfaceRadius, d, feet, radius), true);
+    }
+
+    // El fondo bajo un lago de cueva: lo picado cerca del viajero; más lejos el
+    // suelo de voxels es el de afuera, muy por encima, y vale el lecho.
+    double _caveFloor(Vector3 d, (double Level, double Bed) lake) =>
+        VoxelGround?.Invoke(d) is { } v && v < lake.Level + 2 ? v : lake.Bed;
+
     public double _ground(Vector3 d)
     {
+        if (CaveLake?.Invoke(d) is { } cave) return System.Math.Max(cave.Level, _caveFloor(d, cave));
         double g = _natural(d);
         double? w = (LiquidSurface is { } t6_ ? t6_(d) : default(double?));
         return ((w is not null) && w.Value > g) ? w.Value : g;
@@ -263,6 +275,7 @@ public partial class PlanetFlightWorld : FlightWorld, DugWalls
 
     public double FloorRadius(Vector3 d)
     {
+        if (CaveLake?.Invoke(d) is { } cave) return _caveFloor(d, cave);
         return (VoxelGround is { } t9_ ? t9_(d) : default(double?)) ?? (Sampler.Config.Radius + _elevation(d) * Sampler.Config.MaxElevation);
     }
 
@@ -275,12 +288,21 @@ public partial class PlanetFlightWorld : FlightWorld, DugWalls
         return (VoxelGroundFor is { } t10_ ? t10_(d, feet) : default(double?)) ?? (Sampler.Config.Radius + _elevation(d) * Sampler.Config.MaxElevation);
     }
 
+    /// <summary>[FloorRadiusFor] para un animal de radio [radius]: no se mete donde no cabe.</summary>
+    public double FloorRadiusFor(Vector3 d, double feet, double radius)
+    {
+        double at = FloorRadiusFor(d, feet);
+        if (double.IsNaN(at) || (VoxelGroundFor?.Invoke(d, feet) is null)) return at;
+        return Worldloom.Features.Digging.Domain.DugFooting.Stand(q => FloorRadiusFor(q, feet), d, feet, radius);
+    }
+
     public bool IsWater(Vector3 d)
     {
         if (_raised(d) is var s11_ && s11_ is { } t12_ && t12_ is var top && (top > _ground(d) || ((DryDeck is { } t13_ ? t13_(d) : default(bool?)) ?? false)))
         {
             return false;
         }
+        if (CaveLake?.Invoke(d) is { } cave) return _caveFloor(d, cave) < cave.Level;
         if ((LiquidSurface is { } t14_ ? t14_(d) : default(double?)) is not null)
         {
             return true;

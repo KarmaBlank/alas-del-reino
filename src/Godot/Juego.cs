@@ -22,6 +22,7 @@ public partial class Juego : Godot.Node
     public override void _Ready()
     {
         One = this;
+        Features.Digging.Presentation.GrutaPhoto.Save = Save;
         _view = GetViewport().GetViewportRid();
         System.AppDomain.CurrentDomain.UnhandledException += (_, e) => GD.PrintErr(e.ExceptionObject);
         TaskScheduler.UnobservedTaskException += (_, e) => { GD.PrintErr(e.Exception); e.SetObserved(); };
@@ -75,6 +76,7 @@ public partial class Juego : Godot.Node
 
     static async Task Start()
     {
+        if (System.Linq.Enumerable.Contains(OS.GetCmdlineUserArgs(), "--prueba-voxeles")) { try { PruebaVoxeles.Run(); } catch (System.Exception e) { GD.PrintErr(e); } Leave(0); return; }
         try { await MainLib.MainOf(DartList<string>.Of(OS.GetCmdlineUserArgs())); }
         catch (System.Exception e) { GD.PrintErr(e); }
     }
@@ -84,6 +86,13 @@ public partial class Juego : Godot.Node
         var s = GetWindow().Size;
         Letras.Ratio = System.Math.Max(1, DisplayServer.ScreenGetDpi(GetWindow().CurrentScreen) / 96.0);
         if (s.X > 0 && s.Y > 0) Ui.Resize(s.X / Letras.Ratio, s.Y / Letras.Ratio, Letras.Ratio);
+    }
+
+    /// <summary>La pantalla de ahora, a un archivo (las fotos de prueba).</summary>
+    public static void Save(string path)
+    {
+        using var i = One.GetViewport().GetTexture().GetImage();
+        i.SavePng(path);
     }
 
     /// <summary>La pantalla de ahora, como imagen.</summary>

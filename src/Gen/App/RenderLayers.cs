@@ -14,4 +14,6 @@ public static partial class RenderLayers
 {
     public const long Ocean = 2;
     public const long Clouds = 4;
+    /// <summary>Las paredes, los hongos y sus halos de una cueva: solo los refleja su lago.</summary>
+    public const long Caves = 8;
 }

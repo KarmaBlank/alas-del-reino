@@ -20,7 +20,7 @@ public partial class FarmWildGround : AnimalGround, AnimalGroundAt, AnimalSolids
     public double FloorRadiusAt(Vector3 d, double feet)
     {
         var w = World;
-        return (w is PlanetFlightWorld) ? ((PlanetFlightWorld)w).FloorRadiusFor(d, feet) : w.FloorRadius(d);
+        return (w is PlanetFlightWorld) ? ((PlanetFlightWorld)w).FloorRadiusFor(d, feet, FlightCreatureWorld.CreatureFit) : w.FloorRadius(d);
     }
 
     public Vector3 Push(Vector3 p, double r) => World.ObstaclePush(p, r);
@@ -184,6 +184,9 @@ public partial class FarmWild
     /// Un cuadro: [player] y su rapidez; [food] es lo de la mano (para
     /// atraer); [night] 0 día … 1 noche.
     /// </summary>
+    /// <summary>Si queda del otro lado de la roca (`WorldGame.BehindRock`): vive a paso lento.</summary>
+    public System.Func<Vector3, bool> Behind;
+
     public void Update(double dt, Vector3 player, double speed, string food, double night)
     {
         _clock += dt;
@@ -222,6 +225,7 @@ public partial class FarmWild
                 {
                     continue;
                 }
+                if (far && Behind?.Invoke(a.Position) == true && D.Mod(_tick / 2 + a.Id, 4) != 0) continue;
                 double h = far ? Step * 2L : Step;
                 l.Prev.SetFrom(a.Position);
                 if (l.Tied && (a.Dead || dist > Lasso.SnapReach))

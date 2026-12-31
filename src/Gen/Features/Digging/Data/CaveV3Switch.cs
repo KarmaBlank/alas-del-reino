@@ -38,7 +38,9 @@ public static partial class CaveV3SwitchLib
             f.GroundAt ??= (double x, double y, double z) =>
             {
                 (long Face, double U, double V) uv = VoxelGrid.FaceUv(Vector3.Create(x, y, z).Normalized());
-                return @base.At(uv.Face, uv.U, uv.V).Radius;
+                var g = @base.At(uv.Face, uv.U, uv.V);
+                // Bajo el agua no hay bocas ni cavernas (§15).
+                return g.Wet ? 0.0 : g.Radius;
             };
         }
         if (CaveV3SwitchLib.CavesV3 && (f.V3 is null))

@@ -6,95 +6,49 @@ controles»).
 
 ## 1. Qué resuelve
 
-Quien entra por primera vez no sabe qué hacer ni qué teclas hay. La guía
-tiene dos partes:
+Quien entra por primera vez tiene que poder empezar, y descubrir lo demás
+solo. **Rehecha el 2026-12-31 a pedido del dueño:** «quita todos esos como
+pasos 1, 2 y 3 de la derecha… un tutorial mínimo, como lo llevaría Terraria:
+explica más o menos lo que hay que hacer, pero no llevarlo full de la mano».
 
-1. **Primeros pasos**: una tarjeta pequeña arriba a la derecha, debajo
-   del contador de FPS. Dice un solo paso a la vez («Paso 3 de 9»), qué
-   hacer y con qué teclas. **Avanza sola** cuando el juego ve que lo
-   hiciste. No bloquea nada ni pausa.
-2. **Controles (F1)**: un panel con todas las teclas por secciones. Se
-   abre y se cierra con F1, y también se cierra con Esc.
+No hay pasos numerados, tarjetas a la derecha ni avisos de primera vez. Queda:
 
-## 2. El inicio: dos cosas rápidas
+1. **Una bienvenida** (§2): una línea con las cuatro teclas básicas.
+2. **Un consejo, si lo pides** (§2.1): un aldeano o el panel de F1.
+3. **Controles (F1)** (§4): todas las teclas, primero las de lo que estás haciendo.
 
-**Rehecha el 2026-12-28 a pedido del dueño:** «que te enseñe rapidito 2,
-3 cosas, pero que mientras tú vayas haciendo, cuando agarres por primera
-vez un hacha, una espada, te lo vaya diciendo». Antes eran 13 pasos en
-fila; lo que enseñaban está ahora en los avisos de §2.1.
+## 2. La bienvenida
 
-En una partida nueva sale primero el mensaje de inicio de
-`loop_criaturas.md` §3 (12 s o hasta que camines 2 u) y luego:
+En un mundo nuevo, al terminar de cargar: «WASD caminar · ratón mirar · E
+recoger · F1 controles». Dura 12 s o hasta que camines 2 u y no vuelve a salir.
+Nada corre durante la carga.
 
-| # | Paso (id) | Se cumple cuando |
-|---|---|---|
-| 1 | Camina y mira (`camina`) | caminaste 15 u a pie |
-| 2 | Recoge y mira tu mochila (`recoge`): E recoge, recoger enseña recetas, Tab las muestra | tuviste 3 objetos y abriste la mochila |
+- **Nadie manda a ningún lugar** (dueño, 2026-12-28: «nada me lo tiene que
+  marcar el juego»). El viajero nuevo aparece mirando hacia el santuario del
+  inicio (`santuarios_y_mazmorras.md` §3) y va si le llama la atención.
+- Los dos pasos de antes (`camina`, `recoge`) siguen por dentro, sin mostrarse:
+  dicen si el jugador recién empieza.
 
-- **Nadie manda al santuario** (dueño, 2026-12-28: «nada me lo tiene que
-  marcar el juego»). Era el paso 3, con una marca ◇; se quitó. El viajero
-  nuevo aparece mirando hacia el del inicio
-  (`santuarios_y_mazmorras.md` §3) y va si le llama la atención.
-  `LoopController.firstShrine` se llama al cargar el planeta, cuando
-  todavía no hay viajero: no puede mirar `localState`.
-- Nada de la guía corre mientras carga el mundo ni en la pantalla de
-  inicio (la bienvenida gastaba sus 12 s detrás de la carga).
-- Al terminar: «¡Listo! Lo demás te lo explico cuando lo hagas», con la
-  meta del juego (el Códice, J). Dura 8 s. Después, las pistas del Códice
-  (`codice_v2.md` §3).
-- Se guarda el **id** del paso. Un guardado de los 13 pasos que iba por
-  uno que ya no existe (también `santuario`) queda con el inicio terminado; `combate` pasa a
-  `recoge`.
+### 2.1 El consejo que se pide
 
-### 2.1 Avisos de primera vez
+Como el Guía de Terraria: `Advice.For` mira qué tienes y dice **una frase** con
+lo que conviene ahora. Orienta sin dar un lugar, una marca ni un paso.
 
-Una tarjeta en el mismo lugar, con el encabezado «Primera vez», cuando
-agarras o haces algo por primera vez. Cada uno sale **una sola vez**.
-
-- **Un objeto** avisa al llevarlo en la mano, o 5 s después de tenerlo en
-  la mochila si no lo tomaste.
-- **Un hecho** (domar, montar, volar, fundar…) avisa al ocurrir.
-- **De a uno**: 10 s cada uno y 3 s de pausa entre dos. En una pelea solo
-  salen los de pelear; los demás esperan.
-- No salen durante el mensaje de inicio ni en el circuito del claro.
-- Con la tarjeta oculta (F2) no salen y cuentan como vistos: al volver a
-  mostrarla no llega una fila de avisos viejos.
-- Lo que ya tenías al cargar una partida anterior cuenta como visto.
-- El orden de la lista es la prioridad cuando hay varios pendientes.
-- Se guardan en `guia.json`, `avisos` (lista de ids).
-- Un aviso tiene título, una o dos frases cortas (≤ 170 letras) y las
-  teclas. Nada de paneles que tapen el mundo.
-
-La lista completa está en `guide/domain/FirstTips.cs`: pelea, poca
-vida, armas, arco, hechizos, armadura, complemento, hacha, pico, caña,
-azada, regadera, martillo, fogata, menas, lingotes, comida cruda, bayas
-(el ave del nido), criatura domada, montar, volar, planear, gancho, noche, base,
-estación (ayudantes y pedidos) y aldea.
+- **Dónde**: «¿Qué me aconsejas?» al hablar con un aldeano, y arriba en F1.
+- **Orden** (vale lo primero que aún no cumples): herido, primeras
+  herramientas, pico, fogata y casa, primera criatura, cobre, hilos de los
+  santuarios, estaciones, hierro. Con todo hecho, una frase para explorar.
 
 ### 2.2 El claro de práctica
 
-Ya no es un paso: el circuito (`tutorial_combate.md`) empieza **cuando te
-acercas** al armero (< 9 u) y se guarda solo al alejarte (> 14 u antes de
-elegir arma, > 35 u después). Al volver sigue donde iba. F2 dentro del
-circuito lo salta, sin ocultar la guía.
+Sigue en el mundo, con su armero y sus muñecos, sin tarjeta ni pasos a la
+vista: se toma un arma y se le pega al muñeco (`tutorial_combate.md`).
 
 ## 3. Reglas
 
-- La tarjeta se oculta y vuelve con **F2** (H es de vincularse). Se
-  recuerda entre partidas.
-- El progreso (paso actual y si está oculta) se guarda en
-  `%APPDATA%\alas_del_reino\guia.json`. Mundos distintos comparten la
-  guía: es del jugador, no del planeta.
-- La guía se revisa 4 veces por segundo con un temporizador, fuera del
-  cuadro del juego. Costo: 0 draws, < 0,05 ms.
-- Al cambiar de paso, la tarjeta hace un fundido en dos tiempos: el
-  paso viejo se desvanece del todo (0,3 s) y recién entonces aparece el
-  nuevo (0,3 s). Nunca se ven los dos textos encima (revisión del
-  2026-12-07).
-- La tarjeta no se muestra en la pantalla de inicio, en la vista del
-  planeta ni construyendo.
-- El texto largo de teclas del panel de info se reemplaza por un resumen
-  corto y «F1: todos los controles».
+- El progreso se guarda por id en `%APPDATA%\alas_del_reino\guia.json`. Un
+  guardado de antes se lee igual; su lista `avisos` ya no se usa.
+- Se revisa 4 veces por segundo, fuera del cuadro del juego. Costo: 0 draws.
 
 ## 4. Panel de controles (F1)
 
@@ -137,16 +91,13 @@ cambia también aquí (`src/Features/Guide/Domain/Controls.cs`).
 
 ## 5. Código
 
-- `src/Features/Guide/Domain/Guide.cs`: pasos y avance (Dart puro,
-  con tests).
-- `src/Features/Guide/Domain/FirstTips.cs`: los avisos de primera vez
-  y su cola (Dart puro, con tests).
+- `Guide.cs`: si el jugador recién empieza y el guardado (puro, con tests).
+- `src/Features/Guide/Domain/Advice.cs`: el consejo (puro, `ConsejoTest.cs`).
 - `src/Features/Guide/Domain/Controls.cs`: la lista de controles.
 - `src/Features/Guide/Data/GuideStore.cs`: guardar el progreso.
-- `src/Features/Guide/Presentation/`: controlador, tarjeta y panel.
+- `src/Features/Guide/Presentation/`: controlador, bienvenida y panel.
 - `--foto-guia <carpeta>` (`GuidePhoto.cs`): una partida nueva de
-  verdad, con cada paso, la primera hacha y la primera espada. Va sin
-  `--prueba` (que regala las herramientas y taparía los avisos), con
+  verdad. Va sin `--prueba` (que regala las herramientas), con
   `APPDATA` en una carpeta vacía y `WORLDLOOM_PRUEBA=1`; sin eso no corre,
   para no tocar una partida real. **Pasarla antes de entregar**: es la
   única que prueba que un jugador nuevo puede entrar.

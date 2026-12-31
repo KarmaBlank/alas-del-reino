@@ -356,18 +356,16 @@ public sealed class Dibujante
         s.PacedFrameCount++;
     }
 
-    // El mar y el lago más cercano. Más de dos no hay.
+    // El mar y un lago (el más cercano, o el de la cueva).
     void Mirrors(Motor.Scene s, Vector2 size, float scale)
     {
+        // Los de un mundo que ya se cerró.
+        foreach (var (k, old) in _mirrors)
+            if (!s.Render.Reflectors.Contains(k)) { old.Dispose(); _mirrors.Remove(k); }
         foreach (var c in s.Render.Reflectors)
         {
             if (!_mirrors.TryGetValue(c, out var m))
-            {
-                var second = false;
-                foreach (var (k, _) in _mirrors) second |= s.Render.Reflectors.Contains(k) && _mirrors.Count > 0;
-                if (_mirrors.Count > 1) continue;
-                _mirrors[c] = m = new Espejo(c, Scenario, _viewport, second ? Espejo.Second : Espejo.First);
-            }
+                _mirrors[c] = m = new Espejo(c, Scenario, _viewport, c.Slot == 0 ? Espejo.First : Espejo.Second);
             if (m.Update(Eye, size * scale)) Eye.Include(m.Eye);
         }
     }

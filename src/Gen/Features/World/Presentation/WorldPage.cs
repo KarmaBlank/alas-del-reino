@@ -199,7 +199,7 @@ public partial class WorldPageState : State<WorldPage>
     {
         get
         {
-            if (!_hintsLateSet) { _hintsLate = new CodexHintsController(creatures: _creatures, me: () => (_game.PlanetSeed is null) ? (Vector3)(null) : (Vector3)(_game.LocalState.Active.Position), enabled: () => _guide.Idle || (CodicePhoto.Dir is not null), legends: _hintLegends, seed: () => _game.PlanetSeed); _hintsLateSet = true; }
+            if (!_hintsLateSet) { _hintsLate = new CodexHintsController(creatures: _creatures, me: () => (_game.PlanetSeed is null) ? (Vector3)(null) : (Vector3)(_game.LocalState.Active.Position), enabled: () => CodicePhoto.Dir is not null, legends: _hintLegends, seed: () => _game.PlanetSeed); _hintsLateSet = true; }
             return _hintsLate;
         }
         set { _hintsLate = value; _hintsLateSet = true; }
@@ -602,7 +602,6 @@ public partial class WorldPageState : State<WorldPage>
         var s = d.Species;
         if (d.Studied)
         {
-            _camp.Say($"{s.Name} estudiada ★");
             // Su pieza rara de equipo, si tiene (`fauna_por_planeta.md` §5).
             var p = GearItems.ForSpecies(s.Number);
             if (p is not null)
@@ -895,11 +894,7 @@ public partial class WorldPageState : State<WorldPage>
     /// <summary>Las Opciones de la pausa, también en el menú principal.</summary>
     public global::Worldloom.Interfaz.Widget _optionsBody()
     {
-        return new Options(menu: _menu, graphics: new GraphicsHooks(quality: _game.QualityMode, renderScale: _game.RenderScale, setQuality: m => _game.SetQualityMode(m), setOptions: _game.SetGraphics), guideHidden: () => _guide.Hidden, onToggleGuide: () =>
-        {
-            _guide.ToggleHidden();
-            _hints.Refresh();
-        }, onShowControls: () =>
+        return new Options(menu: _menu, graphics: new GraphicsHooks(quality: _game.QualityMode, renderScale: _game.RenderScale, setQuality: m => _game.SetQualityMode(m), setOptions: _game.SetGraphics), onShowControls: () =>
         {
             if (!((bool)(object)_guide.ControlsOpen.Value))
             {
@@ -1873,6 +1868,8 @@ public partial class WorldPageState : State<WorldPage>
         _building.HelperOnWork = _farm.HelperOnWork;
         _farm.HelpersShown = () => _building.HelpersShown;
         _villages.ExtraOptions.Add(_farm.HireOptions);
+        // Cualquiera orienta si le preguntas (`guia.md` §2.1).
+        _villages.ExtraOptions.Add((_, _, _) => new DartList<(string Label, System.Func<string> Run)> { ("¿Qué me aconsejas?", () => _guide.AskAdvice() ?? "Date una vuelta por ahí.") });
         // Reclutar aldeanos: se mudan a la base (`aldeas_y_liga.md` §15).
         var o83_ = _villages;
         o83_.RecruitCheck = _farm.RecruitCheck;
@@ -2347,16 +2344,10 @@ public partial class WorldPageState : State<WorldPage>
         }
         var key = ((KeyDownEvent)@event).LogicalKey;
         bool shift = _shiftDown;
-        // Guía (`guia.md`): F1 controles, F2 primeros pasos; Esc cierra F1.
+        // Guía (`guia.md`): F1 controles y un consejo; Esc cierra.
         if (key == LogicalKeyboardKey.F1)
         {
             _guide.ToggleControls();
-            return KeyEventResult.Handled;
-        }
-        if (key == LogicalKeyboardKey.F2)
-        {
-            _guide.ToggleHidden();
-            _hints.Refresh();
             return KeyEventResult.Handled;
         }
         // F4: panel de desarrollo (`ui.md` §13.4).
@@ -3298,11 +3289,7 @@ public partial class WorldPageState : State<WorldPage>
             }
             if ((mode == ViewMode.Flight) && (!_showStart))
             {
-                l102_.Add(new Positioned(default(Positioned.CtorFill), child: new PauseMenuView(menu: _menu, onChoose: (a0) => _onMenuChoice(a0), inRoom: () => _coop.InRoom, updates: _updates, graphics: new GraphicsHooks(quality: _game.QualityMode, renderScale: _game.RenderScale, setQuality: m => _game.SetQualityMode(m), setOptions: _game.SetGraphics, search: _searchGraphics), guideHidden: () => _guide.Hidden, onToggleGuide: () =>
-                {
-                    _guide.ToggleHidden();
-                    _hints.Refresh();
-                }, onShowControls: () =>
+                l102_.Add(new Positioned(default(Positioned.CtorFill), child: new PauseMenuView(menu: _menu, onChoose: (a0) => _onMenuChoice(a0), inRoom: () => _coop.InRoom, updates: _updates, graphics: new GraphicsHooks(quality: _game.QualityMode, renderScale: _game.RenderScale, setQuality: m => _game.SetQualityMode(m), setOptions: _game.SetGraphics, search: _searchGraphics), onShowControls: () =>
                 {
                     _menu.Close();
                     if (!((bool)(object)_guide.ControlsOpen.Value))

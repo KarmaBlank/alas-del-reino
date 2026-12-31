@@ -269,6 +269,7 @@ public partial class DigController
     public CavernPhotoRun _cavePhoto;
     public NetworkPhotoRun _netPhoto;
     public CaveV2PhotoRun _v2Photo;
+    public GrutaPhoto _grutaPhoto;
     public MouthsPhotoRun _mouthsPhoto;
     public HolePhotoRun _holePhoto;
     public DigProbeRun _probeRun;
@@ -724,6 +725,7 @@ public partial class DigController
         o8_.Add(_levelGhost);
         o8_.Add(Particles.Root);
         o8_.Add(Caverns.Root);
+        o8_.Add(Caverns.Water.Root);
         Camp.LightHooks.Add((LocalLightPicker l) => { Caverns.Lights(l, Game.CameraPosition); });
         Caverns.WarmInto(Game.WarmUpExtras);
         Particles.Root.Layers = RenderLayers.Clouds;
@@ -903,6 +905,11 @@ public partial class DigController
                 // Con ALAS_FOTO_BOCAS=1, bocas y barrancos de lejos (§13.10).
                 (_mouthsPhoto ??= new MouthsPhotoRun(this)).Tick(dt);
             }
+            else if (GrutaPhoto.Wanted)
+            {
+                // Con ALAS_FOTO_GRUTA=1, bajando por una cueva con caverna (§15).
+                (_grutaPhoto ??= new GrutaPhoto(this)).Tick(dt);
+            }
             else if (CaveV2PhotoRun.Wanted)
             {
                 // Con ALAS_FOTO_V2=1, las cuevas de ruido (`cuevas_v2.md` §12).
@@ -947,7 +954,7 @@ public partial class DigController
         _stepBatches();
         _stepSinks();
         _stepClosing();
-        if (CavePhotoDir is not null)
+        if (CavePhotoDir is not null && GrutaPhoto.Mode != "paseo")
         {
             (_holeWatch ??= new HoleWatch(this)).Tick(dt);
         }
@@ -977,6 +984,7 @@ public partial class DigController
             _grassNear.Clear();
         }
         lap("pasto");
+        _stepPillar();
         _stepGhost();
         _stepLevel();
         Particles.Update(dt, Game.CameraPosition);
@@ -1026,7 +1034,7 @@ public partial class DigController
             }
             if (c.Water is not null)
             {
-                Root.Remove(c.Water);
+                Caverns.Water.Lakes.Remove(c.Water);
             }
         }
         foreach (var n in D.Build(new DartList<Node>(), l19_ =>
@@ -1171,11 +1179,11 @@ public partial class DigController
         if (D.Identical(Game.FlightWorld.UnderBed, _underBedFn))
         {
             Game.FlightWorld.UnderBed = null;
+            Game.FlightWorld.CaveLake = null;
         }
         if (D.Identical(Game.FlightWorld.VoxelPush, _pushFn))
         {
             Game.FlightWorld.VoxelPush = null;
-            Game.FlightWorld.VoxelClimb = null;
         }
         Game.Scene.Remove(Root);
     }
@@ -1191,8 +1199,8 @@ public partial class DigController
             w.CameraSolids[_rainKey] = _camSolidFn;
             w.RockAt = (Vector3 p) => SolidAt(p);
             w.VoxelPush = _pushFn;
-            w.VoxelClimb = _climb;
             w.UnderBed = _underBedFn;
+            w.CaveLake = _caveLake;
         }
         Game.RainRoofs[_rainKey] = _rainRoofFn;
         Game.CameraBuried = _buriedFn;
@@ -1351,6 +1359,7 @@ public partial class DigController
                     {
                         continue;
                     }
+                    if (f.GrottoOf(s) is null) continue;
                     double d = s.DistanceToSquared(p);
                     if (d < bd)
                     {
@@ -1402,8 +1411,11 @@ public partial class DigController
         double len = p.Length;
         (long Face, double U, double V) f = VoxelGrid.FaceUv(p / len);
         double br = _b.RadiusAt(f.Face, f.U, f.V);
-        var list = _digCells(VoxelGrid.ChunkAtUv(f.Face, f.U, f.V)).At(p.X, p.Y, p.Z);
-        if (list.IsEmpty && br - len < _caveCeiling)
+        var cells = _digCells(VoxelGrid.ChunkAtUv(f.Face, f.U, f.V));
+        var list = cells.At(p.X, p.Y, p.Z);
+        // Con una boca en el trozo (`cuevas_v2.md` §15) hay cueva más arriba del
+        // techo: mirando solo las operaciones de ese punto, la garganta salía maciza.
+        if (list.IsEmpty && br - len < _caveCeiling && (cells.All.IsEmpty || !cells.All.Any((DigOp o) => o.Kind == DigOpKind.Window)))
         {
             return br - len;
         }
@@ -2059,6 +2071,13 @@ public partial class DigController
         {
             return false;
         }
+        // Mirando a tus pies: el montón va debajo de ti, en el aire del salto (§6.3).
+        if (DigOps.OffAxis(_me.X, _me.Y, _me.Z, hit.Value.Point.Normalized()).Lat2 < 0.35 * 0.35 && hit.Value.Point.Length < _me.Length)
+        {
+            _pillar = (hand.Id, m, _clock + 0.6);
+            _stepPillar();
+            return true;
+        }
         if (_wetWhy(hit.Value.Point) is var s44_ && s44_ is { } t45_ && t45_ is var why)
         {
             Camp.Say(why);
@@ -2079,6 +2098,44 @@ public partial class DigController
             Camp.Say("Ahí no cabe");
         }
         return true;
+    }
+
+    (string Id, DigMaterial M, double Until)? _pillar;
+
+    /// <summary>
+    /// El clic a tus pies espera a que el salto deje lugar (hasta 0,6 s) y sube el
+    /// suelo hasta ellos: así se sale de un hoyo hondo (`picar.md` §6.3).
+    /// </summary>
+    void _stepPillar()
+    {
+        if (_pillar is not { } p) return;
+        var hand = Camp.Inventory.Slots[D.L(Camp.Selected.Value)];
+        if (_clock > p.Until || hand is null || hand.Id != p.Id || Game.LocalState.Mounted || Game.LocalState.Rider.InWater || (bool)(object)Camp.Open.Value)
+        {
+            _pillar = null;
+            if (_clock > p.Until) Camp.Say("Salta y pon el material bajo tus pies");
+            return;
+        }
+        var s = Game.LocalState.Rider;
+        // Subiendo todavía cerca del suelo: que gane altura.
+        if (s.IsGrounded) return;
+        var up = _me.Normalized();
+        var feet = _me - up * TravelerBody.FeetBelowCenter;
+        var op = DigOps.Pillar(_densityAt, feet, p.M);
+        if (op is null || (s.Climb > 0.4 && feet.Length - op.Center.Length < 0.34)) return;
+        _pillar = null;
+        var f = VoxelGrid.FaceUv(up);
+        var why = _wetWhy(op.Center) ?? _guarded(op.Center, op.Radius);
+        if (why is not null || feet.Length - _b.At(f.Face, f.U, f.V).Radius > 3)
+        {
+            Camp.Say(why ?? "Ahí no cabe");
+            return;
+        }
+        _submit(op);
+        Particles.Dust(op.Center, up);
+        _thud(p.M, false);
+        OnDig?.Invoke(p.M, false);
+        Camp.Spend(new DartMap<string, long> { { p.Id, 1L } });
     }
 
     public void _autoDigTick(double dt)
@@ -2587,9 +2644,61 @@ public partial class DigController
         core.Scale = Vector3.All(_radius - CoreDepth);
     }
 
+    /// <summary>
+    /// La caverna grande (`cuevas_v2.md` §15.4) que tiene a [p] adentro o a
+    /// menos de [pad] u, o null.
+    /// </summary>
+    Grotto _hallAt(Vector3 p, double pad)
+    {
+        if (_field is not { V3: null } f || p is null) return null;
+        double k = f.Sea / p.Length;
+        foreach (var g in f.GrottosAt(p.X * k, p.Y * k, p.Z * k)) if (g.InHall(p, pad)) return g;
+        return null;
+    }
+
+    /// <summary>Desde dónde (u) se cargan enteras y desde dónde se ven de punta a punta.</summary>
+    public const double HallLoad = 24.0, HallSee = 14.0;
+    /// <summary>El radio de la cáscara ahora: [ShellRadius], o hasta la pared del fondo de una caverna.</summary>
+    internal double _shellNow = ShellRadius, _shellClock, _surfaceAt;
+    double? _reachAgain;
+    Grotto _hallKeysOf;
+    readonly DartList<long> _hallKeys = new DartList<long>();
+
+    /// <summary>Las secciones de la caverna [g] y lo que la rodea (una vez por caverna: son miles de cuentas).</summary>
+    DartList<long> _hallSections(Grotto g)
+    {
+        if (ReferenceEquals(g, _hallKeysOf)) return _hallKeys;
+        _hallKeysOf = g;
+        _hallKeys.Clear();
+        const double pad = 7;
+        var up = g.Cavern.Normalized();
+        var (e1, e2) = CavernDecor.Axes(up);
+        double r = g.Cavern.Length;
+        var band = DigChunkMesherLib.SectionsBetween(_radius, r - 2.2 - pad, r + g.Height + pad).ToList();
+        var seen = new DartSet<long>();
+        for (double x = -g.Length - pad; x <= g.Length + pad; x += 2)
+        {
+            for (double y = -g.Length - pad; y <= g.Length + pad; y += 2)
+            {
+                var p = g.Cavern + (e1 * x) + (e2 * y);
+                if (!g.InHall(p * (r / p.Length), pad)) continue;
+                var f = VoxelGrid.FaceUv(p.Normalized());
+                long k = VoxelGrid.ChunkAtUv(f.Face, f.U, f.V);
+                if (!seen.Add(k)) continue;
+                foreach (long s in band) _hallKeys.Add(VoxelGrid.SectionKey(k, s));
+            }
+        }
+        return _hallKeys;
+    }
+
     public void _stepShell()
     {
         bool on = Game.DeepCave > 0.02;
+        // En una caverna grande la cáscara se aleja hasta pasar la pared del fondo.
+        double wide = on && _hallAt(Game.CameraPosition, HallSee) is { } hall ? System.Math.Max(ShellRadius, Game.CameraPosition.DistanceTo(hall.Cavern) + hall.Length + 6) : ShellRadius;
+        double passed = D.Clamp(_clock - _shellClock, 0.0, 0.1);
+        _shellClock = _clock;
+        _shellNow = on ? _shellNow + (wide - _shellNow) * (1 - System.Math.Exp(-2.5 * passed)) : ShellRadius;
         var shell = _shell;
         if (shell is null)
         {
@@ -2609,15 +2718,19 @@ public partial class DigController
         if (on)
         {
             shell.Position = Game.CameraPosition;
+            shell.Scale = Vector3.All(_shellNow / ShellRadius);
         }
+        var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         _cullBehindShell(on);
+        LastLaps["cascara-cuevas"] = (long)System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMicroseconds;
         // Lo de la superficie entero tras la cáscara, sin mandar a dibujar
-        // (`cuevas_v2.md` §13.9): cada cuadro con la cáscara puesta (los
-        // parches cambian), una vez al sacarla.
-        if ((!KeepSurfaceBehindShell) && (on || _surfaceCulled))
+        // (`cuevas_v2.md` §13.9): 6 veces por segundo con la cáscara puesta (los
+        // parches cambian, pero detrás de ella no se ven), una vez al sacarla.
+        if ((!KeepSurfaceBehindShell) && (on ? !_surfaceCulled || _clock - _surfaceAt > 0.16 : _surfaceCulled))
         {
+            _surfaceAt = _clock;
             _surfaceCulled = on;
-            if (Game.Terrain is { } t57_) t57_.CullOutside(on ? (Vector3)(Game.CameraPosition) : (Vector3)(null), ShellRadius);
+            if (Game.Terrain is { } t57_) t57_.CullOutside(on ? (Vector3)(Game.CameraPosition) : (Vector3)(null), _shellNow + 1);
         }
     }
 
@@ -2633,7 +2746,8 @@ public partial class DigController
     {
         var cam = Game.CameraPosition;
         var look = Game.CameraLook;
-        if ((on == _culledOn) && (_culledAt is not null) && _culledAt.DistanceToSquared(cam) < (on ? 0.04 : 0.25) && _culledLook.Dot(look) > (on ? 0.9995 : 0.9976) && (((_secs.Length == _culledCount) && (ShowCount == _culledShows)) || ((!on) && _clock - _culledClock < SweepEvery)))
+        bool again = _reachAgain is { } due && _clock > due;
+        if (!again && (on == _culledOn) && (_culledAt is not null) && _culledAt.DistanceToSquared(cam) < (on ? 0.04 : 0.25) && _culledLook.Dot(look) > (on ? 0.9995 : 0.9976) && (((_secs.Length == _culledCount) && (ShowCount == _culledShows)) || _clock - _culledClock < (on ? 0.15 : SweepEvery)))
         {
             return;
         }
@@ -2651,15 +2765,17 @@ public partial class DigController
         double half = System.Math.Atan(System.Math.Tan(Game.FovY / 2L) * 2.05) + ConeMargin;
         double cosHalf = System.Math.Cos(half);
         double sinHalf = System.Math.Sin(half);
+        bool mirror = Caverns.Water.Mirroring;
         bool visible(Vector3 c, double r, bool cone)
         {
             double d2 = c.DistanceToSquared(cam);
-            double @out = ShellRadius + r;
+            double @out = _shellNow + r;
             if (on && d2 >= @out * @out)
             {
                 return false;
             }
-            if ((!cone) || d2 <= r * r)
+            // Con espejo, lo que rodea al lago también se ve en el agua.
+            if ((!cone) || d2 <= r * r || (mirror && d2 < CaveMirrorReach * CaveMirrorReach))
             {
                 return true;
             }
@@ -2673,7 +2789,7 @@ public partial class DigController
         }
         // Bajo tierra, además, solo lo que se alcanza por aire desde la cámara
         // (la oclusión por conectividad, `cuevas_v2.md` §5).
-        DartSet<long> reached = (on && Occlusion) ? (DartSet<long>)(_reachFrom(cam, (Vector3 c) => visible(c, reach, true))) : (DartSet<long>)(null);
+        DartSet<long> reached = (on && Occlusion && (_reachAgain is null || again)) ? (DartSet<long>)(_reachFrom(cam, (Vector3 c) => visible(c, reach, true))) : (DartSet<long>)(null);
         LastReached = (reached is { } t58_ ? ((long?)t58_.Length) : default(long?)) ?? (-1);
         // Los hongos y sus halos, solo los de lo alcanzado (se rehacen a lo
         // sumo cada 0,5 s): sin dibujar ni girar cada cuadro los de detrás de
@@ -2754,6 +2870,7 @@ public partial class DigController
     /// </summary>
     public DartSet<long> _reachFrom(Vector3 cam, System.Func<Vector3, bool> inView)
     {
+        _reachAgain = null;
         double len = cam.Length;
         if (len < 1L)
         {
@@ -2774,7 +2891,9 @@ public partial class DigController
         {
             if (((i & 31) == 31) && sw.ElapsedMicroseconds > ReachBudgetUs)
             {
-                _culledAt = null;
+                // Otra vez en un rato, no en el cuadro que sigue: en una caverna grande
+                // no alcanza nunca y se iba entero en cada cuadro (§15.7).
+                _reachAgain = _clock + 0.3;
                 return null;
             }
             long key = keys[i];
@@ -3161,7 +3280,7 @@ public partial class DigController
         }
         if (sec.Water is not null)
         {
-            Root.Remove(sec.Water);
+            Caverns.Water.Lakes.Remove(sec.Water);
             sec.Water = null;
         }
         // En su lote: sale de él (está al borde del alcance, tras la cáscara o
@@ -3863,6 +3982,16 @@ public partial class DigController
                     }
                 }
             }
+            // Una caverna grande se carga entera: se ve de punta a punta.
+            if (_hallAt(anchor, HallLoad) is { } hall)
+            {
+                foreach (long key in _hallSections(hall))
+                {
+                    bool? o = _occ.Get(key);
+                    if (o is null) unknown.PutIfAbsent(key, () => 1e4);
+                    else if (o.Value) want.Add(key);
+                }
+            }
         }
         foreach (long key in want)
         {
@@ -3935,7 +4064,7 @@ public partial class DigController
                 continue;
             }
             var c = _sectionCenter(k);
-            if (c.DistanceTo(me) > CaveSecRange + CaveSecKeep - 2L)
+            if (c.DistanceTo(me) > CaveSecRange + CaveSecKeep - 2L && !(_hallAt(me, HallLoad) is { } hall && hall.InHall(c, 7)))
             {
                 continue;
             }
@@ -4369,7 +4498,7 @@ public partial class DigController
         {
             var node = new Node(name: "trozo-picado", mesh: new Mesh(_pooled(m.Positions, m.Normals, m.Colors, m.Uvs, m.Indices, "picado"), material));
             node.Position = m.Origin;
-            node.Layers = RenderLayers.Clouds;
+            node.Layers = RenderLayers.Caves;
             // Sin sombra (`cuevas_v2.md` §13.6): la luz de la roca va horneada.
             node.ShadowCastingMode = ShadowCastingMode.Off;
             // Lo que se rehace (se picó) cambia en el lugar; lo nuevo entra con
@@ -4472,14 +4601,42 @@ public partial class DigController
         var node = new Node(name: "lago-cueva", mesh: new Mesh(MeshGeometry.FromArrays(positions: w.Positions, normals: w.Normals, colors: w.Colors, texCoords: w.Uvs, indices: D.Wide(w.Indices), retainCpuData: false), mat));
         node.Position = w.Origin;
         node.ShadowCastingMode = ShadowCastingMode.Off;
-        Root.Add(node);
+        Caverns.Water.Lakes.Add(node);
+        // Fuera de su propio espejo, como los lagos de arriba.
+        node.Layers = RenderLayers.Ocean;
         c.Water = node;
+        c.WaterAt = w.Origin + Vector3.Create(w.Positions[0], w.Positions[1], w.Positions[2]);
         _culledCount = -1L;
     }
+
+    /// <summary>Hasta dónde (u) el lago de una cueva refleja.</summary>
+    public const double CaveMirrorReach = 45.0;
 
     /// <summary>El agua de las cuevas (`water.md` §20): la misma de los lagos.</summary>
     public void _stepWater()
     {
+        // El espejo, del lago a la vista más cercano y solo hondo en la cueva (los
+        // de arriba apagan el suyo ahí: comparten el plano).
+        Vector3 at = null;
+        _byCaveLake = false;
+        if (_field is { V3: null } && _underground(_me))
+        {
+            foreach (var s in _secs.Values)
+            {
+                if (s.Water is not null && s.WaterAt.DistanceToSquared(_me) < 40 * 40) { _byCaveLake = true; break; }
+            }
+        }
+        if (Game.DeepCave > 0.5 && global::Worldloom.Features.Graphics.Domain.GraphicsOptions.Current.Mirrors > 0)
+        {
+            double best = CaveMirrorReach * CaveMirrorReach;
+            foreach (var s in _secs.Values)
+            {
+                if (s.Water is null || !s.Water.Visible) continue;
+                double d = s.WaterAt.DistanceToSquared(Game.CameraPosition);
+                if (d < best) (best, at) = (d, s.WaterAt);
+            }
+        }
+        Caverns.Water.Reflect(at, Game.CameraPosition);
         Caverns.Water.Step(_clock, Game.CameraPosition, Game.RippleUniforms);
     }
 
@@ -4798,8 +4955,8 @@ public partial class DigController
             b.Buried = D.IsOdd(bk.Item4);
             var node = new Node(name: "lote-cueva", mesh: new Mesh(_pooled(m.Positions, m.Normals, m.Colors, m.Uvs, m.Indices, "lote"), material));
             node.Position = m.Origin;
-            // Fuera del reflejo del agua (un pase menos por lote).
-            node.Layers = RenderLayers.Clouds;
+            // Fuera del reflejo del agua de arriba (un pase menos por lote).
+            node.Layers = RenderLayers.Caves;
             // El lote no se mueve ni cambia: su sombra va al caché del motor
             // (rehacerlo crea otro nodo). Dinámica, cada lote se dibujaba en
             // cada cascada cada cuadro: volando sobre lo picado el pase de
@@ -4983,10 +5140,7 @@ public partial class DigController
     /// </summary>
     public void _detach(Node n)
     {
-        if (D.Identical(n.Parent, Root))
-        {
-            Root.Remove(n);
-        }
+        n.Parent?.Remove(n);
         PooledGeometry.ReleaseOf(n);
     }
 
@@ -5301,6 +5455,27 @@ public partial class DigController
         return me.Length < _baseAtDir(d) - (LakeRoof / 2L);
     }
 
+    /// <summary>Hay un lago de cueva cerca del viajero, que va bajo tierra (se mira una vez por cuadro).</summary>
+    bool _byCaveLake;
+
+    /// <summary>
+    /// El lago de cueva en [d] (`water.md` §20): nivel y lecho. Solo a menos de
+    /// [CaveLakeReach] u del viajero y con él en esa cueva, no en la superficie
+    /// ni en un túnel de más abajo.
+    /// </summary>
+    public (double Level, double Bed)? _caveLake(Vector3 d)
+    {
+        if (!_byCaveLake) return null;
+        var me = _me;
+        var off = DigOps.OffAxis(me.X, me.Y, me.Z, d);
+        if (off.Along <= 0 || off.Lat2 > CaveLakeReach * CaveLakeReach) return null;
+        double level = _field.WaterLevel(d.X * _radius, d.Y * _radius, d.Z * _radius), bed = _field.LastBed;
+        if (!(level > bed) || me.Length < bed - 1 || me.Length > level + 25) return null;
+        return (level, bed);
+    }
+
+    public const double CaveLakeReach = 10.0;
+
     /// <summary>
     /// Por qué no se puede tocar [p], o null. Bajo un lago se pica como en
     /// cualquier cueva hasta [lakeRoof] del lecho; bajo el mar y los ríos,
@@ -5310,6 +5485,11 @@ public partial class DigController
     {
         double len = p.Length;
         var d = p / len;
+        // El lago de una cueva, igual que el de arriba.
+        if (_field is { V3: null } cf && cf.WaterLevel(p.X, p.Y, p.Z) is var level && level > cf.LastBed && len < level + 0.3 && len > cf.LastBed - 1 - radius)
+        {
+            return "Aquí hay agua";
+        }
         (long Face, double U, double V) f = VoxelGrid.FaceUv(d);
         (Biome Biome, LinearColor Color, double Radius, bool Wet) g = _b.At(f.Face, f.U, f.V);
         if (!g.Wet)
@@ -5374,16 +5554,6 @@ public partial class DigController
             return null;
         }
         return DigOps.WallPush(_densityAt, center, radius);
-    }
-
-    /// <summary>La pared picada junto a [center] que se puede trepar (§6).</summary>
-    public Vector3 _climb(Vector3 center, double radius)
-    {
-        if ((_ops is null) || (!_underground(center)))
-        {
-            return null;
-        }
-        return DigOps.ClimbWall(_densityAt, _desiredOps(), center, radius);
     }
 
     /// <summary>Las operaciones a menos de 150 u del viajero (se rehace cada 0,5 s).</summary>
@@ -5562,6 +5732,8 @@ public partial class Section
     public long Links = DigLinks.All;
     /// <summary>La superficie de sus lagos (`cuevas_v2.md` §8), o null.</summary>
     public global::Worldloom.Motor.Node Water;
+    /// <summary>Un punto de esa superficie.</summary>
+    public Vector3 WaterAt;
 
     public Section()
     {

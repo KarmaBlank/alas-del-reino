@@ -24,6 +24,8 @@ public partial class FaunaBodies
     public const double LeaveReach = 34.0;
     /// <summary>Sombra solo de cerca (y a lo más [maxShadows]).</summary>
     public const double ShadowReach = 12.0;
+    /// <summary>La cámara está bajo roca: las sombras de los de afuera no se ven.</summary>
+    public bool Roofed;
     /// <summary>Sombra solo de cerca (y a lo más [maxShadows]).</summary>
     public const long MaxShadows = 6;
     /// <summary>Fundido de entrada y salida (s).</summary>
@@ -132,7 +134,7 @@ public partial class FaunaBodies
             {
                 _dress(b, a.Shorn);
             }
-            bool shadow = d < ShadowReach && shadows < MaxShadows;
+            bool shadow = d < ShadowReach && (!Roofed) && shadows < MaxShadows;
             if (shadow)
             {
                 shadows++;
@@ -235,7 +237,9 @@ public partial class FaunaBodies
     {
         var body = b.BodyValue;
         FaunaBridge.Drive(a, body, dt: dt);
-        double hz = (dist < ShadowReach) ? 60.0 : ((dist < 22L) ? 30.0 : 15.0);
+        // Fuera de la vista y sin sombra cerca, el cuerpo anda a paso lento.
+        bool unseen = (dist > ShadowReach || Roofed) && view is not null && view.Hides(body.Center, body.Genome.Size * 3L);
+        double hz = unseen ? 15.0 : (dist < ShadowReach) ? 60.0 : ((dist < 22L) ? 30.0 : 15.0);
         long steps = b.Clock.Advance(dt, hz);
         for (long i = 0; i < steps; i++)
         {

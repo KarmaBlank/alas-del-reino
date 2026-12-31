@@ -714,8 +714,8 @@ void Surface(inout Pix pix, inout MaterialInputs material) {
       vec3 vivid = vc.rgb / max(max(vc.r, max(vc.g, vc.b)), 0.05);
       vec3 to_eye_o = normalize(-v);
       float glint = pow(max(dot(reflect(-to_eye_o, facet_n), to_eye_o), 0.0), 12.0);
-      albedo = mix(albedo, vivid * 0.75 * tone, ore);
-      pix.ore_glow = ore * (0.12 + 0.9 * glint);
+      albedo = mix(albedo, vivid * 0.45 * tone, ore);
+      pix.ore_glow = ore * (0.05 + 0.7 * glint);
     }
     n = flat_n;
     cave_wall = 0.0;
@@ -724,7 +724,7 @@ void Surface(inout Pix pix, inout MaterialInputs material) {
     float block_c = block_l / (2.0 - block_l);
     const vec3 kLumaC = vec3(0.299, 0.587, 0.114);
     float day = clamp(dot(u_fill_color, kLumaC) / 0.45, 0.12, 1.2);
-    pix.cave_light = vec3(0.16, 0.145, 0.125) +
+    pix.cave_light = vec3(0.50, 0.55, 0.64) +
         vec3(0.95, 0.9, 0.8) * (sky_c * day) +
         vec3(1.0, 0.8, 0.56) * (block_c * 0.95);
   } else if (vc.a > 0.45) {
@@ -790,7 +790,7 @@ void Surface(inout Pix pix, inout MaterialInputs material) {
   if (rain_now > 0.02 && vc.a > 0.45 && length(v) < 18.0) {
     float sp = RainSplash(pix.pattern_position, up_here, rain_now) *
                (1.0 - pix.puddle_amount) * (1.0 - smoothstep(10.0, 18.0, length(v))) *
-               ShelterOpenGround(pix.world_position);
+               ShelterOpenGround(pix.world_position) * (1.0 - pix.cave_amount);
     albedo = mix(albedo, vec3(0.78, 0.84, 0.9), sp * 0.55);
   }
   // Nieve (`clima.md` §10.8): la fresca cubre lo poco empinado sobre la

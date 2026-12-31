@@ -351,7 +351,6 @@ public partial class DungeonController
             if (t.Asked >= 2)
             {
                 _done(t, "guardia");
-                Camp.Say("La guardia duerme");
                 return;
             }
             var o12_ = t;

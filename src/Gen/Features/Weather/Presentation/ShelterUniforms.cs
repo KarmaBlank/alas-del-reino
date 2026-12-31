@@ -61,11 +61,25 @@ public partial class ShelterUniforms
     /// Avanza el mapa con la cámara en [camera]; [roofAt] null: no hay nada
     /// que tape (se vacía una vez).
     /// </summary>
-    public void Update(Vector3 camera, System.Func<Vector3, double?> roofAt)
+    /// <summary>
+    /// Con [dt], el mapa avanza al paso de la cámara (uno entero cada 0,4 u de
+    /// andar, entre 0,05 y 0,5 s), no de los cuadros: a 200 FPS se rehacía 37
+    /// veces por segundo y costaba 1,2 ms por cuadro (`clima.md` §10.11).
+    /// </summary>
+    public void Update(Vector3 camera, System.Func<Vector3, double?> roofAt, double? dt = null)
     {
         var watch = new DartStopwatch();
         watch.Start();
-        _update(camera, roofAt);
+        long rows = 3;
+        if (dt is { } step && step > 0)
+        {
+            double speed = _seen is null ? 0 : _seen.DistanceTo(camera) / step;
+            _owed = System.Math.Min(Shelter.Cells, _owed + step * Shelter.Cells / System.Math.Clamp(0.4 / System.Math.Max(speed, 0.01), 0.05, 0.5));
+            rows = (long)_owed;
+            _owed -= rows;
+        }
+        (_seen ??= new Vector3(default(Vector3.CtorZero))).SetFrom(camera);
+        _update(camera, roofAt, rows);
         long us = watch.ElapsedMicroseconds;
         _sumUs += us;
         _count++;
@@ -87,7 +101,10 @@ public partial class ShelterUniforms
         return line;
     }
 
-    public void _update(Vector3 camera, System.Func<Vector3, double?> roofAt)
+    Vector3 _seen;
+    double _owed;
+
+    public void _update(Vector3 camera, System.Func<Vector3, double?> roofAt, long rows)
     {
         if (roofAt is null)
         {
@@ -106,7 +123,7 @@ public partial class ShelterUniforms
             Shelter.Build(camera, roofAt);
             _upload(camera);
         }
-        else if (Shelter.Step(camera, roofAt))
+        else if (rows > 0 && Shelter.Step(camera, roofAt, rows))
         {
             _upload(camera);
         }

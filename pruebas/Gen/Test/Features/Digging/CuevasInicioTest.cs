@@ -21,7 +21,7 @@ public static partial class CuevasInicioTestLib
                 var start = PracticeSite.StartOf(new TerrainSampler(config));
                 var @base = DigBase.Of(config);
                 double sea = config.Radius;
-                var @field = new CaveField(seed, sea);
+                var @field = CaveV3SwitchLib.CaveFieldOf(config, @base);
                 double ground(Vector3 d)
                 {
                     (long Face, double U, double V) f = VoxelGrid.FaceUv(d);
@@ -40,8 +40,8 @@ public static partial class CuevasInicioTestLib
                     (DartList<DigOp> Bridges, DartList<Vector3> Descents, DartList<DigOp> Halls, DartList<Vector3> Openings, DartList<DigOp> Ops, DartList<(double Depth, Vector3 From, Vector3 To, double Width)> Ravines, DartList<Vector3> RimFloors) b = DigCaves.BigOf(seed, r, ground, sea, @field: @field);
                     foreach (var m in b.Openings)
                     {
-                        // Una boca que se ve: 40 u² o más abiertos a 1 u bajo el suelo.
-                        if (m.DistanceTo(start) < 1000L && CuevasInicioTestLib._area(@field, ground, m) >= 40)
+                        // Una boca chica (`cuevas_v2.md` §15): 5 u² o más abiertos a 1 u bajo el suelo.
+                        if (m.DistanceTo(start) < 1000L && CuevasInicioTestLib._area(@field, ground, m) >= 5)
                         {
                             mouths++;
                         }

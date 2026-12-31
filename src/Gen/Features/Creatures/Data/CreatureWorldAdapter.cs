@@ -21,6 +21,8 @@ public partial class FlightCreatureWorld : CreatureWorld
     /// (u): un escalón del lomo, no el titán que pasa por arriba.
     /// </summary>
     public const double RaisedReach = 1.5;
+    /// <summary>Medio ancho con que apoya una criatura sobre lo picado (`picar.md` §6.2).</summary>
+    public const double CreatureFit = 0.3;
     public readonly FlightWorld World;
     /// <summary>
     /// Bioma y cultura ya preguntados, por punto (las ranuras de aparición
@@ -103,7 +105,7 @@ public partial class FlightCreatureWorld : CreatureWorld
         var w = World;
         if (w is PlanetFlightWorld)
         {
-            double f = ((PlanetFlightWorld)w).FloorRadiusFor(d, height);
+            double f = ((PlanetFlightWorld)w).FloorRadiusFor(d, height, CreatureFit);
             if (!double.IsNaN(f))
             {
                 return f;
@@ -126,6 +128,8 @@ public partial class FlightCreatureWorld : CreatureWorld
     public Habitat HabitatAt(Vector3 p)
     {
         var d = p.Normalized();
+        // Sobre un lago de cueva no nace nada, y no se guarda: arriba es otra cosa.
+        if (World is PlanetFlightWorld pw && pw.CaveLake?.Invoke(d) is not null) return null;
         (long, long, long) key = (D.Round((d.X * 4096L)), D.Round((d.Y * 4096L)), D.Round((d.Z * 4096L)));
         if (_habitats.ContainsKey(key))
         {

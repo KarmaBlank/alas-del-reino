@@ -87,7 +87,7 @@ public partial class OceanRenderer
         // El mar no se dibuja dentro de su propio reflejo: las crestas de las
         // olas sobresalen del plano del espejo y, vistas desde abajo, salían
         // como manchas oscuras cortadas en escalones.
-        var reflector = new PlanarReflectorComponent(resolutionScale: 0.75, layerMask: (RenderLayersLib.KRenderLayerAll & (~RenderLayers.Ocean)) & (~RenderLayers.Clouds));
+        var reflector = new PlanarReflectorComponent(resolutionScale: 0.75, layerMask: (RenderLayersLib.KRenderLayerAll & (~RenderLayers.Ocean)) & (~RenderLayers.Clouds) & (~RenderLayers.Caves));
         var splashMaterial = await MaterialRegistryLib.LoadFmatMaterial("assets/materials/splash.fmat");
         var splash = _splashNode(splashMaterial);
         var root = new Node(name: "planet-ocean");

@@ -408,7 +408,7 @@ public static partial class CuevasV2TestLib
             {
                 for (long b = 10; b < 40; b += 4L)
                 {
-                    var c = DigCaves.NetworkOf(42L, (0L, a, b), wetGround, sea, @field: @field);
+                    var c = DigCaves.NetworkOf(42L, (0L, a, b), wetGround, sea, @field: @field, chance: 0.5);
                     if (c is null)
                     {
                         continue;

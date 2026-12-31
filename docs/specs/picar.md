@@ -509,20 +509,7 @@ justo bajo el borde sale del verde del pasto.
     picado bajo sus pies) con W apretada, saltando si 0,2 s no avanza.
     Siempre sale y nunca pasa más de 0,3 s sin avanzar (el peor, 0,27
     s). La zanja que trababa va fija: sin el arreglo no sale en 12 s.
-- **Trepar lo picado** (2026-12-29; el dueño: «me quedé trabado en un
-  hoyo que hice»).
-  - En el aire y caminando contra una pared **picada** a menos de 0,12 u
-    del cuerpo, sube a 1,5 u/s mientras mantengas W: saltas hacia la
-    pared y trepas (`FlightPhysics._climbDug`, `DigOps.climbWall`).
-  - Solo con cielo encima: con más de 0,04 u de roca sobre la cabeza no
-    trepa, así que un túnel no se atraviesa. Las paredes de cueva
-    natural tampoco se trepan.
-  - Bajo un saliente chico se aparta 0,2 s de la pared y lo rodea. En un
-    hoyo muy enredado puede quedar un bolsillo con techo: ahí se pica.
-  - Test (`TreparHoyoTest`): pozos de 1 a 4 u a 30 y 120 FPS, y 24
-    hoyos al azar (como mucho 2 piden picar); sin saltos de posición, sin
-    cruzar el techo de un túnel y sin trepar si no caminas. Sin trepar,
-    fallan los tres primeros.
+- **Trepar lo picado** (2026-12-29 al 2026-12-31): quitado; ver §6.3.
 - **La cámara en un hoyo** (2026-12-17; «la cámara dentro del terreno»).
   - **Causa.** Las paredes de lo picado empujan solo con los pies a más
     de 0,3 u bajo el suelo natural. En un hoyo bajo, en 1.ª persona, los
@@ -537,9 +524,45 @@ justo bajo el borde sale del verde del pasto.
 
 ### 6.1 Trepar y ojos (2026-12-30, pedido del dueño)
 
-- Caminar contra la pared de un hoyo ya no trepa: hay que **mantener saltar**.
+- Trepar la pared de un hoyo: quitado (§6.3).
 - Los ojos se quedan a 0,13 u de la roca (`EyeRoom`): más cerca, el plano
   cercano la cortaba y se veía a través.
+
+### 6.2 El cuerpo siempre cabe (2026-12-31, pedido del dueño)
+
+«Yo hago un hoyo y, como se hace más chico o de manera no uniforme, las colisiones
+empiezan de repente a morirse.» El suelo de lo picado se leía en **un punto**
+bajo el centro del cuerpo: en un hueco más angosto que él, el cuerpo se metía, y
+en cada canto saltaba.
+
+- **Apoyo ancho** (`DugFooting.Stand`): se apoya una bola del ancho del cuerpo
+  (el viajero 0,15 u, los animales 0,3 u). Donde no cabe, queda sobre el borde. Lo
+  que está a más de 0,35 u sobre los pies es pared, no apoyo.
+- **Sin golpes** (`DugFooting.Ease`): sube a lo sumo a 5 u/s y baja a 8 u/s.
+- **Las paredes ya no empujan hacia arriba** (`DigOps.WallPush`): en ciertos
+  hoyos angostos sostenían el cuerpo en el aire para siempre, sin poder saltar.
+- **Salir de un hoyo:** §6.3.
+
+Pruebas: `HoyosAlAzarTest.cs` (40 excavaciones al azar, a pie y montado) y
+`TreparHoyoTest.cs`.
+
+### 6.3 Material bajo los pies (2026-12-31, pedido del dueño)
+
+«En Minecraft es fácil poner bloques debajo de uno para elevarse.» Reemplaza a
+trepar: subir pegado a la pared no se adivina, no costaba nada y se trababa.
+
+- **Cómo.** Con tierra, piedra o arena en la mano, saltas mirando a tus pies y haces
+  clic. El montón sube el suelo hasta tus pies y gasta 1 de material.
+- El clic vale hasta 0,6 s antes de que el salto deje lugar. Sin saltar, dice
+  «Salta y pon el material bajo tus pies».
+- **Forma** (`DigOps.Pillar`): una suma de radio 0,7 u centrada en el suelo, con la
+  fuerza justa para que la superficie quede en los pies (de 0,12 a 0,5 u por salto).
+  No empuja el cuerpo ni lo entierra. Viaja por coop como cualquier operación.
+- Mismos límites que poner tierra: ni en el agua, ni sobre algo protegido, ni a más
+  de 3 u sobre el suelo natural.
+- Los bordes bajos se siguen subiendo caminando (0,35 u) o de un salto.
+- Prueba (`TreparHoyoTest`): pozos de 0,6 a 4 u, de tres anchos, a 30 y 120 FPS, y 24
+  enredados al azar: se sale de todos. Empujar la pared saltando no trepa.
 
 ## 7. El pico y el feedback
 

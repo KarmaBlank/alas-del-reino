@@ -188,7 +188,7 @@ public static partial class CuevasV21TestLib
             var config = new PlanetConfig(seed: 42L);
             var @base = DigBase.Of(config);
             double sea = config.Radius;
-            var @field = new CaveField(42L, sea);
+            var @field = CaveV3SwitchLib.CaveFieldOf(config, @base);
             double ground(Vector3 d)
             {
                 (long Face, double U, double V) f = VoxelGrid.FaceUv(d);
@@ -283,8 +283,15 @@ public static partial class CuevasV21TestLib
             {
                 long irregular = 0;
                 long n = 0;
-                foreach (var m in openings)
+                foreach (var m0 in openings)
                 {
+                    // Donde la garganta ya va a 1 u o más (`cuevas_v2.md` §15).
+                    Vector3 m = null;
+                    foreach (var site in @field.EntrancesNear(m0.X, m0.Y, m0.Z, 1.0 + System.Math.Abs(m0.Length - sea)))
+                        if (@field.GrottoOf(site) is { } cave)
+                            foreach (var q in @field.PathOf(cave))
+                                if (m is null && ground(q.Normalized()) - q.Length > 0.5) m = q;
+                    if (m is null) continue;
                     var u = m.Normalized();
                     var (e1, e2) = CavernDecor.Axes(u);
                     // Hasta dónde llega el hueco a 1 u bajo el suelo en 16 rumbos,
@@ -401,7 +408,7 @@ public static partial class CuevasV21TestLib
                     {
                         foreach (var o in b.Ops)
                         {
-                            if ((o.Kind == DigOpKind.Window) && o.Center.DistanceTo(m) < 1L)
+                            if ((o.Kind == DigOpKind.Window) && o.Center.DistanceTo(m) < 30L)
                             {
                                 l8_.Add(o);
                             }

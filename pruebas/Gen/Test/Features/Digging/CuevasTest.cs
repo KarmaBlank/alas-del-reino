@@ -30,7 +30,7 @@ public static partial class CuevasTestLib
                 {
                     for (long b = 20; b < 28; b++)
                     {
-                        if (DigCaves.NetworkOf(seed, (0L, a, b), ground, sea) is { } t2_) l1_.Add(t2_);
+                        if (DigCaves.NetworkOf(seed, (0L, a, b), ground, sea, chance: 0.5) is { } t2_) l1_.Add(t2_);
                     }
                 }
             });
@@ -157,7 +157,7 @@ public static partial class CuevasTestLib
             {
                 for (long b = 10; b < 40; b += 3L)
                 {
-                    var c = DigCaves.NetworkOf(42L, (0L, a, b), real, sea2);
+                    var c = DigCaves.NetworkOf(42L, (0L, a, b), real, sea2, chance: 0.5);
                     if (c is null)
                     {
                         continue;

@@ -66,7 +66,9 @@ public static partial class DigOres
     /// largo de la veta; con radio 0,14 se perdían de lejos (`cuevas_v2.md`
     /// §9). Lo que da al picarla no cambia.
     /// </summary>
-    public const double WallSpeckOdds = 0.7;
+    public const double WallSpeckOdds = 0.85;
+    /// <summary>Lado de un manchón de veta, cuántos la tienen y los puntos sueltos fuera de ellos.</summary>
+    public const double WallVeinCell = 5.0, WallVeinShare = 0.28, WallSpeckLone = 0.06;
     public static readonly double[] _shade = new double[3L];
 
     /// <summary>
@@ -340,7 +342,10 @@ public static partial class DigOres
         long j = D.Floor((y / cell));
         long k = D.Floor((z / cell));
         long h = _mix(_mix(_mix(0x2545F491L, i, 13L), j, 13L), k, 13L);
-        if (((double)(h & 0xFF) / 256) >= WallSpeckOdds)
+        // En vetas: manchones de [WallVeinCell] u con muchos puntos y, entre
+        // ellos, casi ninguno (repartidos parejo se leían como confeti).
+        long g = _mix(_mix(_mix(0x5BD1E995L, D.Floor(x / WallVeinCell), 13L), D.Floor(y / WallVeinCell), 13L), D.Floor(z / WallVeinCell), 13L);
+        if (((double)(h & 0xFF) / 256) >= ((double)(g & 0xFF) / 256 < WallVeinShare ? WallSpeckOdds : WallSpeckLone))
         {
             return false;
         }

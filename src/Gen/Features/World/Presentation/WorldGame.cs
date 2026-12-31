@@ -35,7 +35,7 @@ public partial class WorldGame
     /// </summary>
     public static readonly Vector3 _morning = _cycle.SunDirection(((12L - _cycle.StartHour) / 24L) * _cycle.DayLength);
     /// <summary>El color de esa neblina (y de la cáscara que tapa el cielo).</summary>
-    public static readonly Vector3 CaveFogColor = Vector3.Create(0.05, 0.042, 0.034);
+    public static readonly Vector3 CaveFogColor = Vector3.Create(0.016, 0.017, 0.020);
     /// <summary>Cuánto del relleno del cielo se quita hondo en la cueva.</summary>
     public const double CaveSkyCut = 0.93;
     /// <summary>
@@ -290,6 +290,21 @@ public partial class WorldGame
     /// oscura y cierra la vista donde terminan las secciones cargadas.
     /// </summary>
     public double DeepCave = 0.0;
+    /// <summary>
+    /// Bajo tierra, lo que está del otro lado de la roca no se dibuja y vive a
+    /// paso lento (`cuevas_v2.md` §15.7): en lo hondo, todo lo que quede 10 u más
+    /// arriba; en la garganta, lo que no puede asomar por la boca (la garganta
+    /// sube a 0,42: por ella solo se ve entre 0,17 y 0,9 de pendiente).
+    /// </summary>
+    public bool BehindRock(Vector3 p)
+    {
+        if (Underground < 0.5 || CaveDepth < 4) return false;
+        double r = CameraPosition.Length, up = p.Length - r;
+        if (up > 10 && DeepCave > 0.5) return true;
+        if (up < 3) return false;
+        double far = System.Math.Sqrt(System.Math.Max(0.0, p.DistanceTo(CameraPosition) * p.DistanceTo(CameraPosition) - up * up));
+        return up < 0.17 * far || up > 0.9 * far;
+    }
     /// <summary>
     /// Cuánto está la cámara bajo el suelo natural (u; negativo, arriba).
     /// Lo pone el pico 4 veces por segundo; con él se esconde la hierba bajo
@@ -3247,7 +3262,7 @@ public partial class WorldGame
             // rápido (ahí ya están las rayitas de velocidad).
             double altitude = _physics.AltitudeOf(_flight);
             double low = 1L - D.Clamp((double)((altitude - 6L) / 20L), 0.0, 1.0);
-            if (_wisps is { } t93_) t93_.Update(time: _time, player: _flight.Position, camera: _cameraPosition, strength: _sky.Daylight * low * (1L - speed01), breeze: (_weather is { } t94_ ? ((double?)t94_.Wind.Gust) : default(double?)), look: CameraLook);
+            if (_wisps is { } t93_) t93_.Update(time: _time, player: _flight.Position, camera: _cameraPosition, strength: _sky.Daylight * low * (1L - speed01) * (1 - System.Math.Max(Underground, DungeonDark)), breeze: (_weather is { } t94_ ? ((double?)t94_.Wind.Gust) : default(double?)), look: CameraLook);
             _updateLeaves(step);
             _lap("viento");
             _publishHud();
@@ -3317,7 +3332,7 @@ public partial class WorldGame
         }
         SubLaps.Mark("escenario:resto");
         // El espejo de los lagos: fuera de Calidad Baja (`water.md` §14).
-        if (_landmarks is { } t99_) t99_.MirrorAllowed = global::Worldloom.Features.Graphics.Domain.GraphicsOptions.Current.Mirrors > 0 && (!LakeMirrorOff);
+        if (_landmarks is { } t99_) t99_.MirrorAllowed = global::Worldloom.Features.Graphics.Domain.GraphicsOptions.Current.Mirrors > 0 && (!LakeMirrorOff) && DeepCave <= 0.5;
         // El mar y los lagos al nivel del mar con los árboles de la orilla y
         // el piso del Fresnel (§14.5); Baja queda como antes.
         bool seaMirror = global::Worldloom.Features.Graphics.Domain.GraphicsOptions.Current.Mirrors > 0 && (!SeaMirrorOld);
@@ -3330,9 +3345,13 @@ public partial class WorldGame
         _lap("pasto");
         _time = (ClockSync is { } t104_ ? t104_.Advance(_time, step) : default(double?)) ?? (_time + step);
         _world.Time = _time;
+        SubLaps.Start();
         _updateWeather(step);
+        SubLaps.Mark("cielo:lo-demas");
         _touchWater(step);
+        SubLaps.Mark("cielo:agua");
         _sky.Update(_flight.Up, _time);
+        SubLaps.Mark("cielo:cielo");
         _lap("cielo");
         // Hondo en la cueva no se dibuja el mar: las cavernas de las cuevas
         // v2.1 bajan del nivel del mar tierra adentro y su superficie se veía
@@ -3446,7 +3465,9 @@ public partial class WorldGame
         {
             return;
         }
+        SubLaps.Mark("cielo:ondas");
         weather.Update(step, _cameraPosition, _time, light: _fillColor, underwater: _underwater, roofAt: RainRoofs.IsEmpty ? (System.Func<Vector3, double?>)(null) : (System.Func<Vector3, double?>)(RainRoofAt));
+        SubLaps.Mark("cielo:clima");
         _updateSnowAndGusts(weather);
         _sky.Gloom = weather.Now.Gloom;
         // Olas de tormenta (las mismas en el dibujo y al flotar).
@@ -3460,6 +3481,7 @@ public partial class WorldGame
         if (_ocean is { } t123_) t123_.SetWeather(storm: weather.Now.Waves, rain: weather.Now.Rain);
         // Suelo mojado y charcos.
         if (_terrain is { } t124_) t124_.SetWeather(wetness: weather.Now.Wetness, rain: weather.Now.Rain);
+        SubLaps.Mark("cielo:nieve");
         var f = weather.CloudsChanged();
         if (f is null)
         {
@@ -4005,7 +4027,7 @@ public partial class WorldGame
         var white = Vector3.Create(0.85, 0.88, 0.92) * (0.2 + 0.8 * day);
         // Más oscura y espesa cuanto más hondo (`water.md` §6.2); de noche,
         // casi negra.
-        var water = UnderwaterLook.FogColorAt(_underDepth) * (0.15 + 0.85 * day);
+        var water = UnderwaterLook.FogColorAt(_underDepth) * (0.15 + 0.85 * day * (1L - D.Clamp(_deep, 0.0, 1.0)));
         var color = (((air * (1L - cloud)) + (white * cloud)) * (1L - under)) + (water * under);
         // Casi sin neblina en el aire: un velo lejano para que el horizonte no
         // corte; más brumoso al atardecer. Arriba el aire se aclara: menos
@@ -4016,7 +4038,8 @@ public partial class WorldGame
         // Hondo en la cueva: neblina casi negra que cierra la vista.
         // Dentro de una mazmorra también: sin cielo que lave la piedra.
         _deep += (System.Math.Max(DeepCave, DungeonDark * 0.8) - _deep) * rate;
-        double deep = (_deep < 1e-3) ? 0.0 : _deep;
+        // Buceando en el lago de una cueva manda la neblina del agua.
+        double deep = (_deep < 1e-3) ? 0.0 : _deep * (1L - under);
         double open = (1L - cloud) * (1L - under) * (1L - deep);
         var fog = Scene.Fog;
         // A la sombra de un titán, el aire de cerca no recibe sol: neblina

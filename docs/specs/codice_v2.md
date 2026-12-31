@@ -93,6 +93,9 @@ próximo hito con su premio; en cada ficha vista, sus tareas con ✓ / ○ y
 
 ## 3. Pistas cercanas
 
+> **Quitadas el 2026-12-31** (dueño: sin tarjetas a la derecha). Lo que falta de
+> cada especie se ve en el Códice (J). Lo que sigue queda como historia.
+
 Cuando terminan los tres pasos del inicio (`guia.md` §2; o si ya lo
 estaban) y no hay un aviso de primera vez a la vista, la tarjeta de arriba
 a la derecha pasa a ser **«Pistas»**: hasta **3 objetivos suaves** cerca

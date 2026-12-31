@@ -2294,7 +2294,6 @@ public partial class BuildingController : ChestHost
         {
             _travelT = -1.0;
             Fade.Value = 0.0;
-            Camp.Say($"Llegaste: {((_travelDest is { } t119_ ? t119_.Name : default(string)) ?? "")}");
         }
     }
 

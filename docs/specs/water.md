@@ -1226,8 +1226,24 @@ destellos) y se veía distinta de la de arriba.
 - **Cuevas.** Las pozas y los lagos de cueva usan `lake.gdshader`, el
   material de los lagos: mismo color propio, rizos, anillos de lo que la
   toca y reflejo según el ángulo (`CaveWater`, uno para todas las
-  cuevas). Lo único que cambia es lo que hay alrededor: refleja la roca
-  en penumbra en lugar del cielo, sin sol, nubes ni espejo plano.
+  cuevas). Lo único que cambia es lo que hay alrededor: roca en penumbra en
+  lugar de cielo, sol y nubes. **Desde el 2026-12-31 también con el espejo de
+  verdad de los lagos** (§14): refleja las paredes, los hongos y la antorcha. Lo
+  lleva el lago a la vista más cercano (a menos de 45 u); hondo en la cueva el de
+  los lagos de arriba se apaga, así que nunca hay uno más.
+- **Refleja la cueva.** La roca, los hongos y sus halos iban en la capa que ningún
+  espejo mira, para no pagarlos arriba: abajo el lago reflejaba al viajero sobre negro.
+  Ahora tienen la suya (`RenderLayers.Caves`), que solo ve el espejo de la cueva, y el
+  lago ya no se ve a sí mismo desde abajo (manchas en escalones).
+- **Las mismas físicas** (2026-12-31: «las mismas físicas, mismo todo. Es la misma
+  agua»). Hasta ahí el lago de una cueva era una lámina de 0,28 u que ni contaba como
+  agua. `PlanetFlightWorld.CaveLake` da su nivel y su lecho cerca del viajero (10 u) si
+  va en esa cueva, y con eso `IsWater`, `SurfaceRadius` y `FloorRadius` contestan lo de
+  cualquier lago: se vadea, se nada, se bucea, salpica, mece lo que flota, los animales
+  la ven, y al sumergirse el ambiente es el de bajo el agua (con la poca luz de la
+  cueva). No se pica bajo ella («Aquí hay agua»). Desde la superficie o un túnel de más
+  abajo no es agua de nadie. Prueba: `SalidaCaminableTest`, «el lago de una cueva es
+  agua».
   `cave_pool.gdshader` se borró.
 - **La que mueve el jugador** (`liquid.gdshader`: balde, canales, cascadas)
   era gris azulada y casi transparente: ahora lleva el turquesa de los

@@ -226,9 +226,8 @@ public static partial class CavernasTestLib
                     shown++;
                 }
             }
-            // Escasos: ~4 % del volumen (una esfera de 0,24 u en 7 de cada 10
-            // celdas de 1 u, `cuevas_v2.md` §9).
-            Comprobar.Expect((double)shown / n, Comprobar.InInclusiveRange(0.025, 0.06));
+            // Escasos: ~1,6 % del volumen, juntos en vetas (`cuevas_v2.md` §9).
+            Comprobar.Expect((double)shown / n, Comprobar.InInclusiveRange(0.008, 0.028));
             // En una pared plana con vértices cada 0,15 u: manchas de 1–12
             // vértices, nunca franjas, y separadas.
             const double step = 0.15;

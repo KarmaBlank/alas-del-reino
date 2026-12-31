@@ -357,8 +357,10 @@ public class PointLightComponent(PointLight light) : Component
 /// <summary>Un espejo plano (el agua): se dibuja la escena dada vuelta.</summary>
 public class PlanarReflectorComponent(
     double resolutionScale = 0.5, long layerMask = -1, long reflectionGroupId = -1,
-    double clipBias = 1e-3, Vector3 localNormal = null) : Component
+    double clipBias = 1e-3, Vector3 localNormal = null, int slot = 0) : Component
 {
+    /// <summary>Qué plano usa (0, el mar; 1, los lagos): los del mismo nunca van juntos.</summary>
+    public readonly int Slot = slot;
     public double ResolutionScale = resolutionScale, ClipBias = clipBias;
     public long LayerMask = layerMask, ReflectionGroupId = reflectionGroupId;
     public readonly Vector3 LocalNormal = localNormal ?? Vector3.Create(0, 1, 0);

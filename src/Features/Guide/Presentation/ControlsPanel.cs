@@ -11,13 +11,14 @@ public class ControlsPanel(GuideController guide, Key key = null) : StatelessWid
         new ValueListenableBuilder<bool>(valueListenable: guide.ControlsOpen, builder: (c, open, _) =>
             new UiPanel(open: open, title: "Controles", closeHint: "F1 o Esc cerrar", onClose: () => guide.CloseControls(),
                 maxWidth: 1100.0, maxHeight: 760.0,
-                child: open ? new ControlsList(guide.Doing()) : new SizedBox(default(SizedBox.CtorShrink))));
+                child: open ? new ControlsList(guide.Doing(), guide.AskAdvice()) : new SizedBox(default(SizedBox.CtorShrink))));
 }
 
 /// <summary>Las secciones, con [first] adelante y abiertas.</summary>
-public class ControlsList(DartList<string> first, Key key = null) : StatefulWidget(key)
+public class ControlsList(DartList<string> first, string advice = null, Key key = null) : StatefulWidget(key)
 {
     readonly DartList<string> _first = first;
+    readonly string _advice = advice;
 
     public override State CreateState() => new S();
 
@@ -68,7 +69,11 @@ public class ControlsList(DartList<string> first, Key key = null) : StatefulWidg
             }
             Widget Flow(DartList<Widget> w) => new Wrap(spacing: UiSpace.Xl * k, runSpacing: UiSpace.Lg * k, children: w);
             return new SingleChildScrollView(child: new Column(crossAxisAlignment: CrossAxisAlignment.Start, mainAxisSize: MainAxisSize.Min,
-                children: DartList<Widget>.Of(new Widget[] { Flow(cols), new SizedBox(height: UiSpace.Lg * k), Flow(shut) })));
+                children: DartList<Widget>.Of(new Widget[]
+                {
+                    Widget._advice is { } tip ? new Padding(padding: new EdgeInsets(default(EdgeInsets.CtorOnly), bottom: UiSpace.Lg * k), child: new Text($"Un consejo: {tip}", style: UiText.Body(k))) : new SizedBox(default(SizedBox.CtorShrink)),
+                    Flow(cols), new SizedBox(height: UiSpace.Lg * k), Flow(shut),
+                })));
         }
     }
 }

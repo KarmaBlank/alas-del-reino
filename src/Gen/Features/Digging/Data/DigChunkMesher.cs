@@ -460,7 +460,7 @@ public static partial class DigChunkMesherLib
     /// suelo natural, a lo largo de [mouthDarkSpan] u, hasta quedar en
     /// 1 − [mouthDarkest] de su color (§13.10).
     /// </summary>
-    public const double MouthDarkSpan = 10.0;
+    public const double MouthDarkSpan = 6.0;
     /// <summary>
     /// La pared de una entrada se oscurece desde [mouthDarkFrom] u bajo el
     /// suelo natural, a lo largo de [mouthDarkSpan] u, hasta quedar en
@@ -514,7 +514,7 @@ public static partial class DigChunkMesherLib
                     return f[(i * np + q + p0) * np + p + p0] * (1L - t) + f[((i + 1) * np + q + p0) * np + p + p0] * t;
                 }
                 // Un túnel que cortó el lecho: sin agua colgando sobre él.
-                double bed = l - CaveField.LakeDepth - 0.5;
+                double bed = @field.LastBed - 0.5;
                 if (bed >= lo && at(l) <= 0L && at(bed) <= 0L)
                 {
                     level[q * n + p] = DartDouble.Nan;
@@ -814,10 +814,16 @@ public static partial class DigChunkMesherLib
     /// entera: ahí la malla de media se estira una celda dentro de la vecina
     /// (un faldón que tapa la rendija entre resoluciones).
     /// </summary>
+    /// <summary>Lo que tardó cada etapa de la última sección (ms): suelo, ruido, densidad, malla y luz.</summary>
+    [System.ThreadStatic] public static double[] Stages;
+
     public static DigChunkMesh BuildDigSection(DigBase @base, CaveField @field, long key, DartList<DigOp> ops, long sides, bool cave = false, long stride = 1, long skirt = 0)
     {
         var watch = new DartStopwatch();
         watch.Start();
+        var stages = Stages ??= new double[5];
+        long stageAt = System.Diagnostics.Stopwatch.GetTimestamp();
+        void stage(int i) { long now = System.Diagnostics.Stopwatch.GetTimestamp(); stages[i] = (now - stageAt) * 1000.0 / System.Diagnostics.Stopwatch.Frequency; stageAt = now; }
         long chunk = VoxelGrid.ChunkOfSection(key);
         long section = VoxelGrid.SectionIndex(key);
         long seed = @base.Sampler.Config.Seed;
@@ -916,6 +922,7 @@ public static partial class DigChunkMesherLib
                 colTop[k] = @field.TopAt(d.X, d.Y, d.Z, @base.RadiusAt(face, uP(D.Mod(k, np)), vP(D.DivInt(k, np))));
             }
         }
+        stage(0);
         CaveLattice lattice = default;
         if (caves)
         {
@@ -940,6 +947,7 @@ public static partial class DigChunkMesherLib
             }
             lattice = new CaveLattice(@field, x0 - 0.1, y0 - 0.1, z0 - 0.1, x1 + 0.1, y1 + 0.1, z1 + 0.1, room: DigChunkMesherLib._latticeValues);
         }
+        stage(1);
         bool v3 = (@field is { } t14_ ? t14_.V3 : default(CaveWorldV3)) is not null;
         if (DigChunkMesherLib._densityRoom.Length < np * np * nl)
         {
@@ -996,6 +1004,7 @@ public static partial class DigChunkMesherLib
                 }
             }
         }
+        stage(2);
         // El agua de los acuíferos (§8): solo con el campo de cuevas.
         double ownLo = lo + (1 + pad) * layer;
         double ownHi = ownLo + sl * layer;
@@ -1601,7 +1610,10 @@ public static partial class DigChunkMesherLib
             if (windowed && ((long)caveV[k] == 1) && ((long)oreV[k] == 0))
             {
                 double x = DigChunkMesherLib._unit((depthV[k] - DigChunkMesherLib.MouthDarkFrom) / DigChunkMesherLib.MouthDarkSpan);
-                double dark = 1L - DigChunkMesherLib.MouthDarkest * x * x * (3L - 2L * x);
+                // Más adentro ya no se la ve desde afuera: vuelve al tono de cueva (si
+                // no, quien iba por la garganta pisaba un suelo negro).
+                double back = 1L - DigChunkMesherLib._unit((depthV[k] - 9.0) / 5.0);
+                double dark = 1L - DigChunkMesherLib.MouthDarkest * x * x * (3L - 2L * x) * back;
                 for (long c = 0; c < 3; c++)
                 {
                     col[k * 4 + c] = (float)((double)col[k * 4 + c] * dark);
@@ -1622,6 +1634,7 @@ public static partial class DigChunkMesherLib
         }
         if ((rock || (lattice is not null)) && DigChunkMesherLib.DigBakeLight)
         {
+            stage(3);
             var (light, own) = DigChunkMesherLib._bakeLight(@base, @field, ops, dirs, np, ownLo, ownHi, seed, chunk, section);
             if (rock)
             {
@@ -1642,6 +1655,7 @@ public static partial class DigChunkMesherLib
             }
             spots = own;
         }
+        stage(4);
         (float[] Col, float[] Nor, float[] Pos, float[] Uv) hem = DigChunkMesherLib._hem(idx, snappedV, world, origin, pos, nor, col, uv, st);
         return new DigChunkMesh(key, origin, hem.Pos, hem.Nor, hem.Col, hem.Uv, DartTyped.Uint32ListFromList(idx), touches: touches, buildUs: watch.ElapsedMicroseconds, spots: spots, links: links, water: water);
     }

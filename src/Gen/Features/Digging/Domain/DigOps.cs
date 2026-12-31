@@ -1225,55 +1225,34 @@ public partial class DigOps
         {
             total.AddScaled(up, -down);
         }
+        else if (down > 0L && density(center) <= 0L)
+        {
+            // Una pared no sostiene: el apoyo es del suelo ([DugFooting]). En un
+            // hueco angosto las dos caras dejaban al viajero colgado en el aire
+            // para siempre, sin poder saltar (2026-12-31).
+            total.AddScaled(up, -down);
+        }
         return (total.Length2 < 1e-12) ? (Vector3)(null) : (Vector3)(total);
     }
 
     /// <summary>
-    /// La pared picada que se puede trepar (`picar.md` §6): hacia dónde
-    /// mira, de lado y unitaria, o null. Tiene que haberla cavado alguno de
-    /// [ops] y haber aire sobre la cabeza: contra un techo no se sube.
+    /// El montón que se pone bajo los pies al saltar (`picar.md` §6.3): una suma
+    /// que sube el suelo hasta [feet] (un punto) justo debajo de quien está en el
+    /// aire. null si no hay suelo a menos de [PillarMost] o si casi lo toca.
     /// </summary>
-    public static Vector3 ClimbWall(System.Func<Vector3, double> density, IEnumerable<DigOp> ops, Vector3 center, double radius)
+    public static DigOp Pillar(System.Func<Vector3, double> density, Vector3 feet, DigMaterial m)
     {
-        bool dug = false;
-        foreach (var op in ops)
-        {
-            if ((op.Kind == DigOpKind.Add) || (op.Kind == DigOpKind.Window))
-            {
-                continue;
-            }
-            double dx = op.X - center.X;
-            double dy = op.Y - center.Y;
-            double dz = op.Z - center.Z;
-            double reach = op.Radius + radius + ClimbReach;
-            if (dx * dx + dy * dy + dz * dz < reach * reach)
-            {
-                dug = true;
-                break;
-            }
-        }
-        if (!dug)
-        {
-            return null;
-        }
-        var up = center.Normalized();
-        if (density(center + (up * (2L * radius))) > ClimbRoof)
-        {
-            return null;
-        }
-        var @out = WallPush(density, center, radius + ClimbReach);
-        if (@out is null)
-        {
-            return null;
-        }
-        @out.AddScaled(up, -@out.Dot(up));
-        if (@out.Length2 < 1e-8)
-        {
-            return null;
-        }
-        @out.Normalize();
-        return @out;
+        double len = feet.Length;
+        var up = feet / len;
+        if (SurfaceBelow(r => density(up * r), len, len - PillarMost - 0.1) is not { } ground) return null;
+        double gap = len - ground;
+        if (gap < PillarLeast || gap > PillarMost) return null;
+        double q = gap / PillarRadius;
+        double w = (1 - q * q) * (1 - q * q);
+        return DigOp.Add(up * ground, m, radius: PillarRadius, amount: (0.02 - density(feet)) / w);
     }
+    /// <summary>Lo menos y lo más que sube un montón, y el radio de su esfera (u).</summary>
+    public const double PillarLeast = 0.12, PillarMost = 0.5, PillarRadius = 0.7;
 
     public static double? SurfaceBelow(System.Func<double, double> density, double from, double floor)
     {

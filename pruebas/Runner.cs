@@ -20,6 +20,7 @@ public static class Runner
         if (a.Length > 0 && a[0] == "--troncos") return RevisionTroncos.Run();
         if (a.Length > 0 && a[0] == "--titanes") return RevisionTitanes.Run();
         if (a.Length > 1 && a[0] == "--copas") return RevisionCopas.Run(a);
+        if (a.Length > 1 && a[0] == "--cuevas") return RevisionCuevas.Correr(a);
         if (a.Length > 1 && a[0] == "--icono") return IconoPlaneta.Run(a);
         var jobs = 6; var filter = "";
         for (var i = 0; i < a.Length; i++) if (a[i] == "-j") jobs = int.Parse(a[++i]); else filter = a[i];

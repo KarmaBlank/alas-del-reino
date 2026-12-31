@@ -67,3 +67,10 @@ por etapa a `primera_persona.md` §4.
 Costo previsto: el viajero ya se dibuja en 3.ª persona, así que se cambia un
 dibujo por otro. Se mide en cada etapa. Si una etapa se ve peor que hoy, no
 entra.
+
+## 5. Saltar mirando abajo (2026-12-31, lo notó el dueño)
+
+De pie, el pecho se inclina solo un 35 % y el cuerpo gira con la vista. En el aire eso se
+apagaba: el torso se echaba sobre la cámara y tapaba el suelo, y se veía la manga derecha
+como una placa. Ahora un salto usa la misma corrección (`TravelerModel.Update`) y los
+brazos van casi pegados. La caída larga y la tela siguen con su pose.

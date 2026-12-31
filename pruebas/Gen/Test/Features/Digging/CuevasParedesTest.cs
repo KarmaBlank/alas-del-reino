@@ -148,43 +148,27 @@ public static partial class CuevasParedesTestLib
                 Comprobar.Expect(tunnels, Comprobar.GreaterThan(1000L));
                 Comprobar.Expect((double)@out / tunnels, Comprobar.LessThan(0.01));
             });
-            Comprobar.Test($"semilla {seed}: una boca no raja la pared de arriba abajo", () =>
+            Comprobar.Test($"semilla {seed}: el campo se lee hasta el pasto solo sobre la garganta", () =>
             {
                 var @field = CaveV3SwitchLib.CaveFieldOf(config, @base);
-                var raw = new CaveField(seed, sea);
-                long walls = 0;
+                long over = 0;
                 foreach ((long, long, long) r in regions)
                 {
                     foreach (var m in DigCaves.BigOf(seed, r, ground, sea, @field: @field).Openings)
                     {
                         var up = m.Normalized();
-                        double g0 = @base.At(VoxelGrid.FaceUv(up).Face, VoxelGrid.FaceUv(up).U, VoxelGrid.FaceUv(up).V).Radius;
-                        var (e1, e2) = CavernDecor.Axes(up);
-                        for (double x = -4.0; x <= 4L; x += 2L)
-                        {
-                            for (double y = -4.0; y <= 4L; y += 2L)
-                            {
-                                var q = (m + (e1 * x) + (e2 * y)).Normalized();
-                                double g = ground(q);
-                                var p = q * g;
-                                double t = @field.TopAt(p.X, p.Y, p.Z, g);
-                                if (System.Math.Abs((g - g0)) >= CaveField.EntranceBandOut)
-                                {
-                                    if (raw.TopAt(p.X, p.Y, p.Z, g) < CaveField.Top - 1L)
-                                    {
-                                        walls++;
-                                    }
-                                    Comprobar.Expect(t, Comprobar.CloseTo(CaveField.Top, 1e-6));
-                                }
-                                else if (System.Math.Abs((g - g0)) <= CaveField.EntranceBand)
-                                {
-                                    Comprobar.Expect(t, Comprobar.CloseTo(raw.TopAt(p.X, p.Y, p.Z, g), 1e-6));
-                                }
-                            }
-                        }
+                        // En la boca, sí; a 60 u de toda cueva abierta, el techo de siempre.
+                        Comprobar.Expect(@field.TopAt(m.X, m.Y, m.Z, ground(up)), Comprobar.CloseTo(CaveField.EntranceTop, 1e-6));
+                        over++;
+                        var (e1, _) = CavernDecor.Axes(up);
+                        var q = (m + (e1 * 300.0)).Normalized();
+                        double g = ground(q);
+                        bool free = true;
+                        foreach (var o in @field.GrottosAt(q.X * sea, q.Y * sea, q.Z * sea)) free &= !o.Opens(q.X, q.Y, q.Z);
+                        if (free) Comprobar.Expect(@field.TopAt(q.X * g, q.Y * g, q.Z * g, g), Comprobar.CloseTo(CaveField.Top, 1e-6));
                     }
                 }
-                Comprobar.Expect(walls, Comprobar.GreaterThan(0L), reason: "no pasó por ninguna pared");
+                Comprobar.Expect(over, Comprobar.GreaterThan(0L));
             });
         }
     }

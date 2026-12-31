@@ -11,8 +11,8 @@ namespace Worldloom.Features.Digging.Presentation;
 /// `hoyo_1p_pared` (de cara a la pared), `hoyo_1p_costado` (girado 90°) y
 /// `hoyo_3p` (en 3.ª persona). Escribe cada nombre en `estado.txt` para que
 /// un script de afuera saque la foto, y «fin» al final. Después ahonda el
-/// pozo a unos 2,4 u y sale con W y saltos, como el jugador: `hoyo_hondo`,
-/// `hoyo_trepa` y `hoyo_afuera`; lo que tardó va a `medidas.txt`.
+/// pozo a unos 2,4 u y sale como el jugador (§6.3), mirando a sus pies, saltando
+/// y haciendo clic con tierra en la mano: `hoyo_hondo`, `hoyo_sube` y `hoyo_afuera`; lo que tardó va a `medidas.txt`.
 /// </summary>
 public partial class HolePhotoRun
 {
@@ -32,6 +32,7 @@ public partial class HolePhotoRun
     public double _deep = 0.0;
     public bool _shotClimb = false;
     public bool _dropped = false;
+    long _turn = -1, _clicks, _had;
 
     public HolePhotoRun(DigController c)
     {
@@ -46,12 +47,13 @@ public partial class HolePhotoRun
     public void Tick(double dt)
     {
         _clock += dt;
+        if (_phase is 9 or 10 or 11 && D.Mod(_clock, 0.25) < dt) System.Console.WriteLine($"HOYO fase {_phase} t={_clock - _at:0.00} pies {_sunk:0.00} abajo, {C.Game.LocalState.Rider.Mode} suelo={C.Game.LocalState.Rider.IsGrounded}, roca a {_floor:0.00}");
         double t = _clock - _at;
         var rider = C.Game.LocalState.Rider;
         switch (_phase)
         {
             case 0:
-                if (_clock < 20L || C.Game.LocalState.Mounted || (rider.Mode != MotionMode.Grounded) || (C._field is null))
+                if (_clock < 12L || C.Game.LocalState.Mounted || (rider.Mode != MotionMode.Grounded) || (C._field is null))
                 {
                     return;
                 }
@@ -146,7 +148,7 @@ public partial class HolePhotoRun
                         side * (-_ahead),
                     }))
                     {
-                        C._submit(DigOp.Dig(at + o));
+                        C._submit(DigOp.Carve(at + o));
                     }
                 }
                 _next();
@@ -175,20 +177,36 @@ public partial class HolePhotoRun
                 {
                     return;
                 }
-                C.Game.ScriptInput = (double dt2) => new FlightInput(walk: _ahead0, action: (D.Mod(_clock, 0.5)) < 0.1);
+                C.Game.FirstPersonView = true;
+                C.Camp.Inventory.Slots[0] = new global::Worldloom.Features.Inventory.Domain.ItemStack(DigItems.Tierra, 40);
+                C.Camp.Selected.Value = 0L;
+                _had = C.Camp.Inventory.Count(DigItems.Tierra);
+                var before = C.Game.OnBuildFrame;
+                C.Game.OnBuildFrame = d =>
+                {
+                    before?.Invoke(d);
+                    if (_phase != 11) return;
+                    var p = C.Game.LocalState.Rider.Position;
+                    C.Game.FollowOverride(p + _up * 0.33, (_ahead0 * 0.12 - _up).Normalized(), 1.0);
+                };
+                C.Game.ScriptInput = (double dt2) => new FlightInput(walk: _sunk < 0.35 ? _ahead0 : new Vector3(default(Vector3.CtorZero)), action: (D.Mod(_clock, 0.9)) < 0.1);
                 _next();
                 break;
             case 11:
+                // Un clic por salto, en el aire.
+                long turn = D.Floor(_clock / 0.9);
+                if (_sunk > 0.35 && turn != _turn && D.Mod(_clock, 0.9) > 0.15) { _turn = turn; _clicks++; C._use(C.Camp.Inventory.Slots[0]); }
                 if ((!_shotClimb) && _sunk < _deep * 0.6)
                 {
                     _shotClimb = true;
-                    _write("estado.txt", "hoyo_trepa");
+                    _write("estado.txt", "hoyo_sube");
                 }
-                if (_sunk > 0.1 && t < 20L)
+                if ((_sunk > 0.1 || !C.Game.LocalState.Rider.IsGrounded) && t < 14L)
                 {
                     return;
                 }
                 C.Game.ScriptInput = null;
+                _write("clics.txt", $"{_clicks} clics, queda {C.Camp.Inventory.Count(DigItems.Tierra)} de tierra (había {_had})");
                 _write("medidas.txt", ($"pozo de {D.ToStringAsFixed(_deep, 2L)} u: " + $"{((_sunk <= 0.1) ? $"salió en {D.ToStringAsFixed(t, 1L)} s" : $"NO SALIÓ ({D.ToStringAsFixed(_sunk, 2L)} u abajo)")}"));
                 _next();
                 break;
@@ -221,6 +239,16 @@ public partial class HolePhotoRun
         }
     }
 
+    /// <summary>Cuánto baja el pozo en su centro (u).</summary>
+    double _floor
+    {
+        get
+        {
+            for (double h = 0; h < 4; h += 0.05) if (C._densityAt(_center - (_up * h)) > 0 && h > 0.3) return h;
+            return 4;
+        }
+    }
+
     public void _next()
     {
         _phase++;
@@ -232,7 +260,7 @@ public partial class HolePhotoRun
         try
         {
             new DartDirectory(_dir).CreateSync(recursive: true);
-            new DartFile($"{_dir}{DartPlatform.PathSeparator}{name}").WriteAsStringSync(text);
+            new DartFile($"{_dir}{DartPlatform.PathSeparator}{name}").WriteAsStringSync(text); if (name == "estado.txt" && text != "fin") GrutaPhoto.Save($"{_dir}/{text}.png");
         }
         catch (System.Exception _)
         {

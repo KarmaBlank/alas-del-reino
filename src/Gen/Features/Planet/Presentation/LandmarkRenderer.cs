@@ -44,7 +44,7 @@ public partial class LandmarkRenderer
     /// encima) ni las nubes (van pegadas a la cámara real: el agua las
     /// calcula).
     /// </summary>
-    public readonly PlanarReflectorComponent _reflector = D.Also(new PlanarReflectorComponent(resolutionScale: MirrorScale, layerMask: (RenderLayersLib.KRenderLayerAll & (~RenderLayers.Ocean)) & (~RenderLayers.Clouds)), o1_ => { o1_.Enabled = false; });
+    public readonly PlanarReflectorComponent _reflector = D.Also(new PlanarReflectorComponent(resolutionScale: MirrorScale, layerMask: (RenderLayersLib.KRenderLayerAll & (~RenderLayers.Ocean)) & (~RenderLayers.Clouds) & (~RenderLayers.Caves), slot: 1), o1_ => { o1_.Enabled = false; });
     private Node _mirrorLate;
     private bool _mirrorLateSet;
     public Node _mirror

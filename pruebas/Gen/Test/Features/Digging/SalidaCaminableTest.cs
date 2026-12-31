@@ -24,7 +24,20 @@ public partial class CaveWorld : FlightWorld
         get => SalidaCaminableTestLib._sea;
     }
 
+    /// <summary>El lago de cueva en [d], como lo da el juego (`water.md` §20).</summary>
+    double _lake(Vector3 d)
+    {
+        double sea = SalidaCaminableTestLib._sea, l = SalidaCaminableTestLib._field.WaterLevel(d.X * sea, d.Y * sea, d.Z * sea);
+        double bed = SalidaCaminableTestLib._field.LastBed;
+        return l > bed && Me.Length > bed - 1 && Me.Length < l + 25 ? l : double.NegativeInfinity;
+    }
+
     public double SurfaceRadius(Vector3 d)
+    {
+        return System.Math.Max(FloorRadius(d), _lake(d));
+    }
+
+    public double FloorRadius(Vector3 d)
     {
         double feet = Me.Length - TravelerBody.FeetBelowCenter;
         double g = SalidaCaminableTestLib._ground(d);
@@ -35,14 +48,9 @@ public partial class CaveWorld : FlightWorld
         return DigOps.TunnelGround(dr, feet, g - 90L, inRock: Dens(Me) > 0L) ?? feet;
     }
 
-    public double FloorRadius(Vector3 d)
-    {
-        return SurfaceRadius(d);
-    }
-
     public bool IsWater(Vector3 d)
     {
-        return false;
+        return FloorRadius(d) < _lake(d);
     }
 
     public double Updraft(Vector3 p)
@@ -61,7 +69,7 @@ public static partial class SalidaCaminableTestLib
     public static readonly PlanetConfig _config = new PlanetConfig(seed: 42L);
     public static readonly DigBase _base = DigBase.Of(SalidaCaminableTestLib._config);
     public static readonly double _sea = SalidaCaminableTestLib._config.Radius;
-    public static readonly CaveField _field = new CaveField(42L, SalidaCaminableTestLib._sea);
+    public static readonly CaveField _field = CaveV3SwitchLib.CaveFieldOf(SalidaCaminableTestLib._config, SalidaCaminableTestLib._base);
 
     public static double _ground(Vector3 d)
     {
@@ -181,7 +189,7 @@ public static partial class SalidaCaminableTestLib
             {
                 long a = it2_.Item1;
                 long b = it2_.Item2;
-                var c = DigCaves.NetworkOf(42L, (0L, a, b), SalidaCaminableTestLib._wetGround, SalidaCaminableTestLib._sea, @field: SalidaCaminableTestLib._field);
+                var c = DigCaves.NetworkOf(42L, (0L, a, b), SalidaCaminableTestLib._wetGround, SalidaCaminableTestLib._sea, @field: SalidaCaminableTestLib._field, chance: 0.5);
                 Comprobar.Expect(c.Entrances, Comprobar.IsEmpty, reason: $"red ({a},{b})");
                 var ramp = D.Build(new DartList<DigOp>(), l3_ =>
                 {
@@ -213,7 +221,7 @@ public static partial class SalidaCaminableTestLib
             {
                 for (long b = 8; b < 40; b += 2L)
                 {
-                    var c = DigCaves.NetworkOf(42L, (0L, a, b), SalidaCaminableTestLib._wetGround, SalidaCaminableTestLib._sea, @field: SalidaCaminableTestLib._field);
+                    var c = DigCaves.NetworkOf(42L, (0L, a, b), SalidaCaminableTestLib._wetGround, SalidaCaminableTestLib._sea, @field: SalidaCaminableTestLib._field, chance: 0.5);
                     if ((c is null) || c.Descents.IsEmpty)
                     {
                         continue;
@@ -263,7 +271,7 @@ public static partial class SalidaCaminableTestLib
             double worstFall = 0.0;
             for (long b = 8; b < 40; b += 2L)
             {
-                var c = DigCaves.NetworkOf(42L, (0L, 8L, b), SalidaCaminableTestLib._wetGround, SalidaCaminableTestLib._sea, @field: SalidaCaminableTestLib._field);
+                var c = DigCaves.NetworkOf(42L, (0L, 8L, b), SalidaCaminableTestLib._wetGround, SalidaCaminableTestLib._sea, @field: SalidaCaminableTestLib._field, chance: 0.5);
                 if ((c is null) || c.Descents.IsEmpty)
                 {
                     continue;
@@ -294,7 +302,7 @@ public static partial class SalidaCaminableTestLib
             {
                 for (long b = 8; b < 40; b += 2L)
                 {
-                    l5_.Add(DigCaves.NetworkOf(42L, (0L, 16L, b), SalidaCaminableTestLib._wetGround, SalidaCaminableTestLib._sea, @field: SalidaCaminableTestLib._field));
+                    l5_.Add(DigCaves.NetworkOf(42L, (0L, 16L, b), SalidaCaminableTestLib._wetGround, SalidaCaminableTestLib._sea, @field: SalidaCaminableTestLib._field, chance: 0.5));
                 }
             })).FirstWhere((DigCave c2) => c2.Ops.Any((DigOp o) => (o.Kind == DigOpKind.Add) && (o.Amount == DigCaves.BridgeAmount)));
             long firstCarve = c.Ops.IndexWhere((DigOp o) => o.Kind == DigOpKind.Carve);
@@ -315,49 +323,82 @@ public static partial class SalidaCaminableTestLib
                 Comprobar.Expect(DigOp.FromList(c.Ops[i].ToList()), c.Ops[i]);
             }
         });
-        Comprobar.Test("las entradas de ruido llevan rampas que se suben caminando", () =>
+        Comprobar.Test("de la caverna a la boca se sale caminando, sin trepar ni saltar", () =>
         {
-            // `cuevas_v2.md` §4.1: una rampa por piso del hoyo (hasta 3), desde
-            // el más hondo, en hélice por fuera del disco de la entrada.
-            long ramps = 0;
-            long ok = 0;
-            for (long a = 8; a < 16; a += 2L)
+            // `cuevas_v2.md` §15: la garganta sube a 0,42 y no se corta.
+            var r = new DartRandom(1L);
+            var seen = new System.Collections.Generic.HashSet<Vector3>();
+            int tries = 0, ok = 0;
+            for (int k = 0; k < 6000 && tries < 16; k++)
             {
-                for (long b = 28; b < 40; b += 2L)
+                var d = Vector3.Create(r.NextDouble() - 0.5, r.NextDouble() - 0.5, r.NextDouble() - 0.5).Normalized() * _sea;
+                foreach (var site in _field.EntrancesNear(d.X, d.Y, d.Z, 60.0))
                 {
-                    (DartList<DigOp> Bridges, DartList<Vector3> Descents, DartList<DigOp> Halls, DartList<Vector3> Openings, DartList<DigOp> Ops, DartList<(double Depth, Vector3 From, Vector3 To, double Width)> Ravines, DartList<Vector3> RimFloors) big = DigCaves.BigOf(42L, (0L, a, b), SalidaCaminableTestLib._wetGround, SalidaCaminableTestLib._sea, @field: SalidaCaminableTestLib._field);
-                    if (big.RimFloors.IsEmpty)
+                    if (_field.GrottoOf(site) is not { } g || !seen.Add(site)) continue;
+                    tries++;
+                    var path = new DartList<DigOp>();
+                    var way = _field.PathOf(g);
+                    for (int i = way.Length - 1; i >= 0; i--) path.Add(DigOp.Carve(way[i], 1.6));
+                    var (good, fell) = _climb(new DartList<DigOp>(), path);
+                    if (good && fell < 1.5) ok++;
+                    else System.Console.WriteLine($"  no salió: cueva {g.Length:0} u, llegó={good}, cayó {fell:0.0} u");
+                }
+            }
+            Comprobar.Expect(tries, Comprobar.GreaterThan(10));
+            Comprobar.Expect((double)ok / tries, Comprobar.GreaterThanOrEqualTo(0.9), reason: $"{ok} de {tries}");
+        });
+        Comprobar.Test("el lago de una cueva es agua: se cae, se flota, se bucea y se vuelve a flotar", () =>
+        {
+            // «Las mismas físicas, mismo todo» (`water.md` §20).
+            var r = new DartRandom(3L);
+            int lakes = 0;
+            for (int k = 0; k < 6000 && lakes < 6; k++)
+            {
+                var d = Vector3.Create(r.NextDouble() - 0.5, r.NextDouble() - 0.5, r.NextDouble() - 0.5).Normalized() * _sea;
+                foreach (var site in _field.EntrancesNear(d.X, d.Y, d.Z, 40.0))
+                {
+                    if (_field.GrottoOf(site) is not { Wet: true } g) continue;
+                    var up = g.Cavern.Normalized();
+                    double level = _field.WaterLevel(up.X * _sea, up.Y * _sea, up.Z * _sea), bed = _field.LastBed;
+                    if (!(level > bed)) continue;
+                    lakes++;
+                    var world = new CaveWorld(new DartList<DigOp>());
+                    Comprobar.Expect(level - bed, Comprobar.GreaterThan(1.5), reason: "hondo para nadar");
+                    var phys = new FlightPhysics(world: world, abilities: BirdLib.WalkerAbilities, canFly: false, tuning: FlightTuning.Traveler);
+                    var s = new FlightState(position: up * (level + 2), forward: up.Cross(Vector3.Create(0.3, 0.8, 0.1)).Normalized()) { Mode = MotionMode.Falling };
+                    void run(FlightInput i, double seconds) { for (int t = 0; t < seconds * 120; t++) { world.Me = s.Position.Clone(); phys.Step(s, i, 1.0 / 120); } }
+                    run(new FlightInput(), 14);
+                    Comprobar.Expect(s.InWater && s.Afloat, Comprobar.IsTrue, reason: $"flota: {s.Mode} a {s.Position.Length - level:0.00}");
+                    Comprobar.Expect(s.Position.Length - level, Comprobar.CloseTo(0.12 - 0.3, 0.1));
+                    run(new FlightInput(descend: true), 1);
+                    Comprobar.Expect(s.Position.Length, Comprobar.LessThan(level - 0.6), reason: $"se sumerge: {s.Mode}");
+                    Comprobar.Expect(s.Position.Length, Comprobar.GreaterThan(bed), reason: "no atraviesa el fondo");
+                    run(new FlightInput(), 14);
+                    Comprobar.Expect(s.Position.Length - level, Comprobar.CloseTo(0.12 - 0.3, 0.1), reason: "vuelve arriba");
+                }
+            }
+            Comprobar.Expect(lakes, Comprobar.GreaterThan(3));
+        });
+        Comprobar.Test("la garganta está abierta de la boca a la caverna también en lo hondo", () =>
+        {
+            var r = new DartRandom(5L);
+            int seen = 0;
+            for (int k = 0; k < 6000 && seen < 12; k++)
+            {
+                var d = Vector3.Create(r.NextDouble() - 0.5, r.NextDouble() - 0.5, r.NextDouble() - 0.5).Normalized() * _sea;
+                foreach (var site in _field.EntrancesNear(d.X, d.Y, d.Z, 40.0))
+                {
+                    if (_field.GrottoOf(site) is not { } g) continue;
+                    seen++;
+                    var world = new CaveWorld(new DartList<DigOp>());
+                    foreach (var p in _field.PathOf(g))
                     {
-                        continue;
-                    }
-                    var cave = DigCaves.CaveOf(42L, (0L, a, b), SalidaCaminableTestLib._wetGround, SalidaCaminableTestLib._sea, @field: SalidaCaminableTestLib._field);
-                    foreach (var f in big.RimFloors)
-                    {
-                        long i0 = big.Ops.IndexWhere((DigOp o) => (o.Kind == DigOpKind.Carve) && (D.Eq(o.Center, f)));
-                        var chain = DartList<DigOp>.Of(new DigOp[] { big.Ops[i0] });
-                        for (long i = i0 + 1; i < big.Ops.Length; i++)
-                        {
-                            var o = big.Ops[i];
-                            if ((o.Kind != DigOpKind.Carve) || (o.Radius != DigCaves.RampRadius) || o.Center.DistanceTo(((DigOp)(object)chain.Last).Center) > o.Radius * 1.5)
-                            {
-                                break;
-                            }
-                            chain.Add(o);
-                        }
-                        // Arriba, en el pasto.
-                        var top = ((DigOp)(object)chain.Last).Center;
-                        Comprobar.Expect(SalidaCaminableTestLib._ground(top.Normalized()) - top.Length, Comprobar.LessThan(1.5));
-                        ramps++;
-                        var (good, _) = SalidaCaminableTestLib._climb(cave.Ops, chain);
-                        if (good)
-                        {
-                            ok++;
-                        }
+                        if (g.Wet && p.DistanceTo(g.Cavern) < 3) continue;
+                        Comprobar.Expect(world.Dens(p), Comprobar.LessThan(0), reason: $"a {_ground(p.Normalized()) - p.Length:0.0} u de hondo");
                     }
                 }
             }
-            Comprobar.Expect(ramps, Comprobar.GreaterThan(10L));
-            Comprobar.Expect((double)ok / ramps, Comprobar.GreaterThanOrEqualTo(0.9));
+            Comprobar.Expect(seen, Comprobar.GreaterThan(5));
         });
     }
 }

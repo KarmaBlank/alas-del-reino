@@ -574,7 +574,9 @@ public partial class TravelerModel
         var flat = _fwd - (upV * _fwd.Dot(upV));
         var want = s.Forward - (upV * s.Forward.Dot(upV));
         bool backing = false;
-        if (OwnEyes && onFoot && s.Dodge <= 0L && !s.Sliding)
+        // Saltando también sigue a la vista, no solo con los pies en el suelo.
+        bool hopping = OwnEyes && falling && !skydiving && !threads;
+        if (OwnEyes && (onFoot || hopping) && s.Dodge <= 0L && !s.Sliding)
         {
             // El cuerpo sigue a la vista: la cabeza gira sola hasta 50°.
             var look = LookAt - (upV * LookAt.Dot(upV));
@@ -588,7 +590,7 @@ public partial class TravelerModel
                 backing = _own.Back;
             }
         }
-        if ((!onFoot) || flat.Length2 < 1e-8 || want.Length2 < 1e-8 || dt <= 0L)
+        if (!(onFoot || hopping) || flat.Length2 < 1e-8 || want.Length2 < 1e-8 || dt <= 0L)
         {
             _fwd.SetFrom(s.Forward);
         }
@@ -672,7 +674,9 @@ public partial class TravelerModel
         lean += _accLean;
         // Con los ojos adentro, la vista no se inclina: el pecho tampoco tanto.
         _eyesK = OwnEyes ? 1.0 : 0.0;
-        if (OwnEyes && (onFoot || riding) && !rolling && s.Tumble <= 0L) lean *= _mix(0.35, 1.0, System.Math.Max(_swim, _under));
+        // En un salto igual: si no, el torso se echaba sobre la cámara y mirando
+        // abajo tapaba las piernas (`primera_persona_v2.md` §5).
+        if (OwnEyes && !rolling && s.Tumble <= 0L) lean *= _mix(0.35, 1.0, System.Math.Max(System.Math.Max(_swim, _under), _fall));
         _place(s, riding ? s.PitchAngle - lean : -lean, riding);
         // ── Extremidades ───────────────────────────────────────────────────
         // Caminar/correr: zancada desde la fase de pasos de la física.
@@ -726,8 +730,9 @@ public partial class TravelerModel
             elbowFwd = _mix(elbowFwd, ua.ElbowFwd, _under);
             // Caída normal: brazos un poco abiertos y adelante, para el
             // equilibrio.
-            abduct = _mix(abduct, 0.55, _hop);
-            swing = _mix(swing, -0.35, _hop);
+            // Con los ojos adentro, casi pegados: abiertos tapaban el suelo.
+            abduct = _mix(abduct, 0.55 - 0.37 * _eyesK, _hop);
+            swing = _mix(swing, -0.35 + 0.25 * _eyesK, _hop);
             elbowFwd = _mix(elbowFwd, 0.5, _hop);
             // Paso atrás: brazos adelante, como frenando.
             swing = _mix(swing, -0.7, _back);

@@ -46,7 +46,7 @@ public static partial class CavernaMallaTestLib
             {
                 for (long b = 30; b < 40; b++)
                 {
-                    var c = DigCaves.CaveOf(42L, (0L, a, b), ground, sea);
+                    var c = DigCaves.NetworkOf(42L, (0L, a, b), ground, sea, chance: 0.5);
                     foreach (var op in (c is { } t1_ ? t1_.Ops : default(DartList<DigOp>)) ?? new DartList<DigOp>())
                     {
                         if (op.Radius > 3.3 && (CavernDecor.Of(op).Pool is not null))

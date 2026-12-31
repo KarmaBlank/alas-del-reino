@@ -322,7 +322,7 @@ public partial class Hall
         var data = MeshData.Build(positions: m.Positions, normals: m.Normals, colors: m.Colors, texCoords: m.Uvs, indices: D.Wide(m.Indices));
         var o10_ = new Node(name: name, mesh: new Mesh(MeshGeometry.FromMeshData(data), mat));
         o10_.ShadowCastingMode = ShadowCastingMode.Off;
-        o10_.Layers = RenderLayers.Clouds;
+        o10_.Layers = RenderLayers.Caves;
         o10_.Position = m.Origin;
         return o10_;
     }

@@ -476,6 +476,10 @@ cámara está más de 2 u debajo de él (`DigController.rainRoofFor`).
 
 ## 8. Acuíferos (parte 2)
 
+> **Reemplazados el 2026-12-31 por los lagos de caverna (§15.3).** Las celdas con
+> nivel y sus diques se borraron: los diques se veían como paredes rectas y el agua
+> terminaba en un corte. Quedan el lecho y `DigWater`.
+
 Lo pedido: celdas de 64 × 64 × 24 u con su nivel. **Lo hecho (desvío a
 propósito):** una celda de **64 u en el plano** (`CaveField.aquiferCell`,
 la cara del cubo partida en `round(π/2 · mar / 64)`), con **un nivel** de
@@ -505,7 +509,7 @@ alcanza para lagos y evita agua colgando entre dos capas.
   aire en alguna esquina. Se dibuja con el agua de los lagos
   (`lake.gdshader`, `water.md` §20) en un nodo `lago-cueva` por
   sección, que se esconde con la sección (cono, alcance, oclusión).
-- **No se nada:** con el lecho, ningún lago de cueva pasa de la rodilla.
+- ~~**No se nada**~~: desde el 2026-12-31 son hondos y se nada (§15.3).
 
 ## 9. Menas (parte 2)
 
@@ -514,7 +518,11 @@ operaciones). En las paredes de las cuevas de ruido se leen mejor:
 `wallSpeckRadius` sube de 0,14 a **0,24 u** y la celda de 0,9 a **1 u**,
 con el punto en el 0,35–0,65 del medio (dos puntos a 0,7 u o más: entre
 sus bordes queda más de una diagonal de la malla y nunca se juntan).
-Manchas de 3–12 vértices, ~4 % del volumen. El cristal brilla un poco.
+Manchas de 3–12 vértices. El cristal brilla un poco.
+
+**En vetas (2026-12-31).** Repartidos parejo se leían como confeti: ahora un 28 %
+de los cubos de 5 u los llevan juntos (0,85) y el resto casi ninguno (0,06), ~1,6 %
+del volumen, con menos luz propia. Lo que da al picar no cambia.
 
 ## 10. Rendimiento
 
@@ -923,6 +931,8 @@ del cono para su sombra. Siguen fuera del reflejo del agua (capa
 
 ### 13.7 Bocas sin caño
 
+> Desde el 2026-12-31 lo que hay en cada sitio es una cueva entera (§15).
+
 Sin el generador de tubo barrido (`_bigMouth`, su sala y su bajada: se
 borraron, y `DigCave.bigMouths` pasó a `openings`): una boca es donde
 las cuevas de ruido (queso o espagueti) cruzan la superficie, donde un
@@ -1252,3 +1262,123 @@ física y todas las máquinas:
 
 En un mundo ya empezado las paredes cambian: algo puesto contra la pared
 puede quedar con roca encima; se pica.
+
+## 15. Cuevitas que se abren en cavernas (2026-12-31, pedido del dueño)
+
+> «Las cuevas no tienen que ser todas túneles. De repente ahí son grandes, con
+> espacio, como los de Minecraft actualmente: puede ser una cuevita, pero luego
+> se abre una cueva muy grande.»
+
+`Grotto` (`src/Features/Digging/Domain/Grotto.cs`, puro, sale de la semilla). En cada
+sitio de entrada (§13.7) hay una, dentro del mismo campo de densidad que el ruido:
+la malla, la física y la luz la ven igual, sin piezas aparte.
+
+### 15.1 La forma
+
+- **Boca** chica (1,7 u de radio) y **garganta** que baja serpenteando. Se prueban 8
+  rumbos y se queda con el primero que deja roca sobre la caverna.
+- **Caverna** de tamaño al azar, un elipsoide deformado por ruido suave para que no
+  se lea redondo, con las paredes de roca de §14.
+- **Unión suave** entre tramos y con las cuevas de ruido (`Grotto.Join`): no hay aro
+  donde se tocan.
+- **Dos cavernas nunca se pisan** (`Clashes`): de dos vecinas que se cruzan queda
+  una.
+
+### 15.2 Siempre se sale caminando
+
+Bajo el camino hay una losa de roca de 4 u con la altura mezclada de los tramos
+cercanos, y una rampa que entra a la caverna: ningún escalón pasa de lo que sube
+un pie. `SalidaCaminableTest.cs` camina de la caverna a la boca con la física del
+juego: al menos 9 de cada 10 cuevas (con la primera versión, ninguna de 16).
+
+### 15.3 El lago del piso
+
+El 65 % de las cavernas tiene un lago con orilla de entradas y puntas, en el mismo
+piso: el lecho sube hasta pasar el agua, así que nunca termina en el aire. Es el agua
+de los lagos de arriba, con su espejo y sus físicas (`water.md` §20): una hoya de 1,7 a
+3,2 u en el medio, para nadar y bucear, que se vadea en la orilla. La rampa de bajada
+entra al agua con taludes: se sale caminando desde el medio del lago.
+
+### 15.4 La luz
+
+- **Lo hondo es penumbra azulada, no negro ni café.** La neblina y la cáscara de
+  §13.9 eran de un café más claro que las paredes: lo lejano se leía como un cartón
+  plano. Ahora son más oscuras que la pared, y la pared tiene algo más de luz propia.
+- **Los hilos de viento** no se dibujan bajo tierra, ni los anillos de lluvia en el piso.
+- **La caverna se ve de punta a punta.** Las secciones de cueva se cargan a 24 u y la
+  cáscara de §13.9 tapa desde 26 u: en una de 60 u, la pared del fondo era un corte
+  negro. A menos de 24 u de una caverna grande se cargan todas las suyas
+  (`_hallSections`), y a menos de 14 u la cáscara se aleja despacio hasta pasar la pared
+  del fondo. Lo lejano va a media resolución y lo apaga la neblina, sin corte.
+
+### 15.5 En mundos que ya existen
+
+Las cuevas cambian de forma y de lugar. Lo picado, puesto y construido se conserva
+donde estaba.
+
+### 15.6 Fotos y pruebas
+
+- `--foto-cueva <carpeta>` con `ALAS_FOTO_GRUTA=1` (o `=lago`): boca, garganta,
+  caverna y lago con la luz del viajero. `ALAS_FOTO_SOLO=lago,boca` saca solo esas.
+- `Pruebas.exe --cuevas archivo.ppm [semilla]`: cortes de seis cuevas sin abrir el juego.
+- `AcuiferosTest`, `SalidaCaminableTest`, `CuevasInicioTest`.
+
+### 15.7 Los cuadros en una caverna grande (2026-12-31)
+
+Medido caminando de la boca al lago (`ALAS_FOTO_GRUTA=paseo` con `WL_PARTES=5`, 1080p
+en Alta): la placa usaba 2,5 ms y el resto era el procesador.
+
+- La búsqueda de lo que se alcanza por aire no terminaba en sus 3 ms y se repetía en
+  cada cuadro. Ahora, si no alcanza, se intenta de nuevo a los 0,3 s.
+- Recortar la superficie y las cuevas tras la cáscara: 6 veces por segundo y no en cada
+  cuadro.
+- Los animales de arriba, del otro lado de la roca (`WorldGame.BehindRock`), viven a paso
+  lento y sin cuerpo de esqueleto. En la garganta, los que no pueden asomar por la boca.
+- Un cuerpo fuera de la vista da sus pasos a 15 por segundo; bajo roca, sin sombra.
+- El mapa de techos de la lluvia va al paso de la cámara (`clima.md` §10.11).
+- El lago refleja la cueva (`water.md` §20): capa `RenderLayers.Caves`.
+
+| 1080p Alta, RTX 5070 | antes | ahora |
+|---|---|---|
+| garganta | 88–97 FPS | 138–172 FPS |
+| caverna y lago | 111–139 FPS | 206–306 FPS |
+
+### 15.8 Los voxels en la placa: la prueba (2026-12-31)
+
+`--prueba-voxeles` arma las secciones de una cueva con lago y calcula el mismo ruido en la
+placa con un cálculo propio (`src/Godot/PruebaVoxeles.cs`). No cambia nada del juego.
+
+En qué se va armar una sección con pared, en un hilo (21,2 ms de promedio):
+
+| etapa | ms |
+|---|---|
+| densidad punto por punto | 12,57 |
+| luz horneada | 5,99 |
+| malla | 1,63 |
+| ruido de la rejilla | 0,98 |
+| suelo | 0,03 |
+
+El ruido en la placa, con la vuelta a la memoria:
+
+| secciones | procesador, un hilo | placa |
+|---|---|---|
+| 1 | 0,55 ms | 0,16 ms |
+| 8 | 4,21 ms | 0,22 ms |
+| 32 | 16,89 ms | 1,15 ms |
+| 128 | 68,16 ms | 2,25 ms |
+
+- La placa es unas 30 veces más rápida y da casi lo mismo: 0,0001 de diferencia media y
+  0,008 la peor, sobre un ruido de −1 a 1.
+- Pasar solo el ruido ahorra el 5 %: no vale la pena por sí solo. Lo caro es la densidad.
+- El choque se calcula en el procesador con la densidad de allí: si la placa hiciera la
+  malla, las dos cuentas tienen que dar la misma pared.
+- Sigue, si se aprueba: primero no calcular la densidad de los puntos que están lejos de
+  cualquier pared (misma malla, comprobable punto por punto) y después densidad y luz en
+  la placa.
+
+### 15.9 Lo negro en la pared de la caverna
+
+En las fotos de la caverna hay manchas negras en la pared del fondo. Con
+`ALAS_FOTO_RAYOS=1` la foto guarda además hasta dónde hay aire en cada dirección: la
+pared está a unas 42 u y por esas manchas el aire sigue hasta 43–54 u. Son bocas de
+pasillos; su interior se carga al acercarse, y hasta entonces se ven oscuras.
