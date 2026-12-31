@@ -20,6 +20,14 @@ public partial class MeshArrays
         get => D.DivInt(_i.Length, 3);
     }
 
+    /// <summary>El color medio de sus vértices.</summary>
+    public Vector3 MeanColor()
+    {
+        double r = 0, g = 0, b = 0, n = System.Math.Max(1, _c.Length / 4);
+        for (long k = 0; k + 3 < _c.Length; k += 4) { r += _c[k]; g += _c[k + 1]; b += _c[k + 2]; }
+        return Vector3.Create(r / n, g / n, b / n);
+    }
+
     /// <summary>La Y más alta de la malla (0 si está vacía).</summary>
     public double MaxY
     {

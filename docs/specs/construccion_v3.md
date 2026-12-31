@@ -59,7 +59,7 @@ Reglas del dueño para el trabajo:
 | v2 | v3 |
 |---|---|
 | Bloques y medio bloques (7 piezas, capa `block`) para cimientos, muros y la casa del Hobbit | **No hay bloques.** Cimientos: **pilares y zócalos de piedra** (§2.1). Lo guardado se migra (§9) |
-| «Sin reglas de soporte: nada se cae» | **Apoyo**: toda pieza de grilla llega al suelo por una cadena de piezas; el voladizo tiene un largo máximo por material (§4) |
+| «Sin reglas de soporte: nada se cae» | Igual: entre 2026-12-17 y la v0.20.0 hubo apoyo; se quitó (§4) |
 | Paredes y ventanas fijas (cada ventana es otra pieza) | **Paredes editables**: se abre un hueco en cualquier parte de una pared, en una rejilla de 4 × 4 (§5) |
 | Piezas de una celda, techos de una pendiente | **Kit completo**: vigas (horizontal, vertical, diagonal), techos de 26° y 45° con cumbrera y esquinas, marcos de puerta y ventana, media pared y pared triangular, en cada material (§2) |
 | Base con radio, tope de 24 obras, postes y anillo en el borde (§4.1) | **Sin zonas**: la obra sigue siendo el marco de la grilla, pero no limita dónde construir y no se marca en el mundo (§6) |
@@ -106,7 +106,7 @@ Medidas en celdas (0,7 u) y niveles (0,735 u).
 
 - **En ángulo**: con la grilla, R gira de a 90° y **Mayús + R de a 45°**
   (la pared diagonal y los techos de esquina cierran el ángulo). Sin
-  grilla, de a 15° (como v2).
+  grilla, de a 15° (como v2), también las paredes (hasta la v0.20.0 giraban de a 90°).
 - El pilar y el zócalo de piedra se hunden en el terreno (hasta 2
   niveles, como el viejo zócalo de 0,15 u pero más hondo): en una ladera
   la casa queda sobre pilares que llegan al suelo. Son lo único que
@@ -218,11 +218,26 @@ Pedido del dueño (2026-12-18), aprobado por el orquestador:
   viga en la mano la sigue poniendo encima.
 - **Ocupado → arriba** (v2 §3) sigue para paredes y vigas: mirar la cara
   de arriba de una pared pone la de encima.
-- **Fantasma por apoyo** (§4): el color va de verde (bien apoyada) a
-  amarillo (al borde del voladizo, etapa 2) y rojo (sin apoyo: no se
-  pone, «Sin apoyo: pon un pilar o una pared debajo»).
+- **Fantasma**: verde si se puede; rojo si no (ocupado, faltan materiales,
+  agua), con el porqué. No hay otro color.
 
-## 4. Apoyo
+## 4. Apoyo — quitado (dueño, 2026-12-30)
+
+**No hay soportes como en Valheim** (dueño: «no soportes como valheim no eso
+no»; los postes eran «solo para poder levantar postes del suelo y elevar»).
+
+- Toda pieza se pone donde encaje, toque o no el suelo u otra pieza. Un
+  voladizo llega hasta donde uno quiera.
+- Toda pieza se quita, aunque haya otras encima; nada se cae. Siguen
+  mandando el cofre con cosas, el cofre con otro encima y las reglas de la
+  balsa (`balsa_y_viento.md`).
+- Los planos y las copias también se proyectan en el aire.
+- El poste sirve para elevar: baja hasta el terreno (§2.1).
+- `BuildSupport` queda solo para saber qué piezas están unidas (doble clic,
+  §7) y para que un plano elija a qué altura asentarse. No prohíbe nada.
+
+Lo que sigue describe ese cálculo; las líneas **Poner** y **Quitar** ya no
+valen.
 
 Dart puro: `BuildSupport` (`domain/BuildSupport.cs`). Se calcula de
 las piezas (no se guarda); el mismo resultado en todas las máquinas.
@@ -508,6 +523,12 @@ Pedido del dueño (2026-12-18), aprobado por el orquestador:
   `BuildingController` (`fireNear`, `_needFire`, `_watchFire`) y las
   dos vistas de la prueba. Falta la corrida en el juego con foto (el
   juego estaba tomado).
+
+**Qué materiales pide (2026-12-30, dueño: «¿qué materiales?»).** Con el martillo
+en la mano, un cuadro al costado derecho muestra la pieza, el andamio o el plano que
+se está por poner: ícono, nombre y cuánto tienes de cuánto pide (mochila y cofres de
+la obra), en rojo lo que no alcanza. Y el aviso dice qué falta («Faltan: 2 tabla»),
+no solo que falta.
 
 **Aviso en pantalla (2026-12-18).** Con el martillo en la mano y nada
 más que avisar, abajo dice `B  Cámara libre  ·  V  Seleccionar` cerca

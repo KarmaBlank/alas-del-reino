@@ -27,6 +27,14 @@ public static partial class ToolTiers
     public const long Stone = 1;
     public const long Copper = 2;
     public const long Iron = 3;
+    /// <summary>El metal de una herramienta: su cara y su sombra (null: piedra o pedernal). Los mismos tonos que su ícono.</summary>
+    public static (Vector3 Face, Vector3 Dark)? MetalOf(string id) => (id is null ? null : Of(id))?.Tier switch
+    {
+        Copper => (Vector3.Create(0.76, 0.46, 0.26), Vector3.Create(0.5, 0.27, 0.15)),
+        Iron => (Vector3.Create(0.7, 0.74, 0.8), Vector3.Create(0.42, 0.46, 0.53)),
+        _ => null,
+    };
+
     public static readonly DartList<string> Names = DartList<string>.Unmodifiable(new string[] { "pedernal", "piedra", "cobre", "hierro" });
     // Ids (los de antes no cambian: `hacha_piedra` es la de pedernal).
     public const string HachaPedernal = "hacha_piedra";

@@ -487,7 +487,7 @@ public partial class LoopController
                 // Una sala con la versión de antes: ya no hay aros.
                 return true;
             case "despierta":
-                long? id = ((D.NumOrNull(d["s"])) is { } t31_ ? D.ToInt(t31_) : default(long?));
+                long? id = D.WholeOrNull(d["s"]);
                 if (id is not null)
                 {
                     _awaken(id.Value, broadcast: false);

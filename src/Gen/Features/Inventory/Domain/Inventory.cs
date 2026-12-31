@@ -481,12 +481,12 @@ public partial class Inventory
             {
                 continue;
             }
-            long k = D.ToInt(D.Num(i));
+            long k = D.Whole(i);
             if (k < 0 || k >= Size || D.Num(n) <= 0L)
             {
                 continue;
             }
-            Slots[k] = new ItemStack(((string)id), D.ToInt(D.Num(n)));
+            Slots[k] = new ItemStack(((string)id), D.Whole(n));
         }
         Revision++;
     }

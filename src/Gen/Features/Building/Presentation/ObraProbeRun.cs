@@ -825,8 +825,8 @@ public partial class ObraProbeRun
     }
 
     /// <summary>
-    /// Qué dice el martillo mirando más allá del balcón: rojo «Sin apoyo»
-    /// en la 4.ª celda es lo esperado.
+    /// Qué dice el martillo mirando más allá del balcón: la 4.ª
+    /// celda va verde: no hay regla de apoyo (`construccion_v3.md` §4).
     /// </summary>
     public void _v3NoteGhost()
     {
@@ -839,8 +839,8 @@ public partial class ObraProbeRun
         }
         (bool Free, double H, long Level, string Slot, double X, double Yaw, double Z) p = a.Place;
         bool there = System.Math.Abs((p.X - want.Value.X)) < 0.1 && System.Math.Abs((p.Z - want.Value.Z)) < 0.1 && System.Math.Abs((p.H - want.Value.H)) < 0.01;
-        bool red = a.Why == BuildState.NoSupport;
-        _v3Lines.Add(($"{((there && red) ? "BIEN" : "FALLA")} fantasma: " + $"{(there ? "en la 4.ª celda" : ($"en x {D.ToStringAsFixed(p.X, 2L)}, z " + $"{D.ToStringAsFixed(p.Z, 2L)}, alto {D.ToStringAsFixed(p.H, 2L)}"))}, " + $"{((a.Why is null) ? "verde" : $"rojo: {D.S(a.Why)}")}"));
+        bool free = a.Why is null;
+        _v3Lines.Add(($"{((there && free) ? "BIEN" : "FALLA")} fantasma: " + $"{(there ? "en la 4.ª celda" : ($"en x {D.ToStringAsFixed(p.X, 2L)}, z " + $"{D.ToStringAsFixed(p.Z, 2L)}, alto {D.ToStringAsFixed(p.H, 2L)}"))}, " + $"{((a.Why is null) ? "verde" : $"rojo: {D.S(a.Why)}")}"));
     }
 
     public void _v3Build()
@@ -1093,11 +1093,10 @@ public partial class ObraProbeRun
             const double cell = 0.7;
             double x4 = last.X + nx * cell;
             double z4 = last.Z + nz * cell;
-            var w4 = C._state.SupportProblem(b.Id, Pieces.Suelo, x4, z4, 0.0, last.H);
             double s3 = (sup is { } t40_ ? t40_.Of(last.Id) : default(double?)) ?? 1.0;
-            _v3Lines.Add(($"  3.ª celda: apoyo {D.ToStringAsFixed(s3, 2L)}; " + $"4.ª celda: {(w4 ?? "con apoyo (FALLA)")}"));
+            _v3Lines.Add(($"  3.ª celda: apoyo {D.ToStringAsFixed(s3, 2L)}; "));
             // El martillo con el suelo, mirando la cara de afuera de la 3.ª
-            // celda: el fantasma cae en la 4.ª y va rojo.
+            // celda: el fantasma cae en la 4.ª y va verde.
             _holdPiece(Pieces.Suelo);
             const double half = 0.35;
             double fx = last.X + nx * half;

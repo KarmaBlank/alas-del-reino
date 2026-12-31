@@ -123,12 +123,12 @@ public partial class CraftTrip
             return null;
         }
         var kind = CraftStation.Values.AsNameMap()[D.As<string>(D.AsMap<object, object>(m)["k"])];
-        long? station = ((D.NumOrNull(D.AsMap<object, object>(m)["e"])) is { } t2_ ? D.ToInt(t2_) : default(long?));
+        long? station = D.WholeOrNull(D.AsMap<object, object>(m)["e"]);
         if ((kind is null) || (station is null))
         {
             return null;
         }
-        var o3_ = new CraftTrip(helper: $"{D.S(D.AsMap<object, object>(m)["a"] ?? "")}", @base: ((D.NumOrNull(D.AsMap<object, object>(m)["b"])) is { } t4_ ? D.ToInt(t4_) : default(long?)) ?? 0, station: station.Value, kind: kind, label: ((string)D.AsMap<object, object>(m)["n"]) ?? "", chest: ((D.NumOrNull(D.AsMap<object, object>(m)["c"])) is { } t5_ ? D.ToInt(t5_) : default(long?)));
+        var o3_ = new CraftTrip(helper: $"{D.S(D.AsMap<object, object>(m)["a"] ?? "")}", @base: D.WholeOrNull(D.AsMap<object, object>(m)["b"]) ?? 0, station: station.Value, kind: kind, label: ((string)D.AsMap<object, object>(m)["n"]) ?? "", chest: D.WholeOrNull(D.AsMap<object, object>(m)["c"]));
         o3_.Leg = CraftLeg.Values.AsNameMap()[D.As<string>(D.AsMap<object, object>(m)["l"])] ?? CraftLeg.Fetch;
         o3_.Worked = ((D.NumOrNull(D.AsMap<object, object>(m)["t"])) is { } t6_ ? t6_ : default(double?)) ?? 0.0;
         return o3_;

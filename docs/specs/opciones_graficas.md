@@ -20,7 +20,8 @@ automática), que sigue valiendo.
    Personalizada no se elige: queda marcada sola al tocar una avanzada.
 2. **Buscar lo mejor para esta PC** (§4), con la meta de FPS al lado: 60 · 120 ·
    144.
-3. Límite de FPS, sincronía vertical, distancia de dibujado, campo de visión.
+3. Límite de FPS, sincronía vertical, distancia de dibujado (mínima ×0,45 · corta
+   ×0,7 · media · larga ×1,4), campo de visión.
 4. **Avanzadas**, plegadas:
 
 | Opción | Valores | Baja | Media | Alta |
@@ -33,6 +34,7 @@ automática), que sigue valiendo.
 | Nubes | Bajas · Medias · Altas | Bajas | Medias | Altas |
 | Reflejos en el agua | No · Sí | No | Sí | Sí |
 | Pasto (hasta dónde llega) | Cerca · Medio · Lejos | Medio | Lejos | Lejos |
+| Densidad de la hierba | 25, 50, 100, 150 o 200 % | 100 | 100 | 100 |
 | Luces de noche | Pocas · Medias · Muchas | Pocas | Medias | Muchas |
 
 - Automática es Alta sin sombra de contacto y con bordes rápidos, y solo mueve
@@ -60,8 +62,9 @@ automática), que sigue valiendo.
 4. Mientras no llega, baja **un** escalón, en este orden (de lo que menos se
    nota a lo que más): sombra de contacto → sombras medias → nubes medias →
    bordes → rayos de sol → resolución 85 → pasto medio → reflejos → sombras bajas
-   → resolución 70 → nubes bajas → resolución 60 → pasto cerca → resolución 50 →
-   distancia corta.
+   → resolución 70 → nubes bajas → resolución 60 → hierba al 50 %
+   → pasto cerca → resolución 50 →
+   distancia corta → mínima.
 5. Si un escalón no ganó al menos 3 %, se **devuelve**: esa PC no está limitada
    por eso, y bajarlo solo la vería peor.
 6. Al final dice la verdad: qué eligió, a cuántos FPS quedó y, si no llegó, que

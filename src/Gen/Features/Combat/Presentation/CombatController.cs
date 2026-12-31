@@ -2707,11 +2707,7 @@ public partial class CombatController : DuelHost
             var comp = Creatures.CompanionOut;
             if ((comp is not null) && (mine is not null) && (mine.C.Species != 0))
             {
-                foreach (long lv in comp.GainXp(10 * b.WildLevels))
-                {
-                    bool learns = (lv == 5) || (lv == 10);
-                    _say($"{comp.Name} sube a nivel {lv}", detail: learns ? (string)("Aprende una técnica nueva") : (string)(null));
-                }
+                comp.GainXp(10 * b.WildLevels);
                 Creatures.SaveParty();
                 // Ganar con ella a tu lado (`codice_v2.md` §1, tarea 6).
                 Creatures.ResearchTask(comp.Species.Number, CodexTask.Fight);
@@ -4266,7 +4262,7 @@ public partial class CombatController : DuelHost
                 })));
                 break;
             case "f7flechafin":
-                long? id = ((D.NumOrNull(d["i"])) is { } t146_ ? D.ToInt(t146_) : default(long?));
+                long? id = D.WholeOrNull(d["i"]);
                 if (id is null)
                 {
                     return;
@@ -4294,7 +4290,7 @@ public partial class CombatController : DuelHost
                 {
                     foreach (var e in l.Cast<DartList<object>>())
                     {
-                        l150_.Add((_ownerIn(e[0]), D.ToInt((D.Num(e[1])))));
+                        l150_.Add((_ownerIn(e[0]), D.Whole(e[1])));
                     }
                 })) > 0)
                 {
@@ -6447,7 +6443,7 @@ public partial class CombatController : DuelHost
         var who = $"{from}";
         Fight zoneFight()
         {
-            return _fights[((D.NumOrNull(d["z"])) is { } t304_ ? D.ToInt(t304_) : default(long?)) ?? (-1)];
+            return _fights[D.WholeOrNull(d["z"]) ?? (-1)];
         }
         DartMap<string, object> map(string key)
         {
@@ -6556,7 +6552,7 @@ public partial class CombatController : DuelHost
                 var f2 = zoneFight();
                 if (f2 is not null)
                 {
-                    _finish(f2, FightResult.Values[D.ToInt((D.Num(d["r"])))]);
+                    _finish(f2, FightResult.Values[D.Whole(d["r"])]);
                 }
                 break;
             case "f6dano":
@@ -6571,7 +6567,7 @@ public partial class CombatController : DuelHost
                 {
                     return true;
                 }
-                if (zoneFight() is { } t308_) t308_.FightValue.GuardOutcome(who, (string)d["w"], GuardResult.Values[D.ToInt((D.Num(d["r"])))]);
+                if (zoneFight() is { } t308_) t308_.FightValue.GuardOutcome(who, (string)d["w"], GuardResult.Values[D.Whole(d["r"])]);
                 break;
             case "f6mont":
                 if (!s.IsHost)
@@ -6595,7 +6591,7 @@ public partial class CombatController : DuelHost
                 {
                     return true;
                 }
-                if (zoneFight() is { } t312_) t312_.FightValue.MountMove(who, MountMove.Values[D.ToInt((D.Num(d["m"])))], ((D.AsList<object>(d["t"])) ?? new DartList<object>()).Cast<string>());
+                if (zoneFight() is { } t312_) t312_.FightValue.MountMove(who, MountMove.Values[D.Whole(d["m"])], ((D.AsList<object>(d["t"])) ?? new DartList<object>()).Cast<string>());
                 break;
             case "f6cria":
                 if (!s.IsHost)

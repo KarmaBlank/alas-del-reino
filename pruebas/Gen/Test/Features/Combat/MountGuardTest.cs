@@ -67,8 +67,8 @@ public static partial class MountGuardTestLib
                 }
             });
             Comprobar.Expect(keys.ToSet().Length, keys.Length);
-            Comprobar.Expect(keys.Where((string k) => k == "Q").Length, 1L);
-            Comprobar.Expect(s.FirstWhere(((string Key, string Label, double Ready) x) => x.Key == "Q").Label, "Rayo de luna llena");
+            Comprobar.Expect(keys.Where((string k) => k == "Z").Length, 1L);
+            Comprobar.Expect(s.FirstWhere(((string Key, string Label, double Ready) x) => x.Key == "Z").Label, "Rayo de luna llena");
         });
     }
 }

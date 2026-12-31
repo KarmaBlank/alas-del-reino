@@ -112,12 +112,12 @@ public partial class FarmHand
         {
             return null;
         }
-        long? id = ((D.NumOrNull(D.AsMap<object, object>(m)["i"])) is { } t2_ ? D.ToInt(t2_) : default(long?));
+        long? id = D.WholeOrNull(D.AsMap<object, object>(m)["i"]);
         var name = (string)D.AsMap<object, object>(m)["n"];
         if ((id is null) || (name is null))
         {
             return null;
         }
-        return new FarmHand(id: id.Value, name: name, tint: ((D.NumOrNull(D.AsMap<object, object>(m)["c"])) is { } t3_ ? D.ToInt(t3_) : default(long?)) ?? 0x8a6a4a, @base: ((D.NumOrNull(D.AsMap<object, object>(m)["b"])) is { } t4_ ? D.ToInt(t4_) : default(long?)) ?? 0, from: ((string)D.AsMap<object, object>(m)["de"]) ?? "", who: $"{D.S(D.AsMap<object, object>(m)["j"] ?? "")}", task: ((string)D.AsMap<object, object>(m)["ta"]) ?? HelperTask.All, hiredAt: ((D.NumOrNull(D.AsMap<object, object>(m)["h"])) is { } t5_ ? t5_ : default(double?)) ?? 0.0, trade: HandTrade.Values.AsNameMap()[D.As<string>(D.AsMap<object, object>(m)["of"])] ?? HandTrade.Campo, skin: ((D.NumOrNull(D.AsMap<object, object>(m)["pi"])) is { } t6_ ? D.ToInt(t6_) : default(long?)), tall: ((D.NumOrNull(D.AsMap<object, object>(m)["al"])) is { } t7_ ? t7_ : default(double?)) ?? 1.0, wide: ((D.NumOrNull(D.AsMap<object, object>(m)["an"])) is { } t8_ ? t8_ : default(double?)) ?? 1.0, village: ((string)D.AsMap<object, object>(m)["ald"]) ?? "");
+        return new FarmHand(id: id.Value, name: name, tint: D.WholeOrNull(D.AsMap<object, object>(m)["c"]) ?? 0x8a6a4a, @base: D.WholeOrNull(D.AsMap<object, object>(m)["b"]) ?? 0, from: ((string)D.AsMap<object, object>(m)["de"]) ?? "", who: $"{D.S(D.AsMap<object, object>(m)["j"] ?? "")}", task: ((string)D.AsMap<object, object>(m)["ta"]) ?? HelperTask.All, hiredAt: ((D.NumOrNull(D.AsMap<object, object>(m)["h"])) is { } t5_ ? t5_ : default(double?)) ?? 0.0, trade: HandTrade.Values.AsNameMap()[D.As<string>(D.AsMap<object, object>(m)["of"])] ?? HandTrade.Campo, skin: D.WholeOrNull(D.AsMap<object, object>(m)["pi"]), tall: ((D.NumOrNull(D.AsMap<object, object>(m)["al"])) is { } t7_ ? t7_ : default(double?)) ?? 1.0, wide: ((D.NumOrNull(D.AsMap<object, object>(m)["an"])) is { } t8_ ? t8_ : default(double?)) ?? 1.0, village: ((string)D.AsMap<object, object>(m)["ald"]) ?? "");
     }
 }

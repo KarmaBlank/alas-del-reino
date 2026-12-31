@@ -450,7 +450,7 @@ public partial class WorldAuthority
         var under = req["bajo"];
         if ((kind == NodeKind.Branch) && (D.IsNum(under)))
         {
-            var seed = TreeSeeds.ItemOf(TreeSeeds.KindOfNode(D.ToInt(D.Num(under))));
+            var seed = TreeSeeds.ItemOf(TreeSeeds.KindOfNode(D.Whole(under)));
             if ((seed is not null) && TreeSeeds.UnderCrown(ChoppingLib.RollOf(id, 13 + D.Floor((now / ChopTuning.Day)))))
             {
                 items[seed] = 1L;
@@ -743,7 +743,7 @@ public static partial class WorldAuthorityLib
 
     public static long _int(object v)
     {
-        return ((D.NumOrNull(v)) is { } t26_ ? D.ToInt(t26_) : default(long?)) ?? 0;
+        return D.WholeOrNull(v) ?? 0;
     }
 
     public static double _d(object v)

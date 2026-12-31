@@ -56,6 +56,9 @@ public partial class SceneryRenderer
     /// para la foto del «antes» y `--sin-sol-hojas` para medir su costo.
     /// </summary>
     public static double LeafGlow = 1.0;
+    /// <summary>El arbusto que se sacude: su pie y a cuánto alcanza (0: ninguno), y cuánto se corre por u de alto (`recursos.md` §5.7.2).</summary>
+    public static Vector4 JoltAt = Vector4.Create(0.0, 0.0, 0.0, 0.0);
+    public static Vector4 JoltDir = Vector4.Create(0.0, 0.0, 0.0, 0.0);
     /// <summary>`--facing-copa`: en vez de la normal, cuánto mira de frente (gris).</summary>
     public static bool DebugFacing = false;
     /// <summary>El suelo picado (matas y piedras chicas sobre un hoyo no se dibujan).</summary>
@@ -172,6 +175,13 @@ public partial class SceneryRenderer
     /// mundo (cada hachazo, cada golpe del pico): el dueño perdía teclas.
     /// </summary>
     public readonly DartMap<PatchKey, float[]> _sigShown = new DartMap<PatchKey, float[]>();
+    /// <summary>
+    /// Qué ids del parche dejaron de chocar la última vez que se pusieron sus
+    /// formas. No alcanza con [_sigShown]: una piedra picada ya no la dibuja la
+    /// escenografía, así que al partirse nada cambiaba a la vista y su choque
+    /// volvía, invisible, cuando los pedazos se esfumaban (`recursos.md` §5.12).
+    /// </summary>
+    readonly DartMap<PatchKey, List<long>> _sigSolid = new();
     public readonly DartMap<PatchKey, byte[]> _sigCut = new DartMap<PatchKey, byte[]>();
     /// <summary>Parches por revisar; true: también lo picado.</summary>
     public readonly DartMap<PatchKey, bool> _scan = new DartMap<PatchKey, bool>();
@@ -554,6 +564,11 @@ public partial class SceneryRenderer
             {
                 m.Parameters.SetFloat("leaf_glow", LeafGlow);
             }
+            if (m.Parameters.HasParameter("jolt_at"))
+            {
+                m.Parameters.SetVec4("jolt_at", JoltAt);
+                m.Parameters.SetVec4("jolt_dir", JoltDir);
+            }
             // La distancia de dibujado (`rendimiento.md` §9.8, etapa C).
             if (m.Parameters.HasParameter("out_scale"))
             {
@@ -742,6 +757,7 @@ public partial class SceneryRenderer
             _born.RemoveOrNull(k);
             _bushBorn.RemoveOrNull(k);
             _sigShown.Remove(k);
+            _sigSolid.Remove(k);
             _sigCut.Remove(k);
             _scan.RemoveOrNull(k);
             _tiers.Remove(k);
@@ -892,13 +908,21 @@ public partial class SceneryRenderer
         return PatchTier.Far;
     }
 
+    List<long> _goneSolids(SceneryPatch data)
+    {
+        List<long> gone = [];
+        if (Presence is { } p) foreach (long id in data.ObstacleIds) if (p.ScaleOf(id) <= 0) gone.Add(id);
+        return gone;
+    }
+
     /// <summary>
     /// Las formas sólidas de lo que sigue en pie, con su id (el de cada
     /// piedra lleva los cortes del pico, `SceneryObstacles.rockCuts`).
     /// </summary>
-    public void _putSolids(object k, SceneryPatch data)
+    public void _putSolids(PatchKey k, SceneryPatch data)
     {
         var p = Presence;
+        _sigSolid[k] = _goneSolids(data);
         if (p is null)
         {
             Obstacles.Put(k, data.Obstacles, data.ObstacleIds);
@@ -1058,6 +1082,10 @@ public partial class SceneryRenderer
             {
                 _sigShown[k] = s;
                 _redo[k] = true;
+            }
+            else if (_solid.Contains(k) && !System.Linq.Enumerable.SequenceEqual(_goneSolids(data), _sigSolid[k] ?? []))
+            {
+                _putSolids(k, data);
             }
             if (!withCut)
             {

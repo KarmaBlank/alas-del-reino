@@ -42,12 +42,16 @@ public sealed record Mood(int[] Scale, double Centre, double Chord, double Brigh
 public sealed class Soundscape
 {
     const double Rate = SynthLib.MusicRate, Block = 64 / Rate;
-    /// <summary>Lo que dura un pasaje y el silencio hasta el siguiente (s).</summary>
-    public const double PassageMin = 80, PassageMax = 170, RestMin = 90, RestMax = 260;
+    /// <summary>
+    /// Lo que dura un pasaje y el silencio hasta el siguiente (s). Una de cada
+    /// tres veces no hay silencio: el nuevo sube mientras se apaga la cola del
+    /// anterior. Con los fundidos, callado nunca llega a 30 s.
+    /// </summary>
+    public const double PassageMin = 120, PassageMax = 240, RestMin = 4, RestMax = 20, Linked = 0.34;
     /// <summary>Silencio después de una pelea (s): la música no regresa de golpe.</summary>
-    public const double AfterFight = 25;
-    /// <summary>Cuánto baja cada pasaje al terminar (s).</summary>
-    const double Ending = 14;
+    public const double AfterFight = 10;
+    /// <summary>Lo que tarda cada pasaje en subir y en irse (s).</summary>
+    const double Opening = 12, Ending = 14;
     /// <summary>Nivel general: con él la música queda cerca de −27 dBFS (§10.7).</summary>
     const double Gain = 0.74;
 
@@ -81,7 +85,7 @@ public sealed class Soundscape
     int[] _scale;
     int _root, _bass;
     long _seed;
-    double _time, _length, _rest, _nextChord, _nextMotif, _quiet;
+    double _time, _length, _rest, _nextChord, _nextMotif, _quiet, _breathAt, _breathLong;
     double[] _dryL = [], _dryR = [], _echoL = [], _echoR = [];
     readonly double[] _ringL = new double[(int)(Rate * 0.71)], _ringR = new double[(int)(Rate * 0.53)];
     int _posL, _posR;
@@ -103,11 +107,20 @@ public sealed class Soundscape
         _mood = _want = mood ?? Mood.Of(MusicTheme.Day);
         _scale = _mood.Scale;
         _root = _rng.Next(12);
-        _rest = Between(8, 20);
+        _rest = Between(2, 5);
     }
 
     /// <summary>Ir hacia el carácter de otro lugar: lo que suena no se corta.</summary>
     public void Go(Mood mood) => _want = mood;
+
+    bool _eager;
+    /// <summary>En el menú (§13.5) la música entra enseguida.</summary>
+    public bool Eager
+    {
+        get => _eager;
+        set { _eager = value; if (value) _rest = System.Math.Min(_rest, EagerStart); }
+    }
+    public const double EagerStart = 1;
 
     /// <summary>Callar: suelta lo que suene y deja [seconds] de silencio.</summary>
     public void Rest(double seconds)
@@ -140,6 +153,9 @@ public sealed class Soundscape
         Passages++;
         _time = 0;
         _length = Between(PassageMin, PassageMax);
+        // Algunos respiran por dentro: se apagan casi del todo y vuelven.
+        _breathAt = _rng.NextDouble() < 0.45 ? _length * Between(0.35, 0.65) : 1e9;
+        _breathLong = Between(4, 9);
         // La tonalidad camina por quintas: vecina de la anterior, nunca un salto.
         _root = (_root + (_rng.Next(3) - 1) * 7 + 12) % 12;
         // Cada capa entra y sale a su hora; las cuerdas y el bajo sostienen todo.
@@ -300,11 +316,12 @@ public sealed class Soundscape
         if (Playing)
         {
             _time += dt;
+            var breath = 1 - 0.97 * Smooth((_time - _breathAt) / 8) * Smooth((_breathAt + 16 + _breathLong - _time) / 8);
             for (var k = 0; k < 5; k++)
-                _layer[k] = Smooth((_time - _from[k] * _length) / 14 + (k is 0 ? 0.25 : 0)) * Smooth((_to[k] * _length - _time) / Ending);
+                _layer[k] = Smooth((_time - _from[k] * _length) / Opening) * Smooth((_to[k] * _length - _time) / Ending) * breath;
             if ((_nextChord -= dt) <= 0 && _time < _length - Ending) Change();
-            if ((_nextMotif -= dt) <= 0 && _time < _length - Ending) Motif();
-            if (_time >= _length) Rest(Between(RestMin, RestMax));
+            if ((_nextMotif -= dt) <= 0 && breath > 0.5 && _time < _length - Ending) Motif();
+            if (_time >= _length) Rest(_rng.NextDouble() < Linked ? 0 : Between(RestMin, RestMax));
         }
         else if ((_rest -= dt) <= 0) Begin();
 

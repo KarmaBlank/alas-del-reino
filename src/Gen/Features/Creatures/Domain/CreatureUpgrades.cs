@@ -48,7 +48,7 @@ public partial class CreatureUpgrades
             var v = j[s.EnumName];
             if (D.IsNum(v))
             {
-                @out._ranks[s] = D.Clamp(D.ToInt(D.Num(v)), 0L, MaxRank);
+                @out._ranks[s] = D.Clamp(D.Whole(v), 0L, MaxRank);
             }
         }
         return @out;

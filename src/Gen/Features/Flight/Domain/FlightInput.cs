@@ -39,9 +39,15 @@ public partial class FlightInput
     /// §18.4). A pie es agacharse (no llega aquí).
     /// </summary>
     public readonly bool Descend;
+    /// <summary>
+    /// Picada mirando: hasta qué ángulo bajo el horizonte va la nariz (rad;
+    /// 0: no). Manda sobre [Pitch] (`mount.md` §23).
+    /// </summary>
+    public readonly double Dive;
 
-    public FlightInput(double turn = 0.0, double pitch = 0.0, bool action = false, bool boost = false, Vector3 walk = null, bool interact = false, bool dodge = false, bool descend = false)
+    public FlightInput(double turn = 0.0, double pitch = 0.0, bool action = false, bool boost = false, Vector3 walk = null, bool interact = false, bool dodge = false, bool descend = false, double dive = 0.0)
     {
+        this.Dive = dive;
         this.Turn = turn;
         this.Pitch = pitch;
         this.Action = action;
@@ -55,6 +61,6 @@ public partial class FlightInput
     /// <summary>La misma entrada con otra [walk], [interact], [action] o [dodge].</summary>
     public FlightInput CopyWith(Vector3 walk = null, bool? interact = default, bool? action = default, bool? dodge = default, bool? descend = default, bool? boost = default)
     {
-        return new FlightInput(turn: Turn, pitch: Pitch, action: action ?? this.Action, boost: boost ?? this.Boost, walk: walk ?? this.Walk, interact: interact ?? this.Interact, dodge: dodge ?? this.Dodge, descend: descend ?? this.Descend);
+        return new FlightInput(turn: Turn, pitch: Pitch, action: action ?? this.Action, boost: boost ?? this.Boost, walk: walk ?? this.Walk, interact: interact ?? this.Interact, dodge: dodge ?? this.Dodge, descend: descend ?? this.Descend, dive: Dive);
     }
 }

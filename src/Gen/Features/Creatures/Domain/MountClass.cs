@@ -197,7 +197,7 @@ public static partial class Reins
         {
             return 0;
         }
-        return D.Clamp((c.Index + (MountTuning.Flies(s) ? 1L : 0L)), 0L, Ids.Length);
+        return D.Clamp((c.Index + ((s.AirStyle == AirStyle.Fly) ? 1L : 0L)), 0L, Ids.Length);
     }
 
     /// <summary>Cuántas clases te faltan.</summary>

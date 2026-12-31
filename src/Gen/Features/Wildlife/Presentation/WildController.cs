@@ -5,7 +5,7 @@ using Inventory = global::Worldloom.Features.Inventory.Domain.Inventory;
 
 
 /// <summary>El suelo de los animales, preguntado al planeta.</summary>
-public partial class WildControllerGround : WaterGround, AnimalGroundAt
+public partial class WildControllerGround : WaterGround, AnimalGroundAt, AnimalSolids
 {
     public readonly PlanetFlightWorld World;
 
@@ -33,6 +33,8 @@ public partial class WildControllerGround : WaterGround, AnimalGroundAt
     {
         return World.SurfaceRadius(d);
     }
+
+    public Vector3 Push(Vector3 p, double r) => World.ObstaclePush(p, r);
 }
 
 /// <summary>Un animal vivo con su celda (para olvidarlo al alejarse).</summary>
@@ -710,6 +712,9 @@ public partial class WildController
                 Camp.Say("Es para tus criaturas: dáselo a tu criatura o montado");
                 return true;
             }
+            Camp.StartEating(hand.Id, () =>
+            {
+            if (Camp.Inventory.Count(hand.Id) <= 0) return;
             Camp.Spend(new DartMap<string, long> { { hand.Id, 1L } });
             Buffs.Eat(def, grade: grade);
             // Lo cocinado llena más (`progresion_y_automatizacion.md` §3.1).
@@ -720,6 +725,7 @@ public partial class WildController
             {
                 Camp.Say(_effectName(e.Kind));
             }
+            });
             return true;
         }
         // Pez, bayas o cosecha: si hay una criatura salvaje cerca, se le da.
@@ -3401,7 +3407,7 @@ public partial class WildController
         switch (d["k"])
         {
             case "f8caza":
-                long? id = ((D.NumOrNull(d["i"])) is { } t154_ ? D.ToInt(t154_) : default(long?));
+                long? id = D.WholeOrNull(d["i"]);
                 double? h = ((D.NumOrNull(d["h"])) is { } t155_ ? t155_ : default(double?));
                 if ((id is null) || (h is null))
                 {
@@ -3418,7 +3424,7 @@ public partial class WildController
                 }
                 return true;
             case "f8trampa":
-                long? id2 = ((D.NumOrNull(d["i"])) is { } t156_ ? D.ToInt(t156_) : default(long?));
+                long? id2 = D.WholeOrNull(d["i"]);
                 double? t = ((D.NumOrNull(d["d"])) is { } t157_ ? t157_ : default(double?));
                 if ((id2 is not null) && (t is not null))
                 {

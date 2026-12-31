@@ -302,13 +302,14 @@ public partial class CreatureModel
     /// devuelve luz fría desde abajo, así el lado en sombra de una manta no
     /// queda negro. [w] 0–1 (fuera del agua, 0). Un uniforme, sin costo.
     /// </summary>
-    public void WetFill(double w)
+    /// <param name="light">Cuánta luz hay (0 noche, 1 día): sin ella el agua no devuelve nada. Fijo, de noche la dejaba gris y encendida.</param>
+    public void WetFill(double w, double light = 1.0)
     {
         if (Silhouette)
         {
             return;
         }
-        double q = D.RoundToDouble((w * 20L)) / 20L;
+        double q = D.RoundToDouble((w * light * 20L)) / 20L;
         if (q == _wet)
         {
             return;

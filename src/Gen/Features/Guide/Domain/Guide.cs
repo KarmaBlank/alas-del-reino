@@ -175,7 +175,7 @@ public partial class Guide
             // Guardado viejo (solo el número, con el orden de antes): si la había
             // terminado sigue terminada; si no, vuelve al principio y [update]
             // salta sola lo que ya está hecho.
-            long old = ((D.NumOrNull(j["paso"])) is { } t2_ ? D.ToInt(t2_) : default(long?)) ?? 0;
+            long old = D.WholeOrNull(j["paso"]) ?? 0;
             index = (old >= LegacyLength) ? GuideLib.GuideSteps.Length : 0L;
         }
         // Sin `combate`: si aún no pasó del principio, el circuito entero; si

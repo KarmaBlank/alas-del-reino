@@ -132,7 +132,7 @@ public partial class CameraSettingsStore
     /// <summary>El ave que elegiste (semilla del genoma, `mount.md` §14.7).</summary>
     public static long? LoadBird()
     {
-        return ((D.NumOrNull(_read()["ave"])) is { } t4_ ? D.ToInt(t4_) : default(long?));
+        return D.WholeOrNull(_read()["ave"]);
     }
 
     public static void SaveBird(long seed)

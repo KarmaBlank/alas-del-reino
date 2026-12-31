@@ -225,6 +225,22 @@ public static partial class MainLib
             TestMode.On = true;
             PiedraPhoto.Start();
         }
+        // `--foto-arbusto <carpeta>`: golpea y corta un arbusto (§5.7.2).
+        long arbusto = args.IndexOf("--foto-arbusto");
+        if (arbusto >= 0 && arbusto + 1 < args.Length)
+        {
+            ArbustoPhoto.Dir = args[arbusto + 1];
+            TestMode.On = true;
+            ArbustoPhoto.Start();
+        }
+        // `--foto-recoger <carpeta>`: recoge tres guijarros (antes y después).
+        long recoger = args.IndexOf("--foto-recoger");
+        if (recoger >= 0 && recoger + 1 < args.Length)
+        {
+            RecogerPhoto.Dir = args[recoger + 1];
+            TestMode.On = true;
+            RecogerPhoto.Start();
+        }
         // `--foto-flora <carpeta>`: el sauce (cerca, de lado, lejos y junto a
         // otro árbol), una planta de luz de noche y nenúfares
         // (`scenery_v2.md` §21–22, `water.md` §13).

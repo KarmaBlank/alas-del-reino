@@ -10,7 +10,7 @@ public static class OpcionesGraficasTestLib
     static double Frame(GraphicsOptions o, double gpu, double cpu)
     {
         var pixels = o.Scale * o.Scale / 1e4;
-        var ms = gpu * (0.35 + 0.35 * pixels + (o.Contact ? 0.03 : 0) + 0.05 * o.Shadows + (o.SunRays ? 0.08 : 0) + 0.04 * o.Clouds + (o.FineEdges ? 0.05 : 0) + 0.04 * o.Grass);
+        var ms = gpu * (0.35 + 0.35 * pixels + (o.Contact ? 0.03 : 0) + 0.05 * o.Shadows + (o.SunRays ? 0.08 : 0) + 0.04 * o.Clouds + (o.FineEdges ? 0.05 : 0) + 0.04 * o.Grass * o.GrassDensity / 100.0);
         return System.Math.Max(ms, cpu);
     }
 
@@ -31,7 +31,7 @@ public static class OpcionesGraficasTestLib
         });
         Comprobar.Test("Lo guardado vuelve igual, y lo roto sale del perfil", () =>
         {
-            var o = GraphicsOptions.Medium with { Scale = 85, Clouds = 0, Mirrors = false, Distance = 2 };
+            var o = GraphicsOptions.Medium with { Scale = 85, Clouds = 0, Mirrors = false, GrassDensity = 150, Distance = 2 };
             Comprobar.Expect(GraphicsOptions.FromMap(D.AsMap<string, object>(D.JsonDecode(D.JsonEncode(o.ToMap()))), GraphicsOptions.High), o);
             var bad = new DartMap<string, object>();
             bad["resolucion"] = 900L;

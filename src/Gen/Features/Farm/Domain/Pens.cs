@@ -305,7 +305,7 @@ public partial class PenAnimal
         {
             return null;
         }
-        var o3_ = new PenAnimal(id: ((D.NumOrNull(D.AsMap<object, object>(j)["i"])) is { } t4_ ? D.ToInt(t4_) : default(long?)) ?? 0, species: sp, seed: ((D.NumOrNull(D.AsMap<object, object>(j)["sd"])) is { } t5_ ? D.ToInt(t5_) : default(long?)) ?? 0, born: ((D.NumOrNull(D.AsMap<object, object>(j)["n"])) is { } t6_ ? t6_ : default(double?)) ?? (-1e9), since: ((D.NumOrNull(D.AsMap<object, object>(j)["d"])) is { } t7_ ? t7_ : default(double?)) ?? 0.0);
+        var o3_ = new PenAnimal(id: D.WholeOrNull(D.AsMap<object, object>(j)["i"]) ?? 0, species: sp, seed: D.WholeOrNull(D.AsMap<object, object>(j)["sd"]) ?? 0, born: ((D.NumOrNull(D.AsMap<object, object>(j)["n"])) is { } t6_ ? t6_ : default(double?)) ?? (-1e9), since: ((D.NumOrNull(D.AsMap<object, object>(j)["d"])) is { } t7_ ? t7_ : default(double?)) ?? 0.0);
         o3_.LoveUntil = ((D.NumOrNull(D.AsMap<object, object>(j)["am"])) is { } t8_ ? t8_ : default(double?)) ?? 0.0;
         o3_.CoolUntil = ((D.NumOrNull(D.AsMap<object, object>(j)["en"])) is { } t9_ ? t9_ : default(double?)) ?? 0.0;
         o3_.Fed = ((D.NumOrNull(D.AsMap<object, object>(j)["co"])) is { } t10_ ? t10_ : default(double?)) ?? 0.0;
@@ -350,7 +350,7 @@ public partial class PenState
         {
             return null;
         }
-        var p = new PenState(((D.NumOrNull(D.AsMap<object, object>(j)["b"])) is { } t12_ ? D.ToInt(t12_) : default(long?)) ?? 0);
+        var p = new PenState(D.WholeOrNull(D.AsMap<object, object>(j)["b"]) ?? 0);
         foreach (var a in (D.AsList<object>(D.AsMap<object, object>(j)["a"])) ?? new DartList<object>())
         {
             var x = PenAnimal.FromJson(a);

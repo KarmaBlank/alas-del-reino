@@ -549,7 +549,7 @@ public partial class BeltsController
     {
         var a = c["a"];
         var z = c["b"];
-        (long, long)? key = ((D.IsNum(a)) && (D.IsNum(z))) ? ((long, long)?)((D.ToInt(D.Num(a)), D.ToInt(D.Num(z)))) : ((long, long)?)(null);
+        (long, long)? key = ((D.IsNum(a)) && (D.IsNum(z))) ? ((long, long)?)((D.Whole(a), D.Whole(z))) : ((long, long)?)(null);
         if ((D.Eq(c["k"], "cin_llega")) && (key is not null))
         {
             var item = (_state.Belts[key.Value] is { } t17_ ? ((string)(object)t17_.Items.FirstOrNull) : default(string));

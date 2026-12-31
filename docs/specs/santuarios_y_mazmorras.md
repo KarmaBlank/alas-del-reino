@@ -240,3 +240,7 @@ mallas compartidas entre todos los santuarios.
 
 Cada fase abre su detalle (números, presupuesto en ms, guardado y coop)
 antes de programarse.
+
+## Teclas del 2026-12-30
+
+El gancho es la **Q** (`ui.md` §12.3).

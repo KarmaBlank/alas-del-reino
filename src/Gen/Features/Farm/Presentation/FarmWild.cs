@@ -3,7 +3,7 @@
 namespace Worldloom.Features.Farm.Presentation;
 
 
-public partial class FarmWildGround : AnimalGround, AnimalGroundAt
+public partial class FarmWildGround : AnimalGround, AnimalGroundAt, AnimalSolids
 {
     public readonly FlightWorld World;
 
@@ -22,6 +22,8 @@ public partial class FarmWildGround : AnimalGround, AnimalGroundAt
         var w = World;
         return (w is PlanetFlightWorld) ? ((PlanetFlightWorld)w).FloorRadiusFor(d, feet) : w.FloorRadius(d);
     }
+
+    public Vector3 Push(Vector3 p, double r) => World.ObstaclePush(p, r);
 
     public bool IsWater(Vector3 d)
     {

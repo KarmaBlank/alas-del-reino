@@ -71,8 +71,10 @@ public sealed partial class SfxKind : DartEnum
     // Nadar (§10.11): una brazada, un murmullo grave y lento. El tono
     // baja con el tamaño (una montura grande, más grave; no más fuerte).
     public static readonly SfxKind Swim = new("swim", 31);
+    // Un mordisco (§10.12): [bright] 1 cruje, 0 mastica con la boca cerrada.
+    public static readonly SfxKind Bite = new("bite", 32);
 
-    public static readonly DartList<SfxKind> Values = DartList<SfxKind>.Unmodifiable(new SfxKind[] { Step, Brush, Whoosh, Pickup, Colossus, Swish, HitFlesh, HitHard, HitWet, Clang, Parry, Cloth, BowString, SpellFire, SpellIce, SpellZap, SpellEarth, SpellWater, SpellHeal, SpellWind, Hurt, Pant, Thump, Flap, Glide, BirdCall, Splash, LineCast, BobberPlop, FishPlop, HeartUp, Swim });
+    public static readonly DartList<SfxKind> Values = DartList<SfxKind>.Unmodifiable(new SfxKind[] { Step, Brush, Whoosh, Pickup, Colossus, Swish, HitFlesh, HitHard, HitWet, Clang, Parry, Cloth, BowString, SpellFire, SpellIce, SpellZap, SpellEarth, SpellWater, SpellHeal, SpellWind, Hurt, Pant, Thump, Flap, Glide, BirdCall, Splash, LineCast, BobberPlop, FishPlop, HeartUp, Swim, Bite });
 
     private SfxKind(string enumName, long enumIndex) : base(enumName, enumIndex) { }
 }

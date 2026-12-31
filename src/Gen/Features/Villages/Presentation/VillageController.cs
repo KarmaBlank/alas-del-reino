@@ -1266,15 +1266,6 @@ public partial class VillageController
             }
             _progress.Visited.Add(v.Id);
             _changed();
-            var folk = world.Roster[v.Folk];
-            if (v.Kind == VillageKind.Ruin)
-            {
-                _notice($"Ruinas de {v.Name}", detail: $"Aquí vivían los {folk.Name}. Busca sus estelas.", secs: 6.0);
-            }
-            else
-            {
-                _notice($"Llegaste a {v.Name}", detail: ($"{DartString.ToUpperCase(DartString.At(v.KindLabel, 0L))}{DartString.Substring(v.KindLabel, 1L)} " + $"{folk.OfThem}" + $"{((MapPlaces.KindOf(v.Kind) is not null) ? " · quedó en tu mapa (M)" : "")}"), secs: 5.0);
-            }
             return;
         }
     }
@@ -2134,7 +2125,6 @@ public partial class VillageController
             if (live.Fade > 0.5 && dist < 150L && _progress.LegendSeen.Add(live.Legend.Number))
             {
                 _changed();
-                _notice("Algo enorme te observa…", detail: live.Legend.Clue, secs: 6.0);
             }
         }
         foreach (long n in gone)
@@ -2206,11 +2196,6 @@ public partial class VillageController
             {
                 body.Gesture = want.Resting ? BodyGesture.Sit : BodyGesture.Stand;
             }
-        }
-        if (want.Noticed && live.Fade > 0.5 && _progress.LegendSeen.Contains(live.Legend.Number))
-        {
-            // Sin «acércate» (`ui.md` §12): de cerca sale «E» bajo la mira.
-            _notice($"{live.Legend.Species.Name} se alza y te mira", secs: 4.0);
         }
         if (want.LookAtPlayer)
         {

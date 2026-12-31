@@ -24,7 +24,9 @@ public partial class WindWisps
     /// los hilos que tocaba nacer nace (0,06 hasta 2026-12-13: en calma
     /// casi nunca se veía uno; `clima.md` §11.7).
     /// </summary>
-    public const double CalmChance = 0.075;
+    public const double CalmChance = 0.5;
+    /// <summary>Más lejos que esto (u) del viajero, renace junto a él.</summary>
+    public const double Reach = 24.0;
     public readonly long Count;
     public readonly DartRandom _rng;
     public readonly DartList<double> _born = new DartList<double>();
@@ -34,6 +36,7 @@ public partial class WindWisps
     public readonly DartList<bool> _wasLive = new DartList<bool>();
     public readonly DartList<double> _births = new DartList<double>();
     public bool _placed = false;
+    double _last = double.NegativeInfinity;
 
     public WindWisps(long count = 8, long seed = 3)
     {
@@ -77,8 +80,9 @@ public partial class WindWisps
     /// [center] (el viajero), del lado de donde viene el viento.
     ///
     /// [breeze]: la ráfaga que pasa (0..1); null, el reloj de `Breeze`.
+    /// [look]: hacia dónde mira la cámara; tres de cada cuatro pasan por delante.
     /// </summary>
-    public void Update(double time, Vector3 center, Vector3 wind, double? breeze = default)
+    public void Update(double time, Vector3 center, Vector3 wind, double? breeze = default, Vector3 look = null)
     {
         var up = center.Normalized();
         var w = (wind - (up * wind.Dot(up)));
@@ -91,10 +95,14 @@ public partial class WindWisps
         // Nacen sobre todo con la brisa (`Breeze`); en calma, de vez en
         // cuando uno suelto.
         double gust = breeze ?? Breeze.At(time);
+        // Otro mundo, otra hora: con el reloj hacia atrás quedaban esperando
+        // minutos a que llegara el tiempo de antes.
+        if (System.Math.Abs(time - _last) > 5.0) _placed = false;
+        _last = time;
         for (long i = 0; i < Count; i++)
         {
             // Lejos del viajero (se fue volando) también renace.
-            bool far = _origin[i].DistanceTo(center) > 7L;
+            bool far = _origin[i].DistanceTo(center) > Reach;
             if ((!_placed) || far || time >= _next[i])
             {
                 if (gust < CalmBelow && _rng.NextDouble() > CalmChance)
@@ -110,7 +118,16 @@ public partial class WindWisps
                 _born[i] = time + (((!_placed) || far) ? (double)(_rng.NextDouble() * 3L) : (double)(0L));
                 _life[i] = _newLife();
                 _next[i] = _born[i] + _life[i] + ((gust >= CalmBelow) ? 0.2 + _rng.NextDouble() : _rest());
-                _origin[i] = center + (w * ((-2.5) + _rng.NextDouble() * 2.5)) + (side * ((-2.5) + _rng.NextDouble() * 5L)) + (up * (0.1 + _rng.NextDouble() * 0.6));
+                var ahead = look is null ? null : look - (up * look.Dot(up));
+                if (ahead is not null && ahead.Length2 > 1e-4 && _rng.NextDouble() < 0.75)
+                {
+                    // La mitad del camino cae delante de los ojos.
+                    ahead.Normalize();
+                    var mid = center + (ahead * (3.5 + _rng.NextDouble() * 8.0)) + (ahead.Cross(up) * ((_rng.NextDouble() - 0.5) * 9.0));
+                    _origin[i] = mid - (w * 6.0) + (up * (0.4 + _rng.NextDouble() * 1.6));
+                    continue;
+                }
+                _origin[i] = center + (w * ((-11.0) + _rng.NextDouble() * 12.0)) + (side * ((-8.0) + _rng.NextDouble() * 16.0)) + (up * (0.5 + _rng.NextDouble() * 2.0));
             }
         }
         _placed = true;

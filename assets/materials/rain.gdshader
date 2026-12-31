@@ -367,7 +367,7 @@ void Vertex(inout Vtx vx, inout VertexInputs vertex) {
                   0.014 * (0.7 + 0.6 * seed2), snow);
   // Ancho casi fijo en píxeles: de lejos no se vuelve un hilo que
   // parpadea.
-  float width = mix(0.0032, 0.007, snow) * (0.7 + 0.6 * seed) *
+  float width = mix(0.0012, 0.007, snow) * (0.7 + 0.6 * seed) *
                 max(1.0, dist / 1.6);
   p += along * (vertex.color.r - 0.5) * len + across * vertex.color.g * width;
   // Cuántas se ven: la lluvia fina deja ver unas pocas.
@@ -383,7 +383,8 @@ void Vertex(inout Vtx vx, inout VertexInputs vertex) {
       : 0.0;
   vx.rain_alpha = show * fade * open;
   vx.rain_uv = vec2(vertex.color.r, vertex.color.g);
-  vertex.world_position = p;
+  // La que no se ve no se dibuja: sus cuatro puntas van al mismo lugar.
+  vertex.world_position = vx.rain_alpha < 0.004 ? u_center : p;
 }
 
 void vertex() {

@@ -397,7 +397,7 @@ public partial class CageState
         {
             return null;
         }
-        return new CageState(((D.NumOrNull(D.AsMap<object, object>(m)["i"])) is { } t7_ ? D.ToInt(t7_) : default(long?)) ?? 0, Vector3.Create((D.Num(D.AsList<object>(p)[0])), (D.Num(D.AsList<object>(p)[1])), (D.Num(D.AsList<object>(p)[2]))), ((D.NumOrNull(D.AsMap<object, object>(m)["t"])) is { } t8_ ? t8_ : default(double?)) ?? 0.0);
+        return new CageState(D.WholeOrNull(D.AsMap<object, object>(m)["i"]) ?? 0, Vector3.Create((D.Num(D.AsList<object>(p)[0])), (D.Num(D.AsList<object>(p)[1])), (D.Num(D.AsList<object>(p)[2]))), ((D.NumOrNull(D.AsMap<object, object>(m)["t"])) is { } t8_ ? t8_ : default(double?)) ?? 0.0);
     }
 }
 

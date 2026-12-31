@@ -1435,3 +1435,11 @@ de atrás.
 - Pino (§3.11): etapas 2 y 3 hechas. Falta verlo en el juego y medir
   el costo real del LOD1. Después vienen el arbusto (boj y rosetas),
   las rocas y las flores, con el mismo método.
+
+### 3.19 Copas de hojas puntudas (2026-12-30, dueño)
+
+«No me gustan esas hojas.» Cada ramita del roble y los suyos lleva hojas de verdad:
+cuerpo de dos caras con punta y nervio, giradas alrededor de la rama, con aire entre
+ellas. De lejos cada una es **un solo triángulo** puntudo, cinco por ramita, dentro
+del presupuesto de siempre. Los granos de luz a lo lejos se van: el brillo por hoja
+se promedia cuando mide menos de un píxel. Pino, arbustos y rocas no cambian.

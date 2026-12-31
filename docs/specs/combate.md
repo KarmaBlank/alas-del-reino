@@ -3280,3 +3280,7 @@ flecha y lo demás.
   - De dos troncos, pega primero el que encuentra antes.
   - La animación se queda donde tocó.
 
+## Teclas del 2026-12-30
+
+El gancho es la **Q** y la habilidad cargada de la criatura la **Z** (`ui.md` §12.3).
+Donde este spec diga Q para la habilidad, léase Z.

@@ -64,12 +64,12 @@ public partial class ProgressStore
                 {
                     if (D.IsNum(x))
                     {
-                        l1_.Add(D.ToInt(D.Num(x)));
+                        l1_.Add(D.Whole(x));
                     }
                 }
             }) : new DartSet<long>();
         }
-        return new PlanetProgress(feathers: ints(D.AsMap<object, object>(m)["plumas"]), shrines: ints(D.AsMap<object, object>(m)["santuarios"]), bonus: ((D.NumOrNull(D.AsMap<object, object>(m)["premio"])) is { } t2_ ? D.ToInt(t2_) : default(long?)) ?? 0);
+        return new PlanetProgress(feathers: ints(D.AsMap<object, object>(m)["plumas"]), shrines: ints(D.AsMap<object, object>(m)["santuarios"]), bonus: D.WholeOrNull(D.AsMap<object, object>(m)["premio"]) ?? 0);
     }
 
     public void Save(long seed, PlanetProgress p)

@@ -46,7 +46,7 @@ public static partial class MountControls
             }
             if (charged is not null)
             {
-                l1_.Add((Key: "Q", Label: charged, Ready: D.Clamp((double)charge, 0.0, 1.0)));
+                l1_.Add((Key: "Z", Label: charged, Ready: D.Clamp((double)charge, 0.0, 1.0)));
             }
             l1_.Add((Key: "Ctrl", Label: "Esquiva", Ready: 1.0));
         });

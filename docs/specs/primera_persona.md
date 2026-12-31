@@ -59,7 +59,8 @@ El viajero es diminuto para el mundo (que ya está hecho a su escala de
 
 - **1.ª persona por defecto** al empezar (al reaparecer se respeta lo que
   elegiste a pie). **F3 cambia la vista** (§3.2); la rueda ya no.
-- **Al montar se pasa a 3.ª** con cualquier montura: el ave o una
+- *(Reemplazado el 2026-12-30: montado también se empieza en 1.ª, §3.4.)*
+  **Al montar se pasa a 3.ª** con cualquier montura: el ave o una
   criatura de tierra, agua o anfibia (`criaturas.md` §7.3.3; la
   transición de 0,25 s de siempre). Lo
   que elegiste a pie se guarda: al desmontar vuelves a eso (la vista de
@@ -148,6 +149,21 @@ tercera persona».
   del jugador.
 - Código: `RideCameraMode.canCycle` (el F3 de `WorldGame.cycleView`);
   test en `MountCameraTest.cs`.
+
+### 3.4 Montado, en primera persona (2026-12-30, pedido del dueño)
+
+«Ahora las monturas sean en primera persona, que se pueda cambiar con el F3.»
+
+- Al montar cualquier cosa se empieza en 1.ª. F3 pasa a 3.ª y de vuelta, y se
+  recuerda para la próxima montura (`RideCameraMode`).
+- **Los ojos van 0,2 u más altos** que a pie, como en un caballo: la cabeza de la
+  criatura queda abajo y no tapa el camino.
+- **La mano va quieta**: sigue al ojo y no al lomo; antes temblaba con cada paso
+  (`HandView.Seated`). El brazo nunca se estira más que su largo, tampoco al subir
+  con el gancho (`MostReach`).
+- Lo que se golpea o se pica llega **hasta donde llega la herramienta**: la
+  distancia sale de la mano, no de los pies de la montura (`RockTuning.PickReach`,
+  0,9 u hasta la cara de la piedra). Desde una alta, el suelo queda lejos.
 
 ## 4. Manos a la vista (1.ª persona)
 
@@ -411,3 +427,15 @@ mientras duerme, anotados aquí).
   antebrazo un poco al frente, como quien ofrece algo. No a caballo de
   otra cosa: se quitan montado en el ave, nadando o con otra cosa en la
   mano.
+
+## 13. Comer se ve (2026-12-30, pedido del dueño)
+
+«No sabía que estaba comiendo.» La mano sube a la boca en 0,34 s, tres mordiscos
+(0,42, 0,78 y 1,14 s) y baja; dura 1,6 s. En cada uno la comida se achica, salen
+migas de su color y se oye el mordisco. Se gasta y llena **al tragar**, en el
+último: si cambias de mano antes, no se pierde. Igual en 3.ª persona y para los
+amigos (`EatGesture`).
+
+**Forma de cada plato**: lo asado va en un palo con tres bocados y lo de olla en un
+cuenco, del color del plato (`FoodMesh`). Antes caía en el guijarro de respaldo y
+parecía que comías una piedra.

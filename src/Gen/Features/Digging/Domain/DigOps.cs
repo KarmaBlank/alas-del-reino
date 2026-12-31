@@ -1562,12 +1562,12 @@ public partial class DigOps
             {
                 continue;
             }
-            long m = D.ToInt(D.Num(mat));
+            long m = D.Whole(mat);
             if (m < 0 || m >= DigMaterial.Values.Length)
             {
                 continue;
             }
-            var op = FromCell(D.ToInt(D.Num(key)), DigMaterial.Values[m], radius, baseAt: baseAt);
+            var op = FromCell(D.Whole(key), DigMaterial.Values[m], radius, baseAt: baseAt);
             @out.Add(op);
         }
         return @out;

@@ -87,6 +87,8 @@ public partial class BuildingController : ChestHost
     public readonly ValueNotifier<long> Revision = new ValueNotifier<long>(0L);
     /// <summary>Aviso de la tecla E (o del modo construcción) abajo.</summary>
     public readonly ValueNotifier<string> Hint = new ValueNotifier<string>(null);
+    /// <summary>Lo que pide la pieza elegida (`BuildHammer._costText`), o null.</summary>
+    public readonly ValueNotifier<string> Cost = new ValueNotifier<string>(null);
     /// <summary>Panel abierto (cofre, viaje, ave, alforjas).</summary>
     public readonly ValueNotifier<BuildPanel> Panel = new ValueNotifier<BuildPanel>(null);
     /// <summary>0..1: negro del viaje rápido.</summary>
@@ -406,7 +408,7 @@ public partial class BuildingController : ChestHost
                 var v = e.Value;
                 if ((k is not null) && (D.IsNum(v)))
                 {
-                    _stableBase[k.Value] = D.ToInt(D.Num(v));
+                    _stableBase[k.Value] = D.Whole(v);
                 }
             }
         }
@@ -1638,7 +1640,7 @@ public partial class BuildingController : ChestHost
             (DartMap<long, DartMap<string, long>> Chests, DartMap<string, long> Inv)? plan = BuildState.PlanPayment(e.Piece.Def.Cost, Inventory, _state.ChestsOf(e.Piece.Base));
             if (plan is null)
             {
-                Camp.Say("Te faltan materiales para deshacer");
+                Camp.Say($"Para deshacer. {MissingText(e.Piece.Def.Cost, e.Piece.Base)}");
                 return;
             }
             req["inv"] = plan.Value.Inv;
@@ -3350,8 +3352,8 @@ public partial class BuildingController : ChestHost
         {
             return null;
         }
-        long @base = D.ToInt((D.Num(plan["b"])));
-        if (!RaiseWork(D.ToInt((D.Num(plan["i"]))), 0L))
+        long @base = D.Whole(plan["b"]);
+        if (!RaiseWork(D.Whole(plan["i"]), 0L))
         {
             return null;
         }
@@ -3441,7 +3443,7 @@ public partial class BuildingController : ChestHost
     {
         foreach (var c in changes)
         {
-            long? s = ((D.NumOrNull(c["s"])) is { } t151_ ? D.ToInt(t151_) : default(long?));
+            long? s = D.WholeOrNull(c["s"]);
             if ((s is not null) && s.Value <= _state.Seq)
             {
                 continue;
@@ -3457,7 +3459,7 @@ public partial class BuildingController : ChestHost
         if ((D.Eq(c["k"], "cofre")) && (D.Eq(c["j"], _me)))
         {
             var id = ((string)c["o"]) ?? "";
-            long n = ((D.NumOrNull(c["n"])) is { } t152_ ? D.ToInt(t152_) : default(long?)) ?? 0;
+            long n = D.WholeOrNull(c["n"]) ?? 0;
             if (n > 0)
             {
                 long left = (_pendingDeposit.Get(id) ?? 0) - n;
@@ -3484,7 +3486,7 @@ public partial class BuildingController : ChestHost
             switch (c["k"])
             {
                 case "fundada":
-                    _activeBase = D.ToInt((D.Num(c["b"])));
+                    _activeBase = D.Whole(c["b"]);
                     // La del lomo la anuncia el titán (`colosales.md` §11.2).
                     if (c["lomo"] is null)
                     {
@@ -3495,7 +3497,7 @@ public partial class BuildingController : ChestHost
                     break;
             }
         }
-        if ((D.Eq(c["k"], "borrada")) && (_activeBase == ((D.NumOrNull(c["b"])) is { } t153_ ? D.ToInt(t153_) : default(long?))))
+        if ((D.Eq(c["k"], "borrada")) && (_activeBase == D.WholeOrNull(c["b"])))
         {
             _activeBase = null;
             if (((bool)(object)Active.Value))

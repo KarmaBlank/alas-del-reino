@@ -32,13 +32,13 @@ public static partial class MountCameraTestLib
     {
         Comprobar.Group("1.ª o 3.ª persona al montar (RideCameraMode)", () =>
         {
-            Comprobar.Test("al montar pasa a 3.ª y al bajar vuelve a lo de a pie", () =>
+            Comprobar.Test("al montar sigue en 1.ª (§3.4)", () =>
             {
                 var m = new RideCameraMode();
                 bool fp = true;
                 // a pie, en 1.ª (por defecto)
                 fp = m.Update(riding: true, firstPerson: fp) ?? fp;
-                Comprobar.Expect(fp, Comprobar.IsFalse);
+                Comprobar.Expect(fp, Comprobar.IsTrue);
                 // Montado, cuadros sin cambios: no toca nada.
                 Comprobar.Expect(m.Update(riding: true, firstPerson: fp), Comprobar.IsNull);
                 fp = m.Update(riding: false, firstPerson: fp) ?? fp;
@@ -49,12 +49,14 @@ public static partial class MountCameraTestLib
                 var m = new RideCameraMode();
                 Comprobar.Expect(m.CanCycle, Comprobar.IsFalse);
                 bool fp = m.Update(riding: true, firstPerson: true) ?? true;
-                Comprobar.Expect(fp, Comprobar.IsFalse);
                 Comprobar.Expect(m.CanCycle, Comprobar.IsTrue);
+                fp = false; // F3
                 // Montado en 3.ª (o de frente): al bajar, 1.ª igual.
                 fp = m.Update(riding: false, firstPerson: fp) ?? fp;
                 Comprobar.Expect(fp, Comprobar.IsTrue);
                 Comprobar.Expect(m.CanCycle, Comprobar.IsFalse);
+                // Y la próxima vez se monta como lo dejó F3.
+                Comprobar.Expect(m.Update(riding: true, firstPerson: true), Comprobar.IsFalse);
             });
             Comprobar.Test("montado, F3 puede entrar a 1.ª y eso se respeta", () =>
             {

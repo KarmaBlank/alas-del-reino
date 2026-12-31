@@ -36,7 +36,7 @@ public partial class ColossusSteer
 
     public static ColossusSteer FromJson(DartMap<string, object> j, double halfWidth)
     {
-        return new ColossusSteer(halfWidth: halfWidth, nextCheck: ((D.NumOrNull(j["mira"])) is { } t1_ ? t1_ : default(double?)) ?? 0.0, detours: ((D.NumOrNull(j["desvios"])) is { } t2_ ? D.ToInt(t2_) : default(long?)) ?? 0);
+        return new ColossusSteer(halfWidth: halfWidth, nextCheck: ((D.NumOrNull(j["mira"])) is { } t1_ ? t1_ : default(double?)) ?? 0.0, detours: D.WholeOrNull(j["desvios"]) ?? 0);
     }
 
     public DartMap<string, object> ToJson()

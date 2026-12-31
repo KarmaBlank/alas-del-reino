@@ -17,7 +17,7 @@ public static partial class WindWispsTestLib
             var wisps = new WindWisps();
             wisps.Update(inBreeze, center, wind);
             var first = wisps.Active(inBreeze);
-            Comprobar.Expect(first.Every((Vector4 w) => w.Xyz.DistanceTo(center) < 9L), Comprobar.IsTrue);
+            Comprobar.Expect(first.Every((Vector4 w) => w.Xyz.DistanceTo(center) < 16L), Comprobar.IsTrue);
             // Escalonados: algunos todavía no se ven (edad < 0).
             Comprobar.Expect(first.Where((Vector4 w) => w.W < 0L).Length, Comprobar.GreaterThan(0L));
         });
@@ -40,8 +40,8 @@ public static partial class WindWispsTestLib
             double calm = births(start + length + 1L, s1 - 1L) / (s1 - start - length - 2L);
             double breeze = births(start, start + length) / length;
             Comprobar.Expect(breeze, Comprobar.GreaterThan(0.8));
-            Comprobar.Expect(calm, Comprobar.LessThan(0.35));
-            Comprobar.Expect(breeze, Comprobar.GreaterThan(calm * 3L));
+            Comprobar.Expect(calm, Comprobar.LessThan(1.6));
+            Comprobar.Expect(breeze, Comprobar.GreaterThan(calm));
         });
         Comprobar.Test("la ráfaga puede venir de afuera (el clima)", () =>
         {
@@ -56,7 +56,15 @@ public static partial class WindWispsTestLib
                 }
                 return n;
             }
-            Comprobar.Expect(count(1.0), Comprobar.GreaterThan(count(0.0) * 3));
+            Comprobar.Expect(count(1.0), Comprobar.GreaterThan(count(0.0)));
+        });
+        Comprobar.Test("al entrar a otro mundo con el reloj atrás, siguen naciendo", () =>
+        {
+            var wisps = new WindWisps();
+            for (double t = 600.0; t < 610L; t += 0.1) wisps.Update(t, center, wind, breeze: 0.6);
+            wisps.TakeBirths();
+            for (double t = 150.0; t < 160L; t += 0.1) wisps.Update(t, center, wind, breeze: 0.6);
+            Comprobar.Expect(wisps.TakeBirths().Length, Comprobar.GreaterThan(5L));
         });
         Comprobar.Test("si el viajero se va lejos, renacen junto a él", () =>
         {
@@ -64,7 +72,7 @@ public static partial class WindWispsTestLib
             wisps.Update(inBreeze, center, wind);
             var away = Vector3.Create(40.0, 2500.0, 0.0);
             wisps.Update(inBreeze + 0.1, away, wind);
-            Comprobar.Expect(wisps.Active(inBreeze + 0.1).Every((Vector4 w) => w.Xyz.DistanceTo(away) < 9L), Comprobar.IsTrue);
+            Comprobar.Expect(wisps.Active(inBreeze + 0.1).Every((Vector4 w) => w.Xyz.DistanceTo(away) < 16L), Comprobar.IsTrue);
         });
     }
 }

@@ -387,7 +387,7 @@ public partial class WorldChanges : NodeStateView
     /// </summary>
     public DartMap<string, long> Apply(DartMap<string, object> c, string me = null)
     {
-        long? s = ((D.NumOrNull(c["s"])) is { } t7_ ? D.ToInt(t7_) : default(long?));
+        long? s = D.WholeOrNull(c["s"]);
         if (s is not null)
         {
             Seq = System.Math.Max(Seq, s.Value);
@@ -401,7 +401,7 @@ public partial class WorldChanges : NodeStateView
             }
             foreach (var e in D.AsMap<object, object>(items).Entries)
             {
-                long n = D.ToInt((D.Num(e.Value)));
+                long n = D.Whole(e.Value);
                 gained[(string)e.Key] = (gained.Get((string)e.Key) ?? 0) + n;
             }
         }
@@ -807,7 +807,7 @@ public static partial class WorldChangesLib
     // ── Ayudas de JSON ───────────────────────────────────────────────────
     public static long _int(object v)
     {
-        return ((D.NumOrNull(v)) is { } t36_ ? D.ToInt(t36_) : default(long?)) ?? 0;
+        return D.WholeOrNull(v) ?? 0;
     }
 
     public static double _d(object v)

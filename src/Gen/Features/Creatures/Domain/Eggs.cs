@@ -20,7 +20,7 @@ public partial class CreatureEgg
 
     public static CreatureEgg FromJson(DartMap<string, object> j)
     {
-        return new CreatureEgg(D.ToInt((D.Num(j["n"]))), D.ToInt((D.Num(j["s"]))));
+        return new CreatureEgg(D.Whole(j["n"]), D.Whole(j["s"]));
     }
 
     public SpeciesDef Def
@@ -300,7 +300,7 @@ public partial class EggState
     public static EggState FromJson(DartMap<string, object> j)
     {
         var s = new EggState();
-        s.Cycle = ((D.NumOrNull(j["ciclo"])) is { } t10_ ? D.ToInt(t10_) : default(long?)) ?? (-1);
+        s.Cycle = D.WholeOrNull(j["ciclo"]) ?? (-1);
         DartMap<string, object> m(object o)
         {
             return (D.AsMap<object, object>(o)).Cast<string, object>();
@@ -315,7 +315,7 @@ public partial class EggState
         }
         foreach (var t in ((D.AsList<object>(j["tomados"])) ?? new DartList<object>()))
         {
-            s.Taken.Add(D.ToInt((D.Num(t))));
+            s.Taken.Add(D.Whole(t));
         }
         return s;
     }

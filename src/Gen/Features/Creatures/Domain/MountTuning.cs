@@ -176,7 +176,7 @@ public static partial class MountTuning
     /// <summary>Vuela con jinete (`criaturas.md` §20.3): despega desde el suelo.</summary>
     public static bool Flies(SpeciesDef s)
     {
-        return (s.Mount == MountKind.Land) && (s.AirStyle == AirStyle.Fly);
+        return s.FliesMounted;
     }
 
     /// <summary>
@@ -189,6 +189,15 @@ public static partial class MountTuning
     }
 
     /// <summary>
+    /// Alas chicas, membrana o vela (`criaturas.md` §20.11): vuela sin otra
+    /// limitante, pero sube más despacio, gira más abierto y se cansa antes.
+    /// </summary>
+    public static bool WeakFlyer(SpeciesDef s) => Flies(s) && (s.AirStyle != AirStyle.Fly);
+
+    /// <summary>Lo que gasta de más el impulso en el aire.</summary>
+    public static double AirCost(SpeciesDef s) => WeakFlyer(s) ? 1.5 : 1.0;
+
+    /// <summary>
     /// Lo que pueden sus alas montada (null: no vuela), §20.3: aletea
     /// cuanto quiera, sin techo ([flyCeiling]).
     /// </summary>
@@ -199,7 +208,7 @@ public static partial class MountTuning
             return null;
         }
         bool heavy = HeavyFlyer(g);
-        return new FlightAbilities(level: 5L, flapCharges: 99L, ceiling: FlyCeiling ?? DartDouble.Infinity, glideSink: heavy ? 0.5 : 0.4, flapLift: heavy ? 2.6 : 3.0, airRecharge: 99.0, canBoost: true);
+        return new FlightAbilities(level: 5L, flapCharges: 99L, ceiling: FlyCeiling ?? DartDouble.Infinity, glideSink: heavy ? 0.5 : 0.4, flapLift: (heavy ? 2.6 : 3.0) * (WeakFlyer(g.Species) ? 0.8 : 1.0), airRecharge: 99.0, canBoost: true);
     }
 
     public static double GlideSpeed(CreatureGenome g)
@@ -234,7 +243,8 @@ public static partial class MountTuning
                 double top = AirTop * 0.65 * k;
                 bool fly = Flies(g.Species);
                 bool heavy = HeavyFlyer(g);
-                return new FlightTuning(walkSpeed: top * 0.45, runSpeed: top, swimFactor: 0.35, groundTurnRate: 2.2 / D.Clamp((double)g.Size, 0.8, 2.0), groundOffset: seat, bodyRadius: 0.3 * g.Size, jumpLift: JumpLift(g), stepDownToFall: 0.5 * g.Size, faceTurnRate: FaceTurn(g), groundResponse: Response(g), groundBrake: Brake(g), sideGrip: Grip(g), dodgeSideways: true, dodgeDistance: 1.2 * D.Clamp((double)g.Size, 0.8, 2.5), chestReach: ChestReach(g), eyeHeight: 0.125, wadeDepth: WadeDepth(g), swimDepth: SwimDepth(g), glideSink: Glides(g.Species) ? GlideSink : 0.0, glideSpeed: Glides(g.Species) ? GlideSpeed(g) : 0.0, glideDiveSpeed: Glides(g.Species) ? GlideDiveSpeed(g) : 0.0, glideTurnRate: Glides(g.Species) ? 2.4 : 0.0, glideCatch: Glides(g.Species) ? 1.0 + 1.2 * g.Size : 0.0, shoreReach: ChestReach(g), cruiseSpeed: fly ? (heavy ? 5.5 : 6.0) : 4.5, minAirSpeed: fly ? 3.0 : 1.5, maxSpeed: fly ? AirTop * (heavy ? 0.75 : 0.85) * k : 22.0, boostAccel: fly ? 3.0 : 5.0, airTurnRate: fly ? 1.0 / System.Math.Sqrt(D.Clamp((double)g.Size, 0.8, 2.5)) : 1.4, maxPitch: fly ? 0.5 : 0.6, maxDivePitch: fly ? 0.8 : 1.1, pitchResponse: fly ? 1.8 : 3.0, flapAttack: fly ? 4.0 : 8.0, liftDecay: fly ? 1.0 : 1.5, verticalResponse: fly ? 2.5 : 4.0, bankMax: fly ? 0.5 : 0.6, diveMinSink: fly ? 1e9 : 1.2, takeoffRun: fly ? top * 0.6 : 0.0, stallSpeed: fly ? 4.0 : 0.0, stallSink: fly ? 2.0 : 0.0, flapThrust: fly ? 1.0 : 0.0, flapReady: fly ? 0.35 : 1.0);
+                double nimble = WeakFlyer(g.Species) ? 0.75 : 1.0;
+                return new FlightTuning(walkSpeed: top * 0.45, runSpeed: top, swimFactor: 0.35, groundTurnRate: 2.2 / D.Clamp((double)g.Size, 0.8, 2.0), groundOffset: seat, bodyRadius: 0.3 * g.Size, jumpLift: fly ? System.Math.Max(3.2, JumpLift(g)) : JumpLift(g), stepDownToFall: 0.5 * g.Size, faceTurnRate: FaceTurn(g), groundResponse: Response(g), groundBrake: Brake(g), sideGrip: Grip(g), dodgeSideways: true, dodgeDistance: 1.2 * D.Clamp((double)g.Size, 0.8, 2.5), chestReach: ChestReach(g), eyeHeight: 0.125, wadeDepth: WadeDepth(g), swimDepth: SwimDepth(g), glideSink: Glides(g.Species) ? GlideSink : 0.0, glideSpeed: Glides(g.Species) ? GlideSpeed(g) : 0.0, glideDiveSpeed: Glides(g.Species) ? GlideDiveSpeed(g) : 0.0, glideTurnRate: Glides(g.Species) ? 2.4 : 0.0, glideCatch: Glides(g.Species) ? 1.0 + 1.2 * g.Size : 0.0, shoreReach: ChestReach(g), cruiseSpeed: fly ? (heavy ? 5.5 : 6.0) : 4.5, minAirSpeed: fly ? 3.0 : 1.5, maxSpeed: fly ? AirTop * (heavy ? 0.75 : 0.85) * nimble * k : 22.0, boostAccel: fly ? 3.0 : 5.0, airTurnRate: fly ? nimble / System.Math.Sqrt(D.Clamp((double)g.Size, 0.8, 2.5)) : 1.4, maxPitch: fly ? 0.5 * nimble : 0.6, maxDivePitch: fly ? 0.8 : 1.1, pitchResponse: fly ? 1.8 : 3.0, flapAttack: fly ? 4.0 : 8.0, liftDecay: fly ? 1.0 : 1.5, verticalResponse: fly ? 2.5 : 4.0, bankMax: fly ? 0.5 : 0.6, diveMinSink: fly ? 1e9 : 1.2, takeoffRun: fly ? top * 0.6 : 0.0, stallSpeed: fly ? 4.0 : 0.0, stallSink: fly ? 2.0 : 0.0, flapThrust: fly ? 1.0 : 0.0, flapReady: fly ? 0.35 : 1.0);
             case var c5_ when c5_ == MountKind.Water:
                 // Sin patas: solo agua (§7.3.6). Rapidez de crucero manejable y
                 // un tope que no marea; arranca, frena y gira con su peso.

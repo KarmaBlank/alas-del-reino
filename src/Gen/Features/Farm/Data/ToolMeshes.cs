@@ -18,13 +18,15 @@ public static partial class FarmToolMeshes
     public static readonly Vector3 _tinDark = Vector3.Create(0.34, 0.44, 0.48);
 
     /// <summary>Azada: mango largo y una hoja ancha y fina en ángulo recto hacia +Z.</summary>
-    public static MeshArrays Hoe()
+    public static MeshArrays Hoe(string id = null)
     {
         var m = new MeshArrays();
+        var metal = global::Worldloom.Features.Stations.Domain.ToolTiers.MetalOf(id);
+        Vector3 blade = metal?.Face ?? _blade, bladeDark = metal?.Dark ?? _bladeDark;
         _box(m, Vector3.Create(-0.004, -0.1, -0.004), Vector3.Create(0.004, 0.012, 0.004), _wood, _woodDark);
         // Cuello y hoja (ancha en x, fina en y).
-        _box(m, Vector3.Create(-0.005, -0.104, -0.004), Vector3.Create(0.005, -0.096, 0.012), _bladeDark, _bladeDark);
-        _box(m, Vector3.Create(-0.02, -0.108, 0.012), Vector3.Create(0.02, -0.103, 0.04), _blade, _bladeDark);
+        _box(m, Vector3.Create(-0.005, -0.104, -0.004), Vector3.Create(0.005, -0.096, 0.012), bladeDark, bladeDark);
+        _box(m, Vector3.Create(-0.02, -0.108, 0.012), Vector3.Create(0.02, -0.103, 0.04), blade, bladeDark);
         return m;
     }
 
@@ -32,9 +34,11 @@ public static partial class FarmToolMeshes
     /// Regadera: un tarro (prisma de 8 caras) con el asa arriba (por donde
     /// se toma) y el pico largo hacia +Z.
     /// </summary>
-    public static MeshArrays WateringCan()
+    public static MeshArrays WateringCan(string id = null)
     {
         var m = new MeshArrays();
+        var metal = global::Worldloom.Features.Stations.Domain.ToolTiers.MetalOf(id);
+        Vector3 tin = metal?.Face ?? _tin, tinDark = metal?.Dark ?? _tinDark;
         const double r = 0.022;
         const double y0 = -0.07;
         const double y1 = -0.03;
@@ -49,14 +53,14 @@ public static partial class FarmToolMeshes
             var b1 = p1 + Vector3.Create(0.0, y0, 0.0);
             var t0 = p0 + Vector3.Create(0.0, y1, 0.0);
             var t1 = p1 + Vector3.Create(0.0, y1, 0.0);
-            m.Tri2(b0, t1, b1, _tin, _tin, _tinDark);
-            m.Tri2(b0, t0, t1, _tin, _tin, _tin);
-            m.Tri2(Vector3.Create(0.0, y1, 0.0), t1, t0, _tin, _tin, _tin);
+            m.Tri2(b0, t1, b1, tin, tin, tinDark);
+            m.Tri2(b0, t0, t1, tin, tin, tin);
+            m.Tri2(Vector3.Create(0.0, y1, 0.0), t1, t0, tin, tin, tin);
             // tapa
-            m.Tri2(Vector3.Create(0.0, y0, 0.0), b0, b1, _tinDark, _tinDark, _tinDark);
+            m.Tri2(Vector3.Create(0.0, y0, 0.0), b0, b1, tinDark, tinDark, tinDark);
         }
         // Asa: de la tapa al puño.
-        _box(m, Vector3.Create(-0.003, y1, -0.003), Vector3.Create(0.003, 0.004, 0.003), _tinDark, _tinDark);
+        _box(m, Vector3.Create(-0.003, y1, -0.003), Vector3.Create(0.003, 0.004, 0.003), tinDark, tinDark);
         // Pico: un listón que sale de abajo hacia adelante y arriba.
         var a = Vector3.Create(0.0, y0 + 0.01, r * 0.8);
         var b = Vector3.Create(0.0, y1 + 0.006, 0.062);
@@ -67,8 +71,8 @@ public static partial class FarmToolMeshes
         {
             var p = it1_.Item1;
             var q = it1_.Item2;
-            m.Tri2(a + p, b + p, b + q, _tin, _tin, _tinDark);
-            m.Tri2(a + p, b + q, a + q, _tin, _tinDark, _tinDark);
+            m.Tri2(a + p, b + p, b + q, tin, tin, tinDark);
+            m.Tri2(a + p, b + q, a + q, tin, tinDark, tinDark);
         }
         return m;
     }

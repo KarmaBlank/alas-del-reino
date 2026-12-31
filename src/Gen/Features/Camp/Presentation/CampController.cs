@@ -411,6 +411,8 @@ public partial class CampController : InventoryUiModel
     public readonly DartList<(string, double)> _toastList = new DartList<(string, double)>();
     // ── Cuadro a cuadro ────────────────────────────────────────────────
     public readonly Vector3 _pos = new Vector3(default(Vector3.CtorZero));
+    /// <summary>El cuerpo desde donde llegan las manos: montado, la silla (`recursos.md` §5.21).</summary>
+    readonly Vector3 _hands0 = new Vector3(default(Vector3.CtorZero));
     public Vector3 _up = Vector3.Create(0.0, 1.0, 0.0);
     public readonly Vector3 _fwd = Vector3.Create(1.0, 0.0, 0.0);
     /// <summary>Apuntar se recalcula a 20 Hz (presupuesto de lógica, §11).</summary>
@@ -505,6 +507,57 @@ public partial class CampController : InventoryUiModel
     public Target _swingTarget;
     // Agacharse a recoger.
     public double _crouchT = -1.0;
+    double _eatT = -1.0;
+    int _eatBites;
+    string _eatId;
+    System.Action _eatDone;
+
+    /// <summary>
+    /// Come lo de la mano (`primera_persona.md` §13): [done] gasta y llena al
+    /// tragar. Si cambia de objeto antes, no pasó nada.
+    /// </summary>
+    public void StartEating(string id, System.Action done)
+    {
+        if (_eatT >= 0) return;
+        (_eatT, _eatBites, _eatId, _eatDone) = (0.0, 0, id, done);
+    }
+
+    public bool Eating => _eatT >= 0;
+
+    void _stepEating(double dt)
+    {
+        if (_eatT < 0) return;
+        _eatT += dt;
+        // Al tragar el último ya no queda nada en la mano: eso no es cambiar.
+        if (_eatT >= EatGesture.Duration || _sleepT >= 0 || (_eatDone is not null && _inHand?.Id != _eatId))
+        {
+            (_eatT, _eatDone) = (-1.0, null);
+            return;
+        }
+        for (; _eatBites < EatGesture.Taken(_eatT); _eatBites++)
+        {
+            var pitch = 0.92 + 0.08 * _eatBites;
+            MusicController.PlaySfx(new SfxEvent(SfxKind.Bite, gain: 0.9, pitch: pitch, bright: 1));
+            foreach (var chew in new[] { 0.15, 0.27 }) MusicController.PlaySfx(new SfxEvent(SfxKind.Bite, gain: 0.4, pitch: pitch * 0.7, bright: 0.2, delay: chew));
+            // Migas del color de lo que come, desde la boca.
+            var first = Game.FirstPersonAmount > 0.5;
+            var mouth = first ? Game.CameraPosition + Game.CameraLook * 0.2 - _up * 0.07 : _pos + _up * (TravelerBody.ChestAboveCenter + 0.09) + _fwd * 0.07;
+            _view.Particles.Chips(mouth, _fwd, _up, color: _crumbs(_eatId), count: 5L, speed: 0.22, size: 0.45);
+            if (_eatBites + 1 == EatGesture.Bites && _eatDone is { } done)
+            {
+                _eatDone = null;
+                done();
+            }
+        }
+    }
+
+    readonly System.Collections.Generic.Dictionary<string, Vector3> _crumbColors = [];
+    /// <summary>El color medio de la malla del objeto.</summary>
+    Vector3 _crumbs(string id)
+    {
+        if (!_crumbColors.TryGetValue(id, out var c)) _crumbColors[id] = c = (ResourceMeshes.Held(id) ?? ResourceMeshes.Item(id)).MeanColor();
+        return c;
+    }
     // Mantener E.
     public Target _holdTarget;
     public double _holdT = -1.0;
@@ -737,7 +790,6 @@ public partial class CampController : InventoryUiModel
             {
                 _torchTipShown = true;
                 _playerDirty = true;
-                _toast("Antorcha: T la prende; alumbra de noche");
             }
         };
         D.Unawaited(IconAtlas.Load());
@@ -862,8 +914,56 @@ public partial class CampController : InventoryUiModel
         return (Game.FirstPersonAmount > 0.5) ? (_hands is { } t27_ ? t27_.HangMouthWorld() : default((Vector3 At, double R)?)) : _bucket.MouthWorld();
     }
 
+    /// <summary>El arbusto que se mece por un golpe o por sacudirlo (`recursos.md` §5.7.2).</summary>
+    public (Vector3 Base, Vector3 Dir, double At, double R)? _bushJolt;
+
+    void _swayBush()
+    {
+        if (_bushJolt is not { } b)
+        {
+            return;
+        }
+        double t = _age - b.At, k = ChopTuning.BushSway(t);
+        bool done = t >= ChopTuning.BushTime;
+        SceneryRenderer.JoltAt = Vector4.Create(b.Base.X, b.Base.Y, b.Base.Z, done ? 0.0 : b.R);
+        SceneryRenderer.JoltDir = Vector4.Create(b.Dir.X * k, b.Dir.Y * k, b.Dir.Z * k, 0.0);
+        if (done)
+        {
+            _bushJolt = null;
+        }
+    }
+
+    /// <summary>
+    /// El arbusto acusa el golpe (`recursos.md` §5.7.2): se mece hacia
+    /// [dir], suelta hojas y suena a ramas. Al cortarlo ([cut]) se deshace.
+    /// </summary>
+    public void _bushFx(ResourceNode n, Vector3 dir, bool hard, bool cut)
+    {
+        _bushJolt = (n.Base.Clone(), dir.Clone(), _age, System.Math.Max(0.12, n.PickRadius * 0.5));
+        var color = n.IsDryBush ? Vector3.Create(0.45, 0.33, 0.2) : Vector3.Create(0.6, 0.95, 0.3);
+        var mid = n.Base + (n.Up * (n.Height * 0.55));
+        if (_view is { } v)
+        {
+            v.Particles.Leaves(mid, n.PickRadius * (cut ? 1.5 : 1.3), n.Up, cut ? 34L : hard ? 14L : 9L, color: color, size: 3.0);
+            if (cut)
+            {
+                v.Particles.Chips(mid, dir, n.Up, count: 10L, size: 2.0);
+            }
+        }
+        GameSounds.Combat(SfxKind.Brush, gain: cut ? 2.4 : 1.8, pitch: cut ? 0.6 : 0.8);
+        if (hard)
+        {
+            GameSounds.Combat(SfxKind.HitHard, gain: cut ? 0.55 : 0.35, pitch: cut ? 1.3 : 1.7);
+        }
+        if (cut)
+        {
+            GameSounds.Combat(SfxKind.Thump, gain: 0.45);
+        }
+    }
+
     public void _shiverTrees()
     {
+        _swayBush();
         if (_treeJolt.IsEmpty)
         {
             return;
@@ -1041,7 +1141,7 @@ public partial class CampController : InventoryUiModel
         }
         _torchTipShown = D.Eq(d["avisoAntorcha"], true);
         Game.Hunger.Load(d["saciedad"]);
-        Selected.Value = D.Clamp((((D.NumOrNull(d["barra"])) is { } t31_ ? D.ToInt(t31_) : default(long?)) ?? 0), 0L, global::Worldloom.Features.Inventory.Domain.Inventory.HotbarSize - 1);
+        Selected.Value = D.Clamp((D.WholeOrNull(d["barra"]) ?? 0), 0L, global::Worldloom.Features.Inventory.Domain.Inventory.HotbarSize - 1);
         Revision.Value++;
     }
 
@@ -1361,6 +1461,7 @@ public partial class CampController : InventoryUiModel
         var ride = Game.LocalState;
         var rider = ride.Rider;
         _pos.SetFrom(rider.Position);
+        _hands0.SetFrom(Game.HandsFrom);
         _up = rider.Up;
         _fwd.SetFrom(rider.Forward);
         _onFoot = (!ride.Mounted) && (!ride.Mounting);
@@ -1955,13 +2056,18 @@ public partial class CampController : InventoryUiModel
         // alcance se mide desde su cara, no desde su eje.
         if ((t.Kind == TargetKind.Node) && ((n is { } t64_ ? t64_.Kind : default(NodeKind)) == NodeKind.Rock))
         {
+            // Con el pico, solo si la punta llega a la piedra de verdad (§5.21).
+            if (_pickInHand && Game.FlightWorld.Obstacles.Touching(_hands0, RockTuning.PickReach, rock: true) is null)
+            {
+                return -9.0;
+            }
             return TravelerBody.Reach + RockTuning.ReachExtra * n.Scale;
         }
         if ((t.Kind != TargetKind.Node) || (n is null) || (n.Kind != NodeKind.Tree))
         {
             return TravelerBody.Reach;
         }
-        var me = _pos + (_up * TravelerBody.ChestAboveCenter);
+        var me = _hands0 + (_up * TravelerBody.ChestAboveCenter);
         var rel = me - n.Base;
         double side = (rel - (n.Up * rel.Dot(n.Up))).Length;
         double trunk = n.TrunkRadius * n.Scale;
@@ -2127,6 +2233,7 @@ public partial class CampController : InventoryUiModel
             return;
         }
         _standUp();
+        if (Eating) return;
         var hand = _inHand;
         if ((OnUse is { } t84_ ? t84_(hand) : default(bool?)) ?? false)
         {
@@ -2146,12 +2253,13 @@ public partial class CampController : InventoryUiModel
         }
         if ((hand is not null) && (hand.Def.Kind == ItemKind.Food))
         {
-            if (Inventory.Remove(hand.Id, 1L))
+            StartEating(hand.Id, () =>
             {
+                if (!Inventory.Remove(hand.Id, 1L)) return;
                 // Lo crudo llena poco (`progresion_y_automatizacion.md` §3.1).
                 Game.Hunger.EatRaw();
                 _invChanged();
-            }
+            });
             return;
         }
         if ((!_onFoot) || (!_grounded))
@@ -2530,7 +2638,7 @@ public partial class CampController : InventoryUiModel
         {
             look.Normalize();
         }
-        return new ToolSweep(center: _pos, up: _up, forward: facing ? _fwd : look, eye: facing ? (Vector3)(null) : (Vector3)(_pos + (_up * TravelerBody.EyeAboveCenter())), look: facing ? (Vector3)(null) : (Vector3)(look));
+        return new ToolSweep(center: _hands0, up: _up, forward: facing ? _fwd : look, eye: facing ? (Vector3)(null) : (Vector3)(_bodyEye), look: facing ? (Vector3)(null) : (Vector3)(look));
     }
 
     /// <summary>
@@ -2621,7 +2729,7 @@ public partial class CampController : InventoryUiModel
 
     public Vector3 _bodyEye
     {
-        get => _pos + (_up * TravelerBody.EyeAboveCenter());
+        get => _hands0 + (_up * TravelerBody.EyeAboveCenter());
     }
 
     /// <summary>El punto de la corteza de [t] al que va el filo (§5.18).</summary>
@@ -2791,7 +2899,7 @@ public partial class CampController : InventoryUiModel
         // ojos del viajero, no desde la cámara: en 3.ª persona la cámara va
         // atrás y arriba, y su rayo caía al pie del tronco. Mirar arriba pega
         // alto; mirar abajo, al pie.
-        var sweep = new ToolSweep(center: _pos, up: _up, forward: facing ? _fwd : look, eye: facing ? (Vector3)(null) : (Vector3)(_pos + (_up * TravelerBody.EyeAboveCenter())), look: facing ? (Vector3)(null) : (Vector3)(look));
+        var sweep = new ToolSweep(center: _hands0, up: _up, forward: facing ? _fwd : look, eye: facing ? (Vector3)(null) : (Vector3)(_bodyEye), look: facing ? (Vector3)(null) : (Vector3)(look));
         Target best = default;
         double bestOff = DartDouble.Infinity;
         double bestDist = DartDouble.Infinity;
@@ -2970,6 +3078,14 @@ public partial class CampController : InventoryUiModel
                     double depth = (_world.Hits[n.Id] is { } t126_ ? t126_.Depth(ChoppingLib.HitsFor(n)) : default(double?)) ?? 0.0;
                     double h = n.Height;
                     view.Particles.Leaves(n.Base + (n.Up * (h * 0.7)), h * 0.25, n.Up, (4 + (D.Mod((n.Id + D.Round((depth * 97L))), 5))) * ((depth > 0.66) ? 2L : 1L), color: n.IsPine ? (Vector3)(Vector3.Create(0.2, 0.38, 0.2)) : (Vector3)(null));
+                }
+                else if (n.Kind == NodeKind.Bush)
+                {
+                    var had = _world.Hits[n.Id];
+                    bool cut = (((had is null) || had.Healed(_age)) ? 0.0 : had.Damage) + _power >= ChopTuning.BushHits;
+                    _bushFx(n, -@out, hard: true, cut: cut);
+                    // Lo que suelta vuela a la mano, como al recoger (§5.9).
+                    _pickFrom[$"n{n.Id}"] = t.Point.Clone();
                 }
                 _request(D.Build(new DartMap<string, object>(), l127_ =>
                 {
@@ -3212,6 +3328,9 @@ public partial class CampController : InventoryUiModel
                     {
                         return;
                     }
+                    var toward = n.Base - _pos;
+                    toward.Sub(_up * toward.Dot(_up));
+                    _bushFx(n, toward.Length2 > 1e-8 ? toward.Normalized() : _fwd, hard: false, cut: false);
                 }
                 else if (n.Kind == NodeKind.Tree)
                 {
@@ -4165,6 +4284,7 @@ public partial class CampController : InventoryUiModel
     public void _updateTools(double dt)
     {
         var view = _view;
+        _stepEating(dt);
         var t = Game.Traveler;
         bool first = Game.FirstPersonAmount > 0.5;
         if (PhotoTorch is var s177_ && s177_ is { } t178_ && t178_ is var want)
@@ -4193,6 +4313,7 @@ public partial class CampController : InventoryUiModel
             view.Particles.Steam(_pos + (_up * 0.15), _up);
         }
         bool axe = _axeInHand && _onFoot && (!swim);
+        if (axe) view.ShowAxe(_inHand?.Id);
         view.AxeInHand.Visible = axe && (!first);
         SwingTool tool = (_onFoot && (!swim)) ? (SwingTool)(_swingTool) : (SwingTool)(null);
         foreach (var s in SwingTools.Values)
@@ -4262,7 +4383,8 @@ public partial class CampController : InventoryUiModel
         o183_.Step(dt);
         o183_.Body(t, held, tilt: BowPhoto.PourTilt, show: _onFoot && (!swim) && (!first) && _swingT < 0L && (tool is null) && (_sittingAt is null) && (_lyingOn is null), up: _up, fwd: _fwd);
         // Bayas o pez en la mano, para dárselos a una criatura (§12.2).
-        _food.Body(t, held, show: _onFoot && (!swim) && (!first) && _swingT < 0L && (tool is null) && (_sittingAt is null) && (_lyingOn is null));
+        (_food.Lift, _food.Left) = Eating ? (EatGesture.Lift(_eatT) * (1 + 0.06 * EatGesture.Bite(_eatT)), EatGesture.Left(_eatT)) : (0, 1);
+        _food.Body(t, Eating ? _eatId : held, show: _onFoot && (!swim) && (!first) && _swingT < 0L && (tool is null) && (_sittingAt is null) && (_lyingOn is null));
         // La antorcha siempre derecha, con la llama arriba (§7.3): se ubica en
         // el mundo y se pasa al espacio del codo, sea cual sea la pose.
         if (view.TorchInHand.Visible)
@@ -4276,7 +4398,9 @@ public partial class CampController : InventoryUiModel
         if (hands is not null)
         {
             double speed = System.Math.Abs(rider.Speed);
-            if (_onFoot)
+            // Sobre una criatura camina ella, no tú: la mano va quieta (§3.4).
+            bool walks = _onFoot && (!Game.OnCreature);
+            if (walks)
             {
                 _handGait += dt * 2L * System.Math.PI * (0.6 + 0.5 * speed);
             }
@@ -4290,7 +4414,10 @@ public partial class CampController : InventoryUiModel
             hands.GripAt = _onFoot ? (Vector3)((HandGrip is { } t184_ ? t184_() : default(Vector3))) : (Vector3)(null);
             hands.BodyFwd.SetFrom(rider.Forward);
             hands.RightItem = (swim || cloth) ? (Node)(null) : (Node)(axe ? view.HandAxe : (tool is { } t185_ ? t185_.FirstPerson : default(Node)) ?? (((_onFoot || riderRanged) && (_inHand is not null) && (kind != WeaponKind.Bow)) ? (Node)(view.HeldView(_inHand.Id)) : (Node)(null)));
+            // Tragó el último: la mano baja vacía, sin el cambio de objeto de golpe.
+            if (Eating && _onFoot && (!swim) && (!cloth)) hands.RightItem = view.HeldView(_eatId);
             hands.Overhead = (tool is { } t186_ ? ((bool?)t186_.Overhead) : default(bool?)) ?? (axe && _swingT >= 0L && _chopDown);
+            (hands.EatLift, hands.EatBite, hands.EatLeft) = Eating ? (EatGesture.Lift(_eatT), EatGesture.Bite(_eatT), EatGesture.Left(_eatT)) : (0, 0, 1);
             hands.HangTilt = BowPhoto.PourTilt ?? _bucket.Tilt;
             // La luz del mundo: de noche los brazos se oscurecen con él (§4).
             hands.Light = 0.92 - (_torchOn ? 0.3 : 0.55) * _night;
@@ -4312,7 +4439,8 @@ public partial class CampController : InventoryUiModel
             hands.Barrier = (kind == WeaponKind.Caster) && SpellBarrier;
             hands.BowLoaded = Inventory.Count(CombatItems.Flecha) > 0;
             hands.Weapon = (_swingT >= 0L || (tool is not null) || axe) ? global::Worldloom.Features.Combat.Domain.WeaponPose.Rest : WeaponPose;
-            hands.Update(dt, cam, HideHands() ? 0.0 : Game.FirstPersonAmount, gait: _handGait, walk: _onFoot ? D.Clamp((double)(speed / 2.2), 0.0, 1.0) : 0.0, run: _onFoot ? D.Clamp((double)((speed - 2.2) / 2L), 0.0, 1.0) : 0.0, grounded: rider.IsGrounded, sliding: _onFoot && rider.Sliding, swingT: BowPhoto.SwingT ?? _swingT, swingHit: _swingLanded, swingHitAt: _swingHitAt, chopShift: (axe && _swingT >= 0L) ? (Vector3)(_chopShift(_viewFrame())) : (Vector3)(null), fovY: Game.FovY);
+            hands.Seated = !walks;
+            hands.Update(dt, cam, HideHands() ? 0.0 : Game.FirstPersonAmount, gait: _handGait, walk: walks ? D.Clamp((double)(speed / 2.2), 0.0, 1.0) : 0.0, run: walks ? D.Clamp((double)((speed - 2.2) / 2L), 0.0, 1.0) : 0.0, grounded: rider.IsGrounded || Game.OnCreature, sliding: walks && rider.Sliding, swingT: BowPhoto.SwingT ?? _swingT, swingHit: _swingLanded, swingHitAt: _swingHitAt, chopShift: (axe && _swingT >= 0L) ? (Vector3)(_chopShift(_viewFrame())) : (Vector3)(null), fovY: Game.FovY);
             // En el tajo, el hacha va en su lugar de verdad: encogida hacia los
             // ojos no llegaría a la corteza (§5.18). En pantalla se ve igual.
             Game.HandsTucked = (!(axe && _swingT >= 0L)) && _tuckHands(hands) < 1L;
@@ -4659,7 +4787,7 @@ public partial class CampController : InventoryUiModel
     {
         foreach (var c in changes)
         {
-            long? s = ((D.NumOrNull(c["s"])) is { } t230_ ? D.ToInt(t230_) : default(long?));
+            long? s = D.WholeOrNull(c["s"]);
             if ((s is not null) && s.Value <= _world.Seq)
             {
                 continue;
@@ -4675,7 +4803,7 @@ public partial class CampController : InventoryUiModel
         (Vector3 At, DartList<Vector3> Sides)? rock = default;
         if (D.Eq(c["k"], "roca"))
         {
-            var n = _trees.GetN(((D.NumOrNull(c["n"])) is { } t231_ ? D.ToInt(t231_) : default(long?)));
+            var n = _trees.GetN(D.WholeOrNull(c["n"]));
             if (n is not null)
             {
                 rock = _rockChips(n, _world.Chipped[n.Id]);
@@ -4684,7 +4812,7 @@ public partial class CampController : InventoryUiModel
         var gained = _world.Apply(c, me: _me);
         if (rock is not null)
         {
-            if (_view is { } t232_) t232_.BreakRock(D.ToInt((D.Num(c["n"]))), rock.Value.Sides);
+            if (_view is { } t232_) t232_.BreakRock(D.Whole(c["n"]), rock.Value.Sides);
             _presenceRev++;
         }
         _worldDirty = true;

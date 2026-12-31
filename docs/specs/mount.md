@@ -672,3 +672,14 @@ plumas: nada empujaba al viajero fuera del ave.
 - Test: `pruebas/Features/Mount/BirdKeepOutTest.cs`. Caminando 3 s
   contra el costado y contra la cola, con cuatro aves, el viajero no
   entra en el margen. Sin el arreglo llegaba a 2 mm del eje.
+
+## 23. Picar mirando y monturas en primera persona (2026-12-30, pedido del dueño)
+
+Montado se va en 1.ª persona (`primera_persona.md` §3.4). En el aire, **mirar
+abajo baja la nariz** (`DiveLook`): hasta 0,4 rad bajo el horizonte es mirar el
+paisaje; desde 0,9 la nariz va justo adonde miras, hasta derecho abajo (90°). La
+velocidad sale de la misma física del vuelo: cuanto más empinado, más rápido. En
+3.ª persona se pica con su tecla, como siempre.
+
+Al soltar la cámara volando ya no se va sola hacia arriba: sigue la nariz de la
+montura, no su cola. Aletear tampoco la inclina.

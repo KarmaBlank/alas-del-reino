@@ -25,27 +25,30 @@ public static partial class MusicTestLib
     {
         Comprobar.Group("se compone sola", () =>
         {
-            Comprobar.Test("un pasaje, mucho silencio y otro distinto", () =>
+            Comprobar.Test("pasajes distintos, y entre uno y otro nada o un silencio corto", () =>
             {
                 var m = new Soundscape(5);
                 var changes = new System.Collections.Generic.List<double>();
                 var before = false;
                 var firsts = new System.Collections.Generic.List<string>();
-                var hush = 1.0;
-                Listen(m, 620, (t, l, r) =>
+                double hush = 0, longest = 0;
+                Listen(m, 900, (t, l, r) =>
                 {
-                    if (m.Playing != before) { changes.Add(t); before = m.Playing; if (before) hush = 1; }
-                    else if (!m.Playing && changes.Count > 1 && t - changes[^1] > 40) hush = System.Math.Min(hush, Loud(l, r));
+                    if (m.Playing != before) { changes.Add(t); before = m.Playing; }
+                    // Callado de verdad (con los fundidos), nunca 30 s.
+                    hush = Loud(l, r) < 0.002 ? hush + 0.1 : 0;
+                    longest = System.Math.Max(longest, hush);
                     if (m.Playing && t - changes[^1] is > 60 and < 60.1) firsts.Add(string.Join("|", m.Motifs.Select(x => string.Join(",", x))));
                 });
                 Comprobar.Expect(changes.Count >= 3, true, reason: $"{changes.Count}");
-                Comprobar.Expect(changes[0] is >= 7.9 and <= 20.2, true, reason: $"{changes[0]}");
+                Comprobar.Expect(changes[0] is >= 1.9 and <= 5.2, true, reason: $"{changes[0]}");
                 for (var i = 1; i < changes.Count; i++)
                 {
                     var d = changes[i] - changes[i - 1];
-                    var (a, b) = i % 2 == 1 ? (Soundscape.PassageMin, Soundscape.PassageMax) : (Soundscape.RestMin, Soundscape.RestMax);
+                    var (a, b) = i % 2 == 1 ? (Soundscape.PassageMin, Soundscape.PassageMax) : (0.0, Soundscape.RestMax);
                     Comprobar.Expect(d > a - 0.3 && d < b + 0.3, true, reason: $"tramo {i}: {d}");
                 }
+                Comprobar.Expect(longest < 30, true, reason: $"{longest:0} s callada");
                 // Nunca el mismo pasaje dos veces.
                 Comprobar.Expect(firsts.Distinct().Count(), firsts.Count);
             });
@@ -146,7 +149,7 @@ public static partial class MusicTestLib
                 Run(1);
                 Comprobar.Expect(m.Level, 0.0);
                 m.Play(MusicTheme.Day, fadeIn: MusicDirector.AfterFightFadeIn);
-                Run(10);
+                Run(8);
                 Comprobar.Expect(m.Music.Playing, false);
                 Run(Soundscape.AfterFight);
                 Comprobar.Expect(m.Music.Playing, true);

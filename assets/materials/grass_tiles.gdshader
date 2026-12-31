@@ -172,7 +172,9 @@ float TileHash(vec3 p) {
 // versión sin esas matas (ver GrassRings): el cambio no se nota.
 float FadeLimit(float rank) {
   float l = rank <= 0.2
-      ? mix(u_far_end, 35.0, rank / 0.2)
+      // Con el pasto lejano estirado, casi todas esas matas siguen hasta el
+      // fondo y solo las últimas se van antes (`grass_v2.md`).
+      ? mix(u_far_end, 35.0, pow(rank / 0.2, 1.0 + max(u_far_end - 50.5, 0.0) / 18.0))
       : rank <= 0.45 ? mix(35.0, 15.0, (rank - 0.2) / 0.25)
                      : mix(15.0, 8.0, (rank - 0.45) / 0.55);
   return l * u_reach;
@@ -758,7 +760,10 @@ void Surface(inout Pix pix, inout MaterialInputs material) {
   float shade = CloudShadow(pix.world_position);
   vec3 albedo = pix.grass_color * mix(v_ao, 1.0, 0.6 * shade) * (1.0 + 0.45 * shade);
   float turned = clamp(pix.sway, 0.0, 1.3);
-  albedo = mix(albedo, albedo * 1.35 + vec3(0.03, 0.07, 0.025), 0.62 * turned);
+  // Parado adentro del prado se tiene que ver pasar: donde no hay mancha el
+  // pasto queda un poco más hondo, y la mancha llega clara y plateada.
+  albedo *= 1.0 - 0.3 * pix.tip_v * (1.0 - min(turned, 1.0));
+  albedo = mix(albedo, albedo * 1.6 + vec3(0.12, 0.16, 0.13), 0.95 * min(turned, 1.1));
   // Bajo las nubes, como el terreno.
   material.base_color = vec4(albedo * (1.0 - 0.5 * shade), 1.0);
   // Se ilumina como el prado (el "arriba" del suelo), no brizna a

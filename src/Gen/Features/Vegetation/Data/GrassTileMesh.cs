@@ -60,12 +60,15 @@ public static partial class GrassTileMeshLib
     /// Las tres versiones (completa, media, rala) salen de la misma lista de
     /// matas, así una mata es la misma en las tres y no salta al cambiar.
     /// [quadSize]: lado de un cuadro del terreno en u (para la densidad).
+    /// [amount]: cuántas matas respecto de siempre; como salen en orden, con
+    /// menos quedan las primeras y con más se agregan al final: las de siempre
+    /// no se mueven.
     /// [rows]: en cuántos tramos va cada hoja a lo largo (1 = recta).
     /// </summary>
-    public static GrassTileMesh BuildGrassTileMesh(double quadSize, double maxRank = 1.0, long rows = 1)
+    public static GrassTileMesh BuildGrassTileMesh(double quadSize, double maxRank = 1.0, long rows = 1, double amount = 1.0)
     {
         double area = (2L * quadSize) * (2L * quadSize);
-        long count = D.Round((area * GrassPatchBuilderLib.GrassDensity));
+        long count = D.Round((area * GrassPatchBuilderLib.GrassDensity * amount));
         var rng = new DartRandom(1234L);
         DartList<double> pos = new DartList<double>();
         DartList<double> nor = new DartList<double>();

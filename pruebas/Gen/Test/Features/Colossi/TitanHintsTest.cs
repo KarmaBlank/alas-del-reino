@@ -55,14 +55,6 @@ public static partial class TitanHintsTestLib
                 TitanHintsTestLib.SpotOf(TitanRealm.Mar, 1.0, rumored: true),
             }), me), Comprobar.IsEmpty);
         });
-        Comprobar.Test("el aviso del rumor", () =>
-        {
-            Comprobar.Expect(TitanHints.RumorText(DartList<(double D, string Label, TitanRealm Realm, string Toward)>.Of(new (double D, string Label, TitanRealm Realm, string Toward)[]
-            {
-                (D: 14200.0, Label: "Isla viva", Realm: TitanRealm.Mar, Toward: "al norte"),
-                (D: 820.0, Label: "Manta de nubes", Realm: TitanRealm.Cielo, Toward: "al sureste"),
-            })), ("En la aldea hablan de titanes: una Isla viva nada en el mar a unos " + "14 km al norte y una Manta de nubes vuela sobre las nubes a unos " + "800 m al sureste."));
-        });
         Comprobar.Test("hacia dónde queda (el norte es +Y)", () =>
         {
             var me2 = Vector3.Create(0.0, 0.0, 12500.0);

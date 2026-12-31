@@ -140,22 +140,4 @@ public static partial class TitanHints
         long k = D.Mod(((D.Mod(D.Round((a / (System.Math.PI / 4L))), 8)) + 8), 8);
         return names[k];
     }
-
-    /// <summary>
-    /// El aviso de los rumores: «En la aldea hablan de titanes: una Isla
-    /// viva nada en el mar a unos 14 km al norte y ….». La brújula no los
-    /// marca (`mapa_y_marcas.md` §2): se buscan mirando, y se marcan.
-    /// </summary>
-    public static string RumorText(DartList<(double D, string Label, TitanRealm Realm, string Toward)> heard)
-    {
-        var parts = D.Build(new DartList<string>(), l7_ =>
-        {
-            foreach ((double D, string Label, TitanRealm Realm, string Toward) h in heard)
-            {
-                l7_.Add($"una {h.Label} {Verb(h.Realm)} a {About(h.D)} {h.Toward}");
-            }
-        });
-        string list = (parts.Length <= 1) ? parts.Join() : $"{parts.Sublist(0L, parts.Length - 1).Join(", ")} y {((string)(object)parts.Last)}";
-        return $"En la aldea hablan de titanes: {list}.";
-    }
 }

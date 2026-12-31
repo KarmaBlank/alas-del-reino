@@ -170,14 +170,14 @@ public static partial class PlanetFlightTestLib
                 Comprobar.Expect(Codex.RideLabel(sp(MountKind.Water)), "✓ Se monta: agua");
                 Comprobar.Expect(Codex.RideLabel(sp(MountKind.Amphibious)), "✓ Se monta: agua y tierra");
                 Comprobar.Expect(Codex.RideLabel(sp(MountKind.Land, AirStyle.Fly)), "✓ Se monta: tierra · vuela");
-                Comprobar.Expect(Codex.RideLabel(sp(MountKind.Land, AirStyle.Glide)), "✓ Se monta: tierra · planea");
+                Comprobar.Expect(Codex.RideLabel(sp(MountKind.Land, AirStyle.Glide)), "✓ Se monta: tierra · vuela");
                 Comprobar.Expect(Codex.RideLabel(sp(MountKind.Amphibious, AirStyle.Fly)), "✓ Se monta: agua y tierra · vuela");
                 Comprobar.Expect(Codex.RideLabel(sp(MountKind.Air)), "✓ Se monta: agua · vuela");
             });
             Comprobar.Test("la pista dice el medio y dónde vive", () =>
             {
                 var s = sp(MountKind.Land, AirStyle.Glide);
-                Comprobar.Expect(((string)(object)Codex.Hints(s).First), Comprobar.StartsWith("Se monta: tierra · planea"));
+                Comprobar.Expect(((string)(object)Codex.Hints(s).First), Comprobar.StartsWith("Se monta: tierra · vuela"));
             });
         });
     }

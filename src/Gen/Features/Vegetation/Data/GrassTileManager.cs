@@ -82,12 +82,13 @@ public partial class GrassTileManager
     /// <summary>
     /// Revisa alrededor de [player] ([on] = false: quita todo). Una a la vez.
     /// [scale]: la distancia de dibujado (`rendimiento.md` §9.8, etapa C):
-    /// los anillos llegan [scale] veces más lejos.
+    /// los anillos llegan [scale] veces más lejos. [stretch]: solo el último,
+    /// el de las matas ralas (`grass_v2.md`, «Hasta dónde se ve»).
     /// </summary>
-    public Task<GrassTileChanges> Check(Vector3 player, bool on, double scale = 1.0)
+    public Task<GrassTileChanges> Check(Vector3 player, bool on, double scale = 1.0, double stretch = 1.0)
     {
         var done = _pending = new DartCompleter<GrassTileChanges>();
-        _port.Send((On: on, Scale: scale, X: player.X, Y: player.Y, Z: player.Z));
+        _port.Send((On: on, Scale: scale, Stretch: stretch, X: player.X, Y: player.Y, Z: player.Z));
         return done.Future;
     }
 
@@ -139,7 +140,7 @@ public static partial class GrassTileManagerLib
                 inbox.Close();
                 return;
             }
-            (bool On, double Scale, double X, double Y, double Z) r = ((bool On, double Scale, double X, double Y, double Z))m;
+            (bool On, double Scale, double Stretch, double X, double Y, double Z) r = ((bool On, double Scale, double Stretch, double X, double Y, double Z))m;
             DartList<long> removed = new DartList<long>();
             DartList<long> added = new DartList<long>();
             DartList<long> rings = new DartList<long>();
@@ -148,7 +149,7 @@ public static partial class GrassTileManagerLib
             var seen = new DartSet<long>();
             if (r.On)
             {
-                var around = grid.Around(Vector3.Create(r.X, r.Y, r.Z), (GrassTileManagerLib.GrassTileRings.Far + GrassTileManagerLib.GrassTileRings.Margin) * r.Scale);
+                var around = grid.Around(Vector3.Create(r.X, r.Y, r.Z), (GrassTileManagerLib.GrassTileRings.Far * r.Stretch + GrassTileManagerLib.GrassTileRings.Margin) * r.Scale);
                 foreach ((double Distance, long Id) t in around)
                 {
                     if (empty.Contains(t.Id))
@@ -156,7 +157,7 @@ public static partial class GrassTileManagerLib
                         continue;
                     }
                     long current = placed.Get(t.Id) ?? (-1);
-                    long ring = GrassTileManagerLib.GrassTileRings.RingFor(t.Distance / r.Scale, current);
+                    long ring = GrassTileManagerLib.GrassTileRings.RingFor(t.Distance / r.Scale, current, r.Stretch);
                     if (ring >= 0)
                     {
                         seen.Add(t.Id);

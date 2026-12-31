@@ -3,9 +3,51 @@
 Última actualización: 2026-12-30. El plan completo está en
 [specs/migracion_godot.md](specs/migracion_godot.md).
 
-**La v0.20.0 está publicada (2026-12-30)** en las releases de GitHub; quien tiene
+**La v0.20.1 está publicada (2026-12-30)** en las releases de GitHub; quien tiene
 la v0.17.0 o posterior se actualiza desde el juego. El código de Godot
 está en la rama `godot` de ese mismo repo; `main` sigue siendo el de Flutter.
+
+## La v0.20.1 (2026-12-30)
+
+Lo que el dueño encontró jugando la 0.20.0. Cada punto en su spec:
+
+| Qué | Spec |
+|---|---|
+| Lo que recoges desaparece: los ids de 62 bits perdían los últimos al aplicar un cambio | `recursos.md` §5.22 |
+| La piedra partida ya no deja su choque | `recursos.md` §5.23 |
+| Monturas en 1.ª persona (F3 cambia), ojos más altos, mano quieta, picada mirando abajo | `primera_persona.md` §3.4, `mount.md` §23 |
+| Todas las aladas vuelan; jinete sobre el lomo | `criaturas.md` §20.11 y §7.3.12 |
+| Q gancho, Z habilidad de la criatura; solo se avisa la receta nueva | `ui.md` §12.2 y §12.3 |
+| Lluvia, viento y truenos suenan; más música y menos silencio; música y titanes lejanos en el menú | `audio.md` §12.2, §13.5 y §14 |
+| Mar con otra capa de olas y tormenta oscura | `water.md` §24 |
+| Viento visible en el prado y trazos blancos | `clima.md` §11.8.1, `clouds.md` §9.1.1 |
+| Nubes sin granos y con huecos por dentro | `clouds.md` §16.10 y §16.11 |
+| Hierba hasta más lejos y opción de densidad | `grass_v2.md` |
+| Copas de hojas puntudas | `vegetacion_matematica.md` §3.19 |
+| Comer se ve; herramientas de su metal | `primera_persona.md` §13, `recursos.md` §5.24 |
+| Titanes sin huecos, sin trabas y sin temblor | `colosales.md` §12.6.8 |
+| Cortar un arbusto se siente: vaivén, hojas y sonido | `recursos.md` §5.7.2 |
+| Sin reglas de apoyo: se pone y se quita donde sea; no hay fantasma naranja | `construccion_v3.md` §4 |
+| Al construir, a un costado lo que pide la pieza; sin grilla, las paredes giran de a 15° | `construccion_v3.md` §3 y §7.1 |
+| Mesas: un clic muestra qué es; se encarga con «Pedir» | `estaciones.md` §4 |
+| Gotas de lluvia finas | `clima.md` §10.3 |
+| Animales que rodean las rocas | `fauna_por_planeta.md` §8.10 |
+
+**Sigue, para la v0.21.0** (pedido del dueño, 2026-12-30):
+
+- **El pasto y las flores atraviesan los pisos construidos** (dueño, 2026-12-30): recortarlos
+  brizna a brizna bajo las piezas, en el shader.
+- Con la grilla, tras borrar piezas, la nueva a veces salía más arriba y en rojo
+  («como que sigue algo ahí»). El rojo era la regla de apoyo, quitada; en las
+  pruebas el lugar borrado queda libre. Falta que el dueño lo confirme jugando.
+- La criatura muestra con el cuerpo cómo se la captura, se la doma y se la monta
+  (`criaturas.md` §17.10.7, aprobado).
+- Lo que recibes (santuarios y demás), en grande al medio de la pantalla.
+- Reasignar teclas en opciones.
+- Distancia de dibujado por chunks con la niebla tapando el borde y la hierba que se
+  ralea a lo lejos; reflejos en niveles. En una GTX 1060 va a 30–40 FPS: meta, 60.
+
+Falta su sí a `cuevas_v3.md`.
 
 ## La v0.20.0 (2026-12-30)
 

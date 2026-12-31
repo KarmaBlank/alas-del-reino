@@ -173,8 +173,7 @@ public partial class MountWays
         {
             var c1_ when c1_ == MountKind.None => new MountWays(),
             var c2_ when c2_ == MountKind.Air => new MountWays(water: true, air: AirStyle.Fly),
-            // La alada que se monta por su cuerpo planea, como todas (§17.13).
-            var c3_ when c3_ == MountKind.Land => new MountWays(ground: true, air: (s.MountByBody && s.Wings && (s.AirStyle == AirStyle.None)) ? AirStyle.Glide : s.AirStyle),
+            var c3_ when c3_ == MountKind.Land => new MountWays(ground: true, air: s.FliesMounted ? AirStyle.Fly : AirStyle.None),
             var c4_ when c4_ == MountKind.Water => new MountWays(water: true, air: s.AirStyle),
             var c5_ when c5_ == MountKind.Amphibious => new MountWays(ground: true, water: true, air: s.AirStyle),
         }));
@@ -595,12 +594,13 @@ public partial class SpeciesDef
 
     /// <summary>
     /// Por dónde se monta (§20.2).
-    /// Vuela con jinete (`criaturas.md` §20.3): tiene alas de volador de
+    /// Vuela con jinete (`criaturas.md` §20.11: toda la que tiene alas,
+    /// membrana o vela): tiene alas de volador de
     /// tres tramos (§17.13.1, portadas de 61528a68).
     /// </summary>
     public bool FliesMounted
     {
-        get => (Mount == MountKind.Land) && (AirStyle == global::Worldloom.Features.Creatures.Domain.AirStyle.Fly);
+        get => (Mount == MountKind.Land) && (Wings || (AirStyle != global::Worldloom.Features.Creatures.Domain.AirStyle.None));
     }
 
     public MountWays Ways

@@ -393,7 +393,7 @@ public partial class OptionsState : State<Options>
             new SizedBox(height: UiSpace.Xs * k),
             new Wrap(spacing: UiSpace.Sm * k, children: D.Build(new DartList<global::Worldloom.Interfaz.Widget>(), l26_ =>
             {
-                foreach (var d in DrawDistance.Values)
+                foreach (var d in DrawDistance.Ordered)
                 {
                     l26_.Add(new UiChip(label: d.Label, selected: DrawDistance.Current == d, onTap: () =>
                     {

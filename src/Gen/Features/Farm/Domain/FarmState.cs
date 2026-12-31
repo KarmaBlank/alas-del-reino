@@ -147,7 +147,7 @@ public partial class FarmState
     /// <summary>Aplica un cambio del anfitrión. Devuelve lo que gana o gasta [me].</summary>
     public FarmEffect Apply(DartMap<string, object> c, string me = null)
     {
-        long? s = ((D.NumOrNull(c["s"])) is { } t4_ ? D.ToInt(t4_) : default(long?));
+        long? s = D.WholeOrNull(c["s"]);
         if (s is not null)
         {
             Seq = System.Math.Max(Seq, s.Value);
@@ -668,7 +668,7 @@ public static partial class FarmStateLib
 
     public static long _int(object v)
     {
-        return ((D.NumOrNull(v)) is { } t42_ ? D.ToInt(t42_) : default(long?)) ?? 0;
+        return D.WholeOrNull(v) ?? 0;
     }
 
     public static double _d(object v)

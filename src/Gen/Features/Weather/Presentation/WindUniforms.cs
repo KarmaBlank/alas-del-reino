@@ -38,7 +38,7 @@ public partial class WindUniforms
     /// (principal, marejada, costado) con el costado en `wave_side`.
     /// </summary>
     public readonly WindWaves Waves = new WindWaves();
-    public readonly Vector4 WaveAxis = Vector4.Create(1.0, 0.0, 0.0, 0.45);
+    public readonly Vector4 WaveAxis = Vector4.Create(1.0, 0.0, 0.0, 0.7);
     public readonly Vector4 WaveSide = Vector4.Create(0.0, 0.0, 1.0, 0.0);
     public readonly Vector4 WavePhase = new Vector4(default(Vector4.CtorZero));
     /// <summary>Sube cada vez que cambian (para no reescribir los materiales).</summary>

@@ -30,7 +30,7 @@ public partial class CreatureMesh
     {
         var skin = new OneSkin();
         var trunk = _trunk = new TrunkPart { Last = (int)n - 1, Paint = (s, up, a) => N(_skinV(s, up, a)) };
-        double flat = Genome.Species.Plan == BodyPlan.Manta ? 0.45 : 0.9;
+        double flat = CreatureBack.Flat(Genome.Species.Plan);
         double deep = 0;
         for (long i = 0; i < n; i++)
         {

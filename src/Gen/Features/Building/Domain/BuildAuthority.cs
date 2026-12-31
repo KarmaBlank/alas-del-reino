@@ -416,12 +416,6 @@ public partial class BuildAuthority
         {
             return;
         }
-        // Apoyo (`construccion_v3.md` §4). Deshacer no lo mira: vuelve a
-        // dejar lo que había.
-        if ((undo is null) && (State.SupportProblem(@base, type, x, z, yaw, h, free: free, mask: _maskOf(req)) is not null))
-        {
-            return;
-        }
         if (!_paid(def, req, @base))
         {
             return;
@@ -853,7 +847,7 @@ public static partial class BuildAuthorityLib
 
     public static long _int(object v)
     {
-        return ((D.NumOrNull(v)) is { } t32_ ? D.ToInt(t32_) : default(long?)) ?? 0;
+        return D.WholeOrNull(v) ?? 0;
     }
 
     public static double _d(object v)

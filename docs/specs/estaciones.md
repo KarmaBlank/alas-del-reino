@@ -133,7 +133,10 @@ hay estaciones.
     de la unidad actual y «Faltan materiales» si no alcanza;
   - **abajo:** la bandeja con lo hecho que no cupo en un cofre, y el
     botón Recoger.
-- **Encargar.** Clic en una receta encarga 1; Mayús+clic encarga 5.
+- **Encargar.** Clic en una receta la elige y muestra a la derecha qué hace, para qué
+  sirve (`ItemUse`, sacado de los datos) y qué pide. Se encarga con «Pedir» o «Pedir 5»;
+  Mayús+clic en la receta sigue encargando 5 de una vez. (2026-12-30, dueño: «se hace
+  el pedido, pero no puedes ver la descripción».)
   - A lo sumo 8 pedidos por estación, y 20 unidades por pedido.
   - Al encargar, lo que lleves en la mochila para ese pedido se pone de
     una vez (el «adelanto» del pedido).

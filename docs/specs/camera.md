@@ -115,3 +115,9 @@ de la silla.
   desmontar vuelves a eso. Montado, solo vas a 1.ª si la eliges con
   F3.
 - Test: `pruebas/Core/SmoothFollowTest.cs`.
+
+## 10. Cambios del 2026-12-30
+
+Montado se empieza en 1.ª persona (`primera_persona.md` §3.4), con los ojos 0,2 u
+más altos; F3 cambia la vista. Volando, la cámara que vuelve sola sigue la nariz de
+la montura y ya no se va hacia arriba; mirar abajo pica (`mount.md` §23).

@@ -1249,7 +1249,8 @@ public partial class ColossusController
 
     /// <summary>
     /// Rumores en las aldeas (§11.8.1): cerca de una, el más cercano no
-    /// visto de cada reino queda rumoreado y sale un aviso.
+    /// visto de cada reino queda rumoreado: aparece en la brújula, sin aviso
+    /// (`ui.md` §14).
     /// </summary>
     public void _hearRumors(Vector3 me)
     {
@@ -1274,13 +1275,6 @@ public partial class ColossusController
             _book[_live[i].Id].Rumored = true;
         }
         _bookDirty = true;
-        _notify(TitanHints.RumorText(D.Build(new DartList<(double D, string Label, TitanRealm Realm, string Toward)>(), l30_ =>
-        {
-            foreach (long i in heard)
-            {
-                l30_.Add((D: spots[i].At.DistanceTo(me) * Radar.MetersPerUnit, Label: _live[i].Kind.Label, Realm: spots[i].Realm, Toward: TitanHints.Toward(me, spots[i].At)));
-            }
-        })));
     }
 
     /// <summary>
@@ -2373,7 +2367,6 @@ public partial class ColossusController
             o78_.Order = TitanOrder.Parado;
             o78_.Target = null;
             _bookDirty = true;
-            _notify($"La {l.Kind.Label} llegó");
             _sendBook();
             return;
         }
@@ -3075,7 +3068,7 @@ public partial class ColossusController
                 }
                 l.Walker.Follow(route);
                 l.Walker.Distance = ((D.NumOrNull(d["d"])) ?? 0L);
-                l.RouteId = D.ToInt(((D.NumOrNull(d["id"])) ?? 0L));
+                l.RouteId = (D.WholeOrNull(d["id"]) ?? 0L);
                 break;
             case "t9pose":
                 if (s.IsHost)
@@ -3161,7 +3154,7 @@ public partial class ColossusController
             {
                 return;
             }
-            l.RouteId = D.ToInt(((D.NumOrNull(D.AsMap<object, object>(t)["id"])) ?? 0L));
+            l.RouteId = (D.WholeOrNull(D.AsMap<object, object>(t)["id"]) ?? 0L);
         }
     }
 

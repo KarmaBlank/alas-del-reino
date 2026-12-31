@@ -195,7 +195,7 @@ public partial class Arrow
             var l = (D.AsList<object>(o)).Cast<double>();
             return Vector3.Create(l[0], l[1], l[2]);
         }
-        var a = new Arrow(D.ToInt((D.Num(j["i"]))), (string)j["o"], v(j["p"]), v(j["v"]), (D.Num(j["d"])), (D.Num(j["g"])));
+        var a = new Arrow(D.Whole(j["i"]), (string)j["o"], v(j["p"]), v(j["v"]), (D.Num(j["d"])), (D.Num(j["g"])));
         a.Age = ((D.NumOrNull(j["a"])) is { } t5_ ? t5_ : default(double?)) ?? 0.0;
         a.Power = ((D.NumOrNull(j["k"])) is { } t6_ ? t6_ : default(double?)) ?? 1.0;
         a.Burning = D.Eq(j["f"], true);

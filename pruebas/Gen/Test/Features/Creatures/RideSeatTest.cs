@@ -48,7 +48,7 @@ public static partial class RideSeatTestLib
                         double f = at - i0;
                         var line = (b.Spine.Point(i0) * (1L - f)) + (b.Spine.Point(k) * f);
                         double h = (p - line).Dot(up);
-                        Comprobar.Expect(h, Comprobar.CloseTo(b.SaddleGirth * CreatureBody.BackTop + gap, 0.02), reason: s.Name);
+                        Comprobar.Expect(h, Comprobar.CloseTo(b.SaddleGirth * b.BackShape.Top + gap, 0.02), reason: s.Name);
                         Comprobar.Expect(up.Dot(Vector3.Create(0.0, 1.0, 0.0)), Comprobar.GreaterThan(0.8));
                         if (i > 60)
                         {

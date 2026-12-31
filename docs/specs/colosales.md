@@ -1140,3 +1140,18 @@ la altura del sol, la del titán y la sombra en la cámara.
   aletas, sin pies ni garras, desde 3000) y < 2000 lejos.
 - Ids: JSON de ida y vuelta del libro de titanes por id; la guarda de la
   obra del lomo reconoce la especie por el id.
+
+### 12.6.8 Sin huecos, sin trabas y sin temblor (2026-12-30, dueño)
+
+- **La panza del caparazón se cierra**: se veía el cielo entre el lomo y el cuerpo
+  en las seis variantes. La malla baja hasta meterse en el cuerpo.
+- **Las placas del borde no atrapan**: entre dos había un lugar para caer y ninguno
+  para salir. Ahora se pasa entre ellas: chocan del ancho que tienen a media altura
+  (el pie, más ancho, se pisa) y lo caminable termina por fuera (`TitanBordeTest`).
+- **La cámara viaja con el lomo**, no detrás: temblaban el viajero y el ave. Se
+  mide con `--prueba-temblor`.
+
+### 12.6.9 Sin avisos de avistamiento (2026-12-30, dueño)
+
+Los titanes ya no se anuncian ni al verlos ni por rumores: se ven, se oyen y quedan
+en el Códice. Reemplaza los avisos de §11.8.1.

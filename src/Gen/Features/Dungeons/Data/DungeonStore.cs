@@ -49,7 +49,7 @@ public partial class DungeonStore
             {
                 if (D.IsNum(x))
                 {
-                    l1_.Add(D.ToInt(D.Num(x)));
+                    l1_.Add(D.Whole(x));
                 }
             }
         }) : new DartSet<long>();

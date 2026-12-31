@@ -365,7 +365,7 @@ vec3 Carpet(inout Pix pix, vec3 albedo, float dist) {
   if (gone > 0.0 && u_wave_axis.w > 0.0) {
     vec3 rel = pix.world_position - u_wave_origin.xyz;
     float wind = WindPatch(dot(rel, u_wave_axis.xyz), dot(rel, u_wave_side.xyz), u_wave_phase.xy);
-    carpet *= 1.0 + 0.3 * wind * u_wave_axis.w * gone;
+    carpet *= 1.0 + (0.5 * wind * u_wave_axis.w - 0.06) * gone;
   }
   return mix(albedo, carpet, grassy);
 }

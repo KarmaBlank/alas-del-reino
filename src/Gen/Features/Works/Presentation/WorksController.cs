@@ -558,7 +558,7 @@ public partial class WorksController
             {
                 Building.ChestsChanged();
             }
-            var t = _state.Towers.GetN(((D.NumOrNull(c["v"])) is { } t18_ ? D.ToInt(t18_) : default(long?)));
+            var t = _state.Towers.GetN(D.WholeOrNull(c["v"]));
             if ((t is not null) && (D.Eq(c["k"], "ob_despierta")))
             {
                 Camp.Say("La torre despierta");

@@ -32,6 +32,7 @@ public sealed class AdvancedGraphics(System.Action<GraphicsOptions> set) : State
                 Row("Nubes", "Bajas: menos detalle dentro de la nube.", Levels, o.Clouds, i => o with { Clouds = i });
                 Row("Reflejos en el agua", "Los árboles y las montañas en los lagos y el mar.", YesNo, o.Mirrors ? 1 : 0, i => o with { Mirrors = i == 1 });
                 Row("Pasto", "Hasta dónde llega el pasto alto.", ["Cerca", "Medio", "Lejos"], o.Grass, i => o with { Grass = i });
+                Row("Densidad de la hierba", "Cuánta hierba crece. Más hierba, prado más cerrado y menos FPS.", ["25 %", "50 %", "100 %", "150 %", "200 %"], System.Array.IndexOf(Densities, o.GrassDensity), i => o with { GrassDensity = Densities[i] });
                 Row("Luces de noche", "Cuántas antorchas y fogatas alumbran a la vez.", ["Pocas", "Medias", "Muchas"], o.Lights, i => o with { Lights = i });
             }
             return new Column(crossAxisAlignment: CrossAxisAlignment.Start, mainAxisSize: MainAxisSize.Min, children: rows);
@@ -52,6 +53,6 @@ public sealed class AdvancedGraphics(System.Action<GraphicsOptions> set) : State
             }
         }
 
-        static readonly int[] Scales = [50, 60, 70, 85, 100];
+        static readonly int[] Scales = [50, 60, 70, 85, 100], Densities = [25, 50, 100, 150, 200];
     }
 }

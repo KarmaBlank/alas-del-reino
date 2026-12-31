@@ -116,6 +116,41 @@ public partial class BuildingHintView : StatelessWidget
     }
 }
 
+/// <summary>
+/// Al costado, lo que pide lo que se está por poner: ícono, nombre y cuánto
+/// tienes de cuánto pide (dueño, 2026-12-30: «¿qué materiales?»).
+/// </summary>
+public class BuildCostView : StatelessWidget
+{
+    readonly BuildingController _c;
+    public BuildCostView(BuildingController c) => _c = c;
+
+    public override Widget Build(BuildContext context)
+    {
+        double k = InventoryUiLib.UiScaleOf(context);
+        return new ListenableBuilder(listenable: Listenable.Merge(DartList<Listenable>.Of(new Listenable[] { _c.Cost, _c.Active })), builder: (BuildContext _1, Widget _2) =>
+        {
+            if (_c.Cost.Value is not { } text || _c.Active.Value) return new SizedBox(default(SizedBox.CtorShrink));
+            var cut = text.IndexOf('|');
+            return new UiCard(padding: new EdgeInsets(default(EdgeInsets.CtorAll), UiSpace.Md * k), child: new Column(mainAxisSize: MainAxisSize.Min, crossAxisAlignment: CrossAxisAlignment.Start, children: D.Build(new DartList<Widget>(), l =>
+            {
+                l.Add(new Text(text[..cut], style: UiText.Subtitle(k)));
+                foreach (var part in text[(cut + 1)..].Split(';'))
+                {
+                    var f = part.Split(':');
+                    long have = long.Parse(f[1]), need = long.Parse(f[2]);
+                    l.Add(new SizedBox(height: UiSpace.Xs * k));
+                    l.Add(new Row(mainAxisSize: MainAxisSize.Min, children: DartList<Widget>.Of(new Widget[]
+                    {
+                        new ItemIcon(f[0], size: 26L * k),
+                        new Text($"  {Items.Of(f[0]).Name}  {have}/{need}", style: UiText.Body(k, color: have >= need ? UiColors.Ink : UiColors.Ember)),
+                    })));
+                }
+            })));
+        });
+    }
+}
+
 /// <summary>La barra de piezas: la página de 9, con el costo de la elegida.</summary>
 public partial class BuildBar : StatelessWidget
 {

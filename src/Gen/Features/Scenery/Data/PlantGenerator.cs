@@ -1645,6 +1645,20 @@ public partial class Grower
         return b.Build();
     }
 
+    DartList<(Vector3 A, Vector3 B)> _drawn;
+
+    /// <summary>Los tramos de rama que se dibujan de cerca: de ahí salen los ramitos.</summary>
+    DartList<(Vector3 A, Vector3 B)> _woodDrawn()
+    {
+        if (_drawn is not null) return _drawn;
+        _drawn = new DartList<(Vector3 A, Vector3 B)>();
+        var order = new List<long>();
+        for (long i = 1; i < _count; i++) if (_parent[i] >= 0 && _radius[i] >= S.MinBranch) order.Add(i);
+        order.Sort((x, y) => _radius[y].CompareTo(_radius[x]));
+        foreach (var i in order.GetRange(0, System.Math.Min(order.Count, (int)S.MaxBranches))) _drawn.Add((_at(_parent[i]), _at(i)));
+        return _drawn;
+    }
+
     public DartList<PlantGeneratorFacet> _crownPieces()
     {
         var c = S.CrownCenter;
@@ -1830,8 +1844,8 @@ public partial class Grower
                 double under = 0.86 + 0.14 * (n.Y * 0.5 + 0.5);
                 return (n, p.Color * under);
             }
-            if (!coarse && !p.Curtain) TreeGeometryLib.AddLeafyPiece(b, at, local, p.Phase, p.Weight, crownNormal(at), look);
-            else TreeGeometryLib.AddFacetPiece(b, at, local, p.Curtain ? TreeGeometryLib.FacetBipyramidFaces : TreeGeometryLib.FacetAntiprismFaces, p.Phase, p.Weight, look);
+            if (!p.Curtain) TreeGeometryLib.AddLeafyPiece(b, at, local, p.Phase, p.Weight, TreeGeometryLib.NearestWood(_woodDrawn(), at, p.Phase), coarse, look);
+            else TreeGeometryLib.AddFacetPiece(b, at, local, TreeGeometryLib.FacetBipyramidFaces, p.Phase, p.Weight, look);
         }
         return b.Build();
     }

@@ -147,10 +147,12 @@ public static partial class ResourceMeshes
     /// hasta el filo, filo curvo que sobresale arriba y abajo (más claro,
     /// tallado) y una atadura de fibra en la unión.
     /// </summary>
-    public static MeshArrays Axe()
+    /// <summary>[id]: de qué hacha; la cabeza va del color de su metal (`recursos.md` §5.10).</summary>
+    public static MeshArrays Axe(string id = null)
     {
         var m = new MeshArrays();
         _prism(m, Vector3.Create(0.0, 0.01, 0.0), Vector3.Create(0.0, -0.075, 0.0), 0.0045, 5L, _wood, _bark);
+        var metal = global::Worldloom.Features.Stations.Domain.ToolTiers.MetalOf(id);
         // Silueta de la cabeza en XY, antihoraria vista desde +Z.
         var profile = DartList<Vector2>.Of(new Vector2[]
         {
@@ -164,7 +166,7 @@ public static partial class ResourceMeshes
             Vector2.Create(0.013, -0.061),
             Vector2.Create(-0.005, -0.057),
         });
-        _wedge(m, profile, back: -0.005, edge: 0.036, thick: 0.0062, thin: 0.0009, backColor: _flint * 1.25, edgeColor: _flint * 2.3);
+        _wedge(m, profile, back: -0.005, edge: 0.036, thick: 0.0062, thin: 0.0009, backColor: metal?.Dark ?? _flint * 1.25, edgeColor: metal is { } e ? e.Face * 1.2 : _flint * 2.3);
         // Atadura de fibra alrededor del mango, sobre la cabeza.
         var fiber = Vector3.Create(0.62, 0.55, 0.36);
         _box(m, Vector3.Create(-0.0062, -0.074, -0.0062), Vector3.Create(0.0062, -0.064, 0.0062), fiber, dark: fiber * 0.7);
@@ -903,6 +905,17 @@ public static partial class ResourceMeshes
         return m;
     }
 
+    /// <summary>
+    /// Lo que se ve en la mano: su modelo empuñado o, si es comida y no tiene
+    /// uno, el mismo del suelo (`primera_persona.md` §13).
+    /// </summary>
+    public static MeshArrays InHand(string id)
+    {
+        if (FoodMesh.Dish(id, -1) is { } dish) return dish;
+        if (Held(id) is { } m) return m;
+        return Items.Of(id)?.Kind == ItemKind.Food ? Item(id) : null;
+    }
+
     /// <summary>El objeto [id] suelto en el suelo (o en la mano, para la barra).</summary>
     public static MeshArrays Item(string id)
     {
@@ -1000,7 +1013,7 @@ public static partial class ResourceMeshes
                 _prism(m8, Vector3.Create(-0.07, 0.006, 0.0), Vector3.Create(0.07, 0.006, 0.0), 0.0035, 5L, _wood, _bark);
                 return m8;
             default:
-                return Pebble(seed: 9L);
+                return FoodMesh.Dish(id, 1) ?? Pebble(seed: 9L);
         }
     }
 

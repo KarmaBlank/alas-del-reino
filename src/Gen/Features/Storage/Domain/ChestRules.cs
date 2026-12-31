@@ -27,7 +27,7 @@ public partial class ChestMeta
         {
             return new ChestMeta();
         }
-        long n = ((D.NumOrNull(D.AsMap<object, object>(j)["n"])) is { } t1_ ? D.ToInt(t1_) : default(long?)) ?? 1;
+        long n = D.WholeOrNull(D.AsMap<object, object>(j)["n"]) ?? 1;
         return new ChestMeta(level: D.Clamp(n, 1L, ChestRules.MaxLevel), tag: StorageCategory.ByName((string)D.AsMap<object, object>(j)["tipo"]));
     }
 

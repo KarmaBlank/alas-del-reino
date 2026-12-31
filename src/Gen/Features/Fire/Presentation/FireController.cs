@@ -326,7 +326,7 @@ public partial class FireController
                 {
                     return true;
                 }
-                f.ApplyEvents((D.AsList<object>(d["e"])) ?? new DartList<object>(), ((D.NumOrNull(d["s"])) is { } t12_ ? D.ToInt(t12_) : default(long?)) ?? f.Step);
+                f.ApplyEvents((D.AsList<object>(d["e"])) ?? new DartList<object>(), D.WholeOrNull(d["s"]) ?? f.Step);
                 break;
         }
         return true;

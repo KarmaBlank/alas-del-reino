@@ -63,6 +63,9 @@ public partial class WindWispsRenderer
         var node = new Node(name: "wind-wisps", mesh: new Mesh(MeshGeometry.FromMeshData(data), material));
         node.ShadowCastingMode = ShadowCastingMode.Off;
         node.Layers = RenderLayers.Clouds;
+        // Los puntos los pone la placa: por su caja (vacía, a los pies) se
+        // descartaba siempre que los pies no se vieran, o sea en 1.ª persona.
+        node.FrustumCulled = false;
         return new WindWispsRenderer(default(WindWispsRenderer.CtorPrivate), material, node);
     }
 
@@ -76,12 +79,12 @@ public partial class WindWispsRenderer
     /// [strength]: 0..1 (de noche y muy arriba se apagan). [breeze]: la
     /// ráfaga del clima (0..1); null, el reloj de `Breeze` (`audio.md` §9.5).
     /// </summary>
-    public void Update(double time, Vector3 player, Vector3 camera, double strength, double? breeze = default)
+    public void Update(double time, Vector3 player, Vector3 camera, double strength, double? breeze = default, Vector3 look = null)
     {
         Root.LocalTransform = Matrix4.Translation(player);
         Root.Visible = strength > 0.01 && (!DebugHidden);
         this.Strength = strength;
-        _wisps.Update(time, player, CloudField.Wind, breeze: breeze);
+        _wisps.Update(time, player, CloudField.Wind, breeze: breeze, look: look);
         var active = _wisps.Active(time);
         var o1_ = _material.Parameters;
         o1_.SetVec3("camera", camera);

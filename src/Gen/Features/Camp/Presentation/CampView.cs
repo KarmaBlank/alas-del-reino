@@ -345,7 +345,18 @@ public partial class CampView
     /// El hacha y la antorcha de las manos de la vista (1.ª persona,
     /// `primera_persona.md` §4), a la escala del viajero.
     /// </summary>
-    public Node HandAxe;
+    public Node HandAxe => _axeViews[_axeId];
+    readonly DartMap<string, Node> _axeViews = new DartMap<string, Node>();
+    readonly DartMap<string, Mesh> _axeMeshes = new DartMap<string, Mesh>();
+    string _axeId = Items.Hacha;
+
+    /// <summary>Qué hacha se lleva: la cabeza va del color de su metal.</summary>
+    public void ShowAxe(string id)
+    {
+        if (id is null || id == _axeId || !_axeMeshes.ContainsKey(id)) return;
+        _axeId = id;
+        AxeInHand.Mesh = _axeMeshes[id];
+    }
     /// <summary>
     /// El hacha y la antorcha de las manos de la vista (1.ª persona,
     /// `primera_persona.md` §4), a la escala del viajero.
@@ -1905,7 +1916,7 @@ public partial class CampView
     {
         return _bodyItems.PutIfAbsent(id, () =>
         {
-            var arrays = ResourceMeshes.Held(id);
+            var arrays = ResourceMeshes.InHand(id);
             if (arrays is null)
             {
                 return null;
@@ -1989,7 +2000,7 @@ public partial class CampView
     {
         return _heldViews.PutIfAbsent(id, () =>
         {
-            var arrays = ResourceMeshes.Held(id);
+            var arrays = ResourceMeshes.InHand(id);
             if (arrays is null)
             {
                 return null;
@@ -2027,9 +2038,14 @@ public partial class CampView
         o78_.Position = Vector3.Create(0.0, -0.09, 0.0);
         TorchFlameAnchor = o78_;
         TorchInHand.Add(TorchFlameAnchor);
-        var o79_ = tool("hacha-vista", axe, _lit);
-        o79_.Scale = Vector3.All(TravelerBody.Scale);
-        HandAxe = o79_;
+        foreach (var id in new[] { Items.Hacha, ToolTiers.HachaRoca, ToolTiers.HachaCobre, ToolTiers.HachaHierro })
+        {
+            var g = CampViewLib._geo(ResourceMeshes.Axe(id));
+            _axeMeshes[id] = new Mesh(g, _lit);
+            var o79_ = tool(HandView.ViewName("hacha-vista", id), g, _lit);
+            o79_.Scale = Vector3.All(TravelerBody.Scale);
+            _axeViews[id] = o79_;
+        }
         var o80_ = tool("antorcha-vista", torch, _lit);
         o80_.Scale = Vector3.All(TravelerBody.Scale);
         HandTorch = o80_;

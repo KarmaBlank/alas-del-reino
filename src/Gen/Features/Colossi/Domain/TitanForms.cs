@@ -336,6 +336,12 @@ public partial class TitanForm
     }
 
     /// <summary>
+    /// Hasta dónde llega quien camina: por fuera de las piedras del borde
+    /// ([Edge]), para que entre las dos quepa y nunca quede apretado (§12.6.1).
+    /// </summary>
+    public double WalkLimit => Walkable - 0.012;
+
+    /// <summary>
     /// Factor del ancho del lomo en [z] (escala 1): con segmentos, se
     /// angosta en cada unión.
     /// </summary>

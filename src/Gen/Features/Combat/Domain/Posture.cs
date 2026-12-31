@@ -223,7 +223,7 @@ public partial class WildPosture
     public void ReadJson(DartMap<string, object> j)
     {
         Value = ((D.NumOrNull(j["v"])) is { } t3_ ? t3_ : default(double?)) ?? 0.0;
-        Breaks = ((D.NumOrNull(j["b"])) is { } t4_ ? D.ToInt(t4_) : default(long?)) ?? 0;
+        Breaks = D.WholeOrNull(j["b"]) ?? 0;
         _quiet = ((D.NumOrNull(j["q"])) is { } t5_ ? t5_ : default(double?)) ?? 0.0;
     }
 }

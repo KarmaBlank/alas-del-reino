@@ -816,7 +816,8 @@ public partial class ColossusMesh
             {
                 _t(under, pts[k], pts[D.Mod((k + 1), 4)], tip, _tint(col, 0.06), 0L, 0L, 0L);
             }
-            _prop(@base + (up * (h * 0.4)), up, w * 1.6, h * 0.4);
+            // Del ancho que se ve a media altura: entre dos piedras se pasa.
+            _prop(@base + (up * (h * 0.4)), up, w * 0.95, h * 0.4);
         }
     }
 
@@ -1009,16 +1010,17 @@ public partial class ColossusMesh
     DartList<Vector3> _rim;
 
     /// <summary>
-    /// Sin caparazón, el lomo sobresale un poco del torso: entre los dos se
-    /// veía el cielo como un aro. Esta cara va del borde hasta dentro del torso.
+    /// El lomo sobresale un poco del torso: entre los dos se veía el cielo como
+    /// un aro. Esta cara va del borde hasta dentro del torso. Con caparazón
+    /// también: su cara de abajo termina alta y la piel, al hundirse junto a las
+    /// patas y el cuello, la dejaba en el aire.
     /// </summary>
     void _underRim()
     {
-        if (_shellBack) return;
         for (long s = 0; s < _rim.Length; s++)
         {
             Vector3 a = _rim[s], b = _rim[D.Mod(s + 1, _rim.Length)], inA = UnderRim(a), inB = UnderRim(b);
-            var col = _tint(_skin * 0.85, 0.05);
+            var col = _tint(_shellBack ? _groove * 0.7 : _skin * 0.85, 0.05);
             var over = ((a + b) * 0.5) + Vector3.Create(0.0, 100.0, 0.0);
             _t(over, a, inA, b, col, 0L, 0L, 0L);
             _t(over, b, inA, inB, col, 0L, 0L, 0L);
@@ -1026,10 +1028,12 @@ public partial class ColossusMesh
     }
 
     /// <summary>Hasta dónde entra en el torso la cara de abajo del borde [rim].</summary>
-    public Vector3 UnderRim(Vector3 rim) => Vector3.Create(rim.X * 0.8, _rimY - 3.0, rim.Z * 0.8);
+    public Vector3 UnderRim(Vector3 rim) => _shellBack
+        ? Vector3.Create(rim.X * 0.7, _torso.C.Y, rim.Z * 0.7)
+        : Vector3.Create(rim.X * 0.8, _rimY - 3.0, rim.Z * 0.8);
 
-    /// <summary>El borde del lomo (para probar); vacío en los de caparazón, que tienen su cara propia.</summary>
-    public DartList<Vector3> Rim => _shellBack ? new DartList<Vector3>() : _rim;
+    /// <summary>El borde del lomo (para probar).</summary>
+    public DartList<Vector3> Rim => _rim;
 
     /// <summary>
     /// Cuántos rayos hacia arriba, por dentro del borde del lomo, llegan al

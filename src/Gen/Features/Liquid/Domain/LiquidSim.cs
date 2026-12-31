@@ -941,12 +941,12 @@ public partial class LiquidSim
             {
                 continue;
             }
-            long cell = D.ToInt(D.Num(key));
+            long cell = D.Whole(key);
             if ((onlyChunk is not null) && (ChunkOf(cell) != onlyChunk.Value))
             {
                 continue;
             }
-            _set(cell, D.Clamp(D.ToInt(D.Num(lv)), 0L, Full));
+            _set(cell, D.Clamp(D.Whole(lv), 0L, Full));
             Wake(cell);
         }
     }

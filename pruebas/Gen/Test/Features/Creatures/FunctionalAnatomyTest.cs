@@ -100,9 +100,10 @@ public static partial class FunctionalAnatomyTestLib
         var plain = CreatureFamilyLib.CodexSpecies.FirstWhere((SpeciesDef s) => s.Implemented && (s.Mount == MountKind.Land) && (!s.Wings));
         // La lista clásica (`criaturas.md` §20.8): la Esfinge menor planea; el
         // Caballo alado, el Grifo, el León alado y el Toro alado vuelan.
-        Comprobar.Test("hay monturas que planean", () =>
+        Comprobar.Test("ninguna alada de tierra se queda en solo planear (§20.11)", () =>
         {
-            Comprobar.Expect(gliders.Map((SpeciesDef s) => s.Number), Comprobar.ContainsAll(DartList<object>.Of(new object[] { 58L })));
+            foreach (var s in gliders) Comprobar.Expect(s.Mount == MountKind.Land, false, reason: s.Name);
+            Comprobar.Expect(MountTuning.Flies(CreatureFamilyLib.CodexSpecies.FirstWhere((SpeciesDef s) => s.Number == 58)), true);
         });
         Comprobar.Test("las clásicas aladas vuelan con jinete", () =>
         {
@@ -132,7 +133,7 @@ public static partial class FunctionalAnatomyTestLib
         }
         Comprobar.Test("un salto en el llano no planea (no se queda flotando)", () =>
         {
-            var s = ((SpeciesDef)(object)gliders.First);
+            var s = CreatureFamilyLib.CodexSpecies.FirstWhere((SpeciesDef x) => x.Number == 58);
             var t = MountTuning.ForGenome(CreatureGenome.Create(s, 1L));
             var p = new FlightPhysics(world: new FunctionalAnatomyTestFlat(), tuning: t, canFly: false);
             var st = new FlightState(position: Vector3.Create(0.0, FunctionalAnatomyTestFlat.R + t.GroundOffset, 0.0), forward: Vector3.Create(1.0, 0.0, 0.0));

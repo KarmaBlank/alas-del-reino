@@ -52,6 +52,22 @@ public static partial class ChopTuning
     public const double NewNotchGap = 0.12;
     /// <summary>El sacudón de un tronco golpeado: dura [joltTime] s.</summary>
     public const double JoltTime = 0.28;
+    /// <summary>Lo que dura el vaivén de un arbusto golpeado o sacudido (s, `recursos.md` §5.7.2).</summary>
+    public const double BushTime = 1.0;
+
+    /// <summary>
+    /// Cuánto se inclina un arbusto a los [t] s: un resorte de 3 vueltas por
+    /// segundo que llega a ~8° (0,14) y se apaga en 1 s.
+    /// </summary>
+    public static double BushSway(double t)
+    {
+        if (t < 0.0 || t >= BushTime)
+        {
+            return 0.0;
+        }
+        double left = 1.0 - t / BushTime;
+        return 0.18 * System.Math.Sin(t * 6.0 * System.Math.PI) * System.Math.Exp(-2.5 * t) * left;
+    }
 
     /// <summary>
     /// Golpes para derribar un árbol de tronco [radius] (§5.3): 4 a 8
@@ -131,6 +147,8 @@ public static partial class RockTuning
     /// está a 0,8–1,2 anchos de su eje (el aviso se mide al eje).
     /// </summary>
     public const double ReachExtra = 0.45;
+    /// <summary>Hasta dónde llega la punta del pico, del centro del cuerpo (u, §5.21).</summary>
+    public const double PickReach = 0.9;
     /// <summary>Etapas de lascas: una al 25, 50 y 75 % de los golpes.</summary>
     public const long Stages = 4;
 

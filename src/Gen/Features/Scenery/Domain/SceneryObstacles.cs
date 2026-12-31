@@ -474,9 +474,10 @@ public partial class SceneryObstacles
 
     /// <summary>
     /// La primera forma que toca la esfera de radio [r] en [p]: su clave y
-    /// si es piedra (el fuego busca árboles, `fuego.md` §2). null si nada.
+    /// si es piedra (el fuego busca árboles, `fuego.md` §2). Con [rock], solo
+    /// piedras. null si nada.
     /// </summary>
-    public (object Key, bool Rock)? Touching(Vector3 p, double r)
+    public (object Key, bool Rock)? Touching(Vector3 p, double r, bool rock = false)
     {
         foreach (var e in _patches.Entries)
         {
@@ -489,6 +490,10 @@ public partial class SceneryObstacles
             float[] f = patch.Data;
             for (long i = 0; i + Obstacle.Stride <= f.Length; i += Obstacle.Stride)
             {
+                if (rock && !RockHull.IsRock((double)f[i + 8]))
+                {
+                    continue;
+                }
                 var hit = SceneryObstaclesLib._push(p, r, (double)f[i], (double)f[i + 1], (double)f[i + 2], (double)f[i + 3], (double)f[i + 4], (double)f[i + 5], (double)f[i + 6], (double)f[i + 7], (double)f[i + 8], RockHulls, _cutsOf(patch.Ids, f, i));
                 if (hit is not null)
                 {

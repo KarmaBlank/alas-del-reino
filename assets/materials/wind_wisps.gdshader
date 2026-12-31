@@ -1,6 +1,6 @@
-// Hilos de viento (`docs/specs/clouds.md` §9): soplos blancos cortos y
-// curvos que pasan a favor del viento cerca del viajero, al estilo de las
-// películas de Ghibli. Sutiles: pocos, delgados y casi transparentes.
+// Trazos de viento (`docs/specs/clouds.md` §9.1): pinceladas blancas largas
+// que cruzan el prado a favor del viento, ondulan y a veces dan una vuelta,
+// al estilo de las películas de Ghibli.
 //
 // Cada hilo es una tira de vértices; el color de vértice dice cuál es
 // (r = índice 0..7), en qué punto del recorrido va (g = 0..1) y de qué
@@ -50,6 +50,23 @@ vec4 Pick(float index) {
   return u_wisp7;
 }
 
+// Por dónde va: [s] 0..1 a lo largo de 13 u. Se abre hacia un lado, sube y baja
+// despacio, y dos de cada tres dan una vuelta en el aire (un rizo).
+vec3 WispPath(float s, float seed, float index, vec3 w, vec3 side, vec3 up) {
+  const float kLength = 13.0;
+  float turn = (mod(index, 2.0) < 0.5 ? 1.0 : -1.0) * (1.6 + 0.6 * sin(seed * 3.0));
+  vec3 p = w * (s * kLength) + side * (turn * s * s + 0.35 * sin(s * 6.0 + seed)) +
+           up * (0.22 * sin(s * 7.5 + seed * 2.3) + 0.5 * s * s);
+  if (mod(index, 3.0) > 0.5) {
+    float at = 0.42 + 0.16 * fract(seed * 0.37);
+    float q = clamp((s - at) / 0.2, 0.0, 1.0);
+    float a = 6.2831853 * q * q * (3.0 - 2.0 * q);
+    float r = 0.42 + 0.2 * fract(seed * 0.73);
+    p += (w * sin(a) + up * (1.0 - cos(a))) * r;
+  }
+  return p;
+}
+
 void Vertex(inout Vtx vx, inout VertexInputs vertex) {
   float index = vertex.color.r;
   float s = vertex.color.g;
@@ -63,41 +80,27 @@ void Vertex(inout Vtx vx, inout VertexInputs vertex) {
   w = normalize(w + vec3(1e-5));
   vec3 side = normalize(cross(up, w));
 
-  // Camino corto (2,4 u) a favor del viento que se curva hacia un lado
-  // como un arco y riza un poco de alto (cada hilo distinto y hacia su
-  // lado). A la escala del viajero (~0,2 u): soplos, no rayas largas.
-  float seed = index * 1.37;
-  const float kLength = 2.4;
-  float turn = (mod(index, 2.0) < 0.5 ? 1.0 : -1.0) * (0.35 + 0.1 * sin(seed * 3.0));
-  float a = s * 7.0 + seed;
-  float b = s * 5.3 + seed * 2.3;
-  // Arco: el desvío de lado crece con s² (curva que se abre).
-  vec3 p = origin + w * (s * kLength) +
-                 side * (turn * s * s + 0.06 * sin(a)) +
-                 up * (0.05 * sin(b) + 0.08 * s * s);
-  vec3 tangent = w * kLength + side * (turn * 2.0 * s + 0.06 * 7.0 * cos(a)) +
-                 up * (0.05 * 5.3 * cos(b) + 0.16 * s);
+  // El tramo que se ve recorre el camino de punta a punta; todos los puntos
+  // de la tira van en él, así la vuelta sale redonda.
+  const float kPiece = 0.42;
+  float head = age * (1.0 + kPiece);
+  float at = head - kPiece * (1.0 - s);
+  float seed = index * 1.37 + origin.x * 0.7 + origin.z * 0.4;
+  vec3 p = origin + WispPath(at, seed, index, w, side, up);
+  vec3 tangent = WispPath(at + 0.004, seed, index, w, side, up) -
+                 WispPath(at - 0.004, seed, index, w, side, up);
   vec3 to_camera = u_camera - p;
-  vec3 across = normalize(cross(tangent, to_camera));
-
-  // Un tramo de ~0,6 u que recorre el camino, más grueso al medio y
-  // afinado en las puntas, que aparece y se borra suave en los extremos.
-  float head = age * 1.3;
-  float tail = head - 0.3;
-  float inside = smoothstep(tail, tail + 0.12, s) *
-                 (1.0 - smoothstep(head - 0.12, head, s));
-  float mid = clamp((s - tail) / 0.3, 0.0, 1.0);
-  float taper = sin(3.14159 * mid);
-  p += across * lateral * 0.0065 * taper;
-  // Ni el principio ni el final del camino se ven de golpe.
-  float ends = smoothstep(0.0, 0.15, s) * (1.0 - smoothstep(0.85, 1.0, s));
-  float life = clamp(age, 0.0, 1.0);
-  float show = sin(3.14159 * life) * step(0.0, age) * step(age, 1.0);
-  // Se desvanece de cerca, para que no tape la cámara, y de lejos, para
-  // que no queden hilos de un píxel cruzando el pasto.
   float dist = length(to_camera);
-  float near = smoothstep(0.4, 1.2, dist) * (1.0 - smoothstep(8.0, 14.0, dist));
-  vx.wisp_alpha = inside * ends * show * near * u_strength;
+  vec3 across = normalize(cross(tangent, to_camera));
+  // Más grueso hacia adelante y afinado en las dos puntas; lejos nunca baja
+  // de un píxel y medio.
+  float taper = pow(sin(3.14159 * pow(s, 0.8)), 0.8);
+  p += across * lateral * max(0.024, dist * 0.0021) * taper;
+  // Ni el principio ni el final del camino se ven de golpe.
+  float ends = smoothstep(0.0, 0.12, at) * (1.0 - smoothstep(0.86, 1.0, at));
+  float show = step(0.0, age) * step(age, 1.0);
+  float near = smoothstep(0.7, 2.0, dist) * (1.0 - smoothstep(24.0, 38.0, dist));
+  vx.wisp_alpha = taper * ends * show * near * u_strength;
   vertex.world_position = p;
 }
 
@@ -134,8 +137,7 @@ struct Pix {
 };
 
 void Surface(inout Pix pix, inout MaterialInputs material) {
-  // (0,22 hasta 2026-12-13: no se veían; `clima.md` §11.7.)
-  material.base_color = vec4(vec3(1.0, 1.0, 0.97), pix.wisp_alpha * 0.32);
+  material.base_color = vec4(vec3(1.0, 1.0, 0.97), pix.wisp_alpha * 0.72);
 }
 
 void fragment() {

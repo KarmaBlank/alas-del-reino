@@ -71,7 +71,7 @@ public partial class FloatBody
         {
             return (D.Num(l[k]));
         }
-        var b = new FloatBody(D.ToInt(D.Num(i)), Vector3.Create(at(D.AsList<object>(p), 0L), at(D.AsList<object>(p), 1L), at(D.AsList<object>(p), 2L)), floats: !D.Eq(j["f"], false));
+        var b = new FloatBody(D.Whole(i), Vector3.Create(at(D.AsList<object>(p), 0L), at(D.AsList<object>(p), 1L), at(D.AsList<object>(p), 2L)), floats: !D.Eq(j["f"], false));
         if ((D.IsList(v)) && D.AsList<object>(v).Length >= 3)
         {
             b.Velocity = Vector3.Create(at(D.AsList<object>(v), 0L), at(D.AsList<object>(v), 1L), at(D.AsList<object>(v), 2L));

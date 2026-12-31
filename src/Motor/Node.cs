@@ -298,6 +298,13 @@ public class Node
         if (Scene != null) c.OnMount();
     }
 
+    public void RemoveComponent(Component c)
+    {
+        if (!Components.Remove(c)) return;
+        if (Scene != null) c.OnUnmount();
+        MarkChanged();
+    }
+
     public T GetComponent<T>() where T : class
     {
         foreach (var c in Components) if (c is T t) return t;

@@ -124,10 +124,10 @@ public partial class Melee
     public static Melee FromJson(DartMap<string, object> j)
     {
         var m = new Melee(Weapons.Of((string)j["w"]));
-        m.Phase = MeleePhase.Values[((D.NumOrNull(j["ph"])) is { } t1_ ? D.ToInt(t1_) : default(long?)) ?? 0];
-        m.Swing = SwingKind.Values[((D.NumOrNull(j["sw"])) is { } t2_ ? D.ToInt(t2_) : default(long?)) ?? 0];
+        m.Phase = MeleePhase.Values[D.WholeOrNull(j["ph"]) ?? 0];
+        m.Swing = SwingKind.Values[D.WholeOrNull(j["sw"]) ?? 0];
         m.T = ((D.NumOrNull(j["t"])) is { } t3_ ? t3_ : default(double?)) ?? 0.0;
-        m.Combo = ((D.NumOrNull(j["c"])) is { } t4_ ? D.ToInt(t4_) : default(long?)) ?? 0;
+        m.Combo = D.WholeOrNull(j["c"]) ?? 0;
         m.Charge = ((D.NumOrNull(j["ch"])) is { } t5_ ? t5_ : default(double?)) ?? 0.0;
         m.Stagger = ((D.NumOrNull(j["st"])) is { } t6_ ? t6_ : default(double?)) ?? 0.0;
         m.GuardBroken = D.Eq(j["gb"], true);

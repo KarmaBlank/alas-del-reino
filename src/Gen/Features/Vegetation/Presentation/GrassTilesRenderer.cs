@@ -88,6 +88,7 @@ public partial class GrassTilesRenderer
     public long _hidAt = 0;
     public Vector3 _lastCheck;
     public double _lastScale = 1.0;
+    double _lastStretch = 1.0;
     public double _sinceCheck = 1.0;
     /// <summary>Reloj del crecimiento (solo avanza; la hora del mundo puede saltar).</summary>
     public double _grow = 0.0;
@@ -120,15 +121,10 @@ public partial class GrassTilesRenderer
         o1_.SetFloat("pasto_ww", (DartPlatform.Environment["ALAS_PASTO_WW"] == "1") ? 1.0 : 0.0);
         double quadSize = ((config.Radius * (System.Math.PI / 2L)) / (D.Shl(1L, config.MaxLevel))) / config.PatchResolution;
         var manager = await GrassTileManager.Start(config);
-        var r = new GrassTilesRenderer(default(GrassTilesRenderer.CtorPrivate), config, material, manager, D.Build(new DartList<GrassTilesRendererRing>(), l2_ =>
-        {
-            foreach (var it3_ in DartList<(double, long)>.Of(new (double, long)[] { (1.0, 7L), (1.0, 3L), (0.45, 1L), (0.2, 1L) }))
-            {
-                double rank = it3_.Item1;
-                long rows = it3_.Item2;
-                l2_.Add(new GrassTilesRendererRing(_geometry(GrassTileMeshLib.BuildGrassTileMesh(quadSize: quadSize, maxRank: rank, rows: rows)), material));
-            }
-        }));
+        var amount = Amount;
+        var rings = new DartList<GrassTilesRendererRing>();
+        foreach (var mesh in _meshes(quadSize, amount)) rings.Add(new GrassTilesRendererRing(_geometry(mesh), material));
+        var r = new GrassTilesRenderer(default(GrassTilesRenderer.CtorPrivate), config, material, manager, rings) { _quadSize = quadSize, _amount = amount };
         foreach (var ring in r._rings)
         {
             r.Root.Add(D.Also(new Node(name: "grass-ring"), o4_ =>
@@ -138,6 +134,52 @@ public partial class GrassTilesRenderer
             }));
         }
         return r;
+    }
+
+    // ── Densidad (`grass_v2.md`, «Densidad») ─────────────────────────────
+    double _quadSize, _amount = 1;
+    System.Threading.Tasks.Task<GrassTileMesh[]> _denser;
+    double _denserAmount;
+
+    /// <summary>La que eligió el jugador (1 = la de siempre).</summary>
+    static double Amount => (Forced ?? global::Worldloom.Features.Graphics.Domain.GraphicsOptions.Current.GrassDensity) / 100.0;
+    /// <summary>`WL_HIERBA=50,100,200`: va cambiando la densidad cada 5 s (fotos).</summary>
+    static readonly string[] _forced = System.Environment.GetEnvironmentVariable("WL_HIERBA")?.Split(',');
+    static readonly System.Diagnostics.Stopwatch _since = System.Diagnostics.Stopwatch.StartNew();
+    static int? Forced => _forced is null ? null : int.Parse(_forced[(int)System.Math.Min(System.Math.Max(_since.Elapsed.TotalSeconds - 15, 0) / 5, _forced.Length - 1)]);
+
+    /// <summary>Las mallas de los cuatro anillos: completa de cerca, completa, media y rala.</summary>
+    static GrassTileMesh[] _meshes(double quadSize, double amount) =>
+    [
+        GrassTileMeshLib.BuildGrassTileMesh(quadSize: quadSize, maxRank: 1.0, rows: 7L, amount: amount),
+        GrassTileMeshLib.BuildGrassTileMesh(quadSize: quadSize, maxRank: 1.0, rows: 3L, amount: amount),
+        GrassTileMeshLib.BuildGrassTileMesh(quadSize: quadSize, maxRank: 0.45, rows: 1L, amount: amount),
+        GrassTileMeshLib.BuildGrassTileMesh(quadSize: quadSize, maxRank: 0.2, rows: 1L, amount: amount),
+    ];
+
+    /// <summary>
+    /// Si cambió la densidad elegida, arma las mallas en otro hilo y las
+    /// cambia: las teselas puestas no se tocan.
+    /// </summary>
+    void _checkAmount()
+    {
+        if (_denser is null)
+        {
+            if (Amount == _amount) return;
+            var (q, a) = (_quadSize, _denserAmount = Amount);
+            _denser = System.Threading.Tasks.Task.Run(() => _meshes(q, a));
+            return;
+        }
+        if (!_denser.IsCompleted) return;
+        var made = _denser.Result;
+        (_denser, _amount) = (null, _denserAmount);
+        for (var i = 0; i < made.Length; i++)
+        {
+            var (node, ring) = (Root.Children[i], _rings[i]);
+            node.RemoveComponent(ring.Component);
+            ring.Component = new GrassRingComponent(ring.Store, _geometry(made[i]), _material);
+            node.AddComponent(ring.Component);
+        }
     }
 
     public static MeshGeometry _geometry(GrassTileMesh m)
@@ -349,15 +391,17 @@ public partial class GrassTilesRenderer
     public void Update(Vector3 camera, Vector3 player, double time, double wing, double above, Vector3 fillColor, Vector3 sunDirection, Vector3 bounceColor, DartList<Vector4> trail, double dt, double buried = 0.0, Vector3 sunColor = null, double night = 0.0, double pixel = 0.0)
     {
         _grow += dt;
+        _checkAmount();
         _stepHidden();
         _applyPending(budgetUs: ApplyBudgetUs);
         // Volando alto se desvanece (shader) y solo después, con margen, se
         // quitan las teselas; al bajar se ponen antes de verse.
-        if (above > 42L)
+        double stretch = global::Worldloom.Features.Graphics.Domain.GraphicsOptions.Current.GrassFar;
+        if (above > 42L * stretch)
         {
             _on = false;
         }
-        if (above < 38L)
+        if (above < 38L * stretch)
         {
             _on = true;
         }
@@ -367,7 +411,7 @@ public partial class GrassTilesRenderer
         // los fundidos del shader y los anillos por igual: con Media (1) no
         // cambia nada.
         double scale = DrawDistance.Scale * global::Worldloom.Features.Graphics.Domain.GraphicsOptions.Current.GrassReach;
-        double reach = (1L - _smooth(22.0, 36.0, above)) * (1L - buried) * scale;
+        double reach = (1L - _smooth(22.0 * stretch, 36.0 * stretch, above)) * (1L - buried) * scale;
         double touch = (wing > 0L) ? 1.9 : 0.5;
         foreach (var t in trail)
         {
@@ -389,6 +433,7 @@ public partial class GrassTilesRenderer
         p.SetVec3("player", player);
         p.SetFloat("wing", wing);
         p.SetFloat("reach", reach);
+        p.SetFloat("far_end", GrassTileManagerLib.GrassTileRings.Far * stretch - 1.5);
         p.SetVec3("fill_color", fillColor);
         p.SetVec3("sun_dir", sunDirection);
         p.SetVec3("sun_color", sunColor ?? Vector3.Create(1.0, 0.9, 0.72));
@@ -413,7 +458,7 @@ public partial class GrassTilesRenderer
         {
             return;
         }
-        bool moved = (_lastCheck is null) || _lastCheck.DistanceTo(player) > 0.3 || (scale != _lastScale);
+        bool moved = (_lastCheck is null) || _lastCheck.DistanceTo(player) > 0.3 || (scale != _lastScale) || (stretch != _lastStretch);
         if ((!moved) && _sinceCheck < 0.5)
         {
             return;
@@ -425,7 +470,8 @@ public partial class GrassTilesRenderer
         _sinceCheck = 0.0;
         _lastCheck = player.Clone();
         _lastScale = scale;
-        _manager.Check(player, on: _on, scale: scale).Then((GrassTileChanges c) => { _pending.Add(new GrassTilesRendererBatch(c)); });
+        _lastStretch = stretch;
+        _manager.Check(player, on: _on, scale: scale, stretch: stretch).Then((GrassTileChanges c) => { _pending.Add(new GrassTilesRendererBatch(c)); });
     }
 
     /// <summary>

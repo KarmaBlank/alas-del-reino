@@ -21,7 +21,9 @@ public static partial class RiddenSlopeTestLib
             {
                 l1_.AddAll(PlanetCodex.Generate(seed).Species.Where((SpeciesDef s) => (s.LegCount == 4) && ((s.GlidePart == GlidePart.Membrane) || (s.GlidePart == GlidePart.RibSail))));
             }
-            l1_.AddAll(CreatureFamilyLib.ClassicSpecies.Where((SpeciesDef s) => s.FliesMounted).Take(1L));
+            l1_.AddAll(CreatureFamilyLib.ClassicSpecies.Where((SpeciesDef s) => s.FliesMounted && s.LegCount == 4).Take(1L));
+            // Sin patas también se monta: la Serpiente emplumada daba media vuelta (2026-12-30).
+            l1_.AddAll(CreatureFamilyLib.ClassicSpecies.Where((SpeciesDef s) => s.FliesMounted && s.LegCount == 0).Take(1L));
         });
         foreach (long fps in DartList<long>.Unmodifiable(new long[] { 60L, 25L }))
         {
@@ -93,7 +95,8 @@ public static partial class RiddenSlopeTestLib
                             }
                             @out.Writeln(($"  {s.Name}: rumbo {D.ToStringAsFixed(yawMax, 0L)}°, cabeceo " + $"{D.ToStringAsFixed(rate, 0L)}°/s, silla a {D.ToStringAsFixed(miss, 2L)} u"));
                             Comprobar.Expect(yawMax, Comprobar.LessThan(40L), reason: s.Name);
-                            Comprobar.Expect(rate, Comprobar.LessThan(60L), reason: s.Name);
+                            // La serpiente ondula: su lomo cabecea más que uno con patas.
+                            Comprobar.Expect(rate, Comprobar.LessThan(s.LegCount == 0 ? 160L : 60L), reason: s.Name);
                             Comprobar.Expect(miss, Comprobar.LessThan(0.15), reason: s.Name);
                         }
                         D.Print($"{fps} FPS, ladera {D.S(deg)}°, anda {D.S(walk)}\n{D.S(@out)}");

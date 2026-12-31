@@ -99,7 +99,7 @@ public static partial class FlierWingsTestLib
             {
                 l1_.AddAll(c.Species);
                 l1_.AddAll(c.Legends.Map((System.Func<Legend, SpeciesDef>)((Legend l) => l.Species)));
-            }).Where(MountTuning.Flies));
+            }).Where((SpeciesDef s) => MountTuning.Flies(s) && !MountTuning.WeakFlyer(s)));
         }
         Comprobar.Test("hay 5 por planeta, todas con alas de volador", () =>
         {

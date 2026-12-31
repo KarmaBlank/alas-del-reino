@@ -340,7 +340,7 @@ public partial class DigController
     public UnlitMaterial _levelMat;
     public Node _ghost;
     public Node _levelGhost;
-    public Node _pickInHand;
+    public readonly DartList<Node> _picksInHand = new DartList<Node>();
     public long? _seed;
     public DigOps _ops;
     public DigBase _base;
@@ -729,18 +729,22 @@ public partial class DigController
         Particles.Root.Layers = RenderLayers.Clouds;
         Game.Scene.Add(Root);
         // El pico en la mano: 3.ª persona (del codo) y vista.
-        var pick = _geo(DigMeshes.Pick());
+        // Uno por metal, del color del suyo; el gesto es el mismo.
+        foreach (var id in new[] { DigItems.Pico, ToolTiers.PicoCobre, ToolTiers.PicoHierro })
+        {
+        var pick = _geo(DigMeshes.Pick(id));
         var o9_ = new Node(name: "pico", mesh: new Mesh(pick, _toolMat));
         o9_.ShadowCastingMode = ShadowCastingMode.Off;
         o9_.Position = Vector3.Create(0.0, -0.044, 0.0);
         o9_.Visible = false;
-        _pickInHand = o9_;
-        Game.Traveler.Elbows[0].Add(_pickInHand);
-        var pickView = new Node(name: "pico-vista", mesh: new Mesh(pick, _toolMat));
+        _picksInHand.Add(o9_);
+        Game.Traveler.Elbows[0].Add(o9_);
+        var pickView = new Node(name: HandView.ViewName("pico-vista", id), mesh: new Mesh(pick, _toolMat));
         pickView.ShadowCastingMode = ShadowCastingMode.Off;
         pickView.Layers = RenderLayers.Clouds;
         pickView.Scale = Vector3.All(TravelerBody.Scale);
-        Camp.SwingTools[DigItems.Pico] = new SwingTool(inHand: _pickInHand, firstPerson: pickView, impact: _impact, speed: SwingSpeed);
+        Camp.SwingTools[id] = new SwingTool(inHand: o9_, firstPerson: pickView, impact: _impact, speed: SwingSpeed);
+        }
         // Clic: con material, sumar; con el pico, mantener sigue picando.
         System.Func<ItemStack, bool> prevUse = Camp.OnUse;
         Camp.OnUse = (ItemStack hand) => _use(hand) || ((prevUse is { } t10_ ? t10_(hand) : default(bool?)) ?? false);
@@ -1142,7 +1146,7 @@ public partial class DigController
             SceneryRenderer.GroundCut = null;
         }
         Camp.SwingTools.Remove(DigItems.Pico);
-        if (_pickInHand.Parent is { } t21_) t21_.Remove(_pickInHand);
+        foreach (var p in _picksInHand) p.Parent?.Remove(p);
         if (D.Identical(Game.RainRoofs[_rainKey], _rainRoofFn))
         {
             Game.RainRoofs.Remove(_rainKey);
@@ -1641,16 +1645,19 @@ public partial class DigController
         return look;
     }
 
+    /// <summary>Si la punta llega a [p] desde donde va el cuerpo; montado, desde la silla (`recursos.md` §5.21).</summary>
+    bool _reaches(Vector3 p) => p.DistanceTo(Game.HandsFrom) <= RockTuning.PickReach + 0.05;
+
     public (Vector3 Point, bool Wet)? _aim(Vector3 look)
     {
         var eye = Game.CameraPosition;
-        return Raycast(eye, look, eye.DistanceTo(_me) + TravelerBody.Reach + 0.35);
+        return Raycast(eye, look, eye.DistanceTo(Game.HandsFrom) + RockTuning.PickReach) is { } h && _reaches(h.Point) ? h : null;
     }
 
     // ── El pico ────────────────────────────────────────────────────────
     public bool _impact(Vector3 eye, Vector3 look)
     {
-        var hit = PickSwing.Touch(eye, look, eye.Normalized(), eye.DistanceTo(_me) + TravelerBody.Reach + 0.35, (Vector3 from, Vector3 way, double reach) => Raycast(from, way, reach) is { } h ? h.Point : null);
+        var hit = PickSwing.Touch(eye, look, eye.Normalized(), eye.DistanceTo(Game.HandsFrom) + RockTuning.PickReach, (Vector3 from, Vector3 way, double reach) => Raycast(from, way, reach) is { } h && _reaches(h.Point) ? h.Point : null);
         if (hit is null)
         {
             return false;
@@ -2227,7 +2234,7 @@ public partial class DigController
                     return true;
                 }
                 var id = d["id"];
-                var added = Ops.Confirm(D.ToInt(D.Num(n)), op, id: (id is string) ? (string)(((string)id)) : (string)(null));
+                var added = Ops.Confirm(D.Whole(n), op, id: (id is string) ? (string)(((string)id)) : (string)(null));
                 foreach (var o in added)
                 {
                     _changed(o);
@@ -2261,12 +2268,12 @@ public partial class DigController
                 {
                     return true;
                 }
-                long mi = D.ToInt(D.Num(m));
+                long mi = D.Whole(m);
                 if (mi < 0 || mi >= DigMaterial.Values.Length)
                 {
                     return true;
                 }
-                var op3 = DigOps.FromCell(D.ToInt(D.Num(c)), DigMaterial.Values[mi], _radius, baseAt: _baseAtDir);
+                var op3 = DigOps.FromCell(D.Whole(c), DigMaterial.Values[mi], _radius, baseAt: _baseAtDir);
                 long n3 = Ops.Push(op3);
                 s.SendGame(DigOps.Message(n3, op3));
                 _dirty = true;

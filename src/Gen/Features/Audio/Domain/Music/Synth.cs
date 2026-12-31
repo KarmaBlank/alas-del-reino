@@ -35,6 +35,8 @@ public partial class MusicMixer
     public readonly SfxSynth Sfx = new SfxSynth();
     /// <summary>Los titanes (`audio.md` §13), con su valle.</summary>
     public readonly TitanSynth Titans = new TitanSynth();
+    /// <summary>La tormenta (`audio.md` §14).</summary>
+    public readonly StormSynth Storm = new StormSynth();
     double _hush;
     double[] _l = new double[0], _r = new double[0], _tl = new double[0], _tr = new double[0];
     /// <summary>Volumen general (0..1).</summary>
@@ -87,6 +89,7 @@ public partial class MusicMixer
         Ambient.Render(l, r, frames);
         Sfx.Render(l, r, frames);
         Titans.Render(l, r, n);
+        Storm.Render(l, r, n);
         for (var i = 0; i < n; i++)
         {
             @out[2 * i] = (short)System.Math.Round(Limit(l[i]) * 32767);

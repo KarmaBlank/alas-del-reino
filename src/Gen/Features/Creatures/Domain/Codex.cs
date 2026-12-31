@@ -46,7 +46,7 @@ public partial class CodexEntryProgress
 
     public static CodexEntryProgress FromJson(DartMap<string, object> j)
     {
-        return new CodexEntryProgress(level: CodexLevel.Values[((D.NumOrNull(j["l"])) is { } t1_ ? D.ToInt(t1_) : default(long?)) ?? 0], firstSeenAt: ((D.AsList<object>(j["at"])) is { } t2_ ? t2_.Map((object e) => (D.Num(e))).ToList() : default(DartList<double>)), firstSeenDay: ((D.NumOrNull(j["d"])) is { } t3_ ? D.ToInt(t3_) : default(long?)) ?? 0, favoriteKnown: D.Eq(j["f"], true), rareSeen: D.Eq(j["r"], true), bondedCount: ((D.NumOrNull(j["b"])) is { } t4_ ? D.ToInt(t4_) : default(long?)) ?? 0, tasks: ((D.NumOrNull(j["t"])) is { } t5_ ? D.ToInt(t5_) : default(long?)) ?? 0);
+        return new CodexEntryProgress(level: CodexLevel.Values[D.WholeOrNull(j["l"]) ?? 0], firstSeenAt: ((D.AsList<object>(j["at"])) is { } t2_ ? t2_.Map((object e) => (D.Num(e))).ToList() : default(DartList<double>)), firstSeenDay: D.WholeOrNull(j["d"]) ?? 0, favoriteKnown: D.Eq(j["f"], true), rareSeen: D.Eq(j["r"], true), bondedCount: D.WholeOrNull(j["b"]) ?? 0, tasks: D.WholeOrNull(j["t"]) ?? 0);
     }
 
     public bool Done(CodexTask t)
@@ -99,7 +99,7 @@ public partial class Codex
         c.TameIntroSeen = D.Eq(j["i"], true);
         foreach (var h in (D.AsList<object>(j["h"])) ?? new DartList<object>())
         {
-            c.Claimed.Add(D.ToInt((D.Num(h))));
+            c.Claimed.Add(D.Whole(h));
         }
         var m = (D.AsMap<object, object>(j["e"])) ?? new DartMap<object, object>();
         foreach (var e in m.Entries)

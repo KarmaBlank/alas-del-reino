@@ -13,6 +13,8 @@ public partial class P
     public double Life = 0.0;
     public double Size = 0.0;
     public double Spin = 0.0;
+    /// <summary>Hoja de arbusto: plana y dando vueltas (`recursos.md` §5.7.2).</summary>
+    public bool Flat;
     public double Angle = 0.0;
     public double Gravity = 0.0;
     public double Drag = 0.0;
@@ -114,6 +116,7 @@ public partial class ParticleSystem
                 {
                     _nextSolid = D.Mod((j + 1), MaxEach);
                 }
+                list[j].Flat = false;
                 return list[j];
             }
         }
@@ -125,6 +128,7 @@ public partial class ParticleSystem
         {
             _nextSolid = D.Mod((i + 1), MaxEach);
         }
+        list[i].Flat = false;
         return list[i];
     }
 
@@ -159,7 +163,7 @@ public partial class ParticleSystem
     }
 
     /// <summary>Hojas que caen y vuelan con el viento (la copa que se deshace).</summary>
-    public void Leaves(Vector3 center, double radius, Vector3 up, long count, Vector3 color = null)
+    public void Leaves(Vector3 center, double radius, Vector3 up, long count, Vector3 color = null, double size = 1.0)
     {
         var c = color ?? Vector3.Create(0.3, 0.5, 0.2);
         for (long k = 0; k < count; k++)
@@ -168,13 +172,23 @@ public partial class ParticleSystem
             p.Alive = true;
             p.Age = 0.0;
             p.Life = 2L + _rng.NextDouble();
-            p.Size = 0.012 + _rng.NextDouble() * 0.01;
+            // Las del arbusto salen ya abiertas: el golpe se ve en el acto.
+            p.Size = (0.012 + _rng.NextDouble() * 0.01) * size;
             p.Gravity = 1.2;
             p.Drag = 2.5;
             p.Grow = 0.0;
             p.Spin = (_rng.NextDouble() - 0.5) * 8L;
             p.Pos.SetFrom(center + (_randUnit() * (radius * _rng.NextDouble())));
             p.Vel.SetFrom((_randUnit() * 0.4) + (up * 0.3));
+            // Salen del borde, no de adentro, y hacia afuera.
+            p.Flat = size > 1.0;
+            if (p.Flat)
+            {
+                p.Age = p.Life / 6.0;
+                var way = _randUnit();
+                p.Pos.SetFrom(center + (way * (radius * (0.7 + 0.3 * _rng.NextDouble()))));
+                p.Vel.SetFrom((way * 0.7) + (up * 0.6));
+            }
             double shade = 0.75 + _rng.NextDouble() * 0.4;
             p.Color.SetValues(c.X * shade, c.Y * shade, c.Z * shade, 1.0);
         }
@@ -412,11 +426,20 @@ public partial class ParticleSystem
             // Nace y muere con fundido de tamaño.
             double fade = System.Math.Min(1.0, System.Math.Min(t * 6L, (1L - t) * 3L));
             double s = p.Size * (1L + p.Grow * t) * fade;
+            if (p.Flat)
+            {
+                // El eje de la hoja da vueltas alrededor de la vertical.
+                var side = _up.Cross((System.Math.Abs(_up.Y) < 0.9) ? Vector3.Create(0.0, 1.0, 0.0) : Vector3.Create(1.0, 0.0, 0.0)).Normalized();
+                var front = _up.Cross(side);
+                double a1 = p.Angle, a2 = p.Angle * 0.7 + i;
+                _up.SetFrom(((side * System.Math.Cos(a1)) + (front * System.Math.Sin(a1))) * System.Math.Cos(a2) + (_up * System.Math.Sin(a2)));
+                _up.Normalize();
+            }
             _setFromTwo(_q, _up);
             _spinY(_q, p.Angle);
             var o9_ = _m;
             o9_.SetFromTranslationRotation(p.Pos, _q);
-            o9_.ScaleByDouble(s, s * 1.4, s, 1.0);
+            o9_.ScaleByDouble(p.Flat ? s * 0.8 : s, s * 1.4, p.Flat ? s * 0.15 : s, 1.0);
             mesh.SetInstanceTransform(i, _m);
             if (p.Color.W < 1L)
             {

@@ -304,7 +304,7 @@ public partial class StationOrder
         {
             return null;
         }
-        return new StationOrder(StationStateLib._int(D.AsMap<object, object>(m)["o"]), (string)D.AsMap<object, object>(m)["r"], StationStateLib._int(D.AsMap<object, object>(m)["n"]), ((string)D.AsMap<object, object>(m)["j"]) ?? "", StationStateLib._items(D.AsMap<object, object>(m)["p"]), ((D.NumOrNull(D.AsMap<object, object>(m)["m"])) is { } t33_ ? D.ToInt(t33_) : default(long?)));
+        return new StationOrder(StationStateLib._int(D.AsMap<object, object>(m)["o"]), (string)D.AsMap<object, object>(m)["r"], StationStateLib._int(D.AsMap<object, object>(m)["n"]), ((string)D.AsMap<object, object>(m)["j"]) ?? "", StationStateLib._items(D.AsMap<object, object>(m)["p"]), D.WholeOrNull(D.AsMap<object, object>(m)["m"]));
     }
 }
 
@@ -860,7 +860,7 @@ public partial class StationState
     public StationEffect Apply(DartMap<string, object> c, BuildState build, string me)
     {
         var fx = new StationEffect();
-        long? s = ((D.NumOrNull(c["s"])) is { } t52_ ? D.ToInt(t52_) : default(long?));
+        long? s = D.WholeOrNull(c["s"]);
         if (s is not null)
         {
             if (s.Value <= Seq)
@@ -883,7 +883,7 @@ public partial class StationState
         switch (c["k"])
         {
             case "est_orden":
-                var o2 = new StationOrder(StationStateLib._int(c["o"]), ((string)c["r"]) ?? "", StationStateLib._int(c["n"]), ((string)c["j"]) ?? "", StationStateLib._items(c["inv"]), ((D.NumOrNull(c["m"])) is { } t53_ ? D.ToInt(t53_) : default(long?)));
+                var o2 = new StationOrder(StationStateLib._int(c["o"]), ((string)c["r"]) ?? "", StationStateLib._int(c["n"]), ((string)c["j"]) ?? "", StationStateLib._items(c["inv"]), D.WholeOrNull(c["m"]));
                 QueueOf(id).Orders.Add(o2);
                 _bump(o2.Id);
                 if (o2.Who == me)
@@ -1166,7 +1166,7 @@ public static partial class StationStateLib
     // ── Ayudas de JSON ───────────────────────────────────────────────────
     public static long _int(object v)
     {
-        return ((D.NumOrNull(v)) is { } t64_ ? D.ToInt(t64_) : default(long?)) ?? 0;
+        return D.WholeOrNull(v) ?? 0;
     }
 
     public static double _d(object v)

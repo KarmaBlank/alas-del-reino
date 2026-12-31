@@ -112,6 +112,23 @@ public static class TitanVoiceTestLib
             True(new TitanVoices().Advance(9999, [new("c", 5000, 5000, 0.5, 1, 0)]).Count == 0, "lejos, nada");
             True(TitanVoices.Presence([a]) == 0 && TitanVoices.Presence([a with { Distance = 100 }]) == 1, "presencia");
         });
+        Comprobar.Test("en el menú manda la música y el titán queda lejos", () =>
+        {
+            var near = Note(TitanSay.Call, 60);
+            True(near.FromAfar().Heard && near.FromAfar().Loud is > 0.02 and < 0.12, $"{near.FromAfar().Loud}");
+            True(Note(TitanSay.Call, 3000).FromAfar().Distance == 3000, "el que ya está lejos no se acerca");
+            var m = new Soundscape(4) { Eager = true };
+            var l = new double[4096]; var r = new double[4096];
+            double silent = 0, longest = 0;
+            for (var t = 0.0; t < 520; t += 4096.0 / Rate)
+            {
+                m.Render(l, r, 4096, 1);
+                if (t < 3 && t > 1.5) True(m.Playing, "entra enseguida");
+                silent = m.Playing ? 0 : silent + 4096.0 / Rate;
+                longest = System.Math.Max(longest, silent);
+            }
+            True(longest <= Soundscape.RestMax + 1 && m.Passages > 1, $"silencio de {longest} s, {m.Passages} pasajes");
+        });
         Comprobar.Test("costo, y nada cuando no hay titanes", () =>
         {
             var s = new TitanSynth { Volume = 1 };

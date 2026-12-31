@@ -772,13 +772,13 @@ public partial class LiquidController
             {
                 continue;
             }
-            var b = _floats[D.ToInt(D.Num(id))];
+            var b = _floats[D.Whole(id)];
             var at = Vector3.Create(D.Num(x), D.Num(y), D.Num(z));
             if (b is not null)
             {
                 b.Position.SetFrom(at);
             }
-            if (Camp.Drops[D.ToInt(D.Num(id))] is { } t13_) t13_.Position.SetFrom(at);
+            if (Camp.Drops[D.Whole(id)] is { } t13_) t13_.Position.SetFrom(at);
         }
     }
 
@@ -1208,11 +1208,11 @@ public partial class LiquidController
                 }
                 if (D.Num(n) > 0L)
                 {
-                    sim.Pour(D.ToInt(D.Num(c)), D.ToInt(D.Num(n)));
+                    sim.Pour(D.Whole(c), D.Whole(n));
                 }
                 else
                 {
-                    sim.Take(D.ToInt(D.Num(c)), -D.ToInt(D.Num(n)));
+                    sim.Take(D.Whole(c), -D.Whole(n));
                 }
                 _dirty = true;
                 return true;
@@ -1231,7 +1231,7 @@ public partial class LiquidController
                 var w = d["w"];
                 if ((D.IsNum(t)) && (D.IsList(w)))
                 {
-                    sim.ApplyChunk(D.ToInt(D.Num(t)), D.AsList<object>(w));
+                    sim.ApplyChunk(D.Whole(t), D.AsList<object>(w));
                 }
                 return true;
             case "aguahola":

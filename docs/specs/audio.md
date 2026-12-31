@@ -765,8 +765,11 @@ voces, vidrio y unas pocas notas de piano en un espacio enorme. Se toma el
 
 ### 12.2 Cómo se compone
 
-- **Pasajes y silencio**: un pasaje dura 80 a 170 s y después hay **90 a 260 s
-  sin música**. Al entrar al mundo, 8 a 20 s de silencio; tras una pelea, 25.
+- **Pasajes y silencio**: un pasaje dura 120 a 240 s, entra en 12 s y se va en 14.
+  Después, una de tres veces (34 %) empieza el siguiente encima, sin silencio; las
+  demás hay **4 a 20 s callados**, y contando los fundidos nunca se oye menos que
+  un susurro por más de 30 s (dueño, 2026-12-30). Algunos pasajes (45 %) respiran
+  4 a 9 s por dentro. Al entrar al mundo, 2 a 5 s de silencio; tras una pelea, 10.
 - **El acorde** tiene cuatro voces y cambia cada 8 a 23 s: se mueven **una o dos,
   un solo paso** de la escala; las demás siguen sonando. Nunca quedan dos a medio
   tono ni se cruzan.
@@ -860,3 +863,30 @@ más tarde lejos, eco que sigue sonando cuando el golpe terminó, energía entre
 y 400 Hz, voces distintas y repetibles, cadencia de llamadas y respuesta, niveles
 sin saturar y costo. `WL_TITANES=carpeta Pruebas.exe TitanVoice` deja un `.wav`
 de un paseo junto a uno.
+
+### 13.5 En el menú principal
+
+El mundo de fondo puede tener un titán al lado, y sus pasos repetidos tapaban
+todo. Ahí **manda la música**: entra al segundo y entre pasajes descansa 6 a 12 s
+(en el juego, minutos). De los titanes solo se oye la **llamada**, como si
+estuviera a 2 200 u × tamaño o más; ni pasos, ni crujidos, ni respiración, y la
+música no se retira. Al entrar al mundo todo vuelve a lo normal.
+
+## 14. El sonido del clima (2026-12-30, pedido del dueño)
+
+La lluvia, el viento fuerte y los truenos no llegaban al audio: el clima cambiaba
+en silencio. `StormSynth`, todo por fórmula:
+
+- **Lluvia**: dos bandas de ruido (siseo y cuerpo) y gotas sueltas; crece con ella.
+- **Viento fuerte**: ulula en dos notas que suben y bajan con soplos que nunca
+  coinciden. Empieza con viento 0,35 y está entero en 0,9; la brisa sigue siendo
+  la de antes (§10).
+- **Trueno**: chasquido y hasta ocho retumbos. Llega **después** del relámpago,
+  según su distancia, y lejos solo queda el retumbo (el aire se come los agudos).
+- **Bajo techo** la lluvia queda afuera: sin agudos y más baja. Bajo el agua no
+  llega; sobre las nubes no llueve.
+- Los niveles se siguen con 1,6 s de suavizado: nada empieza de golpe. Con cielo
+  limpio no se calcula nada.
+
+Pruebas: `ManosYCieloTest` (se oye, no satura, con sol calla, bajo techo baja de
+0,6, el trueno cercano es más fuerte).

@@ -1523,7 +1523,7 @@ public partial class WorldPageState : State<WorldPage>
         }
         bool free = (!_showStart) && (!_menu.Open) && (!((bool)(object)_map.IsOpen.Value)) && (TypingGuard.TypingIn(except: _focus) is null);
         _game.CrouchHeld = free && HeldKeys.IsPressed(LogicalKeyboardKey.KeyC);
-        _threads.Held = free && (!_building.Building) && (!_ctrlDown) && (HeldKeys.IsPressed(LogicalKeyboardKey.KeyZ) || _mouse.SideButton || _pad.Hook);
+        _threads.Held = free && (!_building.Building) && (!_ctrlDown) && (HeldKeys.IsPressed(LogicalKeyboardKey.KeyQ) || _mouse.SideButton || _pad.Hook);
         bool bond = free && HeldKeys.IsPressed(LogicalKeyboardKey.KeyH);
         if (bond != _bondPolled)
         {
@@ -1640,7 +1640,7 @@ public partial class WorldPageState : State<WorldPage>
             }
         });
         // `--calidad` manda al arrancar; después, los botones de Esc.
-        DrawDistance.Current = DrawDistance.Parse(CameraSettingsStore.LoadDrawDistance());
+        DrawDistance.Current = DrawDistance.Parse(System.Environment.GetEnvironmentVariable("WL_DISTANCIA") ?? CameraSettingsStore.LoadDrawDistance());
         var mode = WorldGame.MeasureQuality ?? QualityMode.Parse(CameraSettingsStore.LoadQuality());
         if (mode == QualityMode.Custom)
         {
@@ -2678,7 +2678,12 @@ public partial class WorldPageState : State<WorldPage>
         }
         if (key == LogicalKeyboardKey.KeyQ)
         {
-            // En una pelea, Q suelta la habilidad de tu criatura (`combate.md`).
+            // El gancho se lee apretado (`_threads.Held`).
+            return KeyEventResult.Handled;
+        }
+        if (key == LogicalKeyboardKey.KeyZ && (!_ctrlDown))
+        {
+            // En una pelea, Z suelta la habilidad de tu criatura (`combate.md`).
             _combat.Ability();
             return KeyEventResult.Handled;
         }
@@ -3100,6 +3105,7 @@ public partial class WorldPageState : State<WorldPage>
                 }
                 // Con el inicio abierto se escribe el nombre: las
                 // teclas no mueven al viajero.
+                GameSounds.InMenu = _showStart;
                 _game.Tick(dt, (_showStart || _friends || away || _bench.Open) ? FlightInput.None : _wild.FilterInput(_building.FilterInput(_camp.FilterInput(_pad.Merge(FlightKeyboard.Read())))));
                 if (!away)
                 {
@@ -3226,6 +3232,7 @@ public partial class WorldPageState : State<WorldPage>
                     new Positioned(default(Positioned.CtorFill), child: new IgnorePointer(child: new ValueListenableBuilder<bool>(valueListenable: _wild.LowPrompt, builder: (BuildContext _1, bool low, global::Worldloom.Interfaz.Widget child) => new AnimatedAlign(duration: UiMotion.Quick, alignment: new Alignment(0.0, low ? 0.3 : 0.16), child: child), child: new ListenableBuilder(listenable: Listenable.Merge(DartList<Listenable>.Of(new Listenable[] { _villages.Panel, _combat.Hud })), builder: (BuildContext _1, global::Worldloom.Interfaz.Widget child) => new UiFade(visible: (((VillagePanel)(object)_villages.Panel.Value) is null) && (!((((CombatView)(object)_combat.Hud.Value) is { } t106_ ? ((bool?)t106_.InFight) : default(bool?)) ?? false)), child: child), child: new PromptView(model: _camp))))),
                     new Positioned(default(Positioned.CtorFill), child: new WildHudView(_wild)),
                     new Positioned(left: 16.0, bottom: 18L + _barsHeight + 12L, child: new IgnorePointer(child: new LootFeedView(feed: _camp.LootFeed, frame: _camp.LootFrame, clock: () => _camp.LootClock))),
+                    new Positioned(right: 16.0, top: 0.0, bottom: 0.0, child: new IgnorePointer(child: new Center(child: new BuildCostView(_building)))),
                     new Positioned(default(Positioned.CtorFill), child: new BuildingOverlay(controller: _building)),
                     new Positioned(default(Positioned.CtorFill), child: new BuildCatalog(controller: _building, onClose: () => { _setCaptured(true); })),
                     new Positioned(default(Positioned.CtorFill), child: new ValueListenableBuilder<bool>(valueListenable: _camp.Open, builder: (BuildContext context3, bool open, global::Worldloom.Interfaz.Widget _1) => new AnimatedSwitcher(duration: UiMotion.Quick, child: open ? (global::Worldloom.Interfaz.Widget)(new InventoryPanel(model: _camp, commands: _panel.Stream)) : (global::Worldloom.Interfaz.Widget)(new SizedBox(default(SizedBox.CtorShrink)))))),

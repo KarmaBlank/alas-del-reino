@@ -115,7 +115,7 @@ public partial class BuildingStore
     public static bool NeedsBackup(DartMap<string, object> d)
     {
         var v = d["v"];
-        return ((D.IsNum(v)) ? D.ToInt(D.Num(v)) : 0L) < BuildState.FormatVersion;
+        return ((D.IsNum(v)) ? D.Whole(v) : 0L) < BuildState.FormatVersion;
     }
 
     /// <summary>

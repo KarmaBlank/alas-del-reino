@@ -99,7 +99,7 @@ public partial class StationPanelState : State<StationPanel>
             _tray(q, k),
             new UiKeyLegend(DartList<(string, string)>.Unmodifiable(new (string, string)[]
             {
-                ("Clic", "encargar 1"),
+                ("Clic", "ver qué es"),
                 ("Shift+clic", "encargar 5"),
                 ("Clic der. en receta", "mantener 20"),
                 ("Clic der. en pedido", "cancelarlo"),
@@ -125,8 +125,9 @@ public partial class StationPanelState : State<StationPanel>
                 bool ok = _enough(r);
                 return new GestureDetector(onTap: () =>
                 {
+                    // Elegir solo muestra qué es; se encarga con «Pedir» (dueño, 2026-12-30).
                     SetState(() => { _chosen = r; });
-                    C.Order(r, HardwareKeyboard.Instance.IsShiftPressed ? 5L : 1L);
+                    if (HardwareKeyboard.Instance.IsShiftPressed) C.Order(r, 5L);
                 }, onSecondaryTap: () =>
                 {
                     SetState(() => { _chosen = r; });
@@ -153,6 +154,8 @@ public partial class StationPanelState : State<StationPanel>
         {
             l2_.Add(new Text(Items.Of(r.Result).Name, style: UiText.Subtitle(k)));
             l2_.Add(new SizedBox(height: UiSpace.Xs * k));
+            l2_.Add(new Text(ItemUse.Of(r.Result), style: UiText.Body(k)));
+            l2_.Add(new SizedBox(height: UiSpace.Sm * k));
             foreach (var e in r.Ingredients.Entries)
             {
                 l2_.Add(new Padding(padding: new EdgeInsets(default(EdgeInsets.CtorSymmetric), vertical: 1.5 * k), child: new Row(children: DartList<global::Worldloom.Interfaz.Widget>.Of(new global::Worldloom.Interfaz.Widget[]
@@ -164,6 +167,13 @@ public partial class StationPanelState : State<StationPanel>
             }
             l2_.Add(new SizedBox(height: 4L * k));
             l2_.Add(new Text("Cuenta tu mochila y los cofres de la base", style: UiText.Detail(k)));
+            l2_.Add(new SizedBox(height: UiSpace.Sm * k));
+            l2_.Add(new Row(children: DartList<global::Worldloom.Interfaz.Widget>.Of(new global::Worldloom.Interfaz.Widget[]
+            {
+                new UiButton(label: "Pedir", primary: true, onTap: () => C.Order(r, 1L)),
+                new SizedBox(width: UiSpace.Sm * k),
+                new UiButton(label: "Pedir 5", onTap: () => C.Order(r, 5L)),
+            })));
         })));
     }
 

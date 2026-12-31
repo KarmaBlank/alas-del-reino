@@ -153,6 +153,13 @@ public static class D
         return (T)o;
     }
     public static double Num(object o) => o switch { double d => d, long l => l, int i => i, float f => f, _ => throw new DartTypeError($"{o?.GetType()} no es número") };
+    /// <summary>
+    /// El `(o as num).toInt()` de Dart. Un entero pasa tal cual: por un
+    /// `double` se perdían los últimos bits de los ids de 62 bits, y al
+    /// recoger una piedra se marcaba otra (`recursos.md` §2).
+    /// </summary>
+    public static long Whole(object o) => o switch { long l => l, int i => i, _ => ToInt(Num(o)) };
+    public static long? WholeOrNull(object o) => o is null ? null : Whole(o);
     public static double? NumOrNull(object o) => o is null ? null : Num(o);
     public static double Num(double o) => o;
     public static long Int(object o) => o switch { long l => l, int i => i, double d when d == System.Math.Floor(d) => (long)d, _ => throw new DartTypeError($"{o?.GetType()} no es entero") };

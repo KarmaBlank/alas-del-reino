@@ -1285,3 +1285,19 @@ y un solo encaje la dibuja.
 - **Los rizos** (tres ondas de 2,6 a 5,3 u) van torcidos y con fuerza por zonas,
   y se apagan entre 8 y 26 largos: rectos, vistos desde lo alto, hacían una
   trama de cuadros en los lagos.
+
+## 24. El mar no es plano (2026-12-30, pedido del dueño)
+
+- **Otra capa de olas, cruzada** (`AddCross`): cuatro ondas de 9,3 a 3 u que van
+  hacia otro lado que las ocho grandes, como en Sea of Thieves, y tres rizos de 1,9
+  a 0,7 u para lo que está a los pies. Solo relieve: no mueven lo que flota. Se
+  apagan con la distancia antes de medir menos de un píxel.
+- La cara que mira al cielo se aclara y la otra se oscurece un poco: así la ola se
+  lee aunque el sol esté alto o detrás de las nubes.
+- **La tormenta no blanquea el mar**: el reflejo de las nubes se pintaba siempre
+  claro y con lluvia tapaba el agua entera como nieve. Con tormenta se va, y lo que
+  queda es oscuro como ellas.
+- Los lagos quedan igual.
+
+Fotos: `--foto-olas <carpeta>`, con `WL_ETAPA=3` solo las de ahora (sin medir) y
+`WL_CLIMA=tormenta`.

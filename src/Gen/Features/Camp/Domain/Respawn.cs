@@ -48,7 +48,7 @@ public partial class RespawnSpot
         {
             return null;
         }
-        return new RespawnSpot(D.ToInt(D.Num(id)), ((string)type), p, u);
+        return new RespawnSpot(D.Whole(id), ((string)type), p, u);
     }
 }
 

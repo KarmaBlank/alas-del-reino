@@ -1200,7 +1200,7 @@ public partial class ScaffoldOfBlueprints
         {
             return 0;
         }
-        long m = D.ToInt((D.Num(e[5])));
+        long m = D.Whole(e[5]);
         return PieceMasks.Valid(type, m) ? m : 0L;
     }
 
@@ -1277,7 +1277,7 @@ public partial class ScaffoldOfBlueprints
         {
             return null;
         }
-        return new ScaffoldOfBlueprints(D.ToInt(((D.NumOrNull(D.AsMap<object, object>(m)["i"])) ?? 0L)), D.ToInt(((D.NumOrNull(D.AsMap<object, object>(m)["b"])) ?? 0L)), $"{D.S(D.AsMap<object, object>(m)["nombre"] ?? "Plano")}", pending, masks: masks);
+        return new ScaffoldOfBlueprints((D.WholeOrNull(D.AsMap<object, object>(m)["i"]) ?? 0L), (D.WholeOrNull(D.AsMap<object, object>(m)["b"]) ?? 0L), $"{D.S(D.AsMap<object, object>(m)["nombre"] ?? "Plano")}", pending, masks: masks);
     }
 }
 

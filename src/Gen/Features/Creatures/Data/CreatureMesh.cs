@@ -266,7 +266,7 @@ public partial class CreatureMesh
     {
         get
         {
-            if (!_woolLateSet) { _woolLate = (Genome.Species.Plan == BodyPlan.Quadruped) && (Genome.Species.Coat == CoatStyle.Wool); _woolLateSet = true; }
+            if (!_woolLateSet) { _woolLate = CreatureBack.Woolly(Genome.Species); _woolLateSet = true; }
             return _woolLate;
         }
         set { _woolLate = value; _woolLateSet = true; }
@@ -944,7 +944,7 @@ public partial class CreatureMesh
             double x = System.Math.Sin(a) * r;
             if (Body.Hoofed)
             {
-                var (sx, dy) = _ungulate(s, up, r, _heavy, _hump);
+                var (sx, dy) = CreatureBack.Ungulate(s, up, r, _heavy, _hump);
                 x *= sx;
                 y = y * 1.1 + dy;
             }
@@ -952,7 +952,7 @@ public partial class CreatureMesh
             // no (las del frío por planeta).
             if (_wool)
             {
-                double k2 = _woolPuff(s);
+                double k2 = CreatureBack.WoolPuff(s);
                 x *= k2;
                 y *= k2;
             }
@@ -961,37 +961,6 @@ public partial class CreatureMesh
             ups.Add(up);
         }
         return new CreatureMeshRing(pts, cols, ups, i, _framePos(i), r);
-    }
-
-    /// <summary>
-    /// Cuánto se infla la lana a lo largo del lomo: nada en la cabeza, todo
-    /// del cuello a la grupa.
-    /// </summary>
-    public static double _woolPuff(double s)
-    {
-        return 1L + 0.35 * D.Clamp((double)((s - 0.05) / 0.15), 0.0, 1.0);
-    }
-
-    public static (double, double) _ungulate(double s, double up, double r, double heavy, double hump)
-    {
-        double bump(double c, double w)
-        {
-            double t = (s - c) / w;
-            return System.Math.Exp((-t) * t);
-        }
-        double top = System.Math.Max(0.0, up);
-        double low = System.Math.Max(0.0, -up);
-        double neck = bump(0.16, 0.12);
-        double chest = bump(0.4, 0.12);
-        double flank = bump(0.72, 0.12);
-        double rump = bump(0.9, 0.1);
-        // El cuello es fino: el ancho y el alto se achican.
-        // El pesado tiene cuello grueso: la papada es volumen, no lámina.
-        double thin = 1L - 0.4 * neck * (1L - 0.8 * heavy);
-        // El pesado, pecho ancho; el liviano, angosto.
-        double width = (1L - (0.25 - 0.4 * heavy) * chest + 0.05 * rump) * thin;
-        double dy = r * (top * ((0.1 + 0.16 * hump) * bump(0.36, 0.2) + 0.07 * rump - 0.4 * neck) + low * (0.4 * neck * (1L - hump) - 0.2 * chest * (1L - heavy) - 0.06 * hump * bump(0.28, 0.16) + 0.26 * flank));
-        return (width, dy);
     }
 
     /// <summary>

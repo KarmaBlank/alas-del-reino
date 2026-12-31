@@ -141,5 +141,33 @@ public static partial class AimStackTestLib
                 Comprobar.Expect(PieceRecords.RayHit(b, p, e, up, 4.0), Comprobar.IsNull);
             }
         });
+        Comprobar.Test("no hay soportes: se pone en el aire, se quita lo de abajo y su lugar queda libre", () =>
+        {
+            var r = new Room();
+            var wall = Pieces.Of(Pieces.Pared);
+            r.Build(Pieces.Suelo, c / 2L, c / 2L, at: AimStackTestLib._here);
+            var b = ((BuildBase)(object)r.Host.Bases.Values.Single);
+            r.Host.SupportGround = (long _1) => (double _2, double _3) => -50.0;
+            PieceRecord put(long level)
+            {
+                var made = r.Build(Pieces.Pared, c / 2L, 0.0, @base: b.Id, h: level * BuildGrid.Level);
+                Comprobar.Expect(made, Comprobar.HasLength(1L), reason: $"nivel {level}");
+                PieceRecord best = null;
+                foreach (var p in r.Host.PiecesOf(b.Id)) if (p.Type == Pieces.Pared && (best is null || p.Id > best.Id)) best = p;
+                return best;
+            }
+            var low = put(0L); var mid = put(1L); put(5L);
+            // Lejos de todo, también.
+            Comprobar.Expect(r.Build(Pieces.Suelo, 9.5 * c, c / 2L, @base: b.Id, h: 4L * BuildGrid.Level), Comprobar.HasLength(1L));
+            (bool Free, double H, long Level, string Slot, double X, double Yaw, double Z) look() => r.Host.FreeAbove(b.Id, wall, (Free: false, H: low.H, Level: 0L, Slot: low.Slot, X: low.X, Yaw: low.Yaw, Z: low.Z));
+            Comprobar.Expect(look().Level, 2L);
+            foreach (var gone in new[] { mid, low })
+            {
+                Comprobar.Expect(r.Host.RemovalProblem(gone.Id), Comprobar.IsNull);
+                foreach (var ch in r.Authority.Handle(new DartMap<string, object> { { "k", "desarmar" }, { "i", gone.Id }, { "j", "1" } }, 101.0)) r.Host.Apply(ch, me: "1");
+                Comprobar.Expect(r.Host.Pieces.ContainsKey(gone.Id), Comprobar.IsFalse);
+                Comprobar.Expect(look().Level, gone == mid ? 1L : 0L);
+            }
+        });
     }
 }

@@ -16,11 +16,11 @@ combinan. Por eso siempre suena a Worldloom y nunca es igual.
 azar = dados(semilla)                 // otra cada vez que abres el juego
 
 REPETIR SIEMPRE:
-    silencio(90 a 260 s)              // la primera vez, 8 a 20 s
+    silencio(4 a 20 s, a veces 0)     // la primera vez, 2 a 5 s
     tono = el anterior o un vecino
     sortear cuándo entra y sale cada capa
 
-    DURANTE 80 a 170 s:
+    DURANTE 120 a 240 s:
         el carácter se acerca de a poco al del lugar donde estás
 
         cada 8 a 23 s:                // ACORDE

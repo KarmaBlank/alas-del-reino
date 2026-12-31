@@ -25,7 +25,7 @@ public partial class WindWaves
     /// <summary>A cuánto corren las manchas (u/s).</summary>
     public const double Speed = 6.0;
     /// <summary>Lo que mide un casillero a favor del viento y de costado (u).</summary>
-    public const double Long = 11.0, Wide = 17.0;
+    public const double Long = 4.5, Wide = 13.0;
     /// <summary>Cada cuántos casilleros se repite el dibujo.</summary>
     public const double Period = 64.0;
     /// <summary>El rumbo del viento en el suelo de la cámara (unitario).</summary>
@@ -84,7 +84,8 @@ public partial class WindWaves
     {
         double q = across / Wide + y;
         double p = along / Long + x + 0.35 * System.Math.Sin(q * System.Math.PI);
-        return _smooth(0.46, 0.74, 0.68 * _noise(p, q, Period) + 0.32 * _noise(p * 2L, q * 2L, Period * 2L));
+        // Un vaivén de fondo: siempre viene otra ola detrás; el ruido la rompe.
+        return _smooth(0.48, 0.74, 0.45 * _noise(p, q, Period) + 0.25 * _noise(p * 2L, q * 2L, Period * 2L) + 0.3 * (0.5 + 0.5 * System.Math.Sin(p * System.Math.PI)));
     }
 
     public static double _noise(double x, double y, double period)
@@ -113,7 +114,7 @@ public partial class WindWaves
     /// </summary>
     public static double Amplitude(double @base)
     {
-        return 0.45 + 0.55 * _smooth(0.0, 0.6, @base);
+        return 0.7 + 0.3 * _smooth(0.0, 0.6, @base);
     }
 
     public static double _wrap(double a)

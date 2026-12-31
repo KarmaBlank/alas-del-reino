@@ -428,6 +428,18 @@ cuelga de la mano derecha. Todo es fórmula, sin animaciones grabadas:
   (`resources/domain/Chopping.cs`), `WorldAuthority` y
   `WorldChanges.canShake`; el de rama seca es la especie
   `ResourceNode.drySpecies`.
+
+**5.7.2 Se siente el golpe** (dueño, 2026-12-30: «no hay feedback a cortar un
+arbusto», «parece que pegas al aire»). Código: `CampController._bushFx`,
+`ChopTuning.BushSway` y `u_jolt_at` en `scenery.gdshader`.
+
+- **Cada golpe**: el arbusto se inclina hacia donde va el tajo y vuelve como un
+  resorte (8°, 3 vaivenes por segundo, 1 s), suelta 14 hojas de su color y suena
+  a ramas con un golpe seco. La placa lo inclina: un arbusto a la vez.
+- **El que lo corta**: se deshace en 34 hojas y 10 astillas, suena más grave y lo
+  que da vuela a la mano (§5.9).
+- **Sacudirlo con E**: el mismo vaivén, 9 hojas y solo el roce.
+
 - **Rama suelta, guijarro**: E lo toma (agacharse §5.2) y entra directo
   al inventario.
 - **Mata de pasto alto**: mantener E 0,5 s (la arranca) o un golpe de
@@ -1936,3 +1948,26 @@ más simple». Manda sobre lo de arriba donde lo contradiga.
   tocones, fogatas y lechos hacen sombra (≤ 3). Nada entra al reflejo
   (capa `RenderLayers.clouds`, la que el reflejo ya excluye). Apuntar se
   recalcula a 20 Hz y las partículas no reservan memoria por cuadro.
+
+### 5.22 La piedra que recoges es la que desaparece (2026-12-30, dueño)
+
+Recogías una piedra, te la daba y seguía en el suelo. El id de lo suelto
+(`NodeIds`) usa 62 bits y al aplicar un cambio pasaba por un decimal, que guarda 53:
+quedaba marcada otra piedra, que no existe. **Un id nunca pasa por un decimal**:
+se lee con `D.Whole`, y así en todos los cambios (ramas, matas, obras, granja,
+criaturas, titanes).
+
+### 5.23 La piedra partida no deja su choque (2026-12-30, dueño)
+
+Picada, la piedra la dibuja `RockBreakView` y la escenografía la da por escondida.
+Al partirse no cambiaba nada a la vista, el parche no se rehacía y, cuando los
+pedazos se esfumaban, su choque volvía invisible. El parche recuerda ahora qué
+formas quitó y las vuelve a poner cuando esa lista cambia. `--foto-piedra` escribe
+cuántas quedan (0).
+
+### 5.24 La herramienta se ve de su metal (2026-12-30, dueño)
+
+La hoja del hacha y del pico, la azada y la regadera llevan en la mano el color de
+su material, el mismo de su ícono (`ToolTiers.MetalOf`): cobre y hierro; las de
+piedra y pedernal, como siempre. Fotos: `--foto-tiers` con
+`WL_MANO=pico_cobre,hacha_hierro`.

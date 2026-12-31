@@ -77,7 +77,7 @@ public partial class VillageProgress
                     {
                         if (D.IsNum(e.Value))
                         {
-                            l1_[$"{D.S(e.Key)}"] = D.ToInt((D.Num(e.Value)));
+                            l1_[$"{D.S(e.Key)}"] = D.Whole(e.Value);
                         }
                     }
                 }
@@ -108,7 +108,7 @@ public partial class VillageProgress
                 var v = e.Value;
                 if ((D.IsList(v)) && (D.AsList<object>(v).Length == 2) && (D.IsNum(D.AsList<object>(v)[0])) && (D.IsNum(D.AsList<object>(v)[1])))
                 {
-                    p.Trades[$"{D.S(e.Key)}"] = (D.ToInt((D.Num(D.AsList<object>(v)[0]))), D.ToInt((D.Num(D.AsList<object>(v)[1]))));
+                    p.Trades[$"{D.S(e.Key)}"] = (D.Whole(D.AsList<object>(v)[0]), D.Whole(D.AsList<object>(v)[1]));
                 }
             }
         }

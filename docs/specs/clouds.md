@@ -519,6 +519,13 @@ despejado 3,4–3,9; tormenta a la vista 3,7–4,6; debajo de ella 4,1–4,8. So
 la Sonda, que dice menos de lo real (`rendimiento.md` §10.23). Falta medirlo
 en una GTX 1060.
 
+### 9.1.1 Los trazos blancos, en Godot (2026-12-30, dueño)
+
+No se veían nunca: al entrar a un mundo el reloj vuelve a empezar y esperaban la
+hora vieja. Ahora, si el reloj salta más de 5 s, se vuelven a repartir. Tres de
+cada cuatro cruzan **delante de los ojos**, de 3,5 a 11,5 u, a media altura. Con
+brisa sale la mitad que con viento.
+
 ## 16. Cúmulos pintados (estilo Ghibli)
 
 Estado: **Aprobado** (el dueño, 2026-12-30: «si no, las dejamos como estudio
@@ -590,3 +597,19 @@ cada paso.
 - El remolino y las hebras leen el mismo ruido ya calculado (`SoftNoise`).
 
 Quedó en 2,3 a 4,0 ms, con la misma foto.
+
+### 16.10 Sin granos (2026-12-30, dueño)
+
+Desde ciertos ángulos la nube se veía a puntos. El rayo gastaba el 70 % de sus
+pasos en la niebla de cerca y cruzaba la nube del fondo a zancadas, cada píxel con
+otra. Los pasos siguen ahora lo que mide un píxel a esa distancia (0,021 a 0,034
+por u, con tope 14 a 26 u), y al tocar una nube el borde se afina con seis
+mitades. Mismo costo.
+
+### 16.11 Atravesar una nube (2026-12-30, dueño)
+
+Por dentro ya no es un velo parejo: hay **huecos** y bancos más densos (la misma
+forma de la nube, más suelta), y por los huecos entra la luz del sol o de la luna.
+De noche las orillas de los huecos se aclaran con ella. En Debug a 720p cuesta de
+3,1 a 5,4 ms de placa con la pantalla llena. Fotos: `--foto-nubes <carpeta>` con
+`WL_DENTRO=1`.

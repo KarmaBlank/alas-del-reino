@@ -654,8 +654,8 @@ public partial class CreatureBody
             if (!RideSectionLateSet) { RideSectionLate = ((System.Func<DartList<(double, double, double)>>)(() =>
             {
                 double r = SaddleGirth;
-                double top = r * BackTop;
-                // El lomo: la malla llega a [backTop] × radio (aplana el anillo).
+                // El lomo de verdad (`CreatureBack`): el círculo más ancho de los dos.
+                double top = r * System.Math.Max(BackShape.Half, BackShape.Top);
                 var @out = DartList<(double, double, double)>.Of(new (double, double, double)[] { (0.0, -top, top) });
                 double legR = System.Math.Max(0.05, Genome.LegLength * 0.14);
                 double seg = Genome.SpineLength / System.Math.Max((double)1L, (double)(Spine.Count - 1));
@@ -1803,8 +1803,12 @@ public partial class CreatureBody
     /// <summary>Del centro de la columna a la silla (u), con [gap] sobre el lomo.</summary>
     public double SaddleRise(double gap)
     {
-        return SaddleGirth * BackTop + gap;
+        return SaddleGirth * BackShape.Top + gap;
     }
+
+    (double Half, double Top)? _backShape;
+    /// <summary>El lomo bajo la silla, en veces su radio (`criaturas.md` §7.3.11).</summary>
+    public (double Half, double Top) BackShape => _backShape ??= CreatureBack.Shape(Genome.Species, SaddleAt / System.Math.Max(1, Spine.Count - 1));
 
     public bool _legged
     {
@@ -3551,7 +3555,8 @@ public partial class CreatureBody
     /// </summary>
     public void _tieSpineToHeading(Vector3 up)
     {
-        bool tie = Ridden && _legged && (!_isSwimmer) && (!Airborne);
+        // También la que va sin patas: una serpiente en ladera daba media vuelta.
+        bool tie = Ridden && (!_isSwimmer) && (!Airborne);
         Spine.UseRootDir = tie;
         if (!tie)
         {

@@ -162,6 +162,7 @@ public partial class SfxSynthVoice
             var c33_ when c33_ == SfxKind.BobberPlop => 0.32,
             var c34_ when c34_ == SfxKind.FishPlop => 0.2,
             var c35_ when c35_ == SfxKind.HeartUp => 1.0,
+            var c350_ when c350_ == SfxKind.Bite => 0.2,
         }));
         double p1 = _pitch;
         _b1 = ((Band)(E.Kind switch
@@ -197,6 +198,7 @@ public partial class SfxSynthVoice
             var c62_ when c62_ == SfxKind.BobberPlop => new Band(1100L * p1, q: 0.9),
             var c63_ when c63_ == SfxKind.FishPlop => new Band(1400L * p1, q: 1.1),
             var c64_ when c64_ == SfxKind.BirdCall => new Band(3200L * p1, q: 1.0),
+            var c640_ when c640_ == SfxKind.Bite => new Band((700L + 1500L * E.Bright) * p1, q: 0.8),
             _ => new Band(300.0),
         }));
         _lp = ((Low)(E.Kind switch
@@ -215,6 +217,7 @@ public partial class SfxSynthVoice
             var c75_ when c75_ == SfxKind.SpellEarth => new Low(260L * p1),
             var c76_ when c76_ == SfxKind.Splash => new Low(300L + 300L * E.Bright),
             var c77_ when c77_ == SfxKind.Swim => new Low(240L * p1),
+            var c770_ when c770_ == SfxKind.Bite => new Low(420L * p1),
             _ => new Low(8000.0),
         }));
         // Segundo polo del agua (§10.11): el golpecito del plip y el
@@ -285,6 +288,7 @@ public partial class SfxSynthVoice
             var c105_ when c105_ == SfxKind.FishPlop => 0.1,
             var c106_ when c106_ == SfxKind.HeartUp => 0.55,
             var c107_ when c107_ == SfxKind.Swim => _swimLevel,
+            var c1070_ when c1070_ == SfxKind.Bite => 0.9,
         }));
     }
 
@@ -551,6 +555,15 @@ public partial class SfxSynthVoice
             case var c136_ when c136_ == SfxKind.Cloth:
                 double env3 = System.Math.Sin(System.Math.PI * D.Clamp((double)(t / _length), 0.0, 1.0));
                 return _b1.Run(w) * env3 * env3 * 0.7;
+            case var c1360_ when c1360_ == SfxKind.Bite:
+                // Se parte en pedacitos: cinco crujidos cada vez más flojos.
+                double crunch = 0;
+                for (var bit = 0; bit < 5; bit++)
+                {
+                    double since = t - (0.028 * bit + 0.004 * System.Math.Sin(bit * 7.3 + _pitch * 40));
+                    if (since > 0) crunch += System.Math.Exp((-since) / 0.009) * (1 - 0.15 * bit);
+                }
+                return (_b1.Run(w) * crunch * 1.1 + _lp.Run(w) * System.Math.Exp((-t) / 0.05) * 0.8) * System.Math.Min(1, t / 0.002) * 0.4;
             case var c137_ when c137_ == SfxKind.BowString:
                 // Chasquido de cuerda: un golpe seco y un zumbido grave que cae.
                 double snap = _b1.Run(w) * System.Math.Exp((-t) / 0.01) * 1.2;

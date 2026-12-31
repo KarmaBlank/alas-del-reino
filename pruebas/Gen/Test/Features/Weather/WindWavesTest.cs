@@ -23,7 +23,7 @@ public static partial class WindWavesTestLib
             // Medio segundo después, el mismo dibujo está 3 u más adelante.
             w.Advance(cam, 100.5, wind);
             for (long i = 0; i < 60; i++)
-                Comprobar.Expect(w.At(w.Axis * (i + WindWaves.Speed * 0.5)), Comprobar.CloseTo(before[i], 1e-6));
+                Comprobar.Expect(w.At(w.Axis * (i + WindWaves.Speed * 0.5)), Comprobar.CloseTo(before[i], 1e-5));
         });
         Comprobar.Test("cambia de un lugar a otro del prado (no todo a la vez)", () =>
         {

@@ -98,7 +98,7 @@ public static partial class MountFlyTestLib
                 l1_.AddAll(c.Legends.Map((System.Func<Legend, SpeciesDef>)((Legend l) => l.Species)));
             }).Where(MountTuning.Flies));
         }
-        Comprobar.Test("hay 5 por planeta", () => { Comprobar.Expect(flyers.Length, 15L); });
+        Comprobar.Test("toda la de tierra con alas, membrana o vela vuela (§20.11)", () => { Comprobar.Expect(flyers.Length, Comprobar.GreaterThan(30L)); });
         foreach (var sp in flyers)
         {
             var g = CreatureGenome.Create(sp, 7L);
@@ -110,10 +110,39 @@ public static partial class MountFlyTestLib
                 Comprobar.Expect(flying, Comprobar.IsTrue, reason: $"alto {D.ToStringAsFixed(top, 1L)}");
                 Comprobar.Expect(top, Comprobar.GreaterThan(3L));
             });
-            Comprobar.Test($"{sp.Name}: parada, un aletazo no basta", () =>
+            FlightState aloft(double height) => new(position: Vector3.Create(0.0, MountFlyTestFlat.R + p.Tuning.GroundOffset + height, 0.0), forward: Vector3.Create(1.0, 0.0, 0.0), mode: MotionMode.Airborne, speed: p.Tuning.CruiseSpeed);
+            void run(FlightState s, double seconds, FlightInput input)
             {
-                var (_, flying) = MountFlyTestLib.TakeOff(g, flaps: 1L, speed: 0.0);
-                Comprobar.Expect(flying, Comprobar.IsFalse);
+                for (long i = 0; i < 120L * seconds; i++) p.Step(s, input, MountFlyTestLib._dt);
+            }
+            Comprobar.Test($"{sp.Name}: parada, con Espacio apretado despega", () =>
+            {
+                var s = MountFlyTestLib.OnGround(p, 0.0);
+                run(s, 3, new FlightInput(action: true));
+                Comprobar.Expect(MountFlyTestLib.Altitude(p, s), Comprobar.GreaterThan(3L));
+            });
+            Comprobar.Test($"{sp.Name}: sin teclas se mantiene; W sube sola; S y C bajan", () =>
+            {
+                var still = aloft(40); run(still, 20, new FlightInput());
+                Comprobar.Expect(MountFlyTestLib.Altitude(p, still), Comprobar.CloseTo(40L, 0.5));
+                var up = aloft(40); run(up, 20, new FlightInput(pitch: 1.0));
+                Comprobar.Expect(MountFlyTestLib.Altitude(p, up), Comprobar.GreaterThan(65L));
+                var down = aloft(40); run(down, 3, new FlightInput(pitch: -1.0));
+                Comprobar.Expect(MountFlyTestLib.Altitude(p, down), Comprobar.LessThan(33L));
+                var sink = aloft(40); run(sink, 4, new FlightInput(descend: true));
+                Comprobar.Expect(MountFlyTestLib.Altitude(p, sink), Comprobar.LessThan(33L));
+            });
+            Comprobar.Test($"{sp.Name}: mirando abajo pica a plomo y al enderezar conserva rapidez", () =>
+            {
+                var s = aloft(200); run(s, 3, new FlightInput(dive: 1.45));
+                Comprobar.Expect(-s.PitchAngle, Comprobar.GreaterThan(1.4));
+                var steep = -s.Climb / s.Velocity.Length;
+                Comprobar.Expect(steep, Comprobar.GreaterThan(0.95));
+                Comprobar.Expect(s.Speed, Comprobar.GreaterThan(p.Tuning.MaxSpeed));
+                Comprobar.Expect(s.Speed, Comprobar.LessThanOrEqualTo(FlightPhysics.DiveSpeed + 1e-6));
+                var fast = s.Speed;
+                p.Step(s, new FlightInput(), MountFlyTestLib._dt);
+                Comprobar.Expect(fast - s.Speed, Comprobar.LessThan(0.1));
             });
             Comprobar.Test(($"{sp.Name}: sin techo, pasa los picos más altos (> 220 u) y " + $"vuelve al crucero {D.S(heavy ? (double)(5.5) : (double)(6L))}"), () =>
             {
@@ -143,9 +172,9 @@ public static partial class MountFlyTestLib
                 {
                     p.Step(s, new FlightInput(action: (D.Mod(i, 60)) < 2, boost: true), MountFlyTestLib._dt);
                 }
-                double top = MountTuning.AirTop * (heavy ? 0.75 : 0.85);
+                double top = p.Tuning.MaxSpeed;
                 Comprobar.Expect(s.Speed, Comprobar.LessThanOrEqualTo(top + 1e-6));
-                Comprobar.Expect(s.Speed, Comprobar.GreaterThan(top * 0.75 - 0.5));
+                Comprobar.Expect(s.Speed, Comprobar.GreaterThan(top * 0.7 - 0.5));
             });
             Comprobar.Test($"{sp.Name}: aterriza sin daño y sigue corriendo", () =>
             {

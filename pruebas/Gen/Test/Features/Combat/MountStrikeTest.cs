@@ -72,7 +72,7 @@ public static partial class MountStrikeTestLib
                 {
                     l1_.Add(x.Key);
                 }
-            }), DartList<string>.Of(new string[] { "Clic", "Clic der.", "Q", "Ctrl" }));
+            }), DartList<string>.Of(new string[] { "Clic", "Clic der.", "Z", "Ctrl" }));
             Comprobar.Expect(s[0].Label, "Mordisco");
             Comprobar.Expect(s[0].Ready, Comprobar.CloseTo(0.5, 1e-9));
             Comprobar.Expect(s[1].Ready, 1L);

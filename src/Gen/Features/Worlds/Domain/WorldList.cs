@@ -56,7 +56,7 @@ public partial class WorldEntry
             return null;
         }
         var name = D.AsMap<object, object>(j)["nombre"];
-        return new WorldEntry(id: ((string)id), name: ((name is string) && DartString.IsNotEmpty(DartString.Trim(((string)name)))) ? ((string)name) : "Mundo", seed: D.ToInt(D.Num(seed)), folder: (D.AsMap<object, object>(j)["carpeta"] is string) ? (string)D.AsMap<object, object>(j)["carpeta"] : "", created: DartDateTime.TryParse($"{D.S(D.AsMap<object, object>(j)["creado"])}"), lastPlayed: DartDateTime.TryParse($"{D.S(D.AsMap<object, object>(j)["jugado"])}"));
+        return new WorldEntry(id: ((string)id), name: ((name is string) && DartString.IsNotEmpty(DartString.Trim(((string)name)))) ? ((string)name) : "Mundo", seed: D.Whole(seed), folder: (D.AsMap<object, object>(j)["carpeta"] is string) ? (string)D.AsMap<object, object>(j)["carpeta"] : "", created: DartDateTime.TryParse($"{D.S(D.AsMap<object, object>(j)["creado"])}"), lastPlayed: DartDateTime.TryParse($"{D.S(D.AsMap<object, object>(j)["jugado"])}"));
     }
 }
 

@@ -189,7 +189,7 @@ public partial class GrassRings
     /// 3 rala, -1 fuera. [current]: el anillo que tiene
     /// ahora (para la histéresis).
     /// </summary>
-    public long RingFor(double distance, long current)
+    public long RingFor(double distance, long current, double stretch = 1.0)
     {
         double edge(double limit, long ring)
         {
@@ -207,7 +207,7 @@ public partial class GrassRings
         {
             return 2;
         }
-        if (distance < edge(Far, 3L))
+        if (distance < edge(Far * stretch, 3L))
         {
             return 3;
         }

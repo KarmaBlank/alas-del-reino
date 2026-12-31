@@ -189,6 +189,6 @@ public partial class WeatherState
 
     public static WeatherState FromJson(DartMap<string, object> json)
     {
-        return new WeatherState(seed: ((D.NumOrNull(json["seed"])) is { } t3_ ? D.ToInt(t3_) : default(long?)) ?? 0, @override: WeatherOverride.FromJson(json["override"]));
+        return new WeatherState(seed: D.WholeOrNull(json["seed"]) ?? 0, @override: WeatherOverride.FromJson(json["override"]));
     }
 }

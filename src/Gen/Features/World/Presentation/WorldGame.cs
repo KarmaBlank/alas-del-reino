@@ -429,6 +429,8 @@ public partial class WorldGame
     /// </summary>
     public StaminaGear BirdStaminaGear = StaminaGear.None;
     public StaminaGear CreatureStaminaGear = StaminaGear.None;
+    /// <summary>Lo mismo por el aire (`criaturas.md` §20.11): las de alas chicas se cansan antes.</summary>
+    public StaminaGear CreatureAirGear = StaminaGear.None;
     /// <summary>Para el arco de la derecha de la mira (null: no se monta).</summary>
     public readonly ValueNotifier<global::Worldloom.Features.Mount.Domain.MountStaminaHud> MountStaminaHud = new ValueNotifier<global::Worldloom.Features.Mount.Domain.MountStaminaHud>(null);
     /// <summary>
@@ -1453,7 +1455,7 @@ public partial class WorldGame
         }
         var body = _sim.Active;
         bool moving = (walk is not null) ? walk.Length2 > 0.04 : ((!body.IsGrounded) || System.Math.Abs(input.Pitch) > 0.1);
-        bool ok = MountStamina.Step(dt, wantsBoost: input.Boost && moving, mealBonus: CreatureMeals.MountStaminaBonus, gear: _onCreature ? CreatureStaminaGear : BirdStaminaGear);
+        bool ok = MountStamina.Step(dt, wantsBoost: input.Boost && moving, mealBonus: CreatureMeals.MountStaminaBonus, gear: _onCreature ? (body.IsGrounded ? CreatureStaminaGear : CreatureAirGear) : BirdStaminaGear);
         return input.Boost && (ok || (!moving));
     }
 
@@ -2392,6 +2394,7 @@ public partial class WorldGame
                 r.Bird.Body.Position = r.Bird.Body.Position + delta;
             }
         }
+        _followCamera.Carry(delta);
         if (OnCarried is { } t57_) t57_(delta);
     }
 
@@ -2499,25 +2502,48 @@ public partial class WorldGame
     /// <summary>`--sin-cuerpo`: la 1.ª persona de antes, para fotos lado a lado.</summary>
     public static bool BodyInView = true;
 
+    /// <summary>Montado, cuánto van los ojos por encima de la cabeza (u): la vista despejada, como a caballo (`primera_persona.md` §3.4).</summary>
+    public const double RideEyeOver = 0.2;
+    double _eyeDt;
+    /// <summary>Cuánto va de cabeza el cuerpo de la criatura montada (rad), para los ojos.</summary>
+    public double CreatureSteep = 0.0;
+
+    /// <summary>El cuerpo del viajero para medir a qué llega: montado, sentado en la silla (`recursos.md` §5.21).</summary>
+    public Vector3 HandsFrom => _onCreature ? _view.Rider.Position : _sim.Rider.Position;
+
     public Vector3 _eyes(FlightState rider)
     {
         var up = rider.Up;
+        // En picada, los ojos se inclinan con la montura: si no, a plomo se
+        // miraba el propio regazo (`mount.md` §23).
+        double steep = (_view.Mounted || _onCreature) ? D.Clamp((double)(-_view.Active.PitchAngle), 0.0, FlightPhysics.SteepestDive) : 0.0;
+        if (_onCreature)
+        {
+            steep = CreatureSteep;
+        }
+        if (steep > 0L)
+        {
+            var ahead = rider.Forward - (up * rider.Forward.Dot(up));
+            ahead.Normalize();
+            up = (up * System.Math.Cos(steep)) + (ahead * System.Math.Sin(steep));
+        }
         // Ojos del viajero dibujado × 1,8 (`primera_persona.md` §2-3).
         var eye = rider.Position + (up * ((TravelerBody.EyeAboveCenter(eyeHeight: _physics.Tuning.EyeHeight, seated: (_view.Mounted || _onCreature) ? 1.0 : 0.0) + TravelerBody.FeetBelowCenter) * Crouch.EyeScale - TravelerBody.FeetBelowCenter));
         double want = 0.0;
         if (_view.Mounted && (_birdModel is not null))
         {
             var top = _bird.HeadTop(up);
-            want = System.Math.Max(0.0, (top - eye).Dot(up) + 0.08 * _view.Bird.Genome.Size);
+            want = System.Math.Max(0.0, (top - eye).Dot(up) + RideEyeOver * _view.Bird.Genome.Size);
         }
         else if (_onCreature && (CreatureHeadTop is not null))
         {
             // En una criatura, igual: la vista pasa por encima de su cabeza
             // (`criaturas.md` §7.3.3); si no, la cabeza tapa medio cuadro.
-            want = System.Math.Max(0.0, (CreatureHeadTop - eye).Dot(up) + 0.08);
+            want = System.Math.Max(0.0, (CreatureHeadTop - eye).Dot(up) + RideEyeOver + 0.12 * CreatureGirth);
         }
-        // Suave: la cabeza del ave se mueve y la vista no debe saltar.
-        _eyeLift += (want - _eyeLift) * 0.15;
+        // Suave: la cabeza se mueve al andar y la vista no debe temblar con ella
+        // (`primera_persona.md` §3.4). Por tiempo, no por cuadro.
+        _eyeLift += (want - _eyeLift) * (1L - System.Math.Exp((_onCreature ? -2.5 : -9.75) * _eyeDt));
         return eye + (up * _eyeLift);
     }
 
@@ -3036,11 +3062,23 @@ public partial class WorldGame
                 {
                     pitch = -pitch;
                 }
-                input = new FlightInput(turn: turn, pitch: pitch, action: input.Action, boost: input.Boost, interact: input.Interact);
+                // En 1.ª persona se pica mirando: la nariz va adonde miras y el
+                // rumbo también (`mount.md` §23).
+                double plunge = (_followCamera.FirstPerson && (_sim.Mounted || _onCreature) && (body.Mode == MotionMode.Airborne)) ? DiveLook.Of(_followCamera.LookPitch) : 0.0;
+                if (plunge > 0L && heading.Length2 > 0.5)
+                {
+                    var flat = body.Forward - (body.Up * body.Forward.Dot(body.Up));
+                    if (flat.Length2 > 1e-6)
+                    {
+                        flat.Normalize();
+                        turn = D.Clamp((double)(turn + System.Math.Atan2(heading.Dot(body.Up.Cross(flat)), heading.Dot(flat)) * 2.5), -1.0, 1.0);
+                    }
+                }
+                input = new FlightInput(turn: turn, pitch: pitch, action: input.Action, boost: input.Boost, interact: input.Interact, dive: plunge);
                 var air = DebugAir;
                 if (air is not null)
                 {
-                    input = new FlightInput(turn: air.Turn, pitch: air.Pitch, action: air.Action, boost: air.Boost, interact: input.Interact);
+                    input = new FlightInput(turn: air.Turn, pitch: air.Pitch, action: air.Action, boost: air.Boost, interact: input.Interact, dive: System.Math.Max(plunge, air.Dive));
                 }
             }
             // Los titanes se mueven y llevan a quien va en su lomo ANTES de la
@@ -3088,6 +3126,8 @@ public partial class WorldGame
             _lap("fisica");
             var rider = _view.Rider;
             RiderDrawBase.SetFrom(rider.Position);
+            _followCamera.CreaturePitch = _onCreature ? rider.PitchAngle : null;
+            _followCamera.Ridden = _view.Mounted || _onCreature;
             if (_onCreature)
             {
                 // En la silla real (§7.3.1), con su cabeceo y su alabeo.
@@ -3113,12 +3153,14 @@ public partial class WorldGame
                 o86_.FirstPerson = fp.Value;
                 o86_.Facing = false;
             }
+            _eyeDt = step;
             var eyes = _eyes(rider);
             _followCamera.Update(_flight, step, size: _view.Mounted ? 2.5 * _view.Bird.Genome.Size : _onCreature ? System.Math.Max(TravelerBody.CameraSize, CreatureCameraSize) : TravelerBody.CameraSize, head: eyes, freeLook: !_view.Mounted, onFoot: !_view.Mounted);
             // En primera persona la cámara va en la cabeza del viajero: su
             // cabeza y los brazos, no: se ve el cuerpo hasta los pies
             // (`primera_persona_v2.md`).
-            _traveler.OwnEyes = _followCamera.FirstPersonAmount >= 0.5;
+            // Con la cámara libre se lo ve desde afuera: entero.
+            _traveler.OwnEyes = _followCamera.FirstPersonAmount >= 0.5 && _followCamera.OverrideAmount < 0.5;
             _traveler.LookAt.SetFrom(_followCamera.View);
             _traveler.EyeAt.SetFrom(eyes);
             _traveler.Root.Visible = ((!_traveler.OwnEyes) || BodyInView) && (Stroll is null);
@@ -3205,7 +3247,7 @@ public partial class WorldGame
             // rápido (ahí ya están las rayitas de velocidad).
             double altitude = _physics.AltitudeOf(_flight);
             double low = 1L - D.Clamp((double)((altitude - 6L) / 20L), 0.0, 1.0);
-            if (_wisps is { } t93_) t93_.Update(time: _time, player: _flight.Position, camera: _cameraPosition, strength: _sky.Daylight * low * (1L - speed01), breeze: (_weather is { } t94_ ? ((double?)t94_.Wind.Gust) : default(double?)));
+            if (_wisps is { } t93_) t93_.Update(time: _time, player: _flight.Position, camera: _cameraPosition, strength: _sky.Daylight * low * (1L - speed01), breeze: (_weather is { } t94_ ? ((double?)t94_.Wind.Gust) : default(double?)), look: CameraLook);
             _updateLeaves(step);
             _lap("viento");
             _publishHud();
@@ -3408,6 +3450,13 @@ public partial class WorldGame
         _updateSnowAndGusts(weather);
         _sky.Gloom = weather.Now.Gloom;
         // Olas de tormenta (las mismas en el dibujo y al flotar).
+        // Lo que se oye del clima (`audio.md` §14): la lluvia, el viento y los truenos que llegan.
+        GameSounds.Storm(StormLevels.Of(System.Math.Max(weather.Now.Rain, 0.0), weather.Wind.Base, weather.Wind.Gust, weather.ShelterUniforms.CameraCover, UnderwaterAmount,
+            aboveClouds: _cameraPosition.Length - weather.BaseClouds.SeaRadius > weather.BaseClouds.Bottom + 25L));
+        foreach (var cue in weather.TakeThunder())
+        {
+            GameSounds.Thunder(cue.Loudness * (1L - 0.8 * UnderwaterAmount), cue.Distance);
+        }
         if (_ocean is { } t123_) t123_.SetWeather(storm: weather.Now.Waves, rain: weather.Now.Rain);
         // Suelo mojado y charcos.
         if (_terrain is { } t124_) t124_.SetWeather(wetness: weather.Now.Wetness, rain: weather.Now.Rain);
@@ -3459,6 +3508,9 @@ public partial class WorldGame
         // Densidad donde está la cámara.
         _cloudInside = (((ViewMode)(object)Mode.Value) == ViewMode.Flight) ? _cloudAt(@field, _cameraPosition) : 0.0;
     }
+
+    /// <summary>Cuánta nube hay ahora en [p] (fotos).</summary>
+    public double CloudAt(Vector3 p) => _cloudAt(_cloudField, p);
 
     /// <summary>Cuánta nube hay en [p]: la pintada (`clouds.md` §16) y, donde el aire está cargado, la de humo.</summary>
     double _cloudAt(CloudField field, Vector3 p)

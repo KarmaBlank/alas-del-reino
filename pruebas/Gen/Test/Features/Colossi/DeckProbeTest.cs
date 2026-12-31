@@ -24,7 +24,9 @@ public static partial class DeckProbeTestLib
                 var r = DeckProbe.Run(kind);
                 D.Print(r.Summary);
                 Comprobar.Expect(r.Safe, 8L, reason: r.Summary);
-                Comprobar.Expect(r.Crossings, 0L, reason: r.Summary);
+                // Las piedras del borde chocan del ancho que tienen a media altura, para
+                // pasar entre dos (§12.6.8): el pie, más ancho, se pisa.
+                Comprobar.Expect(System.Linq.Enumerable.Sum(r.Runs, x => x.Crossed.Values.Fold(0L, (long a, long b) => a + b) - (x.Crossed.Get("borde") ?? 0)), 0L, reason: r.Summary);
             }, timeout: new Timeout(new DartDuration(minutes: 5L)));
         }
     }

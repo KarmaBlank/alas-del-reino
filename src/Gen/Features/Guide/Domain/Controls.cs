@@ -21,7 +21,7 @@ public static partial class ControlsLib
             ("Mantener C", "agacharte (más lento; en pasto alto o arbustos no te ven)"),
             ("Cayendo: W / S", "picada / abrirse y frenar"),
             ("En el aire: mantener Espacio", "planear (hilo de Viento)"),
-            ("Mantener Z o el botón lateral", "gancho a donde miras; a tu criatura: montarla (hilo de Amarre)"),
+            ("Mantener Q o el botón lateral", "gancho a donde miras; a tu criatura: montarla (hilo de Amarre)"),
             ("E", "montar el ave (de frente, junto a ella)"),
             ("X", "silbar: viene tu criatura (sin ella afuera, el ave)"),
         })),
@@ -29,6 +29,7 @@ public static partial class ControlsLib
         {
             ("W / S", "subir / bajar"),
             ("A / D", "girar"),
+            ("Mirar abajo", "bajar en picada, hasta en vertical"),
             ("Espacio", "aletear"),
             ("Shift", "impulso"),
             ("E", "bajarte (también en el aire)"),
@@ -36,7 +37,7 @@ public static partial class ControlsLib
         ("Cámara", DartList<(string, string)>.Unmodifiable(new (string, string)[]
         {
             ("Clic", "capturar el mouse para mirar"),
-            ("F3", "cambiar la vista: 1.ª persona → 3.ª detrás → 3.ª de frente"),
+            ("F3", "cambiar la vista (también montado): 1.ª persona → 3.ª detrás → 3.ª de frente"),
             ("Esc", "soltar el mouse · ajustes"),
             ("M", "ver el planeta"),
         })),
@@ -95,10 +96,10 @@ public static partial class ControlsLib
             ("Mantener clic", "golpe fuerte · con el arco, tensar"),
             ("Mantener clic derecho", "bloquear (justo a tiempo: parry)"),
             ("Ctrl", "esquivar"),
-            ("Q", "soltar la habilidad de tu criatura (cargada)"),
+            ("Z", "soltar la habilidad de tu criatura (cargada)"),
             ("V", "llamar o despedir · montado: cambiar de criatura"),
             ("Montado: clic / clic derecho", "técnica básica / segunda"),
-            ("Montado: Q · Ctrl", "técnica cargada · tu criatura esquiva"),
+            ("Montado: Z · Ctrl", "técnica cargada · tu criatura esquiva"),
         })),
         ("Construir (martillo)", DartList<(string, string)>.Unmodifiable(new (string, string)[]
         {

@@ -32,7 +32,7 @@ public sealed partial class DevCreatureFilter : DartEnum
 {
     public static readonly DevCreatureFilter Rides = new("rides", 0, "Se montan", s => s.Rideable);
     public static readonly DevCreatureFilter Flies = new("flies", 1, "Vuelan", s => s.Plan == BodyPlan.Bird || s.Ways.Flies || s.AirStyle == AirStyle.Fly);
-    public static readonly DevCreatureFilter Glides = new("glides", 2, "Planean", s => s.Ways.Glides);
+    public static readonly DevCreatureFilter Glides = new("glides", 2, "Alas chicas", s => MountTuning.WeakFlyer(s));
     public static readonly DevCreatureFilter Swims = new("swims", 3, "Nadan", s => s.Aquatic || s.Ways.Water);
     public static readonly DevCreatureFilter Land = new("land", 4, "Terrestres", s => !s.Aquatic && s.LegCount > 0L && s.Plan != BodyPlan.Bird);
     public static readonly DartList<DevCreatureFilter> Values = DartList<DevCreatureFilter>.Unmodifiable(new DevCreatureFilter[] { Rides, Flies, Glides, Swims, Land });

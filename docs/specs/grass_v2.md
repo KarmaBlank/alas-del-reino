@@ -289,3 +289,17 @@ viene de todo el cielo: la hondura se abre un 60 % y la hoja aclara un 45 %
 
 Sobre tierra u hojarasca la hoja sigue siendo verde: con el color del suelo, en
 el bosque salía casi negra.
+
+## Hasta dónde se ve (2026-12-30, pedido del dueño)
+
+En Alta las matas ralas siguen **1,7 veces más lejos** (de 52 a unas 88 u): son las
+de rango bajo, pocas y anchas, y se achican de a poco hasta el final. En Media y
+Baja, donde siempre.
+
+## Densidad (2026-12-30, pedido del dueño)
+
+Opción «Densidad de la hierba»: 25, 50, 100, 150 o 200 % de las matas de siempre.
+La malla de la tesela saca las matas en orden, así que con menos quedan las primeras
+y con más se agregan al final: ninguna se mueve. Las mallas se arman en otro hilo y
+se cambian juntas. En un prado, a 720p en Debug en la PC del dueño: 298, 241, 216,
+188 y 162 FPS. Fotos: `WL_HIERBA=25,50,100` la va cambiando cada 5 s.

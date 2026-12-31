@@ -1234,12 +1234,9 @@ public partial class CreatureController
         _riding = true;
         c.Body.AccelScale = 6.0;
         c.Brain.State = BrainStateOfCreatureBrain.Follow;
-        // Los controles, solo la primera vez que montas cada especie.
-        if (_toldRide.Add(c.Genome.Species.Number)) _say($"Vas en {c.Genome.Species.Name}", detail: MountTuning.Flies(c.Genome.Species) ? "Salta y Espacio: vuela · E baja · V cambia de criatura" : MountTuning.Glides(c.Genome.Species) ? "Salta desde lo alto: planea · E baja · V cambia de criatura" : "E baja · V cambia de criatura");
         ResearchTask(c.Genome.Species.Number, CodexTask.Ride);
     }
 
-    readonly HashSet<long> _toldRide = new();
 
     public void _dismount()
     {
@@ -1643,6 +1640,7 @@ public partial class CreatureController
         {
             var b = CompanionBoosts.Of(ridden);
             Game.CreatureStaminaGear = new StaminaGear(max: b.Stamina, cost: b.SprintCost, regen: b.StaminaRegen);
+            Game.CreatureAirGear = new StaminaGear(max: b.Stamina, cost: b.SprintCost * MountTuning.AirCost(ridden.Species), regen: b.StaminaRegen);
             // El resto del equipo de la montada (`fauna_por_planeta.md` §5).
             var o43_ = Game;
             o43_.CreatureGlideScale = b.GlideSink;
@@ -2337,7 +2335,8 @@ public partial class CreatureController
             l.Wet += ((wetNow ? 1.0 : 0.0) - l.Wet) * System.Math.Min((double)1L, dt * 2L);
             if (visible)
             {
-                model.WetFill(l.Wet);
+                // La que solo nada lleva casi todo el cuerpo afuera: menos.
+                model.WetFill(l.Wet, Game.Daylight * (l.Body.Genome.Species.Aquatic ? 1.0 : 0.3));
             }
             // El destello de un golpe se apaga con fundido (§4.6.1).
             if (l.FlashLeft > 0L)
@@ -3247,7 +3246,6 @@ public partial class CreatureController
             {
                 Codex.MarkBonded(c.Species.Number);
                 ResearchTask(c.Species.Number, CodexTask.Bond);
-                _say($"{c.Name} creció: ahora es {c.Species.Name}", detail: c.CanRide ? (string)("Ya se puede montar") : (string)(null));
             }
             // La que está afuera se rearma con el tamaño nuevo, con fundido.
             var live = _companion;
@@ -3608,10 +3606,45 @@ public partial class CreatureController
         // abiertas entre uno y otro (§20.3); la fuerza del batido sigue al
         // empuje del aletazo (§17.13.1).
         var wings = MountTuning.Abilities(l.Genome);
-        b.FlapDrive = flying ? D.Clamp((double)(a.Lift / wings.FlapLift), 0.0, 1.0) : -1.0;
-        b.Gliding = flying ? a.Lift < 0.3 * wings.FlapLift : gliding && (!a.WingsShut);
+        // A nivel bate tranquila; subiendo, fuerte; picando, planea (§20.11).
+        double work = (a.PitchAngle < -0.1) ? 0.0 : 0.45 + 0.45 * D.Clamp((double)(a.PitchAngle / 0.5), 0.0, 1.0);
+        b.FlapDrive = flying ? System.Math.Max(work, D.Clamp((double)(a.Lift / wings.FlapLift), 0.0, 1.0)) : -1.0;
+        b.Gliding = flying ? (!l.Genome.Species.Wings) || b.FlapDrive < 0.3 : gliding && (!a.WingsShut);
         // El rebote de los pasos ya va en la silla (§7.3.1).
         Game.CreatureBob = 0.0;
+    }
+
+    double _tilt = 0.0;
+
+    /// <summary>
+    /// En picada el cuerpo entero va de cabeza, girado sobre la silla
+    /// (`mount.md` §23). [f]: los marcos ya dibujados (posición y tres ejes).
+    /// </summary>
+    void _tiltBody(CreatureControllerLive l, double[] f, FlightState rider, Vector3 up, double dt)
+    {
+        bool flying = l.Body.Airborne && MountTuning.Flies(l.Genome.Species);
+        double want = flying ? D.Clamp((double)(-rider.PitchAngle - 0.35), 0.0, FlightPhysics.SteepestDive) * (FlightPhysics.SteepestDive / (FlightPhysics.SteepestDive - 0.35)) : 0.0;
+        _tilt += (want - _tilt) * (1L - System.Math.Exp((-10L) * dt));
+        Game.CreatureSteep = (_tilt < 0.01) ? 0.0 : _tilt;
+        if (_tilt < 0.01)
+        {
+            return;
+        }
+        var ahead = rider.Forward - (up * rider.Forward.Dot(up));
+        ahead.Normalize();
+        var side = up.Cross(ahead);
+        double cos = System.Math.Cos(_tilt), sin = System.Math.Sin(_tilt);
+        var o = Game.RiderDrawBase;
+        for (long i = 0; i + 2 < f.Length; i += 3)
+        {
+            bool at = (i % 12) == 0;
+            var v = Vector3.Create(f[i] - (at ? o.X : 0L), f[i + 1] - (at ? o.Y : 0L), f[i + 2] - (at ? o.Z : 0L));
+            // Rodrigues: de «arriba» hacia adelante.
+            var r = (v * cos) + (side.Cross(v) * sin) + (side * (side.Dot(v) * (1L - cos)));
+            f[i] = r.X + (at ? o.X : 0L);
+            f[i + 1] = r.Y + (at ? o.Y : 0L);
+            f[i + 2] = r.Z + (at ? o.Z : 0L);
+        }
     }
 
     /// <summary>Cuánto va el jinete sobre su altura de montado en el suelo (u).</summary>
@@ -3658,6 +3691,7 @@ public partial class CreatureController
         {
             b.FadeSeatFrames(f, dt);
         }
+        _tiltBody(l, f, rider, up, dt);
         b.SaddleFrom(f, _seatP, _seatUp, _seatFwd, gap: TravelerBody.SaddleGap);
         var shift = _seatP - Game.RiderDrawBase;
         double most = 0.6 * l.Genome.Size;
@@ -3689,6 +3723,11 @@ public partial class CreatureController
         // Lo alto de la cabeza: en 1.ª la vista pasa por encima (§7.3.3).
         var o95_ = (Game.CreatureHeadTop ??= new Vector3(default(Vector3.CtorZero)));
         o95_.SetFrom(b.HeadPosition);
+        if (_tilt >= 0.01)
+        {
+            // Con el cuerpo de cabeza la cabeza queda adelante, no tapando.
+            o95_.SetFrom(Game.RiderDrawBase);
+        }
         o95_.AddScaled(up, b.HeadRadius);
     }
 

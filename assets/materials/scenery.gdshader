@@ -67,6 +67,8 @@ uniform sampler2D u_clump_atlas : hint_default_white, filter_linear, repeat_disa
 uniform float u_debug_normals = 0.0;
 uniform float u_toon_bands = 0.0;
 uniform float u_leaf_glow = 1.0;
+uniform vec4 u_jolt_at = vec4(0.0);
+uniform vec4 u_jolt_dir = vec4(0.0);
 
 // Los datos propios de cada copia: 3 por copia (`InstancedMesh`).
 // Uno va entero en COLOR; los otros dos, a media precisión, en
@@ -221,7 +223,18 @@ void Vertex(inout Vtx vx, inout VertexInputs vertex) {
       c = c >= 0.999 ? wl : 0.0;
     }
   }
-  vx.coverage = c;
+  // Las plantas cambian de detalle pieza por pieza, sin trama de píxeles
+  // (`vegetacion_matematica.md` §3.19): cada ramito tiene su turno (su fase,
+  // la misma en los dos niveles); la madera, a la mitad. Antes de irse, el
+  // nivel simple espera entero a que el impostor esté puesto.
+  float shown = c;
+  bool piece = abs(mark - 0.92) < 0.004;
+  if (f.w < 1.05 && vx.instance_moss.w > 0.0 && abs(c) < 1.0 && (piece || u_lod_band.y > 0.0)) {
+    float turn = piece ? 0.02 + 0.96 * fract(vertex.uv.x * 7.31) : 0.5;
+    float part = f.w > 0.5 && c > 0.0 && u_lod_band.y > 0.0 ? min(c * 2.0, 1.0) : c;
+    shown = (part >= 0.0 ? turn < part : turn >= 1.0 + part) ? 1.0 : 0.0;
+  }
+  vx.coverage = shown;
   vx.rock_look = vx.instance_look;
   vx.rock_moss = vx.instance_moss;
   vx.leaf_uv = vertex.uv;
@@ -284,7 +297,7 @@ void Vertex(inout Vtx vx, inout VertexInputs vertex) {
     float k = mix(0.35, 1.0, smoothstep(0.0, 1.0, abs(c)));
     vertex.world_position = origin + (vertex.world_position - origin) * k;
   }
-  if (abs(c) < 0.002) {
+  if (abs(shown) < 0.002) {
     vertex.world_position = origin;
   } else if (vx.instance_moss.w > 0.0) {
     // Viento: vaivén lento con una fase por planta; lo de arriba se
@@ -371,6 +384,12 @@ void Vertex(inout Vtx vx, inout VertexInputs vertex) {
           (flutter * amp);
     }
     }
+  }
+  // El arbusto golpeado o sacudido (`recursos.md` §5.7.2): se inclina
+  // entero desde el pie, más cuanto más alto.
+  if (u_jolt_at.w > 0.0 && distance(origin, u_jolt_at.xyz) < u_jolt_at.w) {
+    vertex.world_position += u_jolt_dir.xyz * (max(vertex.position.y, 0.0) *
+        length(vertex.model_transform[1].xyz));
   }
   vx.relative_position = vertex.world_position - u_camera;
   vx.pattern_position = vertex.world_position - u_pattern_origin;

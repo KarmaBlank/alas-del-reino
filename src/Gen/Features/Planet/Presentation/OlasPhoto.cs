@@ -17,7 +17,7 @@ public partial class OlasPhoto
     public static OlasPhoto _run;
     /// <summary>Con `WL_CLIMA=tormenta` se deja el cielo del temporal.</summary>
     public static readonly bool _storm = DartPlatform.Environment["WL_CLIMA"] == "tormenta";
-    public static readonly DartList<long> _stages = DartList<long>.Unmodifiable(new long[] { 0L, 1L, 2L, 3L });
+    public static readonly DartList<long> _stages = System.Environment.GetEnvironmentVariable("WL_ETAPA") is { } only ? DartList<long>.Of(new long[] { long.Parse(only) }) : DartList<long>.Unmodifiable(new long[] { 0L, 1L, 2L, 3L });
     public static readonly DartList<(string, double)> _views = DartList<(string, double)>.Unmodifiable(new (string, double)[]
     {
         ("ras", 10.0),
@@ -131,7 +131,7 @@ public partial class OlasPhoto
             case 1:
                 // Llegar: que se arme el lugar.
                 _aim(game, "alto");
-                if (t > (_storm ? 30L : 14L))
+                if (t > (_storm ? 24L : ((System.Environment.GetEnvironmentVariable("WL_ETAPA") is null) ? 14L : 6L)))
                 {
                     _next(2L);
                 }
@@ -142,6 +142,12 @@ public partial class OlasPhoto
                 if (i >= _views.Length * _stages.Length)
                 {
                     SeaWaves.Stage = 3L;
+                    if (_stages.Length == 1L)
+                    {
+                        // Solo mirar: sin medir el costo.
+                        _write("estado.txt", "fin");
+                        return false;
+                    }
                     _next(3L);
                     return true;
                 }

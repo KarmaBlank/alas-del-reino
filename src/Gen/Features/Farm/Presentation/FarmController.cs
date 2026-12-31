@@ -275,10 +275,10 @@ public partial class FarmController
         {
             (FarmItems.Azada, FarmToolMeshes.Hoe(), true),
             (FarmItems.Regadera, FarmToolMeshes.WateringCan(), false),
-            (ToolTiers.AzadaCobre, FarmToolMeshes.Hoe(), true),
-            (ToolTiers.AzadaHierro, FarmToolMeshes.Hoe(), true),
-            (ToolTiers.RegaderaCobre, FarmToolMeshes.WateringCan(), false),
-            (ToolTiers.RegaderaHierro, FarmToolMeshes.WateringCan(), false),
+            (ToolTiers.AzadaCobre, FarmToolMeshes.Hoe(ToolTiers.AzadaCobre), true),
+            (ToolTiers.AzadaHierro, FarmToolMeshes.Hoe(ToolTiers.AzadaHierro), true),
+            (ToolTiers.RegaderaCobre, FarmToolMeshes.WateringCan(ToolTiers.RegaderaCobre), false),
+            (ToolTiers.RegaderaHierro, FarmToolMeshes.WateringCan(ToolTiers.RegaderaHierro), false),
         }))
         {
             var id = it8_.Item1;
@@ -351,7 +351,7 @@ public partial class FarmController
             long? k = DartInt.TryParse($"{D.S(e.Key)}");
             if ((k is not null) && (D.IsNum(e.Value)))
             {
-                _trips[k.Value] = D.ToInt((D.Num(e.Value)));
+                _trips[k.Value] = D.Whole(e.Value);
             }
         }
         _tasks.Clear();
@@ -363,7 +363,7 @@ public partial class FarmController
                 _tasks[k.Value] = (string)e.Value;
             }
         }
-        _can = D.Clamp((((D.NumOrNull((d is { } t17_ ? t17_["regadera"] : default(object)))) is { } t16_ ? D.ToInt(t16_) : default(long?)) ?? PlotRules.CanCharges), 0L, ToolTiers.CanCharges(ToolTiers.RegaderaHierro));
+        _can = D.Clamp((D.WholeOrNull((d is { } t17_ ? t17_["regadera"] : default(object))) ?? PlotRules.CanCharges), 0L, ToolTiers.CanCharges(ToolTiers.RegaderaHierro));
     }
 
     public void _savePlayer()
@@ -966,7 +966,7 @@ public partial class FarmController
 
     public string _fedText(DartMap<string, object> c)
     {
-        var a = _state.PenAnimals(D.ToInt((D.Num(c["pen"]))))[D.ToInt((D.Num(c["a"])))];
+        var a = _state.PenAnimals(D.Whole(c["pen"]))[D.Whole(c["a"])];
         if (a is null)
         {
             return "";
@@ -3554,7 +3554,7 @@ public partial class FarmController
                 Camp.Say("Ahora no quiere comer");
                 break;
             case "encerrar":
-                _asked.Remove(((D.NumOrNull(r["i"])) is { } t172_ ? D.ToInt(t172_) : default(long?)));
+                _asked.Remove(D.WholeOrNull(r["i"]));
                 break;
         }
     }
@@ -3563,7 +3563,7 @@ public partial class FarmController
     {
         foreach (var c in changes)
         {
-            long? s = ((D.NumOrNull(c["s"])) is { } t173_ ? D.ToInt(t173_) : default(long?));
+            long? s = D.WholeOrNull(c["s"]);
             if ((s is not null) && s.Value <= _state.Seq)
             {
                 continue;
@@ -3578,7 +3578,7 @@ public partial class FarmController
         _dirty = true;
         if (D.Eq(c["k"], "ida"))
         {
-            if (_wild is { } t174_) t174_.Remove(D.ToInt((D.Num(c["i"]))), dies: D.Eq(c["m"], "cazar"));
+            if (_wild is { } t174_) t174_.Remove(D.Whole(c["i"]), dies: D.Eq(c["m"], "cazar"));
         }
         if ((D.Eq(c["k"], "comida")) && (D.Eq(c["j"], _me)))
         {
@@ -3586,7 +3586,7 @@ public partial class FarmController
         }
         if ((D.Eq(c["k"], "entra")) && (c["g"] is not null))
         {
-            long g = D.ToInt((D.Num(c["g"])));
+            long g = D.Whole(c["g"]);
             if (_wild is { } t175_) t175_.Remove(g);
             _asked.Remove(g);
             if (D.Eq(c["j"], _me))
@@ -3601,9 +3601,9 @@ public partial class FarmController
         // Faenado: se desvanece y el botín cae donde estaba.
         if ((D.Eq(c["k"], "faenado")) && fx.Gained.IsNotEmpty)
         {
-            var body = (_pens is { } t177_ && t177_.Bodies[D.ToInt((D.Num(c["pen"])))] is { } t176_ ? t176_[D.ToInt((D.Num(c["a"])))] : default(PenBody));
+            var body = (_pens is { } t177_ && t177_.Bodies[D.Whole(c["pen"])] is { } t176_ ? t176_[D.Whole(c["a"])] : default(PenBody));
             var at = (body is { } t178_ ? t178_.At : default(Vector3)) ?? _pos;
-            Camp.DropLoot(fx.Gained, at, seed: D.ToInt((D.Num(c["a"]))));
+            Camp.DropLoot(fx.Gained, at, seed: D.Whole(c["a"]));
             Camp.Say(D.Build(new DartList<string>(), l179_ =>
             {
                 foreach (var e in fx.Gained.Entries)
@@ -3616,7 +3616,7 @@ public partial class FarmController
         System.Action<long, DartMap<string, long>> chest = ToChest;
         if ((D.Eq(c["k"], "ayudado")) && fx.Gained.IsNotEmpty && (chest is not null))
         {
-            chest(D.ToInt((D.Num(c["b"]))), fx.Gained);
+            chest(D.Whole(c["b"]), fx.Gained);
             return;
         }
         // Cazado: el botín cae donde murió (dueño, 2026-12-13), no a la
@@ -3625,7 +3625,7 @@ public partial class FarmController
         {
             var p = D.AsList<object>(c["p"]);
             var body = Vector3.Create((D.Num(p[0])), (D.Num(p[1])), (D.Num(p[2])));
-            Camp.DropLoot(fx.Gained, body, seed: D.ToInt((D.Num(c["i"]))));
+            Camp.DropLoot(fx.Gained, body, seed: D.Whole(c["i"]));
             Camp.Say(D.Build(new DartList<string>(), l180_ =>
             {
                 foreach (var e in fx.Gained.Entries)

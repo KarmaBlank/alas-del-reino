@@ -15,8 +15,6 @@ public partial class HammerAim
     public readonly Vector3 Point;
     /// <summary>Dónde el rayo tocó [piece], en el mundo (para abrir huecos, §5 v3).</summary>
     public readonly Vector3 Hit;
-    /// <summary>Al borde del voladizo: se puede, pero el fantasma va ámbar (§3 v3).</summary>
-    public readonly bool Weak;
     /// <summary>La base donde va (null: la pieza funda una nueva en [foundAt]).</summary>
     public readonly BuildBase Base;
     public readonly BaseFrame Frame;
@@ -34,7 +32,7 @@ public partial class HammerAim
     /// <summary>Las máscaras que puso el asiento (lo que baja cada pilar).</summary>
     public readonly DartMap<long, long> PlanMasks;
 
-    public HammerAim(BuildBase @base, BaseFrame frame, (bool Free, double H, long Level, string Slot, double X, double Yaw, double Z) place, string why, (double, double)? tilt, PieceRecord piece, Vector3 foundAt, (long Index, (double H, string Type, double X, double Yaw, double Z) Piece, ScaffoldOfBlueprints Scaffold)? pending = default, DartList<(double H, string Type, double X, double Yaw, double Z)> plan = null, DartMap<long, long> planMasks = null, bool weak = false, Vector3 hit = null, Vector3 point = null)
+    public HammerAim(BuildBase @base, BaseFrame frame, (bool Free, double H, long Level, string Slot, double X, double Yaw, double Z) place, string why, (double, double)? tilt, PieceRecord piece, Vector3 foundAt, (long Index, (double H, string Type, double X, double Yaw, double Z) Piece, ScaffoldOfBlueprints Scaffold)? pending = default, DartList<(double H, string Type, double X, double Yaw, double Z)> plan = null, DartMap<long, long> planMasks = null, Vector3 hit = null, Vector3 point = null)
     {
         planMasks ??= new DartMap<long, long>();
         this.Base = @base;
@@ -47,7 +45,6 @@ public partial class HammerAim
         this.Pending = pending;
         this.Plan = plan;
         this.PlanMasks = planMasks;
-        this.Weak = weak;
         this.Hit = hit;
         this.Point = point;
     }
@@ -198,6 +195,7 @@ public partial class Hammer
         }
         if (!Live)
         {
+            C.Cost.Value = null;
             if ((Aim is not null) || Painting)
             {
                 Aim = null;
@@ -221,9 +219,10 @@ public partial class Hammer
         else
         {
             var rec = _record(a);
-            view.ShowGhost(Def.Id, PieceRecords.Matrix(_frameBase(a), rec), a.Ok, weak: a.Weak, mask: rec.Mask);
+            view.ShowGhost(Def.Id, PieceRecords.Matrix(_frameBase(a), rec), a.Ok, mask: rec.Mask);
         }
         C.Hint.Value = _hint(a);
+        C.Cost.Value = _costText(a);
         _showHoleCell(view, a);
         _showSelection(view);
         _dragFrame(view);
@@ -339,16 +338,11 @@ public partial class Hammer
                 continue;
             }
             var why = C._state.PlacementProblem(b.Id, Def.Id, place.Value.X, place.Value.Z, place.Value.Yaw, h: place.Value.H) ?? (C.SiteGuard is { } t4_ ? t4_(Def, at) : default(string));
-            double? support = C._state.SupportValue(b.Id, _dragRecord(b, place.Value, ground));
-            if ((support is not null) && support.Value <= BuildSupport.Eps)
-            {
-                why ??= BuildState.NoSupport;
-            }
             if ((why is null) && (BuildState.PlanPayment(Def.Cost, C.Inventory, C._state.ChestsOf(b.Id)) is null))
             {
-                why = "Te faltan materiales";
+                why = C.MissingText(Def.Cost, b.Id);
             }
-            var a = new HammerAim(@base: b, frame: f, place: place.Value, why: why, tilt: null, piece: null, foundAt: null, weak: (support is not null) && BuildState.WeakSupport(Def.Id, support.Value));
+            var a = new HammerAim(@base: b, frame: f, place: place.Value, why: why, tilt: null, piece: null, foundAt: null);
             if ((why is null) && _paintT <= 0L)
             {
                 _place(a, quiet: true);
@@ -358,11 +352,6 @@ public partial class Hammer
             return a;
         }
         return null;
-    }
-
-    public PieceRecord _dragRecord(BuildBase b, (bool Free, double H, long Level, string Slot, double X, double Yaw, double Z) p, double ground)
-    {
-        return new PieceRecord(id: -1L, @base: b.Id, type: Def.Id, x: p.X, z: p.Z, h: p.H, yaw: p.Yaw, author: "", born: 0.0, mask: _depthMask(p, ground));
     }
 
     /// <summary>Lo que baja un poste o cimiento puesto a mano (0: otra pieza).</summary>
@@ -501,6 +490,21 @@ public partial class Hammer
     public PieceRecord _record(HammerAim a)
     {
         return new PieceRecord(id: 0L, @base: (a.Base is { } t17_ ? ((long?)t17_.Id) : default(long?)) ?? (-1), type: Def.Id, x: a.Place.X, z: a.Place.Z, h: a.Place.H, yaw: a.Place.Yaw, author: "", born: 0.0, free: a.Place.Free, tilt: a.Tilt, mask: PillarDepth.Applies(Def.Id) ? _depthMask(a.Place, _groundH(a.Frame, a.Place.X, a.Place.Z)) : 0L);
+    }
+
+    /// <summary>
+    /// Lo que pide lo que se está por poner, para el cuadro del costado
+    /// (`construccion_v3.md` §7.1): «Nombre|ítem:tienes:pide;…».
+    /// </summary>
+    string _costText(HammerAim a)
+    {
+        if (Selecting && (Plan is null)) return null;
+        var (name, cost) = a?.Pending is { } pd ? (Pieces.Of(pd.Piece.Type).Name, Pieces.Of(pd.Piece.Type).Cost)
+            : Plan is not null ? (Plan.Name, Plan.Cost) : (Def.Name, Def.Cost);
+        var @base = a?.Base?.Id ?? C._state.BaseAt(C._pos)?.Id;
+        var parts = new System.Collections.Generic.List<string>();
+        foreach (var e in cost.Entries) parts.Add($"{e.Key}:{C._state.Available(e.Key, C.Inventory, @base)}:{e.Value}");
+        return parts.Count == 0 ? null : name.Replace('|', ' ') + "|" + string.Join(";", parts);
     }
 
     public string _hint(HammerAim a)
@@ -747,20 +751,12 @@ public partial class Hammer
             why ??= C._state.PlacementProblem(@base.Id, Def.Id, place.X, place.Z, place.Yaw, h: place.H, free: place.Free, replacing: (reemplaza is { } t26_ ? ((long?)t26_.Id) : default(long?)));
         }
         why ??= (C.SiteGuard is { } t27_ ? t27_(Def, frame.ToWorld(place.X, place.Z, place.H)) : default(string));
-        // Apoyo (`construccion_v3.md` §4): lo que flota va rojo; al borde del
-        // voladizo, ámbar.
-        double? support = C._state.SupportValue((@base is { } t28_ ? ((long?)t28_.Id) : default(long?)), new PieceRecord(id: -1L, @base: (@base is { } t29_ ? ((long?)t29_.Id) : default(long?)) ?? (-1), type: Def.Id, x: place.X, z: place.Z, h: place.H, yaw: place.Yaw, author: "", born: 0.0, free: place.Free, mask: _depthMask(place, groundAt(place.X, place.Z))), ground: groundAt);
-        if ((support is not null) && support.Value <= BuildSupport.Eps)
-        {
-            why ??= BuildState.NoSupport;
-        }
-        bool weak = (support is not null) && BuildState.WeakSupport(Def.Id, support.Value);
         (DartMap<long, DartMap<string, long>> Chests, DartMap<string, long> Inv)? pay = BuildState.PlanPayment(Def.Cost, C.Inventory, (@base is null) ? new DartList<(long, Inventory)>() : C._state.ChestsOf(@base.Id));
         if ((why is null) && (pay is null))
         {
-            why = "Te faltan materiales";
+            why = C.MissingText(Def.Cost, @base?.Id);
         }
-        return new HammerAim(@base: @base, frame: frame, place: place, why: why, tilt: tilt, piece: pieceFirst ? (PieceRecord)(hitP) : (PieceRecord)(null), foundAt: foundAt, weak: weak, hit: pieceFirst ? (Vector3)(at.Clone()) : (Vector3)(null), point: at.Clone());
+        return new HammerAim(@base: @base, frame: frame, place: place, why: why, tilt: tilt, piece: pieceFirst ? (PieceRecord)(hitP) : (PieceRecord)(null), foundAt: foundAt, hit: pieceFirst ? (Vector3)(at.Clone()) : (Vector3)(null), point: at.Clone());
     }
 
     /// <summary>
@@ -805,7 +801,7 @@ public partial class Hammer
         var why = C._state.PlacementProblem(b.Id, p.Type, p.X, p.Z, p.Yaw, h: p.H);
         if ((why is null) && (BuildState.PlanPayment(Pieces.Of(p.Type).Cost, C.Inventory, C._state.ChestsOf(b.Id)) is null))
         {
-            why = "Te faltan materiales";
+            why = C.MissingText(Pieces.Of(p.Type).Cost, b.Id);
         }
         return new HammerAim(@base: b, frame: b.Frame, place: (Free: false, H: p.H, Level: BuildGrid.LevelOf(p.H + 0.01), Slot: (string)(null), X: p.X, Yaw: p.Yaw, Z: p.Z), why: why, tilt: null, piece: null, foundAt: null, pending: pd);
     }
@@ -906,9 +902,8 @@ public partial class Hammer
                     wet = world.IsWater(p.Normalized());
                 }
             }
-            // Apoyo (`construccion_v3.md` §4): el plano entero, con lo que ya
-            // hay en la obra; lo que quedaría en el aire no se proyecta.
-            // Una copia solo tiene que apoyarse en algo (§7).
+            // Lo que quedaría en el aire: solo para el diagnóstico de la
+            // prueba; no impide proyectar (`construccion_v3.md` §4).
             DartList<PieceRecord> looseRecs = (bp.Exact && PlanSeat.Holds(seat, groundAt, existing: there)) ? new DartList<PieceRecord>() : PlanSeat.LooseOf(seat, groundAt, @base: (@base is { } t32_ ? ((long?)t32_.Id) : default(long?)) ?? (-1), existing: there);
             long loose = looseRecs.Length;
             // Para el diagnóstico de la prueba: cada suelta con el suelo del
@@ -943,14 +938,6 @@ public partial class Hammer
             why ??= C._state.FoundProblem(fit.At);
         }
         why ??= fit.Seat.Why;
-        if ((why is null) && bp.Exact && fit.Loose > 0)
-        {
-            why = "Sin apoyo: tiene que tocar el suelo u otra pieza";
-        }
-        if ((why is null) && fit.Loose > 0)
-        {
-            why = (fit.Loose == 1) ? "Sin apoyo: 1 pieza quedaría en el aire" : $"Sin apoyo: {fit.Loose} piezas quedarían en el aire";
-        }
         if ((why is null) && fit.Clashes.IsNotEmpty)
         {
             long n = fit.Clashes.Length;
@@ -1466,7 +1453,7 @@ public partial class Hammer
         {
             if (!quiet)
             {
-                C.Camp.Say("Te faltan materiales");
+                C.Camp.Say(C.MissingText(Def.Cost, b?.Id));
             }
             return false;
         }
@@ -1995,7 +1982,7 @@ public partial class Hammer
         {
             if (!paint)
             {
-                C.Camp.Say(glass ? "Te falta vidrio" : "Te faltan materiales");
+                C.Camp.Say(C.MissingText(cost, b.Id));
             }
             return true;
         }
@@ -2122,7 +2109,7 @@ public partial class Hammer
             PlanTurn = D.Mod((PlanTurn + dir), 4);
             return;
         }
-        Rotate += dir * ((Grid || (Def.Snap == Snap.Edge)) ? Def.YawStep : BuildGrid.FreeYawStep);
+        Rotate += dir * (Grid ? Def.YawStep : BuildGrid.FreeYawStep);
     }
 }
 public static partial class BuildingControllerLib

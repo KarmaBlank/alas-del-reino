@@ -76,7 +76,7 @@ public static partial class FirestoreRestCodec
         if (D.AsMap<object, object>(v).ContainsKey("integerValue"))
         {
             var i = D.AsMap<object, object>(v)["integerValue"];
-            return (D.IsNum(i)) ? (long?)(D.ToInt(D.Num(i))) : (long?)(DartInt.TryParse($"{D.S(i)}"));
+            return (D.IsNum(i)) ? (long?)(D.Whole(i)) : (long?)(DartInt.TryParse($"{D.S(i)}"));
         }
         if (D.AsMap<object, object>(v).ContainsKey("doubleValue"))
         {

@@ -603,7 +603,7 @@ public partial class DungeonController
         var id = d["id"];
         var what = d["a"];
         var i = d["i"];
-        Temple t = (D.IsNum(id)) ? (Temple)(_open[D.ToInt(D.Num(id))]) : (Temple)(null);
+        Temple t = (D.IsNum(id)) ? (Temple)(_open[D.Whole(id)]) : (Temple)(null);
         if ((t is null) || (!(what is string)))
         {
             return true;
@@ -620,7 +620,7 @@ public partial class DungeonController
                 t.Asked = 0L;
                 break;
             default:
-                _apply(t, ((string)what), (D.IsNum(i)) ? D.ToInt(D.Num(i)) : 0L);
+                _apply(t, ((string)what), (D.IsNum(i)) ? D.Whole(i) : 0L);
                 break;
         }
         return true;

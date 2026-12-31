@@ -327,6 +327,22 @@ void AddChop(vec3 p, vec3 dir, float wavelength, float amp,
   grad += fade * zone * amp * k * cos(a) * dir;
 }
 
+// La segunda capa del mar (`water.md` §24): olas medianas de cresta filosa que
+// cruzan a las grandes. Solo se dibujan. [slope]: su pendiente máxima.
+void AddCross(vec3 p, vec3 dir, float wavelength, float slope, float phase,
+              float dist, inout vec3 grad) {
+  float fade = 1.0 - smoothstep(wavelength * 9.0, wavelength * 30.0, dist);
+  if (fade <= 0.0) return;
+  float k = 6.2831853 / wavelength;
+  // Se tuercen y vienen por grupos: rectas y parejas hacen una trama.
+  float bend = 1.3 * sin(k * 0.19 * dot(dir.yzx, p) + phase * 1.7);
+  float group = 0.55 + 0.45 * sin(k * 0.11 * dot(dir.zxy, p) + k * 0.05 * dot(dir, p) - u_time * 0.35 + phase);
+  // Las más largas corren más rápido, como en el agua honda.
+  float a = k * dot(dir, p) - sqrt(k) * 1.9 * u_time + phase + bend;
+  // exp(sin): valle ancho y cresta angosta.
+  grad += fade * group * slope * 1.5 * cos(a) * exp(sin(a) - 1.0) * dir;
+}
+
 // Normal de la marejada más el picado. Todo en coordenadas del mundo: así
 // no hay costuras (una textura de ondas se corta en las caras del cubo).
 vec3 WaterNormal(inout Pix pix, vec3 p, vec3 up, float dist) {
@@ -362,6 +378,18 @@ vec3 WaterNormal(inout Pix pix, vec3 p, vec3 up, float dist) {
   AddChop(p, normalize(vec3(0.3, 0.9, -0.2)), 5.3, 0.045, 2.2, 0.0, dist, grad);
   AddChop(p, normalize(vec3(-0.7, 0.1, 0.7)), 3.7, 0.03, 2.7, 1.3, dist, grad);
   AddChop(p, normalize(vec3(0.5, -0.6, -0.6)), 2.6, 0.02, 3.3, 2.9, dist, grad);
+  float cross_sea = smoothstep(0.0, 0.12, pix.swell_amount) * pix.sea;
+  if (cross_sea > 0.01) {
+    float s = cross_sea * (0.13 + 0.16 * u_sea_weather.x);
+    AddCross(p, normalize(vec3(0.82, 0.25, 0.51)), 9.3, s, 0.4, dist, grad);
+    AddCross(p, normalize(vec3(-0.31, 0.57, 0.76)), 6.4, s * 0.9, 2.1, dist, grad);
+    AddCross(p, normalize(vec3(0.55, -0.79, 0.27)), 4.4, s * 0.75, 4.6, dist, grad);
+    AddCross(p, normalize(vec3(-0.71, -0.36, 0.6)), 3.0, s * 0.6, 5.5, dist, grad);
+    // El rizo: a los pies del que nada, las otras son más grandes que la vista.
+    AddCross(p, normalize(vec3(0.12, 0.71, -0.69)), 1.9, s * 0.62, 1.2, dist, grad);
+    AddCross(p, normalize(vec3(0.88, -0.17, -0.44)), 1.15, s * 0.55, 3.7, dist, grad);
+    AddCross(p, normalize(vec3(-0.52, 0.8, -0.3)), 0.7, s * 0.48, 0.9, dist, grad);
+  }
   return normalize(up - (grad - out_dir * dot(grad, out_dir)));
 }
 
@@ -677,6 +705,8 @@ vec4 CloudReflection(vec3 p, vec3 rd, vec3 up) {
       (1.0 - smoothstep(400.0, 1200.0, first));
   vec3 color = mix(u_cloud_shade, u_cloud_lit,
                    0.65 + 0.35 * spot);
+  // Las de tormenta son oscuras, también en el espejo.
+  color *= mix(1.0, 0.3, clamp(max(u_sea_weather.x, u_sea_weather.y * 0.7), 0.0, 1.0));
   return vec4(color, amount);
 }
 
@@ -914,6 +944,9 @@ vec4 Composite(inout Pix pix, MaterialInputs material, LightingResult r) {
       // El mar movido no es espejo: salían manchas grises planas que
       // borraban las olas (`water.md` §19).
       (1.0 - 0.85 * pix.open_mix) *
+      // Ni el que golpea la lluvia: con tormenta el reflejo de las nubes, y
+      // encima blanco, tapaba el mar entero como nieve (`water.md` §24).
+      (1.0 - clamp(max(u_sea_weather.x * 1.6, u_sea_weather.y), 0.0, 1.0)) *
       (1.0 - smoothstep(250.0, 700.0, dist));
 
   // Brillo del sol en las olas: un reflejo fino y fuerte, más un halo
@@ -1014,6 +1047,12 @@ vec4 Composite(inout Pix pix, MaterialInputs material, LightingResult r) {
   sun_t = dot(sun_t, sun_t) > 1e-6 ? normalize(sun_t) : vec3(0.0);
   float facing = clamp(dot(n - up * dot(n, up), sun_t) * 9.0, -1.0, 1.0);
   float shade = mix(0.56, 1.06, crest01) * (1.0 + 0.25 * min(facing, 0.0));
+  // Y sin sol (de noche, lloviendo): la cara que mira hacia acá deja ver el
+  // agua honda y la que se va, el cielo. Así la ola se lee con cualquier luz.
+  vec3 v_t = v - up * dot(v, up);
+  v_t = dot(v_t, v_t) > 1e-6 ? normalize(v_t) : vec3(0.0);
+  float lean = clamp(dot(n, v_t) * 3.5, -1.0, 1.0);
+  shade *= 1.0 - 0.3 * lean;
   below *= mix(1.0, shade, sea);
   float toward_sun = pow(max(dot(-v, sun), 0.0), 2.0);
   vec3 glow = vec3(0.12, 0.62, 0.56) * light * (0.45 + 0.55 * toward_sun);

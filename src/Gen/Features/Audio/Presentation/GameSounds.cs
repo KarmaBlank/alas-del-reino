@@ -23,16 +23,41 @@ public static partial class GameSounds
     /// </summary>
     public static System.Func<Vector3, double, (double Base, double Gust)> WindAt;
 
+    /// <summary>Está el menú principal (§13.5): manda la música y los titanes quedan lejos.</summary>
+    public static bool InMenu = false;
+
     /// <summary>Un sonido de un titán (§13): ya trae su distancia y su retraso.</summary>
     public static void Titan(TitanNote n)
     {
+        if (InMenu)
+        {
+            if (n.Say != TitanSay.Call) return;
+            n = n.FromAfar();
+        }
         if (n.Heard) MusicController.SendTitan(new DartMap<string, object> { { "titan", n.ToList() } });
+    }
+
+    static StormLevels _storm;
+    /// <summary>La lluvia y el viento donde está el jugador (§14). Se manda si cambió.</summary>
+    public static void Storm(StormLevels s)
+    {
+        if (s.Near(_storm) && (s.Rain > 0 || _storm.Rain == 0)) return;
+        if (!MusicController.Ready) return;
+        _storm = s;
+        MusicController.SendTitan(new DartMap<string, object> { { "storm", s.ToList() } });
+    }
+
+    /// <summary>Llegó el trueno de un rayo a [distance] u (§14).</summary>
+    public static void Thunder(double loudness, double distance)
+    {
+        MusicController.SendTitan(new DartMap<string, object> { { "thunder", DartList<double>.Of(new[] { loudness, distance }) } });
     }
 
     static double _near = 0;
     /// <summary>Cuánto pesa el titán más cercano (0..1, §13.1).</summary>
     public static void TitanPresence(double k)
     {
+        if (InMenu) k = 0;
         if (System.Math.Abs(k - _near) < 0.02 && (k > 0 || _near == 0)) return;
         _near = k;
         MusicController.SendTitan(new DartMap<string, object> { { "titanNear", k } });

@@ -60,7 +60,7 @@ public partial class Companion
     {
         double? age = ((D.NumOrNull(j["age"])) is { } t1_ ? t1_ : default(double?));
         bool hatched = j["h"] is not null;
-        return new Companion(genome: CreatureGenome.Create(CreatureFamilyLib.SpeciesByNumber(D.ToInt((D.Num(j["n"])))), D.ToInt((D.Num(j["s"]))), growth: (age is null) ? 1.0 : Growth.Step(age.Value), rareOdds: hatched ? Growth.RareChance : CreatureGenomeLib.RareChance, coat: j["p"] is not null), name: ((string)j["name"]) ?? "", level: ((D.NumOrNull(j["lv"])) is { } t2_ ? D.ToInt(t2_) : default(long?)) ?? 1, xp: ((D.NumOrNull(j["xp"])) is { } t3_ ? D.ToInt(t3_) : default(long?)) ?? 0, age: age, hatched: hatched, bond: D.Clamp((double)(((D.NumOrNull(j["bond"])) is { } t4_ ? t4_ : default(double?)) ?? BondRules.Start), 0.0, 100.0), upgrades: CreatureUpgrades.FromJson(((D.AsMap<object, object>(j["up"])) is { } t5_ ? t5_.Cast<string, object>() : default(DartMap<string, object>))), gear: global::Worldloom.Features.Creatures.Domain.Gear.FromJson(j["gear"]));
+        return new Companion(genome: CreatureGenome.Create(CreatureFamilyLib.SpeciesByNumber(D.Whole(j["n"])), D.Whole(j["s"]), growth: (age is null) ? 1.0 : Growth.Step(age.Value), rareOdds: hatched ? Growth.RareChance : CreatureGenomeLib.RareChance, coat: j["p"] is not null), name: ((string)j["name"]) ?? "", level: D.WholeOrNull(j["lv"]) ?? 1, xp: D.WholeOrNull(j["xp"]) ?? 0, age: age, hatched: hatched, bond: D.Clamp((double)(((D.NumOrNull(j["bond"])) is { } t4_ ? t4_ : default(double?)) ?? BondRules.Start), 0.0, 100.0), upgrades: CreatureUpgrades.FromJson(((D.AsMap<object, object>(j["up"])) is { } t5_ ? t5_.Cast<string, object>() : default(DartMap<string, object>))), gear: global::Worldloom.Features.Creatures.Domain.Gear.FromJson(j["gear"]));
     }
 
     public bool IsYoung
@@ -335,12 +335,12 @@ public partial class CompanionParty
         {
             p.Stable.Add(Companion.FromJson((D.AsMap<object, object>(c)).Cast<string, object>()));
         }
-        long? @out = ((D.NumOrNull(j["out"])) is { } t8_ ? D.ToInt(t8_) : default(long?));
+        long? @out = D.WholeOrNull(j["out"]);
         if ((@out is not null) && @out.Value >= 0 && @out.Value < p.Party.Length)
         {
             p.OutIndex = @out.Value;
         }
-        p._last = D.Clamp((((D.NumOrNull(j["last"])) is { } t9_ ? D.ToInt(t9_) : default(long?)) ?? 0), 0L, D.Shl(1L, 20));
+        p._last = D.Clamp((D.WholeOrNull(j["last"]) ?? 0), 0L, D.Shl(1L, 20));
         p.BirdLast = j["bird"] is not null;
         return p;
     }

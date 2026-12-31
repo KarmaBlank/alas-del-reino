@@ -50,6 +50,10 @@ public partial class FollowCamera
     /// </summary>
     public const double SwimEyeClear = 0.24;
     public const double _returnAfter = 1.2;
+    /// <summary>La inclinación del vuelo montado en una criatura (null: en otra cosa). No la de la silla.</summary>
+    public double? CreaturePitch;
+    /// <summary>Va en una montura (el ave o una criatura).</summary>
+    public bool Ridden = false;
     /// <summary>Opción (Esc): mouse arriba mira abajo, como en los simuladores.</summary>
     public static bool InvertY = false;
     /// <summary>
@@ -300,7 +304,8 @@ public partial class FollowCamera
         // Mouse hacia abajo: la cámara sube y mira hacia abajo. Hacia arriba
         // se puede mirar casi al cielo (−1,45 rad).
         double y = InvertY ? -dy : dy;
-        _lookPitch = D.Clamp((double)(_lookPitch + y * Sensitivity), -1.45, 1.1);
+        // Montado en 1.ª se mira hasta casi a plomo (`mount.md` §23).
+        _lookPitch = D.Clamp((double)(_lookPitch + y * Sensitivity), -1.45, (Ridden && FirstPerson) ? 1.45 : 1.1);
     }
 
     /// <summary>
@@ -416,13 +421,12 @@ public partial class FollowCamera
         // detrás ni se endereza (pedido del dueño, 2026-12-05). Si no, al
         // soltar el mouse el ave cambiaba de rumbo por su cuenta.
         bool steering = SteerByCamera && (!freeLook);
-        if (_idle > _returnAfter && (!(freeLook && FirstPerson)) && (!steering))
+        if (_idle > _returnAfter && (!(freeLook && FirstPerson)) && (!steering) && (!(Ridden && FirstPerson && _lookPitch > DiveLook.From)))
         {
             double rate2 = 0.6 + 0.8 * _air + 1.2 * speed01;
             double k = 1L - System.Math.Exp((-rate2) * dt);
             double angle = System.Math.Atan2(heading.Cross(flatFwd).Dot(up), heading.Dot(flatFwd));
             heading = _rotate(heading, up, angle * k).Normalized();
-            _lookPitch -= _lookPitch * k;
         }
         _heading = heading;
         // Qué tan desalineada está la cámara del viajero (0 detrás, 1 de lado
@@ -438,7 +442,11 @@ public partial class FollowCamera
         // la cámara bajaba con el ave y picaba más).
         // De frente tampoco: la cara del viajero queda a la altura de siempre.
         double follow = (steering || Facing) ? 0.0 : (s.IsFalling ? 0.35 : 0.9);
-        double wantedPitch = D.Clamp((double)s.PitchAngle, -1.3, 1.0) * follow * _air * behind;
+        // Sobre una criatura casi no se inclina: al despegar con W la cámara se
+        // iba abajo, mirando al cielo (`camera.md` §7).
+        double nose = CreaturePitch is { } own ? own * ((own > 0) ? 0.1 : 0.45) : D.Clamp((double)s.PitchAngle, -1.3, 1.0) * follow;
+        // Montado en 1.ª, la vista es solo del mouse (`camera.md` §9).
+        double wantedPitch = nose * _air * behind * ((Ridden && !Facing) ? 1L - FirstPersonAmount : 1L);
         _pitch += (wantedPitch - _pitch) * (1L - System.Math.Exp((-5L) * dt));
         var along = (heading * System.Math.Cos(_pitch)) + (up * System.Math.Sin(_pitch));
         // De frente (F3): el mismo lugar, pero delante del viajero.
@@ -689,6 +697,15 @@ public partial class FollowCamera
     /// casi rígida ([mountAirOmega]), para no atrasarse al subir o picar. A
     /// pie, nada.
     /// </summary>
+    /// <summary>
+    /// El suelo lleva al viajero (el lomo de un titán): la cámara va con él, sin
+    /// perseguirlo (`colosales.md` §12.6.3).
+    /// </summary>
+    public void Carry(Vector3 delta)
+    {
+        _eye?.Add(delta);
+    }
+
     public Vector3 _smoothRadial(SmoothFollow f, Vector3 p, FlightState s, double dt, double size, bool mounted)
     {
         if (!mounted)

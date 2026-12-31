@@ -571,7 +571,7 @@ public partial class CoopSession
 
     public static long _int(object v)
     {
-        return (D.IsNum(v)) ? D.ToInt(D.Num(v)) : 0L;
+        return (D.IsNum(v)) ? D.Whole(v) : 0L;
     }
 
     public static string _name(object v)

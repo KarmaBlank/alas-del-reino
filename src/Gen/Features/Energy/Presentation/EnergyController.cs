@@ -981,7 +981,7 @@ public partial class EnergyController
                 }
                 else if (D.Eq(c["j"], Me))
                 {
-                    Camp.Spend(new DartMap<string, long> { { (string)c["o"], D.ToInt((D.Num(c["n"]))) } });
+                    Camp.Spend(new DartMap<string, long> { { (string)c["o"], D.Whole(c["n"]) } });
                 }
             }
             if (D.Eq(c["k"], "ene_saca"))

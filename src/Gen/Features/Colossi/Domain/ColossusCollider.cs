@@ -135,7 +135,7 @@ public partial class ColossusCollider
 
     /// <summary>
     /// Dónde dejar a quien camina en [p] para que no pase del borde
-    /// ([edge]), o null si no hace falta moverlo.
+    /// (`TitanForm.WalkLimit`), o null si no hace falta moverlo.
     ///
     /// Tampoco se entra caminando al cuello ni a la cabeza donde asoman
     /// sobre el lomo (§12.6.2: en la duna el cuello sale por encima del
@@ -153,7 +153,7 @@ public partial class ColossusCollider
         var l = pose.ToLocal(p);
         double s = _s;
         double u = Kind.Radial(l.X / s, l.Z / s);
-        double edge = Kind.Form.Edge;
+        double edge = Kind.Form.WalkLimit;
         double f = (u <= edge) ? 1.0 : edge / u;
         if ((f == 1) && (!InHead(p)))
         {

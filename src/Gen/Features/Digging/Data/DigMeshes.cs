@@ -12,13 +12,15 @@ public static partial class DigMeshes
     /// herramientas de `ResourceMeshes`) y la cabeza cruzada en ±X, con una
     /// punta a cada lado. Mide lo mismo que el hacha.
     /// </summary>
-    public static MeshArrays Pick()
+    /// <param name="id">De qué pico: la cabeza va del color de su metal (`picar.md` §6).</param>
+    public static MeshArrays Pick(string id = null)
     {
         var m = new MeshArrays();
         var wood = Vector3.Create(0.45, 0.3, 0.17);
         var woodDark = Vector3.Create(0.3, 0.2, 0.11);
-        var stone = Vector3.Create(0.52, 0.52, 0.5);
-        var stoneDark = Vector3.Create(0.36, 0.36, 0.35);
+        var metal = global::Worldloom.Features.Stations.Domain.ToolTiers.MetalOf(id);
+        var stone = metal?.Face ?? Vector3.Create(0.52, 0.52, 0.5);
+        var stoneDark = metal?.Dark ?? Vector3.Create(0.36, 0.36, 0.35);
         _box(m, Vector3.Create(-0.004, -0.08, -0.004), Vector3.Create(0.004, 0.01, 0.004), wood, woodDark);
         // Cabeza: un bloque al medio y dos puntas que se afinan.
         _box(m, Vector3.Create(-0.012, -0.09, -0.006), Vector3.Create(0.012, -0.076, 0.006), stone, stoneDark);

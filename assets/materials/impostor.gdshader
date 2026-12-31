@@ -602,17 +602,27 @@ vec3 Bark(vec3 albedo, vec3 q, vec3 up) {
   return albedo * (0.88 + 0.22 * streak);
 }
 
-// Dithering del fundido: el mismo patrón que `lod_fade.glsl` del motor,
-// así dos niveles con coberturas w y −(1 − w) se reparten los píxeles.
+// Entra y sale a manchas del porte de un ramito, no con trama de píxeles
+// (`vegetacion_matematica.md` §3.19): cada mancha (celda de Voronoi en el
+// cuadro) tiene su turno. Entra en la primera mitad de la banda; la malla se
+// va en la segunda, así nunca queda un hueco.
 bool FadeKeeps(inout Pix pix, float c) {
-  if (c >= 1.0) return true;
-  float dither = fract(
-      52.9829189 * fract(dot(pix.frag_coord.xy, vec2(0.06711056, 0.00583715))));
-  if (c < 0.0) {
-    dither = 1.0 - dither;
-    c = -c;
+  if (c >= 1.0 || c <= -0.5) return true;
+  if (c < 0.0) c *= -2.0;
+  vec2 q = pix.corner_a.xy * 6.0;
+  vec2 cell = floor(q);
+  float near = 9.0, turn = 0.0;
+  for (int j = -1; j <= 1; j++) {
+    for (int i = -1; i <= 1; i++) {
+      vec2 k = cell + vec2(float(i), float(j));
+      vec3 h = fract(sin(vec3(dot(k, vec2(127.1, 311.7)), dot(k, vec2(269.5, 183.3)),
+                              dot(k, vec2(113.5, 271.9)))) * 43758.5453);
+      vec2 r = k + h.xy - q;
+      float d = dot(r, r);
+      if (d < near) { near = d; turn = h.z; }
+    }
   }
-  return dither < c;
+  return turn < c;
 }
 
 // Dónde cae la esquina [corner] de la vista [frame] en el atlas.

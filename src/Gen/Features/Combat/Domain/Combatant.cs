@@ -113,13 +113,13 @@ public partial class Combatant
         }
         long i(string k)
         {
-            return D.ToInt((D.Num(j[k])));
+            return D.Whole(j[k]);
         }
         var c = new Combatant(id: (string)j["id"], side: global::Worldloom.Features.Combat.Domain.Side.Values[i("sd")], species: i("n"), seed: i("s"), level: i("lv"), elements: D.Build(new DartList<CreatureElement>(), l2_ =>
         {
             foreach (var e in (D.AsList<object>(j["el"])))
             {
-                l2_.Add(CreatureElement.Values[D.ToInt((D.Num(e)))]);
+                l2_.Add(CreatureElement.Values[D.Whole(e)]);
             }
         }), maxHp: i("mh"), atk: d("a"), def: d("d"), spd: d("v"), techniques: (D.AsList<object>(j["t"])).Cast<string>(), owner: ((string)j["o"]) ?? "", name: ((string)j["nm"]) ?? "", aquatic: D.Eq(j["aq"], true), hp: d("hp"));
         c.Pulse = i("p");
@@ -138,7 +138,7 @@ public partial class Combatant
         var st = (D.AsMap<object, object>(j["st"])) ?? new DartMap<object, object>();
         foreach (var e in st.Entries)
         {
-            c.Statuses[Status.Values[DartInt.Parse((string)e.Key)]] = D.ToInt((D.Num(e.Value)));
+            c.Statuses[Status.Values[DartInt.Parse((string)e.Key)]] = D.Whole(e.Value);
         }
         return c;
     }

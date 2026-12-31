@@ -339,15 +339,48 @@ public partial class ColossusWalker
             // Vuelve de avanzar barato: acomoda los pies donde está.
             _stale = false;
             _coastAcc = 0.0;
+            _acc = 0.0;
+            _shown = false;
             _placeFeetAtStart();
             _pose(0.0);
         }
-        _acc += System.Math.Min(dt, 0.25);
-        while (_acc >= Step)
+        // Se calcula el paso que viene y se muestra lo que va entre el anterior y
+        // ese (§12.6.3): a 30 pasos por segundo el lomo iba a saltitos y temblaba
+        // todo lo que llevaba encima.
+        _acc -= System.Math.Min(dt, 0.25);
+        if (_acc < -1e-9 && _shown) _showing(_now, _now, 1);
+        while (_acc < -1e-9)
         {
-            _acc -= Step;
+            _acc += Step;
+            (_was, _now) = (_now, _was);
+            if (!_shown) _keep(_was);
             _step(Step);
+            _keep(_now);
+            _shown = true;
         }
+        if (_shown) _showing(_was, _now, 1 - _acc / Step);
+    }
+
+    // El cuerpo entero en un paso: centro, ejes y marcos.
+    double[] _was = new double[12 + ColossusShape.JointCount * 12], _now = new double[12 + ColossusShape.JointCount * 12];
+    bool _shown;
+
+    void _keep(double[] to)
+    {
+        var at = 0;
+        foreach (var v in new[] { _origin, _right, _up, _f }) { to[at++] = v.X; to[at++] = v.Y; to[at++] = v.Z; }
+        Frames.CopyTo(to, 12);
+    }
+
+    void _showing(double[] a, double[] b, double t)
+    {
+        double M(int i) => a[i] + (b[i] - a[i]) * t;
+        _origin.SetValues(M(0), M(1), M(2));
+        _right.SetValues(M(3), M(4), M(5));
+        _up.SetValues(M(6), M(7), M(8));
+        _f.SetValues(M(9), M(10), M(11));
+        if (t < 1) { _right.Normalize(); _up.Normalize(); _f.Normalize(); }
+        for (var i = 0; i < Frames.Length; i++) Frames[i] = M(12 + i);
     }
 
     /// <summary>

@@ -1176,6 +1176,10 @@ Con `--prueba`, en un llano pone una fogata y cocina con las mismas entradas del
 
 Cada vista va a `estado.txt`. Las caras de la pieza, el punto y los FPS van a `medidas.txt`.
 
+### 6.9 Comer tiene su gesto (2026-12-30)
+
+Tres mordiscos y se traga: `primera_persona.md` §13. El efecto llega al tragar.
+
 ## 7. Objetos nuevos
 
 | Id | Nombre | Tipo | Apila |

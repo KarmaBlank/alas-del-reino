@@ -506,6 +506,14 @@ public partial class FlightPhysics
     public const double ClimbAround = 0.2;
     /// <summary>Con qué rapidez resbala de un borde quien quedó apoyado en él (u/s).</summary>
     public const double LipSlide = 0.8;
+    /// <summary>
+    /// Picada mirando abajo (`mount.md` §23): lo más empinado (rad, casi a
+    /// plomo), qué tan rápido baja la nariz (1/s), la rapidez a plomo (u/s) y
+    /// lo que pierde por segundo al enderezar.
+    /// </summary>
+    public const double SteepestDive = 1.45, DiveResponse = 3.5, DiveSpeed = 32.0, DiveBleed = 5.0;
+    /// <summary>Lo que le cuesta subir a la montura que vuela (del peso) y lo que baja con C (u/s).</summary>
+    public const double BeatClimbCost = 0.15, DescendSink = 2.5;
     /// <summary>Frenado contra la orilla (1/s) cuando se va de frente.</summary>
     public const double ShoreBrake = 8.0;
     /// <summary>
@@ -1355,22 +1363,33 @@ public partial class FlightPhysics
         var up = s.Up;
         _yaw(s, input.Turn * t.AirTurnRate * dt);
         double pitchLimit = (input.Pitch < 0L) ? t.MaxDivePitch : t.MaxPitch;
-        s.PitchAngle += (input.Pitch * pitchLimit - s.PitchAngle) * _ease(t.PitchResponse, dt);
+        bool diving = input.Dive > 0L;
+        double nose = diving ? -System.Math.Min(input.Dive, SteepestDive) : input.Pitch * pitchLimit;
+        s.PitchAngle += (nose - s.PitchAngle) * _ease(diving ? System.Math.Max(DiveResponse, t.PitchResponse) : t.PitchResponse, dt);
         // Subir cuesta rapidez y picar la da. Por debajo del crucero el aire
         // te devuelve a él; por encima frena poco: la rapidez de una picada se
         // conserva y se puede cambiar por altura.
         double excess = s.Speed - t.CruiseSpeed;
-        double accel = (-t.Gravity) * System.Math.Sin(s.PitchAngle) - ((excess > 0L) ? t.MomentumDrag : t.Drag) * excess;
+        // La montura que vuela bate sola (`criaturas.md` §20.11): se mantiene a
+        // nivel y sube con W sin quedarse sin aire. Solo baja si se lo pides.
+        bool beats = t.TakeoffRun > 0L;
+        double accel = (-t.Gravity) * System.Math.Sin(s.PitchAngle) * ((beats && s.PitchAngle > 0L) ? BeatClimbCost : 1.0) - ((excess > 0L) ? t.MomentumDrag : t.Drag) * excess;
         bool boosting = input.Boost && a.CanBoost;
         if (boosting)
         {
             accel += t.BoostAccel * BoostScale;
         }
-        s.Speed = D.Clamp((double)(s.Speed + accel * dt), t.MinAirSpeed, t.MaxSpeed * (boosting ? (double)(TopSpeedScale) : (double)(1L)));
+        // En picada pasa de su tope; al enderezar lo pierde de a poco, no de golpe.
+        double top = t.MaxSpeed * (boosting ? (double)(TopSpeedScale) : (double)(1L));
+        if (diving)
+        {
+            top = System.Math.Max(top, top + (DiveSpeed - top) * D.Clamp((double)(-System.Math.Sin(s.PitchAngle)), 0.0, 1.0));
+        }
+        s.Speed = D.Clamp((double)(s.Speed + accel * dt), t.MinAirSpeed, System.Math.Max(top, s.Speed - DiveBleed * dt));
         double ceiling = CeilingFactor(s);
         // Aletear: un impulso por carga. Cerca del techo rinde menos y, en el
         // techo, no gasta (para no castigar).
-        if (pressed && s.Charges >= 1L && ceiling > 0.05 && s.FlapPower <= t.FlapReady * a.FlapLift)
+        if ((pressed || beats && input.Action) && s.Charges >= 1L && ceiling > 0.05 && s.FlapPower <= t.FlapReady * a.FlapLift)
         {
             s.FlapPower = System.Math.Max(s.FlapPower, a.FlapLift * ceiling);
             s.Charges -= 1L;
@@ -1384,7 +1403,11 @@ public partial class FlightPhysics
             s.Charges += t.UpdraftRecharge * dt;
         }
         s.Charges += (a.AirRecharge - AirDrain) * dt;
-        double vertical = s.Speed * System.Math.Sin(s.PitchAngle) - a.GlideSink * GlideScale + s.Lift + s.Updraft;
+        double vertical = s.Speed * System.Math.Sin(s.PitchAngle) - a.GlideSink * GlideScale * (beats ? D.Clamp((double)(-s.PitchAngle / 0.15), 0.0, 1.0) : 1.0) + s.Lift + s.Updraft;
+        if (beats && input.Descend)
+        {
+            vertical -= DescendSink;
+        }
         // Lenta, las alas no la sostienen (§20.3).
         if (s.Speed < t.StallSpeed)
         {
@@ -1672,6 +1695,13 @@ public partial class FlightPhysics
             if (top > 0.6)
             {
                 s.Climb = System.Math.Max(s.Climb, 0.0);
+            }
+            // Justo en la punta de una piedra no hay hacia dónde resbalar: baja
+            // hacia adelante. Si no, quedaba «cayendo» quieto para siempre
+            // (`colosales.md` §12.6.1).
+            if (top >= 0.95 && !s.Gliding)
+            {
+                s.Position.AddScaled(s.Forward, LipSlide * dt);
             }
             // En el labio de un borde no se queda colgado: resbala hacia afuera
             // y deja de empujar contra él (`mazmorras.md` §2.3).

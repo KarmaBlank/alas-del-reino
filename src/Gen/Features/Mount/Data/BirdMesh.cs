@@ -527,7 +527,9 @@ public partial class BirdMesh
                 });
                 double w0 = widths[k];
                 double w1 = widths[k + 1];
-                _ribbon(target, pts, DartList<double>.Of(new double[] { w0, (w0 + w1) / 2L, w1 }), DartList<Vector3>.Of(new Vector3[] { colorAt(0.0), colorAt(0.5), colorAt(1.0) }), x, ridge: (eyes && last) ? 0.02 : 0.15);
+                _ribbon(target, pts, DartList<double>.Of(new double[] { w0, (w0 + w1) / 2L, w1 }), DartList<Vector3>.Of(new Vector3[] { colorAt(0.0), colorAt(0.5), colorAt(1.0) }), x, ridge: (eyes && last) ? 0.02 : 0.15,
+                    // El tramo nace con el canto del anterior: sin huecos en el quiebre (`montura` §14.3).
+                    first: (k == 0) ? null : rest.Conjugated().Rotated(x));
                 if (eyes && last)
                 {
                     // Remate redondo y el ojo: oro, color y centro oscuro.
@@ -618,7 +620,7 @@ public partial class BirdMesh
     /// con un nervio alzado [ridge] × ancho. [side] marca hacia dónde va lo
     /// ancho; "arriba" de la tira es side × avance.
     /// </summary>
-    public void _ribbon(MeshArrays m, DartList<Vector3> pts, DartList<double> ws, DartList<Vector3> cs, Vector3 side, double ridge = 0.15)
+    public void _ribbon(MeshArrays m, DartList<Vector3> pts, DartList<double> ws, DartList<Vector3> cs, Vector3 side, double ridge = 0.15, Vector3 first = null)
     {
         for (long i = 0; i + 1 < pts.Length; i++)
         {
@@ -632,18 +634,17 @@ public partial class BirdMesh
             s.Normalize();
             var n = s.Cross(t);
             n.Normalize();
-            Vector3 edge(long k, double sign)
+            // El primer punto puede venir girado: es el canto del tramo de antes.
+            Vector3 s0 = s, n0 = n;
+            if (i == 0 && first is not null)
             {
-                return pts[k] + (s * ((sign * ws[k]) / 2L));
+                s0 = first;
+                n0 = first.Cross(t);
+                n0.Normalize();
             }
-            Vector3 top(long k)
-            {
-                return pts[k] + (n * (ws[k] * ridge));
-            }
-            Vector3 under(long k)
-            {
-                return pts[k] - (n * (ws[k] * 0.03));
-            }
+            Vector3 edge(long k, double sign) => pts[k] + ((k == 0 ? s0 : s) * ((sign * ws[k]) / 2L));
+            Vector3 top(long k) => pts[k] + ((k == 0 ? n0 : n) * (ws[k] * ridge));
+            Vector3 under(long k) => pts[k] - ((k == 0 ? n0 : n) * (ws[k] * 0.03));
             long j = i + 1;
             var ci = cs[i];
             var cj = cs[j];

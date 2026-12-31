@@ -45,7 +45,7 @@ public partial class EnergyLink
         {
             return null;
         }
-        return new EnergyLink(System.Math.Min(D.ToInt(D.Num(a)), D.ToInt(D.Num(b))), System.Math.Max(D.ToInt(D.Num(a)), D.ToInt(D.Num(b))), D.ToInt(D.Num(c)), $"{D.S(D.AsList<object>(v)[3])}");
+        return new EnergyLink(System.Math.Min(D.Whole(a), D.Whole(b)), System.Math.Max(D.Whole(a), D.Whole(b)), D.Whole(c), $"{D.S(D.AsList<object>(v)[3])}");
     }
 }
 
@@ -323,7 +323,7 @@ public partial class EnergyState
     public (long Crystals, long Gained, long Spent) Apply(DartMap<string, object> c, BuildState build, string me)
     {
         (long Crystals, long Gained, long Spent) nothing = (Crystals: 0L, Gained: 0L, Spent: 0L);
-        long? s = ((D.NumOrNull(c["s"])) is { } t5_ ? D.ToInt(t5_) : default(long?));
+        long? s = D.WholeOrNull(c["s"]);
         if (s is not null)
         {
             if (s.Value <= Seq)
@@ -352,7 +352,7 @@ public partial class EnergyState
                 Revision++;
                 return (Crystals: 0L, Gained: (D.Eq(c["j"], me)) ? l2.Cost : 0L, Spent: 0L);
             case "ene_quema":
-                long? id = ((D.NumOrNull(c["i"])) is { } t6_ ? D.ToInt(t6_) : default(long?));
+                long? id = D.WholeOrNull(c["i"]);
                 double? t = ((D.NumOrNull(c["t"])) is { } t7_ ? t7_ : default(double?));
                 if ((id is null) || (t is null))
                 {
@@ -360,15 +360,15 @@ public partial class EnergyState
                 }
                 Fires[id.Value] = t.Value;
                 // Si salió de un cofre, se descuenta en todas las PCs.
-                var from = build.Chests[((D.NumOrNull(c["c"])) is { } t8_ ? D.ToInt(t8_) : default(long?)) ?? (-1)];
+                var from = build.Chests[D.WholeOrNull(c["c"]) ?? (-1)];
                 if ((from is not null) && (c["o"] is string))
                 {
-                    from.Remove((string)c["o"], ((D.NumOrNull(c["n"])) is { } t9_ ? D.ToInt(t9_) : default(long?)) ?? 1);
+                    from.Remove((string)c["o"], D.WholeOrNull(c["n"]) ?? 1);
                     build.Revision++;
                 }
                 break;
             case "ene_fuerza":
-                long? id2 = ((D.NumOrNull(c["i"])) is { } t10_ ? D.ToInt(t10_) : default(long?));
+                long? id2 = D.WholeOrNull(c["i"]);
                 if ((id2 is null) || Forced.ContainsKey(id2.Value))
                 {
                     return nothing;
@@ -376,20 +376,20 @@ public partial class EnergyState
                 Forced[id2.Value] = $"{D.S(c["j"])}";
                 return (Crystals: (D.Eq(c["j"], me)) ? -1L : 0L, Gained: 0L, Spent: 0L);
             case "ene_afloja":
-                if (Forced.Remove(((D.NumOrNull(c["i"])) is { } t11_ ? D.ToInt(t11_) : default(long?))) is null)
+                if (Forced.Remove(D.WholeOrNull(c["i"])) is null)
                 {
                     return nothing;
                 }
                 return (Crystals: (D.Eq(c["j"], me)) ? 1L : 0L, Gained: 0L, Spent: 0L);
             case "ene_apaga":
-                Fires.RemoveOrNull(((D.NumOrNull(c["i"])) is { } t12_ ? D.ToInt(t12_) : default(long?)));
+                Fires.RemoveOrNull(D.WholeOrNull(c["i"]));
                 break;
             case "ene_saca":
-                var chest = build.Chests[((D.NumOrNull(c["c"])) is { } t13_ ? D.ToInt(t13_) : default(long?)) ?? (-1)];
+                var chest = build.Chests[D.WholeOrNull(c["c"]) ?? (-1)];
                 var item = c["o"];
                 if ((chest is not null) && (item is string))
                 {
-                    chest.Add(((string)item), ((D.NumOrNull(c["n"])) is { } t14_ ? D.ToInt(t14_) : default(long?)) ?? 1);
+                    chest.Add(((string)item), D.WholeOrNull(c["n"]) ?? 1);
                     build.Revision++;
                 }
                 break;
@@ -449,7 +449,7 @@ public partial class EnergyState
                 Fires[D.ToInt(id)] = t;
             }
         }
-        Seq = ((D.NumOrNull(m["seq"])) is { } t23_ ? D.ToInt(t23_) : default(long?)) ?? 0;
+        Seq = D.WholeOrNull(m["seq"]) ?? 0;
         foreach (var e in (D.AsList<object>(m["hilos"])) ?? new DartList<object>())
         {
             if (EnergyLink.FromJson(e) is var s24_ && s24_ is { } t25_ && t25_ is var l)
@@ -513,8 +513,8 @@ public partial class EnergyAuthority
         {
             return new DartList<DartMap<string, object>>();
         }
-        long? a = ((D.NumOrNull(req["a"])) is { } t27_ ? D.ToInt(t27_) : default(long?));
-        long? b = ((D.NumOrNull(req["b"])) is { } t28_ ? D.ToInt(t28_) : default(long?));
+        long? a = D.WholeOrNull(req["a"]);
+        long? b = D.WholeOrNull(req["b"]);
         var who = $"{D.S(req["j"] ?? "")}";
         if ((a is null) || (b is null))
         {
@@ -533,7 +533,7 @@ public partial class EnergyAuthority
             return new DartList<DartMap<string, object>>();
         }
         long cost = EnergyRules.CostOf(EnergyState.SpanOf(Build, a.Value, b.Value).Value);
-        if ((((D.NumOrNull(req["n"])) is { } t29_ ? D.ToInt(t29_) : default(long?)) ?? 0) < cost)
+        if ((D.WholeOrNull(req["n"]) ?? 0) < cost)
         {
             return new DartList<DartMap<string, object>>();
         }
@@ -551,7 +551,7 @@ public partial class EnergyAuthority
     /// <summary>Engastar el cristal o, si ya tiene, sacarlo (§5.1).</summary>
     public DartList<DartMap<string, object>> _force(DartMap<string, object> req)
     {
-        long? id = ((D.NumOrNull(req["i"])) is { } t30_ ? D.ToInt(t30_) : default(long?));
+        long? id = D.WholeOrNull(req["i"]);
         var who = $"{D.S(req["j"] ?? "")}";
         if (id is null)
         {
@@ -582,7 +582,7 @@ public partial class EnergyAuthority
     /// <summary>Echar a mano hasta [EnergyRules.handful] de un combustible.</summary>
     public DartList<DartMap<string, object>> _load(DartMap<string, object> req)
     {
-        long? id = ((D.NumOrNull(req["i"])) is { } t31_ ? D.ToInt(t31_) : default(long?));
+        long? id = D.WholeOrNull(req["i"]);
         var item = req["o"];
         if ((id is null) || (!(item is string)))
         {

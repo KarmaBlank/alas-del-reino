@@ -61,7 +61,7 @@ public partial class AbilityInfo
             var c1_ when c1_ == AbilityUse.OnFoot => "A pie: la usa sola",
             var c2_ when c2_ == AbilityUse.MountedPrimary => "Montado: clic izquierdo",
             var c3_ when c3_ == AbilityUse.MountedSecondary => "Montado: clic derecho",
-            var c4_ when c4_ == AbilityUse.MountedCharged => "Montado: Q (cargada)",
+            var c4_ when c4_ == AbilityUse.MountedCharged => "Montado: Z (cargada)",
             var c5_ when c5_ == AbilityUse.Release => "A pie: Q, tú la sueltas",
         }));
     }
@@ -422,7 +422,7 @@ public partial class CompanionSheet
         {
             if (((FieldAbility)(Species.Ways.Air switch
             {
-                var c26_ when c26_ == AirStyle.Fly && (Species.Mount != MountKind.Air) => new FieldAbility("Vuela con jinete", "Despega con un salto y Espacio; aletea para subir."),
+                var c26_ when c26_ == AirStyle.Fly && (Species.Mount != MountKind.Air) => new FieldAbility("Vuela con jinete", "Espacio: despega y aletea. W sube, S baja, C desciende."),
                 var c27_ when c27_ == AirStyle.Glide => new FieldAbility("Planea con jinete", "Salta desde lo alto y planea; sube en las corrientes y con Shift."),
                 _ => null,
             })) is { } t25_) l24_.Add(t25_);

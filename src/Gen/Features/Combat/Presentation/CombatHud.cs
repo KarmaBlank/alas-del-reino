@@ -1171,7 +1171,7 @@ public static partial class CombatHudLib
                 {
                     CombatHudLib._unit(mine, k),
                     new SizedBox(width: UiSpace.Md * k),
-                    new UiKey("Q"),
+                    new UiKey("Z"),
                     new SizedBox(width: UiSpace.Xs * k),
                     new SizedBox(width: 90L * k, child: new Column(crossAxisAlignment: CrossAxisAlignment.Start, mainAxisSize: MainAxisSize.Min, children: DartList<Widget>.Of(new Widget[]
                     {

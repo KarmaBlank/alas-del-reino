@@ -18,13 +18,18 @@ public partial class CloudPhoto
     /// <summary>Carpeta de las fotos (null: apagado).</summary>
     public static string Dir;
     /// <summary>Vistas: nombre y segundos desde que se puso la cámara del cerro.</summary>
-    public static readonly DartList<(string, double)> _views = DartList<(string, double)>.Unmodifiable(new (string, double)[]
+    /// <summary>`WL_DENTRO=1`: solo las de adentro de una nube.</summary>
+    public static readonly DartList<(string, double)> _views = (System.Environment.GetEnvironmentVariable("WL_DENTRO") == "1") ? DartList<(string, double)>.Unmodifiable(new (string, double)[] { ("dentro_luz", 4.0), ("dentro_costado", 7.0), ("dentro_sombra", 10.0) }) : DartList<(string, double)>.Unmodifiable(new (string, double)[]
     {
         ("monte_0", 22.0),
         ("monte_1", 28.0),
         ("monte_2", 34.0),
         ("monte_lejos", 46.0),
         ("capa_alta", 58.0),
+        // Adentro de una nube (§16.11): a la luz, de costado y en contra.
+        ("dentro_luz", 62.0),
+        ("dentro_costado", 65.0),
+        ("dentro_sombra", 68.0),
     });
     public readonly WorldGame Game;
     public double _clock = 0.0;
@@ -64,14 +69,16 @@ public partial class CloudPhoto
                 var eye = _eye;
                 if (eye is not null)
                 {
-                    Game.FollowOverride(eye, D.Also((_look - eye), o2_ => { o2_.Normalize(); }), 1.0);
+                    // Adentro, la cámara viaja con la nube.
+                    if (_heart is not null) eye = _heart - (CloudField.Wind * (Game.WorldTime - _heartAt));
+                    Game.FollowOverride(eye, D.Also((_look - (_heart ?? eye)), o2_ => { o2_.Normalize(); }), 1.0);
                 }
             };
         }
         if (_startAt < 0L)
         {
             // Espera a que el mundo cargue alrededor.
-            if (_clock < 25L)
+            if (_clock < 12L)
             {
                 return;
             }
@@ -84,7 +91,7 @@ public partial class CloudPhoto
             }
             _note(_found);
             _startAt = _clock;
-            _place("monte_0");
+            _place(_views[0].Item1);
             return;
         }
         if (_view >= _views.Length)
@@ -139,11 +146,44 @@ public partial class CloudPhoto
                 _eye = _over(peak - (side * 40.0), peak.Length + 30L);
                 _look = _eye + (up * 400.0) + (side * 300.0);
                 break;
+            case "dentro_luz":
+            case "dentro_costado":
+            case "dentro_sombra":
+                _heart = null;
+                _findHeart(peak);
+                if (_heart is null) break;
+                _heartAt = Game.WorldTime;
+                _eye = _heart.Clone();
+                var sun = Game.SunDirection;
+                var flat = (sun - (up * sun.Dot(up))).Normalized();
+                // De noche la luz es la de la luna, del otro lado del cielo.
+                var light = sun.Dot(up) > 0.0 ? flat : flat * -1.0;
+                _look = _eye + ((name == "dentro_luz") ? (light + (up * 0.35)) : (name == "dentro_costado") ? up.Cross(light) : (light * -1.0)) * 100.0;
+                break;
             default:
                 _eye = _over(peak + (side * 150.0), peak.Length - 6L);
                 _look = peak - (up * 8.0);
                 break;
         }
+    }
+
+    public Vector3 _heart;
+    public double _heartAt;
+    /// <summary>El lugar con más nube cerca de [from], a la altura de la capa.</summary>
+    public void _findHeart(Vector3 from)
+    {
+        var rng = new DartRandom(7);
+        double best = 0.3;
+        for (long i = 0; i < 6000; i++)
+        {
+            var d = Vector3.Create(rng.NextDouble() - 0.5, rng.NextDouble() - 0.5, rng.NextDouble() - 0.5) * 2600.0;
+            var dir = (from + d).Normalized();
+            double radius = Game.CloudField.SeaRadius + Game.CloudField.Bottom + 25.0 + rng.NextDouble() * 60.0;
+            if (Game.FlightWorld.FloorRadius(dir) > radius - 10.0) continue;
+            double c = Game.CloudAt(dir * radius);
+            if (c > best) { best = c; _heart = dir * radius; }
+        }
+        _note($"corazón de nube: {D.ToStringAsFixed(best, 2L)}");
     }
 
     /// <summary>[p] llevado a [radius] del centro, nunca bajo el suelo.</summary>

@@ -99,3 +99,10 @@ buscador. **Volando**, Shift va más rápido y no gasta estamina.
     nada.
 - Fotos: `--foto-dev <carpeta>` (con `--prueba`). Saca las tres pestañas
   del panel y la pantalla de mundos.
+
+## 8. Pruebas en pantalla (2026-12-30)
+
+`tools/jugar.sh` abre la prueba en el **monitor 2** (`WL_MONITOR=0` para el
+principal). El juego instalado abre en el principal. Fotos nuevas:
+`WL_DISTANCIA=shortest` fija la distancia de dibujado (`short`, `medium`, `long`).
+`--foto-recoger <carpeta>` recoge tres piedras y anota si se fueron.

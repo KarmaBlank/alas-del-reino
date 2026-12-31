@@ -942,3 +942,15 @@ uro 0,54, ciervo 0,40, jabalí 0,31, oveja 0,265, cerdo 0,26, cabra 0,25, zorro
 chicos van algo más grandes que en la realidad: así se ven entre el pasto.
 Las especies generadas también suben su mínimo: compañeras de 0,5 a 1,0 y fauna
 de 0,4 a 1,1. Prueba: `FaunaTamanosTest`.
+
+### 8.10 No atraviesan rocas ni troncos (2026-12-30, dueño)
+
+Cada animal mira el pecho y la cadera contra lo sólido del lugar (las mismas formas
+que frenan al jugador), sale de lo que toca sin levantarse del suelo y dobla para
+rodearlo. Trabado un segundo, va a otro lado. Prueba: 40 piedras y todas las
+especies, tres minutos cada una.
+
+### 8.11 Mojada no es gris (2026-12-30, dueño)
+
+De noche, una criatura en el agua se veía gris clara: el relleno de luz de lo
+mojado era el del día. Ahora baja con la luz del momento (`WetFill`).

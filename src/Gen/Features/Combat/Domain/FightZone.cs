@@ -67,7 +67,7 @@ public partial class FightZone
     public static FightZone FromJson(DartMap<string, object> j)
     {
         var c = (D.AsList<object>(j["c"])).Cast<double>();
-        return new FightZone(id: D.ToInt((D.Num(j["id"]))), center: Vector3.Create(c[0], c[1], c[2]), shape: ZoneShape.Values[D.ToInt((D.Num(j["s"])))], radius: (D.Num(j["r"])), waterDepth: ((D.NumOrNull(j["wd"])) is { } t1_ ? t1_ : default(double?)) ?? 0.0);
+        return new FightZone(id: D.Whole(j["id"]), center: Vector3.Create(c[0], c[1], c[2]), shape: ZoneShape.Values[D.Whole(j["s"])], radius: (D.Num(j["r"])), waterDepth: ((D.NumOrNull(j["wd"])) is { } t1_ ? t1_ : default(double?)) ?? 0.0);
     }
 
     /// <summary>Radio: 12 u + 2 u por combatiente, como mucho 24 u.</summary>

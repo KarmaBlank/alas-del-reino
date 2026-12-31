@@ -185,18 +185,18 @@ public partial class FireField
     {
         foreach (var e in events.Cast<DartList<object>>())
         {
-            long key = D.ToInt((D.Num(e[1])));
-            if (D.ToInt((D.Num(e[0]))) == 0)
+            long key = D.Whole(e[1]);
+            if (D.Whole(e[0]) == 0)
             {
                 Burned.RemoveOrNull(key);
-                Burning[key] = new FireCell(key, Vector3.Create((D.Num(e[2])), (D.Num(e[3])), (D.Num(e[4]))), FireFuel.Values[D.ToInt((D.Num(e[5])))], (D.Num(e[6])), D.ToInt((D.Num(e[7]))));
+                Burning[key] = new FireCell(key, Vector3.Create((D.Num(e[2])), (D.Num(e[3])), (D.Num(e[4]))), FireFuel.Values[D.Whole(e[5])], (D.Num(e[6])), D.Whole(e[7]));
             }
             else
             {
                 var c = Burning.Remove(key);
                 if (c is not null)
                 {
-                    Burned[key] = (At: D.ToInt((D.Num(e[2]))), Center: c.Center);
+                    Burned[key] = (At: D.Whole(e[2]), Center: c.Center);
                 }
             }
         }
@@ -470,19 +470,19 @@ public partial class FireField
 
     public void LoadJson(DartMap<string, object> j)
     {
-        Step = D.ToInt((D.Num(j["s"])));
+        Step = D.Whole(j["s"]);
         _acc = 0.0;
         _events.Clear();
         Burning.Clear();
         Burned.Clear();
         foreach (var r in (D.AsList<object>(j["b"])).Cast<DartList<object>>())
         {
-            long key = D.ToInt((D.Num(r[0])));
-            Burning[key] = new FireCell(key, Vector3.Create((D.Num(r[1])), (D.Num(r[2])), (D.Num(r[3]))), FireFuel.Values[D.ToInt((D.Num(r[4])))], (D.Num(r[5])), D.ToInt((D.Num(r[6]))));
+            long key = D.Whole(r[0]);
+            Burning[key] = new FireCell(key, Vector3.Create((D.Num(r[1])), (D.Num(r[2])), (D.Num(r[3]))), FireFuel.Values[D.Whole(r[4])], (D.Num(r[5])), D.Whole(r[6]));
         }
         foreach (var r in (D.AsList<object>(j["q"])).Cast<DartList<object>>())
         {
-            Burned[D.ToInt((D.Num(r[0])))] = (At: D.ToInt((D.Num(r[4]))), Center: Vector3.Create((D.Num(r[1])), (D.Num(r[2])), (D.Num(r[3]))));
+            Burned[D.Whole(r[0])] = (At: D.Whole(r[4]), Center: Vector3.Create((D.Num(r[1])), (D.Num(r[2])), (D.Num(r[3]))));
         }
     }
 }

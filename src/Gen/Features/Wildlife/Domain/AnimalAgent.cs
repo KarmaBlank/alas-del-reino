@@ -53,6 +53,16 @@ public interface AnimalGroundAt
 }
 
 /// <summary>
+/// Las rocas, los troncos y lo construido (`fauna_por_planeta.md` §8.10):
+/// cuánto hay que correr una esfera de radio [r] en [p] para que no los toque
+/// (null si no toca nada).
+/// </summary>
+public interface AnimalSolids
+{
+    Vector3 Push(Vector3 p, double r);
+}
+
+/// <summary>
 /// Un animal vivo: casa, posición sobre el suelo y su cerebro de fórmulas
 /// (§3.3). Sin física: camina sobre la esfera y se apoya en el suelo, que
 /// consulta a 5 Hz (escalonado entre animales).
@@ -539,6 +549,7 @@ public partial class AnimalAgent
             Position.AddScaled(Heading, step);
             Gait += step / StrideAt(Speed);
         }
+        if (g is AnimalSolids solids && (Speed > 1e-4 || Fade < 0.2)) _goAround(solids, dt);
         _groundT -= dt;
         if (_groundT <= 0L)
         {
@@ -646,6 +657,42 @@ public partial class AnimalAgent
             TurnRate = _ease(TurnRate, D.Clamp((double)yawRate, -6.0, 6.0), 6.0, dt);
         }
         _recover();
+    }
+
+    double _blocked;
+
+    /// <summary>
+    /// No atraviesa lo sólido (§8.10): mira el pecho y la cadera, sale de lo
+    /// que toque sin levantarse del suelo y dobla para rodearlo. Trabado un
+    /// segundo, va a otro lado.
+    /// </summary>
+    void _goAround(AnimalSolids solids, double dt)
+    {
+        double length = Def.Length * Size, r = System.Math.Clamp(length * 0.2, 0.02, 1.2);
+        // Al aparecer dentro de una piedra sale de una vez; andando, a su paso.
+        double most = Fade < 0.2 ? length * 2 + 2 : (Speed * 1.6 + 0.4) * dt;
+        var hit = false;
+        for (var part = 0; part < 2; part++)
+        {
+            var push = solids.Push(Position + Heading * (length * (part == 0 ? 0.35 : -0.25)) + _up * (r * 1.4), r);
+            if (push is null) continue;
+            var side = push - _up * push.Dot(_up);
+            var far = side.Length;
+            if (far < 1e-5) continue;
+            side = side / far;
+            Position.AddScaled(side, System.Math.Min(far, most));
+            if (part > 0 || Heading.Dot(side) > -0.05) continue;
+            hit = true;
+            // A lo largo de la pared, hacia donde ya iba; de frente, siempre al mismo lado.
+            var along = Heading - side * Heading.Dot(side);
+            if (along.Length < 0.25) along = _up.Cross(side) * (D.IsOdd(Id) ? 1.0 : -1.0);
+            _turnToward(along + side * 0.25, 10.0, dt);
+        }
+        _blocked = hit ? _blocked + dt : System.Math.Max(0, _blocked - dt * 0.5);
+        if (_blocked < 1) return;
+        _blocked = 0;
+        if (State == AnimalState.Back) _enter(AnimalState.Graze, 3.0);
+        else if (State == AnimalState.Walk) _pickGoal(alone: true);
     }
 
     public double _askFloor(AnimalGround g, Vector3 d)

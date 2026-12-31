@@ -5,9 +5,9 @@ namespace Worldloom.Features.Flight.Domain;
 
 /// <summary>
 /// 1.ª o 3.ª persona al subir y bajar de una montura
-/// (`primera_persona.md` §3, §3.3): al montar cualquier montura (el ave,
-/// una criatura de tierra o de agua) se pasa a 3.ª; montado, F3 alterna
-/// las vistas (§3.2); **a pie siempre 1.ª** y F3 no hace nada (dueño,
+/// (`primera_persona.md` §3.4): al montar cualquier montura (el ave,
+/// una criatura de tierra o de agua) se sigue en 1.ª; montado, F3 alterna
+/// las vistas (§3.2) y la próxima vez se monta con la última elegida; **a pie siempre 1.ª** y F3 no hace nada (dueño,
 /// obra-v3: «si no vas en montura, no se puede pasar a tercera»).
 ///
 /// Dart puro: solo mira los cambios de «montado».
@@ -20,6 +20,8 @@ public partial class RideCameraMode
     /// cambia, para sus tomas.
     /// </summary>
     public bool FootFirstPerson = true;
+    /// <summary>La vista al montar: 1.ª, o la que dejó F3 la última vez (§3.4).</summary>
+    public bool RideFirstPerson = true;
 
     public bool Riding
     {
@@ -46,8 +48,9 @@ public partial class RideCameraMode
         _riding = riding;
         if (riding)
         {
-            return false;
+            return RideFirstPerson;
         }
+        RideFirstPerson = firstPerson;
         return FootFirstPerson;
     }
 }

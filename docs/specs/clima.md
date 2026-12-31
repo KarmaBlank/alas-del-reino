@@ -220,6 +220,10 @@ lleva su porqué.
   Se precompila en la carga (`warmUpExtras`): el motor salta lo oculto.
 - Salpicaduras en el suelo y no llover en cuevas ni bajo techo: §10.10–10.11.
 
+**Gotas finas (2026-12-30, dueño: «son muy gruesas y bajan los FPS»)**: el medio
+ancho baja de 0,0032 a 0,0012 u, menos de 2 píxeles a 1080p, y la gota que no se ve
+no llega a la placa como rectángulo.
+
 ### 10.4 Tormenta y rayos (fase 4)
 
 - **Rayos deterministas** (`LightningField`): celdas de 800 u y turnos de
@@ -670,6 +674,14 @@ muestra el dorso, más claro. Pasto, suelo, árboles y sus dibujos de lejos usan
 la misma cuenta (`viento.gdshaderinc`, igual a `WindWaves.ValueAt`): por donde
 pasa se mueve todo junto. Miden 11 u a favor del viento y 17 de costado, y se
 repiten cada 64. Prueba: `WindWavesTest`.
+
+### 11.8.1 Las manchas también se ven desde adentro (2026-12-30, dueño)
+
+Solo se notaban de lejos, en las lomas. Cada mancha mide ahora 4,5 × 13 u: a pie,
+en un prado, pasa una por segundo. Fuera de ella el pasto baja un 30 % de brillo
+en la punta y dentro sube: lo que se lee es el contraste. Debajo va un vaivén
+ancho que las junta en olas. La misma cuenta en `viento.gdshaderinc` y
+`WindWaves.ValueAt`.
 
 ### 11.4 Rendimiento
 

@@ -28,6 +28,7 @@ public partial class MusicController
     public bool _starting = false;
     public DartMap<string, object> _lastPlay;
     public double _acc = 0.0;
+    bool? _menuSent;
     public ShrineField _shrines;
     public AmbientLevels _lastAmbient;
     public readonly StepClock _steps = new StepClock();
@@ -148,6 +149,11 @@ public partial class MusicController
         double step = _acc;
         _acc = 0.0;
         _start();
+        if (_port is not null && _menuSent != GameSounds.InMenu)
+        {
+            _menuSent = GameSounds.InMenu;
+            _send(new DartMap<string, object> { { "menu", GameSounds.InMenu } });
+        }
         MusicContext c = default;
         AmbientContext a = default;
         try

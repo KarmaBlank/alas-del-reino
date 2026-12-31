@@ -1848,6 +1848,9 @@ public static partial class TreeGeometryLib
                 reach.Add(i);
             }
         }
+        var wood = new DartList<(Vector3 A, Vector3 B)>();
+        for (long j = 0; j < nodes.Length; j++)
+            if (nodes[j].Parent >= 0 && reach.Contains(j)) wood.Add((nodes[nodes[j].Parent].P, nodes[j].P));
         var lo = dark ?? Vector3.Create(0.09, 0.27, 0.08);
         var hi = light ?? Vector3.Create(0.46, 0.78, 0.22);
         Vector3 crownNormal(Vector3 p)
@@ -1934,8 +1937,7 @@ public static partial class TreeGeometryLib
             {
                 foreach (var v in coarse ? p.Coarse : p.Local) l59_.Add(v * p.Radius);
             });
-            if (coarse) TreeGeometryLib.AddFacetPiece(b, p.At, shape, TreeGeometryLib.FacetAntiprismFaces, p.Phase, p.Weight, look);
-            else TreeGeometryLib.AddLeafyPiece(b, p.At, shape, p.Phase, p.Weight, p.At - p.MassC, look);
+            TreeGeometryLib.AddLeafyPiece(b, p.At, shape, p.Phase, p.Weight, NearestWood(wood, p.At, p.Phase), coarse, look);
         }
         TreeLod lod(bool near)
         {

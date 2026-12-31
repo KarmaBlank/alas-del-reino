@@ -49,17 +49,6 @@ public partial class BuildingView
         o4_.AlphaMode = AlphaMode.Blend;
         o4_.BaseColorFactor = Vector4.Create(1.0, 0.4, 0.35, 0.9);
     });
-    // Ámbar: se puede, pero al borde del voladizo (`construccion_v3.md` §3).
-    public static readonly UnlitMaterial _weak = D.Also(new UnlitMaterial(), o5_ =>
-    {
-        o5_.AlphaMode = AlphaMode.Blend;
-        o5_.BaseColorFactor = Vector4.Create(1.0, 0.78, 0.25, 0.5);
-    });
-    public static readonly UnlitMaterial _weakBox = D.Also(new UnlitMaterial(), o6_ =>
-    {
-        o6_.AlphaMode = AlphaMode.Blend;
-        o6_.BaseColorFactor = Vector4.Create(1.0, 0.8, 0.3, 0.9);
-    });
     /// <summary>
     /// Los mismos colores en `ghost.fmat`, que deja su profundidad a las
     /// nubes (§7.4); null hasta que cargan (o si no cargan: los de arriba).
@@ -84,12 +73,10 @@ public partial class BuildingView
     /// Los mismos colores en `ghost.fmat`, que deja su profundidad a las
     /// nubes (§7.4); null hasta que cargan (o si no cargan: los de arriba).
     /// </summary>
-    public static global::Worldloom.Motor.Material _gWeak;
     /// <summary>
     /// Los mismos colores en `ghost.fmat`, que deja su profundidad a las
     /// nubes (§7.4); null hasta que cargan (o si no cargan: los de arriba).
     /// </summary>
-    public static global::Worldloom.Motor.Material _gWeakBox;
     // ── Planos y andamios (§9.2) ───────────────────────────────────────
     // Opacidad propia (§9.2): las mallas van opacas por vértice y el
     // material pone el alfa.
@@ -153,7 +140,6 @@ public partial class BuildingView
     public string _ghostType;
     public long _ghostMask = 0;
     public bool? _ghostOk;
-    public bool _ghostWeak = false;
     public readonly DartMap<string, MeshGeometry> _ghostGeo = new DartMap<string, MeshGeometry>();
     public readonly DartMap<string, MeshGeometry> _boxGeo = new DartMap<string, MeshGeometry>();
     public readonly DartMap<object, Node> _plans = new DartMap<object, Node>();
@@ -563,18 +549,14 @@ public partial class BuildingView
         _gBad = await tinted(_bad.BaseColorFactor);
         _gGoodBox = await tinted(_goodBox.BaseColorFactor);
         _gBadBox = await tinted(_badBox.BaseColorFactor);
-        _gWeak = await tinted(_weak.BaseColorFactor);
-        _gWeakBox = await tinted(_weakBox.BaseColorFactor);
     }
 
     /// <summary>
     /// Muestra el fantasma de [type] con la matriz [m] (null: lo esconde).
-    /// [weak]: se puede, pero al borde del voladizo (ámbar).
     /// [mask]: lo que baja un poste.
     /// </summary>
-    public void ShowGhost(string type, Matrix4 m, bool ok, bool weak = false, long mask = 0)
+    public void ShowGhost(string type, Matrix4 m, bool ok, long mask = 0)
     {
-        weak = weak && ok;
         if ((type is null) || (m is null))
         {
             if (_ghost is not null)
@@ -589,7 +571,7 @@ public partial class BuildingView
             _ghostType = null;
             return;
         }
-        if ((_ghost is null) || (_ghostType != type) || (_ghostMask != mask) || (_ghostOk != ok) || (_ghostWeak != weak))
+        if ((_ghost is null) || (_ghostType != type) || (_ghostMask != mask) || (_ghostOk != ok))
         {
             if (_ghost is not null)
             {
@@ -601,7 +583,7 @@ public partial class BuildingView
             }
             // Alfa pareja (el alfa del vértice es la marca de superficie).
             var geo = _ghostGeo.PutIfAbsent((mask == 0) ? type : $"{type}:{mask}", () => MeshGeometry.FromMeshData(_data(PlanMeshes.Opaque((mask == 0) ? PieceMeshes.Build(type) : WallHoleMeshes.Build(type, mask)))));
-            var o25_ = new Node(name: "fantasma", mesh: new Mesh(geo, weak ? (_gWeak ?? _weak) : ok ? (_gGood ?? _good) : (_gBad ?? _bad)));
+            var o25_ = new Node(name: "fantasma", mesh: new Mesh(geo, ok ? (_gGood ?? _good) : (_gBad ?? _bad)));
             o25_.ShadowCastingMode = ShadowCastingMode.Off;
             o25_.Layers = RenderLayers.Clouds;
             _ghost = o25_;
@@ -612,7 +594,7 @@ public partial class BuildingView
                 var (lo, hi) = PieceRecords.AimBox(def);
                 return MeshGeometry.FromMeshData(_data(PlanMeshes.SelectionBox(lo, hi)));
             });
-            var o26_ = new Node(name: "fantasma-caja", mesh: new Mesh(box, weak ? (_gWeakBox ?? _weakBox) : ok ? (_gGoodBox ?? _goodBox) : (_gBadBox ?? _badBox)));
+            var o26_ = new Node(name: "fantasma-caja", mesh: new Mesh(box, ok ? (_gGoodBox ?? _goodBox) : (_gBadBox ?? _badBox)));
             o26_.ShadowCastingMode = ShadowCastingMode.Off;
             o26_.Layers = RenderLayers.Clouds;
             _box = o26_;
@@ -622,7 +604,6 @@ public partial class BuildingView
             _ghostType = type;
             _ghostMask = mask;
             _ghostOk = ok;
-            _ghostWeak = weak;
         }
         _ghost.LocalTransform = m;
         _box.LocalTransform = m;

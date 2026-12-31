@@ -91,7 +91,7 @@ public partial class FightEvent
     public static FightEvent FromJson(DartMap<string, object> j)
     {
         var p = D.AsList<object>(j["p"]);
-        return new FightEvent(FightEventKind.Values[D.ToInt((D.Num(j["k"])))], actor: ((string)j["a"]) ?? "", target: ((string)j["t"]) ?? "", at: (p is null) ? (Vector3)(null) : (Vector3)(Vector3.Create((D.Num(p[0])), (D.Num(p[1])), (D.Num(p[2])))), value: ((D.NumOrNull(j["v"])) is { } t1_ ? t1_ : default(double?)) ?? 0.0, text: ((string)j["x"]) ?? "");
+        return new FightEvent(FightEventKind.Values[D.Whole(j["k"])], actor: ((string)j["a"]) ?? "", target: ((string)j["t"]) ?? "", at: (p is null) ? (Vector3)(null) : (Vector3)(Vector3.Create((D.Num(p[0])), (D.Num(p[1])), (D.Num(p[2])))), value: ((D.NumOrNull(j["v"])) is { } t1_ ? t1_ : default(double?)) ?? 0.0, text: ((string)j["x"]) ?? "");
     }
 
     public DartMap<string, object> ToJson()
@@ -226,11 +226,11 @@ public partial class Fighter
         f.Posture.ReadJson(((D.AsMap<object, object>(j["po"])) is { } t4_ ? t4_.Cast<string, object>() : default(DartMap<string, object>)) ?? new DartMap<string, object>());
         var am = (D.AsList<object>(j["am"])) ?? DartList<object>.Unmodifiable(new object[] { 0L, 0L, 0L });
         f.Ridden = D.Eq(j["r"], true);
-        f.State = BrainState.Values[((D.NumOrNull(j["st"])) is { } t5_ ? D.ToInt(t5_) : default(long?)) ?? 0];
+        f.State = BrainState.Values[D.WholeOrNull(j["st"]) ?? 0];
         f.Timer = ((D.NumOrNull(j["ti"])) is { } t6_ ? t6_ : default(double?)) ?? 0.0;
         f.Target = (string)j["tg"];
         f.Technique = D.Eq(j["te"], true);
-        f.Attacks = ((D.NumOrNull(j["at"])) is { } t7_ ? D.ToInt(t7_) : default(long?)) ?? 0;
+        f.Attacks = D.WholeOrNull(j["at"]) ?? 0;
         f.Lunging = j["lg"] is not null;
         f.Rhythm = j["rh"] is not null;
         f.RhythmT = ((D.NumOrNull(j["rh"])) is { } t8_ ? t8_ : default(double?)) ?? 0.0;
@@ -674,7 +674,7 @@ public partial class ActionFight
                 l27_.Add(Fighter.FromJson((D.AsMap<object, object>(f)).Cast<string, object>()));
             }
         });
-        var fight = new ActionFight(zoneId: D.ToInt((D.Num(j["z"]))), wild: D.Build(new DartList<Fighter>(), l28_ =>
+        var fight = new ActionFight(zoneId: D.Whole(j["z"]), wild: D.Build(new DartList<Fighter>(), l28_ =>
         {
             foreach (var f in fs)
             {
@@ -683,7 +683,7 @@ public partial class ActionFight
                     l28_.Add(f);
                 }
             }
-        }), ambush: D.Eq(j["em"], true), waterZone: D.Eq(j["ag"], true), seed: ((D.NumOrNull(j["s"])) is { } t29_ ? D.ToInt(t29_) : default(long?)) ?? 1);
+        }), ambush: D.Eq(j["em"], true), waterZone: D.Eq(j["ag"], true), seed: D.WholeOrNull(j["s"]) ?? 1);
         foreach (var f in fs)
         {
             if (!f.Wild)
@@ -696,10 +696,10 @@ public partial class ActionFight
             var fp = FightPlayer.FromJson((D.AsMap<object, object>(p)).Cast<string, object>());
             fight.Players[fp.Id] = fp;
         }
-        fight._rng = ((D.NumOrNull(j["rng"])) is { } t30_ ? D.ToInt(t30_) : default(long?)) ?? fight._rng;
+        fight._rng = D.WholeOrNull(j["rng"]) ?? fight._rng;
         fight.Time = ((D.NumOrNull(j["t"])) is { } t31_ ? t31_ : default(double?)) ?? 0.0;
         fight.FirstStrikePending = !D.Eq(j["fs"], false);
-        fight.Result = (j["r"] is null) ? (FightResult)(null) : (FightResult)(FightResult.Values[D.ToInt((D.Num(j["r"])))]);
+        fight.Result = (j["r"] is null) ? (FightResult)(null) : (FightResult)(FightResult.Values[D.Whole(j["r"])]);
         return fight;
     }
 

@@ -302,17 +302,6 @@ public partial class StationController
         _clock += dt;
         _watchSession();
         _view ??= new StationView(Game.Scene);
-        // Los picos de cobre y hierro se blanden como el de piedra
-        // (`estaciones.md` §2.1, `progresion_y_automatizacion.md` §2.1): la
-        // misma herramienta, que registra el picar.
-        var pick = Camp.SwingTools[DigItems.Pico];
-        if (pick is not null)
-        {
-            foreach (var id in DartList<string>.Unmodifiable(new string[] { MetalItems.PicoHierro, MetalItems.PicoCobre }))
-            {
-                Camp.SwingTools[id] ??= pick;
-            }
-        }
         long rev = _state.Revision;
         if (_authorityHere)
         {
@@ -562,7 +551,7 @@ public partial class StationController
             }
             if (D.Eq(c["k"], "est_hecho"))
             {
-                if (OnDone is { } t17_) t17_(D.ToInt((D.Num(c["i"]))), ((D.NumOrNull(c["c"])) is { } t18_ ? D.ToInt(t18_) : default(long?)));
+                if (OnDone is { } t17_) t17_(D.Whole(c["i"]), D.WholeOrNull(c["c"]));
             }
         }
         if (changes.IsNotEmpty)

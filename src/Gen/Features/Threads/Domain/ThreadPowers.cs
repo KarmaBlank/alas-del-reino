@@ -115,7 +115,7 @@ public partial class ThreadPowers
         return (((string Detail, string Title))(g switch
         {
             var c2_ when c2_ == ThreadGain.Glide => (Detail: "En el aire, mantén Espacio. Suéltalo para dejarte caer", Title: "Hilo de Viento: ahora planeas"),
-            var c3_ when c3_ == ThreadGain.Hook => (Detail: ("Mantén Z mirando una roca, un árbol o tu criatura. " + "Suéltalo para salir volando"), Title: "Hilo de Amarre: ahora tienes un gancho"),
+            var c3_ when c3_ == ThreadGain.Hook => (Detail: ("Mantén Q mirando una roca, un árbol o tu criatura. " + "Suéltalo para salir volando"), Title: "Hilo de Amarre: ahora tienes un gancho"),
             var c4_ when c4_ == ThreadGain.GlideUp => (Detail: "Bajas más lento y avanzas más rápido al planear", Title: "Tu tela creció"),
             var c5_ when c5_ == ThreadGain.HookUp => (Detail: "Llega más lejos y te jala más rápido", Title: "Tu gancho creció"),
             var c6_ when c6_ == ThreadGain.Life => (Detail: $"+{D.Round(LifeStep)} de vida", Title: "Eres más fuerte"),

@@ -335,7 +335,7 @@ public partial class PlantedTree
             var l = (D.AsList<object>(o)) ?? DartList<object>.Unmodifiable(new object[] { 0L, 0L, 0L });
             return Vector3.Create((D.Num(l[0])), (D.Num(l[1])), (D.Num(l[2])));
         }
-        return new PlantedTree(id: D.ToInt((D.Num(j["i"]))), kind: ((D.NumOrNull(j["e"])) is { } t5_ ? D.ToInt(t5_) : default(long?)) ?? 1, position: v(j["p"]), up: v(j["u"]), yaw: ((D.NumOrNull(j["g"])) is { } t6_ ? t6_ : default(double?)) ?? 0.0, plantedAt: ((D.NumOrNull(j["t"])) is { } t7_ ? t7_ : default(double?)) ?? 0.0, author: ((string)j["j"]) ?? "", wet: D.Build(new DartList<(double, double)>(), l8_ =>
+        return new PlantedTree(id: D.Whole(j["i"]), kind: D.WholeOrNull(j["e"]) ?? 1, position: v(j["p"]), up: v(j["u"]), yaw: ((D.NumOrNull(j["g"])) is { } t6_ ? t6_ : default(double?)) ?? 0.0, plantedAt: ((D.NumOrNull(j["t"])) is { } t7_ ? t7_ : default(double?)) ?? 0.0, author: ((string)j["j"]) ?? "", wet: D.Build(new DartList<(double, double)>(), l8_ =>
         {
             foreach (var w in (D.AsList<object>(j["w"])) ?? new DartList<object>())
             {

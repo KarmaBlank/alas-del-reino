@@ -608,6 +608,9 @@ public partial class HandView
     /// es hacia dónde va el cuerpo: las manos van con él, no con la vista.
     /// </summary>
     public bool ClothHeld = false;
+    /// <summary>Comiendo (§13): la mano en la boca, el tirón del mordisco y lo que queda.</summary>
+    public double EatLift = 0, EatBite = 0, EatLeft = 1;
+    double _fit = 1;
     public Vector3 ThreadPull;
     /// <summary>
     /// Lo que agarra la izquierda (mundo): el puño va justo ahí, no solo
@@ -657,6 +660,8 @@ public partial class HandView
     public readonly Matrix3 _m3 = new Matrix3(default(Matrix3.CtorZero));
     public bool _hasPrev = false;
     public double _prevRadius = 0.0;
+    /// <summary>Va sentado en una montura: la mano no acusa cada paso.</summary>
+    public bool Seated = false;
     /// <summary>
     /// El punto de la llama de la antorcha de la izquierda (en el mundo),
     /// para su luz. Vale lo de [leftItem] + [flameOffset].
@@ -689,6 +694,8 @@ public partial class HandView
     public static bool HangFromEyes = false;
     /// <summary>Largo de cada hueso (u) mientras la mano no quede más lejos.</summary>
     public const double Bone = ArmIk.Upper * TravelerBody.Scale;
+    /// <summary>Lo más lejos (u) que un hombro alcanza su mano.</summary>
+    public const double MostReach = Bone * 4;
     /// <summary>De la mano a la muñeca (u de la vista).</summary>
     const double Wrist = 0.02;
 
@@ -716,6 +723,13 @@ public partial class HandView
             // En el tronco: abajo, afuera y atrás. En pantalla la derecha es +X,
             // que en el cuerpo es el hombro 1.
             var pole = _axisToView(frame, Vector3.Create((i == 0) ? 0.85 : -0.85, -0.8, -0.2));
+            // El cuerpo y la vista en lugares distintos (subir a la montura con el
+            // gancho): sin brazo antes que un brazo estirado de uno a otro.
+            if (at.DistanceTo(wrist) > MostReach)
+            {
+                _lower[i].Visible = _upper[i].Visible = false;
+                continue;
+            }
             var elbow = OwnBody.Elbow(at, wrist, pole, Bone);
             var back = arm.Rotation.AsRotationMatrix().Transformed(Vector3.Create(0.0, 1.0, 0.0));
             _bone(_lower[i], wrist, elbow, back);
@@ -1210,6 +1224,14 @@ public partial class HandView
     }
 
     /// <summary>
+    /// El nombre del nodo de vista de una herramienta que cambia de material:
+    /// «pico-vista:pico_cobre». La pose va por la clase; el color, por el objeto.
+    /// </summary>
+    public static string ViewName(string kind, string id) => $"{kind}:{id}";
+    static string KindOf(string name) => name is null || name.IndexOf(':') < 0 ? name : name[..name.IndexOf(':')];
+    static string ItemOf(string name) => name.IndexOf(':') < 0 ? null : name[(name.IndexOf(':') + 1)..];
+
+    /// <summary>
     /// La malla de lo que se lleva, por el nombre del nodo de vista (para
     /// hornearle la luz; null si no se conoce y queda con sus colores).
     /// </summary>
@@ -1217,10 +1239,10 @@ public partial class HandView
     {
         return ((MeshArrays)(name switch
         {
-            "hacha-vista" => ResourceMeshes.Axe(),
+            var a_ when KindOf(a_) == "hacha-vista" => ResourceMeshes.Axe(ItemOf(a_)),
             "antorcha-vista" => ResourceMeshes.Torch(),
             "escudo-vista" => ResourceMeshes.Shield(),
-            "pico-vista" => DigMeshes.Pick(),
+            var p_ when KindOf(p_) == "pico-vista" => DigMeshes.Pick(ItemOf(p_)),
             var c38_ when DartString.StartsWith(name, "vista-") => ResourceMeshes.Held(DartString.Substring(name, 6L)),
             _ => null,
         }));
@@ -1244,7 +1266,7 @@ public partial class HandView
         {
             Quaternion q = (hand == 0) ? ((System.Func<Quaternion>)(() =>
             {
-                (Quaternion Arm, Vector3 At, Quaternion Item) r = RightPlace(WeaponPose.Rest, tool: ToolViews.Contains(n.Name));
+                (Quaternion Arm, Vector3 At, Quaternion Item) r = RightPlace(WeaponPose.Rest, tool: ToolViews.Contains(KindOf(n.Name)));
                 return r.Arm * r.Item;
             }))() : ((System.Func<Quaternion>)(() =>
             {
@@ -1435,7 +1457,7 @@ public partial class HandView
     /// <summary>La derecha lleva una herramienta de trabajo (no un arma).</summary>
     public bool _tool
     {
-        get => ToolViews.Contains((_shownRight is { } t46_ ? t46_.Name : default(string)));
+        get => ToolViews.Contains(KindOf(_shownRight?.Name));
     }
 
     /// <summary>
@@ -1577,7 +1599,7 @@ public partial class HandView
     /// <summary>El filo dibujado ahora, leído de los nodos (en el mundo), para medir.</summary>
     public (Vector3, Vector3)? AxeEdgeWorld()
     {
-        if (_shown < 0.5 || ((_shownRight is { } t50_ ? t50_.Name : default(string)) != "hacha-vista"))
+        if (_shown < 0.5 || (KindOf(_shownRight?.Name) != "hacha-vista"))
         {
             return null;
         }
@@ -1761,6 +1783,12 @@ public partial class HandView
         double radius = System.Math.Sqrt(cam[12L] * cam[12L] + cam[13L] * cam[13L] + cam[14L] * cam[14L]);
         double climb = (_hasPrev && dt > 0L) ? (radius - _prevRadius) / dt : 0.0;
         _prevRadius = radius;
+        // Montado, el trote sube y baja la vista a cada paso: no es caer (§3.4).
+        if (Seated)
+        {
+            climb = 0.0;
+            pitchRate = 0.0;
+        }
         _prevF.SetFrom(_f);
         _hasPrev = true;
         _spellT += dt;
@@ -1901,6 +1929,15 @@ public partial class HandView
                     _local.Add(CarryShift(HangTilt));
                 }
             }
+            if (!active && EatLift > 0)
+            {
+                // A la boca: abajo al centro y cerca; cada mordisco tira hacia ti.
+                _local.X += (0.03 * Depth - _local.X) * EatLift;
+                _local.Y += ((-0.07 + 0.014 * EatBite) * Depth - _local.Y) * EatLift;
+                _local.Z += ((0.235 - 0.02 * EatBite) * Depth - _local.Z) * EatLift;
+            }
+            var eaten = System.Math.Max(0.001, EatLeft);
+            _items[0].Scale = Vector3.Create(ViewItemScale.X * eaten, ViewItemScale.Y * _fit * eaten, ViewItemScale.Z * eaten);
             if (grabRight)
             {
                 _reachOut(_local, grabReach, 0.02 * Depth);
@@ -2353,7 +2390,8 @@ public partial class HandView
         // mira (§18.25).
         if (hand == 0)
         {
-            double fit = ViewFit.Get((item is { } t62_ ? t62_.Name : default(string))) ?? 1.0;
+            double fit = ViewFit.Get(KindOf(item?.Name)) ?? 1.0;
+            _fit = fit;
             _items[0].Scale = Vector3.Create(ViewItemScale.X, ViewItemScale.Y * fit, ViewItemScale.Z);
         }
     }

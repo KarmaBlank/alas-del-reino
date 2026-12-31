@@ -20,9 +20,11 @@ public sealed record GraphicsOptions
     public bool Mirrors { get; init; } = true;
     /// <summary>Hasta dónde llega el pasto.</summary>
     public int Grass { get; init; } = 2;
+    /// <summary>Cuántas matas de pasto por metro, en % de lo de siempre (25 a 200).</summary>
+    public int GrassDensity { get; init; } = 100;
     /// <summary>Luces de noche a la vez.</summary>
     public int Lights { get; init; } = 2;
-    /// <summary>Distancia de dibujado: 0 corta, 1 media, 2 larga. No es del perfil.</summary>
+    /// <summary>Distancia de dibujado: 0 corta, 1 media, 2 larga, 3 mínima. No es del perfil.</summary>
     public int Distance { get; init; } = 1;
 
     /// <summary>Las de ahora.</summary>
@@ -60,6 +62,8 @@ public sealed record GraphicsOptions
         }
     }
 
+    /// <summary>Cuánto más allá siguen las matas ralas de lejos (`grass_v2.md`, «Hasta dónde se ve»).</summary>
+    public double GrassFar => Grass switch { 0 or 1 => 1.0, _ => 1.7 };
     /// <summary>Hasta dónde llega el pasto respecto de siempre.</summary>
     public double GrassReach => Grass switch { 0 => 0.55, 1 => 0.75, _ => 1.0 };
     /// <summary>Cuánto más largos son los pasos dentro de las nubes.</summary>
@@ -78,6 +82,7 @@ public sealed record GraphicsOptions
         m["nubes"] = (long)Clouds;
         m["reflejos"] = Mirrors;
         m["pasto"] = (long)Grass;
+        m["densidadPasto"] = (long)GrassDensity;
         m["luces"] = (long)Lights;
         m["distancia"] = (long)Distance;
         return m;
@@ -92,7 +97,8 @@ public sealed record GraphicsOptions
         {
             Scale = N("resolucion", rest.Scale, 50, 100), Shadows = N("sombras", rest.Shadows, 0, 2), SunRays = B("rayos", rest.SunRays),
             Contact = B("contacto", rest.Contact), FineEdges = B("bordes", rest.FineEdges), Clouds = N("nubes", rest.Clouds, 0, 2),
-            Mirrors = B("reflejos", rest.Mirrors), Grass = N("pasto", rest.Grass, 0, 2), Lights = N("luces", rest.Lights, 0, 2), Distance = N("distancia", rest.Distance, 0, 2),
+            Mirrors = B("reflejos", rest.Mirrors), Grass = N("pasto", rest.Grass, 0, 2), GrassDensity = N("densidadPasto", rest.GrassDensity, 25, 200),
+            Lights = N("luces", rest.Lights, 0, 2), Distance = N("distancia", rest.Distance, 0, 3),
         };
     }
 }

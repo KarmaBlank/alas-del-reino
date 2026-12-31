@@ -75,7 +75,7 @@ public static partial class MountClassTestLib
             foreach (var s in PlanetCodex.Active.Species.Where((SpeciesDef s2) => s2.Rideable))
             {
                 long @base = MountClass.Of(s).Index;
-                Comprobar.Expect(Reins.Needed(s), MountTuning.Flies(s) ? D.Clamp((@base + 1), 0L, 3L) : @base);
+                Comprobar.Expect(Reins.Needed(s), (s.AirStyle == AirStyle.Fly) ? D.Clamp((@base + 1), 0L, 3L) : @base);
             }
             foreach (var id in Reins.Ids)
             {

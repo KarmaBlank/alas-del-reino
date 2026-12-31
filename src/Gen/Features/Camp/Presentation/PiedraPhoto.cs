@@ -91,7 +91,7 @@ public partial class PiedraPhoto
         switch (_phase)
         {
             case 0:
-                if (_clock < 14L || game.LocalState.Mounted)
+                if (_clock < 6L || game.LocalState.Mounted)
                 {
                     return true;
                 }
@@ -162,7 +162,7 @@ public partial class PiedraPhoto
                 {
                     game.Zoom(-40.0);
                 }
-                if (_clock - _at > 6L && game.FirstPersonAmount > 0.99)
+                if (_clock - _at > 3L && game.FirstPersonAmount > 0.99)
                 {
                     _closeUp();
                     _phase = 2L;
@@ -188,7 +188,7 @@ public partial class PiedraPhoto
                 if (_clock - _at > 0.6)
                 {
                     var t = _rock;
-                    double d = t.Scale * 0.85 + 0.3;
+                    double d = t.Scale * 0.3 + 0.25;
                     double want = System.Math.Atan2(0.17 - t.Height * 0.45, d);
                     game.Look(0.0, (want - game.LookPitch) / FollowCamera.Sensitivity);
                     _phase = 4L;
@@ -333,7 +333,7 @@ public partial class PiedraPhoto
         var game = camp.Game;
         var rider = game.LocalState.Rider;
         // La cara de la piedra está a 0,8–1,2 anchos del eje.
-        var at = t.Base - (_toward * (t.Scale * 1.25 + 0.2));
+        var at = t.Base - (_toward * (t.Scale * 0.62 + 0.25));
         var up = at.Normalized();
         rider.Position.SetFrom(up * (game.FlightWorld.SurfaceRadius(up) + 0.12));
         var f = _toward - (up * _toward.Dot(up));
@@ -403,6 +403,10 @@ public partial class PiedraPhoto
                 l9_.Add(($"  {d.Item} ×{d.Count}: a " + $"{D.ToStringAsFixed((d.Position.Length - game.FlightWorld.SurfaceRadius(d.Position.Normalized())), 2L)} u " + "del suelo"));
             }
         });
+        int ghosts = 0;
+        foreach (var q in SceneryRenderer.Current.Obstacles._patches.Values)
+            if (q.Ids is not null) foreach (long id in q.Ids) if (id == t.Id) ghosts++;
+        _log($"Choque que queda de la piedra partida: {ghosts} (debe ser 0)");
         _log($"Botín: {near.Length} sueltos\n{lines.Join("\n")}");
     }
 

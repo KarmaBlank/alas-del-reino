@@ -2446,6 +2446,12 @@ Suelta no cambia nada (bajando un risco, seguir a los pies la frena).
   el tamaño en Ciervo de cedro, Reno, Caballo alado, Antílope, Camello,
   Onagro y Llama; ahora 0,2–0,4.
 
+#### 7.3.12 Sentado sobre el lomo de verdad (2026-12-30, dueño)
+
+En las de cruz alta, giba o lana el jinete quedaba hundido: usaba un tubo parejo.
+La forma del lomo sale de un solo lugar para la piel y para la silla
+(`CreatureBack`): ancho y alto en cada punto, con lana y silueta de pezuña.
+
 ### 7.4 Cambiar de montura sin bajarse
 
 - **Se equipa desde el menú** (dueño, 2026-12-30: «imagínate que tienes
@@ -3395,6 +3401,19 @@ volaba. Ahora vuelan las aladas que te acompañan y no se montan
   `HandView`) y la criatura entorna los ojos y acerca la cabeza a tu
   mano 1,2 s.
 
+### 17.10.7 Se entiende por el cuerpo — Aprobado (2026-12-30)
+
+El dueño: «muéstrame cómo es que el jugador va a entender que se puede capturar una
+criatura, cómo la puede domar, cómo la puede montar». Sin textos nuevos:
+
+1. **Sigue la comida de tu mano** con la cabeza y las orejas. Si le gusta, se
+   acerca; si no, mira a otro lado. Así se sabe qué darle antes de gastarlo.
+2. **Al comer se pone contenta**, y con cada corazón se queda más cerca y más quieta.
+3. **Con la confianza llena te lo ofrece**: la que se monta se agacha y baja el lomo;
+   la que no, baja la cabeza para tu mano.
+4. **Subirse es la prueba** de `doma_ganada.md`. Si te faltan riendas, las manos se
+   te resbalan.
+
 ### 17.10.6 Pruebas y fotos
 
 - `TamingClarityTest.cs`: el aviso sale una vez y se guarda; los
@@ -4180,6 +4199,16 @@ deja una tabla por tramo en `medidas.txt`:
   En el juego (`tanda3/`, Grozis posada en una ladera de 36–41°, 2,5 s
   quieta): cabeceo fijo 43,5…44,6° a 60 FPS y 57,6…58,2° a 25, a lo más
   9°/s (antes −47…+42° a 430°/s); 0 recortes.
+
+### 20.11 Todas las aladas vuelan (2026-12-30, pedido del dueño)
+
+«No tienen ninguna otra limitante.» Reemplaza lo que §20.3 a §20.5 dicen distinto:
+
+- **Toda criatura de tierra con alas, membrana o vela vuela con jinete**; ya no hay
+  aladas que solo planeen (`SpeciesDef.FliesMounted`).
+- Contra el ave solo cambian la **subida**, el **giro** y el **aguante**: las de
+  alas chicas suben más lento y se cansan antes.
+- Volar no es caer: con las alas abiertas mantiene la altura mientras avance.
 
 ### 20.10 Preguntas al dueño (respondidas: sí a las 3, 2026-12-23)
 

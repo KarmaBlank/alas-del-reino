@@ -346,7 +346,8 @@ float Heap(highp vec3 q, highp vec3 up, float c, float t, float size, float lod,
   if (g_depth < 0.45) {
     float mid = Puff(q / (size * 0.46) + vec3(5.1));
     g_puffs = clamp(g_puffs + 0.6 * mid - 0.24, 0.0, 1.0);
-    g_depth += (mid - 0.4) * 0.42 * up_t * grow;
+    // La planta también se ondula: con la nube encima, su orilla era una pared recta.
+    g_depth += (mid - 0.4) * 0.42 * max(up_t * grow, 0.3);
     if (lod < 0.9 && abs(g_depth) < 0.2) {
       g_depth += (Puff(q / (size * 0.17) + vec3(9.4)) - 0.4) * 0.1 * up_t * grow * (1.0 - lod);
     }
@@ -548,12 +549,48 @@ vec3 PaintedLit(float puffs, float depth, float hf, float titan, float sun_up, f
       cl.sun_color.xyz * vec3(1.0, 0.92, 0.55) * (belly * low * sun_up * (0.1 + 0.22 * phase) * (1.0 - 0.6 * smoothstep(0.2, 0.85, g_thick)));
 }
 
+// --- Dentro de una nube (`clouds.md` §16.11) ---------------------------
+// Por dentro no es una masa pareja: hay huecos, jirones que pasan cerca y luz
+// que entra por donde la nube es rala. Solo cuando la cámara está adentro y
+// hasta ~160 u: por fuera se ve igual que siempre.
+float g_in = 0.0;       // cuánto está adentro la cámara
+vec3 g_in_dir = vec3(0.0, 1.0, 0.0);
+vec3 g_in_light = vec3(0.0);
+
+// Cuánta nube hay en ese rincón: 0 hueco, 1 lleno.
+float Solid(highp vec3 q, float t) {
+  float n = 0.62 * SoftNoise(q / 24.0 + vec3(5.3)) + 0.26 * SoftNoise(q / 9.0 + vec3(1.9));
+  n += 0.12 * (t < 30.0 ? SoftNoise(q / 2.8 + vec3(7.1)) : 0.5);
+  return smoothstep(0.40, 0.62, n);
+}
+float InsideAt(float t) { return g_in * (1.0 - smoothstep(70.0, 160.0, t)); }
+// La luz que llega a [q] cruzando los huecos, más fuerte mirando hacia ella.
+vec3 InsideLit(highp vec3 q, vec3 lit, float k, float mu) {
+  float way = Solid(q + g_in_dir * 8.0, 99.0) + Solid(q + g_in_dir * 24.0, 99.0);
+  float open = exp(-way * 1.5);
+  float toward = max(mu, 0.0);
+  float beam = 0.28 + 0.5 * toward * toward + 1.5 * pow(toward, 10.0);
+  return mix(lit, lit * (0.62 + 0.55 * open) + g_in_light * (open * beam), k);
+}
+void LookInside(vec3 sun, float sun_up) {
+  bool day = sun_up > 0.02;
+  g_in_dir = day ? sun : normalize(cl.moon_dir.xyz);
+  g_in_light = day ? cl.sun_color.xyz * (sun_up * 0.75)
+      : vec3(0.42, 0.62, 0.72) * (cl.moon_dir.w * 0.55 * (1.0 - smoothstep(0.0, 0.02, sun_up)));
+}
+
 // Borde suave donde la nube toca algo sólido (`clouds.md` §13): se
 // desvanece en los últimos metros antes del suelo en vez de cortarse.
 float Contact(highp float scene_t, highp float t) {
   if (cl.high_misc.w < 0.5 || scene_t > 3700.0) return 1.0;
   float w = clamp(0.03 * t + 3.0, 3.0, 30.0);
   return smoothstep(0.0, w, scene_t - t);
+}
+
+// Al que se le acaban los pasos los da más largos: si no, el rayo que roza una
+// nube se quedaba sin llegar a la de atrás y dejaba huecos de cielo a granos.
+float Hurry(float used) {
+  return 1.0 + 5.0 * used * used * used;
 }
 
 // Dónde entra y sale un rayo de una esfera centrada en el planeta.
@@ -607,6 +644,16 @@ vec4 MarchHigh(highp vec3 cam, highp vec3 dir, highp float scene_t,
                highp float sea_t, vec3 sun, float sun_up, float phase,
                float jitter) {
   const float kHighFar = 2400.0;
+  LookInside(sun, sun_up);
+  {
+    float hc = length(cam);
+    g_in = 0.0;
+    if (hc > cl.high_shell.x && hc < cl.high_shell.y) {
+      float cc;
+      g_in = smoothstep(0.02, 0.16, HighDensity(cam, hc - cl.shell.z, cc, 0.0, Charge(cam)));
+    }
+  }
+  float mu_in = dot(dir, g_in_dir);
   highp vec2 seg2;
   highp vec2 seg = ShellSegmentR(cam, dir, cl.high_shell.x, cl.high_shell.y,
                                  seg2);
@@ -619,12 +666,14 @@ vec4 MarchHigh(highp vec3 cam, highp vec3 dir, highp float scene_t,
   vec3 color = vec3(0.0);
   float transmit = 1.0;
   highp float t = seg.x + clamp(0.03 * seg.x + 6.0, 6.0, 70.0) * jitter;
+  // Hasta dónde ya se contó la niebla (ver la capa de abajo).
+  highp float done = seg.x;
   highp float last_step = 0.0;
   bool was_coarse = false;
   highp float fine_until = -1.0;
   bool inside = false;
   for (int i = 0; i < 64; i++) {
-    if (t >= seg.y && t < seg2.x) t = seg2.x;
+    if (t >= seg.y && t < seg2.x) t = done = seg2.x;
     if (t >= end) break;
     highp vec3 p = cam + dir * t;
     float h = length(p) - cl.shell.z;
@@ -636,6 +685,7 @@ vec4 MarchHigh(highp vec3 cam, highp vec3 dir, highp float scene_t,
     if (cover > 0.01 && was_coarse && last_step > 4.0) {
       fine_until = t;
       t -= last_step * 0.95;
+      done = t;
       was_coarse = false;
       continue;
     }
@@ -652,7 +702,7 @@ vec4 MarchHigh(highp vec3 cam, highp vec3 dir, highp float scene_t,
           float cm;
           if (HighDensity(pm, length(pm) - cl.shell.z, cm, lod, charge) > 0.0) hi = m; else lo = m;
         }
-        t = hi;
+        t = done = hi;
         last_step = 0.0;
         continue;
       }
@@ -666,8 +716,12 @@ vec4 MarchHigh(highp vec3 cam, highp vec3 dir, highp float scene_t,
     if (cl.sky_fx.w > 0.5 && d <= 0.0 && cover > 0.01 && PaintedOf(charge) >= 1.0) {
       step *= 1.0 + clamp((-g_depth - 0.24) * 6.0, 0.0, 1.3);
     }
+    step *= Hurry(float(i) / 64.0);
+    highp float next = min(t + step, end);
     if (d > 0.0) {
-      d *= Contact(scene_t, t);
+      d *= Contact(scene_t, 0.5 * (done + next));
+      float inner = InsideAt(t);
+      if (inner > 0.0) d *= mix(1.0, 0.08 + 0.85 * Solid(HighDrift(p), t), inner);
       // Lejos se adelgazan y toman el color del horizonte, como las de
       // abajo pero más tarde (están más altas: se ven desde más lejos).
       float haze = smoothstep(450.0, kHighFar, t);
@@ -697,7 +751,8 @@ vec4 MarchHigh(highp vec3 cam, highp vec3 dir, highp float scene_t,
         lit = mix(lit, PaintedLit(puffs, g_depth, hf, TitanShade(p, sun), sun_up, phase), painted);
       }
       lit *= LightOf(charge) / cl.layer.w;
-      float a = 1.0 - exp(-d * step * 0.35);
+      if (inner > 0.0) lit = InsideLit(q, lit, inner, mu_in);
+      float a = 1.0 - exp(-d * (next - done) * 0.35);
       lit = mix(lit, cl.sky_bottom.xyz * 1.25, haze * 0.85);
       if (transmit * (1.0 - a) < 0.06) {
         color += transmit * lit;
@@ -709,6 +764,7 @@ vec4 MarchHigh(highp vec3 cam, highp vec3 dir, highp float scene_t,
     }
     last_step = step;
     t += step;
+      done = t;
   }
   return vec4(color * entry_fade, 1.0 - (1.0 - transmit) * entry_fade);
 }
@@ -769,6 +825,16 @@ void main() {
     high = MarchHigh(cam, dir, scene_t, sea_t, sun, sun_up, phase, jitter);
   }
 
+  LookInside(sun, sun_up);
+  {
+    float hc = length(cam);
+    g_in = 0.0;
+    if (hc > cl.shell.x && hc < cl.shell.y) {
+      float cc;
+      g_in = smoothstep(0.05, 0.45, Density(cam, hc - cl.shell.z, cc, cl.paint.x * 0.6, Charge(cam)));
+    }
+  }
+  float mu_in = dot(dir, g_in_dir);
   vec3 color = vec3(0.0);
   float transmit = 1.0;
   if (seg.x < end && high.w > 0.02) {
@@ -776,6 +842,10 @@ void main() {
     // limpio se salta más rápido.
     const int kSteps = 170;
     highp float t = seg.x + (0.045 * seg.x + 0.8) * jitter;
+    // Hasta dónde ya se contó la niebla: cada muestra vale por el tramo justo
+    // que le toca, del final de la anterior hasta lo que hay detrás. Con el paso
+    // entero, lo que está cerca dentro de una nube salía con puntitos.
+    highp float done = seg.x;
     // Pasos largos en aire limpio: al caer dentro de una mancha, se
     // vuelve atrás y se recorre ese tramo con pasos finos. Sin esto, desde
     // lo alto el rayo saltaba por encima de pedazos de nube y
@@ -786,7 +856,7 @@ void main() {
     bool inside = false;
     for (int i = 0; i < kSteps; i++) {
       // Bajo la capa entre los dos tramos no hay nube: se salta.
-      if (t >= seg.y && t < seg2.x) t = seg2.x;
+      if (t >= seg.y && t < seg2.x) t = done = seg2.x;
       if (t >= end) break;
       // Crecen con la distancia: desde cualquier altura (aun dentro de la
       // capa) el rayo alcanza el horizonte en kSteps pasos.
@@ -806,6 +876,7 @@ void main() {
       if (cover > 0.01 && was_coarse && last_step > 2.0) {
         fine_until = t;
         t -= last_step * 0.95;
+      done = t;
         was_coarse = false;
         continue;
       }
@@ -816,13 +887,13 @@ void main() {
       inside = true;
       if (last_step > 0.8) {
         highp float lo = t - last_step, hi = t;
-        for (int k = 0; k < 4; k++) {
+        for (int k = 0; k < 6; k++) {
           highp float m = 0.5 * (lo + hi);
           highp vec3 pm = cam + dir * m;
           float cm;
           if (Density(pm, length(pm) - cl.shell.z, cm, lod, charge) > 0.0) hi = m; else lo = m;
         }
-        t = hi;
+        t = done = hi;
         last_step = 0.0;
         continue;
       }
@@ -832,7 +903,11 @@ void main() {
       // mismo lugar. Con pasos largos la orilla salía dentada (granitos).
       bool fine = cover > 0.01 || t < fine_until;
       highp float step = fine
-          ? clamp(0.012 * t + 0.5, 0.5, t > 900.0 ? 26.0 : 9.0)
+          // Las pintadas son de bultos grandes: con pasos de 0,012 no llegaban
+          // al fondo (haría falta dar 280). La niebla de la nube en que se está
+          // es blanda: ahí más largos, y quedan pasos para las de atrás (§16.10).
+          ? (PaintedOf(charge) >= 1.0 ? clamp(mix(0.021, 0.034, InsideAt(t)) * t + 0.7, 0.7, t > 900.0 ? 26.0 : 14.0)
+                                      : clamp(0.012 * t + 0.5, 0.5, t > 900.0 ? 26.0 : 9.0))
           : clamp(0.045 * t + 0.8, 0.8, t > 900.0 ? 60.0 : 28.0) * 1.6;
       was_coarse = !fine;
       // Calidad baja: menos muestras por píxel (misma niebla total,
@@ -844,10 +919,17 @@ void main() {
       if (cl.sky_fx.w > 0.5 && d <= 0.0 && cover > 0.01 && PaintedOf(charge) >= 1.0) {
         step *= 1.0 + clamp((-g_depth - 0.24) * 6.0, 0.0, 1.3);
       }
+      // Dentro de una nube de atrás nunca se apura: a zancadas, píxeles vecinos
+      // caían a distinta hondura y salía a granos. Son pocos: ahí se tapa pronto.
+      if (d > 0.0 && PaintedOf(charge) >= 1.0 && InsideAt(t) < 0.35) step = min(step, clamp(0.012 * t + 0.5, 0.5, 9.0));
+      else step *= Hurry(float(i) / float(kSteps));
+      highp float next = min(t + step, end);
       if (d > 0.0) {
         float rim;
         d *= Carve(p, rim) * (1.0 + 0.8 * rim);
-        d *= Contact(scene_t, t);
+        d *= Contact(scene_t, 0.5 * (done + next));
+        float inner = InsideAt(t);
+        if (inner > 0.0) d *= mix(1.0, 0.025 + 0.27 * Solid(Drift(p), t), inner);
         // Lejos se adelgazan y toman el color del horizonte (como la
         // neblina del aire): así, volando a su altura, las del fondo no
         // forman una pared cortada por la base de la capa.
@@ -876,8 +958,9 @@ void main() {
         if (painted < 1.0) lit = mix(CloudLit(d, hf, optical, titan, sun_up, phase), lit, painted);
         lit *=
             (LightOf(charge) / cl.layer.w) * Belly(charge, (h - bottom) / 620.0);
+        if (inner > 0.0) lit = InsideLit(Drift(p), lit, inner, mu_in);
         lit += vec3(0.75, 0.85, 1.0) * (2.2 * Flash(Drift(p), StormOf(charge)));
-        float a = 1.0 - exp(-d * step * 0.35);
+        float a = 1.0 - exp(-d * (next - done) * 0.35);
         lit = mix(lit, cl.sky_bottom.xyz * mix(1.25, 0.7, heavy), haze * mix(0.85, 0.35, heavy));
         float entry = 1.0 - smoothstep(far * 0.35, far, seg.x);
         fade_sum += transmit * a * entry;
@@ -894,6 +977,7 @@ void main() {
       }
       last_step = step;
       t += step;
+      done = t;
     }
     // La nube que choca con una montaña (§13): lo que quedaría dentro del
     // cerro no se pierde, se pega a la ladera como un manto (la nube la

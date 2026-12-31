@@ -203,7 +203,7 @@ public partial class Belt
         {
             return null;
         }
-        var @out = new Belt(D.ToInt(D.Num(a)), D.ToInt(D.Num(b)), D.ToInt(D.Num(c)), $"{D.S(D.AsList<object>(v)[3])}", D.Num(len));
+        var @out = new Belt(D.Whole(a), D.Whole(b), D.Whole(c), $"{D.S(D.AsList<object>(v)[3])}", D.Num(len));
         @out.Only = (string)D.AsList<object>(v)[5];
         for (long i = 0; i < D.AsList<object>(items).Length; i++)
         {
@@ -396,7 +396,7 @@ public partial class BeltState
     public (DartMap<string, long> Gained, long Spent) Apply(DartMap<string, object> c, BuildState build, string me)
     {
         (DartMap<string, long> Gained, long Spent) nothing = (Gained: new DartMap<string, long>(), Spent: 0L);
-        long? s = ((D.NumOrNull(c["s"])) is { } t8_ ? D.ToInt(t8_) : default(long?));
+        long? s = D.WholeOrNull(c["s"]);
         if (s is not null)
         {
             if (s.Value <= Seq)
@@ -422,7 +422,7 @@ public partial class BeltState
         {
             return nothing;
         }
-        var b = Belts[(D.ToInt(D.Num(a)), D.ToInt(D.Num(z)))];
+        var b = Belts[(D.Whole(a), D.Whole(z))];
         if (b is null)
         {
             return nothing;
@@ -451,7 +451,7 @@ public partial class BeltState
                 {
                     return nothing;
                 }
-                var chest = build.Chests[((D.NumOrNull(c["c"])) is { } t10_ ? D.ToInt(t10_) : default(long?)) ?? (-1)];
+                var chest = build.Chests[D.WholeOrNull(c["c"]) ?? (-1)];
                 if (chest is not null)
                 {
                     chest.Remove(((string)item), 1L);
@@ -469,7 +469,7 @@ public partial class BeltState
                 }
                 break;
             case "cin_pasa":
-                var next = Belts[(b.To, ((D.NumOrNull(c["d"])) is { } t11_ ? D.ToInt(t11_) : default(long?)) ?? (-1))];
+                var next = Belts[(b.To, D.WholeOrNull(c["d"]) ?? (-1))];
                 if (next is null)
                 {
                     return nothing;
@@ -502,7 +502,7 @@ public partial class BeltState
     public void LoadJson(DartMap<string, object> m)
     {
         Belts.Clear();
-        Seq = ((D.NumOrNull(m["seq"])) is { } t15_ ? D.ToInt(t15_) : default(long?)) ?? 0;
+        Seq = D.WholeOrNull(m["seq"]) ?? 0;
         foreach (var e in (D.AsList<object>(m["cintas"])) ?? new DartList<object>())
         {
             if (Belt.FromJson(e) is var s16_ && s16_ is { } t17_ && t17_ is var b)
@@ -558,8 +558,8 @@ public partial class BeltAuthority
     /// <summary>Tender, recoger o elegir qué lleva.</summary>
     public DartList<DartMap<string, object>> Handle(DartMap<string, object> req)
     {
-        long? a = ((D.NumOrNull(req["a"])) is { } t20_ ? D.ToInt(t20_) : default(long?));
-        long? b = ((D.NumOrNull(req["b"])) is { } t21_ ? D.ToInt(t21_) : default(long?));
+        long? a = D.WholeOrNull(req["a"]);
+        long? b = D.WholeOrNull(req["b"]);
         var who = $"{D.S(req["j"] ?? "")}";
         if ((a is null) || (b is null))
         {
@@ -576,7 +576,7 @@ public partial class BeltAuthority
                 var (p, q) = BeltState.EndsOf(Build, a.Value, b.Value).Value;
                 double len = p.DistanceTo(q);
                 long cost = BeltRules.CostOf(len);
-                if ((((D.NumOrNull(req["n"])) is { } t22_ ? D.ToInt(t22_) : default(long?)) ?? 0) < cost)
+                if ((D.WholeOrNull(req["n"]) ?? 0) < cost)
                 {
                     return new DartList<DartMap<string, object>>();
                 }

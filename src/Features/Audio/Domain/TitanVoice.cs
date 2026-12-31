@@ -37,6 +37,9 @@ public readonly record struct TitanNote(TitanSay Say, double Distance, double Pa
     }
     /// <summary>Lo más agudo que deja pasar el aire (Hz).</summary>
     public double AirHz => 180 + 3500 * System.Math.Exp(-Distance / 450);
+    /// <summary>La misma llamada, muy a lo lejos (el menú, §13.5).</summary>
+    public const double Afar = 2200;
+    public TitanNote FromAfar() => this with { Distance = System.Math.Max(Distance, Afar * Size) };
     /// <summary>Cuánto tarda en llegar (s).</summary>
     public double Delay => System.Math.Min(3, Distance / 200);
     /// <summary>Cuánto va al eco del valle (0..1): de lejos se oye más el eco que el golpe.</summary>

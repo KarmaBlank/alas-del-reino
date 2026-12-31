@@ -13,8 +13,12 @@ public sealed partial class DrawDistance : DartEnum
     public static readonly DrawDistance Short = new("short", 0, "Corta", 0.7);
     public static readonly DrawDistance Medium = new("medium", 1, "Media", 1.0);
     public static readonly DrawDistance Long = new("long", 2, "Larga", 1.4);
+    /// <summary>Para PC justas. Va al final para no correr los números ya guardados.</summary>
+    public static readonly DrawDistance Shortest = new("shortest", 3, "Mínima", 0.45);
 
-    public static readonly DartList<DrawDistance> Values = DartList<DrawDistance>.Unmodifiable(new DrawDistance[] { Short, Medium, Long });
+    public static readonly DartList<DrawDistance> Values = DartList<DrawDistance>.Unmodifiable(new DrawDistance[] { Short, Medium, Long, Shortest });
+    /// <summary>De la más corta a la más larga, para mostrarlas.</summary>
+    public static readonly DrawDistance[] Ordered = [Shortest, Short, Medium, Long];
     /// <summary>La elegida (la carga el mundo al arrancar; Media si no hay).</summary>
     public static DrawDistance Current = DrawDistance.Medium;
     public readonly string Label;

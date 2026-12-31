@@ -246,7 +246,6 @@ public partial class BuildState
     });
     /// <summary>Quien firma las piezas de las obras grandes (`obras_grandes.md`).</summary>
     public const string WorksAuthor = "obra";
-    public const string NoSupport = "Sin apoyo: pon un pilar o una pared debajo";
     /// <summary>
     /// Dónde se puede construir en una obra que viaja (`colosales.md`
     /// §11.3): la plaza del titán [carrier], fuera del pueblo y de la
@@ -587,39 +586,9 @@ public partial class BuildState
     }
 
     /// <summary>
-    /// Por qué [type] no tiene apoyo en (x, z, h) de [base], o null
-    /// (`construccion_v3.md` §4). Sin [base] (funda una obra nueva), basta
-    /// con el terreno de [ground].
+    /// Por qué no se puede quitar [id]: solo la balsa pone reglas. Lo demás
+    /// se quita siempre: nada sostiene a nada (`construccion_v3.md` §4).
     /// </summary>
-    public string SupportProblem(long? @base, string type, double x, double z, double yaw, double h, bool free = false, System.Func<double, double, double> ground = null, long mask = 0)
-    {
-        var rec = new PieceRecord(id: -1L, @base: @base ?? (-1), type: type, x: x, z: z, h: h, yaw: yaw, author: "", born: 0.0, free: free, mask: mask);
-        double? v = SupportValue(@base, rec, ground: ground);
-        return ((v is null) || v.Value > BuildSupport.Eps) ? (string)(null) : (string)(NoSupport);
-    }
-
-    /// <summary>El apoyo que tendría [rec] en [base] (null: no se mira el apoyo).</summary>
-    public double? SupportValue(long? @base, PieceRecord rec, System.Func<double, double, double> ground = null)
-    {
-        BuildSupport s = (@base is not null) ? SupportOf(@base.Value) : ((ground is null) ? (BuildSupport)(null) : (BuildSupport)(new BuildSupport(new DartList<PieceRecord>(), ground)));
-        return (s is { } t12_ ? t12_.Candidate(rec) : default(double?));
-    }
-
-    /// <summary>
-    /// Al borde del voladizo (§3: el fantasma va ámbar): tiene apoyo, no
-    /// está sobre nada firme y una celda más de costado ya no lo tendría.
-    /// </summary>
-    public static bool WeakSupport(string type, double support)
-    {
-        var d = global::Worldloom.Features.Building.Domain.Pieces.Of(type);
-        if ((d is null) || support <= BuildSupport.Eps || support >= 0.9)
-        {
-            return false;
-        }
-        return support - ((double)1 / BuildSupport.Cantilever(d)) <= BuildSupport.Eps;
-    }
-
-    /// <summary>Por qué no se puede quitar [id]: sostiene piezas que se caerían.</summary>
     public string RemovalProblem(long id)
     {
         var p = Pieces[id];
@@ -635,12 +604,7 @@ public partial class BuildState
                 return why;
             }
         }
-        long n = (SupportOf(p.Base) is { } t14_ ? ((long?)t14_.OrphansWithout(id).Length) : default(long?)) ?? 0;
-        if (n == 0)
-        {
-            return null;
-        }
-        return (n == 1) ? "Sostiene 1 pieza" : $"Sostiene {n} piezas";
+        return null;
     }
 
     public string PlacementProblem(long @base, string type, double x, double z, double yaw, double h = 0.0, bool free = false, long? replacing = default)
@@ -1041,7 +1005,7 @@ public partial class BuildState
     /// <summary>Aplica un cambio del anfitrión. Devuelve lo que gana o gasta [me].</summary>
     public BuildEffect Apply(DartMap<string, object> c, string me = null)
     {
-        long? s = ((D.NumOrNull(c["s"])) is { } t35_ ? D.ToInt(t35_) : default(long?));
+        long? s = D.WholeOrNull(c["s"]);
         if (s is not null)
         {
             Seq = System.Math.Max(Seq, s.Value);
@@ -1083,7 +1047,7 @@ public partial class BuildState
         {
             case "fundada":
                 long id = BuildStateLib._int(c["b"]);
-                Bases[id] = new BuildBase(id, BuildStateLib._v(c["c"]), BuildStateLib._v(c["u"]), ((string)c["nombre"]) ?? Names[D.Mod(id, Names.Length)], campfire: ((D.NumOrNull(c["f"])) is { } t36_ ? D.ToInt(t36_) : default(long?)), carrier: (string)c["lomo"], east: (c["e"] is null) ? (Vector3)(null) : (Vector3)(BuildStateLib._v(c["e"])));
+                Bases[id] = new BuildBase(id, BuildStateLib._v(c["c"]), BuildStateLib._v(c["u"]), ((string)c["nombre"]) ?? Names[D.Mod(id, Names.Length)], campfire: D.WholeOrNull(c["f"]), carrier: (string)c["lomo"], east: (c["e"] is null) ? (Vector3)(null) : (Vector3)(BuildStateLib._v(c["e"])));
                 _basesRev = ChangeStamp.Next();
                 _bump(id);
                 gain(c["o"]);
@@ -1549,7 +1513,7 @@ public partial class BuildState
                 continue;
             }
             long id = BuildStateLib._int(D.AsMap<object, object>(b)["b"]);
-            Bases[id] = new BuildBase(id, BuildStateLib._v(D.AsMap<object, object>(b)["c"]), BuildStateLib._v(D.AsMap<object, object>(b)["u"]), ((string)D.AsMap<object, object>(b)["nombre"]) ?? Names[D.Mod(id, Names.Length)], campfire: ((D.NumOrNull(D.AsMap<object, object>(b)["f"])) is { } t62_ ? D.ToInt(t62_) : default(long?)), carrier: (string)D.AsMap<object, object>(b)["lomo"], east: (D.AsMap<object, object>(b)["e"] is null) ? (Vector3)(null) : (Vector3)(BuildStateLib._v(D.AsMap<object, object>(b)["e"])));
+            Bases[id] = new BuildBase(id, BuildStateLib._v(D.AsMap<object, object>(b)["c"]), BuildStateLib._v(D.AsMap<object, object>(b)["u"]), ((string)D.AsMap<object, object>(b)["nombre"]) ?? Names[D.Mod(id, Names.Length)], campfire: D.WholeOrNull(D.AsMap<object, object>(b)["f"]), carrier: (string)D.AsMap<object, object>(b)["lomo"], east: (D.AsMap<object, object>(b)["e"] is null) ? (Vector3)(null) : (Vector3)(BuildStateLib._v(D.AsMap<object, object>(b)["e"])));
             _bump(id);
         }
         foreach (var p in (D.AsList<object>(m["piezas"])) ?? new DartList<object>())
@@ -1750,7 +1714,7 @@ public static partial class BuildStateLib
     // ── Ayudas de JSON ───────────────────────────────────────────────────
     public static long _int(object v)
     {
-        return ((D.NumOrNull(v)) is { } t71_ ? D.ToInt(t71_) : default(long?)) ?? 0;
+        return D.WholeOrNull(v) ?? 0;
     }
 
     public static double _d(object v)

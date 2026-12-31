@@ -15,7 +15,7 @@ public static partial class MusicEngineLib
     ///   ambiente (`audio.md` §9), cada uno 0..1;
     /// - `{'ambientVolume': 0..1}`: también el de los efectos (§10.8);
     /// - `{'sfx': [...]}`: un efecto (`SfxEvent.toList`);
-    /// - `{'titan': [...]}` (`TitanNote.ToList`) y `{'titanNear': 0..1}` (§13);
+    /// - `{'titan': [...]}` (`TitanNote.ToList`), `{'titanNear': 0..1}` y `{'menu': bool}` (§13);
     /// - `{'stop': true}`: cierra la salida y termina.
     ///
     /// Con [capture] (el video por cuadros, `trailer.md` §6) no suena: la
@@ -72,6 +72,7 @@ public static partial class MusicEngineLib
             mixer.Ambient.Volume = D.Num(av);
             mixer.Sfx.Volume = D.Num(av);
             mixer.Titans.Volume = D.Num(av);
+            mixer.Storm.Volume = D.Num(av);
         }
         var fx = m["sfx"];
         if (D.IsList(fx))
@@ -83,6 +84,9 @@ public static partial class MusicEngineLib
             }
         }
         if (D.IsList(m["titan"]) && TitanNote.FromList(D.AsList<object>(m["titan"])) is { } note) mixer.Titans.Play(note);
+        if (D.IsList(m["storm"]) && StormLevels.FromList(D.AsList<object>(m["storm"])) is { } storm) mixer.Storm.Target = storm;
+        if (D.IsList(m["thunder"]) && D.AsList<object>(m["thunder"]) is { Length: 2 } th && D.IsNum(th[0]) && D.IsNum(th[1])) mixer.Storm.Strike(D.Num(th[0]), D.Num(th[1]));
+        if (m["menu"] is bool menu) mixer.Music.Eager = menu;
         if (D.IsNum(m["titanNear"])) mixer.Titans.Presence = System.Math.Clamp(D.Num(m["titanNear"]), 0, 1);
         var amb = m["ambient"];
         if (D.IsList(amb))

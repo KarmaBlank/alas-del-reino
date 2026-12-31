@@ -331,19 +331,6 @@ public static partial class V3SupportTestLib
                 var g = new BuildSupport(DartList<PieceRecord>.Of(new PieceRecord[] { gable, roof }), flat);
                 Comprobar.Expect(g.Of(roof.Id), Comprobar.CloseTo(1L - BuildSupport.UpLoss, 1e-9));
             });
-            Comprobar.Test("ámbar al borde del voladizo", () =>
-            {
-                // Madera: 0,98 / 0,65 / 0,31 → solo la 3.ª va ámbar.
-                Comprobar.Expect(BuildState.WeakSupport(Pieces.Suelo, 0.98), Comprobar.IsFalse);
-                Comprobar.Expect(BuildState.WeakSupport(Pieces.Suelo, 0.98 - ((double)1L / 3L)), Comprobar.IsFalse);
-                Comprobar.Expect(BuildState.WeakSupport(Pieces.Suelo, 0.98 - ((double)2L / 3L)), Comprobar.IsTrue);
-                // Lo firme (en el suelo, sobre una pared) no; sin apoyo tampoco.
-                Comprobar.Expect(BuildState.WeakSupport(Pieces.ParedPiedra, 1.0), Comprobar.IsFalse);
-                Comprobar.Expect(BuildState.WeakSupport(Pieces.SueloPiedra, 0.98), Comprobar.IsFalse);
-                Comprobar.Expect(BuildState.WeakSupport(Pieces.Suelo, 0.0), Comprobar.IsFalse);
-                // Techo (voladizo 2): el 2.º faldón de costado va ámbar.
-                Comprobar.Expect(BuildState.WeakSupport(Pieces.Techo, 0.98 - ((double)1L / 2L)), Comprobar.IsTrue);
-            });
             Comprobar.Test("casa de fondo 3 con techo de 45° y cumbrera: todo apoyado", () =>
             {
                 // Paredes de 3 × 3 celdas, hastiales de 45° en los costados del

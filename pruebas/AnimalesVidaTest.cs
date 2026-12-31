@@ -16,6 +16,22 @@ public static class AnimalesVidaTestLib
         public bool IsWater(Vector3 d) { Asked++; return d.X * R > shore; }
     }
 
+    /// <summary>Un prado con piedras redondas de medio metro y más.</summary>
+    sealed class Pedregal((Vector3 At, double R)[] stones) : AnimalGround, AnimalSolids
+    {
+        public double FloorRadius(Vector3 d) => R;
+        public bool IsWater(Vector3 d) => false;
+        public Vector3 Push(Vector3 p, double r)
+        {
+            foreach (var (at, big) in stones)
+            {
+                var o = p - at;
+                if (o.Length < big + r && o.Length > 1e-6) return o * ((big + r) / o.Length - 1);
+            }
+            return null;
+        }
+    }
+
     static AnimalAgent Uno(AnimalDef def, double x, double z, long id, long group = -1) => new(id: id, def: def, home: Vector3.Create(x, R, z).Normalized() * R, size: 1.0, seed: 100 + id, group: group);
 
     static double Lejos(AnimalAgent a) => a.Position.DistanceTo(a.Home);
@@ -29,6 +45,23 @@ public static class AnimalesVidaTestLib
                 var g = new Playa(1e9); var a = Uno(d, 0, 0, 3); var last = a.State; var changes = 0;
                 for (var i = 0; i < 600 * 30; i++) { a.Step(Dt, Nobody, 0.0, g, night: d.Activity == AnimalActivity.Night ? 1.0 : 0.0, worldAge: i * Dt); if (a.State != last) { changes++; last = a.State; } }
                 Comprobar.Expect(changes / 10.0, Comprobar.LessThan(10.0), reason: $"{d.Name}: cambios por minuto");
+            }
+        });
+        Comprobar.Test("ningún animal cruza una piedra, y tampoco se queda trabado", () =>
+        {
+            var stones = System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Select(System.Linq.Enumerable.Range(0, 40), i =>
+                (Vector3.Create(System.Math.Cos(i * 2.4) * (1.5 + i * 0.25), R, System.Math.Sin(i * 2.4) * (1.5 + i * 0.25)).Normalized() * R, 0.5 + 0.1 * (i % 4))));
+            foreach (var d in Animals.All)
+            {
+                var g = new Pedregal(stones); var a = Uno(d, 0, 0, 5); double deepest = 0, walked = 0; var was = a.Position.Clone();
+                for (var i = 0; i < 180 * 30; i++)
+                {
+                    a.Step(Dt, Nobody, 0.0, g, night: d.Activity == AnimalActivity.Night ? 1.0 : 0.0, worldAge: i * Dt);
+                    foreach (var (at, big) in stones) deepest = System.Math.Max(deepest, (big - a.Position.DistanceTo(at)) / big);
+                    walked += a.Position.DistanceTo(was); was = a.Position.Clone();
+                }
+                Comprobar.Expect(deepest, Comprobar.LessThan(0.35), reason: $"{d.Name}: se metió {deepest:0.00}");
+                Comprobar.Expect(walked, Comprobar.GreaterThan(1.0), reason: $"{d.Name}: caminó {walked:0.0}");
             }
         });
         Comprobar.Test("la manada se mueve junta, suelta y lejos de su casa; igual en todas las PC", () =>

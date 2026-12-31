@@ -423,7 +423,7 @@ public partial class FarmAuthority
                 {
                     return null;
                 }
-                var hand = new FarmHand(id: State.NextId, name: name, tint: FarmAuthorityLib._int(r["co"]), @base: @base, from: from, who: who, hiredAt: now, trade: HandTrade.Values.AsNameMap()[D.As<string>(r["of"])] ?? HandTrade.Campo, skin: ((D.NumOrNull(r["pi"])) is { } t20_ ? D.ToInt(t20_) : default(long?)), tall: ((D.NumOrNull(r["al"])) is { } t21_ ? t21_ : default(double?)) ?? 1.0, wide: ((D.NumOrNull(r["an"])) is { } t22_ ? t22_ : default(double?)) ?? 1.0, village: village);
+                var hand = new FarmHand(id: State.NextId, name: name, tint: FarmAuthorityLib._int(r["co"]), @base: @base, from: from, who: who, hiredAt: now, trade: HandTrade.Values.AsNameMap()[D.As<string>(r["of"])] ?? HandTrade.Campo, skin: D.WholeOrNull(r["pi"]), tall: ((D.NumOrNull(r["al"])) is { } t21_ ? t21_ : default(double?)) ?? 1.0, wide: ((D.NumOrNull(r["an"])) is { } t22_ ? t22_ : default(double?)) ?? 1.0, village: village);
                 return @out("contratada", new DartMap<string, object> { { "h", hand.ToJson() }, { "o", r["o"] } });
             case "tarea":
                 var h = State.Hands[FarmAuthorityLib._int(r["h"])];
@@ -708,6 +708,6 @@ public static partial class FarmAuthorityLib
 
     public static long _int(object v)
     {
-        return ((D.NumOrNull(v)) is { } t33_ ? D.ToInt(t33_) : default(long?)) ?? 0;
+        return D.WholeOrNull(v) ?? 0;
     }
 }

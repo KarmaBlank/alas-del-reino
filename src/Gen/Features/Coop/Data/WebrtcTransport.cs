@@ -308,7 +308,7 @@ public partial class IceQueue
             return;
         }
         var idx = m["sdpMLineIndex"];
-        var c = new RTCIceCandidate(((string)cand), (string)m["sdpMid"], (D.IsNum(idx)) ? (long?)(D.ToInt(D.Num(idx))) : (long?)(null));
+        var c = new RTCIceCandidate(((string)cand), (string)m["sdpMid"], (D.IsNum(idx)) ? (long?)(D.Whole(idx)) : (long?)(null));
         if (Ready)
         {
             D.Unawaited(Pc.AddCandidate(c).CatchError((object _1) =>

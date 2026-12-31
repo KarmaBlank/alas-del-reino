@@ -269,6 +269,16 @@ Dart puro, con tests):
   «acércate» (el filtro es la red, no la excusa): un aviso nuevo se
   escribe ya con su tecla o no se escribe.
 
+### 12.2 Solo la receta nueva (2026-12-30, dueño)
+
+De todo lo que se descubre, el único aviso es el de una **receta nueva**. Titanes,
+aldeas, criaturas vistas y zonas se anotan en silencio en el Códice o el mapa.
+
+### 12.3 Q es el gancho (2026-12-30, dueño)
+
+**Q** lanza el gancho, a pie y montado. **Z** es la habilidad cargada de tu
+criatura (antes Q). La E sigue siendo hablar, abrir, recoger y montar.
+
 ### 12.1 Menos avisos (2026-12-30, pedido del dueño)
 
 De arriba solo salen dos cosas: **por qué no se pudo** lo que intentaste y

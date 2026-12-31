@@ -247,7 +247,7 @@ public partial class Tower
         }
         long? i(string k)
         {
-            return ((D.NumOrNull(D.AsMap<object, object>(m)[k])) is { } t7_ ? D.ToInt(t7_) : default(long?));
+            return D.WholeOrNull(D.AsMap<object, object>(m)[k]);
         }
         long? v = i("v");
         long? b = i("b");
@@ -267,7 +267,7 @@ public partial class Tower
                     {
                         if (D.IsNum(e.Value))
                         {
-                            l8_[$"{D.S(e.Key)}"] = D.ToInt((D.Num(e.Value)));
+                            l8_[$"{D.S(e.Key)}"] = D.Whole(e.Value);
                         }
                     }
                 }
@@ -335,7 +335,7 @@ public partial class WorksState
     /// <summary>Aplica un cambio; devuelve lo que gasta [me] de su mochila.</summary>
     public DartMap<string, long> Apply(DartMap<string, object> c, BuildState build, string me)
     {
-        long? s = ((D.NumOrNull(c["s"])) is { } t12_ ? D.ToInt(t12_) : default(long?));
+        long? s = D.WholeOrNull(c["s"]);
         if (s is not null)
         {
             if (s.Value <= Seq)
@@ -353,7 +353,7 @@ public partial class WorksState
             }
             return new DartMap<string, long>();
         }
-        var t = Towers.GetN(((D.NumOrNull(c["v"])) is { } t13_ ? D.ToInt(t13_) : default(long?)));
+        var t = Towers.GetN(D.WholeOrNull(c["v"]));
         if (t is null)
         {
             return new DartMap<string, long>();
@@ -371,12 +371,12 @@ public partial class WorksState
                 {
                     return new DartMap<string, long>();
                 }
-                var chest = build.Chests[((D.NumOrNull(c["c"])) is { } t14_ ? D.ToInt(t14_) : default(long?)) ?? (-1)];
+                var chest = build.Chests[D.WholeOrNull(c["c"]) ?? (-1)];
                 var @out = new DartMap<string, long>();
                 foreach (var e in D.AsMap<object, object>(items).Entries)
                 {
                     var item = $"{D.S(e.Key)}";
-                    long n = D.ToInt((D.Num(e.Value)));
+                    long n = D.Whole(e.Value);
                     _receive(t, item, n);
                     if (chest is { } t15_) t15_.Remove(item, n);
                     @out[item] = n;
@@ -403,7 +403,7 @@ public partial class WorksState
                 }
                 foreach (var e in D.AsMap<object, object>(items2).Entries)
                 {
-                    long left = (t.Store.Get(D.As<string>(e.Key)) ?? 0) - D.ToInt((D.Num(e.Value)));
+                    long left = (t.Store.Get(D.As<string>(e.Key)) ?? 0) - D.Whole(e.Value);
                     if (left > 0)
                     {
                         t.Store[$"{D.S(e.Key)}"] = left;
@@ -415,7 +415,7 @@ public partial class WorksState
                 }
                 break;
             case "ob_tramo":
-                t.Stage = D.ToInt((D.Num(c["t"])));
+                t.Stage = D.Whole(c["t"]);
                 t.Given.Clear();
                 break;
         }
@@ -467,7 +467,7 @@ public partial class WorksState
 
     public void LoadJson(DartMap<string, object> m)
     {
-        Seq = D.ToInt(((D.NumOrNull(m["s"])) ?? 0L));
+        Seq = (D.WholeOrNull(m["s"]) ?? 0L);
         Towers.Clear();
         foreach (var e in (D.AsList<object>(m["torres"])) ?? new DartList<object>())
         {
@@ -668,7 +668,7 @@ public partial class WorksAuthority
     /// <summary>Un pedido de un jugador: despertar o entregar.</summary>
     public DartList<DartMap<string, object>> Handle(DartMap<string, object> req)
     {
-        var t = State.Towers.GetN(((D.NumOrNull(req["v"])) is { } t28_ ? D.ToInt(t28_) : default(long?)));
+        var t = State.Towers.GetN(D.WholeOrNull(req["v"]));
         if (t is null)
         {
             return new DartList<DartMap<string, object>>();
@@ -695,7 +695,7 @@ public partial class WorksAuthority
         {
             foreach (var e in D.AsMap<object, object>(items).Entries)
             {
-                l29_[$"{D.S(e.Key)}"] = D.ToInt((D.Num(e.Value)));
+                l29_[$"{D.S(e.Key)}"] = D.Whole(e.Value);
             }
         }));
         if (give.IsEmpty)

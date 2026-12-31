@@ -464,6 +464,6 @@ public static partial class StationAuthorityLib
 
     public static long _int(object v)
     {
-        return ((D.NumOrNull(v)) is { } t32_ ? D.ToInt(t32_) : default(long?)) ?? 0;
+        return D.WholeOrNull(v) ?? 0;
     }
 }

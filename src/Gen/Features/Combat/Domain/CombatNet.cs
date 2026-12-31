@@ -176,7 +176,7 @@ public static partial class CombatNet
         {
             foreach (var e in ((D.AsList<object>(d["s"])) ?? new DartList<object>()))
             {
-                l9_.Add((Key: (string)(D.AsList<object>(e))[0], Seed: D.ToInt((D.Num(D.AsList<object>(e)[2]))), Species: D.ToInt((D.Num(D.AsList<object>(e)[1]))), State: WildCreatureState.Decode(DartTyped.Uint8ListFromList(D.Base64Decode((string)D.AsList<object>(e)[3])))));
+                l9_.Add((Key: (string)(D.AsList<object>(e))[0], Seed: D.Whole(D.AsList<object>(e)[2]), Species: D.Whole(D.AsList<object>(e)[1]), State: WildCreatureState.Decode(DartTyped.Uint8ListFromList(D.Base64Decode((string)D.AsList<object>(e)[3])))));
             }
         }));
     }
@@ -197,7 +197,7 @@ public static partial class CombatNet
         {
             return null;
         }
-        long i = D.ToInt(D.Num(mode));
+        long i = D.Whole(mode);
         if (i < 0 || i >= TameMode.Values.Length || D.AsList<object>(at).Any((object v) => !(D.IsNum(v))))
         {
             return null;
