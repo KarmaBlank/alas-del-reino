@@ -592,3 +592,33 @@ queda en 12,7 u). Esta fase no lo cambia (cambiaría todos los valles);
 los puntos de interés se colocan sobre el suelo ya recortado, así que se
 ven bien igual. Arreglarlo (que el cauce solo talle cerca del valle) es
 una tarea aparte de la parte 1.
+
+## 22. Montañas con erosión y columnas gigantes (Borrador, 2026-12-31)
+
+Pedido del dueño, con un video de un mundo de Minecraft con otro generador de
+terreno: «¿crees que el ruido de generación de mundo se puede parecer a esto?».
+
+**Lo que se ve ahí:** laderas con surcos de agua que bajan de la cresta, estratos de
+color, valles muy anchos entre pocas montañas grandes, y columnas de roca de pared
+recta, altísimas, que asoman desde lejos.
+
+**Lo que ya hay:** crestas filosas, estratos en lo empinado, cañones en terrazas,
+agujas y continentes de mesetas (§2, §11 y §12). **Falta:**
+
+1. **Surcos de erosión.** Ruido de rayas orientadas por la pendiente, en tres
+   tamaños que se suman: cada surco baja por donde bajaría el agua y se junta con
+   otro. Es una fórmula por punto, sin simular nada, así que sigue saliendo de la
+   semilla y sirve para el suelo, la placa y los choques. Solo en montaña.
+2. **Columnas gigantes** (punto de interés nuevo): grupos de 3 a 9, de 60 a 180 u,
+   pared casi recta con grietas verticales y pie de derrumbe. En mesetas y costa.
+3. **Valles más anchos** entre macizos, para que lo grande se vea.
+4. **Que el cauce no recorte la montaña** (§21: un pico de 190 u queda en 12,7). Que
+   talle solo cerca del valle: es lo que más altura devuelve.
+5. **Hoyas con cascada** (de un segundo video): un hundimiento de 40–90 u de ancho, de
+   paredes a pique, donde un río se precipita y sigue por una caverna. Se ve desde
+   arriba y es una entrada natural a lo hondo. Es la misma agua de siempre.
+
+- **Solo en mundos nuevos:** en uno empezado movería el suelo bajo las obras.
+- **Presupuesto:** ≤ 0,3 µs más por muestra en montaña y nada en llano; mismos FPS.
+- **Se hace junto con el primer macizo** (`vida_en_el_cielo.md`): una montaña, con
+  fotos antes y después al lado del video y costo medido, para que el dueño decida.

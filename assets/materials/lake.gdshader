@@ -71,6 +71,8 @@ uniform vec4 u_ripple_str5 = vec4(0.0);
 uniform sampler2D planar_reflection : hint_default_black, filter_linear, repeat_disable;
 uniform mat4 reflection_matrix;
 uniform vec4 reflection_params = vec4(0.0);
+// Qué parte de la pantalla es la captura: esquina y tamaño.
+uniform vec4 reflection_crop = vec4(0.0, 0.0, 1.0, 1.0);
 
 // Lo que `vertex()` le pasa a `fragment()`.
 varying vec4 wl_v0;
@@ -298,7 +300,7 @@ vec4 LakeMirror(vec3 p, vec3 tilt, float wobble) {
   vec2 uv = uv3.xy;
   vec2 edge = min(uv, 1.0 - uv);
   float inside = smoothstep(0.0, 0.1, min(edge.x, edge.y));
-  uv = clamp(uv, vec2(0.001), vec2(0.999));
+  uv = clamp((uv - reflection_crop.xy) / reflection_crop.zw, vec2(0.001), vec2(0.999));
   return vec4(texture(planar_reflection, uv).rgb, inside);
 }
 

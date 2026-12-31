@@ -44,10 +44,10 @@ sealed class Sonda
     // placa sin ella (el primer segundo de cada turno no cuenta).
     static readonly string[] _turns = System.Environment.GetEnvironmentVariable("WL_TURNOS")?.Split(':');
     static HashSet<string> _hidden = [];
-    readonly List<(double Gpu, double All)> _turn = [];
+    readonly List<(double Gpu, double All, double Mirror)> _turn = [];
     int _turnNow = -1;
     public static bool Hides(string name) => _hidden.Count > 0 && _hidden.Contains(name);
-    void Turns(double dt, double gpuMs)
+    void Turns(double dt, double gpuMs, double mirrorMs)
     {
         if (_turns == null) return;
         var when = _turns[0].Split(',');
@@ -55,9 +55,9 @@ sealed class Sonda
         if (_t < from) return;
         var names = _turns[1].Split(';');
         var now = (int)((_t - from) / each);
-        if (now == _turnNow) { if (_t - from - now * each > 1) _turn.Add((gpuMs, dt * 1000)); return; }
+        if (now == _turnNow) { if (_t - from - now * each > 1) _turn.Add((gpuMs, dt * 1000, mirrorMs)); return; }
         if (_turn.Count > 0)
-            GD.Print($"TURNO sin {names[_turnNow % names.Length],-24} placa {System.Linq.Enumerable.Average(_turn, x => x.Gpu):0.00} ms, cuadro {System.Linq.Enumerable.Average(_turn, x => x.All):0.00} ms, triángulos {RS.GetRenderingInfo(RS.RenderingInfo.TotalPrimitivesInFrame) / 1000}k");
+            GD.Print($"TURNO sin {names[_turnNow % names.Length],-24} placa {System.Linq.Enumerable.Average(_turn, x => x.Gpu):0.00} ms, reflejo {System.Linq.Enumerable.Average(_turn, x => x.Mirror):0.00} ms, cuadro {System.Linq.Enumerable.Average(_turn, x => x.All):0.00} ms, triángulos {RS.GetRenderingInfo(RS.RenderingInfo.TotalPrimitivesInFrame) / 1000}k");
         _turn.Clear();
         _hidden = [.. names[(_turnNow = now) % names.Length].Split('+')];
         void Touch(Motor.Node n) { n.MarkChanged(); foreach (var k in n.Children) Touch(k); }
@@ -174,13 +174,13 @@ sealed class Sonda
         System.Threading.Tasks.Task.Run(() => { i.Resize(i.GetWidth() / 2, i.GetHeight() / 2, Image.Interpolation.Bilinear); i.SaveJpg(path, 0.92f); i.Dispose(); });
     }
 
-    public void Frame(Juego g, double dt, double cpuMs, double gpuMs, double armMs)
+    public void Frame(Juego g, double dt, double cpuMs, double gpuMs, double armMs, double mirrorMs)
     {
         _t += dt;
         Burst(g);
         while (_hands.Count > 0 && _t >= _hands[0].At) { Act(_hands[0].What); _hands.RemoveAt(0); }
         _frames.Add(dt * 1000);
-        Turns(dt, gpuMs);
+        Turns(dt, gpuMs, mirrorMs);
         if (_splits)
         {
             Add("Godot arma el dibujo", armMs);
@@ -188,6 +188,7 @@ sealed class Sonda
                 foreach (var e in w.LastLaps.Entries) if (!e.Key.StartsWith("pase")) Add("juego: " + e.Key, e.Value);
             _span.Add(dt * 1000);
             Add("(placa)", gpuMs);
+            Add("(placa: reflejo del agua)", mirrorMs);
             if ((_spanLeft -= dt) <= 0)
             {
                 _spanLeft = _splitEvery;
@@ -195,6 +196,7 @@ sealed class Sonda
                 foreach (var (k, v) in System.Linq.Enumerable.OrderByDescending(_parts, x => x.Value))
                     if (v / _span.Count >= 0.04 && !k.Contains('#')) GD.Print($"  {v / _span.Count,6:0.00} {k}");
                 Tally();
+                foreach (var mirror in Espejo.All) GD.Print($"  espejo: {mirror}");
                 _parts.Clear();
                 _span.Clear();
             }

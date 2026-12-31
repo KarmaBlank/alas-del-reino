@@ -98,6 +98,7 @@ public partial class VillageMeshBuilder
         // Las medidas de detalle están pensadas para escala 1: cada edificio se
         // arma «chico» y su marco lo agranda × k desde su piso (§14.10).
         double k = v.Scale;
+        Paving(v, culture, solid);
         Streets(v, culture, () =>
         {
             if (solid._count >= maxVertices) cut();

@@ -1132,6 +1132,16 @@ sola superficie** (en un cruce pesa más la calle cuyo centro está más cerca):
 huellas, tono que varía, orilla irregular que baja al pasto y piedras sueltas.
 Una calle larga se sube por partes, como los edificios.
 
+**Van a ras del suelo** (2026-12-31, el dueño: «¿por qué los caminos de las aldeas
+están elevados?»). Eran planas de lado a lado y se apoyaban en lo más alto: en
+ladera, la otra orilla quedaba en el aire, como un terraplén, y tapaba la plaza.
+Ahora siguen el suelo también a lo ancho (`Village.StreetGround`: cinco alturas por
+punto), y la hierba no crece encima (`VillageRoads`, con el mapa de
+[grass_v2.md](grass_v2.md), «Bajo los pisos»); en la orilla se mete un poco.
+El **empedrado de la plaza** también: lo tapaba la calle, y sus losas planas se
+enterraban en la ladera. Ahora cada losa se inclina con su suelo
+(`Village.PlazaGround`), en ciudades, pueblos y caseríos.
+
 ### 19.7 Volumen y material (pedido del dueño, 2026-12-31: «¿no crees que se ven planos?»)
 
 - **Edificios** (`pueblo.gdshader`, `FolkSurface.cs`): cada cara dice de qué es
@@ -1150,4 +1160,26 @@ Una calle larga se sube por partes, como los edificios.
 **Medido** (exportado, 1080p Alta, RTX 5070, ciudad de los Mareños, vista
 quieta: `ALAS_FOTO_QUIETO=11 WL_PARTES=5`): 96 FPS desde lo alto y 110–115 en la
 plaza. Sin la malla de los edificios da lo mismo: pesan el pasto (~2,1 ms), los
-árboles (~2,0 ms) y las sombras (~2,3 ms). **Pendiente: llegar a 144 ahí.**
+árboles (~2,0 ms) y las sombras (~2,3 ms). Después se bajó
+el costo del reflejo del agua: ~142 en la plaza (`rendimiento.md` §11).
+
+## 20. La capital: una raza que llegó lejos (Borrador, 2026-12-31)
+
+El dueño: «¿puede que alguna raza haya evolucionado tanto que tenga una ciudad
+grande, grande?». Hoy la mayor tiene 40–60 casas, ~30 personas y ~22 u de radio.
+
+- **En algunos mundos, no en todos**, y como mucho una: la semilla dice si una raza
+  llegó tan lejos, cuál y por qué (su historia, `mundo_vivo.md` §18). En otro mundo
+  de esa raza puede quedar solo la ciudad muerta.
+- **Tamaño:** ~120 u de radio, 200 a 300 edificios y 100 a 150 personas.
+- **Forma según la raza y el terreno**, no una cuadrícula agrandada: terrazas talladas
+  en la montaña, árboles unidos por puentes, canales y muelles, agujas entre nubes.
+- **En ladera** (del segundo video del dueño): casas una sobre otra, techos empinados,
+  escalinatas y muros de contención. Sirve también para los pueblos de montaña.
+- **Barrios:** puerta y mercado grande, talleres, casas, puerto si hay agua, jardines y
+  arriba el palacio o templo. Se ve desde ~2500 u: nadie la marca en el mapa.
+- **Para qué sirve:** es donde se acuñan las monedas y están los mejores herreros,
+  restaurantes, gremios y encargos; cabeza de un reino cuando lleguen los reinos.
+- **Costo:** de lejos, una sola malla por barrio que se funde con la de cerca; la gente
+  ya se anima en la placa. Meta: 144 FPS adentro, a 1080p en Alta.
+- **Orden:** primero una, de la raza que elija la semilla de prueba, con fotos y FPS.

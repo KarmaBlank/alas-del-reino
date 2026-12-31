@@ -14,6 +14,9 @@ public class GrassUnderFloors
     readonly FloorMask _mask = new();
     readonly Dictionary<PieceRecord, double[]> _gaps = [];
     readonly List<(BaseFrame F, PieceRecord P)> _pieces = [];
+    /// <summary>El asentamiento con calles más cercano (`aldeas_y_liga.md` §19.6).</summary>
+    public System.Func<Vector3, FolkRoads> RoadsNear;
+    FolkRoads _roads;
     BuildBase _anchor;
     GrassTilesRenderer _on;
     Texture2D _texture;
@@ -35,11 +38,13 @@ public class GrassUnderFloors
                 if (b.Carrier is null && !b.Frame.Afloat && d < best) (a, best) = (b, d);
             }
         }
-        if (!ReferenceEquals(a, _anchor) || !ReferenceEquals(grass, _on) || _revision != state.Pieces.Revision)
+        var roads = RoadsNear?.Invoke(at);
+        if (!ReferenceEquals(roads, _roads) || !ReferenceEquals(a, _anchor) || !ReferenceEquals(grass, _on) || _revision != state.Pieces.Revision)
         {
             if (!ReferenceEquals(a, _anchor)) _gaps.Clear();
             if (!ReferenceEquals(grass, _on)) _texture = null;
             (_anchor, _on, _revision, _next, _painted) = (a, grass, state.Pieces.Revision, 0, false);
+            _roads = roads;
             _pieces.Clear();
             if (a is not null)
             {
@@ -68,15 +73,25 @@ public class GrassUnderFloors
         _paint();
     }
 
+    static readonly double[] Flat = [0, 0, 0, 0];
+
     void _paint()
     {
-        if (_anchor is null)
+        if (_anchor is null && _roads is null)
         {
             _on.SetFloors(null, null);
             return;
         }
-        var o = _anchor.Frame;
+        var o = _anchor?.Frame ?? _roads.Frame;
         _mask.Clear();
+        if (_roads is not null)
+        {
+            foreach (var (mid, along, across) in _roads.Parts)
+            {
+                var c = o.ToLocal(mid);
+                _mask.Paint(c.X, c.Z, (along.Dot(o.East), along.Dot(o.North)), (across.Dot(o.East), across.Dot(o.North)), Flat);
+            }
+        }
         foreach (var (f, p) in _pieces)
         {
             var c = o.ToLocal(f.ToWorld(p.X, p.Z, p.H));
@@ -89,3 +104,6 @@ public class GrassUnderFloors
         _on.SetFloors(_texture, o);
     }
 }
+
+/// <summary>Las calles de un asentamiento, en pedazos: el centro y sus dos medios lados.</summary>
+public sealed record FolkRoads(BaseFrame Frame, List<(Vector3 Mid, Vector3 Along, Vector3 Across)> Parts);

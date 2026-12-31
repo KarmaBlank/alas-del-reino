@@ -14,6 +14,8 @@ public sealed class Vista
 {
     public Vector3 Position, Look, Up, Right;
     public float TanX, TanY, Near, Far;
+    /// <summary>El recuadro que se dibuja, en −1 a 1 (el espejo, solo donde hay agua).</summary>
+    public float X0 = -1, X1 = 1, Y0 = -1, Y1 = 1;
     /// <summary>Seis planos (4 números cada uno); adentro es positivo.</summary>
     public readonly double[] Planes = new double[24];
     public Occlusion Occluder;
@@ -65,7 +67,7 @@ public sealed class Vista
         foreach (var e in new[] { this, other })
             for (var i = 0; i < 4; i++)
             {
-                var ray = e.Look + e.Right * ((i & 1) * 2 - 1) * e.TanX + e.Up * ((i >> 1) * 2 - 1) * e.TanY;
+                var ray = e.Look + e.Right * ((i & 1) == 0 ? e.X0 : e.X1) * e.TanX + e.Up * ((i >> 1) == 0 ? e.Y0 : e.Y1) * e.TanY;
                 var a = System.MathF.Atan2(ray.Dot(side), ray.Dot(ahead));
                 (left, right) = (System.Math.Min(left, a), System.Math.Max(right, a));
             }
@@ -130,13 +132,15 @@ public sealed class Vista
 public sealed class Dibujante
 {
     public static Rid Scenario;
-    readonly Rid _camera, _sun, _environment, _sky, _skyMesh, _skyMaterial;
+    readonly Rid _camera, _environment, _sky, _skyMesh, _skyMaterial;
     readonly Rid _viewport;
     readonly Efectos _effects;
     readonly Contacto _contact;
     readonly Rayos _rays;
     readonly Dictionary<PlanarReflectorComponent, Espejo> _mirrors = [];
     public double GpuMs => _effects.GpuMs;
+    /// <summary>Lo que tardan los reflejos del agua: van en su propia vista.</summary>
+    public double MirrorMs { get { double t = 0; foreach (var m in _mirrors.Values) t += m.GpuMs; return t; } }
     public double ArmMs => _effects.ArmMs;
     public readonly Vista Eye = new();
     Motor.Scene _scene;
@@ -183,11 +187,17 @@ public sealed class Dibujante
 
         // El sol siempre está encendido: con él los materiales suman también
         // la luz del cielo. Su color y su fuerza van en `wl_sun_light`.
-        var light = RS.DirectionalLightCreate();
-        _sun = RS.InstanceCreate2(light, Scenario);
-        SunLight = light;
-        RS.LightDirectionalSetShadowMode(light, RS.LightDirectionalShadowMode.Parallel4Splits);
-        RS.LightDirectionalSetBlendSplits(light, true);
+        // Cada vista con sol dibuja sus propios mapas de sombra. El reflejo tiene
+        // su sol aparte, con la mitad de cortes: antes pagaba los cuatro otra vez
+        // (`rendimiento.md` §11). Cada uno se ve solo en su capa.
+        for (var i = 0; i < 2; i++)
+        {
+            var light = _sunLights[i] = RS.DirectionalLightCreate();
+            _suns[i] = RS.InstanceCreate2(light, Scenario);
+            RS.InstanceSetLayerMask(_suns[i], i == 0 ? OnlyEye : Espejo.First | Espejo.Second);
+            RS.LightDirectionalSetShadowMode(light, i == 0 ? RS.LightDirectionalShadowMode.Parallel4Splits : RS.LightDirectionalShadowMode.Parallel2Splits);
+            RS.LightDirectionalSetBlendSplits(light, true);
+        }
         PutShadows();
 
         _skyMesh = RS.MeshCreate();
@@ -208,7 +218,9 @@ public sealed class Dibujante
         RS.ViewportSetScenario(viewport, Scenario);
         RS.ViewportAttachCamera(viewport, _camera);
     }
-    readonly Rid SunLight;
+    /// <summary>La capa que solo ve la cámara: los espejos la dejan fuera.</summary>
+    const uint OnlyEye = 1u << 17;
+    readonly Rid[] _sunLights = new Rid[2], _suns = new Rid[2];
     int _shadows = -1;
 
     // Sombras Bajas, Medias o Altas (`opciones_graficas.md` §2).
@@ -220,7 +232,7 @@ public sealed class Dibujante
         RS.DirectionalShadowAtlasSetSize(level == 0 ? 2048 : 4096, false);
         var soft = (System.Environment.GetEnvironmentVariable("WL_BORDE") ?? (level == 0 ? "1,1.5" : level == 1 ? "2,2" : "3,2")).Split(',');
         RS.DirectionalSoftShadowFilterSetQuality((RS.ShadowQuality)int.Parse(soft[0]));
-        RS.LightSetParam(SunLight, RS.LightParam.ShadowBlur, float.Parse(soft[1], System.Globalization.CultureInfo.InvariantCulture));
+        foreach (var l in _sunLights) RS.LightSetParam(l, RS.LightParam.ShadowBlur, float.Parse(soft[1], System.Globalization.CultureInfo.InvariantCulture));
     }
     readonly Godot.Shader _skyShader;
 
@@ -253,26 +265,31 @@ public sealed class Dibujante
         Global("wl_sun_direction", sun?.Direction ?? Vec3.Create(0, -1, 0));
         Global("wl_sun_light", sun?.Color ?? Vec3.All(0), 0, sun?.Intensity ?? 0);
         var dir = sun != null ? Mates.V(sun.Direction).Normalized() : Vector3.Down;
-        RS.InstanceSetTransform(_sun, new Transform3D(Basis.LookingAt(dir, System.Math.Abs(dir.Y) > 0.99f ? Vector3.Right : Vector3.Up), Vector3.Zero));
-        RS.LightSetShadow(SunLight, (sun?.CastsShadow ?? false) && !Sonda.Hides("sombra"));
-        if (sun != null)
+        for (var k = 0; k < 2; k++)
         {
-            RS.LightSetParam(SunLight, RS.LightParam.ShadowMaxDistance, (float)sun.ShadowMaxDistance);
-            RS.LightSetParam(SunLight, RS.LightParam.ShadowFadeStart, (float)(1 - sun.ShadowFadeRange / sun.ShadowMaxDistance));
-            // Los cortes de siempre: entre parejos y logarítmicos.
-            for (var i = 1; i <= 3; i++)
+            var light = _sunLights[k];
+            RS.InstanceSetTransform(_suns[k], new Transform3D(Basis.LookingAt(dir, System.Math.Abs(dir.Y) > 0.99f ? Vector3.Right : Vector3.Up), Vector3.Zero));
+            RS.LightSetShadow(light, (sun?.CastsShadow ?? false) && !Sonda.Hides("sombra") && !(k == 1 && Sonda.Hides("sombra-espejo")));
+            if (sun != null)
             {
-                double p = i / 4.0, far = sun.ShadowMaxDistance, near = 0.1;
-                var cut = near * System.Math.Pow(far / near, p) * sun.ShadowCascadeSplitLambda + (near + (far - near) * p) * (1 - sun.ShadowCascadeSplitLambda);
-                RS.LightSetParam(SunLight, RS.LightParam.ShadowSplit1Offset + i - 1, (float)(cut / far));
+                RS.LightSetParam(light, RS.LightParam.ShadowMaxDistance, (float)sun.ShadowMaxDistance);
+                RS.LightSetParam(light, RS.LightParam.ShadowFadeStart, (float)(1 - sun.ShadowFadeRange / sun.ShadowMaxDistance));
+                // Los cortes de siempre: entre parejos y logarítmicos.
+                int parts = k == 0 ? 4 : 2;
+                for (var i = 1; i < parts; i++)
+                {
+                    double p = i / (double)parts, far = sun.ShadowMaxDistance, near = 0.1;
+                    var cut = near * System.Math.Pow(far / near, p) * sun.ShadowCascadeSplitLambda + (near + (far - near) * p) * (1 - sun.ShadowCascadeSplitLambda);
+                    RS.LightSetParam(light, RS.LightParam.ShadowSplit1Offset + i - 1, (float)(cut / far));
+                }
+                RS.LightSetParam(light, RS.LightParam.ShadowOpacity, (float)sun.ShadowStrength);
+                // El margen de verdad lo pone cada material (`WlShadowOffset`).
+                RS.LightSetParam(light, RS.LightParam.ShadowBias, 0.02f);
+                RS.LightSetParam(light, RS.LightParam.ShadowNormalBias, 0);
+                // Las mallas van al revés por el espejo de la cámara, y la luz no lo
+                // tiene: sin esto daría sombra la cara de atrás de cada cosa.
+                RS.LightSetReverseCullFaceMode(light, true);
             }
-            RS.LightSetParam(SunLight, RS.LightParam.ShadowOpacity, (float)sun.ShadowStrength);
-            // El margen de verdad lo pone cada material (`WlShadowOffset`).
-            RS.LightSetParam(SunLight, RS.LightParam.ShadowBias, 0.02f);
-            RS.LightSetParam(SunLight, RS.LightParam.ShadowNormalBias, 0);
-            // Las mallas van al revés por el espejo de la cámara, y la luz no lo
-            // tiene: sin esto daría sombra la cara de atrás de cada cosa.
-            RS.LightSetReverseCullFaceMode(SunLight, true);
         }
         if (s.EnvironmentIntensity is var e && e != _env) RS.GlobalShaderParameterSet("wl_env_intensity", (float)(_env = e));
         var m = s.EnvironmentTransform.Storage;

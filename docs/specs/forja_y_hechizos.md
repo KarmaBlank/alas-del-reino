@@ -95,6 +95,62 @@ cosas distintas, porque el peso manda.
 Encargarle una da **su forma y su mano**. Si te haces amigo o le pagas, te enseña el
 molde y la haces tú. Las razas inventadas de cada mundo sacan su estilo de la semilla.
 
+### 2.5 La espada a tu medida (dueño, 2026-12-31)
+
+«Que diga: la quiero más delgadita, larga o corta, más ligera, con esta forma curvada, con
+este mango, y sea como una katana, con los movimientos de un set ligero». No hay un botón
+«katana»: sale de elegir hoja larga, delgada y curva con mango largo.
+
+| Se elige | Pasos | Cómo |
+|---|---|---|
+| **Largo** | 9 | Se arrastra la punta |
+| **Ancho** | 5 | Se arrastra el filo |
+| **Curva** | 5 | Se arrastra el medio del lomo |
+| **Mango** | Corto (una mano) o largo (dos manos) | Dibujo |
+| **Guarda** | Cruz, redonda o sin guarda | Dibujo |
+| **Forro** | Cuero, madera o tela trenzada | Color |
+| **Material** | Madera, hueso, cobre, hierro | Lo que tengas |
+| **Escudo** | Ninguno o uno de §2.6 (solo con mango corto) | Dibujo |
+
+**El peso manda** (`ForgedBlade`). La espada de siempre pesa 1.
+
+| | Liviana (0,45) | Media (1) | Pesada (2,2) |
+|---|---|---|---|
+| Rapidez | ×1,28 | ×1 | ×0,7 |
+| Ventana de parry | **0,26 s** | 0,19 s | 0,10 s |
+| Daño que pasa al bloquear | **50 %** | 33 % | 20 % |
+| Estamina al bloquear | ×1,45 | ×1,1 | ×0,8 |
+| Quiebre de cada golpe | poco | medio | mucho |
+
+- **Entre más ligera, mejor el parry y peor el bloqueo.** Es la regla, sin excepciones.
+- El daño por segundo es parejo (±15 %): la liviana pega seguido, la pesada pega fuerte.
+- **Movimientos**: por debajo de 0,85 de peso cambia el juego de golpes: tajo de abajo
+  hacia arriba, revés y corte de arriba, en vez de tajo, revés y estocada.
+- **La receta es el identificador del objeto** (`forja_` y ocho cifras). Por eso se guarda
+  en los mundos de siempre, viaja a los amigos y se ve igual en la mano, en el cuerpo, en el
+  suelo y en el ícono, sin datos aparte.
+
+### 2.6 Escudos: muchas formas (dueño, 2026-12-31)
+
+El escudo **es para bloquear**. También hace parry, con menos ventana que una hoja liviana.
+
+| Forma | Pasa | Estamina | Parry | Rapidez del arma |
+|---|---|---|---|---|
+| **Broquel**: chico, de puño | 14 % | ×0,75 | **0,16 s** | ×1 |
+| **Redondo**: el de siempre | 5 % | ×0,5 | 0,12 s | ×0,97 |
+| **Cometa**: largo, cubre las piernas | 4 % | ×0,45 | 0,10 s | ×0,93 |
+| **Torre**: una pared | **2 %** | **×0,35** | 0,07 s | ×0,86 |
+
+### 2.7 Escudos de magia, y escudar a otro (dueño, 2026-12-31)
+
+- **Quien usa magia tiene su escudo**: con bastón o varita, el clic derecho levanta la
+  **Barrera** desde el principio, sin pergamino. Gasta maná mientras está arriba.
+- **Cubre también a los tuyos**: tu criatura y los amigos que estén a menos de 2,5 u detrás o
+  al lado tuyo reciben lo mismo que tú. Se ve el domo llegar hasta ellos.
+- **El arquero no lleva escudo**: esquiva, o cambia de arma. Cambiar baja de golpe la que
+  tenías, así que la defensa está lista en 0,15 s.
+- Después, con el telar (§4): la forma del escudo mágico la eliges tú (disco, muro, domo).
+
 ## 3. Cetros y varitas
 
 | Parte | Qué decide |
@@ -148,7 +204,8 @@ En el **telar**: el mundo está tejido, y un hechizo es un tejido chico. Se arma
 
 ## 6. Fases
 
-1. **Objetos con datos propios**, y la forja con forma, empuñadura y material.
+1. **Objetos con datos propios**, y la forja con forma, empuñadura, material y escudos
+   (§2.5, §2.6), más la Barrera que cubre a los tuyos (§2.7).
 2. **Golpes fuertes** intercambiables e imbuir con un elemento.
 3. **El telar de hechizos** con los siete elementos.
 4. **Cetros de dos materiales**, parejas secretas y herreros de cada raza.

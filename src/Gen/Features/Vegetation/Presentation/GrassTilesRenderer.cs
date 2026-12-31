@@ -129,6 +129,7 @@ public partial class GrassTilesRenderer
         {
             r.Root.Add(D.Also(new Node(name: "grass-ring"), o4_ =>
             {
+                o4_.Layers = RenderLayers.Grass;
                 o4_.AddComponent(ring.Component);
                 o4_.ShadowCastingMode = ShadowCastingMode.Off;
             }));
@@ -178,6 +179,7 @@ public partial class GrassTilesRenderer
             var (node, ring) = (Root.Children[i], _rings[i]);
             node.RemoveComponent(ring.Component);
             ring.Component = new GrassRingComponent(ring.Store, _geometry(made[i]), _material);
+            node.Layers = RenderLayers.Grass;
             node.AddComponent(ring.Component);
         }
     }

@@ -27,10 +27,16 @@ public partial class WaterSight
     /// cercano al centro del casquete. Del más cercano al más lejano.
     /// </summary>
     public readonly double[] _blocks;
+    /// <summary>
+    /// Las mismas, acostadas sobre el agua (centro y tres medios lados): las
+    /// de arriba van con los ejes del mundo y, cerca, engordan de más.
+    /// </summary>
+    public readonly double[] _flat;
 
     public struct CtorPrivate { }
-    public WaterSight(CtorPrivate _, double[] _blocks)
+    public WaterSight(CtorPrivate _, double[] _blocks, double[] _flat)
     {
+        this._flat = _flat;
         this._blocks = _blocks;
     }
 
@@ -56,28 +62,39 @@ public partial class WaterSight
                 bool wet = false;
                 double rise = 0.0;
                 double arc = DartDouble.Infinity;
-                double[] b = new double[7L];
+                double[] b = new double[7L + 6L];
+                b.FillRange(7L, 10L, DartDouble.Infinity);
+                b.FillRange(10L, 13L, DartDouble.NegativeInfinity);
                 b.FillRange(0L, 3L, DartDouble.Infinity);
                 b.FillRange(3L, 6L, DartDouble.NegativeInfinity);
-                for (long i = i0; i <= i1; i++)
+                // Solo los cuadros con agua en alguna punta: así la caja no cubre la
+                // tierra de al lado y el espejo dibuja lo justo.
+                for (long i = i0; i < i1; i++)
                 {
-                    for (long j = j0; j <= j0 + SegmentStep; j++)
+                    for (long j = j0; j < j0 + SegmentStep; j++)
                     {
-                        long v = i * segments + (D.Mod(j, segments));
-                        if ((double)seabed[v] > 0L)
+                        long next = D.Mod(j + 1, segments);
+                        System.Span<long> cell = [i * segments + j, i * segments + next, (i + 1) * segments + j, (i + 1) * segments + next];
+                        bool water = false;
+                        foreach (long v in cell) water |= seabed[v] > 0;
+                        if (!water) continue;
+                        wet = true;
+                        foreach (long v in cell)
                         {
-                            wet = true;
-                        }
-                        rise = System.Math.Max(rise, (double)swell[v]);
-                        double x = (double)positions[v * 3];
-                        double y = (double)positions[v * 3 + 1];
-                        double z = (double)positions[v * 3 + 2];
-                        arc = System.Math.Min(arc, System.Math.Acos(D.Clamp((double)((y + radius) / radius), -1.0, 1.0)) * radius);
-                        for (long a = 0; a < 3; a++)
-                        {
-                            double w = frame[a] * x + frame[4 + a] * y + frame[8 + a] * z + frame[12 + a];
-                            b[a] = System.Math.Min(b[a], w);
-                            b[3 + a] = System.Math.Max(b[3 + a], w);
+                            rise = System.Math.Max(rise, (double)swell[v]);
+                            double x = (double)positions[v * 3];
+                            double y = (double)positions[v * 3 + 1];
+                            double z = (double)positions[v * 3 + 2];
+                            arc = System.Math.Min(arc, System.Math.Acos(D.Clamp((double)((y + radius) / radius), -1.0, 1.0)) * radius);
+                            System.Span<double> own = [x, y, z];
+                            for (int a = 0; a < 3; a++)
+                            {
+                                b[7 + a] = System.Math.Min(b[7 + a], own[a]);
+                                b[10 + a] = System.Math.Max(b[10 + a], own[a]);
+                                double w = frame[a] * x + frame[4 + a] * y + frame[8 + a] * z + frame[12 + a];
+                                b[a] = System.Math.Min(b[a], w);
+                                b[3 + a] = System.Math.Max(b[3 + a], w);
+                            }
                         }
                     }
                 }
@@ -92,16 +109,30 @@ public partial class WaterSight
                     b[3 + a] += up;
                 }
                 b[6] = arc;
+                b[8] -= up;
+                b[11] += up;
                 found.Add(b);
             }
         }
         found.Sort((double[] a, double[] b) => D.Compare(a[6], b[6]));
         double[] @out = new double[found.Length * 7];
+        double[] flat = new double[found.Length * 12];
         for (long i = 0; i < found.Length; i++)
         {
-            @out.SetAll(i * 7, found[i]);
+            double[] b = found[i];
+            System.Array.Copy(b, 0, @out, i * 7, 7);
+            for (long k = 0; k < 3; k++)
+            {
+                double mid = frame[12 + k];
+                for (long a = 0; a < 3; a++)
+                {
+                    mid += frame[a * 4 + k] * (b[7 + a] + b[10 + a]) / 2;
+                    flat[i * 12 + 3 + a * 3 + k] = frame[a * 4 + k] * (b[10 + a] - b[7 + a]) / 2;
+                }
+                flat[i * 12 + k] = mid;
+            }
         }
-        return new WaterSight(default(WaterSight.CtorPrivate), @out);
+        return new WaterSight(default(WaterSight.CtorPrivate), @out, flat);
     }
 
     /// <summary>
@@ -109,14 +140,21 @@ public partial class WaterSight
     /// puede verse agua a menos de [reach] u del centro del casquete.
     /// [hides]: si una caja está tapada entera por el terreno.
     /// </summary>
-    public bool Sees(Vector3 eye, Vector3 forward, double half, double reach, System.Func<double, double, double, double, double, double, bool> hides = null)
+    /// <remarks>Con [into], le deja las cajas del agua que se ve.</remarks>
+    public bool Sees(Vector3 eye, Vector3 forward, double half, double reach, PlanarReflectorComponent into, System.Func<double, double, double, double, double, double, bool> hides = null)
     {
         double[] b = _blocks;
+        if (into is not null)
+        {
+            if (into.Water is null || into.Water.Length < Count * 12) into.Water = new double[Count * 12];
+            into.WaterCount = 0;
+        }
+        bool any = false;
         for (long i = 0; i < b.Length; i += 7L)
         {
             if (b[i + 6] > reach)
             {
-                return false;
+                break;
             }
             double hx = (b[i + 3] - b[i]) / 2L;
             double hy = (b[i + 4] - b[i + 1]) / 2L;
@@ -138,8 +176,13 @@ public partial class WaterSight
                     continue;
                 }
             }
-            return true;
+            if (into is null) return true;
+            any = true;
+            long at = into.WaterCount++ * 12;
+            System.Array.Copy(_flat, i / 7 * 12, into.Water, at, 12);
         }
-        return false;
+        return any;
     }
+
+    public bool Sees(Vector3 eye, Vector3 forward, double half, double reach, System.Func<double, double, double, double, double, double, bool> hides = null) => Sees(eye, forward, half, reach, null, hides);
 }

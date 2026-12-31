@@ -875,6 +875,8 @@ public partial class VillagePlanner
         const double houseH = 1.205;
         DartList<Building> buildings = new DartList<Building>();
         DartList<float[]> streets = new DartList<float[]>();
+        DartList<float[]> streetGround = new DartList<float[]>();
+        float[] plazaGround = null;
         DartList<(double, double, double)> circles = new DartList<(double, double, double)>();
         // u, v, radio
         double clear = (city ? 2.6 : metro ? 2.2 : hamlet ? 1.0 : 1.4) * k;
@@ -992,9 +994,10 @@ public partial class VillagePlanner
             double len = System.Math.Sqrt((u1 - u0) * (u1 - u0) + (v1 - v0) * (v1 - v0));
             long n = System.Math.Max(1L, D.Ceil(len));
             float[] @out = new float[(n + 1) * 3];
-            // La calle es plana de lado a lado: se apoya en lo más alto entre el
-            // centro y los dos bordes, para que en una ladera no quede medio
-            // enterrada (el borde de abajo lo tapa el faldón), §14.10.
+            // El suelo a lo ancho de la calle, de una orilla a la otra: la calle va
+            // apoyada en él, sin terraplén (§19.6).
+            const int across = Village.StreetAcross;
+            float[] ground = new float[(n + 1) * across];
             double half = streetW / 2L;
             double su = (len < 1e-9) ? 0.0 : ((-(v1 - v0)) / len) * half;
             double sv = (len < 1e-9) ? 0.0 : ((u1 - u0) / len) * half;
@@ -1004,9 +1007,15 @@ public partial class VillagePlanner
                 double v = v0 + (((v1 - v0) * i) / n);
                 @out[i * 3] = (float)(u);
                 @out[i * 3 + 1] = (float)(v);
-                @out[i * 3 + 2] = (float)(System.Math.Max(h(u, v), System.Math.Max(h(u + su, v + sv), h(u - su, v - sv))));
+                for (int x = 0; x < across; x++)
+                {
+                    double e = 2.0 * x / (across - 1) - 1;
+                    ground[i * across + x] = (float)h(u + su * e, v + sv * e);
+                }
+                @out[i * 3 + 2] = ground[i * across + across / 2];
             }
             streets.Add(@out);
+            streetGround.Add(ground);
         }
         double size(double a, double b)
         {
@@ -1561,6 +1570,12 @@ public partial class VillagePlanner
         if (hamlet || town || metro)
         {
             extras.Add(FolkHouses.Plaza(h));
+            const int side = Village.PlazaSide;
+            plazaGround = new float[side * side];
+            for (var i = 0; i < side; i++)
+            {
+                for (var j = 0; j < side; j++) plazaGround[i * side + j] = (float)h((i - side / 2) * FolkHouses.C / 2, (j - side / 2) * FolkHouses.C / 2);
+            }
             // Los aldeanos no se paran dentro del pozo.
             circles.Add((0.0, 0.0, 2.6));
         }
@@ -1909,7 +1924,7 @@ public partial class VillagePlanner
                 }
             }
             l70_.AddAll(extras);
-        }));
+        })) { StreetGround = streetGround, PlazaGround = plazaGround };
     }
 
     /// <summary>Pone al maestro en la aldea [v] (en su casa grande, o en la plaza).</summary>

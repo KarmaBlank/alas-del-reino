@@ -87,7 +87,7 @@ public partial class OceanRenderer
         // El mar no se dibuja dentro de su propio reflejo: las crestas de las
         // olas sobresalen del plano del espejo y, vistas desde abajo, salían
         // como manchas oscuras cortadas en escalones.
-        var reflector = new PlanarReflectorComponent(resolutionScale: 0.75, layerMask: (RenderLayersLib.KRenderLayerAll & (~RenderLayers.Ocean)) & (~RenderLayers.Clouds) & (~RenderLayers.Caves));
+        var reflector = new PlanarReflectorComponent(resolutionScale: 0.75, layerMask: (RenderLayersLib.KRenderLayerAll & (~RenderLayers.Ocean)) & (~RenderLayers.Clouds) & (~RenderLayers.Caves) & (~RenderLayers.Grass));
         var splashMaterial = await MaterialRegistryLib.LoadFmatMaterial("assets/materials/splash.fmat");
         var splash = _splashNode(splashMaterial);
         var root = new Node(name: "planet-ocean");
@@ -288,10 +288,11 @@ public partial class OceanRenderer
         var sight = _sight;
         if ((sight is null) || (forward is null) || _sightOff)
         {
+            _reflector.Water = null;
             return true;
         }
         var o = Occlusion.ForEye(eye, primaryView: true);
-        return sight.Sees(eye, forward, half, horizon, hides: (o is { } t11_ ? t11_.Hides : default(System.Func<double, double, double, double, double, double, bool>)));
+        return sight.Sees(eye, forward, half, horizon, into: _reflector, hides: (o is { } t11_ ? t11_.Hides : default(System.Func<double, double, double, double, double, double, bool>)));
     }
 
     /// <summary>Para la medición y las pruebas.</summary>

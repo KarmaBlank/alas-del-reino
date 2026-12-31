@@ -582,7 +582,7 @@ public partial class BuildingController : ChestHost
         }
     }
 
-    readonly GrassUnderFloors _underFloors = new();
+    public readonly GrassUnderFloors _underFloors = new();
 
     public void _frame(double dt)
     {

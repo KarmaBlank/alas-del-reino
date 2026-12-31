@@ -263,6 +263,14 @@ public partial class Village
     /// <summary>Calles: (u, v, h) por punto, siguiendo el suelo, y su ancho (u).</summary>
     public readonly DartList<float[]> Streets;
     public readonly double StreetWidth;
+    /// <summary>Cuántas alturas del suelo se guardan a lo ancho de una calle.</summary>
+    public const int StreetAcross = 5;
+    /// <summary>Por calle y punto, el suelo de la orilla derecha a la izquierda ([StreetAcross]).</summary>
+    public DartList<float[]> StreetGround { get; init; } = new DartList<float[]>();
+    /// <summary>Puntos por lado del empedrado de la plaza: uno cada media celda.</summary>
+    public const int PlazaSide = 11;
+    /// <summary>El suelo bajo la plaza, por filas de u; null sin plaza de pozo (§19.6).</summary>
+    public float[] PlazaGround { get; init; }
     /// <summary>
     /// Lo que se cuenta de otros lugares cercanos (§14.4). Lo llena el
     /// planificador al final.

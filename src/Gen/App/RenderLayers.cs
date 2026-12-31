@@ -16,4 +16,9 @@ public static partial class RenderLayers
     public const long Clouds = 4;
     /// <summary>Las paredes, los hongos y sus halos de una cueva: solo los refleja su lago.</summary>
     public const long Caves = 8;
+    /// <summary>
+    /// La hierba: los lagos la reflejan; el mar no. Entre las olas no se
+    /// distingue y era la mitad de ese reflejo (`rendimiento.md` §11).
+    /// </summary>
+    public const long Grass = 16;
 }

@@ -278,6 +278,32 @@ public static partial class SettlementsTestLib
                 Comprobar.Expect(some, Comprobar.IsTrue, reason: v.Name);
             }
         });
+        Comprobar.Test("las calles van a ras del suelo, también en ladera (§19.6)", () =>
+        {
+            var ground = new TerrainSampler(config);
+            long seen = 0;
+            foreach (var v in scattered())
+            {
+                if (v.Streets.IsEmpty) continue;
+                var road = new FolkStreets(v);
+                foreach (var l in v.Streets)
+                {
+                    for (var i = 0; i + 5 < l.Length; i += 9)
+                    {
+                        double du = l[i + 3] - l[i], dv = l[i + 4] - l[i + 1], len = System.Math.Sqrt(du * du + dv * dv);
+                        foreach (var e in new[] { -0.7, 0.0, 0.7 })
+                        {
+                            double u = l[i] - dv / len * v.StreetWidth / 2 * e, w = l[i + 1] + du / len * v.StreetWidth / 2 * e;
+                            var d = v.At(u, w, config.Radius);
+                            double gap = road.At(u, w).H - ground.Elevation(d.X, d.Y, d.Z) * config.MaxElevation;
+                            seen++;
+                            if (gap < -0.15 || gap > 0.45) throw new System.Exception($"{v.Name}: la calle queda a {gap:0.00} u del suelo");
+                        }
+                    }
+                }
+            }
+            Comprobar.Expect(seen, Comprobar.GreaterThan(500L));
+        });
         Comprobar.Test("escala y trazado (§14.10): calles, muralla, huerta, a la medida", () =>
         {
             var cities = scattered().Where((Village v) => v.Kind == VillageKind.Metropolis).ToList();

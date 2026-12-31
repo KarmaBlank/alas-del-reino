@@ -36,7 +36,7 @@ public class FloorMask
     /// </summary>
     public void Paint(double x, double z, (double X, double Z) a, (double X, double Z) b, double[] gaps)
     {
-        double half = System.Math.Sqrt(a.X * a.X + a.Z * a.Z), grow = 1 + Margin / half;
+        double half = System.Math.Sqrt(a.X * a.X + a.Z * a.Z), side = System.Math.Sqrt(b.X * b.X + b.Z * b.Z), grow = 1 + Margin / half;
         double r = (System.Math.Abs(a.X) + System.Math.Abs(b.X)) * grow, q = (System.Math.Abs(a.Z) + System.Math.Abs(b.Z)) * grow;
         int i0 = At(x - r), i1 = At(x + r), j0 = At(z - q), j1 = At(z + q);
         for (int j = System.Math.Max(j0, 0); j <= j1 && j < Cells; j++)
@@ -44,7 +44,7 @@ public class FloorMask
             for (int i = System.Math.Max(i0, 0); i <= i1 && i < Cells; i++)
             {
                 double dx = (i + 0.5) * Cell - Span / 2 - x, dz = (j + 0.5) * Cell - Span / 2 - z;
-                double u = (dx * a.X + dz * a.Z) / (half * half), v = (dx * b.X + dz * b.Z) / (half * half);
+                double u = (dx * a.X + dz * a.Z) / (half * half), v = (dx * b.X + dz * b.Z) / (side * side);
                 if (System.Math.Abs(u) > grow || System.Math.Abs(v) > grow) continue;
                 double s = System.Math.Clamp(u * 0.5 + 0.5, 0, 1), t = System.Math.Clamp(v * 0.5 + 0.5, 0, 1);
                 double gap = (gaps[0] * (1 - s) + gaps[1] * s) * (1 - t) + (gaps[2] * (1 - s) + gaps[3] * s) * t;

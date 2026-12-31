@@ -1853,6 +1853,8 @@ public partial class WorldPageState : State<WorldPage>
         // La vista v3_aldea de --prueba-obra (`construccion_v3.md` §11): las
         // casas de aldea más cerca, con su marco.
         _building.FolkMeshes = () => _villages.Folk.LiveMeshes;
+        var roads = new global::Worldloom.Features.Villages.Presentation.VillageRoads();
+        _building._underFloors.RoadsNear = (Vector3 me) => roads.Near(_villages.World, _game.FlightWorld.SeaRadius, me);
         _building.FolkHousesNear = (Vector3 me) =>
         {
             var w = _villages.World;

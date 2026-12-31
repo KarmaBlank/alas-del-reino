@@ -93,15 +93,17 @@ Cada una con **un gesto propio** en el golpe fuerte, y en cobre, hierro y diaman
 «Imagínate alguien se crea una katana y se haga un Sekiro». Se forja (`forja_y_hechizos.md`)
 y no es una espada con más daño: cambia **cómo** se gana.
 
-- **Ventana de parry** la más larga, 0,24 s, y se puede encadenar: cada parry deja lista
+- **No es un arma aparte**: es lo que sale de una hoja liviana, larga y curva
+  (`forja_y_hechizos.md` §2.5). Todo lo de abajo lo tiene cualquier hoja liviana.
+- **Ventana de parry** la más larga, hasta 0,26 s, y se puede encadenar: cada parry deja lista
   la hoja para el siguiente golpe de la cadena (§7.3), sin soltar y esperar.
 - **Rompe la postura, no la vida**: cada parry quiebra 35 en vez de 25. Rota, un tajo
   final.
-- **Lo que cuesta**: sostener el bloqueo casi no protege (pasa 45 %) y gasta estamina ×1,3.
+- **Lo que cuesta**: sostener el bloqueo casi no protege (pasa hasta 50 %) y gasta estamina ×1,45.
   Contra lo que no se puede desviar (una embestida de gigante, el fuego) hay que moverse.
 - Se nota: chispa y campanada que sube de tono con cada parry seguido.
-- Funciona porque las criaturas ahora encadenan 2 y 3 golpes con ritmo cambiado. Va con las
-  armas de la fase 2.
+- Funciona porque las criaturas ahora encadenan 2 y 3 golpes con ritmo cambiado. Va con la
+  forja.
 
 ## 6. Magia limpia
 

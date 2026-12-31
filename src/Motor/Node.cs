@@ -364,6 +364,13 @@ public class PlanarReflectorComponent(
     public double ResolutionScale = resolutionScale, ClipBias = clipBias;
     public long LayerMask = layerMask, ReflectionGroupId = reflectionGroupId;
     public readonly Vector3 LocalNormal = localNormal ?? Vector3.Create(0, 1, 0);
+    /// <summary>
+    /// Dónde está el agua que lee este espejo: cajas de 12 números (centro y
+    /// tres medios lados). Solo se dibuja el recuadro de pantalla que ocupan, y
+    /// nada si ninguna se ve. Null: no se sabe, la pantalla entera.
+    /// </summary>
+    public double[] Water;
+    public int WaterCount;
     public override void OnMount() => Node.Scene.Render.Reflectors.Add(this);
     public override void OnUnmount() => Node.Scene.Render.Reflectors.Remove(this);
 }

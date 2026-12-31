@@ -280,6 +280,12 @@ public partial class LandmarkRenderer
             double above = camera.Length - (Config.Radius + l.A);
             double gap = Atlas.Distance(camera.Normalized(), l.Direction) - l.Radius;
             on = above > 0.05 && gap < MirrorReach;
+            // Dónde está su agua: solo se refleja ese recuadro (`rendimiento.md` §11).
+            var up = l.Direction.Normalized();
+            var f = _mirrorFrame.Storage;
+            double r = l.Radius * 1.1;
+            _reflector.Water = [up.X * (Config.Radius + l.A), up.Y * (Config.Radius + l.A), up.Z * (Config.Radius + l.A), f[0] * r, f[1] * r, f[2] * r, up.X, up.Y, up.Z, f[8] * r, f[9] * r, f[10] * r];
+            _reflector.WaterCount = 1;
         }
         if (on != _reflector.Enabled)
         {

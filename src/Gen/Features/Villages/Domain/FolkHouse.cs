@@ -606,7 +606,7 @@ public static partial class FolkHouses
 
     /// <summary>
     /// La plaza del pozo de construcción (§16.2) en el centro. No lleva
-    /// piso: las losas van pegadas al suelo (como todo camino) y cada pieza
+    /// piso: el empedrado sigue el suelo (`FolkStreets.cs`) y cada pieza
     /// se apoya en el suelo de donde cae (el pozo, en lo más bajo de su
     /// lado), así en una ladera nada queda en el aire.
     /// </summary>
@@ -626,12 +626,10 @@ public static partial class FolkHouses
         foreach ((double H, string Type, double X, double Yaw, double Z) p in bp.Placed(ox, oz, 0.0, 0L))
         {
             var def = Pieces.Of(p.Type);
+            // El empedrado sigue el suelo: lo dibuja la aldea (§19.6).
+            if (def.IsPath) continue;
             double g = default;
-            if (def.IsPath)
-            {
-                g = ground(p.X, p.Z);
-            }
-            else if (def.Snap == Snap.Edge)
+            if (def.Snap == Snap.Edge)
             {
                 // Lo más bajo de sus dos puntas y el medio, hundido apenas: el
                 // faldón de la pieza tapa el resto.

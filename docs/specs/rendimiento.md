@@ -2657,3 +2657,39 @@ cuadro suelto de 35 a 112 ms. **Sin medir en una GTX 1060.**
 **Descartado:** ordenar los triángulos del suelo en franjas (no ganó nada) y
 sombras con menos muestras (gana 0,8 ms, pero se ve grano: es la opción «Medias»
 de [opciones_graficas.md](opciones_graficas.md)).
+
+## 11. El reflejo del agua en Godot (2026-12-31)
+
+El dueño: 144 FPS a 1080p en Alta, siempre. La ciudad de los Mareños iba a 96
+(desde lo alto) y 110–115 (en la plaza). El dibujo principal costaba 6,2–7,2 ms de
+placa y nadie había medido lo que faltaba: **el espejo del agua es otra vista
+entera**, con sus propias sombras.
+
+- **Dos soles.** Godot rehace los mapas de sombra por cada vista con sol. El
+  reflejo tiene el suyo, con dos cortes en vez de cuatro, y cada uno se ve solo en
+  su capa (`Dibujante._suns`).
+- **Cuadro por medio** (lo de §10.15, que se había perdido al migrar). El agua lee la
+  captura con la cámara de esa captura, así que no se corre. Se rehace en el mismo
+  cuadro si la vista giró más de 2° o se movió 1 u, si cambió el espejo, o si
+  pasaron 19 ms (por debajo de ~55 FPS no se alterna). `ALAS_ALTERNAR=0` lo apaga.
+- **Solo donde hay agua.** `WaterSight` da las cajas del agua a la vista,
+  acostadas sobre ella; el lago, la suya. Se dibuja el recuadro de pantalla que
+  ocupan, desde la distancia del agua más cercana, y nada si ninguna se ve. Los
+  píxeles son los mismos: la imagen va cortada, no más chica (`reflection_crop`).
+- **El mar no refleja la hierba** (`RenderLayers.Grass`): entre las olas no se
+  distingue y era la mitad de esa vista. Los lagos sí.
+
+| Vista (1080p Alta, RTX 5070) | Antes | Ahora |
+|---|---|---|
+| Plaza de la ciudad | 110–115 FPS | ~142 |
+| Ciudad desde lo alto | 96 | ~125 |
+| Orilla de un lago | 130 | 168 |
+
+Se comparó con la v0.24.0 la orilla de un lago y la costa: se ven igual.
+
+**Medir:** `WL_PARTES` da la placa y el reflejo por separado; `WL_TURNOS` acepta
+además `espejo`, `sombra-espejo`, `nubes`, `rayos`, `brillo` y `bordes`. Preguntarle
+a Godot el tiempo de la placa desde el hilo del juego lo hace esperar en cada
+cuadro (de 7,5 a 9,7 ms): se pregunta en el hilo que dibuja.
+
+**Lo que queda en la plaza** (6,2 ms): hierba 1,5, nubes 1,45, sombras 1,3, árboles 1,25.

@@ -133,7 +133,7 @@ public partial class Juego : Godot.Node
         var end = _watch.Elapsed.TotalMicroseconds;
         var gpu = _drawer.GpuMs * 1000;
         SchedulerBinding.Instance.Report(new FrameTiming((long)start, (long)start, (long)end, (long)end, (long)(end + gpu)));
-        _probe?.Frame(this, delta, (end - start) / 1000, gpu / 1000, _drawer.ArmMs);
+        _probe?.Frame(this, delta, (end - start) / 1000, gpu / 1000, _drawer.ArmMs, _drawer.MirrorMs);
     }
 
     // Al cambiar, y no cada cuadro: rehace la cadena de imágenes. Las

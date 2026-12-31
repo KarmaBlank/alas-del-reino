@@ -200,6 +200,11 @@ public partial class Efectos : CompositorEffect
             if (p is SunShaftPass { Draws: true } h)
                 (t.Shafts, t.ShaftBlur, t.ShaftMix, t.HasShafts) = ((float[])h.Info.Clone(), (float[])h.BlurInfo.Clone(), (float[])h.Composite.Clone(), h.HasShafts);
         }
+        // Para medir: cada efecto, por turnos (`WL_TURNOS`).
+        if (Sonda.Hides("nubes")) t.Clouds = null;
+        if (Sonda.Hides("rayos")) t.Shafts = null;
+        if (Sonda.Hides("brillo")) t.Bloom = default;
+        if (Sonda.Hides("bordes")) t.Fxaa = false;
         _next.Enqueue(t);
         RenderingServer.CallOnRenderThread(_turn);
     }
