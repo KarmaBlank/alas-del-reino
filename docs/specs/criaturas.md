@@ -3104,8 +3104,7 @@ de §6 (calma, sustos, recuerdo) sigue.
 - Sube: **darle de comer** (favorita +4, otra +1, cada 10 s; además
   repone saciedad: +30 y +15), **ganar una pelea con ella afuera** +3,
   **tenerla afuera o montarla** +1 cada 2 min.
-- Sirve para las **mejoras** (§17.6): cada stat sube hasta tantos rangos
-  como corazones tenga (mínimo 1).
+- Pone el tope de lo que le rinde el nivel: +5 % por corazón (§17.6).
 
 ### 17.5 Progreso (nivel)
 
@@ -3113,28 +3112,25 @@ de §6 (calma, sustos, recuerdo) sigue.
   con `20 × nivel`. Al 30 deja de sumar.
 - Aprende técnicas en los niveles **5** (área) y **10** (embestida)
   (`Techniques.known`). La ficha dice cuál viene y en qué nivel.
-- Cada nivel desde el 2 da **1 punto de mejora**.
 - **Para qué sirve** (2026-12-31): cada nivel sube su vida (+6), su fuerza (+2),
   su defensa y su rapidez al atacar (`Combatant.FromGenome`), y las salvajes de
   más lejos son de más nivel. Al subir, ella se alegra y un aviso dice qué ganó;
   antes no se decía nada.
-- Las mejoras (§17.6) y el equipo ahora **también cuentan en la pelea**
+- Lo que crece (§17.6) y el equipo ahora **también cuentan en la pelea**
   (`PalStats.Of`): antes solo se leían al montar.
 - Todo se ve en la mochila, apartado «Criaturas» (`inventario.md` §2.4).
 
-### 17.6 Mejoras (lo que se le sube)
+### 17.6 Lo que crece con el nivel (2026-12-31)
 
-Cuatro stats, rangos **0–5**, **+5 % por rango**; cada rango cuesta 1
-punto. Tope: los corazones del vínculo.
+**No hay puntos para repartir**: el dueño los quitó. Cada nivel sube todo solo.
 
-| Stat | Qué sube |
-|---|---|
-| **Vida** (`vigor`) | aguante en pelea y estamina de montura |
-| **Fuerza** (`strength`) | daño de sus técnicas (a pie, montado y la que sueltas) |
-| **Defensa** (`guard`) | resta daño recibido (×(1 − 0,05 × rango)) |
-| **Rapidez** (`speed`) | rapidez al correr y montada, y la carga de la habilidad |
-
-No hay que deshacerlas: los puntos sobran (29 puntos para 20 rangos).
+- `0,25 × (nivel − 1) / 29`: de 0 a **+25 %** en el nivel 30, el máximo que daban los
+  puntos. Tope: **+5 % por corazón** (mínimo uno).
+- Va igual a la vida, al daño, al daño que no recibe, a la rapidez y a la estamina
+  montada, y a la carga de su habilidad. Se suma a lo de §17.5.
+- Si los corazones le ponen tope, el apartado «Criaturas» lo dice.
+- Los puntos de partidas viejas (`up`) se ignoran.
+- Código: `CompanionBoosts.Growth`.
 
 ### 17.7 Equipo: 3 casillas (como el jugador)
 

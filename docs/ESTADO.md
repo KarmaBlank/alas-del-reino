@@ -43,8 +43,8 @@ Lo que el dueño encontró jugando la 0.20.0. Cada punto en su spec:
   unirse no tiembla ni desaparece (`criaturas.md` §17.10.7 a §17.10.9).
 - **Hecho**: lo puesto y tus criaturas en la mochila, con arrastrar y Ctrl+clic, y un
   apartado con su nivel (`inventario.md` §2.3 y §2.4).
-- **Hecho**: tu criatura pelea sola y una tecla le da órdenes (`combate.md` §7.3); los
-  puntos de nivel y su equipo ahora cuentan en la pelea.
+- **Hecho**: tu criatura pelea sola y una tecla le da órdenes (`combate.md` §7.3); el
+  nivel sube todo solo (sin puntos) y su equipo cuenta en la pelea.
 - **Hecho**: lo que te dan, en grande y al medio (`ui.md` §12.4).
 - **Hecho**: cambiar teclas (`ui.md` §13.10).
 - **Hecho**: distancia de dibujado de ocho pasos con neblina y hierba que ralea, y

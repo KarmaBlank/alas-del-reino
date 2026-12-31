@@ -103,22 +103,14 @@ public static partial class TamingTestLib
         });
         Comprobar.Group("Mejoras (§17.6)", () =>
         {
-            Comprobar.Test("un punto por nivel y tope por corazones", () =>
+            Comprobar.Test("crece solo con el nivel, con tope por corazones", () =>
             {
-                var c = pal(small, level: 4L, bond: 40.0);
-                // 3 puntos, 2 corazones
-                Comprobar.Expect(c.UpgradePoints, 3L);
-                Comprobar.Expect(c.Raise(CreatureStat.Strength), Comprobar.IsTrue);
-                Comprobar.Expect(c.Raise(CreatureStat.Strength), Comprobar.IsTrue);
-                Comprobar.Expect(c.Raise(CreatureStat.Strength), Comprobar.IsFalse);
-                // tope 2 ♥
-                Comprobar.Expect(c.Raise(CreatureStat.Guard), Comprobar.IsTrue);
-                Comprobar.Expect(c.Raise(CreatureStat.Speed), Comprobar.IsFalse);
-                // sin puntos
-                Comprobar.Expect(c.UpgradePoints, 0L);
-                var b = CompanionBoosts.Of(c);
-                Comprobar.Expect(b.Damage, Comprobar.CloseTo(1.10, 1e-9));
-                Comprobar.Expect(b.DamageTaken, Comprobar.CloseTo(0.95, 1e-9));
+                Comprobar.Expect(CompanionBoosts.Of(pal(small)).Damage, 1.0);
+                var c = pal(small, level: 30L, bond: 100.0);
+                Comprobar.Expect(CompanionBoosts.Of(c).Damage, Comprobar.CloseTo(1.25, 1e-9));
+                Comprobar.Expect(CompanionBoosts.Of(c).DamageTaken, Comprobar.CloseTo(0.75, 1e-9));
+                // 2 corazones: hasta +10 %.
+                Comprobar.Expect(CompanionBoosts.Of(pal(small, level: 30L, bond: 40.0)).Speed, Comprobar.CloseTo(1.10, 1e-9));
             });
         });
         Comprobar.Group("Equipo (§17.7, `fauna_por_planeta.md` §5)", () =>
@@ -162,8 +154,6 @@ public static partial class TamingTestLib
                 Comprobar.Expect(s.Slots, Comprobar.HasLength(4L));
                 Comprobar.Expect(((SlotView)(object)s.Slots.First).Usable, Comprobar.IsTrue);
                 Comprobar.Expect(((SlotView)(object)s.Slots.First).Options, Comprobar.IsNotEmpty);
-                Comprobar.Expect(s.Points, 5L);
-                Comprobar.Expect(s.Upgrades.Every((UpgradeView u) => (u.Cap == 3) && u.CanRaise), Comprobar.IsTrue);
                 Comprobar.Expect(s.NextTechniques.Map(((long Level, string Name) t) => t.Level), Comprobar.EveryElement(10L));
                 var abilities = s.Abilities;
                 Comprobar.Expect(abilities, Comprobar.IsNotEmpty);
@@ -206,10 +196,8 @@ public static partial class TamingTestLib
                 var c = pal(rideable, level: 5L, bond: 55.0);
                 c.Equip(GearItems.SillaJuncos);
                 c.Equip(GearItems.CintaRoja);
-                c.Raise(CreatureStat.Vigor);
                 var back = Companion.FromJson(roundTrip(c.ToJson()));
                 Comprobar.Expect(back.Bond, 55L);
-                Comprobar.Expect(back.Upgrades.Rank(CreatureStat.Vigor), 1L);
                 Comprobar.Expect(back.Gear.Saddle, GearItems.SillaJuncos);
                 Comprobar.Expect(((string)(object)back.Gear.Amulets.First), GearItems.CintaRoja);
             });
@@ -221,7 +209,6 @@ public static partial class TamingTestLib
                 j.Remove("gear");
                 var back = Companion.FromJson(roundTrip(j));
                 Comprobar.Expect(back.Hearts, 3L);
-                Comprobar.Expect(back.Upgrades.Spent, 0L);
                 Comprobar.Expect(back.Gear.IsEmpty, Comprobar.IsTrue);
             });
         });

@@ -93,7 +93,7 @@ public static class PalTestLib
             Is(quick is > 0 and < 1.6);
             Is(alone > ActionFight.ComboWait - 0.2 && alone < 8);
         });
-        Comprobar.Test("subir de nivel y repartir puntos cuenta en la pelea", () =>
+        Comprobar.Test("subir de nivel cuenta en la pelea", () =>
         {
             var c = new Companion(genome: CreatureGenome.Create(CreatureFamilyLib.CodexSpecies[0], 100), name: "c", bond: 100);
             var one = PalStats.Of(c);
@@ -102,9 +102,9 @@ public static class PalTestLib
             var five = PalStats.Of(c);
             Is(five.MaxHp > one.MaxHp && five.Atk > one.Atk && five.Techniques.Length > one.Techniques.Length);
             Is(PalStats.Gained(c, 1).Contains("aprendió"));
-            foreach (var s in CreatureStat.Values) Is(c.Raise(s));
-            var up = PalStats.Of(c);
-            Is(up.MaxHp > five.MaxHp && System.Math.Abs(up.Atk / five.Atk - 1.05) < 1e-9 && up.Def > five.Def);
+            // Los puntos repartidos de una partida vieja no estorban.
+            var old = c.ToJson(); old["up"] = new DartMap<string, object> { { "vigor", 3L } };
+            Is(PalStats.Of(Companion.FromJson(old)).MaxHp == five.MaxHp);
         });
     }
 }

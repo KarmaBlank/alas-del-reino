@@ -84,6 +84,8 @@ título «Códice», pestañas `UiChip` arriba entre `[Q]` y `[E]`.
 
 ## 4. Qué se le puede subir (`criaturas.md` §17.6)
 
+> Quitado el 2026-12-31: ya no hay puntos; el nivel sube todo solo.
+
 - «Mejoras» con los puntos libres a la derecha.
 - Una fila por stat (Vida, Fuerza, Defensa, Rapidez): rangos `●●○··`
   (● subido, ○ se puede con los corazones de hoy, · necesita más

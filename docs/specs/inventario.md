@@ -144,7 +144,7 @@ final ¿de qué sirve que suban de nivel?». Dos pestañas arriba: **Mochila** y
 - A la derecha: corazones, «Que vaya contigo», la barra de nivel, y **vida,
   fuerza, defensa y rapidez con lo que serán en el nivel siguiente** (54 → 60).
   Son los mismos números con que entra a pelear (`PalStats`).
-- Con puntos libres, un botón «+5 %» en cada uno que puede subir.
+- Sin puntos para repartir: el nivel sube todo solo (`criaturas.md` §17.6).
 - Sus ataques y en qué nivel aprende los que faltan.
 - Código: `PalsPage.cs`.
 

@@ -85,13 +85,12 @@ public class PalsPageState : State<PalsPage>
             new SizedBox(width: UiSpace.Md * k),
             new Text(top ? "Al máximo" : $"{s.Xp} / {s.XpToNext}", style: UiText.Detail(k)),
         ])));
-        l.Add(new Text("Sube ganando peleas con ella afuera.", style: UiText.Detail(k)));
+        l.Add(new Text("Sube ganando peleas con ella afuera, y crece en todo.", style: UiText.Detail(k)));
         l.Add(new SizedBox(height: UiSpace.Sm * k));
         var now = PalStats.Shown(c, c.Level);
         var next = PalStats.Shown(c, top ? c.Level : c.Level + 1);
         for (int i = 0; i < 4; i++)
         {
-            var stat = CreatureStat.Values[i];
             var row = new DartList<Widget>
             {
                 new SizedBox(width: 84 * k, child: new Text(Names[i], style: UiText.Body(k))),
@@ -99,10 +98,9 @@ public class PalsPageState : State<PalsPage>
                 new SizedBox(width: 70 * k, child: new Text(next[i] > now[i] ? $"→ {next[i]}" : "", style: UiText.Body(k, color: UiColors.Moss))),
                 new Expanded(child: new Text(Means[i], style: UiText.Detail(k))),
             };
-            if (c.Upgrades.CanRaise(stat, c.Level, c.Bond)) row.Add(new UiButton(label: "+5 %", onTap: () => pals.Raise(c, stat)));
             l.Add(new Padding(padding: new EdgeInsets(default(EdgeInsets.CtorOnly), bottom: UiSpace.Xs * k), child: new Row(children: row)));
         }
-        if (c.UpgradePoints > 0) l.Add(new Text(c.UpgradePoints == 1 ? "1 punto para repartir (tope: sus corazones)" : $"{c.UpgradePoints} puntos para repartir (tope: sus corazones)", style: UiText.Detail(k, color: UiColors.GoldInk)));
+        if (CompanionBoosts.LevelGrowth(c.Level) > CompanionBoosts.HeartCap(c.Bond)) l.Add(new Text("Con más corazones, su nivel le rinde más.", style: UiText.Detail(k, color: UiColors.GoldInk)));
         l.Add(new SizedBox(height: UiSpace.Md * k));
         l.Add(new UiSectionTitle("Ataques"));
         foreach (var a in s.Abilities) l.Add(new Text($"{a.Name}: {a.What}", style: UiText.Body(k)));

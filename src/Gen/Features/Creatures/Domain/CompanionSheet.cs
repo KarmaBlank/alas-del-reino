@@ -107,36 +107,6 @@ public partial class SlotView
     }
 }
 
-/// <summary>Una mejora, para el menú.</summary>
-public partial class UpgradeView
-{
-    public const long MaxRank = 5;
-    public readonly CreatureStat Stat;
-    public readonly string Label;
-    public readonly string Describe;
-    /// <summary>Rango actual (0–5) y hasta dónde deja el vínculo.</summary>
-    public readonly long Rank;
-    /// <summary>Rango actual (0–5) y hasta dónde deja el vínculo.</summary>
-    public readonly long Cap;
-    public readonly bool CanRaise;
-
-    public UpgradeView(CreatureStat stat, string label, string describe, long rank, long cap, bool canRaise)
-    {
-        this.Stat = stat;
-        this.Label = label;
-        this.Describe = describe;
-        this.Rank = rank;
-        this.Cap = cap;
-        this.CanRaise = canRaise;
-    }
-
-    /// <summary>Lo que suma ahora (p. ej. 0,10 = +10 %).</summary>
-    public double Bonus
-    {
-        get => Rank * CreatureUpgrades.PerRank;
-    }
-}
-
 /// <summary>
 /// Lo de la doma v2 que el menú de criaturas lee de una compañera
 /// (`criaturas.md` §17.9): progreso, vínculo, equipo, mejoras y
@@ -313,24 +283,7 @@ public partial class CompanionSheet
         }
     }
 
-    // ── Mejoras (§17.6) ──
-    public long Points
-    {
-        get => Companion.UpgradePoints;
-    }
-
-    public DartList<UpgradeView> Upgrades
-    {
-        get => D.Build(new DartList<UpgradeView>(), l10_ =>
-        {
-            foreach (var s in CreatureStat.Values)
-            {
-                l10_.Add(new UpgradeView(stat: s, label: CreatureUpgrades.Label(s), describe: CreatureUpgrades.Describe(s), rank: Companion.Upgrades.Rank(s), cap: CreatureUpgrades.CapFor(Bond), canRaise: Companion.Upgrades.CanRaise(s, Level, Bond)));
-            }
-        });
-    }
-
-    /// <summary>Lo que suman mejoras y equipo.</summary>
+    /// <summary>Lo que suman su nivel y el equipo.</summary>
     public CompanionBoosts Boosts
     {
         get => CompanionBoosts.Of(Companion);

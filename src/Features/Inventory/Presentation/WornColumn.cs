@@ -26,7 +26,6 @@ public sealed record CreatureGearHooks(
     /// <summary>Por qué no se puede cambiar ahora (null: se puede).</summary>
     System.Func<string> Blocked,
     /// <summary>Gasta un punto en una mejora.</summary>
-    System.Action<Companion, CreatureStat> Raise,
     /// <summary>Ponerle o quitarle el pelaje raro (null: no lo tienes ganado).</summary>
     System.Func<Companion, System.Action> Coat);
 

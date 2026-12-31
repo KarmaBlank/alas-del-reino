@@ -26,15 +26,13 @@ public partial class Companion
     public long Xp;
     /// <summary>Vínculo 0–100 (5 corazones). Nunca baja.</summary>
     public double Bond;
-    /// <summary>Rangos que se le subieron.</summary>
-    public readonly CreatureUpgrades Upgrades;
     /// <summary>
     /// Lo que lleva puesto (`fauna_por_planeta.md` §5): silla, alforjas y
     /// dos amuletos.
     /// </summary>
     public readonly global::Worldloom.Features.Creatures.Domain.Gear Gear;
 
-    public Companion(CreatureGenome genome, string name, long level = 1, long xp = 0, double? age = default, bool hatched = false, double bond = 60.0, CreatureUpgrades upgrades = null, global::Worldloom.Features.Creatures.Domain.Gear gear = null)
+    public Companion(CreatureGenome genome, string name, long level = 1, long xp = 0, double? age = default, bool hatched = false, double bond = 60.0, global::Worldloom.Features.Creatures.Domain.Gear gear = null)
     {
         this.Genome = genome;
         this.Name = name;
@@ -43,7 +41,6 @@ public partial class Companion
         this.Age = age;
         this.Hatched = hatched;
         this.Bond = bond;
-        this.Upgrades = upgrades ?? new CreatureUpgrades();
         this.Gear = gear ?? new global::Worldloom.Features.Creatures.Domain.Gear();
     }
 
@@ -60,7 +57,7 @@ public partial class Companion
     {
         double? age = ((D.NumOrNull(j["age"])) is { } t1_ ? t1_ : default(double?));
         bool hatched = j["h"] is not null;
-        return new Companion(genome: CreatureGenome.Create(CreatureFamilyLib.SpeciesByNumber(D.Whole(j["n"])), D.Whole(j["s"]), growth: (age is null) ? 1.0 : Growth.Step(age.Value), rareOdds: hatched ? Growth.RareChance : CreatureGenomeLib.RareChance, coat: j["p"] is not null), name: ((string)j["name"]) ?? "", level: D.WholeOrNull(j["lv"]) ?? 1, xp: D.WholeOrNull(j["xp"]) ?? 0, age: age, hatched: hatched, bond: D.Clamp((double)(((D.NumOrNull(j["bond"])) is { } t4_ ? t4_ : default(double?)) ?? BondRules.Start), 0.0, 100.0), upgrades: CreatureUpgrades.FromJson(((D.AsMap<object, object>(j["up"])) is { } t5_ ? t5_.Cast<string, object>() : default(DartMap<string, object>))), gear: global::Worldloom.Features.Creatures.Domain.Gear.FromJson(j["gear"]));
+        return new Companion(genome: CreatureGenome.Create(CreatureFamilyLib.SpeciesByNumber(D.Whole(j["n"])), D.Whole(j["s"]), growth: (age is null) ? 1.0 : Growth.Step(age.Value), rareOdds: hatched ? Growth.RareChance : CreatureGenomeLib.RareChance, coat: j["p"] is not null), name: ((string)j["name"]) ?? "", level: D.WholeOrNull(j["lv"]) ?? 1, xp: D.WholeOrNull(j["xp"]) ?? 0, age: age, hatched: hatched, bond: D.Clamp((double)(((D.NumOrNull(j["bond"])) is { } t4_ ? t4_ : default(double?)) ?? BondRules.Start), 0.0, 100.0), gear: global::Worldloom.Features.Creatures.Domain.Gear.FromJson(j["gear"]));
     }
 
     public bool IsYoung
@@ -183,18 +180,6 @@ public partial class Companion
         get => (DartString.Repeat("♥", Hearts)) + (DartString.Repeat("♡", (global::Worldloom.Features.Creatures.Domain.Hearts.Max - Hearts)));
     }
 
-    /// <summary>Puntos de mejora libres.</summary>
-    public long UpgradePoints
-    {
-        get => Upgrades.Points(Level);
-    }
-
-    /// <summary>Sube [stat] un rango si hay punto y el vínculo alcanza.</summary>
-    public bool Raise(CreatureStat stat)
-    {
-        return Upgrades.Raise(stat, Level, Bond);
-    }
-
     /// <summary>Se pone [id]. Devuelve (se pudo, lo que se quitó → al inventario).</summary>
     public (bool, string) Equip(string id, long? amulet = default)
     {
@@ -238,7 +223,6 @@ public partial class Companion
                 l6_["p"] = 1L;
             }
             l6_["bond"] = Bond;
-            l6_["up"] = Upgrades.ToJson();
             l6_["gear"] = Gear.ToJson();
         });
     }

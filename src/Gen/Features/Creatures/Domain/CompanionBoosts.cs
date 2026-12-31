@@ -4,7 +4,7 @@ namespace Worldloom.Features.Creatures.Domain;
 
 
 /// <summary>
-/// Lo que suman las mejoras y el equipo de una compañera
+/// Lo que suman el nivel, el cariño y el equipo de una compañera
 /// (`criaturas.md` §17.6, §17.7): multiplicadores que leen el combate y
 /// las monturas. Todos valen 1 sin nada. Dart puro.
 /// </summary>
@@ -48,16 +48,21 @@ public partial class CompanionBoosts
         this.Recovery = recovery;
     }
 
-    public static CompanionBoosts Of(Companion c)
+    /// <summary>
+    /// Lo que crece en todo por su nivel: de 0 a +25 % en el 30. El cariño pone el
+    /// tope, +5 % por corazón (§17.6).
+    /// </summary>
+    public static double Growth(long level, double bond) =>
+        System.Math.Min(LevelGrowth(level), HeartCap(bond));
+
+    public static double LevelGrowth(long level) => 0.25 * (level - 1) / (Companion.MaxLevel - 1);
+    public static double HeartCap(double bond) => 0.05 * D.Clamp(Hearts.Of(bond), 1L, 5L);
+
+    public static CompanionBoosts Of(Companion c, long? level = null)
     {
-        const double k = 0.05;
-        var u = c.Upgrades;
-        long rv = u.Rank(CreatureStat.Vigor);
-        long rs = u.Rank(CreatureStat.Strength);
-        long rg = u.Rank(CreatureStat.Guard);
-        long rq = u.Rank(CreatureStat.Speed);
+        double g = Growth(level ?? c.Level, c.Bond);
         // El equipo (`fauna_por_planeta.md` §5): todo lo puesto, multiplicado.
         var fx = c.Gear.Effects;
-        return new CompanionBoosts(vigor: 1L + k * rv, damage: (1L + k * rs) * fx.Damage, damageTaken: (1L - k * rg) * fx.DamageTaken, speed: (1L + k * rq) * fx.Speed, stamina: (1L + k * rv) * fx.MaxStamina, staminaRegen: fx.StaminaRegen, sprintCost: fx.SprintCost, glideSink: fx.GlideSink, swimSpeed: fx.SwimSpeed, abilityCharge: (1L + k * rq) * fx.AbilityCharge, recovery: fx.Recovery);
+        return new CompanionBoosts(vigor: 1 + g, damage: (1 + g) * fx.Damage, damageTaken: (1 - g) * fx.DamageTaken, speed: (1 + g) * fx.Speed, stamina: (1 + g) * fx.MaxStamina, staminaRegen: fx.StaminaRegen, sprintCost: fx.SprintCost, glideSink: fx.GlideSink, swimSpeed: fx.SwimSpeed, abilityCharge: (1 + g) * fx.AbilityCharge, recovery: fx.Recovery);
     }
 }
