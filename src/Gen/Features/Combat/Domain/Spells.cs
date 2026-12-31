@@ -229,6 +229,8 @@ public partial class Mana
 public partial class SpellHand
 {
     /// <summary>Carga en curso (s, hasta 1).</summary>
+    /// <summary>Desde esta carga, un golpe ya no la corta.</summary>
+    public const double Held = 0.5;
     public double Charge = 0.0;
     public bool Charging = false;
     /// <summary>La Barrera está arriba.</summary>
@@ -244,11 +246,16 @@ public partial class SpellHand
 
     /// <summary>
     /// Te pegaron cargando (§17.8): se pierde la carga (no el maná).
-    /// También la cancela la esquiva.
+    /// También la cancela la esquiva. Un golpe no corta la que ya va por la
+    /// mitad: ellas atacan más seguido (`combate_v3.md` §7.3).
     /// </summary>
-    public bool Interrupt()
+    public bool Interrupt(bool hurt = false)
     {
         bool was = Charging;
+        if (was && hurt && Charge >= Held)
+        {
+            return false;
+        }
         Charging = false;
         Charge = 0.0;
         return was;

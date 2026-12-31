@@ -93,18 +93,23 @@ public static class PalTestLib
             Is(quick is > 0 and < 1.6);
             Is(alone > ActionFight.ComboWait - 0.2 && alone < 8);
         });
-        Comprobar.Test("subir de nivel cuenta en la pelea", () =>
+        Comprobar.Test("sin niveles: ganar da cariño, no fuerza, y nadie pierde la que tenía", () =>
         {
-            var c = new Companion(genome: CreatureGenome.Create(CreatureFamilyLib.CodexSpecies[0], 100), name: "c", bond: 100);
+            var g = CreatureGenome.Create(CreatureFamilyLib.CodexSpecies[0], 100);
+            var c = new Companion(genome: g, name: "c", bond: 40);
             var one = PalStats.Of(c);
-            c.GainXp(20 + 40 + 60 + 80);
-            Comprobar.Expect(c.Level, 5L);
-            var five = PalStats.Of(c);
-            Is(five.MaxHp > one.MaxHp && five.Atk > one.Atk && five.Techniques.Length > one.Techniques.Length);
-            Is(PalStats.Gained(c, 1).Contains("aprendió"));
-            // Los puntos repartidos de una partida vieja no estorban.
-            var old = c.ToJson(); old["up"] = new DartMap<string, object> { { "vigor", 3L } };
-            Is(PalStats.Of(Companion.FromJson(old)).MaxHp == five.MaxHp);
+            BondRules.FightWon(c);
+            Is(c.Bond > 40);
+            var after = PalStats.Of(c);
+            Is(after.MaxHp == one.MaxHp && after.Atk == one.Atk);
+            // Igual de fuerte que una salvaje con el mismo cuerpo.
+            Comprobar.Expect(c.Strength, BodyGrade.Of(g));
+            Is(one.Atk == Combatant.FromGenome("w", Side.Wild, g, level: BodyGrade.Of(g)).Atk);
+            // Una que ya era de nivel 20 conserva su fuerza.
+            var old = c.ToJson(); old["lv"] = 20L;
+            var kept = Companion.FromJson(old);
+            Comprobar.Expect(kept.Strength, 20L);
+            Is(PalStats.Of(kept).MaxHp > one.MaxHp && PalStats.Of(kept).Atk > one.Atk);
         });
     }
 }

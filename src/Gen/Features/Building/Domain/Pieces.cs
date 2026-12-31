@@ -70,7 +70,10 @@ public sealed partial class PieceCategory : DartEnum
     /// <summary>Fuentes, hilo y máquinas (`energia_y_maquinas.md`).</summary>
     public static readonly PieceCategory Energy = new("energy", 11, "Energía");
 
-    public static readonly DartList<PieceCategory> Values = DartList<PieceCategory>.Unmodifiable(new PieceCategory[] { Floors, Blocks, Walls, Openings, Roofs, Stairs, Fences, Paths, Furniture, Foundations, Raft, Energy });
+    /// <summary>Donde se fabrica, se guarda y se trabaja (`construccion.md` §5.2.1): va primero.</summary>
+    public static readonly PieceCategory Stations = new("stations", 12, "Estaciones");
+
+    public static readonly DartList<PieceCategory> Values = DartList<PieceCategory>.Unmodifiable(new PieceCategory[] { Stations, Floors, Blocks, Walls, Openings, Roofs, Stairs, Fences, Paths, Furniture, Foundations, Raft, Energy });
     public readonly string Label;
 
     public PieceCategory(string enumName, long enumIndex, string label) : base(enumName, enumIndex)
@@ -199,7 +202,7 @@ public partial class PieceDef
     /// <summary>Pestaña del catálogo (las de v1 la deducen de su encaje).</summary>
     public PieceCategory Category
     {
-        get => CategoryOverride ?? ((PieceCategory)(Id switch
+        get => PieceGuide.IsStation(Id) ? PieceCategory.Stations : CategoryOverride ?? ((PieceCategory)(Id switch
         {
             var c1_ when (c1_ == Pieces.Suelo || c1_ == Pieces.SueloPiedra) => PieceCategory.Floors,
             var c2_ when (c2_ == Pieces.Ventana || c2_ == Pieces.Puerta) => PieceCategory.Openings,
@@ -607,6 +610,7 @@ public static partial class Pieces
                     l25_.Add(p);
                 }
             }
+            if (c == PieceCategory.Stations) l25_.Sort((a, b) => PieceGuide.Rank(a.Id).CompareTo(PieceGuide.Rank(b.Id)));
         });
     }
 

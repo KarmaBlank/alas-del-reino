@@ -355,7 +355,7 @@ public partial class WorldPageState : State<WorldPage>
                 var s = _game.LocalState;
                 var inv = _camp.Inventory;
                 double hour = D.R(_game.Hour.Value);
-                return new TipFacts(has: (string id) => inv.Count(id) > 0, held: (inv.Slots[D.L(_camp.Selected.Value)] is { } t9_ ? t9_.Id : default(string)), fighting: _combat.Busy, health: _game.Health.Fraction, bonded: _creatures.Codex.BondedSpecies, riding: _game.OnCreature, flying: s.Mounted && (!s.Bird.Body.IsGrounded), powers: _loop.Powers, night: hour >= 19.5 || hour < 5L, bases: _building.BaseCount, stations: _stationCount(), villages: _villages.Progress.Visited.Length);
+                return new TipFacts(has: (string id) => inv.Count(id) > 0, held: (inv.Slots[D.L(_camp.Selected.Value)] is { } t9_ ? t9_.Id : default(string)), fighting: _combat.Busy, health: _game.Health.Fraction, bonded: _creatures.Codex.BondedSpecies, riding: _game.OnCreature, flying: s.Mounted && (!s.Bird.Body.IsGrounded), powers: _loop.Powers, night: hour >= 19.5 || hour < 5L, bases: _building.BaseCount, stations: _stationCount(), villages: _villages.Progress.Visited.Length, workers: _farm.WorkerCount);
             }); _guideLateSet = true; }
             return _guideLate;
         }
@@ -483,7 +483,7 @@ public partial class WorldPageState : State<WorldPage>
     /// La pantalla de inicio (jugar solo, crear sala, unirse) sobre el mundo.
     /// Tras un cambio de mundo no: ya eligió dónde jugar (`mundos.md` §8.1).
     /// </summary>
-    public bool _showStart = _askedMenu() || !(Worlds.Switches > 0 || WorldGame.Autopilot || WorldGame.BirdDemo || BowPhoto.On || (ArrowPhoto.Dir is not null) || (SpellPhoto.Dir is not null) || (ColossusController.PhotoDir is not null) || BuildingController.Probe || DigController.Probe || (RockPhoto.Dir is not null) || (TalaPhoto.Dir is not null) || (WorldPage.DevPhotoDir is not null) || (MunecoPhoto.Dir is not null) || (FiloPhoto.Dir is not null) || (DomaPhoto.Dir is not null) || (ComidaClicPhoto.On is not null) || (ManoPhoto.On is not null) || (CaidaPhoto.On is not null) || (MonturasPhoto.On is not null) || (SemillasPhoto.On is not null) || (PiedraPhoto.Dir is not null) || (FloraPhoto.Dir is not null) || (BosquePhoto.Dir is not null) || (ParejaPhoto.Dir is not null) || (NadoPhoto.Dir is not null) || (CorrerPhoto.Dir is not null) || (HilosPhoto.Dir is not null) || (EnergiaPhoto.Dir is not null) || (ObraPhoto.Dir is not null) || (CintasPhoto.Dir is not null) || (TemploPhoto.Dir is not null) || (GolpePhoto.Dir is not null) || (BalsaPhoto.Dir is not null) || (PostesPhoto.Dir is not null) || (DomaGanadaPhoto.Dir is not null) || (BirdPhoto.Dir is not null) || (TensionPhoto.Dir is not null) || (VadeoPhoto.Dir is not null) || (CocinaPhoto.On is not null) || (CloudPhoto.Dir is not null) || (WindPhoto.Dir is not null) || (SkyPhoto.Dir is not null) || (MapPhoto.Dir is not null) || (LakePhoto.Dir is not null) || (StationController.PhotoDir is not null) || (RecipePhoto.Dir is not null) || (GuidePhoto.Dir is not null) || (TiersPhoto.Dir is not null) || (FaunaPhoto.On is not null) || (PulidoPhoto.On is not null) || (GearPhoto.Dir is not null) || (CodicePhoto.Dir is not null) || (RecruitProbe.Dir is not null) || (PerfProbe.Dir is not null) || (PostsProbe.Dir is not null) || (CasasPhoto.Dir is not null) || (PuebloPhoto.Dir is not null) || (CopaPhoto.Dir is not null) || (OlasPhoto.Dir is not null) || (HachaPhoto.Dir is not null) || (DigController.CavePhotoDir is not null) || CoopController.AutoCreate || (CoopController.AutoJoin is not null) || TrailerDirector.On);
+    public bool _showStart = _askedMenu() || !(Worlds.Switches > 0 || WorldGame.Autopilot || WorldGame.BirdDemo || BowPhoto.On || (ArrowPhoto.Dir is not null) || (SpellPhoto.Dir is not null) || (ColossusController.PhotoDir is not null) || BuildingController.Probe || DigController.Probe || (RockPhoto.Dir is not null) || (TalaPhoto.Dir is not null) || (WorldPage.DevPhotoDir is not null) || (MunecoPhoto.Dir is not null) || (FiloPhoto.Dir is not null) || (DomaPhoto.Dir is not null) || (ComidaClicPhoto.On is not null) || (ManoPhoto.On is not null) || (CaidaPhoto.On is not null) || (MonturasPhoto.On is not null) || (SemillasPhoto.On is not null) || (PiedraPhoto.Dir is not null) || (FloraPhoto.Dir is not null) || (BosquePhoto.Dir is not null) || (ParejaPhoto.Dir is not null) || (NadoPhoto.Dir is not null) || (CorrerPhoto.Dir is not null) || (HilosPhoto.Dir is not null) || (EnergiaPhoto.Dir is not null) || (ObraPhoto.Dir is not null) || (CintasPhoto.Dir is not null) || (TemploPhoto.Dir is not null) || (GolpePhoto.Dir is not null) || (AguaPhoto.Dir is not null) || (BalsaPhoto.Dir is not null) || (PostesPhoto.Dir is not null) || (DomaGanadaPhoto.Dir is not null) || (BirdPhoto.Dir is not null) || (TensionPhoto.Dir is not null) || (VadeoPhoto.Dir is not null) || (CocinaPhoto.On is not null) || (CloudPhoto.Dir is not null) || (WindPhoto.Dir is not null) || (SkyPhoto.Dir is not null) || (MapPhoto.Dir is not null) || (LakePhoto.Dir is not null) || (StationController.PhotoDir is not null) || (RecipePhoto.Dir is not null) || (GuidePhoto.Dir is not null) || (TiersPhoto.Dir is not null) || (FaunaPhoto.On is not null) || (PulidoPhoto.On is not null) || (GearPhoto.Dir is not null) || (CodicePhoto.Dir is not null) || (RecruitProbe.Dir is not null) || (PerfProbe.Dir is not null) || (PostsProbe.Dir is not null) || (CasasPhoto.Dir is not null) || (PuebloPhoto.Dir is not null) || (CopaPhoto.Dir is not null) || (OlasPhoto.Dir is not null) || (HachaPhoto.Dir is not null) || (DigController.CavePhotoDir is not null) || CoopController.AutoCreate || (CoopController.AutoJoin is not null) || TrailerDirector.On);
     /// <summary>Si quien montó la página pidió abrir en el menú (una vez).</summary>
     public static bool _askedMenu()
     {
@@ -955,7 +955,7 @@ public partial class WorldPageState : State<WorldPage>
     WornHooks _wornLate;
     WornHooks _wornHooks => _wornLate ??= new WornHooks(_combat.Gear, () => _combat.Equipment.Armor, () => _combat.Equipment.Trinket, _combat.Wear, armor => _combat.TakeOffSlot(armor: armor));
     CreatureGearHooks _palLate;
-    CreatureGearHooks _palHooks => _palLate ??= new CreatureGearHooks(Changed: Listenable.Merge(DartList<Listenable>.Of(new Listenable[] { _building.Revision, _camp.Revision, _creatures.EquippedNow })), Rows: _building.CreatureRows, Show: c => { _building.GearOf = c; }, Gear: () => _building.ShownGear, Body: () => _building.ShownBody, Bird: () => _game.LocalState.Bird.Genome, Put: _building.EquipFromSlot, TakeOff: _building.Unequip, OpenBags: _openBags, Equip: c => { _creatures.EquipCreature(c); _building.Revision.Value++; }, Blocked: () => _creatures.EquipBlocked, Coat: c => _creatures.Codex.HasReward(ResearchReward.RareCoat) && !c.Genome.Rare ? () => { _creatures.ToggleCoat(c); _building.Revision.Value++; } : null);
+    CreatureGearHooks _palHooks => _palLate ??= new CreatureGearHooks(Changed: Listenable.Merge(DartList<Listenable>.Of(new Listenable[] { _building.Revision, _camp.Revision, _creatures.EquippedNow })), Rows: _building.CreatureRows, Show: c => { _building.GearOf = c; }, Gear: () => _building.ShownGear, Body: () => _building.ShownBody, Bird: () => _game.LocalState.Bird.Genome, Put: _building.EquipFromSlot, TakeOff: _building.Unequip, OpenBags: _openBags, Equip: c => { _creatures.EquipCreature(c); _building.Revision.Value++; }, Blocked: () => _creatures.EquipBlocked, Coat: c => _creatures.Codex.HasReward(ResearchReward.RareCoat) && !c.Genome.Rare ? () => { _creatures.ToggleCoat(c); _building.Revision.Value++; } : null, Work: _farm.WorkOf);
 
     /// <summary>Las alforjas de la que va contigo: se abren como un cofre.</summary>
     public void _openBags()
@@ -1653,6 +1653,7 @@ public partial class WorldPageState : State<WorldPage>
         WorldGame.FpsLimit = DartDouble.TryParse(DartPlatform.Environment["ALAS_FPS"] ?? "") ?? CameraSettingsStore.LoadFpsLimit();
         DevTools.Enabled = CameraSettingsStore.LoadFlag("herramientas_dev");
         FollowCamera.InvertY = CameraSettingsStore.LoadFlag("invertir_camara");
+        CombatDamageView.Hidden = CameraSettingsStore.LoadFlag("sin_numeros");
         FollowCamera.SteerByCamera = CameraSettingsStore.LoadFlag("ave_con_camara");
         _coop.View.AddListener(_onCoopChange);
         _coop.SaveAll = _saveAll;
@@ -1687,6 +1688,18 @@ public partial class WorldPageState : State<WorldPage>
             return ((q is not null) && q.HasAxe) ? (string)(q.Axe) : (string)(null);
         });
         stations.OnDone = _farm.StationDone;
+        stations.Crew = _farm.CrewOf;
+        _farm.SendToStable = c =>
+        {
+            bool ok = _creatures.RestCreature(c);
+            _building.Revision.Value++;
+            return ok;
+        };
+        _building.OpenPals = () =>
+        {
+            InventoryPanelState.Creatures = true;
+            if (!_camp.Open.Value) _camp.ToggleInventory();
+        };
         // Las criaturas que brillan alumbran (`lighting.md`, «Luz de verdad»).
         _camp.LightHooks.Add((LocalLightPicker lights) =>
         {
@@ -1782,6 +1795,7 @@ public partial class WorldPageState : State<WorldPage>
         o76_.Party = (() => _creatures.Party);
         o76_.StableBase = (() => _building.StableBase);
         o76_.ToChest = _building.HelpToChest;
+        o76_.FromChest = _building.HelpFromChest;
         _wild.Fishing.WindowScale = _farm.FishingScale;
         // Afuera contigo (§9.2): la de carga suma casillas a las alforjas y
         // la que mina da un bloque más de cada 3; en la base, las ayudantes
@@ -3215,9 +3229,9 @@ public partial class WorldPageState : State<WorldPage>
             }
             if ((mode == ViewMode.Flight) && (!_showStart))
             {
-                l102_.Add(new Positioned(default(Positioned.CtorFill), child: new CombatDamageView(pops: _combat.Pops)));
+                l102_.Add(new Positioned(default(Positioned.CtorFill), child: new CombatDamageView(pops: _combat.Pops, place: _combat.OnScreen)));
             }
-            l102_.Add(new Positioned(left: 0.0, right: 0.0, bottom: 24L + 80L * UiScale.Of(context2), child: new IgnorePointer(child: new Center(child: new Column(mainAxisSize: MainAxisSize.Min, children: D.Build(new DartList<global::Worldloom.Interfaz.Widget>(), l107_ =>
+            l102_.Add(new Positioned(left: 0.0, right: 0.0, bottom: 24L + 106L * UiScale.Of(context2), child: new IgnorePointer(child: new Center(child: new Column(mainAxisSize: MainAxisSize.Min, children: D.Build(new DartList<global::Worldloom.Interfaz.Widget>(), l107_ =>
             {
                 l107_.Add(new CombatBottomView(view: _combat.Hud));
                 l107_.Add(new SizedBox(height: 8.0));

@@ -3104,33 +3104,25 @@ de §6 (calma, sustos, recuerdo) sigue.
 - Sube: **darle de comer** (favorita +4, otra +1, cada 10 s; además
   repone saciedad: +30 y +15), **ganar una pelea con ella afuera** +3,
   **tenerla afuera o montarla** +1 cada 2 min.
-- Pone el tope de lo que le rinde el nivel: +5 % por corazón (§17.6).
+- **No da fuerza** (`companeras_v2.md` §3.5): da confianza y obediencia.
 
-### 17.5 Progreso (nivel)
+### 17.5 Fuerza sin niveles (2026-12-31, aprobado por el dueño)
 
-- Nivel 1–**30**; experiencia de las peleas (`combate.md` §8.5): sube
-  con `20 × nivel`. Al 30 deja de sumar.
-- Aprende técnicas en los niveles **5** (área) y **10** (embestida)
-  (`Techniques.known`). La ficha dice cuál viene y en qué nivel.
-- **Para qué sirve** (2026-12-31): cada nivel sube su vida (+6), su fuerza (+2),
-  su defensa y su rapidez al atacar (`Combatant.FromGenome`), y las salvajes de
-  más lejos son de más nivel. Al subir, ella se alegra y un aviso dice qué ganó;
-  antes no se decía nada.
-- Lo que crece (§17.6) y el equipo ahora **también cuentan en la pelea**
-  (`PalStats.Of`): antes solo se leían al montar.
-- Todo se ve en la mochila, apartado «Criaturas» (`inventario.md` §2.4).
+**No hay nivel ni experiencia** (`companeras_v2.md`). La fuerza sale del cuerpo:
 
-### 17.6 Lo que crece con el nivel (2026-12-31)
+- `BodyGrade.Of`: de 2 (la más chica de su especie) a 8 (la más grande), +3 por clase
+  (mediana, grande, gigante). Una cría va de 1 a lo suyo mientras crece. Es un número de
+  adentro: no se muestra.
+- Vale **igual salvaje que tuya**. Lo lejos del inicio ya no la hace más fuerte.
+- **Las técnicas** se saben de adulta (área y embestida); la cría, solo la básica.
+- Ganar una pelea sube el **vínculo** (+3), nada más.
+- Al montar, el equipo cuenta en la pelea igual que en el camino (`PalStats.Of`).
 
-**No hay puntos para repartir**: el dueño los quitó. Cada nivel sube todo solo.
+### 17.6 Las que venían de cuando había niveles
 
-- `0,25 × (nivel − 1) / 29`: de 0 a **+25 %** en el nivel 30, el máximo que daban los
-  puntos. Tope: **+5 % por corazón** (mínimo uno).
-- Va igual a la vida, al daño, al daño que no recibe, a la rapidez y a la estamina
-  montada, y a la carga de su habilidad. Se suma a lo de §17.5.
-- Si los corazones le ponen tope, el apartado «Criaturas» lo dice.
-- Los puntos de partidas viejas (`up`) se ignoran.
-- Código: `CompanionBoosts.Growth`.
+Nadie pierde nada: su fuerza es la mayor entre la de su cuerpo y su nivel guardado
+(`Companion.Strength`), y conservan el `0,25 × (nivel − 1) / 29` que ya les sumaba, sin
+el tope por corazones. Los puntos (`up`) se ignoran.
 
 ### 17.7 Equipo: 3 casillas (como el jugador)
 

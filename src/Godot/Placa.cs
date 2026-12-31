@@ -228,6 +228,7 @@ public sealed class Acabado : EnPlaca
         {
             case PreprocessedMaterial p:
                 Use(p.Shader, m.DoubleSided, null);
+                if (p.Info.Front) RS.MaterialSetRenderPriority(Rid, 1);
                 foreach (var v in p.Parameters.Values)
                 {
                     if (!v.Changed) continue;

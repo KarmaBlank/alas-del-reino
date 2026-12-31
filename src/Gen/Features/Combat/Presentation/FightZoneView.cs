@@ -60,7 +60,7 @@ public static partial class PropLook
 public partial class FightZoneView
 {
     public const long MaxMarks = 12;
-    public const long MaxSparks = 200;
+    public const long MaxSparks = 360;
     public const long MaxArrows = 48;
     public const long MaxRings = 8;
     public const long MaxDomes = 4;
@@ -190,11 +190,7 @@ public partial class FightZoneView
             o2_.AlphaMode = AlphaMode.Blend;
             o2_.BaseColorFactor = Vector4.Create(1.0, 1.0, 1.0, 1.0);
         }));
-        _sparks = new InstancedMesh(geometry: new SphereGeometry(radius: 1.0, segments: 6L, rings: 4L), material: D.Also(new UnlitMaterial(), o3_ =>
-        {
-            o3_.AlphaMode = AlphaMode.Blend;
-            o3_.BaseColorFactor = Vector4.Create(1.0, 1.0, 1.0, 1.0);
-        }));
+        _sparks = new InstancedMesh(geometry: SparkQuad(), material: Light());
         // La flecha de verdad (§18.17): astil, punta y plumas, con luz.
         var arrow = ArrowMesh.Build();
         _arrows = new InstancedMesh(geometry: MeshGeometry.FromArrays(positions: arrow.Positions, normals: arrow.Normals, colors: arrow.Colors, indices: D.Wide(arrow.Indices), bounds: arrow.Bounds, retainCpuData: false), material: D.Also(new PhysicallyBasedMaterial(), o4_ =>
@@ -214,11 +210,7 @@ public partial class FightZoneView
             _marks.AddInstance(_zero, color: new Vector4(default(Vector4.CtorZero)));
         }
         // Anillos del impacto de los hechizos (§18.31).
-        _rings = new InstancedMesh(geometry: _geo(ZoneWallMesh.FlatRing(28L, 0.72)), material: D.Also(new UnlitMaterial(), o6_ =>
-        {
-            o6_.AlphaMode = AlphaMode.Blend;
-            o6_.BaseColorFactor = Vector4.Create(1.0, 1.0, 1.0, 1.0);
-        }));
+        _rings = new InstancedMesh(geometry: _geo(ZoneWallMesh.FlatRing(28L, 0.72)), material: _wave(dome: false));
         for (long i = 0; i < MaxRings; i++)
         {
             _rings.AddInstance(_zero, color: new Vector4(default(Vector4.CtorZero)));
@@ -226,11 +218,7 @@ public partial class FightZoneView
         }
         // Cúpulas del impacto de los hechizos (§18.32): una media esfera que
         // se infla y se apaga, del color del elemento.
-        _domes = new InstancedMesh(geometry: new SphereGeometry(radius: 1.0, segments: 10L, rings: 6L), material: D.Also(new UnlitMaterial(), o7_ =>
-        {
-            o7_.AlphaMode = AlphaMode.Blend;
-            o7_.BaseColorFactor = Vector4.Create(1.0, 1.0, 1.0, 1.0);
-        }));
+        _domes = new InstancedMesh(geometry: new SphereGeometry(radius: 1.0, segments: 24L, rings: 12L), material: _wave(dome: true));
         for (long i = 0; i < MaxDomes; i++)
         {
             _domes.AddInstance(_zero, color: new Vector4(default(Vector4.CtorZero)));
@@ -398,7 +386,9 @@ public partial class FightZoneView
             s.Vel.SetFrom(_jitter((big ? (double)(4L) : (double)(2.2)) * scale));
             s.Life = (big ? 0.9 : 0.55) * life;
             s.Age = 0.0;
-            s.Size = (big ? 0.13 : 0.08) * scale;
+            // Saltan como chispas: finas y alargadas por donde van.
+            s.Size = (big ? 0.03 : 0.024) * scale;
+            s.Stretch = 3.0;
             s.Color.SetFrom(color);
         }
     }
@@ -537,7 +527,7 @@ public partial class FightZoneView
         s.Vel.SetZero();
         s.Life = 0.12;
         s.Age = 0.0;
-        s.Size = size;
+        s.Size = size * 0.6;
         s.Near = 0.6;
         s.Color.SetFrom(color);
     }
@@ -722,6 +712,7 @@ public partial class FightZoneView
         _nextSpark = D.Mod((_nextSpark + 1), MaxSparks);
         s.Near = 1.0;
         s.Stretch = 1.0;
+        s.Whole = false;
         s.Acc.SetZero();
         s.Axis.SetZero();
         return s;
@@ -1152,7 +1143,7 @@ public partial class FightZoneView
                 {
                     _q.SetValues(0.0, 0.0, 0.0, 1.0);
                 }
-                _m.SetFromTranslationRotationScale(s.Pos, _q, Vector3.Create(sz, sz * s.Stretch, sz));
+                _m.SetFromTranslationRotationScale(s.Pos, _q, Vector3.Create(sz, (s.Whole ? s.Size : sz) * s.Stretch, sz));
             }
             else
             {
@@ -1309,6 +1300,8 @@ public partial class Spark
     public readonly Vector3 Axis = new Vector3(default(Vector3.CtorZero));
     /// <summary>Cuánto se alarga por su eje (1: redonda, §18.32).</summary>
     public double Stretch = 1.0;
+    /// <summary>Al apagarse adelgaza sin acortarse (los tramos de un rayo).</summary>
+    public bool Whole;
     public readonly Vector3 Color = new Vector3(default(Vector3.CtorZero));
     public double Age = 0.0;
     public double Life = 0.0;

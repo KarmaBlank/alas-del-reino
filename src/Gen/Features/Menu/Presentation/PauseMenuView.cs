@@ -421,6 +421,11 @@ public partial class OptionsState : State<Options>
                     }));
                 }
             })),
+            _switch(k, "Ver los números al pegar", !CombatDamageView.Hidden, (bool v) =>
+            {
+                CombatDamageView.Hidden = !v;
+                CameraSettingsStore.SaveFlag("sin_numeros", !v);
+            }),
             _switch(k, "Invertir cámara (mouse arriba mira abajo)", FollowCamera.InvertY, (bool v) =>
             {
                 FollowCamera.InvertY = v;

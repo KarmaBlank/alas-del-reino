@@ -18,11 +18,9 @@ public partial class Companion
     /// <summary>Salió de un huevo (su variante rara se sorteó 1 de 64).</summary>
     public readonly bool Hatched;
     public string Name;
+    /// <summary>De cuando había niveles: la fuerza que ya tenía ([Strength]).</summary>
     public long Level;
-    /// <summary>
-    /// Experiencia de pelea (`combate.md` §6.4): sube de nivel con 20 ×
-    /// nivel.
-    /// </summary>
+    /// <summary>De cuando había niveles: solo se conserva al guardar.</summary>
     public long Xp;
     /// <summary>Vínculo 0–100 (5 corazones). Nunca baja.</summary>
     public double Bond;
@@ -130,42 +128,6 @@ public partial class Companion
             }
             Genome = CreatureGenome.Create(Species, Genome.Seed, growth: Genome.Growth, rareOdds: Genome.RareOdds, coat: @value);
         }
-    }
-
-    /// <summary>Experiencia para el nivel siguiente (0 en el máximo).</summary>
-    public long XpToNext
-    {
-        get => (Level >= MaxLevel) ? 0L : 20 * Level;
-    }
-
-    /// <summary>
-    /// Suma [points] de una pelea ganada (`combate.md` §8.5): también sube
-    /// el vínculo (§17.4). Devuelve los niveles nuevos alcanzados.
-    /// </summary>
-    public DartList<long> GainXp(long points)
-    {
-        if (points > 0)
-        {
-            BondRules.FightWon(this);
-        }
-        if (Level >= MaxLevel)
-        {
-            Xp = 0L;
-            return new DartList<long>();
-        }
-        Xp += points;
-        DartList<long> reached = new DartList<long>();
-        while (Level < MaxLevel && Xp >= 20 * Level)
-        {
-            Xp -= 20 * Level;
-            Level++;
-            reached.Add(Level);
-        }
-        if (Level >= MaxLevel)
-        {
-            Xp = 0L;
-        }
-        return reached;
     }
 
     /// <summary>Corazones llenos del vínculo (0–5).</summary>
@@ -414,6 +376,18 @@ public partial class CompanionParty
         }
         _last = i;
         BirdLast = false;
+    }
+
+    /// <summary>Del grupo al establo: ahí vive y trabaja (`granja.md` §9.2).</summary>
+    public bool Rest(Companion c)
+    {
+        long i = Party.IndexOf(c);
+        if (i < 0) return false;
+        if (OutIndex == i) OutIndex = null; else if (OutIndex > i) OutIndex--;
+        if (_last > i) _last--;
+        Party.RemoveAt(i);
+        Stable.Add(c);
+        return true;
     }
 
     /// <summary>

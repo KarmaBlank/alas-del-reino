@@ -195,6 +195,15 @@ Dart puro, en `src/Features/Stations/Domain/`:
 - **Pedir:** `{'k':'est_pedir','i':<estación>,'r':<receta>,'n':<cuántas>}`,
   con `'m':<mantener>` si es permanente.
 
+### 4.2 Quién la atiende (2026-12-31, pedido del dueño)
+
+- El panel de cada estación que se automatiza trae «Quién la atiende»:
+  quién lo hace ahora, quién sabe hacerlo («Que la atienda» se lo da) y,
+  si no hay nadie, qué falta (un establo, una criatura de tal clase o un
+  aldeano). `Crew.cs`, `FarmCrew.cs`.
+- La estación se usa con la E desde 1,2 u, también con el martillo en la
+  mano: al mirarla se esconde la pieza fantasma si no cabe nada.
+
 ## 5. Coop y guardado
 
 - **Autoridad.** Como `BuildAuthority`: el anfitrión recibe los pedidos

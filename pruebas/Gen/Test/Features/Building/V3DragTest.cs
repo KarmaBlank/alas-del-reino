@@ -126,7 +126,7 @@ public static partial class V3DragTestLib
         {
             foreach (var d in Pieces.All)
             {
-                if ((d.Category == PieceCategory.Fences) || d.IsPath || (d.Category == PieceCategory.Openings) || (d.Category == PieceCategory.Furniture) || (d.Category == PieceCategory.Energy) || (d.Category == PieceCategory.Raft))
+                if ((d.Category == PieceCategory.Fences) || d.IsPath || (d.Category == PieceCategory.Openings) || (d.Category == PieceCategory.Furniture) || (d.Category == PieceCategory.Stations) || (d.Category == PieceCategory.Energy) || (d.Category == PieceCategory.Raft))
                 {
                     Comprobar.Expect(BuildDrag.Works(d), Comprobar.IsFalse, reason: d.Id);
                 }

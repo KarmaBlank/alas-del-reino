@@ -15,6 +15,18 @@ public static class FmatTable
                 ["camera"] = [0f, 0f, 0f],
             },
         },
+        ["chispa"] = new()
+        {
+            InstanceFloats = 0, FullRow = 0, Transparent = true, Reflects = false,
+            Front = true,
+            Defaults = new() { ["halo"] = [2.2f], ["radius"] = [1f], ["tint"] = [1f, 1f, 1f, 1f] },
+        },
+        ["onda"] = new()
+        {
+            InstanceFloats = 0, FullRow = 0, Transparent = true, Reflects = false,
+            Front = true,
+            Defaults = new() { ["dome"] = [0f] },
+        },
         ["bubble"] = new()
         {
             InstanceFloats = 0, FullRow = 0, Transparent = true, Reflects = false,

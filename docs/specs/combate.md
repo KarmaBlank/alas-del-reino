@@ -888,9 +888,8 @@ Estados: **acercarse → preparar → golpe → reponerse → rondar**.
 
 ### 8.5 Después
 
-- **Al subir de nivel se dice qué ganó** (`criaturas.md` §17.5).
-- **Experiencia** al ganar: la criatura que estuvo afuera gana `10 ×
-  suma de niveles`; sube con `20 × nivel`; aprende técnicas en 5 y 10.
+- Ganar con ella afuera sube el **vínculo**; no hay experiencia ni nivel
+  (`criaturas.md` §17.5).
 - 1 de cada 3 victorias deja una **pluma** (aves) o una **escama**.
 - La tuya vuelve con la mitad del aguante si se cansó; recupera 1 por
   segundo fuera de pelea.
@@ -1235,11 +1234,15 @@ sola con el aviso «Necesitas la mano izquierda».
 | Alcance | 1,8 u | 1,7 u | **2,6 u** |
 | Arco | 100° | 100° | **130°** |
 | Quiebre | 1,5 | 1,3 | **3** |
-| Bloqueo (daño que pasa) | 20 % | **5 %** | 30 % |
+| Bloqueo (daño que pasa) | 30 % | **5 %** | 30 % |
 | Estamina al bloquear | ×1 | **×0,5** | ×1,2 |
-| Ventana de parry | 0,18 s | **0,22 s** | **0,10 s** |
+| Ventana de parry (2026-12-31) | **0,22 s** | 0,12 s | **0,10 s** |
 | Estamina de los golpes | ×1 | ×0,9 | **×1,4** |
 
+- **La espada sola es la del parry; el escudo, para aguantar** (dueño, 2026-12-31:
+  «el escudo en sí es para tanquear»). La espada tiene la ventana más larga y deja pasar
+  más si solo la sostienes; el escudo casi no deja pasar nada y su parry es corto. Lanza
+  0,18 s, maza 0,12 s, herramientas y antorcha 0,15 s.
 - **Escudo**: al bloquear sube el escudo (izquierda) al frente, grande
   en la vista; el golpe bloqueado lo empuja y suena a **madera**
   (`clang` más grave). El parry con escudo es un empujón del escudo.
@@ -1401,7 +1404,7 @@ agotarse y recuperar estamina o maná):
 
 | Estilo | Daño/s sostenido | Alcance | Defensa | Riesgo | Costo |
 |---|---|---|---|---|---|
-| Espada y escudo | **14,6** (§18.8) | 1,7 u | la mejor: pasa 5 %, estamina ×0,5, parry 0,22 s | bajo: siempre puede cubrirse | estamina ×0,9 |
+| Espada y escudo | **14,6** (§18.8) | 1,7 u | la mejor: pasa 5 %, estamina ×0,5; parry corto, 0,12 s | bajo: siempre puede cubrirse | estamina ×0,9 |
 | Mandoble | **14,9** (§18.8) | 2,6 u, arco 130° | floja: pasa 30 %, parry 0,10 s | alto: lento, se compromete | estamina ×1,4 |
 | Arco | **13,0** (a tope cada 0,8 s, y espera cuando se agota) | hasta ~60 u | ninguna: esquivar | medio: cerca es débil | flechas (1 de 2 vuelve) |
 | Bastón y magia | **13,5** (Ola a tope mientras alcance + pinchar) | 22–40 u (hechizos), 1,8 u (palo) | Barrera (maná) y esquivar; sin parry | alto: cargar te frena ×0,5 y un golpe corta la carga | maná: 6/s y +8 por golpe |
@@ -1649,7 +1652,7 @@ ventana para castigar).
 
 | Estilo | Defensa | Se ve y se oye |
 |---|---|---|
-| Espada y escudo | bloqueo (pasa 5 %) y parry 0,22 s | el golpe pega en el **escudo**, que se sacude; chispas y madera. El parry **empuja con el escudo** |
+| Espada y escudo | bloqueo (pasa 5 %) y parry 0,12 s | el golpe pega en el **escudo**, que se sacude; chispas y madera. El parry **empuja con el escudo** |
 | Mandoble | bloqueo flojo (pasa 30 %) y parry 0,10 s | el golpe choca contra la **hoja**, que retrocede; chispas de metal |
 | Arco | **sin bloqueo ni parry**: esquiva (paso rápido con invulnerabilidad) | clic derecho **apunta** (zoom y mira); la esquiva suelta la cuerda sin gastar la flecha (antes lo hacía el clic derecho) |
 | Bastón / varita | **sin parry**: esquiva o Barrera | la Barrera absorbe con destello azul |

@@ -241,6 +241,60 @@ mallas compartidas entre todos los santuarios.
 Cada fase abre su detalle (números, presupuesto en ms, guardado y coop)
 antes de programarse.
 
+## 7. Que cada santuario valga la pena (Aprobado, 2026-12-31)
+
+El dueño: los dos primeros se sienten increíbles; después «se pierde un poco como esa
+sensación de que los santuarios me dan cosas buenas». Y nada de niveles.
+
+**Por qué pasa**: del 3 al 7 son los mismos dos poderes con números mayores, del 8 al
+12 son +10 de vida, y del 13 en adelante solo un punto de viaje. Son niveles
+disfrazados. Además, el 12.º llega a ~40 min corriendo y quedan más de 970.
+
+**Regla nueva: un santuario mayor te da algo que antes no podías hacer. Nunca un
+número.**
+
+### 7.1 Mayores y menores
+
+- **Mayor** (~1 de cada 6): la silueta de los anillos, más grande y con el color de lo
+  que guarda. Se sabe de lejos que ahí hay un poder. Quedan a ~2 200 u uno de otro.
+- **Menor**: más chico. Punto de viaje gratis, cura a ti y a tu criatura, muestra el
+  terreno de la zona en el mapa y a veces deja un **color de hilo** para tu tela y tu
+  gancho.
+- El del inicio y el siguiente que encuentres son mayores siempre: planear y gancho.
+
+### 7.2 Los hilos (movimiento, con cualquier arma)
+
+| Hilo | Qué puedes hacer | Se junta con |
+|---|---|---|
+| **Viento** | Planear | Todo |
+| **Amarre** | Gancho | Planear, montar |
+| **Impulso** | En el aire, un empujón hacia donde miras. Uno por salto; engancharte lo devuelve | Gancho → impulso → gancho |
+| **Tirón** | El gancho trae cosas y enemigos livianos, y mueve palancas | Pelea, mazmorras |
+| **Picada** | Caer a plomo y golpear el suelo sin daño | Desde la montura o un pilar |
+| **Corriente** | Levantar una columna de aire donde estás | Planear con amigos, fuego |
+| **Marea** | Respirar bajo el agua, nadar rápido y salir de un salto | Templos hundidos |
+| **Eco** | Un pulso que deja ver lo escondido un momento | Cuevas, secretos |
+
+- Con los **siete elementos** de la magia (`combate_v3.md` §6) son **15 cosas nuevas**.
+- El lugar anuncia lo que da: la orilla, Marea; la cima, Corriente; el borde, Picada.
+  Si ya lo tienes, da otro que te falte.
+- **Junto al santuario hay dónde probarlo** de inmediato: un hueco, una corriente, una
+  poza. Ninguna prueba obligatoria: se llega y ya (§2.1).
+- Se quita el **Lazo**: tu criatura ya te atrapa en el aire (`combate.md` §17.10).
+
+### 7.3 Lo que se va
+
+- Las mejoras de tela y gancho: los dos salen **buenos desde el principio** (gancho de
+  80 u a 19 u/s; tela que baja 1,0 u/s, hasta 9). Quien ya tenga más, lo conserva.
+- El +10 de vida. Quien lo tenga, lo conserva.
+- Se guarda **qué** poderes tienes, no cuántos santuarios: los mundos de antes se pasan
+  solos al abrirlos.
+
+### 7.4 Después del último
+
+Nunca hace falta tenerlos todos. Desde ahí los mayores que queden dan colores únicos y
+una visión de lo que pasa lejos: una ciudad, un titán, dónde estuvo la amenaza.
+
 ## Teclas del 2026-12-30
 
 El gancho es la **Q** (`ui.md` §12.3).

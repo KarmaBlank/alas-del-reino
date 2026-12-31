@@ -82,20 +82,11 @@ public static partial class GearPhoto
                     pal.Equip(GearItems.Cascabel);
                     pal.Equip(GearItems.Alforjas);
                     cr.EquipCreature(pal);
-                    pal.GainXp(150);
                     InventoryPanelState.Creatures = true;
                     camp.Revision.Value++;
                     break;
                 case 3:
                     _write(d, "2_otra_contigo");
-                    break;
-                case 4:
-                    InventoryPanelState.Creatures = false;
-                    camp.ToggleInventory();
-                    cr.LeveledUp(cr.Party.Party.First, "+24 de vida · +8 de fuerza · aprendió Ráfaga");
-                    break;
-                case 5:
-                    _write(d, "3_nivel");
                     break;
                 case 6:
                     camp.Give("El tesoro de la mazmorra", null, new DartMap<string, long> { { "cristal", 5L }, { "lingote_hierro", 4L } });

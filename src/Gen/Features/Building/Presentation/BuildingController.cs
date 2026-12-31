@@ -1663,6 +1663,12 @@ public partial class BuildingController : ChestHost
         get => _state.Undo.Length;
     }
 
+    /// <summary>¿Ya hay una mesa de trabajo? Si no, el catálogo abre en «Estaciones».</summary>
+    public bool HasWorkbench => _state.Bases.Keys.Any(b => _state.HasUse(b, PieceUse.Workbench));
+
+    /// <summary>Abre «Criaturas» para elegir quién vive en el establo.</summary>
+    public System.Action OpenPals;
+
     /// <summary>Cuántas bases hay fundadas (para la guía, `guia.md`).</summary>
     public long BaseCount
     {
@@ -1725,7 +1731,7 @@ public partial class BuildingController : ChestHost
         // (`construccion_v3.md` §7.1; pedido del dueño, 2026-12-18).
         if ((text is null) && _hammer.Live)
         {
-            text = (FireNear is not null) ? "B  Cámara libre  ·  V  Seleccionar" : "Cerca de una fogata: B cámara libre y V seleccionar";
+            text = (FireNear is not null) ? "Q  Piezas y estaciones  ·  B  Cámara libre  ·  V  Seleccionar" : "Q  Piezas y estaciones";
         }
         if (((string)(object)Hint.Value) != text)
         {
@@ -1753,7 +1759,7 @@ public partial class BuildingController : ChestHost
                 long pct = D.Round((pot.Growth(_age) * 100L));
                 return pot.WateredAt(_age) ? $"{def.Name}  {pct} %  (regada)" : $"E  Regar  ·  {def.Name}  {pct} %";
             case var c74_ when c74_ == PieceUse.Stable:
-                return (_stableBase.GetNV(_seed) == p.Base) ? "Establo: tus criaturas viven aquí" : "E  Llevar a tus criaturas aquí";
+                return (_myStableBase?.Id == p.Base) ? "E  Elegir quién vive y trabaja aquí" : "E  Llevar a tus criaturas aquí";
             case var c75_ when c75_ == PieceUse.Workbench:
             case var c76_ when c76_ == PieceUse.Kiln:
             case var c77_ when c77_ == PieceUse.Mason:
@@ -1852,7 +1858,7 @@ public partial class BuildingController : ChestHost
         get
         {
             HammerAim a = (_hammer.Live && (!_hammer.HideGhost)) ? (HammerAim)(_hammer.Aim) : (HammerAim)(null);
-            if ((a is null) || (a.Plan is not null) || (a.Pending is not null) || _hammer.Selecting)
+            if ((a is null) || (a.Plan is not null) || (a.Pending is not null) || _hammer.Selecting || a.OnUsable)
             {
                 return null;
             }
@@ -1888,7 +1894,7 @@ public partial class BuildingController : ChestHost
             }
             var at = @base.Frame.ToWorld(p.X, p.Z, p.H);
             double r = p.Def.Radius;
-            yield return new InteractOffer(key: ("pieza", p.Id), point: at + (at.Normalized() * (r * 0.6)), radius: r, reach: 0.6, label: label, name: p.Def.Name, act: () =>
+            yield return new InteractOffer(key: ("pieza", p.Id), point: at + (at.Normalized() * (r * 0.6)), radius: r, reach: 1.2, label: label, name: p.Def.Name, act: () =>
             {
                 _usable = p;
                 return Interact();
@@ -1943,7 +1949,11 @@ public partial class BuildingController : ChestHost
                 return true;
             case var c94_ when c94_ == PieceUse.Stable:
                 long? seed = _seed;
-                if (seed is not null)
+                if (_myStableBase?.Id == p.Base)
+                {
+                    OpenPals?.Invoke();
+                }
+                else if (seed is not null)
                 {
                     _stableBase[seed.Value] = p.Base;
                     _playerDirty = true;
@@ -2339,7 +2349,7 @@ public partial class BuildingController : ChestHost
         {
             foreach (var c in group)
             {
-                rows.Add(new CreatureRow(c, c.Name, $"Nivel {c.Level} · {CompanionSheet.Of(c).Role}", c.Species.Palette.Base, D.Identical(c, on)));
+                rows.Add(new CreatureRow(c, c.Name, CompanionSheet.Of(c).Role, c.Species.Palette.Base, D.Identical(c, on)));
             }
         }
         return rows;
@@ -2480,6 +2490,9 @@ public partial class BuildingController : ChestHost
             _request(new DartMap<string, object> { { "k", "ayuda" }, { "b", @base }, { "o", items } });
         }
     }
+
+    /// <summary>Las ayudantes sacan [items] de los cofres de [@base] (`granja.md` §7.1).</summary>
+    public void HelpFromChest(long @base, DartMap<string, long> items) => _request(new DartMap<string, object> { { "k", "ayuda" }, { "b", @base }, { "q", items } });
 
     /// <summary>Las compañeras del establo que se ven y dónde están (para la E).</summary>
     public IEnumerable<(Vector3 At, Companion C)> HelpersShown

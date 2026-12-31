@@ -455,7 +455,7 @@ public partial class CombatController : DuelHost
         _load();
     }
 
-    public void _pop(long value, bool strong = false)
+    public void _pop(long value, bool strong = false, string tag = "", Vector3 from = null)
     {
         if (value <= 0)
         {
@@ -471,8 +471,55 @@ public partial class CombatController : DuelHost
                     l4_.Add(p);
                 }
             }
-            l4_.Add(new DamagePop((++_popId), value, now, strong: strong));
+            var (element, affinity) = ActionFight.ReadTag(tag);
+            l4_.Add(new DamagePop((++_popId), value, now, strong: strong || affinity > 0) { Element = element, Affinity = affinity, At3 = from?.Clone() });
         });
+    }
+
+    /// <summary>La reacción va junto al número que la causó: el último que salió.</summary>
+    void _popReaction(string name)
+    {
+        var list = (DartList<DamagePop>)(object)Pops.Value;
+        if (list.IsEmpty || _clock - list[list.Length - 1].At > 0.1)
+        {
+            return;
+        }
+        var p = list[list.Length - 1];
+        Pops.Value = D.Build(new DartList<DamagePop>(), l =>
+        {
+            for (long i = 0; i < list.Length - 1; i++) l.Add(list[i]);
+            l.Add(new DamagePop(++_popId, p.Value, p.At, strong: true) { Element = p.Element, Affinity = p.Affinity, At3 = p.At3, Word = name });
+        });
+    }
+
+    /// <summary>Lejos de la mira: su número va sobre ella (el rayo que saltó a otra).</summary>
+    bool _aside(Vector3 at) => (at - _eye).Normalized().Dot(_lookDir()) < 0.9;
+
+    /// <summary>Un punto del mundo, en px desde el centro de la pantalla.</summary>
+    public Offset OnScreen(Vector3 at)
+    {
+        const double w = 1600, h = 900;
+        var (behind, x, y) = Game.Project(at, w, h);
+        return behind ? null : new Offset(x - w / 2, y - h / 2);
+    }
+
+    /// <summary>El rayo corre por el agua: se ve el camino, y si estás adentro te llega.</summary>
+    void _shockSeen(Fight f, FightEvent e)
+    {
+        var from = f.FightValue.Fighters[e.Actor];
+        if (from is null || e.At is null) return;
+        var up = from.Pos.Normalized();
+        bool me = e.Target == $"j:{_me}";
+        var to = me ? _myPos : f.FightValue.Fighters[e.Target]?.Pos;
+        if (to is null) return;
+        var color = SpellColor(Spells.ById(Spells.Rayo));
+        // Por la superficie: es el agua la que lo lleva.
+        Vector3 Top(Vector3 p) => Creatures.WaterDepthAt(p) is > 0 and var wet ? p.Normalized() * (Game.FlightWorld.SurfaceRadius(p.Normalized()) + wet + 0.05) : p + up * 0.05;
+        View.Arc(Top(from.Pos), Top(to), color, width: 0.03, bend: 0.12);
+        View.Ring(Top(to), up, color, radius: 0.7, time: 0.35);
+        View.Streaks(Top(to), up, color, n: 10, speed: 2.6, lift: 0.7, fall: 6, life: 0.4, size: 0.022, stretch: 4);
+        GameSounds.Combat(SfxKind.SpellZap, gain: 0.6, pitch: 1.25);
+        if (me && e.Value > 0) _hurt(e.Value, from: from.Pos);
     }
 
     public Vector3 _propCenter(string key)
@@ -658,7 +705,8 @@ public partial class CombatController : DuelHost
     /// </summary>
     public long _wildLevel(CreatureGenome g, Vector3 at)
     {
-        return WildLevel.Of(g.Seed, g.Species, (Game.StartPoint is { } t12_ ? t12_.DistanceTo(at) : default(double?)) ?? 0.0);
+        // Lo fuerte se ve en el cuerpo (`companeras_v2.md` §4).
+        return BodyGrade.Of(g);
     }
 
     public bool FeedBird()
@@ -2726,13 +2774,8 @@ public partial class CombatController : DuelHost
             var comp = Creatures.CompanionOut;
             if ((comp is not null) && (mine is not null) && (mine.C.Species != 0))
             {
-                long had = comp.Level;
-                comp.GainXp(10 * b.WildLevels);
+                BondRules.FightWon(comp);
                 Creatures.SaveParty();
-                if (comp.Level > had)
-                {
-                    Creatures.LeveledUp(comp, PalStats.Gained(comp, had));
-                }
                 // Ganar con ella a tu lado (`codice_v2.md` §1, tarea 6).
                 Creatures.ResearchTask(comp.Species.Number, CodexTask.Fight);
             }
@@ -3448,6 +3491,7 @@ public partial class CombatController : DuelHost
     public void _syncPositions(Fight f)
     {
         var b = f.FightValue;
+        bool rain = (Game.Weather is { } sky) && sky.Now.Rain > 0.35;
         foreach (var x in b.Fighters.Values)
         {
             Vector3 p = default;
@@ -3467,6 +3511,8 @@ public partial class CombatController : DuelHost
             if (p is not null)
             {
                 x.Pos.SetFrom(p);
+                x.InWater = Creatures.WaterDepthAt(p) > 0.08;
+                x.InRain = (!x.InWater) && rain;
             }
         }
         foreach (var p in b.Players.Values)
@@ -3475,7 +3521,10 @@ public partial class CombatController : DuelHost
             if (pos is not null)
             {
                 p.Pos.SetFrom(pos);
+                p.InWater = Creatures.WaterDepthAt(pos) > 0.08;
             }
+            // Tensar, comer o cargar un hechizo es darles un momento.
+            p.Busy = (p.Id == _me) && (Bow.Draw > 0.3 || SpellHand.Charging || Camp.Eating);
         }
     }
 
@@ -4719,7 +4768,7 @@ public partial class CombatController : DuelHost
         _knockHand = 1.0;
         GameSounds.Combat(SfxKind.Hurt, pitch: 0.95 + 0.1 * (D.Mod((_clock * 7.3), 1L)));
         // Te pegaron cargando: se pierde la carga (§17.8).
-        if (SpellHand.Interrupt())
+        if (SpellHand.Interrupt(hurt: true))
         {
             View.Fizzle(_myPos + (_myPos.Normalized() * 0.2));
             _logLine("Hechizo cortado");
@@ -4803,12 +4852,11 @@ public partial class CombatController : DuelHost
                 break;
             case var c205_ when c205_ == Spells.Rayo:
                 // Instantáneo: a lo que miras, hasta 18 u.
-                var key = _aimedProp(eye, look, Spells.BoltRange) ?? Creatures.AimedWild(eye, look, Spells.BoltRange);
+                var key = _aimedProp(eye, look, Spells.BoltRange) ?? _aimedFoe(eye, look, Spells.BoltRange) ?? Creatures.AimedWild(eye, look, Spells.BoltRange);
                 // Sin blanco, al suelo que marca la mira (§18.32), no al aire.
                 var aim = _aimDir();
                 var at = ((key is null) ? (Vector3)(null) : (Vector3)(_propCenter(key) ?? Creatures.CenterOf(key))) ?? (eye + (aim * System.Math.Min(Spells.BoltRange, _aimReach(eye, aim))));
-                View.Bolt(hand, at, color, time: 0.06);
-                View.Bolt(hand, at, SpellCore(s), time: 0.05);
+                View.Arc(hand, at, color, width: 0.035, bend: 0.1);
                 if (key is not null)
                 {
                     _spellHit(key, s, c.Charge, at);
@@ -4991,7 +5039,7 @@ public partial class CombatController : DuelHost
             case var c218_ when c218_ == SpellShape.Zap:
                 // Cae del cielo sobre el blanco y chisporrotea.
                 var o219_ = View;
-                o219_.Lightning(at + (up * 5.0) + _jitterOn(up, 0.8), at, Vector3.Create(1.6, 1.7, 2.0));
+                o219_.Arc(at + (up * 5.0) + _jitterOn(up, 0.8), at, color, width: 0.09, bend: 0.12, branches: 3);
                 o219_.Flash(at + (up * 0.15), Vector3.Create(1.8, 1.8, 2.0), size: 0.25);
                 o219_.Streaks(at, up, core, n: n, speed: 3.5, lift: 0.3, life: 0.3, size: 0.02, stretch: 4.0);
                 break;
@@ -5055,6 +5103,25 @@ public partial class CombatController : DuelHost
     }
 
     /// <summary>La pieza de práctica en la mira a menos de [range] (la más cerca).</summary>
+    /// <summary>
+    /// La que miras aunque ya esté peleando: `AimedWild` solo ve a las que
+    /// siguen en lo suyo, y el rayo no le daba a ninguna en plena pelea.
+    /// </summary>
+    string _aimedFoe(Vector3 eye, Vector3 look, double range)
+    {
+        string best = null;
+        double at = range;
+        foreach (var t in _targetsForArrows())
+        {
+            double k = (t.Center - eye).Dot(look);
+            if (k <= 0 || k - t.Radius > at) continue;
+            if ((eye + look * k).DistanceTo(t.Center) > t.Radius + 0.35) continue;
+            best = t.Key;
+            at = k - t.Radius;
+        }
+        return best;
+    }
+
     public string _aimedProp(Vector3 eye, Vector3 look, double range)
     {
         string best = default;
@@ -5606,6 +5673,7 @@ public partial class CombatController : DuelHost
             d.Look = (x.Look.Length2 > 1L) ? (Vector3)(x.Look) : (Vector3)(null);
             // Encara a su blanco aunque rodee o retroceda (§4.6.1).
             d.Face = (x.Tired || x.Look.Length2 <= 1L) ? (Vector3)(null) : (Vector3)(x.Look.Clone());
+            // Corriendo a morder no se agacha: se lanza.
             d.Gesture = x.Tired ? BodyGesture.Sleep : (x.Crouch ? BodyGesture.Sit : BodyGesture.Stand);
             d.Speed = x.Tired ? 1.0 : System.Math.Max(0.5, x.Speed);
             _wearDown(x, key, d);
@@ -5787,7 +5855,7 @@ public partial class CombatController : DuelHost
                     d.Gesture = BodyGesture.Stand;
                     break;
                 case var c261_ when (c261_ == WildTell.Crouch || c261_ == WildTell.Coil):
-                    d.Gesture = BodyGesture.Sit;
+                    d.Gesture = (w.Crouch) ? BodyGesture.Sit : BodyGesture.Stand;
                     break;
                 case var c262_ when c262_ == WildTell.LowerHead:
                     d.Gesture = BodyGesture.Eat;
@@ -5927,7 +5995,7 @@ public partial class CombatController : DuelHost
                 if ((e.Actor == $"j:{_me}") && e.Value > 0L)
                 {
                     _dealt[e.Target] = (D.Round(e.Value), _clock);
-                    _pop(D.Round(e.Value), strong: _clock < _headPopUntil);
+                    _pop(D.Round(e.Value), strong: _clock < _headPopUntil, tag: e.Text, from: (e.At is not null && _aside(e.At)) ? e.At : null);
                     _headPopUntil = -1.0;
                 }
                 // Montado, los golpes de tu montura también se notan (§9.2): el
@@ -5936,7 +6004,7 @@ public partial class CombatController : DuelHost
                 if ((mount is not null) && (e.Actor == mount) && e.Value > 0L && ((b.Fighters[mount] is { } t276_ ? ((bool?)t276_.Ridden) : default(bool?)) ?? false))
                 {
                     _dealt[e.Target] = (D.Round(e.Value), _clock);
-                    _pop(D.Round(e.Value), strong: true);
+                    _pop(D.Round(e.Value), strong: true, tag: e.Text);
                     var key = f.WildKeys[e.Target];
                     Vector3 at = (key is null) ? (Vector3)(null) : (Vector3)(Creatures.CenterOf(key));
                     if ((key is not null) && (at is not null))
@@ -5959,6 +6027,10 @@ public partial class CombatController : DuelHost
                     View.Burst(e.At, Vector3.Create(2.2, 1.8, 1.4), big: true);
                 }
                 _logLine($"¡{e.Text}!");
+                _popReaction(e.Text);
+                break;
+            case var c300_ when c300_ == FightEventKind.Shock:
+                _shockSeen(f, e);
                 break;
             case var c278_ when c278_ == FightEventKind.Broken:
                 if (e.At is not null)

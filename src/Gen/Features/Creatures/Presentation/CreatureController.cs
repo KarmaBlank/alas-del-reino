@@ -602,6 +602,17 @@ public partial class CreatureController
         _saveNow();
     }
 
+    /// <summary>Manda [c] al establo; si estaba afuera, se va caminando. false: ahora no se puede.</summary>
+    public bool RestCreature(Companion c)
+    {
+        if (EquipBlocked is not null || !Party.Party.Contains(c)) return false;
+        if (D.Identical(c, Party.Out)) _sayGoodbye();
+        Party.Rest(c);
+        EquippedNow.Value = _equippedNow();
+        _saveNow();
+        return true;
+    }
+
     /// <summary>Por qué no se cambia de criatura ahora (null: se puede).</summary>
     public string EquipBlocked
     {
@@ -1436,16 +1447,6 @@ public partial class CreatureController
     /// <summary>Lo que ganas con ella, al medio de la pantalla (`ui.md` §12.4).</summary>
     public System.Action<Gift> OnGift;
     void _gift(CreatureGenome g, string title, string detail) => OnGift?.Invoke(new Gift(title, detail, Pal: g));
-
-    /// <summary>Subió de nivel: se alegra y te dice qué ganó (`criaturas.md` §17.5).</summary>
-    public void LeveledUp(Companion c, string gained)
-    {
-        _gift(c.Genome, $"¡{c.Name} subió a nivel {c.Level}!", gained);
-        if (D.Identical(Party.Out, c) && _companion is { Leaving: false } l)
-        {
-            l.Body.Joy = BodyTalk.JoyLoved;
-        }
-    }
 
     /// <summary>La salvaje que miras a menos de [reach] u, para mandarle a la tuya (null: ninguna).</summary>
     public string WildAimed(double reach)

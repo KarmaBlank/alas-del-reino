@@ -25,9 +25,10 @@ public sealed record CreatureGearHooks(
     System.Action<Companion> Equip,
     /// <summary>Por qué no se puede cambiar ahora (null: se puede).</summary>
     System.Func<string> Blocked,
-    /// <summary>Gasta un punto en una mejora.</summary>
     /// <summary>Ponerle o quitarle el pelaje raro (null: no lo tienes ganado).</summary>
-    System.Func<Companion, System.Action> Coat);
+    System.Func<Companion, System.Action> Coat,
+    /// <summary>Su trabajo en la base (`granja.md` §9.2).</summary>
+    System.Func<Companion, PalWork> Work);
 
 /// <summary>Lo puesto que se está arrastrando: [Off] se lo quita.</summary>
 public sealed record WornDrag(System.Action Off);

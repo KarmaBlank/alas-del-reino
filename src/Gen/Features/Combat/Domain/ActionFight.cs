@@ -63,8 +63,10 @@ public sealed partial class FightEventKind : DartEnum
     public static readonly FightEventKind Joined = new("joined", 11);
     public static readonly FightEventKind Left = new("left", 12);
     public static readonly FightEventKind End = new("end", 13);
+    /// <summary>El rayo que corrió por el agua (`combate_v3.md` §6.1).</summary>
+    public static readonly FightEventKind Shock = new("shock", 14);
 
-    public static readonly DartList<FightEventKind> Values = DartList<FightEventKind>.Unmodifiable(new FightEventKind[] { Windup, Impact, Interrupt, Hit, Reaction, Broken, Staggered, Tired, Ability, Parry, Dismount, Joined, Left, End });
+    public static readonly DartList<FightEventKind> Values = DartList<FightEventKind>.Unmodifiable(new FightEventKind[] { Windup, Impact, Interrupt, Hit, Reaction, Broken, Staggered, Tired, Ability, Parry, Dismount, Joined, Left, End, Shock });
 
     private FightEventKind(string enumName, long enumIndex) : base(enumName, enumIndex) { }
 }
@@ -243,6 +245,7 @@ public partial class Fighter
         f.BoostNext = j["bn"] is not null;
         f.Charge = ((D.NumOrNull(j["ch"])) is { } t14_ ? t14_ : default(double?)) ?? 0.0;
         f.ReadOrders(j);
+        f.ReadRhythm(j);
         f.ChargeRate = ((D.NumOrNull(j["cr"])) is { } t15_ ? t15_ : default(double?)) ?? 1.0;
         f.Aim.SetValues((D.Num(am[0])), (D.Num(am[1])), (D.Num(am[2])));
         var hm = D.AsList<object>(j["hm"]);
@@ -267,7 +270,7 @@ public partial class Fighter
     /// <summary>El ataque que viene (o el que prepara).</summary>
     public WildMove Move
     {
-        get => Pattern[D.Mod((D.Mod(Attacks, (Pattern.Length + 1))), Pattern.Length)];
+        get => (Pounce && FarMove is { } far) ? far : Pattern[D.Mod((D.Mod(Attacks, (Pattern.Length + 1))), Pattern.Length)];
     }
 
     /// <summary>Le toca la técnica de su elemento: después de cada vuelta.</summary>
@@ -284,6 +287,10 @@ public partial class Fighter
     {
         get
         {
+            if (LastPounce && FarMove is { } far)
+            {
+                return far;
+            }
             long i = D.Mod((Attacks - 1), (Pattern.Length + 1));
             return Pattern[(i < Pattern.Length) ? i : 0L];
         }
@@ -428,6 +435,7 @@ public partial class Fighter
             l17_["ch"] = Charge;
             l17_["cr"] = ChargeRate;
             WriteOrders(l17_);
+            WriteRhythm(l17_);
             l17_["tm"] = D.Build(new DartMap<string, double>(), l18_ =>
             {
                 foreach (var e in Timed.Entries)
@@ -842,6 +850,7 @@ public partial class ActionFight
         {
             p.SwapLock = System.Math.Max(0.0, p.SwapLock - dt);
             p.SinceHit += dt;
+            p.Track(dt);
         }
         foreach (var f in Fighters.Values.ToList())
         {
@@ -856,6 +865,8 @@ public partial class ActionFight
             }
             f.Stagger = System.Math.Max(0.0, f.Stagger - dt);
             f.Flinch = System.Math.Max(0.0, f.Flinch - dt);
+            f.Braced = System.Math.Max(0.0, f.Braced - dt);
+            f.SinceFlinch += dt;
             f.Broken = System.Math.Max(0.0, f.Broken - dt);
             f.Exposed = System.Math.Max(0.0, f.Exposed - dt);
             f.Slow = System.Math.Max(0.0, f.Slow - dt);
@@ -865,6 +876,7 @@ public partial class ActionFight
                 f.OpenByPlayer = false;
             }
             _statuses(f, dt);
+            Soak(f, dt);
             if (f.Wild)
             {
                 f.Posture.Step(dt);
@@ -1044,7 +1056,7 @@ public partial class ActionFight
             bool first = !f.Attention.ContainsKey(source);
             f.Attention[source] = (f.Attention.Get(source) ?? 0.0) + amount + (first ? 5L : 0L);
         }
-        Events.Add(new FightEvent(FightEventKind.Hit, actor: source, target: f.Id, at: f.Pos.Clone(), value: amount));
+        Events.Add(new FightEvent(FightEventKind.Hit, actor: source, target: f.Id, at: f.Pos.Clone(), value: amount, text: HitTag()));
         if (f.Tired)
         {
             _tire(f);
@@ -1077,9 +1089,9 @@ public partial class ActionFight
     }
 
     /// <summary>Se encoge (§4.2): interrumpe su preparación sin abrirla.</summary>
-    public void _flinch(Fighter f)
+    public void _flinch(Fighter f, bool force = false)
     {
-        if (f.Tired || (!f.Wild) || f.Stagger > 0L)
+        if (f.Tired || (!f.Wild) || f.Stagger > 0L || ((!force) && Shrugs(f)))
         {
             return;
         }
@@ -1152,7 +1164,10 @@ public partial class ActionFight
         }
         double dmg = (double)System.Math.Max(1L, D.Round((h.Base * mult * (1L - f.C.DefensePercent))));
         var source = $"j:{player}";
+        _hitElement = element;
+        _hitAffinity = (element is null) ? 1.0 : Elements.Affinity(element, f.C.Elements);
         _damage(f, dmg, source: source);
+        _hitElement = null;
         if (h.Burn)
         {
             _addStatus(f, Status.Burn);
@@ -1164,6 +1179,11 @@ public partial class ActionFight
         else if (spell is not null)
         {
             _spellEffect(f, spell, h.Charge);
+        }
+        // Después de la reacción: su nombre va con el número de este.
+        if (element == CreatureElement.Wind)
+        {
+            Conduct(f, dmg, source);
         }
         _poise(f, h.Poise * ((f.Exposed > 0L) ? 2L : 1L), byPlayer: true);
         if (FirstStrikePending)
@@ -1189,7 +1209,7 @@ public partial class ActionFight
         }
         else
         {
-            _flinch(f);
+            _flinch(f, force: h.Spell == Spells.Rayo);
             // también las flechas (§17.3)
             // El rayo encoge más (§17.8).
             if ((h.Spell == Spells.Rayo) && f.Flinch > 0L)
@@ -1356,10 +1376,18 @@ public partial class ActionFight
         }
         double p = ((t is { } t48_ ? ((double?)t48_.Power) : default(double?)) ?? 1.0) * power;
         double dmg = (double)System.Math.Max(1L, D.Round((from.C.Atk * p * mult * (1L - to.C.DefensePercent))));
+        _hitElement = element;
+        _hitAffinity = (element is null) ? 1.0 : Elements.Affinity(element, to.C.Elements);
         _damage(to, dmg, source: from.Id);
+        _hitElement = null;
         if (reaction is not null)
         {
             _react(from, to, reaction, dmg);
+        }
+        // Después de la reacción: su nombre va con el número de este.
+        if (element == CreatureElement.Wind)
+        {
+            Conduct(to, dmg, from.Id);
         }
         if ((element is not null) && (reaction is null))
         {
@@ -1543,6 +1571,7 @@ public partial class ActionFight
     public double _windupTime(Fighter w)
     {
         double k = D.Clamp((double)((w.Rel - 0.75) / 0.55), 0.0, 1.0);
+        double chained = (w.ChainDone > 0) ? ChainWindup : 1.0;
         if (w.Rhythm)
         {
             return RhythmWindup;
@@ -1552,7 +1581,7 @@ public partial class ActionFight
             return 1.0;
         }
         // La preparación de su ataque (§18.2), más corta si es rápida.
-        return w.Move.Windup * (1.1 - 0.25 * k);
+        return System.Math.Max(MinWindup, w.Move.Windup * (1.1 - 0.25 * k) * chained);
     }
 
     /// <summary>Lo que dura la preparación de [w] (para la pose, §18.2).</summary>
@@ -1576,8 +1605,10 @@ public partial class ActionFight
             if (w.Stagger <= 0L && w.Flinch <= 0L)
             {
                 var o55_ = w;
-                o55_.State = BrainState.Circle;
+                // Se repone y vuelve a lo suyo, sin rondar (`combate_v3.md` §7.3).
+                o55_.State = BrainState.Approach;
                 o55_.Timer = 0.0;
+                o55_.ChainDone = 0;
                 o55_.Crouch = false;
             }
             return;
@@ -1602,9 +1633,12 @@ public partial class ActionFight
         switch (w.State)
         {
             case var c56_ when c56_ == BrainState.Approach:
+                w.ChainDone = 0;
+                w.Pounce = false;
                 w.Technique = w.TechniqueNext;
+                ChooseMove(w, key, tp, dist);
                 double range = w.Technique ? TechniqueRange : w.MoveRange;
-                if (dist <= range * 0.95)
+                if (dist <= StartRange(w, key, tp, range))
                 {
                     if (_windingOn(key) >= MaxWindingOnTarget)
                     {
@@ -1614,6 +1648,7 @@ public partial class ActionFight
                     }
                     else
                     {
+                        w.ChainLeft = ChainOf(w);
                         _beginWindup(w, key, tp);
                     }
                 }
@@ -1636,14 +1671,24 @@ public partial class ActionFight
                 double follow = (w.Move.Dash > 0L) ? 0.7 : 0.6;
                 if ((!w.Technique) && w.Timer < dur * follow)
                 {
-                    w.Aim.SetFrom(tp);
+                    w.Aim.SetFrom(AimAt(w, key, tp));
                 }
-                // Quieta y de cara (§18.2); si el blanco se le metió encima, se
-                // aparta.
-                _holdGap(w, tp);
+                // De cara (§18.2); si el blanco se le metió encima, se aparta. Los
+                // golpes cortos se preparan corriendo; los largos y la técnica,
+                // plantada (`combate_v3.md` §7.3).
+                bool runs = (!w.Technique) && (w.Move.Dash <= 0L || w.Pounce) && dist > w.StrikeGap;
+                if (runs)
+                {
+                    var dir = (w.Pos - tp);
+                    w.Goal.SetFrom(tp + (dir.Normalized() * w.StrikeGap));
+                }
+                else
+                {
+                    _holdGap(w, tp);
+                }
                 var o60_ = w;
-                o60_.Speed = 0.5;
-                o60_.Crouch = true;
+                o60_.Speed = runs ? w.RunSpeed * RunningWindup : 0.5;
+                o60_.Crouch = !runs;
                 if (w.Timer >= dur)
                 {
                     if (!w.Technique)
@@ -1653,9 +1698,18 @@ public partial class ActionFight
                         o61_.State = BrainState.Strike;
                         o61_.Timer = 0.0;
                         o61_.Lunging = true;
+                        o61_.LastPounce = w.Pounce;
+                        // Si te fuiste, muerde al aire donde llega: no vuela hasta ti.
+                        var to = w.Aim - w.Pos;
+                        double most = w.MoveRange * 1.5 + w.Radius;
+                        if (to.Length > most)
+                        {
+                            w.Aim.SetFrom(w.Pos + (to.Normalized() * most));
+                        }
                     }
                     else
                     {
+                        w.LastPounce = false;
                         _impact(w, key);
                     }
                 }
@@ -1681,15 +1735,13 @@ public partial class ActionFight
                 }
                 else if (w.Timer >= StrikeTime)
                 {
-                    var o63_ = w;
-                    o63_.State = BrainState.Recover;
-                    o63_.Timer = 0.0;
+                    AfterStrike(w, key, tp, dist);
                 }
                 break;
             case var c64_ when c64_ == BrainState.Recover:
                 // La ventana para castigar (§18.2).
                 _restGoal(w);
-                if (w.Timer >= (w.LastMove.Recover / w.Rel))
+                if (w.Timer >= RecoverOf(w))
                 {
                     var o65_ = w;
                     o65_.State = BrainState.Circle;
@@ -1704,14 +1756,14 @@ public partial class ActionFight
                 var up = w.Pos.Normalized();
                 var side = up.Cross(away);
                 side.Normalize();
-                double want = 0.4 + ((0.6 * (D.Mod((w.Attacks * 7 + w.C.Seed), 10))) / 10L);
+                double want = WaitOf(w, key);
                 double sign = D.IsEven((w.Attacks + w.C.Seed)) ? 1.0 : -1.0;
                 double keep = System.Math.Max(w.MoveRange * 0.85, w.MinGap);
                 var flat = away - (up * away.Dot(up));
                 Vector3 @out = (flat.Length2 > 1e-9) ? flat.Normalized() : side;
                 w.Goal.SetFrom(tp + (@out * keep) + (side * (CircleSide * sign)));
                 var o67_ = w;
-                o67_.Speed = w.RunSpeed * 0.15;
+                o67_.Speed = w.RunSpeed * 0.3;
                 o67_.Crouch = false;
                 if (w.Timer >= want)
                 {
@@ -1894,7 +1946,12 @@ public partial class ActionFight
         o81_.State = BrainState.Strike;
         o81_.Timer = 0.0;
         o81_.Attacks = w.Attacks + 1;
-        double weight = w.Technique ? 1.5 : w.LastMove.Weight;
+        // El corte de paso no gasta su turno en el patrón.
+        if (w.LastPounce)
+        {
+            o81_.Attacks = w.Attacks - 1;
+        }
+        double weight = w.Technique ? 1.5 : w.LastMove.Weight * Often * ((w.ChainDone > 0) ? ChainWeight : 1.0);
         Events.Add(new FightEvent(FightEventKind.Impact, actor: w.Id, target: key, at: w.Aim.Clone(), value: weight, text: w.Technique ? Techniques.AtPlayer(((CreatureElement)(object)w.C.Elements.First)).Id : ""));
         // A una compañera lo resuelve la pelea; al jugador, su PC.
         var t = Fighters[key];
@@ -1905,7 +1962,7 @@ public partial class ActionFight
         bool hit = w.Technique ? t.Pos.DistanceTo(w.Aim) <= MarkRadius + t.Radius * 0.5 : t.Pos.DistanceTo(w.Pos) <= w.ContactReach + t.Radius;
         if (hit)
         {
-            _creatureStrike(w, t, w.Technique ? (Technique)(Techniques.AtPlayer(((CreatureElement)(object)w.C.Elements.First))) : (Technique)(null));
+            _creatureStrike(w, t, w.Technique ? (Technique)(Techniques.AtPlayer(((CreatureElement)(object)w.C.Elements.First))) : (Technique)(null), power: w.Technique ? 1.0 : Often * ((w.ChainDone > 0) ? ChainWeight : 1.0));
         }
     }
 

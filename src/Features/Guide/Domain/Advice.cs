@@ -21,10 +21,12 @@ public partial class TipFacts
     public readonly long Bases;
     public readonly long Stations;
     public readonly long Villages;
+    /// <summary>Criaturas y gente que trabajan en tus bases.</summary>
+    public readonly long Workers;
     /// <summary>Los hilos que ya tienes (`santuarios_y_mazmorras.md` §3).</summary>
     public readonly ThreadPowers Powers;
 
-    public TipFacts(System.Func<string, bool> has, string held = null, bool fighting = false, double health = 1.0, long bonded = 0, bool riding = false, bool flying = false, ThreadPowers powers = null, bool night = false, long bases = 0, long stations = 0, long villages = 0)
+    public TipFacts(System.Func<string, bool> has, string held = null, bool fighting = false, double health = 1.0, long bonded = 0, bool riding = false, bool flying = false, ThreadPowers powers = null, bool night = false, long bases = 0, long stations = 0, long villages = 0, long workers = 0)
     {
         powers ??= new ThreadPowers(0L);
         this.Has = has;
@@ -39,6 +41,7 @@ public partial class TipFacts
         this.Bases = bases;
         this.Stations = stations;
         this.Villages = villages;
+        this.Workers = workers;
     }
 }
 
@@ -55,12 +58,13 @@ public static class Advice
         (f => f.Health < 0.4, "Estás herido. Aléjate un rato de la pelea y come algo: la vida vuelve sola."),
         (f => !Any(f, Axes) && !Any(f, Picks) && f.Bases == 0, "Con ramas, piedras y hierba del suelo se arman las primeras herramientas."),
         (f => !Any(f, Picks), "Un pico abre la roca. Lo que brilla en las paredes de una cueva suele valer la pena."),
-        (f => f.Bases == 0, "Antes de la noche conviene tener una fogata donde volver. Con un martillo levantas algo alrededor."),
+        (f => f.Bases == 0 && !f.Has("martillo"), "Antes de la noche conviene tener una fogata donde volver. Y un martillo: con él se construye todo lo demás."),
+        (f => f.Bases == 0 || f.Stations == 0, "Con el martillo en la mano, la Q muestra lo que puedes levantar. Muchos empiezan por una mesa de trabajo: ahí se hacen las armas y las monturas."),
         (f => f.Bonded == 0, "Las criaturas se encariñan con quien les lleva lo que les gusta comer. Acércate despacio."),
         (f => !Any(f, "lingote_cobre", "hacha_cobre", "pico_cobre", "lingote_hierro", "hacha_hierro", "pico_hierro"),
-            "El cobre sale de las cuevas y se funde en un horno. Con él, tus herramientas rinden más."),
+            "El cobre sale de las cuevas y se funde en un horno, que también se levanta con el martillo. Con él, tus herramientas rinden más."),
         (f => f.Powers.Glide <= 0 && f.Powers.Hook <= 0, "Los santuarios antiguos guardan hilos de luz. Quien los toca aprende a moverse de otra forma."),
-        (f => f.Stations == 0, "Una estación trabaja mientras tú haces otra cosa, y mejor si una criatura la atiende."),
+        (f => f.Workers == 0, "Una criatura que vive en un establo atiende tus estaciones mientras tú andas por ahí. Cada una sabe lo suyo: la de fuego funde, la de tierra trae leña."),
         (f => !Any(f, "lingote_hierro", "hacha_hierro", "pico_hierro"), "El hierro está más hondo que el cobre, y pide un pico de cobre."),
     ];
 

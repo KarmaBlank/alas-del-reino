@@ -389,6 +389,36 @@ criatura de tierra):
 - Se ve: la cría más chica (crece con la hora), dos corazones rojos que
   suben sobre los enamorados y el aviso «¡Nació una cría!».
 
+### 7.1 Que coman solos (2026-12-31, pedido del dueño)
+
+- Quien tiene la tarea **«Cuidar animales»** (§9.1) da de comer además
+  de recoger: en cada vuelta (120 s) busca un corral de su base con
+  **lugar** y con **dos adultos de la misma especie que quieran**, saca
+  de los cofres **dos comidas iguales** de las suyas y se las da. Nace la
+  cría, como si las hubieras dado tú.
+- Un corral por vuelta. Corral lleno, pareja descansando o menos de dos
+  comidas: no saca nada, así que nunca gasta de más.
+- Lo decide `PenFeeding.Pair`. El cofre lo paga con el pedido `ayuda`
+  (`q`, todo o nada) y el corral con `alimentar` y `ay`, que no gasta de
+  la mochila de nadie.
+- Con una huerta de trigo, alguien que coseche y alguien que cuide, el
+  corral se llena solo. Faenar sigue siendo cosa tuya.
+
+### 7.2 Que se entienda mirando (2026-12-31, pedido del dueño)
+
+Sin tutorial ni avisos arriba: una línea abajo, solo si estás al lado y
+no hay otra cosa que decir.
+
+- Junto a un animal suelto (≤ 2 u): qué come, y que con eso en la mano o
+  con un lazo te sigue a un corral.
+- Dentro de un corral: cuántos hay de 8 y qué conviene (traer uno, traer
+  otro igual, dar tal comida a dos, cuántos minutos descansan, la cría
+  crece, está lleno). `PenFeeding.Say`.
+- Cada comida dice en la mochila a qué animales les gusta
+  (`ItemUse.EatenBy`), y el lazo, las riendas y el corral dicen para qué
+  sirven: **lazo** = llevar ganado al corral; **riendas** = montar
+  criaturas; **corral** = ganado; **establo** = tus criaturas.
+
 ## 8. Productos
 
 - Cada adulto **acumula** su producto: listo = ⌊(ahora − desde) / cada⌋,
@@ -433,7 +463,7 @@ grindeo: no hay sueldo diario ni hambre de la gente.
 | **Sembrar** | siembra las celdas aradas vacías con lo que tenían (su «plan»), con semillas del **saco de semillas** de la base | Planta | sí |
 | **Regar** | moja lo sembrado (240 s) y las macetas | Agua | sí |
 | **Cosechar** | cosecha lo maduro y vuelve a sembrar con la semilla que dio; las semillas que sobran van al saco (hasta 30 de cada una), lo demás al cofre | Planta | sí |
-| **Cuidar animales** | junta los productos de los corrales y los lleva al cofre (antes «Cargar») | montables de tierra o anfibias, o grandes (≥ 0,7) | sí |
+| **Cuidar animales** | junta los productos de los corrales y los lleva al cofre (antes «Cargar»), y les da de comer con lo del cofre (§7.1) | montables de tierra o anfibias, o grandes (≥ 0,7) | sí |
 | **Minar** — **En pausa (dueño 2026-12-11)** | piedra 2–4, pedernal (1 de 2) y cristal (1 de 3) al cofre | Tierra o Piedra | no |
 | **Pescar** | un pez por vuelta si hay agua a ≤ 30 u | acuáticas o montura de agua | no |
 | **Dar luz**, **traer plumas**, **recoger bayas** | lo de `construccion.md` §9 | Fuego/Luz, Viento, Planta | no |
@@ -450,6 +480,11 @@ grindeo: no hay sueldo diario ni hambre de la gente.
   vínculo cada 10 vueltas. La gente trabaja como nivel 10.
 
 ### 9.2 Asignar (claro, sin menús)
+
+- **De tu grupo a la base** (2026-12-31): en Criaturas, «Que se quede a
+  trabajar en …» manda al establo a la elegida (antes solo llegaban las
+  que no cabían en el grupo). Ahí mismo se ve qué sabe hacer y se elige
+  la tarea.
 
 - Cada ayudante tiene una **tarea**: **«Todo lo que sabe»** (de
   entrada), **una** de sus aptitudes, o **«Descansa»**.

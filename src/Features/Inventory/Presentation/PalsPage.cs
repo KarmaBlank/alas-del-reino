@@ -3,7 +3,7 @@ namespace Worldloom.Features.Inventory.Presentation;
 
 /// <summary>
 /// El apartado «Criaturas» de la mochila (`inventario.md` §2.4): todas las tuyas
-/// y, de la elegida, su nivel, qué le da y qué viene en el siguiente.
+/// y, de la elegida, cómo es su cuerpo y qué sabe hacer (`companeras_v2.md`).
 /// </summary>
 public class PalsPage(CreatureGearHooks pals, Key key = null) : StatefulWidget(key)
 {
@@ -44,7 +44,7 @@ public class PalsPageState : State<PalsPage>
         {
             new PortraitView(r.Pal?.Genome, r.Pal is null ? pals.Bird() : null, r.Color, 74 * k),
             new Text(r.Name, style: UiText.Detail(k, color: UiColors.Ink), maxLines: 1, overflow: TextOverflow.Ellipsis),
-            new Text(r.Pal is null ? "Tu ave" : $"Nivel {r.Pal.Level}", style: UiText.Detail(k, color: r.Equipped ? UiColors.GoldInk : UiColors.InkMuted)),
+            new Text(r.Pal is null ? "Tu ave" : char.ToUpper(r.Pal.Stage[0]) + r.Pal.Stage[1..] + (pals.Work(r.Pal).Living ? " · en la base" : ""), style: UiText.Detail(k, color: r.Equipped ? UiColors.GoldInk : UiColors.InkMuted)),
         };
         return new MouseRegion(cursor: SystemMouseCursors.Click, child: new GestureDetector(onTap: () => SetState(() => { _pick = r.Pal; _chosen = true; }), child: new Container(width: w, padding: new EdgeInsets(default(EdgeInsets.CtorAll), 5 * k),
             decoration: new BoxDecoration(color: on ? UiColors.Gold.WithValues(alpha: 0.25) : Notebook.Paper.WithValues(alpha: 0.85), borderRadius: new BorderRadius(default(BorderRadius.CtorCircular), UiRadius.Md * k), border: Border.All(color: on ? UiColors.Gold : UiColors.InkSoft, width: (on ? 2.2 : 1.2) * k)),
@@ -68,43 +68,59 @@ public class PalsPageState : State<PalsPage>
         {
             new Row(crossAxisAlignment: CrossAxisAlignment.Start, children: DartList<Widget>.Of([new PortraitView(c?.Genome, c is null ? pals.Bird() : null, r.Color, 170 * k), new SizedBox(width: UiSpace.Lg * k), new Expanded(child: new Column(crossAxisAlignment: CrossAxisAlignment.Start, mainAxisSize: MainAxisSize.Min, children: head))])),
         };
+        if (c is not null) Work(l, c, pals, k);
         if (c is not null) Growth(l, c, pals, k);
         return new Column(crossAxisAlignment: CrossAxisAlignment.Start, mainAxisSize: MainAxisSize.Min, children: l);
+    }
+
+    /// <summary>Qué hace en tu base y cómo mandarla (`inventario.md` §2.4).</summary>
+    static void Work(DartList<Widget> l, Companion c, CreatureGearHooks pals, double k)
+    {
+        var w = pals.Work(c);
+        l.Add(new SizedBox(height: UiSpace.Md * k));
+        l.Add(new UiSectionTitle("En tu base"));
+        foreach (var s in w.Knows) l.Add(new Text(s, style: UiText.Body(k)));
+        if (w.Knows.IsEmpty) l.Add(new Text("No tiene oficio, pero puede vivir ahí.", style: UiText.Body(k)));
+        l.Add(new SizedBox(height: UiSpace.Sm * k));
+        if (w.Base is null)
+        {
+            l.Add(new Text("Para que trabaje hace falta un establo: se construye con el martillo, en Estaciones.", style: UiText.Detail(k, color: UiColors.GoldInk)));
+            return;
+        }
+        if (!w.Living)
+        {
+            l.Add(new UiButton(label: $"Que se quede a trabajar en {w.Base}", onTap: w.Send));
+            return;
+        }
+        l.Add(new Text($"Vive en {w.Base}. Elige qué hace:", style: UiText.Detail(k)));
+        l.Add(new SizedBox(height: UiSpace.Xs * k));
+        var chips = new DartList<Widget>();
+        foreach (var (id, label) in w.Tasks) chips.Add(new UiChip(label: label, selected: id == w.Task, onTap: () => w.Give(id)));
+        l.Add(new Wrap(spacing: UiSpace.Xs * k, runSpacing: UiSpace.Xs * k, children: chips));
     }
 
     void Growth(DartList<Widget> l, Companion c, CreatureGearHooks pals, double k)
     {
         var s = CompanionSheet.Of(c);
-        bool top = s.XpToNext == 0;
         l.Add(new SizedBox(height: UiSpace.Md * k));
-        l.Add(new Row(children: DartList<Widget>.Of(
-        [
-            new Text($"Nivel {c.Level}", style: UiText.Title(k)),
-            new SizedBox(width: UiSpace.Md * k),
-            new Expanded(child: CombatHudLib._bar(s.LevelProgress, UiColors.Gold, k, height: 12)),
-            new SizedBox(width: UiSpace.Md * k),
-            new Text(top ? "Al máximo" : $"{s.Xp} / {s.XpToNext}", style: UiText.Detail(k)),
-        ])));
-        l.Add(new Text("Sube ganando peleas con ella afuera, y crece en todo.", style: UiText.Detail(k)));
+        l.Add(new UiSectionTitle("Su cuerpo"));
+        double big = BodyGrade.SizeInSpecies(c.Genome);
+        l.Add(new Text((big > 0.75 ? "De las más grandes de su especie: pega y aguanta más." : big < 0.25 ? "De las más chicas de su especie: aguanta menos." : "De tamaño normal para su especie.") + (c.IsYoung ? " Todavía está creciendo." : ""), style: UiText.Detail(k)));
         l.Add(new SizedBox(height: UiSpace.Sm * k));
-        var now = PalStats.Shown(c, c.Level);
-        var next = PalStats.Shown(c, top ? c.Level : c.Level + 1);
+        var now = PalStats.Shown(c);
         for (int i = 0; i < 4; i++)
         {
             var row = new DartList<Widget>
             {
                 new SizedBox(width: 84 * k, child: new Text(Names[i], style: UiText.Body(k))),
-                new SizedBox(width: 48 * k, child: new Text($"{now[i]}", style: UiText.Subtitle(k))),
-                new SizedBox(width: 70 * k, child: new Text(next[i] > now[i] ? $"→ {next[i]}" : "", style: UiText.Body(k, color: UiColors.Moss))),
+                new SizedBox(width: 60 * k, child: new Text($"{now[i]}", style: UiText.Subtitle(k))),
                 new Expanded(child: new Text(Means[i], style: UiText.Detail(k))),
             };
             l.Add(new Padding(padding: new EdgeInsets(default(EdgeInsets.CtorOnly), bottom: UiSpace.Xs * k), child: new Row(children: row)));
         }
-        if (CompanionBoosts.LevelGrowth(c.Level) > CompanionBoosts.HeartCap(c.Bond)) l.Add(new Text("Con más corazones, su nivel le rinde más.", style: UiText.Detail(k, color: UiColors.GoldInk)));
         l.Add(new SizedBox(height: UiSpace.Md * k));
         l.Add(new UiSectionTitle("Ataques"));
         foreach (var a in s.Abilities) l.Add(new Text($"{a.Name}: {a.What}", style: UiText.Body(k)));
-        foreach (var t in s.NextTechniques) l.Add(new Text($"Nivel {t.Level}: aprende {t.Name}", style: UiText.Body(k, color: UiColors.InkMuted)));
         if (pals.Coat(c) is { } coat)
         {
             l.Add(new SizedBox(height: UiSpace.Md * k));

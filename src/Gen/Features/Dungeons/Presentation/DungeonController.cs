@@ -434,7 +434,7 @@ public partial class DungeonController
                 l18_.Add(((System.Func<(long Level, long Seed, long Species)>)(() =>
                 {
                     long seed = r.NextInt(D.Shl(1L, 30));
-                    return (Level: WildLevel.Of(seed, pick, far), Seed: seed, Species: pick.Number);
+                    return (Level: BodyGrade.Of(CreatureGenome.Create(pick, seed)), Seed: seed, Species: pick.Number);
                 }))());
             }
         });

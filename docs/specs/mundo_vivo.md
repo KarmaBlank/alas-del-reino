@@ -344,8 +344,8 @@ lugares.
 ### 7.2 Oficios
 
 Herrero, cocinero, pescador, granjero, domador, mercader, carpintero.
-Como en Ecos, cada oficio sube **haciéndolo**, sin XP aparte que
-grindear, y desbloquea recetas y mejoras. Las criaturas con la aptitud
+No hay niveles de oficio (`vision.md`): de haberlo hecho vienen
+recetas, contactos y fama, no números. Las criaturas con la aptitud
 del oficio te ayudan (§5).
 
 ### 7.3 Tu vida en el mundo
@@ -639,7 +639,7 @@ sin pelear si no quieres.
 | **Domador** | El Códice, la liga | El objetivo largo del paraguas |
 | **Gobernante** | Tu pueblo hasta reino (§16) | Estrategia |
 
-Cada oficio sube **haciéndolo** (§7.2), con su gremio y sus recetas.
+En cada oficio avanzas por lo que conoces y quién te conoce (§7.2), no por nivel.
 Ningún oficio es mejor que otro.
 
 ## 15. Sin final: amenazas y una historia que se genera

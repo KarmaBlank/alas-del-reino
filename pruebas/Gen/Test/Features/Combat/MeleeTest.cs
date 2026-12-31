@@ -167,7 +167,7 @@ public static partial class MeleeTestLib
         });
         Comprobar.Group("bloqueo y parry (§4.4)", () =>
         {
-            Comprobar.Test("parry en los primeros 0,18 s", () =>
+            Comprobar.Test("parry en los primeros 0,22 s", () =>
             {
                 var m = new Melee(Weapons.Of(CombatItems.Espada));
                 MeleeTestLib.Run(m, 0.1, block: true);
@@ -179,7 +179,7 @@ public static partial class MeleeTestLib
                 MeleeTestLib.Run(m, 0.4, block: true);
                 var r = m.Receive(frontal: true, weight: 1.0);
                 Comprobar.Expect(r, GuardResult.Blocked);
-                Comprobar.Expect(m.DamageThrough(r, 10.0), Comprobar.CloseTo(2L, 1e-9));
+                Comprobar.Expect(m.DamageThrough(r, 10.0), Comprobar.CloseTo(3L, 1e-9));
                 // Mantener el bloqueo también gasta (3/s, §4.1).
                 Comprobar.Expect(m.Stamina.Value, Comprobar.CloseTo(PlayerStamina.Max - PlayerStamina.BlockCost - PlayerStamina.BlockHold * 0.4, 0.1));
             });

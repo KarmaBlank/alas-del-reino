@@ -24,6 +24,8 @@ public partial class HammerAim
     public readonly (double, double)? Tilt;
     /// <summary>La pieza apuntada (para desarmar y copiar).</summary>
     public readonly PieceRecord Piece;
+    /// <summary>Se mira algo que se usa (una mesa, un cofre) y no cabe nada: manda la E, sin fantasma encima.</summary>
+    public bool OnUsable => Why is not null && Piece is not null && Piece.Def.Use != PieceUse.None && Piece.Def.Use != PieceUse.Lantern;
     public readonly Vector3 FoundAt;
     /// <summary>La pendiente de un andamio que se mira (§9.2), o null.</summary>
     public readonly (long Index, (double H, string Type, double X, double Yaw, double Z) Piece, ScaffoldOfBlueprints Scaffold)? Pending;
@@ -212,7 +214,7 @@ public partial class Hammer
         var a = Aim;
         _showPlan(view, a);
         _showCopyBox(view);
-        if ((a is null) || (a.Plan is not null) || (a.Pending is not null) || HideGhost || (Selecting && (Plan is null)))
+        if ((a is null) || (a.Plan is not null) || (a.Pending is not null) || HideGhost || a.OnUsable || (Selecting && (Plan is null)))
         {
             view.ShowGhost(null, null, false);
         }
@@ -540,16 +542,20 @@ public partial class Hammer
         string mode = Grid ? "G  Grilla" : "G  Libre";
         var name = DartString.ToLowerCase(Def.Name);
         string what = (a is null) ? "Apunta donde construir" : (a.Why ?? $"Clic  Colocar {name}");
+        // Sin dónde poner, lo primero que hay que saber: que la Q elige.
+        if (a is null) return $"{what}  ·  Q  Piezas y estaciones  ·  V  Elegir{free0()}";
+        if (a.OnUsable) return $"Q  Piezas y estaciones  ·  Clic der.  Desarmar {DartString.ToLowerCase(a.Piece.Def.Name)}{free0()}";
+        string free0() => (C.FireNear is not null) ? "  ·  B  Cámara libre" : "";
         string site = ((a is null) || (a.Why is not null) || (C.SiteHint is null)) ? (string)(null) : (string)(C.SiteHint(Def, a.Frame.ToWorld(a.Place.X, a.Place.Z, a.Place.H)));
         string gives = (site is null) ? "" : $"{site}  ·  ";
         string undo = (C._state.UndoTarget() is null) ? "" : "  ·  Ctrl+Z  Deshacer";
         string off = ((a is { } t20_ ? t20_.Piece : default(PieceRecord)) is not null) ? "  ·  Clic der.  Desarmar" : "";
         string wall = (((a is { } t21_ ? t21_.Piece : default(PieceRecord)) is not null) && WallHoles.CanHole(a.Piece.Type)) ? "  ·  X  Hueco  ·  Shift+X  Vidrio" : "";
         // B a la vista (pedido del dueño, 2026-12-18): cerca de una fogata.
-        string free = (C.FireNear is not null) ? "  ·  B  Cámara libre" : "";
+        string free = free0();
         string turn = (Grid && BuildDrag.IsPost(Def)) ? (_under ? "R  Poner encima" : "R  Poner debajo") : "R  Girar";
         string hold = (Grid && BuildDrag.Works(Def)) ? "  ·  Mantén y arrastra  Seguir" : "";
-        return ($"{gives}{what}{hold}{off}{wall}  ·  Q  Piezas  ·  {turn}  ·  {mode}{undo}" + $"  ·  V  Elegir{free}");
+        return ($"{gives}{what}  ·  Q  Piezas y estaciones  ·  {turn}{hold}{off}{wall}  ·  {mode}{undo}" + $"  ·  V  Elegir{free}");
     }
 
     /// <summary>Un poste que va debajo del piso que se mira (R).</summary>

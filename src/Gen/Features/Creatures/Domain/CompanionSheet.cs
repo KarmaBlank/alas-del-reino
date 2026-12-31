@@ -192,51 +192,10 @@ public partial class CompanionSheet
         get => Companion.Genome.StatPotentials;
     }
 
-    // ── Progreso (§17.5) ──
+    // ── Lo que sabe (`companeras_v2.md`) ──
     public long Level
     {
-        get => Companion.Level;
-    }
-
-    public long Xp
-    {
-        get => Companion.Xp;
-    }
-
-    public long XpToNext
-    {
-        get => Companion.XpToNext;
-    }
-
-    /// <summary>0–1 hacia el nivel siguiente (1 en el máximo).</summary>
-    public double LevelProgress
-    {
-        get => (XpToNext == 0) ? 1.0 : D.Clamp((double)((double)Xp / XpToNext), 0.0, 1.0);
-    }
-
-    /// <summary>Lo que aprenderá y en qué nivel.</summary>
-    public DartList<(long Level, string Name)> NextTechniques
-    {
-        get
-        {
-            var now = D.Build(new DartSet<string>(), l7_ =>
-            {
-                foreach (var t in Techniques.Known(Elements, Level))
-                {
-                    l7_.Add(t.Id);
-                }
-            });
-            return D.Build(new DartList<(long Level, string Name)>(), l8_ =>
-            {
-                foreach (var t in Techniques.Known(Elements, MaxLevel))
-                {
-                    if (!now.Contains(t.Id))
-                    {
-                        l8_.Add((Level: t.Level, Name: t.Name));
-                    }
-                }
-            });
-        }
+        get => BodyGrade.Knows(Companion.Genome, Companion.Strength);
     }
 
     // ── Vínculo (§17.4) ──

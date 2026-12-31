@@ -98,7 +98,7 @@ public partial class Combatant
         var el = g.Species.Elements;
         return new Combatant(id: id, side: side, species: g.Species.Number, seed: g.Seed, level: level, elements: el, maxHp: D.Round(((30 + 6 * level) * f(0L) * sizeK)), atk: (8 + 2 * level) * f(1L), def: (2L + 0.8 * level) * f(2L), spd: (6L + 0.5 * level) * f(3L), techniques: D.Build(new DartList<string>(), l1_ =>
         {
-            foreach (var t in global::Worldloom.Features.Combat.Domain.Techniques.Loadout(el, level))
+            foreach (var t in global::Worldloom.Features.Combat.Domain.Techniques.Loadout(el, BodyGrade.Knows(g, level)))
             {
                 l1_.Add(t.Id);
             }

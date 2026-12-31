@@ -162,18 +162,25 @@ public static partial class MountClassTestLib
             // La cría come como siempre.
             Comprobar.Expect(TameDiet.Taste(giant, raw(giant), grown: false), Taste.Loved);
         });
-        Comprobar.Test("el nivel sube con la distancia y la clase", () =>
+        Comprobar.Test("la fuerza sale del cuerpo: clase, tamaño y edad", () =>
         {
             PlanetCodex.Use(7L, CodexMode.Planet);
             var sp = PlanetCodex.Active.Species;
             var small = sp.FirstWhere((SpeciesDef s) => MountClass.Of(s) == MountClass.Small);
             var giant = sp.FirstWhere((SpeciesDef s) => MountClass.Of(s) == MountClass.Giant);
-            for (long seed = 0; seed < 30; seed++)
+            CreatureGenome big = null, little = null;
+            for (long seed = 0; seed < 60; seed++)
             {
-                Comprobar.Expect(WildLevel.Of(seed, small, 50.0), Comprobar.InInclusiveRange(2L, 4L));
-                Comprobar.Expect(WildLevel.Of(seed, giant, 1500.0), Comprobar.InInclusiveRange(11L, 13L));
-                Comprobar.Expect(WildLevel.Of(seed, giant, 1e6), 20L);
+                var g = CreatureGenome.Create(small, seed);
+                Comprobar.Expect(BodyGrade.Of(g), Comprobar.InInclusiveRange(2L, 8L));
+                Comprobar.Expect(BodyGrade.Of(CreatureGenome.Create(giant, seed)) > BodyGrade.Of(CreatureGenome.Create(giant, seed, growth: 0.4)), Comprobar.IsTrue);
+                if (big is null || g.Size > big.Size) big = g;
+                if (little is null || g.Size < little.Size) little = g;
             }
+            Comprobar.Expect(BodyGrade.Of(big) > BodyGrade.Of(little) + 3, Comprobar.IsTrue);
+            // La cría solo sabe la básica; de adulta, las suyas.
+            Comprobar.Expect(BodyGrade.Knows(CreatureGenome.Create(small, 3L, growth: 0.4), 1L), 1L);
+            Comprobar.Expect(BodyGrade.Knows(CreatureGenome.Create(small, 3L), 4L), 10L);
         });
         // El inicio de verdad de cada mundo.
         (TerrainSampler, FlightCreatureWorld, Vector3) world(long seed)

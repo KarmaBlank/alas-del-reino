@@ -12,6 +12,8 @@ L=${WL_CANDADO:-$PWD/.pantalla.lock}
 if [ -e "$L" ]; then echo "pantalla ocupada: $(cat "$L")"; exit 1; fi
 if tasklist | grep -qi "alas_del_reino.exe"; then echo "hay otro juego nuestro abierto"; exit 1; fi
 T=$1; shift
+# `WL_SIN_KIT=1`: como un jugador nuevo, sin las herramientas de `--prueba`.
+KIT=--prueba; [ -n "$WL_SIN_KIT" ] && KIT=
 echo "worldloom-godot $(date +%H:%M:%S)" > "$L"; trap 'rm -f "$L"' EXIT
 # Cada prueba empieza con un mundo limpio; `WL_GUARDADO=1` sigue con el de antes.
 [ -z "$WL_GUARDADO" ] && rm -rf .prueba/alas_del_reino
@@ -23,9 +25,9 @@ export WL_MUDO=1 WORLDLOOM_PRUEBA=1 APPDATA="$(cygpath -w "$PWD/.prueba")"
 if [ -n "$WL_EXE" ]; then
   # El .exe no escribe en la consola: su registro se muestra al final.
   LOG=$(cygpath -w "$PWD/.prueba/registro.txt"); rm -f .prueba/registro.txt
-  timeout "$T" nice -n 5 "$WL_EXE" $WL_GODOT --log-file "$LOG" --screen ${WL_MONITOR:-1} --resolution ${WL_TAM:-1280x720} -- --prueba "$@" 2>&1
+  timeout "$T" nice -n 5 "$WL_EXE" $WL_GODOT --log-file "$LOG" --screen ${WL_MONITOR:-1} --resolution ${WL_TAM:-1280x720} -- $KIT "$@" 2>&1
   cat .prueba/registro.txt
 else
-  timeout "$T" nice -n 5 "$GD" $WL_GODOT --path . --screen ${WL_MONITOR:-1} --resolution ${WL_TAM:-1280x720} -- --prueba "$@" 2>&1
+  timeout "$T" nice -n 5 "$GD" $WL_GODOT --path . --screen ${WL_MONITOR:-1} --resolution ${WL_TAM:-1280x720} -- $KIT "$@" 2>&1
 fi
 rm -f "$AT/override.cfg"

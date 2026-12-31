@@ -14,6 +14,8 @@ public static class ItemCards
     {
         l.Add(new Text(Items.Of(id).Name, style: UiText.Subtitle(k)));
         l.Add(new Text(under, style: UiText.Detail(k)));
+        if (ItemUse.What(id) is { } what) l.Add(new Text(what, style: UiText.Detail(k, color: UiColors.Ink)));
+        if (ItemUse.EatenBy(id) is { } eaten) l.Add(new Text(eaten, style: UiText.Detail(k, color: UiColors.Ink)));
         foreach (var line in CharacterSheet.ItemLines(id, armor: worn.Armor, trinket: worn.Trinket)) l.Add(new Text(line, style: UiText.Detail(k, color: UiColors.Ink)));
     }
 
@@ -56,10 +58,11 @@ public static class ItemCards
         const string click = "Clic: fabricar · mantén: varias";
         if (r.Station == StationOfRecipes.Hand) return click;
         if (r.Station == StationOfRecipes.Campfire) return here ? click : "Acércate a una fogata";
-        if (r.Station == StationOfRecipes.Kiln) return "Se hace en el horno";
-        if (r.Station == StationOfRecipes.Mason) return "Se hace en la mesa de cantero";
-        if (r.Station == StationOfRecipes.Loom) return "Se hace en el telar";
-        if (r.Station == StationOfRecipes.Anvil) return "Se hace en el yunque";
-        return r.Station == StationOfRecipes.Woodpile ? "Sale de la leñera" : "Se hace en la mesa de trabajo";
+        var at = r.Station == StationOfRecipes.Kiln ? "el horno"
+            : r.Station == StationOfRecipes.Mason ? "la mesa de cantero"
+            : r.Station == StationOfRecipes.Loom ? "el telar"
+            : r.Station == StationOfRecipes.Anvil ? "el yunque"
+            : r.Station == StationOfRecipes.Woodpile ? "la leñera" : "la mesa de trabajo";
+        return $"Se hace en {at}. Se construye con el martillo, en Estaciones.";
     }
 }

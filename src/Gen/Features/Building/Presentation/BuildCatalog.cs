@@ -52,7 +52,7 @@ public partial class BuildCatalogState : State<BuildCatalog>
     {
         double k = UiScale.Of(context);
         var sel = C.SelectedPiece;
-        var tab = _tab ?? ((C.Plan is not null) ? (object)(_plansTab) : (object)(sel.Category));
+        var tab = _tab ?? ((C.Plan is not null) ? (object)(_plansTab) : C.HasWorkbench ? (object)(sel.Category) : (object)(PieceCategory.Stations));
         DartList<PieceDef> pieces = (tab is PieceCategory) ? D.Build(new DartList<PieceDef>(), l2_ =>
         {
             foreach (var p in Pieces.InCategory(((PieceCategory)tab)))
@@ -71,7 +71,7 @@ public partial class BuildCatalogState : State<BuildCatalog>
             {
                 l3_.Add(new Row(children: DartList<global::Worldloom.Interfaz.Widget>.Of(new global::Worldloom.Interfaz.Widget[]
                 {
-                    new Text("Piezas", style: UiText.Title(k)),
+                    new Text("Qué construir", style: UiText.Title(k)),
                     new Spacer(),
                     new GestureDetector(onTap: _close, child: new UiKeyHint(keyLabel: "Q", action: "cerrar")),
                 })));
@@ -119,7 +119,7 @@ public partial class BuildCatalogState : State<BuildCatalog>
                         {
                             C.Select(Pieces.IndexOf(p.Id));
                             _close();
-                        }, child: new CatalogCell(p, selected: p.Id == sel.Id, k: k)));
+                        }, child: PieceGuide.Says(p.Id) is null ? new CatalogCell(p, selected: p.Id == sel.Id, k: k) : new StationCell(p, p.Id == sel.Id, C.MissingFor(p.Cost), k)));
                     }
                 })));
                 l3_.Add(new SizedBox(height: UiSpace.Lg * k));
@@ -137,6 +137,37 @@ public partial class BuildCatalogState : State<BuildCatalog>
                 })));
             }))))),
         }));
+    }
+}
+
+/// <summary>Una estación o máquina: además del costo, para qué sirve (`construccion.md` §5.2.1).</summary>
+public class StationCell(PieceDef def, bool selected, DartMap<string, long> missing, double k) : StatelessWidget
+{
+    public override Widget Build(BuildContext context)
+    {
+        double size = 58L * k;
+        return new Container(width: 350L * k, padding: new EdgeInsets(default(EdgeInsets.CtorAll), UiSpace.Sm * k), decoration: new BoxDecoration(color: UiColors.Paper, borderRadius: new BorderRadius(default(BorderRadius.CtorCircular), UiRadius.Md * k), border: Border.All(color: selected ? UiColors.Gold : UiColors.InkSoft, width: selected ? 3.0 : 1.4)), child: new Row(crossAxisAlignment: CrossAxisAlignment.Start, children: DartList<Widget>.Of(new Widget[]
+        {
+            new SizedBox(width: size, height: size, child: new CustomPaint(painter: new PieceIconPainter(def.Id))),
+            new SizedBox(width: UiSpace.Sm * k),
+            new Expanded(child: new Column(crossAxisAlignment: CrossAxisAlignment.Start, mainAxisSize: MainAxisSize.Min, children: D.Build(new DartList<Widget>(), l =>
+            {
+                l.Add(new Text(def.Name, style: UiText.Body(k)));
+                l.Add(new Text(PieceGuide.Says(def.Id), style: UiText.Detail(k)));
+                l.Add(new SizedBox(height: UiSpace.Xs * k));
+                l.Add(new Wrap(spacing: UiSpace.Sm * k, children: D.Build(new DartList<Widget>(), w =>
+                {
+                    foreach (var e in def.Cost.Entries)
+                    {
+                        w.Add(new Row(mainAxisSize: MainAxisSize.Min, children: DartList<Widget>.Of(new Widget[]
+                        {
+                            new ItemIcon(e.Key, size: 18L * k),
+                            new Text($" {e.Value} {DartString.ToLowerCase(Items.Of(e.Key).Name)}", style: UiText.Detail(k, color: missing.ContainsKey(e.Key) ? UiColors.Ember : UiColors.Ink)),
+                        })));
+                    }
+                })));
+            }))),
+        })));
     }
 }
 

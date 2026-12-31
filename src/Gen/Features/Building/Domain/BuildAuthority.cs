@@ -769,13 +769,32 @@ public partial class BuildAuthority
                 }
             }
         }) : new DartList<long>();
-        if (items.IsEmpty && pots.IsEmpty)
+        // Lo que las ayudantes sacan (comida para los corrales, `granja.md` §7.1): todo o nada.
+        var take = new DartMap<string, DartMap<string, long>>();
+        if (D.IsMap(req["q"]))
+        {
+            foreach (var e in D.AsMap<object, object>(req["q"]).Entries)
+            {
+                long left = BuildAuthorityLib._int(e.Value);
+                foreach (var (id, chest) in chests)
+                {
+                    long n = System.Math.Min(left, chest.Count((string)e.Key));
+                    if (n <= 0) continue;
+                    if (!take.ContainsKey($"{id}")) take[$"{id}"] = new DartMap<string, long>();
+                    take[$"{id}"][(string)e.Key] = n;
+                    left -= n;
+                }
+                if (left > 0) return;
+            }
+        }
+        if (items.IsEmpty && pots.IsEmpty && take.IsEmpty)
         {
             return;
         }
         emit(new DartMap<string, object>
         {
             { "k", "ayuda" },
+            { "q", take },
             { "b", @base },
             { "c", chests.IsEmpty ? (long?)(null) : (long?)((((long, Inventory))(object)chests.First).Item1) },
             { "o", items },

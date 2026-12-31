@@ -1380,7 +1380,7 @@ public partial class VillageController
                 continue;
             }
             _invite = s;
-            Hud.Value = new VillageHud($"{p.Name} te invita a un duelo (Nv {((DuelCreature)(object)p.Team.Last).Level})", detail: "E: aceptar · Esc: no, gracias");
+            Hud.Value = new VillageHud($"{p.Name} te invita a un duelo contra su {_duelName(p)}", detail: "E: aceptar · Esc: no, gracias");
             return;
         }
     }
@@ -1629,7 +1629,7 @@ public partial class VillageController
             case var c52_ when c52_ == VillagerRole.Trainer:
                 if (_progress.TrainersBeaten.Get(p.Id) != Day)
                 {
-                    opts.Add(new Option($"Duelo (Nv {((DuelCreature)(object)p.Team.Last).Level})", () =>
+                    opts.Add(new Option($"Duelo contra su {_duelName(p)}", () =>
                     {
                         Close();
                         _duelTrainer(s);
@@ -1641,7 +1641,7 @@ public partial class VillageController
                 if (m is not null)
                 {
                     var why = _world.League.Blocked(m, _progress);
-                    opts.Add(new Option(why ?? $"Retar: {m.Title} · Nv {m.Level}", () =>
+                    opts.Add(new Option(why ?? $"Retar: {m.Title}", () =>
                     {
                         if (why is not null)
                         {
@@ -1915,6 +1915,12 @@ public partial class VillageController
     }
 
     // ── Duelos (§8) ────────────────────────────────────────────────────
+    /// <summary>Con quién pelea: su mejor criatura, por su nombre.</summary>
+    static string _duelName(Villager p)
+    {
+        return (CreatureFamilyLib.SpeciesByNumber(((DuelCreature)(object)p.Team.Last).Species) is { } s ? s.Name : "criatura").ToLowerInvariant();
+    }
+
     public void _duelTrainer(Person s)
     {
         var p = s.PersonValue;
@@ -2285,7 +2291,7 @@ public partial class VillageController
                 var m = _memberFor(p);
                 if (m is not null)
                 {
-                    label = $"{m.Title} · Nv {m.Level}";
+                    label = m.Title;
                 }
             }
             else if (s.Distance < TalkReach * 2.5)

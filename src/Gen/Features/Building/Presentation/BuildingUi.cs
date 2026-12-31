@@ -112,7 +112,7 @@ public partial class BuildingHintView : StatelessWidget
 
     public override Widget Build(BuildContext context)
     {
-        return new ValueListenableBuilder<string>(valueListenable: Controller.Hint, builder: (BuildContext context2, string text, Widget _1) => new AnimatedSwitcher(duration: UiMotion.Quick, child: (text is null) ? (Widget)(new SizedBox(default(SizedBox.CtorShrink))) : (Widget)(new UiPrompt(text, key: new ValueKey<string>(text)))));
+        return new ListenableBuilder(listenable: Listenable.Merge(DartList<Listenable>.Of(new Listenable[] { Controller.Hint, Controller.Catalog })), builder: (BuildContext context2, Widget _1) => (Controller.Catalog.Value ? null : Controller.Hint.Value) is var text ? new AnimatedSwitcher(duration: UiMotion.Quick, child: (text is null) ? (Widget)(new SizedBox(default(SizedBox.CtorShrink))) : (Widget)(new UiPrompt(text, key: new ValueKey<string>(text)))) : null);
     }
 }
 
@@ -128,9 +128,9 @@ public class BuildCostView : StatelessWidget
     public override Widget Build(BuildContext context)
     {
         double k = InventoryUiLib.UiScaleOf(context);
-        return new ListenableBuilder(listenable: Listenable.Merge(DartList<Listenable>.Of(new Listenable[] { _c.Cost, _c.Active })), builder: (BuildContext _1, Widget _2) =>
+        return new ListenableBuilder(listenable: Listenable.Merge(DartList<Listenable>.Of(new Listenable[] { _c.Cost, _c.Active, _c.Catalog })), builder: (BuildContext _1, Widget _2) =>
         {
-            if (_c.Cost.Value is not { } text || _c.Active.Value) return new SizedBox(default(SizedBox.CtorShrink));
+            if (_c.Cost.Value is not { } text || _c.Active.Value || _c.Catalog.Value) return new SizedBox(default(SizedBox.CtorShrink));
             var cut = text.IndexOf('|');
             return new UiCard(padding: new EdgeInsets(default(EdgeInsets.CtorAll), UiSpace.Md * k), child: new Column(mainAxisSize: MainAxisSize.Min, crossAxisAlignment: CrossAxisAlignment.Start, children: D.Build(new DartList<Widget>(), l =>
             {

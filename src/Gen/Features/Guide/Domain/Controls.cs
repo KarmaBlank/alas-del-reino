@@ -105,7 +105,7 @@ public static partial class ControlsLib
         {
             ("Clic", "colocar · mantenido, pinta"),
             ("Clic derecho", "desarmar lo apuntado"),
-            ("Q", "catálogo de piezas"),
+            ("Q", "elegir qué construir: estaciones, paredes, techos…"),
             ("R / Shift + R", "girar"),
             ("G", "grilla sí / no"),
             ("F", "copiar la pieza que miras"),
@@ -116,6 +116,16 @@ public static partial class ControlsLib
             ("Ctrl+S", "guardar lo elegido como plano"),
             ("Vista de obra: WASD · Espacio / Ctrl o C · Shift", "mover la cámara · subir / bajar · más rápido"),
             ("Vista de obra: Q · 1–9 · F", "catálogo · pieza · otra página"),
+        })),
+        ("Estaciones y ayudantes", DartList<(string, string)>.Unmodifiable(new (string, string)[]
+        {
+            ("Martillo · Q", "la mesa de trabajo, el horno y las demás están en «Estaciones»"),
+            ("E en una estación", "encargar cosas y ver quién puede atenderla"),
+            ("E en el establo", "elegir qué criaturas viven y trabajan ahí"),
+            ("E mirando a quien trabaja", "cambiarle la tarea"),
+            ("Un cofre al lado", "la estación toma de ahí lo que necesita y ahí deja lo que hace"),
+            ("Animales de corral", "lazo o su comida en la mano para llevarlos · E con su comida: dos comidos tienen una cría"),
+            ("Hablar con un aldeano", "algunos se mudan a tu base si hay un lecho libre"),
         })),
         ("Cofres y viaje", DartList<(string, string)>.Unmodifiable(new (string, string)[]
         {

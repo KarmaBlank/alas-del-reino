@@ -1,6 +1,8 @@
 // Traducido de features/digging/domain/cave_field.dart.
 #nullable disable
 namespace Worldloom.Features.Digging.Domain;
+using System.Runtime.Intrinsics;
+using Worldloom.Core.Noise;
 
 
 /// <summary>
@@ -287,6 +289,7 @@ public partial class CaveField
         _warpY = n(14L, WarpWave);
         _warpZ = n(15L, WarpWave);
         _entrance = n(16L, EntranceWave);
+        _lanes();
     }
 
     /// <summary>El de esta semilla y este mar (uno por isolate).</summary>
@@ -337,6 +340,11 @@ public partial class CaveField
     public void Sample(double x, double y, double z, double[] @out, long o)
     {
         double len = System.Math.Sqrt(x * x + y * y + z * z);
+        if (SimplexLanes.On)
+        {
+            _sampleLanes(x, y, z, len, @out, (int)o);
+            return;
+        }
         double ux = x / len;
         double uy = y / len;
         double uz = z / len;
@@ -368,6 +376,59 @@ public partial class CaveField
         @out[o + 9] = _layer.GetNoise3(ux * rl, uy * rl, uz * rl);
         @out[o + 10] = _pillar.GetNoise3(ux * rp, uy * rp, uz * rp);
         @out[o + 11] = _pillarGate.GetNoise3(x, y, z);
+    }
+
+    Vector256<double> _freqA, _freqB, _freqC, _freqD;
+    Vector128<int> _seedA, _seedB, _seedC, _seedD;
+
+    /// <summary>Las semillas y las ondas de los 16 ruidos, de a cuatro ([_sampleLanes]).</summary>
+    void _lanes()
+    {
+        static (Vector256<double>, Vector128<int>) four(FastNoiseLite a, FastNoiseLite b, FastNoiseLite c, FastNoiseLite d, int more = 0) =>
+            (Vector256.Create(a.Frequency, b.Frequency, c.Frequency, d.Frequency), Vector128.Create((int)a.Seed, (int)b.Seed + more, (int)c.Seed, (int)d.Seed));
+        (_freqA, _seedA) = four(_warpX, _warpY, _warpZ, _region);
+        (_freqB, _seedB) = four(_noA, _noB, _noGate, _rough);
+        (_freqC, _seedC) = four(_spW, _pillarGate, _layer, _pillar);
+        (_freqD, _seedD) = four(_cheese, _cheese, _spA, _spB, 1);
+    }
+
+    /// <summary>[Sample] de a cuatro ruidos: los mismos valores, bit a bit.</summary>
+    void _sampleLanes(double x, double y, double z, double len, double[] @out, int o)
+    {
+        static Vector256<double> run(Vector128<int> seed, Vector256<double> f, Vector256<double> px, Vector256<double> py, Vector256<double> pz)
+        {
+            (px, py, pz) = (px * f, py * f, pz * f);
+            SimplexLanes.Turn(ref px, ref py, ref pz);
+            return SimplexLanes.Four(seed, px, py, pz);
+        }
+        double ux = x / len, uy = y / len, uz = z / len, h = len - Sea;
+        double rl = Sea + h * LayerSquash, rp = Sea + h * PillarSquash;
+        Vector256<double> ax = Vector256.Create(x), ay = Vector256.Create(y), az = Vector256.Create(z);
+        var a = run(_seedA, _freqA, ax, ay, az);
+        var b = run(_seedB, _freqB, ax, ay, az);
+        var c = run(_seedC, _freqC, Vector256.Create(x, x, ux * rl, ux * rp), Vector256.Create(y, y, uy * rl, uy * rp), Vector256.Create(z, z, uz * rl, uz * rp));
+        double wx = x + WarpAmp * a[0], wy = y + WarpAmp * a[1], wz = z + WarpAmp * a[2];
+        double wl = System.Math.Sqrt(wx * wx + wy * wy + wz * wz);
+        double vx = wx / wl, vy = wy / wl, vz = wz / wl, wh = wl - Sea;
+        double rc = Sea + wh * CheeseSquash, rs = Sea + wh * SpaghettiSquash;
+        Vector256<double> dx = Vector256.Create(vx * rc, vx * rc, vx * rs, vx * rs) * _freqD, dy = Vector256.Create(vy * rc, vy * rc, vy * rs, vy * rs) * _freqD, dz = Vector256.Create(vz * rc, vz * rc, vz * rs, vz * rs) * _freqD;
+        SimplexLanes.Turn(ref dx, ref dy, ref dz);
+        // La segunda octava del queso, con el punto ya girado.
+        var twice = Vector256.Create(1.0, _cheese.Lacunarity, 1.0, 1.0);
+        var d = SimplexLanes.Four(_seedD, dx * twice, dy * twice, dz * twice);
+        double amp = _cheese._fractalBounding;
+        @out[o] = d[0] * amp + d[1] * (amp * _cheese._gain);
+        @out[o + 1] = a[3];
+        @out[o + 2] = d[2];
+        @out[o + 3] = d[3];
+        @out[o + 4] = c[0];
+        @out[o + 5] = b[0];
+        @out[o + 6] = b[1];
+        @out[o + 7] = b[2];
+        @out[o + 8] = b[3];
+        @out[o + 9] = c[2];
+        @out[o + 10] = c[3];
+        @out[o + 11] = c[1];
     }
 
     /// <summary>
@@ -1012,6 +1073,41 @@ public partial class CaveLattice
         return (i < 0) ? 0L : ((i > most) ? most : i);
     }
 
+    readonly double[] _w27 = new double[27];
+
+    /// <summary>
+    /// Suma a [t] los 27 vértices desde (a, b, c) con sus pesos [w], de a cuatro
+    /// valores por instrucción. Mismo orden y sin fundir producto y suma: da lo
+    /// mismo, bit a bit, que de a uno (`cuevas_v2.md` §15.10).
+    /// </summary>
+    void _blend(double[] t, long a, long b, long c, double[] w)
+    {
+        ref double v = ref System.Runtime.InteropServices.MemoryMarshal.GetArrayDataReference(Values);
+        ref double to = ref System.Runtime.InteropServices.MemoryMarshal.GetArrayDataReference(t);
+        // Una caja fuera de la rejilla no puede pasar: [_in] la recorta.
+        System.ArgumentOutOfRangeException.ThrowIfGreaterThan(_at(a + 2, b + 2, c + 2) + CaveField.Raw, Values.Length);
+        System.ArgumentOutOfRangeException.ThrowIfNegative(_at(a, b, c));
+        var s0 = Vector256.LoadUnsafe(ref to);
+        var s1 = Vector256.LoadUnsafe(ref to, 4);
+        var s2 = Vector256.LoadUnsafe(ref to, 8);
+        int n = 0;
+        for (long k = c; k < c + 3; k++)
+            for (long j = b; j < b + 3; j++)
+            {
+                nuint o = (nuint)_at(a, j, k);
+                for (int i = 0; i < 3; i++, o += (nuint)CaveField.Raw)
+                {
+                    var q = Vector256.Create(w[n++]);
+                    s0 += Vector256.LoadUnsafe(ref v, o) * q;
+                    s1 += Vector256.LoadUnsafe(ref v, o + 4) * q;
+                    s2 += Vector256.LoadUnsafe(ref v, o + 8) * q;
+                }
+            }
+        s0.StoreUnsafe(ref to);
+        s1.StoreUnsafe(ref to, 4);
+        s2.StoreUnsafe(ref to, 8);
+    }
+
     /// <summary>El hueco en (x, y, z) (dentro de la caja) con el suelo a [ground].</summary>
     public double Air(double x, double y, double z, double ground)
     {
@@ -1034,39 +1130,19 @@ public partial class CaveLattice
         long a = _in(i - 1 - I0, Ni - 3);
         long b = _in(j - 1 - J0, Nj - 3);
         long c0 = _in(k - 1 - K0, Nk - 3);
+        // Los 27 pesos, en el mismo orden de siempre.
+        double[] w27 = _w27;
+        for (int dk = 0, c = 0; dk < 3; dk++)
+            for (int dj = 0; dj < 3; dj++)
+                for (int di = 0; di < 3; di++) w27[c++] = ws[di] * ws[3 + dj] * ws[6 + dk];
         double[] t = _t;
-        t.FillRange(0L, CaveField.Raw, 0.0);
-        double[] v = Values;
-        for (long c = 0; c < 27; c++)
-        {
-            long di = D.Mod(c, 3);
-            long dj = D.Mod((D.DivInt(c, 3)), 3);
-            long dk = D.DivInt(c, 9);
-            double w2 = ws[di] * ws[3 + dj] * ws[6 + dk];
-            if (w2 == 0)
-            {
-                continue;
-            }
-            long o = _at(a + di, b + dj, c0 + dk);
-            for (long r = 0; r < CaveField.Raw; r++)
-            {
-                t[r] += v[o + r] * w2;
-            }
-        }
+        System.Array.Clear(t);
+        _blend(t, a, b, c0, w27);
         double air = Field.WithGrottos(Field.AirFrom(t, 0L, depth, ground), t, x, y, z);
         if (RockShape.On && air > 0L && air < RockShape.Cavern)
         {
             Field.Slope(ws, (x / CaveField.Step) - i, (y / CaveField.Step) - j, (z / CaveField.Step) - k, x / len, y / len, z / len);
-            double[] up = Field.Up;
-            for (long c = 0; c < 27; c++)
-            {
-                long o = _at(a + (D.Mod(c, 3)), b + (D.Mod((D.DivInt(c, 3)), 3)), c0 + (D.DivInt(c, 9)));
-                double w2 = up[c];
-                for (long r = 0; r < CaveField.Raw; r++)
-                {
-                    t[r] += v[o + r] * w2;
-                }
-            }
+            _blend(t, a, b, c0, Field.Up);
             air = CaveField.Rocky(air, Field.WithGrottos(Field.AirFrom(t, 0L, depth, ground), t, x * (1 + CaveField.Step / len), y * (1 + CaveField.Step / len), z * (1 + CaveField.Step / len)), x, y, z);
         }
         return Field.Dammed(air, x, y, z, len);

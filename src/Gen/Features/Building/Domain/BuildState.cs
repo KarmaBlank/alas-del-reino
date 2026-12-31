@@ -1272,6 +1272,14 @@ public partial class BuildState
                         chest.Add((string)e.Key, BuildStateLib._int(e.Value));
                     }
                 }
+                if (D.IsMap(c["q"]))
+                {
+                    foreach (var e in D.AsMap<object, object>(c["q"]).Entries)
+                    {
+                        if (Chests[long.Parse((string)e.Key)] is not { } from) continue;
+                        foreach (var x in D.AsMap<object, object>(e.Value).Entries) from.Remove((string)x.Key, BuildStateLib._int(x.Value));
+                    }
+                }
                 foreach (var m in (D.AsList<object>(c["m"])) ?? new DartList<object>())
                 {
                     if (Pots[BuildStateLib._int(m)] is { } t43_) t43_.Water(now);

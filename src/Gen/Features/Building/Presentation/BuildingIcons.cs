@@ -580,7 +580,8 @@ public partial class PieceIconPainter : CustomPainter
                 c.DrawPicture((_meshIcons[Id] ??= _meshIcon(Id)));
                 break;
             default:
-                BuildingIconsLib._dot(c, new Offset(32.0, 32.0), 14.0, BuildingIconsLib._stone);
+                // Sin dibujo propio: la pieza misma (`construccion.md` §5.2.1).
+                c.DrawPicture((_meshIcons[Id] ??= _meshIcon(Id)));
                 break;
         }
     }
@@ -595,10 +596,10 @@ public partial class PieceIconPainter : CustomPainter
         DartList<(double, DartList<Vector3>, long)> tris = new DartList<(double, DartList<Vector3>, long)>();
         void add(DartList<Vector3> p, Vector3 n, Vector3 col)
         {
-            double light = 0.62 + 0.38 * System.Math.Abs(n.Dot(Vector3.Create(0.3, 0.8, 0.52)));
+            double light = 0.42 + 0.58 * System.Math.Abs(n.Dot(Vector3.Create(0.3, 0.8, 0.52)));
             long ch(double v)
             {
-                return D.Round((D.Pow(D.Clamp((double)(v * light), 0.0, 1.0), 1L / 2.2) * 255L));
+                return D.Round((D.Pow(D.Clamp((double)(v * light), 0.0, 1.0), 1L / 1.7) * 255L));
             }
             var q = D.Build(new DartList<Vector3>(), l68_ =>
             {

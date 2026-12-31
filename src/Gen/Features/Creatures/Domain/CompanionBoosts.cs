@@ -49,18 +49,15 @@ public partial class CompanionBoosts
     }
 
     /// <summary>
-    /// Lo que crece en todo por su nivel: de 0 a +25 % en el 30. El cariño pone el
-    /// tope, +5 % por corazón (§17.6).
+    /// Lo que ya le sumaban sus niveles a una de antes: se le respeta, a las
+    /// nuevas no les suma nada (`companeras_v2.md` §6). El cariño no da fuerza.
     /// </summary>
-    public static double Growth(long level, double bond) =>
-        System.Math.Min(LevelGrowth(level), HeartCap(bond));
 
     public static double LevelGrowth(long level) => 0.25 * (level - 1) / (Companion.MaxLevel - 1);
-    public static double HeartCap(double bond) => 0.05 * D.Clamp(Hearts.Of(bond), 1L, 5L);
 
     public static CompanionBoosts Of(Companion c, long? level = null)
     {
-        double g = Growth(level ?? c.Level, c.Bond);
+        double g = LevelGrowth(level ?? c.Level);
         // El equipo (`fauna_por_planeta.md` §5): todo lo puesto, multiplicado.
         var fx = c.Gear.Effects;
         return new CompanionBoosts(vigor: 1 + g, damage: (1 + g) * fx.Damage, damageTaken: (1 - g) * fx.DamageTaken, speed: (1 + g) * fx.Speed, stamina: (1 + g) * fx.MaxStamina, staminaRegen: fx.StaminaRegen, sprintCost: fx.SprintCost, glideSink: fx.GlideSink, swimSpeed: fx.SwimSpeed, abilityCharge: (1 + g) * fx.AbilityCharge, recovery: fx.Recovery);

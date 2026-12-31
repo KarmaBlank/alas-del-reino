@@ -258,6 +258,17 @@ las nuevas van al final de `Pieces.all`. Cada pieza tiene **categoría**
 Costos: cada pieza en §15 (tabla de datos de `Pieces.cs`); como regla,
 una pared o un suelo cuesta ~2 del material, un bloque ~3, un camino 1.
 
+#### 5.2.1 «Estaciones», lo primero (2026-12-31, pedido del dueño)
+
+- La primera pestaña de la Q es **Estaciones**: mesa de trabajo, cofre,
+  horno, yunque, telar, mesa de cantero, leñera, establo, corral y nido,
+  en ese orden, cada una con **para qué sirve** y lo que cuesta (en rojo
+  lo que falta). Mientras no haya mesa de trabajo, la Q abre ahí.
+- Los textos y el orden, en `PieceGuide`. El martillo en la mano dice
+  siempre «Q  Piezas y estaciones», y su ficha, que con él se levantan
+  la mesa y las demás.
+- El ícono de una pieza sin dibujo propio es su malla proyectada.
+
 ### 5.3 Cómo se ven
 
 - Mismas reglas que v1 (§15 viejo): facetadas, sin cubos planos, con las

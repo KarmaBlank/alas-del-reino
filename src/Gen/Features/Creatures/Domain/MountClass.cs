@@ -129,22 +129,6 @@ public sealed partial class MountClass : DartEnum
 }
 
 /// <summary>
-/// El nivel de una salvaje (`progreso_doma.md` §5): sube con lo lejos que
-/// está del inicio y con su clase.
-/// </summary>
-public static partial class WildLevel
-{
-    public const long Max = 20;
-
-    public static long Of(long seed, SpeciesDef s, double distance)
-    {
-        long far = D.Clamp(D.Floor((distance / 400L)), 0L, 12L);
-        long c = (s is null) ? 0L : (MountClass.Of(s) is { } t4_ ? ((long?)t4_.Index) : default(long?)) ?? 0;
-        return D.Clamp((2 + (D.Mod(System.Math.Abs(seed), 3)) + far + 2 * c), 2L, Max);
-    }
-}
-
-/// <summary>
 /// Las riendas (`progreso_doma.md` §3): van en la mochila, no se gastan y
 /// al subirte se usa la mejor.
 /// </summary>

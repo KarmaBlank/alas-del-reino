@@ -1223,6 +1223,7 @@ public partial class FarmController
 
     public void _setHint(string t)
     {
+        t ??= _animalHint();
         if (((string)(object)Hint.Value) != t)
         {
             Hint.Value = t;
@@ -2288,7 +2289,7 @@ public partial class FarmController
         {
             return;
         }
-        _doWork(who, c.Level, at);
+        _doWork(who, c.Strength, at);
     }
 
     /// <summary>
@@ -2987,7 +2988,7 @@ public partial class FarmController
             {
                 foreach (var c in mine)
                 {
-                    l163_.Add((Bond: c, Hearts: c.Hearts, Jobs: _activeOf(c), Level: c.Level, Seed: c.Genome.Seed));
+                    l163_.Add((Bond: c, Hearts: c.Hearts, Jobs: _activeOf(c), Level: c.Strength, Seed: c.Genome.Seed));
                 }
             }));
         }
@@ -3098,6 +3099,10 @@ public partial class FarmController
         {
             grow = 0L;
             carry = false;
+        }
+        if (carry)
+        {
+            _feedPens(@base.Id);
         }
         if ((!water) && (grow == 0) && (!carry) && (!sow) && (till == 0))
         {
@@ -3585,7 +3590,7 @@ public partial class FarmController
         {
             if (_wild is { } t174_) t174_.Remove(D.Whole(c["i"]), dies: D.Eq(c["m"], "cazar"));
         }
-        if ((D.Eq(c["k"], "comida")) && (D.Eq(c["j"], _me)))
+        if ((D.Eq(c["k"], "comida")) && (D.Eq(c["j"], _me)) && !D.Eq(c["ay"], true))
         {
             Camp.Say((c["cr"] is not null) ? "¡Nació una cría!" : _fedText(c));
         }

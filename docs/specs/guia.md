@@ -36,8 +36,9 @@ lo que conviene ahora. Orienta sin dar un lugar, una marca ni un paso.
 
 - **Dónde**: «¿Qué me aconsejas?» al hablar con un aldeano, y arriba en F1.
 - **Orden** (vale lo primero que aún no cumples): herido, primeras
-  herramientas, pico, fogata y casa, primera criatura, cobre, hilos de los
-  santuarios, estaciones, hierro. Con todo hecho, una frase para explorar.
+  herramientas, pico, fogata y martillo, mesa de trabajo (con el martillo y la
+  Q), primera criatura, cobre y horno, hilos de los santuarios, una criatura que
+  atienda las estaciones, hierro. Con todo hecho, una frase para explorar.
 
 ### 2.2 El claro de práctica
 

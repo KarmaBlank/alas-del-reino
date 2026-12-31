@@ -1376,6 +1376,15 @@ El ruido en la placa, con la vuelta a la memoria:
   cualquier pared (misma malla, comprobable punto por punto) y después densidad y luz en
   la placa.
 
+### 15.10 Cavar más rápido en el procesador (2026-12-31)
+
+- Los 16 ruidos de cada punto salen **de a cuatro** (`SimplexLanes`,
+  AVX2) y la mezcla de los 27 vértices también (`CaveLattice._blend`).
+  Sin AVX2, el camino de antes.
+- **Las paredes no cambian**: el resumen de la malla es idéntico, bit a
+  bit, en los tres casos de `Pruebas.exe --voxeles gruta|picado|lejos`.
+- Por sección con pared: **20,85 → 13,67 ms** (picado 15,11; lejos 7,66).
+
 ### 15.9 Lo negro en la pared de la caverna
 
 En las fotos de la caverna hay manchas negras en la pared del fondo. Con

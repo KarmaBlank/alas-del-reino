@@ -566,6 +566,12 @@ public static partial class MainLib
         }
         // `--foto-templo <carpeta>`: recorre el templo más cercano
         // (`mazmorras.md`).
+        long aguaPelea = args.IndexOf("--foto-agua-pelea");
+        if (aguaPelea >= 0 && aguaPelea + 1 < args.Length)
+        {
+            AguaPhoto.Dir = args[aguaPelea + 1];
+            AguaPhoto.Start();
+        }
         long golpe = args.IndexOf("--foto-golpe");
         if (golpe >= 0 && golpe + 1 < args.Length)
         {

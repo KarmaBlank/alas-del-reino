@@ -663,6 +663,24 @@ public partial class DamagePop
     public readonly double At;
     /// <summary>A tope o con reacción: más grande y dorado.</summary>
     public readonly bool Strong;
+    /// <summary>De qué elemento fue (null: arma sola) y si le dolió más (1) o menos (−1).</summary>
+    public CreatureElement Element;
+    public int Affinity;
+    /// <summary>Lo que pasó («Tormenta»), si pasó algo.</summary>
+    public string Word;
+    /// <summary>Dónde fue, si no es donde miras.</summary>
+    public Vector3 At3;
+
+    /// <summary>El color del elemento, claro para leerse sobre cualquier fondo.</summary>
+    public Color Tint => Element is null ? (Strong ? UiColors.Gold : Colors.White) : TintOf(Element);
+
+    public static Color TintOf(CreatureElement e)
+    {
+        var v = FightZoneView.ElementColor(e);
+        double top = System.Math.Max(v.X, System.Math.Max(v.Y, v.Z));
+        long C(double x) => D.Round(255 * (0.35 + 0.65 * x / top));
+        return new Color(0xff000000L | (C(v.X) << 16) | (C(v.Y) << 8) | C(v.Z));
+    }
 
     public DamagePop(long id, long value, double at, bool strong = false)
     {
@@ -681,10 +699,23 @@ public partial class DamagePop
 public partial class CombatDamageView : StatelessWidget
 {
     public readonly ValueNotifier<DartList<DamagePop>> Pops;
+    /// <summary>Apagados en Opciones.</summary>
+    public static bool Hidden = false;
+    /// <summary>Dónde cae un punto del mundo en la pantalla (null: atrás o afuera).</summary>
+    public readonly System.Func<Vector3, Offset> Place;
 
-    public CombatDamageView(ValueNotifier<DartList<DamagePop>> pops, Key key = null) : base(key: key)
+    public CombatDamageView(ValueNotifier<DartList<DamagePop>> pops, System.Func<Vector3, Offset> place = null, Key key = null) : base(key: key)
     {
+        this.Place = place;
         this.Pops = pops;
+    }
+
+    /// <summary>Del centro de la pantalla: junto a la mira o sobre a quien le llegó.</summary>
+    Offset PopAt(DamagePop p, double t, double k)
+    {
+        double up = ((-14L) - 46L * t - 12 * (D.Mod(p.Id, 2))) * k;
+        if (p.At3 is not null && Place?.Invoke(p.At3) is { } o) return new Offset(o.Dx, o.Dy + up);
+        return new Offset((34 + 10 * (D.Mod(p.Id, 3))) * k, up);
     }
 
     public override Widget Build(BuildContext context)
@@ -692,9 +723,13 @@ public partial class CombatDamageView : StatelessWidget
         double k = UiScale.Of(context);
         return new IgnorePointer(child: new ValueListenableBuilder<DartList<DamagePop>>(valueListenable: Pops, builder: (BuildContext context2, DartList<DamagePop> list, Widget _1) => new Stack(children: D.Build(new DartList<Widget>(), l16_ =>
         {
+            if (Hidden)
+            {
+                return;
+            }
             foreach (var p in list)
             {
-                l16_.Add(new Align(key: new ValueKey<long>(p.Id), alignment: Alignment.Center, child: new TweenAnimationBuilder<double>(tween: new Tween<double>(begin: 0.0, end: 1.0), duration: new DartDuration(milliseconds: D.Round((DamagePop.Life * 1000L))), builder: (BuildContext context3, double t, Widget child) => new Opacity(opacity: D.Clamp((double)(1L - t * t), 0.0, 1.0), child: new Transform(default(Transform.CtorTranslate), offset: new Offset((34 + 10 * (D.Mod(p.Id, 3))) * k, ((-14L) - 46L * t - 12 * (D.Mod(p.Id, 2))) * k), child: new Transform(default(Transform.CtorScale), scale: 1L + 0.35 * System.Math.Max((double)0L, 1L - t * 6L), child: child))), child: new Text($"{p.Value}", style: UiText.Detail(k, color: p.Strong ? UiColors.Gold : Colors.White).CopyWith(fontSize: (p.Strong ? 26L : 19L) * k, fontWeight: FontWeight.W800, shadows: DartList<Shadow>.Unmodifiable(new Shadow[] { new Shadow(blurRadius: 4.0, color: Colors.Black87) }))))));
+                l16_.Add(new Align(key: new ValueKey<long>(p.Id), alignment: Alignment.Center, child: new TweenAnimationBuilder<double>(tween: new Tween<double>(begin: 0.0, end: 1.0), duration: new DartDuration(milliseconds: D.Round((DamagePop.Life * 1000L))), builder: (BuildContext context3, double t, Widget child) => new Opacity(opacity: D.Clamp((double)(1L - t * t), 0.0, 1.0), child: new Transform(default(Transform.CtorTranslate), offset: PopAt(p, t, k), child: new Transform(default(Transform.CtorScale), scale: 1L + 0.35 * System.Math.Max((double)0L, 1L - t * 6L), child: child))), child: new Text((p.Word is null) ? $"{p.Value}" : $"{p.Value} {p.Word}", style: UiText.Detail(k, color: p.Tint).CopyWith(fontSize: (p.Strong ? 32L : (p.Affinity < 0 ? 18L : 24L)) * k, fontWeight: FontWeight.W800, shadows: DartList<Shadow>.Unmodifiable(new Shadow[] { new Shadow(blurRadius: 4.0, color: Colors.Black87) }))))));
             }
         }))));
     }
@@ -1093,7 +1128,7 @@ public static partial class CombatHudLib
         bool low = m.Hp <= MountGuard.WarnAt;
         return new UiCard(padding: new EdgeInsets(default(EdgeInsets.CtorAll), UiSpace.Sm * k), child: new ConstrainedBox(constraints: new BoxConstraints(minWidth: 190L * k), child: new Column(crossAxisAlignment: CrossAxisAlignment.Start, mainAxisSize: MainAxisSize.Min, children: D.Build(new DartList<Widget>(), l28_ =>
         {
-            l28_.Add(new Text($"{m.Name} · Nv {m.Level}", style: UiText.Detail(k, color: UiColors.Ink).CopyWith(fontWeight: FontWeight.W600)));
+            l28_.Add(new Text(m.Name, style: UiText.Detail(k, color: UiColors.Ink).CopyWith(fontWeight: FontWeight.W600)));
             l28_.Add(new SizedBox(height: 2L * k));
             l28_.Add(new Text(low ? "Aguante · ¡se cansa!" : "Aguante", style: UiText.Detail(k, color: low ? UiColors.Ember : UiColors.InkMuted)));
             l28_.Add(new SizedBox(height: 2L * k));
@@ -1125,7 +1160,7 @@ public static partial class CombatHudLib
         {
             l29_.Add(new Row(children: D.Build(new DartList<Widget>(), l30_ =>
             {
-                l30_.Add(new Expanded(child: new Text(($"{(u.OnMe ? "⚠ " : "")}{u.Name} · Nv {u.Level}" + $"{(u.Tired ? " (cansada)" : "")}"), overflow: TextOverflow.Ellipsis, style: UiText.Detail(k, color: UiColors.Ink).CopyWith(fontWeight: u.OnMe ? FontWeight.W700 : FontWeight.W500))));
+                l30_.Add(new Expanded(child: new Text(($"{(u.OnMe ? "⚠ " : "")}{u.Name}" + $"{(u.Tired ? " (cansada)" : "")}"), overflow: TextOverflow.Ellipsis, style: UiText.Detail(k, color: UiColors.Ink).CopyWith(fontWeight: u.OnMe ? FontWeight.W700 : FontWeight.W500))));
                 if (u.Hit > 0)
                 {
                     l30_.Add(new Text($"−{u.Hit}", style: UiText.Detail(k, color: UiColors.Ember).CopyWith(fontWeight: FontWeight.W700)));

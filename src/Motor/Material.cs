@@ -172,6 +172,8 @@ public sealed class FmatInfo
     /// </summary>
     public int FullRow;
     public bool Transparent, Reflects;
+    /// <summary>Se dibuja después del agua: si no, ella lo tapa.</summary>
+    public bool Front;
 }
 
 public static class MaterialRegistryLib

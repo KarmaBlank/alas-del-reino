@@ -136,16 +136,14 @@ arrastrando. O con Ctrl+clic». La pantalla Equipo del menú de Esc ya no existe
 
 ### 2.4 El apartado «Criaturas» (2026-12-31, pedido del dueño)
 
-El dueño: «que haya otro apartado de criaturas para ver bien su nivel, que al
-final ¿de qué sirve que suban de nivel?». Dos pestañas arriba: **Mochila** y
-**Criaturas**. Reemplaza la página «Tus criaturas» del libro de la J.
+Dos pestañas arriba: **Mochila** y **Criaturas**. Reemplaza la página «Tus criaturas»
+del libro de la J. Sin nivel ni experiencia (`criaturas.md` §17.5).
 
-- A la izquierda, todas con su retrato y su nivel. Clic la muestra.
-- A la derecha: corazones, «Que vaya contigo», la barra de nivel, y **vida,
-  fuerza, defensa y rapidez con lo que serán en el nivel siguiente** (54 → 60).
-  Son los mismos números con que entra a pelear (`PalStats`).
-- Sin puntos para repartir: el nivel sube todo solo (`criaturas.md` §17.6).
-- Sus ataques y en qué nivel aprende los que faltan.
+- A la izquierda, todas con su retrato y su edad (cría, joven, adulta). Clic la muestra.
+- A la derecha: corazones, «Que vaya contigo» y **su cuerpo**: en una frase, si es grande
+  o chica para su especie, y su vida, fuerza, defensa y rapidez con para qué sirve cada
+  una. Son los mismos números con que entra a pelear (`PalStats`).
+- Sus ataques.
 - Código: `PalsPage.cs`.
 
 ## 3. Orden

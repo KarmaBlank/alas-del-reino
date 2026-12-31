@@ -65,7 +65,7 @@ public partial class WeaponProfile
     /// <summary>Cuánto más ancho barre la pose (el mandoble, ×1,3).</summary>
     public readonly double SweepScale;
 
-    public WeaponProfile(string id, double damage, double speed, double reach, double arcDeg, double poise, double blockPass, bool burns = false, bool isBow = false, bool choppingTool = false, WeaponKind kind = null, double parryWindow = 0.18, double blockStamina = 1.0, double staminaMult = 1.0, double sweepScale = 1.0)
+    public WeaponProfile(string id, double damage, double speed, double reach, double arcDeg, double poise, double blockPass, bool burns = false, bool isBow = false, bool choppingTool = false, WeaponKind kind = null, double parryWindow = 0.15, double blockStamina = 1.0, double staminaMult = 1.0, double sweepScale = 1.0)
     {
         kind ??= WeaponKind.OneHand;
         this.Id = id;
@@ -130,11 +130,11 @@ public static partial class Weapons
         new WeaponProfile(id: "hacha_hierro", damage: 8.5, speed: 0.9, reach: 1.5, arcDeg: 90.0, poise: 2.0, blockPass: 0.25, choppingTool: true),
         new WeaponProfile(id: "pico_cobre", damage: 7.5, speed: 0.85, reach: 1.5, arcDeg: 70.0, poise: 2.5, blockPass: 0.25, choppingTool: true),
         new WeaponProfile(id: "pico_hierro", damage: 8.0, speed: 0.85, reach: 1.5, arcDeg: 70.0, poise: 2.5, blockPass: 0.25, choppingTool: true),
-        new WeaponProfile(id: CombatItems.Espada, damage: 8.0, speed: 1.0, reach: 1.8, arcDeg: 100.0, poise: 1.5, blockPass: 0.2),
-        new WeaponProfile(id: CombatItems.EspadaEscudo, damage: 7.0, speed: 1.15, reach: 1.7, arcDeg: 100.0, poise: 1.3, blockPass: 0.05, kind: WeaponKind.Shield, parryWindow: 0.22, blockStamina: 0.5, staminaMult: 0.9),
+        new WeaponProfile(id: CombatItems.Espada, damage: 8.0, speed: 1.0, reach: 1.8, arcDeg: 100.0, poise: 1.5, blockPass: 0.3, parryWindow: 0.22),
+        new WeaponProfile(id: CombatItems.EspadaEscudo, damage: 7.0, speed: 1.15, reach: 1.7, arcDeg: 100.0, poise: 1.3, blockPass: 0.05, kind: WeaponKind.Shield, parryWindow: 0.12, blockStamina: 0.5, staminaMult: 0.9),
         new WeaponProfile(id: CombatItems.Mandoble, damage: 9.0, speed: 0.7, reach: 2.6, arcDeg: 130.0, poise: 3.0, blockPass: 0.3, kind: WeaponKind.TwoHand, parryWindow: 0.10, blockStamina: 1.2, staminaMult: 1.4, sweepScale: 1.3),
-        new WeaponProfile(id: CombatItems.Lanza, damage: 9.0, speed: 0.9, reach: 2.4, arcDeg: 40.0, poise: 1.5, blockPass: 0.25),
-        new WeaponProfile(id: CombatItems.Maza, damage: 11.0, speed: 0.75, reach: 1.6, arcDeg: 90.0, poise: 3.0, blockPass: 0.2),
+        new WeaponProfile(id: CombatItems.Lanza, damage: 9.0, speed: 0.9, reach: 2.4, arcDeg: 40.0, poise: 1.5, blockPass: 0.25, parryWindow: 0.18),
+        new WeaponProfile(id: CombatItems.Maza, damage: 11.0, speed: 0.75, reach: 1.6, arcDeg: 90.0, poise: 3.0, blockPass: 0.2, parryWindow: 0.12),
         new WeaponProfile(id: CombatItems.Baston, damage: 5.0, speed: 1.0, reach: 1.8, arcDeg: 80.0, poise: 1.0, blockPass: 0.35, kind: WeaponKind.Caster, parryWindow: 0.0),
         new WeaponProfile(id: CombatItems.Varita, damage: 2.0, speed: 1.1, reach: 1.2, arcDeg: 70.0, poise: 0.5, blockPass: 0.35, kind: WeaponKind.Caster, parryWindow: 0.0),
         new WeaponProfile(id: CombatItems.Arco, damage: 0.0, speed: 1.0, reach: 0.0, arcDeg: 0.0, poise: 0.0, blockPass: 1.0, isBow: true, kind: WeaponKind.Bow),

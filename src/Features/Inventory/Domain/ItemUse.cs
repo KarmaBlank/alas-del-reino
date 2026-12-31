@@ -38,14 +38,14 @@ public static class ItemUse
         [Items.Cana] = "Para pescar.",
         [Items.Trampa] = "Déjala en el suelo y vuelve más tarde: atrapa animales chicos.",
         [Items.Olla] = "Ponla en la fogata para cocinar sopas y guisos.",
-        ["martillo"] = "Para construir: paredes, pisos, techos y estaciones.",
+        ["martillo"] = "Con él en la mano construyes: la mesa de trabajo, el horno, el establo, paredes, techos… Q muestra todo.",
         ["catalejo"] = "Mira de cerca lo que está lejos.",
         ["balde"] = "Carga agua y la echa donde quieras.",
         ["hilo_urdimbre"] = "Une máquinas para pasar energía de una a otra.",
         ["cinta_urdimbre"] = "Lleva objetos sola de un cofre o máquina a otro.",
         ["jaula"] = "Déjala en el suelo y vuelve más tarde: atrapa un animal de granja.",
         ["dardo_sueno"] = "Duerme a un animal de granja para poder cargarlo.",
-        ["lazo_ganado"] = "Para atrapar y llevar animales de granja.",
+        ["lazo_ganado"] = "Ata una vaca, una oveja, una gallina… y camina contigo hasta el corral.",
         ["cristal_viaje"] = "Se gasta al viajar rápido.",
     };
 
@@ -54,12 +54,21 @@ public static class ItemUse
     {
         var parts = new List<string>();
         if (What(id) is { } what) parts.Add(what);
+        if (EatenBy(id) is { } eaten) parts.Add(eaten);
         var uses = UsedIn(id);
         if (uses.Count > 0) parts.Add("Sirve para: " + string.Join(", ", uses.GetRange(0, System.Math.Min(6, uses.Count))) + (uses.Count > 6 ? "…" : "."));
         return parts.Count == 0 ? "Un material." : string.Join("\n", parts);
     }
 
-    static string What(string id)
+    /// <summary>Qué animales de corral lo comen (para atraerlos y que críen), o null.</summary>
+    public static string EatenBy(string id)
+    {
+        var who = new List<string>();
+        foreach (var s in FarmAnimals.All) if (s.Eats(id)) who.Add(s.Role);
+        return who.Count == 0 ? null : $"Le gusta a: {string.Join(", ", who)}. Con esto te siguen y crían.";
+    }
+
+    public static string What(string id)
     {
         if (Lines.TryGetValue(id, out var line)) return line;
         if (GearItems.ById(id) is { } gear) return "Equipo de tu criatura: " + gear.Effect;

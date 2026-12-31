@@ -48,12 +48,16 @@ public static partial class WeaponKindsTestLib
             Comprobar.Expect(spentA, Comprobar.CloseTo(spentB * 0.5, 1e-9));
             Comprobar.Expect(a.DamageThrough(GuardResult.Blocked, 20.0), Comprobar.CloseTo(1L, 1e-9));
         });
-        Comprobar.Test("parry: más ventana con escudo, menos con mandoble", () =>
+        Comprobar.Test("parry: la espada sola tiene la ventana larga; el escudo es para aguantar", () =>
         {
-            var a = new Melee(shield);
+            var a = new Melee(Weapons.Of(CombatItems.Espada));
             a.Stamina.Value = 100.0;
             hold(a, 0.2, block: true);
             Comprobar.Expect(a.Receive(frontal: true, weight: 1.0), GuardResult.Parried);
+            var c = new Melee(shield);
+            hold(c, 0.2, block: true);
+            Comprobar.Expect(c.Receive(frontal: true, weight: 1.0), GuardResult.Blocked);
+            Comprobar.Expect(shield.BlockPass < Weapons.Of(CombatItems.Espada).BlockPass, Comprobar.IsTrue);
             var b = new Melee(great);
             hold(b, 0.15, block: true);
             Comprobar.Expect(b.Receive(frontal: true, weight: 1.0), GuardResult.Blocked);

@@ -93,6 +93,11 @@ public partial class StationPanelState : State<StationPanel>
                     }
                     l1_.Add(new SizedBox(height: UiSpace.Md * k));
                     l1_.Add(_queue(q, k));
+                    if (C.Crew is not null && C.Build.Pieces[id.Value] is { } piece)
+                    {
+                        l1_.Add(new SizedBox(height: UiSpace.Md * k));
+                        l1_.Add(_crew(C.Crew(kind, piece.Base), k));
+                    }
                 }))),
             })),
             new SizedBox(height: UiSpace.Md * k),
@@ -197,6 +202,22 @@ public partial class StationPanelState : State<StationPanel>
                 l4_.Add(new Padding(padding: new EdgeInsets(default(EdgeInsets.CtorOnly), top: UiSpace.Xs * k), child: new Text(q.Workers.Any(StationRules.IsHelper) ? "Trabajando, con ayuda" : "Trabajando", style: UiText.Detail(k, color: UiColors.Moss))));
             }
         }));
+    }
+
+    /// <summary>Quién la atiende mientras no estás, o qué falta (`estaciones.md` §4.1).</summary>
+    global::Worldloom.Interfaz.Widget _crew(CrewInfo crew, double k)
+    {
+        var l = new DartList<global::Worldloom.Interfaz.Widget> { new UiSectionTitle("Quién la atiende"), new SizedBox(height: UiSpace.Xs * k) };
+        if (crew.Missing is not null) l.Add(new Text(crew.Missing, style: UiText.Detail(k)));
+        foreach (var m in crew.Members)
+        {
+            l.Add(new Padding(padding: new EdgeInsets(default(EdgeInsets.CtorOnly), bottom: UiSpace.Xs * k), child: new Row(children: DartList<global::Worldloom.Interfaz.Widget>.Of(new global::Worldloom.Interfaz.Widget[]
+            {
+                new Expanded(child: new Text(m.Doing is null ? m.Name : $"{m.Name} · {m.Doing}", style: UiText.Body(k))),
+                m.Put is null ? new Text("Trabaja aquí", style: UiText.Body(k, color: UiColors.Moss)) : new UiButton(label: "Que la atienda", onTap: m.Put),
+            }))));
+        }
+        return new Column(crossAxisAlignment: CrossAxisAlignment.Start, mainAxisSize: MainAxisSize.Min, children: l);
     }
 
     public global::Worldloom.Interfaz.Widget _orderRow(StationQueue q, StationOrder o, double k)

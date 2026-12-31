@@ -3,11 +3,31 @@
 Última actualización: 2026-12-31. El plan completo está en
 [specs/migracion_godot.md](specs/migracion_godot.md).
 
-**La v0.21.0 está publicada (2026-12-31)** en las releases de GitHub; quien tiene
+**La v0.23.0 está publicada (2026-12-31)** en las releases de GitHub; quien tiene
 la v0.17.0 o posterior se actualiza desde el juego. El código de Godot
 está en la rama `godot` de ese mismo repo; `main` sigue siendo el de Flutter.
 
-## Sigue: la v0.22.0 (sin publicar)
+## Hacia dónde va
+
+El diseño entero quedó aprobado el 2026-12-31: `specs/vision.md` manda sobre los demás.
+Orden: **razas y pueblos que se vean distintos** (`aldeas_y_liga.md` §14 y §16), y después
+arcos y la primera guarida, el pueblo vivo, monedas y restaurante, caravanas y ecosistema,
+amenaza y reinos, mar, cielo, forja y hechizos, mañas y dones.
+
+## La v0.23.0 (2026-12-31)
+
+| Qué | Spec |
+|---|---|
+| Las criaturas atacan con ritmo, en cadena, y se turnan en grupo | `combate_v3.md` §7.3 |
+| El rayo corre por el agua; números con el color del elemento | `combate_v3.md` §6.1 y §7.2 |
+| Efectos de pelea hechos de luz; el arma se ve nadando | `combate_v3.md` §7.4 |
+| La espada sola es la del parry; el escudo, para aguantar | `combate.md` §17.2 |
+| Criaturas sin nivel ni experiencia: la fuerza está en el cuerpo | `criaturas.md` §17.5, `companeras_v2.md` |
+| Los animales comen solos; líneas que explican el corral | `granja.md` §7.1 y §7.2 |
+| Estaciones: para qué sirven, quién las atiende | `construccion.md` §5.2.1, `estaciones.md` §4.2 |
+| Cavar más rápido en el procesador | `cuevas_v2.md` §15.10 |
+
+## La v0.22.0 (2026-12-31)
 
 Pedido del dueño (2026-12-31): revisar que todas las mecánicas funcionen de verdad.
 

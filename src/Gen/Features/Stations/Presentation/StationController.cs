@@ -59,6 +59,8 @@ public partial class StationController
     /// ayudante que la atendía lleva el bulto (`granja.md` §9.7).
     /// </summary>
     public System.Action<long, long?> OnDone;
+    /// <summary>Quién puede atender una estación (tipo y base); lo dice la granja.</summary>
+    public System.Func<StationOfRecipes, long, CrewInfo> Crew;
     // ── El cuadro ──────────────────────────────────────────────────────
     public bool _attending = false;
     public long? _attendingAt;

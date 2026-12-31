@@ -385,52 +385,19 @@ public partial class CampView
     /// del color del elemento y un halo grande y suave alrededor; la escala
     /// la pone la mano.
     /// </summary>
-    private UnlitMaterial _orbMatLate;
-    private bool _orbMatLateSet;
-    public UnlitMaterial _orbMat
-    {
-        get
-        {
-            if (!_orbMatLateSet) { _orbMatLate = D.Also(new UnlitMaterial(), o8_ =>
-            {
-                o8_.AlphaMode = AlphaMode.Blend;
-                o8_.BaseColorFactor = Vector4.Create(1.0, 1.0, 1.0, 0.95);
-            }); _orbMatLateSet = true; }
-            return _orbMatLate;
-        }
-        set { _orbMatLate = value; _orbMatLateSet = true; }
-    }
-    private UnlitMaterial _orbHaloMatLate;
-    private bool _orbHaloMatLateSet;
-    public UnlitMaterial _orbHaloMat
-    {
-        get
-        {
-            if (!_orbHaloMatLateSet) { _orbHaloMatLate = D.Also(new UnlitMaterial(), o9_ =>
-            {
-                o9_.AlphaMode = AlphaMode.Blend;
-                o9_.BaseColorFactor = Vector4.Create(1.0, 1.0, 1.0, 0.3);
-            }); _orbHaloMatLateSet = true; }
-            return _orbHaloMatLate;
-        }
-        set { _orbHaloMatLate = value; _orbHaloMatLateSet = true; }
-    }
+    /// <summary>Punto de luz de cara a la cámara (`combate_v3.md` §7.4).</summary>
+    readonly PreprocessedMaterial _orbMat = FightZoneView.Light(radius: 0.011, halo: 2.6);
     private Node HandOrbLate;
     private bool HandOrbLateSet;
     public Node HandOrb
     {
         get
         {
-            if (!HandOrbLateSet) { HandOrbLate = D.Also(new Node(name: "hechizo-vista", mesh: new Mesh(new SphereGeometry(radius: 0.009, segments: 8L, rings: 6L), _orbMat)), o10_ =>
+            if (!HandOrbLateSet) { HandOrbLate = D.Also(new Node(name: "hechizo-vista", mesh: new Mesh(FightZoneView.SparkQuad(), _orbMat)), o10_ =>
             {
                 o10_.ShadowCastingMode = ShadowCastingMode.Off;
                 o10_.Layers = CampViewLib.NoReflection;
                 o10_.Scale = Vector3.All(TravelerBody.Scale);
-                o10_.Add(D.Also(new Node(name: "halo", mesh: new Mesh(new SphereGeometry(radius: 0.017, segments: 10L, rings: 7L), _orbHaloMat)), o11_ =>
-                {
-                    o11_.ShadowCastingMode = ShadowCastingMode.Off;
-                    o11_.Layers = CampViewLib.NoReflection;
-                }));
             }); HandOrbLateSet = true; }
             return HandOrbLate;
         }
@@ -510,15 +477,10 @@ public partial class CampView
     {
         get
         {
-            if (!BodyOrbLateSet) { BodyOrbLate = D.Also(new Node(name: "hechizo-cuerpo", mesh: new Mesh(new SphereGeometry(radius: 0.008, segments: 8L, rings: 6L), _orbMat)), o17_ =>
+            if (!BodyOrbLateSet) { BodyOrbLate = D.Also(new Node(name: "hechizo-cuerpo", mesh: new Mesh(FightZoneView.SparkQuad(), _orbMat)), o17_ =>
             {
                 o17_.ShadowCastingMode = ShadowCastingMode.Off;
                 o17_.Layers = CampViewLib.NoReflection;
-                o17_.Add(D.Also(new Node(name: "halo", mesh: new Mesh(new SphereGeometry(radius: 0.016, segments: 10L, rings: 7L), _orbHaloMat)), o18_ =>
-                {
-                    o18_.ShadowCastingMode = ShadowCastingMode.Off;
-                    o18_.Layers = CampViewLib.NoReflection;
-                }));
             }); BodyOrbLateSet = true; }
             return BodyOrbLate;
         }
@@ -1911,9 +1873,7 @@ public partial class CampView
         double r = c.X / m;
         double g = c.Y / m;
         double b = c.Z / m;
-        // El centro un poco más claro (se aclara hacia blanco un 25 %).
-        _orbMat.BaseColorFactor.SetValues(r + (1L - r) * 0.25, g + (1L - g) * 0.25, b + (1L - b) * 0.25, 0.95);
-        _orbHaloMat.BaseColorFactor.SetValues(r, g, b, 0.3);
+        _orbMat.Parameters.SetVec4("tint", Vector4.Create(r * 1.5, g * 1.5, b * 1.5, 1.0));
     }
 
     public Node BodyItem(string id)

@@ -84,33 +84,22 @@ public static partial class TamingTestLib
                 var c = pal(rideable, bond: 60.0);
                 Comprobar.Expect(BondRules.Feed(c, rideable.Favorite), BondRules.FavoriteFood);
                 Comprobar.Expect(BondRules.Feed(c, rideable.Favorite, sinceLast: 2.0), 0L);
-                c.GainXp(10L);
+                BondRules.FightWon(c);
                 Comprobar.Expect(c.Bond, Comprobar.CloseTo(60L + 4L + 3L, 1e-9));
                 BondRules.TimeOut(c, 120.0);
                 Comprobar.Expect(c.Bond, Comprobar.CloseTo(68L, 1e-9));
                 BondRules.TimeOut(c, 1e6);
                 Comprobar.Expect(c.Bond, 100L);
             });
-            Comprobar.Test("nivel tope 30", () =>
-            {
-                var c = pal(small, level: 29L);
-                var up = c.GainXp(100000L);
-                Comprobar.Expect(up, DartList<long>.Of(new long[] { 30L }));
-                Comprobar.Expect(c.Level, Companion.MaxLevel);
-                Comprobar.Expect(c.XpToNext, 0L);
-                Comprobar.Expect(c.GainXp(50L), Comprobar.IsEmpty);
-            });
         });
         Comprobar.Group("Mejoras (§17.6)", () =>
         {
-            Comprobar.Test("crece solo con el nivel, con tope por corazones", () =>
+            Comprobar.Test("lo que ya le daban sus niveles se le respeta", () =>
             {
                 Comprobar.Expect(CompanionBoosts.Of(pal(small)).Damage, 1.0);
                 var c = pal(small, level: 30L, bond: 100.0);
                 Comprobar.Expect(CompanionBoosts.Of(c).Damage, Comprobar.CloseTo(1.25, 1e-9));
                 Comprobar.Expect(CompanionBoosts.Of(c).DamageTaken, Comprobar.CloseTo(0.75, 1e-9));
-                // 2 corazones: hasta +10 %.
-                Comprobar.Expect(CompanionBoosts.Of(pal(small, level: 30L, bond: 40.0)).Speed, Comprobar.CloseTo(1.10, 1e-9));
             });
         });
         Comprobar.Group("Equipo (§17.7, `fauna_por_planeta.md` §5)", () =>
@@ -145,16 +134,13 @@ public static partial class TamingTestLib
             Comprobar.Test("progreso, corazones, casillas, mejoras y habilidades", () =>
             {
                 var c = pal(rideable, level: 6L, bond: 70.0);
-                c.Xp = 30L;
                 var s = CompanionSheet.Of(c);
-                Comprobar.Expect(s.LevelProgress, Comprobar.CloseTo((double)30L / 120L, 1e-9));
                 Comprobar.Expect(s.Hearts, 3L);
                 Comprobar.Expect(s.HeartsLabel, "♥♥♥♡♡");
                 // Silla, alforjas y dos amuletos (`fauna_por_planeta.md` §5).
                 Comprobar.Expect(s.Slots, Comprobar.HasLength(4L));
                 Comprobar.Expect(((SlotView)(object)s.Slots.First).Usable, Comprobar.IsTrue);
                 Comprobar.Expect(((SlotView)(object)s.Slots.First).Options, Comprobar.IsNotEmpty);
-                Comprobar.Expect(s.NextTechniques.Map(((long Level, string Name) t) => t.Level), Comprobar.EveryElement(10L));
                 var abilities = s.Abilities;
                 Comprobar.Expect(abilities, Comprobar.IsNotEmpty);
                 foreach (var a in abilities)

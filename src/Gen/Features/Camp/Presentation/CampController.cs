@@ -4319,6 +4319,9 @@ public partial class CampController : InventoryUiModel
         // Nadando o buceando a pie las manos van libres (`pesca_y_cocina.md`
         // §5.4.1): nada en la mano, ni en 1.ª ni en 3.ª persona.
         bool swim = _onFoot && (rider.Afloat || rider.IsDiving);
+        // Salvo el arma, a flote: se pelea en el agua y tiene que verse.
+        bool armed = swim && (!rider.IsDiving) && _inHand is { } arm && BodyWeapon.Shown.Contains(arm.Id);
+        bool bare = swim && (!armed);
         if (_torchOn && rider.IsDiving)
         {
             _torchOn = false;
@@ -4380,7 +4383,7 @@ public partial class CampController : InventoryUiModel
         var heldKind = Weapons.Of(held).Kind;
         // Con espada y demás, el jinete da tajos desde la silla (parte 2).
         bool riderRanged = (!_onFoot) && (held is not null) && BodyWeapon.Shown.Contains(held);
-        if ((_onFoot || riderRanged) && (!first) && (!swim) && _swingT < 0L && (tool is null) && (_sittingAt is null) && (_lyingOn is null) && (held is not null) && BodyWeapon.Shown.Contains(held))
+        if ((_onFoot || riderRanged) && (!first) && (!bare) && _swingT < 0L && (tool is null) && (_sittingAt is null) && (_lyingOn is null) && (held is not null) && BodyWeapon.Shown.Contains(held))
         {
             (_bodyWeapon ??= new BodyWeapon(itemFor: view.BodyItem, shield: view.BodyShield, orb: view.BodyOrb, bowFor: view.BodyBowFor, bowString: view.BodyBowString, bowArrow: view.BodyBowArrow)).Apply(t, riderRanged ? heldKind : kind, held, WeaponPose, pitch: Game.LookPitch, loaded: Inventory.Count(CombatItems.Flecha) > 0 && WeaponPose.Off > 0L);
         }
@@ -4425,7 +4428,7 @@ public partial class CampController : InventoryUiModel
             hands.ThreadPull = pull;
             hands.GripAt = _onFoot ? (Vector3)((HandGrip is { } t184_ ? t184_() : default(Vector3))) : (Vector3)(null);
             hands.BodyFwd.SetFrom(rider.Forward);
-            hands.RightItem = (swim || cloth) ? (Node)(null) : (Node)(axe ? view.HandAxe : (tool is { } t185_ ? t185_.FirstPerson : default(Node)) ?? (((_onFoot || riderRanged) && (_inHand is not null) && (kind != WeaponKind.Bow)) ? (Node)(view.HeldView(_inHand.Id)) : (Node)(null)));
+            hands.RightItem = (bare || cloth) ? (Node)(null) : (Node)(axe ? view.HandAxe : (tool is { } t185_ ? t185_.FirstPerson : default(Node)) ?? (((_onFoot || riderRanged) && (_inHand is not null) && (kind != WeaponKind.Bow)) ? (Node)(view.HeldView(_inHand.Id)) : (Node)(null)));
             // Tragó el último: la mano baja vacía, sin el cambio de objeto de golpe.
             if (Eating && _onFoot && (!swim) && (!cloth)) hands.RightItem = view.HeldView(_eatId);
             hands.Overhead = (tool is { } t186_ ? ((bool?)t186_.Overhead) : default(bool?)) ?? (axe && _swingT >= 0L && _chopDown);
@@ -4433,7 +4436,7 @@ public partial class CampController : InventoryUiModel
             hands.HangTilt = BowPhoto.PourTilt ?? _bucket.Tilt;
             // La luz del mundo: de noche los brazos se oscurecen con él (§4).
             hands.Light = 0.92 - (_torchOn ? 0.3 : 0.55) * _night;
-            hands.LeftItem = (swim || busy) ? (Node)(null) : (Node)(_torchOn ? view.HandTorch : ((Node)(kind switch
+            hands.LeftItem = (bare || busy) ? (Node)(null) : (Node)(_torchOn ? view.HandTorch : ((Node)(kind switch
             {
                 var c187_ when c187_ == WeaponKind.Shield => view.HandShield,
                 var c188_ when c188_ == WeaponKind.Bow => view.HeldView(_inHand.Id),

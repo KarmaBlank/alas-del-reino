@@ -19,7 +19,7 @@ public static partial class MountGuard
     /// 1 / [cap] = 20 golpes para cansarla (con una salvaje que muerde cada
     /// ~2,4 s, ~48 s quieto; antes 0,06 y en el juego avisaba a los 20 s).
     /// </summary>
-    public const double Cap = 0.05;
+    public const double Cap = 0.03;
     /// <summary>Con menos de esto (fracción del aguante) avisa que se cansa.</summary>
     public const double WarnAt = 0.3;
     /// <summary>Vuelve a avisar solo si se repuso por encima de esto.</summary>

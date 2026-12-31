@@ -407,7 +407,7 @@ public static partial class HelperJobs
                         var c43_ when c43_ == FarmJob.Sow => (Base: "Siembra lo arado vacío con semillas del saco", Job: "Sembrar", Out: "—"),
                         var c44_ when c44_ == FarmJob.Water => (Base: "Moja la huerta y las macetas cada 2 min", Job: "Regar", Out: "—"),
                         var c45_ when c45_ == FarmJob.Cultivate => (Base: "Cosecha lo maduro y vuelve a sembrar", Job: "Cosechar", Out: "—"),
-                        var c46_ when c46_ == FarmJob.Carry => (Base: "Lleva huevos, lana, leche y trufas al cofre", Job: "Cuidar animales", Out: "+4 casillas en las alforjas del ave"),
+                        var c46_ when c46_ == FarmJob.Carry => (Base: "Junta huevos, lana y leche en el cofre, y saca de ahí comida para que críen", Job: "Cuidar animales", Out: "+4 casillas en las alforjas del ave"),
                         var c47_ when c47_ == FarmJob.Mine => (Base: "Trae piedra, pedernal y a veces cristal", Job: "Minar", Out: "1 de cada 3 bloques que picas da uno más"),
                         var c48_ when c48_ == FarmJob.Fish => (Base: "Trae un pez si hay agua cerca de la base", Job: "Pescar", Out: "La picada dura 25 % más"),
                         var c49_ when c49_ == FarmJob.Bench => (Base: "Hace los pedidos de la mesa de trabajo", Job: "Carpintería", Out: "—"),

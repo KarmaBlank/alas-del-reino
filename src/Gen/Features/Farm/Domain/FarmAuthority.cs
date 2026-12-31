@@ -294,8 +294,10 @@ public partial class FarmAuthority
                 {
                     { "pen", penId3 },
                     { "a", pick.Id },
-                    { "o", new DartMap<string, long> { { food2, 1L } } },
+                    { "o", D.Eq(r["ay"], true) ? new DartMap<string, long>() : new DartMap<string, long> { { food2, 1L } } },
                 });
+                // La da una ayudante, del cofre (§7.1): no gasta de tu mochila.
+                if (D.Eq(r["ay"], true)) change["ay"] = true;
                 if (!pick.Adult(now))
                 {
                     return change;
