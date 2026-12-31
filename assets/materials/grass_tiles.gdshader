@@ -74,6 +74,11 @@ uniform vec4 u_trail4 = vec4(0.0);
 uniform vec4 u_trail5 = vec4(0.0);
 uniform vec4 u_trail6 = vec4(0.0);
 uniform vec4 u_trail7 = vec4(0.0);
+// Los pisos (`grass_v2.md`, «Bajo los pisos»): centro y lado de celda.
+uniform sampler2D u_floor_map : hint_default_black, filter_nearest, repeat_disable;
+uniform vec4 u_floor_at = vec4(0.0);
+uniform vec3 u_floor_east = vec3(1.0, 0.0, 0.0);
+uniform vec3 u_floor_north = vec3(0.0, 0.0, 1.0);
 uniform vec4 u_bare_bound = vec4(0.0);
 uniform float u_bare_count = 0.0;
 uniform vec4 u_bare0 = vec4(0.0);
@@ -319,6 +324,16 @@ void Vertex(inout Vtx vx, inout VertexInputs vertex) {
     if (u_bare_count > 14.5) keep = min(keep, BareKeep(ground, u_bare14));
     if (u_bare_count > 15.5) keep = min(keep, BareKeep(ground, u_bare15));
     scale *= keep;
+  }
+  // Bajo un piso: la mata que no cabe en el hueco no sale. 1,8: lo más alto
+  // que llega una brizna sobre su alto de mata.
+  if (u_floor_at.w > 0.0 && scale > 0.0) {
+    vec3 off = ground - u_floor_at.xyz;
+    ivec2 at = ivec2(floor(vec2(dot(off, u_floor_east), dot(off, u_floor_north)) / u_floor_at.w)) + 256;
+    if (all(greaterThanEqual(at, ivec2(0))) && all(lessThan(at, ivec2(512)))) {
+      float gap = texelFetch(u_floor_map, at, 0).r * 255.0;
+      if (gap > 0.5 && (0.14 + 0.2 * tall * tall) * hc.z * 1.8 > (gap - 1.0) / 254.0 * 1.2) scale = 0.0;
+    }
   }
   // Lo que no se ve (lejos, sin densidad, picado) queda en su raíz, sin área:
   // sin calcularle el viento ni el color.

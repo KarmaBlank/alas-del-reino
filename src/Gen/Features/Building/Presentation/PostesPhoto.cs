@@ -15,6 +15,8 @@ using Pieces = global::Worldloom.Features.Building.Domain.Pieces;
 public partial class PostesPhoto
 {
     public static string Dir;
+    /// <summary>`--foto-piso`: solo un piso a ras y otro levantado en el prado (`grass_v2.md`).</summary>
+    public static bool OnlyFloor;
     public static PostesPhoto _run;
     public WorldGame Game;
     public double _clock = 0.0;
@@ -191,6 +193,11 @@ public partial class PostesPhoto
         }
         camp.Receive(new DartMap<string, long> { { BuildMaterials.Martillo, 1L }, { "madera", 200L }, { "piedra", 90L } });
         camp.Selected.Value = inv.Slots.IndexWhere((ItemStack s) => (s is { } t14_ ? t14_.Id : default(string)) == BuildMaterials.Martillo);
+        if (OnlyFloor)
+        {
+            await _piso();
+            return;
+        }
         (Vector3, Vector3, double)? found = _cliff(_me.Position.Clone());
         if (found is null)
         {
@@ -337,6 +344,47 @@ public partial class PostesPhoto
             await _game(1.5);
             await _shot("5_copia_pegada");
         }
+    }
+
+    async Task _piso()
+    {
+        var at = _flat(_me.Position.Clone());
+        var up = at.Normalized();
+        var ahead = _me.Forward.Clone();
+        _stand(at, ahead);
+        await _game(6.0);
+        _build.DebugPick(Pieces.Suelo);
+        _hold = _onFloor(at + (ahead * 0.9));
+        await _game(0.7);
+        _build.Primary();
+        await _game(0.4);
+        var side = up.Cross(ahead).Normalized();
+        for (long k = 1; k <= 20; k++)
+        {
+            _hold = _onFloor(at + (ahead * (0.9 + 1.4 * k / 20.0)) + (side * (1.4 * k / 20.0)));
+            await _game(0.05);
+        }
+        await _game(0.4);
+        _build.Release();
+        _hold = null;
+        await _game(1.0);
+        var floors = _build.State.Pieces.Values.ToList();
+        if (floors.Length == 0)
+        {
+            _log("Sin piso.");
+            return;
+        }
+        var f = _build.State.Bases[floors.Last.Base].Frame;
+        var c = new Vector3(default(Vector3.CtorZero));
+        foreach (var p in floors) c.Add(f.ToWorld(p.X, p.Z, p.H) * (1.0 / floors.Length));
+        _log($"Piezas: {floors.Length}");
+        foreach (var p in floors) _log($"  a {D.ToStringAsFixed(p.H - _build._hammer._groundH(f, p.X, p.Z), 2L)} u del suelo");
+        _cam(c - (ahead * 1.6) + (up * 1.3), c);
+        await _game(1.5);
+        await _shot("1_con");
+        Game.GrassTiles.SetFloors(null, null);
+        await _game(0.5);
+        await _shot("2_sin");
     }
 
     public DartSet<long> _ids()

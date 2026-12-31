@@ -188,6 +188,24 @@ public partial class GrassTilesRenderer
     }
 
     /// <summary>
+    /// Dónde hay pisos (`grass_v2.md`, «Bajo los pisos»): el mapa de huecos en el
+    /// plano de [frame]; sin él, no se corta nada.
+    /// </summary>
+    public void SetFloors(Texture2D map, global::Worldloom.Features.Building.Domain.BaseFrame frame)
+    {
+        var p = _material.Parameters;
+        if (map is null)
+        {
+            p.SetVec4("floor_at", new Vector4(default(Vector4.CtorZero)));
+            return;
+        }
+        p.SetTexture("floor_map", map.GpuTexture, sampler: map.SampledSampler);
+        p.SetVec4("floor_at", Vector4.Create(frame.Center.X, frame.Center.Y, frame.Center.Z, global::Worldloom.Features.Building.Domain.FloorMask.Cell));
+        p.SetVec3("floor_east", frame.East);
+        p.SetVec3("floor_north", frame.North);
+    }
+
+    /// <summary>
     /// Vuelve a mirar [hiddenAt] en todas las teselas (al cambiar los
     /// trozos de voxels). Son miles y cada una mira lo picado: de una vez
     /// eran cuadros de 20–80 ms (rendimiento, 2026-12-14). Se reparte en

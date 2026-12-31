@@ -561,6 +561,12 @@ public static partial class MainLib
         // `--foto-postes <carpeta>`: postes y piso arrastrados con el martillo
         // en una ladera brava, y la copia pegada (`construccion_v3.md` §13).
         long postes = args.IndexOf("--foto-postes");
+        long piso = args.IndexOf("--foto-piso");
+        if (piso >= 0)
+        {
+            PostesPhoto.OnlyFloor = true;
+            postes = piso;
+        }
         if (postes >= 0 && postes + 1 < args.Length)
         {
             PostesPhoto.Dir = args[postes + 1];

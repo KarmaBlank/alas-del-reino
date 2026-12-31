@@ -303,3 +303,19 @@ La malla de la tesela saca las matas en orden, así que con menos quedan las pri
 y con más se agregan al final: ninguna se mueve. Las mallas se arman en otro hilo y
 se cambian juntas. En un prado, a 720p en Debug en la PC del dueño: 298, 241, 216,
 188 y 162 FPS. Fotos: `WL_HIERBA=25,50,100` la va cambiando cada 5 s.
+
+## Bajo los pisos (2026-12-30, pedido del dueño)
+
+El pasto y las flores atravesaban las tablas de un piso construido. Ahora **no sale
+la mata que no cabe bajo la pieza**: a ras del suelo no queda ninguna; bajo un piso
+levantado quedan las bajas, y desde ~1,2 u todas.
+
+- Tapan el suelo las piezas de celda que no son techo: pisos, bloques, escaleras y
+  caminos (`FloorMask.Covers`). La que quedó enterrada más de 0,15 u no corta nada:
+  la hierba crece por encima.
+- Un mapa de 512 × 512 celdas de 0,175 u (un cuarto de piso; ~90 u de lado) en el
+  marco de la obra más cercana dice el hueco bajo la pieza en cada celda. **Lo lee la
+  placa, mata por mata**, en el shader de la hierba. Entran todas las obras fijas que
+  caigan en el cuadro; las balsas y las obras sobre un titán no, porque ahí no hay hierba.
+- La CPU lo rehace solo cuando cambia una pieza: el suelo bajo cada pieza se mide una
+  vez, hasta 40 piezas por cuadro.

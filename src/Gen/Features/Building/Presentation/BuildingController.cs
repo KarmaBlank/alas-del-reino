@@ -582,6 +582,8 @@ public partial class BuildingController : ChestHost
         }
     }
 
+    readonly GrassUnderFloors _underFloors = new();
+
     public void _frame(double dt)
     {
         long? seed = Game.PlanetSeed;
@@ -627,6 +629,7 @@ public partial class BuildingController : ChestHost
         }
         _updateFloors(dt);
         _updateRainRoof();
+        _underFloors.Update(_state, Game.GrassTiles, _pos, _hammer._groundH);
         _updateTravel(dt);
         _updateHelp();
         ObraLaps.Time("obras", () => { _syncView(dt); });

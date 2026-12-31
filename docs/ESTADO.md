@@ -35,8 +35,7 @@ Lo que el dueño encontró jugando la 0.20.0. Cada punto en su spec:
 
 **Sigue, para la v0.21.0** (pedido del dueño, 2026-12-30):
 
-- **El pasto y las flores atraviesan los pisos construidos** (dueño, 2026-12-30): recortarlos
-  brizna a brizna bajo las piezas, en el shader.
+- **Hecho**: el pasto y las flores ya no atraviesan los pisos (`grass_v2.md`, «Bajo los pisos»).
 - Con la grilla, tras borrar piezas, la nueva a veces salía más arriba y en rojo
   («como que sigue algo ahí»). El rojo era la regla de apoyo, quitada; en las
   pruebas el lugar borrado queda libre. Falta que el dueño lo confirme jugando.
