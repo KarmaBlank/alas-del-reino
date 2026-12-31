@@ -11,7 +11,25 @@ if [ -n "$V" ]; then
 fi
 ls dist/paquetes/*.nupkg >/dev/null 2>&1 || python tools/runtime_local.py
 rm -rf dist/juego; mkdir -p dist/juego
-"$GD" --path . --headless --export-release Windows dist/juego/alas_del_reino.exe 2>&1 | grep -vE "^$|progress|^\[" | tail -${LINEAS:-25}
+# Godot a veces termina de exportar y se queda colgado al cerrarse: cuando
+# escribió todo («DONE») se le dan 20 s y se cierra desde aquí. La salida va a
+# un archivo porque una tubería tampoco terminaría.
+"$GD" --path . --headless --export-release Windows dist/juego/alas_del_reino.exe > dist/exportar.log 2>&1 < /dev/null &
+G=$!; listo=0
+for ((t = 0; t < 240; t++)); do
+  kill -0 $G 2>/dev/null || break
+  if grep -q "DONE.*savepack" dist/exportar.log && [ -f dist/juego/data_Worldloom_windows_x86_64/Worldloom.runtimeconfig.json ]; then listo=$((listo + 1)); fi
+  [ $listo -ge 20 ] && break
+  sleep 1
+done
+if kill -0 $G 2>/dev/null; then
+  taskkill //F //T //PID "$(cat /proc/$G/winpid)" >/dev/null 2>&1 || true
+  [ $listo -ge 20 ] || { echo "la exportación no terminó"; tail -25 dist/exportar.log; exit 1; }
+  echo "(Godot no cerraba: cerrado)"
+fi
+wait $G 2>/dev/null || true
+grep -q "DONE.*savepack" dist/exportar.log || { tail -25 dist/exportar.log; exit 1; }
+grep -vE "^$|progress|^\[" dist/exportar.log | tail -${LINEAS:-25} || true
 cp nativo/webrtc/worldloom_rtc.dll nativo/webrtc/libwebrtc.dll nativo/webrtc/LICENSE-libwebrtc.txt dist/juego/
 [ -f dist/juego/alas_del_reino.exe ] && [ -d dist/juego/data_Worldloom_windows_x86_64 ] || { echo "no salió el juego"; exit 1; }
 du -sh dist/juego
