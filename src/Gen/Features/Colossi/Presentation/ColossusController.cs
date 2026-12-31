@@ -30,6 +30,9 @@ public partial class Live
     public bool Solid = false;
     /// <summary>El pueblo del lomo (§10), si la especie tiene plaza y ya se armó.</summary>
     public ColossusTownView Town;
+    /// <summary>El claro del lomo (§10.5); se arma la primera vez que se lo tiene cerca.</summary>
+    public ColossusYardView Yard;
+    public bool YardAsked;
     /// <summary>Va hacia el viajero para que lo vea (§11.1).</summary>
     public bool Approaching = false;
     /// <summary>Cuántas veces cambió de ruta (el coop la reconoce por esto, §11.5).</summary>
@@ -395,6 +398,7 @@ public partial class ColossusController
             l.View.Dispose();
             l.Stone.Dispose();
             if (l.Town is { } t5_) t5_.Dispose();
+            l.Yard?.Dispose();
             Game.FlightWorld.Obstacles.Remove(("coloso", l.Id));
             Game.FlightWorld.CameraSolids.Remove(("coloso", l.Id));
             Game.FlightWorld.Decks.Remove(("coloso", l.Id));
@@ -540,6 +544,8 @@ public partial class ColossusController
             if (pose is not null)
             {
                 if (l2.Town is { } t10_) t10_.Update(dt, pose, me, D.R(Game.Hour.Value));
+                if (l2.Yard is not null) l2.Yard.Update(dt, pose, camera);
+                else if (!l2.YardAsked && l2.Kind.Plaza > 0 && ColossusYardView.Wanted(w.Center.DistanceTo(camera))) D.Unawaited(_addYard(l2, _seed));
                 l2.Stone.Update(dt, pose, me, tamed: bond.Tamed, calm: D.Identical(_riteOf, l2) ? (double?)((_rite is { } t11_ ? ((double?)t11_.Fraction) : default(double?))) : (double?)(null));
                 // La obra del lomo va con él (§11.3).
                 if (bond.Tamed)
@@ -1111,6 +1117,17 @@ public partial class ColossusController
         return new ColossusRoute(DartList<Vector3>.Of(new Vector3[] { back, up }), r);
     }
 
+    /// <summary>Arma el claro del lomo de [l] (§10.5) en otro hilo y lo pone.</summary>
+    async Task _addYard(global::Worldloom.Features.Colossi.Presentation.Live l, long? seed)
+    {
+        l.YardAsked = true;
+        var yard = await WorkerPool.Heavy.Run<(ColossusKind, long), ColossusYard>(a => new ColossusYard(a.Item1, a.Item2), (l.Kind, seed ?? 0));
+        if ((_seed != seed) || (!_live.Contains(l))) return;
+        l.Yard = new ColossusYardView(l.Kind, yard);
+        l.Collider.Props = [.. l.Collider.Props, .. yard.Props];
+        Game.Scene.Add(l.Yard.Root);
+    }
+
     /// <summary>Arma el pueblo del lomo de [l] (§10) en un isolate y lo pone.</summary>
     public async Task _addTown(global::Worldloom.Features.Colossi.Presentation.Live l, long seed)
     {
@@ -1124,7 +1141,7 @@ public partial class ColossusController
         {
             return;
         }
-        var view = new ColossusTownView(town, meshes);
+        var view = new ColossusTownView(town, meshes, FolkRoster.Of(seed));
         Game.Scene.Add(view.Root);
         l.Town = view;
     }

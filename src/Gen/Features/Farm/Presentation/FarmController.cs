@@ -2590,7 +2590,7 @@ public partial class FarmController
         {
             var d = p.Normalized();
             return d * Game.FlightWorld.FloorRadius(d);
-        }));
+        }, FolkRoster.Of(Game.PlanetSeed ?? 0)));
         var b = Build();
         v.Tool = _handTool;
         v.Update(dt, D.Build(new DartList<FarmHand>(), l146_ =>

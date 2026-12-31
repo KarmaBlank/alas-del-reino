@@ -1031,3 +1031,123 @@ enteras, pieza por pieza.
 - `--foto-pueblo <carpeta>` con `ALAS_FOTO_CASAS=1`: las de un pueblo, por
   fuera y por dentro. `ALAS_SIN_HUD=1` saca el HUD y las manos.
 - `--foto-titanes <carpeta>` con `ALAS_FOTO_TITAN=campamento`: el del lomo.
+
+## 18. Cada raza con su cuerpo (Aprobado con el diseño entero, 2026-12-31)
+
+Hasta la 0.23.0 toda la gente era el mismo muñeco de conos, estirado y
+teñido por raza, y al caminar no movía las piernas. Ahora cada raza se
+reconoce **de lejos por la silueta** y de cerca por la cara y lo que lleva.
+
+### 18.1 La forma (`FolkForm`, `src/Features/Villages/Domain/FolkForm.cs`)
+
+Sale de la raza y la semilla; no se guarda. Lo alto y ancho siguen siendo los
+de §14.1, pero repartidos: un Roqueño no es un Llanero aplastado, tiene la
+cabeza grande y las piernas cortas; un Silvano, las piernas largas.
+
+| Raza | Silueta | Cara | Lleva |
+|---|---|---|---|
+| Llaneros | la de siempre | orejas redondas, pecas | sombrero de paja de ala ancha, pañuelo |
+| Roqueños | bajos y anchos, brazos gruesos | nariz grande, cejas gruesas, barba trenzada | hombreras de piedra, delantal de cuero |
+| Silvanos | altos, finos, piernas largas | orejas largas en punta | cuernos de rama con hojas, capa de hojas |
+| Mareños | cola de pez corta, descalzos | orejas de aleta, cresta, agallas | collar de conchas |
+| Celestes | altos, cuello largo | copete de plumas, ojos claros | manto de plumas en los hombros |
+
+Las **razas raras** arman la suya por semilla con las mismas partes más otras
+que nadie de las cinco tiene (hocico, cuernos curvos, orejas de felpa, cola
+larga, sombrero de hongo): dos rasgos de cabeza y uno de cuerpo, siempre
+distintos entre las raras del mismo mundo.
+
+Cada raza tiene **tres vestuarios**: túnica y pantalón, vestido largo con pelo
+largo, y anciano (pelo blanco, hábito y bastón) para el sabio. El color de la
+ropa es el de cada uno; el pelo cambia de tono por persona.
+
+### 18.2 El dibujo (`FolkSkin`, `Data/`)
+
+- Una sola piel (`criaturas.md` §4.6.1), como el viajero: nada de partes
+  sueltas. Hasta 4 800 triángulos con todo lo que lleva puesto.
+- Se arma en otro hilo la primera vez que hace falta; la gente entra con el
+  fundido de siempre cuando su cuerpo está listo.
+- Cada punto lleva a qué parte sigue (brazo, pierna, cabeza, ruedo, cola) y
+  cuánto. **La placa la mueve** (`gente.gdshader`): paso con rodillas y brazos
+  a contrapaso, trabajo con los brazos, cabeza que mira alrededor y ropa y
+  cola que acompañan. La CPU solo da lugar, fase y qué hace.
+- Copias por raza y vestuario: un pueblo son hasta 3 dibujos; una ciudad
+  mezclada, hasta 18.
+- La misma gente en las aldeas, en el campamento del titán y en tu base.
+- **Pruebas** (`pruebas/GenteTest.cs`): misma semilla, misma gente; ninguna
+  raza repite forma en 59 mundos; cuerpos en presupuesto, con los pies en el
+  suelo y del alto de su raza. `--foto-gente <carpeta>` los pone en fila.
+
+## 19. Cada raza con su pueblo (Aprobado con el diseño entero, 2026-12-31)
+
+El mercado, la casa del sabio, el salón y las torres eran cajas lisas del
+color de la cultura. Ahora dicen de lejos **quién vive ahí**.
+
+### 19.1 El oficio (`FolkCraft`, `src/Features/Villages/Domain/FolkCraft.cs`)
+
+| Raza | Edificios | Torre |
+|---|---|---|
+| Llaneros | entramado de madera, revoque y paja gruesa | campanario con campana |
+| Roqueños | hiladas de piedra, contrafuertes, techo de losas, vetas que brillan | torreón de ocho lados con el fuego de la forja arriba |
+| Silvanos | troncos vivos en las esquinas y copa de hojas | árbol hueco con dos plataformas y peldaños en caracol |
+| Mareños | muro encalado en óvalo y techo de caracola | faro a franjas con lámpara |
+| Celestes | paredes claras y tejas largas como plumas | aguja que se abre en un nido con alas |
+| Raras con hongo | tallo y sombrero con lunares | hongo gigante con otros a los lados |
+| Raras con cuernos | muro con franja y cuernos que lo abrazan | torre de seis lados coronada de cuernos |
+| Las demás raras | tienda de pieles con costillas | andamio con una tienda arriba |
+
+Los colores de la cultura se mezclan con los de la raza: dos pueblos de la
+misma raza se parecen, pero no son iguales.
+
+### 19.2 El dibujo (`FolkBuildings.cs`, `Data/`)
+
+Perfiles girados, vigas y cajas. Hasta 2 600 triángulos por edificio, en la
+malla del pueblo: ningún dibujo nuevo. El mercado tiene toldo a rayas y mesas
+con cestas; el salón, dos estandartes; la casa del sabio, un farol. Choques:
+los de siempre, por la huella.
+
+### 19.3 Las casas de la gente
+
+Siguen siendo **solo de piezas del jugador** (§17). El material sale de la
+raza: sillar para Roqueños y Celestes, troncos para Silvanos, adobe para
+Mareños; los Llaneros, el de su cultura. Una de cada cinco sigue siendo de
+otro. La columna de sillar (que también construye el jugador) pasó de caja a
+columna de verdad: basa, fuste con éntasis y capitel.
+
+### 19.4 Las razas raras
+
+Solo viven en caseríos, que no tenían torre: ahora llevan una chica, del lado
+contrario al sendero, para que se note que ahí hay algo distinto.
+
+### 19.5 Pruebas y fotos
+
+`GenteTest.cs`: cada oficio arma sus tres edificios sin puntos rotos, desde
+bajo el suelo y en presupuesto. `ALAS_FOTO_CASAS=1 ALAS_FOTO_RAZAS=0,1,…` con
+`--foto-gente`: el pueblo de cada raza de lejos y desde la plaza.
+
+### 19.6 Las calles (`FolkStreets.cs`)
+
+Eran tablas lisas con un escalón en cada cruce. Ahora todas comparten **una
+sola superficie** (en un cruce pesa más la calle cuyo centro está más cerca): tierra pisada con dos
+huellas, tono que varía, orilla irregular que baja al pasto y piedras sueltas.
+Una calle larga se sube por partes, como los edificios.
+
+### 19.7 Volumen y material (pedido del dueño, 2026-12-31: «¿no crees que se ven planos?»)
+
+- **Edificios** (`pueblo.gdshader`, `FolkSurface.cs`): cada cara dice de qué es
+  en su UV (material × 256 + 128 + lo que corre; y = lo que sube). La placa
+  dibuja por fórmula piedra en hiladas, tabla con veta, paja en capas, revoque
+  con humedad, tela con pliegues, corteza, hoja, tierra y pluma, y con su
+  relieve inclina la normal. El dibujo se apaga antes de medir menos que un
+  píxel: no hace grano de lejos.
+- **Rincones:** al armar la malla se cuenta, desde cada vértice, cuántos de 22
+  rumbos tapa el propio edificio o el suelo, y ese tanto se oscurece. No cuesta
+  nada al dibujar. Los edificios de raza ahora dan sombra.
+- **Gente** (`gente.gdshader`): pliegues que caen del cinto y se arrugan en la
+  cintura, mechones en el pelo, menos luz abajo que arriba y un filo de cielo en
+  el contorno. Se funde entre 5 y 14 u.
+
+**Medido** (exportado, 1080p Alta, RTX 5070, ciudad de los Mareños, vista
+quieta: `ALAS_FOTO_QUIETO=11 WL_PARTES=5`): 96 FPS desde lo alto y 110–115 en la
+plaza. Sin la malla de los edificios da lo mismo: pesan el pasto (~2,1 ms), los
+árboles (~2,0 ms) y las sombras (~2,3 ms). **Pendiente: llegar a 144 ahí.**

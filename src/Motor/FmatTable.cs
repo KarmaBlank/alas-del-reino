@@ -21,6 +21,21 @@ public static class FmatTable
             Front = true,
             Defaults = new() { ["halo"] = [2.2f], ["radius"] = [1f], ["tint"] = [1f, 1f, 1f, 1f] },
         },
+        ["pueblo"] = new()
+        {
+            InstanceFloats = 0, FullRow = 0, Transparent = false, Reflects = false,
+            Defaults = new() { ["roughness"] = [0.92f] },
+        },
+        ["gente"] = new()
+        {
+            InstanceFloats = 8, FullRow = 0, Transparent = false, Reflects = false,
+            Defaults = new()
+            {
+                ["color"] = [1f, 1f, 1f, 1f], ["emissive"] = [0.04f, 0.035f, 0.03f, 1f],
+                ["metallic"] = [0f], ["roughness"] = [0.85f],
+                ["joints"] = [0.12f, 0.03f, 0.09f, 0.07f], ["joints2"] = [0.04f, 0.16f, 0f, 0f],
+            },
+        },
         ["onda"] = new()
         {
             InstanceFloats = 0, FullRow = 0, Transparent = true, Reflects = false,

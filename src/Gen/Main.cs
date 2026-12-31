@@ -789,6 +789,12 @@ public static partial class MainLib
         }
         // `--foto-pueblo <carpeta>`: el pueblo de piezas, la plaza, una puerta,
         // el interior y un aldeano entrando (`aldeas_y_liga.md` §16.9).
+        long gente = args.IndexOf("--foto-gente");
+        if (gente >= 0 && gente + 1 < args.Length)
+        {
+            GentePhoto.Dir = args[gente + 1];
+            TestMode.On = true;
+        }
         long pueblo = args.IndexOf("--foto-pueblo");
         if (pueblo >= 0 && pueblo + 1 < args.Length)
         {

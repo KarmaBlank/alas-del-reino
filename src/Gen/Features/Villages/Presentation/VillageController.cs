@@ -68,7 +68,6 @@ public partial class VillageController
     /// El color de piel de la malla, en lineal (el de los Llaneros): las
     /// demás razas se tiñen relativo a él.
     /// </summary>
-    public static readonly Vector3 _skin0 = _linear(0xdcb08eL);
     // ── Humo de chimeneas y luces lejanas (§14.5) ──────────────────────
     public const double SmokeReach = 3500.0;
     // ── Humo de chimeneas y luces lejanas (§14.5) ──────────────────────
@@ -163,13 +162,7 @@ public partial class VillageController
     // ── Casas (§10) ────────────────────────────────────────────────────
     public readonly DartMap<long, Node> _villageNodes = new DartMap<long, Node>();
     public readonly DartSet<long> _building = new DartSet<long>();
-    public readonly PhysicallyBasedMaterial _solid = D.Also(new PhysicallyBasedMaterial(), o1_ =>
-    {
-        o1_.BaseColorFactor = Vector4.Create(1.0, 1.0, 1.0, 1.0);
-        o1_.VertexColorWeight = 1.0;
-        o1_.EmissiveFactor = Vector4.Create(0.08, 0.075, 0.068, 1.0);
-        o1_.RoughnessFactor = 0.9;
-    });
+    public readonly PreprocessedMaterial _solid = new("pueblo");
     public readonly PhysicallyBasedMaterial _windows = D.Also(new PhysicallyBasedMaterial(), o2_ =>
     {
         o2_.BaseColorFactor = Vector4.Create(0.3, 0.3, 0.34, 1.0);
@@ -182,8 +175,10 @@ public partial class VillageController
     public readonly DartList<Person> _people = new DartList<Person>();
     /// <summary>Una matriz por aldeano (se escriben una vez y van a las dos mallas).</summary>
     public readonly DartList<Matrix4> _mats = new DartList<Matrix4>();
-    public InstancedMesh _bodies;
-    public InstancedMesh _heads;
+    /// <summary>La gente en la placa (§18.2) y de qué lista de razas es.</summary>
+    public FolkCrowd _crowd;
+    FolkRoster _crowdOf;
+    Node _crowdRoot;
     public readonly DartSet<long> _activeVillages = new DartSet<long>();
     public readonly VillagerPose _pose = new VillagerPose();
     public readonly Vector3 _p = new Vector3(default(Vector3.CtorZero));
@@ -445,8 +440,7 @@ public partial class VillageController
         _villageNodes.Clear();
         _parts.Clear();
         _people.Clear();
-        if (_bodies is { } t11_) t11_.ClearInstances();
-        if (_heads is { } t12_) t12_.ClearInstances();
+        _crowd?.Clear();
         _activeVillages.Clear();
         _chimneys.Clear();
         _smokeIds.Clear();
@@ -576,7 +570,7 @@ public partial class VillageController
         long? seed = _seed;
         try
         {
-            var parts = await WorkerPool.Heavy.Run<(double Radius, Village Village), DartList<VillageMeshes>>((a0) => VillageControllerLib._villageMeshes(a0), (Radius: radius, Village: v));
+            var parts = await WorkerPool.Heavy.Run<(double Radius, Village Village, FolkCraft Craft), DartList<VillageMeshes>>((a0) => VillageControllerLib._villageMeshes(a0), (Radius: radius, Village: v, Craft: FolkCraft.Of(World?.Roster, v.Folk)));
             if (seed != _seed)
             {
                 return;
@@ -608,7 +602,7 @@ public partial class VillageController
         {
             return;
         }
-        foreach (var it23_ in DartList<(VillageMesh, PhysicallyBasedMaterial)>.Of(new (VillageMesh, PhysicallyBasedMaterial)[]
+        foreach (var it23_ in DartList<(VillageMesh, Material)>.Of(new (VillageMesh, Material)[]
         {
             (meshes.Solid, _solid),
             (meshes.Windows, _windows),
@@ -622,7 +616,7 @@ public partial class VillageController
             }
             node.Add(D.Also(new Node(name: "aldea-malla", mesh: new Mesh(MeshGeometry.FromMeshData(MeshData.Build(positions: m.Positions, normals: m.Normals, colors: m.Colors, texCoords: m.Uvs, indices: D.Wide(m.Indices))), mat)), o24_ =>
             {
-                o24_.ShadowCastingMode = ShadowCastingMode.Off;
+                o24_.ShadowCastingMode = mat == _solid ? ShadowCastingMode.On : ShadowCastingMode.Off;
                 o24_.Layers = RenderLayers.Clouds;
             }));
         }
@@ -634,40 +628,12 @@ public partial class VillageController
         get => _villageNodes.Values.Fold(0L, (long n, Node node) => n + ((node is { } t25_ ? ((long?)t25_.Children.Length) : default(long?)) ?? 0));
     }
 
-    public void _ensurePeopleMeshes()
+    public void _ensureCrowd(FolkRoster roster)
     {
-        if (_bodies is not null)
-        {
-            return;
-        }
-        var (body, head) = PersonMesh.Build();
-        InstancedMesh make(VillageMesh m)
-        {
-            return new InstancedMesh(geometry: MeshGeometry.FromMeshData(MeshData.Build(positions: m.Positions, normals: m.Normals, colors: m.Colors, texCoords: m.Uvs, indices: D.Wide(m.Indices))), material: D.Also(new PhysicallyBasedMaterial(), o26_ =>
-            {
-                o26_.BaseColorFactor = Vector4.Create(1.0, 1.0, 1.0, 1.0);
-                o26_.VertexColorWeight = 1.0;
-                o26_.EmissiveFactor = Vector4.Create(0.04, 0.035, 0.03, 1.0);
-                o26_.RoughnessFactor = 0.85;
-            }), cullInstances: true);
-        }
-        _bodies = make(body);
-        _heads = make(head);
-        foreach (var it27_ in DartList<(InstancedMesh, string)>.Of(new (InstancedMesh, string)[]
-        {
-            (_bodies, "aldeanos"),
-            (_heads, "cabezas"),
-        }))
-        {
-            var mesh = it27_.Item1;
-            var name = it27_.Item2;
-            _root.Add(D.Also(new Node(name: name), o28_ =>
-            {
-                o28_.AddComponent(new InstancedMeshComponent(mesh));
-                o28_.ShadowCastingMode = ShadowCastingMode.Off;
-                o28_.Layers = RenderLayers.Clouds;
-            }));
-        }
+        if (_crowdOf == roster) return;
+        if (_crowdRoot is not null) _root.Remove(_crowdRoot);
+        _root.Add(_crowdRoot = new Node(name: "aldeanos"));
+        _crowd = new FolkCrowd(_crowdRoot, _crowdOf = roster);
     }
 
     public void _scanPeople(VillageWorld world)
@@ -710,7 +676,7 @@ public partial class VillageController
         var o32_ = _activeVillages;
         o32_.Clear();
         o32_.AddAll(now);
-        _ensurePeopleMeshes();
+        _ensureCrowd(world.Roster);
         var old = D.Build(new DartMap<string, double>(), l33_ =>
         {
             foreach (var p in _people)
@@ -720,9 +686,7 @@ public partial class VillageController
         });
         _people.Clear();
         _steles.Clear();
-        _bodies.ClearInstances();
-        _heads.ClearInstances();
-        var zero = new Matrix4(default(Matrix4.CtorZero));
+        _crowd.Clear();
         foreach (long id in now)
         {
             var v = world.Village(id);
@@ -739,20 +703,10 @@ public partial class VillageController
                 {
                     continue;
                 }
-                var c = _linear(p.Tint);
-                // La raza da el cuerpo (alto y ancho) y el color de la piel (§14.1).
-                var folk = world.Roster[(p.Folk >= 0) ? p.Folk : v.Folk];
-                var skin = _linear(folk.Skin);
-                skin.X /= _skin0.X;
-                skin.Y /= _skin0.Y;
-                skin.Z /= _skin0.Z;
-                _bodies.AddInstance(zero, color: Vector4.Create(c.X, c.Y, c.Z, 1.0));
-                _heads.AddInstance(zero, color: Vector4.Create(D.Clamp((double)skin.X, 0.0, 1.6), D.Clamp((double)skin.Y, 0.0, 1.6), D.Clamp((double)skin.Z, 0.0, 1.6), 1.0));
+                _crowd.Add((p.Folk >= 0) ? p.Folk : v.Folk, p.Id, p.Role == VillagerRole.Sage, p.Tint);
                 _people.Add(D.Also(new Person(v, p, e1, e2), o34_ =>
                 {
                     o34_.Fade = old.Get(p.Id) ?? 0.0;
-                    o34_.Tall = folk.Height;
-                    o34_.Wide = folk.Girth;
                 }));
                 if (_mats.Length < _people.Length)
                 {
@@ -785,9 +739,7 @@ public partial class VillageController
 
     public void _animatePeople(double dt)
     {
-        var bodies = _bodies;
-        var heads = _heads;
-        if ((bodies is null) || (heads is null) || _people.IsEmpty)
+        if (_crowd is null || _people.IsEmpty)
         {
             return;
         }
@@ -817,12 +769,13 @@ public partial class VillageController
                 // Para el objetivo único de la E (`recursos.md` §5.1).
                 s.At.SetFrom(_p);
                 s.Visible = _pose.Visible;
-                double target = (_pose.Visible && dist < PeopleReach) ? 1.0 : 0.0;
+                double target = (_pose.Visible && dist < PeopleReach && _crowd.Ready((int)i)) ? 1.0 : 0.0;
                 s.Fade = D.Clamp((double)(s.Fade + ((target > s.Fade) ? dt : -dt) * 2L), 0.0, 1.0);
                 var m = ms[i];
                 if (s.Fade <= 0L)
                 {
                     m.SetZero();
+                    _crowd.Set((int)i, m, s.Phase, false, false, dt);
                     continue;
                 }
                 // Hacia dónde mira: su camino, o hacia ti si está quieto y cerca.
@@ -843,7 +796,7 @@ public partial class VillageController
                 }
                 _fwd.Normalize();
                 // Vaivén quieto, paso al caminar y ritmo al trabajar (§14.4).
-                s.Phase += dt * (_pose.Moving ? (double)(9L) : (double)((_pose.Working ? 3.2 : 0.8)));
+                s.Phase += dt * (_pose.Moving ? _crowd.Pace((int)i, Routine.Speed * v.Scale, v.Scale) : (double)((_pose.Working ? 3.2 : 0.8)));
                 double sway = (_pose.Moving || _pose.Working) ? 0.0 : System.Math.Sin(s.Phase + s.Seed) * 0.12;
                 if (sway != 0)
                 {
@@ -861,7 +814,7 @@ public partial class VillageController
                 _tu.SetFrom(_up);
                 if (_pose.Working)
                 {
-                    double bend = 0.42 * (0.5 + 0.5 * System.Math.Sin(s.Phase + s.Seed));
+                    double bend = 0.16 * (0.5 + 0.5 * System.Math.Sin(s.Phase + s.Seed));
                     double cb = System.Math.Cos(bend);
                     double sb = System.Math.Sin(bend);
                     _tf.SetFrom(_fwd);
@@ -873,8 +826,8 @@ public partial class VillageController
                     o38_.AddScaled(_tf, sb);
                 }
                 double k = s.Fade * s.Fade * (3L - 2L * s.Fade);
-                double kw = k * s.Wide * v.Scale;
-                double kh = k * s.Tall * v.Scale;
+                double kw = k * v.Scale;
+                double kh = kw;
                 float[] st = m.Storage;
                 st[0] = (float)(_side.X * kw);
                 st[1] = (float)(_side.Y * kw);
@@ -892,17 +845,11 @@ public partial class VillageController
                 st[13] = (float)(_p.Y + _up.Y * bob);
                 st[14] = (float)(_p.Z + _up.Z * bob);
                 st[15] = (float)(1.0);
+                _crowd.Set((int)i, m, s.Phase, _pose.Moving, _pose.Working, dt);
+                s.Walks = _pose.Moving;
+                s.Face.SetFrom(_fwd);
             }
         }
-        void copy(DartList<Matrix4> @out)
-        {
-            for (long i = 0; i < @out.Length && i < _mats.Length; i++)
-            {
-                @out[i].SetFrom(_mats[i]);
-            }
-        }
-        bodies.UpdateInstanceTransforms(copy, recomputeWinding: false);
-        heads.UpdateInstanceTransforms(copy, recomputeWinding: false);
     }
 
     /// <summary>Aldeanos dibujándose ahora (para la medición).</summary>
@@ -2342,12 +2289,11 @@ public partial class Person
     public readonly Vector3 At = new Vector3(default(Vector3.CtorZero));
     public double Fade = 0.0;
     public double Phase = 0.0;
+    /// <summary>Si va andando y hacia dónde mira, al día con el cuadro.</summary>
+    public bool Walks;
+    public readonly Vector3 Face = new Vector3(default(Vector3.CtorZero));
     public double Distance = 1e9;
     public bool Visible = false;
-    /// <summary>Cuerpo de su raza: alto y ancho (§14.1).</summary>
-    public double Tall = 1.0;
-    /// <summary>Cuerpo de su raza: alto y ancho (§14.1).</summary>
-    public double Wide = 1.0;
     /// <summary>Lo que dice en voz alta y hasta cuándo (§14.4).</summary>
     public string Said;
     public double SayUntil = 0.0;
@@ -2446,9 +2392,9 @@ public static partial class VillageControllerLib
     }
 
     // Corre en un isolate.
-    public static DartList<VillageMeshes> _villageMeshes((double Radius, Village Village) job)
+    public static DartList<VillageMeshes> _villageMeshes((double Radius, Village Village, FolkCraft Craft) job)
     {
-        return new VillageMeshBuilder(job.Radius).BuildParts(job.Village);
+        return new VillageMeshBuilder(job.Radius, job.Craft).BuildParts(job.Village);
     }
 
     // Corre en un isolate: la malla con skinning de un legendario (fase 5).

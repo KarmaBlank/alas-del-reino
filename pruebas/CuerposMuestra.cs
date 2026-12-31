@@ -1,4 +1,5 @@
 #nullable disable
+using V3 = System.Numerics.Vector3;
 using Worldloom.Features.Creatures.Data;
 using Worldloom.Features.Creatures.Domain;
 using Worldloom.Features.Creatures.Domain.Body;
@@ -38,6 +39,53 @@ public static class CuerposMuestraTestLib
                             float a = pose * 1.75f - 0.75f, x = System.MathF.Cos(a), z = System.MathF.Sin(a);
                             f.WriteLine(System.FormattableString.Invariant($"{pose} {v[i] * x + v[i + 2] * z} {v[i + 1]} {v[i + 2] * x - v[i] * z} {v[i + 3] * x + v[i + 5] * z} {v[i + 4]} {v[i + 5] * x - v[i + 3] * z} {v[i + 10]} {v[i + 11]} {v[i + 12]}"));
                         }
+                }
+            });
+            return;
+        }
+        // `gente1`: las razas de la semilla 1, los tres vestuarios de cada una.
+        if (pick[0].StartsWith("gente"))
+        {
+            Comprobar.Test(pick[0], () =>
+            {
+                var roster = Worldloom.Features.Villages.Domain.FolkRoster.Of(long.Parse(pick[0][5..]));
+                foreach (var folk in roster.All)
+                {
+                    using var f = System.IO.File.CreateText(System.IO.Path.Combine(dir, folk.Id + ".txt"));
+                    f.WriteLine("n " + folk.Name);
+                    foreach (var dress in System.Enum.GetValues<Worldloom.Features.Villages.Domain.FolkDress>())
+                    {
+                        var clock = System.Diagnostics.Stopwatch.StartNew();
+                        var m = new Worldloom.Features.Villages.Data.FolkSkin(Worldloom.Features.Villages.Domain.FolkForm.Of(roster, folk.Id), dress).Mesh;
+                        System.Console.WriteLine($"{folk.Name} {dress}: {m.TriangleCount} triángulos en {clock.ElapsedMilliseconds} ms");
+                        for (var i = 0; i < m.VertexCount; i++)
+                        {
+                            V3 p = new(m.Positions[i * 3], m.Positions[i * 3 + 1], m.Positions[i * 3 + 2]), n = new(m.Normals[i * 3], m.Normals[i * 3 + 1], m.Normals[i * 3 + 2]), c = new(m.Colors[i * 4], m.Colors[i * 4 + 1], m.Colors[i * 4 + 2]);
+                            if (m.Colors[i * 4 + 3] > 0.9f) c *= dress switch { Worldloom.Features.Villages.Domain.FolkDress.Tunic => new V3(0.12f, 0.28f, 0.4f), Worldloom.Features.Villages.Domain.FolkDress.Gown => new V3(0.5f, 0.16f, 0.12f), _ => new V3(0.3f, 0.26f, 0.42f) };
+                            f.WriteLine(System.FormattableString.Invariant($"{(int)dress} {p.X} {p.Y} {p.Z} {n.X} {n.Y} {n.Z} {c.X} {c.Y} {c.Z}"));
+                        }
+                    }
+                }
+            });
+            return;
+        }
+        // `pueblo`: mercado, salón y torre de cada oficio (`aldeas_y_liga.md` §19).
+        if (pick[0] == "pueblo")
+        {
+            Comprobar.Test("pueblo", () =>
+            {
+                foreach (var kind in System.Enum.GetValues<Worldloom.Features.Villages.Domain.FolkCraftKind>())
+                {
+                    using var f = System.IO.File.CreateText(System.IO.Path.Combine(dir, $"{(int)kind}.txt"));
+                    f.WriteLine("n " + kind);
+                    foreach (var (b, k) in GenteTestLib.Sample())
+                    {
+                        var m = new Worldloom.Features.Villages.Data.VillageMeshBuilder(1, GenteTestLib.Craft(kind)).One(b, Worldloom.Features.Villages.Domain.Culture.Of(Worldloom.Features.Villages.Domain.CultureId.Values[(int)kind]));
+                        System.Console.WriteLine($"{kind} {b.Kind.EnumName}: {(m.Solid.Indices.Length + m.Windows.Indices.Length) / 3} triángulos");
+                        foreach (var (part, lit) in new[] { (m.Solid, 1f), (m.Windows, 2.5f) })
+                            foreach (var i in part.Indices)
+                                f.WriteLine(System.FormattableString.Invariant($"{k} {-part.Positions[i * 3 + 2]} {part.Positions[i * 3 + 1]} {part.Positions[i * 3]} {-part.Normals[i * 3 + 2]} {part.Normals[i * 3 + 1]} {part.Normals[i * 3]} {part.Colors[i * 4] * lit} {part.Colors[i * 4 + 1] * lit} {part.Colors[i * 4 + 2] * lit}"));
+                    }
                 }
             });
             return;

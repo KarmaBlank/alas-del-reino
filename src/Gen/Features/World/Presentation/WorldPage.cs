@@ -1912,6 +1912,7 @@ public partial class WorldPageState : State<WorldPage>
             });
         }
         // `--foto-pueblo`: el pueblo de piezas, por dentro y por fuera (§16.9).
+        GentePhoto.Start(_game, _villages);
         if (PuebloPhoto.Dir is not null)
         {
             var photo = new PuebloPhoto(game: _game, villages: _villages);

@@ -21,8 +21,7 @@ public partial class ColossusTownView
     public readonly ColossusTown Town;
     public readonly Node Root = new Node(name: "pueblo-lomo");
     public readonly Node _plaza = new Node(name: "pueblo-plaza");
-    public InstancedMesh _bodies;
-    public InstancedMesh _heads;
+    public FolkCrowd _crowd;
     public readonly DartList<Matrix4> _mats = new DartList<Matrix4>();
     /// <summary>Dónde está cada aldeano en el marco del cuerpo (pies).</summary>
     public readonly DartList<Vector3> _at = new DartList<Vector3>();
@@ -46,7 +45,7 @@ public partial class ColossusTownView
         o2_.RoughnessFactor = 0.6;
     });
 
-    public ColossusTownView(ColossusTown town, (DartList<MeshArraysOfMeshArrays> Lamps, DartList<MeshArraysOfMeshArrays> Solid) meshes)
+    public ColossusTownView(ColossusTown town, (DartList<MeshArraysOfMeshArrays> Lamps, DartList<MeshArraysOfMeshArrays> Solid) meshes, FolkRoster roster)
     {
         this.Town = town;
         _plaza.Position = Vector3.Create(0.0, Town.Deck, 0.0);
@@ -74,33 +73,19 @@ public partial class ColossusTownView
                 o5_.Layers = RenderLayers.Clouds;
             }));
         }
-        var (body, head) = PersonMesh.Build();
-        _bodies = _people(body);
-        _heads = _people(head);
+        var crowd = new Node(name: "pueblo-gente");
+        _plaza.Add(crowd);
+        _crowd = new FolkCrowd(crowd, roster);
+        // Un pueblo del lomo es de una de las razas vivas de su mundo.
+        var alive = System.Linq.Enumerable.ToArray(roster.Living);
+        var folk = alive[FolkForm.Stable(Town.Village.Name) % alive.Length].Id;
         var people = Town.Village.People;
         for (long i = 0; i < people.Length; i++)
         {
-            var c = _linear(people[i].Tint);
-            _bodies.AddInstance(_zero, color: Vector4.Create(c.X, c.Y, c.Z, 1.0));
-            _heads.AddInstance(_zero);
+            _crowd.Add(folk, people[i].Id, people[i].Role == VillagerRole.Sage, people[i].Tint);
             _mats.Add(new Matrix4(default(Matrix4.CtorZero)));
             _at.Add(new Vector3(default(Vector3.CtorZero)));
             _phase.Add(i * 1.7);
-        }
-        foreach (var it6_ in DartList<(InstancedMesh, string)>.Of(new (InstancedMesh, string)[]
-        {
-            (_bodies, "pueblo-gente"),
-            (_heads, "pueblo-cabezas"),
-        }))
-        {
-            var mesh = it6_.Item1;
-            var name = it6_.Item2;
-            _plaza.Add(D.Also(new Node(name: name), o7_ =>
-            {
-                o7_.AddComponent(new InstancedMeshComponent(mesh));
-                o7_.ShadowCastingMode = ShadowCastingMode.Off;
-                o7_.Layers = RenderLayers.Clouds;
-            }));
         }
         _plaza.Scale = Vector3.All(0.001);
         _plaza.Visible = false;
@@ -121,17 +106,6 @@ public partial class ColossusTownView
     public static MeshGeometry _geoOf(MeshArraysOfMeshArrays m)
     {
         return MeshGeometry.FromMeshData(MeshData.Build(positions: m.Positions, normals: m.Normals, colors: m.Colors, texCoords: m.Uvs, indices: D.Wide(m.Indices)));
-    }
-
-    public static InstancedMesh _people(VillageMesh m)
-    {
-        return new InstancedMesh(geometry: _geo(m), material: D.Also(new PhysicallyBasedMaterial(), o8_ =>
-        {
-            o8_.BaseColorFactor = Vector4.Create(1.0, 1.0, 1.0, 1.0);
-            o8_.VertexColorWeight = 1.0;
-            o8_.EmissiveFactor = Vector4.Create(0.04, 0.035, 0.03, 1.0);
-            o8_.RoughnessFactor = 0.85;
-        }), cullInstances: false);
     }
 
     public static Vector3 _linear(long hex)
@@ -191,11 +165,14 @@ public partial class ColossusTownView
         {
             Town.Pose(i, _clock, _pose);
             var at = _at[i];
+            // Lo que avanzó de verdad, para que el pie no patine.
+            double went = System.Math.Sqrt((_pose.X - at.X) * (_pose.X - at.X) + (_pose.Z - at.Z) * (_pose.Z - at.Z)) / System.Math.Max(dt, 1e-4);
             at.SetValues(_pose.X, _pose.Y, _pose.Z);
             var mat = _mats[i];
-            if (kp <= 0L)
+            if (kp <= 0L || !_crowd.Ready((int)i))
             {
                 mat.SetZero();
+                _crowd.Set((int)i, mat, 0, false, false, dt);
                 continue;
             }
             double h = _pose.Heading;
@@ -206,42 +183,36 @@ public partial class ColossusTownView
             {
                 h = System.Math.Atan2(dz, dx);
             }
-            _phase[i] += dt * (_pose.Moving ? (double)(9L) : (double)(0.8));
+            _phase[i] += dt * (_pose.Moving ? _crowd.Pace((int)i, System.Math.Min(went, 1.5), VillageScale.K) : 0.8);
             if (!_pose.Moving)
             {
                 h += System.Math.Sin(_phase[i]) * 0.12;
             }
             double bob = _pose.Moving ? System.Math.Abs(System.Math.Sin(_phase[i])) * 0.008 : 0.0;
+            // A la escala de la gente de las aldeas, al lado del viajero.
+            double ks = kp * VillageScale.K;
             // Frente (cos h, 0, sin h); derecha = arriba × frente.
             double fx = System.Math.Cos(h);
             double fz = System.Math.Sin(h);
             float[] st = mat.Storage;
-            st[0] = (float)(fz * kp);
+            st[0] = (float)(fz * ks);
             st[1] = (float)(0.0);
-            st[2] = (float)((-fx) * kp);
+            st[2] = (float)((-fx) * ks);
             st[3] = (float)(0.0);
             st[4] = (float)(0.0);
-            st[5] = (float)(kp);
+            st[5] = (float)(ks);
             st[6] = (float)(0.0);
             st[7] = (float)(0.0);
-            st[8] = (float)(fx * kp);
+            st[8] = (float)(fx * ks);
             st[9] = (float)(0.0);
-            st[10] = (float)(fz * kp);
+            st[10] = (float)(fz * ks);
             st[11] = (float)(0.0);
             st[12] = (float)(at.X);
             st[13] = (float)(at.Y + bob);
             st[14] = (float)(at.Z);
             st[15] = (float)(1.0);
+            _crowd.Set((int)i, mat, _phase[i], _pose.Moving, false, dt);
         }
-        void copy(DartList<Matrix4> @out)
-        {
-            for (long i = 0; i < @out.Length && i < _mats.Length; i++)
-            {
-                @out[i].SetFrom(_mats[i]);
-            }
-        }
-        _bodies.UpdateInstanceTransforms(copy, recomputeWinding: false);
-        _heads.UpdateInstanceTransforms(copy, recomputeWinding: false);
     }
 
     /// <summary>La gente a la que la E puede hablarle (`recursos.md` §5.1).</summary>

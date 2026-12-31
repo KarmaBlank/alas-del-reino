@@ -1182,9 +1182,24 @@ public static partial class PieceMeshesLib
 
     public static void _v2Column(MeshBuilder b)
     {
-        PieceMeshes.Box(b, Vector3.Create(-0.07, -PieceMeshes.Skirt, -0.07), Vector3.Create(0.07, 0.04, 0.07), PieceMeshesLib._ashlar * 0.92, SurfaceMark.Stone);
-        PieceMeshes._cylinder(b, 0.055, 0.05, 0.04, PieceMeshesLib._h2 - 0.04, 8L, PieceMeshesLib._ashlar, SurfaceMark.Stone);
-        PieceMeshes.Box(b, Vector3.Create(-0.072, PieceMeshesLib._h2 - 0.045, -0.072), Vector3.Create(0.072, PieceMeshesLib._h2, 0.072), PieceMeshesLib._ashlar * 0.95, SurfaceMark.Stone);
+        // Plinto, dos toros, fuste de tambores con éntasis, collarino y ábaco.
+        double top = PieceMeshesLib._h2;
+        var c = PieceMeshesLib._ashlar;
+        PieceMeshes.Box(b, Vector3.Create(-0.066, -PieceMeshes.Skirt, -0.066), Vector3.Create(0.066, 0.022, 0.066), c * 0.86, SurfaceMark.Stone);
+        PieceMeshes._cylinder(b, 0.062, 0.06, 0.022, 0.036, 12L, c * 0.96, SurfaceMark.Stone);
+        PieceMeshes._cylinder(b, 0.052, 0.047, 0.036, 0.052, 12L, c * 0.9, SurfaceMark.Stone);
+        double lo = 0.052, hi = top - 0.075;
+        for (var i = 0; i < 4; i++)
+        {
+            double t0 = i / 4.0, t1 = (i + 1) / 4.0;
+            double R(double t) => 0.044 - 0.009 * t * t;
+            double y0 = lo + (hi - lo) * t0, y1 = lo + (hi - lo) * t1;
+            PieceMeshes._cylinder(b, R(t0), R(t1), y0, y1 - 0.004, 12L, c * (i % 2 == 0 ? 1.0 : 0.95), SurfaceMark.Stone);
+            PieceMeshes._cylinder(b, R(t1) - 0.003, R(t1) - 0.003, y1 - 0.004, y1, 12L, c * 0.7, SurfaceMark.Stone);
+        }
+        PieceMeshes._cylinder(b, 0.042, 0.042, hi, hi + 0.012, 12L, c * 0.88, SurfaceMark.Stone);
+        PieceMeshes._cylinder(b, 0.036, 0.056, hi + 0.012, top - 0.026, 12L, c, SurfaceMark.Stone);
+        PieceMeshes.Box(b, Vector3.Create(-0.06, top - 0.026, -0.06), Vector3.Create(0.06, top, 0.06), c * 0.95, SurfaceMark.Stone);
     }
 
     /// <summary>

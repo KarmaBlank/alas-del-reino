@@ -62,9 +62,13 @@ public partial class VillageMeshBuilder
     public static readonly DartSet<string> _windowPieces = DartSet<string>.Of(new string[] { Pieces.Ventana, Pieces.VentanaLadrillo, Pieces.VentanaSillar, Pieces.VentanaRedonda });
     public readonly double PlanetRadius;
 
-    public VillageMeshBuilder(double planetRadius)
+    /// <summary>Cómo construye la raza del pueblo (§19).</summary>
+    public readonly FolkCraft Craft;
+
+    public VillageMeshBuilder(double planetRadius, FolkCraft craft = null)
     {
         this.PlanetRadius = planetRadius;
+        Craft = craft ?? FolkCraft.Plain;
     }
 
     public VillageMeshes Build(Village v)
@@ -94,7 +98,11 @@ public partial class VillageMeshBuilder
         // Las medidas de detalle están pensadas para escala 1: cada edificio se
         // arma «chico» y su marco lo agranda × k desde su piso (§14.10).
         double k = v.Scale;
-        _streets(v, culture, solid);
+        Streets(v, culture, () =>
+        {
+            if (solid._count >= maxVertices) cut();
+            return solid;
+        });
         // Las casas de piezas las dibuja la capa de construcción (§16.7);
         // aquí, solo el brillo de sus ventanas.
         var pieceBuilt = D.Build(new DartSet<long>(), l1_ =>
@@ -115,7 +123,8 @@ public partial class VillageMeshBuilder
             {
                 continue;
             }
-            if (solid._count >= maxVertices)
+            // Los edificios de raza son más grandes: se corta antes.
+            if (solid._count >= maxVertices * 0.7)
             {
                 cut();
             }
@@ -130,6 +139,7 @@ public partial class VillageMeshBuilder
             var frame = new Frame(origin, f, s, up, k: k, h0: world.Floor);
             var b = world.ScaledDown(k);
             double tone = 0.92 + rng.NextDouble() * 0.12;
+            solid.Begin(frame, b.Kind == BuildingKind.Garden ? Surf.Dirt : Surf.Stone);
             switch (b.Kind)
             {
                 case var c4_ when c4_ == BuildingKind.Wall:
@@ -142,7 +152,8 @@ public partial class VillageMeshBuilder
                     _stadium(frame, b, culture, solid);
                     break;
                 case var c7_ when c7_ == BuildingKind.Tower:
-                    _tower(frame, b, culture, tone, solid, glow, broken: v.Kind == VillageKind.Ruin);
+                    if (v.Kind == VillageKind.Ruin) _tower(frame, b, culture, tone, solid);
+                    else CraftTower(frame, b, culture, tone, solid, glow);
                     break;
                 case var c8_ when c8_ == BuildingKind.Ruin:
                     _ruinWalls(frame, b, culture, tone, solid, rng);
@@ -151,9 +162,10 @@ public partial class VillageMeshBuilder
                     _stele(frame, b, solid);
                     break;
                 default:
-                    _house(frame, b, culture, tone, solid, glow, rng);
+                    CraftHouse(frame, b, culture, tone, solid, glow);
                     break;
             }
+            solid.Shade();
         }
         foreach (var plan in v.Plans)
         {
@@ -234,101 +246,14 @@ public partial class VillageMeshBuilder
         }
     }
 
-    public void _house(Frame fr, Building b, Culture c, double tone, VillageMeshBuilderBuilder @out, VillageMeshBuilderBuilder glow, DartRandom rng)
-    {
-        var wall = VillageMeshBuilderLib._rgb(c.Wall, tone);
-        var roof = VillageMeshBuilderLib._rgb(c.Roof, tone);
-        var trim = VillageMeshBuilderLib._rgb(c.Trim, tone);
-        // Zócalo de piedra (§14.11): gris piedra, apenas del tono de la pared,
-        // con una hilada de remate más oscura bajo el piso.
-        var plinth = VillageMeshBuilderLib._mix(VillageMeshBuilderLib._rgb(0x8f8a80L, tone), wall, 0.12);
-        var course = VillageMeshBuilderLib._mix(VillageMeshBuilderLib._rgb(0x6c675fL, tone), plinth, 0.3);
-        bool big = b.Kind == BuildingKind.MasterHall;
-        double hd = b.Depth / 2L;
-        double hw = b.Width / 2L;
-        double floor = b.Floor;
-        if (c.RoofStyle == RoofStyle.Stilts)
-        {
-            // Palafito: pilotes y el piso más arriba.
-            floor += 0.22;
-            foreach (var it10_ in DartList<(long, long)>.Of(new (long, long)[] { (-1L, -1L), (1L, -1L), (1L, 1L), (-1L, 1L) }))
-            {
-                long a = it10_.Item1;
-                long w = it10_.Item2;
-                @out.Box(fr, a * (hd - 0.04), w * (hw - 0.04), 0.03, 0.03, b.Base, floor, trim);
-            }
-            @out.Box(fr, 0.0, 0.0, hd + 0.04, hw + 0.04, floor - 0.04, floor, trim);
-        }
-        else
-        {
-            @out.Box(fr, 0.0, 0.0, hd + 0.03, hw + 0.03, b.Base, floor - 0.025, plinth);
-            @out.Box(fr, 0.0, 0.0, hd + 0.045, hw + 0.045, floor - 0.025, floor, course);
-            _steps(fr, b, hd + 0.045, floor, plinth, @out);
-        }
-        double top = floor + b.Height;
-        @out.Box(fr, 0.0, 0.0, hd, hw, floor, top, wall);
-        // Puerta (al frente, +f) y ventanas a los lados.
-        @out.Box(fr, hd + 0.005, 0.0, 0.012, 0.07, floor, floor + b.Height * 0.62, VillageMeshBuilderLib._rgb(0x3a2a1cL, 1.0));
-        for (long k = 0; k < b.Windows; k++)
-        {
-            double side = D.IsEven(k) ? 1.0 : -1.0;
-            double along = (b.Windows == 1) ? 0.0 : (((D.DivInt(k, 2)) == 0) ? -0.3 : 0.3) * hd;
-            double wy = floor + b.Height * 0.55;
-            glow.QuadFacing(fr, along, side * (hw + 0.006), wy, 0.06, 0.05, (side > 0L) ? fr.S : -fr.S, DartList<double>.Unmodifiable(new double[] { 1.0, 0.78, 0.42 }));
-        }
-        // Techo.
-        double over = 0.07;
-        switch (c.RoofStyle)
-        {
-            case var c11_ when c11_ == RoofStyle.Gable:
-            case var c12_ when c12_ == RoofStyle.Stilts:
-                @out.Gable(fr, hd + over, hw + over, top, b.Depth * 0.5, roof);
-                break;
-            case var c13_ when c13_ == RoofStyle.Hip:
-                @out.Hip(fr, hd + over, hw + over, top, b.Depth * 0.45, roof);
-                break;
-            case var c14_ when c14_ == RoofStyle.Pagoda:
-                @out.Hip(fr, hd + over * 2L, hw + over * 2L, top, b.Depth * 0.25, roof);
-                @out.Box(fr, 0.0, 0.0, hd * 0.6, hw * 0.6, top + b.Depth * 0.18, top + b.Depth * 0.34, wall);
-                @out.Hip(fr, hd * 0.75, hw * 0.75, top + b.Depth * 0.34, b.Depth * 0.3, roof);
-                break;
-            case var c15_ when c15_ == RoofStyle.Flat:
-                @out.Box(fr, 0.0, 0.0, hd + 0.03, hw + 0.03, top, top + 0.04, roof);
-                @out.Box(fr, 0.0, 0.0, hd * 0.95, hw * 0.95, top + 0.04, top + 0.07, trim);
-                break;
-            case var c16_ when c16_ == RoofStyle.Dome:
-                @out.Box(fr, 0.0, 0.0, hd + 0.02, hw + 0.02, top, top + 0.04, trim);
-                @out.Dome(fr, top + 0.04, System.Math.Min(hd, hw) * 0.9, roof);
-                break;
-            case var c17_ when c17_ == RoofStyle.Cone:
-                @out.Cone(fr, top, System.Math.Max(hd, hw) * 1.25, b.Height * 0.95, roof);
-                break;
-            default: throw new DartStateError("switch");
-        }
-        // Toldo del puesto de trueque y estandarte del maestro.
-        if (b.Kind == BuildingKind.Market)
-        {
-            var awning = VillageMeshBuilderLib._rgb((b.Color == 0) ? c.Cloth[0] : b.Color, 1.0);
-            @out.Slope(fr, hd, hd + 0.32, hw * 0.9, floor + b.Height * 0.8, floor + b.Height * 0.55, awning);
-            @out.Box(fr, hd + 0.22, 0.0, 0.06, hw * 0.6, floor, floor + 0.12, trim);
-        }
-        if (big)
-        {
-            var flag = VillageMeshBuilderLib._rgb((b.Color == 0) ? c.Cloth[1] : b.Color, 1.0);
-            @out.Box(fr, hd + 0.12, hw * 0.7, 0.015, 0.015, floor, top + 0.55, trim);
-            @out.Box(fr, hd + 0.12, hw * 0.7 - 0.13, 0.008, 0.12, top + 0.3, top + 0.52, flag);
-        }
-    }
-
     /// <summary>
-    /// Torre o campanario (2,5–4 u): se ve de lejos (§14.5). En las ruinas,
+    /// La torre de las ruinas (§14.5):
     /// rota, sin techo y del gris de la piedra vieja.
     /// </summary>
-    public void _tower(Frame fr, Building b, Culture c, double tone, VillageMeshBuilderBuilder @out, VillageMeshBuilderBuilder glow, bool broken)
+    public void _tower(Frame fr, Building b, Culture c, double tone, VillageMeshBuilderBuilder @out)
     {
         double hw = b.Width / 2L;
         double top = b.Floor + b.Height;
-        if (broken)
         {
             var stone = VillageMeshBuilderLib._mix(VillageMeshBuilderLib._rgb(c.Wall, tone), VillageMeshBuilderLib._rgb(0x8c9086L, 1.0), 0.65);
             var moss = VillageMeshBuilderLib._mix(stone, VillageMeshBuilderLib._rgb(0x6f8a52L, 1.0), 0.35);
@@ -340,62 +265,7 @@ public partial class VillageMeshBuilder
             // Piedras caídas al pie.
             @out.Box(fr, hw + 0.35, hw * 0.3, 0.12, 0.1, b.Floor - 0.05, b.Floor + 0.12, stone);
             @out.Box(fr, (-hw) - 0.25, (-hw) * 0.6, 0.09, 0.14, b.Floor - 0.05, b.Floor + 0.09, moss);
-            return;
         }
-        var wall = VillageMeshBuilderLib._rgb(c.Wall, tone);
-        var roof = VillageMeshBuilderLib._rgb(c.Roof, tone);
-        var trim = VillageMeshBuilderLib._rgb(c.Trim, tone);
-        @out.Box(fr, 0.0, 0.0, hw + 0.04, hw + 0.04, b.Base, b.Floor + 0.1, VillageMeshBuilderLib._mix(VillageMeshBuilderLib._rgb(0x8a8478L, tone), wall, 0.3));
-        @out.Box(fr, 0.0, 0.0, hw, hw, b.Floor + 0.1, top, wall);
-        // Cornisa y campanario con ventanas que brillan de noche.
-        @out.Box(fr, 0.0, 0.0, hw + 0.05, hw + 0.05, top - 0.35, top - 0.28, trim);
-        @out.Box(fr, 0.0, 0.0, hw + 0.05, hw + 0.05, top, top + 0.05, trim);
-        foreach (var it18_ in DartList<(Vector3, double)>.Of(new (Vector3, double)[] { (fr.F, 1.0), (-fr.F, -1.0) }))
-        {
-            var n = it18_.Item1;
-            double side = it18_.Item2;
-            glow.QuadFacing(fr, side * (hw + 0.006), 0.0, top - 0.15, 0.08, 0.1, n, DartList<double>.Unmodifiable(new double[] { 1.0, 0.78, 0.42 }));
-        }
-        foreach (var it19_ in DartList<(Vector3, double)>.Of(new (Vector3, double)[] { (fr.S, 1.0), (-fr.S, -1.0) }))
-        {
-            var n = it19_.Item1;
-            double side = it19_.Item2;
-            glow.QuadFacing(fr, 0.0, side * (hw + 0.006), top - 0.15, 0.08, 0.1, n, DartList<double>.Unmodifiable(new double[] { 1.0, 0.78, 0.42 }));
-        }
-        double cap = top + 0.05;
-        switch (c.RoofStyle)
-        {
-            case var c20_ when c20_ == RoofStyle.Flat:
-                foreach (var it21_ in DartList<(long, long)>.Of(new (long, long)[] { (-1L, -1L), (1L, -1L), (1L, 1L), (-1L, 1L) }))
-                {
-                    long a = it21_.Item1;
-                    long w = it21_.Item2;
-                    @out.Box(fr, a * hw * 0.75, w * hw * 0.75, hw * 0.22, hw * 0.22, cap, cap + 0.16, trim);
-                }
-                break;
-            case var c22_ when c22_ == RoofStyle.Dome:
-                @out.Dome(fr, cap, hw * 1.05, roof);
-                break;
-            case var c23_ when c23_ == RoofStyle.Cone:
-                @out.Cone(fr, cap, hw * 1.4, b.Width * 1.3, roof);
-                break;
-            case var c24_ when c24_ == RoofStyle.Pagoda:
-                @out.Hip(fr, hw * 1.5, hw * 1.5, cap, hw * 0.5, roof);
-                @out.Box(fr, 0.0, 0.0, hw * 0.7, hw * 0.7, cap + hw * 0.4, cap + hw * 0.8, wall);
-                @out.Hip(fr, hw * 1.2, hw * 1.2, cap + hw * 0.8, hw * 0.9, roof);
-                break;
-            case var c25_ when c25_ == RoofStyle.Gable:
-            case var c26_ when c26_ == RoofStyle.Hip:
-            case var c27_ when c27_ == RoofStyle.Stilts:
-                @out.Hip(fr, hw + 0.08, hw + 0.08, cap, b.Width * 1.2, roof);
-                break;
-            default: throw new DartStateError("switch");
-        }
-        // Banderín arriba.
-        var flag = VillageMeshBuilderLib._rgb((b.Color == 0) ? c.Cloth[0] : b.Color, 1.0);
-        double peak = cap + b.Width * 1.25;
-        @out.Box(fr, 0.0, 0.0, 0.012, 0.012, cap, peak + 0.35, trim);
-        @out.Box(fr, 0.0, -0.1, 0.006, 0.09, peak + 0.2, peak + 0.34, flag);
     }
 
     /// <summary>
@@ -504,71 +374,6 @@ public partial class VillageMeshBuilder
             long x = it30_.Item1;
             long y = it30_.Item2;
             @out.Box(fr, x * hd, y * hw, 0.01, 0.01, b.Floor, b.Floor + 0.1, wood);
-        }
-    }
-
-    /// <summary>
-    /// Las calles (§14.10): una cinta del color del camino que sigue el suelo
-    /// (con un faldón hacia abajo para que el borde no flote).
-    /// </summary>
-    public void _streets(Village v, Culture c, VillageMeshBuilderBuilder @out)
-    {
-        if (v.Streets.IsEmpty || v.StreetWidth <= 0L)
-        {
-            return;
-        }
-        var top = VillageMeshBuilderLib._mix(VillageMeshBuilderLib._rgb(0xb49c78L, 1.0), VillageMeshBuilderLib._rgb(c.Trim, 1.0), 0.15);
-        var side = VillageMeshBuilderLib._mix(top, VillageMeshBuilderLib._rgb(0x6e5a44L, 1.0), 0.5);
-        double half = v.StreetWidth / 2L;
-        double lift = 0.04 * v.Scale;
-        double skirt = 0.5 * v.Scale;
-        Vector3 world(double u, double w, double h)
-        {
-            return v.At(u, w, PlanetRadius) * (PlanetRadius + h);
-        }
-        foreach (var line in v.Streets)
-        {
-            long n = D.DivInt(line.Length, 3);
-            for (long i = 0; i < n - 1; i++)
-            {
-                double au = (double)line[i * 3];
-                double av = (double)line[i * 3 + 1];
-                double ah = (double)line[i * 3 + 2];
-                double bu = (double)line[i * 3 + 3];
-                double bv = (double)line[i * 3 + 4];
-                double bh = (double)line[i * 3 + 5];
-                double du = bu - au;
-                double dv = bv - av;
-                double len = System.Math.Sqrt(du * du + dv * dv);
-                if (len < 1e-6)
-                {
-                    continue;
-                }
-                double su = ((-dv) / len) * half;
-                double sv = (du / len) * half;
-                var a0 = world(au - su, av - sv, ah + lift);
-                var a1 = world(au + su, av + sv, ah + lift);
-                var b0 = world(bu - su, bv - sv, bh + lift);
-                var b1 = world(bu + su, bv + sv, bh + lift);
-                var up = v.At((au + bu) / 2L, (av + bv) / 2L, PlanetRadius);
-                @out.Face(DartList<Vector3>.Of(new Vector3[] { a0, a1, b1, b0 }), up, top);
-                // Faldones a los dos lados.
-                var sideOut = (world(au + su, av + sv, ah) - world(au, av, ah));
-                sideOut.Normalize();
-                foreach (var it31_ in DartList<(Vector3, Vector3, Vector3)>.Of(new (Vector3, Vector3, Vector3)[]
-                {
-                    (a1, b1, sideOut),
-                    (a0, b0, -sideOut),
-                }))
-                {
-                    var p = it31_.Item1;
-                    var q = it31_.Item2;
-                    var o = it31_.Item3;
-                    var pd = p - (up * skirt);
-                    var qd = q - (up * skirt);
-                    @out.Face(DartList<Vector3>.Of(new Vector3[] { p, q, qd, pd }), o, side);
-                }
-            }
         }
     }
 
@@ -696,7 +501,8 @@ public partial class VillageMeshBuilderBuilder
         _pos.AddAll(DartList<double>.Of(new double[] { p.X, p.Y, p.Z }));
         _nor.AddAll(DartList<double>.Of(new double[] { n.X, n.Y, n.Z }));
         _col.AddAll(DartList<double>.Of(new double[] { c[0], c[1], c[2], 1.0 }));
-        _uv.AddAll(DartList<double>.Of(new double[] { 0.0, 0.0 }));
+        var (us, ut) = Uv(p, n);
+        _uv.AddAll(DartList<double>.Of(new double[] { us, ut }));
         return _count - 1;
     }
 
@@ -754,6 +560,7 @@ public partial class VillageMeshBuilderBuilder
     /// <summary>Techo a dos aguas: la cumbrera corre a lo ancho (eje s).</summary>
     public void Gable(Frame fr, double hd, double hw, double @base, double rise, Vector3 color)
     {
+        if (Of != Surf.Plain) Of = Surf.Thatch;
         var front = DartList<Vector3>.Of(new Vector3[]
         {
             fr.P(hd, -hw, @base),
@@ -787,6 +594,7 @@ public partial class VillageMeshBuilderBuilder
     /// <summary>Techo a cuatro aguas (cumbrera corta).</summary>
     public void Hip(Frame fr, double hd, double hw, double @base, double rise, Vector3 color)
     {
+        if (Of != Surf.Plain) Of = Surf.Thatch;
         double rw = hw * 0.45;
         double top = @base + rise;
         var a = fr.P(hd, -hw, @base);
@@ -804,6 +612,7 @@ public partial class VillageMeshBuilderBuilder
     /// <summary>Cúpula facetada.</summary>
     public void Dome(Frame fr, double @base, double r, Vector3 color)
     {
+        if (Of != Surf.Plain) Of = Surf.Thatch;
         const long segs = 8;
         const long rings = 3;
         for (long i = 0; i < rings; i++)
@@ -836,6 +645,7 @@ public partial class VillageMeshBuilderBuilder
     /// <summary>Techo cónico de paja (8 lados).</summary>
     public void Cone(Frame fr, double @base, double r, double rise, Vector3 color)
     {
+        if (Of != Surf.Plain) Of = Surf.Thatch;
         const long segs = 8;
         var apex = fr.P(0.0, 0.0, @base + rise);
         for (long k = 0; k < segs; k++)
@@ -862,6 +672,7 @@ public partial class VillageMeshBuilderBuilder
     /// <summary>Plano inclinado (toldo) que sale del frente.</summary>
     public void Slope(Frame fr, double from, double to, double hw, double h0, double h1, Vector3 color)
     {
+        if (Of != Surf.Plain) Of = Surf.Cloth;
         Face(DartList<Vector3>.Of(new Vector3[]
         {
             fr.P(from, -hw, h0),

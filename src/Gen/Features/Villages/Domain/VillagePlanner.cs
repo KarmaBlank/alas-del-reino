@@ -943,7 +943,7 @@ public partial class VillagePlanner
             if ((bk == BuildingKind.House) && cells > 0)
             {
                 var hr = new DartRandom(Seed * 7919 + id * 104729 + 7 * (++houseTry));
-                var style = FolkHouses.StyleFor(culture.RoofStyle, hr);
+                var style = FolkHouses.StyleFor(culture.RoofStyle, hr, FolkCraft.Of(Roster, folk));
                 plan = FolkHouses.Seat(u: u, v: v, yaw: yaw, width: cells, style: style, heightAt: h, twoStory: (town || metro) && (cells == 4) && hr.NextDouble() < 0.35);
                 if (plan is null)
                 {
@@ -1142,6 +1142,22 @@ public partial class VillagePlanner
             double @out = rng.NextDouble() * System.Math.PI * 2L;
             streetW = 0.5 * k;
             street(0.0, 0.0, System.Math.Cos(@out) * 6L * k, System.Math.Sin(@out) * 6L * k);
+            // Las razas raras solo tienen caseríos: ahí va su torre (§19.4),
+            // del lado contrario al sendero y sin gastar azar.
+            if (!Roster[folk].Base)
+            {
+                for (long t = 0; t < 18; t++)
+                {
+                    double ang = @out + System.Math.PI + (D.IsOdd(t) ? 1 : -1) * D.DivInt((t % 9) + 1, 2) * 0.45;
+                    double r = (3.4 + (t / 9) * 1.0) * k;
+                    double u = System.Math.Cos(ang) * r;
+                    double v = System.Math.Sin(ang) * r;
+                    var b = placeAt(BuildingKind.Tower, u, v, System.Math.Atan2(-v, -u), 0.62 * k, 0.62 * k, 1.9 * k, color: culture.Cloth[0], slope: 0.6);
+                    if (b is null) continue;
+                    buildings.Add(b);
+                    break;
+                }
+            }
         }
         else
         {

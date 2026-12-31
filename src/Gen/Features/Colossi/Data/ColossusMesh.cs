@@ -451,7 +451,7 @@ public partial class ColossusMesh
             var c21_ when c21_ == ColossusKind.Isla => Vector3.Create(0.42, 0.56, 0.3),
             var c22_ when c22_ == ColossusKind.Manta => Vector3.Create(0.34, 0.44, 0.62),
             var c23_ when c23_ == ColossusKind.Ballena => Vector3.Create(0.36, 0.39, 0.46),
-            _ => Vector3.Create(0.7, 0.66, 0.58),
+            _ => Vector3.Create(0.34, 0.44, 0.17),
         }));
         Vector3 at(double u, long k)
         {

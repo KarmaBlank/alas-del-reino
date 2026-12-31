@@ -17,6 +17,8 @@ public partial class Hand
     public double Fade = 0.0;
     public double GoalT = 0.0;
     public double Bend = 0.0;
+    /// <summary>La fase de su cuerpo (pasos o trabajo).</summary>
+    public double Stride = 0.0;
     public bool Leaving = false;
 
     public Hand(FarmHand hand, Vector3 at)
@@ -42,8 +44,8 @@ public partial class FarmHandsView
     /// <summary>El punto del suelo bajo [p] (la física del mundo).</summary>
     public readonly System.Func<Vector3, Vector3> Ground;
     public readonly Node _root = new Node(name: "granja-gente");
-    public InstancedMesh _bodies;
-    public InstancedMesh _heads;
+    public FolkCrowd _crowd;
+    readonly FolkRoster _roster;
     public InstancedMesh _handles;
     public InstancedMesh _blades;
     /// <summary>
@@ -60,20 +62,18 @@ public partial class FarmHandsView
     public readonly Vector3 _fwd = new Vector3(default(Vector3.CtorZero));
     public readonly Vector3 _side = new Vector3(default(Vector3.CtorZero));
 
-    public FarmHandsView(global::Worldloom.Motor.Scene scene, System.Func<Vector3, Vector3> ground)
+    public FarmHandsView(global::Worldloom.Motor.Scene scene, System.Func<Vector3, Vector3> ground, FolkRoster roster)
     {
         this.Scene = scene;
         this.Ground = ground;
-        var (body, head) = PersonMesh.Build();
-        _bodies = _make(body);
-        _heads = _make(head);
+        var crowd = new Node(name: "peones");
+        _root.Add(crowd);
+        _crowd = new FolkCrowd(crowd, _roster = roster);
         var (handle, blade) = PersonMesh.Axe();
         _handles = _make(handle);
         _blades = _make(blade);
         foreach (var it1_ in DartList<(InstancedMesh, string)>.Of(new (InstancedMesh, string)[]
         {
-            (_bodies, "peones"),
-            (_heads, "peones-cabezas"),
             (_handles, "peones-mangos"),
             (_blades, "peones-hachas"),
         }))
@@ -176,7 +176,7 @@ public partial class FarmHandsView
         {
             _tick(w, dt, home(w.HandValue), work, onWork, night);
         }
-        _draw();
+        _draw(dt);
     }
 
     public void _tick(Hand w, double dt, Vector3 home, System.Func<FarmHand, Vector3> work, System.Action<FarmHand, Vector3> onWork, bool night)
@@ -233,7 +233,7 @@ public partial class FarmHandsView
         w.At.SetFrom(Ground(w.At + (to * (step / d))));
     }
 
-    public void _draw()
+    public void _draw(double dt)
     {
         var ids = _live.Keys.ToList();
         ids.Sort();
@@ -281,25 +281,11 @@ public partial class FarmHandsView
             var o10_ = _order;
             o10_.Clear();
             o10_.AddAll(ids);
-            _bodies.ClearInstances();
-            _heads.ClearInstances();
-            var zero = new Matrix4(default(Matrix4.CtorZero));
+            _crowd.Clear();
             foreach (long id in ids)
             {
                 var h = _live[id].HandValue;
-                var c = _linear(h.Tint);
-                _bodies.AddInstance(zero, color: Vector4.Create(c.X, c.Y, c.Z, 1.0));
-                // La piel de su raza (`aldeas_y_liga.md` §15.4).
-                long? skin = h.Skin;
-                if (skin is null)
-                {
-                    _heads.AddInstance(zero);
-                }
-                else
-                {
-                    var (r, g, b) = RecruitLook.HeadTint(skin.Value);
-                    _heads.AddInstance(zero, color: Vector4.Create(r, g, b, 1.0));
-                }
+                _crowd.Add(FolkOf(h), h.From ?? h.Name, false, h.Tint);
             }
             while (_mats.Length < ids.Length)
             {
@@ -310,9 +296,10 @@ public partial class FarmHandsView
         {
             var w = _live[_order[i]];
             var m = _mats[i];
-            if (w.Fade <= 0L)
+            if (w.Fade <= 0L || !_crowd.Ready((int)i))
             {
                 m.SetZero();
+                _crowd.Set((int)i, m, 0, false, false, dt);
                 continue;
             }
             var o11_ = _up;
@@ -333,7 +320,7 @@ public partial class FarmHandsView
             o12_.CrossInto(_fwd, _side);
             // Agachada trabajando: se inclina hacia adelante (con el hacha, casi
             // derecha: el que se mueve es el hacha).
-            double a = ((axes[i] is not null) ? 0.12 : 0.55) * w.Bend;
+            double a = ((axes[i] is not null) ? 0.12 : 0.2) * w.Bend;
             var up = (_up * System.Math.Cos(a)) + (_fwd * System.Math.Sin(a));
             var fwd = (_fwd * System.Math.Cos(a)) - (_up * System.Math.Sin(a));
             bool moving = (g is not null) && w.Rest <= 0L;
@@ -341,8 +328,8 @@ public partial class FarmHandsView
             double k = w.Fade * w.Fade * (3L - 2L * w.Fade);
             // A la escala de la gente de las aldeas (al lado del viajero de
             // ~0,49 u) y con el cuerpo de su raza, relativo a `PersonMesh`.
-            double kw = k * VillageScale.K * w.HandValue.Wide;
-            double kt = k * VillageScale.K * w.HandValue.Tall;
+            double kw = k * VillageScale.K;
+            double kt = kw;
             float[] st = m.Storage;
             st[0] = (float)(_side.X * kw);
             st[1] = (float)(_side.Y * kw);
@@ -360,6 +347,9 @@ public partial class FarmHandsView
             st[13] = (float)(w.At.Y + _up.Y * bob);
             st[14] = (float)(w.At.Z + _up.Z * bob);
             st[15] = (float)(1.0);
+            double pace = moving ? _crowd.Pace((int)i, Speed, VillageScale.K) : axes[i] is { Chopping: true } ? 4.2 : w.Bend > 0.5 ? 3.2 : 0.8;
+            w.Stride += dt * pace;
+            _crowd.Set((int)i, m, w.Stride, moving, w.Bend > 0.5 && axes[i] is null || axes[i] is { Chopping: true } && w.Rest > 0L, dt);
         }
         // El hacha en la mano derecha: quieta un poco adelante o, leñando,
         // sube y baja sobre el tajo.
@@ -374,12 +364,14 @@ public partial class FarmHandsView
             var w = _live[_order[i]];
             // Leña parada junto al tajo, no caminando hacia él.
             bool chop = a.Value.Chopping && w.Rest > 0L;
-            double swing = chop ? 0.45 + 1.15 * System.Math.Sin(w.Phase * 4.2 + w.HandValue.Id) : 0.35;
-            double lift = chop ? 0.02 * System.Math.Max((double)0L, -System.Math.Sin(w.Phase * 4.2 + w.HandValue.Id)) : 0.0;
+            var hand = _crowd.Hand((int)i);
+            double swing = System.Math.PI / 2 - hand.Raise - (chop ? 0 : 0.5);
             var o13_ = _axeMats[n++];
             o13_.SetFrom(_mats[i]);
-            o13_.TranslateByDouble(0.044, 0.09 + lift, 0.012, 1.0);
+            o13_.TranslateByDouble(hand.X, hand.Y, hand.Z, 1.0);
             o13_.RotateX(swing);
+            // Toma el mango un poco arriba de la punta.
+            o13_.TranslateByDouble(0.0, -0.02, 0.0, 1.0);
         }
         void copyAxes(DartList<Matrix4> @out)
         {
@@ -393,18 +385,15 @@ public partial class FarmHandsView
             _handles.UpdateInstanceTransforms(copyAxes, recomputeWinding: false);
             _blades.UpdateInstanceTransforms(copyAxes, recomputeWinding: false);
         }
-        void copy(DartList<Matrix4> @out)
-        {
-            for (long i = 0; i < @out.Length && i < _mats.Length; i++)
-            {
-                @out[i].SetFrom(_mats[i]);
-            }
-        }
-        if (_order.IsNotEmpty)
-        {
-            _bodies.UpdateInstanceTransforms(copy, recomputeWinding: false);
-            _heads.UpdateInstanceTransforms(copy, recomputeWinding: false);
-        }
+    }
+
+    /// <summary>De qué raza es: la que tiene esa piel y ese cuerpo (el guardado no la nombra).</summary>
+    public long FolkOf(FarmHand h)
+    {
+        if (h.Skin is not { } skin) return 0;
+        foreach (var f in _roster.All) if (f.Skin == skin && System.Math.Abs(f.Height - h.Tall) < 1e-3 && System.Math.Abs(f.Girth - h.Wide) < 1e-3) return f.Id;
+        foreach (var f in _roster.All) if (f.Skin == skin) return f.Id;
+        return 0;
     }
 
     public bool _sameOrder(DartList<long> ids)

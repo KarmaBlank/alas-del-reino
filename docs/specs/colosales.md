@@ -429,6 +429,31 @@ jugador (`aldeas_y_liga.md` §17).
   maestra en la alta; tres vecinos van y vienen por la plaza, al frente.
 - La cámara no se mete en los techos.
 
+### 10.5 El claro del lomo, vivo (pedido del dueño, 2026-12-31)
+
+«Se ven como un descampado en medio; si hay algo en el titán, que sea con el
+contexto del titán». El claro mide unas 80 × 115 u de radio y el campamento 8:
+todo alrededor era piso liso. `ColossusYard` (`Data/`) arma, para **cada titán
+con claro** y por semilla:
+
+- **Piso**: las placas del caparazón a la vista, con sus juntas, y musgo que las
+  va tapando. Verde de prado; nieve, arena o azul verdoso según la especie.
+- **Cuernos del propio titán** que asoman de a pares y se arquean hacia adentro,
+  con las placas levantadas donde salen. Son sólidos.
+- **Monte**: los mismos árboles del mundo, los que le van a cada especie, en
+  grupos; matas, flores y piedras (cristales en el de hielo, coral en los de mar).
+- **Pasto** que se mece, y en el pueblo un sendero de la escalera a la piedra.
+- **Con pueblo** (la tortuga): cinco carpas de cuero sobre costillas, huerta en
+  bancales, secaderos, el fuego del medio, bultos amarrados y sogas con faroles y
+  banderines de cuerno a cuerno.
+
+No crece nada a menos de 4 u de la piedra ni a 11 u del centro de la obra del
+jugador (árboles, a 20). Lo sólido se suma a `Collider.Props`. Se arma en otro
+hilo la primera vez que el titán está a menos de 1 400 u; el piso se ve desde
+ahí, el monte desde 900 u y el pasto desde 230 u, y todo sale del suelo con
+fundido. Tope: 300 000 triángulos sin pasto y 900 000 de pasto, repetidos en la
+placa. `ClaroTest.cs`: misma semilla, mismo claro; todo dentro; la piedra libre.
+
 ## 11. Los titanes: verlos, domarlos, vivir encima y guiarlos (Aprobado, 2026-12-08)
 
 Pedido del dueño (2026-12-08), que cuenta como aprobado: «los demás

@@ -290,9 +290,9 @@ public static partial class FolkHouses
     /// El estilo de la cultura (por su techo) y, una de cada cinco casas, el
     /// vecino.
     /// </summary>
-    public static FolkStyle StyleFor(RoofStyle roof, DartRandom rng)
+    public static FolkStyle StyleFor(RoofStyle roof, DartRandom rng, FolkCraft craft = null)
     {
-        FolkStyle @base = ((FolkStyle)(roof switch
+        FolkStyle @base = craft?.Style ?? ((FolkStyle)(roof switch
         {
             var c6_ when c6_ == RoofStyle.Dome => FolkStyle.Brick,
             var c7_ when c7_ == RoofStyle.Flat => FolkStyle.Stone,

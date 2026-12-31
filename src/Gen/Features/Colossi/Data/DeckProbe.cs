@@ -37,13 +37,15 @@ public partial class DeckProbe
     {
         var mesh = new ColossusMesh(kind: kind);
         var tris = new SolidTris(mesh);
+        // Lo del claro (§10.5) también choca: cuernos, troncos, carpas.
+        float[] yard = props && kind.Plaza > 0 ? new ColossusYard(kind, 7).Props : [];
         DartList<DeckRun> runs = new DartList<DeckRun>();
         foreach (var it1_ in Directions)
         {
             var name = it1_.Item1;
             double ax = it1_.Item2;
             double az = it1_.Item3;
-            runs.Add(_walk(kind, mesh, tris, name, ax, az, seconds, props));
+            runs.Add(_walk(kind, mesh, tris, name, ax, az, seconds, props, yard));
         }
         return new DeckReport(kind, runs);
     }
@@ -57,14 +59,14 @@ public partial class DeckProbe
         return (kind.Realm == TitanRealm.Tierra) ? (ColossusWalker)(new ColossusWalker(route, (Vector3 _1) => _r, speed: ColossusPlan.Speed * kind.Form.SpeedScale, scale: kind.Scale, dims: kind.Dims)) : (ColossusWalker)(new ColossusFloater(route, (Vector3 _1) => _r - 300L, flies: kind.Realm == TitanRealm.Cielo, seaRadius: _r - 10L, waterY: kind.WaterY, speed: ColossusPlan.Speed * kind.Form.SpeedScale, scale: kind.Scale, dims: kind.Dims, flyHeight: kind.Form.FlyHeight ?? ColossusFloater.SkyHeight));
     }
 
-    public static DeckRun _walk(ColossusKind kind, ColossusMesh mesh, SolidTris tris, string name, double ax, double az, double seconds, bool props)
+    public static DeckRun _walk(ColossusKind kind, ColossusMesh mesh, SolidTris tris, string name, double ax, double az, double seconds, bool props, float[] yard)
     {
         // El suelo de abajo: la tierra para los de tierra; mar hondo para los
         // otros (si no, el lomo del de mar quedaba bajo este suelo).
         var world = new DeckWorld((kind.Realm == TitanRealm.Tierra) ? _r : _r - 300L);
         var w = _titan(kind);
         var col = new ColossusCollider(kind);
-        col.Props = props ? DartTyped.Float32ListFromList(mesh.Props) : new float[0L];
+        col.Props = props ? [.. DartTyped.Float32ListFromList(mesh.Props), .. yard] : new float[0L];
         for (long t = 0; t < 30L * 20L; t++)
         {
             w.Update((double)1L / 30L);
