@@ -23,6 +23,8 @@ public partial class SkinnedArrays
     public readonly System.Collections.Generic.Dictionary<long, BoneMix> Mixes = [];
     /// <summary>Los vértices que brillan: van a la segunda casilla de la paleta de luz.</summary>
     public readonly System.Collections.Generic.HashSet<long> Lit = [];
+    /// <summary>Cuánto mece el viento a cada vértice (hojas y musgo, `criaturas.md` §21); los demás, nada.</summary>
+    public readonly System.Collections.Generic.Dictionary<long, float> Loose = [];
     /// <summary>Un triángulo con normal, color y huesos por punto.</summary>
     public void Skinned(in System.Numerics.Vector3 p, in System.Numerics.Vector3 n, in System.Numerics.Vector3 c, in BoneMix m)
     {
@@ -115,6 +117,7 @@ public partial class SkinnedArrays
             @out[o + 5] = (float)(_n[v * 3 + 2]);
             // La casilla de luz; uv1 en 0.
             if (Lit.Count > 0) @out[o + 6] = Lit.Contains(v) ? 1.5f / 8 : 0.5f / 8;
+            if (Loose.Count > 0 && Loose.TryGetValue(v, out var sway)) @out[o + 8] = sway;
             @out[o + 10] = (float)(_c[v * 3]);
             @out[o + 11] = (float)(_c[v * 3 + 1]);
             @out[o + 12] = (float)(_c[v * 3 + 2]);
@@ -406,7 +409,11 @@ public partial class CreatureMesh
         _tails(joints, n);
         _legs(joints);
         // Silueta de la fase 10 (§16.3).
-        if (sp.Horns != HornStyle.None)
+        if (_grown)
+        {
+            _livingAntlers((int)headJ);
+        }
+        else if (sp.Horns != HornStyle.None)
         {
             _horns(headJ);
         }
@@ -1006,6 +1013,10 @@ public partial class CreatureMesh
     /// </summary>
     public Vector3 _skinV(double s, double up, double around)
     {
+        if (_grown)
+        {
+            return _quietCoat();
+        }
         if (Body.ThreeBone)
         {
             return _zoneV(s, up, around);

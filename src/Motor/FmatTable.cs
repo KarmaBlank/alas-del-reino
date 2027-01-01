@@ -764,6 +764,23 @@ public static class FmatTable
                 ["side"] = [1f, 0f, 0f],
             },
         },
+        ["cumulo"] = new()
+        {
+            InstanceFloats = 0, FullRow = 0, Transparent = true, Reflects = false,
+            Back = -100,
+            Defaults = new()
+            {
+                ["foot"] = [0f, 0f, 0f, 0f], ["look"] = [0f, 1f, 0f, 0f], ["rise"] = [0f],
+                ["sun"] = [0f, 1f, 0f], ["light"] = [1f, 1f, 1f, 1f], ["hour"] = [0f, 1f],
+                ["air"] = [0.5f, 0.7f, 0.9f], ["zenith"] = [0.1f, 0.3f, 0.8f],
+            },
+        },
+        ["cumulo_fondo"] = new()
+        {
+            InstanceFloats = 0, FullRow = 0, Transparent = true, Reflects = false,
+            Back = -99,
+            Defaults = new() { ["foot"] = [0f, 0f, 0f, 0f], ["look"] = [0f, 1f, 0f, 0f], ["rise"] = [0f] },
+        },
         ["wind_wisps"] = new()
         {
             InstanceFloats = 0, FullRow = 0, Transparent = true, Reflects = false,

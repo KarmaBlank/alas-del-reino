@@ -159,7 +159,7 @@ public partial class StableWalkers
             {
                 return;
             }
-            var m = new CreatureModel(data, glowColor: Vector3.Create((double)((D.Shr(glow, 16)) & 255) / 255, (double)((D.Shr(glow, 8)) & 255) / 255, (double)(glow & 255) / 255));
+            var m = new CreatureModel(data, glowColor: Worldloom.Features.Creatures.Data.CreatureMesh.GrownGlow(c.Genome, Vector3.Create((double)((D.Shr(glow, 16)) & 255) / 255, (double)((D.Shr(glow, 8)) & 255) / 255, (double)(glow & 255) / 255)));
             w.Model = m;
             Scene.Add(m.Root);
         });

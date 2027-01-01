@@ -229,6 +229,7 @@ public sealed class Acabado : EnPlaca
             case PreprocessedMaterial p:
                 Use(p.Shader, m.DoubleSided, null);
                 if (p.Info.Front) RS.MaterialSetRenderPriority(Rid, 1);
+                if (p.Info.Back != 0) RS.MaterialSetRenderPriority(Rid, p.Info.Back);
                 foreach (var v in p.Parameters.Values)
                 {
                     if (!v.Changed) continue;
@@ -253,6 +254,7 @@ public sealed class Acabado : EnPlaca
                 Put("u_vertex_color", (float)b.VertexColorWeight);
                 Put("u_metallic", (float)b.MetallicFactor);
                 Put("u_roughness", (float)b.RoughnessFactor);
+                Put("u_leaf_sway", (float)b.LeafSway);
                 if (b.BaseColorTexture != null) Put("u_texture", Imagen.Of(b.BaseColorTexture.GpuTexture));
                 if (b.EmissiveTexture != null) Put("u_emissive_texture", Imagen.Of(b.EmissiveTexture.GpuTexture));
                 break;

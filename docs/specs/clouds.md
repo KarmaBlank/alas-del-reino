@@ -666,3 +666,33 @@ Ver `lighting.md`, «Del día a la noche».
 Las nubes bajas van a unas 50 u del suelo: desde el valle tapaban siempre la cumbre. A menos
 de 1250 u de ella hay menos nubes, y a 1800 u son las de siempre (`MountainSky`). Desde 0,5
 de carga no se quita nada: una tormenta tapa la montaña igual.
+
+## 18. Cúmulos gigantes en el horizonte (2027-01-01, dueño)
+
+«¿Podemos recrear algo así?» y una imagen de cúmulos altísimos: crema encendido de un lado,
+sombra azul violeta del otro y durazno en el medio. La §16.12 solo cambió la torre de tormenta;
+el cielo de un día lindo seguía igual.
+
+- **Dónde.** `CloudTowers`: 620 lugares parejos en el planeta; un tercio tiene uno. Crece, dura y se
+  deshace en 18 a 30 minutos, y el siguiente es otro. Sale de la semilla y del reloj: en coop son
+  los mismos.
+- **Cómo es.** Seis formas pintadas con fórmulas una sola vez, aparte, mientras se entra al mundo:
+  columnas de masas apiladas, cada una con bollos y bollitos. Se pintan de atrás hacia adelante; cada
+  bollo tiene el borde de arriba nítido y se pierde en niebla hacia abajo. De frente los bordes se
+  funden (si no, parecían burbujas).
+- **La luz** no va en la imagen: trae hacia dónde mira cada bollo y cuánto cielo le llega, y la placa
+  pone el color de la hora (`cumulo.gdshader`). Con el sol alto o a la espalda se lo corre a un
+  costado: si no, todo queda blanco parejo.
+- **Detrás de todo.** Van sobre el cielo y debajo de las nubes de siempre, que no cambian. Por eso el
+  cielo se dibuja ahora antes que todo lo transparente.
+- **Límite.** Son carteles: no se entra en ellos. Entre 2700 y 1700 u se deshacen de a poco. Las
+  nubes que se atraviesan siguen siendo las de §16.
+- **Estrellas, sol y luna** los pinta el pase de las nubes, después. Una segunda placa
+  (`cumulo_fondo`) deja la silueta en la profundidad, a 3900, y ahí no se pintan. El resplandor sí
+  la cruza.
+- **La curva del planeta** los escondía desde el suelo: el pie se alza 0,6 de lo que baja
+  (`CloudTowers.Rise`).
+- **Costo** medido en la versión exportada, prendiendo y apagando (1080p Alta, RTX 5070):
+  unos 0,1 ms por cuadro.
+- **Con el cielo gris** se apagan; bajo tierra no se dibujan.
+- Fotos: `--foto-mira sol` con `WL_ALTO=110 WL_GIRO=2` (las cuatro direcciones).

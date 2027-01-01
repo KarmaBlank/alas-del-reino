@@ -4261,7 +4261,7 @@ deja una tabla por tramo en `medidas.txt`:
 3. ¿Se acepta que en partidas guardadas ~12 monturas ganen membrana,
    vela o alas (§20.6), sin cambiar nada más?
 
-## 21. Nacidas de su lugar (Borrador, 2027-01-01, dueño)
+## 21. Nacidas de su lugar (etapa 1 aprobada por el dueño, 2027-01-01)
 
 El dueño, con una imagen de un ciervo dorado: «algo así deberían de generarse las criaturas». Es
 referencia de ánimo: ninguna forma se copia.
@@ -4290,6 +4290,12 @@ adornos son chicos y casi iguales en todos los biomas.
 
 **Etapas, cada una con fotos al lado de la imagen:** 1) el ciervo de musgo entero; 2) un animal por
 bioma con las mismas reglas; 3) todo el Códice; 4) los titanes, si gusta.
+- **Etapa 1, el ciervo de musgo** (2027-01-01, `CreatureGrowth.cs`, aprobado como molde de las demás): cornamenta de
+  dos ramas madre con cinco ramas y su horqueta cada una, copa de hojas en cada punta, flores, hongos ámbar
+  que brillan, musgo colgante en matas y melena de hojas. Pelaje liso y dorado, sin marcas, para que mande la
+  cornamenta. De lejos, la misma silueta con menos ramas y hojas. Hojas y musgo
+  se mecen en la placa (`u_leaf_sway`). Hasta 9 000 triángulos (`CreatureMesh.Budget`). Montado en primera
+  persona, las astas enmarcan la vista y el centro queda libre. Falta medir ocho cerca.
 - **Luz a través** (2027-01-01, de un video que mandó el dueño): orejas, alas, aletas y hojas de la melena
   se encienden con el sol detrás, igual que ya lo hacen el pasto, las copas y las crestas de las olas. Va en
   el mismo dibujo de la piel, con la cuenta que usa el pasto; se mide y solo queda si no baja los FPS. Lo

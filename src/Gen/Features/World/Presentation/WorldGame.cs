@@ -244,6 +244,8 @@ public partial class WorldGame
     public bool _cloudsShown = true;
     public WindLines _wind;
     public WindWispsRenderer _wisps;
+    /// <summary>Los cúmulos gigantes del horizonte (`clouds.md` §18).</summary>
+    public global::Worldloom.Features.Sky.Presentation.TowerRenderer _towers;
     /// <summary>Hojas y briznas que vuelan con el viento (`clima.md` §11.6).</summary>
     public LeafDriftRenderer _leaves;
     public GrassRenderer _grass;
@@ -1586,6 +1588,8 @@ public partial class WorldGame
         Scene.Add(_wind.Root);
         _wisps = await WindWispsRenderer.Create();
         Scene.Add(_wisps.Root);
+        _towers = await global::Worldloom.Features.Sky.Presentation.TowerRenderer.Create();
+        Scene.Add(_towers.Root);
     }
 
     /// <summary>Genera (o regenera) el planeta y pone al viajero en un prado.</summary>
@@ -3548,6 +3552,7 @@ public partial class WorldGame
         }
         if (_weather is { } sky) clouds.SetWeather(sky.Around, sky.BaseClouds, global::Worldloom.Features.Weather.Presentation.WeatherRig.LowerBy, sky.CloudLight);
         clouds.Dusk = _sky.CloudDusk;
+        if (_towers is { } towers) towers.Update(_cameraPosition, _world.SeaRadius, PlanetSeed ?? 0, _time, show ? (1 - Underground) * (1 - 0.9 * System.Math.Clamp(_sky.Gloom, 0, 1)) : 0, _sky);
         clouds.Update(camera: _cameraPosition, time: _time, sunDirection: _sky.LightDirection, sunColor: _sky.SunColor * _sky.Shine * ((_weather is { } t132_ ? ((double?)t132_.CloudLight) : default(double?)) ?? 1.0), skyTop: _sky.SkyTop + (_flashTint * (2.5 * ((_weather is { } t133_ ? ((double?)t133_.Flash) : default(double?)) ?? 0L))), skyBottom: _sky.SkyBottom + (_flashTint * (2.0 * ((_weather is { } t134_ ? ((double?)t134_.Flash) : default(double?)) ?? 0L))), wakes: new DartList<(Vector4 A, Vector4 B, double Size)>(), moonDirection: _sky.MoonDirection, moonGlow: _sky.MoonGlow);
         clouds.ShaftScale = (_weather is { } t135_ ? ((double?)t135_.ShaftScale) : default(double?)) ?? 1.0;
         clouds.TitanShade = TitanShade * ((TitanHazeStage >= 2) ? 1.0 : 0.9);

@@ -1178,6 +1178,8 @@ void main() {
     open_sky = !(ground.x <= ground.y && ground.x > 0.0);
   }
   float through_sky = 1.0 - cloud_a;
+  // Un cúmulo del horizonte (§18, a 3900) tapa las estrellas y los discos; el resplandor lo cruza.
+  float bare = smoothstep(3930.0, 3970.0, texture(input_depth, v_uv).r);
 
   // Estrellas (`lighting.md`): puntitos fijos en el cielo, de noche y
   // detrás de las nubes; titilan a su ritmo fijo (la amplitud, no la
@@ -1199,7 +1201,7 @@ void main() {
       float lift = smoothstep(0.02, 0.25, dot(dir, up));
       vec3 tint = mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.92, 0.8),
                       Hash(cell + 5.3));
-      float sa = clamp(star * lift * night_sky, 0.0, 1.0);
+      float sa = clamp(star * lift * night_sky * bare, 0.0, 1.0);
       color += through_sky * sa * tint * 1.6;
       alpha += through_sky * sa * (1.0 - alpha);
     }
@@ -1216,7 +1218,7 @@ void main() {
     float low = 1.0 - smoothstep(0.0, 0.3, sun_h);
     float r = mix(0.0105, 0.017, low) * cl.sky_fx.z;
     if (ang < r * 12.0) {
-      float disk = 1.0 - smoothstep(r * 0.82, r, ang);
+      float disk = (1.0 - smoothstep(r * 0.82, r, ang)) * bare;
       float halo = exp(-ang / r * 1.4) * 0.35 + exp(-ang / r * 0.35) * 0.06;
       vec3 face = mix(vec3(1.0, 0.96, 0.86) * 3.2,
                       vec3(1.0, 0.5, 0.18) * 2.6, low * low);
@@ -1239,7 +1241,7 @@ void main() {
       // Chica y con un halo grande y suave (`lighting.md`, «Noche como
       // BotW»; antes 0,038 rad con el halo apretado).
       const float kMoonR = 0.026; // ~1,5°
-      float disk = 1.0 - smoothstep(kMoonR * 0.88, kMoonR, ang);
+      float disk = (1.0 - smoothstep(kMoonR * 0.88, kMoonR, ang)) * bare;
       float halo = exp(-ang * 9.0) * 0.3 + exp(-ang * 2.5) * 0.09;
       vec3 face = vec3(0.0);
       if (disk > 0.0) {

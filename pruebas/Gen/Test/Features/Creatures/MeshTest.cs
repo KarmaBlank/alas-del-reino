@@ -17,7 +17,7 @@ public static partial class MeshTestLib
                     var a = new CreatureMesh(g);
                     var b = new CreatureMesh(g, reduced: true);
                     long tris = a.Main.TriangleCount + a.Glow.TriangleCount;
-                    Comprobar.Expect(tris, Comprobar.InInclusiveRange(900L, 7000L));
+                    Comprobar.Expect(tris, Comprobar.InInclusiveRange(900L, CreatureMesh.Budget(s.Number)));
                     Comprobar.Expect(b.Main.TriangleCount + b.Glow.TriangleCount, Comprobar.LessThan(tris + 1));
                     long joints = a.Body.Joints.Length;
                     Comprobar.Expect(a.Main.JointOfVertex.Every((long j) => j >= 0 && j < joints), Comprobar.IsTrue);

@@ -72,6 +72,9 @@ public class PhysicallyBasedMaterial(
     public double VertexColorWeight { get => _vertexColor; set { _vertexColor = value; Touch(); } }
     public double MetallicFactor { get => _metallic; set { _metallic = value; Touch(); } }
     public double RoughnessFactor { get => _roughness; set { _roughness = value; Touch(); } }
+    /// <summary>Cuánto se mueven las hojas que trae la malla (uv1.x), en u. 0: no trae.</summary>
+    public double LeafSway { get => _leafSway; set { _leafSway = value; Touch(); } }
+    double _leafSway;
     public override bool Transparent => _alpha == AlphaMode.Blend;
 }
 
@@ -174,6 +177,8 @@ public sealed class FmatInfo
     public bool Transparent, Reflects;
     /// <summary>Se dibuja después del agua: si no, ella lo tapa.</summary>
     public bool Front;
+    /// <summary>Va detrás de todo lo transparente (los cúmulos del horizonte).</summary>
+    public int Back;
 }
 
 public static class MaterialRegistryLib

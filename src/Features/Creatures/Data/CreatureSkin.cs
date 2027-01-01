@@ -58,6 +58,7 @@ public partial class CreatureMesh
         skin.Build(Reduced ? SkinQuadsFar : Body.Tails.Length > 6 ? SkinQuads * 2 / 3 : SkinQuads);
         _brush(skin, (float)deep);
         _furOnSkin(skin, (int)headJ, (float)deep, n);
+        if (_grown) _leafMane(skin, n);
         foreach (var (a, b, c) in skin.Triangles) _face(skin, a, b, c);
     }
 
@@ -108,6 +109,7 @@ public partial class CreatureMesh
             var q = skin.Points[i] * (1.7f / deep);
             var w = System.MathF.Sin(q.X * 2.1f + 1.3f * System.MathF.Sin(q.Z * 1.7f)) * System.MathF.Sin(q.Y * 2.6f + q.Z * 1.1f);
             var up = skin.Normals[i].Y;
+            if (_grown) skin.Colors[i] = _coatShade(skin.Colors[i], up);
             var tone = 1 + 0.07f * w - 0.13f * Smooth(0.35f, 1, up);
             // Más hondo es también más cálido; más claro, más frío.
             skin.Colors[i] *= new V(tone, tone * (1 - 0.03f * w), tone * (1 - 0.07f * w));

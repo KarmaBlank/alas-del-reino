@@ -131,7 +131,7 @@ public static partial class PlanetCodexTestLib
                     var m = new CreatureMesh(g);
                     Comprobar.Expect(m.Main.Positions.Every((double v) => double.IsFinite(v)), Comprobar.IsTrue);
                     long tris = m.Main.TriangleCount + m.Glow.TriangleCount;
-                    Comprobar.Expect(tris, Comprobar.InInclusiveRange(300L, 7000L), reason: s.Name);
+                    Comprobar.Expect(tris, Comprobar.InInclusiveRange(300L, CreatureMesh.Budget(s.Number)), reason: s.Name);
                     Comprobar.Expect(new CreatureBody(g).Joints, Comprobar.IsNotEmpty);
                 }
             });

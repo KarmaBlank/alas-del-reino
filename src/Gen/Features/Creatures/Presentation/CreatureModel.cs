@@ -139,6 +139,7 @@ public partial class CreatureModel
         o1_.VertexColorWeight = 1.0;
         o1_.EmissiveFactor = Vector4.Create(0.03, 0.028, 0.025, 1.0);
         o1_.RoughnessFactor = 0.85;
+        o1_.LeafSway = 0.03;
         return o1_;
     }
 

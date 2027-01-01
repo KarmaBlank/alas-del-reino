@@ -2248,7 +2248,7 @@ public partial class CreatureController
             {
                 return;
             }
-            var model = new CreatureModel(data, crowd: CreatureCrowd.Of(Game.Scene), glowColor: Vector3.Create((double)((D.Shr(glow, 16)) & 255) / 255, (double)((D.Shr(glow, 8)) & 255) / 255, (double)(glow & 255) / 255));
+            var model = new CreatureModel(data, crowd: CreatureCrowd.Of(Game.Scene), glowColor: Worldloom.Features.Creatures.Data.CreatureMesh.GrownGlow(genome, Vector3.Create((double)((D.Shr(glow, 16)) & 255) / 255, (double)((D.Shr(glow, 8)) & 255) / 255, (double)(glow & 255) / 255)));
             live.Model = model;
             Game.Scene.Add(model.Root);
         });

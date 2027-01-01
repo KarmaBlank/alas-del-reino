@@ -209,6 +209,8 @@ public sealed class Dibujante
         _skyMaterial = RS.MaterialCreate();
         _skyShader = GD.Load<Godot.Shader>("res://assets/materials/cielo.gdshader");
         RS.MaterialSetShader(_skyMaterial, _skyShader.GetRid());
+        // Antes que todo lo transparente: los cúmulos del horizonte van encima (`clouds.md` §18).
+        RS.MaterialSetRenderPriority(_skyMaterial, -127);
         RS.InstanceGeometrySetMaterialOverride(_sky, _skyMaterial);
         RS.InstanceSetIgnoreCulling(_sky, true);
         RS.InstanceGeometrySetCastShadowsSetting(_sky, RS.ShadowCastingSetting.Off);
