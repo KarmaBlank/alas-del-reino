@@ -4299,7 +4299,6 @@ public partial class CombatController : DuelHost
                 }
             }) },
         });
-        Creatures.Say((n == 1) ? "+1 flecha" : $"+{n} flechas");
     }
 
     /// <summary>El dueño de una flecha para el mensaje ('' es la mía).</summary>

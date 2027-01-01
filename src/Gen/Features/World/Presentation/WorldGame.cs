@@ -1004,6 +1004,10 @@ public partial class WorldGame
         get => (_terrain is { } t6_ ? t6_.SettledAt(_cameraPosition) : default(bool?)) ?? false;
     }
 
+    /// <summary>La cámara de la charla (`ui.md` §12.6), o null.</summary>
+    public (Vector3 Eye, Vector3 View, double Amount)? TalkCam;
+    bool _talkCamOn;
+
     public void FollowOverride(Vector3 eye, Vector3 view, double amount)
     {
         if (PhotoCam is var s7_ && s7_ is { } t8_ && t8_.Item1 is var e && t8_.Item2 is var at)
@@ -2333,6 +2337,9 @@ public partial class WorldGame
     /// Pone el reloj del mundo para que donde está el viajero sean las
     /// [value] (selector de hora: todo cambia en vivo mientras se arrastra).
     /// </summary>
+    /// <summary>La hora exacta de este cuadro; [Hour] se publica cada 0,5 s y con ella la gente avanzaba a saltos.</summary>
+    public double HourNow => _config is null ? D.R(Hour.Value) : _cycle.LocalHour(_flight.Up, _time);
+
     public void SetHour(double value)
     {
         if (_config is null)
@@ -3176,6 +3183,8 @@ public partial class WorldGame
             }
             _eyeDt = step;
             var eyes = _eyes(rider);
+            if (TalkCam is { } talk) { FollowOverride(talk.Eye, talk.View, talk.Amount); _followCamera.OverrideFov = TalkCamera.Fov; _talkCamOn = true; }
+            else if (_talkCamOn) { FollowOverride(null, null, 0.0); _followCamera.OverrideFov = null; _talkCamOn = false; }
             _followCamera.Update(_flight, step, size: _view.Mounted ? 2.5 * _view.Bird.Genome.Size : _onCreature ? System.Math.Max(TravelerBody.CameraSize, CreatureCameraSize) : TravelerBody.CameraSize, head: eyes, freeLook: !_view.Mounted, onFoot: !_view.Mounted);
             // En primera persona la cámara va en la cabeza del viajero: su
             // cabeza y los brazos, no: se ve el cuerpo hasta los pies
@@ -3184,7 +3193,7 @@ public partial class WorldGame
             _traveler.OwnEyes = _followCamera.FirstPersonAmount >= 0.5 && _followCamera.OverrideAmount < 0.5;
             _traveler.LookAt.SetFrom(_followCamera.View);
             _traveler.EyeAt.SetFrom(eyes);
-            _traveler.Root.Visible = ((!_traveler.OwnEyes) || BodyInView) && (Stroll is null);
+            _traveler.Root.Visible = ((!_traveler.OwnEyes) || BodyInView) && (Stroll is null) && TalkCam is not { Amount: > 0.35 };
             _traveler.Crouch = Crouch.Amount;
             _traveler.Update(rider, step, riding: riding || _onCreature, birdSpeed: _onCreature ? System.Math.Abs(rider.Speed) : System.Math.Abs(_view.Bird.Body.Speed));
             // Cada mano del crol que entra al agua salpica (`pesca_y_cocina.md`
@@ -3622,6 +3631,7 @@ public partial class WorldGame
         {
             // El alto de verdad de la imagen: la captura va a tamaño completo.
             double rows = TrailerCapture.On ? (double)TrailerCapture.Height : ((FlutterView)(object)PlatformDispatcher.Instance.Views.First).PhysicalSize.Height * D.R(RenderScale.Value);
+            tiles.Talk = TalkCam?.Amount ?? 0;
             tiles.Update(pixel: (SceneDepthReuse.Enabled && rows > 0L) ? (2L * System.Math.Tan(_followCamera.FovY / 2L)) / rows : 0.0, trail: _grassTrail.Active(_time), camera: _cameraPosition, player: _flight.Position, time: _time, wing: wing, above: altitude, buried: GrassBurialLib.GrassBuried(deep: _deep, cover: _cover, depth: CaveDepth), fillColor: _fillColor, sunDirection: (_sky.Daylight > 0.02) ? _sky.SunDirection : -_sky.SunDirection, sunColor: _sky.GlowColor, night: _sky.Moonlight, bounceColor: _bounceColor, dt: dt);
             return;
         }

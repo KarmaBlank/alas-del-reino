@@ -72,6 +72,14 @@ public class HeartsPainter(double value, double since, double before, double k) 
         canvas.DrawPath(Below(cx, cy, r, -2), new global::Worldloom.Interfaz.Paint { Color = UiColors.Ink, Style = PaintingStyle.Stroke, StrokeWidth = line });
     }
 
+    /// <summary>Uno lleno hasta [fill] (0 a 1), con lo vacío en [empty].</summary>
+    public static void Part(Canvas canvas, double cx, double cy, double r, double line, double fill, Color empty)
+    {
+        canvas.DrawPath(Below(cx, cy, r, -2), new global::Worldloom.Interfaz.Paint { Color = empty });
+        if (fill > 0) canvas.DrawPath(Below(cx, cy, r, fill >= 1 ? -2 : 0.93 - 1.8 * fill), new global::Worldloom.Interfaz.Paint { Color = UiColors.StatHp });
+        canvas.DrawPath(Below(cx, cy, r, -2), new global::Worldloom.Interfaz.Paint { Color = UiColors.Ink, Style = PaintingStyle.Stroke, StrokeWidth = line });
+    }
+
     public override void Paint(Canvas canvas, Size size)
     {
         var step = size.Width / Hearts.Max;

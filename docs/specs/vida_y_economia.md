@@ -226,7 +226,7 @@ noticia. Un pueblo que prosperó gracias a ti aguanta más.
 ## 11. Fases (cada una se juega sola)
 
 1. **Razas y pueblos que se distingan** a la vista. Sin esto lo demás no se nota.
-2. **Un pueblo vivo**: almacén, necesidades, oficios que producen, pedidos que
+2. **Un pueblo vivo** (§13): almacén, necesidades, oficios que producen, pedidos que
    salen de una falta real y diálogos con hechos.
 3. **Dinero y mostrador**: monedas, plata, oro y diamante, encargos a maestros y tu
    primer negocio. Se empieza por el **restaurante**, porque la cocina y la huerta
@@ -246,3 +246,69 @@ pueblo se vacíe ni acumule sin fin, en tres semillas.
    de escena, y queda en la Crónica. Quien vive en tu base no muere.
 3. **¿Primer negocio?** El restaurante.
 4. **¿El diamante reemplaza al ámbar de albor?** Sí (§5.6).
+
+## 13. Un pueblo vivo (fase 2, 2027-01-01)
+
+Alcance: almacén, oficios, faltas de verdad, pedidos y charlas que salen de ellas, y un día
+con vueltas. Nacer, envejecer y mudarse entre pueblos (§3) va con la fase 4.
+
+### 13.1 El almacén y los oficios (`TownLife`, `src/Features/Villages/Domain/`)
+
+- Seis bienes: **comida, madera, piedra, metal, tela y herramientas**.
+- Siete oficios de vecino: quien **siembra, pesca, tala, corta piedra, saca metal, teje** o
+  **forja**. Comerciante, sabio, entrenador y sereno siguen igual.
+- Cuántos hay de cada uno sale de lo que ese pueblo gasta y de su terreno: en la costa se
+  pesca, en la montaña se saca metal. Siempre hay quien haga comida.
+- Una vez por día del mundo cada oficio produce y el pueblo gasta. El herrero gasta metal y
+  madera: sin ellos no forja. Sin herramientas, todos rinden la mitad.
+- **Lleno** es unos 8–10 días de gasto. Con menos de un cuarto **falta**; con más de una vez
+  y media **sobra**. El almacén no pasa de dos veces y media: nada se acumula sin fin.
+- **Cosas que pasan**, por semilla: mala cosecha, tormenta que se lleva techos, herramientas
+  rotas, mina vacía, buena pesca, fiesta. Cada pueblo, una cada ~8 días.
+- Cada 5 días alguien va a cambiar a otro pueblo y trae una parte de lo que más falta. Así
+  ninguna falta dura para siempre, aunque no estés.
+- Si la comida u otro bien falta varios días seguidos, **alguien cambia de oficio**.
+
+### 13.2 El estado
+
+- Lo de un pueblo es función de la semilla, el día y una **libreta**: lo que los jugadores
+  dieron o se llevaron (pueblo, día, bien, cuánto). Solo la libreta se guarda
+  (`pueblos.json`) y se manda en coop; el orden en que llega no cambia el resultado.
+- Lejos no se calcula nada: al acercarte se avanza desde el último día que se sabía.
+
+### 13.3 Que se vea (si no se ve, no cuenta)
+
+- **El almacén** está al borde de la plaza, bajo un techo: troncos, piedras, sacos, metal,
+  rollos de tela y herramientas. Hay tantos como de verdad quedan.
+- **Cada oficio tiene su lugar**: el tajo del leñador, el banco del cantero, la fragua, el
+  telar, el secadero de pescado, la carreta de mena. La fragua solo está encendida si se
+  trabaja.
+- **Cada uno lleva su herramienta** en la mano y, al ir al almacén, su carga a la espalda.
+- **El día**: sale a trabajar, a media mañana lleva lo hecho, al mediodía come en la plaza,
+  vuelve, lleva lo de la tarde y termina en la plaza. Según el día, antes de la plaza visita
+  a otro. A quien le falta con qué trabajar no trabaja: espera junto a su puesto y lo dice.
+- Caminan **rodeando** casas, vallas y puestos (búsqueda en cuadrícula), no a través.
+- Las cosas de los oficios chocan: no se atraviesan.
+
+### 13.4 Hablar y ayudar
+
+- Lo que dicen sale de **hechos**: qué falta, qué pasó, quién cambió de oficio, qué trajo el
+  que viajó, quién ayudó. Con su carácter. Sin hecho nuevo, un saludo.
+- **Los pedidos de traer cosas salen de una falta real.** Quien la sufre te dice qué necesita
+  y por qué. Se entrega ahí mismo, sin aceptar nada antes. Si otro la resolvió, ya no lo pide.
+- Al entregar, el almacén sube a la vista, quien no podía trabajar vuelve a hacerlo y durante
+  días te lo agradecen por lo que hiciste.
+- Premio: algo de lo que a ese pueblo le sobra, y amistad.
+- Los encargos viejos de traer algo que ya aceptaste se pueden entregar; no salen nuevos.
+  Los de mostrar una criatura siguen.
+- **El trueque** sigue la escasez: lo que falta vale hasta el doble y lo que sobra hasta la
+  mitad. Se lee «aquí falta» o «aquí sobra». Lo que cambias entra y sale del almacén.
+
+### 13.5 Pruebas
+
+- 5000 días en tres semillas: ningún pueblo pasa más de 20 días seguidos sin comida, ningún
+  bien pasa del tope, y faltas hay siempre en unos pueblos y no en todos.
+- La libreta en cualquier orden da lo mismo.
+- Los caminos no cruzan casas ni puestos.
+- Costo: avanzar un pueblo 1000 días, menos de 10 ms; armar el día de una ciudad, en otro hilo.
+- `--foto-vida <carpeta>`: un día entero de un pueblo, una falta, la entrega y lo que cambia.

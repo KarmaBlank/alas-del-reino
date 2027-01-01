@@ -77,15 +77,10 @@ public static class OficiosTestLib
             for (long id = 30; pen.Animals.Length < PenRules.Capacity; id++) pen.Animals[id] = new PenAnimal(id: id, species: FarmAnimals.Hen, seed: id, born: -5000.0, since: 0.0);
             Comprobar.Expect(PenFeeding.Pair(pen.Animals.Values, b.ChestsOf(1L), 700.0) is null, Comprobar.IsTrue);
         });
-        Comprobar.Test("el corral dice qué le conviene", () =>
+        Comprobar.Test("lo que come cada animal de corral se puede dibujar", () =>
         {
-            PenAnimal hen(long id, double born = -5000.0) => new(id: id, species: FarmAnimals.Hen, seed: id, born: born, since: 0.0);
-            Comprobar.Expect(PenFeeding.Say(new PenAnimal[0], 0.0), Comprobar.Contains("lazo"));
-            Comprobar.Expect(PenFeeding.Say(new[] { hen(1) }, 0.0), Comprobar.Contains("otro igual"));
-            Comprobar.Expect(PenFeeding.Say(new[] { hen(1), hen(2) }, 0.0), Comprobar.Contains("trigo dorado"));
-            Comprobar.Expect(PenFeeding.Say(new[] { hen(1), hen(2, 0.0) }, 0.0), Comprobar.Contains("creciendo"));
-            var tired = hen(3); tired.CoolUntil = 600.0;
-            Comprobar.Expect(PenFeeding.Say(new[] { hen(1), tired }, 0.0), Comprobar.Contains("10 min"));
+            foreach (var a in FarmAnimals.All)
+                foreach (var id in PenFeeding.Shown(a)) { Comprobar.Expect(a.Eats(id), Comprobar.IsTrue, reason: id); Comprobar.Expect(Items.Of(id) is not null, Comprobar.IsTrue); }
         });
     }
 }

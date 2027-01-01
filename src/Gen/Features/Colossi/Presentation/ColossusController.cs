@@ -543,7 +543,7 @@ public partial class ColossusController
             var pose = l2.Collider.Pose;
             if (pose is not null)
             {
-                if (l2.Town is { } t10_) t10_.Update(dt, pose, me, D.R(Game.Hour.Value));
+                if (l2.Town is { } t10_) t10_.Update(dt, pose, me, Game.HourNow);
                 if (l2.Yard is not null) l2.Yard.Update(dt, pose, camera);
                 else if (!l2.YardAsked && l2.Kind.Plaza > 0 && ColossusYardView.Wanted(w.Center.DistanceTo(camera))) D.Unawaited(_addYard(l2, _seed));
                 l2.Stone.Update(dt, pose, me, tamed: bond.Tamed, calm: D.Identical(_riteOf, l2) ? (double?)((_rite is { } t11_ ? ((double?)t11_.Fraction) : default(double?))) : (double?)(null));

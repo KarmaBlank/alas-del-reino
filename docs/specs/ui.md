@@ -311,6 +311,50 @@ gustaría esa visual en medio de la pantalla, por cada cosa que te dan».
 - Lo que recoges o fabricas tú sigue a la izquierda, chico (`LootFeedView`).
 - Código: `Gifts.cs` y `GiftView.cs`.
 
+### 12.5 Tercera pasada: dibujos y silencio (2027-01-01, pedido del dueño)
+
+«Estos mensajes, ¿no son como muchos en el juego en general?», por la línea que decía qué
+come un cerdo y adónde llevarlo.
+
+- **Nada explica solo.** Junto al ganado ya no sale texto: agachado, o con comida o un lazo
+  en la mano, sale **el dibujo** de lo que come (como con las salvajes, `criaturas.md`
+  §17.10.10). En el corral, igual.
+- La barra de la granja pasa por `NoticeRules.Prompt`, como la mira: solo acciones con su
+  tecla. Excepción: el avance al faenar.
+- Fuera los avisos que cuentan lo que ya se ve: se soltó el lazo, atado o suelto, dormida,
+  tomaste tal arma, quitaste el andamio, esquina cancelada, desarmaste N, +N flechas,
+  vivirán aquí, comió tal cosa.
+- Los de copiar y pegar obra dicen una sola cosa corta; las teclas están en F1.
+- **Lo que dice la gente al pasar** va como subtítulo, sin tarjeta, y como mucho cada 40 s.
+
+### 12.6 Hablar con alguien (2027-01-01, pedido del dueño)
+
+«Todos esos menús tienen que estar bien hechos, no así esas ventanitas normales.»
+Código: `TalkMenu` (reglas), `TalkView` (dibujo), `TalkCamera` (encuadre).
+
+**La escena.** La persona deja lo que hace, se gira y te mira; al terminar retoma su camino
+andando, sin saltos. La cámara se acerca en 0,45 s hasta dejarla en el tercio izquierdo, de
+la cintura para arriba; en primera y en tercera es la misma. El HUD entero se va con
+fundido, y el aro del objetivo (`recursos.md` §5.1) también: rodeaba la cara. No se camina
+mientras se habla; si te golpean, se corta.
+
+**Lo que dice.** Abajo a la izquierda, sobre el mundo oscurecido, sin caja: su nombre
+grande, su oficio y cinco corazones de amistad (20 cada uno, en vez de «amistad 35»), y su
+frase grande, que aparece letra a letra (60 por segundo). E o clic la completa.
+
+**Qué puedes hacer.** A la derecha, como el menú principal: una lista sin caja con la línea
+de oro en la elegida. Lo que usa un objeto lleva su ícono, y debajo, chico, lo que cuesta o
+lo que te falta. Orden: lo que pide, comerciar, aprender, duelo, encargo, charlar, consejo,
+mudarse, contratar y adiós. Lo que aún no se puede sale tenue y dice por qué.
+
+**Comerciar** es su propia pantalla: una fila por oferta con los dos dibujos (das → recibes),
+los usos que quedan en puntos y «Escasea» o «Abunda» si el precio cambió por eso. Un clic la
+elige y muestra abajo para qué sirve y cuánto tienes; el botón **Cambiar** lo hace. Se puede
+repetir sin volver a elegir.
+
+**Teclas**: W/S, flechas, rueda o mouse eligen; E, Intro, espacio o clic aceptan; los números
+van directo; Esc vuelve o termina. Mando: cruceta, A y B.
+
 ## 13. Menú de pausa (Esc, 2026-12-09)
 
 Pedido del dueño: «El menú del ESC. Hay que cambiarlo ya a un juego

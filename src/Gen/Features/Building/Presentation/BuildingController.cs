@@ -1957,7 +1957,6 @@ public partial class BuildingController : ChestHost
                 {
                     _stableBase[seed.Value] = p.Base;
                     _playerDirty = true;
-                    Camp.Say("Tus criaturas del establo vivirán aquí");
                 }
                 return true;
             case var c95_ when c95_ == PieceUse.Nest:

@@ -30,12 +30,23 @@ public partial class VillagePanel
     public readonly DartList<string> Options;
     public readonly string Message;
 
-    public VillagePanel(string title, string subtitle, string talk, DartList<string> options, string message = null)
+    /// <summary>Lo que se puede hacer, en el orden en que se ve.</summary>
+    public readonly DartList<Option> Actions;
+    /// <summary>Amistad, o null (una estela).</summary>
+    public long? Friend { get; init; }
+    /// <summary>La pantalla de comerciar; [More]: habrá más con más amistad.</summary>
+    public bool Deals { get; init; }
+    public bool More { get; init; }
+    /// <summary>Es la charla (Esc termina) y no una página de ella.</summary>
+    public bool Root { get; init; }
+
+    public VillagePanel(string title, string subtitle, string talk, DartList<Option> actions, string message = null)
     {
         this.Title = title;
         this.Subtitle = subtitle;
         this.Talk = talk;
-        this.Options = options;
+        this.Actions = actions;
+        this.Options = D.Build(new DartList<string>(), l => { foreach (var o in actions) l.Add(o.Label); });
         this.Message = message;
     }
 }
@@ -86,7 +97,7 @@ public partial class VillageController
     // ── Charla suelta (§14.4) ──────────────────────────────────────────
     public const double ChatterReach = 10.0;
     // ── Charla suelta (§14.4) ──────────────────────────────────────────
-    public const double ChatterEvery = 3.0;
+    public const double ChatterEvery = 40.0;
     // ── Charla suelta (§14.4) ──────────────────────────────────────────
     public const double ChatterLasts = 3.5;
     // ── Estelas de las ruinas (§14.3) ──────────────────────────────────
@@ -126,6 +137,8 @@ public partial class VillageController
     /// </summary>
     /// <summary>Lo que se comenta hoy en un pueblo (una bestia cerca, `mazmorras_v2.md` §12).</summary>
     public System.Func<Village, IEnumerable<string>> ExtraLines;
+    /// <summary>El pueblo vivo (`vida_y_economia.md` §13); null hasta que se arma.</summary>
+    public TownController Towns;
     public readonly DartList<System.Func<Village, Villager, long, DartList<(string Label, System.Func<string> Run)>>> ExtraOptions = new DartList<System.Func<Village, Villager, long, DartList<(string Label, System.Func<string> Run)>>>();
     public double _hudUntil = 0.0;
     /// <summary>
@@ -276,6 +289,7 @@ public partial class VillageController
     public void Dispose()
     {
         _save();
+        Towns?.Dispose();
         Folk.Dispose();
         SceneryClearings.Put(_clearingOwner, new DartList<SceneryKeepout>());
         Game.Scene.Remove(_root);
@@ -291,7 +305,7 @@ public partial class VillageController
 
     public double Hour
     {
-        get => D.R(Game.Hour.Value);
+        get => Game.HourNow;
     }
 
     public Vector3 _me
@@ -344,7 +358,9 @@ public partial class VillageController
         }
         _uploadPart();
         SubLaps.Mark("aldeas:subir");
+        Towns?.Before(dt);
         _animatePeople(dt);
+        Towns?.After(dt);
         SubLaps.Mark("aldeas:animar");
         // Las puertas se abren al paso de los aldeanos que se ven (§16.3).
         Folk.Update(dt, _me, _people.Where((Person s) => s.Visible && s.Fade > 0L).Map((System.Func<Person, Vector3>)((Person s) => s.At)), _nightness());
@@ -741,6 +757,7 @@ public partial class VillageController
 
     public void _animatePeople(double dt)
     {
+        StepTalk(dt);
         if (_crowd is null || _people.IsEmpty)
         {
             return;
@@ -756,7 +773,9 @@ public partial class VillageController
                 var s = _people[i];
                 var p = s.PersonValue;
                 var v = s.Village;
-                Routine.Pose(p, h, sph, _pose, pace: Routine.Speed * v.Scale);
+                bool lives = Towns?.Pose(v, p, _pose) == true;
+                if (!lives) Routine.Pose(p, h, sph, _pose, pace: Routine.Speed * v.Scale);
+                Attend(s, _pose, dt);
                 // Dirección del punto (u, v) y posición sobre el suelo.
                 var o35_ = _up;
                 o35_.SetValues(v.X + ((s.E1.X * _pose.U + s.E2.X * _pose.V) / r), v.Y + ((s.E1.Y * _pose.U + s.E2.Y * _pose.V) / r), v.Z + ((s.E1.Z * _pose.U + s.E2.Z * _pose.V) / r));
@@ -797,7 +816,26 @@ public partial class VillageController
                     _fwd.SetFrom(s.E1);
                 }
                 _fwd.Normalize();
+                // Se gira, no salta a mirar a otro lado.
+                if (ReferenceEquals(s, _talker) && Game.TalkCam is { } cam)
+                {
+                    // A quien habla contigo se le ve la cara.
+                    _side.SetFrom(cam.Eye); _side.Sub(_p); _side.AddScaled(_up, -_side.Dot(_up));
+                    if (_side.Length2 > 1e-8) { _side.Normalize(); _fwd.SetFrom(_side); }
+                }
+                if (s.Fade > 0.05 && s.Turned.Length2 > 0.5)
+                {
+                    double turn = 1 - System.Math.Exp(-9 * dt);
+                    _side.SetFrom(s.Turned);
+                    _side.AddScaled(_up, -_side.Dot(_up));
+                    if (_side.Dot(_fwd) < -0.98 * _side.Length) _side.AddScaled(_up.Cross(_fwd), 0.2);
+                    _side.Scale(1 - turn);
+                    _side.AddScaled(_fwd, turn);
+                    if (_side.Length2 > 1e-6) { _side.Normalize(); _fwd.SetFrom(_side); }
+                }
+                s.Turned.SetFrom(_fwd);
                 // Vaivén quieto, paso al caminar y ritmo al trabajar (§14.4).
+                double before = s.Phase;
                 s.Phase += dt * (_pose.Moving ? _crowd.Pace((int)i, Routine.Speed * v.Scale, v.Scale) : (double)((_pose.Working ? 3.2 : 0.8)));
                 double sway = (_pose.Moving || _pose.Working) ? 0.0 : System.Math.Sin(s.Phase + s.Seed) * 0.12;
                 if (sway != 0)
@@ -848,6 +886,7 @@ public partial class VillageController
                 st[14] = (float)(_p.Z + _up.Z * bob);
                 st[15] = (float)(1.0);
                 _crowd.Set((int)i, m, s.Phase, _pose.Moving, _pose.Working, dt);
+                if (lives) Towns.Hold(_crowd, (int)i, m, _pose, s, before);
                 s.Walks = _pose.Moving;
                 s.Face.SetFrom(_fwd);
             }
@@ -1251,6 +1290,8 @@ public partial class VillageController
         var folk = world.Roster[(p.Folk >= 0) ? p.Folk : v.Folk];
         var lines = VillageChatter.Lines(v, p, folk, Hour);
         foreach (var said in ExtraLines?.Invoke(v) ?? []) { lines.Add(said); lines.Add(said); }
+        // Lo que de verdad pasa aquí se cuenta más que lo de siempre (`vida_y_economia.md` §13.4).
+        foreach (var said in Towns?.Talk(v, p) ?? []) { lines.Add(said); lines.Add(said); }
         _chatterSalt = _chatterSalt * 1103515245 + 12345 + D.Hash(p.Id);
         who.Said = VillageChatter.Pick(lines, D.Shr(_chatterSalt, 8), who.Said);
         who.SayUntil = _clock + ChatterLasts;
@@ -1290,8 +1331,7 @@ public partial class VillageController
         {
             _changed();
         }
-        _options = new DartList<Option>();
-        Panel.Value = new VillagePanel(title: $"Estela de {v.Name}", subtitle: $"Ruinas {folk.OfThem} · {st.K + 1} de 3", talk: story.Stele(st.K), options: new DartList<string>(), message: firstOfFolk ? (string)($"Nuevo en la Crónica: los {folk.Name}") : (string)(null));
+        Present($"estela {st.Id}", new VillagePanel(title: $"Estela de {v.Name}", subtitle: $"Ruinas {folk.OfThem} · {st.K + 1} de 3" + (firstOfFolk ? $" · Nuevo en la Crónica: los {folk.Name}" : ""), talk: story.Stele(st.K), actions: new DartList<Option> { new Option("Volver", Close) }) { Root = true }, null);
     }
 
     public void _scanInvite()
@@ -1432,7 +1472,7 @@ public partial class VillageController
                 continue;
             }
             var up = s.At.Normalized();
-            yield return new InteractOffer(key: ("aldeano", s.PersonValue.Id), point: s.At + (up * 0.11), radius: 0.08, reach: TalkReach, label: $"E  Hablar con {s.PersonValue.Name}", name: s.PersonValue.Name, act: () =>
+            yield return new InteractOffer(key: ("aldeano", s.PersonValue.Id), point: TalkMenu.Aimed(s.At, 0.2 * s.Village.Scale, Game.CameraPosition, Game.CameraLook), radius: 0.07 * s.Village.Scale, reach: TalkReach, label: $"E  Hablar con {s.PersonValue.Name}", name: s.PersonValue.Name, act: () =>
             {
                 _open(s, talk: true);
                 return true;
@@ -1479,6 +1519,8 @@ public partial class VillageController
     {
         Panel.Value = null;
         _options = new DartList<Option>();
+        (_talker, _line) = (null, null);
+        Menu.Forget();
     }
 
     /// <summary>1–6 con el panel abierto: elige una opción.</summary>
@@ -1495,6 +1537,15 @@ public partial class VillageController
         return true;
     }
 
+    long _talks;
+
+    /// <summary>Una línea en voz alta, por [secs] segundos.</summary>
+    public void Say(string line, string who, double secs)
+    {
+        Speech.Value = (Line: line, Who: who);
+        _speechUntil = _clock + secs;
+    }
+
     public void _open(Person s, bool talk = false, string message = null)
     {
         var p = s.PersonValue;
@@ -1502,48 +1553,26 @@ public partial class VillageController
         if (talk)
         {
             _talkLine = VillageRules.Talk(p, v, _progress, Day, Hour);
+            if (Towns?.Need(v, p) is { } lack) _talkLine = Towns.Ask(v, p, lack);
+            else if (Towns?.Talk(v, p) is { Count: > 0 } news) _talkLine = news[(int)D.Mod(D.Hash(p.Id) + _talks++, (long)news.Count)];
             _changed();
         }
         DartList<Option> opts = new DartList<Option>();
         var inv = Inventory();
+        // Lo que le falta de verdad (`vida_y_economia.md` §13.4): se da ahí mismo.
+        if (Towns?.Need(v, p) is { } need)
+        {
+            opts.Add(new Option(TownController.Wants(need), () =>
+            {
+                string said = Towns.Deliver(v, need, out bool done);
+                if (done) _talkLine = said;
+                _open(s, message: done ? null : said);
+            }, new TalkChoice($"Dar {need.Count} de {Small(need.Item)}", $"Te da {Small(need.Reward)} ×{need.RewardCount} · tienes {inv.Count(need.Item)}", need.Item, inv.Count(need.Item) >= need.Count)));
+        }
         switch (p.Role)
         {
             case var c50_ when c50_ == VillagerRole.Trader:
-                var offers = VillageRules.Offers(p, v);
-                long n = VillageRules.VisibleOffers(p, _progress);
-                for (long i = 0; i < n; i++)
-                {
-                    var o = offers[i];
-                    opts.Add(new Option($"Trueque: {o.Label} (quedan {VillageRules.UsesLeft(o, _progress, Day)})", () =>
-                    {
-                        var why = VillageRules.TradeBlocked(o, _progress, inv, Day);
-                        if (why is null)
-                        {
-                            VillageRules.Trade(o, p, _progress, inv, Day);
-                            _changed();
-                        }
-                        _open(s, message: why ?? $"Hecho: recibes {Items.Of(o.Get).Name} ×{o.GetCount}");
-                    }));
-                }
-                if (n < offers.Length)
-                {
-                    opts.Add(new Option("(más ofertas con más confianza)", () => { _open(s, message: "Vuelve a charlar otro día"); }));
-                }
-                // Cosecha y pesca por semillas raras y equipo de montura
-                // (`pesca_y_cocina.md` §6.6).
-                foreach (var o in HarvestBarter.Offers(p))
-                {
-                    opts.Add(new Option($"Trueque: {o.Label} (quedan {VillageRules.UsesLeft(o, _progress, Day)})", () =>
-                    {
-                        var why = VillageRules.TradeBlocked(o, _progress, inv, Day);
-                        if (why is null)
-                        {
-                            VillageRules.Trade(o, p, _progress, inv, Day);
-                            _changed();
-                        }
-                        _open(s, message: why ?? $"Hecho: recibes {Items.Of(o.Get).Name} ×{o.GetCount}");
-                    }));
-                }
+                opts.Add(new Option("Comerciar", () => OpenDeals(s)));
                 break;
             case var c51_ when c51_ == VillagerRole.Sage:
                 var w2 = _world;
@@ -1573,7 +1602,7 @@ public partial class VillageController
                             _changed();
                         }
                         _open(s, message: why ?? $"Aprendiste {_pretty(t)}");
-                    }));
+                    }, new TalkChoice($"Aprender: {_pretty(t)}", VillageRules.TeachBlocked(p, _progress, t), Ready: VillageRules.TeachBlocked(p, _progress, t) is null)));
                 }
                 break;
             case var c52_ when c52_ == VillagerRole.Trainer:
@@ -1600,7 +1629,7 @@ public partial class VillageController
                         }
                         Close();
                         _duelLeague(m, s);
-                    }));
+                    }, new TalkChoice($"Retar: {m.Title}", why, Ready: why is null)));
                 }
                 break;
             case var c54_ when c54_ == VillagerRole.Neighbor:
@@ -1608,34 +1637,24 @@ public partial class VillageController
             default: throw new DartStateError("switch");
         }
         var w = _world;
-        if ((w is not null) && (RecruitMove is not null) && RecruitRules.CanRecruit(v, p) && (!((IsRecruited is { } t55_ ? t55_(p.Id) : default(bool?)) ?? false)))
-        {
-            opts.Add(new Option("Invitar a vivir en tu base", () => { _openRecruit(s); }));
-        }
-        foreach (var hook in ExtraOptions)
-        {
-            foreach ((string Label, System.Func<string> Run) o in hook(v, p, _progress.FriendOf(p.Id)))
-            {
-                opts.Add(new Option(o.Label, () => { _open(s, message: o.Run()); }));
-            }
-        }
         var q = p.Quest;
         if (q is not null)
         {
             var st = VillageRules.QuestStatus(p, _progress);
             var text = VillageRules.QuestText(q, speciesName: _speciesName);
-            if (st == QuestStatus.Offered)
+            // Los de traer algo ya no salen al azar: solo de una falta real.
+            if (st == QuestStatus.Offered && q.IsShow)
             {
-                opts.Add(new Option($"Encargo: {text}", () =>
+                opts.Add(new Option("Aceptar su encargo", () =>
                 {
                     VillageRules.Accept(p, _progress);
                     _changed();
                     _open(s, message: $"Aceptaste: {text}");
-                }));
+                }, new TalkChoice("Aceptar su encargo", text)));
             }
             else if (st == QuestStatus.Accepted)
             {
-                opts.Add(new Option($"Entregar: {text}", () =>
+                opts.Add(new Option("Entregar el encargo", () =>
                 {
                     var @out = VillageRules.TurnIn(p, _progress, inv, _companion());
                     if (@out is not null)
@@ -1643,7 +1662,7 @@ public partial class VillageController
                         _changed();
                     }
                     _open(s, message: (@out is null) ? $"Todavía no: {text}" : $"Gracias. Recibes {@out}");
-                }));
+                }, new TalkChoice("Entregar el encargo", text)));
             }
         }
         // Encargo de comida («tráeme 5 truchas», §6.6).
@@ -1652,19 +1671,9 @@ public partial class VillageController
         {
             var st = VillageRules.QuestStatus(p, _progress, quest: food);
             var text = VillageRules.QuestText(food);
-            var reward = DartString.ToLowerCase(Items.Of(food.RewardItem).Name);
-            if (st == QuestStatus.Offered)
+            if (st == QuestStatus.Accepted)
             {
-                opts.Add(new Option($"Encargo: {text} (da {reward})", () =>
-                {
-                    VillageRules.Accept(p, _progress, quest: food);
-                    _changed();
-                    _open(s, message: $"Aceptaste: {text}");
-                }));
-            }
-            else if (st == QuestStatus.Accepted)
-            {
-                opts.Add(new Option($"Entregar: {text}", () =>
+                opts.Add(new Option("Entregar el encargo", () =>
                 {
                     var @out = VillageRules.TurnIn(p, _progress, inv, null, quest: food);
                     if (@out is not null)
@@ -1672,18 +1681,25 @@ public partial class VillageController
                         _changed();
                     }
                     _open(s, message: (@out is null) ? $"Todavía no: {text}" : $"Gracias. Recibes {@out}");
-                }));
+                }, new TalkChoice("Entregar el encargo", text)));
             }
         }
-        _options = opts;
-        long friend = _progress.FriendOf(p.Id);
-        Panel.Value = new VillagePanel(title: p.Name, subtitle: ($"{D.S(_roleLabel[p.Role])} de {v.Name}" + $"{((_world is null) ? "" : $" · {(_world.Roster[(p.Folk >= 0) ? p.Folk : v.Folk].Name)}")}" + $" · amistad {friend}"), talk: _talkLine, options: D.Build(new DartList<string>(), l56_ =>
+        foreach (var hook in ExtraOptions)
         {
-            foreach (var o in opts)
+            foreach ((string Label, System.Func<string> Run) o in hook(v, p, _progress.FriendOf(p.Id)))
             {
-                l56_.Add(o.Label);
+                // «Nombre\nlo que cuesta».
+                var parts = o.Label.Split('\n');
+                opts.Add(new Option(parts[0], () => { _open(s, message: o.Run()); }, new TalkChoice(parts[0], parts.Length > 1 ? parts[1] : null)));
             }
-        }), message: message);
+        }
+        if ((w is not null) && (RecruitMove is not null) && RecruitRules.CanRecruit(v, p) && (!((IsRecruited is { } t55_ ? t55_(p.Id) : default(bool?)) ?? false)))
+        {
+            opts.Add(new Option("Invitar a vivir en tu base", () => { _openRecruit(s); }));
+        }
+        opts.Add(new Option("Adiós", Close));
+        var page = Page(s, opts, message);
+        Present($"charla {p.Id}", new VillagePanel(page.Title, page.Subtitle, page.Talk, opts, message) { Friend = page.Friend, Root = true }, s);
     }
 
     /// <summary>El panel de las tres vías para que [s] se mude a tu base.</summary>
@@ -1712,8 +1728,8 @@ public partial class VillageController
         bool taken = RecruitRules.MissionTaken(p, _progress);
         var opts = D.Build(new DartList<Option>(), l58_ =>
         {
-            l58_.Add(new Option($"Por amistad ({f} de {RecruitRules.FriendNeeded})", () => { _recruit(s, RecruitWay.Friendship, t); }));
-            l58_.Add(new Option($"Pagar: {list(t.Pay)}", () => { _recruit(s, RecruitWay.Payment, t); }));
+            l58_.Add(new Option($"Por amistad ({f} de {RecruitRules.FriendNeeded})", () => { _recruit(s, RecruitWay.Friendship, t); }, new TalkChoice("Por amistad", $"Con {System.Math.Ceiling(RecruitRules.FriendNeeded / TalkMenu.FriendPerHeart)} corazones", Ready: f >= RecruitRules.FriendNeeded)));
+            l58_.Add(new Option($"Pagar: {list(t.Pay)}", () => { _recruit(s, RecruitWay.Payment, t); }, new TalkChoice("Pagarle", list(t.Pay), Ready: RecruitRules.Blocked(RecruitWay.Payment, t, p, _progress, has: _has) is null)));
             if (!taken)
             {
                 l58_.Add(new Option($"Misión: {m.Text}", () =>
@@ -1726,23 +1742,16 @@ public partial class VillageController
                     _progress.RecruitMissions.Add(p.Id);
                     _changed();
                     _openRecruit(s, message: $"Aceptaste: {m.Text}");
-                }));
+                }, f >= RecruitRules.ListenFrom ? new TalkChoice("Hacerle un favor", m.Text) : new TalkChoice("Hacerle un favor", "Cuando tengas 1 corazón", Ready: false)));
             }
             else
             {
-                l58_.Add(new Option($"Cumplir la misión: {m.Text}", () => { _recruit(s, RecruitWay.Mission, t); }));
+                l58_.Add(new Option($"Cumplir la misión: {m.Text}", () => { _recruit(s, RecruitWay.Mission, t); }, new TalkChoice("Ya hice el favor", m.Text, Ready: RecruitRules.Blocked(RecruitWay.Mission, t, p, _progress, has: _has) is null)));
             }
             l58_.Add(new Option("Volver", () => { _open(s); }));
         });
-        _options = opts;
         var folk = RecruitRules.FolkOf(w, v, p);
-        Panel.Value = new VillagePanel(title: $"Invitar a {p.Name}", subtitle: ($"{RecruitRules.Trade(v, p)} de {v.Name} · {folk.Name}" + $" · amistad {f}"), talk: _recruitLine(p, folk.Name), options: D.Build(new DartList<string>(), l59_ =>
-        {
-            foreach (var o in opts)
-            {
-                l59_.Add(o.Label);
-            }
-        }), message: message);
+        Present($"mudarse {p.Id}", Page(s, opts, message, talk: _recruitLine(p, folk.Name)), s);
     }
 
     public string _recruitLine(Villager p, string folk)
@@ -1807,7 +1816,10 @@ public partial class VillageController
             return $"la melodía {(_progress.LegendSeen.Contains((l is { } t66_ ? ((long?)t66_.Number) : default(long?))) ? $"de {D.S((l is { } t65_ ? t65_.Species.Name : default(string)))}" : "antigua")}";
         }
         var words = DartString.Split(id, "_").Skip(1L).Join(" ");
-        return DartString.StartsWith(id, "receta_") ? $"receta: {words}" : $"pieza: {words}";
+        // Los ids van sin tildes.
+        foreach (var (plain, written) in ((string, string)[])[("portico", "pórtico"), ("cupula", "cúpula"), ("te de", "té de"), ("jardin", "jardín"), ("escalon", "escalón"), ("mani", "maní")])
+            if (words.StartsWith(plain) || words.EndsWith(" " + plain)) words = words.Replace(plain, written);
+        return words;
     }
 
     public string _melodyFor(Village v)
@@ -1921,7 +1933,7 @@ public partial class VillageController
     public Vector3 _worldPos(Person s)
     {
         double r = Game.Config.Radius;
-        Routine.Pose(s.PersonValue, Hour, SecondsPerHour, _pose, pace: Routine.Speed * s.Village.Scale);
+        if (Towns?.Pose(s.Village, s.PersonValue, _pose) != true) Routine.Pose(s.PersonValue, Hour, SecondsPerHour, _pose, pace: Routine.Speed * s.Village.Scale);
         var d = s.Village.At(_pose.U, _pose.V, r);
         return d * (r + _pose.H);
     }
@@ -2244,10 +2256,6 @@ public partial class VillageController
                     label = m.Title;
                 }
             }
-            else if (s.Distance < TalkReach * 2.5)
-            {
-                label = $"{p.Name} · E: hablar";
-            }
             if (label is null)
             {
                 continue;
@@ -2274,10 +2282,14 @@ public partial class Option
     public readonly string Label;
     public readonly System.Action Run;
 
-    public Option(string label, System.Action run)
+    /// <summary>Cómo se ve al hablar (`ui.md` §12.6).</summary>
+    public readonly TalkChoice Choice;
+
+    public Option(string label, System.Action run, TalkChoice choice = null)
     {
         this.Label = label;
         this.Run = run;
+        this.Choice = choice ?? new TalkChoice(label);
     }
 }
 
@@ -2295,6 +2307,11 @@ public partial class Person
     /// <summary>Si va andando y hacia dónde mira, al día con el cuadro.</summary>
     public bool Walks;
     public readonly Vector3 Face = new Vector3(default(Vector3.CtorZero));
+    /// <summary>Hacia dónde está girado, sin el vaivén.</summary>
+    public readonly Vector3 Turned = new Vector3(default(Vector3.CtorZero));
+    /// <summary>Mientras te atiende: dónde se quedó y cuánto se atrasó de lo suyo.</summary>
+    public bool Held;
+    public double HeldU, HeldV, HeldH, LagU, LagV, LagH;
     public double Distance = 1e9;
     public bool Visible = false;
     /// <summary>Lo que dice en voz alta y hasta cuándo (§14.4).</summary>

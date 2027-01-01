@@ -25,24 +25,8 @@ public static class PenFeeding
         return null;
     }
 
-    /// <summary>«trigo dorado, fibra».</summary>
-    public static string Foods(FarmSpecies s) => string.Join(", ", Enumerable.Select(s.Foods, f => f == "*semilla" ? "semillas" : Items.Of(f).Name.ToLowerInvariant()));
-
-    /// <summary>Cómo va el corral y qué conviene, en una línea.</summary>
-    public static string Say(IEnumerable<PenAnimal> pen, double now)
-    {
-        var all = Enumerable.ToList(pen);
-        if (all.Count == 0) return "Corral vacío. Trae un animal con un lazo o con su comida";
-        var head = $"Corral {all.Count}/{PenRules.Capacity}";
-        if (all.Count >= PenRules.Capacity) return $"{head}: está lleno";
-        if (Enumerable.FirstOrDefault(all, a => a.InLove(now)) is { } love) return $"{head}: dale de comer a otra {love.Species.Role} y tendrán una cría";
-        foreach (var g in Enumerable.GroupBy(Enumerable.Where(all, a => a.Adult(now)), a => a.Species))
-        {
-            if (Enumerable.Count(g) < 2) continue;
-            if (Enumerable.Count(g, a => now >= a.CoolUntil) >= 2) return $"{head}: dale {Foods(g.Key)} a dos y tendrán una cría";
-            var wait = System.Math.Ceiling((Enumerable.ElementAt(Enumerable.OrderBy(g, a => a.CoolUntil), 1).CoolUntil - now) / 60);
-            return $"{head}: podrán criar otra vez en {wait:0} min";
-        }
-        return Enumerable.Any(all, a => !a.Adult(now)) ? $"{head}: la cría está creciendo; si come, crece antes" : $"{head}: con otro igual podrán criar";
-    }
+    /// <summary>Lo que come [s], para dibujarlo; «semillas» es la del primer cultivo.</summary>
+    public static IEnumerable<string> Shown(FarmSpecies s) => Enumerable.Select(s.Foods, f => f == "*semilla" ? Seed : f);
+    static string Seed => _seed ??= Enumerable.First(Enumerable.Select(Plants.All, p => p.Seed), x => x.StartsWith("semilla_"));
+    static string _seed;
 }

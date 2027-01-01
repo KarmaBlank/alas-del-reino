@@ -123,6 +123,9 @@ cultura y es distinto en cada mundo.
 
 ## 6. Aldeanos
 
+> Desde la v0.29.0 la rutina del día, los oficios y de qué hablan están en
+> `vida_y_economia.md` §13. Lo de abajo queda para nombres, carácter y amistad.
+
 - **6–12 por aldea y 20 en la ciudad.** Cada uno tiene:
   - nombre;
   - oficio: comerciante, sabio, maestro, entrenador o vecino;
@@ -143,6 +146,9 @@ cultura y es distinto en cada mundo.
     enseñanza del sabio.
 
 ## 7. Trueque, enseñanzas y encargos
+
+> Desde la v0.29.0 los encargos de **traer** salen de lo que de verdad falta en el
+> almacén del pueblo, y el trueque cambia con lo que falta o sobra (`vida_y_economia.md` §13.4).
 
 - **Trueque**: cada comerciante tiene 3 ofertas de su cultura y su
   terreno; por ejemplo, 6 madera → 2 cuerda, o 4 piedra → 1 cristal.
@@ -303,6 +309,8 @@ como que algunos están medio enterrados». Aprobado por ese pedido.
 - Todo esto queda fuera de la capa del reflejo del agua.
 
 ## 11. Teclas y pantalla
+
+> Desde la v0.29.0, hablar y comerciar se ven como dice `ui.md` §12.6.
 
 - **E** cerca de un aldeano (≤ 1,2 u): abre su panel con su nombre,
   oficio, línea de charla y opciones numeradas (1–4):
@@ -467,6 +475,8 @@ del atlas (en orden de semilla):
   raza o de una raza perdida.
 
 ### 14.4 Vida
+
+> Ver también `vida_y_economia.md` §13 (oficios, almacén y rutinas).
 
 - **Rutina** (§6) para todos: trabajan de día, plaza al atardecer,
   duermen de noche en casa (no se dibujan; las ventanas se encienden).

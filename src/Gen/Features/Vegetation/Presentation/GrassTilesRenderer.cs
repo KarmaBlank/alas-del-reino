@@ -408,6 +408,9 @@ public partial class GrassTilesRenderer
     /// [pixel]: lo que mide un píxel a 1 u de la cámara (0: con MSAA no hace
     /// falta).
     /// </summary>
+    /// <summary>Cuánto se está hablando con alguien (0 a 1): despeja la toma (`ui.md` §12.6).</summary>
+    public double Talk;
+
     public void Update(Vector3 camera, Vector3 player, double time, double wing, double above, Vector3 fillColor, Vector3 sunDirection, Vector3 bounceColor, DartList<Vector4> trail, double dt, double buried = 0.0, Vector3 sunColor = null, double night = 0.0, double pixel = 0.0)
     {
         _grow += dt;
@@ -459,6 +462,7 @@ public partial class GrassTilesRenderer
         p.SetVec3("sun_color", sunColor ?? Vector3.Create(1.0, 0.9, 0.72));
         p.SetVec3("bounce_color", bounceColor);
         p.SetFloat("night", night);
+        p.SetFloat("talk", Talk);
         p.SetVec4("interact", Vector4.Create(player.X, player.Y, player.Z, touch));
         for (long i = 0; i < trail.Length && i < 8; i++)
         {

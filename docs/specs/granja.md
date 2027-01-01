@@ -406,14 +406,8 @@ criatura de tierra):
 
 ### 7.2 Que se entienda mirando (2026-12-31, pedido del dueño)
 
-Sin tutorial ni avisos arriba: una línea abajo, solo si estás al lado y
-no hay otra cosa que decir.
-
-- Junto a un animal suelto (≤ 2 u): qué come, y que con eso en la mano o
-  con un lazo te sigue a un corral.
-- Dentro de un corral: cuántos hay de 8 y qué conviene (traer uno, traer
-  otro igual, dar tal comida a dos, cuántos minutos descansan, la cría
-  crece, está lleno). `PenFeeding.Say`.
+Sin texto (`ui.md` §12.5): agachado, o con comida o un lazo en la mano, y a
+≤ 3 u de un animal suelto o del corral, sale abajo el dibujo de lo que come.
 - Cada comida dice en la mochila a qué animales les gusta
   (`ItemUse.EatenBy`), y el lazo, las riendas y el corral dicen para qué
   sirven: **lazo** = llevar ganado al corral; **riendas** = montar

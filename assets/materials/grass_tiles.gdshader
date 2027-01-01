@@ -52,6 +52,8 @@ uniform vec4 u_thin = vec4(0.0);
 uniform vec4 u_shape = vec4(1.0, 1.0, 0.0, 0.0);
 uniform vec3 u_player = vec3(0.0);
 uniform vec4 u_interact = vec4(0.0);
+// Hablando con alguien (0 a 1): el pasto entre la cámara y su cara se agacha.
+uniform float u_talk = 0.0;
 uniform float u_wing = 0.0;
 uniform float u_far_end = 50.5;
 uniform float u_reach = 1.0;
@@ -292,6 +294,7 @@ void Vertex(inout Vtx vx, inout VertexInputs vertex) {
   float dist = distance(ground, u_player);
   float limit = FadeLimit(rank);
   float scale = 1.0 - smoothstep(limit - 4.0, limit, dist);
+  scale *= 1.0 - u_talk * 0.85 * (1.0 - smoothstep(0.55, 0.95, distance(ground, u_camera)));
   scale *= clamp((u_grow_clock - hc.w) / 0.6, 0.0, 1.0);
   // hc.y: la máscara de lo abierto por las cuevas (entera, 4 × 4
   // celdas de medio cuadro) y la densidad (fracción): sin briznas ni

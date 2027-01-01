@@ -722,7 +722,7 @@ public partial class WorldPageState : State<WorldPage>
         }
         // Menú principal o de pausa abierto (`ui.md` §13.2): Start/B cierra o
         // vuelve, la cruceta elige y A entra.
-        if (_menu.Open || _showStart || _friends || _askLeave || _bench.Open)
+        if (_menu.Open || _showStart || _friends || _askLeave || _bench.Open || _villages.PanelOpen)
         {
             LogicalKeyboardKey key = ((LogicalKeyboardKey)(action switch
             {
@@ -734,7 +734,11 @@ public partial class WorldPageState : State<WorldPage>
                 var c33_ when (c33_ == PadAction.Interact || c33_ == PadAction.Confirm) => LogicalKeyboardKey.Enter,
                 _ => null,
             }));
-            if ((key is not null) && _bench.Open)
+            if ((key is not null) && _villages.PanelOpen && !_menu.Open)
+            {
+                _villages.TalkKey(key);
+            }
+            else if ((key is not null) && _bench.Open)
             {
                 _bench.Key(key);
             }
@@ -876,6 +880,18 @@ public partial class WorldPageState : State<WorldPage>
         else if (_friends)
         {
             all.Add(new Positioned(default(Positioned.CtorFill), child: new UiPaperTheme(child: new UiPanel(open: true, title: "Jugar con amigos", closeHint: "Esc volver", onClose: () => { SetState(() => { _friends = false; }); }, maxWidth: 460.0, child: new FriendsPanel(coop: _coop, onClose: () => { SetState(() => { _friends = false; }); })))));
+        }
+        else if (all.Length > 1)
+        {
+            // Hablando con alguien, el HUD se va con fundido y queda la charla.
+            var world = all[0];
+            var hud = new Stack(children: all.Skip(1L).ToList());
+            all = new DartList<global::Worldloom.Interfaz.Widget>
+            {
+                world,
+                new Positioned(default(Positioned.CtorFill), child: new ValueListenableBuilder<VillagePanel>(valueListenable: _villages.Panel, builder: (BuildContext _1, VillagePanel p, global::Worldloom.Interfaz.Widget child) => new IgnorePointer(ignoring: p is not null, child: new UiFade(visible: p is null, child: child)), child: hud)),
+                new Positioned(default(Positioned.CtorFill), child: new TalkView(_villages, _camp.Gifts)),
+            };
         }
         all.Add(new Positioned(default(Positioned.CtorFill), child: new AskPanel(open: _askLeave, title: "¿Cerrar la sala?", text: "Eres el anfitrión: si sales, la sala se cierra para todos. Tu mundo queda guardado.", yes: "Guardar y salir", no: "Seguir jugando", onYes: () => { SetState(() => { _askLeave = false; }); D.Unawaited(_exitToMenu()); }, onNo: () => { SetState(() => { _askLeave = false; }); })));
         all.Add(new Positioned(default(Positioned.CtorFill), child: new IgnorePointer(ignoring: !_veil, child: new AnimatedOpacity(opacity: _veil ? 1.0 : 0.0, duration: new DartDuration(milliseconds: 300L), child: new ColoredBox(color: new Color(0xFF000000L))))));
@@ -1526,6 +1542,16 @@ public partial class WorldPageState : State<WorldPage>
         get => _mouse.Available && _mouse.Captured;
     }
 
+    bool _talking, _capturedBeforeTalk;
+    /// <summary>Al empezar a hablar suelta el mouse; al terminar lo toma como estaba.</summary>
+    void _onTalk()
+    {
+        if (_talking == _villages.PanelOpen) return;
+        _talking = _villages.PanelOpen;
+        if (_talking) { _capturedBeforeTalk = _mouse.Captured; _setCaptured(false); }
+        else if (_capturedBeforeTalk) _setCaptured(true);
+    }
+
     public void _setCaptured(bool on)
     {
         if (on == _mouse.Captured)
@@ -1748,6 +1774,14 @@ public partial class WorldPageState : State<WorldPage>
         _ = _villages.Hud;
         // aldeas y liga (`aldeas_y_liga.md`)
         _ = _dungeons.WantsE;
+        // El pueblo vivo (`vida_y_economia.md` §13).
+        if (_villages.Towns is null)
+        {
+            new TownController(_game, _coop, _camp, _villages);
+            _villages.Panel.AddListener(_onTalk);
+            // Un golpe corta la charla.
+            _combat.Hurt.AddListener(() => { if (_villages.PanelOpen) _villages.Close(); });
+        }
         _lairs ??= new LairController(_game, _coop, _camp, _villages, _creatures, _combat, _dig);
         // los templos (`mazmorras.md`), después de las peleas
         _ = _energy.State;
@@ -1983,6 +2017,7 @@ public partial class WorldPageState : State<WorldPage>
         {
             _building.InteractOffers,
             _villages.InteractOffers,
+            () => _villages.Towns?.InteractOffers() ?? [],
             _colossus.InteractOffers,
             _creatures.InteractOffers,
             () => BirdOfferLib.BirdOffers(_game, feed: _combat.FeedBird),
@@ -1999,7 +2034,7 @@ public partial class WorldPageState : State<WorldPage>
         // Sin manos en la pantalla de inicio (el juego corre detrás, pero no
         // estás jugando) ni en la vista de obra (cámara libre, B):
         // `primera_persona.md` §4.
-        _camp.HideHands = () => _showStart || ((bool)(object)_building.Active.Value) || _noHud || ColossusController.PlanetPhotos;
+        _camp.HideHands = () => _showStart || _game.TalkCam is { Amount: > 0.2 } || ((bool)(object)_building.Active.Value) || _noHud || ColossusController.PlanetPhotos;
         if (_noHud && ((bool)(object)_camp.HudVisible.Value))
         {
             _camp.ToggleHud();
@@ -2391,6 +2426,12 @@ public partial class WorldPageState : State<WorldPage>
         {
             return KeyEventResult.Handled;
         }
+        // Hablando con alguien, todas las teclas son de la charla (`ui.md` §12.6).
+        if (_villages.PanelOpen && _digits.IndexOf(key) < 0)
+        {
+            _villages.TalkKey(key);
+            return KeyEventResult.Handled;
+        }
         // «Entendido» del aviso de cómo se doma (`criaturas.md` §17.10.1).
         if (((key == LogicalKeyboardKey.Enter) || (key == LogicalKeyboardKey.NumpadEnter)) && _creatures.CloseTameIntro())
         {
@@ -2455,7 +2496,7 @@ public partial class WorldPageState : State<WorldPage>
         {
             return KeyEventResult.Handled;
         }
-        // Panel de un aldeano: 1–6 eligen, Esc cierra; Esc también dice que
+        // Hablando (`ui.md` §12.6) los números van directo; Esc también dice que
         // no a un entrenador (`aldeas_y_liga.md` §11).
         if (_villages.PanelOpen)
         {
@@ -2463,11 +2504,6 @@ public partial class WorldPageState : State<WorldPage>
             if (pick >= 0)
             {
                 _villages.Choose(pick);
-                return KeyEventResult.Handled;
-            }
-            if (key == LogicalKeyboardKey.Escape)
-            {
-                _villages.Cancel();
                 return KeyEventResult.Handled;
             }
         }
@@ -3092,7 +3128,7 @@ public partial class WorldPageState : State<WorldPage>
                 // Con el inicio abierto se escribe el nombre: las
                 // teclas no mueven al viajero.
                 GameSounds.InMenu = _showStart;
-                _game.Tick(dt, (_showStart || _friends || away || _bench.Open) ? FlightInput.None : _wild.FilterInput(_building.FilterInput(_camp.FilterInput(_pad.Merge(FlightKeyboard.Read())))));
+                _game.Tick(dt, (_showStart || _friends || away || _bench.Open || _villages.PanelOpen) ? FlightInput.None : _wild.FilterInput(_building.FilterInput(_camp.FilterInput(_pad.Merge(FlightKeyboard.Read())))));
                 if (!away)
                 {
                     _padCamp();
@@ -3152,6 +3188,7 @@ public partial class WorldPageState : State<WorldPage>
             {
                 l102_.Add(new Positioned(default(Positioned.CtorFill), child: new IgnorePointer(child: new FeedCard(_creatures))));
                 l102_.Add(new Positioned(default(Positioned.CtorFill), child: new IgnorePointer(child: new DietHint(_creatures.Diet))));
+                l102_.Add(new Positioned(default(Positioned.CtorFill), child: new IgnorePointer(child: new PenMealView(_farm))));
                 l102_.Add(new Positioned(default(Positioned.CtorFill), child: new IgnorePointer(child: new GiftView(_camp.Gifts))));
             }
             if (mode == ViewMode.Flight)

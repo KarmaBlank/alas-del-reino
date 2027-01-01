@@ -1541,7 +1541,8 @@ public partial class CampController : InventoryUiModel
             LootFrame.Value++;
         }
         // El brillo de borde del objetivo único (§5.1).
-        var focus = _focus;
+        // En una charla no: la cámara está en la cara y el aro la rodeaba (`ui.md` §12.6).
+        var focus = Game.TalkCam is null ? _focus : null;
         (_outline ??= new TargetOutline(Game.Scene)).Update(dt, key: (focus is { } t49_ ? t49_.Key : default(object)), point: (focus is { } t50_ ? t50_.Point : default(Vector3)), radius: (focus is { } t51_ ? ((double?)t51_.Radius) : default(double?)) ?? 0.1, camera: Game.CameraPosition);
         SubLaps.Mark("recursos:acciones");
         foreach (var h in FrameHooks)

@@ -1419,7 +1419,7 @@ public partial class Hammer
         if ((first is null) || (first.Value.Base != b.Id))
         {
             _corner = (Base: b.Id, H: h, I: i, J: j);
-            C.Camp.Say("Ctrl+C en la otra esquina para guardar el plano");
+            C.Camp.Say("Marca la otra esquina");
             return true;
         }
         _corner = null;
@@ -1518,7 +1518,7 @@ public partial class Hammer
     {
         Selecting = !Selecting;
         Plan = null;
-        C.Camp.Say(Selecting ? ("Seleccionar: clic elige, Ctrl+clic agrega, doble clic la obra " + "entera") : "Construir");
+        C.Camp.Say(Selecting ? "Seleccionar" : "Construir");
         C.Revision.Value++;
     }
 
@@ -1710,7 +1710,7 @@ public partial class Hammer
         Clipboard = bp;
         Plan = bp;
         PlanTurn = 0L;
-        C.Camp.Say($"Copiaste {bp.Pieces.Length} piezas: clic proyecta, R gira");
+        C.Camp.Say($"{bp.Pieces.Length} piezas copiadas");
         C.Revision.Value++;
         return true;
     }
@@ -1724,7 +1724,7 @@ public partial class Hammer
             return false;
         }
         Plan = bp;
-        C.Camp.Say("Pegar: clic proyecta, R gira, clic der. suelta");
+        C.Camp.Say("Pegar");
         C.Revision.Value++;
         return true;
     }
@@ -1762,7 +1762,7 @@ public partial class Hammer
         Clipboard = bp;
         Plan = bp;
         PlanTurn = 0L;
-        C.Camp.Say($"Moviendo {bp.Pieces.Length} piezas: clic proyecta");
+        C.Camp.Say($"{bp.Pieces.Length} piezas");
         C.Revision.Value++;
         return true;
     }
@@ -1776,7 +1776,7 @@ public partial class Hammer
         }
         long n = Selected.Length;
         long left = _dismantleSelection();
-        C.Camp.Say((left == 0) ? $"Desarmaste {n} piezas" : $"Desarmaste {n - left}; {left} no se pueden quitar");
+        if (left != 0) C.Camp.Say($"{left} piezas no se pueden quitar");
         return true;
     }
 
@@ -2019,7 +2019,6 @@ public partial class Hammer
         if (_corner is not null)
         {
             _corner = null;
-            C.Camp.Say("Esquina cancelada");
             return true;
         }
         if (Plan is not null)
@@ -2081,7 +2080,6 @@ public partial class Hammer
             return false;
         }
         C._request(new DartMap<string, object> { { "k", "quitar_andamio" }, { "i", pd.Value.Scaffold.Id } });
-        C.Camp.Say($"Quitaste el andamio de {pd.Value.Scaffold.Name}");
         return true;
     }
 

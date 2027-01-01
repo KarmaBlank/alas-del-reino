@@ -822,6 +822,14 @@ public static partial class MainLib
         }
         // `--foto-pueblo <carpeta>`: el pueblo de piezas, la plaza, una puerta,
         // el interior y un aldeano entrando (`aldeas_y_liga.md` §16.9).
+        // `--foto-vida <carpeta>`: el pueblo vivo (`vida_y_economia.md` §13.5).
+        long vida = args.IndexOf("--foto-vida");
+        if (vida >= 0 && vida + 1 < args.Length)
+        {
+            VidaPhoto.Dir = args[vida + 1];
+            TestMode.On = true;
+            VidaPhoto.Start();
+        }
         long gente = args.IndexOf("--foto-gente");
         if (gente >= 0 && gente + 1 < args.Length)
         {

@@ -534,7 +534,6 @@ public partial class FarmController
             _updateCarrier();
             foreach (long id in (_wild is { } t33_ ? t33_.Snapped : default(DartList<long>)) ?? new DartList<long>())
             {
-                Camp.Say("Se soltó el lazo");
                 _asked.Remove(id);
             }
             if (_authorityHere)
@@ -630,6 +629,7 @@ public partial class FarmController
 
     public void _aim()
     {
+        _stepMeal();
         // Faenando, el aviso es el avance (no lo pisa la mira).
         if (_butcher is not null)
         {
@@ -1211,7 +1211,7 @@ public partial class FarmController
         }
         _butcherT += dt;
         double k = D.Clamp((double)(_butcherT / PenRules.ButcherSec), 0.0, 1.0);
-        _setHint(($"Faenando {DartString.ToLowerCase(body.Animal.Species.Name)}  " + $"{D.Round((k * 100L))} %"));
+        Hint.Value = $"Faenando {D.Round(k * 100L)} %";
         if (k < 1L)
         {
             return;
@@ -1223,7 +1223,8 @@ public partial class FarmController
 
     public void _setHint(string t)
     {
-        t ??= _animalHint();
+        // Solo acciones con su tecla (`ui.md` §12.5).
+        t = NoticeRules.Prompt(t);
         if (((string)(object)Hint.Value) != t)
         {
             Hint.Value = t;
@@ -1946,7 +1947,6 @@ public partial class FarmController
                 {
                     l.Tied = !l.Tied;
                     l.Lure.Left = 0.0;
-                    Camp.Say(l.Tied ? $"{sp.Name} atado: llévalo a un corral" : $"Soltaste a {DartString.ToLowerCase(sp.Name)}");
                     return true;
                 });
             }
@@ -2045,7 +2045,6 @@ public partial class FarmController
             {
                 var l = w.Live[hit.Value];
                 l.Agent.Drowsy = SleepDart.SleepSec;
-                Camp.Say($"{l.Species.Name} dormida: E para cargarla");
             }
         }
         _darts.RemoveWhere((SleepDart d) => d.Done);
@@ -2720,7 +2719,7 @@ public partial class FarmController
         {
             return new DartList<(string Label, System.Func<string> Run)>();
         }
-        const string label = "Contratar a un pariente para tu base (azada y regadera)";
+        const string label = "Contratar a un pariente\nPide una azada y una regadera";
         return DartList<(string Label, System.Func<string> Run)>.Of(new (string Label, System.Func<string> Run)[]
         {
             (Label: label, Run: (System.Func<string>)(() =>

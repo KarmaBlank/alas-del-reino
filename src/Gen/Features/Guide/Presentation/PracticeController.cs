@@ -156,7 +156,6 @@ public partial class PracticeController
         {
             Camp.Select(slot.Value);
         }
-        Camp.Say((take is null) ? $"Tomaste {DartString.ToLowerCase(s.Label)}" : $"Cambiaste a {DartString.ToLowerCase(s.Label)}");
         Choosing.Value = false;
         Guide.CourseChanged();
         return true;

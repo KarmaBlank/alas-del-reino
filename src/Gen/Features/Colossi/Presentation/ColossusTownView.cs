@@ -233,7 +233,7 @@ public partial class ColossusTownView
                 continue;
             }
             var p = people[i];
-            yield return new InteractOffer(key: ("aldeano", p.Id), point: world + (pose.Up * 0.11), radius: 0.08, reach: TalkReach, label: $"E  Hablar con {p.Name}", name: p.Name, act: () =>
+            yield return new InteractOffer(key: ("aldeano", p.Id), point: world + (pose.Up * (0.12 * VillageScale.K)), radius: 0.075 * VillageScale.K, reach: TalkReach, label: $"E  Hablar con {p.Name}", name: p.Name, act: () =>
             {
                 talk(Town.Village, p);
                 return true;

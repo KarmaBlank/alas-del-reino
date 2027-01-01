@@ -143,6 +143,8 @@ public partial class FollowCamera
     /// </summary>
     public Vector3 OverrideView;
     public double OverrideAmount = 0.0;
+    /// <summary>El campo de visión (rad) con la cámara puesta desde afuera, o null: el de siempre.</summary>
+    public double? OverrideFov;
     /// <summary>0 en el suelo, 1 en el aire (suavizado): acerca la cámara al caminar.</summary>
     public double _air = 0.0;
     /// <summary>Inclinación del vuelo que sigue la cámara (suavizada).</summary>
@@ -685,7 +687,8 @@ public partial class FollowCamera
         // §18.11).
         double fov = ((@base + _maxExtraFov * speed01) * (1L - AimFovClose * D.Clamp((double)AimZoom, 0.0, 1.0))) / System.Math.Max(Scope, (double)1L);
         // El catalejo entra y sale rápido (~0,25 s); lo demás, suave.
-        double rate = (Scope > 1.01 || _projection.FovRadiansY < fov * 0.8) ? 12.0 : 3.0;
+        if (OverrideFov is { } wanted) fov += (wanted - fov) * free;
+        double rate = (OverrideFov is not null || Scope > 1.01 || _projection.FovRadiansY < fov * 0.8) ? 12.0 : 3.0;
         _projection.FovRadiansY += (fov - _projection.FovRadiansY) * (1L - System.Math.Exp((-rate) * dt));
     }
 

@@ -171,6 +171,7 @@ public static class FmatTable
                 ["thin"] = [0f, 0f, 0f, 0f],
                 ["shape"] = [1f, 1f, 0f, 0f],
                 ["player"] = [0f, 0f, 0f],
+                ["talk"] = [0f],
                 ["interact"] = [0f, 0f, 0f, 0f],
                 ["wing"] = [0f],
                 ["far_end"] = [50.5f],

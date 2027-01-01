@@ -3,7 +3,7 @@
 Última actualización: 2027-01-01. El plan completo está en
 [specs/migracion_godot.md](specs/migracion_godot.md).
 
-**La v0.28.0 está publicada (2027-01-01)** en las releases de GitHub; quien tiene
+**La v0.29.0 está publicada (2027-01-01)** en las releases de GitHub; quien tiene
 la v0.17.0 o posterior se actualiza desde el juego. El código de Godot
 está en la rama `godot` de ese mismo repo; `main` sigue siendo el de Flutter.
 
@@ -11,8 +11,23 @@ está en la rama `godot` de ese mismo repo; `main` sigue siendo el de Flutter.
 
 El diseño entero quedó aprobado el 2026-12-31: `specs/vision.md` manda sobre los demás.
 Hecho: razas y pueblos que se ven distintos (`aldeas_y_liga.md` §18 y §19). Arcos y
-flechas (`combate_v3.md` §4.1). Guaridas con su bestia (`mazmorras_v2.md` §12). Sigue: **el pueblo vivo**, monedas y restaurante, caravanas y ecosistema,
+flechas (`combate_v3.md` §4.1). Guaridas con su bestia (`mazmorras_v2.md` §12). El pueblo vivo (`vida_y_economia.md` §13). Sigue: **monedas y restaurante**, caravanas y ecosistema,
 amenaza y reinos, mar, cielo, forja y hechizos, mañas y dones.
+
+## La v0.29.0 (2027-01-01)
+
+| Qué | Spec |
+|---|---|
+| Cada vecino con su oficio, su puesto, su herramienta y su día | `vida_y_economia.md` §13.3 |
+| Almacén del pueblo con lo que hay de verdad; falta y sobra, y la gente cambia de oficio | §13.1 |
+| Lo que piden es lo que falta; ayudar se nota (la fragua se enciende) | §13.4 |
+| Ofertas del comerciante según lo que falta o sobra; cuentan lo que pasó | §13.4 |
+| Hablar con alguien es una escena, y comerciar tiene su pantalla | `ui.md` §12.6 |
+| Menos mensajes: dibujos en vez de texto | `ui.md` §12.5 |
+| La gente camina parejo (hora exacta por cuadro) y se le habla mirándola a la cara | `WorldGame.HourNow`, `TalkMenu.Aimed` |
+| Partida en línea: versión 6 | `coop.md` |
+
+Sin probar: dos jugadores en el mismo pueblo (solo con pruebas), la charla con mando de verdad y sobre un titán, GTX 1060.
 
 ## La v0.28.0 (2027-01-01)
 

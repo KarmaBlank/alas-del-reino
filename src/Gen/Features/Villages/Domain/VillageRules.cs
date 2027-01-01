@@ -169,7 +169,7 @@ public partial class VillageRules
         }
         if (p.FriendOf(sage.Id) < TeachAt)
         {
-            return ("Te enseña con más confianza " + $"({p.FriendOf(sage.Id)}/{TeachAt})");
+            return $"Cuando tengas {System.Math.Ceiling(TeachAt / 20.0)} corazones";
         }
         return null;
     }
@@ -208,7 +208,8 @@ public partial class VillageRules
         {
             return $"Quiero ver a {((speciesName is { } t8_ ? t8_(q.Species.Value) : default(string)) ?? $"#{D.S(q.Species)}")}";
         }
-        return $"Quiero ver una criatura de la familia {D.S(q.Family)}";
+        foreach (var f in CreatureFamilyId.Values) if (f.EnumName == q.Family) return $"Quiero ver una de estas: {DartString.ToLowerCase(f.Label)}";
+        return "Quiero ver una criatura";
     }
 
     public static void Accept(Villager who, VillageProgress p, QuestDef quest = null)
