@@ -31,7 +31,7 @@ global uniform sampler2D wl_ao : filter_linear, repeat_disable, hint_default_whi
 #define WL_MIRROR (CAMERA_VISIBLE_LAYERS & 786432u)
 #define WL_AO (WL_MIRROR != 0u ? 1.0 : texture(wl_ao, SCREEN_UV).r)
 // En el espejo, el plano del agua hace de plano cercano: lo de abajo se va.
-#define WL_POSITION POSITION = PROJECTION_MATRIX * (VIEW_MATRIX * vec4(VERTEX, 1.0)); \
+#define WL_POSITION POSITION = PROJECTION_MATRIX * vec4(mat3(VIEW_MATRIX) * (VERTEX - INV_VIEW_MATRIX[3].xyz), 1.0); \
   if (WL_MIRROR != 0u && !IN_SHADOW_PASS) \
     POSITION.z = POSITION.w - dot(WL_MIRROR == 262144u ? wl_mirror_a : wl_mirror_b, vec4(VERTEX, 1.0));
 

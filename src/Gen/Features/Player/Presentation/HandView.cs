@@ -535,7 +535,7 @@ public partial class HandView
     /// Lo de la vista con la luz horneada en el color de cada vértice: las
     /// manos y lo que llevan (sus mallas ya traen caras claras y oscuras).
     /// </summary>
-    public readonly UnlitMaterial _baked = D.Also(new UnlitMaterial(), o16_ => { o16_.VertexColorWeight = 1.0; });
+    public readonly UnlitMaterial _baked = D.Also(new UnlitMaterial(), o16_ => { o16_.VertexColorWeight = 1.0; o16_.AtEye = true; });
     /// <summary>
     /// Las mallas que ya pasaron a [_baked] (lo que llevan las manos lo
     /// arma otro y viene con su luz del mundo).
@@ -1929,6 +1929,7 @@ public partial class HandView
         _camRot.SetFromRotation(_m3);
         var eye = _eye;
         eye.SetValues(cam[12L], cam[13L], cam[14L]);
+        (_view.EyeAt ??= new Vector3(default(Vector3.CtorZero))).SetFrom(eye);
         if (ShotShift != 0)
         {
             // En el tajo, más: que el golpe no salga por el borde.

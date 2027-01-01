@@ -908,6 +908,68 @@ public partial class FlightPhysics
         return double.IsInfinity(Abilities.Ceiling) ? 1.0 : 1L - _smooth(Abilities.Ceiling - Tuning.CeilingBand, Abilities.Ceiling, AltitudeOf(s));
     }
 
+    /// <summary>
+    /// Entre dos cosas más juntas que el cuerpo, una lo empujaba contra la otra
+    /// y la otra de vuelta: saltaba 10 a 30 cm en cada paso. Si el empujón deja
+    /// contra algo que empuja al revés, se queda a medio camino
+    /// (`colosales.md` §12.6.11).
+    /// </summary>
+    public static Vector3 Settled(Vector3 at, System.Func<Vector3, Vector3> pushAt)
+    {
+        var push = pushAt(at);
+        if (push is null) return null;
+        var back = pushAt(at + push);
+        return (back is null) || back.Dot(push) >= 0 ? push : push + back * 0.5;
+    }
+
+    /// <summary>Lo que sacan de [moved] las cosas del suelo, de lado, a todo el cuerpo.</summary>
+    Vector3 _groundPush(FlightState s, Vector3 moved)
+    {
+        var t = Tuning;
+        var push = World.ObstaclePush(moved, t.BodyRadius);
+        // Montado en algo alto, el cuerpo pasa por encima de una cerca baja:
+        // también chocan las patas, una esfera a la altura de las rodillas
+        // del viajero (0,12 u o menos): así empuja de lado aun contra el
+        // borde de la huerta (`granja.md` §4.7, §6.1).
+        if (t.GroundOffset - t.BodyRadius > 0.05)
+        {
+            double knee = System.Math.Min(t.BodyRadius, 0.12);
+            var feet = moved - (moved.Normalized() * (t.GroundOffset - knee));
+            var low = World.ObstaclePush(feet, t.BodyRadius);
+            if (low is not null)
+            {
+                push = (push is null) ? low : push + low;
+            }
+        }
+        // Montado en una criatura larga, la cabeza y la grupa van lejos de
+        // la silla: pecho y grupa, a media altura y a la de las patas (abajo,
+        // una cerca la toca de lado; `criaturas.md` §7.3.5).
+        if (t.ChestReach > 0L)
+        {
+            var up = moved.Normalized();
+            var f = s.Forward;
+            foreach (double h in DartList<double>.Of(new double[]
+            {
+                System.Math.Max(0.0, t.GroundOffset - t.BodyRadius) * 0.5,
+                t.GroundOffset - System.Math.Min(t.BodyRadius, ChestKnee),
+            }))
+            {
+                var at = moved - (up * h);
+                foreach (double k in DartList<double>.Unmodifiable(new double[] { 1.0, -0.8 }))
+                {
+                    var hit = World.ObstaclePush(at + (f * (t.ChestReach * k)), t.BodyRadius);
+                    if (hit is not null)
+                    {
+                        push = (push is null) ? hit : push + hit;
+                    }
+                }
+            }
+        }
+        if (push is null) return null;
+        var level = moved.Normalized();
+        return push - (level * push.Dot(level));
+    }
+
     public void _ground(FlightState s, FlightInput input, bool pressed, double dt)
     {
         var t = Tuning;
@@ -1071,45 +1133,7 @@ public partial class FlightPhysics
         }
         // Rocas y troncos: se resbala por el costado (solo de lado; el suelo
         // sigue mandando en la altura).
-        var push = World.ObstaclePush(moved, t.BodyRadius);
-        // Montado en algo alto, el cuerpo pasa por encima de una cerca baja:
-        // también chocan las patas, una esfera a la altura de las rodillas
-        // del viajero (0,12 u o menos): así empuja de lado aun contra el
-        // borde de la huerta (`granja.md` §4.7, §6.1).
-        if (t.GroundOffset - t.BodyRadius > 0.05)
-        {
-            double knee = System.Math.Min(t.BodyRadius, 0.12);
-            var feet = moved - (moved.Normalized() * (t.GroundOffset - knee));
-            var low = World.ObstaclePush(feet, t.BodyRadius);
-            if (low is not null)
-            {
-                push = (push is null) ? low : push + low;
-            }
-        }
-        // Montado en una criatura larga, la cabeza y la grupa van lejos de
-        // la silla: pecho y grupa, a media altura y a la de las patas (abajo,
-        // una cerca la toca de lado; `criaturas.md` §7.3.5).
-        if (t.ChestReach > 0L)
-        {
-            var up = moved.Normalized();
-            var f = s.Forward;
-            foreach (double h in DartList<double>.Of(new double[]
-            {
-                System.Math.Max(0.0, t.GroundOffset - t.BodyRadius) * 0.5,
-                t.GroundOffset - System.Math.Min(t.BodyRadius, ChestKnee),
-            }))
-            {
-                var at = moved - (up * h);
-                foreach (double k in DartList<double>.Unmodifiable(new double[] { 1.0, -0.8 }))
-                {
-                    var hit = World.ObstaclePush(at + (f * (t.ChestReach * k)), t.BodyRadius);
-                    if (hit is not null)
-                    {
-                        push = (push is null) ? hit : push + hit;
-                    }
-                }
-            }
-        }
+        var push = Settled(moved, at => _groundPush(s, at));
         if (push is not null)
         {
             var up = moved.Normalized();
@@ -1404,7 +1428,7 @@ public partial class FlightPhysics
         s.Position = s.Position + (s.Forward * (horizontal * dt)) + (up * (s.Climb * dt)) + (Gust * dt);
         // Rocas y árboles: te sacan de ellos. Si es desde arriba, te posas
         // (no se cae a través); si es de frente o de lado, frena.
-        var push = World.ObstaclePush(s.Position, t.BodyRadius);
+        var push = Settled(s.Position, at => World.ObstaclePush(at, t.BodyRadius));
         if (push is not null)
         {
             s.Position = s.Position + push;
@@ -1591,7 +1615,7 @@ public partial class FlightPhysics
         {
             s.Position.AddScaled(s.Drift, dt);
         }
-        var push = World.ObstaclePush(s.Position, t.BodyRadius);
+        var push = Settled(s.Position, at => World.ObstaclePush(at, t.BodyRadius));
         if (push is not null)
         {
             s.Position = s.Position + push;
@@ -1829,7 +1853,7 @@ public partial class FlightPhysics
         s.Charges += t.GroundRecharge * 0.5 * dt;
         s.Updraft = 0.0;
         s.Position = s.Position + (vel * dt);
-        var push = World.ObstaclePush(s.Position, t.BodyRadius);
+        var push = Settled(s.Position, at => World.ObstaclePush(at, t.BodyRadius));
         if (push is not null)
         {
             s.Position = s.Position + push;

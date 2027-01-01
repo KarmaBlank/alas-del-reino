@@ -242,7 +242,7 @@ public sealed class Acabado : EnPlaca
                 }
                 break;
             case UnlitMaterial u:
-                Use("liso", m.DoubleSided, u.AlphaMode);
+                Use(u.AtEye ? "liso_ojo" : "liso", m.DoubleSided, u.AlphaMode);
                 Put("u_color", V(u.BaseColorFactor));
                 Put("u_vertex_color", (float)u.VertexColorWeight);
                 if (u.BaseColorTexture != null) Put("u_texture", Imagen.Of(u.BaseColorTexture.GpuTexture));

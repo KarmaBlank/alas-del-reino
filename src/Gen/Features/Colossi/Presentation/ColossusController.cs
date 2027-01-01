@@ -525,7 +525,9 @@ public partial class ColossusController
                 }
                 if (Scare is { } t8_) t8_(f, ScareRadius * l2.Kind.Scale);
                 Voice?.Invoke(new TitanNote(TitanSay.Step, f.DistanceTo(me), Game.PanTo(f), l2.Kind.Scale, TitanVoices.VoiceOf(l2.Id), (int)l2.Kind.Realm.Index));
-                _shake(d, l2.Kind.Scale);
+                // Encima de él no: pisa sin parar y la vista no dejaba de temblar
+                // (§12.6.11). Sacude a quien lo ve pasar desde el suelo.
+                if (!l2.Collider.Above(me)) _shake(d, l2.Kind.Scale);
             }
             w.Footfalls.Clear();
             l2.View.Update(dt, w.Frames, w.Center, camera);

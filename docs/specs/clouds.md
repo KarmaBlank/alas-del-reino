@@ -703,3 +703,19 @@ el cielo de un día lindo seguía igual.
 
 De noche las de cerca se tiñen por (0,42; 0,68; 0,72), el verde azulado de las
 torres: salían blancas al lado de ellas (`PaintedLit`).
+
+### 18.1 Todas del mismo estilo (2027-01-01, dueño)
+
+«Es que tienen que ser todas del mismo estilo.» Las de cerca seguían siendo tiras largas,
+blancas y celestes, con bolitas en la orilla; las torres, masas redondas de luz crema y sombra lila.
+Las dos cosas salen ahora de la misma receta:
+
+- **Los mismos tres tonos** de `cumulo.gdshader`: sombra azul, paso lila y luz crema, según cuánto
+  sale cada bollo y cuánto sol le da (`PaintedLit`). Con el sol bajo mandan los del atardecer
+  y de noche el verde azulado, como en las torres.
+- **Masas redondas.** Cada domo corta su pedazo de la mancha y baja hasta la base (`dome` en
+  `Heap`). Los bollos son más grandes (66 u las bajas, 104 las altas) y los chiquitos, la mitad.
+- **Las altas** pierden menos orilla en hebras y marcan sus bollos como las demás.
+- `PaintedClouds` hace la misma cuenta para saber si algo está dentro de una nube.
+
+Regla para lo que venga: una nube nueva usa estos tonos y estas masas, o no va.

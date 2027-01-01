@@ -1194,3 +1194,28 @@ atrás y corría a alcanzarlo sin parar; al saltar, el titán la soltaba de golp
 
 `--foto-lomo`: 12 s quieta sobre una tortuga que camina a 3 u/s, se corre a lo más 0,06 u.
 Prueba: `Quejas0291Test`.
+
+### 12.6.11 Ni tiembla ni se desliza (2027-01-01, dueño)
+
+«Encima del titán sigo temblando y las criaturas se deslizan hacia atrás.» Cuatro causas:
+
+- **Tu criatura, sin montar, no la llevaba nadie.** El titán movía a las demás; la tuya va aparte.
+  Se quedaba hasta 14 u atrás y reaparecía al lado. Ahora va con el lomo; si vuela, también
+  en el aire mientras tú vayas en él.
+- **Los lugares a los que va** (su llegada, su camino, su sitio) estaban quietos en el mundo: también
+  van con el lomo.
+- **Entre dos cosas más juntas que el cuerpo** (los postes de una casa), una lo empujaba contra la
+  otra y la otra de vuelta: montado, la vista saltaba 10 a 30 cm por cuadro. Si el empujón deja
+  contra algo que empuja al revés, el cuerpo queda a medio camino (`FlightPhysics.Settled`). Vale en
+  todo el mundo.
+- **Cada paso del titán sacudía la cámara** también a quien iba encima. Encima, ya no.
+
+Medido con `--foto-lomo-vivo` (tortuga a 3 u/s, lo que se corre la vista por cuadro):
+
+| | Antes | Ahora |
+|---|---|---|
+| Montado, entre postes | 97 mm | 2,3 mm |
+| Montado, en lo abierto | sin medir | 1,8 mm |
+| Criatura de tierra a tu lado, 10 s | se iba 9 u | 0,21 u |
+
+La mano temblaba aparte: `primera_persona.md` §12.3. Prueba: `FirmeEnElLomoTest`.

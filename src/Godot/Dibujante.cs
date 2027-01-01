@@ -449,9 +449,10 @@ public sealed class Dibujante
             RS.InstanceSetBase(r, Malla.Of(g.Geometry).Rid);
             if (g.Material.DrawsNothing || Sonda.Hides(Copias.Name(g.Material))) { RS.InstanceSetVisible(r, false); continue; }
             RS.InstanceGeometrySetMaterialOverride(r, Acabado.Of(g.Material).Rid);
-            RS.InstanceSetTransform(r, at);
+            var byEye = g.Material is Motor.UnlitMaterial { AtEye: true };
+            RS.InstanceSetTransform(r, byEye && n.FromEye() is { } eye ? Mates.At(eye) : at);
             RS.InstanceSetLayerMask(r, (uint)n.Layers & 0xFFFFF);
-            RS.InstanceSetIgnoreCulling(r, !n.FrustumCulled);
+            RS.InstanceSetIgnoreCulling(r, byEye || !n.FrustumCulled);
             var cast = g.Visible ? (RS.ShadowCastingSetting)n.ShadowCastingMode.Index
                 : n.ShadowCastingMode == ShadowCastingMode.Off ? RS.ShadowCastingSetting.Off : RS.ShadowCastingSetting.ShadowsOnly;
             if (g.Geometry.Shade != null) StandIn(p, i, g, n, at, ref cast);

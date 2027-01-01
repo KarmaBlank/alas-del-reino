@@ -48,6 +48,8 @@ public class UnlitMaterial(Texture2D colorTexture = null) : Material
     AlphaMode _alpha = AlphaMode.Opaque;
     double _vertexColor = 1;
     public Texture2D BaseColorTexture = colorTexture;
+    /// <summary>Va pegado a los ojos: se ubica desde la cámara (<see cref="Node.EyeAt"/>).</summary>
+    public bool AtEye;
     // Se suele cambiar cada cuadro: solo avisa si cambió de verdad.
     public Vector4 BaseColorFactor { get => _color; set { if (!D.Eq(_color, value) || ReferenceEquals(_color, value)) { _color = value; Touch(); } } }
     public AlphaMode AlphaMode { get => _alpha; set { _alpha = value; Touch(); } }

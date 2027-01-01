@@ -139,6 +139,30 @@ public class Node
         MarkTransformDirty();
     }
 
+    /// <summary>
+    /// Dónde está la cámara para lo que cuelga de este nodo (las manos): su
+    /// lugar se mide desde ahí y no desde el centro del planeta
+    /// (`primera_persona.md` §12.3). Null: no va pegado a los ojos.
+    /// </summary>
+    public Vector3 EyeAt;
+
+    /// <summary>El lugar medido desde los ojos, o null si no cuelga de ellos.</summary>
+    public Matrix4 FromEye()
+    {
+        var m = Matrix4.Copy(LocalTransform);
+        var n = this;
+        for (; n.EyeAt == null; n = n.Parent)
+        {
+            if (n.Parent == null) return null;
+            var up = Matrix4.Copy(n.Parent.LocalTransform);
+            if (n.Parent.EyeAt is { } eye)
+                for (var i = 0; i < 3; i++) up.Storage[12 + i] -= eye.Storage[i];
+            up.Multiply(m);
+            m = up;
+        }
+        return m;
+    }
+
     readonly Matrix4 _world = Matrix4.Identity();
     bool _worldDirty = true;
 

@@ -249,6 +249,15 @@ public static partial class MainLib
             TestMode.On = true;
             Worldloom.Features.Colossi.Presentation.LomoPhoto.Start();
         }
+        // `--foto-lomo-vivo <carpeta>`: cuánto tiemblan tú y tus criaturas sobre un titán
+        // que avanza (`colosales.md` §12.6.11).
+        int lomoVivo = System.Array.IndexOf(System.Linq.Enumerable.ToArray(args), "--foto-lomo-vivo");
+        if (lomoVivo >= 0 && lomoVivo + 1 < System.Linq.Enumerable.Count(args))
+        {
+            Worldloom.Features.Colossi.Presentation.LomoVivoPhoto.Dir = args[lomoVivo + 1];
+            TestMode.On = true;
+            Worldloom.Features.Colossi.Presentation.LomoVivoPhoto.Start();
+        }
         // `--terreno <n>`: con qué terreno sale el mundo de prueba (`worldgen.md` §22.5).
         // `--foto-macizo <carpeta>`: las vistas de su montaña grande o, sin ella, de la más alta.
         long terreno = args.IndexOf("--terreno");

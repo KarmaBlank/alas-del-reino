@@ -3,7 +3,7 @@
 Última actualización: 2027-01-01. El plan completo está en
 [specs/migracion_godot.md](specs/migracion_godot.md).
 
-**La v0.29.4 está publicada (2027-01-01)** en las releases de GitHub; quien tiene
+**La v0.29.5 está publicada (2027-01-01)** en las releases de GitHub; quien tiene
 la v0.17.0 o posterior se actualiza desde el juego. El código de Godot
 está en la rama `godot` de ese mismo repo; `main` sigue siendo el de Flutter.
 
@@ -13,6 +13,16 @@ El diseño entero quedó aprobado el 2026-12-31: `specs/vision.md` manda sobre l
 Hecho: razas y pueblos que se ven distintos (`aldeas_y_liga.md` §18 y §19). Arcos y
 flechas (`combate_v3.md` §4.1). Guaridas con su bestia (`mazmorras_v2.md` §12). El pueblo vivo (`vida_y_economia.md` §13). Sigue: **prueba chica del agua que choca y se derrama** (`water.md` §26, solo si se quedan los 144 FPS), **monedas y restaurante**, caravanas y ecosistema,
 amenaza y reinos, mar, cielo, forja y hechizos, mañas y dones.
+
+## La v0.29.5 (2027-01-01)
+
+| Qué | Spec |
+|---|---|
+| Sobre el titán: tu criatura va con él, la vista no salta | `colosales.md` §12.6.11 |
+| La mano se ubica desde los ojos y no tiembla | `primera_persona.md` §12.3 |
+| Todas las nubes, los mismos tonos y masas | `clouds.md` §18.1 |
+
+Sin comprobar: GTX 1060.
 
 ## La v0.29.4 (2027-01-01)
 

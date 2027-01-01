@@ -449,6 +449,18 @@ mientras duerme, anotados aquí).
   otra cosa: se quitan montado en el ave, nadando o con otra cosa en la
   mano.
 
+### 12.3 La mano no se redondea con el planeta (2027-01-01, dueño)
+
+«Encima del titán sigo temblando.» A 12 500 u del centro, las posiciones van en pasos de 1 mm: a un
+palmo de los ojos son 2 o 3 píxeles. En tierra quieta casi no se nota; sobre el titán, que se mueve
+siempre, la mano vibraba sin parar.
+
+- La mano y lo que lleva se ubican **desde los ojos** (`Node.EyeAt`, `Node.FromEye`) y se dibujan con
+  `liso_ojo.gdshader`. Mismos colores que antes.
+- Lo demás resta la cámara antes de girar (`WL_POSITION`), sin otro redondeo.
+- Medido sobre 40 cuadros seguidos (`WL_RAFAGA`, a 960 × 540): la mano temblaba 0,76 px de media y
+  2,4 en los peores; ahora 0,01 y 0,03.
+
 ## 13. Comer se ve (2026-12-30, pedido del dueño)
 
 «No sabía que estaba comiendo.» La mano sube a la boca en 0,34 s, tres mordiscos

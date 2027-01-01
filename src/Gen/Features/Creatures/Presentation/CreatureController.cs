@@ -1681,8 +1681,11 @@ public partial class CreatureController
     /// Sin esto el cuerpo quedaba atrás y corría a alcanzarlo sin parar
     /// (`colosales.md` §12.6.10).
     /// </summary>
+    bool _carriedNow;
+
     void _carried(Vector3 delta)
     {
+        _carriedNow = true;
         if (_riding && (_companion is { Leaving: false } c))
         {
             c.Body.Carry(delta);
@@ -1691,24 +1694,36 @@ public partial class CreatureController
 
     public void _decksMoved(System.Func<Vector3, double, Vector3> motion)
     {
+        bool withMe = _carriedNow;
+        _carriedNow = false;
         foreach (var l in _live.Values)
         {
-            if (l.Leaving && (l.Parting is null))
-            {
-                continue;
-            }
-            if (D.Identical(l, _companion) && _riding)
-            {
-                continue;
-            }
-            var m = motion(l.Body.Center, l.Genome.Size * 2L + 1L);
-            if ((m is null) || m.Length2 <= 1e-12)
-            {
-                continue;
-            }
-            // Cada punto con el movimiento del lomo en él: también gira.
-            l.Body.CarryEach((Vector3 p) => motion(p, 1e9) ?? m);
+            if (!l.Leaving || (l.Parting is not null)) _withDeck(l, motion, l.Genome.Size * 2L + 1L);
         }
+        // La tuya no está entre las de arriba: el titán la dejaba atrás (§12.6.11).
+        // En el aire va con el lomo mientras tú vayas en él.
+        if (_companion is { } c && !_riding && (!c.Leaving || c.Parting is not null))
+        {
+            _withDeck(c, motion, (withMe && c.Body.Airborne) ? 30.0 : c.Genome.Size * 2L + 1L);
+        }
+    }
+
+    void _withDeck(CreatureControllerLive l, System.Func<Vector3, double, Vector3> motion, double above)
+    {
+        var m = motion(l.Body.Center, above);
+        if ((m is null) || m.Length2 <= 1e-12)
+        {
+            return;
+        }
+        // Cada punto con el movimiento del lomo en él: también gira.
+        l.Body.CarryEach((Vector3 p) => motion(p, 1e9) ?? m);
+        // Y los lugares a los que va (§12.6.11): quietos en el mundo, caminaba hacia
+        // donde el lomo ya no estaba.
+        void With(Vector3 at) { if (at is not null) at.Add(motion(at, 1e9) ?? m); }
+        With(l.ArriveAt);
+        With(l.Route._goalAt);
+        if (l.Route.Path is { } path) foreach (var at in path) With(at);
+        if (!D.Identical(l, _companion)) { With(l.Brain.Home); With(l.Brain._goal); }
     }
 
     /// <summary>

@@ -340,6 +340,8 @@ float g_thick = 0.0;
 float g_high = 0.0;
 // La nube pintada: base casi plana, torres de domos enormes y bollos chicos
 // solo arriba y en la orilla (§16). [t] 0 base, 1 tope.
+const float kPuffLow = 66.0;
+const float kPuffHigh = 104.0;
 float Heap(highp vec3 q, highp vec3 up, float c, float t, float size, float lod, float charge) {
   // Más arriba que la torre más alta posible: nada que calcular.
   g_puffs = 0.5;
@@ -354,7 +356,10 @@ float Heap(highp vec3 q, highp vec3 up, float c, float t, float size, float lod,
   // la mancha se cierra en una sábana sin forma.
   float open = smoothstep(0.08, 0.3, charge) * (1.0 - TowerOf(charge));
   c += (peak - mix(0.6, 0.86, open)) * mix(0.6, 1.9, open) * smoothstep(0.0, 0.3, c);
-  float body = smoothstep(0.02, 0.55, c);
+  // Cada domo corta su pedazo de la mancha y la ladera baja hasta la base: si no,
+  // eran tiras largas y planas y no masas redondas apiladas (§18.1).
+  float dome = smoothstep(0.34, 0.74, peak);
+  float body = smoothstep(0.02, 0.55, c) * mix(1.0, dome, 0.85 * (1.0 - TowerOf(charge)));
   float top = body * (0.2 + 0.72 * peak);
   g_depth = top - t;
   g_thick = top;
@@ -375,7 +380,7 @@ float Heap(highp vec3 q, highp vec3 up, float c, float t, float size, float lod,
     // La planta también se ondula: con la nube encima, su orilla era una pared recta.
     g_depth += (mid - 0.4) * 0.52 * max(up_t * grow, 0.3);
     if (lod < 0.9 && abs(g_depth) < 0.2) {
-      g_depth += (Puff(q / (size * 0.17) + vec3(9.4)) - 0.4) * 0.1 * up_t * grow * (1.0 - lod);
+      g_depth += (Puff(q / (size * 0.17) + vec3(9.4)) - 0.4) * 0.045 * up_t * grow * (1.0 - lod);
     }
   }
   float top_edge = g_depth;
@@ -398,8 +403,6 @@ float Wisps(highp vec3 q, float d, float near, float size) {
   float edge = 1.0 - d;
   return clamp(d - (a * 0.65 + b * 0.35) * 0.65 * near * edge, 0.0, 1.0);
 }
-const float kPuffLow = 58.0;
-const float kPuffHigh = 70.0;
 // La torre de tormenta: los mismos bollos, cinco veces más grandes. En la orilla
 // de la tormenta las dos formas se funden.
 const float kPuffStorm = 290.0;
@@ -529,10 +532,11 @@ float HighDensity(highp vec3 p, float h, out float cover, float lod, float charg
     float body = min(d, smoothstep(0.0, 0.85, cover));
     float a = abs(SoftNoise(q / 34.0 + vec3(3.1)) * 2.0 - 1.0);
     float b = abs(SoftNoise(q / 13.0 + vec3(8.7)) * 2.0 - 1.0);
-    body = clamp(body - (a * 0.6 + b * 0.4) * 0.9 * (1.0 - body), 0.0, 1.0);
-    // Adentro, masas anchas: con el sol bajo los bollos parecían burbujas.
-    g_puffs = mix(g_puffs, 0.72, 0.6);
-    heap = body * body * 0.32;
+    body = clamp(body - (a * 0.6 + b * 0.4) * 0.6 * (1.0 - body), 0.0, 1.0);
+    // Los mismos bollos que las demás (§18.1), apenas más anchos: enteros, con el
+    // sol bajo parecían burbujas.
+    g_puffs = mix(g_puffs, 0.72, 0.2);
+    heap = body * body * (0.3 + 0.5 * body);
     if (painted >= 1.0) return heap;
   }
   float l = max(lod, kHighLod);
@@ -599,9 +603,15 @@ vec3 PaintedLit(float puffs, float depth, float hf, float titan, float sun_up, f
   // De noche, del mismo verde azulado que las torres lejanas: si no, las de
   // cerca salían blancas al lado de ellas.
   vec3 moonlit = mix(vec3(1.0), vec3(0.42, 0.68, 0.72), cl.moon_dir.w);
-  return moonlit * (cool * (0.86 + 0.2 * hf) + warm * (day * (1.0 - 0.2 * low)) + gold * vec3(1.7, 1.5, 0.75) +
+  vec3 lit = moonlit * (cool * (0.86 + 0.2 * hf) + warm * (day * (1.0 - 0.2 * low)) + gold * vec3(1.7, 1.5, 0.75) +
       // El sol bajo también enciende la panza, del lado de donde viene.
       cl.sun_color.xyz * vec3(1.0, 0.92, 0.55) * (belly * low * sun_up * (0.1 + 0.22 * phase) * (1.0 - 0.6 * smoothstep(0.2, 0.85, g_thick))));
+  // Los tres tonos de los cúmulos del horizonte (`cumulo.gdshader`): sombra azul,
+  // paso lila y luz crema. Con blanco y celeste parecían de otro cielo (§18.1).
+  float k = clamp(0.62 * round_ + 0.58 * day + 0.12 * phase - 0.1 * belly, 0.0, 1.0);
+  vec3 tone = k < 0.45 ? mix(vec3(0.20, 0.33, 0.74), vec3(0.78, 0.71, 0.86), k / 0.45)
+                       : mix(vec3(0.78, 0.71, 0.86), vec3(1.42, 1.27, 0.98), (k - 0.45) / 0.55);
+  return mix(lit, tone * (1.0 - 0.5 * titan), 0.7 * sun_up * (1.0 - low) * (1.0 - cl.moon_dir.w));
 }
 
 // --- Dentro de una nube (`clouds.md` §16.11) ---------------------------
