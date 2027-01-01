@@ -296,3 +296,18 @@ cambio de mundo.
   abierto, pocos KB cada una.
 - Cachés sin semilla (íconos, mallas de piezas, sombreadores, formas de
   plantas y piedras).
+
+## 9. Mundos nuevos para todos (v0.27.1)
+
+Estado: **Aprobado** (dueño, 2026-12-31: «haz que a todos se les haga un reset», «Nuevos
+mundos para todos!»).
+
+- La primera vez que alguien abre esta versión, **sus partidas se apartan** y empieza en un
+  mundo nuevo, con semilla al azar y el terreno más nuevo (`WorldReset`).
+- Van a `mundos_viejos\<fecha>\`: los mundos, las visitas a amigos y la partida de la raíz,
+  tal como estaban. **No se borra nada.** Se quedan los ajustes, el nombre del coop y las notas.
+- **Todo o nada**: si algo no se puede mover, lo movido vuelve y se prueba al abrir de nuevo.
+- **Una sola vez**: `reinicio.json` guarda cuál fue (`WorldReset.Round`). Subir ese número
+  vuelve a empezar los mundos de todos; solo si lo pide el dueño.
+- **Recuperar uno**: con el juego cerrado, devolver a la raíz lo que hay en esa carpeta de
+  fecha, en lugar de lo nuevo, y dejar `reinicio.json`.

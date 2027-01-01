@@ -87,9 +87,9 @@ public partial class WorldList
     /// La lista nueva (o migrada): solo «Mi primer mundo», con la partida
     /// de la raíz tal como está (semilla 42, Códice clásico si ya tenía).
     /// </summary>
-    public static WorldList Initial(long terrain = 1)
+    public static WorldList Initial(long terrain = 1, long seed = FirstSeed)
     {
-        return new WorldList(DartList<WorldEntry>.Of(new WorldEntry[] { new WorldEntry(id: FirstId, name: FirstName, seed: FirstSeed, terrain: terrain) }), lastId: FirstId);
+        return new WorldList(DartList<WorldEntry>.Of(new WorldEntry[] { new WorldEntry(id: FirstId, name: FirstName, seed: seed, terrain: terrain) }), lastId: FirstId);
     }
 
     /// <summary>El último jugado (o el primero de la lista).</summary>

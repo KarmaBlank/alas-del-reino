@@ -3,7 +3,7 @@
 Última actualización: 2026-12-31. El plan completo está en
 [specs/migracion_godot.md](specs/migracion_godot.md).
 
-**La v0.27.0 está publicada (2026-12-31)** en las releases de GitHub; quien tiene
+**La v0.27.1 está publicada (2026-12-31)** en las releases de GitHub; quien tiene
 la v0.17.0 o posterior se actualiza desde el juego. El código de Godot
 está en la rama `godot` de ese mismo repo; `main` sigue siendo el de Flutter.
 
@@ -13,6 +13,12 @@ El diseño entero quedó aprobado el 2026-12-31: `specs/vision.md` manda sobre l
 Hecho: razas y pueblos que se ven distintos (`aldeas_y_liga.md` §18 y §19). Arcos y
 flechas (`combate_v3.md` §4.1). Sigue: **la primera guarida**, y después el pueblo vivo, monedas y restaurante, caravanas y ecosistema,
 amenaza y reinos, mar, cielo, forja y hechizos, mañas y dones.
+
+## La v0.27.1 (2026-12-31)
+
+| Qué | Spec |
+|---|---|
+| Mundos nuevos para todos, una vez; los de antes quedan en `mundos_viejos` | `mundos.md` §9 |
 
 ## La v0.27.0 (2026-12-31)
 

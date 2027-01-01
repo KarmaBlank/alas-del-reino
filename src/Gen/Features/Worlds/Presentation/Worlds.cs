@@ -70,6 +70,11 @@ public static partial class Worlds
     /// </summary>
     public static void Choose(DartList<string> args)
     {
+        if (WorldReset.Run(SavePaths.Root, System.DateTime.Now))
+        {
+            // Empieza de cero, en un mundo que no es el de los demás (§9).
+            _store.Save(WorldList.Initial(global::Worldloom.Features.Planet.Domain.PlanetConfig.LatestTerrain, WorldList.RandomSeed()));
+        }
         _list = _store.Load();
         long i = args.IndexOf("--mundo");
         WorldEntry asked = (i >= 0 && i + 1 < args.Length) ? (WorldEntry)(_list.ById(args[i + 1])) : (WorldEntry)(null);
