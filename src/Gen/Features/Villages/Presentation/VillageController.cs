@@ -124,6 +124,8 @@ public partial class VillageController
     /// granja: contratar a un pariente, `granja.md` §9.4). Cada una
     /// devuelve el mensaje que se muestra después (o null).
     /// </summary>
+    /// <summary>Lo que se comenta hoy en un pueblo (una bestia cerca, `mazmorras_v2.md` §12).</summary>
+    public System.Func<Village, IEnumerable<string>> ExtraLines;
     public readonly DartList<System.Func<Village, Villager, long, DartList<(string Label, System.Func<string> Run)>>> ExtraOptions = new DartList<System.Func<Village, Villager, long, DartList<(string Label, System.Func<string> Run)>>>();
     public double _hudUntil = 0.0;
     /// <summary>
@@ -1248,6 +1250,7 @@ public partial class VillageController
         var v = who.Village;
         var folk = world.Roster[(p.Folk >= 0) ? p.Folk : v.Folk];
         var lines = VillageChatter.Lines(v, p, folk, Hour);
+        foreach (var said in ExtraLines?.Invoke(v) ?? []) { lines.Add(said); lines.Add(said); }
         _chatterSalt = _chatterSalt * 1103515245 + 12345 + D.Hash(p.Id);
         who.Said = VillageChatter.Pick(lines, D.Shr(_chatterSalt, 8), who.Said);
         who.SayUntil = _clock + ChatterLasts;

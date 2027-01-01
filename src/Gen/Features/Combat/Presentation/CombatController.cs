@@ -2560,8 +2560,29 @@ public partial class CombatController : DuelHost
     }
 
     /// <summary>Anfitrión: abre una zona alrededor de [key] (y su manada).</summary>
+    /// <summary>La guarida de una bestia: el centro de su piso, el radio y qué pasa al terminar.</summary>
+    public System.Func<string, (Vector3 Floor, double Radius, System.Action<bool> End)?> DenOf;
+
+    public bool InFight(string key) => _inAnyFight(key);
+
+    /// <summary>La bestia [key] se levanta a pelear. [who]: el invitado que la despertó (null: yo).</summary>
+    public bool WakeDen(string key, string who = null)
+    {
+        if (!_host || _inAnyFight(key) || who is null && Busy) return false;
+        var mine = who is null ? _myFighter() : null;
+        return _open(key, ambush: false, opener: who ?? _me, openerFighter: mine, mounted: _riding && mine is not null);
+    }
+
     public bool _open(string key, bool ambush, string opener, Fighter openerFighter, bool mounted = false, bool? air = default, DartList<(string, CreatureGenome, long)> team = null, System.Action<bool, DartSet<string>> onEnd = null, Vector3 at = null)
     {
+        // En su guarida pelea sola y ahí mismo (`mazmorras_v2.md` §12.3).
+        var den = team is null ? DenOf?.Invoke(key) : null;
+        if (den is { } home && Creatures.GenomeOf(key) is { } beast)
+        {
+            team = new DartList<(string, CreatureGenome, long)> { (key, beast, _wildLevel(beast, home.Floor)) };
+            (at, air) = (home.Floor, false);
+            onEnd = (won, _) => home.End(won);
+        }
         var center0 = at ?? Creatures.CenterOf(key);
         if (center0 is null)
         {
@@ -2578,7 +2599,7 @@ public partial class CombatController : DuelHost
             l81_.Add(key);
             l81_.AddAll(Creatures.PackOf(key, 15.0).Where((string k) => !_inAnyFight(k)).Take(3L));
         });
-        double r = FightZone.RadiusFor(wildKeys.Length + 1);
+        double r = den?.Radius ?? FightZone.RadiusFor(wildKeys.Length + 1);
         double depth = Creatures.WaterDepthAt(center0);
         bool flying = air ?? ((opener == _me) && _airborne());
         ZoneShape shape = flying ? ZoneShape.Air : ((depth > 1L) ? ZoneShape.Water : ZoneShape.Ground);
@@ -2586,6 +2607,7 @@ public partial class CombatController : DuelHost
         {
             var c82_ when c82_ == ZoneShape.Air => (opener == _me) ? _myPos.Clone() : center0.Clone(),
             var c83_ when c83_ == ZoneShape.Water => center0.Normalized() * (Game.FlightWorld.SurfaceRadius(center0.Normalized()) + depth),
+            _ when den is not null => center0.Clone(),
             var c84_ when c84_ == ZoneShape.Ground => center0.Normalized() * Game.FlightWorld.SurfaceRadius(center0.Normalized()),
         }));
         if (!Zones.CanOpen(center, r))
@@ -2666,7 +2688,7 @@ public partial class CombatController : DuelHost
                     {
                         double a = (i * 2 * System.Math.PI) / 32L;
                         var p = z.Center + (t * (System.Math.Cos(a) * z.Radius)) + (b * (System.Math.Sin(a) * z.Radius));
-                        return Game.FlightWorld.SurfaceRadius(p.Normalized()) - @base;
+                        return DenOf is not null && z.Radius < 12 ? 0.0 : Game.FlightWorld.SurfaceRadius(p.Normalized()) - @base;
                     }))());
                 }
             });
@@ -5755,6 +5777,8 @@ public partial class CombatController : DuelHost
             if (x.Wild)
             {
                 double extra = _longer(key, x);
+                // Hasta donde se la deja llegar: desde ahí ya ataca.
+                x.HeldAt = x.MinGap + extra + 0.4;
                 _keepOff(d.Goal, (x.Lunging && (!x.Rhythm)) ? _reachToMe(key, x) + BodyContact.PlayerRadius + 0.05 : (x.Lunging ? x.TouchGap : x.MinGap) + extra, from: x.Pos);
             }
             d.Dash = x.Lunging;

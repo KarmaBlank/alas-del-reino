@@ -439,6 +439,12 @@ public static class CreatureLink
             return key;
         }
 
+        /// <summary>La viva [key], o null.</summary>
+        public CreatureControllerLive LiveOf(string key) => self._find(key);
+
+        /// <summary>El primer suelo bajo [p], también en una cueva.</summary>
+        public Vector3 FloorUnder(Vector3 p) => self._world is null ? p * 0.0 : self._world.GroundPoint(p);
+
         /// <summary>Se va con fundido.</summary>
         public void Dismiss(string key)
         {

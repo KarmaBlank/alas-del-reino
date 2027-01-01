@@ -1670,7 +1670,7 @@ public partial class ActionFight
                 w.Technique = w.TechniqueNext;
                 ChooseMove(w, key, tp, dist);
                 double range = w.Technique ? TechniqueRange : w.MoveRange;
-                if (dist <= StartRange(w, key, tp, range))
+                if (dist <= System.Math.Max(StartRange(w, key, tp, range), w.HeldAt))
                 {
                     if (_windingOn(key) >= MaxWindingOnTarget)
                     {

@@ -3213,14 +3213,15 @@ vean**. Todo con los tokens y componentes de `ui.md` (R1–R11).
 
 - La primera vez que una salvaje que se puede domar está a < 12 u y a
   la vista (1 s en el cono de la cámara, como el «viste» del Códice),
-  sale un **aviso grande** en el centro, un poco arriba
-  (`Alignment(0, −0,38)`, sobre la zona D), en una `UiCard` resaltada:
-  - Título: «Así se gana a una criatura».
-  - Tres caminos, uno por línea, con su tecla (`UiKeyHint`):
-    - `C` «Agáchate cerca y quédate tranquilo».
-    - `Clic` «Con bayas o un pez en la mano, cerca, se lo das (lo que le encanta sale en el Códice, J)». (Antes decía `J`, que abre el Códice: corregido 2026-12-12 por queja del dueño.) Fuera de pelea, con bayas o pez en la mano el clic nunca golpea, ni a pie, ni nadando, ni montado: va a dar la comida.
-    - `Arma` «Si te ataca, véncela».
-  - Al pie: «Con 3 ♥, mantén H: es tuya».
+  salen **tres imágenes, sin párrafos** (dueño, 2027-01-01), en una `UiCard`
+  (`Alignment(0, −0,5)`). Muestran a **la criatura que tienes delante**, con su
+  propia malla (`TamingScenes`, el retratista de `inventario.md` §2.3), y al viajero:
+  1. Agachado cerca: `C`.
+  2. Dándole de comer: `Clic` y los dibujos de lo que come **ella** (§17.10.10).
+  3. Con 3 ♥: montado, `E`, si se gana aguantando encima; si no, con la mano en la
+     cabeza, `H` mantén.
+- No sale si ya confía en ti, si pelea, si es la bestia de una guarida
+  (`mazmorras_v2.md` §12) ni cerca de una.
 - Dura **10 s**, con fundido de entrada y salida (`UiMotion`), o hasta
   que lo cierras (2026-12-13, el dueño: «se queda mucho tiempo»): abajo
   a la derecha un botón **«Entendido»** con su tecla (`Enter`, en el
@@ -3424,6 +3425,19 @@ ella (`ui.md` §12.1), y se pone contenta. Reglas: `FeedGesture.cs`.
   lugar y va al establo; antes la nueva se iba caminando y desaparecía. Solo se
   va si vas montado o la tuya está peleando.
 - Medido con `--foto-doma-cuerpo`: 0 cambios de sentido de la cabeza en 1 s.
+
+### 17.10.10 Qué come, a la vista (2027-01-01, pregunta del dueño)
+
+«¿Asumimos que el jugador va a entender que solo las bayas sirven?» No: son lo favorito
+de 8 de las 134 especies. Por eso se enseña lo de cada una (`Meals`):
+
+- **Cerca (≤ 10 u), apuntándole, agachado o con comida en la mano**, abajo en la pantalla
+  salen los dibujos de lo que come: lo que le encanta con ♥♥ y, si acepta otra cosa
+  fácil, esa con ♥ (`DietHint`). Nunca sobre la criatura (`ui.md` §12.1).
+- Las raras piden una sola cosa: sale solo esa. Las grandes, un plato cocinado; las
+  gigantes, uno en su punto.
+- Se va si le estás dando de comer (sale §17.10.8), si ya confía o si pelea.
+- Prueba: `ComidasTest` revisa que lo mostrado le encanta de verdad a cada especie.
 
 ### 17.10.6 Pruebas y fotos
 

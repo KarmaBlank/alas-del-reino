@@ -12,14 +12,17 @@ public partial class DungeonStore
 {
     public readonly DartFile _override;
 
-    public DungeonStore(DartFile file = null)
+    readonly string _name;
+
+    public DungeonStore(DartFile file = null, string name = "mazmorras.json")
     {
+        _name = name;
         this._override = file;
     }
 
     public DartFile _file
     {
-        get => _override ?? SavePaths.WorldFile("mazmorras.json");
+        get => _override ?? SavePaths.WorldFile(_name);
     }
 
     public DartMap<string, object> _all()

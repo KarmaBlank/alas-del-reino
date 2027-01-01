@@ -65,6 +65,13 @@ public class HeartsPainter(double value, double since, double before, double k) 
         return p;
     }
 
+    /// <summary>Un corazón lleno en ([cx], [cy]).</summary>
+    public static void Full(Canvas canvas, double cx, double cy, double r, double line)
+    {
+        canvas.DrawPath(Below(cx, cy, r, -2), new global::Worldloom.Interfaz.Paint { Color = UiColors.StatHp });
+        canvas.DrawPath(Below(cx, cy, r, -2), new global::Worldloom.Interfaz.Paint { Color = UiColors.Ink, Style = PaintingStyle.Stroke, StrokeWidth = line });
+    }
+
     public override void Paint(Canvas canvas, Size size)
     {
         var step = size.Width / Hearts.Max;

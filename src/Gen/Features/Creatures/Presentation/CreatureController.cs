@@ -50,6 +50,9 @@ public partial class CreatureControllerLive
     /// </summary>
     public bool Hold = false;
     public double Walk = 0.0;
+    /// <summary>Con [Hold]: cómo está (null: de pie) y qué mira. La bestia de una guarida.</summary>
+    public BodyGesture Pose;
+    public Vector3 Look;
     public double BrainAcc = 0.0;
     public double GroundAcc = 0.0;
     public double SeenFor = 0.0;
@@ -187,6 +190,11 @@ public partial class CreatureController
     public readonly ValueNotifier<(string Detail, string Line)?> Hud = new ValueNotifier<(string Detail, string Line)?>(null);
     public double _hudUntil = 0.0;
     /// <summary>El aviso grande de cómo se doma (§17.10.1): a la vista o no.</summary>
+    /// <summary>La salvaje que miras, para mostrar lo que come.</summary>
+    public readonly ValueNotifier<CreatureControllerLive> Diet = new ValueNotifier<CreatureControllerLive>(null);
+    double _dietAt;
+    /// <summary>A quién muestran las imágenes de cómo se doma.</summary>
+    public CreatureControllerLive IntroOf;
     public readonly ValueNotifier<bool> TameIntro = new ValueNotifier<bool>(false);
     public double _introUntil = 0.0;
     /// <summary>
@@ -238,6 +246,8 @@ public partial class CreatureController
     public System.Func<IEnumerable<(long, Vector3)>> Campfires;
     /// <summary>Una territorial empezó a advertir al jugador (abre zona, §2).</summary>
     public System.Action<string> OnWarn;
+    /// <summary>Dónde no quedan animales.</summary>
+    public System.Func<Vector3, bool> Missing;
     /// <summary>Sin peleas (`--medir`, `combate.md` §2): la territorial no advierte.</summary>
     public bool NoFights = false;
     /// <summary>Marcas extra sobre la imagen (la línea de tiempo desde fuera).</summary>
@@ -1659,6 +1669,7 @@ public partial class CreatureController
         {
             TameIntro.Value = false;
         }
+        if (_clock >= _dietAt) { _dietAt = _clock + 0.1; Diet.Value = DietHint.Find(this); }
         EquippedNow.Value = _equippedNow();
         _restoreOut();
         // Una sola afuera (`combate.md` §7.1): con una compañera afuera el
@@ -1987,6 +1998,8 @@ public partial class CreatureController
         }
         foreach (var plan in added)
         {
+            // Una bestia los espantó (`mazmorras_v2.md` §12.2).
+            if (Missing?.Invoke(plan.Position) ?? false) continue;
             long n = (plan.Species.Plan == BodyPlan.Fish) ? System.Math.Min(plan.GroupSize, 8L) : System.Math.Min(plan.GroupSize, 3L);
             for (long i = 0; i < n; i++)
             {
@@ -2238,7 +2251,8 @@ public partial class CreatureController
         {
             var o55_ = l.Body;
             o55_.GazeTarget = null;
-            o55_.Gesture = BodyGesture.Stand;
+            o55_.Gesture = l.Pose ?? BodyGesture.Stand;
+            o55_.LookTarget = l.Look;
             o55_.DesiredVelocity.SetFrom(l.Body.Forward * l.Walk);
         }
         else if (l.Parting is not null)
@@ -2583,9 +2597,10 @@ public partial class CreatureController
         }
         // La primera salvaje a la vista y cerca: el aviso grande de cómo se
         // doma, una vez por jugador (§17.10.1).
-        if ((!Codex.TameIntroSeen) && l.SeenFor >= 1L && inFront && (l.Drive is null) && (!Game.LocalState.Mounted) && l.Body.Center.DistanceTo(me) < TrustRules.ShowRadius)
+        if ((!Codex.TameIntroSeen) && l.SeenFor >= 1L && inFront && (l.Drive is null) && (!l.Hold) && (!l.Trust.Ready) && (Missing?.Invoke(me) != true) && (!Game.LocalState.Mounted) && l.Body.Center.DistanceTo(me) < TrustRules.ShowRadius)
         {
             Codex.TameIntroSeen = true;
+            IntroOf = l;
             TameIntro.Value = true;
             _introUntil = _clock + IntroTime;
             _saveNow();

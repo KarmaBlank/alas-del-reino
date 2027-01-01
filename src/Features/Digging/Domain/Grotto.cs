@@ -60,8 +60,65 @@ public sealed class Grotto
     /// <summary>El eje de la garganta, de la boca a la caverna (para probar que se camina).</summary>
     public readonly Vector3[] Path;
 
-    Grotto(Vector3 up, Vector3 e, Vector3 n, double g, System.Collections.Generic.List<Leg> legs, int throat, double cx, double cy, double floor, double a, double b, double top, double turn, bool wet)
+    /// <summary>
+    /// La guarida (`mazmorras_v2.md` §12.1): una cámara al costado de la sala
+    /// de medio camino, con su pasillo y una despensa al fondo. Todo a un nivel.
+    /// </summary>
+    sealed record Den(double X, double Y, double Floor, double R, double Tall, double Dx, double Dy, Leg Door, Leg Store);
+    Den _den;
+    /// <summary>Con guarida.</summary>
+    public bool HasDen => _den is not null;
+    public double DenRadius => _den.R;
+    /// <summary>El centro del piso de la guarida, su puerta (en la garganta), el nido y la despensa.</summary>
+    public Vector3 DenFloor => At(_den.X, _den.Y, _den.Floor);
+    public Vector3 DenDoor => At(_den.Door.X0, _den.Door.Y0, _den.Floor);
+    public Vector3 DenNest => At(_den.X + _den.Dx * _den.R * 0.28, _den.Y + _den.Dy * _den.R * 0.28, _den.Floor);
+    public Vector3 DenStore => At(_den.Store.X1, _den.Store.Y1, _den.Floor);
+    /// <summary>Sin guarida: la pisa otra cueva.</summary>
+    public void DropDen() => _den = null;
+
+    /// <summary>Si la entrada en [site] puede tener guarida: una de cada cuantas, por la semilla.</summary>
+    public static bool MayDen(Vector3 site, long seed) => Roll(site, seed) < DenOdds;
+    public const double DenOdds = 0.11;
+    static double Roll(Vector3 site, long seed)
     {
+        ulong z = (ulong)(seed * 104729) ^ (ulong)System.BitConverter.DoubleToInt64Bits(site.X * 7 + site.Y * 11 + site.Z * 13);
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL; z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL; z ^= z >> 31;
+        return (z >> 11) * (1.0 / (1UL << 53));
+    }
+
+    /// <summary>Lo que no puede quedar encima de la guarida: la garganta o la caverna de [o].</summary>
+    public bool DenClashes(Grotto o)
+    {
+        static double Flat(Vector3 a, Vector3 b) => a.DistanceTo(b * (a.Length / b.Length));
+        var c = DenFloor;
+        if (Flat(c, o.Cavern) < o.Length + _den.R + 4) return true;
+        foreach (var p in o.Path) if (Flat(p, c) < _den.R + 5) return true;
+        return o.HasDen && Flat(c, o.DenFloor) < _den.R + o._den.R + 4;
+    }
+
+    /// <summary>El hueco de la guarida y la losa de su piso.</summary>
+    (double Air, double Slab) DenAir(double px, double py, double h, double lobe, double rough)
+    {
+        var d = _den;
+        double x = px - d.X, y = py - d.Y, z = h - d.Floor, flat = System.Math.Sqrt(x * x + y * y);
+        double w = z > 0 ? z / d.Tall : -z, q = System.Math.Sqrt(flat * flat / (d.R * d.R) + w * w);
+        double k = System.Math.Sqrt(flat * flat / (d.R * d.R * d.R * d.R) + (z > 0 ? w * w / (d.Tall * d.Tall) : w * w));
+        double room = k < 1e-9 ? 5 : q * (1 - q) / k;
+        // Los nichos y los bultos, del pecho para arriba.
+        room += 0.8 * lobe * System.Math.Clamp(z / 3, 0, 1) + rough * System.Math.Clamp(z / 2, 0.1, 1);
+        double air = Join(Join(room, d.Door.Air(px, py, h, rough)), d.Store.Air(px, py, h, rough));
+        // Su piso manda: el ruido de abajo no le abre pozos.
+        var (away, _, wide) = d.Door.Foot(px, py);
+        double rim = System.Math.Min(flat - d.R * 0.97, away - wide);
+        (away, _, wide) = d.Store.Foot(px, py);
+        rim = System.Math.Min(rim, away - wide);
+        return (air, System.Math.Max(System.Math.Max(z - 0.1 * lobe * System.Math.Clamp(flat / 3, 0, 1), -SlabDepth - z), rim));
+    }
+
+    Grotto(Vector3 up, Vector3 e, Vector3 n, double g, System.Collections.Generic.List<Leg> legs, int throat, double cx, double cy, double floor, double a, double b, double top, double turn, bool wet, Den den)
+    {
+        _den = den;
         _throat = throat;
         (_up, _e, _n, _g) = (up, e, n, g);
         _legs = legs.ToArray();
@@ -72,6 +129,7 @@ public sealed class Grotto
         void grow(double x, double y, double r) { x0 = System.Math.Min(x0, x - r); x1 = System.Math.Max(x1, x + r); y0 = System.Math.Min(y0, y - r); y1 = System.Math.Max(y1, y + r); }
         foreach (var l in _legs) { grow(l.X0, l.Y0, l.R0); grow(l.X1, l.Y1, l.R1); }
         grow(cx, cy, System.Math.Max(a, b));
+        if (den is not null) { grow(den.X, den.Y, den.R); grow(den.Store.X1, den.Store.Y1, 3); }
         (_bx, _by) = ((x0 + x1) / 2, (y0 + y1) / 2);
         _br = System.Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)) / 2 + 6;
         (Length, Width, Height) = (a, b, top);
@@ -88,6 +146,13 @@ public sealed class Grotto
         var w = new System.Collections.Generic.List<Vector3>();
         foreach (var p in path)
             if (_shallow(p) && (w.Count == 0 || w[^1].DistanceTo(p) > 7)) w.Add(p);
+        if (den is not null)
+            for (int i = 0; i < 7; i++)
+            {
+                double t = i * System.Math.Tau / 6, r = i < 6 ? den.R * 0.8 : 0;
+                w.Add(At(den.X + r * System.Math.Cos(t), den.Y + r * System.Math.Sin(t), den.Floor));
+            }
+        if (den is not null) w.Add(DenStore);
         Windows = w.ToArray();
     }
 
@@ -165,7 +230,35 @@ public sealed class Grotto
                     double sx = cx + a * 0.6 * System.Math.Cos(t), sy = cy + b * 0.6 * System.Math.Sin(t), hx = floor;
                     legs.Add(new(sx, sy, hx, 2.2, sx + far * System.Math.Cos(t), sy + far * System.Math.Sin(t), hx - far * Grade * 0.8, 1.8));
                 }
-                return new Grotto(up, e, n, g, legs, throat, cx, cy, floor, a, b, top, q2, next() < 0.65);
+                return new Grotto(up, e, n, g, legs, throat, cx, cy, floor, a, b, top, q2, next() < 0.65, MayDen(site, seed) ? Dig() : null);
+
+                // La guarida, del lado de afuera del codo de la sala de medio camino;
+                // si ahí no le queda roca encima, del otro.
+                Den Dig()
+                {
+                    double r = 6.6 + 1.4 * Roll(site, seed + 1), tall = 5.0 + 0.8 * Roll(site, seed + 2), low = h2 - 0.75 * 2.9;
+                    foreach (var side in new[] { System.Math.Sign(bend), -System.Math.Sign(bend) })
+                    {
+                        double t = (q1 + q2) / 2 + side * System.Math.PI / 2, dx = System.Math.Cos(t), dy = System.Math.Sin(t);
+                        double away = 2.4 + 4 + r - 1.2, x = x2 + dx * away, y = y2 + dy * away;
+                        // Que no se meta en la caverna ni en sus galerías.
+                        double ux = x - cx, uy = y - cy, u = (ux * System.Math.Cos(q2) + uy * System.Math.Sin(q2)) / (a + r + 3), v = (uy * System.Math.Cos(q2) - ux * System.Math.Sin(q2)) / (b + r + 3);
+                        if (u * u + v * v < 1) continue;
+                        bool free = true;
+                        for (int i = 0; i < 9 && free; i++)
+                        {
+                            double w = i * System.Math.Tau / 8, q0 = i < 8 ? r + 1.5 : 0;
+                            double roof = G(e, n, x + q0 * System.Math.Cos(w), y + q0 * System.Math.Sin(w));
+                            free = roof - (low + tall * (i < 8 ? 0.5 : 1)) > 4 && roof - low < 28 && roof + g > sea + 3;
+                        }
+                        double st = t - side * 0.75, sx = System.Math.Cos(st), sy = System.Math.Sin(st), lx = x + sx * (r + 3.4), ly = y + sy * (r + 3.4);
+                        if (!free || G(e, n, lx, ly) - low < 6.5) continue;
+                        return new Den(x, y, low, r, tall, dx, dy,
+                            new(x2 + dx * 2.4, y2 + dy * 2.4, low + 0.75 * 1.9, 1.9, x - dx * (r - 1.6), y - dy * (r - 1.6), low + 0.75 * 1.9, 1.9),
+                            new(x + sx * (r - 1.2), y + sy * (r - 1.2), low + 0.75 * 1.7, 1.7, lx, ly, low + 0.75 * 2.1, 2.1));
+                    }
+                    return null;
+                }
             }
         }
         return null;
@@ -216,6 +309,12 @@ public sealed class Grotto
             double ex = x - l.X0 - dx * t, ey = y - l.Y0 - dy * t;
             if (ex * ex + ey * ey < 49) return true;
         }
+        if (_den is { } den)
+        {
+            double ex = x - den.X, ey = y - den.Y, r = den.R + 4;
+            if (ex * ex + ey * ey < r * r) return true;
+            if (den.Door.Foot(x, y).Away < 6 || den.Store.Foot(x, y).Away < 6.5) return true;
+        }
         return false;
     }
 
@@ -249,6 +348,12 @@ public sealed class Grotto
         slab = System.Math.Max(System.Math.Max(h - tall, tall - SlabDepth - h), away - wide);
         // La misma rampa con taludes, para donde entra al lago.
         double ramp = System.Math.Max(System.Math.Max(h - tall, tall - SlabDepth - h), (away - wide - System.Math.Max(0, tall - h)) * 0.7);
+        if (_den is not null)
+        {
+            var (den, low) = DenAir(px, py, h, lobe, rough);
+            air = Join(air, den);
+            slab = System.Math.Min(slab, low);
+        }
         // La caverna: una bóveda ancha de piso casi plano.
         double qx = px - _cx, qy = py - _cy, u = (qx * _cos + qy * _sin) / _a, v = (qy * _cos - qx * _sin) / _b;
         double z = h - _floor, w = z > 0 ? z / _top : -z / 2.2, q = System.Math.Sqrt(u * u + v * v + w * w);

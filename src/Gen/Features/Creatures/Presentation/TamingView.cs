@@ -4,59 +4,6 @@ namespace Worldloom.Features.Creatures.Presentation;
 
 
 /// <summary>
-/// El aviso grande de la primera vez (`criaturas.md` §17.10.1): los tres
-/// caminos, cada uno con su tecla; se cierra solo, con «Entendido»
-/// (Enter) o con la X.
-/// </summary>
-public partial class TameIntroCard : StatelessWidget
-{
-    /// <summary>La tecla que lo cierra, como se escribe en el botón.</summary>
-    public const string CloseKey = "Enter";
-    public readonly ValueNotifier<bool> Show;
-    /// <summary>Lo cierra (el botón y la X; la tecla la atiende la página).</summary>
-    public readonly System.Action OnClose;
-
-    public TameIntroCard(ValueNotifier<bool> show, Key key = null, System.Action onClose = null) : base(key: key)
-    {
-        this.Show = show;
-        this.OnClose = onClose;
-    }
-
-    public override Widget Build(BuildContext context)
-    {
-        double k = UiScale.Of(context);
-        return new ValueListenableBuilder<bool>(valueListenable: Show, builder: (BuildContext context2, bool visible, Widget _1) => new Align(alignment: new Alignment(0.0, -0.38), child: new IgnorePointer(ignoring: !visible, child: new UiFade(visible: visible, child: new UiCard(highlight: 1.0, padding: new EdgeInsets(default(EdgeInsets.CtorAll), UiSpace.Xl * k), child: new Stack(clipBehavior: Clip.None, children: DartList<Widget>.Of(new Widget[]
-        {
-            _body(k),
-            new Positioned(top: (-UiSpace.Md) * k, right: (-UiSpace.Md) * k, child: new CloseX(k: k, onTap: OnClose)),
-        })))))));
-    }
-
-    public Widget _body(double k)
-    {
-        return new Column(mainAxisSize: MainAxisSize.Min, crossAxisAlignment: CrossAxisAlignment.Start, children: DartList<Widget>.Of(new Widget[]
-        {
-            new Text("Cómo domar una criatura", style: UiText.Title(k)),
-            new SizedBox(height: UiSpace.Lg * k),
-            new UiKeyHint(keyLabel: "C", action: "Agáchate y acércate despacio"),
-            new SizedBox(height: UiSpace.Sm * k),
-            new UiKeyHint(keyLabel: "Clic", action: "Dale comida. Su favorita aparece en el Códice (J)"),
-            new SizedBox(height: UiSpace.Sm * k),
-            new UiKeyHint(keyLabel: "Arma", action: "Si te ataca, derrótala"),
-            new SizedBox(height: UiSpace.Lg * k),
-            new Text("Con 3 ♥: móntala y resiste, o mantén H si no se puede montar", style: UiText.Subtitle(k)),
-            new SizedBox(height: UiSpace.Lg * k),
-            new Row(mainAxisSize: MainAxisSize.Min, children: DartList<Widget>.Of(new Widget[]
-            {
-                new UiButton(label: "Entendido", primary: true, onTap: OnClose),
-                new SizedBox(width: UiSpace.Sm * k),
-                new UiKey(CloseKey),
-            })),
-        }));
-    }
-}
-
-/// <summary>
 /// La X de arriba a la derecha del aviso: un círculo de papel con la
 /// cruz de tinta.
 /// </summary>

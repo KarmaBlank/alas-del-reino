@@ -251,6 +251,7 @@ public partial class WorldPageState : State<WorldPage>
         }
         set { _dungeonsLate = value; _dungeonsLateSet = true; }
     }
+    LairController _lairs;
     public readonly FocusNode _focus = new FocusNode();
     /// <summary>La tortuga colosal del continente de inicio (`colosales.md` §7).</summary>
     private ColossusController _colossusLate;
@@ -1567,6 +1568,7 @@ public partial class WorldPageState : State<WorldPage>
         _combat.Dispose();
         _creatures.Dispose();
         _dungeons.Dispose();
+        _lairs?.Dispose();
         _villages.Dispose();
         _colossus.Dispose();
         _map.IsOpen.RemoveListener(_onMapOpen);
@@ -1746,6 +1748,7 @@ public partial class WorldPageState : State<WorldPage>
         _ = _villages.Hud;
         // aldeas y liga (`aldeas_y_liga.md`)
         _ = _dungeons.WantsE;
+        _lairs ??= new LairController(_game, _coop, _camp, _villages, _creatures, _combat, _dig);
         // los templos (`mazmorras.md`), después de las peleas
         _ = _energy.State;
         // la energía (`energia_y_maquinas.md`)
@@ -1854,7 +1857,7 @@ public partial class WorldPageState : State<WorldPage>
         // casas de aldea más cerca, con su marco.
         _building.FolkMeshes = () => _villages.Folk.LiveMeshes;
         var roads = new global::Worldloom.Features.Villages.Presentation.VillageRoads();
-        _building._underFloors.RoadsNear = (Vector3 me) => roads.Near(_villages.World, _game.FlightWorld.SeaRadius, me);
+        _building._underFloors.RoadsNear = (Vector3 me) => roads.Near(_villages.World, _game.FlightWorld.SeaRadius, me) is { } town && town.Frame.Center.DistanceTo(me) is var far && _lairs?.RoadNear(me, far) is null ? town : _lairs?.RoadNear(me, 140);
         _building.FolkHousesNear = (Vector3 me) =>
         {
             var w = _villages.World;
@@ -1984,6 +1987,7 @@ public partial class WorldPageState : State<WorldPage>
             _creatures.InteractOffers,
             () => BirdOfferLib.BirdOffers(_game, feed: _combat.FeedBird),
             _practice.InteractOffers,
+            () => _lairs?.InteractOffers() ?? [],
         }));
         // El minimapa no marca nada que no hayas marcado tú
         // (`mapa_y_marcas.md` §2): ni santuarios, ni titanes, ni aldeas,
@@ -3147,11 +3151,12 @@ public partial class WorldPageState : State<WorldPage>
             if (mode == ViewMode.Flight)
             {
                 l102_.Add(new Positioned(default(Positioned.CtorFill), child: new IgnorePointer(child: new FeedCard(_creatures))));
+                l102_.Add(new Positioned(default(Positioned.CtorFill), child: new IgnorePointer(child: new DietHint(_creatures.Diet))));
                 l102_.Add(new Positioned(default(Positioned.CtorFill), child: new IgnorePointer(child: new GiftView(_camp.Gifts))));
             }
             if (mode == ViewMode.Flight)
             {
-                l102_.Add(new Positioned(default(Positioned.CtorFill), child: new TameIntroCard(show: _creatures.TameIntro, onClose: () => _creatures.CloseTameIntro())));
+                l102_.Add(new Positioned(default(Positioned.CtorFill), child: new TameIntroCard(show: _creatures.TameIntro, of: () => _creatures.IntroOf, onClose: () => _creatures.CloseTameIntro())));
             }
             if ((mode == ViewMode.Flight) && (!_showStart) && (!BowPhoto.On))
             {

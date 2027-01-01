@@ -23,7 +23,10 @@ public static class Portrait
         }
     }
 
-    public static byte[] Of(CreatureGenome g)
+    public static byte[] Of(CreatureGenome g) => Draw(SoupOf(g));
+
+    /// <summary>Su malla en reposo: mira hacia +Z.</summary>
+    public static Soup SoupOf(CreatureGenome g)
     {
         var m = new CreatureMesh(g, reduced: true);
         var s = new Soup();
@@ -33,7 +36,7 @@ public static class Portrait
                 long o = System.Convert.ToInt64(i) * 26;
                 s.Add(Vector3.Create(v[o], v[o + 1], v[o + 2]), Vector3.Create(v[o + 3], v[o + 4], v[o + 5]), v[o + 10], v[o + 11], v[o + 12]);
             }
-        return Draw(s);
+        return s;
     }
 
     public static byte[] Of(BirdGenome g)
@@ -67,13 +70,11 @@ public static class Portrait
         return Draw(s);
     }
 
-    /// <summary>Pinta la sopa mirándola de tres cuartos. Color RGBA, con el fondo vacío.</summary>
-    public static byte[] Draw(Soup soup)
+    /// <summary>Pinta la sopa desde [a] rad hacia un costado y [e] hacia arriba (de tres cuartos), en [w]×[h] puntos. Color RGBA, con el fondo vacío.</summary>
+    public static byte[] Draw(Soup soup, int w = Side, int h = Side, double a = 0.96, double e = 0.22)
     {
         var v = soup.V;
-        int n = v.Count / 9, big = Side * Fine;
-        // La cámara: 55° hacia un costado y un poco desde arriba.
-        double a = 0.96, e = 0.22;
+        int n = v.Count / 9, big = w * Fine, tall = h * Fine;
         var right = Vector3.Create(System.Math.Cos(a), 0, -System.Math.Sin(a));
         var back = Vector3.Create(System.Math.Sin(a) * System.Math.Cos(e), System.Math.Sin(e), System.Math.Cos(a) * System.Math.Cos(e));
         var up = back.Cross(right);
@@ -89,19 +90,19 @@ public static class Portrait
             x0 = System.Math.Min(x0, x[i]); x1 = System.Math.Max(x1, x[i]);
             y0 = System.Math.Min(y0, y[i]); y1 = System.Math.Max(y1, y[i]);
         }
-        double k = big * 0.94 / System.Math.Max(1e-6, System.Math.Max(x1 - x0, y1 - y0)), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-        var depth = new float[big * big];
+        double k = 0.94 * System.Math.Min(big / System.Math.Max(1e-6, x1 - x0), tall / System.Math.Max(1e-6, y1 - y0)), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+        var depth = new float[big * tall];
         System.Array.Fill(depth, float.NegativeInfinity);
-        var col = new float[big * big * 3];
+        var col = new float[big * tall * 3];
         for (int t = 0; t + 2 < n; t += 3)
         {
-            double ax = (x[t] - cx) * k + big / 2.0, ay = big / 2.0 - (y[t] - cy) * k;
-            double bx = (x[t + 1] - cx) * k + big / 2.0, by = big / 2.0 - (y[t + 1] - cy) * k;
-            double qx = (x[t + 2] - cx) * k + big / 2.0, qy = big / 2.0 - (y[t + 2] - cy) * k;
+            double ax = (x[t] - cx) * k + big / 2.0, ay = tall / 2.0 - (y[t] - cy) * k;
+            double bx = (x[t + 1] - cx) * k + big / 2.0, by = tall / 2.0 - (y[t + 1] - cy) * k;
+            double qx = (x[t + 2] - cx) * k + big / 2.0, qy = tall / 2.0 - (y[t + 2] - cy) * k;
             double area = (bx - ax) * (qy - ay) - (by - ay) * (qx - ax);
             if (System.Math.Abs(area) < 1e-9) continue;
             int left = System.Math.Max(0, (int)System.Math.Min(ax, System.Math.Min(bx, qx))), top = System.Math.Max(0, (int)System.Math.Min(ay, System.Math.Min(by, qy)));
-            int rgt = System.Math.Min(big - 1, (int)System.Math.Max(ax, System.Math.Max(bx, qx))), bot = System.Math.Min(big - 1, (int)System.Math.Max(ay, System.Math.Max(by, qy)));
+            int rgt = System.Math.Min(big - 1, (int)System.Math.Max(ax, System.Math.Max(bx, qx))), bot = System.Math.Min(tall - 1, (int)System.Math.Max(ay, System.Math.Max(by, qy)));
             for (int py = top; py <= bot; py++)
                 for (int px = left; px <= rgt; px++)
                 {
@@ -121,9 +122,9 @@ public static class Portrait
                     for (int c = 0; c < 3; c++) col[at * 3 + c] = (float)System.Math.Min(1, Mix(6 + c) * lit);
                 }
         }
-        var o = new byte[Side * Side * 4];
-        for (int py = 0; py < Side; py++)
-            for (int px = 0; px < Side; px++)
+        var o = new byte[w * h * 4];
+        for (int py = 0; py < h; py++)
+            for (int px = 0; px < w; px++)
             {
                 double r = 0, g = 0, b = 0; int hit = 0;
                 for (int j = 0; j < Fine; j++)
@@ -134,7 +135,7 @@ public static class Portrait
                         hit++; r += col[at * 3]; g += col[at * 3 + 1]; b += col[at * 3 + 2];
                     }
                 if (hit == 0) continue;
-                int q = (py * Side + px) * 4;
+                int q = (py * w + px) * 4;
                 o[q] = (byte)(255 * r / hit); o[q + 1] = (byte)(255 * g / hit); o[q + 2] = (byte)(255 * b / hit);
                 o[q + 3] = (byte)(255 * hit / (Fine * Fine));
             }

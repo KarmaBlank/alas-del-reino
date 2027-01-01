@@ -260,6 +260,14 @@ public static partial class MainLib
             TestMode.On = true;
             OrdenPhoto.Start();
         }
+        // `--foto-guarida <carpeta>`: la guarida y su bestia (`mazmorras_v2.md` §12).
+        long guarida = args.IndexOf("--foto-guarida");
+        if (guarida >= 0 && guarida + 1 < args.Length)
+        {
+            GuaridaPhoto.Dir = args[guarida + 1];
+            TestMode.On = true;
+            GuaridaPhoto.Start();
+        }
         // `--foto-arbusto <carpeta>`: golpea y corta un arbusto (§5.7.2).
         long arbusto = args.IndexOf("--foto-arbusto");
         if (arbusto >= 0 && arbusto + 1 < args.Length)

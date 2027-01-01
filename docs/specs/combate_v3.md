@@ -301,6 +301,10 @@ La prueba de esta tabla queda en la suite, con las metas como límite.
 - La que corre menos que tú no te alcanza: huir de una pesada sirve.
 - Falta: la finta y el gruñido mientras ronda.
 
+- **Las de cuerpo largo también atacan.** No se las deja acercarse más que el largo de su
+  cuerpo, y desde ahí su golpe «no alcanzaba»: se quedaban plantadas. Ahora esa distancia
+  (`HeldAt`) cuenta como llegar (2027-01-01).
+
 ### 7.4 Los efectos son luz (dueño, 2026-12-31: «los efectos están medio meh, ¿no?»)
 
 Eran bolitas de seis caras y de cerca se veían hexágonos. Ahora, con matemática en la placa:

@@ -595,9 +595,10 @@ public static partial class CoopSessionLib
     /// Versión del protocolo: quien trae otra recibe «Tu juego es de otra
     /// versión». La 2: las obras v3 y las monturas que vuelan (hasta la
     /// v0.5.6 era la 1). La 3: aldeas con otras casas y olas de mar abierto
-    /// (hasta la v0.6.1 era la 2): con la misma semilla, otro mundo.
+    /// (hasta la v0.6.1 era la 2): con la misma semilla, otro mundo. La 4: el terreno de cada mundo.
+    /// La 5: cuevas con guarida (`mazmorras_v2.md` §12).
     /// </summary>
-    public const long WireVersion = 4;
+    public const long WireVersion = 5;
     /// <summary>Jugadores por sala, contando al anfitrión (`coop.md` §11).</summary>
     public const long MaxPlayers = 4;
     /// <summary>El anfitrión es de antes de que cada invitado guardara por mundo.</summary>

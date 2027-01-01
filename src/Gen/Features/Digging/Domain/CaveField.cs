@@ -492,6 +492,16 @@ public partial class CaveField
                         g = null;
                         break;
                     }
+            // Otra cueva se mete en la guarida: se queda sin ella (`mazmorras_v2.md` §12.1).
+            for (int a = -most; a <= most && g is { HasDen: true }; a++)
+                for (int b = -most; b <= most && g.HasDen; b++)
+                    for (int e = -most; e <= most; e++)
+                    {
+                        var other = EntranceSite(ci + a, cj + b, ck + e);
+                        if (other is null || other.Equals(site) || other.DistanceTo(site) > GrottoApart || _alone(other) is not { } o || !g.DenClashes(o)) continue;
+                        g.DropDen();
+                        break;
+                    }
         }
         return _grottos[site] = g;
     }
@@ -545,20 +555,18 @@ public partial class CaveField
     }
 
     /// <summary>El camino de [g] de la boca a la caverna, con su serpenteo (un punto cada ~2–4 u).</summary>
-    public Vector3[] PathOf(Grotto g)
+    public Vector3[] PathOf(Grotto g) => System.Array.ConvertAll(g.Path, p => SwayOf(g, p));
+
+    /// <summary>Dónde queda [p] de [g] con su serpenteo.</summary>
+    public Vector3 SwayOf(Grotto g, Vector3 p)
     {
-        var path = new Vector3[g.Path.Length];
-        for (int n = 0; n < path.Length; n++)
+        var q = p;
+        for (int t = 0; t < 8; t++)
         {
-            var q = g.Path[n];
-            for (int t = 0; t < 8; t++)
-            {
-                double[] v = _corner(D.Round(q.X / Step), D.Round(q.Y / Step), D.Round(q.Z / Step));
-                q = (q + g.Swayed(g.Path[n], q, v[5], v[6])) * 0.5;
-            }
-            path[n] = q;
+            double[] v = _corner(D.Round(q.X / Step), D.Round(q.Y / Step), D.Round(q.Z / Step));
+            q = (q + g.Swayed(p, q, v[5], v[6])) * 0.5;
         }
-        return path;
+        return q;
     }
 
     /// <summary>

@@ -148,3 +148,64 @@ fotos de cada una, de día y a oscuras.
    ayudas. Hoy la guardia del templo no se doma, y esa se queda igual.
 2. **¿Qué pasa si caes adentro?** Vuelves al último lugar de descanso de la mazmorra,
    sin perder nada.
+
+## 12. La guarida (fase 1)
+
+### 12.1 El lugar
+
+- Una cueva de cada varias (`Grotto.DenOdds`) tiene, en la sala de medio camino de su
+  garganta, un pasillo corto a una **cámara de 6,6–8 u de radio y 5–5,8 u de alto**, con
+  una despensa al fondo. Todo a un mismo nivel, para pelear sin escalones.
+- A poca hondura: entre 7 y 28 u bajo el pasto, siempre con techo de roca. La garganta
+  sigue hacia la caverna grande: la guarida es un desvío.
+- Es parte del campo de las cuevas (`cuevas_v2.md` §15): la ven igual la malla, la luz,
+  la física y el pico. Si otra cueva se le mete, esa se queda sin guarida.
+- No hay bestia si la boca está dentro de un pueblo o a menos de 250 u de donde empiezas.
+
+### 12.2 El rastro
+
+Sale de la boca hacia el pueblo más cercano (si no hay, por donde se camina), ~100 u:
+
+- **Huellas** del tamaño de la bestia, con sus dedos, en una senda sin hierba.
+- Una **cerca rota**, árboles tumbados con zarpazos, huesos; costillas grandes junto a la
+  boca, que se ven de lejos.
+- **De noche se la oye** hasta ~250 u, del lado donde está.
+- **Faltan animales** a menos de 160 u de la boca.
+- **La gente** de un pueblo a menos de 1 500 u cuenta lo que vio y hacia dónde.
+
+Nada de esto sale en el mapa.
+
+### 12.3 La bestia
+
+La más grande de las territoriales de ese mundo que caben por el pasillo, y de las grandes
+de su especie. Hay dos historias, por la semilla:
+
+- **Brava** (2 de 3). Duerme en su nido. Agachado no te oye hasta tenerte encima;
+  caminando te oye a 5 u y corriendo a 11. Si se despierta, ruge y pelea ahí mismo: la
+  zona es la cámara. Salir por el pasillo es huir, y ella vuelve a dormir.
+- **Herida** (1 de 3). Está echada, despierta y jadea: tiene una lanza clavada. Si te
+  acercas corriendo, gruñe; si insistes o le pegas, pelea. Agachado, `E` se la saca: queda
+  tranquila, confía en ti y se deja domar: `E  Súbete` si se monta, `Mantén H` si no (§11.1).
+
+Vencida queda rendida y se va cuando te alejas. No se doma a la fuerza.
+
+### 12.4 Lo que cambia
+
+- En la despensa está **lo que se llevó**: cuero, comida, lingotes y a veces cristal. Se
+  puede tomar sin despertarla.
+- Vencida o curada: se borran las huellas, vuelve la hierba a la senda y los animales.
+- El pueblo lo comenta y **te da algo** una vez. Después lo sigue recordando.
+- Se guarda en `guaridas.json` del mundo. En coop la bestia la lleva el anfitrión, vale
+  para todos y cada uno toma su parte.
+
+### 12.5 Costo y detalles
+
+- La bestia nace solo cuando **todo** el piso alrededor del nido está cargado: con un
+  costado sin cargar una pata se apoyaba en el valle y quedaba colgada del techo.
+- Una criatura que pelea en una cueva pregunta por la roca miles de veces por cuadro. A más
+  de 0,9 u del viajero la respuesta sale de una rejilla de 0,25 u que recuerda lo calculado
+  (`RockMemo`) e interpola; se olvida al picar. En la compilación de prueba la pelea pasó de
+  24–41 FPS a 134–161.
+- `--foto-guarida <carpeta>` la recorre entera (`ALAS_GUARIDA=brava` o `herida`).
+- Las cuevas cambian de forma: protocolo de coop 5.
+- Falta: probarla con dos copias del juego.

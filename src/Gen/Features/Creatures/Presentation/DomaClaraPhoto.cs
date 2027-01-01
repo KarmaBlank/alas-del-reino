@@ -151,6 +151,12 @@ public partial class DomaClaraPhoto
                 {
                     return true;
                 }
+                // Con una baya en la mano se ve lo que come (§17.10.10).
+                cc.CloseTameIntro();
+                cc.InHand = () => Items.Baya;
+                DietHint.Aim = 0.6;
+                if (_clock - _at < 4.5) return true;
+                _shot("01b_lo_que_come");
                 // Casi un corazón: quieto cerca, sube solo.
                 cc.DebugSetTrust(key, 18.5);
                 _phase = 4L;

@@ -16,6 +16,13 @@ public partial class Fighter
     /// <summary>Segundos en que los golpes leves ya no la cortan.</summary>
     public double Braced;
 
+    /// <summary>
+    /// A esta distancia (u) ya no se la deja acercarse, por el largo de su cuerpo:
+    /// es donde empieza a atacar aunque su golpe llegue menos. Sin esto una
+    /// grande se quedaba esperando (`combate_v3.md` §7.3).
+    /// </summary>
+    public double HeldAt;
+
     public bool HeavyBody => Size >= 1.4;
 
     /// <summary>El ataque largo de su especie (embestida o salto), si lo tiene.</summary>
