@@ -16,6 +16,8 @@ public partial class BowDraw
     public double Draw = 0.0;
     public bool Drawing = false;
     public bool _was = false;
+    /// <summary>El arco en la mano (`BowForm`): cuánto tarda, cuánto deja moverse y cuánto cuesta soltar.</summary>
+    public string Form;
 
     /// <summary>
     /// Avanza [dt]. [attack]: clic izquierdo mantenido; [cancel]: clic
@@ -50,7 +52,7 @@ public partial class BowDraw
             }
             else
             {
-                double full = quick ? FullTime * 0.7 : FullTime;
+                double full = BowForm.FullTime(Form) * (quick ? 0.7 : 1.0);
                 Draw = System.Math.Min(1.0, Draw + (dt / full));
             }
         }
@@ -61,17 +63,17 @@ public partial class BowDraw
             Draw = 0.0;
             if (d >= MinShot)
             {
-                if (stamina is { } t3_) t3_.Spend(PlayerStamina.BowRelease);
+                if (stamina is { } t3_) t3_.Spend(PlayerStamina.BowRelease * BowForm.Release(Form));
                 return d;
             }
         }
         return null;
     }
 
-    /// <summary>Cuánto camina tensando (55 %).</summary>
+    /// <summary>Cuánto camina tensando (55 %; el corto, 85 %).</summary>
     public double MoveFactor
     {
-        get => Drawing ? 0.55 : 1.0;
+        get => Drawing ? BowForm.Move(Form) : 1.0;
     }
 }
 
@@ -128,6 +130,12 @@ public partial class Arrow
     /// <summary>Dónde, respecto del centro de esa criatura (lo sigue).</summary>
     public readonly Vector3 StuckOffset = new Vector3(default(Vector3.CtorZero));
     public double StuckAge = 0.0;
+    /// <summary>De cuáles es (`combate_v3.md` §4).</summary>
+    public ArrowKind Kind = ArrowKind.Normal;
+    /// <summary>Le queda atravesar a una criatura (arco largo a tope).</summary>
+    public bool Pierce = false;
+    /// <summary>La que ya atravesó: no la vuelve a tocar.</summary>
+    public string Through;
     public bool Done = false;
 
     public Arrow(long id, string owner, Vector3 position, Vector3 velocity, double draw, double gravity)
@@ -184,6 +192,14 @@ public partial class Arrow
             {
                 l4_["f"] = true;
             }
+            if (Kind != ArrowKind.Normal)
+            {
+                l4_["t"] = Kind.Id;
+            }
+            if (Pierce)
+            {
+                l4_["x"] = true;
+            }
         });
     }
 
@@ -199,6 +215,8 @@ public partial class Arrow
         a.Age = ((D.NumOrNull(j["a"])) is { } t5_ ? t5_ : default(double?)) ?? 0.0;
         a.Power = ((D.NumOrNull(j["k"])) is { } t6_ ? t6_ : default(double?)) ?? 1.0;
         a.Burning = D.Eq(j["f"], true);
+        a.Kind = ArrowKind.Of(j["t"] as string);
+        a.Pierce = D.Eq(j["x"], true);
         double? s = D.NumOrNull(j["s"]);
         if (s is not null)
         {
@@ -302,7 +320,7 @@ public partial class ArrowFlight
     /// Como [pickNear], pero dice cuáles (dueño e id), para mandarlo por el
     /// coop (§18.30).
     /// </summary>
-    public DartList<(string, long)> PickedNear(Vector3 p, double r)
+    public DartList<(string, long)> PickedNear(Vector3 p, double r, System.Action<Arrow> each = null)
     {
         DartList<(string, long)> @out = new DartList<(string, long)>();
         foreach (var a in Arrows)
@@ -311,6 +329,7 @@ public partial class ArrowFlight
             {
                 a.Done = true;
                 @out.Add((a.Owner, a.Id));
+                each?.Invoke(a);
             }
         }
         if (@out.IsNotEmpty)
@@ -457,7 +476,7 @@ public partial class ArrowFlight
     /// Dispara desde [from] hacia [dir] (normalizado). [gravityScale]: 0,5
     /// con el Ojo de halcón. Con [maxArrows] en vuelo, se va la más vieja.
     /// </summary>
-    public Arrow Shoot(Vector3 from, Vector3 dir, double draw, string owner = "", double gravityScale = 1.0, (double Curve, double Damage, string Id, double MaxSpeed, double MinSpeed, string Name, long Tier, DartList<double> Tint)? bow = default)
+    public Arrow Shoot(Vector3 from, Vector3 dir, double draw, string owner = "", double gravityScale = 1.0, (double Curve, double Damage, string Id, double MaxSpeed, double MinSpeed, string Name, long Tier, DartList<double> Tint)? bow = default, ArrowKind kind = null)
     {
         if (Arrows.Length >= MaxArrows)
         {
@@ -465,6 +484,9 @@ public partial class ArrowFlight
         }
         var a = new Arrow(_next++, owner, from.Clone(), dir.Normalized() * ((bow is null) ? SpeedFor(draw) : BowTiers.Speed(bow.Value, draw)), draw, Gravity * gravityScale);
         a.Power = (bow is { } t9_ ? t9_.Damage : default(double?)) ?? 1.0;
+        a.Kind = kind ?? ArrowKind.Normal;
+        a.Burning = a.Kind.Fire;
+        a.Pierce = bow is { } b9_ && BowForm.Pierces(b9_.Id, draw);
         Arrows.Add(a);
         return a;
     }
@@ -537,6 +559,10 @@ public partial class ArrowFlight
             double best = DartDouble.Infinity;
             foreach ((Vector3 Center, string Key, double Radius) t in targets)
             {
+                if (t.Key == a.Through)
+                {
+                    continue;
+                }
                 double k = along(t.Center);
                 var closest = _prev + (_seg * k);
                 if (closest.DistanceTo(t.Center) <= t.Radius && k < best)
@@ -577,6 +603,15 @@ public partial class ArrowFlight
                 var entry = _prev + (_seg * best);
                 double inward = System.Math.Max(0.0, (center - entry).Dot(dir2));
                 var at = entry + (dir2 * System.Math.Min(inward, t.Radius * 0.45));
+                if (a.Pierce)
+                {
+                    // La atraviesa y sigue, más lenta (`combate_v3.md` §3).
+                    a.Pierce = false;
+                    a.Through = hitKey;
+                    a.Velocity.Scale(BowForm.PierceSpeed);
+                    hits.Add((Arrow: a, At: at, Burning: a.Burning, Key: hitKey, Surface: (ArrowSurface)(null)));
+                    continue;
+                }
                 a.Stuck = true;
                 a.StuckTo = hitKey;
                 a.Position.SetFrom(at);

@@ -166,6 +166,8 @@ public partial class CombatController : DuelHost
     // ── El jugador (§4, §5, §6) ──
     public readonly global::Worldloom.Features.Combat.Domain.Melee Melee = new global::Worldloom.Features.Combat.Domain.Melee();
     public readonly BowDraw Bow = new BowDraw();
+    /// <summary>La flecha elegida con R (null: la normal).</summary>
+    public string ArrowItem;
     public readonly ArrowFlight Arrows = new ArrowFlight();
     // La magia (§17.4–17.6).
     public readonly global::Worldloom.Features.Combat.Domain.Mana Mana = new global::Worldloom.Features.Combat.Domain.Mana();
@@ -451,6 +453,7 @@ public partial class CombatController : DuelHost
         o3_.NoFights = _peaceful;
         Game.Scene.Add(View.Root);
         Camp.LightHooks.Add(_spellLightsFor);
+        Camp.ArrowHeld = () => ArrowNow;
         // Las clavadas en madera se guardan con el mundo y viajan al que
         // entra (§18.30, `coop.md`).
         Camp.WorldExtra("flechas", save: _lodgedJson, load: _loadLodged);
@@ -682,6 +685,7 @@ public partial class CombatController : DuelHost
         _hp.AddAll(Saved.Hp);
         Mana.Value = Saved.Mana ?? global::Worldloom.Features.Combat.Domain.Mana.Max;
         Spell = Saved.Spell;
+        ArrowItem = Saved.Arrow;
         Aura = Saved.Aura;
         AuraLeft = Saved.AuraTime;
         if (OnLoaded is { } t10_) t10_(s);
@@ -733,7 +737,7 @@ public partial class CombatController : DuelHost
 
     public void _save()
     {
-        _store.Save(new CombatSave(equipment: Equipment, hp: DartMap<long, double>.Of(_hp), bird: (Saved is { } t14_ ? t14_.Bird : default(string)), mana: Mana.Value, spell: Spell, aura: Aura, auraTime: AuraLeft));
+        _store.Save(new CombatSave(equipment: Equipment, hp: DartMap<long, double>.Of(_hp), bird: (Saved is { } t14_ ? t14_.Bird : default(string)), mana: Mana.Value, spell: Spell, aura: Aura, auraTime: AuraLeft, arrow: ArrowItem));
     }
 
     // ── Botones (los llama la página) ───────────────────────────────────
@@ -805,7 +809,7 @@ public partial class CombatController : DuelHost
         }
         if (w.IsBow)
         {
-            if (Camp.Inventory.Count(CombatItems.Flecha) <= 0)
+            if (ArrowNow is null)
             {
                 Creatures.Say("No tienes flechas", detail: "Palo y pedernal, a mano (×8)");
                 return true;
@@ -3346,7 +3350,8 @@ public partial class CombatController : DuelHost
         else if (w.IsBow)
         {
             Melee.Step(dt, attack: false, block: false);
-            double? shot = Bow.Step(dt, attack: attack, cancel: _cancelBow, hasArrows: Camp.Inventory.Count(CombatItems.Flecha) > 0, quick: Equipment.HawkEye, stamina: Melee.Stamina);
+            Bow.Form = _held;
+            double? shot = Bow.Step(dt, attack: attack, cancel: _cancelBow, hasArrows: ArrowNow is not null, quick: Equipment.HawkEye, stamina: Melee.Stamina);
             _cancelBow = false;
             if (shot is not null)
             {
@@ -3389,7 +3394,11 @@ public partial class CombatController : DuelHost
                 else
                 {
                     _arrowHit(h);
-                    _sendArrowEnd(h.Arrow);
+                    // La que atravesó sigue volando: todavía no terminó.
+                    if (h.Arrow.Stuck || h.Arrow.Done)
+                    {
+                        _sendArrowEnd(h.Arrow);
+                    }
                 }
             }
             _pickArrows();
@@ -4021,6 +4030,10 @@ public partial class CombatController : DuelHost
             _hitProp(key, hit);
             return;
         }
+        if (_carapaceStops(key, hit))
+        {
+            hit = hit.Scaled(Carapace.Damage, Carapace.Poise);
+        }
         var f = _mine;
         if (f is null)
         {
@@ -4042,6 +4055,30 @@ public partial class CombatController : DuelHost
         }
     }
 
+    /// <summary>La coraza de [key] paró [hit]: rebota, y se ve y se oye (`combate_v3.md` §7).</summary>
+    public bool _carapaceStops(string key, PlayerHit hit)
+    {
+        var g = Creatures.GenomeOf(key);
+        var at = Creatures.CenterOf(key);
+        var forward = Creatures.ForwardOf(key);
+        if (g is null || at is null || forward is null || !Carapace.Has(g.Species.Elements))
+        {
+            return false;
+        }
+        var id = (_mine is { } mine) ? _combatantIdOf(mine, key) : null;
+        var who = (id is null) ? null : _mine.FightValue.Fighters[id];
+        bool open = who is not null && (who.Broken > 0L || who.Stagger > 0L || who.Exposed > 0L);
+        if (!Carapace.Stops(hit, Carapace.InFront(at, forward, _myPos), open))
+        {
+            return false;
+        }
+        var toMe = _myPos - at;
+        toMe.Normalize();
+        View.Burst(at + (toMe * (0.45 * g.Size)), Vector3.Create(1.6, 1.5, 1.2));
+        GameSounds.Combat(SfxKind.Clang, gain: 0.7, pitch: 1.35);
+        return true;
+    }
+
     public string _combatantIdOf(Fight f, string key)
     {
         foreach (var e in f.WildKeys.Entries)
@@ -4057,7 +4094,8 @@ public partial class CombatController : DuelHost
     // ── El arco (§5) ─────────────────────────────────────────────────────
     public void _shoot(double draw)
     {
-        if (!Camp.Inventory.Remove(CombatItems.Flecha, 1L))
+        var kind = ArrowNow;
+        if (kind is null || !Camp.Inventory.Remove(kind.Id, 1L))
         {
             return;
         }
@@ -4097,10 +4135,10 @@ public partial class CombatController : DuelHost
             from = eye + (ray * (ShotStart / System.Math.Max(0.3, ray.Dot(look))));
         }
         // A tope compensa la caída y llega a la mira; floja cae antes (§5).
-        double gravityScale = Equipment.HawkEye ? 0.5 : 1.0;
+        double gravityScale = (Equipment.HawkEye ? 0.5 : 1.0) * kind.Gravity;
         // El tier del arco en la mano (§5.0.2): cuánto sale y cuánto pega.
         (double Curve, double Damage, string Id, double MaxSpeed, double MinSpeed, string Name, long Tier, DartList<double> Tint) bow = BowTiers.Of(_held) ?? BowTiers.Rustic;
-        var a = Arrows.Shoot(from, ArrowFlight.AimFor(from, aimAt, draw, gravityScale: gravityScale, bow: bow), draw, gravityScale: gravityScale, bow: bow);
+        var a = Arrows.Shoot(from, ArrowFlight.AimFor(from, aimAt, draw, gravityScale: gravityScale, bow: bow), draw, gravityScale: gravityScale, bow: bow, kind: kind);
         // Cayendo, la flecha hereda tu caída (§17.10.2) y su acierto es un
         // tiro en el aire.
         if (Air.Falling)
@@ -4219,7 +4257,7 @@ public partial class CombatController : DuelHost
     public void _pickArrows()
     {
         var up = _myPos.Normalized();
-        var got = Arrows.PickedNear(_myPos + (up * 0.25), PickReach);
+        var got = Arrows.PickedNear(_myPos + (up * 0.25), PickReach, a => Camp.Inventory.Add(a.Kind.Id, 1L));
         long n = got.Length;
         if (n == 0)
         {
@@ -4239,7 +4277,6 @@ public partial class CombatController : DuelHost
                 }
             }) },
         });
-        Camp.Inventory.Add(CombatItems.Flecha, n);
         Creatures.Say((n == 1) ? "+1 flecha" : $"+{n} flechas");
     }
 
@@ -4299,6 +4336,7 @@ public partial class CombatController : DuelHost
     /// </summary>
     public void _remoteArrowHit((Arrow Arrow, Vector3 At, bool Burning, string Key, ArrowSurface Surface) h)
     {
+        _whistle(h);
         if (h.Key is not null)
         {
             View.Burst(h.At, _sparkColor(_materialOf(h.Key), false));
@@ -4492,6 +4530,7 @@ public partial class CombatController : DuelHost
     public void _arrowHit((Arrow Arrow, Vector3 At, bool Burning, string Key, ArrowSurface Surface) h)
     {
         _arrowAim.Remove(h.Arrow.Id);
+        _whistle(h);
         var key = h.Key;
         if (_rangeFrom is var s156_ && s156_ is { } t157_ && t157_ is var from && DartString.IsEmpty(h.Arrow.Owner))
         {
@@ -4519,10 +4558,7 @@ public partial class CombatController : DuelHost
         HitMark.Value++;
         if ((OnExtraArrowHit is { } t163_ ? t163_(key, h.At) : default(bool?)) ?? false)
         {
-            if (D.IsEven(h.Arrow.Id))
-            {
-                Camp.Inventory.Add(CombatItems.Flecha, 1L);
-            }
+            _recoverArrow(h.Arrow);
             return;
         }
         // La parte más cercana a donde se clavó (§18.12).
@@ -4531,7 +4567,7 @@ public partial class CombatController : DuelHost
         {
             _headPopUntil = _clock + 0.5;
         }
-        var hit = new PlayerHit(@base: ArrowFlight.DamageFor(h.Arrow.Draw) * h.Arrow.Power, poise: 1.5, charge: h.Arrow.Draw, arrow: true).Scaled(part.Damage, part.Poise);
+        var hit = new PlayerHit(@base: ArrowFlight.DamageFor(h.Arrow.Draw) * h.Arrow.Power, poise: 1.5, charge: h.Arrow.Draw, arrow: true, burn: h.Burning).Scaled(part.Damage * _arrowPower(h.Arrow, key, mat), part.Poise * h.Arrow.Kind.Poise);
         _myHit(key, hit);
         if (_airShots.Remove(h.Arrow.Id))
         {
@@ -4539,10 +4575,47 @@ public partial class CombatController : DuelHost
         }
         Creatures.HitReaction(key, h.Arrow.Velocity, HitFeedback.RecoilRanged(h.Arrow.Draw));
         // 1 de cada 2 se recupera (§5.1).
-        if (D.IsEven(h.Arrow.Id))
+        _recoverArrow(h.Arrow);
+    }
+
+    /// <summary>La mitad se recupera al dar; la que sigue volando y la de fuego, no.</summary>
+    public void _recoverArrow(Arrow a)
+    {
+        if (a.Stuck && (!a.Kind.Fire) && D.IsEven(a.Id))
         {
-            Camp.Inventory.Add(CombatItems.Flecha, 1L);
+            Camp.Inventory.Add(a.Kind.Id, 1L);
         }
+    }
+
+    /// <summary>La silbadora suena donde cae y las salvajes van a ver (`combate_v3.md` §4).</summary>
+    public void _whistle((Arrow Arrow, Vector3 At, bool Burning, string Key, ArrowSurface Surface) h)
+    {
+        if (!h.Arrow.Kind.Whistle || (h.Surface == ArrowSurface.Water))
+        {
+            return;
+        }
+        GameSounds.Combat(SfxKind.BirdCall, gain: 1.0, pitch: 1.5);
+        View.Burst(h.At, Vector3.Create(1.0, 0.95, 0.75));
+        Creatures.HearNoise(h.At);
+    }
+
+    /// <summary>La flecha que saldría ahora (null: no quedan).</summary>
+    public ArrowKind ArrowNow => ArrowKind.Ready(ArrowItem, id => Camp.Inventory.Count(id));
+
+    /// <summary>R con el arco: la siguiente flecha que llevas (`combate_v3.md` §4).</summary>
+    public bool _cycleArrow(long dir)
+    {
+        var next = ArrowKind.Next(ArrowItem, dir, id => Camp.Inventory.Count(id));
+        if (next is null || next == ArrowNow)
+        {
+            return true;
+        }
+        ArrowItem = next.Id;
+        // La que estaba en la cuerda se guarda: hay que volver a tensar.
+        _cancelBow = Bow.Drawing;
+        GameSounds.Combat(SfxKind.Cloth, gain: 0.5, pitch: 1.4);
+        _save();
+        return true;
     }
 
     /// <summary>
@@ -4556,10 +4629,19 @@ public partial class CombatController : DuelHost
         if (h.Burning && (h.Surface != ArrowSurface.Water) && ((IgniteAt is { } t164_ ? t164_(h.At) : default(bool?)) ?? false))
         {
             a.Done = true;
+            a.Stuck = false;
             View.Burst(h.At, Vector3.Create(1.0, 0.55, 0.15));
             return;
         }
         a.Burning = false;
+        if (a.Kind.Fire)
+        {
+            // Se consume aunque no haya prendido nada.
+            a.Done = true;
+            a.Stuck = false;
+            View.Burst(h.At, (h.Surface == ArrowSurface.Water) ? Vector3.Create(0.75, 0.88, 1.0) : Vector3.Create(1.0, 0.55, 0.15));
+            return;
+        }
         switch (h.Surface)
         {
             case var c165_ when c165_ == ArrowSurface.Stone:
@@ -4576,10 +4658,17 @@ public partial class CombatController : DuelHost
                 break;
             case var c168_ when (c168_ == ArrowSurface.Soil || c168_ is null):
                 // Queda tirada: un objeto suelto del mundo (se recoge al pasar).
-                Camp.DropAt(CombatItems.Flecha, 1L, h.At);
+                Camp.DropAt(a.Kind.Id, 1L, h.At);
                 break;
             default: throw new DartStateError("switch");
         }
+    }
+
+    /// <summary>Por la clase de flecha, el cuerpo que toca y si ya atravesó a otro.</summary>
+    public static double _arrowPower(Arrow a, string key, HitMaterial mat)
+    {
+        double k = a.Kind.Damage * ((mat == HitMaterial.Hard) ? a.Kind.Hard : 1.0);
+        return (a.Through is not null && a.Through != key) ? k * BowForm.PierceDamage : k;
     }
 
     /// <summary>Los hechizos que conoces (tienes su pergamino), sin la Barrera.</summary>
@@ -4617,6 +4706,10 @@ public partial class CombatController : DuelHost
     /// </summary>
     public bool CycleSpell(long dir)
     {
+        if (Weapons.Of(_held).IsBow && (!_peaceful) && (!_mountFights))
+        {
+            return _cycleArrow(dir);
+        }
         if (_peaceful || (!Weapons.Of(_held).IsCaster) || _mountFights)
         {
             return false;
@@ -6888,7 +6981,8 @@ public partial class CombatController : DuelHost
         double stamina = _q(Melee.Stamina.Fraction, 40L);
         bool tiredOut = Melee.Stamina.Exhausted;
         // Flechas a la vista con el arco en la mano (§17.3).
-        long quiver = (Weapons.Of(_held).IsBow && (!_mountFights)) ? Camp.Inventory.Count(CombatItems.Flecha) : -1L;
+        long quiver = (Weapons.Of(_held).IsBow && (!_mountFights)) ? (ArrowNow is { } an_ ? Camp.Inventory.Count(an_.Id) : 0L) : -1L;
+        string arrowName = (quiver > 0) ? ArrowNow.Short : "";
         // Maná y hechizo con bastón o varita, o si no está lleno (§17.5).
         bool caster = Weapons.Of(_held).IsCaster && (!_mountFights);
         double manaShown = (caster || Mana.Value < global::Worldloom.Features.Combat.Domain.Mana.Max) ? _q(Mana.Fraction, 40L) : -1.0;
@@ -6912,7 +7006,7 @@ public partial class CombatController : DuelHost
         if (f is null)
         {
             bool idle = Game.Health.Fraction >= 1L && (draw == 0) && (heavy == 0) && stamina >= 1L && quiver < 0 && manaShown < 0L && DartString.IsEmpty(spellText);
-            CombatView next2 = idle ? (CombatView)(null) : (CombatView)(new CombatView(stamina: stamina, exhausted: tiredOut, draw: draw, heavy: heavy, arrows: quiver, mana: manaShown, spell: spellText, spellReady: ready, hp: _q(Game.Health.Fraction, 40L)));
+            CombatView next2 = idle ? (CombatView)(null) : (CombatView)(new CombatView(stamina: stamina, exhausted: tiredOut, draw: draw, heavy: heavy, arrows: quiver, arrowName: arrowName, mana: manaShown, spell: spellText, spellReady: ready, hp: _q(Game.Health.Fraction, 40L)));
             if (!D.Eq(((CombatView)(object)Hud.Value), next2))
             {
                 Hud.Value = next2;
@@ -6947,7 +7041,7 @@ public partial class CombatController : DuelHost
             {
                 l331_.Add(_unit(w));
             }
-        }), mine: (mine is null) ? (CombatUnit)(null) : (CombatUnit)(_unit(mine)), charge: (mine is null) ? 0.0 : _q(mine.Charge, 20L), stamina: stamina, exhausted: tiredOut, draw: draw, heavy: heavy, arrows: quiver, hint: hint, duty: mine?.Duty ?? PalDuty.Alone, aiming: mine is not null && !ridden && _aimedFighter(f, OrderCone) is not null, log: new DartList<string>(), mana: manaShown, spell: spellText, spellReady: ready, hp: _q(Game.Health.Fraction, 40L), mount: mountSlots);
+        }), mine: (mine is null) ? (CombatUnit)(null) : (CombatUnit)(_unit(mine)), charge: (mine is null) ? 0.0 : _q(mine.Charge, 20L), stamina: stamina, exhausted: tiredOut, draw: draw, heavy: heavy, arrows: quiver, arrowName: arrowName, hint: hint, duty: mine?.Duty ?? PalDuty.Alone, aiming: mine is not null && !ridden && _aimedFighter(f, OrderCone) is not null, log: new DartList<string>(), mana: manaShown, spell: spellText, spellReady: ready, hp: _q(Game.Health.Fraction, 40L), mount: mountSlots);
         if (!D.Eq(((CombatView)(object)Hud.Value), next))
         {
             Hud.Value = next;

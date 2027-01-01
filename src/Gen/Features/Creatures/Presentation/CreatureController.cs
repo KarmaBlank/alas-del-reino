@@ -1448,6 +1448,21 @@ public partial class CreatureController
     public System.Action<Gift> OnGift;
     void _gift(CreatureGenome g, string title, string detail) => OnGift?.Invoke(new Gift(title, detail, Pal: g));
 
+    /// <summary>Hacia dónde mira el cuerpo de [key] (null si no está).</summary>
+    public Vector3 ForwardOf(string key) => _live[key]?.Body.Forward;
+
+    /// <summary>Sonó algo en [at]: las salvajes cerca lo oyen (flecha silbadora).</summary>
+    public void HearNoise(Vector3 at)
+    {
+        foreach (var (key, l) in _live)
+        {
+            if (key != CreatureLink.CompanionKey && !l.Leaving && l.Body.Center.DistanceTo(at) < CreatureBrain.NoiseRange)
+            {
+                l.Brain.Hear(at);
+            }
+        }
+    }
+
     /// <summary>La salvaje que miras a menos de [reach] u, para mandarle a la tuya (null: ninguna).</summary>
     public string WildAimed(double reach)
     {

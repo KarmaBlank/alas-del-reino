@@ -437,6 +437,8 @@ public partial class CampView
         }
         set { BodyBowStringLate = value; BodyBowStringLateSet = true; }
     }
+    readonly Mesh[] _bodyArrows = new Mesh[4];
+    public Mesh BodyArrowMesh(ArrowKind k) => _bodyArrows[k.Index] ??= new Mesh(CampViewLib._geo(ArrowMesh.Build(scale: BodyWeapon.ArrowScale, kind: k)), _lit);
     private Node BodyBowArrowLate;
     private bool BodyBowArrowLateSet;
     public Node BodyBowArrow

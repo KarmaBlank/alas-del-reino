@@ -901,6 +901,8 @@ public partial class CampController : InventoryUiModel
         get => (_hands is { } t23_ ? t23_.Sway : default(HandSway));
     }
 
+    /// <summary>La flecha que saldría del arco (la pone el combate; null: ninguna).</summary>
+    public System.Func<ArrowKind> ArrowHeld = () => ArrowKind.Normal;
     /// <summary>
     /// La punta de la flecha que se ve en el arco (`combate.md` §18.17): la
     /// de la vista en 1.ª persona o la del cuerpo en 3.ª; null si no hay.
@@ -4385,7 +4387,7 @@ public partial class CampController : InventoryUiModel
         bool riderRanged = (!_onFoot) && (held is not null) && BodyWeapon.Shows(held);
         if ((_onFoot || riderRanged) && (!first) && (!bare) && _swingT < 0L && (tool is null) && (_sittingAt is null) && (_lyingOn is null) && (held is not null) && BodyWeapon.Shows(held))
         {
-            (_bodyWeapon ??= new BodyWeapon(itemFor: view.BodyItem, shieldFor: view.BodyShieldFor, orb: view.BodyOrb, bowFor: view.BodyBowFor, bowString: view.BodyBowString, bowArrow: view.BodyBowArrow)).Apply(t, riderRanged ? heldKind : kind, held, WeaponPose, pitch: Game.LookPitch, loaded: Inventory.Count(CombatItems.Flecha) > 0 && WeaponPose.Off > 0L);
+            (_bodyWeapon ??= new BodyWeapon(itemFor: view.BodyItem, shieldFor: view.BodyShieldFor, orb: view.BodyOrb, bowFor: view.BodyBowFor, bowString: view.BodyBowString, bowArrow: view.BodyBowArrow) { ArrowFor = view.BodyArrowMesh }).Apply(t, riderRanged ? heldKind : kind, held, WeaponPose, pitch: Game.LookPitch, arrow: ArrowHeld(), loaded: ArrowHeld() is not null && WeaponPose.Off > 0L);
         }
         else
         {
@@ -4452,7 +4454,9 @@ public partial class CampController : InventoryUiModel
                 _ => OffHand.Free,
             }));
             hands.Barrier = (kind == WeaponKind.Caster) && SpellBarrier;
-            hands.BowLoaded = Inventory.Count(CombatItems.Flecha) > 0;
+            hands.BowLoaded = ArrowHeld() is not null;
+            hands.BowArrowKind = ArrowHeld() ?? ArrowKind.Normal;
+            hands.BowSize = BowForm.Size(held);
             hands.Weapon = (_swingT >= 0L || (tool is not null) || axe) ? global::Worldloom.Features.Combat.Domain.WeaponPose.Rest : WeaponPose;
             hands.Seated = !walks;
             hands.Update(dt, cam, HideHands() ? 0.0 : Game.FirstPersonAmount, gait: _handGait, walk: walks ? D.Clamp((double)(speed / 2.2), 0.0, 1.0) : 0.0, run: walks ? D.Clamp((double)((speed - 2.2) / 2L), 0.0, 1.0) : 0.0, grounded: rider.IsGrounded || Game.OnCreature, sliding: walks && rider.Sliding, swingT: BowPhoto.SwingT ?? _swingT, swingHit: _swingLanded, swingHitAt: _swingHitAt, chopShift: (axe && _swingT >= 0L) ? (Vector3)(_chopShift(_viewFrame())) : (Vector3)(null), fovY: Game.FovY);

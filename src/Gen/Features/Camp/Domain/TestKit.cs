@@ -11,7 +11,8 @@ namespace Worldloom.Features.Camp.Domain;
 /// </summary>
 public static partial class TestKit
 {
-    public static readonly DartList<(string, long)> Hotbar = DartList<(string, long)>.Unmodifiable(new (string, long)[]
+    /// <summary>La barra; `WL_BARRA="arco_corto,espada"` pone otra para una prueba.</summary>
+    public static readonly DartList<(string, long)> Hotbar = DartList<(string, long)>.Unmodifiable(Asked() ?? new (string, long)[]
     {
         (Items.Hacha, 1L),
         (DigItems.Pico, 1L),
@@ -22,6 +23,13 @@ public static partial class TestKit
         (Items.Antorcha, 1L),
         (LiquidItems.Balde, 1L),
     });
+
+    static (string, long)[] Asked()
+    {
+        var asked = System.Environment.GetEnvironmentVariable("WL_BARRA");
+        return string.IsNullOrEmpty(asked) ? null : System.Array.ConvertAll(asked.Split(','), id => (id, 1L));
+    }
+
     /// <summary>Las semillas comunes (las que se ven crecer rápido).</summary>
     public static readonly DartList<string> Seeds = D.Build(new DartList<string>(), l1_ =>
     {
@@ -35,6 +43,11 @@ public static partial class TestKit
         l2_.Add((Items.Cana, 1L));
         l2_.Add((CombatItems.Arco, 1L));
         l2_.Add((CombatItems.Flecha, 30L));
+        l2_.Add((CombatItems.ArcoHierro, 1L));
+        l2_.Add((BowForm.ShortIron, 1L));
+        l2_.Add((ArrowKind.HeavyId, 20L));
+        l2_.Add((ArrowKind.FireId, 20L));
+        l2_.Add((ArrowKind.WhistleId, 20L));
         l2_.Add((CombatItems.EspadaEscudo, 1L));
         l2_.Add((CombatItems.Mandoble, 1L));
         l2_.Add((CombatItems.Baston, 1L));
@@ -73,7 +86,7 @@ public static partial class TestKit
     /// para que entre el kit con material de obra de sobra y quede lugar
     /// para lo que se junte.
     /// </summary>
-    public const long BagSize = 64;
+    public const long BagSize = 72;
     /// <summary>Semilla fija del genoma (siempre la misma criatura).</summary>
     public const long CompanionSeed = 7;
 

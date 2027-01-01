@@ -458,11 +458,11 @@ public static partial class ResourceMeshes
                 break;
             case var c14_ when c14_ == CombatItems.Arco:
             case var c15_ when c15_ == CombatItems.ArcoCobre:
-            case var c16_ when c16_ == CombatItems.ArcoHierro:
+            case var c16_ when c16_ == CombatItems.ArcoHierro || BowForm.IsShort(c16_):
                 // La madera del arco y la cuerda clara y con grosor: se tiene que
                 // ver (§17.3). Los de tier, con sus refuerzos (§5.0.2).
                 BowLimbs(m, BowTiers.Of(id));
-                _prism(m, BowTip(-1.0), BowTip(1.0), 0.0013, 3L, Vector3.Create(0.95, 0.92, 0.82), Vector3.Create(0.8, 0.77, 0.68));
+                _prism(m, BowTip(-1.0, BowForm.Size(id)), BowTip(1.0, BowForm.Size(id)), 0.0013, 3L, Vector3.Create(0.95, 0.92, 0.82), Vector3.Create(0.8, 0.77, 0.68));
                 break;
             case var c17_ when c17_ == LiquidItems.Balde:
             case var c18_ when c18_ == LiquidItems.BaldeAgua:
@@ -819,9 +819,9 @@ public static partial class ResourceMeshes
     }
 
     /// <summary>Las puntas del arco: [side] 1 arriba (+Y), −1 abajo.</summary>
-    public static Vector3 BowTip(double side)
+    public static Vector3 BowTip(double side, double size = 1.0)
     {
-        return Vector3.Create(-BowDepth, side * BowHalf, 0.0);
+        return Vector3.Create(-BowDepth, side * BowHalf * size, 0.0);
     }
 
     /// <summary>
@@ -841,10 +841,11 @@ public static partial class ResourceMeshes
         Vector3 wood = ((tier is not null) && tier.Value.Tier >= 3) ? _bark : _wood;
         Vector3 bark = ((tier is not null) && tier.Value.Tier >= 3) ? _barkDark : _bark;
         const long n = 6;
+        double half = BowHalf * BowForm.Size(tier?.Id);
         Vector3 at(long k)
         {
             double t2 = ((double)k / n) * 2L - 1L;
-            return Vector3.Create(BowDepth * (1L - t2 * t2) - BowDepth, t2 * BowHalf, 0.0);
+            return Vector3.Create(BowDepth * (1L - t2 * t2) - BowDepth, t2 * half, 0.0);
         }
         for (long k = 0; k < n; k++)
         {
@@ -1004,11 +1005,11 @@ public static partial class ResourceMeshes
                 _prism(m7, Vector3.Create(-0.05, 0.011, 0.0), Vector3.Create(0.01, 0.011, 0.0), 0.011, 8L, Vector3.Create(0.48, 0.3, 0.18), Vector3.Create(0.36, 0.22, 0.13));
                 _prism(m7, Vector3.Create(0.01, 0.011, 0.0), Vector3.Create(0.055, 0.011, 0.0), 0.008, 8L, Vector3.Create(0.85, 0.68, 0.32), Vector3.Create(0.6, 0.45, 0.2));
                 return m7;
-            case var c53_ when c53_ == CombatItems.Flecha:
+            case var c53_ when c53_ == ArrowKind.Of(c53_).Id:
                 // Acostada en el suelo, centrada (`combate.md` §18.32): antes
                 // caía el guijarro de respaldo y la flecha tirada no se veía.
                 var o54_ = new MeshArrays();
-                o54_.AddAll(ArrowMesh.Build(), Matrix4.Translation(Vector3.Create(0.0, ArrowMesh.ShaftRadius + ArrowMesh.FeatherHeight, ArrowMesh.Length / 2L)));
+                o54_.AddAll(ArrowMesh.Build(kind: ArrowKind.Of(id)), Matrix4.Translation(Vector3.Create(0.0, ArrowMesh.ShaftRadius + ArrowMesh.FeatherHeight, ArrowMesh.Length / 2L)));
                 return o54_;
             case var c55_ when c55_ == Items.Cana:
                 var m8 = new MeshArrays();

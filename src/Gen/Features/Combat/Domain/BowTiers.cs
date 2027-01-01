@@ -26,11 +26,18 @@ public static partial class BowTiers
     public static readonly (double Curve, double Damage, string Id, double MaxSpeed, double MinSpeed, string Name, long Tier, DartList<double> Tint) Rustic = (Curve: 2.0, Damage: 0.8, Id: Rustico, MaxSpeed: 30.0, MinSpeed: 3.0, Name: "Arco rústico", Tier: 0L, Tint: (DartList<double>)(null));
     public static readonly (double Curve, double Damage, string Id, double MaxSpeed, double MinSpeed, string Name, long Tier, DartList<double> Tint) Reinforced = (Curve: 1.7, Damage: 1.0, Id: Reforzado, MaxSpeed: 40.0, MinSpeed: 6.0, Name: "Arco reforzado", Tier: 2L, Tint: DartList<double>.Unmodifiable(new double[] { 0.78, 0.45, 0.22 }));
     public static readonly (double Curve, double Damage, string Id, double MaxSpeed, double MinSpeed, string Name, long Tier, DartList<double> Tint) Composite = (Curve: 1.4, Damage: 1.25, Id: Compuesto, MaxSpeed: 52.0, MinSpeed: 12.0, Name: "Arco compuesto", Tier: 3L, Tint: DartList<double>.Unmodifiable(new double[] { 0.55, 0.58, 0.64 }));
+    // Los cortos (`combate_v3.md` §3): mismos materiales, menos alcance y daño.
+    public static readonly (double Curve, double Damage, string Id, double MaxSpeed, double MinSpeed, string Name, long Tier, DartList<double> Tint) ShortRustic = (Curve: 1.6, Damage: 0.5, Id: BowForm.Short, MaxSpeed: 24.0, MinSpeed: 4.0, Name: "Arco corto", Tier: 0L, Tint: (DartList<double>)(null));
+    public static readonly (double Curve, double Damage, string Id, double MaxSpeed, double MinSpeed, string Name, long Tier, DartList<double> Tint) ShortCopper = (Curve: 1.4, Damage: 0.62, Id: BowForm.ShortCopper, MaxSpeed: 31.0, MinSpeed: 7.0, Name: "Arco corto de cobre", Tier: 2L, Tint: Reinforced.Tint);
+    public static readonly (double Curve, double Damage, string Id, double MaxSpeed, double MinSpeed, string Name, long Tier, DartList<double> Tint) ShortIron = (Curve: 1.2, Damage: 0.78, Id: BowForm.ShortIron, MaxSpeed: 38.0, MinSpeed: 12.0, Name: "Arco corto de hierro", Tier: 3L, Tint: Composite.Tint);
     public static readonly DartList<(double Curve, double Damage, string Id, double MaxSpeed, double MinSpeed, string Name, long Tier, DartList<double> Tint)> All = DartList<(double Curve, double Damage, string Id, double MaxSpeed, double MinSpeed, string Name, long Tier, DartList<double> Tint)>.Unmodifiable(new (double Curve, double Damage, string Id, double MaxSpeed, double MinSpeed, string Name, long Tier, DartList<double> Tint)[]
     {
         Rustic,
         Reinforced,
         Composite,
+        ShortRustic,
+        ShortCopper,
+        ShortIron,
     });
     public static readonly DartMap<string, (double Curve, double Damage, string Id, double MaxSpeed, double MinSpeed, string Name, long Tier, DartList<double> Tint)> _byId = D.Build(new DartMap<string, (double Curve, double Damage, string Id, double MaxSpeed, double MinSpeed, string Name, long Tier, DartList<double> Tint)>(), l1_ =>
     {

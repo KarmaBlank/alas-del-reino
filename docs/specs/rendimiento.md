@@ -2693,3 +2693,25 @@ a Godot el tiempo de la placa desde el hilo del juego lo hace esperar en cada
 cuadro (de 7,5 a 9,7 ms): se pregunta en el hilo que dibuja.
 
 **Lo que queda en la plaza** (6,2 ms): hierba 1,5, nubes 1,45, sombras 1,3, árboles 1,25.
+
+## 12. Qué frena en Alta y qué no sirvió (2026-12-31, v0.27.0)
+
+1080p Alta, RTX 5070, juego exportado. Siempre limita la placa.
+
+| Vista | FPS |
+|---|---|
+| Corriendo por el campo | 161–177 |
+| Montado y volando | 157–176, con un tramo en 132 |
+| Plaza de la ciudad | 149–154 |
+| Primeros 5 s tras entrar | 114 (p99 41 ms) |
+| Ciudad desde arriba con `--foto-gente` | 126–134 |
+
+- **Esa última vista no es de juego.** La herramienta sube la cámara y deja al viajero en
+  el suelo. La hierba sigue al viajero y se dibuja entera; volando de verdad se
+  desvanece a 36 u. Sin ella son 5,7 ms por cuadro y no 7,3.
+- **Los tirones de ~145 ms los hacía la foto.** `Sonda` guarda la imagen en el momento:
+  sale uno por foto. Para medir tirones no se sacan fotos.
+- En esa vista: hierba 1,7 ms, sombras 1,5, árboles y rocas 1,2, nubes 1,2, reflejo 0,8,
+  terreno casi nada.
+- **Probado y sacado:** unir los vértices repetidos de árboles y rocas para su sombra.
+  6,97 contra 6,92 ms: los vértices de la sombra no frenan.

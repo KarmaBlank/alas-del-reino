@@ -625,8 +625,13 @@ public partial class IconAtlas
                 break;
             case var c44_ when c44_ == CombatItems.Arco:
             case var c45_ when c45_ == CombatItems.ArcoCobre:
-            case var c46_ when c46_ == CombatItems.ArcoHierro:
-                long tier = (id == CombatItems.ArcoHierro) ? 3L : (id == CombatItems.ArcoCobre) ? 2L : 0L;
+            case var c46_ when c46_ == CombatItems.ArcoHierro || BowForm.IsShort(c46_):
+                long tier = BowTiers.Of(id).Value.Tier;
+                // El corto, el mismo dibujo más chico y centrado.
+                double size = BowForm.Size(id);
+                c.Save();
+                c.Translate(32.0 * (1.0 - size), 32.0 * (1.0 - size));
+                c.Scale(size, size);
                 _shape(c, DartList<Offset>.Of(new Offset[]
                 {
                     new Offset(16.0, 6.0),
@@ -654,11 +659,19 @@ public partial class IconAtlas
                     c.DrawLine(new Offset(27.0, 13.0), new Offset(33.0, 19.0), band);
                     c.DrawLine(new Offset(27.0, 51.0), new Offset(33.0, 45.0), band);
                 }
+                c.Restore();
                 break;
-            case var c48_ when c48_ == CombatItems.Flecha:
+            case var c48_ when c48_ == ArrowKind.Of(c48_).Id:
+                var (_, tipCol, featherCol) = ((Color, Color, Color))(ArrowKind.Of(id).Index switch
+                {
+                    1 => (default, new Color(0xFFB4BAC4L), new Color(0xFF4A5A80L)),
+                    2 => (default, new Color(0xFFF0802AL), new Color(0xFFFFC23CL)),
+                    3 => (default, new Color(0xFFEFE6CCL), new Color(0xFF6FC4B8L)),
+                    _ => (default, new Color(0xFF545B66L), new Color(0xFFE6E0D0L)),
+                });
                 _stick(c, new Offset(12.0, 52.0), new Offset(48.0, 16.0), 1.8, _woodCol);
-                _shape(c, DartList<Offset>.Of(new Offset[] { new Offset(46.0, 10.0), new Offset(56.0, 8.0), new Offset(54.0, 18.0) }), new Color(0xFF545B66L));
-                _shape(c, DartList<Offset>.Of(new Offset[] { new Offset(12.0, 52.0), new Offset(8.0, 44.0), new Offset(18.0, 48.0) }), new Color(0xFFE6E0D0L));
+                _shape(c, DartList<Offset>.Of(new Offset[] { new Offset(46.0, 10.0), new Offset(56.0, 8.0), new Offset(54.0, 18.0) }), tipCol);
+                _shape(c, DartList<Offset>.Of(new Offset[] { new Offset(12.0, 52.0), new Offset(8.0, 44.0), new Offset(18.0, 48.0) }), featherCol);
                 break;
             case var c49_ when c49_ == FarmItems.Dardo:
                 _stick(c, new Offset(16.0, 48.0), new Offset(46.0, 18.0), 1.6, _woodCol);

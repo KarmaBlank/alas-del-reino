@@ -18,15 +18,18 @@ public partial class CombatSave
     /// </summary>
     public double? Mana;
     public string Spell;
+    /// <summary>La flecha elegida (`combate_v3.md` §4).</summary>
+    public string Arrow;
     public double Aura;
     public double AuraTime;
 
-    public CombatSave(global::Worldloom.Features.Combat.Domain.Equipment equipment = null, DartMap<long, double> hp = null, string bird = null, double? mana = default, string spell = null, double aura = 0.0, double auraTime = 0.0)
+    public CombatSave(global::Worldloom.Features.Combat.Domain.Equipment equipment = null, DartMap<long, double> hp = null, string bird = null, double? mana = default, string spell = null, double aura = 0.0, double auraTime = 0.0, string arrow = null)
     {
         this.Bird = bird;
         this.Mana = mana;
         this.Spell = spell;
         this.Aura = aura;
+        this.Arrow = arrow;
         this.AuraTime = auraTime;
         this.Equipment = equipment ?? new global::Worldloom.Features.Combat.Domain.Equipment();
         this.Hp = hp ?? new DartMap<long, double>();
@@ -49,7 +52,7 @@ public partial class CombatSave
                 }
             }
         }
-        return new CombatSave(equipment: (D.IsMap(eq)) ? global::Worldloom.Features.Combat.Domain.Equipment.FromJson(D.AsMap<object, object>(eq).Cast<string, object>()) : new global::Worldloom.Features.Combat.Domain.Equipment(), hp: hp, bird: (string)j["ave"], mana: ((D.NumOrNull(j["mana"])) is { } t1_ ? t1_ : default(double?)), spell: (string)j["hechizo"], aura: ((D.NumOrNull(((D.AsList<object>(j["aura"])) is { } t3_ ? t3_.First : default(object)))) is { } t2_ ? t2_ : default(double?)) ?? 0.0, auraTime: ((D.NumOrNull(((D.AsList<object>(j["aura"])) is { } t5_ ? t5_.Last : default(object)))) is { } t4_ ? t4_ : default(double?)) ?? 0.0);
+        return new CombatSave(equipment: (D.IsMap(eq)) ? global::Worldloom.Features.Combat.Domain.Equipment.FromJson(D.AsMap<object, object>(eq).Cast<string, object>()) : new global::Worldloom.Features.Combat.Domain.Equipment(), hp: hp, bird: (string)j["ave"], mana: ((D.NumOrNull(j["mana"])) is { } t1_ ? t1_ : default(double?)), spell: (string)j["hechizo"], aura: ((D.NumOrNull(((D.AsList<object>(j["aura"])) is { } t3_ ? t3_.First : default(object)))) is { } t2_ ? t2_ : default(double?)) ?? 0.0, auraTime: ((D.NumOrNull(((D.AsList<object>(j["aura"])) is { } t5_ ? t5_.Last : default(object)))) is { } t4_ ? t4_ : default(double?)) ?? 0.0, arrow: j["flecha"] as string);
     }
 
     /// <summary>
@@ -93,6 +96,7 @@ public partial class CombatSave
             });
             if (Mana is { } t13_) l10_["mana"] = t13_;
             if (Spell is { } t14_) l10_["hechizo"] = t14_;
+            if (Arrow is { } a14_) l10_["flecha"] = a14_;
             if (AuraTime > 0L)
             {
                 l10_["aura"] = DartList<double>.Of(new double[] { Aura, AuraTime });

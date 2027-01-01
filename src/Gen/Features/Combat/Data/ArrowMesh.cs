@@ -27,14 +27,26 @@ public static partial class ArrowMesh
     public static readonly Vector3 HeadDark = Vector3.Create(0.3, 0.31, 0.35);
     public static readonly Vector3 Feather = Vector3.Create(1.0, 0.4, 0.28);
 
-    public static MeshArrays Build(double scale = 1.0)
+    /// <summary>Colores de la punta y las plumas de cada una: se distinguen en la mano y en vuelo.</summary>
+    public static (Vector3 Head, Vector3 HeadDark, Vector3 Feather) Look(ArrowKind k)
     {
+        if (k == ArrowKind.Heavy) return (Vector3.Create(0.72, 0.75, 0.82), Vector3.Create(0.42, 0.45, 0.52), Vector3.Create(0.3, 0.38, 0.55));
+        if (k == ArrowKind.Burning) return (Vector3.Create(1.0, 0.5, 0.12), Vector3.Create(0.75, 0.25, 0.06), Vector3.Create(1.0, 0.7, 0.2));
+        if (k == ArrowKind.Whistling) return (Vector3.Create(0.95, 0.9, 0.78), Vector3.Create(0.72, 0.66, 0.54), Vector3.Create(0.45, 0.8, 0.75));
+        return (ArrowMesh.Head, ArrowMesh.HeadDark, ArrowMesh.Feather);
+    }
+
+    public static MeshArrays Build(double scale = 1.0, ArrowKind kind = null)
+    {
+        var (Head, HeadDark, Feather) = Look(kind ?? ArrowKind.Normal);
+        // La punta pesada y la silbadora son más gruesas.
+        double fat = (kind == ArrowKind.Heavy || kind == ArrowKind.Whistling) ? 1.5 : 1.0;
         var m = new MeshArrays();
         const long sides = 5;
         double l = Length * scale;
         double r = ShaftRadius * scale;
         double hl = HeadLength * scale;
-        double hr = HeadRadius * scale;
+        double hr = HeadRadius * scale * fat;
         Vector3 ring(double z, double rad, long k)
         {
             double a = (k * 2 * System.Math.PI) / sides;

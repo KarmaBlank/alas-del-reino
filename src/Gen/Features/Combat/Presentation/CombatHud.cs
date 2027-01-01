@@ -74,6 +74,8 @@ public partial class CombatView
     public readonly bool Exhausted;
     /// <summary>Flechas que llevas, con el arco en la mano (−1 sin arco, §17.3).</summary>
     public readonly long Arrows;
+    /// <summary>Cuál es, si no es la normal (`combate_v3.md` §4).</summary>
+    public readonly string ArrowName;
     public readonly string Hint;
     /// <summary>Qué hace tu criatura, y si miras a una para mandarla (§7.3).</summary>
     public readonly PalDuty Duty;
@@ -88,8 +90,9 @@ public partial class CombatView
     public readonly string Spell;
     public readonly bool SpellReady;
 
-    public CombatView(bool inFight = false, DartList<CombatUnit> wild = null, CombatUnit mine = null, double charge = 0.0, double stamina = 1.0, bool exhausted = false, long arrows = -1, double draw = 0.0, double heavy = 0.0, string hint = "", PalDuty duty = PalDuty.Alone, bool aiming = false, DartList<string> log = null, double mana = -1.0, string spell = "", bool spellReady = true, double hp = 1.0, DartList<(string Key, string Label, double Ready)> mount = null)
+    public CombatView(bool inFight = false, DartList<CombatUnit> wild = null, CombatUnit mine = null, double charge = 0.0, double stamina = 1.0, bool exhausted = false, long arrows = -1, double draw = 0.0, double heavy = 0.0, string hint = "", PalDuty duty = PalDuty.Alone, bool aiming = false, DartList<string> log = null, double mana = -1.0, string spell = "", bool spellReady = true, double hp = 1.0, DartList<(string Key, string Label, double Ready)> mount = null, string arrowName = "")
     {
+        this.ArrowName = arrowName;
         wild ??= new DartList<CombatUnit>();
         log ??= new DartList<string>();
         mount ??= new DartList<(string Key, string Label, double Ready)>();
@@ -115,7 +118,7 @@ public partial class CombatView
 
     public override bool Equals(object other)
     {
-        return (other is CombatView) && (((CombatView)other).InFight == InFight) && (D.Eq(((CombatView)other).Mine, Mine)) && (((CombatView)other).Charge == Charge) && (((CombatView)other).Stamina == Stamina) && (((CombatView)other).Exhausted == Exhausted) && (((CombatView)other).Arrows == Arrows) && (((CombatView)other).Draw == Draw) && (((CombatView)other).Heavy == Heavy) && (((CombatView)other).Hint == Hint) && (((CombatView)other).Duty == Duty) && (((CombatView)other).Aiming == Aiming) && (((CombatView)other).Mana == Mana) && (((CombatView)other).Hp == Hp) && (((CombatView)other).Spell == Spell) && (((CombatView)other).SpellReady == SpellReady) && _same<CombatUnit>(((CombatView)other).Wild, Wild) && _same<(string Key, string Label, double Ready)>(((CombatView)other).Mount, Mount) && _same<string>(((CombatView)other).Log, Log);
+        return (other is CombatView) && (((CombatView)other).InFight == InFight) && (D.Eq(((CombatView)other).Mine, Mine)) && (((CombatView)other).Charge == Charge) && (((CombatView)other).Stamina == Stamina) && (((CombatView)other).Exhausted == Exhausted) && (((CombatView)other).Arrows == Arrows) && (((CombatView)other).ArrowName == ArrowName) && (((CombatView)other).Draw == Draw) && (((CombatView)other).Heavy == Heavy) && (((CombatView)other).Hint == Hint) && (((CombatView)other).Duty == Duty) && (((CombatView)other).Aiming == Aiming) && (((CombatView)other).Mana == Mana) && (((CombatView)other).Hp == Hp) && (((CombatView)other).Spell == Spell) && (((CombatView)other).SpellReady == SpellReady) && _same<CombatUnit>(((CombatView)other).Wild, Wild) && _same<(string Key, string Label, double Ready)>(((CombatView)other).Mount, Mount) && _same<string>(((CombatView)other).Log, Log);
     }
 
     public static bool _same<T>(DartList<T> a, DartList<T> b)
@@ -464,7 +467,7 @@ public partial class CombatCrossViewState : TickerState<CombatCrossView>
                 {
                     l8_.Add(new Center(child: new AnimatedBuilder(animation: _mark, builder: (BuildContext context2, global::Worldloom.Interfaz.Widget _1) => (_mark.Value >= 1L) ? (SingleChildRenderObjectWidget)(new SizedBox(default(SizedBox.CtorShrink))) : (SingleChildRenderObjectWidget)(new CustomPaint(size: new Size(default(Size.CtorSquare), 30L * k), painter: new HitMarkPainter(1L - _mark.Value, ((((CombatCrossView)(object)Widget).HitMarkFull is { } t12_ ? t12_() : default(bool?)) ?? false) ? UiColors.Gold : Colors.White, k))))));
                 }
-                l8_.Add(new Center(child: new Padding(padding: new EdgeInsets(default(EdgeInsets.CtorOnly), left: 120L * k, top: 6L * k), child: new ValueListenableBuilder<CombatView>(valueListenable: ((CombatCrossView)(object)Widget).View, builder: (BuildContext context2, CombatView v, global::Worldloom.Interfaz.Widget _1) => (((v is { } t13_ ? ((long?)t13_.Arrows) : default(long?)) ?? (-1)) < 0) ? (global::Worldloom.Interfaz.Widget)(new SizedBox(default(SizedBox.CtorShrink))) : (global::Worldloom.Interfaz.Widget)(new Text($"\ud83c\udff9 {v.Arrows}", style: UiText.Detail(k, color: (v.Arrows < 5) ? UiColors.Ember : Colors.White).CopyWith(fontWeight: FontWeight.W700)))))));
+                l8_.Add(new Center(child: new Padding(padding: new EdgeInsets(default(EdgeInsets.CtorOnly), left: 120L * k, top: 6L * k), child: new ValueListenableBuilder<CombatView>(valueListenable: ((CombatCrossView)(object)Widget).View, builder: (BuildContext context2, CombatView v, global::Worldloom.Interfaz.Widget _1) => (((v is { } t13_ ? ((long?)t13_.Arrows) : default(long?)) ?? (-1)) < 0) ? (global::Worldloom.Interfaz.Widget)(new SizedBox(default(SizedBox.CtorShrink))) : (global::Worldloom.Interfaz.Widget)(new Text($"\ud83c\udff9 {v.Arrows}{((v.ArrowName == "") ? "" : " · " + v.ArrowName)}", style: UiText.Detail(k, color: (v.Arrows < 5) ? UiColors.Ember : Colors.White).CopyWith(fontWeight: FontWeight.W700)))))));
             }
             l8_.Add(new AnimatedBuilder(animation: _hurt, builder: (BuildContext context2, global::Worldloom.Interfaz.Widget _1) => (_hurt.Value >= 1L) ? (global::Worldloom.Interfaz.Widget)(new SizedBox(default(SizedBox.CtorShrink))) : (global::Worldloom.Interfaz.Widget)(new Positioned(default(Positioned.CtorFill), child: new CustomPaint(painter: new HurtPainter(1L - _hurt.Value, _hurtAngle))))));
             l8_.Add(new AnimatedBuilder(animation: _flash, builder: (BuildContext context2, global::Worldloom.Interfaz.Widget _1) =>

@@ -11,7 +11,7 @@ namespace Worldloom.Features.Combat.Presentation;
 public partial class BodyWeapon
 {
     /// <summary>Las armas que se ven en el cuerpo (lo demás lo anima su sistema).</summary>
-    public static readonly DartSet<string> Shown = DartSet<string>.Of(new string[] { CombatItems.Espada, CombatItems.EspadaEscudo, CombatItems.Mandoble, CombatItems.Lanza, CombatItems.Maza, CombatItems.Arco, CombatItems.ArcoCobre, CombatItems.ArcoHierro, CombatItems.Baston, CombatItems.Varita });
+    public static readonly DartSet<string> Shown = DartSet<string>.Of(new string[] { CombatItems.Espada, CombatItems.EspadaEscudo, CombatItems.Mandoble, CombatItems.Lanza, CombatItems.Maza, CombatItems.Arco, BowForm.Short, BowForm.ShortCopper, BowForm.ShortIron, CombatItems.ArcoCobre, CombatItems.ArcoHierro, CombatItems.Baston, CombatItems.Varita });
     public static bool Shows(string id) => Shown.Contains(id) || ForgedBlade.Of(id) is not null;
     /// <summary>La mano está a esto bajo el codo (`TravelerModel`).</summary>
     public static readonly Vector3 _handAt = Vector3.Create(0.0, -0.044, 0.0);
@@ -52,13 +52,24 @@ public partial class BodyWeapon
         this.BowArrow = bowArrow;
     }
 
+    double _bowSize = 1.0;
+    ArrowKind _arrowShown = ArrowKind.Normal;
+    /// <summary>La malla de cada flecha (la pone la vista del campamento).</summary>
+    public System.Func<ArrowKind, Mesh> ArrowFor;
+
     /// <summary>
     /// Pone los brazos de [t] con el arma [id] de clase [kind] en la pose
     /// [pose]; [pitch]: cuánto mira abajo la cámara (para el arco);
     /// [loaded]: si quedan flechas (la flecha va encordada en reposo).
     /// </summary>
-    public void Apply(TravelerModel t, WeaponKind kind, string id, WeaponPose pose, double pitch = 0.0, bool loaded = true)
+    public void Apply(TravelerModel t, WeaponKind kind, string id, WeaponPose pose, double pitch = 0.0, bool loaded = true, ArrowKind arrow = null)
     {
+        _bowSize = BowForm.Size(id);
+        if (arrow is not null && arrow != _arrowShown)
+        {
+            _arrowShown = arrow;
+            BowArrow.Mesh = ArrowFor(arrow);
+        }
         double off = pose.Off;
         double twist = BodyArms.Twist(kind, yaw: pose.Yaw, off: off);
         t.Torso.Rotation = Quaternion.AxisAngle(Vector3.Create(0.0, 1.0, 0.0), twist) * t.Torso.Rotation;
@@ -137,8 +148,8 @@ public partial class BodyWeapon
         {
             return left.Hand + q.Rotated(p);
         }
-        var up = onBow(ResourceMeshes.BowTip(1.0));
-        var down = onBow(ResourceMeshes.BowTip(-1.0));
+        var up = onBow(ResourceMeshes.BowTip(1.0, _bowSize));
+        var down = onBow(ResourceMeshes.BowTip(-1.0, _bowSize));
         bool drawing = draw > 0.02 && release <= 0L;
         Vector3 nock = drawing ? right.Hand.Clone() : (D.Also((up + down), o6_ => { o6_.Scale(0.5); }));
         _segment(BowString[0], up, nock);

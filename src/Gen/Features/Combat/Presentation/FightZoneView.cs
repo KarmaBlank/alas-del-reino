@@ -138,13 +138,13 @@ public partial class FightZoneView
     public readonly Node Root = new Node(name: "peleas");
     public InstancedMesh _marks;
     public InstancedMesh _sparks;
-    public InstancedMesh _arrows;
+    public readonly InstancedMesh[] _arrows = new InstancedMesh[4];
     public InstancedMesh _trails;
     public InstancedMesh _rings;
     public InstancedMesh _domes;
     public Node _marksNode;
     public Node _sparksNode;
-    public Node _arrowsNode;
+    public readonly global::Worldloom.Motor.Node[] _arrowsNode = new global::Worldloom.Motor.Node[4];
     public Node _trailsNode;
     public Node _ringsNode;
     public Node _domesNode;
@@ -192,13 +192,16 @@ public partial class FightZoneView
         }));
         _sparks = new InstancedMesh(geometry: SparkQuad(), material: Light());
         // La flecha de verdad (§18.17): astil, punta y plumas, con luz.
-        var arrow = ArrowMesh.Build();
-        _arrows = new InstancedMesh(geometry: MeshGeometry.FromArrays(positions: arrow.Positions, normals: arrow.Normals, colors: arrow.Colors, indices: D.Wide(arrow.Indices), bounds: arrow.Bounds, retainCpuData: false), material: D.Also(new PhysicallyBasedMaterial(), o4_ =>
+        foreach (var kind in ArrowKind.All)
+        {
+        var arrow = ArrowMesh.Build(kind: kind);
+        _arrows[kind.Index] = new InstancedMesh(geometry: MeshGeometry.FromArrays(positions: arrow.Positions, normals: arrow.Normals, colors: arrow.Colors, indices: D.Wide(arrow.Indices), bounds: arrow.Bounds, retainCpuData: false), material: D.Also(new PhysicallyBasedMaterial(), o4_ =>
         {
             o4_.BaseColorFactor = Vector4.Create(1.0, 1.0, 1.0, 1.0);
             o4_.RoughnessFactor = 0.8;
             o4_.MetallicFactor = 0.0;
         }));
+        }
         // Estela clara detrás de cada flecha en vuelo (§17.3).
         _trails = new InstancedMesh(geometry: new SphereGeometry(radius: 1.0, segments: 5L, rings: 3L), material: D.Also(new UnlitMaterial(), o5_ =>
         {
@@ -231,13 +234,19 @@ public partial class FightZoneView
         }
         for (long i = 0; i < MaxArrows; i++)
         {
-            _arrows.AddInstance(_zero, color: Vector4.Create(1.0, 1.0, 1.0, 1.0));
+            foreach (var m in _arrows)
+            {
+                m.AddInstance(_zero, color: Vector4.Create(1.0, 1.0, 1.0, 1.0));
+            }
             _trails.AddInstance(_zero, color: Vector4.Create(0.95, 0.95, 0.9, 0.35));
             _ar.Add(new FightZoneViewArrow());
         }
         _marksNode = _layer("marcas", _marks);
         _sparksNode = _layer("efectos", _sparks);
-        _arrowsNode = _layer("flechas", _arrows);
+        for (int i = 0; i < 4; i++)
+        {
+            _arrowsNode[i] = _layer($"flechas-{i}", _arrows[i]);
+        }
         _trailsNode = _layer("estelas", _trails);
         _ringsNode = _layer("anillos", _rings);
         _domesNode = _layer("cupulas", _domes);
@@ -246,7 +255,10 @@ public partial class FightZoneView
         o8_.Add(_ringsNode);
         o8_.Add(_domesNode);
         o8_.Add(_sparksNode);
-        o8_.Add(_arrowsNode);
+        foreach (var n in _arrowsNode)
+        {
+            o8_.Add(n);
+        }
         o8_.Add(_trailsNode);
     }
 
@@ -703,7 +715,19 @@ public partial class FightZoneView
             }
             a.T = 1L - f.Shown;
             a.Speed = f.Stuck ? 0.0 : f.Velocity.Length;
+            a.Kind = f.Kind.Index;
         }
+    }
+
+    /// <summary>Saca la flecha [i] de la malla donde estaba.</summary>
+    public void _clearArrow(long i)
+    {
+        var a = _ar[i];
+        if (a.Shown >= 0)
+        {
+            _arrows[a.Shown].SetInstanceTransform(i, _zero);
+        }
+        a.Shown = -1;
     }
 
     public Spark _take()
@@ -1155,14 +1179,14 @@ public partial class FightZoneView
         }
         _sparksNode.Visible = any;
         // Flechas.
-        bool arrows = false;
+        System.Span<bool> arrows = stackalloc bool[4];
         bool trails = false;
         for (long i = 0; i < MaxArrows; i++)
         {
             var a = _ar[i];
             if ((!a.Alive) || a.To.Length2 < 0.5)
             {
-                _arrows.SetInstanceTransform(i, _zero);
+                _clearArrow(i);
                 _trails.SetInstanceTransform(i, _zero);
                 continue;
             }
@@ -1181,7 +1205,12 @@ public partial class FightZoneView
             {
                 _trails.SetInstanceTransform(i, _zero);
             }
-            arrows = true;
+            arrows[a.Kind] = true;
+            if (a.Shown != a.Kind)
+            {
+                _clearArrow(i);
+            }
+            a.Shown = a.Kind;
             // `to` guarda la dirección; `t` el encogerse de la clavada. La
             // malla tiene la punta en el origen: en vuelo, en la posición; la
             // clavada entra [buried] u (la punta y un poco de astil).
@@ -1191,9 +1220,12 @@ public partial class FightZoneView
             double k2 = (1L - D.Clamp((double)a.T, 0.0, 1.0)) * rest;
             _q.SetFrom(ArrowPose.Rotation(a.To, a.From));
             _m.SetFromTranslationRotationScale((a.Speed > 0L) ? a.From : a.From + (a.To * (Buried * rest)), _q, Vector3.All(k2));
-            _arrows.SetInstanceTransform(i, _m);
+            _arrows[a.Kind].SetInstanceTransform(i, _m);
         }
-        _arrowsNode.Visible = arrows;
+        for (int i = 0; i < 4; i++)
+        {
+            _arrowsNode[i].Visible = arrows[i];
+        }
         _trailsNode.Visible = trails;
     }
 
@@ -1258,7 +1290,7 @@ public partial class FightZoneView
     /// <summary>Draws de este cuadro (para el presupuesto, §11).</summary>
     public long Draws
     {
-        get => _walls.Values.Where((Wall w) => w.Node.Visible).Length + (_marksNode.Visible ? 1L : 0L) + (_sparksNode.Visible ? 1L : 0L) + (_arrowsNode.Visible ? 1L : 0L) + (_trailsNode.Visible ? 1L : 0L) + (_ringsNode.Visible ? 1L : 0L) + (_domesNode.Visible ? 1L : 0L);
+        get => _walls.Values.Where((Wall w) => w.Node.Visible).Length + (_marksNode.Visible ? 1L : 0L) + (_sparksNode.Visible ? 1L : 0L) + System.Linq.Enumerable.Count(_arrowsNode, n => n.Visible) + (_trailsNode.Visible ? 1L : 0L) + (_ringsNode.Visible ? 1L : 0L) + (_domesNode.Visible ? 1L : 0L);
     }
 }
 
@@ -1319,6 +1351,9 @@ public partial class FightZoneViewArrow
     public readonly Vector3 To = new Vector3(default(Vector3.CtorZero));
     public double T = 0.0;
     public double Speed = 0.0;
+    /// <summary>De cuáles es, y en qué malla está puesta (−1: en ninguna).</summary>
+    public int Kind = 0;
+    public int Shown = -1;
     public bool Alive = false;
 }
 

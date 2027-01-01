@@ -72,6 +72,24 @@ En la mano se ve cuál es.
 
 Se recuperan como hoy, salvo las que se gastan (fuego, hielo).
 
+### 4.1 Hecho (2026-12-31): largo, corto y tres flechas
+
+- **El largo son los tres arcos de siempre**, con su fuerza y su tiempo. Con la cuerda a
+  tope (≥ 95 %) atraviesa a la primera criatura y sigue a ×0,8 de velocidad; a la segunda
+  le hace ×0,6.
+- **El corto** (`BowForm`) se hace en los mismos tres materiales. Tensa en 0,45 s y no en
+  0,8, se camina al 85 % y no al 55 %, sale a 24, 31 o 38 u/s y pega menos por flecha. El
+  daño sostenido queda a ±15 % del largo del mismo material (`FlechasTest`).
+- **Pesada**: quiebre ×2,5, ×1,35 contra cuerpos duros, cae ×1,8. Lingote de hierro.
+- **De fuego**: sale encendida, quema y prende lo que arde, daño ×0,8, no se recupera.
+- **Silbadora**: daño ×0,3. Las salvajes a 18 u la oyen durante 7 s: van a ver si está en
+  su territorio (la tímida solo mira) y mientras no te ven, pero te oyen igual.
+- **R** pasa por las que llevas; si se acaba la elegida sale otra. La punta y las plumas
+  cambian de color en la mano, en vuelo, tirada y en el ícono. La barra dice cuál es.
+- La flecha viaja por el coop con su clase; una versión anterior la ve como normal.
+
+Falta de §3 y §4: doble curva, ballesta, cuerdas, tiro justo, hielo, sueño e hilo.
+
 ## 5. Armas de mano
 
 Cada una con **un gesto propio** en el golpe fuerte, y en cobre, hierro y diamante:
@@ -183,7 +201,11 @@ en picada. **Nadie te lo dice**: el Códice lo anota después de que te salga.
 
 Es lo que más cambia el combate, y sin esto las flechas nuevas no sirven:
 
-- **Acorazados**: por delante rebota. Punta pesada, maza o la espalda.
+- **Acorazados**: por delante rebota. Punta pesada, maza o la espalda. **Hecho
+  (2026-12-31)** en `Carapace`: las de piedra o tierra como primer elemento paran, en los
+  75° de cada lado de su frente, todo golpe con quiebre menor que 2,5 (entra ×0,4 de daño
+  y ×0,5 de quiebre, con chispas y ruido de metal). Pasan la flecha pesada, la maza, el
+  mandoble, el pico, el golpe cargado y los hechizos; y todo, si está tambaleada o rota.
 - **De manada**: se turnan y rodean.
 - **Los que tiran**: obligan a cubrirse o acercarse.
 - **Voladores**: arco, gancho o tu criatura.
@@ -359,8 +381,9 @@ Sin niveles ni puntos: **lo que te pones, lo que conseguiste y lo que sabes hace
 ## 11. Fases
 
 0. **Que las criaturas ataquen con ritmo** (§7.3): **hecha (2026-12-31)**.
-1. **Sinergias en el agua y números por elemento: hechas (2026-12-31)**. Falta: **arcos y flechas**: corto y largo; pesada, fuego y silbadora. Más el acorazado,
-   para que haya a quién usarlas.
+1. **Sinergias en el agua y números por elemento: hechas (2026-12-31)**. **Arco corto y
+   largo; flecha pesada, de fuego y silbadora: hechos (§4.1)**. **El
+   acorazado (§7): hecho.**
 2. **Armas de metal** con su gesto propio, y las dagas.
 3. **Enemigos**: manada, los que tiran y la bestia de la guarida, junto con la fase 1
    de `mazmorras_v2.md`.

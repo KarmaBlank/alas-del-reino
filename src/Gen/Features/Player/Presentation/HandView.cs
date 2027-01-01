@@ -553,6 +553,26 @@ public partial class HandView
     /// derecha lleva una encordada desde que tomas el arco.
     /// </summary>
     public bool BowLoaded = true;
+    /// <summary>El tamaño del arco en la mano (`BowForm.Size`) y la flecha que lleva.</summary>
+    public double BowSize = 1.0;
+    public Worldloom.Features.Combat.Domain.ArrowKind BowArrowKind = Worldloom.Features.Combat.Domain.ArrowKind.Normal;
+    Worldloom.Features.Combat.Domain.ArrowKind _arrowShown;
+    UnlitMaterial _arrowTip, _arrowFeather;
+
+    /// <summary>La punta y las plumas de la que va a salir (`combate_v3.md` §4).</summary>
+    void _paintArrow()
+    {
+        if (_arrowShown == BowArrowKind || _arrowTip is null)
+        {
+            return;
+        }
+        _arrowShown = BowArrowKind;
+        bool normal = BowArrowKind == Worldloom.Features.Combat.Domain.ArrowKind.Normal;
+        var (head, _, feather) = Worldloom.Features.Combat.Data.ArrowMesh.Look(BowArrowKind);
+        _arrowTip.BaseColorFactor = normal ? Vector4.Create(0.72, 0.74, 0.78, 1.0) : Vector4.Create(head.X, head.Y, head.Z, 1.0);
+        _arrowFeather.BaseColorFactor = normal ? Vector4.Create(0.85, 0.12, 0.06, 1.0) : Vector4.Create(feather.X, feather.Y, feather.Z, 1.0);
+    }
+
     public double _shownLight = -1.0;
     public readonly Vector3 _eye = new Vector3(default(Vector3.CtorZero));
     public readonly DartList<Node> _arms = new DartList<Node>();
@@ -996,6 +1016,8 @@ public partial class HandView
         }
         // Gruesa y clara, con plumas roja y blanca (§18.24).
         _arrow = seg(0.0026, 0.0026, shaft);
+        _arrowTip = tip;
+        _arrowFeather = feather;
         // La punta y las plumas, en el espacio de la flecha (y de −0,5 a 0,5
         // a lo largo; las escala [_segment] con el largo, así que el alto va
         // dividido por él): punta de ~0,02 u en rombo y plumas de ~0,05 u.
@@ -1046,11 +1068,11 @@ public partial class HandView
     /// [bowSegments] + 1 puntos de la empuñadura a la punta, en el marco de
     /// armado y desde su puño.
     /// </summary>
-    public static DartList<Vector3> _limb(double side, double d)
+    public static DartList<Vector3> _limb(double side, double d, double size = 1.0)
     {
         double bend = BowBend + BowFlex * d;
         double recurve = BowRecurve * (1L - 0.5 * d);
-        double tipY = BowHalfView * (1L - 0.05 * d);
+        double tipY = BowHalfView * size * (1L - 0.05 * d);
         return D.Build(new DartList<Vector3>(), l27_ =>
         {
             for (long kLoop = 0; kLoop <= BowSegments; kLoop++)
@@ -1078,7 +1100,7 @@ public partial class HandView
     ///   al final) y las palas se doblan;
     /// - al soltar la mano sigue atrás y baja; la cuerda vuelve y vibra.
     /// </summary>
-    public static global::Worldloom.Features.Player.Presentation.BowLayout BowLayout(double d, double release = 0.0, bool loaded = true, double? raise = default)
+    public static global::Worldloom.Features.Player.Presentation.BowLayout BowLayout(double d, double release = 0.0, bool loaded = true, double? raise = default, double size = 1.0)
     {
         d = D.Clamp((double)d, 0.0, 1.0);
         release = (d > 0L) ? 0.0 : D.Clamp((double)release, 0.0, 1.0);
@@ -1108,14 +1130,14 @@ public partial class HandView
         }
         var up = D.Build(new DartList<Vector3>(), l30_ =>
         {
-            foreach (var p in _limb(1.0, pull))
+            foreach (var p in _limb(1.0, pull, size))
             {
                 l30_.Add(frame(p));
             }
         });
         var down = D.Build(new DartList<Vector3>(), l31_ =>
         {
-            foreach (var p in _limb(-1.0, pull))
+            foreach (var p in _limb(-1.0, pull, size))
             {
                 l31_.Add(frame(p));
             }
@@ -2197,6 +2219,7 @@ public partial class HandView
     /// </summary>
     public void _bow(double dt, Node left, Node right, Vector3 eye, double hide)
     {
+        _paintArrow();
         double d = D.Clamp((double)Weapon.Off, 0.0, 1.0);
         // Alzado mientras tensa y un rato después de soltar; sube rápido y
         // baja tranquilo (§18.20).
@@ -2216,7 +2239,7 @@ public partial class HandView
         var (tx, ty) = BowTremor(_bowHeld, _bowClock);
         double sx = (Sway.X * 0.6 + Sway.LagYaw * 0.1) * Depth + tx;
         double sy = (Sway.Y * 0.7 + Sway.LagPitch * 0.1) * Depth - hide + ty;
-        var l = BowForFov(BowLayout(d, release: Weapon.Extend, loaded: BowLoaded, raise: _bowRaise), ViewFov);
+        var l = BowForFov(BowLayout(d, release: Weapon.Extend, loaded: BowLoaded, raise: _bowRaise, size: BowSize), ViewFov);
         _local.SetValues(l.Fist.X - sx, l.Fist.Y + sy, l.Fist.Z);
         _place(left, eye, _local);
         // En reposo, la guardia de siempre (aprobada); alzado, cada codo a

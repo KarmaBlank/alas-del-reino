@@ -143,6 +143,9 @@ public static partial class Weapons
         new WeaponProfile(id: CombatItems.Varita, damage: 2.0, speed: 1.1, reach: 1.2, arcDeg: 70.0, poise: 0.5, blockPass: 0.35, kind: WeaponKind.Caster, parryWindow: 0.0),
         new WeaponProfile(id: CombatItems.Arco, damage: 0.0, speed: 1.0, reach: 0.0, arcDeg: 0.0, poise: 0.0, blockPass: 1.0, isBow: true, kind: WeaponKind.Bow),
         new WeaponProfile(id: CombatItems.ArcoCobre, damage: 0.0, speed: 1.0, reach: 0.0, arcDeg: 0.0, poise: 0.0, blockPass: 1.0, isBow: true, kind: WeaponKind.Bow),
+        new WeaponProfile(id: BowForm.Short, damage: 0.0, speed: 1.0, reach: 0.0, arcDeg: 0.0, poise: 0.0, blockPass: 1.0, isBow: true, kind: WeaponKind.Bow),
+        new WeaponProfile(id: BowForm.ShortCopper, damage: 0.0, speed: 1.0, reach: 0.0, arcDeg: 0.0, poise: 0.0, blockPass: 1.0, isBow: true, kind: WeaponKind.Bow),
+        new WeaponProfile(id: BowForm.ShortIron, damage: 0.0, speed: 1.0, reach: 0.0, arcDeg: 0.0, poise: 0.0, blockPass: 1.0, isBow: true, kind: WeaponKind.Bow),
         new WeaponProfile(id: CombatItems.ArcoHierro, damage: 0.0, speed: 1.0, reach: 0.0, arcDeg: 0.0, poise: 0.0, blockPass: 1.0, isBow: true, kind: WeaponKind.Bow),
     });
     public static readonly DartMap<string, WeaponProfile> _byId = D.Build(new DartMap<string, WeaponProfile>(), l1_ =>

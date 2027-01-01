@@ -103,6 +103,19 @@ public partial class CreatureBrain
     /// de tierra, la tierra para las acuáticas. null: ninguno.
     /// </summary>
     public System.Func<Vector3, bool> Avoid;
+    /// <summary>Un ruido que fue a ver (flecha silbadora, `combate_v3.md` §4) y cuánto le dura.</summary>
+    public readonly Vector3 Noise = new Vector3(default(Vector3.CtorZero));
+    public double NoiseLeft = 0.0;
+    public const double NoiseRange = 18.0;
+    public const double NoiseTime = 7.0;
+
+    /// <summary>Oyó algo en [at]: mientras le dura, no te ve (te oye igual).</summary>
+    public void Hear(Vector3 at)
+    {
+        Noise.SetFrom(at);
+        NoiseLeft = NoiseTime;
+    }
+
     /// <summary>Lo que pide al cuerpo.</summary>
     public readonly Vector3 DesiredVelocity = new Vector3(default(Vector3.CtorZero));
     public Vector3 LookAt;
@@ -208,6 +221,8 @@ public partial class CreatureBrain
     {
         _timer -= dt;
         Eating = false;
+        NoiseLeft = System.Math.Max(0.0, NoiseLeft - dt);
+        bool distracted = NoiseLeft > 0.0;
         // El jugador más cercano que percibe.
         PlayerSighting near = default;
         double nearD = DartDouble.Infinity;
@@ -218,7 +233,7 @@ public partial class CreatureBrain
             {
                 continue;
             }
-            if (Perceives(p, position, forward, nightness: nightness))
+            if (Perceives(p, position, forward, nightness: nightness) && (!distracted || d < Hearing(p.Motion)))
             {
                 near = p;
                 nearD = d;
@@ -304,6 +319,18 @@ public partial class CreatureBrain
             State = BrainStateOfCreatureBrain.Graze;
         }
         DesiredVelocity.SetZero();
+        if (distracted && (trail is null) && (!calmWindow) && (State != BrainStateOfCreatureBrain.Flee) && (State != BrainStateOfCreatureBrain.Warn))
+        {
+            // Va a ver qué sonó; la tímida mira desde donde está.
+            State = BrainStateOfCreatureBrain.Graze;
+            LookAt = Noise;
+            var go = Noise - position;
+            if ((Temperament != global::Worldloom.Features.Creatures.Domain.Temperament.Shy) && go.Length > 1.5 + Size && InTerritory(Noise))
+            {
+                DesiredVelocity.SetFrom(go.Normalized() * (WalkSpeed * 1.5));
+            }
+            return;
+        }
         LookAt = (near is { } t13_ ? t13_.Position : default(Vector3));
         switch (State)
         {
