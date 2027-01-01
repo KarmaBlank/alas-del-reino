@@ -91,9 +91,12 @@ public partial class DigCave
     /// La misma red con su índice por trozo (lo arma el isolate, `picar.md`
     /// §16).
     /// </summary>
-    public DigCave WithIndex(DartMap<long, DartList<long>> byChunk)
+    /// <summary>Entre qué radios va el suelo natural de cada trozo, medido en el otro hilo.</summary>
+    public Dictionary<long, (double Low, double High)> Ground;
+
+    public DigCave WithIndex(DartMap<long, DartList<long>> byChunk, Dictionary<long, (double Low, double High)> ground = null)
     {
-        return new DigCave(Region, Ops, Mouth, Chamber, open: Open, entrances: Entrances, halls: Halls, junctions: Junctions, shafts: Shafts, links: Links, descents: Descents, openings: Openings, ravines: Ravines, byChunk: byChunk);
+        return new DigCave(Region, Ops, Mouth, Chamber, open: Open, entrances: Entrances, halls: Halls, junctions: Junctions, shafts: Shafts, links: Links, descents: Descents, openings: Openings, ravines: Ravines, byChunk: byChunk) { Ground = ground };
     }
 }
 

@@ -1326,3 +1326,34 @@ en sus vértices, así que al correrse cambiaban entre uno y otro, y las olas de
 - Al recentrarse, cada vértice recuerda lo que la malla mostraba en ese lugar
   (`OceanBuilder.Carried`) y pasa de eso a lo nuevo en 0,7 s (`cap_blend`).
 - Las olas más finas que la malla en ese lugar no mueven vértices: solo se ven en el brillo.
+
+## 26. Agua que choca y se derrama (Borrador, 2027-01-01, dueño)
+
+El dueño, con un video de *Waterfall Dreams* (Godot): «me encantaría que nuestra agua se comportara
+así», y que un lago se vacíe por el hoyo que se le abre, desde arriba o desde el techo de una cueva.
+**Condición suya: solo si se mantienen los 144 FPS en su PC.** Si no, no se hace.
+
+**Lo que se ve ahí:** el agua choca con las rocas, las rodea, salpica, cae en chorro y se junta
+abajo. Parecen partículas dibujadas juntas como un solo líquido (no lo explican). Ellos tienen
+una maqueta chica; aquí hay un planeta.
+
+**Lo que ya hay:** el agua por celdas (§12): baja, llena, tiene corriente, se guarda y se comparte
+en línea. Se mueve a 10 pasos por segundo y se ve como bloques que suben y bajan.
+
+**La idea: dos capas.**
+
+1. **Las celdas siguen mandando**: cuánta agua hay y dónde. Nada cambia en guardado ni en línea.
+2. **Donde el agua corre cerca del jugador** (una caída, un chorro, un hoyo recién abierto), la GPU
+   mueve partículas que nacen del flujo de las celdas, caen, chocan con el relieve y salpican. Se
+   dibujan juntas como una superficie lisa, con el mismo color y reflejo de siempre (§20).
+   Al aquietarse, queda la celda.
+
+**El lago que se vacía.**
+
+- Se puede romper el último tramo de techo (hoy lo impide `LakeRoof`, §22).
+- El agua sale por el hoyo según su tamaño, cae y llena la cueva. El lago baja su nivel lo que
+  salió, y para cuando la cueva se llena hasta ahí o el lago queda en el fondo del hoyo.
+- El nivel de cada lago tocado se guarda con el mundo y se manda en línea. El mar no baja.
+
+**Primero, una prueba chica:** una sola caída sobre rocas y un hoyo bajo un lago, con fotos, video
+y costo. Presupuesto: **1 ms de GPU y 0,5 ms de CPU** a 1080p Alta. Si lo pasa, queda apagada.

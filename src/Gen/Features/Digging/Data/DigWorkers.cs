@@ -20,9 +20,13 @@ namespace Worldloom.Features.Digging.Data;
 /// </summary>
 public partial class DigWorkers
 {
+    /// <summary>Cuántos hilos hay: todos, solo con [Rush]. Quedan dos libres para el juego y el dibujo. Va antes que [Instance], que lo usa.</summary>
+    public static readonly long Count = System.Math.Clamp(System.Environment.ProcessorCount - 2, Calm, 6);
     public static readonly DigWorkers Instance = new DigWorkers(default(DigWorkers.CtorPrivate));
-    /// <summary>Cuántos hilos: dos, como los trabajos a la vez de antes.</summary>
-    public const long Count = 2;
+    /// <summary>Cuántos trabajan mientras se juega: dos, como los trabajos a la vez de antes.</summary>
+    public const long Calm = 2;
+    /// <summary>Detrás de la pantalla de carga trabajan todos (`rendimiento.md` §12.2).</summary>
+    public static bool Rush = false;
     public readonly DartList<DartSendPort> _ports = DartList<DartSendPort>.Filled(Count, null);
     public readonly DartList<DartList<DigWorkersJob>> _queued = DartList<DartList<DigWorkersJob>>.Generate(Count, (long _1) => new DartList<DigWorkersJob>());
     public readonly DartList<long> _busy = DartList<long>.Filled(Count, 0L);
@@ -43,7 +47,7 @@ public partial class DigWorkers
     {
         _start();
         long best = 0;
-        for (long i = 1; i < Count; i++)
+        for (long i = 1; i < (Rush ? Count : Calm); i++)
         {
             if (_busy[i] < _busy[best])
             {

@@ -153,5 +153,55 @@ public static class MacizoTestLib
             }
             Comprobar.Expect(top < Massif.Top - 30, true, reason: $"llega a {top:0}");
         });
+        Comprobar.Test("las columnas del terreno 4 no terminan cortadas, y las de antes no cambian", () =>
+        {
+            var old = new Massif(5, 12500, 0, 0, 1); var now = new Massif(5, 12500, 0, 0, 1, broken: true);
+            var (cu, cv) = now.Columns; double lowOld = 999, highOld = 0, low = 999, high = 0;
+            for (double a = 0; a < 6.28; a += 0.2) for (double d = 0; d < 20; d += 4)
+            {
+                old.Plane(cu + System.Math.Cos(a) * d, cv + System.Math.Sin(a) * d, out var o); now.Plane(cu + System.Math.Cos(a) * d, cv + System.Math.Sin(a) * d, out var n);
+                lowOld = System.Math.Min(lowOld, o.Height); highOld = System.Math.Max(highOld, o.Height);
+                low = System.Math.Min(low, n.Height); high = System.Math.Max(high, n.Height);
+            }
+            Comprobar.Expect(highOld - lowOld, Comprobar.LessThan(20.0));
+            Comprobar.Expect(high - low, Comprobar.GreaterThan(highOld - lowOld + 8));
+            Comprobar.Expect(high, Comprobar.GreaterThan(120.0), reason: "sigue siendo altísima");
+        });
+        // Lo que queda fuera del rango no se dibuja.
+        Comprobar.Test("el suelo de cada trozo de pared entra entero en su rango", () =>
+        {
+            var put4 = MassifPlace.Put(new PlanetConfig(seed: 42L, terrain: 4)); var big = put4.Massifs[0];
+            var ground = new Worldloom.Features.Digging.Data.DigBase(new TerrainSampler(put4));
+            var (cu, cv) = big.Columns; var seen = new System.Collections.Generic.HashSet<long>(); int walls = 0, points = 0, stained = 0;
+            for (double a = 0; a < 6.28; a += 0.15) for (double d = 15; d < 75; d += 5)
+            {
+                var (x, y, z) = big.Direction(cu + System.Math.Cos(a) * d, cv + System.Math.Sin(a) * d);
+                var at = Worldloom.Features.Digging.Domain.VoxelGrid.FaceUv(Worldloom.Engine.VectorMath.Vector3.Create(x, y, z));
+                long k = Worldloom.Features.Digging.Domain.VoxelGrid.ChunkAtUv(at.Face, at.U, at.V);
+                if (!seen.Add(k)) continue;
+                var (low, high) = Worldloom.Features.Digging.Data.DigChunkMesherLib.GroundRangeOf(ground, k);
+                long i0 = Worldloom.Features.Digging.Domain.VoxelGrid.CiOf(k) * 16, j0 = Worldloom.Features.Digging.Domain.VoxelGrid.CjOf(k) * 16; double lo = 1e9, hi = 0;
+                for (long q = 0; q <= 16; q++) for (long p = 0; p <= 16; p++)
+                {
+                    double r = ground.RadiusAt(at.Face, Worldloom.Features.Digging.Domain.VoxelGrid.Edge(i0 + p), Worldloom.Features.Digging.Domain.VoxelGrid.Edge(j0 + q));
+                    lo = System.Math.Min(lo, r); hi = System.Math.Max(hi, r);
+                }
+                if (hi - lo > 8 && ++walls <= 12)
+                {
+                    // Y la cara es del color del suelo, no de tierra ni de cueva.
+                    var mesh = Worldloom.Features.Digging.Data.DigChunkMesherLib.BuildDigChunk(ground, k, new DartList<Worldloom.Features.Digging.Domain.DigOp>(), 15);
+                    for (long i = 0; i * 3 < mesh.Positions.Length; i++)
+                    {
+                        var w = Worldloom.Engine.VectorMath.Vector3.Create(mesh.Origin.X + mesh.Positions[i * 3], mesh.Origin.Y + mesh.Positions[i * 3 + 1], mesh.Origin.Z + mesh.Positions[i * 3 + 2]);
+                        var f = Worldloom.Features.Digging.Domain.VoxelGrid.FaceUv(w.Normalized()); var c = ground.At(f.Face, f.U, f.V).Color;
+                        points++;
+                        if (mesh.Colors[i * 4 + 3] < 0.8 || System.Math.Abs(mesh.Colors[i * 4] - c.R) + System.Math.Abs(mesh.Colors[i * 4 + 2] - c.B) > 0.08) stained++;
+                    }
+                }
+                Comprobar.Expect(lo >= low - 0.45 && hi <= high + 0.45, true, reason: $"{lo:0.0}–{hi:0.0} en {low:0.0}–{high:0.0}");
+            }
+            Comprobar.Expect(walls, Comprobar.GreaterThan(10));
+            Comprobar.Expect(stained, Comprobar.LessThan(points / 200 + 1), reason: $"{stained} de {points} puntos manchados");
+        });
     }
 }

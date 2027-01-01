@@ -2728,4 +2728,34 @@ con 5 ms por cuadro en «recursos». Ahora 209 en el mismo tramo (1080p Alta, ex
   segundo, y aparta los cuatro trabajos que siguen. De 1,9 a 0,3 ms.
 - `WL_PARTES` muestra también las partes finas (`SubLaps`).
 
-Los primeros 5 a 10 s tras entrar siguen más bajos (85–137): se están armando las cuevas.
+Los primeros 5 a 10 s tras entrar siguen más bajos (85–137): se están armando las cuevas. Ver §12.2.
+
+### 12.2 Entrar a un mundo nuevo (2027-01-01, v0.29.2)
+
+Al abrirse la carga, en un mundo nuevo el juego iba a 37 FPS cinco segundos: el suelo cercano se
+armaba a la vista. Ahora se arma detrás de la pantalla de carga.
+
+- `EarlyCaves`: las cuevas empiezan a calcularse en cuanto se sabe dónde está el jugador, mientras
+  cargan el terreno y los árboles.
+- `DigController.Hurry`: cargando se usan todos los hilos y el presupuesto por cuadro es 20 veces
+  mayor. La carga no se abre hasta que está lo que hay a 24 u (`Settled`), con tope de 6 s.
+- El primer cuadro de Godot tarda ~4 s y se comía ese tope: ya no cuenta.
+- El suelo natural de cada trozo se mide en el hilo que calcula la cueva (`DigCave.Ground`), y los
+  trozos cambiados se revisan por cercanía, sin recorrer los 8200 en cada vuelta.
+- `Sonda` dice al lado de cada tirón qué lo causó.
+
+### 12.3 Recién entrado, el código sin optimizar (2027-01-01, v0.29.2)
+
+Durante unos 25 s al entrar, el mismo trabajo costaba el doble o el triple de CPU y después bajaba
+solo. .NET empieza con una versión rápida de compilar y lenta de correr, y optimiza lo más usado
+cuando pasan 100 ms sin que aparezca código nuevo. Entrando a un mundo siempre aparece algo nuevo:
+la espera se reiniciaba una y otra vez.
+
+- `CallCountingDelayMs = 0` (`Worldloom.csproj`): cuenta desde el principio.
+- Mundo nuevo, corriendo, exportado, 1080p Alta, los primeros 10 s: de 48–64 FPS a 135–182.
+- Apagar del todo la compilación por etapas también ayuda al entrar, pero pierde lo que .NET
+  aprende jugando: más adelante iba más lento.
+- **Para medir**: mirar a qué segundo dice «listo». Los primeros 5 s después no son lo de siempre.
+- **Lo que queda**: corriendo por zonas nuevas baja por ratos a 80–140, y es CPU: la animación de los
+  animales y el ganado cercanos (`caza:cuerpos`, `granja:cuerpos`), de 1 a 3 ms en un solo hilo. La placa
+  va a 4,5–6 ms. Es lo siguiente para los 144.

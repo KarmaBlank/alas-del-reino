@@ -178,6 +178,36 @@ public partial class DigController
     /// cuadros de 80 ms (rendimiento, 2026-12-14). El primero siempre.
     /// </summary>
     public const long ChunkBudgetUs = 1500;
+    /// <summary>
+    /// Detrás de la pantalla de carga no hay cuadro que cuidar: todo lo de cerca se
+    /// arma de una vez (`rendimiento.md` §12.2).
+    /// </summary>
+    public static bool Hurry
+    {
+        get => DigWorkers.Rush;
+        set => DigWorkers.Rush = value;
+    }
+    /// <summary>Cuánto más gasta cada presupuesto con [Hurry].</summary>
+    const long HurryBy = 20;
+    static long Spend(long budget) => Hurry ? budget * HurryBy : budget;
+    /// <summary>Hasta dónde espera la pantalla de carga (u).</summary>
+    public const double SettleRange = 24;
+    /// <summary>Si las cuevas y el suelo picado de alrededor ya están a la vista.</summary>
+    public bool Settled
+    {
+        get
+        {
+            if (_seed is null || _cavesAt <= 0 || _cavesBuilding || _cavesReady is not null || _desiredRun is not null || _desiredAt <= _cavesAt) return false;
+            foreach (var e in _chunks.Entries) if (((Chunk)(object)e.Value).Dirty) return false;
+            foreach (var e in _secs.Entries)
+            {
+                var c = (Section)(object)e.Value;
+                if (c.Built && !c.Stale && !c.Building) continue;
+                if ((c.Center ??= _sectionCenter(D.L(e.Key))).DistanceToSquared(_me) < SettleRange * SettleRange) return false;
+            }
+            return true;
+        }
+    }
     /// <summary>Desde dónde (u) los trabajos van de a uno.</summary>
     public const double FarJobs = 60.0;
     /// <summary>
@@ -949,6 +979,8 @@ public partial class DigController
         _updateCover();
         lap("techo");
         _syncChunks();
+        // Cargando, todos los hilos con trabajo desde ya y no uno más por cuadro.
+        for (long k = 1; Hurry && k < DigWorkers.Count * 2; k++) _syncChunks();
         lap("trozos");
         _stepFades(dt);
         _stepBatches();
@@ -2495,18 +2527,22 @@ public partial class DigController
             return;
         }
         _cavesBuilding = true;
-        (PlanetConfig Config, DartList<(long, long, long)> Regions, long Seed) job = (Config: config, Regions: missing, Seed: seed.Value);
-        DigWorkers.Instance.Run<(PlanetConfig Config, DartList<(long, long, long)> Regions, long Seed), DartList<DigCave>>(DigCaveJobLib.BuildDigCaves, job).Then((DartList<DigCave> caves) =>
+        // Una región por hilo; las del comienzo ya vienen en camino ([EarlyCaves]).
+        long left = missing.Length;
+        foreach (var region in missing) EarlyCaves.Of(config, region).Then((DartList<DigCave> caves) =>
         {
-            _cavesBuilding = false;
+            left--;
             if (seed.Value != _seed)
+            {
+                _cavesBuilding = false;
+                return;
+            }
+            _caves[region] = caves[0];
+            if (left > 0)
             {
                 return;
             }
-            for (long i = 0; i < missing.Length; i++)
-            {
-                _caves[missing[i]] = caves[i];
-            }
+            _cavesBuilding = false;
             if (_caves.Length > 64)
             {
                 _caves.RemoveWhere(((long, long, long) r, DigCave _1) => !want.Contains(r));
@@ -3143,17 +3179,53 @@ public partial class DigController
 
     public void _refreshDirtyChunks()
     {
-        DartList<DartMapEntry<long, Chunk>> dirty = default;
+        // La fila se arma cuando cambió algo o se gastó: recorrer y ordenar miles de
+        // trozos en cada cuadro costaba más que rehacerlos (`rendimiento.md` §12.2).
+        if (Chunk.Marks != _marksSeen || _clock - _dirtyAt > DirtyEvery && _dirtyNext < _dirtyLine.Length)
+        {
+            _marksSeen = Chunk.Marks;
+            _dirtyAt = _clock;
+            _lineUpDirty();
+        }
+        if (_dirtyNext >= _dirtyLine.Length)
+        {
+            return;
+        }
+        var sw = new DartStopwatch();
+        sw.Start();
+        while (_dirtyNext < _dirtyLine.Length)
+        {
+            var e = _dirtyLine[_dirtyNext++];
+            var c = (Chunk)(object)e.Value;
+            if (!c.Dirty || !ReferenceEquals(_chunks[D.L(e.Key)], c))
+            {
+                continue;
+            }
+            _refreshChunk(D.L(e.Key), c);
+            if (sw.ElapsedMicroseconds > Spend(ChunkBudgetUs))
+            {
+                break;
+            }
+        }
+    }
+
+    /// <summary>Los trozos por rehacer, del más cercano al más lejano, y por cuál va.</summary>
+    DartList<DartMapEntry<long, Chunk>> _dirtyLine = new DartList<DartMapEntry<long, Chunk>>();
+    long _dirtyNext, _marksSeen = -1;
+    double _dirtyAt;
+    /// <summary>Cada cuánto se vuelven a ordenar, porque el viajero se mueve (s).</summary>
+    const double DirtyEvery = 0.5;
+
+    void _lineUpDirty()
+    {
+        _dirtyNext = 0;
+        DartList<DartMapEntry<long, Chunk>> dirty = _dirtyLine = new DartList<DartMapEntry<long, Chunk>>();
         foreach (var e in _chunks.Entries)
         {
             if (((Chunk)(object)e.Value).Dirty)
             {
-                (dirty ??= new DartList<DartMapEntry<long, Chunk>>()).Add(e);
+                dirty.Add(e);
             }
-        }
-        if (dirty is null)
-        {
-            return;
         }
         // Los más cercanos primero.
         // (Por la dirección: el centro con el suelo cuesta una muestra de
@@ -3170,16 +3242,16 @@ public partial class DigController
             });
             dirty.Sort((DartMapEntry<long, Chunk> a, DartMapEntry<long, Chunk> b) => D.Compare(key.Get(D.L(a.Key)).Value, key.Get(D.L(b.Key)).Value));
         }
-        var sw = new DartStopwatch();
-        sw.Start();
-        foreach (var e in dirty)
+    }
+
+    /// <summary>El suelo de ese trozo, si ya lo midió el hilo que armó su cueva.</summary>
+    (double Low, double High)? _groundOf(long k)
+    {
+        foreach ((long, long, long) r in _caveRegions)
         {
-            _refreshChunk(D.L(e.Key), ((Chunk)(object)e.Value));
-            if (sw.ElapsedMicroseconds > ChunkBudgetUs)
-            {
-                break;
-            }
+            if (_caves[r]?.Ground is { } g && g.TryGetValue(k, out var found)) return found;
         }
+        return null;
     }
 
     /// <summary>Rehace la lista de secciones del trozo picado [k] (su rango cambió).</summary>
@@ -3192,7 +3264,7 @@ public partial class DigController
         long sig = DartObject.HashAll(list);
         bool same = (c.Sig == sig) && c.Secs.IsNotEmpty;
         c.Sig = sig;
-        (double Hi, double Lo) r = DigChunkMesherLib.DigRangeOf(_b, k, list);
+        (double Hi, double Lo) r = DigChunkMesherLib.DigRangeOf(_b, k, list, _groundOf(k));
         var want = D.Build(new DartSet<long>(), l64_ =>
         {
             foreach (long s in DigChunkMesherLib.SectionsBetween(_radius, r.Lo, r.Hi))
@@ -3353,7 +3425,7 @@ public partial class DigController
         // cercanas (sin ordenar todas: pueden ser cientos).
         var terrain = Game.Terrain;
         var config = Game.Config;
-        if ((terrain is null) || (config is null) || _building >= JobLimit)
+        if ((terrain is null) || (config is null) || _building >= (Hurry ? DigWorkers.Count * 2 : JobLimit))
         {
             return;
         }
@@ -3366,7 +3438,7 @@ public partial class DigController
         DartList<double> dist = new DartList<double>();
         // Recorrer todas cuesta 2–3 ms y cerca de una red hay pendientes muchos
         // segundos: cada [LookEvery] alcanza (`rendimiento.md` §12.1).
-        bool look = Section.Pending && _clock - _lookedAt >= LookEvery;
+        bool look = Section.Pending && (Hurry ? _line.Count == 0 : _clock - _lookedAt >= LookEvery);
         if (look)
         {
             Section.Pending = false;
@@ -3442,7 +3514,7 @@ public partial class DigController
         }
         // Lo lejano, de a un trabajo: con dos hilos a la vez corriendo por el
         // bosque el cuadro entero iba más lento (`rendimiento.md` §10.13).
-        if (dug.IsEmpty && _building > 0 && dist.Reduce(System.Math.Min) > FarJobs * FarJobs)
+        if (!Hurry && dug.IsEmpty && _building > 0 && dist.Reduce(System.Math.Min) > FarJobs * FarJobs)
         {
             return;
         }
@@ -3463,7 +3535,7 @@ public partial class DigController
             });
             ordered.Sort(((DartMapEntry<long, Section>, double) x, (DartMapEntry<long, Section>, double) y) => D.Compare(x.Item2, y.Item2));
             pick.Clear();
-            pick.AddAll(ordered.Take(2L).Map((System.Func<(DartMapEntry<long, Section>, double), DartMapEntry<long, Section>>)(((DartMapEntry<long, Section>, double) x) => x.Item1)));
+            pick.AddAll(ordered.Take(Hurry ? batch : 2L).Map((System.Func<(DartMapEntry<long, Section>, double), DartMapEntry<long, Section>>)(((DartMapEntry<long, Section>, double) x) => x.Item1)));
         }
         var revs = new DartMap<long, long>();
         foreach (var e in pick)
@@ -3695,7 +3767,7 @@ public partial class DigController
             {
                 return;
             }
-            if ((!now) && sw.ElapsedMicroseconds > DesiredBudgetUs)
+            if ((!now) && sw.ElapsedMicroseconds > Spend(DesiredBudgetUs))
             {
                 return;
             }
@@ -4454,7 +4526,7 @@ public partial class DigController
         long tris = 0;
         var sw = new DartStopwatch();
         sw.Start();
-        while (_toShow.IsNotEmpty && n < ShowPerFrame && ((n == 0) || (tris + (((long, DigChunkMesh))(object)_toShow.First).Item2.TriangleCount <= ShowTrisPerFrame && sw.ElapsedMicroseconds < ShowBudgetUs)))
+        while (_toShow.IsNotEmpty && n < Spend(ShowPerFrame) && ((n == 0) || (tris + (((long, DigChunkMesh))(object)_toShow.First).Item2.TriangleCount <= Spend(ShowTrisPerFrame) && sw.ElapsedMicroseconds < Spend(ShowBudgetUs))))
         {
             var (key, m) = _toShow.RemoveAt(0L);
             var c = _secs[key];
@@ -4708,7 +4780,7 @@ public partial class DigController
     }
 
     /// <summary>
-    /// Si la sección de picado [key] está entera bajo el suelo natural (por
+    /// Si la sección de picado [key] está entera bajo el suelo natural de todo su trozo (por
     /// más de [buriedDepth]): de afuera solo se ve por una boca, de cerca.
     /// </summary>
     public bool _buriedOps(long key, Section c)
@@ -4721,7 +4793,12 @@ public partial class DigController
         {
             var ctr = (c.Center ??= _sectionCenter(key));
             double top = ctr.Length + ((VoxelGrid.SectionLayers * VoxelGrid.Layer) / 2L);
-            return top < _baseAtDir(ctr.Normalized()) - BuriedDepth;
+            double under = top + BuriedDepth;
+            if (under >= _baseAtDir(ctr.Normalized())) return false;
+            // En una pared, el centro del trozo está bajo la montaña y la cara, al aire:
+            // cuenta el suelo más bajo del trozo (`worldgen.md` §23).
+            long k = VoxelGrid.ChunkOfSection(key);
+            return under < (_groundOf(k) ?? DigChunkMesherLib.GroundRangeOf(_b, k)).Low;
         }))());
     }
 
@@ -5701,6 +5778,9 @@ public partial class Chunk
     public DartSet<long> Secs = new DartSet<long>();
     /// <summary>Su rango cambió (se picó): rehacer [secs] y marcarlas.</summary>
     public bool Dirty = true;
+    /// <summary>Cuántas veces se marcó alguno: si no cambió, no hay que buscarlos.</summary>
+    public static long Marks;
+    public Chunk() => Marks++;
     public long Sides = -1;
     /// <summary>Huella de sus operaciones la última vez ([_refreshChunk]).</summary>
     public long? Sig;
@@ -5710,6 +5790,7 @@ public partial class Chunk
     public void Mark()
     {
         Dirty = true;
+        Marks++;
     }
 }
 

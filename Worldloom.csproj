@@ -13,4 +13,9 @@
     <RootNamespace>Worldloom</RootNamespace>
     <DefaultItemExcludes>$(DefaultItemExcludes);tools/**;pruebas/**</DefaultItemExcludes>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- .NET mejora el código que más se usa recién cuando pasan 100 ms sin código nuevo. Al entrar
+         a un mundo eso no pasa en 25 s: a un tercio de los FPS (`rendimiento.md` §12.3). -->
+    <RuntimeHostConfigurationOption Include="System.Runtime.TieredCompilation.CallCountingDelayMs" Value="0" />
+  </ItemGroup>
 </Project>

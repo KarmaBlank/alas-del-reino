@@ -37,7 +37,12 @@ public static partial class DigCaveJobLib
             {
                 if (DigCaves.CaveOf(job.Seed, r, ground, sea, @field: @field) is var s2_ && s2_ is { } t3_ && t3_ is var c)
                 {
-                    l1_.Add(c.WithIndex(ops.IndexByChunk(c.Ops)));
+                    // Y el suelo de cada trozo: medirlo allá eran 25 muestras de ruido por
+                    // cada uno de miles (`rendimiento.md` §12.2).
+                    var byChunk = ops.IndexByChunk(c.Ops);
+                    var grounds = new Dictionary<long, (double Low, double High)>();
+                    foreach (long k in byChunk.Keys) grounds[k] = DigChunkMesherLib.GroundRangeOf(@base, k);
+                    l1_.Add(c.WithIndex(byChunk, grounds));
                 }
                 else
                 {

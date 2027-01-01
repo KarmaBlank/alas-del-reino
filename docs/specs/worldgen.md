@@ -695,3 +695,30 @@ midió en su mundo: la montaña estaba a 2 219 u, detrás de las nubes, y las bo
 
 Prueba: `Quejas0291Test`, cuatro semillas: montaña entre 500 y 2 000 u y de frente, y una cueva
 a menos de 70 u.
+
+## 23. Paredes de roca (2027-01-01, dueño)
+
+«Las caras de las montañas se ven muy raras: como cortadas, como que las capas muy…». Eran tres
+cosas, con tres causas:
+
+- **Rayas verticales, como una cortina.** El color de la roca se guardaba en los vértices y una
+  pared de 60 u tiene uno o dos de alto: cada columna de la malla estiraba el suyo.
+- **Anillos en las cumbres.** Las capas de 6,5 y 16 u, pintadas en vértices más separados que eso.
+- **Columnas cortadas planas**, como tocones.
+
+Ahora:
+
+- **La roca se calcula en cada píxel** (`Cliff`, `terrain.gdshader`): bloques de 2,6, 13 y 55 u,
+  cada uno con su inclinación y su tono, y capas anchas torcidas. Cada tamaño se apaga antes de
+  medir pocos píxeles. El vértice solo lleva el color liso de la roca del lugar. Vale para todos
+  los mundos: no mueve el suelo.
+- **Columnas quebradas** (`Massif.Crown`, terreno 4, solo mundos nuevos): cada bloque llega a otra
+  altura, más bajos hacia el borde. Protocolo 8 en línea.
+- La nieve fresca mira la normal suave: con la de cada cara salía un mosaico de triángulos.
+- Costo en Debug, 1080p Alta: en la hoya de 293 a 270 FPS; frente a las columnas, de 213 a 199.
+- **Paredes con manchas** (corregido, 2027-01-01): cerca del viajero la pared se hace por trozos, y todo lo
+  que se decidía por «cuánto bajo el suelo» se medía en vertical. En una pared, correrse medio paso al
+  costado son diez unidades «de hondo»: la cara salía a manchas de tierra y de interior de cueva, que de
+  lejos parecían agujeros. Si el suelo natural pasa por esa celda y nadie la picó, es superficie.
+  - Por lo mismo: las alturas de cada trozo (25 medidas) dejan de margen el desnivel entre dos vecinas si
+    pasa de 2 u, y un trozo solo se da por enterrado si lo está bajo su suelo más bajo, no bajo el del centro.

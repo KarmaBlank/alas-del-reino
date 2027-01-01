@@ -8,7 +8,8 @@ namespace Worldloom.Features.Sky.Presentation;
 public sealed class CloudPass : CustomRenderPass
 {
     public static Task<CloudPass> Load() => Task.FromResult(new CloudPass());
-    public double ResolutionScale = 0.5;
+    // Con el suavizado al pegarlas, 0,42 se ve igual que 0,5 (`clouds.md` §16.12).
+    public double ResolutionScale = 0.42;
     /// <summary>44 vec4 para el shader (`CloudInfo`).</summary>
     public readonly float[] Info = new float[48 * 4];
     /// <summary>El clima alrededor (`WeatherMap`): dos números por punto, y cuándo cambió.</summary>

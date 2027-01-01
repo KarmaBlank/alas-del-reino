@@ -12,11 +12,19 @@ uniform sampler2D cloud_color;
 // half_size: (ancho, alto, 1/ancho, 1/alto) de la textura de nubes.
 uniform CompositeInfo {
   vec4 half_size;
+  vec4 sky; // x: cuánto se ven las estrellas
 }
 info;
 
 in vec2 v_uv;
 out vec4 frag_color;
+
+// Pesos de una curva B cúbica: suaves y sin bordes.
+vec4 Curve(float f) {
+  float g = 1.0 - f;
+  return vec4(g * g * g, 4.0 - 6.0 * f * f + 3.0 * f * f * f,
+              4.0 - 6.0 * g * g + 3.0 * g * g * g, f * f * f) / 6.0;
+}
 
 void main() {
   vec4 scene = texture(input_color, v_uv);
@@ -46,6 +54,23 @@ void main() {
       texture(cloud_color, uv10) * w10 + texture(cloud_color, uv01) * w01 +
       texture(cloud_color, uv11) * w11;
   cloud /= max(w00 + w10 + w01 + w11, 1e-6);
+
+  // Un punto suelto no es nube: donde hay nube se mira también lo de alrededor
+  // (16 texeles, con una curva suave y la misma regla de la profundidad). Las
+  // estrellas, que sí son puntos, quedan como están: a su alrededor no hay nada.
+  vec4 wx = Curve(f.x), wy = Curve(f.y);
+  vec4 soft = vec4(0.0);
+  float sum = 0.0;
+  for (int j = 0; j < 4; j++) {
+    for (int i = 0; i < 4; i++) {
+      highp vec2 at = (base + vec2(float(i), float(j)) - 0.5) * t;
+      float w = wx[i] * wy[j] / (0.002 + abs(texture(input_depth, at).r - d0) * inv);
+      soft += texture(cloud_color, at) * w;
+      sum += w;
+    }
+  }
+  soft /= max(sum, 1e-6);
+  cloud = mix(cloud, soft, smoothstep(0.0, mix(0.004, 0.2, clamp(info.sky.x * 4.0, 0.0, 1.0)), soft.a));
 
   // Nube premultiplicada encima de la escena (igual que la mezcla alfa del
   // material de antes).

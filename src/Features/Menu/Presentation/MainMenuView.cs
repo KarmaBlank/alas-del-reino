@@ -9,11 +9,19 @@ public sealed class MainMenuController : ChangeNotifier
 {
     public readonly MainMenu State = new();
     public System.Action OnContinue, OnQuit;
+    /// <summary>
+    /// Recién abierto el juego: se ve el mundo, salen las notas del parche si hay
+    /// nuevas, y al cerrarlas aparecen las opciones (`menu_principal.md` §1).
+    /// </summary>
+    public bool Opening;
+
+    public void Opened() { if (Opening) Do(() => Opening = false); }
 
     public void Do(System.Action f) { f(); NotifyListeners(); }
 
     public void Choose(MainEntry e)
     {
+        if (Opening) return;
         var mine = State.Choose(e); NotifyListeners();
         if (!mine) return;
         if (e == MainEntry.Continue) OnContinue?.Invoke(); else OnQuit?.Invoke();
@@ -21,6 +29,7 @@ public sealed class MainMenuController : ChangeNotifier
 
     public void Key(LogicalKeyboardKey key, PauseMenuController options)
     {
+        if (Opening) return;
         if (key == LogicalKeyboardKey.Escape) Do(State.Back);
         else if (State.Screen == MainScreen.Options && (key == LogicalKeyboardKey.ArrowLeft || key == LogicalKeyboardKey.ArrowRight))
         {
@@ -44,13 +53,13 @@ public sealed class MainMenuView(MainMenuController menu, CoopController coop, P
 
     public override Widget Build(BuildContext context) => new ListenableBuilder(listenable: Listenable.Merge(DartList<Listenable>.Of(new Listenable[] { menu, options })), builder: (c, _) =>
     {
-        var k = UiScale.Of(c); var s = menu.State; var main = s.Screen == MainScreen.Main;
+        var k = UiScale.Of(c); var s = menu.State; var main = s.Screen == MainScreen.Main && !menu.Opening;
         return new Stack(children: DartList<Widget>.Of(new Widget[]
         {
             new Positioned(default(Positioned.CtorFill), child: new IgnorePointer(child: new DecoratedBox(decoration: new BoxDecoration(gradient: new LinearGradient(
                 colors: DartList<Color>.Of(new[] { Dark, Clear }), stops: DartList<double>.Of(new[] { 0.0, 0.55 })))))),
-            new Positioned(left: 96 * k, top: 0.0, bottom: 0.0, width: 520 * k, child: new UiFade(visible: main, child: new Column(
-                mainAxisAlignment: MainAxisAlignment.Center, crossAxisAlignment: CrossAxisAlignment.Start, children: Entries(k, s)))),
+            new Positioned(left: 96 * k, top: 0.0, bottom: 0.0, width: 520 * k, child: new IgnorePointer(ignoring: menu.Opening, child: new UiFade(visible: main, child: new Column(
+                mainAxisAlignment: MainAxisAlignment.Center, crossAxisAlignment: CrossAxisAlignment.Start, children: Entries(k, s))))),
             new Positioned(default(Positioned.CtorFill), child: new AnimatedSwitcher(duration: UiMotion.Quick, child: s.Screen switch
             {
                 MainScreen.Worlds => Panel("Mundos", 640, new WorldsPanel(onPlay: () => menu.OnContinue?.Invoke())),
@@ -58,7 +67,8 @@ public sealed class MainMenuView(MainMenuController menu, CoopController coop, P
                 MainScreen.Options => Panel("Opciones", 760, optionsBody),
                 _ => new SizedBox(default(SizedBox.CtorShrink), key: new ValueKey<string>("nada")),
             })),
-            new Positioned(right: 16.0, bottom: 16.0, child: new UpdateCorner(beforeExit: beforeUpdate, controller: updates)),
+            new Positioned(right: 16.0, bottom: 16.0, child: new IgnorePointer(ignoring: menu.Opening, child: new UiFade(visible: !menu.Opening, child: new UpdateCorner(beforeExit: beforeUpdate, controller: updates,
+                notesAfter: () => Worldloom.App.NativeLoading.Shown, onNotesDone: menu.Opened)))),
         }));
     });
 

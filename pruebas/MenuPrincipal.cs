@@ -30,6 +30,17 @@ public static class MenuPrincipalTestLib
             var (a, _) = s.At(0); var (b, _) = s.At(MenuStroll.Lap);
             Comprobar.Expect(a.DistanceTo(b), Comprobar.LessThan(1e-6));
         });
+        Comprobar.Test("al abrir, las opciones esperan a que se cierren las notas", () =>
+        {
+            var m = new Worldloom.Features.Menu.Presentation.MainMenuController { Opening = true }; var went = false;
+            m.OnContinue = () => went = true;
+            m.Key(LogicalKeyboardKey.Enter, null);
+            Comprobar.Expect(went, Comprobar.IsFalse, reason: "con las notas a la vista no se entra al mundo");
+            m.Opened();
+            Comprobar.Expect(m.Opening, Comprobar.IsFalse);
+            m.Key(LogicalKeyboardKey.Enter, null);
+            Comprobar.Expect(went, Comprobar.IsTrue);
+        });
         Comprobar.Test("mismo sitio, mismo paseo", () =>
         {
             var from = Vector3.Create(300.0, R, 40.0);

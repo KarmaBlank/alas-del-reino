@@ -36,7 +36,7 @@ public static class MassifPlace
             return land;
         }
         var all = new List<Massif>();
-        void Add(Vector3 c) => all.Add(new Massif(config.Seed * 31 + all.Count, radius, c.X, c.Y, c.Z, Side(s, config.Seed * 31 + all.Count, c)));
+        void Add(Vector3 c) => all.Add(new Massif(config.Seed * 31 + all.Count, radius, c.X, c.Y, c.Z, Side(s, config.Seed * 31 + all.Count, c), broken: config.Terrain >= 4));
         Vector3 best = null; double most = double.NegativeInfinity;
         // Desde el terreno 3, a la vista del inicio (§22.7).
         bool close = config.Terrain >= 3; double first = close ? 1150 : 2400, far = close ? 1.6 : 0.25;

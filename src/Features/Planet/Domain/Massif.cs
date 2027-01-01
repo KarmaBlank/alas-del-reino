@@ -22,6 +22,8 @@ public sealed class Massif
     public readonly double X, Y, Z;
     readonly double _r, _cos, _ax, _ay, _az, _bx, _by, _bz;
     readonly uint _s;
+    /// <summary>Terreno 4: las columnas terminan en agujas quebradas y no en una tapa (`worldgen.md` §23).</summary>
+    readonly bool _broken;
     readonly double[] _tx = new double[Towers], _ty = new double[Towers], _tr = new double[Towers], _th = new double[Towers];
 
     /// <summary>Lo que hay en un punto: altura propia, pendiente y cuánto manda sobre el suelo.</summary>
@@ -35,9 +37,9 @@ public sealed class Massif
     /// <summary>Un grupo de columnas ocupa esto alrededor de su centro.</summary>
     public const double ColumnsReach = 420;
 
-    public Massif(long seed, double radius, double x, double y, double z, double? columnsAt = null)
+    public Massif(long seed, double radius, double x, double y, double z, double? columnsAt = null, bool broken = false)
     {
-        Seed = seed; X = x; Y = y; Z = z; _r = radius;
+        _broken = broken; Seed = seed; X = x; Y = y; Z = z; _r = radius;
         _s = Mix((uint)seed * 2654435761u + 977u);
         _cos = System.Math.Cos(Edge / radius);
         double ux = 0, uy = 1, uz = 0;
@@ -152,7 +154,7 @@ public sealed class Massif
         // Grietas: entran en la pared en ángulos fijos.
         double crack = System.Math.Abs(System.Math.Sin(4.5 * a + k)); crack = 1 - Smooth(0, 0.42, crack);
         edge *= 1 - 0.13 * crack;
-        double q = d / edge, h = _th[i];
+        double q = d / edge, h = _th[i] * (_broken ? Crown(i, dx, dy, edge) : 1);
         wall = Smooth(0.72, 0.82, q) * (1 - Smooth(1.08, 1.2, q));
         // Pared: de la corona (q 0,72) al pie (q 1,14); dos repisas la quiebran.
         double t = (1.14 - q) / 0.42, body = t <= 0 ? 0 : t >= 1 ? 1 : t;
@@ -162,6 +164,28 @@ public sealed class Massif
         double crown = 0.018 * (1 - System.Math.Min(1, q * q * 1.5));
         double rubble = System.Math.Max(0, 1 - System.Math.Max(0, q - 0.9) / 1.3);
         return h * (body + ledge + crown) * 0.92 + h * 0.13 * rubble * rubble * (1 - body);
+    }
+
+    /// <summary>
+    /// Cuánto de la altura llega cada bloque de la columna: el pilar del medio casi entero
+    /// y los del borde más bajos, a distinta altura. De uno a otro se baja por un escalón.
+    /// </summary>
+    double Crown(int i, double dx, double dy, double edge)
+    {
+        double cell = _tr[i] * 0.62, x = dx / cell, y = dy / cell, fx = System.Math.Floor(x), fy = System.Math.Floor(y);
+        double b1 = 9, b2 = 9, h1 = 0, h2 = 0;
+        for (int j = -1; j <= 1; j++) for (int k = -1; k <= 1; k++)
+        {
+            uint n = Hash((int)fx + k, (int)fy + j, 70 + i);
+            double cx = fx + k + 0.2 + 0.6 * ((n & 0xff) / 255.0), cy = fy + j + 0.2 + 0.6 * ((n >> 8 & 0xff) / 255.0);
+            double d = System.Math.Sqrt((cx - x) * (cx - x) + (cy - y) * (cy - y));
+            double away = System.Math.Sqrt(cx * cx + cy * cy) * cell / edge;
+            double own = 1 - 0.13 * ((n >> 16 & 0xff) / 255.0) - 0.42 * Smooth(0.25, 1.0, away) * (0.35 + 0.65 * ((n >> 24) / 255.0));
+            if (d < b1) { b2 = b1; h2 = h1; b1 = d; h1 = own; }
+            else if (d < b2) { b2 = d; h2 = own; }
+        }
+        // En la raya entre dos bloques, la mitad de cada uno: un escalón corto y no un corte.
+        return h1 + (h2 - h1) * 0.5 * (1 - Smooth(0, 0.16, b2 - b1));
     }
 
     /// <summary>

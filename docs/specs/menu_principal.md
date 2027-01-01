@@ -11,6 +11,11 @@ principal»). La propuesta salió de `despues_de_migrar.md` §7. Toca
 - Encima, a la izquierda: «Worldloom» y cinco entradas: **Continuar** (con el
   nombre del mundo), **Mundos**, **Jugar con amigos**, **Opciones** y
   **Salir**. Abajo a la derecha, la versión y las novedades.
+- **En este orden** (2027-01-01, dueño: «de primero que cargue el fondo del menú, y salga el
+  anuncio de los parches si no lo has visto; y cuando lo cierras, salgan las opciones»): se ve el
+  mundo, salen las notas del parche si hay nuevas, y al cerrarlas aparecen «Worldloom» y las
+  entradas. Sin notas nuevas, las opciones salen enseguida. Mientras tanto las teclas no hacen nada
+  (`MainMenuController.Opening`). Solo al abrir el juego, no al volver de un mundo.
 - Nada más en pantalla: ni barras, ni manos, ni minimapa, ni avisos.
 - Teclado: ↑/↓ o W/S marcan, Enter o Espacio entran, Esc vuelve. Mando: la
   cruceta marca, A entra, B vuelve.

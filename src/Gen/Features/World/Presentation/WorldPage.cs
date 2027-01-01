@@ -494,7 +494,7 @@ public partial class WorldPageState : State<WorldPage>
     }
 
     /// <summary>El menú principal (`menu_principal.md`).</summary>
-    public readonly MainMenuController _main = new MainMenuController();
+    public readonly MainMenuController _main = new MainMenuController { Opening = Worlds.Switches == 0 };
     /// <summary>«Jugar con amigos» abierto desde la pausa, sobre el juego.</summary>
     public bool _friends = false;
     /// <summary>El aviso al anfitrión antes de salir al menú.</summary>
@@ -2080,7 +2080,15 @@ public partial class WorldPageState : State<WorldPage>
             }
             // Cargó: la ventana del juego aparece y la de carga se funde
             // (`rendimiento.md` §7.0.1).
-            await NativeLoading.Ready(loadTimes: _game.LoadTimes);
+            DigController.Hurry = true;
+            try
+            {
+                await NativeLoading.Ready(loadTimes: _game.LoadTimes, settled: () => _dig.Settled);
+            }
+            finally
+            {
+                DigController.Hurry = false;
+            }
             // `--prueba-mundos` (`mundos.md` §8.6): sigue en cada página.
             if (WorldSwitchProbe.Dir is not null)
             {

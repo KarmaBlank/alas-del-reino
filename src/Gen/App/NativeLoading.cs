@@ -16,6 +16,9 @@ public static partial class NativeLoading
 {
     public static readonly MethodChannel _channel = new MethodChannel("worldloom/carga");
     public static bool _ready = false;
+    static DartCompleter<bool> _shown = new DartCompleter<bool>();
+    /// <summary>Termina cuando el juego ya se ve: la carga se fundió.</summary>
+    public static Task Shown => _shown.Future;
     public static string _last;
     /// <summary>
     /// La carga la dibuja Flutter (`LoadingScreen`) y no el runner: el
@@ -48,6 +51,7 @@ public static partial class NativeLoading
     public static void Again(string text)
     {
         _ready = false;
+        if (_shown.IsCompleted) _shown = new DartCompleter<bool>();
         _inFlutter = true;
         _last = text;
         Overlay.Value = text;
@@ -79,9 +83,10 @@ public static partial class NativeLoading
     /// Cargó: se muestra el juego y la ventana de carga se funde. Antes,
     /// con la ventana todavía oculta, espera [calm] cuadros seguidos de
     /// menos de [calmMs] ms (los primeros de la escena compilan lo que
-    /// faltaba y traban segundos), hasta [maxWait] como mucho.
+    /// faltaba y traban segundos) con lo de alrededor ya armado ([settled],
+    /// `rendimiento.md` §12.2), hasta [maxWait] como mucho.
     /// </summary>
-    public static async Task Ready(long calm = 10, long calmMs = 40, DartDuration maxWait = null, DartMap<string, long> loadTimes = null)
+    public static async Task Ready(long calm = 10, long calmMs = 40, DartDuration maxWait = null, DartMap<string, long> loadTimes = null, System.Func<bool> settled = null)
     {
         maxWait ??= new DartDuration(seconds: 6L);
         if (_ready)
@@ -94,11 +99,15 @@ public static partial class NativeLoading
         var frame = new DartStopwatch();
         frame.Start();
         long inARow = 0;
-        while (inARow < calm && total.Elapsed < maxWait)
+        // El primer cuadro tarda segundos (Godot prepara los gráficos): no cuenta para
+        // el tope, o se abría con todo a medio armar.
+        long stalled = 0;
+        while (inARow < calm && total.ElapsedMilliseconds - stalled < maxWait.InMilliseconds)
         {
             SchedulerBinding.Instance.ScheduleFrame();
             await SchedulerBinding.Instance.EndOfFrame;
-            inARow = (frame.ElapsedMilliseconds < calmMs) ? inARow + 1 : 0L;
+            inARow = (frame.ElapsedMilliseconds < calmMs && (settled is null || settled())) ? inARow + 1 : 0L;
+            stalled += System.Math.Max(0L, frame.ElapsedMilliseconds - 300);
             frame.Reset();
         }
         var path = TimesPath;
@@ -122,9 +131,12 @@ public static partial class NativeLoading
             // La carga de Flutter se funde (lo mismo que la del runner).
             _inFlutter = false;
             Overlay.Value = null;
-            return;
         }
-        await _call("listo");
+        else
+        {
+            await _call("listo");
+        }
+        if (!_shown.IsCompleted) _shown.Complete(true);
     }
 
     public static async Task _call(string method, object argument = null)

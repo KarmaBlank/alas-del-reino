@@ -25,9 +25,15 @@ public partial class UpdateCorner : StatefulWidget
     public readonly bool AutoOpenNotes;
     /// <summary>`null`: el archivo de `%APPDATA%` (las pruebas pasan otro).</summary>
     public readonly PatchNotesStore Store;
+    /// <summary>Qué esperar antes de abrirlas solas: el fondo del menú ya a la vista (`menu_principal.md` §1).</summary>
+    public readonly System.Func<Task> NotesAfter;
+    /// <summary>Se cerraron, o no había nada nuevo que contar.</summary>
+    public readonly System.Action OnNotesDone;
 
-    public UpdateCorner(Key key = null, System.Func<Task> beforeExit = null, UpdateService service = null, bool? autoCheck = default, bool autoOpenNotes = true, PatchNotesStore store = null, UpdateController controller = null) : base(key: key)
+    public UpdateCorner(Key key = null, System.Func<Task> beforeExit = null, UpdateService service = null, bool? autoCheck = default, bool autoOpenNotes = true, PatchNotesStore store = null, UpdateController controller = null, System.Func<Task> notesAfter = null, System.Action onNotesDone = null) : base(key: key)
     {
+        this.NotesAfter = notesAfter;
+        this.OnNotesDone = onNotesDone;
         this.BeforeExit = beforeExit;
         this.Service = service;
         this.AutoCheck = autoCheck;
@@ -81,6 +87,20 @@ public partial class UpdateCornerState : State<UpdateCorner>
 
     public async Task _loadNotes()
     {
+        var done = ((UpdateCorner)(object)Widget).OnNotesDone;
+        try
+        {
+            await _showNews();
+        }
+        finally
+        {
+            // Pase lo que pase, el menú no se queda sin opciones.
+            done?.Invoke();
+        }
+    }
+
+    async Task _showNews()
+    {
         var notes = await UpdateCornerLib.LoadPatchNotes();
         if (!Mounted)
         {
@@ -95,6 +115,8 @@ public partial class UpdateCornerState : State<UpdateCorner>
         // fotos, y no se marcan como vistas para el jugador.
         if (_unseen && ((UpdateCorner)(object)Widget).AutoOpenNotes && (!TestMode.On))
         {
+            if (((UpdateCorner)(object)Widget).NotesAfter is { } after) await after();
+            if (!Mounted) return;
             await _openNotes();
         }
     }

@@ -642,12 +642,14 @@ public static partial class DigChunkMesherLib
         });
     }
 
-    /// <summary>
-    /// El rango de radios que hay que mallar en el trozo [chunk] por el suelo
-    /// y las operaciones [ops] (como antes de las secciones): del fondo de lo
-    /// picado hasta el aire sobre lo sumado.
-    /// </summary>
-    public static (double Hi, double Lo) DigRangeOf(DigBase @base, long chunk, DartList<DigOp> ops)
+    /// <summary>Desde qué desnivel del suelo dentro de una celda (u) se la pinta como pared.</summary>
+    const double CliffStep = 0.8;
+
+    /// <summary>Desde qué desnivel entre dos medidas vecinas (u) el rango deja margen.</summary>
+    const double SteepFrom = 2.0;
+
+    /// <summary>Entre qué radios va el suelo natural del trozo [chunk].</summary>
+    public static (double Low, double High) GroundRangeOf(DigBase @base, long chunk)
     {
         const long n = 16;
         long face = VoxelGrid.FaceOfChunk(chunk);
@@ -655,15 +657,35 @@ public static partial class DigChunkMesherLib
         long j0 = VoxelGrid.CjOf(chunk) * n;
         double lo = DartDouble.Infinity;
         double hi = -DartDouble.Infinity;
+        var row = new double[n / 4 + 1];
+        double steep = 0;
         for (long q = 0; q <= n; q += D.DivInt(n, 4))
         {
+            double left = 0;
             for (long p = 0; p <= n; p += D.DivInt(n, 4))
             {
                 double r = @base.RadiusAt(face, VoxelGrid.Edge(i0 + p), VoxelGrid.Edge(j0 + q));
                 lo = System.Math.Min(lo, r);
                 hi = System.Math.Max(hi, r);
+                if (p > 0) steep = System.Math.Max(steep, System.Math.Abs(r - left));
+                if (q > 0) steep = System.Math.Max(steep, System.Math.Abs(r - row[p / 4]));
+                row[p / 4] = left = r;
             }
         }
+        // En una pared con surcos, lo más alto y lo más bajo caen entre dos medidas: sin
+        // margen, esa franja quedaba fuera (`worldgen.md` §23).
+        if (steep > SteepFrom) { lo -= steep; hi += steep; }
+        return (lo, hi);
+    }
+
+    /// <summary>
+    /// El rango de radios que hay que mallar en el trozo [chunk] por el suelo
+    /// y las operaciones [ops] (como antes de las secciones): del fondo de lo
+    /// picado hasta el aire sobre lo sumado.
+    /// </summary>
+    public static (double Hi, double Lo) DigRangeOf(DigBase @base, long chunk, DartList<DigOp> ops, (double Low, double High)? ground = null)
+    {
+        var (lo, hi) = ground ?? GroundRangeOf(@base, chunk);
         double minB = lo;
         double maxB = hi;
         lo -= 0.45;
@@ -1321,11 +1343,26 @@ public static partial class DigChunkMesherLib
             pos[k * 3 + 2] = (float)(w.Z - origin.Z);
             // Color: el del terreno cerca de la superficie natural; más hondo (o
             // sumado), el del material (§3).
-            double above = r - g.Radius;
+            double ground = g.Radius;
             // Las paredes y el techo de un hoyo son del material de adentro
             // aunque estén cerca de la superficie (si no, quedaban verdes y a la
             // sombra casi negras); lo aplanado, de la capa de arriba sin pasto.
-            var r16_ = DigOps.MaterialWith(w.X, w.Y, w.Z, g.Radius, ops, (long depth) => DigRules.Layer(g.Biome, g.Color, depth), DigRules.FlatTop(g.Biome, g.Color));
+            var r16_ = DigOps.MaterialWith(w.X, w.Y, w.Z, ground, ops, (long depth) => DigRules.Layer(g.Biome, g.Color, depth), DigRules.FlatTop(g.Biome, g.Color));
+            // En una pared, medio paso al costado son diez unidades «de hondo»: la cara
+            // salía a manchas de tierra y de cueva. Si el suelo natural pasa por esta
+            // celda y nadie la picó, es superficie (`worldgen.md` §23).
+            if (!r16_.Added && r16_.Dug < 0.25 && System.Math.Abs(r - ground) > 0.03)
+            {
+                long at = cellQ * np + cellP;
+                double lowest = System.Math.Min(System.Math.Min(b[at], b[at + 1]), System.Math.Min(b[at + np], b[at + np + 1]));
+                double highest = System.Math.Max(System.Math.Max(b[at], b[at + 1]), System.Math.Max(b[at + np], b[at + np + 1]));
+                if (highest - lowest > CliffStep && r > lowest - 0.3 && r < highest + 0.3)
+                {
+                    ground = r;
+                    r16_ = DigOps.MaterialWith(w.X, w.Y, w.Z, ground, ops, (long depth) => DigRules.Layer(g.Biome, g.Color, depth), DigRules.FlatTop(g.Biome, g.Color));
+                }
+            }
+            double above = r - ground;
             var m0 = r16_.M;
             bool added = r16_.Added;
             double dug0 = r16_.Dug;
@@ -1335,7 +1372,7 @@ public static partial class DigChunkMesherLib
             bool open = openSky(u, v, r);
             // En una entrada (§13.7), todo lo que está bajo el suelo natural es
             // pared de la cueva (roca; al cielo, roca al aire).
-            bool entrance = windowed && (!added) && (-above) > 0.4 && @field.TopAt(w.X, w.Y, w.Z, g.Radius) < CaveField.Top - 0.5;
+            bool entrance = windowed && (!added) && (-above) > 0.4 && @field.TopAt(w.X, w.Y, w.Z, ground) < CaveField.Top - 0.5;
             bool noiseWall = (!added) && (!open) && ((-above) > ceiling - 1L || entrance);
             double dug = (noiseWall || entrance) ? System.Math.Max(dug0, 1.0) : dug0;
             bool inCave = (cave || noiseWall) && (!open);

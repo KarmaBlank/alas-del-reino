@@ -37,7 +37,14 @@ sealed class Sonda
         if (name != null) Add(name, System.Diagnostics.Stopwatch.GetElapsedTime(_lap, now).TotalMilliseconds);
         _lap = now;
     }
-    static void Add(string name, double ms) => _parts[name] = _parts.GetValueOrDefault(name) + ms;
+    static void Add(string name, double ms)
+    {
+        _parts[name] = _parts.GetValueOrDefault(name) + ms;
+        _now[name] = _now.GetValueOrDefault(name) + ms;
+    }
+    // Lo mismo, solo de este cuadro: dice qué causó cada tirón.
+    static readonly Dictionary<string, double> _now = [];
+    static string _why = "";
 
     // `WL_TURNOS="22,3:nada;terrain;scenery+impostor;sombra"`: desde el segundo
     // 22 esconde por turnos de 3 s cada tipo de cosa y dice cuánto tarda la
@@ -202,7 +209,12 @@ sealed class Sonda
                 _span.Clear();
             }
         }
-        if (dt > 0.04 && _t > 15) GD.Print($"tirón {Time.GetTicksMsec() / 1000.0:0.0}s: {dt * 1000:0} ms, el juego en el anterior {_lastCpu:0} ms");
+        if (dt > 0.04 && _t > 15) GD.Print($"tirón {Time.GetTicksMsec() / 1000.0:0.0}s: {dt * 1000:0} ms, el juego en el anterior {_lastCpu:0} ms {_why}");
+        if (_splits)
+        {
+            _why = cpuMs < 15 ? "" : string.Join(" · ", System.Linq.Enumerable.Select(System.Linq.Enumerable.Take(System.Linq.Enumerable.OrderByDescending(_now, x => x.Value), 9), x => $"{x.Key.Trim()} {x.Value:0}"));
+            _now.Clear();
+        }
         _lastCpu = cpuMs;
         _cpu.Add(cpuMs);
         _gpu.Add(gpuMs);

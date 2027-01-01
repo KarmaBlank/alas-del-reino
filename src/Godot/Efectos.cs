@@ -286,7 +286,9 @@ public partial class Efectos : CompositorEffect
             Pass("clouds_raymarch").Draw(cloud, [depth, Weather(t), Puffs()], camera, t.Clouds);
             if (Stage == "nubes") { Pass("copia").Draw(screen, [cloud]); return; }
             if (Stage == "fondo") { Pass("copia").Draw(screen, [depth]); return; }
-            Pass("clouds_composite").Draw(color, [screen, depth, cloud], [half.X, half.Y, 1f / half.X, 1f / half.Y]);
+            // Cuánto se ven las estrellas (`moon_dir.w` y `sky_fx.y`): son puntos y no se suavizan.
+            var stars = t.Clouds[8 * 4 + 3] * t.Clouds[43 * 4 + 1];
+            Pass("clouds_composite").Draw(color, [screen, depth, cloud], [half.X, half.Y, 1f / half.X, 1f / half.Y, stars, 0, 0, 0]);
         }
         else Pass("copia").Draw(color, [screen]);
         if (t.Shafts != null)

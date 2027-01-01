@@ -612,6 +612,58 @@ float LcContact(float h, float reach) {
   return mix(0.62, 1.0, smoothstep(0.0, reach, h));
 }
 
+// --- Paredes de roca (`worldgen.md` §23) ------------------------------
+// Un bloque de roca: la celda de Voronoi más cercana le da a todo su
+// pedazo una inclinación y un tono. xyz inclinación (±0,5), w tono (±0,5).
+vec4 RockBlock(vec3 p, float size) {
+  vec3 q = p / size;
+  vec3 b = floor(q - 0.5), id = b;
+  float best = 10.0;
+  for (int i = 0; i < 8; i++) {
+    vec3 c = b + vec3(float(i & 1), float((i >> 1) & 1), float(i >> 2));
+    vec3 d = c + 0.15 + 0.7 * vec3(CarpetHash(c, 4096.0), CarpetHash(c + vec3(17.0), 4096.0),
+                                   CarpetHash(c + vec3(41.0), 4096.0)) - q;
+    float dd = dot(d, d);
+    if (dd < best) { best = dd; id = c; }
+  }
+  return vec4(CarpetHash(id + vec3(5.0), 4096.0), CarpetHash(id + vec3(23.0), 4096.0),
+              CarpetHash(id + vec3(59.0), 4096.0), CarpetHash(id + vec3(83.0), 4096.0)) - 0.5;
+}
+
+// En una pared la malla tiene uno o dos vértices de alto: lo que se pinta en
+// ellos se estira como una cortina. Aquí la roca se calcula en cada píxel:
+// bloques de tres tamaños (cada uno se apaga antes de medir pocos píxeles) y
+// capas anchas torcidas.
+vec3 Cliff(inout Pix pix, vec3 albedo, vec3 up, float dist, inout vec3 n) {
+  vec3 soft = pix.world_normal;
+  float steep = 1.0 - smoothstep(0.66, 0.86, dot(soft, up));
+  steep *= 1.0 - smoothstep(0.0, 0.07, albedo.g - max(albedo.r, albedo.b));
+  if (steep < 0.01) return albedo;
+  float h = length(pix.world_position) - u_weather_snow.z;
+  // Más altos que anchos.
+  vec3 p = pix.world_position - up * (h * 0.45);
+  float small = 1.0 - smoothstep(70.0, 200.0, dist);
+  float mid = 1.0 - smoothstep(700.0, 1600.0, dist);
+  float big = smoothstep(150.0, 600.0, dist);
+  vec4 b = vec4(0.0);
+  if (small > 0.0) b += RockBlock(p, 2.6) * 0.55 * small;
+  if (mid > 0.0) b += RockBlock(p, 13.0) * mid;
+  if (big > 0.0) b += RockBlock(p, 55.0) * big;
+  vec3 facet = normalize(soft + 0.75 * b.xyz);
+  float warp = CloudNoise(p * (1.0 / 70.0));
+  float layer = CloudNoise(vec3((h + warp * 40.0) * (1.0 / 13.0), 3.5, 7.5)) - 0.5;
+  layer *= 1.0 - smoothstep(1500.0, 4000.0, dist);
+  // El sol del cel casi no mira la normal del suelo: la cara de cada bloque va en el tono.
+  float face = 0.30 * dot(facet - soft, normalize(u_sun_dir)) + 0.22 * dot(facet - soft, up);
+  float tone = 1.0 + 0.16 * b.w + 0.85 * face + 0.34 * layer;
+  vec3 rock = albedo * tone * (1.0 + vec3(0.07, 0.01, -0.07) * (layer * 2.0 + b.w));
+  // En la nieve, apenas.
+  float snowy = smoothstep(0.5, 0.8, min(albedo.r, min(albedo.g, albedo.b)));
+  steep *= 1.0 - 0.75 * snowy;
+  n = normalize(mix(n, facet, steep));
+  return mix(albedo, rock, steep);
+}
+
 void Surface(inout Pix pix, inout MaterialInputs material) {
   vec3 v = pix.relative_position;
   vec3 n = cross(dFdx(v), dFdy(v));
@@ -649,7 +701,8 @@ void Surface(inout Pix pix, inout MaterialInputs material) {
   // bien marcadas aunque no le dé el sol.
   float cave_wall = 0.0;
   if (vc.a > 0.8) {
-    albedo = Carpet(pix, vc.rgb, length(v));
+    albedo = Cliff(pix, vc.rgb, up_here, length(v), n);
+    albedo = Carpet(pix, albedo, length(v));
     // Suelo mojado: más oscuro y algo más brillante (`clima.md` §10.6).
     wet = u_weather_wet.x;
     if (wet > 0.001) {
@@ -801,7 +854,9 @@ void Surface(inout Pix pix, inout MaterialInputs material) {
   if (sn.x > 0.001) {
     float alt = length(pix.world_position) - sn.z;
     float cold = smoothstep(sn.y - 8.0, sn.y + 8.0, alt);
-    float flatness = smoothstep(0.5, 0.82, dot(flat_n, up_here));
+    // Con la normal suave: con la de cada cara, en una ladera unas juntaban
+    // nieve y la de al lado no, como un mosaico.
+    float flatness = smoothstep(0.5, 0.82, dot(vc.a > 0.8 ? normalize(pix.world_normal) : flat_n, up_here));
     // La roca picada de una boca o un barranco (alfa 0,55–0,585) no
     // junta nieve fresca: la boca se leía como un cuenco blanco
     // (`cuevas_v2.md` §13.10).

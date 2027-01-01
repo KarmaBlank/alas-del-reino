@@ -1697,6 +1697,7 @@ public partial class WorldGame
             _followCamera.World = world;
         }
         _spawn();
+        Worldloom.Features.Digging.Data.EarlyCaves.Begin(config, LocalState.Rider.Position, DigController.CaveRange);
         if (firstLoad && (StartHour is not null))
         {
             SetHour(D.Mod(StartHour.Value, 24L));

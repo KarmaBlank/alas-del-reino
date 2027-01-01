@@ -614,6 +614,29 @@ De noche las orillas de los huecos se aclaran con ella. En Debug a 720p cuesta d
 3,1 a 5,4 ms de placa con la pantalla llena. Fotos: `--foto-nubes <carpeta>` con
 `WL_DENTRO=1`.
 
+### 16.12 La tormenta también es pintada (2027-01-01, dueño)
+
+«Las nubes se siguen viendo granuladas», y una imagen de cúmulos altísimos: «¿podemos recrear algo
+así?». Era una sola cosa: lo granulado era **la torre de tormenta vista de lejos**, que seguía con
+la forma vieja (§15) y parecía roca derretida con puntitos.
+
+- **Los mismos bollos, cinco veces más grandes** (`kPuffStorm` 290 u, `HeapHere`). En la orilla de
+  la tormenta las dos formas se funden. Cima crema y encendida, sombra azul violeta; la panza y el
+  cielo de quien está debajo siguen oscuros.
+- **De dónde salían los granos**, en orden de peso:
+  - hebras de 5 u a 1500 u de distancia, más finas que un píxel: se apagan según lo que mide el
+    píxel (`Seen`);
+  - la búsqueda de la orilla usaba la carga del clima de otro punto del rayo: cada píxel hallaba
+    otra orilla;
+  - en la orilla justa el redondeo decía «afuera» y el paso siguiente era un salto largo (`edge`);
+  - bordes demasiado duros para bultos tan grandes: ahí la niebla es más rala.
+- **Al pegarlas** se miran 16 texeles con una curva suave y la regla de la profundidad. De noche se
+  saltea donde solo hay estrellas: son puntos y se borraban.
+- **Costo.** El ruido de la tormenta sale de la textura ya calculada; la mancha se calcula cada 24 u
+  del rayo; dentro de la torre los pasos son a su escala (9 u); y con el suavizado alcanza con
+  0,42 de resolución en vez de 0,5. En Debug, las nubes del fondo del menú: toda la placa de
+  10,3 a 7,7 ms. Corriendo en la tormenta, de 8,0 a 5,5 ms.
+
 ## 17. Sin granos, sin cortes y abierto en la montaña (2027-01-01, dueño)
 
 «Las nubes se veían increíbles, ahora se ven demasiado pixeladas.» Eran dos cosas:

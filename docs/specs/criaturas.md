@@ -4260,3 +4260,37 @@ deja una tabla por tramo en `medidas.txt`:
    o el planeo sube solo con térmicas?
 3. ¿Se acepta que en partidas guardadas ~12 monturas ganen membrana,
    vela o alas (§20.6), sin cambiar nada más?
+
+## 21. Nacidas de su lugar (Borrador, 2027-01-01, dueño)
+
+El dueño, con una imagen de un ciervo dorado: «algo así deberían de generarse las criaturas». Es
+referencia de ánimo: ninguna forma se copia.
+
+**Por qué funciona esa imagen:** el cuerpo es simple y fino, y una sola parte es enorme y manda en la
+silueta: la cornamenta es un tronco vivo, con hongos que brillan, flores encima, musgo que cuelga y
+una melena de hojas. Parece nacida de su bosque. Las nuestras tienen el cuerpo bien hecho, pero los
+adornos son chicos y casi iguales en todos los biomas.
+
+**La regla:** cada especie sale de tres decisiones, por semilla.
+
+1. **Una parte protagonista**, hasta 1,5 veces el largo del cuerpo: cornamenta, lomo, cola, melena o
+   caparazón. Solo una; el resto, limpio.
+2. **De qué está hecha**: el material de su bioma. Bosque: tronco y musgo. Nieve: hielo y escarcha.
+   Seco: piedra en capas y espinas. Costa: coral. Volcánico: roca con grietas encendidas. Cavernas:
+   cristal.
+3. **Qué le crece encima**: lo que crece ahí de verdad (hongos, flores, hojas, cristales), con los
+   colores de ese mundo, en racimos y hacia la luz. Uno solo de esos elementos puede brillar.
+
+- Lo que crece usa las mismas fórmulas que la vegetación (hojas, flores, hongos), fundido en la piel
+  de §4.6.1. Hojas y tallos se mecen con el viento y con el paso.
+- Los ojos y la cara no cambian (§4.6.2). Una parte grande no estorba al montar ni al choque: se
+  prueba con la montura, la caja de golpe y las puertas.
+- Presupuesto: nivel A, hasta 9 000 triángulos (hoy 7 000); los mismos FPS con ocho cerca.
+- Un mundo ya empezado conserva sus especies y sus nombres; solo cambia cómo se ven.
+
+**Etapas, cada una con fotos al lado de la imagen:** 1) el ciervo de musgo entero; 2) un animal por
+bioma con las mismas reglas; 3) todo el Códice; 4) los titanes, si gusta.
+- **Luz a través** (2027-01-01, de un video que mandó el dueño): orejas, alas, aletas y hojas de la melena
+  se encienden con el sol detrás, igual que ya lo hacen el pasto, las copas y las crestas de las olas. Va en
+  el mismo dibujo de la piel, con la cuenta que usa el pasto; se mide y solo queda si no baja los FPS. Lo
+  mismo para telas (toldos, capas y, cuando haya barcos, velas).

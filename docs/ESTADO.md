@@ -3,7 +3,7 @@
 Última actualización: 2027-01-01. El plan completo está en
 [specs/migracion_godot.md](specs/migracion_godot.md).
 
-**La v0.29.1 está publicada (2027-01-01)** en las releases de GitHub; quien tiene
+**La v0.29.2 está publicada (2027-01-01)** en las releases de GitHub; quien tiene
 la v0.17.0 o posterior se actualiza desde el juego. El código de Godot
 está en la rama `godot` de ese mismo repo; `main` sigue siendo el de Flutter.
 
@@ -11,8 +11,19 @@ está en la rama `godot` de ese mismo repo; `main` sigue siendo el de Flutter.
 
 El diseño entero quedó aprobado el 2026-12-31: `specs/vision.md` manda sobre los demás.
 Hecho: razas y pueblos que se ven distintos (`aldeas_y_liga.md` §18 y §19). Arcos y
-flechas (`combate_v3.md` §4.1). Guaridas con su bestia (`mazmorras_v2.md` §12). El pueblo vivo (`vida_y_economia.md` §13). Sigue: **monedas y restaurante**, caravanas y ecosistema,
+flechas (`combate_v3.md` §4.1). Guaridas con su bestia (`mazmorras_v2.md` §12). El pueblo vivo (`vida_y_economia.md` §13). Sigue: **prueba chica del agua que choca y se derrama** (`water.md` §26, solo si se quedan los 144 FPS), **monedas y restaurante**, caravanas y ecosistema,
 amenaza y reinos, mar, cielo, forja y hechizos, mañas y dones.
+
+## La v0.29.2 (2027-01-01)
+
+| Qué | Spec |
+|---|---|
+| La torre de tormenta, con los bollos pintados; nubes sin granos y más baratas | `clouds.md` §16.12 |
+| Paredes de roca por píxel y columnas quebradas (terreno 4, protocolo 8) | `worldgen.md` §23 |
+| Entrar a un mundo nuevo con lo cercano ya armado | `rendimiento.md` §12.2 |
+| Al abrir: el mundo, las notas del parche y después las opciones | `menu_principal.md` §1 |
+
+Sin comprobar: GTX 1060, dos copias en línea.
 
 ## La v0.29.1 (2027-01-01)
 

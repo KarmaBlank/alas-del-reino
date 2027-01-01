@@ -577,7 +577,9 @@ public partial class TerrainSampler
             if (broad > 3L)
             {
                 double steep = _smoothstep(0.55, 1.0, slope);
-                var rock = StrataRock(h, grain);
+                // Las capas y los bloques los pinta cada píxel (`worldgen.md` §23): en los
+                // vértices de una pared se estiraban como cortina.
+                var rock = BiomePalette.Rock;
                 // Entre el pasto y la roca hay tierra (`iluminacion.md` §10):
                 // sin ella, el piso de un bosque en ladera era gris cemento.
                 // Donde ya no crece nada (roca, nieve), sigue la roca.
@@ -586,6 +588,7 @@ public partial class TerrainSampler
                 var soil = BiomePalette.Soil.Lerp(land.Color, 0.15).Scale(1L + 0.18 * grain);
                 var under = soil.Lerp(new LinearColor(rock.R * rockR, rock.G * rockG, rock.B * rockB), 1L - green * (1L - bare));
                 color = color.Lerp(under, steep);
+                grain *= 1 - bare;
             }
             // Nieve en las cimas: más baja donde hace frío. Se queda en lo poco
             // empinado (hasta ~40°); en las paredes queda la roca.
