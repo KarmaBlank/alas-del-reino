@@ -963,6 +963,14 @@ public partial class VillagePlanner
             }
             return b;
         }
+        // La huerta [b], recién puesta, en tierra que se pueda arar (`granja.md` §4.8).
+        Building field(Building b, System.Func<double, double, double, bool> fits)
+        {
+            (double, double, double) mine = circles.RemoveLast();
+            var o = GardenSpot.Seat(b, k, h, (double u, double v) => Wet(at(u, v)), fits);
+            circles.Add((o.U, o.V, mine.Item3));
+            return o;
+        }
         // Intenta poner un edificio en el anillo [ring], mirando a la plaza.
         Building place(BuildingKind bk, double ring, double w, double d, double ht, long color = 0, long cells = 0)
         {
@@ -1142,6 +1150,7 @@ public partial class VillagePlanner
                     {
                         continue;
                     }
+                    b = field(b, free);
                     buildings.Add(b);
                     fields.Add(b);
                     break;
@@ -1621,6 +1630,7 @@ public partial class VillagePlanner
                     {
                         continue;
                     }
+                    b = field(b, (double x, double y, double z) => !hits(x, y, z) && !inBuilding(x, y, 2.3) && !onStreet(x, y, 2.3));
                     buildings.Add(b);
                     fields.Add(b);
                     break;

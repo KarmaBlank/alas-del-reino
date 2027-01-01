@@ -618,7 +618,8 @@ diseñaron para el viajero de 0,2 u y hoy mide 0,49 u
     oscuras.
 - **Caserío**: 3–6 casas juntas alrededor de un patio (radio ~5–6 u),
   mirando al centro, con 1–2 **huertas** (surcos con matas y cerco) y un
-  sendero. Sus vecinos trabajan en la huerta.
+  sendero. Sus vecinos trabajan en la huerta, que es como la tuya
+  (`granja.md` §4.8).
 - **Pueblo**: **una calle** recta que cruza una plaza; casas a los dos
   lados mirando a la calle; mercado y sabio a los lados de la plaza y la
   torre en una esquina. 9–14 casas.

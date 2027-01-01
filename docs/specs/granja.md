@@ -234,6 +234,30 @@ Las dos van en la mano derecha (herramienta, de a 1).
   cambia la huerta; el dibujo, una instancia por lado (prototipo 5 de
   `FarmView`, `FarmMeshes.border`).
 
+### 4.8 Las huertas de los vecinos (pedido del dueño, 2027-01-01)
+
+«Sí, hazlas de verdad.» «Tienen que ser las mismas que puede crear el jugador.»
+
+- Las huertas de las aldeas y las tres del pueblo del titán son **la misma
+  huerta**: celdas de 0,7 u, tierra, borde, plantas, crecimiento y cosecha
+  (§4.1–§4.7). Las dibuja y las atiende la granja (`NeighborFields`).
+- **Qué siembran**: cultivos comunes, uno por surco, según la semilla del mundo.
+  Siembran, riegan hasta que madura, la dejan un rato y la cosechan ellos; todo
+  sale del reloj (`NeighborGarden`), así que es igual en todas las PC.
+- **Cosechar**: clic o E, lo mismo que en la tuya, y el aviso agrega «(de los
+  vecinos)». Queda la tierra vacía y ellos la vuelven a sembrar a los 4–8 min.
+- **Sembrar**: con una semilla en la mano, en una celda vacía. Lo que siembras es
+  tuyo: ellos lo riegan y no lo tocan.
+- **Lo notan**: cada planta que tomas deja menos comida en su almacén
+  (`vida_y_economia.md` §13). Hasta 3 por día no les molesta; desde ahí te lo
+  dicen y baja la amistad de todo el pueblo, que es la que da los cambios.
+- **Dónde**: donde tú podrías arar (§4.2). Si el lugar que salió está en cuesta,
+  el pueblo la pone en el mejor cercano, sin gastar azar (`GardenSpot`).
+- En el titán van con su pose. No se pican ni les crece pasto encima.
+- Se guarda solo lo que tocó un jugador (`huertas_vecinos.json`) y en coop se
+  reparte al momento (`grvecino`; al entrar, con `grmundo`).
+- Foto: `--foto-huerta <carpeta>`.
+
 ## 5. Animales de granja
 
 ### 5.1 Especies (originales; tamaño a la escala del viajero ×1,8)

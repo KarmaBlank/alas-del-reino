@@ -12,6 +12,9 @@ public partial class SummonSpotTestYard : SummonProbe
     /// <summary>Muros: rectángulos (x0, z0, x1, z1) sólidos de 0 a 3 u de alto.</summary>
     public readonly DartList<(double, double, double, double)> Walls = new DartList<(double, double, double, double)>();
 
+    /// <summary>Techos altos (un titán del cielo): como [Decks], pero cuentan solo bajo [Under].</summary>
+    public double Under = double.PositiveInfinity;
+
     public static (double, double) _xz(Vector3 d)
     {
         return (d.X * SummonSpotTestLib._r, d.Z * SummonSpotTestLib._r);
@@ -28,7 +31,7 @@ public partial class SummonSpotTestYard : SummonProbe
             double x1 = it1_.Item3;
             double z1 = it1_.Item4;
             double h = it1_.Item5;
-            if (x >= x0 && x <= x1 && z >= z0 && z <= z1)
+            if (x >= x0 && x <= x1 && z >= z0 && z <= z1 && SummonSpotTestLib._r + h <= Under)
             {
                 top = SummonSpotTestLib._r + h;
             }
@@ -109,6 +112,35 @@ public static partial class SummonSpotTestLib
             d.Sub(me.Normalized() * (p.Point - me).Dot(me.Normalized()));
             Comprobar.Expect(d.Length, Comprobar.CloseTo(SummonSpot.Gap + 0.8, 0.01));
             Comprobar.Expect(d.Normalized().Dot(SummonSpotTestLib._fwd), Comprobar.GreaterThan(0.99));
+        });
+        Comprobar.Test("con un titán del cielo encima, sale igual en el suelo", () =>
+        {
+            var w = new SummonSpotTestYard();
+            var me = SummonSpotTestLib._at(w, 0.0, 0.0);
+            w.Decks.Add((-50.0, -50.0, 50.0, 50.0, 40.0));
+            Comprobar.Expect(SummonSpot.Find(w, SummonSpotTestLib._deer, me: me, forward: SummonSpotTestLib._fwd, here: SummonMedium.Ground).Item2, SummonRefusal.Space);
+            w.Under = me.Length + SummonSpot.Level(SummonSpotTestLib._deer);
+            var (p, why) = SummonSpot.Find(w, SummonSpotTestLib._deer, me: me, forward: SummonSpotTestLib._fwd, here: SummonMedium.Ground);
+            Comprobar.Expect(why, Comprobar.IsNull);
+            Comprobar.Expect(p.Point.Length, Comprobar.CloseTo(SummonSpotTestLib._r, 0.01));
+        });
+        Comprobar.Test("llamada en el aire: llega a la silla, a tiempo y sin pasar por el suelo", () =>
+        {
+            Comprobar.Expect(AirCatch.Time(100, 0), Comprobar.CloseTo(0.9, 1e-9));
+            foreach (var (height, falling) in new[] { (5.0, 8.0), (20.0, 22.0), (60.0, 10.0) })
+            {
+                Comprobar.Expect(falling * AirCatch.Time(height, falling), Comprobar.LessThan(height));
+            }
+            var (back, side, down) = AirCatch.At(1, 2, 40);
+            Comprobar.Expect(back + side + down, Comprobar.CloseTo(0, 1e-9));
+            double last = double.PositiveInfinity;
+            for (double k = 0; k <= 1; k += 0.1)
+            {
+                var at = AirCatch.At(k, 2, 5);
+                Comprobar.Expect(at.Down, Comprobar.LessThan(5.0));
+                Comprobar.Expect(at.Back, Comprobar.LessThan(last));
+                last = at.Back;
+            }
         });
         Comprobar.Test("charco chico (1 × 1): la acuática no cabe", () =>
         {

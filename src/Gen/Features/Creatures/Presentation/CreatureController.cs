@@ -725,10 +725,10 @@ public partial class CreatureController
         }
         long i = Party.Last;
         var comp = Party.Party[i];
-        // En el aire solo sale el ave, que te atrapa (§7.1.1).
-        if (_medium() == SummonMedium.Air)
+        // En el aire viene la que vuela, y te atrapa (§7.1.1).
+        if (_upInAir())
         {
-            _say($"Aquí no puede salir {comp.Species.Name}", detail: "En el aire solo sale tu ave");
+            _callInAir(i);
             return;
         }
         var need = SummonNeed.Of(comp.Genome);
@@ -757,7 +757,11 @@ public partial class CreatureController
     public SummonPlace _summonPlace(SummonNeed need, string name)
     {
         var a = Game.LocalState.Active;
-        var (place, why) = SummonSpot.Find(_probe, need, me: a.Position, forward: Game.CameraHeading, here: _medium());
+        // En un salto cuenta como el suelo de abajo.
+        var here = _medium();
+        if (here == SummonMedium.Air) here = SummonMedium.Ground;
+        _probe.Under = a.Position.Length + SummonSpot.Level(need);
+        var (place, why) = SummonSpot.Find(_probe, need, me: a.Position, forward: Game.CameraHeading, here: here);
         if (place is not null)
         {
             return place;
@@ -1605,6 +1609,7 @@ public partial class CreatureController
         }
         var c = _companion;
         // Cayendo, siempre el ave: te atrapa en el aire (`combate.md` §17.10).
+        if (c is not null && !c.Leaving && _catchMe(c)) return;
         if ((c is null) || c.Leaving || Game.LocalState.Rider.IsFalling)
         {
             // Sin compañera afuera viene el ave (si es tuya, §7.1).
@@ -2383,6 +2388,9 @@ public partial class CreatureController
         else if (l.Drive is not null)
         {
             this._applyDrive(l);
+        }
+        else if (_airCallStep(l, dt))
+        {
         }
         else if (l.Body.Airborne && (!(isCompanion && (_riding || CompanionFlight.Flies(l.Genome.Species)))))
         {

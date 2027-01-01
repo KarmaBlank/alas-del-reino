@@ -36,6 +36,10 @@ Entra solo si contesta que sí a las cuatro:
 - ¿Se puede **no hacer** sin quedarse atrás?
 - ¿Se **nota** en el momento? (§4)
 
+Y lo que hay en el mundo **es lo mismo que puede crear el jugador** (dueño,
+2027-01-01: «todo tiene que ser así»): mismas piezas, plantas y reglas. Nada que
+parezca usarse es solo un adorno.
+
 Y no entra si la manera de avanzar es repetir lo mismo para que suba un número.
 
 ## 4. Todo se nota

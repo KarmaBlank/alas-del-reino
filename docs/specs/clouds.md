@@ -694,5 +694,12 @@ el cielo de un día lindo seguía igual.
   (`CloudTowers.Rise`).
 - **Costo** medido en la versión exportada, prendiendo y apagando (1080p Alta, RTX 5070):
   unos 0,1 ms por cuadro.
+- **Que combinen con las de siempre** (dueño, 2027-01-01: «¿por qué unas se ven más como bollos que
+  otras?»). Las de §16 marcan más sus bollos (0,6 y 0,52 en vez de 0,46 y 0,42), pierden menos orilla
+  en hebras (0,65 en vez de 0,85) y a contraluz los pliegues quedan hondos y azulados. Las torres, al
+  revés: la imagen se lee algo borrosa y el resplandor del sol las lava.
 - **Con el cielo gris** se apagan; bajo tierra no se dibujan.
 - Fotos: `--foto-mira sol` con `WL_ALTO=110 WL_GIRO=2` (las cuatro direcciones).
+
+De noche las de cerca se tiñen por (0,42; 0,68; 0,72), el verde azulado de las
+torres: salían blancas al lado de ellas (`PaintedLit`).

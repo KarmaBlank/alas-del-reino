@@ -422,6 +422,9 @@ public sealed class TownController
         Coop.Session?.SendGame(new DartMap<string, object> { { "k", "pueb" }, { "n", DartList<object>.Of([TownLedger.Pack(n)]) } });
     }
 
+    /// <summary>Alguien se llevó comida de la huerta: esa noche hay menos en el almacén.</summary>
+    public void Ate(Village v, double amount) { if (v is not null && Of(v) is not null) Write(v, Good.Food, -(long)(amount * 100), mine: false); }
+
     bool Take(TownNote n)
     {
         if (_notes.Exists(o => o.Nonce == n.Nonce && o.Town == n.Town)) return false;

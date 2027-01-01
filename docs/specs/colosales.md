@@ -443,8 +443,8 @@ con claro** y por semilla:
 - **Monte**: los mismos árboles del mundo, los que le van a cada especie, en
   grupos; matas, flores y piedras (cristales en el de hielo, coral en los de mar).
 - **Pasto** que se mece, y en el pueblo un sendero de la escalera a la piedra.
-- **Con pueblo** (la tortuga): cinco carpas de cuero sobre costillas, huerta en
-  bancales, secaderos, el fuego del medio, bultos amarrados y sogas con faroles y
+- **Con pueblo** (la tortuga): cinco carpas de cuero sobre costillas, tres huertas
+  de verdad (`granja.md` §4.8), secaderos, el fuego del medio, bultos amarrados y sogas con faroles y
   banderines de cuerno a cuerno.
 
 No crece nada a menos de 4 u de la piedra ni a 11 u del centro de la obra del

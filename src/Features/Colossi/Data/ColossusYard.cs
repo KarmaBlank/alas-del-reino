@@ -22,6 +22,21 @@ public sealed class ColossusYard
     /// <summary>Hasta dónde del campamento no crece nada (u).</summary>
     const double Camp = 7.5;
 
+    /// <summary>Las huertas del pueblo: dónde va cada una y hacia dónde, y sus celdas.</summary>
+    public static readonly (double X, double Z, double Turn)[] Beds = [(8.5, 9.0, 0.3), (8.0, 12.2, 0.25), (12.0, 10.2, 0.35)];
+    public const long BedWide = 4, BedDeep = 2;
+    /// <summary>Lo más que sube el verde del claro sobre su piso: la tierra arada va por encima.</summary>
+    public const double Turf = 0.05;
+
+    /// <summary>El centro de una celda de [bed] sobre el piso del claro, y sus dos lados.</summary>
+    public static (Vector3 At, Vector3 X, Vector3 Z) BedCell((double X, double Z, double Turn) bed, long key)
+    {
+        Vector3 x = Vector3.Create(M.Cos(bed.Turn), 0, M.Sin(bed.Turn)), z = Vector3.Create(-M.Sin(bed.Turn), 0, M.Cos(bed.Turn));
+        var (i, j) = PlotRules.Unkey(key);
+        var (a, b) = PlotRules.Center(i, j);
+        return (Vector3.Create(bed.X, 0, bed.Z) + x * (a - BedWide * BaseRules.Cell / 2) + z * (b - BedDeep * BaseRules.Cell / 2), x, z);
+    }
+
     public readonly VillageMesh Ground;
     public readonly VillageMesh Built;
     public readonly List<YardKind> Kinds = [];
@@ -283,24 +298,19 @@ public sealed class ColossusYard
             Solid(x, z, r, tall);
             _taken.Add((x, z, r + 0.5));
         }
-        // Huerta en bancales, con lo que trae el viento del camino.
-        foreach (var (x, z, turn) in new[] { (8.5, 9.0, 0.3), (8.0, 12.2, 0.25), (12.0, 10.2, 0.35) })
+        // La huerta la dibuja y la cuida la granja (`granja.md` §4.8); aquí, su lugar y su borde.
+        foreach (var bed in Beds)
         {
-            var fr = At(x, z, turn);
-            o.Begin(fr, Surf.Wood);
-            o.Box(fr, 0, 0, 1.5, 0.75, 0, 0.26, wood * 1.4);
-            o.Of = Surf.Dirt;
-            o.Box(fr, 0, 0, 1.42, 0.67, 0.2, 0.29, soil);
-            for (var i = 0; i < 6; i++)
-                for (var j = 0; j < 3; j++)
-                {
-                    double a = -1.2 + i * 0.48, b = (j - 1) * 0.42, g = Roll(0.14, 0.22);
-                    o.Leaves(fr, a, b, g, g, 0.3, 0.3 + g * 1.3, 5, Roll(0, 6), Mix(Vector3.Create(0.16, 0.42, 0.1), Vector3.Create(0.45, 0.55, 0.12), _rng.NextDouble()));
-                    if (_rng.NextDouble() < 0.35) { o.Of = Surf.Plain; o.Lathe(fr, a + 0.08, b + 0.05, [(0, 0.3), (0.07, 0.34), (0.06, 0.42), (0, 0.45)], 6, Vector3.Create(0.75, 0.3, 0.08)); }
-                }
-            o.Shade();
-            Solid(x, z, 0.8, 0.3);
-            _taken.Add((x, z, 1.7));
+            var cells = new List<long>();
+            for (long i = 0; i < BedWide; i++) for (long j = 0; j < BedDeep; j++) cells.Add(PlotRules.Key(i, j));
+            foreach (var e in BedBorder.Of(cells).Fence)
+            {
+                var (p, along, across) = BedCell(bed, PlotRules.Key(e.I, e.J));
+                var side = p + along * (e.Dx * 0.35) + across * (e.Dz * 0.35);
+                double tall = BaseRules.Cell + 2 * BedBorder.Radius;
+                Solid(side.X, side.Z, BedBorder.Radius, tall, e.Dx != 0 ? across : along, BedBorder.AxisY - tall / 2);
+            }
+            _taken.Add((bed.X, bed.Z, 1.9));
         }
         // Secadero de pieles y pescado.
         foreach (var (x, z, turn) in new[] { (-9.5, 1.5, 1.4), (5.5, -7.6, 0.2) })

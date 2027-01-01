@@ -249,6 +249,7 @@ public sealed class Dibujante
         foreach (var n in Vec4s) RS.GlobalShaderParameterAdd(n, RS.GlobalShaderParameterType.Vec4, new Vector4());
         RS.GlobalShaderParameterAdd("wl_lights", RS.GlobalShaderParameterType.Sampler2D, default(Rid));
         RS.GlobalShaderParameterAdd("wl_env_intensity", RS.GlobalShaderParameterType.Float, 0f);
+        RS.GlobalShaderParameterAdd("wl_night", RS.GlobalShaderParameterType.Vec4, Vector4.Zero);
         RS.GlobalShaderParameterAdd("wl_env_transform", RS.GlobalShaderParameterType.Mat3, Basis.Identity);
     }
 
@@ -294,6 +295,7 @@ public sealed class Dibujante
             }
         }
         if (s.EnvironmentIntensity is var e && e != _env) RS.GlobalShaderParameterSet("wl_env_intensity", (float)(_env = e));
+        if (s.NightFill is var (nx, ny, nz) && (nx, ny, nz) != _night) { _night = (nx, ny, nz); RS.GlobalShaderParameterSet("wl_night", new Vector4((float)nx, (float)ny, (float)nz, 0)); }
         var m = s.EnvironmentTransform.Storage;
         var b = new Basis(new Vector3(m[0], m[1], m[2]), new Vector3(m[3], m[4], m[5]), new Vector3(m[6], m[7], m[8]));
         if (b != _turn) RS.GlobalShaderParameterSet("wl_env_transform", _turn = b);
@@ -320,6 +322,7 @@ public sealed class Dibujante
                 Global("wl_sh" + i, new Vector4((float)env.Terms[i * 3], (float)env.Terms[i * 3 + 1], (float)env.Terms[i * 3 + 2], 0));
         }
     }
+    (double, double, double) _night;
     double _env = -1;
     Basis _turn;
 

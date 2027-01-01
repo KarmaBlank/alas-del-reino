@@ -40,6 +40,10 @@ void fragment() {
   float far = length(v_at - CAMERA_POSITION_WORLD);
   float air = mix(0.5, 0.02, smoothstep(0.0, 0.45, height)) + 0.1 * smoothstep(2500.0, 6500.0, far);
   color = mix(color, mix(u_air, u_zenith, 0.25 * smoothstep(0.2, 1.1, height)), clamp(air, 0.0, 0.85));
+  // El resplandor del sol las lava igual que a las nubes de siempre: a contraluz
+  // quedaban azules y nítidas al lado de otras casi blancas.
+  float glare = (0.55 * pow(toward, 5.0) + 0.3 * pow(toward, 24.0)) * u_hour.y * (1.0 - 0.6 * low);
+  color = mix(color, mix(u_air, vec3(dot(u_air, vec3(0.3, 0.5, 0.2))), 0.5) * 1.15, glare);
 
   float a = Cover(m.a, height, view, CAMERA_POSITION_WORLD);
   ALBEDO = color * a;

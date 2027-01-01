@@ -155,7 +155,7 @@ public partial class VillageMeshBuilder
                     _wall(frame, b, culture, tone, solid);
                     break;
                 case var c5_ when c5_ == BuildingKind.Garden:
-                    _garden(frame, b, solid, rng);
+                    // La dibuja la granja, igual que las del jugador (`granja.md` §4.8).
                     break;
                 case var c6_ when c6_ == BuildingKind.Stadium:
                     _stadium(frame, b, culture, solid);
@@ -352,37 +352,6 @@ public partial class VillageMeshBuilder
         {
             double cb = (-hw) + (i + 0.5) * ((2L * hw) / n);
             @out.Box(fr, 0.0, cb, hd, (hw / n) * 0.55, top, top + 0.07, stone);
-        }
-    }
-
-    /// <summary>Huerta de un caserío (§14.10): tierra arada con surcos de matas.</summary>
-    public void _garden(Frame fr, Building b, VillageMeshBuilderBuilder @out, DartRandom rng)
-    {
-        var soil = VillageMeshBuilderLib._rgb(0x6e5038L, 1.0);
-        var dark = VillageMeshBuilderLib._rgb(0x553c2aL, 1.0);
-        double hd = b.Depth / 2L;
-        double hw = b.Width / 2L;
-        @out.Box(fr, 0.0, 0.0, hd, hw, b.Base, b.Floor + 0.015, soil);
-        const long rows = 4;
-        for (long r = 0; r < rows; r++)
-        {
-            double a = (-hd) + (r + 0.5) * ((2L * hd) / rows);
-            @out.Box(fr, a, 0.0, (hd / rows) * 0.35, hw * 0.92, b.Floor + 0.015, b.Floor + 0.03, dark);
-            // Matas a lo largo del surco.
-            for (long m = 0; m < 6; m++)
-            {
-                double cb = (-hw) * 0.85 + m * ((hw * 1.7) / 5L);
-                var green = VillageMeshBuilderLib._rgb(rng.NextBool() ? 0x5f9440L : 0x77a84aL, 1.0);
-                @out.Box(fr, a, cb, 0.025, 0.025, b.Floor + 0.03, b.Floor + 0.06 + rng.NextDouble() * 0.03, green);
-            }
-        }
-        // Cerco bajo en las cuatro esquinas.
-        var wood = VillageMeshBuilderLib._rgb(0x7a5a3aL, 1.0);
-        foreach (var it30_ in DartList<(long, long)>.Of(new (long, long)[] { (-1L, -1L), (1L, -1L), (1L, 1L), (-1L, 1L) }))
-        {
-            long x = it30_.Item1;
-            long y = it30_.Item2;
-            @out.Box(fr, x * hd, y * hw, 0.01, 0.01, b.Floor, b.Floor + 0.1, wood);
         }
     }
 

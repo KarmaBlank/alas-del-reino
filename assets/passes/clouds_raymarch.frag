@@ -358,22 +358,22 @@ float Heap(highp vec3 q, highp vec3 up, float c, float t, float size, float lod,
   float top = body * (0.2 + 0.72 * peak);
   g_depth = top - t;
   g_thick = top;
-  if (g_depth < -0.45) return 0.0;
+  if (g_depth < -0.5) return 0.0;
   // Que los bollos no queden como bolas de billar: el aire los tuerce un poco.
   if (lod < 0.9) q += SoftSwirl(q / (size * 0.8)) * (size * 0.22);
   float big = Puff(q / size);
   // Los bollos crecen con la altura: la base queda tranquila.
   float up_t = smoothstep(0.05, 0.5, t);
   float grow = mix(0.35, 1.0, up_t);
-  g_depth += (big - 0.4) * 0.46 * grow;
+  g_depth += (big - 0.4) * 0.6 * grow;
   g_puffs = clamp(0.3 * peak + 0.6 * big + 0.24, 0.0, 1.0);
-  if (g_depth < -0.26) return 0.0;
+  if (g_depth < -0.31) return 0.0;
   // Los medianos y chicos solo donde pueden mover la orilla o la sombra.
   if (g_depth < 0.45) {
     float mid = Puff(q / (size * 0.46) + vec3(5.1));
     g_puffs = clamp(g_puffs + 0.6 * mid - 0.24, 0.0, 1.0);
     // La planta también se ondula: con la nube encima, su orilla era una pared recta.
-    g_depth += (mid - 0.4) * 0.42 * max(up_t * grow, 0.3);
+    g_depth += (mid - 0.4) * 0.52 * max(up_t * grow, 0.3);
     if (lod < 0.9 && abs(g_depth) < 0.2) {
       g_depth += (Puff(q / (size * 0.17) + vec3(9.4)) - 0.4) * 0.1 * up_t * grow * (1.0 - lod);
     }
@@ -396,7 +396,7 @@ float Wisps(highp vec3 q, float d, float near, float size) {
   float a = mix(0.3, abs(SoftNoise(q / (13.0 * size) + vec3(3.1)) * 2.0 - 1.0), Seen(13.0 * size));
   float b = mix(0.3, abs(SoftNoise(q / (5.0 * size) + vec3(8.7)) * 2.0 - 1.0), Seen(5.0 * size));
   float edge = 1.0 - d;
-  return clamp(d - (a * 0.65 + b * 0.35) * 0.85 * near * edge, 0.0, 1.0);
+  return clamp(d - (a * 0.65 + b * 0.35) * 0.65 * near * edge, 0.0, 1.0);
 }
 const float kPuffLow = 58.0;
 const float kPuffHigh = 70.0;
@@ -586,7 +586,9 @@ vec3 PaintedLit(float puffs, float depth, float hf, float titan, float sun_up, f
       vec3(0.1, 0.105, 0.115) * (sun_up * (1.0 - 0.75 * low));
   // La panza, vista desde abajo, con más relieve: si no, es una losa lisa.
   float belly = 1.0 - smoothstep(0.0, 0.35, hf);
-  cool *= mix(0.76 - 0.2 * belly, 1.12 + 0.06 * belly, round_);
+  // También a contraluz se ve cada bollo: los pliegues, más hondos y azulados,
+  // como en los cúmulos del horizonte (§18). Si no, era una mancha gris lisa.
+  cool *= mix(vec3(0.58, 0.66, 0.86) - 0.12 * belly, vec3(1.16 + 0.04 * belly), round_);
   // Donde la nube es gruesa pasa menos luz: la orilla queda clara y el medio, sombra.
   cool *= 1.0 + belly * mix(0.14, -0.34, smoothstep(0.2, 0.85, g_thick));
   vec3 warm = mix(vec3(dot(cl.sun_color.xyz, vec3(0.33))), cl.sun_color.xyz, mix(0.55, 0.95, low)) *
@@ -594,9 +596,12 @@ vec3 PaintedLit(float puffs, float depth, float hf, float titan, float sun_up, f
       (sun_up * (1.55 + 0.35 * phase));
   // Y lo que da al sol se dora, con degradé hacia adentro.
   vec3 gold = cl.sun_color.xyz * (sun_up * low * (0.5 + phase) * (1.0 - shade) * (1.0 - shade));
-  return cool * (0.86 + 0.2 * hf) + warm * (day * (1.0 - 0.2 * low)) + gold * vec3(1.7, 1.5, 0.75) +
+  // De noche, del mismo verde azulado que las torres lejanas: si no, las de
+  // cerca salían blancas al lado de ellas.
+  vec3 moonlit = mix(vec3(1.0), vec3(0.42, 0.68, 0.72), cl.moon_dir.w);
+  return moonlit * (cool * (0.86 + 0.2 * hf) + warm * (day * (1.0 - 0.2 * low)) + gold * vec3(1.7, 1.5, 0.75) +
       // El sol bajo también enciende la panza, del lado de donde viene.
-      cl.sun_color.xyz * vec3(1.0, 0.92, 0.55) * (belly * low * sun_up * (0.1 + 0.22 * phase) * (1.0 - 0.6 * smoothstep(0.2, 0.85, g_thick)));
+      cl.sun_color.xyz * vec3(1.0, 0.92, 0.55) * (belly * low * sun_up * (0.1 + 0.22 * phase) * (1.0 - 0.6 * smoothstep(0.2, 0.85, g_thick))));
 }
 
 // --- Dentro de una nube (`clouds.md` §16.11) ---------------------------
@@ -774,7 +779,7 @@ vec4 MarchHigh(highp vec3 cam, highp vec3 dir, highp float scene_t,
     step *= max(cl.scales.z, 1.0);
     // Lejos de la orilla se avanza más: al tocarla, se busca hacia atrás.
     if (cl.sky_fx.w > 0.5 && d <= 0.0 && !edge && cover > 0.01 && PaintedOf(charge) >= 1.0) {
-      step *= 1.0 + clamp((-g_depth - 0.24) * 6.0, 0.0, 1.3);
+      step *= 1.0 + clamp((-g_depth - 0.29) * 6.0, 0.0, 1.3);
     }
     step = max(step, Share(end - t, 64 - i));
     highp float next = min(t + step, end);
@@ -1001,7 +1006,7 @@ void main() {
       // fino sobraba (la orilla se busca aparte, exacta).
       if (fine) step *= 1.0 + 1.2 * TowerOf(charge);
       if (cl.sky_fx.w > 0.5 && d <= 0.0 && !edge && cover > 0.01 && PaintedOf(charge) >= 1.0) {
-        step *= 1.0 + clamp((-g_depth - 0.24) * 6.0, 0.0, 1.3);
+        step *= 1.0 + clamp((-g_depth - 0.29) * 6.0, 0.0, 1.3);
       }
       // Los bultos de la torre son enormes: a [g_depth] de la orilla no puede haber nube cerca.
       if (d <= 0.0 && !edge && cover > 0.01) step = max(step, TowerOf(charge) * clamp((-g_depth - 0.12) * 60.0, 0.0, 40.0));

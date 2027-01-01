@@ -70,6 +70,7 @@ public partial class WorldGame
     /// Cuánto queda de la exposición con la luna alta (`NightLook`).
     /// `WL_NOCHE=&lt;número&gt;` la cambia para comparar en las fotos.
     /// </summary>
+    static readonly double NightGain = DartDouble.TryParse(DartPlatform.Environment["WL_RELLENO"] ?? "") ?? 1.0;
     public static readonly double NightExposure = DartDouble.TryParse(DartPlatform.Environment["WL_NOCHE"] ?? "") ?? NightLook.ExposureKeep;
     /// <summary>
     /// El ave que eligió el jugador (`mount.md` §14.7); null: la del
@@ -2078,6 +2079,23 @@ public partial class WorldGame
         _onSwimMount = (tuning is { } t54_ ? ((bool?)t54_.SurfaceDive) : default(bool?)) ?? false;
     }
 
+    /// <summary>La montura te atrapó en el aire (`criaturas.md` §7.1.1): sigue volando con tu impulso.</summary>
+    public void TakeWing()
+    {
+        var r = _sim.Rider;
+        var v = r.Velocity;
+        double vertical = v.Dot(r.Up), flat = (v - r.Up * vertical).Length;
+        double pitch = D.Clamp(System.Math.Atan2(vertical, System.Math.Max(flat, 0.5)), -0.5, 0.3);
+        r.Mode = MotionMode.Airborne;
+        r.Hop = r.Fling = r.Hooked = false;
+        r.Drift.SetZero();
+        r.PitchAngle = pitch;
+        r.Speed = System.Math.Max(System.Math.Min(System.Math.Sqrt(flat * flat + vertical * vertical), _ride.Walker.Tuning.MaxSpeed), _ride.Walker.Tuning.CruiseSpeed);
+        r.Climb = System.Math.Max(vertical, -6.0);
+        r.Lift = r.FlapPower = 0.0;
+        r.ActionHeld = true;
+    }
+
     /// <summary>
     /// Montado en una criatura de agua (pescar montado,
     /// `pesca_y_cocina.md` §4.2.11).
@@ -3988,6 +4006,9 @@ public partial class WorldGame
         {
             Scene.EnvironmentIntensity = env;
         }
+        // Ni en la cueva ni bajo techo, y entra y sale de a poco con el día.
+        double dark = night * (1L - _cover) * (1L - _deep) * (1L - under) * NightGain;
+        Scene.NightFill = (NightLook.Everywhere.X * dark, NightLook.Everywhere.Y * dark, NightLook.Everywhere.Z * dark);
         var post = Scene.PostProcess;
         // Tibio de día; dorado al atardecer.
         double temperature = (0.05 + 0.12 * golden - 0.08 * night - 0.07 * gloom) * (1L - under) + UnderwaterLook.Temperature * under;

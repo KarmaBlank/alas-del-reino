@@ -131,15 +131,17 @@ public partial class PlanetFlightWorld : FlightWorld
     /// pedestal de un santuario), o null: para las criaturas, que caminan
     /// sobre el piso de verdad (`criaturas.md` §7.1.1). Antes el lomo solo
     /// estaba mientras el viajero iba encima: sin él la criatura caía al
-    /// terreno de abajo, dentro del titán.
+    /// terreno de abajo, dentro del titán. Lo que pasa de [under] (radio)
+    /// es techo y no cuenta.
     /// </summary>
-    public double? Raised(Vector3 d)
+    public double? Raised(Vector3 d, double under = double.PositiveInfinity)
     {
         double? top = _raised(d);
+        if (top > under) top = null;
         foreach (var f in Decks.Values)
         {
             double? h = f(d);
-            if ((h is not null) && ((top is null) || h.Value > top.Value))
+            if ((h is not null) && h.Value <= under && ((top is null) || h.Value > top.Value))
             {
                 top = h.Value;
             }

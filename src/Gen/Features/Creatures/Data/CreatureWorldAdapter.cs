@@ -82,7 +82,7 @@ public partial class FlightCreatureWorld : CreatureWorld
         var w = World;
         if (w is PlanetFlightWorld)
         {
-            double? top = ((PlanetFlightWorld)w).Raised(d);
+            double? top = ((PlanetFlightWorld)w).Raised(d, p.Length + RaisedReach);
             if ((top is not null) && top.Value > floor && top.Value <= p.Length + RaisedReach)
             {
                 return d * top.Value;

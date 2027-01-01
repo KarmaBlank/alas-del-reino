@@ -139,6 +139,12 @@ IndirectTerms IndirectLight(MaterialInputs m, vec3 world_normal, vec3 view, floa
   vec3 multi = lost * single * avg / (1.0 - avg * lost);
   vec3 kd = m.base_color.rgb * (1.0 - m.metallic) * (1.0 - single - multi);
   o.diffuse = (multi + kd) * irradiance * occlusion;
+#ifndef WL_AGUA
+  // De noche el ojo casi no separa colores: lo que se suma va más gris, y lo
+  // muy oscuro (la tierra arada) también se lee.
+  o.diffuse += mix(vec3(dot(kd, vec3(0.3, 0.5, 0.2))), kd, 0.4) * wl_night.rgb * occlusion
+      + 0.08 * (1.0 - m.metallic) * wl_night.rgb * occlusion;
+#endif
   o.specular = single * mirror * m.specular * occlusion;
   return o;
 }

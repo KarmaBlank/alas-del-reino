@@ -143,6 +143,9 @@ public static partial class SummonSpot
     /// <summary>Giros alrededor del jugador que prueba si delante no cabe (rad).</summary>
     public static readonly DartList<double> Turns = DartList<double>.Unmodifiable(new double[] { 0.0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9, System.Math.PI });
 
+    /// <summary>Cuánto más arriba o más abajo que tú puede salir (u).</summary>
+    public static double Level(SummonNeed need) => System.Math.Max(1.5, need.Height + 0.5);
+
     /// <summary>Si [need] puede salir con el jugador en [here] (sin mirar el lugar).</summary>
     public static bool AllowedIn(SummonNeed need, SummonMedium here)
     {
@@ -221,7 +224,7 @@ public static partial class SummonSpot
         }
         // A tu nivel: no abajo de un acantilado ni del lomo de un titán.
         double base0 = (medium == SummonMedium.Water) ? water0.Value : floor0;
-        if (System.Math.Abs((base0 - meR)) > System.Math.Max(1.5, need.Height + 0.5))
+        if (System.Math.Abs((base0 - meR)) > Level(need))
         {
             return ((SummonPlace)(null), true);
         }

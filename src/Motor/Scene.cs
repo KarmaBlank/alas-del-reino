@@ -24,6 +24,8 @@ public class Scene
     public SkyEnvironment SkyEnvironment;
     public Matrix3 EnvironmentTransform = Matrix3.Identity();
     public double EnvironmentIntensity = 1, Exposure = 1;
+    /// <summary>Luz pareja que se suma al cielo sobre lo opaco (la noche).</summary>
+    public (double R, double G, double B) NightFill;
     public readonly Fog Fog = new();
     public readonly GodRaysSettings GodRays = new();
     public readonly PostProcessSettings PostProcess = new();

@@ -13,6 +13,7 @@
 shader_type spatial;
 render_mode cull_disabled, world_vertex_coords, fog_disabled, ambient_light_disabled, specular_disabled, blend_premul_alpha, depth_draw_never, shadows_disabled;
 
+#define WL_AGUA
 #include "motor.gdshaderinc"
 #include "motor_luz.gdshaderinc"
 

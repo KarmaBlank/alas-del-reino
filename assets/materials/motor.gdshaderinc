@@ -7,6 +7,8 @@ global uniform vec4 wl_sun_direction;
 global uniform vec4 wl_sun_light;
 // Fuerza de la luz del cielo.
 global uniform float wl_env_intensity;
+// La luz pareja de la noche, para que lo que no alcanza la luna se lea (`lighting.md`).
+global uniform vec4 wl_night;
 // Mundo → cielo: lleva el arriba del jugador a +Y.
 global uniform mat3 wl_env_transform;
 // El cielo en degradé.

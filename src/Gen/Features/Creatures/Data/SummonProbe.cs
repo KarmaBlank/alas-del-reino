@@ -12,6 +12,12 @@ public partial class FlightSummonProbe : SummonProbe
 {
     public readonly FlightWorld World;
 
+    /// <summary>
+    /// Lo que está más alto que esto (radio, u) es techo y no piso: con un titán del
+    /// cielo pasando por encima, su lomo contaba como el suelo y nada cabía.
+    /// </summary>
+    public double Under = double.PositiveInfinity;
+
     public FlightSummonProbe(FlightWorld world)
     {
         this.World = world;
@@ -23,7 +29,7 @@ public partial class FlightSummonProbe : SummonProbe
         var w = World;
         if (w is PlanetFlightWorld)
         {
-            double? top = ((PlanetFlightWorld)w).Raised(dir);
+            double? top = ((PlanetFlightWorld)w).Raised(dir, Under);
             if ((top is not null) && top.Value > f)
             {
                 return top.Value;

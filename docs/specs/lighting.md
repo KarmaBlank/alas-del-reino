@@ -716,6 +716,15 @@ valles y la luna reflejada en el agua. Los números viven en
 | Rebote del suelo | (0,015; 0,02; 0,03) | (0,03; 0,055; 0,045) |
 | Neblina | la del día, azul marino | + (0,05; 0,12; 0,13) y +0,0009 de densidad con la luna |
 
+- **Luz pareja de noche** (2027-01-01): el suelo, el lomo de los titanes y los
+  costados sin luna quedaban en negro puro (0 de 255) bajo nubes muy claras. Todo
+  lo opaco suma `NightLook.Everywhere` (0,12; 0,17; 0,17) por su color, con seis
+  partes de diez en gris (de noche casi no se ven colores) y un mínimo para la
+  tierra oscura. Entra con el anochecer; no va bajo techo, en cuevas, bajo el agua
+  ni en el agua. Medido: la mitad de abajo de la foto del titán pasa de (0; 38; 0) a
+  (21; 72; 28) y la de una ladera en sombra, de 0 a (0; 15; 9); en la referencia
+  hay (24; 37; 33).
+
 - **Luna**: disco de 0,026 rad (antes 0,038) y halo más ancho y suave,
   color teal claro (`clouds_raymarch.frag`).
 - **Luna en el agua**: `water.gdshader` y `lake.gdshader` suman un brillo de luna

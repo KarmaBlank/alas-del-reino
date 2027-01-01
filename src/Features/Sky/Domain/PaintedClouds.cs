@@ -54,20 +54,20 @@ public static class PaintedClouds
         c += (peak - 0.6 - 0.26 * open) * (0.6 + 1.3 * open) * Smooth(0, 0.3, c);
         var body = Smooth(0.02, 0.55, c);
         var depth = body * (0.2 + 0.72 * peak) - t;
-        if (depth < -0.45) return 0;
+        if (depth < -0.5) return 0;
         var s = q / (size * 0.8);
         q += (Vector3.Create(Noise(s), Noise(s + Vector3.Create(9.3, 4.1, 17.7)), Noise(s + Vector3.Create(21.9, 13.3, 6.7))) - Vector3.All(0.5)) * (size * 0.22);
         var big = Puff(q / size);
         var rise = Smooth(0.05, 0.5, t);
         var grow = 0.35 + 0.65 * rise;
-        depth += (big - 0.4) * 0.46 * grow;
+        depth += (big - 0.4) * 0.6 * grow;
         var puffs = System.Math.Clamp(0.3 * peak + 0.6 * big + 0.24, 0, 1);
-        if (depth < -0.26) return 0;
+        if (depth < -0.31) return 0;
         if (depth < 0.45)
         {
             var mid = Puff(q / (size * 0.46) + Vector3.All(5.1));
             puffs = System.Math.Clamp(puffs + 0.6 * mid - 0.24, 0, 1);
-            depth += (mid - 0.4) * 0.42 * rise * grow;
+            depth += (mid - 0.4) * 0.52 * rise * grow;
             if (System.Math.Abs(depth) < 0.2) depth += (Puff(q / (size * 0.17) + Vector3.All(9.4)) - 0.4) * 0.1 * rise * grow;
         }
         var bottom = (t - 0.07) * 1.4 + (puffs - 0.62) * 0.9 + (body - 1) * 0.25;
@@ -75,7 +75,7 @@ public static class PaintedClouds
     }
 
     static double Wisps(Vector3 q, double d) => d is <= 0 or >= 0.98 ? d
-        : System.Math.Clamp(d - (Crest(q / 13.0, 3.1) * 0.65 + Crest(q / 5.0, 8.7) * 0.35) * 0.85 * (1 - d), 0, 1);
+        : System.Math.Clamp(d - (Crest(q / 13.0, 3.1) * 0.65 + Crest(q / 5.0, 8.7) * 0.35) * 0.65 * (1 - d), 0, 1);
 
     static double Crest(Vector3 p, double shift) => System.Math.Abs(Noise(p + Vector3.All(shift)) * 2 - 1);
     static double Puff(Vector3 p) => CloudPuffs.Read(p.X / CloudPuffs.Cells, p.Y / CloudPuffs.Cells, p.Z / CloudPuffs.Cells, 0);

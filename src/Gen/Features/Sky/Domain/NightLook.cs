@@ -45,6 +45,8 @@ public static partial class NightLook
     /// verde azulados (antes (0,042; 0,062; 0,13) y (0,015; 0,02; 0,03)).
     /// </summary>
     public static readonly Vector3 Fill = Vector3.Create(0.065, 0.14, 0.13);
+    /// <summary>La luz pareja de la noche sobre todo lo opaco: nada queda negro.</summary>
+    public static readonly Vector3 Everywhere = Vector3.Create(0.12, 0.17, 0.17);
     public static readonly Vector3 Bounce = Vector3.Create(0.03, 0.055, 0.045);
     /// <summary>
     /// Neblina de noche: color teal que se suma al del aire y densidad de

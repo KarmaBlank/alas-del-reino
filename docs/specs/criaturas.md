@@ -1691,13 +1691,18 @@ cualquiera; solo puedo tener una afuera. Invocarla y desinvocarla.
     un pedestal): las terrestres y las voladoras.
   - **En el agua**: solo las acuáticas (y las anfibias) y el ave, que
     queda flotando posada sobre el agua (`mount.md` §18.1).
-  - **En el aire** (cayendo o planeando): solo el ave, que viene a
-    atraparte. Las compañeras, en el aire, todavía no salen.
+  - **En el aire** (cayendo o planeando): el ave y las que
+    vuelan (dueño, 2027-01-01: «en el aire debería poder llamar si vuela»). La
+    que se monta llega de atrás y de abajo en 0,3 a 0,9 s (`AirCatch`), te
+    atrapa y sigue volando con tu impulso; la que no se monta vuela a tu lado.
+    A menos de 4 u del suelo es un salto: sale en el suelo.
   - Si no se puede: «Aquí no puede salir X».
 - **Se decide por lo que hay bajo el punto de aparición**, no por el
   planeta:
   - el piso cuenta lo que se pisa: el terreno, el lomo de un titán y
-    los pedestales (`PlanetFlightWorld.raised`);
+    los pedestales (`PlanetFlightWorld.raised`). Lo que queda más alto que
+    tu nivel es techo: con un titán del cielo encima, su lomo contaba como
+    piso y en pleno campo decía «No hay espacio» (0.29.3);
   - el agua cuenta el mar, los lagos y el agua que pone el jugador
     (`liquidSurface`).
 - **Espacio mínimo**, de su cuerpo (`SummonNeed.of`): largo de la

@@ -78,8 +78,17 @@ public partial class FarmView
         // Cerca con sombra; lejos sin sombra. Nada entra al reflejo (§11).
         var near = new InstanceLayer(material, meshes.Cast<(MeshData Lod0, MeshData Lod1)?>(), name: "granja-cerca", singleLod: true, shadowLods: DartSet<long>.Of(new long[] { 1L }));
         var far = new InstanceLayer(material, meshes.Cast<(MeshData Lod0, MeshData Lod1)?>(), name: "granja-lejos", singleLod: true);
-        return new FarmView(default(FarmView.CtorPrivate), scene, material, near, far);
+        return new FarmView(default(FarmView.CtorPrivate), scene, material, near, far) { _meshes = meshes };
     }
+
+    /// <summary>Lo mismo que [Near], pero en el marco de un nodo que se mueve (el lomo de un titán).</summary>
+    public (InstanceLayer Layer, Node Node) Carried(string name)
+    {
+        var layer = new InstanceLayer(Material, _meshes.Cast<(MeshData Lod0, MeshData Lod1)?>(), name: name, singleLod: true, shadowLods: DartSet<long>.Of(new long[] { 1L }), cullInstances: false);
+        return (layer, layer.Root);
+    }
+
+    DartList<(MeshData Lod0, MeshData Lod1)> _meshes;
 
     public static (MeshData Lod0, MeshData Lod1) _pair(MeshArraysOfMeshArrays m)
     {

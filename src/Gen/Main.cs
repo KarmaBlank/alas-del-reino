@@ -275,6 +275,14 @@ public static partial class MainLib
             TestMode.On = true;
             OrdenPhoto.Start();
         }
+        // `--foto-llamada <carpeta>`: llamar con un titán encima y en el aire (`criaturas.md` §7.1.1).
+        long llamada = args.IndexOf("--foto-llamada");
+        if (llamada >= 0 && llamada + 1 < args.Length)
+        {
+            LlamadaPhoto.Dir = args[llamada + 1];
+            TestMode.On = true;
+            LlamadaPhoto.Start();
+        }
         // `--foto-guarida <carpeta>`: la guarida y su bestia (`mazmorras_v2.md` §12).
         long guarida = args.IndexOf("--foto-guarida");
         if (guarida >= 0 && guarida + 1 < args.Length)
@@ -837,6 +845,14 @@ public static partial class MainLib
         }
         // `--foto-pueblo <carpeta>`: el pueblo de piezas, la plaza, una puerta,
         // el interior y un aldeano entrando (`aldeas_y_liga.md` §16.9).
+        // `--foto-huerta <carpeta>`: las huertas de los vecinos (`granja.md` §4.8).
+        long huerta = args.IndexOf("--foto-huerta");
+        if (huerta >= 0 && huerta + 1 < args.Length)
+        {
+            Worldloom.Features.Farm.Presentation.HuertaPhoto.Dir = args[huerta + 1];
+            TestMode.On = true;
+            Worldloom.Features.Farm.Presentation.HuertaPhoto.Start();
+        }
         // `--foto-vida <carpeta>`: el pueblo vivo (`vida_y_economia.md` §13.5).
         long vida = args.IndexOf("--foto-vida");
         if (vida >= 0 && vida + 1 < args.Length)

@@ -242,6 +242,7 @@ public partial class FarmController
         });
         o2_.OnCancel = (() => _onCancel() || ((cancel is { } t6_ ? t6_() : default(bool?)) ?? false));
         o2_.OfferSources.Add(_offers);
+        Live = this;
         _owner = new WorldOwner(Coop.Gate, () =>
         {
             if (_dirty)
@@ -401,6 +402,7 @@ public partial class FarmController
             return;
         }
         _store.WriteJson(DartList<string>.Of(new string[] { "mundos", $"{seed.Value}", "granja.json" }), _state.ToJson());
+        _store.WriteJson(DartList<string>.Of(new string[] { "mundos", $"{seed.Value}", "huertas_vecinos.json" }), new DartMap<string, object> { { "v", _packFields() } });
     }
 
     public void _load(long seed)
@@ -417,6 +419,11 @@ public partial class FarmController
         {
             _state.LoadJson(d);
         }
+        if (_owner.Mine && (Coop.Session is null))
+        {
+            _readFields(_store.ReadJson(DartList<string>.Of(new string[] { "mundos", $"{seed}", "huertas_vecinos.json" }))?["v"]);
+            _dirty = false;
+        }
         _cells.Clear();
         _pens = new FarmPens(Game.FlightWorld);
         _wild = new FarmWild(seed, Game.FlightWorld, alive: (long id) => _state.Alive(id, _age), nearBase: (Vector3 at) => Build().BaseAt(at, extra: 8.0) is not null);
@@ -424,6 +431,7 @@ public partial class FarmController
 
     public void _resetState()
     {
+        _resetFields();
         if (_crafting is { } t21_) t21_.Crew.Clear();
         foreach (var k in _shown.Keys.ToList())
         {
@@ -453,6 +461,7 @@ public partial class FarmController
             Game.FlightWorld.Obstacles.Remove(("granja", "borde", id));
         }
         Camp.OfferSources.Remove(_offers);
+        _resetFields();
         if (_view is { } t24_) t24_.Dispose();
         if (_bodies is { } t25_) t25_.Dispose();
         if (_skin is { } t26_) t26_.Dispose();
@@ -558,6 +567,7 @@ public partial class FarmController
         _updateCrafting(dt);
         if (_view is { } t34_) t34_.Update(dt);
         _sync(dt);
+        _updateFields(dt);
         _hookGrass();
         SubLaps.Mark("granja:resto");
         _drawBodies(dt);
@@ -638,6 +648,7 @@ public partial class FarmController
         _aimed = null;
         _aimWater = false;
         _aimSapling = null;
+        _fieldAim = null;
         if ((!Camp.FreeOnFoot) || Game.LocalState.Mounted)
         {
             _setHint(_isBucket ? (string)((BucketHint is { } t37_ ? t37_() : default(string))) : (string)(null));
@@ -647,6 +658,11 @@ public partial class FarmController
         }
         var tool = _tool;
         var handId = (Camp.InHand is { } t39_ ? t39_.Id : default(string));
+        // La huerta de unos vecinos (§4.8).
+        if ((_anchor is null) && _aimField())
+        {
+            return;
+        }
         // Sin nada de la huerta en la mano ni una base al alcance, no hay qué
         // apuntar: el rayo cuesta hasta 5 ms mirando a lo lejos
         // (`rendimiento.md` §10.14).
@@ -1483,26 +1499,29 @@ public partial class FarmController
                 var d = f.ToWorld(x2, z2).Normalized();
                 return d * w.FloorRadius(d);
             }
-            const double h = 0.35;
-            var sw = g(cx - h, cz - h);
-            var se = g(cx + h, cz - h);
-            var nw = g(cx - h, cz + h);
-            var ne = g(cx + h, cz + h);
-            var at = (sw + se + nw + ne);
-            at.Scale(0.25);
-            var x = ((se + ne) - (sw + nw));
-            x.Scale(1L / (4L * h));
-            var z = ((nw + ne) - (sw + se));
-            z.Scale(1L / (4L * h));
-            var up = at.Normalized();
-            bool water = w.IsWater(at.Normalized()) || w.IsWater(g(cx, cz).Normalized());
-            double hOf(Vector3 p)
-            {
-                return f.ToLocal(p).H;
-            }
-            bool steep = PlotRules.TooSteep(hOf(sw), hOf(se), hOf(nw), hOf(ne));
-            return (At: at, Ground: (!steep) && (!water), Up: up, X: x, Z: z);
+            return _measure(g, cx, cz, (Vector3 p) => f.ToLocal(p).H);
         });
+    }
+
+    /// <summary>La celda con centro en ([cx], [cz]) sobre el suelo de [g]; [hOf], el alto de un punto en su plano.</summary>
+    public (Vector3 At, bool Ground, Vector3 Up, Vector3 X, Vector3 Z) _measure(System.Func<double, double, Vector3> g, double cx, double cz, System.Func<Vector3, double> hOf)
+    {
+        var w = Game.FlightWorld;
+        const double h = 0.35;
+        var sw = g(cx - h, cz - h);
+        var se = g(cx + h, cz - h);
+        var nw = g(cx - h, cz + h);
+        var ne = g(cx + h, cz + h);
+        var at = (sw + se + nw + ne);
+        at.Scale(0.25);
+        var x = ((se + ne) - (sw + nw));
+        x.Scale(1L / (4L * h));
+        var z = ((nw + ne) - (sw + se));
+        z.Scale(1L / (4L * h));
+        var up = at.Normalized();
+        bool water = w.IsWater(at.Normalized()) || w.IsWater(g(cx, cz).Normalized());
+        bool steep = PlotRules.TooSteep(hOf(sw), hOf(se), hOf(nw), hOf(ne));
+        return (At: at, Ground: (!steep) && (!water), Up: up, X: x, Z: z);
     }
 
     // ── La mano: clic, soltar y clic derecho ───────────────────────────
@@ -1531,6 +1550,10 @@ public partial class FarmController
         if ((id is not null) && (FarmAnimals.OfItem(id) is not null))
         {
             _release(id);
+            return true;
+        }
+        if (_useField())
+        {
             return true;
         }
         long? sapling = _aimSapling;
@@ -1880,6 +1903,7 @@ public partial class FarmController
         foreach (var y_ in _animalOffers()) yield return y_;
         foreach (var y_ in _penOffers()) yield return y_;
         foreach (var y_ in _helperOffers()) yield return y_;
+        foreach (var y_ in _fieldOffers()) yield return y_;
         var b = Build();
         var @base = b.BaseAt(_pos);
         if (@base is null)
@@ -3171,6 +3195,7 @@ public partial class FarmController
                 l167_.Add(DartObject.Hash(D.L(e.Key), ((DartMap<long, PlotState>)(object)e.Value).Length));
             }
         }));
+        key = key * 31 + _fieldGrass;
         if (key != _grassKey)
         {
             _grassKey = key;
@@ -3188,6 +3213,10 @@ public partial class FarmController
     /// </summary>
     public bool PlotNear(Vector3 center, double reach)
     {
+        if (!_addingSoil && _fieldNear(center, reach))
+        {
+            return true;
+        }
         if (_addingSoil || _state.Plots.IsEmpty)
         {
             return false;
@@ -3216,6 +3245,10 @@ public partial class FarmController
     public bool _grassHidden(Vector3 center)
     {
         if ((_grassPrev is { } t168_ ? t168_(center) : default(bool?)) ?? false)
+        {
+            return true;
+        }
+        if (_fieldCovers(center))
         {
             return true;
         }
@@ -3446,7 +3479,11 @@ public partial class FarmController
 
     public float[] _plotRecords(BuildBase b, long i, long j, PlotState p, double now)
     {
-        (Vector3 At, bool Ground, Vector3 Up, Vector3 X, Vector3 Z) c = _cell(b, i, j);
+        return _plotRecords(_cell(b, i, j), PlotRules.Key(i, j), p, now);
+    }
+
+    public float[] _plotRecords((Vector3 At, bool Ground, Vector3 Up, Vector3 X, Vector3 Z) c, long key, PlotState p, double now)
+    {
         DartList<float[]> @out = new DartList<float[]>();
         bool wet = p.WetAt(now);
         @out.Add(_record(c, 1.0, FarmView.Soil, tint: wet ? FarmMeshes.WetTint : Vector3.Create(1.0, 1.0, 1.0)));
@@ -3456,7 +3493,7 @@ public partial class FarmController
             double g = p.Growth(now);
             // Cada celda gira la planta distinto (por su clave): no se ven
             // todas iguales.
-            double yaw = D.Mod((PlotRules.Key(i, j) * 2.399963), (2L * System.Math.PI));
+            double yaw = D.Mod((key * 2.399963), (2L * System.Math.PI));
             double leaves = (0.25 + 0.75 * g) * 1.5;
             const double soil = 0.04;
             @out.Add(_record(c, leaves, FarmView.Leaves, yaw: yaw, lift: soil));
@@ -3653,6 +3690,9 @@ public partial class FarmController
         }
         switch (((string)k))
         {
+            case "grvecino":
+                _readFields(d["v"]);
+                return true;
             case "grpedido":
                 if (!s.IsHost)
                 {
@@ -3687,7 +3727,7 @@ public partial class FarmController
                 {
                     return true;
                 }
-                s.SendGame(new DartMap<string, object> { { "k", "grmundo" }, { "para", $"{from}" }, { "w", _state.ToJson() } });
+                s.SendGame(new DartMap<string, object> { { "k", "grmundo" }, { "para", $"{from}" }, { "w", _state.ToJson() }, { "v", _packFields() } });
                 break;
             case "grmundo":
                 if (s.IsHost || (!D.Eq(d["para"], $"{s.LocalId}")) || _gotWorld)
@@ -3701,6 +3741,7 @@ public partial class FarmController
                 {
                     _state.LoadJson(w);
                 }
+                _readFields(d["v"]);
                 break;
         }
         return true;

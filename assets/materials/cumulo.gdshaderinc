@@ -33,10 +33,11 @@ void vertex() {
   UV = vec2((corner.x - 0.5) * u_look.y + 0.5, 1.0 - corner.y);
 }
 
+// Algo borrosa a propósito: orillas de aire, como las de las nubes de siempre.
 vec4 Tower(vec2 uv) {
   float shape = floor(u_look.x + 0.5);
   vec2 cell = vec2(mod(shape, 2.0), floor(shape / 2.0));
-  return texture(u_tower_map, (cell + clamp(uv, vec2(0.002), vec2(0.998))) / vec2(2.0, 3.0));
+  return texture(u_tower_map, (cell + clamp(uv, vec2(0.002), vec2(0.998))) / vec2(2.0, 3.0), 1.3);
 }
 
 float Height(vec2 uv) { return (1.0 - uv.y) * 1.74 - 0.1586; }
