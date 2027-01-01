@@ -394,12 +394,6 @@ public partial class CookingController
         }
         var item = sk.Dish.IdFor(g);
         Camp.Receive(new DartMap<string, long> { { item, 1L } });
-        Camp.Say(((string)(g switch
-        {
-            var c6_ when c6_ == DishGrade.Fine => $"¡En su punto! {Items.Of(item).Name}",
-            var c7_ when c7_ == DishGrade.Burnt => $"Se quemó un poco: {Items.Of(item).Name}",
-            _ => Items.Of(item).Name,
-        })));
         _clearSkewer(s);
         return true;
     }
@@ -504,12 +498,6 @@ public partial class CookingController
         }
         var item = dish.IdFor(g);
         Camp.Receive(new DartMap<string, long> { { item, 1L } });
-        Camp.Say(((string)(g switch
-        {
-            var c13_ when c13_ == DishGrade.Fine => $"¡En su punto! {Items.Of(item).Name}",
-            var c14_ when c14_ == DishGrade.Burnt => $"Se pegó: {Items.Of(item).Name}",
-            _ => Items.Of(item).Name,
-        })));
         pot.Clear();
         return true;
     }

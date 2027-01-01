@@ -59,6 +59,8 @@ public partial class SkyRig
     /// bien bajo el horizonte). `lighting.md`, «Noche con luna».
     /// </summary>
     public double Moonlight = 0.0;
+    /// <summary>Cuánto viran a violeta las sombras de las nubes (0–1).</summary>
+    public double CloudDusk = 0.0;
     /// <summary>
     /// Cuánto se ve el disco de la luna en el cielo (entra antes que su
     /// luz: se ve salir).
@@ -100,6 +102,21 @@ public partial class SkyRig
         get => -SunDirection;
     }
 
+    /// <summary>De dónde viene la luz ahora: del sol o, ya sin él, de la luna.</summary>
+    public Vector3 LightDirection
+    {
+        get => (Daylight > 0.02) ? SunDirection : -SunDirection;
+    }
+
+    /// <summary>
+    /// Cuánto alumbra esa luz las nubes y el mar. Llega a 0 justo donde cambia de
+    /// lado: antes al sol le quedaba un 17 % y se iba de un cuadro al otro.
+    /// </summary>
+    public double Shine
+    {
+        get => (Daylight > 0.02) ? (0.15 + 0.85 * Daylight) * _smoothstep(0.02, 0.16, Daylight) : 0.7 * Moonlight;
+    }
+
     /// <summary>
     /// Color del contraluz (puntas del pasto, hojas): el sol de día, la luna
     /// de noche.
@@ -108,7 +125,7 @@ public partial class SkyRig
     {
         // Con el cielo tapado no hay contraluz: sin esto el prado seguía
         // encendido en lima debajo de una tormenta (`iluminacion.md` §10).
-        get => ((Daylight > 0.02) ? SunColor * (Daylight * SunOut * (1L - 0.35 * GoldenHour)) : MoonColor * (0.25 * Moonlight)) * (1L - 0.92 * D.Clamp((double)Gloom, 0.0, 1.0));
+        get => ((Daylight > 0.02) ? SunColor * (_smoothstep(0.02, 0.1, Daylight) * Daylight * SunOut * (1L - 0.35 * GoldenHour)) : MoonColor * (0.25 * Moonlight)) * (1L - 0.92 * D.Clamp((double)Gloom, 0.0, 1.0));
     }
 
     /// <summary>
@@ -124,16 +141,19 @@ public partial class SkyRig
         Scene.EnvironmentTransform = toSky;
         _sky.SunDirection = toSky.Transformed(SunDirection);
         double elevation = SunDirection.Dot(up);
-        Daylight = _smoothstep(-0.12, 0.15, elevation);
+        // El crepúsculo dura lo que tarda el sol en bajar unos 23° (§ «Del día a la
+        // noche»): un minuto y medio. Con la mitad, la noche caía de golpe.
+        Daylight = _smoothstep(-0.2, 0.2, elevation);
         SunOut = _smoothstep(-0.03, 0.12, elevation);
         double grey = D.Clamp((double)Gloom, 0.0, 1.0);
         double golden = (1L - _smoothstep(0.0, 0.35, elevation)) * (1L - 0.8 * grey);
         GoldenHour = golden * Daylight;
-        Moonlight = _smoothstep(-0.1, -0.3, elevation);
-        MoonGlow = _smoothstep(-0.02, -0.2, elevation);
+        // La luna empieza donde el sol ya no alumbra nada, y tarda en tomar el cielo.
+        Moonlight = _smoothstep(-0.17, -0.45, elevation);
+        MoonGlow = _smoothstep(-0.04, -0.3, elevation);
         // Cielo: noche → dorado → día.
-        var dusk = _night.Lerp(_golden, _smoothstep(-0.15, 0.02, elevation));
-        var sky = dusk.Lerp(_day, _smoothstep(0.02, 0.3, elevation));
+        var dusk = _night.Lerp(_golden, _smoothstep(-0.28, 0.03, elevation));
+        var sky = dusk.Lerp(_day, _smoothstep(0.03, 0.38, elevation));
         // Nublado: el mismo cielo pasado a gris azulado y algo más oscuro.
         if (grey > 0L)
         {
@@ -148,6 +168,9 @@ public partial class SkyRig
         SkyBottom = sky.Horizon * 0.75;
         SkyHorizon = sky.Horizon;
         SkyZenith = sky.Zenith;
+        // Cuánto viran a violeta las sombras de las nubes: con el sol bajo, y se va con
+        // su luz. Antes salía del color del sol y saltaba al pasar a la luna.
+        CloudDusk = _smoothstep(0.1, 0.88, golden) * _smoothstep(0.03, 0.4, Daylight);
         if (Daylight > 0.02)
         {
             // De día: el sol, cálido al amanecer y al atardecer.

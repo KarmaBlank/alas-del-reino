@@ -43,6 +43,11 @@ public partial class OceanRenderer
     public readonly Node Root;
     public Matrix4 _capFrame;
     public Vector3 _capCenter;
+    /// <summary>En cuánto se funde lo que cambia al recentrar (s), y lo último que mostró la malla.</summary>
+    public const double CapFade = 0.7;
+    float[] _swell, _seabed;
+    DartList<double> _storage;
+    double _capTime = double.NegativeInfinity, _clock;
     public bool _computing = false;
     public bool _disposed = false;
     public bool _mirrorFloor = true;
@@ -81,6 +86,8 @@ public partial class OceanRenderer
         // Hasta que llegue el primer cálculo, todo es mar abierto.
         geometry.SetCustomAttribute("swell", D.Also(new float[D.DivInt(m.Positions.Length, 3)], o1_ => { o1_.FillRange(0L, D.DivInt(m.Positions.Length, 3), 1.0); }), components: 1L);
         geometry.SetCustomAttribute("seabed", D.Also(new float[D.DivInt(m.Positions.Length, 3)], o2_ => { o2_.FillRange(0L, D.DivInt(m.Positions.Length, 3), 20.0); }), components: 1L);
+        // Lo que se veía antes de recentrar, para fundir (`water.md` §25).
+        geometry.SetCustomAttribute("was", new float[D.DivInt(m.Positions.Length, 3) * 2], components: 2L);
         var mesh = new Node(name: "ocean-mesh", mesh: new Mesh(geometry, material));
         mesh.ShadowCastingMode = ShadowCastingMode.Off;
         mesh.Layers = RenderLayers.Ocean;
@@ -204,6 +211,9 @@ public partial class OceanRenderer
         }
         var o7_ = _material.Parameters;
         o7_.SetFloat("time", time);
+        _clock = time;
+        double since = System.Math.Clamp((time - _capTime) / CapFade, 0, 1);
+        o7_.SetFloat("cap_blend", time < _capTime ? 1 : since * since * (3 - 2 * since));
         o7_.SetVec3("camera_pos", camera);
         _updateRipples(time, daylight, skyHorizon);
         if (sunDirection is not null)
@@ -233,7 +243,7 @@ public partial class OceanRenderer
         Root.LocalTransform = frame;
         var foot = up * _config.Radius;
         var center = _capCenter;
-        if ((!_computing) && ((center is null) || center.DistanceTo(foot) > _recenterDistance))
+        if ((!_computing) && ((center is null) || center.DistanceTo(foot) > _recenterDistance && System.Math.Abs(time - _capTime) >= CapFade))
         {
             _recenter(frame, foot);
         }
@@ -248,6 +258,7 @@ public partial class OceanRenderer
         _computing = true;
         var config = _config;
         float[] positions = _positions;
+        var (oldSwell, oldBed, oldFrame) = (_swell, _seabed, _storage);
         var storage = D.Build(new DartList<double>(), l9_ =>
         {
             foreach (double x in frame.Storage)
@@ -255,12 +266,15 @@ public partial class OceanRenderer
                 l9_.Add(x);
             }
         });
-        var (swell, seabed, wetArc, sight) = await WorkerPool.Heavy.Run((object _1) =>
+        var (swell, seabed, wetArc, sight, was) = await WorkerPool.Heavy.Run((object _1) =>
         {
             var sampler = new TerrainSampler(config);
             float[] seabed2 = OceanBuilderLib.OceanFloorDepth(sampler, positions, storage);
             float[] swell2 = OceanBuilderLib.OceanSwell(sampler, positions, storage);
-            return (swell2, seabed2, OceanBuilderLib.NearestWaterArc(positions, seabed2, config.Radius), WaterSight.Of(positions: positions, seabed: seabed2, swell: swell2, frame: storage, radius: config.Radius));
+            var was2 = new float[swell2.Length * 2];
+            float[] a = oldFrame is null ? swell2 : OceanBuilderLib.Carried(positions, oldSwell, oldFrame, storage), b = oldFrame is null ? seabed2 : OceanBuilderLib.Carried(positions, oldBed, oldFrame, storage);
+            for (int i = 0; i < a.Length; i++) (was2[i * 2], was2[i * 2 + 1]) = (a[i], b[i]);
+            return (swell2, seabed2, OceanBuilderLib.NearestWaterArc(positions, seabed2, config.Radius), WaterSight.Of(positions: positions, seabed: seabed2, swell: swell2, frame: storage, radius: config.Radius), was2);
         }, null);
         _computing = false;
         if (_disposed)
@@ -270,6 +284,9 @@ public partial class OceanRenderer
         var o10_ = _geometry;
         o10_.SetCustomAttribute("swell", swell, components: 1L);
         o10_.SetCustomAttribute("seabed", seabed, components: 1L);
+        o10_.SetCustomAttribute("was", was, components: 2L);
+        (_swell, _seabed, _storage, _capTime) = (swell, seabed, storage, oldFrame is null ? double.NegativeInfinity : _clock);
+        _material.Parameters.SetFloat("cap_blend", oldFrame is null ? 1 : 0);
         _capFrame = frame;
         _capCenter = foot;
         _wetArc = wetArc;

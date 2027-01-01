@@ -50,6 +50,12 @@ public partial class SceneryPatch
 }
 public static partial class SceneryPlacementLib
 {
+    /// <summary>Hasta dónde de la boca de una cueva van sus rocas (u).</summary>
+    public const double RimReach = 7.0;
+
+    /// <summary>El ancho de la roca de la corona en esa celda, o 0 si ahí queda un hueco para pasar.</summary>
+    public static double RimRock(double size, double roll) => roll < 0.7 ? 2.0 + 2.4 * size : 0.0;
+
     /// <summary>
     /// Reparto de la escenografía v2 de un parche (`scenery_v2.md` §2), en
     /// arreglos planos para armarse en un isolate.
@@ -105,24 +111,24 @@ public static partial class SceneryPlacementLib
     public const double BushOutEnd = 110.0;
     /// <summary>
     /// Fundido del detalle de los árboles al nivel simple (u desde la
-    /// cámara; `scenery_v2.md` §26.6: 24–30, antes 30–38).
+    /// cámara; `scenery_v2.md` §26.6: 34–62, antes 24–30).
     /// </summary>
-    public const double TreeLodStart = 24.0;
+    public const double TreeLodStart = 34.0;
     /// <summary>
     /// Fundido del detalle de los árboles al nivel simple (u desde la
-    /// cámara; `scenery_v2.md` §26.6: 24–30, antes 30–38).
+    /// cámara; `scenery_v2.md` §26.6: 34–62, antes 24–30).
     /// </summary>
-    public const double TreeLodEnd = 30.0;
+    public const double TreeLodEnd = 62.0;
     /// <summary>
     /// Fundido del arbusto de rosetas a su nivel simple (u desde la cámara;
     /// `vegetacion_matematica.md` §3.14).
     /// </summary>
-    public const double BushLodStart = 12.0;
+    public const double BushLodStart = 16.0;
     /// <summary>
     /// Fundido del arbusto de rosetas a su nivel simple (u desde la cámara;
     /// `vegetacion_matematica.md` §3.14).
     /// </summary>
-    public const double BushLodEnd = 16.0;
+    public const double BushLodEnd = 30.0;
     /// <summary>
     /// Hasta dónde sobre su pie empiezan las frondas del helecho (en altos):
     /// sus tarjetas salen a 0,26 del alto y lo dejaban flotando ~0,13 u. Se
@@ -305,16 +311,20 @@ public static partial class SceneryPlacementLib
                 }
                 var r = rolls[c];
                 var p = ground[c];
+                var up = p.Normalized();
+                // Una corona de rocas grandes alrededor de cada boca (`worldgen.md` §22.7): en
+                // suelo llano la boca es un hoyo que el pasto tapa a veinte pasos.
+                double rim = (config.Terrain >= 3) ? SceneryPlacementLib.RimRock(r[3], r[5]) : 0.0;
+                bool crown = rim > 0.0 && overOpening(p, up, SceneryPlacementLib.RimReach) && !overOpening(p, up, 0.9 * rim + 0.2);
                 // Los lugares despejados (el claro de práctica): nada.
-                if (keepouts.IsNotEmpty && SceneryKeepout.Any(keepouts, p))
+                if (!crown && keepouts.IsNotEmpty && SceneryKeepout.Any(keepouts, p))
                 {
                     continue;
                 }
-                var up = p.Normalized();
                 double yaw = r[4] * 2L * System.Math.PI;
                 double density = SceneryPlacementLib._forestDensity(p, s.Biome);
                 double treeChance = (SceneryPlacementLib._treeChance.Get(s.Biome) ?? 0.0) * density;
-                if (r[2] < treeChance && slopeAt(i, j) <= 0.55)
+                if (!crown && r[2] < treeChance && slopeAt(i, j) <= 0.55)
                 {
                     var kind = SceneryPlacementLib._pickTree(s.Biome, r[5], density, elev[c]);
                     long variant = D.Mod(D.Floor((r[6] * PlantGeneratorLib.PlantVariantsOf(kind))), PlantGeneratorLib.PlantVariantsOf(kind));
@@ -342,12 +352,12 @@ public static partial class SceneryPlacementLib
                 double rockChance = (SceneryPlacementLib._rocks.Get(s.Biome) ?? 0.0) * 2.25;
                 // En una pared la malla no pasa por la altura exacta del punto: lo
                 // puesto ahí flotaría (`scenery_v2.md` §2).
-                if (r[2] >= treeChance && rockRoll < rockChance && slopeAt(i, j) <= SceneryPlacementLib.MaxPropSlope)
+                if ((crown || r[2] >= treeChance && rockRoll < rockChance) && slopeAt(i, j) <= SceneryPlacementLib.MaxPropSlope)
                 {
                     // La mayoría medianas; de vez en cuando una roca enorme.
                     double size = r[3];
                     bool big = size > 0.88;
-                    double width = big ? 1.8 + (size - 0.88) * 14L : 0.35 + size * 1.2;
+                    double width = crown ? rim : big ? 1.8 + (size - 0.88) * 14L : 0.35 + size * 1.2;
                     if (overOpening(p, up, 0.9 * width))
                     {
                         continue;

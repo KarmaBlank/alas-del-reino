@@ -136,7 +136,7 @@ public partial class WorldPageState : State<WorldPage>
     {
         get
         {
-            if (!_wildLateSet) { _wildLate = D.Also(new WildController(_game, _camp, _coop), o5_ => { o5_.OfferToCreature = _creatures.OfferFood; }); _wildLateSet = true; }
+            if (!_wildLateSet) { _wildLate = D.Also(new WildController(_game, _camp, _coop), o5_ => { o5_.OfferToCreature = _creatures.OfferFood; _creatures.Give = o5_.Give; _camp.MountFood = _creatures.FeedsMounted; }); _wildLateSet = true; }
             return _wildLate;
         }
         set { _wildLate = value; _wildLateSet = true; }
@@ -673,21 +673,13 @@ public partial class WorldPageState : State<WorldPage>
     /// <summary>El premio de un hito de investigación (`codice_v2.md` §2).</summary>
     public void _researchMilestone((long Points, ResearchReward Reward) m)
     {
-        var why = $"Códice: {m.Points} puntos";
         switch (m.Reward)
         {
-            case var c22_ when c22_ == ResearchReward.CopperPick:
-                _camp.Give(CodexResearch.RewardLabel(m.Reward), why, new DartMap<string, long> { { ToolTiers.PicoCobre, 1L } });
-                break;
-            case var c23_ when c23_ == ResearchReward.IronFarmTools:
-                _camp.Give(CodexResearch.RewardLabel(m.Reward), why, new DartMap<string, long> { { ToolTiers.AzadaHierro, 1L }, { ToolTiers.RegaderaHierro, 1L } });
-                break;
             case var c24_ when c24_ == ResearchReward.AmuletRecipes:
-                _camp.Say(why);
                 _camp.LearnRecipes(GearItems.Amulets);
                 break;
+            // Lo demás se ve en el Códice, en silencio (`ui.md` §12.7).
             case var c25_ when (c25_ == ResearchReward.RareCoat || c25_ == ResearchReward.LegendHint):
-                _camp.Say($"{why} · {CodexResearch.RewardLabel(m.Reward)}");
                 break;
             default: throw new DartStateError("switch");
         }
@@ -3220,6 +3212,7 @@ public partial class WorldPageState : State<WorldPage>
                 }
                 l104_.Add(new FpsBadge(fps: _game.Fps, worst: _game.WorstFrameMs));
             }))));
+            if ((mode == ViewMode.Flight) && (!_showStart)) l102_.Add(new Positioned(right: 16.0, top: 52.0, child: new IgnorePointer(child: new RecipeNewsView(_camp.News, _camp.NewsTick, () => _camp.LootClock))));
             l102_.Add(new Positioned(left: 0.0, right: 0.0, top: 16.0, child: new IgnorePointer(child: new Center(child: new Column(mainAxisSize: MainAxisSize.Min, children: D.Build(new DartList<global::Worldloom.Interfaz.Widget>(), l105_ =>
             {
                 if ((_banner is not null) && (!_showStart))
@@ -3228,10 +3221,6 @@ public partial class WorldPageState : State<WorldPage>
                 }
                 l105_.Add(new CombatTimelineView(view: _combat.Hud));
                 l105_.Add(new SizedBox(height: 8.0));
-                if ((mode == ViewMode.Flight) && (!_showStart))
-                {
-                    l105_.Add(new ToastView(model: _camp));
-                }
                 l105_.Add(new LoopHudView(hud: _loop.Hud));
                 l105_.Add(new SizedBox(height: 8.0));
                 l105_.Add(new VillageNoticeView(controller: _villages));
@@ -3284,6 +3273,7 @@ public partial class WorldPageState : State<WorldPage>
                 l107_.Add(new TitanPanelView(panel: _colossus.Panel));
                 l107_.Add(new SizedBox(height: 8.0));
                 l107_.Add(new CreatureHudView(hud: _creatures.Hud));
+                if ((mode == ViewMode.Flight) && (!_showStart)) l107_.Add(new ToastView(model: _camp));
                 if ((mode == ViewMode.Flight) && (!_showStart))
                 {
                     l107_.AddAll(DartList<global::Worldloom.Interfaz.Widget>.Of(new global::Worldloom.Interfaz.Widget[]

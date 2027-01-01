@@ -561,7 +561,6 @@ public partial class WorksController
             var t = _state.Towers.GetN(D.WholeOrNull(c["v"]));
             if ((t is not null) && (D.Eq(c["k"], "ob_despierta")))
             {
-                Camp.Say("La torre despierta");
                 GameSounds.Combat(SfxKind.BowString, gain: 0.7, pitch: 0.5);
             }
             if ((t is not null) && (D.Eq(c["k"], "ob_tramo")))
@@ -569,7 +568,7 @@ public partial class WorksController
                 GameSounds.Combat(SfxKind.BowString, gain: 0.8, pitch: 0.6);
                 var who = (D.Also(t.Helpers.ToList(), o19_ => { o19_.Remove(""); }));
                 who.Sort();
-                Camp.Say((!t.Done) ? $"Tramo {t.Stage - 1} terminado" : _state.AllDone ? $"El mundo vuelve a estar tejido. Lo hicieron: {who.Join(", ")}" : ("La torre está en pie: genera " + $"{D.Round(WorksRules.Output)} pulsos"));
+                if (_state.AllDone) Camp.Say($"El mundo vuelve a estar tejido. Lo hicieron: {who.Join(", ")}");
             }
         }
         _dirty = true;

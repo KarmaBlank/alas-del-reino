@@ -120,7 +120,9 @@ public partial class VillageMeshBuilder
         {
             long index = it2_.Item1;
             var world = it2_.Item2;
-            if (pieceBuilt.Contains(index))
+            bool pieces = pieceBuilt.Contains(index);
+            // De una casa de piezas, aquí solo va lo que dice de quién es.
+            if (pieces && (v.Kind == VillageKind.Camp || !Signed(v, index, world)))
             {
                 continue;
             }
@@ -141,6 +143,12 @@ public partial class VillageMeshBuilder
             var b = world.ScaledDown(k);
             double tone = 0.92 + rng.NextDouble() * 0.12;
             solid.Begin(frame, b.Kind == BuildingKind.Garden ? Surf.Dirt : Surf.Stone);
+            if (pieces)
+            {
+                Sign(frame, b, culture, tone, solid, glow);
+                solid.Shade();
+                continue;
+            }
             switch (b.Kind)
             {
                 case var c4_ when c4_ == BuildingKind.Wall:

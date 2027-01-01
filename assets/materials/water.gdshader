@@ -18,6 +18,8 @@ render_mode cull_disabled, world_vertex_coords, fog_disabled, ambient_light_disa
 #include "motor_escena.gdshaderinc"
 
 uniform float u_time = 0.0;
+// Cuánto pasó desde que la malla se recentró: 0 lo de antes, 1 lo de ahora (`water.md` §25).
+uniform float u_cap_blend = 1.0;
 uniform vec4 u_wave_dir0 = vec4(1.0, 0.0, 0.0, 0.1);
 uniform vec4 u_wave_dir1 = vec4(1.0, 0.0, 0.0, 0.1);
 uniform vec4 u_wave_dir2 = vec4(1.0, 0.0, 0.0, 0.1);
@@ -148,16 +150,20 @@ struct Vtx {
 // Además de subir y bajar, el agua se corre hacia la cresta (ola de
 // Gerstner): crestas afiladas y valles anchos, como en el mar de verdad.
 void AddWaveV(vec3 p, vec3 up, vec4 dir, vec4 par,
-             float open, inout float h, inout vec3 grad,
+             float open, float cell, inout float h, inout vec3 grad,
              inout vec3 slide) {
   float a = dir.w * dot(dir.xyz, p) - par.y * u_time + par.z;
   float amp = mix(par.x, par.w, open);
   float pull = mix(u_wave_shape.y / dir.w,
                    par.w * u_wave_shape.x, open);
   float c = cos(a);
-  h += amp * sin(a);
+  // Donde la malla ya no alcanza a dibujar esta onda, el vértice no la sube: al
+  // recentrarse, cada vértice caía en otra parte de la ola y el mar daba un
+  // brinco. El brillo (el píxel) la lleva igual.
+  float held = smoothstep(2.5, 5.0, 6.2831853 / (dir.w * cell));
+  h += amp * sin(a) * held;
   grad += amp * dir.w * c * dir.xyz;
-  slide += (dir.xyz - up * dot(dir.xyz, up)) * (pull * c);
+  slide += (dir.xyz - up * dot(dir.xyz, up)) * (pull * c * held);
 }
 
 // Olas de orilla (`water.md` §23). [P] cuenta frentes: crece con el tiempo y
@@ -201,14 +207,16 @@ void Vertex(inout Vtx vx, inout VertexInputs vertex) {
   vec3 slide = vec3(0.0);
   float bed = max(vx.seabed, 0.0);
   float open = smoothstep(5.0, 14.0, bed) * u_wave_shape.z;
-  AddWaveV(p, up, u_wave_dir0, u_wave_par0, open, h, grad, slide);
-  AddWaveV(p, up, u_wave_dir1, u_wave_par1, open, h, grad, slide);
-  AddWaveV(p, up, u_wave_dir2, u_wave_par2, open, h, grad, slide);
-  AddWaveV(p, up, u_wave_dir3, u_wave_par3, open, h, grad, slide);
-  AddWaveV(p, up, u_wave_dir4, u_wave_par4, open, h, grad, slide);
-  AddWaveV(p, up, u_wave_dir5, u_wave_par5, open, h, grad, slide);
-  AddWaveV(p, up, u_wave_dir6, u_wave_par6, open, h, grad, slide);
-  AddWaveV(p, up, u_wave_dir7, u_wave_par7, open, h, grad, slide);
+  // Ancho de la celda ahí: los anillos se abren con la distancia al centro.
+  float cell = 0.3 + 0.05 * length(vertex.position.xz);
+  AddWaveV(p, up, u_wave_dir0, u_wave_par0, open, cell, h, grad, slide);
+  AddWaveV(p, up, u_wave_dir1, u_wave_par1, open, cell, h, grad, slide);
+  AddWaveV(p, up, u_wave_dir2, u_wave_par2, open, cell, h, grad, slide);
+  AddWaveV(p, up, u_wave_dir3, u_wave_par3, open, cell, h, grad, slide);
+  AddWaveV(p, up, u_wave_dir4, u_wave_par4, open, cell, h, grad, slide);
+  AddWaveV(p, up, u_wave_dir5, u_wave_par5, open, cell, h, grad, slide);
+  AddWaveV(p, up, u_wave_dir6, u_wave_par6, open, cell, h, grad, slide);
+  AddWaveV(p, up, u_wave_dir7, u_wave_par7, open, cell, h, grad, slide);
   // En lagos y cerca de la costa la marejada se apaga; también lejos de
   // la cámara (ahí la malla es tosca y las olas se veían dentadas).
   // Sobre lo bajo las olas se apagan con la hondura (`water.md` §17,
@@ -246,8 +254,8 @@ void Vertex(inout Vtx vx, inout VertexInputs vertex) {
 
 void vertex() {
   Vtx vx;
-  vx.swell = CUSTOM0.x;
-  vx.seabed = CUSTOM0.y;
+  vx.swell = mix(CUSTOM0.z, CUSTOM0.x, u_cap_blend);
+  vx.seabed = mix(CUSTOM0.w, CUSTOM0.y, u_cap_blend);
   VertexInputs vertex = WlVertexInputs(VERTEX, NORMAL, UV, UV2, CUSTOM0, CUSTOM1 * COLOR,
       MODEL_MATRIX, CAMERA_POSITION_WORLD);
   Vertex(vx, vertex);

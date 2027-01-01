@@ -1098,7 +1098,6 @@ public partial class Hammer
         // Se suelta el plano (§9.2): su fantasma tapaba el andamio recién
         // puesto y el clic atravesaba las pendientes.
         Plan = null;
-        C.Camp.Say("Andamio listo: clic en cada pieza o Enter para todas");
         C.Revision.Value++;
     }
 
@@ -1221,11 +1220,7 @@ public partial class Hammer
             }) },
         });
         long left = total - picked.Length;
-        if (left == 0)
-        {
-            C.Camp.Say($"¡{sc.Name} {Blueprint.BuiltWord(sc.Name)}!");
-        }
-        else
+        if (left != 0)
         {
             // Las que no son por materiales es que algo está en el camino.
             var notes = D.Build(new DartList<string>(), l51_ =>
@@ -1518,7 +1513,6 @@ public partial class Hammer
     {
         Selecting = !Selecting;
         Plan = null;
-        C.Camp.Say(Selecting ? "Seleccionar" : "Construir");
         C.Revision.Value++;
     }
 
@@ -1606,7 +1600,6 @@ public partial class Hammer
                 l70_.AddAll(Selected);
                 l70_.AddAll(inBox);
             }) : inBox);
-            C.Camp.Say($"{inBox.Length} piezas en la caja");
             return;
         }
         _clickSelect(press);
@@ -1710,7 +1703,6 @@ public partial class Hammer
         Clipboard = bp;
         Plan = bp;
         PlanTurn = 0L;
-        C.Camp.Say($"{bp.Pieces.Length} piezas copiadas");
         C.Revision.Value++;
         return true;
     }
@@ -1724,7 +1716,6 @@ public partial class Hammer
             return false;
         }
         Plan = bp;
-        C.Camp.Say("Pegar");
         C.Revision.Value++;
         return true;
     }
@@ -1762,7 +1753,6 @@ public partial class Hammer
         Clipboard = bp;
         Plan = bp;
         PlanTurn = 0L;
-        C.Camp.Say($"{bp.Pieces.Length} piezas");
         C.Revision.Value++;
         return true;
     }
@@ -2102,7 +2092,6 @@ public partial class Hammer
     public void ToggleGrid()
     {
         Grid = !Grid;
-        C.Camp.Say(Grid ? "Grilla: las piezas encajan" : "Libre: donde apuntas");
         C.Revision.Value++;
     }
 

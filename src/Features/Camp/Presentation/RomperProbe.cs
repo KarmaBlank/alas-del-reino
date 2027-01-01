@@ -70,6 +70,7 @@ public class RomperProbe
                 break;
             case 2:
                 if (_t < 0.15) return true;
+                if (_hits == 1 && _n.Kind == NodeKind.Rock && Shown(camp, _n)) Say(Solid(camp, _n), $"sigue chocando tras el primer golpe {Name()}");
                 if (!Small(_n) && Shown(camp, _n) && _hits < 60) { _hits++; Hit(camp, _n); _t = 0; return true; }
                 if (_t < 2.5) return true;
                 Say(!Shown(camp, _n), $"se va {Name()} ({_hits} golpes)");

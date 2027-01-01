@@ -656,11 +656,14 @@ public partial class ColossusController
         double? h = l.Collider.DeckHeight(local.X, local.Z);
         // En el campamento (§10.4) los pisos llegan más alto.
         bool camp = (l.Town is { } t17_ ? t17_.Holds(l.Collider.Pose, me) : default(bool?)) ?? false;
-        if ((h is null) || local.Y - h.Value > (camp ? (double)(5.5) : (double)(3L)))
+        // Montado, el viajero va arriba de la criatura: se mide desde sus patas
+        // (§12.6.10). Antes, en una alta, el lomo se iba sin ellos.
+        double grip = (h is null) ? 0.0 : DeckGrip.Of(local.Y - h.Value - (Game.OnCreature ? Game.CreatureSeat : 0.0), camp ? 5.5 : 3.0);
+        if (grip <= 0.0)
         {
             return;
         }
-        var delta = l.Collider.Carry(me, from) - me;
+        var delta = (l.Collider.Carry(me, from) - me) * grip;
         if (delta.Length2 > 1e-10 && delta.Length < 5L)
         {
             Game.Carry(delta);
@@ -690,7 +693,7 @@ public partial class ColossusController
             return l.Collider.Pose.ToLocal(body.Position);
         }
         var at = local();
-        double feet = at.Y - town.Town.Deck - (state.Mounted ? state.Bird.Genome.GroundOffset : TravelerBody.FeetBelowCenter);
+        double feet = at.Y - town.Town.Deck - (state.Mounted ? state.Bird.Genome.GroundOffset : Game.OnCreature ? Game.CreatureSeat : TravelerBody.FeetBelowCenter);
         if ((!state.Mounted) && (state.Rider.Mode != MotionMode.Grounded))
         {
             double? most = ColossusTown.Walkway.Headroom(at.X, at.Z, feet);

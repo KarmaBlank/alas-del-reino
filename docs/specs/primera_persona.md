@@ -165,6 +165,27 @@ tercera persona».
   distancia sale de la mano, no de los pies de la montura (`RockTuning.PickReach`,
   0,9 u hasta la cara de la piedra). Desde una alta, el suelo queda lejos.
 
+### 3.5 El brazo mide lo que mide (2027-01-01, dueño)
+
+«De repente se alargan demasiado los brazos. Debería haber un límite anatómico por bones.»
+
+La mano se dibuja en el espacio de la vista y el hombro es el del cuerpo. Para unirlos, cada
+hueso de la manga se estiraba, entre los dos hasta 11 largos. Ahora:
+
+- El antebrazo no pasa de 1,25 largos y el brazo de arriba, de 4; su punta queda siempre
+  fuera del cuadro.
+- Si la mano queda más lejos que el brazo, **todo se acerca al ojo por su rayo**
+  (`OwnBody.Within`): en pantalla la mano y lo que lleva se ven igual, y el brazo alcanza.
+- El codo no cambia de lado de un cuadro al otro.
+
+**Nadar.** El cuerpo nada acostado con la cabeza en los ojos: el hombro quedaba pegado a la
+cámara y el brazo cruzaba la vista. En 1.ª persona las manos van por `SwimHands`, con la
+misma fase que el cuerpo: arriba, crol; abajo, braza; quieto, reman despacio. **Montado en
+una criatura que vuela**, los brazos van sueltos a los lados, como en tierra.
+
+Pruebas: 20 000 posiciones al azar sin que ningún hueso pase de su largo, y la brazada sin
+saltos (`Quejas0291Test`). Fotos: `WL_BRAZOS=1 --foto-nado`.
+
 ## 4. Manos a la vista (1.ª persona)
 
 - **Dos antebrazos con mano** (manga de la túnica, piel, puño) pegados a

@@ -31,7 +31,7 @@ public static partial class WindWavesTestLib
             w.Advance(cam, 50.0, wind);
             var values = D.Build(new DartList<double>(), l1_ =>
             {
-                for (double s = 0.0; s < 60L; s += 1L)
+                for (double s = 0.0; s < WindWaves.Long * 5; s += 1L)
                 {
                     l1_.Add(w.At(w.Axis * s));
                 }

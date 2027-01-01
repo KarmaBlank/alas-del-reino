@@ -1008,6 +1008,9 @@ public partial class DigOps
             // De las cuevas, solo las bocas: las enterradas no llegan.
             foreach (var op in _open)
             {
+                // La ventana de una entrada mide 12 u y su boca 2 o 3: esa se recorta justo
+                // por el hueco (`GrassOpenMask`), no en redondo.
+                if (op.Kind == DigOpKind.Window) continue;
                 _bareAdd(op);
             }
             foreach (var op in _done)
@@ -1042,14 +1045,17 @@ public partial class DigOps
         return false;
     }
 
-    /// <summary>Las [n] operaciones más cercanas a [p] a menos de [within] u.</summary>
+    /// <summary>
+    /// Las [n] operaciones más cercanas a [p] a menos de [within] u. Sin las
+    /// ventanas de las entradas: no cavan nada.
+    /// </summary>
     public DartList<DigOp> Nearest(Vector3 p, long n = 16, double within = 20.0)
     {
         var near = D.Build(new DartList<(double, DigOp)>(), l16_ =>
         {
             foreach (var op in All)
             {
-                if (((!_naturalSet.Contains(op)) || _open.Contains(op)) && op.Center.DistanceTo(p) < within)
+                if (op.Kind != DigOpKind.Window && ((!_naturalSet.Contains(op)) || _open.Contains(op)) && op.Center.DistanceTo(p) < within)
                 {
                     l16_.Add((op.Center.DistanceTo(p), op));
                 }

@@ -212,6 +212,12 @@ public partial class NadoPhoto
                 _at = _clock;
                 break;
             case 1:
+                // `WL_BRAZOS=1`: solo lo deja nadando en 1.ª persona (las teclas, `WL_TECLAS`).
+                if (DartPlatform.Environment["WL_BRAZOS"] == "1")
+                {
+                    if (game.FirstPersonAmount < 0.5) game.Zoom(-40.0);
+                    return true;
+                }
                 // Flotando, la cámara de costado a ras del agua.
                 double water = w.SurfaceRadius(up);
                 var me = rider.Position;

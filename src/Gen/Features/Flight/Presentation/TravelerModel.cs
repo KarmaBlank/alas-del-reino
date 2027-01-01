@@ -49,6 +49,8 @@ public partial class TravelerModel
     public double _ride = 0.0;
     /// <summary>Mezcla de cada pose (0..1), suavizadas.</summary>
     public double _swim = 0.0;
+    /// <summary>La brazada de ahora, para las manos de la 1.ª persona (`SwimHands`).</summary>
+    public (double Amount, double Under, double Phase, double Move, double UnderMove) SwimStroke => (System.Math.Max(_swim, _under), _under, _swimPhase, _swimMove, _underMove);
     /// <summary>Mezcla de cada pose (0..1), suavizadas.</summary>
     public double _under = 0.0;
     /// <summary>Mezcla de cada pose (0..1), suavizadas.</summary>
@@ -714,8 +716,11 @@ public partial class TravelerModel
             elbowFwd = _mix(elbowFwd, 0.0, back);
             // Agachado en el ave: manos en las plumas, adelante.
             abduct = _mix(abduct, 0.35, _ride);
-            swing = _mix(swing, -1.1, _ride);
-            elbowFwd = _mix(elbowFwd, 0.9, _ride);
+            // En 1.ª persona el torso va más derecho y los ojos más arriba: con la
+            // misma pose el brazo libre quedaba estirado frente a la vista. La
+            // mano va baja, apoyada en el cuello (`primera_persona.md` §3.4).
+            swing = _mix(swing, OwnEyes ? -0.45 : -1.1, _ride);
+            elbowFwd = _mix(elbowFwd, OwnEyes ? 0.35 : 0.9, _ride);
             // Nadando: pataleo quieto o crol (§5.4.1); buceando, braza; montado
             // buceando, brazos adelante.
             (double Abduct, double ElbowFwd, double ElbowUp, double Swing) sa = SwimPose.SurfaceArm(i, _swimPhase, _swimMove, swimLean);

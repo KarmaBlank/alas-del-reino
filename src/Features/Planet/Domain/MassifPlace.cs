@@ -38,15 +38,17 @@ public static class MassifPlace
         var all = new List<Massif>();
         void Add(Vector3 c) => all.Add(new Massif(config.Seed * 31 + all.Count, radius, c.X, c.Y, c.Z, Side(s, config.Seed * 31 + all.Count, c)));
         Vector3 best = null; double most = double.NegativeInfinity;
-        for (double away = 2400; away < 12000; away += 350)
+        // Desde el terreno 3, a la vista del inicio (§22.7).
+        bool close = config.Terrain >= 3; double first = close ? 1150 : 2400, far = close ? 1.6 : 0.25;
+        for (double away = first; away < 12000; away += close ? 150 : 350)
         {
             // Más lejos que esto ya no le gana a la mejor.
-            if (most > 17000 - away * 0.25) break;
+            if (most > 17000 - away * far) break;
             int around = (int)(away / 110);
             for (int i = 0; i < around; i++)
             {
                 var c = At(from, away, i * 2 * System.Math.PI / around);
-                double score = System.Math.Min(Land(c), 17) * 1000 - away * 0.25;
+                double score = System.Math.Min(Land(c), 17) * 1000 - away * far;
                 if (score > most) (most, best) = (score, c);
             }
         }

@@ -319,3 +319,9 @@ levantado quedan las bajas, y desde ~1,2 u todas.
   caigan en el cuadro; las balsas y las obras sobre un titán no, porque ahí no hay hierba.
 - La CPU lo rehace solo cuando cambia una pieza: el suelo bajo cada pieza se mide una
   vez, hasta 40 piezas por cuadro.
+
+## El pasto llega hasta la boca de la cueva (2027-01-01)
+
+Cada entrada lleva una «ventana» de 12 u de radio que solo avisa dónde mirar. El pasto la tomaba
+por un hoyo picado y dejaba un círculo pelado de 24 u alrededor de una boca de 2 o 3. Ahora la
+ventana no cuenta: las briznas se recortan por el hueco de verdad (la máscara de la tesela).

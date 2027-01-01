@@ -18,17 +18,19 @@ public sealed class WeatherMap
 
     /// <summary>
     /// `WL_TORMENTA=distancia,rumbo`: una tormenta puesta ahí para las fotos
-    /// (rumbo en grados alrededor de donde se empieza a mirar).
+    /// (rumbo en grados alrededor de donde se empieza a mirar). Un tercer número
+    /// la acerca a esa rapidez (u/s): la tormenta que llega, para ver el paso.
     /// </summary>
-    public static (double Far, double Turn)? Staged = Read(System.Environment.GetEnvironmentVariable("WL_TORMENTA"));
-    Vector3 _stagedAt;
+    public static (double Far, double Turn, double Speed)? Staged = Read(System.Environment.GetEnvironmentVariable("WL_TORMENTA"));
+    Vector3 _stagedWay;
+    double _stagedFrom = double.NaN;
 
-    static (double, double)? Read(string s)
+    static (double, double, double)? Read(string s)
     {
         if (string.IsNullOrEmpty(s)) return null;
         var p = s.Split(',');
         double N(string x) => double.Parse(x, System.Globalization.CultureInfo.InvariantCulture);
-        return (N(p[0]), p.Length > 1 ? N(p[1]) : 0);
+        return (N(p[0]), p.Length > 1 ? N(p[1]) : 0, p.Length > 2 ? N(p[2]) : 0);
     }
 
     readonly System.Func<Vector3, double, double> _intensity;
@@ -38,7 +40,12 @@ public sealed class WeatherMap
     int _done;
     Vector3 _nextAt, _nextX, _nextY;
 
-    public WeatherMap(System.Func<Vector3, double, double> intensity) => _intensity = intensity;
+    readonly System.Func<Vector3, double> _open;
+
+    public WeatherMap(System.Func<Vector3, double, double> intensity, System.Func<Vector3, double> open = null) => (_intensity, _open) = (intensity, open);
+
+    /// <summary>Cuánto se abre el cielo en [p] por una montaña grande (`MountainSky`).</summary>
+    public double Open(Vector3 p) => _open?.Invoke(p) ?? 0;
 
     /// <summary>El centro (mundo) y los dos ejes del cuadro, sobre el suelo.</summary>
     public Vector3 At { get; private set; } = Vector3.Create(0, 1, 0);
@@ -48,6 +55,14 @@ public sealed class WeatherMap
     public double Blend { get; private set; }
     /// <summary>Lo más cargado que hay en el cuadro.</summary>
     public double Peak { get; private set; }
+    /// <summary>
+    /// Lo mismo, pero sube y baja de a poco ([PeakPace] por segundo): de él salen el
+    /// alto de la capa y el alcance del dibujo, que valen para todo el cielo. Con el
+    /// de arriba, al asomar una tormenta cambiaban de un cuadro al otro (§17).
+    /// </summary>
+    public double Seen { get; private set; } = double.NaN;
+    public const double PeakPace = 0.05;
+    double _seenAt;
     /// <summary>Sube cada vez que hay cuadros nuevos.</summary>
     public long Version { get; private set; }
     /// <summary>Los dos cuadros intercalados (ahora, después), fila por fila.</summary>
@@ -65,7 +80,7 @@ public sealed class WeatherMap
         var age = t - _start;
         if (again || age < 0 || age > Window * 2 || eye.DistanceTo(At) > Half * 0.4)
         {
-            if (eye.DistanceTo(At) > Half * 0.4) _stagedAt = null;
+            if (eye.DistanceTo(At) > Half * 0.4) (_stagedWay, _stagedFrom) = (null, double.NaN);
             Begin(eye);
             Rows(Size, t);
             Take(t);
@@ -82,6 +97,9 @@ public sealed class WeatherMap
             age = t - _start;
         }
         Blend = System.Math.Clamp(age / Window, 0, 1);
+        double room = PeakPace * System.Math.Clamp(t - _seenAt, 0, 1);
+        Seen = again || double.IsNaN(Seen) || t < _seenAt || t - _seenAt > 30 ? Peak : Seen + System.Math.Clamp(Peak - Seen, -room, room);
+        _seenAt = t;
     }
 
     void Begin(Vector3 eye)
@@ -102,17 +120,21 @@ public sealed class WeatherMap
             {
                 var p = _nextAt + _nextX * (((i + 0.5) / Size * 2 - 1) * Half) + _nextY * (((_done + 0.5) / Size * 2 - 1) * Half);
                 p = p.Normalized() * radius;
-                _nextFrom[_done * Size + i] = (float)Seen(p, t);
-                _nextTo[_done * Size + i] = (float)Seen(p, t + Window);
+                _nextFrom[_done * Size + i] = (float)Aloft(p, t);
+                _nextTo[_done * Size + i] = (float)Aloft(p, t + Window);
             }
     }
 
-    double Seen(Vector3 p, double t)
+    double Aloft(Vector3 p, double t) => _open is null ? Charged(p, t) : MountainSky.Charge(Charged(p, t), _open(p));
+
+    double Charged(Vector3 p, double t)
     {
         var i = _intensity(p, t);
         if (Staged is not { } s) return i;
-        _stagedAt ??= _nextAt + _nextX * (s.Far * System.Math.Cos(s.Turn * System.Math.PI / 180)) + _nextY * (s.Far * System.Math.Sin(s.Turn * System.Math.PI / 180));
-        var d = p.DistanceTo(_stagedAt.Normalized() * p.Length) / 900;
+        _stagedWay ??= _nextX * System.Math.Cos(s.Turn * System.Math.PI / 180) + _nextY * System.Math.Sin(s.Turn * System.Math.PI / 180);
+        if (!(t >= _stagedFrom)) _stagedFrom = t;
+        var at = _nextAt + _stagedWay * System.Math.Max(0, s.Far - s.Speed * (t - _stagedFrom));
+        var d = p.DistanceTo(at.Normalized() * p.Length) / 900;
         return System.Math.Max(i, System.Math.Exp(-d * d * d * d));
     }
 

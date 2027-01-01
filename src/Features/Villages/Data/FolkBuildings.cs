@@ -161,6 +161,19 @@ public partial class VillageMeshBuilder
             o.Box(fr, along, s * (at + 0.018), 0.006, 0.004, y - 0.055, y + 0.055, wood);
             o.Box(fr, along, s * (at + 0.024), 0.09, 0.03, y - 0.09, y - 0.075, wood * 0.8);
         }
+        Sign(fr, b, c, tone, o, glow);
+    }
+
+    /// <summary>Si la casa de piezas [index] lleva puesto, farol o banderas (las grandes ya se distinguen).</summary>
+    static bool Signed(Village v, long index, Domain.Building b) =>
+        (b.Kind == BuildingKind.Market || b.Kind == BuildingKind.Sage || b.Kind == BuildingKind.MasterHall)
+        && System.Linq.Enumerable.Any(v.Plans, p => p.Building == index && p.House is { Grand: null });
+
+    /// <summary>Lo que dice de quién es: el puesto del mercado, las banderas del maestro o el farol del sabio.</summary>
+    void Sign(Frame fr, Domain.Building b, Culture c, double tone, VillageMeshBuilderBuilder o, VillageMeshBuilderBuilder glow)
+    {
+        double hd = b.Depth / 2, hw = b.Width / 2, fl = b.Floor, h = b.Height;
+        Vector3 acc = Hex(Craft.Accent, tone), wood = Hex(0x6b4a30, tone);
         if (b.Kind == BuildingKind.Market) Stall(fr, b, c, hd, hw, fl, h, o, wood);
         if (b.Kind == BuildingKind.MasterHall)
             foreach (var s in Sides) Banner(fr, hd + 0.12, s * hw * 0.8, fl, h + 0.65, Hex(b.Color == 0 ? c.Cloth[1] : b.Color), acc, wood, o);
@@ -338,7 +351,7 @@ public partial class VillageMeshBuilder
             }
         }
         if (Craft.Kind != FolkCraftKind.Rock) Banner(fr, 0, 0, tip - 0.1, 0.75, Hex(b.Color == 0 ? c.Cloth[0] : b.Color), acc, wood, o);
-        Door(fr, Craft.Kind == FolkCraftKind.Hide ? w * 0.95 : w * 1.06, 0.09, fl, 0.36, o, dark, wood, square: Craft.Kind is FolkCraftKind.Timber or FolkCraftKind.Rock or FolkCraftKind.Hide);
+        // Sin puerta: es de vigía, no se entra, y una pintada decía lo contrario.
     }
 
     // ── Partes ──────────────────────────────────────────────────────────
@@ -444,7 +457,7 @@ public partial class VillageMeshBuilder
         for (var side = 0; side < 2; side++)
         {
             // A los lados de la puerta, que queda libre.
-            double s = side == 0 ? 1 : -1, w0 = 0.12, w1 = hw + 0.04;
+            double s = side == 0 ? 1 : -1, w0 = 0.16, w1 = hw + 0.04;
             for (var i = 0; i < n / 2; i++)
             {
                 double b0 = s * (w0 + (w1 - w0) * i / (n / 2)), b1 = s * (w0 + (w1 - w0) * (i + 1) / (n / 2));

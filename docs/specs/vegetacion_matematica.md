@@ -1443,3 +1443,7 @@ cuerpo de dos caras con punta y nervio, giradas alrededor de la rama, con aire e
 ellas. De lejos cada una es **un solo triángulo** puntudo, cinco por ramita, dentro
 del presupuesto de siempre. Los granos de luz a lo lejos se van: el brillo por hoja
 se promedia cuando mide menos de un píxel. Pino, arbustos y rocas no cambian.
+
+**El cambio de detalle, lejos y largo** (2027-01-01, dueño: «el árbol enfrente mío está cambiando
+ahí las hojas»). De hojas enteras a simples, entre 14 y 34 u en Alta (antes 10–18) y entre 8 y 20
+en las demás. El árbol entero, entre 34 y 62 u (`scenery_v2.md` §26.6).

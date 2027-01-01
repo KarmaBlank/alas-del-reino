@@ -1180,3 +1180,17 @@ la altura del sol, la del titán y la sombra en la cámara.
 
 Los titanes ya no se anuncian ni al verlos ni por rumores: se ven, se oyen y quedan
 en el Códice. Reemplaza los avisos de §11.8.1.
+
+### 12.6.10 La criatura se queda quieta en el lomo (2027-01-01, dueño)
+
+«No se puede quedar quieta, se iba para atrás, cuando saltaba se iba volando más para
+atrás.» No era el viento: el titán se llevaba al jinete y el cuerpo de la criatura quedaba
+atrás y corría a alcanzarlo sin parar; al saltar, el titán la soltaba de golpe.
+
+- Lo que el titán mueve al jinete también mueve el cuerpo entero de su criatura.
+- Por encima del lomo el titán sigue llevando: entero cerca y cada vez menos, hasta 14 u
+  más arriba (`DeckGrip`). Un salto cae donde empezó; quien se va volando no siente un tirón.
+- La altura de la silla cuenta: se mide desde las patas de la criatura, no desde el jinete.
+
+`--foto-lomo`: 12 s quieta sobre una tortuga que camina a 3 u/s, se corre a lo más 0,06 u.
+Prueba: `Quejas0291Test`.

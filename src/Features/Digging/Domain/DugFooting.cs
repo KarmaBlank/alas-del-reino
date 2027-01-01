@@ -42,6 +42,26 @@ public static class DugFooting
         return best;
     }
 
+    /// <summary>
+    /// [Stand] para los animales, que preguntan cientos de veces por cuadro: con cuatro
+    /// puntos del borde se ve si el suelo es parejo (una loma, no un canto ni un hueco), y
+    /// entonces el centro [at] alcanza. Si no, la cuenta entera.
+    /// </summary>
+    public static double StandQuick(System.Func<Vector3, double> ground, Vector3 dir, double feet, double r, double at)
+    {
+        double len = System.Math.Max(at, 1.0), k = 0.92 * r / len;
+        var a = dir.Cross(System.Math.Abs(dir.Y) < 0.9 ? Vector3.Create(0.0, 1.0, 0.0) : Vector3.Create(1.0, 0.0, 0.0)).Normalized();
+        var b = dir.Cross(a);
+        foreach (var s in new[] { a, b })
+        {
+            double up = ground((dir + s * k).Normalized()), down = ground((dir - s * k).Normalized());
+            if (!(System.Math.Abs(up + down - 2 * at) < Even) || !(System.Math.Abs(up - down) < 2.4 * r)) return Stand(ground, dir, feet, r);
+        }
+        return at;
+    }
+    /// <summary>Hasta cuánto se dobla el suelo entre los bordes del cuerpo y sigue parejo (u).</summary>
+    public const double Even = 0.06;
+
     /// <summary>La altura de este paso: hacia [want] desde [now], sin golpes.</summary>
     public static double Ease(double now, double want, double dt) =>
         want > now ? System.Math.Min(want, now + Rise * dt) : System.Math.Max(want, now - Sink * dt);

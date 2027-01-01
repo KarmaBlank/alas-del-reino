@@ -35,18 +35,16 @@ public sealed partial class SightKind : DartEnum
 
 /// <summary>
 /// Los premios de los hitos de investigación (§2). Ninguno supone que
-/// el jugador tiene ave (dueño, 2026-12-14): antes los de 5 y 80 eran
-/// plumas para el ave.
+/// el jugador tiene ave (dueño, 2026-12-14), ni regala cosas: lo que
+/// llevas lo consigues tú (dueño, 2027-01-01).
 /// </summary>
 public sealed partial class ResearchReward : DartEnum
 {
-    public static readonly ResearchReward CopperPick = new("copperPick", 0);
-    public static readonly ResearchReward AmuletRecipes = new("amuletRecipes", 1);
-    public static readonly ResearchReward RareCoat = new("rareCoat", 2);
-    public static readonly ResearchReward IronFarmTools = new("ironFarmTools", 3);
-    public static readonly ResearchReward LegendHint = new("legendHint", 4);
+    public static readonly ResearchReward AmuletRecipes = new("amuletRecipes", 0);
+    public static readonly ResearchReward RareCoat = new("rareCoat", 1);
+    public static readonly ResearchReward LegendHint = new("legendHint", 2);
 
-    public static readonly DartList<ResearchReward> Values = DartList<ResearchReward>.Unmodifiable(new ResearchReward[] { CopperPick, AmuletRecipes, RareCoat, IronFarmTools, LegendHint });
+    public static readonly DartList<ResearchReward> Values = DartList<ResearchReward>.Unmodifiable(new ResearchReward[] { AmuletRecipes, RareCoat, LegendHint });
 
     private ResearchReward(string enumName, long enumIndex) : base(enumName, enumIndex) { }
 }
@@ -61,10 +59,8 @@ public static partial class CodexResearch
     /// <summary>Hitos por puntos de investigación, en orden (§2).</summary>
     public static readonly DartList<(long Points, ResearchReward Reward)> Milestones = DartList<(long Points, ResearchReward Reward)>.Unmodifiable(new (long Points, ResearchReward Reward)[]
     {
-        (Points: 5L, Reward: ResearchReward.CopperPick),
         (Points: 20L, Reward: ResearchReward.AmuletRecipes),
         (Points: 45L, Reward: ResearchReward.RareCoat),
-        (Points: 80L, Reward: ResearchReward.IronFarmTools),
         (Points: 130L, Reward: ResearchReward.LegendHint),
     });
     [System.ThreadStatic] static DartSet<long> _eggLineOwn; [System.ThreadStatic] static bool _eggLineHas;
@@ -218,10 +214,8 @@ public static partial class CodexResearch
     {
         return ((string)(r switch
         {
-            var c27_ when c27_ == ResearchReward.CopperPick => "Un pico de cobre: ya pica hierro",
             var c28_ when c28_ == ResearchReward.AmuletRecipes => "Recetas de los amuletos de montura",
             var c29_ when c29_ == ResearchReward.RareCoat => "Pelaje raro: T en «Tus criaturas» lo pone y lo quita",
-            var c30_ when c30_ == ResearchReward.IronFarmTools => "Azada y regadera de hierro",
             var c31_ when c31_ == ResearchReward.LegendHint => "Pista de los legendarios: el Diario dice dónde viven",
         }));
     }

@@ -751,3 +751,14 @@ en todas (con el descarte puesto, a 20° salía al sol).
 `rayos.gdshader`: además del resplandor cerrado, un lóbulo ancho para que se
 vean sin mirar el sol de frente. La niebla que los enciende crece con la
 distancia (30 u): lo cercano no se pone lechoso.
+
+## Del día a la noche (2027-01-01, dueño)
+
+«El cambio entre sol y luna es un poco abrupto.» El sol y la luna ya giran de verdad; lo brusco
+era la luz. Cuando el sol se va, la luz principal pasa a venir de la luna, del lado contrario, y
+al sol todavía le quedaba un 17 % de fuerza: las nubes, el mar y el terreno cambiaban en un
+cuadro. Ahora esa luz llega a cero justo ahí y la de la luna crece desde cero (`SkyRig.Shine`), y
+el violeta de las nubes se apaga con el sol (`CloudDusk`). Todos usan la misma dirección
+(`SkyRig.LightDirection`).
+
+Medido con 16 fotos seguidas de las nubes y el suelo, del atardecer a la noche: sin saltos.

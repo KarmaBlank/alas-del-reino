@@ -32,6 +32,8 @@ public partial class InteractOffer
     public readonly double Reach;
     /// <summary>El aviso con la acción («E  Recoger rama»).</summary>
     public readonly string Label;
+    /// <summary>Hasta dónde se puede mirar (u), si no es lo de siempre ([InteractPicker.MaxRange]).</summary>
+    public double Range = InteractPicker.MaxRange;
     /// <summary>El nombre a secas, para cuando está lejos («Rama»).</summary>
     public readonly string Name;
     /// <summary>Hace la acción. true si la atendió.</summary>
@@ -91,19 +93,19 @@ public static partial class InteractPicker
     /// </summary>
     public static double? OffCenter(InteractOffer o, Vector3 eye, Vector3 forward, Vector3 traveler)
     {
-        return OffCenterAt(o.Point, o.Radius, eye: eye, forward: forward, traveler: traveler);
+        return OffCenterAt(o.Point, o.Radius, eye: eye, forward: forward, traveler: traveler, range: o.Range);
     }
 
     /// <summary>
     /// Lo mismo que [offCenter] para un punto [point] de tamaño [radius]
     /// (sin armar la oferta: para filtrar muchos candidatos sin basura).
     /// </summary>
-    public static double? OffCenterAt(Vector3 point, double radius, Vector3 eye, Vector3 forward, Vector3 traveler)
+    public static double? OffCenterAt(Vector3 point, double radius, Vector3 eye, Vector3 forward, Vector3 traveler, double range = MaxRange)
     {
         double tx = point.X - traveler.X;
         double ty = point.Y - traveler.Y;
         double tz = point.Z - traveler.Z;
-        double reach = MaxRange + radius;
+        double reach = range + radius;
         if (tx * tx + ty * ty + tz * tz > reach * reach)
         {
             return null;

@@ -968,16 +968,6 @@ public partial class FarmController
         _request(new DartMap<string, object> { { "k", "soltar" }, { "pen", pen.Id }, { "sp", sp.Id } });
     }
 
-    public string _fedText(DartMap<string, object> c)
-    {
-        var a = _state.PenAnimals(D.Whole(c["pen"]))[D.Whole(c["a"])];
-        if (a is null)
-        {
-            return "";
-        }
-        return a.Adult(_age) ? "¡Listo para criar! Alimenta a otro de su especie" : "La cría crece más rápido";
-    }
-
     /// <summary>El animal del corral [pen] más cercano que quiere [food], o null.</summary>
     public PenBody _feedTarget(long pen, string food)
     {
@@ -2670,7 +2660,6 @@ public partial class FarmController
                 }
                 _targets.RemoveOrNull($"c:{seed}");
                 _savePlayer();
-                Camp.Say($"{name} ahora: {HelperJobs.Label(next)}");
                 return true;
             });
         }
@@ -2688,7 +2677,6 @@ public partial class FarmController
                 {
                     _firing = null;
                     _request(new DartMap<string, object> { { "k", "despedir" }, { "h", h.Id } });
-                    Camp.Say($"{h.Name} vuelve a su aldea");
                     return true;
                 }
                 var next = HelperJobs.Next(h.Skills, task, canFire: true);
@@ -2699,7 +2687,6 @@ public partial class FarmController
                     return true;
                 }
                 _request(new DartMap<string, object> { { "k", "tarea" }, { "h", h.Id }, { "ta", next } });
-                Camp.Say($"{h.Name} ahora: {HelperJobs.Label(next)}");
                 return true;
             });
         }
@@ -3591,7 +3578,7 @@ public partial class FarmController
         }
         if ((D.Eq(c["k"], "comida")) && (D.Eq(c["j"], _me)) && !D.Eq(c["ay"], true))
         {
-            Camp.Say((c["cr"] is not null) ? "¡Nació una cría!" : _fedText(c));
+            if (c["cr"] is not null) Camp.Say("¡Nació una cría!");
         }
         if ((D.Eq(c["k"], "entra")) && (c["g"] is not null))
         {
@@ -3609,13 +3596,6 @@ public partial class FarmController
             var body = (_pens is { } t177_ && t177_.Bodies[D.Whole(c["pen"])] is { } t176_ ? t176_[D.Whole(c["a"])] : default(PenBody));
             var at = (body is { } t178_ ? t178_.At : default(Vector3)) ?? _pos;
             Camp.DropLoot(fx.Gained, at, seed: D.Whole(c["a"]));
-            Camp.Say(D.Build(new DartList<string>(), l179_ =>
-            {
-                foreach (var e in fx.Gained.Entries)
-                {
-                    l179_.Add($"{Items.Of(((string)(object)e.Key)).Name} ×{D.L(e.Value)}");
-                }
-            }).Join(", "));
             return;
         }
         System.Action<long, DartMap<string, long>> chest = ToChest;
@@ -3631,25 +3611,11 @@ public partial class FarmController
             var p = D.AsList<object>(c["p"]);
             var body = Vector3.Create((D.Num(p[0])), (D.Num(p[1])), (D.Num(p[2])));
             Camp.DropLoot(fx.Gained, body, seed: D.Whole(c["i"]));
-            Camp.Say(D.Build(new DartList<string>(), l180_ =>
-            {
-                foreach (var e in fx.Gained.Entries)
-                {
-                    l180_.Add($"{Items.Of(((string)(object)e.Key)).Name} ×{D.L(e.Value)}");
-                }
-            }).Join(", "));
             return;
         }
         if (fx.Gained.IsNotEmpty)
         {
             Camp.Receive(fx.Gained);
-            Camp.Say(D.Build(new DartList<string>(), l181_ =>
-            {
-                foreach (var e in fx.Gained.Entries)
-                {
-                    l181_.Add($"{Items.Of(((string)(object)e.Key)).Name} ×{D.L(e.Value)}");
-                }
-            }).Join(", "));
         }
     }
 

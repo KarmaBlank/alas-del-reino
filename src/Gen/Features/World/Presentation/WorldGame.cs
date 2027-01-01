@@ -618,6 +618,8 @@ public partial class WorldGame
     /// </summary>
     public long CreatureTouchdowns = 0;
     public double CreatureSize = 1.0;
+    /// <summary>Lo que va el jinete sobre las patas de su criatura (u).</summary>
+    public double CreatureSeat = 0.0;
     /// <summary>
     /// El corte del cuerpo bajo la silla (`CreatureBody.rideSection`): las
     /// piernas del jinete a horcajadas (`criaturas.md` §7.3.7).
@@ -1644,6 +1646,11 @@ public partial class WorldGame
             }
             config = config.WithAtlas(await AtlasLoader.Load(config));
             _loadStep("atlas");
+            if (config.Terrain >= 3)
+            {
+                config = await Worldloom.Core.Workers.WorkerPool.Heavy.Run(StartPlace.Put, config);
+                _loadStep("inicio");
+            }
         }
         var sampler = new TerrainSampler(config);
         var world = new PlanetFlightWorld(sampler);
@@ -2224,7 +2231,7 @@ public partial class WorldGame
             {
                 return null;
             }
-            var dir = (_startDir ??= SpawnPointLib.FindSpawnDirection(elevationAt: (Vector3 d) => _sampler.Elevation(d.X, d.Y, d.Z), preferred: _morning, seed: _config.Seed, accept: (Vector3 d) => _sampler.Plates.ContinentAt(d.X, d.Y, d.Z).Id == _sampler.Plates.StartId));
+            var dir = (_startDir ??= _config.Start?.At ?? SpawnPointLib.FindSpawnDirection(elevationAt: (Vector3 d) => _sampler.Elevation(d.X, d.Y, d.Z), preferred: _morning, seed: _config.Seed, accept: (Vector3 d) => _sampler.Plates.ContinentAt(d.X, d.Y, d.Z).Id == _sampler.Plates.StartId));
             return dir * _world.SurfaceRadius(dir);
         }
     }
@@ -3309,7 +3316,7 @@ public partial class WorldGame
         // Estilo Ghibli / BotW: sombras rellenas de azul del cielo y borde de
         // luz en los contornos (de noche, la luna y casi nada de relleno).
         _lap("vuelo");
-        if (_terrain is { } t96_) t96_.Update(_cameraPosition, step, sunDirection: (_sky.Daylight > 0.02) ? _sky.SunDirection : -_sky.SunDirection, fillColor: _fillColor, rimColor: _sky.SkyHorizon * (0.2 + 0.8 * _sky.Daylight), bounceColor: _bounceColor, time: _time);
+        if (_terrain is { } t96_) t96_.Update(_cameraPosition, step, sunDirection: _sky.LightDirection, fillColor: _fillColor, rimColor: _sky.SkyHorizon * (0.2 + 0.8 * _sky.Daylight), bounceColor: _bounceColor, time: _time);
         _hideBehindTerrain(dt);
         // Cáusticas y luz de agua en el fondo con la cámara abajo (`water.md`
         // §6.2): solo si cambió.
@@ -3324,7 +3331,7 @@ public partial class WorldGame
         }
         _lap("terreno");
         SubLaps.Start();
-        if (_scenery is { } t98_) t98_.Update(camera: _cameraPosition, dt: step, sunDirection: (_sky.Daylight > 0.02) ? _sky.SunDirection : -_sky.SunDirection, fillColor: _fillColor, rimColor: _sky.SkyHorizon * (0.2 + 0.8 * _sky.Daylight), bounceColor: _bounceColor, time: _time, sunColor: _sky.GlowColor);
+        if (_scenery is { } t98_) t98_.Update(camera: _cameraPosition, dt: step, sunDirection: _sky.LightDirection, fillColor: _fillColor, rimColor: _sky.SkyHorizon * (0.2 + 0.8 * _sky.Daylight), bounceColor: _bounceColor, time: _time, sunColor: _sky.GlowColor);
         if (RockPhoto.Dir is not null)
         {
             (_rockPhoto ??= new RockPhoto(this)).Tick(step, _scenery);
@@ -3343,7 +3350,7 @@ public partial class WorldGame
         }
         foreach (var m in _sharedLook)
         {
-            TerrainLookLib.SetTerrainLook(m, camera: _cameraPosition, sunDirection: (_sky.Daylight > 0.02) ? _sky.SunDirection : -_sky.SunDirection, fillColor: _fillColor, rimColor: _sky.SkyHorizon * (0.2 + 0.8 * _sky.Daylight), bounceColor: _bounceColor, time: _time);
+            TerrainLookLib.SetTerrainLook(m, camera: _cameraPosition, sunDirection: _sky.LightDirection, fillColor: _fillColor, rimColor: _sky.SkyHorizon * (0.2 + 0.8 * _sky.Daylight), bounceColor: _bounceColor, time: _time);
         }
         SubLaps.Mark("escenario:resto");
         // El espejo de los lagos: fuera de Calidad Baja (`water.md` §14).
@@ -3353,7 +3360,7 @@ public partial class WorldGame
         bool seaMirror = global::Worldloom.Features.Graphics.Domain.GraphicsOptions.Current.Mirrors > 0 && (!SeaMirrorOld);
         if (_scenery is { } t100_) t100_.ReflectNearTrees = seaMirror && global::Worldloom.Features.Graphics.Domain.GraphicsOptions.Current.Mirrors >= 2;
         if (_ocean is { } t101_) t101_.MirrorFloor = seaMirror;
-        if (_landmarks is { } t102_) t102_.Update(camera: _cameraPosition, dt: step, time: _time, sunDirection: (_sky.Daylight > 0.02) ? _sky.SunDirection : -_sky.SunDirection, daylight: _sky.Daylight, skyZenith: _sky.SkyZenith, skyHorizon: _sky.SkyHorizon, fillColor: _fillColor, rimColor: _sky.SkyHorizon * (0.2 + 0.8 * _sky.Daylight), bounceColor: _bounceColor, sunColor: _sky.GlowColor, cloudLit: (_sky.SunColor * (0.9 * _sky.Daylight)) + (_sky.SkyTop * 0.35), cloudShade: _sky.SkyBottom * 0.75, wind: (_weather is { } t103_ ? ((double?)t103_.Now.Wind) : default(double?)) ?? 0.0);
+        if (_landmarks is { } t102_) t102_.Update(camera: _cameraPosition, dt: step, time: _time, sunDirection: _sky.LightDirection, daylight: _sky.Daylight, skyZenith: _sky.SkyZenith, skyHorizon: _sky.SkyHorizon, fillColor: _fillColor, rimColor: _sky.SkyHorizon * (0.2 + 0.8 * _sky.Daylight), bounceColor: _bounceColor, sunColor: _sky.GlowColor, cloudLit: (_sky.SunColor * (0.9 * _sky.Daylight)) + (_sky.SkyTop * 0.35), cloudShade: _sky.SkyBottom * 0.75, wind: (_weather is { } t103_ ? ((double?)t103_.Now.Wind) : default(double?)) ?? 0.0);
         SubLaps.Mark("escenario:hitos");
         _lap("escenario");
         _updateGrass(step);
@@ -3539,7 +3546,8 @@ public partial class WorldGame
             clouds.Visible = show;
         }
         if (_weather is { } sky) clouds.SetWeather(sky.Around, sky.BaseClouds, global::Worldloom.Features.Weather.Presentation.WeatherRig.LowerBy, sky.CloudLight);
-        clouds.Update(camera: _cameraPosition, time: _time, sunDirection: (_sky.Daylight > 0.02) ? _sky.SunDirection : -_sky.SunDirection, sunColor: ((_sky.Daylight > 0.02) ? _sky.SunColor * (0.15 + 0.85 * _sky.Daylight) : _sky.SunColor * (0.7 * _sky.Moonlight)) * ((_weather is { } t132_ ? ((double?)t132_.CloudLight) : default(double?)) ?? 1.0), skyTop: _sky.SkyTop + (_flashTint * (2.5 * ((_weather is { } t133_ ? ((double?)t133_.Flash) : default(double?)) ?? 0L))), skyBottom: _sky.SkyBottom + (_flashTint * (2.0 * ((_weather is { } t134_ ? ((double?)t134_.Flash) : default(double?)) ?? 0L))), wakes: new DartList<(Vector4 A, Vector4 B, double Size)>(), moonDirection: _sky.MoonDirection, moonGlow: _sky.MoonGlow);
+        clouds.Dusk = _sky.CloudDusk;
+        clouds.Update(camera: _cameraPosition, time: _time, sunDirection: _sky.LightDirection, sunColor: _sky.SunColor * _sky.Shine * ((_weather is { } t132_ ? ((double?)t132_.CloudLight) : default(double?)) ?? 1.0), skyTop: _sky.SkyTop + (_flashTint * (2.5 * ((_weather is { } t133_ ? ((double?)t133_.Flash) : default(double?)) ?? 0L))), skyBottom: _sky.SkyBottom + (_flashTint * (2.0 * ((_weather is { } t134_ ? ((double?)t134_.Flash) : default(double?)) ?? 0L))), wakes: new DartList<(Vector4 A, Vector4 B, double Size)>(), moonDirection: _sky.MoonDirection, moonGlow: _sky.MoonGlow);
         clouds.ShaftScale = (_weather is { } t135_ ? ((double?)t135_.ShaftScale) : default(double?)) ?? 1.0;
         clouds.TitanShade = TitanShade * ((TitanHazeStage >= 2) ? 1.0 : 0.9);
         // Densidad donde está la cámara.
@@ -3632,10 +3640,10 @@ public partial class WorldGame
             // El alto de verdad de la imagen: la captura va a tamaño completo.
             double rows = TrailerCapture.On ? (double)TrailerCapture.Height : ((FlutterView)(object)PlatformDispatcher.Instance.Views.First).PhysicalSize.Height * D.R(RenderScale.Value);
             tiles.Talk = TalkCam?.Amount ?? 0;
-            tiles.Update(pixel: (SceneDepthReuse.Enabled && rows > 0L) ? (2L * System.Math.Tan(_followCamera.FovY / 2L)) / rows : 0.0, trail: _grassTrail.Active(_time), camera: _cameraPosition, player: _flight.Position, time: _time, wing: wing, above: altitude, buried: GrassBurialLib.GrassBuried(deep: _deep, cover: _cover, depth: CaveDepth), fillColor: _fillColor, sunDirection: (_sky.Daylight > 0.02) ? _sky.SunDirection : -_sky.SunDirection, sunColor: _sky.GlowColor, night: _sky.Moonlight, bounceColor: _bounceColor, dt: dt);
+            tiles.Update(pixel: (SceneDepthReuse.Enabled && rows > 0L) ? (2L * System.Math.Tan(_followCamera.FovY / 2L)) / rows : 0.0, trail: _grassTrail.Active(_time), camera: _cameraPosition, player: _flight.Position, time: _time, wing: wing, above: altitude, buried: GrassBurialLib.GrassBuried(deep: _deep, cover: _cover, depth: CaveDepth), fillColor: _fillColor, sunDirection: _sky.LightDirection, sunColor: _sky.GlowColor, night: _sky.Moonlight, bounceColor: _bounceColor, dt: dt);
             return;
         }
-        if (grass is { } t139_) t139_.Update(trail: _grassTrail.Active(_time), velocity: velocity, camera: _cameraPosition, player: _flight.Position, time: _time, wing: wing, fillColor: _fillColor, sunDirection: (_sky.Daylight > 0.02) ? _sky.SunDirection : -_sky.SunDirection, sunColor: _sky.GlowColor, bounceColor: _bounceColor, dt: dt);
+        if (grass is { } t139_) t139_.Update(trail: _grassTrail.Active(_time), velocity: velocity, camera: _cameraPosition, player: _flight.Position, time: _time, wing: wing, fillColor: _fillColor, sunDirection: _sky.LightDirection, sunColor: _sky.GlowColor, bounceColor: _bounceColor, dt: dt);
     }
 
     public async Task _loadOldGrass()
@@ -3785,7 +3793,7 @@ public partial class WorldGame
     {
         // Fogata o lecho donde descansaste (`recursos.md` §9.4).
         (Vector3, Vector3)? spot = (SpawnSpot is { } t158_ ? t158_() : default((Vector3, Vector3)?));
-        var dir = (spot is { } t159_ ? t159_.Item1.Normalized() : default(Vector3)) ?? SpawnPointLib.FindSpawnDirection(elevationAt: (Vector3 d) => _sampler.Elevation(d.X, d.Y, d.Z), preferred: _morning, seed: _config.Seed, accept: (Vector3 d) => _sampler.Plates.ContinentAt(d.X, d.Y, d.Z).Id == _sampler.Plates.StartId);
+        var dir = (spot is { } t159_ ? t159_.Item1.Normalized() : default(Vector3)) ?? _config.Start?.At.Clone() ?? SpawnPointLib.FindSpawnDirection(elevationAt: (Vector3 d) => _sampler.Elevation(d.X, d.Y, d.Z), preferred: _morning, seed: _config.Seed, accept: (Vector3 d) => _sampler.Plates.ContinentAt(d.X, d.Y, d.Z).Id == _sampler.Plates.StartId);
         // Con el sol adelante y a un lado (como la referencia): contraluz, el
         // pasto brilla y el sol entra en cuadro arriba.
         var sun = _sky.SunDirection;
@@ -3805,6 +3813,7 @@ public partial class WorldGame
                 forward = look.Normalized();
             }
         }
+        else if (!BirdGallery && _config.Start is { } start) forward = start.Look.Clone();
         else if (!BirdGallery)
         {
             var at = (SpawnLookAt is { } t160_ ? t160_(dir * _world.SurfaceRadius(dir)) : default(Vector3));

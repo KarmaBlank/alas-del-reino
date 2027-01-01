@@ -367,6 +367,7 @@ public partial class CreatureController
         var o1_ = Game;
         o1_.OnCreatureFrame = _frame;
         o1_.OnDecksMoved = _decksMoved;
+        o1_.OnCarried = _carried;
         o1_.CreatureTags = _tags;
         o1_.CompanionAte = _ateDish;
     }
@@ -534,6 +535,7 @@ public partial class CreatureController
         var o10_ = Game;
         o10_.OnCreatureFrame = null;
         o10_.OnDecksMoved = null;
+        o10_.OnCarried = null;
         o10_.CreatureTags = null;
     }
 
@@ -1037,12 +1039,13 @@ public partial class CreatureController
         var c = _companion;
         foreach (var y_ in _eggOffers()) yield return y_;
         foreach (var y_ in WildRide._offers()) yield return y_;
+        foreach (var y_ in _foodOffers()) yield return y_;
         foreach (var y_ in _petOffers()) yield return y_;
         if (_riding || (c is null) || c.Leaving || (!c.Genome.Rideable))
         {
             yield break;
         }
-        if ((c.Genome.Species.Mount == MountKind.Air) || Game.BirdBusy)
+        if ((c.Genome.Species.Mount == MountKind.Air) || Game.BirdBusy || _wouldEat(c))
         {
             yield break;
         }
@@ -1062,6 +1065,100 @@ public partial class CreatureController
     }
 
     /// <summary>
+    /// «E  Dar baya» a la que miras con comida en la mano (`criaturas.md`
+    /// §17.10.11): la E es para ella y el clic para ti.
+    /// </summary>
+    public IEnumerable<InteractOffer> _foodOffers()
+    {
+        var held = InHand?.Invoke();
+        if (_riding || Game.LocalState.Mounted || (Give is null) || (!FoodClick.Feeds(held, inFight: false)))
+        {
+            yield break;
+        }
+        var me = Game.LocalState.Rider.Position;
+        foreach (var l in _live.Values)
+        {
+            // La que no la quiere también la ofrece (al darla dice por qué), salvo
+            // que se deje acariciar.
+            if (!_wouldEat(l) && (l.Leaving || l.Fade < 0.5 || l.Trust.CanPet || ReferenceEquals(l, _companion) || _moodOf(l) != FoodMood.Refuses || l.Brain.State == BrainStateOfCreatureBrain.Flee))
+            {
+                continue;
+            }
+            var sp = l.Body.Spine;
+            var (i, gap) = MountPickup.NearestLink(sp.Pos, sp.Radii, me);
+            if (gap > TrustRules.FeedReach)
+            {
+                continue;
+            }
+            yield return new InteractOffer(key: $"comida:{l.Key}", point: Vector3.Create(sp.Pos[i * 3], sp.Pos[i * 3 + 1], sp.Pos[i * 3 + 2]), radius: sp.Radii[i], reach: TrustRules.FeedReach, label: $"E  Dar {DartString.ToLowerCase(Items.Of(held).Name)}", name: l.Genome.Species.Name, act: () => Give(l.Key)) { Range = TrustRules.FeedReach };
+        }
+    }
+
+    /// <summary>Le da a esa criatura lo que llevas en la mano (lo gasta quien maneja la comida).</summary>
+    public System.Func<string, bool> Give;
+
+    /// <summary>Si ahora mismo se comería lo que llevas en la mano.</summary>
+    bool _wouldEat(CreatureControllerLive l)
+    {
+        var held = InHand?.Invoke();
+        if ((Give is null) || l.Leaving || l.Fade < 0.5 || (l.Drive is not null) || _clock < l.EatUntil || (!FoodClick.Feeds(held, inFight: false)))
+        {
+            return false;
+        }
+        if (ReferenceEquals(l, _companion))
+        {
+            return FoodClick.IsDish(held) || _clock - _palFedAt >= BondRules.FoodCooldown;
+        }
+        var mood = _moodOf(l);
+        return (mood == FoodMood.Wants || mood == FoodMood.Curious) && (!l.Trust.Ready) && l.Trust._foodCooldown <= 0.0 && l.Brain.State != BrainStateOfCreatureBrain.Flee;
+    }
+
+    /// <summary>Montado con comida en la mano, a quién se la das con el clic.</summary>
+    public string FeedsMounted()
+    {
+        if (!_riding || !FoodClick.Feeds(InHand?.Invoke(), inFight: false))
+        {
+            return null;
+        }
+        var me = Game.LocalState.Rider.Position;
+        CreatureControllerLive best = null;
+        foreach (var l in _live.Values)
+        {
+            if (!ReferenceEquals(l, _companion) && _lookingAt(l) && _wouldEat(l) && _gapTo(l, me) < TrustRules.FeedReach && (best is null || _gapTo(l, me) < _gapTo(best, me)))
+            {
+                best = l;
+            }
+        }
+        return best?.Genome.Species.Name ?? Party.Out?.Name ?? "tu criatura";
+    }
+
+    /// <summary>
+    /// Las esferas del cuerpo que se ve, hueso por hueso, para el gancho: el
+    /// cuello, las alas y los cuernos también se agarran.
+    /// </summary>
+    static IEnumerable<(Vector3, double)> _shownSpheres(CreatureControllerLive l)
+    {
+        var b = l.Body;
+        double size = l.Genome.Size;
+        double[] f = b.Frames;
+        for (int i = 0; i < b.Joints.Length && i * 12 + 2 < f.Length; i++)
+        {
+            double r = b.Joints[i].Kind == JointKind.Wing ? System.Math.Max(0.2, 0.16 * b.WingSpan) : System.Math.Max(0.12, 0.14 * size);
+            yield return (Vector3.Create(f[i * 12], f[i * 12 + 1], f[i * 12 + 2]), r);
+        }
+        var up = b.Center.Normalized();
+        var head = b.HeadPosition;
+        // De la espalda a la cabeza, y lo que lleva encima.
+        var neck = b.Spine.Point(1);
+        for (int i = 1; i <= 3; i++)
+        {
+            yield return (neck + (head - neck) * (i / 4.0), b.HeadRadius * 0.9);
+        }
+        yield return (head + up * (b.HeadRadius * 1.6), b.HeadRadius * 1.3);
+        yield return (head + up * (b.HeadRadius * 3.2), b.HeadRadius * 1.5);
+    }
+
+    /// <summary>
     /// «E  Acariciar» a la salvaje con 1 ♥ o más a tu lado (§17.10.5),
     /// desde el punto de su cuerpo más cercano a ti.
     /// </summary>
@@ -1078,7 +1175,7 @@ public partial class CreatureController
             {
                 continue;
             }
-            if (WildRide._wants(l))
+            if (WildRide._wants(l) || _wouldEat(l))
             {
                 continue;
             }
@@ -1354,14 +1451,14 @@ public partial class CreatureController
     /// [item] (el objeto de la mano) las raras piden el suyo (§17.12).
     /// Un plato va solo a la salvaje que miras: es para ella y no para ti.
     /// </summary>
-    public bool OfferFood(Food food, string item = null)
+    public bool OfferFood(Food food, string item = null, string to = null)
     {
         var me = Game.LocalState.Rider.Position;
         var wilds = D.Build(new DartList<CreatureControllerLive>(), l34_ =>
         {
             foreach (var l in _live.Values)
             {
-                if ((!l.Leaving) && ((food is not null) || _lookingAt(l)))
+                if ((!l.Leaving) && (to is null || l.Key == to) && (to is not null || _lookingAt(l)))
                 {
                     l34_.Add(l);
                 }
@@ -1371,7 +1468,7 @@ public partial class CreatureController
         // montura y la salvaje va primero (§17.10.4).
         var pal = _companion;
         var mine = Party.Out;
-        bool palOut = (food is not null) && (pal is not null) && (mine is not null) && (!pal.Leaving);
+        bool palOut = (food is not null) && (pal is not null) && (mine is not null) && (!pal.Leaving) && (to is null || ReferenceEquals(pal, _live[to]));
         long? pick = FoodClick.Target(D.Build(new DartList<double>(), l35_ =>
         {
             foreach (var l in wilds)
@@ -1574,6 +1671,19 @@ public partial class CreatureController
     /// y solo si él iba encima: al girar el titán resbalaba, y sin él se
     /// quedaba atrás y temblaba. Montada ya va con el jinete.
     /// </summary>
+    /// <summary>
+    /// Algo llevó al jinete [delta] (un titán, la balsa): la montada va con él.
+    /// Sin esto el cuerpo quedaba atrás y corría a alcanzarlo sin parar
+    /// (`colosales.md` §12.6.10).
+    /// </summary>
+    void _carried(Vector3 delta)
+    {
+        if (_riding && (_companion is { Leaving: false } c))
+        {
+            c.Body.Carry(delta);
+        }
+    }
+
     public void _decksMoved(System.Func<Vector3, double, Vector3> motion)
     {
         foreach (var l in _live.Values)
@@ -2560,7 +2670,12 @@ public partial class CreatureController
         if (_clock >= l.EatUntil && l.Pulse.Update(l.Trust.Hearts, _clock) && dist < TrustRules.ShowRadius)
         {
             l.LookUntil = _clock + 2.5;
-            GameSounds.Play(new SfxEvent(SfxKind.HeartUp));
+            // Suena solo si acabas de darle algo o acariciarla: sentado cerca también
+            // se encariña, y sonaba de la nada.
+            if (_clock < System.Math.Max(l.EatUntil, l.PetUntil) + 3.0)
+            {
+                GameSounds.Play(new SfxEvent(SfxKind.HeartUp));
+            }
             _introDone();
         }
         return reaction;
@@ -2801,6 +2916,8 @@ public partial class CreatureController
                 double r = it74_.Item3;
                 l73_.Add((p, r));
             }
+            // Lo que sobresale también se agarra: cuernos, alas, cuello y patas.
+            l73_.AddAll(_shownSpheres(c));
         }), at: () => c.Body.Center, arrive: widest + 0.7, valid: () => D.Identical(c, _companion) && (!c.Leaving) && (!_riding), mount: () => { _mount(c); });
     }
 
@@ -3563,6 +3680,7 @@ public partial class CreatureController
         var o89_ = Game;
         o89_.CreatureTouchdowns = (b.Planner is { } t90_ ? ((long?)t90_.Touchdowns) : default(long?)) ?? 0;
         o89_.CreatureSize = l.Genome.Size;
+        o89_.CreatureSeat = MountTuning.SaddleHeight(l.Genome);
         var a = Game.LocalState.Rider;
         var up = a.Position.Normalized();
         double seat = MountTuning.SaddleHeight(l.Genome);

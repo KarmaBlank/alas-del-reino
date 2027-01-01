@@ -613,3 +613,33 @@ forma de la nube, más suelta), y por los huecos entra la luz del sol o de la lu
 De noche las orillas de los huecos se aclaran con ella. En Debug a 720p cuesta de
 3,1 a 5,4 ms de placa con la pantalla llena. Fotos: `--foto-nubes <carpeta>` con
 `WL_DENTRO=1`.
+
+## 17. Sin granos, sin cortes y abierto en la montaña (2027-01-01, dueño)
+
+«Las nubes se veían increíbles, ahora se ven demasiado pixeladas.» Eran dos cosas:
+
+- **Al rayo se le acababan los pasos.** Los gastaba en aire vacío y terminaba a zancadas de
+  150 u, distintas en cada píxel. Ahora lo que falta se reparte entre los pasos que quedan
+  (`Share`, 200 pasos) y, muy por encima o por debajo de donde puede haber nube, salta lo
+  justo para llegar (`g_gap`).
+- **Delante de una montaña lejana** el último paso se pasaba de largo, y un píxel hallaba
+  nube y el de al lado no. Ahora se mira justo antes de la ladera (`touched`).
+
+Cuesta lo mismo: en el mismo lugar, 162–177 FPS contra 173–193 de la v0.29.0, dentro de lo
+que varía una corrida.
+
+### 17.1 La tormenta no borra las nubes que había
+
+El techo de la capa y el alcance del dibujo salían de lo más cargado del cielo entero: al
+asomar una tormenta cambiaban en un cuadro. Ahora van a lo más 0,05 por segundo
+(`WeatherMap.Seen`).
+
+### 17.2 Color al caer el sol
+
+Ver `lighting.md`, «Del día a la noche».
+
+### 17.3 El cielo se abre alrededor de las montañas grandes
+
+Las nubes bajas van a unas 50 u del suelo: desde el valle tapaban siempre la cumbre. A menos
+de 1250 u de ella hay menos nubes, y a 1800 u son las de siempre (`MountainSky`). Desde 0,5
+de carga no se quita nada: una tormenta tapa la montaña igual.

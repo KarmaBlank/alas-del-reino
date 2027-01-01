@@ -830,9 +830,9 @@ sonaba. Código: `src/Features/Audio/Domain/TitanVoice.cs` (qué y cuándo) y
 
 | Sonido | Cuándo | Cómo |
 |---|---|---|
-| **Pisada** | cada pie que toca el suelo, hasta 1 600 u × tamaño | golpe grave que cae de 82 a 38 Hz con sus armónicos (se oye también en parlantes chicos), tierra que se aplasta y un retumbo de 2,5 s |
+| **Pisada** | cada pie que toca el suelo, hasta 1 600 u × tamaño | talón y planta que se apoyan uno tras otro: un empujón grave que casi no cambia de tono, tierra que se aplasta y terrones que caen sin ritmo (§13.6) |
 | **Lo de alrededor** | con cada pisada a menos de 320 u × tamaño | piedritas que ruedan y hojas que tiemblan **donde está el jugador**, a los dos lados, un momento después del golpe |
-| **Llamada** | una cada 2,5 a 5 min entre todos los titanes, hasta 3 200 u × tamaño | un canto grave de 5 a 8 s que sube y se apaga. Si hay otro titán al alcance, 6 de cada 10 veces le contesta a los 7–11 s; una respuesta no pide otra (antes sí: dos titanes juntos llamaban 132 veces en 20 min) |
+| **Llamada** | una cada 1 min 40 s a 3 min 20 s entre todos los titanes, hasta 3 200 u × tamaño | un canto grave de 5 a 8 s que sube y se apaga. Si hay otro titán al alcance, 6 de cada 10 veces le contesta a los 7–11 s; una respuesta no pide otra (antes sí: dos titanes juntos llamaban 132 veces en 20 min) |
 | **Crujido** | a menos de 260 u, cada 12 a 30 s | corteza y piedra que se doblan: golpecitos irregulares por tres resonancias |
 | **Respiración** | a menos de 200 u de la cabeza, cada 10 a 18 s | aire que entra y sale, 4,5 s |
 | **Presencia** | a menos de 700 u | un aire muy bajo que respira, y la música se retira hasta quedar en un tercio |
@@ -871,6 +871,14 @@ todo. Ahí **manda la música**: entra al segundo y entre pasajes descansa 6 a 1
 (en el juego, minutos). De los titanes solo se oye la **llamada**, como si
 estuviera a 2 200 u × tamaño o más; ni pasos, ni crujidos, ni respiración, y la
 música no se retira. Al entrar al mundo todo vuelve a lo normal.
+
+### 13.6 Pisadas de peso, no de tambor (2027-01-01, dueño)
+
+«Las pisadas del titán se escuchan muy raros.» Un tono puro que caía de 82 a 38 Hz suena a
+tambor electrónico, y las piedritas eran pitidos cortos. Ahora todo sale de ruido: el peso hace
+sonar el suelo en tres resonancias que no son armónicas, primero el talón y después la planta, y
+los terrones son golpes de ruido, sin nota. **La llamada** es un poco más seguida: cada 100 a 200 s
+entre todos (antes 150 a 300).
 
 ## 14. El sonido del clima (2026-12-30, pedido del dueño)
 

@@ -2715,3 +2715,17 @@ cuadro (de 7,5 a 9,7 ms): se pregunta en el hilo que dibuja.
   terreno casi nada.
 - **Probado y sacado:** unir los vértices repetidos de árboles y rocas para su sombra.
   6,97 contra 6,92 ms: los vértices de la sombra no frenan.
+
+### 12.1 Cerca de una cueva, el doble de FPS (2027-01-01, v0.29.1)
+
+Empezar junto a una cueva (`worldgen.md` §22.7) mostró que ahí frenaba la CPU: 130 FPS corriendo,
+con 5 ms por cuadro en «recursos». Ahora 209 en el mismo tramo (1080p Alta, exportado).
+
+- **El suelo de los animales**: sobre lo picado cada pregunta costaba 17, para que una bola del
+  ancho del cuerpo no cayera en un hueco. Con cuatro puntos del borde se ve si el suelo es
+  parejo, y entonces alcanza con el centro (`DugFooting.StandQuick`). De 2,3 a 0,2 ms.
+- **Buscar qué trozos faltan** recorría todas las secciones en cada cuadro. Ahora 20 veces por
+  segundo, y aparta los cuatro trabajos que siguen. De 1,9 a 0,3 ms.
+- `WL_PARTES` muestra también las partes finas (`SubLaps`).
+
+Los primeros 5 a 10 s tras entrar siguen más bajos (85–137): se están armando las cuevas.

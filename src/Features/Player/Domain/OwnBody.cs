@@ -66,6 +66,39 @@ public sealed class OwnBody
     public const double MostForearm = 1.25;
 
     /// <summary>
+    /// Lo más largo del brazo de arriba. Lo que falte hasta el hombro queda detrás de la
+    /// vista: antes se estiraba hasta 11 huesos y cruzaba la pantalla (§3.5).
+    /// </summary>
+    public const double MostUpper = 4;
+    /// <summary>Lo más lejos que una mano queda de su hombro (huesos), y cuánto se acerca a lo más.</summary>
+    public const double MostReach = 4.9, MostNear = 0.45;
+
+    /// <summary>
+    /// Cuánto acercar [wrist] al ojo (el origen), por su rayo, para que el brazo alcance
+    /// desde [shoulder]: 1 si ya llega.
+    /// </summary>
+    public static double Within(Vector3 shoulder, Vector3 wrist, double bones)
+    {
+        double most = bones * MostReach;
+        if (wrist.DistanceTo(shoulder) <= most) return 1;
+        double lo = MostNear, hi = 1;
+        for (int i = 0; i < 12; i++)
+        {
+            double k = (lo + hi) / 2;
+            if ((wrist * k).DistanceTo(shoulder) <= most) lo = k; else hi = k;
+        }
+        return lo;
+    }
+
+    /// <summary>Dónde empieza el brazo de arriba: el hombro, o más cerca si no llega.</summary>
+    public static Vector3 Shoulder(Vector3 elbow, Vector3 shoulder, double bones)
+    {
+        var way = shoulder - elbow;
+        double far = way.Length, most = bones * MostUpper;
+        return far <= most ? shoulder : elbow + way * (most / far);
+    }
+
+    /// <summary>
     /// El codo entre [shoulder] y [wrist], hacia [pole]. Los dos huesos miden
     /// lo mismo; si la mano queda más lejos que [bones] cada uno, se estiran
     /// lo justo, y el codo sigue apenas doblado.

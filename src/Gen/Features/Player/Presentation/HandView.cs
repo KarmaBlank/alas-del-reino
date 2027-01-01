@@ -641,6 +641,9 @@ public partial class HandView
     public bool _gripping = false;
     public readonly Vector3 BodyFwd = Vector3.Create(0.0, 0.0, 1.0);
     public double _clothK = 0.0;
+    /// <summary>Nadando: cuánto (0–1), cuánto de eso bajo el agua, la fase de la brazada y cuánto avanza.</summary>
+    public (double Amount, double Under, double Phase, double Move, double UnderMove) Swim;
+    readonly double[] _bendX = new double[2], _bendY = new double[2], _bendZ = new double[2];
     public double _pullK = 0.0;
     public readonly Vector3 _pullDir = Vector3.Create(0.0, 0.0, 1.0);
     /// <summary>Mostrar la mano derecha aunque vaya vacía (al recoger).</summary>
@@ -741,8 +744,14 @@ public partial class HandView
                 continue;
             }
             var arm = _arms[i];
+            arm.Scale = Vector3.All(HandScale);
             var wrist = arm.Position + arm.Rotation.AsRotationMatrix().Transformed(Vector3.Create(0.0, 0.0, -Wrist));
             var at = _toView(from[1 - i].GlobalTransform.GetTranslation());
+            if (Swim.Amount > 0.0)
+            {
+                // Acostado, el hombro del cuerpo queda delante de los ojos: va el de la vista.
+                at += (Vector3.Create((i == 0) ? 0.15 : -0.15, -0.16, -0.05) - at) * Swim.Amount;
+            }
             // En el tronco: abajo, afuera y atrás. En pantalla la derecha es +X,
             // que en el cuerpo es el hombro 1.
             var pole = _axisToView(frame, Vector3.Create((i == 0) ? 0.85 : -0.85, -0.8, -0.2));
@@ -753,15 +762,33 @@ public partial class HandView
                 _lower[i].Visible = _upper[i].Visible = false;
                 continue;
             }
+            // El límite del cuerpo (§3.5): si la mano queda más lejos que el brazo, todo
+            // se acerca al ojo por su rayo. En pantalla la mano y lo que lleva se ven
+            // igual, y el brazo mide lo que mide.
+            double near = OwnBody.Within(at, wrist, Bone);
+            if (near < 1)
+            {
+                arm.Position = arm.Position * near;
+                arm.Scale = Vector3.All(HandScale * near);
+                wrist *= near;
+            }
             // Al estirar el brazo, el hombro va con la mano: baja y avanza con el
             // torso. Si no, la manga pasa pegada a los ojos y se ve enorme.
             double lean = D.Clamp((at.DistanceTo(wrist) - 2 * Bone) / (Bone * 5), 0.0, 1.0);
             lean *= lean * (3 - 2 * lean);
             at += Vector3.Create((i == 0) ? 0.12 : -0.12, -0.15, 0.20) * lean;
+            // El codo no cambia de lado de golpe: cuando la mano pasa por la línea del
+            // hombro al polo, saltaba de una punta a la otra (`primera_persona.md` §3.5).
+            if (pole.X * _bendX[i] + pole.Y * _bendY[i] + pole.Z * _bendZ[i] > -0.2)
+            {
+                (pole.X, pole.Y, pole.Z) = (pole.X + (_bendX[i] - pole.X) * 0.7, pole.Y + (_bendY[i] - pole.Y) * 0.7, pole.Z + (_bendZ[i] - pole.Z) * 0.7);
+            }
+            (_bendX[i], _bendY[i], _bendZ[i]) = (pole.X, pole.Y, pole.Z);
             var elbow = OwnBody.Elbow(at, wrist, pole, Bone);
+            at = OwnBody.Shoulder(elbow, at, Bone);
             var back = arm.Rotation.AsRotationMatrix().Transformed(Vector3.Create(0.0, 1.0, 0.0));
-            _bone(_lower[i], wrist, elbow, back);
-            _bone(_upper[i], elbow, at, back);
+            _bone(_lower[i], wrist, elbow, back, near);
+            _bone(_upper[i], elbow, at, back, near);
         }
     }
 
@@ -788,7 +815,7 @@ public partial class HandView
     }
 
     /// <summary>Pone un hueso de [a] a [b] (la malla mide 1 hacia −Z).</summary>
-    static void _bone(Node n, Vector3 a, Vector3 b, Vector3 up)
+    static void _bone(Node n, Vector3 a, Vector3 b, Vector3 up, double size)
     {
         var way = a - b;
         double length = way.Length;
@@ -798,7 +825,7 @@ public partial class HandView
         }
         n.Position = a;
         n.Rotation = _fromYZ(up, way / length);
-        n.Scale = Vector3.Create(HandScale * TravelerBody.Scale, HandScale * TravelerBody.Scale, length);
+        n.Scale = Vector3.Create(HandScale * TravelerBody.Scale * size, HandScale * TravelerBody.Scale * size, length);
     }
 
     public HandView(Node parent)
@@ -1442,6 +1469,15 @@ public partial class HandView
             if (!_gripping)
             {
                 pose(1L, D.Also(reach * (0.27 * Depth), o43_ => { o43_.Y -= hide; }), Vector3.Create(d.X + 0.35, d.Y + 0.45, System.Math.Max(0.4, d.Z)), k);
+            }
+        }
+        if (Swim.Amount > 0.004)
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                var h = SwimHands.At(1 - i, Swim.Phase, Swim.Move, Swim.UnderMove, Swim.Under);
+                double s = (i == 0) ? 1 : -1;
+                pose(i, Vector3.Create(h.X * s, h.Y - hide, h.Z), Vector3.Create(h.ForeX * s, h.ForeY, h.ForeZ), Swim.Amount);
             }
         }
         if (_clothK > 0.004)

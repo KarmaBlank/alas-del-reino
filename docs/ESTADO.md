@@ -3,7 +3,7 @@
 Última actualización: 2027-01-01. El plan completo está en
 [specs/migracion_godot.md](specs/migracion_godot.md).
 
-**La v0.29.0 está publicada (2027-01-01)** en las releases de GitHub; quien tiene
+**La v0.29.1 está publicada (2027-01-01)** en las releases de GitHub; quien tiene
 la v0.17.0 o posterior se actualiza desde el juego. El código de Godot
 está en la rama `godot` de ese mismo repo; `main` sigue siendo el de Flutter.
 
@@ -13,6 +13,27 @@ El diseño entero quedó aprobado el 2026-12-31: `specs/vision.md` manda sobre l
 Hecho: razas y pueblos que se ven distintos (`aldeas_y_liga.md` §18 y §19). Arcos y
 flechas (`combate_v3.md` §4.1). Guaridas con su bestia (`mazmorras_v2.md` §12). El pueblo vivo (`vida_y_economia.md` §13). Sigue: **monedas y restaurante**, caravanas y ecosistema,
 amenaza y reinos, mar, cielo, forja y hechizos, mañas y dones.
+
+## La v0.29.1 (2027-01-01)
+
+Lo que el dueño encontró jugando la 0.29.0. Una prueba por queja: `Quejas0291Test`.
+
+| Qué | Spec |
+|---|---|
+| Mundos nuevos: se empieza viendo una montaña grande y una cueva (terreno 3) | `worldgen.md` §22.7 |
+| Nubes sin granos, tormenta sin cortes, cielo abierto en la montaña | `clouds.md` §17 |
+| Del día a la noche, de a poco | `lighting.md` «Del día a la noche» |
+| Manchas de viento más anchas; hojas y olas sin saltos | `clima.md` §11.8.3, `scenery_v2.md` §26.6, `water.md` §25 |
+| El brazo no se estira; nadar y volar en 1.ª persona | `primera_persona.md` §3.5 |
+| E le da de comer, clic te lo comes; el gancho agarra todo el cuerpo | `criaturas.md` §17.10.11 |
+| Quieta sobre el titán; pisadas y llamada | `colosales.md` §12.6.10, `audio.md` §13.6 |
+| Casas a las que se entra; rocas que no pierden el choque | `aldeas_y_liga.md` §16.10, `recursos.md` §5.25 |
+| Casi nada avisa; investigar no regala cosas | `ui.md` §12.7, `codice_v2.md` §2 |
+| El pasto llega hasta la boca de las cuevas | `grass_v2.md` (final) |
+| Cerca de cuevas, de 130 a 209 FPS | `rendimiento.md` §12.1 |
+| Partida en línea: todos con la misma versión (protocolo 7) | `CoopSession.WireVersion` |
+
+Sin comprobar: nadie escuchó las pisadas nuevas (solo pruebas de sonido), GTX 1060, dos copias en línea.
 
 ## La v0.29.0 (2027-01-01)
 

@@ -95,10 +95,21 @@ public partial class RockBreakView
         (float[] Planes, RockSolid Solid) cut = RockBreaker.Chip(c.Full, local);
         c.Solid = cut.Solid;
         c.Chips = sidesWorld.Length;
-        if (SolidCuts is { } t4_) t4_[id] = cut.Planes;
+        NoteCuts(SolidCuts, id, cut.Planes);
         if (c.Whole is { } t5_) t5_.Dispose(Root);
         c.Whole = new SceneryPiece(Material, c.Solid.Mesh, c.Record, Root, "piedra", shadowLods: new DartSet<long>());
         return true;
+    }
+
+    /// <summary>
+    /// Anota los cortes de una piedra que sigue en pie. Golpeada pero aún sin
+    /// lasca no hay cortes: choca entera, así que no se anota nada (vacío quiere
+    /// decir partida, y dejaba la piedra sin choque y fuera del alcance del pico).
+    /// </summary>
+    public static void NoteCuts(DartMap<long, float[]> cuts, long id, float[] planes)
+    {
+        if (cuts is null) return;
+        if (planes.Length == 0) cuts.Remove(id); else cuts[id] = planes;
     }
 
     /// <summary>

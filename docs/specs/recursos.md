@@ -1979,3 +1979,9 @@ piedra y pedernal, como siempre. Fotos: `--foto-tiers` con
 `romper.txt`: que no quede en el mundo, ni a la vista, ni como choque; que lo que
 soltó se recoja; y que al irse lejos y volver no reaparezca.
 
+**Golpeada no es rota** (2027-01-01, dueño: «le doy un golpe, ya no la puedo seguir
+picando y la traspaso»). Entre el primer golpe y la primera lasca la piedra no tiene
+cortes, y una lista de cortes vacía quería decir «partida»: perdía el choque, y el pico,
+que mide su alcance contra él, ya no llegaba. Sin lascas no se anota nada
+(`RockBreakView.NoteCuts`). `--prueba-romper` mira que siga chocando tras el primer golpe.
+

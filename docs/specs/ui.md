@@ -355,6 +355,18 @@ repetir sin volver a elegir.
 **Teclas**: W/S, flechas, rueda o mouse eligen; E, Intro, espacio o clic aceptan; los números
 van directo; Esc vuelve o termina. Mando: cruceta, A y B.
 
+### 12.7 Casi nada avisa (2027-01-01, dueño)
+
+«Siguen saliendo muchas notificaciones de nada. Mejor como en Minecraft.»
+
+- **Recetas nuevas**: un solo aviso chico para todas las que aprendas juntas, con hasta 4
+  íconos, 3,5 s, y ninguno más en 20 s (`RecipeNews`). Lo demás está en la mesa.
+- **Lo que recoges** sigue en su lista de un costado, como siempre.
+- **Lo que no se puede hacer** («no alcanza la fuerza») va en una línea de texto sobre la
+  barra, sin tarjeta, y se va sola (`PlainNotice`).
+- **Fuera**: lo que se ve al pasar (soltaste, plantaste, comiste, se apagó), los puntos del
+  Códice y los consejos.
+
 ## 13. Menú de pausa (Esc, 2026-12-09)
 
 Pedido del dueño: «El menú del ESC. Hay que cambiarlo ya a un juego

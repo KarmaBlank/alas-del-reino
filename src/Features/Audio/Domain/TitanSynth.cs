@@ -26,15 +26,15 @@ public sealed class TitanSynth
         }
     }
 
-    /// <summary>Una piedrita o un golpecito de corteza: un tono corto que se apaga.</summary>
-    struct Grain { public double At, Hz, Amp, Pan, Fade, Phase; }
+    /// <summary>Un terrón que cae o un golpecito de corteza: corto, y se apaga.</summary>
+    struct Grain { public double At, Hz, Amp, Pan, Fade; public Band Body; }
 
     sealed class Voice
     {
         public TitanNote Note;
-        public double T, Long, Gain, Lp, LpK, F0, Rough, End;
+        public double T, Long, Gain, Lp, LpK, F0, Rough, End, Roll, Want = 1, Crumb = 1;
         public Noise Noise;
-        public Band A, B, C, Leaf, Leaf2;
+        public Band A, B, C, D, E, F, Leaf, Leaf2;
         public Grain[] Grains = [];
         public readonly double[] Phase = new double[4], Weight = new double[20];
         public int Tick;
@@ -70,13 +70,14 @@ public sealed class TitanSynth
         {
             case TitanSay.Step:
                 v.Long = 3.2;
-                v.F0 = pitch * Between(0.92, 1.08);
+                v.F0 = pitch * Between(0.9, 1.1);
+                v.Roll = Between(0.11, 0.19) * M.Pow(n.Size, 0.25);
                 v.Grains = new Grain[(int)(30 * n.Around)];
                 for (var i = 0; i < v.Grains.Length; i++)
                 {
                     // Muchas al principio y cada vez menos, como algo que rueda.
                     var at = 0.12 + 2.2 * M.Pow(_rng.NextDouble(), 1.8);
-                    v.Grains[i] = new() { At = at, Hz = Between(380, 1700), Amp = Between(0.02, 0.1) * M.Exp(-at * 0.7) * n.Around, Pan = _rng.NextDouble(), Fade = Between(0.012, 0.04) };
+                    v.Grains[i] = new() { At = at, Hz = Between(300, 1400), Amp = Between(0.02, 0.1) * M.Exp(-at * 0.7) * n.Around, Pan = _rng.NextDouble(), Fade = Between(0.012, 0.04) };
                 }
                 break;
             case TitanSay.Call:
@@ -177,31 +178,43 @@ public sealed class TitanSynth
 
     static readonly double[] _tapK = System.Array.ConvertAll(TapHz, SynthLib._lpCoef);
 
+    /// <summary>Un apoyo del pie que empieza en [t] = 0: entra blando (es tierra) y se apaga en [fade].</summary>
+    static double Press(double t, double rise, double fade) => t <= 0 ? 0 : Ease(t / rise) * M.Exp(-t / fade);
+
+    /// <summary>
+    /// Una pisada: el peso cae con el talón y rueda a la punta ([Voice.Roll] después). Antes era
+    /// un tono que bajaba, apretado: sonaba a bombo electrónico (el dueño, 2027-01-01). Ahora el
+    /// golpe es ruido en tres modos del suelo que no son múltiplos, y la tierra cruje a montoncitos.
+    /// </summary>
     double Step(Voice v, ref double aroundL, ref double aroundR)
     {
-        double t = v.T, w = v.Noise.Next(), dt = 1 / Rate, attack = M.Min(1, t / 0.006);
-        v.Phase[0] += (38 + 44 * M.Exp(-t * 9)) * v.F0 * dt;
-        // El golpe, apretado: los armónicos llevan el peso a cualquier parlante.
-        var body = M.Tanh(2.6 * SynthLib._sin(v.Phase[0]) * M.Exp(-t / 0.42)) * 0.62;
-        var chest = SynthLib._sin(v.Phase[0] * 2.03) * M.Exp(-t / 0.3) * 0.75;
-        var earth = v.A.Run(w, 150 * v.F0 * (0.6 + 0.4 * M.Exp(-t * 3)), 0.7) * M.Exp(-t / 0.75) * M.Min(1, t / 0.03) * 2.6;
-        var crush = v.B.Run(w, 620, 1.1) * M.Exp(-t / 0.09) * 0.9;
+        double t = v.T, w = v.Noise.Next(), dt = 1 / Rate, toe = t - v.Roll;
+        double blow = Press(t, 0.022, 0.07) + 0.6 * Press(toe, 0.04, 0.09);
+        // El suelo entero: un empujón grave que casi no cambia de nota.
+        v.Phase[0] += (41 + 9 * M.Exp(-t * 16)) * v.F0 * dt;
+        var push = SynthLib._sin(v.Phase[0]) * (Press(t, 0.02, 0.17) + 0.45 * Press(toe, 0.03, 0.15)) * 0.85;
+        var ground = v.A.Run(w * blow, 57 * v.F0, 0.5) * 5.5 + v.B.Run(w * blow, 97 * v.F0, 0.6) * 4.2 + v.C.Run(w * blow, 171 * v.F0, 0.8) * 2.4;
+        // Lo que rueda: a empujones, nunca parejo.
+        if ((v.Tick++ & 255) == 0) v.Want = M.Pow(_rng.NextDouble(), 2.2) * 2.4;
+        v.Crumb += (v.Want - v.Crumb) * 0.012;
+        var earth = v.D.Run(w, 128 * v.F0, 0.9) * Press(t, 0.06, 0.55) * (0.45 + 0.55 * v.Crumb) * 1.7;
+        var soil = (v.E.Run(w, 430, 1.2) * 0.7 + v.F.Run(w, 1150, 1.3) * 0.28) * (Press(t, 0.012, 0.13) + 0.8 * Press(toe, 0.03, 0.22)) * v.Crumb * 0.8;
         if (v.Note.Around > 0)
         {
             // Las hojas de alrededor tiemblan un momento después.
-            var shiver = Ease((t - 0.1) / 0.25) * M.Exp(-M.Max(0, t - 0.35) / 0.5) * v.Note.Around * 0.09 * (0.7 + 0.3 * SynthLib._sin(t * 11));
+            var shiver = Ease((t - 0.1) / 0.25) * M.Exp(-M.Max(0, t - 0.35) / 0.5) * v.Note.Around * 0.07 * (0.5 + 0.5 * v.Crumb);
             if (shiver > 1e-5) { aroundL += v.Leaf.Run(w, 3400, 0.9) * shiver; aroundR += v.Leaf2.Run(v.Noise.Next(), 4300, 0.9) * shiver; }
             for (var i = 0; i < v.Grains.Length; i++)
             {
                 ref var g = ref v.Grains[i];
                 var age = t - g.At;
                 if (age < 0 || age > g.Fade * 7) continue;
-                g.Phase += g.Hz * dt;
-                var y = SynthLib._sin(g.Phase) * M.Exp(-age / g.Fade) * M.Min(1, age / 0.001) * g.Amp;
+                // Un terrón: un soplo de ruido, no una nota.
+                var y = g.Body.Run(v.Noise.Next(), g.Hz, 0.9) * M.Exp(-age / g.Fade) * M.Min(1, age / 0.002) * g.Amp * 1.6;
                 aroundL += y * (1 - g.Pan); aroundR += y * g.Pan;
             }
         }
-        return (body + chest + earth + crush) * 0.42 * attack * Ease((v.Long - t) / 0.6);
+        return (push + ground + earth + soil) * 0.5 * Ease((v.Long - t) / 0.6);
     }
 
     double Call(Voice v)

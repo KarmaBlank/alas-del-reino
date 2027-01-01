@@ -65,17 +65,16 @@ de `criaturas.md` §8.1 se quedan como aviso.
 
 | Puntos | Premio |
 |---|---|
-| 5 | **Un pico de cobre** ya hecho: pica hierro antes de fundir (`progresion_y_automatizacion.md` §2.2) |
 | 20 | **Recetas de los 3 amuletos** de montura (brío, aliento, planeo), sin tener que encontrar cristal |
 | 45 | **Pelaje raro**: tus criaturas pueden lucir el color raro de su especie (se cambia en «Tus criaturas» con la tecla T; vuelve con T) |
-| 80 | **Azada y regadera de hierro** ya hechas (3×3 y 5×5) |
 | 130 | **Pista de los legendarios**: el Diario (§4) muestra dónde vive cada uno y las Pistas (§3) apuntan al más cercano |
 
 - Todos se pueden conseguir: 130 de ~600 puntos.
-- **Ninguno supone que tienes ave** (dueño, 2026-12-14): puedes no
-  tenerla nunca y volar con otra criatura. Los de 5 y 80 eran plumas para
-  el ave; desde tiers-a son herramientas de tier. Quien ya los cobró se
-  queda con sus plumas.
+- **Ninguno supone que tienes ave** (dueño, 2026-12-14): puedes no tenerla nunca y volar con
+  otra criatura.
+- **Ninguno regala cosas** (dueño, 2027-01-01: «iba caminando y me dieron el pico de cobre,
+  de la nada»). Antes los de 5 y 80 daban un pico y dos herramientas de hierro. Lo que llevas
+  lo consigues tú; investigar enseña recetas, pelajes y pistas. Quien ya los cobró se los queda.
 - Un hito se cobra una sola vez y queda anotado (aunque se pierda algo
   después). Si al cargar faltan hitos cobrados (partida de antes), se
   cobran a los 4 s de cargar (cuando el ave y la mochila ya cargaron).

@@ -598,8 +598,9 @@ public static partial class CoopSessionLib
     /// (hasta la v0.6.1 era la 2): con la misma semilla, otro mundo. La 4: el terreno de cada mundo.
     /// La 5: cuevas con guarida (`mazmorras_v2.md` §12).
     /// La 6: la gente de los pueblos con oficio (`vida_y_economia.md` §13): con otra versión se la vería en otro sitio.
+    /// La 7: dónde empieza un mundo nuevo y sus cuevas a la vista (`worldgen.md` §22.7).
     /// </summary>
-    public const long WireVersion = 6;
+    public const long WireVersion = 7;
     /// <summary>Jugadores por sala, contando al anfitrión (`coop.md` §11).</summary>
     public const long MaxPlayers = 4;
     /// <summary>El anfitrión es de antes de que cada invitado guardara por mundo.</summary>

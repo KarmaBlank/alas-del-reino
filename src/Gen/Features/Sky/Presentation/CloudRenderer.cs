@@ -202,9 +202,12 @@ public partial class CloudRenderer
         _putInfo3(45L, map.X, map.Blend);
         _putInfo3(46L, map.Y, clear.Bottom);
         _putInfo(47L, Vector4.Create(clear.Top, global::Worldloom.Features.Weather.Domain.CloudWeather.StormTop, lowerBy, lightHere));
-        _putInfo(0L, Vector4.Create(clear.SeaRadius + clear.Bottom - lowerBy * global::Worldloom.Features.Weather.Domain.CloudWeather.Lower(map.Peak), clear.SeaRadius + global::Worldloom.Features.Weather.Domain.CloudWeather.Top(clear.Top, map.Peak), clear.SeaRadius, clear.Coverage));
-        _pass.Info[9 * 4 + 1] = (float)global::Worldloom.Features.Weather.Domain.CloudWeather.Reach(map.Peak);
+        _putInfo(0L, Vector4.Create(clear.SeaRadius + clear.Bottom - lowerBy * global::Worldloom.Features.Weather.Domain.CloudWeather.Lower(map.Seen), clear.SeaRadius + global::Worldloom.Features.Weather.Domain.CloudWeather.Top(clear.Top, map.Seen), clear.SeaRadius, clear.Coverage));
+        _pass.Info[9 * 4 + 1] = (float)global::Worldloom.Features.Weather.Domain.CloudWeather.Reach(map.Seen);
     }
+
+    /// <summary>Cuánto viran a violeta las sombras (`SkyRig.CloudDusk`).</summary>
+    public double Dusk;
 
     public double StepScale
     {
@@ -255,6 +258,7 @@ public partial class CloudRenderer
                 _lastMoon = moonDirection.Clone();
             }
             _pass.Info[9L * 4L] = (float)(time);
+            _pass.Info[9L * 4L + 2L] = (float)Dusk;
             _putInfo(10L, CelStyle.CloudParams);
             _putInfo(11L, CloudWakes.Bounds(wakes));
             for (long k = 0; k < 3; k++)

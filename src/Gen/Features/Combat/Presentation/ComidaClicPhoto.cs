@@ -153,11 +153,24 @@ public partial class ComidaClicPhoto
                 break;
             case 2:
                 _stand(w, r, _spot, _dir);
-                if (_clock - _at > 2.5)
+                if (!_ate && _clock - _at > 1.5)
+                {
+                    // El clic es para uno: a ella no le llega nada.
+                    _ate = true;
+                    _before = cc.DebugWild(key).Value.Trust;
+                    _countBefore = camp.Inventory.Count(Items.Baya);
+                    if (!combat.Use()) camp.Use();
+                }
+                if (_ate && !_told && _clock - _at > 5)
+                {
+                    _told = true;
+                    _log($"El clic: bayas {_countBefore} → {camp.Inventory.Count(Items.Baya)}, su confianza {D.ToStringAsFixed(_before, 1L)} → {D.ToStringAsFixed(cc.DebugWild(key).Value.Trust, 1L)}.");
+                }
+                if (_clock - _at > 5.5)
                 {
                     _shot("01_bayas_antes");
                 }
-                if (_clock - _at < 3.5)
+                if (_clock - _at < 6.5)
                 {
                     return true;
                 }
@@ -253,17 +266,19 @@ public partial class ComidaClicPhoto
         return true;
     }
 
-    /// <summary>El clic de la página: el combate primero y, si no lo toma, la mano.</summary>
+    bool _ate, _told;
+
+    /// <summary>La E sobre la criatura con comida en la mano.</summary>
     public void _click(CreatureController cc, CampController camp, CombatController combat, string key, string item, string what)
     {
         _before = cc.DebugWild(key).Value.Trust;
         _countBefore = camp.Inventory.Count(item);
-        bool fight = combat.Use();
-        if (!fight)
-        {
-            camp.Use();
-        }
-        _log(($"{what}: el combate {(fight ? "TOMÓ el clic (mal)" : "lo soltó")}; " + $"confianza {D.ToStringAsFixed(_before, 1L)} → " + $"{D.ToStringAsFixed(cc.DebugWild(key).Value.Trust, 1L)}; " + $"{((item == Items.Baya) ? "bayas" : "peces")} " + $"{_countBefore} → {camp.Inventory.Count(item)}."));
+        bool fight = combat.Busy;
+        // La E (`criaturas.md` §17.10.11): la oferta que tiene esa criatura.
+        var offer = System.Linq.Enumerable.FirstOrDefault(cc._foodOffers(), o => Equals(o.Key, $"comida:{key}"));
+        _log($"{what}: {(offer is null ? "NO se ofrece la E (mal)" : offer.Label)}.");
+        offer?.Act();
+        _log(($"{what}: pelea {(fight ? "SÍ (mal)" : "no")}; " + $"confianza {D.ToStringAsFixed(_before, 1L)} → " + $"{D.ToStringAsFixed(cc.DebugWild(key).Value.Trust, 1L)}; " + $"{((item == Items.Baya) ? "bayas" : "peces")} " + $"{_countBefore} → {camp.Inventory.Count(item)}."));
     }
 
     public void _after(CreatureController cc, CombatController combat, string key)

@@ -669,6 +669,7 @@ public static class FmatTable
             Defaults = new()
             {
                 ["time"] = [0f],
+                ["cap_blend"] = [1f],
                 ["wave_dir0"] = [1f, 0f, 0f, 0.1f],
                 ["wave_dir1"] = [1f, 0f, 0f, 0.1f],
                 ["wave_dir2"] = [1f, 0f, 0f, 0.1f],

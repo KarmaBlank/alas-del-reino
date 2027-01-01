@@ -58,7 +58,7 @@ public readonly record struct TitanNear(string Name, double Distance, double Hea
 public sealed class TitanVoices(int seed = 5)
 {
     /// <summary>Segundos de silencio de todos después de una llamada, y hasta la primera desde que está al alcance.</summary>
-    public const double CallMin = 150, CallMax = 300, FirstMin = 8, FirstMax = 25;
+    public const double CallMin = 100, CallMax = 200, FirstMin = 8, FirstMax = 25;
 
     sealed class Clock { public double Call, Creak, Breath; public bool Heard, Reply; }
     readonly Dictionary<string, Clock> _clocks = [];

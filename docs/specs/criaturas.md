@@ -3439,6 +3439,22 @@ de 8 de las 134 especies. Por eso se enseña lo de cada una (`Meals`):
 - Se va si le estás dando de comer (sale §17.10.8), si ya confía o si pelea.
 - Prueba: `ComidasTest` revisa que lo mostrado le encanta de verdad a cada especie.
 
+### 17.10.11 La E es para ella y el clic para ti (2027-01-01, dueño)
+
+«Cuando tengo comida, no sé si me la voy a comer yo o se la va a comer el animal.»
+
+- A pie, con comida en la mano y mirando a una criatura que la aceptaría, sale
+  «E  Dar baya». **El clic siempre te la comes tú.** La E llega hasta `FeedReach`, también
+  a las grandes.
+- Si no la quiere, también se ofrece: al dársela dice por qué. Salvo que se deje acariciar:
+  entonces la E acaricia.
+- Montado no hay E libre: el clic se la da a la que miras o, si no, a tu montura, y el
+  dibujo de la mano dice a quién.
+- **El sonido de corazón** suena solo si acabas de darle algo o acariciarla. Sentado cerca
+  también se encariña, y sonaba de la nada.
+- **El gancho agarra todo el cuerpo**: cuello, cabeza, cuernos, alas y patas, con esferas
+  que siguen los huesos que se ven. Antes solo la espalda.
+
 ### 17.10.6 Pruebas y fotos
 
 - `TamingClarityTest.cs`: el aviso sale una vez y se guarda; los

@@ -358,7 +358,7 @@ public partial class SceneryRenderer
     /// <summary>La banda de [leafBand] para la calidad: Alta más lejos.</summary>
     public static Vector2 LeafBandFor(bool high)
     {
-        return NoSingleLeaves ? Vector2.Create(-2.0, -1.0) : (high ? Vector2.Create(10.0, 18.0) : Vector2.Create(6.0, 12.0));
+        return NoSingleLeaves ? Vector2.Create(-2.0, -1.0) : (high ? Vector2.Create(14.0, 34.0) : Vector2.Create(8.0, 20.0));
     }
 
     /// <summary>

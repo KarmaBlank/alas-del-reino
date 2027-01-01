@@ -241,6 +241,14 @@ public static partial class MainLib
             TestMode.On = true;
             CuerpoPhoto.Start();
         }
+        // `--foto-lomo <carpeta>`: montado sobre un titán que camina (`colosales.md` §12.6.10).
+        long lomo = args.IndexOf("--foto-lomo");
+        if (lomo >= 0 && lomo + 1 < args.Length)
+        {
+            Worldloom.Features.Colossi.Presentation.LomoPhoto.Dir = args[lomo + 1];
+            TestMode.On = true;
+            Worldloom.Features.Colossi.Presentation.LomoPhoto.Start();
+        }
         // `--terreno <n>`: con qué terreno sale el mundo de prueba (`worldgen.md` §22.5).
         // `--foto-macizo <carpeta>`: las vistas de su montaña grande o, sin ella, de la más alta.
         long terreno = args.IndexOf("--terreno");
@@ -251,6 +259,13 @@ public static partial class MainLib
             Worldloom.Features.Planet.Presentation.MacizoPhoto.Dir = args[macizo + 1];
             TestMode.On = true;
             Worldloom.Features.Planet.Presentation.MacizoPhoto.Start();
+        }
+        // `--foto-mira sol|tormenta|contra`: la cámara quieta mirando el cielo.
+        long mira = args.IndexOf("--foto-mira");
+        if (mira >= 0 && mira + 1 < args.Length)
+        {
+            TestMode.On = true;
+            Worldloom.Features.Sky.Presentation.MiraPhoto.Start(args[mira + 1]);
         }
         // `--foto-orden <carpeta>`: mandar a tu criatura en la pelea (`combate.md` §7.3).
         long orden = args.IndexOf("--foto-orden");

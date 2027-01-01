@@ -66,7 +66,7 @@ public class PenMealView(FarmController farm) : StatelessWidget
                 if (l.Length > 0) l.Add(new SizedBox(width: UiSpace.Md * k));
                 l.Add(new ItemIcon(id, size: 34 * k));
             }
-            return new Align(alignment: new Alignment(0.0, 0.56), child: new UiFade(visible: now is not null, child: new UiCard(padding: new EdgeInsets(default(EdgeInsets.CtorAll), UiSpace.Md * k), child: new Row(mainAxisSize: MainAxisSize.Min, children: l))));
+            return new Align(alignment: new Alignment(0.0, 0.38), child: new UiFade(visible: now is not null, child: new UiCard(padding: new EdgeInsets(default(EdgeInsets.CtorAll), UiSpace.Md * k), child: new Row(mainAxisSize: MainAxisSize.Min, children: l))));
         }));
     }
 }

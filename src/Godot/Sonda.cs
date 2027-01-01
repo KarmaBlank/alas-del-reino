@@ -183,6 +183,7 @@ sealed class Sonda
         Turns(dt, gpuMs, mirrorMs);
         if (_splits)
         {
+            Core.Perf.SubLaps.Sink ??= static (n, ms) => Add("  " + n, ms);
             Add("Godot arma el dibujo", armMs);
             if (Features.Camp.Presentation.CampController.Live?.Game is { } w)
                 foreach (var e in w.LastLaps.Entries) if (!e.Key.StartsWith("pase")) Add("juego: " + e.Key, e.Value);

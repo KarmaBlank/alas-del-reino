@@ -17,16 +17,7 @@ public partial class CreatureHudView : StatelessWidget
     {
         return new ValueListenableBuilder<(string Detail, string Line)?>(valueListenable: Hud, builder: (BuildContext context2, (string Detail, string Line)? h, Widget _1) =>
         {
-            double k = UiScale.Of(context2);
-            // Papel del cuaderno (`ui.md`); entra y sale con fundido.
-            return new AnimatedSwitcher(duration: UiMotion.Change, child: (h is null) ? (Widget)(new SizedBox(default(SizedBox.CtorShrink))) : (Widget)(new UiCard(key: new ValueKey<string>(h.Value.Line), padding: new EdgeInsets(default(EdgeInsets.CtorSymmetric), horizontal: UiSpace.Lg * k, vertical: UiSpace.Sm * k), child: new Column(mainAxisSize: MainAxisSize.Min, children: D.Build(new DartList<Widget>(), l1_ =>
-            {
-                l1_.Add(new Text(h.Value.Line, style: UiText.Body(k)));
-                if (h.Value.Detail is not null)
-                {
-                    l1_.Add(new Text(h.Value.Detail, style: UiText.Detail(k)));
-                }
-            })))));
+            return new AnimatedSwitcher(duration: UiMotion.Change, child: (h is null) ? (Widget)(new SizedBox(default(SizedBox.CtorShrink))) : (Widget)(new PlainNotice(h.Value.Line, h.Value.Detail, key: new ValueKey<string>(h.Value.Line))));
         });
     }
 }

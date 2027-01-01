@@ -25,7 +25,7 @@ public partial class WindWaves
     /// <summary>A cuánto corren las manchas (u/s).</summary>
     public const double Speed = 9.0;
     /// <summary>Lo que mide un casillero a favor del viento y de costado (u).</summary>
-    public const double Long = 18.0, Wide = 46.0;
+    public const double Long = 42.0, Wide = 70.0;
     /// <summary>Cada cuántos casilleros se repite el dibujo.</summary>
     public const double Period = 64.0;
     /// <summary>El rumbo del viento en el suelo de la cámara (unitario).</summary>

@@ -175,7 +175,7 @@ public partial class WildController
     /// `CreatureController.offerFood`): devuelve true si alguna la comió.
     /// Lo conecta la página.
     /// </summary>
-    public System.Func<Food, string, bool> OfferToCreature;
+    public System.Func<Food, string, string, bool> OfferToCreature;
     public readonly WildState State = new WildState();
     public readonly MealBuffs Buffs = new MealBuffs();
     /// <summary>Cocinar con las manos en la fogata (§6.3, §6.4).</summary>
@@ -669,11 +669,18 @@ public partial class WildController
         }
     }
 
+    /// <summary>La E sobre una criatura con comida en la mano: se la da a esa.</summary>
+    public bool Give(string key)
+    {
+        var hand = Camp.InHand;
+        return hand is not null && Camp.Inventory.Count(hand.Id) > 0 && _eat(hand, to: key, toPal: key == CreatureLink.CompanionKey && Dishes.OfItem(hand.Id) is not null);
+    }
+
     /// <summary>
-    /// Clic con un plato (§6.5): montado se lo das a la montura; a pie,
-    /// frente a tu compañera, a ella; si no, te lo comes.
+    /// Clic con un plato (§6.5): montado se lo das a la montura; a pie, te
+    /// lo comes. Con [to] (la E), a esa criatura.
     /// </summary>
-    public bool _eat(ItemStack hand)
+    public bool _eat(ItemStack hand, string to = null, bool toPal = false)
     {
         (DishDef, DishGrade)? dish = Dishes.OfItem(hand.Id);
         if (dish is not null)
@@ -682,16 +689,18 @@ public partial class WildController
             {
                 return true;
             }
-            // A la salvaje que miras (`progreso_doma.md` §4).
-            if ((OfferToCreature is { } t17_ ? t17_(null, hand.Id) : default(bool?)) ?? false)
+            var (def, grade) = dish.Value;
+            bool riding = Game.LocalState.Mounted || Game.OnCreature;
+            // A la salvaje que miras (`progreso_doma.md` §4): con E; montado, con el clic.
+            if ((to is not null || riding) && !toPal && (OfferToCreature?.Invoke(null, hand.Id, to) ?? false))
             {
                 Camp.Spend(new DartMap<string, long> { { hand.Id, 1L } });
                 return true;
             }
-            var (def, grade) = dish.Value;
-            bool riding = Game.LocalState.Mounted || Game.OnCreature;
-            var pal = Game.CompanionAt;
-            bool toPal = (!riding) && (pal is not null) && pal.DistanceTo(_pos) < FeedReach && _facing(pal) > 0.5;
+            if (to is not null && !toPal)
+            {
+                return false;
+            }
             if (riding || toPal)
             {
                 MealBuffs who = riding ? Game.CreatureMeals.Mount : Game.CreatureMeals.Companion;
@@ -735,18 +744,22 @@ public partial class WildController
         }
         // Pez, bayas o cosecha: si hay una criatura salvaje cerca, se le da.
         var food = FoodClick.Of(hand.Id);
-        if ((food is not null) && ((OfferToCreature is { } t19_ ? t19_(food, hand.Id) : default(bool?)) ?? false))
+        // A pie, el clic es para ti y la E para ella (`criaturas.md` §17.10.11).
+        bool mounted = Game.LocalState.Mounted || Game.OnCreature;
+        if ((food is not null) && (to is not null || mounted) && (OfferToCreature?.Invoke(food, hand.Id, to) ?? false))
         {
             Camp.Spend(new DartMap<string, long> { { hand.Id, 1L } });
             return true;
+        }
+        if (to is not null)
+        {
+            return false;
         }
         // Montado y sin salvaje a tiro: un bocado para tu montura (§4.2).
         if ((food is not null) && (Game.LocalState.Mounted || Game.OnCreature) && (!_mountAteRecently()))
         {
             Camp.Spend(new DartMap<string, long> { { hand.Id, 1L } });
             Game.MountStamina.Eat();
-            string name = Game.OnCreature ? (Game.CompanionName ?? "Tu criatura") : "Tu ave";
-            Camp.Say(($"{name} come {DartString.ToLowerCase(Items.Of(hand.Id).Name)}  ·  " + $"estamina +{D.Round(MountStamina.Bite)}"));
             return true;
         }
         return false;

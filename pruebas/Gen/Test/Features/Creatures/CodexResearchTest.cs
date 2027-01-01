@@ -159,7 +159,7 @@ public static partial class CodexResearchTestLib
                 }
                 c.Claimed.Clear();
                 var back = Codex.FromJson((D.AsMap<object, object>(D.JsonDecode(D.JsonEncode(c.ToJson())))).Cast<string, object>());
-                Comprobar.Expect(back.ClaimDue().Map(((long Points, ResearchReward Reward) m) => m.Points), DartList<long>.Of(new long[] { 5L, 20L }));
+                Comprobar.Expect(back.ClaimDue().Map(((long Points, ResearchReward Reward) m) => m.Points), DartList<long>.Of(new long[] { 20L }));
                 Comprobar.Expect(back.HasReward(ResearchReward.AmuletRecipes), Comprobar.IsTrue);
                 Comprobar.Expect(back.HasReward(ResearchReward.RareCoat), Comprobar.IsFalse);
             });
@@ -175,8 +175,8 @@ public static partial class CodexResearchTestLib
             });
             Comprobar.Test("próximo hito", () =>
             {
-                Comprobar.Expect(CodexResearch.Next(new DartSet<long>()).Value.Points, 5L);
-                Comprobar.Expect(CodexResearch.Next(DartSet<long>.Of(new long[] { 5L, 20L })).Value.Reward, ResearchReward.RareCoat);
+                Comprobar.Expect(CodexResearch.Next(new DartSet<long>()).Value.Points, 20L);
+                Comprobar.Expect(CodexResearch.Next(DartSet<long>.Of(new long[] { 20L })).Value.Reward, ResearchReward.RareCoat);
                 Comprobar.Expect(CodexResearch.Next(D.Build(new DartSet<long>(), l6_ =>
                 {
                     foreach ((long Points, ResearchReward Reward) m in CodexResearch.Milestones)

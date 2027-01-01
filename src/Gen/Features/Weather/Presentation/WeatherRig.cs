@@ -111,6 +111,8 @@ public partial class WeatherRig
     /// <summary>El clima alrededor, para que cada nube use el de su lugar (`clouds.md` §15).</summary>
     public global::Worldloom.Features.Weather.Domain.WeatherMap Around;
     WeatherOverride _mapped;
+    /// <summary>Cuánto se abre el cielo aquí por una montaña grande (`clouds.md` §17.3).</summary>
+    double _open;
 
     public WeatherRig(TerrainSampler sampler, long seed, CloudField baseClouds)
     {
@@ -120,7 +122,7 @@ public partial class WeatherRig
         this.Field = new WeatherField(seed: seed, region: new PlanetWeatherRegion(sampler));
         this.State = new WeatherState(seed: seed);
         Tracker = new WeatherTracker(Field, State);
-        Around = new global::Worldloom.Features.Weather.Domain.WeatherMap((Vector3 p, double t) => State.IntensityAt(Field, p, t));
+        Around = new global::Worldloom.Features.Weather.Domain.WeatherMap((Vector3 p, double t) => State.IntensityAt(Field, p, t), (Vector3 p) => MountainSky.Open(sampler.Config.Massifs, p, sampler.Config.Radius));
         Lightning = new LightningSchedule(new LightningField((Vector3 p, double t) => State.IntensityAt(Field, p, t)), BaseClouds.SeaRadius);
     }
 
@@ -208,6 +210,7 @@ public partial class WeatherRig
     {
         double altitude = camera.Length - BaseClouds.SeaRadius;
         var w = Tracker.Update(dt, camera, time, altitude: altitude);
+        _open = Around.Open(camera);
         Around.Update(camera, time, again: !ReferenceEquals(_mapped, State.Override));
         _mapped = State.Override;
         double? @fixed = WindBaseOverride;
@@ -327,7 +330,7 @@ public partial class WeatherRig
     public CloudField CloudsChanged()
     {
         var w = Now;
-        double coverage = PhotoCoverage ?? w.CloudCover;
+        double coverage = PhotoCoverage ?? w.CloudCover + System.Math.Min(0, MountainSky.Charge(w.Intensity, _open)) * MountainSky.Less;
         double bottom = BaseClouds.Bottom - LowerBy * w.CloudLower;
         var last = _lastClouds;
         if ((last is not null) && System.Math.Abs((last.Coverage - coverage)) < 0.002 && System.Math.Abs((last.Bottom - bottom)) < 0.2)

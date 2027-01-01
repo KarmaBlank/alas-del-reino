@@ -430,7 +430,8 @@ Meta: ~3 ms en esa máquina sin perder el look de la referencia.
   `near_band` de `impostor.gdshader` se pone desde Dart con lo mismo).
   Umbrales de parche: detalle 38 u, medio `treeOutEnd`.
   **2026-12-16 (§4 de `vegetacion_matematica.md`)**: nivel 0 → 1 a
-  24–30 u (`treeLodStart/End`). Condición del dueño: nada de popping
+  24–30 u (`treeLodStart/End`; **34–62 u desde la v0.29.1**, y los arbustos 16–30: en seis
+  metros de caminar el árbol entero cambiaba en la cara). Condición del dueño: nada de popping
   (foto lado a lado a 20, 24, 30, 60, 72 y 90 u contra las distancias de
   antes): la banda nueva no se nota. El impostor a 62–72 u sí se notaba
   (el pino de LOD1 a placas cambia de silueta) y quedó en 80–92 u.

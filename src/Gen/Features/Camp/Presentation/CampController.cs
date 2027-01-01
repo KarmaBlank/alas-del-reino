@@ -293,6 +293,8 @@ public partial class CampController : InventoryUiModel
     /// </summary>
     public ValueNotifier<string> SlotHint { get; set; } = new ValueNotifier<string>(null);
     public double _slotHintUntil = 0.0;
+    /// <summary>Montado con comida en la mano, a quién va con el clic (null: a nadie).</summary>
+    public System.Func<string> MountFood;
     public ValueNotifier<bool> HudVisible { get; set; } = new ValueNotifier<bool>(true);
     public ValueNotifier<bool> BarDimmed { get; set; } = new ValueNotifier<bool>(false);
     /// <summary>0..1: negro al dormir (§9.3).</summary>
@@ -783,7 +785,6 @@ public partial class CampController : InventoryUiModel
         // flecha la aprende al cargar (dueño, 2026-12-13).
         foreach (var r in _crafting.LearnFromInventory(Inventory))
         {
-            _toast($"Receta nueva: {Items.Of(r.Result).Name}");
             _playerDirty = true;
         }
         // Todo lo que entra a la mochila avisa abajo a la izquierda (§8.2) y
@@ -794,7 +795,7 @@ public partial class CampController : InventoryUiModel
             LootFeed.Add(id, n, Inventory.Count(id), _clock);
             foreach (var r in _crafting.LearnFrom(id))
             {
-                _toast($"Receta nueva: {Items.Of(r.Result).Name}");
+                News.Learn(r.Result, _clock);
                 _playerDirty = true;
             }
             if ((id == Items.Antorcha) && (!_torchTipShown))
@@ -3855,7 +3856,6 @@ public partial class CampController : InventoryUiModel
         _recallStart = false;
         _recallFadeT = 0.0;
         Game.Whiteout.Value = 1.0;
-        _toast((s is not null) ? RecallText.ArrivedFire : RecallText.ArrivedStart);
     }
 
     /// <summary>Dónde se reaparece (lo pide el juego al reaparecer).</summary>
@@ -4460,6 +4460,7 @@ public partial class CampController : InventoryUiModel
             hands.BowSize = BowForm.Size(held);
             hands.Weapon = (_swingT >= 0L || (tool is not null) || axe) ? global::Worldloom.Features.Combat.Domain.WeaponPose.Rest : WeaponPose;
             hands.Seated = !walks;
+            hands.Swim = _onFoot ? Game.Traveler.SwimStroke : default;
             hands.Update(dt, cam, HideHands() ? 0.0 : Game.FirstPersonAmount, gait: _handGait, walk: walks ? D.Clamp((double)(speed / 2.2), 0.0, 1.0) : 0.0, run: walks ? D.Clamp((double)((speed - 2.2) / 2L), 0.0, 1.0) : 0.0, grounded: rider.IsGrounded || Game.OnCreature, sliding: walks && rider.Sliding, swingT: BowPhoto.SwingT ?? _swingT, swingHit: _swingLanded, swingHitAt: _swingHitAt, chopShift: (axe && _swingT >= 0L) ? (Vector3)(_chopShift(_viewFrame())) : (Vector3)(null), fovY: Game.FovY);
             // En el tajo, el hacha va en su lugar de verdad: encogida hacia los
             // ojos no llegaría a la corteza (§5.18). En pantalla se ve igual.
@@ -4681,7 +4682,11 @@ public partial class CampController : InventoryUiModel
             text = (PromptFirst is { } t209_ ? t209_() : default(string)) ?? text;
         }
         // Lo de la casilla elegida va sobre la barra un momento (no aquí).
-        if ((((string)(object)SlotHint.Value) is not null) && ((!_onFoot) || _clock > _slotHintUntil))
+        if (MountFood?.Invoke() is { } who)
+        {
+            SlotHint.Value = $"Clic  Dar a {who}";
+        }
+        else if ((((string)(object)SlotHint.Value) is not null) && ((!_onFoot) || _clock > _slotHintUntil))
         {
             SlotHint.Value = null;
         }
@@ -4750,6 +4755,10 @@ public partial class CampController : InventoryUiModel
         Gifts.Give(new Gift(title, detail, items));
     }
 
+    /// <summary>Recetas nuevas, juntas en un solo aviso (`ui.md` §12.7).</summary>
+    public readonly RecipeNews News = new();
+    public readonly ValueNotifier<long> NewsTick = new(0L);
+
     public void _toast(string text)
     {
         if (!_said.Admit(text, _clock))
@@ -4757,7 +4766,8 @@ public partial class CampController : InventoryUiModel
             return;
         }
         _toastList.Add((text, _clock));
-        if (_toastList.Length > 4)
+        // Uno a la vez, como la línea sobre la barra de Minecraft (`ui.md` §12.7).
+        if (_toastList.Length > 1)
         {
             _toastList.RemoveAt(0L);
         }
@@ -4772,6 +4782,7 @@ public partial class CampController : InventoryUiModel
 
     public void _updateToasts()
     {
+        if (News.Step(_clock)) NewsTick.Value++;
         long before = _toastList.Length;
         _toastList.RemoveWhere(((string, double) t) => _clock - t.Item2 > 2.5);
         if (_toastList.Length != before)
@@ -4907,7 +4918,7 @@ public partial class CampController : InventoryUiModel
             }
             foreach (var r in _crafting.LearnFrom(((string)(object)e.Key)))
             {
-                _toast($"Receta nueva: {Items.Of(r.Result).Name}");
+                News.Learn(r.Result, _clock);
             }
         }
         _invChanged();
@@ -4955,7 +4966,7 @@ public partial class CampController : InventoryUiModel
             {
                 continue;
             }
-            _toast($"Receta nueva: {Items.Of(r.Result).Name}");
+            News.Learn(r.Result, _clock);
             n++;
         }
         if (n > 0)
@@ -5421,7 +5432,7 @@ public partial class CampController : InventoryUiModel
         }
         foreach (var x in _crafting.LearnFrom(r.Result))
         {
-            _toast($"Receta nueva: {Items.Of(x.Result).Name}");
+            News.Learn(x.Result, _clock);
         }
         if (left.Value > 0)
         {
@@ -5459,7 +5470,7 @@ public partial class CampController : InventoryUiModel
             return;
         }
         var name = hand.Def.Name;
-        SlotHint.Value = (hand.Id == Items.Antorcha) ? _torchOn ? $"{name}  ·  Clic / T: guardar  ·  Clic mirando al pasto: prenderlo" : $"{name}  ·  Clic / T: prender" : name;
+        SlotHint.Value = (hand.Id == Items.Antorcha) ? _torchOn ? $"{name}  ·  Clic / T: guardar  ·  Clic mirando al pasto: prenderlo" : $"{name}  ·  Clic / T: prender" : (hand.Def.Kind == ItemKind.Food || FoodClick.IsDish(hand.Id)) ? $"{name}  ·  Clic: comer" : name;
         _slotHintUntil = _clock + SlotHintSeconds;
     }
 

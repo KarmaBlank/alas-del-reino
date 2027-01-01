@@ -184,6 +184,8 @@ montarte […] tanto en el aire como en el suelo».
 - **Costo**: el rayo se mide solo al tirar, no cada cuadro. El hilo y la
   tela son un solo dibujo (`PartBatch`).
 
+**A las criaturas** se las agarra de cualquier parte que se vea (`criaturas.md` §17.10.11).
+
 ### 3.3 El orden y las mejoras
 
 Lo que tienes sale de **cuántos santuarios despertaste** (`ThreadPowers`),

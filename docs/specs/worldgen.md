@@ -665,6 +665,9 @@ gris con un borde en arco.
 si falta, es 1. Nunca cambia en un mundo empezado. En coop lo manda el anfitrión
 (protocolo 4). Un cambio de relieve futuro es un terreno 3, no un retoque del 2.
 
+**Terreno 3 (v0.29.1)**: el mismo relieve, pero la primera montaña grande se busca desde
+1 150 u del inicio (antes 2 000) y el mundo empieza donde se ve (§22.7).
+
 ### 22.6. Costo
 
 - Muestra de suelo: 2,5 µs en el inicio, igual que antes; 3,5 en la montaña grande; en las
@@ -673,3 +676,22 @@ si falta, es 1. Nunca cambia en un mundo empezado. En coop lo manda el anfitrió
   (`TerrainLod`); el resto del mundo usa el de antes.
 - Vistas: `--terreno 2 --foto-macizo <carpeta>`. Pruebas: `MacizoTest` (sube a pie a la cumbre,
   baja y vuelve a subir por la espiral).
+
+### 22.7. Empezar donde se ve el mundo (2027-01-01, dueño)
+
+«No encontré ninguna montaña alta ni ninguna cueva. No vi la nueva generación de mundo.» Se
+midió en su mundo: la montaña estaba a 2 219 u, detrás de las nubes, y las bocas de cueva a
+127 u o más, tapadas por el pasto. Estaba todo, pero no a la vista. Solo en mundos nuevos
+(terreno 3):
+
+- **El lugar** (`StartPlace`): a menos de 900 u del de siempre se busca una boca de cueva a la
+  que se entre caminando y, cerca, un punto desde donde se vea la montaña grande y también la
+  boca. Se empieza mirando hacia allá, con un claro hacia la cueva y otro hacia la montaña, para que los árboles no tapen. En 16
+  semillas, la montaña queda de frente en 12. Se prefieren las praderas: en un bosque no se ve lejos.
+- **Las bocas se ven**: llevan una corona de rocas grandes, con huecos para pasar
+  (`SceneryPlacementLib.RimRock`). En suelo llano eran un hoyo escondido en el pasto.
+- **Las nubes se abren** alrededor de la montaña (`clouds.md` §17.3).
+- No se marca nada. Cargar un mundo nuevo tarda 1 a 3 s más.
+
+Prueba: `Quejas0291Test`, cuatro semillas: montaña entre 500 y 2 000 u y de frente, y una cueva
+a menos de 70 u.

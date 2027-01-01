@@ -3320,6 +3320,12 @@ public partial class DigController
         Tally[name] = (Tally.Get(name) ?? 0) + 1;
     }
 
+    /// <summary>Cada cuánto se buscan las secciones pendientes (s).</summary>
+    public const double LookEvery = 0.05;
+    double _lookedAt = -1;
+    /// <summary>Cuántos trabajos de una vez se apartan al buscar.</summary>
+    public const long LookAhead = 4;
+    readonly List<(double Far, DartMapEntry<long, Section> Entry)> _line = new();
     public void _syncChunks()
     {
         // Con la foto de la cueva, cada parte por separado (¿qué tarda?).
@@ -3358,8 +3364,14 @@ public partial class DigController
         const long batch = 6;
         DartList<DartMapEntry<long, Section>> pick = new DartList<DartMapEntry<long, Section>>();
         DartList<double> dist = new DartList<double>();
-        bool look = Section.Pending;
-        Section.Pending = false;
+        // Recorrer todas cuesta 2–3 ms y cerca de una red hay pendientes muchos
+        // segundos: cada [LookEvery] alcanza (`rendimiento.md` §12.1).
+        bool look = Section.Pending && _clock - _lookedAt >= LookEvery;
+        if (look)
+        {
+            Section.Pending = false;
+            _lookedAt = _clock;
+        }
         foreach (var e in look ? (IEnumerable<DartMapEntry<long, Section>>)(_secs.Entries) : (IEnumerable<DartMapEntry<long, Section>>)(new DartList<DartMapEntry<long, Section>>()))
         {
             var c = ((Section)(object)e.Value);
@@ -3373,7 +3385,7 @@ public partial class DigController
                 continue;
             }
             double d = (c.Center ??= _sectionCenter(D.L(e.Key))).DistanceToSquared(me);
-            if (pick.Length < batch)
+            if (pick.Length < batch * LookAhead)
             {
                 pick.Add(e);
                 dist.Add(d);
@@ -3393,6 +3405,30 @@ public partial class DigController
                 dist[worst] = d;
             }
         }
+        // Las más cercanas, en este trabajo; las que siguen esperan en la fila y salen
+        // en los cuadros de en medio, sin volver a buscar.
+        if (look)
+        {
+            _line.Clear();
+            for (long i = 0; i < pick.Length; i++)
+            {
+                _line.Add((dist[i], pick[i]));
+            }
+            _line.Sort(static (x, y) => x.Far.CompareTo(y.Far));
+        }
+        pick.Clear();
+        dist.Clear();
+        int taken = 0;
+        while (taken < _line.Count && pick.Length < batch)
+        {
+            var (far, e) = _line[taken++];
+            var c = ((Section)(object)e.Value);
+            if (c.Stale && !c.Building && !_justDug(D.L(e.Key), c) && object.ReferenceEquals(_secs[D.L(e.Key)], c))
+            {
+                pick.Add(e);
+                dist.Add(far);
+            }
+        }
         // Lo recién picado va primero, y entero.
         var dug = _dugJob() ?? new DartList<DartMapEntry<long, Section>>();
         if (dug.IsNotEmpty)
@@ -3409,6 +3445,10 @@ public partial class DigController
         if (dug.IsEmpty && _building > 0 && dist.Reduce(System.Math.Min) > FarJobs * FarJobs)
         {
             return;
+        }
+        if (dug.IsEmpty)
+        {
+            _line.RemoveRange(0, taken);
         }
         // Las de las columnas picadas, de a 2 (que se vea el picado enseguida);
         // las de las cuevas, de a [batch].

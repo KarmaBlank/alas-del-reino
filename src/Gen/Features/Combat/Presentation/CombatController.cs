@@ -3198,7 +3198,6 @@ public partial class CombatController : DuelHost
             View.Burst(_myPos, Vector3.Create(2.4, 2.1, 1.2), big: true);
             GameSounds.Combat(SfxKind.Parry, pitch: 1.3);
             Game.SlowTime(0.3, 0.3);
-            _say("¡Rescate justo!", detail: "+25 % al siguiente golpe");
         }
         _ram(dt);
     }
@@ -3224,7 +3223,6 @@ public partial class CombatController : DuelHost
     public void _airReward(string what)
     {
         Air.Reward();
-        _say(what, detail: "+25 % al siguiente golpe");
         GameSounds.Combat(SfxKind.Clang, gain: 0.5, pitch: 1.6);
     }
 

@@ -956,6 +956,15 @@ plaza, una puerta abriéndose, el interior en 1.ª y en 3.ª persona y un
 aldeano entrando a su casa al anochecer. Anota FPS y raster en
 `medidas.txt`.
 
+### 16.10 A todas las casas con puerta se entra (2027-01-01, dueño)
+
+«Hay casas a las que podía entrar y hay otras a las que no.» El mercado, la casa del sabio
+y la del maestro eran de adorno. Ahora son casas de piezas como las demás, con su puerta y
+su interior, y afuera llevan lo que dice de quién son: el puesto, el farol o las banderas.
+Usan su propio azar: nada más de la aldea cambia de lugar. Si el terreno no da para la casa
+de piezas, queda la de antes (menos de 1 de cada 10). La torre de vigía no tenía por dónde
+entrar y llevaba una puerta pintada: se quitó.
+
 ## 17. Casas con carácter (estilo aprobado por el dueño con imágenes, 2026-12-27; falta medir el costo)
 
 Pedido: las casas de las aldeas y de los titanes «son muy simples y se ven

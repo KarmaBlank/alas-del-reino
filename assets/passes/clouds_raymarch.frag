@@ -34,7 +34,7 @@ uniform CloudInfo {
   vec4 sky_top;
   vec4 sky_bottom;
   vec4 moon_dir;  // w: moon_glow
-  vec4 misc;      // x: time, y: far_fade
+  vec4 misc;      // x: time, y: alcance, z: sol bajo (sombra violeta)
   vec4 paint;
   vec4 wake_bounds;
   vec4 wake_size0;
@@ -160,7 +160,8 @@ float TowerOf(float i) { return smoothstep(0.50, 0.68, i); }
 float StormOf(float i) { return smoothstep(0.70, 0.90, i); }
 // En plena tormenta se cierra del todo: una sola masa, sin claros.
 float CoverOf(float i) {
-  return 0.45 + 0.41 * smoothstep(0.1, 0.9, i) + 0.2 * TowerOf(i);
+  // Bajo cero: el cielo se abre alrededor de una montaña grande (`MountainSky`).
+  return 0.45 + 0.41 * smoothstep(0.1, 0.9, i) + 0.2 * TowerOf(i) + 0.36 * min(i, 0.0);
 }
 float RainOf(float i) { return smoothstep(0.42, 0.77, i); }
 float LightOf(float i) {
@@ -382,6 +383,10 @@ float LightDensity(highp vec3 p, float cover, vec2 layer, float charge) {
   return w >= 1.0 ? d : mix(Cumulus(cover, t, BodyShape(Drift(p), 1.0, charge), 0.0), d, w);
 }
 
+// A cuánto (u, hacia arriba o abajo) queda como poco la nube más cercana de esa
+// columna: fuera de ahí no puede haber, sea cual sea la forma de los bultos.
+float g_gap = 0.0;
+
 // Tres ruidos de una vez, para torcer el espacio.
 highp vec3 Hash3(highp vec3 p) {
   p = fract(p * vec3(0.1031, 0.1030, 0.0973));
@@ -421,6 +426,7 @@ float Density(highp vec3 p, float h, out float cover, float lod, float charge) {
   // Un poco más llena: lo que se llevan las hebras vuelve por el cuerpo.
   float shape = BodyShape(q, lod, charge) + 0.035 * near;
   float d = Cumulus(cover, t, shape, max(lod, 0.4));
+  g_gap = max(0.0, max(t - cover * 0.82 - 0.27, 0.06 + (1.0 - cover) * 0.4 - 0.17 - t)) * (layer.y - layer.x);
   if (d > 0.0 && near > 0.01) {
     float a = SoftNoise(q / 11.0 + vec3(3.1));
     float b = SoftNoise(q / 4.0 + vec3(8.7));
@@ -528,8 +534,7 @@ vec3 PaintedLit(float puffs, float depth, float hf, float titan, float sun_up, f
   float shade = smoothstep(-0.16, 0.24, depth);
   float day = (1.0 - 0.92 * shade) * mix(0.62, 1.0, round_) * (1.0 - 0.72 * titan);
   // Sol bajo: la sombra toma el azul violeta de lo alto del cielo.
-  float low = clamp(1.0 - cl.sun_color.z / max(cl.sun_color.x, 1e-3), 0.0, 1.0);
-  low = smoothstep(0.32, 0.65, low);
+  float low = cl.misc.z;
   vec3 cool = mix(cl.sky_bottom.xyz, cl.sky_top.xyz, 0.25) * vec3(1.35, 1.12, 1.05);
   float grey = dot(cool, vec3(0.3, 0.5, 0.2));
   cool = mix(cool, grey * vec3(0.6, 0.54, 0.74), low) +
@@ -587,10 +592,11 @@ float Contact(highp float scene_t, highp float t) {
   return smoothstep(0.0, w, scene_t - t);
 }
 
-// Al que se le acaban los pasos los da más largos: si no, el rayo que roza una
-// nube se quedaba sin llegar a la de atrás y dejaba huecos de cielo a granos.
-float Hurry(float used) {
-  return 1.0 + 5.0 * used * used * used;
+// Lo que falta se reparte entre los pasos que quedan: ningún paso es más corto
+// que eso. Si no, el rayo que roza una nube gastaba los suyos en aire vacío y
+// terminaba a zancadas de 150 u: la tormenta de atrás salía a granos (§17).
+float Share(highp float left, int steps) {
+  return left / float(max(steps, 1));
 }
 
 // Dónde entra y sale un rayo de una esfera centrada en el planeta.
@@ -672,6 +678,8 @@ vec4 MarchHigh(highp vec3 cam, highp vec3 dir, highp float scene_t,
   bool was_coarse = false;
   highp float fine_until = -1.0;
   bool inside = false;
+  // Ya se miró el punto donde el rayo toca lo sólido (§17).
+  bool touched = scene_t > end + 1.0;
   for (int i = 0; i < 64; i++) {
     if (t >= seg.y && t < seg2.x) t = done = seg2.x;
     if (t >= end) break;
@@ -684,6 +692,7 @@ vec4 MarchHigh(highp vec3 cam, highp vec3 dir, highp float scene_t,
     float puffs = g_puffs;
     if (cover > 0.01 && was_coarse && last_step > 4.0) {
       fine_until = t;
+      touched = scene_t > end + 1.0;
       t -= last_step * 0.95;
       done = t;
       was_coarse = false;
@@ -716,7 +725,7 @@ vec4 MarchHigh(highp vec3 cam, highp vec3 dir, highp float scene_t,
     if (cl.sky_fx.w > 0.5 && d <= 0.0 && cover > 0.01 && PaintedOf(charge) >= 1.0) {
       step *= 1.0 + clamp((-g_depth - 0.24) * 6.0, 0.0, 1.3);
     }
-    step *= Hurry(float(i) / 64.0);
+    step = max(step, Share(end - t, 64 - i));
     highp float next = min(t + step, end);
     if (d > 0.0) {
       d *= Contact(scene_t, 0.5 * (done + next));
@@ -764,7 +773,15 @@ vec4 MarchHigh(highp vec3 cam, highp vec3 dir, highp float scene_t,
     }
     last_step = step;
     t += step;
-      done = t;
+    // El último salto no se pasa de largo: se mira justo antes de la ladera. Si
+    // no, según el desfase un píxel hallaba la nube y el de al lado no: a granos.
+    if (!touched && t >= end - 0.2) {
+      touched = true;
+      highp float at = end - 0.2;
+      last_step = max(at - (t - step), 0.0);
+      t = max(at, t - step);
+    }
+    done = t;
   }
   return vec4(color * entry_fade, 1.0 - (1.0 - transmit) * entry_fade);
 }
@@ -840,7 +857,7 @@ void main() {
   if (seg.x < end && high.w > 0.02) {
     // Pasos cortos cerca (se ven las bolitas) y largos lejos; en aire
     // limpio se salta más rápido.
-    const int kSteps = 170;
+    const int kSteps = 200;
     highp float t = seg.x + (0.045 * seg.x + 0.8) * jitter;
     // Hasta dónde ya se contó la niebla: cada muestra vale por el tramo justo
     // que le toca, del final de la anterior hasta lo que hay detrás. Con el paso
@@ -854,6 +871,8 @@ void main() {
     bool was_coarse = false;
     highp float fine_until = -1.0;
     bool inside = false;
+    // Ya se miró el punto donde el rayo toca lo sólido (§17).
+    bool touched = scene_t > end + 1.0;
     for (int i = 0; i < kSteps; i++) {
       // Bajo la capa entre los dos tramos no hay nube: se salta.
       if (t >= seg.y && t < seg2.x) t = done = seg2.x;
@@ -875,6 +894,7 @@ void main() {
       if (t >= far) cover = 0.0;
       if (cover > 0.01 && was_coarse && last_step > 2.0) {
         fine_until = t;
+        touched = scene_t > end + 1.0;
         t -= last_step * 0.95;
       done = t;
         was_coarse = false;
@@ -919,10 +939,14 @@ void main() {
       if (cl.sky_fx.w > 0.5 && d <= 0.0 && cover > 0.01 && PaintedOf(charge) >= 1.0) {
         step *= 1.0 + clamp((-g_depth - 0.24) * 6.0, 0.0, 1.3);
       }
+      // Muy por encima o por debajo de donde puede haber nube se salta lo que falta
+      // para llegar: la capa de tormenta es diez veces más alta que la de siempre.
+      if (d <= 0.0 && cover > 0.01 && PaintedOf(charge) <= 0.0) step = max(step, min(0.7 * g_gap, 90.0));
       // Dentro de una nube de atrás nunca se apura: a zancadas, píxeles vecinos
       // caían a distinta hondura y salía a granos. Son pocos: ahí se tapa pronto.
-      if (d > 0.0 && PaintedOf(charge) >= 1.0 && InsideAt(t) < 0.35) step = min(step, clamp(0.012 * t + 0.5, 0.5, 9.0));
-      else step *= Hurry(float(i) / float(kSteps));
+      // En las de tormenta, igual: el paso sale del lugar y no de cuántos se gastaron.
+      if (d > 0.0 && InsideAt(t) < 0.35) step = PaintedOf(charge) >= 1.0 ? min(step, clamp(0.012 * t + 0.5, 0.5, 9.0)) : step;
+      else step = max(step, Share(end - t, kSteps - i));
       highp float next = min(t + step, end);
       if (d > 0.0) {
         float rim;
@@ -977,6 +1001,14 @@ void main() {
       }
       last_step = step;
       t += step;
+      // El último salto no se pasa de largo: se mira justo antes de la ladera. Si
+      // no, según el desfase un píxel hallaba la nube y el de al lado no: a granos.
+      if (!touched && t >= end - 0.2) {
+        touched = true;
+        highp float at = end - 0.2;
+        last_step = max(at - (t - step), 0.0);
+        t = max(at, t - step);
+      }
       done = t;
     }
     // La nube que choca con una montaña (§13): lo que quedaría dentro del

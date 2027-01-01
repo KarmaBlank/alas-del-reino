@@ -105,6 +105,11 @@ public static partial class PiedraChoqueTestLib
                         Comprobar.Expect(obstacles.Push(world(l), r), Comprobar.IsNull, reason: $"golpe {blow}: empuja roca que ya no está");
                     }
                 }
+                // Golpeada y aún sin lasca: choca entera y el pico la alcanza (0.29.0: un
+                // golpe la dejaba sin choque y no se podía seguir picando).
+                Worldloom.Features.Scenery.Presentation.RockBreakView.NoteCuts(obstacles.RockCuts, id, RockBreaker.Chip(full, new DartList<Vector3>()).Planes);
+                Comprobar.Expect(obstacles.Push(world(full.Center), r), Comprobar.IsNotNull, reason: "un golpe sin lasca la deja sin choque");
+                Comprobar.Expect(obstacles.Touching(world(full.Center), r, rock: true), Comprobar.IsNotNull, reason: "un golpe sin lasca la deja fuera del alcance del pico");
                 // Partida: no queda choque fantasma.
                 obstacles.RockCuts[id] = new float[0L];
                 Comprobar.Expect(obstacles.Push(world(full.Center), r), Comprobar.IsNull);

@@ -293,7 +293,7 @@ public partial class PlanetFlightWorld : FlightWorld
     {
         double at = FloorRadiusFor(d, feet);
         if (double.IsNaN(at) || (VoxelGroundFor?.Invoke(d, feet) is null)) return at;
-        return Worldloom.Features.Digging.Domain.DugFooting.Stand(q => FloorRadiusFor(q, feet), d, feet, radius);
+        return Worldloom.Features.Digging.Domain.DugFooting.StandQuick(q => FloorRadiusFor(q, feet), d, feet, radius, at);
     }
 
     public bool IsWater(Vector3 d)

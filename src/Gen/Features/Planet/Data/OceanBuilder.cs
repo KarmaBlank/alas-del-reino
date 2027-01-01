@@ -164,6 +164,44 @@ public static partial class OceanBuilderLib
     }
 
     /// <summary>
+    /// Lo que la malla mostraba en [was] donde ahora cae cada vértice (`water.md` §25): al
+    /// recentrarse, el fondo y el oleaje entre vértices cambian, y la orilla saltaba de
+    /// golpe. Con esto el cambio se funde. [segments] es la cuenta de [BuildOceanCap].
+    /// </summary>
+    public static float[] Carried(float[] positions, float[] values, DartList<double> was, DartList<double> now, long segments = 128)
+    {
+        int count = positions.Length / 3, per = (int)segments, rings = count / per;
+        var reach = new double[rings];
+        for (int i = 0; i < rings; i++)
+        {
+            double x = positions[i * per * 3], z = positions[i * per * 3 + 2];
+            reach[i] = System.Math.Sqrt(x * x + z * z);
+            // Pasado el cuarto de vuelta los anillos vuelven a cerrarse: hasta ahí.
+            if (i > 0 && reach[i] <= reach[i - 1]) { rings = i; break; }
+        }
+        var f = new double[16]; var g = new double[16];
+        for (int i = 0; i < 16; i++) (f[i], g[i]) = (now[i], was[i]);
+        var @out = new float[count];
+        for (int i = 0; i < count; i++)
+        {
+            double lx = positions[i * 3], ly = positions[i * 3 + 1], lz = positions[i * 3 + 2];
+            double wx = f[0] * lx + f[4] * ly + f[8] * lz + f[12] - g[12], wy = f[1] * lx + f[5] * ly + f[9] * lz + f[13] - g[13], wz = f[2] * lx + f[6] * ly + f[10] * lz + f[14] - g[14];
+            double x = wx * g[0] + wy * g[1] + wz * g[2], z = wx * g[8] + wy * g[9] + wz * g[10], d = System.Math.Sqrt(x * x + z * z);
+            int at = System.Array.BinarySearch(reach, 0, rings, d);
+            if (at < 0) at = ~at - 1;
+            // Muy lejos no se distingue, y los anillos se doblan: lo de ese vértice.
+            if (at < 0 || at >= rings - 1 || d > 2000) { @out[i] = values[i]; continue; }
+            double k = (d - reach[at]) / (reach[at + 1] - reach[at]), turn = System.Math.Atan2(z, x) / (2 * System.Math.PI) * per;
+            if (turn < 0) turn += per;
+            int a = (int)turn % per, b = (a + 1) % per;
+            double q = turn - System.Math.Floor(turn);
+            double near = values[at * per + a] * (1 - q) + values[at * per + b] * q, far = values[(at + 1) * per + a] * (1 - q) + values[(at + 1) * per + b] * q;
+            @out[i] = (float)(near * (1 - k) + far * k);
+        }
+        return @out;
+    }
+
+    /// <summary>
     /// Distancia sobre la superficie (arco) desde el centro del casquete hasta
     /// el vértice con agua ([seabed] &gt; 0) más cercano; infinito si no hay
     /// agua. Sirve para no capturar el reflejo tierra adentro.

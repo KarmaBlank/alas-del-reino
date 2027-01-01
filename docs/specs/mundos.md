@@ -303,7 +303,8 @@ Estado: **Aprobado** (dueño, 2026-12-31: «haz que a todos se les haga un reset
 mundos para todos!»).
 
 - La primera vez que alguien abre esta versión, **sus partidas se apartan** y empieza en un
-  mundo nuevo, con semilla al azar y el terreno más nuevo (`WorldReset`).
+  mundo nuevo, con semilla al azar y el terreno más nuevo (`WorldReset`; hoy el 3,
+  `worldgen.md` §22.7).
 - Van a `mundos_viejos\<fecha>\`: los mundos, las visitas a amigos y la partida de la raíz,
   tal como estaban. **No se borra nada.** Se quedan los ajustes, el nombre del coop y las notas.
 - **Todo o nada**: si algo no se puede mover, lo movido vuelve y se prueba al abrir de nuevo.

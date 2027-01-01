@@ -10,6 +10,9 @@ namespace Worldloom.Features.Guide.Data;
 /// </summary>
 public static partial class PracticeSite
 {
+    /// <summary>El claro del inicio (`worldgen.md` §22.7): largo y medio ancho (u).</summary>
+    public const double StartGlade = 46, StartGladeWide = 11;
+
     [System.ThreadStatic] static DartMap<string, ClearingLayout> _memoOwn; [System.ThreadStatic] static bool _memoHas;
     public static DartMap<string, ClearingLayout> _memo
     {
@@ -29,7 +32,7 @@ public static partial class PracticeSite
     /// </summary>
     public static Vector3 StartOf(TerrainSampler s)
     {
-        var dir = SpawnPointLib.FindSpawnDirection(elevationAt: (Vector3 d) => s.Elevation(d.X, d.Y, d.Z), preferred: TerrainSampler.StartDirection, seed: s.Config.Seed, accept: (Vector3 d) => s.Plates.ContinentAt(d.X, d.Y, d.Z).Id == s.Plates.StartId);
+        var dir = s.Config.Start?.At ?? SpawnPointLib.FindSpawnDirection(elevationAt: (Vector3 d) => s.Elevation(d.X, d.Y, d.Z), preferred: TerrainSampler.StartDirection, seed: s.Config.Seed, accept: (Vector3 d) => s.Plates.ContinentAt(d.X, d.Y, d.Z).Id == s.Plates.StartId);
         return dir * s.SurfaceRadius(dir.X, dir.Y, dir.Z);
     }
 
@@ -41,7 +44,7 @@ public static partial class PracticeSite
 
     public static string _key(PlanetConfig c)
     {
-        return $"{c.Seed}/{D.S(c.Radius)}";
+        return $"{c.Seed}/{D.S(c.Radius)}/{c.Terrain}/{c.Start is not null}";
     }
 
     public static ClearingLayout _find(TerrainSampler s)
@@ -67,10 +70,20 @@ public static partial class PracticeSite
     public static DartList<SceneryKeepout> KeepoutsOf(TerrainSampler s)
     {
         var l = Of(s);
-        return DartList<SceneryKeepout>.Of(new SceneryKeepout[]
+        var keep = new SceneryKeepout(l.ArmDummy, l.Target, PracticeClearing.ClearRadius);
+        if (s.Config.Start is not { } start) return DartList<SceneryKeepout>.Of(new SceneryKeepout[] { keep });
+        // Un claro hacia donde se mira al empezar: que los árboles no tapen la cueva ni la montaña.
+        var from = StartOf(s);
+        var list = DartList<SceneryKeepout>.Of(new SceneryKeepout[] { keep, new SceneryKeepout(from, from + start.Look * StartGlade, StartGladeWide) });
+        // Y otro hacia la montaña, si queda a la vista: está a un costado de la cueva.
+        foreach (var m in s.Config.Massifs ?? [])
         {
-            new SceneryKeepout(l.ArmDummy, l.Target, PracticeClearing.ClearRadius),
-        });
+            var far = Vector3.Create(m.X, m.Y, m.Z) - start.At;
+            if (far.Length * s.Config.Radius > 4500) continue;
+            far = (far - start.At * far.Dot(start.At)).Normalized();
+            if (far.Dot(start.Look) > 0.6) list.Add(new SceneryKeepout(from, from + far * StartGlade, StartGladeWide));
+        }
+        return list;
     }
 
     /// <summary>Lo mismo desde la configuración (para armar los trabajos).</summary>

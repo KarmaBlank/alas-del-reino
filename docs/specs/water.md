@@ -1317,3 +1317,12 @@ y un solo encaje la dibuja.
 
 Fotos: `--foto-olas <carpeta>`, con `WL_ETAPA=3` solo las de ahora (sin medir) y
 `WL_CLIMA=tormenta`.
+
+## 25. Las olas no saltan al moverse (2027-01-01, dueño)
+
+La malla del mar sigue al jugador y se vuelve a centrar cada 6 u. El fondo y el oleaje se miden
+en sus vértices, así que al correrse cambiaban entre uno y otro, y las olas de cerca saltaban.
+
+- Al recentrarse, cada vértice recuerda lo que la malla mostraba en ese lugar
+  (`OceanBuilder.Carried`) y pasa de eso a lo nuevo en 0,7 s (`cap_blend`).
+- Las olas más finas que la malla en ese lugar no mueven vértices: solo se ven en el brillo.

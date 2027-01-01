@@ -323,7 +323,9 @@ public static partial class FolkHouseTestLib
                     twoStory += plans.Where((FolkPlan p) => p.House.Floors == 2).Length;
                     foreach (var p in plans)
                     {
-                        Comprobar.Expect(v.Buildings[p.Building].Kind, (p.House.Grand == FolkHouses.Sage) ? BuildingKind.Sage : BuildingKind.House);
+                        var kind = v.Buildings[p.Building].Kind;
+                        // El mercado, el sabio y el maestro también se abren (§16.10).
+                        Comprobar.Expect((p.House.Grand == FolkHouses.Sage) ? kind == BuildingKind.Sage : kind == BuildingKind.House || kind == BuildingKind.Market || kind == BuildingKind.Sage || kind == BuildingKind.MasterHall, true);
                     }
                     // Las huellas (con la escalera de entrada) no se cruzan.
                     for (long i = 0; i < plans.Length; i++)

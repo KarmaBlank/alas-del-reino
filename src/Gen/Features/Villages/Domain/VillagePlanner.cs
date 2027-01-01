@@ -1567,6 +1567,28 @@ public partial class VillagePlanner
                 settle(FolkHouses.Farm, far: true);
             }
         }
+        // El mercado, el sabio y el maestro también son casas de piezas y se entra
+        // (§16.10). Con su propio azar: nada más se mueve.
+        for (int i = 0; i < buildings.Length; i++)
+        {
+            var old = buildings[i];
+            if (ruin || planOf[old] is not null || (old.Kind != BuildingKind.Market && old.Kind != BuildingKind.Sage && old.Kind != BuildingKind.MasterHall)) continue;
+            var dice = new DartRandom(Seed * 7927 + id * 104729 + i);
+            var style = FolkHouses.StyleFor(culture.RoofStyle, dice, FolkCraft.Of(Roster, folk));
+            for (long wide = old.Kind == BuildingKind.MasterHall ? 4 : 3; wide >= 3; wide--)
+            {
+                var plan = FolkHouses.Seat(u: old.U, v: old.V, yaw: old.Yaw, width: wide, style: style, heightAt: h);
+                if (plan is null) continue;
+                // El zócalo, bajo la esquina más honda de la casa nueva; en ladera queda la de antes.
+                double hw = wide * FolkHouses.C / 2, hd = FolkHouses.Depth * FolkHouses.C / 2, cy = System.Math.Cos(old.Yaw), sy = System.Math.Sin(old.Yaw), low = double.MaxValue;
+                foreach (var (a, w) in new[] { (-hd, -hw), (hd, -hw), (hd, hw), (-hd, hw) }) low = System.Math.Min(low, h(old.U + a * cy - w * sy, old.V + a * sy + w * cy));
+                if (plan.H0 - low - 0.05 * k > MaxSlope * 2 * System.Math.Sqrt(hw * hw + hd * hd)) continue;
+                var b = new Building(kind: old.Kind, u: old.U, v: old.V, yaw: old.Yaw, width: wide * FolkHouses.C, depth: FolkHouses.Depth * FolkHouses.C, height: plan.House.WallTop, @base: low - 0.3 * k, floor: plan.H0, windows: old.Windows, color: old.Color, door: plan.H0);
+                buildings[i] = b;
+                planOf[b] = plan;
+                break;
+            }
+        }
         if (hamlet || town || metro)
         {
             extras.Add(FolkHouses.Plaza(h));

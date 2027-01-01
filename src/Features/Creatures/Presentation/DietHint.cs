@@ -41,7 +41,7 @@ public class DietHint(ValueNotifier<CreatureControllerLive> of) : StatelessWidge
             _last = l ?? _last;
             if (_last is not { } s) return new SizedBox(default(SizedBox.CtorShrink));
             var (best, also) = Meals.Of(s.Genome.Species, grown: s.Genome.Growth >= 1);
-            return new Align(alignment: new Alignment(0.0, 0.56), child: new UiFade(visible: l is not null, child: new UiCard(padding: new EdgeInsets(default(EdgeInsets.CtorAll), UiSpace.Md * k), child: new Row(mainAxisSize: MainAxisSize.Min, children: DartList<Widget>.Of(also is null
+            return new Align(alignment: new Alignment(0.0, 0.38), child: new UiFade(visible: l is not null, child: new UiCard(padding: new EdgeInsets(default(EdgeInsets.CtorAll), UiSpace.Md * k), child: new Row(mainAxisSize: MainAxisSize.Min, children: DartList<Widget>.Of(also is null
                 ? [Food(k, best, 2)]
                 : [Food(k, best, 2), new SizedBox(width: UiSpace.Lg * k), Food(k, also, 1)])))));
         }));

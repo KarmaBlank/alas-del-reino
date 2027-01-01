@@ -691,6 +691,12 @@ ancho que las junta en olas. La misma cuenta en `viento.gdshaderinc` y
 46 de costado, a 9 u/s. Entre una ráfaga y otra el prado descansa. Adentro llevan hebras
 finas, para que de cerca también se vean correr. Reemplaza las medidas de §11.8 y §11.8.1.
 
+### 11.8.3 Más anchas, a la misma velocidad (2027-01-01, dueño)
+
+«Se nota como que va pasando muy rápido porque son muy delgadas. Deberían ir a la misma
+velocidad, pero la mancha debería ser más grande.» Casillas de 42 u a favor del viento y 70 de
+costado (antes 18 y 46), a los mismos 9 u/s: cada mancha tarda más del doble en pasar.
+
 ### 11.4 Rendimiento
 
 Por vértice de pasto y de planta: 4 frentes con un producto punto y un

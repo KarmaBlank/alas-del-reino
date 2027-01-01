@@ -172,8 +172,7 @@ public partial class PromptView : StatelessWidget
 }
 
 /// <summary>
-/// Avisos cortos arriba al centro («Receta nueva…», «Mochila llena»),
-/// máx. 4 (§8.2). Lo que entra a la mochila va en `LootFeedView`.
+/// Por qué no se pudo («Mochila llena»): una línea sobre la barra, de a una (`ui.md` §12.7). Lo que entra a la mochila va en `LootFeedView`.
 /// </summary>
 public partial class ToastView : StatelessWidget
 {
@@ -191,7 +190,7 @@ public partial class ToastView : StatelessWidget
         {
             foreach (var t in list)
             {
-                l3_.Add(new Padding(padding: new EdgeInsets(default(EdgeInsets.CtorOnly), bottom: 4L * k), child: new UiToast(t)));
+                l3_.Add(new Padding(padding: new EdgeInsets(default(EdgeInsets.CtorOnly), bottom: 4L * k), child: new PlainNotice(t)));
             }
         }))));
     }
