@@ -12,6 +12,7 @@ public partial class BodyWeapon
 {
     /// <summary>Las armas que se ven en el cuerpo (lo demás lo anima su sistema).</summary>
     public static readonly DartSet<string> Shown = DartSet<string>.Of(new string[] { CombatItems.Espada, CombatItems.EspadaEscudo, CombatItems.Mandoble, CombatItems.Lanza, CombatItems.Maza, CombatItems.Arco, CombatItems.ArcoCobre, CombatItems.ArcoHierro, CombatItems.Baston, CombatItems.Varita });
+    public static bool Shows(string id) => Shown.Contains(id) || ForgedBlade.Of(id) is not null;
     /// <summary>La mano está a esto bajo el codo (`TravelerModel`).</summary>
     public static readonly Vector3 _handAt = Vector3.Create(0.0, -0.044, 0.0);
     /// <summary>
@@ -23,7 +24,7 @@ public partial class BodyWeapon
     public const double ArrowLength = 0.09000000000000001;
     /// <summary>La malla de [id] a la escala del modelo (null si no se empuña).</summary>
     public readonly System.Func<string, Node> ItemFor;
-    public readonly Node Shield;
+    public readonly System.Func<string, Node> ShieldFor;
     public readonly Node Orb;
     /// <summary>
     /// El arco del cuerpo (§18.17): la madera con el agarre en el origen
@@ -41,10 +42,10 @@ public partial class BodyWeapon
     public TravelerModel _on;
     public bool _strung = false;
 
-    public BodyWeapon(System.Func<string, Node> itemFor, Node shield, Node orb, System.Func<string, Node> bowFor, DartList<Node> bowString, Node bowArrow)
+    public BodyWeapon(System.Func<string, Node> itemFor, System.Func<string, Node> shieldFor, Node orb, System.Func<string, Node> bowFor, DartList<Node> bowString, Node bowArrow)
     {
         this.ItemFor = itemFor;
-        this.Shield = shield;
+        this.ShieldFor = shieldFor;
         this.Orb = orb;
         this.BowFor = bowFor;
         this.BowString = bowString;
@@ -80,7 +81,7 @@ public partial class BodyWeapon
         Node leftItem = ((Node)(kind switch
         {
             var c1_ when c1_ == WeaponKind.Bow => _bow = BowFor(id),
-            var c2_ when c2_ == WeaponKind.Shield => Shield,
+            var c2_ when c2_ == WeaponKind.Shield => ShieldFor(id),
             var c3_ when c3_ == WeaponKind.Caster => (off > 0.02) ? (Node)(Orb) : (Node)(null),
             _ => null,
         }));

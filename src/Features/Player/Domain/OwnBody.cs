@@ -60,6 +60,12 @@ public sealed class OwnBody
     }
 
     /// <summary>
+    /// El antebrazo más largo que se dibuja, contra el de verdad: unos tres puños
+    /// de la muñeca al codo, como en una persona.
+    /// </summary>
+    public const double MostForearm = 1.25;
+
+    /// <summary>
     /// El codo entre [shoulder] y [wrist], hacia [pole]. Los dos huesos miden
     /// lo mismo; si la mano queda más lejos que [bones] cada uno, se estiran
     /// lo justo, y el codo sigue apenas doblado.
@@ -74,6 +80,11 @@ public sealed class OwnBody
         if (side.Length2 < 1e-10) side = System.Math.Abs(way.Y) < 0.9 ? Vector3.Create(0, -1, 0) - way * -way.Y : Vector3.Create(1, 0, 0) - way * way.X;
         side.Normalize();
         var bone = System.Math.Max(bones, half * Slack);
-        return shoulder + way * half + side * System.Math.Sqrt(bone * bone - half * half);
+        // El antebrazo no crece: pasado su largo, el codo se queda a esa distancia de
+        // la mano, con el mismo doblez, y lo que falta lo pone el brazo de arriba,
+        // que ya sale del cuadro.
+        var fore = System.Math.Min(bone, bones * MostForearm);
+        var straight = half / bone;
+        return wrist - way * (fore * straight) + side * (fore * System.Math.Sqrt(1 - straight * straight));
     }
 }

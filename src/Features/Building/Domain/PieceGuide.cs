@@ -11,27 +11,27 @@ public static class PieceGuide
 {
     static readonly (string Id, string Says)[] Stations =
     [
-        (Pieces.Mesa, "Armas, armaduras, monturas y más. La primera que conviene."),
-        (Pieces.Cofre, "Guarda cosas. Las estaciones de al lado lo usan solas."),
+        (Pieces.Mesa, "Crea armas, armaduras, monturas y más."),
+        (Pieces.Cofre, "Guarda objetos. Las estaciones cercanas usan lo que hay dentro."),
         (Pieces.Horno, "Funde metal y hace ladrillo, teja y vidrio."),
         (Pieces.Yunque, "Herramientas de cobre y de hierro."),
         (Pieces.Telar, "Tela, cuerda y alforjas."),
         (Pieces.MesaCantero, "Piedra labrada para construir."),
-        (Pieces.Lenera, "Da madera sola si alguien la atiende."),
+        (Pieces.Lenera, "Produce madera si alguien trabaja en ella."),
         (Pieces.Establo, "Aquí viven tus criaturas y trabajan para ti."),
-        (Pieces.Corral, "Trae animales con un lazo. Dales de comer a dos y crían."),
+        (Pieces.Corral, "Para criar animales. Tráelos con un lazo y alimenta a dos."),
         (Pieces.Nido, "Para que nazcan los huevos."),
     ];
 
     static readonly Dictionary<string, string> Machines = new()
     {
-        [Pieces.Caldera] = "Da energía quemando combustible.",
-        [Pieces.Molino] = "Da energía con el viento.",
-        [Pieces.RuedaAgua] = "Da energía con agua que corre.",
-        [Pieces.PosteHilo] = "Lleva la energía lejos, de poste en poste.",
-        [Pieces.PosteHierro] = "Como el de hilo, pero llega más lejos.",
-        [Pieces.Taladro] = "Con energía, saca mineral solo.",
-        [Pieces.Rodillo] = "Con energía, mueve una cinta con cosas.",
+        [Pieces.Caldera] = "Genera energía con combustible.",
+        [Pieces.Molino] = "Genera energía con el viento.",
+        [Pieces.RuedaAgua] = "Genera energía con agua en movimiento.",
+        [Pieces.PosteHilo] = "Lleva energía a distancia, de poste en poste.",
+        [Pieces.PosteHierro] = "Poste de energía con más alcance.",
+        [Pieces.Taladro] = "Extrae mineral. Necesita energía.",
+        [Pieces.Rodillo] = "Mueve una cinta transportadora. Necesita energía.",
     };
 
     public static bool IsStation(string id) => System.Array.Exists(Stations, s => s.Id == id);

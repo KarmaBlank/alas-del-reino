@@ -246,7 +246,7 @@ public static partial class PlotRules
         // Sin zonas (`construccion_v3.md` §6): hasta donde llega su grilla.
         if (System.Math.Sqrt(x * x + z * z) > BaseRules.MaxSpan)
         {
-            return $"{b.Name} no llega tan lejos";
+            return $"Demasiado lejos de {b.Name}";
         }
         // Clave v2 (`construccion.md` §3): lleva el nivel; se ara bajo el
         // cielo, así que cuenta el suelo del nivel 0.

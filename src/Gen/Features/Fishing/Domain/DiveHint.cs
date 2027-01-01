@@ -25,7 +25,7 @@ public partial class DiveHint
     public const double ReminderSeconds = 5.0;
     public const string FloatText = "Mantén C  Bucear con tu criatura";
     public const string DiveText = "Suelta C: sube sola  ·  Espacio  Brazada";
-    public const string AirText = "Tu criatura te envuelve en una burbuja: respiras bajo el agua";
+    public const string AirText = "Puedes respirar bajo el agua mientras la montas";
     public long Dives = 0;
     public bool _wasDiving = false;
     public bool _toldAir = false;

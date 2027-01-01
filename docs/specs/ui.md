@@ -553,3 +553,19 @@ una casilla vive ahí y no en un texto fijo del panel.
   salirse (`UiTip.Place`, prueba `UiTipTest`). 270 de ancho a 1080p, papel
   opaco. No recibe el mouse. Una a la vez.
 - Con teclado o mando, la del foco queda puesta; el mouse le gana.
+
+## 15. Cómo se escriben los textos (2026-12-31, pedido del dueño)
+
+«Espada a tu medida, ese tipo de textos están raros». Los textos en pantalla son cortos,
+directos y con las palabras que ya usan los juegos.
+
+| Regla | No | Sí |
+|---|---|---|
+| Verbo y cosa | «Espada a tu medida» | «Forjar espada» |
+| La palabra conocida | «Rapidez», «Golpe», «Complemento» | «Velocidad», «Daño», «Accesorio» |
+| Qué hace, no cómo se siente | «Pincha desde lejos: mantiene al enemigo a distancia» | «Arma de largo alcance» |
+| El aviso dice el problema | «Así se cae la pared» | «El hueco es demasiado grande» |
+| El consejo dice qué hacer | «Un pico abre la roca…» | «Fabrica un pico para sacar minerales» |
+
+El tono de cuento queda para lo que dicen los aldeanos, las historias de las razas y las
+descripciones del Códice.

@@ -71,7 +71,7 @@ public static partial class PlotsTestLib
                 var (ci, cj) = PlotRules.CellOf(2.0, 2.0);
                 Comprobar.Expect(PlotRules.Blocked(b, 1L, ci, cj), Comprobar.IsNotNull);
                 // Sin zonas (`construccion_v3.md` §6): hasta donde llega la grilla.
-                Comprobar.Expect(PlotRules.Blocked(b, 1L, 100L, 0L), Comprobar.Contains("no llega"));
+                Comprobar.Expect(PlotRules.Blocked(b, 1L, 100L, 0L), Comprobar.Contains("Demasiado lejos"));
                 Comprobar.Expect(PlotRules.Blocked(b, 9L, 0L, 0L), Comprobar.IsNotNull);
             });
         });

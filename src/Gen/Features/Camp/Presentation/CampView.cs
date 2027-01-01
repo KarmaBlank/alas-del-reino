@@ -363,21 +363,18 @@ public partial class CampView
     /// </summary>
     public Node HandTorch;
     /// <summary>El escudo de la mano izquierda de la vista (`combate.md` §17.2).</summary>
-    private Node HandShieldLate;
-    private bool HandShieldLateSet;
-    public Node HandShield
+    readonly System.Collections.Generic.Dictionary<ShieldShape, Node> _handShields = [], _bodyShields = [];
+    public Node HandShieldFor(string id) => _shield(_handShields, id, HandView.ViewName("escudo-vista", id), TravelerBody.Scale);
+    /// <summary>Un nodo por forma: el nombre lleva el arma, para hornearle la luz (`HandView.BakeSource`).</summary>
+    Node _shield(System.Collections.Generic.Dictionary<ShieldShape, Node> made, string id, string name, double scale)
     {
-        get
-        {
-            if (!HandShieldLateSet) { HandShieldLate = D.Also(new Node(name: "escudo-vista", mesh: new Mesh(CampViewLib._geo(ResourceMeshes.Shield()), _lit)), o7_ =>
-            {
-                o7_.ShadowCastingMode = ShadowCastingMode.Off;
-                o7_.Layers = CampViewLib.NoReflection;
-                o7_.Scale = Vector3.All(TravelerBody.Scale);
-            }); HandShieldLateSet = true; }
-            return HandShieldLate;
-        }
-        set { HandShieldLate = value; HandShieldLateSet = true; }
+        var shape = ForgedBlade.ShieldOf(id);
+        if (made.TryGetValue(shape, out var n)) return n;
+        n = new Node(name: name, mesh: new Mesh(CampViewLib._geo(Combat.Data.ForgedMesh.Shield(shape)), _lit));
+        n.ShadowCastingMode = ShadowCastingMode.Off;
+        n.Layers = CampViewLib.NoReflection;
+        n.Scale = Vector3.All(scale);
+        return made[shape] = n;
     }
     public Node TorchFlameAnchor;
     /// <summary>
@@ -456,21 +453,7 @@ public partial class CampView
         set { BodyBowArrowLate = value; BodyBowArrowLateSet = true; }
     }
     /// <summary>El escudo y la luz de la mano de hechizos del cuerpo (§17.9).</summary>
-    private Node BodyShieldLate;
-    private bool BodyShieldLateSet;
-    public Node BodyShield
-    {
-        get
-        {
-            if (!BodyShieldLateSet) { BodyShieldLate = D.Also(new Node(name: "escudo-cuerpo", mesh: new Mesh(CampViewLib._geo(ResourceMeshes.Shield()), _lit)), o16_ =>
-            {
-                o16_.ShadowCastingMode = ShadowCastingMode.Off;
-                o16_.Layers = CampViewLib.NoReflection;
-            }); BodyShieldLateSet = true; }
-            return BodyShieldLate;
-        }
-        set { BodyShieldLate = value; BodyShieldLateSet = true; }
-    }
+    public Node BodyShieldFor(string id) => _shield(_bodyShields, id, "escudo-cuerpo", 1);
     private Node BodyOrbLate;
     private bool BodyOrbLateSet;
     public Node BodyOrb

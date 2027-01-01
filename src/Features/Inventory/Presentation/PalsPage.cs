@@ -14,7 +14,7 @@ public class PalsPage(CreatureGearHooks pals, Key key = null) : StatefulWidget(k
 public class PalsPageState : State<PalsPage>
 {
     static readonly string[] Names = ["Vida", "Fuerza", "Defensa", "Rapidez"];
-    static readonly string[] Means = ["lo que aguanta", "cuánto pega", "cuánto daño resta", "cada cuánto ataca"];
+    static readonly string[] Means = ["vida total", "cuánto pega", "reduce el daño", "velocidad de ataque"];
     Companion _pick;
     bool _chosen;
 
@@ -63,7 +63,7 @@ public class PalsPageState : State<PalsPage>
         }
         head.Add(new Text(r.Role, style: UiText.Detail(k)));
         head.Add(new SizedBox(height: UiSpace.Sm * k));
-        head.Add(r.Equipped ? new Text("Va contigo · V la llama", style: UiText.Body(k, color: UiColors.Moss)) : new UiButton(label: "Que vaya contigo", onTap: () => pals.Equip(c)));
+        head.Add(r.Equipped ? new Text("Compañera actual · V para llamarla", style: UiText.Body(k, color: UiColors.Moss)) : new UiButton(label: "Elegir como compañera", onTap: () => pals.Equip(c)));
         var l = new DartList<Widget>
         {
             new Row(crossAxisAlignment: CrossAxisAlignment.Start, children: DartList<Widget>.Of([new PortraitView(c?.Genome, c is null ? pals.Bird() : null, r.Color, 170 * k), new SizedBox(width: UiSpace.Lg * k), new Expanded(child: new Column(crossAxisAlignment: CrossAxisAlignment.Start, mainAxisSize: MainAxisSize.Min, children: head))])),
@@ -80,19 +80,19 @@ public class PalsPageState : State<PalsPage>
         l.Add(new SizedBox(height: UiSpace.Md * k));
         l.Add(new UiSectionTitle("En tu base"));
         foreach (var s in w.Knows) l.Add(new Text(s, style: UiText.Body(k)));
-        if (w.Knows.IsEmpty) l.Add(new Text("No tiene oficio, pero puede vivir ahí.", style: UiText.Body(k)));
+        if (w.Knows.IsEmpty) l.Add(new Text("No puede trabajar, pero puede vivir ahí.", style: UiText.Body(k)));
         l.Add(new SizedBox(height: UiSpace.Sm * k));
         if (w.Base is null)
         {
-            l.Add(new Text("Para que trabaje hace falta un establo: se construye con el martillo, en Estaciones.", style: UiText.Detail(k, color: UiColors.GoldInk)));
+            l.Add(new Text("Necesitas un establo para que trabaje. Constrúyelo con el martillo, en Estaciones.", style: UiText.Detail(k, color: UiColors.GoldInk)));
             return;
         }
         if (!w.Living)
         {
-            l.Add(new UiButton(label: $"Que se quede a trabajar en {w.Base}", onTap: w.Send));
+            l.Add(new UiButton(label: $"Dejar trabajando en {w.Base}", onTap: w.Send));
             return;
         }
-        l.Add(new Text($"Vive en {w.Base}. Elige qué hace:", style: UiText.Detail(k)));
+        l.Add(new Text($"Vive en {w.Base}. Elige su trabajo:", style: UiText.Detail(k)));
         l.Add(new SizedBox(height: UiSpace.Xs * k));
         var chips = new DartList<Widget>();
         foreach (var (id, label) in w.Tasks) chips.Add(new UiChip(label: label, selected: id == w.Task, onTap: () => w.Give(id)));
@@ -105,7 +105,7 @@ public class PalsPageState : State<PalsPage>
         l.Add(new SizedBox(height: UiSpace.Md * k));
         l.Add(new UiSectionTitle("Su cuerpo"));
         double big = BodyGrade.SizeInSpecies(c.Genome);
-        l.Add(new Text((big > 0.75 ? "De las más grandes de su especie: pega y aguanta más." : big < 0.25 ? "De las más chicas de su especie: aguanta menos." : "De tamaño normal para su especie.") + (c.IsYoung ? " Todavía está creciendo." : ""), style: UiText.Detail(k)));
+        l.Add(new Text((big > 0.75 ? "Más grande de lo normal: más daño y más vida." : big < 0.25 ? "Más pequeña de lo normal: menos vida." : "Tamaño normal.") + (c.IsYoung ? " Todavía está creciendo." : ""), style: UiText.Detail(k)));
         l.Add(new SizedBox(height: UiSpace.Sm * k));
         var now = PalStats.Shown(c);
         for (int i = 0; i < 4; i++)
@@ -124,7 +124,7 @@ public class PalsPageState : State<PalsPage>
         if (pals.Coat(c) is { } coat)
         {
             l.Add(new SizedBox(height: UiSpace.Md * k));
-            l.Add(new UiButton(label: c.Coat ? "Volver a su pelaje" : "Ponerle el pelaje raro", onTap: coat));
+            l.Add(new UiButton(label: c.Coat ? "Usar pelaje normal" : "Usar pelaje raro", onTap: coat));
         }
     }
 }

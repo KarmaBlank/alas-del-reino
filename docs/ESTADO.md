@@ -3,7 +3,7 @@
 Última actualización: 2026-12-31. El plan completo está en
 [specs/migracion_godot.md](specs/migracion_godot.md).
 
-**La v0.24.1 está publicada (2026-12-31)** en las releases de GitHub; quien tiene
+**La v0.25.0 está publicada (2026-12-31)** en las releases de GitHub; quien tiene
 la v0.17.0 o posterior se actualiza desde el juego. El código de Godot
 está en la rama `godot` de ese mismo repo; `main` sigue siendo el de Flutter.
 
@@ -14,13 +14,22 @@ Hecho: razas y pueblos que se ven distintos (`aldeas_y_liga.md` §18 y §19). Si
 y la primera guarida**, y después el pueblo vivo, monedas y restaurante, caravanas y ecosistema,
 amenaza y reinos, mar, cielo, forja y hechizos, mañas y dones.
 
+## La v0.25.0 (2026-12-31)
+
+| Qué | Spec |
+|---|---|
+| Espada a tu medida en el yunque: largo, ancho, curva, mango, guarda, forro y material | `forja_y_hechizos.md` §2.5 |
+| Hojas livianas: otros golpes y parry en cadena | `combate_v3.md` §5.1 |
+| Cuatro formas de escudo | `forja_y_hechizos.md` §2.6 |
+| La Barrera del mago, desde el principio, cubre a los suyos | `forja_y_hechizos.md` §2.7 |
+| Textos en pantalla más cortos y comunes | `ui.md` §15 |
+
 ## La v0.24.1 (2026-12-31)
 
 | Qué | Spec |
 |---|---|
 | El reflejo del agua cuesta la tercera parte: ciudad a ~142 FPS, lago a 168 | `rendimiento.md` §11 |
 | Las calles van a ras del suelo y sin pasto encima | `aldeas_y_liga.md` §19.6 |
-| Aprobado, sin programar: espada a tu medida, escudos y barrera del mago | `forja_y_hechizos.md` §2.5–2.7 |
 | Borradores: montañas con erosión y columnas gigantes; la capital de una raza | `worldgen.md` §22, `aldeas_y_liga.md` §20 |
 
 ## La v0.24.0 (2026-12-31)

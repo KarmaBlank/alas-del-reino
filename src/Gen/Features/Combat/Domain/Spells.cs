@@ -268,11 +268,11 @@ public partial class SpellHand
     }
 
     /// <summary>
-    /// Avanza [dt]. [spell]: el elegido; [knowsBarrier]: tiene el
-    /// pergamino de la Barrera; [speed]: la varita carga ×1,3. Devuelve el
+    /// Avanza [dt]. [spell]: el elegido; [speed]: la varita
+    /// carga ×1,3. La Barrera se sabe desde el principio. Devuelve el
     /// hechizo si se lanzó en este paso.
     /// </summary>
-    public (double Charge, SpellDef Spell)? Step(double dt, bool attack, bool block, SpellDef spell, Mana mana, bool knowsBarrier = false, double speed = 1.0)
+    public (double Charge, SpellDef Spell)? Step(double dt, bool attack, bool block, SpellDef spell, Mana mana, double speed = 1.0)
     {
         bool pressed = attack && (!_was);
         bool released = (!attack) && _was;
@@ -284,7 +284,7 @@ public partial class SpellHand
         }
         // La Barrera: mientras se mantiene y haya maná (no hay parry).
         var b = Spells.ById(Spells.Barrera);
-        Barrier = block && knowsBarrier && mana.Value > 0L;
+        Barrier = block && mana.Value > 0L;
         if (Barrier)
         {
             mana.Drain(b.Mana * dt);

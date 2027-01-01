@@ -228,7 +228,7 @@ public static partial class BeltTestLib
             s.Put(5L, Pieces.Cofre, 5.0, 5.0);
             Comprobar.Expect(s.State.TieProblem(s.Build, 1L, 2L), Comprobar.Contains("rodillo"));
             Comprobar.Expect(s.State.TieProblem(s.Build, 1L, 3L), Comprobar.Contains("cofres de al lado"));
-            Comprobar.Expect(s.State.TieProblem(s.Build, 1L, 4L), Comprobar.Contains("solo saca"));
+            Comprobar.Expect(s.State.TieProblem(s.Build, 1L, 4L), Comprobar.Contains("taladro"));
             s.Tie(1L, 5L, have: 0L);
             Comprobar.Expect(s.State.Belts, Comprobar.IsEmpty);
             s.Tie(1L, 5L);

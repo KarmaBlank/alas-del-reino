@@ -82,7 +82,7 @@ public partial class VillageRules
     {
         if (UsesLeft(o, p, day) <= 0)
         {
-            return "Ya no le queda por hoy";
+            return "Agotado por hoy";
         }
         if (inv.Count(o.Give) < o.GiveCount)
         {

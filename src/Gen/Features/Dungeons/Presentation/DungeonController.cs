@@ -85,7 +85,7 @@ public partial class DungeonController
             }
         };
         Camp.LightHooks.Add(_lights);
-        dig.Guards.Add((Vector3 c, double r) => _open.Values.Any((Temple o) => o.Near(c, r + 0.5)) ? (string)("Piedra antigua: el pico rebota") : (string)(null));
+        dig.Guards.Add((Vector3 c, double r) => _open.Values.Any((Temple o) => o.Near(c, r + 0.5)) ? (string)("Esta piedra no se puede picar") : (string)(null));
         var o6_ = Fire;
         o6_.Igniters.Add(_flameAt);
         o6_.ExtraSources = _sources;

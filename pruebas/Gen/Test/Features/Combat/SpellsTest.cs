@@ -41,7 +41,8 @@ public static partial class SpellsTestLib
                     Comprobar.Expect(Items.IsKnown(s.Scroll), Comprobar.IsTrue, reason: s.Id);
                     Comprobar.Expect(Spells.OfScroll(s.Scroll), Comprobar.Same(s));
                     var r = Recipes.All.Where((Recipe x) => x.Result == s.Scroll);
-                    Comprobar.Expect(r.IsNotEmpty, Spells.ActiveIds.Contains(s.Id), reason: s.Id);
+                    // La Barrera se sabe desde el principio: su pergamino ya no se hace.
+                    Comprobar.Expect(r.IsNotEmpty, Spells.ActiveIds.Contains(s.Id) && s.Id != "barrera", reason: s.Id);
                     if (r.IsEmpty)
                     {
                         continue;
@@ -126,7 +127,7 @@ public static partial class SpellsTestLib
                 (double Charge, SpellDef Spell)? c = SpellsTestLib.CastFor(h, new Mana(), fuego, 0.5, speed: 1.3);
                 Comprobar.Expect(c.Value.Charge, Comprobar.CloseTo(0.65, 0.02));
             });
-            Comprobar.Test("sin maná no carga; la Barrera gasta 12/s y sin pergamino no sube", () =>
+            Comprobar.Test("sin maná no carga; la Barrera gasta 12/s y sin maná no sube", () =>
             {
                 var m = new Mana();
                 m.Value = 10.0;
@@ -138,10 +139,11 @@ public static partial class SpellsTestLib
                 var h2 = new SpellHand();
                 for (long i = 0; i < 60; i++)
                 {
-                    h2.Step(SpellsTestLib.Dt, attack: false, block: true, spell: fuego, mana: b, knowsBarrier: true);
+                    h2.Step(SpellsTestLib.Dt, attack: false, block: true, spell: fuego, mana: b);
                 }
                 Comprobar.Expect(h2.Barrier, Comprobar.IsTrue);
                 Comprobar.Expect(b.Value, Comprobar.CloseTo(88L, 0.2));
+                b.Value = 0.0;
                 h2.Step(SpellsTestLib.Dt, attack: false, block: true, spell: fuego, mana: b);
                 Comprobar.Expect(h2.Barrier, Comprobar.IsFalse);
             });

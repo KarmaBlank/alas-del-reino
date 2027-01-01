@@ -83,7 +83,7 @@ public static partial class WallHoles
         {
             return "Fuera de la pared";
         }
-        const string fall = "Así se cae la pared";
+        const string fall = "El hueco es demasiado grande";
         for (long r = 0; r < rows; r++)
         {
             bool all = true;

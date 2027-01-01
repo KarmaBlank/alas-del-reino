@@ -8,7 +8,7 @@ using Pieces = global::Worldloom.Features.Building.Domain.Pieces;
 public static partial class BeltItems
 {
     public const string Cinta = "cinta_urdimbre";
-    public static readonly DartList<ItemDef> All = DartList<ItemDef>.Unmodifiable(new ItemDef[] { new ItemDef(Cinta, "Cinta de urdimbre", ItemKind.Material) });
+    public static readonly DartList<ItemDef> All = DartList<ItemDef>.Unmodifiable(new ItemDef[] { new ItemDef(Cinta, "Cinta transportadora", ItemKind.Material) });
     public static readonly DartList<Recipe> Recipes = DartList<Recipe>.Unmodifiable(new Recipe[]
     {
         new Recipe(result: Cinta, count: 6L, ingredients: new DartMap<string, long> { { "fibra", 4L }, { "madera", 2L } }, learnedBy: DartSet<string>.Of(new string[] { "fibra" }), group: RecipeGroup.Materials, station: StationOfRecipes.Loom, seconds: 8.0),

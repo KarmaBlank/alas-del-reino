@@ -345,21 +345,21 @@ public partial class BeltState
         }
         if (eb == BeltEnd.Drill)
         {
-            return "El taladro solo saca: empieza en él";
+            return "Empieza la cinta en el taladro";
         }
         if (Belts.ContainsKey((b, a)))
         {
-            return "Ya hay una cinta al revés";
+            return "Ya hay una cinta en sentido contrario";
         }
         if ((pa.Base != pb.Base) && (((build.Bases[pa.Base] is { } t5_ ? t5_.Carrier : default(string)) is not null) || ((build.Bases[pb.Base] is { } t6_ ? t6_.Carrier : default(string)) is not null)))
         {
-            return "Eso se mueve: la cinta se cortaría";
+            return "No se puede conectar a algo que se mueve";
         }
         var (p, q) = EndsOf(build, a, b).Value;
         double len = p.DistanceTo(q);
         if (len > BeltRules.MaxSpan)
         {
-            return "Muy lejos: pon un rodillo en el camino";
+            return "Muy lejos. Pon un rodillo en medio";
         }
         if (len < BeltRules.MinSpan)
         {
@@ -368,7 +368,7 @@ public partial class BeltState
         var up = build.Bases[pa.Base].Frame.Up;
         if (System.Math.Abs(((q - p).Dot(up) / len)) > BeltRules.MaxRise)
         {
-            return "Muy empinado: dale más vuelta";
+            return "Demasiado empinado";
         }
         foreach (var it7_ in DartList<(long, BeltEnd, PieceRecord)>.Of(new (long, BeltEnd, PieceRecord)[] { (a, ea, pa), (b, eb, pb) }))
         {
@@ -382,7 +382,7 @@ public partial class BeltState
         }
         if (Belts.Length >= BeltRules.MaxBelts)
         {
-            return "Este mundo ya tiene muchas";
+            return "Límite de cintas alcanzado";
         }
         return null;
     }

@@ -519,7 +519,7 @@ public partial class EnergyController
                 _siteOut = EnergyRules.WheelOutput(_flowAt(at).Length);
                 if (_siteOut <= 0L)
                 {
-                    _siteWhy = "Aquí no corre el agua: va en un río";
+                    _siteWhy = "Debe estar en un río";
                 }
                 break;
             case var c17_ when c17_ == EnergyRole.Mill:
@@ -533,7 +533,7 @@ public partial class EnergyController
                 var (above, coast, buried) = _reliefAt(at);
                 if (buried)
                 {
-                    _siteWhy = "Bajo tierra no hay viento: usa una caldera";
+                    _siteWhy = "Aquí no hay viento";
                     return;
                 }
                 _siteOut = EnergyRules.MillOutput(above, coast: coast, neighbours: close);
@@ -614,7 +614,7 @@ public partial class EnergyController
         var v = (_veins is { } t19_ ? t19_.Touching(at, EnergyRules.DrillReach) : default(LivingVein));
         if (v is null)
         {
-            return "Aquí no hay veta viva";
+            return "Debe estar sobre una veta viva";
         }
         long here = 0;
         long inBase = 0;
@@ -636,11 +636,11 @@ public partial class EnergyController
         }
         if (here >= EnergyRules.DrillsPerVein)
         {
-            return "A esta veta no le caben más";
+            return "Esta veta ya tiene el máximo";
         }
         if (inBase >= EnergyRules.DrillsPerBase)
         {
-            return "Esta obra ya tiene muchos";
+            return "Límite alcanzado en esta base";
         }
         return null;
     }
@@ -744,7 +744,7 @@ public partial class EnergyController
                 continue;
             }
             double use = EnergyRules.DemandOf(s.Role) * EnergyRules.ForcedDemand;
-            yield return new InteractOffer(key: ("forzar", s.Id), point: _nearestOn(s), radius: System.Math.Max(0.18, s.Piece.Def.Radius), reach: EnergyRules.TieReach, label: on ? "E  Sacar el cristal" : tied ? $"E  {_forceLabel(s, use)}" : "Para forzarla, átale un hilo", name: s.Piece.Def.Name, act: () => Force(s.Id));
+            yield return new InteractOffer(key: ("forzar", s.Id), point: _nearestOn(s), radius: System.Math.Max(0.18, s.Piece.Def.Radius), reach: EnergyRules.TieReach, label: on ? "E  Sacar el cristal" : tied ? $"E  {_forceLabel(s, use)}" : "Conecta un hilo para abrirla a la fuerza", name: s.Piece.Def.Name, act: () => Force(s.Id));
         }
     }
 
@@ -854,7 +854,7 @@ public partial class EnergyController
         }
         if (from.Value == id)
         {
-            return "E  Soltar la punta";
+            return "E  Cancelar";
         }
         if (_state.Linked(from.Value, id))
         {
@@ -867,7 +867,7 @@ public partial class EnergyController
         }
         long n = _costTo(from.Value, id);
         var left = _tiesText(id);
-        return (Camp.Inventory.Count(EnergyItems.Hilo) < n) ? $"Te faltan hilos: pide {n}" : $"E  Atar ({n} {((n == 1) ? "hilo" : "hilos")})  ·  {left}";
+        return (Camp.Inventory.Count(EnergyItems.Hilo) < n) ? $"Necesitas {n} hilos" : $"E  Atar ({n} {((n == 1) ? "hilo" : "hilos")})  ·  {left}";
     }
 
     public long _costTo(long a, long b)
@@ -1151,7 +1151,7 @@ public partial class EnergyController
             _from = null;
             if ((s is not null) && _holding)
             {
-                Camp.Say("El hilo no da más: se soltó");
+                Camp.Say("El hilo no llega tan lejos");
             }
             return;
         }
@@ -1492,7 +1492,7 @@ public partial class EnergyController
         // Lo mismo para toda máquina: primero el hilo, después los pulsos.
         string @short()
         {
-            return (net is null) ? $"sin hilo (usa {use})" : (net.Supply <= 0L) ? "sin energía: su red no genera nada" : (net.Missing > 0L) ? (string)($"va lento: faltan {_pulses(net.Missing)}") : (string)(null);
+            return (net is null) ? $"sin hilo (usa {use})" : (net.Supply <= 0L) ? "sin energía" : (net.Missing > 0L) ? (string)($"va lento: faltan {_pulses(net.Missing)}") : (string)(null);
         }
         switch (s.Role)
         {
@@ -1500,7 +1500,7 @@ public partial class EnergyController
                 double left = _state.Fires.Get(id) ?? 0.0;
                 if (left <= 0L)
                 {
-                    return "sin fuego: échale leña o carbón";
+                    return "sin combustible";
                 }
                 double burn = (net is { } t53_ ? ((double?)t53_.Burn) : default(double?)) ?? 0.0;
                 var @out = $"genera {_pulses(EnergyRules.BoilerOutput)}";
@@ -1524,11 +1524,11 @@ public partial class EnergyController
                 {
                     if ((q is null) || ((q.Unit is null) && q.Orders.IsEmpty))
                     {
-                        return $"espera un pedido (usa {use})";
+                        return $"sin pedidos (usa {use})";
                     }
                     if ((q.Unit is null) && (!_working(id, s.Role)))
                     {
-                        return "espera material o lugar";
+                        return "faltan materiales o espacio";
                     }
                 }
                 return @short() ?? $"usa {use}";
@@ -1544,7 +1544,7 @@ public partial class EnergyController
                     {
                         return "su cinta está llena";
                     }
-                    return Build.Chests.Keys.Any((long c) => ((StationState.PositionOf(Build, c) is { } t64_ ? t64_.DistanceTo(s.Foot) : default(double?)) ?? 1e9) <= PostRules.Reach) ? "cofre lleno" : "falta un cofre al lado o una cinta";
+                    return Build.Chests.Keys.Any((long c) => ((StationState.PositionOf(Build, c) is { } t64_ ? t64_.DistanceTo(s.Foot) : default(double?)) ?? 1e9) <= PostRules.Reach) ? "cofre lleno" : "necesita un cofre o una cinta al lado";
                 }
                 double rate = (60L / EnergyRules.DrillSeconds) * _state.SpeedOf(id);
                 var slow = @short();

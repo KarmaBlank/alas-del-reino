@@ -500,6 +500,19 @@ public static class FmatTable
                 ["jolt_dir"] = [0f, 0f, 0f, 0f],
             },
         },
+        ["barrera"] = new()
+        {
+            InstanceFloats = 0, FullRow = 0, Transparent = true, Reflects = false,
+            Defaults = new()
+            {
+                ["time"] = [0f],
+                ["camera"] = [0f, 0f, 0f],
+                ["tint"] = [0.95f, 0.82f, 0.48f],
+                ["aim"] = [0f, 0f, 1f],
+                ["fade"] = [0f],
+                ["hit"] = [0f],
+            },
+        },
         ["shield"] = new()
         {
             InstanceFloats = 0, FullRow = 0, Transparent = true, Reflects = false,

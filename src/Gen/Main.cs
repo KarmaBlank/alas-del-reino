@@ -79,6 +79,14 @@ public static partial class MainLib
             SpellPhoto.Dir = args[spells + 1];
             TestMode.On = true;
         }
+        // `--foto-forja <carpeta>`: hojas a la medida y escudos (`forja_y_hechizos.md` §2.5).
+        long forge = args.IndexOf("--foto-forja");
+        if (forge >= 0 && forge + 1 < args.Length)
+        {
+            BowPhoto.Dir = args[forge + 1];
+            BowPhoto.Forge = true;
+            TestMode.On = true;
+        }
         long arms = args.IndexOf("--foto-armas");
         if (arms >= 0 && arms + 1 < args.Length)
         {
@@ -566,6 +574,12 @@ public static partial class MainLib
         }
         // `--foto-templo <carpeta>`: recorre el templo más cercano
         // (`mazmorras.md`).
+        long yunque = args.IndexOf("--foto-yunque");
+        if (yunque >= 0 && yunque + 1 < args.Length)
+        {
+            ForjaPhoto.Dir = args[yunque + 1];
+            ForjaPhoto.Start();
+        }
         long aguaPelea = args.IndexOf("--foto-agua-pelea");
         if (aguaPelea >= 0 && aguaPelea + 1 < args.Length)
         {

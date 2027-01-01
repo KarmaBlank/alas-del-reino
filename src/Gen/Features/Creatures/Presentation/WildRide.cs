@@ -12,7 +12,7 @@ public partial class WildRide
 {
     /// <summary>Solo fotos viejas: con 3 corazones y H ya es tuya, sin prueba.</summary>
     public static bool Off = false;
-    public const string _slipped = "Se te resbalan las manos: con mejores riendas la aguantas";
+    public const string _slipped = "Necesitas mejores riendas para esta criatura";
     public readonly CreatureController _c;
     public WildRun _run;
     public CreatureControllerLive _pal;
@@ -167,7 +167,7 @@ public partial class WildRide
         o9_.WildCue.Value = WildCue.Of(hold);
         o9_.WildHelm = _helm;
         o9_.WildGrip = 1.0;
-        _c._say("¡Aguanta!", detail: (hold.Missing > 0) ? "Tus riendas son flojas para esta: con mejores la aguantas" : "Avisa antes de tirar: inclínate con ella · E te suelta");
+        _c._say("¡Aguanta!", detail: (hold.Missing > 0) ? "Necesitas mejores riendas para esta criatura" : "Muévete hacia el mismo lado que ella · E para soltarte");
     }
 
     public FlightInput _helm(FlightInput input, double dt)
@@ -388,7 +388,7 @@ public partial class WildRide
             }
             if (tamed)
             {
-                _c._say("¡El ave es tuya!", detail: "Ya vuelas tú · X la llama");
+                _c._say("¡El ave es tuya!", detail: "X para llamarla");
                 if (_c.OnBirdTamed is { } t17_) t17_();
             }
             else if (!quiet)
@@ -448,7 +448,7 @@ public partial class WildRide
             game.Tumble();
             GameSounds.Combat(SfxKind.Thump, gain: 1.0);
         }
-        _c._say(thrown ? $"{l.Genome.Species.Name} te tiró" : "Te soltaste", detail: slipped ? _slipped : "Sigue confiando en ti: espera a que se calme o dale de comer");
+        _c._say(thrown ? $"{l.Genome.Species.Name} te tiró" : "Te soltaste", detail: slipped ? _slipped : "Espera a que se calme o dale comida");
     }
 
     /// <summary>La aguantaste: es tuya y sigues montado.</summary>
@@ -467,7 +467,7 @@ public partial class WildRide
         c.Party.Equip(mine);
         c.Party.OutIndex = c.Party.Last;
         c._saveNow();
-        c._say($"¡{s.Name} es tuya!", detail: (milestone is not null) ? $"¡{milestone.Value} especies vinculadas en el Códice!" : "Ahora la llevas tú · E baja · Tab: todas tus criaturas");
+        c._say($"¡{s.Name} es tuya!", detail: (milestone is not null) ? $"¡{milestone.Value} especies vinculadas en el Códice!" : "E para bajar · Tab: tus criaturas");
         c.ResearchTask(s.Number, CodexTask.Bond);
     }
 

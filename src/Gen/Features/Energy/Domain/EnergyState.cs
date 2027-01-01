@@ -290,15 +290,15 @@ public partial class EnergyState
         EnergyRole rb = (pb is null) ? (EnergyRole)(null) : (EnergyRole)(EnergyRules.RoleOf(pb.Type));
         if ((pa is null) || (pb is null) || (ra is null) || (rb is null))
         {
-            return "Ahí no se ata el hilo";
+            return "No se puede conectar ahí";
         }
         if ((pa.Base != pb.Base) && (((build.Bases[pa.Base] is { } t2_ ? t2_.Carrier : default(string)) is not null) || ((build.Bases[pb.Base] is { } t3_ ? t3_.Carrier : default(string)) is not null)))
         {
-            return "Eso se mueve: el hilo se cortaría";
+            return "No se puede conectar a algo que se mueve";
         }
         if (SpanOf(build, a, b).Value > EnergyRules.SpanOf(pa.Type, pb.Type))
         {
-            return "Muy lejos: pon un poste en el camino";
+            return "Muy lejos. Pon un poste en medio";
         }
         foreach (var it4_ in DartList<(long, PieceRecord)>.Of(new (long, PieceRecord)[] { (a, pa), (b, pb) }))
         {

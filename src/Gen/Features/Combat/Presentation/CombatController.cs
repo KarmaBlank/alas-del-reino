@@ -54,6 +54,8 @@ public partial class CombatController : DuelHost
     /// aunque haya salvajes o cosas cerca (`combate.md` §18.28).
     /// </summary>
     public static readonly DartSet<string> _workTools = DartSet<string>.Of(new string[] { LiquidItems.Balde, LiquidItems.BaldeAgua, FarmItems.Regadera, FarmItems.Azada });
+    /// <summary>Es solo arma: el clic siempre pega (las de la forja también).</summary>
+    static bool IsPureWeapon(string id) => _pureWeapons.Contains(id) || ForgedBlade.Of(id) is not null;
     public static readonly DartSet<string> _pureWeapons = DartSet<string>.Of(new string[] { CombatItems.Espada, CombatItems.EspadaEscudo, CombatItems.Mandoble, CombatItems.Lanza, CombatItems.Maza });
     public const double ChaseRest = 45.0;
     public static readonly DartList<string> _clearingKeys = DartList<string>.Unmodifiable(new string[]
@@ -604,7 +606,7 @@ public partial class CombatController : DuelHost
     /// </summary>
     public bool _riderMelee
     {
-        get => _riding && _pureWeapons.Contains(_held);
+        get => _riding && IsPureWeapon(_held);
     }
 
     /// <summary>Montado sin arma: clic y clic derecho son de la montura.</summary>
@@ -756,7 +758,7 @@ public partial class CombatController : DuelHost
         {
             if (_mine is not null)
             {
-                Creatures.Say("No en plena pelea", detail: "Cámbiate al terminar");
+                Creatures.Say("No disponible en combate", detail: "Cámbiate al terminar");
                 return true;
             }
             _wear(held);
@@ -817,7 +819,7 @@ public partial class CombatController : DuelHost
             _attackHeld = _attackTap = true;
             return true;
         }
-        bool takes = (_mine is not null) || _pureWeapons.Contains(held) || _candidates(_myPos, w.Reach + _saddleReach + 1L).IsNotEmpty || _strikes.IsNotEmpty;
+        bool takes = (_mine is not null) || IsPureWeapon(held) || _candidates(_myPos, w.Reach + _saddleReach + 1L).IsNotEmpty || _strikes.IsNotEmpty;
         if (takes)
         {
             _attackHeld = _attackTap = true;
@@ -854,15 +856,10 @@ public partial class CombatController : DuelHost
         // Con bastón o varita, la Barrera (§17.4).
         if (Weapons.Of(held).IsCaster)
         {
-            if (!_knowsBarrier)
-            {
-                Creatures.Say("No conoces la Barrera", detail: "Su pergamino, en la mesa");
-                return true;
-            }
             _blockHeld = true;
             return true;
         }
-        bool takes = (_mine is not null) || _pureWeapons.Contains(held) || _strikes.IsNotEmpty || _candidates(_myPos, 4.0).IsNotEmpty;
+        bool takes = (_mine is not null) || IsPureWeapon(held) || _strikes.IsNotEmpty || _candidates(_myPos, 4.0).IsNotEmpty;
         if (takes)
         {
             _blockHeld = true;
@@ -912,7 +909,7 @@ public partial class CombatController : DuelHost
             // Sin pelea: mandarla la abre.
             if (Creatures.WildAimed(OrderReach) is not { } key)
             {
-                Creatures.Say("Mira a una salvaje para mandarla", detail: $"{pal.Name} pelea sola a tu lado");
+                Creatures.Say("Apunta a una criatura salvaje para atacarla", detail: $"{pal.Name} pelea por su cuenta");
                 return true;
             }
             _openByHit(key);
@@ -930,7 +927,7 @@ public partial class CombatController : DuelHost
         var duty = f.FightValue.Order(_me, target);
         if (duty is null)
         {
-            Creatures.Say($"{pal.Name} está cansada", detail: "Se repone al terminar la pelea");
+            Creatures.Say($"{pal.Name} está cansada", detail: "Se recupera al terminar el combate");
             return true;
         }
         if (!f.Host)
@@ -1010,12 +1007,19 @@ public partial class CombatController : DuelHost
         {
             if (third)
             {
+                // La forja, de frente: por detrás el cuerpo tapa la hoja.
+                if (BowPhoto.Forge)
+                {
+                    var (up, fwd) = (_myPos.Normalized(), _lookDir());
+                    Game.PhotoCam = (_myPos + fwd * 0.95 + fwd.Cross(up).Normalized() * 0.35 + up * 0.42, _myPos + up * 0.27);
+                }
                 // Cerca, detrás del hombro: el arco se distingue.
                 Game.Zoom(1.0);
             }
             else
             {
                 var o18_ = Game;
+                if (BowPhoto.Forge) o18_.PhotoCam = null;
                 o18_.Zoom(-40.0);
                 o18_.Zoom(-1.0);
             }
@@ -1587,7 +1591,7 @@ public partial class CombatController : DuelHost
         var key = CreatureLink.PracticeKey;
         if ((cur is not null) && (!cur.WildKeys.ContainsValue(key)))
         {
-            _say("Ya estás peleando", detail: "Termina esta pelea primero");
+            _say("Ya estás peleando", detail: "No disponible en combate");
             return true;
         }
         // La de práctica se quita siempre (§18.15, §18.16): la misma tecla
@@ -1941,10 +1945,7 @@ public partial class CombatController : DuelHost
         if (SpellHand.Barrier && front)
         {
             @out = ArmOutcome.Barrier;
-            _blockKick = 1.0;
-            View.Burst(me + (look * 0.7) + (me.Normalized() * 0.3), Vector3.Create(0.9, 1.6, 2.4));
-            GameSounds.Combat(SfxKind.Clang, gain: 0.8, pitch: 1.5);
-            _kick(0.01, 0.012);
+            _wardHit(_me, me + (look * 0.7) + (me.Normalized() * 0.3));
         }
         else
         {
@@ -2096,7 +2097,7 @@ public partial class CombatController : DuelHost
         }
         if (_mine is not null)
         {
-            Creatures.Say("No en plena pelea", detail: "Cámbiate al terminar");
+            Creatures.Say("No disponible en combate", detail: "Cámbiate al terminar");
             return false;
         }
         _wear(id);
@@ -2111,7 +2112,7 @@ public partial class CombatController : DuelHost
     {
         if (_mine is not null)
         {
-            Creatures.Say("No en plena pelea", detail: "Cámbiate al terminar");
+            Creatures.Say("No disponible en combate", detail: "Cámbiate al terminar");
             return false;
         }
         var old = Equipment.TakeOffSlot(armor: armor);
@@ -2850,7 +2851,7 @@ public partial class CombatController : DuelHost
         }), onEnd: (bool won, DartSet<string> inside) => { onEnd(new DuelOutcome(won: won, playersInside: inside)); });
         if (!ok)
         {
-            Creatures.Say(request.Title, detail: "Ahora no se puede: vuelve a intentarlo");
+            Creatures.Say(request.Title, detail: "Ahora no se puede");
         }
     }
 
@@ -2860,6 +2861,8 @@ public partial class CombatController : DuelHost
         var inv = Camp.Inventory;
         if (inv.Count(id) == 0)
         {
+            // Las fotos prueban muchas: la hoja anterior deja su lugar.
+            if (_held is { } was && ForgedBlade.Of(was) is not null) inv.Remove(was, 1L);
             inv.Add(id, 1L);
         }
         if (inv.Count(CombatItems.Flecha) == 0)
@@ -3147,6 +3150,7 @@ public partial class CombatController : DuelHost
         {
             Aim.Value = a;
         }
+        _tickWard(dt);
         View.Update(dt, Game.CameraPosition);
         _hudAcc += dt;
         if (_hudAcc >= 0.1)
@@ -3328,7 +3332,7 @@ public partial class CombatController : DuelHost
             {
                 _sweepBlade();
             }
-            (double Charge, SpellDef Spell)? cast = SpellHand.Step(dt, attack: attack && (!poke), block: _blockHeld, spell: sp, mana: Mana, knowsBarrier: _knowsBarrier, speed: w.CastSpeed);
+            (double Charge, SpellDef Spell)? cast = SpellHand.Step(dt, attack: attack && (!poke), block: _blockHeld, spell: sp, mana: Mana, speed: w.CastSpeed);
             if (cast is not null)
             {
                 _cast(cast.Value);
@@ -4578,15 +4582,6 @@ public partial class CombatController : DuelHost
         }
     }
 
-    /// <summary>
-    /// En `--prueba` se conocen los activos (§17.7: no cabían los
-    /// pergaminos).
-    /// </summary>
-    public bool _knowsBarrier
-    {
-        get => TestMode.On || Camp.Inventory.Count(Spells.ById(Spells.Barrera).Scroll) > 0;
-    }
-
     /// <summary>Los hechizos que conoces (tienes su pergamino), sin la Barrera.</summary>
     public DartList<SpellDef> KnownSpells
     {
@@ -5254,7 +5249,7 @@ public partial class CombatController : DuelHost
         }
         if (!heal)
         {
-            Creatures.Say("Vigor es para pelear", detail: "Úsalo en una zona de pelea");
+            Creatures.Say("Vigor solo se usa en combate", detail: "Úsalo en una zona de pelea");
             return false;
         }
         double? hp = _hp.Get(c.Genome.Seed);
@@ -6029,6 +6024,10 @@ public partial class CombatController : DuelHost
                 _logLine($"¡{e.Text}!");
                 _popReaction(e.Text);
                 break;
+            case var c301_ when c301_ == FightEventKind.Warded:
+                // En la pelea manda la posición de la compañera que se salvó.
+                _wardHit(e.Actor, e.At);
+                break;
             case var c300_ when c300_ == FightEventKind.Shock:
                 _shockSeen(f, e);
                 break;
@@ -6193,12 +6192,15 @@ public partial class CombatController : DuelHost
         toW.Normalize();
         var look = _lookDir();
         // La Barrera para todo lo frontal; gasta maná, no estamina (§17.4).
-        if (SpellHand.Barrier && _frontal(look, toW))
+        // La de un amigo que te cubre vale igual (`forja_y_hechizos.md` §2.7).
+        string friend = f.FightValue.WardOver(me, wpos, except: _me);
+        if (friend is not null)
         {
-            _blockKick = 1.0;
-            View.Burst(me + (look * 0.7) + (me.Normalized() * 0.3), Vector3.Create(0.9, 1.6, 2.4));
-            GameSounds.Combat(SfxKind.Clang, gain: 0.8, pitch: 1.5);
-            _kick(0.01, 0.012);
+            _wardHit(friend, me + (toW * 0.5) + (me.Normalized() * 0.3));
+        }
+        if (friend is not null || (SpellHand.Barrier && _frontal(look, toW)))
+        {
+            if (friend is null) _wardHit(_me, me + (look * 0.7) + (me.Normalized() * 0.3));
             logR(RhythmResult.Blocked);
             if (f.Host)
             {
@@ -6238,16 +6240,60 @@ public partial class CombatController : DuelHost
         }
         if (f.Host)
         {
-            f.FightValue.GuardOutcome(_me, w.Id, r);
+            f.FightValue.GuardOutcome(_me, w.Id, r, Melee.Weapon.ParryPoise);
         }
         else
         {
-            if (Coop.Session is { } t295_) t295_.SendGame(CombatNet.Guard(f.Zone.Id, w.Id, r));
+            if (Coop.Session is { } t295_) t295_.SendGame(CombatNet.Guard(f.Zone.Id, w.Id, r, Melee.Weapon.ParryPoise));
         }
     }
 
+    // ── La Barrera que cubre a los tuyos (`forja_y_hechizos.md` §2.7) ──
+    WardView _wards;
+    bool _wardSent;
+    double _wardWait;
+
+    /// <summary>La Barrera de [who] paró un golpe en [at]: la onda corre por la cúpula.</summary>
+    void _wardHit(string who, Vector3 at)
+    {
+        _wards?.Hit(who);
+        View.Burst(at, Vector3.Create(2.2, 1.8, 0.9));
+        GameSounds.Combat(SfxKind.Clang, gain: 0.8, pitch: 1.5);
+        if (who != _me) return;
+        _blockKick = 1.0;
+        _kick(0.01, 0.012);
+    }
+
+    void _tickWard(double dt)
+    {
+        _wards ??= new WardView(Game);
+        var f = _mine;
+        var up = SpellHand.Barrier;
+        var look = _lookDir();
+        if (f is not null && f.FightValue.Players[_me] is { } p)
+        {
+            if (up) p.Ward.SetFrom(look); else p.Ward.SetValues(0, 0, 0);
+            _wardWait -= dt;
+            // Al anfitrión: al subir, al bajar y, mientras tanto, cinco veces por segundo.
+            if (!f.Host && (up != _wardSent || (up && _wardWait <= 0)))
+            {
+                _wardWait = 0.2;
+                _wardSent = up;
+                Coop.Session?.SendGame(CombatNet.Ward(f.Zone.Id, up ? look : null));
+            }
+            foreach (var o in f.FightValue.Players.Values) if (o.Id != _me && o.Ward.Length2 > 0.5) _wards.Show(o.Id, o.Pos, o.Ward);
+        }
+        if (up) _wards.Show(_me, _myPos, look);
+        _wards.Update(dt);
+    }
+
+    /// <summary>Cuántos parry seguidos van con hoja liviana, y hasta cuándo cuenta el siguiente (`combate_v3.md` §5.1).</summary>
+    int _parryRow;
+    double _parryRowUntil;
+
     public void _guardEffects(GuardResult r, Vector3 at, string attacker = null)
     {
+        if (r != GuardResult.Parried || _clock > _parryRowUntil) _parryRow = 0;
         switch (r)
         {
             case var c296_ when c296_ == GuardResult.Parried:
@@ -6270,7 +6316,14 @@ public partial class CombatController : DuelHost
                 var (secs, scale) = HitFeedback.ParrySlow;
                 Game.SlowTime(secs, scale);
                 Flash.Value++;
-                GameSounds.Combat(SfxKind.Parry);
+                // Cada parry seguido suena un tono más arriba y suelta más chispas.
+                GameSounds.Combat(SfxKind.Parry, pitch: System.Math.Pow(2, System.Math.Min(_parryRow, 7) / 6.0) * (Melee.Weapon.Nimble ? 1.15 : 1.0));
+                if (Melee.Weapon.Nimble)
+                {
+                    View.Streaks(at, at.Normalized(), Vector3.Create(2.6, 2.0, 0.9), n: 6 + 3 * System.Math.Min(_parryRow, 6), speed: 3.2, fall: 5, life: 0.4, size: 0.02, stretch: 5);
+                    _parryRow++;
+                    _parryRowUntil = _clock + 3;
+                }
                 _kick(0.03, 0.02);
                 break;
             case var c297_ when c297_ == GuardResult.Blocked:
@@ -6663,7 +6716,14 @@ public partial class CombatController : DuelHost
                 {
                     return true;
                 }
-                if (zoneFight() is { } t308_) t308_.FightValue.GuardOutcome(who, (string)d["w"], GuardResult.Values[D.Whole(d["r"])]);
+                if (zoneFight() is { } t308_) t308_.FightValue.GuardOutcome(who, (string)d["w"], GuardResult.Values[D.Whole(d["r"])], D.Clamp(D.NumOrNull(d["q"]) ?? WildPosture.ParryPoise, 0.0, 35.0));
+                break;
+            case "f6barr":
+                if (s.IsHost && zoneFight()?.FightValue.Players[who] is { } mage)
+                {
+                    if (D.AsList<object>(d["a"]) is { } aim && aim.Length == 3) { mage.Ward.SetValues(D.Num(aim[0]), D.Num(aim[1]), D.Num(aim[2])); if (mage.Ward.Length2 > 0.5) mage.Ward.Normalize(); }
+                    else mage.Ward.SetValues(0, 0, 0);
+                }
                 break;
             case "f6mont":
                 if (!s.IsHost)
@@ -6846,7 +6906,7 @@ public partial class CombatController : DuelHost
         bool starving = Game.Hunger.Starving;
         if (starving && (!_wasStarving))
         {
-            Camp.Say("Tienes hambre: sin impulso, esquiva ni recuperar vida");
+            Camp.Say("Tienes hambre: no puedes correr, esquivar ni recuperar vida");
         }
         _wasStarving = starving;
         if (f is null)
@@ -6872,7 +6932,7 @@ public partial class CombatController : DuelHost
             if (MountGuard.Warn(frac, warned: _mountWarned))
             {
                 _mountWarned = true;
-                _say("Tu criatura se cansa", detail: "Bájate con E o aléjate un rato");
+                _say("Tu criatura está agotada", detail: "Bájate con E o aléjate un rato");
             }
             else if (frac > MountGuard.RearmAt)
             {

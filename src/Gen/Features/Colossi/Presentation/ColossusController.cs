@@ -2593,7 +2593,7 @@ public partial class ColossusController
             bond.Order = TitanOrder.Parado;
             _bookDirty = true;
             _sendBook();
-            _notify("No encuentra camino por ahí");
+            _notify("No puede llegar ahí");
             return;
         }
         bond.Order = TitanOrder.Ir;
@@ -2616,7 +2616,7 @@ public partial class ColossusController
         _riteOf = l;
         _clearStone(l);
         _closePanel();
-        if (Say is { } t79_) t79_($"Calmas a la {l.Kind.Label}… quédate junto a la piedra");
+        if (Say is { } t79_) t79_($"Calmando a la {l.Kind.Label}… quédate junto a la piedra");
     }
 
     public void _stepRite(double dt, Vector3 me)
@@ -2642,7 +2642,7 @@ public partial class ColossusController
             case var c81_ when c81_ == RiteStep.Broken:
                 _rite = null;
                 _riteOf = null;
-                if (Say is { } t82_) t82_("Se te escapó la calma");
+                if (Say is { } t82_) t82_("No se calmó. Inténtalo otra vez");
                 break;
             case var c83_ when c83_ == RiteStep.Done:
                 _rite = null;
@@ -2746,7 +2746,7 @@ public partial class ColossusController
                 { "o", l.Id },
                 { "a", DartList<double>.Of(new double[] { aim.X, aim.Y, aim.Z }) },
             });
-            _panelMsg = "Pedido a la sala…";
+            _panelMsg = "Enviado al anfitrión…";
             _refreshPanel();
         }
         return true;
@@ -2800,7 +2800,7 @@ public partial class ColossusController
                 {
                     _planNext(l);
                 }
-                _notify($"La {l.Kind.Label} pasea a su aire");
+                _notify($"La {l.Kind.Label} camina libremente");
                 break;
         }
         _bookDirty = true;
@@ -2855,7 +2855,7 @@ public partial class ColossusController
         {
             return $"{DartString.ReplaceAll(D.ToStringAsFixed((u / 1000L), 1L), ".", ",")} km";
         }
-        string state = bond.Holds ? ((w.CurrentSpeed > 0.05) ? "Frenando…" : "Parada") : (bond.Order == TitanOrder.Ir) ? $"Va a su destino · {km(w.Route.Length - w.Distance)}" : "Pasea a su aire";
+        string state = bond.Holds ? ((w.CurrentSpeed > 0.05) ? "Frenando…" : "Parada") : (bond.Order == TitanOrder.Ir) ? $"Va a su destino · {km(w.Route.Length - w.Distance)}" : "Camina libremente";
         Panel.Value = new TitanPanel(title: l.Kind.Label, state: state, options: TitanDeck.Orders(l.Kind.Realm, holds: bond.Holds), message: _panelMsg);
     }
 

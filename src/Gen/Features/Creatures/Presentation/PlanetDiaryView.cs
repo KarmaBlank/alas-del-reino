@@ -66,7 +66,7 @@ public partial class PlanetDiaryPage : StatelessWidget
             }
             else
             {
-                l2_.Add(new Text("Sus moradas se revelan a los 130 puntos de investigación.", style: UiText.Detail(k)));
+                l2_.Add(new Text("Su ubicación se revela con 130 puntos de investigación.", style: UiText.Detail(k)));
             }
         })));
     }

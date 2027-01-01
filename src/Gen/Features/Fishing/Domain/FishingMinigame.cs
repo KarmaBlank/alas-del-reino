@@ -393,7 +393,7 @@ public partial class FishingMinigame
                 break;
             case var c17_ when c17_ == FishPhase.Waiting:
                 // Reaccionar antes de la picada real: se pierde.
-                _lose("Tiraste antes de tiempo");
+                _lose("Demasiado pronto");
                 break;
             default:
                 break;
@@ -709,7 +709,7 @@ public partial class FishingMinigame
         }
         else if (Distance >= LineMax)
         {
-            _lose("Se llevó todo el sedal");
+            _lose("Se acabó el sedal");
         }
     }
 

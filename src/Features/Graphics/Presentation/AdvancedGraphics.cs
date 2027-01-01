@@ -24,7 +24,7 @@ public sealed class AdvancedGraphics(System.Action<GraphicsOptions> set) : State
             rows.Add(new Padding(padding: new EdgeInsets(default(EdgeInsets.CtorOnly), top: UiSpace.Md * k), child: new UiChip(label: _open ? "Avanzadas ▴" : "Avanzadas ▾", selected: _open, onTap: () => SetState(() => _open = !_open))));
             if (_open)
             {
-                Row("Resolución interna", "Más baja, más FPS y más borroso.", ["50 %", "60 %", "70 %", "85 %", "100 %"], System.Array.IndexOf(Scales, o.Scale), i => o with { Scale = Scales[i] });
+                Row("Resolución interna", "Más baja: más FPS, imagen más borrosa.", ["50 %", "60 %", "70 %", "85 %", "100 %"], System.Array.IndexOf(Scales, o.Scale), i => o with { Scale = Scales[i] });
                 Row("Sombras", "Bajas: bordes más duros y menos detalle.", Levels, o.Shadows, i => o with { Shadows = i });
                 Row("Rayos de sol", "La luz que se ve entre los árboles.", YesNo, o.SunRays ? 1 : 0, i => o with { SunRays = i == 1 });
                 Row("Sombra de contacto", "La sombra suave donde las cosas se tocan.", YesNo, o.Contact ? 1 : 0, i => o with { Contact = i == 1 });
@@ -32,7 +32,7 @@ public sealed class AdvancedGraphics(System.Action<GraphicsOptions> set) : State
                 Row("Nubes", "Bajas: menos detalle dentro de la nube.", Levels, o.Clouds, i => o with { Clouds = i });
                 Row("Reflejos en el agua", "Bajos: más borrosos y sin los árboles de la orilla.", ["No", "Bajos", "Medios", "Altos"], o.Mirrors, i => o with { Mirrors = i });
                 Row("Pasto", "Hasta dónde llega el pasto alto.", ["Cerca", "Medio", "Lejos"], o.Grass, i => o with { Grass = i });
-                Row("Densidad de la hierba", "Cuánta hierba crece. Más hierba, prado más cerrado y menos FPS.", ["25 %", "50 %", "100 %", "150 %", "200 %"], System.Array.IndexOf(Densities, o.GrassDensity), i => o with { GrassDensity = Densities[i] });
+                Row("Densidad de la hierba", "Cantidad de hierba. Más hierba, menos FPS.", ["25 %", "50 %", "100 %", "150 %", "200 %"], System.Array.IndexOf(Densities, o.GrassDensity), i => o with { GrassDensity = Densities[i] });
                 Row("Luces de noche", "Cuántas antorchas y fogatas alumbran a la vez.", ["Pocas", "Medias", "Muchas"], o.Lights, i => o with { Lights = i });
             }
             return new Column(crossAxisAlignment: CrossAxisAlignment.Start, mainAxisSize: MainAxisSize.Min, children: rows);

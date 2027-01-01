@@ -315,20 +315,20 @@ public static partial class TitanDeck
         {
             (((string Detail, string Label))(realm switch
             {
-                var c4_ when c4_ == TitanRealm.Tierra => (Detail: "Unos 2,5 km, por donde pueda pisar", Label: "Ir hacia donde miras"),
-                var c5_ when c5_ == TitanRealm.Mar => (Detail: "Unos 2,5 km, por mar hondo", Label: "Nadar hacia donde miras"),
-                var c6_ when c6_ == TitanRealm.Cielo => (Detail: "Unos 2,5 km, en línea, sobre las nubes", Label: "Volar hacia donde miras"),
+                var c4_ when c4_ == TitanRealm.Tierra => (Detail: "Unos 2,5 km, por tierra", Label: "Ir hacia donde miras"),
+                var c5_ when c5_ == TitanRealm.Mar => (Detail: "Unos 2,5 km, por mar", Label: "Nadar hacia donde miras"),
+                var c6_ when c6_ == TitanRealm.Cielo => (Detail: "Unos 2,5 km, por aire", Label: "Volar hacia donde miras"),
             })),
-            holds ? (Detail: "Retoma lo que hacía", Label: "Seguir") : (((string Detail, string Label))(realm switch
+            holds ? (Detail: "Sigue con lo que hacía", Label: "Seguir") : (((string Detail, string Label))(realm switch
             {
-                var c7_ when c7_ == TitanRealm.Tierra => (Detail: "Frena y se para al terminar el paso", Label: "Parar"),
-                _ => (Detail: "Frena despacio y queda quieto", Label: "Parar"),
+                var c7_ when c7_ == TitanRealm.Tierra => (Detail: "Se detiene", Label: "Parar"),
+                _ => (Detail: "Se detiene poco a poco", Label: "Parar"),
             })),
             (((string Detail, string Label))(realm switch
             {
-                var c9_ when c9_ == TitanRealm.Tierra => (Detail: "Por los valles de su continente", Label: "Pasear a su aire"),
-                var c10_ when c10_ == TitanRealm.Mar => (Detail: "Por los mares hondos", Label: "Nadar a su aire"),
-                var c11_ when c11_ == TitanRealm.Cielo => (Detail: "Sobre las nubes, por todo el cielo", Label: "Planear a su aire"),
+                var c9_ when c9_ == TitanRealm.Tierra => (Detail: "Por su continente", Label: "Caminar libremente"),
+                var c10_ when c10_ == TitanRealm.Mar => (Detail: "Por el mar", Label: "Nadar libremente"),
+                var c11_ when c11_ == TitanRealm.Cielo => (Detail: "Por el cielo", Label: "Volar libremente"),
             })),
         });
     }

@@ -341,7 +341,7 @@ public partial class CookingController
         {
             if (!pot.IsEmpty)
             {
-                Camp.Say("Sirve la olla antes de descolgarla");
+                Camp.Say("Vacía la olla primero");
                 return true;
             }
             s.Root.Remove(s.PotView.Root);
@@ -363,7 +363,7 @@ public partial class CookingController
     {
         if (Camp.Inventory.Count(Items.Palo) <= 0)
         {
-            Camp.Say("Necesitas un palo para ensartarlo");
+            Camp.Say("Necesitas un palo");
             return true;
         }
         var dish = Dishes.ForSkewer(food, isFish: FishCatalog.IsFish(food));
@@ -380,7 +380,7 @@ public partial class CookingController
         o5_.SkewerView = v;
         s.Root.Add(v.Root);
         v.Update(sk);
-        Camp.Say("Gíralo con la rueda o E para que se dore parejo");
+        Camp.Say("Gira con la rueda o E para cocinarlo bien");
         return true;
     }
 
@@ -389,7 +389,7 @@ public partial class CookingController
         var g = sk.Grade;
         if (g == DishGrade.Raw)
         {
-            Camp.Say("Todavía está crudo de un lado");
+            Camp.Say("Falta cocinar un lado");
             return true;
         }
         var item = sk.Dish.IdFor(g);
@@ -431,7 +431,7 @@ public partial class CookingController
         o10_.PotView = v;
         s.Root.Add(v.Root);
         v.Update(s.Pot, _clock);
-        Camp.Say("Echa los ingredientes de a uno con clic");
+        Camp.Say("Agrega ingredientes con clic");
         return true;
     }
 
@@ -486,20 +486,20 @@ public partial class CookingController
     {
         if (pot.IsEmpty)
         {
-            Camp.Say("Echa algo a la olla");
+            Camp.Say("La olla está vacía");
             return true;
         }
         var dish = pot.Recipe;
         if (dish is null)
         {
             var need = pot.Missing;
-            Camp.Say(need.IsEmpty ? "Eso no da ningún plato" : $"Falta: {need.Entries.Map((System.Func<DartMapEntry<string, long>, string>)((DartMapEntry<string, long> e) => $"{D.L(e.Value)} {_name(((string)(object)e.Key))}")).Join(", ")}");
+            Camp.Say(need.IsEmpty ? "No hay receta con esos ingredientes" : $"Falta: {need.Entries.Map((System.Func<DartMapEntry<string, long>, string>)((DartMapEntry<string, long> e) => $"{D.L(e.Value)} {_name(((string)(object)e.Key))}")).Join(", ")}");
             return true;
         }
         var g = pot.Grade;
         if (g == DishGrade.Raw)
         {
-            Camp.Say("Todavía no está listo: revuelve y espera el vapor");
+            Camp.Say("Todavía no está listo. Sigue revolviendo");
             return true;
         }
         var item = dish.IdFor(g);
@@ -561,7 +561,7 @@ public partial class CookingController
         }
         else if ((hand is not null) && _skewerFood(hand))
         {
-            text = "Clic  Ensartar y poner al fuego";
+            text = "Clic  Poner al fuego";
         }
         return text;
     }

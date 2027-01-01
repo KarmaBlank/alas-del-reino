@@ -26,6 +26,8 @@ public partial class StationPanel : StatefulWidget
 public partial class StationPanelState : State<StationPanel>
 {
     public Recipe _chosen;
+    /// <summary>En el yunque, «A tu medida» abierto (`forja_y_hechizos.md` §2.5).</summary>
+    bool _custom = true;
     /// <summary>El buscador de recetas (`inventario.md` §2.1).</summary>
     public readonly TextEditingController _query = new TextEditingController();
     /// <summary>
@@ -79,15 +81,16 @@ public partial class StationPanelState : State<StationPanel>
         var recipes = RecipeSearch.Filter(known, _query.Text);
         Recipe chosen = recipes.Contains(_chosen) ? _chosen : (recipes.IsEmpty ? (Recipe)(null) : (Recipe)(((Recipe)(object)recipes.First)));
         var q = C.State.Queues[id.Value];
-        return new UiPanel(key: new ValueKey<long>(id.Value), open: true, title: StationRules.NameOf(kind), closeHint: "Esc cerrar", onClose: C.Close, maxWidth: 980.0, maxHeight: 720.0, child: new UiEnter(child: new SingleChildScrollView(child: new Column(crossAxisAlignment: CrossAxisAlignment.Start, mainAxisSize: MainAxisSize.Min, children: DartList<global::Worldloom.Interfaz.Widget>.Of(new global::Worldloom.Interfaz.Widget[]
+        return new UiPanel(key: new ValueKey<long>(id.Value), open: true, title: StationRules.NameOf(kind), closeHint: "Esc cerrar", onClose: C.Close, maxWidth: 980.0, maxHeight: kind == StationOfRecipes.Anvil ? 900.0 : 720.0, child: new UiEnter(child: new SingleChildScrollView(child: new Column(crossAxisAlignment: CrossAxisAlignment.Start, mainAxisSize: MainAxisSize.Min, children: DartList<global::Worldloom.Interfaz.Widget>.Of(new global::Worldloom.Interfaz.Widget[]
         {
             new Row(crossAxisAlignment: CrossAxisAlignment.Start, children: DartList<global::Worldloom.Interfaz.Widget>.Of(new global::Worldloom.Interfaz.Widget[]
             {
-                new SizedBox(width: 300L * k, child: _recipes(known, recipes, chosen, k)),
+                new SizedBox(width: 300L * k, child: _list(kind, known, recipes, chosen, k)),
                 new SizedBox(width: UiSpace.Lg * k),
                 new Expanded(child: new Column(crossAxisAlignment: CrossAxisAlignment.Start, mainAxisSize: MainAxisSize.Min, children: D.Build(new DartList<global::Worldloom.Interfaz.Widget>(), l1_ =>
                 {
-                    if (chosen is not null)
+                    if (kind == StationOfRecipes.Anvil && _custom) l1_.Add(new ForgeBench(C, k));
+                    else if (chosen is not null)
                     {
                         l1_.Add(_detail(chosen, k));
                     }
@@ -112,6 +115,23 @@ public partial class StationPanelState : State<StationPanel>
         })))));
     }
 
+    /// <summary>Las recetas; en el yunque, arriba va la espada a tu medida.</summary>
+    Widget _list(StationOfRecipes kind, DartList<Recipe> known, DartList<Recipe> recipes, Recipe chosen, double k)
+    {
+        if (kind != StationOfRecipes.Anvil) return _recipes(known, recipes, chosen, k);
+        return new Column(crossAxisAlignment: CrossAxisAlignment.Start, mainAxisSize: MainAxisSize.Min, children: new DartList<Widget>
+        {
+            new GestureDetector(onTap: () => SetState(() => { _custom = true; }), child: new Container(padding: new EdgeInsets(default(EdgeInsets.CtorAll), 7L * k), decoration: new BoxDecoration(borderRadius: new BorderRadius(default(BorderRadius.CtorCircular), UiRadius.Md * k), color: _custom ? UiColors.PaperDeep : new Color(0x00000000L), border: Border.All(color: _custom ? UiColors.Gold : UiColors.InkSoft, width: 2L * k)), child: new Row(children: new DartList<Widget>
+            {
+                new ItemIcon("forja_50311230", size: 38L * k),
+                new SizedBox(width: 8L * k),
+                new Expanded(child: new Text("Forjar espada", style: UiText.Body(k))),
+            }))),
+            new SizedBox(height: UiSpace.Md * k),
+            _recipes(known, recipes, _custom ? null : chosen, k),
+        });
+    }
+
     public global::Worldloom.Interfaz.Widget _recipes(DartList<Recipe> known, DartList<Recipe> recipes, Recipe chosen, double k)
     {
         if (known.IsEmpty)
@@ -131,11 +151,11 @@ public partial class StationPanelState : State<StationPanel>
                 return new GestureDetector(onTap: () =>
                 {
                     // Elegir solo muestra qué es; se encarga con «Pedir» (dueño, 2026-12-30).
-                    SetState(() => { _chosen = r; });
+                    SetState(() => { _chosen = r; _custom = false; });
                     if (HardwareKeyboard.Instance.IsShiftPressed) C.Order(r, 5L);
                 }, onSecondaryTap: () =>
                 {
-                    SetState(() => { _chosen = r; });
+                    SetState(() => { _chosen = r; _custom = false; });
                     C.Keep(r);
                 }, child: new Container(margin: new EdgeInsets(default(EdgeInsets.CtorOnly), bottom: UiSpace.Xs * k), padding: new EdgeInsets(default(EdgeInsets.CtorAll), 5L * k), decoration: new BoxDecoration(borderRadius: new BorderRadius(default(BorderRadius.CtorCircular), UiRadius.Md * k), color: (r == chosen) ? UiColors.PaperDeep : new Color(0x00000000L), border: Border.All(color: (r == chosen) ? UiColors.Gold : new Color(0x00000000L), width: 2L * k)), child: new Row(children: DartList<global::Worldloom.Interfaz.Widget>.Of(new global::Worldloom.Interfaz.Widget[]
                 {
@@ -191,7 +211,7 @@ public partial class StationPanelState : State<StationPanel>
             l4_.Add(new SizedBox(height: UiSpace.Xs * k));
             if (orders.IsEmpty)
             {
-                l4_.Add(new Text("Nada encargado", style: UiText.Detail(k)));
+                l4_.Add(new Text("Cola vacía", style: UiText.Detail(k)));
             }
             foreach (var o in orders)
             {

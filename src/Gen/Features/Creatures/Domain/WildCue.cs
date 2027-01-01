@@ -57,12 +57,12 @@ public partial class WildCue
     {
         get => ((string)(Buck switch
         {
-            null => WeakReins ? "Se te resbalan las riendas" : "Aguanta: mira hacia dónde tira",
+            null => WeakReins ? "Estás perdiendo el control" : "Resiste: mira hacia dónde se mueve",
             var c4_ when Leaning => Pulling ? "¡Eso! No sueltes" : "¡Bien! Sigue así",
-            var c5_ when c5_ == global::Worldloom.Features.Creatures.Domain.Buck.Left => Pulling ? "¡Mantén A!" : "Va a tirar a la izquierda: mantén A",
-            var c6_ when c6_ == global::Worldloom.Features.Creatures.Domain.Buck.Right => Pulling ? "¡Mantén D!" : "Va a tirar a la derecha: mantén D",
+            var c5_ when c5_ == global::Worldloom.Features.Creatures.Domain.Buck.Left => Pulling ? "¡Mantén A!" : "Izquierda: mantén A",
+            var c6_ when c6_ == global::Worldloom.Features.Creatures.Domain.Buck.Right => Pulling ? "¡Mantén D!" : "Derecha: mantén D",
             var c7_ when c7_ == global::Worldloom.Features.Creatures.Domain.Buck.Stop && Pulling => "¡Mantén S!",
-            var c8_ when c8_ == global::Worldloom.Features.Creatures.Domain.Buck.Stop => Dives ? "Va a bajar de golpe: mantén S" : "Va a frenar de golpe: mantén S",
+            var c8_ when c8_ == global::Worldloom.Features.Creatures.Domain.Buck.Stop => Dives ? "Va a bajar: mantén S" : "Va a frenar: mantén S",
         }));
     }
 

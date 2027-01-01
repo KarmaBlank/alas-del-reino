@@ -3622,7 +3622,7 @@ public partial class CampController : InventoryUiModel
         {
             _store.SaveRespawn(seed.Value, _respawn.ToJson());
         }
-        _toast((p.Type == Items.Fogata) ? "Reaparecerás aquí  ·  si te quedas sin vida vuelves a esta fogata" : "Reaparecerás aquí");
+        _toast((p.Type == Items.Fogata) ? "Punto de reaparición guardado" : "Reaparecerás aquí");
     }
 
     public void _updateRest(double dt)
@@ -4320,7 +4320,7 @@ public partial class CampController : InventoryUiModel
         // §5.4.1): nada en la mano, ni en 1.ª ni en 3.ª persona.
         bool swim = _onFoot && (rider.Afloat || rider.IsDiving);
         // Salvo el arma, a flote: se pelea en el agua y tiene que verse.
-        bool armed = swim && (!rider.IsDiving) && _inHand is { } arm && BodyWeapon.Shown.Contains(arm.Id);
+        bool armed = swim && (!rider.IsDiving) && _inHand is { } arm && BodyWeapon.Shows(arm.Id);
         bool bare = swim && (!armed);
         if (_torchOn && rider.IsDiving)
         {
@@ -4382,10 +4382,10 @@ public partial class CampController : InventoryUiModel
         // Montado con arco o bastón, el jinete dispara o lanza (§17.10).
         var heldKind = Weapons.Of(held).Kind;
         // Con espada y demás, el jinete da tajos desde la silla (parte 2).
-        bool riderRanged = (!_onFoot) && (held is not null) && BodyWeapon.Shown.Contains(held);
-        if ((_onFoot || riderRanged) && (!first) && (!bare) && _swingT < 0L && (tool is null) && (_sittingAt is null) && (_lyingOn is null) && (held is not null) && BodyWeapon.Shown.Contains(held))
+        bool riderRanged = (!_onFoot) && (held is not null) && BodyWeapon.Shows(held);
+        if ((_onFoot || riderRanged) && (!first) && (!bare) && _swingT < 0L && (tool is null) && (_sittingAt is null) && (_lyingOn is null) && (held is not null) && BodyWeapon.Shows(held))
         {
-            (_bodyWeapon ??= new BodyWeapon(itemFor: view.BodyItem, shield: view.BodyShield, orb: view.BodyOrb, bowFor: view.BodyBowFor, bowString: view.BodyBowString, bowArrow: view.BodyBowArrow)).Apply(t, riderRanged ? heldKind : kind, held, WeaponPose, pitch: Game.LookPitch, loaded: Inventory.Count(CombatItems.Flecha) > 0 && WeaponPose.Off > 0L);
+            (_bodyWeapon ??= new BodyWeapon(itemFor: view.BodyItem, shieldFor: view.BodyShieldFor, orb: view.BodyOrb, bowFor: view.BodyBowFor, bowString: view.BodyBowString, bowArrow: view.BodyBowArrow)).Apply(t, riderRanged ? heldKind : kind, held, WeaponPose, pitch: Game.LookPitch, loaded: Inventory.Count(CombatItems.Flecha) > 0 && WeaponPose.Off > 0L);
         }
         else
         {
@@ -4438,7 +4438,7 @@ public partial class CampController : InventoryUiModel
             hands.Light = 0.92 - (_torchOn ? 0.3 : 0.55) * _night;
             hands.LeftItem = (bare || busy) ? (Node)(null) : (Node)(_torchOn ? view.HandTorch : ((Node)(kind switch
             {
-                var c187_ when c187_ == WeaponKind.Shield => view.HandShield,
+                var c187_ when c187_ == WeaponKind.Shield => view.HandShieldFor(_inHand.Id),
                 var c188_ when c188_ == WeaponKind.Bow => view.HeldView(_inHand.Id),
                 var c189_ when c189_ == WeaponKind.Caster => (D.Also(view, o190_ => { o190_.TintOrb(SpellColor); })).HandOrb,
                 _ => null,

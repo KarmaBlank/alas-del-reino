@@ -694,8 +694,11 @@ public partial class HandView
     public static bool HangFromEyes = false;
     /// <summary>Largo de cada hueso (u) mientras la mano no quede más lejos.</summary>
     public const double Bone = ArmIk.Upper * TravelerBody.Scale;
-    /// <summary>Lo más lejos (u) que un hombro alcanza su mano.</summary>
-    public const double MostReach = Bone * 4;
+    /// <summary>
+    /// Lo más lejos (u) que un hombro alcanza su mano: el golpe a dos manos
+    /// llega a 0,76.
+    /// </summary>
+    public const double MostReach = Bone * 11;
     /// <summary>De la mano a la muñeca (u de la vista).</summary>
     const double Wrist = 0.02;
 
@@ -725,17 +728,28 @@ public partial class HandView
             var pole = _axisToView(frame, Vector3.Create((i == 0) ? 0.85 : -0.85, -0.8, -0.2));
             // El cuerpo y la vista en lugares distintos (subir a la montura con el
             // gancho): sin brazo antes que un brazo estirado de uno a otro.
-            if (at.DistanceTo(wrist) > MostReach)
+            if (_gap(at, wrist) > MostReach)
             {
                 _lower[i].Visible = _upper[i].Visible = false;
                 continue;
             }
+            // Al estirar el brazo, el hombro va con la mano: baja y avanza con el
+            // torso. Si no, la manga pasa pegada a los ojos y se ve enorme.
+            double lean = D.Clamp((at.DistanceTo(wrist) - 2 * Bone) / (Bone * 5), 0.0, 1.0);
+            lean *= lean * (3 - 2 * lean);
+            at += Vector3.Create((i == 0) ? 0.12 : -0.12, -0.15, 0.20) * lean;
             var elbow = OwnBody.Elbow(at, wrist, pole, Bone);
             var back = arm.Rotation.AsRotationMatrix().Transformed(Vector3.Create(0.0, 1.0, 0.0));
             _bone(_lower[i], wrist, elbow, back);
             _bone(_upper[i], elbow, at, back);
         }
     }
+
+    /// <summary>
+    /// Cuánto hay de [a] a [b] en el mundo: con la vista encogida o estirada, sus
+    /// ejes miden otra cosa y un brazo normal parecía demasiado largo.
+    /// </summary>
+    double _gap(Vector3 a, Vector3 b) => Vector3.Create((a.X - b.X) * _viewStretch.X, (a.Y - b.Y) * _viewStretch.Y, (a.Z - b.Z) * _viewStretch.Z).Length;
 
     /// <summary>Un punto del mundo en los ejes de la vista (los de las manos).</summary>
     Vector3 _toView(Vector3 world)
@@ -1241,7 +1255,7 @@ public partial class HandView
         {
             var a_ when KindOf(a_) == "hacha-vista" => ResourceMeshes.Axe(ItemOf(a_)),
             "antorcha-vista" => ResourceMeshes.Torch(),
-            "escudo-vista" => ResourceMeshes.Shield(),
+            var e_ when KindOf(e_) == "escudo-vista" => Combat.Data.ForgedMesh.Shield(ForgedBlade.ShieldOf(ItemOf(e_))),
             var p_ when KindOf(p_) == "pico-vista" => DigMeshes.Pick(ItemOf(p_)),
             var c38_ when DartString.StartsWith(name, "vista-") => ResourceMeshes.Held(DartString.Substring(name, 6L)),
             _ => null,

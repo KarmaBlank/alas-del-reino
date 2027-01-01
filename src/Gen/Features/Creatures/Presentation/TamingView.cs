@@ -36,15 +36,15 @@ public partial class TameIntroCard : StatelessWidget
     {
         return new Column(mainAxisSize: MainAxisSize.Min, crossAxisAlignment: CrossAxisAlignment.Start, children: DartList<Widget>.Of(new Widget[]
         {
-            new Text("Así se gana a una criatura", style: UiText.Title(k)),
+            new Text("Cómo domar una criatura", style: UiText.Title(k)),
             new SizedBox(height: UiSpace.Lg * k),
-            new UiKeyHint(keyLabel: "C", action: "Agáchate cerca y quédate tranquilo"),
+            new UiKeyHint(keyLabel: "C", action: "Agáchate y acércate despacio"),
             new SizedBox(height: UiSpace.Sm * k),
-            new UiKeyHint(keyLabel: "Clic", action: "Con bayas o un pez en la mano, cerca, se lo das (lo que le encanta sale en el Códice, J)"),
+            new UiKeyHint(keyLabel: "Clic", action: "Dale comida. Su favorita aparece en el Códice (J)"),
             new SizedBox(height: UiSpace.Sm * k),
-            new UiKeyHint(keyLabel: "Arma", action: "Si te ataca, véncela"),
+            new UiKeyHint(keyLabel: "Arma", action: "Si te ataca, derrótala"),
             new SizedBox(height: UiSpace.Lg * k),
-            new Text("Con 3 ♥: súbete y aguanta · si no se monta, mantén H", style: UiText.Subtitle(k)),
+            new Text("Con 3 ♥: móntala y resiste, o mantén H si no se puede montar", style: UiText.Subtitle(k)),
             new SizedBox(height: UiSpace.Lg * k),
             new Row(mainAxisSize: MainAxisSize.Min, children: DartList<Widget>.Of(new Widget[]
             {

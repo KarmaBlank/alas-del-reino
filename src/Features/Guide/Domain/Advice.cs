@@ -55,23 +55,23 @@ public static class Advice
     /// <summary>De lo primero a lo último: vale la primera que aún no cumples.</summary>
     static readonly (System.Func<TipFacts, bool> Pending, string Text)[] All =
     [
-        (f => f.Health < 0.4, "Estás herido. Aléjate un rato de la pelea y come algo: la vida vuelve sola."),
-        (f => !Any(f, Axes) && !Any(f, Picks) && f.Bases == 0, "Con ramas, piedras y hierba del suelo se arman las primeras herramientas."),
-        (f => !Any(f, Picks), "Un pico abre la roca. Lo que brilla en las paredes de una cueva suele valer la pena."),
-        (f => f.Bases == 0 && !f.Has("martillo"), "Antes de la noche conviene tener una fogata donde volver. Y un martillo: con él se construye todo lo demás."),
-        (f => f.Bases == 0 || f.Stations == 0, "Con el martillo en la mano, la Q muestra lo que puedes levantar. Muchos empiezan por una mesa de trabajo: ahí se hacen las armas y las monturas."),
-        (f => f.Bonded == 0, "Las criaturas se encariñan con quien les lleva lo que les gusta comer. Acércate despacio."),
+        (f => f.Health < 0.4, "Tienes poca vida. Aléjate de la pelea y come algo para recuperarte."),
+        (f => !Any(f, Axes) && !Any(f, Picks) && f.Bases == 0, "Recoge ramas, piedras y hierba para fabricar tus primeras herramientas."),
+        (f => !Any(f, Picks), "Fabrica un pico para sacar minerales. Los que brillan en las cuevas son los mejores."),
+        (f => f.Bases == 0 && !f.Has("martillo"), "Haz una fogata antes de la noche y un martillo para empezar a construir."),
+        (f => f.Bases == 0 || f.Stations == 0, "Con el martillo en la mano, presiona Q para ver qué construir. Empieza por una mesa de trabajo: ahí haces armas y monturas."),
+        (f => f.Bonded == 0, "Para domar una criatura, acércate despacio y dale su comida favorita."),
         (f => !Any(f, "lingote_cobre", "hacha_cobre", "pico_cobre", "lingote_hierro", "hacha_hierro", "pico_hierro"),
-            "El cobre sale de las cuevas y se funde en un horno, que también se levanta con el martillo. Con él, tus herramientas rinden más."),
-        (f => f.Powers.Glide <= 0 && f.Powers.Hook <= 0, "Los santuarios antiguos guardan hilos de luz. Quien los toca aprende a moverse de otra forma."),
-        (f => f.Workers == 0, "Una criatura que vive en un establo atiende tus estaciones mientras tú andas por ahí. Cada una sabe lo suyo: la de fuego funde, la de tierra trae leña."),
-        (f => !Any(f, "lingote_hierro", "hacha_hierro", "pico_hierro"), "El hierro está más hondo que el cobre, y pide un pico de cobre."),
+            "Busca cobre en las cuevas y fúndelo en un horno para mejorar tus herramientas."),
+        (f => f.Powers.Glide <= 0 && f.Powers.Hook <= 0, "En los santuarios puedes conseguir nuevas formas de moverte, como planear."),
+        (f => f.Workers == 0, "Construye un establo para que tus criaturas trabajen por ti. Las de fuego funden metal y las de tierra traen leña."),
+        (f => !Any(f, "lingote_hierro", "hacha_hierro", "pico_hierro"), "El hierro está más profundo que el cobre. Necesitas un pico de cobre."),
     ];
 
     static readonly string[] Axes = ["hacha_piedra", "hacha_roca", "hacha_cobre", "hacha_hierro"];
     static readonly string[] Picks = ["pico_piedra", "pico_cobre", "pico_hierro"];
 
-    public const string Free = "Ya sabes moverte por aquí. Dicen que hay criaturas que nadie ha visto, y que sobre los titanes se puede vivir.";
+    public const string Free = "Ya sabes lo básico. Dicen que hay criaturas que nadie ha visto y que se puede vivir sobre los titanes.";
 
     static bool Any(TipFacts f, params string[] ids) => System.Array.Exists(ids, i => f.Has(i));
 

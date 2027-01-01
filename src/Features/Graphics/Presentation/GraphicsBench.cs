@@ -111,7 +111,7 @@ public sealed class GraphicsBenchView(GraphicsBench bench) : StatelessWidget
             Line(s.Lowered.Count == 0 ? (s.Met ? "Calidad Alta, sin bajar nada." : "Bajar los gráficos no ayuda: el límite es el procesador.") : $"Bajó: {string.Join(", ", s.Lowered)}.", detail: true);
             if (bench.DropsSync) Line($"Apaga la sincronía vertical: tu pantalla es de {GraphicsOptions.ScreenHz:0} Hz.", detail: true);
             rows.Add(new SizedBox(height: UiSpace.Sm * k));
-            rows.Add(new UiKeyLegend(DartList<(string, string)>.Of(new[] { ("Enter", "usar esto"), ("Esc", "dejar como estaba") })));
+            rows.Add(new UiKeyLegend(DartList<(string, string)>.Of(new[] { ("Enter", "usar esto"), ("Esc", "restaurar") })));
         }
         return new Align(alignment: Alignment.TopCenter, child: new Padding(padding: new EdgeInsets(default(EdgeInsets.CtorOnly), top: 60 * k), child: new SizedBox(width: 420 * k, child: new UiCard(child: new Column(crossAxisAlignment: CrossAxisAlignment.Start, mainAxisSize: MainAxisSize.Min, children: rows)))));
     });

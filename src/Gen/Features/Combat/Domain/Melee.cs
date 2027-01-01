@@ -441,7 +441,10 @@ public partial class Melee
             if (_parryArmed && Weapon.ParryWindow > 0L && T <= Weapon.ParryWindow)
             {
                 Stamina.Parry();
-                _parryArmed = false;
+                // La hoja liviana queda lista para el golpe que sigue de la
+                // cadena, sin soltar (`combate_v3.md` §5.1).
+                _parryArmed = Weapon.Nimble;
+                if (Weapon.Nimble) T = 0.0;
                 return GuardResult.Parried;
             }
             if (Stamina.Block(weight * Weapon.BlockStamina, relief: relief))

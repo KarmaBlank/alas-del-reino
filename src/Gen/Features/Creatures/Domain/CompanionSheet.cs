@@ -58,11 +58,11 @@ public partial class AbilityInfo
     {
         return ((string)(u switch
         {
-            var c1_ when c1_ == AbilityUse.OnFoot => "A pie: la usa sola",
+            var c1_ when c1_ == AbilityUse.OnFoot => "A pie: la usa automáticamente",
             var c2_ when c2_ == AbilityUse.MountedPrimary => "Montado: clic izquierdo",
             var c3_ when c3_ == AbilityUse.MountedSecondary => "Montado: clic derecho",
             var c4_ when c4_ == AbilityUse.MountedCharged => "Montado: Z (cargada)",
-            var c5_ when c5_ == AbilityUse.Release => "A pie: Q, tú la sueltas",
+            var c5_ when c5_ == AbilityUse.Release => "A pie: Q para usarla",
         }));
     }
 }
@@ -183,7 +183,7 @@ public partial class CompanionSheet
     /// </summary>
     public string Role
     {
-        get => Rideable ? "Se monta: te lleva y pelea contigo montada" : "Te acompaña: te sigue, pelea a tu lado y ayuda con su habilidad";
+        get => Rideable ? "Montura: puedes montarla y pelear con ella" : "Compañera: te sigue y pelea a tu lado";
     }
 
     /// <summary>Potenciales de montura en estrellas 1–5 (vacío si no se monta).</summary>
@@ -304,11 +304,11 @@ public partial class CompanionSheet
         var el = DartString.ToLowerCase(global::Worldloom.Features.Combat.Domain.Elements.Label(t.Element));
         return ((string)(t.Kind switch
         {
-            var c14_ when c14_ == TechniqueKind.Basic => $"Golpe corto y rápido de {el} al frente.",
-            var c15_ when c15_ == TechniqueKind.Strike => $"Lanza {el} contra una salvaje, hasta 12 u.",
-            var c16_ when c16_ == TechniqueKind.Area => $"Golpea con {el} a todas las salvajes a 3 u a su alrededor.",
-            var c17_ when c17_ == TechniqueKind.Charge => $"Embiste 6 u con {el} y arrolla lo que toca; las tambalea 1,5 s.",
-            var c18_ when c18_ == TechniqueKind.AtPlayer => "Solo la usan las salvajes.",
+            var c14_ when c14_ == TechniqueKind.Basic => $"Golpe rápido de {el} al frente.",
+            var c15_ when c15_ == TechniqueKind.Strike => $"Lanza {el} a un enemigo lejano.",
+            var c16_ when c16_ == TechniqueKind.Area => $"Golpea con {el} a todos los enemigos cercanos.",
+            var c17_ when c17_ == TechniqueKind.Charge => $"Embiste con {el} y aturde a los enemigos 1,5 s.",
+            var c18_ when c18_ == TechniqueKind.AtPlayer => "Solo la usan las criaturas salvajes.",
         }));
     }
 
@@ -316,10 +316,10 @@ public partial class CompanionSheet
     {
         return ((string)(k switch
         {
-            var c19_ when c19_ == TechniqueKind.Basic => "Daño parejo y seguido mientras tú peleas; carga su habilidad.",
-            var c20_ when c20_ == TechniqueKind.Strike => "Para pegarle a la que está lejos o a la que tú golpeaste.",
-            var c21_ when c21_ == TechniqueKind.Area => "Cuando te rodean varias a la vez.",
-            var c22_ when c22_ == TechniqueKind.Charge => "Suéltala sobre una que tambaleaste: la quiebra y hace ×1,5.",
+            var c19_ when c19_ == TechniqueKind.Basic => "Ataque básico. Carga su habilidad.",
+            var c20_ when c20_ == TechniqueKind.Strike => "Útil contra enemigos lejanos.",
+            var c21_ when c21_ == TechniqueKind.Area => "Útil cuando te rodean.",
+            var c22_ when c22_ == TechniqueKind.Charge => "Contra un enemigo aturdido hace ×1,5 de daño.",
             var c23_ when c23_ == TechniqueKind.AtPlayer => "",
         }));
     }
@@ -335,25 +335,25 @@ public partial class CompanionSheet
             if (((FieldAbility)(Species.Ways.Air switch
             {
                 var c26_ when c26_ == AirStyle.Fly && (Species.Mount != MountKind.Air) => new FieldAbility("Vuela con jinete", "Espacio: despega y aletea. W sube, S baja, C desciende."),
-                var c27_ when c27_ == AirStyle.Glide => new FieldAbility("Planea con jinete", "Salta desde lo alto y planea; sube en las corrientes y con Shift."),
+                var c27_ when c27_ == AirStyle.Glide => new FieldAbility("Planea con jinete", "Salta desde un lugar alto para planear. Sube con corrientes de aire y con Shift."),
                 _ => null,
             })) is { } t25_) l24_.Add(t25_);
             if (((FieldAbility)(Species.Mount switch
             {
-                var c30_ when c30_ == MountKind.Land => new FieldAbility("Se monta: tierra", "Te lleva corriendo y saltando."),
-                var c31_ when c31_ == MountKind.Water => new FieldAbility("Se monta: agua", "Te lleva nadando y buceando; respiras montado."),
+                var c30_ when c30_ == MountKind.Land => new FieldAbility("Se monta: tierra", "Corre y salta."),
+                var c31_ when c31_ == MountKind.Water => new FieldAbility("Se monta: agua", "Nada y bucea. Puedes respirar mientras la montas."),
                 var c32_ when c32_ == MountKind.Air => new FieldAbility("Se monta: aire", "Te lleva volando."),
-                var c33_ when c33_ == MountKind.Amphibious => new FieldAbility("Se monta: agua y tierra", "Te lleva por tierra y por agua, despacio."),
+                var c33_ when c33_ == MountKind.Amphibious => new FieldAbility("Se monta: agua y tierra", "Se mueve por tierra y agua, despacio."),
                 var c34_ when c34_ == MountKind.None => null,
             })) is { } t29_) l24_.Add(t29_);
             l24_.Add(((FieldAbility)(((CreatureElement)(object)Elements.First) switch
             {
-                var c35_ when c35_ == CreatureElement.Fire => new FieldAbility("Calor", "Enciende la fogata y te abriga de noche.", ready: false),
-                var c36_ when c36_ == CreatureElement.Light => new FieldAbility("Luz", "Alumbra a su alrededor de noche y en las cuevas.", ready: false),
-                var c37_ when (c37_ == CreatureElement.Stone || c37_ == CreatureElement.Earth) => new FieldAbility("Rompe rocas", "Parte piedras grandes y saca piedra y mineral.", ready: false),
+                var c35_ when c35_ == CreatureElement.Fire => new FieldAbility("Calor", "Enciende fogatas y te da calor de noche.", ready: false),
+                var c36_ when c36_ == CreatureElement.Light => new FieldAbility("Luz", "Ilumina de noche y en las cuevas.", ready: false),
+                var c37_ when (c37_ == CreatureElement.Stone || c37_ == CreatureElement.Earth) => new FieldAbility("Rompe rocas", "Rompe piedras grandes y consigue minerales.", ready: false),
                 var c38_ when c38_ == CreatureElement.Plant => new FieldAbility("Buscadora", "Encuentra bayas y hierbas cerca.", ready: false),
                 var c39_ when c39_ == CreatureElement.Water => new FieldAbility("Agua", "Apaga fuegos y riega lo que siembras.", ready: false),
-                var c40_ when c40_ == CreatureElement.Wind => new FieldAbility("Viento", "Te empuja para planear más lejos.", ready: false),
+                var c40_ when c40_ == CreatureElement.Wind => new FieldAbility("Viento", "Te ayuda a planear más lejos.", ready: false),
             })));
         });
     }

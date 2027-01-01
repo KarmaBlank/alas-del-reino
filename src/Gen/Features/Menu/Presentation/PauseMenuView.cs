@@ -319,7 +319,7 @@ public partial class OptionsState : State<Options>
         return DartList<global::Worldloom.Interfaz.Widget>.Of(new global::Worldloom.Interfaz.Widget[]
         {
             new UiSectionTitle("Gráficos"),
-            _label(k, "Buscar lo mejor para esta PC", (g.Search is null) ? "Se hace dentro de un mundo." : "Mide donde estás y baja solo lo que haga falta. Tarda menos de un minuto."),
+            _label(k, "Buscar lo mejor para esta PC", (g.Search is null) ? "Se hace dentro de un mundo." : "Ajusta los gráficos para esta PC. Tarda menos de un minuto."),
             new SizedBox(height: UiSpace.Xs * k),
             new Wrap(spacing: UiSpace.Sm * k, children: D.Build(new DartList<global::Worldloom.Interfaz.Widget>(), found =>
             {
@@ -373,7 +373,7 @@ public partial class OptionsState : State<Options>
                     }));
                 }
             })),
-            _label(k, $"Distancia de dibujado · {DrawDistance.Current.Label.ToLowerInvariant()}, árboles hasta {DrawDistance.Current.Metres} m", "Más corta, más FPS: la neblina se acerca y la hierba ralea. Montañas y titanes se ven igual."),
+            _label(k, $"Distancia de dibujado · {DrawDistance.Current.Label.ToLowerInvariant()}, árboles hasta {DrawDistance.Current.Metres} m", "Más corta: más FPS, con niebla más cerca y menos hierba."),
             _slider(value: System.Array.IndexOf(DrawDistance.Ordered, DrawDistance.Current), min: 0, max: DrawDistance.Ordered.Length - 1, onChanged: (double v) =>
             {
                 var d = DrawDistance.Ordered[D.Round(v)];

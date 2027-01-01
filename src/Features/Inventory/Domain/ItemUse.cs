@@ -15,38 +15,38 @@ public static class ItemUse
 {
     static readonly Dictionary<string, string> Lines = new()
     {
-        [CombatItems.Espada] = "Arma pareja: combos rápidos.",
-        [CombatItems.EspadaEscudo] = "La espada, con escudo para bloquear.",
-        [CombatItems.Mandoble] = "Espada de dos manos: lenta, con golpes amplios y fuertes.",
-        [CombatItems.Lanza] = "Pincha desde lejos: mantiene al enemigo a distancia.",
-        [CombatItems.Maza] = "Pesada: golpea fuerte y cansa la guardia del enemigo.",
-        [CombatItems.Arco] = "Dispara flechas. Mantén clic para tensar.",
+        [CombatItems.Espada] = "Arma equilibrada, con combos rápidos.",
+        [CombatItems.EspadaEscudo] = "Espada y escudo. Bloquea casi todo el daño.",
+        [CombatItems.Mandoble] = "Espada a dos manos. Lenta, pero con mucho daño y alcance.",
+        [CombatItems.Lanza] = "Arma de largo alcance.",
+        [CombatItems.Maza] = "Arma pesada. Rompe la guardia del enemigo.",
+        [CombatItems.Arco] = "Dispara flechas. Mantén clic para apuntar.",
         [CombatItems.ArcoCobre] = "Más fuerte que el arco rústico.",
         [CombatItems.ArcoHierro] = "El arco más fuerte.",
-        [CombatItems.Flecha] = "Munición del arco.",
-        [CombatItems.Baston] = "Para lanzar los hechizos de tus pergaminos.",
-        [CombatItems.Varita] = "Para lanzar los hechizos de tus pergaminos.",
-        [CombatItems.Colmillo] = "Complemento: 15 % más de daño cuerpo a cuerpo.",
-        [CombatItems.PlumaLigera] = "Complemento: bloquear te cansa menos.",
-        [CombatItems.Brote] = "Complemento: tu vida empieza a volver a los 2 segundos.",
-        [CombatItems.Lazo] = "Complemento: la habilidad de tu criatura carga 30 % más rápido.",
-        [CombatItems.OjoHalcon] = "Complemento: tensas el arco más rápido y la flecha cae la mitad.",
-        [Items.Carbon] = "Combustible: dura más que la leña.",
-        [Items.Antorcha] = "Alumbra en la mano. También enciende cosas.",
-        [Items.Fogata] = "Para cocinar, calentarte y construir cerca.",
-        [Items.Lecho] = "Para dormir y que pase la noche.",
-        [Items.Cana] = "Para pescar.",
-        [Items.Trampa] = "Déjala en el suelo y vuelve más tarde: atrapa animales chicos.",
-        [Items.Olla] = "Ponla en la fogata para cocinar sopas y guisos.",
-        ["martillo"] = "Con él en la mano construyes: la mesa de trabajo, el horno, el establo, paredes, techos… Q muestra todo.",
-        ["catalejo"] = "Mira de cerca lo que está lejos.",
-        ["balde"] = "Carga agua y la echa donde quieras.",
-        ["hilo_urdimbre"] = "Une máquinas para pasar energía de una a otra.",
-        ["cinta_urdimbre"] = "Lleva objetos sola de un cofre o máquina a otro.",
-        ["jaula"] = "Déjala en el suelo y vuelve más tarde: atrapa un animal de granja.",
-        ["dardo_sueno"] = "Duerme a un animal de granja para poder cargarlo.",
-        ["lazo_ganado"] = "Ata una vaca, una oveja, una gallina… y camina contigo hasta el corral.",
-        ["cristal_viaje"] = "Se gasta al viajar rápido.",
+        [CombatItems.Flecha] = "Munición para arcos.",
+        [CombatItems.Baston] = "Lanza hechizos. Clic derecho: Barrera.",
+        [CombatItems.Varita] = "Lanza hechizos. Clic derecho: Barrera.",
+        [CombatItems.Colmillo] = "Accesorio: +15 % de daño cuerpo a cuerpo.",
+        [CombatItems.PlumaLigera] = "Accesorio: bloquear gasta menos estamina.",
+        [CombatItems.Brote] = "Accesorio: la vida se regenera 2 segundos después del último golpe.",
+        [CombatItems.Lazo] = "Accesorio: la habilidad de tu criatura se recarga 30 % más rápido.",
+        [CombatItems.OjoHalcon] = "Accesorio: tensas el arco más rápido y las flechas caen menos.",
+        [Items.Carbon] = "Combustible. Dura más que la leña.",
+        [Items.Antorcha] = "Ilumina y sirve para encender fuego.",
+        [Items.Fogata] = "Sirve para cocinar, calentarte y construir cerca.",
+        [Items.Lecho] = "Sirve para dormir y saltar la noche.",
+        [Items.Cana] = "Sirve para pescar.",
+        [Items.Trampa] = "Trampa para animales pequeños. Colócala y vuelve más tarde.",
+        [Items.Olla] = "Colócala en una fogata para cocinar sopas y guisos.",
+        ["martillo"] = "Herramienta para construir. Presiona Q para ver las piezas.",
+        ["catalejo"] = "Sirve para ver a lo lejos.",
+        ["balde"] = "Sirve para llevar agua.",
+        ["hilo_urdimbre"] = "Conecta máquinas para darles energía.",
+        ["cinta_urdimbre"] = "Transporta objetos entre cofres y máquinas.",
+        ["jaula"] = "Trampa para animales de granja. Colócala y vuelve más tarde.",
+        ["dardo_sueno"] = "Duerme a un animal de granja para que puedas cargarlo.",
+        ["lazo_ganado"] = "Sirve para llevar animales de granja al corral.",
+        ["cristal_viaje"] = "Se usa para el viaje rápido.",
     };
 
     /// <summary>Una o dos líneas: qué hace, y para hacer qué sirve.</summary>
@@ -57,7 +57,7 @@ public static class ItemUse
         if (EatenBy(id) is { } eaten) parts.Add(eaten);
         var uses = UsedIn(id);
         if (uses.Count > 0) parts.Add("Sirve para: " + string.Join(", ", uses.GetRange(0, System.Math.Min(6, uses.Count))) + (uses.Count > 6 ? "…" : "."));
-        return parts.Count == 0 ? "Un material." : string.Join("\n", parts);
+        return parts.Count == 0 ? "Material." : string.Join("\n", parts);
     }
 
     /// <summary>Qué animales de corral lo comen (para atraerlos y que críen), o null.</summary>
@@ -65,7 +65,7 @@ public static class ItemUse
     {
         var who = new List<string>();
         foreach (var s in FarmAnimals.All) if (s.Eats(id)) who.Add(s.Role);
-        return who.Count == 0 ? null : $"Le gusta a: {string.Join(", ", who)}. Con esto te siguen y crían.";
+        return who.Count == 0 ? null : $"Le gusta a: {string.Join(", ", who)}. Úsalo para atraerlos y criarlos.";
     }
 
     public static string What(string id)
@@ -76,16 +76,18 @@ public static class ItemUse
         {
             var worn = new Equipment { Armor = id };
             return $"Armadura: resta {worn.DamageReduction * 100:0} % del daño" + (worn.FallFactor < 1 ? " y la mitad del de las caídas" : "")
-                + (worn.WalkFactor < 1 ? ". Pesa: caminas algo más lento" : "") + ".";
+                + (worn.WalkFactor < 1 ? ". Te hace un poco más lento" : "") + ".";
         }
-        if (id.StartsWith("pergamino_")) return "Llévalo contigo para conocer este hechizo. Se lanza con bastón o varita.";
-        if (id.StartsWith("riendas")) return "Para montar criaturas de más tamaño. Mejores riendas, criaturas más grandes.";
-        if (id.StartsWith("hacha")) return "Para talar árboles. Con mejor material, más rápido.";
-        if (id.StartsWith("pico")) return "Para picar piedra, vetas y suelo. Con mejor material, más rápido.";
+        if (ForgedBlade.Of(id) is { } blade) return blade.Feel;
+        if (id == "pergamino_barrera") return "Ya conoces la Barrera. Úsala con clic derecho y un bastón o varita.";
+        if (id.StartsWith("pergamino_")) return "Llévalo en la mochila para usar este hechizo con un bastón o varita.";
+        if (id.StartsWith("riendas")) return "Permiten montar criaturas más grandes.";
+        if (id.StartsWith("hacha")) return "Sirve para talar árboles.";
+        if (id.StartsWith("pico")) return "Sirve para picar piedra, minerales y tierra.";
         if (id.StartsWith("azada")) return "Prepara la tierra para sembrar.";
         if (id.StartsWith("regadera")) return "Riega tus cultivos.";
-        if (Dishes.OfItem(id) is not null) return "Comida: quita el hambre y te da fuerzas un rato.";
-        return Items.Of(id)?.Kind == ItemKind.Food ? "Se come, o se le da a una criatura." : null;
+        if (Dishes.OfItem(id) is not null) return "Comida. Quita el hambre y da un bono temporal.";
+        return Items.Of(id)?.Kind == ItemKind.Food ? "Comida. También se la puedes dar a una criatura." : null;
     }
 
     static List<string> UsedIn(string id)

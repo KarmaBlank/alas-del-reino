@@ -16,9 +16,9 @@ public static class ConsejoTestLib
             Comprobar.Expect(With(["hacha_piedra"]), Comprobar.Contains("pico"));
             Comprobar.Expect(With(["hacha_piedra", "pico_piedra"]), Comprobar.Contains("fogata"));
             Comprobar.Expect(With(["hacha_piedra", "pico_piedra", "martillo"]), Comprobar.Contains("mesa de trabajo"));
-            Comprobar.Expect(With(["hacha_piedra", "pico_piedra"], bases: 1, stations: 1), Comprobar.Contains("criaturas"));
+            Comprobar.Expect(With(["hacha_piedra", "pico_piedra"], bases: 1, stations: 1), Comprobar.Contains("criatura"));
             Comprobar.Expect(With(["hacha_piedra", "pico_piedra"], bases: 1, bonded: 1, stations: 1), Comprobar.Contains("cobre"));
-            Comprobar.Expect(With([], health: 0.2), Comprobar.Contains("herido"));
+            Comprobar.Expect(With([], health: 0.2), Comprobar.Contains("poca vida"));
         });
         Comprobar.Test("con todo hecho, invita a explorar", () =>
             Comprobar.Expect(Advice.For(new TipFacts(_ => true, bases: 1, bonded: 1, stations: 1, workers: 1, powers: new ThreadPowers(1L << 40 | 0xFF))), Advice.Free));

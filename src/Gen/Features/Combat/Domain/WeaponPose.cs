@@ -94,8 +94,13 @@ public partial class WeaponPose
     }
 
     /// <summary>Dónde empieza (preparado) y termina (barrido) cada golpe.</summary>
-    public static (WeaponPose, WeaponPose) _arc(SwingKind k)
+    public static (WeaponPose, WeaponPose) _arc(SwingKind k, bool nimble = false)
     {
+        // La hoja liviana (`forja_y_hechizos.md` §2.5): de abajo hacia arriba,
+        // revés y corte de arriba.
+        if (nimble && k == SwingKind.Light1) return (new WeaponPose(x: 0.02, y: -0.03, z: -0.05, yaw: -0.3, pitch: 0.42, roll: 0.5, extend: 0.6), new WeaponPose(x: -0.12, y: 0.08, z: -0.04, yaw: 0.55, pitch: -0.55, roll: 0.75, extend: 0.4));
+        if (nimble && k == SwingKind.Light2) return (new WeaponPose(x: -0.2, y: 0.03, z: -0.05, yaw: 0.7, pitch: -0.1, roll: -0.7, extend: 0.5), new WeaponPose(x: 0.06, y: 0.02, z: -0.03, yaw: -0.5, pitch: 0.02, roll: -0.85, extend: 0.5));
+        if (nimble && k == SwingKind.Light3) return (new WeaponPose(x: -0.05, y: 0.12, z: -0.05, yaw: 0.05, pitch: -0.95, extend: 0.3), new WeaponPose(x: -0.07, y: -0.02, z: 0.02, yaw: 0.1, pitch: 0.42, extend: 0.75));
         return (((WeaponPose, WeaponPose))(k switch
         {
             var c1_ when c1_ == SwingKind.Light1 => (new WeaponPose(x: -0.01, y: 0.09, z: -0.05, yaw: -0.14, pitch: -0.51, roll: -0.02, extend: 0.45), new WeaponPose(x: -0.13, y: 0.04, z: -0.06, yaw: 0.83, pitch: 0.05, roll: 0.8, extend: 0.36)),
@@ -109,23 +114,23 @@ public partial class WeaponPose
     /// El golpe [k] a [p] (0–1) de su pasada (la fase activa), para las
     /// fotos (`combate.md` §18.23).
     /// </summary>
-    public static WeaponPose SwingFrame(SwingKind k, double p)
+    public static WeaponPose SwingFrame(SwingKind k, double p, bool nimble = false)
     {
-        return _active(k, p);
+        return _active(k, p, nimble);
     }
 
     /// <summary>
     /// La pasada [p] (0–1) del golpe [k]. Los tajos (§18.24) barren todo
     /// junto con la curva; la estocada se tiende en el primer tercio.
     /// </summary>
-    public static WeaponPose _active(SwingKind k, double p)
+    public static WeaponPose _active(SwingKind k, double p, bool nimble = false)
     {
-        var (from, to) = _arc(k);
+        var (from, to) = _arc(k, nimble);
         var pose = from.Lerp(to, _sweep(p));
         // El brazo se estira a mitad del tajo (`golpes_reales.md` §3.2): sin
         // esto la hoja que se ve no pasaba de 0,34 u del ojo y no llegaba a
         // ningún cuerpo.
-        if (k != SwingKind.Light3)
+        if (nimble || k != SwingKind.Light3)
         {
             return pose.Nudged(dz: SlashReach * System.Math.Sin(System.Math.PI * D.Clamp((double)p, 0.0, 1.0)));
         }
@@ -147,12 +152,12 @@ public partial class WeaponPose
                 double s = (m.Phase == MeleePhase.Staggered) ? 0.4 : 0.0;
                 return new WeaponPose(y: (-0.03) * s, z: (-0.04) * s, pitch: 0.3 * s);
             case var c7_ when c7_ == MeleePhase.Windup:
-                var (from, _) = _arc(m.Swing);
+                var (from, _) = _arc(m.Swing, m.Weapon.Nimble);
                 return Rest.Lerp(from, _smooth(p));
             case var c8_ when c8_ == MeleePhase.Active:
-                return _active(m.Swing, p);
+                return _active(m.Swing, p, m.Weapon.Nimble);
             case var c9_ when c9_ == MeleePhase.Recover:
-                var (_, to) = _arc(m.Swing);
+                var (_, to) = _arc(m.Swing, m.Weapon.Nimble);
                 return Rest.Lerp(to, _spring(p));
             case var c10_ when c10_ == MeleePhase.Charging:
                 var (from2, _) = _arc(SwingKind.Heavy);

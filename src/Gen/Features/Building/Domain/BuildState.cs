@@ -639,7 +639,7 @@ public partial class BuildState
         }
         if (System.Math.Sqrt(x * x + z * z) > BaseRules.MaxSpan)
         {
-            return $"{b.Name} no llega tan lejos";
+            return $"Demasiado lejos de {b.Name}";
         }
         if (RaftRules.IsRaft(b.Carrier))
         {
@@ -874,7 +874,7 @@ public partial class BuildState
             }
             else if (System.Math.Sqrt(p.X * p.X + p.Z * p.Z) > radius)
             {
-                why = $"No entra en {b.Name}";
+                why = $"No cabe en {b.Name}";
             }
             else
             {

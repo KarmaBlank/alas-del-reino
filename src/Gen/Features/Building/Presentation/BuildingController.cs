@@ -2394,9 +2394,9 @@ public partial class BuildingController : ChestHost
             Camp.Say(((string)(r.Why switch
             {
                 var c122_ when c122_ == GearRefusal.Duplicate => "Ya lleva ese amuleto",
-                var c123_ when c123_ == GearRefusal.DoesNotFit && (((p is { } t124_ ? t124_.Slot : default(GearSlot)) == GearSlot.Saddle) && (!ShownBody.Rideable)) => "No se monta: no lleva silla",
-                var c125_ when c125_ == GearRefusal.DoesNotFit => $"No le va: {((p is { } t126_ ? t126_.ForWhom : default(string)) ?? "")}",
-                _ => "Eso no se pone",
+                var c123_ when c123_ == GearRefusal.DoesNotFit && (((p is { } t124_ ? t124_.Slot : default(GearSlot)) == GearSlot.Saddle) && (!ShownBody.Rideable)) => "Esta criatura no se puede montar",
+                var c125_ when c125_ == GearRefusal.DoesNotFit => $"No compatible: {((p is { } t126_ ? t126_.ForWhom : default(string)) ?? "")}",
+                _ => "No se puede equipar",
             })));
             return;
         }

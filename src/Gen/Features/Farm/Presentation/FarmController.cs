@@ -764,7 +764,7 @@ public partial class FarmController
                 }
                 else
                 {
-                    _setHint((n2 > 0) ? ($"{((_anchor is null) ? "Clic" : "Suelta")}  Sembrar " + $"{DartString.ToLowerCase(p.Name)}{((n2 > 1) ? $" ×{n2}" : "")}") : "Sin lugar arado y vacío");
+                    _setHint((n2 > 0) ? ($"{((_anchor is null) ? "Clic" : "Suelta")}  Sembrar " + $"{DartString.ToLowerCase(p.Name)}{((n2 > 1) ? $" ×{n2}" : "")}") : "No hay espacio arado libre");
                 }
                 _showCells(cells2, @base, (long k) =>
                 {
@@ -815,7 +815,7 @@ public partial class FarmController
                 {
                     // Parado encima: en rojo y avisado antes del clic.
                     bool onIt = _onCell(@base, i, j);
-                    _setHint(onIt ? "Hazte a un lado para poner la tierra" : "Clic  Poner tierra para arar aquí");
+                    _setHint(onIt ? "Estás en medio" : "Clic  Poner tierra para arar aquí");
                     _showCells(DartList<(long, long)>.Of(new (long, long)[] { (i, j) }), @base, (long k) => !onIt);
                 }
                 else
@@ -975,7 +975,7 @@ public partial class FarmController
         {
             return "";
         }
-        return a.Adult(_age) ? "¡Corazones! Dale de comer a otro de su especie" : "La cría crece más rápido";
+        return a.Adult(_age) ? "¡Listo para criar! Alimenta a otro de su especie" : "La cría crece más rápido";
     }
 
     /// <summary>El animal del corral [pen] más cercano que quiere [food], o null.</summary>
@@ -1406,7 +1406,7 @@ public partial class FarmController
         (Vector3 At, bool Ground, Vector3 Up, Vector3 X, Vector3 Z) c = _cell(b, a.I, a.J);
         if (_onCell(b, a.I, a.J))
         {
-            Camp.Say("Hazte a un lado para poner la tierra");
+            Camp.Say("Estás en medio");
             return true;
         }
         _addingSoil = true;
@@ -1448,7 +1448,7 @@ public partial class FarmController
         (Vector3 At, bool Ground, Vector3 Up, Vector3 X, Vector3 Z) c = _cell(@base, i, j);
         if (!c.Ground)
         {
-            return Game.FlightWorld.IsWater(c.At.Normalized()) ? "No se ara en el agua" : "Muy empinado";
+            return Game.FlightWorld.IsWater(c.At.Normalized()) ? "No se puede arar en el agua" : "Muy empinado";
         }
         var g = _groundProblem(@base, i, j);
         if (g is not null)
@@ -2727,7 +2727,7 @@ public partial class FarmController
             {
                 if (friendship < 30)
                 {
-                    return "Todavía no te conoce tanto (amistad 30)";
+                    return "Necesitas más amistad (30)";
                 }
                 var @base = _nearestBase();
                 if (@base is null)
@@ -2755,7 +2755,7 @@ public partial class FarmController
                     { "de", p.Id },
                     { "o", new DartMap<string, long> { { FarmItems.Azada, 1L }, { FarmItems.Regadera, 1L } } },
                 });
-                return $"Mira, {who} {name} busca trabajo. Va a {@base.Name}.";
+                return $"{name} irá a trabajar a {@base.Name}.";
             })),
         });
     }

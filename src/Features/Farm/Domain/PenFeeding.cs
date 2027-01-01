@@ -32,7 +32,7 @@ public static class PenFeeding
     public static string Say(IEnumerable<PenAnimal> pen, double now)
     {
         var all = Enumerable.ToList(pen);
-        if (all.Count == 0) return "Corral vacío: trae un animal con un lazo o con su comida en la mano";
+        if (all.Count == 0) return "Corral vacío. Trae un animal con un lazo o con su comida";
         var head = $"Corral {all.Count}/{PenRules.Capacity}";
         if (all.Count >= PenRules.Capacity) return $"{head}: está lleno";
         if (Enumerable.FirstOrDefault(all, a => a.InLove(now)) is { } love) return $"{head}: dale de comer a otra {love.Species.Role} y tendrán una cría";

@@ -56,6 +56,13 @@ por etapa a `primera_persona.md` §4.
   lleva algo la pone la vista y el brazo la une al hombro (`HandView.Reach`).
 - Si la mano va más lejos de lo que da el brazo, los huesos se estiran con el
   codo doblado, y el brazo entra por la esquina en vez de por el centro.
+  **Desde la v0.25.0 el antebrazo no se estira** (dueño: «¿no es anatómicamente malo?»):
+  mide a lo sumo 1,25 veces el de verdad, unos tres puños, y el codo queda a la vista.
+  Lo que falta hasta el hombro lo pone el brazo de arriba, que ya sale del cuadro. Al
+  estirarse, el hombro avanza y baja con el torso, para que la manga no pase pegada a los
+  ojos ni se vea enorme.
+- El brazo se esconde si la mano queda a más de 0,87 u del hombro (subiendo a una montura con
+  el gancho). Se mide en el mundo, no en la vista encogida: antes se escondía al andar.
 - Nadando, cayendo y montado el cuerpo cuelga de los ojos y no de los pies.
 - El propio cuerpo no da sombra ni se refleja: eso lo hace el entero, con cabeza.
 - Para comparar: `--sin-cuerpo` (la de antes) y `--primera` (montado, con

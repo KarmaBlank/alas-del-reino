@@ -1209,6 +1209,7 @@ public partial class IconPainter : CustomPainter
 
     public override void Paint(Canvas canvas, Size size)
     {
+        if (Combat.Domain.ForgedBlade.Of(Id) is { } forged) { Combat.Presentation.ForgedDrawing.Icon(canvas, forged, size); return; }
         canvas.DrawImageRect(Atlas.Image, Atlas.RectOf(Id), Offset.Zero & size, D.Also(new global::Worldloom.Interfaz.Paint(), o93_ => { o93_.FilterQuality = FilterQuality.Medium; }));
     }
 

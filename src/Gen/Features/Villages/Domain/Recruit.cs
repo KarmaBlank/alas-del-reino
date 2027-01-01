@@ -310,11 +310,11 @@ public static partial class RecruitRules
         switch (way)
         {
             case var c24_ when c24_ == RecruitWay.Friendship:
-                return (f >= FriendNeeded) ? (string)(null) : (string)($"Todavía no te conoce tanto (amistad {f} de {FriendNeeded})");
+                return (f >= FriendNeeded) ? (string)(null) : (string)($"Necesitas más amistad ({f} de {FriendNeeded})");
             case var c25_ when c25_ == RecruitWay.Payment:
                 if (f < ListenFrom)
                 {
-                    return $"Charlen unos días primero (amistad {ListenFrom})";
+                    return $"Necesitas más amistad ({ListenFrom})";
                 }
                 foreach (var e in t.Pay.Entries)
                 {
@@ -327,7 +327,7 @@ public static partial class RecruitRules
             case var c26_ when c26_ == RecruitWay.Mission:
                 if (f < ListenFrom)
                 {
-                    return $"Charlen unos días primero (amistad {ListenFrom})";
+                    return $"Necesitas más amistad ({ListenFrom})";
                 }
                 if (!MissionTaken(p, pr))
                 {

@@ -383,6 +383,7 @@ public static partial class ResourceMeshes
     /// </summary>
     public static MeshArrays Held(string id)
     {
+        if (Combat.Domain.ForgedBlade.Of(id) is { } forged) return Combat.Data.ForgedMesh.Blade(forged);
         var m = new MeshArrays();
         var metal = Vector3.Create(0.62, 0.64, 0.68);
         var metalDark = Vector3.Create(0.4, 0.42, 0.46);
@@ -919,6 +920,7 @@ public static partial class ResourceMeshes
     /// <summary>El objeto [id] suelto en el suelo (o en la mano, para la barra).</summary>
     public static MeshArrays Item(string id)
     {
+        if (Combat.Domain.ForgedBlade.Of(id) is { } forged) return Combat.Data.ForgedMesh.Lying(forged);
         switch (id)
         {
             case var c26_ when c26_ == Items.Madera:

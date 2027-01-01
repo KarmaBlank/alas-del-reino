@@ -43,8 +43,8 @@ public static class CrewWords
     /// <summary>Lo que falta para que alguien la atienda.</summary>
     public static string Missing(FarmJob j, bool stable)
     {
-        if (j is null) return "Esta la trabajas tú: avanza mientras estás aquí.";
-        var how = stable ? "Mándala al establo desde la mochila, en Criaturas." : "Las criaturas trabajan si hay un establo en la base: se construye con el martillo, en Estaciones.";
-        return $"Avanza mientras estás aquí. También puede atenderla {Who(j)}. {how}";
+        if (j is null) return "Solo funciona mientras estás cerca.";
+        var how = stable ? "Asígnala a un establo en la mochila, en Criaturas." : "Construye un establo para que tus criaturas trabajen (martillo, en Estaciones).";
+        return $"Funciona mientras estás cerca. También puede trabajar aquí {Who(j)}. {how}";
     }
 }

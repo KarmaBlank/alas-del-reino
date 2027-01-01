@@ -171,11 +171,11 @@ public static partial class TitanRealmsTestLib
         {
             var sky = TitanDeck.Orders(TitanRealm.Cielo, holds: false);
             Comprobar.Expect((((string Detail, string Label))(object)sky.First).Label, Comprobar.Contains("Volar"));
-            Comprobar.Expect((((string Detail, string Label))(object)sky.Last).Detail, Comprobar.IsNot(Comprobar.Contains("valles")));
+            Comprobar.Expect((((string Detail, string Label))(object)sky.Last).Detail, Comprobar.IsNot(Comprobar.Contains("continente")));
             var sea = TitanDeck.Orders(TitanRealm.Mar, holds: true);
             Comprobar.Expect((((string Detail, string Label))(object)sea.First).Label, Comprobar.Contains("Nadar"));
             Comprobar.Expect(sea[1].Label, "Seguir");
-            Comprobar.Expect((((string Detail, string Label))(object)TitanDeck.Orders(TitanRealm.Tierra, holds: false).Last).Detail, Comprobar.Contains("valles"));
+            Comprobar.Expect((((string Detail, string Label))(object)TitanDeck.Orders(TitanRealm.Tierra, holds: false).Last).Detail, Comprobar.Contains("continente"));
         });
     }
 }

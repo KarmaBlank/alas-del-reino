@@ -87,7 +87,7 @@ public static partial class FishingFightTestLib
             });
             Comprobar.Expect(g.Phase, FishPhase.Lost);
             Comprobar.Expect(g.LostReason, Comprobar.Contains("sedal"));
-            Comprobar.Expect(g.LostReason, Comprobar.Contains("llevó"));
+            Comprobar.Expect(g.LostReason, Comprobar.Contains("acabó"));
         });
         Comprobar.Test("recoger mientras tira sin contrarrestar rompe el sedal", () =>
         {
@@ -162,7 +162,7 @@ public static partial class FishingFightTestLib
                 g2.Tick(dt);
             });
             Comprobar.Expect(g.Mood, FishMood.Run);
-            Comprobar.Expect(g.LostReason, "Se llevó todo el sedal");
+            Comprobar.Expect(g.LostReason, "Se acabó el sedal");
             Comprobar.Expect(t, Comprobar.LessThan(40L));
         });
         Comprobar.Test("recoger contrarrestando acerca el pez sin romper el sedal (§4.2.8)", () =>

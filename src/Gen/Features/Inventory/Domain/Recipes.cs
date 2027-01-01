@@ -122,7 +122,8 @@ public static partial class Recipes
                 return r;
             }
         }
-        return null;
+        // Las armas a la medida: la receta sale del id (`forja_y_hechizos.md` §2.5).
+        return Combat.Domain.ForgedBlade.RecipeOf(id);
     }
 }
 

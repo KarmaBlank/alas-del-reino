@@ -50,10 +50,10 @@ public static partial class RaftRules
     public const double MinDepth = 0.6;
     /// <summary>Hasta dónde llega desde su centro (u).</summary>
     public const double MaxSpan = 9.0;
-    public const string NeedsWater = "La balsa va en el agua, donde haya hondura";
-    public const string TooHeavy = "La balsa no aguanta más peso";
-    public const string OffDeck = "Va sobre los troncos";
-    public const string Apart = "Los troncos van pegados a la balsa";
+    public const string NeedsWater = "Necesitas agua más profunda";
+    public const string TooHeavy = "La balsa lleva demasiado peso";
+    public const string OffDeck = "Colócalo sobre los troncos";
+    public const string Apart = "Coloca los troncos junto a la balsa";
     public const string Splits = "La balsa se partiría";
     public const string Holds = "Tiene algo encima";
 

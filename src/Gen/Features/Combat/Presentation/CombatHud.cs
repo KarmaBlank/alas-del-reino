@@ -311,7 +311,7 @@ public partial class GearSlotsView : StatelessWidget
     public static Widget _slot(string id, string label, double k, HudIcon icon = null)
     {
         bool full = id is not null;
-        return new Tooltip(message: full ? label : $"{label}: vacía. Equípala en la mochila (Tab)", child: new SizedBox(width: 32L * k, height: 32L * k, child: new Stack(children: D.Build(new DartList<Widget>(), l2_ =>
+        return new Tooltip(message: full ? label : $"{label}: vacío. Equípalo en la mochila (Tab)", child: new SizedBox(width: 32L * k, height: 32L * k, child: new Stack(children: D.Build(new DartList<Widget>(), l2_ =>
         {
             l2_.Add(new Positioned(default(Positioned.CtorFill), child: new DecoratedBox(decoration: new BoxDecoration(color: full ? (Color)(UiColors.PaperSolid) : (Color)(null), borderRadius: new BorderRadius(default(BorderRadius.CtorCircular), 6L * k), border: Border.All(color: full ? UiColors.InkSoft : UiColors.InkFaint, width: (full ? 1.2 : 0.8) * k)), child: new Center(child: full ? (Widget)(new ItemIcon(id, size: 28L * k)) : (Widget)(new Opacity(opacity: 0.3, child: (icon is not null) ? (StatelessWidget)(new HudIconView(icon, size: 22L * k, mono: true)) : (StatelessWidget)(new Text(DartString.At(label, 0L), style: UiText.Detail(k)))))))));
             if (full)
@@ -1130,7 +1130,7 @@ public static partial class CombatHudLib
         {
             l28_.Add(new Text(m.Name, style: UiText.Detail(k, color: UiColors.Ink).CopyWith(fontWeight: FontWeight.W600)));
             l28_.Add(new SizedBox(height: 2L * k));
-            l28_.Add(new Text(low ? "Aguante · ¡se cansa!" : "Aguante", style: UiText.Detail(k, color: low ? UiColors.Ember : UiColors.InkMuted)));
+            l28_.Add(new Text(low ? "Resistencia · ¡casi agotada!" : "Aguante", style: UiText.Detail(k, color: low ? UiColors.Ember : UiColors.InkMuted)));
             l28_.Add(new SizedBox(height: 2L * k));
             l28_.Add(new SizedBox(width: 190L * k, child: CombatHudLib._bar(m.Hp, low ? UiColors.Ember : UiColors.Moss, k, height: 7.0)));
             l28_.Add(new SizedBox(height: UiSpace.Sm * k));
@@ -1216,7 +1216,7 @@ public static partial class CombatHudLib
                     new SizedBox(width: 150L * k, child: new Column(crossAxisAlignment: CrossAxisAlignment.Start, mainAxisSize: MainAxisSize.Min, children: DartList<Widget>.Of(new Widget[]
                     {
                         new Text(v.Aiming ? "¡A esa!" : v.Duty == PalDuty.Heel ? "¡A pelear!" : "¡Conmigo!", style: UiText.Body(k)),
-                        new Text(v.Duty == PalDuty.Heel ? "A tu lado" : v.Duty == PalDuty.Sent ? "Va por la que dijiste" : "Pelea sola", style: UiText.Detail(k)),
+                        new Text(v.Duty == PalDuty.Heel ? "A tu lado" : v.Duty == PalDuty.Sent ? "Atacando a tu objetivo" : "Pelea sola", style: UiText.Detail(k)),
                         new SizedBox(height: 2L * k),
                         CombatHudLib._bar(v.Charge, ready ? UiColors.Gold : UiColors.GoldInk, k),
                     }))),

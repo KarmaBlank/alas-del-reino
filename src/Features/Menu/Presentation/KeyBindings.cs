@@ -42,7 +42,7 @@ public sealed class KeyBindings(Key key = null) : StatefulWidget(key)
             };
             if (Open)
             {
-                rows.Add(new Text(_asked is not null ? "Aprieta la tecla nueva · Esc: dejarla como está" : _note ?? "Clic en una y aprieta la nueva. Si ya la usa otra acción, se cambian entre ellas.", style: UiText.Detail(k)));
+                rows.Add(new Text(_asked is not null ? "Presiona la tecla nueva · Esc: cancelar" : _note ?? "Haz clic en una acción y presiona la tecla nueva. Si ya está en uso, se intercambian.", style: UiText.Detail(k)));
                 rows.Add(new SizedBox(height: UiSpace.Xs * k));
                 var cells = new DartList<Widget>();
                 foreach (var (key, what) in KeyMap.Actions)
@@ -55,7 +55,7 @@ public sealed class KeyBindings(Key key = null) : StatefulWidget(key)
                     }))))));
                 }
                 rows.Add(new Wrap(spacing: UiSpace.Md * k, runSpacing: UiSpace.Xs * k, children: cells));
-                if (KeyMap.Changed) rows.Add(new Padding(padding: new EdgeInsets(default(EdgeInsets.CtorOnly), top: UiSpace.Sm * k), child: new UiButton(label: "Volver a las teclas de siempre", onTap: () => SetState(() => { KeyMap.Reset(); _note = null; }))));
+                if (KeyMap.Changed) rows.Add(new Padding(padding: new EdgeInsets(default(EdgeInsets.CtorOnly), top: UiSpace.Sm * k), child: new UiButton(label: "Restablecer teclas", onTap: () => SetState(() => { KeyMap.Reset(); _note = null; }))));
             }
             return new Column(crossAxisAlignment: CrossAxisAlignment.Start, mainAxisSize: MainAxisSize.Min, children: rows);
         }

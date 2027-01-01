@@ -66,7 +66,10 @@ public sealed partial class FightEventKind : DartEnum
     /// <summary>El rayo que corrió por el agua (`combate_v3.md` §6.1).</summary>
     public static readonly FightEventKind Shock = new("shock", 14);
 
-    public static readonly DartList<FightEventKind> Values = DartList<FightEventKind>.Unmodifiable(new FightEventKind[] { Windup, Impact, Interrupt, Hit, Reaction, Broken, Staggered, Tired, Ability, Parry, Dismount, Joined, Left, End, Shock });
+    /// <summary>La Barrera de [actor] paró el golpe a [target] (`forja_y_hechizos.md` §2.7).</summary>
+    public static readonly FightEventKind Warded = new("warded", 15);
+
+    public static readonly DartList<FightEventKind> Values = DartList<FightEventKind>.Unmodifiable(new FightEventKind[] { Windup, Impact, Interrupt, Hit, Reaction, Broken, Staggered, Tired, Ability, Parry, Dismount, Joined, Left, End, Shock, Warded });
 
     private FightEventKind(string enumName, long enumIndex) : base(enumName, enumIndex) { }
 }
@@ -460,6 +463,8 @@ public partial class FightPlayer
     /// <summary>La última salvaje que golpeó y hace cuánto (§7.2).</summary>
     public string LastHit;
     public double SinceHit = 99.0;
+    /// <summary>Hacia dónde tiene alzada la Barrera (unitario); en cero, abajo.</summary>
+    public readonly Vector3 Ward = new Vector3(default(Vector3.CtorZero));
 
     public FightPlayer(string id)
     {
@@ -473,6 +478,7 @@ public partial class FightPlayer
         o19_.Pos.SetValues((D.Num(p[0])), (D.Num(p[1])), (D.Num(p[2])));
         o19_.Creature = (string)j["c"];
         o19_.Mounted = D.Eq(j["m"], true);
+        if (D.AsList<object>(j["w"]) is { } ward) o19_.Ward.SetValues(D.Num(ward[0]), D.Num(ward[1]), D.Num(ward[2]));
         o19_.SwapLock = ((D.NumOrNull(j["sl"])) is { } t20_ ? t20_ : default(double?)) ?? 0.0;
         return o19_;
     }
@@ -491,6 +497,7 @@ public partial class FightPlayer
             { "c", Creature },
             { "m", Mounted },
             { "sl", SwapLock },
+            { "w", Ward.Length2 > 0.5 ? DartList<double>.Of(new double[] { Ward.X, Ward.Y, Ward.Z }) : null },
         };
     }
 }
@@ -1287,7 +1294,7 @@ public partial class ActionFight
     /// El PC del jugador decidió cómo le fue contra el golpe de [wildId]
     /// (§4.4): con parry la salvaje queda tambaleada y abierta.
     /// </summary>
-    public void GuardOutcome(string player, string wildId, GuardResult r)
+    public void GuardOutcome(string player, string wildId, GuardResult r, double poise = WildPosture.ParryPoise)
     {
         var f = Fighters[wildId];
         if ((f is null) || f.Tired)
@@ -1297,7 +1304,7 @@ public partial class ActionFight
         if (r == GuardResult.Parried)
         {
             _stagger(f, ParryStagger, byPlayer: true);
-            _poise(f, WildPosture.ParryPoise, byPlayer: true);
+            _poise(f, poise, byPlayer: true);
             Events.Add(new FightEvent(FightEventKind.Parry, actor: player, target: wildId, at: f.Pos.Clone()));
             var mine = CreatureOf(player);
             if (mine is not null)
@@ -1332,6 +1339,25 @@ public partial class ActionFight
         f.Charge = System.Math.Min(1.0, f.Charge + amount * f.ChargeRate);
     }
 
+    /// <summary>Hasta dónde cubre la Barrera (u).</summary>
+    public const double WardRadius = 2.5;
+
+    /// <summary>
+    /// Quién cubre con su Barrera a lo que está en [at] de un golpe que viene
+    /// de [from]; null: nadie. Cubre a su lado y detrás, no lo que le llega
+    /// al mago por la espalda.
+    /// </summary>
+    public string WardOver(Vector3 at, Vector3 from, string except = null)
+    {
+        foreach (var p in Players.Values)
+        {
+            if (p.Id == except || p.Ward.Length2 < 0.5 || p.Pos.DistanceTo(at) > WardRadius) continue;
+            var to = from - p.Pos;
+            if (to.Length2 < 1e-9 || to.Normalized().Dot(p.Ward) > -0.2) return p.Id;
+        }
+        return null;
+    }
+
     /// <summary>
     /// Golpe entre criaturas (§8.4) con elementos (§7.4). [t] null: zarpazo
     /// físico de poder [power].
@@ -1340,6 +1366,12 @@ public partial class ActionFight
     {
         if (to.Tired)
         {
+            return;
+        }
+        // La Barrera de un jugador cubre a los suyos (`forja_y_hechizos.md` §2.7).
+        if (from.Wild && (!to.Wild) && WardOver(to.Pos, from.Pos) is { } mage)
+        {
+            Events.Add(new FightEvent(FightEventKind.Warded, actor: mage, target: to.Id, at: to.Pos.Clone()));
             return;
         }
         var element = (t is { } t47_ ? t47_.Element : default(CreatureElement));

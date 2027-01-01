@@ -158,7 +158,7 @@ public static partial class Items
     /// </summary>
     public static ItemDef Of(string id)
     {
-        var d = _byId[id] ?? new ItemDef(id, id, ItemKind.Material);
+        var d = _byId[id] ?? Combat.Domain.ForgedBlade.ItemOf(id) ?? new ItemDef(id, id, ItemKind.Material);
         // El ganado cargado lleva el nombre del planeta (`fauna_por_planeta.md`
         // §6.2): «Tavua (gallina) dormida».
         var codex = PlanetCodex.Active;
@@ -176,6 +176,6 @@ public static partial class Items
 
     public static bool IsKnown(string id)
     {
-        return _byId.ContainsKey(id);
+        return _byId.ContainsKey(id) || Combat.Domain.ForgedBlade.Of(id) is not null;
     }
 }

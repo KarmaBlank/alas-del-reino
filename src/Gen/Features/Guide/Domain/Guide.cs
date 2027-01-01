@@ -188,7 +188,7 @@ public static partial class GuideLib
     /// </summary>
     public static readonly DartList<GuideStep> GuideSteps = DartList<GuideStep>.Of(new GuideStep[]
     {
-        new GuideStep("camina", "Camina y mira", "Da unos pasos por el mundo. Ojo: las caídas altas lastiman.", "WASD caminar · Shift correr · Espacio saltar · clic: mirar con el mouse", (GuideSnapshot s) => s.Walked >= 15L),
-        new GuideStep("recoge", "Recoge y abre tu mochila", ("Junta ramas, piedras y hierba del suelo. Cada cosa nueva te enseña " + "qué puedes hacer con ella: míralo en la mochila."), "E recoger · mantén E arrancar hierba · Tab mochila y recetas", (GuideSnapshot s) => (s.Items >= 3 && s.BagOpened) || s.Settled),
+        new GuideStep("camina", "Camina y mira", "Camina un poco. Cuidado con las caídas altas.", "WASD caminar · Shift correr · Espacio saltar · clic: mirar con el mouse", (GuideSnapshot s) => s.Walked >= 15L),
+        new GuideStep("recoge", "Recoge y abre tu mochila", ("Junta ramas, piedras y hierba. Cada material nuevo desbloquea recetas " + "que puedes ver en la mochila."), "E recoger · mantén E arrancar hierba · Tab mochila y recetas", (GuideSnapshot s) => (s.Items >= 3 && s.BagOpened) || s.Settled),
     });
 }

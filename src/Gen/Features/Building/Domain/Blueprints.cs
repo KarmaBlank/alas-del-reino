@@ -768,7 +768,7 @@ public partial class PlanSeat
         {
             _berm(@out, @out.Sublist(0L, @base), w, d, ox, oz, level, groundAt);
         }
-        string why = steep ? (string)("Muy desnivelado: busca un lugar más plano") : (string)(null);
+        string why = steep ? (string)("El terreno no es lo bastante plano") : (string)(null);
         // Cada pilar y cada cimiento baja justo hasta el terreno (§2.1 v3).
         var masks = D.Build(new DartMap<long, long>(), l24_ =>
         {

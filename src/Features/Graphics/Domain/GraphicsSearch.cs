@@ -29,7 +29,7 @@ public sealed class GraphicsSearch(double targetFps, int distance = 1)
         ("Resolución 70 %", o => o with { Scale = 70 }),
         ("Nubes bajas", o => o with { Clouds = 0 }),
         ("Resolución 60 %", o => o with { Scale = 60 }),
-        ("Pasto menos tupido", o => o with { GrassDensity = 50 }),
+        ("Menos pasto", o => o with { GrassDensity = 50 }),
         ("Pasto cerca", o => o with { Grass = 0 }),
         ("Resolución 50 %", o => o with { Scale = 50 }),
         ("Distancia corta", o => o with { Distance = o.Distance == 3 ? 3 : 0 }),

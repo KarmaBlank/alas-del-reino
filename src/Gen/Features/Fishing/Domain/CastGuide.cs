@@ -73,7 +73,7 @@ public static partial class CastGuide
     public const long RaySplits = 6;
     public const double FarStep = 1.0;
     public const double FarLook = 40.0;
-    public const string MoreText = "Carga más para llegar al agua";
+    public const string MoreText = "Lanza más lejos para llegar al agua";
     /// <summary>Hondura máxima para pescar parado en el agua (u, la cintura).</summary>
     public const double WadeMaxDepth = 0.12;
     /// <summary>

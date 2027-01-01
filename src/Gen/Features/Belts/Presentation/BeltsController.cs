@@ -376,7 +376,7 @@ public partial class BeltsController
                 continue;
             }
             bool only = b.Only == held;
-            yield return new InteractOffer(key: ("cinta", b.From, b.To), point: at, radius: 0.1, reach: BeltRules.TieReach, label: _holding ? "E  Recoger la cinta" : only ? "E  Que lleve de todo" : $"E  Que lleve solo {DartString.ToLowerCase(Items.Of(held).Name)}", name: "Cinta", act: () =>
+            yield return new InteractOffer(key: ("cinta", b.From, b.To), point: at, radius: 0.1, reach: BeltRules.TieReach, label: _holding ? "E  Recoger la cinta" : only ? "E  Transportar todo" : $"E  Transportar solo {DartString.ToLowerCase(Items.Of(held).Name)}", name: "Cinta", act: () =>
             {
                 if (_holding)
                 {
@@ -410,7 +410,7 @@ public partial class BeltsController
 
     public string _problem(long a, long b)
     {
-        return _state.TieProblem(Build, a, b) ?? (_buried(a, b) ? (string)("El suelo la tapa: pon un rodillo") : (string)(null));
+        return _state.TieProblem(Build, a, b) ?? (_buried(a, b) ? (string)("El suelo está en medio. Pon un rodillo") : (string)(null));
     }
 
     public long _costTo(long a, long b)
@@ -434,7 +434,7 @@ public partial class BeltsController
         }
         if (from.Value == id)
         {
-            return "E  Soltar la punta";
+            return "E  Cancelar";
         }
         if (_state.Belts.ContainsKey((from.Value, id)))
         {
@@ -446,7 +446,7 @@ public partial class BeltsController
             return why;
         }
         long n = _costTo(from.Value, id);
-        return (Camp.Inventory.Count(BeltItems.Cinta) < n) ? $"Te faltan cintas: pide {n}" : $"E  Tender hasta aquí ({n} {((n == 1) ? "cinta" : "cintas")})";
+        return (Camp.Inventory.Count(BeltItems.Cinta) < n) ? $"Necesitas {n} cintas" : $"E  Conectar aquí ({n} {((n == 1) ? "cinta" : "cintas")})";
     }
 
     /// <summary>La E sobre la pieza [id] con la cinta en la mano.</summary>
@@ -778,7 +778,7 @@ public partial class BeltsController
             _from = null;
             if ((foot is not null) && _holding)
             {
-                Camp.Say("La cinta no da más: se soltó");
+                Camp.Say("La cinta no llega tan lejos");
             }
             return;
         }
@@ -823,7 +823,7 @@ public partial class BeltsController
         long o = _state.OutOf(id).Length;
         if ((i + o) == 0)
         {
-            return "Rodillo · tiende una cinta hasta él";
+            return "Rodillo · sin cintas";
         }
         if (o == 0)
         {

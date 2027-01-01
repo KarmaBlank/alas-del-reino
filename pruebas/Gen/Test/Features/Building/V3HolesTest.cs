@@ -25,18 +25,18 @@ public static partial class V3HolesTestLib
                 Comprobar.Expect(WallHoles.Why(Pieces.Pared, window), Comprobar.IsNull);
                 Comprobar.Expect(WallHoles.Why(Pieces.ParedLadrillo, door | window), Comprobar.IsNull);
             });
-            Comprobar.Test("una fila o una columna entera abierta: «Así se cae la pared»", () =>
+            Comprobar.Test("una fila o una columna entera abierta: «El hueco es demasiado grande»", () =>
             {
                 long row = cells(DartList<(long, long)>.Of(new (long, long)[] { (1L, 0L), (1L, 1L), (1L, 2L), (1L, 3L) }));
                 long col = cells(DartList<(long, long)>.Of(new (long, long)[] { (0L, 3L), (1L, 3L), (2L, 3L), (3L, 3L) }));
-                Comprobar.Expect(WallHoles.Why(Pieces.ParedPiedra, row), "Así se cae la pared");
-                Comprobar.Expect(WallHoles.Why(Pieces.ParedPiedra, col), "Así se cae la pared");
+                Comprobar.Expect(WallHoles.Why(Pieces.ParedPiedra, row), "El hueco es demasiado grande");
+                Comprobar.Expect(WallHoles.Why(Pieces.ParedPiedra, col), "El hueco es demasiado grande");
             });
             Comprobar.Test("un pedazo suelto tampoco", () =>
             {
                 // El cuadro (2, 1) queda rodeado de huecos.
                 long island = cells(DartList<(long, long)>.Of(new (long, long)[] { (2L, 0L), (2L, 2L), (1L, 1L), (3L, 1L) }));
-                Comprobar.Expect(WallHoles.Why(Pieces.ParedPiedra, island), "Así se cae la pared");
+                Comprobar.Expect(WallHoles.Why(Pieces.ParedPiedra, island), "El hueco es demasiado grande");
             });
             Comprobar.Test("la media pared tiene 2 filas", () =>
             {

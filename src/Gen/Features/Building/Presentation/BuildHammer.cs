@@ -536,7 +536,7 @@ public partial class Hammer
         }
         if (Plan is not null)
         {
-            string what2 = (a is null) ? "Mira hacia tierra firme" : a.Why ?? $"Clic  Proyectar {Plan.Name}";
+            string what2 = (a is null) ? "Apunta al suelo" : a.Why ?? $"Clic  Proyectar {Plan.Name}";
             return ($"{what2}  ·  R  Girar" + "  ·  Clic der.  Soltar  ·  Q  Piezas");
         }
         string mode = Grid ? "G  Grilla" : "G  Libre";
@@ -936,7 +936,7 @@ public partial class Hammer
         Vector3 foundAt = default;
         if (fit.Wet)
         {
-            why = "Hay agua: busca tierra firme";
+            why = "No se puede construir en el agua";
         }
         if (@base is null)
         {
@@ -1021,7 +1021,7 @@ public partial class Hammer
         {
             if (Plan is not null)
             {
-                C.Camp.Say("Mira hacia tierra firme");
+                C.Camp.Say("Apunta al suelo");
             }
             return true;
         }
@@ -1202,7 +1202,7 @@ public partial class Hammer
         }).Join(", ")}";
         if (picked.IsEmpty)
         {
-            C.Camp.Say(DartString.IsEmpty(missingText) ? "Nada del andamio cabe: algo está en el camino" : $"No alcanza para ninguna pieza · {missingText}");
+            C.Camp.Say(DartString.IsEmpty(missingText) ? "No hay espacio para construir" : $"Faltan materiales · {missingText}");
             return true;
         }
         (DartMap<long, DartMap<string, long>> Chests, DartMap<string, long> Inv) pay = BuildState.PlanPayment(cost, C.Inventory, chests).Value;
@@ -1302,7 +1302,7 @@ public partial class Hammer
                 SearchLog.Add($"rumbo +{k * 45}°: {near}");
                 continue;
             }
-            first ??= (got is { } t52_ ? t52_.Why : default(string)) ?? "Mira hacia tierra firme";
+            first ??= (got is { } t52_ ? t52_.Why : default(string)) ?? "Apunta al suelo";
             (Vector3 At, DartList<(long Index, string Why)> Clashes, long D, BaseFrame Frame, long Loose, DartList<string> LooseWhat, double Ox, double Oz, PlanSeat Seat, long W, bool Wet)? fit = _fit;
             SearchLog.Add(($"rumbo +{k * 45}°: {((got is { } t53_ ? t53_.Why : default(string)) ?? "sin tierra")}" + $"{(((fit is not null) && fit.Value.Loose > 0) ? $"\n    {fit.Value.LooseWhat.Join("\n    ")}" : "")}"));
         }
@@ -1927,7 +1927,7 @@ public partial class Hammer
         {
             if (!paint)
             {
-                C.Camp.Say("Esa pieza no se abre: prueba en una pared");
+                C.Camp.Say("Solo puedes abrir huecos en paredes");
             }
             return !paint;
         }

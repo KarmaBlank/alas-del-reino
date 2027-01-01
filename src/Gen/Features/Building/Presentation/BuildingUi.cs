@@ -384,7 +384,7 @@ public partial class ChestPanel : StatelessWidget
             {
                 new Grid(chest, columns: 6L, onTap: C.TakeFromChest, count: (((BuildPanel)(object)C.Panel.Value) == BuildPanel.Bags) ? (long?)(C.Gear.ShownSlots) : (long?)(null)),
                 new SizedBox(height: 8L * k),
-                new UiButton(label: "Dejar lo que ya hay aquí", onTap: C.DepositMatching),
+                new UiButton(label: "Conservar lo que hay aquí", onTap: C.DepositMatching),
             })),
             new SizedBox(width: 18L * k),
             new Column(mainAxisSize: MainAxisSize.Min, children: DartList<Widget>.Of(new Widget[]

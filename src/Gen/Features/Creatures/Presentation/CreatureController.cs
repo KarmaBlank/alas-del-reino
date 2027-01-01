@@ -1402,13 +1402,13 @@ public partial class CreatureController
         {
             // La rara la huele y no la quiere: no suma ni gasta (§17.12).
             best.Body.LookTarget = me;
-            _say($"{s.Name} la huele y no la quiere", detail: TameDiet.Hint(s));
+            _say($"A {s.Name} no le gusta esa comida", detail: TameDiet.Hint(s));
             return false;
         }
         if (taste == Taste.Small)
         {
             best.Body.LookTarget = me;
-            _say($"A {s.Name} le queda chica", detail: "Quiere un plato cocinado");
+            _say($"{s.Name} necesita algo mejor", detail: "Quiere un plato cocinado");
             return false;
         }
         double had = best.Trust.Value;
@@ -1430,7 +1430,7 @@ public partial class CreatureController
         {
             _saveNow();
         }
-        _feed(best, item ?? InHand?.Invoke(), s.Name, had, best.Trust.Value, happy, best.Trust.Ready ? (WildRide._wants(best) ? "E  Súbete y aguanta" : "Mantén H para domarla") : (taste == Taste.Half) ? "Un plato mejor la convence antes" : "Te sigue");
+        _feed(best, item ?? InHand?.Invoke(), s.Name, had, best.Trust.Value, happy, best.Trust.Ready ? (WildRide._wants(best) ? "E  Montar y resistir" : "Mantén H para domarla") : (taste == Taste.Half) ? "Con mejor comida es más rápido" : "Te sigue");
         if (fav)
         {
             ResearchTask(s.Number, CodexTask.Favorite);
@@ -2927,7 +2927,7 @@ public partial class CreatureController
         {
             return "No se monta";
         }
-        return l.Genome.Rideable ? "Se monta: acércate y E" : "Se podrá montar de adulta";
+        return l.Genome.Rideable ? "Acércate y presiona E para montarla" : "Se podrá montar de adulta";
     }
 
     /// <summary>Alto del huevo de [s] (u): crece con la especie.</summary>
@@ -3189,7 +3189,7 @@ public partial class CreatureController
             _companion = o84_;
         }
         _saveNow();
-        _say($"¡Nació una cría de {c.Species.Name}!", detail: (milestone is not null) ? $"¡{milestone.Value} especies vinculadas en el Códice!" : c.Genome.Rare ? "¡Es de la variante rara!" : "Ya está en tu grupo · crece contigo");
+        _say($"¡Nació una cría de {c.Species.Name}!", detail: (milestone is not null) ? $"¡{milestone.Value} especies vinculadas en el Códice!" : c.Genome.Rare ? "¡Es de la variante rara!" : "Ya está en tu grupo");
         ResearchTask(c.Species.Number, CodexTask.Bond);
         ResearchTask(c.Species.Number, CodexTask.Egg);
     }

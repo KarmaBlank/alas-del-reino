@@ -138,7 +138,7 @@ public class WornColumn(WornHooks you, CreatureGearHooks pals, Inventory bag, Ke
             new Row(children: DartList<Widget>.Of(
             [
                 new DragTarget<object>(onWillAcceptWithDetails: d => d.Data is CreatureRow && pals.Blocked() is null, onAcceptWithDetails: d => pals.Equip(((CreatureRow)d.Data).Pal),
-                    builder: (_, over, _) => new UiTip(() => Tip(r.Name, r.Role, null, pals.Blocked() ?? "V: llamarla o despedirla", k), Frame(big * k, k, Face(r, (big - 8) * k), over.IsNotEmpty))),
+                    builder: (_, over, _) => new UiTip(() => Tip(r.Name, r.Role, null, pals.Blocked() ?? "V: llamar o guardar", k), Frame(big * k, k, Face(r, (big - 8) * k), over.IsNotEmpty))),
                 new SizedBox(width: 8 * k),
                 new Column(children: DartList<Widget>.Of(
                 [
@@ -162,7 +162,7 @@ public class WornColumn(WornHooks you, CreatureGearHooks pals, Inventory bag, Ke
         return new MouseRegion(cursor: SystemMouseCursors.Click, child: new GestureDetector(
             onTap: () => { if (HardwareKeyboard.Instance.IsControlPressed) pals.Equip(r.Pal); },
             child: new Draggable<CreatureRow>(data: r, feedback: Face(r, size), childWhenDragging: Frame(size, k, new SizedBox(default(SizedBox.CtorShrink)), full: false),
-                child: new UiTip(() => Tip(r.Name, r.Role, null, pals.Blocked() ?? "Ctrl+clic o arrástrala: que vaya contigo", k), tile))));
+                child: new UiTip(() => Tip(r.Name, r.Role, null, pals.Blocked() ?? "Ctrl+clic o arrastra para elegirla como compañera", k), tile))));
     }
 
     /// <summary>Ctrl+clic en la casilla [i] de la mochila: ponértelo, o ponérselo a ella. false: no es equipo.</summary>

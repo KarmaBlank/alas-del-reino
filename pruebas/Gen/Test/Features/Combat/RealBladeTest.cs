@@ -15,6 +15,11 @@ public static partial class RealBladeTestLib
             CombatItems.Mandoble,
             CombatItems.Lanza,
             CombatItems.Maza,
+            // De la forja: katana, mandoble, daga y una con escudo (`forja_y_hechizos.md` §2.5).
+            "forja_50311230",
+            "forja_83010030",
+            "forja_01002020",
+            "forja_32000034",
         });
         Comprobar.Test("el largo de cada arma es el de su malla en la mano", () =>
         {

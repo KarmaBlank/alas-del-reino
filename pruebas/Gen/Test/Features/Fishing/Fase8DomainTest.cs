@@ -52,7 +52,7 @@ public static partial class Fase8DomainTestLib
                 var g = cast(() => 0.5);
                 g.Press();
                 Comprobar.Expect(g.Phase, FishPhase.Lost);
-                Comprobar.Expect(g.LostReason, Comprobar.Contains("antes"));
+                Comprobar.Expect(g.LostReason, Comprobar.Contains("pronto"));
             });
             Comprobar.Test("picada a tiempo clava y empieza la pelea", () =>
             {

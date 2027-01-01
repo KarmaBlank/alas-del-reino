@@ -213,12 +213,12 @@ public partial class FireRecallText
 
     public string MovedAway
     {
-        get => _en ? "You moved: the return was cut short" : "Te moviste: se cortó la vuelta";
+        get => _en ? "You moved: the return was cut short" : "Regreso cancelado: te moviste";
     }
 
     public string Hurt
     {
-        get => _en ? "A hit cut the return short" : "Un golpe cortó la vuelta";
+        get => _en ? "A hit cut the return short" : "Regreso cancelado: recibiste daño";
     }
 
     public string ArrivedFire

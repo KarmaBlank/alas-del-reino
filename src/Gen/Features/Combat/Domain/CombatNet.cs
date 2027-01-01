@@ -51,9 +51,15 @@ public static partial class CombatNet
     }
 
     /// <summary>Cómo te fue contra el golpe de [wild] (parry, bloqueo, golpe).</summary>
-    public static DartMap<string, object> Guard(long zoneId, string wild, GuardResult r)
+    public static DartMap<string, object> Guard(long zoneId, string wild, GuardResult r, double poise = WildPosture.ParryPoise)
     {
-        return new DartMap<string, object> { { "k", "f6golpe" }, { "z", zoneId }, { "w", wild }, { "r", r.Index } };
+        return new DartMap<string, object> { { "k", "f6golpe" }, { "z", zoneId }, { "w", wild }, { "r", r.Index }, { "q", poise } };
+    }
+
+    /// <summary>Tu Barrera subió, giró o bajó ([aim] null).</summary>
+    public static DartMap<string, object> Ward(long zoneId, Vector3 aim)
+    {
+        return new DartMap<string, object> { { "k", "f6barr" }, { "z", zoneId }, { "a", aim is null ? null : DartList<double>.Of(new double[] { aim.X, aim.Y, aim.Z }) } };
     }
 
     /// <summary>El golpe de [wild] alcanzó a tu montura (no esquivó).</summary>

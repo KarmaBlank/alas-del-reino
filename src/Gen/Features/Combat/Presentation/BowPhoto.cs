@@ -22,6 +22,7 @@ public static partial class BowPhoto
 {
     /// <summary>La carpeta de `estado.txt` (null: apagado).</summary>
     public static string Dir;
+    public static bool Forge;
     /// <summary>El guion de todas las armas (`--foto-armas`) en vez del del arco.</summary>
     public static bool Weapons = false;
     /// <summary>El guion de la mano contra el suelo (`--foto-mano`, §18.27).</summary>
@@ -84,6 +85,24 @@ public static partial class BowPhoto
         l1_.Add(("suelo_hacha_golpe", Items.Hacha, (WeaponPose)(null), ChopSwing.ImpactAt, false));
         l1_.Add(("suelo_azada", FarmItems.Azada, (WeaponPose)(null), (double?)(null), false));
         l1_.Add(("suelo_arco_tenso", CombatItems.Arco, WeaponPose.Bow(1.0), (double?)(null), false));
+    });
+    /// <summary>`--foto-forja`: hojas a la medida y los cuatro escudos, en la mano y en el cuerpo (`forja_y_hechizos.md` §2.5).</summary>
+    public static readonly DartList<(string, string, WeaponPose, double?, bool)> ForgeSteps = D.Build(new DartList<(string, string, WeaponPose, double?, bool)>(), l_ =>
+    {
+        l_.Add(("inicio", (string)(null), (WeaponPose)(null), (double?)(null), false));
+        foreach (var (name, id) in new[] { ("katana", "forja_50311230"), ("daga", "forja_01002020"), ("pesada", "forja_83010030"), ("cobre", "forja_32000120") })
+        {
+            var swing = WeaponPose.SwingFrame(SwingKind.Light1, 0.45, ForgedBlade.Of(id).IsNimble);
+            l_.Add(($"{name}_reposo", id, WeaponPose.Rest, (double?)(null), false));
+            l_.Add(($"{name}_golpe", id, swing, (double?)(null), false));
+            if (name is "katana" or "pesada") l_.Add(($"{name}_3p", id, WeaponPose.Rest, (double?)(null), true));
+        }
+        for (var s = 1; s <= 4; s++)
+        {
+            l_.Add(($"escudo{s}_reposo", $"forja_3200003{s}", WeaponPose.Rest, (double?)(null), false));
+            l_.Add(($"escudo{s}_bloqueo", $"forja_3200003{s}", new WeaponPose(off: 1.0), (double?)(null), false));
+            l_.Add(($"escudo{s}_3p", $"forja_3200003{s}", new WeaponPose(off: 1.0), (double?)(null), true));
+        }
     });
     /// <summary>El guion del arco. La primera, sin arco: el inicio mirando al claro.</summary>
     public static readonly DartList<(string, string, WeaponPose, double?, bool)> BowSteps = D.Build(new DartList<(string, string, WeaponPose, double?, bool)>(), l3_ =>
@@ -213,7 +232,7 @@ public static partial class BowPhoto
 
     public static DartList<(string, string, WeaponPose, double?, bool)> Steps
     {
-        get => Bucket ? BucketSteps : Ground ? GroundSteps : Weapons ? WeaponSteps : BowSteps;
+        get => Bucket ? BucketSteps : Ground ? GroundSteps : Forge ? ForgeSteps : Weapons ? WeaponSteps : BowSteps;
     }
 
     /// <summary>

@@ -31,7 +31,7 @@ public static partial class RealBlade
             var c5_ when c5_ == CombatItems.Baston => 0.358,
             var c6_ when c6_ == CombatItems.Varita => 0.135,
             "cana" => 0.308,
-            _ => 0.2,
+            _ => ForgedBlade.Of(id)?.SeenLength ?? 0.2,
         }));
     }
 

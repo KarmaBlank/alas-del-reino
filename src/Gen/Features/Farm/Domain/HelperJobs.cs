@@ -282,10 +282,10 @@ public static partial class HelperJobs
     {
         return ((string)(task switch
         {
-            var c24_ when c24_ == HelperTask.All => "Todo lo que sabe",
+            var c24_ when c24_ == HelperTask.All => "Todas las tareas",
             var c25_ when c25_ == HelperTask.Rest => "Descansa",
             var c26_ when c26_ == Fire => "¿Despedir? (E otra vez)",
-            _ => ((string)(object)FarmJob.Values.Where((FarmJob j) => j.EnumName == task).Map(JobName).FirstOrNull) ?? "Todo lo que sabe",
+            _ => ((string)(object)FarmJob.Values.Where((FarmJob j) => j.EnumName == task).Map(JobName).FirstOrNull) ?? "Todas las tareas",
         }));
     }
 
@@ -403,13 +403,13 @@ public static partial class HelperJobs
                 {
                     l41_.Add((((string Base, string Job, string Out))(j switch
                     {
-                        var c42_ when c42_ == FarmJob.Till => (Base: "Ara las celdas con estaca", Job: "Arar", Out: "—"),
-                        var c43_ when c43_ == FarmJob.Sow => (Base: "Siembra lo arado vacío con semillas del saco", Job: "Sembrar", Out: "—"),
-                        var c44_ when c44_ == FarmJob.Water => (Base: "Moja la huerta y las macetas cada 2 min", Job: "Regar", Out: "—"),
-                        var c45_ when c45_ == FarmJob.Cultivate => (Base: "Cosecha lo maduro y vuelve a sembrar", Job: "Cosechar", Out: "—"),
-                        var c46_ when c46_ == FarmJob.Carry => (Base: "Junta huevos, lana y leche en el cofre, y saca de ahí comida para que críen", Job: "Cuidar animales", Out: "+4 casillas en las alforjas del ave"),
+                        var c42_ when c42_ == FarmJob.Till => (Base: "Ara las celdas marcadas", Job: "Arar", Out: "—"),
+                        var c43_ when c43_ == FarmJob.Sow => (Base: "Siembra con las semillas del saco", Job: "Sembrar", Out: "—"),
+                        var c44_ when c44_ == FarmJob.Water => (Base: "Riega la huerta y las macetas", Job: "Regar", Out: "—"),
+                        var c45_ when c45_ == FarmJob.Cultivate => (Base: "Cosecha y vuelve a sembrar", Job: "Cosechar", Out: "—"),
+                        var c46_ when c46_ == FarmJob.Carry => (Base: "Recoge huevos, lana y leche, y alimenta a los animales", Job: "Cuidar animales", Out: "+4 casillas en las alforjas del ave"),
                         var c47_ when c47_ == FarmJob.Mine => (Base: "Trae piedra, pedernal y a veces cristal", Job: "Minar", Out: "1 de cada 3 bloques que picas da uno más"),
-                        var c48_ when c48_ == FarmJob.Fish => (Base: "Trae un pez si hay agua cerca de la base", Job: "Pescar", Out: "La picada dura 25 % más"),
+                        var c48_ when c48_ == FarmJob.Fish => (Base: "Pesca si hay agua cerca", Job: "Pescar", Out: "La picada dura 25 % más"),
                         var c49_ when c49_ == FarmJob.Bench => (Base: "Hace los pedidos de la mesa de trabajo", Job: "Carpintería", Out: "—"),
                         var c50_ when c50_ == FarmJob.Smelt => (Base: "Hace los pedidos del horno", Job: "Fundir", Out: "—"),
                         var c51_ when c51_ == FarmJob.Forge => (Base: "Hace los pedidos del yunque", Job: "Forjar", Out: "—"),

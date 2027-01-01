@@ -130,6 +130,16 @@ este mango, y sea como una katana, con los movimientos de un set ligero». No ha
   en los mundos de siempre, viaja a los amigos y se ve igual en la mano, en el cuerpo, en el
   suelo y en el ícono, sin datos aparte.
 
+**En el yunque** (v0.25.0): arriba de las recetas está «Forjar espada». La hoja se
+dibuja grande y se arrastra con el mouse de la punta, del filo y del lomo; detrás queda la
+silueta de la espada común para comparar. Lo demás son botones. Cinco barras dicen cuánto
+gana o pierde contra la común (la raya del medio): velocidad, daño, alcance, parry y bloqueo.
+Ningún número. Se encarga como cualquier receta; lo que gasta crece con el peso.
+
+El dibujo de la mesa, el ícono y la malla salen de la misma cuenta (`ForgedMesh.At`), así que
+no hay una forma que se vea distinta en la mano. La recta tiene dos filos y acaba al medio;
+la curva tiene uno solo y la punta sube hasta el lomo.
+
 ### 2.6 Escudos: muchas formas (dueño, 2026-12-31)
 
 El escudo **es para bloquear**. También hace parry, con menos ventana que una hoja liviana.
@@ -149,6 +159,12 @@ El escudo **es para bloquear**. También hace parry, con menos ventana que una h
   al lado tuyo reciben lo mismo que tú. Se ve el domo llegar hasta ellos.
 - **El arquero no lleva escudo**: esquiva, o cambia de arma. Cambiar baja de golpe la que
   tenías, así que la defensa está lista en 0,15 s.
+- **Cómo se ve** (`barrera.gdshader`): una cúpula de 2,5 u, lo que de verdad cubre, con un
+  aro en el suelo, más luz del lado hacia donde miras y una onda que la recorre cuando para
+  un golpe. Por dentro es casi transparente. La compañera que está debajo no recibe el golpe
+  (`ActionFight.WardOver`); a un amigo lo resuelve su PC con la misma cuenta. Lo que llega por
+  la espalda del mago no lo para.
+- El pergamino de la Barrera ya no se hace; los que había se quedan en la mochila.
 - Después, con el telar (§4): la forma del escudo mágico la eliges tú (disco, muro, domo).
 
 ## 3. Cetros y varitas
@@ -204,7 +220,7 @@ En el **telar**: el mundo está tejido, y un hechizo es un tejido chico. Se arma
 
 ## 6. Fases
 
-1. **Objetos con datos propios**, y la forja con forma, empuñadura, material y escudos
+1. (v0.25.0) **Objetos con datos propios**, y la forja con forma, empuñadura, material y escudos
    (§2.5, §2.6), más la Barrera que cubre a los tuyos (§2.7).
 2. **Golpes fuertes** intercambiables e imbuir con un elemento.
 3. **El telar de hechizos** con los siete elementos.

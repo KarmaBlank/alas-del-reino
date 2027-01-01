@@ -64,6 +64,10 @@ public partial class WeaponProfile
     public readonly double StaminaMult;
     /// <summary>Cuánto más ancho barre la pose (el mandoble, ×1,3).</summary>
     public readonly double SweepScale;
+    /// <summary>Hoja liviana: otro juego de golpes, y el parry se encadena (`forja_y_hechizos.md` §2.5).</summary>
+    public bool Nimble { get; init; }
+    /// <summary>Cuánta postura quiebra un parry.</summary>
+    public double ParryPoise { get; init; } = WildPosture.ParryPoise;
 
     public WeaponProfile(string id, double damage, double speed, double reach, double arcDeg, double poise, double blockPass, bool burns = false, bool isBow = false, bool choppingTool = false, WeaponKind kind = null, double parryWindow = 0.15, double blockStamina = 1.0, double staminaMult = 1.0, double sweepScale = 1.0)
     {
@@ -152,7 +156,7 @@ public static partial class Weapons
     /// <summary>El perfil de [itemId] (null o desconocido: la mano, como un puño).</summary>
     public static WeaponProfile Of(string itemId)
     {
-        return _byId[itemId] ?? Fists;
+        return _byId[itemId] ?? ForgedBlade.WeaponOf(itemId) ?? Fists;
     }
 
     /// <summary>

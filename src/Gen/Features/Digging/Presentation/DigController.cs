@@ -1706,7 +1706,7 @@ public partial class DigController
         {
             if (toInventory)
             {
-                Camp.Say("Roca dura: no se puede cavar más hondo");
+                Camp.Say("Roca demasiado dura");
             }
             _thud(DigMaterial.Stone, false);
             return null;
@@ -1976,7 +1976,7 @@ public partial class DigController
         if ((r is not null) && r.Value.CutOnly && _clock - _shortAt > 3L)
         {
             _shortAt = _clock;
-            Camp.Say("Te falta tierra para rellenar");
+            Camp.Say("No tienes tierra");
         }
         if (r is null)
         {
@@ -5501,7 +5501,7 @@ public partial class DigController
         {
             return "Aquí hay agua";
         }
-        return (deep - radius < LakeRoof) ? (string)("Arriba hay un lago: este techo no se pica") : (string)(null);
+        return (deep - radius < LakeRoof) ? (string)("No puedes picar debajo de un lago") : (string)(null);
     }
 
     public bool _underground(Vector3 p)

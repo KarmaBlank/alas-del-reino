@@ -19,17 +19,17 @@ public static partial class ControlsLib
             ("Espacio", "saltar"),
             ("Ctrl", "esquivar"),
             ("Mantener C", "agacharte (más lento; en pasto alto o arbustos no te ven)"),
-            ("Cayendo: W / S", "picada / abrirse y frenar"),
+            ("Cayendo: W / S", "bajar en picada / frenar"),
             ("En el aire: mantener Espacio", "planear (hilo de Viento)"),
-            ("Mantener Q o el botón lateral", "gancho a donde miras; a tu criatura: montarla (hilo de Amarre)"),
-            ("E", "montar el ave (de frente, junto a ella)"),
-            ("X", "silbar: viene tu criatura (sin ella afuera, el ave)"),
+            ("Mantener Q o el botón lateral", "gancho; sobre tu criatura, la montas"),
+            ("E", "montar el ave"),
+            ("X", "llamar a tu criatura"),
         })),
         ("Volando", DartList<(string, string)>.Unmodifiable(new (string, string)[]
         {
             ("W / S", "subir / bajar"),
             ("A / D", "girar"),
-            ("Mirar abajo", "bajar en picada, hasta en vertical"),
+            ("Mirar abajo", "bajar en picada"),
             ("Espacio", "aletear"),
             ("Shift", "impulso"),
             ("E", "bajarte (también en el aire)"),
@@ -43,7 +43,7 @@ public static partial class ControlsLib
         })),
         ("Recursos e inventario", DartList<(string, string)>.Unmodifiable(new (string, string)[]
         {
-            ("Tab", "abrir / cerrar el inventario (armar cosas)"),
+            ("Tab", "abrir / cerrar el inventario"),
             ("1–8 o rueda", "elegir en la barra (también corriendo o saltando)"),
             ("Clic", "usar lo que tienes en la mano (golpear, poner)"),
             ("E", "recoger · interactuar"),
@@ -57,8 +57,8 @@ public static partial class ControlsLib
         })),
         ("Herramientas", DartList<(string, string)>.Unmodifiable(new (string, string)[]
         {
-            ("Pico: clic", "picar donde miras (la piedra aguanta 3)"),
-            ("Pico: mantener clic", "seguir picando: zanjas, pozos y túneles"),
+            ("Pico: clic", "picar"),
+            ("Pico: mantener clic", "picar sin parar"),
             ("Tierra, piedra…: clic", "poner un montón donde se ve el fantasma"),
             ("Balde: clic", "tomar agua · con agua, echarla en un hoyo"),
             ("Armadura: clic", "ponértela (la anterior vuelve a la mochila)"),
