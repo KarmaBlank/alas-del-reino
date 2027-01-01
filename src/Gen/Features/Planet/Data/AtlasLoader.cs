@@ -62,7 +62,7 @@ public static partial class AtlasLoader
         try
         {
             var dir = DartDirectory.SystemTemp.Path;
-            return new DartFile(($"{dir}{DartPlatform.PathSeparator}alas_atlas" + $"{DartPlatform.PathSeparator}s{c.Seed}_r{D.Round(c.Radius)}" + $"_v{WorldAtlas.Version}.bin"));
+            return new DartFile(($"{dir}{DartPlatform.PathSeparator}alas_atlas" + $"{DartPlatform.PathSeparator}s{c.Seed}_r{D.Round(c.Radius)}" + $"_v{WorldAtlas.Version}{(c.Terrain >= 2 ? $"_t{c.Terrain}" : "")}.bin"));
         }
         catch (System.Exception _)
         {

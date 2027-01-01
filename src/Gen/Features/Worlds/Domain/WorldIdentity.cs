@@ -24,4 +24,4 @@ public static class WorldIdentity
 }
 
 /// <summary>El mundo de un amigo en el que se está de visita.</summary>
-public sealed record WorldVisit(string Id, long Seed, global::Worldloom.Features.Creatures.Domain.CodexMode Codex);
+public sealed record WorldVisit(string Id, long Seed, global::Worldloom.Features.Creatures.Domain.CodexMode Codex, long Terrain = 1);

@@ -2027,7 +2027,7 @@ public partial class WorldPageState : State<WorldPage>
             {
                 _game.NextCodexMode = visit.Codex;
             }
-            await _game.LoadPlanet(new PlanetConfig(seed: visit?.Seed ?? Worlds.Current.Seed));
+            await _game.LoadPlanet(new PlanetConfig(seed: visit?.Seed ?? Worlds.Current.Seed, terrain: Worlds.Terrain));
             if (WorldGame.LoadOnly)
             {
                 // `--solo-carga`: anota cuánto tardó cada etapa y se cierra.

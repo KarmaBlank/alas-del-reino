@@ -28,7 +28,7 @@ public static partial class CaveV3SwitchLib
     /// </summary>
     public static CaveField CaveFieldOf(PlanetConfig config, DigBase @base)
     {
-        var f = CaveField.Of(config.Seed, config.Radius);
+        var f = CaveField.Of(config.Seed, config.Radius, config.Terrain);
         if (CaveV3SwitchLib._noRock)
         {
             RockShape.On = false;
@@ -65,7 +65,7 @@ public static partial class CaveV3SwitchLib
     public static CaveSurface CaveSurfaceOf(PlanetConfig config)
     {
         var hit = CaveV3SwitchLib._surface;
-        if ((hit is not null) && (hit.Seed == config.Seed) && (hit.Field.Sea == config.Radius))
+        if ((hit is not null) && (hit.Seed == config.Seed) && (hit.Field.Sea == config.Radius) && (hit.Field.Terrain == config.Terrain))
         {
             return hit;
         }

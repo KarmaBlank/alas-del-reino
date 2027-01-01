@@ -22,8 +22,10 @@ public sealed partial class LandmarkKind : DartEnum
     public static readonly LandmarkKind MountainLake = new("mountainLake", 6);
     /// <summary>Volcán suave con cráter.</summary>
     public static readonly LandmarkKind Volcano = new("volcano", 7);
+    /// <summary>Hoya con cascada (`worldgen.md` §22.4): a = radio, b = altura del fondo, c = fase del contorno, d = ángulo de la cascada.</summary>
+    public static readonly LandmarkKind Sinkhole = new("sinkhole", 8);
 
-    public static readonly DartList<LandmarkKind> Values = DartList<LandmarkKind>.Unmodifiable(new LandmarkKind[] { Spire, Arch, Waterfall, FlagshipIsland, SeaStack, Canyon, MountainLake, Volcano });
+    public static readonly DartList<LandmarkKind> Values = DartList<LandmarkKind>.Unmodifiable(new LandmarkKind[] { Spire, Arch, Waterfall, FlagshipIsland, SeaStack, Canyon, MountainLake, Volcano, Sinkhole });
 
     private LandmarkKind(string enumName, long enumIndex) : base(enumName, enumIndex) { }
 }
@@ -645,6 +647,9 @@ public partial class WorldAtlas
                     double side2 = _path[0];
                     calm = System.Math.Max(calm, 0.8 * _smooth((l.A / 2L) + l.B * 0.8, l.A / 2L, side2));
                     break;
+                case var c22_ when c22_ == LandmarkKind.Sinkhole:
+                    calm = System.Math.Max(calm, 0.9 * _smooth(l.Radius, l.Radius * 0.75, _dist(x, y, z, l.X, l.Y, l.Z)));
+                    break;
                 default:
                     break;
             }
@@ -832,6 +837,9 @@ public partial class WorldAtlas
                     break;
                 case var c17_ when c17_ == LandmarkKind.Arch:
                     break;
+                case var c21_ when c21_ == LandmarkKind.Sinkhole:
+                    if (dist < l.Radius) h = Domain.Sinkhole.Shape(h, l.B, l.A, l.C, dist, _around(l, x, y, z));
+                    break;
                 default: throw new DartStateError("switch");
             }
         }
@@ -886,6 +894,19 @@ public partial class WorldAtlas
     public static double LakeDepth(global::Worldloom.Features.Planet.Domain.Landmark l)
     {
         return System.Math.Max(0.0, System.Math.Min(l.B, l.A - LakeFloorAboveSea));
+    }
+
+    /// <summary>El ángulo de (x, y, z) alrededor de la hoya [l], contado desde su cascada.</summary>
+    static double _around(global::Worldloom.Features.Planet.Domain.Landmark l, double x, double y, double z)
+    {
+        // La misma base que `AtlasBuilder._basis`, sin crear vectores.
+        double hx = 0, hy = 1;
+        if (System.Math.Abs(l.Y) >= 0.9) { hx = 1; hy = 0; }
+        double ax = l.Y * 0 - l.Z * hy, ay = l.Z * hx - l.X * 0, az = l.X * hy - l.Y * hx;
+        double n = System.Math.Sqrt(ax * ax + ay * ay + az * az); ax /= n; ay /= n; az /= n;
+        double bx = l.Y * az - l.Z * ay, by = l.Z * ax - l.X * az, bz = l.X * ay - l.Y * ax;
+        double a = System.Math.Atan2(x * bx + y * by + z * bz, x * ax + y * ay + z * az) - l.D_;
+        return a < 0 ? a + 2 * System.Math.PI : a;
     }
 
     public double _lip(global::Worldloom.Features.Planet.Domain.Landmark l, double x, double y, double z, double dist)

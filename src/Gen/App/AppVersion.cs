@@ -5,5 +5,5 @@ namespace Worldloom.App;
 public static partial class AppVersionLib
 {
     /// <summary>Versión instalada del juego (`X.Y.Z`).</summary>
-    public const string AppVersion = "0.25.0";
+    public const string AppVersion = "0.26.0";
 }

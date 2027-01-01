@@ -54,7 +54,7 @@ public partial class DigBase
     {
         var b = _shared;
         var c = (b is { } t1_ ? t1_.Sampler.Config : default(PlanetConfig));
-        if ((b is not null) && (c.Seed == config.Seed) && (c.Radius == config.Radius) && (c.MaxElevation == config.MaxElevation) && (c.PatchResolution == config.PatchResolution) && (c.MaxLevel == config.MaxLevel) && ((c.Atlas is null) == (config.Atlas is null)))
+        if ((b is not null) && (c.Seed == config.Seed) && (c.Radius == config.Radius) && (c.MaxElevation == config.MaxElevation) && (c.PatchResolution == config.PatchResolution) && (c.MaxLevel == config.MaxLevel) && ((c.Atlas is null) == (config.Atlas is null)) && (c.Terrain == config.Terrain) && ReferenceEquals(c.Massifs, config.Massifs))
         {
             return b;
         }
@@ -85,7 +85,7 @@ public partial class DigBase
         // Como `buildTerrainPatch`: el radio sale de la elevación tal cual.
         double r = Sampler.Config.Radius + s.Elevation * top;
         double? lake = Sampler.LakeLevel(d.X, d.Y, d.Z);
-        bool wet = s.Elevation <= 0.0005 || ((lake is not null) && s.Elevation * top < lake.Value);
+        bool wet = s.Elevation * top <= 0.1 || ((lake is not null) && s.Elevation * top < lake.Value);
         return _cache[key] = new LatticeVertex(r, s.Color, s.Biome, wet);
     }
 

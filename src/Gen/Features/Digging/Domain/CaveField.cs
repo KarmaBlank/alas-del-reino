@@ -21,6 +21,8 @@ using Worldloom.Core.Noise;
 public partial class CaveField
 {
     [System.ThreadStatic] public static CaveField _last;
+    /// <summary>El terreno del mundo ([PlanetConfig.Terrain]): dos mundos con la misma semilla no comparten campo.</summary>
+    public long Terrain = 1;
     /// <summary>La rejilla de muestras (u).</summary>
     public const double Step = 0.6;
     /// <summary>
@@ -293,14 +295,14 @@ public partial class CaveField
     }
 
     /// <summary>El de esta semilla y este mar (uno por isolate).</summary>
-    public static CaveField Of(long seed, double sea)
+    public static CaveField Of(long seed, double sea, long terrain = 1)
     {
         var c = _last;
-        if ((c is not null) && (c.Seed == seed) && (c.Sea == sea))
+        if ((c is not null) && (c.Seed == seed) && (c.Sea == sea) && (c.Terrain == terrain))
         {
             return c;
         }
-        return _last = new CaveField(seed, sea);
+        return _last = new CaveField(seed, sea) { Terrain = terrain };
     }
 
     /// <summary>

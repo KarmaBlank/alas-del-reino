@@ -14,11 +14,14 @@ public partial class WorldEntry
     public string Name;
     public readonly long Seed;
     public readonly string Folder;
+    /// <summary>Con qué terreno nació (`worldgen.md` §22.5). Uno guardado sin él es de antes: 1.</summary>
+    public readonly long Terrain;
     public readonly DartDateTime Created;
     public DartDateTime LastPlayed;
 
-    public WorldEntry(string id, string name, long seed, string folder = "", DartDateTime created = null, DartDateTime lastPlayed = null)
+    public WorldEntry(string id, string name, long seed, string folder = "", DartDateTime created = null, DartDateTime lastPlayed = null, long terrain = 1)
     {
+        this.Terrain = terrain;
         this.Id = id;
         this.Name = name;
         this.Seed = seed;
@@ -35,6 +38,7 @@ public partial class WorldEntry
             l1_["nombre"] = Name;
             l1_["semilla"] = Seed;
             l1_["carpeta"] = Folder;
+            if (Terrain != 1) l1_["terreno"] = Terrain;
             l1_["creado"] = Created.ToIso8601String();
             if (LastPlayed is not null)
             {
@@ -56,7 +60,7 @@ public partial class WorldEntry
             return null;
         }
         var name = D.AsMap<object, object>(j)["nombre"];
-        return new WorldEntry(id: ((string)id), name: ((name is string) && DartString.IsNotEmpty(DartString.Trim(((string)name)))) ? ((string)name) : "Mundo", seed: D.Whole(seed), folder: (D.AsMap<object, object>(j)["carpeta"] is string) ? (string)D.AsMap<object, object>(j)["carpeta"] : "", created: DartDateTime.TryParse($"{D.S(D.AsMap<object, object>(j)["creado"])}"), lastPlayed: DartDateTime.TryParse($"{D.S(D.AsMap<object, object>(j)["jugado"])}"));
+        return new WorldEntry(id: ((string)id), name: ((name is string) && DartString.IsNotEmpty(DartString.Trim(((string)name)))) ? ((string)name) : "Mundo", seed: D.Whole(seed), folder: (D.AsMap<object, object>(j)["carpeta"] is string) ? (string)D.AsMap<object, object>(j)["carpeta"] : "", created: DartDateTime.TryParse($"{D.S(D.AsMap<object, object>(j)["creado"])}"), lastPlayed: DartDateTime.TryParse($"{D.S(D.AsMap<object, object>(j)["jugado"])}"), terrain: D.IsNum(D.AsMap<object, object>(j)["terreno"]) ? D.Whole(D.AsMap<object, object>(j)["terreno"]) : 1);
     }
 }
 
@@ -83,9 +87,9 @@ public partial class WorldList
     /// La lista nueva (o migrada): solo «Mi primer mundo», con la partida
     /// de la raíz tal como está (semilla 42, Códice clásico si ya tenía).
     /// </summary>
-    public static WorldList Initial()
+    public static WorldList Initial(long terrain = 1)
     {
-        return new WorldList(DartList<WorldEntry>.Of(new WorldEntry[] { new WorldEntry(id: FirstId, name: FirstName, seed: FirstSeed) }), lastId: FirstId);
+        return new WorldList(DartList<WorldEntry>.Of(new WorldEntry[] { new WorldEntry(id: FirstId, name: FirstName, seed: FirstSeed, terrain: terrain) }), lastId: FirstId);
     }
 
     /// <summary>El último jugado (o el primero de la lista).</summary>
@@ -131,7 +135,7 @@ public partial class WorldList
             id = $"m{D.ToRadixString(t.MillisecondsSinceEpoch, 36L)}_{n++}";
         }
         string clean = DartString.IsEmpty(DartString.Trim(name)) ? $"Mundo {Worlds.Length + 1}" : DartString.Trim(name);
-        var w = new WorldEntry(id: id, name: clean, seed: seed, folder: id, created: t);
+        var w = new WorldEntry(id: id, name: clean, seed: seed, folder: id, created: t, terrain: global::Worldloom.Features.Planet.Domain.PlanetConfig.LatestTerrain);
         Worlds.Add(w);
         return w;
     }

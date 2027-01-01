@@ -69,7 +69,8 @@ public partial class PracticeController
         get
         {
             var s = Game.LocalState;
-            return s.Mounted ? (Vector3)(null) : (Vector3)(s.Rider.Position);
+            // Mientras carga todavía no hay viajero: la excepción apagaba el reloj del claro.
+            return s?.Rider is null || s.Mounted ? (Vector3)(null) : (Vector3)(s.Rider.Position);
         }
     }
 

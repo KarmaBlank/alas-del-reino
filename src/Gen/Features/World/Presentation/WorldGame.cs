@@ -1632,6 +1632,12 @@ public partial class WorldGame
         if (config.Atlas is null)
         {
             LoadStage.Value = "Dibujando continentes…";
+            // Primero las montañas grandes: lo demás se acomoda alrededor.
+            if (config.Terrain >= 2)
+            {
+                config = await Worldloom.Core.Workers.WorkerPool.Heavy.Run(MassifPlace.Put, config);
+                _loadStep("montañas");
+            }
             config = config.WithAtlas(await AtlasLoader.Load(config));
             _loadStep("atlas");
         }

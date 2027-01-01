@@ -942,12 +942,13 @@ LightTerms Light(inout Pix pix, MaterialInputs material, LightContext light) {
   // parches de triángulos; se mezcla con el "arriba" del suelo.
   vec3 cel_n = normalize(mix(light.normal, normalize(pix.world_position), 0.85));
   float ndl = dot(cel_n, light.light_vector);
-  ndl += WcBreath(pix);
+  float grazing = WlGrazing(pix.world_position);
+  ndl += WcBreath(pix) * (1.0 - 0.7 * grazing);
   // Sin cel (slider «Intensidad» en 0): luz realista con la normal de
   // cada faceta, se ve el relieve; con cel, el manto parejo de dos tonos.
   float lambert = max(dot(light.normal, light.light_vector), 0.0) *
       light.shadow * light.cone_attenuation;
-  float soft = max(u_cel_soft * 1.0, 0.002);
+  float soft = max(max(u_cel_soft * 1.0, 0.002), 0.12 * grazing);
   pix.sun_face = smoothstep(0.05 - soft, 0.05 + soft, ndl);
   float lit = smoothstep(0.03 - soft, 0.03 + soft, ndl) *
       // Sombra proyectada con borde algo suave: con corte duro se veían
@@ -1138,7 +1139,7 @@ void light() {
   material.metallic = m_surface.y;
   material.specular = m_surface.z;
   LightContext light = WlLightContext(LIGHT_IS_DIRECTIONAL, LIGHT_COLOR, ATTENUATION,
-      (INV_VIEW_MATRIX * vec4(LIGHT, 0.0)).xyz, m_normal, pix.view_direction, pix.world_normal);
+      (INV_VIEW_MATRIX * vec4(LIGHT, 0.0)).xyz, m_normal, pix.view_direction, WlGroundNormal(pix.world_normal, v_position));
   LightTerms terms = Light(pix, material, light);
   for (int i = 0; i < int(wl_lights_info.x); i++) {
     if (!WlLocalLight(i, v_position, m_normal, pix.view_direction, light)) continue;

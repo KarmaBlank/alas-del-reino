@@ -23,9 +23,9 @@ namespace Worldloom.Features.Weather.Domain;
 public partial class WindWaves
 {
     /// <summary>A cuánto corren las manchas (u/s).</summary>
-    public const double Speed = 6.0;
+    public const double Speed = 9.0;
     /// <summary>Lo que mide un casillero a favor del viento y de costado (u).</summary>
-    public const double Long = 4.5, Wide = 13.0;
+    public const double Long = 18.0, Wide = 46.0;
     /// <summary>Cada cuántos casilleros se repite el dibujo.</summary>
     public const double Period = 64.0;
     /// <summary>El rumbo del viento en el suelo de la cámara (unitario).</summary>
@@ -84,8 +84,10 @@ public partial class WindWaves
     {
         double q = across / Wide + y;
         double p = along / Long + x + 0.35 * System.Math.Sin(q * System.Math.PI);
-        // Un vaivén de fondo: siempre viene otra ola detrás; el ruido la rompe.
-        return _smooth(0.48, 0.74, 0.45 * _noise(p, q, Period) + 0.25 * _noise(p * 2L, q * 2L, Period * 2L) + 0.3 * (0.5 + 0.5 * System.Math.Sin(p * System.Math.PI)));
+        // Pocas y anchas, sin compás: entre una y otra el prado descansa.
+        double n = 0.7 * _noise(p, q, Period) + 0.3 * _noise(p * 2L, q * 2L, Period * 2L);
+        // Adentro, hebras finas: de cerca también se ve correr.
+        return _smooth(0.50, 0.70, n) * (0.8 + 0.2 * _noise(p * 8L, q * 8L, Period * 8L));
     }
 
     public static double _noise(double x, double y, double period)

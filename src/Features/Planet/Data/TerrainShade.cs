@@ -13,6 +13,11 @@ namespace Worldloom.Features.Planet.Data;
 public static class TerrainShade
 {
     public const int Step = 4;
+    /// <summary>
+    /// Lo que se hunde además (u): los bultos más bajos que esto no se hacen
+    /// sombra; con el sol bajo llenaban el prado de manchitas.
+    /// </summary>
+    public const float Sink = 1.1f;
 
     /// <summary>[positions] e [indices] del parche de [res] celdas (`TerrainPatchBuilder`).</summary>
     public static (float[] At, uint[] Tri) Of(float[] positions, uint[] indices, int res, bool whole)
@@ -67,8 +72,13 @@ public static class TerrainShade
 
         var at = new System.Collections.Generic.List<float>((n + 1) * (n + 1) * 3 + n * 24);
         var tri = new System.Collections.Generic.List<uint>(n * n * 6 + n * 24);
+        // Junto a un hoyo no se hunde: por la rendija entraría el sol.
+        var tight = new bool[drop.Length];
+        for (var j = 0; j < n; j++)
+            for (var i = 0; i < n; i++)
+                if (broken[j * n + i]) tight[j * (n + 1) + i] = tight[j * (n + 1) + i + 1] = tight[(j + 1) * (n + 1) + i] = tight[(j + 1) * (n + 1) + i + 1] = true;
         for (var j = 0; j <= n; j++)
-            for (var i = 0; i <= n; i++) Put(j * Step * side + i * Step, drop[j * (n + 1) + i]);
+            for (var i = 0; i <= n; i++) Put(j * Step * side + i * Step, drop[j * (n + 1) + i] + (tight[j * (n + 1) + i] ? 0 : Sink));
         void Put(int v, float down)
         {
             var k = 1 - down / lift[v];

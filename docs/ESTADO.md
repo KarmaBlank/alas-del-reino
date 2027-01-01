@@ -3,7 +3,7 @@
 Última actualización: 2026-12-31. El plan completo está en
 [specs/migracion_godot.md](specs/migracion_godot.md).
 
-**La v0.25.0 está publicada (2026-12-31)** en las releases de GitHub; quien tiene
+**La v0.26.0 está publicada (2026-12-31)** en las releases de GitHub; quien tiene
 la v0.17.0 o posterior se actualiza desde el juego. El código de Godot
 está en la rama `godot` de ese mismo repo; `main` sigue siendo el de Flutter.
 
@@ -13,6 +13,17 @@ El diseño entero quedó aprobado el 2026-12-31: `specs/vision.md` manda sobre l
 Hecho: razas y pueblos que se ven distintos (`aldeas_y_liga.md` §18 y §19). Sigue: **arcos
 y la primera guarida**, y después el pueblo vivo, monedas y restaurante, caravanas y ecosistema,
 amenaza y reinos, mar, cielo, forja y hechizos, mañas y dones.
+
+## La v0.26.0 (2026-12-31)
+
+Solo en mundos nuevos: cada mundo guarda el terreno con que nació.
+
+| Qué | Spec |
+|---|---|
+| Montañas grandes con surcos de erosión y columnas de roca | `worldgen.md` §22.2 |
+| Surcos en las montañas de siempre, y ríos que no las aplastan | `worldgen.md` §22.1 y §22.3 |
+| Hoyas con cascada y repisa en espiral | `worldgen.md` §22.4 |
+| Protocolo de coop 4: el anfitrión manda su terreno | `worldgen.md` §22.5 |
 
 ## La v0.25.0 (2026-12-31)
 

@@ -45,7 +45,10 @@ public partial class WorldStore
             // Ilegible: no se pisa; se juega con la lista de siempre.
             return WorldList.Initial();
         }
-        var list = WorldList.Initial();
+        // Sin partida en la raíz es alguien que juega por primera vez: terreno nuevo.
+        bool played = System.IO.Directory.Exists(f.Parent.Path) && System.IO.Directory.EnumerateFiles(f.Parent.Path, "*.json")
+            .Any(p => System.IO.Path.GetFileName(p) is not ("ajustes.json" or "identidad.json"));
+        var list = WorldList.Initial(played ? 1 : global::Worldloom.Features.Planet.Domain.PlanetConfig.LatestTerrain);
         Save(list);
         return list;
     }

@@ -51,6 +51,12 @@ public static partial class Worlds
     /// <summary>El mundo de un amigo en el que se está (`coop.md` §9.2), o null.</summary>
     public static WorldVisit Visiting { get; private set; }
 
+    /// <summary>`--terreno`: solo para probar.</summary>
+    public static long? TerrainOverride;
+
+    /// <summary>El terreno del mundo abierto, propio o de visita (`worldgen.md` §22.5).</summary>
+    public static long Terrain => TerrainOverride ?? Visiting?.Terrain ?? Current.Terrain;
+
     /// <summary>
     /// El identificador del mundo propio abierto, para el saludo del coop; null
     /// de visita o si no se pudo guardar.

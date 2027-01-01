@@ -684,6 +684,13 @@ en la punta y dentro sube: lo que se lee es el contraste. Debajo va un vaivén
 ancho que las junta en olas. La misma cuenta en `viento.gdshaderinc` y
 `WindWaves.ValueAt`.
 
+### 11.8.2 Pocas y anchas (2026-12-31, dueño)
+
+«Están demasiado juntas y muchas, compara con Ghost of Tsushima». El vaivén regular de
+9 u hacía rayas. Ahora no hay vaivén: solo ruido, en casillas de 18 u a favor del viento y
+46 de costado, a 9 u/s. Entre una ráfaga y otra el prado descansa. Adentro llevan hebras
+finas, para que de cerca también se vean correr. Reemplaza las medidas de §11.8 y §11.8.1.
+
 ### 11.4 Rendimiento
 
 Por vértice de pasto y de planta: 4 frentes con un producto punto y un

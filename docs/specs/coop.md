@@ -82,7 +82,7 @@ jugador. El anfitrión, con 3 invitados, sube unos 30 KB/s. Cabe en
 cualquier conexión.
 
 **Saludo**: `hola` (versión del protocolo, nombre, semilla del ave) →
-`bienvenido` (semilla del planeta, identificador del mundo, hora, jugadores presentes) o
+`bienvenido` (semilla y terreno del planeta, identificador del mundo, hora, jugadores presentes) o
 `rechazo` (sala llena o versión distinta: «Tu juego es de otra versión»).
 
 ## 5. Autoridad: cada uno manda en lo suyo

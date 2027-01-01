@@ -33,6 +33,13 @@ global uniform sampler2D wl_ao : filter_linear, repeat_disable, hint_default_whi
   if (WL_MIRROR != 0u && !IN_SHADOW_PASS) \
     POSITION.z = POSITION.w - dot(WL_MIRROR == 262144u ? wl_mirror_a : wl_mirror_b, vec4(VERTEX, 1.0));
 
+// Cuánto roza el sol el suelo llano (0 arriba, 1 rasante).
+float WlGrazing(vec3 p) { return 1.0 - smoothstep(0.2, 0.5, dot(normalize(p), -wl_sun_direction.xyz)); }
+// Hacia dónde mira el suelo para el sol: con el sol rasante, la forma general y
+// no cada ondulación, que al mirar apenas al otro lado dejaba una mancha oscura
+// (`iluminacion.md` §11). La sombra de las lomas la da el mapa de sombras.
+vec3 WlGroundNormal(vec3 n, vec3 p) { return normalize(mix(n, normalize(p), 0.85 * WlGrazing(p))); }
+
 // Dónde se busca la sombra del sol: apartado de la superficie según cuánto la
 // roza la luz, igual que en el juego de Flutter (penumbra 0,16 y margen 0,02).
 vec3 WlShadowOffset(vec3 n) {

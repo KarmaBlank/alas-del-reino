@@ -39,25 +39,45 @@ public partial class PlanetConfig
     /// </summary>
     public readonly WorldAtlas Atlas;
 
-    public PlanetConfig(long seed, double radius = 12500.0, double maxElevation = 200.0, long patchResolution = 32, long maxLevel = 10, WorldAtlas atlas = null)
+    /// <summary>
+    /// Con qué terreno nació el mundo (`worldgen.md` §22.5): 1, el de antes de la 0.26.0;
+    /// 2, con montañas grandes, surcos y hoyas. Nunca cambia: movería el suelo bajo las obras.
+    /// </summary>
+    public readonly long Terrain;
+    /// <summary>El de los mundos nuevos.</summary>
+    public const long LatestTerrain = 2;
+
+    /// <summary>Las montañas grandes (§22.2); null si todavía no se eligieron o no lleva.</summary>
+    public readonly Massif[] Massifs;
+
+    public PlanetConfig(long seed, double radius = 12500.0, double? maxElevation = null, long patchResolution = 32, long maxLevel = 10, WorldAtlas atlas = null, long terrain = 1, Massif[] massifs = null)
     {
+        this.Terrain = terrain;
+        this.Massifs = massifs;
         this.Seed = seed;
         this.Radius = radius;
-        this.MaxElevation = maxElevation;
+        this.MaxElevation = maxElevation ?? (terrain >= 2 ? Massif.Top : 200.0);
         this.PatchResolution = patchResolution;
         this.MaxLevel = maxLevel;
         this.Atlas = atlas;
     }
 
-    /// <summary>Otra semilla quita el atlas (era de la semilla vieja).</summary>
+    /// <summary>Otra semilla quita el atlas y las montañas (eran de la semilla vieja).</summary>
     public PlanetConfig CopyWith(long? seed = default)
     {
-        return new PlanetConfig(seed: seed ?? this.Seed, radius: Radius, maxElevation: MaxElevation, patchResolution: PatchResolution, maxLevel: MaxLevel, atlas: ((seed is null) || (seed.Value == this.Seed)) ? (WorldAtlas)(Atlas) : (WorldAtlas)(null));
+        bool same = (seed is null) || (seed.Value == this.Seed);
+        return new PlanetConfig(seed: seed ?? this.Seed, radius: Radius, maxElevation: MaxElevation, patchResolution: PatchResolution, maxLevel: MaxLevel, atlas: same ? Atlas : null, terrain: Terrain, massifs: same ? Massifs : null);
     }
 
     /// <summary>La misma configuración con su atlas.</summary>
     public PlanetConfig WithAtlas(WorldAtlas atlas)
     {
-        return new PlanetConfig(seed: Seed, radius: Radius, maxElevation: MaxElevation, patchResolution: PatchResolution, maxLevel: MaxLevel, atlas: atlas);
+        return new PlanetConfig(seed: Seed, radius: Radius, maxElevation: MaxElevation, patchResolution: PatchResolution, maxLevel: MaxLevel, atlas: atlas, terrain: Terrain, massifs: Massifs);
+    }
+
+    /// <summary>La misma configuración con sus montañas grandes.</summary>
+    public PlanetConfig WithMassifs(Massif[] massifs)
+    {
+        return new PlanetConfig(seed: Seed, radius: Radius, maxElevation: MaxElevation, patchResolution: PatchResolution, maxLevel: MaxLevel, atlas: Atlas, terrain: Terrain, massifs: massifs);
     }
 }

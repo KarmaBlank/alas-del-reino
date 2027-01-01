@@ -74,6 +74,9 @@ public static partial class AtlasBuilder
         }));
     }
 
+    /// <summary>Cuántas hoyas lleva un mundo del terreno 2.</summary>
+    const int Sinkholes = 9;
+
     // ---------------------------------------------------------------------
     // Paso 1: candidatos por celda.
     public static DartList<CellProposal> ProposeFace(PlanetConfig config, long face)
@@ -102,6 +105,7 @@ public static partial class AtlasBuilder
         DartList<long> mains = new DartList<long>();
         bool fits(Landmark l, bool sameKindRule)
         {
+            if (_onMassif(config, l.X, l.Y, l.Z, l.Radius)) return false;
             foreach (var list in grid.Around(l.X, l.Y, l.Z, MinSpacingSameKind))
             {
                 foreach (long i in list)
@@ -129,6 +133,32 @@ public static partial class AtlasBuilder
             }
             mains.Add(@base);
             grid.Add(@base, g.Main.X, g.Main.Y, g.Main.Z);
+        }
+        // Las hoyas primero (`worldgen.md` §22.4): una cerca del inicio y las demás repartidas.
+        if (config.Terrain >= 2)
+        {
+            var hoyas = new DartRandom(seed * 977 + 5);
+            // La primera: el mejor sitio cerca del inicio, parejo, no muy alto y a mano.
+            var start = TerrainSampler.StartDirection; Vector3 best = null; double least = double.MaxValue;
+            for (int tries = 0; tries < 9000; tries++)
+            {
+                var side = _randomDir(hoyas); side = (side - start * side.Dot(start)).Normalized();
+                double away = 1000 + 7000 * hoyas.NextDouble(), t = away / radius;
+                var d = (start * System.Math.Cos(t) + side * System.Math.Sin(t)).Normalized();
+                if (_onMassif(config, d.X, d.Y, d.Z, 90) || Sinkhole.Cost(sampler, d, 40, 25) is not { } cost) continue;
+                cost += away / 250;
+                if (cost < least) (least, best) = (cost, d);
+            }
+            if (best is not null && Sinkhole.Make(sampler, best, hoyas) is { } first && fits(first.Main, sameKindRule: false)) accept(first);
+            // Las demás, repartidas.
+            for (int tries = 0, made = 1; tries < 40000 && made < Sinkholes; tries++)
+            {
+                var d = _randomDir(hoyas);
+                if (d.Dot(start) > System.Math.Cos(2500 / radius) || Sinkhole.Cost(sampler, d, 24 + tries / 1500.0, System.Math.Max(24, 32 - tries / 3000.0)) is null) continue;
+                var g = Sinkhole.Make(sampler, d, hoyas);
+                if (!fits(g.Main, sameKindRule: false)) continue;
+                accept(g); made++;
+            }
         }
         foreach (var p in cells)
         {
@@ -210,6 +240,21 @@ public static partial class AtlasBuilder
                     return true;
                 }
             }
+        }
+        return false;
+    }
+
+    /// <summary>Si pisa la falda de una montaña grande o sus columnas (`worldgen.md` §22.2).</summary>
+    static bool _onMassif(PlanetConfig config, double x, double y, double z, double radius)
+    {
+        if (config.Massifs is null) return false;
+        foreach (var m in config.Massifs)
+        {
+            double away = System.Math.Acos(System.Math.Min(1, x * m.X + y * m.Y + z * m.Z)) * config.Radius;
+            if (away < Massif.Reach + radius) return true;
+            if (away > Massif.Edge + 400 + radius) continue;
+            var (cu, cv) = m.Columns; var c = m.Direction(cu, cv);
+            if (System.Math.Acos(System.Math.Min(1, x * c.X + y * c.Y + z * c.Z)) * config.Radius < Massif.ColumnsReach + radius) return true;
         }
         return false;
     }
@@ -312,6 +357,7 @@ public static partial class AtlasBuilder
         }
         bool clear(Site s)
         {
+            if (_onMassif(config, s.X, s.Y, s.Z, s.Radius)) return false;
             foreach (var list in all.Around(s.X, s.Y, s.Z, 900.0))
             {
                 foreach (var l in list.Map((System.Func<long, Landmark>)((long i) => landmarks[i])))

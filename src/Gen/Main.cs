@@ -241,6 +241,17 @@ public static partial class MainLib
             TestMode.On = true;
             CuerpoPhoto.Start();
         }
+        // `--terreno <n>`: con qué terreno sale el mundo de prueba (`worldgen.md` §22.5).
+        // `--foto-macizo <carpeta>`: las vistas de su montaña grande o, sin ella, de la más alta.
+        long terreno = args.IndexOf("--terreno");
+        if (terreno >= 0 && terreno + 1 < args.Length) Worldloom.Features.Worlds.Presentation.Worlds.TerrainOverride = long.Parse(args[terreno + 1]);
+        long macizo = args.IndexOf("--foto-macizo");
+        if (macizo >= 0 && macizo + 1 < args.Length)
+        {
+            Worldloom.Features.Planet.Presentation.MacizoPhoto.Dir = args[macizo + 1];
+            TestMode.On = true;
+            Worldloom.Features.Planet.Presentation.MacizoPhoto.Start();
+        }
         // `--foto-orden <carpeta>`: mandar a tu criatura en la pelea (`combate.md` §7.3).
         long orden = args.IndexOf("--foto-orden");
         if (orden >= 0 && orden + 1 < args.Length)

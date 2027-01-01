@@ -528,7 +528,7 @@ public static partial class TerrainPatchBuilderLib
     public static double _mouthAt(TerrainSampler sampler, double sea, double x, double y, double z, double ground)
     {
         // Con `ALAS_CUEVAS_V3=1`, las bocas de la red (`cuevas_v3.md` §5.2).
-        var @field = (TerrainPatchBuilderLib._fields[sampler.Config.Seed] ??= CaveV3SwitchLib.CaveFieldOf(sampler.Config, new DigBase(sampler)));
+        var @field = (TerrainPatchBuilderLib._fields[sampler.Config.Seed * 8 + sampler.Config.Terrain] ??= CaveV3SwitchLib.CaveFieldOf(sampler.Config, new DigBase(sampler)));
         if (ground < sea + CaveField.EntranceGround)
         {
             return 0.0;

@@ -66,7 +66,7 @@ public partial class PlanetLiquidTerrain : LiquidTerrain
         long natural = VoxelGrid.NaturalTop(r, ground);
         double? lake = Sampler.LakeLevel(d.X, d.Y, d.Z);
         double? surface = default;
-        if (s.Elevation <= 0.0005)
+        if (s.Elevation * top <= 0.1)
         {
             surface = r;
         }

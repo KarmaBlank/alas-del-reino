@@ -593,7 +593,7 @@ los puntos de interés se colocan sobre el suelo ya recortado, así que se
 ven bien igual. Arreglarlo (que el cauce solo talle cerca del valle) es
 una tarea aparte de la parte 1.
 
-## 22. Montañas con erosión y columnas gigantes (Borrador, 2026-12-31)
+## 22. Montañas con erosión, columnas gigantes y hoyas (Aprobado, 2026-12-31)
 
 Pedido del dueño, con un video de un mundo de Minecraft con otro generador de
 terreno: «¿crees que el ruido de generación de mundo se puede parecer a esto?».
@@ -622,3 +622,54 @@ agujas y continentes de mesetas (§2, §11 y §12). **Falta:**
 - **Presupuesto:** ≤ 0,3 µs más por muestra en montaña y nada en llano; mismos FPS.
 - **Se hace junto con el primer macizo** (`vida_en_el_cielo.md`): una montaña, con
   fotos antes y después al lado del video y costo medido, para que el dueño decida.
+
+El dueño vio las fotos y los FPS de una montaña de prueba y aprobó todo lo de arriba
+(«Sí, ponlas», 2026-12-31). Está en los mundos nuevos desde la v0.26.0.
+
+### 22.1. Surcos en las montañas de siempre (`Gullies`)
+
+- Dos tamaños (74 y 33 u, hondura 15 y 6), en el espacio y no en un plano: sin costuras.
+- La dirección sale de la rareza, el ruido que hace las crestas, con dos muestras más. La
+  fuerza, de lo empinada que es la ladera en la curva de alturas: 0 por debajo de 0,34 de
+  pendiente, entera en 0,85. Una loma suave queda como estaba.
+- La pendiente que agregan se suma a la que decide el color: la pared del surco es roca.
+
+### 22.2. Montañas grandes y columnas (`Massif`, `MassifPlace`)
+
+- De 2 a 4 por mundo, a más de 5 500 u una de otra. La primera, entre 2 000 y 9 000 u del
+  inicio. Cumbre de 430 a 490 u; valle ancho hasta 1 350 u del centro.
+- Siete columnas cada una, de 62 a 175 u, hacia el lado más bajo de la falda.
+- Se eligen **antes** que los puntos de interés, que se acomodan alrededor: ninguno pisa la
+  falda (950 u) ni las columnas. En el valle sí puede haber aldeas.
+- Tres tamaños de surco (165, 74 y 33 u), más chicos en las crestas y la cumbre: ahí la caída
+  cambia de lado de golpe y salían aletas de roca. De cerca, roca quebrada de 19 y 7 u.
+
+### 22.3. El río no aplasta la montaña
+
+El cauce talla solo su valle: desde 0,07 de rareza más allá de la orilla, la ribera se empina
+(900 × distancia²) y deja de mandar. Antes subía derecho y una cordillera quedaba en un llano
+gris con un borde en arco.
+
+### 22.4. Hoyas con cascada (`Sinkhole`)
+
+- Nueve por mundo, entre 48 y 88 u de ancho y hasta 64 de hondo. La primera, en el mejor
+  sitio a menos de 8 000 u del inicio, si lo hay.
+- Un manantial en el borde cae en cascada a la poza del fondo. Es la misma agua de los lagos.
+- **Una repisa baja en espiral** por la pared, 300° de la vuelta: se entra y se sale a pie.
+- El fondo queda sobre el nivel del mar. Por ahora **no sigue por una caverna**: bajo el agua
+  no se abren cuevas (`cuevas_v2.md` §15).
+
+### 22.5. Cada mundo guarda su terreno
+
+`PlanetConfig.Terrain`: 1, el de antes de la 0.26.0; 2, este. Va en `mundos.json` («terreno»);
+si falta, es 1. Nunca cambia en un mundo empezado. En coop lo manda el anfitrión
+(protocolo 4). Un cambio de relieve futuro es un terreno 3, no un retoque del 2.
+
+### 22.6. Costo
+
+- Muestra de suelo: 2,5 µs en el inicio, igual que antes; 3,5 en la montaña grande; en las
+  montañas de siempre, 0,5 a 0,9 más que antes. Elegir los sitios, 0,05 s al cargar.
+- Solo los parches de una montaña grande se detallan más allá del horizonte de siempre
+  (`TerrainLod`); el resto del mundo usa el de antes.
+- Vistas: `--terreno 2 --foto-macizo <carpeta>`. Pruebas: `MacizoTest` (sube a pie a la cumbre,
+  baja y vuelve a subir por la espiral).

@@ -288,11 +288,11 @@ public static partial class SmallNodeFieldLib
                 double v = ((j + jv) / n) * 2L - 1L;
                 var dir = SmallNodeFieldLib._fromFace(face, u, v);
                 var t = s.Sample(dir.X, dir.Y, dir.Z);
-                if (t.Elevation <= 0.0005)
+                if (t.Elevation * top <= 0.1)
                 {
                     continue;
                 }
-                bool shore = t.Elevation <= 0.004;
+                bool shore = t.Elevation * top <= 0.8;
                 var (grass, pebble, branch) = SmallNodeFieldLib._odds.Get(t.Biome) ?? (0.0, 0.0, 0.0);
                 if (shore)
                 {

@@ -124,7 +124,7 @@ public partial class TerrainRenderer
         this.Config = config;
         this._material = _material;
         _material.PlainShade = true;
-        this._lod = new TerrainLod(radius: config.Radius, maxLevel: config.MaxLevel - MergeLevels, splitFactor: 2.2 / (D.Shl(1L, MergeLevels)), maxElevation: config.MaxElevation, merge: MergeLevels);
+        this._lod = new TerrainLod(radius: config.Radius, maxLevel: config.MaxLevel - MergeLevels, splitFactor: 2.2 / (D.Shl(1L, MergeLevels)), maxElevation: config.MaxElevation, merge: MergeLevels) { Massifs = config.Massifs };
         long full = D.Shl(Config.PatchResolution, MergeLevels);
         _group = new FarTerrainGroup(Root, _material, _packedLayout, _lod.Resolution(0L, full));
     }

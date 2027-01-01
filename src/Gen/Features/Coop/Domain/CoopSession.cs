@@ -28,6 +28,8 @@ public partial class CoopSession
     public long LocalId = 0;
     /// <summary>Semilla del planeta de la sala (la del anfitrión).</summary>
     public long PlanetSeed = 0;
+    /// <summary>El terreno del mundo del anfitrión (`worldgen.md` §22.5).</summary>
+    public long Terrain = 1;
     /// <summary>
     /// El modo del Códice de la sala (el del anfitrión,
     /// `fauna_por_planeta.md` §6): con la semilla, el mismo Códice en todos.
@@ -87,12 +89,13 @@ public partial class CoopSession
     }
 
     /// <summary>Abre una sala con el planeta [planetSeed] del mundo [worldId].</summary>
-    public static async Task<CoopSession> Host(CoopTransport transport, string name, long birdSeed, long planetSeed, System.Func<double> worldTime, string worldId)
+    public static async Task<CoopSession> Host(CoopTransport transport, string name, long birdSeed, long planetSeed, System.Func<double> worldTime, string worldId, long terrain = 1)
     {
         CoopSession session = default;
         var code = await transport.Host((CoopLink link) => { session._accept(link); });
         var o1_ = new CoopSession(default(CoopSession.CtorPrivate), isHost: true, code: code, localName: name, birdSeed: birdSeed, transport: transport);
         o1_.PlanetSeed = planetSeed;
+        o1_.Terrain = terrain;
         o1_.WorldId = worldId;
         o1_.WorldTime = worldTime;
         session = o1_;
@@ -382,6 +385,7 @@ public partial class CoopSession
             { "t", "bienvenido" },
             { "id", id },
             { "semilla", PlanetSeed },
+            { "terreno", Terrain },
             { "mundo", WorldId },
             { "codice", PlanetCodex.Active.IsClassic ? "clasico" : "planeta" },
             { "tiempo", (WorldTime is { } t12_ ? t12_() : default(double?)) ?? 0.0 },
@@ -436,6 +440,7 @@ public partial class CoopSession
     {
         LocalId = _int(m["id"]);
         PlanetSeed = _int(m["semilla"]);
+        Terrain = System.Math.Max(1, _int(m["terreno"]));
         WorldId = global::Worldloom.Features.Worlds.Domain.WorldIdentity.IsValid(m["mundo"] as string) ? (string)m["mundo"] : null;
         // Un anfitrión de antes no lo manda: su Códice era el fijo.
         CodexMode = (D.Eq(m["codice"], "planeta")) ? global::Worldloom.Features.Creatures.Domain.CodexMode.Planet : global::Worldloom.Features.Creatures.Domain.CodexMode.Classic;
@@ -592,7 +597,7 @@ public static partial class CoopSessionLib
     /// v0.5.6 era la 1). La 3: aldeas con otras casas y olas de mar abierto
     /// (hasta la v0.6.1 era la 2): con la misma semilla, otro mundo.
     /// </summary>
-    public const long WireVersion = 3;
+    public const long WireVersion = 4;
     /// <summary>Jugadores por sala, contando al anfitrión (`coop.md` §11).</summary>
     public const long MaxPlayers = 4;
     /// <summary>El anfitrión es de antes de que cada invitado guardara por mundo.</summary>

@@ -188,8 +188,10 @@ public partial class TerrainLod
         // el horizonte del mar más lo que asoma una montaña detrás de él.
         double camDist = camera.Length;
         var camDir = camera / camDist;
-        double top = Radius + MaxElevation;
-        double horizon = ((camDist > Radius) ? System.Math.Acos(Radius / camDist) : 0.0) + System.Math.Acos(Radius / top);
+        double sea = (camDist > Radius) ? System.Math.Acos(Radius / camDist) : 0.0;
+        double horizon = sea + System.Math.Acos(Radius / (Radius + System.Math.Min(MaxElevation, UsualTop)));
+        // Lo alto de una montaña grande asoma desde más lejos; solo sus parches (`worldgen.md` §22.6).
+        double farther = sea + System.Math.Acos(Radius / (Radius + MaxElevation));
         void visit(PatchKey k)
         {
             var center = k.CenterDirection * Radius;
@@ -198,7 +200,7 @@ public partial class TerrainLod
             // la pena darle más detalle.
             double reach = (WorldSize(k.Level) / Radius) * 0.8;
             double angle = System.Math.Acos(D.Clamp((double)k.CenterDirection.Dot(camDir), -1.0, 1.0));
-            bool hidden = angle - reach > horizon;
+            bool hidden = angle - reach > horizon && (angle - reach > farther || !_tall(k.CenterDirection, reach));
             if (k.Level < MaxLevel && near && (!hidden))
             {
                 k.Children.ForEach(visit);
@@ -213,6 +215,19 @@ public partial class TerrainLod
             visit(new PatchKey(f, 0L, 0L, 0L));
         }
         return @out;
+    }
+
+    /// <summary>Lo más alto que llega el terreno fuera de las montañas grandes.</summary>
+    public const double UsualTop = 230;
+    /// <summary>Las montañas grandes del mundo.</summary>
+    public Massif[] Massifs;
+
+    bool _tall(Vector3 center, double reach)
+    {
+        if (Massifs is null) return false;
+        foreach (var m in Massifs)
+            if (center.X * m.X + center.Y * m.Y + center.Z * m.Z > System.Math.Cos(System.Math.Min(System.Math.PI, reach + Massif.Edge / Radius))) return true;
+        return false;
     }
 
     /// <summary>

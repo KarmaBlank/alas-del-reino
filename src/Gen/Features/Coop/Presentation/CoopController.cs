@@ -132,7 +132,7 @@ public partial class CoopController
         _set(busy: "Creando la sala…", notice: null);
         try
         {
-            var s = await CoopSession.Host(_transport(), name: _name, birdSeed: Game.BirdSeed, planetSeed: Game.Config.Seed, worldTime: () => Game.PlayTime, worldId: Worlds.Identity);
+            var s = await CoopSession.Host(_transport(), name: _name, birdSeed: Game.BirdSeed, planetSeed: Game.Config.Seed, terrain: Game.Config.Terrain, worldTime: () => Game.PlayTime, worldId: Worlds.Identity);
             _attach(s);
         }
         catch (CoopException e)
@@ -164,7 +164,7 @@ public partial class CoopController
             // Lo propio se guarda y se desmonta; la página nueva, con lo mío de
             // ese mundo, termina de entrar en [Arrive] (`coop.md` §9.2).
             _arriving = s;
-            if (!await Worlds.Visit(new WorldVisit(s.WorldId, s.PlanetSeed, s.CodexMode)))
+            if (!await Worlds.Visit(new WorldVisit(s.WorldId, s.PlanetSeed, s.CodexMode, s.Terrain)))
             {
                 _arriving = null;
                 await s.Leave();

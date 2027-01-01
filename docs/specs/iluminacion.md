@@ -261,3 +261,13 @@ imágenes no se guardan en el repo.
 - **Las nubes no se tocaron.** Medido en la misma vista: luz 82 contra 93–97 y
   sombra 64 contra 74–87; más grises y con más grano que las de la película.
   Cambiarlas lo decide el dueño.
+
+## 11. El prado con el sol bajo (2026-12-31)
+
+Al atardecer el prado se llenaba de manchitas oscuras: cada ondulación que miraba apenas al
+otro lado del sol se apagaba entera. Con el sol a menos de 30° sobre el suelo:
+
+- Suelo y pasto toman la luz según la forma general del terreno, no la de cada triángulo
+  (`WlGroundNormal`), y el corte entre luz y sombra se vuelve un paso gradual.
+- La malla que da la sombra del suelo va 1,1 u hundida (`TerrainShade.Sink`): los bultos no
+  se hacen sombra; las lomas, las montañas y los hoyos, sí.

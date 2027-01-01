@@ -18,9 +18,10 @@ float WindNoise(vec2 p, float period) {
 // [along], [across]: u desde la cámara, a favor del viento y de costado;
 // [here]: el casillero de la cámara (da la vuelta cada 64).
 float WindPatch(float along, float across, vec2 here) {
-  vec2 p = vec2(along / 4.5, across / 13.0) + here;
+  vec2 p = vec2(along / 18.0, across / 46.0) + here;
   p.x += 0.35 * sin(p.y * 2.0 * 3.14159265 * 0.5);
-  // Un vaivén de fondo: siempre viene otra ola detrás; el ruido la rompe.
-  float n = 0.45 * WindNoise(p, 64.0) + 0.25 * WindNoise(p * 2.0, 128.0) + 0.3 * (0.5 + 0.5 * sin(p.x * 3.14159265));
-  return smoothstep(0.48, 0.74, n);
+  // Pocas y anchas, sin compás: entre una y otra el prado descansa.
+  float n = 0.7 * WindNoise(p, 64.0) + 0.3 * WindNoise(p * 2.0, 128.0);
+  // Adentro, hebras finas: de cerca también se ve correr.
+  return smoothstep(0.50, 0.70, n) * (0.8 + 0.2 * WindNoise(p * 8.0, 512.0));
 }

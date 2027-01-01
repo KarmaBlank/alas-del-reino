@@ -100,6 +100,11 @@ public partial class TerrainSampler
     /// pide, [_beside] el de los vecinos de [_slope].
     /// </summary>
     public readonly double[] _bent = new double[3L];
+    /// <summary>Lo que puso la montaña grande en el último [_height] (§22).</summary>
+    Massif.At _massif;
+    /// <summary>Los surcos de las montañas de siempre, y la pendiente que sumaron en el último [_height].</summary>
+    readonly Gullies _gullies;
+    double _gullyX, _gullyY, _gullyZ;
     public readonly global::Worldloom.Features.Planet.Domain.Climate _here = new global::Worldloom.Features.Planet.Domain.Climate();
     public readonly global::Worldloom.Features.Planet.Domain.Climate _beside = new global::Worldloom.Features.Planet.Domain.Climate();
 
@@ -109,6 +114,7 @@ public partial class TerrainSampler
         this.Plates = new Continents(config.Seed, startX: StartDirection.X, startY: StartDirection.Y, startZ: StartDirection.Z);
         this.Atlas = config.Atlas;
         long s = Config.Seed;
+        if (Config.Terrain >= 2) _gullies = new Gullies(s);
         FastNoiseLite fbm(long seed, double wavelength, long octaves)
         {
             var o1_ = new FastNoiseLite(seed: s * 31 + seed);
@@ -295,6 +301,8 @@ public partial class TerrainSampler
         double h = _broadHeight(c, wx, wy, wz);
         _lastBroad = h;
         double bumps = 0.0;
+        _gullyX = _gullyY = _gullyZ = 0;
+        if (_gullies is not null && h > 10) h += _gully(c, x, y, z, h);
         if (h <= 0L)
         {
             h = System.Math.Max(h, -top);
@@ -317,6 +325,13 @@ public partial class TerrainSampler
                 // orillas suaves: con orillas paradas, a través del agua clara se
                 // veía una pared de triángulos en sierra.
                 double bank = (-2.0) + System.Math.Max(0.0, System.Math.Abs(c.Weirdness) - width) * 22L;
+                // Desde el terreno 2 el cauce solo talla su valle: más allá la orilla se
+                // empina y la montaña queda entera (`worldgen.md` §22.3).
+                if (_gullies is not null)
+                {
+                    double off = System.Math.Abs(c.Weirdness) - width - 0.07;
+                    if (off > 0) bank += off * off * 900;
+                }
                 double riverBed = bank + (1L - flow) * 400L;
                 // El relieve sigue contado aparte (la base queda en cauce − relieve):
                 // sin atlas da lo mismo, y con atlas la orilla de un río dentro de
@@ -345,6 +360,19 @@ public partial class TerrainSampler
         // (pedido del dueño, 2026-12-05). Solo el agua de un lago y su orilla,
         // y la canaleta de una cascada, apagan el relieve ([WorldAtlas.calm]).
         var a = Atlas;
+        // Las montañas grandes (§22.2), debajo de los puntos de interés.
+        _massif = default;
+        if (Config.Massifs is { } massifs)
+        {
+            foreach (var m in massifs)
+            {
+                if (!m.Sample(x, y, z, out _massif)) continue;
+                double flat = Massif.Over(_massif, h - bumps);
+                bumps *= 1 - 0.88 * _massif.Weight;
+                h = flat + bumps;
+                break;
+            }
+        }
         if (a is not null)
         {
             double @base = h - bumps;
@@ -377,6 +405,33 @@ public partial class TerrainSampler
             }
         }
         return h;
+    }
+
+    /// <summary>
+    /// Los surcos en una ladera de siempre (§22.1). La subida la da la rareza, el ruido
+    /// que hace las crestas: dos muestras más y solo en lo alto.
+    /// </summary>
+    double _gully(global::Worldloom.Features.Planet.Domain.Climate c, double x, double y, double z, double h)
+    {
+        const double step = 9.0;
+        double ax = 0, ay = 1;
+        if (System.Math.Abs(y) > 0.9) { ax = 1; ay = 0; }
+        double ux = ay * z, uy = -ax * z, uz = ax * y - ay * x;
+        double l = System.Math.Sqrt(ux * ux + uy * uy + uz * uz); ux /= l; uy /= l; uz /= l;
+        double vx = y * uz - z * uy, vy = z * ux - x * uz, vz = x * uy - y * ux;
+        double r = Config.Radius, wx = x * r, wy = y * r, wz = z * r, w = c.Weirdness / 2.2;
+        double du = (_weirdness.GetNoise3(wx + ux * step, wy + uy * step, wz + uz * step) - w) / step;
+        double dv = (_weirdness.GetNoise3(wx + vx * step, wy + vy * step, wz + vz * step) - w) / step;
+        double g = System.Math.Sqrt(du * du + dv * dv);
+        // Lo empinada que es la ladera: la misma curva de alturas, un poco más arriba y un
+        // poco más abajo. En una loma suave no hay surcos.
+        _axes[ClimateAxis.Continentalness] = c.Continentalness;
+        _axes[ClimateAxis.Erosion] = c.Erosion;
+        double Curve(double weird) { _axes[ClimateAxis.PeaksValleys] = 1 - System.Math.Abs(3 * System.Math.Abs(weird) - 2); return WorldShape.Offset.At(_axes); }
+        double steep = System.Math.Abs(Curve(c.Weirdness + g * 26) - Curve(c.Weirdness - g * 26)) * (2.2 / 52);
+        double force = _smoothstep(8, 34, h) * _smoothstep(0.34, 0.85, steep);
+        if (force <= 0) return 0;
+        return _gullies.At(wx, wy, wz, x, y, z, ux * du + vx * dv, uy * du + vy * dv, uz * du + vz * dv, force, out _gullyX, out _gullyY, out _gullyZ);
     }
 
     /// <summary>
@@ -432,8 +487,8 @@ public partial class TerrainSampler
         }
         double h1 = at(x + t1x * d, y + t1y * d, z + t1z * d);
         double h2 = at(x + t2x * d, y + t2y * d, z + t2z * d);
-        double g1 = (h1 - h) / _slopeStep;
-        double g2 = (h2 - h) / _slopeStep;
+        double g1 = (h1 - h) / _slopeStep + _gullyX * t1x + _gullyY * t1y + _gullyZ * t1z;
+        double g2 = (h2 - h) / _slopeStep + _gullyX * t2x + _gullyY * t2y + _gullyZ * t2z;
         return System.Math.Sqrt(g1 * g1 + g2 * g2);
     }
 
@@ -445,7 +500,15 @@ public partial class TerrainSampler
         // La forma grande con los puntos de interés: las paredes de una aguja
         // o de un cañón son roca.
         var at = Atlas;
-        double broad = (at is null) ? _lastBroad : at.Shape(x, y, z, _lastBroad);
+        // Lejos de una montaña grande (§22.2), cero.
+        double massif = _massif.Weight, raised = _massif.Height;
+        double plain = (at is null) ? _lastBroad : at.Shape(x, y, z, _lastBroad);
+        double broad = plain;
+        if (massif > 0)
+        {
+            broad = Massif.Over(_massif, _lastBroad);
+            if (at is not null) broad = at.Shape(x, y, z, broad);
+        }
         double r = Config.Radius;
         double grain = _detail.GetNoise3(x * r, y * r, z * r);
         double humidity = c.Humidity;
@@ -459,7 +522,8 @@ public partial class TerrainSampler
         }
         // La altura que "siente" el bioma se mueve con un ruido: así la línea
         // de nieve y los bordes entre biomas no salen como franjas rectas.
-        double felt = System.Math.Max(h, (double)0L) + _bands.GetNoise3(x * r, y * r, z * r) * 14L;
+        // En una montaña grande el frío sube más despacio: si no, sería toda nieve.
+        double felt = System.Math.Max(h - raised * 0.62, (double)0L) + _bands.GetNoise3(x * r, y * r, z * r) * 14L;
         var land = BiomeTable.Pick(c.Temperature - System.Math.Max(felt, (double)0L) * 0.013, humidity, System.Math.Max(felt, 0.0));
         Biome biome = default;
         LinearColor color = default;
@@ -500,7 +564,8 @@ public partial class TerrainSampler
             double cliff = _smoothstep(-0.25, -0.55, c.Erosion) * _smoothstep(0.12, 0.0, c.Continentalness) * _smoothstep(1.0, 4.0, h);
             // Lo empinado es roca desnuda (desde ~30°, del todo a ~45°): en las
             // paredes de las montañas no crece pasto ni se queda la nieve.
-            double slope = (broad > 3L) ? _slope(x, y, z, broad) : 0.0;
+            double slope = (broad > 3L && massif < 1) ? _slope(x, y, z, plain) : 0.0;
+            if (massif > 0) slope = System.Math.Max(slope * (1 - massif), System.Math.Sqrt(_massif.SlopeU * _massif.SlopeU + _massif.SlopeV * _massif.SlopeV));
             // El acantilado es la pared; lo plano de arriba es tierra con
             // pasto, no piedra clara (`iluminacion.md` §10).
             if (cliff > 0L)
