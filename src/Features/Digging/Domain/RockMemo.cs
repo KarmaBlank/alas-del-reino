@@ -5,7 +5,8 @@ namespace Worldloom.Features.Digging.Domain;
 /// <summary>
 /// La roca para las criaturas que andan bajo tierra (`mazmorras_v2.md` §12.5):
 /// recuerda la densidad en una rejilla de [Cell] u y entre medio interpola. Una
-/// que pelea pregunta miles de veces por cuadro en los mismos pocos metros.
+/// que pelea pregunta miles de veces por cuadro en los mismos pocos metros, y veinte
+/// animales junto a un hoyo, unas 25 000 por segundo (`rendimiento.md` §12.4).
 /// </summary>
 public sealed class RockMemo
 {
@@ -15,6 +16,32 @@ public sealed class RockMemo
     readonly Dictionary<(int, int, int), float> _at = new();
     long _version = -1;
     public int Count => _at.Count;
+
+    /// <summary>
+    /// El suelo bajo [from] en [dir], como [DigOps.SurfaceBelow] pero con un tercio de las
+    /// preguntas: entre puntos de la rejilla la roca cambia parejo, así que se baja de a 0,1 u
+    /// y el cruce sale por regla de tres, sin partir el tramo doce veces.
+    /// </summary>
+    public double? Below(Vector3 dir, double from, double floor, long version, System.Func<Vector3, double> exact)
+    {
+        double at(double r) => At(dir * r, version, exact);
+        double high = from, air = at(from);
+        if (air > 0) return DigOps.SurfaceBelow(at, from, floor);
+        while (high > floor)
+        {
+            double low = high - System.Math.Max(0.1, -air * 0.4), rock = at(low);
+            if (rock <= 0) { high = low; air = rock; continue; }
+            for (int k = 0; k < 5; k++)
+            {
+                // Regla de tres, sin pegarse a una punta.
+                double t = System.Math.Clamp(rock / (rock - air), 0.05, 0.95), mid = low + (high - low) * t, m = at(mid);
+                if (System.Math.Abs(m) < 0.002) return mid;
+                if (m > 0) { low = mid; rock = m; } else { high = mid; air = m; }
+            }
+            return (low + high) / 2;
+        }
+        return null;
+    }
 
     /// <summary>La densidad en [p]; [exact] la da en un punto de la rejilla. Con otra [version] (se picó algo) olvida todo.</summary>
     public double At(Vector3 p, long version, System.Func<Vector3, double> exact)

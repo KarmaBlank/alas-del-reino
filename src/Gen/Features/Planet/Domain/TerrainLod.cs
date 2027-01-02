@@ -226,7 +226,7 @@ public partial class TerrainLod
     {
         if (Massifs is null) return false;
         foreach (var m in Massifs)
-            if (center.X * m.X + center.Y * m.Y + center.Z * m.Z > System.Math.Cos(System.Math.Min(System.Math.PI, reach + Massif.Edge / Radius))) return true;
+            if (center.X * m.X + center.Y * m.Y + center.Z * m.Z > System.Math.Cos(System.Math.Min(System.Math.PI, reach + ((m.Half > 0 ? m.Foot : Massif.Edge) + m.Half) / Radius))) return true;
         return false;
     }
 

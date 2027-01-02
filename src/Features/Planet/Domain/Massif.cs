@@ -24,30 +24,58 @@ public sealed class Massif
     readonly uint _s;
     /// <summary>Terreno 4: las columnas terminan en agujas quebradas y no en una tapa (`worldgen.md` §23).</summary>
     readonly bool _broken;
+    /// <summary>
+    /// Terreno 5, una cordillera (`worldgen.md` §24): media espina, en u. En 0 es la montaña
+    /// suelta de siempre. La espina corre por el eje U del plano.
+    /// </summary>
+    public readonly double Half;
+    /// <summary>Lo más alto de una cordillera (límite para los parches).</summary>
+    public const double RangeTop = 1600;
+    /// <summary>Medio ancho de una cordillera: la falda y el valle.</summary>
+    public const double RangeReach = 1500, RangeEdge = 3100;
+    const double RangePeak = 1010;
+    /// <summary>Hasta dónde llega la falda de esta, medido desde su espina.</summary>
+    public double Foot => Half > 0 ? RangeReach * Scale : Reach;
+    /// <summary>Hasta dónde toca el suelo, medido desde su espina.</summary>
+    public double Skirt => Half > 0 ? RangeEdge * Scale : Edge;
+    /// <summary>El tamaño de una cordillera: la misma forma, entera, más chica o más grande.</summary>
+    public readonly double Scale = 1;
     readonly double[] _tx = new double[Towers], _ty = new double[Towers], _tr = new double[Towers], _th = new double[Towers];
 
     /// <summary>Lo que hay en un punto: altura propia, pendiente y cuánto manda sobre el suelo.</summary>
     public struct At
     {
         public double Height, SlopeU, SlopeV, Weight;
+        /// <summary>En una cordillera, la pendiente sin los surcos chicos: de ella cuelga el manto de nieve.</summary>
+        public double Broad;
         /// <summary>0–1: pared o corona de una columna.</summary>
         public double Column;
+        /// <summary>Es de una cordillera: nieve solo arriba, también en laderas paradas.</summary>
+        public bool Range;
     }
 
     /// <summary>Un grupo de columnas ocupa esto alrededor de su centro.</summary>
     public const double ColumnsReach = 420;
 
-    public Massif(long seed, double radius, double x, double y, double z, double? columnsAt = null, bool broken = false)
+    public Massif(long seed, double radius, double x, double y, double z, double? columnsAt = null, bool broken = false, double half = 0, double along = 0, double scale = 1)
     {
+        Half = half; Scale = scale;
         _broken = broken; Seed = seed; X = x; Y = y; Z = z; _r = radius;
         _s = Mix((uint)seed * 2654435761u + 977u);
-        _cos = System.Math.Cos(Edge / radius);
+        _cos = System.Math.Cos((Skirt + half + (half > 0 ? 700 * scale : 0)) / radius);
         double ux = 0, uy = 1, uz = 0;
         if (System.Math.Abs(y) > 0.9) (ux, uy) = (1, 0);
         (_ax, _ay, _az) = (uy * z - uz * y, uz * x - ux * z, ux * y - uy * x);
         double l = System.Math.Sqrt(_ax * _ax + _ay * _ay + _az * _az);
         _ax /= l; _ay /= l; _az /= l;
         (_bx, _by, _bz) = (y * _az - z * _ay, z * _ax - x * _az, x * _ay - y * _ax);
+        if (half > 0)
+        {
+            // La espina, hacia [along].
+            double c = System.Math.Cos(along), s = System.Math.Sin(along);
+            (_ax, _ay, _az, _bx, _by, _bz) = (_ax * c + _bx * s, _ay * c + _by * s, _az * c + _bz * s, _bx * c - _ax * s, _by * c - _ay * s, _bz * c - _az * s);
+            return;
+        }
         // Las columnas: un grupo apretado en el borde de la falda.
         double way = columnsAt ?? Unit(0) * 2 * System.Math.PI;
         double cu = System.Math.Cos(way) * Reach * 1.1, cv = System.Math.Sin(way) * Reach * 1.1;
@@ -70,6 +98,35 @@ public sealed class Massif
         return (X * w + _ax * u + _bx * v, Y * w + _ay * u + _by * v, Z * w + _az * u + _bz * v);
     }
 
+    /// <summary>
+    /// A cuánto está ese punto del planeta: del centro de una montaña, o de la espina de
+    /// una cordillera, con su curva.
+    /// </summary>
+    public double Away(double x, double y, double z)
+    {
+        double arc = System.Math.Acos(System.Math.Clamp(x * X + y * Y + z * Z, -1, 1)) * _r;
+        if (Half <= 0 || arc > Half + 6000) return System.Math.Max(0, arc - Half);
+        double u = (x * _ax + y * _ay + z * _az) * _r, v = (x * _bx + y * _by + z * _bz) * _r;
+        double end = System.Math.Max(0, System.Math.Abs(u) - Half);
+        v -= Spine(u / Scale).V * Scale;
+        return System.Math.Sqrt(end * end + v * v);
+    }
+
+    /// <summary>La cumbre que mejor se ve desde ahí: el centro, o la más alta del tramo de enfrente.</summary>
+    public (double X, double Y, double Z) Summit(double x, double y, double z)
+    {
+        if (Half <= 0) return (X, Y, Z);
+        double at = System.Math.Clamp((x * _ax + y * _ay + z * _az) * _r, -Half, Half), best = -1, bu = at, bv = 0;
+        for (double u = System.Math.Max(-Half, at - 1100); u <= System.Math.Min(Half, at + 1100); u += 50)
+            for (double w = -500 * Scale; w <= 500 * Scale; w += 50)
+            {
+                double v = w + Spine(u / Scale).V * Scale;
+                Plane(u, v, out var p);
+                if (p.Height > best) (best, bu, bv) = (p.Height, u, v);
+            }
+        return Direction(bu, bv);
+    }
+
     /// <summary>Si ese punto del planeta está a su alcance, y qué hay.</summary>
     public bool Sample(double x, double y, double z, out At at)
     {
@@ -79,17 +136,39 @@ public sealed class Massif
         return at.Weight > 0;
     }
 
+    /// <summary>Dos cordilleras que se tocan: se funden en lo alto, y el valle es el de las dos (§24).</summary>
+    public static void Join(ref At a, in At b)
+    {
+        if (b.Weight <= 0) return;
+        if (a.Weight <= 0) { a = b; return; }
+        // Un filo redondeado donde se cruzan; donde una no llega, la otra queda igual.
+        double k = System.Math.Min(80, 2 * System.Math.Min(a.Height, b.Height)) + 1e-6;
+        double t = System.Math.Clamp(0.5 + 0.5 * (a.Height - b.Height) / k, 0, 1);
+        a.Height = b.Height + (a.Height - b.Height) * t + k * t * (1 - t);
+        a.SlopeU = System.Math.Sqrt(a.SlopeU * a.SlopeU + a.SlopeV * a.SlopeV) * t + System.Math.Sqrt(b.SlopeU * b.SlopeU + b.SlopeV * b.SlopeV) * (1 - t); a.SlopeV = 0;
+        a.Broad = a.Broad * t + b.Broad * (1 - t); a.Weight = System.Math.Max(a.Weight, b.Weight);
+        a.Column = System.Math.Max(a.Column, b.Column); a.Range |= b.Range;
+    }
+
+    /// <summary>Hacia dónde queda ese punto, en los ejes de esta.</summary>
+    public double Angle(Vector3 p) => System.Math.Atan2(p.X * _bx + p.Y * _by + p.Z * _bz, p.X * _ax + p.Y * _ay + p.Z * _az);
+
     /// <summary>La altura final del suelo con la montaña encima de [ground].</summary>
     public static double Over(in At at, double ground)
     {
         // El relieve viejo queda en lomas suaves: es el valle ancho.
-        double calm = ground > 6 ? 6 + (ground - 6) * 0.12 : System.Math.Max(ground, 2.5 * at.Weight);
+        // Delante de una cordillera quedan algo más altas: el valle es largo y no puede ser una mesa.
+        double keep = at.Range ? 0.26 - 0.14 * System.Math.Min(1, at.Height / 100) : 0.12;
+        // En su valle siguen los ríos, los lagos y la costa: el fondo solo sube bajo la falda.
+        double dry = at.Range ? 2.5 * at.Weight * System.Math.Min(1, at.Height / 30) : 2.5 * at.Weight;
+        double calm = ground > 6 ? 6 + (ground - 6) * keep : at.Range && at.Height <= 0 ? ground : System.Math.Max(ground, at.Range ? System.Math.Min(ground, 0) * (1 - System.Math.Min(1, at.Height / 30)) + dry : dry);
         return ground + (calm - ground) * at.Weight + at.Height;
     }
 
     public void Plane(double u, double v, out At at)
     {
         at = default;
+        if (Half > 0) { Chain(u / Scale, v / Scale, Half / Scale, ref at); at.Height *= Scale; return; }
         double r = System.Math.Sqrt(u * u + v * v);
         if (r >= Edge) return;
         at.Weight = 1 - Smooth(Reach * 0.95, Edge, r);
@@ -141,6 +220,73 @@ public sealed class Massif
             if (at.Height + t > top) { top = at.Height + t; at.Column = wall; at.SlopeU += tu; at.SlopeV += tv; if (wall > 0.01) { at.SlopeU += 2 * wall * System.Math.Sign(tu); } }
         }
         at.Height = top;
+    }
+
+    /// <summary>Cuánto se corre la espina a un lado, a lo largo de ella: dos vueltas, una larga y una corta.</summary>
+    J Spine(double u)
+    {
+        var a = Noise(u, 173, 1 / 3300.0, 14); var b = Noise(u, 555, 1 / 1400.0, 11);
+        a.V2 = 0; b.V2 = 0;
+        return a * 900 + b * 300;
+    }
+
+    /// <summary>
+    /// Una cordillera: una espina que serpentea, con cumbres y portezuelos; a los lados, los
+    /// contrafuertes que bajan y, al pie, cerros más bajos. Un muro y no un cono.
+    /// </summary>
+    void Chain(double u, double v, double half, ref At at)
+    {
+        var s1 = Spine(u);
+        double over = System.Math.Max(0, System.Math.Abs(u) - half);
+        double aside = v - s1.V, off = System.Math.Sqrt(over * over + aside * aside);
+        if (off >= RangeEdge) return;
+        at.Weight = 1 - Smooth(2300, RangeEdge, off);
+        at.Range = true;
+        var x = new J(over * System.Math.Sign(u), over > 0 ? 1 : 0, 0);
+        var y = new J(v, 0, 1) + s1 * -1;
+        // Se afina hacia las puntas y cambia de ancho en el camino: vista de arriba, una sierra
+        // y no una franja.
+        double q = System.Math.Min(1, System.Math.Abs(u) / (half + 300)), slim = 1 - 0.58 * q * q * q;
+        var wide = Noise(u, 411, 1 / 1100.0, 13); wide.V2 = 0;
+        var size = new J(slim, -0.58 * 3 * q * q * System.Math.Sign(u) / (half + 300) * (q < 1 ? 1 : 0), 0) * (wide * 0.30 + 0.92);
+        var bend = Noise(u, v, 1 / 700.0, 1); var bend2 = Noise(u, v, 1 / 300.0, 2);
+        var far = J.Sqrt(x * x + y * y + 3600) * (1 / RangeReach) * J.Inv(size) + bend * 0.27 + bend2 * 0.08;
+        var rise = J.Max0(1.0 - far);
+        if (rise.V <= 0) return;
+        // Cumbres y portezuelos a lo largo de la espina.
+        var c1 = Noise(u, v * 0.5, 1 / 620.0, 12); c1.V2 *= 0.5;
+        var n1 = Noise(u, v, 1 / 520.0, 3); var n2 = Noise(u, v, 1 / 230.0, 4);
+        var ridge = (1.0 - J.Sqrt(n1 * n1 + 0.0012) * 1.9) * 0.27 + (1.0 - J.Sqrt(n2 * n2 + 0.0016) * 1.7) * 0.12;
+        // Cerros bajos al pie y, adentro, la pared que sube de golpe.
+        var h = rise * J.Sqrt(rise + 0.02) * (size * 0.55 + 0.47) * RangePeak * (c1 * 0.26 + 0.68 + ridge);
+        // La precordillera: una fila de cerros más bajos delante de la pared, a cada lado.
+        var row = far + -0.66; var band = J.Max0(1.0 - row * row * 42);
+        var n3 = Noise(u, v, 1 / 340.0, 8);
+        h = h + band * band * (1.0 - J.Sqrt(n3 * n3 + 0.0016) * 1.5) * 105;
+        // Cada surco baja por una ladera lisa a su tamaño: el grande, por la forma sin crestas.
+        // Con la ladera entera su rumbo giraba de golpe y salían aletas de 50 u.
+        var way = rise * J.Sqrt(rise + 0.02) * (RangePeak * 0.8);
+        double foot = 0.2 * Smooth(0, 0.10, rise.V) + 0.8 * Smooth(0.06, 0.45, rise.V);
+        double amp = 78 * foot, wave = 400;
+        double mask = (0.35 + 0.65 * Smooth(0.01, 0.10, System.Math.Abs(n1.V))) * (0.6 + 0.4 * Smooth(0.01, 0.10, System.Math.Abs(n2.V)));
+        for (int i = 0; i < 4; i++)
+        {
+            // Donde la ladera casi no cae el rumbo no se sabe: ahí no hay surco.
+            Gully(u, v, wave, way.U, way.V2, i, out double val, out double du, out double dv);
+            double a = amp * mask;
+            h = new J(h.V + a * val, h.U + a * du, h.V2 + a * dv);
+            way = new J(0, way.U + a * 0.45 * du, way.V2 + a * 0.45 * dv);
+            mask *= Smooth(0, 0.55, 1 - System.Math.Abs(val));
+            if (i == 1) at.Broad = System.Math.Sqrt(h.U * h.U + h.V2 * h.V2);
+            amp *= 0.42; wave *= 0.44;
+        }
+        double bare = Smooth(0.5, 1.1, System.Math.Sqrt(h.U * h.U + h.V2 * h.V2));
+        if (bare > 0)
+        {
+            var k1 = Noise(u, v, 1 / 19.0, 5); var k2 = Noise(u, v, 1 / 7.0, 6);
+            h = h + (1.0 - J.Sqrt(k1 * k1 + 0.003) * 2.4) * (2.1 * bare) + (1.0 - J.Sqrt(k2 * k2 + 0.004) * 2.4) * (0.7 * bare);
+        }
+        at.Height = h.V; at.SlopeU = h.U; at.SlopeV = h.V2;
     }
 
     /// <summary>
@@ -235,6 +381,7 @@ public sealed class Massif
         public static J operator *(J a, J b) => new(a.V * b.V, a.U * b.V + a.V * b.U, a.V2 * b.V + a.V * b.V2);
         public static J operator *(J a, double b) => new(a.V * b, a.U * b, a.V2 * b);
         public static J Sqrt(J a) { double s = System.Math.Sqrt(a.V), k = 0.5 / s; return new(s, a.U * k, a.V2 * k); }
+        public static J Inv(J a) => new(1 / a.V, -a.U / (a.V * a.V), -a.V2 / (a.V * a.V));
         public static J Max0(J a) => a.V > 0 ? a : default;
     }
 

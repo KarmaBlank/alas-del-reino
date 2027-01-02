@@ -366,11 +366,16 @@ public partial class TerrainSampler
         {
             foreach (var m in massifs)
             {
-                if (!m.Sample(x, y, z, out _massif)) continue;
+                if (!m.Sample(x, y, z, out var one)) continue;
+                // Hasta el terreno 4 nunca se tocan; desde el 5, las cordilleras se cruzan (§24).
+                Massif.Join(ref _massif, one);
+                if (Config.Terrain < 5) break;
+            }
+            if (_massif.Weight > 0)
+            {
                 double flat = Massif.Over(_massif, h - bumps);
                 bumps *= 1 - 0.88 * _massif.Weight;
                 h = flat + bumps;
-                break;
             }
         }
         if (a is not null)
@@ -523,7 +528,7 @@ public partial class TerrainSampler
         // La altura que "siente" el bioma se mueve con un ruido: así la línea
         // de nieve y los bordes entre biomas no salen como franjas rectas.
         // En una montaña grande el frío sube más despacio: si no, sería toda nieve.
-        double felt = System.Math.Max(h - raised * 0.62, (double)0L) + _bands.GetNoise3(x * r, y * r, z * r) * 14L;
+        double felt = System.Math.Max(h - raised * (_massif.Range ? 0.84 : 0.62), (double)0L) + _bands.GetNoise3(x * r, y * r, z * r) * 14L;
         var land = BiomeTable.Pick(c.Temperature - System.Math.Max(felt, (double)0L) * 0.013, humidity, System.Math.Max(felt, 0.0));
         Biome biome = default;
         LinearColor color = default;
@@ -593,7 +598,7 @@ public partial class TerrainSampler
             // Nieve en las cimas: más baja donde hace frío. Se queda en lo poco
             // empinado (hasta ~40°); en las paredes queda la roca.
             double snowLine = 78L + (c.Temperature - 0.35) * 40L;
-            double snow = _smoothstep(snowLine - 6L, snowLine + 6L, felt) * (1L - _smoothstep(0.75, 0.95, slope));
+            double snow = _smoothstep(snowLine - 6L, snowLine + 6L, felt) * (1L - (_massif.Range ? _smoothstep(1.15, 1.75, 0.7 * _massif.Broad + 0.3 * slope) : _smoothstep(0.75, 0.95, slope)));
             if (snow > 0L)
             {
                 color = color.Lerp(BiomePalette.Snow, snow);

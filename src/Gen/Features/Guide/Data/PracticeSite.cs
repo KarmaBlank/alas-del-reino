@@ -78,7 +78,8 @@ public static partial class PracticeSite
         // Y otro hacia la montaña, si queda a la vista: está a un costado de la cueva.
         foreach (var m in s.Config.Massifs ?? [])
         {
-            var far = Vector3.Create(m.X, m.Y, m.Z) - start.At;
+            var (mx, my, mz) = m.Summit(start.At.X, start.At.Y, start.At.Z);
+            var far = Vector3.Create(mx, my, mz) - start.At;
             if (far.Length * s.Config.Radius > 4500) continue;
             far = (far - start.At * far.Dot(start.At)).Normalized();
             if (far.Dot(start.Look) > 0.6) list.Add(new SceneryKeepout(from, from + far * StartGlade, StartGladeWide));

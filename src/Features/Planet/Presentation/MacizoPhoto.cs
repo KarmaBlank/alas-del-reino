@@ -46,6 +46,53 @@ public class MacizoPhoto
         return false;
     }
 
+    /// <summary>Una cordillera (§24): desde el inicio, desde el valle, desde el pie, desde el aire y desde la cumbre.</summary>
+    void Chain(WorldGame g, Massif m, System.Func<Vector3, double> H, System.Func<Vector3, double, Vector3> On)
+    {
+        double rad = g.Config.Radius;
+        Vector3 V((double X, double Y, double Z) p) => Vector3.Create(p.X, p.Y, p.Z).Normalized();
+        var from = g.Config.Start is { } s0 ? s0.At : TerrainSampler.StartDirection;
+        var top = V(m.Summit(from.X, from.Y, from.Z)); double high = H(top);
+        // De la cumbre hacia el inicio, y a lo largo.
+        var back = (from - top * from.Dot(top)).Normalized(); var side = top.Cross(back).Normalized();
+        Vector3 By(double o, double w) => (top * rad + back * o + side * w).Normalized();
+        Vector3 Peak(double f) => top * (rad + high * f);
+        // Desde la cumbre, a lo largo de las demás.
+        Vector3 Away1() { var (a1, b1, c1) = m.Direction(0, 0); var mid = V((a1, b1, c1)); return mid.DistanceTo(top) * rad > 600 ? On(mid, 0) : On(V(m.Direction(m.Half * 0.7, 0)), 0); }
+        double low = double.MaxValue, mean = 0, tall = 0; int n = 0;
+        for (double u = -m.Half; u <= m.Half; u += 60)
+        {
+            double best = 0;
+            for (double v = -1300; v <= 1300; v += 50) best = System.Math.Max(best, H(V(m.Direction(u, v))));
+            low = System.Math.Min(low, best); tall = System.Math.Max(tall, best); mean += best; n++;
+        }
+        Log($"cordillera de {2 * m.Half:0} u de largo: la línea de cumbres va de {low:0} a {tall:0} u, media {mean / n:0}; la espina, a {m.Away(from.X, from.Y, from.Z):0} u del inicio; la cumbre de enfrente, {high:0} u a {System.Math.Acos(System.Math.Clamp(top.Dot(from), -1, 1)) * rad:0} u; cargar {(g.LoadTimes.ContainsKey("montañas") ? g.LoadTimes["montañas"] : 0)} ms");
+        _shots.Add(("1_inicio", On(from, 3), Peak(0.45)));
+        _shots.Add(("2_valle", On(By(1750, 250), 25), Peak(0.45)));
+        _shots.Add(("3_pie", On(By(1250, -200), 4), Peak(0.6)));
+        _shots.Add(("4_aire", By(2100, 900) * (rad + 420), Peak(0.45)));
+        _shots.Add(("5_largo", By(700, 1900) * (rad + high * 0.85), Peak(0.6)));
+        _shots.Add(("6_cumbre", top * (rad + high + 3), Away1()));
+        // Otras tres del mundo, desde su valle y desde arriba: no solo la del inicio (§24).
+        var world = g.Config.Massifs; int shown = 0;
+        for (int i = world.Length / 4; i < world.Length && shown < 3; i += System.Math.Max(1, world.Length / 4), shown++)
+        {
+            var o = world[i]; var side0 = V(o.Direction(0, 1900 * o.Scale)); if (H(side0) < 1) side0 = V(o.Direction(0, -1900 * o.Scale));
+            var t0 = V(o.Summit(side0.X, side0.Y, side0.Z)); double h0 = H(t0);
+            _shots.Add(($"{7 + shown}_otra", On(side0, 30 + 60 * shown), t0 * (rad + h0 * 0.45)));
+            Log($"otra: {h0:0} u, tamaño {o.Scale:0.00}, {2 * o.Half:0} u de largo, a {System.Math.Acos(System.Math.Clamp(t0.Dot(from), -1, 1)) * rad:0} u del inicio");
+        }
+        if (System.Environment.GetEnvironmentVariable("MACIZO_SOLO") is { Length: > 0 } only) _shots.RemoveAll(q => !only.Contains(q.Name[0]));
+        double cost = double.MaxValue; var sm = g.FlightWorld.Sampler;
+        for (int k = 0; k < 4; k++)
+        {
+            var w = System.Diagnostics.Stopwatch.StartNew();
+            for (int i = 0; i < 4000; i++) { var d = By(i % 63 * 6, i / 63 * 6); sm.Sample(d.X, d.Y, d.Z); }
+            cost = System.Math.Min(cost, w.Elapsed.TotalMilliseconds / 4);
+        }
+        Log($"muestra en la cordillera: {cost:0.00} µs");
+    }
+
     void Plan(WorldGame g)
     {
         var cfg = g.Config; var s = g.FlightWorld.Sampler; double rad = cfg.Radius;
@@ -53,6 +100,7 @@ public class MacizoPhoto
         Vector3 On(Vector3 d, double lift) => d.Normalized() * (rad + H(d.Normalized()) + lift);
         Vector3 top; double high = 0;
         var m = cfg.Massifs is { Length: > 0 } all ? all[0] : null;
+        if (m is { Half: > 0 }) { Chain(g, m, H, On); return; }
         var at = m is null ? TerrainSampler.StartDirection : Vector3.Create(m.X, m.Y, m.Z);
         Vector3 a = at.Cross(Vector3.Create(0.0, 1.0, 0.0)).Normalized(), b = at.Cross(a);
         Vector3 Move(Vector3 c, double u, double v) => (c * rad + a * u + b * v).Normalized();

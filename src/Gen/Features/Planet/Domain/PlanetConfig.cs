@@ -42,11 +42,12 @@ public partial class PlanetConfig
     /// <summary>
     /// Con qué terreno nació el mundo (`worldgen.md` §22.5): 1, el de antes de la 0.26.0;
     /// 2, con montañas grandes, surcos y hoyas; 3, la primera montaña cerca y el inicio frente
-    /// a una cueva (§22.7); 4, las columnas de roca terminan quebradas (§23). Nunca cambia: movería el suelo bajo las obras.
+    /// a una cueva (§22.7); 4, las columnas de roca terminan quebradas (§23);
+    /// 5, cordilleras por todo el mundo (§24). Nunca cambia: movería el suelo bajo las obras.
     /// </summary>
     public readonly long Terrain;
     /// <summary>El de los mundos nuevos.</summary>
-    public const long LatestTerrain = 4;
+    public const long LatestTerrain = 5;
 
     /// <summary>Las montañas grandes (§22.2); null si todavía no se eligieron o no lleva.</summary>
     public readonly Massif[] Massifs;
@@ -61,7 +62,7 @@ public partial class PlanetConfig
         this.Start = start;
         this.Seed = seed;
         this.Radius = radius;
-        this.MaxElevation = maxElevation ?? (terrain >= 2 ? Massif.Top : 200.0);
+        this.MaxElevation = maxElevation ?? (terrain >= 5 ? Massif.RangeTop : terrain >= 2 ? Massif.Top : 200.0);
         this.PatchResolution = patchResolution;
         this.MaxLevel = maxLevel;
         this.Atlas = atlas;

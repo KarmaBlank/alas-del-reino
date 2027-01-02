@@ -38,7 +38,7 @@ una criatura común y paciencia también se llega.
 
 ## 3. Montañas que traspasan las nubes
 
-- **Pocas y enormes**: 2 a 4 macizos por planeta, de 700 a 1000 u, con laderas anchas. Se
+- **Enormes**: desde la v0.30.0, cordilleras por todo el planeta, de 1 200 a 1 400 u (`worldgen.md` §24). Se
   ven desde muy lejos y sirven para orientarse sin mapa.
 - Se suben **a pie, montado o volando**: bosque, roca, nieve, nube y, arriba, el sol
   sobre un mar blanco.

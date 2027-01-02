@@ -5536,10 +5536,11 @@ public partial class DigController
         // Lo mismo que [_ground] al lado del viajero sin enterrar: la misma
         // clave de caché vale para los dos.
         double from = feet + 0.35;
-        // Las criaturas de la cueva, con la rejilla; al lado del viajero, lo exacto.
-        if (inCave && (d * feet).DistanceToSquared(_me) > MemoFrom * MemoFrom)
+        // Las criaturas, con la rejilla (también las de arriba junto a un hoyo o una boca,
+        // `rendimiento.md` §12.4); al lado del viajero, lo exacto.
+        if ((d * feet).DistanceToSquared(_me) > MemoFrom * MemoFrom)
         {
-            return DigOps.SurfaceBelow(r => _rock(d * r), from, @base - MaxDepth - 0.6);
+            return _memo.Below(d, from, @base - MaxDepth - 0.6, Ops.Version, _densityAtFn ??= _densityAt);
         }
         (long, long, long, long) key = (D.Round(((d.X * r0) / 0.01)), D.Round(((d.Y * r0) / 0.01)), D.Round(((d.Z * r0) / 0.01)), D.Round((from / 0.05)));
         if (_groundCache.ContainsKey(key))
@@ -5635,6 +5636,7 @@ public partial class DigController
     /// <summary>A esta distancia del viajero (u) la roca sale de la rejilla.</summary>
     const double MemoFrom = 0.9;
     readonly RockMemo _memo = new();
+    System.Func<Vector3, double> _densityAtFn;
     double _rock(Vector3 p) => _memo.At(p, Ops.Version, _densityAt);
 
     /// <summary>La densidad picada en [p] (&gt; 0 sólido).</summary>

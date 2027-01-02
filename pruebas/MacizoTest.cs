@@ -6,6 +6,45 @@ using Worldloom.Features.Planet.Domain;
 /// <summary>Las montañas grandes, los surcos y el terreno de cada mundo (`worldgen.md` §22).</summary>
 public static class MacizoTestLib
 {
+    /// <summary>Camina de punto en punto: cuántos alcanzó, dónde quedó y en cuántos segundos.</summary>
+    static (int Reached, Vector3 At, double Seconds) Hike(PlanetFlightWorld world, Vector3[] way, double seconds)
+    {
+        var p = new FlightPhysics(world: world, canFly: false); int next = 1, k = 0;
+        var st = new FlightState(position: way[0] * (world.SurfaceRadius(way[0]) + p.Tuning.GroundOffset), forward: (way[1] - way[0]).Normalized()); st.Mode = MotionMode.Grounded;
+        for (; k < seconds * 120 && next < way.Length; k++)
+        {
+            var up = st.Position.Normalized(); var to = way[next] - up;
+            if (to.Length * 12500 < 2.5) { next++; continue; }
+            p.Step(st, new FlightInput(walk: (to - up * to.Dot(up)).Normalized()), 1 / 120.0);
+        }
+        return (next, st.Position, k / 120.0);
+    }
+
+    /// <summary>El camino que elegiría alguien mirando el cerro: el menos empinado, en una rejilla de 12 u.</summary>
+    static Vector3[] Trail(TerrainSampler s, Vector3 a, Vector3 b)
+    {
+        const double cell = 12; double len = (b - a).Length * 12500; int n = (int)System.Math.Ceiling(len / cell), m = 40, w = 2 * m + 1;
+        var ahead = (b - a).Normalized(); var side = a.Cross(ahead).Normalized();
+        Vector3 At(int i, int j) => (a + (b - a) * ((double)i / n) + side * (j * cell / 12500)).Normalized();
+        var h = new double[(n + 1) * w]; for (int i = 0; i <= n; i++) for (int j = -m; j <= m; j++) { var d = At(i, j); h[i * w + j + m] = s.GroundHeight(d.X, d.Y, d.Z); }
+        var cost = new double[h.Length]; var prev = new int[h.Length]; System.Array.Fill(cost, double.MaxValue);
+        var q = new System.Collections.Generic.PriorityQueue<int, double>(); cost[m] = 0; prev[m] = -1; q.Enqueue(m, 0);
+        while (q.TryDequeue(out int at, out double c))
+        {
+            if (c > cost[at]) continue; if (at == n * w + m) break;
+            int i = at / w, j = at % w;
+            for (int di = -1; di <= 1; di++) for (int dj = -1; dj <= 1; dj++)
+            {
+                int x = i + di, y = j + dj; if ((di | dj) == 0 || x < 0 || x > n || y < 0 || y >= w) continue;
+                int to = x * w + y; double run = cell * System.Math.Sqrt(di * di + dj * dj), slope = System.Math.Abs(h[to] - h[at]) / run;
+                double next = c + run * (1 + 8 * slope * slope * slope * slope);
+                if (next < cost[to]) { cost[to] = next; prev[to] = at; q.Enqueue(to, next); }
+            }
+        }
+        var way = new System.Collections.Generic.List<Vector3>(); for (int at = n * w + m; at >= 0; at = prev[at]) way.Add(At(at / w, at % w - m)); way.Reverse();
+        return way.ToArray();
+    }
+
     public static void MainOf()
     {
         var config = new PlanetConfig(seed: 42L, terrain: 2);
@@ -46,6 +85,103 @@ public static class MacizoTestLib
                 double near = double.MaxValue; foreach (var o in all) near = System.Math.Min(near, System.Math.Acos(o.X * from.X + o.Y * from.Y + o.Z * from.Z) * 12500);
                 Comprobar.Expect(near > 2000 && near < 9000, true, reason: $"semilla {seed}: a {near:0} u");
             }
+        });
+        Comprobar.Test("terreno 5: una cordillera larga, alta y a la vista del inicio (§24)", () =>
+        {
+            int seen = 0; var report = new System.Text.StringBuilder();
+            foreach (long seed in new long[] { 1, 7, 42, 2026, 918273, 55501 })
+            {
+                var c = MassifPlace.Put(new PlanetConfig(seed: seed, terrain: 5));
+                var r = c.Massifs[0]; var s = new TerrainSampler(c);
+                Comprobar.Expect(r.Half >= 2500, true, reason: $"semilla {seed}");
+                double low = 9999, tall = 0, sum = 0, steep = 0; int n = 0, cliffs = 0, tried = 0;
+                for (double u = -r.Half; u <= r.Half; u += 100, n++)
+                {
+                    double best = 0;
+                    for (double v = -1300; v <= 1300; v += 40)
+                    {
+                        r.Plane(u, v, out var p); best = System.Math.Max(best, p.Height);
+                        r.Plane(u + 1, v, out var q); double step = System.Math.Abs(q.Height - p.Height); steep = System.Math.Max(steep, step); if (step > 4) cliffs++; tried++;
+                    }
+                    low = System.Math.Min(low, best); tall = System.Math.Max(tall, best); sum += best;
+                }
+                // Un muro: ni un cerro suelto ni una muralla pareja, y nunca cortado por el límite.
+                Comprobar.Expect(sum / n > 700 && low > 300 && tall > 1000 && tall < Massif.RangeTop - 30, true, reason: $"semilla {seed}: {low:0} a {tall:0}, media {sum / n:0}");
+                report.Append($"[{steep:0.0} u, {cliffs}/{tried}; {low:0}-{tall:0} media {sum / n:0}] ");
+
+                Comprobar.Expect(steep < 18 && cliffs < tried * 0.03, true, reason: $"semilla {seed}: escalón de {steep:0.0}, {cliffs} de {tried}");
+                var w = System.Diagnostics.Stopwatch.StartNew();
+                var start = Worldloom.Features.Digging.Data.StartPlace.Put(c).Start; double ms = w.Elapsed.TotalMilliseconds;
+                if (start is not { } at) { report.Append($"{seed}: sin inicio; "); continue; }
+                double wall = Worldloom.Features.Digging.Data.StartPlace.Wall(d => s.GroundHeight(d.X, d.Y, d.Z), r, at.At, 12500);
+                if (wall >= 0.5) seen++;
+                report.Append($"{seed}: a {r.Away(at.At.X, at.At.Y, at.At.Z):0} u, {wall:P0} del horizonte, {ms:0} ms; ");
+            }
+            System.Console.WriteLine("inicio frente a la cordillera: " + report);
+            Comprobar.Expect(seen >= 4, true, reason: report.ToString());
+        });
+        Comprobar.Test("terreno 5: a pie se sube a la cumbre y se cruza al otro lado (§24)", () =>
+        {
+            var report = new System.Text.StringBuilder(); bool good = true;
+            foreach (long seed in new long[] { 1, 42, 2026 })
+            {
+                var c = MassifPlace.Put(new PlanetConfig(seed: seed, terrain: 5)); c = c.WithAtlas(AtlasBuilder.Assemble(c, new DartList<CellProposal>()));
+                var r = c.Massifs[0]; var s = new TerrainSampler(c); var world = new PlanetFlightWorld(s);
+                Vector3 Dir(double u, double v) { var d = r.Direction(u, v); return Vector3.Create(d.X, d.Y, d.Z); }
+                var mid = Dir(0, 0); var (px, py, pz) = r.Summit(mid.X, mid.Y, mid.Z); var peak = Vector3.Create(px, py, pz);
+                // El punto de partida, en los mismos ejes de la cordillera: se cruza de lado a lado.
+                var side = (Dir(0, 50) - Dir(0, -50)).Normalized();
+                Vector3 From(double d) => (peak + side * (d / 12500)).Normalized();
+                Vector3[] Route(Vector3 a, Vector3 b) => Trail(s, a, b);
+                var up = Route(From(-1500), peak); var down = Route(peak, From(1500));
+                var (r1, at1, t1) = Hike(world, up, 2400); var (r2, at2, t2) = Hike(world, down, 2400);
+                report.Append($"[{seed}: cumbre {s.GroundHeight(px, py, pz):0} u; sube {r1}/{up.Length} en {t1 / 60:0.0} min (queda a {at1.Length - 12500:0} u), cruza {r2}/{down.Length} en {t2 / 60:0.0} min] ");
+                good &= r1 == up.Length && r2 == down.Length;
+            }
+            if (System.Environment.GetEnvironmentVariable("WL_INFORME") is { } path) System.IO.File.WriteAllText(path + ".pie", report.ToString());
+            Comprobar.Expect(good, true, reason: report.ToString());
+        });
+        Comprobar.Test("terreno 5: las cordilleras no dejan al mundo sin aldeas ni lugares (§24)", () =>
+        {
+            var report = new System.Text.StringBuilder(); bool good = true;
+            foreach (long seed in new long[] { 42, 2026 })
+            {
+                var count = new (int Towns, int Sites, int Marks)[2]; int buried = 0;
+                System.Threading.Tasks.Parallel.For(0, 2, k =>
+                {
+                    var c = MassifPlace.Put(new PlanetConfig(seed: seed, terrain: 4 + k)); var atlas = AtlasBuilder.Build(c); int towns = 0;
+                    foreach (var site in atlas.Sites)
+                    {
+                        if (site.Kind != SiteKind.Settlement) continue;
+                        towns++;
+                        foreach (var m in k == 1 ? c.Massifs : []) { if (m.Sample(site.X, site.Y, site.Z, out var p) && p.Height > 60) { buried++; break; } }
+                    }
+                    count[k] = (towns, (int)atlas.Sites.Length, (int)atlas.Landmarks.Length);
+                });
+                report.Append($"[{seed}: aldeas {count[0].Towns} -> {count[1].Towns} ({buried} en la ladera), sitios {count[0].Sites} -> {count[1].Sites}, paisajes {count[0].Marks} -> {count[1].Marks}] ");
+                good &= count[1].Towns >= count[0].Towns * 0.7 && count[1].Marks >= count[0].Marks * 0.6 && buried == 0;
+            }
+            if (System.Environment.GetEnvironmentVariable("WL_INFORME") is { } path) System.IO.File.WriteAllText(path + ".aldeas", report.ToString());
+            Comprobar.Expect(good, true, reason: report.ToString());
+        });
+        Comprobar.Test("terreno 5: las montañas grandes están por todo el mundo (§24)", () =>
+        {
+            var report = new System.Text.StringBuilder();
+            foreach (long seed in new long[] { 1, 42, 2026 })
+            {
+                var w = System.Diagnostics.Stopwatch.StartNew();
+                var c = MassifPlace.Put(new PlanetConfig(seed: seed, terrain: 5)); double ms = w.Elapsed.TotalMilliseconds;
+                var s = new TerrainSampler(c); int land = 0, high = 0, giant = 0; double top = 0;
+                for (int i = 0; i < 60000; i++)
+                {
+                    double t = i * 2.399963, y = 1 - 2 * (i + 0.5) / 60000, r = System.Math.Sqrt(1 - y * y);
+                    double h = s.GroundHeight(r * System.Math.Cos(t), y, r * System.Math.Sin(t));
+                    if (h > 0.5) land++; if (h > 150) high++; if (h > 500) giant++; top = System.Math.Max(top, h);
+                }
+                report.Append($"[{seed}: {c.Massifs.Length} cordilleras en {ms:0} ms; tierra {land / 600.0:0} %, de ella sobre 150 u {100.0 * high / land:0.0} %, sobre 500 u {100.0 * giant / land:0.0} %, máxima {top:0}] ");
+                Comprobar.Expect(c.Massifs.Length >= 12 && top < Massif.RangeTop - 20, true, reason: report.ToString());
+            }
+            if (System.Environment.GetEnvironmentVariable("WL_INFORME") is { } path) System.IO.File.WriteAllText(path, report.ToString());
         });
         Comprobar.Test("un mundo de antes sigue con su terreno, y uno nuevo sale con el nuevo", () =>
         {

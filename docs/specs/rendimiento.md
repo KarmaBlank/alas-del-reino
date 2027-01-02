@@ -2758,4 +2758,24 @@ la espera se reiniciaba una y otra vez.
 - **Para medir**: mirar a qué segundo dice «listo». Los primeros 5 s después no son lo de siempre.
 - **Lo que queda**: corriendo por zonas nuevas baja por ratos a 80–140, y es CPU: la animación de los
   animales y el ganado cercanos (`caza:cuerpos`, `granja:cuerpos`), de 1 a 3 ms en un solo hilo. La placa
-  va a 4,5–6 ms. Es lo siguiente para los 144.
+  va a 4,5–6 ms. Resuelto en §12.4.
+
+### 12.4 Los animales junto a un hoyo o una boca (2027-01-01, v0.30.0)
+
+Corriendo desde el inicio, en el mismo lugar del terreno 4, bajaba siempre a 70–96 FPS con tirones de
+hasta 100 ms. No era la animación: era **preguntar dónde está el suelo**. Cada pata de un animal a menos
+de ~1 u de algo picado pedía la roca exacta unas 6 veces, y cada una calculaba la cueva más de 20.
+En la zona mala eran 125 000 preguntas cada 5 s: 1,6 a 1,9 s de CPU, en un solo hilo.
+
+- Los animales de arriba usan la misma rejilla que los de las cuevas (`RockMemo`): la roca se calcula una
+  vez por punto. Al lado del viajero (0,9 u) sigue lo exacto.
+- `RockMemo.Below` baja de a 0,1 u y saca el cruce por regla de tres, sin partir el tramo doce veces.
+  Prueba en `GuaridaTest`: a menos de 0,08 u de lo exacto, fuera y dentro de un hoyo.
+
+Mismo recorrido, exportado, 1080p Alta, el tramo malo:
+
+| | FPS | p99 | peor | `granja:cuerpos` + `caza:cuerpos` |
+|---|---|---|---|---|
+| Antes | 70 | 83 ms | 104 ms | 4,7 ms |
+| Con la rejilla | 114 | 15 ms | 28 ms | 1,4 ms |
+| Y con la regla de tres | 134 | 14 ms | 18 ms | 0,9 ms |

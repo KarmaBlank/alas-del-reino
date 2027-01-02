@@ -82,6 +82,25 @@ public static partial class GuaridaTestLib
             memo.At(l.Floor, 2, exact);
             Comprobar.Expect(asked - now, Comprobar.GreaterThan(7), reason: "se picó algo");
         });
+        Comprobar.Test("los animales junto a un hoyo pisan el mismo suelo con la rejilla, con pocas preguntas", () =>
+        {
+            // Un llano con un hoyo de 2 u de radio: afuera, en el borde y dentro.
+            var up = Vector3.Create(0.3, 0.8, 0.5).Normalized(); var a = up.Cross(Vector3.Create(1.0, 0.0, 0.0)).Normalized(); var c = up.Cross(a);
+            const double ground = 12540; var hole = up * (ground - 0.3); int asked = 0;
+            double dens(Vector3 p) { double r = p.Length, out_ = 2 - p.DistanceTo(hole); return System.Math.Min(ground - r, -out_); }
+            double counted(Vector3 p) { asked++; return dens(p); }
+            var memo = new RockMemo(); double worst = 0; int n = 0;
+            for (double x = -5; x <= 5; x += 0.37) for (double y = -5; y <= 5; y += 0.41)
+            {
+                var d = (up + (a * x + c * y) / ground).Normalized(); double flat = System.Math.Sqrt(x * x + y * y);
+                double real = DigOps.SurfaceBelow(h => dens(d * h), ground + 0.35, ground - 8).Value, soft = memo.Below(d, ground + 0.35, ground - 8, 1, counted).Value;
+                // En el canto mismo el exacto salta; con la rejilla es una rampa de una casilla.
+                if (System.Math.Abs(flat - 1.98) > 0.45) { worst = System.Math.Max(worst, System.Math.Abs(real - soft)); n++; }
+            }
+            Comprobar.Expect(n, Comprobar.GreaterThan(400));
+            Comprobar.Expect(worst, Comprobar.LessThan(0.08));
+            Comprobar.Expect(asked, Comprobar.LessThan(60000));
+        });
         foreach (var seed in new[] { 42L, 7L, 90210L })
             Comprobar.Test($"semilla {seed}: se entra caminando, es honda, tiene aire y se sale", () =>
             {

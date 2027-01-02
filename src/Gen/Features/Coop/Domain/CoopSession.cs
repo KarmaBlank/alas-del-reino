@@ -601,8 +601,9 @@ public static partial class CoopSessionLib
     /// La 7: dónde empieza un mundo nuevo y sus cuevas a la vista (`worldgen.md` §22.7).
     /// La 8: las columnas quebradas del terreno 4 (§23).
     /// La 9: las huertas de los pueblos, donde se puede arar (`granja.md` §4.8).
+    /// La 10: las cordilleras del terreno 5 (`worldgen.md` §24).
     /// </summary>
-    public const long WireVersion = 9;
+    public const long WireVersion = 10;
     /// <summary>Jugadores por sala, contando al anfitrión (`coop.md` §11).</summary>
     public const long MaxPlayers = 4;
     /// <summary>El anfitrión es de antes de que cada invitado guardara por mundo.</summary>

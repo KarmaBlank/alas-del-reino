@@ -722,3 +722,48 @@ Ahora:
   lejos parecían agujeros. Si el suelo natural pasa por esa celda y nadie la picó, es superficie.
   - Por lo mismo: las alturas de cada trozo (25 medidas) dejan de margen el desnivel entre dos vecinas si
     pasa de 2 u, y un trozo solo se da por enterrado si lo está bajo su suelo más bajo, no bajo el del centro.
+
+## 24. Cordilleras por todo el mundo (terreno 5, 2027-01-01, pedido del dueño)
+
+«La montaña que vi era muy chica. Tendría que ser a escala, como si viera la cordillera de Chile.»
+«Como los mods de generación de terreno de Minecraft.» Y al ver la primera prueba, con una sola:
+«No es [una] cordillera, sino que la generación de mundo sea como los mods de Minecraft que generan
+montañas de esa envergadura.»
+
+**Qué hace grande a una cordillera** no es solo la altura: es un muro que cruza el horizonte de
+lado a lado, con un valle delante, cerros bajos al pie y nieve arriba. La montaña del §22.2 es un
+cono suelto de 950 u de radio, y había de 2 a 4 en todo el planeta.
+
+**Terreno 5** es el de los mundos nuevos (`PlanetConfig.LatestTerrain`). Los mundos ya creados
+conservan el suyo. Las cordilleras reemplazan a las montañas grandes del §22.2.
+
+- **Reparto** (`MassifPlace.Systems`): hasta 20 sistemas en tierra firme, cada uno con hasta 3
+  ramales, separados entre sí y lejos del inicio. Más una cordillera entera junto al inicio
+  (`MassifPlace.Chain`), de costado, a 1 900–3 000 u.
+- **Cuánto cambia el mundo** (semillas 1, 42 y 2026): 41, 33 y 33 cordilleras y ramales; del 14 al 16 %
+  de la tierra queda sobre 150 u, del 2,4 al 3,7 % sobre 500 u, y lo más alto pasa de 1 200 a 1 400 u
+  (antes, unas 490). La tierra sigue siendo el 47–48 % del planeta.
+- **Forma** (`Massif.Chain`): una espina que serpentea, se angosta hacia las puntas y cambia de ancho,
+  con cumbres y portezuelos. Donde dos se cruzan se funden sin canto (`Massif.Join`).
+- **Contrafuertes**: cuatro tamaños de surco (400, 176, 77 y 34 u). El grande baja por la forma lisa,
+  sin crestas: con la ladera entera su rumbo giraba de golpe y salían aletas de 50 u.
+- **Precordillera**: una fila de cerros de hasta 105 u a unas 990 u de la espina.
+- **Valle**: hasta 3 100 u de la espina las lomas quedan a un cuarto de su alto. Sin él, la tapaban.
+  Ríos, lagos y costas del valle se conservan (`Massif.Over`).
+- **Nieve** en la mitad de arriba. Cuelga de la pendiente sin los surcos chicos (`At.Broad`): con la
+  de cada cara salía a manchas.
+- **Inicio** (`StartPlace.Wall`): de 11 rumbos hacia ella, cuántos terminan en una cumbre y no en una
+  loma de cerca. Pesa más que lo demás, y se prefiere a 1 600–1 900 u.
+- **Cielo**: se abre también sobre el valle (`MountainSky.Valley`).
+- **A pie**: se sube a la cumbre y se cruza al otro lado sin gancho ni montura, por donde iría alguien
+  que mira el cerro: unos 22 minutos al paso para subir y otros tantos para bajar (`MacizoTest`, tres semillas).
+- **Costo**: colocarlas todas, 116–139 ms al cargar; muestra de suelo, 3,3–5 µs.
+- **FPS** (exportado, 1080p Alta, RTX 5070, un recorrido): quieto en el inicio, 177 y 193; corriendo desde
+  ahí, 150, 195, 210 y 287 por tramos de 5 s. El primer tramo es el de recién entrado (`rendimiento.md` §12.3).
+- Vistas: `--terreno 5 --foto-macizo <carpeta>`. Mapa de relieve de un planeta entero, para comparar
+  terrenos: `MapaDelMundoTest` con `WL_MAPA=<carpeta>`.
+
+**El campo de visión manda en el tamaño.** En 100° (el máximo) lo lejano se ve 2,5 veces más chico
+que en 50° (el de fábrica). Las vistas se revisan en los dos.
+
+**Después**: el mar de nubes a media altura (`vida_en_el_cielo.md`).

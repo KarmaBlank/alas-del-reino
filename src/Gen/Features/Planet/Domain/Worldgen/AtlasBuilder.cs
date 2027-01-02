@@ -250,8 +250,9 @@ public static partial class AtlasBuilder
         if (config.Massifs is null) return false;
         foreach (var m in config.Massifs)
         {
-            double away = System.Math.Acos(System.Math.Min(1, x * m.X + y * m.Y + z * m.Z)) * config.Radius;
-            if (away < Massif.Reach + radius) return true;
+            double away = m.Away(x, y, z);
+            if (away < m.Foot + radius) return true;
+            if (m.Half > 0) continue;
             if (away > Massif.Edge + 400 + radius) continue;
             var (cu, cv) = m.Columns; var c = m.Direction(cu, cv);
             if (System.Math.Acos(System.Math.Min(1, x * c.X + y * c.Y + z * c.Z)) * config.Radius < Massif.ColumnsReach + radius) return true;

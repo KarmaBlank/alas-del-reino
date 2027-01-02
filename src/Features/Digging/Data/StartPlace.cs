@@ -57,6 +57,29 @@ public static class StartPlace
         return found;
     }
 
+    /// <summary>
+    /// Cuánto del horizonte hacia la cordillera termina en sus cumbres (0–1): en 11 rumbos,
+    /// 50° a cada lado, lo más alto que se ve es ella y no una loma de cerca (§24).
+    /// </summary>
+    public static double Wall(System.Func<Vector3, double> height, Massif chain, Vector3 p, double sea)
+    {
+        var (x, y, z) = chain.Summit(p.X, p.Y, p.Z);
+        var to = Vector3.Create(x, y, z) - p; to = (to - p * to.Dot(p)).Normalized(); var side = p.Cross(to);
+        double eye = height(p) + 0.5; int seen = 0;
+        for (int i = -5; i <= 5; i++)
+        {
+            double way = i * System.Math.PI / 18, sky = -1, top = 0;
+            var dir = to * System.Math.Cos(way) + side * System.Math.Sin(way);
+            for (double d = 15; d < 3600; d *= d < 400 ? 1.25 : 1.07)
+            {
+                double h = height((p + dir * (d / sea)).Normalized()), up = (h - eye - d * d / (2 * sea)) / d;
+                if (up > sky) (sky, top) = (up, h);
+            }
+            if (top > 420 && sky > 0.12) seen++;
+        }
+        return seen / 11.0;
+    }
+
     static (Vector3 At, Vector3 Look)? Find(PlanetConfig config)
     {
         var s = new TerrainSampler(config);
@@ -83,11 +106,14 @@ public static class StartPlace
         double near = double.MaxValue;
         foreach (var m in config.Massifs ?? [])
         {
-            var d = Vector3.Create(m.X, m.Y, m.Z);
+            var (mx, my, mz) = m.Summit(from.X, from.Y, from.Z);
+            var d = Vector3.Create(mx, my, mz);
             double away = System.Math.Acos(System.Math.Clamp(d.Dot(from), -1, 1)) * sea;
             if (away < near) (near, peak) = (away, (d, H(d)));
         }
         if (near > 4500) peak = null;
+        Massif chain = null;
+        foreach (var m in config.Massifs ?? []) if (m.Half > 0 && (chain is null || m.Away(from.X, from.Y, from.Z) < chain.Away(from.X, from.Y, from.Z))) chain = m;
         // En un bosque cerrado los árboles tapan todo lo que está lejos.
         bool Open(Vector3 d)
         {
@@ -101,6 +127,7 @@ public static class StartPlace
             if (s.Plates.ContinentAt(m.At.X, m.At.Y, m.At.Z).Id != s.Plates.StartId) continue;
             var (a, b) = Axes(m.At);
             double mouthTop = H(m.At) + 1;
+            double[] wall = [double.NaN, double.NaN, double.NaN, double.NaN];
             foreach (double away in new[] { 20.0, 28.0, 36.0 })
                 for (int w = 0; w < 24; w++)
                 {
@@ -122,6 +149,16 @@ public static class StartPlace
                     double face = side.Dot(m.Down) * System.Math.Min(m.Steep / 0.35, 1);
                     double score = System.Math.Min(m.Area, 30) + 45 * face - m.At.DistanceTo(from) * sea / Search * 12 - rough * 4;
                     var look = to;
+                    if (chain is not null)
+                    {
+                        // Cuánto muro se ve cambia poco a pocos pasos: una medida por cuarto de vuelta.
+                        int q = w / 6;
+                        if (double.IsNaN(wall[q])) wall[q] = Wall(H, chain, p, sea);
+                        score += 220 * wall[q];
+                        // Cerca, para que imponga: cada 100 u de más pesan.
+                        double off = chain.Away(p.X, p.Y, p.Z);
+                        score -= System.Math.Max(0, off - 1900) * 0.16 + System.Math.Max(0, 1600 - off) * 0.16;
+                    }
                     if (peak is { } top)
                     {
                         // No se empieza en la falda: desde ahí no se ve entera.
