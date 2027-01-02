@@ -81,3 +81,9 @@ De pie, el pecho se inclina solo un 35 % y el cuerpo gira con la vista. En el ai
 apagaba: el torso se echaba sobre la cámara y tapaba el suelo, y se veía la manga derecha
 como una placa. Ahora un salto usa la misma corrección (`TravelerModel.Update`) y los
 brazos van casi pegados. La caída larga y la tela siguen con su pose.
+
+## 6. Mirar atrás montado (2027-01-01, dueño)
+
+«Vi para atrás mientras montaba y pasó esto»: se veía el propio torso sin cabeza. Sentado, el cuerpo no
+gira con la vista. Pasado el hombro, el torso y los brazos se ocultan; las piernas quedan. Prueba:
+`CuerpoPropioTest`. Foto: `--foto-montura-quieta --primera` con `WL_ATRAS=1`.

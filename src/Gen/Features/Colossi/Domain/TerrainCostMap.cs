@@ -168,13 +168,31 @@ public partial class TerrainCostMap
     public readonly byte[] Continents;
     /// <summary>1 si la celda está en una zona protegida.</summary>
     public readonly byte[] Protected;
+    /// <summary>
+    /// Cuánto sube la ladera pegada a cada celda (u sobre su centro), a lo que llega
+    /// el cuerpo de un titán (§12.3.1): los centros, a 200 u uno de otro, no la ven.
+    /// </summary>
+    public readonly float[] Walls;
+    /// <summary>A cuánto del centro se mira la ladera (u), y desde qué alto estorba.</summary>
+    public const double WallReach = 150.0, SeaReach = 320.0, WallRoom = 20.0;
+
+    /// <summary>Si el cuerpo cabe en [c] sin meterse en una ladera ni, nadando, en la orilla.</summary>
+    public bool Roomy(long c) => Walls[c] <= (Heights[c] > 0 ? WallRoom : 0.5);
+
+    /// <summary>Cuántas veces más cuesta pasar por [c]: pegado a una pared, casi nunca.</summary>
+    double _crowd(long c)
+    {
+        double over = (double)Walls[c] - WallRoom;
+        return over <= 0 ? 1.0 : 1.0 + System.Math.Min(over, 60.0);
+    }
+
     /// <summary>8 vecinas por celda (−1 si no hay).</summary>
     public readonly int[] Neighbors;
     /// <summary>El corredor más largo de cada continente (por id).</summary>
     public readonly DartMap<long, Corridor> Corridors = new DartMap<long, Corridor>();
 
     public struct CtorPrivate { }
-    public TerrainCostMap(CtorPrivate _, long n, double planetRadius, double[] dirs, float[] heights, byte[] kinds, byte[] continents, byte[] @protected, int[] neighbors)
+    public TerrainCostMap(CtorPrivate _, long n, double planetRadius, double[] dirs, float[] heights, byte[] kinds, byte[] continents, byte[] @protected, int[] neighbors, float[] walls = null)
     {
         this.N = n;
         this.PlanetRadius = planetRadius;
@@ -184,6 +202,7 @@ public partial class TerrainCostMap
         this.Continents = continents;
         this.Protected = @protected;
         this.Neighbors = neighbors;
+        this.Walls = walls ?? new float[heights.Length];
         this.CellSize = ((System.Math.PI / 2L) * planetRadius) / n;
         _findCorridors();
     }
@@ -261,7 +280,41 @@ public partial class TerrainCostMap
                 }
             }
         }
-        var map = new TerrainCostMap(default(TerrainCostMap.CtorPrivate), n, config.Radius, dirs, heights, kinds, continents, new byte[count], neighbors);
+        float[] walls = new float[count];
+        for (long c = 0; c < count; c++)
+        {
+            if (kinds[c] == (byte)CellKind.Lake.Index) continue;
+            bool wet = heights[c] <= 0;
+            if (wet)
+            {
+                // Mar adentro no hay orilla que buscar; y en los bajíos no entra.
+                if (kinds[c] != (byte)CellKind.Deep.Index || heights[c] < -45) continue;
+            }
+            else
+            {
+                // Solo donde el suelo se mueve: en el llano no hay pared que buscar.
+                double most = 0;
+                for (long k = 0; k < 8; k++)
+                {
+                    long o = neighbors[c * 8 + k];
+                    if (o >= 0) most = System.Math.Max(most, System.Math.Abs((double)heights[o] - (double)heights[c]));
+                }
+                if (most < 10) continue;
+            }
+            p.SetValues(dirs[c * 3], dirs[c * 3 + 1], dirs[c * 3 + 2]);
+            var t = p.Cross(System.Math.Abs(p.Y) < 0.9 ? Vector3.Create(0.0, 1.0, 0.0) : Vector3.Create(1.0, 0.0, 0.0));
+            t.Normalize();
+            var b = p.Cross(t);
+            double top = 0;
+            for (int k = 0; k < 20; k++)
+            {
+                double a = k * System.Math.PI / 10, r = (wet ? SeaReach : WallReach) * (k % 2 == 0 ? 1.0 : 0.55) / config.Radius;
+                var at = (p + t * (System.Math.Cos(a) * r) + b * (System.Math.Sin(a) * r)).Normalized();
+                top = System.Math.Max(top, sampler.Elevation(at.X, at.Y, at.Z) * config.MaxElevation);
+            }
+            walls[c] = (float)System.Math.Max(0, top - System.Math.Max(0.0, (double)heights[c]));
+        }
+        var map = new TerrainCostMap(default(TerrainCostMap.CtorPrivate), n, config.Radius, dirs, heights, kinds, continents, new byte[count], neighbors, walls);
         foreach (var z in zones)
         {
             foreach (long c in map.CellsWithin(z))
@@ -345,7 +398,7 @@ public partial class TerrainCostMap
         long k = (long)Kinds[c];
         if (gait.Sea)
         {
-            return k == CellKind.Deep.Index;
+            return k == CellKind.Deep.Index && Roomy(c);
         }
         if (k == CellKind.Land.Index)
         {
@@ -394,36 +447,40 @@ public partial class TerrainCostMap
         // puede cortar por una prohibida.
         if (d > CellSize * 1.2)
         {
-            foreach (double t in DartList<double>.Unmodifiable(new double[] { 0.45, 0.5, 0.55 }))
+            // Las dos de la esquina, mirando apenas a cada lado del medio: con
+            // muestras a lo largo, una que solo roza se escapaba.
+            double mx = (Dirs[a * 3] + Dirs[b * 3]) * 0.5, my = (Dirs[a * 3 + 1] + Dirs[b * 3 + 1]) * 0.5, mz = (Dirs[a * 3 + 2] + Dirs[b * 3 + 2]) * 0.5;
+            double ex = Dirs[b * 3] - Dirs[a * 3], ey = Dirs[b * 3 + 1] - Dirs[a * 3 + 1], ez = Dirs[b * 3 + 2] - Dirs[a * 3 + 2];
+            double sx = my * ez - mz * ey, sy = mz * ex - mx * ez, sz = mx * ey - my * ex;
+            for (int k = -2; k <= 2; k++)
             {
-                double x = Dirs[a * 3] * (1L - t) + Dirs[b * 3] * t;
-                double y = Dirs[a * 3 + 1] * (1L - t) + Dirs[b * 3 + 1] * t;
-                double z = Dirs[a * 3 + 2] * (1L - t) + Dirs[b * 3 + 2] * t;
-                long m = CellOf(x, y, z);
-                if ((m != a) && (m != b) && (!Standable(m, gait, blocked)))
+                double u = k * 0.06;
+                long m = CellOf(mx + sx * u, my + sy * u, mz + sz * u);
+                if ((m != a) && (m != b) && (!Standable(m, gait, blocked) || !SlopeOk(a, m, gait) || !SlopeOk(m, b, gait)))
                 {
                     return DartDouble.Infinity;
                 }
             }
         }
+        double crowd = _crowd(b);
         if (gait.Sea)
         {
-            return d;
+            return d * crowd;
         }
         if (gait.Swims && ((long)Kinds[b] == CellKind.Deep.Index))
         {
-            return d * ColossusGait.SwimCost;
+            return d * ColossusGait.SwimCost * crowd;
         }
         if (gait.Swims && (IsSea(a) || IsSea(b)))
         {
-            return d * 1.5;
+            return d * 1.5 * crowd;
         }
         double slope = System.Math.Abs(((double)Heights[b] - (double)Heights[a])) / d;
         if (slope > gait.MaxSlope)
         {
             return DartDouble.Infinity;
         }
-        return d * (1L + 6L * slope * slope);
+        return d * (1L + 6L * slope * slope) * crowd;
     }
 
     /// <summary>Pendiente más alta de [c] con sus vecinas de tierra.</summary>
@@ -532,6 +589,14 @@ public partial class TerrainCostMap
                 votes[(long)Continents[g]] = (votes.Get((long)Continents[g]) ?? 0) + 1;
             }
             long cont = D.L(votes.Entries.Reduce((DartMapEntry<long, long> x, DartMapEntry<long, long> y) => (D.L(x.Value) >= D.L(y.Value)) ? x : y).Key);
+            // Las puntas, donde el cuerpo cabe (§12.3.1): ahí aparece y ahí se queda.
+            var ends = group.Where((long g) => Roomy(g) && (long)Continents[g] == cont).ToList();
+            if (ends.IsNotEmpty)
+            {
+                long nearest(long to) { long best = ends[0]; foreach (long g in ends) if (Distance(to, g) < Distance(to, best)) best = g; return best; }
+                long one = nearest(a), two = nearest(b);
+                if (one != two) { a = one; b = two; }
+            }
             var old = Corridors[cont];
             if ((old is null) || length > old.Length)
             {

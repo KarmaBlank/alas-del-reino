@@ -697,7 +697,8 @@ public static partial class DigChunkMesherLib
             {
                 case var c4_ when c4_ == DigOpKind.Dig:
                 case var c5_ when c5_ == DigOpKind.Carve:
-                    lo = System.Math.Min(lo, len - o.Radius - 0.3);
+                    lo = System.Math.Min(lo, len - o.Tall - 0.3);
+                    if (o.Crag is not null) hi = System.Math.Max(hi, len + o.Tall);
                     break;
                 case var c6_ when c6_ == DigOpKind.Add:
                     hi = System.Math.Max(hi, len + o.Radius + 0.3);
@@ -714,7 +715,7 @@ public static partial class DigChunkMesherLib
             }
         }
         lo = System.Math.Max(lo, minB - DigOps.MaxDepth - 0.6);
-        hi = System.Math.Min(hi, maxB + 3.6);
+        hi = System.Math.Min(hi, maxB + 4.2);
         return (Hi: hi, Lo: lo);
     }
 
@@ -907,8 +908,8 @@ public static partial class DigChunkMesherLib
         foreach (var o in ops)
         {
             double len = o.Center.Length;
-            double top = len + o.Radius + 0.3;
-            double bottom = (o.Kind == DigOpKind.Window) ? len - DigChunkMesherLib.WindowReach : len - o.Radius - 0.3;
+            double top = len + o.Tall + 0.3;
+            double bottom = (o.Kind == DigOpKind.Window) ? len - DigChunkMesherLib.WindowReach : len - o.Tall - 0.3;
             bool r = ((o.Kind == DigOpKind.Flat) || (o.Kind == DigOpKind.FlatCut)) ? (o.Plane - 0.3 <= hi && o.Plane + 0.3 >= lo) : (bottom <= hi && top >= lo);
             if (r)
             {
@@ -1575,6 +1576,8 @@ public static partial class DigChunkMesherLib
             }
         }
         DigChunkMesherLib.DropLooseTriangles(idx, vc, vcell, nc, layers: vlayer, ncl: ncl, border: 1 + pad);
+        Crag crag = null;
+        foreach (var o in ops) crag ??= o.Crag;
         if (idx.IsEmpty)
         {
             return empty(links);
@@ -1639,6 +1642,21 @@ public static partial class DigChunkMesherLib
                 if (t > 0.5)
                 {
                     col[k * 4 + 3] = (float)(((long)openV[k] == 1) ? DigChunkMesherLib.OpenRockAlpha : 0.55);
+                }
+            }
+            // La entrada de un peñasco (§15.11): roca, y más oscura hacia adentro.
+            if (crag is not null && (long)oreV[k] == 0)
+            {
+                var w = world[k];
+                double inside = crag.Depth(w.X, w.Y, w.Z, w.Length);
+                if (inside > 0)
+                {
+                    bool painted = (double)rockV[k * 3] + (double)rockV[k * 3 + 1] + (double)rockV[k * 3 + 2] > 0.01;
+                    for (long c = 0; c < 3; c++)
+                    {
+                        double own = (double)col[k * 4 + c];
+                        col[k * 4 + c] = (float)((painted ? own + ((double)rockV[k * 3 + c] - own) * inside : own) * (1 - 0.8 * inside));
+                    }
                 }
             }
             // Una entrada se oscurece hacia adentro, por la hondura bajo el suelo

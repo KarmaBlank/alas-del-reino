@@ -171,28 +171,9 @@ float CloudNoise(vec3 p) {
 
 // Igual que en terrain.fmat.
 float CloudLayerShadow(vec3 p) {
-  vec3 sun = normalize(u_sun_dir);
-  float mid = mix(u_cloud_shell.x,
-                        u_cloud_shell.y, 0.4);
-  float rp = length(p);
-  float inside = 1.0 - smoothstep(u_cloud_shell.x - 20.0,
-                                  mid, rp);
-  if (inside <= 0.0) return 0.0;
-  float b = dot(p, sun);
-  float c = (rp - mid) * (rp + mid);
-  float t = -b + sqrt(max(b * b - c, 0.0));
-  vec3 q = p + sun * t + u_cloud_wind * u_time +
-      u_cloud_seed;
-  vec3 s = q / u_cloud_scale;
-  float n = CloudNoise(s) * 0.65 + CloudNoise(s * 2.03 + vec3(17.1)) * 0.35;
-  float cov = u_cloud_shell.w;
-  float spot = smoothstep(1.0 - cov, 1.0 - cov + 0.2, n);
-  float sun_up = dot(sun, p / rp);
   // Orilla según el slider «Borde» (0,02 = como antes).
-  float edge = min(0.03 + u_cel_soft * 8.5, 0.6);
-  return smoothstep(0.35 - edge, 0.35 + edge, spot) *
-      smoothstep(0.05, 0.3, sun_up) *
-      inside;
+  float edge = min(0.1 + u_cel_soft * 8.5, 0.5);
+  return smoothstep(0.5 - edge, 0.5 + edge, WlCloudShade(p, normalize(u_sun_dir), u_cloud_shell.z));
 }
 
 // Sombra del titán del cielo (`colosales.md` §12.3): una mancha suave

@@ -1968,6 +1968,8 @@ En 1.ª, la cabeza de la montura tapaba medio cuadro abajo al centro.
   altura salen del tamaño de cada criatura: Onagro ~3,2 (antes 1,8),
   Elefante blanco ~5,7 (antes 2,1), Guardián del juncal ~7,2. Las
   nadadoras sin patas siguen con su tope de 2,5 (§7.3.6).
+- **En el aire cuenta lo que miden sus patas, no el suelo** (dueño, 2027-01-01): llamada en plena
+  caída, los «pies» quedaban a cientos de metros y la cámara se iba al máximo.
 - **En 1.ª, la vista pasa por encima de su cabeza**, como en el ave
   (`mount.md` §2): sube suave hasta 0,08 u sobre lo alto de la cabeza.
   Los ojos del jinete van sentados.

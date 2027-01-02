@@ -82,14 +82,7 @@ public partial class LocalGround
             n = up.Clone();
         }
         n.Normalize();
-        // Pendiente muy fuerte: se mezcla con «arriba»; el plano local nunca
-        // deja a una criatura parada de costado.
-        if (n.Dot(up) < 0.5)
-        {
-            var o1_ = (n + up);
-            o1_.Normalize();
-            n = o1_;
-        }
+        n = _steepNormal(n, up, c, p1, p2, p3, p4);
         var g = new LocalGround(point: c, normal: n, waterHeight: waterHeight, waterUp: up);
         var tu = (t - (n * t.Dot(n)));
         tu.Normalize();
@@ -118,6 +111,40 @@ public partial class LocalGround
         }
         g.Reach = s * 1.5;
         return g;
+    }
+
+    /// <summary>Lo más parada que se admite una pared (coseno de 78°).</summary>
+    const double WallCos = 0.208;
+
+    /// <summary>
+    /// Pendiente muy fuerte (más de 60°, §4.7.1). Un escalón (sube de un solo
+    /// lado) se mezcla con «arriba»: nadie queda parado de costado junto a un
+    /// pozo. Una pared pareja, no: con la normal mezclada el plano no seguía
+    /// la pared, y a un cuerpo de ella el suelo «quedaba» en el aire (animales
+    /// flotando junto a las montañas, 2027-01-01).
+    /// </summary>
+    static Vector3 _steepNormal(Vector3 n, Vector3 up, Vector3 c, Vector3 p1, Vector3 p2, Vector3 p3, Vector3 p4)
+    {
+        double cos = n.Dot(up);
+        if (cos >= 0.5) return n;
+        double r1 = (p1 - c).Dot(up), r2 = (c - p2).Dot(up), r3 = (p3 - c).Dot(up), r4 = (c - p4).Dot(up);
+        bool first = System.Math.Abs(r1 + r2) >= System.Math.Abs(r3 + r4);
+        double a = first ? r1 : r3, b = first ? r2 : r4;
+        // 1: sube igual de los dos lados; 0: es un escalón.
+        double even = a * b <= 0 ? 0.0 : System.Math.Min(a / b, b / a);
+        even = System.Math.Clamp((even - 0.15) / 0.35, 0.0, 1.0);
+        var step = n + up;
+        step.Normalize();
+        var wall = n;
+        if (cos < WallCos)
+        {
+            var side = n - up * cos;
+            side.Normalize();
+            wall = up * WallCos + side * System.Math.Sqrt(1 - WallCos * WallCos);
+        }
+        var o = step * (1 - even) + wall * even;
+        o.Normalize();
+        return o;
     }
 
     /// <summary>

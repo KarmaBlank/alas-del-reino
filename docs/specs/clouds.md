@@ -345,6 +345,8 @@ Para que las nubes peguen con la pradera pintada:
 
 ## 12. Capa alta, entre los titanes (2026-12-09, pedido del dueño; Borrador hasta que vea las fotos)
 
+> Reemplazada por §19 (2027-01-01).
+
 Pedido: «agrega un nivel más de nubes a la altura de los titanes, más o
 menos en medio de los titanes». Los titanes del cielo vuelan con el
 suelo del cuerpo a ~450 u (`colosales.md`); la capa de §8 queda debajo.
@@ -616,6 +618,8 @@ De noche las orillas de los huecos se aclaran con ella. En Debug a 720p cuesta d
 
 ### 16.12 La tormenta también es pintada (2027-01-01, dueño)
 
+> Reemplazada por §19 (2027-01-01).
+
 «Las nubes se siguen viendo granuladas», y una imagen de cúmulos altísimos: «¿podemos recrear algo
 así?». Era una sola cosa: lo granulado era **la torre de tormenta vista de lejos**, que seguía con
 la forma vieja (§15) y parecía roca derretida con puntitos.
@@ -669,6 +673,8 @@ de carga no se quita nada: una tormenta tapa la montaña igual.
 
 ## 18. Cúmulos gigantes en el horizonte (2027-01-01, dueño)
 
+> Reemplazada por §19 (2027-01-01).
+
 «¿Podemos recrear algo así?» y una imagen de cúmulos altísimos: crema encendido de un lado,
 sombra azul violeta del otro y durazno en el medio. La §16.12 solo cambió la torre de tormenta;
 el cielo de un día lindo seguía igual.
@@ -719,3 +725,27 @@ Las dos cosas salen ahora de la misma receta:
 - `PaintedClouds` hace la misma cuenta para saber si algo está dentro de una nube.
 
 Regla para lo que venga: una nube nueva usa estos tonos y estas masas, o no va.
+
+## 19. Una sola clase de nube, y todas en el planeta (2027-01-01, dueño)
+
+«Solo las nubes de bollo… y que no haya nubes de fondo, solo nubes en el planeta.» Reemplaza a la
+capa de siempre (§12 y §16.1), a las torres de tormenta pintadas (§16.12) y a los carteles del
+horizonte (§18). De esas secciones queda la luz; lo demás es historia.
+
+- **Dónde están** (`SkyClouds`): 2800 lugares parejos en el planeta. Cada uno tiene nube o no según
+  la semilla, la hora y el clima de ahí; crece, dura y se deshace en 18 a 30 minutos. El viento las
+  lleva a 3,4 u/s. La que se ve a lo lejos está ahí: volando se llega. En coop son las mismas.
+- **La forma** (`CloudShapes`): cuatro, calculadas una vez al entrar. Columnas de masas con bollos y
+  bollitos, guardadas como volumen: en cada punto, a cuánto está la orilla y hacia dónde mira. Por eso
+  son iguales de lejos, de cerca, desde arriba y por dentro.
+- **El dibujo** (`clouds_raymarch.frag`, `MarchBuns`): el rayo salta hasta la orilla más cercana, así
+  el aire limpio no cuesta y no hay granos. La orilla es vapor, más ancha en las grandes.
+- **La luz** (`BunLit`): sombra azul, paso lila y luz crema (§18.1). De cerca se suman bollos de
+  58 y 24 u: una masa de 800 u vista desde abajo se leía como una pared lisa.
+- **Alturas**: la panza va de 190 a 380 u sobre el mar; una de cada cinco, chica, a 400–590; las de
+  tormenta bajan a 130–190 y crecen hasta cerrarse.
+- **Nada aparece de golpe** (`CloudKeeper.Ease`): si el clima cambia de repente, cada nube tarda
+  medio minuto. La que se forma o se deshace es vapor fino; encogida nomás, se partía en bolitas.
+- **Sombra** en el suelo y **reflejo** en el agua salen de las mismas nubes: un plano dibujado aparte
+  (`CloudShade`) que leen todos los materiales (`WlCloudShade`).
+- Pruebas: `NubesTest`. Fotos: `--foto-mira contra` con `WL_ALTO=110 WL_GIRO=2`.

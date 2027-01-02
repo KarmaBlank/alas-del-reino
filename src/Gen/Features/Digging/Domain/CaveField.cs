@@ -472,6 +472,9 @@ public partial class CaveField
     Grotto[] _grottoHere = [];
 
     /// <summary>La gruta de la entrada en [site] (`cuevas_v2.md` §15), o null si ahí no cabe.</summary>
+    /// <summary>Si las bocas llevan peñasco (`cuevas_v2.md` §15.11): los mundos de antes quedan como estaban.</summary>
+    public bool Crags => Terrain >= 5;
+
     public Grotto GrottoOf(Vector3 site)
     {
         if (site is null || GroundAt is null || V3 is not null) return null;
@@ -513,7 +516,7 @@ public partial class CaveField
     {
         if (_alones.TryGetValue(site, out var hit)) return hit;
         if (_alones.Count > 4096) _alones.Clear();
-        return _alones[site] = Grotto.Of(site, Seed, Sea, GroundAt);
+        return _alones[site] = Grotto.Of(site, Seed, Sea, GroundAt, Crags);
     }
 
     /// <summary>Entre bocas más lejos que esto no se pisan (u).</summary>

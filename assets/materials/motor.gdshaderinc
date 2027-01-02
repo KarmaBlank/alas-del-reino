@@ -149,3 +149,28 @@ vec4 ApplyFog(vec4 color, vec3 p, vec3 camera) {
 vec3 FogOver(vec3 color, vec3 p, vec3 camera) {
   return color * (1.0 - FogAt(p, camera).w);
 }
+
+// --- La sombra de las nubes (`clouds.md` §19.4) --------------------------
+// El plano que dibuja `CloudShade`: la sombra de cada nube que se ve (rojo) y la
+// misma nube vista desde abajo (verde).
+global uniform sampler2D wl_cloud_map : filter_linear, repeat_disable, hint_default_black;
+global uniform vec4 wl_cloud_at;
+global uniform vec4 wl_cloud_x;
+global uniform vec4 wl_cloud_y;
+
+vec2 WlCloudMap(vec3 p) {
+  if (wl_cloud_at.w <= 0.0) return vec2(0.0);
+  vec3 d = p - wl_cloud_at.xyz;
+  vec2 uv = vec2(dot(d, wl_cloud_x.xyz), dot(d, wl_cloud_y.xyz)) / wl_cloud_at.w;
+  vec2 rim = abs(uv);
+  return textureLod(wl_cloud_map, uv * 0.5 + 0.5, 0.0).rg * (1.0 - smoothstep(0.85, 1.0, max(rim.x, rim.y)));
+}
+// 0 al sol, 1 a la sombra. Las cimas que asoman entre las nubes la pierden de a poco.
+float WlCloudShade(vec3 p, vec3 sun, float sea) {
+  float r = length(p);
+  float high = dot(sun, p / r);
+  float under = (1.0 - smoothstep(sea + 130.0, sea + 420.0, r)) * smoothstep(0.05, 0.3, high);
+  if (under <= 0.0 || wl_cloud_at.w <= 0.0) return 0.0;
+  vec3 up = normalize(wl_cloud_at.xyz);
+  return WlCloudMap(p + sun * (dot(wl_cloud_at.xyz - p, up) / max(dot(sun, up), 0.05))).r * under;
+}

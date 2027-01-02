@@ -125,6 +125,9 @@ public sealed class WeatherMap
             }
     }
 
+    /// <summary>Lo mismo, como lo ve una nube: bajo cero donde el cielo se abre (`MountainSky`), y con la tormenta puesta para las fotos.</summary>
+    public double CloudCharge(Vector3 p, double t) => Aloft(p, t);
+
     double Aloft(Vector3 p, double t) => _open is null ? Charged(p, t) : MountainSky.Charge(Charged(p, t), _open(p));
 
     double Charged(Vector3 p, double t)

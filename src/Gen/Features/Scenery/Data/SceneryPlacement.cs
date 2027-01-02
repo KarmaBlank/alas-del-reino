@@ -271,7 +271,7 @@ public static partial class SceneryPlacementLib
         // centro y 12 puntos del borde (el borde de una grieta angosta; con 6,
         // una piedra corrida por el margen del dosel quedaba sobre una grieta
         // entre dos puntos, 2026-12-18).
-        bool overOpening(Vector3 p, Vector3 up, double radius)
+        bool overHole(Vector3 p, Vector3 up, double radius)
         {
             if (!open.AnyNear(p.X, p.Y, p.Z, radius))
             {
@@ -290,6 +290,8 @@ public static partial class SceneryPlacementLib
             }
             return false;
         }
+        // Ni sobre el hueco ni delante de la boca.
+        bool overOpening(Vector3 p, Vector3 up, double radius) => open.Blocks(p, radius) || overHole(p, up, radius);
         double slopeAt(long i, long j)
         {
             long i2 = (i < n - 1) ? i + 1 : i - 1;
@@ -315,7 +317,7 @@ public static partial class SceneryPlacementLib
                 // Una corona de rocas grandes alrededor de cada boca (`worldgen.md` §22.7): en
                 // suelo llano la boca es un hoyo que el pasto tapa a veinte pasos.
                 double rim = (config.Terrain >= 3) ? SceneryPlacementLib.RimRock(r[3], r[5]) : 0.0;
-                bool crown = rim > 0.0 && overOpening(p, up, SceneryPlacementLib.RimReach) && !overOpening(p, up, 0.9 * rim + 0.2);
+                bool crown = rim > 0.0 && overHole(p, up, SceneryPlacementLib.RimReach) && !overOpening(p, up, 0.9 * rim + 0.2);
                 // Los lugares despejados (el claro de práctica): nada.
                 if (!crown && keepouts.IsNotEmpty && SceneryKeepout.Any(keepouts, p))
                 {

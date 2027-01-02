@@ -1109,6 +1109,8 @@ el agua.
 
 ## 18. Sombras de nubes y del titán en el agua (2026-12-19)
 
+Desde 2027-01-01 la sombra y el reflejo de las nubes salen de `WlCloudShade` (`clouds.md` §19), igual que en el suelo.
+
 El suelo ya recibía la sombra de las nubes y la del titán del cielo
 (`CloudShadow` en sus `.fmat`, `colosales.md` §12.3); el agua no: bajo una
 nube o bajo el titán, un lago o el mar seguían al sol, con el brillo del

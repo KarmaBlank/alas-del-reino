@@ -817,6 +817,7 @@ public static partial class DigCaves
                     var cave = @field.GrottoOf(s);
                     if (cave is null) continue;
                     openings.Add(c);
+                    if (@field.Crags) windows.Add(Crag.Op(cave, ground));
                     foreach (var q in cave.Windows)
                     {
                         var qd = q.Normalized();
@@ -882,9 +883,7 @@ public static partial class DigCaves
         // Del medio hacia atrás, para empezar en una punta.
         var p = (mid * best) - (h * (length / 2L));
         double top = width / 2L;
-        // Estaciones juntas (a lo sumo 0,5 × el radio de arriba): con 0,6 los
-        // casquetes de las esferas partían el barranco en cajones.
-        double step = D.Clamp((double)(0.5 * top), 1.2, 2.5);
+        const double step = 4.0;
         var start = p.Clone();
         var last = p.Clone();
         double deepest = 0.0;
@@ -892,6 +891,21 @@ public static partial class DigCaves
         // Una repisa de un lado, a 35–55 % de la hondura (§4).
         double ledgeAt = 0.35 + 0.2 * rnd.Next();
         double ledgeSide = (rnd.Next() < 0.5) ? -1.0 : 1.0;
+        // Las estaciones seguidas que cavan: se hacen tramos de a dos (§4.2).
+        var spots = new System.Collections.Generic.List<(Vector3 At, Vector3 H, double R, double Deep, double Tilt)>();
+        void Close()
+        {
+            for (int i = 0; i + 1 < spots.Count; i++)
+            {
+                var (one, two) = (spots[i], spots[i + 1]);
+                deepest = System.Math.Max(deepest, System.Math.Max(one.Deep, two.Deep));
+                double g0 = one.At.Length, g1 = two.At.Length, half = one.At.DistanceTo(two.At * (g0 / g1)) / 2;
+                double mid = ((g0 + g1) - (one.Deep + two.Deep) / 2) / 2;
+                var c = (one.At + two.At).Normalized() * mid;
+                net.Ops.Add(Gully.Op(c, two.At - one.At, new(0, half, one.R, two.R, g0 - one.Deep - mid, g1 - two.Deep - mid, g0 - mid, g1 - mid, ledgeSide, ledgeAt, (one.Tilt + two.Tilt) / 2)));
+            }
+            spots.Clear();
+        }
         for (double t = 0.0; t <= length; t += step)
         {
             var up = p.Normalized();
@@ -919,26 +933,12 @@ public static partial class DigCaves
             double most = fit * System.Math.Min(System.Math.Max(3.0, deep * D.Pow(tau, 0.8)), System.Math.Min(g - sea - SeaGap - 2L, CaveField.BottomFull - 4L));
             if (g > sea + 6L && most > 2L)
             {
-                deepest = System.Math.Max(deepest, most);
                 last = up * g;
-                double z = 0.0;
-                while (z <= most)
-                {
-                    double q = D.Clamp((double)(z / most), 0.0, 1.0);
-                    // Ancho arriba, angosto abajo.
-                    double r = System.Math.Max(0.9, rTop * (1L - 0.65 * D.Pow(q, 1.2)));
-                    // Salientes: la pared se corre de a poco con la hondura y a lo
-                    // largo; bajo la repisa, el fondo se corre al otro lado.
-                    double wob = 0.2 * rTop * System.Math.Sin(0.45 * z + 0.21 * t + phase) + 0.12 * rTop * System.Math.Sin(1.3 * z + 0.5 * t);
-                    if (q > ledgeAt)
-                    {
-                        wob -= ledgeSide * 0.45 * rTop * D.Clamp((double)((q - ledgeAt) / 0.08), 0.0, 1.0);
-                    }
-                    var c = (up * (g + 0.1 * rTop - z)) + (side * wob);
-                    net.Ops.Add(net.Sphere(c, r));
-                    z += 0.85 * r;
-                }
+                // Lo que sube el suelo hacia los costados: el labio lo sigue.
+                double tilt = (ground((up * g + side * rTop).Normalized()) - ground((up * g - side * rTop).Normalized())) / (2 * rTop);
+                spots.Add((up * g, h.Clone(), rTop, most, tilt));
             }
+            else Close();
             // Gira suave y avanza.
             double turn = bend * step + 0.04 * System.Math.Sin(t * 0.05 + phase);
             var o27_ = ((h * System.Math.Cos(turn)) + (side * System.Math.Sin(turn)));
@@ -946,6 +946,7 @@ public static partial class DigCaves
             h = o27_;
             p = ((up * g) + (h * step)).Normalized() * g;
         }
+        Close();
         if (deepest < 10L)
         {
             // Una zanja, no un barranco: tampoco quedan sus huecos (sin barranco

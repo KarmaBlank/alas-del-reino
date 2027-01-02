@@ -95,7 +95,10 @@ public partial class MountCamera
                 @out.Add((t.Point(i), t.Radii[i]));
             }
         }
-        double h = (eye - b.Ground.Point).Dot(up);
+        // Los pies, hasta donde llegan sus patas: montándola en pleno vuelo el suelo
+        // está a cientos de metros y la cámara se iba al máximo (dueño, 2027-01-01).
+        double legs = b.Genome.LegLength;
+        double h = System.Math.Min((eye - b.Ground.Point).Dot(up), legs + b.SaddleGirth * 2 + RiderEyes);
         @out.Add((eye - (up * h), 0.0));
         return @out;
     }

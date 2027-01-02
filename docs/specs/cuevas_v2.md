@@ -286,6 +286,14 @@ desde el fondo (semilla 42, 16 × 16 regiones,
   distintas): aceptado, todavía no hay jugadores. Lo picado guardado se
   sigue aplicando encima.
 
+### 4.2 Barrancos de roca (2027-01-01, dueño)
+
+«Se ve como si solo hubiera pasado una esfera comiéndose eso.» Así era: una hilera de esferas. Ahora
+cada tramo entre dos estaciones es un tajo (`Gully`) con sección propia: pared en estratos que salen y
+entran, una repisa de un lado, fondo irregular y el labio siguiendo el suelo, sin dientes. Es una sola
+operación de picar por tramo. El hueco queda en el mismo lugar y con la misma hondura que antes, así
+que vale también en los mundos que ya existen. Prueba: `BarrancoFoto`.
+
 ## 5. Mallado: trozos 3D («secciones»)
 
 Antes un trozo era una columna de 2,4 × 2,4 u desde lo más hondo picado
@@ -1391,3 +1399,18 @@ En las fotos de la caverna hay manchas negras en la pared del fondo. Con
 `ALAS_FOTO_RAYOS=1` la foto guarda además hasta dónde hay aire en cada dirección: la
 pared está a unas 42 u y por esas manchas el aire sigue hasta 43–54 u. Son bocas de
 pasillos; su interior se carga al acercarse, y hasta entonces se ven oscuras.
+
+### 15.11 La entrada se ve: un peñasco (2027-01-01, dueño)
+
+«No había entrada de cueva.» Tenía razón. En suelo casi llano la boca era una zanja que de frente no
+se veía, las rocas de la corona la tapaban y el atajo de desarrollador dejaba mirando a otro lado.
+
+- **`Crag`**: una roca en capas de unas 10 u de ancho y 3,4 de alto, con la entrada abierta en la cara
+  que da ladera abajo. Va como una operación más de picar: se pica, se pisa y se sube como todo.
+- **Por dentro** el techo baja menos que el piso y la pared se oscurece: de lejos se lee hueco.
+- **El piso sigue la ladera** hacia afuera: no hay escalón en la puerta.
+- **Solo donde se llega caminando**: una gruta cuya entrada caería en un despeñadero no se pone ahí.
+- **Delante no crece nada** (`Grotto.Blocks`): ni rocas ni árboles en 14 u de frente.
+- Solo en mundos de terreno 5 o más (`CaveField.Crags`): los que ya existen no cambian.
+- Prueba: `IrACuevaTest`, 42 cuevas de tres mundos: la entrada se ve desde donde se llega y se camina
+  hasta adentro. `WL_BOCAS` guarda fotos sin abrir el juego.

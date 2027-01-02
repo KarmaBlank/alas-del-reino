@@ -458,8 +458,27 @@ public static partial class ColossusPlan
     /// un rumbo al azar. Sin mapa: al instante y el mismo en cualquier
     /// máquina.
     /// </summary>
-    public static ColossusRoute SkyNext(Vector3 from, long seed, long leg, double radius)
+    public static ColossusRoute SkyNext(Vector3 from, long seed, long leg, double radius, System.Func<Vector3, double> ground = null)
     {
+        if (ground is not null)
+        {
+            // De seis rumbos, el que menos montaña cruza (§12.3.1): prefiere
+            // rodear una cordillera a pasarle por encima.
+            ColossusRoute best = null;
+            double least = double.PositiveInfinity;
+            for (long k = 0; k < 6; k++)
+            {
+                var one = SkyNext(from, seed, leg + k * 7700001, radius);
+                double top = 0;
+                for (double s = 0; s <= one.Length; s += 200)
+                {
+                    // Lo de cerca pesa más: ahí no hay tiempo de subir.
+                    top = System.Math.Max(top, (ground(one.At(s)) - radius) * (s < 1500 ? 1.5 : 1.0));
+                }
+                if (top < least - 50) { least = top; best = one; }
+            }
+            return best;
+        }
         var rng = new DartRandom(seed * 7919 + leg * 104729 + 17);
         var up = from.Normalized();
         var east = Vector3.Create(0.0, 1.0, 0.0).Cross(up);

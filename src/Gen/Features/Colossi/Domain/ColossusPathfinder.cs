@@ -284,7 +284,8 @@ public partial class ColossusPathfinder
 
     public DartList<long> _astar(long a, long b, ColossusGait gait, DartSet<long> blocked, System.Func<long, bool> goal = null, double slack = 0.0)
     {
-        if (!Map.Standable(a, gait, blocked))
+        // Uno de mar que ya estaba pegado a la orilla puede salir de ahí.
+        if (!Map.Standable(a, gait, blocked) && !(gait.Sea && Map.IsSea(a)))
         {
             return null;
         }
@@ -453,7 +454,9 @@ public partial class ColossusPathfinder
             p.Normalize();
             foreach (var q in DartList<Vector3>.Of(new Vector3[] { p + side, p - side }))
             {
-                if (!Map.Standable(Map.CellOf(q.X, q.Y, q.Z), gait, blocked))
+                long by = Map.CellOf(q.X, q.Y, q.Z);
+                // El atajo tampoco pasa pegado a una ladera (§12.3.1).
+                if (!Map.Standable(by, gait, blocked) || !Map.Roomy(by))
                 {
                     return false;
                 }

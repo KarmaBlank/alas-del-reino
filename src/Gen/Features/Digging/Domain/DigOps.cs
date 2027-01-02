@@ -122,6 +122,15 @@ public partial class DigOp
         get => (Kind == DigOpKind.Carve) && Plane > 0L && Plane < 1L;
     }
 
+    Gully _gully;
+    /// <summary>El tramo de barranco que lleva, o null (`cuevas_v2.md` §4.2).</summary>
+    public Gully Gully => Kind == DigOpKind.Carve && Gully.Is(this) ? _gully ??= Gully.Of(this) : null;
+    Crag _crag;
+    /// <summary>El peñasco de una boca que lleva, o null (`cuevas_v2.md` §15.11).</summary>
+    public Crag Crag => Kind == DigOpKind.Carve && Crag.Is(this) ? _crag ??= Crag.Of(this) : null;
+    /// <summary>Lo que alcanza hacia arriba y hacia abajo del centro.</summary>
+    public double Tall => Gully?.Tall ?? Radius;
+
     /// <summary>Medio alto del hueco: [radius] o, aplanado, radius × plane.</summary>
     public double Rise
     {
@@ -215,6 +224,8 @@ public partial class DigOp
             {
                 return f;
             }
+            if (Amount != 0 && Crag is { } crag) return crag.Apply(f, px, py, pz, len);
+            if (Amount != 0 && Gully is { } gully) return System.Math.Min(f, gully.Distance(px, py, pz, len));
             double d = Flattened ? CarveDistance(px, py, pz) : System.Math.Sqrt(d2) - Radius;
             // Las cuevas (no un golpe de pico, ni los barrancos y las bocas a
             // cielo abierto, con fuerza) van con forma de roca.
@@ -285,6 +296,8 @@ public partial class DigOp
         // miden hasta ~5,4 u; lo del jugador, mucho menos; una entrada
         // (`cuevas_v2.md` §13.7), 12 u.
         long most = (k == DigOpKind.Window.Index) ? 16L : 8L;
+        // Un tramo de barranco entero (§4.2).
+        if (k == DigOpKind.Carve.Index && v[5] >= Gully.Mark) most = 64L;
         if (!(v[4] > 0L && v[4] < most))
         {
             return null;
@@ -1367,6 +1380,13 @@ public partial class DigOps
         double dug = 0.0;
         foreach (var o in ops)
         {
+            if (o.Crag is { } crag)
+            {
+                if ((px - o.X) * (px - o.X) + (py - o.Y) * (py - o.Y) + (pz - o.Z) * (pz - o.Z) > o.Radius * o.Radius) continue;
+                if (above > 0.03) (cover, added) = (DigMaterial.Stone, true);
+                else if (crag.Opened(px, py, pz, len)) dug = 1.0;
+                continue;
+            }
             if (o.Kind == DigOpKind.Carve)
             {
                 // La pared del golpe (en el borde el peso ya es 0) es cavada.
@@ -1374,7 +1394,7 @@ public partial class DigOps
                 double dy = py - o.Y;
                 double dz = pz - o.Z;
                 double r = o.Radius + 0.1;
-                if (dx * dx + dy * dy + dz * dz <= r * r && ((!o.Flattened) || o.CarveDistance(px, py, pz) <= 0.1))
+                if (dx * dx + dy * dy + dz * dz <= r * r && (o.Gully is { } gully ? gully.Distance(px, py, pz, System.Math.Sqrt(px * px + py * py + pz * pz)) <= 0.1 : (!o.Flattened) || o.CarveDistance(px, py, pz) <= 0.1))
                 {
                     dug = 1.0;
                 }

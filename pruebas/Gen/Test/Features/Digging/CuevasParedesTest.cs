@@ -41,22 +41,17 @@ public static partial class CuevasParedesTestLib
                 long carved = 0;
                 foreach ((long, long, long) r in regions)
                 {
-                    // Sin el campo, solo quedan las esferas de los barrancos.
+                    // Los tramos de los barrancos.
                     (DartList<DigOp> Bridges, DartList<Vector3> Descents, DartList<DigOp> Halls, DartList<Vector3> Openings, DartList<DigOp> Ops, DartList<(double Depth, Vector3 From, Vector3 To, double Width)> Ravines, DartList<Vector3> RimFloors) b = DigCaves.BigOf(seed, r, ground, sea);
                     ravines += b.Ravines.Length;
                     foreach (var o in b.Ops)
                     {
-                        if (o.Kind != DigOpKind.Carve)
+                        if (o.Gully is null)
                         {
                             continue;
                         }
                         var up = o.Center.Normalized();
                         double g = ground(up);
-                        // Las de arriba, que son las que abren el suelo.
-                        if (g - o.Center.Length > 1L)
-                        {
-                            continue;
-                        }
                         carved++;
                         var (e1, e2) = CavernDecor.Axes(up);
                         double steep = 0.0;
@@ -71,7 +66,8 @@ public static partial class CuevasParedesTestLib
                     }
                 }
                 Comprobar.Expect(ravines, Comprobar.GreaterThan(3L));
-                Comprobar.Expect(carved, Comprobar.GreaterThan(100L));
+                // Un tramo cada 4 u (`cuevas_v2.md` §4.2).
+                Comprobar.Expect(carved, Comprobar.GreaterThan(6 * ravines));
             });
             Comprobar.Test($"semilla {seed}: todas las regiones se arman, con o sin barranco", () =>
             {

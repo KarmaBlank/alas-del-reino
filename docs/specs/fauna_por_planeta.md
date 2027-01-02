@@ -954,3 +954,9 @@ especies, tres minutos cada una.
 
 De noche, una criatura en el agua se veía gris clara: el relleno de luz de lo
 mojado era el del día. Ahora baja con la luz del momento (`WetFill`).
+
+### 8.12 Junto a una pared, en el suelo (2027-01-01, dueño)
+
+Los animales flotaban al lado de una pared empinada: el pie la tocaba de costado y la tomaba por piso.
+Ahora una pared empuja y no sostiene, también al compañero, al de la granja y al salvaje. Prueba:
+`FaunaEnElAireTest`.

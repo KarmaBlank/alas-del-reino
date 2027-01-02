@@ -2416,7 +2416,7 @@ public partial class ColossusController
         if (l.Kind.Realm == TitanRealm.Cielo)
         {
             l.Leg++;
-            _follow(l, ColossusPlan.SkyNext(w.Direction, seed.Value, leg, _radius));
+            _follow(l, ColossusPlan.SkyNext(w.Direction, seed.Value, leg, _radius, Game.FlightWorld.FloorRadius));
             return;
         }
         if (map is null)

@@ -246,7 +246,7 @@ public partial class WorldGame
     public WindLines _wind;
     public WindWispsRenderer _wisps;
     /// <summary>Los cúmulos gigantes del horizonte (`clouds.md` §18).</summary>
-    public global::Worldloom.Features.Sky.Presentation.TowerRenderer _towers;
+    public global::Worldloom.Features.Sky.Presentation.CloudKeeper _keeper;
     /// <summary>Hojas y briznas que vuelan con el viento (`clima.md` §11.6).</summary>
     public LeafDriftRenderer _leaves;
     public GrassRenderer _grass;
@@ -806,6 +806,16 @@ public partial class WorldGame
 
     /// <summary>La cámara gira sola (la medición de gráficos).</summary>
     public void Turn(double angle) => _followCamera?.Carry(angle);
+
+    /// <summary>Gira al jugador y a su cámara hacia [to] (tras llevarlo a otro lado).</summary>
+    public void Face(Vector3 to)
+    {
+        var up = _sim.Rider.Position.Normalized();
+        var flat = (to - up * to.Dot(up)).Normalized();
+        foreach (var r in new[] { _sim, _simPrev, _view }) r.Rider.Forward = flat.Clone();
+        _followCamera._heading = flat.Clone();
+        _followCamera._lookPitch = -System.Math.Asin(D.Clamp(to.Normalized().Dot(up), -1.0, 1.0));
+    }
 
     public void SetQualityMode(global::Worldloom.Features.World.Domain.QualityMode m, int? distance = null)
     {
@@ -1589,8 +1599,6 @@ public partial class WorldGame
         Scene.Add(_wind.Root);
         _wisps = await WindWispsRenderer.Create();
         Scene.Add(_wisps.Root);
-        _towers = await global::Worldloom.Features.Sky.Presentation.TowerRenderer.Create();
-        Scene.Add(_towers.Root);
     }
 
     /// <summary>Genera (o regenera) el planeta y pone al viajero en un prado.</summary>
@@ -3570,26 +3578,18 @@ public partial class WorldGame
         }
         if (_weather is { } sky) clouds.SetWeather(sky.Around, sky.BaseClouds, global::Worldloom.Features.Weather.Presentation.WeatherRig.LowerBy, sky.CloudLight);
         clouds.Dusk = _sky.CloudDusk;
-        if (_towers is { } towers) towers.Update(_cameraPosition, _world.SeaRadius, PlanetSeed ?? 0, _time, show ? (1 - Underground) * (1 - 0.9 * System.Math.Clamp(_sky.Gloom, 0, 1)) : 0, _sky);
+        if (_keeper is null && _clouds._pass is { } pass) _keeper = new(pass, PlanetSeed ?? 0, _world.SeaRadius);
+        _keeper?.Update(_cameraPosition, _time, _sky, _chargeAloft ??= p => _weather?.Around.CloudCharge(p, _time) ?? 0, _weather is not null);
         clouds.Update(camera: _cameraPosition, time: _time, sunDirection: _sky.LightDirection, sunColor: _sky.SunColor * _sky.Shine * ((_weather is { } t132_ ? ((double?)t132_.CloudLight) : default(double?)) ?? 1.0), skyTop: _sky.SkyTop + (_flashTint * (2.5 * ((_weather is { } t133_ ? ((double?)t133_.Flash) : default(double?)) ?? 0L))), skyBottom: _sky.SkyBottom + (_flashTint * (2.0 * ((_weather is { } t134_ ? ((double?)t134_.Flash) : default(double?)) ?? 0L))), wakes: new DartList<(Vector4 A, Vector4 B, double Size)>(), moonDirection: _sky.MoonDirection, moonGlow: _sky.MoonGlow);
         clouds.ShaftScale = (_weather is { } t135_ ? ((double?)t135_.ShaftScale) : default(double?)) ?? 1.0;
         clouds.TitanShade = TitanShade * ((TitanHazeStage >= 2) ? 1.0 : 0.9);
         // Densidad donde está la cámara.
-        _cloudInside = (((ViewMode)(object)Mode.Value) == ViewMode.Flight) ? _cloudAt(@field, _cameraPosition) : 0.0;
+        _cloudInside = (((ViewMode)(object)Mode.Value) == ViewMode.Flight) ? CloudAt(_cameraPosition) : 0.0;
     }
 
     /// <summary>Cuánta nube hay ahora en [p] (fotos).</summary>
-    public double CloudAt(Vector3 p) => _cloudAt(_cloudField, p);
-
-    /// <summary>Cuánta nube hay en [p]: la pintada (`clouds.md` §16) y, donde el aire está cargado, la de humo.</summary>
-    double _cloudAt(CloudField field, Vector3 p)
-    {
-        double charge = _weather is { } w ? w.Around.ChargeAt(p, _time) : 0;
-        double share = CloudRenderer.Painted ? global::Worldloom.Features.Sky.Domain.PaintedClouds.Share(charge) : 0;
-        double painted = share <= 0 ? 0 : System.Math.Max(global::Worldloom.Features.Sky.Domain.PaintedClouds.Low(field, p, _time, charge), global::Worldloom.Features.Sky.Domain.PaintedClouds.High(field.High, p, _time, charge));
-        double smoke = share >= 1 ? 0 : System.Math.Max(field.Density(p, _time), field.High.Density(p, _time));
-        return smoke + (painted - smoke) * share;
-    }
+    public double CloudAt(Vector3 p) => _keeper?.At(p) ?? 0;
+    System.Func<Vector3, double> _chargeAloft;
 
     /// <summary>
     /// Luz que rebota del suelo soleado: el verde-ocre del pasto teñido por

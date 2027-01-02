@@ -67,7 +67,8 @@ buscador. **Volando**, Shift va más rápido y no gasta estamina.
 - **Clima**: despejado, nublado, lluvia o tormenta (`WeatherRig.force`).
 - **Ir a…**:
   - la **boca de cueva** más cercana: busca hasta 8 celdas de 90 u y solo
-    cuenta las que abren, y te deja en el borde mirándola;
+    cuenta las que abren, y te deja a 7 u, de frente;
+  - la **caverna** más cercana: te deja adentro, en el piso;
   - el **titán** más cercano;
   - la **aldea** más cercana: cada vez pasa al siguiente tipo.
 - Interruptores:

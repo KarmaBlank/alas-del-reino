@@ -1062,7 +1062,6 @@ public static partial class MainLib
         CloudRenderer.Stars = !args.Contains("--sin-estrellas");
         // `--sin-capa-alta` / `--nubes-corte-duro`: las nubes de antes, sin la
         // capa alta o cortadas contra los cerros (`clouds.md` §12–13; comparar).
-        CloudRenderer.HighLayer = (!args.Contains("--sin-capa-alta")) && (!ColossusController.PlanetPhotos);
         CloudRenderer.SoftContact = !args.Contains("--nubes-corte-duro");
         // `--sombra-titan-vieja`: la sombra del titán del cielo como antes
         // (comparar, `colosales.md` §12.3).

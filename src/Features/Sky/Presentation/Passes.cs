@@ -12,6 +12,8 @@ public sealed class CloudPass : CustomRenderPass
     public double ResolutionScale = 0.42;
     /// <summary>44 vec4 para el shader (`CloudInfo`).</summary>
     public readonly float[] Info = new float[48 * 4];
+    /// <summary>Las nubes (`CloudKeeper`): cuatro de cabecera y tres por nube.</summary>
+    public readonly float[] Clouds = new float[(4 + SkyClouds.Most * 3) * 4];
     /// <summary>El clima alrededor (`WeatherMap`): dos números por punto, y cuándo cambió.</summary>
     public float[] Weather;
     public int WeatherSize;

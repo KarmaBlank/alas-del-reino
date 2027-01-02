@@ -14,10 +14,6 @@ namespace Worldloom.Features.Sky.Presentation;
 /// </summary>
 public partial class CloudRenderer
 {
-    /// <summary>`--sin-capa-alta`: sin la capa alta de nubes (§12; para comparar).</summary>
-    public static bool HighLayer = true;
-    /// <summary>Las nubes pintadas (`clouds.md` §16). `WL_NUBES=humo` vuelve a las de §15, para comparar.</summary>
-    public static bool Painted = System.Environment.GetEnvironmentVariable("WL_NUBES") != "humo";
     /// <summary>
     /// `--nubes-corte-duro`: la nube se corta contra las montañas como antes,
     /// sin borde suave ni manto en la ladera (§13; para comparar).
@@ -73,7 +69,7 @@ public partial class CloudRenderer
 
     public static async Task<CloudRenderer> Create(CloudField @field)
     {
-        if (Painted) global::Worldloom.Features.Sky.Domain.CloudPuffs.Prepare();
+        global::Worldloom.Features.Sky.Domain.CloudPuffs.Prepare();
         var pass = await CloudPass.Load();
         var shafts = await SunShaftPass.Load();
         var renderer = new CloudRenderer(default(CloudRenderer.CtorPrivate), @field, pass, shafts);
@@ -85,7 +81,7 @@ public partial class CloudRenderer
             renderer._putInfo3(3L, @field.SeedOffset);
             // misc: x tiempo, y far_fade (alcance del fundido lejano).
             renderer._putInfo(9L, Vector4.Create(0.0, 1200.0, 0.0, 0.0));
-            renderer._putHigh();
+            renderer._putContact();
         }
         return renderer;
     }
@@ -101,16 +97,11 @@ public partial class CloudRenderer
     /// </summary>
     public void _putSky()
     {
-        _putInfo(43L, Vector4.Create(SunDisc ? D.Clamp((double)ShaftScale, 0.0, 1.0) : 0.0, (Stars && _stepScale < 1.9) ? 1.0 : 0.0, SunDiscScale, Painted ? 1.0 : 0.0));
+        _putInfo(43L, Vector4.Create(SunDisc ? D.Clamp((double)ShaftScale, 0.0, 1.0) : 0.0, (Stars && _stepScale < 1.9) ? 1.0 : 0.0, SunDiscScale, 1.0));
     }
 
-    /// <summary>La capa alta y el contacto con el suelo (slots 41 y 42 de `CloudInfo`).</summary>
-    public void _putHigh()
-    {
-        var high = _field.High;
-        _putInfo(41L, Vector4.Create(high.SeaRadius + HighClouds.Bottom, high.SeaRadius + (Painted ? global::Worldloom.Features.Sky.Domain.PaintedClouds.HighTop : HighClouds.Top), HighClouds.BaseLow, HighLayer ? high.Coverage : 0.0));
-        _putInfo(42L, Vector4.Create(HighClouds.CoverageScale, HighClouds.ShapeScale, HighClouds.WindScale, SoftContact ? 1.0 : 0.0));
-    }
+    /// <summary>El contacto con el suelo (slot 42 de `CloudInfo`).</summary>
+    public void _putContact() => _putInfo(42L, Vector4.Create(0.0, 0.0, 0.0, SoftContact ? 1.0 : 0.0));
 
     public void _putInfo(long slot, Vector4 v)
     {
@@ -181,7 +172,7 @@ public partial class CloudRenderer
             if (_pass is not null)
             {
                 _putInfo(0L, _shell);
-                _putHigh();
+                _putContact();
             }
         }
     }

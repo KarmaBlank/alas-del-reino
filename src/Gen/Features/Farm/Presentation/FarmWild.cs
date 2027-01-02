@@ -174,6 +174,10 @@ public partial class FarmWild
             {
                 break;
             }
+            if (AnimalAgent.IsWall(World.FloorRadius, home.Normalized()))
+            {
+                continue;
+            }
             var a = new AnimalAgent(id: s.Id, def: s.Species.Def, home: home, size: s.Size, seed: s.Seed, group: s.Group);
             Live[s.Id] = new FarmWildLive(a, s, AnimalRig.Count(s.Species.Def.Kind));
             active++;

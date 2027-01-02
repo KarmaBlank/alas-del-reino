@@ -3,7 +3,7 @@
 Última actualización: 2027-01-01. El plan completo está en
 [specs/migracion_godot.md](specs/migracion_godot.md).
 
-**La v0.30.0 está publicada (2027-01-01)** en las releases de GitHub; quien tiene
+**La v0.31.0 está publicada (2027-01-01)** en las releases de GitHub; quien tiene
 la v0.17.0 o posterior se actualiza desde el juego. El código de Godot
 está en la rama `godot` de ese mismo repo; `main` sigue siendo el de Flutter.
 
@@ -13,6 +13,19 @@ El diseño entero quedó aprobado el 2026-12-31: `specs/vision.md` manda sobre l
 Hecho: razas y pueblos que se ven distintos (`aldeas_y_liga.md` §18 y §19). Arcos y
 flechas (`combate_v3.md` §4.1). Guaridas con su bestia (`mazmorras_v2.md` §12). El pueblo vivo (`vida_y_economia.md` §13). Sigue: **prueba chica del agua que choca y se derrama** (`water.md` §26, solo si se quedan los 144 FPS), **monedas y restaurante**, caravanas y ecosistema,
 amenaza y reinos, mar, cielo, forja y hechizos, mañas y dones.
+
+## La v0.31.0 (2027-01-01)
+
+| Qué | Spec |
+|---|---|
+| Una sola clase de nube, todas en el planeta | `clouds.md` §19 |
+| Entradas de cueva que se ven (mundos de terreno 5) | `cuevas_v2.md` §15.11 |
+| Barrancos de roca | `cuevas_v2.md` §4.2 |
+| Titanes que no atraviesan montañas | `colosales.md` §12.3.1 |
+| Mirar atrás montado, cámara al llamar en el aire | `primera_persona_v2.md` §6, `criaturas.md` §7.3.3 |
+| Animales junto a paredes | `fauna_por_planeta.md` §8.12 |
+
+Sin comprobar: GTX 1060, dos copias en línea y los 144 FPS con la PC libre.
 
 ## La v0.30.0 (2027-01-01)
 
@@ -65,7 +78,7 @@ Sin comprobar: ocho ciervos cerca, GTX 1060, dos copias en línea.
 | Entrar a un mundo nuevo con lo cercano ya armado | `rendimiento.md` §12.2 |
 | Al abrir: el mundo, las notas del parche y después las opciones | `menu_principal.md` §1 |
 
-Sin comprobar: GTX 1060, dos copias en línea.
+Sin comprobar: GTX 1060, dos copias en línea y los 144 FPS con la PC libre.
 
 ## La v0.29.1 (2027-01-01)
 

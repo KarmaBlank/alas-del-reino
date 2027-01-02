@@ -242,11 +242,12 @@ public sealed class Dibujante
 
     static readonly string[] Vec4s = ["wl_sun_direction", "wl_sun_light", "wl_sky_zenith", "wl_sky_horizon", "wl_sky_ground",
         "wl_sky_sun_direction", "wl_sky_sun_color", "wl_fog_color", "wl_fog_params", "wl_fog_sun",
-        "wl_lights_info", "wl_mirror_a", "wl_mirror_b", "wl_sh0", "wl_sh1", "wl_sh2", "wl_sh3", "wl_sh4", "wl_sh5", "wl_sh6", "wl_sh7", "wl_sh8"];
+        "wl_lights_info", "wl_cloud_at", "wl_cloud_x", "wl_cloud_y", "wl_mirror_a", "wl_mirror_b", "wl_sh0", "wl_sh1", "wl_sh2", "wl_sh3", "wl_sh4", "wl_sh5", "wl_sh6", "wl_sh7", "wl_sh8"];
 
     static void AddGlobals()
     {
         foreach (var n in Vec4s) RS.GlobalShaderParameterAdd(n, RS.GlobalShaderParameterType.Vec4, new Vector4());
+        RS.GlobalShaderParameterAdd("wl_cloud_map", RS.GlobalShaderParameterType.Sampler2D, default(Rid));
         RS.GlobalShaderParameterAdd("wl_lights", RS.GlobalShaderParameterType.Sampler2D, default(Rid));
         RS.GlobalShaderParameterAdd("wl_env_intensity", RS.GlobalShaderParameterType.Float, 0f);
         RS.GlobalShaderParameterAdd("wl_night", RS.GlobalShaderParameterType.Vec4, Vector4.Zero);
@@ -262,8 +263,28 @@ public sealed class Dibujante
         RS.GlobalShaderParameterSet(name, _globals[name] = v);
     }
 
+    ImageTexture _cloudMap;
+    long _cloudVersion = -1;
+
+    /// <summary>La sombra de las nubes en el suelo (`CloudShade`): se sube solo cuando hay un plano nuevo.</summary>
+    void PutCloudShade()
+    {
+        var now = Features.Sky.Domain.CloudShade.Now;
+        if (now == null) { Global("wl_cloud_at", Vector4.Zero); _cloudVersion = -1; return; }
+        if (now.Version == _cloudVersion) return;
+        _cloudVersion = now.Version;
+        const int n = Features.Sky.Domain.CloudShade.Size;
+        var i = Sueltas.Sent(Image.CreateFromData(n, n, false, Image.Format.Rg8, now.Cells));
+        if (_cloudMap != null) _cloudMap.Update(i);
+        else RS.GlobalShaderParameterSet("wl_cloud_map", (_cloudMap = ImageTexture.CreateFromImage(i)).GetRid());
+        Global("wl_cloud_at", new Vector4(now.At.X, now.At.Y, now.At.Z, (float)Features.Sky.Domain.CloudShade.Half));
+        Global("wl_cloud_x", new Vector4(now.X.X, now.X.Y, now.X.Z, 0));
+        Global("wl_cloud_y", new Vector4(now.Y.X, now.Y.Y, now.Y.Z, 0));
+    }
+
     void PutLook(Motor.Scene s, double dt)
     {
+        PutCloudShade();
         var sun = s.DirectionalLight;
         Global("wl_sun_direction", sun?.Direction ?? Vec3.Create(0, -1, 0));
         Global("wl_sun_light", sun?.Color ?? Vec3.All(0), 0, sun?.Intensity ?? 0);

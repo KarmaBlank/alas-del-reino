@@ -18,6 +18,7 @@ public partial class RiderPhoto
     /// <summary>`--primera`: montado se mira desde los ojos y no desde la cámara fija.</summary>
     public static bool Own;
     double _ownAt = 0.0;
+    static readonly bool _turnBack = System.Environment.GetEnvironmentVariable("WL_ATRAS") is { Length: > 0 };
     /// <summary>
     /// `--foto-montura-quieta`: en vez del recorrido, montada y sin tocar
     /// nada estos segundos (0: apagado), con fotos cada 30 s.
@@ -116,7 +117,9 @@ public partial class RiderPhoto
                     if (_ownAt == 0.0) game.FollowOverride(null, null, 0.0);
                     _ownAt += dt2;
                     game.FirstPersonView = true;
-                    game.Look(0.0, (game.LookPitch + D.Clamp((_ownAt - 6.0) * 0.13, 0.0, 1.3)) * 100L);
+                    // Con `WL_ATRAS`, además gira la vista hasta mirar atrás.
+                    double turn = _turnBack && _ownAt > 2.0 && _ownAt < 6.0 ? 5.0 * 120.0 * dt2 : 0.0;
+                    game.Look(turn, (game.LookPitch + D.Clamp((_ownAt - 6.0) * 0.13, 0.0, 1.3)) * 100L);
                 }
                 else if (_eye is not null)
                 {

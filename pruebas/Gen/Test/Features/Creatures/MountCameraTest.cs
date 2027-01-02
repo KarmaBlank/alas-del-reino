@@ -123,6 +123,17 @@ public static partial class MountCameraTestLib
                 }
                 Comprobar.Expect(worst, Comprobar.LessThanOrEqualTo(0L), reason: $"peor: {D.S(worstWho)}");
             });
+            Comprobar.Test("montada en pleno vuelo, el suelo lejano no aleja la cámara (dueño, 2027-01-01)", () =>
+            {
+                foreach (var s in mounts.Where((SpeciesDef s2) => s2.LegCount > 0))
+                {
+                    var b = new CreatureBody(CreatureGenome.Create(s, 1L), position: new Vector3(default(Vector3.CtorZero)));
+                    for (long i = 0; i < 60; i++) b.Step((double)1L / 60L);
+                    double near = MountCamera.SizeFor(b);
+                    b.Ground.Point.Sub(b.Ground.Normal * 300.0);
+                    Comprobar.Expect(MountCamera.SizeFor(b), Comprobar.LessThan(near * 1.25), reason: s.Name);
+                }
+            });
             Comprobar.Test("se ve entera con el jinete, de cualquier tamaño (§7.3.3)", () =>
             {
                 // Dueño, obra-v3: «tiene que verse completa la criatura con el

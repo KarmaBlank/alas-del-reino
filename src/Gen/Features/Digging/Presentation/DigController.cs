@@ -968,6 +968,8 @@ public partial class DigController
             sw.Reset();
         }
         _updateCaves();
+        // `WL_IR_CUEVA=18=boca;30=caverna`: los botones de «Ir a…» a esos segundos.
+        if (_trips.Length > 0) _trip();
         _prefetchNetworks();
         lap("cuevas");
         var o = _ops;
@@ -1405,35 +1407,25 @@ public partial class DigController
     }
 
     /// <summary>
-    /// Lleva al jugador al borde de la boca más cercana, mirándola. false si
-    /// no hay ninguna cerca.
+    /// Lleva al jugador delante de la boca más cercana, mirando hacia adentro
+    /// (`CaveVisit`), o con [inside] a la caverna del fondo. Antes lo dejaba a
+    /// 12 u por cualquier lado, también ladera arriba, donde no se ve. false
+    /// si no hay ninguna cerca.
     /// </summary>
-    public bool DevGoCave()
+    public bool DevGoCave(bool inside = false)
     {
         var s = NearestCaveMouth();
-        if (s is null)
-        {
-            return false;
-        }
-        var w = Game.FlightWorld;
-        var up = s.Normalized();
-        var away = _me - s;
-        away = away - (up * away.Dot(up));
-        if (away.Length2 < 1e-6)
-        {
-            away = up.Cross(Vector3.Create(0.0, 1.0, 0.0));
-            if (away.Length2 < 1e-6)
-            {
-                away = up.Cross(Vector3.Create(1.0, 0.0, 0.0));
-            }
-        }
-        away.Normalize();
-        var rim = (s + (away * (_field.MouthRadius * 1.15))).Normalized();
-        var at = rim * (w.SurfaceRadius(rim) + 0.3);
-        Game.Carry(at - _me);
-        var rider = Game.LocalState.Rider;
-        rider.Forward = -away;
-        rider.Speed = 0.0;
+        if (s is null || _field.GrottoOf(s) is not { } cave) return false;
+        double ground(Vector3 d) { var q = VoxelGrid.FaceUv(d); return _b.RadiusAt(q.Face, q.U, q.V); }
+        var (at, look) = inside
+            ? CaveVisit.Cavern(cave, p => DigOps.DensityWith(ground(p.Normalized()), p.X, p.Y, p.Z, new DartList<DigOp>(), caves: _field))
+            : CaveVisit.Mouth(cave, ground);
+        if (at is null) return false;
+        var up = at.Normalized();
+        Game.Carry(at + up * (inside ? 0.05 : 0.3) - _me);
+        // La mirada la lleva la cámara: girando solo al jugador quedaba viendo para otro lado.
+        Game.Face(look - (at + up * 0.45));
+        Game.LocalState.Rider.Speed = 0.0;
         return true;
     }
 
@@ -2477,6 +2469,33 @@ public partial class DigController
             return DigMaterial.Air;
         }
         return DigOps.MaterialWith(p.X, p.Y, p.Z, n.Base, n.Ops, (long d) => DigRules.Layer(n.Biome, n.Color, d), DigRules.FlatTop(n.Biome, n.Color)).M;
+    }
+
+    /// <summary>Al borde del barranco más cercano de los ya armados, mirando a lo largo.</summary>
+    bool _goRavine()
+    {
+        (double Far, Vector3 At, Vector3 Look) best = (1e9, null, null);
+        foreach (var c in _caves.Values)
+            foreach (var r in c?.Ravines ?? [])
+            {
+                var up = ((r.From + r.To) * 0.5).Normalized(); var h = (r.To - r.From).Normalized();
+                var edge = ((r.From + r.To) * 0.5 - h * (r.From.DistanceTo(r.To) * 0.25) + up.Cross(h) * (r.Width / 2 + 1.5)).Normalized();
+                var q = VoxelGrid.FaceUv(edge);
+                if (!_b.At(q.Face, q.U, q.V).Wet && edge.DistanceTo(_me.Normalized()) < best.Far) best = (edge.DistanceTo(_me.Normalized()), edge * (_baseAtDir(edge) + 0.3), (r.From + r.To) * 0.5 + h * 6 - up * 7);
+            }
+        if (best.At is null) return false;
+        Game.Carry(best.At - _me);
+        Game.Face(best.Look - best.At);
+        return true;
+    }
+
+    string[] _trips = System.Environment.GetEnvironmentVariable("WL_IR_CUEVA")?.Split(';') ?? [];
+    void _trip()
+    {
+        var t = _trips[0].Split('=');
+        if (_clock < double.Parse(t[0], System.Globalization.CultureInfo.InvariantCulture)) return;
+        _trips = _trips[1..];
+        System.Console.WriteLine($"ir a {t[1]}: {(t[1] == "barranco" ? _goRavine() : DevGoCave(t[1] == "caverna"))}");
     }
 
     /// <summary>
@@ -5416,7 +5435,7 @@ public partial class DigController
         // arriba»). Donde no hay picado, o el trozo aún no tiene malla, es
         // roca: el suelo se queda a la altura de los pies y la pared
         // ([_push]) no deja pasar.
-        bool buriedHere = nearMe && _underground(me);
+        bool buriedHere = nearMe && (_underground(me) || _byCrag(me));
         // Rápido: alguna operación cerca de esta dirección (o el viajero en la
         // capa de las cuevas de ruido, `cuevas_v2.md` §3). Solo las del trozo
         // de [d] (en caché): recorrer todas las cercanas por cada consulta
@@ -5627,6 +5646,14 @@ public partial class DigController
         return (deep - radius < LakeRoof) ? (string)("No puedes picar debajo de un lago") : (string)(null);
     }
 
+    /// <summary>Junto al peñasco de una boca: ahí hay pared y techo sobre el suelo (`cuevas_v2.md` §15.11).</summary>
+    bool _byCrag(Vector3 p)
+    {
+        if (_field is not { Crags: true } f || p.Length > _baseAtDir(p.Normalized()) + 4) return false;
+        foreach (var g in f.GrottosAt(p.X, p.Y, p.Z)) if (g.ByCrag(p)) return true;
+        return false;
+    }
+
     public bool _underground(Vector3 p)
     {
         double len = p.Length;
@@ -5661,11 +5688,12 @@ public partial class DigController
         {
             return null;
         }
-        if (!_underground(center))
+        bool crag = _byCrag(center);
+        if (!crag && !_underground(center))
         {
             return null;
         }
-        bool near = _inCaveLayer(center);
+        bool near = crag || _inCaveLayer(center);
         foreach (var op in near ? new DartList<DigOp>() : _desiredOps())
         {
             double reach = op.Radius + radius + 1L;

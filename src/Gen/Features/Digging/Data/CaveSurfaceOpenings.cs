@@ -23,6 +23,14 @@ public partial class CaveSurfaceOpenings : SurfaceOpenings
     {
         return Surface.OpenAt(x, y, z, ground);
     }
+
+    public bool Blocks(Vector3 p, double radius)
+    {
+        var f = Surface.Field;
+        foreach (var site in f.EntrancesNear(p.X, p.Y, p.Z, Grotto.Approach + radius + 3))
+            if (f.GrottoOf(site) is { } g && g.Blocks(p, radius)) return true;
+        return false;
+    }
 }
 public static partial class CaveSurfaceOpeningsLib
 {

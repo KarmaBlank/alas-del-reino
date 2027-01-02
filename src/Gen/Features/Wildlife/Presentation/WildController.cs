@@ -913,6 +913,10 @@ public partial class WildController
             {
                 continue;
             }
+            if (AnimalAgent.IsWall(w.FloorRadius, dir))
+            {
+                continue;
+            }
             var home = dir * w.FloorRadius(dir);
             var a = new AnimalAgent(id: s.Id, def: s.Def, home: home, size: s.Size, seed: s.Seed, groundPhase: (D.Mod(active, 5)) * 0.04, group: s.Group);
             var l = new WildControllerLive(a, s);

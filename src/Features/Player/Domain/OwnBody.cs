@@ -22,6 +22,17 @@ public sealed class OwnBody
         var t = System.Math.Clamp((down - 0.3) / 0.45, 0, 1);
         return HeadTurn + (HeadTurnDown - HeadTurn) * t * t * (3 - 2 * t);
     }
+    /// <summary>
+    /// Montado, mirando hacia atrás (§3.6): cuánto se endereza el cuerpo y se pone
+    /// detrás de la vista. [a]: lo girado de la vista (rad). Echado adelante como va el
+    /// jinete, uno se veía su propio torso sin cabeza.
+    /// </summary>
+    public static double LookingBack(double a)
+    {
+        var t = System.Math.Clamp((System.Math.Abs(a) * 180 / System.Math.PI - 45) / 55, 0, 1);
+        return t * t * (3 - 2 * t);
+    }
+
     /// <summary>Al dar el paso, se para cuando le falta esto para la vista.</summary>
     public const double Settled = 4 * System.Math.PI / 180;
     /// <summary>Más de costado que esto, camina hacia atrás (y no de lado).</summary>

@@ -23,4 +23,7 @@ public interface SurfaceOpenings
     /// cuenta la dirección), con [ground] el radio del suelo natural ahí.
     /// </summary>
     bool OpenAt(double x, double y, double z, double ground);
+
+    /// <summary>Si algo de [radius] u en [p] taparía la llegada a una boca: su frente queda libre (`worldgen.md` §22.7).</summary>
+    bool Blocks(Vector3 p, double radius) => false;
 }

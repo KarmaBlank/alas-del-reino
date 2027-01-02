@@ -2185,6 +2185,9 @@ public partial class CreatureController
         }
     }
 
+    /// <summary>Más parada que 50° es pared: ni nacen ni pasean ahí.</summary>
+    const double WallCos = 0.64;
+
     public Vector3 _spawnSpot(SpawnPlan plan, long i, CreatureGenome g)
     {
         var world = _world;
@@ -2212,6 +2215,11 @@ public partial class CreatureController
         {
             return ground + (lg.Normal * (lg.WaterHeight * 0.5));
         }
+        // En una pared no nace nadie (`fauna_por_planeta.md` §8.11).
+        if (lg.Normal.Dot(up) < WallCos)
+        {
+            return null;
+        }
         // Nunca frente a la cara del jugador (§5.1).
         if (ground.DistanceTo(Game.LocalState.Rider.Position) < 30L)
         {
@@ -2232,7 +2240,7 @@ public partial class CreatureController
             return null;
         }
         bool swims = s.Aquatic || (s.Mount == MountKind.Water);
-        return swims ? (System.Func<Vector3, bool>)((Vector3 p) => !w.IsWater(p.Normalized())) : (System.Func<Vector3, bool>)((Vector3 p) => w.IsWater(p.Normalized()));
+        return swims ? (System.Func<Vector3, bool>)((Vector3 p) => !w.IsWater(p.Normalized())) : (System.Func<Vector3, bool>)((Vector3 p) => w.IsWater(p.Normalized()) || _world.LocalGround(p).Normal.Dot(p.Normalized()) < WallCos);
     }
 
     public CreatureControllerLive _makeLive(string key, CreatureGenome genome, Vector3 spot, bool reduced, long? planId = default, Vector3 heading = null)

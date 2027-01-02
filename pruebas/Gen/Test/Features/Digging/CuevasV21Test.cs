@@ -577,8 +577,8 @@ public static partial class CuevasV21TestLib
                     {
                         continue;
                     }
-                    // Arriba, abiertos: esferas de paso que cortan el suelo.
-                    var open = b.Ops.Where((DigOp o) => (o.Amount == DigCaves.Passage) && ground(o.Center.Normalized()) - o.Center.Length < 0L);
+                    // Arriba, abiertos: el tajo llega al suelo.
+                    var open = b.Ops.Where((DigOp o) => o.Gully is { } cut && o.Center.Length + cut.Tall > ground(o.Center.Normalized()));
                     Comprobar.Expect(open, Comprobar.IsNotEmpty);
                 }
             });

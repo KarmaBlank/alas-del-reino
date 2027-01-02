@@ -16,12 +16,12 @@ public partial class DevHost
     public readonly ValueListenable<double> Hour;
     public readonly System.Action<double> SetHour;
     public readonly System.Action<double> SetWeather;
-    public readonly System.Func<bool> GoCave;
+    public readonly System.Func<bool, bool> GoCave;
     public readonly System.Func<bool> GoTitan;
     public readonly System.Func<bool> GoVillage;
     public readonly System.Action<string> Say;
 
-    public DevHost(System.Action<string, long> give, System.Action<SpeciesDef> spawnWild, System.Action<SpeciesDef> tame, System.Action<AnimalDef> spawnAnimal, ValueListenable<double> hour, System.Action<double> setHour, System.Action<double> setWeather, System.Func<bool> goCave, System.Func<bool> goTitan, System.Func<bool> goVillage, System.Action<string> say)
+    public DevHost(System.Action<string, long> give, System.Action<SpeciesDef> spawnWild, System.Action<SpeciesDef> tame, System.Action<AnimalDef> spawnAnimal, ValueListenable<double> hour, System.Action<double> setHour, System.Action<double> setWeather, System.Func<bool, bool> goCave, System.Func<bool> goTitan, System.Func<bool> goVillage, System.Action<string> say)
     {
         this.Give = give;
         this.SpawnWild = spawnWild;
@@ -287,8 +287,12 @@ public partial class DevToolsPanelState : State<DevToolsPanel>
             {
                 new OutlinedButton(onPressed: () =>
                 {
-                    _report(((DevToolsPanel)(object)Widget).Host.GoCave(), "No hay bocas de cueva cerca");
+                    _report(((DevToolsPanel)(object)Widget).Host.GoCave(false), "No hay bocas de cueva cerca");
                 }, child: new Text("Boca de cueva")),
+                new OutlinedButton(onPressed: () =>
+                {
+                    _report(((DevToolsPanel)(object)Widget).Host.GoCave(true), "No hay cavernas cerca");
+                }, child: new Text("Caverna")),
                 new OutlinedButton(onPressed: () =>
                 {
                     _report(((DevToolsPanel)(object)Widget).Host.GoTitan(), "Los titanes todavía no caminan");

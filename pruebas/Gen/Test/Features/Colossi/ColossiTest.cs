@@ -114,7 +114,7 @@ public static partial class ColossiTestLib
             {
                 for (long c = 0; c < map.CellCount; c += 97L)
                 {
-                    if ((long)map.Kinds[c] == CellKind.Deep.Index)
+                    if (map.Standable(c, ColossusGait.Ocean))
                     {
                         l2_.Add(c);
                     }

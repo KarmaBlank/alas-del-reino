@@ -156,6 +156,10 @@ public sealed class Grotto
         Windows = w.ToArray();
     }
 
+    /// <summary>La boca, en el suelo, y hacia dónde entra (`cuevas_v2.md` §15.11).</summary>
+    public Vector3 Mouth => _up * _g;
+    public Vector3 Inward => _e;
+
     bool _shallow(Vector3 p) => _g - p.Length < Roof + 2;
 
     Vector3 At(double x, double y, double h) => (_up + (_e * (x / _g)) + (_n * (y / _g))).Normalized() * (_g + h);
@@ -164,7 +168,7 @@ public sealed class Grotto
     /// La de la entrada en [site] (sobre la esfera del mar), o null si ahí no
     /// cabe. [ground]: el suelo natural (0 donde hay agua).
     /// </summary>
-    public static Grotto Of(Vector3 site, long seed, double sea, System.Func<double, double, double, double> ground)
+    public static Grotto Of(Vector3 site, long seed, double sea, System.Func<double, double, double, double> ground, bool crag = false)
     {
         var up = site.Normalized();
         double g = ground(up.X, up.Y, up.Z);
@@ -195,6 +199,13 @@ public sealed class Grotto
             var n = up.Cross(e);
             // Ladera arriba de la boca no puede haber un despeñadero que la tape.
             if (G(e, n, -3, 0) > 1.2) continue;
+            // Con peñasco, se llega caminando de frente: ni por un despeñadero ni desde atrás de una loma (§15.11).
+            if (crag)
+            {
+                double last = 0; bool walk = true;
+                for (double x = 1; x <= 8 && walk; x += 1) { double at = G(e, n, -x, 0); walk = last - at < 0.75 && at - last < 0.3 && at < 0.5; last = at; }
+                if (!walk || System.Math.Abs(G(e, n, -3, 3) - G(e, n, -3, -3)) > 3.6) continue;
+            }
             for (double run = 34; run <= 78; run += 8)
             {
                 // Tres tramos: baja derecho, dobla y vuelve a doblar.
@@ -296,6 +307,26 @@ public sealed class Grotto
             foreach (var q in Path) if (Flat(p, q) < 7) return true;
         }
         return false;
+    }
+
+    /// <summary>Cuánto queda libre delante de la boca (u), ladera abajo: por ahí se la ve y se entra.</summary>
+    public const double Approach = 14;
+
+    /// <summary>Si algo de [radius] u en [p] queda en la llegada: un abanico que se abre hacia afuera.</summary>
+    public bool Blocks(Vector3 p, double radius)
+    {
+        double len = p.Length, x = -p.Dot(_e) / len * _g, y = p.Dot(_n) / len * _g;
+        // Ni dentro del peñasco.
+        double cx = x + Crag.Inside, away = Crag.Reach - 1.5 + radius;
+        if (cx * cx + y * y < away * away) return true;
+        return x > -3 && x < Approach + radius && System.Math.Abs(y) < MouthRadius + 0.4 + 0.3 * System.Math.Max(0, x) + radius;
+    }
+
+    /// <summary>Si [p] está junto al peñasco de la boca, sobre el suelo o no.</summary>
+    public bool ByCrag(Vector3 p)
+    {
+        double len = p.Length, x = p.Dot(_e) / len * _g - Crag.Inside, y = p.Dot(_n) / len * _g;
+        return x * x + y * y < (Crag.Reach - 0.6) * (Crag.Reach - 0.6);
     }
 
     /// <summary>Si en esa columna pasa la parte de poca hondura: el campo se lee hasta el pasto.</summary>

@@ -836,6 +836,20 @@ encima y se guían.
 - Rutas: mar, `next` y `toward` con `ColossusGait.ocean` (en el isolate);
   cielo, en línea a un punto a 2–8 km (sin mapa, al instante).
 
+### 12.3.1 Ninguno atraviesa una montaña (2027-01-01, dueño)
+
+- **Cielo** (`ColossusFloater`): mira el suelo bajo todo su ancho, aletas y cola incluidas, y empieza a
+  subir con tiempo (0,5 u por u andada, 4 u/s como mucho). Si no le alcanza, frena. De seis
+  rumbos elige el que menos montaña cruza.
+- **Mar**: no entra donde haya tierra a menos de 320 u; antes iba pegado a la orilla y metía medio
+  cuerpo.
+- **Tierra**: pasar junto a una ladera que suba más de 20 u cuesta hasta 60 veces más, los atajos no
+  la rozan y las puntas de su recorrido caen donde cabe. Además alza el cuerpo sobre la loma que pisa,
+  hasta el 30 % de lo que miden sus patas.
+- **Medido** en dos mundos con cordilleras, cada 60 u de ruta: menos del 1,5 % de los puntos con el
+  cuerpo más de 25 u dentro del suelo. Antes, más o menos 1 de cada 4, y los de mar 1 de cada 2.
+- Prueba: `TitanMontanaTest`.
+
 ### 12.4 Se ven pronto (como §11.1)
 
 **Sombra en las nubes** (el dueño la aprobó el 2026-12-08 tras ver los

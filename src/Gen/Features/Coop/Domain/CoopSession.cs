@@ -603,7 +603,7 @@ public static partial class CoopSessionLib
     /// La 9: las huertas de los pueblos, donde se puede arar (`granja.md` §4.8).
     /// La 10: las cordilleras del terreno 5 (`worldgen.md` §24).
     /// </summary>
-    public const long WireVersion = 10;
+    public const long WireVersion = 11;
     /// <summary>Jugadores por sala, contando al anfitrión (`coop.md` §11).</summary>
     public const long MaxPlayers = 4;
     /// <summary>El anfitrión es de antes de que cada invitado guardara por mundo.</summary>

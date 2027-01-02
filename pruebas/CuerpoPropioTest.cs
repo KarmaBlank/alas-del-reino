@@ -18,6 +18,12 @@ public static class CuerpoPropioTestLib
             Comprobar.Expect(b.Heading(53 * G, 55 * G, null), Comprobar.CloseTo(53 * G, 1e-9));
             Comprobar.Expect(b.Stepping, false);
         });
+        Comprobar.Test("montado, mirando atrás el cuerpo queda derecho y detrás de la vista", () =>
+        {
+            Comprobar.Expect(OwnBody.LookingBack(40 * G), Comprobar.CloseTo(0, 1e-9));
+            Comprobar.Expect(OwnBody.LookingBack(-110 * G), Comprobar.CloseTo(1, 1e-9));
+            Comprobar.Expect(OwnBody.LookingBack(70 * G), Comprobar.InInclusiveRange(0.2, 0.8));
+        });
         Comprobar.Test("mirándose los pies el cuerpo se alinea antes", () =>
         {
             var b = new OwnBody();

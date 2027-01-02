@@ -106,6 +106,32 @@ public static partial class FaunaEnElAireTestLib
                 }
             }
         });
+        Comprobar.Test("en una pared de cordillera el cuerpo va pegado al suelo", () =>
+        {
+            var report = new System.Text.StringBuilder(); double worstAll = 0;
+            foreach (double deg in new[] { 30.0, 45, 55, 62, 68, 74 })
+            {
+                double tan = System.Math.Tan(deg * System.Math.PI / 180), worst = 0, sum = 0; int n = 0;
+                foreach (var def in new[] { Animals.Hen, Animals.Rabbit, Animals.Deer, Animals.Sheep })
+                for (long seed = 1; seed <= 3; seed++)
+                {
+                    var g = new Land((x, z) => x * tan + 0.3 * System.Math.Sin(z * 0.7));
+                    var a = _agent(def, g, seed); var b = _body(a, g); var input = new FaunaInput(1L, def.Kind); var me = new Vector3(default(Vector3.CtorZero));
+                    for (long i = 0; i < 30 * 60; i++)
+                    {
+                        if (i / 300 % 2 == 0) { me.SetFrom(a.Position); me.AddScaled(a.Heading, -1.2); } else me.SetValues(0, -_r, 0);
+                        if (i % 2 == 0) a.Step(1 / 30.0, me, 5, g);
+                        FaunaBridge.Drive(FaunaBridge.FromAgent(a, input), b); b.Step(1 / 60.0);
+                        // Lo lejos que queda de la pared misma, no en vertical.
+                        double off = System.Math.Abs(_above(b, g)) * System.Math.Cos(deg * System.Math.PI / 180) - b.RestHeight;
+                        worst = System.Math.Max(worst, off); sum += System.Math.Max(0, off); n++;
+                    }
+                }
+                report.Append($"{deg:0}°: peor {worst:0.00}, media {sum / n:0.00}; "); worstAll = System.Math.Max(worstAll, worst);
+            }
+            if (System.Environment.GetEnvironmentVariable("WL_INFORME") is { } path) System.IO.File.WriteAllText(path + ".pared", report.ToString());
+            Comprobar.Expect(worstAll, Comprobar.LessThan(0.45), reason: report.ToString());
+        });
         Comprobar.Test("un cuerpo que quedó en el aire baja, también quieto", () =>
         {
             var g = new Land((double x, double z) => 0.0);

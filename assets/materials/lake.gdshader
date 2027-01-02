@@ -198,24 +198,7 @@ float CloudNoise(vec3 p) {
 // Sombra en el agua (`water.md` §18): la de la capa de nubes (como el
 // terreno, borde fijo) y la del titán del cielo; 0 al sol, 1 a la sombra.
 float WaterCloudShadow(vec3 p) {
-  vec3 sun = normalize(u_sun_dir);
-  float mid = mix(u_cloud_shell.x,
-                        u_cloud_shell.y, 0.4);
-  float rp = length(p);
-  float inside = 1.0 - smoothstep(u_cloud_shell.x - 20.0,
-                                  mid, rp);
-  if (inside <= 0.0) return 0.0;
-  float b = dot(p, sun);
-  float c = (rp - mid) * (rp + mid);
-  float t = -b + sqrt(max(b * b - c, 0.0));
-  vec3 q = p + sun * t + u_cloud_wind * u_time +
-      u_cloud_seed;
-  vec3 s = q / u_cloud_scale;
-  float n = CloudNoise(s) * 0.65 + CloudNoise(s * 2.03 + vec3(17.1)) * 0.35;
-  float cov = u_cloud_shell.w;
-  float spot = smoothstep(1.0 - cov, 1.0 - cov + 0.2, n);
-  float sun_up = dot(sun, p / rp);
-  return smoothstep(0.3, 0.4, spot) * smoothstep(0.05, 0.3, sun_up) * inside;
+  return smoothstep(0.25, 0.75, WlCloudShade(p, normalize(u_sun_dir), u_cloud_shell.z));
 }
 
 float WaterTitanShadow(vec3 p) {
@@ -245,32 +228,16 @@ float WaterShadow(vec3 p) {
 vec4 CloudReflection(vec3 p, vec3 rd, vec3 up) {
   float rise = dot(rd, up);
   if (rise <= 0.02) return vec4(0.0);
-  float rp = length(p);
-  float b = dot(p, rd);
-  float cov = u_cloud_shell.w;
+  // Las mismas que se ven (`clouds.md` §19.4), a la altura de su cuerpo y de su cima.
   float amount = 0.0, spot = 0.0;
-  float first = 0.0;
   for (int k = 0; k < 2; k++) {
-    float layer = k == 0 ? 0.22 : 0.48;
-    float r = mix(u_cloud_shell.x,
-                        u_cloud_shell.y, layer);
-    float c2 = (rp - r) * (rp + r);
-    float t = -b + sqrt(max(b * b - c2, 0.0));
-    if (k == 0) first = t;
-    vec3 q = p + rd * t + u_cloud_wind * u_time +
-        u_cloud_seed;
-    vec3 s = q / u_cloud_scale;
-    float n = CloudNoise(s) * 0.65 + CloudNoise(s * 2.03 + vec3(17.1)) * 0.35;
-    float c = smoothstep(1.0 - cov, 1.0 - cov + 0.2, n);
-    float dome = clamp(min(c * 0.82 - layer, layer - 0.06 - (1.0 - c) * 0.4) * 3.0,
-                       0.0, 1.0) * clamp(c * 3.0, 0.0, 1.0);
-    amount = max(amount, dome);
-    spot = max(spot, c);
+    float t = (k == 0 ? 210.0 : 380.0) / max(rise, 0.06);
+    float c = WlCloudMap(p + rd * t).g * (1.0 - smoothstep(1500.0, 3200.0, t));
+    amount = max(amount, k == 0 ? c : c * 0.7);
+    spot = max(spot, k == 0 ? 0.35 * c : c);
   }
-  amount = smoothstep(0.0, 0.8, amount) * smoothstep(0.0, 0.2, rise) *
-      (1.0 - smoothstep(400.0, 1200.0, first));
-  vec3 color = mix(u_cloud_shade, u_cloud_lit,
-                   0.65 + 0.35 * spot);
+  amount *= smoothstep(0.0, 0.2, rise);
+  vec3 color = mix(u_cloud_shade, u_cloud_lit, 0.5 + 0.5 * spot);
   return vec4(color, amount);
 }
 

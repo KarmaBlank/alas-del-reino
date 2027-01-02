@@ -426,6 +426,9 @@ public partial class ColossusWalker
         _pose(dt);
     }
 
+    /// <summary>Cuánto frena por lo que tiene delante (1: nada).</summary>
+    public double _brake = 1.0;
+
     /// <summary>Rapidez, recorrido y rumbo de un paso de [dt].</summary>
     public void _advance(double dt)
     {
@@ -435,7 +438,7 @@ public partial class ColossusWalker
         double? f = SwimFloor;
         double wet = ((f is not null) && Ground(_dir) < SwimWater - 10L) ? 1.0 : 0.0;
         _swim += (wet - _swim) * (1L - System.Math.Exp((-0.5) * dt));
-        double cruise = Speed * Pace * (1L - (1L - SwimPace) * _swim);
+        double cruise = Speed * Pace * (1L - (1L - SwimPace) * _swim) * _brake;
         double want = (left > 1L) ? System.Math.Min(cruise, System.Math.Max(0.0, left * 0.2)) : 0.0;
         if (_hold)
         {
@@ -612,7 +615,32 @@ public partial class ColossusWalker
         }
     }
 
-    public virtual void _pose(double dt)
+    public virtual void _pose(double dt) => _stand(dt);
+
+    /// <summary>Cuánto alza el cuerpo para no meterse en la loma que pisa (u, §12.3.1).</summary>
+    public double _hoist;
+    double _liftAt = -1e9, _liftTo;
+
+    /// <summary>
+    /// Lo que asoma la loma bajo su cuerpo sobre el plano de sus pisadas, hasta donde
+    /// las patas dan. Se mira cada 8 u andadas: no cuesta por cuadro.
+    /// </summary>
+    double _liftFor(double r)
+    {
+        if (System.Math.Abs(Distance - _liftAt) < 8) return _liftTo;
+        _liftAt = Distance;
+        double top = 0, wide = Scale * Dims.HipX * 1.5, len = wide;
+        for (int k = 0; k < 16; k++)
+        {
+            double a = k * System.Math.PI / 8, u = k % 2 == 0 ? 1.0 : 0.6, x = System.Math.Cos(a) * u * wide, z = System.Math.Sin(a) * u * len;
+            var d = (_dir * r + _right * x + _f * z).Normalized();
+            // El plano inclinado del cuerpo en ese punto.
+            top = System.Math.Max(top, Ground(d) - (r + x * _roll + z * _pitch));
+        }
+        return _liftTo = System.Math.Min(top, Scale * Dims.HipHeight * 0.3);
+    }
+
+    void _stand(double dt)
     {
         // Rebote al apoyar (resorte lento y pesado).
         _bobV += ((-9L) * _bob - 2.4 * _bobV) * dt;
@@ -663,7 +691,8 @@ public partial class ColossusWalker
         double sway = System.Math.Sin(2L * System.Math.PI * (Travel / _stride)) * 1.5 * Scale;
         var o12_ = _origin;
         o12_.SetFrom(_dir * r);
-        o12_.AddScaled(_up, (Scale * Dims.HipHeight) + _bob);
+        _hoist += (_liftFor(r) - _hoist) * ((dt == 0) ? 1.0 : 1L - System.Math.Exp(-0.5 * dt));
+        o12_.AddScaled(_up, (Scale * Dims.HipHeight) + _bob + _hoist);
         o12_.AddScaled(_right, sway);
         _writeFrames();
     }
@@ -933,6 +962,7 @@ public partial class ColossusFloater : ColossusWalker
     public double _alt = -1.0;
     /// <summary>Inclinación al girar (rad), suavizada.</summary>
     public double _bank = 0.0;
+    double _riseAt;
 
     public ColossusFloater(ColossusRoute route, System.Func<Vector3, double> ground, bool flies, double seaRadius, double waterY = 0.0, double speed = 3.0, double start = 0.0, double scale = 1.0, ColossusDims dims = null, double flyHeight = 450.0) : base(route, ground, speed: speed, start: start, scale: scale, dims: dims ?? ColossusDims.Classic)
     {
@@ -945,10 +975,85 @@ public partial class ColossusFloater : ColossusWalker
         _pose(0.0);
     }
 
-    /// <summary>Radio que quiere el origen del cuerpo en [d].</summary>
-    public double _targetAlt(Vector3 d)
+    // El vuelo mira todo el cuerpo y no solo su centro (§12.3.1): la montaña
+    // entraba por las aletas y la cola, y llevaba por dentro a quien iba encima.
+    /// <summary>Cada cuánto se mira la ruta (u), lo que sube por u andada y su tope (u/s).</summary>
+    public const double Cut = 40.0, Climb = 0.5, MaxRise = 4.0;
+    /// <summary>Lo más alto que puede haber delante (u): hasta dónde mirar.</summary>
+    const double Tallest = 1900.0;
+    readonly System.Collections.Generic.Dictionary<long, double> _cuts = new();
+    ColossusRoute _cutsOf;
+    double _around = double.NegativeInfinity, _aroundAt = -1e9, _rise;
+
+    /// <summary>Medio ancho con las aletas y medio largo con cola y cabeza (u).</summary>
+    double HalfWide => Scale * (Dims.HipX + (Dims.Upper + Dims.Lower) * Dims.FinReach);
+    double HalfLong => Scale * System.Math.Max(Dims.NeckBaseZ + Dims.Neck + Dims.Head, System.Math.Abs(Dims.TailBaseZ) + Dims.Tail * 1.5);
+
+    /// <summary>El suelo más alto en un corte a lo ancho, a [s] de la ruta.</summary>
+    double _cutAt(double s)
     {
-        return Flies ? System.Math.Max(SeaRadius + FlyHeight, Ground(d) + SkyClear + 12L * Scale) : SeaRadius - WaterY;
+        var c = Route.At(s);
+        _tangentAt(System.Math.Clamp(s, 0, Route.Length), _e);
+        var side = c.Cross(_e);
+        double top = double.NegativeInfinity;
+        for (int k = -3; k <= 3; k++)
+        {
+            double h = Ground((c + side * (k / 3.0 * HalfWide / SeaRadius)).Normalized());
+            if (h > top) top = h;
+        }
+        return top;
+    }
+
+    /// <summary>
+    /// Radio que quiere el origen del cuerpo: por encima de todo lo que va a
+    /// tocar, y empezando a subir con tiempo. Mira a lo más [most] cortes
+    /// nuevos, de cerca a lejos.
+    /// </summary>
+    double _targetAlt(int most)
+    {
+        if (!Flies) return SeaRadius - WaterY;
+        if (!ReferenceEquals(_cutsOf, Route) || _cuts.Count > 400) { _cuts.Clear(); _cutsOf = Route; _aroundAt = -1e9; }
+        double low = SeaRadius + FlyHeight, clear = SkyClear + 40 + 12L * Scale, want = low;
+        // Lo que tiene alrededor ahora, también al girar.
+        if (System.Math.Abs(Distance - _aroundAt) > 20)
+        {
+            _aroundAt = Distance;
+            _around = Ground(_dir);
+            for (int k = 0; k < 16; k++)
+            {
+                double a = k * System.Math.PI / 8, r = HalfLong * (k % 2 == 0 ? 1.0 : 0.6) / SeaRadius;
+                _around = System.Math.Max(_around, Ground((_dir + _fwd * (System.Math.Cos(a) * r) + _dir.Cross(_fwd) * (System.Math.Sin(a) * r)).Normalized()));
+            }
+        }
+        want = System.Math.Max(want, _around + clear);
+        long at = (long)System.Math.Round(Distance / Cut), last = (long)System.Math.Ceiling(Route.Length / Cut);
+        long far = (long)((Tallest / Climb + HalfLong) / Cut);
+        for (long i = 0; i <= far; i++)
+        {
+            for (int w = -1; w <= 1; w += 2)
+            {
+                long j = at + w * i;
+                if (j < 0 || j > last || (i == 0 && w > 0)) continue;
+                if (!_cuts.TryGetValue(j, out double top))
+                {
+                    if (most-- <= 0) continue;
+                    _cuts[j] = top = _cutAt(j * Cut);
+                }
+                want = System.Math.Max(want, top + clear - Climb * System.Math.Max(0, System.Math.Abs(j * Cut - Distance) - HalfLong - Cut));
+            }
+        }
+        return want;
+    }
+
+    /// <summary>Sube o baja hacia [target] sin tirones; lento mientras le falte.</summary>
+    void _riseTo(double target, double dt)
+    {
+        if (_alt < 0L) { _alt = target; return; }
+        if (!Flies) { _alt += (target - _alt) * (1L - System.Math.Exp(-0.15 * dt)); return; }
+        double v = System.Math.Clamp((target - _alt) * 0.15, -MaxRise * 0.5, MaxRise);
+        _rise += (v - _rise) * (1L - System.Math.Exp(-0.6 * dt));
+        _alt += _rise * dt;
+        _brake = System.Math.Clamp(1.0 - (target - _alt - 25.0) / 50.0, 0.02, 1.0);
     }
 
     public override void _placeFeetAtStart()
@@ -961,8 +1066,9 @@ public partial class ColossusFloater : ColossusWalker
 
     public override void _coastPose()
     {
-        double t = _targetAlt(_dir);
-        _alt = (_alt < 0L) ? t : _alt + (t - _alt) * 0.15;
+        double t = _targetAlt(_alt < 0L ? int.MaxValue : 8);
+        _riseTo(t, System.Math.Clamp(_time - _riseAt, 0.0, 2.0));
+        _riseAt = _time;
         _up.SetFrom(_dir);
         _f.SetFrom(_fwd);
         _dir.CrossInto(_fwd, _right);
@@ -974,9 +1080,9 @@ public partial class ColossusFloater : ColossusWalker
 
     public override void _pose(double dt)
     {
-        // Mira ~300 u adelante: sube antes de llegar a la loma.
-        double target = System.Math.Max(_targetAlt(_dir), _targetAlt(Route.At(Distance + 300L)));
-        _alt = (_alt < 0L || (dt == 0)) ? ((_alt < 0L) ? target : _alt) : _alt + (target - _alt) * (1L - System.Math.Exp((-0.15) * dt));
+        double target = _targetAlt(_alt < 0L ? int.MaxValue : 3);
+        if (_alt < 0L || dt > 0) _riseTo(target, dt);
+        _riseAt = _time;
         _dir.CrossInto(_fwd, _right);
         // derecha = arriba × adelante
         _right.Normalize();

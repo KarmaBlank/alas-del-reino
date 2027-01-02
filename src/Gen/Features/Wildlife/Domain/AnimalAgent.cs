@@ -90,6 +90,52 @@ public partial class AnimalAgent
     /// </summary>
     public const double CliffSlope = 3.0;
     /// <summary>
+    /// Ladera que ningún animal de tierra sube ni baja (tangente, 50°, §8.11)
+    /// y el tramo en que se mide (u): una piedra suelta no cuenta.
+    /// </summary>
+    public const double SteepSlope = 1.2, SteepRun = 0.8;
+
+    /// <summary>Si en [dir] el suelo es una pared (§8.11): ahí no nace nadie.</summary>
+    public static bool IsWall(System.Func<Vector3, double> floor, Vector3 dir)
+    {
+        double r = floor(dir);
+        if (!double.IsFinite(r)) return false;
+        var t = dir.Cross(System.Math.Abs(dir.Y) < 0.9 ? Vector3.Create(0.0, 1.0, 0.0) : Vector3.Create(1.0, 0.0, 0.0));
+        t.Normalize();
+        var b = dir.Cross(t);
+        double slope(Vector3 way)
+        {
+            double h1 = floor((dir * r + way * SteepRun).Normalized()), h2 = floor((dir * r - way * SteepRun).Normalized());
+            return double.IsFinite(h1 - h2) ? (h1 - h2) / (2 * SteepRun) : 0.0;
+        }
+        double x = slope(t), y = slope(b);
+        return x * x + y * y > SteepSlope * SteepSlope;
+    }
+
+    readonly Vector3 _steepFrom = new Vector3(default(Vector3.CtorZero));
+    double _steepFloor = double.NaN, _steepAge;
+
+    /// <summary>
+    /// Si desde hace [SteepRun] u viene subiendo o bajando una pared: el que
+    /// llevas atado va contigo.
+    /// </summary>
+    bool _onWall(double floor)
+    {
+        if (Lead is not null || !double.IsFinite(floor)) { _steepFloor = double.NaN; return false; }
+        double run = _steepFrom.DistanceTo(Position);
+        if (double.IsFinite(_steepFloor) && _steepAge < 1.5)
+        {
+            double rise = System.Math.Abs(floor - _steepFloor);
+            run = System.Math.Sqrt(System.Math.Max(0, run * run - System.Math.Pow(Position.Length - _steepFrom.Length, 2)));
+            if (run > SteepRun * 0.5 && rise > SteepSlope * run) return true;
+            if (run < SteepRun) return false;
+        }
+        _steepFrom.SetFrom(Position);
+        _steepFloor = floor;
+        _steepAge = 0;
+        return false;
+    }
+    /// <summary>
     /// Escondido detrás de algo (`pesca_y_cocina.md` §13.3.1): solo te oye,
     /// a esta fracción de la distancia de alerta.
     /// </summary>
@@ -590,7 +636,8 @@ public partial class AnimalAgent
             o16_.SetFrom(Position);
             o16_.Normalize();
             floor = _askFloor(g, _tmp);
-            if (_atEdge(g, floor))
+            _steepAge += dt;
+            if (_atEdge(g, floor) || _onWall(floor))
             {
                 // Un barranco o la pared de un pozo: se queda de este lado y
                 // sigue por el borde.

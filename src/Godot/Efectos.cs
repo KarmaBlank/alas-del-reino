@@ -119,7 +119,7 @@ public sealed class Pase
 sealed class Toma
 {
     public float Near, Far, TanX, TanY;
-    public float[] Camera, Clouds, Shafts, ShaftBlur, ShaftMix, Final;
+    public float[] Camera, Clouds, Buns, Shafts, ShaftBlur, ShaftMix, Final;
     public double CloudScale, Contact;
     public float[] Weather;
     public int WeatherSize;
@@ -195,13 +195,15 @@ public partial class Efectos : CompositorEffect
         foreach (var p in s.Passes)
         {
             if (!p.Enabled) continue;
-            if (p is CloudPass c) (t.Clouds, t.CloudScale) = ((float[])c.Info.Clone(), c.ResolutionScale);
+            if (p is CloudPass c) (t.Clouds, t.Buns, t.CloudScale) = ((float[])c.Info.Clone(), (float[])c.Clouds.Clone(), c.ResolutionScale);
             if (p is CloudPass w) (t.Weather, t.WeatherSize, t.WeatherVersion) = (w.Weather, w.WeatherSize, w.WeatherVersion);
             if (p is SunShaftPass { Draws: true } h)
                 (t.Shafts, t.ShaftBlur, t.ShaftMix, t.HasShafts) = ((float[])h.Info.Clone(), (float[])h.BlurInfo.Clone(), (float[])h.Composite.Clone(), h.HasShafts);
         }
         // Para medir: cada efecto, por turnos (`WL_TURNOS`).
         if (Sonda.Hides("nubes")) t.Clouds = null;
+        // Los rayos salen de los huecos entre las nubes: sin ellas, no hay.
+        if (t.Clouds == null) t.HasShafts = false;
         if (Sonda.Hides("rayos")) t.Shafts = null;
         if (Sonda.Hides("brillo")) t.Bloom = default;
         if (Sonda.Hides("bordes")) t.Fxaa = false;
@@ -249,18 +251,34 @@ public partial class Efectos : CompositorEffect
     }
     int _weatherSize;
 
-    Rid _puffs;
+    Rid _puffs, _shapes;
+    bool _shaped;
 
-    /// <summary>Los bollos de las nubes pintadas, subidos una vez. Sin la prueba, un cubo vacío de un punto.</summary>
+    /// <summary>Los bollitos que las nubes muestran de cerca, subidos una vez.</summary>
     Rid Puffs()
     {
         if (_puffs.IsValid) return _puffs;
-        var on = Features.Sky.Presentation.CloudRenderer.Painted;
-        var n = on ? (uint)Features.Sky.Domain.CloudPuffs.Size : 1;
+        const uint n = Features.Sky.Domain.CloudPuffs.Size;
         return _puffs = _rd.TextureCreate(new RDTextureFormat
         {
             TextureType = RD.TextureType.Type3D, Width = n, Height = n, Depth = n, Format = RD.DataFormat.R8G8Unorm, UsageBits = RD.TextureUsageBits.SamplingBit | RD.TextureUsageBits.CanUpdateBit,
-        }, new RDTextureView(), [on ? Features.Sky.Domain.CloudPuffs.Data : new byte[2]]);
+        }, new RDTextureView(), [Features.Sky.Domain.CloudPuffs.Data]);
+    }
+
+    /// <summary>Las formas de las nubes, subidas una vez. Mientras se calculan, un punto vacío.</summary>
+    Rid Shapes()
+    {
+        if (_shaped) return _shapes;
+        var ready = Features.Sky.Domain.CloudShapes.Ready;
+        if (ready == null && _shapes.IsValid) return _shapes;
+        if (_shapes.IsValid) _rd.FreeRid(_shapes);
+        _shaped = ready != null;
+        var (w, h, d) = _shaped ? (Features.Sky.Domain.CloudShapes.Nx, Features.Sky.Domain.CloudShapes.Ny, Features.Sky.Domain.CloudShapes.Nz * Features.Sky.Domain.CloudShapes.Shapes) : (1, 1, 1);
+        var data = System.Runtime.InteropServices.MemoryMarshal.AsBytes(System.MemoryExtensions.AsSpan(ready?.Data ?? new System.Half[4])).ToArray();
+        return _shapes = _rd.TextureCreate(new RDTextureFormat
+        {
+            TextureType = RD.TextureType.Type3D, Width = (uint)w, Height = (uint)h, Depth = (uint)d, Format = RD.DataFormat.R16G16B16A16Sfloat, UsageBits = RD.TextureUsageBits.SamplingBit | RD.TextureUsageBits.CanUpdateBit,
+        }, new RDTextureView(), [data]);
     }
 
     static Vector2I Part(Vector2I s, double k) => new(System.Math.Max(1, (int)(s.X * k)), System.Math.Max(1, (int)(s.Y * k)));
@@ -283,7 +301,7 @@ public partial class Efectos : CompositorEffect
         {
             var half = Part(size, t.CloudScale);
             var cloud = Image("nubes", half);
-            Pass("clouds_raymarch").Draw(cloud, [depth, Weather(t), Puffs()], camera, t.Clouds);
+            Pass("clouds_raymarch").Draw(cloud, [depth, Weather(t), Puffs(), Shapes()], camera, t.Clouds, t.Buns);
             if (Stage == "nubes") { Pass("copia").Draw(screen, [cloud]); return; }
             if (Stage == "fondo") { Pass("copia").Draw(screen, [depth]); return; }
             // Cuánto se ven las estrellas (`moon_dir.w` y `sky_fx.y`): son puntos y no se suavizan.
@@ -297,7 +315,7 @@ public partial class Efectos : CompositorEffect
             Rid mask = Image("rayos", quarter), blur = Image("rayos2", quarter);
             if (t.HasShafts)
             {
-                Pass("sun_shafts_mask").Draw(mask, [depth], camera, t.Shafts);
+                Pass("sun_shafts_mask").Draw(mask, [depth, Image("nubes", Part(size, t.CloudScale))], camera, t.Shafts);
                 Pass("sun_shafts_blur").Draw(blur, [mask], camera, t.ShaftBlur);
             }
             Pass("sun_shafts_composite").Draw(spare, [color, depth, blur], t.ShaftMix);

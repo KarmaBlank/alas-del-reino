@@ -47,6 +47,9 @@ public partial class TravelerModel
     public double _fall = 0.0;
     /// <summary>Mezcla de cada pose (0..1), suavizadas.</summary>
     public double _ride = 0.0;
+    /// <summary>Cuánto mira hacia atrás montado, y hacia dónde (a nivel).</summary>
+    double _backK;
+    readonly Vector3 _lookFlat = Vector3.Create(0.0, 0.0, 1.0);
     /// <summary>Mezcla de cada pose (0..1), suavizadas.</summary>
     public double _swim = 0.0;
     /// <summary>La brazada de ahora, para las manos de la 1.ª persona (`SwimHands`).</summary>
@@ -679,7 +682,18 @@ public partial class TravelerModel
         // En un salto igual: si no, el torso se echaba sobre la cámara y mirando
         // abajo tapaba las piernas (`primera_persona_v2.md` §5).
         if (OwnEyes && !rolling && s.Tumble <= 0L) lean *= _mix(0.35, 1.0, System.Math.Max(System.Math.Max(_swim, _under), _fall));
-        _place(s, riding ? s.PitchAngle - lean : -lean, riding);
+        // Mirando hacia atrás montado, el cuerpo queda derecho y detrás de la vista.
+        var gaze = LookAt - (upV * LookAt.Dot(upV));
+        var ahead = s.Forward - (upV * s.Forward.Dot(upV));
+        if (gaze.Length > 0.15 && ahead.Length2 > 1e-8)
+        {
+            gaze.Normalize();
+            _lookFlat.SetFrom(gaze);
+            _backK = ease(_backK, (OwnEyes && riding) ? OwnBody.LookingBack(System.Math.Acos(D.Clamp((double)gaze.Dot(ahead.Normalized()), -1.0, 1.0))) : 0.0, 14.0);
+        }
+        else if (!OwnEyes || !riding) _backK = 0.0;
+        lean *= 1.0 - _backK;
+        _place(s, riding ? s.PitchAngle * (1.0 - _backK) - lean : -lean, riding);
         // ── Extremidades ───────────────────────────────────────────────────
         // Caminar/correr: zancada desde la fase de pasos de la física.
         double ground = (1L - _fall) * (1L - _ride) * (1L - _swim) * (1L - _under) * (1L - _slide);
@@ -904,7 +918,8 @@ public partial class TravelerModel
         if (flat > 0.001)
         {
             var head = p + (u * (0.122 * k));
-            p = p + ((EyeAt - (fwd * EyesAhead) - head) * flat);
+            var behind = fwd * (1.0 - _backK) + _lookFlat * _backK;
+            p = p + ((EyeAt - (behind * (EyesAhead * (1.0 + 0.9 * _backK))) - head) * flat);
         }
         Root.LocalTransform = Matrix4.Create(r.X * k, r.Y * k, r.Z * k, 0.0, u.X * k, u.Y * k, u.Z * k, 0.0, fwd.X * k, fwd.Y * k, fwd.Z * k, 0.0, p.X, p.Y, p.Z, 1.0);
     }
